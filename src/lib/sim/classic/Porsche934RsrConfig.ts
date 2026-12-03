@@ -28,30 +28,28 @@ import type {
   TyresCompoundData,
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
+import { acLagSeconds } from '../ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
 
-/** The data's turbo lag closes this share of the gap per step, 444 steps a second [derived] */
-const lagSeconds = (lag: number) => Number((1 / ((1 - lag) * 444)).toFixed(4));
-
 /**
  * One turbo [spec TURBO_0]: it asks for MAX_BOOST 1.41 × (throttle × rpm / 4950)^2.8, held to its WASTEGATE 1.41, and
  * the torque is × (1 + boost). Full boost comes at 4950 rpm with the throttle wide open; at 3500 rpm it is a third of
- * it, and half throttle at 6000 rpm makes 0.35 of the 1.41. LAG_UP 0.997 / LAG_DN 0.991: a 0.75 s spool-up and a
- * 0.25 s run-down [derived]. This model spools faster with the exhaust flow, so the 0.75 s is set at REFERENCE_RPM
- * [est]: 1.1 s at 3500 rpm, 0.6 s at 6000. The boost controller (ctrl_turbo0.ini) holds the wastegate to 0.6 at 1000
- * rpm, 1.2 at 2000 and 2.0 from 3500: above what the turbo makes at every rpm, so it never limits it [derived].
- * DISPLAY_MAX_BOOST 1.40 on the gauge [spec]
+ * it, and half throttle at 6000 rpm makes 0.35 of the 1.41. LAG_UP 0.997 / LAG_DN 0.991, per step at Assetto Corsa's
+ * 333 Hz (`acLagSeconds`): a 1.0 s spool-up and a 0.33 s run-down [derived]. This model spools faster with the exhaust
+ * flow, so the 1.0 s is set at REFERENCE_RPM [est]: 1.4 s at 3500 rpm, 0.83 s at 6000. The boost controller
+ * (ctrl_turbo0.ini) holds the wastegate to 0.6 at 1000 rpm, 1.2 at 2000 and 2.0 from 3500: above what the turbo makes at
+ * every rpm, so it never limits it [derived]. DISPLAY_MAX_BOOST 1.40 on the gauge [spec]
  */
 const TURBO: TurboData = {
   maxBoost: 1.41,
   referenceRpm: 4950,
   gamma: 2.8,
-  spoolUpS: lagSeconds(0.997),
+  spoolUpS: acLagSeconds(0.997),
   spoolRefRpm: 4950,
-  spoolDownS: lagSeconds(0.991),
+  spoolDownS: acLagSeconds(0.991),
   displayMaxBoostBar: 1.4,
   throttleInBoostLaw: true,
 };

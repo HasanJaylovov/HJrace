@@ -34,6 +34,7 @@ import type {
   TyresCompoundData,
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
+import { acLagSeconds } from '../ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
@@ -43,17 +44,17 @@ const DRIVELINE_EFFICIENCY = 0.92;
  * Two identical turbos [spec TURBO_0, TURBO_1]: each makes MAX_BOOST 2 × (rpm / 6000)^2.5, held to its WASTEGATE 0.48,
  * and the torque is × (1 + the sum of the boosts) (AC's turbo). Together: 0.96 from 3390 rpm, which is this model's
  * maxBoost 0.96 reached at 6000 × (0.96 / 4)^0.4 = 3390 rpm with the same gamma [derived]. LAG_UP 0.995 / LAG_DN 0.996
- * close 0.5 % / 0.4 % of the gap each physics tick: at AC's 333 Hz a 0.6 s spool-up and a 0.75 s run-down. This model
- * spools faster with the exhaust flow, so 0.6 s is set at REFERENCE_RPM [derived, est]. The gauge reads the boost it
- * makes: 0.96 bar at full boost [display]
+ * close 0.5 % / 0.4 % of the gap each physics tick: at AC's 333 Hz (`acLagSeconds`) a 0.6 s spool-up and a 0.75 s
+ * run-down. This model spools faster with the exhaust flow, so 0.6 s is set at REFERENCE_RPM [derived, est]. The gauge
+ * reads the boost it makes: 0.96 bar at full boost [display]
  */
 const TURBO: TurboData = {
   maxBoost: 0.96,
   referenceRpm: Number((6000 * (0.96 / 4) ** 0.4).toFixed(1)),
   gamma: 2.5,
-  spoolUpS: 0.6,
+  spoolUpS: acLagSeconds(0.995),
   spoolRefRpm: 6000,
-  spoolDownS: 0.75,
+  spoolDownS: acLagSeconds(0.996),
   displayMaxBoostBar: 0.96,
 };
 

@@ -28,6 +28,7 @@ import type {
   TyresCompoundData,
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
+import { acLagSeconds } from '../ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { tyreGaugePressureAtTemperature } from '../tyre-pressure';
 
@@ -110,18 +111,19 @@ const BASE_WHEEL_TORQUE: [number, number][] = [
  * the torque multiplier, 1 + boost₀ + boost₁, and both are the same: MAX_BOOST 1.0 with the wastegate at 1.0 (so it
  * never cuts in below the maximum), full boost from REFERENCE_RPM 4400 on a GAMMA 2.5 rise. Their sum is one turbo of
  * twice the boost on the same curve, which is what this is: torque × 3 at full boost, ≈ 612 Nm at the wheels at 4400 rpm.
- * Their lag is AC's per-step filter, LAG_UP 0.965 / LAG_DN 0.990 at 333 Hz: an 84 ms time constant spooling up and
- * 300 ms running down [derived]. AC's spool time is the same at any rpm; this model's scales with 1 / rpm, so it holds
- * the 84 ms at the 4400 rpm where the boost is made (≈ 55 ms at the 6700 rpm shift point, 120 ms at 3000).
+ * Their lag is AC's per-step filter, LAG_UP 0.965 / LAG_DN 0.990 at 333 Hz (`acLagSeconds`): an 86 ms time constant
+ * spooling up and 300 ms running down [derived]. AC's spool time is the same at any rpm; this model's scales with
+ * 1 / rpm, so it holds the 86 ms at the 4400 rpm where the boost is made (≈ 56 ms at the 6700 rpm shift point, 126 ms
+ * at 3000).
  * The gauge reads one 1.0 bar: the two turbos blow into one plenum at the same pressure [spec DISPLAY_MAX_BOOST]
  */
 const TURBO: TurboData = {
   maxBoost: 2,
   referenceRpm: 4400,
   gamma: 2.5,
-  spoolUpS: 0.084,
+  spoolUpS: acLagSeconds(0.965),
   spoolRefRpm: 4400,
-  spoolDownS: 0.3,
+  spoolDownS: acLagSeconds(0.99),
   displayMaxBoostBar: 1,
 };
 

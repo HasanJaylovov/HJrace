@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { modSimProfile } from '../../src/lib/mods/mod-physics';
+import { AC_PHYSICS_HZ } from '../../src/lib/sim/ac-physics-rate';
 import { lutPeakPowerW, turboSteadyBoost } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import type { VehicleModelId } from '../../src/types/f1';
 import { findKn5, kn5IsPlain, kunosContent, kunosSound, parseLooseJson, parseUiCar, readLicence } from '../cars/ac-car-info';
@@ -1282,7 +1283,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
     const bt = bareP.profile.config.engine.turbo;
     check(
       'a turbo without LAG_UP, LAG_DN, a REFERENCE_RPM of 0, a DISPLAY_MAX_BOOST under 0: spooled at once, full boost from 1 rpm, the gauge to full boost',
-      !!bt && near(bt.spoolUpS, 1 / 444) && near(bt.spoolDownS, 1 / 444) && bt.referenceRpm === 1 && bt.spoolRefRpm === 1 && bt.displayMaxBoostBar === bt.maxBoost && near(turboSteadyBoost(bt, 1000), 0.8) && !refused(bareP).length,
+      !!bt && near(bt.spoolUpS, 1 / AC_PHYSICS_HZ, 1e-4) && near(bt.spoolDownS, 1 / AC_PHYSICS_HZ, 1e-4) && bt.referenceRpm === 1 && bt.spoolRefRpm === 1 && bt.displayMaxBoostBar === bt.maxBoost && near(turboSteadyBoost(bt, 1000), 0.8) && !refused(bareP).length,
       `${JSON.stringify(bt)} ${refused(bareP).join('; ')}`,
     );
     check('the limiter cut is one of its cycles', near(p.profile.config.engine.limiterCutS, 1 / 30));

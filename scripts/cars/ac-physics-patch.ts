@@ -30,6 +30,7 @@ import {
 } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { createLc26ProfileCarModel } from '../../src/lib/sim/speed-profile';
 import type { CarSimProfile } from '../../src/lib/sim/f12026-car/F12026CarSim';
+import { acLagSeconds, AC_PHYSICS_HZ } from '../../src/lib/sim/ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../../src/lib/sim/mod-suspension';
 import { WET_TYRE_TRAITS, type WetTyreTraits } from '../../src/lib/sim/wet-tyres';
 import type { VehicleModelId } from '../../src/types/f1';
@@ -463,8 +464,8 @@ function acTurbos(mod: ModData): AcTurbo[] {
       const control = acBoostControl(mod, Number(s.slice(6))) ?? undefined;
       const wastegate = t('WASTEGATE');
       const lawMax = t('MAX_BOOST');
-      // AC's lag is the share of the gap to the boost kept each step: 1 or more would never spool (a time ≤ 0 here)
-      const lag = (k: string) => 1 / ((1 - Math.min(0.9999, Math.max(0, t0(k)))) * 444);
+      // AC's lag is the share of the gap to the boost kept each physics step, 333 a second (`acLagSeconds`)
+      const lag = (k: string) => acLagSeconds(t0(k));
       // A REFERENCE_RPM of 0 (or none): the law's rpm ÷ 0 is full boost at any speed, as from 1 rpm (the check's least)
       const reference = t0('REFERENCE_RPM') > 0 ? t0('REFERENCE_RPM') : 1;
       const turbo: TurboData = {
@@ -2532,7 +2533,7 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
     m.set('config.engine.turbo.maxBoost', t.maxBoost, turbos[0].control ? `${from} MAX_BOOST, held under ctrl_turbo${turbos[0].section.slice(6)}.ini's most` : `${from} MAX_BOOST, WASTEGATE`);
     m.set('config.engine.turbo.referenceRpm', t.referenceRpm, `${from} REFERENCE_RPM`);
     m.set('config.engine.turbo.gamma', t.gamma, `${from} GAMMA`);
-    m.set('config.engine.turbo.spoolUpS', t.spoolUpS, `${from} LAG_UP (1 / ((1 − lag) · 444))`);
+    m.set('config.engine.turbo.spoolUpS', t.spoolUpS, `${from} LAG_UP (1 / ((1 − lag) · ${AC_PHYSICS_HZ}))`);
     m.set('config.engine.turbo.spoolRefRpm', t.spoolRefRpm, `${from} REFERENCE_RPM`);
     m.set('config.engine.turbo.spoolDownS', t.spoolDownS, `${from} LAG_DN`);
     m.set('config.engine.turbo.displayMaxBoostBar', t.displayMaxBoostBar, `${from} DISPLAY_MAX_BOOST`);

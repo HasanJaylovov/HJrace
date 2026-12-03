@@ -121,7 +121,8 @@ console.log('\n== Engine and turbos');
     check('anti-lag: lifted in gear the turbos hold 0.2; in neutral they empty', Math.abs(lifted - 0.2) < 0.02 && boostOf(car) < 0.02,
       `${fmt(lifted, 3)} lifted in gear, ${fmt(boostOf(car), 3)} in neutral`);
   }
-  // Floored from that lift: the boost climbs from the anti-lag's 0.2 on the data's 0.19 s at 5000 rpm (LAG_UP 0.988)
+  // Floored from that lift: the boost climbs from the anti-lag's 0.2 on the data's 0.25 s at 5000 rpm (LAG_UP 0.988 at
+  // AC's 333 Hz), quicker as the rpm rises on the way
   {
     const { car, hold } = heldIn(6, 5000);
     run(car, 3, () => ({ throttle: 0, brake: 0, steer: 0 }), hold);
@@ -132,7 +133,8 @@ console.log('\n== Engine and turbos');
       if (Number.isNaN(t63) && boostOf(c) >= b0 + 0.632 * (1 - b0)) t63 = t;
       return !Number.isNaN(t63);
     });
-    check('spool-up at 5000 rpm: 63 % of the way from the anti-lag to full in 0.14–0.28 s', t63 > 0.14 && t63 < 0.28, `${fmt(t63)} s from ${fmt(b0, 2)}, at ${fmt(car.rpm, 0)} rpm`);
+    const up = TURBO.spoolUpS;
+    check(`spool-up at 5000 rpm: 63 % of the way from the anti-lag to full in ${fmt(0.74 * up)}–${fmt(1.49 * up)} s`, t63 > 0.74 * up && t63 < 1.49 * up, `${fmt(t63)} s from ${fmt(b0, 2)}, at ${fmt(car.rpm, 0)} rpm`);
   }
   // Steady at 4000 rpm (over the 3800 where the box shifts down itself) on 22 % pedal the gauge reads what the law asks
   // for: under half the boost
@@ -143,7 +145,8 @@ console.log('\n== Engine and turbos');
     check('22 % pedal at 4000 rpm: the gauge reads the law\'s 0.46', Math.abs(car.rpm - 4000) < 100 && Math.abs(want - 0.46) < 0.02 && Math.abs(boostOf(car) - want) < 0.03,
       `${fmt(boostOf(car), 3)} vs ${fmt(want, 3)} at ${fmt(car.rpm, 0)} rpm`);
   }
-  // Run-down on a lift from full boost: to 37 % of the way down to the anti-lag's 0.2 in the data's 0.23 s (LAG_DN 0.99)
+  // Run-down on a lift from full boost: to 37 % of the way down to the anti-lag's 0.2 in the data's 0.30 s (LAG_DN 0.99
+  // at AC's 333 Hz)
   {
     const { car, hold } = heldIn(6, 5000);
     run(car, 3, () => ({ throttle: 1, brake: 0, steer: 0 }), hold);
@@ -154,7 +157,8 @@ console.log('\n== Engine and turbos');
       if (Number.isNaN(t37) && boostOf(c) <= 0.2 + 0.368 * (b0 - 0.2)) t37 = t;
       return !Number.isNaN(t37);
     });
-    check('run-down on a lift: 37 % of the way to the anti-lag\'s 0.2 in 0.17–0.30 s', t37 > 0.17 && t37 < 0.3, `${fmt(t37)} s from ${fmt(b0, 2)}`);
+    const down = TURBO.spoolDownS;
+    check(`run-down on a lift: 37 % of the way to the anti-lag's 0.2 in ${fmt(0.76 * down)}–${fmt(1.33 * down)} s`, t37 > 0.76 * down && t37 < 1.33 * down, `${fmt(t37)} s from ${fmt(b0, 2)}`);
   }
 }
 

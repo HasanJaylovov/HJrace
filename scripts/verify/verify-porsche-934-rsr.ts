@@ -105,7 +105,7 @@ console.log('\n== Engine and turbo');
     `${fmt(turboSteadyBoost(TURBO, 3500), 3)} at 3500, ${fmt(turboBoostAsked(TURBO, 6000, 0.5), 3)} at half throttle`);
 
   // Spool-up: fourth gear at ≈ 4950 rpm, the throttle shut for 3 s, then floored; the rpm hardly moves in a second, so
-  // the boost climbs on the data's 0.75 s time constant
+  // the boost climbs on the data's time constant (LAG_UP 0.997 at AC's 333 Hz: 1.0 s)
   {
     const v = (4950 / rpmAt(1, 4)) * 1;
     const car = rollingIn(4, v);
@@ -118,7 +118,8 @@ console.log('\n== Engine and turbo');
       if (Number.isNaN(t63) && boost >= 0.632 * turboSteadyBoost(TURBO, c.rpm)) t63 = t;
       return !Number.isNaN(t63);
     });
-    check('spool-up at 4950 rpm: 63 % of the boost in 0.7–1.0 s (LAG_UP 0.997)', t63 > 0.7 && t63 < 1.0, `${fmt(t63)} s to 63 % of ${fmt(asked, 2)}, at ${fmt(car.rpm, 0)} rpm`);
+    const up = TURBO.spoolUpS;
+    check(`spool-up at 4950 rpm: 63 % of the boost in ${fmt(0.93 * up)}–${fmt(1.33 * up)} s (LAG_UP 0.997)`, t63 > 0.93 * up && t63 < 1.33 * up, `${fmt(t63)} s to 63 % of ${fmt(asked, 2)}, at ${fmt(car.rpm, 0)} rpm`);
   }
   // Steady part throttle and full throttle at ≈ 6000 rpm in fourth: the gauge reads the boost the law gives
   {
@@ -138,7 +139,7 @@ console.log('\n== Engine and turbo');
     check('at 6000 rpm the gauge reads 2.40 bar flat out and ≈ 1.34 at half pedal', Math.abs(full.bar - want(1.41)) < 0.03 && Math.abs(half.bar - want(turboBoostAsked(TURBO, half.rpm, 0.5))) < 0.05,
       `${fmt(full.bar)} bar flat out, ${fmt(half.bar)} at half pedal (${fmt(half.rpm, 0)} rpm)`);
   }
-  // Run-down: from full boost, a lift empties the turbo on the data's 0.25 s
+  // Run-down: from full boost, a lift empties the turbo on the data's time constant (LAG_DN 0.991 at 333 Hz: 0.33 s)
   {
     const v = 6000 / rpmAt(1, 4);
     const car = rollingIn(4, v);
@@ -149,7 +150,8 @@ console.log('\n== Engine and turbo');
       if (Number.isNaN(t37) && c.turboBoostBar - 1 <= 0.368 * b0) t37 = t;
       return !Number.isNaN(t37);
     });
-    check('run-down on a lift: down to 37 % of the boost in 0.2–0.35 s (LAG_DN 0.991)', t37 > 0.2 && t37 < 0.35, `${fmt(t37)} s`);
+    const down = TURBO.spoolDownS;
+    check(`run-down on a lift: down to 37 % of the boost in ${fmt(0.8 * down)}–${fmt(1.4 * down)} s (LAG_DN 0.991)`, t37 > 0.8 * down && t37 < 1.4 * down, `${fmt(t37)} s`);
   }
 }
 
@@ -195,7 +197,9 @@ console.log('\n== Aero against speed (flat, held speed)');
       return { throttle: pedal, brake: 0, steer: 0 };
     });
     const t = car.telemetry;
-    const q = 0.5 * RHO * (kmh / 3.6) ** 2;
+    // The dynamic pressure at the speed the car is at: the pedal loop hunts about the target, the more so with the
+    // turbo's lag
+    const q = 0.5 * RHO * (t.speedKmh / 3.6) ** 2;
     return { clA: t.downforceN / q, cdA: t.dragN / q, front: t.aeroHeightFront, rear: t.aeroHeightRear };
   };
   for (const kmh of [120, 250]) {
