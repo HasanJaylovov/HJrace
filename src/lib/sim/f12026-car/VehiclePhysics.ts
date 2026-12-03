@@ -334,9 +334,9 @@ export function wearTemperatureFactor(tStarC: number, refC: number): number {
 const HEAT_HISTORY_LOSS_PER_SQRT_KKS = 0.0025;
 const HEAT_HISTORY_MAX_LOSS = 0.08;
 
-/** The grip a tyre band keeps after `hKs` kelvin-seconds over its window's top (1 = none) */
-export function heatHistoryGrip(hKs: number): number {
-  return 1 - Math.min(HEAT_HISTORY_MAX_LOSS, HEAT_HISTORY_LOSS_PER_SQRT_KKS * Math.sqrt(Math.max(0, hKs) / 1000));
+/** The grip a tyre band keeps after `hKs` kelvin-seconds over its window's top (1 = none), at the compound's strength */
+export function heatHistoryGrip(hKs: number, lossPerSqrtKks = HEAT_HISTORY_LOSS_PER_SQRT_KKS): number {
+  return 1 - Math.min(HEAT_HISTORY_MAX_LOSS, lossPerSqrtKks * Math.sqrt(Math.max(0, hKs) / 1000));
 }
 /**
  * A brush tyre's graining / blistering per unit of (slip^gamma × grip × metres rolled × gain × °C outside the grip
@@ -879,6 +879,8 @@ export interface TyreRuntime {
   wearOutKm: number;
   /** The share of its tread a band has worn where the compound's grip cliff starts (`wearCliffShare`) */
   wearCliff: number;
+  /** Grip lost for good per √(1000 K·s) over the window's top (`TyresThermalPatchData.heatHistoryLoss`, else the default) */
+  heatHistoryLoss: number;
   /** The three rubber layers (front-tyre size; × `thermalSize` per axle): `TyresThermalPatchData`'s with its defaults */
   layers: TyreLayers;
   /** Rim and gas (`RimGasCavityThermalData`), a typical racing wheel's where the compound's data gives none */
@@ -1160,6 +1162,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     wearCurve: data.wear ? new Lut(data.wear.curve.map(([km, pct]) => [km, pct / 100] as const)) : null,
     wearOutKm: data.wear ? data.wear.curve[data.wear.curve.length - 1][0] : 0,
     wearCliff: wearCliffShare(data.wear?.curve),
+    heatHistoryLoss: data.thermalData.heatHistoryLoss ?? HEAT_HISTORY_LOSS_PER_SQRT_KKS,
     layers: tyreLayers(data.thermalData),
     rimGas: { ...RIM_GAS_DEFAULTS, ...data.thermalData.rimGas },
   };
@@ -6159,7 +6162,7 @@ export class VehiclePhysics {
           if (gripTempC > topC) {
             const hKs = w.bandHeatHistoryKs[b] + (gripTempC - topC) * dt;
             w.bandHeatHistoryKs[b] = hKs;
-            w.bandHeatGrip[b] = heatHistoryGrip(hKs);
+            w.bandHeatGrip[b] = heatHistoryGrip(hKs, wearRt.heatHistoryLoss);
           }
         }
       }

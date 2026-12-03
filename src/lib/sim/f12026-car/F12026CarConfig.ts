@@ -1352,6 +1352,11 @@ export interface TyresThermalPatchData {
    * the brake disc heats. Absent (or any value absent): typical 18" racing-wheel values
    */
   rimGas?: Partial<RimGasCavityThermalData>;
+  /**
+   * Heat history's strength: the grip the rubber loses for good per √(1000 K·s) its band runs over the window's top
+   * (`heatHistoryGrip`). Absent: the gentle default every compound without data of its own has
+   */
+  heatHistoryLoss?: number;
 }
 
 /**
@@ -1578,6 +1583,18 @@ export const F1_SLICK_WEAR_SHAPE: ReadonlyArray<readonly [number, number]> = [
   [0.975, 86.0],
   [1.0, 75.0],
 ];
+
+/**
+ * A grip-against-temperature curve moved onto a new working window: the points below the curve's own peak window move
+ * with its bottom edge, the points above it with its top edge, so its warm-up and overheating shapes stay as they are
+ */
+export function slickWindowCurve(curve: LutPoints, window: readonly [number, number]): LutPoints {
+  const peak = Math.max(...curve.map(([, g]) => g));
+  const top = curve.filter(([, g]) => g >= peak - 1e-6);
+  const lo = top[0][0];
+  const hi = top[top.length - 1][0];
+  return curve.map(([t, g]) => [t <= lo ? t + window[0] - lo : t >= hi ? t + window[1] - hi : window[0] + ((t - lo) / (hi - lo)) * (window[1] - window[0]), g] as [number, number]);
+}
 
 /**
  * An F1 slick's wear data: `F1_SLICK_WEAR_SHAPE` over the compound's tread life, `wearKm` of sliding counted once at
