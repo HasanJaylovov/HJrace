@@ -328,7 +328,8 @@
     },
     "ffbGain": {
       "label": "Strength",
-      "hintPerCar": "Overridden by per-car gain ({gain}) below"
+      "hintPerCar": "Overridden by per-car gain ({gain}) below",
+      "hintOwn": "Editing the {car}'s own strength, set from the force meter. The global one is {global}"
     },
     "ffbDamping": {
       "label": "Damping"
@@ -354,7 +355,8 @@
     "ffbMinForce": {
       "label": "Minimum force",
       "hint": "Eliminates centre deadzone",
-      "hintPerCar": "Overridden by per-car minimum force"
+      "hintPerCar": "Overridden by per-car minimum force",
+      "hintOwn": "Editing the {car}'s own minimum force. The global one is {global}"
     },
     "ffbFilterS": {
       "label": "Smoothing"

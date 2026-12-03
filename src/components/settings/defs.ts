@@ -726,19 +726,41 @@ const fx = (id: keyof PlayerSettings["wheel"], label: () => string, hint?: () =>
 
 export const ffbOn = toggle({ id: "ffbEnabled", get label() { return rt("ffbEnabled.label"); }, ...wheel("ffbEnabled") });
 
+/** The car's own strength and minimum force (set from the force meter), which it drives with instead of the global ones */
+const ownFfb = (env: SettingsEnv) => env.settings.wheel.ffbPerCar?.[env.vehicleModel];
+const carName = (env: SettingsEnv) => env.vehicleLabel?.(env.vehicleModel) ?? env.vehicleModel;
+
+/**
+ * A force feedback strength value: the car's own while it has one (the force meter's "Set for this car"), else the
+ * global one. The slider edits the one the car drives with, and its hint says which: a global slider that moved but did
+ * nothing in a car with its own was the bug. "Use global" (the per-car list) drops the car's own
+ */
+function ffbStrengthLens(field: "gain" | "minForce", global: "ffbGain" | "ffbMinForce") {
+  const lensGlobal = wheel(global);
+  return {
+    read: (env: SettingsEnv) => ownFfb(env)?.[field] ?? env.settings.wheel[global],
+    write: (env: SettingsEnv, value: number) => {
+      const vehicle = env.vehicleModel;
+      env.update((s) => {
+        const own = s.wheel.ffbPerCar?.[vehicle];
+        if (!own) return { ...s, wheel: { ...s.wheel, [global]: value } };
+        return { ...s, wheel: { ...s.wheel, ffbPerCar: { ...s.wheel.ffbPerCar, [vehicle]: { ...own, [field]: value } } } };
+      });
+    },
+    initial: lensGlobal.initial,
+  };
+}
+
 export const ffbStrength = slider({
   id: "ffbGain",
   get label() { return rt("ffbGain.label"); },
-  hint: (env) => {
-    const own = env.settings.wheel.ffbPerCar?.[env.vehicleModel];
-    return own ? rt("ffbGain.hintPerCar", { gain: pct(own.gain) }) : undefined;
-  },
+  hint: (env) => (ownFfb(env) ? rt("ffbGain.hintOwn", { car: carName(env), global: pct(env.settings.wheel.ffbGain) }) : undefined),
   min: 0,
   max: 2,
   step: 0.05,
   format: pct,
   mark: 1,
-  ...wheel("ffbGain"),
+  ...ffbStrengthLens("gain", "ffbGain"),
 });
 
 export const ffbEffects: RowDef[] = [
@@ -767,13 +789,14 @@ export const ffbFineTuning: RowDef[] = [
   slider({
     id: "ffbMinForce",
     get label() { return rt("ffbMinForce.label"); },
-    hint: (env) => (env.settings.wheel.ffbPerCar?.[env.vehicleModel] ? rt("ffbMinForce.hintPerCar") : rt("ffbMinForce.hint")),
+    hint: (env) =>
+      ownFfb(env) ? rt("ffbMinForce.hintOwn", { car: carName(env), global: pctOrOff(env.settings.wheel.ffbMinForce) }) : rt("ffbMinForce.hint"),
     advanced: true,
     min: 0,
     max: 0.2,
     step: 0.01,
     format: pctOrOff,
-    ...wheel("ffbMinForce"),
+    ...ffbStrengthLens("minForce", "ffbMinForce"),
   }),
   slider({
     id: "ffbFilterS",

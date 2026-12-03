@@ -260,6 +260,8 @@
   "perCar.hint": "{strength}, {minForce}: percentages. Strength and Minimum force are the names of two settings above; use the same words.",
   "perCar.hintThisCar": "{strength}, {minForce}: percentages. Strength and Minimum force are the names of two settings above; use the same words.",
   "perCar.clear": "Button: removes this car's own strength.",
+  "perCar.hintEditing": "Hint on the row of the car the player is driving, when it has its own strength. {strength}, {minForce}: percentages. Strength and Minimum force are the names of two settings above; use the same words.",
+  "perCar.useGlobal": "Button on the row of the car the player is driving: removes its own strength so it uses the global Strength and Minimum force again. Keep it short.",
   "perCar.clearAll": "Button: removes every car's own strength.",
   "bridge.busy": "Status badge: another program holds the wheel's force feedback, so the bridge can't drive it.",
   "bridge.busyLine": "{path}: a menu path already translated (Force feedback → Connection → Browser connection). The bridge = a small helper program on the PC.",
