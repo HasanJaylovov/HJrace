@@ -520,8 +520,10 @@ export function steadyGhostData(recording: LapRecording): number[] {
     poseT[i] = d[i * S];
     const speedMs = d[i * S + 9] / 3.6;
     if (!(speedMs >= RETIME_MIN_SPEED_MS)) continue;
+    // Keep the median window symmetric near the ends so a monotone speed-vs-path slope (e.g. sideslip) is not biased
+    const span = Math.min(half, i, n - 1 - i);
     window.length = 0;
-    for (let j = Math.max(0, i - half); j <= Math.min(n - 1, i + half); j++) window.push(strayM[j]);
+    for (let j = i - span; j <= i + span; j++) window.push(strayM[j]);
     window.sort((p, q) => p - q);
     const aheadS = (strayM[i] - window[window.length >> 1]) / speedMs;
     if (Math.abs(aheadS) <= RETIME_MAX_S) poseT[i] += aheadS;
