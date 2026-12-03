@@ -58,6 +58,7 @@ command prompt it prints there, started from Explorer only to the log.
 | `--fullscreen` | off                                             | Open the game's window full screen (Chrome, Edge, Brave or Chromium; F11, or ⌃⌘F on a Mac, leaves it): for Playnite's full-screen mode and Steam Big Picture |
 | `--no-update`  | off                                             | Don't check for updates, nor install one           |
 | `--webgpu`    | off                                             | Linux: start Chrome with WebGPU on (`--enable-unsafe-webgpu`, Vulkan) for the Ultra graphics preset. Off by default: it lifts Chrome's blocklist of drivers that misbehave |
+| `--uncapped-fps` | off                                          | Draw frames as fast as the GPU can, not once per screen refresh (no vsync; [Why Chromium](#why-chromium)). Off by default: it may tear, and heats the GPU |
 | `--version`    |                                                 | Print the version and exit                         |
 
 In a clone, after `npm run build`: `cd launcher && go run . --no-browser` serves `../out` and nothing else (no site,
@@ -215,6 +216,13 @@ simulation's worker would run at a low priority.
 
 Each is Chromium's own (`content/`, `gpu/`), which Edge and Brave build unchanged. They take hold when the browser
 starts: a game window that opens in the profile's browser already running keeps the switches that one started with.
+
+`--uncapped-fps` adds `--disable-gpu-vsync --disable-frame-rate-limit`: frames as fast as the GPU draws them instead
+of one per screen refresh, for a screen faster than the browser runs or the least input lag. It is off by default,
+because frames out of step with the screen tear and the GPU works flat out (heat, fans, a laptop's battery). The
+game's own Frame rate setting still caps the drawing. macOS composites the window once per refresh anyway, so it gains
+less there. The launcher has no settings of its own (its options are its flags): add `--uncapped-fps` where it is
+started, such as Steam's Launch options, and an update keeps it.
 
 Raising the browser's process priority on Windows wouldn't help: Chrome sets the priority of each of its processes
 itself (`base/process/process_win.cc`; its audio threads time-critical), and a process started above normal doesn't

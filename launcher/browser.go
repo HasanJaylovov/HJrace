@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -192,6 +193,32 @@ func fullRateArgs(goos string) []string {
 		args = append(args, "--force_high_performance_gpu")
 	}
 	return args
+}
+
+// uncappedFPSArgs are the switches the -uncapped-fps option adds: frames as fast as the GPU draws them rather than one
+// per refresh of the screen (no vsync), for a screen faster than the browser runs or the least input lag. Off by
+// default: frames that aren't in step with the screen tear, and the GPU works flat out (heat, fans, a laptop's
+// battery). The game's own Frame rate setting still caps the drawing. macOS still composites the window once per
+// refresh, so it gains less there. --disable-frame-rate-limit implies --disable-gpu-vsync in today's Chromium; both are
+// given, so an older one gets both.
+func uncappedFPSArgs(on bool) []string {
+	if !on {
+		return nil
+	}
+	return []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}
+}
+
+// browserSwitchFlags adds the options that start the browser with more switches (-webgpu, -uncapped-fps) to fs. Once
+// fs is parsed, the function returned gives their switches on goos. An update starts the new launcher with the same
+// options.
+func browserSwitchFlags(fs *flag.FlagSet) func(goos string) []string {
+	// Off by default: see webgpuArgs (the GPUs Chrome leaves out on Linux are blocked for a reason)
+	webgpu := fs.Bool("webgpu", false, "Linux: start Chrome with WebGPU switched on (Vulkan) for the Ultra graphics preset; some drivers misbehave")
+	// Off by default: see uncappedFPSArgs (tearing, and a GPU working flat out)
+	uncapped := fs.Bool("uncapped-fps", false, "draw frames as fast as the GPU can, not once per screen refresh (no vsync): may tear, and heats the GPU")
+	return func(goos string) []string {
+		return append(webgpuArgs(goos, *webgpu), uncappedFPSArgs(*uncapped)...)
+	}
 }
 
 // webgpuArgs are the switches the -webgpu option adds, for the game's Ultra preset (which draws with WebGPU). Only on
