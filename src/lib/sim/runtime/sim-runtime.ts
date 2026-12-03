@@ -262,6 +262,8 @@ export class SimRuntime {
           this.framesHandled++;
           const states = this.statesReported;
           try {
+            // Frames the page held back: the force is worked out over their time too, as the page's would at that rate
+            if (command.frame.folded) this.wheelFfb.foldFrames(command.frame.folded);
             this.stepFrame(command.frame.dtS, command.frame.wallMs);
           } finally {
             if (this.shared) Atomics.store(this.shared, SHARED_FRAMES, this.framesHandled);
@@ -488,8 +490,16 @@ export class SimRuntime {
     // A late frame's controls take over from there; a frame on time steps exactly its own time, as the page would have
     this.coasting = false;
     this.frameWallMs = wallMs;
-    const step = ahead > 0 ? dtS - ahead : dtS;
-    if (step > 0) this.stepBy(step, ahead === 0, wallMs);
+    let step = ahead > 0 ? dtS - ahead : dtS;
+    let pageDt = ahead === 0;
+    // Longer than a car steps at once (the page's frames are never; ones it held back while this worker was behind can
+    // add up past it, `remote-car.ts`): in parts, as frames of the page's longest, so none of it is lost
+    while (step > MAX_CATCH_UP_S) {
+      step -= MAX_CATCH_UP_S;
+      this.stepBy(MAX_CATCH_UP_S, pageDt, wallMs - step * 1000);
+      pageDt = false;
+    }
+    if (step > 0) this.stepBy(step, pageDt, wallMs);
   }
 
   /**

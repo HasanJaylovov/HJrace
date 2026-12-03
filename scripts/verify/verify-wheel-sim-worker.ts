@@ -5,11 +5,14 @@
  *   npx tsx scripts/verify/verify-wheel-sim-worker.ts
  *
  * The boards must not move: for the same wheel's controls, frame by frame, the worker's car is the car the page steps
- * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race, whether the page shares memory with
- * the worker (`sim-shared.ts`: an isolated page, the desktop app) or only sends it messages. Then the force feedback the worker
- * sends the bridge: the page's packets, the same to the last digit; it goes on while a frame is late, and the late
- * frame steps only what is left of its time. Last, the bridge connection: the page reaches the bridge first and hands it
- * over, keeps it when the worker cannot reach it, never fights another tab for it, and looks for it again once it went.
+ * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race, whether the page shares memory
+ * with the worker (`sim-shared.ts`: an isolated page, the desktop app) or only sends it messages. Then the force
+ * feedback the worker sends the bridge: the page's packets, the same to the last digit; it goes on while a frame is
+ * late, and the late frame steps only what is left of its time. A worker that falls behind is sent no more than a few
+ * frames: the frames held back go with the next one, which steps the car by their time with the newest controls and
+ * their presses, the force worked out over all of it; a worker that keeps up never has a frame held back. Last, the
+ * bridge connection: the page reaches the bridge first and hands it over, keeps it when the worker cannot reach it,
+ * never fights another tab for it, and looks for it again once it went.
  */
 import '../lib/needs-rise';
 import { setLc26OnRigidBody } from '../../src/lib/cars/lc26-engine';
@@ -17,8 +20,10 @@ import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { DEFAULT_WHEEL_SETTINGS, type PadLike, type WheelSettings } from '../../src/lib/input/device-input';
 import { WheelFfbClient } from '../../src/lib/input/wheel-ffb';
 import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';
-import { createSimHost, loopbackTransport } from '../../src/lib/sim/runtime/sim-host';
-import { SIM_TICK_S } from '../../src/lib/sim/runtime/sim-protocol';
+import { createSimHost, loopbackTransport, type SimTransport } from '../../src/lib/sim/runtime/sim-host';
+import { commandTransfer, eventTransfer, SIM_TICK_S, type SimCommand, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
+import { SimRuntime } from '../../src/lib/sim/runtime/sim-runtime';
+import { createSharedWords } from '../../src/lib/sim/runtime/sim-shared';
 import { WorkerAiField } from '../../src/lib/sim/runtime/worker-ai-field';
 import type { FfbSocketLike } from '../../src/lib/sim/runtime/worker-ffb';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
@@ -599,6 +604,291 @@ for (const path of PATHS) {
     path === 'shared' ? counts.length === 0 : counts.join() === 'frames 31',
     counts.join() || 'none'
   );
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+console.log('\n== A worker that falls behind: frames held back, their time and presses with the next one sent');
+/**
+ * A worker as a busy one is: the page's commands wait for it until it works (`work`), and its messages reach the page
+ * only as the page's next frame begins (`deliver`). Sharing memory, the frames it handled are counted for the page the
+ * moment it has handled them
+ */
+class BusyWorker {
+  wallMs = 0;
+  readonly runtime: SimRuntime;
+  readonly transport: SimTransport;
+  /** Every lockstep frame as the page sent it */
+  readonly frames: Extract<SimCommand, { type: 'inputs' }>[] = [];
+  /** Force-feedback samples in the states delivered */
+  samples = 0;
+  /**
+   * The force's frame times as the page's client sent them, and for each folded frame, the time its force should be
+   * worked out over: those of the frames it carries, its own included, as sent before it (newest first, as the worker adds them)
+   */
+  readonly ffbDts: number[] = [];
+  readonly foldedFfbDts: number[] = [];
+  private queue: SimCommand[] = [];
+  private outbox: SimEvent[] = [];
+  private readonly listeners = new Set<(event: SimEvent) => void>();
+  constructor(path: Path, openSocket: ((url: string) => FfbSocketLike) | null) {
+    this.runtime = new SimRuntime((event) => {
+      if (event.type === 'state' && event.wallMs === 0) event.wallMs = this.wallMs;
+      const transfer = eventTransfer(event);
+      this.outbox.push(transfer ? structuredClone(event, { transfer }) : structuredClone(event));
+    }, openSocket);
+    const shared = path === 'shared' ? createSharedWords(true) : null;
+    if (shared) this.runtime.handle(structuredClone({ type: 'shared', words: shared } satisfies SimCommand));
+    this.transport = {
+      shared,
+      post: (command) => {
+        const transfer = commandTransfer(command);
+        const copy = transfer ? structuredClone(command, { transfer }) : structuredClone(command);
+        if (copy.type === 'inputs' && copy.frame) this.frames.push(structuredClone(copy));
+        if (copy.type === 'ffb' && copy.op === 'frame') this.ffbDts.push(copy.dtS);
+        if (copy.type === 'inputs' && copy.frame?.folded) {
+          let dtS = 0;
+          for (let i = 1; i <= Math.min(copy.frame.folded + 1, this.ffbDts.length); i++) dtS += this.ffbDts[this.ffbDts.length - i];
+          this.foldedFfbDts.push(Math.min(0.1, dtS));
+        }
+        this.queue.push(copy);
+      },
+      listen: (listener) => {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      },
+      dispose: () => this.listeners.clear(),
+    };
+  }
+  /** The worker handles everything waiting for it */
+  work(): void {
+    const queue = this.queue;
+    this.queue = [];
+    for (const command of queue) this.runtime.handle(command);
+  }
+  /** The worker's messages since the last reach the page */
+  deliver(): void {
+    const events = this.outbox;
+    this.outbox = [];
+    for (const event of events) {
+      if (event.type === 'state') this.samples += event.ffb.length;
+      for (const listener of this.listeners) listener(event);
+    }
+  }
+}
+const PRESS_KEYS = ['shiftUp', 'shiftDown', 'neutral', 'toggleXMode', 'overtake'] as const;
+/** What the worker's car steps a lockstep frame with, part by part (`SimRuntime.stepFrame`, `stepInputs`) */
+function framesAsStepped(frames: readonly Extract<SimCommand, { type: 'inputs' }>[]): { dt: number; inputs: Partial<ControlInputs> }[] {
+  const steps: { dt: number; inputs: Partial<ControlInputs> }[] = [];
+  for (const f of frames) {
+    let dt = f.frame!.dtS;
+    let inputs = f.inputs;
+    while (dt > 0.25) {
+      dt -= 0.25;
+      steps.push({ dt: 0.25, inputs });
+      // (a press is on the first part only)
+      inputs = { ...inputs };
+      for (const k of PRESS_KEYS) inputs[k] = false;
+      delete inputs.selectGear;
+    }
+    steps.push({ dt, inputs });
+  }
+  return steps;
+}
+type Busy = 'keeps up' | 'busy' | 'catches up mid-frame';
+/**
+ * A lap's start on a wheel against a worker busy as `busy` says frame by frame: busy, it handles nothing; catching up
+ * mid-frame, it handles what waited before the page's frame sends its own (a count in shared memory is new to that
+ * frame, the messages are not). Presses come where `pressAt` puts them
+ */
+function busyRun(path: Path, frames: number, busy: (f: number) => Busy, pressAt: (f: number) => Partial<ControlInputs> = () => ({})) {
+  const vehicle: VehicleModelId = 'f12026-car';
+  bridge = new MockBridge();
+  const w = new BusyWorker(path, workerSockets);
+  const host = createSimHost(w.transport, () => w.wallMs);
+  host.lockstep = true;
+  const car = host.adopt(vehicleModelSpec(vehicle).createSim(track, null), vehicle);
+  setUp(car, true);
+  w.work();
+  w.deliver();
+  host.endFrame(true);
+  // The force's time each folded frame got
+  const client = new WheelFfbClient();
+  client.attachWorker({ post: (c) => w.transport.post(c), listen: (l) => w.transport.listen(l) });
+  const ffb = w.runtime.wheelFfb as unknown as { foldFrames(n: number): void; frameDtS: number };
+  const fold = ffb.foldFrames.bind(ffb);
+  const foldedDt: number[] = [];
+  ffb.foldFrames = (n) => {
+    fold(n);
+    foldedDt.push(ffb.frameDtS);
+  };
+  let nowMs = 1000;
+  for (let i = 0; i < 3; i++) {
+    client.update({} as never, WHEEL, [], nowMs, false);
+    bridge.settle();
+    w.work();
+    w.deliver();
+    bridge.settle();
+  }
+  bridge.received.length = 0;
+  // The worker's car's steps: the presses it saw
+  const sim = w.runtime.simulatedCar!;
+  const seen: Record<string, number> = {};
+  const step = sim.step.bind(sim);
+  sim.step = (dtS: number, inputs: Partial<ControlInputs>) => {
+    for (const k of [...PRESS_KEYS, 'selectGear'] as const) if (inputs[k]) seen[k] = (seen[k] ?? 0) + 1;
+    return step(dtS, inputs);
+  };
+  const pressed: Record<string, number> = {};
+  let pageSamples = 0;
+  let frameTime = 0;
+  let mostUnanswered = 0;
+  // Frames held back with no more than two unanswered (never right), and frames sent with more (only past the longest frame)
+  let heldEarly = 0;
+  let sentBehind = 0;
+  for (let f = 0; f < frames; f++) {
+    const dt = frameDt(f);
+    frameTime += dt;
+    w.deliver();
+    const mode = busy(f);
+    if (mode === 'catches up mid-frame') w.work();
+    w.wallMs += dt * 1000;
+    nowMs += dt * 1000;
+    const press = pressAt(f);
+    for (const [k, v] of Object.entries(press)) if (v) pressed[k] = (pressed[k] ?? 0) + 1;
+    const inputs = { ...driver(car), ...press };
+    const pads = padsFor(inputs);
+    client.beforeStep(WHEEL, pads, nowMs, true, vehicle);
+    const n = host.lockstepFrames;
+    const unanswered = n.sent - n.answered;
+    mostUnanswered = Math.max(mostUnanswered, unanswered);
+    car.step(dt, inputs);
+    const held = host.lockstepFrames.held > n.held;
+    if (held && unanswered <= 2) heldEarly++;
+    if (!held && unanswered > 2) sentBehind++;
+    host.endFrame(true);
+    client.update(car.telemetry, WHEEL, pads, nowMs, true, vehicle, host.lockstep && host.droveLastFrame);
+    pageSamples += car.telemetry.ffbSubframeSamples?.length ?? 0;
+    if (mode === 'keeps up') w.work();
+    bridge.settle();
+  }
+  // The worker catches up and its last messages arrive; one more frame takes the samples in them (the frame it sends
+  // is no part of the run)
+  w.work();
+  w.deliver();
+  const counts = host.lockstepFrames;
+  const sent = w.frames.slice();
+  car.step(0, driver(car));
+  pageSamples += car.telemetry.ffbSubframeSamples?.length ?? 0;
+  const bridgeSamples = bridge
+    .packets('worker')
+    .map((m) => JSON.parse(m) as { t: string; s?: number[] })
+    .filter((m) => m.t === 'f')
+    .reduce((t, m) => t + (m.s?.length ?? 0), 0);
+  client.dispose();
+  return { w, sim, counts, sent, seen, pressed, pageSamples, bridgeSamples, foldedDt, frameTime, mostUnanswered, heldEarly, sentBehind };
+}
+/** A page car stepped by the frames a run sent, as the worker steps them, and the force's samples it gave */
+function replayFrames(frames: readonly Extract<SimCommand, { type: 'inputs' }>[]): { page: SimulatorCar; samples: number } {
+  const page = vehicleModelSpec('f12026-car').createSim(track, null);
+  setUp(page, true);
+  let samples = 0;
+  for (const { dt, inputs } of framesAsStepped(frames)) {
+    page.step(dt, inputs);
+    samples += page.telemetry.ffbSubframeSamples?.length ?? 0;
+  }
+  return { page, samples };
+}
+const simTimeS = (c: SimulatorCar) => (c as unknown as { simTimeMs: number }).simTimeMs / 1000;
+const BUSY_FRAMES = 60 * 12;
+{
+  // A worker that keeps up (each frame handled before the next begins, its state there at the next frame's start): no
+  // frame is ever held back, and the car is the page's own to the bit, on both paths
+  for (const path of PATHS) {
+    const run = busyRun(path, BUSY_FRAMES, () => 'keeps up');
+    const page = vehicleModelSpec('f12026-car').createSim(track, null);
+    setUp(page, true);
+    for (const f of run.sent) page.step(f.frame!.dtS, f.inputs);
+    const worst = worstDifference(poseOf(run.sim), poseOf(page));
+    const n = run.counts;
+    check(
+      `${path}: a worker that keeps up: no frame held back, every frame as the page's own`,
+      n.held === 0 && n.sent === BUSY_FRAMES && n.answered === n.sent && run.foldedDt.length === 0 &&
+        run.sent.every((f, i) => f.frame!.folded === undefined && f.frame!.dtS === frameDt(i)) && worst === 0,
+      `${n.held} held, ${n.sent} sent, at most ${run.mostUnanswered} unanswered, largest difference ${worst}`
+    );
+  }
+
+  // Busy for 13 frames (217 ms, about the longest seen in Chrome) every 3 s; it then catches up during a frame
+  const window = (f: number): Busy => {
+    const k = f % 180;
+    return f < 60 ? 'keeps up' : k >= 100 && k < 113 ? 'busy' : k === 113 ? 'catches up mid-frame' : 'keeps up';
+  };
+  // One press of each kind on frames the page holds back, and an Overtake press two frames apart in one window
+  const pressAt = (f: number): Partial<ControlInputs> => {
+    const k = f % 180;
+    if (f < 180 || f >= 180 * 3) return {};
+    return k === 105 ? { overtake: true } : k === 107 ? { selectGear: 1 } : k === 108 && f < 360 ? { shiftUp: true } : k === 110 && f >= 360 ? { overtake: true } : {};
+  };
+  const runs = PATHS.map((path) => ({ path, run: busyRun(path, BUSY_FRAMES, window, pressAt) }));
+  for (const { path, run } of runs) {
+    const n = run.counts;
+    const folded = run.sent.filter((f) => f.frame!.folded);
+    // Held while more than two were unanswered and only then, never more than three in flight
+    check(
+      `${path}: a busy worker: frames held back while more than two are unanswered, and only then`,
+      n.held > 0 && folded.length > 0 && run.heldEarly === 0 && run.sentBehind === 0 && run.mostUnanswered <= 3 &&
+        n.sent + n.held === BUSY_FRAMES && n.answered === n.sent,
+      `${n.held} frame(s) held in ${folded.length} folded frame(s), ${n.sent} sent, at most ${run.mostUnanswered} unanswered, ` +
+        `${run.heldEarly} held early, ${run.sentBehind} sent behind`
+    );
+    const { page, samples } = replayFrames(run.sent);
+    const worst = worstDifference(poseOf(run.sim), poseOf(page));
+    check(
+      `${path}: the worker's car is a page car stepped by the frames sent, to the bit, and none of the time is lost`,
+      worst === 0 && Math.abs(simTimeS(run.sim) - run.frameTime) < SIM_TICK_S && Math.abs(simTimeS(page) - simTimeS(run.sim)) === 0,
+      `largest difference ${worst}, ${simTimeS(run.sim).toFixed(3)} s simulated of ${run.frameTime.toFixed(3)} s of frames`
+    );
+    const presses = [...PRESS_KEYS, 'selectGear'];
+    check(
+      `${path}: every press on a frame held back is seen on one step, none lost, none doubled`,
+      presses.every((k) => (run.seen[k] ?? 0) === (run.pressed[k] ?? 0)) && (run.pressed.overtake ?? 0) >= 2 && (run.pressed.selectGear ?? 0) >= 2,
+      presses.filter((k) => run.pressed[k]).map((k) => `${k} ${run.seen[k] ?? 0}/${run.pressed[k]}`).join(', ')
+    );
+    // (a step keeps its newest samples, as the page's own car does on a long frame: the bridge plays the newest it has)
+    check(
+      `${path}: the force's samples all reach the page and the bridge, those of the frames held back included`,
+      run.w.samples === samples && run.pageSamples === run.w.samples && run.bridgeSamples === run.w.samples,
+      `${run.w.samples} samples, a page car stepped so ${samples}, page ${run.pageSamples}, bridge ${run.bridgeSamples}`
+    );
+    check(
+      `${path}: a folded frame's force is worked out over the frame times of all it carries`,
+      run.foldedDt.length === folded.length &&
+        run.foldedDt.every((got, i) => got === run.w.foldedFfbDts[i] && got > 1.5 / 60) &&
+        run.w.foldedFfbDts.length === folded.length,
+      run.foldedDt.map((got) => (got * 1000).toFixed(1)).slice(0, 6).join(', ') + ' ms'
+    );
+  }
+  const [messages, shared] = runs.map((r) => r.run);
+  check(
+    'the shared memory has the count first: no more frames held back than over messages',
+    shared.counts.held > 0 && shared.counts.held < messages.counts.held,
+    `${shared.counts.held} held sharing memory, ${messages.counts.held} over messages`
+  );
+
+  // A worker busy past the page's longest frame (0.4 s): the frames held back go on once their time reaches it, and the
+  // worker steps a frame longer than the car takes at once in parts, none of its time lost
+  for (const path of PATHS) {
+    const long = (f: number): Busy => (f >= 60 && f < 84 ? 'busy' : 'keeps up');
+    const run = busyRun(path, 180, long);
+    const { page } = replayFrames(run.sent);
+    const longest = Math.max(...run.sent.map((f) => f.frame!.dtS));
+    check(
+      `${path}: held back past the longest frame: sent on, stepped in parts, no time lost`,
+      longest > 0.25 && run.heldEarly === 0 && run.sentBehind > 0 && worstDifference(poseOf(run.sim), poseOf(page)) === 0 &&
+        Math.abs(simTimeS(run.sim) - run.frameTime) < SIM_TICK_S,
+      `longest frame sent ${(longest * 1000).toFixed(0)} ms, ${run.sentBehind} sent behind, ${simTimeS(run.sim).toFixed(3)} s simulated of ${run.frameTime.toFixed(3)} s`
+    );
+  }
 }
 
 console.log('\n== A late frame: the worker runs on, the force with it');

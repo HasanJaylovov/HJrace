@@ -14,6 +14,12 @@
  * twin are alike: a car on the move has tyre heat, wear and fuel the other does not, so once the page has driven the
  * twin it keeps it until the next grid start. The page can take the car back at any time (a race starting), from where
  * the worker had it.
+ *
+ * In lockstep, a worker that falls behind the frames is not sent more of them: while more than `MAX_UNANSWERED_FRAMES`
+ * are unanswered, a frame is held back, and its time goes with the next frame sent, which steps the car by all of it
+ * with the newest controls, as one frame at a lower frame rate would. Its one-frame presses go with that frame too, one
+ * of each kind a frame, so none is lost or merged into another. The frames the page draws meanwhile carry the worker's
+ * last state forward, as they do while any state is on its way.
  */
 import * as THREE from "three";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
@@ -153,6 +159,16 @@ const kindOf = (key: string | symbol): MemberKind | undefined =>
 const MAX_RENDER_LEAD_S = 0.05;
 /** Steering-torque samples kept while the game does not take them (a quarter of a second at 500 Hz) */
 const MAX_PENDING_FFB = 128;
+/**
+ * Lockstep: while more than this many frames sent to the worker are unanswered, the next is held back. A worker that
+ * keeps up answers each before the next frame, or the one after it at worst (its message on the way as a frame begins)
+ */
+const MAX_UNANSWERED_FRAMES = 2;
+/** Held-back frames go with the next one regardless once their time reaches this (s): the page's longest frame */
+const MAX_HELD_S = 0.25;
+/** The one-frame presses a frame carries (`ControlInputs`), besides Reverse/Drive (`selectGear`) */
+const PRESS_KEYS = ["shiftUp", "shiftDown", "neutral", "toggleXMode", "overtake"] as const;
+type PressKey = (typeof PRESS_KEYS)[number];
 
 export interface RemoteCarLink {
   /** Sends a command about this car to the worker (dropped once the worker has been given another car) */
@@ -166,6 +182,8 @@ export interface RemoteCarLink {
   lockstep?(): boolean;
   /** The race control the page answers for the car this frame (an online race's), sent with a lockstep frame's controls */
   raceControl?(): PageRaceControl | null;
+  /** Lockstep frames sent to the worker that it has not handled yet, as far as the page knows */
+  unanswered?(): number;
 }
 
 export interface RemoteCar {
@@ -191,6 +209,8 @@ export interface RemoteCar {
   readonly stateWallMs: number | null;
   /** The worker's events about this car */
   receive(event: SimEvent): void;
+  /** Lockstep frames held back so far while the worker was behind (their time went with the next frame sent) */
+  readonly framesHeld: number;
   /** The worker failed: the page drives the car from here on */
   readonly failed: boolean;
   /**
@@ -219,6 +239,20 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
   let stateWallMs = 0;
   let stateLeadS = 0;
   let pendingFfb: number[] = [];
+  /** Lockstep frames held back while the worker is behind: their time, how many, and the newest one's controls and time */
+  let heldS = 0;
+  let heldFrames = 0;
+  let framesHeld = 0;
+  let heldInputs: Partial<ControlInputs> = {};
+  let heldWallMs = 0;
+  /**
+   * One-frame presses (paddles, neutral, the X-mode and Overtake buttons, Reverse/Drive) not sent yet: those of the frames
+   * held back, and any a frame sent could not carry. A frame carries one of each kind, as each frame the page steps
+   * itself would (two Overtake presses are on, then off: as one, only on); the rest go with the next frames, in order
+   */
+  const pressesOwed: Record<PressKey, number> = { shiftUp: 0, shiftDown: 0, neutral: 0, toggleXMode: 0, overtake: 0 };
+  const gearsOwed: (-1 | 1)[] = [];
+  let owed = 0;
   let stepped = false;
   let wasStepping = false;
   /** The twin is as the last grid start left it: the worker's car, given the same calls, is its like */
@@ -262,9 +296,24 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     }
     stepped = true;
     if (link.lockstep?.()) {
-      const rc = link.raceControl?.() ?? null;
-      link.post({ type: "inputs", inputs, frame: { dtS: dtSeconds, wallMs: wallNowMs() }, ...(rc ? { rc } : {}) });
-    } else link.post({ type: "inputs", inputs });
+      if ((link.unanswered?.() ?? 0) > MAX_UNANSWERED_FRAMES && heldS + dtSeconds <= MAX_HELD_S) {
+        // The worker is behind: this frame waits for the next one sent, which steps its time too
+        heldS += dtSeconds;
+        heldFrames++;
+        framesHeld++;
+        heldInputs = inputs;
+        heldWallMs = wallNowMs();
+        owePresses(inputs);
+      } else if (heldFrames > 0 || owed > 0) {
+        owePresses(inputs);
+        postFrame(withOwedPresses(inputs), heldS + dtSeconds, wallNowMs(), heldFrames);
+        heldS = 0;
+        heldFrames = 0;
+      } else postFrame(inputs, dtSeconds, wallNowMs(), 0);
+    } else {
+      sendHeld();
+      link.post({ type: "inputs", inputs });
+    }
     // The steering torque of the ticks since the last frame, for the force feedback to play
     view.telemetry.ffbSubframeSamples = pendingFfb;
     pendingFfb = [];
@@ -275,6 +324,60 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
       view.carryForward(THREE.MathUtils.clamp((wallNowMs() - stateWallMs) / 1000 + stateLeadS, -MAX_RENDER_LEAD_S, MAX_RENDER_LEAD_S));
     }
     return view.telemetry;
+  };
+
+  /** A lockstep frame to the worker: `folded` frames held back before it, whose time `dtS` includes */
+  const postFrame = (inputs: Partial<ControlInputs>, dtS: number, wallMs: number, folded: number) => {
+    const rc = link.raceControl?.() ?? null;
+    link.post({ type: "inputs", inputs, frame: folded > 0 ? { dtS, wallMs, folded } : { dtS, wallMs }, ...(rc ? { rc } : {}) });
+  };
+  /** The page takes the car back: frames held back and presses owed are no part of the car it goes on with */
+  const dropHeld = () => {
+    heldS = 0;
+    heldFrames = 0;
+    heldInputs = {};
+    for (const k of PRESS_KEYS) pressesOwed[k] = 0;
+    gearsOwed.length = 0;
+    owed = 0;
+  };
+  /**
+   * Frames still held back go to the worker as one, before anything that would have come after them: a placement, a
+   * stop, the end of lockstep. (Their force is worked out with the frame times the page sent last, a frame off at worst)
+   */
+  const sendHeld = () => {
+    if (heldFrames === 0) return;
+    postFrame(withOwedPresses(heldInputs), heldS, heldWallMs, heldFrames - 1);
+    heldS = 0;
+    heldFrames = 0;
+  };
+  const owePresses = (inputs: Partial<ControlInputs>) => {
+    for (const k of PRESS_KEYS) {
+      if (inputs[k] === true) {
+        pressesOwed[k]++;
+        owed++;
+      }
+    }
+    if (inputs.selectGear === -1 || inputs.selectGear === 1) {
+      gearsOwed.push(inputs.selectGear);
+      owed++;
+    }
+  };
+  /** The frame's held controls with the presses owed, one of each kind, the oldest first */
+  const withOwedPresses = (inputs: Partial<ControlInputs>): Partial<ControlInputs> => {
+    const merged: Partial<ControlInputs> = { ...inputs };
+    for (const k of PRESS_KEYS) {
+      merged[k] = pressesOwed[k] > 0;
+      if (pressesOwed[k] > 0) {
+        pressesOwed[k]--;
+        owed--;
+      }
+    }
+    const gear = gearsOwed.shift();
+    if (gear !== undefined) {
+      merged.selectGear = gear;
+      owed--;
+    } else delete merged.selectGear;
+    return merged;
   };
 
   const steeringAssist: SimulatorCar["steeringAssist"] = {
@@ -326,6 +429,7 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
         const result = (method as (...a: unknown[]) => unknown).apply(twin, args);
         if (name === "resetToStartGrid") twinFresh = true;
         if (callable.has(name) && (kind !== "liveCall" || remote)) {
+          if (kind === "place") sendHeld();
           link.post(kind === "place" ? { type: "call", name: name as CarCallable, args, epoch: ++epoch } : { type: "call", name: name as CarCallable, args });
         }
         return result;
@@ -391,7 +495,11 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     get stateWallMs() {
       return live() ? stateWallMs : null;
     },
+    get framesHeld() {
+      return framesHeld;
+    },
     placeTwin(place) {
+      sendHeld();
       place(twin);
       twinFresh = true;
       awaitingWorker = true;
@@ -409,11 +517,16 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
         remote = false;
         wasStepping = stepped = false;
         pendingFfb = [];
+        // (the page goes on from the worker's last state: frames it held back are no part of it)
+        dropHeld();
         link.post({ type: "hold" });
       }
     },
     endFrame() {
-      if (remote && wasStepping && !stepped) link.post({ type: "hold" });
+      if (remote && wasStepping && !stepped) {
+        sendHeld();
+        link.post({ type: "hold" });
+      }
       wasStepping = stepped;
       stepped = false;
     },

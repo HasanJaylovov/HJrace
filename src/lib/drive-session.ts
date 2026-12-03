@@ -1694,6 +1694,9 @@ export class DriveSession {
     // physics does (#160)
     let frameWallMs = performance.timeOrigin + performance.now();
     const simHost = simWorker ? createSimHost(simWorker, () => frameWallMs) : null;
+    /** Lockstep frames held back while the worker was behind (`remote-car.ts`), as last said in the console, and when */
+    let heldSaid = 0;
+    let heldSaidAtMs = -Infinity;
     /**
      * A wheel whose force WebHID plays: the page plays it in the frame, from the car it has just stepped, which a car in
      * the worker could give it only once the frame is drawn. That car stays on the page, as with `?sim=main`
@@ -7184,6 +7187,13 @@ export class DriveSession {
         // stays there)
         simHost.endFrame(raceInWorker || ((raceNow().kind === "practice" || mpRace !== null) && !hidPlaysForce(settingsNow)));
         if (simHost.remote !== was) console.info(simHost.remote ? "[sim] the worker drives the car" : "[sim] the page drives the car");
+        // The worker fell behind the frames and some were held back: said at most every 10 s
+        const held = simHost.lockstepFrames.held;
+        if (held > heldSaid && nowMs - heldSaidAtMs > 10_000) {
+          console.info(`[sim] the worker fell behind: ${held - heldSaid} lockstep frame(s) held back, their time stepped with the next`);
+          heldSaid = held;
+          heldSaidAtMs = nowMs;
+        }
       }
       /** Online with the worker stepping the car: the frame's work on the car after its step waits for the next frame */
       const tailLater = online && simHost !== null && simHost.droveLastFrame;

@@ -27,10 +27,14 @@ export interface SimTransport {
   readonly shared?: Int32Array | null;
 }
 
-/** Lockstep frames so far: sent to the simulation, and handled there (as the page knows it) */
+/**
+ * Lockstep frames so far: sent to the simulation, handled there (as the page knows it), and held back while it was
+ * behind (`remote-car.ts`: their time went with the next frame sent)
+ */
 export interface LockstepFrames {
   sent: number;
   answered: number;
+  held: number;
 }
 
 export interface SimHost {
@@ -67,8 +71,8 @@ export interface SimHost {
   /** The simulation behind the transport drove the adopted car in the frame just ended (`endFrame`) */
   readonly droveLastFrame: boolean;
   /**
-   * The lockstep frames sent so far and handled so far: from the simulation's messages, or the moment it handles each
-   * from the memory it shares with the page (`SimTransport.shared`)
+   * The lockstep frames sent so far, handled so far (from the simulation's messages, or the moment it handles each from
+   * the memory it shares with the page, `SimTransport.shared`), and held back while it was behind
    */
   readonly lockstepFrames: LockstepFrames;
   /**
@@ -119,6 +123,8 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   /** Lockstep frames sent, and the count handled as the simulation's messages last said */
   let framesSent = 0;
   let framesAnswered = 0;
+  /** Frames held back by the cars replaced so far */
+  let heldBefore = 0;
   const answered = () => (shared ? Math.max(framesAnswered, Atomics.load(shared, SHARED_FRAMES)) : framesAnswered);
   const unlisten = transport.listen((event) => {
     // (frames for a car since replaced count too: the count is the simulation's, not the car's)
@@ -141,6 +147,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   return {
     adopt(twin, vehicle, trackRoot, bodyPlan, profile) {
       const mine = ++carNumber;
+      heldBefore += current?.framesHeld ?? 0;
       const sendColliders = (root: THREE.Object3D) => {
         if (sentRoots.has(root)) return;
         sentRoots.add(root);
@@ -157,6 +164,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
           sendColliders,
           lockstep: () => lockstep,
           raceControl: () => raceControl,
+          unanswered: () => framesSent - answered(),
         },
         wallNowMs
       );
@@ -200,7 +208,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
       return current?.droveLastFrame ?? false;
     },
     get lockstepFrames() {
-      return { sent: framesSent, answered: answered() };
+      return { sent: framesSent, answered: answered(), held: heldBefore + (current?.framesHeld ?? 0) };
     },
     get stateWallMs() {
       return current?.stateWallMs ?? null;

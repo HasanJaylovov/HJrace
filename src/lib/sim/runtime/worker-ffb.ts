@@ -29,6 +29,10 @@ export type OpenFfbSocket = (url: string) => FfbSocketLike;
 const OPEN = 1;
 
 const OFF: WorkerFfbStatus = { connection: "off", device: null, error: null, code: null, host: null };
+/** The page's frame times kept, newest last, for a frame that steps frames held back too (`foldFrames`) */
+const RECENT_FRAMES = 64;
+/** The longest frame time the page's client works the force out with (s, as `wheel-ffb.ts` caps one) */
+const MAX_FRAME_DT_S = 0.1;
 
 export class WorkerFfb {
   private settings: FfbShapeSettings | null = null;
@@ -42,6 +46,10 @@ export class WorkerFfb {
   private frameDtS = 0;
   /** The frame's time is used by its first step: steps after it (the worker running on while the page is late) are their own */
   private frameDtUsed = false;
+  /** The page's frame times as its `frame` messages gave them: a ring, `recentCount` of them, the newest at `recentNext - 1` */
+  private readonly recentDtS = new Float64Array(RECENT_FRAMES);
+  private recentNext = 0;
+  private recentCount = 0;
   /** A stop (pause, hidden tab) holds the force at zero until the page drives with the wheel again */
   private stopped = false;
   private readonly shaper = new FfbShaper();
@@ -73,6 +81,9 @@ export class WorkerFfb {
         this.frameDtS = command.dtS;
         this.frameDtUsed = false;
         if (command.active) this.stopped = false;
+        this.recentDtS[this.recentNext] = command.dtS;
+        this.recentNext = (this.recentNext + 1) % RECENT_FRAMES;
+        this.recentCount = Math.min(RECENT_FRAMES, this.recentCount + 1);
         return;
       case "stop":
         this.stopped = true;
@@ -118,6 +129,19 @@ export class WorkerFfb {
     this.shaping = true;
     this.meter = { force: out.force, shaped: out.shaped, downforceMult: out.downforceMult, collisionGuard: out.collisionGuard };
     this.output(bridgeForcePacket(out.force, out.kerb, out.abs, out.subframes));
+  }
+
+  /**
+   * The next frame steps the time of `frames` frames the page held back before it as well (`remote-car.ts`), each with
+   * a `frame` message of its own before this one's: its force is worked out over all of their time, as the page's
+   * client would at a frame rate that low
+   */
+  foldFrames(frames: number): void {
+    const n = Math.min(frames + 1, this.recentCount);
+    if (n <= 0) return;
+    let dtS = 0;
+    for (let i = 1; i <= n; i++) dtS += this.recentDtS[(this.recentNext - i + RECENT_FRAMES) % RECENT_FRAMES];
+    this.frameDtS = Math.min(MAX_FRAME_DT_S, dtS);
   }
 
   /** The force worked out since the last call, for the page's meter (null: none) */
