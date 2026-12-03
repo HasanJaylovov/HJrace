@@ -876,7 +876,10 @@
     "carRemoved": "{car} removed from the race",
     "reasonWrongWay": "Driving the wrong way",
     "reasonBlocking": "Stopped on the track too long",
-    "reasonWeaving": "More than one change of direction"
+    "reasonWeaving": "More than one change of direction",
+    "blueFlagWarning": "Blue flag warning",
+    "letThrough": "Let {car} through",
+    "reasonBlueFlag": "Ignoring the blue flag"
   },
   "connection": {
     "raceClosed": "That race is about to start. You are in time for the next one.",
