@@ -1626,7 +1626,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const tell = forTrial && !trialMiss ? (upload: TrialUploadState) => showTrialUpload(forTrial.id, recording, upload) : null;
           if (forTrial && trialMiss) showTrialUpload(forTrial.id, recording, { state: "notEligible", reason: trialMiss });
           const week = challengeOf(recording, Date.now(), preferredEvent);
-          const weekBest = week ? loadChallengeBest(week) : null;
+          const weekBest = week ? loadChallengeBest(week, recording.conditions?.physicsVersion) : null;
           const board = boardKeyOf(recording);
           const boardBest = board ? loadBoardBest(board) : null;
           const beatsBoard = board !== null && (boardBest === null || recording.lapTimeMs < boardBest);

@@ -747,13 +747,26 @@ async function main(): Promise<void> {
       const g = globalThis as { localStorage?: unknown };
       const store = new Map<string, string>();
       g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-      saveChallengeBest(week.id, 91_000);
-      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 104_500);
-      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 106_000); // slower ignored
-      const wBest = loadChallengeBest(week.id);
-      const mBest = loadChallengeBest(MIDDLE_GEAR_CHALLENGE_ID);
-      delete g.localStorage;
+      saveChallengeBest(week.id, 9, 91_000);
+      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9, 104_500);
+      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9, 106_000); // slower ignored
+      const wBest = loadChallengeBest(week.id, 9);
+      const mBest = loadChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9);
       check('middle-gear: challenge bests remember both active trials independently', wBest === 91_000 && mBest === 104_500, `${wBest} / ${mBest}`);
+      // The week's boards started again (a physics version, revision 8 to 9): the best from the board before holds back
+      // no lap on the new one, and neither does one kept without its revision (from before bests were kept with it)
+      saveChallengeBest(week.id, 8, 80_000);
+      const onWeek = [loadChallengeBest(week.id, 8), loadChallengeBest(week.id, 9), loadChallengeBest(week.id, 1009), loadChallengeBest(week.id, undefined)];
+      store.set('lc.challengeBest', JSON.stringify({ id: week.id, lapTimeMs: 80_000 }));
+      const unkeptSingle = loadChallengeBest(week.id, 9);
+      store.set('lc.challengeBest', JSON.stringify({ byId: { [week.id]: 80_000 } }));
+      const unkeptById = loadChallengeBest(week.id, 9);
+      delete g.localStorage;
+      check(
+        'a board started again: the challenge best from the one before, or kept without its revision, holds back no lap',
+        onWeek.join() === '80000,91000,,' && unkeptSingle === null && unkeptById === null,
+        `week ${onWeek.join(' / ')}, unkept ${unkeptSingle} / ${unkeptById}`
+      );
     }
     // Permanent trial P1 HUD place label
     check(
