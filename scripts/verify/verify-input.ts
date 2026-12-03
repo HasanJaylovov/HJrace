@@ -89,7 +89,7 @@ import {
   DocumentedPedalBinder,
   type PadLike,
 } from '../../src/lib/input/device-input';
-import { MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-support';
+import { KNOWN_DEVICES, MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-devices';
 import {
   DIRECTION_TEST_S,
   directionTestForce,
@@ -986,7 +986,7 @@ check('MOZA ids: one row per product id; every base outside Xbox mode binds by i
   const ids = MOZA_DEVICES.map((d) => d.productId);
   assert.equal(new Set(ids).size, ids.length, 'no product id listed twice');
   const hex = (n: number) => n.toString(16).padStart(4, '0');
-  for (const d of MOZA_DEVICES.filter((m) => m.kind === 'base' && m.mode !== 'xbox')) {
+  for (const d of MOZA_DEVICES.filter((m) => m.kind === 'base' && m.mode !== 'console')) {
     const id = `USB device (Vendor: 346e Product: ${hex(d.productId)})`;
     const patch = autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS);
     assert.equal(patch?.steer?.padId, id, `${d.name} (${d.mode}) binds with no MOZA or wheel in its name`);
@@ -1124,7 +1124,65 @@ check('MOZA pedals: never bound without a rest first, off a default id, outside 
   assert.deepEqual(off(r9, true, { ...wheel, throttle: own, brake: own }), { clutch: { padId: r9, axis: 6, idle: -1, full: 1 } }, 'bound pedals stay');
   const onZ = { padId: r9, axis: 2, idle: -1, full: 1 };
   assert.equal(off(r9, true, { ...wheel, brake: onZ, clutch: { ...onZ, axis: 6 } })?.throttle, undefined, 'an axis another pedal uses');
-  assert.equal(new DocumentedPedalBinder().watches([pad('Logitech G29 (Vendor: 046d Product: c24f)', '', rest)], true), false);
+  assert.equal(new DocumentedPedalBinder().watches([pad('Heusinkveld Sprint (Vendor: 30b7 Product: 1001)', '', rest)], true), false, 'an unlisted device');
+});
+check('known devices: one row per USB id; layouts only on a device\'s own id, on axes and buttons Chrome shows', () => {
+  const keys = KNOWN_DEVICES.map((d) => `${d.vendorId}:${d.productId}`);
+  assert.equal(new Set(keys).size, keys.length, 'no vendor:product listed twice');
+  for (const d of KNOWN_DEVICES) {
+    if (d.mode !== 'pc') assert.ok(!d.buttons && !d.hatDpad && !d.pedals, `${d.name}: no layout off its own id`);
+    if (d.kind !== 'base') assert.ok(!d.buttons && !d.hatDpad && !d.drive, `${d.name}: rim controls and drive only on a base`);
+    for (const b of Object.values(d.buttons ?? {})) assert.ok(b !== undefined && b >= 0 && b < 32, `${d.name}: button ${b} within Chrome's 32`);
+    if (d.pedals) {
+      const axes = [d.pedals.throttle, d.pedals.brake, d.pedals.clutch].filter((a) => a !== null);
+      assert.equal(new Set(axes).size, axes.length, `${d.name}: one axis per pedal`);
+      for (const a of axes) assert.ok(a > 0 && a < 9, `${d.name}: pedal axis ${a} is neither the steering nor the hat`);
+    }
+  }
+});
+check('known devices: bases bind by their ids alone, with the drive the table gives; console-mode ids go by name', () => {
+  const steers = (id: string) => autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS);
+  for (const [id, type] of [
+    ['USB device (Vendor: 16d0 Product: 0d61)', 'direct_drive'], // Simucube 2 Sport
+    ['USB device (Vendor: 2433 Product: f303)', 'direct_drive'], // Asetek La Prima
+    ['FANATEC Wheel (Vendor: 0eb7 Product: 0020)', 'direct_drive'], // CSL DD in PC mode
+    ['FANATEC Wheel (Vendor: 0eb7 Product: 0005)', 'belt_gear'], // CSL Elite+
+    ['G PRO Racing Wheel (Vendor: 046d Product: c272)', 'direct_drive'],
+    ['RS50 (Vendor: 046d Product: c276)', 'direct_drive'],
+    ['USB device (Vendor: 044f Product: b66e)', 'belt_gear'], // T300RS
+    ['USB device (Vendor: 044f Product: b696)', 'belt_gear'], // Advanced mode: drive left to the force-feedback tables
+    ['USB device (Vendor: 0483 Product: 0522)', 'direct_drive'], // Simagic Alpha
+  ] as const) {
+    const patch = steers(id);
+    assert.equal(patch?.steer?.padId, id, `${id} steers by its ids`);
+    assert.equal(patch?.type, type, `${id}: ${type}`);
+  }
+  // A shared vendor id: only the listed product is wheel gear
+  assert.equal(steers('STM32 STLink (Vendor: 0483 Product: 3748)'), null, 'another STMicroelectronics device is no wheel');
+  // A console mode is unconfirmed in the browser: named like a pad, it stays a pad
+  const ps = pad('Wireless Controller (Vendor: 046d Product: c260)', 'standard', [0, 0]);
+  assert.equal(autoConfigureWheel([ps], DEFAULT_WHEEL_SETTINGS), null);
+  assert.equal(isWheelId(ps.id), false);
+  assert.equal(steers('Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c260)')?.buttons, undefined, 'by name it steers, nothing pre-bound');
+});
+check('known devices: pedals, shifters, handbrakes, hubs and rims on their own USB never steer; the base does', () => {
+  const base = 'Asetek Invicta (Vendor: 2433 Product: f300)';
+  for (const id of [
+    'Asetek La Prima Wheel (Vendor: 2433 Product: f203)',
+    'Cammus C5 Steering Wheel (Vendor: 3416 Product: 1021)',
+    'GT Neo (Vendor: 3670 Product: 0805)',
+    'SC-Link Hub (Vendor: 16d0 Product: 0d66)',
+    'FANATEC ClubSport Pedals V3 (Vendor: 0eb7 Product: 183b)',
+    'Simagic P1000 (Vendor: 0483 Product: 0525)',
+    'T-LCM (Vendor: 044f Product: b371)',
+    'Logitech RS Shifter and Handbrake (Vendor: 046d Product: c278)',
+    'Logitech G Racing Adapter (Vendor: 046d Product: c273)',
+  ]) {
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0])], DEFAULT_WHEEL_SETTINGS), null, `${id} alone is not a wheel base`);
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0]), pad(base, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, base, `the base wins over ${id}`);
+    assert.equal(isWheelId(id), true, `${id} is still wheel gear`);
+  }
+  assert.equal(isWheelId('FFBeast Joystick (Vendor: 045b Product: 58f9)'), false, 'a force-feedback joystick is no wheel gear');
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };

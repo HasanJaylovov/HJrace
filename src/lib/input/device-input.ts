@@ -28,13 +28,8 @@ import {
   isThrustmasterWheel,
   logitechClassicModel,
   logitechHidppModel,
-  MOZA_DPAD_BUTTONS,
-  MOZA_PADDLE_BUTTONS,
-  mozaDevice,
-  mozaPedalAxes,
-  type MozaDevice,
-  type PedalAxes,
 } from "./wheel-support";
+import { knownDevice, type KnownDevice, type PedalLayout } from "./wheel-devices";
 import { isDualSensePadId } from "./dualsense-protocol";
 import { isDualShock4PadId } from "./dualshock4-protocol";
 import { isGyroPadId } from "./gyro-source";
@@ -495,22 +490,22 @@ function isThrustmasterBridgeOnlyPad(id: string): boolean {
 }
 
 /**
- * A MOZA device listed in MOZA_DEVICES (wheel-support.ts), by its USB ids; null for an unlisted id or another brand.
- * A base in Xbox mode is left to its name, like an unlisted id: what the browser shows for it there is unconfirmed
+ * A device listed in KNOWN_DEVICES (wheel-devices.ts), by the USB ids in its Gamepad.id; null for an unlisted id. A
+ * base on a console-mode id is left to its name, like an unlisted one: what the browser shows for it there is unconfirmed
  */
-function mozaPad(id: string): MozaDevice | null {
+export function knownPad(id: string): KnownDevice | null {
   const ids = padUsbIds(id);
-  const moza = ids === null ? null : mozaDevice(ids.vendorId, ids.productId);
-  return moza && !(moza.kind === "base" && moza.mode === "xbox") ? moza : null;
+  const known = ids === null ? null : knownDevice(ids.vendorId, ids.productId);
+  return known?.kind === "base" && known.mode === "console" ? null : known;
 }
 
 /**
- * A wheel by its name or USB ids alone (the mapping left out). A MOZA base counts by its ids whatever its name; a MOZA
- * flight base (AB9, AB6) is a joystick, though "MOZA" in its name matches WHEEL_ID
+ * A wheel by its name or USB ids alone (the mapping left out). A listed device counts by its ids whatever its name:
+ * all wheel gear does, a flight base or rudder (MOZA AB9, FFBeast) does not, though its brand's name matches WHEEL_ID
  */
 export const isWheelId = (id: string) => {
-  const moza = mozaPad(id);
-  if (moza) return moza.kind !== "flight";
+  const known = knownPad(id);
+  if (known) return known.kind !== "flight";
   return WHEEL_ID.test(id) || isLogitechClassicPad(id) || isLogitechHidppPad(id) || isThrustmasterWheelPad(id);
 };
 
@@ -805,19 +800,20 @@ const LOGITECH_ID = /logitech|\b046d\b/i;
 const NOT_A_WHEEL_BASE = /pedal|srp|sr-p|handbrake|shifter|hgp|sequential/i;
 /**
  * A wheel base that names itself a wheel, even with its pedals in the name: a base sold with pedals plugged into it
- * shows as one device ("R3 Racing Wheel and Pedals", the MOZA R3 bundle, #206). A listed MOZA id settles it either way
- * (an mBooster, hub, E-Stop or dash has none of the words that rule out a base)
+ * shows as one device ("R3 Racing Wheel and Pedals", the MOZA R3 bundle, #206). A listed id settles it either way: a
+ * MOZA mBooster, hub, E-Stop or dash has none of the words that rule out a base, and a rim on its own USB (Asetek,
+ * Cammus, Simagic GT Neo) names itself a wheel
  */
 const isWheelBaseId = (id: string) => {
-  const moza = mozaPad(id);
-  if (moza) return moza.kind === "base";
+  const known = knownPad(id);
+  if (known) return known.kind === "base";
   return !NOT_A_WHEEL_BASE.test(id) || /\bwheel\b/i.test(id);
 };
 /** Virtual joysticks (vJoy / SimHub Control Mapper) mirror physical devices and should yield to real hardware */
 export const isVirtualPad = (padId: string): boolean => /vjoy|virtual joystick/i.test(padId);
 
 /**
- * Steering binding for a wheel recognised by name (or a listed Logitech / Thrustmaster / MOZA by its USB ids) that has none
+ * Steering binding for a wheel recognised by name (or a device listed in wheel-devices.ts, by its USB ids) that has none
  * yet: axis 0, centred where it rests, with the base type's rotation / filter defaults. Null when there is nothing to
  * bind (already bound, or no named wheel: an unknown non-standard device may be pedals or a button box, so it is never
  * bound blindly).
@@ -835,13 +831,15 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
   if (current.steer) return null;
   const wheelPad = pads.find((p) => isWheelId(p.id) && isWheelBaseId(p.id) && !isVirtualPad(p.id) && p.axes.length > 0);
   if (!wheelPad) return null;
+  const known = knownPad(wheelPad.id);
   const type: WheelType =
-    BELT_GEAR_ID.test(wheelPad.id) ||
+    known?.drive ??
+    (BELT_GEAR_ID.test(wheelPad.id) ||
     isLogitechClassicPad(wheelPad.id) ||
     isLogitechHidppPad(wheelPad.id) ||
     isThrustmasterWheelPad(wheelPad.id)
       ? "belt_gear"
-      : "direct_drive";
+      : "direct_drive");
   const rest = wheelPad.axes[0] ?? 0;
   // WebHID unless it is a wheel WebHID refuses (unlisted Logitech like the G PRO or a G923 for PlayStation still in its
   // PlayStation mode, c267, or a bridge-only Thrustmaster:
@@ -855,59 +853,45 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
     hidFfb: !bridgeOnlyLogitech && !bridgeOnlyThrustmaster,
     steer: { padId: wheelPad.id, axis: 0, center: Math.abs(rest) < 0.25 ? rest : 0, invert: false },
   };
-  // Pre-bind Logitech G920 / G923 Xbox rim controls (paddles, face buttons, Menu/View, and POV hat D-pad for MFD)
-  // when the player has no wheel buttons bound yet, so the wheel works out of the box without manual binding first.
+  // Pre-bind the rim controls its maker or the open-source drivers document (paddles, the D-pad to the MFD, on some the
+  // face and menu buttons) when the player has no wheel buttons bound yet, so the wheel works out of the box. Only on
+  // a listed id in its own mode, or a G920 known by name alone
   const noButtonsYet = PAD_ACTIONS.every(({ id }) => current.buttons[id] === null);
-  if (noButtonsYet && wheelPad.mapping !== "standard" && (isLogitechHidppPad(wheelPad.id) || /\bg920\b/i.test(wheelPad.id))) {
-    const padId = wheelPad.id;
-    const hatAxis = hatAxesOf(wheelPad)[0];
-    const buttons: Record<PadAction, ButtonBinding | null> = {
-      ...emptyWheelButtons(),
-      boost: { padId, button: 0 }, // A
-      mfdPage: { padId, button: 1 }, // B
-      aero: { padId, button: 2 }, // X
-      camera: { padId, button: 3 }, // Y
-      shiftUp: { padId, button: 4 }, // Right paddle
-      shiftDown: { padId, button: 5 }, // Left paddle
-      pause: { padId, button: 6 }, // Menu
-      restart: { padId, button: 7 }, // View
-      ...(hatAxis !== undefined
-        ? {
-            mfdUp: { padId, button: -1, hat: { axis: hatAxis, dir: "up" } },
-            mfdDown: { padId, button: -1, hat: { axis: hatAxis, dir: "down" } },
-            mfdPrev: { padId, button: -1, hat: { axis: hatAxis, dir: "left" } },
-            mfdNext: { padId, button: -1, hat: { axis: hatAxis, dir: "right" } },
-          }
-        : {}),
-    };
-    patch.buttons = buttons;
-  }
-  // A MOZA base on its default id: the shift paddles, and the left D-pad for the MFD (up / down pick the dial, left /
-  // right change it, the D-pad's push pages it), the controls MOZA's button maps put on the same buttons on every rim
-  // they cover. Its compatibility and Xbox modes are left alone until it is known what they change
-  const moza = mozaPad(wheelPad.id);
-  if (noButtonsYet && wheelPad.mapping !== "standard" && moza?.kind === "base" && moza.mode === "pc") {
-    const padId = wheelPad.id;
-    patch.buttons = {
-      ...emptyWheelButtons(),
-      shiftDown: { padId, button: MOZA_PADDLE_BUTTONS.shiftDown },
-      shiftUp: { padId, button: MOZA_PADDLE_BUTTONS.shiftUp },
-      mfdUp: { padId, button: MOZA_DPAD_BUTTONS.up },
-      mfdDown: { padId, button: MOZA_DPAD_BUTTONS.down },
-      mfdPrev: { padId, button: MOZA_DPAD_BUTTONS.left },
-      mfdNext: { padId, button: MOZA_DPAD_BUTTONS.right },
-      mfdPage: { padId, button: MOZA_DPAD_BUTTONS.press },
-    };
-  }
+  const preset = known ?? (/\bg920\b/i.test(wheelPad.id) ? knownDevice(0x046d, 0xc262) : null);
+  const buttons = noButtonsYet && wheelPad.mapping !== "standard" && preset ? presetButtons(wheelPad, preset) : null;
+  if (buttons) patch.buttons = buttons;
   return patch;
+}
+
+/**
+ * A listed device's documented buttons and D-pad, bound on this pad; null when its table row has none or it is not on
+ * its own id. A D-pad on a hat switch binds once the hat is seen (Chrome reports one at rest above 1)
+ */
+function presetButtons(pad: PadLike, device: KnownDevice): Record<PadAction, ButtonBinding | null> | null {
+  if (device.mode !== "pc" || (!device.buttons && !device.hatDpad)) return null;
+  const padId = pad.id;
+  const buttons = emptyWheelButtons();
+  for (const { id } of PAD_ACTIONS) {
+    const button = device.buttons?.[id];
+    if (button !== undefined) buttons[id] = { padId, button };
+  }
+  const hatAxis = device.hatDpad ? hatAxesOf(pad)[0] : undefined;
+  if (hatAxis !== undefined) {
+    buttons.mfdUp = { padId, button: -1, hat: { axis: hatAxis, dir: "up" } };
+    buttons.mfdDown = { padId, button: -1, hat: { axis: hatAxis, dir: "down" } };
+    buttons.mfdPrev = { padId, button: -1, hat: { axis: hatAxis, dir: "left" } };
+    buttons.mfdNext = { padId, button: -1, hat: { axis: hatAxis, dir: "right" } };
+  }
+  return buttons;
 }
 
 export type PedalTarget = "throttle" | "brake" | "clutch";
 export const PEDAL_TARGETS: readonly PedalTarget[] = ["throttle", "brake", "clutch"];
 
 /**
- * True where the browser puts a HID axis at index (usage − 0x30), as MOZA_BASE_PEDAL_AXES counts: Chrome and Edge on
- * Windows and macOS. Linux and ChromeOS number only the axes a device has, and Firefox and Safari have their own order
+ * True where the browser puts a HID axis at index (usage − 0x30), as the pedal layouts in wheel-devices.ts count:
+ * Chrome and Edge on Windows and macOS. Linux and ChromeOS number only the axes a device has, and Firefox and Safari
+ * have their own order
  */
 export function browserAxesByUsage(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
   return /Chrome\//.test(userAgent) && /Windows NT|Macintosh/.test(userAgent) && !/CrOS|Android/.test(userAgent);
@@ -917,13 +901,13 @@ export function browserAxesByUsage(userAgent = typeof navigator === "undefined" 
 const CHROMIUM_PAD_ID = /\(.*vendor:\s*[0-9a-f]{4}\b.*?product:\s*[0-9a-f]{4}\b.*\)/i;
 
 /**
- * A pad's pedal axes from its maker's documentation, where the browser numbers axes as that layout counts
- * (`axesByUsage`, see browserAxesByUsage): a MOZA base, or CRP / SR-P pedals, on its default id. Null otherwise
+ * A pad's pedal axes as its maker or two independent sources document them, where the browser numbers axes as that
+ * layout counts (`axesByUsage`, see browserAxesByUsage), on a listed id in its own mode (KNOWN_DEVICES). Null otherwise
  */
-export function documentedPedalAxes(pad: Pick<PadLike, "id">, axesByUsage: boolean): PedalAxes | null {
+export function documentedPedalAxes(pad: Pick<PadLike, "id">, axesByUsage: boolean): PedalLayout | null {
   if (!axesByUsage || !CHROMIUM_PAD_ID.test(pad.id) || isVirtualPad(pad.id)) return null;
-  const moza = mozaPad(pad.id);
-  return moza ? mozaPedalAxes(moza) : null;
+  const known = knownPad(pad.id);
+  return known?.mode === "pc" ? (known.pedals ?? null) : null;
 }
 
 /** A documented pedal axis rests within this of its minimum (−1) */
@@ -962,7 +946,7 @@ export class DocumentedPedalBinder {
       for (const target of PEDAL_TARGETS) {
         if (wheel[target] || patch?.[target]) continue;
         const axis = layout[target];
-        if (taken.some((b) => b.padId === pad.id && b.axis === axis)) continue;
+        if (axis === null || taken.some((b) => b.padId === pad.id && b.axis === axis)) continue;
         const v = pad.axes[axis];
         if (typeof v !== "number" || !Number.isFinite(v)) continue;
         const key = `${pad.id}\0${axis}`;
