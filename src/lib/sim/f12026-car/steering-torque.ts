@@ -60,6 +60,15 @@ export function brushTrailShare(u: number): number {
   return (free * free * free) / (free + (u * u) / 3);
 }
 
+/** `?ffbtrail=linear` in the address: the rack feels the tyre's linear trail again (`rackTrailShare`) */
+let linearRackTrail =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ffbtrail') === 'linear';
+
+/** Puts the linear trail on the rack (true) or the brush-shaped one (false, the default) */
+export function setLinearRackTrail(on: boolean): void {
+  linearRackTrail = on;
+}
+
 /**
  * The pneumatic trail the rack feels, over its zero-slip value, at normalised slip `u`: the linear fall the tyre's
  * moment on the car keeps, 1 − u, handing over to the brush's (`brushTrailShare`) in proportion to the slip,
@@ -74,10 +83,12 @@ export function brushTrailShare(u: number): number {
  * their nominal load (the linear trail runs up to 0.21 above them, the bare brush up to 0.22 below).
  *
  * The steering's only: the tyre's moment on the car keeps the linear trail, so the car's motion and lap times are
- * untouched.
+ * untouched. `?ffbtrail=linear` puts the linear trail back on the rack, for an A/B on a wheel (whose car runs on the
+ * page; on a pad or the keyboard add `?sim=main`).
  */
 export function rackTrailShare(u: number): number {
   const linear = Math.max(0, 1 - u);
+  if (linearRackTrail) return linear;
   return linear * linear + u * brushTrailShare(u);
 }
 
