@@ -124,7 +124,7 @@
     },
     "autoClutch": {
       "label": "Auto clutch",
-      "hint": "Prevents stalling; disable for manual clutch launches",
+      "hint": "Works the clutch for you, so the engine never stalls · Off: manual clutch. A car with an H-pattern gearbox stalls whenever you stop in gear without it",
       "off": {
         "gearbox": "Requires manual gearbox",
         "wheel": "Bind clutch under Controls > Wheel",
