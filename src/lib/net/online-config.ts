@@ -247,7 +247,16 @@ export function createConfigSource(env: ConfigSourceEnv): ConfigSource {
     settledAt = env.now();
     if (next.reach === "unreachable") retryAt = settledAt + configRetryDelayMs(failures, env.random);
     schedule();
-    if (changed) for (const listener of [...watchers]) listener(next);
+    if (!changed) return;
+    // Each watcher on its own: one that throws must not keep the others from hearing, nor leave the read that settled
+    // this without its answer (a race entry waiting on it stayed on "joining" for good, playtest 4 Dec 2026 #2)
+    for (const listener of [...watchers]) {
+      try {
+        listener(next);
+      } catch (err) {
+        console.error("Online config watcher failed", err);
+      }
+    }
   };
 
   const attempt = (): Promise<OnlineState> => {
