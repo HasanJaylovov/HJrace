@@ -140,5 +140,11 @@
   },
   "dialog": {
     "close": "关闭"
+  },
+  "modderWork": {
+    "physics": "{title}（物理）",
+    "tyres": "{title}（轮胎）",
+    "engineSound": "{title}（引擎声）",
+    "sound": "{title}（音效）"
   }
 }

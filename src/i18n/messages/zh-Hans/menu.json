@@ -152,6 +152,8 @@
     "label": "车辆",
     "searchPlaceholder": "车名、组别、年份",
     "lobbyLockedTo": "大厅已锁定为 {rule}",
+    "locked": "已锁定",
+    "leaveRaceForCar": "你报名的排程赛事使用 {car}。退出赛事才能驾驶其他车辆",
     "lobbyRestrictedBanner": "大厅限制为 {rule}",
     "show": "显示",
     "showAll": "所有车辆",
@@ -173,6 +175,7 @@
     "creditModelTyres": "模型制作：<link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "物理制作：<link>{author}</link>",
     "creditPhysicsTyres": "物理制作：<link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "经 {author} 授权收录",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "引擎音效：{work}，作者：{author}，<link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "赛道布局",
     "pointToPoint": "点对点单趟计时，仅限单人。",
     "circuitBy": "赛道制作：<name>{author}</name>",
+    "includedWithPermission": "经 {author} 授权收录",
     "active": "目前赛道",
     "loading": "正在加载 {circuit}",
     "load": "加载赛道",
@@ -426,7 +430,11 @@
     "promptStep": "切换步骤",
     "lightsOut": "灯灭起跑",
     "done": "完成",
-    "next": "下一步"
+    "next": "下一步",
+    "fromWebsite": {
+      "body": "曾在 librecorsa.org 上驾驶？请在那里打开“设置”，再依次进入“文件与数据”“数据”，选择“全部保存”。在这里加载该文件，即可带来你的设置、进度与车手密钥。在那里登录过？之后可以在这里的“文件与数据”→“账号”登录。",
+      "load": "加载文件"
+    }
   },
   "gpuLost": {
     "lostTitle": "你的显示卡驱动程序已停止回应",
@@ -564,7 +572,11 @@
     "rulesApplies": "于下次起跑生效",
     "pitStops": "进站次数",
     "pitStopsNone": "无",
-    "pitStopsHint": "每辆车都须进站换上新胎。轮胎磨损或车损仍可能让车辆额外进站"
+    "pitStopsHint": "每辆车都须进站换上新胎。轮胎磨损或车损仍可能让车辆额外进站",
+    "pickToSetUp": "选择参赛车数以设置 AI 赛事。按下“开始赛事”后才会开始",
+    "startWhenReady": "设置好赛事后按“开始赛事”。练习将在此时结束",
+    "readyToRace": "AI 赛事",
+    "startRace": "开始赛事"
   },
   "raceSetup": {
     "change": "更换",

@@ -82,7 +82,8 @@
     "capturing": "請按下控制器按鈕。按 Esc 取消；{seconds} s 後自動停止",
     "hint": "點選任一欄位再按下想綁定的按鈕。同時按下升檔與降檔可切入空檔。",
     "buttonMap": "按鍵配置圖",
-    "hideMap": "隱藏配置圖"
+    "hideMap": "隱藏配置圖",
+    "gearForNeutral": "{button} 維持原本的換檔功能：同時按升檔與降檔已可切入空檔。請按其他按鍵，或按 Esc"
   },
   "freeLook": {
     "title": "環顧四周"
@@ -266,7 +267,9 @@
       "lmdh": "LMDh 原型車",
       "groupA": "Group A 房車",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "輸入方向盤官方軟體中的精確數值，畫面上的方向盤就會跟著你的方向盤轉動",
+    "rotationExact": "度數"
   },
   "pedals": {
     "title": "踏板",
@@ -295,7 +298,13 @@
     "add": "新增",
     "capturing": "請按下任一裝置上的按鈕。按 Esc 取消；{seconds} s 後自動停止",
     "moved": "按鍵 {button} 已從「{action}」移至此處",
-    "movedHat": "方向鍵 {dir} 已從「{action}」移至此處"
+    "movedHat": "方向鍵 {dir} 已從「{action}」移至此處",
+    "boundAxis": "軸 {axis} {value}",
+    "boundAxisAria": "{action}：軸 {axis} 位於 {value}。更改",
+    "unbindAxis": "解除 {action} 的軸 {axis}（{value}）綁定",
+    "movedAxis": "軸 {axis} {value} 已從 {action} 移過來",
+    "neutralPaddles": "同時撥動兩側換檔撥片已可選擇空檔。只有方向盤上有專用空檔鍵時才需要在這裡綁定",
+    "paddleForNeutral": "該撥片維持原本的換檔功能：同時撥動兩側撥片已可切入空檔。請按其他按鍵，或按 Esc"
   },
   "bridge": {
     "takenOver": "已被接管",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "已連線",
     "driving": "正透過 bridge 驅動 {device}。",
-    "waiting": "已連線，正在等待方向盤。"
+    "waiting": "已連線，正在等待方向盤。",
+    "busy": "方向盤使用中",
+    "busyLine": "另一個程式正佔用方向盤的力回饋：其他模擬器、方向盤官方軟體，或使用 {path} 的瀏覽器分頁。請將其關閉；bridge 會自動重試。",
+    "opening": "正在開啟方向盤。",
+    "noWheel": "bridge 找不到力回饋方向盤。請確認方向盤已開啟並接上。",
+    "refused": "方向盤拒絕了 bridge 送出的力。原因請見 bridge 的記錄。",
+    "lost": "與方向盤的連線中斷：方向盤被拔除，或被其他程式佔用。bridge 會自動重試。",
+    "telemetryOnly": "此 bridge 只轉送遙測資料，方向盤不會收到力回饋。請在 Windows 上不加 <cmd>{flag}</cmd> 啟動。",
+    "stopped": "bridge 已停止驅動方向盤：{reason}",
+    "drivingApp": "正透過桌面應用程式驅動 {device}。",
+    "appOff": "桌面應用程式會自行執行 bridge，但目前沒有回應。請關閉應用程式後重新開啟。",
+    "desktopApp": "或使用 Windows 版<link>桌面應用程式</link>：它會自行執行 bridge，不需要 Node.js 也不需要終端機。",
+    "stepsShow": "如何啟動 bridge",
+    "stepsHide": "隱藏步驟",
+    "stepNode": "從 <link>nodejs.org</link> 安裝 Node.js（LTS 版本）。",
+    "stepProject": "下載<link>專案 ZIP 檔</link>並解壓縮。",
+    "stepTerminal": "在解壓縮後含有 package.json 的資料夾中開啟終端機：在資料夾空白處按右鍵，選擇「在終端機中開啟」。",
+    "stepRun": "在那裡執行以下指令，駕駛期間請保持視窗開啟：",
+    "shell": "終端機",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "命令提示字元",
+    "shellUnix": "macOS 與 Linux"
   },
   "ffbBrowser": {
     "state": "無力回饋",

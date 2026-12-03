@@ -32,6 +32,7 @@
     "dawn": "黎明",
     "morning": "早晨",
     "noon": "正午",
+    "midday": "午間",
     "afternoon": "午後",
     "goldenHour": "黃金時刻",
     "dusk": "傍晚",
@@ -167,7 +168,16 @@
       "distanceVsLength": "行駛距離與單圈長度不符",
       "gainsTooFast": "賽車加速快過它的能力所及",
       "banned": "此車手無法發布到線上排行榜",
-      "impliedSpeed": "位置紀錄顯示速度超過 420 km/h"
+      "impliedSpeed": "位置紀錄顯示速度超過 420 km/h",
+      "nameTakenApp": "這個名稱已被使用。如果它是你在 librecorsa.org 的名稱，請在那裡儲存車手金鑰，再到這裡的「圈速紀錄」載入，或登入持有金鑰的帳號。也可以改用其他名稱比賽",
+      "serverProblem": "圈速榜發生問題，請稍後再試",
+      "tooManyRequests": "請求次數過多，請稍後再試",
+      "originRefused": "線上圈速榜不接受這個遊戲副本的單圈。請在 librecorsa.org 遊玩，或更新應用程式",
+      "notFaster": "沒有比你的最佳單圈更快",
+      "refused": "線上圈速榜拒絕了這一圈",
+      "trialLimits": "這一圈超出了賽道邊界",
+      "trialWall": "這一圈因撞牆而被刪除",
+      "trialAutopilot": "這一圈有一部分由自動駕駛完成"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "模組",
     "mod": "已安裝的模組",
     "modDetail": "來自你安裝的模組套件，套用於遊戲內的車輛模型。LibreCorsa 尚未驗證此模組，其單圈紀錄不會上傳至線上圈速榜。"
+  },
+  "circuitRegion": {
+    "africa": "非洲",
+    "americas": "美洲",
+    "asia": "亞洲",
+    "europe": "歐洲",
+    "middleEast": "中東",
+    "oceania": "大洋洲",
+    "other": "其他"
   },
   "carClass": {
     "f1": "方程式開輪賽車",
@@ -951,7 +970,10 @@
     "fixedWeekly": "每週挑戰固定",
     "fixedTrial": "此計時賽固定",
     "setupFixedWeekly": "每週挑戰使用車輛原廠調校。離開挑戰後再套用此調校",
-    "setupFixedTrial": "此計時賽使用車輛原廠調校。離開後再套用此調校"
+    "setupFixedTrial": "此計時賽使用車輛原廠調校。離開後再套用此調校",
+    "saveAllSaved": "已儲存。檔案內含你的車手金鑰：任何拿到它的人都能以你的名義上傳成績。",
+    "saveAllBlocked": "此瀏覽器阻止儲存檔案",
+    "trialEndedForRace": "計時賽結束：多人遊戲時，你自己的調校與燃油已回到車上"
   },
   "telemetryHud": {
     "menu": "選單",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "賽道未能載入",
     "firstLoadFailed": "請檢查網路連線，然後重試。",
     "retry": "重試"
+  },
+  "browserSupport": {
+    "title": "此瀏覽器無法執行 LibreCorsa",
+    "missing": "它缺少遊戲啟動所需的功能：",
+    "webgl2": "WebGL 2，用於 3D 畫面",
+    "wasm": "WebAssembly，用於解壓縮車輛與賽道",
+    "tryBrowser": "最新版的 Chrome、Edge、Firefox 或 Safari 兩者都有。",
+    "edgeWasm": "在 Microsoft Edge 中，「增強安全性」會在它不認識的網站關閉 WebAssembly：請在 Edge 的隱私權設定中把 librecorsa.org 加入例外，然後重新整理。",
+    "reload": "重新整理",
+    "worker": "此瀏覽器無法在背景執行物理運算，遊戲可能會變慢。",
+    "audio": "此瀏覽器沒有 Web Audio，遊戲將在無聲狀態下執行。",
+    "storage": "此瀏覽器不允許遊戲儲存資料，你的設定與單圈只會保留到關閉頁面為止。",
+    "gamepad": "此瀏覽器無法偵測控制器：請使用鍵盤、滑鼠或觸控駕駛。",
+    "xboxController": "在 Xbox 上，Edge 可能會把控制器當成游標。如果車輛沒有反應，請將 Edge 的控制器切換為遊戲控制。",
+    "xboxGraphics": "由於 Xbox 上的 Edge 記憶體較少，畫質已設為「中」並開啟自動畫質。你可以在「設定」中更改。"
   },
   "source": {
     "sourceOf": "{title} 的模型來源",

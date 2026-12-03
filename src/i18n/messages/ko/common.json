@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "닫기"
+  },
+  "modderWork": {
+    "physics": "{title} (물리)",
+    "tyres": "{title} (타이어)",
+    "engineSound": "{title} (엔진 사운드)",
+    "sound": "{title} (사운드)"
   }
 }

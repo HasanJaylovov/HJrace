@@ -55,12 +55,18 @@
       "label": "更换车辆：{car}",
       "more": "更换车辆"
     },
+    "includedWithPermission": "经 {author} 授权收录",
     "press": {
       "title": "媒体与报导",
       "label": "媒体与报导：{count, plural, other {{n} 篇报导与视频}}，以及媒体素材包",
       "count": "{count, plural, other {{n} 篇报导与视频}}",
       "onPlatform": "{outlet}（{platform}）",
       "more": "相关报导与媒体素材包"
+    },
+    "careerTile": {
+      "title": "生涯模式",
+      "hint": "从俱乐部赛一路挑战到大奖赛",
+      "label": "生涯模式：以生涯模式打开游戏，从俱乐部赛一路挑战到大奖赛"
     },
     "donateTile": {
       "title": "赞助",
@@ -121,7 +127,7 @@
       "addMod": "投稿你的模组",
       "addModText": "制作了车辆或赛道模组，想在 LibreCorsa 中登场吗？欢迎附上链接寄信给我：<mail>{email}</mail>。每位模组作者都会在游戏内署名致谢。",
       "modders": "模组作者群",
-      "moddersText": "游戏内的赛道与车辆皆为原作者心血，并经授权收录。若你喜欢某款作品，欢迎直接向作者表达支持。",
+      "moddersText": "游戏内的赛道与车辆皆为原作者心血，经其授权或依其发布时采用的许可协议收录。若你喜欢某款作品，欢迎直接向作者表达支持。",
       "contributors": "程序码贡献者",
       "contributorsText": "他们的程序码已成为游戏的一部分，谢谢他们。",
       "links": {

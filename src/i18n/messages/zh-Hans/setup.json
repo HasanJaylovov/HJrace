@@ -82,7 +82,8 @@
     "capturing": "请按下控制器按钮。按 Esc 取消；{seconds} s 后自动停止",
     "hint": "点选任一栏位再按下想绑定的按钮。同时按下升档与降档可切入空档。",
     "buttonMap": "按键配置图",
-    "hideMap": "隐藏配置图"
+    "hideMap": "隐藏配置图",
+    "gearForNeutral": "{button} 保持原本的换挡功能：同时按升挡与降挡已可切入空档。请按其他按键，或按 Esc"
   },
   "freeLook": {
     "title": "环顾四周"
@@ -266,7 +267,9 @@
       "lmdh": "LMDh 原型车",
       "groupA": "Group A 房车",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "输入方向盘官方软件中的精确数值，屏幕上的方向盘就会跟着你的方向盘转动",
+    "rotationExact": "度数"
   },
   "pedals": {
     "title": "踏板",
@@ -295,7 +298,13 @@
     "add": "新增",
     "capturing": "请按下任一设备上的按钮。按 Esc 取消；{seconds} s 后自动停止",
     "moved": "按键 {button} 已从「{action}」移至此处",
-    "movedHat": "方向键 {dir} 已从「{action}」移至此处"
+    "movedHat": "方向键 {dir} 已从「{action}」移至此处",
+    "boundAxis": "轴 {axis} {value}",
+    "boundAxisAria": "{action}：轴 {axis} 位于 {value}。更改",
+    "unbindAxis": "解除 {action} 的轴 {axis}（{value}）绑定",
+    "movedAxis": "轴 {axis} {value} 已从 {action} 移过来",
+    "neutralPaddles": "同时拨动两侧换挡拨片已可选择空档。只有方向盘上有专用空档键时才需要在这里绑定",
+    "paddleForNeutral": "该拨片保持原本的换挡功能：同时拨动两侧拨片已可切入空档。请按其他按键，或按 Esc"
   },
   "bridge": {
     "takenOver": "已被接管",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "已连接",
     "driving": "正通过 bridge 驱动 {device}。",
-    "waiting": "已连接，正在等待方向盘。"
+    "waiting": "已连接，正在等待方向盘。",
+    "busy": "方向盘被占用",
+    "busyLine": "另一个程序正占用方向盘的力反馈：其他模拟器、方向盘官方软件，或使用 {path} 的浏览器标签页。请将其关闭；bridge 会自动重试。",
+    "opening": "正在打开方向盘。",
+    "noWheel": "bridge 找不到力反馈方向盘。请确认方向盘已开启并已连接。",
+    "refused": "方向盘拒绝了 bridge 发出的力。原因请见 bridge 的日志。",
+    "lost": "与方向盘的连接中断：方向盘被拔出，或被其他程序占用。bridge 会自动重试。",
+    "telemetryOnly": "此 bridge 只转发遥测数据，方向盘不会收到力反馈。请在 Windows 上不加 <cmd>{flag}</cmd> 启动。",
+    "stopped": "bridge 已停止驱动方向盘：{reason}",
+    "drivingApp": "正通过桌面应用驱动 {device}。",
+    "appOff": "桌面应用会自行运行 bridge，但目前没有响应。请关闭应用后重新打开。",
+    "desktopApp": "或使用 Windows 版<link>桌面应用</link>：它会自行运行 bridge，不需要 Node.js 也不需要终端。",
+    "stepsShow": "如何启动 bridge",
+    "stepsHide": "隐藏步骤",
+    "stepNode": "从 <link>nodejs.org</link> 安装 Node.js（LTS 版本）。",
+    "stepProject": "下载<link>项目 ZIP 文件</link>并解压。",
+    "stepTerminal": "在解压后含有 package.json 的文件夹中打开终端：在文件夹空白处单击右键，选择“在终端中打开”。",
+    "stepRun": "在那里运行以下命令，驾驶期间请保持窗口打开：",
+    "shell": "终端",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "命令提示符",
+    "shellUnix": "macOS 与 Linux"
   },
   "ffbBrowser": {
     "state": "无力反馈",

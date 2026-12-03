@@ -82,7 +82,8 @@
     "capturing": "컨트롤러 버튼을 누르십시오. Esc로 취소하며 {seconds}초 후 중단됩니다",
     "hint": "슬롯을 누른 뒤 원하는 버튼을 누르십시오. 기어 업과 기어 다운을 동시에 누르면 중립이 됩니다.",
     "buttonMap": "버튼 배치도",
-    "hideMap": "배치도 숨기기"
+    "hideMap": "배치도 숨기기",
+    "gearForNeutral": "{button}은(는) 기어 변속에 그대로 쓰입니다. 시프트 업과 다운을 함께 누르면 이미 중립이 됩니다. 다른 버튼을 누르거나 Esc를 누르십시오"
   },
   "freeLook": {
     "title": "둘러보기"
@@ -266,7 +267,9 @@
       "lmdh": "LMDh 프로토타입",
       "groupA": "Group A 투어링",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "휠 전용 소프트웨어에 표시된 정확한 숫자를 입력하면 화면의 스티어링 휠이 실제 휠과 함께 돕니다",
+    "rotationExact": "각도"
   },
   "pedals": {
     "title": "페달",
@@ -295,7 +298,13 @@
     "add": "추가",
     "capturing": "아무 장치에서나 버튼을 누르십시오. Esc로 취소하며 {seconds}초 후 중단됩니다",
     "moved": "버튼 {button}이(가) {action}에서 이동되었습니다",
-    "movedHat": "D-pad {dir} 입력이 {action}에서 이동되었습니다"
+    "movedHat": "D-pad {dir} 입력이 {action}에서 이동되었습니다",
+    "boundAxis": "축 {axis} {value}",
+    "boundAxisAria": "{action}: 축 {axis}, {value}. 변경",
+    "unbindAxis": "{action}에서 축 {axis} {value} 할당 해제",
+    "movedAxis": "축 {axis} {value}을(를) {action}에서 옮겼습니다",
+    "neutralPaddles": "양쪽 변속 패들을 함께 누르면 이미 중립이 됩니다. 휠에 중립 전용 버튼이 있을 때만 여기에 할당하십시오",
+    "paddleForNeutral": "그 패들은 기어 변속에 그대로 쓰입니다. 양쪽 패들을 함께 누르면 이미 중립이 됩니다. 다른 버튼을 누르거나 Esc를 누르십시오"
   },
   "bridge": {
     "takenOver": "제어권 전환됨",
@@ -309,7 +318,28 @@
     "bridge": "브리지",
     "connected": "연결됨",
     "driving": "브리지를 통해 {device}을(를) 구동 중입니다.",
-    "waiting": "연결되었습니다. 휠 대기 중입니다."
+    "waiting": "연결되었습니다. 휠 대기 중입니다.",
+    "busy": "휠 사용 중",
+    "busyLine": "다른 프로그램이 휠의 포스 피드백을 쓰고 있습니다. 다른 심, 휠 전용 소프트웨어, 또는 {path}을(를) 사용하는 브라우저 탭입니다. 그것을 닫으면 브리지가 알아서 다시 시도합니다.",
+    "opening": "휠을 여는 중입니다.",
+    "noWheel": "브리지가 포스 피드백 휠을 찾지 못했습니다. 휠이 켜져 있고 연결되어 있는지 확인하십시오.",
+    "refused": "휠이 브리지의 힘을 거부했습니다. 이유는 브리지 로그에 있습니다.",
+    "lost": "휠 연결이 끊겼습니다. 분리되었거나 다른 프로그램이 가져갔습니다. 브리지가 알아서 다시 시도합니다.",
+    "telemetryOnly": "이 브리지는 텔레메트리만 중계하므로 휠에 힘이 전달되지 않습니다. Windows에서 <cmd>{flag}</cmd> 없이 실행하십시오.",
+    "stopped": "브리지가 휠 구동을 멈췄습니다: {reason}",
+    "drivingApp": "데스크톱 앱으로 {device}을(를) 구동하는 중입니다.",
+    "appOff": "데스크톱 앱이 브리지를 직접 실행하지만 응답이 없습니다. 앱을 닫았다가 다시 여십시오.",
+    "desktopApp": "또는 Windows용 <link>데스크톱 앱</link>을 사용하십시오. Node.js나 터미널 없이 브리지를 직접 실행합니다.",
+    "stepsShow": "브리지 시작 방법",
+    "stepsHide": "단계 숨기기",
+    "stepNode": "<link>nodejs.org</link>에서 Node.js(LTS 버전)를 설치하십시오.",
+    "stepProject": "<link>프로젝트 ZIP</link>을 내려받아 압축을 푸십시오.",
+    "stepTerminal": "압축을 푼 폴더(package.json이 있는 폴더)에서 터미널을 여십시오. 폴더 안의 빈 곳을 마우스 오른쪽 버튼으로 클릭하고 터미널에서 열기를 선택하면 됩니다.",
+    "stepRun": "그곳에서 다음 줄을 실행하고, 주행하는 동안 창을 열어 두십시오:",
+    "shell": "터미널",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "명령 프롬프트",
+    "shellUnix": "macOS 및 Linux"
   },
   "ffbBrowser": {
     "state": "포스 피드백 없음",
