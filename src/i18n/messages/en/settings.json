@@ -349,7 +349,7 @@
     },
     "ffbCurve": {
       "label": "Force curve",
-      "hint": "Negative lifts low forces · positive reserves peak headroom"
+      "hint": "+ gives light forces more weight, so the wheel feels heavier around the centre · − keeps them light and saves the wheel's range for big loads"
     },
     "ffbMinForce": {
       "label": "Minimum force",

@@ -1,6 +1,7 @@
 import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
+import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
 import { F1_WHEEL_CARS } from "@/lib/render/simhub-dash/choices";
 import { HOSTED_CONTENT } from "@/lib/hosted-content";
@@ -758,9 +759,10 @@ export const ffbFineTuning: RowDef[] = [
     max: 50,
     step: 5,
     format: (v) => (v === 0 ? t("settings.values.linear") : `${v > 0 ? "+" : ""}${v}`),
-    read: (env) => Math.round(50 * Math.log2(env.settings.wheel.ffbCurve)),
-    write: (env, v) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ffbCurve: 2 ** (v / 50) } })),
-    initial: () => Math.round(50 * Math.log2(DEFAULT_PLAYER_SETTINGS.wheel.ffbCurve)),
+    // + lifts light forces: the saved exponent is the same as before, only the number shown is the other way round
+    read: (env) => ffbCurveSliderValue(env.settings.wheel.ffbCurve),
+    write: (env, v) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ffbCurve: ffbCurveFromSlider(v) } })),
+    initial: () => ffbCurveSliderValue(DEFAULT_PLAYER_SETTINGS.wheel.ffbCurve),
   }),
   slider({
     id: "ffbMinForce",

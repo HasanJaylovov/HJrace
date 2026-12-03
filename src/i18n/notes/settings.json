@@ -137,7 +137,7 @@
   "rows.ffbSlip.hint": "WebHID: the browser technology needed for this effect; keep the name.",
   "rows.ffbShift.label": "Vibration telling the driver to shift up.",
   "rows.ffbShift.hint": "WebHID: the browser technology needed for this effect; keep the name.",
-  "rows.ffbCurve.hint": "Negative and positive values of the Force curve slider.",
+  "rows.ffbCurve.hint": "Hint under the Force curve slider (−50 to +50, 0 is linear). + and − are the slider's positive and negative values: positive now lifts light steering forces (more weight near the centre), negative holds them back. Keep the + and − signs.",
   "rows.ffbMinForce.hint": "Removes the area around the centre where the wheel would feel nothing.",
   "rows.ffbFilterS.label": "Force feedback: how much the signal is smoothed.",
   "rows.ffbDownforceComp.hint": "Aero = aerodynamic downforce; clipping = the force hitting the wheel's maximum.",

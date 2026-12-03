@@ -44,6 +44,7 @@ import {
   shapeFfbForce,
   softLockAt,
   unapplyFfbCurve,
+  unapplyFfbKnee,
 } from "./ffb-shaper";
 import { WebHidFfb } from "./webhid-ffb";
 
@@ -290,6 +291,8 @@ export class WheelFfbClient {
     let downforceMult = 1;
     let collisionGuard = 0;
     let subframes: number[] | undefined;
+    /** The physics' part of the force this frame (`FfbShaped.shaped`), for the meter's clipping: 0 with none */
+    let shapedNow = 0;
     // The worker worked this frame's force out and sent it to the bridge: the meter shows the latest it reported
     const workerShaped = workerDrove && this.worker !== null && this.bridgeDrives;
     if (workerShaped) {
@@ -300,7 +303,8 @@ export class WheelFfbClient {
         force = m.force;
         downforceMult = m.downforceMult;
         collisionGuard = m.collisionGuard;
-        if (driving) this.recordMeter(unapplyFfbCurve(m.shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
+        shapedNow = m.shaped;
+        if (driving) this.recordMeter(unapplyFfbCurve(unapplyFfbKnee(m.shaped, wheel.ffbGain), wheel.ffbCurve), wheel.ffbGain, nowMs);
       } else {
         force = this.force;
         downforceMult = this.meter.downforceMult ?? 1;
@@ -322,8 +326,9 @@ export class WheelFfbClient {
         if (activeHid.hasHardwareCondition("friction")) activeHid.setCondition("friction", wheel.ffbFriction);
         if (activeHid.hasHardwareCondition("inertia")) activeHid.setCondition("inertia", wheel.ffbInertia);
       }
-      // The gain suggestion assumes the force scales with the gain: it is fed the force before the curve
-      this.recordMeter(unapplyFfbCurve(out.shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
+      // The gain suggestion assumes the force scales with the gain: it is fed the force before the knee and the curve
+      shapedNow = out.shaped;
+      this.recordMeter(unapplyFfbCurve(unapplyFfbKnee(out.shaped, wheel.ffbGain), wheel.ffbCurve), wheel.ffbGain, nowMs);
       if (hwLeds) {
         const range = revRangeFor(telemetry.f12026?.carId ?? vehicle);
         activeHid.setRevLeds(wheel.revLeds ? revLedMask(telemetry.rpm, range, nowMs) : 0);
@@ -342,7 +347,9 @@ export class WheelFfbClient {
     this.meter = {
       ...this.meter,
       force,
-      clipping: Math.abs(force) > 1,
+      // Past full force: clipped by the wheel, or (above 100 % strength) eased into it by the soft knee, which is a
+      // clip all the same for the strength the meter suggests
+      clipping: Math.abs(force) > 1 || Math.abs(unapplyFfbKnee(shapedNow, wheel.ffbGain)) > 1,
       peak: Math.max(Math.abs(force), this.meter.peak * Math.exp(-dtS / 1.5)),
       downforceMult,
       collisionGuard,
