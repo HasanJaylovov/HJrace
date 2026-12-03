@@ -2,7 +2,10 @@
  * The player's car against the other players' cars online, once a frame after the car's step: whether each pair
  * touches by the room's rules (`mp-contact.ts`), and the car's own half of each contact (`resolvePlayerVsRemoteCar`).
  *
- * The session runs it once a frame, after the car's step (`drive-session.ts`).
+ * The session runs it in the frame, or, online with the car in the simulation worker, at the start of the next frame
+ * on the worker's state of the frame's step, with the frame's own data (`drive-session.ts` `onlineTail`): the same
+ * contacts on the same car either way. The pushes they give the car wait for its next step (`HeldContacts`). The
+ * headless checks run it as both do (`verify-online-sim-worker.ts`).
  */
 import type { CollisionMode } from "@/lib/net/wire";
 import { resolvePlayerVsRemoteCar } from "./ai-opponents";
@@ -94,3 +97,67 @@ export function touchOtherPlayers(
   return hits;
 }
 
+/**
+ * A car's contact pushes held until just before its next step (`release`): every contact of a frame, with the other
+ * players' cars and a room's AI cars, is judged on the car as the frame's step left it, and nothing read of the car
+ * before the next step (the road's samples for it, the pit limiter) sees a push yet. So it goes wherever the car is
+ * stepped: on the page, which could push the car at once, and in the simulation worker, whose car takes a push only
+ * with the next frame's controls (`drive-session.ts` `onlineTail`)
+ */
+export class HeldContacts {
+  private car: SimulatorCar | null = null;
+  private view: SimulatorCar | null = null;
+  /** Five numbers a push: `applyRigidBodyCollision`'s arguments */
+  private readonly pushes: number[] = [];
+
+  /** The car as a frame's contacts see it: the same car, every member its own, but its pushes held */
+  of(car: SimulatorCar): SimulatorCar {
+    if (this.car !== car || this.view === null) {
+      this.car = car;
+      this.pushes.length = 0;
+      this.view = holdingPushes(car, this.pushes);
+    }
+    return this.view;
+  }
+
+  /** Pushes waiting */
+  get held(): number {
+    return this.pushes.length / 5;
+  }
+
+  /** Gives `car` the pushes held for it, in order, just before its step (another car's are dropped) */
+  release(car: SimulatorCar): void {
+    const p = this.pushes;
+    if (p.length === 0) return;
+    if (car === this.car && car.applyRigidBodyCollision) {
+      for (let i = 0; i < p.length; i += 5) car.applyRigidBodyCollision(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4]);
+    }
+    p.length = 0;
+  }
+}
+
+/** `car` with `applyRigidBodyCollision` holding its pushes in `pushes`; every other member the car's own */
+function holdingPushes(car: SimulatorCar, pushes: number[]): SimulatorCar {
+  const hold = (posDeltaX: number, posDeltaZ: number, velDeltaX: number, velDeltaZ: number, yawRateDeltaRadS: number) => {
+    pushes.push(posDeltaX, posDeltaZ, velDeltaX, velDeltaZ, yawRateDeltaRadS);
+  };
+  type Method = (...args: unknown[]) => unknown;
+  const bound = new Map<PropertyKey, { method: Method; bound: Method }>();
+  return new Proxy(car, {
+    get(target, key) {
+      if (key === "applyRigidBodyCollision") return target.applyRigidBodyCollision ? hold : undefined;
+      const value: unknown = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      // (called on the car itself, not through here)
+      let b = bound.get(key);
+      if (!b || b.method !== value) {
+        b = { method: value as Method, bound: (value as Method).bind(target) };
+        bound.set(key, b);
+      }
+      return b.bound;
+    },
+    set(target, key, value) {
+      return Reflect.set(target, key, value);
+    },
+  });
+}
