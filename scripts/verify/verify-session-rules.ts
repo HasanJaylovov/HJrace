@@ -4,9 +4,10 @@
  * rules lie over them while entered and racing, and the saved settings in storage are byte for byte the same before and
  * after a scheduled race session in which the rows the race fixes were edited. Edits made outside a race are saved.
  *
- * A race holds its assist preset, realism, weather, time of day (a night circuit's night, else midday), clock and grip,
- * and the driving aids at the player's own; the car's own dials (TC and ABS levels, brake bias, engine map) stay the
- * driver's in practice, on the grid and in the race, as in practice under the same preset (checked on a GT3 car).
+ * A race holds its assist preset, realism, weather, time of day (a night circuit's night, else midday), clock and grip.
+ * The driving aids (racing line, gearbox, clutch, pedal helps) stay the player's to switch, and saved, in a race too; the
+ * car's own dials (TC and ABS levels, brake bias, engine map) stay the driver's in practice, on the grid and in the race,
+ * as in practice under the same preset (checked on a GT3 car).
  *
  * The steps follow LibreCorsaSimulator's: the save is `savePlayerSettings(own)` after every change of the player's own
  * settings, every edit goes through `setSettings` (`holdRulesOverlay` while a race holds its rules), the entry's
@@ -20,7 +21,6 @@ import {
   holdDriveRules,
   holdRulesOverlay,
   overlayAfterOwnEdit,
-  RACE_HELD_AIDS,
   SCHEDULED_RACE_GRIP,
   scheduledEntryOverlay,
   scheduledRaceConditions,
@@ -133,7 +133,9 @@ class SimulatorSettings {
   }
 }
 
-/** Every driving aid a race holds, flipped (the pedal helps and the start's launch too) */
+/** The driving aids beside the assist preset (Settings > Driving > Assists), the player's to switch in a race too */
+const AIDS = ['racingLine', 'pitGuide', 'autoGearbox', 'autoClutch', 'autoOvertake', 'gamepadAssist'] as const;
+/** Every driving aid flipped (the pedal helps and the start's launch too) */
 const flipAids = (p: PlayerSettings): PlayerSettings => ({
   ...p,
   racingLine: !p.racingLine,
@@ -146,7 +148,7 @@ const flipAids = (p: PlayerSettings): PlayerSettings => ({
   race: { ...p.race, launch: p.race.launch === 'manual' ? 'assisted' : 'manual' },
 });
 const aidsOf = (p: PlayerSettings) =>
-  JSON.stringify([RACE_HELD_AIDS.map((k) => p[k]), p.keyboardTuning.exitAssist, p.keyboardTuning.brakeAssist, p.race.launch]);
+  JSON.stringify([AIDS.map((k) => p[k]), p.keyboardTuning.exitAssist, p.keyboardTuning.brakeAssist, p.race.launch]);
 
 function main(): void {
   // ---- The player's own settings, set as they like them, then saved
@@ -187,9 +189,6 @@ function main(): void {
     ['track grip', (p) => ({ ...p, conditions: { ...p.conditions, surfacePreset: 'saturated' } })],
     ['grip evolution', (p) => ({ ...p, conditions: { ...p.conditions, surfaceTimeScale: 5 } })],
     ['the whole conditions panel at once (as the panel sends them)', (p) => ({ ...p, conditions: { ...sim.settings.conditions, seed: 3 } })],
-    ['driving aids (racing line, pit guide, gearbox, clutch, overtake, pad steering, pedal helps, launch)', flipAids],
-    ['assist level tile (preset, racing line, clutch, pad steering at once)', (p) => ({ ...p, assistPreset: 'pro', racingLine: true, autoClutch: true, gamepadAssist: true })],
-    ['racing line key', (p) => ({ ...p, racingLine: !p.racingLine })],
   ];
   for (const [what, update] of tries) {
     sim.edit(update);
@@ -225,7 +224,12 @@ function main(): void {
     sim.edit((p) => ({ ...p, cockpitFovDeg: 82 }));
     check('during: a field of view picked in the race is saved', loadPlayerSettings().cockpitFovDeg === 82);
     sim.edit((p) => ({ ...flipAids(p), cockpitFovDeg: 84 }));
-    check('during: an aid flipped with it is refused, the field of view saved', loadPlayerSettings().cockpitFovDeg === 84 && aidsOf(loadPlayerSettings()) === aidsOf(ownBefore));
+    check('during: the driving aids flipped with it are the player\'s, saved with the field of view', loadPlayerSettings().cockpitFovDeg === 84 && aidsOf(loadPlayerSettings()) === aidsOf(flipAids(ownBefore)));
+    check('during: and driven at once', aidsOf(sim.settings) === aidsOf(flipAids(ownBefore)));
+    sim.edit((p) => ({ ...p, assistPreset: 'pro', racingLine: !p.racingLine }));
+    check('during: the assist level tile: its preset refused, the racing line switched and saved', sim.settings.assistPreset === week.assists && loadPlayerSettings().assistPreset === 'assisted' && loadPlayerSettings().racingLine === ownBefore.racingLine);
+    sim.edit((p) => ({ ...flipAids(p), racingLine: ownBefore.racingLine }));
+    check('during: switched back, the aids are as they were', aidsOf(loadPlayerSettings()) === aidsOf(ownBefore));
     check('during: and the race\'s rules are still the ones driven', sim.settings.assistPreset === week.assists && sim.settings.realism === week.realism);
     sim.entry(false);
     check('during: the player\'s own rules came through untouched', loadPlayerSettings().assistPreset === 'assisted' && loadPlayerSettings().conditions.weather === 'heavy_rain');
@@ -241,7 +245,7 @@ function main(): void {
     // ... and survive a race session afterwards
     const mid = saved();
     sim.entry(true);
-    sim.edit((p) => ({ ...flipAids(p), assistPreset: 'assisted' }));
+    sim.edit((p) => ({ ...p, assistPreset: 'assisted' }));
     sim.entry(false);
     check('outside races: a race session after them leaves them saved', saved() === mid && loadPlayerSettings().assistPreset === 'pro');
   }
@@ -296,7 +300,7 @@ function main(): void {
     check('D5: the race rules summary says midday, dry, natural grip', rules.timeOfDay === 'midday' && rules.dry && rules.grip === 'natural' && SCHEDULED_RACE_GRIP === 'natural');
     const weekly = withRulesOverlay(DEFAULT_PLAYER_SETTINGS, scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }), 'weekly'));
     check('D5: the week\'s race against the AI (a scheduled race nobody else entered) runs at midday on natural grip too', weekly.conditions.timeOfDay === 'midday' && weekly.timeOfDayChosen && weekly.conditions.surfacePreset === 'natural');
-    check('the week\'s race against the AI holds the driving aids too', scheduledRaceOverlay(week, 'weekly').holdsAids === true);
+    check('the week\'s race against the AI leaves the driving aids the player\'s', aidsOf(withRulesOverlay(flipAids(DEFAULT_PLAYER_SETTINGS), scheduledRaceOverlay(week, 'weekly'))) === aidsOf(flipAids(DEFAULT_PLAYER_SETTINGS)));
   }
 
   // ---- The car's own dials: the driver's in practice, on the grid and in the race, as in practice under the same preset
@@ -397,7 +401,7 @@ function main(): void {
     check('free edit: every field taken back: no overlay left', all === null, JSON.stringify(all));
     const weekly = scheduledRaceOverlay(week, 'weekly');
     const after = overlayAfterOwnEdit(weekly, own, { ...own, conditions: { ...own.conditions, surfacePreset: 'heavy' } });
-    check('free edit: the week\'s race over, the grip picked is the player\'s, the rest and the aids hold kept', after?.conditions?.surfacePreset === undefined && after?.conditions?.weather === 'clear' && after?.holdsAids === true, JSON.stringify(after));
+    check('free edit: the week\'s race over, the grip picked is the player\'s, the rest kept', after?.conditions?.surfacePreset === undefined && after?.conditions?.weather === 'clear', JSON.stringify(after));
   }
 
   console.log(failures.length === 0 ? '\nAll session rules checks passed' : `\n${failures.length} failed:\n  ${failures.join('\n  ')}`);

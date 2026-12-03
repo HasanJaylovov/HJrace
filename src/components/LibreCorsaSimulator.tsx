@@ -488,9 +488,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const rulesHeldRef = useRef(rulesHeld);
   rulesHeldRef.current = rulesHeld;
   /**
-   * Every edit of the player's own settings, from any menu, key or button: what a race holds (its rules, and the driving
-   * aids at the player's own: session-rules.ts `holdRulesOverlay`) stays as it was. The car's own dials (TC and ABS
-   * levels, brake bias, engine map) are no settings: they go to the car (`handleChangeLiveTuner`), free in any session
+   * Every edit of the player's own settings, from any menu, key or button: what a race holds (its rules:
+   * session-rules.ts `holdRulesOverlay`) stays as it was; the driving aids stay the player's to switch. The car's own
+   * dials (TC and ABS levels, brake bias, engine map) are no settings: they go to the car (`handleChangeLiveTuner`), free
+   * in any session
    */
   const setSettings = useCallback((update: PlayerSettings | ((prev: PlayerSettings) => PlayerSettings)) => {
     setOwnSettings((prev) => {
@@ -3513,7 +3514,6 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     settings,
     update: handleChangeSettings,
     rulesFixed: rulesFixedHint,
-    aidsFixed: rulesHeld && rulesOverlay?.holdsAids ? tx("fixedRace") : null,
     rumble: gamepadRumble,
     onToggleRumble: handleToggleGamepadRumble,
     steerLockDeg,

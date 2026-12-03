@@ -18,11 +18,6 @@ export interface SettingsEnv {
    * Weekly Challenge"); null or absent when they are the player's to change
    */
   rulesFixed?: string | null;
-  /**
-   * A race holds the driving aids at the player's own while it runs (session-rules.ts `RACE_HELD_AIDS`): the words for
-   * why ("Fixed for this race"); null or absent outside one. The car's own dials (TC and ABS levels, brake bias) stay free
-   */
-  aidsFixed?: string | null;
   /** Controller vibration, saved on its own key */
   rumble: boolean;
   onToggleRumble: () => void;

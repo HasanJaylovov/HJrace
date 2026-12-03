@@ -8,9 +8,10 @@
  * rules lie over them for as long as it runs (`withRulesOverlay`): nothing to put back, nothing written.
  *
  * While a race holds its rules the rows it fixes are greyed out and edits to them are refused (`holdRulesOverlay`), so
- * the saved settings stay exactly as they were. A race holds the driving aids too, at the player's own (`RACE_HELD_AIDS`);
- * the car's own dials (TC and ABS levels, brake bias, engine map, differential: the live tuner) are no settings and stay
- * the driver's, in practice, on the grid and in the race. Where nothing holds the rules any more (the time trial left for
+ * the saved settings stay exactly as they were. The driving aids (racing line, automatic gearbox and clutch, the pedal
+ * helps) are not the race's: they stay the player's to switch, as in practice. The car's own dials (TC and ABS levels,
+ * brake bias, engine map, differential: the live tuner) are no settings and stay the driver's, in practice, on the grid
+ * and in the race. Where nothing holds the rules any more (the time trial left for
  * another car, a career round over), an edit of a field the drive set takes that field back for the player
  * (`overlayAfterOwnEdit`).
  *
@@ -20,7 +21,7 @@
  *
  * No React, no DOM: scripts/verify/verify-session-rules.ts checks it.
  */
-import type { KeyboardTuning, PlayerSettings } from "@/lib/settings/player-settings";
+import type { PlayerSettings } from "@/lib/settings/player-settings";
 import type { AssistPreset } from "@/types/f1";
 import type { SimRealism } from "./sim-realism";
 import { weeklyTimeOfDay, type TimeTrialRules } from "./time-trial";
@@ -42,8 +43,6 @@ export interface RulesOverlay {
   conditions?: Partial<SessionConditions>;
   /** The drive's time of day stands for itself, not for the circuit's own (`resolveTimeOfDay`) */
   timeOfDayChosen?: boolean;
-  /** A race's: while it holds its rules, the driving aids stay at the player's own (`RACE_HELD_AIDS`) */
-  holdsAids?: true;
 }
 
 /** The time of day a scheduled online race runs at on a circuit without one of its own (D5): midday, 14:00 */
@@ -77,34 +76,6 @@ export function scheduledRaceConditions(timeOfDay: TimeOfDayId): Partial<Session
   };
 }
 
-/**
- * The driving aids a race holds at the player's own while it runs: Settings > Driving > Assists' "Driving aids" and
- * "Pedal help" beside the TC and ABS preset and the realism its rules set (what the assist level sets with the preset,
- * and the switches next to them). Not the car's own dials (TC and ABS levels, brake bias, engine map, differential,
- * deploy: the live tuner): those are no settings, and the driver changes them from the car in any session, as in a
- * real race
- */
-export const RACE_HELD_AIDS = ["racingLine", "pitGuide", "autoGearbox", "autoClutch", "autoOvertake", "gamepadAssist"] as const satisfies readonly (keyof PlayerSettings)[];
-/** The keyboard's pedal helps among them (Throttle help, Brake help) */
-export const RACE_HELD_KEYBOARD_AIDS = ["exitAssist", "brakeAssist"] as const satisfies readonly (keyof KeyboardTuning)[];
-
-/** `next` with the driving aids (`RACE_HELD_AIDS`, the pedal helps and the start's launch) as they were in `prev` */
-function keepAids(prev: PlayerSettings, next: PlayerSettings): PlayerSettings {
-  const moved = RACE_HELD_AIDS.filter((k) => next[k] !== prev[k]);
-  const keys = RACE_HELD_KEYBOARD_AIDS.filter((k) => next.keyboardTuning[k] !== prev.keyboardTuning[k]);
-  const launch = next.race.launch !== prev.race.launch;
-  if (moved.length === 0 && keys.length === 0 && !launch) return next;
-  const out: PlayerSettings = { ...next };
-  for (const k of moved) out[k] = prev[k];
-  if (keys.length > 0) {
-    const tuning = { ...next.keyboardTuning };
-    for (const k of keys) tuning[k] = prev.keyboardTuning[k];
-    out.keyboardTuning = tuning;
-  }
-  if (launch) out.race = { ...next.race, launch: prev.race.launch };
-  return out;
-}
-
 /** The player's own settings with a drive's rules over them; `own` itself with none */
 export function withRulesOverlay(own: PlayerSettings, overlay: RulesOverlay | null | undefined): PlayerSettings {
   if (!overlay) return own;
@@ -122,14 +93,13 @@ const conditionKeys = (overlay: RulesOverlay): (keyof SessionConditions)[] =>
   overlay.conditions ? (Object.keys(overlay.conditions) as (keyof SessionConditions)[]) : [];
 
 /**
- * `next` (an edit of the player's own settings) with every field `overlay` fixes kept as it was in `prev`, and a race's
- * driving aids (`holdsAids`): while a race holds its rules, the player's own values under them never change, so the
- * save stays as it was. `next` itself when the edit left them alone
+ * `next` (an edit of the player's own settings) with every field `overlay` fixes kept as it was in `prev`: while a race
+ * holds its rules, the player's own values under them never change, so the save stays as it was. `next` itself when the
+ * edit left them alone
  */
 export function holdRulesOverlay(prev: PlayerSettings, next: PlayerSettings, overlay: RulesOverlay | null | undefined): PlayerSettings {
   if (!overlay || prev === next) return next;
-  const held = holdOverlaid(prev, next, overlay);
-  return overlay.holdsAids ? keepAids(prev, held) : held;
+  return holdOverlaid(prev, next, overlay);
 }
 
 /** `holdRulesOverlay`'s part for the fields the overlay sets */
@@ -196,7 +166,6 @@ export function overlayAfterOwnEdit(overlay: RulesOverlay | null, before: Player
   const kept = conditionKeys(overlay).filter((k) => !moved.has(k));
   if (kept.length > 0) next.conditions = Object.fromEntries(kept.map((k) => [k, overlay.conditions?.[k]])) as Partial<SessionConditions>;
   if (Object.keys(next).length === 1) return null;
-  if (overlay.holdsAids) next.holdsAids = true;
   return next;
 }
 
@@ -209,7 +178,6 @@ export function sameOverlay(a: RulesOverlay | null | undefined, b: RulesOverlay 
     a.assistPreset === b.assistPreset &&
     a.realism === b.realism &&
     a.timeOfDayChosen === b.timeOfDayChosen &&
-    a.holdsAids === b.holdsAids &&
     JSON.stringify(a.conditions ?? null) === JSON.stringify(b.conditions ?? null) &&
     conditionKeys(a).join() === conditionKeys(b).join()
   );
@@ -217,7 +185,7 @@ export function sameOverlay(a: RulesOverlay | null | undefined, b: RulesOverlay 
 
 /**
  * A scheduled race's rules (race-entry.ts `scheduledRaceRules`): the week's assists and realism, on a dry track with the
- * default grip at its time of day (midday, a night race's night), the driving aids held at the player's own
+ * default grip at its time of day (midday, a night race's night)
  */
 export function scheduledRaceOverlay(
   rules: { assists: AssistPreset; realism: SimRealism; timeOfDay?: TimeOfDayId },
@@ -229,7 +197,6 @@ export function scheduledRaceOverlay(
     realism: rules.realism,
     conditions: scheduledRaceConditions(rules.timeOfDay ?? SCHEDULED_RACE_TIME_OF_DAY),
     timeOfDayChosen: true,
-    holdsAids: true,
   };
 }
 
