@@ -14,6 +14,7 @@ All wheel input and force-feedback code lives under `src/lib/input/`:
   3. **Logitech HID++ (`webhid-logitech-hidpp.ts`):** Drives the G920 and G923 (Xbox edition) once Logitech G HUB has switched them into PC mode, following Linux `hid-logitech-hidpp`.
   4. **Thrustmaster (`webhid-thrustmaster.ts`):** Drives the T300RS, T-GT II, T248, TX, TS-XW, and TS-PC following the out-of-tree `hid-tmff2` driver.
 - **`wheel-support.ts`:** Hardware tables (`LOGITECH_CLASSIC_WHEELS`, `LOGITECH_HIDPP_WHEELS`, `THRUSTMASTER_WHEELS`) containing USB VID/PIDs, names, and rotation ranges, plus `WHEEL_SUPPORT` which powers the in-game support table and mirrors the README table.
+- **`MOZA_DEVICES` (`wheel-support.ts`):** MOZA's USB product ids (vendor `0x346E`), each with its kind (base, pedals, handbrake, shifter, accessory, flight base) and the mode it is in (PC, compatibility, Xbox). Auto-setup binds steering only on a base, so an mBooster, Universal Hub, E-Stop, dash or AB9 / AB6 flight base never takes the steering slot, and an id missing from the table falls back to the device's name.
 - **`wheel-ffb.ts`:** Converts steering rack torque from the physics engine into a normalized rim force in `[-1, 1]` (applying gain, response curve, minimum force, soft lock, damping, and vibration effects) and dispatches updates every `2 ms`. Nothing in this layer is vendor-specific.
 
 ## Testing on physical hardware
@@ -36,6 +37,14 @@ Wheel bases are commonly plugged into a Windows PC while your dev server runs on
 - **Setup and teardown traffic:** Ordered hex dump of every output and feature report sent or read during initialization and shutdown.
 - **Stream writes:** Counts of force, condition, and LED reports sent after setup, failure counts and error messages, and the last 24 changed values.
 - **PID State input report:** Live device status flags (effect playing, actuators enabled, safety switch, actuator power) if the base sends them. Many wheels (including the MOZA R9) never transmit PID State reports, so silence here is normal.
+
+## MOZA ids and buttons
+
+MOZA's integration notes give these, all in DirectInput terms:
+
+- **Product ids:** default, compatibility-mode and Xbox-mode ids per base; see `MOZA_DEVICES`. Only the default ids are tested: a base on a compatibility-mode id gets steering but no pre-bound buttons, and one on an Xbox-mode id goes by its name like an unlisted id.
+- **Shift paddles:** buttons 13 (left) and 14 (right) on the CS, GS, RS, FSR, ES and KS rims, which the Gamepad API shows as buttons 12 and 13 (`MOZA_PADDLE_BUTTONS`). The rest of the rim differs per model, so auto-setup binds only the paddles, and only on a default id.
+- **Axes:** a base with pedals plugged into it reports steering on X, throttle on Z, brake on Rz, the clutch pedal on Slider, a handbrake on Dial, a composite clutch axis on Y and two independent clutch axes on Rx and Ry. SR-P and CRP pedals on their own USB put throttle, brake and clutch on Rx, Ry and Rz. Which Gamepad API axis index each lands on depends on the browser and OS, so pedals still go through **Calibrate pedals**.
 
 ## Debugging HID PID wheels
 
