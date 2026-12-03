@@ -27,7 +27,7 @@ import whatsNewJson from "@/lib/home/whats-new.json";
 import type { LapOutline } from "@/lib/home/lap-outline";
 import { carModelSource, carPermissionBy, trackModelSource, trackPermissionBy } from "@/lib/model-source";
 import { moddersList } from "@/lib/modders";
-import { coverage } from "@/lib/press";
+import { pressPieces } from "@/lib/press";
 import { homeQualityText } from "@/lib/home/quality";
 import { CONTACT_EMAIL, REPO_URL } from "@/lib/site";
 import { CIRCUIT_TYPE_LABELS, CIRCUIT_VENUES, DEFAULT_TRACK_ID, VENUE_HERO_WIDTHS, circuitModder, circuitType, venueHeroUrl } from "@/lib/track-registry";
@@ -119,7 +119,8 @@ export default function HomePage() {
   if (CARS.length === 0) return <HostedOnlyPage missing="cars" />;
   const missing = CIRCUIT_VENUES.flatMap((v) => v.layouts.filter((t) => !OUTLINES[t.id]).map((t) => t.id));
   if (missing.length) console.warn(`Home page: no outline for ${missing.join(", ")} (npm run home-outlines)`);
-  const articles = coverage();
+  // The press page's articles and creators' videos together
+  const pieces = pressPieces();
   const boardCarList = [...boardCarsByVehicle()];
 
   const data: HomeData = {
@@ -163,8 +164,8 @@ export default function HomePage() {
     }),
     qualityText: homeQualityText(),
     // Enough for the Press & media card's three rows once a piece posted on several platforms is one row
-    coverage: articles.slice(0, 9).map((a) => ({ outlet: a.outlet, title: a.title, url: a.url, date: a.date })),
-    coverageCount: articles.length,
+    coverage: pieces.slice(0, 9),
+    coverageCount: pieces.length,
     contactEmail: CONTACT_EMAIL,
     repoUrl: REPO_URL,
     supportUrl: withBasePath("/support"),

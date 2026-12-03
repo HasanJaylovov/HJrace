@@ -16,6 +16,12 @@ export const SUPPORT_MONTHLY_URL = "https://buymeacoffee.com/alpyalayg/membershi
 export const CONTACT_EMAIL = "contact@alpyalay.org";
 /** Where press and creators write: interviews, questions, footage and coverage to list on the press page */
 export const PRESS_EMAIL = "press@librecorsa.org";
+/**
+ * The game's subreddit, which I moderate: players' clips, setups, lap times and questions. Bugs still go to GitHub.
+ * Its name is its label on every link, the same in every language
+ */
+export const SUBREDDIT_URL = "https://www.reddit.com/r/librecorsa/";
+export const SUBREDDIT_NAME = "r/librecorsa";
 /** Porting guides, app IDs and how the physics work (docs-site/, built from docs/) */
 export const DOCS_URL = "https://docs.librecorsa.org";
 /** The docs pages players look for most (docs-site/pages.mjs slugs), linked from the home page */

@@ -17,3 +17,10 @@ export const day = (iso: string) => {
 const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
 /** "it" → "Italian" */
 export const language = (code: string) => LANGUAGES.of(code) ?? code.toUpperCase();
+
+/**
+ * A count as the platforms show one: 11340495 → 11.3M, 390907 → 391K, 7648 → 7.6K (whole thousands from 100K up, where a
+ * tenth adds nothing)
+ */
+export const compactCount = (n: number) =>
+  new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: n >= 1e5 && n < 1e6 ? 0 : 1 }).format(n);

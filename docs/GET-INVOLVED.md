@@ -41,7 +41,7 @@ These pages are the Markdown files in `docs/`. A fix to one is a pull request on
 
 ## Spread the word
 
-Clips, streams and posts bring in most new players. I'm [@alpyalay](https://x.com/alpyalay) on X. To support the game with money, see [How can I support LibreCorsa?](FAQ.md#how-can-i-support-librecorsa)
+Clips, streams and posts bring in most new players. Share yours on [r/librecorsa](https://www.reddit.com/r/librecorsa/). Making a video? Put librecorsa.org in its caption or description so viewers find the real site, and send the link to [press@librecorsa.org](mailto:press@librecorsa.org) to have it listed on the [press page](https://librecorsa.org/press#creators). The press kit there has screenshots, logos and the trailer. I'm [@alpyalay](https://x.com/alpyalay) on X. To support the game with money, see [How can I support LibreCorsa?](FAQ.md#how-can-i-support-librecorsa)
 
 ## Report a security problem
 

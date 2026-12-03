@@ -1,12 +1,12 @@
 /**
  * What has been written, filmed or discussed about LibreCorsa, for the press page (src/app/press/page.tsx).
- * Add an entry here and it shows up on librecorsa.org/press, newest first. Only list pages that are live and
- * actually mention LibreCorsa; the developer's own posts don't count as coverage.
+ * Add an entry here and it shows up on librecorsa.org/press. Only list pages that are live and actually mention
+ * LibreCorsa; the developer's own posts don't count as coverage. Written pieces go in COVERAGE, videos in CREATORS.
  */
 
-export type CoverageKind = "Article" | "Review" | "News" | "Newsletter" | "Blog" | "Video" | "Podcast" | "Listing";
+export type CoverageKind = "Article" | "Review" | "News" | "Newsletter" | "Blog" | "Podcast" | "Listing";
 
-/** Editorial coverage and videos by other people */
+/** Editorial coverage by other people: articles, news, reviews, podcasts */
 export interface CoverageItem {
   outlet: string;
   title: string;
@@ -36,50 +36,25 @@ export interface DiscussionItem {
 
 export const COVERAGE: CoverageItem[] = [
   {
-    outlet: "Scuderia Fantozzi",
-    title: "LibreCorsa: O SIMULADOR de CORRIDA que RODA no NAVEGADOR!",
-    url: "https://www.youtube.com/watch?v=fVjHB4Owy1U",
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa v0.3.0 Adds Offline Play and Mod Support",
+    url: "https://www.simracingnation.com/articles/librecorsa-v030-adds-offline-play-and-mod-support-4392",
+    date: "2026-11-29",
+    kind: "News",
+  },
+  {
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa Adds Native Desktop and Android Apps",
+    url: "https://www.simracingnation.com/articles/librecorsa-adds-native-desktop-and-android-apps-2322",
     date: "2026-11-26",
-    kind: "Video",
-    lang: "pt",
-    engagement: "4.5K views",
+    kind: "News",
   },
   {
-    outlet: "cuzy",
-    title: "This Sim Racing Game Runs in Your BROWSER (Wheel Support)",
-    url: "https://www.youtube.com/watch?v=nitUETQX1zE",
-    date: "2026-11-24",
-    kind: "Video",
-    engagement: "105K views",
-  },
-  {
-    outlet: "AppMunchies on Instagram",
-    title: "This free F1-style sim runs in a browser tab, force feedback and all",
-    url: "https://www.instagram.com/reel/Dfs4we0jXsa/",
-    date: "2026-11-14",
-    kind: "Video",
-    engagement: "198K views",
-  },
-  {
-    outlet: "AppMunchies on YouTube",
-    title: "This free F1-style sim runs in a browser tab, force feedback and all",
-    url: "https://www.youtube.com/watch?v=B5QJXawgARA",
-    date: "2026-11-14",
-    kind: "Video",
-  },
-  {
-    outlet: "AppMunchies on TikTok",
-    title: "This free F1-style sim runs in a browser tab, force feedback and all",
-    url: "https://www.tiktok.com/@appmunchies/video/7707408455664946463",
-    date: "2026-11-13",
-    kind: "Video",
-  },
-  {
-    outlet: "Andrey Zhuravlev",
-    title: "LibreCorsa - open-source racing simulator in your Browser",
-    url: "https://www.youtube.com/watch?v=-_mMah4gYg4",
-    date: "2026-11-12",
-    kind: "Video",
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa Plans WebGPU Upgrade for 24-Car Grids",
+    url: "https://www.simracingnation.com/articles/librecorsa-plans-webgpu-upgrade-for-24-car-grids-9895",
+    date: "2026-11-25",
+    kind: "News",
   },
   {
     outlet: "simRacer.es",
@@ -164,14 +139,6 @@ export const COVERAGE: CoverageItem[] = [
     lang: "it",
   },
   {
-    outlet: "SimRacing Underground",
-    title: "LibreCorsa: un SIMULATORE nel browser, fatto con l'IA!",
-    url: "https://www.youtube.com/watch?v=jb6DIh6-2wg",
-    date: "2026-10-31",
-    kind: "Video",
-    lang: "it",
-  },
-  {
     outlet: "The Epoch Times Italia",
     title: "Simulatore di guida F1 creato con l'intelligenza artificiale",
     url: "https://www.epochtimes.it/simulatore-di-guida-f1-creato-con-lintelligenza-artificiale-256827.html",
@@ -207,12 +174,394 @@ export const COVERAGE: CoverageItem[] = [
   },
 ];
 
+/** Where a creator posted a video */
+export type CreatorPlatform = "YouTube" | "Instagram" | "TikTok";
+
+/** One video about LibreCorsa */
+export interface CreatorVideo {
+  platform: CreatorPlatform;
+  /** The video's own title or its caption's headline, as the creator wrote it; an English line when it has neither */
+  title: string;
+  url: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Views (plays, on Instagram) as the platform showed them when the video was added; absent when it shows none */
+  views?: number;
+  /** A live stream, kept on the channel */
+  stream?: boolean;
+}
+
+/**
+ * Someone who made videos about LibreCorsa, shown as one card on the press page with each of their videos (the same
+ * video posted on several platforms included). Listed: public channels and accounts whose video passed about 1,000
+ * views. Players' own lap clips belong on r/librecorsa instead.
+ */
+export interface Creator {
+  /** The channel's name on YouTube; the account's handle on Instagram and TikTok, as its posts show it */
+  name: string;
+  /** The videos' language as a BCP 47 code ("pt", "zh-Hant"), when not English */
+  lang?: string;
+  videos: CreatorVideo[];
+}
+
+export const CREATORS: Creator[] = [
+  {
+    name: "setupsai",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Powerful websites you should know (part 1223): race F1 cars right in your browser",
+        url: "https://www.instagram.com/p/DgUyhYQuxVQ/",
+        date: "2026-11-29",
+        views: 11_340_495,
+      },
+    ],
+  },
+  {
+    name: "pispeo.ar",
+    lang: "es",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "GUARDÁ esto si te gustan los juegos de carrera",
+        url: "https://www.instagram.com/p/DgbE2Iyga-l/",
+        date: "2026-12-01",
+        views: 5_492_162,
+      },
+    ],
+  },
+  {
+    name: "raunaky_yt",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "This free Racing Simulator works in your browser",
+        url: "https://www.instagram.com/p/DgK9IIgxHgr/",
+        date: "2026-11-25",
+        views: 390_907,
+      },
+    ],
+  },
+  {
+    name: "AppMunchies",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "This free F1-style sim runs in a browser tab, force feedback and all",
+        url: "https://www.instagram.com/reel/Dfs4we0jXsa/",
+        date: "2026-11-14",
+        views: 382_339,
+      },
+      {
+        platform: "TikTok",
+        title: "This free F1-style sim runs in a browser tab, force feedback and all",
+        url: "https://www.tiktok.com/@appmunchies/video/7707408455664946463",
+        date: "2026-11-13",
+        views: 10_971,
+      },
+      {
+        platform: "YouTube",
+        title: "This free F1-style sim runs in a browser tab, force feedback and all",
+        url: "https://www.youtube.com/watch?v=B5QJXawgARA",
+        date: "2026-11-14",
+        views: 5_149,
+      },
+    ],
+  },
+  {
+    // blue_wjz on TikTok
+    name: "bluee_wong",
+    lang: "zh-Hant",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "這個網站推薦給你",
+        url: "https://www.instagram.com/p/DgX3RdIhslQ/",
+        date: "2026-11-30",
+        views: 353_930,
+      },
+      {
+        platform: "TikTok",
+        title: "這個網站推薦給你",
+        url: "https://www.tiktok.com/@blue_wjz/video/7714006392604249396",
+        date: "2026-11-30",
+        views: 15_394,
+      },
+    ],
+  },
+  {
+    name: "rtctutorials",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Cool Website that Cures Boredom - Pt.27 - Play F1 Racing on your Browser",
+        url: "https://www.instagram.com/p/DgXS0iLTysy/",
+        date: "2026-11-30",
+        views: 344_005,
+      },
+      {
+        platform: "TikTok",
+        title: "Cool Website that Cures Boredom - Pt.27 - Play F1 Racing on your Browser",
+        url: "https://www.tiktok.com/@rtctutorials/video/7713924207402421512",
+        date: "2026-11-30",
+        views: 15_177,
+      },
+    ],
+  },
+  {
+    name: "cuzy",
+    videos: [
+      {
+        platform: "YouTube",
+        title: "This Sim Racing Game Runs in Your BROWSER (Wheel Support)",
+        url: "https://www.youtube.com/watch?v=nitUETQX1zE",
+        date: "2026-11-24",
+        views: 301_706,
+      },
+    ],
+  },
+  {
+    name: "chollometro",
+    lang: "es",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Pon a prueba tu habilidad como piloto!",
+        url: "https://www.instagram.com/p/DgaygqHhHtp/",
+        date: "2026-12-01",
+        views: 203_238,
+      },
+    ],
+  },
+  {
+    name: "jornadatop",
+    lang: "pt",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Dica de site poderoso excelente passatempo pra você jogar um jogo de Fórmula 1 direto no seu navegador de graça",
+        url: "https://www.instagram.com/p/DgZtvXAh_pi/",
+        date: "2026-12-01",
+        views: 130_318,
+      },
+    ],
+  },
+  {
+    name: "onespot.tech",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Send this game to F1 lovers",
+        url: "https://www.instagram.com/p/DfxZtpDsI7Z/",
+        date: "2026-11-15",
+        views: 128_046,
+      },
+    ],
+  },
+  {
+    name: "hemangbuilds",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "racing sim in your browser??",
+        url: "https://www.instagram.com/p/DgQEGmFsXLt/",
+        date: "2026-11-27",
+        views: 108_412,
+      },
+    ],
+  },
+  {
+    name: "wang10s",
+    lang: "zh-Hant",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "這是F1賽車迷不能錯過的網站",
+        url: "https://www.instagram.com/p/DgXr5F0vCjS/",
+        date: "2026-11-30",
+        views: 82_270,
+      },
+    ],
+  },
+  {
+    name: "sefasarikayaofficial",
+    lang: "tr",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Tek bir dosya indirmeden tarayıcınızda direksiyon seti destekli yarış simülasyonu oynayın!",
+        url: "https://www.instagram.com/p/DgYR9BTK6M1/",
+        date: "2026-11-30",
+        views: 80_288,
+      },
+    ],
+  },
+  {
+    name: "azumi.zen",
+    lang: "id",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Buka website ini bisa main game balapan tanpa harus login",
+        url: "https://www.instagram.com/p/DgcPKlgSR3r/",
+        date: "2026-12-02",
+        views: 74_055,
+      },
+    ],
+  },
+  {
+    name: "marshallc.97",
+    lang: "zh-Hant",
+    videos: [
+      {
+        platform: "Instagram",
+        // The caption has no headline
+        title: "A GT3 race from the cockpit, then the replay",
+        url: "https://www.instagram.com/p/DgZzazkhVJB/",
+        date: "2026-12-01",
+        views: 45_674,
+      },
+    ],
+  },
+  {
+    name: "Scuderia Fantozzi",
+    lang: "pt",
+    videos: [
+      {
+        platform: "YouTube",
+        title: "LibreCorsa: O SIMULADOR de CORRIDA que RODA no NAVEGADOR!",
+        url: "https://www.youtube.com/watch?v=fVjHB4Owy1U",
+        date: "2026-11-26",
+        views: 31_351,
+      },
+    ],
+  },
+  {
+    // cima89 on Instagram
+    name: "Cima_89",
+    lang: "it",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Avvicinarsi al sim racing senza spendere subito una fortuna?",
+        url: "https://www.instagram.com/p/DgXI9JmgYpR/",
+        date: "2026-11-30",
+        views: 13_701,
+      },
+      {
+        platform: "YouTube",
+        title: "Un SIMULATORE GRATIS nel browser… funziona anche col VOLANTE!",
+        url: "https://www.youtube.com/watch?v=PVMmrwsPRS8",
+        date: "2026-11-27",
+        views: 7_648,
+      },
+    ],
+  },
+  {
+    name: "medotech_",
+    lang: "sr",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Sajt za koji svi morate da znate Part 65",
+        url: "https://www.instagram.com/p/DgX5X_ENMSL/",
+        date: "2026-11-30",
+        views: 11_752,
+      },
+    ],
+  },
+  {
+    name: "CHAMPION JOE",
+    lang: "de",
+    videos: [
+      {
+        platform: "YouTube",
+        title: "LibreCorsa: Die Sim Racing Revolution im Browser? (Direct Drive)",
+        url: "https://www.youtube.com/watch?v=jEGIvq_EIkA",
+        date: "2026-12-02",
+        views: 10_773,
+        stream: true,
+      },
+    ],
+  },
+  {
+    name: "SimRacing Underground",
+    lang: "it",
+    videos: [
+      {
+        platform: "YouTube",
+        title: "LibreCorsa: un SIMULATORE nel browser, fatto con l’IA!",
+        url: "https://www.youtube.com/watch?v=jb6DIh6-2wg",
+        date: "2026-10-31",
+        views: 9_087,
+      },
+    ],
+  },
+  {
+    name: "techbydavide",
+    lang: "it",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Giornata pesante? Con LibreCorsa ti fai due giri in pista direttamente dal browser",
+        url: "https://www.instagram.com/p/DgX_7j6x3MJ/",
+        date: "2026-11-30",
+        views: 5_490,
+      },
+    ],
+  },
+  {
+    name: "Andrey Zhuravlev",
+    videos: [
+      {
+        platform: "YouTube",
+        title: "LibreCorsa - open-source racing simulator in your Browser",
+        url: "https://www.youtube.com/watch?v=-_mMah4gYg4",
+        date: "2026-11-12",
+        views: 3_998,
+      },
+      {
+        platform: "YouTube",
+        title: "LibreCorsa - Okayama - GT3 - AI Race - Simracing in your Browser!",
+        url: "https://www.youtube.com/watch?v=XZqgtjHzPaU",
+        date: "2026-11-14",
+        views: 1_900,
+      },
+    ],
+  },
+  {
+    name: "xmagencypl",
+    lang: "pl",
+    videos: [
+      {
+        platform: "Instagram",
+        title: "Wyścigi bolidów w przeglądarce, za darmo",
+        url: "https://www.instagram.com/p/DgaqfudxabQ/",
+        date: "2026-12-01",
+        views: 1_552,
+      },
+    ],
+  },
+];
+
 export const DISCUSSIONS: DiscussionItem[] = [
+  {
+    where: "X · CarManToday",
+    title: "Racing simulation in your browser: a post introducing LibreCorsa",
+    url: "https://x.com/CarManToday/status/2127186459010502873",
+    date: "2026-11-29",
+  },
   {
     where: "Open Web Arcade",
     title: "Listed in its directory of open-source browser games",
     url: "https://openwebarcade.com/games/librecorsa",
     date: "2026-11-23",
+  },
+  {
+    where: "X · leviackermanft",
+    title: "Video post: your browser can run a racing simulator now",
+    url: "https://x.com/leviackermanft/status/2120737580337807412",
+    date: "2026-11-12",
   },
   {
     where: "Three.js Resources",
@@ -319,8 +668,33 @@ const newestFirst =<T extends { date: string }>(items: T[]) => [...items].sort((
 
 export const coverage = () => newestFirst(COVERAGE);
 
-/** What a coverage filter groups by: videos and podcasts apart from everything written */
-export type CoverageGroup = "written" | "video" | "podcast";
-export const coverageGroup = (kind: CoverageKind): CoverageGroup =>
-  kind === "Video" ? "video" : kind === "Podcast" ? "podcast" : "written";
+/** What a coverage filter groups by: podcasts apart from everything written */
+export type CoverageGroup = "written" | "podcast";
+export const coverageGroup = (kind: CoverageKind): CoverageGroup => (kind === "Podcast" ? "podcast" : "written");
 export const discussions = () => newestFirst(DISCUSSIONS);
+
+/** A creator's views on every platform together */
+export const creatorViews = (c: Creator) => c.videos.reduce((n, v) => n + (v.views ?? 0), 0);
+
+/** The creators, most watched first, each with their most watched video first */
+export const creators = () =>
+  [...CREATORS]
+    .sort((a, b) => creatorViews(b) - creatorViews(a))
+    .map((c) => ({ ...c, videos: [...c.videos].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) }));
+
+/** One piece on the home page's Press & media card */
+export interface PressPiece {
+  /** The outlet, or "<creator> on <platform>" for a video, so the card makes one row of a video on several platforms */
+  outlet: string;
+  title: string;
+  url: string;
+  /** YYYY-MM-DD */
+  date: string;
+}
+
+/** Every article and video the press page lists, newest first */
+export const pressPieces = (): PressPiece[] =>
+  newestFirst([
+    ...COVERAGE.map(({ outlet, title, url, date }) => ({ outlet, title, url, date })),
+    ...CREATORS.flatMap((c) => c.videos.map((v) => ({ outlet: `${c.name} on ${v.platform}`, title: v.title, url: v.url, date: v.date }))),
+  ]);

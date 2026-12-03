@@ -24,6 +24,10 @@ When I have time. LibreCorsa is a hobby next to my job, so updates come in burst
 
 No. The only official site is [librecorsa.org](https://librecorsa.org/), and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). librecorsa.com and other guide sites using the name are run by other people, not me, and some of them show the game inside their own page with ads around it. Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
 
+### Is it safe? A site showed me pop-ups or said my phone was hacked
+
+librecorsa.org has no ads and no pop-ups, and in a browser there's nothing to install. Pop-ups and "your phone is hacked" warnings come from ads on other sites that use the name. Close them, don't install anything they offer, and play on [librecorsa.org](https://librecorsa.org/). The desktop and Android apps are only on [librecorsa.org/download](https://librecorsa.org/download) and the project's GitHub releases.
+
 ### Is it affiliated with Formula 1, the FIA or any team?
 
 No. LibreCorsa is an independent fan project, not affiliated with Formula 1, the FIA, any team or any circuit.
@@ -55,7 +59,7 @@ Open Multiplayer and press Host a room. Send your friends the invite link or the
 
 ### It's slow, the screen went black, or it crashed. What do I do?
 
-- **Slow**: lower Quality in Settings > Display > Graphics, or turn on Automatic quality. On a phone, the 30 fps frame rate keeps it cooler.
+- **Slow**: first check that your browser's hardware acceleration is on (in Chrome: Settings > System > "Use graphics acceleration when available"), then reload. If it's still slow, lower Quality in Settings > Display > Graphics or turn on Automatic quality, and race fewer AI cars. On a phone, the 30 fps frame rate keeps it cooler.
 - **Black or blank screen**: usually the browser lost its connection to the graphics card. The game shows what to press. If it says 3D graphics are off, turn on hardware acceleration in your browser and reload.
 - [Performance and troubleshooting](PERFORMANCE.md) has the rest, and how to send me a bug report with the details I need.
 
@@ -70,6 +74,10 @@ No account is needed, and you don't have to give a name to play. When you stop d
 Accounts are optional, and you sign in with Discord, Google, Steam or a passkey. An account keeps your driver names, settings, setups, liveries, race history and personal bests the same on every device you sign in on. If you only play on one device, you don't need one. Without one, your name is held by a driver key saved in your browser, so save the key to a file (Settings > Profile and data > Data) before clearing site data.
 
 ## Cars and circuits
+
+### Are the cars and circuits taken from other games?
+
+Some cars and circuits started as community mods that modders made for other sims. They're in LibreCorsa because their makers said yes, and each one names its maker in its Source panel in the game and in [CREDITS.md](../CREDITS.md). The rest are freely licensed models or made for LibreCorsa. If you think something is in the game without permission, open an [issue](https://github.com/librecorsa/librecorsa/issues/new/choose) and I'll check it and take it out if it is.
 
 ### Why isn't Monza, Spa or Silverstone in the game?
 
@@ -118,6 +126,6 @@ It depends on each one, and [CREDITS.md](../CREDITS.md) lists every maker and li
 - **Support the modders.** Each car and circuit's Source panel in the game links its maker's Patreon or PayPal where they have one.
 - **Play, report and share.** Bug reports, wheel reports and telling people about the game all help.
 
-### Is there a Discord?
+### Is there a Discord or a subreddit?
 
-No. Questions, setups and ideas go in [GitHub Discussions](https://github.com/librecorsa/librecorsa/discussions), and bugs in [issues](https://github.com/librecorsa/librecorsa/issues/new/choose).
+There's a subreddit, [r/librecorsa](https://www.reddit.com/r/librecorsa/), which I run: post clips, setups, lap times and questions there. There's no official Discord, so any Discord server using the name is run by players, not me. Bugs go in [issues](https://github.com/librecorsa/librecorsa/issues/new/choose) (or Feedback in the game), and ideas in [GitHub Discussions](https://github.com/librecorsa/librecorsa/discussions).

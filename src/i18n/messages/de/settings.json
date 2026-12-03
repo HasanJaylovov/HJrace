@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Bildrate",
-      "hint": "30 fps verringert die Wärmeentwicklung am Handy",
+      "hint": "Unbegrenzt folgt der Bildwiederholrate deines Bildschirms. 30 fps verringert die Wärmeentwicklung am Handy",
       "options": {
-        "full": "Voll",
+        "full": "Unbegrenzt",
         "fps30": "30 fps"
       }
     },
