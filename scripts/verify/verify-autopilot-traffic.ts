@@ -6,7 +6,7 @@
  * It runs the AI cars' own path check: a car its line will close onto further down the road is followed though it is
  * out of the autopilot's lane now (it came down the outside into a pack braking for the hairpin at racing speed, and
  * turned in across it); a car beside it that its line would squeeze is given room or, with none, it lifts to drop in
- * behind. A clear road, and a car well off its path, leave it alone.
+ * behind. A clear road leaves it alone, and a car well off its path does not slow it.
  *
  * With `autopilotRacecraft` above 0 (the default) a racing autopilot is driven by the field's own racecraft instead
  * (planTraffic, verify-race-craft.ts); these checks are for the path the autopilot takes without it.
@@ -67,9 +67,17 @@ const ahead = autopilotWith([S, outside, 28], [S + 28, lineAt(S + 28), 12]);
 const closer = autopilotWith([S, outside, 28], [S + 18, lineAt(S + 18), 12]);
 check('a car its line closes onto, out of its lane now: followed', ahead.capMs < 28 && closer.capMs < ahead.capMs, `cap ${f1(ahead.capMs)} m/s 28 m behind it, ${f1(closer.capMs)} at 18 m (it at 12, the autopilot at 28)`);
 
-// The same car on the far side of the road from where the line goes: not in its path, no cap
-const away = autopilotWith([S, outside, 28], [S + 28, lineAt(S + 28) + (lineAt(S + 28) > 0 ? -5.5 : 5.5), 12]);
-check('…and one well off its path is left alone', away.capMs === Infinity, `cap ${f1(away.capMs)}`);
+// A car at the apex on the far side of the road from it (the line at the apex, the car 11.8 m across): not in its
+// path, nothing that slows it. (Any car near the line here crosses the road with it toward the apex: one 5.5 m to
+// either side of its line 28 m ahead is predicted into the autopilot's path, as the next check says)
+const APEX = 1316;
+const toApex = lineAt(APEX) < lineAt(S + 28) ? -1 : 1;
+const away = autopilotWith([S, outside, 28], [APEX, lineAt(APEX) - toApex * 11.8, 12]);
+check('…and one well off its path is left alone', away.capMs > 28, `cap ${f1(away.capMs)} m/s (the autopilot at 28)`);
+// A car 5.5 m inside its line 28 m ahead, where the line runs down to the apex: the path check keeps it on the road
+// there (it used to run it off the road with its line, out of the way), so it is in the autopilot's path and followed
+const atApex = autopilotWith([S, outside, 28], [S + 28, lineAt(S + 28) + toApex * 5.5, 12]);
+check('…and one already on the inside the line runs to is followed', atApex.capMs < 28, `cap ${f1(atApex.capMs)}`);
 
 // Beside it on the inside and a little ahead, at its speed, as the line turns in across that car: room, or a lift
 const besideS = 1292;
