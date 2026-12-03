@@ -466,6 +466,33 @@ console.log('\n== An AI race on the wheel: the page\'s race against the worker\'
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+console.log('\n== A press in lockstep: one step sees it, a late frame run on included');
+{
+  const r = rig('f12026-car', true);
+  const sim = r.loop.runtime.simulatedCar!;
+  const FRAME = 1 / 60;
+  for (let f = 0; f < 30; f++) frame(r, FRAME, driver(r.car));
+  const seen = { overtake: 0, selectGear: 0 };
+  const step = sim.step.bind(sim);
+  sim.step = (dtS: number, inputs: Partial<ControlInputs>) => {
+    if (inputs.overtake) seen.overtake++;
+    if (inputs.selectGear) seen.selectGear++;
+    return step(dtS, inputs);
+  };
+  frame(r, FRAME, { ...driver(r.car), overtake: true, selectGear: 1 });
+  // The next frame comes 60 ms late: the worker runs the car on meanwhile, with the last frame's controls
+  let coasted = 0;
+  for (let t = 0; t < 15; t++) {
+    r.loop.advance(SIM_TICK_S);
+    coasted += r.loop.runtime.coast(r.loop.wallNowMs());
+  }
+  frame(r, FRAME, driver(r.car));
+  sim.step = step;
+  check('a late frame ran the car on', coasted > 0, `${coasted} ticks`);
+  check('an Overtake press is seen on one step only', seen.overtake === 1, `seen on ${seen.overtake} step(s)`);
+  check('a Drive press is seen on one step only', seen.selectGear === 1, `seen on ${seen.selectGear} step(s)`);
+}
+
 console.log('\n== A late frame: the worker runs on, the force with it');
 {
   const vehicle: VehicleModelId = 'f12026-car';

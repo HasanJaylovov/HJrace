@@ -88,8 +88,8 @@ export class SimRuntime {
   private trackRoot: THREE.Object3D | null = null;
   private car: SimulatorCar | null = null;
   private inputs: Partial<ControlInputs> = {};
-  /** One-frame presses (paddles, the X-mode button) waiting for the next tick */
-  private pressed = { shiftUp: false, shiftDown: false, neutral: false, toggleXMode: false };
+  /** One-frame presses (paddles, neutral, the X-mode and Overtake buttons, Reverse/Drive) waiting for the next step */
+  private pressed = { shiftUp: false, shiftDown: false, neutral: false, toggleXMode: false, overtake: false, selectGear: 0 as -1 | 0 | 1 };
   private driving = false;
   private accumulatorS = 0;
   private epoch = 0;
@@ -241,6 +241,8 @@ export class SimRuntime {
         this.pressed.shiftDown ||= i.shiftDown === true;
         this.pressed.neutral ||= i.neutral === true;
         this.pressed.toggleXMode ||= i.toggleXMode === true;
+        this.pressed.overtake ||= i.overtake === true;
+        if (i.selectGear === -1 || i.selectGear === 1) this.pressed.selectGear = i.selectGear;
         this.driving = true;
         this.applyPageRaceControl(command.rc);
         if (command.frame) this.stepFrame(command.frame.dtS, command.frame.wallMs);
@@ -466,6 +468,34 @@ export class SimRuntime {
   }
 
   /**
+   * The controls for one step: the frame's held controls, with each one-frame press (paddles, neutral, the X-mode and
+   * Overtake buttons, Reverse/Drive) on this step only. A frame's controls are stepped on every tick the frame spans,
+   * and run on through a late frame, so a press left in them would be seen on each step: the 2026 car flips Overtake
+   * on every step that sees the press, so a press on an even count of ticks used to cancel itself
+   */
+  private stepInputs(): Partial<ControlInputs> {
+    const p = this.pressed;
+    const held = this.inputs;
+    const press = p.shiftUp || p.shiftDown || p.neutral || p.toggleXMode || p.overtake || p.selectGear !== 0;
+    const heldPress =
+      held.shiftUp || held.shiftDown || held.neutral || held.toggleXMode || held.overtake || held.selectGear !== undefined;
+    if (!press && !heldPress) return held;
+    const inputs: Partial<ControlInputs> = {
+      ...held,
+      shiftUp: p.shiftUp,
+      shiftDown: p.shiftDown,
+      neutral: p.neutral,
+      toggleXMode: p.toggleXMode,
+      overtake: p.overtake,
+    };
+    if (p.selectGear !== 0) inputs.selectGear = p.selectGear;
+    else delete inputs.selectGear;
+    p.shiftUp = p.shiftDown = p.neutral = p.toggleXMode = p.overtake = false;
+    p.selectGear = 0;
+    return inputs;
+  }
+
+  /**
    * Lockstep, on the worker's clock (`nowWallMs`, the frame's clock): while the next frame is late, the car runs on in
    * whole ticks with the last frame's controls, to the present, so the force feedback goes on. Returns the ticks run
    */
@@ -490,13 +520,7 @@ export class SimRuntime {
   private stepBy(dtS: number, pageDt: boolean, wallMs: number): void {
     const car = this.car!;
     const race = this.race;
-    const p = this.pressed;
-    const held = this.inputs;
-    const inputs =
-      p.shiftUp || p.shiftDown || p.neutral || p.toggleXMode || held.shiftUp || held.shiftDown || held.neutral || held.toggleXMode
-        ? { ...held, shiftUp: p.shiftUp, shiftDown: p.shiftDown, neutral: p.neutral, toggleXMode: p.toggleXMode }
-        : held;
-    p.shiftUp = p.shiftDown = p.neutral = p.toggleXMode = false;
+    const inputs = this.stepInputs();
     if (race) race.env.update(dtS, race.field.sims());
     const frozen = race?.field.playerFrozen === true;
     const onGrid = frozen && race!.field.manualStart && !race!.field.gridStanding;
@@ -531,14 +555,8 @@ export class SimRuntime {
     let ticks = 0;
     while (this.accumulatorS >= SIM_TICK_S) {
       this.accumulatorS -= SIM_TICK_S;
-      const p = this.pressed;
-      const held = this.inputs;
       // A press is one tick long: the car sees one edge however many ticks the frame that sent it spans
-      const inputs =
-        p.shiftUp || p.shiftDown || p.neutral || p.toggleXMode || held.shiftUp || held.shiftDown || held.neutral || held.toggleXMode
-          ? { ...held, shiftUp: p.shiftUp, shiftDown: p.shiftDown, neutral: p.neutral, toggleXMode: p.toggleXMode }
-          : held;
-      p.shiftUp = p.shiftDown = p.neutral = p.toggleXMode = false;
+      const inputs = this.stepInputs();
       // A race steps as the page steps one: the road under every car, then the player's car (held on the grid
       // until the lights go out), then the field; the field and the road every FIELD_TICKS ticks
       const fieldDtS = FIELD_TICKS * SIM_TICK_S;
