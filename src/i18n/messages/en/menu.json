@@ -209,7 +209,7 @@
     "choose": "Choose car",
     "sortPopular": "Most driven",
     "headingPopular": "Most driven, last {days, plural, one {day} other {# days}}",
-    "leaveRaceAndChoose": "Leave race and choose"
+    "leaveRace": "Leave race"
   },
   "circuitBrowser": {
     "label": "Circuits",
