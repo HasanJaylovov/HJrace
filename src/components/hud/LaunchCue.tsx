@@ -111,15 +111,32 @@ export const LaunchCue: React.FC<{ telemetry: CarTelemetry; hudHidden?: boolean 
       ) : (
         <span>{named ?? L.clutch}</span>
       );
+    // Neutral as the player's device selects it (a key, a button, both paddles), else the keyboard's N
+    const neutral = telemetry.neutralControl;
+    const neutralNamed = neutral && "name" in neutral ? neutral.name : null;
+    const neutralNode = neutral ? (
+      neutralNamed ? (
+        <span>{neutralNamed}</span>
+      ) : (
+        <span className="mx-0.5 inline-flex scale-125">
+          <ClutchPrompt control={neutral} />
+        </span>
+      )
+    ) : null;
+    const ariaNeutral = neutral
+      ? (neutralNamed ?? ("key" in neutral ? neutral.key : "pad" in neutral ? (PAD_GLYPHS[neutral.pad]?.toUpperCase() ?? `B${neutral.pad}`) : ""))
+      : null;
     return (
       <div
         role="status"
-        aria-label={tx("stalledLabel", { control: ariaControl })}
+        aria-label={ariaNeutral ? tx("stalledNeutralLabel", { control: ariaControl, neutral: ariaNeutral }) : tx("stalledLabel", { control: ariaControl })}
         className={`flex items-center gap-3 rounded-lc-row py-2.5 pe-5 ps-3 ${HUD_GLASS}`}
       >
         <StepRing progress={1} color={HUD_RED} done={false} />
         <span className="lc-title hud-text-shadow flex items-center gap-2 text-[16px] whitespace-nowrap uppercase sm:text-[18px]" style={{ color: HUD_RED }}>
-          {tx.rich("stalled", { control: () => controlNode })}
+          {neutralNode
+            ? tx.rich("stalledNeutral", { control: () => controlNode, neutral: () => neutralNode })
+            : tx.rich("stalled", { control: () => controlNode })}
         </span>
       </div>
     );

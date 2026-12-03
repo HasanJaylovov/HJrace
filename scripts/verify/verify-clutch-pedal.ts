@@ -25,6 +25,7 @@ import { autoClutch } from '../../src/components/settings/defs';
 import type { SettingsEnv } from '../../src/components/settings/env';
 import { VEHICLE_MODEL_IDS, type ControlInputs, type VehicleModelId } from '../../src/types/f1';
 import { TC_CARS } from '../cars/tc-levels-report';
+import { neutralControl } from '../../src/lib/input/neutral-control';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail: string) => {
@@ -525,6 +526,32 @@ check(
       speedLossKmh > 0.3,
     `rollingStalled=${rollingStalled} (${speedBeforeShift.toFixed(1)} km/h), rpm ${rpmBeforeShift.toFixed(0)}->${rpmAfterShift.toFixed(0)}, speedLoss=${speedLossKmh.toFixed(2)} km/h, bump=${bumpStarted}`,
   );
+}
+
+// The stall cue names the device's real way to neutral (`neutral-control.ts`), not the keyboard's N everywhere
+console.log('\n== Neutral on the stall cue');
+{
+  const words = { bothPaddles: 'both paddles', bothGears: 'Gear up + Gear down', wheelButton: (b: { button: number }) => `Button ${b.button}` };
+  const base = { neutralKeys: ['KeyN'], padNeutral: null, wheelNeutral: null, keyLabel: (c: string) => c.replace(/^Key/, '') };
+  const wheel = neutralControl({ ...base, activeDevice: 'wheel' }, words);
+  const wheelBound = neutralControl({ ...base, activeDevice: 'wheel', wheelNeutral: { padId: 'w', button: 7 } }, words);
+  const pad = neutralControl({ ...base, activeDevice: 'controller' }, words);
+  const padBound = neutralControl({ ...base, activeDevice: 'controller', padNeutral: 3 }, words);
+  const key = neutralControl({ ...base, activeDevice: 'keyboard' }, words);
+  const noKey = neutralControl({ ...base, activeDevice: 'keyboard', neutralKeys: [] }, words);
+  check(
+    'a wheel: both paddles, or its Neutral button',
+    JSON.stringify(wheel) === '{"name":"both paddles"}' && JSON.stringify(wheelBound) === '{"name":"Button 7"}',
+    `${JSON.stringify(wheel)} ${JSON.stringify(wheelBound)}`,
+  );
+  check(
+    'a controller: its Neutral button, else Gear up + Gear down',
+    JSON.stringify(padBound) === '{"pad":3}' && JSON.stringify(pad) === '{"name":"Gear up + Gear down"}',
+    `${JSON.stringify(padBound)} ${JSON.stringify(pad)}`,
+  );
+  check('the keyboard: its Neutral key, else both gear keys', JSON.stringify(key) === '{"key":"N"}' && JSON.stringify(noKey) === '{"name":"Gear up + Gear down"}', `${JSON.stringify(key)} ${JSON.stringify(noKey)}`);
+  check('touch: none (no clutch, no stall)', neutralControl({ ...base, activeDevice: 'touch' }, words) === undefined, '');
+  check('the default pad and wheel layouts bind no Neutral button (both gear controls select it)', DEFAULT_PLAYER_SETTINGS.padButtons.neutral === null && DEFAULT_PLAYER_SETTINGS.wheel.buttons.neutral === null, '');
 }
 
 console.log(failures.length ? `\n${failures.length} failed: ${failures.join(', ')}` : '\nAll clutch pedal checks passed.');

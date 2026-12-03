@@ -293,6 +293,7 @@ import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
 import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRealism, weekTimeHeld, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { PlayerAidLevels } from "@/lib/sim/player-aids";
+import { neutralControl, neutralWords } from "@/lib/input/neutral-control";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
@@ -371,6 +372,8 @@ const TV_MODES: ReadonlySet<CameraMode> = new Set<CameraMode>(["tv_side", "helic
 
 /** What the start cue names as the clutch when no clutch is bound: the controller's Gear up, a wheel's paddle */
 const startClutchNames = perLanguage(() => ({ gearUp: tx("game.session.clutchGearUp"), paddle: tx("game.session.clutchPaddle") }));
+/** The stall banner's name for neutral: both paddles, both gear controls, or a wheel button */
+const stallNeutralWords = perLanguage(neutralWords);
 
 /** Matches the aero package the track's target speeds / braking markers are computed for */
 export const DEFAULT_AERO_PRESET: AeroSetupPreset = "balanced";
@@ -7406,6 +7409,13 @@ export class DriveSession {
       physics.telemetry.runId = runId;
       playerAids.tick(physics, getTrackEnv().weather.lineWaterMm, nowMs);
       physics.telemetry.clutchControl = boundClutchControl;
+      // The stall banner names the device's real way to neutral (`neutral-control.ts`)
+      physics.telemetry.neutralControl = physics.telemetry.engineStalled
+        ? neutralControl(
+            { activeDevice: activeClutchDevice, neutralKeys: settingsNow.keys.neutral, padNeutral: settingsNow.padButtons.neutral, wheelNeutral: settingsNow.wheel.buttons.neutral, keyLabel },
+            stallNeutralWords(),
+          )
+        : undefined;
       // The manual start's cue: what to hold as the clutch, and a jump start once there is one
       physics.telemetry.start =
         gridHeldLastFrame || jumpWatch.jumped || startClutch.active
