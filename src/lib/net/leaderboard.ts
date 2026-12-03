@@ -122,19 +122,32 @@ function readChallengeBests(): Record<string, number> {
   }
 }
 
-/** This browser's best lap (ms) on the board of challenge `id` (weekly or permanent), as last confirmed by the server; null without one */
-export function loadChallengeBest(id: string): number | null {
-  return readChallengeBests()[id] ?? null;
+/**
+ * A challenge best is kept with the revision of the lap (its `conditions.physicsVersion`): a board started again mid-week
+ * (a new physics version, a car's or a circuit's restart) must not have the best from the board before hold back the
+ * first lap on the new one. A best kept without its revision counts for none (the lap is sent again, the board answers)
+ */
+const challengeBestKey = (id: string, physics: number) => `${id}@${physics}`;
+
+/**
+ * This browser's best lap (ms) on the board of challenge `id` (weekly or permanent) at lap revision `physics`, as last
+ * confirmed by the server; null without one
+ */
+export function loadChallengeBest(id: string, physics: number | undefined): number | null {
+  if (physics === undefined) return null;
+  return readChallengeBests()[challengeBestKey(id, physics)] ?? null;
 }
 
-/** Remembers the lap that went on a challenge's board (supports multiple active trials simultaneously) */
-export function saveChallengeBest(id: string, lapTimeMs: number): void {
+/** Remembers the lap that went on a challenge's board at its revision (supports multiple active trials simultaneously) */
+export function saveChallengeBest(id: string, physics: number | undefined, lapTimeMs: number): void {
+  if (physics === undefined) return;
   try {
     const bests = readChallengeBests();
-    const known = bests[id];
+    const key = challengeBestKey(id, physics);
+    const known = bests[key];
     if (known !== undefined && known <= lapTimeMs) return;
-    delete bests[id];
-    bests[id] = lapTimeMs;
+    delete bests[key];
+    bests[key] = lapTimeMs;
     const keys = Object.keys(bests);
     for (const old of keys.slice(0, Math.max(0, keys.length - MAX_CHALLENGE_BESTS))) delete bests[old];
     localStorage.setItem(CHALLENGE_BEST_KEY, JSON.stringify({ byId: bests }));
