@@ -17,7 +17,7 @@ import { cloudflareStats, type CloudflareStats, type Fetcher } from '../../cloud
 import type { Env, RateLimit } from '../../cloudflare/api/types';
 import { parseOnlineConfig } from '../../src/lib/net/online-config';
 import { isUsageMode, sendUsage, USAGE_EXTRAS, USAGE_MODES, UsageClock, type UsageLine } from '../../src/lib/net/usage';
-import { usageExtrasOf } from '../../src/lib/net/usage-modes';
+import { PAUSE_USES, pauseUsesOf, usageExtrasOf } from '../../src/lib/net/usage-modes';
 import { onChallenge, usageDevice, usageExtras, usageModeOf } from '../../src/lib/net/use-usage-counter';
 import { fpsBucket, gpuClass, hitchBucket, noteUsageQuality, noteUsageRender, usageFramesOf, usageRenderNow } from '../../src/lib/net/usage-render';
 import { noteDrivingFrame, takeStretchFrames } from '../../src/lib/render/frame-stats';
@@ -105,7 +105,7 @@ async function main() {
       ['minutes not a number', { ...good, minutes: null }],
       ['under half a minute', { ...good, minutes: 0.4 }],
       ['negative minutes', { ...good, minutes: -5 }],
-      ['a body over 1 KB', { ...good, pad: 'x'.repeat(2000) }],
+      ['a body over 2 KB', { ...good, pad: 'x'.repeat(2100) }],
     ];
     for (const [what, body] of refused) {
       const res = await recordUsage(deps, report(body));
@@ -148,6 +148,17 @@ async function main() {
     // An old Worker: its check knows none of the new fields (the report minus them is what it reads)
     const oldExtrasOf = (raw: Record<string, unknown>) => Object.fromEntries(Object.entries(usageExtrasOf(raw)).filter(([k]) => ['input', 'device', 'weather', 'assists', 'build'].includes(k)));
     check('hardware: an old Worker reads a new report as before', JSON.stringify(oldExtrasOf(hw)) === '{}' && JSON.stringify(oldExtrasOf({ ...hw, input: 'wheel' })) === '{"input":"wheel"}');
+
+    // The pause menu's uses: the same table under the name "pause", one row a use, the stretches that used it
+    const pz = { ...good, minutes: 6, pause: ['opened', 'tab_garage', 'mirror', 'opened', 'drift', 7, 'link_ffb'] };
+    const pzRes = await recordUsage(deps, report(pz, 'RW'));
+    const pzRows = (await extraRows()).filter((r) => r.name === 'pause');
+    check('pause: each use once, unknown ones left out', pzRes.status === 200 && pzRows.map((r) => r.value).sort().join() === 'link_ffb,mirror,opened,tab_garage' && pzRows.every((r) => r.sessions === 1 && r.minutes === 6), JSON.stringify(pzRows));
+    check('pause: only a list of names counts', pauseUsesOf('opened').length === 0 && pauseUsesOf({ 0: 'opened' }).length === 0 && pauseUsesOf(null).length === 0);
+    const everything = { ...good, minutes: 239.9, laps: 1439, pause: [...PAUSE_USES], input: 'controller', device: 'desktop', weather: 'dry', assists: 'semi_pro', build: 'abc1234', renderer: 'webgl_fallback', quality: 'medium', fps: '90_144', hitches: 'none', gpu: 'imagination' };
+    // On a database of its own: its rows would be counted by the admin checks below
+    const fits = await recordUsage({ db: fakeD1(schema), now: () => nowMs }, report(everything, 'RW'));
+    check('pause: a report with every use and every extra fits the size limit', fits.status === 200 && JSON.stringify(everything).length < 2048, String(JSON.stringify(everything).length));
 
     // A database from before migration 0004: the report counts, the extras are dropped
     const older = fakeD1(sql('0001_lap_boards.sql', '0003_usage.sql'));
@@ -363,6 +374,20 @@ async function main() {
     t += MIN;
     endClock.end();
     check('hardware: every stretch\'s end is told, reported or not', endedN === 2);
+    // The pause menu's uses go with the stretch they were made in, once each; a stretch without any sends none
+    const pauseSent: UsageLine[] = [];
+    const pc = new UsageClock((l) => pauseSent.push(l), () => t);
+    pc.pauseUse('opened');
+    pc.set(at, true);
+    pc.pauseUse('opened');
+    pc.pauseUse('mirror');
+    pc.pauseUse('opened');
+    t += MIN;
+    pc.set({ ...at, vehicle: 'amg-gt3' }, true);
+    t += MIN;
+    pc.end();
+    check('game: a stretch sends its pause uses once each, the next none', pauseSent.length === 2 && pauseSent[0].pause?.join() === 'opened,mirror' && !('pause' in pauseSent[1]), JSON.stringify(pauseSent));
+    check('game: every pause use the game sends passes the server\'s check', pauseUsesOf([...PAUSE_USES]).length === PAUSE_USES.length);
 
     // The request: to the API, surviving the page, without cookies, a plain-text body (no preflight)
     const calls: { url: string; init: RequestInit }[] = [];

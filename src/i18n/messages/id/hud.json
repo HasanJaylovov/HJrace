@@ -335,8 +335,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Bagian",
-      "session": "Sesi",
-      "hud": "HUD",
+      "quick": "Pengaturan cepat",
       "conditions": "Kondisi",
       "garage": "Garasi",
       "corners": "Tikungan",
@@ -358,21 +357,14 @@
       "endQualifying": "Akhiri kualifikasi",
       "endingQualifying": "Menyusun grid…",
       "watchReplay": "Tonton tayangan ulang",
-      "skipTrack": "Lewati lagu",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Masuk VR",
-      "fullScreen": "Layar penuh",
-      "leaveFullScreen": "Keluar dari layar penuh",
-      "fullScreenEsc": "Esc tetap menjeda; tahan Esc untuk keluar dari layar penuh",
-      "recentreTilt": "Pusatkan kemiringan",
-      "recentreTiltHint": "Pegang layar seperti saat menyetir, lalu ketuk",
-      "recentred": "Disimpan sebagai posisi lurus",
-      "noTilt": "Tidak ada data kemiringan. Periksa akses gerak",
       "settings": "Pengaturan",
       "mainMenu": "Menu utama",
       "switchToUltra": "Ganti ke Ultra sekarang",
       "leaveUltra": "Keluar dari Ultra sekarang",
-      "switchRestarts": "Sesi dimulai ulang"
+      "switchRestarts": "Sesi dimulai ulang",
+      "raceTheAi": "Balapan melawan AI",
+      "raceSettings": "Pengaturan balapan"
     },
     "prompts": {
       "move": "Pindah",
@@ -393,25 +385,34 @@
       "leavesRoom": "Keluar dari ruang saat ini.",
       "endsSession": "Mengakhiri sesi mengemudi saat ini."
     },
-    "session": {
-      "title": "Sesi",
-      "autopilot": "Autopilot",
-      "key": "Tombol {key}",
+    "quick": {
       "camera": "Kamera",
+      "cameraSettings": "Pengaturan kamera",
       "cameraView": "Tampilan kamera",
       "cycle": "Ganti: {key}",
+      "otherCameras": "Kamera bebas dan TV",
+      "otherCamerasHint": "Tombol {free} dan {tv}",
       "freeCamera": "Kamera bebas",
-      "freeCameraHint": "Tombol {key} · Seret untuk melihat, WASD terbang, Q/E ketinggian",
-      "freeCameraButton": "Kamera bebas",
       "exitFreeCamera": "Keluar kam. bebas",
       "tv": "TV Sisi Trek",
-      "tvHint": "Tombol {key} · Kamera siaran di sisi trek",
-      "tvButton": "TV Sisi Trek",
-      "exitTv": "Keluar TV"
-    },
-    "hud": {
-      "title": "Tata letak HUD",
-      "settings": "Pengaturan HUD"
+      "exitTv": "Keluar TV",
+      "view": "Tampilan",
+      "hudSettings": "Pengaturan HUD",
+      "hudLayout": "Tata letak HUD",
+      "autopilot": "Autopilot",
+      "key": "Tombol {key}",
+      "keyboardMouse": "Keyboard dan mouse",
+      "recentreTilt": "Pusatkan kemiringan",
+      "recentreTiltHint": "Pegang layar seperti saat menyetir, lalu ketuk",
+      "recentred": "Disimpan sebagai posisi lurus",
+      "noTilt": "Tidak ada data kemiringan. Periksa akses gerak",
+      "audioSettings": "Pengaturan audio",
+      "nowPlaying": "Sedang diputar",
+      "track": "{title}, {composer}",
+      "skipTrack": "Lewati lagu",
+      "graphicsSettings": "Pengaturan grafis",
+      "fullScreen": "Layar penuh",
+      "fullScreenEsc": "Esc tetap menjeda; tahan Esc untuk keluar dari layar penuh"
     },
     "corners": {
       "title": "Tikungan",

@@ -38,15 +38,12 @@ import { SPEED_LABEL, speedIn } from "@/lib/settings/units";
 import { MultiplayerPanel, type MultiplayerPanelProps } from "./MultiplayerPanel";
 import { PerfReportCard } from "./PerfReportCard";
 import { LeaderboardPanel, type LeaderboardPanelProps } from "./LeaderboardPanel";
-import { focusInZone, focusOnHover, focusZone, useFocusNav } from "@/components/menu/useFocusNav";
+import { focusables, focusInZone, focusOnHover, focusZone, useFocusNav } from "@/components/menu/useFocusNav";
 import { useInputMode } from "@/components/menu/input-mode";
 import { TrackQualityBadge } from "@/components/menu/menu-content-ui";
 import { HeroAction, RailRow, RESET_ROW_PROMPT, ShellPrompts, usePanelReadingOrder, useRowResettable } from "@/components/menu/menu-shell";
-import { Button, Card, Segmented, Select, SettingRow, Tabs, Toggle } from "@/components/ui";
+import { Button, Card, Tabs } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
-import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
-import { HUD_TOUCH_NOTE, HudLayoutPicker } from "@/components/settings/HudLayoutPicker";
-import { captureTiltZero, isTouchDevice } from "@/lib/input/touch-input";
 import { usePhoneLayout } from "./styles/PhoneHud";
 import { SessionBadge } from "@/components/ui/badges/SessionBadge";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -62,7 +59,10 @@ import { feedbackContextOf, RequestPanel } from "@/components/menu/RequestPanel"
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { SourceChip } from "@/components/SourceChip";
 import { carModelSource, trackModelSource } from "@/lib/model-source";
-import { desktopFullscreenAvailable, keyboardLockSupported, toggleDesktopFullscreen, useFullscreen } from "@/lib/fullscreen";
+import type { SettingsEnv } from "@/components/settings/env";
+import { QuickSettings } from "./QuickSettings";
+import { notePauseUse } from "@/lib/net/use-usage-counter";
+import type { PauseUse } from "@/lib/net/usage-modes";
 
 /**
  * What the HUD and the menus pass along as the player's settings (the old Display panel's props, whose rows now live
@@ -207,7 +207,7 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
    * the focus back to.
    */
   covered?: boolean;
-  /** `?perf=1`: the session's performance report as text, which the Session tab copies or saves */
+  /** `?perf=1`: the session's performance report as text, which the Quick settings tab copies or saves */
   perfReport?: (() => string) | null;
   /** The bug report's facts, read when it opens (`fromDrive`: from the pause menu, with where the car is) */
   reportFacts?: (fromDrive: boolean) => ReportFacts;
@@ -215,9 +215,28 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   captureScreen?: (maxWidth?: number) => Promise<Blob | null>;
   /** Tilt steering is on: Recentre tilt saves how the screen is held now as straight ahead (touch-input.ts) */
   onCalibrateTilt?: (zeroDeg: number) => void;
+  /** What the Settings screen's rows read and change: the Quick settings tab draws the same rows */
+  settingsEnv?: SettingsEnv;
+  /** The on-screen controls are up (a keyboard setting driven by touch) */
+  touchInput?: boolean;
 }
 
-type Panel = "settings" | "hud" | "conditions" | "setup" | "corners" | "multiplayer" | "leaderboard" | "report";
+/**
+ * The tabs, and the race's own panel: an AI race's field and rules, opened from the rail (Race the AI in practice, Race
+ * settings in the race) rather than a tab, so the first tab is the same quick settings in every session
+ */
+type Panel = "settings" | "race" | "conditions" | "setup" | "corners" | "multiplayer" | "leaderboard" | "report";
+
+/** A tab as the anonymous usage counter names it (the race's panel is counted by its rail row) */
+const TAB_USE: Record<Exclude<Panel, "race">, PauseUse> = {
+  settings: "tab_quick",
+  conditions: "tab_conditions",
+  setup: "tab_garage",
+  corners: "tab_corners",
+  multiplayer: "tab_multiplayer",
+  leaderboard: "tab_lap_times",
+  report: "tab_feedback",
+};
 
 /** "Circuit by Mitja Bonca [Source]  Model by gregsediting [Source]", at the pause menu's bottom right */
 const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId: CarId }> = ({ trackSource, carId }) => {
@@ -252,7 +271,6 @@ const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId
  */
 export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   const { telemetry, onTogglePause, onResetCar, onOpenReplay, aiOpponents, onOpenControls, onExitToTitle, leaderboardPanel, conditionsPanel, displayPanel } = props;
-  const { nowPlaying, onSkipTrack, onCalibrateTilt } = props;
   const phoneScreen = usePhoneLayout();
   // Online: the host restarts the race for everyone and nobody has a flying lap; a guest in a lobby restarts nothing
   // (racing or not). The shell guards the same handlers.
@@ -263,7 +281,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   // as the restart key's is (a mulligan is the race's restart, and the grid start has no place in qualifying)
   const careerQualifying = Boolean(career && props.onEndQualifying);
   const canRestart = !guest && !careerQualifying && (!career || career.restartNote !== null);
-  // The player's own race against the AI: one Restart race, by the start chosen in the session tab (no second rolling
+  // The player's own race against the AI: one Restart race, by the start chosen in its race settings (no second rolling
   // restart beside it)
   const ownAiRace = aiOpponents && !mpRace && !career;
   const canFly = !mpRace && !guest && (!career || careerQualifying) && !ownAiRace;
@@ -282,6 +300,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
+    notePauseUse("opened");
     return () => {
       mounted.current = false;
     };
@@ -308,17 +327,6 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onTogglePause();
     });
   }, [onEndQualifying, endingQualifying, onTogglePause]);
-  // Recentre tilt from the menu: how the screen is held now becomes straight ahead, said under the action once saved
-  const [recentred, setRecentred] = useState<"saved" | "failed" | null>(null);
-  const recentreTilt = useCallback(() => {
-    if (!onCalibrateTilt) return;
-    // Asks for motion access inside the tap (iOS prompts only then), before its first await
-    void captureTiltZero().then((zero) => {
-      if (!mounted.current) return;
-      if (zero !== null) onCalibrateTilt(zero);
-      setRecentred(zero === null ? "failed" : "saved");
-    });
-  }, [onCalibrateTilt]);
   const panelRef = useRef<HTMLElement | null>(null);
   const panelId = useId();
   const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
@@ -327,10 +335,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   const tabs = useMemo(
     () =>
       [
-        { id: "settings" as const, label: tx("tabs.session"), icon: "options" as const },
-        // The HUD layout, one press from the session tab: it changes the moment the race resumes (not on a phone, which
-        // always drives with the Phone HUD)
-        ...(displayPanel && !phoneScreen ? [{ id: "hud" as const, label: tx("tabs.hud"), icon: "hud" as const }] : []),
+        // What a driver changes mid-session: camera, mirror, HUD, the input's own rows, sound and graphics
+        { id: "settings" as const, label: tx("tabs.quick"), icon: "options" as const },
         ...(conditionsPanel ? [{ id: "conditions" as const, label: tx("tabs.conditions"), icon: "conditions" as const }] : []),
         { id: "setup" as const, label: tx("tabs.garage"), icon: "garage" as const },
         // No jumping round the circuit in an online race
@@ -341,20 +347,38 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         // title menu's name for the same form
         ...(props.reportFacts ? [{ id: "report" as const, label: tx("tabs.feedback"), icon: "feedback" as const }] : []),
       ] satisfies { id: Panel; label: string; icon: IconName }[],
-    [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, displayPanel, phoneScreen, props.reportFacts, tx]
+    [leaderboardPanel, mpRace, career, props.careerDrive, conditionsPanel, props.reportFacts, tx]
   );
+  // The race's field and rules, where this session has them to change: not a career round, and in practice not on a
+  // hill climb (one car on the road at a time: there is no race to start)
+  const raceRules = Boolean(props.onChangeRaceSetup) && (aiOpponents || mpRace || !getActivePointToPoint());
+  // Practice with the switch to a race at hand: the rail offers the race itself
+  const raceOffered = raceRules && !aiOpponents && !mpRace && Boolean(props.onToggleAiOpponents);
+  const raceLabel = raceOffered ? tx("actions.raceTheAi") : tx("actions.raceSettings");
+  // Race the AI / Race settings: the race's panel beside the rail, the cursor on its first row
+  const openRace = useCallback(() => {
+    flushSync(() => setPanel("race"));
+    const root = rootRef.current;
+    // Its first row, the field: a zone's usual entry would be the first switch that is set, further down
+    const zone = root?.querySelector('[data-nav-zone="panel"]');
+    const first = zone ? focusables(zone)[0] : undefined;
+    if (first) first.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    else focusZone(root, "panel");
+    // Below lg the panel sits under the rail: bring it up
+    if (!window.matchMedia("(min-width: 64rem)").matches) {
+      root?.querySelector('[data-nav-zone="panel"]')?.scrollIntoView({ block: "start" });
+    }
+  }, []);
 
   const restartKind = props.restartStart ?? (raceSetup ? raceStartKindOf(raceSetup) : "standing");
   const startWord = restartKind === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
-  const fullscreen = useFullscreen();
-  const [fullscreenAvailable] = useState(desktopFullscreenAvailable);
-  const [escKept] = useState(keyboardLockSupported);
-  const actions: { id: string; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
+  const actions: { id: string; use: PauseUse; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
         ? [
             {
               id: "grid",
+              use: "restart" as const,
               label: pendingRestart ? tx("actions.applyAndRestart") : aiOpponents || mpRace ? tx("actions.restartRace") : tx("actions.gridStart"),
               detail:
                 career?.restartNote ??
@@ -369,6 +393,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         ? [
             {
               id: "flying",
+              use: "flying_lap" as const,
               label: tx("actions.flyingLap"),
               icon: "flyingLap" as const,
               run: () => restartAndResume(true),
@@ -379,6 +404,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         ? [
             {
               id: "renderer",
+              use: "renderer" as const,
               label: props.rendererSwitch.toUltra ? tx("actions.switchToUltra") : tx("actions.leaveUltra"),
               detail: tx("actions.switchRestarts"),
               icon: "restart" as const,
@@ -390,6 +416,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         ? [
             {
               id: "endQualifying",
+              use: "end_qualifying" as const,
               label: tx("actions.endQualifying"),
               detail: endingQualifying ? tx("actions.endingQualifying") : undefined,
               icon: "chequered" as const,
@@ -397,10 +424,22 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             },
           ]
         : []),
+      ...(raceRules
+        ? [
+            {
+              id: "race",
+              use: "race" as const,
+              label: raceLabel,
+              icon: "grid" as const,
+              run: openRace,
+            },
+          ]
+        : []),
       ...(!mpRace && onOpenReplay
         ? [
             {
               id: "replay",
+              use: "replay" as const,
               label: tx("actions.watchReplay"),
               icon: "replay" as const,
               run: () => {
@@ -410,53 +449,14 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             },
           ]
         : []),
-      ...(nowPlaying && onSkipTrack
-        ? [
-            {
-              id: "music",
-              label: tx("actions.skipTrack"),
-              detail: tx("actions.nowPlaying", { title: nowPlaying.title, composer: nowPlaying.composer }),
-              icon: "skip" as const,
-              run: onSkipTrack,
-            },
-          ]
-        : []),
       // A headset's browser: one press into VR from the pause menu (the headset's own HUD panel takes over there)
       ...(displayPanel?.vrSupported && !displayPanel.vrActive
-        ? [{ id: "vr", label: tx("actions.enterVr"), icon: "vr" as const, run: displayPanel.onEnterVr }]
-        : []),
-      ...(onCalibrateTilt
-        ? [
-            {
-              id: "recentreTilt",
-              label: tx("actions.recentreTilt"),
-              detail:
-                recentred === "saved"
-                  ? tx("actions.recentred")
-                  : recentred === "failed"
-                    ? tx("actions.noTilt")
-                    : tx("actions.recentreTiltHint"),
-              icon: "tilt" as const,
-              run: recentreTilt,
-            },
-          ]
-        : []),
-      // A desktop browser: full screen from here, with Esc kept for pausing where the browser allows (fullscreen.ts)
-      ...(fullscreenAvailable && !displayPanel?.vrActive
-        ? [
-            {
-              id: "fullscreen",
-              label: fullscreen ? tx("actions.leaveFullScreen") : tx("actions.fullScreen"),
-              detail: fullscreen && escKept ? tx("actions.fullScreenEsc") : undefined,
-              icon: fullscreen ? ("fullscreenExit" as const) : ("fullscreen" as const),
-              run: toggleDesktopFullscreen,
-            },
-          ]
+        ? [{ id: "vr", use: "vr" as const, label: tx("actions.enterVr"), icon: "vr" as const, run: displayPanel.onEnterVr }]
         : []),
       ...(onOpenControls
-        ? [{ id: "settings", label: tx("actions.settings"), icon: "settings" as const, run: onOpenControls }]
+        ? [{ id: "settings", use: "settings" as const, label: tx("actions.settings"), icon: "settings" as const, run: onOpenControls }]
         : []),
-      ...(onExitToTitle ? [{ id: "title", label: tx("actions.mainMenu"), icon: "leave" as const, run: onExitToTitle }] : []),
+      ...(onExitToTitle ? [{ id: "title", use: "main_menu" as const, label: tx("actions.mainMenu"), icon: "leave" as const, run: onExitToTitle }] : []),
     ],
     [
       aiOpponents,
@@ -472,25 +472,33 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onEndQualifying,
       endingQualifying,
       endQualifyingAndResume,
+      raceRules,
+      raceLabel,
+      openRace,
       onOpenReplay,
       onTogglePause,
-      nowPlaying,
-      onSkipTrack,
-      onCalibrateTilt,
-      recentred,
-      recentreTilt,
       onOpenControls,
       onExitToTitle,
       displayPanel,
-      fullscreenAvailable,
-      fullscreen,
-      escKept,
       tx,
     ]
   );
 
-  // A tab that went away while open (Corners when an online race starts) shows the session tab instead
-  const panel: Panel = tabs.some((t) => t.id === chosenPanel) ? chosenPanel : "settings";
+  // A tab that went away while open (Corners when an online race starts) shows the Quick settings tab instead; so does
+  // the race's panel once the session has no race rules to change
+  const panel: Panel =
+    chosenPanel === "race" ? (raceRules ? "race" : "settings") : tabs.some((t) => t.id === chosenPanel) ? chosenPanel : "settings";
+
+  // A tab the player went to and stayed on a moment counts as used (not one passed on the way along the strip, nor the
+  // tab the menu opens on until the player has been elsewhere)
+  const openedOn = useRef(panel);
+  const movedOff = useRef(false);
+  useEffect(() => {
+    if (panel !== openedOn.current) movedOff.current = true;
+    if (panel === "race" || !movedOff.current) return;
+    const id = window.setTimeout(() => notePauseUse(TAB_USE[panel]), 1500);
+    return () => window.clearTimeout(id);
+  }, [panel]);
 
   // Scrolled down a long panel, LB / RB or B still lands on a tab the player can see
   const focusActiveTab = () => {
@@ -513,14 +521,19 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
 
   const cycle = (step: number) => {
     const i = tabs.findIndex((t) => t.id === panel);
-    const next = tabs[(i + step + tabs.length) % tabs.length];
+    // From the race's panel (no tab of its own): the first tab or the last
+    const next = i < 0 ? tabs[step > 0 ? 0 : tabs.length - 1] : tabs[(i + step + tabs.length) % tabs.length];
     flushSync(() => setPanel(next.id));
     focusActiveTab();
   };
 
   const back = () => {
     const root = rootRef.current;
-    if (focusInZone(root, "panel")) return void focusActiveTab();
+    if (focusInZone(root, "panel")) {
+      // The race's panel was opened from the rail: back goes to its row there
+      if (panel === "race") return void root?.querySelector<HTMLElement>('[data-nav-zone="rail"] [data-rail-id="race"]')?.focus();
+      return void focusActiveTab();
+    }
     if (focusInZone(root, "tabs")) return void focusZone(root, "rail");
     onTogglePause();
   };
@@ -531,10 +544,11 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     onPrevTab: () => cycle(-1),
     onNextTab: () => cycle(1),
     keyboardBack: false,
-    // The Garage's rows have a reset each: Delete / X puts the row under the cursor back, and the prompt bar says so
-    rowReset: panel === "setup",
+    // The Garage's and the quick settings' rows have a reset each: Delete / X puts the row under the cursor back, and
+    // the prompt bar says so
+    rowReset: panel === "setup" || panel === "settings",
   });
-  const rowResettable = useRowResettable(panel === "setup");
+  const rowResettable = useRowResettable(panel === "setup" || panel === "settings");
   // Up / down inside a panel follow reading order and never fall out to the rail
   usePanelReadingOrder(rootRef);
 
@@ -606,7 +620,15 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
 
         <div className="mt-5 grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(240px,270px)_minmax(0,1fr)] short:mt-3 short:gap-4">
           <nav className="flex flex-col gap-0.5" data-nav-zone="rail" aria-label={tx("actions.label")}>
-            <HeroAction id="resume" label={tx("actions.resume")} onClick={() => onTogglePause()} size="rail" />
+            <HeroAction
+              id="resume"
+              label={tx("actions.resume")}
+              onClick={() => {
+                notePauseUse("resume");
+                onTogglePause();
+              }}
+              size="rail"
+            />
             {actions.map((a) => (
               <RailRow
                 key={a.id}
@@ -614,7 +636,12 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                 label={a.label}
                 detail={a.detail}
                 icon={a.icon}
-                onClick={a.run}
+                onClick={() => {
+                  notePauseUse(a.use);
+                  a.run();
+                }}
+                // The race's panel open beside the rail: its row is the chosen one, as a tab would be
+                chosen={a.id === "race" && panel === "race"}
                 // An amber edge (and a faint fill away from the cursor, whose volt still wins) for the restart waiting
                 className={a.highlight ? "my-1 inset-ring-2 inset-ring-lc-caution/75 not-focus:not-data-cursor:bg-lc-caution/12" : undefined}
               />
@@ -642,10 +669,36 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               role="tabpanel"
               className="min-h-0 scroll-mt-4"
               data-nav-zone="panel"
-              aria-label={tabs.find((t) => t.id === panel)?.label}
+              aria-label={panel === "race" ? raceLabel : tabs.find((t) => t.id === panel)?.label}
             >
               <div key={panel}>
                 {panel === "settings" ? (
+                  <div className="flex flex-col gap-3">
+                    {props.perfReport ? <PerfReportCard report={props.perfReport} /> : null}
+                    {props.settingsEnv ? (
+                      <QuickSettings
+                        env={props.settingsEnv}
+                        cameraMode={props.cameraMode}
+                        keyNames={props.keyNames}
+                        onSelectCamera={props.onSelectCamera}
+                        onToggleFreeCamera={props.onToggleFreeCamera}
+                        onToggleTvCamera={props.onToggleTvCamera}
+                        autopilot={telemetry.aiAutopilot}
+                        onToggleAutopilot={props.onToggleAiAutopilot}
+                        // Not on a phone, which always drives with the Phone HUD
+                        hudLayout={Boolean(displayPanel) && !phoneScreen}
+                        nowPlaying={props.nowPlaying}
+                        onSkipTrack={props.onSkipTrack}
+                        touchInput={Boolean(props.touchInput)}
+                        onCalibrateTilt={props.onCalibrateTilt}
+                        vrActive={displayPanel?.vrActive}
+                        onOpenSettings={props.onOpenSettings}
+                        onResume={onTogglePause}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+                {panel === "race" ? (
                   <div className="flex flex-col gap-3">
                     {pendingRestart ? (
                       <Card
@@ -666,10 +719,22 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                         }
                       />
                     ) : null}
-                    <SessionPanel {...props} />
+                    <RaceRules
+                      context="pause"
+                      setup={raceSetup}
+                      onChange={props.onChangeRaceSetup!}
+                      aiSkill={props.aiSkill}
+                      onChangeAiSkill={props.onChangeAiSkill}
+                      aiOpponents={aiOpponents}
+                      // An online race has no AI cars to add (the shell ignores the switch there too)
+                      onToggleAiOpponents={mpRace ? undefined : props.onToggleAiOpponents}
+                      // Opened from Race the AI: the race's rows are open and Start race is offered at once
+                      setUp={raceOffered}
+                      trackLengthM={getActiveTimedLengthM()}
+                      autoGearbox={props.autoGearbox}
+                    />
                   </div>
                 ) : null}
-                {panel === "hud" && displayPanel ? <HudPanel display={displayPanel} onOpenSettings={props.onOpenSettings} /> : null}
                 {panel === "conditions" && conditionsPanel ? (
                   <ConditionsPanel {...conditionsPanel} onOpenSettings={props.onOpenSettings} session />
                 ) : null}
@@ -706,143 +771,6 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
         </footer>
       </div>
     </div>
-  );
-};
-
-/**
- * The session tab: the race's rules (the same rows as the title's Race panel), with Autopilot in the field card. One
- * AI opponents row says whether there is a field and how big; in practice the race and its rules wait behind a fold.
- * Rows that restart the race say so; the rest apply from the next start.
- */
-export const SessionPanel: React.FC<PauseMenuProps> = (p) => {
-  const mpRace = p.telemetry.race?.multiplayer === true || p.raceRunning === true;
-  const cameraOptions = useMemo(
-    () => DRIVING_CAMERA_MODES.map((id) => ({ id, label: CAMERA_MODES[id].label, detail: CAMERA_MODES[id].blurb })),
-    []
-  );
-  const savedCamera: CameraMode = p.cameraMode === "free" ? (p.settings?.camera ?? DEFAULT_DRIVING_CAMERA) : p.cameraMode;
-  const tx = useTranslations("hud.pauseMenu.session");
-  const autopilot = (
-    <SettingRow label={tx("autopilot")} hint={tx("key", { key: p.keyNames?.autopilot ?? "P" })}>
-      <Toggle checked={p.telemetry.aiAutopilot} onChange={() => p.onToggleAiAutopilot()} />
-    </SettingRow>
-  );
-  const cameraCard =
-    p.onSelectCamera || p.onToggleFreeCamera || p.onToggleTvCamera ? (
-      <Card title={tx("camera")}>
-        {p.onSelectCamera ? (
-          <SettingRow label={tx("cameraView")} hint={tx("cycle", { key: p.keyNames?.camera ?? "C" })}>
-            <Select
-              aria-label={tx("cameraView")}
-              options={cameraOptions}
-              value={savedCamera}
-              onChange={(mode) => p.onSelectCamera?.(mode)}
-            />
-          </SettingRow>
-        ) : null}
-        {p.onToggleFreeCamera ? (
-          <SettingRow
-            label={tx("freeCamera")}
-            hint={tx("freeCameraHint", { key: p.keyNames?.freeCamera ?? "F7" })}
-          >
-            <Button
-              size="sm"
-              variant={p.cameraMode === "free" ? "primary" : "secondary"}
-              icon={<Icon name="camera" size="sm" />}
-              onClick={() => {
-                p.onToggleFreeCamera?.();
-                p.onTogglePause();
-              }}
-            >
-              {p.cameraMode === "free" ? tx("exitFreeCamera") : tx("freeCameraButton")}
-            </Button>
-          </SettingRow>
-        ) : null}
-        {p.onToggleTvCamera ? (
-          <SettingRow label={tx("tv")} hint={tx("tvHint", { key: p.keyNames?.tvCamera ?? "F8" })}>
-            <Button
-              size="sm"
-              variant={p.cameraMode === "tv_side" ? "primary" : "secondary"}
-              icon={<Icon name="camera" size="sm" />}
-              onClick={() => {
-                p.onToggleTvCamera?.();
-                p.onTogglePause();
-              }}
-            >
-              {p.cameraMode === "tv_side" ? tx("exitTv") : tx("tvButton")}
-            </Button>
-          </SettingRow>
-        ) : null}
-      </Card>
-    ) : null;
-  const rules = !p.onChangeRaceSetup ? (
-    <Card title={tx("title")}>{autopilot}</Card>
-  ) : (
-    <RaceRules
-      context="pause"
-      setup={p.raceSetup}
-      onChange={p.onChangeRaceSetup}
-      aiSkill={p.aiSkill}
-      onChangeAiSkill={p.onChangeAiSkill}
-      aiOpponents={p.aiOpponents}
-      // An online race has no AI cars to add, nor a hill climb (one car on the road at a time: the shell ignores the
-      // switch there)
-      onToggleAiOpponents={mpRace || getActivePointToPoint() ? undefined : p.onToggleAiOpponents}
-      trackLengthM={getActiveTimedLengthM()}
-      autoGearbox={p.autoGearbox}
-      extraFieldRows={autopilot}
-    />
-  );
-  return (
-    <div className="flex flex-col gap-3">
-      {p.perfReport ? <PerfReportCard report={p.perfReport} /> : null}
-      {cameraCard}
-      {rules}
-    </div>
-  );
-};
-
-/**
- * The HUD tab: the rear-view mirror and the layout picker (the same rows as Settings > Display > HUD). The HUD is hidden
- * under the menu, so the new layout shows as soon as the race resumes; size, delta bar and the rest stay in Settings,
- * one press away.
- */
-const HudPanel: React.FC<{ display: DisplayPanelProps; onOpenSettings?: (category?: SettingsCategory, tab?: string) => void }> = ({
-  display,
-  onOpenSettings,
-}) => {
-  const tx = useTranslations("hud.pauseMenu.hud");
-  const tm = useTranslations("settings.rows.virtualMirror");
-  const mirrorOptions = useMemo(
-    () => (["auto", "always", "off"] as const).map((id) => ({ id, label: tm(`options.${id}`) })),
-    [tm]
-  );
-  const mirror = display.settings.hud.virtualMirror;
-  return (
-    <Card
-      title={tx("title")}
-      description={isTouchDevice() ? HUD_TOUCH_NOTE : undefined}
-      action={
-        onOpenSettings ? (
-          <Button variant="ghost" size="sm" icon={<Icon name="settings" />} onClick={() => onOpenSettings("display", "hud")}>
-            {tx("settings")}
-          </Button>
-        ) : undefined
-      }
-    >
-      <SettingRow label={tm("label")} hint={tm("hint")} className="mb-3">
-        <Segmented
-          options={mirrorOptions}
-          value={mirror}
-          onChange={(id) => display.onChangeSettings((s) => ({ ...s, hud: { ...s.hud, virtualMirror: id } }))}
-        />
-      </SettingRow>
-      <HudLayoutPicker
-        value={display.settings.hud.preset}
-        onChange={(id) => display.onChangeSettings((s) => ({ ...s, hud: { ...s.hud, preset: id } }))}
-        navDefault
-      />
-    </Card>
   );
 };
 

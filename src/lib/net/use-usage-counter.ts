@@ -10,7 +10,7 @@ import type { SimRealism } from "@/lib/sim/sim-realism";
 import { pageBuild } from "@/lib/build-id";
 import { getOnlineConfig, watchOnlineConfig } from "./online-config";
 import { takeStretchFrames } from "@/lib/render/frame-stats";
-import { sendUsage, UsageClock, type UsageExtras, type UsageMode } from "./usage";
+import { sendUsage, UsageClock, type PauseUse, type UsageExtras, type UsageMode } from "./usage";
 import { usageFramesOf, usageRenderNow } from "./usage-render";
 import { USAGE_BUILD_RE } from "./usage-modes";
 import { challengeAt, challengeCompound, fitsChallenge } from "./weekly-challenge";
@@ -87,6 +87,11 @@ let activeClock: UsageClock | null = null;
 /** A lap the player completed (not the autopilot): counted in the stretch under way, sent with it when it ends */
 export function countUsageLap(): void {
   activeClock?.lap();
+}
+
+/** A use of the pause menu (an action, a tab, a quick setting): noted in the stretch under way, sent with it */
+export function notePauseUse(use: PauseUse): void {
+  activeClock?.pauseUse(use);
 }
 
 export function useUsageCounter(state: UsageState): void {

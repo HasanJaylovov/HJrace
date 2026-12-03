@@ -340,8 +340,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "菜单分页",
-      "session": "赛程",
-      "hud": "HUD",
+      "quick": "快捷设置",
       "conditions": "赛道条件",
       "garage": "车库",
       "corners": "弯道",
@@ -363,21 +362,14 @@
       "endQualifying": "结束排位赛",
       "endingQualifying": "正在决定发车顺位……",
       "watchReplay": "观看重播",
-      "skipTrack": "跳至下一首",
-      "nowPlaying": "{title}，{composer}",
       "enterVr": "进入 VR",
-      "fullScreen": "全屏",
-      "leaveFullScreen": "退出全屏",
-      "fullScreenEsc": "Esc 仍可暂停；长按 Esc 退出全屏",
-      "recentreTilt": "重新置中倾斜角度",
-      "recentreTiltHint": "以驾驶时的姿势拿好屏幕，再点击",
-      "recentred": "已保存为直行位置",
-      "noTilt": "未读到倾斜角度。请检查运动传感器权限",
       "settings": "设置",
       "mainMenu": "主菜单",
       "switchToUltra": "立即切换至极致",
       "leaveUltra": "立即退出极致",
-      "switchRestarts": "本次驾驶将重新开始"
+      "switchRestarts": "本次驾驶将重新开始",
+      "raceTheAi": "与 AI 比赛",
+      "raceSettings": "赛事设置"
     },
     "prompts": {
       "move": "移动",
@@ -398,25 +390,34 @@
       "leavesRoom": "这会离开目前的房间。",
       "endsSession": "这会结束目前的驾驶赛程。"
     },
-    "session": {
-      "title": "赛程",
-      "autopilot": "自动驾驶",
-      "key": "按键 {key}",
+    "quick": {
       "camera": "视角",
+      "cameraSettings": "视角设置",
       "cameraView": "视角切换",
       "cycle": "循环切换：{key}",
+      "otherCameras": "自由与转播视角",
+      "otherCamerasHint": "按键 {free} 和 {tv}",
       "freeCamera": "自由视角",
-      "freeCameraHint": "按键 {key} · 拖曳转向、WASD 移动、Q/E 升降",
-      "freeCameraButton": "自由视角",
       "exitFreeCamera": "离开自由视角",
       "tv": "场边转播视角",
-      "tvHint": "按键 {key} · 赛道旁的转播镜头",
-      "tvButton": "场边转播视角",
-      "exitTv": "离开转播视角"
-    },
-    "hud": {
-      "title": "HUD 配置",
-      "settings": "HUD 设置"
+      "exitTv": "离开转播视角",
+      "view": "显示",
+      "hudSettings": "HUD 设置",
+      "hudLayout": "HUD 配置",
+      "autopilot": "自动驾驶",
+      "key": "按键 {key}",
+      "keyboardMouse": "键盘和鼠标",
+      "recentreTilt": "重新置中倾斜角度",
+      "recentreTiltHint": "以驾驶时的姿势拿好屏幕，再点击",
+      "recentred": "已保存为直行位置",
+      "noTilt": "未读到倾斜角度。请检查运动传感器权限",
+      "audioSettings": "音频设置",
+      "nowPlaying": "正在播放",
+      "track": "{title}，{composer}",
+      "skipTrack": "跳至下一首",
+      "graphicsSettings": "画面设置",
+      "fullScreen": "全屏",
+      "fullScreenEsc": "Esc 仍可暂停；长按 Esc 退出全屏"
     },
     "corners": {
       "title": "弯道",

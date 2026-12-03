@@ -91,7 +91,9 @@ export default function PrivacyPage() {
             whether the track was wet, which assists were on and which version of the game you had, and how the game
             ran, in wide bands: WebGL or WebGPU, the graphics preset, the frame rate (for example 60 to 90 frames a
             second), how often it stuttered, and who made the graphics chip (such as Apple, NVIDIA or Intel, never the
-            model). Each of these is counted on its own, never combined with another or with the circuit or country.
+            model). It also lists what the pause menu was used for in that stretch, by name only (for example
+            “restart”, “garage tab” or “mirror changed”): whether each was used, not how often, when or what it was set
+            to. Each of these is counted on its own, never combined with another or with the circuit or country.
             The report carries no name, key or id, and it can’t be tied to you or to your other sessions. You can
             switch this off at any time under Settings, Profile and data, Data (“Share anonymous usage stats”). Besides
             each circuit’s laps, the

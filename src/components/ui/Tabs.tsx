@@ -196,8 +196,10 @@ export function Tabs<T extends string>({
         )}
         style={edgeFadeStyle(edges)}
       >
-        {tabs.map((t) => {
+        {tabs.map((t, i) => {
           const chosen = t.id === value;
+          // No tab chosen (a panel opened from elsewhere, the pause menu's race): Tab still reaches the strip, on its first
+          const entry = chosen || (i === 0 && !tabs.some((o) => o.id === value));
           const icon = t.icon && !iconsOff ? t.icon : null;
           return (
             <button
@@ -209,7 +211,7 @@ export function Tabs<T extends string>({
               title={t.title}
               aria-selected={chosen}
               aria-controls={panelId}
-              tabIndex={chosen ? 0 : -1}
+              tabIndex={entry ? 0 : -1}
               data-nav-default={chosen ? "" : undefined}
               data-cursor={forceCursorOn === t.id ? "" : undefined}
               onFocus={onFocus(t.id)}

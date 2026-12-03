@@ -340,8 +340,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Sections",
-      "session": "Session",
-      "hud": "HUD",
+      "quick": "Quick settings",
       "conditions": "Conditions",
       "garage": "Garage",
       "corners": "Corners",
@@ -363,21 +362,14 @@
       "endQualifying": "End qualifying",
       "endingQualifying": "Setting the grid…",
       "watchReplay": "Watch replay",
-      "skipTrack": "Skip track",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Enter VR",
-      "fullScreen": "Full screen",
-      "leaveFullScreen": "Leave full screen",
-      "fullScreenEsc": "Esc still pauses; hold Esc to leave full screen",
-      "recentreTilt": "Recentre tilt",
-      "recentreTiltHint": "Hold the screen as you drive, then tap",
-      "recentred": "Saved as straight ahead",
-      "noTilt": "No tilt reading. Check motion access",
       "settings": "Settings",
       "mainMenu": "Main menu",
       "switchToUltra": "Switch to Ultra now",
       "leaveUltra": "Leave Ultra now",
-      "switchRestarts": "The drive restarts"
+      "switchRestarts": "The drive restarts",
+      "raceTheAi": "Race the AI",
+      "raceSettings": "Race settings"
     },
     "prompts": {
       "move": "Move",
@@ -398,25 +390,34 @@
       "leavesRoom": "Leaves the current room.",
       "endsSession": "Ends the current session."
     },
-    "session": {
-      "title": "Session",
-      "autopilot": "Autopilot",
-      "key": "Key {key}",
+    "quick": {
       "camera": "Camera",
+      "cameraSettings": "Camera settings",
       "cameraView": "Camera view",
       "cycle": "Cycle: {key}",
+      "otherCameras": "Free and TV cameras",
+      "otherCamerasHint": "Keys {free} and {tv}",
       "freeCamera": "Free camera",
-      "freeCameraHint": "Key {key} · Drag look, WASD fly, Q/E height",
-      "freeCameraButton": "Free camera",
       "exitFreeCamera": "Exit free cam",
       "tv": "Trackside TV",
-      "tvHint": "Key {key} · Broadcast cameras beside the track",
-      "tvButton": "Trackside TV",
-      "exitTv": "Exit TV"
-    },
-    "hud": {
-      "title": "HUD layout",
-      "settings": "HUD settings"
+      "exitTv": "Exit TV",
+      "view": "View",
+      "hudSettings": "HUD settings",
+      "hudLayout": "HUD layout",
+      "autopilot": "Autopilot",
+      "key": "Key {key}",
+      "keyboardMouse": "Keyboard and mouse",
+      "recentreTilt": "Recentre tilt",
+      "recentreTiltHint": "Hold the screen as you drive, then tap",
+      "recentred": "Saved as straight ahead",
+      "noTilt": "No tilt reading. Check motion access",
+      "audioSettings": "Audio settings",
+      "nowPlaying": "Now playing",
+      "track": "{title}, {composer}",
+      "skipTrack": "Skip track",
+      "graphicsSettings": "Graphics settings",
+      "fullScreen": "Full screen",
+      "fullScreenEsc": "Esc still pauses; hold Esc to leave full screen"
     },
     "corners": {
       "title": "Corners",

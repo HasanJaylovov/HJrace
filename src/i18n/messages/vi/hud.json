@@ -335,8 +335,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Các mục",
-      "session": "Phiên chạy",
-      "hud": "HUD",
+      "quick": "Cài đặt nhanh",
       "conditions": "Điều kiện",
       "garage": "Garage",
       "corners": "Khúc cua",
@@ -358,21 +357,14 @@
       "endQualifying": "Kết thúc phân hạng",
       "endingQualifying": "Đang xếp hàng xuất phát…",
       "watchReplay": "Xem phát lại",
-      "skipTrack": "Qua bài nhạc",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "Vào chế độ VR",
-      "fullScreen": "Toàn màn hình",
-      "leaveFullScreen": "Thoát toàn màn hình",
-      "fullScreenEsc": "Esc vẫn tạm dừng; giữ Esc để thoát toàn màn hình",
-      "recentreTilt": "Căn giữa độ nghiêng",
-      "recentreTiltHint": "Cầm màn hình như khi lái rồi chạm",
-      "recentred": "Đã lưu làm vị trí lái thẳng",
-      "noTilt": "Không đọc được độ nghiêng. Hãy kiểm tra quyền truy cập cảm biến",
       "settings": "Cài đặt",
       "mainMenu": "Menu chính",
       "switchToUltra": "Chuyển sang Siêu cao ngay",
       "leaveUltra": "Rời mức Siêu cao ngay",
-      "switchRestarts": "Lượt chạy sẽ bắt đầu lại"
+      "switchRestarts": "Lượt chạy sẽ bắt đầu lại",
+      "raceTheAi": "Đua với AI",
+      "raceSettings": "Cài đặt cuộc đua"
     },
     "prompts": {
       "move": "Di chuyển",
@@ -393,25 +385,34 @@
       "leavesRoom": "Sẽ rời khỏi phòng hiện tại.",
       "endsSession": "Sẽ kết thúc phiên lái hiện tại."
     },
-    "session": {
-      "title": "Phiên chạy",
-      "autopilot": "Tự lái",
-      "key": "Phím {key}",
+    "quick": {
       "camera": "Camera",
+      "cameraSettings": "Cài đặt camera",
       "cameraView": "Góc camera",
       "cycle": "Đổi góc: {key}",
+      "otherCameras": "Camera tự do và TV",
+      "otherCamerasHint": "Phím {free} và {tv}",
       "freeCamera": "Camera tự do",
-      "freeCameraHint": "Phím {key} · Kéo để nhìn, WASD để bay, Q/E chỉnh độ cao",
-      "freeCameraButton": "Camera tự do",
       "exitFreeCamera": "Thoát camera tự do",
       "tv": "TV ven đường đua",
-      "tvHint": "Phím {key} · Camera truyền hình ven đường đua",
-      "tvButton": "TV ven đường đua",
-      "exitTv": "Thoát TV"
-    },
-    "hud": {
-      "title": "Bố cục HUD",
-      "settings": "Cài đặt HUD"
+      "exitTv": "Thoát TV",
+      "view": "Hiển thị",
+      "hudSettings": "Cài đặt HUD",
+      "hudLayout": "Bố cục HUD",
+      "autopilot": "Tự lái",
+      "key": "Phím {key}",
+      "keyboardMouse": "Bàn phím và chuột",
+      "recentreTilt": "Căn giữa độ nghiêng",
+      "recentreTiltHint": "Cầm màn hình như khi lái rồi chạm",
+      "recentred": "Đã lưu làm vị trí lái thẳng",
+      "noTilt": "Không đọc được độ nghiêng. Hãy kiểm tra quyền truy cập cảm biến",
+      "audioSettings": "Cài đặt âm thanh",
+      "nowPlaying": "Đang phát",
+      "track": "{title}, {composer}",
+      "skipTrack": "Qua bài nhạc",
+      "graphicsSettings": "Cài đặt đồ họa",
+      "fullScreen": "Toàn màn hình",
+      "fullScreenEsc": "Esc vẫn tạm dừng; giữ Esc để thoát toàn màn hình"
     },
     "corners": {
       "title": "Khúc cua",

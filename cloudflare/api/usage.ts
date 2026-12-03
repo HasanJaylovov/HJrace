@@ -4,19 +4,20 @@
  * address only feeds the rate limit (USAGE_LIMIT) and is never stored, and nothing ties one report to another.
  * Optional extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, gpu;
  * USAGE_EXTRAS) are added up each on their own (migrations/0004: one table for any name, so a new extra needs no
- * migration, only a Worker that knows its values). The laps
+ * migration, only a Worker that knows its values). So is each pause-menu use the stretch had (PAUSE_USES), as name
+ * "pause": the stretches that used it, never how often. The laps
  * the stretch completed go with its minutes (migrations/0006), capped at six a minute (usage-modes.ts).
  */
 import { isVehicleModelId } from "../../src/types/f1";
-import { MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, isUsageMode, usageExtrasOf, usageLapsOf } from "../../src/lib/net/usage-modes";
+import { MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, isUsageMode, pauseUsesOf, usageExtrasOf, usageLapsOf } from "../../src/lib/net/usage-modes";
 import { TRACK_ID_RE } from "./lap-check";
 import type { D1Database } from "./types";
 
 type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
-/** A report is a few short fields: anything longer is not one */
-const MAX_BODY_BYTES = 1024;
+/** A report is a few short fields and the pause menu's uses: anything longer is not one */
+const MAX_BODY_BYTES = 2048;
 
 export interface UsageDeps {
   db: D1Database;
@@ -73,7 +74,7 @@ export async function recordUsage(deps: UsageDeps, request: Request): Promise<An
   }
 
   // The extras, each on its own row; before migration 0004 there is no table for them and the report still counts
-  const extras = Object.entries(usageExtrasOf(fields));
+  const extras: [string, string][] = [...Object.entries(usageExtrasOf(fields)), ...pauseUsesOf(fields.pause).map((use): [string, string] => ["pause", use])];
   if (extras.length > 0) {
     try {
       await deps.db.batch(
