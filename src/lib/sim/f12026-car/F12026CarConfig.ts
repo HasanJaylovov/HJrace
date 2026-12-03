@@ -1560,6 +1560,34 @@ export function blanketTempC(t: TyresCompoundData): number {
 }
 
 /**
+ * An F1 slick's grip (% of new) against the share of its tread worn away, read per tread band: a slow loss through most
+ * of the tread's life (≈ 4 % by the 70 % an AI's own stop is called at), then the cliff as the band wears through to
+ * the base rubber, its last 5 % costing a fifth of its grip [est]. A band at the cliff takes its tyre down by its share
+ * of the load, so the cambered inner band leads. This is the wear part of a stint's degradation only: a tyre run over
+ * its window loses grip on top of it (temperature, blistering, heat history)
+ */
+export const F1_SLICK_WEAR_SHAPE: ReadonlyArray<readonly [number, number]> = [
+  [0, 100],
+  [0.2, 99.2],
+  [0.4, 98.2],
+  [0.6, 97.0],
+  [0.7, 96.3],
+  [0.8, 95.4],
+  [0.9, 94.2],
+  [0.95, 92.4],
+  [0.975, 86.0],
+  [1.0, 75.0],
+];
+
+/**
+ * An F1 slick's wear data: `F1_SLICK_WEAR_SHAPE` over the compound's tread life, `wearKm` of sliding counted once at
+ * `loadRefN` of load and in proportion over it
+ */
+export function f1SlickWear(wearKm: number, loadRefN: number): NonNullable<TyresCompoundData['wear']> {
+  return { curve: F1_SLICK_WEAR_SHAPE.map(([frac, pct]) => [Number((frac * wearKm).toFixed(3)), pct]), loadScaled: true, loadRefN };
+}
+
+/**
  * A treaded rain tyre on a slick's carcass [est]: the grip (D, the load tables) scaled by the compound's dry grip, the
  * temperature curve moved down to its cooler window and falling off twice as fast again above it (a rain tyre on a dry
  * track overheats), cooler blankets, and a longer, softer tread (relaxation length, peak slip angle). The water

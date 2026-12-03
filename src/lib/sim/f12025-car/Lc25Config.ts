@@ -24,6 +24,7 @@ import type { LutPoints } from '../lut';
 import { NUZZI_RAIN_TYRE_DESIGN } from '../wet-tyres';
 import {
   deriveRainCompound,
+  f1SlickWear,
   type AeroData,
   type AeroRideHeightMap,
   type BrakesData,
@@ -821,20 +822,14 @@ const THERMAL_HARD: LutPoints = [
 ];
 
 /**
- * 2025 Pirelli F1 tread wear profile (fraction of compound life slid → % of new grip): gradual thermal/mechanical
- * degradation across the first ~75% of the stint, then a Pirelli cliff past ~80% [est]. Scaled per compound by
- * `wearKm` (load-scaled at 4 kN so Soft ~17–20 laps, Medium ~28–32 laps, Hard ~45–50 laps on typical GP circuits).
+ * The slicks' tread lives (`wearKm`, on `F1_SLICK_WEAR_SHAPE`) [est, from real stints]: a flat-out stint at Valencia
+ * (27 °C air, 41 °C track, fixed fuel) reaches the AI's 70 % stop call at 18 / 28 / 42 laps (soft / medium / hard),
+ * with 0.11 / 0.06 / 0.04 s a lap of wear degradation before the cliff; the soft lasts 25 laps at Spielberg. Pirelli's
+ * 2025 Spanish GP review has over 20 laps on a set of softs and 30 or more on mediums at a high-degradation circuit;
+ * F1 Chronicle's "2026 F1 tyre degradation data" (13 Jul 2026) has 2025's soft-to-hard spread at 0.041 s a lap. The
+ * cambered rear's inner band wears half as fast again as the tyre's mean, so it reaches the cliff 3–7 laps before the
+ * AI's call
  */
-const F1_WEAR_SHAPE: ReadonlyArray<readonly [number, number]> = [
-  [0.0, 100.0],
-  [0.1, 99.6],
-  [0.25, 98.7],
-  [0.45, 97.1],
-  [0.65, 94.8],
-  [0.8, 91.2],
-  [0.9, 85.5],
-  [1.0, 76.0],
-];
 
 /**
  * 2025 F1 18" wheel + carbon brake drum heat-shielded rim/gas model: mandatory 18" wheel covers and multi-layer carbon
@@ -938,11 +933,7 @@ function makeSlick(s: SlickSpec): TyresCompoundData {
     name: s.name,
     shortName: s.shortName,
     tyre_compound: s.tyre_compound,
-    wear: {
-      curve: F1_WEAR_SHAPE.map(([frac, pct]) => [Number((frac * s.wearKm).toFixed(3)), pct]),
-      loadScaled: true,
-      loadRefN: fz0Front,
-    },
+    wear: f1SlickWear(s.wearKm, fz0Front),
     flatSpotSoftness: s.flatSpotSoftness,
     front: { ...TYRE_FRONT, verticalRateScale: 1 },
     rear: { ...TYRE_REAR, verticalRateScale: 1 },
@@ -1015,7 +1006,7 @@ const SOFT = makeSlick({
   falloffLevel: 0.86,
   thermalCurve: THERMAL_SOFT,
   optimalTempC: [82, 102],
-  wearKm: 3.8,
+  wearKm: 5.05,
   flatSpotSoftness: 1.25,
 });
 
@@ -1032,7 +1023,7 @@ const MEDIUM = makeSlick({
   falloffLevel: 0.85,
   thermalCurve: THERMAL_MEDIUM,
   optimalTempC: [88, 110],
-  wearKm: 6.4,
+  wearKm: 7.75,
   flatSpotSoftness: 1.0,
 });
 
@@ -1049,7 +1040,7 @@ const HARD = makeSlick({
   falloffLevel: 0.84,
   thermalCurve: THERMAL_HARD,
   optimalTempC: [94, 118],
-  wearKm: 9.8,
+  wearKm: 10.9,
   flatSpotSoftness: 0.80,
 });
 
