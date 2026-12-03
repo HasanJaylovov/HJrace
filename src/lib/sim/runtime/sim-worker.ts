@@ -2,8 +2,8 @@
  * The simulation worker's entry: started by `worker-sim-host.ts`, it feeds the page's commands to a `SimRuntime` and
  * runs its clock. While the page is driving, the car advances on this thread's own timer (a wake every 4 ms, one
  * tick each, caught up by the clock when a wake is late), so a frame that takes long to draw does not stall it. A
- * steering wheel's car is stepped by each frame's controls as they arrive instead (lockstep, `sim-runtime.ts`); the
- * same timer runs it on only while the next frame is late.
+ * steering wheel's car, and every car online, is stepped by each frame's controls as they arrive instead (lockstep,
+ * `sim-runtime.ts`); the same timer runs it on only while the next frame is late.
  */
 import { SIM_TICK_S, eventTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import { FIELD_TICKS, SimRuntime } from "./sim-runtime";

@@ -50,7 +50,8 @@ import { isModContentId } from "@/lib/mods/mod-manifest";
 import { carSkinFor, subscribeCarSkins } from "@/lib/cars/car-skins";
 import { trackGeometryKey } from "@/lib/sim/ghost-align";
 import type { GuardBody } from "@/lib/sim/contact-guard";
-import { evaluatePeerContact, LocalContactSafety } from "@/lib/sim/mp-contact";
+import { LocalContactSafety, type LocalSafetyState } from "@/lib/sim/mp-contact";
+import { HeldContacts, touchOtherPlayers } from "@/lib/sim/online-contacts";
 import type { GroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { DEFAULT_SURFACE_TABLE } from "@/lib/sim/track-surfaces";
 import { carPhysics } from "@/lib/cars/f1-mod-physics";
@@ -106,7 +107,7 @@ import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
-import { AiOpponentField, aiDriversFor, resolvePlayerVsRemoteCar, type AiDriverDef } from "@/lib/sim/ai-opponents";
+import { AiOpponentField, aiDriversFor, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
 import { rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import { raceSetupFor } from "@/lib/sim/session-race-setup";
@@ -1672,11 +1673,12 @@ export class DriveSession {
      * (defaults for the first car) and that car's saved tyre setup
      */
     /**
-     * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and runs AI races, through a
-     * stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`), on every device. A
-     * steering wheel's car runs there in lockstep with the frames, as the page would step it, and its force feedback
-     * goes from there to the bridge (`worker-ffb.ts`); one whose force WebHID plays stays on the page (`hidPlaysForce`).
-     * Online races run on the page, and so does everything where a worker cannot be started.
+     * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and online and runs AI races,
+     * through a stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`), on every
+     * device. A steering wheel's car, and every car online, runs there in lockstep with the frames, as the page would
+     * step it, and a wheel's force feedback goes from there to the bridge (`worker-ffb.ts`); one whose force WebHID
+     * plays stays on the page (`hidPlaysForce`). An online room's own work stays on the page, on the car as each frame
+     * left it (`onlineTail`), and so does everything where a worker cannot be started.
      */
     let simWorker: ReturnType<typeof startSimWorker> | null = null;
     if (simMode() === "worker") {
@@ -5268,9 +5270,56 @@ export class DriveSession {
     const guardSelf: GuardBody = { x: 0, z: 0, vx: 0, vz: 0 };
     /** Online race control: when this car last reported a contact with each other car (host clock, ms) */
     const contactReportedAt = new Map<string, number>();
-    const guardOther: GuardBody = { x: 0, z: 0, vx: 0, vz: 0 };
     const localContactSafety = new LocalContactSafety();
     localContactSafety.armSpawnProtection(performance.now());
+    /** Contact safety as last judged: its ghost goes out with the car's state (`onlineTail`: the last tail's, online) */
+    let localSafety: LocalSafetyState = { ghost: false, reason: null };
+    /**
+     * Online, the worker steps the car in lockstep with the frames (every device: as the page would step it), and its
+     * state after a frame's step reaches the page only after the frame. What a frame does with the car after its step
+     * (the race's lap clock and standing, track limits, contact safety, race control's intake, the room's AI cars,
+     * contact with the other cars and the damage it does) waits for that state: it runs at the start of the next frame,
+     * before anything else reaches the car, on the frame's own data (its time, its race frame, the other cars as drawn
+     * for it), and its contact pushes wait for the car's next step (`heldContacts`), as on the page. So the car, its
+     * contacts and the race's results are the page's to the bit, a frame later (`verify-online-sim-worker.ts`).
+     * Everything else does it in the frame, as before
+     */
+    let onlineTail: (() => void)[] = [];
+    /** The car and the race the waiting tail is about: another car, or another session, drops it */
+    let onlineTailOf: { car: SimulatorCar; race: SessionRace } | null = null;
+    /** The room's AI cars as the last tail left them: drawn on the host until the next (`onlineTail`) */
+    let roomAiDrawn: InterpolatedPeerState[] = [];
+    /**
+     * Online, contact pushes on the car (the other players' cars, a room's AI cars) wait for its next step, so the page
+     * and the worker see the same car until then (`HeldContacts`)
+     */
+    const heldContacts = new HeldContacts();
+    /**
+     * The worker's state a tail reads is from after the frame by more than this (ms): the car ran on by the worker's
+     * clock while the next frame was late (a stall). Its contacts that frame are skipped: the other cars are where they
+     * were drawn before it. So are they for a state from before the frame (`tailStateAway`)
+     */
+    const TAIL_STATE_AHEAD_MAX_MS = 2;
+    /** The frames' time (s) since track limits last judged the car: a tail with no state of its frame yet waits */
+    let trackLimitsWaitS = 0;
+    /** The other cars as drawn for a frame, kept for its tail online (their objects change as their packets arrive) */
+    const keepPeers = (peers: readonly InterpolatedPeerState[]): InterpolatedPeerState[] =>
+      peers.map((p) => ({
+        ...p,
+        position: p.position.clone(),
+        quaternion: p.quaternion.clone(),
+        linearVelocity: p.linearVelocity.clone(),
+        ...(p.race ? { race: { ...p.race } } : {}),
+      }));
+    const runOnlineTail = () => {
+      const blocks = onlineTail;
+      const of = onlineTailOf;
+      if (blocks.length === 0) return;
+      onlineTail = [];
+      onlineTailOf = null;
+      if (!of || of.car !== physics || of.race !== raceNow()) return;
+      for (const block of blocks) block();
+    };
     const pitProbeHit: GroundHit = {
       height: 0,
       nx: 0,
@@ -5298,6 +5347,8 @@ export class DriveSession {
     const ghostQuat = new THREE.Quaternion();
     const ghostVel = new THREE.Vector3();
     const carVelWorldScratch = new THREE.Vector3();
+    /** The car's velocity as a frame's tail reads it online (`onlineTail`) */
+    const tailVelScratch = new THREE.Vector3();
     const telemetryPeersScratch: NonNullable<CarTelemetry["peers"]> = [];
 
     // Loading: once both GLBs have settled (loaded or given up), compile every shader before the
@@ -6501,6 +6552,8 @@ export class DriveSession {
       const dtSeconds = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
       displayRate.add(nowMs - lastTimeMs);
       lastTimeMs = nowMs;
+      // Online, the last frame's work on its car after the step, now the worker's state of it is here (`onlineTail`)
+      runOnlineTail();
       frameWallMs = performance.timeOrigin + nowMs;
       // The frame-rate cap: this frame draws, or only runs input, the simulation, the network and the laps. The
       // drawing catches up with the time since the last drawn frame. Never in a headset, which sets its own rate. With
@@ -6953,12 +7006,15 @@ export class DriveSession {
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
+      /** Other players' cars can touch this one: an online race, or a room's practice and qualifying */
+      const online = mpRace !== null || isInOnlineRoom(multiplayerSync.status, peersOnTrack);
       /** Whether the car is stepped this frame: one held still (a grid before the lights, an online session's wait) keeps its last telemetry */
       let carStepped = true;
       const roomAi = roomAiHost.sync(mpRace, mpFrame, {
         mp: multiplayerSync,
         track,
-        car: physics,
+        // (its contact pushes wait for the car's next step)
+        car: heldContacts.of(physics),
         environment: trackEnv,
         trackRoot,
         trackId,
@@ -7084,12 +7140,22 @@ export class DriveSession {
         carStepped = (!aiField?.playerFrozen && !mpFrozen) || gridHeld;
         // A steering wheel's car runs in the worker in lockstep with the frames: stepped by this frame's own time, as it
         // would be here, so its laps are the page's to the bit; its force feedback is worked out there, on the frame's
-        // rim (`sim-runtime.ts`, `worker-ffb.ts`)
-        if (simHost) simHost.lockstep = settingsNow.device === "wheel";
+        // rim (`sim-runtime.ts`, `worker-ffb.ts`). Online every car does, whatever drives it: its contacts with the
+        // other cars are worked out on the car as each frame left it (`onlineTail`), the page's to the bit too. An
+        // online race's race control answers for its overtaking aids from here, as of the frame
+        if (simHost) {
+          simHost.lockstep = settingsNow.device === "wheel" || online;
+          const racing = mpRace !== null && mpRace.raceRulesActive;
+          simHost.raceControl =
+            mpRace && physics.overtakingRules ? { racing, earned: racing && mpRace.detectionEarnedFor(physics), aidsLocked: false } : null;
+        }
         wheelFfb.beforeStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel", vehicleNow);
+        // Online, the last frame's contact pushes, now everything before the step has read the car
+        heldContacts.release(physics);
         if (raceInWorker || carStepped) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(dtSeconds);
-        if (sessionPerf) frameSimMs = performance.now() - simStartMs;
+        // (+=: online, the last frame's tail has added the room's AI cars already)
+        if (sessionPerf) frameSimMs += performance.now() - simStartMs;
         startupMonitor?.end("sim");
         // A hill climb: off the end of its road, or stopped past the finish, the car goes back to the start line
         const p2p = track.pointToPoint;
@@ -7108,17 +7174,51 @@ export class DriveSession {
         // The host's car waits (pause menu, seat panel), the room race and its AI cars don't: their road goes on
         trackEnv.update(dtSeconds, roomAi.sims(), remoteWake);
       }
-      // The worker drives the car in practice and in an AI race it runs; another race steps it here, with the field
-      // around it
+      // (a car not driven this frame takes them all the same)
+      heldContacts.release(physics);
+      // The worker drives the car in practice, online and in an AI race it runs; another race (one qualifying ran on the
+      // page for) steps it here, with the field around it
       if (simHost) {
         const was = simHost.remote;
         // On any device, a steering wheel included unless WebHID plays its force (a race that started in the worker
         // stays there)
-        simHost.endFrame(raceInWorker || (raceNow().kind === "practice" && !hidPlaysForce(settingsNow)));
+        simHost.endFrame(raceInWorker || ((raceNow().kind === "practice" || mpRace !== null) && !hidPlaysForce(settingsNow)));
         if (simHost.remote !== was) console.info(simHost.remote ? "[sim] the worker drives the car" : "[sim] the page drives the car");
       }
+      /** Online with the worker stepping the car: the frame's work on the car after its step waits for the next frame */
+      const tailLater = online && simHost !== null && simHost.droveLastFrame;
+      if (tailLater) onlineTailOf = { car: physics, race: raceNow() };
+      /** The frame's work on its car after the step: now, or (`tailLater`) at the start of the next frame */
+      const afterStep = (block: () => void) => {
+        if (tailLater) onlineTail.push(block);
+        else block();
+      };
+      /** The frame's own time, which its tail's states are stamped with in lockstep */
+      const tailWallMs = frameWallMs;
+      /**
+       * In the tail: how far the worker's state is from after the frame (ms). Ahead: the car ran on by the worker's clock
+       * while the next frame was late. Behind: the frame's own state is not here yet (the worker's message came after the
+       * next frame began), the car is as an earlier step left it. Infinite while the page's own car is read (a placement
+       * since the frame); 0 in the frame
+       */
+      const tailStateAheadMs = () => {
+        if (!tailLater || !simHost) return 0;
+        const at = simHost.stateWallMs;
+        return at === null ? Infinity : at - tailWallMs;
+      };
+      /** In the tail: the car is not as the frame's step left it (from past the frame, from before it, or placed since) */
+      const tailStateAway = () => {
+        const aheadMs = tailStateAheadMs();
+        return aheadMs < 0 || aheadMs > TAIL_STATE_AHEAD_MAX_MS;
+      };
       if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen) {
-        mpRace.lapClock.update(physics.sMeters, mpFrame.raceTimeS, mpRace.start.laps, mpRace.flagOut);
+        afterStep(() => {
+          // (a car the worker ran on past the frame while the next was late, or one whose state of the frame is not here
+          // yet: its lap clock at the time of its state, where a state already counted moves nothing)
+          const aheadMs = tailStateAheadMs();
+          const raceTimeS = Number.isFinite(aheadMs) ? mpFrame.raceTimeS + aheadMs / 1000 : mpFrame.raceTimeS;
+          mpRace.lapClock.update(physics.sMeters, raceTimeS, mpRace.start.laps, mpRace.flagOut);
+        });
       }
       // With the pedals off the triggers (stick pedals) they shift gears: no ABS or wheelspin in them, no brake-pedal
       // resistance in L2
@@ -7149,9 +7249,12 @@ export class DriveSession {
         // (the worker worked this frame's force out itself, and sent it)
         simHost !== null && simHost.lockstep && simHost.droveLastFrame
       );
-      // An AI race's standing, with the player's own pit stops on their line (the crew is the page's)
-      physics.telemetry.race = mpRace && mpFrame ? mpRace.status(mpFrame, physics.vxMs) : withPlayerPit(aiField?.status(), physics.telemetry.pit);
-      {
+      // An AI race's standing, with the player's own pit stops on their line (the crew is the page's); an online race's,
+      // with the start's watches on it, from the car as the frame's step left it (`afterStep`)
+      const throttleIn = inputs.throttle;
+      const clutchIn = inputs.clutch ?? 0;
+      afterStep(() => {
+        physics.telemetry.race = mpRace && mpFrame ? mpRace.status(mpFrame, physics.vxMs) : withPlayerPit(aiField?.status(), physics.telemetry.pit);
         const status = physics.telemetry.race;
         const rfNow = status?.phase === "racing" ? status.rollingFormation : undefined;
         if (rfNow && status) {
@@ -7185,20 +7288,18 @@ export class DriveSession {
             rollingSpeedWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart")
           );
         }
-      }
-      // The reaction to the lights: from the frame they go out, as this frame's status has it (a rolling start has none)
-      {
-        const status = physics.telemetry.race;
+        // The reaction to the lights: from the frame they go out, as this frame's status has it (a rolling start has none)
+        const lightsStatus = physics.telemetry.race;
         reactionWatch.update(
           driving ? dtSeconds : 0,
-          status?.phase === "lights" && !status.rollingFormation,
+          lightsStatus?.phase === "lights" && !lightsStatus.rollingFormation,
           gridHeldLastFrame,
-          inputs.throttle,
-          inputs.clutch ?? 0
+          throttleIn,
+          clutchIn
         );
         // A jump start has no reaction to show (a clutch let out and pressed again before the lights went out)
         physics.telemetry.startReactionMs = jumpWatch.jumped ? undefined : (reactionWatch.ms ?? undefined);
-      }
+      });
       // Qualifying: the clock, the reference lap behind it, and the race once the session is over (one the player ended
       // early lines up once its reference lap is done: `finishQualifyingNow`)
       if (quali && driving && !quali.ending) {
@@ -7324,88 +7425,98 @@ export class DriveSession {
       // and every third one is a time penalty served at the flag). Any other driving is strict: off is a deleted lap.
       {
         const t = physics.telemetry;
-        const raceNow = t.race;
-        physics.trackLimitsMode = trackLimits.mode === "race" ? "judged" : "strict";
-        if (driving) {
-          const here = track.getSampleAtDistance(physics.sMeters);
-          const tlEvent = trackLimits.update({
-            nowMs,
-            dtS: dtSeconds,
-            lapCount: t.lapCount,
-            lapTimeMs: t.currentLapTimeMs,
-            sector: t.currentSector,
-            finalCornerZone: !track.pointToPoint && (physics.sMeters >= finalCornerStartS || (t.outLap && physics.sMeters >= hotLapStartS)),
-            distM: t.trackDistanceM,
-            lapLengthM: track.totalLengthM,
-            stretchRefS,
-            offTrack: t.offTrack,
-            throttle: t.throttle,
-            brake: t.brake,
-            lateralM: physics.lateralOffsetM,
-            curvature: here.curvature,
-            halfWidthM: here.width / 2,
-            deltaS: lapDelta.delta(t),
-            racePosition: raceNow?.position,
-            speedMs: physics.vxMs,
-            posX: physics.worldPosition.x,
-            posZ: physics.worldPosition.z,
-            // In the pit lane nothing is judged: off the racing surface by design, along its walls (the lap through it
-            // does not count for a best lap: the car's own verdict, pit-lane.ts)
-            active:
-              !physics.aiAutopilot && !mpFrozen && !t.pitLane && raceNow?.phase !== "lights" && raceNow?.phase !== "finished",
-            // Barriers: a hill climb's run is done on any touch (judged up to its finish line), a circuit's lap only by
-            // riding the wall
-            wallContactS: t.f12026?.wallContactS,
-            wallRule: !track.pointToPoint
-              ? "ride"
-              : physics.sMeters > track.pointToPoint.finishS && physics.sMeters <= track.pointToPoint.endS
-                ? undefined
-                : "touch",
-          });
-          // A strike also deletes the lap time (it never counts as a best lap)
-          if (tlEvent && tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage" && tlEvent.lap === t.lapCount) {
-            physics.invalidateLap?.();
-            if (tlEvent.reason === "wall_contact") wallDeletedLaps.add(tlEvent.lap);
-          }
-        }
-        physics.trackLimitsHold = trackLimits.judging;
-        // The player's own calls, served at the flag: track limits, and online a jump start too (in an AI race race
-        // control's calls, a jump start and a pass under yellow among them, are in the field's ledger)
-        const startPenaltyS = jumpWatch.penaltyS + rollingSpeedWatch.penaltyS;
-        if (aiField) {
-          aiField.lockAidsInYellow = aidsLockInYellow;
-          aiField.twoDryCompounds = twoDryCompoundsRule;
-          aiField.playerPenaltyS = trackLimits.penaltyTotalS;
-          if (trackLimits.disqualified) aiField.playerDisqualified = true;
-        }
-        if (mpRace) {
-          const penaltiesOn = mpRace.start.rules?.penalties !== false;
-          mpRace.penaltyS = penaltiesOn ? trackLimits.penaltyTotalS + startPenaltyS : 0;
-          // Its own track-limits judging: a disqualification and the strikes go with its finish (race control's rating)
-          mpRace.selfDisqualified = penaltiesOn && trackLimits.disqualified;
-          mpRace.trackLimitStrikes = trackLimits.strikes;
-          // Race control sent this car back to the pits (auto-moderation): to its box, the distance back to it lost
-          if (mpRace.stewards.takePitsOrder()) {
-            const box = pitStop.box;
-            const lane = pitStop.lane;
-            const raceT = mpFrame?.raceTimeS ?? 0;
-            if (box && lane && physics.restorePose) {
-              const boxS = lane.trackSAt(box.laneM);
-              const L = track.totalLengthM;
-              const back = (((physics.sMeters - boxS) % L) + L) % L;
-              physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: boxS, pitLane: true });
-              mpRace.lapClock.rewindTo(boxS, raceT, mpRace.lapClock.distM - back);
-            } else {
-              // No pit lane here: back on the road where it is, facing the right way, stopped
-              physics.teleportToDistance(physics.sMeters, 0, 0);
+        // Judged on the car as the frame's step left it (`afterStep`: online, the worker's state of it in the next frame)
+        afterStep(() => {
+          const t = physics.telemetry;
+          const raceNow = t.race;
+          physics.trackLimitsMode = trackLimits.mode === "race" ? "judged" : "strict";
+          // (online, a state from before the frame is judged already or the frame before's: the frame's time waits for
+          // the next state judged)
+          const judged = driving && tailStateAheadMs() >= 0;
+          if (!judged) trackLimitsWaitS = driving ? trackLimitsWaitS + dtSeconds : 0;
+          if (judged) {
+            const here = track.getSampleAtDistance(physics.sMeters);
+            const waitedS = trackLimitsWaitS;
+            trackLimitsWaitS = 0;
+            const tlEvent = trackLimits.update({
+              nowMs,
+              dtS: dtSeconds + waitedS,
+              lapCount: t.lapCount,
+              lapTimeMs: t.currentLapTimeMs,
+              sector: t.currentSector,
+              finalCornerZone: !track.pointToPoint && (physics.sMeters >= finalCornerStartS || (t.outLap && physics.sMeters >= hotLapStartS)),
+              distM: t.trackDistanceM,
+              lapLengthM: track.totalLengthM,
+              stretchRefS,
+              offTrack: t.offTrack,
+              throttle: t.throttle,
+              brake: t.brake,
+              lateralM: physics.lateralOffsetM,
+              curvature: here.curvature,
+              halfWidthM: here.width / 2,
+              deltaS: lapDelta.delta(t),
+              racePosition: raceNow?.position,
+              speedMs: physics.vxMs,
+              posX: physics.worldPosition.x,
+              posZ: physics.worldPosition.z,
+              // In the pit lane nothing is judged: off the racing surface by design, along its walls (the lap through it
+              // does not count for a best lap: the car's own verdict, pit-lane.ts)
+              active:
+                !physics.aiAutopilot && !mpFrozen && !t.pitLane && raceNow?.phase !== "lights" && raceNow?.phase !== "finished",
+              // Barriers: a hill climb's run is done on any touch (judged up to its finish line), a circuit's lap only by
+              // riding the wall
+              wallContactS: t.f12026?.wallContactS,
+              wallRule: !track.pointToPoint
+                ? "ride"
+                : physics.sMeters > track.pointToPoint.finishS && physics.sMeters <= track.pointToPoint.endS
+                  ? undefined
+                  : "touch",
+            });
+            // A strike also deletes the lap time (it never counts as a best lap)
+            if (tlEvent && tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage" && tlEvent.lap === t.lapCount) {
+              physics.invalidateLap?.();
+              if (tlEvent.reason === "wall_contact") wallDeletedLaps.add(tlEvent.lap);
             }
-            wheelFfb.stop();
-            mpRace.lapClock.invalidateCurrentLap();
-            localContactSafety.armSpawnProtection(nowMs);
           }
-          mpRace.compound = physics.tireCompound;
-        }
-        t.trackLimits = trackLimits.snapshot(nowMs);
+          physics.trackLimitsHold = trackLimits.judging;
+          // The player's own calls, served at the flag: track limits, and online a jump start too (in an AI race race
+          // control's calls, a jump start and a pass under yellow among them, are in the field's ledger)
+          const startPenaltyS = jumpWatch.penaltyS + rollingSpeedWatch.penaltyS;
+          if (aiField) {
+            aiField.lockAidsInYellow = aidsLockInYellow;
+            aiField.twoDryCompounds = twoDryCompoundsRule;
+            aiField.playerPenaltyS = trackLimits.penaltyTotalS;
+            if (trackLimits.disqualified) aiField.playerDisqualified = true;
+          }
+          if (mpRace) {
+            const penaltiesOn = mpRace.start.rules?.penalties !== false;
+            mpRace.penaltyS = penaltiesOn ? trackLimits.penaltyTotalS + startPenaltyS : 0;
+            // Its own track-limits judging: a disqualification and the strikes go with its finish (race control's rating)
+            mpRace.selfDisqualified = penaltiesOn && trackLimits.disqualified;
+            mpRace.trackLimitStrikes = trackLimits.strikes;
+            // Race control sent this car back to the pits (auto-moderation): to its box, the distance back to it lost
+            if (mpRace.stewards.takePitsOrder()) {
+              const box = pitStop.box;
+              const lane = pitStop.lane;
+              const raceT = mpFrame?.raceTimeS ?? 0;
+              if (box && lane && physics.restorePose) {
+                const boxS = lane.trackSAt(box.laneM);
+                const L = track.totalLengthM;
+                const back = (((physics.sMeters - boxS) % L) + L) % L;
+                physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: boxS, pitLane: true });
+                mpRace.lapClock.rewindTo(boxS, raceT, mpRace.lapClock.distM - back);
+              } else {
+                // No pit lane here: back on the road where it is, facing the right way, stopped
+                physics.teleportToDistance(physics.sMeters, 0, 0);
+              }
+              wheelFfb.stop();
+              mpRace.lapClock.invalidateCurrentLap();
+              localContactSafety.armSpawnProtection(nowMs);
+            }
+            mpRace.compound = physics.tireCompound;
+          }
+          t.trackLimits = trackLimits.snapshot(nowMs);
+        });
         // The player's box: the race may have moved it (its field gives each car a box)
         if (pitStop.box && pitStop.box.index !== pitBoxShownIndex) {
           pitBoxVisual?.dispose();
@@ -7505,38 +7616,43 @@ export class DriveSession {
       const liveVel = replaying ? replayParkedVel.set(0, 0, 0) : carVelocityWorld;
       // An open race's fair-play rule: this car judges itself a hazard and says so with its state
       const guard = mpRace && mpFrame?.phase === "racing" ? mpRace.guard : null;
-      guard?.self.update(dtSeconds, {
-        speedMs: physics.telemetry.speedKmh / 3.6,
-        trackS: physics.sMeters,
-        lapLengthM: track.totalLengthM,
-        offTrack: physics.telemetry.offTrack,
-        // Standing judged by the car's own pace, as the others judge it from its model (own-pace.ts)
-        ownMs: () => vehicleOwnSpeedMs(track, physics.vehicleId, physics.sMeters),
-      });
-      // Safety ghosting for local car: spawn protection, pitlane, paused/menu, or AFK (broadcast as `hz` so peers
-      // also pass through cleanly instead of hitting a paused, spawning, or pitlane car)
-      let nearestPeerDistM = Infinity;
-      for (const p of latestRemotePeers) {
-        if (p.isAiPeer) continue;
-        const d = Math.hypot(p.position.x - livePos.x, p.position.z - livePos.z);
-        if (d < nearestPeerDistM) nearestPeerDistM = d;
-      }
       const localInPitlane = isInPitlaneAt(livePos.x, livePos.z, livePos.y);
-      const localHasInput =
-        Math.abs(physics.steerAngleNorm) > 0.05 ||
-        physics.telemetry.throttle > 0.05 ||
-        physics.telemetry.brake > 0.05;
-      const localSafety = localContactSafety.update({
-        nowMs,
-        dtS: dtSeconds,
-        // Watching the replay the car is parked on track as when paused: the others pass through it
-        paused: this.snapshot.paused || replaying,
-        inMenu,
-        inPitlane: localInPitlane,
-        speedMs: physics.telemetry.speedKmh / 3.6,
-        hasInput: localHasInput,
-        gridHeld: mpFrozen || gridHeldLastFrame,
-        nearestPeerDistM,
+      const pausedNow = this.snapshot.paused;
+      // Judged on the car as the frame's step left it (`afterStep`: online, the worker's state of it in the next frame)
+      afterStep(() => {
+        const pos = tailLater && !replaying ? physics.worldPosition : livePos;
+        guard?.self.update(dtSeconds, {
+          speedMs: physics.telemetry.speedKmh / 3.6,
+          trackS: physics.sMeters,
+          lapLengthM: track.totalLengthM,
+          offTrack: physics.telemetry.offTrack,
+          // Standing judged by the car's own pace, as the others judge it from its model (own-pace.ts)
+          ownMs: () => vehicleOwnSpeedMs(track, physics.vehicleId, physics.sMeters),
+        });
+        // Safety ghosting for local car: spawn protection, pitlane, paused/menu, or AFK (broadcast as `hz` so peers
+        // also pass through cleanly instead of hitting a paused, spawning, or pitlane car)
+        let nearestPeerDistM = Infinity;
+        for (const p of latestRemotePeers) {
+          if (p.isAiPeer) continue;
+          const d = Math.hypot(p.position.x - pos.x, p.position.z - pos.z);
+          if (d < nearestPeerDistM) nearestPeerDistM = d;
+        }
+        const localHasInput =
+          Math.abs(physics.steerAngleNorm) > 0.05 ||
+          physics.telemetry.throttle > 0.05 ||
+          physics.telemetry.brake > 0.05;
+        localSafety = localContactSafety.update({
+          nowMs,
+          dtS: dtSeconds,
+          // Watching the replay the car is parked on track as when paused: the others pass through it
+          paused: pausedNow || replaying,
+          inMenu,
+          inPitlane: tailLater ? isInPitlaneAt(pos.x, pos.z, pos.y) : localInPitlane,
+          speedMs: physics.telemetry.speedKmh / 3.6,
+          hasInput: localHasInput,
+          gridHeld: mpFrozen || gridHeldLastFrame,
+          nearestPeerDistM,
+        });
       });
       // With the GPU lost no state goes out: the others see this car go, not parked where it stopped
       const interpolatedPeers = multiplayerSync.update(
@@ -7589,144 +7705,132 @@ export class DriveSession {
         }
       );
 
-      // A private room's host running race control: its own car's state, then race control's work for this frame
-      if (mpRace?.stewardHost && mpFrame?.phase === "racing") {
-        const hostMs = multiplayerSync.hostNowMs();
-        mpRace.stewardIngest(
-          multiplayerSync.localPeerId,
-          {
-            timestampMs: hostMs,
-            pos: [physics.worldPosition.x, physics.worldPosition.y, physics.worldPosition.z],
-            quat: [physics.worldQuaternion.x, physics.worldQuaternion.y, physics.worldQuaternion.z, physics.worldQuaternion.w],
-            linVel: [carVelocityWorld.x, carVelocityWorld.y, carVelocityWorld.z],
-            angVel: [0, physics.yawRateRadS, 0],
-            speedKmh: physics.telemetry.speedKmh,
-            brake: physics.telemetry.brake,
-            throttle: physics.telemetry.throttle,
-            trackS: physics.sMeters,
-            race: mpRace.progress(),
-            pit: localInPitlane,
-            off: physics.telemetry.offTrack,
-          },
-          hostMs,
-        );
-        mpRace.stewardTick(hostMs);
-      }
       // A peer on another circuit has coordinates that mean nothing here; a room's AI car exists only in its race
       const samePeers = interpolatedPeers.filter((p) => (!p.trackId || p.trackId === trackId) && (!p.bot || (mpRace !== null && p.race?.id === mpRace.start.id)));
-      latestRemotePeers = samePeers;
       peersOnTrack = samePeers.length;
       // On the lap where they are drawn, not where their newest packet put them (the tower, the relative, the gaps)
       placePeersWhereDrawn(samePeers, track.projectWorldToTrack, track.totalLengthM);
       peerWakeEmitters(track, samePeers, remoteWake);
-      // The host's AI cars, once the players are drawn for this frame (their wake is the road's own: not in remoteWake)
-      if (roomAi && mpRace && mpFrame) {
-        samePeers.push(
-          ...roomAiHost.frame(
-            {
-              dtS: dtSeconds,
-              hostMs: multiplayerSync.hostNowMs(),
-              frame: mpFrame,
-              race: mpRace,
-              players: samePeers,
-              // (not driven this frame: the pause menu, the seat panel, a replay; a ghost to everyone then)
-              hostPaused: !driving,
-              hostSafetyGhost: localSafety.ghost,
-            },
-            nowMs,
-            multiplayerSync,
-          ),
-        );
-        if (sessionPerf) frameSimMs += roomAiHost.lastUpdateMs;
-      }
+      /** The host's clock for the frame: race control's stamps, the room's AI cars and the contact reports */
+      const hostMs = multiplayerSync.hostNowMs();
       const activeCollisionMode = mpRace
         ? mpRace.start.collisions
         : (multiplayerSync.lobby?.settings.collisions ?? "on");
-      if (mpRace && mpFrame) {
-        mpRace.ingestPeers(samePeers, mpFrame.phase === "racing" ? mpFrame.raceTimeS : 0);
-      }
-      // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
-      // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
-      guardSelf.x = livePos.x;
-      guardSelf.z = livePos.z;
-      guardSelf.vx = liveVel.x;
-      guardSelf.vz = liveVel.z;
-      guardSelf.brake = physics.telemetry.brake;
-      for (const p of samePeers) {
-        if (p.isAiPeer) continue;
-        const peerInPitlane = isInPitlaneAt(p.position.x, p.position.z, p.position.y);
-        let raceSnap: Parameters<typeof evaluatePeerContact>[0]["race"] = null;
+      // Online race control judges contact from both cars' own states: once per contact, to whoever runs it (the race
+      // server of an open race, a private room's host with its race control on)
+      const contactsJudged = mpRace !== null && (multiplayerSync.inScheduledRace || mpRace.start.rules?.stewards === true);
+      const replayS = replayClockS;
+      /** The other players' cars for the frame's tail: as drawn now, kept as they are for a tail that waits */
+      const tailPeers = tailLater ? keepPeers(samePeers) : samePeers;
+      const playersDrawn = samePeers.length;
+      afterStep(() => {
+        // The car as the frame's step left it (online, the worker's state of the step, in the next frame), and as the
+        // others see it (parked where a replay found it)
+        const pos = physics.worldPosition;
+        const vel = !tailLater
+          ? carVelocityWorld
+          : physics.worldVelocity
+            ? tailVelScratch.copy(physics.worldVelocity)
+            : tailVelScratch.set(physics.vyMs, 0, physics.vxMs).applyQuaternion(physics.worldQuaternion);
+        const seenPos = tailLater && !replaying ? pos : livePos;
+        const seenVel = tailLater && !replaying ? vel : liveVel;
+        const inPitlane = tailLater ? isInPitlaneAt(seenPos.x, seenPos.z, seenPos.y) : localInPitlane;
+        // A state from past the frame (the worker ran the car on while the next frame was late), from before it (the
+        // frame's own not here yet), or none since a placement: the others were drawn for the frame, so nothing touches
+        // the car in it
+        const away = tailStateAway();
+        // A private room's host running race control: its own car's state, then race control's work for this frame
+        if (mpRace?.stewardHost && mpFrame?.phase === "racing") {
+          mpRace.stewardIngest(
+            multiplayerSync.localPeerId,
+            {
+              timestampMs: hostMs,
+              pos: [pos.x, pos.y, pos.z],
+              quat: [physics.worldQuaternion.x, physics.worldQuaternion.y, physics.worldQuaternion.z, physics.worldQuaternion.w],
+              linVel: [vel.x, vel.y, vel.z],
+              angVel: [0, physics.yawRateRadS, 0],
+              speedKmh: physics.telemetry.speedKmh,
+              brake: physics.telemetry.brake,
+              throttle: physics.telemetry.throttle,
+              trackS: physics.sMeters,
+              race: mpRace.progress(),
+              pit: inPitlane,
+              off: physics.telemetry.offTrack,
+            },
+            hostMs,
+          );
+          mpRace.stewardTick(hostMs);
+        }
+        latestRemotePeers = tailPeers;
+        // The host's AI cars, once the players are drawn for this frame (their wake is the road's own: not in remoteWake)
+        if (roomAi && mpRace && mpFrame) {
+          roomAiDrawn = roomAiHost.frame(
+            {
+              dtS: dtSeconds,
+              hostMs,
+              frame: mpFrame,
+              race: mpRace,
+              players: tailPeers,
+              // (not driven this frame: the pause menu, the seat panel, a replay; a ghost to everyone then)
+              hostPaused: !driving,
+              hostSafetyGhost: localSafety.ghost || away,
+            },
+            nowMs,
+            multiplayerSync,
+          );
+          tailPeers.push(...roomAiDrawn);
+          if (sessionPerf) frameSimMs += roomAiHost.lastUpdateMs;
+        }
         if (mpRace && mpFrame) {
-          const sameRace = p.race?.id === mpRace.start.id;
-          const finished =
-            mpFrame.phase === "racing" &&
-            sameRace &&
-            (mpRace.lapClock.finishTimeS !== null || p.race?.fin !== null);
-          const collisionsActiveWithPeer = sameRace && mpRace.collisionsActiveWith(mpFrame, p.peerId);
-          let guardBlocked = false;
-          let guardRammed = false;
-          if (guard && collisionsActiveWithPeer && !finished) {
-            guardOther.x = p.position.x;
-            guardOther.z = p.position.z;
-            guardOther.vx = p.linearVelocity.x;
-            guardOther.vz = p.linearVelocity.z;
-            guardOther.brake = p.brake;
-            guardBlocked = guard.blocks(p.peerId, guardSelf, guardOther, p.hazard === true);
-            guardRammed = guard.rammed(p.peerId);
-          }
-          raceSnap = {
-            sameRace,
-            phase: mpFrame.phase,
-            collisionsActiveWithPeer,
-            finished,
-            guardBlocked,
-            guardRammed,
-          };
+          mpRace.ingestPeers(tailPeers, mpFrame.phase === "racing" ? mpFrame.raceTimeS : 0);
         }
-        const verdict = evaluatePeerContact({
-          collisionMode: activeCollisionMode,
-          localSafetyGhost: localSafety.ghost,
-          peer: {
-            isAiPeer: p.isAiPeer,
-            contactReady: p.contactReady,
-            stale: p.stale,
-            desync: p.desync,
-            hazard: p.hazard,
-            ghost: p.ghost,
-            inPitlane: peerInPitlane,
+        // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
+        // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
+        guardSelf.x = seenPos.x;
+        guardSelf.z = seenPos.z;
+        guardSelf.vx = seenVel.x;
+        guardSelf.vz = seenVel.z;
+        guardSelf.brake = physics.telemetry.brake;
+        touchOtherPlayers(
+          heldContacts.of(physics),
+          tailPeers,
+          {
+            dtS: dtSeconds,
+            driving,
+            collisionMode: activeCollisionMode,
+            localSafetyGhost: localSafety.ghost || away,
+            race: mpRace,
+            frame: mpFrame,
+            guard,
+            guardSelf,
+            inPitlane: isInPitlaneAt,
           },
-          race: raceSnap,
-        });
-        p.passThrough = verdict.passThrough;
-        if (driving && verdict.solid) {
-          const hit = resolvePlayerVsRemoteCar(physics, p, dtSeconds);
-          if (hit && mpRace?.damage && mpFrame?.phase === "racing") {
-            const closingMs = Math.hypot(carVelocityWorld.x - p.linearVelocity.x, carVelocityWorld.z - p.linearVelocity.z);
-            if (closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
+          vel,
+          (p, closingMs) => {
+            if (!mpRace || mpFrame?.phase !== "racing") return;
+            if (mpRace.damage && closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
+            if (!contactsJudged || p.race?.id !== mpRace.start.id) return;
+            if (hostMs - (contactReportedAt.get(p.peerId) ?? -Infinity) <= CONTACT_REPORT_GAP_MS) return;
+            contactReportedAt.set(p.peerId, hostMs);
+            reportMoments.push({ raceId: mpRace.start.id, code: p.driverCode, replayS, raceS: mpFrame.raceTimeS });
+            if (reportMoments.length > 40) reportMoments.splice(0, reportMoments.length - 40);
+            if (mpRace.stewardHost) mpRace.stewardContact(multiplayerSync.localPeerId, p.peerId, hostMs, closingMs, hostMs);
+            else multiplayerSync.sendContact({ type: "contact", id: mpRace.start.id, other: p.peerId, t: hostMs, closing: Math.round(closingMs * 100) / 100 });
           }
-          // Online race control judges contact from both cars' own states: once per contact, to whoever runs it (the
-          // race server of an open race, a private room's host with its race control on)
-          if (hit && mpRace && mpFrame?.phase === "racing" && p.race?.id === mpRace.start.id && (multiplayerSync.inScheduledRace || mpRace.start.rules?.stewards)) {
-            const t = multiplayerSync.hostNowMs();
-            if (t - (contactReportedAt.get(p.peerId) ?? -Infinity) > CONTACT_REPORT_GAP_MS) {
-              contactReportedAt.set(p.peerId, t);
-              reportMoments.push({ raceId: mpRace.start.id, code: p.driverCode, replayS: replayClockS, raceS: mpFrame.raceTimeS });
-              if (reportMoments.length > 40) reportMoments.splice(0, reportMoments.length - 40);
-              const closingMs = Math.hypot(carVelocityWorld.x - p.linearVelocity.x, carVelocityWorld.z - p.linearVelocity.z);
-              if (mpRace.stewardHost) mpRace.stewardContact(multiplayerSync.localPeerId, p.peerId, t, closingMs, t);
-              else multiplayerSync.sendContact({ type: "contact", id: mpRace.start.id, other: p.peerId, t, closing: Math.round(closingMs * 100) / 100 });
-            }
+        );
+        // (drawn see-through as the tail judged them)
+        if (tailLater) for (let i = 0; i < playersDrawn; i++) samePeers[i].passThrough = tailPeers[i].passThrough;
+        if (mpRace && mpFrame) {
+          // Multiplayer car damage from walls and car contact when enabled by the room rules
+          if (mpRace.damage && driving && mpFrame.phase === "racing") damageFeed.update(mpRace.damage, physics);
+          // polish:D yellow flags: a car stopped, off or going the wrong way on the road ahead (mp-flags.ts)
+          if (physics.telemetry.race && mpFrame.phase === "racing") {
+            flagMultiplayerRace(mpRace, physics.telemetry.race, track, tailPeers, dtSeconds, mpFrame.raceTimeS, physics.sMeters, (v, s) => vehicleOwnSpeedMs(track, v, s));
           }
         }
-      }
-      if (mpRace && mpFrame) {
-        // Multiplayer car damage from walls and car contact when enabled by the room rules
-        if (mpRace.damage && driving && mpFrame.phase === "racing") damageFeed.update(mpRace.damage, physics);
-        // polish:D yellow flags: a car stopped, off or going the wrong way on the road ahead (mp-flags.ts)
-        if (physics.telemetry.race && mpFrame.phase === "racing") {
-          flagMultiplayerRace(mpRace, physics.telemetry.race, track, samePeers, dtSeconds, mpFrame.raceTimeS, physics.sMeters, (v, s) => vehicleOwnSpeedMs(track, v, s));
-        }
-      }
+      });
+      // A tail that waits has this frame's room AI cars: they are drawn as the last one left them
+      if (tailLater && roomAi && mpRace && mpFrame) samePeers.push(...roomAiDrawn);
       // Practice damage (the player's setting): practice and time trials driven alone, not qualifying for an AI race nor
       // anything in an online room, where restarts are not the player's alone (as for Flashback)
       const soloDamage =
@@ -9376,6 +9480,8 @@ export class DriveSession {
       wheelFfb.dispose();
       wheelFfb.attachWorker(null);
       simHost?.dispose();
+      onlineTail = [];
+      onlineTailOf = null;
       document.removeEventListener("visibilitychange", onVisibilityChange);
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
       passMeter?.dispose();

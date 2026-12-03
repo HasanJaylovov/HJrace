@@ -4,7 +4,7 @@
  * The page keeps its own car (the twin): the garage, the menus and every setting read and write it as before, and each
  * change is sent on to the worker's car, so the two are set up alike. While the worker drives, the twin stands still
  * and everything that moves (pose, speeds, wheels, telemetry) is read from the worker's latest state instead. When the
- * worker does not drive (it is not ready, it failed, or a race the page runs is on: online, or with a wheel), the
+ * worker does not drive (it is not ready, it failed, or the page keeps the car: a wheel whose force WebHID plays), the
  * stand-in is the twin: it steps it and reads it. An AI race the worker runs places the car itself (`placeTwin`).
  *
  * A call that places the car (the grid, a teleport) is made on the twin at once, and the twin is what
@@ -19,7 +19,7 @@ import * as THREE from "three";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import type { SimulatorCar } from "../simulator-car";
 import { CarStateView } from "./car-state";
-import { CAR_CALLABLE, CAR_SETTABLE, type CarCallable, type CarSettable, type SimCommand, type SimEvent } from "./sim-protocol";
+import { CAR_CALLABLE, CAR_SETTABLE, type CarCallable, type CarSettable, type PageRaceControl, type SimCommand, type SimEvent } from "./sim-protocol";
 
 /**
  * How the stand-in treats each member of a car. Typed over every `SimulatorCar` member, so a new one does not compile
@@ -93,7 +93,8 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   vehicleId: "local",
   racingLineId: "local",
   overtakingRules: "local",
-  // Race control's callbacks cannot cross threads; the worker drives practice only, where the aids are free
+  // Race control's callbacks cannot cross threads: an AI race in the worker wires its own there, and an online race's
+  // answers go with each frame's controls (`RemoteCarLink.raceControl`); in practice the aids are free
   raceControl: "local",
   // The AI field's plans for its own cars: never the player's in practice
   aiTargetSpeedMs: "local",
@@ -158,8 +159,13 @@ export interface RemoteCarLink {
   post(command: SimCommand): void;
   /** Sends the track root's colliders to the worker, once per root */
   sendColliders(root: THREE.Object3D): void;
-  /** The car runs in lockstep with the frames (a steering wheel's): each frame's controls carry its time (`sim-runtime.ts`) */
+  /**
+   * The car runs in lockstep with the frames (a steering wheel's, and every car online): each frame's controls carry its
+   * time (`sim-runtime.ts`)
+   */
   lockstep?(): boolean;
+  /** The race control the page answers for the car this frame (an online race's), sent with a lockstep frame's controls */
+  raceControl?(): PageRaceControl | null;
 }
 
 export interface RemoteCar {
@@ -177,6 +183,12 @@ export interface RemoteCar {
   endFrame(): void;
   /** The worker drove the car in the frame just ended (its controls went to the worker) */
   readonly droveLastFrame: boolean;
+  /**
+   * The time the worker's state the car is read from is of (ms, its `wallMs`: in lockstep the time of the frame that
+   * stepped it), before it is carried forward to a frame; null while the twin is read (not the worker's, or a placement
+   * not caught up yet)
+   */
+  readonly stateWallMs: number | null;
   /** The worker's events about this car */
   receive(event: SimEvent): void;
   /** The worker failed: the page drives the car from here on */
@@ -249,7 +261,10 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
       return twin.step(dtSeconds, inputs);
     }
     stepped = true;
-    link.post(link.lockstep?.() ? { type: "inputs", inputs, frame: { dtS: dtSeconds, wallMs: wallNowMs() } } : { type: "inputs", inputs });
+    if (link.lockstep?.()) {
+      const rc = link.raceControl?.() ?? null;
+      link.post({ type: "inputs", inputs, frame: { dtS: dtSeconds, wallMs: wallNowMs() }, ...(rc ? { rc } : {}) });
+    } else link.post({ type: "inputs", inputs });
     // The steering torque of the ticks since the last frame, for the force feedback to play
     view.telemetry.ffbSubframeSamples = pendingFfb;
     pendingFfb = [];
@@ -372,6 +387,9 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     },
     get droveLastFrame() {
       return remote && wasStepping;
+    },
+    get stateWallMs() {
+      return live() ? stateWallMs : null;
     },
     placeTwin(place) {
       place(twin);
