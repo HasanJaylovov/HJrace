@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -146,10 +147,10 @@ func browserProfileDir(browser, home, root string) string {
 	return filepath.Join(root, "LibreCorsa", "browser")
 }
 
-// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile, with any extra switches;
-// fullscreen opens it full screen (--fullscreen: Playnite's full-screen mode, Steam Big Picture), which F11 (⌃⌘F on a
-// Mac) leaves
-func chromiumArgs(url, profile string, fullscreen bool, extra ...string) []string {
+// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile, at full rate on goos
+// (fullRateArgs), with any extra switches; fullscreen opens it full screen (--fullscreen: Playnite's full-screen mode,
+// Steam Big Picture), which F11 (⌃⌘F on a Mac) leaves
+func chromiumArgs(goos, url, profile string, fullscreen bool, extra ...string) []string {
 	args := []string{
 		"--app=" + url,
 		"--user-data-dir=" + profile,
@@ -159,10 +160,65 @@ func chromiumArgs(url, profile string, fullscreen bool, extra ...string) []strin
 		// translates names and numbers that mustn't change
 		"--disable-features=Translate",
 	}
+	args = append(args, fullRateArgs(goos)...)
 	if fullscreen {
 		args = append(args, "--start-fullscreen")
 	}
 	return append(args, extra...)
+}
+
+// fullRateArgs keep the game at full rate whatever else is on screen. Chromium slows a page it takes to be in the
+// background, and counts a window another one covers as hidden: its frames stop (the force feedback and the cars on
+// screen go with them), its process drops to a low priority (the simulation's worker in it then loses the CPU to
+// anything busy), and its page's timers are throttled. The game's window is never in the background while someone
+// drives: a wheel's own tool on top of it, or the game on one screen while the player looks at another, must not slow
+// it. A window minimised still stops drawing.
+//
+// On Windows and macOS --force_high_performance_gpu puts all of Chrome's drawing on a laptop's faster GPU. The game
+// asks for that GPU already (powerPreference "high-performance"), but Chrome gives it only to the page's WebGL and
+// WebGPU and composites the window on the system's default GPU, the one that saves power, handing every frame across.
+// With one GPU (most desktops, Apple silicon) nothing changes. Chrome picks no GPU on Linux (PRIME does there). The
+// name is the GPU process's workaround, which Chrome copies across from its own command line (Chrome 100 on at least);
+// the --force-high-performance-gpu that maps to it only came after Chrome 130.
+//
+// Chromium's content/ and gpu/ define them, which Edge and Brave build unchanged; Playwright starts Chrome and Edge
+// with the first three.
+func fullRateArgs(goos string) []string {
+	args := []string{
+		"--disable-background-timer-throttling",
+		"--disable-renderer-backgrounding",
+		"--disable-backgrounding-occluded-windows",
+	}
+	if goos == "windows" || goos == "darwin" {
+		args = append(args, "--force_high_performance_gpu")
+	}
+	return args
+}
+
+// uncappedFPSArgs are the switches the -uncapped-fps option adds: frames as fast as the GPU draws them rather than one
+// per refresh of the screen (no vsync), for a screen faster than the browser runs or the least input lag. Off by
+// default: frames that aren't in step with the screen tear, and the GPU works flat out (heat, fans, a laptop's
+// battery). The game's own Frame rate setting still caps the drawing. macOS still composites the window once per
+// refresh, so it gains less there. --disable-frame-rate-limit implies --disable-gpu-vsync in today's Chromium; both are
+// given, so an older one gets both.
+func uncappedFPSArgs(on bool) []string {
+	if !on {
+		return nil
+	}
+	return []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}
+}
+
+// browserSwitchFlags adds the options that start the browser with more switches (-webgpu, -uncapped-fps) to fs. Once
+// fs is parsed, the function returned gives their switches on goos. An update starts the new launcher with the same
+// options.
+func browserSwitchFlags(fs *flag.FlagSet) func(goos string) []string {
+	// Off by default: see webgpuArgs (the GPUs Chrome leaves out on Linux are blocked for a reason)
+	webgpu := fs.Bool("webgpu", false, "Linux: start Chrome with WebGPU switched on (Vulkan) for the Ultra graphics preset; some drivers misbehave")
+	// Off by default: see uncappedFPSArgs (tearing, and a GPU working flat out)
+	uncapped := fs.Bool("uncapped-fps", false, "draw frames as fast as the GPU can, not once per screen refresh (no vsync): may tear, and heats the GPU")
+	return func(goos string) []string {
+		return append(webgpuArgs(goos, *webgpu), uncappedFPSArgs(*uncapped)...)
+	}
 }
 
 // webgpuArgs are the switches the -webgpu option adds, for the game's Ultra preset (which draws with WebGPU). Only on
@@ -192,7 +248,8 @@ func defaultBrowserCommand(goos, url string) (string, []string) {
 // openGame opens url in a Chromium app window with any extra switches, full screen with fullscreen, trying each
 // browser found in turn, else in the default browser with a note on what that loses. It returns the browser it
 // started, which ends with the game's window, or nil: the default browser, or a Chromium that handed the window to a
-// copy of itself already running, leave nothing of the launcher's to watch.
+// copy of itself already running, leave nothing of the launcher's to watch. That copy keeps the switches it started
+// with: they take hold the next time the browser starts.
 func openGame(url string, fullscreen bool, extra []string) *browserProcess {
 	home, _ := os.UserHomeDir()
 	root := profileRoot(runtime.GOOS, home)
@@ -204,7 +261,7 @@ func openGame(url string, fullscreen bool, extra []string) *browserProcess {
 			fmt.Fprintf(os.Stderr, "Couldn't create the browser profile %s for %s: %v\n", profile, browser, err)
 			continue
 		}
-		proc, err := start(browser, chromiumArgs(url, profile, fullscreen, extra...)...)
+		proc, err := start(browser, chromiumArgs(runtime.GOOS, url, profile, fullscreen, extra...)...)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Couldn't start %s: %v\n", browser, err)
 			continue

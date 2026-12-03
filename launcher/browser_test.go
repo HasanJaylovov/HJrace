@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -37,16 +38,40 @@ func TestBrowserCandidates(t *testing.T) {
 	}
 }
 
+// appWindow is what every start of the game's window begins with
+var appWindow = []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/p", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
+
+// fullRate is what keeps the game at full rate behind other windows, on every system
+var fullRate = []string{"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"}
+
 func TestChromiumArgs(t *testing.T) {
-	got := chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", false)
-	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/cfg/LibreCorsa/browser", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
-	if !slices.Equal(got, want) {
-		t.Errorf("chromiumArgs = %v", got)
+	cases := map[string][]string{
+		// Chrome picks the GPU itself on these two: all of it on a laptop's faster one
+		"windows": slices.Concat(appWindow, fullRate, []string{"--force_high_performance_gpu"}),
+		"darwin":  slices.Concat(appWindow, fullRate, []string{"--force_high_performance_gpu"}),
+		"linux":   slices.Concat(appWindow, fullRate),
 	}
-	// --fullscreen: the same window, full screen
-	got = chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", true)
-	if !slices.Equal(got, append(want, "--start-fullscreen")) {
-		t.Errorf("chromiumArgs full screen = %v", got)
+	for goos, want := range cases {
+		got := chromiumArgs(goos, "http://127.0.0.1:47826/play", "/p", false)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: chromiumArgs = %v\nwant %v", goos, got, want)
+		}
+		// --fullscreen: the same window, full screen
+		got = chromiumArgs(goos, "http://127.0.0.1:47826/play", "/p", true)
+		if !slices.Equal(got, slices.Concat(want, []string{"--start-fullscreen"})) {
+			t.Errorf("%s: chromiumArgs full screen = %v", goos, got)
+		}
+	}
+}
+
+func TestFullRateArgsNeverUncap(t *testing.T) {
+	// Tearing and a GPU flat out are the player's choice (-uncapped-fps), never a default
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		for _, a := range chromiumArgs(goos, "u", "/p", true) {
+			if strings.Contains(a, "vsync") || strings.Contains(a, "frame-rate") {
+				t.Errorf("%s: %s by default", goos, a)
+			}
+		}
 	}
 }
 
@@ -59,10 +84,57 @@ func TestWebGPUArgs(t *testing.T) {
 			t.Errorf("%s: webgpuArgs = %v, want none (WebGPU is on there already)", goos, got)
 		}
 	}
-	got := chromiumArgs("http://127.0.0.1:47826/play", "/p", false, webgpuArgs("linux", true)...)
-	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/p", "--no-first-run", "--no-default-browser-check", "--enable-unsafe-webgpu", "--enable-features=Vulkan"}
+	got := chromiumArgs("linux", "http://127.0.0.1:47826/play", "/p", false, webgpuArgs("linux", true)...)
+	want := slices.Concat(appWindow, fullRate, []string{"--enable-unsafe-webgpu", "--enable-features=Vulkan"})
 	if !slices.Equal(got, want) {
 		t.Errorf("linux on: chromiumArgs = %v", got)
+	}
+}
+
+func TestUncappedFPSArgs(t *testing.T) {
+	if got := uncappedFPSArgs(false); got != nil {
+		t.Errorf("off: uncappedFPSArgs = %v, want none", got)
+	}
+	if got := uncappedFPSArgs(true); !slices.Equal(got, []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}) {
+		t.Errorf("on: uncappedFPSArgs = %v", got)
+	}
+}
+
+func TestBrowserSwitchFlags(t *testing.T) {
+	uncapped := []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}
+	cases := []struct {
+		args []string
+		goos string
+		want []string
+	}{
+		{nil, "windows", nil},
+		{[]string{"-uncapped-fps"}, "windows", uncapped},
+		{[]string{"--uncapped-fps"}, "darwin", uncapped},
+		{[]string{"--uncapped-fps=false"}, "linux", nil},
+		// WebGPU's switches are Linux's alone; the frame rate's go everywhere
+		{[]string{"-webgpu", "-uncapped-fps"}, "windows", uncapped},
+		{[]string{"-webgpu", "-uncapped-fps"}, "linux", slices.Concat([]string{"--enable-unsafe-webgpu", "--enable-features=Vulkan"}, uncapped)},
+	}
+	for _, c := range cases {
+		fs := flag.NewFlagSet("librecorsa", flag.ContinueOnError)
+		switches := browserSwitchFlags(fs)
+		if err := fs.Parse(c.args); err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		if got := switches(c.goos); !slices.Equal(got, c.want) {
+			t.Errorf("%s %v: switches = %v, want %v", c.goos, c.args, got, c.want)
+		}
+	}
+	// Started with the option, the window opens uncapped on top of the rest
+	fs := flag.NewFlagSet("librecorsa", flag.ContinueOnError)
+	switches := browserSwitchFlags(fs)
+	if err := fs.Parse([]string{"-uncapped-fps"}); err != nil {
+		t.Fatal(err)
+	}
+	got := chromiumArgs("windows", "http://127.0.0.1:47826/play", "/p", true, switches("windows")...)
+	want := slices.Concat(appWindow, fullRate, []string{"--force_high_performance_gpu", "--start-fullscreen"}, uncapped)
+	if !slices.Equal(got, want) {
+		t.Errorf("chromiumArgs with -uncapped-fps = %v\nwant %v", got, want)
 	}
 }
 
