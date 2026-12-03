@@ -64,6 +64,11 @@ export const HAT_ARROW: Readonly<Record<HatDirection, string>> = { up: "↑", do
 export interface HatBinding {
   axis: number;
   dir: HatDirection;
+  /**
+   * A hat the browser reads as two axes (Chrome and Firefox on Linux and ChromeOS): `axis` is its X, the next axis its
+   * Y, each −1, 0 or +1. Unset: one axis, as Chrome on Windows and macOS reads it
+   */
+  split?: boolean;
 }
 
 export interface ButtonBinding {
@@ -206,7 +211,9 @@ export const emptyWheelButtons = (): Record<PadAction, ButtonBinding | null> =>
 /** True when two wheel button bindings refer to the same physical button or hat-switch direction on the same device */
 export function sameButtonBinding(a: ButtonBinding | null | undefined, b: ButtonBinding | null | undefined): boolean {
   if (!a || !b || a.padId !== b.padId) return false;
-  if (a.hat || b.hat) return Boolean(a.hat && b.hat && a.hat.axis === b.hat.axis && a.hat.dir === b.hat.dir);
+  if (a.hat || b.hat) {
+    return Boolean(a.hat && b.hat && a.hat.axis === b.hat.axis && a.hat.dir === b.hat.dir && !a.hat.split === !b.hat.split);
+  }
   return a.button === b.button;
 }
 
@@ -447,6 +454,7 @@ const observedHatAxes = new Map<string, Set<number>>();
 /** Clears remembered hat-switch axes (for unit tests) */
 export function resetObservedHatAxesForTests(): void {
   observedHatAxes.clear();
+  splitHats.clear();
 }
 
 /**
@@ -468,12 +476,85 @@ export function hatAxesOf(pad: Pick<PadLike, "id" | "mapping" | "axes">): number
   return known ? [...known].filter((i) => i < pad.axes.length) : [];
 }
 
+/**
+ * True where the browser reads a hat switch as two axes: Chrome and Firefox on Linux and ChromeOS, which take a wheel's
+ * axes from the kernel (ABS_HAT0X and ABS_HAT0Y, each −1, 0 or +1, resting at 0). They sort after the other axes, so
+ * they are the last two
+ */
+export function browserSplitsHats(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return /Linux|CrOS/.test(userAgent) && !/Android/.test(userAgent);
+}
+
+/** What was seen on a pad's last two axes: both at rest (0) together, and any value other than −1, 0 or +1 */
+const splitHats = new Map<string, { axes: number; rested: boolean; ruledOut: boolean }>();
+/** browserSplitsHats() as the tests set it (null: from the user agent) */
+let splitHatsForTests: boolean | null = null;
+
+/** Makes splitHatAxisOf act as on Linux (true), Windows / macOS (false) or as the user agent says (null), for tests */
+export function setSplitHatsForTests(splits: boolean | null): void {
+  splitHatsForTests = splits;
+  splitHats.clear();
+}
+const SPLIT_HAT_EPS = 0.01;
+const splitHatStep = (v: number | undefined): -1 | 0 | 1 | null =>
+  typeof v !== "number" || !Number.isFinite(v)
+    ? null
+    : Math.abs(v) < SPLIT_HAT_EPS
+      ? 0
+      : Math.abs(v - 1) < SPLIT_HAT_EPS
+        ? 1
+        : Math.abs(v + 1) < SPLIT_HAT_EPS
+          ? -1
+          : null;
+
+/**
+ * The X axis of a hat the browser reads as two axes (browserSplitsHats), or undefined: the last two axes of a
+ * non-standard pad, once both were seen at 0 together and as long as neither has read anything but −1, 0 or +1 (a pedal
+ * or a stick passes through other values)
+ */
+export function splitHatAxisOf(
+  pad: Pick<PadLike, "id" | "mapping" | "axes">,
+  splits = splitHatsForTests ?? browserSplitsHats()
+): number | undefined {
+  if (!splits || pad.mapping === "standard" || pad.axes.length < 3) return undefined;
+  const x = pad.axes.length - 2;
+  let seen = splitHats.get(pad.id);
+  if (!seen || seen.axes !== pad.axes.length) {
+    seen = { axes: pad.axes.length, rested: false, ruledOut: false };
+    splitHats.set(pad.id, seen);
+  }
+  const sx = splitHatStep(pad.axes[x]);
+  const sy = splitHatStep(pad.axes[x + 1]);
+  if (sx === null || sy === null) seen.ruledOut = true;
+  else if (sx === 0 && sy === 0) seen.rested = true;
+  return seen.rested && !seen.ruledOut ? x : undefined;
+}
+
+/** Directions held on a two-axis hat with its X at `axis` (Y negative is up, as the kernel reports it) */
+function splitHatDirections(axes: readonly number[], axis: number): HatDirection[] {
+  const sx = splitHatStep(axes[axis]);
+  const sy = splitHatStep(axes[axis + 1]);
+  const out: HatDirection[] = [];
+  if (sy === -1) out.push("up");
+  if (sy === 1) out.push("down");
+  if (sx === -1) out.push("left");
+  if (sx === 1) out.push("right");
+  return out;
+}
+
+/** True when a non-standard pad has a D-pad hat switch the browser shows, on one axis or two */
+export function hasHatSwitch(pad: Pick<PadLike, "id" | "mapping" | "axes">): boolean {
+  return hatAxesOf(pad).length > 0 || splitHatAxisOf(pad) !== undefined;
+}
+
 /** Active POV hat-switch directions across all detected hat axes on a non-standard pad */
 export function padHatDirections(pad: Pick<PadLike, "id" | "mapping" | "axes">): Set<HatDirection> {
   const out = new Set<HatDirection>();
   for (const axis of hatAxesOf(pad)) {
     for (const dir of decodeHatDirections(pad.axes[axis])) out.add(dir);
   }
+  const split = splitHatAxisOf(pad);
+  if (split !== undefined) for (const dir of splitHatDirections(pad.axes, split)) out.add(dir);
   return out;
 }
 
@@ -602,6 +683,7 @@ const buttonDown = (pad: PadLike | undefined, button: number) => {
 export function buttonBindingDown(pad: PadLike | undefined, binding: ButtonBinding): boolean {
   if (!pad) return false;
   if (binding.hat) {
+    if (binding.hat.split) return splitHatDirections(pad.axes, binding.hat.axis).includes(binding.hat.dir);
     const v = pad.axes[binding.hat.axis];
     return !isHatRestValue(v) && decodeHatDirections(v).includes(binding.hat.dir);
   }
@@ -865,7 +947,8 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
 
 /**
  * A listed device's documented buttons and D-pad, bound on this pad; null when its table row has none or it is not on
- * its own id. A D-pad on a hat switch binds once the hat is seen (Chrome reports one at rest above 1)
+ * its own id. A D-pad on a hat switch binds once the hat is seen (Chrome on Windows and macOS reports one at rest
+ * above 1; on Linux it is the last two axes, resting at 0)
  */
 function presetButtons(pad: PadLike, device: KnownDevice): Record<PadAction, ButtonBinding | null> | null {
   if (device.mode !== "pc" || (!device.buttons && !device.hatDpad)) return null;
@@ -876,11 +959,14 @@ function presetButtons(pad: PadLike, device: KnownDevice): Record<PadAction, But
     if (button !== undefined) buttons[id] = { padId, button };
   }
   const hatAxis = device.hatDpad ? hatAxesOf(pad)[0] : undefined;
-  if (hatAxis !== undefined) {
-    buttons.mfdUp = { padId, button: -1, hat: { axis: hatAxis, dir: "up" } };
-    buttons.mfdDown = { padId, button: -1, hat: { axis: hatAxis, dir: "down" } };
-    buttons.mfdPrev = { padId, button: -1, hat: { axis: hatAxis, dir: "left" } };
-    buttons.mfdNext = { padId, button: -1, hat: { axis: hatAxis, dir: "right" } };
+  const splitAxis = device.hatDpad && hatAxis === undefined ? splitHatAxisOf(pad) : undefined;
+  const axis = hatAxis ?? splitAxis;
+  if (axis !== undefined) {
+    const split = splitAxis !== undefined ? { split: true } : {};
+    buttons.mfdUp = { padId, button: -1, hat: { axis, dir: "up", ...split } };
+    buttons.mfdDown = { padId, button: -1, hat: { axis, dir: "down", ...split } };
+    buttons.mfdPrev = { padId, button: -1, hat: { axis, dir: "left", ...split } };
+    buttons.mfdNext = { padId, button: -1, hat: { axis, dir: "right", ...split } };
   }
   return buttons;
 }
@@ -1001,8 +1087,11 @@ export function strongestAxisChange(
     const base = baseline.get(pad.id);
     if (!base) continue;
     const virtual = isVirtualPad(pad.id);
+    const splitHat = splitHatAxisOf(pad);
     for (let axis = 0; axis < pad.axes.length; axis++) {
       if (exclude?.(pad.id, axis)) continue;
+      // …and the two axes of a hat on Linux
+      if (splitHat !== undefined && (axis === splitHat || axis === splitHat + 1)) continue;
       const baseVal = base[axis] ?? 0;
       const value = pad.axes[axis] ?? 0;
       // Ignore POV hat-switch axes (resting outside [-1.1, 1.1]) so bumping a wheel D-pad never hijacks axis calibration
@@ -1083,6 +1172,8 @@ export function snapshotButtons(pads: readonly PadLike[]): ButtonSnapshot {
         hats[`${axis}:${dir}`] = true;
       }
     }
+    const split = splitHatAxisOf(p);
+    if (split !== undefined) for (const dir of splitHatDirections(p.axes, split)) hats[`${split}s:${dir}`] = true;
     snap.set(p.id, {
       buttons: p.buttons.map((b) => b.pressed || b.value > 0.5),
       hats,
@@ -1114,6 +1205,11 @@ export function newlyPressedButton(prev: ButtonSnapshot, pads: readonly PadLike[
       if (dir && !prevHats[`${axis}:${dir}`]) {
         return { padId: pad.id, button: -1, hat: { axis, dir } };
       }
+    }
+    const split = splitHatAxisOf(pad);
+    const splitDirs = split === undefined ? [] : splitHatDirections(pad.axes, split);
+    if (split !== undefined && splitDirs.length === 1 && !prevHats[`${split}s:${splitDirs[0]}`]) {
+      return { padId: pad.id, button: -1, hat: { axis: split, dir: splitDirs[0] as HatDirection, split: true } };
     }
   }
   return null;

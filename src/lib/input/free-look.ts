@@ -80,7 +80,7 @@ function wheelOnRightStick(wheel: Pick<WheelSettings, "steer" | "throttle" | "br
     if (b && b.padId === padId && onRightStick(b.axis)) return true;
   }
   for (const b of Object.values(wheel.buttons) as (ButtonBinding | null)[]) {
-    if (b?.hat && b.padId === padId && onRightStick(b.hat.axis)) return true;
+    if (b?.hat && b.padId === padId && (onRightStick(b.hat.axis) || (b.hat.split && onRightStick(b.hat.axis + 1)))) return true;
   }
   return false;
 }

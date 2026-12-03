@@ -87,6 +87,11 @@ import {
   isWheelId,
   browserAxesByUsage,
   DocumentedPedalBinder,
+  browserSplitsHats,
+  setSplitHatsForTests,
+  splitHatAxisOf,
+  hasHatSwitch,
+  padHatDirections,
   type PadLike,
 } from '../../src/lib/input/device-input';
 import { KNOWN_DEVICES, MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-devices';
@@ -1296,6 +1301,65 @@ check('known pedals: Logitech and Thrustmaster rest at +1, bound inverted on the
   off.step([pad(g29, '', rest)], wheelOn(g29), false);
   assert.equal(off.step([pad(g29, '', at(rest, 2, -1))], wheelOn(g29), false), null);
   assert.equal(new DocumentedPedalBinder().watches([pad('FANATEC Wheel (Vendor: 0eb7 Product: 0020)', '', rest)], true), false);
+});
+check('Linux D-pad: a hat read as the last two axes (−1 / 0 / +1, resting at 0) is captured, read, pre-bound and kept out of calibration', () => {
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36'), false);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  // A G29 under hid-lg4ff: steering, clutch, throttle, brake, then the hat's X and Y
+  const G29 = 'Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)';
+  const g29 = (hx = 0, hy = 0, pressed: number[] = [], throttle = 1): PadLike => pad(G29, '', [0, 1, throttle, 1, hx, hy], pressed);
+  try {
+    setSplitHatsForTests(false);
+    assert.equal(splitHatAxisOf(g29()), undefined, 'Windows and macOS: no two-axis hats');
+    setSplitHatsForTests(true);
+    assert.equal(splitHatAxisOf(g29(0, -1)), undefined, 'not before both axes were seen at rest');
+    assert.equal(splitHatAxisOf(g29()), 4);
+    assert.equal(splitHatAxisOf(g29(1, 0)), 4);
+    assert.deepEqual([...padHatDirections(g29(0, -1))], ['up']);
+    assert.deepEqual([...padHatDirections(g29(1, 1))].sort(), ['down', 'right']);
+    assert.equal(hasHatSwitch(g29()), true);
+    // Axes that pass through other values are a stick or a pedal, for good
+    const STICK = 'Some Joystick (Vendor: 1234 Product: 0001)';
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0, 0])), 1);
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0.4, 0])), undefined);
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0, 0])), undefined, 'ruled out');
+    assert.equal(splitHatAxisOf(pad('Xbox Controller', 'standard', [0, 0, 0, 0])), undefined, 'a standard pad has its D-pad as buttons');
+    // Capture: one direction binds, a diagonal does not
+    const rest = snapshotButtons([g29()]);
+    assert.equal(anyButtonOrHatDown(rest), false);
+    assert.deepEqual(newlyPressedButton(rest, [g29(0, -1)]), { padId: G29, button: -1, hat: { axis: 4, dir: 'up', split: true } });
+    assert.deepEqual(newlyPressedButton(rest, [g29(-1, 0)]), { padId: G29, button: -1, hat: { axis: 4, dir: 'left', split: true } });
+    assert.equal(newlyPressedButton(rest, [g29(1, 1)]), null);
+    assert.equal(anyButtonOrHatDown(snapshotButtons([g29(1, 0)])), true);
+    const held = snapshotButtons([g29(0, -1)]);
+    assert.equal(newlyPressedButton(held, [g29(0, -1)]), null, 'a direction held from before is not a new press');
+    // Reading
+    const up = { padId: G29, button: -1, hat: { axis: 4, dir: 'up' as const, split: true } };
+    assert.equal(buttonBindingDown(g29(0, -1), up), true);
+    assert.equal(buttonBindingDown(g29(-1, -1), up), true, 'a diagonal holds both');
+    assert.equal(buttonBindingDown(g29(0, 1), up), false);
+    assert.equal(buttonBindingDown(g29(), up), false);
+    assert.equal(sameButtonBinding(up, { ...up, hat: { axis: 4, dir: 'up' } }), false, 'a one-axis hat on the same index is another input');
+    // Saved and loaded
+    const saved = parsePlayerSettings({ wheel: { buttons: { mfdUp: up, camera: { padId: G29, button: -1, hat: { axis: 9, dir: 'up' } } } } });
+    assert.deepEqual(saved.wheel.buttons.mfdUp, up);
+    assert.equal(saved.wheel.buttons.camera?.hat?.split, undefined);
+    // Auto-setup pre-binds the D-pad on the two axes
+    const auto = autoConfigureWheel([g29()], DEFAULT_WHEEL_SETTINGS)?.buttons;
+    assert.deepEqual(auto?.mfdUp, up);
+    assert.deepEqual(auto?.mfdNext, { padId: G29, button: -1, hat: { axis: 4, dir: 'right', split: true } });
+    assert.deepEqual(auto?.shiftUp, { padId: G29, button: 4 });
+    // Calibration: pressing the D-pad never takes a pedal's place; the throttle still does
+    const base = snapshotAxes([g29()]);
+    assert.equal(strongestAxisChange(base, [g29(0, -1)])?.delta, 0, 'the hat axes moved, nothing else');
+    assert.equal(strongestAxisChange(base, [g29(0, -1, [], -1)])?.axis, 2);
+  } finally {
+    setSplitHatsForTests(null);
+    resetObservedHatAxesForTests();
+  }
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
