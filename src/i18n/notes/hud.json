@@ -1100,5 +1100,8 @@
   "fps.label": "Screen reader name of the frame rate counter in the corner while driving.",
   "seatPrompt.text": "Shown once, the first time the player drives in the cockpit view. {key} is the camera key (C by default); holding it opens the seat panel. <b> marks the key.",
   "seatPrompt.adjust": "Button on the first-cockpit note: opens the seat and field of view panel.",
-  "seatPrompt.dismiss": "Button on the first-cockpit note: closes it for good."
+  "seatPrompt.dismiss": "Button on the first-cockpit note: closes it for good.",
+  "stallPrompt.text": "Shown once, after the engine stalls for the second time in a session with the manual clutch. <b> marks the setting's name, as it reads in Settings.",
+  "stallPrompt.turnOn": "Button on the stall note: switches Auto clutch on in Settings.",
+  "stallPrompt.dismiss": "Button on the stall note: closes it for good."
 }

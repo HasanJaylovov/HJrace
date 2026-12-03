@@ -84,6 +84,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.triple-prompt": "device",
   // The first-cockpit note on the seat and field of view (hud/SeatPrompt.tsx): shown once on this device
   "librecorsa.seat-prompt": "device",
+  // The second-stall note on Auto clutch (hud/StallPrompt.tsx): shown once on this device
+  "librecorsa.stall-prompt": "device",
   // A wheel in a browser with no force feedback (hud/FfbBrowserNotice.tsx): dismissed on this device
   "librecorsa.ffb-browser-notice": "device",
   // The retired Electron app's notice (menu/RetiredAppNotice.tsx): when each place's was dismissed

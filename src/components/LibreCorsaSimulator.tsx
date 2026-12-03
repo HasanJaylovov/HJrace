@@ -165,6 +165,7 @@ import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
 import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
+import { StallPrompt } from "@/components/hud/StallPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
@@ -3872,6 +3873,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         wanted={phase === "driving" && raceKind === "practice" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
         holdLabel={seatKeyLabel(settings)}
         onAdjust={() => session?.openSeatPanel()}
+      />
+      {/* The second stall of a drive on the manual clutch: Auto clutch would have stopped it. Shown once */}
+      <StallPrompt
+        source={telemetrySource}
+        driving={phase === "driving"}
+        wanted={phase === "driving" && !settings.autoClutch && !paused && !settingsOpen && vrState !== "on"}
+        onTurnOn={() => setPreference("autoClutch", true)}
       />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
