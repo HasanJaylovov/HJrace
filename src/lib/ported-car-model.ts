@@ -34,7 +34,7 @@ import {
   type ProceduralLiverySurface,
 } from "@/lib/render/ported-procedural-livery";
 import { installPortedDriver, type PortedDriver } from "@/lib/render/ported-driver";
-import { createDriverHelmet, type DriverHelmet } from "@/lib/render/driver-helmet";
+import { createDriverHelmet, createOpponentDriverHelmet, type DriverHelmet } from "@/lib/render/driver-helmet";
 import { createDriverFigure, type DriverFigure } from "@/lib/render/driver-figure";
 import type { CarExtFx } from "@/lib/render/car-ext-fx-types";
 import {
@@ -940,7 +940,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     // livery and the opponents' level of detail, which leave them alone.
     if (!driverNode && (cams.cockpit || options.cameraAnchors)) {
       const eye = cameraAnchors.cockpit.pos.clone().sub(bodyOffset);
-      standInHelmet = createDriverHelmet();
+      // An opponent's in two draws, its parts shared by the field (the player's keeps its own five)
+      standInHelmet = options.opponent ? createOpponentDriverHelmet() : createDriverHelmet();
       standInHelmet.group.position.set(eye.x, eye.y + 0.005, eye.z - 0.055);
       bodyGroup.add(standInHelmet.group);
       // The shoulder view, straight behind the eye, would be filled by the helmet: it goes over the inboard shoulder

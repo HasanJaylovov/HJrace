@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDriverFigure, governDriverBody, setDriverBodyOutsideView, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
 import { LC26_CHASSIS } from '../../src/lib/sim/lc26-data';
+import { createDriverHelmet, createOpponentDriverHelmet } from '../../src/lib/render/driver-helmet';
+import { DRIVER_HEAD_LAYER } from '../../src/lib/render/layers';
 
 // The Display setting is off until the player turns it on: a hidden figure is not posed
 setDriverBodyShown(true);
@@ -239,6 +241,38 @@ check("the player's ported driver's suit and gloves follow the same rule (#16), 
   setDriverBodyOutsideView(false);
   assert.equal(suit.visible, true, 'released: no longer governed');
   setDriverBodyShown(true);
+});
+
+check("an opponent's stand-in helmet is the player's shape in two shared draws", () => {
+  const meshes = (g: THREE.Object3D) => {
+    const out: THREE.Mesh[] = [];
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh);
+    });
+    return out;
+  };
+  const player = createDriverHelmet();
+  const a = createOpponentDriverHelmet();
+  const b = createOpponentDriverHelmet();
+  assert.equal(meshes(player.group).length, 5);
+  const ma = meshes(a.group);
+  const mb = meshes(b.group);
+  assert.equal(ma.length, 2, 'two draws a car');
+  ma.forEach((m, i) => {
+    assert.equal(m.geometry, mb[i].geometry, 'geometry shared by the field');
+    assert.equal(m.material, mb[i].material, 'material shared by the field');
+    assert.ok(m.layers.isEnabled(DRIVER_HEAD_LAYER) && !m.layers.isEnabled(0), 'on the driver-head layer only');
+  });
+  const boxP = new THREE.Box3().setFromObject(player.group, true);
+  const boxA = new THREE.Box3().setFromObject(a.group, true);
+  for (const k of ['min', 'max'] as const) {
+    assert.ok(boxP[k].distanceTo(boxA[k]) < 1e-4, `same bounds (${k}): ${boxP[k].toArray()} vs ${boxA[k].toArray()}`);
+  }
+  a.dispose();
+  assert.equal(a.group.parent, null);
+  assert.ok(mb[0].geometry.getAttribute('position').count > 0, "one opponent's dispose leaves the shared parts");
+  player.dispose();
+  b.dispose();
 });
 
 console.log(`\n${passed} checks passed`);
