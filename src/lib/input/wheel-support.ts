@@ -183,6 +183,72 @@ export function isThrustmasterWheel(vendorId: number, productId: number): boolea
 /** "T300RS, T-GT II, T248, TX, TS-XW and TS-PC": the wheels the Thrustmaster driver is written for, for copy */
 export const THRUSTMASTER_NAMES = "T300RS, T-GT II, T248, TX, TS-XW and TS-PC";
 
+export const MOZA_VENDOR_ID = 0x346e;
+
+/** What a MOZA USB device is: only a base steers; the flight bases are force-feedback joysticks, never a wheel */
+export type MozaKind = "base" | "pedals" | "handbrake" | "shifter" | "accessory" | "flight";
+/** Which of its ids the device shows: "pc" its default id, "compatible" its compatibility-mode id, "xbox" its Xbox-mode id */
+export type MozaMode = "pc" | "compatible" | "xbox";
+
+export interface MozaDevice {
+  productId: number;
+  name: string;
+  kind: MozaKind;
+  mode: MozaMode;
+}
+
+/**
+ * MOZA Racing USB product ids, from MOZA's integration notes (Dec 2026). A few ids are shared: the R16, R21, R21 Ultra
+ * and R25 Ultra all use 0x0000 and 0x0010 (the R21 and the Ultras also 0x0019), and both pedal sets 0x0011 in
+ * compatibility mode. The list is not every MOZA product, so an id missing here falls back to the device's name.
+ */
+export const MOZA_DEVICES: readonly MozaDevice[] = [
+  { productId: 0x0000, name: "R16, R21, R21 Ultra or R25 Ultra", kind: "base", mode: "pc" },
+  { productId: 0x0010, name: "R16, R21, R21 Ultra or R25 Ultra", kind: "base", mode: "compatible" },
+  { productId: 0x0018, name: "R16", kind: "base", mode: "xbox" },
+  { productId: 0x0019, name: "R21, R21 Ultra or R25 Ultra", kind: "base", mode: "xbox" },
+  { productId: 0x0002, name: "R9", kind: "base", mode: "pc" },
+  { productId: 0x0012, name: "R9", kind: "base", mode: "compatible" },
+  { productId: 0x001a, name: "R9", kind: "base", mode: "xbox" },
+  { productId: 0x0004, name: "R5", kind: "base", mode: "pc" },
+  { productId: 0x0014, name: "R5", kind: "base", mode: "compatible" },
+  { productId: 0x001b, name: "R5", kind: "base", mode: "xbox" },
+  { productId: 0x0005, name: "R3", kind: "base", mode: "pc" },
+  { productId: 0x0015, name: "R3", kind: "base", mode: "compatible" },
+  { productId: 0x0017, name: "R3", kind: "base", mode: "xbox" },
+  { productId: 0x0006, name: "R12", kind: "base", mode: "pc" },
+  { productId: 0x0016, name: "R12", kind: "base", mode: "compatible" },
+  { productId: 0x001c, name: "R12", kind: "base", mode: "xbox" },
+  { productId: 0x0001, name: "CRP Pedals", kind: "pedals", mode: "pc" },
+  { productId: 0x0003, name: "SR-P Pedals", kind: "pedals", mode: "pc" },
+  { productId: 0x0011, name: "CRP or SR-P Pedals", kind: "pedals", mode: "compatible" },
+  { productId: 0x0008, name: "mBooster", kind: "pedals", mode: "pc" },
+  { productId: 0x0013, name: "mBooster", kind: "pedals", mode: "compatible" },
+  { productId: 0x001f, name: "Handbrake", kind: "handbrake", mode: "pc" },
+  { productId: 0x001e, name: "H Shifter", kind: "shifter", mode: "pc" },
+  { productId: 0x0023, name: "S Shifter", kind: "shifter", mode: "pc" },
+  { productId: 0x0020, name: "Universal Hub", kind: "accessory", mode: "pc" },
+  { productId: 0x0021, name: "E-Stop", kind: "accessory", mode: "pc" },
+  { productId: 0x0024, name: "Switches", kind: "accessory", mode: "pc" },
+  { productId: 0x0025, name: "CM2 Digital Dash", kind: "accessory", mode: "pc" },
+  { productId: 0x1000, name: "AB9", kind: "flight", mode: "pc" },
+  { productId: 0x1080, name: "AB9", kind: "flight", mode: "xbox" },
+  { productId: 0x1002, name: "AB6", kind: "flight", mode: "pc" },
+  { productId: 0x1082, name: "AB6", kind: "flight", mode: "xbox" },
+];
+
+export function mozaDevice(vendorId: number, productId: number): MozaDevice | null {
+  if (vendorId !== MOZA_VENDOR_ID) return null;
+  return MOZA_DEVICES.find((d) => d.productId === productId) ?? null;
+}
+
+/**
+ * Gamepad API button indices of the shift paddles on a MOZA base, whichever rim is on it: MOZA's button maps put the
+ * left paddle on DirectInput button 13 and the right one on 14 on every rim they cover (CS, GS, RS, FSR, ES and KS),
+ * and the browser counts from 0 (#233 saw the R3's paddles on 12 and 13)
+ */
+export const MOZA_PADDLE_BUTTONS = { shiftDown: 12, shiftUp: 13 } as const;
+
 /**
  * tested: confirmed working (driven by the maintainer, or a player's report the row's note names); expected: the code
  * path fits, untested; unknown: may not work; no: refused
