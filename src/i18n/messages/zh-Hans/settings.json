@@ -95,13 +95,13 @@
       "details": {
         "beginner": "完整 TC 与 ABS、赛车线、转向辅助",
         "intermediate": "TC 与 ABS、赛车线",
-        "sim": "无 TC、无 ABS、无赛车线"
+        "sim": "无赛车线；TC 与 ABS 视车辆配置而定"
       }
     },
     "assistPreset": {
       "label": "循迹控制与 ABS",
       "options": {
-        "pro": "关闭",
+        "pro": "原车配置",
         "semi_pro": "TC + ABS",
         "assisted": "全开"
       }

@@ -96,7 +96,8 @@ export const BMW_M1_PROCAR_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.005 l/s per 1000 rpm flat out, ≈ 0.045 l/s (0.033 kg/s) at 9000 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.005,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12 %; TC 6 its 10 %
+  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12 %; TC 6 its 10 %. No TC
+  // or ABS on Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },

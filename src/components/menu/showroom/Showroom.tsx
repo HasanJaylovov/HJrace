@@ -8,8 +8,8 @@ import { type ShowroomProps, useShowroomModel } from "./showroom-data";
 import { ShowroomPage, ViewerLayout } from "./ShowroomLayouts";
 
 /**
- * The showroom: the car in the garage, filmed in cuts as a broadcast would, with what it is and what to do with it;
- * the car viewer turns it by hand.
+ * The showroom, for looking at the cars: the car in the garage, filmed in cuts as a broadcast would, with what it is;
+ * the car viewer turns it by hand. Its setup is the title menu's Garage
  */
 export const Showroom: React.FC<ShowroomProps> = (props) => {
   const rootRef = useRef<HTMLDivElement | null>(null);

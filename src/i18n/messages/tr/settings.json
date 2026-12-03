@@ -95,13 +95,13 @@
       "details": {
         "beginner": "Tam TC ve ABS, yarış çizgisi, direksiyon desteği",
         "intermediate": "TC ve ABS, yarış çizgisi",
-        "sim": "TC yok, ABS yok, yarış çizgisi yok"
+        "sim": "Yarış çizgisi yok; TC ve ABS araçta varsa"
       }
     },
     "assistPreset": {
       "label": "Çekiş kontrolü ve ABS",
       "options": {
-        "pro": "Kapalı",
+        "pro": "Araçtaki gibi",
         "semi_pro": "TC + ABS",
         "assisted": "Tam"
       }

@@ -133,6 +133,7 @@
     "physics": "Fisica {version}",
     "physicsNew": "Fisica {version} (nuova)",
     "physicsOlderLaps": "Fisica {version} · Giri precedenti",
+    "oldTrackLimits": "Vecchi limiti della pista",
     "renameUnreachable": "Impossibile raggiungere la classifica online. Riprova tra un momento",
     "renameFailed": "Impossibile cambiare il nome (HTTP {status})",
     "errors": {

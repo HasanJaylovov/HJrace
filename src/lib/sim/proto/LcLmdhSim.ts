@@ -101,9 +101,10 @@ export const LC_LMDH_SIM_PROFILE: CarSimProfile = {
   // Engine maps 1 to 3 all make the shaft limit, so they burn alike; 4 and 5 trade power for fuel
   fuelFromEngineWork: { brakeThermalEfficiency: 0.37, lowerHeatingValueMJPerKg: 43.5, idleKgS: 0.0007 },
   // Levels index the electronics tables from the most intrusive (12). The class's dry baseline is 10 / 7 / 10 (slip,
-  // cut, slip angle); ABS on TC + ABS and Full
+  // cut, slip angle), and Pro starts on it too: the cars race on their traction control (Art. 9.3). ABS on TC + ABS and
+  // Full, none on Pro: the class has none (Art. 11.5.1)
   assistDials: {
-    pro: { tcLevel: 0, tc2Level: 7, absLevel: 0, tcSlipAngleLevel: 0 },
+    pro: { tcLevel: 10, tc2Level: 7, absLevel: 0, tcSlipAngleLevel: 10 },
     semi_pro: { tcLevel: 10, tc2Level: 7, absLevel: 6, tcSlipAngleLevel: 10 },
     assisted: { tcLevel: 12, tc2Level: 9, absLevel: 9, tcSlipAngleLevel: 12 },
   },

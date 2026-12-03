@@ -929,6 +929,7 @@ section('F1 2007', 'cim_2007_ferrari', (mod) => {
   tcCurve.forEach(([, slip], i) => eq(`2007 TC CURVE[${i}]`, E.tcLevels[E.tcLevels.length - tcCurve.length + i], slip));
   // The semi-pro and pro TC dial (level 6) is the data's slip limit
   eq('2007 TC level 6 is SLIP_RATIO_LIMIT', E.tcLevels[12 - profile.assistDials.semi_pro.tcLevel], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
+  eq('2007 Pro TC is SLIP_RATIO_LIMIT', E.tcLevels[12 - profile.assistDials.pro.tcLevel], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
 
   // The garage's ranges [setup.ini]: cold pressures, camber, and the wing packages on the wings' own steps and limits
   const st = (sec: string, key: string) => mod.num('setup.ini', sec, key);

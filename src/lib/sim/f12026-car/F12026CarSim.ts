@@ -104,7 +104,7 @@ import {
   type AbsValvePhase,
   type TcDynamicPeakOut,
 } from './brake-hydraulics';
-import { createGroundHit, type GroundHit, type GroundQuery, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
+import { createGroundHit, type GroundHit, type GroundQuery, PIT_MARGIN_SOURCE, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
 import { defaultColdPressurePsi, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
 import type { ContactBox } from '../contact-box';
@@ -118,6 +118,7 @@ import { lockShareOf } from '../tyre-slide-fx';
 import { filterChassisG } from '../chassis-g';
 import { beyondLayoutEdge, CourseCutWatch, inLapStretch, isCourseHop } from '../course-limits';
 import { coneLaneRangeAt } from '../cone-lanes';
+import { drawnRoadRangeAt } from '../drawn-road-edges';
 import { applySpeedLimiter, keptOnGrid, readyOnGrid } from '../race-start';
 import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
@@ -295,7 +296,10 @@ export interface AidDials {
   tcSlipAngleLevel?: number;
 }
 
-/** The F1 cars' driver-assist presets on `F12026_ELECTRONICS` */
+/**
+ * The F1 cars' driver-assist presets on `F12026_ELECTRONICS`. Pro has no ABS, which F1 has banned since 1994, and no
+ * TC, banned since 2008
+ */
 export const F1_ASSIST_DIALS: Readonly<Record<DriverAssistPreset, AidDials>> = {
   pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
   semi_pro: { tcLevel: 5, tc2Level: 6, absLevel: 5 },
@@ -876,6 +880,12 @@ function autopilotLateralRange(
     const i = Math.round((wrap(s, track.totalLengthM) / track.totalLengthM) * n) % n;
     neg = Math.min(neg, edges.neg[i]);
     pos = Math.min(pos, edges.pos[i]);
+  }
+  // Where the track data reaches past the road the circuit draws (onto grass, past a divider): its drawn edge
+  const drawn = drawnRoadRangeAt(track.id, s, track.totalLengthM, sample.width / 2);
+  if (drawn) {
+    neg = Math.min(neg, -drawn[0]);
+    pos = Math.min(pos, drawn[1]);
   }
   const lo = -(neg - margin);
   const hi = pos - margin;
@@ -3563,6 +3573,14 @@ export class F12026CarSim implements SimulatorCar {
       hi = Math.min(hi, cones[1] - margin);
       if (lo > hi) lo = hi = 0.5 * (cones[0] + cones[1]);
     }
+    // … and the drawn road's edge where the track data reaches past it: no kerb allowance takes the car beyond it
+    const drawn = drawnRoadRangeAt(this.track.id, s, this.track.totalLengthM, half);
+    if (drawn) {
+      const margin = autopilotEdgeMarginM(this.profile);
+      lo = Math.max(lo, drawn[0] + margin);
+      hi = Math.min(hi, drawn[1] - margin);
+      if (lo > hi) lo = hi = 0.5 * (lo + hi);
+    }
     return [lo, hi];
   }
 
@@ -4288,10 +4306,14 @@ export class F12026CarSim implements SimulatorCar {
     const inPitLane = Boolean(this.pitTracker?.spot);
     if (inPitLane) this.pitVisit = true;
     else if (!offSurface) this.pitVisit = false;
-    // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface), after a visit: coming
-    // out of the pits. A car that never went in (on to the pit exit road from the lap) is off the track there
+    // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface, or the run-off between
+    // it and the lap's edge, its margin), after a visit: coming out of the pits. A car that never went in (on to the pit
+    // exit road from the lap) is off the track there
     let pitRoadOnly = anyGrounded;
-    for (let i = 0; i < 4 && pitRoadOnly; i++) if (W[i].grounded && W[i].ground.surface !== 'pitlane') pitRoadOnly = false;
+    for (let i = 0; i < 4 && pitRoadOnly; i++) {
+      const g = W[i].ground;
+      if (W[i].grounded && g.surface !== 'pitlane' && g.source !== PIT_MARGIN_SOURCE) pitRoadOnly = false;
+    }
     let offTrack = offSurface && !inPitLane && !(this.pitVisit && pitRoadOnly);
     if (this.pitEntryVerdictS > 0) {
       this.pitEntryVerdictS = Math.max(0, this.pitEntryVerdictS - Math.max(0, this.simTimeMs - this.telemetryAtMs) / 1000);

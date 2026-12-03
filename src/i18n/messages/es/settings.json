@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC y ABS totales, línea de carrera, ayuda de dirección",
         "intermediate": "TC y ABS, línea de carrera",
-        "sim": "Sin TC, sin ABS, sin línea de carrera"
+        "sim": "Sin línea de carrera; TC y ABS si el coche los lleva"
       }
     },
     "assistPreset": {
       "label": "Control de tracción y ABS",
       "options": {
-        "pro": "Desactivado",
+        "pro": "Los del coche",
         "semi_pro": "TC + ABS",
         "assisted": "Total"
       }

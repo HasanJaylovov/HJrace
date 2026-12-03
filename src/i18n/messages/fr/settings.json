@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC et ABS complets, trajectoire idéale, aide à la direction",
         "intermediate": "TC et ABS, trajectoire idéale",
-        "sim": "Sans TC, sans ABS, sans trajectoire idéale"
+        "sim": "Sans trajectoire idéale ; TC et ABS si la voiture en a"
       }
     },
     "assistPreset": {
       "label": "Antipatinage et ABS",
       "options": {
-        "pro": "Off",
+        "pro": "D’origine",
         "semi_pro": "TC + ABS",
         "assisted": "Complet"
       }

@@ -133,6 +133,7 @@
     "physics": "Física {version}",
     "physicsNew": "Física {version} (nueva)",
     "physicsOlderLaps": "Física {version} · Vueltas anteriores",
+    "oldTrackLimits": "Límites de pista anteriores",
     "renameUnreachable": "No se pudo conectar con la clasificación en línea. Inténtalo de nuevo en un momento",
     "renameFailed": "No se pudo cambiar el nombre (HTTP {status})",
     "errors": {

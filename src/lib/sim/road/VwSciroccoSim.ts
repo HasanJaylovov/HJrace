@@ -82,7 +82,8 @@ export const VW_SCIROCCO_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.003 l/s per 1000 rpm flat out, ≈ 0.02 l/s (0.015 kg/s) at 6500 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.003,
-  // Levels index the electronics tables from the most intrusive (12); 6 is the data's ABS and TC 12 %
+  // Levels index the electronics tables from the most intrusive (12); 6 is the data's ABS and TC 12 %. No TC or ABS on
+  // Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },

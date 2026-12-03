@@ -55,6 +55,8 @@ export function startCar(make: MakeCar, vMs: number): SimulatorCar {
   const anyCar = car as unknown as { setAssistPreset?: (p: string) => void };
   if (anyCar.setAssistPreset) anyCar.setAssistPreset('pro');
   else car.assistPreset = 'pro';
+  // Pro keeps a car's own ABS and TC: off too
+  car.setLiveTuner?.({ absLevel: 0, tcLevel: 0 });
   car.teleportToDistance(1500, vMs, 0);
   return car;
 }

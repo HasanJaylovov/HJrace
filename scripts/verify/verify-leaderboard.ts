@@ -302,6 +302,13 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
   } finally {
     delete RESETS[TRACK];
   }
+  // Barbagallo's new track limits on Novus Corner's exit (1 Dec 2026) start with the Physics V3 boards: no restart of
+  // its own, like every circuit at the V3 reset
+  check(
+    'circuits: Barbagallo has no restart of its own under Physics V3',
+    circuitRevision('barbagallo') === 0 && VEHICLE_MODEL_IDS.every((v) => lapPhysicsVersion(v, 'barbagallo') === carPhysicsVersion(v)),
+    `p${lapPhysicsVersion('amg-gt3', 'barbagallo')}`
+  );
 }
 {
   // A lap posts itself when it beats this browser's lap on its online board, not its local personal best: a best set

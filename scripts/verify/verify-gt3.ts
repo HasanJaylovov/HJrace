@@ -151,6 +151,8 @@ console.log('\n== Driver aids through the adapter (semi_pro vs pro)');
   const launch = (preset: 'pro' | 'semi_pro') => {
     const sim = createAmgGt3Sim(wide);
     sim.assistPreset = preset;
+    // Without TC: Pro starts on the car's own TC, switched off here as a driver can
+    if (preset === 'pro') sim.setLiveTuner({ tcLevel: 0 });
     sim.teleportToDistance(1000, 3);
     let maxSr = 0;
     let t100 = NaN;
@@ -170,6 +172,8 @@ console.log('\n== Driver aids through the adapter (semi_pro vs pro)');
   const stop = (preset: 'pro' | 'semi_pro') => {
     const sim = createAmgGt3Sim(wide);
     sim.assistPreset = preset;
+    // Without ABS: Pro starts on the car's own ABS, switched off here as a driver can
+    if (preset === 'pro') sim.setLiveTuner({ absLevel: 0 });
     sim.teleportToDistance(1000, 220 / 3.6);
     let lock = 0;
     let s0 = sim.sMeters;
@@ -183,13 +187,14 @@ console.log('\n== Driver aids through the adapter (semi_pro vs pro)');
   const locked = stop('pro');
   check('ABS keeps the wheels turning on a stamp', abs.lock < 0.3 && abs.dist < locked.dist + 2, `max lock ${fmt(abs.lock, 2)} with ABS (${fmt(abs.dist, 0)} m), ${fmt(locked.lock, 2)} without (${fmt(locked.dist, 0)} m)`);
 
-  // The presets are the GT3's own switch positions, from its profile (an F1 car's semi-pro is TC 5 / ABS 5)
+  // The presets are the GT3's own switch positions, from its profile (an F1 car's semi-pro is TC 5 / ABS 5). Pro keeps the
+  // car's ABS, on the reference telemetry's map 3, and its TC at the default positions
   const dials = createAmgGt3Sim(wide);
   const pos = (['pro', 'semi_pro', 'assisted'] as const).map((p) => {
     dials.assistPreset = p;
     return `${dials.tcLevel}/${dials.tc2Level}/${dials.absLevel}`;
   });
-  check('Presets: TC/TC2/ABS 0/5/0, 10/6/9, 12/9/11', pos.join(', ') === '0/5/0, 10/6/9, 12/9/11', pos.join(', '));
+  check('Presets: TC/TC2/ABS 10/6/3, 10/6/9, 12/9/11', pos.join(', ') === '10/6/3, 10/6/9, 12/9/11', pos.join(', '));
 
   // A constant 0.036 kg/s flat out, from the profile
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
@@ -241,6 +246,7 @@ console.log("\n== The GT3's own handling, not the F1's");
   const cornerAt = (preset: 'pro' | 'semi_pro', kmh: number, steer: number) => {
     const sim = createAmgGt3Sim(wide);
     sim.assistPreset = preset;
+    if (preset === 'pro') sim.setLiveTuner({ tcLevel: 0 });
     sim.resetToStartGrid(false);
     sim.teleportToDistance(100, kmh / 3.6, 0);
     let thr = 0.3;

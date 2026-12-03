@@ -133,6 +133,7 @@
     "physics": "Physics {version}",
     "physicsNew": "Physics {version} (New)",
     "physicsOlderLaps": "Physics {version} · Older laps",
+    "oldTrackLimits": "Old track limits",
     "renameUnreachable": "Couldn't reach the online board. Try again in a moment",
     "renameFailed": "The name could not be changed (HTTP {status})",
     "errors": {

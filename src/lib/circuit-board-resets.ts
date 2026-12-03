@@ -10,11 +10,15 @@
  * removed or edited once it has shipped, or the boards it closed can't be found again. Pure data: the Worker imports
  * this file.
  */
+import type { MessageKey } from "@/i18n/types";
+
 export interface CircuitBoardReset {
   /** The PHYSICS_VERSION the restart was made under */
   physics: number;
   /** What the picker calls the board it closed: a few words, "Old kerbs" */
   oldBoard: string;
+  /** The same words in the player's language (a message), where there is one */
+  oldBoardMessage?: MessageKey;
   /** What changed, for the record */
   why: string;
 }

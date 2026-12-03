@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC e ABS totais, linha ideal, assistência de direção",
         "intermediate": "TC e ABS, linha ideal",
-        "sim": "Sem TC, sem ABS, sem linha ideal"
+        "sim": "Sem linha ideal; TC e ABS se o carro tiver"
       }
     },
     "assistPreset": {
       "label": "Controle de tração e ABS",
       "options": {
-        "pro": "Desl.",
+        "pro": "Do carro",
         "semi_pro": "TC + ABS",
         "assisted": "Total"
       }

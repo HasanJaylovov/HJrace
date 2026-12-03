@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC & ABS tối đa, đường chạy lý tưởng, hỗ trợ đánh lái",
         "intermediate": "TC & ABS, đường chạy lý tưởng",
-        "sim": "Không TC, không ABS, không đường chạy lý tưởng"
+        "sim": "Không đường chạy lý tưởng; TC và ABS nếu xe có"
       }
     },
     "assistPreset": {
       "label": "Kiểm soát lực kéo & ABS",
       "options": {
-        "pro": "Tắt",
+        "pro": "Theo xe",
         "semi_pro": "TC + ABS",
         "assisted": "Đầy đủ"
       }

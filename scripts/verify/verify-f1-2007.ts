@@ -19,8 +19,8 @@
  */
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
-import { createF12007Sim } from '../../src/lib/sim/f1-2007/F12007Sim';
+import { F12007_CONFIG, F12007_ELECTRONICS } from '../../src/lib/sim/f1-2007/F12007Config';
+import { F12007_SIM_PROFILE, createF12007Sim } from '../../src/lib/sim/f1-2007/F12007Sim';
 import { compoundData, type CarPhysicsConfig } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { carTyreCompounds, switchedCarCompound } from '../../src/lib/cars/vehicle-models';
@@ -268,6 +268,14 @@ console.log('\n== Bodies and livery files');
       missing.length ? `missing ${missing.slice(0, 3).join(', ')}` : `${F1_2007_SKINS.reduce((n, s) => n + (s.files ?? []).length, 0)} files`,
     );
   }
+}
+
+console.log('\n== Driver aids');
+{
+  // The 2007 cars raced on traction control, without ABS: Pro (no driver aids) starts on the data's 8 % TC, no ABS
+  const pro = F12007_SIM_PROFILE.assistDials.pro;
+  check('Pro starts on the car\'s own TC (the data\'s 8 %), no ABS', F12007_ELECTRONICS.tcLevels[12 - pro.tcLevel] === F12007_ELECTRONICS.tcDefault && pro.absLevel === 0,
+    `TC ${pro.tcLevel}, ABS ${pro.absLevel}`);
 }
 
 console.log('\n== Launch and straight line through the adapter');

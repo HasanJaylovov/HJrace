@@ -1324,6 +1324,9 @@ export class AiOpponentField implements AiRace {
     for (const [i, d] of drivers.entries()) {
       const sim = options.peers?.[i] ?? (player.createAiPeerCar ? player.createAiPeerCar() : new F1Physics2026(track));
       sim.assistPreset = 'pro';
+      // Pro starts a car on its own ABS and TC, a player's dials: the field drives its rejoins (`out.inputs`) without
+      // them, as ever
+      sim.setLiveTuner?.({ absLevel: 0, tcLevel: 0 });
       sim.aiAutopilot = true;
       // The field rejoins its own cars after a spin, by driving, not by the car's own teleport
       sim.aiSelfRecovery = false;

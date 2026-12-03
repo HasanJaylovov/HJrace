@@ -28,6 +28,11 @@
  *   wide, but its physics road is a 10.5 m band round the lap, past the cones on every corner and over grass islands
  *   on some. The track is the lane between the cones, out to their outer edges (cone-lanes.ts); the old band past
  *   them, the open pads, the other lanes and the grass islands are off it.
+ * - Barbagallo and Dunsfold: where the lap's track data reaches past the road the circuit draws (drawn-road-edges.ts,
+ *   the edge the AI keeps to), the physics followed the track data. Past the drawn edge is off the track: the side
+ *   lane past the raised divider on Barbagallo's Novus Corner exit (run-off; the divider a sausage), the grass beside
+ *   Dunsfold's runway from Bentley to Bacharach, beside the taxiway into Bentley and in the corner of Bacharach's exit
+ *   (grass).
  *
  * Each rule takes the circuit's physics faces lying under the drawn meshes of its materials, where it applies, and
  * moves them to a `Track_Surface_<Kind>` node at their own heights: the ground the car drives on is unchanged, only
@@ -37,6 +42,7 @@
 import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import { SPIELBERG_INNER_CONE_LANE } from "./cone-lanes";
+import { DRAWN_ROAD_EDGES, drawnRoadRangeAt } from "./drawn-road-edges";
 import { GOODWOOD_MARKED_AREAS, NORISRING_MARKED_AREAS, type MarkedArea } from "./marked-areas";
 import { isTrackSurfaceKind, type SurfaceTable, type TrackSurfaceKind } from "./track-surfaces";
 
@@ -53,13 +59,16 @@ export interface DrawnSurfaceRule {
   /**
    * Where it applies: lap stretches [from, to] (m) on a side (-1 left, +1 right); lap bands [from, to, side, near,
    * far], a stretch's side from `near` to `far` m off the centre line; areas, world outlines (x, z pairs) less any
-   * `except` outline over them; or anywhere between the lap's barriers (each side's barrier distance at that point of
-   * the lap, `wallLeftM` / `wallRightM`)
+   * `except` outline over them; past the drawn road's edge where the lap's track data reaches past it
+   * (`pastDrawnEdge`: each of the circuit's stretches in drawn-road-edges.ts, on its side, from the drawn edge out to
+   * `beyondM` past the track data's width, wherever the edge lies inside that width); or anywhere between the lap's
+   * barriers (each side's barrier distance at that point of the lap, `wallLeftM` / `wallRightM`)
    */
   within:
     | { stretches: readonly (readonly [number, number, -1 | 1])[] }
     | { bands: readonly (readonly [number, number, -1 | 1, number, number])[] }
     | { areas: readonly (readonly number[])[]; except?: readonly (readonly number[])[] }
+    | { pastDrawnEdge: { beyondM: number } }
     | "barriers";
   /**
    * Also lays the rule's surface over the road collider (`Track_Collider_Road`) where it applies, as a copy of its
@@ -242,6 +251,45 @@ export const DRAWN_SURFACE_RULES: Readonly<Record<string, readonly DrawnSurfaceR
     "the lane between the cones",
     "past the cones: the old band round the lap, the open pads, the other lanes and the grass islands",
   ),
+  // Barbagallo: on Novus Corner's exit (s 2215-2280) a raised red and white divider (16 cm, 2 m wide, its inner edge
+  // 2.3-3.4 m left of the centreline) parts the circuit from a side lane, but the converted physics is road through
+  // both: cars went round the divider's far side on track. The divider is a sausage and everything past its inner edge
+  // (the drawn road's edge there, drawn-road-edges.ts) is run-off: the side lane, and no strip of road between the
+  // divider and the lane for a wheel to keep the car on the track (where the two overlap, the raised sausage is the
+  // ground)
+  barbagallo: [
+    {
+      materials: ["NewKerb"],
+      surface: "sausage",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { stretches: [[2212, 2284, -1]] },
+      note: "the raised divider on Novus Corner's exit",
+    },
+    {
+      materials: null,
+      surface: "runoff",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { pastDrawnEdge: { beyondM: 3 } },
+      note: "the side lane past the divider on Novus Corner's exit",
+    },
+  ],
+  // Dunsfold: on the runway from Bentley to Bacharach (s 2318-2620) the track data runs off the runway onto the grass
+  // beside it, its width up to 12 m past the runway's edge, and the converted physics called that grass road; so does
+  // its width past the taxiway's edge into Bentley (s 2040-2140, up to 5 m, on the left) and in the corner of
+  // Bacharach's exit (s 2702-2716, up to 1.4 m, on the right). Past the drawn edge (drawn-road-edges.ts) it is grass, off
+  // the track, as it is at the airfield
+  dunsfold: [
+    {
+      materials: null,
+      surface: "grass",
+      from: ON_TRACK,
+      overRoadCollider: true,
+      within: { pastDrawnEdge: { beyondM: 3 } },
+      note: "the grass past the runway's and taxiways' drawn edges (Bentley to Bacharach, the taxiway into Bentley, Bacharach's exit)",
+    },
+  ],
   // Las Vegas Strip Circuit: fast_lane.ai ran narrower than the concrete walls on four walled straights (T12 Treasure
   // Island, the Strip, and Harmon Ave before pit entry); keep the asphalt between the walls legal without touching
   // corner kerbs, escape roads, or pit entry (s = 5788). Behind the T5 and T14 (HUD T10) apex kerbs, the wide
@@ -295,6 +343,8 @@ const UNDER_DRAWN_M = 1;
 const COVER_M = 0.3;
 /** Faces across the drawn edge are quartered until their longest side is under this (m) */
 const PIECE_M = 0.25;
+/** A drawn edge this far (m) or more inside the track data's width is past it (the edge is measured a decimetre at a time) */
+const EDGE_INSIDE_M = 0.05;
 const CELL_M = 4;
 
 /** A mesh's drawn material name: the material itself in the game, the name the Node loader keeps in scripts */
@@ -654,13 +704,17 @@ export function applyDrawnSurfaceRules(
     const bands = !barriers && "bands" in within ? within.bands : null;
     const areas = !barriers && "areas" in within ? within.areas.map(areaMask) : null;
     const except = !barriers && "areas" in within ? (within.except ?? []).map(areaMask) : [];
+    const pastEdge = !barriers && "pastDrawnEdge" in within ? within.pastDrawnEdge : null;
+    const edgeStretches = pastEdge ? (DRAWN_ROAD_EDGES[track.id ?? ""] ?? []) : [];
+    const beyondM = pastEdge?.beyondM ?? 0;
     const lapLen = (s0: number, s1: number) => (((s1 - s0) % track.totalLengthM) + track.totalLengthM) % track.totalLengthM;
 
     // Where the rule applies: within its stretches (judged once per drawn face, by its middle), or within its bands,
-    // its areas or between the barriers (judged per point, from a strip of the lap or the areas' grids)
+    // past the drawn edge, in its areas or between the barriers (judged per point, from a strip of the lap or the
+    // areas' grids)
     const stretchBoxes = areas
       ? areas.map(maskBox)
-      : (stretches ?? bands ?? []).map(([s0, s1]) => {
+      : (stretches ?? bands ?? edgeStretches.map((st) => [st.from, st.to] as const)).map(([s0, s1]) => {
           const bx = new THREE.Box3();
           for (let d = 0; d <= lapLen(s0, s1); d += 5) bx.expandByPoint(track.getSampleAtDistance(s0 + d).position);
           return bx.expandByScalar(40);
@@ -685,6 +739,29 @@ export function applyDrawnSurfaceRules(
         const q = track.getSampleAtDistance(s0 + Math.min(k, len));
         const bl = Math.hypot(q.binormal.x, q.binormal.z) || 1;
         const bx = (side * q.binormal.x) / bl, bz = (side * q.binormal.z) / bl;
+        const e = [q.position.x + bx * near, q.position.z + bz * near, q.position.x + bx * far, q.position.z + bz * far];
+        if (prev) strip.push(prev[0], prev[1], prev[2], prev[3], e[2], e[3], prev[0], prev[1], e[2], e[3], e[0], e[1]);
+        prev = e;
+      }
+    }
+    // Past the drawn edge: each stretch's side from the edge (m off the centre line on that side, less than zero where
+    // the edge lies across it) out to `beyondM` past the track data's width, a metre at a time; none where the edge is
+    // the width's own (the stretch's taper, which eases the AI's edge in, is no part of it)
+    for (const st of edgeStretches) {
+      let prev: number[] | null = null;
+      for (let d = 0; d <= st.to - st.from + 1e-9; d += 1) {
+        const s = Math.min(st.from + d, st.to);
+        const q = track.getSampleAtDistance(s);
+        const half = q.width / 2;
+        const range = drawnRoadRangeAt(track.id, s, track.totalLengthM, half);
+        const near = range ? (st.side > 0 ? range[1] : -range[0]) : half;
+        if (!(near < half - EDGE_INSIDE_M)) {
+          prev = null;
+          continue;
+        }
+        const far = half + beyondM;
+        const bl = Math.hypot(q.binormal.x, q.binormal.z) || 1;
+        const bx = (st.side * q.binormal.x) / bl, bz = (st.side * q.binormal.z) / bl;
         const e = [q.position.x + bx * near, q.position.z + bz * near, q.position.x + bx * far, q.position.z + bz * far];
         if (prev) strip.push(prev[0], prev[1], prev[2], prev[3], e[2], e[3], prev[0], prev[1], e[2], e[3], e[0], e[1]);
         prev = e;

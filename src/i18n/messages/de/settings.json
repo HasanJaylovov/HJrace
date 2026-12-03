@@ -95,13 +95,13 @@
       "details": {
         "beginner": "Volle TC & volles ABS, Ideallinie, Lenkhilfe",
         "intermediate": "TC & ABS, Ideallinie",
-        "sim": "Keine TC, kein ABS, keine Ideallinie"
+        "sim": "Keine Ideallinie; TC und ABS wo verbaut"
       }
     },
     "assistPreset": {
       "label": "Traktionskontrolle & ABS",
       "options": {
-        "pro": "Aus",
+        "pro": "Wie verbaut",
         "semi_pro": "TC + ABS",
         "assisted": "Voll"
       }

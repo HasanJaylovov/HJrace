@@ -112,6 +112,9 @@ console.log('\n== What the regulations fix');
   // The real car has none (Art. 11.5.1); the game gives it ABS on TC + ABS and Full as every car, none on Off
   check('ABS on semi-pro and Assisted, none on pro', LC_LMDH_SIM_PROFILE.absAllowed !== false && dials.pro.absLevel === 0 && dials.semi_pro.absLevel > 0 && dials.assisted.absLevel > 0,
     `ABS ${dials.pro.absLevel} / ${dials.semi_pro.absLevel} / ${dials.assisted.absLevel}`);
+  // The class races on its traction control (Art. 9.3): Pro starts on the dry baseline, as semi-pro does
+  const proTc = `${dials.pro.tcLevel} / ${dials.pro.tc2Level} / ${dials.pro.tcSlipAngleLevel}`;
+  check('Pro starts on the class\'s dry TC baseline, 10 / 7 / 10', proTc === '10 / 7 / 10', `slip / cut / slip angle ${proTc}`);
   const car = makeCar();
   check('The engine drives the rear wheels', car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
 }
@@ -699,6 +702,8 @@ console.log('\n== Traction control through the adapter');
   const exit = (tcOn: boolean) => {
     const sim = createLcLmdhSim(pad, null, LC_LMDH_SIM_PROFILE);
     sim.assistPreset = tcOn ? 'semi_pro' : 'pro';
+    // Pro starts on the car's own TC: off here, as a driver can switch it
+    if (!tcOn) sim.setLiveTuner({ tcLevel: 0 });
     sim.setWeatherSample(damp);
     sim.teleportToDistance(1000, 80 / 3.6);
     let sum = 0;
@@ -713,7 +718,8 @@ console.log('\n== Traction control through the adapter');
   };
   const tc = exit(true);
   const raw = exit(false);
-  // The semi-pro preset's TC (pro runs none): its 6 % target in the two seconds it works on a damp road
+  // The semi-pro preset's TC (Pro starts on it too, switched off on the other side): its 6 % target in the two seconds it
+  // works on a damp road
   check('The car\'s own TC holds rear wheelspin on a damp road', tc < 0.15 && tc < raw * 0.6, `mean rear slip ${fmt(tc, 2)} with TC, ${fmt(raw, 2)} with it off`);
 }
 

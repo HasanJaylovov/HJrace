@@ -133,6 +133,7 @@
     "physics": "物理 {version}",
     "physicsNew": "物理 {version}（新）",
     "physicsOlderLaps": "物理 {version} · 较旧的单圈",
+    "oldTrackLimits": "旧赛道边界",
     "renameUnreachable": "无法连接至线上圈速榜，请稍后再试",
     "renameFailed": "无法变更名称（HTTP {status}）",
     "errors": {

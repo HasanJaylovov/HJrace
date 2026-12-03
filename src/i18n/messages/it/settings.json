@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC e ABS al massimo, traiettoria ideale, assistenza sterzo",
         "intermediate": "TC e ABS, traiettoria ideale",
-        "sim": "Niente TC, niente ABS, niente traiettoria ideale"
+        "sim": "Niente traiettoria ideale; TC e ABS se l’auto li ha"
       }
     },
     "assistPreset": {
       "label": "Controllo di trazione e ABS",
       "options": {
-        "pro": "Off",
+        "pro": "Di serie",
         "semi_pro": "TC + ABS",
         "assisted": "Massimi"
       }

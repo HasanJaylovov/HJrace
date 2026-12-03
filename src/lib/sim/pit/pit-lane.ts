@@ -10,7 +10,8 @@
  *
  * A car joins the pit lane only off the racing surface (a car on the road is on the track, however close the lane runs),
  * within the corridor of the lane between its leave and rejoin points, and stays in it until it is plainly on the road
- * (`STAY_OFF_ROAD_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
+ * (`STAY_OFF_ROAD_M`), or past the pit exit line off its exit road (`EXIT_ROAD_KEEP_M`), or out past its garages
+ * (`STAY_PAST_BOX_M`): a lane that runs along the road's edge (Sachsenring's, past its boxes) keeps the car in it. There
  * its lap position is the lane's own (`trackSAt`): monotonic along the lane, so a lane that skips a corner neither jumps
  * the lap clock nor reads as a cut.
  *
@@ -87,6 +88,11 @@ const END_SLACK_M = 25;
 /** A car joins the lane this far past the road's edge (m, its centre), and leaves it this far inside the edge */
 const JOIN_OFF_ROAD_M = 0.5;
 const STAY_OFF_ROAD_M = -1;
+/** ... except on the exit road, past the pit exit line, where it stays in the lane within this far of its line (m) */
+const EXIT_ROAD_KEEP_M = 3;
+/** A lane rejoins the road where it is no more than this past its edge, up to this far past where it first met it (m) */
+const EXIT_MERGE_PAST_M = 0.5;
+const EXIT_ALONG_MAX_M = 120;
 /** The speed-limit zone starts this far into the lane and ends this far before its end (m), without data of its own */
 const LIMIT_INSET_M = 15;
 /** Default pit lane speed limit (km/h) */
@@ -101,6 +107,12 @@ const MAX_RATE = 3;
 const LIMIT_LINE_MAX_DIST_M = 25;
 /** Clear lane kept between the zone ends and the first and last boxes (m) */
 const BOX_MARGIN_M = 30;
+/**
+ * A car in the lane stays in it out to this far past its furthest box (m): the garages' walls stand 3.5-4.1 m past the
+ * boxes (Grobnik's at 8.5-9.3 m, its boxes at 4.2-5.2 m), and a car brushing them was out of the lane at 7.7 m (its
+ * limiter off, and off the track) while still in the pits
+ */
+const STAY_PAST_BOX_M = 6;
 
 /**
  * Circuits whose legacy v1 `track_data.json` carries no real `boxes` array and whose painted pit-box strip lies
@@ -129,9 +141,27 @@ const WATKINS_GLEN_BOX_STRIP: PitBoxStripOverride = {
   ],
 };
 
+/**
+ * Okayama's garages: their apron (the drawn `14 - Default` strip) starts 6.5 m right of the lane's centreline, the
+ * garage doors' wall stands at 8.75 m, and it runs along lane 444..697 m (Okayama), 456..708 m (the drift layout's
+ * lane) and 440..691 m (Piper's); the boxes stand on it, 4 m in from its ends. Laid out by default, 3.2 m off the
+ * centreline, they stood halfway between the fast lane and the garages
+ */
+const okayamaBoxStrip = (startM: number, endM: number): PitBoxStripOverride => ({
+  startM: startM + 4,
+  endM: endM - 4,
+  offsetKnots: [
+    [startM, 7.4],
+    [endM, 7.4],
+  ],
+});
+
 const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
   watkins_glen: WATKINS_GLEN_BOX_STRIP,
   watkins_glen_short: WATKINS_GLEN_BOX_STRIP,
+  okayama: okayamaBoxStrip(444, 697),
+  okayama_drift: okayamaBoxStrip(456, 708),
+  okayama_piper: okayamaBoxStrip(440, 691),
 };
 
 /**
@@ -149,17 +179,21 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  *   there today (F1 80 at Istanbul, Las Vegas and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at
  *   Oschersleben; SRO 50 at Chang; IMSA 60 at VIR, Watkins Glen and Road America; WEC 60 at Le Mans; the clubs' 40 at
  *   Willow Springs), and 60 where there is none (a closed or private venue).
+ * - `fromEntryRoad`: the limit starts where the lane leaves the road (the generic zone's start), not at `start`, and
+ *   still ends at `end`. Chang's and Okayama's entry lines lie 280-350 m down their entry roads, and a car ran that far
+ *   into the pits with no limiter. The boxes still stand between `start` and `end`.
  */
 export interface PitLimitLines {
   readonly kmh: number;
   readonly start?: readonly [number, number];
   readonly end?: readonly [number, number];
+  readonly fromEntryRoad?: boolean;
 }
 
 export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   barbagallo: { kmh: 40, start: [-358.9, 101.7], end: [-351.9, -128.1] },
   bridgehampton: { kmh: 60, start: [318, 181.1], end: [134.3, 335.1] },
-  chang: { kmh: 50, start: [-615.1, 150], end: [-421.1, -211.9] },
+  chang: { kmh: 50, start: [-615.1, 150], end: [-421.1, -211.9], fromEntryRoad: true },
   grobnik: { kmh: 80, start: [201.7, -22.6], end: [-134.2, 15.5] },
   istanbul_park: { kmh: 80, start: [-437.4, 598.5], end: [-40.9, 507] },
   jeddah: { kmh: 80, start: [160.7, 833.6], end: [21.1, 423.2] },
@@ -167,9 +201,9 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   le_mans_82: { kmh: 60, start: [-1364.2, -1299.6], end: [-1356.3, -1722.5] },
   monaco: { kmh: 60, start: [-204.9, 470.5], end: [-332.9, 201.4] },
   norisring: { kmh: 40, start: [-334.4, 64.8], end: [82, 72.4] },
-  okayama: { kmh: 80, start: [441.8, 206.5], end: [136.7, 230.8] },
-  okayama_drift: { kmh: 80, start: [203.3, 82], end: [-101.8, 106.3] },
-  okayama_piper: { kmh: 80, start: [203.2, 81.9], end: [-101.9, 106.2] },
+  okayama: { kmh: 80, start: [441.8, 206.5], end: [136.7, 230.8], fromEntryRoad: true },
+  okayama_drift: { kmh: 80, start: [203.3, 82], end: [-101.8, 106.3], fromEntryRoad: true },
+  okayama_piper: { kmh: 80, start: [203.2, 81.9], end: [-101.9, 106.2], fromEntryRoad: true },
   oschersleben: { kmh: 50, start: [-299.1, -63.5], end: [25.9, -64.5] },
   qiddiya: { kmh: 80, start: [-161.7, -57.5], end: [469.2, 127.6] },
   riverside: { kmh: 60, start: [-325, 471.4], end: [-262.5, 176.3] },
@@ -229,6 +263,8 @@ export class PitLaneModel {
   readonly boxes: readonly PitBox[];
   /** Half-width of the corridor a car is in the lane within (m) */
   readonly corridorM: number;
+  /** ... and stays in it within, once in: out to the garages' walls (`STAY_PAST_BOX_M`) */
+  readonly stayCorridorM: number;
   /** Lap positions (wrapped) where the lane leaves the road and where it rejoins it */
   readonly leaveTrackS: number;
   readonly rejoinTrackS: number;
@@ -272,6 +308,7 @@ export class PitLaneModel {
     this.trackLen = args.trackLen;
     const maxBox = args.boxes.reduce((m, b) => Math.max(m, Math.abs(b.offsetM)), 0);
     this.corridorM = Math.max(5, maxBox + 2.5);
+    this.stayCorridorM = Math.max(this.corridorM, maxBox + STAY_PAST_BOX_M);
     this.leaveTrackS = this.trackSAt(args.leaveM);
     this.rejoinTrackS = this.trackSAt(args.rejoinM);
   }
@@ -349,6 +386,17 @@ export class PitLaneModel {
       leaveM = cum[bestA];
       rejoinM = cum[bestB];
     }
+    // A lane that runs on beside the road's edge past where it first meets it rejoins where it is on the road: the
+    // Sachsenring short course's exit road runs 1.4-1.8 m past the lap's edge for 50 m after it (its data has the
+    // full course's merge correction, not its own), and a car leaving by it was out of the lane and off the track there
+    {
+      const iFrom = indexAt(cum, rejoinM);
+      const iMax = indexAt(cum, Math.min(cum[n - 1], rejoinM + EXIT_ALONG_MAX_M));
+      const sideAt = Math.sign(lat[iFrom]);
+      let i = iFrom;
+      while (i < iMax && past[i + 1] > EXIT_MERGE_PAST_M && Math.sign(lat[i + 1]) === sideAt) i++;
+      if (i > iFrom) rejoinM = cum[i];
+    }
     if (rejoinM - leaveM < MIN_LANE_M) return null;
     // The lane has to go the way the lap does: from where it leaves the road it rejoins further round, by less than half
     // a lap (Spielberg's inner loop rejoins behind where it left)
@@ -414,15 +462,18 @@ export class PitLaneModel {
     let limitKmh =
       Number.isFinite(data.limitKmh) && data.limitKmh! >= 30 && data.limitKmh! <= 120 ? data.limitKmh! : PIT_LIMIT_KMH_DEFAULT;
     const shape = { px, py, pz, cum, n };
-    // The circuit's own pit lines and signs, where known: the lines placed on this copy of the lane
+    // The circuit's own pit lines and signs, where known: the lines placed on this copy of the lane. The boxes stand
+    // between the lines, also where the limit starts at the entry road
     const lines = trackId ? PIT_LIMIT_LINES[trackId] : undefined;
+    let boxesFromM = limitStartM;
     if (lines?.start && lines.end) {
       const a = projectPolyline(shape, lines.start[0], lines.start[1], 0, n - 1);
       const b = projectPolyline(shape, lines.end[0], lines.end[1], 0, n - 1);
       const startM = Math.max(leaveM, a.laneM);
       const endM = Math.min(rejoinM, b.laneM);
       if (a.distM < LIMIT_LINE_MAX_DIST_M && b.distM < LIMIT_LINE_MAX_DIST_M && endM - startM >= MIN_LANE_M / 2) {
-        limitStartM = startM;
+        if (!lines.fromEntryRoad) limitStartM = startM;
+        boxesFromM = startM;
         limitEndM = endM;
       }
     }
@@ -433,13 +484,13 @@ export class PitLaneModel {
       for (const b of data.boxes!) {
         if (!Array.isArray(b) || b.length < 4 || !b.every(Number.isFinite)) continue;
         const pr = projectPolyline(shape, b[0], b[2], 0, n - 1);
-        if (pr.laneM < limitStartM || pr.laneM > limitEndM) continue;
+        if (pr.laneM < boxesFromM || pr.laneM > limitEndM) continue;
         boxes.push({ index: 0, x: b[0], y: b[1], z: b[2], yawRad: b[3], laneM: pr.laneM, offsetM: pr.offsetM });
       }
       boxes.sort((a, b) => a.laneM - b.laneM);
     }
     if (boxes.length < 4) {
-      boxes = layOutBoxes(shape, limitStartM, limitEndM, side, pitboxes, trackId ? PIT_BOX_STRIP_OVERRIDES[trackId] : undefined);
+      boxes = layOutBoxes(shape, boxesFromM, limitEndM, side, pitboxes, trackId ? PIT_BOX_STRIP_OVERRIDES[trackId] : undefined);
     }
     boxes.forEach((b, i) => (b.index = i));
     return new PitLaneModel({
@@ -494,11 +545,17 @@ export class PitLaneModel {
    * lane's corridor, or before the leave / past the rejoin point
    */
   locate(x: number, z: number, offRoadM: number, staying = false): PitLaneSpot | null {
-    if (offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M)) return null;
+    const onRoad = offRoadM < (staying ? STAY_OFF_ROAD_M : JOIN_OFF_ROAD_M);
+    if (onRoad && !staying) return null;
     const lo = indexAt(this.cum, Math.max(0, this.leaveM - END_SLACK_M - 60));
     const hi = indexAt(this.cum, Math.min(this.lengthM, this.rejoinM + END_SLACK_M + 60)) + 1;
     const pr = projectPolyline(this, x, z, lo, Math.min(this.n - 1, hi));
-    if (Math.abs(pr.offsetM) > this.corridorM || pr.distM > this.corridorM) return null;
+    // On the road, a car coming out stays in the lane along its exit road up to where it merges, within
+    // `EXIT_ROAD_KEEP_M` of its line: Monaco's and the Sachsenring's exit roads run along the lap's edge for 200 m past
+    // the pit exit line (on its road, by the lap's width, in places), and a car leaving by them was off the track there
+    if (onRoad && !(pr.laneM > this.limitEndM && pr.laneM <= this.rejoinM && Math.abs(pr.offsetM) <= EXIT_ROAD_KEEP_M)) return null;
+    const corridor = staying ? this.stayCorridorM : this.corridorM;
+    if (Math.abs(pr.offsetM) > corridor || pr.distM > corridor) return null;
     if (pr.laneM < this.leaveM - END_SLACK_M || pr.laneM > this.rejoinM + END_SLACK_M) return null;
     return {
       laneM: pr.laneM,

@@ -95,13 +95,13 @@
       "details": {
         "beginner": "完整 TC 與 ABS、行車線、轉向輔助",
         "intermediate": "TC 與 ABS、行車線",
-        "sim": "無 TC、無 ABS、無行車線"
+        "sim": "無行車線；TC 與 ABS 視車輛配備而定"
       }
     },
     "assistPreset": {
       "label": "循跡控制與 ABS",
       "options": {
-        "pro": "關閉",
+        "pro": "原車配備",
         "semi_pro": "TC + ABS",
         "assisted": "全開"
       }

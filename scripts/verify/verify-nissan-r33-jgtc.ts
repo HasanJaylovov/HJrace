@@ -239,6 +239,8 @@ console.log('\n== Braking through the adapter');
   const stop = (preset: 'pro' | 'semi_pro') => {
     const sim = createNissanR33Sim(pad);
     sim.assistPreset = preset;
+    // Without ABS: Pro starts on the car's fitted ABS, switched off here as a driver can
+    if (preset === 'pro') sim.setLiveTuner({ absLevel: 0 });
     sim.teleportToDistance(1000, 200 / 3.6);
     const s0 = sim.sMeters;
     let lock = 0;
@@ -318,8 +320,10 @@ for (const [kmh, lo, hi] of [
 console.log('\n== Driver aids through the adapter');
 {
   const dials = NISSAN_R33_SIM_PROFILE.assistDials;
-  // ABS fitted but off by default, no TC [spec electronics.ini]
-  check('Pro: no ABS, no TC; semi-pro: the ABS at 12 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
+  // ABS fitted but off by default, no TC [spec electronics.ini]: Pro (no driver aids) keeps the fitted ABS, light, on the
+  // data's 14 % position
+  const absAt = (level: number) => NISSAN_R33_SIM_PROFILE.electronics!.absLevels[12 - level];
+  check('Pro: the ABS at 14 %, no TC; semi-pro: the ABS at 12 %; assisted adds a TC', absAt(dials.pro.absLevel) === 0.14 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
     NISSAN_R33_SIM_PROFILE.electronics!.absLevels[12 - dials.semi_pro.absLevel] === 0.12 && dials.assisted.tcLevel > 0, '');
   // On a damp road the slicks spin in first at 55 km/h flat out; the assisted TC holds them above its 50 km/h floor
   const damp = { waterMm: 0.3, wetness: wetnessFromWater(0.3), ambientC: 15, rain: 0.3 };
@@ -346,6 +350,7 @@ console.log('\n== Driver aids through the adapter');
   const lock = (preset: 'pro' | 'semi_pro') => {
     const sim = createNissanR33Sim(pad);
     sim.assistPreset = preset;
+    if (preset === 'pro') sim.setLiveTuner({ absLevel: 0 });
     sim.setWeatherSample(damp);
     sim.teleportToDistance(1000, 120 / 3.6);
     let sum = 0;
@@ -360,7 +365,7 @@ console.log('\n== Driver aids through the adapter');
   };
   const absSlip = lock('semi_pro');
   const rawSlip = lock('pro');
-  check('Semi-pro ABS holds the wheels near 12 % on a damp road where pro locks them', rawSlip > 0.5 && absSlip > 0.08 && absSlip < 0.16,
+  check('Semi-pro ABS holds the wheels near 12 % on a damp road where no ABS locks them', rawSlip > 0.5 && absSlip > 0.08 && absSlip < 0.16,
     `mean worst-wheel slip ${fmt(absSlip, 3)} with ABS, ${fmt(rawSlip, 2)} without`);
 }
 

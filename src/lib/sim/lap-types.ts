@@ -203,7 +203,7 @@ export function boardChoices(trackId: string): BoardChoice[] {
         label: newest
           ? physicsVersionLabel(v.physics)
           : resets[k]?.oldBoard
-            ? `${text("game.board.physics", { version: v.name })} · ${resets[k].oldBoard}`
+            ? `${text("game.board.physics", { version: v.name })} · ${oldBoardWords(resets[k])}`
             : text("game.board.physicsOlderLaps", { version: v.name }),
         current: newest && v.physics === PHYSICS_VERSION,
       });
@@ -211,6 +211,9 @@ export function boardChoices(trackId: string): BoardChoice[] {
   });
   return out;
 }
+
+/** What the picker calls a board a circuit's restart closed, in the player's language where it has the words */
+const oldBoardWords = (r: CircuitBoardReset): string => (r.oldBoardMessage ? text(r.oldBoardMessage) : r.oldBoard);
 
 /** The board picked as `id` on this circuit: one it doesn't have falls back to its version's newest, then the current one */
 export function boardChoiceOf(trackId: string, id: string | null | undefined): BoardChoice {

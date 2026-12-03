@@ -133,6 +133,7 @@
     "physics": "Fizik {version}",
     "physicsNew": "Fizik {version} (yeni)",
     "physicsOlderLaps": "Fizik {version} · Eski turlar",
+    "oldTrackLimits": "Eski pist sınırları",
     "renameUnreachable": "Çevrimiçi tabloya ulaşılamadı. Birazdan tekrar dene",
     "renameFailed": "İsim değiştirilemedi (HTTP {status})",
     "errors": {

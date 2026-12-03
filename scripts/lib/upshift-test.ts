@@ -5,6 +5,12 @@
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { createFlatTestTrack } from './flat-track';
 
+/** The Pro preset with its traction control off: Pro starts a car that has one on it */
+function withoutTc(sim: SimulatorCar): void {
+  sim.assistPreset = 'pro';
+  sim.setLiveTuner?.({ tcLevel: 0 });
+}
+
 export interface UpshiftResult {
   /** The gear left and the gear taken */
   from: number;
@@ -23,7 +29,7 @@ const slip = (sim: SimulatorCar) => Math.max(...sim.telemetry.wheelSlipRatios.ma
 
 export function measureUpshift(make: (track: ReturnType<typeof createFlatTestTrack>) => SimulatorCar, kmh: number, pedal = 0.3): UpshiftResult {
   const sim = make(createFlatTestTrack(60_000, 3000));
-  sim.assistPreset = 'pro';
+  withoutTc(sim);
   sim.autoGearbox = false;
   sim.teleportToDistance(2000, kmh / 3.6);
   for (let t = 0; t < 1.2; t += H) sim.step(H, { throttle: pedal });
@@ -62,7 +68,7 @@ export interface DownshiftResult {
 /** Into `gear` at `kmh`, on the brakes at `brake` of the pedal, one down-shift 0.3 s in */
 export function measureDownshift(make: (track: ReturnType<typeof createFlatTestTrack>) => SimulatorCar, kmh: number, gear: number, brake: number): DownshiftResult {
   const sim = make(createFlatTestTrack(60_000, 3000));
-  sim.assistPreset = 'pro';
+  withoutTc(sim);
   sim.autoGearbox = false;
   sim.teleportToDistance(2000, kmh / 3.6);
   let pressed = -1;
@@ -100,7 +106,7 @@ export function measureDownshift(make: (track: ReturnType<typeof createFlatTestT
  */
 export function downshiftTakenAt(make: (track: ReturnType<typeof createFlatTestTrack>) => SimulatorCar, gear: number, ratios: number[], redlineRpm: number, overRpm: number): boolean {
   const sim = make(createFlatTestTrack(60_000, 3000));
-  sim.assistPreset = 'pro';
+  withoutTc(sim);
   sim.autoGearbox = false;
   sim.teleportToDistance(2000, 30);
   let pressed = -1;
@@ -125,7 +131,7 @@ export function downshiftTakenAt(make: (track: ReturnType<typeof createFlatTestT
  */
 export function downshiftThenThrottle(make: (track: ReturnType<typeof createFlatTestTrack>) => SimulatorCar, kmh: number, gear: number): { pushG: number; flareRpm: number } {
   const sim = make(createFlatTestTrack(60_000, 3000));
-  sim.assistPreset = 'pro';
+  withoutTc(sim);
   sim.autoGearbox = false;
   sim.teleportToDistance(2000, kmh / 3.6);
   let pressed = -1;

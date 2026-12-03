@@ -101,7 +101,8 @@ const COMMON = {
   steerRatio: 14.1,
   // The road cars' line where a circuit has one for it, else the GT3's: grip well short of a GT3's
   racingLine: 'road' as const,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 13 %; TC 6 its 12 %
+  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 13 %; TC 6 its 12 %. No TC
+  // or ABS on Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },

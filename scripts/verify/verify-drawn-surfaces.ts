@@ -18,13 +18,18 @@
  *    is not; past the white line on the pit exit and the gore island, on the anti-cut rumble and on Remus's exit
  *    astroturf it is off; the asphalt out to the white line is on; the pit exit merge is as it was. Its inner skill
  *    course: the lap's centreline is on the track all the way round, the old band past the cones is off it and the
- *    lane out to the cones past the old band on it.
+ *    lane out to the cones past the old band on it. Barbagallo: past the inner edge of the raised divider on Novus
+ *    Corner's exit (the divider a sausage, the side lane run-off) nothing is the track, the circuit's side of it is as it
+ *    was. Dunsfold: past the runway's drawn edge from Bentley to Bacharach (the track data up to 12 m onto the grass),
+ *    the taxiway's into Bentley and in the corner of Bacharach's exit, nothing is the track; the runway, the taxiways and
+ *    the rest of the lap are as they were. A fixture for that rule (`pastDrawnEdge`) in part 1.
  *
  *   npx tsx scripts/verify/verify-drawn-surfaces.ts
  */
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { applyDrawnSurfaceRules, type DrawnSurfaceRule } from '../../src/lib/sim/drawn-surfaces';
+import { DRAWN_ROAD_EDGES, drawnRoadRangeAt, type DrawnRoadEdge } from '../../src/lib/sim/drawn-road-edges';
 import { createGroundHit, TrackColliderQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { DEFAULT_SURFACE_TABLE } from '../../src/lib/sim/track-surfaces';
 import { trackColliders } from '../../src/lib/sim/track-colliders';
@@ -152,6 +157,39 @@ function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.Buffe
   check("over the road collider: run-off within the band, off the track, at the collider's height", off === 'runoff' && !hit.props.validTrack && Math.abs(hit.height) < 1e-3, `${off} ${hit.height}`);
   check('the road collider is left as it is, and road past the band', collider.geometry === colliderGeo && [at(q, 120, 6), at(q, 120, 15), at(q, 160, 10)].every((s) => s === 'road'),
     [at(q, 120, 6), at(q, 120, 15), at(q, 160, 10)].join(' '));
+}
+
+// Past the drawn road's edge (drawn-road-edges.ts), put in for this check: a stretch on the right, s 40-160, whose edge
+// is the track data's own (5 m) to s 78, then 2 m right of the centre line, then 1 m left of it from s 120; a road
+// collider 20 m either side with a road surface 5 m either side and grass past it
+{
+  const ID = 'drawn_edge_fixture';
+  const EDGES = DRAWN_ROAD_EDGES as Record<string, DrawnRoadEdge[]>;
+  EDGES[ID] = [{ from: 40, to: 160, side: 1, taperM: 0, edge: Array.from({ length: 61 }, (_, k) => (k < 20 ? 5 : k < 40 ? 2 : -1)) }];
+  try {
+    const track = { ...createFlatTestTrack(200, 10, 100), id: ID };
+    const root = new THREE.Group();
+    root.add(strip('Track_Collider_Road', -20, 20, { userData: { collider: 'road', hidden: true } }));
+    root.add(strip('Track_Surface_Road', -5, 5, { userData: { surface: 'road', grip: 1, hidden: true } }));
+    const grass = strip('Track_Surface_Grass', 5, 20, { userData: { surface: 'grass', hidden: true } });
+    grass.geometry = mergeTwo(grass.geometry as THREE.BufferGeometry, strip('', -20, -5).geometry as THREE.BufferGeometry);
+    root.add(grass);
+    root.updateMatrixWorld(true);
+    const RULES: DrawnSurfaceRule[] = [
+      { materials: null, surface: 'grass', from: ['road', 'kerb', 'pitlane'], overRoadCollider: true, within: { pastDrawnEdge: { beyondM: 3 } }, note: 'past the edge' },
+    ];
+    const hit = createGroundHit();
+    const at = (q: TrackColliderQuery, s: number, lat: number) => (q.query(-lat, s, 1, hit) ? hit.surface : 'none');
+    const q = TrackColliderQuery.fromTrackRoot(root, DEFAULT_SURFACE_TABLE, { conformSurfaces: true, prepare: (r) => applyDrawnSurfaceRules(r, track, [], RULES) });
+    const past = [at(q, 100, 2.3), at(q, 100, 4.9), at(q, 140, -0.7), at(q, 140, 4)];
+    check('past the drawn edge: the road from the edge out to the track data\'s width is grass, across the centre line too', past.join() === 'grass,grass,grass,grass', past.join(' '));
+    at(q, 100, 3);
+    check('… off the track', !hit.props.validTrack);
+    const kept = [at(q, 100, 1.7), at(q, 100, -4), at(q, 140, -1.3), at(q, 60, 4.5), at(q, 30, 3), at(q, 170, 3)];
+    check('inside the edge, where the edge is the track data\'s own and outside the stretch, the road stays road', kept.every((s) => s === 'road'), kept.join(' '));
+  } finally {
+    delete EDGES[ID];
+  }
 }
 
 // Areas (world outlines, x = -lat, z = s here): grass inside one becomes road; road inside another becomes run-off, except
@@ -292,6 +330,77 @@ if (goodwood) {
     verges.every(([s, l]) => !carOff(goodwood.before, s, l) && carOff(goodwood.after, s, l)), verges.filter(([s, l]) => !carOff(goodwood.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
   check("Goodwood: the asphalt on Molecomb's outside is on the track now (off before), the road's middle stays on it",
     carOff(goodwood.before, 905, 3.75) && !carOff(goodwood.after, 905, 3.75) && !carOff(goodwood.after, 905, 0) && !carOff(goodwood.after, 150, 0));
+}
+
+/** The drawn road's edge at lap distance s on a side (m out on that side: below zero across the centre line) */
+function drawnEdge(id: string, s: number, side: -1 | 1): number {
+  const track = getActiveTrackData(1200);
+  const r = drawnRoadRangeAt(id, s, track.totalLengthM, track.getSampleAtDistance(s).width / 2)!;
+  return side > 0 ? r[1] : -r[0];
+}
+/** Lateral offsets (m, + right) on a side from `from` m out on it to `to` m out, every 0.1 m */
+function across(side: -1 | 1, from: number, to: number): number[] {
+  const out: number[] = [];
+  for (let d = from; d <= to + 1e-9; d += 0.1) out.push(side * d);
+  return out;
+}
+const barbagallo = load('barbagallo');
+if (barbagallo) {
+  // Novus Corner's exit: the raised divider (its inner edge 2.3-3.4 m left of the centre line, 2 m wide) and the side
+  // lane past it
+  const half = (s: number) => getActiveTrackData(1200).getSampleAtDistance(s).width / 2;
+  check("Barbagallo: a car in the side lane past Novus Corner's divider was on the track before", !carOff(barbagallo.before, 2250, -6.5) && !carOff(barbagallo.before, 2230, -5.8));
+  check('and is off it now', carOff(barbagallo.after, 2250, -6.5) && carOff(barbagallo.after, 2230, -5.8));
+  const ground = barbagallo.after;
+  const hit = createGroundHit();
+  const surfaceAt = (s: number, lat: number) => {
+    const q = getActiveTrackData(1200).getSampleAtDistance(s);
+    const b = q.binormal, bl = Math.hypot(b.x, b.z) || 1;
+    return ground.query(q.position.x + (b.x / bl) * lat, q.position.z + (b.z / bl) * lat, q.position.y + 2, hit) ? hit.surface : 'none';
+  };
+  const mid = [2220, 2235, 2250, 2265, 2275].map((s) => surfaceAt(s, -(drawnEdge('barbagallo', s, -1) + 1)));
+  check('Barbagallo: the divider is a sausage', mid.every((m) => m === 'sausage'), mid.join(' '));
+  // Past the divider's inner edge, out to the track data's width, nothing is the track: no strip of road between the
+  // divider and the side lane for a wheel to keep the car on it
+  const strip: string[] = [];
+  for (let s = 2217; s <= 2277; s += 1) for (const l of across(-1, drawnEdge('barbagallo', s, -1) + 0.15, half(s))) if (pointOn(barbagallo.after, s, l)) strip.push(`${s}/${l.toFixed(1)}`);
+  check('Barbagallo: past the divider\'s inner edge nothing is the track', strip.length === 0, strip.slice(0, 12).join(' '));
+  // The circuit's side of the divider is as it was (the divider aside, where it runs on past the drawn edge's stretch)
+  const road: string[] = [];
+  for (let s = 2200; s <= 2300; s += 2) {
+    const from = s >= 2216 && s <= 2278 ? -(drawnEdge('barbagallo', s, -1) - 0.15) : -half(s);
+    for (let l = from; l <= half(s); l += 0.25) {
+      if (pointOn(barbagallo.before, s, l) !== pointOn(barbagallo.after, s, l) && surfaceAt(s, l) !== 'sausage') road.push(`${s}/${l.toFixed(2)}`);
+    }
+  }
+  check("Barbagallo: the circuit's side of the divider, and the exit before and after it, are as they were", road.length === 0, road.slice(0, 12).join(' '));
+  check('Barbagallo: a car beside the divider on the circuit\'s side is on the track', !carOff(barbagallo.after, 2250, -1.5) && !carOff(barbagallo.after, 2230, -1.3));
+}
+const dunsfold = load('dunsfold');
+if (dunsfold) {
+  // The runway from Bentley to Bacharach: the track data's width reaches up to 12 m past the runway's edge, on the right;
+  // on the taxiway into Bentley up to 5 m past its edge, on the left; in the corner of Bacharach's exit 1.4 m, on the right
+  const half = (s: number) => getActiveTrackData(1200).getSampleAtDistance(s).width / 2;
+  check('Dunsfold: a car on the grass beside the runway was on the track before', !carOff(dunsfold.before, 2450, 4) && !carOff(dunsfold.before, 2400, 6) && !carOff(dunsfold.before, 2560, 4));
+  check('and is off it now', carOff(dunsfold.after, 2450, 4) && carOff(dunsfold.after, 2400, 6) && carOff(dunsfold.after, 2560, 4));
+  check('Dunsfold: a car on the grass past the taxiway into Bentley was on the track before', !carOff(dunsfold.before, 2086, -7.5) && !carOff(dunsfold.before, 2066, -7.8));
+  check('and is off it now', carOff(dunsfold.after, 2086, -7.5) && carOff(dunsfold.after, 2066, -7.8));
+  const onGrass: string[] = [];
+  const offRoad: string[] = [];
+  for (const st of DRAWN_ROAD_EDGES.dunsfold) {
+    for (let s = st.from; s <= st.to; s += 2) {
+      const edge = drawnEdge('dunsfold', s, st.side);
+      if (edge >= half(s) - 0.05) continue;
+      for (const l of across(st.side, edge + 0.2, half(s))) if (pointOn(dunsfold.after, s, l)) onGrass.push(`${s}/${l.toFixed(1)}`);
+      for (const l of across(st.side, -half(s), edge - 0.2)) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) offRoad.push(`${s}/${l.toFixed(2)}`);
+    }
+  }
+  check('Dunsfold: past the runway\'s and taxiways\' drawn edges, out to the track data\'s width, nothing is the track', onGrass.length === 0, onGrass.slice(0, 12).join(' '));
+  check('Dunsfold: the runway and taxiways are as they were', offRoad.length === 0, offRoad.slice(0, 12).join(' '));
+  const elsewhere: string[] = [];
+  for (const s of [2000, 2200, 2280, 2300, 2640, 2760, 100, 560, 1520, 1940])
+    for (let l = -half(s); l <= half(s); l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) elsewhere.push(`${s}/${l.toFixed(2)}`);
+  check('Dunsfold: the rest of the lap is as it was', elsewhere.length === 0, elsewhere.slice(0, 12).join(' '));
 }
 
 if (failures.length) {

@@ -73,7 +73,7 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
  *   for that: Chang (the last row is in the final hairpin), the Sachsenring (both layouts), VIR Patriot (both ways),
  *   SPEEDVEGAS, Dunsfold, the Red Bull Ring's inner loop, Las Vegas and Le Mans.
  * Wheel-to-wheel cars first: the GT3s, the prototypes and the cup cars, then the touring and classic racers.
- * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026).
+ * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT3, the AMG and the BMW in turn
@@ -93,7 +93,7 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "norisring", vehicle: "vw-scirocco-gtx", lapS: 70.6 },
   { trackId: "spielberg_south", vehicle: "vw-scirocco-gtx", lapS: 66.7 },
   { trackId: "riverside_short", vehicle: "vw-scirocco-gtx", lapS: 103.9 },
-  { trackId: "barbagallo", vehicle: "liana", lapS: 81.1 },
+  { trackId: "barbagallo", vehicle: "liana", lapS: 82.3 },
   // Touring and GT racers of the 90s
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
   { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 101.7 },

@@ -95,13 +95,13 @@
       "details": {
         "beginner": "TC & ABS penuh, racing line, bantuan kemudi",
         "intermediate": "TC & ABS, racing line",
-        "sim": "Tanpa TC, tanpa ABS, tanpa racing line"
+        "sim": "Tanpa racing line; TC dan ABS jika mobil memilikinya"
       }
     },
     "assistPreset": {
       "label": "Kontrol traksi & ABS",
       "options": {
-        "pro": "Mati",
+        "pro": "Bawaan mobil",
         "semi_pro": "TC + ABS",
         "assisted": "Penuh"
       }

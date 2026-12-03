@@ -95,13 +95,13 @@
       "details": {
         "beginner": "전체 TC 및 ABS, 레이싱 라인, 조향 보조",
         "intermediate": "TC 및 ABS, 레이싱 라인",
-        "sim": "TC 없음, ABS 없음, 레이싱 라인 없음"
+        "sim": "레이싱 라인 없음, TC와 ABS는 장착된 차량만"
       }
     },
     "assistPreset": {
       "label": "트랙션 컨트롤 및 ABS",
       "options": {
-        "pro": "꺼짐",
+        "pro": "차량 사양",
         "semi_pro": "TC + ABS",
         "assisted": "전체"
       }

@@ -890,6 +890,7 @@ export class F1Physics2026 {
 
   set assistPreset(preset: DriverAssistPreset) {
     this._assistPreset = preset;
+    // Pro: no TC or ABS, both banned in F1 (since 2008 and 1994)
     if (preset === 'pro') {
       this.tcLevel = 0;
       this.tc2Level = 6;

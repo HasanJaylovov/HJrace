@@ -15,8 +15,8 @@ import { setActiveTrack, getActiveTrackData, type RawTrackJson } from '../../src
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import { compoundData } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
-import { SUZUKI_LIANA_PROFILE_CAR, createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
+import { SUZUKI_LIANA_CONFIG, SUZUKI_LIANA_ELECTRONICS } from '../../src/lib/sim/road/SuzukiLianaConfig';
+import { SUZUKI_LIANA_PROFILE_CAR, SUZUKI_LIANA_SIM_PROFILE, createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
@@ -292,6 +292,8 @@ console.log('\n== Driver aids through the adapter');
   const stop = (preset: 'pro' | 'semi_pro', onWet = false) => {
     const sim = createSuzukiLianaSim(wide);
     sim.assistPreset = preset;
+    // Without ABS: Pro starts on the car's own ABS, switched off here as a driver can
+    if (preset === 'pro') sim.setLiveTuner({ absLevel: 0 });
     if (onWet) sim.setWeatherSample(wet);
     sim.teleportToDistance(1000, 110 / 3.6);
     let lock = 0;
@@ -311,6 +313,9 @@ console.log('\n== Driver aids through the adapter');
   check('A stamp locks the wheels on standing water, not with ABS', lockedWet.lock > 0.9 && absWet.lock < 0.4 && absWet.dist < lockedWet.dist + 2,
     `max lock ${fmt(absWet.lock, 2)} with ABS (${fmt(absWet.dist, 0)} m), ${fmt(lockedWet.lock, 2)} without (${fmt(lockedWet.dist, 0)} m)`);
   check('Dry stamp: the ABS holds its slip and costs under a tenth of the stop', abs.lock < 0.2 && abs.dist < locked.dist * 1.1, `max lock ${fmt(abs.lock, 2)} with ABS (${fmt(abs.dist, 0)} m), ${fmt(locked.lock, 2)} without (${fmt(locked.dist, 0)} m)`);
+  // The road car comes with ABS: Pro (no driver aids) starts on it, light, at 13 % slip; the semi-pro ABS is the mod's 8 %
+  const proDials = SUZUKI_LIANA_SIM_PROFILE.assistDials.pro;
+  check('Pro keeps the car\'s ABS, light (13 %), and no TC', proDials.tcLevel === 0 && SUZUKI_LIANA_ELECTRONICS.absLevels[12 - proDials.absLevel] === 0.13, `ABS ${proDials.absLevel}, TC ${proDials.tcLevel}`);
 }
 
 console.log('\n== Auto box through wheelspin (open differential)');

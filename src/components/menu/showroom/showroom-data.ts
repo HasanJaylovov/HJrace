@@ -34,7 +34,6 @@ export interface ShowroomProps {
   pb: { lapTimeMs: number; legacyPhysics?: boolean } | null;
   trackName: string;
   onOpenCarBrowser: () => void;
-  onOpenCarSettings: () => void;
   onDrive: () => void;
   onClose: () => void;
   onCamera: (state: ShowroomState | null) => void;

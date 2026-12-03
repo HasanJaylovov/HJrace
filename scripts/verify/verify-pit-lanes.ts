@@ -6,16 +6,24 @@
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
  *     lane leaves that side of the road (the entry);
  *   - the speed-limit zone is the circuit's own (its pit lines, `PIT_LIMIT_LINES`), and every real pit box is in it;
+ *     at Chang and Okayama the limiter is on from the start of the entry road (`LIMIT_FROM_ENTRY_ROAD`) to the exit line;
  *   - a car down the lane 1.5 m either side of its centreline stays in it from where it joins to the pit exit line;
  *   - with the circuit's model on disk: no wall crosses the lane, the boxes and the ground beside the lane end in a wall,
  *     down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in),
  *     the entry and exit roads have no hole where the pit road is missing under the drawn road, and the player's pit
  *     box lies clear of the drawn road;
- *   - on the circuits driven for it (Barbagallo, Chang, Qiddiya, the Red Bull Ring): a car turning in from the pit side of the road is never
- *     off the track before it is in the lane, one coming out of the lane is not off the track on the exit road, and a
- *     car on the exit road that never went in is;
+ *   - on the circuits driven for it (Barbagallo, Chang, Qiddiya, the Red Bull Ring, and Monaco, both Sachsenring layouts
+ *     and Oschersleben, whose exit roads run along the lap's edge): a car turning in from the pit side of the road is
+ *     never off the track before it is in the lane, one coming out of the lane is not off the track on the exit road,
+ *     and a car on the exit road that never went in is;
  *   - the pit limiter comes on at the pit entry line and off at the pit exit line (a manual one too), and arriving
- *     over the limit is a speeding call once it lasts.
+ *     over the limit is a speeding call once it lasts;
+ *   - a car in the lane brushing its garages' walls (past its furthest box) is still in it;
+ *   - with the circuit's model on disk, the pit roads drive as smooth as the circuit's own road: a car driven down the
+ *     lane at 60 km/h, from the road before the entry to the road after the exit, shakes no more on the entry road, the
+ *     lane or the exit road than on its own lap at that speed (`SHAKE_*`), and the ground down them (across a car's
+ *     track) has no step or kink a tyre feels where the pit road meets anything (`KINK_*`); no wall stands unseen on
+ *     the pit road (with the pit road both sides of it at one height and nothing drawn along it).
  * Circuits are read from public/tracks/<id>/track_data.json; a clone has only the RISE layouts, the rest SKIP.
  *
  *   npx tsx scripts/verify/verify-pit-lanes.ts [id ...] [--verbose] [--dir <folder of <id>/track_data.json>]
@@ -33,6 +41,12 @@ import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 
 const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner"]);
+/**
+ * Circuits whose pit limit starts at the start of the entry road (`fromEntryRoad`), not at the entry line 280-350 m
+ * down it: the limiter is on within `ENTRY_ROAD_LIMITER_M` of where the lane leaves the lap's road
+ */
+const LIMIT_FROM_ENTRY_ROAD = new Set(["chang", "okayama", "okayama_drift", "okayama_piper"]);
+const ENTRY_ROAD_LIMITER_M = 20;
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
 const dirAt = args.indexOf("--dir");
@@ -45,8 +59,53 @@ const ids = (only.length ? only : existsSync(dir) ? readdirSync(dir) : [])
 
 /** Holes where the pit road is missing on the entry and exit roads: 1 m cells, at most this many per layout */
 const MAX_ROAD_HOLES = 3;
+/**
+ * Down the speed-limit zone the ground lies within this of the drawn road's height (m): the pit road's heights are
+ * smoothed and meet the ground they hand over to, a few centimetres off the drawn mesh near its edges
+ */
+const DRAWN_HEIGHT_M = 0.08;
 /** Circuits whose pit entry and exit the track-limits drives check, with the lane metre a lap car runs onto the exit road */
-const LIMITS_DRIVES: Record<string, { exitRoadM?: number }> = { barbagallo: {}, chang: {}, qiddiya: {}, spielberg: { exitRoadM: 880 } };
+const LIMITS_DRIVES: Record<string, { exitRoadM?: number }> = {
+  barbagallo: {},
+  chang: {},
+  qiddiya: {},
+  spielberg: { exitRoadM: 880 },
+  // Exit roads that run along the lap's edge for 200 m past the pit exit line
+  monaco: {},
+  sachsenring: {},
+  sachsenring_short: {},
+  oschersleben: {},
+};
+/**
+ * The shake a car feels down the pit roads: its vertical acceleration's standard deviation (g) at 60 km/h on each of
+ * the entry road, the lane and the exit road (where at least `SHAKE_MIN_M` of it is driven) may be the lap's at that
+ * speed times `SHAKE_RATIO`, or the lap's plus `SHAKE_MARGIN_G`, whichever is more. The drawn model's terraces gave
+ * Las Vegas's lane 0.22 g against 0.035 g on its lap
+ */
+const SHAKE_KMH = 60;
+const SHAKE_RATIO = 1.6;
+const SHAKE_MARGIN_G = 0.05;
+const SHAKE_MIN_M = 40;
+/**
+ * The pit roads' ground down the lane (lines `KINK_ACROSS` m either side of it, sampled every 0.1 m): where a sample of
+ * the pit road's own layers, with its neighbours 0.5 m either way on them too, the bend a tyre rolls over at 60 km/h,
+ * v²·h'' (g), is over `KINK_G` at no more than `KINK_SHARE` of them, and nowhere over `KINK_MAX_G` (the drawn model's
+ * terraces: 27 % of Las Vegas's over, 8.7 g at worst; 17.6 g at Grobnik's exit)
+ */
+const KINK_ACROSS = [-1.2, -0.6, 0, 0.6, 1.2];
+const KINK_G = 0.5;
+const KINK_SHARE = 0.004;
+const KINK_MAX_G = 5;
+/**
+ * Where the pit road meets anything else down those lines (one sample on its layers, the next 0.1 m on, not), the step
+ * between them beyond the slope either side: at most `STEP_MAX_M` (Grobnik's exit had a 15 cm one, Istanbul's 27 cm)
+ */
+const STEP_MAX_M = 0.04;
+/**
+ * Walls standing unseen on the pit road: at most this many pieces per layout (the pit ground's edge walls round a hole
+ * in both the drawing and the ground a metre or two across, as at VIR's Patriot course, are 1.2 m pieces)
+ */
+const MAX_UNSEEN_WALLS = 2;
 
 let failures = 0;
 const fail = (id: string, msg: string) => {
@@ -81,10 +140,16 @@ for (const id of ids) {
     const a = lane.nearestLaneM(lines.start[0], lines.start[1]).laneM;
     const b = lane.nearestLaneM(lines.end[0], lines.end[1]).laneM;
     const want = [Math.max(lane.leaveM, a), Math.min(lane.rejoinM, b)];
-    if (Math.abs(lane.limitStartM - want[0]) > 1 || Math.abs(lane.limitEndM - want[1]) > 1) {
+    // A limit from the entry road starts before its line (checked down the lane below)
+    const startOff = !lines.fromEntryRoad && Math.abs(lane.limitStartM - want[0]) > 1;
+    if (startOff || Math.abs(lane.limitEndM - want[1]) > 1) {
       zoneOff = true;
       fail(id, `limit zone ${lane.limitStartM.toFixed(1)}-${lane.limitEndM.toFixed(1)} m, its pit lines are at ${want[0].toFixed(1)}-${want[1].toFixed(1)} m`);
     }
+  }
+  if (LIMIT_FROM_ENTRY_ROAD.has(id) !== Boolean(lines?.fromEntryRoad)) {
+    zoneOff = true;
+    fail(id, `the pit limit ${lines?.fromEntryRoad ? "starts at the entry road" : "starts at the pit entry line"}, not ${LIMIT_FROM_ENTRY_ROAD.has(id) ? "at the entry road" : "at its line"}`);
   }
   if (lines && lane.limitKmh !== lines.kmh) {
     zoneOff = true;
@@ -100,8 +165,11 @@ for (const id of ids) {
     return { off: Math.abs(p.lateralOffset) - p.sample.width / 2, s: p.s };
   };
 
-  // 1. Down the lane
+  // 1. Down the lane, with the player's limiter (pit-stop.ts) fed what the car's physics reports
   const tracker = new PitLaneTracker(lane);
+  const limiter = new PitStopManager(lane, "soft");
+  let limiterOnAt: number | null = null;
+  let limiterOffAt: number | null = null;
   let joinedAt: number | null = null;
   let leftAt: number | null = null;
   let inZoneM = 0;
@@ -116,6 +184,9 @@ for (const id of ids) {
     hint = o.s;
     const spot = tracker.update(pt.x, pt.z, o.off, o.s);
     const s = spot ? spot.trackS : o.s;
+    limiter.update({ dtS: 1 / 60, lane: spot, trackS: s, speedMs: lane.limitKmh / 3.6, damage: 0, punctures: 0, canService: false });
+    if (limiter.limiterOn && limiterOnAt === null) limiterOnAt = m;
+    else if (!limiter.limiterOn && limiterOnAt !== null && limiterOffAt === null) limiterOffAt = m;
     if (spot) {
       if (joinedAt === null) joinedAt = m;
       if (spot.inLimitZone) inZoneM += 1;
@@ -134,6 +205,15 @@ for (const id of ids) {
   if (inZoneM < zoneLen * 0.9) fail(id, `in the limit zone for ${inZoneM} of its ${Math.round(zoneLen)} m`);
   if (back > 0) fail(id, `lap position went back ${back} times down the lane`);
   if (crossings > 1) fail(id, `crossed the line ${crossings} times down the lane`);
+  // From the start of the entry road (where the lane leaves the lap's road) the limiter is on, out to the pit exit line
+  if (LIMIT_FROM_ENTRY_ROAD.has(id)) {
+    const onIn = limiterOnAt === null ? null : limiterOnAt - lane.leaveM;
+    if (onIn === null || onIn > ENTRY_ROAD_LIMITER_M)
+      fail(id, `the pit limiter comes on ${onIn === null ? "nowhere" : `${onIn.toFixed(0)} m`} down the entry road, not within ${ENTRY_ROAD_LIMITER_M} m`);
+    else if (limiterOffAt === null || limiterOffAt < lane.limitEndM)
+      fail(id, `the pit limiter goes off at lane ${limiterOffAt ?? "-"} m, not at the pit exit line (${lane.limitEndM.toFixed(0)} m)`);
+    else if (verbose) console.log(`ok    ${id}: the pit limiter is on from ${onIn.toFixed(0)} m down the entry road to the pit exit line`);
+  }
   // 1 m either side of the centreline (a car not glued to it) the car stays in the lane from where it joins to the exit
   // line, even where the lane runs along the road's edge
   let dropped = "";
@@ -171,6 +251,20 @@ for (const id of ids) {
     if (!spot) unreachable++;
   }
   if (unreachable) fail(id, `${unreachable} of ${lane.boxes.length} pit boxes are outside the lane`);
+  // A car in the lane brushing its garages' walls, 3.5 m past its furthest box toward them, is still in it
+  {
+    let lost = 0;
+    for (const b of lane.boxes) {
+      const t = new PitLaneTracker(lane);
+      const pt = lane.pointAt(b.laneM);
+      const o = b.offsetM + Math.sign(b.offsetM || lane.side) * 3.5;
+      const x = pt.x - pt.tz * o, z = pt.z + pt.tx * o;
+      const ob = offRoadAt(x, z);
+      t.place(b.laneM, b.offsetM);
+      if (!t.update(x, z, ob.off, ob.s)) lost++;
+    }
+    if (lost) fail(id, `a car against the garages' walls is out of the lane at ${lost} of ${lane.boxes.length} boxes`);
+  }
 
   // 2. Running wide, either side
   let strays = 0;
@@ -321,7 +415,7 @@ for (const id of ids) {
             if (offPitAt.length < 4) offPitAt.push(`${m.toFixed(0)} m ${hit.surface}`);
           }
           const d = drawnAt(x, z, hit.height - 0.8, hit.height + 0.6);
-          if (d === d && Math.abs(d - hit.height) > 0.05) {
+          if (d === d && Math.abs(d - hit.height) > DRAWN_HEIGHT_M) {
             offDrawn++;
             if (offDrawnAt.length < 4) offDrawnAt.push(`${m.toFixed(0)} m ${(hit.height - d).toFixed(2)} m`);
           }
@@ -446,6 +540,29 @@ for (const id of ids) {
       else
         console.log(
           `ok    ${id}: into the lane from the pit side and out down the exit road, never off the track${drives.exitRoadM !== undefined ? "; a lap car on the exit road is" : ""}`
+        );
+    }
+
+    // 8. As smooth as the circuit's own road: shake down the lane against the lap's, kinks where the pit road meets
+    // anything, and no wall standing unseen on the pit road
+    if (ground) {
+      const failsBefore = failures;
+      const lapG = lapShake(track, root, SHAKE_KMH);
+      const regions = laneShake(track, root, lane as PitLaneModel, SHAKE_KMH);
+      const allowed = Math.max(lapG * SHAKE_RATIO, lapG + SHAKE_MARGIN_G);
+      const shook = Object.entries(regions).filter(([, r]) => r.m >= SHAKE_MIN_M && r.sd > allowed);
+      if (shook.length)
+        fail(id, `a car down the pit roads at ${SHAKE_KMH} km/h shakes ${shook.map(([k, r]) => `${r.sd.toFixed(3)} g on the ${k}`).join(", ")}, against ${lapG.toFixed(3)} g on its lap (at most ${allowed.toFixed(3)})`);
+      const k = pitRoadKinks(track, ground, lane as PitLaneModel);
+      if (k.n && (k.over > k.n * KINK_SHARE || k.max > KINK_MAX_G))
+        fail(id, `the pit roads bend under a tyre at ${SHAKE_KMH} km/h by over ${KINK_G} g at ${k.over} of ${k.n} points, ${k.max.toFixed(2)} g at worst (${k.at})`);
+      if (k.stepMax > STEP_MAX_M) fail(id, `a ${(k.stepMax * 100).toFixed(1)} cm step where the pit road meets the ground beside it (${k.stepAt})`);
+      const unseen = unseenPitWalls(root, ground, walls, lane as PitLaneModel);
+      if (unseen.length > MAX_UNSEEN_WALLS) fail(id, `${unseen.length} wall(s) stand unseen on the pit road (${unseen.slice(0, 3).join("; ")})`);
+      if (failures > failsBefore) surfaceOff = true;
+      if (verbose)
+        console.log(
+          `ok    ${id}: pit roads at ${SHAKE_KMH} km/h shake ${Object.entries(regions).map(([kk, r]) => `${kk} ${r.sd.toFixed(3)}`).join(", ")} g (lap ${lapG.toFixed(3)}); kinks over ${KINK_G} g ${k.over}/${k.n}, worst ${k.max.toFixed(2)} g (${k.at}); worst step ${(k.stepMax * 100).toFixed(1)} cm (${k.stepAt})`
         );
     }
 
@@ -599,6 +716,226 @@ function drawnFaces(
     }
     return best;
   };
+}
+
+type Track = ReturnType<typeof getActiveTrackData>;
+
+/** A car steered down `pts` (8 m ahead) at `kmh`: its vertical acceleration (g) and lane metre each step after the first 1.5 s */
+function shakeAlong(track: Track, root: THREE.Object3D, pts: { x: number; z: number }[], kmh: number, inLane: boolean, laneM?: (x: number, z: number) => number) {
+  const car = createAmgGt3Sim(track, root);
+  car.autoGearbox = true;
+  const want = kmh / 3.6;
+  const p0 = pts[0];
+  const p1 = pts[Math.min(pts.length - 1, 3)];
+  car.restorePose!({ x: p0.x, z: p0.z, yawRad: Math.atan2(p1.x - p0.x, p1.z - p0.z), speedMs: want, s: track.projectWorldToTrack(p0.x, p0.z).s, pitLane: inLane });
+  const out: { g: number; m: number }[] = [];
+  let idx = 0;
+  for (let step = 0; step < 120 * 240 && idx < pts.length - 2; step++) {
+    const pos = car.worldPosition;
+    while (idx < pts.length - 2 && Math.hypot(pts[idx + 1].x - pos.x, pts[idx + 1].z - pos.z) < Math.hypot(pts[idx].x - pos.x, pts[idx].z - pos.z)) idx++;
+    let j = idx;
+    for (let acc = 0; j < pts.length - 1 && acc < 8; j++) acc += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
+    const q = car.worldQuaternion;
+    const yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+    let err = Math.atan2(pts[j].x - pos.x, pts[j].z - pos.z) - yaw;
+    while (err > Math.PI) err -= 2 * Math.PI;
+    while (err < -Math.PI) err += 2 * Math.PI;
+    const v = car.vxMs;
+    car.step(1 / 120, { throttle: v < want - 0.5 ? 0.5 : 0, brake: v > want + 1 ? 0.5 : 0, analogSteer: Math.max(-1, Math.min(1, -err * 2.2)) });
+    if (step >= 180) out.push({ g: car.telemetry.chassisVerticalG ?? 1, m: laneM ? laneM(pos.x, pos.z) : 0 });
+  }
+  return out;
+}
+
+function sdOf(gs: number[]): number {
+  const mean = gs.reduce((a, b) => a + b, 0) / Math.max(1, gs.length);
+  return Math.sqrt(gs.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, gs.length));
+}
+
+/** The shake (g, standard deviation) of a car on the lap's centre line at `kmh`, 30 s from a third of the way round */
+function lapShake(track: Track, root: THREE.Object3D, kmh: number): number {
+  const L = track.totalLengthM;
+  const pts: { x: number; z: number }[] = [];
+  for (let s = L * 0.37; s < L * 0.37 + (kmh / 3.6) * 32; s += 2) {
+    const smp = track.getSampleAtDistance(s % L);
+    pts.push({ x: smp.position.x, z: smp.position.z });
+  }
+  return sdOf(shakeAlong(track, root, pts, kmh, false).map((f) => f.g));
+}
+
+/** The shake (g) of a car down the lane's centre line at `kmh` on the entry road, the lane and the exit road, and how far each was driven (m) */
+function laneShake(track: Track, root: THREE.Object3D, lane: PitLaneModel, kmh: number): Record<string, { sd: number; m: number }> {
+  const pts: { x: number; z: number }[] = [];
+  for (let m = Math.max(0, lane.leaveM - 25); m <= Math.min(lane.lengthM, lane.rejoinM + 20); m += 2) {
+    const p = lane.pointAt(m);
+    pts.push({ x: p.x, z: p.z });
+  }
+  const log = shakeAlong(track, root, pts, kmh, false, (x, z) => lane.nearestLaneM(x, z).laneM);
+  const by: Record<string, { gs: number[]; lo: number; hi: number }> = {};
+  for (const f of log) {
+    if (f.m < lane.leaveM || f.m > lane.rejoinM) continue;
+    const k = f.m < lane.limitStartM ? "entry road" : f.m > lane.limitEndM ? "exit road" : "lane";
+    const r = (by[k] ??= { gs: [], lo: Infinity, hi: -Infinity });
+    r.gs.push(f.g);
+    r.lo = Math.min(r.lo, f.m);
+    r.hi = Math.max(r.hi, f.m);
+  }
+  return Object.fromEntries(Object.entries(by).map(([k, r]) => [k, { sd: sdOf(r.gs), m: r.hi - r.lo }]));
+}
+
+/**
+ * The bends a tyre rolls over at `SHAKE_KMH` down the pit roads (`KINK_ACROSS`, from 25 m before the lane leaves the
+ * road to 25 m after it rejoins): v²·h'' over 0.5 m either way, at samples where the pit road's own layers are one of
+ * the three and none is the lap's road or a kerb
+ */
+function pitRoadKinks(track: Track, ground: NonNullable<ReturnType<typeof trackColliders>["ground"]>, lane: PitLaneModel) {
+  const hit = createGroundHit();
+  const v2 = (SHAKE_KMH / 3.6) ** 2;
+  let n = 0;
+  let over = 0;
+  let max = 0;
+  let at = "";
+  let stepMax = 0;
+  let stepAt = "";
+  const from = Math.max(0, lane.leaveM - 25);
+  const to = Math.min(lane.lengthM, lane.rejoinM + 25);
+  for (const across of KINK_ACROSS) {
+    const hs: number[] = [];
+    const pit: boolean[] = [];
+    const own: boolean[] = [];
+    let prevY = NaN;
+    let hintS: number | undefined;
+    for (let m = from; m <= to; m += 0.1) {
+      const p = lane.pointAt(m);
+      // Across the lane's direction over 5 m either way: a lane stored as a coarse polyline turns at each point, and a
+      // line beside it would jump across the road's camber there
+      const a = lane.pointAt(m - 5), b = lane.pointAt(m + 5);
+      const dl = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const tx = (b.x - a.x) / dl, tz = (b.z - a.z) / dl;
+      const x = p.x - tz * across, z = p.z + tx * across;
+      if (!ground.query(x, z, Number.isFinite(prevY) ? prevY + 0.5 : p.y + 3, hit)) {
+        hs.push(NaN);
+        pit.push(false);
+        own.push(true);
+        prevY = NaN;
+        continue;
+      }
+      hs.push(hit.height);
+      prevY = hit.height;
+      const lp = track.projectWorldToTrack(x, z, hintS);
+      hintS = lp.s;
+      pit.push(hit.source.startsWith("Track_Surface_Pitlane_"));
+      own.push(hit.surface === "kerb" || hit.surface === "sausage" || (hit.surface === "road" && Math.abs(lp.lateralOffset) < lp.sample.width / 2) || hit.source === "Track_Collider_Road");
+    }
+    for (let i = 5; i + 5 < hs.length; i++) {
+      // The pit road's own surface: all three on its layers
+      if (!pit[i - 5] || !pit[i] || !pit[i + 5]) continue;
+      const d2 = hs[i + 5] - 2 * hs[i] + hs[i - 5];
+      if (!(d2 === d2)) continue;
+      const g = (v2 * Math.abs(d2)) / 0.25 / 9.81;
+      n++;
+      if (g > KINK_G) over++;
+      if (g > max) {
+        max = g;
+        at = `${(from + i * 0.1).toFixed(1)} m, ${across} m across`;
+      }
+    }
+    // Where it meets anything else (not the lap's road or a kerb): the step beyond the slope either side
+    for (let i = 2; i + 2 < hs.length; i++) {
+      if (pit[i] === pit[i + 1] || own[i] || own[i + 1]) continue;
+      if (!(hs[i - 1] === hs[i - 1] && hs[i] === hs[i] && hs[i + 1] === hs[i + 1] && hs[i + 2] === hs[i + 2])) continue;
+      const slope = (hs[i] - hs[i - 1] + (hs[i + 2] - hs[i + 1])) / 2;
+      const step = Math.abs(hs[i + 1] - hs[i] - slope);
+      if (step > stepMax) {
+        stepMax = step;
+        stepAt = `${(from + i * 0.1).toFixed(1)} m, ${across} m across`;
+      }
+    }
+  }
+  return { n, over, max, at, stepMax, stepAt };
+}
+
+/**
+ * Walls (the circuit's own and the pit ground's edges, not its drawn barriers) standing on the pit road with nothing
+ * drawn along them: the pit road (its lane and verge layers) on both sides at one height, 0.6 and 1.5 m out (a wall
+ * closing a hole in it has none past it), the wall reaching from under a car to over it, and no upright face of the
+ * drawn model within 0.3 m of it 0.15-2.5 m over the road
+ */
+function unseenPitWalls(
+  root: THREE.Object3D,
+  ground: NonNullable<ReturnType<typeof trackColliders>["ground"]>,
+  walls: ReturnType<typeof trackColliders>["walls"],
+  lane: PitLaneModel
+): string[] {
+  const segs = walls.segments;
+  const hit = createGroundHit();
+  const other = createGroundHit();
+  const onRoad = (h: typeof hit) => h.source === "Track_Surface_Pitlane_Road" || h.source === "Track_Surface_Pitlane_Verge";
+  const buf = new Int32Array(4096);
+  const seen = new Set<number>();
+  const cand: { i: number; y: number; m: number; off: number }[] = [];
+  for (let m = Math.max(0, lane.leaveM - 25); m <= Math.min(lane.lengthM, lane.rejoinM + 25); m += 2) {
+    const p = lane.pointAt(m);
+    const n = walls.near(p.x, p.z, lane.corridorM + 10, buf);
+    for (let q = 0; q < n; q++) {
+      const i = buf[q];
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const o = i * WALL_SEGMENT_STRIDE;
+      const ax = segs[o], az = segs[o + 1], bx = segs[o + 2], bz = segs[o + 3];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (!(len > 1e-3)) continue;
+      const nx = -(bz - az) / len, nz = (bx - ax) / len;
+      let standing = 0;
+      let y = 0;
+      for (const t of [0.15, 0.5, 0.85]) {
+        const mx = ax + (bx - ax) * t, mz = az + (bz - az) * t;
+        // The pit road on both sides, 0.6 and 1.5 m out (a wall closing a hole in it has none past it)
+        let both = true;
+        for (const d of [0.6, 1.5]) {
+          if (!ground.query(mx + nx * d, mz + nz * d, segs[o + 5], hit) || !ground.query(mx - nx * d, mz - nz * d, segs[o + 5], other)) both = false;
+          else if (!onRoad(hit) || !onRoad(other) || Math.abs(hit.height - other.height) > 0.15) both = false;
+          if (!both) break;
+        }
+        if (!both) continue;
+        if (segs[o + 4] > hit.height + 0.2 || segs[o + 5] < hit.height + 1) continue;
+        standing++;
+        y = hit.height;
+      }
+      if (standing < 2) continue;
+      const nl = lane.nearestLaneM((ax + bx) / 2, (az + bz) / 2);
+      cand.push({ i, y, m: nl.laneM, off: nl.offsetM });
+    }
+  }
+  if (!cand.length) return [];
+  const drawn = new Uint8Array(cand.length);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.getObjectByName("Track_Model")?.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const pos = mesh.geometry.getAttribute("position");
+    const idx = mesh.geometry.getIndex();
+    const count = idx ? idx.count : pos.count;
+    for (let t = 0; t + 2 < count; t += 3) {
+      a.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(mesh.matrixWorld);
+      const ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+      const len = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
+      if (!(len > 1e-9) || Math.abs(ny) > 0.7 * len) continue;
+      const px = (a.x + b.x + c.x) / 3, py = (a.y + b.y + c.y) / 3, pz = (a.z + b.z + c.z) / 3;
+      for (let k = 0; k < cand.length; k++) {
+        if (drawn[k] || py < cand[k].y + 0.15 || py > cand[k].y + 2.5) continue;
+        const q = cand[k].i * WALL_SEGMENT_STRIDE;
+        const dx = segs[q + 2] - segs[q], dz = segs[q + 3] - segs[q + 1];
+        const l2 = dx * dx + dz * dz;
+        const u = l2 > 0 ? Math.max(0, Math.min(1, ((px - segs[q]) * dx + (pz - segs[q + 1]) * dz) / l2)) : 0;
+        if ((segs[q] + u * dx - px) ** 2 + (segs[q + 1] + u * dz - pz) ** 2 <= 0.09) drawn[k] = 1;
+      }
+    }
+  });
+  return cand.filter((_, k) => !drawn[k]).map((w) => `lane ${w.m.toFixed(0)} m, ${w.off.toFixed(1)} m across`);
 }
 
 // The pit limiter against the speed-limit zone (pit-stop.ts, always runs): on at the entry line by itself, off at the

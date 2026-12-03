@@ -156,9 +156,6 @@ export const ShowroomPage: React.FC<LayoutProps> = ({ model, props, onViewer, tx
             <Button variant="secondary" size="md" icon={<Icon name="car" />} onClick={props.onOpenCarBrowser} disabledReason={props.lockedReason}>
               {tx("changeCar")}
             </Button>
-            <Button variant="secondary" size="md" icon={<Icon name="garage" />} onClick={props.onOpenCarSettings}>
-              {tx("carSettings")}
-            </Button>
             {model.livery && model.livery.count > 1 ? (
               <Button variant="secondary" size="md" icon={<Icon name="livery" />} onClick={() => model.livery!.cycle(1)}>
                 {tx("livery")}
