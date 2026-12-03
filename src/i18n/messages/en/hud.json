@@ -33,7 +33,8 @@
     "realism": "{realism, select, casual {Casual realism} full {Full realism} other {Standard realism}}",
     "ownSetup": "Your own setup",
     "fixedSetup": "Fixed setup",
-    "dry": "Dry track"
+    "dry": "Dry track",
+    "timeOfDay": "{time, select, midday {Midday, 14:00} other {Time of day fixed}}"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",

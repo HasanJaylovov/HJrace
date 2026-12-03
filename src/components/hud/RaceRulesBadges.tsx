@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import type { RaceRulesSummary } from "@/lib/sim/race-entry";
 
 /**
- * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track (playtest 2 Dec 2026, #7). The
+ * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track and the time of day (playtest 2 Dec 2026, #7). The
  * Races card shows them before and after entering; the banner on the grid shows them again while the lights wait, so
  * TC and ABS going off is never a surprise
  */
@@ -33,6 +33,13 @@ export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: st
         <li>
           <Badge tone="neutral" variant="soft">
             {tx("dry")}
+          </Badge>
+        </li>
+      ) : null}
+      {rules.timeOfDay ? (
+        <li>
+          <Badge tone="neutral" variant="soft">
+            {tx("timeOfDay", { time: rules.timeOfDay })}
           </Badge>
         </li>
       ) : null}

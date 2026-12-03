@@ -26,6 +26,7 @@
   "raceRules.ownSetup": "Race rule badge: every driver races their own garage car setup (no fixed setup).",
   "raceRules.fixedSetup": "Race rule badge: everyone races the car's one fixed setup; garage changes don't apply.",
   "raceRules.dry": "Race rule badge: the race is on a dry track whatever weather the player practised in.",
+  "raceRules.timeOfDay": "Race rule badge: every player races at this time of day, the clock stood still. {time} is an id, not shown: midday = 2 pm (14:00); keep the 24-hour clock as your language writes it. The other branch is a fallback for a time not listed.",
   "seatPanel.dialog": "Screen-reader name of the seat and camera panel. {car}: the car's name, not translated.",
   "seatPanel.title": "Panel title: move the driver's view inside the car and set its field of view.",
   "seatPanel.rows.view": "Row label: which in-car camera (cockpit or dash) the panel adjusts.",
