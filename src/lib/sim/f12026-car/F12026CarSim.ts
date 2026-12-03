@@ -97,6 +97,7 @@ import {
   ABS_VALVE_BUILD,
   computeAbsWheelTarget,
   computeTcDynamicPeak,
+  lowGripSlipScale,
   stepAbsChannelValve,
   type AbsChannelStepInput,
   type AbsChannelStepOut,
@@ -122,7 +123,7 @@ import { drawnRoadRangeAt } from '../drawn-road-edges';
 import { applySpeedLimiter, keptOnGrid, readyOnGrid } from '../race-start';
 import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
-import { tcLevelsForPeak } from '../tc-levels';
+import { TC_LEVEL_PEAK_SHARE, TC_WET_RELEASE_SHARE, tcCombinedShare, tcLevelsForPeak } from '../tc-levels';
 
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
@@ -3202,7 +3203,30 @@ export class F12026CarSim implements SimulatorCar {
       const steerFactor = steerTight
         ? 1 - (1 - steerTight.floor) * lightTc * Math.min(1, rimDeg / steerTight.fullAtRimDeg)
         : 1;
-      const tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * Math.max(tight.floor, latFactor * steerFactor);
+      const latSteer = Math.max(tight.floor, latFactor * steerFactor);
+      let tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * latSteer;
+      let stageASlip = ctl.tcStageASlip;
+      let releaseShare = ctl.tcReleaseShare;
+      // The driver's level on a wet road (the one scale, tc-levels.ts), blended in with the wetness so a dry road keeps
+      // the dry calibration. The target above follows the wet tyre's shrunken peak only as far as `computeTcDynamicPeak`'s
+      // headroom allows, which holds every level between 0.85 × the live and 0.85 × the dry peak at one slip: TC 3–7 did
+      // the same in heavy rain. Here the level is its share of the live peak, less what the tyre's slip angle already
+      // takes of it (`tcCombinedShare`); stage A ramps over the same share of the live peak as of the dry one; and the
+      // torque comes back slower (`TC_WET_RELEASE_SHARE`). A GT3 floored out of a wet corner otherwise stepped out at any
+      // level: its rear was already sliding when the cut came, and the wheelspin back between cuts kept it going. The
+      // autopilot's TC (its own table, `dials.tcLevels`) keeps the old law, so the AI drives as it did
+      const driverWet = dials.tcLevels === undefined ? clamp(v.wetness, 0, 1) : 0;
+      if (driverWet > 0) {
+        const share = TC_LEVEL_PEAK_SHARE[tcLv - 1];
+        const live = _tcPeakOut.peakDriveSlip;
+        const lowGrip = lowGripSlipScale(Math.min(W[dl].gripState, W[dr].gripState));
+        const combined = 1 - lightTc * (1 - tcCombinedShare(share, saDriven));
+        const wetTarget = share * live * lowGrip * combined * latSteer;
+        tcEffTarget += (wetTarget - tcEffTarget) * driverWet;
+        // `tcBaseTarget` / `share` is the dry peak the car's levels are on
+        stageASlip *= 1 - driverWet * (1 - Math.min(1, (live * share) / tcBaseTarget));
+        releaseShare *= 1 - driverWet * (1 - TC_WET_RELEASE_SHARE);
+      }
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
       // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
       // `TC_BLEND_MS` each wheel's slip speed over that speed stands in for its slip ratio
@@ -3220,10 +3244,10 @@ export class F12026CarSim implements SimulatorCar {
       const tc2 = clamp(dials.tc2Level, 1, 12);
       const tc2Norm = (tc2 - 1) / 11;
       // Stage A (0 < eTc <= 0.03 by default): smooth spark timing retard up to 25% cut
-      const stageACut = Math.min(1, eTc / ctl.tcStageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
+      const stageACut = Math.min(1, eTc / stageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
       // Stage B (past stage A): sequential cylinder cut scaled by TC2 up to 85% total cut, referenced to active tyre peak
       const peak = Math.max(0.04, _tcPeakOut.peakDriveSlip);
-      const stageBCut = eTc > ctl.tcStageASlip ? ((eTc - ctl.tcStageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
+      const stageBCut = eTc > stageASlip ? ((eTc - stageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
       const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
       if (elec.tcStyle === 'road') {
         // A road car's: the throttle closes in proportion to the excess, and opens again slowly (`ROAD_TC`)
@@ -3233,7 +3257,7 @@ export class F12026CarSim implements SimulatorCar {
       } else {
         const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
         const tcRate = elec.tcRateHz;
-        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * ctl.tcReleaseShare) * h);
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * releaseShare) * h);
         ignitionCut = this.tcCut;
       }
     } else {

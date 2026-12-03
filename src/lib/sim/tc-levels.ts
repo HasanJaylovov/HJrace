@@ -8,6 +8,10 @@
  * - TC 5–7 (0.75–0.63 ×): a damp or a greasy track
  * - TC 8–12 (0.58–0.42 ×): rain, working on every exit and through slow corners
  *
+ * On a wet road a level is a share of the tyre's peak as the tyre is then, not as it was dry: of its live peak drive
+ * slip, less the slip angle it already runs (`tcCombinedShare`), so each level asks for less wheelspin in the rain too
+ * and TC 8–10 hold a GT3 floored out of a wet corner.
+ *
  * Pure, no DOM and no three.js: the setup codes and the lap checks read it.
  */
 import type { VehicleModelId } from "@/types/f1";
@@ -22,6 +26,25 @@ export const TC_LEVEL_PEAK_SHARE: readonly number[] = [2.0, 1.3, 0.88, 0.81, 0.7
 export function tcLevelsForPeak(peakDriveSlip: number): readonly number[] {
   return TC_LEVEL_PEAK_SHARE.map((share) => Math.round(share * peakDriveSlip * 1000) / 1000).reverse();
 }
+
+/**
+ * The share of a level's slip target a driven tyre has left at the slip angle it runs, `slipAngleShare` (its slip angle
+ * over its peak slip angle, 0–1). The tyre's force peaks at one combined slip, √(drive slip² + slip angle²) with each
+ * over its own peak, so a level that lets the tyre use `share` of it leaves √(share² − slipAngleShare²) of the peak
+ * drive slip for wheelspin, and none once the tyre's sideways slip alone takes that share. The driver's TC reads it on
+ * a wet road (`F12026CarSim.electronicAids`)
+ */
+export function tcCombinedShare(share: number, slipAngleShare: number): number {
+  const lateral = Math.min(1, Math.max(0, slipAngleShare));
+  return Math.sqrt(Math.max(0, share * share - lateral * lateral)) / share;
+}
+
+/**
+ * On a fully wet road the driver's TC gives the torque back at this share of its dry rate: the wet tyre's grip comes
+ * back more slowly than the cut takes it away, and torque returned at the dry rate spun the wheels up again before the
+ * rear had settled
+ */
+export const TC_WET_RELEASE_SHARE = 1 / 3;
 
 /**
  * The TC scale a saved level is on. 2: this one. A level saved without it (a garage preset, a setup code or a lap's
