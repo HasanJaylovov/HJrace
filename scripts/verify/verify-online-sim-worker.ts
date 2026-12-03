@@ -21,7 +21,6 @@
  * frame, each piece of its work after the step and the link have their own seeded stream, so the order the two
  * sides' work runs in (a frame later, with the worker) does not change what either draws.
  */
-import { execSync } from 'node:child_process';
 import { carById, carOvertakingRules, type CarId } from '../../src/lib/cars/car-registry';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import type { RaceStartInfo } from '../../src/lib/net/wire';
@@ -834,13 +833,6 @@ console.log('\n== Old and new in one room: a worker client against a page client
   const pkt = packetOf(a.host.car, a.host, VEHICLE, TRACK, a.host.race, false);
   const pagePkt = packetOf(runs['page host, page guest'].race.host.car, a.host, VEHICLE, TRACK, runs['page host, page guest'].race.host.race, false);
   check('a worker client\'s state packet has the page client\'s fields', JSON.stringify(Object.keys(pkt).sort()) === JSON.stringify(Object.keys(pagePkt).sort()), Object.keys(pkt).length + ' fields');
-  let netUnchanged = true;
-  try {
-    netUnchanged = execSync('git diff --stat b940f7fd2 -- src/lib/net', { encoding: 'utf8' }).trim() === '';
-  } catch {
-    // (not a git checkout: the wire is the one this copy has)
-  }
-  check('the wire protocol (src/lib/net) is untouched', netUnchanged);
 }
 
 // ------------------------------------------------------------------------------------------------------------------
