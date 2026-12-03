@@ -93,6 +93,7 @@ import { revRangeFor, SHIFT_BEEP_BELOW_LIMITER_RPM } from "@/lib/sim/rev-range";
 import { WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
 import { VirtualMirror } from "@/lib/render/virtual-mirror";
+import { virtualMirrorWanted } from "@/lib/render/virtual-mirror-auto";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
 import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
@@ -9157,9 +9158,8 @@ export class DriveSession {
         startupMonitor?.end("probe");
         // The wet road reflects what the probe filmed round the car (none on Low: the sky's environment map)
         setWetRoadProbe(reflectionProbe.texture, reflectionProbe.position, scene.environmentIntensity);
-        // Virtual mirror: on its own in the views whose wing mirrors are off screen (or that have none), and in the
-        // chase view too when the player asked for it always. Auto shows it only with other cars about: an AI race, an
-        // online race, or other players in the room (practice, the hotlap and qualifying are driven alone)
+        // Virtual mirror: on its own in the views whose wing mirrors are off screen (or that have none), in the chase
+        // views during a race, and in any of them when the player asked for it always (virtual-mirror-auto.ts)
         const vmSetting = settingsNow.hud.virtualMirror;
         // The car's own mirrors are live in the views that can have them in shot. A ported car's outside mirrors render
         // from the chase and T-cam views too (not the menus' or the pre-race show's), while their glass is on screen (any
@@ -9182,18 +9182,18 @@ export class DriveSession {
           carMirrorsHeldAtMs = nowMs;
         }
         const wingMirrorsActive = Boolean(wingMirrors?.found && wingMirrors.coversSides && (!wingMirrors.outside || carMirrorsHeld));
-        const vmView =
-          view.virtualMirror === "always" ||
-          (view.virtualMirror === "noSideMirrors" && !wingMirrorsActive) ||
-          (view.virtualMirror === "onRequest" && vmSetting === "always");
-        const othersAbout = raceNow().kind !== "practice" || peersOnTrack > 0;
         const vmOn =
           driving &&
           !inVr &&
           !podium.playing &&
           container.clientWidth >= 640 &&
-          vmView &&
-          (vmSetting === "always" || (vmSetting === "auto" && othersAbout));
+          virtualMirrorWanted({
+            view: view.virtualMirror,
+            setting: vmSetting,
+            carMirrorsCoverSides: wingMirrorsActive,
+            racing: raceNow().kind !== "practice",
+            peersOnTrack,
+          });
         // The mirrors render every second drawn frame (30 times a second at 60 fps), and every drawn frame once the game
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)

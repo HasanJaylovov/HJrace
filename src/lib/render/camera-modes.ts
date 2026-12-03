@@ -42,9 +42,9 @@ export interface CameraModeSpec {
   /** Plays the mod's interior engine event; outside views hear the exterior one */
   interiorAudio: boolean;
   /**
-   * When the virtual mirror strip shows: "always" where no wing mirror is on screen, "noSideMirrors" in a cockpit
-   * whose wing mirrors don't cover the sides, "onRequest" only when the player set it to always, "never" in the
-   * views far from the car
+   * When the virtual mirror strip shows (virtual-mirror-auto.ts): "always" where no wing mirror is on screen,
+   * "noSideMirrors" in a cockpit whose wing mirrors don't cover the sides, "onRequest" (the chase views) in a race on
+   * Auto or whenever the player set it to Always, "never" in the views far from the car
    */
   virtualMirror: "always" | "noSideMirrors" | "onRequest" | "never";
 }
