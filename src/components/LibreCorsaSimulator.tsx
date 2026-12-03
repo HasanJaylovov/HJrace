@@ -85,6 +85,8 @@ import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { withRaceAids } from "@/lib/sim/race-aids";
+import { leavesRaceQueue } from "@/lib/sim/race-queue";
+import { useRaceQueue } from "@/components/race-queue/useRaceQueue";
 import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
@@ -955,18 +957,37 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setSettings((prev) => ({ ...prev, conditions: { ...prev.conditions, weather: c.weather, timeOfDay: c.timeOfDay, weatherNodes: undefined, timeScale: 0 } }));
     },
   });
+  /**
+   * A scheduled race entered while the player does something else (race-queue.ts): starting what leaves it asks first,
+   * and an AI race, its qualifying or a career drive is never pulled out of by it (playtest 4 Dec 2026 #1)
+   */
+  const raceQueue = useRaceQueue({
+    entry: raceEntry,
+    away: () => ({
+      aiRace: sessionRef.current?.race.kind === "ai",
+      aiQualifying: sessionRef.current?.getSnapshot().qualifying === true,
+      career: career.driving || careerStartPending(),
+    }),
+    awayKey: `${raceKind}|${qualifying}|${career.driving}`,
+    notify: showMpCarNotice,
+  });
+  const queueGuard = raceQueue.guard;
+  const leaveQueueIfAway = raceQueue.leaveIfAway;
   /** The car picker: fixed for a multiplayer race, and restricted to the lobby's car class/spec while in a locked room */
   const handleChangeCar = useCallback(
     (next: CarId) => {
       if (session?.race.kind === "mp") return;
-      const activeSettings = getMultiplayerManager().lobby?.settings;
+      const mp = getMultiplayerManager();
+      const activeSettings = mp.lobby?.settings;
       if (activeSettings && isVehicleRestricted(activeSettings) && !isVehicleAllowed(carPhysics(next), activeSettings)) {
+        // A scheduled race's car: another one leaves the race, asked first
+        if (mp.inScheduledRace) return queueGuard("car", () => changeCar(next));
         showMpCarNotice(tr("game.simulator.carBlockedByLobby", { rule: vehicleRuleLabel(activeSettings) }));
         return;
       }
       changeCar(next);
     },
-    [session, changeCar, showMpCarNotice]
+    [session, changeCar, showMpCarNotice, queueGuard]
   );
 
   // The car picker's physics switch: a ported F1 car moves onto the other vehicle model, in place (body kept)
@@ -2488,6 +2509,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
      */
     const follow = (l: LobbyState | null) => {
       if (!l) return;
+      // Never into the middle of an AI race or a career drive (or its circuit loading): the queue is left instead
+      if (mp.inScheduledRace && leaveQueueIfAway()) return;
       const switched = isVehicleRestricted(l.settings) && enforceLobbyCar(l.settings, mp.inScheduledRace);
       if (l.hostId === mp.localPeerId || (phaseRef.current !== "title" && phaseRef.current !== "loading")) return;
       if (l.settings.trackId !== trackId) {
@@ -2551,6 +2574,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
     mp.onRaceStart = (start) => {
       pendingQualifying = null;
+      // A scheduled race never pulls the player out of an AI race or a career drive: they leave its queue instead
+      if (mp.inScheduledRace && leaveQueueIfAway()) return;
       // A scheduled race nobody else entered: out of it, and the same race against the AI instead
       if (mp.inScheduledRace && start.grid.length <= 1) {
         // The race as its server said it (the welcome), else as its start does
@@ -2612,7 +2637,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onPeerState = undefined;
       window.clearInterval(timer);
     };
-  }, [session, trackId, onSelectTrack, takeRaceStart, takeQualifyingStart, endMpRace, changeCar, enforceLobbyCar, restoreOwnConditionsNow]);
+  }, [session, trackId, onSelectTrack, takeRaceStart, takeQualifyingStart, endMpRace, changeCar, enforceLobbyCar, restoreOwnConditionsNow, leaveQueueIfAway]);
 
   // ---- Time trials (Weekly Time Trial + permanent Middle Gear Lap Board)
   // The week is read when the menus open (it only turns on Monday)
@@ -2768,6 +2793,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session, enforceLobbyCar]
   );
   const handleLeaveRace = useCallback(() => getMultiplayerManager().leaveScheduledRace(), []);
+  /** The title's circuit picker: a circuit other than the race entered leaves that race, asked first */
+  const titleSelectTrack = useMemo(
+    () =>
+      onSelectTrack
+        ? (id: string) => {
+            const mp = getMultiplayerManager();
+            const raceTrackId = mp.lobby?.settings.trackId ?? mp.scheduledRace?.trackId ?? null;
+            if (leavesRaceQueue("circuit", mp.inScheduledRace, { trackId: id, raceTrackId })) {
+              queueGuard("circuit", () => void onSelectTrack(id));
+              return;
+            }
+            return onSelectTrack(id);
+          }
+        : undefined,
+    [onSelectTrack, queueGuard]
+  );
   // The time trial asked for from another circuit, now that this one has loaded
   useEffect(() => {
     if (!assetsReady || !pendingChallenge) return;
@@ -3731,13 +3772,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           initialPanel={titleInitialPanel ?? (inScheduledRace || inviteRoom || (roomLobby && !isMpHost) ? "multiplayer" : null)}
           firstRun={!onboarded}
           onDrive={() => handleTitleStart(false)}
-          onRaceAi={() => handleTitleStart(true)}
+          onRaceAi={() => queueGuard("raceAi", () => handleTitleStart(true))}
           onControls={() => openSettings("title")}
           onOpenSettings={(category?: SettingsCategory) => openSettings("title", category)}
           onOpenCareer={career.openScreen}
           careerStatus={career.status}
           trackId={trackId}
-          onSelectTrack={onSelectTrack}
+          onSelectTrack={titleSelectTrack}
           challengePanel={
             boardOn
               ? {
@@ -3749,7 +3790,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                       carTitle: weekCar(challenge).title,
                       available: challengeAvailable,
                       loadBoard: loadWeeklyBoard,
-                      onDrive: handleDriveWeekly,
+                      onDrive: () => queueGuard("timeTrial", handleDriveWeekly),
                       hasRaces: races.on && racesAvailable,
                     },
                     {
@@ -3759,7 +3800,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                       carTitle: weekCar(MIDDLE_GEAR_CHALLENGE).title,
                       available: middleGearAvailable,
                       loadBoard: loadMiddleGearBoard,
-                      onDrive: handleDriveMiddleGear,
+                      onDrive: () => queueGuard("timeTrial", handleDriveMiddleGear),
                     },
                   ],
                   boardVersion,
@@ -3836,8 +3877,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           playerName={settings.profile.name}
           onSave={career.commit}
           onClose={career.closeScreen}
-          onRaceNext={career.raceNext}
-          onTestDay={career.testDay}
+          onRaceNext={(runId: string) => queueGuard("career", () => career.raceNext(runId))}
+          onTestDay={(runId: string) => queueGuard("career", () => career.testDay(runId))}
           summaries={career.summaries}
           onCloseSummary={career.closeSummary}
           unfinished={career.unfinished}
@@ -3909,6 +3950,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
       <NowPlayingToast nowPlaying={nowPlaying} />
       <ToastRegion toasts={gpuToasts} />
+      {raceQueue.prompt}
 
       {/* Night or rain picked mid-session: the new lights are compiled before the drive goes on (drive-session.ts) */}
       {/* ...and a car switched to, still compiling once the drive is under way (WebGL), and a graphics preset picked */}

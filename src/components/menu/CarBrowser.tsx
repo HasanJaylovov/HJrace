@@ -181,7 +181,9 @@ export const CarBrowser: React.FC<{
   lobbyRestriction?: { label: string; allowedVehicles: readonly VehicleModelId[] } | null;
   /** The lock is a scheduled race's the player entered: the way out is leaving it */
   raceEntered?: boolean;
-}> = ({ carId, onChangeCar, selectedLivery, onChangeLivery, library, onClose, toolbar, lockedReason, lobbyRestriction, raceEntered }) => {
+  /** Leaves the scheduled race entered: a car it refuses is then offered as "Leave race and choose" */
+  onLeaveRace?: () => void;
+}> = ({ carId, onChangeCar, selectedLivery, onChangeLivery, library, onClose, toolbar, lockedReason, lobbyRestriction, raceEntered, onLeaveRace }) => {
   const storeBuild = useStoreBuild();
   const tx = useTranslations("menu.carBrowser");
   const classes = carClassesInUse();
@@ -409,9 +411,20 @@ export const CarBrowser: React.FC<{
           : lockedReason
             ? { label: lockedReason, disabled: true, run: () => {} }
             : lobbyRestriction && !lobbyRestriction.allowedVehicles.includes(c.physics)
-              ? // A short button, and the reason in full above it (a long car name cut the button's sentence short)
+              ? // A short button, and the reason in full above it (a long car name cut the button's sentence short). A
+                // scheduled race's car: the way out is on the button, leaving the race for this car (playtest 4 Dec 2026 #1)
                 raceEntered
-                ? { label: tx("locked"), note: tx("leaveRaceForCar", { car: lobbyRestriction.label }), disabled: true, run: () => {} }
+                ? onLeaveRace
+                  ? {
+                      label: tx("leaveRaceAndChoose"),
+                      note: tx("leaveRaceForCar", { car: lobbyRestriction.label }),
+                      run: () => {
+                        onLeaveRace();
+                        onChangeCar(c.id);
+                        onClose?.();
+                      },
+                    }
+                  : { label: tx("locked"), note: tx("leaveRaceForCar", { car: lobbyRestriction.label }), disabled: true, run: () => {} }
                 : { label: tx("locked"), note: tx("lobbyLockedTo", { rule: lobbyRestriction.label }), disabled: true, run: () => {} }
               : {
                 label: tx("choose"),

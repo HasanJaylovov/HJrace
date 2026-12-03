@@ -741,5 +741,6 @@
   "credits.f12007Work": "Credits, F1 2007: {author} made the models, liveries (paint schemes), sound and physics of the eleven Formula 1 cars of the 2007 season. Names in {braces} and inside <tags> (people, mods, models, cars, sites) stay exactly as written; translate only the words around them, and keep every tag around its {name}.",
   "credits.m6Work": "Credits: {author} made the {car}'s model, liveries (paint schemes), sound and physics. Names stay as written.",
   "credits.madeWith": "Credits, BMW M6 GT3: the mod was made together with {name} (a person).",
-  "credits.lianaWork": "Credits, Suzuki Liana: the car's physics come from {title} (a mod's own title, in English) on {site}, by {author}. Names in {braces} and inside <tags> (people, mods, models, cars, sites) stay exactly as written; translate only the words around them, and keep every tag around its {name}."
+  "credits.lianaWork": "Credits, Suzuki Liana: the car's physics come from {title} (a mod's own title, in English) on {site}, by {author}. Names in {braces} and inside <tags> (people, mods, models, cars, sites) stay exactly as written; translate only the words around them, and keep every tag around its {name}.",
+  "carBrowser.leaveRaceAndChoose": "Car picker button, for a car the scheduled online race the player entered doesn't allow: leaves that race and drives this car instead. Keep it short (one button line)."
 }

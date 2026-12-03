@@ -1156,5 +1156,17 @@
     "offline": "Reports need the online side of the game.",
     "noClip": "There is no replay of this race to send with the report.",
     "failed": "The report couldn't be sent. Try again in a moment."
+  },
+  "raceQueue": {
+    "title": "Leave the race queue?",
+    "bodyCareer": "You're entered in the next online race. A career drive takes you out of it. Drive still lets you practise on the race's circuit and car until it starts.",
+    "bodyRaceAi": "You're entered in the next online race. A race against the AI takes you out of it. Drive still lets you practise on the race's circuit and car until it starts.",
+    "bodyTimeTrial": "You're entered in the next online race. A time trial takes you out of it. Drive still lets you practise on the race's circuit and car until it starts.",
+    "bodyCar": "You're entered in the next online race, which runs one car for everyone. Driving another car takes you out of it.",
+    "bodyCircuit": "You're entered in the next online race. Another circuit takes you out of it. Drive still lets you practise on the race's circuit until it starts.",
+    "leave": "Leave and continue",
+    "stay": "Stay entered",
+    "leftForAi": "Left the online race queue: you're racing the AI",
+    "leftForCareer": "Left the online race queue for your career drive"
   }
 }

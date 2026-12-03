@@ -1,0 +1,102 @@
+"use client";
+
+/**
+ * The simulator's side of a scheduled race entered while the player does something else (playtest 4 Dec 2026 #1; the
+ * rules in lib/sim/race-queue.ts):
+ *
+ * - `guard(action, run)`: runs `run` at once when not entered, else asks "Leave the race queue?" first (Leave and
+ *   continue / Stay entered). For starting a career drive, a race against the AI or a time trial, and for a car or a
+ *   circuit the race doesn't run.
+ * - Away (an AI race, its qualifying or a career drive under way): the queue is left, and said so, so the race's start
+ *   never pulls the player out of it. `leaveIfAway()` is also for the lobby's and the start's own handlers, which run
+ *   outside React.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "use-intl/react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { getMultiplayerManager, type ScheduledRaceStatus } from "@/lib/sim/multiplayer-sync";
+import { awayFromQueue, type QueueAction, type QueueAway } from "@/lib/sim/race-queue";
+
+export interface RaceQueueDeps {
+  /** The entry as the manager last said it */
+  entry: ScheduledRaceStatus;
+  /** What the player is doing now that the entry must not pull them out of (read when asked, outside React too) */
+  away: () => QueueAway;
+  /** Re-run the away check when one of these changes (the session's race kind, qualifying, the career drive) */
+  awayKey: string;
+  /** A short notice at the top of the screen */
+  notify: (text: string) => void;
+}
+
+interface Asked {
+  action: QueueAction;
+  run: () => void;
+}
+
+export function useRaceQueue(d: RaceQueueDeps) {
+  const tx = useTranslations("game.raceQueue");
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const awayRef = useRef(d.away);
+  awayRef.current = d.away;
+  const notifyRef = useRef(d.notify);
+  notifyRef.current = d.notify;
+
+  /** Leaves the race entered (its lobby, or the entry under way) */
+  const leave = useCallback(() => getMultiplayerManager().leaveScheduledRace(), []);
+
+  /** Runs `run` now, or once the player has chosen to leave the race entered */
+  const guard = useCallback((action: QueueAction, run: () => void) => {
+    if (!getMultiplayerManager().inScheduledRace) {
+      run();
+      return;
+    }
+    setAsked({ action, run });
+  }, []);
+
+  /**
+   * Entered while busy with something the race must not pull the player out of: the queue is left and that said.
+   * True when it was (the caller then leaves the lobby or the start alone)
+   */
+  const leaveIfAway = useCallback((): boolean => {
+    const now = awayRef.current();
+    if (!getMultiplayerManager().inScheduledRace || !awayFromQueue(now)) return false;
+    leave();
+    notifyRef.current(tx(now.career ? "leftForCareer" : "leftForAi"));
+    return true;
+  }, [leave, tx]);
+
+  // An AI race or a career drive started some other way while entered (the pause menu's AI field): out of the queue now,
+  // rather than out of that race when the scheduled one starts
+  const entered = d.entry.state === "joining" || d.entry.state === "joined";
+  useEffect(() => {
+    if (entered) leaveIfAway();
+  }, [entered, d.awayKey, leaveIfAway]);
+
+  const prompt = (
+    <ConfirmDialog
+      open={asked !== null}
+      title={tx("title")}
+      confirmLabel={tx("leave")}
+      cancelLabel={tx("stay")}
+      onConfirm={() => {
+        const run = asked?.run;
+        setAsked(null);
+        leave();
+        run?.();
+      }}
+      onCancel={() => setAsked(null)}
+    >
+      {asked ? tx(BODY[asked.action]) : null}
+    </ConfirmDialog>
+  );
+
+  return { guard, leaveIfAway, leave, prompt };
+}
+
+const BODY = {
+  career: "bodyCareer",
+  raceAi: "bodyRaceAi",
+  timeTrial: "bodyTimeTrial",
+  car: "bodyCar",
+  circuit: "bodyCircuit",
+} as const satisfies Record<QueueAction, string>;
