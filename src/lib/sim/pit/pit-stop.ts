@@ -257,6 +257,13 @@ export class PitStopManager {
     if (speedMs >= limitMs - 1.35) inputs.manualOverride = false;
   }
 
+  /** The way into the lane while boxing on the way in: its distance and side (`PitTelemetry.entryM`) */
+  private entryCue(trackS: number): Pick<PitTelemetry, "entryM" | "entrySide"> {
+    const lane = this.lane;
+    if (this.phase !== "approach" || !lane) return { entryM: null, entrySide: null };
+    return { entryM: Math.max(0, Math.round(lane.toEntryM(trackS))), entrySide: lane.entrySide > 0 ? "right" : "left" };
+  }
+
   private telemetry(
     spot: { laneM: number; offsetM: number } | null,
     speedKmh: number,
@@ -275,6 +282,7 @@ export class PitStopManager {
       overLimit: speedKmh > this.limitKmh + 0.6,
       speedingCount: this.speedingCount,
       toBoxM,
+      ...this.entryCue(f.trackS),
       boxSideM: spot && box ? Math.round((spot.offsetM - box.offsetM) * 100) / 100 : null,
       boxIndex: box?.index ?? 0,
       serviceLeftS: Math.round(this.serviceLeftS * 10) / 10,
