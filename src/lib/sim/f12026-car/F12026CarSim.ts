@@ -4434,7 +4434,9 @@ export class F12026CarSim implements SimulatorCar {
       t.suspensionTravelMm[i] = Math.round(w.compression * 100000) / 100;
       suspVel[i] = w.compressionVel;
       t.tireTempsC[i] = Math.round(0.6 * w.surfaceTempC + 0.4 * w.coreTempC);
-      t.tireWearPct[i] = Math.round(w.wear * 100);
+      // The most worn tread band (a cambered tyre's inner one), as the AI judges its own stops: the HUD's tread and the
+      // MFD's wear per lap and tread at the flag read it
+      t.tireWearPct[i] = Math.round(Math.max(w.bandWear[0], w.bandWear[1], w.bandWear[2]) * 100);
       // Inner / middle / outer surface temperatures, listed left → right as seen from behind (left tyres: O / M / I)
       const b0 = Math.round(w.bandTempsC[0]);
       const b1 = Math.round(w.bandTempsC[1]);
