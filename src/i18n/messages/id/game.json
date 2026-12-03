@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "Sumber dari {title}",
     "source": "Sumber",
-    "reportIssue": "Laporkan masalah"
+    "reportIssue": "Laporkan masalah",
+    "noLicence": "Tanpa lisensi yang dinyatakan",
+    "titleBy": "“<t>{title}</t>” oleh <a>{author}</a>",
+    "modelBy": "Model: “<t>{title}</t>” oleh {author}",
+    "soundTitledBy": "Suara: {title} oleh <a>{author}</a>",
+    "soundBy": "Suara oleh <a>{author}</a>",
+    "usedWithPermission": "digunakan atas izin"
   },
   "playError": {
     "title": "Simulator berhenti",

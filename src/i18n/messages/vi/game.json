@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "Nguồn của {title}",
     "source": "Nguồn",
-    "reportIssue": "Báo cáo sự cố"
+    "reportIssue": "Báo cáo sự cố",
+    "noLicence": "Không nêu giấy phép",
+    "titleBy": "“<t>{title}</t>” của <a>{author}</a>",
+    "modelBy": "Mô hình: “<t>{title}</t>” của {author}",
+    "soundTitledBy": "Âm thanh: {title} của <a>{author}</a>",
+    "soundBy": "Âm thanh của <a>{author}</a>",
+    "usedWithPermission": "được sử dụng với sự cho phép"
   },
   "playError": {
     "title": "Trình mô phỏng đã dừng",

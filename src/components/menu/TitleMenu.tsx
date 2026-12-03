@@ -175,33 +175,49 @@ const creditKey = (t: TrackInfo): string => t.credit?.url || `${t.credit?.title}
 const lengthOf = (t: TrackInfo, unit: SpeedUnit) => `\u2066${distanceIn(t.lengthM / 1000, unit).toFixed(2)}\u00a0${DISTANCE_LABEL[unit]}\u2069`;
 
 /**
- * A credits section: `lead` and `note`, in the player's language, run in the page's direction; the credit lines between
- * them stay in English (docs/TRANSLATING.md) and read left to right, so a right-to-left page keeps their quotes and
- * years in place
+ * A credits section: its `lead`, credit lines and `note`, all in the player's language and the page's direction. In a
+ * credit line only the wording is translated: names, titles, sites and licence names stay as written (docs/TRANSLATING.md),
+ * each isolated (`iso`) so a right-to-left page keeps their quotes, years and brackets in place
  */
 const CreditRow: React.FC<{ title: string; lead?: React.ReactNode; note?: React.ReactNode; children?: React.ReactNode }> = ({ title, lead, note, children }) => (
   <div className="flex flex-col gap-1.5 border-t border-lc-line py-4">
     <h3 className="lc-row-label m-0">{title}</h3>
     {lead ? <p className="lc-body m-0">{lead}</p> : null}
-    {children ? (
-      <p dir="ltr" className="lc-body m-0 text-start">
-        {children}
-      </p>
-    ) : null}
+    {children ? <p className="lc-body m-0 text-start">{children}</p> : null}
     {note ? <p className="lc-body m-0">{note}</p> : null}
   </div>
 );
+
+/** A name, title or site inside a translated credit line, kept as written and isolated from the words around it */
+const iso = (chunks: React.ReactNode) => <bdi>{chunks}</bdi>;
+/** The same, linked (a source, a modder's page, a donation page) */
+const out =
+  (href: string) =>
+  (chunks: React.ReactNode): React.ReactNode => (
+    <a href={href} target="_blank" rel="noreferrer" className={linkClass}>
+      <bdi>{chunks}</bdi>
+    </a>
+  );
+/** A licence's name as written, linked to its text where it has one */
+const Licence: React.FC<{ name: string; href?: string }> = ({ name, href }) =>
+  href ? (
+    <a href={href} target="_blank" rel="noreferrer" className={licenceClass}>
+      <bdi>{name}</bdi>
+    </a>
+  ) : (
+    <bdi>{name}</bdi>
+  );
+const CC_BY = "http://creativecommons.org/licenses/by/4.0/";
+const CC_BY_NC_SA = "http://creativecommons.org/licenses/by-nc-sa/4.0/";
+/** Between the parts of a credit line */
+const SEP = " · ";
 
 /** sagatron918's PayPal donation link: left out in the Android store build (Google Play payment rules) */
 const SagatronDonateLink: React.FC = () =>
   useStoreBuild() ? null : (
     <>
       {" "}
-      (
-      <a href="https://www.paypal.me/SagarNaikB" target="_blank" rel="noreferrer" className={linkClass}>
-        paypal.me/SagarNaikB
-      </a>
-      )
+      ({out("https://www.paypal.me/SagarNaikB")("paypal.me/SagarNaikB")})
     </>
   );
 
@@ -348,22 +364,15 @@ const Credits: React.FC = () => {
               const credit: HudLayoutCredit = l.credit;
               return (
                 <React.Fragment key={l.id}>
-                  &ldquo;{l.label}&rdquo; (
-                  <a href={credit.repoUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                    github.com
-                  </a>
-                  ) by {credit.author} ·{" "}
+                  {tx.rich("workFromBy", { title: l.label, site: "github.com", author: credit.author, t: iso, s: out(credit.repoUrl), a: iso })}
+                  {SEP}
                   {credit.site ? (
                     <>
-                      <a href={credit.site.url} target="_blank" rel="noreferrer" className={linkClass}>
-                        {credit.site.name}
-                      </a>{" "}
-                      ·{" "}
+                      {out(credit.site.url)(credit.site.name)}
+                      {SEP}
                     </>
                   ) : null}
-                  <a href={HUD_LICENSE_URL[credit.license]} target="_blank" rel="noreferrer" className={licenceClass}>
-                    {credit.license === "MIT" ? "MIT" : "GPL v3"}
-                  </a>
+                  <Licence name={credit.license === "MIT" ? "MIT" : "GPL v3"} href={HUD_LICENSE_URL[credit.license]} />
                   <br />
                 </React.Fragment>
               );
@@ -372,282 +381,231 @@ const Credits: React.FC = () => {
         </div>
         <div>
           <CreditRow title={tx("carModelsTitle")}>
-            LC26 Prototype: &ldquo;F1 2026 concept (polygon model)&rdquo; by{" "}
-            <a href="https://qvistdesigns.framer.website/" target="_blank" rel="noreferrer" className={linkClass}>
-              Qvist Designs
-            </a>
-            , steering wheel from DeX&apos;s AM26 (
-            <a href="https://skfb.ly/pKNCK" target="_blank" rel="noreferrer" className={linkClass}>
-              skfb.ly/pKNCK
-            </a>
-            ) ·{" "}
-            <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-              CC BY 4.0
-            </a>
+            {tx.rich("lc26Model", {
+              car: "LC26 Prototype",
+              title: "F1 2026 concept (polygon model)",
+              author: "Qvist Designs",
+              wheelAuthor: "DeX",
+              wheelModel: "AM26",
+              site: "skfb.ly/pKNCK",
+              t: iso,
+              a: out("https://qvistdesigns.framer.website/"),
+              s: out("https://skfb.ly/pKNCK"),
+            })}
+            {SEP}
+            <Licence name="CC BY 4.0" href={CC_BY} />
             <br />
-            LC25 Prototype: &ldquo;F1 2025 McLaren MCL39&rdquo; (
-            <a
-              href="https://sketchfab.com/3d-models/f1-2025-mclaren-mcl39-c6194270002b401bb25be7e35ab56e34"
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              sketchfab.com
-            </a>
-            ) by shunqi, steering wheel from DeX&apos;s AM26 ·{" "}
-            <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-              CC BY 4.0
-            </a>
+            {tx.rich("lc25Model", {
+              car: "LC25 Prototype",
+              title: "F1 2025 McLaren MCL39",
+              site: "sketchfab.com",
+              author: "shunqi",
+              wheelAuthor: "DeX",
+              wheelModel: "AM26",
+              t: iso,
+              s: out("https://sketchfab.com/3d-models/f1-2025-mclaren-mcl39-c6194270002b401bb25be7e35ab56e34"),
+            })}
+            {SEP}
+            <Licence name="CC BY 4.0" href={CC_BY} />
             {carListed("amg-gt3") ? (
               <>
                 <br />
-                Mercedes-AMG GT3 Evo: &ldquo;Mercedes-AMG GT3&rdquo; (
-                <a
-                  href="https://sketchfab.com/3d-models/mercedes-amg-gt3-wwwvecarzcom-6a3f7e3455064721b74b7f0b66427a07"
-                  target="_blank"
-                  rel="noreferrer"
-                  className={linkClass}
-                >
-                  sketchfab.com
-                </a>
-                ) by{" "}
-                <a href="https://vecarz.com/" target="_blank" rel="noreferrer" className={linkClass}>
-                  Vecarz
-                </a>
-                , Red Bull Racing livery from toddeppe&apos;s and VTX&apos;s versions ·{" "}
-                <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-                  CC BY-NC-SA 4.0
-                </a>
+                {tx.rich("amgModel", {
+                  car: "Mercedes-AMG GT3 Evo",
+                  title: "Mercedes-AMG GT3",
+                  site: "sketchfab.com",
+                  author: "Vecarz",
+                  team: "Red Bull Racing",
+                  livery1: "toddeppe",
+                  livery2: "VTX",
+                  t: iso,
+                  s: out("https://sketchfab.com/3d-models/mercedes-amg-gt3-wwwvecarzcom-6a3f7e3455064721b74b7f0b66427a07"),
+                  a: out("https://vecarz.com/"),
+                })}
+                {SEP}
+                <Licence name="CC BY-NC-SA 4.0" href={CC_BY_NC_SA} />
               </>
             ) : null}
             {carListed("bmw-m4-gt3") ? (
               <>
                 <br />
-                &ldquo;2025 BMW M4 GT3 EVO G82&rdquo; (
-                <a
-                  href="https://sketchfab.com/3d-models/2025-bmw-m4-gt3-evo-g82-113f83dd87064697a5ec2511d280b9d5"
-                  target="_blank"
-                  rel="noreferrer"
-                  className={linkClass}
-                >
-                  sketchfab.com
-                </a>
-                ) by Ddiaz Design ·{" "}
-                <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-                  CC BY-NC-SA 4.0
-                </a>
+                {tx.rich("workFromBy", {
+                  title: "2025 BMW M4 GT3 EVO G82",
+                  site: "sketchfab.com",
+                  author: "Ddiaz Design",
+                  t: iso,
+                  s: out("https://sketchfab.com/3d-models/2025-bmw-m4-gt3-evo-g82-113f83dd87064697a5ec2511d280b9d5"),
+                  a: iso,
+                })}
+                {SEP}
+                <Licence name="CC BY-NC-SA 4.0" href={CC_BY_NC_SA} />
               </>
             ) : null}
           </CreditRow>
           <CreditRow title={tx("tyresTitle")}>
-            &ldquo;2025 Pirelli tyres&rdquo; by{" "}
-            <a href="https://www.overtake.gg/members/purple-sector.3636642/" target="_blank" rel="noreferrer" className={linkClass}>
-              Purple Sector
-            </a>{" "}
-            {store ? null : (
-              <>
-                (
-                <a href="https://www.patreon.com/cw/PurpleSector" target="_blank" rel="noreferrer" className={linkClass}>
-                  patreon.com/cw/PurpleSector
-                </a>
-                ){" "}
-              </>
-            )}
-            · the F1 cars&apos; tyres · used with permission
+            {tx.rich("workBy", { title: "2025 Pirelli tyres", author: "Purple Sector", t: iso, a: out("https://www.overtake.gg/members/purple-sector.3636642/") })}
+            {store ? null : <> ({out("https://www.patreon.com/cw/PurpleSector")("patreon.com/cw/PurpleSector")})</>}
+            {SEP}
+            {tx("f1CarsTyres")}
+            {SEP}
+            {tx("usedWithPermission")}
             <br />
-            Full-wet tread and the LC25&apos;s rain-tyre ratios by Nuzzi · used with permission
+            {tx("nuzziTyres", { car: "LC25", author: "Nuzzi" })}
+            {SEP}
+            {tx("usedWithPermission")}
             <br />
-            &ldquo;2026 Pirelli Tire Pack&rdquo; (
-            <a
-              href="https://www.overtake.gg/downloads/pirelli-tire-pack-for-formula-hybrid-x-2026.81209/"
-              target="_blank"
-              rel="noreferrer"
-              className={linkClass}
-            >
-              overtake.gg
-            </a>
-            ) by{" "}
-            <a href="https://www.overtake.gg/members/cxjovich.4261212/" target="_blank" rel="noreferrer" className={linkClass}>
-              Cxjovich
-            </a>{" "}
-            ·{" "}
-            <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer" className={licenceClass}>
-              CC BY-NC-SA 4.0
-            </a>{" "}
-            · used with permission
+            {tx.rich("workFromBy", {
+              title: "2026 Pirelli Tire Pack",
+              site: "overtake.gg",
+              author: "Cxjovich",
+              t: iso,
+              s: out("https://www.overtake.gg/downloads/pirelli-tire-pack-for-formula-hybrid-x-2026.81209/"),
+              a: out("https://www.overtake.gg/members/cxjovich.4261212/"),
+            })}
+            {SEP}
+            <Licence name="CC BY-NC-SA 4.0" href={CC_BY_NC_SA} />
+            {SEP}
+            {tx("usedWithPermission")}
             <br />
-            &ldquo;GT-M Tyre Extension Packs&rdquo; (Pirelli, Michelin, Goodyear, Bridgestone, Yokohama, Falken) by
-            sagatron918
-            <SagatronDonateLink /> · GT, prototype and classic racing tyres · used with permission
+            {tx.rich("gtmPack", {
+              title: "GT-M Tyre Extension Packs",
+              brands: "Pirelli, Michelin, Goodyear, Bridgestone, Yokohama, Falken",
+              author: "sagatron918",
+              t: iso,
+            })}
+            <SagatronDonateLink />
+            {SEP}
+            {tx("gtmUse")}
+            {SEP}
+            {tx("usedWithPermission")}
           </CreditRow>
           {HOSTED_CONTENT ? (
             <CreditRow title="LC25 Prototype">
-              Engine sound: &ldquo;Red Bull RB21 (Honda RBPT)&rdquo; by{" "}
-              <a href="https://www.overtake.gg/members/hahmad.2388716/" target="_blank" rel="noreferrer" className={linkClass}>
-                hahmad
-              </a>{" "}
-              (
-              <a href="https://www.overtake.gg/members/hahmad.2388716/" target="_blank" rel="noreferrer" className={linkClass}>
-                overtake.gg/members/hahmad.2388716
-              </a>
-              ) · used with permission · all rights reserved (not under AGPL-3.0)
+              {tx.rich("engineSound", { title: "Red Bull RB21 (Honda RBPT)", author: "hahmad", t: iso, a: out("https://www.overtake.gg/members/hahmad.2388716/") })} (
+              {out("https://www.overtake.gg/members/hahmad.2388716/")("overtake.gg/members/hahmad.2388716")})
+              {SEP}
+              {tx("usedWithPermission")}
+              {SEP}
+              {tx("allRightsReserved")}
             </CreditRow>
           ) : null}
           {carListed("mtr-496r") ? (
             <CreditRow title="MTRacing 496R">
-              Model, sound and physics from &ldquo;MTRacing 496R&rdquo; by{" "}
-              <a href="https://www.overtake.gg/members/munyuturbo.1202939/" target="_blank" rel="noreferrer" className={linkClass}>
-                munyuturbo
-              </a>{" "}
-              {store ? null : (
-                <>
-                  (
-                  <a href="https://www.patreon.com/cw/MTRacing651" target="_blank" rel="noreferrer" className={linkClass}>
-                    Patreon
-                  </a>
-                  ){" "}
-                </>
-              )}
-              · used with permission
+              {tx.rich("mtrWork", { title: "MTRacing 496R", author: "munyuturbo", t: iso, a: out("https://www.overtake.gg/members/munyuturbo.1202939/") })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/MTRacing651")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
           {carListed("nissan-r33-jgtc") || carListed("nissan-r32-jtcc") ? (
             <CreditRow title={tx("nissansTitle")}>
-              Models, liveries, sound and physics of the Skyline GT-R R33 JGTC and Skyline GT-R R32 JTCC by{" "}
-              <a href="https://www.gtplanet.net/forum/members/greg_st.314907/" target="_blank" rel="noreferrer" className={linkClass}>
-                gregsediting
-              </a>{" "}
-              {store ? null : (
-                <>
-                  (
-                  <a href="https://www.patreon.com/cw/gregsediting" target="_blank" rel="noreferrer" className={linkClass}>
-                    Patreon
-                  </a>
-                  ){" "}
-                </>
-              )}
-              · used with permission. R32 liveries also by Shin956 (UNISIA, Castrol), TOHIRA official (OTX, WISE SPORTS) and
-              tomo 427 S/C (427 Motorsports, Tamiya); R32 sound by Neko Taisen
+              {tx.rich("nissansWork", {
+                car1: "Skyline GT-R R33 JGTC",
+                car2: "Skyline GT-R R32 JTCC",
+                author: "gregsediting",
+                a: out("https://www.gtplanet.net/forum/members/greg_st.314907/"),
+              })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/gregsediting")("Patreon")})</>}
+              {SEP}
+              {tx("withPermissionThen", {
+                more: tx("nissansMore", {
+                  car: "R32",
+                  by1: "Shin956",
+                  works1: "UNISIA, Castrol",
+                  by2: "TOHIRA official",
+                  works2: "OTX, WISE SPORTS",
+                  by3: "tomo 427 S/C",
+                  works3: "427 Motorsports, Tamiya",
+                  sound: "Neko Taisen",
+                }),
+              })}
             </CreditRow>
           ) : null}
           {carListed("bmw-m1-procar") || carListed("vw-scirocco-gtx") || carListed("porsche-934-rsr") ? (
             <CreditRow title={tx("pfalzdriverTitle")}>
-              Models, liveries, sound and physics of the BMW M1 Procar, the Volkswagen Scirocco GTX 16V and the Porsche 934 Turbo
-              RSR by{" "}
-              <a href="https://www.gtplanet.net/forum/members/pfalzdriver.315633/" target="_blank" rel="noreferrer" className={linkClass}>
-                Pfalzdriver
-              </a>{" "}
-              · used with permission. M1 Procar with DaWallace, its liveries by Johnny23, its sound by Ama FMOD
+              {tx.rich("pfalzWork", {
+                car1: "BMW M1 Procar",
+                car2: "Volkswagen Scirocco GTX 16V",
+                car3: "Porsche 934 Turbo RSR",
+                author: "Pfalzdriver",
+                a: out("https://www.gtplanet.net/forum/members/pfalzdriver.315633/"),
+              })}
+              {SEP}
+              {tx("withPermissionThen", { more: tx("pfalzMore", { car: "M1 Procar", partner: "DaWallace", liveries: "Johnny23", sound: "Ama FMOD" }) })}
             </CreditRow>
           ) : null}
           {carListed("chaparral-2d") || carListed("chaparral-2d-67") ? (
             <CreditRow title="Chaparral 2D">
-              Models, liveries, sound and physics of the 1966 and 1967 Chaparral 2D by{" "}
-              <a href="https://www.overtake.gg/members/npanic.761347/" target="_blank" rel="noreferrer" className={linkClass}>
-                NPanic
-              </a>{" "}
-              {store ? null : (
-                <>
-                  (
-                  <a href="https://www.paypal.com/paypalme/williampasta" target="_blank" rel="noreferrer" className={linkClass}>
-                    the team&rsquo;s PayPal
-                  </a>
-                  ){" "}
-                </>
-              )}
-              · used with permission. 3D model by Nugget &amp; NPanic, LoDs by Dodge33, skins by Pasta, physics by Bazza,
-              config by Valentin K, sound by Felix789
+              {tx.rich("chaparralWork", { car: "Chaparral 2D", author: "NPanic", a: out("https://www.overtake.gg/members/npanic.761347/") })}
+              {store ? null : <> ({out("https://www.paypal.com/paypalme/williampasta")(tx("teamPaypal"))})</>}
+              {SEP}
+              {tx("withPermissionThen", {
+                more: tx("chaparralMore", { model: "Nugget & NPanic", lods: "Dodge33", skins: "Pasta", physics: "Bazza", config: "Valentin K", sound: "Felix789" }),
+              })}
             </CreditRow>
           ) : null}
           {carListed("f1-2007") ? (
             <CreditRow title="F1 2007">
-              Models, liveries, sound and physics of the eleven 2007 Formula 1 cars by{" "}
-              <a href="https://www.gtplanet.net/forum/members/kakauiyt.314068/" target="_blank" rel="noreferrer" className={linkClass}>
-                Cimmerian Iter
-              </a>{" "}
-              · used with permission
+              {tx.rich("f12007Work", { author: "Cimmerian Iter", a: out("https://www.gtplanet.net/forum/members/kakauiyt.314068/") })}
+              {SEP}
+              {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
           {carListed("bmw-m6-gt3") ? (
             <CreditRow title="BMW M6 GT3">
-              Model, liveries, sound and physics of the BMW M6 GT3 by vityaz{" "}
-              {store ? null : (
-                <>
-                  (
-                  <a href="https://boosty.to/9nepe/donate" target="_blank" rel="noreferrer" className={linkClass}>
-                    Boosty
-                  </a>
-                  ){" "}
-                </>
-              )}
-              · used with permission. Made with Bonny
+              {tx("m6Work", { car: "BMW M6 GT3", author: "vityaz" })}
+              {store ? null : <> ({out("https://boosty.to/9nepe/donate")("Boosty")})</>}
+              {SEP}
+              {tx("withPermissionThen", { more: tx("madeWith", { name: "Bonny" }) })}
             </CreditRow>
           ) : null}
           {carListed("liana") ? (
             <CreditRow title="Suzuki Liana">
-              Physics from &ldquo;Physics reworked for Top Gear Liana 1.6 GLX&rdquo; (
-              <a
-                href="https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/"
-                target="_blank"
-                rel="noreferrer"
-                className={linkClass}
-              >
-                overtake.gg
-              </a>
-              ) by{" "}
-              <a href="https://www.overtake.gg/members/alekabul.294399/" target="_blank" rel="noreferrer" className={linkClass}>
-                alekabul
-              </a>{" "}
-              · used with permission
+              {tx.rich("lianaWork", {
+                title: "Physics reworked for Top Gear Liana 1.6 GLX",
+                site: "overtake.gg",
+                author: "alekabul",
+                t: iso,
+                s: out("https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/"),
+                a: out("https://www.overtake.gg/members/alekabul.294399/"),
+              })}
+              {SEP}
+              {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
           {LISTED_TRACKS.some((t) => t.credit) ? (
             <CreditRow title={tx("circuitsTitle")} note={tx("circuitsConverted")}>
               {/* One line per source: a venue's layouts share one, and a mod circuit with no link of its own is its own line */}
-              {LISTED_TRACKS.filter((t, i, arr) => t.credit && arr.findIndex((o) => creditKey(o) === creditKey(t)) === i).map((t) => (
-                <React.Fragment key={t.id}>
-                  &ldquo;{t.credit!.title}&rdquo;{" "}
-                  {t.credit!.short || t.credit!.url ? (
-                    <>
-                      (
-                      <a href={t.credit!.short ?? t.credit!.url} target="_blank" rel="noreferrer" className={linkClass}>
-                        {t.credit!.short ? t.credit!.short.replace(/^https?:\/\//, "") : t.credit!.url.replace(/^https?:\/\/(www\.)?([^/]+).*$/, "$2")}
-                      </a>
-                      ){" "}
-                    </>
-                  ) : null}
-                  by{" "}
-                  {t.credit!.authorUrl ? (
-                    <a href={t.credit!.authorUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                      {t.credit!.author}
-                    </a>
-                  ) : (
-                    t.credit!.author
-                  )}{" "}
-                  ·{" "}
-                  {t.credit!.licenseUrl ? (
-                    <a href={t.credit!.licenseUrl} target="_blank" rel="noreferrer" className={licenceClass}>
-                      {t.credit!.license}
-                    </a>
-                  ) : (
-                    t.credit!.license
-                  )}
-                  <br />
-                </React.Fragment>
-              ))}
+              {LISTED_TRACKS.filter((t, i, arr) => t.credit && arr.findIndex((o) => creditKey(o) === creditKey(t)) === i).map((t) => {
+                const c = t.credit!;
+                const source = c.short ?? c.url;
+                const author = c.authorUrl ? out(c.authorUrl) : iso;
+                return (
+                  <React.Fragment key={t.id}>
+                    {source
+                      ? tx.rich("workFromBy", {
+                          title: c.title,
+                          site: c.short ? c.short.replace(/^https?:\/\//, "") : c.url.replace(/^https?:\/\/(www\.)?([^/]+).*$/, "$2"),
+                          author: c.author,
+                          t: iso,
+                          s: out(source),
+                          a: author,
+                        })
+                      : tx.rich("workBy", { title: c.title, author: c.author, t: iso, a: author })}
+                    {SEP}
+                    <Licence name={c.license || tx("noLicence")} href={c.licenseUrl || undefined} />
+                    <br />
+                  </React.Fragment>
+                );
+              })}
             </CreditRow>
           ) : null}
           <CreditRow title={tx("sceneryTitle")} note={tx("sceneryNote")}>
             {SCENERY_CREDITS.map((c) => (
               <React.Fragment key={c.id}>
-                &ldquo;{c.title}&rdquo; (
-                <a href={c.url} target="_blank" rel="noreferrer" className={linkClass}>
-                  sketchfab.com
-                </a>
-                ) by {c.author} ·{" "}
-                <a href={c.licenseUrl} target="_blank" rel="noreferrer" className={licenceClass}>
-                  {c.license}
-                </a>
+                {tx.rich("workFromBy", { title: c.title, site: "sketchfab.com", author: c.author, t: iso, s: out(c.url), a: iso })}
+                {SEP}
+                <Licence name={c.license} href={c.licenseUrl} />
                 <br />
               </React.Fragment>
             ))}

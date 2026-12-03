@@ -15,15 +15,18 @@ const Out: React.FC<{ href: string; children: React.ReactNode }> = ({ href, chil
   </a>
 );
 
+/** A credit with no licence (Dunsfold's conversion was released without one) */
+const NO_LICENCE = "no licence stated";
+
 /** "A sentence." whether or not the text already ends in a full stop */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 export const CatalogueCredit: React.FC<{ label: string; source: ModelSource }> = ({ label, source }) => (
   <>
     <p className={SMALL}>
-      {label}: <Out href={source.url}>{source.title}</Out> by{" "}
+      {label}: {source.url ? <Out href={source.url}>{source.title}</Out> : source.title} by{" "}
       {source.authorUrl ? <Out href={source.authorUrl}>{source.author}</Out> : source.author},{" "}
-      {source.licenseUrl ? <Out href={source.licenseUrl}>{source.license}</Out> : source.license}.
+      {source.licenseUrl ? <Out href={source.licenseUrl}>{source.license}</Out> : source.license || NO_LICENCE}.
       {source.note ? ` ${sentence(source.note)}` : null}
       {source.support ? (
         <>

@@ -11,7 +11,7 @@ The menus, Settings, first-run setup, the HUD and its layouts, the lap boards, t
 The following areas intentionally stay in English:
 
 - About, privacy, press, stats, and admin pages
-- Credit and licence lines
+- People's names, the titles of mods and models, website names and licence names in the credits (the words around them in the Credits and Source panels are translated)
 - Car, circuit, and driver names, as well as car and circuit descriptions
 - Text included in bug reports and wheel diagnostics
 - Race-control messages constructed inside the simulation worker

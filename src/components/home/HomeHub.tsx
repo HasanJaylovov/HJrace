@@ -964,7 +964,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                         {data.modders.map((m) => (
                           <li key={m.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-lc-line py-3 last:border-b">
                             <span className="flex min-w-0 flex-col gap-0.5">
-                              {storeBuild && m.support && m.url === m.support.url ? (
+                              {(storeBuild && m.support && m.url === m.support.url) || !m.url ? (
                                 <span className="self-start text-lc-chalk">{m.name}</span>
                               ) : (
                                 <span className="flex flex-wrap items-baseline gap-x-2">

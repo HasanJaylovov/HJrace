@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "{title} kaynağı",
     "source": "Kaynak",
-    "reportIssue": "Sorun bildir"
+    "reportIssue": "Sorun bildir",
+    "noLicence": "Lisans belirtilmemiş",
+    "titleBy": "“<t>{title}</t>”, <a>{author}</a> tarafından",
+    "modelBy": "Model: “<t>{title}</t>”, {author} tarafından",
+    "soundTitledBy": "Ses: {title}, <a>{author}</a> tarafından",
+    "soundBy": "Ses: <a>{author}</a>",
+    "usedWithPermission": "izinle kullanılıyor"
   },
   "playError": {
     "title": "Simülatör durdu",

@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "Quelle von {title}",
     "source": "Quelle",
-    "reportIssue": "Problem melden"
+    "reportIssue": "Problem melden",
+    "noLicence": "Keine Lizenz angegeben",
+    "titleBy": "„<t>{title}</t>“ von <a>{author}</a>",
+    "modelBy": "Modell: „<t>{title}</t>“ von {author}",
+    "soundTitledBy": "Sound: {title} von <a>{author}</a>",
+    "soundBy": "Sound von <a>{author}</a>",
+    "usedWithPermission": "mit Erlaubnis verwendet"
   },
   "playError": {
     "title": "Der Simulator wurde gestoppt",

@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "مصدر {title}",
     "source": "المصدر",
-    "reportIssue": "الإبلاغ عن مشكلة"
+    "reportIssue": "الإبلاغ عن مشكلة",
+    "noLicence": "دون ترخيص مذكور",
+    "titleBy": "«<t>{title}</t>» من إعداد <a>{author}</a>",
+    "modelBy": "النموذج: «<t>{title}</t>» من إعداد {author}",
+    "soundTitledBy": "الصوت: {title} من إعداد <a>{author}</a>",
+    "soundBy": "الصوت من إعداد <a>{author}</a>",
+    "usedWithPermission": "مستخدم بإذن"
   },
   "playError": {
     "title": "توقف المحاكي",

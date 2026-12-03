@@ -596,5 +596,11 @@
   "browserSupport.gamepad": "Short notice at start-up: the browser has no Gamepad API, so game controllers and wheels can't be used.",
   "browserSupport.xboxController": "Short notice on an Xbox console: Microsoft Edge there can move a mouse cursor with the controller instead of giving the controller to the game. 'Game controls' is Edge's own mode name; use Edge's wording in your language if you know it.",
   "browserSupport.xboxGraphics": "Short notice on an Xbox console at the first start: the graphics preset was lowered once. Settings is the game's Settings screen.",
-  "timeOfDay.midday": "Time of day: 14:00, the default, a high sun in the early afternoon. Shown beside Noon (12:00) and Afternoon (15:00), each with its clock time, so it needs a word distinct from both."
+  "timeOfDay.midday": "Time of day: 14:00, the default, a high sun in the early afternoon. Shown beside Noon (12:00) and Afternoon (15:00), each with its clock time, so it needs a word distinct from both.",
+  "source.noLicence": "In the Source panel of a car or circuit, in place of a licence name, when its maker released it with no licence (Dunsfold).",
+  "source.titleBy": "First line of the Source panel of a car or circuit: {title} is the work's own title (not translated), {author} who made it. Use your language's quotation marks around the title. Keep <t></t> around {title} and <a></a> around {author}: they become links.",
+  "source.modelBy": "Source panel: where the 3D model comes from when it is someone else's than the credited modder's: {title} the model's title, {author} its maker. Keep <t></t> around {title}.",
+  "source.soundTitledBy": "Source panel: the car's sound, {title} (a sound mod's own title) by {author}. Keep <a></a> around {author}.",
+  "source.soundBy": "Source panel: the car's sound is by {author}. Keep <a></a> around {author}.",
+  "source.usedWithPermission": "Source panel: after ' · ' at the end of the sound line: its maker gave permission for the game to use it. Lowercase."
 }

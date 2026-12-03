@@ -127,7 +127,7 @@
       "addMod": "Aggiungi la tua mod",
       "addModText": "Hai creato una mod di un’auto o di una pista e vuoi vederla in LibreCorsa? Scrivimi a <mail>{email}</mail> con un link. Ogni modder è citato per nome nel gioco.",
       "modders": "I modder",
-      "moddersText": "I circuiti e le auto sono opera loro, inclusi con il loro permesso o con la licenza con cui li hanno pubblicati. Se ne apprezzi uno, puoi ringraziare direttamente chi l’ha creato.",
+      "moddersText": "Circuiti e auto sono opera loro. I crediti indicano come è incluso ciascuno: con il permesso di chi l’ha creato, con la licenza con cui è stato pubblicato o senza licenza indicata. Se ne apprezzi uno, puoi ringraziare direttamente chi l’ha creato.",
       "contributors": "Contributori al codice",
       "contributorsText": "Il loro codice fa parte del gioco. Grazie.",
       "links": {

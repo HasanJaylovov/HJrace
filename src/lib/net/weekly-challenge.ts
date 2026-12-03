@@ -35,10 +35,12 @@ export interface WeeklyChallenge extends ChallengeRules {
   /**
    * From week 2026-W50 on (`WEEKLY_FIXED_SETUP_FROM_MS`): everyone drives the car's own setup, aero package and tyre
    * pressures, starting on its own electronics (which the driver may change from the car), at the week's time of day
-   * (`WEEKLY_TIME_OF_DAY`, or the circuit's own), and only a lap that says it did (`LapConditions.fixedSetup`) goes on
-   * the week's board
+   * (`timeOfDay`, or the circuit's own), and only a lap that says it did (`LapConditions.fixedSetup`) goes on the
+   * week's board
    */
   fixedSetup?: true;
+  /** A fixed-setup week's time of day on a circuit without a time of its own (`weekTimeOfDayAt`); absent before */
+  timeOfDay?: TimeOfDayId;
 }
 
 /**
@@ -48,11 +50,22 @@ export interface WeeklyChallenge extends ChallengeRules {
 export const WEEKLY_FIXED_SETUP_FROM_MS = Date.UTC(2026, 11, 7);
 
 /**
- * The time of day a fixed-setup week is driven at on a circuit without a time of its own (a night race keeps its own):
- * golden hour, the game's default when it was written. Written out rather than read from the settings' default, so
- * changing that (to midday, December 2026) never moves a week's sky
+ * The first week driven at midday (14:00), the game's default since December 2026: Monday 7 December 2026 00:00 UTC
+ * (2026-W50), the first fixed-setup week, so no week's board ever holds laps from two times of day. A fixed-setup week
+ * before it would be driven at golden hour, the default when the fixed setup was written. Only builds with the fixed
+ * setup put a lap on a fixed-setup week's board (`LapConditions.fixedSetup`), so this date must ship with or before the
+ * first of them: moved later, the weeks up to it are golden hour.
  */
-export const WEEKLY_TIME_OF_DAY: TimeOfDayId = "golden_hour";
+export const WEEKLY_MIDDAY_FROM_MS = Date.UTC(2026, 11, 7);
+
+/**
+ * The time of day a fixed-setup week starting at `startsMs` is driven at on a circuit without a time of its own (a
+ * night race keeps its own). Written out by date rather than read from the settings' default, so changing that never
+ * moves a running week's sky
+ */
+export function weekTimeOfDayAt(startsMs: number): TimeOfDayId {
+  return startsMs >= WEEKLY_MIDDAY_FROM_MS ? "midday" : "golden_hour";
+}
 
 /**
  * A permanent always-active time trial (e.g. the Middle Gear Lap Board: Suzuki Liana 1.6 at Dunsfold Aerodrome with
@@ -244,7 +257,7 @@ export function challengeAt(nowMs: number): WeeklyChallenge {
   const startsMs = FIRST_MONDAY_MS + index * WEEK_MS;
   const n = CHALLENGE_ROTATION.length;
   const rules = CHALLENGE_ROTATION[(((index - ROTATION_FIRST_WEEK) % n) + n) % n];
-  const fixed = startsMs >= WEEKLY_FIXED_SETUP_FROM_MS ? { fixedSetup: true as const } : {};
+  const fixed = startsMs >= WEEKLY_FIXED_SETUP_FROM_MS ? { fixedSetup: true as const, timeOfDay: weekTimeOfDayAt(startsMs) } : {};
   return { ...rules, id: isoWeekId(startsMs), startsMs, endsMs: startsMs + WEEK_MS, ...fixed };
 }
 

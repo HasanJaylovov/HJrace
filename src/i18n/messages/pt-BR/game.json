@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "Fonte de {title}",
     "source": "Fonte",
-    "reportIssue": "Reportar problema"
+    "reportIssue": "Reportar problema",
+    "noLicence": "Sem licença declarada",
+    "titleBy": "“<t>{title}</t>” por <a>{author}</a>",
+    "modelBy": "Modelo: “<t>{title}</t>” por {author}",
+    "soundTitledBy": "Som: {title} por <a>{author}</a>",
+    "soundBy": "Som por <a>{author}</a>",
+    "usedWithPermission": "usado com permissão"
   },
   "playError": {
     "title": "O simulador parou",

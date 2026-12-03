@@ -1044,7 +1044,13 @@
   "source": {
     "sourceOf": "{title}의 출처",
     "source": "출처",
-    "reportIssue": "문제 신고"
+    "reportIssue": "문제 신고",
+    "noLicence": "명시된 라이선스 없음",
+    "titleBy": "“<t>{title}</t>”, 제작: <a>{author}</a>",
+    "modelBy": "모델: “<t>{title}</t>”, 제작: {author}",
+    "soundTitledBy": "사운드: {title}, 제작: <a>{author}</a>",
+    "soundBy": "사운드 제작: <a>{author}</a>",
+    "usedWithPermission": "허가를 받아 사용"
   },
   "playError": {
     "title": "시뮬레이터가 중지되었습니다",
