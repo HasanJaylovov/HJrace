@@ -11,6 +11,7 @@ import { FlagIcon } from "@/components/ui/badges/FlagIcon";
 import { FlagBadge } from "@/components/ui/badges/FlagBadge";
 import { HUD_GLASS, HUD_LBL } from "./hud-format";
 import { SkinBanner, skinCss, SkinPanel, SkinTag, type SkinTone, useHudSkin } from "./styles/third-party-skin";
+import { usePhoneLayout } from "./styles/PhoneHud";
 
 type MessageKind = NonNullable<TrackLimitsStatus["message"]>["kind"];
 
@@ -98,6 +99,8 @@ export const RaceControlBanner: React.FC<{
   yellowGiveBack?: RaceStatus["giveBack"];
 }> = ({ status, offTrack, race, yellow, yellowGiveBack }) => {
   const skin = useHudSkin();
+  // On a phone the notices sit over the road ahead: a size smaller (#334)
+  const phone = usePhoneLayout();
   // The banner re-renders every frame: its words are resolved once per language
   const tx = useTranslations("hud.raceControlBanner");
   const L = useMemo(
@@ -228,7 +231,7 @@ export const RaceControlBanner: React.FC<{
     return (
       <div
         role={bad || msg.kind === "warning" ? "alert" : "status"}
-        className={`relative mt-1 inline-flex min-h-9 items-center gap-2 rounded-lc-row py-1 pe-3.5 ps-1.5 text-lc-chalk inset-ring ${tone.ring} ${
+        className={`relative mt-1 inline-flex items-center rounded-lc-row text-lc-chalk inset-ring ${phone ? "min-h-7 gap-1.5 py-0.5 pe-2.5 ps-1" : "min-h-9 gap-2 py-1 pe-3.5 ps-1.5"} ${tone.ring} ${
           bad ? "lc-alert" : ""
         } ${HUD_GLASS}`}
       >
@@ -246,7 +249,7 @@ export const RaceControlBanner: React.FC<{
           </Badge>
         )}
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="lc-disp text-[14px] whitespace-nowrap sm:text-[15px]">{msg.text}</span>
+          <span className={`lc-disp whitespace-nowrap ${phone ? "text-[12px]" : "text-[14px] sm:text-[15px]"}`}>{msg.text}</span>
           {msg.detail ? <span className={`${HUD_LBL} text-lc-fog`}>{msg.detail}</span> : null}
         </span>
         {race && status && METERED.includes(msg.kind) ? <Meter status={status} /> : null}
@@ -271,12 +274,12 @@ export const RaceControlBanner: React.FC<{
     return (
       <div
         role="status"
-        className={`relative mt-1 inline-flex h-8 items-center gap-2 rounded-lc-row pe-3.5 ps-1.5 text-lc-chalk inset-ring inset-ring-lc-caution/60 ${HUD_GLASS}`}
+        className={`relative mt-1 inline-flex items-center rounded-lc-row text-lc-chalk inset-ring inset-ring-lc-caution/60 ${phone ? "h-7 gap-1.5 pe-2.5 ps-1" : "h-8 gap-2 pe-3.5 ps-1.5"} ${HUD_GLASS}`}
       >
         <span className="inline-flex size-5 items-center justify-center rounded-lc-nub bg-lc-caution text-lc-void">
           <Icon name="trackLimits" size="xs" />
         </span>
-        <span className="lc-disp text-[14px] whitespace-nowrap">{L.trackLimits}</span>
+        <span className={`lc-disp whitespace-nowrap ${phone ? "text-[12px]" : "text-[14px]"}`}>{L.trackLimits}</span>
         <span className={`${HUD_LBL} text-lc-caution`}>{offTrack ? L.offTrack : L.underReview}</span>
         {race && status ? <Meter status={status} /> : null}
       </div>
