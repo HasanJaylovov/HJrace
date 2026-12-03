@@ -39,7 +39,7 @@ Key wet-tyre behaviours on track:
 ### Weather and time of day
 
 - **Weather presets:** `Clear`, `Overcast`, `Light rain`, `Heavy rain`, `Drying`, and `Dynamic` (deterministic from the session seed so multiplayer clients experience identical weather transitions). Sessions also support 5-node scripted weather schedules (`Start`, `25%`, `50%`, `75%`, `Finish`) spanning 11 sky cover states from `Clear` to `Overcast storm`, with ambient temperature, humidity, and 8-point compass wind.
-- **Time of day:** Seven presets (`Dawn`, `Morning`, `Noon`, `Afternoon`, `Golden hour`, `Dusk`, and `Night`) with clock multipliers of `0×` (frozen sun, weather still advances in real time), `1×`, `5×`, `15×`, and `60×`. Circuits flagged as night venues (such as Qiddiya Speed Park) start at night automatically unless you explicitly choose another time.
+- **Time of day:** Eight presets (`Dawn`, `Morning`, `Noon`, `Midday`, `Afternoon`, `Golden hour`, `Dusk`, and `Night`) with clock multipliers of `0×` (frozen sun, weather still advances in real time), `1×`, `5×`, `15×`, and `60×`. Sessions start at `Midday` (14:00) unless you pick another time. Circuits flagged as night venues (such as Qiddiya Speed Park) start at night automatically unless you explicitly choose another time.
 
 ### Surface grip, marbles, and the wet line
 
