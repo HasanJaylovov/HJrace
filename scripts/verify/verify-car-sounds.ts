@@ -77,7 +77,7 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "porsche-934-rsr": { sound: PORSCHE_934_RSR_SOUND, maxIdleRpm: 1400 },
   // A 2007 V8 idles at 4000 rpm [spec engine.ini MINIMUM]
   "f1-2007": { sound: F12007_SOUND, maxIdleRpm: 4500 },
-  // The Liana's bank, its stand-in, swept to the kart's limiter; the engine idles at 1600 rpm [spec THROTTLE_LUA IDLE_RPM]
+  // Alpadev's Sodi RT10 bank, its stand-in; the engine idles at 1600 rpm [spec THROTTLE_LUA IDLE_RPM]
   ka100: { sound: KA100_KART_SOUND, maxIdleRpm: 1600 },
 };
 
