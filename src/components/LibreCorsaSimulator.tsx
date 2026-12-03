@@ -82,8 +82,9 @@ import {
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
-import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
-import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
+import { timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { careerOverlay, holdDriveRules, overlayAfterOwnEdit, scheduledEntryOverlay, scheduledRaceOverlay, trialOverlay, withRulesOverlay, type RulesOverlay } from "@/lib/sim/session-rules";
+import { enterRaceConditions, scheduledRaceRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
@@ -191,7 +192,7 @@ const weekCar = (rules: { vehicle: VehicleModelId; car?: string }) => CARS.find(
 /** A race's circuit, car and laps: a scheduled race's as its server said them (race-results.ts ScheduledRaceInfo) */
 type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "fixedSetup">;
 /** The scheduled race being joined, as the Races card had it from the server, until its own welcome says it */
-let joiningRace: Pick<ScheduledRaceInfo, "vehicle" | "car"> | null = null;
+let joiningRace: Pick<ScheduledRaceInfo, "vehicle" | "car" | "week" | "fixedSetup"> | null = null;
 /**
  * The car to take for a race in `vehicle`: in a scheduled race the one its server named (the race's `car`), the
  * vehicle's in any other. Never worked out from this device's clock
@@ -262,37 +263,23 @@ let pendingChallenge: { id: string; race: RaceSpec | null } | null = null;
 /** The grid's rules banner stays at least this long (ms), however late the car got to the grid */
 const GRID_RULES_MIN_MS = 6000;
 /**
- * The player's own assists, realism and weather while a challenge, a scheduled race or a career round has its own in
- * their place: put back when they leave the car for the menus. (Outside the component: going to the week's circuit
- * reloads it.) A copy is kept in storage too: the drive's rules are saved as the settings, so a tab closed mid-drive
- * would otherwise keep them; the next start puts the player's own back (`takeOwnRules`)
+ * An older build kept the player's own assists, realism and weather here while a challenge, a scheduled race or a
+ * career round had its own written into the saved settings, and put them back on leaving. A tab closed mid-drive on that
+ * build left them behind: the first start of this one puts them back (`takeLegacyOwnRules`). Nothing writes the key now:
+ * a drive's rules lie over the saved settings for the drive only (session-rules.ts)
  */
-let ownRules: Pick<PlayerSettings, "assistPreset" | "realism" | "conditions"> | null = null;
 const OWN_RULES_KEY = "librecorsa.ownRules";
-/** Keeps the player's own rules (`own`: the settings before the drive's) unless they are kept already */
-function keepOwnRules(own: PlayerSettings): void {
-  if (ownRules) return;
-  ownRules = { assistPreset: own.assistPreset, realism: own.realism, conditions: own.conditions };
+/** The player's own rules a closed tab of an older build left in storage, and forgets them */
+function takeLegacyOwnRules(): Pick<PlayerSettings, "assistPreset" | "realism" | "conditions"> | null {
   try {
-    localStorage.setItem(OWN_RULES_KEY, JSON.stringify(ownRules));
-  } catch {
-    // Storage refused (private mode, full): kept for this page only
-  }
-}
-/** The player's own rules to put back (this page's, or a closed tab's from storage), and forgets them */
-function takeOwnRules(): Pick<PlayerSettings, "assistPreset" | "realism" | "conditions"> | null {
-  let own = ownRules;
-  ownRules = null;
-  try {
-    if (!own) {
-      const raw = localStorage.getItem(OWN_RULES_KEY);
-      own = raw ? (JSON.parse(raw) as typeof own) : null;
-    }
+    const raw = localStorage.getItem(OWN_RULES_KEY);
+    if (raw === null) return null;
     localStorage.removeItem(OWN_RULES_KEY);
+    return JSON.parse(raw) as Pick<PlayerSettings, "assistPreset" | "realism" | "conditions"> | null;
   } catch {
     // Unreadable: nothing to put back
+    return null;
   }
-  return own;
 }
 /** The circuit the simulator was last mounted on: a host's room follows the next circuit's own time of day from it */
 let lastMountedTrackId: string | null = null;
@@ -465,7 +452,33 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * (the outgoing one's `assetsReady` is still true in the commit that raises it, and let it go at once)
    */
   const [swapCover, setSwapCover] = useState<{ from: DriveSession | null } | null>(null);
-  const [settings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
+  /**
+   * The player's own settings: the only ones saved, and the ones every edit changes (`setSettings`). A drive on rules of
+   * its own (a scheduled race, a time trial, a career round) lays them over these for the drive only (`rulesOverlay`,
+   * session-rules.ts); `settings` is what the game drives on, the two together
+   */
+  const [ownSettings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
+  const ownSettingsRef = useRef(ownSettings);
+  ownSettingsRef.current = ownSettings;
+  const [rulesOverlay, setRulesOverlayState] = useState<RulesOverlay | null>(null);
+  const rulesOverlayRef = useRef(rulesOverlay);
+  rulesOverlayRef.current = rulesOverlay;
+  /** Lays a drive's rules over the player's own (null: none); returns the settings they make, for a caller that needs them now */
+  const setRulesOverlay = useCallback((next: RulesOverlay | null | ((prev: RulesOverlay | null) => RulesOverlay | null)) => {
+    const value = typeof next === "function" ? next(rulesOverlayRef.current) : next;
+    rulesOverlayRef.current = value;
+    setRulesOverlayState(value);
+    return withRulesOverlay(ownSettingsRef.current, value);
+  }, []);
+  const settings = useMemo(() => withRulesOverlay(ownSettings, rulesOverlay), [ownSettings, rulesOverlay]);
+  /**
+   * A race holds the rules it lays over the player's own: a scheduled online race while entered or racing, the week's
+   * race against the AI while it runs. The menus grey those rows out and the handlers refuse edits to them, so the
+   * saved settings stay as they were (a time trial's are held by `trialLock`)
+   */
+  const rulesHeld = rulesOverlay?.source === "online" || (rulesOverlay?.source === "weekly" && raceKind === "ai");
+  const rulesHeldRef = useRef(rulesHeld);
+  rulesHeldRef.current = rulesHeld;
   // Key names in hints follow the keyboard layout (AZERTY's KeyW is "Z"): re-render once it is read
   useKeyLayout();
   const settingsRef = useRef(settings);
@@ -825,16 +838,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** Leaves the car for the title menu: out of any race (the multiplayer one properly), the car back on the grid */
   const leaveSession = useCallback(() => {
     endMpRace(true);
-    // The week's rules were only for that drive: the player's own assists, realism and weather are back
-    const own = takeOwnRules();
-    if (own) setSettings((prev) => ({ ...prev, ...own }));
+    // The drive's own rules were for that drive only: the player's own assists, realism and weather are back
+    setRulesOverlay(null);
     session?.resetRun("session");
     session?.setRace({ kind: "practice" });
     clearSessionState();
     session?.car.resetToStartGrid(false);
     setPhase("title");
     accountActions.pushSoon();
-  }, [session, endMpRace, clearSessionState, setPhase]);
+  }, [session, endMpRace, clearSessionState, setPhase, setRulesOverlay]);
 
 
 
@@ -846,7 +858,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   // The preferences only change the settings: the session applies them to the car and the scene
   const handleAssistPresetChange = useCallback((preset: AssistPreset) => {
-    if (!trialLockRef.current) setPreference("assistPreset", preset);
+    if (!trialLockRef.current && !rulesHeldRef.current) setPreference("assistPreset", preset);
   }, [setPreference]);
 
   const handleToggleGamepadAssist = useCallback(() => {
@@ -948,10 +960,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setLoadingVisible(false);
     },
     setLaunchHint,
-    // As the week's challenge does: the player's own conditions are kept and come back on leaving (leaveSession)
+    // The round's weather and time of day over the player's own, for the drive only (gone on leaving: leaveSession)
     applyConditions: (c) => {
-      keepOwnRules(settingsRef.current);
-      setSettings((prev) => ({ ...prev, conditions: { ...prev.conditions, weather: c.weather, timeOfDay: c.timeOfDay, weatherNodes: undefined, timeScale: 0 } }));
+      setRulesOverlay(careerOverlay(c));
     },
   });
   /** The car picker: fixed for a multiplayer race, and restricted to the lobby's car class/spec while in a locked room */
@@ -1178,10 +1189,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const setMouseSteer = useCallback((enabled: boolean) => setPreference("mouseSteer", enabled), [setPreference]);
 
   const handleChangeSettings = useCallback((update: (prev: PlayerSettings) => PlayerSettings) => {
-    setSettings((prev) => {
-      const next = update(prev);
-      return trialLockRef.current ? holdTimeTrialSettings(prev, next, trialLockRef.current) : next;
-    });
+    setSettings((prev) => holdDriveRules(prev, update(prev), trialLockRef.current, rulesHeldRef.current ? rulesOverlayRef.current : null));
   }, []);
 
   /** Recentre tilt (the touch controls' button, the pause menu): the screen's tilt as straight ahead, kept on the device */
@@ -1223,8 +1231,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           trackTimeOfDay
         ),
       };
-      // A time trial keeps its dry track
-      return trialLockRef.current ? holdTimeTrialSettings(prev, next, trialLockRef.current) : next;
+      // A time trial keeps its dry track, a race its own conditions
+      return holdDriveRules(prev, next, trialLockRef.current, rulesHeldRef.current ? rulesOverlayRef.current : null);
     });
     // If currently hosting a private room, propagate updated own conditions to the lobby so start.weather stays in sync
     const mp = getMultiplayerManager();
@@ -1235,7 +1243,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [trackTimeOfDay]);
   /** Simulation realism: saved, and every car on track takes it on its next step */
   const handleChangeRealism = useCallback((realism: SimRealism) => {
-    if (!trialLockRef.current) setSettings((prev) => ({ ...prev, realism }));
+    if (!trialLockRef.current && !rulesHeldRef.current) setSettings((prev) => ({ ...prev, realism }));
   }, []);
   const ownConditions = useMemo(
     () => resolveTimeOfDay(settings.conditions, settings.timeOfDayChosen, trackTimeOfDay),
@@ -1331,20 +1339,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [session, phase, assetsReady, loadingVisible]);
 
   /**
-   * A time trial's or scheduled race's rules: assists, realism, and a dry track (car and circuit are the caller's to set).
-   * `trialRules`: a time trial's own, whose fixed-setup week puts its time of day on too (`timeTrialConditions`)
+   * A scheduled race's rules over the player's own, for the race only (session-rules.ts): the week's assists and
+   * realism, the week as its server named it (a device whose clock is off still drives its rules), at midday on a dry
+   * track (D5). Returns the settings they make, for a caller that puts them on the car before React's next render (the
+   * race's grid)
    */
-  const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">, trialRules?: TimeTrialRules | null) => {
-    keepOwnRules(settingsRef.current);
-    setSettings((prev) => withTrialRules(prev, trial, trialRules));
-    // The settings they make now, for a caller that puts them on the car before React's next render (a race's grid)
-    return withTrialRules(settingsRef.current, trial, trialRules);
-  }, []);
-  // The week the scheduled race is in, as its server said it (a device whose clock is off still drives its rules)
-  const applyWeekRules = useCallback(() => {
-    const week = getMultiplayerManager().scheduledRace?.week;
-    return applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
-  }, [applyTrialRules]);
+  const applyScheduledRaceRules = useCallback(
+    () => setRulesOverlay(scheduledRaceOverlay(scheduledRaceRules(getMultiplayerManager().scheduledRace ?? joiningRace))),
+    [setRulesOverlay]
+  );
 
   /**
    * A race on rules of its own (a scheduled race, or the week's race against the AI it becomes when nobody else
@@ -1399,7 +1402,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           rules: scheduledRaceRules(mp.scheduledRace),
           untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
         }));
-        const next = applyWeekRules();
+        const next = applyScheduledRaceRules();
         // No room's weather carries into the race server's race: a room's host or guest left for it
         guestWeatherSyncedRef.current = false;
         setRoomConditions(null);
@@ -1433,7 +1436,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (rolling) race.startRollingFormation(physics.vxMs);
       }
     },
-    [session, track, changeCar, startSession, applyWeekRules, enterRaceNow]
+    [session, track, changeCar, startSession, applyScheduledRaceRules, enterRaceNow]
   );
   const startMpRaceRef = useRef(startMpRace);
   startMpRaceRef.current = startMpRace;
@@ -2224,11 +2227,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // The player chose: the next start does not switch the preset by itself
       settleLoss(browserStore(), Date.now());
-      // The circuit loads again on the title menu: as when leaving the car for it, the player's own assists, realism
-      // and weather come back if a challenge or a scheduled race had the week's in their place
-      let s = settingsRef.current;
-      const own = takeOwnRules();
-      if (own) s = { ...s, ...own };
+      // The circuit loads again on the title menu: the player's own settings, never a drive's rules over them
+      const s = ownSettingsRef.current;
       savePlayerSettings(lower ? { ...s, graphics: { ...s.graphics, quality: "low" } } : s);
       if (onRestart) onRestart();
       else window.location.reload();
@@ -2434,10 +2434,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // Saved settings and the first-run flag are read after mount (the page is prerendered without storage); the
   // session takes the settings on through applySettings, whether it exists yet or not
   useEffect(() => {
-    // A drive on its own rules (the week's challenge, a career round) that never came back to the menus (the tab closed,
-    // the circuit reloaded): the player's own come back, checked as a save is
+    // A drive on its own rules that never came back to the menus on an older build, which saved them as the settings
+    // (the tab closed, the circuit reloaded): the player's own come back, checked as a save is
     let loaded = loadPlayerSettings();
-    const own = takeOwnRules();
+    const own = takeLegacyOwnRules();
     if (own) {
       const fixed = parsePlayerSettings({ ...loaded, ...own });
       loaded = { ...loaded, assistPreset: fixed.assistPreset, realism: fixed.realism, conditions: fixed.conditions };
@@ -2454,10 +2454,32 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setSettingsHydrated(true);
   }, []);
 
+  // Only the player's own: a drive's rules over them are never saved
   useEffect(() => {
     if (!settingsHydrated) return;
-    savePlayerSettings(settings);
-  }, [settingsHydrated, settings]);
+    savePlayerSettings(ownSettings);
+  }, [settingsHydrated, ownSettings]);
+  /**
+   * An edit of a field a drive's rules lie over, with nothing holding them (the time trial left for another car, the
+   * career round over): the player's own value is what they see from then on
+   */
+  const ownBeforeEditRef = useRef(ownSettings);
+  useEffect(() => {
+    const before = ownBeforeEditRef.current;
+    ownBeforeEditRef.current = ownSettings;
+    if (rulesHeldRef.current || trialLockRef.current) return;
+    setRulesOverlay((prev) => overlayAfterOwnEdit(prev, before, ownSettings));
+  }, [ownSettings, setRulesOverlay]);
+  // Entered in a scheduled race: its rules over the player's own while entered (practice on the race's circuit) and in
+  // the race, gone once out of both (session-rules.ts `scheduledEntryOverlay`)
+  const enteredScheduledRace = raceEntry.state === "joining" || raceEntry.state === "joined";
+  useEffect(() => {
+    setRulesOverlay((prev) =>
+      scheduledEntryOverlay(prev, { entered: enteredScheduledRace, inMpRace: raceKind === "mp", inAiRace: raceKind === "ai" }, () =>
+        scheduledRaceOverlay(scheduledRaceRules(getMultiplayerManager().scheduledRace ?? joiningRace))
+      )
+    );
+  }, [enteredScheduledRace, raceEntry, raceKind, setRulesOverlay]);
 
   // Units, interface size and the colour-blind palette: once at start-up (the defaults, then the save) and on change
   useEffect(() => {
@@ -2694,7 +2716,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
-      const next = applyTrialRules(trial, trialRules);
+      // Its rules over the player's own for this drive: the time trial's, or the week's race's (a scheduled race's, D5)
+      const next = setRulesOverlay(weeklyRace ? scheduledRaceOverlay(trial, "weekly") : trialOverlay(trial, trialRules));
       startSession({ kind: "practice" });
       // The week's race: its rules, road and tyre on before the grid, as a scheduled race's (it is one when nobody else
       // entered); React's render would bring them after the placement, practice's rain tyres and TC/ABS still on
@@ -2731,7 +2754,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       setLaunchHint(true);
     },
-    [session, startSession, changeCar, applyTrialRules, enterRaceNow]
+    [session, startSession, changeCar, setRulesOverlay, enterRaceNow]
   );
   /**
    * A time trial (`race`: the week's race) from any circuit: on another one the scene loads the right one first,
@@ -3190,6 +3213,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   /** The words for what the time trial holds ("Fixed for the Weekly Challenge"); null without one */
   const trialLockHint = trialLock ? tx(trialLock.weekly ? "fixedWeekly" : "fixedTrial") : null;
+  /** The rows a race holds (its assists, realism, weather and time of day: `rulesHeld`), greyed with why ("Fixed for this race") */
+  const rulesFixedHint = trialLockHint ?? (rulesHeld ? tx("fixedRace") : null);
   /** The same for the garage's setup, which a race on the car's own setup holds too ("Fixed for this race") */
   const setupLockHint = setupLock?.race ? tx("fixedRace") : trialLockHint;
   /**
@@ -3382,8 +3407,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // A career round's weather, time of day and grip are the round's own (its seed), not changed mid-round
       roundControlled: career.racing,
       // A time trial's dry track, grip and realism are its own, and a fixed-setup week's time of day
-      trialControlled: trialLockHint ?? undefined,
-      trialTimeControlled: Boolean(trialLock?.timeOfDay),
+      trialControlled: rulesFixedHint ?? undefined,
+      // A scheduled race's time of day is held too: midday for everyone (D5)
+      trialTimeControlled: Boolean(trialLock?.timeOfDay) || rulesHeld,
       readout: weatherHud,
     },
     library,
@@ -3425,7 +3451,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const settingsEnv: SettingsEnv = {
     settings,
     update: handleChangeSettings,
-    rulesFixed: trialLockHint,
+    rulesFixed: rulesFixedHint,
     rumble: gamepadRumble,
     onToggleRumble: handleToggleGamepadRumble,
     steerLockDeg,
