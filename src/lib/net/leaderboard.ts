@@ -54,9 +54,15 @@ export interface SubmitResult {
   notFaster?: boolean;
   /** Refused because another driver holds the name */
   taken?: boolean;
-  /** Never reached the board (no answer from it): the game sends the lap again once it answers (board-queue.ts) */
+  /**
+   * Never reached the board (no answer from it, or an error of the server's own): the game sends the lap again once it
+   * answers (board-queue.ts)
+   */
   unreachable?: boolean;
-  /** Turned away for too many uploads from this address: not sent again by itself */
+  /**
+   * Turned away for too many uploads from this address: the lap waits, and goes up the next time the queue is sent (the
+   * board answering again, the next session, a new name), never in a loop against the limit
+   */
   limited?: boolean;
 }
 
@@ -396,8 +402,10 @@ export async function submitLap(rec: LapRecording, opts: { event?: string } = {}
   const body: Record<string, unknown> = { rec: toWirePayload({ ...valid, conditions: valid.conditions }), driverKey: getOrCreateDriverKey() };
   if (opts.event) body.event = opts.event;
   const res = await requestJson(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res) {
-    // No answer at all: the server is out of reach until a read of the switches gets one (which sends the lap again)
+  if (!res || res.status >= 500 || !isRecord(res.body)) {
+    // No answer at all, an error of the server's own (a 5xx: on 30 Nov an overloaded database answered laps with 500s)
+    // or a page that isn't the board's (an edge or captive-portal page): the lap never reached a board that could take
+    // it, so the server is out of reach until a read of the switches gets an answer, which sends the lap again
     markOnlineUnreachable();
     return { ok: false, unreachable: true, error: BOARD_UNREACHABLE };
   }
