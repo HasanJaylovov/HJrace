@@ -6,6 +6,7 @@
  *   skill levels stay ordered.
  * - A defender with a faster car closing in on a braking zone makes ONE clean move to cover the inside early, holds
  *   that line under braking (no weaving) and is never hit by the attacker; the line helpers obey the single-move rules.
+ *   The LC26 on its drive plan defends within reach of its line instead, with the same no-weave and no-contact rules.
  * - Heavy rain: a standing and a rolling start fit wet tyres and put the whole field through the start without a
  *   spin-off or a retirement.
  * Hosted circuits (spielberg) are checked too when this copy has them, and skipped otherwise.
@@ -14,7 +15,7 @@ import '../lib/needs-rise';
 import { existsSync, readFileSync } from 'node:fs';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { AI_SKILL_LEVELS, aiSkillModifiers } from '../../src/lib/sim/ai-tuning';
-import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';
+import { AiOpponentField, aiDriversFor, DEFAULT_RACECRAFT } from '../../src/lib/sim/ai-opponents';
 import { canStartDefenseMove, chooseDefenseTarget } from '../../src/lib/sim/ai-racecraft';
 import { aiLineOffsetM } from '../../src/lib/sim/speed-profile';
 import { TrackEnvironment } from '../../src/lib/sim/track-environment';
@@ -103,50 +104,68 @@ console.log('\n== Defensive line');
     }
   }
   const insideSign = Math.sign(track.getSampleAtDistance(t1S).curvature);
-  const player = vehicleModelSpec('lc26').createSim(track, root);
-  const field = new AiOpponentField(track, player, [{ code: 'DEF', teamColorHex: '#fff', pace: 0.96, aggression: 0.3 }], undefined, {
-    skill: 100,
-    seed: 1,
-    learning: false,
-  });
-  field.raceLaps = 3;
-  field.startRace(false);
-  const sDef = (t1S - 260 + L) % L;
-  const sAtt = (sDef - 22 + L) % L;
-  const lineDef = aiLineOffsetM(track.getSampleAtDistance(sDef), 'f1');
-  const def = (field as any).cars.find((c: any) => c.code === 'DEF');
-  def.sim.teleportToDistance(sDef, 68, lineDef);
-  def.biasM = 0;
-  def.sim.aiLineBiasM = 0;
-  def.startLaneM = null;
-  player.teleportToDistance(sAtt, 74, lineDef);
-  player.aiAutopilot = false;
-  let defended = false;
-  let maxShift = 0;
-  let backtrack = 0;
-  let peak = -Infinity;
-  let contacts = 0;
-  for (let i = 0; i < 6 * 120; i++) {
-    const left = (((t1S - player.sMeters) % L) + L) % L;
-    player.step(DT, { throttle: left > 110 ? 1 : 0, brake: left <= 110 && left > 10 ? 0.85 : 0 });
-    field.update(DT);
-    for (const inc of field.incidents) if (inc.kind === 'contact') contacts++;
-    const smp = track.getSampleAtDistance(def.sim.sMeters);
-    const toT1 = (((t1S - def.sim.sMeters) % L) + L) % L;
-    if (toT1 > 20 && toT1 < 260) {
-      if (def.defending) defended = true;
-      maxShift = Math.max(maxShift, insideSign * (def.sim.lateralOffsetM - aiLineOffsetM(smp, 'f1')));
-      // Under braking the line only ever goes on toward the inside: any step back from the furthest inside point is a weave
-      if (def.sim.telemetry.brake > 0.15) {
-        const inboard = insideSign * def.sim.lateralOffsetM;
-        peak = Math.max(peak, inboard);
-        backtrack = Math.max(backtrack, peak - inboard);
-      } else peak = -Infinity;
+  /** One defence into Turn 1, the attacker and the defender both of `vehicle` */
+  const defendTurn1 = (vehicle: VehicleModelId) => {
+    const player = vehicleModelSpec(vehicle).createSim(track, root);
+    const field = new AiOpponentField(track, player, [{ code: 'DEF', teamColorHex: '#fff', pace: 0.96, aggression: 0.3 }], undefined, {
+      skill: 100,
+      seed: 1,
+      learning: false,
+    });
+    field.raceLaps = 3;
+    field.startRace(false);
+    const sDef = (t1S - 260 + L) % L;
+    const sAtt = (sDef - 22 + L) % L;
+    const lineDef = aiLineOffsetM(track.getSampleAtDistance(sDef), 'f1');
+    const def = (field as any).cars.find((c: any) => c.code === 'DEF');
+    def.sim.teleportToDistance(sDef, 68, lineDef);
+    def.biasM = 0;
+    def.sim.aiLineBiasM = 0;
+    def.startLaneM = null;
+    player.teleportToDistance(sAtt, 74, lineDef);
+    player.aiAutopilot = false;
+    let defended = false;
+    let maxShift = 0;
+    let backtrack = 0;
+    let peak = -Infinity;
+    let contacts = 0;
+    for (let i = 0; i < 6 * 120; i++) {
+      const left = (((t1S - player.sMeters) % L) + L) % L;
+      player.step(DT, { throttle: left > 110 ? 1 : 0, brake: left <= 110 && left > 10 ? 0.85 : 0 });
+      field.update(DT);
+      for (const inc of field.incidents) if (inc.kind === 'contact') contacts++;
+      const smp = track.getSampleAtDistance(def.sim.sMeters);
+      const toT1 = (((t1S - def.sim.sMeters) % L) + L) % L;
+      if (toT1 > 20 && toT1 < 260) {
+        if (def.defending) defended = true;
+        maxShift = Math.max(maxShift, insideSign * (def.sim.lateralOffsetM - aiLineOffsetM(smp, 'f1')));
+        // Under braking the line only ever goes on toward the inside: any step back from the furthest inside point is a weave
+        if (def.sim.telemetry.brake > 0.15) {
+          const inboard = insideSign * def.sim.lateralOffsetM;
+          peak = Math.max(peak, inboard);
+          backtrack = Math.max(backtrack, peak - inboard);
+        } else peak = -Infinity;
+      }
     }
+    return { onPlan: !!def.sim.aiPlan, defended, maxShift, backtrack, contacts };
+  };
+  // The F1 2026 car on its drive plan covers the inside early, as any car outside the plan-line defence does
+  {
+    const r = defendTurn1('f12026-car');
+    check('Turn 1: the defender covers the inside early (F1 2026 car, on its plan)', r.onPlan && r.defended && r.maxShift > 3, `plan ${r.onPlan}, defending ${r.defended}, ${r.maxShift.toFixed(2)} m toward the inside`);
+    check('Turn 1: no weaving under braking', r.backtrack < 0.5, `${r.backtrack.toFixed(2)} m back from the furthest inside point while braking`);
+    check('Turn 1: the attacker never hits the defender', r.contacts === 0, `${r.contacts} contacts`);
   }
-  check('Turn 1: the defender covers the inside early', defended && maxShift > 3, `defending ${defended}, ${maxShift.toFixed(2)} m toward the inside`);
-  check('Turn 1: no weaving under braking', backtrack < 0.5, `${backtrack.toFixed(2)} m back from the furthest inside point while braking`);
-  check('Turn 1: the attacker never hits the defender', contacts === 0, `${contacts} contacts`);
+  // The LC26 on its plan defends within `planDefendReachM` of its line all the way in (ai-opponents.ts `PLAN_DEFEND_IDS`:
+  // covering the inside 4-6 m off its line into a corner the tow brings attackers up to, it swept back and ran off the
+  // exit), with the steering's lag on top
+  {
+    const reach = DEFAULT_RACECRAFT.planDefendReachM;
+    const r = defendTurn1('lc26');
+    check(`Turn 1: the LC26 on its plan defends within ${reach} m of its line (0.5 m for the steering)`, r.onPlan && r.defended && r.maxShift < reach + 0.5, `plan ${r.onPlan}, defending ${r.defended}, ${r.maxShift.toFixed(2)} m toward the inside`);
+    check('Turn 1: ... no weaving under braking', r.backtrack < 0.5, `${r.backtrack.toFixed(2)} m back from the furthest inside point while braking`);
+    check('Turn 1: ... the attacker never hits it', r.contacts === 0, `${r.contacts} contacts`);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
