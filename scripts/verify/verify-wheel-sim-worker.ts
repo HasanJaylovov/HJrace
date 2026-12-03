@@ -5,7 +5,8 @@
  *   npx tsx scripts/verify/verify-wheel-sim-worker.ts
  *
  * The boards must not move: for the same wheel's controls, frame by frame, the worker's car is the car the page steps
- * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race. Then the force feedback the worker
+ * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race, whether the page shares memory with
+ * the worker (`sim-shared.ts`: an isolated page, the desktop app) or only sends it messages. Then the force feedback the worker
  * sends the bridge: the page's packets, the same to the last digit; it goes on while a frame is late, and the late
  * frame steps only what is left of its time. Last, the bridge connection: the page reaches the bridge first and hands it
  * over, keeps it when the worker cannot reach it, never fights another tab for it, and looks for it again once it went.
@@ -120,14 +121,28 @@ const poseOf = (car: SimulatorCar) => [
 ];
 const worstDifference = (a: number[], b: number[]) => a.reduce((worst, v, i) => Math.max(worst, Number.isNaN(v) && Number.isNaN(b[i]) ? 0 : Math.abs(v - b[i])), 0);
 
+/**
+ * How the page reaches the worker: by messages alone (the website), or sharing memory with it as well (an isolated
+ * page: the desktop app). The boards must not tell them apart
+ */
+type Path = 'messages' | 'shared';
+const PATHS: readonly Path[] = ['messages', 'shared'];
+
 /** The worker's side of a wheel's car: the stand-in the page drives, in lockstep */
 interface Rig {
   host: ReturnType<typeof createSimHost>;
   loop: ReturnType<typeof loopbackTransport>;
   car: SimulatorCar;
 }
-function rig(vehicle: VehicleModelId, flying: boolean, autoGearbox = true, root: THREE.Object3D | null = null, openSocket: ((url: string) => FfbSocketLike) | null = null): Rig {
-  const loop = loopbackTransport(openSocket);
+function rig(
+  vehicle: VehicleModelId,
+  flying: boolean,
+  autoGearbox = true,
+  root: THREE.Object3D | null = null,
+  openSocket: ((url: string) => FfbSocketLike) | null = null,
+  path: Path = 'messages'
+): Rig {
+  const loop = loopbackTransport(openSocket, { shared: path === 'shared' });
   const host = createSimHost(loop.transport, loop.wallNowMs);
   host.lockstep = true;
   const car = host.adopt(vehicleModelSpec(vehicle).createSim(track, root), vehicle, root ?? undefined);
@@ -144,7 +159,7 @@ function frame(r: Rig, dt: number, inputs: ControlInputs): void {
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-console.log('== Every car model: the same wheel controls, frame by frame, on the page and in the worker');
+console.log('== Every car model: the same wheel controls, frame by frame, on the page and in the worker (messages, shared memory)');
 const MODELS: [string, VehicleModelId, boolean][] = [
   ['LC26', 'lc26', false],
   ['LC26 (rigid-body)', 'lc26', true],
@@ -169,25 +184,33 @@ MODELS.forEach(([name, vehicle, rigid], i) => {
   setLc26OnRigidBody(rigid);
   // Every other car on the paddles
   const auto = i % 2 === 0;
-  const r = rig(vehicle, false, auto);
-  const sim = r.loop.runtime.simulatedCar!;
+  const rigs = PATHS.map((path) => rig(vehicle, false, auto, null, null, path));
+  const sims = rigs.map((r) => r.loop.runtime.simulatedCar!);
   const page = vehicleModelSpec(vehicle).createSim(track, null);
   setUp(page, false, auto);
   let t = 0;
-  let worstAlong = 0;
+  const worstAlong = PATHS.map(() => 0);
+  let pathsApart = 0;
   for (let f = 0; f < 480; f++) {
     const dt = frameDt(f);
     t += dt;
     const inputs = scripted(f, t);
     page.step(dt, inputs);
-    frame(r, dt, inputs);
-    if (f % 60 === 59) worstAlong = Math.max(worstAlong, worstDifference(poseOf(sim), poseOf(page)));
+    for (const r of rigs) frame(r, dt, inputs);
+    if (f % 60 === 59) {
+      sims.forEach((sim, k) => (worstAlong[k] = Math.max(worstAlong[k], worstDifference(poseOf(sim), poseOf(page)))));
+      pathsApart = Math.max(pathsApart, worstDifference(poseOf(sims[0]), poseOf(sims[1])));
+    }
   }
-  const worst = Math.max(worstAlong, worstDifference(poseOf(sim), poseOf(page)));
+  const worst = Math.max(...worstAlong, ...sims.map((sim) => worstDifference(poseOf(sim), poseOf(page))));
+  pathsApart = Math.max(pathsApart, worstDifference(poseOf(sims[0]), poseOf(sims[1])));
+  const counted = rigs.every((r) => r.host.lockstepFrames.sent === 480 && r.host.lockstepFrames.answered === 480);
   check(
-    `${name}: the worker's car is the page's, to the bit${auto ? '' : ' (paddles)'}`,
-    worst === 0 && r.loop.runtime.inLockstep && r.host.remote,
-    worst === 0 ? `${t.toFixed(1)} s, ${(sim.vxMs * 3.6).toFixed(0)} km/h, gear ${sim.telemetry.gear}` : `largest difference ${worst.toExponential(2)}`
+    `${name}: the worker's car is the page's, to the bit, on both paths${auto ? '' : ' (paddles)'}`,
+    worst === 0 && pathsApart === 0 && counted && rigs.every((r) => r.loop.runtime.inLockstep && r.host.remote),
+    worst === 0 && pathsApart === 0
+      ? `${t.toFixed(1)} s, ${(sims[1].vxMs * 3.6).toFixed(0)} km/h, gear ${sims[1].telemetry.gear}`
+      : `largest difference ${worst.toExponential(2)}, between the paths ${pathsApart.toExponential(2)}`
   );
 });
 setLc26OnRigidBody(false);
@@ -350,55 +373,57 @@ for (const [name, vehicle] of [
     if (pageLaps.length < page.telemetry.lapCount - startLaps) pageLaps.push(page.telemetry.lastLapTimeMs);
   }
 
-  // The same controls to the worker's car, its force feedback through its own socket to the bridge
-  bridge = new MockBridge();
-  const r = rig(vehicle, true, true, null, workerSockets);
-  const client = workerClient(r);
-  nowMs = 1000;
-  connect(client, nowMs);
-  const handedOver = bridge.current?.side === 'worker' && bridge.sockets.filter((s) => s.side === 'page').every((s) => s.readyState === 3);
-  bridge.received.length = 0;
-  const workerLaps: (number | null)[] = [];
-  const workerForce: number[] = [];
-  let pageRead = true;
-  for (const { dt, inputs } of recorded) {
-    nowMs += dt * 1000;
-    const pads = padsFor(inputs);
-    client.beforeStep(WHEEL, pads, nowMs, true, vehicle);
-    frame(r, dt, inputs);
-    client.update(r.car.telemetry, WHEEL, pads, nowMs, true, vehicle, r.host.lockstep && r.host.droveLastFrame);
-    bridge.settle();
-    workerForce.push(client.force);
-    // What the page reads (and submits) is the worker's lap
-    const t = r.car.telemetry;
-    if (workerLaps.length < t.lapCount - startLaps) {
-      workerLaps.push(t.lastLapTimeMs);
-      pageRead &&= t.lastLapValid === page.telemetry.lastLapValid || workerLaps.length < pageLaps.length;
+  for (const path of PATHS) {
+    // The same controls to the worker's car, its force feedback through its own socket to the bridge
+    bridge = new MockBridge();
+    const r = rig(vehicle, true, true, null, workerSockets, path);
+    const client = workerClient(r);
+    nowMs = 1000;
+    connect(client, nowMs);
+    const handedOver = bridge.current?.side === 'worker' && bridge.sockets.filter((s) => s.side === 'page').every((s) => s.readyState === 3);
+    bridge.received.length = 0;
+    const workerLaps: (number | null)[] = [];
+    const workerForce: number[] = [];
+    let pageRead = true;
+    for (const { dt, inputs } of recorded) {
+      nowMs += dt * 1000;
+      const pads = padsFor(inputs);
+      client.beforeStep(WHEEL, pads, nowMs, true, vehicle);
+      frame(r, dt, inputs);
+      client.update(r.car.telemetry, WHEEL, pads, nowMs, true, vehicle, r.host.lockstep && r.host.droveLastFrame);
+      bridge.settle();
+      workerForce.push(client.force);
+      // What the page reads (and submits) is the worker's lap
+      const t = r.car.telemetry;
+      if (workerLaps.length < t.lapCount - startLaps) {
+        workerLaps.push(t.lastLapTimeMs);
+        pageRead &&= t.lastLapValid === page.telemetry.lastLapValid || workerLaps.length < pageLaps.length;
+      }
     }
+    const sim = r.loop.runtime.simulatedCar!;
+    const worst = worstDifference(poseOf(sim), poseOf(page));
+    check(`${name} (${path}): a flying lap and the next, on the driver's wheel: the same car to the bit`, worst === 0, `${recorded.length} frames, largest difference ${worst}`);
+    const fmt = (ms: number | null) => (ms === null ? '—' : `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`);
+    check(
+      `${name} (${path}): the lap times the page reads are the page's own`,
+      pageLaps.length >= 1 && pageLaps.every((v) => v !== null) && JSON.stringify(workerLaps) === JSON.stringify(pageLaps) && pageRead,
+      `${pageLaps.map(fmt).join(', ')} (page) / ${workerLaps.map(fmt).join(', ')} (worker), valid ${page.telemetry.lastLapValid}`
+    );
+    check(`${name} (${path}): the page handed the bridge to the worker`, handedOver && client.status.connection === 'connected' && client.status.device === 'Mock wheel');
+    const workerPackets = bridge.packets();
+    const samePackets = workerPackets.length === ref.sent.length && workerPackets.every((p, i) => p === ref.sent[i]);
+    check(
+      `${name} (${path}): the bridge gets the page's force packets, every one the same`,
+      samePackets && bridge.received.every((p) => p.side === 'worker') && bridge.lost === 0,
+      samePackets ? `${workerPackets.length} packets` : `${workerPackets.length} against ${ref.sent.length}, first difference at ${workerPackets.findIndex((p, i) => p !== ref.sent[i])}`
+    );
+    check(
+      `${name} (${path}): and the page's meter shows the same force`,
+      workerForce.length === pageForce.length && workerForce.every((v, i) => v === pageForce[i]) && client.meter.suggestedGain === ref.client.meter.suggestedGain,
+      `suggested gain ${ref.client.meter.suggestedGain ?? '—'}`
+    );
+    client.dispose();
   }
-  const sim = r.loop.runtime.simulatedCar!;
-  const worst = worstDifference(poseOf(sim), poseOf(page));
-  check(`${name}: a flying lap and the next, on the driver's wheel: the same car to the bit`, worst === 0, `${recorded.length} frames, largest difference ${worst}`);
-  const fmt = (ms: number | null) => (ms === null ? '—' : `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`);
-  check(
-    `${name}: the lap times the page reads are the page's own`,
-    pageLaps.length >= 1 && pageLaps.every((v) => v !== null) && JSON.stringify(workerLaps) === JSON.stringify(pageLaps) && pageRead,
-    `${pageLaps.map(fmt).join(', ')} (page) / ${workerLaps.map(fmt).join(', ')} (worker), valid ${page.telemetry.lastLapValid}`
-  );
-  check(`${name}: the page handed the bridge to the worker`, handedOver && client.status.connection === 'connected' && client.status.device === 'Mock wheel');
-  const workerPackets = bridge.packets();
-  const samePackets = workerPackets.length === ref.sent.length && workerPackets.every((p, i) => p === ref.sent[i]);
-  check(
-    `${name}: the bridge gets the page's force packets, every one the same`,
-    samePackets && bridge.received.every((p) => p.side === 'worker') && bridge.lost === 0,
-    samePackets ? `${workerPackets.length} packets` : `${workerPackets.length} against ${ref.sent.length}, first difference at ${workerPackets.findIndex((p, i) => p !== ref.sent[i])}`
-  );
-  check(
-    `${name}: and the page's meter shows the same force`,
-    workerForce.length === pageForce.length && workerForce.every((v, i) => v === pageForce[i]) && client.meter.suggestedGain === ref.client.meter.suggestedGain,
-    `suggested gain ${ref.client.meter.suggestedGain ?? '—'}`
-  );
-  client.dispose();
   ref.client.dispose();
 }
 
@@ -440,29 +465,31 @@ console.log('\n== An AI race on the wheel: the page\'s race against the worker\'
     pageField.update(dt);
   }
 
-  // The same race in the worker, the car in lockstep
-  const r = rig(vehicle, false, true, root);
-  const link = r.host.raceLink();
-  const env = new TrackEnvironment(track, conditions);
-  const race = new WorkerAiField(link!, env, r.car, OPPONENTS, SKILL, () => r.car.groundQuery ?? null);
-  race.seed = SEED;
-  setUpRace(race as never);
-  race.startRace(true);
-  for (const { dt, inputs } of recorded) {
-    frame(r, dt, inputs);
-    race.update();
+  for (const path of PATHS) {
+    // The same race in the worker, the car in lockstep
+    const r = rig(vehicle, false, true, root, null, path);
+    const link = r.host.raceLink();
+    const env = new TrackEnvironment(track, conditions);
+    const race = new WorkerAiField(link!, env, r.car, OPPONENTS, SKILL, () => r.car.groundQuery ?? null);
+    race.seed = SEED;
+    setUpRace(race as never);
+    race.startRace(true);
+    for (const { dt, inputs } of recorded) {
+      frame(r, dt, inputs);
+      race.update();
+    }
+    const workerField = r.loop.runtime.raceField!;
+    const sim = r.loop.runtime.simulatedCar!;
+    const pageReport = JSON.stringify(pageField.report());
+    const workerReport = JSON.stringify(workerField.report());
+    check(
+      `the worker's race reports exactly what the page's does (${path})`,
+      pageReport === workerReport && race.phase === 'racing',
+      pageReport === workerReport ? `${raceS.toFixed(0)} s, ${OPPONENTS + 1} cars, P${race.status().position}` : 'reports differ'
+    );
+    const worst = worstDifference(poseOf(sim), poseOf(pagePlayer));
+    check(`the player's car ends where the page's does, to the bit (${path})`, worst === 0, `${(sim.vxMs * 3.6).toFixed(0)} km/h at ${sim.sMeters.toFixed(0)} m, largest difference ${worst}`);
   }
-  const workerField = r.loop.runtime.raceField!;
-  const sim = r.loop.runtime.simulatedCar!;
-  const pageReport = JSON.stringify(pageField.report());
-  const workerReport = JSON.stringify(workerField.report());
-  check(
-    "the worker's race reports exactly what the page's does",
-    pageReport === workerReport && race.phase === 'racing',
-    pageReport === workerReport ? `${raceS.toFixed(0)} s, ${OPPONENTS + 1} cars, P${race.status().position}` : 'reports differ'
-  );
-  const worst = worstDifference(poseOf(sim), poseOf(pagePlayer));
-  check("the player's car ends where the page's does, to the bit", worst === 0, `${(sim.vxMs * 3.6).toFixed(0)} km/h at ${sim.sMeters.toFixed(0)} m, largest difference ${worst}`);
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -532,6 +559,46 @@ console.log('\n== A press in lockstep: one step sees it, a late frame run on inc
   check('a late frame ran the car on', coasted > 0, `${coasted} ticks`);
   check('an Overtake press is seen on one step only', seen.overtake === 1, `seen on ${seen.overtake} step(s)`);
   check('a Drive press is seen on one step only', seen.selectGear === 1, `seen on ${seen.selectGear} step(s)`);
+}
+
+console.log('\n== The frames the worker handled reach the page: with its states, or in the memory it shares');
+for (const path of PATHS) {
+  const r = rig('f12026-car', true, true, null, null, path);
+  const FRAME = 1 / 60;
+  const counts: string[] = [];
+  r.loop.transport.listen((e) => {
+    if (e.type === 'frames') counts.push(`frames ${e.frames}`);
+  });
+  let even = true;
+  for (let f = 0; f < 30; f++) {
+    frame(r, FRAME, driver(r.car));
+    const n = r.host.lockstepFrames;
+    even &&= n.sent === f + 1 && n.answered === n.sent;
+  }
+  // The next frame is 60 ms late: the worker runs the car on meanwhile, past the late frame's whole time (a page that
+  // counted less of the stall than the worker ran)
+  for (let t = 0; t < 15; t++) {
+    r.loop.advance(SIM_TICK_S);
+    r.loop.runtime.coast(r.loop.wallNowMs());
+  }
+  const states = { n: 0 };
+  const unlisten = r.loop.transport.listen((e) => {
+    if (e.type === 'state') states.n++;
+  });
+  r.car.step(FRAME, driver(r.car));
+  r.host.endFrame(true);
+  unlisten();
+  const n = r.host.lockstepFrames;
+  check(
+    `${path}: every frame counted handled as it was, one the worker ran through included`,
+    even && n.sent === 31 && n.answered === 31 && states.n === 0,
+    `${n.answered} of ${n.sent}`
+  );
+  check(
+    `${path}: ${path === 'shared' ? 'no message for the frame that sent no state (the memory has it)' : 'a frame that sent no state says so'}`,
+    path === 'shared' ? counts.length === 0 : counts.join() === 'frames 31',
+    counts.join() || 'none'
+  );
 }
 
 console.log('\n== A late frame: the worker runs on, the force with it');

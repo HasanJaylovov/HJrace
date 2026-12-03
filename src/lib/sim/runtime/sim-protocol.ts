@@ -192,6 +192,11 @@ export interface WorkerFfbMeter {
 export type SimCommand =
   | { type: "ping"; id: number }
   /**
+   * Memory the page shares with the worker (`sim-shared.ts`), where the page is cross-origin isolated: sent first, or
+   * never. The worker writes the lockstep frames it has handled there as well as in its messages
+   */
+  | { type: "shared"; words: Int32Array }
+  /**
    * The car to simulate, and with the first one the circuit; answered with `ready`. A later `init` replaces the car
    * (a car change). `car` numbers the cars: the events about one carry its number
    */
@@ -255,7 +260,14 @@ export type SimEvent =
       field?: { race: number; epoch?: number; ageS: number; poses: Float64Array };
       /** A wheel's force the worker worked out since the last state (the latest), for the page's meter */
       ffbMeter?: WorkerFfbMeter;
+      /** The lockstep frames (`inputs` with `frame`) the worker has handled, this state's own included */
+      frames: number;
     }
+  /**
+   * A lockstep frame was handled and sent no state of its own (the car ran on through all of its time while it was
+   * late): the count of frames handled, as a state carries it. Not sent where memory is shared (`sim-shared.ts`)
+   */
+  | { type: "frames"; frames: number }
   /**
    * An AI race's standing, a few times a second and whenever the start lights change: the race status for the HUD,
    * and what the page draws the road from. `roster` with the first after the start, `weather` about once a second

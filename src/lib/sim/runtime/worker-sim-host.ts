@@ -1,8 +1,10 @@
 /**
- * The simulation worker as a transport for `sim-host.ts`: starts `sim-worker.ts` and passes messages to and from it.
+ * The simulation worker as a transport for `sim-host.ts`: starts `sim-worker.ts` and passes messages to and from it,
+ * and shares memory with it where the page is cross-origin isolated (`sim-shared.ts`: the desktop app).
  */
 import { commandTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import type { SimTransport } from "./sim-host";
+import { createSharedWords } from "./sim-shared";
 
 export interface WorkerTransport extends SimTransport {
   /** Time for a message to reach the worker and its answer to come back (ms); rejects when the worker fails to start */
@@ -39,7 +41,20 @@ export function startSimWorker(): WorkerTransport {
     deliver({ type: "error", message });
   };
   worker.onerror = (e) => fail(e.message || "The simulation worker failed");
+  // Before any other message, so the worker has it from its first frame
+  let shared = createSharedWords();
+  if (shared) {
+    try {
+      worker.postMessage({ type: "shared", words: shared } satisfies SimCommand);
+    } catch (error) {
+      // Isolated, and still the memory could not be shared: messages alone, as on the website
+      console.warn("[sim] no shared memory with the worker:", error);
+      shared = null;
+    }
+  }
+  if (shared) console.info("[sim] the worker shares memory with the page");
   return {
+    shared,
     post: (command: SimCommand) => {
       if (failed !== null) return;
       try {

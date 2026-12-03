@@ -15,6 +15,7 @@ import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
 import { commandTransfer, eventTransfer, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { SimRuntime } from "./sim-runtime";
+import { createSharedWords, SHARED_FRAMES } from "./sim-shared";
 import type { OpenFfbSocket } from "./worker-ffb";
 
 export interface SimTransport {
@@ -22,6 +23,14 @@ export interface SimTransport {
   /** Calls `listener` with every event from the simulation; returns the unsubscribe */
   listen(listener: (event: SimEvent) => void): () => void;
   dispose(): void;
+  /** The memory the page shares with the simulation (`sim-shared.ts`), when it does */
+  readonly shared?: Int32Array | null;
+}
+
+/** Lockstep frames so far: sent to the simulation, and handled there (as the page knows it) */
+export interface LockstepFrames {
+  sent: number;
+  answered: number;
 }
 
 export interface SimHost {
@@ -57,6 +66,11 @@ export interface SimHost {
   raceControl: PageRaceControl | null;
   /** The simulation behind the transport drove the adopted car in the frame just ended (`endFrame`) */
   readonly droveLastFrame: boolean;
+  /**
+   * The lockstep frames sent so far and handled so far: from the simulation's messages, or the moment it handles each
+   * from the memory it shares with the page (`SimTransport.shared`)
+   */
+  readonly lockstepFrames: LockstepFrames;
   /**
    * The time of the simulation's state the adopted car is read from (ms, `RemoteCar.stateWallMs`: in lockstep, the
    * time of the frame that stepped it); null while the page's own car is read
@@ -101,7 +115,15 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   let readPoses: Float64Array[] = [];
   let lockstep = false;
   let raceControl: PageRaceControl | null = null;
+  const shared = transport.shared ?? null;
+  /** Lockstep frames sent, and the count handled as the simulation's messages last said */
+  let framesSent = 0;
+  let framesAnswered = 0;
+  const answered = () => (shared ? Math.max(framesAnswered, Atomics.load(shared, SHARED_FRAMES)) : framesAnswered);
   const unlisten = transport.listen((event) => {
+    // (frames for a car since replaced count too: the count is the simulation's, not the car's)
+    if (event.type === "state" || event.type === "frames") framesAnswered = Math.max(framesAnswered, event.frames);
+    if (event.type === "frames") return;
     // An event about a car that has since been replaced is dropped
     if ((event.type === "ready" || event.type === "state" || event.type === "race") && event.car !== carNumber) return;
     if (event.type !== "race") current?.receive(event);
@@ -128,7 +150,9 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
         twin,
         {
           post: (command) => {
-            if (mine === carNumber) transport.post(command);
+            if (mine !== carNumber) return;
+            transport.post(command);
+            if (command.type === "inputs" && command.frame) framesSent++;
           },
           sendColliders,
           lockstep: () => lockstep,
@@ -175,6 +199,9 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
     get droveLastFrame() {
       return current?.droveLastFrame ?? false;
     },
+    get lockstepFrames() {
+      return { sent: framesSent, answered: answered() };
+    },
     get stateWallMs() {
       return current?.stateWallMs ?? null;
     },
@@ -216,9 +243,11 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
  * A simulation in this thread behind the same messages as the worker's: every command and event is cloned as
  * `postMessage` clones it, transfer list included (what is transferred is unusable on the sending side after, as it
  * is across a worker), so anything that would not cross to a worker fails here too. `advance` is its clock.
+ * `shared`: the page shares memory with it, as an isolated page does with the worker (`sim-shared.ts`)
  */
 export function loopbackTransport(
-  openFfbSocket: OpenFfbSocket | null = null
+  openFfbSocket: OpenFfbSocket | null = null,
+  opts: { shared?: boolean } = {}
 ): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
   const listeners = new Set<(event: SimEvent) => void>();
   let wallMs = 0;
@@ -228,6 +257,9 @@ export function loopbackTransport(
     const sent = transfer ? structuredClone(event, { transfer }) : structuredClone(event);
     for (const listener of listeners) listener(sent);
   }, openFfbSocket);
+  const shared = opts.shared ? createSharedWords(true) : null;
+  if (opts.shared && !shared) throw new Error("no SharedArrayBuffer here");
+  if (shared) runtime.handle(structuredClone({ type: "shared", words: shared } satisfies SimCommand));
   return {
     transport: {
       post: (command) => {
@@ -239,6 +271,7 @@ export function loopbackTransport(
         return () => listeners.delete(listener);
       },
       dispose: () => listeners.clear(),
+      shared,
     },
     runtime,
     advance: (dtS) => {

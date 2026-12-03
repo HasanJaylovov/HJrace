@@ -26,6 +26,7 @@ import { TrackEnvironment } from "../track-environment";
 import { blankCarState, captureCarState, PAGE_OWNED_TELEMETRY } from "./car-state";
 import { FIELD_POSE_STRIDE, packFieldPoses } from "./field-frame";
 import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
+import { SHARED_FRAMES } from "./sim-shared";
 import { WorkerFfb, type OpenFfbSocket } from "./worker-ffb";
 
 /** A stall longer than this is not caught up (s) */
@@ -124,6 +125,13 @@ export class SimRuntime {
    * out with a state is the page's from then on (it is transferred): nothing here keeps or reads it
    */
   private readonly posePool: Float64Array[] = [];
+  /**
+   * The lockstep frames handled so far, and the states sent: a frame that sends no state of its own still has its
+   * count reach the page (`frames`), unless the page reads it from the memory it shares (`sim-shared.ts`)
+   */
+  private framesHandled = 0;
+  private statesReported = 0;
+  private shared: Int32Array | null = null;
 
   /** `openFfbSocket`: how the worker opens the force-feedback bridge (none: never) */
   constructor(
@@ -183,6 +191,10 @@ export class SimRuntime {
     switch (command.type) {
       case "ping":
         this.emit({ type: "pong", id: command.id });
+        return;
+      case "shared":
+        this.shared = command.words;
+        Atomics.store(this.shared, SHARED_FRAMES, this.framesHandled);
         return;
       case "init": {
         setLc26OnRigidBody(command.lc26Rigid);
@@ -245,8 +257,17 @@ export class SimRuntime {
         if (i.selectGear === -1 || i.selectGear === 1) this.pressed.selectGear = i.selectGear;
         this.driving = true;
         this.applyPageRaceControl(command.rc);
-        if (command.frame) this.stepFrame(command.frame.dtS, command.frame.wallMs);
-        else if (this.lockstep) {
+        if (command.frame) {
+          // Counted before the step, so the frame's state carries its own count
+          this.framesHandled++;
+          const states = this.statesReported;
+          try {
+            this.stepFrame(command.frame.dtS, command.frame.wallMs);
+          } finally {
+            if (this.shared) Atomics.store(this.shared, SHARED_FRAMES, this.framesHandled);
+            else if (this.statesReported === states) this.emit({ type: "frames", frames: this.framesHandled });
+          }
+        } else if (this.lockstep) {
           // Back to the worker's own clock (the wheel put away): from now on
           this.lockstep = false;
           this.coasting = false;
@@ -635,6 +656,7 @@ export class SimRuntime {
       leadS,
       state: captureCarState(car, this.state),
       ffb: this.ffb,
+      frames: this.framesHandled,
     };
     const meter = this.wheelFfb.takeMeter();
     if (meter) event.ffbMeter = meter;
@@ -656,6 +678,7 @@ export class SimRuntime {
       for (const key of PAGE_OWNED_TELEMETRY) delete telemetry[key];
       event.telemetry = telemetry;
     }
+    this.statesReported++;
     this.emit(event);
     this.ffb = [];
   }

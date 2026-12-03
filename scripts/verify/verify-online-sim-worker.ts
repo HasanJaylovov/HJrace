@@ -8,7 +8,8 @@
  *
  * 1. The same driver (a pad's controls, a wheel's) and the same recorded stream of the other cars as drawn give the
  *    same car to the bit, the same contacts and the same race (lap clock, the host's AI cars, race control's calls,
- *    the results) with the car on the page or in the worker: on the host with its AI cars, and on a guest. A car on the
+ *    the results) with the car on the page or in the worker: on the host with its AI cars, and on a guest, whether
+ *    the page shares memory with the worker (`sim-shared.ts`: the desktop app) or only sends it messages. A car on the
  *    worker's own clock (a pad's in practice) does not: the measure of why online runs in lockstep.
  * 2. A stalled page (60 ms every second): the worker runs the car on, its force feedback with it, the late frame's
  *    work judges nothing on a car that ran past it, and the room stays in sync.
@@ -31,8 +32,9 @@ import { HeldContacts, touchOtherPlayers } from '../../src/lib/sim/online-contac
 import { PlayerDamageFeed } from '../../src/lib/sim/player-damage';
 import { LapClock, placePeersWhereDrawn } from '../../src/lib/sim/race-session';
 import { createSimHost, type SimHost, type SimTransport } from '../../src/lib/sim/runtime/sim-host';
-import { commandTransfer, eventTransfer, SIM_TICK_S, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
+import { commandTransfer, eventTransfer, SIM_TICK_S, type SimCommand, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
 import { SimRuntime } from '../../src/lib/sim/runtime/sim-runtime';
+import { createSharedWords } from '../../src/lib/sim/runtime/sim-shared';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { peerWakeEmitters } from '../../src/lib/sim/track-environment';
 import type { BuiltTrackData } from '../../src/lib/track-data';
@@ -97,7 +99,8 @@ const AFTER_STEP = 10;
 /**
  * A `SimRuntime` as the worker runs it: a command reaches it at once (a lockstep frame's controls step the car as they
  * come), its events reach the page only when `deliver` is called (at the start of the next frame: a worker's messages
- * wait for the page's frame to end). Its own clock (`wakeTo`) runs the car on while the page is stalled
+ * wait for the page's frame to end). Its own clock (`wakeTo`) runs the car on while the page is stalled. `shared`: the
+ * page shares memory with it, as an isolated page does with the worker
  */
 class QueuedWorker {
   wallMs = 0;
@@ -109,13 +112,16 @@ class QueuedWorker {
   states = 0;
   ffbSamples = 0;
 
-  constructor() {
+  constructor(shared = false) {
     this.runtime = new SimRuntime((event) => {
       if (event.type === 'state' && event.wallMs === 0) event.wallMs = this.wallMs;
       const transfer = eventTransfer(event);
       this.queue.push(transfer ? structuredClone(event, { transfer }) : structuredClone(event));
     }, null);
+    const words = shared ? createSharedWords(true) : null;
+    if (words) this.runtime.handle(structuredClone({ type: 'shared', words } satisfies SimCommand));
     this.transport = {
+      shared: words,
       post: (command) => {
         const transfer = commandTransfer(command);
         this.runtime.handle(transfer ? structuredClone(command, { transfer }) : structuredClone(command));
@@ -251,6 +257,8 @@ interface SideSpec {
   record?: boolean;
   /** Draw these instead of the room's (a recorded stream) */
   replay?: Map<number, InterpolatedPeerState[]>;
+  /** The page shares memory with the worker (an isolated page) */
+  shared?: boolean;
 }
 /** What a side did, frame by frame */
 interface SideRun {
@@ -321,7 +329,7 @@ class SessionRoomRace extends RoomRaceHarness {
       let worker: QueuedWorker | null = null;
       let simHost: SimHost | null = null;
       if (spec.mode !== 'page') {
-        const w = new QueuedWorker();
+        const w = new QueuedWorker(spec.shared);
         worker = w;
         simHost = createSimHost(w.transport, () => w.wallMs);
         simHost.lockstep = spec.mode === 'worker';
@@ -712,17 +720,18 @@ for (const subject of ['host', 'guest'] as const) {
       host: { mode: 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, record: true },
       guest: { mode: 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, record: true },
     });
-    const replayOf = (mode: Mode) =>
+    const replayOf = (mode: Mode, shared = false) =>
       runRace(
         {
-          host: { mode: subject === 'host' ? mode : 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, replay: live.host.recorded },
-          guest: { mode: subject === 'guest' ? mode : 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, replay: live.guest.recorded },
+          host: { mode: subject === 'host' ? mode : 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, replay: live.host.recorded, shared },
+          guest: { mode: subject === 'guest' ? mode : 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, replay: live.guest.recorded, shared },
         },
         undefined,
         live.race.frameNo
       );
     const page = replayOf('page');
     const worker = replayOf('worker');
+    const sharing = replayOf('worker', true);
     const pick = (o: Outcome) => (subject === 'host' ? o.host : o.guest);
     const label = `${subject === 'host' ? 'host (3 AI cars)' : 'guest'}, ${device}`;
     const replayed = compareTracks(pick(live).poses, pick(page).poses);
@@ -750,6 +759,28 @@ for (const subject of ['host', 'guest'] as const) {
         : apart.map((k) => `${k}: ${page[k].slice(0, 160)} | ${worker[k].slice(0, 160)}`).join(' ; ')
     );
     check(`${label}: no work on a state from past its frame`, pick(worker).away.length === 0, `${pick(worker).away.length}`);
+    // The page sharing memory with the worker: the same again, to the bit
+    const sharedCar = compareTracks(pick(worker).poses, pick(sharing).poses);
+    const sharedApart = outcomeKeys.filter((k) => worker[k] !== sharing[k]);
+    const sharedAi = subject === 'host' ? compareTracks(worker.host.ai, sharing.host.ai).worst : 0;
+    const counted = (o: Outcome) => {
+      const n = pick(o).simHost!.lockstepFrames;
+      return n.sent === n.answered && n.sent > 1000;
+    };
+    check(
+      `${label}: sharing memory with the worker, the same car, contacts, laps and race to the bit`,
+      sharedCar.worst === 0 &&
+        sharedAi === 0 &&
+        sharedApart.length === 0 &&
+        same(pick(worker).contacts, pick(sharing).contacts) &&
+        same(pick(worker).pushes.map(String), pick(sharing).pushes.map(String)) &&
+        same(pick(worker).laps, pick(sharing).laps) &&
+        counted(worker) &&
+        counted(sharing),
+      sharedCar.worst === 0 && sharedApart.length === 0
+        ? `${sharedCar.frames} frames, ${pick(sharing).simHost!.lockstepFrames.answered} frames handled`
+        : `first apart at frame ${sharedCar.firstFrame}, worst ${sharedCar.worst.toExponential(2)}; ${sharedApart.join(', ')}`
+    );
 
     if (subject === 'guest' && device === 'pad') {
       // A pad's car on the worker's own clock (4 ms ticks, as in practice): not the page's car
