@@ -78,3 +78,31 @@ export function usageExtrasOf(raw: Record<string, unknown>): UsageExtras {
   if (typeof raw.build === "string" && USAGE_BUILD_RE.test(raw.build)) out.build = raw.build;
   return out as UsageExtras;
 }
+
+/**
+ * What a stretch's pause menu was used for: opened at all, a rail action, a tab chosen, a quick setting changed, a
+ * Settings page opened from its card. A report says which were used at least once in the stretch, never how often or
+ * in what order; each is added up on its own per day (name "pause" in the extras' table), so the share of stretches
+ * that used one can be read without anything tying one use to another.
+ */
+export const PAUSE_USES = [
+  "opened",
+  // The rail
+  "resume", "restart", "flying_lap", "renderer", "end_qualifying", "race", "replay", "vr", "settings", "main_menu",
+  // The tabs, chosen (Quick settings is open first: chosen means came back to it)
+  "tab_quick", "tab_conditions", "tab_garage", "tab_corners", "tab_multiplayer", "tab_lap_times", "tab_feedback",
+  // Quick settings changed
+  "camera_view", "free_camera", "tv_camera", "fov", "mirror", "racing_line", "hud_layout", "autopilot",
+  "volume", "race_music", "skip_track", "spotter", "ffb_strength", "steering_feel", "rumble", "mouse_steer",
+  "mouse_pedals", "touch_layout", "tilt_steer", "recentre_tilt", "quality", "full_screen",
+  // A card's button to its Settings page
+  "link_camera", "link_hud", "link_ffb", "link_controls", "link_audio", "link_graphics",
+] as const;
+export type PauseUse = (typeof PAUSE_USES)[number];
+
+/** The pause uses of a report: allowed names only, each once (anything else is left out, the report still counts) */
+export function pauseUsesOf(raw: unknown): PauseUse[] {
+  if (!Array.isArray(raw)) return [];
+  const allowed = new Set<string>(PAUSE_USES);
+  return [...new Set(raw.filter((v): v is PauseUse => typeof v === "string" && allowed.has(v)))];
+}

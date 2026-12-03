@@ -1,14 +1,15 @@
 /**
  * The anonymous usage counter: when a stretch of driving ends, one line (circuit, car, mode, minutes, laps completed,
  * and what it was driven with: input, kind of screen, weather, assists, build; and how it ran, in coarse bands:
- * renderer, preset, frame rate, hitches, the GPU's maker, usage-render.ts) goes to the online side (POST <api>/usage, cloudflare/api/usage.ts), which only adds it to the day's totals. No player id, no
- * cookie, nothing kept in the browser that ties one stretch to another.
+ * renderer, preset, frame rate, hitches, the GPU's maker, usage-render.ts; and which of the pause menu's actions, tabs
+ * and quick settings were used, PAUSE_USES) goes to the online side (POST <api>/usage, cloudflare/api/usage.ts), which
+ * only adds it to the day's totals. No player id, no cookie, nothing kept in the browser that ties one stretch to another.
  */
 import type { VehicleModelId } from "../../types/f1";
 import { onlineUrl } from "./online-config";
-import { MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, type UsageExtras, type UsageMode } from "./usage-modes";
+import { MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, type PauseUse, type UsageExtras, type UsageMode } from "./usage-modes";
 
-export { isUsageMode, MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, USAGE_EXTRAS, USAGE_MODES, type UsageExtras, type UsageMode } from "./usage-modes";
+export { isUsageMode, MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, PAUSE_USES, USAGE_EXTRAS, USAGE_MODES, type PauseUse, type UsageExtras, type UsageMode } from "./usage-modes";
 
 /** One stretch of driving: where, in what, how */
 export interface UsageStretch {
@@ -18,9 +19,9 @@ export interface UsageStretch {
 }
 /**
  * The line sent when a stretch ends: its minutes and the laps it completed; the extras (input, device, weather,
- * assists, build) are as they were at its end
+ * assists, build) are as they were at its end; `pause`, what its pause menu was used for (absent when unused)
  */
-export type UsageLine = UsageStretch & { minutes: number; laps: number } & UsageExtras;
+export type UsageLine = UsageStretch & { minutes: number; laps: number; pause?: PauseUse[] } & UsageExtras;
 
 /**
  * Times stretches of driving. `set` says what is driven now (null: nothing) and whether the clock runs (not while
@@ -28,7 +29,8 @@ export type UsageLine = UsageStretch & { minutes: number; laps: number } & Usage
  * with the laps `lap` counted during it.
  */
 export class UsageClock {
-  private current: { key: string; stretch: UsageStretch; ms: number; since: number | null; laps: number } | null = null;
+  private current: { key: string; stretch: UsageStretch; ms: number; since: number | null; laps: number; pause: Set<PauseUse> } | null =
+    null;
 
   constructor(
     private readonly report: (line: UsageLine) => void,
@@ -42,7 +44,7 @@ export class UsageClock {
     if (this.current && this.current.key !== key) this.end();
     if (!stretch || key === null) return;
     const t = this.now();
-    this.current ??= { key, stretch, ms: 0, since: null, laps: 0 };
+    this.current ??= { key, stretch, ms: 0, since: null, laps: 0, pause: new Set() };
     if (running && this.current.since === null) this.current.since = t;
     if (!running && this.current.since !== null) {
       this.current.ms += t - this.current.since;
@@ -53,6 +55,11 @@ export class UsageClock {
   /** A lap completed in the stretch under way (none under way: nothing to count it in) */
   lap(): void {
     if (this.current) this.current.laps++;
+  }
+
+  /** A use of the pause menu in the stretch under way: sent once, however often it was used */
+  pauseUse(use: PauseUse): void {
+    this.current?.pause.add(use);
   }
 
   /** Drops the stretch under way without reporting it */
@@ -66,7 +73,9 @@ export class UsageClock {
     if (!c) return;
     this.current = null;
     const minutes = Math.min((c.ms + (c.since !== null ? this.now() - c.since : 0)) / 60_000, MAX_USAGE_MINUTES);
-    if (minutes >= MIN_USAGE_MINUTES) this.report({ ...c.stretch, minutes: Math.round(minutes * 10) / 10, laps: c.laps });
+    if (minutes >= MIN_USAGE_MINUTES) {
+      this.report({ ...c.stretch, minutes: Math.round(minutes * 10) / 10, laps: c.laps, ...(c.pause.size > 0 ? { pause: [...c.pause] } : {}) });
+    }
     this.ended();
   }
 }
