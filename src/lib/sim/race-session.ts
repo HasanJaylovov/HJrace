@@ -14,6 +14,7 @@ import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib
 import { ContactGuard } from "@/lib/sim/contact-guard";
 import { MP_PROTECTED_LAUNCH_GHOST_S } from "@/lib/sim/mp-contact";
 import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
+import { LappedGhosts } from "@/lib/sim/lapped-ghost";
 import { classifiedTimeS, raceOrder, type RacerProgress } from "@/lib/sim/race-order";
 import {
   addFinish,
@@ -451,6 +452,8 @@ export class MultiplayerRace {
   private readonly flagState = new Map<string, { hazard: boolean; pit: boolean; off: boolean; stale: boolean }>();
   /** The player's car is in the pit lane (set each frame): no blue flag there */
   playerInPit = false;
+  /** A lapped car and the car lapping it, close on the road, pass through each other (lapped-ghost.ts) */
+  private readonly lappedGhosts = new LappedGhosts();
   /** The player's own time penalties (s) and tyres, reported to everyone */
   penaltyS = 0;
   compound: TireCompound = "soft";
@@ -716,6 +719,7 @@ export class MultiplayerRace {
     if (this.stewards.ghosted(peerId, frame.raceTimeS) || this.stewards.ghosted(this.localPeerId, frame.raceTimeS)) return false;
     // polish:B a car that has taken the flag neither takes nor gives contact
     if (this.lapClock.finishTimeS !== null || (this.remote.get(peerId)?.finishTimeS ?? null) !== null) return false;
+    if (this.lappedPair(this.localPeerId, this.lapClock.distM, peerId)) return false;
     if (this.start.collisions === "on") return true;
     const other = this.remote.get(peerId);
     if (this.start.collisions === "protected") {
@@ -737,11 +741,22 @@ export class MultiplayerRace {
     const ra = this.remote.get(a);
     const rb = this.remote.get(b);
     if ((ra?.finishTimeS ?? null) !== null || (rb?.finishTimeS ?? null) !== null) return false;
+    if (ra && this.lastSeenS.has(a) && this.lappedPair(a, ra.distM, b)) return false;
     if (this.start.collisions === "on") return true;
     if (!ra || !rb) return false;
     const lapDone = ra.distM >= this.lapLengthM && rb.distM >= this.lapLengthM;
     if (this.start.collisions === "protected") return frame.raceTimeS >= MP_PROTECTED_LAUNCH_GHOST_S || lapDone;
     return lapDone;
+  }
+
+  /**
+   * Car `a` (at race distance `distA`) and the other player `b` are a lapped car and the car lapping it, close on the
+   * road: they pass through each other until they are apart (lapped-ghost.ts). Never for a car not heard from yet
+   */
+  private lappedPair(a: string, distA: number, b: string): boolean {
+    const other = this.remote.get(b);
+    if (!other || !this.lastSeenS.has(b)) return false;
+    return this.lappedGhosts.ghosted(a, distA, b, other.distM, this.lapLengthM);
   }
 
   /**
