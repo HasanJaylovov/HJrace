@@ -1673,8 +1673,10 @@ export class DriveSession {
      */
     /**
      * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and runs AI races, through a
-     * stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`). Online races and a
-     * steering wheel's races run on the page, and so does everything where a worker cannot be started.
+     * stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`), on every device. A
+     * steering wheel's car runs there in lockstep with the frames, as the page would step it, and its force feedback
+     * goes from there to the bridge (`worker-ffb.ts`); one whose force WebHID plays stays on the page (`hidPlaysForce`).
+     * Online races run on the page, and so does everything where a worker cannot be started.
      */
     let simWorker: ReturnType<typeof startSimWorker> | null = null;
     if (simMode() === "worker") {
@@ -1690,6 +1692,14 @@ export class DriveSession {
     // physics does (#160)
     let frameWallMs = performance.timeOrigin + performance.now();
     const simHost = simWorker ? createSimHost(simWorker, () => frameWallMs) : null;
+    /**
+     * A wheel whose force WebHID plays: the page plays it in the frame, from the car it has just stepped, which a car in
+     * the worker could give it only once the frame is drawn. That car stays on the page, as with `?sim=main`
+     */
+    const hidPlaysForce = (s: PlayerSettings) => s.device === "wheel" && s.wheel.ffbEnabled && s.wheel.hidFfb && wheelFfb.hidSink !== null;
+    // The wheel's force feedback reaches the bridge through the worker, once the page has reached it
+    const ffbWorker = simWorker;
+    wheelFfb.attachWorker(ffbWorker ? { post: (command) => ffbWorker.post(command), listen: (listener) => ffbWorker.listen(listener) } : null);
     simWorker?.ping().then(
       (ms) => console.info(`[sim] worker round trip ${ms.toFixed(1)} ms`),
       (reason) => console.warn("[sim] worker unavailable, simulating on the page:", reason)
@@ -1826,10 +1836,10 @@ export class DriveSession {
     /** One build of the spare field at a time (each call while it runs would start another) */
     let aiPrepQueued = false;
     /**
-     * The worker can run the next race: it has the car ready, and the player is not on a wheel (whose force feedback
-     * still goes from the page a frame at a time)
+     * The worker can run the next race: it has the car ready (on any device: a wheel's car runs there in lockstep with
+     * the frames, its force feedback with it, unless WebHID plays the force)
      */
-    const workerRaceLink = () => (simHost && settings.device !== "wheel" ? simHost.raceLink() : null);
+    const workerRaceLink = () => (simHost && !hidPlaysForce(settings) ? simHost.raceLink() : null);
     /** The car and field size the worker was last asked to build a spare field for */
     let workerPrepared: { physics: SimulatorCar; opponents: number } | null = null;
     this.prepareAiField = () => {
@@ -7072,6 +7082,11 @@ export class DriveSession {
         physics.speedLimiterMs = effectiveLimiterMs;
         // (the worker steps a frozen car no more than the page does)
         carStepped = (!aiField?.playerFrozen && !mpFrozen) || gridHeld;
+        // A steering wheel's car runs in the worker in lockstep with the frames: stepped by this frame's own time, as it
+        // would be here, so its laps are the page's to the bit; its force feedback is worked out there, on the frame's
+        // rim (`sim-runtime.ts`, `worker-ffb.ts`)
+        if (simHost) simHost.lockstep = settingsNow.device === "wheel";
+        wheelFfb.beforeStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel", vehicleNow);
         if (raceInWorker || carStepped) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(dtSeconds);
         if (sessionPerf) frameSimMs = performance.now() - simStartMs;
@@ -7097,9 +7112,9 @@ export class DriveSession {
       // around it
       if (simHost) {
         const was = simHost.remote;
-        // Not with a steering wheel yet: its force feedback is still sent from the page, a frame at a time (a race
-        // that started in the worker stays there)
-        simHost.endFrame(raceInWorker || (raceNow().kind === "practice" && settingsNow.device !== "wheel"));
+        // On any device, a steering wheel included unless WebHID plays its force (a race that started in the worker
+        // stays there)
+        simHost.endFrame(raceInWorker || (raceNow().kind === "practice" && !hidPlaysForce(settingsNow)));
         if (simHost.remote !== was) console.info(simHost.remote ? "[sim] the worker drives the car" : "[sim] the page drives the car");
       }
       if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen) {
@@ -7130,7 +7145,9 @@ export class DriveSession {
         pads,
         nowMs,
         driving && carStepped && settingsNow.device === "wheel",
-        vehicleNow
+        vehicleNow,
+        // (the worker worked this frame's force out itself, and sent it)
+        simHost !== null && simHost.lockstep && simHost.droveLastFrame
       );
       // An AI race's standing, with the player's own pit stops on their line (the crew is the page's)
       physics.telemetry.race = mpRace && mpFrame ? mpRace.status(mpFrame, physics.vxMs) : withPlayerPit(aiField?.status(), physics.telemetry.pit);
@@ -9357,6 +9374,7 @@ export class DriveSession {
       opponentAudio.dispose();
       menuIdle.dispose();
       wheelFfb.dispose();
+      wheelFfb.attachWorker(null);
       simHost?.dispose();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       // Before the GPU layer: each puts back the shadow pass it wrapped, in the reverse order
