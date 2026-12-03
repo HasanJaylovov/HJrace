@@ -2,7 +2,7 @@
  * Blue flags and lapped cars in a race between people, on the player's own client: the player's blue flag and the
  * "lapped car ahead" call (src/lib/sim/mp-blue-flags.ts), a lapped car and the car lapping it passing through each
  * other while close (src/lib/sim/lapped-ghost.ts), both through the race's status and contact rules
- * (race-session.ts).
+ * (race-session.ts), and when the flag is heard (src/lib/sim/flag-cues.ts).
  *
  *   npx tsx scripts/verify/verify-online-blue-flags.ts
  */
@@ -11,6 +11,7 @@ import { BLUE_FLAG_SHOW_M, BLUE_FLAG_WARN_S } from '../../src/lib/sim/blue-flags
 import { LAPPED_AHEAD_SHOW_M, OnlineBlueFlags, type BlueFlagRival } from '../../src/lib/sim/mp-blue-flags';
 import { LAPPED_GHOST_AHEAD_M, LAPPED_GHOST_CLEAR_AHEAD_M, LAPPED_GHOST_CLEAR_BEHIND_M, LappedGhosts, lappingGapM } from '../../src/lib/sim/lapped-ghost';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
+import { BLUE_FLAG_CUE_GAP_S, FlagCues } from '../../src/lib/sim/flag-cues';
 import { touchOtherPlayers } from '../../src/lib/sim/online-contacts';
 import type { InterpolatedPeerState } from '../../src/lib/sim/multiplayer-sync';
 import type { RaceStartInfo } from '../../src/lib/net/wire';
@@ -183,6 +184,29 @@ const view = (me: string, myDist: number, others: InterpolatedPeerState[], secon
   lights.lapClock.distM = backDist;
   lights.ingestPeers([peer('lapper', backDist + L - 40)], 0);
   check('race: nothing before lights out', lights.status(lights.frame(LIGHTS_OUT - 1000), 0).blueFlag === undefined);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// When the blue flag is heard (flag-cues.ts)
+// ---------------------------------------------------------------------------------------------------------------------
+{
+  const cues = new FlagCues();
+  const at = (s: number, blue: string | null, warned = false) => ({ ...cues.update(s, blue, warned) });
+  const none = (o: { chime: boolean; voice: boolean }) => !o.chime && !o.voice;
+  check('cues: nothing while no flag is up', none(at(10, null)));
+  const up = at(11, 'LEA');
+  check('cues: the flag going up is a chime and the spotter’s call', up.chime && up.voice);
+  check('cues: held, nothing more', none(at(12, 'LEA')) && none(at(15, 'LEA')));
+  const warn = at(16, 'LEA', true);
+  check('cues: race control’s warning is the chime again, no call', warn.chime && !warn.voice);
+  check('cues: still warned, nothing more', none(at(17, 'LEA', true)));
+  at(17.5, null);
+  check('cues: a flag back within the gap is not called again', none(at(11 + BLUE_FLAG_CUE_GAP_S - 0.5, 'LEA')));
+  at(30, null);
+  const again = at(31, 'LEA');
+  check('cues: the same car again after the gap is called again', again.chime && again.voice);
+  const other = at(40, 'BAC');
+  check('cues: a different car lapping is a new call', other.chime && other.voice);
 }
 
 if (failures.length) {
