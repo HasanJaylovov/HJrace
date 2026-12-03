@@ -142,17 +142,21 @@ const LOGITECH_XBOX_RIM: KnownDevice["buttons"] = { boost: 0, mfdPage: 1, aero: 
 const LOGITECH_PRO_RIM: KnownDevice["buttons"] = { boost: 0, aero: 1, mfdPage: 2, camera: 3, shiftUp: 4, shiftDown: 5, restart: 8, pause: 9 };
 /** The G25, G27 and Driving Force GT: their buttons past the paddles differ */
 const LOGITECH_PADDLES: KnownDevice["buttons"] = { shiftUp: 4, shiftDown: 5 };
+/** Raw HID, as the browser reads it: Logitech's Windows driver shows games another layout through DirectInput */
+const G29_PEDALS: PedalLayout = { throttle: 2, brake: 5, clutch: 1, rest: 1 };
+const G920_PEDALS: PedalLayout = { throttle: 1, brake: 2, clutch: 5, rest: 1 };
+const G_PRO_PEDALS: PedalLayout = { throttle: 3, brake: 4, clutch: 5, rest: -1 };
 
 export const LOGITECH_DEVICES: readonly KnownDevice[] = brand(LOGITECH, [
-  { productId: 0xc24f, name: "G29", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true },
-  { productId: 0xc266, name: "G923 for PlayStation (PC mode)", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true },
+  { productId: 0xc24f, name: "G29", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true, pedals: G29_PEDALS },
+  { productId: 0xc266, name: "G923 for PlayStation (PC mode)", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true, pedals: G29_PEDALS },
   { productId: 0xc260, name: "G29 (PS4 mode)", kind: "base", mode: "console", drive: "belt_gear" },
   { productId: 0xc267, name: "G923 for PlayStation (PlayStation mode)", kind: "base", mode: "console", drive: "belt_gear" },
-  { productId: 0xc262, name: "G920", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true },
-  { productId: 0xc26e, name: "G923 for Xbox", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true },
-  { productId: 0xc268, name: "G PRO (PlayStation / PC)", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
-  { productId: 0xc272, name: "G PRO (Xbox / PC), or an RS50 in compatibility mode", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
-  { productId: 0xc276, name: "RS50", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
+  { productId: 0xc262, name: "G920", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true, pedals: G920_PEDALS },
+  { productId: 0xc26e, name: "G923 for Xbox", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true, pedals: G920_PEDALS },
+  { productId: 0xc268, name: "G PRO (PlayStation / PC)", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true, pedals: G_PRO_PEDALS },
+  { productId: 0xc272, name: "G PRO (Xbox / PC), or an RS50 in compatibility mode", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true, pedals: G_PRO_PEDALS },
+  { productId: 0xc276, name: "RS50", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true, pedals: G_PRO_PEDALS },
   { productId: 0xc269, name: "G PRO (PlayStation mode)", kind: "base", mode: "console", drive: "direct_drive" },
   { productId: 0xc274, name: "RS50 (PlayStation mode)", kind: "base", mode: "console", drive: "direct_drive" },
   { productId: 0xc275, name: "RS50", kind: "base", mode: "startup", drive: "direct_drive" },
@@ -178,7 +182,9 @@ export const LOGITECH_DEVICES: readonly KnownDevice[] = brand(LOGITECH, [
 const THRUSTMASTER = 0x044f;
 /** Every Thrustmaster base on its own id: left paddle 0, right paddle 1, whichever rim */
 const TM_PADDLES: KnownDevice["buttons"] = { shiftDown: 0, shiftUp: 1 };
-const tmBase = (productId: number, name: string, { belt = true } = {}): Row => ({
+/** Pedals plugged into the base: brake Y, throttle Rz, clutch Slider, released at the axis maximum */
+const TM_PEDALS: PedalLayout = { throttle: 5, brake: 1, clutch: 6, rest: 1 };
+const tmBase = (productId: number, name: string, { pedals = true, belt = true } = {}): Row => ({
   productId,
   name,
   kind: "base",
@@ -186,6 +192,7 @@ const tmBase = (productId: number, name: string, { belt = true } = {}): Row => (
   ...(belt ? { drive: "belt_gear" as const } : {}),
   buttons: TM_PADDLES,
   hatDpad: true,
+  ...(pedals ? { pedals: TM_PEDALS } : {}),
 });
 
 export const THRUSTMASTER_DEVICES: readonly KnownDevice[] = brand(THRUSTMASTER, [
@@ -197,7 +204,8 @@ export const THRUSTMASTER_DEVICES: readonly KnownDevice[] = brand(THRUSTMASTER, 
   tmBase(0xb65e, "T500RS"),
   tmBase(0xb684, "T-GT or T-GT II"),
   tmBase(0xb689, "TS-PC Racer"),
-  tmBase(0xb692, "TS-XW"),
+  // Its brake and clutch axes are reported both ways round
+  tmBase(0xb692, "TS-XW", { pedals: false }),
   // "Advanced Mode Racer": a T248 or T128 on PC, or any base in Advanced mode with an SF1000 or Hypercar rim (the
   // direct-drive T818 reportedly too), so the table leaves its drive to the force-feedback tables, as before
   tmBase(0xb696, "T248, T128, or a base in Advanced mode", { belt: false }),

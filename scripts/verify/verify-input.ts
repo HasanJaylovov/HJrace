@@ -1247,6 +1247,56 @@ check('known devices: paddles, buttons and the D-pad pre-bound per brand, on the
   frame([]);
   assert.deepEqual([...frame([], -1).pressed], ['mfdUp']);
 });
+check('known pedals: Logitech and Thrustmaster rest at +1, bound inverted on their first press; the G PRO rests at −1', () => {
+  const g29 = 'Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)';
+  const wheelOn = (padId: string) => ({ ...DEFAULT_WHEEL_SETTINGS, steer: { padId, axis: 0, center: 0, invert: false } });
+  const at = (axes: number[], i: number, v: number) => axes.map((x, k) => (k === i ? v : x));
+  // G29: X steer, Y clutch, Z throttle, Rz brake, all released at +1; the hat at axis 9
+  const rest = [0, 1, 1, 0, 0, 1, 0, 0, 0, 1.2857];
+  const b = new DocumentedPedalBinder();
+  assert.equal(b.step([pad(g29, '', rest)], wheelOn(g29), true), null);
+  assert.equal(b.step([pad(g29, '', at(rest, 2, 0.5))], wheelOn(g29), true), null, 'a quarter press is not enough');
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 2, -0.2))], wheelOn(g29), true), { throttle: { padId: g29, axis: 2, idle: 1, full: -1 } });
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 5, -1))], wheelOn(g29), true), { brake: { padId: g29, axis: 5, idle: 1, full: -1 } });
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 1, -1))], wheelOn(g29), true), { clutch: { padId: g29, axis: 1, idle: 1, full: -1 } });
+  assert.equal(pedalValue(1, { idle: 1, full: -1 }), 0);
+  assert.equal(pedalValue(-1, { idle: 1, full: -1 }), 1);
+  // A pedal first seen at the pressed end (reversed in G HUB, or held down) is left to Calibrate pedals
+  const reversed = new DocumentedPedalBinder();
+  const flipped = at(rest, 2, -1);
+  reversed.step([pad(g29, '', flipped)], wheelOn(g29), true);
+  assert.equal(reversed.step([pad(g29, '', at(flipped, 2, 1))], wheelOn(g29), true), null, 'released, it reads the rest end');
+  assert.equal(reversed.step([pad(g29, '', flipped)], wheelOn(g29), true), null, 'and is never bound');
+  // G920: Y throttle, Z brake, Rz clutch
+  const g920 = 'G920 Driving Force Racing Wheel (Vendor: 046d Product: c262)';
+  const g920Rest = [0, 1, 1, 0, 0, 1];
+  const b920 = new DocumentedPedalBinder();
+  b920.step([pad(g920, '', g920Rest)], wheelOn(g920), true);
+  assert.deepEqual(b920.step([pad(g920, '', at(g920Rest, 1, -1))], wheelOn(g920), true), { throttle: { padId: g920, axis: 1, idle: 1, full: -1 } });
+  // Thrustmaster pedals on the base: Y brake, Rz throttle, Slider clutch
+  const t300 = 'Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)';
+  const tmRest = [0, 1, 0, 0, 0, 1, 1];
+  const tm = new DocumentedPedalBinder();
+  tm.step([pad(t300, '', tmRest)], wheelOn(t300), true);
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 1, -1))], wheelOn(t300), true), { brake: { padId: t300, axis: 1, idle: 1, full: -1 } });
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 5, -1))], wheelOn(t300), true), { throttle: { padId: t300, axis: 5, idle: 1, full: -1 } });
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 6, -1))], wheelOn(t300), true), { clutch: { padId: t300, axis: 6, idle: 1, full: -1 } });
+  // The TS-XW's brake and clutch are reported both ways round; a start-up id has no pedals in the browser
+  assert.equal(new DocumentedPedalBinder().watches([pad('TS-XW (Vendor: 044f Product: b692)', '', tmRest)], true), false);
+  assert.equal(new DocumentedPedalBinder().watches([pad('Thrustmaster FFB Wheel (Vendor: 044f Product: b65d)', '', tmRest)], true), false);
+  // G PRO: Rx throttle, Ry brake, Rz clutch, released at −1; Z is a handbrake on the base
+  const gpro = 'PRO Racing Wheel (Vendor: 046d Product: c272)';
+  const proRest = [0, 0, -1, -1, -1, -1];
+  const pro = new DocumentedPedalBinder();
+  pro.step([pad(gpro, '', proRest)], wheelOn(gpro), true);
+  assert.equal(pro.step([pad(gpro, '', at(proRest, 2, 1))], wheelOn(gpro), true), null, 'the handbrake is no pedal');
+  assert.deepEqual(pro.step([pad(gpro, '', at(proRest, 3, 1))], wheelOn(gpro), true), { throttle: { padId: gpro, axis: 3, idle: -1, full: 1 } });
+  // Only where Chrome numbers axes by usage, and never on a Fanatec (which pedal is which is not settled)
+  const off = new DocumentedPedalBinder();
+  off.step([pad(g29, '', rest)], wheelOn(g29), false);
+  assert.equal(off.step([pad(g29, '', at(rest, 2, -1))], wheelOn(g29), false), null);
+  assert.equal(new DocumentedPedalBinder().watches([pad('FANATEC Wheel (Vendor: 0eb7 Product: 0020)', '', rest)], true), false);
+});
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
   assert.equal(autoConfigureWheel([pad(MOZA_BASE, '', [0])], bound), null);
