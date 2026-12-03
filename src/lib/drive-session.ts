@@ -187,7 +187,7 @@ import {
   wetnessFromWater,
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
-import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode, WEBGL_CHASE_OUTSIDE_MIRRORS } from "@/lib/render/camera-modes";
+import { CAMERA_MODES, chaseOutsideMirrors, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
@@ -9165,13 +9165,14 @@ export class DriveSession {
         // views during a race, and in any of them when the player asked for it always (virtual-mirror-auto.ts)
         const vmSetting = settingsNow.hud.virtualMirror;
         // The car's own mirrors are live in the views that can have them in shot. A ported car's outside mirrors render
-        // from the chase and T-cam views too (not the menus' or the pre-race show's), while their glass is on screen (any
+        // from the T-cam too, and from the chase views on High and Ultra (camera-modes.ts chaseOutsideMirrors; not the
+        // menus' or the pre-race show's), while their glass is on screen (any
         // of three screens, or the headset's view: not judged there). A cockpit whose mirrors are out of frame (F1 2007's
         // Ferrari, at 70 degrees) or only at its edge keeps the HUD mirror: it gives way to glass whose centre is in the
         // frame, that held a second so a glance to the frame's edge doesn't flash it
         const outsideMirrorsLive =
           view.outsideMirrorsInShot &&
-          (prepared || WEBGL_CHASE_OUTSIDE_MIRRORS || !isChaseCameraMode(mode)) &&
+          (chaseOutsideMirrors(settingsNow.graphics.quality) || !isChaseCameraMode(mode)) &&
           !inMenu &&
           !preRaceShow.playing;
         const carMirrorsInShot = wingMirrors?.outside

@@ -1,5 +1,6 @@
 import { text as t } from "@/lib/text";
 import type { CameraMode } from "@/types/f1";
+import type { GraphicsQuality } from "./adaptive-quality";
 
 /** The car model's onboard camera anchors (`SimCarRig.getCameraAnchors()`) */
 export type OnboardAnchor = "cockpit" | "shoulder" | "tcam" | "bumper";
@@ -222,11 +223,12 @@ export const ALL_CAMERA_MODES = Object.keys(CAMERA_MODES) as CameraMode[];
 export type ChaseCameraMode = "chase_close" | "chase" | "chase_far" | "chase_low";
 
 /**
- * Whether WebGL chase views render live rear-view passes for a ported car's exterior mirrors.
- * Defaults to true to keep today's exterior mirror reflections intact; set to false to skip chase-cam
- * wing-mirror renders on ported cars (dark exterior glass, saves ~2.0-4.5 ms CPU/draws in chase views).
+ * Whether the chase views render the live rear-view pass for a ported car's outside mirrors: on High and Ultra. On Low
+ * and Medium the glass keeps its own material (the sky's reflection): the pass costs ~2-4.5 ms of CPU and draws a frame
+ * for glass a few pixels across, on the machines that can least spare it (playtest 4 Dec 2026, #11). The cabin views
+ * and the T-cam keep it on every tier.
  */
-export const WEBGL_CHASE_OUTSIDE_MIRRORS = true;
+export const chaseOutsideMirrors = (quality: GraphicsQuality): boolean => quality === "high" || quality === "ultra";
 
 export const isChaseCameraMode = (mode: CameraMode): mode is ChaseCameraMode =>
   mode === "chase_close" || mode === "chase" || mode === "chase_far" || mode === "chase_low";
