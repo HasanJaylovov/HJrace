@@ -18,6 +18,8 @@ Under **Full** realism, cars whose regulations do not use tyre blankets leave th
 
 Each tyre evaluates grip across three lateral tread strips (inner, middle, outer) driven by vertical load, tread surface/bulk/carcass temperature, hot inflation pressure, camber, wear, and water film depth.
 
+**Steering feel at the limit:** The self-aligning torque in your wheel comes from each front tyre's pneumatic trail. Through everyday cornering it builds as before; nearer the limit it falls away the way a brush tyre's does (the contact patch starts sliding at its trailing edge), so the wheel goes light before the front tyres reach their peak grip. This shapes only what the wheel feels: the car itself handles and laps the same. For a side-by-side comparison on a wheel, load `/play?ffbtrail=linear` to put back the earlier trail, which fades linearly up to the peak.
+
 ### Compounds and water-clearing capacity
 
 | Compound | Dry grip (vs. slick) | Wet film grip | Water cleared at 200 km/h | Initial groove depth | Working window shift | Dry wear / heat penalty |
