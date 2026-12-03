@@ -1,7 +1,8 @@
 /**
  * The simulation worker's entry (src/lib/sim/runtime/sim-worker.ts) in a worker thread, on the real clock: a steering
  * wheel's car in lockstep, its frames posted a few milliseconds apart, over messages alone and sharing memory (where
- * the worker's lockstep wakes wait with `Atomics.wait`, worker-pacer.ts, and the page wakes it with each message).
+ * the worker's wakes through a stalled frame wait with `Atomics.wait`, worker-pacer.ts, and the page wakes it with
+ * each message).
  *
  *   npx tsx scripts/verify/verify-sim-worker-thread.ts
  *
@@ -10,6 +11,8 @@
  * (`loopbackTransport`, which verify-wheel-sim-worker.ts holds to the page's own car), every frame is answered and
  * none held back, and with the frames on time the worker's own clock steps nothing. (The frames are stamped a minute
  * ahead of the clock, so a busy machine cannot make one late: what is checked is the pacing, not the late-frame rules.)
+ * Then the page stalls: frames on the real clock, 60 a second, then none for 150 ms, and the worker runs the car on by
+ * its own clock; sharing memory, its wakes through the stall come 4 ms apart, where `setTimeout` keeps to no time.
  */
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -79,6 +82,8 @@ interface Run {
   answerMs: number[];
   /** Ticks the worker's own clock ran (its `?perf=1` reports) */
   clockTicks: number;
+  /** The times between the worker's states while the page stalled, the car running on by its clock (ms) */
+  stallGaps: number[];
   reports: number;
   log: string;
   errors: string[];
@@ -105,7 +110,7 @@ function inProcess(): Run {
     host.endFrame(true);
   }
   const n = host.lockstepFrames;
-  return { states, sent: n.sent, answered: n.answered, held: n.held, answerMs: [], clockTicks: 0, reports: 0, log: '', errors: [] };
+  return { states, sent: n.sent, answered: n.answered, held: n.held, answerMs: [], clockTicks: 0, stallGaps: [], reports: 0, log: '', errors: [] };
 }
 
 async function inThread(shared: boolean): Promise<Run> {
@@ -133,7 +138,8 @@ async function inThread(shared: boolean): Promise<Run> {
     },
     dispose: () => listeners.clear(),
   };
-  const host = createSimHost(transport, () => performance.timeOrigin + performance.now() + AHEAD_MS);
+  let aheadMs = AHEAD_MS;
+  const host = createSimHost(transport, () => performance.timeOrigin + performance.now() + aheadMs);
   host.lockstep = true;
   const states: string[] = [];
   const errors: string[] = [];
@@ -185,10 +191,34 @@ async function inThread(shared: boolean): Promise<Run> {
   recording = false;
   // A last report of the worker's clock
   await sleep(1100);
-  const n = host.lockstepFrames;
+  const n = { ...host.lockstepFrames };
+  const ticksOnTime = clockTicks;
+  // The page stalls: frames on the real clock, then none for 150 ms
+  aheadMs = 0;
+  let f = FRAMES;
+  const frame = () => {
+    const dt = 1 / 60;
+    t += dt;
+    car.step(dt, scripted(f++, t));
+    host.endFrame(true);
+  };
+  for (let i = 0; i < 40; i++) {
+    await sleep(16);
+    frame();
+  }
+  await sleep(10);
+  const stallAt: number[] = [];
+  const offStall = transport.listen((e) => {
+    if (e.type === 'state') stallAt.push(performance.now());
+  });
+  await sleep(150);
+  offStall();
+  frame();
+  await sleep(50);
   host.dispose();
   await worker.terminate();
-  return { states, sent: n.sent, answered: n.answered, held: n.held, answerMs, clockTicks, reports, log, errors };
+  const stallGaps = stallAt.slice(1).map((at, i) => at - stallAt[i]);
+  return { states, sent: n.sent, answered: n.answered, held: n.held, answerMs, clockTicks: ticksOnTime, stallGaps, reports, log, errors };
 }
 
 async function main(): Promise<void> {
@@ -216,13 +246,26 @@ async function main(): Promise<void> {
     check(`${name}: frames on time: the worker's own clock steps nothing`, run.reports > 0 && run.clockTicks === 0, `${run.clockTicks} tick(s) in ${run.reports} report(s)`);
   }
   const p50 = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+  const spread = (xs: number[]) => {
+    const s = [...xs].sort((a, b) => a - b);
+    return s.length === 0 ? 'none' : `${s.length} gaps, mean ${(s.reduce((a, b) => a + b, 0) / s.length).toFixed(2)}, p50 ${s[s.length >> 1].toFixed(2)}, max ${s[s.length - 1].toFixed(2)} ms`;
+  };
+  // (the stall: no frame for 150 ms, the car run on from about 29 ms in: some 30 wakes)
+  const shGaps = shared.stallGaps;
+  const shMean = shGaps.reduce((a, b) => a + b, 0) / Math.max(1, shGaps.length);
+  check(
+    'a stalled page: sharing memory, the car runs on with a wake every 4 ms',
+    shGaps.length >= 20 && Math.abs(shMean - 4) < 0.1 && Math.max(...shGaps) < 6,
+    `${spread(shGaps)}; over messages ${spread(messages.stallGaps)}`
+  );
+  check('a stalled page: over messages too, the car runs on', messages.stallGaps.length >= 15, `${messages.stallGaps.length} gaps`);
   check(
     'a frame reaches a worker waiting on shared memory as soon as it reaches one on setTimeout',
     p50(shared.answerMs) < p50(messages.answerMs) + 0.5,
     `answered in ${p50(shared.answerMs).toFixed(2)} ms sharing memory, ${p50(messages.answerMs).toFixed(2)} ms over messages (p50)`
   );
   check(
-    'sharing memory, the lockstep wakes wait on it; over messages, they do not',
+    'sharing memory, the wakes through a stalled frame wait on it; over messages, they do not',
     shared.log.includes('wait on shared memory') && !messages.log.includes('wait on shared memory') && !shared.log.includes('overshoot'),
     shared.log.split('\n').find((l) => l.includes('shared memory')) ?? 'no line'
   );

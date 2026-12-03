@@ -5,12 +5,13 @@
  * steering wheel's car, and every car online, is stepped by each frame's controls as they arrive instead (lockstep,
  * `sim-runtime.ts`); the same timer runs it on only while the next frame is late.
  *
- * Where the page shares memory with the worker (`sim-shared.ts`), the lockstep wakes wait with `Atomics.wait`
- * (`worker-pacer.ts`): every 4 ms as asked, where `setTimeout` gives one about every 4.8, so a car run on through a
- * stalled frame, and its force feedback, keep their pace. The frames still step the car as they come, the page's
- * messages are still handled before a wake that falls due with them, and a frame on time never waits on a wake. The
- * wakes of a car on the worker's own clock (a pad's or the keyboard's, in practice and AI races) stay on `setTimeout`:
- * when they come decides which controls each tick sees.
+ * Where the page shares memory with the worker (`sim-shared.ts`), the lockstep wakes that run the car on through a
+ * stalled frame wait with `Atomics.wait` (`worker-pacer.ts`): every 4 ms as asked, where `setTimeout` gives one about
+ * every 4.8, so the car and its force feedback keep their pace. The wakes that only look whether the next frame is late
+ * stay on `setTimeout`: a worker woken from a wait now and then gets the page's frame a millisecond late, where an idle
+ * one gets it at once, and with the frames coming that would hold some back (`remote-car.ts`). So do the wakes of a car
+ * on the worker's own clock (a pad's or the keyboard's, in practice and AI races): when they come decides which
+ * controls each tick sees. The frames still step the car as they come, and a frame on time never waits on a wake.
  */
 import { SIM_TICK_S, eventTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import { FIELD_TICKS, SimRuntime } from "./sim-runtime";
@@ -43,7 +44,7 @@ const runtime = new SimRuntime(
   typeof WebSocket === "undefined" ? null : (url) => new WebSocket(url) as unknown as FfbSocketLike
 );
 
-/** The clock's wakes on the worker's own clock, and in lockstep (one timer until the page shares memory) */
+/** The clock's wakes, and in lockstep the ones through a stalled frame (one timer until the page shares memory) */
 const tickTimer: PacedTimer = createPacer(null).timer();
 let lockstepTimer: PacedTimer = tickTimer;
 /** The pacer on the memory the page shares, once it has: counts the page's messages as they are handled */
@@ -87,13 +88,13 @@ function wake(): void {
   // In an AI race, align wakes to FIELD_TICKS (8 ms = 125 Hz) and compensate for busy work so player & AI stay phase-locked
   // with half the postMessage structured-clone load; solo practice (and lockstep, waiting on the frames) keeps the 4 ms wake interval.
   const nextMs = runtime.inRace && !runtime.inLockstep ? Math.max(1, FIELD_TICKS * SIM_TICK_S * 1000 - busy) : SIM_TICK_S * 1000;
-  if (!runtime.inLockstep || lockstepTimer === tickTimer) tickTimer.after(nextMs, wake);
-  else {
-    // (a worker that fell further behind, or comes from its own clock, starts the ticks over from now)
+  if (runtime.coastingNow && lockstepTimer !== tickTimer) {
+    // The car running on through a stalled frame: wakes a tick apart on the shared memory (one that fell further
+    // behind, or the first, from `setTimeout`, starts the ticks over from now)
     lockstepDueMs += nextMs;
     if (lockstepDueMs < end) lockstepDueMs = end + nextMs;
     lockstepTimer.at(lockstepDueMs, wake);
-  }
+  } else tickTimer.after(nextMs, wake);
 }
 
 scope.onmessage = (event) => {
@@ -104,15 +105,15 @@ scope.onmessage = (event) => {
     perf = command.on ? { sinceMs: performance.now(), ticks: 0, busyMs: 0, maxWakeMs: 0 } : null;
     return;
   }
-  // The memory the page shares (its first message, if any): the lockstep wakes wait on it from here on
+  // The memory the page shares (its first message, if any): the wakes through a stalled frame wait on it from here on
   if (command.type === "shared" && lockstepTimer === tickTimer) {
     const pacer = createPacer(command.words, {
-      onGiveUp: () => console.info("[sim] the worker's waits overshoot: its lockstep wakes go back to setTimeout"),
+      onGiveUp: () => console.info("[sim] the worker's waits overshoot: its wakes go back to setTimeout"),
     });
     if (pacer.precise) {
       sharedPacer = pacer;
       lockstepTimer = pacer.timer();
-      console.info("[sim] the worker's lockstep wakes wait on shared memory");
+      console.info("[sim] the worker's wakes through a stalled frame wait on shared memory");
     }
   }
   // A lockstep frame steps the simulation here: timed with the clock's own steps for `?perf=1`
@@ -131,14 +132,17 @@ scope.onmessage = (event) => {
   }
   if (command.type === "inputs") {
     lastInputsMs = performance.now();
+    // A frame that ends a stall: the wakes go back to `setTimeout` at once, the frames coming again
+    if (lockstepTimer !== tickTimer && lockstepTimer.pending && !runtime.coastingNow) {
+      lockstepTimer.cancel();
+      tickTimer.after(SIM_TICK_S * 1000, wake);
+    }
     // The clock starts with the first controls after a stop
     if (!waking() && runtime.running) {
       // `?perf=1`: the stop (a pause, a menu, a hidden tab) is no simulation time, so it is left out of the report's span
       if (perf) perf.sinceMs = Math.min(lastInputsMs, perf.sinceMs + (lastInputsMs - lastWakeMs));
       lastWakeMs = lastInputsMs;
-      lockstepDueMs = lastInputsMs + SIM_TICK_S * 1000;
-      if (runtime.inLockstep && lockstepTimer !== tickTimer) lockstepTimer.at(lockstepDueMs, wake);
-      else tickTimer.after(SIM_TICK_S * 1000, wake);
+      tickTimer.after(SIM_TICK_S * 1000, wake);
     }
   }
 };

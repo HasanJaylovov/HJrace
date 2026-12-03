@@ -469,6 +469,11 @@ export class SimRuntime {
     return this.lockstep;
   }
 
+  /** Lockstep: the next frame is late, and the car runs on by the worker's clock until it comes */
+  get coastingNow(): boolean {
+    return this.lockstep && this.coasting;
+  }
+
   /**
    * Lockstep: a frame's controls have come, `dtS` the time the page steps by (its own frame time), `wallMs` the
    * time it is drawn for. The car is stepped by it at once, less what it ran on by the worker's clock since the last
