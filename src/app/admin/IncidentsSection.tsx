@@ -34,7 +34,7 @@ interface IncidentData {
   cars?: Record<string, { name: string; code: string }>;
 }
 
-const KIND_LABELS: Record<string, string> = { contact: "Contact", wrong_way: "Wrong way", blocking: "Stopped on the road", weaving: "Weaving" };
+const KIND_LABELS: Record<string, string> = { contact: "Contact", wrong_way: "Wrong way", blocking: "Stopped on the road", weaving: "Weaving", blue_flag: "Blue flag" };
 
 const callText = (c: IncidentRow["calls"][number], name: (peer: string) => string) =>
   `${name(c.peer)}: ${c.kind.replace("_", " ")}${c.seconds ? ` ${c.seconds} s` : ""}${c.reason && c.kind !== "nfa" ? ` (${c.reason.replace("_", " ")})` : ""}`;

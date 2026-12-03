@@ -110,6 +110,11 @@ export interface Env {
    * owner's review and applies nothing, "enforce" applies its calls, "off" runs none
    */
   STEWARD_MODE?: string;
+  /**
+   * Race control's blue flags (src/lib/net/steward/blue-flag-rule.ts): applied whatever STEWARD_MODE says unless it is
+   * "off"; "off" here turns them off (default on)
+   */
+  BLUE_FLAGS?: string;
   /** "on": a driver under the safety rating's ghost line races the open races as a ghost (default off) */
   SAFETY_GHOSTS?: string;
   /** Key of the private admin numbers (admin.ts), a secret; without it the route does not answer */

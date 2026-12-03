@@ -254,6 +254,46 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------------------------------------------------
+  // Blue flags: Al a lap down holds up Bea 30 m behind him on the road for 20 s (the lap is 3000 m: stateOf's lap
+  // position is the race distance mod 3000). Applied while race control only logs, and carried into the result
+  // -------------------------------------------------------------------------------------------------------------------
+  {
+    const lapRace = async (s: Setup, fromMs: number, toMs: number) => {
+      const az = (t: number) => 1000 + 40 * ((t - s.lightsOut) / 1000);
+      for (let t = fromMs; t <= toMs; t += 50) {
+        s.setNow(t + 30);
+        await s.server.webSocketMessage(s.al, stateOf(s.start, 'peer_al', t, 4000, az(t), 40, 0, seq++));
+        await s.server.webSocketMessage(s.bea, stateOf(s.start, 'peer_bea', t, -2000, az(t) + 3000 - 30, 40, 0, seq++));
+      }
+    };
+    const s = await setup({});
+    await lapRace(s, s.lightsOut + 20_000, s.lightsOut + 40_000);
+    const calls = stewardCalls(s.bea).filter((c) => c.reason === 'blue_flag');
+    check('blue flags (log mode): a warning, then 5 s for the lapped car, to every car', calls.length === 2 && calls[0].kind === 'warning' && calls[1].kind === 'time_penalty' && calls.every((c) => c.peer === 'peer_al' && c.other === 'peer_bea') && JSON.stringify(stewardCalls(s.al)) === JSON.stringify(stewardCalls(s.bea)), JSON.stringify(calls));
+    const rows = await s.db.prepare("SELECT kind, applied, car_a, car_b FROM steward_incidents WHERE kind = 'blue_flag'").all<{ kind: string; applied: number; car_a: string; car_b: string }>();
+    check('blue flags: logged as applied, the lapped car first', rows.results.length === 2 && rows.results.every((r) => r.applied === 1 && r.car_a.endsWith('Al') && r.car_b.endsWith('Bea')), JSON.stringify(rows.results));
+    await finish(s, s.bea, 'peer_bea', 0);
+    await finish(s, s.al, 'peer_al', 30);
+    const res = lastResult(s.bea);
+    const rAl = res?.rows.find((r) => r.peer === 'peer_al');
+    check('blue flags: the penalty is in the result (log mode)', res?.final === true && rAl?.penaltyS === 5 && res.rows.find((r) => r.peer === 'peer_bea')?.penaltyS === 0, JSON.stringify(res?.rows));
+    const stored = await s.db.prepare('SELECT name, penalty_s FROM race_cars ORDER BY position').all<{ name: string; penalty_s: number }>().catch(() => null);
+    if (stored) check('blue flags: and in the stored result', stored.results.some((r) => r.name === 'Al' && r.penalty_s === 5), JSON.stringify(stored.results));
+    const list = await adminListIncidents(s.db, new URL('https://x.test/api/admin/incidents?days=7&review=all&kind=blue_flag'), s.now() + 1000);
+    check('blue flags: the admin log filters them', (list.body as { incidents: unknown[] }).incidents.length === 2);
+  }
+  {
+    const s = await setup({ BLUE_FLAGS: 'off' });
+    const az = (t: number) => 1000 + 40 * ((t - s.lightsOut) / 1000);
+    for (let t = s.lightsOut + 20_000; t <= s.lightsOut + 40_000; t += 50) {
+      s.setNow(t + 30);
+      await s.server.webSocketMessage(s.al, stateOf(s.start, 'peer_al', t, 4000, az(t), 40, 0, seq++));
+      await s.server.webSocketMessage(s.bea, stateOf(s.start, 'peer_bea', t, -2000, az(t) + 3000 - 30, 40, 0, seq++));
+    }
+    check('blue flags: BLUE_FLAGS "off" turns them off', !stewardCalls(s.bea).some((c) => c.reason === 'blue_flag'));
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------
   // Off; a driver under the ghost line
   // -------------------------------------------------------------------------------------------------------------------
   {

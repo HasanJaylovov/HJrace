@@ -848,7 +848,12 @@ export class MultiplayerRace {
    */
   runStewards(send: (call: StewardCall) => void, exempt: Iterable<string> = []): void {
     if (!this.book) return;
-    this.steward = new RaceSteward(this.start.id, this.start.grid, { enforce: true, judgeContact: true, autoModeration: true }, this.lightsOutHostMs);
+    this.steward = new RaceSteward(
+      this.start.id,
+      this.start.grid,
+      { enforce: true, judgeContact: true, autoModeration: true, blueFlags: true, lapLengthM: this.lapLengthM },
+      this.lightsOutHostMs,
+    );
     // A room's AI cars: judged, so the blame for a contact lands right, but never called
     this.steward.setExempt(exempt);
     this.sendCall = send;
