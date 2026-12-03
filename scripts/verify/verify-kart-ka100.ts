@@ -179,5 +179,34 @@ console.log('\n== On three wheels at a fixed lock');
   check('60 km/h, 7.5° of lock: ≥ 1.5 g on three wheels, steady', !spun && ay >= 1.5 && lifted > ays.length * 0.9 && sd < 0.1, `${fmt(ay)} ± ${fmt(sd)} g, inside rear up ${fmt((100 * lifted) / Math.max(1, ays.length), 0)} %${spun ? ', spun' : ''}`);
 }
 
+console.log('\n== A slow hairpin, between four wheels and three');
+// 30 km/h at 11-13° of lock, where the kart goes from four wheels (≈ 1 g) to three (≈ 1.4 g). With too little damping
+// in its tyres it hopped there at 7 Hz: the inside rear landing on the solid axle threw it onto its outside rear, its
+// lateral g swinging by 0.1-0.35 g and its outside front in the air for a fifth of the time
+for (const deg of [11, 12, 13]) {
+  const car = makeCar();
+  const vs = 30 / 3.6;
+  car.reset(0, 0, 0, vs);
+  const max = C.chassis.maxRoadWheelDeg;
+  const ays: number[] = [];
+  let frontUp = 0;
+  let spun = false;
+  for (let t = 0; t < 7; t += DT) {
+    car.step(DT, { throttle: hold(car, vs), brake: 0, steer: (Math.min(1, t) * deg) / max });
+    if (Math.abs(sideslipDeg(car)) > 15) {
+      spun = true;
+      break;
+    }
+    if (t > 4) {
+      ays.push(Math.abs(car.angularVelocity.y * car.velocity.length()) / 9.81);
+      if (car.wheels[0].fz < 10) frontUp++;
+    }
+  }
+  const ay = ays.length ? ays.reduce((a, b) => a + b, 0) / ays.length : 0;
+  const sd = ays.length ? Math.sqrt(ays.reduce((a, b) => a + (b - ay) ** 2, 0) / ays.length) : 0;
+  const upPct = (100 * frontUp) / Math.max(1, ays.length);
+  check(`30 km/h, ${deg}° of lock: steady, the outside front on the ground`, !spun && sd < 0.05 && upPct < 1, `${fmt(ay)} ± ${fmt(sd)} g, outside front up ${fmt(upPct, 0)} %${spun ? ', spun' : ''}`);
+}
+
 console.log(failures.length ? `\n${failures.length} FAILED: ${failures.join('; ')}` : '\nAll KA100 checks passed');
 process.exit(failures.length ? 1 : 0);
