@@ -26,7 +26,7 @@ import { withBasePath } from '@/lib/base-path';
 import type { InterpolatedPeerState } from './multiplayer-sync';
 import { type CarSoundSource } from './CarAudio';
 import { CAMERA_MODES } from '@/lib/render/camera-modes';
-import { LoopGrid, LoopVoice, lerpTable, shiftBlipLevel, type BackfireSpec, type Lc26AudioManifest } from './lc26-audio';
+import { LoopGrid, LoopVoice, exhaustPopEvents, lerpTable, shiftBlipLevel, type BackfireSpec, type Lc26AudioManifest } from './lc26-audio';
 
 /** Voices in the pool: the nearest cars get one, the rest are not heard */
 export const OPPONENT_VOICES = 8;
@@ -475,7 +475,9 @@ class OpponentVoice {
         this.backfireArmed = false;
         if (this.rpm >= bf.spec.minRpm && this.rpm <= bf.spec.maxRpm && Math.random() < (bf.spec.chance?.ext ?? 1)) {
           const jitter = bf.spec.pitchJitterSt?.ext ?? 0;
-          this.playShot(bf.shots, lerpTable(bf.spec.throttleGain.ext, thr), now, jitter > 0 ? Math.pow(2, ((2 * Math.random() - 1) * jitter) / 12) : 1);
+          const shotGain = lerpTable(bf.spec.throttleGain.ext, thr);
+          this.playShot(bf.shots, shotGain, now, jitter > 0 ? Math.pow(2, ((2 * Math.random() - 1) * jitter) / 12) : 1);
+          if (this.peerId !== null) exhaustPopEvents.opponent?.(this.peerId, shotGain);
         }
       }
     }

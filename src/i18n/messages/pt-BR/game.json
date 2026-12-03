@@ -350,6 +350,7 @@
     "headlights": "Faróis ligados / desligados",
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira",
     "driveMode": "Próximo modo de condução (híbrido / elétrico)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Faróis (toque: piscar, segurar: ligar / desligar)",
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
+    "tearOff": "Película destacável da viseira",
     "driveMode": "Próximo modo de condução (híbrido / elétrico)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, one {Usa um mulligan: resta #} other {Usa um mulligan: restam #}}",
     "carAutoSwitched": "Trocado para {car}: lobby limitado a {rule}",
     "carBlockedByLobby": "Carro limitado a {rule} enquanto você estiver neste lobby",
+    "webgpuFallback": "O Ultra não conseguiu iniciar o WebGPU aqui, então Alta está ativa por enquanto",
+    "webgpuFirefox": "O WebGPU do Ultra ainda não funciona no Firefox, então Alta está ativa",
+    "preparingLights": "Preparando a iluminação para as novas condições…",
+    "preparingCar": "Preparando o carro…",
+    "preparingGraphics": "Preparando os novos gráficos…",
     "fixedWeekly": "Fixo no desafio semanal",
     "fixedTrial": "Fixo neste contra o relógio",
     "setupFixedWeekly": "O desafio semanal usa o setup original do carro. Aplique este quando sair dele",
     "setupFixedTrial": "Este contra o relógio usa o setup original do carro. Aplique este quando sair dele",
+    "soundOnFirstInput": "O som começa com a sua primeira tecla, clique, toque ou botão do controle.",
     "fixedRace": "Fixo nesta corrida",
     "setupFixedRace": "Esta corrida usa o setup original do carro. Aplique este depois da corrida",
     "trialEndedForFixedRace": "Contra o relógio encerrado: esta corrida coloca o setup original do carro e o combustível de corrida para o multiplayer",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Início seguro ativo após reinício da GPU.",
     "graphicsLow": "Qualidade gráfica definida como Baixa após reinício da GPU.",
-    "weakGpu": "Qualidade gráfica definida como Média com Qualidade automática para esta placa de vídeo. Você pode mudar isso em Configurações.",
+    "weakGpu": "Qualidade gráfica definida como Baixa com Qualidade automática para esta placa de vídeo. Você pode mudar isso em Configurações.",
     "loadFailedStaying": "Falha ao carregar a pista. Continuando em {circuit}.",
     "loadFailedDefault": "Falha ao carregar a pista. {circuit} carregado.",
     "noCircuitsTitle": "Nenhuma pista nesta cópia",

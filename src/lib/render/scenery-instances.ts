@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { setStaticShadowLevelSource } from "./static-shadow-epoch";
 import { withBasePath } from "@/lib/base-path";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { applySceneryDetail, sceneryKind } from "@/lib/render/scenery-detail";
 import { leafShading } from "./leaf-shading";
+import { registerCutout } from "./alpha-coverage";
 
 /**
  * Trackside scenery that replaces some of a circuit's own (public/tracks/<id>/scenery/*.glb). Each file's root
@@ -29,12 +31,25 @@ const VIEW_ONLY_FAR_M = 360;
 const MIN_BATCH_TILES = 4;
 /** Split large pooled buckets into 2x2 spatial quadrants so off-screen halves frustum-cull with tight bounds */
 const QUADRANT_SPLIT_TILES = 16;
+/**
+ * The middle levels are pooled across tiles as well as the far one: one draw per model, level and quadrant instead of
+ * one per tile. `?treePool=0` keeps them per tile (checks)
+ */
+const POOL_MID_LEVELS = typeof window === "undefined" || new URLSearchParams(window.location.search).get("treePool") !== "0";
 
 const MAIN_CAMERA_LAYERS = new THREE.Layers();
 MAIN_CAMERA_LAYERS.set(DETAIL_LAYER);
 
 let quality: Quality = "high";
+/**
+ * Ultra (the `reach` rung): every tile's level switches and its last cut-off pushed this much further out, so the
+ * trees keep their near detail and the far ones stay drawn further. The file's tiles hold every tree it has, so this
+ * is the furthest density goes without a new foliage file
+ */
+export const ULTRA_REACH = 1.6;
+let reach = 1;
 const meshes = new Set<THREE.InstancedMesh>();
+const tileLods = new Set<TileLod>();
 const farBatches = new Set<FarTileBatch>();
 
 function applyDensity(mesh: THREE.InstancedMesh): void {
@@ -47,6 +62,13 @@ export function setSceneryDensity(q: Quality): void {
   quality = q;
   for (const m of meshes) applyDensity(m);
   for (const b of farBatches) b.dirty = true;
+}
+
+/** How far out the trees keep their detail: 1, or ULTRA_REACH on Ultra (remembered for scenery that loads later) */
+export function setSceneryReach(scale: number): void {
+  if (scale === reach) return;
+  reach = scale;
+  for (const lod of tileLods) lod.applyReach();
 }
 
 /**
@@ -104,6 +126,7 @@ export function attachSceneryInstances(trackRoot: THREE.Object3D, scenery: THREE
       // Leaf cards are alpha-tested and seen from both sides
       mat.side = THREE.DoubleSide;
       leafShading(mat);
+      registerCutout(mat);
     }
     meshes.add(mesh);
     applyDensity(mesh);
@@ -153,19 +176,19 @@ class FarTileBatch {
     capacity: number,
     hasColors: boolean,
     viewOnly: boolean,
-    name: string
+    name: string,
+    castShadow = false
   ) {
     const pool = new THREE.InstancedMesh(geometry, material, capacity);
     pool.name = name;
-    pool.castShadow = false;
+    pool.castShadow = castShadow;
     pool.receiveShadow = true;
     pool.frustumCulled = true;
     pool.count = 0;
-    pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (hasColors) {
-      pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-      pool.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    }
+    // Static usage: the buffers change only when sync() repacks them, which bumps their versions. WebGPU re-uploads a
+    // dynamic-usage buffer on every frame (every render, in three) that draws it: ~4 MB a frame for RISE's batches.
+    // WebGL takes the usage as a hint only
+    if (hasColors) pool.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     if (viewOnly) pool.layers.set(DETAIL_LAYER);
     pool.onBeforeRender = () => this.sync();
     this.mesh = pool;
@@ -217,14 +240,45 @@ const _camPos = new THREE.Vector3();
  */
 class TileLod extends THREE.LOD {
   readonly box = new THREE.Box3();
-  /** Index of the pooled far level inside `this.levels` (-1 when this tile isn't pooled) */
-  farLevelIndex = -1;
-  farSlots: FarBatchSlot[] = [];
-  private farActive = false;
+  /** The levels drawn through pooled batches (by index in `this.levels`), with this tile's slots in them */
+  readonly pooled = new Map<number, FarBatchSlot[]>();
+  /** The pooled level the main view last picked (-1: none) */
+  private pooledActive = -1;
+  /** Each level's switch distance as the file sets it (`reach` scales them) */
+  baseDistances: number[] = [];
+
+  applyReach(): void {
+    for (let i = 0; i < this.levels.length; i++) this.levels[i].distance = (this.baseDistances[i] ?? this.levels[i].distance) * reach;
+  }
+
+  /** Per level: whether it holds a shadow caster (found on first use) */
+  private castsByLevel: boolean[] = [];
+  /** The level the sun's cached static shadows last saw */
+  shadowLevel = -1;
+
+  casts(level: number): boolean {
+    const object = this.levels[level]?.object;
+    if (!object) return false;
+    let casts = this.castsByLevel[level];
+    if (casts === undefined) {
+      casts = false;
+      object.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && o.castShadow) casts = true;
+      });
+      this.castsByLevel[level] = casts;
+    }
+    return casts;
+  }
 
   override update(camera: THREE.Camera): void {
     const levels = this.levels;
     if (levels.length <= 1) return;
+    // The sun's shadow cascades keep the view's pick (three's WebGPU renderer runs this for each cascade's camera, high
+    // above the circuit; WebGL's shadow pass never does)
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) return;
+    // A tile with pooled levels keeps the view's pick for the mirrors and reflection faces too: its batches hold the
+    // view's picks, so another pick there would draw the tile twice or not at all
+    if (this.pooled.size > 0 && !camera.layers.test(MAIN_CAMERA_LAYERS)) return;
     _camPos.setFromMatrixPosition(camera.matrixWorld);
     const distance = this.box.distanceToPoint(_camPos) / ((camera as THREE.PerspectiveCamera).zoom ?? 1);
     levels[0].object.visible = true;
@@ -240,14 +294,18 @@ class TileLod extends THREE.LOD {
     (this as unknown as { _currentLevel: number })._currentLevel = picked;
     for (; i < levels.length; i++) levels[i].object.visible = false;
 
-    if (this.farLevelIndex >= 0 && camera.layers.test(MAIN_CAMERA_LAYERS)) {
-      const nextFar = picked === this.farLevelIndex;
-      if (nextFar !== this.farActive) {
-        this.farActive = nextFar;
-        for (const slot of this.farSlots) {
-          slot.active = nextFar;
+    if (this.pooled.size > 0 && camera.layers.test(MAIN_CAMERA_LAYERS)) {
+      const next = this.pooled.has(picked) ? picked : -1;
+      if (next !== this.pooledActive) {
+        for (const slot of this.pooled.get(this.pooledActive) ?? []) {
+          slot.active = false;
           slot.batch.dirty = true;
         }
+        for (const slot of this.pooled.get(next) ?? []) {
+          slot.active = true;
+          slot.batch.dirty = true;
+        }
+        this.pooledActive = next;
       }
     }
   }
@@ -295,6 +353,9 @@ function groupTileLevels(levels: TileLevel[]): TileLod | null {
   }
   const last = levels[levels.length - 1].extras;
   if (typeof last.until === "number") lod.addLevel(new THREE.Object3D(), last.until, LOD_HYSTERESIS);
+  lod.baseDistances = lod.levels.map((l) => l.distance);
+  lod.applyReach();
+  tileLods.add(lod);
   lod.updateMatrixWorld(true);
   return lod;
 }
@@ -345,34 +406,40 @@ function poolFarTileLevels(scenery: THREE.Object3D, tileLods: { lod: TileLod; le
   }
   const buckets = new Map<string, Candidate[]>();
 
+  // Every level but the nearest (and one with shadow proxies of another level): the far one since the start, the
+  // middle ones too (POOL_MID_LEVELS), which is most of a circuit's tree draws. A level that casts keeps casting from
+  // its batch, and the sun's cached shadows still hear of its tiles' switches (casts() is read before it is stubbed)
   for (const { lod, levels } of tileLods) {
     if (levels.length < 2) continue;
-    const farIndex = levels.length - 1;
-    const far = levels[farIndex];
-    if (far.extras.shadow !== false || far.extras.shadowFrom !== undefined) continue;
-    const insts: THREE.InstancedMesh[] = [];
-    let eligible = true;
-    far.obj.traverse((o) => {
-      const m = o as THREE.InstancedMesh;
-      if (!m.isMesh) return;
-      if (!m.isInstancedMesh || Array.isArray(m.material)) {
-        eligible = false;
-        return;
+    for (let index = POOL_MID_LEVELS ? 1 : levels.length - 1; index < levels.length; index++) {
+      const level = levels[index];
+      if (level.extras.shadowFrom !== undefined) continue;
+      if (index === levels.length - 1 && level.extras.shadow !== false && !POOL_MID_LEVELS) continue;
+      const insts: THREE.InstancedMesh[] = [];
+      let eligible = true;
+      level.obj.traverse((o) => {
+        const m = o as THREE.InstancedMesh;
+        if (!m.isMesh) return;
+        if (!m.isInstancedMesh || Array.isArray(m.material) || m.layers.mask !== level.obj.layers.mask) {
+          eligible = false;
+          return;
+        }
+        insts.push(m);
+      });
+      if (!eligible || insts.length === 0) continue;
+      lod.box.getCenter(_tileCentre);
+      const viewOnly = level.extras.from >= VIEW_ONLY_FAR_M;
+      const casts = level.extras.shadow !== false;
+      for (const m of insts) {
+        const mat = m.material as THREE.Material;
+        const key = `${m.geometry.uuid}|${mat.uuid}|${viewOnly ? 1 : 0}|${casts && m.castShadow ? 1 : 0}`;
+        let list = buckets.get(key);
+        if (!list) {
+          list = [];
+          buckets.set(key, list);
+        }
+        list.push({ lod, levelIndex: index, mesh: m, from: level.extras.from, cx: _tileCentre.x, cz: _tileCentre.z });
       }
-      insts.push(m);
-    });
-    if (!eligible || insts.length === 0) continue;
-    lod.box.getCenter(_tileCentre);
-    const viewOnly = far.extras.from >= VIEW_ONLY_FAR_M;
-    for (const m of insts) {
-      const mat = m.material as THREE.Material;
-      const key = `${m.geometry.uuid}|${mat.uuid}|${viewOnly ? 1 : 0}`;
-      let list = buckets.get(key);
-      if (!list) {
-        list = [];
-        buckets.set(key, list);
-      }
-      list.push({ lod, levelIndex: farIndex, mesh: m, from: far.extras.from, cx: _tileCentre.x, cz: _tileCentre.z });
     }
   }
 
@@ -405,6 +472,7 @@ function poolFarTileLevels(scenery: THREE.Object3D, tileLods: { lod: TileLod; le
       const list = groups[gIdx];
       const sample = list[0].mesh;
       const viewOnly = list.every((c) => c.from >= VIEW_ONLY_FAR_M);
+      const castShadow = sample.castShadow;
       let capacity = 0;
       let hasColors = false;
       for (const c of list) {
@@ -423,7 +491,8 @@ function poolFarTileLevels(scenery: THREE.Object3D, tileLods: { lod: TileLod; le
         capacity,
         hasColors,
         viewOnly,
-        `${sample.name || "Scenery"}${suffix}`
+        `${sample.name || "Scenery"}${suffix}`,
+        castShadow
       );
 
       for (const c of list) {
@@ -445,8 +514,11 @@ function poolFarTileLevels(scenery: THREE.Object3D, tileLods: { lod: TileLod; le
         }
         const slot: FarBatchSlot = { batch, fullCount, matrices, colors, active: false };
         batch.slots.push(slot);
-        c.lod.farLevelIndex = c.levelIndex;
-        c.lod.farSlots.push(slot);
+        // Whether the level casts, found while its meshes are still under it
+        c.lod.casts(c.levelIndex);
+        let slots = c.lod.pooled.get(c.levelIndex);
+        if (!slots) c.lod.pooled.set(c.levelIndex, (slots = []));
+        slots.push(slot);
 
         // Replace the individual tile mesh with nothing (if it was the level root itself, swap in an empty Object3D)
         meshes.delete(m);
@@ -509,8 +581,23 @@ function addShadowProxies(level: THREE.Object3D, source: THREE.Object3D): void {
   for (const p of proxies) level.add(p);
 }
 
+/**
+ * The sun's cached static shadows (static-shadow-fit.ts), at their shadow pass: each tile whose level has changed since
+ * the last one, to or from a level with shadow casters. Compared there, not reported as levels switch: the reflection
+ * probe and the mirrors pick levels for their own cameras between the view's passes.
+ */
+setStaticShadowLevelSource((visit) => {
+  for (const lod of tileLods) {
+    const level = (lod as unknown as { _currentLevel: number })._currentLevel;
+    if (level === lod.shadowLevel) continue;
+    if (lod.casts(level) || (lod.shadowLevel >= 0 && lod.casts(lod.shadowLevel))) visit(lod.box);
+    lod.shadowLevel = level;
+  }
+});
+
 /** Forget scenery from a previous circuit (its meshes are disposed with the scene) */
 export function resetSceneryInstances(): void {
   meshes.clear();
+  tileLods.clear();
   farBatches.clear();
 }

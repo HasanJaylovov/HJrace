@@ -1,7 +1,7 @@
 /**
  * The simulation worker as a transport for `sim-host.ts`: starts `sim-worker.ts` and passes messages to and from it.
  */
-import type { SimCommand, SimEvent } from "./sim-protocol";
+import { commandTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import type { SimTransport } from "./sim-host";
 
 export interface WorkerTransport extends SimTransport {
@@ -43,7 +43,10 @@ export function startSimWorker(): WorkerTransport {
     post: (command: SimCommand) => {
       if (failed !== null) return;
       try {
-        worker.postMessage(command);
+        // Handed-back pose arrays move to the worker instead of being copied
+        const transfer = commandTransfer(command);
+        if (transfer) worker.postMessage(command, transfer);
+        else worker.postMessage(command);
       } catch (error) {
         // Something in the command cannot cross to a worker
         fail(error instanceof Error ? error.message : String(error));

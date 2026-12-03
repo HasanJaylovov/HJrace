@@ -1,5 +1,5 @@
 /**
- * Circuit models with GPU-compressed textures, for phones. scripts/tracks/ktx2-track-textures.mjs converts a circuit GLB's
+ * Circuit models with GPU-compressed textures (phones, and desktops through the BC formats). scripts/tracks/ktx2-track-textures.mjs converts a circuit GLB's
  * WebP textures to KTX2 (Basis Universal), which a phone's GPU keeps compressed at an eighth to a quarter of the
  * memory, in a file about the WebP one's size; geometry and physics keep their bytes. The converted model is a new
  * file next to the original: `/tracks/<id>/<id>.ktx2.<build>.glb`, where `<build>` is the first 8 hex digits of its
@@ -8,8 +8,13 @@
  * This list is the pointer, as venue-models.ts is for the venues: which file the game loads is decided here, in code,
  * and never in track_data.json on R2 (`metadata.mesh.url` stays the WebP model, what desktops and older deploys load,
  * and the fallback). It is keyed by that url, so layouts that share a model (RISE's two) share its conversion.
- * render/ktx2.ts decides who loads it (phones and tablets); anyone else, `?ktx2=off`, and a conversion that can't load
- * (a local copy without it) load the WebP model. Upload a conversion before deploying code that names it.
+ * render/ktx2.ts decides who loads it (phones, tablets and desktops with BC); anyone else, `?ktx2=off`, and a
+ * conversion that can't load (a local copy without it) load the WebP model. Upload a conversion before deploying code
+ * that names it.
+ *
+ * A circuit may also have a desktop set with 4K textures (`hires`): the WebP model's images replaced by the mod's
+ * own at up to 4096 px (scripts/tracks/hires_track_textures.py), converted with `--desktop` (sizes BC's blocks take):
+ * `/tracks/<id>/<id>.ktx2-4k.<build>.glb`. Desktops on High or Ultra load it first, then the standard conversion.
  *
  * The layouts of a venue with a shared model are not listed here: venue-models.ts names their KTX2 pair (`ktx2Build`).
  */
@@ -19,6 +24,8 @@ export interface Ktx2Model {
   model: string;
   /** The conversion (scripts/tracks/ktx2-track-textures.mjs prints it): the first 8 hex digits of its sha256 */
   build: string;
+  /** The 4K desktop conversion's build, if the circuit has one (desktops on High and Ultra) */
+  hires?: string;
 }
 
 export const KTX2_MODELS: readonly Ktx2Model[] = [
@@ -46,4 +53,11 @@ export function ktx2ModelUrl(model: string | undefined): string | undefined {
   if (!model) return undefined;
   const entry = KTX2_MODELS.find((m) => m.model === model);
   return entry ? model.replace(/\.glb$/, `.ktx2.${entry.build}.glb`) : undefined;
+}
+
+/** The 4K desktop model that stands in for a circuit model on High and Ultra, if it has one (relative to the base path) */
+export function ktx2HiresModelUrl(model: string | undefined): string | undefined {
+  if (!model) return undefined;
+  const entry = KTX2_MODELS.find((m) => m.model === model);
+  return entry?.hires ? model.replace(/\.glb$/, `.ktx2-4k.${entry.hires}.glb`) : undefined;
 }

@@ -19,6 +19,7 @@ import type { WheelSeating } from '@/lib/render/corner-rig';
 import { createPortedCarRig, loadTemplate as loadPortedTemplate } from '@/lib/ported-car-model';
 import { defaultGtTyreBrand, type GtTyreBrand } from '@/lib/render/gt-tyre-sidewall';
 import { staticFloorOf } from '@/lib/render/body-floor';
+import { skipMatrixWalk } from '@/lib/render/static-scene';
 import { CAR_WHEEL_LOCKS_DEG } from '@/lib/input/device-input';
 import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
@@ -38,16 +39,30 @@ import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { assetProgress } from '@/lib/loading/asset-progress';
 import { addContactShadow, seatContactShadow } from '@/lib/render/contact-shadow';
 import { addCarShadowProxy } from '@/lib/render/car-shadow-proxy';
+import { CarFxPool } from '@/lib/render/car-fx-pool';
+import { OpponentCarPool, type PoolCarValues } from '@/lib/render/opponent-instanced-pool';
+import { carLampLightOf, carLampsInUse } from '@/lib/render/car-lamp-light';
+import { disposeTyrePoolMaterials } from '@/lib/render/tyre-deformation';
+import { poolCarFx } from '@/lib/render/car-fx-slots';
 import { CarHeadlights, type HeadlightBeam } from '@/lib/render/car-headlights';
 import { makeWetLamp, type WetLamp } from '@/lib/render/wet-road-lamps';
 import { TyreSpray } from '@/lib/render/tyre-spray';
+import type { EffectsGpu } from '@/lib/render/effects-gpu';
 import { disposeTree } from '@/lib/render/dispose-tree';
 import { LIVERIES, liveryForDriverCode, resolveLivery } from '@/lib/track-data';
 import { CarTelemetry, LiveryConfig, type VehicleModelId } from '@/types/f1';
 import type { SimulatorWheel as SimWheelState } from './simulator-car';
+import { applyNodePatch } from '@/lib/render/node-patches';
 import { GHOST_OPACITY, ghostFade } from './ghost-align';
 import { InterpolatedPeerState } from './multiplayer-sync';
-import { tyreMarkLevel, tyreSmokeLevel } from './tyre-slide-fx';
+import { SURFACE_CODE, tyreMarkLevel, tyreSmokeLevel, wheelSurfaceCode } from './tyre-slide-fx';
+import { BrakeHeatEstimate } from '@/lib/render/brake-glow';
+import { carSurfaceValuesOf, updateCarSurface } from '@/lib/render/car-surface';
+import { SHADOW_PROXY_LAYER } from '@/lib/render/layers';
+import { newSpawn, type GpuParticleSink } from '@/lib/render/gpu-particles-gpu';
+import { fxTest } from '@/lib/render/fx-test';
+import { DEBRIS_BUDGET, DebrisPool } from '@/lib/render/debris-pool';
+import { GpuDebrisSink, WheelDebris, type DebrisChunk, type DebrisPuff, type DebrisSink, type DebrisWheel } from '@/lib/render/offtrack-debris';
 
 const MAX_SKID_SEGMENTS = 900; // Ring buffer of 4-vertex quad segments across all 4 wheels
 const MAX_PARTICLES = 360;
@@ -59,6 +74,12 @@ const WET_HEADLIGHT_CONE_COS = Math.cos(0.58);
 export const PARTICLE_BUDGET = { low: 120, medium: 220, high: MAX_PARTICLES } as const;
 /** An opponent's tyres in its own frame (m): half the track, the axles ahead of and behind its origin */
 const OPPONENT_HALF_TRACK_M = 0.8;
+/** The AI cars that throw debris on the CPU: the nearest few to the camera, within this reach, at a share of the rates */
+const FIELD_DEBRIS_CARS = 4;
+const FIELD_DEBRIS_REACH_M = 70;
+const FIELD_DEBRIS_SHARE = 0.6;
+/** A tyre's rolling radius for its tread speed (m): the spin beyond rolling throws the gravel back */
+const TREAD_RADIUS_M = 0.33;
 const OPPONENT_FRONT_AXLE_M = 1.6;
 const OPPONENT_REAR_AXLE_M = 1.45;
 /** Time constant (s) of an opponent body's pitch and roll easing toward the pedals' and the steering's */
@@ -146,8 +167,30 @@ interface ParticleInstance {
 }
 
 export class SimVisualFxManager {
-  public readonly group = new THREE.Group();
+  public readonly group = makeFxGroup();
+  /** The solid opponents' shadow proxies, contact and tyre shadows and lamp flares, a draw or two for the whole field */
+  private readonly fxPool = new CarFxPool();
+  /**
+   * The solid opponents' own meshes, drawn by part for the whole field (opponent-instanced-pool.ts): every car but the
+   * ones close to the player's (where their tyres deform), the one a replay follows, and ghosts. `?carPool=0` turns it
+   * off (A/B checks)
+   */
+  private readonly carPool = new OpponentCarPool();
+  private readonly carPoolOn = typeof window === 'undefined' || new URLSearchParams(window.location.search).get('carPool') !== '0';
+  /** update() calls, and the one the pool was last filled for */
+  private frameNo = 0;
+  private carPoolFrame = -1;
+  /** The warm-up's rigs are in the pool: every render draws all of it (the shader compile skips what is not drawn) */
+  private carPoolWarming = false;
+  /**
+   * Rigs whose livery brings its own body (the 2007 F1 teams): their parts share with no other team's, so they stay on
+   * their own meshes
+   */
+  private readonly ownBodyRigs = new WeakSet<SimCarRig>();
+  private readonly poolValues: PoolCarValues = { grime: null, plane: new THREE.Vector4(0, 1, 0, 0), lamp: null };
 
+  /** The track's state map draws the skid marks on the asphalt: the ribbon lays them only off it */
+  public pavedMarksOnMap = false;
   // Skidmark ribbon state
   private skidGeom: THREE.BufferGeometry;
   private skidPositions: Float32Array;
@@ -165,7 +208,18 @@ export class SimVisualFxManager {
 
   // Instanced smoke / gravel / spray particle state (densely compacted: active slots are always [0, activeParticles))
   private particleMesh: THREE.InstancedMesh;
-  private particleMat: THREE.ShaderMaterial;
+  private particleMat: THREE.Material;
+  private readonly particleUniforms = { uLight: { value: 1 } };
+  /**
+   * Ultra's GPU particles (gpu-particles-gpu.ts), or null: the smoke and the dust go there instead of this pool (which
+   * runs dry), thicker, and the run-off throws gravel that bounces. Set on the spray too (`spray.gpuSink`)
+   */
+  public gpuSink: GpuParticleSink | null = null;
+  private readonly gpuSpawn = newSpawn();
+  /** The smoke's daylight (`setLightLevel`), shared with Ultra's GPU particles */
+  public get smokeDaylight(): { value: number } {
+    return this.particleUniforms.uLight;
+  }
   private puffAttr: THREE.InstancedBufferAttribute;
   private particles: ParticleInstance[] = [];
   private activeParticles = 0;
@@ -175,7 +229,7 @@ export class SimVisualFxManager {
   /** Road wetness under the player's car (0..1): rear-wheel spray at speed */
   private wetness = 0;
   /** The cars' spray on a wet road (its own pool of puffs, on the view-only layer) */
-  public readonly spray = new TyreSpray();
+  public readonly spray: TyreSpray;
   /** The player's rear lamps for the spray's red (0 off, 1 on, more braking) */
   private playerLamp = 0;
   private readonly sprayWheels = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -192,6 +246,38 @@ export class SimVisualFxManager {
   private readonly wheelPrevPos = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   private readonly wheelVel = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   private wheelVelValid = false;
+
+  /** Stones, clods and torn grass thrown off the paved road, on the CPU (offtrack-debris.ts decides, this draws) */
+  private readonly debrisPool = new DebrisPool();
+  /** The player's wheels' debris emitters, and the AI cars' near the camera (by peer id) */
+  private readonly playerDebris = [new WheelDebris(), new WheelDebris(), new WheelDebris(), new WheelDebris()];
+  private readonly peerDebris = new Map<string, { wheels: WheelDebris[]; seen: number }>();
+  /** The preset's share of the full debris rates (Low and phones fewer) */
+  private debrisRate = 1;
+  /**
+   * Its share for the stones and clods, and their size: Low and phones throw fewer dust puffs but keep a few bigger
+   * chunks flying (a light dust alone does not read as a car in the gravel)
+   */
+  private debrisChunkRate = 1;
+  private debrisChunkSize = 1;
+  private readonly debrisWheel: DebrisWheel = { x: 0, z: 0, ground: 0, code: 0, vx: 0, vz: 0, fx: 0, fz: 1, slide: 0, spin: 0 };
+  private readonly debrisPuffVel = new THREE.Vector3();
+  /** On the CPU: chunks to the instanced pool, puffs to the soft puffs */
+  private readonly cpuDebris: DebrisSink = {
+    chunk: (c: DebrisChunk) => this.spawnChunks(c),
+    puff: (p: DebrisPuff) =>
+      this.spawnPuffRgb(p.x, p.y, p.z, this.debrisPuffVel.set(p.vx, p.vy, p.vz), p.size0, p.size1, p.life, p.r, p.g, p.b, p.alpha),
+  };
+  /** Pieces per thrown chunk on the CPU (High throws two, spread a little, as the GPU expands its spawns) */
+  private debrisThicken = 2;
+  private readonly chunkSized: DebrisChunk = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, size: 0, r: 0, g: 0, b: 0, bounce: 0, drag: 0, life: 1, shape: 0 };
+  private readonly chunkScratch: DebrisChunk = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, size: 0, r: 0, g: 0, b: 0, bounce: 0, drag: 0, life: 1, shape: 0 };
+  /** On Ultra: the same to the GPU's particles (made with the sink) */
+  private gpuDebris: GpuDebrisSink | null = null;
+  private gpuDebrisFor: GpuParticleSink | null = null;
+  /** Where the last render's camera stood (the AI cars' debris near it) */
+  private readonly viewPos = new THREE.Vector3();
+  private viewPosValid = false;
 
   // Multiplayer / AI Opponent 3D cars
   /** wheelRot: the wheels' spin angle (rad), integrated from their speed each frame */
@@ -216,12 +302,20 @@ export class SimVisualFxManager {
       ghostMats?: THREE.Material[];
       /** Last frame's braking state for opponent tail-light brightening */
       braking?: boolean;
+      /** The car's disc temperatures, estimated from its brake pedal and speed (the field frame has none) */
+      brakeHeat?: BrakeHeatEstimate;
       /** The car is flashing its headlights (a remote player's flash) */
       flash?: boolean;
       /** Current opponent mesh LOD (0 = full, 1 = simplified >48 m with 42 m exit hysteresis) */
       lod?: 0 | 1;
       /** What the solid rig was painted from (liveryKeyOf): a peer that picks another livery is repainted */
       liveryKey?: string;
+      /** Drawn by the instanced pool (not its own meshes) */
+      pooled?: boolean;
+      /** The update() a replay camera last asked for this car's rig (it is then drawn as its own) */
+      focusFrame?: number;
+      /** Its livery brings its own body (ownBodyRigs): drawn by its own meshes */
+      ownBody?: boolean;
     }
   >();
   /** Lights-only CarHeadlights (front/rear flares + cloned emissive lenses, zero SpotLights) attached to solid opponent rigs */
@@ -237,6 +331,17 @@ export class SimVisualFxManager {
   public setGraphicsQuality(quality: 'low' | 'medium' | 'high'): void {
     this.graphicsQuality = quality;
     this.spray.setQuality(quality);
+    // The AI field's liveries at half the resolution on Low and on phones
+    const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
+    // The AI cars hand over to their one-draw far level (car-far-lod.ts) sooner on phones and the lighter tiers: by
+    // their length on the render target, from 110 px (about 55 m on a 1080p view) where desktops on High start at 72
+    this.carPool.setFarPixels(...farPixelsFor(quality, phone));
+    this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.phone : DEBRIS_BUDGET[quality]);
+    this.debrisRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
+    this.debrisChunkRate = phone ? 0.6 : quality === 'low' ? 0.85 : this.debrisRate;
+    this.debrisChunkSize = phone || quality === 'low' ? 1.5 : 1;
+    this.debrisThicken = quality === 'high' && !phone ? 2 : 1;
     const budget = PARTICLE_BUDGET[quality];
     if (this.activeParticles > budget) {
       for (let i = budget; i < this.activeParticles; i++) this.particles[i].active = false;
@@ -301,6 +406,18 @@ export class SimVisualFxManager {
     for (const entry of this.opponentCars.values()) if (!entry.ghost) cb(entry.rig.root);
   }
 
+  /**
+   * Every racing opponent rig built so far, drawn, kept as a car's other look or waiting in the pool: as
+   * forEachRigRoot without the ghosts' looks (a lap ghost takes no dirt and no lamps' light)
+   */
+  public forEachRacingRigRoot(cb: (root: THREE.Object3D) => void): void {
+    for (const entry of this.opponentCars.values()) {
+      const racing = entry.ghost ? entry.spare : entry.rig;
+      if (racing) cb(racing.root);
+    }
+    for (const [key, rigs] of this.pool) if (!key.endsWith(':ghost')) for (const rig of rigs) cb(rig.root);
+  }
+
   /** Every opponent rig built so far, drawn or waiting in the pool (to prepare their materials while loading) */
   public forEachRigRoot(cb: (root: THREE.Object3D) => void): void {
     for (const entry of this.opponentCars.values()) {
@@ -312,7 +429,15 @@ export class SimVisualFxManager {
 
   /** Active 3D car rig for an opponent peer (used by race replay cameras to ride onboard any car) */
   public getOpponentRig(peerId: string): SimCarRig | null {
-    return this.opponentCars.get(peerId)?.rig ?? null;
+    const entry = this.opponentCars.get(peerId);
+    if (!entry) return null;
+    // A replay rides with this car (onboard, or close behind it): its own meshes draw it, tyres deforming
+    entry.focusFrame = this.frameNo;
+    if (entry.pooled) {
+      entry.pooled = false;
+      this.carPool.release(entry.rig.root);
+    }
+    return entry.rig;
   }
   /**
    * Rigs built during loading (one racing car and one ghost per opponent model) so the shader warm-up covers them;
@@ -324,8 +449,12 @@ export class SimVisualFxManager {
    * later call tries again); a call while it runs waits for the same one
    */
   private prewarms = new Map<string, Promise<boolean>>();
+  /** What each parked rig was built from (renewPrewarmed builds it again) */
+  private readonly prewarmBuilds = new WeakMap<SimCarRig, PrewarmBuild>();
 
-  constructor() {
+  /** `gpu`: on a WebGPU session, the kit's node materials for the puffs and the spray (effects-gpu.ts) */
+  constructor(gpu?: EffectsGpu) {
+    this.spray = new TyreSpray({ gpu });
     // 1. Initialize Persistent Tire Skidmark Ribbon Mesh
     const vertCount = MAX_SKID_SEGMENTS * 4;
     this.skidPositions = new Float32Array(vertCount * 3);
@@ -372,14 +501,15 @@ export class SimVisualFxManager {
     this.puffAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 2), 2);
     this.puffAttr.setUsage(THREE.DynamicDrawUsage);
     puffGeom.setAttribute('aPuff', this.puffAttr);
-    this.particleMat = new THREE.ShaderMaterial({
-      vertexShader: PUFF_VERT,
-      fragmentShader: PUFF_FRAG,
-      uniforms: { uLight: { value: 1 } },
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-    });
+    const puffParams = { transparent: true, depthWrite: false, fog: false };
+    this.particleMat = gpu
+      ? gpu.puff(this.particleUniforms, puffParams)
+      : new THREE.ShaderMaterial({
+          vertexShader: PUFF_VERT,
+          fragmentShader: PUFF_FRAG,
+          uniforms: this.particleUniforms,
+          ...puffParams,
+        });
     this.particleMesh = new THREE.InstancedMesh(puffGeom, this.particleMat, MAX_PARTICLES);
     this.particleMesh.frustumCulled = false;
     this.particleMesh.renderOrder = 2;
@@ -408,12 +538,84 @@ export class SimVisualFxManager {
       this.particleMesh.setColorAt(i, defaultColor);
     }
     this.group.add(this.particleMesh);
+    this.group.add(this.debrisPool.mesh);
     this.group.add(this.spray.mesh);
+    this.group.add(this.fxPool.group);
+    this.group.add(this.carPool.group);
+  }
+
+  /**
+   * Fills the shared pools of the opponents' shadows and flares from their rigs as they stand: before every render of
+   * the scene (after its world matrices are updated), with the camera that render draws for
+   */
+  public syncFxPool(camera: THREE.Camera, heightPx = 0): void {
+    if (this.carPoolFrame !== this.frameNo && !(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) {
+      camera.getWorldPosition(this.viewPos);
+      this.viewPosValid = true;
+    }
+    if (this.carPoolFrame !== this.frameNo) {
+      this.carPoolFrame = this.frameNo;
+      this.fillCarPool();
+    }
+    // Each render draws the pooled cars its camera can see (the sun's shadow passes draw none of them: the cars cast
+    // through their shadow proxies)
+    if (!(camera as THREE.OrthographicCamera).isOrthographicCamera && !camera.layers.isEnabled(SHADOW_PROXY_LAYER)) this.carPool.draw(camera, this.carPoolWarming, heightPx);
+    this.fxPool.sync(camera, this.group.children);
+  }
+
+  /** The pooled opponents' parts, once a frame (their world matrices current); the warm-up's rigs as well, unhidden */
+  private fillCarPool(): void {
+    const pool = this.carPool;
+    if (carLampsInUse()) pool.enableLamps();
+    pool.begin();
+    const now = performance.now();
+    const v = this.poolValues;
+    for (const entry of this.opponentCars.values()) {
+      if (!entry.pooled || !entry.rig.root.visible) continue;
+      const root = entry.rig.root;
+      const surface = carSurfaceValuesOf(root);
+      v.grime = surface?.grime ?? null;
+      if (surface) v.plane.copy(surface.plane);
+      v.lamp = carLampLightOf(root);
+      pool.add(root, v, now);
+    }
+    // The rigs the shader warm-up compiles: the pool's programs are built with their own
+    this.carPoolWarming = false;
+    if (this.carPoolOn) {
+      v.grime = null;
+      v.lamp = null;
+      for (const [key, rigs] of this.pool) {
+        if (key.endsWith(':ghost')) continue;
+        for (const rig of rigs) {
+          if (!rig.root.visible || this.ownBodyRigs.has(rig)) continue;
+          pool.add(rig.root, v, now, false);
+          this.carPoolWarming = true;
+        }
+      }
+    }
+  }
+
+  /** Instanced draws the pool makes and the car parts in them (debugging, perf checks) */
+  public carPoolStats(): { draws: number; instances: number } {
+    return this.carPool.stats();
+  }
+
+  /** Frees the shared pools' GPU buffers on teardown */
+  public disposeFxPool(): void {
+    this.debrisPool.dispose();
+    this.fxPool.dispose();
+    this.carPool.dispose();
+    disposeTyrePoolMaterials();
   }
 
   /** Daylight on the puffs (0..1, the sky brightness): smoke and spray do not glow at dusk or under rain clouds */
   public setLightLevel(level: number): void {
-    this.particleMat.uniforms.uLight.value = THREE.MathUtils.clamp(0.3 + 0.7 * level, 0.25, 1);
+    this.particleUniforms.uLight.value = THREE.MathUtils.clamp(0.3 + 0.7 * level, 0.25, 1);
+  }
+
+  /** Wetness of the road under the player's car (0..1) */
+  public get roadWetness(): number {
+    return this.wetness;
   }
 
   /** Wetness of the road under the player's car (weather.ts): spray behind the rear wheels, no smoke */
@@ -491,6 +693,8 @@ export class SimVisualFxManager {
       this.wheelVelValid = false;
     }
     this.stepParticles(dt);
+    this.debrisPool.step(dt);
+    this.frameNo++;
     this.playerPosValid = emit;
     if (emit) {
       this.playerPos.set(0, 0, 0);
@@ -498,11 +702,11 @@ export class SimVisualFxManager {
       this.playerPos.multiplyScalar(0.25);
     }
     this.updateOpponentCars(dt, peers);
+    this.emitFieldDebris(dt, peers);
     this.spray.step(dt);
   }
 
   private readonly carRight = new THREE.Vector3();
-  private readonly carUp = new THREE.Vector3();
   private readonly carForward = new THREE.Vector3();
 
   /** Skidmarks and smoke / gravel / spray from the player's four wheels */
@@ -513,7 +717,6 @@ export class SimVisualFxManager {
     wheels: readonly [SimWheelState, SimWheelState, SimWheelState, SimWheelState]
   ): void {
     const carRight = this.carRight.set(1, 0, 0).applyQuaternion(carWorldQuat);
-    const carUp = this.carUp.set(0, 1, 0).applyQuaternion(carWorldQuat);
     const carForward = this.carForward.set(0, 0, 1).applyQuaternion(carWorldQuat);
 
     // 1. Skid marks: rubber laid by a tyre sliding past its grip on a paved surface, darkest from a locked wheel
@@ -521,12 +724,17 @@ export class SimVisualFxManager {
     //    with a short rise and fall, so a mark does not break into dashes as the slide wavers
     for (let wIdx = 0; wIdx < 4; wIdx++) {
       const w = wheels[wIdx];
-      const isGrass = w.surfaceType === 'grass';
-      const target = isGrass ? 0 : tyreMarkLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare);
+      const code = this.wheelCode(w);
+      // Grass and gravel take a furrow, not rubber
+      const isGrass = code === SURFACE_CODE.grass || code === SURFACE_CODE.gravel;
+      // The track's state map lays the marks on the asphalt itself (render/track-state-map.ts); the ribbon keeps the
+      // kerbs, the run-off and the grass, which the map's asphalt does not cover
+      const onMap = this.pavedMarksOnMap && w.surfaceType === 'asphalt';
+      const target = isGrass || onMap ? 0 : tyreMarkLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare);
       const prevLevel = this.markLevel[wIdx];
       const markLevel = prevLevel + (target - prevLevel) * (1 - Math.exp(-dt / (target > prevLevel ? MARK_RISE_S : MARK_FALL_S)));
       this.markLevel[wIdx] = markLevel;
-      const isSkidding = carSpeedMs > 2.5 && w.fzN > 250 && (isGrass || markLevel > 0.04);
+      const isSkidding = !onMap && carSpeedMs > 2.5 && w.fzN > 250 && (isGrass || markLevel > 0.04);
 
       if (isSkidding) {
         const contactPt = this.skidContactScratch.set(
@@ -545,7 +753,7 @@ export class SimVisualFxManager {
             carRight,
             wIdx < 2 ? 0.14 : 0.18,
             isGrass ? Math.min(0.85, (w.combinedSlipNorm - 0.62) * 1.1) : 0.12 + 0.73 * markLevel,
-            isGrass
+            isGrass ? (code === SURFACE_CODE.gravel ? 2 : 1) : 0
           );
           prevPt.copy(contactPt);
         } else if (!hasPrev || distSq >= 16.0) {
@@ -562,35 +770,130 @@ export class SimVisualFxManager {
 
     // 3. Spray on a wet road, off the tyres on the road (render/tyre-spray.ts)
     for (let wIdx = 0; wIdx < 4; wIdx++) this.sprayWheels[wIdx].set(wheels[wIdx].worldPos.x, wheels[wIdx].zRoad, wheels[wIdx].worldPos.z);
-    const onRoad = wheels.filter((w) => w.fzN > 100 && w.surfaceType !== 'grass').length;
+    const onRoad = wheels.filter((w) => w.fzN > 100 && w.surfaceType !== 'grass' && w.surfaceKind !== 'gravel').length;
     if (onRoad > 0) {
       this.spray.emitCar('player', dt, this.sprayWheels, carForward, this.sprayVel.copy(carForward).multiplyScalar(carSpeedMs), this.wetness, this.playerLamp, onRoad / 4);
     }
 
-    // 4. Off-track dust (none off a wet run-off)
-    this.emitTimer += dt;
-    if (this.emitTimer >= 0.018 && carSpeedMs > 3.5) {
-      this.emitTimer = 0;
-      for (let wIdx = 0; wIdx < 4; wIdx++) {
-        const w = wheels[wIdx];
-        if (w.fzN <= 100) continue;
-        if (this.wetness > 0.14 && w.surfaceType !== 'grass') continue;
-        if (w.surfaceType === 'grass' || w.surfaceType === 'runoff') {
-          this.spawnParticle(
-            w.worldPos.x,
-            w.zRoad + 0.14,
-            w.worldPos.z,
-            carForward,
-            carUp,
-            carSpeedMs,
-            0.3,
-            1.6,
-            0.6,
-            w.surfaceType === 'grass' ? 0x8a6a48 : 0xb9b2a6,
-            0.3
-          );
-        }
+    // 4. Off the paved road: stones off the gravel, clods, grass and mud off the grass, dust when dry
+    //    (offtrack-debris.ts), on the GPU on Ultra and on the CPU otherwise
+    const sink = this.debrisSink();
+    const dw = this.debrisWheel;
+    const flat = Math.hypot(carForward.x, carForward.z) || 1;
+    dw.fx = carForward.x / flat;
+    dw.fz = carForward.z / flat;
+    const forceSlide = fxTest('slide');
+    for (let wIdx = 0; wIdx < 4; wIdx++) {
+      const w = wheels[wIdx];
+      const vel = this.wheelVel[wIdx];
+      dw.x = w.worldPos.x;
+      dw.z = w.worldPos.z;
+      dw.ground = w.zRoad;
+      dw.code = w.fzN > 100 ? this.wheelCode(w) : SURFACE_CODE.air;
+      dw.vx = vel.x;
+      dw.vz = vel.z;
+      // `?fxtest=slide`: the rear wheels spin and slide (fx-test.ts)
+      const forced = forceSlide && wIdx >= 2;
+      dw.slide = forced ? 1 : Math.min(1, w.slideSpeedMs / 8);
+      dw.spin = forced ? 12 : Math.max(0, Math.abs(w.spinVel) * TREAD_RADIUS_M - Math.hypot(vel.x, vel.z));
+      const cpu = sink === this.cpuDebris;
+      this.playerDebris[wIdx].emit(dw, dt, this.wetness, cpu ? this.debrisRate : 1, sink, cpu ? this.debrisChunkRate : 1);
+    }
+  }
+
+  /**
+   * What a player's wheel stands on, for its effects (tyre-slide-fx.ts SURFACE_CODE). `?fxtest=gravel|grass|paved`
+   * runs every wheel on that ground (fx-test.ts)
+   */
+  private wheelCode(w: SimWheelState): number {
+    if (fxTest('gravel')) return SURFACE_CODE.gravel;
+    if (fxTest('grass')) return SURFACE_CODE.grass;
+    if (fxTest('paved')) return SURFACE_CODE.paved;
+    return wheelSurfaceCode(w.surfaceType, Infinity, w.surfaceKind);
+  }
+
+  /** Where the debris goes this frame: Ultra's GPU particles when they run, else the CPU's pool */
+  private debrisSink(): DebrisSink {
+    const gpu = this.gpuSink;
+    if (!gpu) return this.cpuDebris;
+    if (this.gpuDebrisFor !== gpu || !this.gpuDebris) {
+      this.gpuDebris = new GpuDebrisSink(gpu);
+      // The player's car throws the most: each spawn twice the sink's own thickening
+      this.gpuDebris.scale = 2;
+      this.gpuDebrisFor = gpu;
+    }
+    return this.gpuDebris;
+  }
+
+  private readonly fieldNear: InterpolatedPeerState[] = [];
+  private readonly fieldDist: number[] = [];
+  private readonly fieldFwd = new THREE.Vector3();
+  private readonly fieldRight = new THREE.Vector3();
+
+  /**
+   * The AI cars' debris on the CPU (on Ultra, ultra-particles.ts throws theirs on the GPU): the few nearest the camera,
+   * within FIELD_DEBRIS_REACH_M, from each wheel's surface and slide in the field frame (`wheelFx`), fewer than the
+   * player's. `?fxtest=aigravel|aigrass` runs their wheels on that ground (fx-test.ts)
+   */
+  private emitFieldDebris(dt: number, peers: readonly InterpolatedPeerState[]): void {
+    if (this.gpuSink || !(dt > 0)) return;
+    const ref = this.viewPosValid ? this.viewPos : this.playerPosValid ? this.playerPos : null;
+    if (!ref) return;
+    const forced = fxTest('aigravel') ? SURFACE_CODE.gravel : fxTest('aigrass') ? SURFACE_CODE.grass : null;
+    const near = this.fieldNear;
+    const dist = this.fieldDist;
+    near.length = 0;
+    dist.length = 0;
+    for (const peer of peers) {
+      const fx = peer.wheelFx;
+      if (!fx || peer.ghost || peer.passThrough || peer.stale || peer.speedKmh < 7) continue;
+      if (forced === null && !(fx.surface[0] >= 2 || fx.surface[1] >= 2 || fx.surface[2] >= 2 || fx.surface[3] >= 2)) continue;
+      const d2 = peer.position.distanceToSquared(ref);
+      if (d2 > FIELD_DEBRIS_REACH_M * FIELD_DEBRIS_REACH_M) continue;
+      // Kept nearest first, at most FIELD_DEBRIS_CARS
+      let at = near.length;
+      while (at > 0 && dist[at - 1] > d2) at--;
+      if (at >= FIELD_DEBRIS_CARS) continue;
+      near.splice(at, 0, peer);
+      dist.splice(at, 0, d2);
+      if (near.length > FIELD_DEBRIS_CARS) {
+        near.pop();
+        dist.pop();
       }
+    }
+    const dw = this.debrisWheel;
+    for (let n = 0; n < near.length; n++) {
+      const peer = near[n];
+      const fx = peer.wheelFx!;
+      let st = this.peerDebris.get(peer.peerId);
+      if (!st) this.peerDebris.set(peer.peerId, (st = { wheels: [new WheelDebris(), new WheelDebris(), new WheelDebris(), new WheelDebris()], seen: 0 }));
+      st.seen = this.frameNo;
+      const fwd = this.fieldFwd.set(0, 0, 1).applyQuaternion(peer.quaternion);
+      fwd.y = 0;
+      fwd.normalize();
+      const right = this.fieldRight.crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+      // Thinner further out
+      const rate = this.debrisRate * FIELD_DEBRIS_SHARE * (1 - 0.6 * THREE.MathUtils.smoothstep(Math.sqrt(dist[n]), 20, FIELD_DEBRIS_REACH_M));
+      const p = peer.position;
+      for (let k = 0; k < 4; k++) {
+        const along = k < 2 ? OPPONENT_FRONT_AXLE_M : -OPPONENT_REAR_AXLE_M;
+        const across = k % 2 === 0 ? OPPONENT_HALF_TRACK_M : -OPPONENT_HALF_TRACK_M;
+        dw.x = p.x + fwd.x * along + right.x * across;
+        dw.z = p.z + fwd.z * along + right.z * across;
+        dw.ground = p.y;
+        dw.code = forced ?? fx.surface[k];
+        dw.vx = peer.linearVelocity.x;
+        dw.vz = peer.linearVelocity.z;
+        dw.fx = fwd.x;
+        dw.fz = fwd.z;
+        dw.slide = THREE.MathUtils.smoothstep(fx.mark[k], 0.2, 0.9);
+        dw.spin = 0;
+        st.wheels[k].emit(dw, dt, this.wetness, rate, this.cpuDebris, (rate * this.debrisChunkRate) / this.debrisRate);
+      }
+    }
+    for (const [id, st] of this.peerDebris) {
+      if (this.frameNo - st.seen > 1) for (const w of st.wheels) w.reset();
+      if (this.frameNo - st.seen > 600) this.peerDebris.delete(id);
     }
   }
 
@@ -625,8 +928,12 @@ export class SimVisualFxManager {
       else vel.set(vel.x + (tx - vel.x) * velBlend, vel.y + (ty - vel.y) * velBlend, vel.z + (tz - vel.z) * velBlend);
       prev.set(w.worldPos.x, w.worldPos.y, w.worldPos.z);
 
-      const onRoad = w.surfaceType === 'asphalt' || w.surfaceType === 'kerb';
-      const target = onRoad ? dry * tyreSmokeLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0;
+      // Paved run-off smokes as the road does
+      const code = this.wheelCode(w);
+      const onRoad = code === SURFACE_CODE.road || code === SURFACE_CODE.kerb || code === SURFACE_CODE.paved;
+      // `?fxtest=smoke`: the rear tyres smoke as if they spun up (fx-test.ts)
+      const forced = i >= 2 && fxTest('smoke') ? 1 : 0;
+      const target = Math.max(forced, onRoad ? dry * tyreSmokeLevel(w.fzN, w.combinedSlipNorm, w.slideSpeedMs, w.lockShare) : 0);
       const level = this.smokeLevel[i];
       this.smokeLevel[i] = level + (target - level) * (1 - Math.exp(-dt / (target > level ? SMOKE_RISE_S : SMOKE_FALL_S)));
       const L = this.smokeLevel[i];
@@ -650,7 +957,8 @@ export class SimVisualFxManager {
           1.8 + 2.2 * L,
           0.8 + 1.2 * L,
           0xdfe2e5,
-          0.1 + 0.3 * L
+          0.1 + 0.3 * L,
+          'smoke'
         );
       }
     }
@@ -663,7 +971,8 @@ export class SimVisualFxManager {
     rightVec: THREE.Vector3,
     halfWidth: number,
     intensity: number,
-    isDirt: boolean
+    // 0 rubber, 1 a furrow in grass, 2 a furrow in gravel
+    kind: 0 | 1 | 2
   ): void {
     const seg = this.skidHead % MAX_SKID_SEGMENTS;
     this.skidHead++;
@@ -699,9 +1008,9 @@ export class SimVisualFxManager {
     pos[vBase + 10] = r1y;
     pos[vBase + 11] = r1z;
 
-    const r = isDirt ? 0.28 : 0.06;
-    const g = isDirt ? 0.20 : 0.06;
-    const b = isDirt ? 0.12 : 0.07;
+    const r = kind === 1 ? 0.28 : kind === 2 ? 0.2 : 0.06;
+    const g = kind === 1 ? 0.2 : kind === 2 ? 0.18 : 0.06;
+    const b = kind === 1 ? 0.12 : kind === 2 ? 0.15 : 0.07;
     const a = THREE.MathUtils.clamp(intensity, 0.12, 0.85);
 
     const col = this.skidColors;
@@ -713,30 +1022,41 @@ export class SimVisualFxManager {
       col[idx + 3] = a;
     }
 
-    (this.skidGeom.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (this.skidGeom.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    // Only this segment's floats go to the GPU, not the whole ring: the renderer merges a frame's neighbouring
+    // segments into one upload, and a frame that wraps past the ring's end uploads its two ends separately
+    const posAttr = this.skidGeom.attributes.position as THREE.BufferAttribute;
+    const colAttr = this.skidGeom.attributes.color as THREE.BufferAttribute;
+    posAttr.addUpdateRange(vBase, 12);
+    posAttr.needsUpdate = true;
+    colAttr.addUpdateRange(cBase, 16);
+    colAttr.needsUpdate = true;
   }
 
-  private spawnParticle(
-    wx: number,
-    wy: number,
-    wz: number,
-    carForward: THREE.Vector3,
-    carUp: THREE.Vector3,
-    carSpeedMs: number,
-    scale0: number,
-    scale1: number,
-    maxAge: number,
-    colorHex: number,
-    alpha: number
-  ): void {
-    const vel = this.puffVel
-      .copy(carForward)
-      .multiplyScalar(carSpeedMs * 0.22)
-      .addScaledVector(carUp, 1.4 + Math.random() * 1.6);
-    vel.x += (Math.random() - 0.5) * 1.8;
-    vel.z += (Math.random() - 0.5) * 1.8;
-    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha);
+  private readonly gravelColor = new THREE.Color();
+
+  /** One thrown chunk into the CPU's pool, and its spread copies on High */
+  private spawnChunks(c: DebrisChunk): void {
+    if (this.debrisChunkSize !== 1) {
+      c = Object.assign(this.chunkSized, c);
+      c.size *= this.debrisChunkSize;
+    }
+    this.debrisPool.spawn(c);
+    const k = this.chunkScratch;
+    for (let n = 1; n < this.debrisThicken; n++) {
+      Object.assign(k, c);
+      k.x += (Math.random() - 0.5) * 0.2;
+      k.z += (Math.random() - 0.5) * 0.2;
+      k.vx += (Math.random() - 0.5) * 1.6;
+      k.vy *= 0.7 + 0.6 * Math.random();
+      k.vz += (Math.random() - 0.5) * 1.6;
+      k.size *= 0.6 + 0.6 * Math.random();
+      this.debrisPool.spawn(k);
+    }
+  }
+
+  /** A soft puff of a linear colour (the debris' dust and mud spray); as `spawnPuff` */
+  private spawnPuffRgb(wx: number, wy: number, wz: number, vel: THREE.Vector3, scale0: number, scale1: number, maxAge: number, r: number, g: number, b: number, alpha: number): void {
+    this.spawnPuff(wx, wy, wz, vel, scale0, scale1, maxAge, this.gravelColor.setRGB(r, g, b).getHex(), alpha, 'dust');
   }
 
   /** One soft puff at (wx, wy, wz) moving at `vel` (m/s, copied) */
@@ -749,8 +1069,13 @@ export class SimVisualFxManager {
     scale1: number,
     maxAge: number,
     colorHex: number,
-    alpha: number
+    alpha: number,
+    kind: 'smoke' | 'dust'
   ): void {
+    if (this.gpuSink) {
+      this.spawnGpuPuff(this.gpuSink, wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha, kind);
+      return;
+    }
     const budget = PARTICLE_BUDGET[this.graphicsQuality];
     let idx: number;
     if (this.activeParticles < budget) {
@@ -778,6 +1103,55 @@ export class SimVisualFxManager {
     p.color.setHex(colorHex);
     this.particleMesh.setColorAt(idx, p.color);
     this.particleColorDirty = true;
+  }
+
+  /** Ultra: the puff on the GPU, thicker (more of them round it), lit by the sun; smoke rises slowly as it spreads */
+  private spawnGpuPuff(
+    sink: GpuParticleSink,
+    wx: number,
+    wy: number,
+    wz: number,
+    vel: THREE.Vector3,
+    scale0: number,
+    scale1: number,
+    maxAge: number,
+    colorHex: number,
+    alpha: number,
+    kind: 'smoke' | 'dust'
+  ): void {
+    const g = this.gpuSpawn;
+    const smoke = kind === 'smoke';
+    g.x = wx + (Math.random() - 0.5) * 0.22;
+    g.y = wy;
+    g.z = wz + (Math.random() - 0.5) * 0.22;
+    g.vx = vel.x;
+    g.vy = vel.y;
+    g.vz = vel.z;
+    g.ground = wy - 0.15;
+    g.life = maxAge * (smoke ? 1.2 : 1.1);
+    g.size0 = scale0 * (0.8 + 0.4 * Math.random());
+    g.size1 = scale1 * (0.8 + 0.4 * Math.random()) * (smoke ? 1.1 : 1);
+    // Each spawn is `count` puffs on the GPU: each a little thinner, so the cloud has more shape than a wall
+    g.alpha = alpha * (smoke ? 0.75 : 0.8);
+    g.spin = Math.random() * Math.PI * 2;
+    g.spinRate = (Math.random() - 0.5) * 1.2;
+    g.glow = 0;
+    g.glowFade = 0;
+    this.gravelColor.setHex(colorHex);
+    g.r = this.gravelColor.r;
+    g.g = this.gravelColor.g;
+    g.b = this.gravelColor.b;
+    g.solidLight = 1;
+    // The CPU's drag (2.2/s) towards still air; the smoke's heat lifts it a little
+    g.drag = 2.2;
+    g.gravity = 0;
+    g.rise = smoke ? 0.3 : 0.05;
+    g.bounce = 0;
+    g.count = smoke ? sink.thicken.smoke : sink.thicken.dust;
+    g.posJitter = smoke ? 0.25 : 0.2;
+    g.velJitter = smoke ? 0.45 : 0.6;
+    g.sizeJitter = 0.35;
+    sink.spawn('soft', g);
   }
 
   private stepParticles(dt: number): void {
@@ -831,10 +1205,21 @@ export class SimVisualFxManager {
     this.particleMesh.count = this.activeParticles;
     this.particleMesh.visible = this.activeParticles > 0;
     if (this.activeParticles > 0) {
-      this.particleMesh.instanceMatrix.needsUpdate = true;
+      // Only the live slots (packed at the front) go to the GPU, not the whole pool: the rest are not drawn
+      const n = this.activeParticles;
+      const matrices = this.particleMesh.instanceMatrix;
+      matrices.clearUpdateRanges();
+      matrices.addUpdateRange(0, n * 16);
+      matrices.needsUpdate = true;
+      this.puffAttr.clearUpdateRanges();
+      this.puffAttr.addUpdateRange(0, n * 2);
       this.puffAttr.needsUpdate = true;
       if (this.particleColorDirty && this.particleMesh.instanceColor) {
-        this.particleMesh.instanceColor.needsUpdate = true;
+        // A slot's colour is set whenever a particle comes to it (spawned or moved down), so only live slots need it
+        const colors = this.particleMesh.instanceColor;
+        colors.clearUpdateRanges();
+        colors.addUpdateRange(0, n * 3);
+        colors.needsUpdate = true;
         this.particleColorDirty = false;
       }
     }
@@ -856,15 +1241,16 @@ export class SimVisualFxManager {
     // A ported car with liveries of its own races each driver in one of them (the ghost in the car's first)
     const skin = ghost ? null : opponentSkin(peer.vehicle, liveryCodeOf(peer), roomAiSlotOf(peer));
     const pooled = this.pool.get(poolKey(peer.vehicle, ghost))?.pop();
-    const rig = pooled ?? buildOpponentRig(peer.vehicle, livery, skin);
+    const rig = pooled ?? buildOpponentRig(peer.vehicle, livery, skin, ghost);
     if (!ghost && !this.rigHeadlights.has(rig)) {
       const carId = peer.vehicle ? carForVehicle(peer.vehicle).id : 'lc26';
-      const hl = new CarHeadlights(carId, { lightsOnly: true });
+      const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
       hl.attach(rig.chassisGroup);
       this.rigHeadlights.set(rig, hl);
     }
     if (pooled) {
       pooled.root.visible = true;
+      pooled.root.userData.lcParked = false;
       if (!ghost) pooled.setLivery(livery);
     }
     rig.setSkin?.(skin);
@@ -917,15 +1303,7 @@ export class SimVisualFxManager {
           { ghost: true, livery: LIVERIES[0], skin: null },
         ];
         for (const { ghost, livery, skin } of builds) {
-          const rig = buildOpponentRig(vehicle, livery, skin);
-          if (!ghost) {
-            const carId = vehicle ? carForVehicle(vehicle).id : 'lc26';
-            const hl = new CarHeadlights(carId, { lightsOnly: true });
-            hl.attach(rig.chassisGroup);
-            this.rigHeadlights.set(rig, hl);
-          }
-          rig.root.position.set(0, -500, 0);
-          this.group.add(rig.root);
+          const rig = this.buildParked({ vehicle, livery, skin, ghost });
           const key = poolKey(vehicle, ghost);
           this.pool.set(key, [...(this.pool.get(key) ?? []), rig]);
         }
@@ -963,9 +1341,60 @@ export class SimVisualFxManager {
     }
   }
 
+  /** One parked rig for the pool, out of sight (its model attaches a task later, from the cached template) */
+  private buildParked(b: PrewarmBuild): SimCarRig {
+    const { vehicle, livery, skin, ghost } = b;
+    const rig = buildOpponentRig(vehicle, livery, skin, ghost);
+    if (!ghost) {
+      const carId = vehicle ? carForVehicle(vehicle).id : 'lc26';
+      const hl = new CarHeadlights(carId, { lightsOnly: true, pooledFlares: true });
+      hl.attach(rig.chassisGroup);
+      this.rigHeadlights.set(rig, hl);
+    }
+    rig.root.position.set(0, -500, 0);
+    if (skin?.modelUrl) this.ownBodyRigs.add(rig);
+    this.group.add(rig.root);
+    this.prewarmBuilds.set(rig, b);
+    return rig;
+  }
+
+  /**
+   * Builds the parked rigs again (the same cars in the same liveries) and resolves once their models are attached,
+   * for the loading's warm-up compile, which calls it just before it patches and compiles them. Built at the start of
+   * the loading, a rig took the session's patches as they came (the lamps' with the circuit's night, the probe grid's
+   * with its sweeps, the dirt's last) while a rig built in the race takes them all at once in the session's order, and
+   * the order is in each material's program: the warm-up compiled programs no raced car drew, and the first cars to
+   * come near the player's built theirs in the race's first seconds (the tyres', the livery's, the discs'). Rigs
+   * already handed out are left alone.
+   */
+  public renewPrewarmed(): Promise<void> {
+    let renewed = 0;
+    for (const rigs of this.pool.values()) {
+      for (let i = 0; i < rigs.length; i++) {
+        const b = this.prewarmBuilds.get(rigs[i]);
+        if (!b) continue;
+        this.dropOpponentRigs({ rig: rigs[i] });
+        rigs[i] = this.buildParked(b);
+        renewed++;
+      }
+    }
+    if (!renewed) return Promise.resolve();
+    // A task later the rigs have attached the cached models (each in its own promise callback)
+    return new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
+      for (const rigs of this.pool.values()) for (const rig of rigs) if (this.prewarmBuilds.get(rig)?.ghost) ghostify(rig.root);
+    });
+  }
+
   /** Parks the pooled rigs out of the render once the warm-up has compiled them */
   public hidePrewarmed(): void {
-    for (const rigs of this.pool.values()) for (const rig of rigs) rig.root.visible = false;
+    for (const rigs of this.pool.values()) {
+      for (const rig of rigs) {
+        rig.root.visible = false;
+        // A parked rig's ~80 nodes leave the scene's per-render matrix walk until a car takes it (createOpponentRig)
+        rig.root.userData.lcParked = true;
+        skipMatrixWalk(rig.root, (root) => root.userData.lcParked === true);
+      }
+    }
   }
 
   private updateOpponentCars(dt: number, peers: InterpolatedPeerState[]): void {
@@ -986,6 +1415,8 @@ export class SimVisualFxManager {
         // In an open race a car changes look whenever it runs wide, so each car builds its second rig once at most
         const other = entry.spare ?? this.createOpponentRig(peer);
         if (!entry.spare) this.group.add(other.root);
+        this.carPool.release(entry.rig.root);
+        entry.pooled = false;
         entry.rig.root.visible = false;
         entry.spare = entry.rig;
         entry.rig = other;
@@ -1002,6 +1433,7 @@ export class SimVisualFxManager {
       } else if (!ghost && entry.liveryKey !== liveryKey) {
         // Picked another livery mid-session, or went back to the default: a ghost keeps its look until it is solid again
         entry.liveryKey = liveryKey;
+        entry.ownBody = undefined;
         entry.rig.setLivery(this.liveryOf(peer));
       }
       const carRig = entry.rig;
@@ -1051,9 +1483,10 @@ export class SimVisualFxManager {
       const braking = peer.brake > 0.2;
       entry.braking = braking;
       entry.flash = peer.flash === true;
+      const heat = (entry.brakeHeat ??= new BrakeHeatEstimate());
+      heat.step(peer.brake, speedMs, dt);
       const bt = syntheticTelemetry.brakeTempsC;
-      bt[0] = bt[1] = braking ? 780 : 340;
-      bt[2] = bt[3] = braking ? 720 : 320;
+      for (let i = 0; i < 4; i++) bt[i] = heat.tempsC[i];
       syntheticTelemetry.trackDistanceM = peer.trackS;
 
       let wheels: WheelSeating | undefined;
@@ -1087,7 +1520,17 @@ export class SimVisualFxManager {
           wheels.lod = entry.lod;
         }
       }
+      // Drawn by the instanced pool, except a ghost, a car a replay follows and one close to the player's car (where its
+      // tyres deform: the pool draws them at rest). Enters past POOL_ENTER_M, leaves inside POOL_EXIT_M
+      const focused = entry.focusFrame !== undefined && this.frameNo - entry.focusFrame < POOL_FOCUS_FRAMES;
+      const distToPlayer = this.playerPosValid ? peer.position.distanceTo(this.playerPos) : Infinity;
+      const ownBody = (entry.ownBody ??= Boolean(opponentSkin(peer.vehicle, liveryCodeOf(peer))?.modelUrl));
+      const pooled = this.carPoolOn && !entry.ghost && !ownBody && !focused && distToPlayer > (entry.pooled ? POOL_EXIT_M : POOL_ENTER_M);
+      if (entry.pooled && !pooled) this.carPool.release(carRig.root);
+      entry.pooled = pooled;
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
+      // Dirt from the surfaces under its wheels (a ghost stays clean)
+      if (!entry.ghost) updateCarSurface(carRig.root, { surfaces: peer.wheelFx?.surface, speedMs, mud: this.wetness }, dt, performance.now());
       // On Low, wheels.ground is already null so seatContactShadow uses physics contact height with zero raycasts
       seatContactShadow(carRig.root, wheels);
 
@@ -1130,6 +1573,7 @@ export class SimVisualFxManager {
         hl.dispose();
         this.rigHeadlights.delete(rig);
       }
+      this.carPool.forget(rig.root);
       this.group.remove(rig.root);
       // The rig's own dispose() only stops its updates: its canvases, geometry and materials (and the contact
       // shadow) would otherwise stay on the GPU for every car that ever left
@@ -1147,6 +1591,23 @@ export class SimVisualFxManager {
  * samples cost ~25 µs a car per frame at full detail, so the radii are generous (chase and TV shots frame cars well
  * away from the player's)
  */
+/** The far level's handover (start, full) in px of a car's length on its render target; `?carFarPx` overrides */
+function farPixelsFor(quality: 'low' | 'medium' | 'high', phone: boolean): [number, number] {
+  const forced = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carFarPx') ?? NaN);
+  if (Number.isFinite(forced)) return [forced, forced * 0.72];
+  return phone || quality !== 'high' ? [110, 80] : [72, 52];
+}
+
+/**
+ * A car joins the instanced pool past this distance from the player's car (m) and leaves it inside the second.
+ * `?carPoolNear=<m>` sets the first (checks of the pool's look up close)
+ */
+const POOL_NEAR_PARAM = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carPoolNear') ?? NaN);
+const POOL_ENTER_M = Number.isFinite(POOL_NEAR_PARAM) ? Math.max(0, POOL_NEAR_PARAM) : 18;
+const POOL_EXIT_M = Math.max(0, POOL_ENTER_M - 3);
+/** Frames a car stays on its own rig after a replay camera last asked for it */
+const POOL_FOCUS_FRAMES = 30;
+
 /** Distance thresholds (m) for switching opponent cars between LOD0 (full detail) and LOD1 (simplified + micro-culled) */
 const OPPONENT_LOD1_ENTER_M = 48;
 const OPPONENT_LOD1_EXIT_M = 42;
@@ -1232,6 +1693,14 @@ function createPeerTelemetry(): CarTelemetry {
   };
 }
 
+/** What a parked rig is built from */
+interface PrewarmBuild {
+  vehicle: VehicleModelId | undefined;
+  livery: LiveryConfig;
+  skin: PortedSkin | null;
+  ghost: boolean;
+}
+
 /** The AI field's drivers (ai-opponents.ts AI_DRIVERS), whose liveries the pool is built in */
 const PREWARM_DRIVERS = ['KIG', 'MUS', 'NYA', 'RUB', 'HUY'] as const;
 /**
@@ -1299,7 +1768,12 @@ export function opponentGtTyreBrand(vehicle: VehicleModelId | undefined): GtTyre
   return def ? defaultGtTyreBrand(def.id, def.classId) : defaultGtTyreBrand(vehicle);
 }
 
-function buildOpponentRig(vehicle: VehicleModelId | undefined, livery: LiveryConfig, skin: PortedSkin | null = null): SimCarRig {
+function buildOpponentRig(
+  vehicle: VehicleModelId | undefined,
+  livery: LiveryConfig,
+  skin: PortedSkin | null,
+  ghost: boolean
+): SimCarRig {
   let rig: SimCarRig;
   const kind = rigKind(vehicle);
   if (kind === 'f1') {
@@ -1319,6 +1793,8 @@ function buildOpponentRig(vehicle: VehicleModelId | undefined, livery: LiveryCon
       skin,
     });
   }
+  // A solid car's shadows and flares go to the field's shared pools; a ghost keeps its own, which it fades
+  if (!ghost) poolCarFx(rig.root);
   addContactShadow(rig.root, vehicle);
   addCarShadowProxy(rig.root, vehicle);
   return rig;
@@ -1418,7 +1894,9 @@ function ghostify(root: THREE.Object3D): void {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.castShadow = false;
-    if (mesh.name === 'CarShadowProxy') {
+    // A ghost casts no shadow: its contact shadow's flat quad, made see-through and given Ultra's rim (bright on a
+    // surface seen edge-on), drew a pale rectangle on the road under it
+    if (mesh.name === 'CarShadowProxy' || mesh.name === 'ContactShadow') {
       mesh.visible = false;
       return;
     }
@@ -1431,8 +1909,23 @@ function ghostify(root: THREE.Object3D): void {
       g.opacity = GHOST_OPACITY;
       g.depthWrite = false;
       g.userData.ghost = true;
+      // The clone drops the patches that give carbon's anisotropic lobe its direction; on a part without UVs three's
+      // own direction is a zero vector (and WebGPU warns about the missing UVs). A see-through ghost needs no lobe.
+      if ((g as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) (g as THREE.MeshPhysicalMaterial).anisotropy = 0;
+      // Ultra's outline on WebGPU (webgpu/ghost-rim.ts); nothing on WebGL
+      applyNodePatch('ghost-rim', g);
       return g;
     });
     mesh.material = Array.isArray(mesh.material) ? next : next[0];
   });
+}
+
+/**
+ * The effects' root never moves: fixed, it no longer forces a world-matrix update on every node under it each render
+ * (the nodes that move keep their own automatic updates)
+ */
+function makeFxGroup(): THREE.Group {
+  const group = new THREE.Group();
+  group.matrixAutoUpdate = false;
+  return group;
 }

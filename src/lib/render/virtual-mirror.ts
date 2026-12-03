@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { ShadowHold } from "./shadow-hold";
+import { precompile } from "./compile-queue";
+import { darkenForOffscreen } from "./offscreen-lights";
 
 /**
  * Virtual rear-view mirror: a top-centre strip on screen showing the road behind, for the views where the car's own
@@ -65,14 +68,29 @@ void main() {
 }
 `;
 
+/** The composite's values, shared by its GLSL and its WebGPU twin */
+export interface VirtualMirrorUniforms {
+  sizePx: { value: THREE.Vector2 };
+  radiusPx: { value: number };
+}
+
+/**
+ * The WebGPU side (the session's WebGPU kit, webgpu/mirrors.ts): the on-screen composite as a node material that does its
+ * own GT7 tone mapping and sRGB, drawn with the renderer's output transform off
+ */
+export interface VirtualMirrorGpu {
+  createComposite(map: THREE.Texture, uniforms: VirtualMirrorUniforms): THREE.Material;
+}
+
 export class VirtualMirror {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
-  private readonly rt: THREE.WebGLRenderTarget;
+  private readonly rt: THREE.RenderTarget;
   private readonly cam: THREE.PerspectiveCamera;
   private readonly quadScene = new THREE.Scene();
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly material: THREE.ShaderMaterial;
+  private readonly material: THREE.Material;
+  private readonly uniforms: VirtualMirrorUniforms = { sizePx: { value: new THREE.Vector2(1, 1) }, radiusPx: { value: 14 } };
   private readonly quad: THREE.Mesh;
   private active = false;
   private renderNext = false;
@@ -84,24 +102,31 @@ export class VirtualMirror {
   private readonly prevViewport = new THREE.Vector4();
   private readonly prevScissor = new THREE.Vector4();
   private readonly size = new THREE.Vector2();
+  private readonly shadows = new ShadowHold();
+  /** WebGPU: the reflection probe's cull of the circuit's merged meshes (probe-reach.ts), see `setReach` */
+  private reach: { hideOutside(camera: THREE.Camera): void; restore(): void } | null = null;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    /** On the WebGPU renderer: its composite (the session's WebGPU kit) */
+    private readonly gpu?: VirtualMirrorGpu
+  ) {
     this.renderer = renderer;
     this.scene = scene;
-    this.rt = new THREE.WebGLRenderTarget(RT_W, RT_H, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
+    const rtOptions = { type: THREE.HalfFloatType, samples: 0, depthBuffer: true };
+    this.rt = gpu ? new THREE.RenderTarget(RT_W, RT_H, rtOptions) : new THREE.WebGLRenderTarget(RT_W, RT_H, rtOptions);
     this.cam = new THREE.PerspectiveCamera(V_FOV_DEG, ASPECT, 0.3, 300);
-    this.material = new THREE.ShaderMaterial({
-      uniforms: {
-        map: { value: this.rt.texture },
-        sizePx: { value: new THREE.Vector2(1, 1) },
-        radiusPx: { value: 14 },
-      },
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.material = gpu
+      ? gpu.createComposite(this.rt.texture, this.uniforms)
+      : new THREE.ShaderMaterial({
+          uniforms: { map: { value: this.rt.texture }, ...this.uniforms },
+          vertexShader: VERT,
+          fragmentShader: FRAG,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
@@ -109,6 +134,14 @@ export class VirtualMirror {
 
   get shown(): boolean {
     return this.active;
+  }
+
+  /**
+   * WebGPU: the rear view leaves out the circuit meshes with nothing inside its view (each merged mesh spans the lap and
+   * passes the frustum test); the GPU would have clipped them, so the picture is the same
+   */
+  setReach(reach: { hideOutside(camera: THREE.Camera): void; restore(): void } | null): void {
+    this.reach = reach;
   }
 
   /**
@@ -133,19 +166,26 @@ export class VirtualMirror {
 
     const r = this.renderer;
     const prevTarget = r.getRenderTarget();
-    const prevAutoUpdate = r.shadowMap.autoUpdate;
+    const prevAutoMatrices = this.scene.matrixWorldAutoUpdate;
     const visible = hide.visible;
     hide.visible = false;
-    r.shadowMap.autoUpdate = false;
+    const undark = darkenForOffscreen();
+    this.shadows.hold(r, this.scene);
     // Restored even if the render throws, or the player's car would stay hidden
     try {
-      r.setRenderTarget(this.rt);
+      // On WebGL, skip walking the scene graph a second time (main render updates matrices every frame, same as CarReflectionProbe)
+      if (!this.gpu) this.scene.matrixWorldAutoUpdate = false;
+      r.setRenderTarget(this.rt as THREE.WebGLRenderTarget);
       r.clear();
+      this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.scene.matrixWorldAutoUpdate = prevAutoMatrices;
+      this.reach?.restore();
       r.setRenderTarget(prevTarget);
-      r.shadowMap.autoUpdate = prevAutoUpdate;
+      this.shadows.release(r);
       hide.visible = visible;
+      undark();
     }
   }
 
@@ -159,7 +199,7 @@ export class VirtualMirror {
     r.getSize(this.size);
     const rect = virtualMirrorRect(frame?.w ?? this.size.x, this.size.y);
     if (frame) rect.x += frame.x;
-    (this.material.uniforms.sizePx.value as THREE.Vector2).set(rect.w, rect.h);
+    this.uniforms.sizePx.value.set(rect.w, rect.h);
     r.getViewport(this.prevViewport);
     r.getScissor(this.prevScissor);
     const prevScissorTest = r.getScissorTest();
@@ -167,17 +207,73 @@ export class VirtualMirror {
     const prevTarget = r.getRenderTarget();
     r.setRenderTarget(null);
     r.autoClear = false;
-    // three's viewport origin is the bottom-left corner
-    const y = this.size.y - rect.y - rect.h;
+    // WebGLRenderer's viewport origin is the bottom-left corner; the WebGPU renderer's the top-left, on both its backends
+    const topLeft = Boolean(this.gpu);
+    const y = topLeft ? rect.y : this.size.y - rect.y - rect.h;
     r.setViewport(rect.x, y, rect.w, rect.h);
     r.setScissor(rect.x, y, rect.w, rect.h);
     r.setScissorTest(true);
-    r.render(this.quadScene, this.quadCam);
+    // WebGPU: the composite does its own GT7 tone mapping and sRGB. With the renderer's output transform on, three would draw it
+    // through a target of its own and an output pass over the whole canvas
+    const toneMapping = r.toneMapping;
+    const outputColorSpace = r.outputColorSpace;
+    if (this.gpu) {
+      r.toneMapping = THREE.NoToneMapping;
+      r.outputColorSpace = THREE.ColorManagement.workingColorSpace;
+    }
+    try {
+      r.render(this.quadScene, this.quadCam);
+    } finally {
+      r.toneMapping = toneMapping;
+      r.outputColorSpace = outputColorSpace;
+    }
     r.setScissorTest(prevScissorTest);
     r.setScissor(this.prevScissor);
     r.setViewport(this.prevViewport);
     r.autoClear = prevAutoClear;
     r.setRenderTarget(prevTarget);
+  }
+
+  /**
+   * WebGPU: queues the pipelines the rear view draws the scene with (its half-float target; the wing mirrors' and the
+   * probe's targets share its formats, so this covers theirs too), and the composite's. WebGL: the composite's program
+   * (drawn onto the canvas, with the renderer's output transform), which linked on the race's first frame otherwise; the
+   * scene's programs for a half-float target are the main view's
+   */
+  prewarm(hooks?: { prepare?: () => void; restore?: () => void; hold?: boolean; skip?: () => boolean }, root?: THREE.Object3D): Promise<void> {
+    if (!this.gpu) {
+      const r = this.renderer;
+      const prevTarget = r.getRenderTarget();
+      r.setRenderTarget(null);
+      try {
+        r.compile(this.quadScene, this.quadCam);
+      } finally {
+        r.setRenderTarget(prevTarget);
+      }
+      return Promise.resolve();
+    }
+    const r = this.renderer;
+    const toneMapping = r.toneMapping;
+    const outputColorSpace = r.outputColorSpace;
+    return Promise.all([
+      // `root`: only that part of the scene (its lights and environment from the scene)
+      root
+        ? precompile(r, root, this.cam, this.rt, hooks, "precompile off-screen views (part)", this.scene as THREE.Scene)
+        : precompile(r, this.scene, this.cam, this.rt, hooks, "precompile off-screen views"),
+      precompile(r, this.quadScene, this.quadCam, null, {
+        prepare: () => {
+          r.toneMapping = THREE.NoToneMapping;
+          r.outputColorSpace = THREE.ColorManagement.workingColorSpace;
+        },
+        restore: () => {
+          r.toneMapping = toneMapping;
+          r.outputColorSpace = outputColorSpace;
+        },
+        // (a job that lets the frames draw keeps them drawing: a holding one waiting behind it holds the picture)
+        hold: hooks?.hold,
+        skip: hooks?.skip,
+      }, "precompile HUD mirror"),
+    ]).then(() => undefined);
   }
 
   dispose(): void {

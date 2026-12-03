@@ -238,24 +238,37 @@ export function takeSafeStart(store: KeyValueStore | null, nowMs: number): SafeS
 /** Set once a weak GPU's first start has been looked at (#278), so the switch below happens once per device */
 export const WEAK_GPU_START_KEY = "librecorsa.weakGpuStart";
 
-/** The graphics fields a weak GPU's first start looks at */
+/** The graphics fields a weak GPU's first start looks at (Ultra is never the default, so it is left as it is) */
 export interface StartGraphics {
-  quality: "low" | "medium" | "high";
+  quality: "low" | "medium" | "high" | "ultra";
   renderScale: number;
   autoQuality: boolean;
 }
 
 /**
- * Whether this start moves the graphics to Medium with automatic quality on (#278: an Intel UHD 620 laptop drove at
- * 16 fps on the desktop default, High at 100 %). Only on a desktop whose GPU is an older Intel chip or a CPU rasteriser
- * and whose graphics are still the desktop defaults (High, 100 %, automatic quality off): phones already start on
- * Medium, and a preset the player changed is theirs. It happens once per device: a player who goes back to High keeps
- * it. The caller saves the graphics and says so.
+ * The preset a weak GPU's first start moves to (takeWeakGpuStart): Low, on an older Intel chip and on a CPU rasteriser.
+ * Emulated UHD 620 (perf/webgl-perf-10, 2 Dec 2026, automatic quality's floor): by day Medium and Low both hold 47-54
+ * fps at 4x CPU, but in a night race with 11 AI Medium ran 19-27 fps on the CPU side (Low 24-35) and an estimated 29-56
+ * fps on the GPU side (Low 54-60): Medium can't hold 40 there. A CPU rasteriser draws every pixel on the CPU (graphics
+ * acceleration off: the page says so at once, browser-advice.ts)
+ */
+export function weakGpuStartPreset(_gpu: GpuClass): "low" {
+  return "low";
+}
+
+/**
+ * Whether this start moves the graphics down to Low with automatic quality on (#278: an Intel UHD 620 laptop drove at
+ * 16 fps on the desktop default, High at 100 %; weakGpuStartPreset). Only on a desktop whose GPU is an older Intel chip
+ * or a CPU rasteriser and whose preset is still the desktop default (High at 100 %): phones keep their own default, and
+ * a preset the player changed is theirs. Automatic quality is on by default now (30 Nov 2026), so it no longer tells a
+ * default save from a chosen one; the preset does. One move, then automatic quality's own steps, never both for the
+ * same frames. It happens once per device: a player who goes back to High keeps it. The caller saves the graphics and
+ * says so.
  */
 export function takeWeakGpuStart(store: KeyValueStore | null, gpu: GpuClass, graphics: StartGraphics, touch: boolean): boolean {
   if (touch || (gpu !== "weak" && gpu !== "software") || !weakGpuStartOpen(store)) return false;
   trySet(store, WEAK_GPU_START_KEY, "1");
-  return graphics.quality === "high" && Math.abs(graphics.renderScale - 1) < 1e-6 && !graphics.autoQuality;
+  return graphics.quality === "high" && Math.abs(graphics.renderScale - 1) < 1e-6;
 }
 
 /**
@@ -271,6 +284,31 @@ export function knownRenderer(store: KeyValueStore | null = browserStore()): str
   return tryGet(store, GPU_NAME_KEY) ?? probeRenderer();
 }
 
+/**
+ * The renderer at the page's start, before the circuit loads: the one this device drew with last time, unless that was
+ * a CPU rasteriser (graphics acceleration may be back on since: a fresh probe says), or a fresh probe's on a first
+ * visit. Null where WebGL is refused. `probe` stands in for probeRenderer in checks
+ */
+export function pageStartRenderer(store: KeyValueStore | null = browserStore(), probe: () => string | null = probeRenderer): string | null {
+  const last = tryGet(store, GPU_NAME_KEY);
+  if (last !== null && classifyRenderer(last) !== "software") return last;
+  let now: string | null = null;
+  try {
+    now = probe();
+  } catch {
+    now = null;
+  }
+  return now ?? last;
+}
+
+/**
+ * What this device's GPU is, without a probe (a fresh context): the running session's renderer, else the one recorded
+ * last time; "unknown" before any session drew. For lines in the menus, which are drawn often
+ */
+export function deviceGpuClass(store: KeyValueStore | null = browserStore()): GpuClass {
+  return classifyRenderer(liveSessionRenderer() ?? tryGet(store, GPU_NAME_KEY));
+}
+
 /** A context was lost on this page, or a loss is remembered: a refused context then likely comes from that reset */
 export function lostRecently(store: KeyValueStore | null = browserStore()): boolean {
   return lostThisPage || hasRecentLoss(store);
@@ -280,4 +318,60 @@ export function lostRecently(store: KeyValueStore | null = browserStore()): bool
 export function resetGpuPageState(): void {
   pageRenderer = null;
   lostThisPage = false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// WebGPU failures (the Ultra preset)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Ultra (beta) runs on WebGPU. When its renderer can't start (no adapter, init failed or timed out) or its device is
+ * lost, the session falls back to WebGL High, the player is told once, and Ultra is not tried again for this long:
+ * a driver that fails at start-up fails at every start. The save keeps Ultra; picking it again by hand tries again.
+ * Kept apart from the WebGL context losses above: a WebGPU failure says nothing about WebGL, so it neither starts the
+ * gentle start nor moves the preset to Low.
+ */
+export const WEBGPU_FAIL_MEMORY_MS = 3 * 24 * 3600 * 1000;
+export const WEBGPU_FAIL_KEY = "bugesera.webgpuFail";
+
+export interface WebGPUFailure {
+  /** When it failed (wall clock, ms) */
+  atMs: number;
+  /** What failed, for the log: "init" (the renderer never started) or "lost" (the device went mid-session) */
+  kind: "init" | "lost";
+  /** The player has seen the notice for it */
+  told: boolean;
+}
+
+/** The WebGPU failure still remembered at `nowMs`, or null */
+export function readWebGPUFailure(store: KeyValueStore | null, nowMs: number): WebGPUFailure | null {
+  const raw = tryGet(store, WEBGPU_FAIL_KEY);
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<WebGPUFailure>;
+    if (typeof v.atMs !== "number" || !Number.isFinite(v.atMs) || nowMs - v.atMs > WEBGPU_FAIL_MEMORY_MS || v.atMs > nowMs + 60_000) {
+      return null;
+    }
+    return { atMs: v.atMs, kind: v.kind === "lost" ? "lost" : "init", told: v.told === true };
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers a WebGPU failure (a new one: its notice is still to show) */
+export function recordWebGPUFailure(store: KeyValueStore | null, nowMs: number, kind: WebGPUFailure["kind"]): void {
+  trySet(store, WEBGPU_FAIL_KEY, JSON.stringify({ atMs: nowMs, kind, told: false } satisfies WebGPUFailure));
+}
+
+/** True once per remembered failure: the caller shows the notice now, and it is marked as seen */
+export function takeWebGPUFailureNotice(store: KeyValueStore | null, nowMs: number): boolean {
+  const failure = readWebGPUFailure(store, nowMs);
+  if (!failure || failure.told) return false;
+  trySet(store, WEBGPU_FAIL_KEY, JSON.stringify({ ...failure, told: true }));
+  return true;
+}
+
+/** Forgets the failure: the player picked Ultra again by hand */
+export function clearWebGPUFailure(store: KeyValueStore | null): void {
+  trySet(store, WEBGPU_FAIL_KEY, null);
 }

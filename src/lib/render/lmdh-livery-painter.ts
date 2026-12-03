@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { liveryAtlasSize } from "@/lib/render/livery-atlas-size";
 import { PORTED_PROJECTION } from "@/lib/render/livery-projection";
 import type { LiveryFinish } from "@/types/f1";
 
@@ -1163,13 +1164,11 @@ const lmdhAtlasCache = new Map<string, THREE.CanvasTexture>();
 export function getLmdhLiveryAtlasTexture(id: string): THREE.CanvasTexture | null {
   const spec = lmdhLiveryById(id);
   if (!spec || typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const hit = lmdhAtlasCache.get(id);
+  const size = liveryAtlasSize(LMDH_ATLAS_SIZE);
+  const key = `${id}@${size}`;
+  const hit = lmdhAtlasCache.get(key);
   if (hit) return hit;
 
-  const size =
-    typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < 768
-      ? 1024
-      : LMDH_ATLAS_SIZE;
   const canvas = document.createElement("canvas");
   if (!canvas || typeof canvas.getContext !== "function") return null;
   canvas.width = size;
@@ -1188,7 +1187,7 @@ export function getLmdhLiveryAtlasTexture(id: string): THREE.CanvasTexture | nul
   tex.anisotropy = 8;
   tex.needsUpdate = true;
 
-  lmdhAtlasCache.set(id, tex);
+  lmdhAtlasCache.set(key, tex);
   return tex;
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { attachWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { sharpenCarMaps } from "@/lib/render/ported-car-materials";
 import { assetProgress, type AssetTaskId } from "@/lib/loading/asset-progress";
@@ -13,9 +14,13 @@ import {
 } from "@/lib/render/tyre-deformation";
 import { applyRearRainLight } from "@/lib/render/golden-hour-environment";
 import { PAINT_ZONE_MATERIALS, setLc26LiveryColours, upgradeLc26Materials } from "@/lib/render/car-materials";
+import { brakeGlowIntensity, BRAKE_GLOW_COLOR, PHYSICS_TO_TELEMETRY } from "@/lib/render/brake-glow";
+import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
+import { whenNodePatchesStart } from "@/lib/render/node-patches";
 import { createDriverFigure } from "@/lib/render/driver-figure";
 import { createDriverHelmet } from "@/lib/render/driver-helmet";
+import { installShadowTwin, type ShadowTwin } from "@/lib/render/car-shadow-twin";
 import {
   installF1LiveryPaint,
   type F1LiverySurface,
@@ -32,7 +37,7 @@ import {
 import { singlePassTransparency } from "@/lib/render/static-scene";
 import { createSuspensionArms, type ArmHub } from "@/lib/render/suspension-arms";
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
-import { mergeStaticMeshesByMaterial } from "@/lib/render/merge-static-meshes";
+import { mergeStaticMeshesByMaterial, skinMovingParts } from "@/lib/render/merge-static-meshes";
 import { createOpponentLodController } from "@/lib/render/car-lod";
 
 /**
@@ -85,6 +90,12 @@ interface TemplateAssets {
 }
 
 const templatePromises = new Map<string, Promise<THREE.Group | null>>();
+/** Templates loaded before a WebGPU session started: made again for it (whenNodePatchesStart) */
+const settledTemplates = new Set<string>();
+whenNodePatchesStart(() => {
+  for (const url of settledTemplates) templatePromises.delete(url);
+  settledTemplates.clear();
+});
 // Kept out of userData: Object3D.clone() JSON-serialises userData, which would encode every texture per car
 const templateAssets = new WeakMap<THREE.Object3D, TemplateAssets>();
 /** Shared merged static BODY BufferGeometries per template so every opponent reuses one GPU buffer & one LOD1 build */
@@ -118,6 +129,13 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
           mesh.receiveShadow = true;
           // bounds of skinned meshes come from the standing bind pose, not the seated one
           if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
+          // A few meshes come without texture coordinates (the suspension arms, a carbon part of the body) under a
+          // textured material: WebGL reads a missing attribute as zero, WebGPU warned on every build ("Vertex
+          // attribute uv not found") and read zero as well. Zeros here keep both looking as they did, and quiet
+          const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+          if (geo && !geo.getAttribute("uv") && geo.getAttribute("position")) {
+            geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.getAttribute("position").count * 2), 2));
+          }
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const m of mats) {
             const std = m as THREE.MeshStandardMaterial;
@@ -136,6 +154,7 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
       }
     })();
     templatePromises.set(modelUrl, promise);
+    void promise.then(() => settledTemplates.add(modelUrl));
   }
   return promise;
 }
@@ -143,7 +162,6 @@ export function loadLc26Template(modelUrl: string = LC26_MODEL_URL, task: AssetT
 const WHEELS = WHEEL_NODES;
 const SIDE = WHEEL_SIDES;
 /** Index into a CarTelemetry [FL, FR, RL, RR] array for each physics wheel (FR, FL, RR, RL) */
-const PHYSICS_TO_TELEMETRY = [1, 0, 3, 2] as const;
 
 
 function setFromMatrix(obj: THREE.Object3D, m: THREE.Matrix4): void {
@@ -180,7 +198,11 @@ export function attachLc26Model(
   template: THREE.Group,
   root: THREE.Group,
   chassisGroup: THREE.Group,
-  options: { opponent?: boolean; chassis?: Lc26RigChassis; carId?: F1AtlasCarId } = {}
+  /**
+   * `shadowTwin` (the player's car on WebGL): the rigid bodywork casts the sun's shadow through one twin per face side
+   * (car-shadow-twin.ts) instead of every body mesh; the parts that move cast as before
+   */
+  options: { opponent?: boolean; chassis?: Lc26RigChassis; carId?: F1AtlasCarId; shadowTwin?: boolean } = {}
 ): Lc26ModelInstance {
   const assets = templateAssets.get(template) ?? { tyreMaps: {}, animations: [] };
   const model = cloneSkinned(template) as THREE.Group;
@@ -253,7 +275,8 @@ export function attachLc26Model(
       const dm = disc as THREE.Mesh;
       if (dm.isMesh) {
         discMat = (dm.material as THREE.MeshStandardMaterial).clone();
-        discMat.emissive = new THREE.Color(0xff3a0a);
+        markPerCarCopy(discMat, dm.material as THREE.Material, "emissive");
+        discMat.emissive = new THREE.Color(BRAKE_GLOW_COLOR);
         discMat.emissiveIntensity = 0;
         dm.material = discMat;
       }
@@ -370,6 +393,10 @@ export function attachLc26Model(
     });
   });
   corners.forEach((c, i) => (c.tyre = tyreHandles[i]));
+  // The rims at speed: a disc of their mean colour over the spokes (wheel-blur.ts)
+  corners.forEach((c, i) => {
+    c.blur = attachWheelBlur(c.spin, WHEELS[i], { isLeft: c.isLeft, tyreRadiusM: tyreHandles[i]?.unloadedRadiusM ?? 0.36, ownMaterials: !options.opponent });
+  });
   const liveTyreHandles = tyreHandles.filter((h): h is TyreDeformationHandle => h !== null);
   const setTireCompound = (compound: TireCompound) => {
     const map = tyreMaps[compound];
@@ -406,6 +433,7 @@ export function attachLc26Model(
       let c = ownZone.get(key);
       if (!c) {
         c = (m as THREE.MeshStandardMaterial).clone();
+        markPerCarCopy(c, m, "paint");
         ownZone.set(key, c);
         zoneMats.set(m.name, [...(zoneMats.get(m.name) ?? []), c]);
         if ((c as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
@@ -431,6 +459,7 @@ export function attachLc26Model(
         if (m.name !== "EXT_RIM" || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m;
         if (!ownRimMat) {
           ownRimMat = (m as THREE.MeshStandardMaterial).clone();
+          markPerCarCopy(ownRimMat, m, "color");
           defaultRimColor = ownRimMat.color.clone();
         }
         return ownRimMat;
@@ -483,6 +512,19 @@ export function attachLc26Model(
       },
     });
   }
+  // The player's arms, each turned every frame, and the body's merged carbon they share a material with: one skinned
+  // draw instead of 19
+  if (!options.opponent && bodyNode) {
+    const armMeshes: THREE.Mesh[] = [];
+    bodyNode.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj.userData?.arm) armMeshes.push(obj as THREE.Mesh);
+    });
+    const carbon = armMeshes[0]?.material;
+    const bodyCarbon = carbon
+      ? (bodyNode.children.find((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).material === carbon && c.name.startsWith("LC26_BODY_Merged")) as THREE.Mesh | undefined)
+      : undefined;
+    skinMovingParts(bodyNode, bodyCarbon ? [bodyCarbon, ...armMeshes] : armMeshes, "LC26_BODY_Skinned_carbon", ownMergedGeometries);
+  }
   if (!options.opponent && steerBase) {
     const ledRoot = steerBase.getObjectByName("LED_RPM_0");
     mergeStaticMeshesByMaterial(steerBase, {
@@ -522,6 +564,31 @@ export function attachLc26Model(
     for (const c of corners) disableCarCastShadow(c.steer);
   }
 
+  // The player's rigid bodywork (BODY, COCKPIT) in the sun's shadow as one draw per face side. Left to cast on their
+  // own: the steering wheel, the driver (and its helmet or figure), the belts, the X-mode flaps, the skinned arms and
+  // carbon, the mirrors' glass and the security light (as the merge leaves them), and the wheels (outside the body)
+  let shadowTwin: ShadowTwin | null = null;
+  if (options.shadowTwin && !options.opponent) {
+    const twinStartMs = performance.now();
+    const ownParts = new Set<THREE.Object3D | null | undefined>([steerBase, driver, helmet, harnessNode, driverFigure?.group, driverHelmet?.group]);
+    shadowTwin = installShadowTwin(bodyGroup, {
+      skip: (obj) => {
+        if (ownParts.has(obj) || obj.userData?.aeroClosed || obj.userData?.arm) return true;
+        const m = (obj as THREE.Mesh).isMesh && !Array.isArray((obj as THREE.Mesh).material) ? ((obj as THREE.Mesh).material as THREE.Material) : null;
+        return Boolean(m && (m.name === "mirror_1" || m.name === "mirror_2" || m.name === "EXT_clearled_security"));
+      },
+    });
+    if (shadowTwin) {
+      const twin = shadowTwin;
+      const builtMs = performance.now() - twinStartMs;
+      void twin.simplified.then(() =>
+        console.info(
+          `[gpu] the car's shadow twin: ${twin.sources} meshes in ${twin.draws} draw(s), ${Math.round(twin.triangles / 1000)}k triangles, built in ${builtMs.toFixed(0)} ms`
+        )
+      );
+    }
+  }
+
   const cameraAnchors = {} as Lc26ModelInstance["cameraAnchors"];
   const cams = extras.cameras ?? {};
   for (const key of ["cockpit", "tcam", "dash", "bumper", "nearChase", "farChase"] as const) {
@@ -547,7 +614,7 @@ export function attachLc26Model(
   ) => {
     // Front wheels: telemetry.steering = road-wheel angle / max angle, + = right. rotation.y + = left.
     const roadWheel = -t.steering * maxRoadWheelRad;
-    updateCorners(corners, roadWheel, wheelRotationRad, wheels);
+    updateCorners(corners, roadWheel, wheelRotationRad, wheels, t.speedMs);
     arms?.update();
     if (opponentLod) {
       const lod: 0 | 1 = wheels?.lod ?? (wheels?.detail !== undefined && wheels.detail < 2 ? 1 : 0);
@@ -571,8 +638,7 @@ export function attachLc26Model(
     corners.forEach((c, i) => {
       if (!c.discMat) return;
       // `corners` follow the physics wheel order (FR, FL, RR, RL); telemetry arrays are [FL, FR, RL, RR]
-      const temp = t.brakeTempsC?.[PHYSICS_TO_TELEMETRY[i]] ?? 300;
-      c.discMat.emissiveIntensity = THREE.MathUtils.clamp((temp - 520) / 480, 0, 1) * 3.5;
+      c.discMat.emissiveIntensity = brakeGlowIntensity(t.brakeTempsC?.[PHYSICS_TO_TELEMETRY[i]] ?? 0);
     });
     if (ledMats.length) {
       const rpmFrac = THREE.MathUtils.clamp((t.rpm - 8800) / (12850 - 8800), 0, 1);
@@ -602,6 +668,8 @@ export function attachLc26Model(
   };
 
   const dispose = () => {
+    shadowTwin?.dispose();
+    shadowTwin = null;
     proceduralPaint?.dispose?.();
     opponentLod?.dispose();
     driverMixer?.stopAllAction();

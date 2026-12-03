@@ -83,7 +83,7 @@ Standalone headset browsers report themselves like desktop Linux browsers even t
 
 ### VR rendering pipeline
 
-Because the post-processing composer cannot draw per-eye stereo passes in WebXR, VR frames render directly into the headset's eye buffers with Three.js's built-in **AgX tone mapping** and reversed depth projection. While presenting in VR, the classic sky dome stands in for the volumetric physical sky so sky brightness and colours match AgX output without a post-processing pass.
+Because the post-processing composer cannot draw per-eye stereo passes in WebXR, VR frames render directly into the headset's eye buffers through Three.js's `CustomToneMapping`, which LibreCorsa fills with the same **GT7 tone mapping** the post-processing chain uses (`src/lib/render/gt7-tone-mapping.ts`), and reversed depth projection. While presenting in VR, the classic sky dome stands in for the volumetric physical sky so sky brightness and colours match the tone-mapped output without a post-processing pass.
 
 ## Known limits and rough edges
 

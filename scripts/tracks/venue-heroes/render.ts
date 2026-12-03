@@ -2,7 +2,7 @@
  * Browser half of `npm run venue-heroes` (scripts/tracks/render-venue-heroes.ts bundles and serves it).
  *
  * Loads one circuit with LibreCorsa's real desktop-High pipeline (`buildCircuitScene`, `createGoldenHourEnvironment`
- * with physical sky + volumetric clouds, `createPostFx` with 4x MSAA + bloom + AgX + display grade, and
+ * with physical sky + volumetric clouds, `createPostFx` with 4x MSAA + bloom + GT7 tone mapping + display grade, and
  * `createVenueNightLighting` for night circuits), frames an unobstructed low-elevated scenic shot with no cars on
  * track, and signals readiness so the runner captures a crisp 1600x900 still.
  *

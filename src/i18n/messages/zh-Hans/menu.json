@@ -513,12 +513,12 @@
     "tipBoost": "在直线释放加速助推；刹车时电池会自动充电。",
     "tipAltitude": "海拔 {altitude} m：空气较稀薄，下压力与风阻皆会降低。",
     "ready": "就绪",
-    "compilingShaders": "正在编译着色器",
+    "preparingGraphics": "正在为这块显卡准备画面",
+    "preparingGraphicsCount": "已完成 {done}/{total}",
+    "preparingGraphicsNote": "第一次访问最久。浏览器会保留准备好的内容，下次访问会更快。",
     "shadersQueued": "排队中：着色器",
     "assetQueued": "{asset}：排队中",
     "assetProgress": "{asset}：{loaded} / {total} MB",
-    "pressAnyKey": "按任意键继续",
-    "tapToContinue": "点击屏幕继续",
     "circuitBy": "{circuit}，作者：<name>{maker}</name>",
     "carModelBy": "{car}：模型制作 <name>{maker}</name>",
     "carPhysicsBy": "{car}：物理制作 <name>{maker}</name>",
@@ -531,7 +531,8 @@
     "assetsFailed": "部分素材加载失败，改以备用几何模型显示。",
     "contentLocked": "此版本的 LibreCorsa 无法打开托管在 librecorsa.org 上的赛车和赛道，因此显示的是替代模型。请在 librecorsa.org 或桌面应用程序中游玩。",
     "drawing": "正在加载并绘制 {circuit}",
-    "trackLine": "{place} · {length} · {turns, plural, other {# 个弯道}}"
+    "trackLine": "{place} · {length} · {turns, plural, other {# 个弯道}}",
+    "slowShaders": "这个浏览器会逐个准备图形。游戏在 Chrome 或 Edge 中加载更快。"
   },
   "raceRules": {
     "aggressionClean": "保留更多空间、较少强行切入",
@@ -1257,6 +1258,19 @@
     "errorNoItem": "该赛道或车辆已不在那里：请刷新列表。",
     "errorScanning": "启动器仍在检查内容：请稍后再试。",
     "noSession": "转换功能仅能在启动器开启的游戏视窗中使用。请从启动器开启游戏：重新启动它，或使用启动时显示的网址。"
+  },
+  "browserAdvice": {
+    "softwareTitle": "游戏正由 CPU 绘制",
+    "softwareBody": "你的浏览器正在用 CPU 绘制游戏，因此会运行得很慢。请开启图形加速，然后重启浏览器。",
+    "softwareChromium": "Chrome 或 Edge：打开 {chrome} 或 {edge}，开启“使用图形加速功能（如果可用）”。",
+    "softwareFirefox": "Firefox：打开 {firefox}，在“性能”中取消勾选“使用推荐的性能设置”，再勾选“自动启用硬件加速”。如果没有这个选项，{support} 会说明原因。",
+    "integratedTitle": "正在使用集成显卡",
+    "integratedBodyLaptop": "游戏在你笔记本电脑的集成显卡上运行不到 {fps} fps。如果它还有一块独立显卡，请在 Windows 设置 > 系统 > 屏幕 > 显示卡中将浏览器设为“高性能”，然后重启浏览器。",
+    "integratedBody": "游戏在集成显卡上运行不到 {fps} fps。如果你的笔记本电脑还有一块独立显卡，请在 Windows 设置 > 系统 > 屏幕 > 显示卡中将浏览器设为“高性能”，然后重启浏览器。",
+    "browserTitle": "在 Chrome 或 Edge 中运行效果最好",
+    "browserBodyFirefox": "游戏可以在 Firefox 中玩，但在 Chrome 或 Edge 中运行和加载效果最好。",
+    "browserBodySafari": "游戏可以在 Safari 中玩，但在 Chrome 或 Edge 中运行和加载效果最好。",
+    "gotIt": "知道了"
   },
   "showroom": {
     "back": "返回",

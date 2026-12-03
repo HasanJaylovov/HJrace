@@ -3,7 +3,7 @@ Assetto Corsa circuit mod (KN5 + AI + INI data) → LibreCorsa track
 (public/tracks/<id>/track_data.json + public/tracks/<id>/<id>.glb).
 
     python -P scripts/tracks/port_ac_track.py <id|id,id|all> [--src DIR] [--no-glb] [--no-line-opt | --light-lines] [--no-compress]
-                                              [--extras-only] [--no-register]
+                                              [--extras-only] [--no-register] [--max-tex 1024]
     python -P scripts/tracks/port_ac_track.py <new id> --src DIR [--layout NAME] [--settings overrides.json]
                                               [--entry-only FILE] ...
 
@@ -53,6 +53,8 @@ import centreline as cl  # noqa: E402
 import surface as srf  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
+# Texture cap of the shipped (phone and desktop) build; `--max-tex 4096` for a desktop 4K build of the textures, whose
+# images scripts/tracks/hires_track_textures.py grafts into the live model instead of shipping a re-port
 MAX_TEX = 1024
 
 MAT_ROAD = 0
@@ -5636,11 +5638,13 @@ def main():
                                        'read from the mod')
     ap.add_argument('--entry-only', metavar='FILE',
                     help="write the circuit's entry (AC_TRACKS's, or the one read from the mod) to FILE as JSON and stop")
+    ap.add_argument('--max-tex', type=int, default=MAX_TEX, help=f'texture size cap in px (default {MAX_TEX}; 4096 for a desktop 4K build)')
     ap.add_argument('--entries-only', metavar='FILE',
                     help="a mod without an AC_TRACKS entry: every layout's entry (or the --layout one) to FILE as JSON")
     ap.add_argument('--results', metavar='FILE',
                     help='a mod without an AC_TRACKS entry: each layout\'s outcome to FILE as JSON, as each finishes')
     args = ap.parse_args()
+    globals()['MAX_TEX'] = args.max_tex
 
     ids = list(AC_TRACKS.keys()) if args.id == 'all' else [x.strip() for x in args.id.split(',')]
     new = [tid for tid in ids if tid not in AC_TRACKS]

@@ -366,21 +366,36 @@
       "options": {
         "low": "Thấp",
         "medium": "Trung bình",
-        "high": "Cao"
+        "high": "Cao",
+        "ultra": "Siêu cao (beta)"
       },
       "details": {
         "low": "Không đổ bóng hoặc tỏa sáng, độ phân giải thấp hơn",
         "medium": "Có đổ bóng, không hiệu ứng tỏa sáng",
         "mediumTouch": "Có đổ bóng, không tỏa sáng hay MSAA",
         "high": "Đầy đủ hiệu ứng",
-        "highTouch": "Đầy đủ hiệu ứng trừ MSAA"
-      }
+        "highTouch": "Đầy đủ hiệu ứng trừ MSAA",
+        "ultra": "Hiệu ứng của mức Cao trên WebGPU"
+      },
+      "weakHigh": "Chip đồ họa này chạy mức Cao chậm: mức Thấp hợp hơn.",
+      "weakUltra": "Chip đồ họa này chạy mức Siêu cao chậm: mức Thấp hợp hơn.",
+      "softwareSlow": "Tăng tốc đồ họa đang tắt nên mức này chạy chậm: mức Thấp hợp hơn."
     },
     "sharpLow": {
       "label": "Thấp sắc nét",
       "hint": "Vẽ mức Thấp ở độ phân giải Trung bình",
       "hintAuto": "Vẽ mức Thấp ở độ phân giải Trung bình; Chất lượng tự động có thể tắt mục này",
       "off": "Cần đặt Chất lượng ở mức Thấp"
+    },
+    "upscale": {
+      "label": "Nâng độ phân giải",
+      "hint": "Vẽ ít điểm ảnh hơn và dựng lại chi tiết qua nhiều khung hình",
+      "options": {
+        "native": "Gốc",
+        "quality": "Chất lượng",
+        "balanced": "Cân bằng",
+        "performance": "Hiệu năng"
+      }
     },
     "renderScale": {
       "label": "Độ phân giải kết xuất"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "Chất lượng tự động",
-      "hint": "Tự hạ cấu hình khi tụt khung hình kéo dài",
+      "hint": "Giảm đồ họa khi tụt khung hình, không vượt quá lựa chọn của bạn",
       "hintLowered": "Đã tự động hạ: {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "Chỉ dùng với ba màn hình"
     },
+    "speedFov": {
+      "label": "Góc nhìn theo tốc độ",
+      "hint": "Mở rộng góc nhìn khi bạn đi nhanh hơn, thêm tối đa {degrees}° ở tốc độ cao nhất."
+    },
+    "speedVignette": {
+      "label": "Làm tối viền theo tốc độ",
+      "hint": "Làm tối các góc hình ở tốc độ cao."
+    },
+    "radialBlur": {
+      "label": "Làm mờ hướng tâm",
+      "hint": "Làm mờ các cạnh hình từ giữa ra ngoài ở tốc độ cao."
+    },
+    "cameraShake": {
+      "label": "Rung camera",
+      "hint": "Thêm rung từ tốc độ, vỉa và gờ đường bên trên chuyển động của chính chiếc xe."
+    },
+    "cameraFeelOutside": {
+      "label": "Cả camera đuổi theo",
+      "hint": "Dùng cả ở các camera đuổi theo. Nếu tắt, chỉ các góc nhìn trên xe dùng chúng."
+    },
+    "roadDetailBlur": {
+      "label": "Làm mờ chi tiết mặt đường",
+      "hint": "Làm mềm các hạt nhỏ của mặt đường theo hướng chạy ở tốc độ cao, để chúng không trông như trượt lùi."
+    },
+    "displayTimePose": {
+      "label": "Dự đoán thời điểm hiển thị",
+      "hint": "Vẽ các xe ở vị trí của chúng khi khung hình tới màn hình. Chỉ phần hình: việc lái và thời gian vòng không đổi."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas độ trễ thấp",
+      "hint": "Gửi khung hình tới màn hình sớm hơn trong Chrome. Có thể bị xé hình. Áp dụng khi tải đường đua tiếp theo.",
+      "offUltra": "Không có ở Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Sự kiện nhập của tay cầm",
+      "hint": "Đọc tay cầm từ sự kiện nhập của Chrome khi có (sau một cờ hoặc bản thử). Cùng giá trị, đôi khi mới hơn."
+    },
     "showFps": {
       "label": "Bộ đếm khung hình",
       "hint": "Số khung hình mỗi giây ở góc trên bên phải khi đang lái"
@@ -718,7 +770,18 @@
       "vrOff": "Cần kính thực tế ảo hỗ trợ WebXR",
       "experimental": "Thử nghiệm",
       "inVr": "Đang ở chế độ VR",
-      "enterVr": "Vào chế độ VR"
+      "enterVr": "Vào chế độ VR",
+      "vrUltra": "VR chạy ở mức Cao trở xuống, không chạy ở Siêu cao",
+      "ultraWaiting": "Siêu cao đang chờ chuyển",
+      "ultraWaitingHint": "Trò chơi vẫn vẽ bằng WebGL. Chuyển ngay sẽ bắt đầu lại lượt chạy này ở mức Siêu cao.",
+      "ultraWaitingLater": "Trò chơi vẫn vẽ bằng WebGL. Mức Siêu cao bắt đầu khi bạn rời xe.",
+      "ultraLeaving": "Vẫn đang ở mức Siêu cao",
+      "ultraLeavingHint": "Chuyển ngay sẽ bắt đầu lại lượt chạy này bằng WebGL.",
+      "ultraLeavingLater": "Mức mới sẽ bắt đầu bằng WebGL khi bạn rời xe.",
+      "switchNow": "Chuyển ngay",
+      "ultraOnWebGL": "Siêu cao đang chạy như mức Cao",
+      "ultraOnWebGLHint": "WebGPU vừa gặp lỗi trên trình duyệt này, nên trò chơi vẽ bằng WebGL.",
+      "tryAgain": "Thử lại"
     },
     "hud": {
       "title": "Nội dung hiển thị trên HUD"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "Đặt lại",
       "resetSeatsTitle": "Đặt lại vị trí ghế?",
       "resetSeatsConfirm": "Đặt lại tất cả",
-      "resetSeatsBody": "Đặt lại vị trí ghế buồng lái và bảng đồng hồ của mọi xe về mặc định."
+      "resetSeatsBody": "Đặt lại vị trí ghế buồng lái và bảng đồng hồ của mọi xe về mặc định.",
+      "speedTitle": "Ở tốc độ cao",
+      "speedDescription": "Hiệu ứng cho các góc nhìn trên xe. Tắt ở 0, và không bao giờ trong VR hay trên ba màn hình.",
+      "speedOffTriple": "Tắt trên ba màn hình"
     },
     "interface": {
       "language": "Ngôn ngữ",

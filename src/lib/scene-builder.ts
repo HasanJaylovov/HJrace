@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bumpStaticShadows } from "@/lib/render/static-shadow-epoch";
 import { inDeadZone, type BuiltTrackData } from "@/lib/track-data";
 import { withBasePath } from "@/lib/base-path";
 import { aiLineOffsetM, type BrakingGuide } from "@/lib/sim/speed-profile";
@@ -10,14 +11,18 @@ import {
 } from "@/lib/render/asphalt-sheen";
 import type { RacingLineId, RunoffStyle, TrackSamplePoint } from "@/types/f1";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
-import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
-import { ktx2ModelUrl } from "@/lib/ktx2-models";
+import { acquireKtx2Loader, ktx2HiresWanted, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
+import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
 import { modelBuildUrl } from "@/lib/model-builds";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { applySceneryDetail, prepareTreeGeometry, sceneryKind, setSceneryTime } from "@/lib/render/scenery-detail";
+import { applySurfaceDetail, surfaceKindForName } from "@/lib/render/surface-detail";
+import { registerCutout } from "@/lib/render/alpha-coverage";
 import { attachSceneryInstances, loadSceneryInstances, resetSceneryInstances } from "@/lib/render/scenery-instances";
-import { cleanScanMaterial } from "@/lib/render/scan-materials";
+import { SPARSE_CUTOUT, cleanScanMaterial } from "@/lib/render/scan-materials";
+import { applyWireAa } from "@/lib/render/wire-aa";
 import { applyTracksideWetness } from "@/lib/render/trackside-wet";
+import { isCircuitWater, registerCircuitWater, resetCircuitWater } from "@/lib/render/circuit-water";
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { fitVisualRoad, inheritedTag } from "@/lib/render/fit-visual-road";
 import { fillRoadSeams, type SeamFillOptions } from "@/lib/render/seam-fill";
@@ -27,7 +32,11 @@ import { cutSceneryBoxes, isCutMaterialMesh, type SceneryCutBox } from "@/lib/sc
 import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/static-scene";
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
 import { loadVenueLayout } from "@/lib/render/venue-model";
+import { tieredAnisotropy } from "@/lib/render/texture-anisotropy";
 import { venueModelFiles, type VenueModelFiles, type VenuePair } from "@/lib/venue-models";
+
+/** Nodes of fences, nets and wire whose materials have generic names (a model's "Track_Fences_Safety_Mesh") */
+const THIN_NODE = /fence|wire|chain|cage|catch|(^|[^a-z])net([^a-z]|$)/i;
 
 /** Height of a racing-line dash over the driving surface: clear of its ripple, low enough to read as paint */
 const DASH_SEAT_LIFT_M = 0.035;
@@ -311,9 +320,11 @@ function loadTrackGlb(
           return loadGlb(ownUrl);
         })
       : loadGlb(ownUrl);
-  // GPU-compressed textures for phones (ktx2-models.ts, a venue's ktx2Build; render/ktx2.ts decides who gets them)
+  // GPU-compressed textures (ktx2-models.ts, a venue's ktx2Build; render/ktx2.ts decides who gets them)
   const ktx2Url = ktx2ModelUrl(url);
   const ktx2 = ktx2Url || split?.ktx2 ? acquireKtx2Loader() : null;
+  // A desktop on High or Ultra tries the circuit's 4K set first, if it has one
+  const hiresUrl = ktx2 && ktx2HiresWanted() ? ktx2HiresModelUrl(url) : undefined;
   // A load with KTX2 textures also fails when the transcoder can't start (else it would wait for them forever)
   const transcoded = <T>(load: Promise<T>) => (ktx2 ? Promise.all([load, ktx2Ready()]).then(([result]) => result) : load);
   // A layout of a venue with a shared model loads that pair (the same scene); its own GLB if the pair can't load
@@ -328,7 +339,7 @@ function loadTrackGlb(
   const loadWebpPairOrOwn = () => (split ? loadPair(split, `Venue model ${split.venue} ${split.build}`, loadOwnGlb) : loadOwnGlb());
   const loadSplitOrOwn = () =>
     split?.ktx2 && ktx2 ? loadPair(split.ktx2, `Venue model ${split.venue} ${split.ktx2.build} (KTX2)`, loadWebpPairOrOwn) : loadWebpPairOrOwn();
-  const chosen =
+  const loadKtx2OrRest = () =>
     ktx2Url && ktx2
       ? transcoded(loadGlb(ktx2Url)).catch((err) => {
           if (!current()) throw new SupersededLoad();
@@ -336,6 +347,13 @@ function loadTrackGlb(
           return loadSplitOrOwn();
         })
       : loadSplitOrOwn();
+  const chosen = hiresUrl
+    ? transcoded(loadGlb(hiresUrl)).catch((err) => {
+        if (!current()) throw new SupersededLoad();
+        console.warn("4K KTX2 model %s not available, loading the standard set:", hiresUrl, err);
+        return loadKtx2OrRest();
+      })
+    : loadKtx2OrRest();
   // The transcoder's workers are freed once the circuit's textures are in
   const loaded = ktx2 ? chosen.finally(releaseKtx2Loader) : chosen;
   loaded
@@ -443,6 +461,9 @@ function loadTrackGlb(
         }
         for (const mat of mats) {
           singlePassTransparency(mat);
+          // Alpha-tested cut-outs (leaf cards, fences): alpha-to-coverage on the MSAA tiers; fences, nets and wire keep
+          // their coverage at a distance on the others too
+          registerCutout(mat, SPARSE_CUTOUT.test(mat.name ?? "") || THIN_NODE.test(obj.name ?? ""));
           applySceneryDetail(mat, { baseY, treeShading });
           if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
           if (!isDecal && !mat.transparent && (topName === "Track_Asphalt_Road" || (topName === "Track_Model" && roadMaterialNames.has(mat.name)))) {
@@ -451,8 +472,12 @@ function loadTrackGlb(
             // Kerbs, run-off, pit lane, walls, grass: wet with the road (the flat scenery has its own wet look)
             applyTracksideWetness(mat, topName === "Track_Model");
           }
+          // Scanned close-up detail (kerbs, gravel, grass, concrete; the flat scenery's paint as worn kerb paint), after
+          // the material's other patches
+          const surface = sceneryKind(mat) === "PAINT" ? "kerb" : surfaceKindForName(mat.name ?? "");
+          if (surface && !isDecal && mat.customProgramCacheKey().indexOf("asphalt-sheen") < 0) applySurfaceDetail(mat, surface);
           for (const tex of [mat.map, mat.roughnessMap, mat.metalnessMap, mat.normalMap]) {
-            if (tex) tex.anisotropy = 8;
+            if (tex) tieredAnisotropy(tex, 8);
           }
           if (offset !== undefined) {
             mat.polygonOffset = true;
@@ -469,6 +494,10 @@ function loadTrackGlb(
           }
         }
         if (offset !== undefined) obj.renderOrder = 1;
+        // Cables built as geometry: kept about a pixel wide, faded to their coverage (wire-aa.ts)
+        if (!isDecal) applyWireAa(obj);
+        // The harbour, ponds and pools: Ultra draws them as moving water (circuit-water.ts; WebGPU only)
+        if (!isDecal && !Array.isArray(obj.material) && isCircuitWater(obj.material.name)) registerCircuitWater(obj);
       });
       return sceneryLoad.then((files) => {
         if (!current()) throw new SupersededLoad();
@@ -486,6 +515,8 @@ function loadTrackGlb(
 
       // Hide the procedural stand-in geometry once the authored circuit is live
       fallbackGroup.visible = false;
+      // The sun's cached static shadows: the circuit's own model replaces its stand-in
+      bumpStaticShadows();
       assetProgress.done("track");
     })
     .catch((err) => {
@@ -529,7 +560,7 @@ function createAsphaltTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 16;
+  tieredAnisotropy(tex, 16);
   return tex;
 }
 
@@ -614,7 +645,7 @@ function createRunoffPatternTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 16;
+  tieredAnisotropy(tex, 16);
   return tex;
 }
 
@@ -838,6 +869,8 @@ function brakingZoneColor(level: number): THREE.Color {
 export function buildCircuitScene(
   track: BuiltTrackData
 ): BuiltCircuitScene {
+  // The last circuit's water meshes (Ultra's moving water) go with it
+  resetCircuitWater();
   const sceneGroup = new THREE.Group();
   // Never moves: its children update their own transforms, but it no longer forces all of theirs every frame
   sceneGroup.matrixAutoUpdate = false;
@@ -1414,7 +1447,7 @@ export function buildCircuitScene(
     rlVertBase += 4;
   }
 
-  const rlColorAttr = new THREE.Float32BufferAttribute(rlColors, 3);
+  const rlColorAttr = new THREE.Float32BufferAttribute(rlColors, 3).setUsage(THREE.DynamicDrawUsage);
   const rlPositionAttr = new THREE.Float32BufferAttribute(rlPositions, 3);
   rlGeom.setAttribute("position", rlPositionAttr);
   rlGeom.setAttribute("color", rlColorAttr);
@@ -1445,6 +1478,8 @@ export function buildCircuitScene(
    */
   let lineGuide: BrakingGuide | null = null;
   let drawnLine: RacingLineId = 'f1';
+  // Set while the line is hidden: its moving window stops, so the first shown frame repaints every dash
+  let rlSkipped = false;
   const seatRacingLine = (ground: GroundQuery) => {
     dashGround = ground;
     for (let i = 0; i < n; i++) rlPositionAttr.array.set(dashCorners(i, drawnLine), i * 12);
@@ -1452,8 +1487,15 @@ export function buildCircuitScene(
     rlGeom.computeBoundingSphere();
   };
   const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null) => {
+    // Hidden racing line needs zero CPU urgency work or GPU buffer uploads; guide changes repaint on first visible frame
+    if (!racingLineMesh.visible) {
+      rlSkipped = true;
+      return;
+    }
     // Another car's guidance: repaint the static braking zones from it, on its own racing line
-    if (guide !== lineGuide) {
+    const fullRepaint = guide !== lineGuide || rlSkipped;
+    rlSkipped = false;
+    if (fullRepaint) {
       lineGuide = guide;
       const line = guide?.line ?? 'f1';
       if (line !== drawnLine) {
@@ -1506,6 +1548,18 @@ export function buildCircuitScene(
       const vBase = idx * 4;
       for (let k = 0; k < 4; k++) {
         rlColorAttr.setXYZ(vBase + k, r, g, b);
+      }
+    }
+    const count = behindSamples + aheadSamples + 1;
+    rlColorAttr.clearUpdateRanges();
+    if (!fullRepaint && count < n) {
+      const startIdx = (((carIdx - behindSamples) % n) + n) % n;
+      if (startIdx + count <= n) {
+        rlColorAttr.addUpdateRange(startIdx * 12, count * 12);
+      } else {
+        const tail = n - startIdx;
+        rlColorAttr.addUpdateRange(startIdx * 12, tail * 12);
+        rlColorAttr.addUpdateRange(0, (count - tail) * 12);
       }
     }
     rlColorAttr.needsUpdate = true;

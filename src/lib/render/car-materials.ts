@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { toPhysical } from "./to-physical";
 import { applyPaintFinish, SATIN_PAINT } from "./paint-finish";
+import { applyNodePatch } from "./node-patches";
+import { prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
 
 /**
  * PBR upgrades for the LC26 GLB materials (see lc26-car-model.ts; the GLB itself is not edited).
@@ -61,6 +63,9 @@ const MIRROR_ROUGHNESS = 0.04;
 /** Carbon base colour floor (linear). The GLB carbon is 0.007, which is too dark for the weave to read. */
 const CARBON_BASE_FLOOR = 0.015;
 
+/** Anisotropy of the carbon tows' sheen (three's 0-1) */
+const CARBON_ANISOTROPY = 0.55;
+
 /** Carbon tow pitch in object units (metres). */
 const CARBON_TOW_PITCH = 0.005;
 /** Peak weave relief in metres; drives the normal perturbation. */
@@ -76,7 +81,11 @@ const conversions = new WeakMap<THREE.Material, THREE.Material>();
  * converted once and the same replacement is assigned to all of them.
  */
 export function upgradeLc26Materials(root: THREE.Object3D, options: { liveryMask?: boolean } = {}): void {
-  const upgrade = (m: THREE.Material) => upgradeOne(m, options.liveryMask === true);
+  const upgrade = (m: THREE.Material) => {
+    const out = upgradeOne(m, options.liveryMask === true);
+    prepareCarSurfaceMaterial(out);
+    return out;
+  };
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -155,6 +164,7 @@ function configure(
           Object.assign(shader.uniforms, liveryUniforms);
           shader.fragmentShader = patch(shader.fragmentShader, SKIN_MASK_FRAGMENT_PATCHES, out.name);
         };
+        applyNodePatch("lc26-livery-mask", out, liveryUniforms);
       }
       break;
     }
@@ -181,6 +191,11 @@ function configure(
         shader.vertexShader = patch(shader.vertexShader, CARBON_VERTEX_PATCHES, out.name);
         shader.fragmentShader = patch(shader.fragmentShader, CARBON_FRAGMENT_PATCHES, out.name);
       };
+      applyNodePatch("lc26-carbon", out, { towPitch: CARBON_TOW_PITCH, reliefM: CARBON_RELIEF_M });
+      // The tows' anisotropic sheen (Medium and up): each tow's highlight stretches across its fibres
+      registerFinishLobe(out, (on) => {
+        out.anisotropy = on ? CARBON_ANISOTROPY : 0;
+      });
       break;
     }
   }
@@ -211,6 +226,7 @@ function mirrorGlass(src: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
     const envChunk = patchShader(THREE.ShaderChunk.envmap_physical_pars_fragment, MIRROR_GLASS_PATCH, out.name);
     shader.fragmentShader = patchShader(shader.fragmentShader, [["#include <envmap_physical_pars_fragment>", envChunk]], out.name);
   };
+  applyNodePatch("lc26-mirror-glass", out, MIRROR_LIFT);
   return out;
 }
 
@@ -219,11 +235,12 @@ function mirrorGlass(src: THREE.MeshStandardMaterial): THREE.MeshStandardMateria
  * seen from above, 20 degrees or so below the horizon, come out a few degrees above it, where both the probe and the
  * sky's map hold the bright horizon behind the car; across the glass the image still pans side to side with the view
  */
+const MIRROR_LIFT = { squeeze: 0.2, lift: 0.12 } as const;
 const MIRROR_GLASS_PATCH: readonly ShaderPatch[] = [
   [
     "reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );",
     /* glsl */ `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
-			reflectVec = normalize( vec3( reflectVec.x, reflectVec.y * 0.2 + 0.12, reflectVec.z ) );`,
+			reflectVec = normalize( vec3( reflectVec.x, reflectVec.y * ${MIRROR_LIFT.squeeze.toFixed(2)} + ${MIRROR_LIFT.lift.toFixed(2)}, reflectVec.z ) );`,
   ],
 ];
 
@@ -254,14 +271,22 @@ const SKIN_MASK_FRAGMENT_PATCHES: readonly Patch[] = [
 // ---------------------------------------------------------------------------------------------------------------
 
 const CARBON_VERTEX_PATCHES: readonly Patch[] = [
-	["#include <common>", "#include <common>\nvarying vec3 vLc26ObjPos;\nvarying vec3 vLc26ObjNrm;"],
-	["#include <begin_vertex>", "#include <begin_vertex>\nvLc26ObjPos = position;\nvLc26ObjNrm = normal;"],
+	["#include <common>", "#include <common>\nvarying vec3 vLc26ObjPos;\nvarying vec3 vLc26ObjNrm;\n#ifdef USE_ANISOTROPY\nvarying vec3 vLc26AxX;\nvarying vec3 vLc26AxY;\nvarying vec3 vLc26AxZ;\n#endif"],
+	[
+		"#include <begin_vertex>",
+		"#include <begin_vertex>\nvLc26ObjPos = position;\nvLc26ObjNrm = normal;\n#ifdef USE_ANISOTROPY\nvLc26AxX = mat3( modelViewMatrix ) * vec3( 1.0, 0.0, 0.0 );\nvLc26AxY = mat3( modelViewMatrix ) * vec3( 0.0, 1.0, 0.0 );\nvLc26AxZ = mat3( modelViewMatrix ) * vec3( 0.0, 0.0, 1.0 );\n#endif",
+	],
 ];
 
 // Unnormalised-sigma version of three's perturbNormalArb (see asphalt-sheen.ts for why the sigmas stay unnormalised)
 const CARBON_FRAGMENT_HELPERS_GLSL = /* glsl */ `
 varying vec3 vLc26ObjPos;
 varying vec3 vLc26ObjNrm;
+#ifdef USE_ANISOTROPY
+varying vec3 vLc26AxX;
+varying vec3 vLc26AxY;
+varying vec3 vLc26AxZ;
+#endif
 
 // 2x2 twill: warp floats over two weft tows, then under two, shifting by one per row.
 // Returns (profile across the tow, 1 where the warp is on top).
@@ -316,6 +341,30 @@ float lc26ReliefM = lc26Height * ${CARBON_RELIEF_M.toExponential()} * lc26Fade;
 		/* glsl */ `
 #include <normal_fragment_maps>
 normal = lc26PerturbNormal( -vViewPosition, normal, vec2( dFdx( lc26ReliefM ), dFdy( lc26ReliefM ) ), faceDirection );
+`,
+	],
+	[
+		"#include <lights_physical_fragment>",
+		/* glsl */ `
+#include <lights_physical_fragment>
+#ifdef USE_ANISOTROPY
+{
+	// The weave's own directions, not the UVs': the face's projection plane (lc26W) gives the tows' two axes, and
+	// where the warp is on top (lc26Tow) the fibres run along the first, so the rougher direction is the second
+	bool lc26OnX = lc26W.x >= max( lc26W.y, lc26W.z );
+	bool lc26OnY = !lc26OnX && lc26W.y >= lc26W.z;
+	vec3 lc26A = lc26OnX ? vLc26AxZ : vLc26AxX;
+	vec3 lc26B = lc26OnX ? vLc26AxY : ( lc26OnY ? vLc26AxZ : vLc26AxY );
+	vec3 lc26Dir = mix( lc26A, lc26B, lc26Tow );
+	vec3 lc26T = lc26Dir - normal * dot( lc26Dir, normal );
+	lc26T = dot( lc26T, lc26T ) > 1e-8 ? normalize( lc26T ) : normalize( cross( normal, vec3( 0.0, 1.0, 0.0 ) + vec3( 1e-3, 0.0, 0.0 ) ) );
+	material.anisotropyT = lc26T;
+	material.anisotropyB = cross( normal, lc26T );
+	// Sub-pixel weave averages to an even sheen
+	material.anisotropy *= lc26Fade;
+	material.alphaT = mix( pow2( material.roughness ), 1.0, pow2( material.anisotropy ) );
+}
+#endif
 `,
 	],
 ];

@@ -3,6 +3,7 @@
  * every other buffer view keep their bytes, and images, textures and materials keep their indices.
  *
  *   node scripts/tracks/replace-glb-images.mjs <in.glb> <out.glb> <image name>=<file> [<image name>=<file> ...]
+ *   (`#<index>=<file>` names an image by its index: scripts/tracks/hires_track_textures.py, where names repeat)
  *
  * For a fix to a texture that doesn't need the whole model rebuilt (RISE's scanned normal maps: its GLB is the Blender
  * build with the Assetto Corsa release merged on, scripts/tracks/rwanda-official/README.md). A KTX2 conversion of the model
@@ -27,7 +28,8 @@ for (const pair of pairs) {
   if (eq < 1) throw new Error(`${pair}: expected <image name>=<file>`);
   const name = pair.slice(0, eq);
   const file = pair.slice(eq + 1);
-  const matches = glb.json.images.flatMap((im, i) => (im.name === name ? [i] : []));
+  const byIndex = /^#\d+$/.test(name) ? Number(name.slice(1)) : -1;
+  const matches = byIndex >= 0 ? (glb.json.images[byIndex] ? [byIndex] : []) : glb.json.images.flatMap((im, i) => (im.name === name ? [i] : []));
   if (matches.length !== 1) throw new Error(`${name}: ${matches.length} images have this name`);
   const [index] = matches;
   const mime = MIME[path.extname(file).toLowerCase()];

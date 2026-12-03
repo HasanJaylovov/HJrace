@@ -350,6 +350,7 @@
     "headlights": "Lampu depan nyala / mati",
     "headlightFlash": "Kedipkan lampu depan (tahan)",
     "pitLimiter": "Pit limiter",
+    "tearOff": "Lepas lapisan visor",
     "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Lampu depan (ketuk: kedip, tahan: nyala / mati)",
     "headlightFlash": "Kedipkan lampu depan (tahan)",
     "pitLimiter": "Pit limiter",
+    "tearOff": "Lepas lapisan visor",
     "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, other {Memakai satu mulligan: sisa #}}",
     "carAutoSwitched": "Beralih ke {car}: lobi dikunci ke {rule}",
     "carBlockedByLobby": "Mobil dikunci ke {rule} selama berada di lobi ini",
+    "webgpuFallback": "Ultra tidak bisa menjalankan WebGPU di sini, jadi Tinggi dipakai untuk sementara",
+    "webgpuFirefox": "WebGPU untuk Ultra belum berjalan di Firefox, jadi Tinggi dipakai",
+    "preparingLights": "Menyiapkan pencahayaan untuk kondisi baru…",
+    "preparingCar": "Menyiapkan mobil…",
+    "preparingGraphics": "Menyiapkan grafis baru…",
     "fixedWeekly": "Tetap untuk Tantangan Mingguan",
     "fixedTrial": "Tetap untuk time trial ini",
     "setupFixedWeekly": "Tantangan Mingguan memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
     "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
+    "soundOnFirstInput": "Suara mulai saat kamu pertama kali menekan tombol, mengeklik, mengetuk, atau menekan tombol kontroler.",
     "fixedRace": "Tetap untuk balapan ini",
     "setupFixedRace": "Balapan ini memakai setup bawaan mobil. Terapkan setup ini setelah balapan",
     "trialEndedForFixedRace": "Time trial selesai: balapan ini memasang setup bawaan mobil dan bahan bakar balapan untuk multipemain",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Mode aman aktif setelah reset GPU.",
     "graphicsLow": "Grafis diatur ke Rendah setelah reset GPU.",
-    "weakGpu": "Grafis diatur ke Sedang dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
+    "weakGpu": "Grafis diatur ke Rendah dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
     "loadFailedStaying": "Gagal memuat sirkuit. Tetap di {circuit}.",
     "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}.",
     "noCircuitsTitle": "Tidak ada sirkuit di salinan ini",

@@ -2322,3 +2322,117 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 ```
 
 </details>
+
+## Volumetric clouds and atmosphere on WebGPU
+
+The WebGPU renderer's sky and clouds (`src/lib/render/webgpu/clouds/`, see its `README.md`) are copied from the two
+projects below, with small changes listed in that README. The WebGL renderer uses the takram packages from npm.
+
+### three-clouds-webgpu
+
+- Code: `src/lib/render/webgpu/clouds/` (everything outside `takram/`)
+- Source: https://github.com/johnfewell/three-clouds-webgpu, v0.1.0-alpha.9, a TSL port of `@takram/three-clouds` 0.7.6
+- Licence: MIT. Its files also keep the notices of the work it ports: three.js (MIT, three.js authors), three-csm (MIT,
+  vtHawk), OpenGL Mathematics (MIT, G-Truc Creation), TileableVolumeNoise (MIT, Sébastien Hillaire), Structured Volume
+  Sampling (MIT, Huw Bowles, Daniel Zimmermann, Beibei Wang), temporal reprojection (MIT, Playdead) and Catmull-Rom
+  sampling (MIT, MJP).
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2024 Shota Matsuda
+Copyright (c) 2026 John Fewell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### @takram/three-atmosphere and @takram/three-geospatial (WebGPU sources)
+
+- Code: `src/lib/render/webgpu/clouds/takram/`
+- Source: the fork builds 0.19.1+fork.8 and 0.9.1+fork.8 published with three-clouds-webgpu v0.1.0-alpha.9, of
+  https://github.com/takram-design-engineering/three-geospatial
+- Licence: MIT, Copyright (c) 2024 Shota Matsuda (text in `src/lib/render/webgpu/clouds/takram/LICENSE`, the same MIT
+  terms as above). The atmosphere's precompute files keep Eric Bruneton's and INRIA's notices for Precomputed
+  Atmospheric Scattering (BSD 3-Clause, Copyright (c) 2017 Eric Bruneton, Copyright (c) 2008 INRIA), reproduced in
+  full at the top of `takram/three-atmosphere/webgpu/precompute.ts`.
+
+## Replay clip export
+
+The replay's clip export (`src/lib/replay-clip/`) writes its video files with two muxers by Vanilagy, included
+unmodified as their published builds in `src/lib/replay-clip/vendor/` and loaded only when a clip is exported.
+
+### mp4-muxer
+
+- Files: `src/lib/replay-clip/vendor/mp4-muxer.mjs`, `mp4-muxer.d.mts` (version 5.2.2)
+- Source: https://github.com/Vanilagy/mp4-muxer
+- Licence: MIT
+
+```text
+MIT License
+
+Copyright (c) 2023 Vanilagy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### webm-muxer
+
+- Files: `src/lib/replay-clip/vendor/webm-muxer.mjs`, `webm-muxer.d.mts` (version 5.1.4)
+- Source: https://github.com/Vanilagy/webm-muxer
+- Licence: MIT
+
+```text
+MIT License
+
+Copyright (c) 2022 Vanilagy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

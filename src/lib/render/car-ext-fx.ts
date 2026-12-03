@@ -105,6 +105,14 @@ export function collectExtFxPreservedMaterials(extFx: CarExtFx | null | undefine
   return out;
 }
 
+/** Each rig root's controller, for the loading's warm-up (`extFxOfRig`) */
+const controllerByRig = new WeakMap<THREE.Object3D, CarExtFxController>();
+
+/** The extension effects controller built on a car rig's root, if any */
+export function extFxOfRig(root: THREE.Object3D): CarExtFxController | undefined {
+  return controllerByRig.get(root);
+}
+
 export class CarExtFxController {
   readonly extFx: CarExtFx;
   readonly bodyOffset: THREE.Vector3;
@@ -154,6 +162,8 @@ export class CarExtFxController {
       opponent: this.opponent,
     };
 
+    controllerByRig.set(rigRoot, this);
+
     this.found =
       this.lights.found ||
       this.materials.found ||
@@ -162,6 +172,34 @@ export class CarExtFxController {
       this.displays.found ||
       (extFx.mirrors?.length ?? 0) > 0 ||
       Boolean(extFx.audio);
+  }
+
+  /**
+   * For the loading's precompile and warm-up frame: shows what is hidden until it is used (exhaust flames, the
+   * particle pools with one zero-sized instance, flare sprites), so WebGPU builds their pipelines then rather than on a
+   * first backfire mid-drive (WebGL's compile takes hidden meshes, but not those under a hidden group). Returns the
+   * function that hides them again.
+   */
+  showForWarmUp(): () => void {
+    const shown: THREE.Object3D[] = [];
+    const counts: [THREE.InstancedMesh, number][] = [];
+    for (const group of [this.lights.group, this.particles.root]) {
+      group.traverse((o) => {
+        if (!o.visible) {
+          o.visible = true;
+          shown.push(o);
+        }
+        const inst = o as THREE.InstancedMesh;
+        if (inst.isInstancedMesh && inst.count === 0) {
+          counts.push([inst, inst.count]);
+          inst.count = 1;
+        }
+      });
+    }
+    return () => {
+      for (const o of shown) o.visible = false;
+      for (const [inst, n] of counts) inst.count = n;
+    };
   }
 
   setEnvironment(env: CarExtFxEnvState): void {

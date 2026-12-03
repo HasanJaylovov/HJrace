@@ -146,9 +146,10 @@ func browserProfileDir(browser, home, root string) string {
 	return filepath.Join(root, "LibreCorsa", "browser")
 }
 
-// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile; fullscreen opens it
-// full screen (--fullscreen: Playnite's full-screen mode, Steam Big Picture), which F11 (⌃⌘F on a Mac) leaves
-func chromiumArgs(url, profile string, fullscreen bool) []string {
+// chromiumArgs opens url as an app window (no tabs or address bar) on the game's own profile, with any extra switches;
+// fullscreen opens it full screen (--fullscreen: Playnite's full-screen mode, Steam Big Picture), which F11 (⌃⌘F on a
+// Mac) leaves
+func chromiumArgs(url, profile string, fullscreen bool, extra ...string) []string {
 	args := []string{
 		"--app=" + url,
 		"--user-data-dir=" + profile,
@@ -161,7 +162,19 @@ func chromiumArgs(url, profile string, fullscreen bool) []string {
 	if fullscreen {
 		args = append(args, "--start-fullscreen")
 	}
-	return args
+	return append(args, extra...)
+}
+
+// webgpuArgs are the switches the -webgpu option adds, for the game's Ultra preset (which draws with WebGPU). Only on
+// Linux, where Chrome still rolls WebGPU out a GPU family at a time (Intel Gen12+ first, newer NVIDIA drivers since)
+// and needs Vulkan for it; Windows and macOS have it on already. Off by default on purpose: the GPUs and drivers left
+// out are blocked for a reason (crashes, hangs, wrong pixels), and --enable-unsafe-webgpu lifts that blocklist. The
+// game falls back to WebGL High by itself when WebGPU fails, but a driver that hangs takes the browser with it.
+func webgpuArgs(goos string, on bool) []string {
+	if !on || goos != "linux" {
+		return nil
+	}
+	return []string{"--enable-unsafe-webgpu", "--enable-features=Vulkan"}
 }
 
 // defaultBrowserCommand opens url in the system's default browser
@@ -176,11 +189,11 @@ func defaultBrowserCommand(goos, url string) (string, []string) {
 	}
 }
 
-// openGame opens url in a Chromium app window, full screen with fullscreen, trying each browser found in turn, else
-// in the default browser with a note on what that loses. It returns the browser it started, which ends with the game's
-// window, or nil: the default browser, or a Chromium that handed the window to a copy of itself already running,
-// leave nothing of the launcher's to watch.
-func openGame(url string, fullscreen bool) *browserProcess {
+// openGame opens url in a Chromium app window with any extra switches, full screen with fullscreen, trying each
+// browser found in turn, else in the default browser with a note on what that loses. It returns the browser it
+// started, which ends with the game's window, or nil: the default browser, or a Chromium that handed the window to a
+// copy of itself already running, leave nothing of the launcher's to watch.
+func openGame(url string, fullscreen bool, extra []string) *browserProcess {
 	home, _ := os.UserHomeDir()
 	root := profileRoot(runtime.GOOS, home)
 	browsers := findChromiums()
@@ -191,7 +204,7 @@ func openGame(url string, fullscreen bool) *browserProcess {
 			fmt.Fprintf(os.Stderr, "Couldn't create the browser profile %s for %s: %v\n", profile, browser, err)
 			continue
 		}
-		proc, err := start(browser, chromiumArgs(url, profile, fullscreen)...)
+		proc, err := start(browser, chromiumArgs(url, profile, fullscreen, extra...)...)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Couldn't start %s: %v\n", browser, err)
 			continue

@@ -1,7 +1,7 @@
 /**
  * Runtime controller for declarative car extension lighting:
  * - Emissive material channels (`extFx.emissives`) with per-rig material cloning, smooth lag,
- *   blink gating, adaptive ambient/headlight dimming, and AgX-safe HDR emissive scaling
+ *   blink gating, adaptive ambient/headlight dimming, and tone-mapping-safe HDR emissive scaling
  * - Dynamic lens flare sprites & strictly budgeted extra PointLights (`extFx.lights`) including
  *   mirrorX symmetry and steering-driven cornering lamps
  * - Endurance LED race-position / class / flag / flash panels (`extFx.ledPanels`)
@@ -22,10 +22,15 @@ import type {
 import { evalBlinkGate, evaluateExtSignal, extNodeNameKeys, stepLagValue, type SignalEvalOptions } from "./car-ext-signals";
 import { toPhysical } from "./to-physical";
 
-/** Maximum emissive intensity written to MeshStandardMaterial to avoid AgX blowouts */
+/** Maximum emissive intensity written to MeshStandardMaterial to avoid tone-mapping blowouts */
 export const MAX_EXT_EMISSIVE_INTENSITY = 16;
-/** Strict per-car budget for extra THREE.PointLights (player car only; opponents use 0) */
-export const MAX_EXT_POINT_LIGHTS = 2;
+/**
+ * Strict per-car budget for extra THREE.PointLights (player car only; opponents use 0). Zero for now: three.js counts
+ * only visible lights, so a light that comes and goes changes every lit material's program (WebGL) or pipeline (WebGPU)
+ * and they are all built again mid-drive. A light kept on at zero intensity would instead cost every lit draw a light.
+ * The lamps' own glow (emissives, flares) still shows; the bounce light waits for a fixed-count light slot.
+ */
+export const MAX_EXT_POINT_LIGHTS = 0;
 /** Steering magnitude threshold (|steering| in 0..1) that activates cornering lamps */
 export const CORNERING_STEER_THRESHOLD = 0.22;
 /** Fallback indicator blink rate (Hz) when a turn-signal light omits blinkHz */

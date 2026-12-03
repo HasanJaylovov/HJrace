@@ -25,6 +25,7 @@ import { extNodeNameKeys, sanitizeExtNodeName } from "../../src/lib/render/car-e
 import { mergeStaticMeshesByMaterial } from "../../src/lib/render/merge-static-meshes";
 import { CarHeadlights } from "../../src/lib/render/car-headlights";
 import { blackbodyBrakeColor } from "../../src/lib/render/car-ext-materials";
+import { MAX_EXT_POINT_LIGHTS } from "../../src/lib/render/car-ext-lights";
 import { resolveMirrorOverride } from "../../src/lib/render/car-ext-displays";
 import { modSimProfile } from "../../src/lib/mods/mod-physics";
 import { VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
@@ -883,7 +884,12 @@ function testAuditRegressions(): void {
         if (!o.visible) allPointLightsVisible = false;
       }
     });
-    check("Medium 12: PointLight stays visible=true when off (intensity modulated)", pointLightsFound > 0 && allPointLightsVisible);
+    // (none at all while MAX_EXT_POINT_LIGHTS is 0: the extension's point lights are off until they can be counted at load)
+    check(
+      "Medium 12: PointLight stays visible=true when off (intensity modulated)",
+      MAX_EXT_POINT_LIGHTS === 0 ? pointLightsFound === 0 : pointLightsFound > 0 && allPointLightsVisible,
+      `${pointLightsFound} point light(s), MAX_EXT_POINT_LIGHTS ${MAX_EXT_POINT_LIGHTS}`
+    );
 
     // Medium 15: procedural wiper uses triangle wave (phase 0.5 > phase 0.9)
     ctrl.setEnvironment({ headlightsOn: true, highBeamOn: false, sunElevationDeg: 20, rainIntensity: 0.8, wiperPhase: 0.5, wiperActive: true });

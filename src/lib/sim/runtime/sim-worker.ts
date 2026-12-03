@@ -3,7 +3,7 @@
  * runs its clock. While the page is driving, the car advances on this thread's own timer (a wake every 4 ms, one
  * tick each, caught up by the clock when a wake is late), so a frame that takes long to draw does not stall it.
  */
-import { SIM_TICK_S, type SimCommand, type SimEvent } from "./sim-protocol";
+import { SIM_TICK_S, eventTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import { FIELD_TICKS, SimRuntime } from "./sim-runtime";
 
 /** The worker's global scope, as far as this file uses it (the DOM typings describe a window, not a worker) */
@@ -21,7 +21,10 @@ const wallNowMs = () => performance.timeOrigin + performance.now();
 let stepWallMs = 0;
 const runtime = new SimRuntime((event) => {
   if (event.type === "state") event.wallMs = stepWallMs > 0 ? stepWallMs : wallNowMs();
-  scope.postMessage(event);
+  // An AI race's poses move to the page instead of being copied (the runtime does not keep them)
+  const transfer = eventTransfer(event);
+  if (transfer) scope.postMessage(event, transfer);
+  else scope.postMessage(event);
 });
 
 let timer: ReturnType<typeof setTimeout> | null = null;

@@ -94,7 +94,22 @@ export interface AdminStats {
   /** Sessions a day on those circuits */
   retiredPerDay: { day: string; sessions: number }[];
   /** What the driving was done with, each field on its own; null before migration 0004 */
-  extras: { input: UsageGroup[]; device: UsageGroup[]; weather: UsageGroup[]; assists: UsageGroup[]; build: UsageGroup[] } | null;
+  extras: {
+    input: UsageGroup[];
+    device: UsageGroup[];
+    weather: UsageGroup[];
+    assists: UsageGroup[];
+    build: UsageGroup[];
+    /**
+     * How the game ran (usage-render.ts): the renderer, the preset chosen, the frame-rate and hitch bands, the GPU's
+     * maker. Absent from a Worker older than them; empty until clients that send them report
+     */
+    renderer?: UsageGroup[];
+    quality?: UsageGroup[];
+    fps?: UsageGroup[];
+    hitches?: UsageGroup[];
+    gpu?: UsageGroup[];
+  } | null;
   /**
    * The builds sessions ran on, per day, and the day each build was first reported (over all time, so a build from
    * before the range keeps its real age) with its sessions that day and that day's sessions on any build; null before
@@ -384,7 +399,20 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
       .slice(0, TOP)
       .map((r) => ({ ...withLaps(r), lastDay: String(r.lastDay) })),
     retiredPerDay: [...retiredPerDay].map(([day, sessions]) => ({ day, sessions })),
-    extras: extraRows ? { input: extra("input"), device: extra("device"), weather: extra("weather"), assists: extra("assists"), build: extra("build").slice(0, 10) } : null,
+    extras: extraRows
+      ? {
+          input: extra("input"),
+          device: extra("device"),
+          weather: extra("weather"),
+          assists: extra("assists"),
+          build: extra("build").slice(0, 10),
+          renderer: extra("renderer"),
+          quality: extra("quality"),
+          fps: extra("fps"),
+          hitches: extra("hitches"),
+          gpu: extra("gpu"),
+        }
+      : null,
     builds: buildRows
       ? {
           perDay: buildRows[0].map((r) => ({ day: String(r.day), build: String(r.build), ...total(r) })),

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
 import type { HeadlightBeam } from "./car-headlights";
+import type { EffectsGpu } from "./effects-gpu";
 
 /**
  * Headlight beams seen in the rain at night: a soft cone of light out of each lamp, where the rain and the mist in the
@@ -18,12 +19,19 @@ export type ConeQuality = "low" | "medium" | "high";
 
 /** Cars whose beams show, by tier (phones take Low's) */
 export const CONE_CARS: Readonly<Record<ConeQuality, number>> = { low: 1, medium: 2, high: 4 };
-/** The lamps either side of the beam's line (m), the shaft's half-angle (rad) and its visible length at most (m) */
+/**
+ * The lamps either side of the beam's line (m), the shaft's half-angle across (rad), its height against its width (a
+ * low beam is flat: cut off just above its axis, headlight-profile.ts) and its visible length at most (m)
+ */
 const LAMP_HALF_SPACING_M = 0.62;
 const SHAFT_HALF_ANGLE = 0.2;
-const SHAFT_MAX_M = 32;
-/** How bright a shaft is in heavy rain at night, per unit of the beam's strength (its SpotLight intensity / 300) */
-const SHAFT_GAIN = 0.04;
+const SHAFT_FLATNESS = 0.4;
+const SHAFT_MAX_M = 24;
+/**
+ * How bright a shaft is in heavy rain at night, per unit of the beam's strength (its SpotLight intensity / 300): a
+ * faint haze in the falling rain, well under the lit road beneath it (it read as a solid see-through cone at 0.04)
+ */
+const SHAFT_GAIN = 0.012;
 const MAX_CONES = CONE_CARS.high * 2;
 
 /** 0..1: how much a beam shows in the air, from the rain and the daylight (0..1, the sky's brightness) */
@@ -67,7 +75,7 @@ varying float vNear;
 #include <fog_pars_fragment>
 void main() {
   // Bright near the lamp (but not a point at it), fading out along the beam; soft at the cone's silhouette
-  float along = smoothstep(0.0, 0.06, vAlong) * pow(1.0 - vAlong, 2.0);
+  float along = smoothstep(0.0, 0.06, vAlong) * pow(1.0 - vAlong, 3.0);
   float body = pow(vFacing, 1.4);
   float a = vStrength * along * body * vNear * smoothstep(0.0, 0.5, vHeight);
   if (a < 0.002) discard;
@@ -89,15 +97,17 @@ const _m = new THREE.Matrix4();
 const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _side = new THREE.Vector3();
-const _z = new THREE.Vector3(0, 0, 1);
+const _up = new THREE.Vector3();
+const _basis = new THREE.Matrix4();
 
 export class HeadlightCones {
-  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>;
   private readonly coneAttr: THREE.InstancedBufferAttribute;
   private readonly touch: boolean;
   private quality: ConeQuality = "high";
 
-  constructor(options: { touch?: boolean } = {}) {
+  /** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+  constructor(options: { touch?: boolean; gpu?: EffectsGpu } = {}) {
     this.touch = options.touch ?? mobileClassGpu();
     // An open cone from its apex at the origin along +Z to a unit circle at z = 1
     const geometry = new THREE.CylinderGeometry(1, 0, 1, 20, 6, true);
@@ -106,16 +116,11 @@ export class HeadlightCones {
     this.coneAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_CONES * 2), 2);
     this.coneAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute("aCone", this.coneAttr);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 0.95, 0.86) } }]),
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      fog: true,
-    });
+    const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(1, 0.95, 0.86) } }]);
+    const params = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: true };
+    const material = options.gpu
+      ? options.gpu.cones(uniforms, params)
+      : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
     this.mesh = new THREE.InstancedMesh(geometry, material, MAX_CONES);
     this.mesh.name = "headlight-cones";
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -154,12 +159,14 @@ export class HeadlightCones {
       if (!(b.range > 0) || !(b.intensity > 0)) continue;
       const len = Math.min(SHAFT_MAX_M, b.range * 0.6);
       const r = len * Math.tan(SHAFT_HALF_ANGLE);
-      _q.setFromUnitVectors(_z, b.dir);
-      _s.set(r, r, len);
-      // The lamps either side of the beam's line, level across the car
+      // The lamps either side of the beam's line, level across the car; the shaft flat, its width level too
       _side.set(b.dir.z, 0, -b.dir.x);
       if (_side.lengthSq() < 1e-6) _side.set(1, 0, 0);
       _side.normalize();
+      _up.crossVectors(b.dir, _side).normalize();
+      _basis.makeBasis(_side, _up, b.dir);
+      _q.setFromRotationMatrix(_basis);
+      _s.set(r, r * SHAFT_FLATNESS, len);
       const strength = SHAFT_GAIN * show * THREE.MathUtils.clamp(b.intensity / 300, 0, 3);
       for (const k of [-1, 1]) {
         _p.copy(b.pos).addScaledVector(_side, k * LAMP_HALF_SPACING_M);

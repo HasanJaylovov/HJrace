@@ -350,6 +350,7 @@
     "headlights": "Scheinwerfer an / aus",
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
+    "tearOff": "Visier-Abreißfolie",
     "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Scheinwerfer (tippen: Lichthupe, halten: an / aus)",
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
+    "tearOff": "Visier-Abreißfolie",
     "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, one {Kostet einen Mulligan: # übrig} other {Kostet einen Mulligan: # übrig}}",
     "carAutoSwitched": "Zu {car} gewechselt: Lobby auf {rule} beschränkt",
     "carBlockedByLobby": "Auto in dieser Lobby auf {rule} beschränkt",
+    "webgpuFallback": "Ultra konnte WebGPU hier nicht starten, daher ist vorerst Hoch aktiv",
+    "webgpuFirefox": "Ultras WebGPU läuft in Firefox noch nicht, daher ist Hoch aktiv",
+    "preparingLights": "Die Beleuchtung wird für die neuen Bedingungen vorbereitet …",
+    "preparingCar": "Das Auto wird vorbereitet…",
+    "preparingGraphics": "Die neue Grafik wird vorbereitet…",
     "fixedWeekly": "Fest für die Wochenchallenge",
     "fixedTrial": "Fest für dieses Zeitfahren",
     "setupFixedWeekly": "Die Wochenchallenge fährt das eigene Setup des Autos. Übernimm dieses, sobald du sie verlässt",
     "setupFixedTrial": "Dieses Zeitfahren fährt das eigene Setup des Autos. Übernimm dieses, sobald du es verlässt",
+    "soundOnFirstInput": "Der Ton startet mit deinem ersten Tastendruck, Klick, Tippen oder Controller-Button.",
     "fixedRace": "Fest für dieses Rennen",
     "setupFixedRace": "Dieses Rennen fährt das eigene Setup des Autos. Übernimm dieses nach dem Rennen",
     "trialEndedForFixedRace": "Zeitfahren beendet: Für das Mehrspieler-Rennen bekommt das Auto sein eigenes Setup und den Renn-Kraftstoff",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Sicherer Start aktiv nach GPU-Reset.",
     "graphicsLow": "Grafik nach GPU-Reset auf Niedrig gesetzt.",
-    "weakGpu": "Grafik für diese Grafikkarte auf Mittel mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
+    "weakGpu": "Grafik für diese Grafikkarte auf Niedrig mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
     "loadFailedStaying": "Laden der Strecke fehlgeschlagen. {circuit} bleibt geladen.",
     "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen.",
     "noCircuitsTitle": "Keine Strecken in dieser Kopie",

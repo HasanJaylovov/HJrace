@@ -383,21 +383,36 @@
       "options": {
         "low": "低",
         "medium": "中",
-        "high": "高"
+        "high": "高",
+        "ultra": "极致（测试版）"
       },
       "details": {
         "low": "无阴影与泛光，较低分辨率",
         "medium": "有阴影，无泛光",
         "mediumTouch": "有阴影，无泛光与 MSAA",
         "high": "完整特效",
-        "highTouch": "完整特效（不含 MSAA）"
-      }
+        "highTouch": "完整特效（不含 MSAA）",
+        "ultra": "以 WebGPU 呈现高画质的特效"
+      },
+      "weakHigh": "这块显卡芯片跑「高」会很慢：「低」更适合它。",
+      "weakUltra": "这块显卡芯片跑「极致」会很慢：「低」更适合它。",
+      "softwareSlow": "图形加速已关闭，所以运行会很慢：「低」更适合。"
     },
     "sharpLow": {
       "label": "高清晰低画质",
       "hint": "以「中」分辨率绘制「低」画质",
       "hintAuto": "以「中」分辨率绘制「低」画质；自动画质可能会关闭此项",
       "off": "需要将「画质」设为「低」"
+    },
+    "upscale": {
+      "label": "超分辨率",
+      "hint": "以较少像素绘制，再通过多帧重建细节",
+      "options": {
+        "native": "原生",
+        "quality": "质量",
+        "balanced": "平衡",
+        "performance": "性能"
+      }
     },
     "renderScale": {
       "label": "渲染分辨率"
@@ -416,7 +431,7 @@
     },
     "autoQuality": {
       "label": "自动画质",
-      "hint": "持续掉帧时自动降低画质",
+      "hint": "掉帧时降低画质，绝不高于你的设置",
       "hintLowered": "已自动调降：{what}"
     },
     "autoQualityMinScale": {
@@ -680,6 +695,43 @@
     "screens": {
       "tripleOnly": "仅适用于三屏幕"
     },
+    "speedFov": {
+      "label": "速度视野",
+      "hint": "速度越快视野越宽，极速时最多加宽 {degrees}°。"
+    },
+    "speedVignette": {
+      "label": "速度暗角",
+      "hint": "高速时让画面四角变暗。"
+    },
+    "radialBlur": {
+      "label": "径向模糊",
+      "hint": "高速时让画面边缘从中心向外模糊。"
+    },
+    "cameraShake": {
+      "label": "镜头晃动",
+      "hint": "在赛车自身的动态之外，加入速度、路肩与颠簸带来的晃动。"
+    },
+    "cameraFeelOutside": {
+      "label": "追车视角也应用",
+      "hint": "在追车视角中也使用这些效果。关闭时只有车上视角使用。"
+    },
+    "roadDetailBlur": {
+      "label": "路面细节模糊",
+      "hint": "高速时沿行驶方向柔化路面细纹，让它看起来不会向后滑动。"
+    },
+    "displayTimePose": {
+      "label": "预测显示时间",
+      "hint": "把赛车画在画面送达屏幕时所在的位置。只影响画面：驾驶与单圈时间不变。"
+    },
+    "lowLatencyCanvas": {
+      "label": "低延迟画布",
+      "hint": "在 Chrome 中更早把画面送到屏幕。可能出现画面撕裂。下次加载赛道时生效。",
+      "offUltra": "极致画质下不可用"
+    },
+    "gamepadEvents": {
+      "label": "控制器输入事件",
+      "hint": "在 Chrome 提供时（需开启实验标志或参加试用），通过其输入事件读取控制器。数值相同，有时更新更及时。"
+    },
     "showFps": {
       "label": "帧率计数器",
       "hint": "驾驶时在右上角显示每秒帧数"
@@ -739,7 +791,18 @@
       "vrOff": "需要 WebXR 头戴设备",
       "experimental": "实验性",
       "inVr": "VR 模式中",
-      "enterVr": "进入 VR"
+      "enterVr": "进入 VR",
+      "vrUltra": "VR 只能在高或更低画质下运行，不支持极致",
+      "ultraWaiting": "极致正等待切换",
+      "ultraWaitingHint": "游戏仍在用 WebGL 绘制。“立即切换”会以极致重新开始本次驾驶。",
+      "ultraWaitingLater": "游戏仍在用 WebGL 绘制。离开赛车后即会启用极致。",
+      "ultraLeaving": "仍在使用极致",
+      "ultraLeavingHint": "“立即切换”会以 WebGL 重新开始本次驾驶。",
+      "ultraLeavingLater": "离开赛车后，新的画质会以 WebGL 启用。",
+      "switchNow": "立即切换",
+      "ultraOnWebGL": "极致正以高画质运行",
+      "ultraOnWebGLHint": "WebGPU 最近在此浏览器中出错，因此游戏改用 WebGL 绘制。",
+      "tryAgain": "重试"
     },
     "hud": {
       "title": "HUD 显示项目"
@@ -760,7 +823,10 @@
       "resetSeatsButton": "重设",
       "resetSeatsTitle": "要重设座椅位置吗？",
       "resetSeatsConfirm": "全部重设",
-      "resetSeatsBody": "这会将所有车款的驾驶舱与仪表板座椅偏移恢复为默认值。"
+      "resetSeatsBody": "这会将所有车款的驾驶舱与仪表板座椅偏移恢复为默认值。",
+      "speedTitle": "高速效果",
+      "speedDescription": "车上视角的效果。设为 0 即关闭，在 VR 与三屏模式下始终不应用。",
+      "speedOffTriple": "三屏模式下关闭"
     },
     "interface": {
       "language": "语言",

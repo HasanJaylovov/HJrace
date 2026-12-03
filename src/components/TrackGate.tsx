@@ -12,7 +12,20 @@ import { loadMods } from "@/lib/mods/mod-loader";
 import { watchForUpdates } from "@/lib/build-update";
 import { useLiveHeartbeat } from "@/lib/net/live-heartbeat";
 import { Button, Toast } from "@/components/ui";
-import { browserStore, classifyRenderer, knownRenderer, takeSafeStart, takeWeakGpuStart, weakGpuStartOpen } from "@/lib/render/gpu-health";
+import {
+  browserStore,
+  classifyRenderer,
+  pageStartRenderer,
+  takeSafeStart,
+  takeWeakGpuStart,
+  weakGpuStartOpen,
+  weakGpuStartPreset,
+  type GpuClass,
+} from "@/lib/render/gpu-health";
+import { adviceOpen, markAdviceSaid, preferredBrowserNote } from "@/lib/render/browser-advice";
+import { BrowserAdviceNotice, type PageStartAdvice } from "@/components/menu/BrowserAdviceNotice";
+import { inDesktopApp } from "@/components/account/format";
+import { isStoreBuild } from "@/lib/store-mode";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
 import { assessBrowser, readBrowserEnv, type BrowserFeature, type BrowserSupport } from "@/lib/browser-support";
@@ -22,14 +35,25 @@ const ERROR_NOTICE_MS = 6000;
 /** How long the safe-start line stays up (ms) */
 const SAFE_START_NOTICE_MS = 9000;
 
+type Store = ReturnType<typeof browserStore>;
+
+/**
+ * The GPU at the page's start, for what this start decides before the circuit loads (the weak start, the graphics
+ * acceleration notice): read once, and only when one of them is still open on this device (a fresh probe is a second
+ * WebGL context). "unknown" on touch screens, which decide neither
+ */
+function pageStartGpu(store: Store, touch: boolean): GpuClass {
+  if (touch || (!weakGpuStartOpen(store) && !adviceOpen(store, "software"))) return "unknown";
+  return classifyRenderer(pageStartRenderer(store));
+}
+
 /**
  * The first start after a WebGL context loss the player did not answer (they closed the page on the notice): the
  * saved preset goes to Low once, and the line says why. Null when there is nothing to say. `xbox`: an Xbox's Edge,
  * which gets the weak GPU's first start for its memory (browser-support.ts).
  */
-function applySafeStart(xbox: boolean): string | null {
-  const store = browserStore();
-  if (!takeSafeStart(store, Date.now()).switchToLow) return applyWeakGpuStart(store, xbox);
+function applySafeStart(store: Store, gpu: GpuClass, touch: boolean, xbox: boolean): string | null {
+  if (!takeSafeStart(store, Date.now()).switchToLow) return applyWeakGpuStart(store, gpu, touch, xbox);
   const saved = loadPlayerSettings();
   if (saved.graphics.quality === "low") return tr("game.trackGate.safeStart");
   savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "low" } });
@@ -37,17 +61,18 @@ function applySafeStart(xbox: boolean): string | null {
 }
 
 /**
- * The first start on an older Intel chip or a CPU rasteriser with the desktop default graphics (#278): Medium with
- * automatic quality on, once per device, and the line says so. Null when nothing changes.
+ * The first start on an older Intel chip or a CPU rasteriser with the desktop default graphics (#278): Low (weakGpuStartPreset),
+ * with automatic quality on, once per device, and the line says so. Null when nothing changes.
  */
-function applyWeakGpuStart(store: ReturnType<typeof browserStore>, xbox: boolean): string | null {
-  const touch = mobileClassGpu();
-  // A phone or a device that already had its look skips the probe (a fresh WebGL context)
+function applyWeakGpuStart(store: Store, gpu: GpuClass, touch: boolean, xbox: boolean): string | null {
   if (touch || !weakGpuStartOpen(store)) return null;
   const saved = loadPlayerSettings();
-  if (!takeWeakGpuStart(store, xbox ? "weak" : classifyRenderer(knownRenderer(store)), saved.graphics, touch)) return null;
-  savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "medium", autoQuality: true } });
-  return tr(xbox ? "game.browserSupport.xboxGraphics" : "game.trackGate.weakGpu");
+  if (!takeWeakGpuStart(store, xbox ? "weak" : gpu, saved.graphics, touch)) return null;
+  // An Xbox's GPU is no weak chip: Medium is for Edge's memory there
+  savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: xbox ? "medium" : weakGpuStartPreset(gpu), autoQuality: true } });
+  if (xbox) return tr("game.browserSupport.xboxGraphics");
+  // A CPU rasteriser gets its own notice at once (graphics acceleration off): one message, not two
+  return gpu === "software" ? null : tr("game.trackGate.weakGpu");
 }
 
 /** The line for a feature the game starts without */
@@ -98,6 +123,20 @@ const NoCircuit: React.FC<{ title: string; children: React.ReactNode; action: Re
 );
 
 /**
+ * What the page says at its start, before the circuit loads, once per device (browser-advice.ts): graphics
+ * acceleration off (a CPU rasteriser), else Firefox or Safari on a desktop (Chrome or Edge run it best). Null when
+ * nothing is due
+ */
+function pageStartAdvice(store: Store, gpu: GpuClass, touch: boolean): PageStartAdvice | null {
+  if (gpu === "software" && adviceOpen(store, "software")) return { kind: "software" };
+  if (!adviceOpen(store, "browser")) return null;
+  const shell = inDesktopApp() || isStoreBuild() || !/^https?:$/.test(window.location.protocol);
+  const hints = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData;
+  const browser = preferredBrowserNote({ userAgent: navigator.userAgent, brands: hints?.brands, touch, shell });
+  return browser ? { kind: "browser", browser } : null;
+}
+
+/**
  * Activates the chosen circuit before the simulator mounts, and remounts it (fresh scene, physics and
  * menus) when the player picks another one from the title menu.
  */
@@ -113,10 +152,13 @@ export const TrackGate: React.FC = () => {
    * circuit to open didn't load
    */
   const [noCircuit, setNoCircuit] = useState<"none" | "noCars" | "failed" | null>(null);
-  /** The start-up lines: a safe or Medium start, and what this browser does without */
+  /** The start-up lines: a safe or weak-GPU start, and what this browser does without */
   const [startNotices, setStartNotices] = useState<readonly string[]>([]);
   /** What this browser lacks that the game can't start without; the game is never mounted then */
   const [unsupported, setUnsupported] = useState<readonly BrowserFeature[] | null>(null);
+  /** Said at the page's start, over the title and loading screens, until the player closes it */
+  const [startAdvice, setStartAdvice] = useState<PageStartAdvice | null>(null);
+  const closeStartAdvice = useCallback(() => setStartAdvice(null), []);
   /** Bumped to mount the circuit again from scratch (a new canvas and WebGL context, after the old one was lost) */
   const [mount, setMount] = useState(0);
   const restart = useCallback(() => setMount((m) => m + 1), []);
@@ -177,10 +219,19 @@ export const TrackGate: React.FC = () => {
     }
     registerAssetCache();
     // Before the simulator reads the settings
-    const notice = applySafeStart(support.xbox);
+    const store = browserStore();
+    const touch = mobileClassGpu();
+    const gpu = pageStartGpu(store, touch);
+    const notice = applySafeStart(store, gpu, touch, support.xbox);
     const notices = [...(notice ? [notice] : []), ...browserNotices(support)];
     // Added to, not replaced: a second run of this effect (React's dev double run) finds the one-time start already taken
     if (notices.length) setStartNotices((prev) => [...new Set([...prev, ...notices])]);
+    const advice = pageStartAdvice(store, gpu, touch);
+    if (advice) {
+      // Said now: the session's own look at the renderer (drive-session.ts) then finds it said
+      markAdviceSaid(store, advice.kind, Date.now());
+      setStartAdvice(advice);
+    }
     // The installed mod packages' circuits and cars join the lists first: a stored choice may name one of them
     void loadMods()
       .catch((err) => console.error("Mod loading failed:", err))
@@ -274,6 +325,7 @@ export const TrackGate: React.FC = () => {
           </Toast>
         ))}
       </div>
+      {startAdvice ? <BrowserAdviceNotice advice={startAdvice} onDismiss={closeStartAdvice} placement={startNotices.length ? "topBelowToast" : "top"} /> : null}
     </>
   );
 };

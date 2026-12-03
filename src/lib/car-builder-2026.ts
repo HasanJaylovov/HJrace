@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { afterCompiles } from "@/lib/render/compile-queue";
 import type { CarTelemetry, LiveryConfig, LiveryFinish, TireCompound } from "@/types/f1";
-import { SATIN_PAINT } from "@/lib/render/paint-finish";
+import { paintMaterial, SATIN_PAINT } from "@/lib/render/paint-finish";
 import {
   applyLiveryFinishToMaterial,
   installF1LiveryPaint,
@@ -10,9 +11,9 @@ import { LC25_MODEL_URL, LC26_MODEL_URL, attachLc26Model, loadLc26Template, type
 import { disableCarCastShadow } from "@/lib/render/car-shadow-proxy";
 import type { WheelSeating } from "@/lib/render/corner-rig";
 import { moveToDriverHeadLayer } from "@/lib/render/layers";
-import { disposeTree } from "@/lib/render/dispose-tree";
 import { PIRELLI_COMPOUND_COLORS } from "@/lib/render/pirelli-sidewall";
 import { ersButtons } from "@/components/hud/ers-buttons";
+import { brakeGlowIntensity, BRAKE_GLOW_COLOR } from "@/lib/render/brake-glow";
 import type { CarExtFxController } from "@/lib/render/car-ext-fx";
 
 /** What the simulator drives on any car rig (the F1 rig below, or the GT3's in gt3-car-model) */
@@ -904,18 +905,55 @@ function buildRoundedF1TireGeometry(
  * materials and textures, then the 2D canvases those textures were drawn on, which disposeTree leaves alone (each
  * keeps its pixels, in GPU memory where the browser accelerates 2D canvases). Out of the scene graph, the shader
  * compile, the reflection probe and the ghost's material swap no longer reach it either.
+ *
+ * What the rig keeps under `keep` (the model takes some of the procedural car's materials and textures over) is left
+ * alone: a canvas zeroed under a kept texture could never be uploaded again. Uploaded once, WebGL kept its copy; WebGPU
+ * uploads again on its own device (after a renderer swap, or a model attached before any frame drew the stand-in), and
+ * failed on each ("CopyExternalImageToTexture(): Browser fails extracting valid resource", 24 at a switch to LC25),
+ * leaving those parts without their textures
  */
-function freeProceduralParts(parts: readonly THREE.Object3D[]): void {
-  const canvases = new Set<HTMLCanvasElement>();
+function freeProceduralParts(parts: readonly THREE.Object3D[], keep: THREE.Object3D): void {
+  for (const part of parts) part.removeFromParent();
+  // WebGPU: a precompile that took the stand-in before the model came in builds it, uploading its textures, after
+  // this: freed then, its canvases zeroed, each upload failed (24 warnings at a switch to LC25)
+  afterCompiles(() => freeParts(parts, keep));
+}
+
+function freeParts(parts: readonly THREE.Object3D[], keep: THREE.Object3D): void {
+  const keptMaterials = new Set<THREE.Material>();
+  const keptGeometries = new Set<THREE.BufferGeometry>();
+  const keptTextures = new Set<THREE.Texture>();
+  keep.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) keptGeometries.add(mesh.geometry);
+    const mat = mesh.material;
+    for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+      keptMaterials.add(m);
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) keptTextures.add(v);
+    }
+  });
+  const keptCanvases = new Set<unknown>([...keptTextures].map((t) => t.image));
+  const materials = new Set<THREE.Material>();
+  const geometries = new Set<THREE.BufferGeometry>();
   for (const part of parts) {
-    part.removeFromParent();
     part.traverse((obj) => {
-      const mat = (obj as THREE.Mesh).material;
-      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-        for (const v of Object.values(m)) if (v instanceof THREE.Texture && v.image instanceof HTMLCanvasElement) canvases.add(v.image);
-      }
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !keptGeometries.has(mesh.geometry)) geometries.add(mesh.geometry);
+      const mat = mesh.material;
+      for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) if (!keptMaterials.has(m)) materials.add(m);
     });
-    disposeTree(part);
+  }
+  const textures = new Set<THREE.Texture>();
+  for (const m of materials) {
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture && !keptTextures.has(v)) textures.add(v);
+    m.dispose();
+  }
+  for (const g of geometries) g.dispose();
+  const canvases = new Set<HTMLCanvasElement>();
+  for (const t of textures) {
+    if ((t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) continue;
+    t.dispose();
+    if (t.image instanceof HTMLCanvasElement && !keptCanvases.has(t.image)) canvases.add(t.image);
   }
   // A zero-sized canvas lets go of its pixels; its texture is freed and out of the scene, so it is never uploaded again
   for (const canvas of canvases) canvas.width = canvas.height = 0;
@@ -925,8 +963,11 @@ export function createF1Car2026(
   initialLivery: LiveryConfig,
   initialCompound: TireCompound = "soft",
   modelUrl: string = LC26_MODEL_URL,
-  /** `opponent`: a car that is not the player's (its driver's arms follow the wheel in steps) */
-  options: { opponent?: boolean; chassis?: Lc26RigChassis } = {}
+  /**
+   * `opponent`: a car that is not the player's (its driver's arms follow the wheel in steps). `shadowTwin`: the
+   * model's rigid bodywork casts through a simplified twin (lc26-car-model.ts; the player's car on WebGL)
+   */
+  options: { opponent?: boolean; chassis?: Lc26RigChassis; shadowTwin?: boolean } = {}
 ): F1CarRig2026 {
   const root = new THREE.Group();
   const chassisGroup = new THREE.Group();
@@ -1023,10 +1064,10 @@ export function createF1Car2026(
   const carbonTex = createCarbonWeaveTexture();
 
   // Satin race livery (paint-finish.ts), upgraded dynamically with procedural finish & 2048px tri-orthographic shader
-  const primaryPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.primary, ...SATIN_PAINT });
-  const secondaryPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.secondary, ...SATIN_PAINT });
-  const accentPaintMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.accent, ...SATIN_PAINT });
-  const bodyLiveryMat = new THREE.MeshPhysicalMaterial({ color: initialLivery.primary, ...SATIN_PAINT });
+  const primaryPaintMat = paintMaterial(initialLivery.primary, SATIN_PAINT);
+  const secondaryPaintMat = paintMaterial(initialLivery.secondary, SATIN_PAINT);
+  const accentPaintMat = paintMaterial(initialLivery.accent, SATIN_PAINT);
+  const bodyLiveryMat = paintMaterial(initialLivery.primary, SATIN_PAINT);
   const proceduralBodyPaint = installF1LiveryPaint([{ material: bodyLiveryMat }]);
   const applyProceduralFinish = (liv: LiveryConfig) => {
     const applied = proceduralBodyPaint.set(liv);
@@ -2625,7 +2666,7 @@ export function createF1Car2026(
     // Non-spinning Upright: Glowing Carbon-Ceramic Brake Disc + 2026 Over-Wheel Wake Deflector Winglet
     const brakeGlowMat = new THREE.MeshStandardMaterial({
       color: 0x331108,
-      emissive: 0xff3b00,
+      emissive: BRAKE_GLOW_COLOR,
       emissiveIntensity: 0,
       roughness: 0.35,
     });
@@ -2871,9 +2912,7 @@ export function createF1Car2026(
 
     // Glowing Carbon-Ceramic Brake Discs under heavy braking (>550°C)
     for (let i = 0; i < 4; i++) {
-      const temp = telemetry.brakeTempsC[i] || 300;
-      const glow = THREE.MathUtils.clamp((temp - 520) / 480, 0, 1);
-      brakeGlowMaterials[i].emissiveIntensity = glow * 3.5;
+      brakeGlowMaterials[i].emissiveIntensity = brakeGlowIntensity(telemetry.brakeTempsC[i] ?? 0);
     }
 
     // Rear FIA Rain / ERS Harvest Light + Endplate LEDs
@@ -2905,7 +2944,7 @@ export function createF1Car2026(
     lc26.setLivery(currentLivery);
     // Never shown again, so freed rather than hidden: this runs for the player's car and every F1 opponent and ghost
     // rig, each with its own 25 canvas textures (13 of them the steering wheel's button caps)
-    freeProceduralParts(proceduralParts);
+    freeProceduralParts(proceduralParts, root);
   });
 
   return {

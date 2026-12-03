@@ -366,21 +366,36 @@
       "options": {
         "low": "Basse",
         "medium": "Moyenne",
-        "high": "Élevée"
+        "high": "Élevée",
+        "ultra": "Ultra (bêta)"
       },
       "details": {
         "low": "Sans ombres ni bloom, résolution réduite",
         "medium": "Ombres, sans bloom",
         "mediumTouch": "Ombres, sans bloom ni MSAA",
         "high": "Effets complets",
-        "highTouch": "Effets complets sauf MSAA"
-      }
+        "highTouch": "Effets complets sauf MSAA",
+        "ultra": "Les effets d'Élevée avec WebGPU"
+      },
+      "weakHigh": "Cette puce graphique fait tourner Élevée lentement : Basse lui convient.",
+      "weakUltra": "Cette puce graphique fait tourner Ultra lentement : Basse lui convient.",
+      "softwareSlow": "L’accélération graphique est désactivée, cela tourne donc lentement : Basse convient."
     },
     "sharpLow": {
       "label": "Basse nette",
       "hint": "Affiche Basse en résolution Moyenne",
       "hintAuto": "Affiche Basse en résolution Moyenne ; la qualité auto peut la désactiver",
       "off": "Nécessite la qualité Basse"
+    },
+    "upscale": {
+      "label": "Mise à l'échelle",
+      "hint": "Calcule moins de pixels et reconstruit les détails sur plusieurs images",
+      "options": {
+        "native": "Native",
+        "quality": "Qualité",
+        "balanced": "Équilibré",
+        "performance": "Performance"
+      }
     },
     "renderScale": {
       "label": "Résolution de rendu"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "Qualité automatique",
-      "hint": "Baisse en cas de chutes de fréquence prolongées",
+      "hint": "Baisse les graphismes quand les FPS chutent, jamais au-delà de votre choix",
       "hintLowered": "Réduit : {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "Uniquement avec trois écrans"
     },
+    "speedFov": {
+      "label": "Champ de vision avec la vitesse",
+      "hint": "Élargit la vue avec la vitesse, jusqu’à {degrees}° de plus à vitesse maximale."
+    },
+    "speedVignette": {
+      "label": "Vignettage avec la vitesse",
+      "hint": "Assombrit les coins de l’image à haute vitesse."
+    },
+    "radialBlur": {
+      "label": "Flou radial",
+      "hint": "Floute les bords de l’image du centre vers l’extérieur à haute vitesse."
+    },
+    "cameraShake": {
+      "label": "Tremblement de la caméra",
+      "hint": "Ajoute des tremblements dus à la vitesse, aux vibreurs et aux bosses en plus du mouvement propre de la voiture."
+    },
+    "cameraFeelOutside": {
+      "label": "Aussi en caméras de poursuite",
+      "hint": "Les utiliser aussi dans les caméras de poursuite. Sinon, seules les vues sur la voiture les utilisent."
+    },
+    "roadDetailBlur": {
+      "label": "Flou des détails de la piste",
+      "hint": "Adoucit le grain fin de la piste dans le sens de la marche à haute vitesse, pour qu’il ne semble pas glisser vers l’arrière."
+    },
+    "displayTimePose": {
+      "label": "Prédire l’heure d’affichage",
+      "hint": "Dessine les voitures là où elles seront quand l’image atteindra l’écran. Affichage seulement : la conduite et les temps au tour ne changent pas."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canevas à faible latence",
+      "hint": "Envoie les images plus tôt à l’écran dans Chrome. Peut provoquer du tearing. Prend effet au chargement du prochain circuit.",
+      "offUltra": "Indisponible en Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Événements d’entrée de la manette",
+      "hint": "Lit les manettes via les événements d’entrée de Chrome quand il les propose (derrière un flag ou un essai). Mêmes valeurs, parfois plus récentes."
+    },
     "showFps": {
       "label": "Compteur d’images par seconde",
       "hint": "Images par seconde en haut à droite pendant la conduite"
@@ -718,7 +770,18 @@
       "vrOff": "Nécessite un casque WebXR",
       "experimental": "Expérimental",
       "inVr": "En VR",
-      "enterVr": "Entrer en VR"
+      "enterVr": "Entrer en VR",
+      "vrUltra": "La VR fonctionne en Élevée ou moins, pas en Ultra",
+      "ultraWaiting": "Ultra attend de s'activer",
+      "ultraWaitingHint": "Le jeu dessine encore avec WebGL. Changer maintenant relance cette session en Ultra.",
+      "ultraWaitingLater": "Le jeu dessine encore avec WebGL. Ultra démarrera quand vous quitterez la voiture.",
+      "ultraLeaving": "Toujours en Ultra",
+      "ultraLeavingHint": "Changer maintenant relance cette session avec WebGL.",
+      "ultraLeavingLater": "Le nouveau niveau démarrera avec WebGL quand vous quitterez la voiture.",
+      "switchNow": "Changer maintenant",
+      "ultraOnWebGL": "Ultra tourne en Élevée",
+      "ultraOnWebGLHint": "WebGPU a échoué récemment dans ce navigateur : le jeu dessine avec WebGL.",
+      "tryAgain": "Réessayer"
     },
     "hud": {
       "title": "Ce que le HUD affiche"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "Réinitialiser",
       "resetSeatsTitle": "Réinitialiser les positions du siège ?",
       "resetSeatsConfirm": "Tout réinitialiser",
-      "resetSeatsBody": "Réinitialise les décalages de siège cockpit et tableau de bord pour toutes les voitures."
+      "resetSeatsBody": "Réinitialise les décalages de siège cockpit et tableau de bord pour toutes les voitures.",
+      "speedTitle": "En vitesse",
+      "speedDescription": "Effets pour les vues sur la voiture. Désactivés à 0, jamais en VR ni sur trois écrans.",
+      "speedOffTriple": "Désactivé sur trois écrans"
     },
     "interface": {
       "language": "Langue",

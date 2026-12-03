@@ -18,8 +18,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { KTX2_MODELS, ktx2ModelUrl } from '../../src/lib/ktx2-models';
+import { KTX2_MODELS, ktx2HiresModelUrl, ktx2ModelUrl } from '../../src/lib/ktx2-models';
 import { modelBuildUrl } from '../../src/lib/model-builds';
+import { bcFriendlySize } from '../../src/lib/render/ktx2';
 import { VENUE_MODELS, venueModelFiles } from '../../src/lib/venue-models';
 import { getActiveSurfaceTable, getActiveTrackMetadata, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { TrackColliderQuery, TrackWallQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
@@ -321,6 +322,19 @@ for (const v of VENUE_MODELS.filter((m) => m.ktx2Build)) {
       if (existsSync(src)) compareWithSource(p, glb, src, kp.build);
       else console.log(`  SKIP  ${p}: its WebP pair file ${src} is not in this copy`);
     }
+  }
+}
+
+// Desktop BC: which textures transcode to BC, and the 4K desktop pointers
+{
+  check('BC sizes: a power-of-two chain fits', bcFriendlySize(1024, 256, 11));
+  check('BC sizes: Grobnik 597 x 597 does not', !bcFriendlySize(597, 597, 10));
+  check('BC sizes: 1024 x 768 fails at its 4 x 3 level on WebGL', !bcFriendlySize(1024, 768, 11));
+  check('BC sizes: WebGPU asks only level 0', bcFriendlySize(1024, 768, 11, true) && !bcFriendlySize(597, 534, 10, true));
+  check('BC sizes: a texture without mipmaps needs only level 0', bcFriendlySize(1000, 600, 1));
+  for (const entry of KTX2_MODELS) {
+    const url = ktx2HiresModelUrl(entry.model);
+    check(`${entry.model}: 4K pointer`, entry.hires ? url === entry.model.replace(/\.glb$/, `.ktx2-4k.${entry.hires}.glb`) && /^[0-9a-f]{8}$/.test(entry.hires) : url === undefined);
   }
 }
 

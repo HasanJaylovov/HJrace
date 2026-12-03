@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import { planarUvGeometry } from "./planar-uv";
+import { isWebGPURenderer } from "./webgpu-renderer";
+import { ShadowHold } from "./shadow-hold";
+import { precompile } from "./compile-queue";
+import { applyNodePatch } from "./node-patches";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
+import { darkenForOffscreen } from "./offscreen-lights";
+import { hasParallelCompile } from "./compile-slices";
 import type { ExtMirrorConfigEntry } from "./car-ext-fx-types";
 import { resolveMirrorOverride } from "./car-ext-displays";
 
@@ -64,6 +70,17 @@ export interface WingMirrorOptions {
   hide?: THREE.Object3D;
   /** The mirrors are on the car's outside (sidepods, doors), in shot from the chase and T-cam views too */
   outside?: boolean;
+  /**
+   * The target the main view draws the scene into (the post chain's scene pass), so the glass's on-screen programs /
+   * pipelines are compiled for it: WebGPU's formats and sample count, WebGL's linear output with no tone mapping
+   */
+  screenTarget?: () => THREE.RenderTarget | null;
+  /**
+   * WebGPU: the reflection probe's cull of the circuit's merged meshes (probe-reach.ts): the rear view leaves out those
+   * with nothing inside its 35 degree, 250 m view (each merged mesh spans the lap, so the frustum test passed nearly
+   * all of them: ~190 draws a rear view at RISE). The GPU would have clipped them, so the picture is the same
+   */
+  reach?: { hideOutside(camera: THREE.Camera): void; restore(): void } | null;
   /** Optional car extension mirror config overrides (FOV / aspect / monitor hints) */
   extMirrorOverrides?: readonly ExtMirrorConfigEntry[];
 }
@@ -156,8 +173,11 @@ function buildMirrorGeometry(src: THREE.BufferGeometry, upZ: boolean): THREE.Buf
   });
 }
 
-/** Smallest reflecting glass on screen (px across) that gets the rear-view pass */
-const MIN_GLASS_PX = 8;
+/**
+ * Smallest reflecting glass on screen (px across) that gets the rear-view pass.
+ * Defaults to 8 to preserve existing chase-cam exterior mirror glass; raising (e.g. to 24-32) skips tiny chase mirrors.
+ */
+export const MIN_GLASS_PX = 8;
 
 export class WingMirrors {
   readonly found: boolean;
@@ -175,7 +195,8 @@ export class WingMirrors {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly carModelRoot: THREE.Object3D;
-  private readonly rt: THREE.WebGLRenderTarget | null = null;
+  private readonly rt: THREE.RenderTarget | null = null;
+  private readonly screenTarget: (() => THREE.RenderTarget | null) | null;
   private readonly cam: THREE.PerspectiveCamera;
   private readonly slots: MirrorSlot[] = [];
   /** Live glass laid over mirror patches of bigger meshes; shown only while the mirrors are live */
@@ -196,6 +217,8 @@ export class WingMirrors {
   private readonly islandNormal = new THREE.Vector3();
   private readonly camWorld = new THREE.Vector3();
   private readonly sphere = new THREE.Sphere();
+  private readonly shadows = new ShadowHold();
+  private readonly reach: WingMirrorOptions["reach"];
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -210,6 +233,8 @@ export class WingMirrors {
     this.camInModel = this.eyeInModel;
     this.hideRoot = options.hide ?? carModelRoot;
     this.outside = options.outside ?? false;
+    this.screenTarget = options.screenTarget ?? null;
+    this.reach = options.reach ?? null;
     this.coversSides = options.coversSides ?? true;
     const materials = options.materials ?? MIRROR_MATERIALS;
     this.cam = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, RT_ASPECT, CAMERA_NEAR, CAMERA_FAR);
@@ -258,11 +283,12 @@ export class WingMirrors {
       return;
     }
 
-    const rt = new THREE.WebGLRenderTarget(view?.width ?? RT_WIDTH, view?.height ?? RT_HEIGHT, {
-      type: THREE.HalfFloatType,
-      samples: 0,
-      depthBuffer: true,
-    });
+    const rtOptions = { type: THREE.HalfFloatType, samples: 0, depthBuffer: true };
+    const rtWidth = view?.width ?? RT_WIDTH;
+    const rtHeight = view?.height ?? RT_HEIGHT;
+    const rt = isWebGPURenderer(renderer)
+      ? new THREE.RenderTarget(rtWidth, rtHeight, rtOptions)
+      : new THREE.WebGLRenderTarget(rtWidth, rtHeight, rtOptions);
     this.rt = rt;
 
     for (const mesh of meshes) {
@@ -270,6 +296,7 @@ export class WingMirrors {
       const surfaceGeometry = buildMirrorGeometry(glassGeometry, options.upAxis === "z");
       if (!surfaceGeometry) continue;
       const surface = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xffffff });
+      applyNodePatch("mirror-surface", surface);
       this.slots.push({
         mesh,
         glass: mesh.material as THREE.Material,
@@ -297,7 +324,9 @@ export class WingMirrors {
     for (const patch of options.glassPatches ?? []) {
       const geometry = buildPatchGeometry(patch);
       if (!geometry) continue;
-      const overlay = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xffffff }));
+      const overlayMaterial = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xffffff });
+      applyNodePatch("mirror-surface", overlayMaterial);
+      const overlay = new THREE.Mesh(geometry, overlayMaterial);
       overlay.name = "LIVE_MIRROR_GLASS";
       overlay.visible = false;
       patch.frame.add(overlay);
@@ -306,6 +335,22 @@ export class WingMirrors {
     if (this.overlays.length) this.coversSides = true;
     this.found = this.slots.length > 0 || this.overlays.length > 0;
     if (this.found) this.prewarm();
+  }
+
+  /**
+   * The live glass in place, as the cockpit view shows it, for the loading's precompile and warm-up frame (its sun
+   * shadow and its other passes draw it with pipelines of their own, built by the first cockpit frame otherwise).
+   * Returns the switch back
+   */
+  showLiveForWarmUp(): () => void {
+    if (this.disposed || !this.found || this.surfaceActive) return () => {};
+    for (const s of this.slots) s.mesh.material = s.surface;
+    for (const o of this.overlays) o.visible = true;
+    return () => {
+      if (this.surfaceActive) return;
+      for (const s of this.slots) s.mesh.material = s.glass;
+      for (const o of this.overlays) o.visible = false;
+    };
   }
 
   /**
@@ -400,49 +445,80 @@ export class WingMirrors {
     this.cam.updateMatrixWorld(true);
 
     const prevTarget = r.getRenderTarget();
-    const prevAutoUpdate = r.shadowMap.autoUpdate;
     const prevXr = r.xr.enabled;
+    const prevAutoMatrices = this.scene.matrixWorldAutoUpdate;
     const carVisible = this.hideRoot.visible;
 
     this.hideRoot.visible = false;
-    r.shadowMap.autoUpdate = false;
+    const undark = darkenForOffscreen();
+    this.shadows.hold(r, this.scene);
     // In a headset every render() draws with the headset's eyes unless XR is off
     r.xr.enabled = false;
     // Restored even if the render throws, or the player's car would stay hidden
     try {
-      r.setRenderTarget(rt);
+      // On WebGL, skip walking the scene graph a second time (main render updates matrices every frame, same as CarReflectionProbe)
+      if (!isWebGPURenderer(r)) this.scene.matrixWorldAutoUpdate = false;
+      r.setRenderTarget(rt as THREE.WebGLRenderTarget);
       // The post-processing chain turns the renderer's autoClear off: without this the depth stays 0 and nothing draws
       r.clear();
+      this.reach?.hideOutside(this.cam);
       r.render(this.scene, this.cam);
     } finally {
+      this.scene.matrixWorldAutoUpdate = prevAutoMatrices;
+      this.reach?.restore();
       r.setRenderTarget(prevTarget);
       r.xr.enabled = prevXr;
       this.hideRoot.visible = carVisible;
-      r.shadowMap.autoUpdate = prevAutoUpdate;
+      undark();
+      this.shadows.release(r);
     }
   }
 
   /**
    * Compiles the rear-view shader variants (render target output) and the surface material's on-screen variant
    * up front. Runs once from the constructor; the car is hidden so only the rest of the scene is compiled for
-   * the target pass.
+   * the target pass. WebGL keys a program on the scene it draws in (its fog, its lights and their shadows) and on the
+   * bound target: the glass is compiled as the main view draws it, lit by `scene` into `screenTarget`'s target (with a
+   * bare scene and the canvas, its program had no fog, no lights and the canvas's output, and the first cockpit frame
+   * with a mirror in view linked the one it draws with)
    */
   private prewarm(): void {
     const r = this.renderer;
     const rt = this.rt;
     if (!rt) return;
+    const proxy = new THREE.Scene();
+    for (const s of this.slots) proxy.add(new THREE.Mesh(s.surfaceGeometry, s.surface));
+    for (const o of this.overlays) proxy.add(new THREE.Mesh(o.geometry, o.material));
+    // WebGPU's compile is asynchronous and three r187 can't overlap two of them: through the one queue (compile-queue.ts)
+    if (isWebGPURenderer(r)) {
+      let carVisible = true;
+      void precompile(r, this.scene, this.cam, rt, {
+        prepare: () => {
+          carVisible = this.hideRoot.visible;
+          this.hideRoot.visible = false;
+        },
+        restore: () => {
+          this.hideRoot.visible = carVisible;
+        },
+      }, "precompile car mirrors' view").catch(() => {});
+      void precompile(r, proxy, this.cam, this.screenTarget?.() ?? null, undefined, "precompile car mirrors' glass").catch(() => {});
+      return;
+    }
     const prevTarget = r.getRenderTarget();
     const carVisible = this.hideRoot.visible;
     try {
-      this.hideRoot.visible = false;
-      r.setRenderTarget(rt);
-      r.compile(this.scene, this.cam);
-      r.setRenderTarget(prevTarget);
+      // Without parallel compile (Firefox) the scene's programs are linked here one after another in one task (45 at
+      // a night start: a 13 s freeze on Windows), before the session's material patches, so most were never drawn. The
+      // session's sliced compile and warm-up build the rear view's: it draws with the main view's lights and programs
+      if (hasParallelCompile(r as THREE.WebGLRenderer)) {
+        this.hideRoot.visible = false;
+        r.setRenderTarget(rt as THREE.WebGLRenderTarget);
+        r.compile(this.scene, this.cam);
+        r.setRenderTarget(prevTarget);
+      }
 
-      const proxy = new THREE.Scene();
-      for (const s of this.slots) proxy.add(new THREE.Mesh(s.surfaceGeometry, s.surface));
-      for (const o of this.overlays) proxy.add(new THREE.Mesh(o.geometry, o.material));
-      r.compile(proxy, this.cam);
+      r.setRenderTarget((this.screenTarget?.() ?? null) as THREE.WebGLRenderTarget | null);
+      r.compile(proxy, this.cam, this.scene);
     } catch {
       // Compilation is an optimisation only; a failure here just moves the cost to the first cockpit frame
     } finally {

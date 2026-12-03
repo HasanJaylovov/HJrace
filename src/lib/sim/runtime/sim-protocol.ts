@@ -168,6 +168,8 @@ export type SimCommand =
   | { type: "hold" }
   /** `?perf=1`: time the simulation's work and send a `perf` event about once a second (or stop) */
   | { type: "perf"; on: boolean }
+  /** AI pose arrays (`state.field.poses`) the page has read, handed back (transferred) for the worker to pack into again */
+  | { type: "recycle"; poses: Float64Array[] }
   | RaceCommand;
 
 /** Worker → page */
@@ -190,7 +192,9 @@ export type SimEvent =
       telemetry?: Partial<CarTelemetry>;
       /**
        * With an AI race on, after each step of its field: every AI car's pose (`field-frame.ts`), as of `ageS` before
-       * this state's own time (the field steps every other tick)
+       * this state's own time (the field steps every other tick). `poses` is transferred, not copied
+       * (`eventTransfer`): the worker never reads it again, and the page's listeners copy out what they keep before
+       * it goes back (`recycle`)
        */
       field?: { race: number; epoch?: number; ageS: number; poses: Float64Array };
     }
@@ -216,3 +220,13 @@ export type SimEvent =
    */
   | { type: "perf"; spanMs: number; ticks: number; busyMs: number; maxWakeMs: number }
   | { type: "error"; message: string };
+
+/** What an event moves to the page rather than copies (`postMessage`'s transfer list): an AI race's pose array */
+export function eventTransfer(event: SimEvent): ArrayBuffer[] | null {
+  return event.type === "state" && event.field ? [event.field.poses.buffer as ArrayBuffer] : null;
+}
+
+/** What a command moves to the worker rather than copies: the pose arrays it hands back */
+export function commandTransfer(command: SimCommand): ArrayBuffer[] | null {
+  return command.type === "recycle" ? command.poses.map((a) => a.buffer as ArrayBuffer) : null;
+}

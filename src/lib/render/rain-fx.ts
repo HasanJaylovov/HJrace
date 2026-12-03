@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
+import type { EffectsGpu, FxUniforms } from "@/lib/render/effects-gpu";
 
 /**
  * Falling rain around the camera: one instanced draw of streaks on `DETAIL_LAYER` (main view only, never
@@ -19,6 +20,8 @@ export const RAIN_STREAK_BUDGET: Readonly<Record<GraphicsQuality, number>> = {
   low: 1200,
   medium: 2800,
   high: 4800,
+  // Ultra: High's until its own extras
+  ultra: 4800,
 };
 const MAX_STREAKS = RAIN_STREAK_BUDGET.high;
 /** Box of rain around the camera (m): compact around the visible fade sphere (13 m) so every streak counts */
@@ -499,19 +502,52 @@ export function stepWindscreenWipers(
 }
 
 /** What lights the rain this frame (all optional: unlit rain takes the sky's light only) */
+/** Street lamps the WebGPU streaks are lit by at most (RainLight.lamps) */
+export const RAIN_STREAK_LAMPS = 8;
+
+/** The uniforms the WebGPU rain, spray and puffs read RainLight.lamps from (webgpu/effects.ts streakLamps) */
+export function streakLampUniforms(): FxUniforms {
+  return {
+    uStreakLampPos: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector4()) },
+    uStreakLampCol: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector3()) },
+    uStreakLampDir: { value: Array.from({ length: RAIN_STREAK_LAMPS }, () => new THREE.Vector4(0, -1, 0, 0)) },
+    uStreakLampCount: { value: 0 },
+  };
+}
+
+/** Writes RainLight.lamps into streakLampUniforms, each lamp's light times `scale` (as `lamp` is scaled) */
+export function writeStreakLamps(u: FxUniforms, light: RainLight | null, scale: number): void {
+  const n = light ? Math.min(RAIN_STREAK_LAMPS, light.lampCount ?? 0, light.lamps?.length ?? 0) : 0;
+  for (let i = 0; i < n; i++) {
+    const l = light!.lamps![i];
+    (u.uStreakLampPos.value as THREE.Vector4[])[i].set(l.pos.x, l.pos.y, l.pos.z, l.cosOuter);
+    (u.uStreakLampDir.value as THREE.Vector4[])[i].set(l.dir.x, l.dir.y, l.dir.z, l.cosInner);
+    (u.uStreakLampCol.value as THREE.Vector3[])[i].set(l.color.r, l.color.g, l.color.b).multiplyScalar(scale);
+  }
+  u.uStreakLampCount.value = n;
+}
+
 export interface RainLight {
   /** Headlight beams, the player's first (unit direction; intensity as a SpotLight's, decay 1; reach in metres) */
   beams: readonly { pos: THREE.Vector3; dir: THREE.Vector3; intensity: number; range: number }[];
   beamCount: number;
   /** A street lamp's light where the camera is (linear irradiance, black where there is none) */
   lamp: THREE.Color | null;
+  /**
+   * The street lamps round the camera, each lighting the drops round it (the WebGPU twin only; WebGL takes `lamp` for
+   * every streak): its head's position, its light on a drop 1 m away (linear, as a spot light's colour times its
+   * intensity, falling off with the distance squared), where it points and its cone (cosines of the outer and inner
+   * edge). With any, they stand in for `lamp`, so only the streaks under a lamp are lit by it
+   */
+  lamps?: readonly { pos: THREE.Vector3; color: THREE.Color; dir: THREE.Vector3; cosOuter: number; cosInner: number }[];
+  lampCount?: number;
   /** Direction to the sun (or moon) and how much of it reaches the rain (0 under a thick deck) */
   sunDir: THREE.Vector3 | null;
   sunShare: number;
 }
 
 export interface RainFx {
-  readonly object: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly object: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   readonly windscreenState: WindscreenWetState;
   /** Sets the graphics tier and adaptive render-scale LOD (0.5..1) that cap active rain streak draw count */
   setQuality(quality: GraphicsQuality, lodScale?: number): void;
@@ -524,6 +560,12 @@ export interface RainFx {
   setLight(light: RainLight): void;
   /** The drawing buffer's height (px): the streaks are kept about a pixel wide at least */
   setViewportHeight(px: number): void;
+  /**
+   * Whether a temporal resolve (WebGPU Ultra's TRAA) blends the frame with the last ones: it keeps only a few percent
+   * of a streak that falls through a pixel in one frame, so the WebGPU streaks are drawn a little wider and stronger
+   * then (WebGL never has one)
+   */
+  setTemporalAA(on: boolean): void;
   /**
    * Per frame: rain intensity 0..1, the camera, its world velocity (m/s), the sky brightness (0..1, darker rain at
    * dusk), optional world wind velocity (m/s), and optional rooster-tail spray wake intensity (0..1).
@@ -541,7 +583,8 @@ export interface RainFx {
   dispose(): void;
 }
 
-export function createRainFx(scene: THREE.Scene): RainFx {
+/** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+export function createRainFx(scene: THREE.Scene, gpu?: EffectsGpu): RainFx {
   const windscreenState: WindscreenWetState = {
     dropletDensity: 0,
     wiperPhase: 0,
@@ -564,38 +607,38 @@ export function createRainFx(scene: THREE.Scene): RainFx {
 
   const beamPos = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
   const beamDir = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
-  const material = new THREE.ShaderMaterial({
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    uniforms: {
-      uTime: { value: 0 },
-      uCamPos: { value: new THREE.Vector3() },
-      uBox: { value: BOX.clone() },
-      uBoxFar: { value: BOX_FAR.clone() },
-      uVel: { value: new THREE.Vector3() },
-      uWindXZ: { value: new THREE.Vector2() },
-      uLength: { value: 0.55 },
-      uPixelAngle: { value: 0.001 },
-      uAmbient: { value: new THREE.Color(0xb8c2cc) },
-      uLamp: { value: new THREE.Color(0, 0, 0) },
-      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-      uSunColor: { value: new THREE.Color(0, 0, 0) },
-      uBeamPos: { value: beamPos },
-      uBeamDir: { value: beamDir },
-      uBeamScale: { value: 1 },
-      uOpacity: { value: 0.32 },
-      uCockpitEnabled: { value: 0 },
-      uCockpitInvMatrix: { value: new THREE.Matrix4() },
-      uCockpitMin: { value: new THREE.Vector3() },
-      uCockpitMax: { value: new THREE.Vector3() },
-      uCockpitWindscreen: { value: new THREE.Vector4(0, 0, 1, 10) },
-    },
-    transparent: true,
-    depthWrite: false,
-    // The quad turns to face the camera whichever way its corners wind
-    side: THREE.DoubleSide,
-    fog: false,
-  });
+  const uniforms: FxUniforms = {
+    uTime: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() },
+    uBox: { value: BOX.clone() },
+    uBoxFar: { value: BOX_FAR.clone() },
+    uVel: { value: new THREE.Vector3() },
+    uWindXZ: { value: new THREE.Vector2() },
+    uLength: { value: 0.55 },
+    uPixelAngle: { value: 0.001 },
+    uAmbient: { value: new THREE.Color(0xb8c2cc) },
+    uLamp: { value: new THREE.Color(0, 0, 0) },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSunColor: { value: new THREE.Color(0, 0, 0) },
+    uBeamPos: { value: beamPos },
+    uBeamDir: { value: beamDir },
+    uBeamScale: { value: 1 },
+    uOpacity: { value: 0.32 },
+    uCockpitEnabled: { value: 0 },
+    uCockpitInvMatrix: { value: new THREE.Matrix4() },
+    uCockpitMin: { value: new THREE.Vector3() },
+    uCockpitMax: { value: new THREE.Vector3() },
+    uCockpitWindscreen: { value: new THREE.Vector4(0, 0, 1, 10) },
+    // The GLSL bakes the fall speed in; the WebGPU twin reads it here (an unused uniform is left out of the program)
+    uFallMs: { value: FALL_MS },
+    // 1 under a temporal resolve (setTemporalAA): read by the WebGPU twin only
+    uTaa: { value: 0 },
+    // The street lamps lighting the streaks round them (RainLight.lamps): read by the WebGPU twin only
+    ...streakLampUniforms(),
+  };
+  // The quad turns to face the camera whichever way its corners wind
+  const params = { transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false };
+  const material = gpu ? gpu.rain(uniforms, params) : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
 
   const object = new THREE.Mesh(geometry, material);
   object.frustumCulled = false;
@@ -605,17 +648,17 @@ export function createRainFx(scene: THREE.Scene): RainFx {
   object.layers.set(DETAIL_LAYER);
   scene.add(object);
 
-  const camPos = material.uniforms.uCamPos.value as THREE.Vector3;
-  const vel = material.uniforms.uVel.value as THREE.Vector3;
-  const windXZ = material.uniforms.uWindXZ.value as THREE.Vector2;
-  const ambient = material.uniforms.uAmbient.value as THREE.Color;
-  const lamp = material.uniforms.uLamp.value as THREE.Color;
-  const sunDir = material.uniforms.uSunDir.value as THREE.Vector3;
-  const sunColor = material.uniforms.uSunColor.value as THREE.Color;
-  const cockpitInvMatrix = material.uniforms.uCockpitInvMatrix.value as THREE.Matrix4;
-  const cockpitMin = material.uniforms.uCockpitMin.value as THREE.Vector3;
-  const cockpitMax = material.uniforms.uCockpitMax.value as THREE.Vector3;
-  const cockpitWindscreen = material.uniforms.uCockpitWindscreen.value as THREE.Vector4;
+  const camPos = uniforms.uCamPos.value as THREE.Vector3;
+  const vel = uniforms.uVel.value as THREE.Vector3;
+  const windXZ = uniforms.uWindXZ.value as THREE.Vector2;
+  const ambient = uniforms.uAmbient.value as THREE.Color;
+  const lamp = uniforms.uLamp.value as THREE.Color;
+  const sunDir = uniforms.uSunDir.value as THREE.Vector3;
+  const sunColor = uniforms.uSunColor.value as THREE.Color;
+  const cockpitInvMatrix = uniforms.uCockpitInvMatrix.value as THREE.Matrix4;
+  const cockpitMin = uniforms.uCockpitMin.value as THREE.Vector3;
+  const cockpitMax = uniforms.uCockpitMax.value as THREE.Vector3;
+  const cockpitWindscreen = uniforms.uCockpitWindscreen.value as THREE.Vector4;
   const baseColor = new THREE.Color(0xb8c2cc);
   let qualityNow: GraphicsQuality = "high";
   let lodScaleNow = 1;
@@ -631,7 +674,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
     },
     setCockpitOcclusion(volume, chassisMatrixWorld) {
       if (!volume || !chassisMatrixWorld || Math.abs(chassisMatrixWorld.determinant()) < 1e-12) {
-        material.uniforms.uCockpitEnabled.value = 0;
+        uniforms.uCockpitEnabled.value = 0;
         return;
       }
       cockpitInvMatrix.copy(chassisMatrixWorld).invert();
@@ -643,10 +686,13 @@ export function createRainFx(scene: THREE.Scene): RainFx {
         volume.windscreenPlane[2],
         volume.windscreenPlane[3]
       );
-      material.uniforms.uCockpitEnabled.value = 1;
+      uniforms.uCockpitEnabled.value = 1;
     },
     setViewportHeight(px) {
       if (Number.isFinite(px) && px > 0) viewportPx = px;
+    },
+    setTemporalAA(on) {
+      uniforms.uTaa.value = on ? 1 : 0;
     },
     setLight(light) {
       const n = Math.min(RAIN_BEAMS, light.beamCount, light.beams.length);
@@ -662,6 +708,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
       }
       if (light.lamp) lamp.copy(light.lamp).multiplyScalar(0.35);
       else lamp.setRGB(0, 0, 0);
+      writeStreakLamps(uniforms, light, 0.35);
       if (light.sunDir) sunDir.copy(light.sunDir).normalize();
       sunColor.setRGB(1, 0.95, 0.85).multiplyScalar(0.8 * THREE.MathUtils.clamp(light.sunShare, 0, 1));
     },
@@ -682,7 +729,7 @@ export function createRainFx(scene: THREE.Scene): RainFx {
 
       object.visible = streaksShown;
       if (!object.visible) return;
-      material.uniforms.uTime.value = time;
+      uniforms.uTime.value = time;
       camera.getWorldPosition(camPos);
       // Smooth the camera velocity so camera cuts do not flick the streaks
       vel.lerp(cameraVelocity, 1 - Math.exp(-dt * 8));
@@ -691,13 +738,13 @@ export function createRainFx(scene: THREE.Scene): RainFx {
       // A pixel's angle at the screen's middle, for the streaks' smallest width
       const cam = camera as THREE.PerspectiveCamera;
       if (cam.isPerspectiveCamera) {
-        material.uniforms.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / viewportPx;
+        uniforms.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / viewportPx;
       }
       // The sky's light on the rain: by day a pale grey that shows against the stands and trees, at night barely
       // there (the beams and the lamps light it)
       ambient.copy(baseColor).multiplyScalar(0.06 + 1.3 * THREE.MathUtils.clamp(brightness, 0, 1));
-      material.uniforms.uBeamScale.value = 1 - 0.85 * THREE.MathUtils.clamp(brightness * 1.5, 0, 1);
-      material.uniforms.uOpacity.value = 0.35 + 0.25 * effectiveIntensity;
+      uniforms.uBeamScale.value = 1 - 0.85 * THREE.MathUtils.clamp(brightness * 1.5, 0, 1);
+      uniforms.uOpacity.value = 0.35 + 0.25 * effectiveIntensity;
     },
     dispose() {
       scene.remove(object);

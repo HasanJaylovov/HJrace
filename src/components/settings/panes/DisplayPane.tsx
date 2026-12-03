@@ -11,6 +11,10 @@ import { DEFAULT_HUD_PRESET, type HudPreset } from "@/lib/settings/hud-layouts";
 import {
   autoQuality,
   autoQualityMinScale,
+  cameraFeelRows,
+  displayTimePose,
+  lowLatencyCanvas,
+  roadDetailBlur,
   boardWidget,
   deltaBar,
   defaultView,
@@ -40,6 +44,7 @@ import {
   sharpLow,
   sharpen,
   speedUnit,
+  upscale,
   temperatureUnit,
   uiScale,
   screensMode,
@@ -88,9 +93,31 @@ function HudLayoutCard() {
 export function GraphicsTab() {
   const env = useSettingsEnv();
   const tx = useTranslations("settings.display.graphics");
-  const vrOff = env.vrSupported ? null : tx("vrOff");
+  // VR runs on WebGL only: on Ultra (the WebGPU renderer) it is not offered, rather than rebuilding the session on
+  // WebGL first (the headset's request needs the click itself, which a rebuild of a few seconds would outlast)
+  const vrOff = !env.vrSupported ? tx("vrOff") : env.vrNeedsWebGL ? tx("vrUltra") : null;
+  // Ultra's upscaling is Ultra's own (WebGPU's temporal resolve): the row shows only while Ultra is chosen
+  const ultraChosen = env.settings.graphics.quality === "ultra" && env.ultraAvailable;
   return (
-    <SettingsCard title={tx("title")} rows={[quality, sharpLow, renderScale, sharpen, frameRate, autoQuality, autoQualityMinScale, driverBody]} first>
+    <SettingsCard
+      title={tx("title")}
+      before={<RendererStatusRow />}
+      rows={[
+        quality,
+        ...(ultraChosen ? [upscale] : []),
+        sharpLow,
+        renderScale,
+        sharpen,
+        frameRate,
+        autoQuality,
+        autoQualityMinScale,
+        driverBody,
+        roadDetailBlur,
+        displayTimePose,
+        lowLatencyCanvas,
+      ]}
+      first
+    >
       <SettingRow
         label={tx("vr")}
         disabled={vrOff !== null}
@@ -104,6 +131,38 @@ export function GraphicsTab() {
         </Button>
       </SettingRow>
     </SettingsCard>
+  );
+}
+
+/**
+ * The renderer, said plainly when it isn't the one the preset asks for: a switch to or from Ultra still waiting (picked
+ * in the car: Switch now restarts the drive on the other one, where it can), or Ultra drawn as High on WebGL because
+ * WebGPU failed in this browser lately (Try again)
+ */
+function RendererStatusRow() {
+  const env = useSettingsEnv();
+  const tx = useTranslations("settings.display.graphics");
+  const status = env.rendererStatus;
+  if (!status) return null;
+  if (status.kind === "ultraOnWebGL") {
+    return (
+      <SettingRow label={tx("ultraOnWebGL")} hint={tx("ultraOnWebGLHint")}>
+        <Button size="sm" variant="secondary" onClick={status.onTryAgain}>
+          {tx("tryAgain")}
+        </Button>
+      </SettingRow>
+    );
+  }
+  const toUltra = status.kind === "toUltra";
+  const hint = status.onSwitchNow
+    ? tx(toUltra ? "ultraWaitingHint" : "ultraLeavingHint")
+    : tx(toUltra ? "ultraWaitingLater" : "ultraLeavingLater");
+  return (
+    <SettingRow label={tx(toUltra ? "ultraWaiting" : "ultraLeaving")} hint={hint} disabled={!status.onSwitchNow} disabledReason={hint}>
+      <Button size="sm" variant="secondary" disabled={!status.onSwitchNow} onClick={() => status.onSwitchNow?.()}>
+        {tx("switchNow")}
+      </Button>
+    </SettingRow>
   );
 }
 
@@ -159,45 +218,48 @@ export function CameraTab() {
   const tvCameraKey = env.settings.keys.tvCamera[0] ? keyLabel(env.settings.keys.tvCamera[0]) : null;
   const cameraButton = padButtonLabel(env.settings.padButtons.camera);
   return (
-    <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement, helmetCam, helmetCamStrength, wheelScreen]} first>
-      <SettingRow label={tx("freeCamera")} hint={tx("freeCameraHint")}>
-        {freeCameraKey ? <KeyCap>{freeCameraKey}</KeyCap> : <span className="lc-hint">{tx("freeCameraUnbound")}</span>}
-      </SettingRow>
-      <SettingRow label={tx("tvCamera")}>
-        {tvCameraKey ? <KeyCap>{tvCameraKey}</KeyCap> : <span className="lc-hint">{tx("tvCameraUnbound")}</span>}
-      </SettingRow>
-      <SettingRow
-        label={tx("adjustSeat")}
-        hint={tx("adjustSeatHint", { key: cameraKey, button: cameraButton })}
-        disabled={!env.onOpenSeatPanel}
-        disabledReason={tx("adjustSeatOff", { key: cameraKey, button: cameraButton })}
-      >
-        <Button size="sm" variant="secondary" disabled={!env.onOpenSeatPanel} onClick={() => env.onOpenSeatPanel?.()}>
-          {tx("adjust")}
-        </Button>
-      </SettingRow>
-      <SettingRow
-        label={tx("resetSeats")}
-        disabled={!nudged}
-        disabledReason={tx("resetSeatsOff")}
-      >
-        <Button size="sm" variant="danger" disabled={!nudged} onClick={() => setAsking(true)}>
-          {tx("resetSeatsButton")}
-        </Button>
-      </SettingRow>
-      <ConfirmDialog
-        open={asking}
-        title={tx("resetSeatsTitle")}
-        confirmLabel={tx("resetSeatsConfirm")}
-        onCancel={() => setAsking(false)}
-        onConfirm={() => {
-          env.update((s) => ({ ...s, cameraNudges: {} }));
-          setAsking(false);
-        }}
-      >
-        {tx("resetSeatsBody")}
-      </ConfirmDialog>
-    </SettingsCard>
+    <>
+      <SettingsCard title={tx("title")} rows={[defaultView, fieldOfView, headMovement, helmetCam, helmetCamStrength, wheelScreen]} first>
+        <SettingRow label={tx("freeCamera")} hint={tx("freeCameraHint")}>
+          {freeCameraKey ? <KeyCap>{freeCameraKey}</KeyCap> : <span className="lc-hint">{tx("freeCameraUnbound")}</span>}
+        </SettingRow>
+        <SettingRow label={tx("tvCamera")}>
+          {tvCameraKey ? <KeyCap>{tvCameraKey}</KeyCap> : <span className="lc-hint">{tx("tvCameraUnbound")}</span>}
+        </SettingRow>
+        <SettingRow
+          label={tx("adjustSeat")}
+          hint={tx("adjustSeatHint", { key: cameraKey, button: cameraButton })}
+          disabled={!env.onOpenSeatPanel}
+          disabledReason={tx("adjustSeatOff", { key: cameraKey, button: cameraButton })}
+        >
+          <Button size="sm" variant="secondary" disabled={!env.onOpenSeatPanel} onClick={() => env.onOpenSeatPanel?.()}>
+            {tx("adjust")}
+          </Button>
+        </SettingRow>
+        <SettingRow
+          label={tx("resetSeats")}
+          disabled={!nudged}
+          disabledReason={tx("resetSeatsOff")}
+        >
+          <Button size="sm" variant="danger" disabled={!nudged} onClick={() => setAsking(true)}>
+            {tx("resetSeatsButton")}
+          </Button>
+        </SettingRow>
+        <ConfirmDialog
+          open={asking}
+          title={tx("resetSeatsTitle")}
+          confirmLabel={tx("resetSeatsConfirm")}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            env.update((s) => ({ ...s, cameraNudges: {} }));
+            setAsking(false);
+          }}
+        >
+          {tx("resetSeatsBody")}
+        </ConfirmDialog>
+      </SettingsCard>
+      <SettingsCard title={tx("speedTitle")} description={tx("speedDescription")} rows={cameraFeelRows} />
+    </>
   );
 }
 

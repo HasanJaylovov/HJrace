@@ -77,8 +77,8 @@ export interface ChoiceDef extends RowBase<string> {
   /** Segmented: cheap, changes as the cursor moves. Select and tiles: change once, on A / Enter / click */
   kind: "segmented" | "select" | "tiles";
   options: readonly ChoiceOption[] | ((env: SettingsEnv) => readonly ChoiceOption[]);
-  /** Tiles: columns from `sm` up */
-  columns?: 2 | 3 | 4;
+  /** Tiles: columns from `sm` up (from the env when the options it shows vary) */
+  columns?: 2 | 3 | 4 | ((env: SettingsEnv) => 2 | 3 | 4);
   /** Tiles: a picture above each title */
   media?: (id: string, chosen: boolean) => React.ReactNode;
 }
@@ -213,7 +213,7 @@ export function SettingField({ def, first }: { def: RowDef; first?: boolean }) {
       }
       return (
         <SettingRow {...row} stacked>
-          <OptionTileGroup aria-label={def.label} columns={def.columns ?? 3} className="w-full">
+          <OptionTileGroup aria-label={def.label} columns={(typeof def.columns === "function" ? def.columns(env) : def.columns) ?? 3} className="w-full">
             {options.map((o) => {
               const chosen = o.id === value;
               return (

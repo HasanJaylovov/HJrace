@@ -142,6 +142,7 @@ const SECTIONS = [
   { id: "days", name: "Days" },
   { id: "driving", name: "Driving" },
   { id: "sessions", name: "Sessions" },
+  { id: "hardware", name: "Hardware" },
   { id: "builds", name: "Builds" },
   { id: "drivers", name: "Drivers" },
   { id: "accounts", name: "Accounts" },
@@ -305,6 +306,50 @@ function splitOf(d: BuildDay, firstDay: string): SplitDay {
   const fresh = d.day !== firstDay && d.fresh.length ? `; first seen that day: ${andList(d.fresh)}` : "";
   const behind = d.replaced > 0 ? `; ${percent(d.replaced, d.total)} still on a build replaced before that day (${andList(replaced)})` : "";
   return { day: d.day, fresh: d.total - d.replaced, stale: d.replaced, readout: `${dayLabel(d.day)}: ${count(d.total)} sessions, ${parts.join(", ")}${more}${fresh}${behind}` };
+}
+
+/** The hardware cards' order, and a share list's own order of its values (bands low to high, not by size) */
+const HARDWARE: { name: "renderer" | "quality" | "fps" | "hitches" | "gpu"; title: string; order?: readonly string[] }[] = [
+  { name: "renderer", title: "Renderer" },
+  { name: "quality", title: "Graphics preset", order: ["low", "medium", "high", "ultra"] },
+  { name: "fps", title: "Frame rate", order: ["lt30", "30_45", "45_60", "60_90", "90_144", "144_up"] },
+  { name: "hitches", title: "Hitches (frames over 50 ms)", order: ["none", "lt1", "1_5", "5_up"] },
+  { name: "gpu", title: "GPU maker" },
+];
+
+/**
+ * How the game runs (usage-render.ts): each field on its own, as a share of the sessions that reported it. Older
+ * clients send none of these and an older Worker returns none, so each card says when it has nothing yet
+ */
+function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
+  const reported = extras ? sessionsOf(extras.renderer ?? []) : 0;
+  return (
+    <Section
+      id="hardware"
+      title="Hardware"
+      intro={
+        !extras
+          ? "Hardware shows once the database has migration 0004."
+          : reported === 0
+            ? "No sessions have reported their hardware yet: it comes from newer builds, and needs the Worker that knows these fields."
+            : `What the game ran on and how well, from the ${count(reported)} sessions on builds that report it. Frame rate and hitches leave out stretches with under 20 s of driving.`
+      }
+    >
+      {extras ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {HARDWARE.map(({ name, title, order }) => {
+            const rows = [...(extras[name] ?? [])];
+            if (order) rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+            return (
+              <Card key={name} title={title} aside="Share of sessions">
+                <ShareList rows={rows.map((r) => ({ id: r.id, value: r.sessions }))} total={sessionsOf(rows)} unit={(n) => `${count(n)} sessions`} empty="Nothing reported yet." />
+              </Card>
+            );
+          })}
+        </div>
+      ) : null}
+    </Section>
+  );
 }
 
 function Numbers({
@@ -558,6 +603,8 @@ function Numbers({
           </Card>
         </div>
       </Section>
+
+      <HardwareSection extras={extras} />
 
       <Section
         id="builds"

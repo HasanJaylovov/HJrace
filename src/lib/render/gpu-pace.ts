@@ -58,6 +58,69 @@ export function slicesByBytes<T>(items: readonly T[], bytesOf: (item: T) => numb
 }
 
 /**
+ * Where the run of `items` that starts at `from` ends (exclusive): items while they fit in `budget` bytes, one at least
+ * (slicesByBytes' cut, a run at a time, so the budget can change between runs)
+ */
+export function runEnd<T>(items: readonly T[], from: number, bytesOf: (item: T) => number, budget: number): number {
+  let bytes = 0;
+  let i = from;
+  while (i < items.length) {
+    const b = Math.max(0, bytesOf(items[i]));
+    if (i > from && bytes + b > budget) break;
+    bytes += b;
+    i++;
+  }
+  return i;
+}
+
+/**
+ * The next upload run's budget (bytes) from how long the last run took, its uploads and the GPU finishing them: twice
+ * as much after a run done inside half of `targetMs`, half after one that overran it, the same otherwise; within
+ * [`min`, `max`]. A GPU that uploads fast gets few runs (each with its wait), a slow one runs that fit the time
+ */
+export function nextRunBytes(bytes: number, tookMs: number, targetMs: number, min: number, max: number): number {
+  const next = tookMs > targetMs ? bytes / 2 : tookMs < targetMs / 2 ? bytes * 2 : bytes;
+  return Math.min(Math.max(min, max), Math.max(min, next));
+}
+
+/** A uniform list as three keeps it (`{ name: { value } }`) */
+type UniformsLike = Record<string, { value?: unknown } | null | undefined>;
+
+/**
+ * The textures a material draws with: its own texture properties (map, normalMap, ...), its `uniforms` (a shader
+ * material's) and `programUniforms`, the uniforms its compiled program reads (WebGL: three's material properties hold
+ * them). The last are the only place a texture a shader patch adds in onBeforeCompile shows up (a livery's atlas, the
+ * AI field's livery sheet, the road's rubber mask): a warm-up that looked at the first two left those for its first
+ * draw, which uploaded ~170 MB in one task.
+ */
+export function texturesOf<T>(
+  material: object,
+  isTexture: (v: unknown) => v is T,
+  programUniforms?: UniformsLike | null
+): Set<T> {
+  const out = new Set<T>();
+  for (const v of Object.values(material)) if (isTexture(v)) out.add(v);
+  for (const u of [(material as { uniforms?: UniformsLike }).uniforms, programUniforms]) {
+    if (!u || typeof u !== "object") continue;
+    for (const entry of Object.values(u)) {
+      const v = entry?.value;
+      if (isTexture(v)) out.add(v);
+      // A sampler array (three uploads each)
+      else if (Array.isArray(v)) for (const x of v) if (isTexture(x)) out.add(x);
+    }
+  }
+  return out;
+}
+
+/** `items` biggest first (by `bytesOf`), the order equal ones came in kept: a run cut from them packs the small ones together */
+export function biggestFirst<T>(items: readonly T[], bytesOf: (item: T) => number): T[] {
+  return items
+    .map((item, i) => ({ item, i, b: Math.max(0, bytesOf(item)) }))
+    .sort((a, b) => b.b - a.b || a.i - b.i)
+    .map((x) => x.item);
+}
+
+/**
  * `items` in order, cut into runs that each bring at most `maxNew` keys not met in an earlier run (an item with more
  * alone in its run). Drawing a scene's objects run by run this way puts at most `maxNew` first uses of a material
  * (its shader specialised, its textures bound the first time: the costly part of a first frame) in any one go.

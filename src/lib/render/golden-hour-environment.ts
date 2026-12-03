@@ -1,25 +1,42 @@
 import * as THREE from "three";
+import type { DepthPrepass } from "./depth-prepass";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { SunLight } from "three/examples/jsm/lights/SunLight.js";
 import { DRIVER_HEAD_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
 import { setAsphaltQuality } from "@/lib/render/asphalt-sheen";
+import { setCarSurfaceQuality } from "@/lib/render/car-surface";
 import { setSceneryQuality } from "@/lib/render/scenery-detail";
 import { setSceneryDensity } from "@/lib/render/scenery-instances";
+import { setAlphaToCoverage } from "@/lib/render/alpha-coverage";
 import {
   BloomEffect,
   Effect,
   EffectComposer,
   EffectPass,
-  type Pass,
+  FXAAEffect,
+  Pass,
   RenderPass,
 } from "postprocessing";
 import { patchShader } from "./shader-patch";
 import { guardBloomInput, guardPmremSource } from "./finite-guard";
+import { loopPmremGgx } from "./pmrem-loops";
 import { Gt7ToneMappingEffect, installGt7ThreeToneMapping } from "./gt7-tone-mapping";
 import { PhysicalSky } from "./physical-sky";
-import { nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
+import { compileDrawn, hasParallelCompile, linkedAhead } from "./compile-slices";
+import type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
+import type { HdrStage } from "./webgpu/post";
+import type { HeadlightBeam } from "./car-headlights";
+import type { VenueLampLight } from "./venue-night-lighting";
+import { NIGHT_SKY_HORIZON, NIGHT_SKY_ZENITH, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
 import { mobileClassGpu } from "@/lib/vr/headset";
-import { pixelRatioCap, type RenderPlan } from "./adaptive-quality";
+import { renderSizes, type RenderPlan, type Upscaler } from "./adaptive-quality";
+import { POINT_SCALE } from "./point-scale";
+import { isWebGPURenderer } from "./webgpu-renderer";
+import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
+import { ScreenAoPass } from "./screen-ao";
+import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
+import { installSpecularAa } from "./specular-aa";
+import { SKY_FILL, aoDebug, lightingOn } from "./lighting-look";
 import type { AerialPerspectiveEffect } from "@takram/three-atmosphere";
 import type { CloudsEffect } from "@takram/three-clouds";
 
@@ -84,6 +101,23 @@ const SHADOW_MAP_SIZE = 2048;
  * cascade keeps ~6 cm texels around the car, the far one covers grandstands, trees and barriers at ~20 cm.
  */
 const SHADOW_DISTANCE_M = 250;
+/**
+ * Ultra's long shadows (WebGPU, the plan's `cascades`): four cascades reaching 700 m, the splits weighted towards the
+ * logarithmic (0.75) so the nearest cascade is tighter than High's (about 0-44 m, 44-94 m, 94-190 m, 190-700 m).
+ * Only while the sun is low (up to `maxElevationDeg`), when shadows are long: with a high sun, the moon or a
+ * floodlight, High's two cascades show the same, for about a third fewer draws
+ */
+const ULTRA_CASCADES = { count: 4, reachM: 700, splitLambda: 0.75, maxElevationDeg: 28 } as const;
+/**
+ * Ultra's sharp near shadows (WebGPU, the plan's `nearShadows`): with the sun high, where Ultra draws High's two
+ * cascades, the split weighted to the logarithmic (`splitLambda`: the near cascade covers about 0-29 m in place of
+ * 0-65 m) in a `mapSize` map per cascade, so the car's, the fences' and the barriers' shadows near the camera have
+ * texels about a third the size; the soft shadow's filter keeps its width in metres (contact hard, far soft). Only
+ * the map size and the split change (no shader). With the sun low (four cascades) Ultra's long shadows stay as they are
+ */
+const ULTRA_NEAR_SHADOWS = { splitLambda: 0.8, mapSize: 3072 } as const;
+/** Ultra's cascades: the sun's shadow (WebGPU, webgpu/sun-light-shadow.ts) has room for this many */
+export const SUN_CASCADE_CAPACITY = ULTRA_CASCADES.count;
 
 const SKY_SCALE = 4500;
 /** Linear radiance cap for the visible sun disc (bloom threshold is 1.1) */
@@ -109,7 +143,7 @@ const EXPOSURE = 1.15;
 /**
  * Post-tonemap contrast & saturation grade (DisplayGradeEffect): zeroed under GT7 tone mapping
  * because GT7's toe and ICtCp chroma preservation already supply crisp contrast and saturation
- * without the grey midtone wash AgX needed a display-referred boost to counteract.
+ * without the grey midtone wash the earlier tone mapper needed a display-referred boost to counteract.
  */
 const GRADE_CONTRAST = 0;
 const GRADE_CONTRAST_NIGHT = 0;
@@ -182,7 +216,13 @@ export interface GoldenHourEnvironment {
    * The physically based sky and its volumetric clouds, shown on Medium and High. Created the first time either is
    * picked, so a Low session never builds it; null until then, and always with `?sky=classic`.
    */
-  readonly physicalSky: PhysicalSky | null;
+  readonly physicalSky: PhysicalSky | NodePhysicalSky | null;
+  /**
+   * The physical sky is made and the preset shows it, but it has not taken over yet (its tables still computing, or
+   * its environment bake not run): what shows and what the post chain draws are about to change. False with no
+   * physical sky, on Low, once it has taken over, and once its precompute has failed
+   */
+  readonly physicalSkyArriving: boolean;
   /** The visible sky's sun-disc switch (`showSunDisc`), which the car reflection probe zeroes while it films */
   probeSky: { material: { uniforms: Record<string, { value: unknown }> } };
   /** Graphics preset: the physical sky on Medium and High, the classic sky on Low */
@@ -198,6 +238,16 @@ export interface GoldenHourEnvironment {
   update(carWorldPos: THREE.Vector3, camera: THREE.Camera): void;
   /** Time of day and weather: moves the sun and sets sky, fill, fog and exposure (cheap; re-bakes the environment only on a visible change) */
   setConditions(conditions: SkyConditions): void;
+  /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
+  setLongShadows(on: boolean): void;
+  /** Ultra's sharp near shadows (the plan's `nearShadows`; WebGPU); `baseSize`: the shadow's map size without them */
+  setNearShadows(on: boolean, baseSize: number): void;
+  /** Ultra's sky extras (the plan's `moonlight`, `lightning`; WebGPU's physical sky) */
+  setUltraSky(extras: UltraSky): void;
+  /** Ultra's lightning in the clouds (WebGPU's physical sky; nothing elsewhere) */
+  setLightning(flash: SkyLightning | null): void;
+  /** The physical sky's cloud base (m), or null (no clouds, or the classic sky) */
+  readonly cloudBaseM: number | null;
   /**
    * A circuit raced under floodlights: at night the key light is its floodlight (steep, near white, with the shadows)
    * instead of the moon, and fill, environment, fog and exposure follow. null: moonlit nights again. Day is unchanged.
@@ -219,11 +269,75 @@ export interface GoldenHourEnvironment {
   dispose(): void;
 }
 
+/** What the camera is doing this frame (PostFx.setCameraFx) */
+export interface PostCameraFx {
+  /** An onboard view (cockpit, dash, nose, shoulder): no motion blur */
+  onboard: boolean;
+  /** A replay is playing (depth of field on the followed car) */
+  replay: boolean;
+  /** Distance from the camera to the car it follows (m) */
+  focusM: number;
+  /** The player asked for reduced motion: no motion blur */
+  reducedMotion: boolean;
+  /** A trackside TV camera films the car: what stands between fades out (Ultra's see-through) */
+  tv?: boolean;
+  /** The camera's world position, and the car it follows (world, its middle) */
+  eye?: THREE.Vector3;
+  target?: THREE.Vector3;
+}
+
+/** The air for Ultra's fog and contact shadows (PostFx.setAtmosphere) */
+export interface PostAtmosphere {
+  /** Unit vector toward the sun (world) */
+  sunDir: THREE.Vector3;
+  /** The sun's light reaching the ground (linear RGB, already times its intensity), 0 at night */
+  sunColor: THREE.Color;
+  /** The sky's ambient light on the fog (linear RGB) */
+  skyColor: THREE.Color;
+  /** The mist's density at the ground (per metre; 0: no fog) */
+  density: number;
+  /** How quickly the mist thins with height (m: the density halves about every this many metres above the ground) */
+  heightM: number;
+  /** The ground's height under the camera (m) */
+  groundY: number;
+  /**
+   * The air's own scattering (per metre) for Ultra's lamp and headlight beams and the sun's rays: thin in clear air,
+   * thicker in mist, overcast and rain (independent of `density`, the mist's)
+   */
+  scatter?: number;
+}
+
+/** The lights Ultra's volumetric scattering may trace, each drawn frame (PostFx.setVolumeLights) */
+export interface PostVolumeLights {
+  /** The circuit's lamps at full night strength (venue-night-lighting.ts lampLights), or null */
+  lamps: readonly VenueLampLight[] | null;
+  /** 0..1: how far into the night (the lamps' strength) */
+  night: number;
+  /** Every car's headlight beams this frame (the player's first when lit) */
+  beams: readonly HeadlightBeam[];
+  beamCount: number;
+}
+
 export interface PostFx {
   /** The main chain's composer (the whole canvas, or the centre screen of three) */
   readonly composer: EffectComposer;
   render(dtSeconds: number): void;
   setSize(width: number, height: number): void;
+  /**
+   * Who upscales the scene when it draws below the canvas (adaptive-quality.ts renderSizes): WebGPU's TRAA resolve
+   * (Ultra's TAAU), WebGL's EASU pass; absent: nobody (the canvas itself is drawn smaller)
+   */
+  readonly upscaler?: Upscaler;
+  /**
+   * The share of the canvas (per axis, up to 1) the scene draws at before the upscaler fills the canvas (applyGraphicsQuality;
+   * the caller resizes after)
+   */
+  setRenderScale?(scale: number): void;
+  /**
+   * The loading warm-up: `draw` (a frame through the chain) once more with the scene below the canvas, then the scale as
+   * it was, so the upscale's targets and programs exist before the automatic quality's first resolution step
+   */
+  warmUpscale?(draw: () => void): void;
   /** swap the camera used by the render pass (the sim uses a single camera, but keep it safe) */
   setCamera(camera: THREE.Camera): void;
   /**
@@ -234,6 +348,55 @@ export interface PostFx {
   /** Graphics preset: MSAA samples and bloom on / off (`bloom` decouples touch High bloom from disabled touch MSAA) */
   setQuality(quality: "low" | "medium" | "high", msaa?: boolean, bloom?: boolean): void;
   /**
+   * Screen-space ambient occlusion (lighting-look.ts AO): on or off, with High's sample count or Medium's. Absent on a
+   * chain with no post-processing
+   */
+  setAo?(on: boolean, high: boolean): void;
+  /** Ultra's extras on the WebGPU chain (TRAA in place of MSAA); absent on WebGL */
+  setUltra?(extras: {
+    traa: boolean;
+    exposure: boolean;
+    lens: boolean;
+    ssr?: boolean;
+    splashes?: boolean;
+    fog?: boolean;
+    dof?: boolean;
+    blur?: boolean;
+    contact?: boolean;
+    aberration?: boolean;
+    outline?: boolean;
+    dither?: boolean;
+    grade?: boolean;
+    oit?: boolean;
+    volumetric?: boolean;
+    sunrays?: boolean;
+    lightning?: boolean;
+    ssgi?: boolean;
+    sheen?: boolean;
+    occlusion?: boolean;
+  }): void;
+  /**
+   * WebGPU, each frame: what the camera is doing, for Ultra's camera effects (motion blur outside onboard views, depth
+   * of field in replays focused on the followed car)
+   */
+  setCameraFx?(view: PostCameraFx): void;
+  /** WebGPU: the air's state for Ultra's volumetric fog and contact shadows (sun direction, light and the mist) */
+  setAtmosphere?(air: PostAtmosphere): void;
+  /** WebGPU: the rain's intensity (0..1) and the sky's light on it, for Ultra's splashes on the ground */
+  setRain?(intensity: number, light: number): void;
+  /** WebGPU, each drawn frame: the lamps and beams Ultra's volumetric scattering traces (the main camera culls them) */
+  setVolumeLights?(lights: PostVolumeLights): void;
+  /** WebGPU: a lightning flash on the open sky (Ultra's `lightning`): its level (0: none) and the strike's direction */
+  setLightningFlash?(level: number, toward: THREE.Vector3 | null): void;
+  /** WebGPU, the loading warm-up: `draw` (a frame through the chain) with every switched-off stage drawing once */
+  warmStages?(draw: () => void): void;
+  /** WebGPU: whether Ultra's volumetric scattering draws now (the rain's headlight cones step aside for it) */
+  readonly volumetricActive?: boolean;
+  /** WebGPU: something on screen mirrors the world (a wet road, the circuit's water), for Ultra's wet reflections */
+  setReflective?(on: boolean): void;
+  /** Whether the main chain's scene is multisampled now, where the chain can say (WebGPU: not while TRAA runs) */
+  readonly multisampled?: boolean;
+  /**
    * A pass that reads the scene's own buffer right after the scene render, ahead of the clouds and haze (the copy of
    * the frame the water on the glass refracts)
    */
@@ -242,7 +405,7 @@ export interface PostFx {
    * Puts the physical sky's clouds (and High desktop aerial perspective) into the chain, once; later calls are no-ops.
    * `createView` gives each side screen its own clouds.
    */
-  setClouds(sky: PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }): void;
+  setClouds(sky: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | NodePhysicalSky): void;
   /**
    * Zero-pass FidelityFX RCAS sharpening strength (0 = off / skipped, up to 1). Automatically enabled when rendering
    * below native devicePixelRatio (Low on HiDPI, Medium on 2x/3x phones, or adaptive step-down).
@@ -258,7 +421,30 @@ export interface PostFx {
    * shadow-preserving contrast so dark asphalt/kerbs are not crushed to pure black).
    */
   setNightShare(share: number): void;
+  /**
+   * The colour grade's LUT (grade-lut.ts: the weather's, the time's and the circuit's look), read in the display grade
+   * after the contrast and saturation; mix 0 skips the lookup (today's look)
+   */
+  setGradeLut(texture: THREE.Data3DTexture, mix: number): void;
+  /**
+   * The player's camera effects at speed (camera-feel.ts), each 0..1: the corners' darkening and the radial blur's
+   * length. Drawn in passes that run anyway; at 0 they skip their work. `armed`: the player has either turned up (the
+   * WebGPU chain builds its stage for them only then, so the graph is as before while both are off)
+   */
+  setSpeedFx?(vignette: number, radialBlur: number, armed: boolean): void;
   dispose(): void;
+}
+
+/**
+ * Ultra's temporal resolve (WebGPU TAAU) blends jittered frames, which softens the image a native MSAA frame keeps
+ * sharp (the boards' lettering, the grid boxes, the fences): RCAS takes at least `floor` there, Native included, and
+ * `extra` more on top of the upscaling's own amount. `?taasharp=<floor>,<extra>` overrides it for tuning
+ */
+const TAA_SHARPEN = { floor: 0.35, extra: 0.2, max: 0.75 } as const;
+
+function taaSharpen(): { floor: number; extra: number } {
+  const tuned = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("taasharp")?.split(",").map(Number) : undefined;
+  return tuned?.length === 2 && tuned.every(Number.isFinite) ? { floor: tuned[0], extra: tuned[1] } : TAA_SHARPEN;
 }
 
 /** Auto-scaled RCAS sharpening strength from `effectivePixelRatio / nativeDpr` (0 at native >= 98%, up to 0.55) */
@@ -272,40 +458,105 @@ export function rcasSharpnessForRatio(effectiveRatio: number): number {
  * (adaptive-quality.ts). Cheap to call again; the caller re-sizes the composer afterwards.
  */
 export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: PostFx, env: GoldenHourEnvironment, plan: RenderPlan): void {
-  const { quality, renderScale } = plan;
-  // The automatic quality's Lowest resolution bounds `renderScale`, the multiplier on this cap (adaptive-quality.ts)
-  const dprCap = pixelRatioCap(plan);
+  const { quality } = plan;
   const nativeDpr = typeof window !== "undefined" ? Math.max(1, window.devicePixelRatio || 1) : 1;
-  // Three 4K screens at 150 % would ask for a canvas wider than the GPU draws (16384 px on most): held to what it can
-  const pixelRatio = Math.min(
-    Math.max(0.35, Math.min(nativeDpr, dprCap) * renderScale),
-    maxCanvasPixelRatio(renderer)
-  );
+  // The pixels drawn per CSS pixel: the preset's cap (the automatic quality's Lowest resolution bounds `renderScale`,
+  // the multiplier on it; adaptive-quality.ts). Below the cap, an upscaler (WebGPU Ultra's TAAU, WebGL's EASU) draws
+  // them into a canvas at the cap and fills it in; without one the canvas itself is smaller and the browser stretches
+  // it. Three 4K screens at 150 % would ask for a canvas wider than the GPU draws (16384 px on most): held to what it can
+  const sizes = renderSizes(plan, nativeDpr, maxCanvasPixelRatio(renderer), postFx.upscaler ?? null, { touch: mobileClassGpu() });
   // A headset fixes the size while it presents (three puts the page's back when it ends, and the drive applies the
   // graphics again then)
-  if (!renderer.xr.isPresenting) renderer.setPixelRatio(pixelRatio);
+  if (!renderer.xr.isPresenting) renderer.setPixelRatio(sizes.canvasRatio);
+  // (each post chain sets POINT_SCALE to the share it really draws at: point-scale.ts)
+  postFx.setRenderScale?.(sizes.internalScale);
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
-  env.sunLight.castShadow = quality !== "low";
+  env.sunLight.castShadow = quality !== "low" && plan.shadows !== "off";
   // Half the texels per side: three resizes the shadow map in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
+  env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
+  env.setLongShadows(Boolean(plan.cascades));
+  // (the shadows' half rung leaves them off)
+  env.setNearShadows(Boolean(plan.nearShadows) && plan.shadows !== "half", shadowSize);
+  env.setUltraSky({
+    moonlight: Boolean(plan.moonlight),
+    lightning: Boolean(plan.lightning),
+  });
   postFx.setQuality(quality, plan.msaa, plan.bloom);
-  const autoSharp = rcasSharpnessForRatio(pixelRatio / nativeDpr);
-  const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? 0 : autoSharp;
+  postFx.setAo?.(Boolean(plan.ao), quality === "high");
+  postFx.setUltra?.({
+    traa: Boolean(plan.traa),
+    exposure: Boolean(plan.exposure),
+    lens: Boolean(plan.lens),
+    ssr: Boolean(plan.ssr),
+    splashes: Boolean(plan.splashes),
+    fog: Boolean(plan.fog),
+    dof: Boolean(plan.dof),
+    blur: Boolean(plan.blur),
+    contact: Boolean(plan.contact),
+    aberration: Boolean(plan.aberration),
+    outline: Boolean(plan.outline),
+    dither: Boolean(plan.dither),
+    grade: Boolean(plan.grade),
+    oit: Boolean(plan.oit),
+    volumetric: Boolean(plan.volumetric),
+    sunrays: Boolean(plan.sunrays),
+    lightning: Boolean(plan.lightning),
+    ssgi: Boolean(plan.ssgi),
+    sheen: Boolean(plan.sheen),
+    occlusion: Boolean(plan.occlusion),
+  });
+  // Cut-out edges resolve through the MSAA samples where there are some (TRAA has none)
+  // (and the sparse ones, fences and nets, are hashed where Ultra's temporal resolve averages them: alpha-coverage.ts)
+  setAlphaToCoverage(
+    postFx.multisampled ?? POST_LOOK.postSamples(quality, plan.msaa, mobileClassGpu()) > 0,
+    Boolean(plan.traa) && postFx.upscaler === "temporal"
+  );
+  let autoSharp = rcasSharpnessForRatio(sizes.effectiveRatio / nativeDpr);
+  const temporal = Boolean(plan.traa) && postFx.upscaler === "temporal";
+  if (temporal) {
+    const taa = taaSharpen();
+    autoSharp = THREE.MathUtils.clamp(Math.max(taa.floor, autoSharp + taa.extra), 0, TAA_SHARPEN.max);
+  }
+  // Sharpen off (the desktop default) drops the extra sharpening, not the amount the temporal resolve needs to undo
+  // its own softening: at 0 Ultra's image was softer than High's MSAA frame
+  const sharpness = plan.sharpen === true ? Math.max(0.4, autoSharp) : plan.sharpen === false ? (temporal ? autoSharp : 0) : autoSharp;
   postFx.setSharpness(sharpness);
   env.setQuality(quality, plan.bloom);
   if (env.physicalSky) postFx.setClouds(env.physicalSky);
   // Scenery & asphalt aggregate noise/bump off on Low (baked shading & rubber line stay); fewer instanced trees below High
   setAsphaltQuality(quality);
+  setCarSurfaceQuality(quality);
   setSceneryQuality(quality);
   setSceneryDensity(quality);
 }
 
+/**
+ * WebGL: the largest drawing buffer and viewport side, read once per context. Each getParameter waits for the GPU
+ * process to catch up, and the graphics were applied mid-load with it busy building pipelines (0.45 s in one task on a
+ * first visit)
+ */
+const glMaxDim = new WeakMap<object, number>();
+
 /** The largest pixel ratio at which the canvas still fits the GPU's largest drawing buffer and viewport */
 function maxCanvasPixelRatio(renderer: THREE.WebGLRenderer): number {
-  const gl = renderer.getContext();
-  const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
-  const maxDim = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+  let maxDim: number;
+  if (isWebGPURenderer(renderer)) {
+    // A WebGPU canvas is a texture: the device's largest 2D texture bounds it
+    const backend = (renderer as unknown as { backend: { device?: GPUDevice } }).backend;
+    maxDim = backend.device?.limits.maxTextureDimension2D ?? 8192;
+  } else {
+    const gl = renderer.getContext();
+    let known = glMaxDim.get(gl);
+    if (known === undefined) {
+      const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+      known = Math.min(Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 16384, dims?.[0] ?? 16384, dims?.[1] ?? 16384);
+      glMaxDim.set(gl, known);
+    }
+    maxDim = known;
+  }
   const el = renderer.domElement;
   const w = el.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);
   const h = el.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 0);
@@ -325,6 +576,9 @@ export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.shadowMap.enabled = true;
   // PCFSoftShadowMap was removed in three r186; PCF + shadow.radius replaces it.
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  installSoftSunShadows();
+  // Roughness widened by how fast the shading normal turns across a pixel: no sparkle on bumped, rippled surfaces
+  installSpecularAa();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 }
 
@@ -341,6 +595,12 @@ function configureSkyUniforms(sky: Sky, showSunDisc: boolean): void {
   u.cloudCoverage.value = 0;
   u.showSunDisc.value = showSunDisc ? 1 : 0;
   (u.sunPosition.value as THREE.Vector3).copy(sunDirectionUnit());
+  // The WebGPU sky (webgpu/sky.ts) has the additions below built in, as uniforms of its own
+  if ((sky as { isNodeSky?: boolean }).isNodeSky) {
+    u.skyRadianceScale.value = SKY_RADIANCE_SCALE;
+    sky.material.fog = false;
+    return;
+  }
   u.skyRadianceScale = { value: SKY_RADIANCE_SCALE };
   // The Sky shader writes HDR values directly; it must not also get scene fog.
   sky.material.fog = false;
@@ -436,6 +696,13 @@ const FILL_INTENSITY_KEYS: readonly Key[] = [[-18, 0.22], [-8, 0.20], [-3, 0.15]
 const FOG_COLOR_KEYS: readonly Key[] = [[-18, 0x0b1224], [-8, 0x1a2138], [-3, 0x5e5468], [4, 0xd49c7c], [14, FOG_COLOR], [35, 0xd8dade], [70, 0xc8d4e2]];
 const ENV_INTENSITY_KEYS: readonly Key[] = [[-18, 0.36], [-8, 0.36], [-3, 0.42], [4, 0.7], [14, 1], [70, 1.1]];
 const EXPOSURE_KEYS: readonly Key[] = [[-18, 1.85], [-8, 1.72], [-3, 1.55], [4, 1.32], [14, EXPOSURE], [35, 1.08], [70, 1.05]];
+const SKY_FILL_KEYS: readonly Key[] = SKY_FILL.colorKeys.map(([e, c]) => [e, c] as Key);
+/** `c` scaled to `ref`'s luminance (linear), keeping its hue */
+function matchLuminance(c: THREE.Color, ref: THREE.Color): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const target = 0.2126 * ref.r + 0.7152 * ref.g + 0.0722 * ref.b;
+  return l > 1e-6 ? c.multiplyScalar(target / l) : c.copy(ref);
+}
 const NIGHT_FILL_SKY = 0x263a62;
 /** Fill added on a fully overcast night */
 const NIGHT_OVERCAST_FILL = 0.18;
@@ -540,16 +807,81 @@ interface GroundLight {
   intensity: number;
 }
 
+/**
+ * The classic sky and the environment bake's GPU parts on WebGPU (webgpu/sky.ts, from the session's WebGPU kit): the
+ * sky as a node material with the same uniforms (`material.uniforms`), and three/webgpu's PMREM generator and cube target
+ */
+export interface NodeSkyKit {
+  createSky(look: NodeSkyLook): Sky;
+  createPmrem(renderer: THREE.WebGLRenderer): THREE.PMREMGenerator;
+  createCubeTarget(size: number): THREE.WebGLCubeRenderTarget;
+}
+
+/** What the WebGPU sky shares with the GLSL patch, handed over so the WebGPU chunk imports nothing from here */
+export interface NodeSkyLook {
+  sunDiscMax: number;
+  nightHorizon: readonly number[];
+  nightZenith: readonly number[];
+}
+/** Ultra's sky extras (adaptive-quality.ts RenderPlan): all off below Ultra and on WebGL */
+export interface UltraSky {
+  moonlight: boolean;
+  /** Lightning flashes lighting the clouds from inside in a storm (webgpu/physical-sky.ts) */
+  lightning?: boolean;
+}
+
+/** A lightning flash in the clouds (world position, metres; 0..1 level), or null for none */
+export interface SkyLightning {
+  position: THREE.Vector3;
+  level: number;
+}
+
+/** What the environment drives on either renderer's physical sky: PhysicalSky on WebGL, NodePhysicalSky on WebGPU */
+export interface PhysicalSkyBase {
+  /** The visible sky (its `showSunDisc` uniform is the probe's switch) and the bake's, sun-less */
+  readonly mesh: THREE.Object3D & { material: { uniforms: Record<string, { value: unknown }> } };
+  readonly bakeMesh: THREE.Object3D;
+  /** Its lookup tables are ready */
+  readonly ready: boolean;
+  /** Its lookup tables are ready and the preset is not Low */
+  readonly showing: boolean;
+  readonly cloudsActive: boolean;
+  readonly aerialActive: boolean;
+  /** The cloud types on show now, lowest first */
+  readonly cloudTypes: string[];
+  setSeed(seed: number): void;
+  setConditions(c: PhysicalSkyConditions): void;
+  setQuality(quality: SkyQuality, aerialAllowed?: boolean): void;
+  /** Ultra's sky extras (WebGPU only) */
+  setUltraSky?(extras: UltraSky): void;
+  /** Ultra's lightning lighting the clouds (WebGPU only, with UltraSky `lightning`) */
+  setLightning?(flash: SkyLightning | null): void;
+  /** The clouds' base height (m above the scene's origin), where a bolt leaves them; null without clouds */
+  readonly cloudBaseM?: number | null;
+  dispose(): void;
+}
+
+/** The physical sky on WebGPU (webgpu/physical-sky.ts, from the session's WebGPU kit) */
+export interface NodePhysicalSky extends PhysicalSkyBase {
+  readonly isNodePhysicalSky: true;
+  /** The post chain's stage for its clouds and haze now (null: neither shows); a new one whenever that changes */
+  readonly hdrStage: HdrStage | null;
+  /** Advances the clouds' clock, once per frame before it renders */
+  tick(dtSeconds: number): void;
+}
+
+const NODE_SKY_LOOK: NodeSkyLook = { sunDiscMax: SUN_DISC_MAX_RADIANCE, nightHorizon: NIGHT_SKY_HORIZON, nightZenith: NIGHT_SKY_ZENITH };
+
 class SkyBaker {
   private readonly scene = new THREE.Scene();
-  private readonly sky = new Sky();
+  private readonly sky: Sky;
   private readonly ground: THREE.Mesh<THREE.CircleGeometry, THREE.MeshLambertMaterial>;
   private readonly groundSun = new THREE.DirectionalLight();
   private readonly groundFill = new THREE.HemisphereLight();
   private pmrem: THREE.PMREMGenerator | null;
   /** The bake scene filmed from the origin, as PMREMGenerator.fromScene would (same size, near and far) */
-  private readonly cubeTarget = new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
-  private readonly cubeCamera = new THREE.CubeCamera(0.1, 1000, this.cubeTarget);
+  private readonly cubeTarget: THREE.WebGLCubeRenderTarget;
+  private readonly cubeCamera: THREE.CubeCamera;
   /** The environment map: one target, filtered again in place by every bake */
   private target: THREE.WebGLCubeRenderTarget | null = null;
   private readonly clearColor = new THREE.Color();
@@ -557,7 +889,10 @@ class SkyBaker {
   /** The physical sky's sun-less quad, baked in place of the classic sky while it shows */
   private physicalSky: THREE.Object3D | null = null;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, nodeSky?: NodeSkyKit) {
+    this.sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
+    this.cubeTarget = nodeSky?.createCubeTarget(ENV_SIZE) ?? new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.cubeCamera = new THREE.CubeCamera(0.1, 1000, this.cubeTarget);
     this.sky.scale.setScalar(1000);
     configureSkyUniforms(this.sky, false);
     this.scene.add(this.sky);
@@ -566,9 +901,15 @@ class SkyBaker {
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -1.5;
     this.scene.add(this.ground, this.groundSun, this.groundFill);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-    // A non-finite texel of the filmed sky would turn the whole environment map NaN (finite-guard.ts)
-    guardPmremSource(this.pmrem);
+    // A non-finite texel of the filmed sky would turn the whole environment map NaN (finite-guard.ts; the WebGPU sky
+    // guards its own output)
+    if (nodeSky) this.pmrem = nodeSky.createPmrem(renderer);
+    else {
+      this.pmrem = new THREE.PMREMGenerator(renderer);
+      guardPmremSource(this.pmrem);
+      // Its GGX loop kept a loop on Direct3D (pmrem-loops.ts): unrolled, the bake's compile held the session's build
+      loopPmremGgx(this.pmrem);
+    }
   }
 
   setPhysicalSky(quad: THREE.Object3D): void {
@@ -641,33 +982,50 @@ export function createGoldenHourEnvironment(
   /**
    * `physicalSky`: allow the physically based sky on Medium and High (default false: the classic sky everywhere).
    * `deferPhysicalSky`: build it only after startPhysicalSky()
+   * `bare`: the bare scene (webgpu-renderer.ts): no sky dome and no baked environment map, a plain sky-blue background;
+   * the lights, fog and cascaded sun shadows as usual. Runs on WebGPURenderer, whose node materials can't take the
+   * dome's shader or the WebGL PMREM bake
    */
-  options: { physicalSky?: boolean; deferPhysicalSky?: boolean } = {}
+  options: {
+    physicalSky?: boolean;
+    deferPhysicalSky?: boolean;
+    bare?: boolean;
+    nodeSky?: NodeSkyKit;
+    /** Builds the physical sky on WebGPU (null: it can't run on this renderer, the classic sky stays) */
+    nodePhysicalSky?: (renderer: THREE.WebGLRenderer, onReady: () => void, look: NodeSkyLook) => NodePhysicalSky | null;
+  } = {}
 ): GoldenHourEnvironment {
+  const bare = options.bare === true;
+  /** `nodeSky`: the classic sky and its environment bake on WebGPU; `nodePhysicalSky` its physical sky */
+  const nodeSky = bare ? undefined : options.nodeSky;
   const sunDirection = sunDirectionUnit();
 
   // Scratch vector, reused every frame so update() does not allocate.
   const scratch = new THREE.Vector3();
 
   // --- Sky (visible dome) ---------------------------------------------------
-  const sky = new Sky();
+  const sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
   sky.scale.setScalar(SKY_SCALE);
   sky.frustumCulled = false;
   // Drawn after opaque geometry so early-Z rejects sky pixels hidden by the car/track.
   sky.renderOrder = 1000;
   configureSkyUniforms(sky, true);
-  scene.add(sky);
+  if (!bare) scene.add(sky);
 
   // The physical sky (Medium / High) is built the first time it is needed and takes over from the classic sky once its
   // lookup tables are computed (a fraction of a second); until then, on Low and if that fails, the classic sky shows
-  let physicalSky: PhysicalSky | null = null;
+  let physicalSky: PhysicalSky | NodePhysicalSky | null = null;
+  /** The renderer can't run the physical sky (WebGPU's on three's WebGL2 backend): the classic sky stays */
+  let physicalSkyUnavailable = false;
+  /** The physical sky's tables were ready when the sky was last chosen (physicalSkyReady's bake has run) */
+  let physicalSkyTookOver = false;
 
   // --- Environment map (PMREM, re-baked only when the sky changes visibly) ---
-  const baker = new SkyBaker(renderer);
+  const baker = bare ? null : new SkyBaker(renderer, nodeSky);
   const skyLook = skyLookFor(GOLDEN_HOUR_SKY, {} as SkyLook);
   const skySunDir = sunDirection.clone();
   // The first bake, before the scene's lights exist: their starting values. Later bakes refresh this same texture
-  const envMap = baker.bake(
+  const envMap = baker?.bake(
     skySunDir,
     sunDirection,
     skyLook,
@@ -677,9 +1035,9 @@ export function createGoldenHourEnvironment(
   let baked: SkyConditions = { ...GOLDEN_HOUR_SKY };
   let lastBakeMs = -Infinity;
   let pendingBake = false;
-  scene.environment = envMap;
+  scene.environment = envMap ?? null;
   scene.environmentIntensity = 1.0;
-  scene.background = null;
+  scene.background = bare ? new THREE.Color(0x9db7d3) : null;
 
   const fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
   scene.fog = fog;
@@ -704,10 +1062,13 @@ export function createGoldenHourEnvironment(
   sunLight.shadow.camera.layers.enable(DRIVER_HEAD_LAYER);
   // Shadow-only stand-ins (the middle-distance trees cast with lighter crowns)
   sunLight.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
+  // WebGPU draws each cascade with its own camera and that camera's layers (WebGL takes the shadow camera's): the same
+  // layers on both, or the helmet and the trees' shadow stand-ins cast nothing there
+  for (let i = 0; i < sunLight.shadow.getViewportCount(); i++) sunLight.shadow.getCamera(i).layers.mask = sunLight.shadow.camera.layers.mask;
 
   sunLight.shadow.bias = -0.0004;
   sunLight.shadow.normalBias = 0.04;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.radius = PCF_SHADOW_RADIUS;
 
   sunLight.position.copy(sunDirection).multiplyScalar(SUN_DISTANCE_M);
   scene.add(sunLight);
@@ -716,12 +1077,14 @@ export function createGoldenHourEnvironment(
   let current: SkyConditions = { ...GOLDEN_HOUR_SKY };
   let floodlit: Readonly<FloodlitNightLook> | null = null;
   const tint = new THREE.Color();
+  const skyTint = new THREE.Color();
+  const skyFill = lightingOn("skyfill");
   let cloudSeed = 1;
   /** Where the classic sky's drifting clouds start (s on its cloud clock), from the cloud seed */
   let classicCloudClockS = 0;
 
   const rebake = () => {
-    baker.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
+    baker?.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
     baked = { ...current };
     lastBakeMs = performance.now();
     pendingBake = false;
@@ -735,12 +1098,50 @@ export function createGoldenHourEnvironment(
   /** Shows whichever sky the preset and the physical sky's readiness call for, and re-bakes the environment from it */
   const applySkyChoice = () => {
     if (disposed) return;
+    if (physicalSky?.ready) physicalSkyTookOver = true;
     sky.visible = !physicalSky?.showing;
     syncFogDensity();
     rebake();
   };
 
+  /**
+   * The physical sky's tables are ready: the environment is baked from it. WebGL with parallel compile: its quads'
+   * programs (the sun-less one the bake draws, and the view's, which the reflection probe's first turn draws) made by
+   * a dry bake and a dry draw first, and linked off the main thread; drawn straight away, each draw waited for its
+   * link in its own task
+   */
+  const physicalSkyReady = () => {
+    if (disposed) return;
+    const sky = physicalSky;
+    if (!baker || !sky || !hasParallelCompile(renderer)) {
+      applySkyChoice();
+      return;
+    }
+    // Drawn into a target as the bake, the probe and the composer draw it (no tone mapping, linear output)
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 1000);
+    void linkedAhead(
+      renderer,
+      () =>
+        compileDrawn(renderer, () => {
+          baker.bake(skySunDir, sunDirection, skyLook, sunLight, fillLight);
+          const prev = renderer.getRenderTarget();
+          renderer.setRenderTarget(target);
+          try {
+            renderer.render(sky.mesh, camera);
+          } finally {
+            renderer.setRenderTarget(prev);
+          }
+        }),
+      () => disposed
+    )
+      .then(applySkyChoice)
+      .finally(() => target.dispose());
+  };
+
   let physicalSkyHeld = options.deferPhysicalSky === true;
+  /** Ultra's sky extras, handed to the physical sky once it is made */
+  let ultraSky: UltraSky = { moonlight: false };
   let headsetSky = false;
   let qualityNow: "low" | "medium" | "high" = "high";
   let aerialAllowedNow = true;
@@ -748,11 +1149,16 @@ export function createGoldenHourEnvironment(
     if (disposed) return;
     qualityNow = quality;
     aerialAllowedNow = aerialAllowed;
-    if (!physicalSky && options.physicalSky && !physicalSkyHeld && quality !== "low") {
-      physicalSky = new PhysicalSky(renderer, applySkyChoice);
+    if (!physicalSky && options.physicalSky && !physicalSkyHeld && !physicalSkyUnavailable && quality !== "low") {
+      physicalSky = options.nodePhysicalSky ? options.nodePhysicalSky(renderer, applySkyChoice, NODE_SKY_LOOK) : new PhysicalSky(renderer, physicalSkyReady);
+      if (!physicalSky) {
+        physicalSkyUnavailable = true;
+        return;
+      }
       scene.add(physicalSky.mesh);
-      baker.setPhysicalSky(physicalSky.bakeMesh);
+      baker?.setPhysicalSky(physicalSky.bakeMesh);
       physicalSky.setSeed(cloudSeed);
+      (physicalSky as PhysicalSkyBase).setUltraSky?.(ultraSky);
       physicalSky.setConditions({
         sunDirection: skySunDir,
         cloud: current.cloud,
@@ -778,12 +1184,35 @@ export function createGoldenHourEnvironment(
     },
   };
 
+  // Ultra's long shadows: WebGPU's sun shadow has room for four cascades (webgpu/sun-cascades.ts), three's on WebGL two
+  let longShadows = false;
+  let nearShadows = false;
+  let baseShadowSize = SHADOW_MAP_SIZE;
+  let cascadesDrawn = "";
+  const applyCascades = () => {
+    const e = current.elevationDeg;
+    const long = longShadows && e > -1 && e < ULTRA_CASCADES.maxElevationDeg;
+    const count = long ? ULTRA_CASCADES.count : 2;
+    const cascaded = sunLight.shadow as unknown as { setCascades?(count: number, reachM: number, splitLambda: number): void };
+    // (WebGPU's cascaded shadow only: three's on WebGL keeps its own)
+    const near = nearShadows && !long && Boolean(cascaded.setCascades);
+    const key = `${count}${near ? "n" : ""}`;
+    if (key === cascadesDrawn) return;
+    cascadesDrawn = key;
+    if (long) cascaded.setCascades?.(ULTRA_CASCADES.count, ULTRA_CASCADES.reachM, ULTRA_CASCADES.splitLambda);
+    else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, near ? ULTRA_NEAR_SHADOWS.splitLambda : 0.5);
+    // (resized in place: no shader change)
+    const size = near ? ULTRA_NEAR_SHADOWS.mapSize : baseShadowSize;
+    sunLight.shadow.mapSize.set(size, size);
+  };
+
   const setConditions = (c: SkyConditions) => {
     if (disposed) return;
     const e = c.elevationDeg;
     const cloud = THREE.MathUtils.clamp(c.cloud, 0, 1);
     const rain = THREE.MathUtils.clamp(c.rain, 0, 1);
     current = { elevationDeg: e, azimuthDeg: c.azimuthDeg, cloud, rain, windVxMs: c.windVxMs, windVzMs: c.windVzMs };
+    applyCascades();
 
     const nightShare = nightShareOf(e);
     // Sun: the light never comes from below the horizon (shadows stay sane at dawn / dusk); between -2° and -6° it
@@ -815,6 +1244,16 @@ export function createGoldenHourEnvironment(
     fillLight.groundColor.setHex(FILL_GROUND).lerp(tint.setHex(WET_FILL_GROUND), rain).lerp(tint.setHex(NIGHT_FILL_GROUND), nightShare);
     // (an overcast night is lit from the whole sky by the glow under the clouds, the moon hidden behind them)
     fillLight.intensity = curve(FILL_INTENSITY_KEYS, e) * (1 + 1.1 * cloud) + NIGHT_OVERCAST_FILL * nightShare * cloud;
+    if (skyFill) {
+      // The clear sky's colour by day (lighting-look.ts SKY_FILL), at the fill's own luminance
+      const share = SKY_FILL.dayShare * THREE.MathUtils.smoothstep(e, SKY_FILL.fadeInDeg[0], SKY_FILL.fadeInDeg[1]) * (1 - cloud) * (1 - nightShare);
+      if (share > 0) {
+        matchLuminance(colorCurve(SKY_FILL_KEYS, e, skyTint), fillLight.color);
+        fillLight.color.lerp(skyTint, share);
+        matchLuminance(skyTint.setHex(SKY_FILL.groundColor), fillLight.groundColor);
+        fillLight.groundColor.lerp(skyTint, SKY_FILL.groundShare * share * (1 - rain));
+      }
+    }
 
     colorCurve(FOG_COLOR_KEYS, e, fog.color)
       .lerp(tint.setHex(OVERCAST_FOG), 0.8 * cloud * (1 - 0.9 * nightShare))
@@ -855,6 +1294,10 @@ export function createGoldenHourEnvironment(
     get physicalSky() {
       return physicalSky;
     },
+    get physicalSkyArriving() {
+      const failed = (physicalSky as { failed?: boolean } | null)?.failed === true;
+      return !disposed && physicalSky !== null && !failed && qualityNow !== "low" && !physicalSkyTookOver;
+    },
     probeSky: { material: { uniforms: { showSunDisc: sunDiscSwitch } } },
     fillLight,
 
@@ -874,6 +1317,28 @@ export function createGoldenHourEnvironment(
     },
 
     setConditions,
+    setUltraSky(extras: UltraSky): void {
+      ultraSky = { ...extras };
+      (physicalSky as PhysicalSkyBase | null)?.setUltraSky?.(ultraSky);
+    },
+    setLightning(flash: SkyLightning | null): void {
+      (physicalSky as PhysicalSkyBase | null)?.setLightning?.(flash);
+    },
+    get cloudBaseM(): number | null {
+      return (physicalSky as PhysicalSkyBase | null)?.cloudBaseM ?? null;
+    },
+    setLongShadows(on: boolean): void {
+      longShadows = on;
+      // the shadow may have been swapped for WebGPU's since the last call (webgpu/sun-cascades.ts)
+      cascadesDrawn = "";
+      applyCascades();
+    },
+    setNearShadows(on: boolean, baseSize: number): void {
+      nearShadows = on;
+      baseShadowSize = baseSize;
+      cascadesDrawn = "";
+      applyCascades();
+    },
     setFloodlitNight(look): void {
       if (disposed || look === floodlit) return;
       floodlit = look;
@@ -905,14 +1370,15 @@ export function createGoldenHourEnvironment(
       disposed = true;
 
       scene.remove(sky, fillLight, sunLight);
-      if (scene.environment === envMap) scene.environment = null;
+      if (envMap && scene.environment === envMap) scene.environment = null;
+      if (bare && scene.background instanceof THREE.Color) scene.background = null;
       if (scene.fog === fog) scene.fog = null;
 
       sky.geometry.dispose();
       sky.material.dispose();
       sunLight.shadow.dispose();
       // The environment map with it
-      baker.dispose();
+      baker?.dispose();
       physicalSky?.dispose();
     },
   };
@@ -934,19 +1400,22 @@ class RcasEffect extends Effect {
       "RcasEffect",
       /* glsl */ `
 uniform float uSharpness;
+// Non-finite by the exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's
+// fast maths
+bool lcRcasBad(const in vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))); }
 float lcRcasLuma(const in vec3 c) {
-  vec3 safe = (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : max(c, vec3(0.0));
+  vec3 safe = lcRcasBad(c) ? vec3(0.0) : max(c, vec3(0.0));
   float y = max(dot(safe, vec3(0.2126, 0.7152, 0.0722)), 0.0);
   return sqrt(y / (1.0 + y));
 }
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 curSafe = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
+  vec3 curSafe = lcRcasBad(inputColor.rgb) ? vec3(0.0) : max(inputColor.rgb, vec3(0.0));
   if (uSharpness <= 0.001) {
     outputColor = vec4(curSafe, inputColor.a);
     return;
   }
   vec3 rawSample = texture2D(inputBuffer, uv).rgb;
-  vec3 rawE = (any(isnan(rawSample)) || any(isinf(rawSample))) ? vec3(0.0) : max(rawSample, vec3(0.0));
+  vec3 rawE = lcRcasBad(rawSample) ? vec3(0.0) : max(rawSample, vec3(0.0));
   vec3 curE = curSafe;
   float rawY = dot(rawE, vec3(0.2126, 0.7152, 0.0722));
   if (rawY <= 1e-4) {
@@ -987,13 +1456,275 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }
 
 /**
+ * The upscale from the scene's resolution to the canvas's (Render resolution under 100 %, or the automatic quality's
+ * resolution steps): AMD FidelityFX Super Resolution 1's EASU (edge-adaptive spatial upsampling, MIT licence; ported
+ * from ffx_fsr1.h to GLSL, see CREDITS.md), then RCAS sharpening on its output. Where it runs, the terminal pass draws
+ * its graded image into `source` at the scene's resolution (its FXAA anti-aliases first, as EASU wants), and this pass
+ * fills the canvas from it: 12 taps round each canvas pixel, a Lanczos-like lobe stretched along the local edge
+ * (sharper across, longer along it), clamped to the 2x2 texels nearest so it never rings. In place of the browser's
+ * bilinear stretch of a smaller canvas. The RCAS reads the same neighbours as the terminal pass's (four bilinear taps
+ * one scene texel out) round the upscaled pixel, in the same gamma-2 space as the EASU.
+ */
+const EASU_GLSL = /* glsl */ `
+uniform sampler2D tSource;
+uniform vec2 uTexel;
+uniform float uSharpness;
+uniform float uBilinear;
+varying vec2 vUv;
+vec3 lcFetch(vec2 base, vec2 o) { return sqrt(max(texture2D(tSource, (base + o + 0.5) * uTexel).rgb, vec3(0.0))); }
+float lcLuma2(vec3 c) { return c.g + 0.5 * (c.r + c.b); }
+void lcEasuSet(inout vec2 dir, inout float len, float w, float lA, float lB, float lC, float lD, float lE) {
+  float lenX = max(abs(lD - lC), abs(lC - lB));
+  float dirX = lD - lB;
+  dir.x += dirX * w;
+  lenX = clamp(abs(dirX) / max(lenX, 1.0 / 32768.0), 0.0, 1.0);
+  len += lenX * lenX * w;
+  float lenY = max(abs(lE - lC), abs(lC - lA));
+  float dirY = lE - lA;
+  dir.y += dirY * w;
+  lenY = clamp(abs(dirY) / max(lenY, 1.0 / 32768.0), 0.0, 1.0);
+  len += lenY * lenY * w;
+}
+void lcEasuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len2, float lob, float clp, vec3 c) {
+  vec2 v = vec2(dot(off, dir), dot(off, vec2(-dir.y, dir.x))) * len2;
+  float d2 = min(dot(v, v), clp);
+  float wB = 0.4 * d2 - 1.0;
+  float wA = lob * d2 - 1.0;
+  wB *= wB;
+  wA *= wA;
+  wB = 1.5625 * wB - 0.5625;
+  float w = wB * wA;
+  aC += c * w;
+  aW += w;
+}
+void main() {
+  // The scene texel at or before this canvas pixel's centre, and where between texel centres it lies
+  vec2 pp = vUv / uTexel - 0.5;
+  vec2 fp = floor(pp);
+  pp -= fp;
+  //    b c
+  //  e f g h
+  //  i j k l
+  //    n o
+  vec3 bC = lcFetch(fp, vec2(0.0, -1.0)); vec3 cC = lcFetch(fp, vec2(1.0, -1.0));
+  vec3 eC = lcFetch(fp, vec2(-1.0, 0.0)); vec3 fC = lcFetch(fp, vec2(0.0, 0.0));
+  vec3 gC = lcFetch(fp, vec2(1.0, 0.0)); vec3 hC = lcFetch(fp, vec2(2.0, 0.0));
+  vec3 iC = lcFetch(fp, vec2(-1.0, 1.0)); vec3 jC = lcFetch(fp, vec2(0.0, 1.0));
+  vec3 kC = lcFetch(fp, vec2(1.0, 1.0)); vec3 lC = lcFetch(fp, vec2(2.0, 1.0));
+  vec3 nC = lcFetch(fp, vec2(0.0, 2.0)); vec3 oC = lcFetch(fp, vec2(1.0, 2.0));
+  float bL = lcLuma2(bC), cL = lcLuma2(cC), eL = lcLuma2(eC), fL = lcLuma2(fC), gL = lcLuma2(gC), hL = lcLuma2(hC);
+  float iL = lcLuma2(iC), jL = lcLuma2(jC), kL = lcLuma2(kC), lL = lcLuma2(lC), nL = lcLuma2(nC), oL = lcLuma2(oC);
+  // The edge's direction and how much of an edge it is, bilinearly from the four nearest texels' gradients
+  vec2 dir = vec2(0.0);
+  float len = 0.0;
+  lcEasuSet(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+  lcEasuSet(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+  lcEasuSet(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+  lcEasuSet(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+  float dirR = dot(dir, dir);
+  bool zro = dirR < 1.0 / 32768.0;
+  dir = zro ? vec2(1.0, 0.0) : dir * inversesqrt(dirR);
+  len = len * 0.5;
+  len *= len;
+  float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+  vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+  float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+  float clp = 1.0 / lob;
+  vec3 mn4 = min(min(fC, gC), min(jC, kC));
+  vec3 mx4 = max(max(fC, gC), max(jC, kC));
+  vec3 aC = vec3(0.0);
+  float aW = 0.0;
+  lcEasuTap(aC, aW, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, bC);
+  lcEasuTap(aC, aW, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, cC);
+  lcEasuTap(aC, aW, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, iC);
+  lcEasuTap(aC, aW, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, jC);
+  lcEasuTap(aC, aW, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, fC);
+  lcEasuTap(aC, aW, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, eC);
+  lcEasuTap(aC, aW, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, kC);
+  lcEasuTap(aC, aW, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, lC);
+  lcEasuTap(aC, aW, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, hC);
+  lcEasuTap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, gC);
+  lcEasuTap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, oC);
+  lcEasuTap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, nC);
+  vec3 c = min(mx4, max(mn4, aC / max(aW, 1e-5)));
+  // \`?easu=bilinear\`: the browser's stretch in its place (same-spot A/B)
+  if (uBilinear > 0.5) c = sqrt(max(texture2D(tSource, vUv).rgb, vec3(0.0)));
+  if (uSharpness > 0.001) {
+    // RCAS on the upscaled pixel: its luma against the scene's four neighbours a texel out, a negative lobe limited
+    // so it never clips (the terminal pass's RCAS, in gamma-2 space)
+    float lE = lcLuma2(c) * 0.5;
+    float lN = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(0.0, -uTexel.y)).rgb, vec3(0.0)))) * 0.5;
+    float lS = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(0.0, uTexel.y)).rgb, vec3(0.0)))) * 0.5;
+    float lW = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(-uTexel.x, 0.0)).rgb, vec3(0.0)))) * 0.5;
+    float lR = lcLuma2(sqrt(max(texture2D(tSource, vUv + vec2(uTexel.x, 0.0)).rgb, vec3(0.0)))) * 0.5;
+    float mnL = min(lE, min(min(lN, lS), min(lW, lR)));
+    float mxL = max(lE, max(max(lN, lS), max(lW, lR)));
+    float amp = sqrt(clamp(min(mnL, 1.0 - mxL) / max(mxL, 1e-4), 0.0, 1.0));
+    float w = amp * mix(0.0, -0.20, uSharpness);
+    float sharpL = clamp((lE + w * (lN + lS + lW + lR)) / (1.0 + 4.0 * w), 0.0, 1.0);
+    c *= clamp(sharpL / max(lE, 1e-4), 0.65, 1.5);
+  }
+  gl_FragColor = vec4(c * c, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * 1: the upscale pass samples bilinearly in place of EASU (`?easu=bilinear`, or `window.__lcEasuBilinear.value` under
+ * `?profile`): the browser's stretch, for same-spot A/B pictures
+ */
+const EASU_BILINEAR = new THREE.Uniform(0);
+if (typeof window !== "undefined") {
+  const q = new URLSearchParams(window.location.search);
+  EASU_BILINEAR.value = q.get("easu") === "bilinear" ? 1 : 0;
+  if (q.has("profile")) (window as unknown as { __lcEasuBilinear?: unknown }).__lcEasuBilinear = EASU_BILINEAR;
+}
+
+/** The scale the loading warm-up draws one frame at (warmUpscale): any share under 1 builds the same programs */
+const UPSCALE_WARM_SCALE = 0.85;
+
+class UpscalePass extends Pass {
+  /** The terminal pass's graded image, at the scene's resolution (sRGB 8-bit: the hardware decodes it to linear) */
+  readonly source = new THREE.WebGLRenderTarget(1, 1, {
+    depthBuffer: false,
+    type: THREE.UnsignedByteType,
+    colorSpace: THREE.SRGBColorSpace,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  private readonly material: THREE.ShaderMaterial;
+
+  constructor() {
+    super("UpscalePass");
+    this.needsSwap = false;
+    this.material = new THREE.ShaderMaterial({
+      name: "LcEasuRcas",
+      uniforms: {
+        tSource: new THREE.Uniform(this.source.texture),
+        uTexel: new THREE.Uniform(new THREE.Vector2(1, 1)),
+        uSharpness: new THREE.Uniform(0),
+        uBilinear: EASU_BILINEAR,
+      },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+      fragmentShader: EASU_GLSL,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+    });
+    this.fullscreenMaterial = this.material;
+  }
+
+  setSharpness(amount: number): void {
+    this.material.uniforms.uSharpness.value = amount;
+  }
+
+  override setSize(width: number, height: number): void {
+    this.source.setSize(width, height);
+    (this.material.uniforms.uTexel.value as THREE.Vector2).set(1 / width, 1 / height);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, _inputBuffer: THREE.WebGLRenderTarget | null, outputBuffer: THREE.WebGLRenderTarget | null): void {
+    renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  override dispose(): void {
+    this.source.dispose();
+    super.dispose();
+  }
+}
+
+/**
+ * The radial blur at speed (camera-feel.ts) at 100 %: the streak's length as a share of the way to the middle of the
+ * picture, how far out it starts (0 middle, 1 corners) and its taps. Shared with the WebGPU chain (POST_LOOK)
+ */
+const RADIAL_BLUR = { maxUv: 0.14, inner: 0.3, taps: 10 } as const;
+/** The speed vignette at 100 %: where the darkening starts (0 middle, 1 corners) and how dark the corners get */
+const SPEED_VIGNETTE = { inner: 0.35, depth: 0.6 } as const;
+
+/**
+ * FXAA on the scene's linear HDR image, merged as the first effect into the terminal EffectPass where the scene buffer
+ * has no MSAA (Low, touch screens): no pass, buffer or full-screen write of its own. postprocessing's FXAA expects a
+ * display-referred image, so two things change: edges are found on a compressed luma (the RCAS one, sqrt(y/(1+y)),
+ * close to how bright the tone mapping shows them) so dark edges under trees and in shadow are caught, and the final blend mixes
+ * the two texels across the edge in a compressed space (x/(1+y), undone after) rather than one bilinear tap in linear
+ * HDR, where a sky texel would outweigh a pole and the edge would stay stepped after tone mapping. A uniform turns it
+ * on and off, so a change of quality never recompiles the pass.
+ */
+class HdrFxaaEffect extends FXAAEffect {
+  constructor(on: boolean) {
+    super();
+    this.uniforms.set("uAaOn", new THREE.Uniform(on ? 1 : 0));
+    this.uniforms.set("uRadialBlur", new THREE.Uniform(0));
+    const src = this.getFragmentShader();
+    const lumaCalls = src.split("luminance(").length - 1;
+    if (lumaCalls === 0) console.warn("[fxaa] postprocessing's FXAA shader changed: luma not replaced");
+    const helpers = /* glsl */ `
+uniform float uAaOn;
+uniform float uRadialBlur;
+// The radial blur at speed (camera-feel.ts): taps from the pixel toward the middle of the picture, none in the middle
+// and longest in the corners. Returns false where the streak is under a pixel (that pixel is anti-aliased as before)
+bool lcRadialBlur(const in vec2 uv, out vec4 outColor) {
+  vec2 d = uv - 0.5;
+  float aspect = texelSize.y / texelSize.x;
+  float r = length(d * vec2(aspect, 1.0)) / (0.5 * length(vec2(aspect, 1.0)));
+  float len = uRadialBlur * ${RADIAL_BLUR.maxUv.toFixed(4)} * smoothstep(${RADIAL_BLUR.inner.toFixed(2)}, 1.0, r);
+  if (len * length(d) / max(texelSize.x, texelSize.y) < 0.75) return false;
+  // The taps start at a per-pixel offset (interleaved gradient noise), so a long streak reads as grain, not copies
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < ${RADIAL_BLUR.taps}; i++) {
+    acc += texture2D(inputBuffer, uv - d * (len * (float(i) + jitter) / ${RADIAL_BLUR.taps.toFixed(1)})).rgb;
+  }
+  outColor = vec4(acc / ${RADIAL_BLUR.taps.toFixed(1)}, 1.0);
+  return true;
+}
+float lcAaY(const in vec3 c) { return max(dot(max(c, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)), 0.0); }
+float lcAaLuma(const in vec3 c) { float y = lcAaY(c); return sqrt(y / (1.0 + y)); }
+vec3 lcAaCompress(const in vec3 c) { vec3 x = max(c, vec3(0.0)); return x / (1.0 + lcAaY(x)); }
+vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
+`;
+    this.setFragmentShader(
+      helpers +
+        patchShader(
+          src.split("luminance(").join("lcAaLuma("),
+          [
+            [
+              "return texture2D(inputBuffer,finalUv);",
+              "vec2 lcStep=isHorizontal?vec2(0.0,stepLength):vec2(stepLength,0.0);" +
+                "vec3 lcA=lcAaCompress(texture2D(inputBuffer,uv).rgb);" +
+                "vec3 lcB=lcAaCompress(texture2D(inputBuffer,uv+lcStep).rgb);" +
+                "return vec4(lcAaExpand(mix(lcA,lcB,finalOffset)),inputColor.a);",
+            ],
+            [
+              "outputColor=fxaa(inputColor,uv);",
+              "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor.a=inputColor.a;return;}" +
+                "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
+            ],
+          ],
+          "hdr fxaa"
+        )
+    );
+  }
+
+  setOn(on: boolean): void {
+    (this.uniforms.get("uAaOn") as THREE.Uniform<number>).value = on ? 1 : 0;
+  }
+
+  /** The radial blur at speed, 0..1 (0: none, the pass as before) */
+  setRadialBlur(amount: number): void {
+    (this.uniforms.get("uRadialBlur") as THREE.Uniform<number>).value = amount;
+  }
+}
+
+/**
  * Contrast about mid-grey and saturation about luma, on the tone-mapped image; alpha forced opaque. Then the off-track
  * edge glow, when on: the HUD's colour fading in from 62 % of the way to the corners to 32 % at them, on an ellipse
  * the screen's shape. Drawn here, it costs a few instructions in a pass that runs anyway, where a full-screen page
  * layer over the canvas, animated every frame, gave the browser the whole screen to composite again each frame.
  */
 class DisplayGradeEffect extends Effect {
-  constructor(contrast: number, saturation: number) {
+  constructor(contrast: number, saturation: number, lut: { texture: THREE.Data3DTexture; mix: number }) {
     super(
       "DisplayGradeEffect",
       /* glsl */ `
@@ -1001,10 +1732,16 @@ uniform float uContrast;
 uniform float uSaturation;
 uniform float uEdgeGlow;
 uniform vec3 uEdgeColor;
+uniform highp sampler3D uGradeLut;
+uniform float uGradeLutMix;
+uniform float uSpeedVignette;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks)
-  vec3 safeIn = (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
-  if (abs(uContrast) < 1e-4 && abs(uSaturation) < 1e-4 && uEdgeGlow <= 0.0) {
+  // Reject non-finite HDR samples before gamma/grade (clamp(NaN) is undefined in GLSL and draws black blocks), by the
+  // exponent bits (finite-guard.ts): isnan/isinf make ANGLE compile the whole merged pass without Metal's fast maths
+  vec3 safeIn = any(equal(floatBitsToUint(inputColor.rgb) & 0x7f800000u, uvec3(0x7f800000u))) ? vec3(0.0) : clamp(inputColor.rgb, 0.0, 1.0);
+  // Nothing to grade (GT7's own contrast and chroma, no weather/circuit look, no speed vignette, no edge glow): skip
+  // the gamma round trip
+  if (abs(uContrast) < 1e-4 && abs(uSaturation) < 1e-4 && uGradeLutMix <= 0.0 && uSpeedVignette <= 0.0 && uEdgeGlow <= 0.0) {
     outputColor = vec4(safeIn, 1.0);
     return;
   }
@@ -1013,6 +1750,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = (c - 0.5) * (1.0 + uContrast) + 0.5;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, 1.0 + uSaturation);
+  if (uGradeLutMix > 0.0) {
+    // the weather's and the circuit's look (grade-lut.ts): the LUT holds the change, scaled up, about 128/255
+    vec3 at = clamp(c, 0.0, 1.0) * ${((GRADE_LUT_SIZE - 1) / GRADE_LUT_SIZE).toFixed(8)} + ${(0.5 / GRADE_LUT_SIZE).toFixed(8)};
+    c += (texture(uGradeLut, at).rgb - ${GRADE_LUT_ZERO.toFixed(8)}) * (uGradeLutMix / ${GRADE_LUT_DELTA_SCALE.toFixed(1)});
+  }
+  if (uSpeedVignette > 0.0) {
+    // the corners darken at speed (camera-feel.ts), on an ellipse the screen's shape
+    float vr = length((uv - 0.5) * 2.0) * 0.70710678;
+    c *= 1.0 - smoothstep(${SPEED_VIGNETTE.inner.toFixed(2)}, 1.0, vr) * ${SPEED_VIGNETTE.depth.toFixed(2)} * uSpeedVignette;
+  }
   if (uEdgeGlow > 0.0) {
     // blended in the same display space the page's layer was composited in
     float r = length((uv - 0.5) * 2.0) * 0.70710678;
@@ -1027,6 +1774,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
           ["uSaturation", new THREE.Uniform(saturation)],
           ["uEdgeGlow", new THREE.Uniform(0)],
           ["uEdgeColor", new THREE.Uniform(new THREE.Vector3(1, 42 / 255, 60 / 255))],
+          ["uGradeLut", new THREE.Uniform<THREE.Data3DTexture | null>(lut.texture)],
+          ["uGradeLutMix", new THREE.Uniform(lut.mix)],
+          ["uSpeedVignette", new THREE.Uniform(0)],
         ]),
       }
     );
@@ -1040,6 +1790,17 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
   setContrast(contrast: number): void {
     (this.uniforms.get("uContrast") as THREE.Uniform<number>).value = contrast;
+  }
+
+  /** The weather's and the circuit's look (grade-lut.ts); mix 0 skips it */
+  setGradeLut(texture: THREE.Data3DTexture, mix: number): void {
+    (this.uniforms.get("uGradeLut") as THREE.Uniform<THREE.Data3DTexture>).value = texture;
+    (this.uniforms.get("uGradeLutMix") as THREE.Uniform<number>).value = mix;
+  }
+
+  /** The corners' darkening at speed, 0..1 (0: none) */
+  setSpeedVignette(amount: number): void {
+    (this.uniforms.get("uSpeedVignette") as THREE.Uniform<number>).value = amount;
   }
 }
 
@@ -1059,6 +1820,64 @@ const hexColor = (css: string): THREE.Vector3 | null => {
   const n = parseInt(hex, 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+
+type PostQuality = "low" | "medium" | "high";
+
+/**
+ * The scene buffer's MSAA samples for a preset (both renderers): 4x on High; none on Medium and Low (FXAA instead,
+ * postAntiAlias), on touch screens (tile-based GPUs pay heavily to resolve a half-float MSAA buffer) or once the
+ * step-down turned it off. Medium had 2x: the half-float MSAA buffer was the biggest single cost of a frame (High's 4x
+ * 20.7 ms of 35.6 at 4K on an M4 Max, more than the sun's shadows), so Medium anti-aliases with FXAA as phones do
+ * (measured 29 Nov 2026, _perf-measure/perf-preset-retune)
+ */
+const postSamples = (q: PostQuality, msaa: boolean, touch: boolean): number => (!msaa || touch || q !== "high" ? 0 : highSamples);
+
+/** High's MSAA samples: 4, or 2 with the owner's `?lever-msaa2=on` on an Apple GPU (WebGL: drive-session.ts) */
+let highSamples = 4;
+
+/** High's MSAA sample count from now on (the next setQuality re-makes the buffers) */
+export function setHighSamples(samples: 2 | 4): void {
+  highSamples = samples;
+}
+
+/** `?aa=off|fxaa`: the post anti-aliasing forced either way, for measuring and comparing */
+const postAaOverride = (): "off" | "fxaa" | null => {
+  if (typeof window === "undefined") return null;
+  const v = new URLSearchParams(window.location.search).get("aa");
+  return v === "off" || v === "fxaa" ? v : null;
+};
+
+/**
+ * Whether the post chain anti-aliases (FXAA in the terminal pass): where the preset has no MSAA (Low, Medium, touch
+ * screens), so those edges are no longer bare, always. Not where the step-down turned High's MSAA off: that rung saves
+ * GPU time and says "anti-aliasing off"
+ */
+const postAntiAlias = (q: PostQuality, msaa: boolean, touch: boolean): boolean => {
+  const forced = postAaOverride();
+  if (forced) return forced !== "off";
+  return touch || q !== "high" || (msaa && postSamples(q, msaa, touch) === 0);
+};
+
+/**
+ * The display grade's values, the edge glow's helpers and the MSAA / anti-aliasing rules, for the WebGPU chain
+ * (webgpu/post.ts): handed over by the session, so the WebGPU chunk imports nothing from this module at run time and
+ * the two chains follow one set of rules
+ */
+export const POST_LOOK = {
+  contrast: GRADE_CONTRAST,
+  contrastNight: GRADE_CONTRAST_NIGHT,
+  saturation: GRADE_SATURATION,
+  edgeGlowLevel,
+  hexColor,
+  postSamples,
+  postAntiAlias,
+  /** The camera effects at speed (setSpeedFx) */
+  radialBlur: RADIAL_BLUR,
+  speedVignette: SPEED_VIGNETTE,
+  /** The colour grade's LUT encoding (grade-lut.ts) and the LUT of no change bound until the session's arrives */
+  gradeLut: { size: GRADE_LUT_SIZE, zero: GRADE_LUT_ZERO, deltaScale: GRADE_LUT_DELTA_SCALE, idle: idleGradeLut },
+} as const;
+export type PostLook = typeof POST_LOOK;
 
 /** The physical sky's clouds and haze, as one chain draws them (setClouds) */
 export interface PostFxSky {
@@ -1093,6 +1912,8 @@ interface Chain {
   camera: THREE.Camera;
   composer: EffectComposer;
   renderPass: RenderPass;
+  /** Ambient occlusion right after the scene render (screen-ao.ts); its composites are in the terminal passes */
+  ao: ScreenAoPass;
   bloomPass: EffectPass;
   plainPass: EffectPass;
   cloudsPass: EffectPass | null;
@@ -1105,8 +1926,12 @@ interface Chain {
   scenePasses: Pass[];
   rcas: RcasEffect[];
   grades: DisplayGradeEffect[];
+  /** The FXAA of each terminal pass (on where the scene buffer has no MSAA) */
+  aa: HdrFxaaEffect[];
   /** Device-pixel size set by hand (a screen of several), or null: the composer follows the canvas */
   sizePx: { w: number; h: number } | null;
+  /** The EASU upscale to the canvas (the last pass), while the scene draws below it (setRenderScale) */
+  upscale: UpscalePass;
 }
 
 /**
@@ -1121,36 +1946,92 @@ function sizeComposer(composer: EffectComposer, w: number, h: number): void {
   for (const pass of composer.passes) pass.setSize(w, h);
 }
 
+/**
+ * The scene pass with the circuit's depth pre-pass (depth-prepass.ts) between its clear and its draw, while the scene
+ * buffer is multisampled. Otherwise postprocessing's RenderPass.render as it is (this chain uses none of its selection,
+ * override material or depth blit)
+ */
+function withDepthPrepass(renderPass: RenderPass, composer: EffectComposer, scene: THREE.Scene, prepass: DepthPrepass): void {
+  const base = renderPass.render.bind(renderPass);
+  renderPass.render = (renderer, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
+    const pass = renderPass as RenderPass & { selection: unknown; overrideMaterialManager: unknown };
+    if (!prepass.enabled || composer.multisampling <= 0 || pass.selection !== null || pass.overrideMaterialManager !== null || renderPass.renderToScreen) {
+      base(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest);
+      return;
+    }
+    const camera = (renderPass as unknown as { camera: THREE.Camera }).camera;
+    const shadowMapAutoUpdate = renderer.shadowMap.autoUpdate;
+    const background = scene.background;
+    const clearPass = renderPass.getClearPass();
+    if (renderPass.isShadowMapDisabled()) renderer.shadowMap.autoUpdate = false;
+    if (renderPass.isBackgroundDisabled() || clearPass.overrideClearColor !== null) scene.background = null;
+    if (clearPass.enabled) clearPass.render(renderer, inputBuffer, outputBuffer);
+    renderer.setRenderTarget(inputBuffer);
+    const autoMatrices = scene.matrixWorldAutoUpdate;
+    try {
+      // (its render brought the scene's matrices up to date: the scene's own render needn't walk them again)
+      if (prepass.draw(renderer, scene, camera)) scene.matrixWorldAutoUpdate = false;
+      renderer.render(scene, camera);
+    } finally {
+      scene.matrixWorldAutoUpdate = autoMatrices;
+      scene.background = background;
+      renderer.shadowMap.autoUpdate = shadowMapAutoUpdate;
+    }
+  };
+}
+
 export function createPostFx(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
-  opts?: { multisampling?: number }
+  opts?: { multisampling?: number; depthPrepass?: DepthPrepass | null }
 ): PostFx {
+  const prepass = opts?.depthPrepass ?? null;
   // Shared by every chain: the sharpening and edge glow follow the settings, the contrast the night
   let sharpnessNow = 0;
   let contrastNow = GRADE_CONTRAST;
+  // The grade's LUT until the session hands its own over: no change, skipped
+  let gradeLutNow: { texture: THREE.Data3DTexture; mix: number } = { texture: idleGradeLut(), mix: 0 };
   let edgeGlowColor: THREE.Vector3 | null = null;
+  // The camera effects at speed (setSpeedFx): every chain's, and new chains start with them
+  let speedVignetteNow = 0;
+  let radialBlurNow = 0;
   // When the edge glow came on (null: off), and whether it holds still for reduced motion
   let edgeGlowSinceMs: number | null = null;
   let edgeGlowSteady = false;
-  let quality: { samples: number; bloom: boolean } = { samples: opts?.multisampling ?? 4, bloom: true };
+  let quality: { samples: number; bloom: boolean; aa: boolean } = {
+    samples: opts?.multisampling ?? 4,
+    bloom: true,
+    aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
+  };
+  /** Ambient occlusion (setAo): every chain's, and new chains start with it */
+  let aoNow = { on: false, high: true, debug: aoDebug() };
+  const depthReversed = () => renderer.state.buffers.depth.getReversed();
   /** The sky the main chain composites (setClouds), and how to give another camera its own */
   let skySource: (PostFxSky & { createView?: (camera: THREE.Camera) => PostFxSkyView }) | null = null;
 
   // One merged pass to the screen: bloom runs on linear HDR, then RCAS, then GT7 Color Volume tone mapping,
   // then DisplayGradeEffect (which forces opaque alpha, clamps non-finite pixels, and draws the off-track edge glow;
-  // when grade contrast/saturation are 0 and edge glow is off it bypasses the gamma round-trip).
+  // when grade contrast/saturation are 0 and the grade LUT, speed vignette and edge glow are off it bypasses the gamma
+  // round-trip).
   // The RCAS & grade effects of each terminal pass: sharpness and edge glow are synced across all of them
   const toneMapAndGrade = (chain: Pick<Chain, "rcas" | "grades">) => {
     const rcas = new RcasEffect(sharpnessNow);
     chain.rcas.push(rcas);
-    const grade = new DisplayGradeEffect(contrastNow, GRADE_SATURATION);
+    const grade = new DisplayGradeEffect(contrastNow, GRADE_SATURATION, gradeLutNow);
+    if (speedVignetteNow > 0) grade.setSpeedVignette(speedVignetteNow);
     if (edgeGlowSinceMs !== null) {
       grade.setEdgeGlow(edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs), edgeGlowColor ?? undefined);
     }
     chain.grades.push(grade);
     return [rcas, new Gt7ToneMappingEffect(renderer.toneMappingExposure), grade];
+  };
+  // The anti-aliasing that leads each terminal pass: it reads the scene buffer itself, so it has to come first
+  const antiAlias = (chain: Pick<Chain, "aa">): Effect => {
+    const fxaa = new HdrFxaaEffect(quality.aa && quality.samples === 0);
+    if (radialBlurNow > 0) fxaa.setRadialBlur(radialBlurNow);
+    chain.aa.push(fxaa);
+    return fxaa;
   };
 
   // `outputBuffer` only ever receives fullscreen post passes (cloudsPass on High), never 3D geometry, so keeping its
@@ -1162,9 +2043,40 @@ export function createPostFx(
     }
   };
 
-  /** A chain's size again after a pass joined it: EffectComposer.addPass sizes a new pass to the whole canvas */
+  /** The share of the canvas the scene draws at (setRenderScale): under 1, the chains end in their EASU pass */
+  let scaleNow = 1;
+  const drawSize = new THREE.Vector2();
+  /** Whether a chain draws below the canvas and upscales (EASU) */
+  const upscaled = () => scaleNow < 1;
+  /**
+   * The terminal passes draw to the screen, or into the upscale's source at the scene's resolution; the sharpening moves
+   * to the upscale with them
+   */
+  const routeUpscale = (chain: Chain) => {
+    const on = upscaled();
+    for (const pass of [chain.bloomPass, chain.plainPass, chain.cloudsPlainPass]) if (pass) pass.renderToScreen = !on;
+    chain.upscale.enabled = on;
+    for (const rcas of chain.rcas) rcas.setSharpness(on ? 0 : sharpnessNow);
+    chain.upscale.setSharpness(on ? sharpnessNow : 0);
+  };
+  /** A terminal pass draws into the upscale's source while the chain upscales */
+  const intoUpscale = (pass: EffectPass, chain: Pick<Chain, "upscale">) => {
+    const own = pass.render.bind(pass);
+    pass.render = (r, input, output, dt, stencil) => own(r, input, upscaled() ? chain.upscale.source : output, dt, stencil);
+  };
+  /**
+   * A chain's size again (after a pass joined it: EffectComposer.addPass sizes a new pass to the whole canvas; after the
+   * scale changed): its own screen's, or the canvas's, times the scale
+   */
   const resize = (chain: Chain) => {
     if (chain.sizePx) sizeComposer(chain.composer, chain.sizePx.w, chain.sizePx.h);
+    else if (upscaled()) {
+      renderer.getDrawingBufferSize(drawSize);
+      sizeComposer(chain.composer, Math.max(1, Math.round(drawSize.x * scaleNow)), Math.max(1, Math.round(drawSize.y * scaleNow)));
+    }
+    routeUpscale(chain);
+    // Points are sized in canvas pixels: drawn into a smaller scene they keep their size on screen
+    if (chain === main) POINT_SCALE.value = scaleNow;
   };
 
   const buildChain = (cam: THREE.Camera, samples: number): Chain => {
@@ -1175,7 +2087,10 @@ export function createPostFx(
     keepOutputNonMsaa(composer);
     const renderPass = new RenderPass(scene, cam);
     renderPass.needsDepthBlit = false;
-    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[] };
+    if (prepass) withDepthPrepass(renderPass, composer, scene, prepass);
+    const parts = { rcas: [] as RcasEffect[], grades: [] as DisplayGradeEffect[], aa: [] as HdrFxaaEffect[] };
+    const ao = new ScreenAoPass(cam, depthReversed());
+    ao.setMode(aoNow.on, aoNow.high, aoNow.debug);
     const bloom = new BloomEffect({
       mipmapBlur: true,
       luminanceThreshold: 1.1,
@@ -1187,21 +2102,29 @@ export function createPostFx(
     // A NaN or infinite pixel in the scene gives no bloom: the mip blur spread one into stepped black blocks
     // round the car (issues #161, #244)
     guardBloomInput(bloom);
-    const bloomPass = new EffectPass(cam, bloom, ...toneMapAndGrade(parts));
+    const bloomPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), bloom, ...toneMapAndGrade(parts));
     // Low and cloudless Medium have no bloom and no clouds: the same pass without either.
-    const plainPass = new EffectPass(cam, ...toneMapAndGrade(parts));
+    const plainPass = new EffectPass(cam, antiAlias(parts), ao.createComposite(), ...toneMapAndGrade(parts));
     plainPass.enabled = false;
     // Terminal passes end the chain and one runs at a time, so each draws to the screen itself. Set before they are
     // added, this also stops the composer moving the screen output to whichever pass is last
     bloomPass.renderToScreen = true;
     plainPass.renderToScreen = true;
+    const upscale = new UpscalePass();
+    upscale.renderToScreen = true;
+    upscale.enabled = false;
+    intoUpscale(bloomPass, { upscale });
+    intoUpscale(plainPass, { upscale });
     composer.addPass(renderPass);
+    composer.addPass(ao);
     composer.addPass(bloomPass);
     composer.addPass(plainPass);
+    composer.addPass(upscale);
     return {
       camera: cam,
       composer,
       renderPass,
+      ao,
       bloomPass,
       plainPass,
       cloudsPass: null,
@@ -1212,6 +2135,7 @@ export function createPostFx(
       scenePasses: [],
       ...parts,
       sizePx: null,
+      upscale,
     };
   };
 
@@ -1238,15 +2162,18 @@ export function createPostFx(
       chain.aerialPass.mainCamera = cam;
       chain.aerialPass.enabled = false;
     }
-    const cloudsPlainPass = new EffectPass(cam, next.clouds, ...toneMapAndGrade(chain));
+    const cloudsPlainPass = new EffectPass(cam, antiAlias(chain), chain.ao.createComposite(), next.clouds, ...toneMapAndGrade(chain));
     cloudsPlainPass.mainCamera = cam;
     cloudsPlainPass.renderToScreen = true;
     cloudsPlainPass.enabled = false;
+    intoUpscale(cloudsPlainPass, chain);
     chain.cloudsPlainPass = cloudsPlainPass;
-    const afterScene = 1 + chain.scenePasses.length;
+    // After the scene render, its ambient occlusion and the passes reading the scene buffer
+    const afterScene = 2 + chain.scenePasses.length;
     chain.composer.addPass(cloudsPass, afterScene);
     if (chain.aerialPass) chain.composer.addPass(chain.aerialPass, afterScene + 1);
-    chain.composer.addPass(cloudsPlainPass);
+    // Ahead of the upscale, which stays last
+    chain.composer.addPass(cloudsPlainPass, chain.composer.passes.indexOf(chain.upscale));
     resize(chain);
     syncPassRouting(chain);
   };
@@ -1264,17 +2191,17 @@ export function createPostFx(
       renderPass.needsDepthBlit = false;
       return;
     }
-    // Non-MSAA single-pass clouds straight to screen: inputBuffer is never written to after RenderPass, so clouds can
-    // sample inputBuffer.depthTexture directly without a full-screen depth blit.
-    const directDepth = !bloomOn && composer.multisampling === 0 && composer.inputBuffer.depthTexture;
-    if (directDepth && cloudsPlainPass) {
-      if (cloudsPlainPass.getDepthTexture() !== directDepth) cloudsPlainPass.setDepthTexture(directDepth);
+    // The clouds and the aerial perspective read the scene buffer's own depth texture, as the ambient occlusion does:
+    // three resolves it right after the scene render (MSAA or not) and again after a pass that draws into the buffer
+    // (the windscreen water), and nothing else writes it before the terminal pass. The composer's copy of it was a
+    // full-screen depth blit every frame on High (two in cockpit rain) that gave the clouds the same values
+    const depth = composer.inputBuffer.depthTexture;
+    if (depth) {
+      for (const pass of [cloudsPlainPass, cloudsPass, aerialPass]) if (pass && pass.getDepthTexture() !== depth) pass.setDepthTexture(depth);
       renderPass.needsDepthBlit = false;
     } else {
       const stable = (composer as unknown as { stableDepthTexture?: THREE.DepthTexture | null }).stableDepthTexture ?? null;
-      if (cloudsPlainPass && stable && cloudsPlainPass.getDepthTexture() !== stable) cloudsPlainPass.setDepthTexture(stable);
-      if (cloudsPass && stable && cloudsPass.getDepthTexture() !== stable) cloudsPass.setDepthTexture(stable);
-      if (aerialPass && stable && aerialPass.getDepthTexture() !== stable) aerialPass.setDepthTexture(stable);
+      for (const pass of [cloudsPlainPass, cloudsPass, aerialPass]) if (pass && stable && pass.getDepthTexture() !== stable) pass.setDepthTexture(stable);
       renderPass.needsDepthBlit = true;
     }
   };
@@ -1284,6 +2211,8 @@ export function createPostFx(
     chain.composer.multisampling = quality.samples;
     keepOutputNonMsaa(chain.composer);
     chain.bloomPass.enabled = quality.bloom;
+    const aaOn = quality.aa && quality.samples === 0;
+    for (const fxaa of chain.aa) fxaa.setOn(aaOn);
     syncPassRouting(chain);
   };
 
@@ -1292,11 +2221,13 @@ export function createPostFx(
     // PhysicalSky disposes again: three's dispose calls are idempotent)
     chain.composer.removeAllPasses();
     chain.renderPass.dispose();
+    chain.ao.dispose();
     chain.cloudsPass?.dispose();
     chain.aerialPass?.dispose();
     chain.cloudsPlainPass?.dispose();
     chain.bloomPass.dispose();
     chain.plainPass.dispose();
+    chain.upscale.dispose();
     chain.ownSky?.dispose();
     chain.composer.dispose();
   };
@@ -1312,19 +2243,50 @@ export function createPostFx(
 
   const sizeChainToView = (chain: Chain, view: PostFxView) => {
     const pr = renderer.getPixelRatio();
-    const w = Math.max(1, Math.round(view.rect.w * pr * view.scale));
-    const h = Math.max(1, Math.round(view.rect.h * pr * view.scale));
+    const w = Math.max(1, Math.round(view.rect.w * pr * view.scale * scaleNow));
+    const h = Math.max(1, Math.round(view.rect.h * pr * view.scale * scaleNow));
     chain.sizePx = { w, h };
-    sizeComposer(chain.composer, w, h);
+    resize(chain);
   };
 
   const fullViewport = new THREE.Vector4();
   const fullScissor = new THREE.Vector4();
 
+  const setRenderScale = (scale: number): void => {
+    const next = Number.isFinite(scale) ? Math.min(1, Math.max(0.25, scale)) : 1;
+    if (Math.abs(next - scaleNow) < 1e-4) return;
+    scaleNow = next;
+    if (views) {
+      sizeChainToView(main, views[1]);
+      sides.forEach((chain, i) => sizeChainToView(chain, views![i === 0 ? 0 : 2]));
+      return;
+    }
+    // The whole canvas again first (from a smaller scene), then the scene's share of it
+    const size = renderer.getSize(drawSize);
+    main.composer.setSize(size.x, size.y);
+    resize(main);
+  };
+
   return {
     get composer() {
       return main.composer;
     },
+    upscaler: "spatial" as const,
+
+    warmUpscale(draw: () => void): void {
+      // Three screens size their own chains; a scene already below the canvas compiled all this with its first frame
+      if (views || upscaled()) return;
+      // The first step from 100 % held one frame ~165 ms: the composer's buffers at another size, the terminal pass's
+      // program drawing into the upscale's source and the EASU pass's own
+      setRenderScale(UPSCALE_WARM_SCALE);
+      try {
+        draw();
+      } finally {
+        setRenderScale(1);
+      }
+    },
+
+    setRenderScale,
 
     render(dtSeconds: number): void {
       const glowLevel = edgeGlowSinceMs === null ? 0 : edgeGlowSteady ? 1 : edgeGlowLevel(performance.now() - edgeGlowSinceMs);
@@ -1374,6 +2336,7 @@ export function createPostFx(
       if (!views) {
         main.sizePx = null;
         main.composer.setSize(width, height);
+        resize(main);
         return;
       }
       // The canvas stays whole; each screen's chain is sized to its own part (the caller passes the new views)
@@ -1393,6 +2356,7 @@ export function createPostFx(
         setChainCamera(main, baseCamera);
         const size = renderer.getSize(new THREE.Vector2());
         main.composer.setSize(size.x, size.y);
+        resize(main);
         return;
       }
       views = next;
@@ -1423,7 +2387,7 @@ export function createPostFx(
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloom = q === "high" && msaa): void {
       const touch = mobileClassGpu();
-      quality = { samples: !msaa || touch ? 0 : q === "high" ? 4 : q === "medium" ? 2 : 0, bloom: bloom && q === "high" };
+      quality = { samples: POST_LOOK.postSamples(q, msaa, touch), bloom: bloom && q === "high", aa: POST_LOOK.postAntiAlias(q, msaa, touch) };
       for (const chain of chains()) {
         applyQuality(chain);
         // A new sample count re-made the buffers at the composer's own idea of the size
@@ -1431,8 +2395,14 @@ export function createPostFx(
       }
     },
 
+    setAo(on: boolean, high: boolean): void {
+      aoNow = { ...aoNow, on, high };
+      for (const chain of chains()) chain.ao.setMode(on, high, aoNow.debug);
+    },
+
     setClouds(next): void {
-      if (main.cloudsPass) return;
+      // WebGPU's sky goes into its own chain (webgpu/post.ts)
+      if ("isNodePhysicalSky" in next || main.cloudsPass) return;
       skySource = next;
       addClouds(main, next);
       // Side screens already up get their own view of the sky
@@ -1445,14 +2415,14 @@ export function createPostFx(
 
     addScenePass(pass): void {
       if (main.scenePasses.includes(pass)) return;
-      main.composer.addPass(pass, 1 + main.scenePasses.length);
+      main.composer.addPass(pass, 2 + main.scenePasses.length);
       main.scenePasses.push(pass);
       resize(main);
     },
 
     setSharpness(amount: number): void {
       sharpnessNow = THREE.MathUtils.clamp(amount, 0, 1);
-      for (const chain of chains()) for (const rcas of chain.rcas) rcas.setSharpness(sharpnessNow);
+      for (const chain of chains()) routeUpscale(chain);
     },
 
     setEdgeGlow(color: string | null): void {
@@ -1468,6 +2438,25 @@ export function createPostFx(
       for (const chain of chains()) for (const grade of chain.grades) grade.setEdgeGlow(1, rgb ?? undefined);
       edgeGlowSinceMs = performance.now();
       edgeGlowSteady = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    },
+
+    setGradeLut(texture: THREE.Data3DTexture, mix: number): void {
+      if (texture === gradeLutNow.texture && mix === gradeLutNow.mix) return;
+      gradeLutNow = { texture, mix };
+      for (const chain of chains()) for (const grade of chain.grades) grade.setGradeLut(texture, mix);
+    },
+
+    setSpeedFx(vignette: number, radialBlur: number): void {
+      const v = Number.isFinite(vignette) ? THREE.MathUtils.clamp(vignette, 0, 1) : 0;
+      const b = Number.isFinite(radialBlur) ? THREE.MathUtils.clamp(radialBlur, 0, 1) : 0;
+      if (v !== speedVignetteNow) {
+        speedVignetteNow = v;
+        for (const chain of chains()) for (const grade of chain.grades) grade.setSpeedVignette(v);
+      }
+      if (b !== radialBlurNow) {
+        radialBlurNow = b;
+        for (const chain of chains()) for (const fxaa of chain.aa) fxaa.setRadialBlur(b);
+      }
     },
 
     setNightShare(share: number): void {
@@ -1488,6 +2477,7 @@ export function createPostFx(
   function setChainCamera(chain: Chain, next: THREE.Camera): void {
     chain.camera = next;
     chain.renderPass.mainCamera = next;
+    chain.ao.setViewCamera(next);
     if (chain.cloudsPass) chain.cloudsPass.mainCamera = next;
     if (chain.aerialPass) chain.aerialPass.mainCamera = next;
     if (chain.cloudsPlainPass) chain.cloudsPlainPass.mainCamera = next;

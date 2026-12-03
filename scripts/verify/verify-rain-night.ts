@@ -38,6 +38,7 @@ import { DEFAULT_SESSION_CONDITIONS, sunPosition, TIME_OF_DAY_HOURS } from "../.
 import { PARTICLE_BUDGET, SimVisualFxManager } from "../../src/lib/sim/visual-fx";
 import { SPRAY_BUDGET, SPRAY_BUDGET_TOUCH, SPRAY_REACH_M, sprayAmount, TyreSpray } from "../../src/lib/render/tyre-spray";
 import { CONE_CARS, coneVisibility, HeadlightCones } from "../../src/lib/render/headlight-cones";
+import { lowBeam } from "../../src/lib/render/headlight-profile";
 import type { CarId } from "../../src/lib/cars/car-registry";
 import type { SimulatorWheel } from "../../src/lib/sim/simulator-car";
 
@@ -277,7 +278,12 @@ console.log("\n== Night lighting & headlights");
       const coneCos = Math.cos(s.angle);
       const penCos = Math.cos(s.angle * (1 - s.penumbra));
       const t = THREE.MathUtils.clamp((dirToRoad.dot(aimDir) - coneCos) / Math.max(1e-6, penCos - coneCos), 0, 1);
-      const spotAtten = t * t * (3 - 2 * t);
+      // three's round cone, shaped as a low beam (headlight-profile.ts, patched into WebGL's spot term)
+      const right = aimDir.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
+      const up = right.clone().cross(aimDir);
+      const z = Math.max(dirToRoad.dot(aimDir), 1e-3);
+      const shaped = lowBeam((dirToRoad.dot(right) / z) * 57.29578, (dirToRoad.dot(up) / z) * 57.29578);
+      const spotAtten = t * t * (3 - 2 * t) * shaped;
       const r = d / s.distance;
       const win = Math.pow(Math.max(0, 1 - r ** 4), 2);
       const distAtten = win / Math.max(Math.pow(d, s.decay), 0.01);
@@ -293,6 +299,7 @@ console.log("\n== Night lighting & headlights");
     return Math.round(graded * 255);
   };
 
+  const gt3At10 = evalAsphaltRgb("amg-gt3", 2, false, 10);
   const gt3At25 = evalAsphaltRgb("amg-gt3", 2, false, 25);
   const gt3At50 = evalAsphaltRgb("amg-gt3", 2, false, 50);
   const gt3At80 = evalAsphaltRgb("amg-gt3", 2, false, 80);
@@ -318,7 +325,7 @@ console.log("\n== Night lighting & headlights");
       gt3HighAt140 >= 24 &&
       lmdhAt80 >= 25 &&
       roadAt80 >= 22,
-    `GT3 rgb: 25m=${gt3At25}, 50m=${gt3At50} (med=${gt3MedAt50}), 80m=${gt3At80}, 110m=${gt3At110}, high@140m=${gt3HighAt140}`
+    `GT3 rgb: 10m=${gt3At10}, 25m=${gt3At25}, 50m=${gt3At50} (med=${gt3MedAt50}), 80m=${gt3At80}, 110m=${gt3At110}, high@140m=${gt3HighAt140}`
   );
 
   // Night ambient lighting floor & daytime preservation

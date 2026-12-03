@@ -62,6 +62,7 @@ import { feedbackContextOf, RequestPanel } from "@/components/menu/RequestPanel"
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { SourceChip } from "@/components/SourceChip";
 import { carModelSource, trackModelSource } from "@/lib/model-source";
+import { desktopFullscreenAvailable, keyboardLockSupported, toggleDesktopFullscreen, useFullscreen } from "@/lib/fullscreen";
 
 /**
  * What the HUD and the menus pass along as the player's settings (the old Display panel's props, whose rows now live
@@ -155,6 +156,11 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   onToggleAiAutopilot: () => void;
   onToggleMouseSteer?: () => void;
   onResetCar: (flyingStart: boolean) => void;
+  /**
+   * The Graphics preset picked in the car asks for the other renderer (to or from Ultra): restarts this drive on it, as a
+   * grid start does. Absent where the drive can't restart (online, a race under way, a career round)
+   */
+  rendererSwitch?: { toUltra: boolean; run: () => void };
   onOpenReplay?: () => void;
   /**
    * Qualifying for an AI race is under way: ends it now, as its clock running out would (the best lap so far stands,
@@ -340,6 +346,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
 
   const restartKind = props.restartStart ?? (raceSetup ? raceStartKindOf(raceSetup) : "standing");
   const startWord = restartKind === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
+  const fullscreen = useFullscreen();
+  const [fullscreenAvailable] = useState(desktopFullscreenAvailable);
+  const [escKept] = useState(keyboardLockSupported);
   const actions: { id: string; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
       ...(canRestart
@@ -363,6 +372,17 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               label: tx("actions.flyingLap"),
               icon: "flyingLap" as const,
               run: () => restartAndResume(true),
+            },
+          ]
+        : []),
+      ...(props.rendererSwitch
+        ? [
+            {
+              id: "renderer",
+              label: props.rendererSwitch.toUltra ? tx("actions.switchToUltra") : tx("actions.leaveUltra"),
+              detail: tx("actions.switchRestarts"),
+              icon: "restart" as const,
+              run: props.rendererSwitch.run,
             },
           ]
         : []),
@@ -421,6 +441,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             },
           ]
         : []),
+      // A desktop browser: full screen from here, with Esc kept for pausing where the browser allows (fullscreen.ts)
+      ...(fullscreenAvailable && !displayPanel?.vrActive
+        ? [
+            {
+              id: "fullscreen",
+              label: fullscreen ? tx("actions.leaveFullScreen") : tx("actions.fullScreen"),
+              detail: fullscreen && escKept ? tx("actions.fullScreenEsc") : undefined,
+              icon: fullscreen ? ("fullscreenExit" as const) : ("fullscreen" as const),
+              run: toggleDesktopFullscreen,
+            },
+          ]
+        : []),
       ...(onOpenControls
         ? [{ id: "settings", label: tx("actions.settings"), icon: "settings" as const, run: onOpenControls }]
         : []),
@@ -429,6 +461,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
     [
       aiOpponents,
       mpRace,
+      props.rendererSwitch,
       canRestart,
       canFly,
       career,
@@ -449,6 +482,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       onOpenControls,
       onExitToTitle,
       displayPanel,
+      fullscreenAvailable,
+      fullscreen,
+      escKept,
       tx,
     ]
   );

@@ -350,6 +350,7 @@
     "headlights": "Farlar açık / kapalı",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
+    "tearOff": "Vizör koruma filmini çıkar",
     "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Farlar (bas: selektör, basılı tut: aç / kapa)",
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
+    "tearOff": "Vizör koruma filmini çıkar",
     "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, one {Bir tekrar hakkı kullanılır: # kaldı} other {Bir tekrar hakkı kullanılır: # kaldı}}",
     "carAutoSwitched": "Araç değişti: {car}. Lobi kilidi: {rule}",
     "carBlockedByLobby": "Bu lobide araç kilitli: {rule}",
+    "webgpuFallback": "Ultra burada WebGPU'yu başlatamadı, şimdilik Yüksek kullanılıyor",
+    "webgpuFirefox": "Ultra'nın WebGPU'su henüz Firefox'ta çalışmıyor, bu yüzden Yüksek kullanılıyor",
+    "preparingLights": "Işıklar yeni koşullar için hazırlanıyor…",
+    "preparingCar": "Araç hazırlanıyor…",
+    "preparingGraphics": "Yeni grafikler hazırlanıyor…",
     "fixedWeekly": "Haftalık mücadele için sabit",
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
     "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula",
+    "soundOnFirstInput": "Ses ilk tuşa basışında, tıklamanda, dokunuşunda ya da kontrolcü tuşunda başlar.",
     "fixedRace": "Bu yarış için sabit",
     "setupFixedRace": "Bu yarış aracın kendi ayarıyla sürülür. Bunu yarıştan sonra uygula",
     "trialEndedForFixedRace": "Zamana karşı yarış bitti: bu yarış çok oyunculu için aracın kendi ayarını ve yarış yakıtını takar",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "GPU sıfırlaması sonrası güvenli başlangıç etkin.",
     "graphicsLow": "GPU sıfırlaması sonrası grafikler Düşük olarak ayarlandı.",
-    "weakGpu": "Bu ekran kartı için grafikler Orta olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
+    "weakGpu": "Bu ekran kartı için grafikler Düşük olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
     "loadFailedStaying": "Pist yüklenemedi. {circuit} pistinde kalınıyor.",
     "loadFailedDefault": "Pist yüklenemedi. {circuit} yüklendi.",
     "noCircuitsTitle": "Bu kopyada pist yok",

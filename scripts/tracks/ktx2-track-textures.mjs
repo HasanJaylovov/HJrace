@@ -6,7 +6,7 @@
  *   node scripts/tracks/ktx2-track-textures.mjs <in.glb> <out.glb> [--track-data <json>] [options]
  *   node scripts/tracks/ktx2-track-textures.mjs --venue <id> --out <dir> <shared.glb> <layout.glb>... [--track-data <json>]...
  *     options: --file-budget 1.1 (output bytes as a share of the input files') --close-up-floor min|low|high
- *              --cache <dir> --jobs 4 --report <json>
+ *              --cache <dir> --jobs 4 --report <json> --desktop [--max-size 4096]
  *
  * The second form converts a venue's split model (src/lib/venue-models.ts) in place: the shared file and every layout
  * file, each keeping its indices, the layout files naming the new shared file's build. Usage is read across all of
@@ -28,8 +28,12 @@
  *   RISE's surface nodes, ground-detail layers; the ones MIN damages most first), then the other images MIN damages,
  *   worst first, then the rest. UASTC for other
  *   images costs 3-7 times the WebP bytes even with strong RDO, so it never fits;
- * - images keep their size (ETC2 and ASTC take any size; the game uses KTX2 on phones only), mipmaps come from basisu
- *   with a box filter, like the GPU's own.
+ * - images keep their size (ETC2 and ASTC take any size), mipmaps come from basisu with a box filter, like the GPU's
+ *   own;
+ * - `--desktop` (a desktop set, transcoded to BC: src/lib/render/ktx2.ts) gives every image a size whose mip chain
+ *   fits BC's 4 x 4 blocks: one that doesn't (Grobnik's 597 x 597) goes to the nearest power of two on each side,
+ *   at most `--max-size` (4096) px, colour and alpha scaled apart. The budget then compares with the input's WebP
+ *   bytes as before, so feed it a model with larger WebP images for a 4K set (scripts/tracks/hires_track_textures.py).
  * A blended material's alpha kind (scan-materials.ts) is worked out from the source image and stored in its extras.
  *
  * Geometry, physics and every other buffer view keep their bytes (scripts/lib/ktx2-textures.mjs); images, textures
@@ -83,6 +87,9 @@ const reportPath = take("--report");
 const fileBudget = Number(take("--file-budget", "1.1"));
 const closeUpFloor = take("--close-up-floor", "min");
 if (!["min", "low", "high"].includes(closeUpFloor)) throw new Error(`--close-up-floor ${closeUpFloor}: min, low or high`);
+const desktop = args.includes("--desktop");
+if (desktop) args.splice(args.indexOf("--desktop"), 1);
+const maxSize = Number(take("--max-size", "4096"));
 const venueId = take("--venue");
 const outDir = take("--out");
 if (venueId ? !outDir || args.length < 2 : args.length !== 2) {
@@ -244,11 +251,43 @@ function rgba8MipBytes(w, h) {
   }
 }
 
+/** Whether every mip level fits 4 x 4 blocks the way WebGL takes BC (render/ktx2.ts bcFriendlySize) */
+function bcFriendly(w, h) {
+  for (let level = 0; ; level++) {
+    const fits = (side) => side % 4 === 0 || (level > 0 && side <= 2);
+    if (!fits(w) || !fits(h)) return false;
+    if (w === 1 && h === 1) return true;
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+  }
+}
+
+/** `--desktop`: the image at a size BC takes (the nearest power of two on each side, at most --max-size) */
+async function desktopSized(src, info) {
+  const side = (n) => Math.min(maxSize, Math.max(4, 2 ** Math.round(Math.log2(n))));
+  if (bcFriendly(info.width, info.height) && Math.max(info.width, info.height) <= maxSize) return { src, info };
+  const width = side(info.width);
+  const height = side(info.height);
+  const raw = { raw: { width: info.width, height: info.height, channels: 4 } };
+  // Colour and alpha apart: a resize of RGBA premultiplies, which loses the colour under transparent texels
+  const rgb = await sharp(src, raw).removeAlpha().resize(width, height, { fit: "fill", kernel: "lanczos3" }).raw().toBuffer();
+  const a = await sharp(src, raw).extractChannel(3).resize(width, height, { fit: "fill", kernel: "lanczos3" }).raw().toBuffer();
+  const out = Buffer.alloc(width * height * 4);
+  for (let i = 0, n = width * height; i < n; i++) {
+    out[i * 4] = rgb[i * 3];
+    out[i * 4 + 1] = rgb[i * 3 + 1];
+    out[i * 4 + 2] = rgb[i * 3 + 2];
+    out[i * 4 + 3] = a[i];
+  }
+  return { src: out, info: { ...info, width, height } };
+}
+
 async function encodeImage(im) {
   const { glb } = inputs[im.file];
   const original = viewBytes(glb, glb.json.images[im.index].bufferView);
   const meta = await sharp(original).metadata();
-  const { data: src, info } = await sharp(original).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let { data: src, info } = await sharp(original).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (desktop) ({ src, info } = await desktopSized(src, info));
   const alpha = im.alpha && meta.hasAlpha === true;
   const png = path.join(work, `f${im.file}i${im.index}.png`);
   const raw = sharp(src, { raw: { width: info.width, height: info.height, channels: 4 } });
@@ -256,7 +295,9 @@ async function encodeImage(im) {
   const space = im.linear ? ["-linear"] : ["-srgb"];
   const alphaArgs = alpha ? [] : ["-no_alpha"];
   const normal = im.slots.has("normal");
-  const keyOf = (modeArgs) => sha256(Buffer.concat([original, Buffer.from(JSON.stringify({ v: ENCODE_VERSION, basisuVersion, modeArgs, COMMON_ARGS, space, alphaArgs }))]));
+  // A desktop resize is part of the key (an image that keeps its size keeps the phone set's key and encodes)
+  const size = info.width !== meta.width || info.height !== meta.height ? { size: [info.width, info.height] } : {};
+  const keyOf = (modeArgs) => sha256(Buffer.concat([original, Buffer.from(JSON.stringify({ v: ENCODE_VERSION, basisuVersion, modeArgs, COMMON_ARGS, space, alphaArgs, ...size }))]));
   const variant = async (modeArgs) => {
     const a = [...modeArgs, ...(normal && modeArgs[0] === "-etc1s" ? ["-normal_map"] : []), ...space, ...alphaArgs];
     return encode(png, a, keyOf(a), info.width, info.height, src, alpha);
@@ -351,7 +392,7 @@ const writeFile = (file, extraJson) => {
   for (const im of list) for (const b of im.blend) if (b.file === file) materialExtras.set(b.material, { alphaKind: im.alphaKind });
   const out = replaceImagesWithKtx2(input.glb, ktx2, {
     materialExtras,
-    assetExtras: { ktx2: { tool, basisu: basisuVersion, source: path.basename(input.path), sourceSha256: sha256(input.bytes) } },
+    assetExtras: { ktx2: { tool, basisu: basisuVersion, source: path.basename(input.path), sourceSha256: sha256(input.bytes), ...(desktop ? { desktop: true, maxSize } : {}) } },
   });
   if (extraJson) extraJson(out.json);
   for (const [, bytes] of ktx2) ktx2Info(bytes);

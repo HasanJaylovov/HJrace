@@ -241,6 +241,16 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
 
 * `"Dunsfold Aerodrome"`: AC Conversion v1.01 by **ACU** (2015, via [AssettoCorsa.club](https://assettocorsa.club/)) (`dunsfold`). No licence or permission on record. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), plus the mod's own surface names mapped to road and run-off, the barriers opened where the lap passes beside and across itself, and run-off over the other leg's tarmac counted as road.
 
+### Surface detail textures (`public/surface/`)
+
+Scanned from real surfaces by [Poly Haven](https://polyhaven.com) and released under [CC0](https://polyhaven.com/license) (public domain); credited here though CC0 asks for no credit. Changes for the simulator (`scripts/webgpu/pack_surface_detail.py`): the 1K normal, roughness and displacement maps downscaled to 512 or 256 px, the normal and roughness packed into one JPEG per surface, and the height kept for asphalt, kerbs and gravel. The road and trackside shaders (`src/lib/render/surface-detail.ts`) lay them in world space at their real size.
+
+* `"Asphalt Track"` ([https://polyhaven.com/a/asphalt_track](https://polyhaven.com/a/asphalt_track)) by **Dimitrios Savva**: the road's aggregate
+* `"Painted Concrete"` ([https://polyhaven.com/a/painted_concrete](https://polyhaven.com/a/painted_concrete)) by **Dario Barresi** and **Dimitrios Savva**: kerb and run-off paint
+* `"Gravel"` ([https://polyhaven.com/a/gravel](https://polyhaven.com/a/gravel)) by **Dimitrios Savva**: gravel traps
+* `"Sparse Grass"` ([https://polyhaven.com/a/sparse_grass](https://polyhaven.com/a/sparse_grass)) by **Amal Kumar**: grass and the converted circuits' ground
+* `"Brushed Concrete"` ([https://polyhaven.com/a/brushed_concrete](https://polyhaven.com/a/brushed_concrete)) by **Dario Barresi** and **Dimitrios Savva**: aprons, pit walls and concrete
+
 ### RISE Motordrome trackside trees (`public/tracks/rwanda_official/scenery/`)
 
 Each model below is licensed under [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Changes for the simulator (by `foliage.mjs`, one of RISE Motordrome's build scripts, which aren't in the repository): transforms baked in, normal maps dropped, leaves toned darker and their normals turned towards the crown's shape, colour textures re-encoded to 1024 px WebP, lighter levels of detail made for the distance, and the models instanced at the circuit's tree and bush spots.
@@ -258,6 +268,8 @@ Made for this project. © 2026 Alp Yalay, all rights reserved ([its licence](doc
 
 * **Next.js** by Vercel (MIT)
 * **Three.js** by Ricardo Cabello / Mr.doob and contributors (MIT)
+* **AMD FidelityFX Super Resolution 1** by Advanced Micro Devices, Inc. (MIT): the edge-adaptive upscale (EASU) and the sharpening (RCAS) that fill the screen when WebGL draws below its resolution (Render resolution under 100 %, or automatic quality's resolution steps), ported to GLSL in `src/lib/render/golden-hour-environment.ts` (`EASU_GLSL`) from `ffx_fsr1.h` ([GPUOpen-Effects/FidelityFX-FSR](https://github.com/GPUOpen-Effects/FidelityFX-FSR)). Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+* **Three.js TAAUNode** (MIT, three.js authors): Ultra's temporal upscaling (`src/lib/render/webgpu/taau.ts`), three r187's TAAU resolve with its history test and reconstruction changed for a camera following a car.
 * **Basis Universal** by Binomial LLC (Apache-2.0): the transcoder in `public/basis/` (the build that ships with Three.js) turns the circuits' KTX2 textures into the GPU's compressed formats in the browser.
 * **React** by Meta Platforms, Inc. (MIT)
 * **Tailwind CSS** by Tailwind Labs (MIT)

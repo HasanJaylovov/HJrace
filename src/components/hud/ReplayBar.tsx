@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/Select";
 import { Icon } from "@/components/ui/icons/Icon";
 import { ArrowKeys, KeyCap } from "@/components/ui/prompts";
 import { useFocusNav } from "@/components/menu/useFocusNav";
+import { ClipExportButton, type ClipExportProps } from "./ClipExport";
 import { HUD_GLASS, HUD_LBL } from "./hud-format";
 import { HUD_CHOSEN, HUD_CONTROL, HUD_IDLE } from "./styles/hud-style-parts";
 
@@ -52,6 +53,8 @@ export interface ReplayBarProps {
   exitKeyLabel?: string;
   /** Label of the key that toggles Free camera (e.g. "F7") */
   freeCameraKeyLabel?: string;
+  /** Exporting a clip of the replay (ClipExport.tsx); the button shows only where the browser encodes video */
+  clip?: Pick<ClipExportProps, "record" | "drawHeight" | "soundRate" | "trackId">;
 }
 
 /**
@@ -81,7 +84,10 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
   onFlashback,
   exitKeyLabel = "T",
   freeCameraKeyLabel = "F7",
+  clip,
 }) => {
+  // The clip dialog is open: the bar's keys (play, seek, step, car) stand aside, the replay waits under it
+  const [clipOpen, setClipOpen] = React.useState(false);
   const shown = Math.min(endS, Math.max(startS, timeS));
   const durationS = Math.max(0, endS - startS);
   const elapsedS = Math.max(0, shown - startS);
@@ -140,18 +146,18 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 
   const barRef = useRef<HTMLElement>(null);
   // Enable gamepad / keyboard menu navigation inside ReplayBar (keyboardBack: false keeps Esc on the shell pause handler)
-  useFocusNav(barRef, { onBack: onExit, enabled: !inFreeCam, keyboardBack: false });
+  useFocusNav(barRef, { onBack: onExit, enabled: !inFreeCam && !clipOpen, keyboardBack: false });
 
   // The key listeners read the latest clock and callbacks from here, so they are added once
   const canCycleCar = Boolean(onCycleCar && cars.length > 1);
-  const latest = useRef({ timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback });
-  latest.current = { timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback };
+  const latest = useRef({ timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen });
+  latest.current = { timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen };
 
   useEffect(() => {
     const clamp = (t: number) => Math.min(latest.current.endS, Math.max(latest.current.startS, t));
     let spaceHandled = false;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || latest.current.clipOpen) return;
       const { timeS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback } = latest.current;
       const target = e.target as HTMLElement | null;
       const isRangeInput = target instanceof HTMLInputElement && target.type === "range";
@@ -383,6 +389,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                 {L.flashback}
               </Button>
             ) : null}
+
+            {clip ? <ClipExportButton startS={startS} timeS={shown} record={clip.record} drawHeight={clip.drawHeight} soundRate={clip.soundRate} trackId={clip.trackId} onOpenChange={setClipOpen} /> : null}
 
             <Button variant="secondary" size="sm" prompt={<KeyCap>{exitKeyLabel}</KeyCap>} onClick={onExit}>
               {L.exit}

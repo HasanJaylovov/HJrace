@@ -17,7 +17,7 @@ import { AiOpponentField, aiDriversFor, type AiDriverDef } from "../ai-opponents
 import type { OvertakingRaceControl } from "../overtaking-rules";
 import { TrackEnvironment } from "../track-environment";
 import { blankCarState, captureCarState, PAGE_OWNED_TELEMETRY } from "./car-state";
-import { packFieldPoses } from "./field-frame";
+import { FIELD_POSE_STRIDE, packFieldPoses } from "./field-frame";
 import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 
 /** A stall longer than this is not caught up (s) */
@@ -49,7 +49,6 @@ interface WorkerRace {
   steps: number;
   /** The field stepped since the last state went out */
   fresh: boolean;
-  poses: Float64Array | null;
   sentPhase: string;
   sentLights: number;
   sentRolling: boolean;
@@ -60,6 +59,8 @@ interface WorkerRace {
 }
 /** The whole telemetry goes out with every this-many-th state */
 const TELEMETRY_EVERY_STATES = 2;
+/** Handed-back pose arrays kept for packing into again; more are dropped */
+const POSE_POOL_MAX = 8;
 
 const settable: ReadonlySet<string> = new Set(CAR_SETTABLE);
 const callable: ReadonlySet<string> = new Set(CAR_CALLABLE);
@@ -81,6 +82,11 @@ export class SimRuntime {
   private race: WorkerRace | null = null;
   /** A field built ahead (in the menus) for the next race, round the car it was built for */
   private spare: { field: AiOpponentField; env: TrackEnvironment; car: SimulatorCar; opponents: number } | null = null;
+  /**
+   * Pose arrays the page has handed back (`recycle`), packed into before a new one is made. A pose array that goes
+   * out with a state is the page's from then on (it is transferred): nothing here keeps or reads it
+   */
+  private readonly posePool: Float64Array[] = [];
 
   constructor(private readonly emit: (event: SimEvent) => void) {}
 
@@ -166,6 +172,9 @@ export class SimRuntime {
       case "perf":
         // Timed by the worker's entry (sim-worker.ts), which owns the clock
         return;
+      case "recycle":
+        for (const a of command.poses) if (a.length > 0 && this.posePool.length < POSE_POOL_MAX) this.posePool.push(a);
+        return;
       case "race":
         this.handleRace(command);
         return;
@@ -232,7 +241,7 @@ export class SimRuntime {
             earnedAtDetection: () => field.detectionEarnedFor(car),
           };
         }
-        this.race = { id: command.race, epoch: 0, opponents: command.opponents, roster, field, env, tick: 0, steps: 0, fresh: true, poses: null, sentPhase: "", sentLights: -1, sentRolling: false, sentRollingCue: "", rosterSent: false, ownRaceControl };
+        this.race = { id: command.race, epoch: 0, opponents: command.opponents, roster, field, env, tick: 0, steps: 0, fresh: true, sentPhase: "", sentLights: -1, sentRolling: false, sentRollingCue: "", rosterSent: false, ownRaceControl };
         this.epoch = command.epoch;
         this.accumulatorS = 0;
         this.reportRace(true);
@@ -424,8 +433,15 @@ export class SimRuntime {
     const race = this.race;
     if (race?.fresh) {
       race.fresh = false;
-      race.poses = packFieldPoses(race.field.aiSlots(), race.poses);
-      event.field = { race: race.id, epoch: race.epoch, ageS: race.tick * SIM_TICK_S, poses: race.poses };
+      const slots = race.field.aiSlots();
+      const need = slots.length * FIELD_POSE_STRIDE;
+      // A handed-back array of the field's size, else a new one (packFieldPoses makes it): a wrong size is dropped
+      let into: Float64Array | null = null;
+      while (into === null && this.posePool.length > 0) {
+        const a = this.posePool.pop()!;
+        if (a.length === need) into = a;
+      }
+      event.field = { race: race.id, epoch: race.epoch, ageS: race.tick * SIM_TICK_S, poses: packFieldPoses(slots, into) };
     }
     if (withTelemetry || this.statesSent++ % TELEMETRY_EVERY_STATES === 0) {
       const telemetry: Record<string, unknown> = { ...car.telemetry };

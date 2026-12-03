@@ -97,6 +97,12 @@ bloom.dispose();
 const environment = readFileSync(join(root, 'src/lib/render/golden-hour-environment.ts'), 'utf8');
 check('the High chain guards its bloom', /const bloom = new BloomEffect\(\{[\s\S]*?\}\);[\s\S]{0,300}guardBloomInput\(bloom\);/.test(environment));
 check('the sky environment bake prefilters through the guard', /this\.pmrem = new THREE\.PMREMGenerator\(renderer\);[\s\S]{0,300}guardPmremSource\(this\.pmrem\);/.test(environment));
+// WebGPU (webgpu/): the classic sky guards its own output (it is what the bake films), the bloom its input
+const nodeSkySrc = readFileSync(join(root, 'src/lib/render/webgpu/sky.ts'), 'utf8');
+const nodePostSrc = readFileSync(join(root, 'src/lib/render/webgpu/post.ts'), 'utf8');
+check('WebGPU guard tests the exponent bits', /floatBitsToUint\([\s\S]{0,200}0x7f800000[\s\S]{0,200}select\(/.test(nodeSkySrc));
+check('the WebGPU sky writes its colour through the guard', /return vec4\(finiteRgb\(out/.test(nodeSkySrc));
+check('the WebGPU bloom reads the scene through the guard', /const bloomIn = finiteRgb\(hdr[\s\S]{0,300}bloom\(vec4\(capped,/.test(nodePostSrc));
 // The bump normals the probe films on the road, the scenery and the cars' carbon (the 14 Nov NaN): a length under a
 // normal float falls back to the plain normal, so normalize never meets a length its inversesqrt flushes to 0
 const carMaterials = readFileSync(join(root, 'src/lib/render/car-materials.ts'), 'utf8');

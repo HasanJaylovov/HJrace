@@ -1452,6 +1452,10 @@ export class F12026CarSim implements SimulatorCar {
   public aiLineBiasM = 0;
   /** Speed cap for AI traffic when following another car (m/s) */
   public aiSpeedCapMs = Infinity;
+
+  aiPlayerGap(gapM: number): void {
+    this.vehicle.setAiPlayerGap(gapM);
+  }
   /** The plan's top speed is no limit (`SimulatorCar.aiTopSpeedOpen`) */
   public aiTopSpeedOpen = false;
   /**
@@ -1790,6 +1794,7 @@ export class F12026CarSim implements SimulatorCar {
       slideSpeedMs: 0,
       lockShare: 0,
       surfaceType: 'asphalt',
+      surfaceKind: 'road',
       spinVel: 0,
       brakeTempC: 300,
     });
@@ -3930,6 +3935,8 @@ export class F12026CarSim implements SimulatorCar {
       out.slideSpeedMs = w.fz > 0 ? Math.hypot(w.slipVelX, w.vy) : 0;
       out.lockShare = w.fz > 0 ? lockShareOf(w.slipVelX, w.vx) : 0;
       out.surfaceType = surfaceType(w.ground.surface);
+      // Visual only: the debris tells paved run-off from gravel by it
+      out.surfaceKind = w.ground.surface;
       out.spinVel = w.omega;
       // Visual tyre state: the wheel's own deflection / loaded radius / lateral force / camber (no physics write)
       const vis = this.tyreVisuals[k];

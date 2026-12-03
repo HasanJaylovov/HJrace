@@ -350,6 +350,7 @@
     "headlights": "Fari accesi / spenti",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera",
     "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Fari (tocco: lampeggio, pressione lunga: accesi / spenti)",
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
+    "tearOff": "Pellicola a strappo della visiera",
     "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, one {Usa un mulligan: ne resta #} other {Usa un mulligan: ne restano #}}",
     "carAutoSwitched": "Passaggio a {car}: lobby limitata a {rule}",
     "carBlockedByLobby": "In questa lobby l’auto è limitata a {rule}",
+    "webgpuFallback": "Ultra non è riuscito ad avviare WebGPU qui, quindi per ora è attiva Alta",
+    "webgpuFirefox": "Il WebGPU di Ultra non funziona ancora su Firefox, quindi è attiva Alta",
+    "preparingLights": "Preparazione delle luci per le nuove condizioni…",
+    "preparingCar": "Preparazione dell'auto…",
+    "preparingGraphics": "Preparazione della nuova grafica…",
     "fixedWeekly": "Fisso per la sfida settimanale",
     "fixedTrial": "Fisso per questa prova a tempo",
     "setupFixedWeekly": "La sfida settimanale usa il setup di serie dell’auto. Applica questo quando ne esci",
     "setupFixedTrial": "Questa prova a tempo usa il setup di serie dell’auto. Applica questo quando ne esci",
+    "soundOnFirstInput": "Il suono parte con il tuo primo tasto, clic, tocco o pulsante del controller.",
     "fixedRace": "Fisso per questa gara",
     "setupFixedRace": "Questa gara usa il setup di serie dell’auto. Applica questo dopo la gara",
     "trialEndedForFixedRace": "Prova a tempo finita: questa gara monta il setup di serie dell’auto e il carburante di gara per il multiplayer",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Avvio sicuro attivo dopo il reset della GPU.",
     "graphicsLow": "Grafica impostata su Bassa dopo il reset della GPU.",
-    "weakGpu": "Grafica impostata su Media con Qualità automatica per questa scheda grafica. Puoi cambiarla nelle Impostazioni.",
+    "weakGpu": "Grafica impostata su Bassa con Qualità automatica per questa scheda grafica. Puoi cambiarla nelle Impostazioni.",
     "loadFailedStaying": "Caricamento della pista non riuscito. Resti su {circuit}.",
     "loadFailedDefault": "Caricamento della pista non riuscito. Caricato {circuit}.",
     "noCircuitsTitle": "Nessuna pista in questa copia",

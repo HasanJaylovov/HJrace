@@ -2,7 +2,7 @@
 A circuit modelled in Blender → LibreCorsa track (public/tracks/<id>/track_data.json + <id>.glb), without Assetto Corsa.
 
     python -P scripts/tracks/build_blender_track.py <id> --glb path/to/circuit.glb [--settings circuit.json]
-        [--no-glb] [--no-line-opt | --light-lines] [--no-compress]
+        [--no-glb] [--no-line-opt | --light-lines] [--no-compress] [--max-tex 2048]
 
 The GLB is Blender's glTF export (File > Export > glTF 2.0, format .glb) with Data > Mesh > Loose Edges on and Draco
 and Meshopt compression off. It needs:
@@ -288,9 +288,11 @@ def main():
     ap.add_argument('--light-lines', action='store_true',
                     help="one optimiser sweep, no optimal-control start: a mod's import (build_track.py optimise_lines)")
     ap.add_argument('--no-compress', action='store_true')
+    ap.add_argument('--max-tex', type=int, default=glbwrite.MAX_TEX, help=f'texture size cap in px (default {glbwrite.MAX_TEX}; 4096 for a desktop 4K build)')
     ap.add_argument('--no-register', action='store_true',
                     help="leave the game's circuit list alone: write public/tracks/<id>/circuit.json for a mod package")
     args = ap.parse_args()
+    glbwrite.MAX_TEX = args.max_tex
     if not re.fullmatch(r'[a-z0-9_]+', args.id):
         raise SystemExit('the id is lower case letters, digits and _ (it names the folder and the URL)')
     if args.id in pat.AC_TRACKS or args.id.startswith('rwanda_official'):

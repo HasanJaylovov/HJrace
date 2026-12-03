@@ -7,6 +7,7 @@
  * backed by flat typed arrays.
  */
 import * as THREE from "three";
+import { MAX_EXT_POINT_LIGHTS } from "./car-ext-lights";
 import type { CarTelemetry } from "@/types/f1";
 import type {
   CarExtFx,
@@ -207,7 +208,8 @@ function createPool(
 export class CarExtParticles {
   readonly found: boolean;
 
-  private readonly root: THREE.Group;
+  /** The flames' and particle pools' group (shown by `CarExtFxController.showForWarmUp`) */
+  readonly root: THREE.Group;
   private readonly chassisGroup: THREE.Group;
   private readonly opponent: boolean;
 
@@ -347,8 +349,9 @@ export class CarExtParticles {
         });
       }
 
-      // Single shared dynamic PointLight for player car exhaust flash bounce
-      if (!this.opponent && maxLight > 0.01) {
+      // Single shared dynamic PointLight for player car exhaust flash bounce (off while MAX_EXT_POINT_LIGHTS is 0: a
+      // light shown only during a backfire builds every lit program again, see car-ext-lights.ts)
+      if (!this.opponent && maxLight > 0.01 && MAX_EXT_POINT_LIGHTS > 0) {
         const count = flameDefs.length;
         const avgDir = _vecA.set(dirX, dirY, dirZ);
         if (avgDir.lengthSq() > 1e-6) avgDir.normalize();

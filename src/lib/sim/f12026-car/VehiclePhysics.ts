@@ -1257,6 +1257,39 @@ const managementLuts = (m: PerformanceModeData): ManagementLuts | null => {
   return em ? { deployAbove: new Lut(em.deployAboveSPerMJ), superclipBelow: new Lut(em.superclipBelowSPerMJ) } : null;
 };
 
+/**
+ * CPU levers of the AI-lite tier (`VehiclePhysics.aiLitePhysics`; the player's car never reads them). The race A/B
+ * (`scripts/ai/race-ab.ts --a-levers / --b-levers`) turns them off to race the old tier against the new in one tree,
+ * and `scripts/ai/ai-physics-cost.ts` times each.
+ *
+ * Off with main's AI racecraft (switchback, corridor discipline, mistakes): `kinematicsOncePerStep` and
+ * `skipRoadTexture`. With them on, LC26 Monaco races (11 AI, 12 seeds) went from 0 to 19 wall hits and 4 spins, AI laps
+ * 0.49 s slower, and race-craft's duel had a hard contact in 13 of 24 seeds against 5; with both off, 2 walls, 0 spins
+ * and 5 of 24, as without any lever.
+ */
+export const AI_LITE_LEVERS = {
+  /** The suspension kinematics (wishbone LUT) solved on an outer step's first substep only, the others reusing it */
+  kinematicsOncePerStep: false,
+  /** The rear axle's solve (no steer: compression and loaded radius alone) reused while those stay within 0.5 mm */
+  rearKinematicsCache: true,
+  /** No road micro-texture (`roadTextureHeightM`) under an AI car's tyres: the collider's own surface alone */
+  skipRoadTexture: false,
+  /**
+   * The plank's ground probed on an outer step's first substep only; the others take the height of the plane found
+   * there (as an AI car's wheels already do), halving an AI car's collider queries
+   */
+  plankProbeOncePerStep: true,
+  /**
+   * Substeps per outer step of an AI car the field marks far from the player (`aiFarDetail`), against the near AI
+   * car's 2 (2 keeps every AI car at the near detail)
+   */
+  farSubsteps: 1,
+  /** How far (m along the lap) from the player an AI car turns far (`setAiPlayerGap`), turning near again 50 m closer */
+  farDistanceM: 300,
+};
+/** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
+const REAR_KIN_CACHE_M = 0.0005;
+
 export class VehiclePhysics {
   public static readonly FIXED_DT = 0.002;
   public static readonly SUBSTEPS = 4;
@@ -1267,13 +1300,23 @@ export class VehiclePhysics {
    * - 2 substeps (1 kHz) instead of 4 (2 kHz), skipping unused FFB subframe buffering
    */
   public aiLitePhysics = false;
+  /** An AI-lite car far from the player (`setAiPlayerGap`): stepped at `AI_LITE_LEVERS.farSubsteps` */
+  public aiFarDetail = false;
+
+  /** An AI-lite car's distance from the player along the lap (m, the field's each tick): far or near, with hysteresis */
+  public setAiPlayerGap(gapM: number): void {
+    if (!this.aiLitePhysics) return;
+    const far = AI_LITE_LEVERS.farDistanceM;
+    this.aiFarDetail = this.aiFarDetail ? gapM > far - 50 : gapM > far;
+  }
   /** Counter for decimating slow-varying AI physics work (thermal 125 Hz, collider ground re-probe 250 Hz) */
   private aiStepTick = 0;
   /** Elapsed time since the previous ground collider probe (s), so climbStep scales travel accurately on decimated probes */
   private probeElapsedS = 0;
 
   private get activeSubsteps(): number {
-    return this.aiLitePhysics ? 2 : VehiclePhysics.SUBSTEPS;
+    if (!this.aiLitePhysics) return VehiclePhysics.SUBSTEPS;
+    return this.aiFarDetail ? AI_LITE_LEVERS.farSubsteps : 2;
   }
 
   public readonly config: CarPhysicsConfig;
@@ -1546,6 +1589,13 @@ export class VehiclePhysics {
   /** Wishbone kinematics solved in place each sub-step */
   private readonly frontKin = createAxleKinematicsState();
   private readonly rearKin = createAxleKinematicsState();
+  /** The rear compressions and loaded radii (L, R) `rearKin` was solved at, for the AI-lite rear cache */
+  private readonly rearKinKey = new Float64Array([NaN, NaN, NaN, NaN]);
+  /**
+   * The plank's ground at each end (front, rear) from the outer step's first substep, for the AI-lite plank's later
+   * substeps: [found (0/1), x, z, height, nx, ny, nz] per end
+   */
+  private readonly plankGroundRef = new Float64Array(14);
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
   private readonly tyreByCompound = new Map<PhysicsTyreCompound, [TyreRuntime, TyreRuntime]>();
@@ -3249,7 +3299,7 @@ export class VehiclePhysics {
     for (let k = 0; k < substeps; k++) {
       this.probeElapsedS += h;
       const doProbe = !this.aiLitePhysics || (probeGroundThisStep && k === 0);
-      this.substep(h, inp, doProbe, doProbe ? this.probeElapsedS : h);
+      this.substep(h, inp, doProbe, doProbe ? this.probeElapsedS : h, k === 0);
       if (doProbe) this.probeElapsedS = 0;
     }
     this.iceMechanicalPowerW = this.stepPowerSamples > 0 ? this.stepIcePowerSumW / this.stepPowerSamples : 0;
@@ -3416,7 +3466,7 @@ export class VehiclePhysics {
     }
   }
 
-  private substep(h: number, inp: VehicleInputs, queryGround = true, probeDt = h): void {
+  private substep(h: number, inp: VehicleInputs, queryGround = true, probeDt = h, firstOfStep = true): void {
     this.updateBasis();
     this.force.set(0, 0, 0);
     this.torque.set(0, 0, 0);
@@ -3463,26 +3513,42 @@ export class VehiclePhysics {
     }
 
     // ---- 3D double-wishbone + steering tie-rod kinematics
-    const frontKin = solveAxleKinematics3D(
-      this.frontSuspHardpoints,
-      this.wheels[0].compression,
-      this.wheels[1].compression,
-      -inp.steer * this.maxSteerRad,
-      this.config.chassis.trackWidthFront,
-      this.wheels[0].loadedRadius || this.tyres[0].data.front.radius,
-      this.wheels[1].loadedRadius || this.tyres[0].data.front.radius,
-      this.frontKin
-    );
-    const rearKin = solveAxleKinematics3D(
-      this.rearSuspHardpoints,
-      this.wheels[2].compression,
-      this.wheels[3].compression,
-      0,
-      this.config.chassis.trackWidthRear,
-      this.wheels[2].loadedRadius || this.tyres[1].data.rear.radius,
-      this.wheels[3].loadedRadius || this.tyres[1].data.rear.radius,
-      this.rearKin
-    );
+    // (an AI-lite car solves them on its outer step's first substep only, the rear only when its travel has moved)
+    const kinReused = this.aiLitePhysics && !firstOfStep && AI_LITE_LEVERS.kinematicsOncePerStep;
+    const frontKin = kinReused
+      ? this.frontKin
+      : solveAxleKinematics3D(
+          this.frontSuspHardpoints,
+          this.wheels[0].compression,
+          this.wheels[1].compression,
+          -inp.steer * this.maxSteerRad,
+          this.config.chassis.trackWidthFront,
+          this.wheels[0].loadedRadius || this.tyres[0].data.front.radius,
+          this.wheels[1].loadedRadius || this.tyres[0].data.front.radius,
+          this.frontKin
+        );
+    const rearKin = this.rearKin;
+    if (!kinReused) {
+      const zL = this.wheels[2].compression;
+      const zR = this.wheels[3].compression;
+      const rL = this.wheels[2].loadedRadius || this.tyres[1].data.rear.radius;
+      const rR = this.wheels[3].loadedRadius || this.tyres[1].data.rear.radius;
+      const key = this.rearKinKey;
+      const cached =
+        this.aiLitePhysics &&
+        AI_LITE_LEVERS.rearKinematicsCache &&
+        Math.abs(zL - key[0]) <= REAR_KIN_CACHE_M &&
+        Math.abs(zR - key[1]) <= REAR_KIN_CACHE_M &&
+        Math.abs(rL - key[2]) <= REAR_KIN_CACHE_M &&
+        Math.abs(rR - key[3]) <= REAR_KIN_CACHE_M;
+      if (!cached) {
+        solveAxleKinematics3D(this.rearSuspHardpoints, zL, zR, 0, this.config.chassis.trackWidthRear, rL, rR, rearKin);
+        key[0] = zL;
+        key[1] = zR;
+        key[2] = rL;
+        key[3] = rR;
+      }
+    }
 
     // ---- suspension forces (+ = pushes the body up and the hub down)
     const vPitch = 0.5 * (0.5 * (this.wheels[0].compressionVel + this.wheels[1].compressionVel) -
@@ -3541,6 +3607,7 @@ export class VehiclePhysics {
     // Scratch arrays (module level) reused every 2 kHz sub-step instead of allocated
     const tyreTorque = _tyreTorque.fill(0);
     let ffbMz = 0;
+    const roadTexture = !(this.aiLitePhysics && AI_LITE_LEVERS.skipRoadTexture);
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       const axle = this.axles[w.isFront ? 0 : 1];
@@ -3566,8 +3633,8 @@ export class VehiclePhysics {
       let delta = 0;
       if (w.grounded) {
         // Road micro-texture under the patch (position-based, so the tyre and through it the rack feel the same bumps)
-        const roadDz = roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope);
-        const roadVy = _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z;
+        const roadDz = roadTexture ? roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope) : 0;
+        const roadVy = roadTexture ? _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z : 0;
         delta = R0 - (w.hubY - g.height - roadDz) * g.ny;
         const vRelN = w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz;
         if (delta > 0) fz = Math.max(0, w.verticalRate * delta - model.verticalDamping * vRelN);
@@ -3930,7 +3997,7 @@ export class VehiclePhysics {
     // ---- aero, then the plank if the floor reaches the road
     if (this.config.aero.rhMap) this.applyMapAero(h, this.config.aero.rhMap);
     else this.applyAero();
-    this.applyPlankContact(h);
+    this.applyPlankContact(h, firstOfStep);
 
     // ---- gravity and integration
     // Acceleration less gravity, for the next sub-step's unsprung inertia (the hubs ride with the body across)
@@ -5449,19 +5516,42 @@ export class VehiclePhysics {
   }
 
   /** Skid-block contact at the front and rear of the plank (floor reference plane) */
-  private applyPlankContact(h: number): void {
+  private applyPlankContact(h: number, firstOfStep = true): void {
     if (this.config.aero.plankPhysics) {
       this.applyWearingPlank(h, this.config.aero.plankPhysics);
       return;
     }
     const pl = this.config.aero.plank;
     const y = pl ? pl.y : this.floorOffsetY;
+    const lite = this.aiLitePhysics && AI_LITE_LEVERS.plankProbeOncePerStep;
+    const ref = this.plankGroundRef;
     for (let axle = 0; axle < 2; axle++) {
       const z = axle === 0 ? (pl ? pl.frontZ : this.cgToFrontM) : pl ? pl.rearZ : -this.cgToRearM;
       _p.set(0, y, z).applyQuaternion(this.quaternion).add(this.position);
-      // The ground under the plank itself, probed from just above it: a ledge overhead (the body has dropped
-      // off an edge the wheels still stand on) is not a surface the plank is pressed into
-      if (!this.ground.query(_p.x, _p.z, _p.y + PLANK_PROBE_UP_M, _plankHit)) continue;
+      const r = axle * 7;
+      if (lite && !firstOfStep) {
+        // An AI-lite car's later substep: the plane under this end from the step's first substep
+        if (ref[r] === 0) continue;
+        const ny = Math.max(0.2, ref[r + 5]);
+        _plankHit.height = ref[r + 3] - (ref[r + 4] * (_p.x - ref[r + 1]) + ref[r + 6] * (_p.z - ref[r + 2])) / ny;
+        _plankHit.nx = ref[r + 4];
+        _plankHit.ny = ref[r + 5];
+        _plankHit.nz = ref[r + 6];
+      } else {
+        // The ground under the plank itself, probed from just above it: a ledge overhead (the body has dropped
+        // off an edge the wheels still stand on) is not a surface the plank is pressed into
+        const found = this.ground.query(_p.x, _p.z, _p.y + PLANK_PROBE_UP_M, _plankHit);
+        if (lite) {
+          ref[r] = found ? 1 : 0;
+          ref[r + 1] = _p.x;
+          ref[r + 2] = _p.z;
+          ref[r + 3] = _plankHit.height;
+          ref[r + 4] = _plankHit.nx;
+          ref[r + 5] = _plankHit.ny;
+          ref[r + 6] = _plankHit.nz;
+        }
+        if (!found) continue;
+      }
       const pen = _plankHit.height - _p.y;
       if (pen <= 0) continue;
       _n.set(_plankHit.nx, _plankHit.ny, _plankHit.nz);

@@ -34,6 +34,7 @@ import { isDualShock4PadId } from "./dualshock4-protocol";
 import { isGyroPadId } from "./gyro-source";
 import { dualShock4Hid } from "./webhid-dualshock4";
 import { dualSenseHid } from "./webhid-dualsense";
+import { gamepadEvents } from "./gamepad-events";
 
 export type InputDevice = "keyboard" | "controller" | "wheel";
 export type WheelType = "direct_drive" | "belt_gear";
@@ -378,7 +379,10 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  */
 export function connectedPads(): PadLike[] {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return [];
-  const pads: PadLike[] = navigator.getGamepads().filter((p): p is Gamepad => Boolean(p && p.connected !== false));
+  const polled: PadLike[] = navigator.getGamepads().filter((p): p is Gamepad => Boolean(p && p.connected !== false));
+  // Controller input events (gamepad-events.ts): each pad's axes and buttons from the newer of the poll and the last
+  // event; with the setting off this is the poll itself
+  const pads: PadLike[] = gamepadEvents.attached ? polled.map((p) => gamepadEvents.freshest(p)) : polled;
   // A DualSense or DualShock 4 on Bluetooth that a WebHID driver opened sends its full report, which the Gamepad API
   // may no longer read: the pad parsed from the HID reports takes its place, under the browser's id for it
   const standIns: [PadLike | null, (id: string) => boolean][] = [

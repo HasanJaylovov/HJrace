@@ -350,6 +350,7 @@
     "headlights": "Phares allumés / éteints",
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
+    "tearOff": "Film détachable de la visière",
     "driveMode": "Mode de conduite suivant (hybride / électrique)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Phares (appui bref : appels de phares, maintenir : allumés / éteints)",
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
+    "tearOff": "Film détachable de la visière",
     "driveMode": "Mode de conduite suivant (hybride / électrique)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, one {Coûte un mulligan : # restant} other {Coûte un mulligan : # restants}}",
     "carAutoSwitched": "Passé à {car} : salon verrouillé sur {rule}",
     "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon",
+    "webgpuFallback": "Ultra n'a pas pu démarrer WebGPU ici : Élevée est utilisé pour l'instant",
+    "webgpuFirefox": "Le WebGPU d'Ultra ne fonctionne pas encore sur Firefox : Élevée est utilisé",
+    "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…",
+    "preparingCar": "Préparation de la voiture…",
+    "preparingGraphics": "Préparation des nouveaux graphismes…",
     "fixedWeekly": "Imposé pour le défi hebdomadaire",
     "fixedTrial": "Imposé pour ce contre-la-montre",
     "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
     "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti",
+    "soundOnFirstInput": "Le son démarre à votre première touche, clic, toucher ou bouton de manette.",
     "fixedRace": "Imposé pour cette course",
     "setupFixedRace": "Cette course utilise les réglages d’origine de la voiture. Appliquez ceux-ci après la course",
     "trialEndedForFixedRace": "Contre-la-montre terminé : cette course met les réglages d’origine de la voiture et le carburant de course pour le multijoueur",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Démarrage sécurisé actif après une réinitialisation du GPU.",
     "graphicsLow": "Qualité graphique réglée sur Basse après une réinitialisation du GPU.",
-    "weakGpu": "Qualité graphique réglée sur Moyenne avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
+    "weakGpu": "Qualité graphique réglée sur Basse avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
     "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé.",
     "noCircuitsTitle": "Aucun circuit dans cette copie",

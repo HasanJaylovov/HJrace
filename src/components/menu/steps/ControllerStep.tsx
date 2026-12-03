@@ -30,7 +30,14 @@ import { Badge } from "@/components/ui/Badge";
 import type { PadButtonName } from "@/components/ui/prompts";
 import { useSettingsEnv } from "@/components/settings/env";
 import { choice, SettingsCard, type RowDef } from "@/components/settings/fields";
-import { controllerFineTuning, freeLookRows, triggerRumble, triggerSlip, vibration } from "@/components/settings/defs";
+import {
+  controllerFineTuning,
+  freeLookRows,
+  gamepadEvents,
+  triggerRumble,
+  triggerSlip,
+  vibration,
+} from "@/components/settings/defs";
 import { DEFAULT_PLAYER_SETTINGS, type DualSenseSettings } from "@/lib/settings/player-settings";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { useGamepads } from "../useMenuNav";
@@ -368,7 +375,7 @@ export function ControllerFineTuningCard() {
   const tx = useTranslations("setup.fineTuning");
   const t = settings.padTuning;
   return (
-    <SettingsCard title={tx("title")} rows={[...controllerFineTuning, triggerRumble, triggerSlip]}>
+    <SettingsCard title={tx("title")} rows={[...controllerFineTuning, triggerRumble, triggerSlip, gamepadEvents]}>
       <div className="grid gap-3 pt-2 sm:grid-cols-2">
         <StickCurve deadzone={t.deadzone} outerDeadzone={t.outerDeadzone} linearity={t.linearity} />
         <PedalCurveBars tuning={t} throttleGamma={t.throttleGamma} brakeGamma={t.brakeGamma} />

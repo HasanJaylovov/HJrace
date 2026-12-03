@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createDriverFigure, governDriverBody, setDriverBodyOutsideView, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
 import { LC26_CHASSIS } from '../../src/lib/sim/lc26-data';
-import { createDriverHelmet, createOpponentDriverHelmet } from '../../src/lib/render/driver-helmet';
+import { createDriverHelmet } from '../../src/lib/render/driver-helmet';
 import { DRIVER_HEAD_LAYER } from '../../src/lib/render/layers';
 
 // The Display setting is off until the player turns it on: a hidden figure is not posed
@@ -243,7 +243,7 @@ check("the player's ported driver's suit and gloves follow the same rule (#16), 
   setDriverBodyShown(true);
 });
 
-check("an opponent's stand-in helmet is the player's shape in two shared draws", () => {
+check("an opponent's stand-in helmet is one draw on the geometry every helmet shares", () => {
   const meshes = (g: THREE.Object3D) => {
     const out: THREE.Mesh[] = [];
     g.traverse((o) => {
@@ -251,27 +251,19 @@ check("an opponent's stand-in helmet is the player's shape in two shared draws",
     });
     return out;
   };
-  const player = createDriverHelmet();
-  const a = createOpponentDriverHelmet();
-  const b = createOpponentDriverHelmet();
-  assert.equal(meshes(player.group).length, 5);
+  const a = createDriverHelmet();
+  const b = createDriverHelmet();
   const ma = meshes(a.group);
   const mb = meshes(b.group);
-  assert.equal(ma.length, 2, 'two draws a car');
-  ma.forEach((m, i) => {
-    assert.equal(m.geometry, mb[i].geometry, 'geometry shared by the field');
-    assert.equal(m.material, mb[i].material, 'material shared by the field');
+  assert.equal(ma.length, 1, 'one draw a car');
+  assert.equal(mb.length, 1);
+  assert.equal(ma[0].geometry, mb[0].geometry, 'geometry shared by the field');
+  for (const m of [ma[0], mb[0]]) {
     assert.ok(m.layers.isEnabled(DRIVER_HEAD_LAYER) && !m.layers.isEnabled(0), 'on the driver-head layer only');
-  });
-  const boxP = new THREE.Box3().setFromObject(player.group, true);
-  const boxA = new THREE.Box3().setFromObject(a.group, true);
-  for (const k of ['min', 'max'] as const) {
-    assert.ok(boxP[k].distanceTo(boxA[k]) < 1e-4, `same bounds (${k}): ${boxP[k].toArray()} vs ${boxA[k].toArray()}`);
   }
   a.dispose();
   assert.equal(a.group.parent, null);
-  assert.ok(mb[0].geometry.getAttribute('position').count > 0, "one opponent's dispose leaves the shared parts");
-  player.dispose();
+  assert.ok(mb[0].geometry.getAttribute('position').count > 0, "one helmet's dispose leaves the shared geometry");
   b.dispose();
 });
 

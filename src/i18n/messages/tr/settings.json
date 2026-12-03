@@ -366,21 +366,36 @@
       "options": {
         "low": "Düşük",
         "medium": "Orta",
-        "high": "Yüksek"
+        "high": "Yüksek",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Gölge ve parlama yok, düşük çözünürlük",
         "medium": "Gölgeler açık, parlama yok",
         "mediumTouch": "Gölgeler açık, parlama ve MSAA yok",
         "high": "Tam efektler",
-        "highTouch": "MSAA hariç tam efektler"
-      }
+        "highTouch": "MSAA hariç tam efektler",
+        "ultra": "Yüksek ayarın efektleri, WebGPU ile"
+      },
+      "weakHigh": "Bu grafik çipi Yüksek ayarı yavaş çalıştırır: ona Düşük uygun.",
+      "weakUltra": "Bu grafik çipi Ultra ayarı yavaş çalıştırır: ona Düşük uygun.",
+      "softwareSlow": "Grafik hızlandırma kapalı, bu yüzden yavaş çalışır: Düşük uygun."
     },
     "sharpLow": {
       "label": "Keskin Düşük",
       "hint": "Düşük ayarı Orta çözünürlükte çizer",
       "hintAuto": "Düşük ayarı Orta çözünürlükte çizer; otomatik kalite kapatabilir",
       "off": "Kalite ayarı Düşük olmalı"
+    },
+    "upscale": {
+      "label": "Ölçekleme",
+      "hint": "Daha az piksel çizer ve ayrıntıyı birkaç karede yeniden kurar",
+      "options": {
+        "native": "Doğal",
+        "quality": "Kalite",
+        "balanced": "Dengeli",
+        "performance": "Performans"
+      }
     },
     "renderScale": {
       "label": "Render çözünürlüğü"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "Otomatik kalite",
-      "hint": "Sürekli kare düşüşlerinde kademeli azaltır",
+      "hint": "Kare hızı düşünce grafikleri azaltır, seçiminin üstüne çıkmaz",
       "hintLowered": "Düşürüldü: {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "Yalnızca üç ekranla"
     },
+    "speedFov": {
+      "label": "Hızla görüş açısı",
+      "hint": "Hızlandıkça görüşü genişletir; en yüksek hızda {degrees}°'ye kadar."
+    },
+    "speedVignette": {
+      "label": "Hızla vinyet",
+      "hint": "Yüksek hızda görüntünün köşelerini karartır."
+    },
+    "radialBlur": {
+      "label": "Radyal bulanıklık",
+      "hint": "Yüksek hızda görüntünün kenarlarını ortadan dışa doğru bulanıklaştırır."
+    },
+    "cameraShake": {
+      "label": "Kamera sarsıntısı",
+      "hint": "Aracın kendi hareketine hız, kerb ve tümseklerden gelen sarsıntı ekler."
+    },
+    "cameraFeelOutside": {
+      "label": "Takip kameralarında da",
+      "hint": "Bunları takip kameralarında da kullan. Kapalıyken yalnızca araç üstündeki görünümler kullanır."
+    },
+    "roadDetailBlur": {
+      "label": "Yol detayı bulanıklığı",
+      "hint": "Yüksek hızda yolun ince dokusunu gidiş yönünde yumuşatır, böylece geriye kayıyormuş gibi görünmez."
+    },
+    "displayTimePose": {
+      "label": "Görüntülenme zamanını tahmin et",
+      "hint": "Araçları, kare ekrana ulaştığında olacakları yerde çizer. Yalnızca çizim: sürüş ve tur süreleri değişmez."
+    },
+    "lowLatencyCanvas": {
+      "label": "Düşük gecikmeli tuval",
+      "hint": "Chrome'da kareleri ekrana daha erken gönderir. Yırtılma olabilir. Bir sonraki pist yüklendiğinde etkinleşir.",
+      "offUltra": "Ultra'da kullanılamaz"
+    },
+    "gamepadEvents": {
+      "label": "Kumanda giriş olayları",
+      "hint": "Kumandaları, varsa Chrome'un giriş olaylarından okur (bir bayrak veya deneme arkasında). Aynı değerler, bazen daha güncel."
+    },
     "showFps": {
       "label": "Kare hızı sayacı",
       "hint": "Sürerken sağ üst köşede saniyedeki kare sayısı"
@@ -718,7 +770,18 @@
       "vrOff": "WebXR destekli VR başlığı gerekir",
       "experimental": "Deneysel",
       "inVr": "VR’da",
-      "enterVr": "VR’a gir"
+      "enterVr": "VR’a gir",
+      "vrUltra": "VR, Ultra'da değil, Yüksek veya daha düşük ayarda çalışır",
+      "ultraWaiting": "Ultra geçiş için bekliyor",
+      "ultraWaitingHint": "Oyun hâlâ WebGL ile çiziyor. Şimdi geç, bu sürüşü Ultra ile yeniden başlatır.",
+      "ultraWaitingLater": "Oyun hâlâ WebGL ile çiziyor. Ultra, arabadan inince başlar.",
+      "ultraLeaving": "Hâlâ Ultra'da",
+      "ultraLeavingHint": "Şimdi geç, bu sürüşü WebGL ile yeniden başlatır.",
+      "ultraLeavingLater": "Yeni seviye, arabadan inince WebGL ile başlar.",
+      "switchNow": "Şimdi geç",
+      "ultraOnWebGL": "Ultra, Yüksek olarak çalışıyor",
+      "ultraOnWebGLHint": "WebGPU bu tarayıcıda yakın zamanda başarısız oldu, bu yüzden oyun WebGL ile çiziyor.",
+      "tryAgain": "Tekrar dene"
     },
     "hud": {
       "title": "HUD’da neler görünsün"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "Sıfırla",
       "resetSeatsTitle": "Koltuk konumları sıfırlansın mı?",
       "resetSeatsConfirm": "Tümünü sıfırla",
-      "resetSeatsBody": "Tüm araçlar için kokpit ve gösterge koltuk konumlarını sıfırlar."
+      "resetSeatsBody": "Tüm araçlar için kokpit ve gösterge koltuk konumlarını sıfırlar.",
+      "speedTitle": "Hızda",
+      "speedDescription": "Araç üstündeki görünümler için efektler. 0'da kapalı; VR'da ve üç ekranda asla.",
+      "speedOffTriple": "Üç ekranda kapalı"
     },
     "interface": {
       "language": "Dil",

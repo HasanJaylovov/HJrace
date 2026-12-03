@@ -1,6 +1,7 @@
 /**
  * The anonymous usage counter: when a stretch of driving ends, one line (circuit, car, mode, minutes, laps completed,
- * and what it was driven with: input, kind of screen, weather, assists, build) goes to the online side (POST <api>/usage, cloudflare/api/usage.ts), which only adds it to the day's totals. No player id, no
+ * and what it was driven with: input, kind of screen, weather, assists, build; and how it ran, in coarse bands:
+ * renderer, preset, frame rate, hitches, the GPU's maker, usage-render.ts) goes to the online side (POST <api>/usage, cloudflare/api/usage.ts), which only adds it to the day's totals. No player id, no
  * cookie, nothing kept in the browser that ties one stretch to another.
  */
 import type { VehicleModelId } from "../../types/f1";
@@ -32,6 +33,8 @@ export class UsageClock {
   constructor(
     private readonly report: (line: UsageLine) => void,
     private readonly now: () => number = () => Date.now(),
+    /** Every stretch's end, reported or not (after its report) */
+    private readonly ended: () => void = () => {},
   ) {}
 
   set(stretch: UsageStretch | null, running: boolean, part = ""): void {
@@ -64,6 +67,7 @@ export class UsageClock {
     this.current = null;
     const minutes = Math.min((c.ms + (c.since !== null ? this.now() - c.since : 0)) / 60_000, MAX_USAGE_MINUTES);
     if (minutes >= MIN_USAGE_MINUTES) this.report({ ...c.stretch, minutes: Math.round(minutes * 10) / 10, laps: c.laps });
+    this.ended();
   }
 }
 

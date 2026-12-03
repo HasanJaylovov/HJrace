@@ -200,6 +200,38 @@ function getOrBuildLod1Geometry(
   return promise;
 }
 
+/**
+ * Simplifies `indices` over `positions` in the LOD worker (the opponents' one-material far level, car-far-lod.ts):
+ * a new index buffer into the same vertices, or null (no worker). Collapses across seams (Permissive) and drops parts
+ * smaller than the error (Prune). Takes both arrays (transferred)
+ */
+export function simplifyIndices(
+  positions: Float32Array,
+  indices: Uint32Array,
+  targetIndexCount: number,
+  targetError: number,
+  /** Weld positions on this grid (m) first, in the worker (the player car's shadow twin: car-shadow-twin.ts) */
+  weld?: number
+): Promise<Uint16Array | Uint32Array | null> {
+  const worker = getLodWorker();
+  if (!worker) return Promise.resolve(null);
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+  const id = nextJobId++;
+  return new Promise((resolve) => {
+    pendingJobs.set(id, { resolve });
+    const job: CarLodJob = { id, positions, indices, targetIndexCount, targetError, minCut: 0, flags: ["Prune", "Permissive"], weld };
+    try {
+      worker.postMessage(job, [positions.buffer, indices.buffer]);
+    } catch {
+      pendingJobs.delete(id);
+      resolve(null);
+    }
+  });
+}
+
 interface TrackedSlot {
   mesh: THREE.Mesh;
   lod0: THREE.BufferGeometry;

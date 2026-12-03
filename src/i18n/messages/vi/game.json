@@ -350,6 +350,7 @@
     "headlights": "Bật / tắt đèn pha",
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
+    "tearOff": "Bóc lớp phim kính mũ",
     "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "padActions": {
@@ -377,6 +378,7 @@
     "headlights": "Đèn pha (nhấn: nháy, giữ: bật / tắt)",
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
+    "tearOff": "Bóc lớp phim kính mũ",
     "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
   },
   "pedals": {
@@ -977,10 +979,16 @@
     "restartMulligan": "{count, plural, other {Dùng một lượt đua lại: còn #}}",
     "carAutoSwitched": "Đã chuyển sang {car}: sảnh chờ khóa theo {rule}",
     "carBlockedByLobby": "Xe bị khóa theo {rule} khi ở trong sảnh chờ này",
+    "webgpuFallback": "Mức Siêu cao không khởi động được WebGPU ở đây, nên tạm thời dùng mức Cao",
+    "webgpuFirefox": "WebGPU của mức Siêu cao chưa chạy được trên Firefox, nên đang dùng mức Cao",
+    "preparingLights": "Đang chuẩn bị ánh sáng cho điều kiện mới…",
+    "preparingCar": "Đang chuẩn bị xe…",
+    "preparingGraphics": "Đang chuẩn bị đồ họa mới…",
     "fixedWeekly": "Cố định cho thử thách tuần",
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
     "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
+    "soundOnFirstInput": "Âm thanh bật khi bạn nhấn phím, nhấp chuột, chạm hoặc nhấn nút tay cầm lần đầu.",
     "fixedRace": "Cố định cho cuộc đua này",
     "setupFixedRace": "Cuộc đua này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau cuộc đua",
     "trialEndedForFixedRace": "Lượt chạy tính giờ đã kết thúc: cuộc đua này dùng thiết lập gốc của xe và nhiên liệu đua cho chế độ chơi mạng",
@@ -1006,7 +1014,7 @@
   "trackGate": {
     "safeStart": "Đang khởi động chế độ an toàn sau sự cố GPU.",
     "graphicsLow": "Đồ họa đã chuyển về Thấp sau sự cố GPU.",
-    "weakGpu": "Đồ họa đã chuyển về Trung bình và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
+    "weakGpu": "Đồ họa đã chuyển về Thấp và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
     "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}.",
     "noCircuitsTitle": "Bản này không có đường đua",

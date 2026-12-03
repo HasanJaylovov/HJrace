@@ -366,21 +366,36 @@
       "options": {
         "low": "낮음",
         "medium": "보통",
-        "high": "높음"
+        "high": "높음",
+        "ultra": "울트라 (베타)"
       },
       "details": {
         "low": "그림자·블룸 없음, 낮은 해상도",
         "medium": "그림자 켜짐, 블룸 없음",
         "mediumTouch": "그림자 켜짐, 블룸·MSAA 없음",
         "high": "모든 효과 적용",
-        "highTouch": "MSAA 제외 모든 효과 적용"
-      }
+        "highTouch": "MSAA 제외 모든 효과 적용",
+        "ultra": "WebGPU로 구현한 높음의 효과"
+      },
+      "weakHigh": "이 그래픽 칩에서는 높음이 느리게 돌아갑니다. 낮음이 맞습니다.",
+      "weakUltra": "이 그래픽 칩에서는 울트라가 느리게 돌아갑니다. 낮음이 맞습니다.",
+      "softwareSlow": "그래픽 가속이 꺼져 있어 느리게 돌아갑니다. 낮음이 맞습니다."
     },
     "sharpLow": {
       "label": "선명한 낮음",
       "hint": "낮음 품질을 보통 해상도로 렌더링",
       "hintAuto": "낮음 품질을 보통 해상도로 렌더링하며 자동 품질이 이를 끌 수 있습니다",
       "off": "품질을 낮음으로 설정해야 합니다"
+    },
+    "upscale": {
+      "label": "업스케일링",
+      "hint": "더 적은 픽셀로 그린 뒤 여러 프레임에 걸쳐 디테일을 복원합니다",
+      "options": {
+        "native": "네이티브",
+        "quality": "품질",
+        "balanced": "균형",
+        "performance": "성능"
+      }
     },
     "renderScale": {
       "label": "렌더 해상도"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "자동 품질",
-      "hint": "프레임 저하가 지속되면 품질을 자동으로 낮춥니다",
+      "hint": "프레임이 떨어지면 그래픽을 낮추며, 선택한 설정보다 높이지 않습니다",
       "hintLowered": "하향 조정됨: {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "화면 3개 전용"
     },
+    "speedFov": {
+      "label": "속도에 따른 시야각",
+      "hint": "빨라질수록 시야를 넓힙니다. 최고 속도에서 최대 {degrees}°까지 넓어집니다."
+    },
+    "speedVignette": {
+      "label": "속도 비네트",
+      "hint": "고속에서 화면 모서리를 어둡게 합니다."
+    },
+    "radialBlur": {
+      "label": "방사형 블러",
+      "hint": "고속에서 화면 가장자리를 중앙에서 바깥쪽으로 흐리게 합니다."
+    },
+    "cameraShake": {
+      "label": "카메라 흔들림",
+      "hint": "차량 자체 움직임에 속도, 연석, 요철로 인한 흔들림을 더합니다."
+    },
+    "cameraFeelOutside": {
+      "label": "추적 카메라에도 적용",
+      "hint": "추적 카메라에도 적용합니다. 끄면 차량 위 시점에서만 적용됩니다."
+    },
+    "roadDetailBlur": {
+      "label": "노면 디테일 블러",
+      "hint": "고속에서 노면의 미세한 질감을 진행 방향으로 부드럽게 해 뒤로 미끄러지는 것처럼 보이지 않게 합니다."
+    },
+    "displayTimePose": {
+      "label": "표시 시점 예측",
+      "hint": "프레임이 화면에 표시될 때의 위치에 차량을 그립니다. 그래픽만 바뀌며 주행과 랩 타임은 변하지 않습니다."
+    },
+    "lowLatencyCanvas": {
+      "label": "저지연 캔버스",
+      "hint": "Chrome에서 프레임을 더 빨리 화면에 보냅니다. 티어링이 생길 수 있습니다. 다음 서킷을 불러올 때 적용됩니다.",
+      "offUltra": "울트라에서는 사용할 수 없음"
+    },
+    "gamepadEvents": {
+      "label": "컨트롤러 입력 이벤트",
+      "hint": "Chrome에 입력 이벤트가 있으면(플래그나 체험판) 그것으로 컨트롤러를 읽습니다. 값은 같고 때로 더 최신입니다."
+    },
     "showFps": {
       "label": "프레임 레이트 표시",
       "hint": "주행 중 오른쪽 위에 초당 프레임 수를 표시합니다"
@@ -718,7 +770,18 @@
       "vrOff": "WebXR 헤드셋 필요",
       "experimental": "실험적",
       "inVr": "VR 사용 중",
-      "enterVr": "VR 입장"
+      "enterVr": "VR 입장",
+      "vrUltra": "VR은 울트라가 아닌 높음 이하에서 실행됩니다",
+      "ultraWaiting": "울트라 전환 대기 중",
+      "ultraWaitingHint": "아직 WebGL로 그리고 있습니다. 지금 전환하면 이 주행을 울트라로 다시 시작합니다.",
+      "ultraWaitingLater": "아직 WebGL로 그리고 있습니다. 차에서 내리면 울트라가 시작됩니다.",
+      "ultraLeaving": "아직 울트라로 실행 중",
+      "ultraLeavingHint": "지금 전환하면 이 주행을 WebGL로 다시 시작합니다.",
+      "ultraLeavingLater": "차에서 내리면 새 품질이 WebGL로 시작됩니다.",
+      "switchNow": "지금 전환",
+      "ultraOnWebGL": "울트라가 높음으로 실행 중",
+      "ultraOnWebGLHint": "최근 이 브라우저에서 WebGPU가 실패해 WebGL로 그리고 있습니다.",
+      "tryAgain": "다시 시도"
     },
     "hud": {
       "title": "HUD 표시 항목"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "초기화",
       "resetSeatsTitle": "시트 위치를 초기화하시겠습니까?",
       "resetSeatsConfirm": "모두 초기화",
-      "resetSeatsBody": "모든 차량의 콕핏 및 대시보드 시트 오프셋을 초기화합니다."
+      "resetSeatsBody": "모든 차량의 콕핏 및 대시보드 시트 오프셋을 초기화합니다.",
+      "speedTitle": "고속 효과",
+      "speedDescription": "차량 위 시점용 효과입니다. 0이면 꺼지며 VR과 3화면에서는 적용되지 않습니다.",
+      "speedOffTriple": "3화면에서는 꺼짐"
     },
     "interface": {
       "language": "언어",

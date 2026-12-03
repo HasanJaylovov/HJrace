@@ -3,6 +3,10 @@ import { makeWetLamp, type WetLamp } from "./wet-road-lamps";
 import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
+import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
+import { markPerCarCopy } from "./car-pool-source";
+import { LOW_BEAM_GLSL } from "./headlight-profile";
+import { leverOn } from "./shader-levers";
 import type { CarExtFx, ExtEmissiveEntry, ExtLightEntry, RGB3 } from "./car-ext-fx-types";
 
 export type HeadlightMode = "auto" | "on" | "off";
@@ -18,7 +22,40 @@ export interface HeadlightBeam {
   range: number;
 }
 
+/** A headlight spot light's values (three's SpotLight constructor's) */
+export interface HeadlightSpotParams {
+  color: THREE.ColorRepresentation;
+  intensity: number;
+  distance: number;
+  angle: number;
+  penumbra: number;
+  decay: number;
+}
+
 export interface CarHeadlightsOptions {
+  /**
+   * Builds the merged spot light (spotCount 1) instead of a plain SpotLight: Ultra's shaped, shadowed beam
+   * (webgpu/headlight-beam.ts). Its intensity is set every frame as a plain one's is
+   */
+  spotFactory?: (params: HeadlightSpotParams) => THREE.SpotLight;
+  /**
+   * Where the merged spot from `spotFactory` (and its target) lives instead of this set's group: an object that
+   * follows the chassis outside the car, so the spot outlives the car (a car switch keeps the scene's lights as they
+   * were) and every view of the scene has it. Left there, dark, by `dispose`
+   */
+  spotHost?: THREE.Object3D;
+  /**
+   * Every spot (and its target) lives in `spotHost`, not only the factory's: WebGL's plain spots, so the off-screen
+   * views that leave the car out (the reflection probe, the mirrors) still count them, dark there
+   * (offscreen-lights.ts), and draw with the main view's programs instead of a set with fewer lights. Taken away with
+   * the set by `dispose`
+   */
+  hostAllSpots?: boolean;
+  /**
+   * Shapes each spot light made here as a low beam on a renderer whose shaders three's chunks don't reach (WebGPU:
+   * the kit's TSL profile). WebGL's spots are shaped by the patched spot-light chunk (shapeSpotLightsAsLowBeams)
+   */
+  shapeSpot?: (spot: THREE.SpotLight) => void;
   /**
    * Number of SpotLights to allocate for forward road beams:
    * - `0`: flares + emissive lenses only (Low quality, daytime-only sessions, or `lightsOnly` opponent rigs)
@@ -28,6 +65,11 @@ export interface CarHeadlightsOptions {
   spotCount?: HeadlightSpotCount;
   /** Shorthand for `spotCount: 0` (opponent rigs: front/rear flares + cloned emissive lenses, zero SpotLights) */
   lightsOnly?: boolean;
+  /**
+   * The flares are stand-ins drawn by the AI field's shared pool (`car-fx-pool.ts`) rather than a sprite each: for a
+   * rig marked pooled (`car-fx-slots.ts`). Placed, scaled, shown and hidden exactly as the sprites would be.
+   */
+  pooledFlares?: boolean;
   /** Optional car extension FX payload to position lamps from explicit headlight/brake entries */
   extFx?: CarExtFx | null;
   /** Optional bodyGroup offset in chassisGroup space when `extFx` is passed via constructor options */
@@ -64,6 +106,65 @@ export const HEADLIGHT_BEAM_DECAY = 0.8;
 export const HEADLIGHT_SPOT_HEIGHT_LIFT_M = 0.52;
 /** Merged single-SpotLight intensity multiplier (Low / Medium) vs one lamp of a twin High rig */
 export const MERGED_SPOT_INTENSITY_MULT = 1.85;
+/**
+ * The spots' brightness against the profiles' intensity, now that the low beam's shape (headlight-profile.ts) takes
+ * the light above the cut-off and most of the foreground away: the hot spot and the road 20-80 m on read brighter than
+ * the old round cone's, the bonnet's patch dimmer
+ */
+export const LOW_BEAM_GAIN = 2.6;
+
+/** three's spot term, as WebGL's lights_pars_begin chunk has it */
+const SPOT_TERM = "float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );";
+const SPOT_INFO = "\tvoid getSpotLightInfo(";
+/** ...its cone test, and the spot loop's shading call in lights_fragment_begin (after the spot shadow's lookup) */
+const SPOT_IF = "if ( spotAttenuation > 0.0 ) {";
+const SPOT_DIRECT = "spotLightShadow.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;\n\t\t#endif\n\t\tRE_Direct(";
+
+/**
+ * WebGL: three's spot-light term shaped as a low beam (headlight-profile.ts) instead of a round cone: a cut-off just
+ * above the axis, the hot spot under it, the foreground falling away. The headlights are the scene's only spot lights
+ * on WebGL. Patched into the shared chunk once, when this module loads, before any program is compiled: the text
+ * never changes after, so no program is made again for it. The beam's up is the world's (its roll ignored)
+ */
+export function shapeSpotLightsAsLowBeams(): boolean {
+  const chunk = THREE.ShaderChunk.lights_pars_begin;
+  if (chunk.includes("lcLowBeam")) return true;
+  if (!chunk.includes(SPOT_TERM) || !chunk.includes(SPOT_INFO)) {
+    console.warn("[light] three's spot-light chunk has moved: headlights keep the round cone");
+    return false;
+  }
+  const beam = /* glsl */ `${LOW_BEAM_GLSL}
+	// the point's angles off the beam's axis, right and up (view space; tangents in degrees)
+	float lcSpotBeam( const in vec3 toLight, const in vec3 axisBack ) {
+		vec3 fwd = - axisBack;
+		vec3 ray = - toLight;
+		vec3 right = normalize( cross( fwd, viewMatrix[ 1 ].xyz ) );
+		vec3 up = cross( right, fwd );
+		float z = max( dot( ray, fwd ), 1e-3 );
+		return lcLowBeam( dot( ray, right ) / z * 57.29578, dot( ray, up ) / z * 57.29578 );
+	}
+`;
+  const beamTerm = "spotAttenuation *= lcSpotBeam( light.direction, spotLight.direction );";
+  if (!leverOn("spot") || !chunk.includes(SPOT_IF)) {
+    THREE.ShaderChunk.lights_pars_begin = chunk.replace(SPOT_INFO, `${beam}${SPOT_INFO}`).replace(SPOT_TERM, `${SPOT_TERM}\n\t\t${beamTerm}`);
+    return true;
+  }
+  // The beam's shape only where the light can land: inside the cone, inside its range (the range window is 0 from
+  // there on) and with the lamp on (a dark lamp, or every lamp in the mirrors' and the probe's views,
+  // offscreen-lights.ts). Elsewhere the light is black and invisible, as the cone's own test leaves it, and the
+  // lighting loop skips the invisible light's shading (it added nothing). The same products in the same order inside
+  THREE.ShaderChunk.lights_pars_begin = chunk
+    .replace(SPOT_INFO, `${beam}${SPOT_INFO}`)
+    .replace(
+      SPOT_IF,
+      `if ( spotAttenuation > 0.0 && dot( spotLight.color, spotLight.color ) > 0.0 && ( spotLight.distance <= 0.0 || length( lVector ) < spotLight.distance ) ) {\n\t\t\t${beamTerm}`
+    );
+  if (THREE.ShaderChunk.lights_fragment_begin.includes(SPOT_DIRECT)) {
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(SPOT_DIRECT, SPOT_DIRECT.replace("RE_Direct(", "if ( directLight.visible ) RE_Direct("));
+  }
+  return true;
+}
+shapeSpotLightsAsLowBeams();
 
 export interface LampPlacement {
   /** Lateral offset from the car centreline (+X = left, m) */
@@ -96,7 +197,7 @@ export interface HeadlightProfile {
   rearHeightM: number;
   /** Beam and lens colour (hex) */
   color: number;
-  /** SpotLight peak intensity per lamp (cd-scaled for AgX with decay = 1.4) */
+  /** SpotLight peak intensity per lamp (cd-scaled with decay = 1.4; set under the earlier tone mapper, kept under GT7) */
   intensity: number;
   /** Maximum illumination distance (m) */
   distanceM: number;
@@ -476,6 +577,11 @@ export function resolveHeadlightStates(
 export function canSessionGetDark(conditions: SessionConditions): boolean {
   if (conditions.timeScale > 0) return true;
   if (conditions.timeOfDay === "night" || conditions.timeOfDay === "dusk" || conditions.timeOfDay === "dawn") return true;
+  return canSessionRain(conditions);
+}
+
+/** Whether a session's conditions can bring rain (or a wet road drying) */
+export function canSessionRain(conditions: SessionConditions): boolean {
   if (
     conditions.weather === "light_rain" ||
     conditions.weather === "heavy_rain" ||
@@ -499,13 +605,13 @@ export function headlightSpotCountFor(
   manualOn = false
 ): HeadlightSpotCount {
   if (!manualOn && !canSessionGetDark(conditions)) return 0;
-  return quality === "high" ? 2 : 1;
+  return quality === "high" || quality === "ultra" ? 2 : 1;
 }
 
 let sharedFlareTexture: THREE.CanvasTexture | null = null;
 
 /** Soft radial glow texture shared across headlight and tail-light sprites (created lazily in browser) */
-function getFlareTexture(): THREE.CanvasTexture | null {
+export function getFlareTexture(): THREE.CanvasTexture | null {
   if (sharedFlareTexture) return sharedFlareTexture;
   if (typeof document === "undefined") return null;
   const size = 64;
@@ -636,14 +742,33 @@ interface ReplacedMaterialSlot {
  * cloned emissive headlight and taillight lenses) mounted directly to a car's chassisGroup so beams follow body
  * pitch, roll and bumps. No shadow maps are allocated, keeping frame cost low.
  */
+/** Each attached set by its group (prepareHeadlightMaterialsUnder) */
+const attachedHeadlights = new WeakMap<THREE.Object3D, CarHeadlights>();
+
+/**
+ * The lamps' own material copies of every headlight set under `root`, made now: a parked rig the loading compiles
+ * swapped its lenses to them only once raced (its first switch on or off), and each copy compiled then
+ */
+export function prepareHeadlightMaterialsUnder(root: THREE.Object3D): void {
+  root.traverse((o) => attachedHeadlights.get(o)?.prepareMaterials());
+}
+
 export class CarHeadlights {
   readonly group = new THREE.Group();
   readonly spotCount: HeadlightSpotCount;
+  /** The merged spot came from `spotFactory` (Ultra's shaped beam) */
+  readonly shaped: boolean = false;
   private readonly spots: THREE.SpotLight[] = [];
+  /** The spot's own host outside the group (options.spotHost), or null */
+  private spotHost: THREE.Object3D | null = null;
+  /** Every spot is in the host (options.hostAllSpots): `dispose` takes them away */
+  private readonly hostsAll: boolean;
   private readonly spotIntensity: number;
-  private readonly frontFlares: THREE.Sprite[] = [];
+  private readonly frontFlares: THREE.Object3D[] = [];
   private readonly frontFlareBaseSizes: number[] = [];
-  private readonly rearFlares: THREE.Sprite[] = [];
+  private readonly rearFlares: THREE.Object3D[] = [];
+  /** The flares as the shared pool reads them, when it draws them (it reads these same arrays, so re-placed flares follow) */
+  private readonly pooled: CarFxFlares | null;
   private readonly rearFlareBaseSizes: number[] = [];
   private readonly frontMat: THREE.SpriteMaterial;
   private readonly rearMat: THREE.SpriteMaterial;
@@ -676,12 +801,14 @@ export class CarHeadlights {
     const p = this.profile;
     this.hasFront = p.frontLamps !== false;
     this.spotCount = options?.lightsOnly || !this.hasFront ? 0 : (options?.spotCount ?? 2);
+    const hostAll = options?.hostAllSpots ? (options.spotHost ?? null) : null;
+    this.hostsAll = hostAll !== null;
 
     if (this.spotCount === 2) {
-      this.spotIntensity = p.intensity;
+      this.spotIntensity = p.intensity * LOW_BEAM_GAIN;
       const makeSpot = (side: 1 | -1): THREE.SpotLight => {
         // Decay 0.80 + raised virtual beam origin avoids grazing-angle Lambertian collapse on flat asphalt past 30 m
-        // so corners, kerbs and braking markers stay readable to 100..140 m while near-nose stays balanced under AgX.
+        // so corners, kerbs and braking markers stay readable to 100..140 m while near-nose stays balanced after tone mapping.
         const spot = new THREE.SpotLight(
           p.color,
           0,
@@ -697,27 +824,36 @@ export class CarHeadlights {
         this.lowAims.push(new THREE.Vector3(side * (p.halfWidthM + p.aimSpreadM), LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
         this.highAims.push(new THREE.Vector3(side * (p.halfWidthM + 0.6 * p.aimSpreadM), p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
         spot.target.position.copy(this.lowAims[this.lowAims.length - 1]);
-        this.group.add(spot, spot.target);
+        options?.shapeSpot?.(spot);
+        (hostAll ?? this.group).add(spot, spot.target);
         return spot;
       };
       this.spots.push(makeSpot(1), makeSpot(-1));
     } else if (this.spotCount === 1) {
       // Low / Medium quality: single merged centre SpotLight matching twin-lamp road illumination
-      this.spotIntensity = p.intensity * MERGED_SPOT_INTENSITY_MULT;
-      const spot = new THREE.SpotLight(
-        p.color,
-        0,
-        p.distanceM,
-        Math.min(Math.PI * 0.46, p.angleRad * 1.18 * BEAM_ANGLE),
-        Math.max(p.penumbra, BEAM_PENUMBRA),
-        HEADLIGHT_BEAM_DECAY
-      );
-      spot.castShadow = false;
+      this.spotIntensity = p.intensity * MERGED_SPOT_INTENSITY_MULT * LOW_BEAM_GAIN;
+      const params: HeadlightSpotParams = {
+        color: p.color,
+        intensity: 0,
+        distance: p.distanceM,
+        angle: Math.min(Math.PI * 0.46, p.angleRad * 1.18 * BEAM_ANGLE),
+        penumbra: Math.max(p.penumbra, BEAM_PENUMBRA),
+        decay: HEADLIGHT_BEAM_DECAY,
+      };
+      this.shaped = Boolean(options?.spotFactory);
+      const spot = options?.spotFactory
+        ? options.spotFactory(params)
+        : new THREE.SpotLight(params.color, params.intensity, params.distance, params.angle, params.penumbra, params.decay);
+      if (!this.shaped) {
+        spot.castShadow = false;
+        options?.shapeSpot?.(spot);
+      }
       spot.position.set(0, p.heightM + HEADLIGHT_SPOT_HEIGHT_LIFT_M, p.frontZM);
       this.lowAims.push(new THREE.Vector3(0, LOW_BEAM_AIM_Y_M, p.frontZM + LOW_BEAM_AIM_M));
       this.highAims.push(new THREE.Vector3(0, p.heightM + 0.75, p.frontZM + HIGH_BEAM_AIM_M));
       spot.target.position.copy(this.lowAims[0]);
-      this.group.add(spot, spot.target);
+      this.spotHost = this.shaped || hostAll ? (options?.spotHost ?? null) : null;
+      (this.spotHost ?? this.group).add(spot, spot.target);
       this.spots.push(spot);
     } else {
       this.spotIntensity = 0;
@@ -743,9 +879,11 @@ export class CarHeadlights {
       fog: false,
     });
 
+    const pooledFlares = options?.pooledFlares === true;
+    const flareOf = (mat: THREE.SpriteMaterial): THREE.Object3D => (pooledFlares ? new THREE.Object3D() : new THREE.Sprite(mat));
     const frontZ = p.measured ? p.frontZM : p.frontZM + 0.04;
     for (const side of this.hasFront ? ([1, -1] as const) : []) {
-      const flare = new THREE.Sprite(this.frontMat);
+      const flare = flareOf(this.frontMat);
       flare.position.set(side * p.halfWidthM, p.heightM, frontZ);
       flare.scale.setScalar(p.flareSizeM);
       flare.visible = false;
@@ -765,7 +903,7 @@ export class CarHeadlights {
         : [{ x: 0, y: p.rearHeightM, z: p.rearZM, size: defaultRearSize }]);
     for (const lamp of rearLamps) {
       const size = lamp.size ?? defaultRearSize;
-      const rear = new THREE.Sprite(this.rearMat);
+      const rear = flareOf(this.rearMat);
       rear.position.set(lamp.x, lamp.y, lamp.z);
       rear.scale.setScalar(size);
       rear.visible = false;
@@ -773,6 +911,9 @@ export class CarHeadlights {
       this.rearFlareBaseSizes.push(size);
       this.group.add(rear);
     }
+    this.pooled = pooledFlares
+      ? { front: this.frontFlares, rear: this.rearFlares, frontMat: this.frontMat, rearMat: this.rearMat }
+      : null;
 
     if (options?.extFx) {
       this.applyExtFx(options.extFx, options.extFxBodyOffset);
@@ -922,7 +1063,7 @@ export class CarHeadlights {
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];
       const size = lamp.size && lamp.size > 0 ? lamp.size : p.flareSizeM;
-      const flare = new THREE.Sprite(this.frontMat);
+      const flare = this.pooled ? new THREE.Object3D() : new THREE.Sprite(this.frontMat);
       flare.position.set(lamp.x, lamp.y, lamp.z);
       flare.scale.setScalar(size * scaleMult);
       flare.visible = this.frontLevel > 0;
@@ -968,7 +1109,7 @@ export class CarHeadlights {
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];
       const size = lamp.size && lamp.size > 0 ? lamp.size : defaultRearSize;
-      const rear = new THREE.Sprite(this.rearMat);
+      const rear = this.pooled ? new THREE.Object3D() : new THREE.Sprite(this.rearMat);
       rear.position.set(lamp.x, lamp.y, lamp.z);
       rear.scale.setScalar(size * scaleMult);
       rear.visible = this.rearActive;
@@ -978,11 +1119,26 @@ export class CarHeadlights {
     }
   }
 
+  /** The spot lights (none without beams) */
+  get spotLights(): readonly THREE.SpotLight[] {
+    return this.spots;
+  }
+
   /** Attach to a car's chassisGroup */
   attach(chassisGroup: THREE.Group): void {
+    attachedHeadlights.set(this.group, this);
     chassisGroup.add(this.group);
+    if (this.pooled) {
+      const slots = carFxSlotsOf(chassisGroup);
+      if (slots) slots.flares = this.pooled;
+    }
     this.scannedRoot = chassisGroup;
     this.scannedChildren = [];
+  }
+
+  /** Makes the lamps' own material copies now (they are made by the first switch on or off otherwise) */
+  prepareMaterials(): void {
+    this.scanMaterials();
   }
 
   /**
@@ -1029,8 +1185,12 @@ export class CarHeadlights {
       let clone = map.get(m);
       if (!clone) {
         clone = m.clone();
-        clone.userData = { ...m.userData, __headlightClone: true };
+        markPerCarCopy(clone, m, "emissive");
         const hasOwnEmissiveMap = Boolean(m.emissiveMap);
+        // Which lamp it is and its colour lit (applyFrontBoost / applyRearBoost): the AI cars' far level lights its
+        // lenses from these (car-far-lod.ts)
+        const lit = hasOwnEmissiveMap ? 0xffffff : side === "front" ? this.profile.color : 0xff1e12;
+        clone.userData = { ...m.userData, __headlightClone: true, __lampSide: side, __lampLit: lit };
         // Reuse the diffuse map as an emissive mask once at clone time when the material has no emissiveMap and starts
         // dark: textured light housings keep black bezels unlit without triggering per-frame shader recompiles.
         if (!hasOwnEmissiveMap && clone.map && m.emissiveIntensity === 0) {
@@ -1405,7 +1565,25 @@ export class CarHeadlights {
     this.rearBoosted.length = 0;
     this.frontCloneByOriginal.clear();
     this.rearCloneByOriginal.clear();
+    if (this.pooled) {
+      const slots = carFxSlotsOf(this.group);
+      if (slots?.flares === this.pooled) slots.flares = null;
+    }
     this.group.removeFromParent();
+    // A hosted spot stays where it is for the next car, dark and its shadow not drawn (the factory's); plain hosted
+    // ones go with the set
+    if (this.hostsAll && !this.shaped) {
+      for (const spot of this.spots) {
+        spot.removeFromParent();
+        spot.target.removeFromParent();
+        spot.dispose();
+      }
+    } else if (this.spotHost) {
+      for (const spot of this.spots) {
+        spot.intensity = 0;
+        spot.shadow.autoUpdate = false;
+      }
+    }
     this.frontMat.dispose();
     this.rearMat.dispose();
   }

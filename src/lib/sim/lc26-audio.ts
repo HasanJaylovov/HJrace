@@ -103,6 +103,16 @@ interface OneshotEntry {
  * played with the chance its instrument has, a random pitch of up to `pitchJitterSt` semitones either way, and its
  * event's throttle curve on its level while it plays. In place of the lift-off pops and crackle
  */
+/**
+ * Listeners for the exhaust's pops and backfires as the sound plays them (Ultra's exhaust flames, ultra-particles.ts):
+ * visual only, called after the sound is decided (they change nothing it does). `player`: its gain and its delay (s);
+ * `opponent`: a near opponent's, by its id
+ */
+export const exhaustPopEvents: {
+  player: ((gain: number, delayS: number) => void) | null;
+  opponent: ((peerId: string, gain: number) => void) | null;
+} = { player: null, opponent: null };
+
 export interface BackfireSpec {
   triggerGas: number;
   maxGas: number;
@@ -906,6 +916,7 @@ export class Lc26SoundBank {
     const gain = baseGain * sampleRange(this.popTuning.gainJitter, this.rng);
     const rate = sampleRange(this.popTuning.pitchRange, this.rng);
     this.playOneshot(role, gain, when, rate);
+    exhaustPopEvents.player?.(gain, when);
   }
 
   public update(inp: Lc26AudioInputs, dt: number): void {
@@ -1134,6 +1145,7 @@ export class Lc26SoundBank {
           const rate = jitter > 0 ? Math.pow(2, ((2 * this.rng() - 1) * jitter) / 12) : 1;
           const level = lerpTable(bf.throttleGain[inp.view], foot);
           const g = this.playOneshot(`backfire_${inp.view}`, level, 0, rate);
+          exhaustPopEvents.player?.(level, 0);
           if (g) this.backfiresPlaying.push({ gain: g, level: g.gain.value / Math.max(1e-6, level), view: inp.view, endsAt: now + 2 });
         }
       }

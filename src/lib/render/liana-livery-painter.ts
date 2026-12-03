@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { liveryAtlasSize } from "@/lib/render/livery-atlas-size";
 import type { LiveryFinish } from "@/types/f1";
 
 /**
@@ -978,13 +979,11 @@ const lianaAtlasCache = new Map<string, THREE.CanvasTexture>();
 export function getLianaLiveryAtlasTexture(id: string): THREE.CanvasTexture | null {
   const spec = lianaLiveryById(id);
   if (!spec || typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const hit = lianaAtlasCache.get(id);
+  const size = liveryAtlasSize(LIANA_ATLAS_SIZE);
+  const key = `${id}@${size}`;
+  const hit = lianaAtlasCache.get(key);
   if (hit) return hit;
 
-  const size =
-    typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0 && window.innerWidth < 768
-      ? 1024
-      : LIANA_ATLAS_SIZE;
   const canvas = document.createElement("canvas");
   if (!canvas || typeof canvas.getContext !== "function") return null;
   canvas.width = size;
@@ -1003,7 +1002,7 @@ export function getLianaLiveryAtlasTexture(id: string): THREE.CanvasTexture | nu
   tex.anisotropy = 8;
   tex.needsUpdate = true;
 
-  lianaAtlasCache.set(id, tex);
+  lianaAtlasCache.set(key, tex);
   return tex;
 }
 

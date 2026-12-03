@@ -10,14 +10,18 @@ export interface PaintFinish {
   roughness: number;
   clearcoat: number;
   clearcoatRoughness: number;
+  /** Metal flake glint strength (car-surface.ts; scaled up where the paint is metallic) */
+  flake?: number;
+  /** Orange peel in the coat, 0-1+ */
+  peel?: number;
 }
 
-export const SATIN_PAINT: PaintFinish = { metalness: 0, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.3 };
+export const SATIN_PAINT: PaintFinish = { metalness: 0, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.3, flake: 0.8, peel: 0.6 };
 
 /** Satin carbon: the weave reads through a light coat */
-export const SATIN_CARBON: PaintFinish = { metalness: 0, roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.3 };
+export const SATIN_CARBON: PaintFinish = { metalness: 0, roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.3, flake: 0, peel: 0.4 };
 
-export const METALLIC_PAINT: PaintFinish = { metalness: 0.5, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.2 };
+export const METALLIC_PAINT: PaintFinish = { metalness: 0.5, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.2, flake: 1.2, peel: 1 };
 
 /** Sets a finish on a physical material, keeping any channel the material has its own map for */
 export function applyPaintFinish(p: THREE.MeshPhysicalMaterial, finish: PaintFinish): void {
@@ -27,6 +31,20 @@ export function applyPaintFinish(p: THREE.MeshPhysicalMaterial, finish: PaintFin
   p.clearcoatRoughness = finish.clearcoatRoughness;
   p.clearcoatMap = null;
   p.clearcoatRoughnessMap = null;
+  tagPaintDetail(p, finish);
+}
+
+/** A new physical material in `color` with `finish` (and its flake and peel tag) */
+export function paintMaterial(color: THREE.ColorRepresentation, finish: PaintFinish): THREE.MeshPhysicalMaterial {
+  const p = new THREE.MeshPhysicalMaterial({ color });
+  applyPaintFinish(p, finish);
+  return p;
+}
+
+/** Marks a paint for car-surface.ts' flake and orange peel (userData: a livery's copy keeps it) */
+export function tagPaintDetail(p: THREE.Material, finish: PaintFinish): void {
+  if (!finish.flake && !finish.peel) return;
+  p.userData.lcPaint = { flake: finish.flake ?? 0, peel: finish.peel ?? 0 };
 }
 
 /**
@@ -86,6 +104,8 @@ export function applyMaskedMetallicFinish(
   // One coat roughness for both: the map has no spare channel three reads it from
   p.clearcoatRoughness = metal.clearcoatRoughness;
   p.clearcoatRoughnessMap = null;
+  // The flake follows the metalness map: full on the metallic paint, faint on the satin
+  tagPaintDetail(p, { ...metal, peel: Math.max(metal.peel ?? 0, satin.peel ?? 0) });
   p.needsUpdate = true;
   return true;
 }

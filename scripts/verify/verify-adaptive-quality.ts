@@ -3,16 +3,32 @@
  * player's Lowest resolution: respected, 100% never lowering the resolution, the default as before), when a
  * second counts as slow (the 90th percentile over 1.3 x the budget, i.e. more than one frame in ten missing a 60 Hz
  * vsync), three slow seconds per step, the grace periods, the frame budget under the 30 fps cap and iOS Low Power Mode,
- * and the hysteresis: never back up within a session, one rung better at the next.
+ * and the hysteresis: on touch never back up within a session; on desktop (recover) back up one rung after a long
+ * fine run with headroom, the wait doubling after each flip back down, giving up after a few; one rung better at the
+ * next session. The page's own work per frame as the CPU reading where no GPU timer runs. And the GPU timer's part: a
+ * GPU-bound or CPU-bound reading moves the next rung to one that helps that side, keeping the rungs taken, the ladder's
+ * length and (with no reading, or on touch) today's order.
  *
  *   npx tsx scripts/verify/verify-adaptive-quality.ts
  */
+import type { CpuPressureState } from "../../src/lib/render/cpu-pressure";
+import { cpuPressure, hotPressure, msSinceHotPressure, notePressure, resetPressure } from "../../src/lib/render/cpu-pressure";
 import {
   carriedLevel,
+  carriedOrder,
+  carriedWithoutResolution,
+  isResolutionRung,
+  resolutionStepRefused,
+  CPU_BOUND_SHARE,
   DisplayRate,
+  frameBound,
   frameBudgetMs,
+  GPU_BOUND_SHARE,
+  GPU_TIME_TRUSTED_RATIO,
   ladderFor,
   loweredSummary,
+  orderForBound,
+  resolutionLast,
   percentile,
   pixelRatioCap,
   planAt,
@@ -22,9 +38,20 @@ import {
   RENDER_SCALE_FLOOR,
   sharpLowStepAllowed,
   STEP_DOWN,
+  STEP_UP,
+  weakGpuStartLevel,
+  slowWindowsFor,
+  hasHeadroom,
+  workBound,
+  stepBound,
+  FrameWorkWindow,
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
+  ULTRA_EXTRAS,
+  ULTRA_LADDER,
+  UPSCALE_RUNGS,
+  WEBGPU_UNBUILT_RUNGS,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -44,14 +71,16 @@ function drive(
   seconds: number,
   interval: (i: number, tMs: number) => number,
   budgetMs = HZ60,
-  startMs = 0
+  startMs = 0,
+  pressure: CpuPressureState | null = null,
+  headroom = true
 ): { atS: number; event: GovernorEvent }[] {
   const out: { atS: number; event: GovernorEvent }[] = [];
   let t = startMs;
   for (let i = 0; t < startMs + seconds * 1000; i++) {
     const dt = interval(i, t - startMs);
     t += dt;
-    const event = gov.frame(t, dt, budgetMs);
+    const event = gov.frame(t, dt, budgetMs, pressure, headroom);
     if (event) out.push({ atS: (t - startMs) / 1000, event });
   }
   return out;
@@ -62,11 +91,12 @@ const mixed = (slowOf60: number) => (i: number) => ((i % 60) < slowOf60 ? 2 * HZ
 
 // --- The ladder ---
 const ids = (q: GraphicsQuality, s: number) => ladderFor(q, s).map((r) => r.id).join(",");
-check("Medium at 100%: resolution twice, reflections, MSAA, then lighter shadows", ids("medium", 1) === "res85,res70,reflections,msaa,shadows", ids("medium", 1));
-check("High has the same five rungs", ids("high", 1) === "res85,res70,reflections,msaa,shadows", ids("high", 1));
+check("Medium at 100%: resolution twice, reflections, then lighter shadows (its FXAA has no rung)", ids("medium", 1) === "res85,res70,reflections,shadows", ids("medium", 1));
+check("High: the same, with MSAA before the shadows", ids("high", 1) === "res85,res70,reflections,msaa,shadows", ids("high", 1));
+check("Medium anti-aliases with FXAA, not MSAA", !presetPlan("medium", 1).msaa && presetPlan("high", 1).msaa);
 check("Low has only the resolution rungs (no reflections, MSAA or shadows to take)", ids("low", 1) === "res85,res70", ids("low", 1));
-check("At 60% render scale already, the resolution rungs are not on the ladder", ids("medium", 0.6) === "reflections,msaa,shadows", ids("medium", 0.6));
-check("At 70%, one resolution rung is left (down to the 60% floor)", ids("medium", 0.7) === "res85,reflections,msaa,shadows", ids("medium", 0.7));
+check("At 60% render scale already, the resolution rungs are not on the ladder", ids("medium", 0.6) === "reflections,shadows", ids("medium", 0.6));
+check("At 70%, one resolution rung is left (down to the 60% floor)", ids("medium", 0.7) === "res85,reflections,shadows", ids("medium", 0.7));
 check("At 50% (the player's own, under the floor) nothing scales further", ids("low", 0.5) === "", ids("low", 0.5));
 
 const floorPlan = planAt("medium", 1, 99);
@@ -86,7 +116,7 @@ check(
 );
 check("High at 150% (supersampling) steps to 127.5% and 105%", Math.abs(planAt("high", 1.5, 1).renderScale - 1.275) < 1e-9 && Math.abs(planAt("high", 1.5, 2).renderScale - 1.05) < 1e-9);
 check("Level 0 is the preset as chosen", JSON.stringify(planAt("medium", 0.9, 0)) === JSON.stringify(presetPlan("medium", 0.9)));
-check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
+check("Each level turns down one more thing than the last", [1, 2, 3, 4].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
 check("The summary names what is down, the second resolution rung replacing the first", loweredSummary("medium", 1, 3) === "resolution 70%, car reflections off", loweredSummary("medium", 1, 3));
 check(
   "Touch Medium ladder drops effects before resolution (reflections, shadows, res85, res70)",
@@ -159,8 +189,8 @@ check(
     `${atFull.length} cases`
   );
   check(
-    "...and only drops effects: Medium/High keep reflections, MSAA (or bloom on touch) and shadows",
-    ladderFor("medium", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
+    "...and only drops effects: Medium/High keep reflections, MSAA (High; bloom on touch) and shadows",
+    ladderFor("medium", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,shadows" &&
       ladderFor("high", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
       ladderFor("medium", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,shadows" &&
       ladderFor("high", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,msaa,shadows" &&
@@ -184,7 +214,7 @@ check(
   );
   check(
     "90%: one resolution rung (to 90%), then the effects",
-    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",") === "res85,reflections,msaa,shadows" &&
+    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",") === "res85,reflections,shadows" &&
       loweredSummary("medium", 1, 1, { minScale: 0.9 }) === "resolution 90%",
     ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",")
   );
@@ -226,8 +256,8 @@ check(
     const m = new QualityGovernor(ladderFor("medium", 1, { minScale: 1 }).length);
     const mEvents = drive(m, 200, () => 2 * HZ60 + 5);
     check(
-      "Medium at 100%: three effect steps, then \"floor\" once",
-      mEvents.filter((e) => e.event.kind === "step").length === 3 && mEvents.filter((e) => e.event.kind === "floor").length === 1 && m.level === 3
+      "Medium at 100%: two effect steps, then \"floor\" once",
+      mEvents.filter((e) => e.event.kind === "step").length === 2 && mEvents.filter((e) => e.event.kind === "floor").length === 1 && m.level === 2
     );
   }
 }
@@ -347,10 +377,21 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("...then it judges again", later.length === 1, later.map((e) => e.atS.toFixed(1)).join(","));
 }
 {
-  // A second with fewer than 5 drawn frames (a stall): not judged
+  // The start's resolution grace: the other rungs first, the ones already taken in place
+  const order = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"] as const;
+  check("Resolution grace: anti-aliasing, reflections and shadows before the resolution steps", resolutionLast(order, 0).join() === "reflections,msaa,shadows,sharp,res85,res70");
+  check("Resolution grace: rungs taken stay first and in place", resolutionLast(order, 1).join() === "res85,reflections,msaa,shadows,sharp,res70");
+}
+{
+  // Under 5 fps for good (a weak GPU at 3 fps): the frame rate, judged like any slow second
   const g = new QualityGovernor(5);
   const events = drive(g, 60, () => 300);
-  check("Seconds with under 5 drawn frames (3 fps stalls) are not judged", events.length === 0);
+  const steps = events.filter((e) => e.event.kind === "step");
+  check("3 fps for good: it steps down (2-4 frames a second are the frame rate, not a stall)", steps.length >= 3, `${steps.length} steps, first at ${steps[0]?.atS.toFixed(1)} s`);
+  // A second with one frame or none (a stall: a hidden tab, a debugger; intervals over a second are dropped): not judged
+  const g2 = new QualityGovernor(5);
+  const stalls = drive(g2, 60, () => 1100);
+  check("Stalls of a second and more (no frame a second): not judged", stalls.length === 0);
 }
 {
   // The 30 fps cap: drawn every other vsync is on budget; dropping under 30 is not
@@ -412,6 +453,297 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("No Lowest resolution given and an explicit 60% are the same choice", carriedLevel("medium", 1, 8000, { minScale: 0.6 }) === 2);
   const g = new QualityGovernor(5, 7);
   check("A carried level is clamped to the ladder", g.level === 5);
+}
+
+// --- The CPU's pressure (Compute Pressure, cpu-pressure.ts) ---
+{
+  const firstStep = (pressure: CpuPressureState | null, interval: (i: number) => number = (i) => (i % 8 === 0 ? 2 * HZ60 : HZ60)) =>
+    drive(new QualityGovernor(5), 60, interval, HZ60, 0, pressure)[0]?.atS ?? -1;
+  const base = firstStep(null);
+  check("No observer, or nominal or fair: the step comes when it always did", base > 0 && firstStep("nominal") === base && firstStep("fair") === base, `${base.toFixed(1)} s`);
+  const serious = firstStep("serious");
+  const critical = firstStep("critical");
+  check("Serious: a second sooner (two slow seconds); critical: two sooner (one)", serious > 0 && critical > 0 && Math.abs(base - serious - 1) < 0.1 && Math.abs(base - critical - 2) < 0.1, `${base.toFixed(1)} / ${serious.toFixed(1)} / ${critical.toFixed(1)} s`);
+  check("Critical pressure with smooth frames: never a step on its own", drive(new QualityGovernor(5), 300, () => HZ60, HZ60, 0, "critical").length === 0);
+  check("Critical with one hitch a second (a garbage collection): no step", drive(new QualityGovernor(5), 300, (i) => (i % 60 === 0 ? 100 : HZ60), HZ60, 0, "critical").length === 0);
+  check("The run under pressure: 3 / 2 / 1 slow seconds", slowWindowsFor(null) === 3 && slowWindowsFor("fair") === 3 && slowWindowsFor("serious") === 2 && slowWindowsFor("critical") === 1);
+  {
+    const g = new QualityGovernor(5);
+    drive(g, 120, () => HZ60, HZ60, 0, "nominal");
+    check("Nominal for minutes: never a step back up within the session", (drive(g, 60, () => 2 * HZ60, HZ60, 120_000, "nominal"), g.level > 0) && (drive(g, 600, () => HZ60, HZ60, 180_000, "nominal"), g.level > 0));
+  }
+
+  rememberLevel("medium", 1, 3, 100_000);
+  check("Hot lately: the next session starts where the last ended, no better", carriedLevel("medium", 1, 110_000, undefined, true) === 3);
+  check("...cooled (or no observer): one rung better, as ever", carriedLevel("medium", 1, 110_000, undefined, false) === 2 && carriedLevel("medium", 1, 110_000) === 2);
+  check("...and pressure never carries a level past the 10 minutes", carriedLevel("medium", 1, 100_000 + STEP_DOWN.carryMs + 1, undefined, true) === 0);
+  rememberLevel("medium", 1, 0, 120_000);
+
+  resetPressure();
+  check("No observer: no state, never hot", cpuPressure() === null && msSinceHotPressure(1e9) === Infinity);
+  notePressure("serious", 5000);
+  notePressure("bogus", 6000);
+  check("A serious reading is kept, an unknown one ignored", cpuPressure() === "serious" && hotPressure(cpuPressure()) && msSinceHotPressure(5000 + STEP_DOWN.pressureCoolMs - 1) < STEP_DOWN.pressureCoolMs);
+  notePressure("nominal", 7000);
+  check("Back to nominal: hot until the cool time has passed", !hotPressure(cpuPressure()) && msSinceHotPressure(5000 + STEP_DOWN.pressureCoolMs + 1) > STEP_DOWN.pressureCoolMs);
+  resetPressure();
+}
+
+// --- GPU-bound or CPU-bound (the GPU timer) ---
+{
+  const ids = (q: GraphicsQuality, scale: number, opts?: PlanOptions) => ladderFor(q, scale, opts).map((r) => r.id).join(",");
+  check("No GPU timer: no reading", frameBound(null, HZ60) === null);
+  check("GPU at the budget: GPU-bound", frameBound(HZ60 * GPU_BOUND_SHARE, HZ60) === "gpu" && frameBound(30, HZ60) === "gpu");
+  check("GPU idle half the frame: CPU-bound", frameBound(HZ60 * CPU_BOUND_SHARE, HZ60) === "cpu" && frameBound(3, HZ60) === "cpu");
+  check("In between: unclear", frameBound(HZ60 * 0.7, HZ60) === null);
+  check(
+    "GPU ms well over the frame interval: a timer counting waiting, unclear",
+    frameBound(33, HZ60, 25) === null && frameBound(30, HZ60, 25) === "gpu" && frameBound(3, HZ60, 25) === "cpu",
+    `ratio ${GPU_TIME_TRUSTED_RATIO}`
+  );
+  check("A zero or broken reading: unclear", frameBound(0, HZ60) === null && frameBound(Number.NaN, HZ60) === null && frameBound(5, 0) === null);
+  check("Under the 30 fps cap the budget is 33.3 ms: 20 ms of GPU is not GPU-bound", frameBound(20, frameBudgetMs(30, HZ60)) === null);
+
+  for (const q of ["low", "medium", "high"] as GraphicsQuality[]) {
+    const base = ids(q, 1);
+    const same = orderForBound(q, 1, 0, null);
+    check(`${q}: no reading keeps today's order`, ids(q, 1, { order: same }) === base, base);
+    for (const touch of [false, true]) {
+      const len = ladderFor(q, 1, { touch }).length;
+      for (const bound of ["gpu", "cpu"] as const) {
+        for (let taken = 0; taken < len; taken++) {
+          // The order after `taken` steps in today's order, then a reading
+          const order = orderForBound(q, 1, taken, bound, { touch });
+          const after = ladderFor(q, 1, { touch, order });
+          const before = ladderFor(q, 1, { touch });
+          const prefixKept = after.slice(0, taken).every((r, i) => r.id === before[i].id);
+          const samePlans = Array.from({ length: taken + 1 }, (_, l) => l).every(
+            (l) => JSON.stringify(planAt(q, 1, l, { touch, order })) === JSON.stringify(planAt(q, 1, l, { touch })) || l === taken
+          );
+          if (!(after.length === len && prefixKept && samePlans)) {
+            check(`${q}${touch ? " touch" : ""} ${bound}-bound after ${taken}: rungs taken kept, same length`, false, after.map((r) => r.id).join(","));
+          }
+        }
+      }
+    }
+  }
+  check("Every preset and step: a reading keeps the rungs taken and the ladder's length", true);
+
+  const touchBase = ids("high", 1, { touch: true });
+  check("Touch: a reading never moves the order", ["gpu", "cpu"].every((b) => ids("high", 1, { touch: true, order: orderForBound("high", 1, 0, b as "gpu", { touch: true }) }) === touchBase));
+  const gpuFirst = ids("high", 1, { order: orderForBound("high", 1, 2, "gpu") });
+  check("High, GPU-bound after the two resolution rungs: MSAA and bloom next", gpuFirst.startsWith("res85,res70,msaa"), gpuFirst);
+  const cpuFirst = ids("high", 1, { order: orderForBound("high", 1, 0, "cpu") });
+  check("High, CPU-bound from the top: reflections and shadows before resolution", cpuFirst.startsWith("reflections,shadows,res85,res70"), cpuFirst);
+  const cpuLater = ids("high", 1, { order: orderForBound("high", 1, 1, "cpu") });
+  check("High, CPU-bound after 85%: 85% stays first, then reflections and shadows", cpuLater.startsWith("res85,reflections,shadows,res70"), cpuLater);
+  check(
+    "CPU-bound summary names what was taken",
+    loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") }) === "car reflections off, lighter shadows",
+    loweredSummary("high", 1, 2, { order: orderForBound("high", 1, 0, "cpu") })
+  );
+  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,reflections"));
+
+  const order = orderForBound("high", 1, 0, "cpu");
+  rememberLevel("high", 1, 3, 10_000, { order });
+  check("The next session carries the order with the level", carriedLevel("high", 1, 20_000) === 2 && carriedOrder("high", 1, 20_000)?.join(",") === order.join(","));
+  rememberLevel("high", 1, 0, 30_000);
+  check("Nothing carried: no order either", carriedOrder("high", 1, 31_000) === undefined);
+}
+
+// Ultra (beta): High's plan on WebGPU plus its extras; its ladder takes the extras first, then goes down as High's
+{
+  const extraFields = (p: ReturnType<typeof presetPlan>) => ULTRA_EXTRAS.map((id) => Boolean((p as unknown as Record<string, unknown>)[id]));
+  const strip = (p: ReturnType<typeof presetPlan>) => {
+    const out: Record<string, unknown> = { ...p, ultra: undefined, traa: undefined };
+    for (const id of ULTRA_EXTRAS) out[id] = undefined;
+    return JSON.stringify(out);
+  };
+  const n = ULTRA_EXTRAS.length;
+  check("Ultra draws High's preset", presetPlan("ultra", 1).quality === "high" && presetPlan("ultra", 1).ultra === true);
+  check("Ultra anti-aliases with TRAA", presetPlan("ultra", 1).traa === true && !presetPlan("high", 1).traa);
+  check("Ultra's extras are all on in its preset", extraFields(presetPlan("ultra", 1)).every(Boolean) && !extraFields(presetPlan("high", 1)).some(Boolean));
+  check(
+    "The anti-aliasing rung takes Ultra's TRAA with MSAA",
+    planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false
+  );
+  check("Ultra's plan is High's apart from the Ultra flag, TRAA and the extras", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
+  check("Ultra's ladder is its extras, then High's", ids("ultra", 1) === [...ULTRA_EXTRAS, ...ladderFor("high", 1).map((r) => r.id)].join(","), ids("ultra", 1));
+  check("Each extra's rung turns that extra off, in order", ULTRA_EXTRAS.every((_, i) => extraFields(planAt("ultra", 1, i + 1)).filter(Boolean).length === n - i - 1));
+  check(
+    "Ultra's plans past its extras match High's",
+    [0, 1, 2, 3, 4, 5].every((l) => strip(planAt("ultra", 1, l + n)) === strip(planAt("high", 1, l)) && !extraFields(planAt("ultra", 1, l + n)).some(Boolean))
+  );
+  check(
+    "Ultra's GPU-bound order takes the extras first, then High's",
+    // (Ultra's upscaling steps lead it; with no upscaling, as here, they change nothing and the ladder skips them)
+    orderForBound("ultra", 1, 0, "gpu").join(",") === [...ULTRA_LADDER, ...orderForBound("high", 1, 0, "gpu")].join(",")
+  );
+  check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
+  rememberLevel("high", 1, 0, 52_000);
+}
+
+console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop with a timer)");
+{
+  const up = { upscale: "quality" as const };
+  const cpuUltra = orderForBound("ultra", 1, 0, "cpu", up, true);
+  const firstRes = cpuUltra.findIndex(isResolutionRung);
+  check("Ultra, CPU-bound with a timer: every resolution rung after every other rung", firstRes > 0 && cpuUltra.slice(firstRes).every(isResolutionRung));
+  const unclear = orderForBound("high", 1, 0, null, undefined, true);
+  check("High, unclear reading with a timer (a mid-range or over-reading timer): today's order", unclear.slice(0, 2).join(",") === "res85,res70");
+  const cpuHigh = orderForBound("high", 1, 0, "cpu", undefined, true);
+  check("High, CPU-bound with a timer: res85/res70 last", cpuHigh.slice(-2).join(",") === "res85,res70");
+  check("High without a timer: today's order (resolution first)", orderForBound("high", 1, 0, null).slice(0, 2).join(",") === "res85,res70");
+  check("GPU-bound: Ultra's upscaling still leads", orderForBound("ultra", 1, 0, "gpu", up, true)[0] === "upQuality");
+  check("A resolution step is refused on a CPU-bound reading", resolutionStepRefused("upQuality", "cpu", true, false));
+  check("...but not on an unclear one (Mac WebGL's timer reads more than the frame)", !resolutionStepRefused("res85", null, true, false));
+  check("...but taken on a GPU-bound one", !resolutionStepRefused("res85", "gpu", true, false));
+  check("...and as before without a timer or on touch", !resolutionStepRefused("res85", null, false, false) && !resolutionStepRefused("res85", "cpu", true, true));
+  check("Other rungs are never refused", !resolutionStepRefused("reflections", "cpu", true, false));
+  // A level carried with a resolution rung: the rung is left out, the others kept in place
+  const gpuOrder = orderForBound("ultra", 1, 0, "gpu", up, true);
+  const carriedOpts = { ...up, order: gpuOrder };
+  const taken = ladderFor("ultra", 1, carriedOpts).slice(0, 3).map((r) => r.id);
+  const carried = carriedWithoutResolution("ultra", 1, 3, carriedOpts);
+  const keptIds = ladderFor("ultra", 1, { ...up, order: carried.order }).slice(0, carried.level).map((r) => r.id);
+  check(`A carried level loses its resolution rungs (${taken.join(",")} -> ${keptIds.join(",")})`, taken.some(isResolutionRung) && !keptIds.some(isResolutionRung) && keptIds.join(",") === taken.filter((id) => !isResolutionRung(id)).join(","));
+  check("...and is left alone without one", carriedWithoutResolution("high", 1, 2, { order: ["reflections", "msaa", "res85", "res70", "shadows", "sharp"] }).level === 2);
+  const gov = new QualityGovernor(10, 0);
+  gov.capAt(3);
+  check("The governor capped short of a resolution rung reports that floor", gov.floor === 3);
+  gov.uncap();
+  check("...and gets its full ladder back", gov.floor === 10);
+  // The session's handling (drive-session onQualityEvent) through frame(): rung 3 is a resolution rung. CPU-bound slow
+  // seconds for a minute: the ladder stops at 2 and keeps asking; then GPU-bound ones: the resolution rung is taken
+  const isRes = (level: number) => level === 3;
+  const g2 = new QualityGovernor(6, 0);
+  let bound: "cpu" | "gpu" = "cpu";
+  let floors = 0;
+  const handle = (e: GovernorEvent) => {
+    if (e.kind === "floor") {
+      floors++;
+      if (g2.capped) {
+        if (bound !== "cpu") g2.uncap();
+        else g2.rearm();
+      }
+      return;
+    }
+    if (resolutionStepRefused(isRes(e.level) ? "res85" : "reflections", bound, true, false)) g2.capAt(e.level - 1);
+  };
+  let t = 0;
+  const slow = 2.2 * HZ60;
+  for (; t < 90_000; t += slow) {
+    const e = g2.frame(t, slow, HZ60);
+    if (e) handle(e);
+  }
+  check("CPU-bound for 90 s: stops short of the resolution rung (level 2) and keeps asking", g2.level === 2 && floors >= 3, `level ${g2.level}, floor events ${floors}`);
+  bound = "gpu";
+  for (const end = t + 30_000; t < end; t += slow) {
+    const e = g2.frame(t, slow, HZ60);
+    if (e) handle(e);
+  }
+  check("...then GPU-bound: the resolution rung is taken", g2.level >= 3, `level ${g2.level}`);
+}
+
+// --- Going back up (desktop: recover) ---
+{
+  // Slow for a minute (two steps), then smooth with room to spare: one rung back per hold, to the player's own
+  const g = new QualityGovernor(5, 0, { recover: true });
+  drive(g, 40, () => 2 * HZ60);
+  const down = g.level;
+  const ups = drive(g, 200, () => HZ60, HZ60, 40_000).filter((e) => e.event.kind === "up");
+  check("Desktop: slow, then fine with headroom: back up one rung at a time to the player's own", down >= 2 && g.level === 0 && ups.length === down, `down to ${down}, ${ups.length} ups`);
+  const gaps = ups.slice(1).map((e, i) => e.atS - ups[i].atS);
+  check("...each after the hold (30 s of fine seconds) plus the step grace", gaps.every((s) => s >= STEP_UP.holdMs / 1000), gaps.map((s) => s.toFixed(1)).join(", "));
+  check("...never past the player's own settings (no level under 0)", drive(g, 120, () => HZ60, HZ60, 240_000).length === 0 && g.level === 0);
+}
+{
+  // Fine frames but no headroom on the readings (the GPU or the page near the budget): stays down
+  const g = new QualityGovernor(5, 0, { recover: true });
+  drive(g, 40, () => 2 * HZ60);
+  const level = g.level;
+  drive(g, 300, () => HZ60, HZ60, 40_000, null, false);
+  check("Fine frames without headroom on the readings: no step up", level > 0 && g.level === level);
+  check("hasHeadroom: under 60% of the budget on each reading, none counts as room", hasHeadroom(8, null, HZ60) && !hasHeadroom(12, null, HZ60) && !hasHeadroom(null, 11, HZ60) && hasHeadroom(null, null, HZ60));
+}
+{
+  // The rung was needed: up, slow again at once, down, and the wait doubles; after STEP_UP.maxFlaps, it stays down
+  const g = new QualityGovernor(5, 0, { recover: true });
+  let t = 0;
+  /** Frames of `dt` until an event of `kind` (or `maxS` seconds): its time (ms), or -1 */
+  const until = (dt: number, kind: GovernorEvent["kind"], maxS: number) => {
+    for (const end = t + maxS * 1000; t < end; ) {
+      t += dt;
+      if (g.frame(t, dt, HZ60)?.kind === kind) return t;
+    }
+    return -1;
+  };
+  until(2 * HZ60, "step", 60);
+  const holds: number[] = [];
+  for (let round = 0; round < STEP_UP.maxFlaps + 1; round++) {
+    const downAt = t;
+    if (until(HZ60, "up", 900) < 0) break;
+    holds.push((t - downAt) / 1000);
+    until(2 * HZ60, "step", 60);
+  }
+  check(`A rung that has to go again: the wait doubles each time, and after ${STEP_UP.maxFlaps} flips no more tries`, holds.length === STEP_UP.maxFlaps && holds.every((h, i) => i === 0 || h > holds[i - 1] * 1.7) && !g.recovering, holds.map((h) => h.toFixed(0)).join(" / ") + " s");
+}
+{
+  // A slow stretch once a lap (fine 45 s, slow 10 s) for 20 minutes: the ups are bounded (each down after an up within
+  // STEP_UP.flapMs counts as a flip), not one up and one down per lap
+  const g = new QualityGovernor(5, 0, { recover: true });
+  const events = drive(g, 1200, (_i, t) => ((t / 1000) % 55 >= 45 ? 2.2 * HZ60 : HZ60));
+  const ups = events.filter((e) => e.event.kind === "up").length;
+  const laps = Math.floor(1200 / 55);
+  check(`A slow stretch once a lap for 20 minutes: at most ${STEP_UP.maxFlaps + 1} steps up, not one a lap`, ups >= 1 && ups <= STEP_UP.maxFlaps + 1, `${ups} ups over ${laps} laps`);
+}
+{
+  // Touch (no recover): fine for ten minutes after a step, never back up
+  const g = new QualityGovernor(5, 0, { recover: false });
+  drive(g, 40, () => 2 * HZ60);
+  const level = g.level;
+  check("Touch screens: never back up within a session", level > 0 && drive(g, 600, () => HZ60, HZ60, 40_000).length === 0 && g.level === level);
+  const r = new QualityGovernor(5, 0, { recover: true });
+  drive(r, 40, () => 2 * HZ60);
+  r.reset(5);
+  check("A change of graphics by hand starts over (level 0, the flips forgotten)", r.level === 0 && r.recovering);
+}
+// --- The page's own work as the CPU reading (desktop WebGL, no GPU timer) ---
+{
+  check("workBound: page work at 75% of the budget or more is CPU-bound", workBound(13, HZ60) === "cpu" && workBound(12, HZ60) === null && workBound(null, HZ60) === null);
+  check("stepBound: the GPU timer's reading wins; unclear, the page's work can say CPU", stepBound(16, 14, HZ60).bound === "gpu" && stepBound(10, 14, HZ60).bound === "cpu" && stepBound(null, 14, HZ60).bound === "cpu" && stepBound(null, 4, HZ60).bound === null);
+  check("stepBound: a reading of either counts as measured", stepBound(null, 4, HZ60).measured && !stepBound(null, null, HZ60).measured);
+  check("A resolution step on a CPU-bound page reading (no timer) is refused", resolutionStepRefused("res85", stepBound(null, 14, HZ60).bound, stepBound(null, 14, HZ60).measured, false));
+  const w = new FrameWorkWindow(8);
+  for (let i = 0; i < 20; i++) w.add(i * 16, i < 12 ? 2 : 14);
+  check("FrameWorkWindow: the median over the recent frames (ring of 8: the last 8 at 14 ms)", w.median(20 * 16, 3000, 5) === 14);
+}
+// --- WebGPU's ladder leaves out the rungs whose pipelines nothing builds ahead of the step ---
+{
+  const gpuOpts: PlanOptions = { upscale: "native", skip: WEBGPU_UNBUILT_RUNGS };
+  const full = ladderFor("ultra", 1, { upscale: "native" }).map((r) => r.id);
+  const gpu = ladderFor("ultra", 1, gpuOpts).map((r) => r.id);
+  check(
+    "WebGPU Ultra: no anti-aliasing, moonlight or lightning rung; the others in the same order",
+    WEBGPU_UNBUILT_RUNGS.every((id) => !gpu.includes(id)) && gpu.join(",") === full.filter((id) => !WEBGPU_UNBUILT_RUNGS.includes(id)).join(","),
+    `${full.length} -> ${gpu.length}`
+  );
+  check("WebGPU Ultra: the transparency rung stays (built after Drive)", gpu.includes("oit"));
+  const deepest = planAt("ultra", 1, gpu.length, gpuOpts);
+  check("WebGPU Ultra at its floor keeps the TRAA, bloom and the moonlight", deepest.traa === true && deepest.bloom === true && deepest.moonlight === true);
+  rememberLevel("ultra", 1, 5, 0, { upscale: "native" });
+  check("A level carried from a ladder without the skip is not read against WebGPU's", carriedLevel("ultra", 1, 1000, gpuOpts) === 0);
+  rememberLevel("ultra", 1, 0, 0, gpuOpts);
+}
+// --- A weak GPU's start (#278): the ladder's floor, with automatic quality on ---
+{
+  const weak = { weakGpu: true };
+  check("A weak GPU starts Medium at its floor (70 %, reflections off, lighter shadows)", weakGpuStartLevel("medium", 1, weak) === ladderFor("medium", 1, weak).length && planAt("medium", 1, weakGpuStartLevel("medium", 1, weak), weak).renderScale === 0.7 && planAt("medium", 1, 4, weak).shadows === "half" && !planAt("medium", 1, 4, weak).reflections);
+  check("Any other GPU starts at level 0", weakGpuStartLevel("medium", 1) === 0 && weakGpuStartLevel("high", 1, { weakGpu: false }) === 0);
+  const ids = (o?: { weakGpu: boolean }) => ladderFor("high", 1, o).map((r) => r.id);
+  check("A weak GPU's ladder has the same rungs, anti-aliasing first (the last back up)", ids(weak)[0] === "msaa" && [...ids(weak)].sort().join() === [...ids()].sort().join() && ids()[0] === "res85");
+  check("A weak GPU's floor is the same plan", JSON.stringify({ ...planAt("high", 1, 5, weak), stretch: undefined }) === JSON.stringify({ ...planAt("high", 1, 5), stretch: undefined }));
+  check("A weak GPU's plans carry the browser's stretch", presetPlan("high", 1, weak).stretch === true && presetPlan("high", 1).stretch === undefined);
 }
 
 if (failed) {

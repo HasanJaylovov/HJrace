@@ -117,6 +117,18 @@ let frozenOnGrid = true;
 let gridPos: number | null = null;
 let lightsOutAt = -1;
 let peersBefore = 0;
+// The AI poses cross to the page by transfer and go back a few at a time to be packed again (sim-host.ts): what the
+// page held is detached once handed back, as it is across a worker
+const posesOnPage: Float64Array[] = [];
+loop.transport.listen((e) => {
+  if (e.type === 'state' && e.field) posesOnPage.push(e.field.poses);
+});
+let posesBack = 0;
+const runtimeHandle = loop.runtime.handle.bind(loop.runtime);
+loop.runtime.handle = (c: SimCommand) => {
+  if (c.type === 'recycle') posesBack += c.poses.length;
+  runtimeHandle(c);
+};
 for (let tick = 0; tick < blocks * 2; tick++) {
   // A frame of the game every tick here: the controls (none: the autopilot), the worker's clock, the end of the frame
   car.step(SIM_TICK_S, {});
@@ -135,6 +147,16 @@ for (let tick = 0; tick < blocks * 2; tick++) {
 check('the start lights come on and go out', sawLights && lightsOutAt > 4, `out at ${lightsOutAt.toFixed(2)} s`);
 check("the player's car is held on the grid until then", frozenOnGrid && race.phase === 'racing');
 check('the worker drives the car the whole race', host.remote);
+{
+  const detached = posesOnPage.filter((a) => a.byteLength === 0).length;
+  const pool = (loop.runtime as unknown as { posePool: Float64Array[] }).posePool;
+  // (the start's own poses went out before this listened, so one more goes back than it saw; the last few wait for a batch)
+  check(
+    'the AI poses go back to the worker once read, to be packed again',
+    detached > 0 && posesBack >= detached && detached >= posesOnPage.length - 3 && pool.length <= 8,
+    `${posesBack} of ${posesOnPage.length} handed back (${detached} detached), ${pool.length} in the pool`
+  );
+}
 
 const sim = loop.runtime.simulatedCar as SimulatorCar;
 const pageReport = JSON.stringify(pageField.report());

@@ -3,6 +3,8 @@ import type { TyreVisualState } from "@/lib/sim/simulator-car";
 import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { setLevelProfile, type TyreDeformationHandle, type TyreRoad, type TyreRoadProfile } from "./tyre-deformation";
 import { createTyreContactShadow, placeTyreContactShadow } from "./tyre-contact-shadow";
+import type { TyreLook } from "./tyre-look";
+import { BLUR_FULL_MS, BLUR_ON_MS, SPIN_CAP_RAD, updateWheelBlur, wheelBlurRequested, type WheelBlur } from "./wheel-blur";
 
 /** Wheel nodes of the car GLBs in physics wheel order 0..3 (FR, FL, RR, RL), and their side suffixes */
 export const WHEEL_NODES = ["WHEEL_RF", "WHEEL_LF", "WHEEL_RR", "WHEEL_LR"] as const;
@@ -27,7 +29,9 @@ export interface RigCorner {
   restY: number;
   tyre: TyreDeformationHandle | null;
   /** The tyre's contact shadow on the road (`tyre-contact-shadow.ts`), made on its first seating; null: none */
-  shadow?: THREE.Mesh | null;
+  shadow?: THREE.Object3D | null;
+  /** The rim's blur at speed (wheel-blur.ts); absent: the rim as it is */
+  blur?: WheelBlur | null;
 }
 
 /** What seats a car's drawn wheels on the road: the physics' tyres, the car's ground and the pose it is drawn at */
@@ -50,6 +54,8 @@ export interface WheelSeating {
   detail?: 0 | 1 | 2;
   /** Opponent mesh level of detail: 0 = full detail, 1 = simplified LOD1 geometry + micro-mesh culling (>45 m) */
   lod?: 0 | 1;
+  /** Each corner's wear and heat as it looks (tyre-look.ts), in rig order; absent: the field's estimate */
+  look?: readonly TyreLook[];
 }
 
 /** The ground probe starts this far above the wheel's first estimate, so a road a little above it is still found */
@@ -71,6 +77,46 @@ const PROFILE_STEP_M = 0.006;
 const PROFILE_BISECTIONS = 3;
 /** Width (m) of the rise or drop a knot pair draws at a kerb's edge */
 const PROFILE_EDGE_M = 0.002;
+/**
+ * Maximum distance (m) from the player at which WebGL opponents run detail=2 (along-tread kerb bisection + per-tyre
+ * contact shadows). Defaults to Infinity (keeps visual-fx.ts's 60 m radius); lowering (e.g. to 25) clamps distant
+ * opponent detail to 1 without editing src/lib/sim/visual-fx.ts.
+ */
+export const WEBGL_OPPONENT_DETAIL2_MAX_M = Infinity;
+
+/**
+ * WebGL: distant opponents (detail 0, 150 m or more from the player) sit their wheels and contact shadow on the physics
+ * contact instead of a ground probe of the drawn road. Off by default: on a crowned road the shadow's centre can dip
+ * under the asphalt, which a zoomed TV or replay shot of a distant car can show (detail follows the distance from the
+ * player's car, not the camera); `true` is the A/B variant
+ */
+export const WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT = false;
+
+/**
+ * The session's renderer, set once when a session is built (before its warm-up seats any wheel) so the WebGL-only
+ * shortcuts never touch Ultra/WebGPU; back to WebGL when it is disposed
+ */
+let cornerRigWebGPU = false;
+const cornerRigPlayerPos = new THREE.Vector3();
+let cornerRigPlayerPosValid = false;
+
+export function setCornerRigRenderer(isWebGPU: boolean): void {
+  cornerRigWebGPU = isWebGPU;
+}
+
+/** The player's car this frame (null: unknown), for WEBGL_OPPONENT_DETAIL2_MAX_M */
+export function setCornerRigContext(playerPos?: THREE.Vector3 | null): void {
+  if (playerPos) {
+    cornerRigPlayerPos.copy(playerPos);
+    cornerRigPlayerPosValid = true;
+  } else {
+    cornerRigPlayerPosValid = false;
+  }
+}
+
+export function isCornerRigWebGPU(): boolean {
+  return cornerRigWebGPU;
+}
 
 const _p = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -103,10 +149,16 @@ export function seatCorner(
   const upY = Math.max(0.5, _up.set(0, 1, 0).applyQuaternion(quaternion).y);
   _p.set(xInCar, contactY, zInCar).applyQuaternion(quaternion).add(position);
   if (!ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) return contactY;
+  const p1x = _p.x;
+  const p1z = _p.z;
   let y = contactY + (_hit.height - _p.y) / upY;
   _p.set(xInCar, y, zInCar).applyQuaternion(quaternion).add(position);
-  // A missed second probe leaves the first's hit (and normal) in place
-  if (ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) y += (_hit.height - _p.y) / upY;
+  // On WebGL, skip the second probe when the first height adjustment shifted world XZ by <= 3 mm
+  // (on level/lightly tilted cars, querying within 3 mm of the first point hits the same triangle at < 0.3 mm delta)
+  if (cornerRigWebGPU || Math.abs(_p.x - p1x) > 0.003 || Math.abs(_p.z - p1z) > 0.003) {
+    // A missed second probe leaves the first's hit (and normal) in place
+    if (ground.query(_p.x, _p.z, _p.y + PROBE_ABOVE_M, _hit)) y += (_hit.height - _p.y) / upY;
+  }
   normalInCar?.set(_hit.nx, _hit.ny, _hit.nz).applyQuaternion(_qi.copy(quaternion).invert());
   return y;
 }
@@ -132,6 +184,8 @@ export function cornerRoadHeight(corner: RigCorner, wheels?: WheelSeating, norma
   const contactY =
     Math.abs(span) > 0.5 ? front.y + ((z - front.z) * (front.y - rear.y)) / span : corner.isFront ? front.y : rear.y;
   const own = tyres[corner.isFront ? (corner.isLeft ? 1 : 0) : corner.isLeft ? 3 : 2];
+  // On WebGL, distant opponents (detail === 0, >= 150 m) already have physics tyre contacts and are ~3 px tall
+  if (WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT && !cornerRigWebGPU && wheels.detail === 0) return contactY;
   return seatCorner(wheels.ground, wheels.position, wheels.quaternion, x, z, contactY, own.onRoad, normalInCar);
 }
 
@@ -161,6 +215,26 @@ function contactsNormal(corner: RigCorner, tyres: readonly TyreVisualState[] | u
 
 /** Each corner's carrier frame (the wheel node its spin group turns in) in its steer pivot's: fixed once built */
 const carrierInSteerOf = new WeakMap<RigCorner, THREE.Matrix4>();
+/** Meshes under a corner's spin group that carry its deforming tyre material (cached once per corner) */
+const tyreMeshesOf = new WeakMap<RigCorner, readonly THREE.Mesh[]>();
+
+function isTyrePooled(corner: RigCorner, material: THREE.Material): boolean {
+  let meshes = tyreMeshesOf.get(corner);
+  if (!meshes) {
+    const found: THREE.Mesh[] = [];
+    corner.spin.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.includes(material)) found.push(m);
+    });
+    meshes = found;
+    tyreMeshesOf.set(corner, meshes);
+  }
+  if (meshes.length === 0) return false;
+  for (let i = 0; i < meshes.length; i++) if (meshes[i].layers.mask !== 0) return false;
+  return true;
+}
 
 function carrierInSteer(corner: RigCorner): THREE.Matrix4 {
   let m = carrierInSteerOf.get(corner);
@@ -297,41 +371,45 @@ function seatTyre(
   const steer = c.steer;
   steer.position.y = onRoad ? roadY + (R - d) / Math.max(0.5, normal.y) : roadY + R;
 
-  // Carrier frame (the steered, cambered wheel node) in the car frame, and back
-  steer.updateMatrix();
-  _carrier.multiplyMatrices(steer.matrix, carrierInSteer(c));
-  _carrierInv.copy(_carrier).invert();
-  _normalToCarrier.setFromMatrix4(_carrier).transpose();
-  _dirToCarrier.setFromMatrix4(_carrierInv);
-
-  // The road plane through the contact under the hub
-  const road: TyreRoad = tyre.road;
   _contact.set(steer.position.x, roadY, steer.position.z);
-  _contactC.copy(_contact).applyMatrix4(_carrierInv);
-  _normalC.copy(normal).applyMatrix3(_normalToCarrier).normalize();
-  road.plane.set(_normalC.x, _normalC.y, _normalC.z, _normalC.dot(_contactC));
-  road.contact = onRoad ? 1 : 0;
-
   // The wheel's left (the steer pivot's +X: never mirrored, unlike some wheel nodes) and forward, along the road
   _left.set(1, 0, 0).applyQuaternion(steer.quaternion);
   _left.addScaledVector(normal, -_left.dot(normal)).normalize();
   _forward.crossVectors(_left, normal);
-  road.left.copy(_left).applyMatrix3(_dirToCarrier);
-  road.forward.copy(_forward).applyMatrix3(_dirToCarrier);
 
-  // The road's profile under the tread: across it (kerb edges, crown), along it (steps ahead and behind)
-  const ground = wheels.ground;
-  if (onRoad && ground && detail >= 1) {
-    sampleProfile(road.across, _left, PROFILE_ACROSS * tyre.halfWidthM, "x", ground, wheels, road.plane);
-  } else {
-    setLevelProfile(road.across, PROFILE_ACROSS * tyre.halfWidthM);
+  // Pooled opponents (> 18 m) hide their deforming tyre meshes (layers.mask === 0) and are drawn at rest by
+  // OpponentCarPool: skip kerb-profile BVH raycasts and deformation uniforms while keeping hub height & tyre shadows
+  if (cornerRigWebGPU || !isTyrePooled(c, tyre.material)) {
+    // Carrier frame (the steered, cambered wheel node) in the car frame, and back
+    steer.updateMatrix();
+    _carrier.multiplyMatrices(steer.matrix, carrierInSteer(c));
+    _carrierInv.copy(_carrier).invert();
+    _normalToCarrier.setFromMatrix4(_carrier).transpose();
+    _dirToCarrier.setFromMatrix4(_carrierInv);
+
+    // The road plane through the contact under the hub
+    const road: TyreRoad = tyre.road;
+    _contactC.copy(_contact).applyMatrix4(_carrierInv);
+    _normalC.copy(normal).applyMatrix3(_normalToCarrier).normalize();
+    road.plane.set(_normalC.x, _normalC.y, _normalC.z, _normalC.dot(_contactC));
+    road.contact = onRoad ? 1 : 0;
+    road.left.copy(_left).applyMatrix3(_dirToCarrier);
+    road.forward.copy(_forward).applyMatrix3(_dirToCarrier);
+
+    // The road's profile under the tread: across it (kerb edges, crown), along it (steps ahead and behind)
+    const ground = wheels.ground;
+    if (onRoad && ground && detail >= 1) {
+      sampleProfile(road.across, _left, PROFILE_ACROSS * tyre.halfWidthM, "x", ground, wheels, road.plane);
+    } else {
+      setLevelProfile(road.across, PROFILE_ACROSS * tyre.halfWidthM);
+    }
+    if (onRoad && ground && detail >= 2) {
+      sampleProfile(road.along, _forward, PROFILE_ALONG * R, "z", ground, wheels, road.plane);
+    } else {
+      setLevelProfile(road.along, PROFILE_ALONG * R);
+    }
+    tyre.update(state, wheelRotationRad);
   }
-  if (onRoad && ground && detail >= 2) {
-    sampleProfile(road.along, _forward, PROFILE_ALONG * R, "z", ground, wheels, road.plane);
-  } else {
-    setLevelProfile(road.along, PROFILE_ALONG * R);
-  }
-  tyre.update(state, wheelRotationRad);
 
   // The contact shadow under the patch (the rig's root is the car frame the contact is in)
   if (c.shadow === undefined && steer.parent) c.shadow = createTyreContactShadow(steer.parent);
@@ -346,6 +424,50 @@ function seatTyre(
   }
 }
 
+/** A car's drawn spin: the physics' angle last frame, the angle drawn, and when */
+interface SpinState {
+  physRad: number;
+  drawnRad: number;
+  atMs: number;
+}
+const spinStates = new WeakMap<readonly RigCorner[], SpinState>();
+const capSpin = wheelBlurRequested();
+
+/** `a` wrapped into (-π, π] */
+function wrapPi(a: number): number {
+  return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+}
+
+/**
+ * The spin to draw this frame (wheel-blur.ts). The physics' angle changes by more than half a turn a frame at speed,
+ * which its change alone can't tell from turning backwards, so the car's speed says how far the wheels went: past
+ * SPIN_CAP_RAD a frame the drawn spin moves forward by the cap, below it by the physics' own change (a wheel
+ * locking or spinning up shows as it is at low speed)
+ */
+function drawnSpin(corners: readonly RigCorner[], wheelRotationRad: number, speedMs: number, radiusM: number): number {
+  const now = performance.now();
+  let st = spinStates.get(corners);
+  if (!st) {
+    st = { physRad: wheelRotationRad, drawnRad: wheelRotationRad, atMs: now };
+    spinStates.set(corners, st);
+    return st.drawnRad;
+  }
+  const dtS = Math.min((now - st.atMs) / 1000, 0.1);
+  // Called again in the same frame (a second view): the same pose
+  if (dtS <= 0) return st.drawnRad;
+  const d = wrapPi(wheelRotationRad - st.physRad);
+  const rolled = (Math.abs(speedMs) / Math.max(radiusM, 0.1)) * dtS;
+  // A wheel the physics did not turn (paused, a replay held, a locked wheel) stays where it is
+  // Past the cap the wheels roll forward (+, as the physics turns them going forward): the angle's own change can alias
+  // backwards there, and a sim stepping apart from the frames (the AI race's worker) can hand over any part of a turn
+  const step =
+    Math.abs(d) < 1e-6 ? 0 : rolled > SPIN_CAP_RAD ? SPIN_CAP_RAD : THREE.MathUtils.clamp(d, -SPIN_CAP_RAD, SPIN_CAP_RAD);
+  st.drawnRad = wrapPi(st.drawnRad + step);
+  st.physRad = wheelRotationRad;
+  st.atMs = now;
+  return st.drawnRad;
+}
+
 /**
  * Per frame, for every car model: steers the fronts (`roadWheelRad`, + = left, with Ackermann), spins every wheel,
  * applies the tyres' visual deformation and puts each wheel on the road under it (corners and `wheels.tyres` in
@@ -354,15 +476,34 @@ function seatTyre(
  * the road under the tyre (plane, kerb profile) goes to its shader (`seatTyre`); one without rests at `restY` (tyre
  * bottom on the car frame's origin plane) over the road. Both follow the road under the corner in the car frame: the
  * wheels are unsprung, so they do not move with the body's heave, pitch and roll on the rigid-body model.
+ * `speedMs`: the car's speed, for the drawn spin's cap and the rims' blur (wheel-blur.ts); absent, the wheels turn as
+ * the physics turns them.
  */
 export function updateCorners(
   corners: readonly RigCorner[],
   roadWheelRad: number,
   wheelRotationRad: number,
-  wheels?: WheelSeating
+  wheels?: WheelSeating,
+  speedMs?: number
 ): void {
+  if (capSpin && speedMs !== undefined && Number.isFinite(speedMs) && Number.isFinite(wheelRotationRad)) {
+    const radius = corners[0]?.tyre?.unloadedRadiusM ?? 0.33;
+    wheelRotationRad = drawnSpin(corners, wheelRotationRad, speedMs, radius);
+    const amount = THREE.MathUtils.smoothstep(Math.abs(speedMs), BLUR_ON_MS, BLUR_FULL_MS);
+    for (const c of corners) if (c.blur) updateWheelBlur(c.blur, amount);
+  }
   if (wheels) _carQInv.copy(wheels.quaternion).invert();
-  const detail = wheels?.detail ?? 2;
+  let detail = wheels?.detail ?? 2;
+  if (
+    !cornerRigWebGPU &&
+    detail >= 2 &&
+    wheels?.lod !== undefined &&
+    Number.isFinite(WEBGL_OPPONENT_DETAIL2_MAX_M) &&
+    cornerRigPlayerPosValid &&
+    wheels.position.distanceToSquared(cornerRigPlayerPos) > WEBGL_OPPONENT_DETAIL2_MAX_M * WEBGL_OPPONENT_DETAIL2_MAX_M
+  ) {
+    detail = 1;
+  }
   for (let i = 0; i < corners.length; i++) {
     const c = corners[i];
     if (c.isFront) {
@@ -378,6 +519,8 @@ export function updateCorners(
       if (c.shadow) c.shadow.visible = false;
       continue;
     }
+    const look = wheels.look?.[i];
+    if (look) c.tyre.setLook(look);
     if (_normal.lengthSq() === 0) contactsNormal(c, wheels.tyres, _normal);
     seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad);
   }

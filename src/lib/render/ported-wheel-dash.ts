@@ -25,6 +25,18 @@ interface RevLedTable {
   blinkHz?: number;
 }
 
+/**
+ * The node `root` holds under a GLB node name: three's loader strips reserved characters from `name` ("ren_wheel.008"
+ * -> "ren_wheel008") and keeps the GLB's own in `userData.name`, so a name from the extras is matched there first
+ */
+function nodeByGlbName(root: THREE.Object3D, name: string): THREE.Object3D | undefined {
+  let found: THREE.Object3D | undefined;
+  root.traverse((o) => {
+    if (!found && o.userData?.name === name) found = o;
+  });
+  return found ?? root.getObjectByName(name);
+}
+
 /** How bright a lit LED glows over its bulb texture */
 const LED_INTENSITY = 2.4;
 
@@ -135,7 +147,7 @@ export class PortedWheelDash {
       this.blinkHz = table.blinkHz ?? 5;
       for (const led of table.leds) {
         // On the wheel, or on the body beside it (a dash's lights)
-        const node = steer.getObjectByName(led.node) ?? steer.parent?.getObjectByName(led.node);
+        const node = nodeByGlbName(steer, led.node) ?? (steer.parent ? nodeByGlbName(steer.parent, led.node) : undefined);
         if (!node) continue;
         const meshes: THREE.Mesh[] = [];
         node.traverse((o) => {

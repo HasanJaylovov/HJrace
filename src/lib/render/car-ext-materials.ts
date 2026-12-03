@@ -776,6 +776,11 @@ export class CarExtMaterials {
     }
   }
 
+  /**
+   * WebGL only: a GLSL patch (onBeforeCompile), which WebGPU's node materials never run, so Ultra draws the paint
+   * without the flakes / colour shift (no node twin in node-patches.ts yet). The patch is in place before the loading's
+   * precompile, so WebGL builds it with the rest.
+   */
   private installPaintShaderHook(mat: THREE.MeshStandardMaterial, entry: ExtMaterialFxEntry): void {
     const kind = entry.kind;
     const defaultFlakes = kind === "carpaint_metallic" ? 0.55 : kind === "carpaint_pearl" ? 0.35 : 0.45;
@@ -817,6 +822,7 @@ export class CarExtMaterials {
     mat.customProgramCacheKey = () => `${prevKey()}|ext-paint-v1`;
   }
 
+  /** WebGL only, as the paint's patch above: Ultra draws the pipes without the heat glow */
   private installExhaustHeatHook(
     mat: THREE.MeshStandardMaterial,
     entry: ExtMaterialFxEntry,
@@ -917,14 +923,22 @@ export class CarExtMaterials {
         break;
     }
 
+    const onScalar = toScalar(adj.value, baseScalar);
+    const offScalar = toScalar(adj.offValue, baseScalar);
+    // A material that may fade is blended from the start: turning `transparent` on mid-drive builds its program again
+    if (adj.property === "opacity" && Math.min(onScalar, offScalar) < 0.995 && !mat.transparent) {
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.needsUpdate = true;
+    }
     this.adjustmentBindings.push({
       material: mat,
       source: adj.source,
       property: adj.property,
       onRgb: toRgb(adj.value, baseRgb),
       offRgb: toRgb(adj.offValue, baseRgb),
-      onScalar: toScalar(adj.value, baseScalar),
-      offScalar: toScalar(adj.offValue, baseScalar),
+      onScalar,
+      offScalar,
       lagS: adj.lagS && adj.lagS > 0 ? adj.lagS : 0,
       current: 0,
       initialized: false,

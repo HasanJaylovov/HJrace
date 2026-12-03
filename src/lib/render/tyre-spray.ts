@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { DETAIL_LAYER } from "./layers";
-import { RAIN_BEAMS, type RainLight } from "./rain-fx";
+import { RAIN_BEAMS, streakLampUniforms, writeStreakLamps, type RainLight } from "./rain-fx";
+import type { EffectsGpu, FxUniforms } from "./effects-gpu";
+import type { PuddleWakes } from "./wet-wakes";
+import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
 
 /**
  * Water thrown up by the cars on a wet road: jets off the rear tyres, a low wash off the fronts, and the rooster tail,
@@ -31,6 +34,15 @@ const MAX_SPRAY = SPRAY_BUDGET.high;
 
 /** Puffs per second at full speed and water: off the rear tyres, off the fronts, the plume */
 const REAR_JET_RATE = 80;
+/** Ultra: sheets of water per second off a wheel running through a full puddle at speed */
+const PUDDLE_SPLASH_RATE = 45;
+/** Each wheel's key for its wakes (no string built per frame per wheel once a car has been seen) */
+const wheelIdCache: Array<Map<string, string>> = [new Map(), new Map(), new Map(), new Map()];
+const wheelIds: ReadonlyArray<(car: string) => string> = [0, 1, 2, 3].map((k) => (car: string) => {
+  let v = wheelIdCache[k].get(car);
+  if (v === undefined) wheelIdCache[k].set(car, (v = `${car}:${k}`));
+  return v;
+});
 const FRONT_RATE = 12;
 const PLUME_RATE = 44;
 /**
@@ -208,15 +220,19 @@ interface Owed {
   rear: number;
   front: number;
   plume: number;
+  /** Ultra's puddle splashes: sheets thrown out to the side where a wheel runs through standing water */
+  splash: number;
   seenFrame: number;
 }
 
 const _right = new THREE.Vector3();
 
 export class TyreSpray {
-  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
   private readonly geometry: THREE.InstancedBufferGeometry;
-  private readonly material: THREE.ShaderMaterial;
+  private readonly material: THREE.Material;
+  /** The GLSL's uniforms, which the WebGPU node material reads too */
+  private readonly uniforms: FxUniforms;
   private readonly centers: THREE.InstancedBufferAttribute;
   private readonly puffAttr: THREE.InstancedBufferAttribute;
   private readonly noise: THREE.DataTexture;
@@ -226,14 +242,23 @@ export class TyreSpray {
   private quality: SprayQuality = "high";
   private readonly touch: boolean;
   private readonly owed = new Map<string, Owed>();
+  /** Ultra's puddle wakes and splashes (wet-wakes.ts), or null: none */
+  puddles: PuddleWakes | null = null;
+  /**
+   * Ultra's GPU particles (gpu-particles-gpu.ts), or null: new puffs go there instead of this pool (which runs dry),
+   * expanded to more of them
+   */
+  gpuSink: GpuParticleSink | null = null;
+  private readonly gpuSpawn = newSpawn();
   private frame = 0;
-  private windX = 0;
-  private windZ = 0;
+  private windXMs = 0;
+  private windZMs = 0;
   private waterMm = 0;
   private readonly beamPos = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
   private readonly beamDir = Array.from({ length: RAIN_BEAMS }, () => new THREE.Vector4());
 
-  constructor(options: { touch?: boolean } = {}) {
+  /** `gpu`: on a WebGPU session, the kit's node materials (effects-gpu.ts) */
+  constructor(options: { touch?: boolean; gpu?: EffectsGpu } = {}) {
     this.touch = options.touch ?? mobileClassGpu();
     this.noise = createNoiseTexture();
     const geometry = new THREE.InstancedBufferGeometry();
@@ -249,33 +274,33 @@ export class TyreSpray {
     geometry.setAttribute("aPuff", this.puffAttr);
     geometry.instanceCount = 0;
     this.geometry = geometry;
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([
-        THREE.UniformsLib.fog,
-        {
-          uAmbient: { value: new THREE.Color(0.15, 0.15, 0.15) },
-          uLamp: { value: new THREE.Color(0, 0, 0) },
-          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-          uSunColor: { value: new THREE.Color(0, 0, 0) },
-          uBeamPos: { value: this.beamPos },
-          uBeamDir: { value: this.beamDir },
-          uBeamScale: { value: 1 },
-          uMist: { value: MIST_ALBEDO.clone() },
-          uGlow: { value: GLOW_COLOR.clone() },
-          uNoise: { value: null },
-          uDetail: { value: 1 },
-        },
-      ]),
-      transparent: true,
-      depthWrite: false,
-      fog: true,
-    });
+    const uniforms: FxUniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uAmbient: { value: new THREE.Color(0.15, 0.15, 0.15) },
+        uLamp: { value: new THREE.Color(0, 0, 0) },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+        uSunColor: { value: new THREE.Color(0, 0, 0) },
+        uBeamPos: { value: this.beamPos },
+        uBeamDir: { value: this.beamDir },
+        uBeamScale: { value: 1 },
+        uMist: { value: MIST_ALBEDO.clone() },
+        uGlow: { value: GLOW_COLOR.clone() },
+        uNoise: { value: null },
+        uDetail: { value: 1 },
+      },
+    ]);
+    // Added after merge() (which clones): the WebGPU spray and puffs read RainLight.lamps from these
+    Object.assign(uniforms, streakLampUniforms());
     // merge() clones its values: the arrays and the texture are set after it, so these stay the ones written to
-    this.material.uniforms.uBeamPos.value = this.beamPos;
-    this.material.uniforms.uBeamDir.value = this.beamDir;
-    this.material.uniforms.uNoise.value = this.noise;
+    uniforms.uBeamPos.value = this.beamPos;
+    uniforms.uBeamDir.value = this.beamDir;
+    uniforms.uNoise.value = this.noise;
+    this.uniforms = uniforms;
+    const params = { transparent: true, depthWrite: false, fog: true };
+    this.material = options.gpu
+      ? options.gpu.spray(uniforms, params)
+      : new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms, ...params });
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.name = "tyre-spray";
     this.mesh.frustumCulled = false;
@@ -285,6 +310,19 @@ export class TyreSpray {
     for (let i = 0; i < MAX_SPRAY; i++) {
       this.puffs.push({ x: 0, y: -1000, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, age: 0, life: 1, size0: 0, size1: 0, alpha: 0, spin: 0, spinRate: 0, glow: 0, glowFade: 0, rise: 0 });
     }
+  }
+
+  /** The light the puffs are drawn in (shared with Ultra's GPU particles) */
+  get lightUniforms(): FxUniforms {
+    return this.uniforms;
+  }
+
+  /** The air the mist drifts with (m/s, x and z) */
+  get windX(): number {
+    return this.windXMs;
+  }
+  get windZ(): number {
+    return this.windZMs;
   }
 
   /** The puffs alive at most now */
@@ -304,7 +342,7 @@ export class TyreSpray {
 
   setQuality(quality: SprayQuality): void {
     this.quality = quality;
-    this.material.uniforms.uDetail.value = quality === "low" || this.touch ? 0 : 1;
+    this.uniforms.uDetail.value = quality === "low" || this.touch ? 0 : 1;
     const budget = this.budget;
     if (this.active > budget) this.active = budget;
   }
@@ -312,8 +350,8 @@ export class TyreSpray {
   /** The water standing on the track (mm), and the wind (m/s along scene X and Z) the mist drifts with */
   setConditions(waterMm: number, windVxMs = 0, windVzMs = 0): void {
     this.waterMm = Number.isFinite(waterMm) ? waterMm : 0;
-    this.windX = Number.isFinite(windVxMs) ? windVxMs : 0;
-    this.windZ = Number.isFinite(windVzMs) ? windVzMs : 0;
+    this.windXMs = Number.isFinite(windVxMs) ? windVxMs : 0;
+    this.windZMs = Number.isFinite(windVzMs) ? windVzMs : 0;
   }
 
   /**
@@ -321,7 +359,7 @@ export class TyreSpray {
    * daylight under its cloud): a grey about as bright as the rain clouds by day, near black at night but for the lamps
    */
   setLight(light: RainLight | null, brightness: number): void {
-    const u = this.material.uniforms;
+    const u = this.uniforms;
     const b = THREE.MathUtils.clamp(Number.isFinite(brightness) ? brightness : 0, 0, 1);
     (u.uAmbient.value as THREE.Color).setScalar(0.012 + 0.24 * b);
     // The lamps' red shows through the mist at night, faintly by day
@@ -341,6 +379,7 @@ export class TyreSpray {
     const lamp = u.uLamp.value as THREE.Color;
     if (light?.lamp) lamp.copy(light.lamp).multiplyScalar(0.3);
     else lamp.setRGB(0, 0, 0);
+    writeStreakLamps(u, light, 0.3);
     if (light?.sunDir) (u.uSunDir.value as THREE.Vector3).copy(light.sunDir).normalize();
     (u.uSunColor.value as THREE.Color).setRGB(1, 0.95, 0.85).multiplyScalar(0.5 * THREE.MathUtils.clamp(light?.sunShare ?? 0, 0, 1));
   }
@@ -370,7 +409,7 @@ export class TyreSpray {
       if (o) o.rear = o.front = o.plume = 0;
       return;
     }
-    if (!o) this.owed.set(id, (o = { rear: 0, front: 0, plume: 0, seenFrame: this.frame }));
+    if (!o) this.owed.set(id, (o = { rear: 0, front: 0, plume: 0, splash: 0, seenFrame: this.frame }));
     o.seenFrame = this.frame;
     // Low and phones keep the plume a little smaller: its overdraw is most of the cost
     const sp = THREE.MathUtils.smoothstep(speedMs, SPRAY_START_MS, SPRAY_FULL_MS) * (this.quality === "low" || this.touch ? 0.8 : 1);
@@ -427,6 +466,47 @@ export class TyreSpray {
         -1.5
       );
     }
+    // Ultra's puddles: a wheel through standing water leaves a wake on it and throws a sheet of water out to its side
+    const puddles = this.puddles;
+    if (puddles) {
+      let deepest = 0;
+      let deepWheel = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = wheels[k];
+        const depth = puddles.puddleAt(w.x, w.z);
+        // Wakes off the rear wheels of the cars near the player only (the slots are few; the fronts' rings lie under
+        // the rears'); splashes off any wheel
+        if (k >= 2 && share > 0.6) puddles.wake(wheelIds[k](id), w.x, w.z, depth, speedMs);
+        if (depth > deepest) {
+          deepest = depth;
+          deepWheel = k;
+        }
+      }
+      o.splash = Math.min(4, o.splash + dt * PUDDLE_SPLASH_RATE * deepest * sp * share);
+      while (o.splash >= 1) {
+        o.splash -= 1;
+        const w = wheels[deepWheel];
+        // FR and RR are on the right (physics order FR, FL, RR, RL)
+        const out = deepWheel % 2 === 0 ? 1 : -1;
+        const throwMs = 2.5 + 3.5 * Math.random() * sp;
+        this.spawn(
+          w.x + right.x * out * 0.2,
+          w.y + 0.06,
+          w.z + right.z * out * 0.2,
+          vel.x * 0.35 + right.x * out * throwMs,
+          1.4 + 1.8 * Math.random() * sp,
+          vel.z * 0.35 + right.z * out * throwMs,
+          w.y,
+          0.45 + 0.3 * Math.random(),
+          0.18,
+          0.7 + 0.5 * Math.random(),
+          0.55 * thick,
+          lamp * 0.3,
+          glowFade,
+          -1
+        );
+      }
+    }
     // The rooster tail: a plume of mist off the back of the car, rising and hanging in the air behind it
     o.plume = Math.min(4, o.plume + dt * PLUME_RATE * amount);
     while (o.plume >= 1) {
@@ -474,6 +554,42 @@ export class TyreSpray {
     glowFade: number,
     rise: number
   ): void {
+    const sink = this.gpuSink;
+    if (sink) {
+      const g = this.gpuSpawn;
+      g.x = x;
+      g.y = y;
+      g.z = z;
+      g.vx = vx;
+      g.vy = vy;
+      g.vz = vz;
+      g.ground = ground;
+      g.life = life;
+      g.size0 = size0 * (0.85 + 0.3 * Math.random());
+      g.size1 = size1 * (0.85 + 0.3 * Math.random());
+      // Two thinner puffs for each of the CPU's: smoother, not thicker
+      g.alpha = alpha * 0.6;
+      g.spin = Math.random() * Math.PI * 2;
+      g.spinRate = (Math.random() - 0.5) * 1.4;
+      g.glow = glow;
+      g.glowFade = glowFade;
+      const mist = this.uniforms.uMist.value as THREE.Color;
+      g.r = mist.r;
+      g.g = mist.g;
+      g.b = mist.b;
+      g.solidLight = 0;
+      // The air takes its speed within about half a second (step's relax and settle)
+      g.drag = 2.4;
+      g.gravity = 0;
+      g.rise = rise;
+      g.bounce = 0;
+      g.count = sink.thicken.spray;
+      g.posJitter = 0.18 + 0.12 * size0;
+      g.velJitter = 0.5;
+      g.sizeJitter = 0.3;
+      sink.spawn("soft", g);
+      return;
+    }
     const budget = this.budget;
     if (budget <= 0) return;
     let i: number;
@@ -532,8 +648,8 @@ export class TyreSpray {
         }
         continue;
       }
-      p.vx += (this.windX - p.vx) * relax;
-      p.vz += (this.windZ - p.vz) * relax;
+      p.vx += (this.windXMs - p.vx) * relax;
+      p.vz += (this.windZMs - p.vz) * relax;
       p.vy += (p.rise - p.vy) * settle;
       p.x += p.vx * d;
       p.y += p.vy * d;

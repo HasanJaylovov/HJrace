@@ -12,6 +12,12 @@
 export const EVERY_FRAME_ABOVE_MS = 23.5;
 /** ... and below which they go back to every second frame: over about 49 fps */
 export const EVERY_OTHER_BELOW_MS = 20.5;
+/**
+ * Whether WebGL mirrors switch from every-second-frame to every drawn frame below ~42.5 fps.
+ * Defaults to true to keep today's mirror rate (and verify-mirror-clock.ts). Set to false to stop the sub-42.5 fps
+ * feedback spiral (keeps every-second-frame cadence ~20 Hz when frame rate drops, cutting mirror load by 50%).
+ */
+export const MIRROR_EVERY_FRAME_BELOW_42FPS = true;
 /** Each drawn frame's weight in the average (about 20 frames' memory) */
 const AVG_WEIGHT = 0.05;
 /** A hitch counts as this long at most (ms): one GC pause should not switch the cadence */
@@ -22,6 +28,8 @@ export class MirrorClock {
   private everyFrame = false;
   private renderedLast = false;
 
+  constructor(private readonly allowEveryFrameWhenSlow = MIRROR_EVERY_FRAME_BELOW_42FPS) {}
+
   /** Whether the mirrors render on every drawn frame now (else every second one) */
   get rendersEveryFrame(): boolean {
     return this.everyFrame;
@@ -30,7 +38,11 @@ export class MirrorClock {
   /** A drawn frame, `intervalMs` after the previous drawn one (0 or less: unknown): whether the mirrors render on it */
   tick(intervalMs: number): boolean {
     if (intervalMs > 0) this.avgMs += (Math.min(intervalMs, MAX_SAMPLE_MS) - this.avgMs) * AVG_WEIGHT;
-    if (this.everyFrame ? this.avgMs < EVERY_OTHER_BELOW_MS : this.avgMs > EVERY_FRAME_ABOVE_MS) this.everyFrame = !this.everyFrame;
+    if (this.allowEveryFrameWhenSlow) {
+      if (this.everyFrame ? this.avgMs < EVERY_OTHER_BELOW_MS : this.avgMs > EVERY_FRAME_ABOVE_MS) this.everyFrame = !this.everyFrame;
+    } else {
+      this.everyFrame = false;
+    }
     const render = this.everyFrame || !this.renderedLast;
     this.renderedLast = render;
     return render;

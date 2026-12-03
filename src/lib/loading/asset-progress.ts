@@ -27,7 +27,20 @@ export interface AssetProgressSnapshot {
   /** Every task is done or failed */
   settled: boolean;
   anyFailed: boolean;
+  /** A quiet line for the loading screen (browser-advice.ts): "slowShaders" when the shaders step runs long here */
+  hint: AssetHint | null;
+  /** The shaders step's countable work while it runs: graphics programs ready of those made (null: nothing counted now) */
+  shaderWork: ShaderWork | null;
 }
+
+export interface ShaderWork {
+  done: number;
+  total: number;
+}
+let shaderWork: ShaderWork | null = null;
+
+export type AssetHint = "slowShaders";
+let hint: AssetHint | null = null;
 
 /** Fallback sizes when the response carries no Content-Length (e.g. gzip on GitHub Pages) */
 /** Tasks that never call progress(): only begin() and done() */
@@ -40,12 +53,15 @@ const KNOWN_BYTES: Record<AssetTaskId, number> = {
   shaders: 0,
 };
 
+// The graphics' preparation (shaders) is most of a first visit's wait on a fast connection (the downloads are most of
+// it on a slow one): a quarter of the bar, moved by what is done (programs linked, materials drawn ahead, the warm-up's
+// steps), so the number keeps moving through it
 const INITIAL: Record<AssetTaskId, Omit<AssetTask, "lastProgressMs" | "label">> = {
-  track: { id: "track", weight: 0.5, loadedBytes: 0, totalBytes: KNOWN_BYTES.track, status: "pending" },
-  car: { id: "car", weight: 0.3, loadedBytes: 0, totalBytes: KNOWN_BYTES.car, status: "pending" },
+  track: { id: "track", weight: 0.4, loadedBytes: 0, totalBytes: KNOWN_BYTES.track, status: "pending" },
+  car: { id: "car", weight: 0.25, loadedBytes: 0, totalBytes: KNOWN_BYTES.car, status: "pending" },
   // The opponents' and ghost's car (its own download only when the player drives a different model)
   opponents: { id: "opponents", weight: 0.1, loadedBytes: 0, totalBytes: KNOWN_BYTES.opponents, status: "pending" },
-  shaders: { id: "shaders", weight: 0.1, loadedBytes: 0, totalBytes: 0, status: "pending" },
+  shaders: { id: "shaders", weight: 0.25, loadedBytes: 0, totalBytes: 0, status: "pending" },
 };
 
 const LABEL = {
@@ -84,6 +100,8 @@ function buildSnapshot(): AssetProgressSnapshot {
     progress: Math.min(1, progress),
     settled: list.every((t) => t.status === "done" || t.status === "failed"),
     anyFailed: list.some((t) => t.status === "failed"),
+    hint,
+    shaderWork,
   };
 }
 
@@ -106,6 +124,22 @@ export const assetProgress = {
    */
   reset(ids: readonly AssetTaskId[]) {
     for (const id of ids) tasks = { ...tasks, [id]: withLabel({ ...INITIAL[id], lastProgressMs: 0 }) };
+    hint = null;
+    shaderWork = null;
+    snapshot = buildSnapshot();
+    for (const l of listeners) l();
+  },
+  /** The shaders step's count of work done (null: none to show now) */
+  shaderWork(next: ShaderWork | null) {
+    if (next === shaderWork || (next && shaderWork && next.done === shaderWork.done && next.total === shaderWork.total)) return;
+    shaderWork = next;
+    snapshot = buildSnapshot();
+    for (const l of listeners) l();
+  },
+  /** The loading screen's quiet line (null: none) */
+  setHint(next: AssetHint | null) {
+    if (hint === next) return;
+    hint = next;
     snapshot = buildSnapshot();
     for (const l of listeners) l();
   },
@@ -123,6 +157,7 @@ export const assetProgress = {
   },
   done(id: AssetTaskId) {
     const t = tasks[id];
+    if (id === "shaders") shaderWork = null;
     update(id, { status: "done", loadedBytes: t.totalBytes, lastProgressMs: now() });
   },
   fail(id: AssetTaskId) {

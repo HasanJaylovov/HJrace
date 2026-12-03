@@ -9,7 +9,9 @@ import { lapConditionsNow, WET_LAP_WATER_MM } from "@/lib/sim/lap-types";
 import type { SimRealism } from "@/lib/sim/sim-realism";
 import { pageBuild } from "@/lib/build-id";
 import { getOnlineConfig, watchOnlineConfig } from "./online-config";
+import { takeStretchFrames } from "@/lib/render/frame-stats";
 import { sendUsage, UsageClock, type UsageExtras, type UsageMode } from "./usage";
+import { usageFramesOf, usageRenderNow } from "./usage-render";
 import { USAGE_BUILD_RE } from "./usage-modes";
 import { challengeAt, challengeCompound, fitsChallenge } from "./weekly-challenge";
 
@@ -119,9 +121,15 @@ export function useUsageCounter(state: UsageState): void {
   }, []);
 
   useEffect(() => {
-    const clock = new UsageClock((line) => {
-      if (usageOn && stateRef.current?.enabled !== false) sendUsage({ ...line, ...extrasRef.current });
-    });
+    // The renderer as the session left it, and the stretch's own frames (counted afresh for each stretch, reported or not)
+    const clock = new UsageClock(
+      (line) => {
+        if (usageOn && stateRef.current?.enabled !== false)
+          sendUsage({ ...line, ...extrasRef.current, ...usageRenderNow(), ...usageFramesOf(takeStretchFrames()) });
+      },
+      undefined,
+      () => void takeStretchFrames(),
+    );
     clockRef.current = clock;
     activeClock = clock;
     // The switch as the server has it, followed: a server out of reach when the stretch began still gets its report

@@ -22,6 +22,7 @@ import type { PitLaneModel } from '@/lib/sim/pit/pit-lane';
 import { text as tx } from '@/lib/text';
 import { aiLineOffsetM, computeSpeedProfile, createLc26ProfileCarModel, withPlanningGrip } from '@/lib/sim/speed-profile';
 import { RacingLineDriver } from '@/lib/sim/ai-mpc';
+import { fillWheelFx } from '@/lib/sim/tyre-slide-fx';
 import {
   AI_SKILL_DEFAULT,
   AiTrackTuning,
@@ -2253,6 +2254,12 @@ export class AiOpponentField implements AiRace {
       if (car.pitRun || this.turnIntoPits(car)) {
         this.stepPit(car, dt);
         continue;
+      }
+      // The physics' detail by the distance from the player (a spectated field, with no player to watch, keeps all near)
+      if (sim.aiPlayerGap) {
+        const L = this.track.totalLengthM;
+        const ds = (((sim.sMeters - this.player.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
+        sim.aiPlayerGap(this.spectate ? 0 : Math.abs(ds));
       }
       const ctl = car.control as AiCarControl;
       const wasSpinning = ctl.mode === 'spinning';
@@ -4726,6 +4733,8 @@ export class AiOpponentField implements AiRace {
     }
     p.steerAngle = steerAngleOf(sim.steerAngleNorm);
     for (let i = 0; i < 4; i++) p.wheelRPMs[i] = wheelRpmOf(sim.wheels[i].spinVel);
+    // The skid marks and the surface each tyre is on, for the track's state map (read only)
+    fillWheelFx(sim.wheels, (p.wheelFx ??= { mark: [0, 0, 0, 0], surface: [0, 0, 0, 0] }));
     p.throttle = sim.telemetry.throttle;
     p.brake = sim.telemetry.brake;
     p.trackS = sim.sMeters;

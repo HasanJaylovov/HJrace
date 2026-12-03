@@ -63,11 +63,15 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // Hardware
   "bugesera.gpu": "device",
   "bugesera.gpuLoss": "device",
+  // A WebGPU failure (the Ultra preset) is this GPU and browser's, never the account's
+  "bugesera.webgpuFail": "device",
   "librecorsa.weakGpuStart": "device",
   // Written and removed at once by the browser check (browser-support.ts): never there to sync
   "bugesera.storage-probe": "device",
   "bugesera.ffb_polarity_v2": "device",
   "bugesera.spotter_default_off_v2": "device",
+  "bugesera.auto_quality_on_v2": "device",
+  "librecorsa.browserAdvice": "device",
   "bugesera.rumble": "device",
   // First run and one-time prompts
   "bugesera.onboarded": "device",
@@ -165,11 +169,13 @@ export const SETTINGS_SPLIT = {
   mousePedals: "device",
   padTuning: "device",
   dualSense: "device",
+  gamepadEvents: "device",
   keyboardTuning: "device",
   gamepadAssist: "device",
   // View and screen
   cockpitFovDeg: "device",
   cameraNudges: "device",
+  cameraFeel: "device",
   hud: "device",
   graphics: "device",
   touch: "device",

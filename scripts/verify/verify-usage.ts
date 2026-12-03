@@ -1,7 +1,8 @@
 /**
  * Headless checks of the anonymous usage counter (cloudflare/api/usage.ts on an in-memory SQLite): every field is
  * checked, the minutes are capped, reports add up per day, circuit, car, mode and country, and the switch turns it off.
- * The extras (input, device, weather, assists, build) are kept each on its own, and a bad one never costs the report.
+ * The extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, gpu) are
+ * kept each on its own, and a bad one never costs the report.
  * The owner's numbers (cloudflare/api/admin.ts) answer only to the admin key, and as an unknown path otherwise; so do
  * Cloudflare's own numbers (cloudflare/api/analytics.ts), read here from a stand-in for its GraphQL API.
  *
@@ -18,6 +19,8 @@ import { parseOnlineConfig } from '../../src/lib/net/online-config';
 import { isUsageMode, sendUsage, USAGE_EXTRAS, USAGE_MODES, UsageClock, type UsageLine } from '../../src/lib/net/usage';
 import { usageExtrasOf } from '../../src/lib/net/usage-modes';
 import { onChallenge, usageDevice, usageExtras, usageModeOf } from '../../src/lib/net/use-usage-counter';
+import { fpsBucket, gpuClass, hitchBucket, noteUsageQuality, noteUsageRender, usageFramesOf, usageRenderNow } from '../../src/lib/net/usage-render';
+import { noteDrivingFrame, takeStretchFrames } from '../../src/lib/render/frame-stats';
 import { challengeAt } from '../../src/lib/net/weekly-challenge';
 import { parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { fakeD1 } from '../lib/fake-cloudflare';
@@ -133,6 +136,19 @@ async function main() {
     check('extras: the allowed values', usageExtrasOf({ input: 'controller', build: 'ABC1234' }).input === 'controller' && usageExtrasOf({ build: 'ABC1234' }).build === undefined && usageExtrasOf({ build: '0123abc' }).build === '0123abc');
     check('extras: every input the game can send is allowed', ['keyboard', 'controller', 'wheel', 'touch'].every((v) => (USAGE_EXTRAS.input as readonly string[]).includes(v)));
 
+    // How the game ran: the same table, one row per field and value, no migration of its own
+    const hw = { ...good, minutes: 4, renderer: 'webgl_fallback', quality: 'ultra', fps: '60_90', hitches: 'lt1', gpu: 'nvidia' };
+    const hwRes = await recordUsage(deps, report(hw, 'RW'));
+    const hwRows = await extraRows();
+    const hwAt = (name: string, value: string) => hwRows.find((r) => r.name === name && r.value === value);
+    check('hardware: renderer, quality, fps, hitches and gpu are counted', hwRes.status === 200 && ['renderer:webgl_fallback', 'quality:ultra', 'fps:60_90', 'hitches:lt1', 'gpu:nvidia'].every((k) => hwAt(...(k.split(':') as [string, string]))?.sessions === 1), JSON.stringify(hwRows.filter((r) => ['renderer', 'quality', 'fps', 'hitches', 'gpu'].includes(r.name))));
+    const hwBefore = hwRows.length;
+    const hwBad = await recordUsage(deps, report({ ...good, renderer: 'ANGLE (NVIDIA GeForce RTX 4090)', quality: 'insane', fps: 59.9, hitches: 3, gpu: 'NVIDIA GeForce RTX 4090' }, 'RW'));
+    check('hardware: a raw renderer string, a number or an unknown value is never kept', hwBad.status === 200 && (await extraRows()).length === hwBefore && !(await extraRows()).some((r) => /geforce|angle|rtx/i.test(r.value)));
+    // An old Worker: its check knows none of the new fields (the report minus them is what it reads)
+    const oldExtrasOf = (raw: Record<string, unknown>) => Object.fromEntries(Object.entries(usageExtrasOf(raw)).filter(([k]) => ['input', 'device', 'weather', 'assists', 'build'].includes(k)));
+    check('hardware: an old Worker reads a new report as before', JSON.stringify(oldExtrasOf(hw)) === '{}' && JSON.stringify(oldExtrasOf({ ...hw, input: 'wheel' })) === '{"input":"wheel"}');
+
     // A database from before migration 0004: the report counts, the extras are dropped
     const older = fakeD1(sql('0001_lap_boards.sql', '0003_usage.sql'));
     const old = await recordUsage({ db: older, now: () => nowMs }, report(full, 'RW'));
@@ -234,6 +250,7 @@ async function main() {
     check('admin: the days before the range are its comparison', body.previous.sessions === 3 && body.previous.minutes === 30, JSON.stringify(body.previous));
     check('admin: circuits split by mode', body.circuitModes.some((c) => c.trackId === 'rwanda_official_short' && c.mode === 'time_trial') && body.circuitModes.every((c, i, a) => i === 0 || a[i - 1].minutes >= c.minutes));
     check('admin: the extras, each on its own', body.extras?.input.map((g) => g.id).sort().join() === 'touch,wheel' && body.extras.weather[0]?.id === 'wet' && body.extras.weather[0]?.sessions === 2 && body.extras.build[0]?.id === 'abc1234', JSON.stringify(body.extras));
+    check('admin: how the game ran, each field on its own', body.extras?.renderer?.[0]?.id === 'webgl_fallback' && body.extras.fps?.[0]?.id === '60_90' && body.extras.gpu?.[0]?.id === 'nvidia' && body.extras.quality?.length === 1 && body.extras.hitches?.length === 1, JSON.stringify({ r: body.extras?.renderer, f: body.extras?.fps }));
     check('admin: board counts (names, active names, laps, laps in range)', body.board.drivers === 3 && body.board.driversActive === 2 && body.board.laps === 2 && body.board.lapsInRange === 1, JSON.stringify({ ...body.board, boards: undefined }));
     check('admin: new names and returning ones', body.board.driversNew === 1 && body.board.driversReturning === 1 && body.board.namesPerDay.map((d) => `${d.id}:${d.n}`).join() === '2026-11-11:1', JSON.stringify(body.board.namesPerDay));
     check('admin: times set per day, and what with', body.board.lapsPerDay.map((d) => `${d.id}:${d.n}`).join() === '2026-11-11:1' && body.board.lapsBy.assists[0]?.id === 'pro' && body.board.lapsBy.surface[0]?.id === 'dry' && body.board.lapsBy.compound[0]?.n === 1 && body.board.lapsBy.realism[0]?.id === 'full', JSON.stringify(body.board.lapsBy));
@@ -313,6 +330,39 @@ async function main() {
     const ex = usageExtras({ input: 'wheel', wet: true, assists: 'pro' }, 'desktop', 'abc1234');
     check('game: the extras sent beside a stretch', ex.input === 'wheel' && ex.weather === 'wet' && ex.assists === 'pro' && ex.device === 'desktop' && ex.build === 'abc1234' && usageExtras({ input: 'keyboard', wet: false, assists: 'assisted' }, undefined, undefined).build === undefined && !('build' in usageExtras({ input: 'keyboard', wet: false, assists: 'assisted' }, undefined, undefined)));
     check('game: what the game sends passes the server\'s check', JSON.stringify(usageExtrasOf(ex as Record<string, unknown>)) === JSON.stringify(ex));
+
+    const sameFields = (a: object, b: object) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+    // How the game ran, in bands: never a measured number
+    check('hardware: frame-rate bands catch a cap or a screen rate in its own band', fpsBucket(29.9 * 60, 60_000) === '30_45' && fpsBucket(59.9 * 60, 60_000) === '60_90' && fpsBucket(143.8 * 60, 60_000) === '144_up' && fpsBucket(119.9 * 60, 60_000) === '90_144' && fpsBucket(89.9 * 60, 60_000) === '90_144' && fpsBucket(24 * 60, 60_000) === 'lt30' && fpsBucket(50 * 60, 60_000) === '45_60' && fpsBucket(40 * 60, 60_000) === '30_45');
+    check('hardware: no frame rate or hitches from under 20 s of driving', fpsBucket(600, 10_000) === undefined && hitchBucket(0, 10_000) === undefined && JSON.stringify(usageFramesOf({ frames: 600, ms: 10_000, long: 0 })) === '{}');
+    check('hardware: hitches per minute, not per stretch', hitchBucket(0, 600_000) === 'none' && hitchBucket(5, 600_000) === 'lt1' && hitchBucket(30, 600_000) === '1_5' && hitchBucket(60, 600_000) === '5_up' && hitchBucket(2, 60_000) === '1_5');
+    check('hardware: the GPU\'s maker only, nothing when masked', gpuClass('ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)') === 'apple' && gpuClass('NVIDIA GeForce RTX 3060/PCIe/SSE2') === 'nvidia' && gpuClass('AMD Radeon RX 6800 XT') === 'amd' && gpuClass('Intel(R) UHD Graphics 620') === 'intel' && gpuClass('Adreno (TM) 740') === 'qualcomm' && gpuClass('Mali-G78 MC14') === 'arm' && gpuClass('PowerVR Rogue GE8320') === 'imagination' && gpuClass('Google SwiftShader') === 'software' && gpuClass('Some New GPU') === 'other' && gpuClass('WebKit WebGL') === undefined && gpuClass(null) === undefined);
+    check('hardware: nothing about the renderer before a session has drawn', JSON.stringify(usageRenderNow()) === '{}');
+    noteUsageRender({ webgpu: false, quality: 'ultra', wantsWebGPU: true, gpuName: 'NVIDIA GeForce RTX 4090' });
+    check('hardware: Ultra drawn on WebGL is a fallback, the GPU by maker', JSON.stringify(usageRenderNow()) === '{"renderer":"webgl_fallback","quality":"ultra","gpu":"nvidia"}', JSON.stringify(usageRenderNow()));
+    noteUsageRender({ webgpu: true, quality: 'ultra', wantsWebGPU: true, gpuName: 'WebKit WebGL' });
+    noteUsageQuality('high');
+    check('hardware: WebGPU, a preset changed mid-session, a masked GPU left out', JSON.stringify(usageRenderNow()) === '{"renderer":"webgpu","quality":"high"}', JSON.stringify(usageRenderNow()));
+    const sentHw = { ...ex, ...usageRenderNow(), ...usageFramesOf({ frames: 3594, ms: 60_000, long: 1 }) };
+    check('hardware: what the game sends passes the server\'s check', sameFields(usageExtrasOf(sentHw as Record<string, unknown>), sentHw), JSON.stringify(sentHw));
+    // The stretch's frames: summed from the driving frames, counted afresh for each stretch, reported or not
+    takeStretchFrames();
+    for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
+    const taken = takeStretchFrames();
+    noteDrivingFrame(100, 2000, false);
+    check('hardware: a frame in the warm-up is not counted', takeStretchFrames().frames === 0);
+    for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
+    const taken2 = takeStretchFrames();
+    check('hardware: a stretch\'s frames, its long ones, then a fresh count', taken.frames === 1500 && taken.long === 5 && Math.abs(taken.ms - (1495 * 16.6 + 5 * 80)) < 0.5 && taken2.frames === 1500 && takeStretchFrames().frames === 0, JSON.stringify(taken));
+    let endedN = 0;
+    const endClock = new UsageClock(() => {}, () => t, () => endedN++);
+    endClock.set(at, true);
+    t += 10_000;
+    endClock.set(null, false);
+    endClock.set(at, true);
+    t += MIN;
+    endClock.end();
+    check('hardware: every stretch\'s end is told, reported or not', endedN === 2);
 
     // The request: to the API, surviving the page, without cookies, a plain-text body (no preflight)
     const calls: { url: string; init: RequestInit }[] = [];

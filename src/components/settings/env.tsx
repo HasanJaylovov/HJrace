@@ -30,7 +30,17 @@ export interface SettingsEnv {
   /** The car's own driver's-eye field of view (degrees) */
   carFovDeg?: number;
   vrSupported?: boolean;
+  /** The session draws on WebGPU (Ultra): VR stays on WebGL, so it is not offered until the preset is High or lower */
+  vrNeedsWebGL?: boolean;
   vrActive?: boolean;
+  /** Ultra (beta) can be offered: a desktop with WebGPU whose WebGPU hasn't failed lately */
+  ultraAvailable?: boolean;
+  /**
+   * What the Graphics tab says about the renderer, when it isn't the one the preset asks for: a switch to or from Ultra
+   * waiting (with Switch now where the drive can restart on the other one), or Ultra drawn as High on WebGL because
+   * WebGPU failed lately (with Try again). Null when the renderer is the one wanted
+   */
+  rendererStatus?: RendererStatus | null;
   onEnterVr?: () => void;
   /** What the automatic quality has lowered right now ("resolution 70%, car reflections off"); null with nothing */
   autoQualityLowered?: string | null;
@@ -48,6 +58,10 @@ export interface SettingsEnv {
   /** The driver key file, and the Save all file (settings and progress with the key, profile-file.ts), which Load reads too, and what the last try said */
   driverKey?: { onExport: () => void; onExportAll?: () => void; onImport: (file: File) => void; notice: string | null };
 }
+
+export type RendererStatus =
+  | { kind: "toUltra" | "fromUltra"; onSwitchNow?: () => void }
+  | { kind: "ultraOnWebGL"; onTryAgain: () => void };
 
 const EnvContext = createContext<SettingsEnv | null>(null);
 

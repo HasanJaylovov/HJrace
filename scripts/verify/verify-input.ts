@@ -114,6 +114,7 @@ import {
   DEFAULT_PLAYER_SETTINGS,
   defaultGraphicsSettings,
   FFB_POLARITY_V2_KEY,
+  AUTO_QUALITY_ON_V2_KEY,
   KEYBOARD_FEEL_FIELDS,
   KEYBOARD_PEDAL_HELP_FIELDS,
   loadPlayerSettings,
@@ -1464,6 +1465,38 @@ check('pre-fix ffbInvert: true save is reset once on load; post-v2 ffbInvert: tr
     else g.localStorage = prevStorage;
   }
 });
+check('automatic quality on by default (30 Nov 2026): a desktop save from before moves to on once, a later off is kept, a touch off is kept', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as unknown as { localStorage?: Storage; window?: unknown };
+  const prevStorage = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    key: () => null,
+    length: 0,
+  };
+  try {
+    const old = { ...DEFAULT_PLAYER_SETTINGS, graphics: { ...DEFAULT_PLAYER_SETTINGS.graphics, autoQuality: false, quality: 'ultra' as const } };
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify(old));
+    const migrated = loadPlayerSettings();
+    assert.equal(migrated.graphics.autoQuality, true, 'a desktop save from before: on');
+    assert.equal(migrated.graphics.quality, 'ultra', 'the rest of the graphics kept');
+    assert.equal(JSON.parse(store.get(SETTINGS_STORAGE_KEY)!).graphics.autoQuality, true, 'the move is stored');
+    assert.equal(store.get(AUTO_QUALITY_ON_V2_KEY), '1', 'the flag is stamped');
+    savePlayerSettings({ ...migrated, graphics: { ...migrated.graphics, autoQuality: false } });
+    assert.equal(loadPlayerSettings().graphics.autoQuality, false, 'turned off after the move: kept');
+    store.clear();
+    g.window = { matchMedia: (q: string) => ({ matches: q === '(pointer: coarse)' }) };
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify(old));
+    assert.equal(loadPlayerSettings().graphics.autoQuality, false, 'a touch save with it off (its default was on): kept');
+  } finally {
+    delete g.window;
+    if (prevStorage === undefined) delete g.localStorage;
+    else g.localStorage = prevStorage;
+  }
+});
 check('a touch screen starts on Medium graphics until the player picks; a saved preset is kept', () => {
   const store = new Map<string, string>();
   const g = globalThis as unknown as { localStorage?: Storage; window?: unknown };
@@ -1481,7 +1514,8 @@ check('a touch screen starts on Medium graphics until the player picks; a saved 
     assert.equal(defaultGraphicsSettings().quality, 'medium');
     assert.equal(loadPlayerSettings().graphics.quality, 'medium', 'first visit');
     assert.equal(parsePlayerSettings({}).graphics.quality, 'medium', 'a save without graphics');
-    assert.equal(parsePlayerSettings({ graphics: { quality: 'ultra', renderScale: 0.8 } }).graphics.quality, 'medium', 'an unknown preset');
+    assert.equal(parsePlayerSettings({ graphics: { quality: 'epic', renderScale: 0.8 } }).graphics.quality, 'medium', 'an unknown preset');
+    assert.equal(parsePlayerSettings({ graphics: { quality: 'ultra' } }).graphics.quality, 'ultra', 'a saved Ultra is kept');
     assert.equal(parsePlayerSettings({ graphics: { quality: 'high' } }).graphics.quality, 'high', 'a saved High is kept');
     store.set(SETTINGS_STORAGE_KEY, JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, graphics: { ...DEFAULT_PLAYER_SETTINGS.graphics, quality: 'low' } }));
     assert.equal(loadPlayerSettings().graphics.quality, 'low', 'a saved Low is kept');
@@ -1499,7 +1533,8 @@ check('a touch screen starts on Medium graphics until the player picks; a saved 
     else g.localStorage = prevStorage;
   }
   assert.equal(defaultGraphicsSettings().quality, 'high', 'no touch screen (or no window): High');
-  assert.equal(defaultGraphicsSettings().autoQuality, false, 'no touch screen: automatic quality off');
+  assert.equal(defaultGraphicsSettings().autoQuality, true, 'no touch screen: automatic quality on too (30 Nov 2026)');
+  assert.equal(DEFAULT_PLAYER_SETTINGS.graphics.autoQuality, true, 'the prerendered default: on');
 });
 check('automatic quality\'s Lowest resolution: 60% by default (the old floor), saved choices kept, odd values snapped', () => {
   const g = globalThis as unknown as { window?: unknown };

@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { maskContentKeys } from "./src/lib/content-key-mask";
@@ -30,12 +32,32 @@ const devFetched: NextConfig["rewrites"] = async () => ({
 // masked (src/lib/sealed-content.ts reads it), never as written. Without it the game can't open hosted models
 const contentSeal = maskContentKeys(process.env.LIBRECORSA_CONTENT_KEY);
 
+// One three.js for the whole bundle. Webpack looks for a package in every node_modules up the tree, including a
+// node_modules inside node_modules, which Node skips: a copied node_modules carrying a link to another checkout's then
+// gives the libraries' `three` (takram, postprocessing) a second copy, and their `instanceof WebGLRenderer` fails on the
+// game's renderer (the physical sky stopped with "reading 'hasFeature'"). Every `three` request goes to the package
+// Node finds from here.
+const threeDir = path.dirname(path.dirname(createRequire(path.join(process.cwd(), "package.json")).resolve("three")));
+const oneThree: Record<string, string> = {
+  three$: path.join(threeDir, "build/three.module.js"),
+  "three/webgpu$": path.join(threeDir, "build/three.webgpu.js"),
+  "three/tsl$": path.join(threeDir, "build/three.tsl.js"),
+  "three/addons": path.join(threeDir, "examples/jsm"),
+  "three/examples/jsm": path.join(threeDir, "examples/jsm"),
+  "three/src": path.join(threeDir, "src"),
+};
+
 const nextConfig = (phase: string): NextConfig => ({
   reactStrictMode: true,
-  ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
+  // Always set: with a `webpack` config and no `turbopack` one, Next 16 stops a default (Turbopack) `next dev` / `next build`
+  turbopack: turbopackRoot ? { root: turbopackRoot } : {},
   ...(devOrigins.length ? { allowedDevOrigins: devOrigins } : {}),
   output: "export",
   env: { LC_CONTENT_SEAL: contentSeal },
+  webpack: (config: { resolve: { alias: Record<string, unknown> } }) => {
+    config.resolve.alias = { ...config.resolve.alias, ...oneThree };
+    return config;
+  },
   images: {
     unoptimized: true,
   },

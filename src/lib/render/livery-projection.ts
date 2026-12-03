@@ -1506,3 +1506,33 @@ if ( uLiveryEnabled > 0.5 ) {
 }
 
 export const F1_UNFOLD_LIVERY_SHADERS: F1LiveryShaderChunks = buildF1UnfoldLiveryShaders();
+
+/** The F1 projection's atlas lookups for a point and normal, weighted as LIV_FRAGMENT_MAP blends them (uv y down) */
+export function f1LiveryTaps(pos: readonly [number, number, number], nrm: readonly [number, number, number]): [number, number, number][] {
+  const p = projectF1Point(pos, nrm);
+  const w = p.weights;
+  const isRear = p.end.panel === "rear";
+  const topW = w.wTop + (p.haloInnerOverride ? w.wSide : 0) + (isRear ? w.wEnd * p.midCarRearFade : 0);
+  const sideW = p.haloInnerOverride ? 0 : w.wSide;
+  const endW = isRear ? w.wEnd * (1 - p.midCarRearFade) : w.wEnd;
+  return [
+    [p.top.sample.u, p.top.sample.v, topW],
+    [p.side.sample.u, p.side.sample.v, sideW],
+    [p.end.sample.u, p.end.sample.v, endW],
+  ];
+}
+
+/** The ported projection's atlas lookups for a point and normal, weighted as its fragment shader blends them */
+export function portedLiveryTaps(
+  pos: readonly [number, number, number],
+  nrm: readonly [number, number, number],
+  profile: PortedProjectionProfile
+): [number, number, number][] {
+  const p = projectPortedPoint(pos, nrm, profile);
+  const w = p.weights;
+  return [
+    [p.top.sample.u, p.top.sample.v, w.wTop],
+    [p.side.sample.u, p.side.sample.v, w.wSide],
+    [p.end.sample.u, p.end.sample.v, w.wEnd],
+  ];
+}

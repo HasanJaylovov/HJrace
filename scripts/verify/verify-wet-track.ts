@@ -11,6 +11,9 @@ import {
   PUDDLE_FULL_MM,
   PUDDLE_START_MM,
   puddleReliefAt,
+  puddleReliefAtS,
+  puddleReliefGrid,
+  setAsphaltQuality,
   setAsphaltStandingWater,
   setAsphaltWetness,
   setWetRoadProbe,
@@ -25,6 +28,7 @@ import {
   tracksideWetUniform,
   TRACKSIDE_WET_PARAMS,
 } from "../../src/lib/render/trackside-wet";
+import { puddleShore } from "../../src/lib/render/wet-wakes";
 import { makeWetLamp, pickWetRoadLamps, WET_LAMP_SLOTS, WET_LAMPS_BY_QUALITY, wetLampUniforms } from "../../src/lib/render/wet-road-lamps";
 import { equilibriumWaterMm, topographicalPuddleFactor } from "../../src/lib/sim/weather";
 import { wetnessFromWater } from "../../src/lib/sim/wet-tyres";
@@ -105,6 +109,62 @@ check(
   `9% ${puddleReliefAt(steep, 0).toFixed(2)} / flat ${puddleReliefAt(flat, 0).toFixed(2)}`
 );
 
+// --- The road's own hollows -------------------------------------------------------------------------------------------
+// A straight road 300 m long, 3 m between samples: a sag (a dip of a few centimetres over some 20 m) at 150 m, and a
+// steady 3 % climb from 220 m on; flat across (no camber)
+const roadAt = (z: number) => (z < 220 ? -0.06 * Math.exp(-(((z - 150) / 9) ** 2)) : 0.03 * (z - 220));
+const road: TrackSamplePoint[] = [];
+for (let i = 0; i <= 100; i++) {
+  const z = i * 3;
+  const y = roadAt(z);
+  road.push(sample({ index: i, s: z, position: new THREE.Vector3(0, y, z), yProf: [y, y, y, y, y, y, y, y, y], slopeSin: z < 220 ? 0 : 0.03 }));
+}
+const grid = puddleReliefGrid(road);
+const stripAt = (i: number, lat: number) => puddleReliefAtS(grid, road[i].s, lat);
+let neverBelow = true;
+for (let i = 0; i < grid.samples.length; i++)
+  for (let j = 0; j < 24; j++) {
+    const lat = (-1 + (2 * j + 1) / 24) * grid.halfWidthM[i];
+    if (grid.values[i * 24 + j] < puddleReliefAt(grid.samples[i], lat) - 1e-6) neverBelow = false;
+  }
+check("The road's hollows only ever add to the physics' puddle factor", neverBelow && !grid.closed);
+check(
+  "A sag in the road's long profile pools water at its lowest point",
+  stripAt(50, 0) > puddleReliefAt(road[50], 0) + 0.2 && Math.abs(stripAt(20, 0) - puddleReliefAt(road[20], 0)) < 1e-6,
+  `sag ${stripAt(50, 0).toFixed(2)} / physics ${puddleReliefAt(road[50], 0).toFixed(2)}, level road ${stripAt(20, 0).toFixed(2)}`
+);
+check(
+  "A steady climb holds no more than the physics gives it",
+  Math.abs(stripAt(85, 0) - puddleReliefAt(road[85], 0)) < 1e-6,
+  `${stripAt(85, 0).toFixed(2)} / ${puddleReliefAt(road[85], 0).toFixed(2)}`
+);
+check("Off the road and its gutters, no relief", puddleReliefAtS(grid, 150, 30) === 0 && puddleReliefAtS(grid, NaN, 0) === 0);
+
+// --- The puddles' shoreline over a rising and falling level ------------------------------------------------------
+// The relief the shader compares (mask green up to 1, plus 0.16 + 0.07 of the road's noise) reaches 1.23
+const RELIEF_MAX = 1.23;
+let falling = true;
+let biggestStep = 0;
+for (let i = 1; i <= 1000; i++) {
+  const a = puddleShore((i - 1) / 1000);
+  const b = puddleShore(i / 1000);
+  if (!(b < a)) falling = false;
+  biggestStep = Math.max(biggestStep, a - b);
+}
+check("No puddle anywhere as the level leaves 0 (shore above the deepest relief)", puddleShore(0) > RELIEF_MAX, `shore ${puddleShore(0).toFixed(3)}`);
+check(
+  "The shoreline falls steadily with the level: puddles grow from the deepest hollows and drain back into them",
+  falling && biggestStep < 0.006,
+  `largest step per 0.1 % of level ${biggestStep.toFixed(4)}`
+);
+let tuned = true;
+for (let l = 0.04; l <= 1.0001; l += 0.01) if (Math.abs(puddleShore(l) - (1.05 - 0.45 * l)) > 1e-9) tuned = false;
+check(
+  "From level 0.04 on (light rain's 0.5 mm included), the shoreline the puddles were tuned on",
+  tuned && standingWaterLevel(0.5) > 0.04,
+  `light rain level ${standingWaterLevel(0.5).toFixed(3)}`
+);
+
 // --- The shader ---------------------------------------------------------------------------------------------------
 const mask: RacingLineMask = {
   texture: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1),
@@ -127,13 +187,25 @@ const frag = shader.fragmentShader;
 check("Every asphalt shader edit finds its anchor in three's standard material once", warnings.length === 0, warnings.join("; ") || "none missed");
 check(
   "The wet code sits behind the dry guard; the probe's reflection behind its own switch",
-  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet );") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
+  frag.includes("if ( lc26WetRaw > 0.0 ) {") && frag.includes("float lc26Mirror = 0.0;") && frag.includes("lc26Mirror = smoothstep( 0.05, 0.6, lc26Wet ) * ( 1.0 - ") && frag.includes("uWetProbeOn > 0.5") && frag.includes("radiance = mix( radiance, lc26Probe"),
   `${frag.length} chars`
+);
+check(
+  "The drying line: the line's pixels take less soak and mirror as far as the sim's line water falls short of the road's",
+  frag.includes("float lc26Swept = lc26LineW * smoothstep( 0.03, 0.25, uWetness - uLineWetness );") &&
+    frag.includes("float lc26Soak = smoothstep( 0.0, 0.6, lc26Wet ) * ( 1.0 - 0.40 * lc26Swept );")
 );
 check(
   "Raindrop rings only near the camera, on water, in rain, above Low",
   frag.includes("if ( lc26RippleW * lc26RippleFade > 0.01 )") && frag.includes("if ( uAsphaltDetail > 0.5 ) {"),
 );
+check(
+  "No puddles on Low; Medium's puddles carry one layer of rings and none on the film",
+  frag.includes("uPuddleQuality > 0.5 ? smoothstep( lc26Shore") && frag.includes("if ( layers > 1.5 )") && frag.includes("uPuddleQuality > 1.5 ? 0.4 * lc26Film")
+);
+const puddleQ = (q: "low" | "medium" | "high") => (setAsphaltQuality(q), (shader.uniforms.uPuddleQuality as { value: number }).value);
+check("Puddle quality by preset: off on Low, limited on Medium, full on High", puddleQ("low") === 0 && puddleQ("medium") === 1 && puddleQ("high") === 2);
+
 const u = shader.uniforms;
 check(
   "One shared set of wet, water and probe uniforms reaches the material",

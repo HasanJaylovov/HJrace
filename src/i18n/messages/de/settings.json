@@ -366,21 +366,36 @@
       "options": {
         "low": "Niedrig",
         "medium": "Mittel",
-        "high": "Hoch"
+        "high": "Hoch",
+        "ultra": "Ultra (Beta)"
       },
       "details": {
         "low": "Keine Schatten oder Bloom, niedrigere Auflösung",
         "medium": "Schatten, kein Bloom",
         "mediumTouch": "Schatten, kein Bloom oder MSAA",
         "high": "Alle Effekte",
-        "highTouch": "Alle Effekte außer MSAA"
-      }
+        "highTouch": "Alle Effekte außer MSAA",
+        "ultra": "Die Effekte von Hoch über WebGPU"
+      },
+      "weakHigh": "Dieser Grafikchip schafft Hoch nur langsam: Niedrig passt zu ihm.",
+      "weakUltra": "Dieser Grafikchip schafft Ultra nur langsam: Niedrig passt zu ihm.",
+      "softwareSlow": "Die Grafikbeschleunigung ist aus, daher läuft das langsam: Niedrig passt."
     },
     "sharpLow": {
       "label": "Scharf Niedrig",
       "hint": "Rendert Niedrig in Auflösung „Mittel“",
       "hintAuto": "Rendert Niedrig in Auflösung „Mittel“; die automatische Qualität kann dies abschalten",
       "off": "Qualität muss auf Niedrig stehen"
+    },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Zeichnet weniger Pixel und baut die Details über mehrere Frames auf",
+      "options": {
+        "native": "Nativ",
+        "quality": "Qualität",
+        "balanced": "Ausgewogen",
+        "performance": "Leistung"
+      }
     },
     "renderScale": {
       "label": "Renderauflösung"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "Automatische Qualität",
-      "hint": "Stuft bei anhaltenden Einbrüchen herunter",
+      "hint": "Senkt die Grafik bei Einbrüchen, nie über deine Wahl",
       "hintLowered": "Heruntergeregelt: {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "Nur mit drei Bildschirmen"
     },
+    "speedFov": {
+      "label": "Sichtfeld bei Tempo",
+      "hint": "Weitet die Sicht mit steigendem Tempo, bei Höchstgeschwindigkeit um bis zu {degrees}°."
+    },
+    "speedVignette": {
+      "label": "Vignette bei Tempo",
+      "hint": "Dunkelt die Bildecken bei hohem Tempo ab."
+    },
+    "radialBlur": {
+      "label": "Radiale Unschärfe",
+      "hint": "Verwischt die Bildränder bei hohem Tempo von der Mitte nach außen."
+    },
+    "cameraShake": {
+      "label": "Kamerawackeln",
+      "hint": "Fügt Wackeln durch Tempo, Randsteine und Bodenwellen zur Eigenbewegung des Autos hinzu."
+    },
+    "cameraFeelOutside": {
+      "label": "Auch Verfolgerkameras",
+      "hint": "Auch in den Verfolgerkameras verwenden. Sonst nur in den Ansichten am Auto."
+    },
+    "roadDetailBlur": {
+      "label": "Unschärfe der Straßendetails",
+      "hint": "Macht die feine Körnung der Straße bei Tempo in Fahrtrichtung weicher, damit sie nicht rückwärts zu gleiten scheint."
+    },
+    "displayTimePose": {
+      "label": "Anzeigezeit vorhersagen",
+      "hint": "Zeichnet die Autos dort, wo sie sind, wenn das Bild den Bildschirm erreicht. Nur die Darstellung: Fahren und Rundenzeiten ändern sich nicht."
+    },
+    "lowLatencyCanvas": {
+      "label": "Canvas mit niedriger Latenz",
+      "hint": "Schickt Bilder in Chrome früher an den Bildschirm. Kann zu Tearing führen. Wirkt ab dem Laden der nächsten Strecke.",
+      "offUltra": "Auf Ultra nicht verfügbar"
+    },
+    "gamepadEvents": {
+      "label": "Controller-Eingabeereignisse",
+      "hint": "Liest Controller über Chromes Eingabeereignisse, wo vorhanden (hinter einem Flag oder Test). Gleiche Werte, manchmal aktueller."
+    },
     "showFps": {
       "label": "Bildratenanzeige",
       "hint": "Bilder pro Sekunde oben rechts während der Fahrt"
@@ -718,7 +770,18 @@
       "vrOff": "Benötigt WebXR-Headset",
       "experimental": "Experimentell",
       "inVr": "In VR",
-      "enterVr": "VR starten"
+      "enterVr": "VR starten",
+      "vrUltra": "VR läuft auf Hoch oder niedriger, nicht auf Ultra",
+      "ultraWaiting": "Ultra wartet auf den Wechsel",
+      "ultraWaitingHint": "Das Spiel zeichnet noch mit WebGL. „Jetzt wechseln“ startet diese Fahrt mit Ultra neu.",
+      "ultraWaitingLater": "Das Spiel zeichnet noch mit WebGL. Ultra startet, sobald du das Auto verlässt.",
+      "ultraLeaving": "Noch mit Ultra",
+      "ultraLeavingHint": "„Jetzt wechseln“ startet diese Fahrt mit WebGL neu.",
+      "ultraLeavingLater": "Die neue Stufe startet mit WebGL, sobald du das Auto verlässt.",
+      "switchNow": "Jetzt wechseln",
+      "ultraOnWebGL": "Ultra läuft als Hoch",
+      "ultraOnWebGLHint": "WebGPU ist in diesem Browser kürzlich fehlgeschlagen, daher zeichnet das Spiel mit WebGL.",
+      "tryAgain": "Erneut versuchen"
     },
     "hud": {
       "title": "Was das HUD zeigt"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "Zurücksetzen",
       "resetSeatsTitle": "Sitzpositionen zurücksetzen?",
       "resetSeatsConfirm": "Alle zurücksetzen",
-      "resetSeatsBody": "Setzt Cockpit- und Armaturenbrett-Sitzversatz aller Autos zurück."
+      "resetSeatsBody": "Setzt Cockpit- und Armaturenbrett-Sitzversatz aller Autos zurück.",
+      "speedTitle": "Bei Tempo",
+      "speedDescription": "Effekte für die Ansichten am Auto. Bei 0 aus, nie in VR oder auf drei Bildschirmen.",
+      "speedOffTriple": "Auf drei Bildschirmen aus"
     },
     "interface": {
       "language": "Sprache",

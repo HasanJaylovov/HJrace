@@ -48,7 +48,7 @@ Phones and thin laptops often throttle after a few minutes as heat builds up. **
 
 ## Asset caching and updates
 
-- **On-demand downloads:** Circuits and cars download only when you select them. The loading screen reports each file name and size, followed by `"Compiling shaders"`.
+- **On-demand downloads:** Circuits and cars download only when you select them. The loading screen reports each file name and size, followed by `"Preparing the graphics for this graphics card"` with a count of what is ready; once everything is in it goes on to the menu by itself.
 - **Offline cache:** A service worker caches downloaded assets in your browser so repeat visits load instantly without re-downloading.
 - **Background freshness checks:** The first time a session requests a cached file, LibreCorsa asks the server if a newer copy exists, reusing your cached copy if unchanged or updating it in place if modified. When offline, or if the server doesn't respond within 6 seconds, it falls back seamlessly to the cached copy.
 - **Incremental game updates:** New releases keep your cached circuits and cars intact and only download files that actually changed.
@@ -78,6 +78,8 @@ A blank viewport usually indicates a lost WebGL context (the browser disconnecte
 
 After a visible GPU driver reset, LibreCorsa enters a gentle-start mode for two weeks: using a simpler sky and compiling only shaders currently in view at startup. Software renderers and older Intel HD / UHD GPUs always use this mode automatically. If you closed the tab on the GPU reset dialog, your next launch drops to **Low** once with the notice `"Graphics set to Low after GPU reset."`
 
+On the first start on an older Intel HD / UHD / Iris chip (or with graphics acceleration off), LibreCorsa sets **Quality** to **Low** with **Automatic quality** on, once per device, unless you already changed the preset. Choosing High or Ultra on such a chip shows a line under **Quality** saying which preset suits it. With graphics acceleration off (the browser draws on the CPU), a card on the title and loading screens says where to turn it on; in Firefox and Safari a one-time card says the game runs and loads best in Chrome or Edge.
+
 If you encounter `"The simulator stopped"`, update your browser or GPU driver, ensure hardware acceleration is active, and click **Restart simulator**.
 
 ### Low frame rate or stutter
@@ -96,12 +98,13 @@ If you encounter `"The simulator stopped"`, update your browser or GPU driver, e
 ### Loading bar stalls
 
 - The status line beneath the progress bar shows the active file name and megabytes downloaded.
+- `"Preparing the graphics for this graphics card"` is the browser building the game's shaders for your GPU. It takes longest on a first visit (and after a browser or driver update); the browser keeps the result, so later visits are quicker.
 - If a file transfer makes no progress for 25 seconds, LibreCorsa aborts that asset and displays `"Some assets failed to load. Using fallback geometry."` Reload the page to retry. Shader compilation is granted a longer timeout than file downloads.
 - If switching to another circuit fails from the menu, you stay on your current circuit (`"Track load failed. Staying on ..."`).
 
 ### No audio
 
-- Browsers require a user gesture before unlocking Web Audio: clicking or pressing a key on `"Press any key to continue"` (or `"Tap to continue"`) at the end of loading satisfies this requirement.
+- Browsers start sound only after a user gesture. The loading screen goes on to the menu by itself; if you have not clicked or pressed anything on the page yet, the menu shows `"Sound starts with your first key press, click, tap or controller button."` and the sound starts with that first input.
 - Verify **Mute** (default `M` key) and **Master volume** under **Settings > Audio**. Your mute state persists across visits.
 - On-track music and the voice spotter are turned off by default; enable either under **Settings > Audio**.
 

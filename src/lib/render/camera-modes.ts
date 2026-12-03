@@ -221,6 +221,13 @@ export const ALL_CAMERA_MODES = Object.keys(CAMERA_MODES) as CameraMode[];
 /** Chase camera modes handled by DynamicChaseCamera presets */
 export type ChaseCameraMode = "chase_close" | "chase" | "chase_far" | "chase_low";
 
+/**
+ * Whether WebGL chase views render live rear-view passes for a ported car's exterior mirrors.
+ * Defaults to true to keep today's exterior mirror reflections intact; set to false to skip chase-cam
+ * wing-mirror renders on ported cars (dark exterior glass, saves ~2.0-4.5 ms CPU/draws in chase views).
+ */
+export const WEBGL_CHASE_OUTSIDE_MIRRORS = true;
+
 export const isChaseCameraMode = (mode: CameraMode): mode is ChaseCameraMode =>
   mode === "chase_close" || mode === "chase" || mode === "chase_far" || mode === "chase_low";
 

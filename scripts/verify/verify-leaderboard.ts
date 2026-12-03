@@ -55,7 +55,7 @@ import { adminBanDriver, adminLiftBan, adminListBans } from '../../cloudflare/ap
 import { applyImportedDriverIdentity, importDriverKeyFile, loadDriverKey, resolveImportedDriverName } from '../../src/lib/net/driver-key';
 import { nameProblem } from '../../src/lib/net/name-filter';
 import { DEFAULT_DRIVER_PROFILE, randomDriverProfile } from '../../src/lib/settings/player-settings';
-import type { Env } from '../../cloudflare/api/types';
+import type { D1Database, D1PreparedStatement, Env } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
 import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
@@ -1657,6 +1657,75 @@ async function main(): Promise<void> {
         t3.gapAboveMs === 120,
       JSON.stringify({ t0, t1, t2, t3 })
     );
+  }
+  {
+    // Two of one driver's laps of one class sent at the same moment (a queue of laps going up again while a new best is
+    // sent): both pass the look at the driver's lap there before either is written. The board keeps the faster, neither
+    // upload fails, and only the kept lap's ghost is left. A board of its own, so the counts above don't move. The
+    // in-memory database would run one upload to the end before the next looks: the look at the driver's lap of the
+    // class is held until both uploads have made it, as two Worker requests at once would
+    const raw = fakeD1(schema);
+    const gate = { size: 0, held: [] as (() => void)[], met: 0 };
+    const classLook = /^SELECT (id, )?lap_time_ms FROM laps WHERE track_id = \? AND vehicle = \? AND physics = \? AND event = \? AND assists = \?/;
+    const holding = (st: D1PreparedStatement): D1PreparedStatement => ({
+      ...st,
+      bind: (...values: unknown[]) => holding(st.bind(...values)),
+      first: async <T,>() => {
+        const row = await st.first<T>();
+        if (gate.size > 0) {
+          await new Promise<void>((go) => {
+            gate.held.push(go);
+            if (gate.held.length < gate.size) return;
+            const all = gate.held;
+            gate.met += all.length;
+            gate.held = [];
+            gate.size = 0;
+            for (const release of all) release();
+          });
+        }
+        return row;
+      },
+    });
+    const db: D1Database = { ...raw, prepare: (sql: string) => (classLook.test(sql) ? holding(raw.prepare(sql)) : raw.prepare(sql)) };
+    const solo: BoardDeps = { db, ghosts: fakeR2(), eventRule: challengeProblem, now: () => nowMs };
+    const send = async (rec: LapRecording) => {
+      const res = await submitLap(
+        solo,
+        new Request('https://librecorsa.test/api/laps', {
+          method: 'POST',
+          body: JSON.stringify({ rec, driverKey: KEY_A }),
+          headers: { 'CF-Connecting-IP': `10.9.${Math.floor(ipCounter / 250)}.${ipCounter++ % 250}` },
+        })
+      );
+      return { status: res.status, body: res.body as PostAnswer };
+    };
+    const kept = async () => (await solo.db.prepare('SELECT id, lap_time_ms FROM laps').all<{ id: string; lap_time_ms: number }>()).results;
+    const first = await send(variant(1.01, 'Same Moment'));
+    check('board: at once: the driver\'s first lap (their name claimed) goes in', first.status === 200 && first.body.ok, first.body.error);
+    for (const [what, a, b] of [
+      ['the faster second', 1.006, 1.002],
+      ['the faster first', 0.994, 0.998],
+    ] as const) {
+      const lapA = variant(a, 'Same Moment');
+      const lapB = variant(b, 'Same Moment');
+      gate.size = 2;
+      gate.met = 0;
+      const answers = await Promise.all([send(lapA), send(lapB)]);
+      check(`board: two laps of one class at once (${what}): both looked before either was written`, gate.met === 2, `${gate.met} held`);
+      const rows = await kept();
+      const faster = Math.min(lapA.lapTimeMs, lapB.lapTimeMs);
+      const ghostKeys = [...(solo.ghosts as ReturnType<typeof fakeR2>).objects.keys()];
+      check(
+        `board: two laps of one class at once (${what}): neither fails, the faster is kept`,
+        answers.every((r) => r.status === 200 || (r.status === 409 && r.body.notFaster === true)) && rows.length === 1 && rows[0].lap_time_ms === faster,
+        `${answers.map((r) => `${r.status} ${r.body.error ?? ''}`).join(', ')}; kept ${rows.map((r) => r.lap_time_ms).join(', ')} (faster ${faster})`
+      );
+      check(
+        `board: two laps of one class at once (${what}): only the kept lap's ghost is left`,
+        ghostKeys.length === 1 && ghostKeys[0] === `laps/${rows[0]?.id}.json`,
+        `${ghostKeys.length} ghost(s)`
+      );
+    }
   }
 
   {

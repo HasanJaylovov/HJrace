@@ -1,13 +1,29 @@
 import * as THREE from "three";
 import { AerialPerspectiveEffect, PrecomputedTexturesGenerator, SkyMaterial } from "@takram/three-atmosphere";
 import { CloudShape, CloudShapeDetail, CloudsEffect, LocalWeather, Turbulence } from "@takram/three-clouds";
-import { Ellipsoid, Geodetic, radians } from "@takram/three-geospatial";
-import { AZIMUTH_OFFSET_DEG, LATITUDE_DEG } from "@/lib/sim/weather";
 import { withBasePath } from "@/lib/base-path";
 import { mobileClassGpu } from "@/lib/vr/headset";
+import { hasParallelCompile, linkedAhead } from "./compile-slices";
 import { patchShader, type ShaderPatch } from "./shader-patch";
 import { cloudSkyFor, describeClouds, pickCloudRecipe, type CloudRecipe, type CloudSkySetup } from "./cloud-recipes";
-import { NIGHT_CLOUD_GLOW, nightShareOfElevation, nightSkyGlsl, starShare } from "./night-sky";
+import { nightShareOfElevation, nightSkyGlsl } from "./night-sky";
+import {
+  cloudBaseAltitude,
+  cloudsQualityFor,
+  GROUND_ALBEDO,
+  OVERCAST_TINT,
+  sceneToECEFMatrix,
+  sessionCloudDrift,
+  SKY_MAX_RADIANCE,
+  SKY_RADIANCE_SCALE,
+  skyLookFor,
+  type PhysicalSkyConditions,
+  type SkyQuality,
+} from "./physical-sky-look";
+
+// The globe anchor and the clouds' drift live with the rest of the look (physical-sky-look.ts), shared with WebGPU's sky
+export { cloudDriftVelocity, cubeSphereUv, sceneToECEFMatrix } from "./physical-sky-look";
+export type { PhysicalSkyConditions, SkyQuality } from "./physical-sky-look";
 
 /*
  * Physically based sky and volumetric clouds (@takram/three-atmosphere and @takram/three-clouds, MIT): the sky on
@@ -35,117 +51,10 @@ import { NIGHT_CLOUD_GLOW, nightShareOfElevation, nightSkyGlsl, starShare } from
  *     (scripts/site/generate-blue-noise.ts): nothing is fetched from outside the game.
  */
 
-/** Brings the atmosphere's luminance to this scene's exposure (the library's own examples run at exposure ~10) */
-const SKY_RADIANCE_SCALE = 6.5;
-/** Linear radiance cap of the visible sky; only the sun disc reaches it (bloom threshold is 1.1) */
-const SKY_MAX_RADIANCE = 30;
-/** Longitude of the globe anchor (deg). Only the latitude shapes the sky; this one sits by Kigali */
-const ANCHOR_LONGITUDE_DEG = 30.1;
-/** Albedo of the ground below the horizon (linear sRGB), the classic bake's stand-in tarmac and grass */
-const GROUND_ALBEDO = new THREE.Color(0x3a3833);
-const OVERCAST_TINT = new THREE.Color(0xd8dde2);
 const BLUE_NOISE_URL = "/sky/blue-noise-128.bin";
 const BLUE_NOISE_SIZE = 128;
 /** Slices of the spatiotemporal noise volume the clouds cycle through, one per frame */
 const BLUE_NOISE_DEPTH = 64;
-/** Wind at cloud height against the session's near-ground wind */
-const WIND_ALOFT_FACTOR = 2;
-/** The clouds never stand quite still: the least drift (m/s), along the recipe's own heading in a calm */
-const MIN_DRIFT_MS = 2.5;
-/** Height (m) the drift speed is matched at: the cumulus and the deck */
-const DRIFT_ALTITUDE_M = 1500;
-
-export type SkyQuality = "low" | "medium" | "high";
-
-export interface PhysicalSkyConditions {
-  /** Unit vector from the scene towards the sun, scene frame (may point below the horizon) */
-  sunDirection: THREE.Vector3;
-  /** Cloud cover 0..1 */
-  cloud: number;
-  /** Rain intensity 0..1 */
-  rain: number;
-  /** Near-ground wind (m/s) along scene X and Z: the clouds drift with it, as the rain streaks do */
-  windVxMs?: number;
-  windVzMs?: number;
-}
-
-/**
- * The scene's frame on the globe: scene +Y is local up, compass north lies along the three.js Sky azimuth
- * AZIMUTH_OFFSET_DEG (x = sin θ, z = cos θ). Exported for scripts/verify/verify-physical-sky.ts.
- */
-export function sceneToECEFMatrix(result = new THREE.Matrix4()): THREE.Matrix4 {
-  const anchor = new Geodetic(radians(ANCHOR_LONGITUDE_DEG), radians(LATITUDE_DEG), 0).toECEF();
-  const enuToECEF = Ellipsoid.WGS84.getEastNorthUpFrame(anchor, new THREE.Matrix4());
-  const theta = THREE.MathUtils.degToRad(AZIMUTH_OFFSET_DEG);
-  const north = new THREE.Vector3(Math.sin(theta), 0, Math.cos(theta));
-  // Compass east is a quarter turn clockwise from north: azimuth θ - 90°
-  const east = new THREE.Vector3(-Math.cos(theta), 0, Math.sin(theta));
-  const up = new THREE.Vector3(0, 1, 0);
-  // Rows east, north, up take a scene vector to (east, north, up) components
-  const sceneToENU = new THREE.Matrix4().makeBasis(east, north, up).transpose();
-  return result.multiplyMatrices(enuToECEF, sceneToENU);
-}
-
-/**
- * The clouds' weather-texture coordinate for a point on the globe (ECEF), as the clouds shader's getCubeSphereUv
- * computes it: the drift speed in m/s is turned into texture repeats per second through it
- */
-export function cubeSphereUv(position: THREE.Vector3, out = new THREE.Vector2()): THREE.Vector2 {
-  const len = position.length();
-  const nx = position.x / len;
-  const ny = position.y / len;
-  const nz = position.z / len;
-  const fx = Math.abs(nx);
-  const fy = Math.abs(ny);
-  const fz = Math.abs(nz);
-  let mx: number;
-  let my: number;
-  if (fy > fx && fy > fz) {
-    mx = ny > 0 ? -nx : nx;
-    my = nz;
-  } else if (fx > fy && fx > fz) {
-    mx = nx > 0 ? ny : -ny;
-    my = nz;
-  } else {
-    mx = nx;
-    my = nz > 0 ? ny : -ny;
-  }
-  const m2x = mx * mx;
-  const m2y = my * my;
-  const q = -2 * m2x + 2 * m2y - 3;
-  const ux = Math.sqrt(Math.max(0, 1.5 + m2x - m2y - 0.5 * Math.sqrt(Math.max(0, -24 * m2x + q * q)))) * (mx > 0 ? 1 : -1);
-  const uy = Math.sqrt(6 / (3 - ux * ux)) * my;
-  return out.set(ux * 0.5 + 0.5, uy * 0.5 + 0.5);
-}
-
-const _driftBase = new THREE.Vector3();
-const _driftDir = new THREE.Vector3();
-const _driftUp = new THREE.Vector3();
-const _uv0 = new THREE.Vector2();
-const _uv1 = new THREE.Vector2();
-/**
- * The clouds' localWeatherVelocity (texture repeats per second) that moves them `speedMs` along the scene direction
- * (dirX, dirZ). The shader samples the texture at uv x repeat + offset, so the offset runs against the motion.
- */
-export function cloudDriftVelocity(
-  dirX: number,
-  dirZ: number,
-  speedMs: number,
-  worldToECEF: THREE.Matrix4,
-  repeat: number,
-  out = new THREE.Vector2()
-): THREE.Vector2 {
-  const len = Math.hypot(dirX, dirZ);
-  if (!(len > 0) || !(speedMs > 0)) return out.set(0, 0);
-  _driftUp.set(0, 1, 0).transformDirection(worldToECEF);
-  _driftBase.setFromMatrixPosition(worldToECEF).addScaledVector(_driftUp, DRIFT_ALTITUDE_M);
-  _driftDir.set(dirX / len, 0, dirZ / len).transformDirection(worldToECEF);
-  // Central difference over 2 km: the texture coordinate's rate along the wind
-  const step = 1000;
-  cubeSphereUv(_driftBase.addScaledVector(_driftDir, -step), _uv0);
-  cubeSphereUv(_driftBase.addScaledVector(_driftDir, 2 * step), _uv1);
-  return out.subVectors(_uv1, _uv0).multiplyScalar((-repeat * speedMs) / (2 * step));
-}
 
 /** The sky material's uniforms this module adds on top of the library's */
 interface SkyExtraUniforms {
@@ -273,7 +182,9 @@ uniform float cloudsBaseAltitude;`,
   ],
   [
     "outputColor.rgb = inputColor.rgb * (1.0 - clouds.a) + clouds.rgb;",
-    /* glsl */ `if (any(isnan(clouds)) || any(isinf(clouds))) clouds = vec4(0.0);
+    // Non-finite by the exponent bits (finite-guard.ts): on Medium this composite shares the screen pass with the tone
+    // mapping, and isnan/isinf make ANGLE compile that whole pass without Metal's fast maths
+    /* glsl */ `if (any(equal(floatBitsToUint(clouds) & 0x7f800000u, uvec4(0x7f800000u)))) clouds = vec4(0.0);
   vec3 cloudsColor = clouds.rgb * cloudsRadianceScale;
   cloudsColor = mix(cloudsColor, vec3(dot(cloudsColor, vec3(0.2126, 0.7152, 0.0722))) * cloudsGreyTint, cloudsGrey);
   // At night the clouds' undersides take the glow of the ground (towns, the haze), instead of going black
@@ -467,9 +378,6 @@ export interface CloudsCompositeUniforms {
   cloudsBaseAltitude: THREE.Uniform<number>;
 }
 
-/** Below the lowest layer's altitude (m), what the composite's depth test still counts as inside the clouds */
-const CLOUD_BASE_MARGIN_M = 50;
-
 /**
  * Scales the clouds by SKY_RADIANCE_SCALE where the effect composites them over the frame, greyed by the weather, and
  * depth-tests them against the scene (CLOUDS_COMPOSITE_PATCHES). Exported for scripts/verify/verify-physical-sky.ts
@@ -569,6 +477,30 @@ function allowReversedDepth(owner: unknown): void {
   if (camera && typeof camera.updateProjectionMatrix !== "function") camera.updateProjectionMatrix = () => {};
 }
 
+/**
+ * Shadow-map updates the clouds always draw first: the loading's warm-up frames compile their programs, so a night
+ * that turns to day later (the time of day running) builds nothing mid-drive
+ */
+const CLOUD_SHADOW_FIRST_UPDATES = 8;
+
+/**
+ * At full night (nightShareOfElevation 1: the sun 13 degrees and more below the horizon, below every cloud's horizon
+ * too) the clouds' sun irradiance is zero and their radiance (sun irradiance times the optical depth's scattering) is
+ * zero whatever the shadow maps hold; the aerial perspective's cloud shadows are off then too (physical-sky-look.ts
+ * cloudShadowStrength) and the light shafts always. The shadow pass (High: three cascades raymarched every frame,
+ * Medium two) rests until the sun comes back. Nothing on screen changes.
+ */
+function restAtNight(clouds: CloudsEffect, sunless: () => boolean): void {
+  const shadowPass = (clouds as unknown as { shadowPass: { update(...args: unknown[]): void } }).shadowPass;
+  const update = shadowPass.update.bind(shadowPass);
+  let updates = 0;
+  shadowPass.update = (...args: unknown[]) => {
+    if (updates >= CLOUD_SHADOW_FIRST_UPDATES && sunless()) return;
+    updates++;
+    update(...args);
+  };
+}
+
 /** One camera's clouds and haze: the main view's, or another screen's (createView) */
 interface SkyView {
   readonly clouds: CloudsEffect;
@@ -588,6 +520,8 @@ export class PhysicalSky {
   readonly aerialPerspective: AerialPerspectiveEffect;
   /** The atmosphere's lookup tables are ready (until then the sky renders black: keep the classic sky up) */
   ready = false;
+  /** Its precompute failed (a lost context): it never becomes ready, the classic sky stays */
+  failed = false;
 
   private readonly generator: PrecomputedTexturesGenerator;
   private readonly worldToECEF = sceneToECEFMatrix();
@@ -602,6 +536,8 @@ export class PhysicalSky {
   private cloud = 0;
   private rain = 0;
   private sunElevationSin = 0.25;
+  /** Full night: the sun so far below the horizon that it lights no cloud (makeView's shadow pass rests) */
+  private sunlessNight = false;
   private windX = 0;
   private windZ = 0;
   /** The session's cloud seed and the recipe picked from it (null: pick on the next look, with the weather then) */
@@ -639,8 +575,9 @@ export class PhysicalSky {
     const main = this.makeView();
     this.clouds = main.clouds;
     this.aerialPerspective = main.aerialPerspective;
-    this.generator
-      .update()
+    // The parity checks read it under `?profile`, as the WebGPU twin's
+    if (new URLSearchParams(window.location.search).has("profile")) (window as unknown as { __lcPhysicalSky?: unknown }).__lcPhysicalSky = this;
+    this.precompute(renderer)
       .then(() => {
         if (this.disposed) return;
         this.ready = true;
@@ -649,6 +586,7 @@ export class PhysicalSky {
       })
       .catch((error: unknown) => {
         if (this.disposed) return;
+        this.failed = true;
         // three's readback rejects with nothing when its fence fails, which is what a lost GPU context does
         console.error("[physical-sky] atmosphere precompute failed; keeping the classic sky", error ?? "(no reason: the GPU context was lost)");
       });
@@ -669,6 +607,51 @@ export class PhysicalSky {
 
   private readonly noise: { localWeather: LocalWeather; shape: CloudShape; shapeDetail: CloudShapeDetail; turbulence: Turbulence };
 
+  /**
+   * The atmosphere's lookup tables (the library's generator, its passes in idle callbacks). With parallel compile its
+   * ~10 programs (six materials and their defines' variants) are made first by a dry run of the same passes, every
+   * draw turned into a compile, and their links waited for a frame at a time: drawn straight away, each first draw
+   * waited for its link in its idle callback (261 ms in one on an RTX 4080 under Direct3D 11). Without parallel compile
+   * (Firefox) a link is on the main thread either way: the passes run as they did.
+   */
+  private async precompute(renderer: THREE.WebGLRenderer): Promise<unknown> {
+    if (hasParallelCompile(renderer)) {
+      const gen = this.generator as unknown as { renderer: THREE.WebGLRenderer };
+      // The renderer as the passes use it, but compiling where they draw and reading nothing back (the dry run's
+      // tables are never used: the real run draws them again)
+      const dry = Object.create(renderer) as THREE.WebGLRenderer;
+      dry.render = (scene: THREE.Object3D, camera: THREE.Camera) => {
+        renderer.compile(scene, camera);
+      };
+      dry.readRenderTargetPixelsAsync = () => Promise.resolve(new Uint8Array(0));
+      // ...and all its passes in one go: the library steps them through idle callbacks, which a loading main thread
+      // starves (the dry run doubled the wait for the sky at a 4x CPU throttle); compiling, they cost little at once
+      const stepped = this.generator as unknown as { precompute: (...args: unknown[]) => Iterable<unknown> };
+      const ownPrecompute = Object.prototype.hasOwnProperty.call(stepped, "precompute");
+      const precompute = stepped.precompute;
+      await linkedAhead(
+        renderer,
+        async () => {
+          gen.renderer = dry;
+          stepped.precompute = function (this: unknown, ...args: unknown[]) {
+            for (const _ of precompute.apply(this, args)) void _;
+            return [];
+          };
+          try {
+            await this.generator.update();
+          } finally {
+            gen.renderer = renderer;
+            if (ownPrecompute) stepped.precompute = precompute;
+            else delete (stepped as { precompute?: unknown }).precompute;
+          }
+        },
+        () => this.disposed
+      );
+      if (this.disposed) return;
+    }
+    return this.generator.update();
+  }
+
   /** A camera's clouds and haze, sharing the noise volumes, the atmosphere's tables and the weather with the others */
   private makeView(): SkyView {
     const clouds = new CloudsEffect();
@@ -681,6 +664,7 @@ export class PhysicalSky {
     clouds.lightShafts = false;
     if (this.reversedDepth) patchCloudsForReversedDepth(clouds);
     patchCloudsResolve(clouds, this.reversedDepth);
+    restAtNight(clouds, () => this.sunlessNight);
     const composite = patchCloudsComposite(clouds, this.reversedDepth);
     clouds.skipRendering = false;
 
@@ -764,6 +748,7 @@ export class PhysicalSky {
   /** Sun, cloud cover and rain (cheap: uniforms only) */
   setConditions(c: PhysicalSkyConditions): void {
     this.sunElevationSin = Number.isFinite(c.sunDirection.y) ? c.sunDirection.y : 0.25;
+    this.sunlessNight = nightShareOfElevation(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(this.sunElevationSin, -1, 1)))) >= 1;
     this.sunECEF.copy(c.sunDirection).transformDirection(this.worldToECEF);
     this.mesh.material.sunDirection.copy(this.sunECEF);
     this.bakeMesh.material.sunDirection.copy(this.sunECEF);
@@ -801,10 +786,9 @@ export class PhysicalSky {
   }
 
   private applyQualityTo(view: SkyView): void {
-    const touch = mobileClassGpu();
-    view.clouds.qualityPreset = this.quality === "high" && !touch ? "medium" : "low";
-    // Desktop Medium keeps crisp 0.75x volumetric clouds; touch devices stay 0.5x for mobile fill-rate budget.
-    view.clouds.resolutionScale = touch ? 0.5 : this.quality === "high" ? 1 : 0.75;
+    const { preset, resolutionScale } = cloudsQualityFor(this.quality, mobileClassGpu());
+    view.clouds.qualityPreset = preset;
+    view.clouds.resolutionScale = resolutionScale;
     view.clouds.lightShafts = false;
   }
 
@@ -850,65 +834,48 @@ export class PhysicalSky {
     const recipe = this.ensureRecipe();
     cloudSkyFor(recipe, cloud, rain, this.setup);
     this.anyClouds = this.setup.layers.some((l) => l.height > 0);
-    // The lowest layer's base, for the composite's depth test (no layer: nothing in the scene reaches a cloud)
-    const lowest = Math.min(...this.setup.layers.map((l) => (l.height > 0 ? l.altitude : Infinity)));
-    const baseAltitude = Number.isFinite(lowest) ? lowest - CLOUD_BASE_MARGIN_M : 1e6;
+    // The lowest layer's base, for the composite's depth test
+    const baseAltitude = cloudBaseAltitude(this.setup);
     for (const { composite } of this.views) composite.cloudsBaseAltitude.value = baseAltitude;
     const volumetric = this.cloudsActive;
-    // Drift with the wind aloft, along the recipe's own heading in a calm
-    const calm = Math.hypot(this.windX, this.windZ) < 0.1;
     for (const { clouds } of this.views) {
       clouds.coverage = this.setup.coverage;
       for (let i = 0; i < 4; i++) clouds.cloudLayers[i].set(this.setup.layers[i]);
-      cloudDriftVelocity(
-        calm ? Math.sin(recipe.calmDriftRad) : this.windX,
-        calm ? Math.cos(recipe.calmDriftRad) : this.windZ,
-        Math.max(MIN_DRIFT_MS, WIND_ALOFT_FACTOR * Math.hypot(this.windX, this.windZ)),
-        this.worldToECEF,
-        recipe.repeat,
-        clouds.localWeatherVelocity
-      );
+      sessionCloudDrift(this.windX, this.windZ, recipe.calmDriftRad, this.worldToECEF, recipe.repeat, clouds.localWeatherVelocity);
     }
-    // Rain clouds dark and grey (the visible sky with them, so the horizon below the deck matches); a dry overcast
-    // keeps some of the low sun's colour
-    const gloom = rain * (0.75 + 0.25 * cloud);
-    const cloudsScale = SKY_RADIANCE_SCALE * (1 - 0.45 * gloom);
+    const look = skyLookFor({
+      cloud,
+      rain,
+      sunElevationSin: this.sunElevationSin,
+      volumetric,
+      aerialActive: this.aerialActive,
+      jitterReady: this.stbn !== null,
+    });
     for (const { composite } of this.views) {
-      composite.cloudsRadianceScale.value = cloudsScale;
-      composite.cloudsGrey.value = Math.min(1, 0.7 * gloom + 0.3 * THREE.MathUtils.smoothstep(cloud, 0.8, 1));
+      composite.cloudsRadianceScale.value = look.cloudsScale;
+      composite.cloudsGrey.value = look.cloudsGrey;
+      composite.cloudsNightGlow.value.setRGB(...look.cloudsNightGlow);
     }
-    this.mesh.material.uniforms.skyRadianceScale.value = SKY_RADIANCE_SCALE * (1 - 0.35 * gloom);
-    // The bake has no volumetric clouds, so its sky always takes the veil; the visible sky only a little under a full
-    // deck and in rain (the deck itself greys it, and broken cloud shows blue sky between)
-    const veil = cloud * (0.75 + 0.25 * rain);
-    this.bakeMesh.material.uniforms.overcast.value = veil;
-    this.mesh.material.uniforms.overcast.value = volumetric ? 0.3 * THREE.MathUtils.smoothstep(cloud, 0.85, 1) + 0.4 * rain : veil;
-    // Rain flattens both to the deck: the bake lights the circuit, and the visible one is what the cars' reflection
-    // probe and the mirrors film, without the clouds (dry: 0, the shader skips it)
-    const deck = THREE.MathUtils.smoothstep(gloom, 0, 0.35);
-    for (const m of [this.mesh.material, this.bakeMesh.material]) {
-      m.uniforms.rainDeck.value = deck;
-      m.uniforms.rainDeckScale.value = cloudsScale;
+    const sky = this.mesh.material.uniforms;
+    const bake = this.bakeMesh.material.uniforms;
+    sky.skyRadianceScale.value = look.skyRadianceScale;
+    bake.overcast.value = look.bakeOvercast;
+    sky.overcast.value = look.skyOvercast;
+    for (const u of [sky, bake]) {
+      u.rainDeck.value = look.rainDeck;
+      u.rainDeckScale.value = look.rainDeckScale;
+      u.nightSky.value = look.nightSky;
     }
-    // The night sky's glow, in the bake too; the stars only on the visible sky, and only on a clear night
-    const night = nightShareOfElevation(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(this.sunElevationSin, -1, 1))));
-    this.mesh.material.uniforms.nightSky.value = night * (1 - 0.5 * gloom);
-    this.bakeMesh.material.uniforms.nightSky.value = night * (1 - 0.5 * gloom);
-    this.mesh.material.uniforms.nightStars.value = starShare(night, cloud, rain);
-    for (const { composite } of this.views) composite.cloudsNightGlow.value.setRGB(...NIGHT_CLOUD_GLOW).multiplyScalar(night);
-    this.bakeMesh.material.uniforms.nightStars.value = 0;
-    // A thick overcast hides the sun disc (the probe zeroes this while it films and puts the value back)
-    this.mesh.material.uniforms.showSunDisc.value = 1 - THREE.MathUtils.smoothstep(cloud, 0.55, 0.9);
-    // Physical aerial perspective + soft drifting cloud ground shadows on High desktop
-    const sunUp = THREE.MathUtils.smoothstep(this.sunElevationSin, 0.02, 0.22);
+    // The stars only on the visible sky, and only on a clear night
+    sky.nightStars.value = look.nightStars;
+    bake.nightStars.value = 0;
+    // (the probe zeroes this while it films and puts the value back)
+    sky.showSunDisc.value = look.showSunDisc;
     for (const { aerialUniforms } of this.views) {
-      aerialUniforms.aerialRadianceScale.value = SKY_RADIANCE_SCALE * (1 - 0.4 * gloom);
-      aerialUniforms.aerialGrey.value = Math.min(1, 0.65 * gloom + 0.25 * THREE.MathUtils.smoothstep(cloud, 0.8, 1));
-      aerialUniforms.aerialStrength.value = this.aerialActive ? 0.85 * (1 - 0.55 * rain) : 0;
-      aerialUniforms.cloudShadowStrength.value =
-        this.aerialActive && volumetric && this.stbn !== null
-          ? 0.34 * sunUp * (1 - 0.85 * gloom) * (1 - 0.65 * THREE.MathUtils.smoothstep(cloud, 0.78, 1))
-          : 0;
+      aerialUniforms.aerialRadianceScale.value = look.aerialRadianceScale;
+      aerialUniforms.aerialGrey.value = look.aerialGrey;
+      aerialUniforms.aerialStrength.value = look.aerialStrength;
+      aerialUniforms.cloudShadowStrength.value = look.cloudShadowStrength;
     }
     this.syncAerialShadow();
   }

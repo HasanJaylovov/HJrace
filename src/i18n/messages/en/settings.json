@@ -383,21 +383,36 @@
       "options": {
         "low": "Low",
         "medium": "Medium",
-        "high": "High"
+        "high": "High",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "No shadows or bloom, lower res",
         "medium": "Shadows, no bloom",
         "mediumTouch": "Shadows, no bloom or MSAA",
         "high": "Full effects",
-        "highTouch": "Full effects except MSAA"
-      }
+        "highTouch": "Full effects except MSAA",
+        "ultra": "High's effects on WebGPU"
+      },
+      "weakHigh": "This graphics chip runs High slowly: Low suits it.",
+      "weakUltra": "This graphics chip runs Ultra slowly: Low suits it.",
+      "softwareSlow": "Graphics acceleration is off, so this runs slowly: Low suits it."
     },
     "sharpLow": {
       "label": "Sharp Low",
       "hint": "Draws Low at Medium resolution",
       "hintAuto": "Draws Low at Medium resolution; auto quality can turn it off",
       "off": "Needs Quality set to Low"
+    },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Draws fewer pixels and rebuilds the detail over frames",
+      "options": {
+        "native": "Native",
+        "quality": "Quality",
+        "balanced": "Balanced",
+        "performance": "Performance"
+      }
     },
     "renderScale": {
       "label": "Render resolution"
@@ -416,7 +431,7 @@
     },
     "autoQuality": {
       "label": "Automatic quality",
-      "hint": "Steps down on sustained frame drops",
+      "hint": "Lowers the graphics on frame drops, never above yours",
       "hintLowered": "Scaled down: {what}"
     },
     "autoQualityMinScale": {
@@ -683,6 +698,43 @@
     "screens": {
       "tripleOnly": "Only with three screens"
     },
+    "speedFov": {
+      "label": "Speed field of view",
+      "hint": "Widens the view as you go faster, up to {degrees}° more at top speed."
+    },
+    "speedVignette": {
+      "label": "Speed vignette",
+      "hint": "Darkens the corners of the picture at speed."
+    },
+    "radialBlur": {
+      "label": "Radial blur",
+      "hint": "Blurs the edges of the picture out from the middle at high speed."
+    },
+    "cameraShake": {
+      "label": "Camera shake",
+      "hint": "Adds shake from speed, kerbs and bumps on top of the car's own movement."
+    },
+    "cameraFeelOutside": {
+      "label": "Chase cameras too",
+      "hint": "Also use these in the chase cameras. Otherwise only the views on the car use them."
+    },
+    "roadDetailBlur": {
+      "label": "Road detail blur",
+      "hint": "Softens the road's fine grain in the direction you drive at speed, so it doesn't seem to slide backwards."
+    },
+    "displayTimePose": {
+      "label": "Predict display time",
+      "hint": "Draws the cars where they will be when the frame reaches the screen. Drawing only: driving and lap times don't change."
+    },
+    "lowLatencyCanvas": {
+      "label": "Low-latency canvas",
+      "hint": "Sends frames to the screen sooner in Chrome. May tear. Takes effect when the next circuit loads.",
+      "offUltra": "Not available on Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Controller input events",
+      "hint": "Reads controllers from Chrome's input events where it has them (behind a flag or trial). Same values, sometimes fresher."
+    },
     "showFps": {
       "label": "Frame rate counter",
       "hint": "Frames per second in the top-right corner while driving"
@@ -742,7 +794,18 @@
       "vrOff": "Requires WebXR headset",
       "experimental": "Experimental",
       "inVr": "In VR",
-      "enterVr": "Enter VR"
+      "enterVr": "Enter VR",
+      "vrUltra": "VR runs on High or lower, not on Ultra",
+      "ultraWaiting": "Ultra is waiting to switch on",
+      "ultraWaitingHint": "The game still draws with WebGL. Switch now restarts this drive on Ultra.",
+      "ultraWaitingLater": "The game still draws with WebGL. Ultra starts once you leave the car.",
+      "ultraLeaving": "Still drawing on Ultra",
+      "ultraLeavingHint": "Switch now restarts this drive on WebGL.",
+      "ultraLeavingLater": "The new preset starts on WebGL once you leave the car.",
+      "switchNow": "Switch now",
+      "ultraOnWebGL": "Ultra is running as High",
+      "ultraOnWebGLHint": "WebGPU failed in this browser recently, so the game draws with WebGL.",
+      "tryAgain": "Try again"
     },
     "hud": {
       "title": "What the HUD shows"
@@ -763,7 +826,10 @@
       "resetSeatsButton": "Reset",
       "resetSeatsTitle": "Reset seat positions?",
       "resetSeatsConfirm": "Reset all",
-      "resetSeatsBody": "Resets cockpit and dash seat offsets for all cars."
+      "resetSeatsBody": "Resets cockpit and dash seat offsets for all cars.",
+      "speedTitle": "At speed",
+      "speedDescription": "Effects for the views on the car. Off at 0, and never in VR or on three screens.",
+      "speedOffTriple": "Off on three screens"
     },
     "interface": {
       "language": "Language",

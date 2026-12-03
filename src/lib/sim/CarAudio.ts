@@ -230,7 +230,10 @@ type EngineVoice = 'loading' | 'bank' | 'samples' | 'synth';
 
 export class CarAudioEngine {
   private ctx: AudioContext | null = null;
+  /** Every sound of the drive meets here, gated by pause (`gateLevel`): the mix a replay clip takes its sound from */
   private masterGain: GainNode | null = null;
+  /** After the mix: the player's volume and mute (`userLevel`), so a clip's sound is the same whatever they are */
+  private userGain: GainNode | null = null;
   private engineExhaustFilter: BiquadFilterNode | null = null;
   private engineSampleBus: GainNode | null = null;
 
@@ -360,10 +363,14 @@ export class CarAudioEngine {
     compressor.release.value = 0.12;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = this.outputLevel();
+    masterGain.gain.value = this.gateLevel();
+    const userGain = ctx.createGain();
+    userGain.gain.value = this.userLevel();
     compressor.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    masterGain.connect(userGain);
+    userGain.connect(ctx.destination);
     this.masterGain = masterGain;
+    this.userGain = userGain;
 
     // 1. Engine Exhaust Low-Pass Resonance Filter (`engine.lp` from `CarSoundData.cpp`)
     const engineExhaustFilter = ctx.createBiquadFilter();
@@ -688,6 +695,14 @@ export class CarAudioEngine {
     return this.masterGain;
   }
 
+  /**
+   * The drive's whole mix at the level a player at full volume hears, before their own volume and mute: what a
+   * replay clip records (replay-clip/clip-tap.ts). Silent while paused, like the speakers.
+   */
+  public get mix(): AudioNode | null {
+    return this.masterGain;
+  }
+
   /** True when the LC26 mod sound bank is playing instead of the bundled samples */
   public get usingLc26Sounds(): boolean {
     return this.engineVoice === 'bank';
@@ -777,23 +792,29 @@ export class CarAudioEngine {
   }
 
   /** The master gain's level: silent while muted or paused, else the mix level times the master volume */
-  private outputLevel(): number {
-    return this.isMuted || this.isPaused ? 0 : 0.36 * this.volume;
+  /** The mix's level: 0.36 (full volume), 0 while paused */
+  private gateLevel(): number {
+    return this.isPaused ? 0 : 0.36;
+  }
+
+  /** The player's volume, 0 while muted */
+  private userLevel(): number {
+    return this.isMuted ? 0 : this.volume;
   }
 
   public setVolume(volume: number): void {
     const v = Math.min(1, Math.max(0, volume));
     if (v === this.volume) return;
     this.volume = v;
-    if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.outputLevel(), this.ctx.currentTime, 0.04);
+    if (this.ctx && this.userGain) {
+      this.userGain.gain.setTargetAtTime(this.userLevel(), this.ctx.currentTime, 0.04);
     }
   }
 
   public setMuted(muted: boolean): void {
     this.isMuted = muted;
-    if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.outputLevel(), this.ctx.currentTime, 0.04);
+    if (this.ctx && this.userGain) {
+      this.userGain.gain.setTargetAtTime(this.userLevel(), this.ctx.currentTime, 0.04);
     }
   }
 
@@ -805,7 +826,7 @@ export class CarAudioEngine {
     if (this.isPaused === paused) return;
     this.isPaused = paused;
     if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.outputLevel(), this.ctx.currentTime, 0.025);
+      this.masterGain.gain.setTargetAtTime(this.gateLevel(), this.ctx.currentTime, 0.025);
     }
   }
 

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { sharedWetUniforms, WORLD_NOISE_GLSL } from "@/lib/render/asphalt-sheen";
+import { applyNodePatch } from "@/lib/render/node-patches";
 import { patchShader, type ShaderPatch } from "@/lib/render/shader-patch";
+import { leverOn } from "@/lib/render/shader-levers";
 
 /**
  * Surface detail for trackside scenery that ships as flat-colour, UV-less geometry (Rwanda's trees, grandstand
@@ -77,7 +79,17 @@ export function applySceneryDetail(mat: THREE.Material, opts: { baseY?: number; 
   };
   std.customProgramCacheKey = () => "scenery-detail-v1";
   std.needsUpdate = true;
+  applyNodePatch("scenery-detail", std, { kind, treeShading, baseY: opts.baseY ?? 0, scenery: sceneryUniforms, wet: sharedWetUniforms });
   return true;
+}
+
+/**
+ * The circuits' own water drawn as the lake is (WebGPU only: on WebGL nothing is patched and the clone is never drawn):
+ * a copy of a textured water material (circuit-water.ts) with the lake's wind waves, rain rings and sun glitter, its
+ * texture darkened to a water's own colour under the reflections and its roughness that of water
+ */
+export function applyCircuitWaterNodes(mat: THREE.Material): void {
+  applyNodePatch("scenery-detail", mat, { kind: "WATER", treeShading: false, baseY: 0, scenery: sceneryUniforms, wet: sharedWetUniforms, circuitWater: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -289,10 +301,7 @@ float scnDetail = uSceneryDetail * ( 1.0 - smoothstep( 60.0, 220.0, scnDist ) );
 		diffuseColor.rgb *= mix( 0.7, 1.0, smoothstep( 0.0, 8.0, scnP.y - uSceneryBaseY ) );
 	#endif
 #elif defined( SCENERY_PAINT )
-	if ( scnDetail > 0.0 ) {
-		float scnDirt = 0.6 * lc26ValueNoise( scnP.xz / 1.3 ) + 0.4 * lc26ValueNoise( scnP.xz / 0.35 );
-		diffuseColor.rgb *= 1.0 - scnDetail * 0.12 * smoothstep( -0.2, 0.8, scnDirt );
-	}
+	// The paint's wear and grain come from the scanned kerb detail (surface-detail.ts, applied after this patch).
 	// Wet paint darkens like the asphalt around it
 	diffuseColor.rgb *= 1.0 - 0.22 * uWetness;
 #elif defined( SCENERY_WATER )
@@ -325,10 +334,15 @@ float scnDetail = uSceneryDetail * ( 1.0 - smoothstep( 60.0, 220.0, scnDist ) );
 #if defined( SCENERY_TREE ) || defined( SCENERY_WATER )
 {
 	float scnH = 0.0;
+	bool scnBump = true;
 	#ifdef SCENERY_TREE
+		// Low (uSceneryDetail 0) bumps nothing: no noise, no derivatives (a uniform branch)
+		${leverOn("asphalt") ? "scnBump = uSceneryDetail > 0.0;" : ""}
+		if ( scnBump ) {
 		vec2 scnB = scnP.xz + scnP.y * vec2( 0.37, -0.61 );
 		float scnAa = 1.0 - smoothstep( 0.25, 0.5, max( fwidth( scnB.x ), fwidth( scnB.y ) ) / 0.55 );
 		scnH = 0.09 * ( 0.65 * lc26ValueNoise( scnB / 0.55 ) + 0.35 * lc26ValueNoise( scnB / 1.6 ) ) * scnDetail * scnAa;
+		}
 	#else
 		// The lake's wind waves drifting with the gusts, and rain rings close to the camera
 		scnH = 0.07 * scnOct.x * lc26ValueNoise( scnL / 9.0 + uSceneryTime * vec2( 0.035, 0.02 ) )
@@ -339,7 +353,7 @@ float scnDetail = uSceneryDetail * ( 1.0 - smoothstep( 60.0, 220.0, scnDist ) );
 			scnH += 0.004 * lc26RainSplash( scnL, uWetTime, uRainIntensity ) * uSceneryDetail * ( 1.0 - smoothstep( 15.0, 45.0, scnDist ) );
 		}
 	#endif
-	normal = lc26PerturbNormal( -vViewPosition, normal, vec2( dFdx( scnH ), dFdy( scnH ) ), faceDirection );
+	if ( scnBump ) normal = lc26PerturbNormal( -vViewPosition, normal, vec2( dFdx( scnH ), dFdy( scnH ) ), faceDirection );
 	#ifdef SCENERY_WATER
 		// Specular anti-aliasing: the bumped normal's spread across a pixel widens the lobe (from beautiful-water)
 		vec3 scnNx = dFdx( normal );

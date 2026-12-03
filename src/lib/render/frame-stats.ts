@@ -40,13 +40,36 @@ let next = 0;
 let lastAtMs = -1;
 let graphics: string | null = null;
 
-/** A frame drawn while driving, `intervalMs` after the one before it */
-export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now()): void {
+/**
+ * The same frames summed since the usage counter's stretch began (net/use-usage-counter.ts takes them as each stretch
+ * ends): how many, their ms, and how many were long
+ */
+const stretch = { frames: 0, ms: 0, long: 0 };
+
+/**
+ * A frame drawn while driving, `intervalMs` after the one before it. `warm`: past the session's warm-up (shaders and
+ * textures still arriving in its first seconds on track), the frames the usage counter's bands count
+ */
+export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now(), warm = true): void {
   if (!(intervalMs > 0) || intervalMs > MAX_INTERVAL_MS) return;
+  if (warm) {
+    stretch.frames++;
+    stretch.ms += intervalMs;
+    if (intervalMs > LONG_FRAME_MS) stretch.long++;
+  }
   intervals[next] = intervalMs;
   next = (next + 1) % CAPACITY;
   count = Math.min(count + 1, CAPACITY);
   lastAtMs = nowMs;
+}
+
+/** The driving frames since the last call (the usage counter's stretch), and starts the next count */
+export function takeStretchFrames(): { frames: number; ms: number; long: number } {
+  const out = { ...stretch };
+  stretch.frames = 0;
+  stretch.ms = 0;
+  stretch.long = 0;
+  return out;
 }
 
 /** The graphics the frames are drawn with, kept beside them */
@@ -112,4 +135,5 @@ export function resetFrameStats(): void {
   graphics = null;
   inputCount = 0;
   inputNext = 0;
+  takeStretchFrames();
 }

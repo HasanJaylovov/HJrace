@@ -10,10 +10,14 @@ import type { InterpolatedPeerState } from "../multiplayer-sync";
 import type { SimulatorCar, TyreVisualState } from "../simulator-car";
 import type { RaceRosterEntry } from "./sim-protocol";
 
-/** Numbers per car: pose (10), yaw rate, steer, wheel rpm (4), pedals, lap position, speed, rpm, gear, flags, tyres */
+/**
+ * Numbers per car: pose (10), yaw rate, steer, wheel rpm (4), pedals, lap position, speed, rpm, gear, flags, tyres,
+ * then each wheel's skid-mark level and surface code for the track's state map (visual only; NaN: none)
+ */
 const TYRE = 10;
 const TYRES_AT = 25;
-export const FIELD_POSE_STRIDE = TYRES_AT + 4 * TYRE;
+const WHEEL_FX_AT = TYRES_AT + 4 * TYRE;
+export const FIELD_POSE_STRIDE = WHEEL_FX_AT + 8;
 
 /** What the worker's field gives for each AI car (`AiOpponentField.aiSlots`) */
 export interface FieldSlot {
@@ -50,6 +54,11 @@ export function packFieldPoses(slots: readonly FieldSlot[], out: Float64Array | 
     a[o + 21] = p.gear ?? NaN;
     a[o + 22] = p.contact ? 1 : 0;
     a[o + 23] = removed ? 1 : 0;
+    const fx = p.wheelFx;
+    for (let i = 0; i < 4; i++) {
+      a[o + WHEEL_FX_AT + i] = fx ? fx.mark[i] : NaN;
+      a[o + WHEEL_FX_AT + 4 + i] = fx ? fx.surface[i] : NaN;
+    }
     const tyres = p.wheels?.tyres;
     a[o + 24] = tyres ? 1 : 0;
     if (!tyres) continue;
@@ -178,6 +187,14 @@ export class FieldPeers {
       p.gear = Number.isNaN(a[o + 21]) ? undefined : a[o + 21];
       p.contact = a[o + 22] === 1;
       s.removed = a[o + 23] === 1;
+      if (Number.isNaN(a[o + WHEEL_FX_AT])) p.wheelFx = undefined;
+      else {
+        const fx = (p.wheelFx ??= { mark: [0, 0, 0, 0], surface: [0, 0, 0, 0] });
+        for (let i = 0; i < 4; i++) {
+          fx.mark[i] = a[o + WHEEL_FX_AT + i];
+          fx.surface[i] = a[o + WHEEL_FX_AT + 4 + i];
+        }
+      }
       const wheels = p.wheels as { tyres?: readonly TyreVisualState[]; ground: GroundQuery | null };
       if (a[o + 24] !== 1) {
         wheels.tyres = undefined;

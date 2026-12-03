@@ -366,21 +366,36 @@
       "options": {
         "low": "Rendah",
         "medium": "Sedang",
-        "high": "Tinggi"
+        "high": "Tinggi",
+        "ultra": "Ultra (beta)"
       },
       "details": {
         "low": "Tanpa bayangan atau bloom, resolusi lebih rendah",
         "medium": "Bayangan, tanpa bloom",
         "mediumTouch": "Bayangan, tanpa bloom atau MSAA",
         "high": "Efek penuh",
-        "highTouch": "Efek penuh kecuali MSAA"
-      }
+        "highTouch": "Efek penuh kecuali MSAA",
+        "ultra": "Efek Tinggi dengan WebGPU"
+      },
+      "weakHigh": "Chip grafis ini menjalankan Tinggi dengan lambat: Rendah lebih cocok.",
+      "weakUltra": "Chip grafis ini menjalankan Ultra dengan lambat: Rendah lebih cocok.",
+      "softwareSlow": "Akselerasi grafis mati, jadi ini berjalan lambat: Rendah lebih cocok."
     },
     "sharpLow": {
       "label": "Rendah Tajam",
       "hint": "Merender Rendah pada resolusi Sedang",
       "hintAuto": "Merender Rendah pada resolusi Sedang; kualitas otomatis dapat mematikannya",
       "off": "Memerlukan Kualitas diatur ke Rendah"
+    },
+    "upscale": {
+      "label": "Upscaling",
+      "hint": "Menggambar lebih sedikit piksel dan membangun ulang detail dari beberapa frame",
+      "options": {
+        "native": "Asli",
+        "quality": "Kualitas",
+        "balanced": "Seimbang",
+        "performance": "Performa"
+      }
     },
     "renderScale": {
       "label": "Resolusi render"
@@ -399,7 +414,7 @@
     },
     "autoQuality": {
       "label": "Kualitas otomatis",
-      "hint": "Turun otomatis saat frame rate terus merosot",
+      "hint": "Turun otomatis saat frame rate merosot, tak pernah melebihi pilihan",
       "hintLowered": "Diturunkan: {what}"
     },
     "autoQualityMinScale": {
@@ -663,6 +678,43 @@
     "screens": {
       "tripleOnly": "Hanya dengan tiga layar"
     },
+    "speedFov": {
+      "label": "Bidang pandang saat cepat",
+      "hint": "Memperlebar pandangan saat makin cepat, hingga {degrees}° lebih lebar di kecepatan puncak."
+    },
+    "speedVignette": {
+      "label": "Vinyet saat cepat",
+      "hint": "Menggelapkan sudut gambar pada kecepatan tinggi."
+    },
+    "radialBlur": {
+      "label": "Blur radial",
+      "hint": "Mengaburkan tepi gambar dari tengah ke luar pada kecepatan tinggi."
+    },
+    "cameraShake": {
+      "label": "Guncangan kamera",
+      "hint": "Menambah guncangan dari kecepatan, kerb, dan gundukan di atas gerakan mobil sendiri."
+    },
+    "cameraFeelOutside": {
+      "label": "Juga di kamera kejar",
+      "hint": "Gunakan juga di kamera kejar. Jika mati, hanya tampilan di mobil yang memakainya."
+    },
+    "roadDetailBlur": {
+      "label": "Blur detail jalan",
+      "hint": "Melembutkan butiran halus jalan searah laju pada kecepatan tinggi, agar tidak tampak meluncur mundur."
+    },
+    "displayTimePose": {
+      "label": "Prediksi waktu tampil",
+      "hint": "Menggambar mobil di posisinya saat frame sampai di layar. Hanya tampilan: berkendara dan waktu lap tidak berubah."
+    },
+    "lowLatencyCanvas": {
+      "label": "Kanvas latensi rendah",
+      "hint": "Mengirim frame ke layar lebih cepat di Chrome. Bisa terjadi tearing. Berlaku saat sirkuit berikutnya dimuat.",
+      "offUltra": "Tidak tersedia di Ultra"
+    },
+    "gamepadEvents": {
+      "label": "Event input kontroler",
+      "hint": "Membaca kontroler dari event input Chrome jika tersedia (di balik flag atau uji coba). Nilai sama, terkadang lebih baru."
+    },
     "showFps": {
       "label": "Penghitung frame rate",
       "hint": "Frame per detik di pojok kanan atas saat mengemudi"
@@ -718,7 +770,18 @@
       "vrOff": "Memerlukan headset WebXR",
       "experimental": "Eksperimental",
       "inVr": "Dalam VR",
-      "enterVr": "Masuk VR"
+      "enterVr": "Masuk VR",
+      "vrUltra": "VR berjalan di Tinggi atau lebih rendah, bukan di Ultra",
+      "ultraWaiting": "Ultra menunggu untuk aktif",
+      "ultraWaitingHint": "Game masih digambar dengan WebGL. Ganti sekarang memulai ulang sesi ini dengan Ultra.",
+      "ultraWaitingLater": "Game masih digambar dengan WebGL. Ultra aktif setelah kamu keluar dari mobil.",
+      "ultraLeaving": "Masih memakai Ultra",
+      "ultraLeavingHint": "Ganti sekarang memulai ulang sesi ini dengan WebGL.",
+      "ultraLeavingLater": "Tingkat baru aktif dengan WebGL setelah kamu keluar dari mobil.",
+      "switchNow": "Ganti sekarang",
+      "ultraOnWebGL": "Ultra berjalan sebagai Tinggi",
+      "ultraOnWebGLHint": "WebGPU baru saja gagal di browser ini, jadi game digambar dengan WebGL.",
+      "tryAgain": "Coba lagi"
     },
     "hud": {
       "title": "Yang ditampilkan HUD"
@@ -739,7 +802,10 @@
       "resetSeatsButton": "Reset",
       "resetSeatsTitle": "Reset posisi kursi?",
       "resetSeatsConfirm": "Reset semua",
-      "resetSeatsBody": "Mengembalikan offset kursi kokpit dan dasbor untuk semua mobil."
+      "resetSeatsBody": "Mengembalikan offset kursi kokpit dan dasbor untuk semua mobil.",
+      "speedTitle": "Saat cepat",
+      "speedDescription": "Efek untuk tampilan di mobil. Mati di 0, dan tidak pernah di VR atau tiga layar.",
+      "speedOffTriple": "Mati di tiga layar"
     },
     "interface": {
       "language": "Bahasa",

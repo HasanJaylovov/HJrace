@@ -11,8 +11,9 @@ Each car has a preset (`PRESETS`): its material table, the nodes and materials i
 override the kn5's, how its tyres and spinning parts are named, and its windscreen. `--car` picks one; by default the
 car folder's name does, and a car with none gets an automatic one (`auto_preset`: found in the model, see there). The
 reader, the hierarchy split, the multi-map paint bake and the camera reads are generic AC.
-The car folder is read only. Its LODs (`<car>_B/C/D.kn5`), `collider.kn5`, damage, dirt and blur textures and the
-blurred rims (`RIM_BLUR_*`) are left out.
+The car folder is read only. Its LODs (`<car>_B/C/D.kn5`), `collider.kn5`, damage and dirt textures are left out. The
+blurred rims (`RIM_BLUR_*` nodes, or blur materials under a wheel) are kept as each wheel's `WHEEL_xx_RIMBLUR`, which
+the game fades in by wheel speed (corner-rig.ts); `--no-rim-blur` leaves them out as before.
 
 Output node layout (read by src/lib/ported-car-model.ts):
     CAR (extras: wheelCentres, tyreRadius, tyreHalfWidth, wheelbaseM, trackWidthM, steer, cameras, source)
@@ -25,6 +26,7 @@ Output node layout (read by src/lib/ported-car-model.ts):
         WHEEL_RF_RIM    wheel, hubcap, brake disc / drum (one primitive per material); a car whose discs sit beside the
                         wheel (`DISC_RF`, the preset's `spinning`) has them here too
         WHEEL_RF_TYRE   tyre, one primitive (the tyre deformation shader)
+        WHEEL_RF_RIMBLUR the mod's blurred rim (its blur texture, blended), where it has one: shown at speed
       WHEEL_LF / WHEEL_RR / WHEEL_LR
       HUB_RF            what hangs off the corner's SUSP_RF (upright, calliper, a fixed hub fairing), at the tyre's
                         centre: steered and sprung with the wheel, not spinning (only where the kn5 has any)
@@ -1902,11 +1904,19 @@ def classify(nodes, i, preset, mat):
     doesn't spin"""
     n = nodes[i]
     anc = ancestors(nodes, i)
-    if (any(a.startswith('RIM_BLUR_') for a in anc) or n['name'].startswith(preset['skip_node_prefixes'])
+    # The blurred rims: kept as their corner's RIMBLUR (unless the preset leaves them out)
+    blur = next((a for a in [n['name'], *anc] if a.startswith('RIM_BLUR_')), None)
+    if blur is not None:
+        c = blur[len('RIM_BLUR_'):].split('.')[0]
+        return ('blur', c) if preset.get('rim_blur', True) and c in CORNERS else ('skip', None)
+    if (n['name'].startswith(preset['skip_node_prefixes'])
             or n['name'] in preset['skip_nodes'] or any(a in preset['skip_nodes'] for a in anc)):
         return 'skip', None
     for a in anc:
         if a.startswith('WHEEL_') and a[6:] in CORNERS:
+            # A blur material on the wheel itself (no RIM_BLUR node): that corner's blurred rim
+            if _BLUR.search(mat) and preset.get('rim_blur', True):
+                return 'blur', a[6:]
             # An automatic preset names the tyre meshes it found (`detect_tyres`)
             if preset.get('tyre_nodes') is not None:
                 return ('tyre' if i in preset['tyre_nodes'] else 'rim'), a[6:]
@@ -2997,7 +3007,14 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         """The material spec of kn5 material `key` ('material@node' for a node's own entry)"""
         if key not in specs:
             base = key.split('@')[0]
-            if '@' in key and key.split('@', 1)[1] in mirror_section.values():
+            if base in blur_materials:
+                # A blurred rim's layer: its own texture as a plain dielectric, blended (with its alpha, double-sided)
+                # where the mod blends it (the blurred spokes) and opaque where it doesn't (the base and lip under them)
+                src = by_name[base]
+                blend = src['blend'] == 1
+                specs[key] = (dict(name=f'rimblur_{base}', tex=src['maps'].get('txDiffuse'), rough=0.45, metal=0.0,
+                                   mode='BLEND' if blend else 'OPAQUE', double=blend), None)
+            elif '@' in key and key.split('@', 1)[1] in mirror_section.values():
                 # A mirror's glass ('material@MIRROR_n'): its own material, shared with nothing else
                 specs[key] = (MIRROR_GLASS, None)
             elif key in MATERIALS:
@@ -3025,6 +3042,7 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
 
     # Visible meshes, by part
     parts = []  # (kind, corner, kn5 material, pos, nrm, uv, tris, kn5 node name, livery part)
+    rim_swap = {}  # corner -> kn5 materials of the rim parts under its RIM_xx node
     part_kn5_idx = {}  # id(part) -> index in `nodes`
     alt_compound_indices = set(ext_tyres_info.get('altCompoundIndices') or ())
     alt_compound_parts = []  # alternate tyre compound meshes kept as switchable child nodes under WHEEL_xx
@@ -3040,7 +3058,12 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
             if alt_corner in CORNERS:
                 alt_compound_parts.append(['alt_tyre', alt_corner, mat, *world_mesh(n), n['name'], None])
                 continue
-        if not (n['active'] and me['visible'] and me['renderable']) or mat in preset['skip_materials']:
+        # (a blurred rim is inactive in the kn5, hidden until the car is at speed, and its materials may be on the
+        # preset's skip list from before they were kept)
+        if kind == 'blur':
+            if not me['renderable']:
+                kind = 'skip'
+        elif not (n['active'] and me['visible'] and me['renderable']) or mat in preset['skip_materials']:
             kind = 'skip'
         if kind == 'skip':
             dropped[mat] = dropped.get(mat, 0) + 1
@@ -3049,12 +3072,21 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         entry_part = [kind, corner, mat, *world_mesh(n), n['name'], part]
         parts.append(entry_part)
         part_kn5_idx[id(entry_part)] = i
+        if kind == 'rim' and f'RIM_{corner}' in [n['name'], *ancestors(nodes, i)]:
+            # The mod swaps this rim (its RIM_xx node) for the blurred one at speed; the wheel's other parts stay
+            rim_swap.setdefault(corner, set()).add(mat)
         if kind == 'body' and i in mirror_at:
             # A livery's own body's mirror (`add_model_replacements`: the mesh of the NAME mirrors.ini gives, in that
             # body): a MIRROR node of its own, shown for that body's liveries
             mirror_section[id(entry_part)] = mirror_at[i] if part is None else f'{mirror_at[i]}_{part}'
             if part is not None:
                 mirror_part[f'{mirror_at[i]}_{part}'] = part
+
+    # Materials only the blurred rims use become blended blur materials; one the solid parts use too keeps its own
+    blur_materials = {p[2] for p in parts if p[0] == 'blur'} - {p[2] for p in parts if p[0] != 'blur'}
+    if any(p[0] == 'blur' for p in parts):
+        print(f"  blurred rims kept: {sorted({p[2] for p in parts if p[0] == 'blur'})} on "
+              f"{sorted({p[1] for p in parts if p[0] == 'blur'})} (blended: {sorted(blur_materials)})")
 
     # Shift: lowest tyre point to y = 0, X centred on the four tyres
     tyres = [p for p in parts if p[0] == 'tyre']
@@ -3339,6 +3371,15 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         for rname in own_rims:
             r_out = prims([p for p in corner_rims if p[7] == rname], origin=centre)
             w_kids.append(writer.add_mesh_node(rname, [pi for _, pi in r_out]))
+        # The blurred rim, spinning with the wheel (the game shows it at speed)
+        blur_prims = [pi for _, pi in prims([p for p in static_parts if p[0] == 'blur' and p[1] == c], origin=centre)]
+        if blur_prims:
+            blur_node = writer.add_mesh_node(f'WHEEL_{c}_RIMBLUR', blur_prims)
+            # The rim materials it stands in for (the parts under the mod's RIM_xx): the game hides those at speed
+            hides = sorted({node_label(material_for(m)) for m in rim_swap.get(c, ())})
+            if hides:
+                writer.j['nodes'][blur_node]['extras'] = {'hides': hides}
+            w_kids.append(blur_node)
         # Alternate compound tyre meshes (`[TYRES_FX_CUSTOM_MESHES*]`) exported as switchable child nodes (hidden initially)
         corner_alt = [p for p in alt_compound_parts if p[1] == c]
         for aname in sorted({p[7] for p in corner_alt}):
@@ -3635,6 +3676,8 @@ def main():
                     help="also write every skin's livery files (the preset's skin_maps) into this folder")
     ap.add_argument('--skins-only', default=None,
                     help="with --skins-out: the skin folders to export, comma-separated")
+    ap.add_argument('--no-rim-blur', action='store_true',
+                    help="leave out the blurred rims (RIM_BLUR_*), as ports made before they were kept")
     ap.add_argument('--max-skins', type=int, default=None,
                     help="with --skins-out and an automatic preset: export at most this many skins that change what "
                          "the model shows, the default skin among them (the rest are listed in the report as left out)")
@@ -3723,6 +3766,8 @@ def main():
         preset = PRESETS[car]
     if a.no_driver:
         preset = {**preset, 'driver': False}
+    if a.no_rim_blur:
+        preset = {**preset, 'rim_blur': False}
     listing = None
     skins_left_out = []
     with np.errstate(all='ignore'):

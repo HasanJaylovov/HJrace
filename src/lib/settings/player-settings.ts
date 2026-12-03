@@ -10,7 +10,7 @@ import {
   type LiveTunerPreset,
 } from "@/lib/sim/live-tuner-presets";
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
-import { RENDER_SCALE_FLOOR } from "@/lib/render/adaptive-quality";
+import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
 import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
@@ -108,10 +108,17 @@ export interface PlayerSettings {
   cockpitFovDeg: number | null;
   /** Where the player moved the cockpit and dash views, per car (Alt + arrows, or the MFD's CAM page) */
   cameraNudges: CameraNudges;
+  /** Camera effects at speed: speed FOV, vignette, radial blur, shake (all off by default) */
+  cameraFeel: CameraFeelSettings;
   /** Controller stick / trigger shaping (the sensitivity presets fill in its rate and dead zone) */
   padTuning: PadTuning;
   /** DualSense over WebHID: adaptive triggers, rumble, HD haptics (USB) and lights */
   dualSense: DualSenseSettings;
+  /**
+   * Read controllers from the browser's input events where it has them (Chrome's gamepad raw input events, behind a
+   * flag or trial), else poll as always (input/gamepad-events.ts). The same values, sometimes newer. Off by default
+   */
+  gamepadEvents: boolean;
   /** Keyboard pedal / steering ramps and the half-throttle key */
   keyboardTuning: KeyboardTuning;
   hud: HudSettings;
@@ -375,7 +382,12 @@ export const BOARD_WIDGET_MODES: readonly BoardWidgetMode[] = ["lapEnd", "open",
 
 export type VirtualMirrorMode = "auto" | "always" | "off";
 
-export type GraphicsQuality = "low" | "medium" | "high";
+/**
+ * The graphics preset. "ultra" (beta) is High drawn on the WebGPU renderer, offered only on desktops whose browser has
+ * WebGPU (render/webgpu-support.ts); a session that can't have WebGPU draws High for it. Saves from before Ultra keep
+ * their preset.
+ */
+export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
 
 export interface GraphicsSettings {
   quality: GraphicsQuality;
@@ -384,8 +396,9 @@ export interface GraphicsSettings {
   /** The drivers' bodies and arms in the cars that have them (their helmets always show) */
   driverBody: boolean;
   /**
-   * Lower the graphics a step at a time when the frames stay slow while driving (render/adaptive-quality.ts); on by
-   * default on touch screens, whose phones slow down as they heat up
+   * Lower the graphics a step at a time when the frames stay slow while driving, and (off touch screens) bring them back
+   * when the frames are fine again, never above the player's own (render/adaptive-quality.ts). On by default everywhere
+   * since 30 Nov 2026 (desktop saves from before were moved to on once: AUTO_QUALITY_ON_V2_KEY)
    */
   autoQuality: boolean;
   /**
@@ -400,7 +413,49 @@ export interface GraphicsSettings {
   sharpLow: boolean;
   /** Contrast-adaptive sharpening in the final post-processing pass (on by default on touch screens) */
   sharpen: boolean;
+  /**
+   * Ultra's upscaling (render/adaptive-quality.ts UpscaleMode): the share of the screen the scene draws at before
+   * Ultra's temporal resolve fills it in. Ultra only (WebGPU); Native is the full resolution
+   */
+  upscale: UpscaleMode;
+  /**
+   * The road's fine tiled detail blurred along the direction of travel by how far the camera moved in the frame, so at
+   * speed the grain doesn't seem to slide backwards (render/surface-detail.ts). Off by default
+   */
+  roadDetailBlur: boolean;
+  /**
+   * Draw the cars (and the cameras on them) where they will be when the frame reaches the screen, carried forward from
+   * the frame's time by their own velocity (render/display-lead.ts). Drawing only: the simulation, its inputs, the laps
+   * and what is sent online keep the frame's time. Off by default
+   */
+  displayTimePose: boolean;
+  /**
+   * A low-latency WebGL canvas (Chrome's `desynchronized`): the frame goes to the screen without waiting for the page's
+   * compositor, a little sooner, and may tear. Taken when the renderer is made (the next circuit loaded). No effect on Ultra
+   * (WebGPU's canvas has no such option). Off by default
+   */
+  lowLatencyCanvas: boolean;
 }
+
+/**
+ * Camera effects at speed (Settings > Display > Camera), each 0..1 and 0 by default: extra on top of what each view
+ * already does, so at 0 every view is as it was. They apply to the onboard views, and to the outside views too when
+ * `outside` is on; never in a headset or on three screens (render/camera-feel.ts)
+ */
+export interface CameraFeelSettings {
+  /** Wider field of view as the speed rises (up to CAMERA_FEEL_FOV_MAX_DEG at full speed) */
+  speedFov: number;
+  /** Darker corners as the speed rises */
+  vignette: number;
+  /** Blur streaking out from the middle of the picture as the speed rises */
+  radialBlur: number;
+  /** More shake from the road, the kerbs and the speed */
+  shake: number;
+  /** The outside views (chase and the others) take them too */
+  outside: boolean;
+}
+
+export const DEFAULT_CAMERA_FEEL: CameraFeelSettings = { speedFov: 0, vignette: 0, radialBlur: 0, shake: 0, outside: false };
 
 export type FpsCap = 0 | 30;
 export const FPS_CAPS: readonly FpsCap[] = [0, 30];
@@ -590,21 +645,26 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   quality: "high",
   renderScale: 1,
   driverBody: false,
-  autoQuality: false,
+  autoQuality: true,
   autoQualityMinScale: RENDER_SCALE_FLOOR,
   fpsCap: 0,
   sharpLow: false,
   sharpen: false,
+  upscale: UPSCALE_DEFAULT,
+  roadDetailBlur: false,
+  displayTimePose: false,
+  lowLatencyCanvas: false,
 };
 
 /**
  * The graphics a player starts on until they pick their own: on a touch screen (phones and tablets) Medium (no bloom,
- * no MSAA, fewer trees, sharpening on) with automatic quality on, elsewhere High with it off. It asks the device, so
- * call it in the browser (on the server it is DEFAULT_GRAPHICS_SETTINGS); a saved choice always wins over it.
+ * no MSAA, fewer trees, sharpening on), elsewhere High; automatic quality on for both. It asks the device, so call it in
+ * the browser (on the server it is DEFAULT_GRAPHICS_SETTINGS); a saved choice always wins over it.
  *
- * Automatic quality is off on desktops: their GPUs don't slow down with heat the way a phone's do, their players pick
- * a preset on purpose, and a desktop's stutters mostly come from stalls (shader compiles, uploads, Firefox's startup)
- * that a lower resolution doesn't cure. A laptop that struggles can switch it on.
+ * Automatic quality is on on desktops too (the owner's call, 30 Nov 2026): a player who never opens the settings, on a
+ * laptop or a 4K or ultrawide screen, still gets a playable frame rate. It only lowers things from the preset chosen and
+ * brings them back when the frames are fine again; it never takes a resolution step on frames the CPU holds (a lower
+ * resolution doesn't cure those) nor in the first seconds of a drive (shader compiles, uploads).
  *
  * The frame rate is the screen's everywhere: 60 fps feels better while a phone is cool, and the step-down handles the
  * heat; 30 fps is the player's choice for long sessions.
@@ -614,7 +674,6 @@ export function defaultGraphicsSettings(): GraphicsSettings {
   return {
     ...DEFAULT_GRAPHICS_SETTINGS,
     quality: touch ? "medium" : DEFAULT_GRAPHICS_SETTINGS.quality,
-    autoQuality: touch,
     sharpen: touch,
   };
 }
@@ -718,6 +777,12 @@ export const sanitizeColor = (v: string) => (/^#[0-9a-fA-F]{6}$/.test(v) ? v.toU
 export const FFB_POLARITY_V2_KEY = "bugesera.ffb_polarity_v2";
 /** Set once the spotter's default moved to off: an older save's inherited `spotter: true` is reset once */
 export const SPOTTER_DEFAULT_OFF_V2_KEY = "bugesera.spotter_default_off_v2";
+/**
+ * Set once automatic quality's desktop default moved to on (30 Nov 2026): an older desktop save's `autoQuality: false`
+ * is moved to on once. A save keeps the whole graphics object, so the old default and a player's own "off" look the
+ * same there: both move. Touch saves are left alone (on was their default, so off was the player's own)
+ */
+export const AUTO_QUALITY_ON_V2_KEY = "bugesera.auto_quality_on_v2";
 
 /** Driver's-eye vertical FOV range (a calculated single-screen FOV is often near 30°) */
 export const COCKPIT_FOV_MIN_DEG = 25;
@@ -745,8 +810,10 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   camera: null,
   cockpitFovDeg: null,
   cameraNudges: {},
+  cameraFeel: DEFAULT_CAMERA_FEEL,
   padTuning: DEFAULT_PAD_TUNING,
   dualSense: DEFAULT_DUALSENSE_SETTINGS,
+  gamepadEvents: false,
   keyboardTuning: DEFAULT_KEYBOARD_TUNING,
   hud: DEFAULT_HUD_SETTINGS,
   graphics: DEFAULT_GRAPHICS_SETTINGS,
@@ -1058,7 +1125,7 @@ function parseGraphics(v: unknown): GraphicsSettings {
   const d = defaultGraphicsSettings();
   if (!isObj(v)) return d;
   return {
-    quality: oneOf(v.quality, ["low", "medium", "high"] as const, d.quality),
+    quality: oneOf(v.quality, ["low", "medium", "high", "ultra"] as const, d.quality),
     renderScale: num(v.renderScale, 0.5, 1.5, d.renderScale),
     driverBody: bool(v.driverBody, d.driverBody),
     // Saves from before these take this device's defaults
@@ -1067,6 +1134,22 @@ function parseGraphics(v: unknown): GraphicsSettings {
     fpsCap: FPS_CAPS.includes(v.fpsCap as FpsCap) ? (v.fpsCap as FpsCap) : d.fpsCap,
     sharpLow: bool(v.sharpLow, d.sharpLow),
     sharpen: bool(v.sharpen, d.sharpen),
+    upscale: oneOf(v.upscale, UPSCALE_MODES, d.upscale),
+    roadDetailBlur: bool(v.roadDetailBlur, d.roadDetailBlur),
+    displayTimePose: bool(v.displayTimePose, d.displayTimePose),
+    lowLatencyCanvas: bool(v.lowLatencyCanvas, d.lowLatencyCanvas),
+  };
+}
+
+function parseCameraFeel(v: unknown): CameraFeelSettings {
+  const d = DEFAULT_CAMERA_FEEL;
+  if (!isObj(v)) return { ...d };
+  return {
+    speedFov: num(v.speedFov, 0, 1, d.speedFov),
+    vignette: num(v.vignette, 0, 1, d.vignette),
+    radialBlur: num(v.radialBlur, 0, 1, d.radialBlur),
+    shake: num(v.shake, 0, 1, d.shake),
+    outside: bool(v.outside, d.outside),
   };
 }
 
@@ -1217,6 +1300,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
         ? Math.round(clampFov(raw.cockpitFovDeg))
         : null,
     cameraNudges: parseCameraNudges(raw.cameraNudges),
+    cameraFeel: parseCameraFeel(raw.cameraFeel),
     padTuning: isObj(raw.padTuning)
       ? parsePadTuning(raw.padTuning)
       : // Older saves only have the preset: start the tuning from it
@@ -1226,6 +1310,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
           deadzone: PAD_SENSITIVITY[oneOf(raw.padSensitivity, Object.keys(PAD_SENSITIVITY) as PadSensitivity[], d.padSensitivity)].deadzone,
         },
     dualSense: parseDualSense(raw.dualSense),
+    gamepadEvents: bool(raw.gamepadEvents, d.gamepadEvents),
     keyboardTuning: parseKeyboardTuning(raw.keyboardTuning),
     hud: parseHud(raw.hud),
     graphics: parseGraphics(raw.graphics),
@@ -1253,6 +1338,7 @@ export function loadPlayerSettings(): PlayerSettings {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     const polarityV2 = localStorage.getItem(FFB_POLARITY_V2_KEY) === "1";
     const spotterOffV2 = localStorage.getItem(SPOTTER_DEFAULT_OFF_V2_KEY) === "1";
+    const autoQualityV2 = localStorage.getItem(AUTO_QUALITY_ON_V2_KEY) === "1";
     if (raw) {
       const json: unknown = JSON.parse(raw);
       rawProfile = isObj(json) ? json.profile : undefined;
@@ -1272,6 +1358,13 @@ export function loadPlayerSettings(): PlayerSettings {
           migrated = true;
         }
       }
+      if (!autoQualityV2 && !settings.graphics.autoQuality && !mobileClassGpu()) {
+        settings = { ...settings, graphics: { ...settings.graphics, autoQuality: true } };
+        if (isObj(json) && isObj(json.graphics)) {
+          json.graphics.autoQuality = true;
+          migrated = true;
+        }
+      }
       // The reset is stored before the flag that says it was done (just the migrated field(s), the rest of the save as
       // it was): a load that no save follows must not stamp the flag over a save that still says true
       if (migrated) {
@@ -1281,6 +1374,7 @@ export function loadPlayerSettings(): PlayerSettings {
     // Only after the migrated settings are stored (a failed write above skips it); nothing to migrate otherwise
     if (!polarityV2) localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     if (!spotterOffV2) localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
+    if (!autoQualityV2) localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
   } catch {
     // Storage unavailable or corrupt JSON: defaults
   }
@@ -1319,6 +1413,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
+    localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
   } catch {
     // Storage unavailable: the settings last for this session only
   }
