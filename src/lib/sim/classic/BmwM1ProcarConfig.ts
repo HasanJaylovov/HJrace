@@ -673,6 +673,9 @@ export const BMW_M1_PROCAR_CONFIG = {
     steerComplianceDegPerKN: 0.2,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 4.9° and meets the ground 37 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.037,
+    // At 1020 kg on vintage slicks the unassisted rack peaks around 320 Nm at 150 km/h (lap p98 0.39–0.44 on 600 Nm);
+    // 450 Nm full-force scale lifts p98 into the 0.53–0.59 range while keeping parked torque under clipping [est]
+    ffbReferenceNm: 450,
     // The body's plan at barrier height, measured from bmw-m1-procar.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.24], [0.77, 2.16], [0.95, 1.55], [0.98, 1.03], [0.97, -1.42], [0.83, -2.00], [0.00, -2.11]],
     // Torsional stiffness between the axle structures: 1979 Marchesi/Dallara tubular steel spaceframe with full welded Procar cage [est]

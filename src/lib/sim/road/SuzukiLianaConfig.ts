@@ -530,6 +530,9 @@ export const SUZUKI_LIANA_CONFIG = {
     // Standard 2002 road-car hydraulic power steering on the 15:1 rack: light in parking lots and hairpins, fading out
     // cleanly by 70 km/h for road feel at speed [est]
     powerSteering: { steeringRatio: 15, deadbandNm: 1.5, rampNm: 10, maxRatio: 1.8, speedFadeMs: [15 / 3.6, 70 / 3.6] },
+    // Narrow street tyres on 17 mm of caster trail put 201–292 Nm through the rack (lap p98 0.34–0.38 on 600 Nm);
+    // 380 Nm full-force scale lifts road feel into the 0.53–0.77 range without clipping [est]
+    ffbReferenceNm: 380,
     // The body's plan at barrier height, measured from liana.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.10], [0.51, 2.01], [0.75, 1.86], [0.90, 0.56], [0.76, -2.00], [0.61, -2.14], [0.00, -2.22]],
     // Torsional stiffness between the axle structures: a steel unibody hatchback [est]

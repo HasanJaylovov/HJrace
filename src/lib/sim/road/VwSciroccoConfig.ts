@@ -664,6 +664,9 @@ export const VW_SCIROCCO_CONFIG = {
     // Period ZF engine-driven hydraulic assist for the quick 14:1 rack (manual Mk2 racks ran ≈ 20:1): centre lap holds
     // unassisted to 12 Nm at the rim (168 Nm rack, covering normal road cornering) and opens smoothly for hairpins and parking [est]
     powerSteering: { steeringRatio: 14, deadbandNm: 12, rampNm: 10, maxRatio: 1.2 },
+    // Light 1020 kg chassis on 195 street tyres and 15 mm caster trail puts 151–183 Nm through the rack (lap p98
+    // 0.25–0.31 on 600 Nm); 300 Nm full-force scale lifts p98 to 0.50–0.61 while keeping parked torque unclipped [est]
+    ffbReferenceNm: 300,
     // The body's plan at barrier height, measured from vw-scirocco-gtx.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.07], [0.75, 2.00], [0.92, 0.52], [0.76, -1.88], [0.00, -1.95]],
     // Torsional stiffness between the axle structures: 1986 Mk2 A1 steel unibody shell, softer than a 2000s hatchback [est]

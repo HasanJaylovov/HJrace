@@ -959,6 +959,9 @@ export const PORSCHE_934_RSR_CONFIG = {
     steerComplianceDegPerKN: 0.25,
     // The strut (STRUT_TYRE → STRUT_CAR) leans back 4.5° and meets the ground 27.5 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.0275,
+    // Rear-engine 40 % front weight on period slicks puts only 134–180 Nm through the rack (lap p98 0.22–0.26 on 600 Nm);
+    // 280 Nm full-force scale brings steady-corner and lap use into line with the rest of the fleet without clipping [est]
+    ffbReferenceNm: 280,
     // The body's plan at barrier height, measured from porsche-934-rsr.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.05], [0.51, 2.02], [0.74, 1.86], [0.90, 1.53], [0.95, -0.89], [0.94, -1.52], [0.61, -2.26], [0.00, -2.35]],
     // Torsional stiffness between the axle structures: 1976 911 steel unibody reinforced with a Group 4 roll cage [est]

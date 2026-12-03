@@ -984,6 +984,9 @@ export const NISSAN_R33_CONFIG = {
     // Speed-sensitive hydraulic power steering on the 15:1 rack: keeps parked lock inside full scale and fades out by
     // 80 km/h so high-speed cornering keeps its unassisted weight [est]
     powerSteering: { steeringRatio: 15, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
+    // Short 14.4 mm mechanical trail keeps lap p98 torque at 254–271 Nm (0.42–0.45 on 600 Nm); 480 Nm full-force scale
+    // brings p98 to 0.53–0.57 and 150 km/h peak to 0.73 alongside the R32 and GT3 cars [est]
+    ffbReferenceNm: 480,
     // The body's plan at barrier height, measured from nissan-r33-jgtc.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.41], [0.36, 2.41], [0.84, 2.11], [0.94, 1.76], [0.95, 0.31], [0.93, -2.10], [0.58, -2.27], [0.00, -2.32]],
     // Torsional stiffness between the axle structures: a steel unibody stiffened by a welded cage [est]

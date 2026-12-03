@@ -783,6 +783,9 @@ function config(year: '66' | '67') {
       steerComplianceDegPerKN: 0.2,
       // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 7.7° and meets the ground 41 mm ahead of the contact patch [derived]
       ffbMechanicalTrailM: 0.041,
+      // Lightweight 847–927 kg chassis with period slicks puts only 131–194 Nm through the rack (lap p98 0.22–0.25 on
+      // 600 Nm); 260 Nm full-force scale uses the wheel's range alongside the modern cars without clipping [est]
+      ffbReferenceNm: 260,
       // The body's plan at barrier height, measured from the GLB (`scripts/cars/measure-car-plans.ts`)
       bodyPlan: year === '66'
         ? [[0.0, 2.12], [0.57, 1.87], [0.83, 1.48], [0.89, -1.24], [0.71, -1.98], [0.0, -2.04]]
