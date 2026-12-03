@@ -32,6 +32,7 @@
     "dawn": "Şafak",
     "morning": "Sabah",
     "noon": "Öğle",
+    "midday": "Erken öğleden sonra",
     "afternoon": "Öğleden sonra",
     "goldenHour": "Altın saat",
     "dusk": "Alacakaranlık",
@@ -167,7 +168,16 @@
       "distanceVsLength": "Katedilen mesafe tur uzunluğuyla uyuşmuyor",
       "gainsTooFast": "Araç, yapabileceğinden daha hızlı hızlanıyor",
       "banned": "Bu sürücü çevrimiçi sıralamalara gönderemez",
-      "impliedSpeed": "Konumlar 420 km/h üzerinde bir hız gösteriyor"
+      "impliedSpeed": "Konumlar 420 km/h üzerinde bir hız gösteriyor",
+      "nameTakenApp": "Bu ad alınmış. librecorsa.org’daki adın buysa pilot anahtarını orada kaydet ve burada Süreler altında yükle ya da anahtarın bağlı olduğu hesapla giriş yap. Ya da başka bir adla yarış",
+      "serverProblem": "Tabloda bir sorun oluştu. Birazdan tekrar dene",
+      "tooManyRequests": "Çok fazla istek, daha sonra tekrar dene",
+      "originRefused": "Çevrimiçi tablolar oyunun bu kopyasından tur kabul etmiyor. librecorsa.org’da oyna ya da uygulamayı güncelle",
+      "notFaster": "En iyi turundan hızlı değil",
+      "refused": "Çevrimiçi tablo bu turu reddetti",
+      "trialLimits": "Bu tur pist sınırlarını aştı",
+      "trialWall": "Bu tur duvara çarptığı için silindi",
+      "trialAutopilot": "Bu turun bir kısmını otopilot sürdü"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "MOD",
     "mod": "Yüklü modlar",
     "modDetail": "Yüklediğin bir mod paketinden gelir ve oyunun araç modellerinden birini kullanır. LibreCorsa bunu denetlemedi; turları çevrimiçi tur tablolarına girmez."
+  },
+  "circuitRegion": {
+    "africa": "Afrika",
+    "americas": "Amerika",
+    "asia": "Asya",
+    "europe": "Avrupa",
+    "middleEast": "Orta Doğu",
+    "oceania": "Okyanusya",
+    "other": "Diğer"
   },
   "carClass": {
     "f1": "Formula Açık Tekerlekli",
@@ -951,7 +970,10 @@
     "fixedWeekly": "Haftalık mücadele için sabit",
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
-    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula"
+    "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula",
+    "saveAllSaved": "Kaydedildi. Dosyada pilot anahtarın var: dosyaya sahip olan herkes senin adına süre gönderebilir.",
+    "saveAllBlocked": "Bu tarayıcı dosyanın kaydedilmesini engelliyor",
+    "trialEndedForRace": "Zamana karşı bitti: çok oyunculu için kendi araç ayarın ve yakıtın araca geri döndü"
   },
   "telemetryHud": {
     "menu": "Menü",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "Pist yüklenemedi",
     "firstLoadFailed": "İnternet bağlantını kontrol et, sonra tekrar dene.",
     "retry": "Tekrar dene"
+  },
+  "browserSupport": {
+    "title": "Bu tarayıcı LibreCorsa’yı çalıştıramıyor",
+    "missing": "Oyunun başlamak için ihtiyaç duyduğu şeyler eksik:",
+    "webgl2": "3D grafikler için WebGL 2",
+    "wasm": "Araçları ve pistleri açan WebAssembly",
+    "tryBrowser": "Güncel bir Chrome, Edge, Firefox veya Safari’de ikisi de var.",
+    "edgeWasm": "Microsoft Edge’de gelişmiş güvenlik, tanımadığı sitelerde WebAssembly’yi kapatır: Edge’in gizlilik ayarlarında librecorsa.org’u özel durumlara ekle, ardından sayfayı yenile.",
+    "reload": "Yenile",
+    "worker": "Bu tarayıcı fiziği arka planda çalıştıramıyor, bu yüzden oyun daha yavaş çalışabilir.",
+    "audio": "Bu tarayıcıda Web Audio yok, bu yüzden oyun sessiz çalışıyor.",
+    "storage": "Bu tarayıcı oyunun kayıt yapmasına izin vermiyor, bu yüzden ayarların ve turların yalnızca sayfayı kapatana kadar kalır.",
+    "gamepad": "Bu tarayıcı kontrolcüleri bildirmiyor: klavye, fare veya dokunmatik ekranla sür.",
+    "xboxController": "Xbox’ta Edge kontrolcüyü imleç olarak kullanabilir. Araç tepki vermiyorsa Edge’in kontrolcü ayarını oyun kontrollerine geçir.",
+    "xboxGraphics": "Edge’in daha az belleği olduğu Xbox’ta grafikler Orta ve otomatik kaliteye ayarlandı. Bunu Ayarlar’dan değiştirebilirsin."
   },
   "source": {
     "sourceOf": "{title} kaynağı",

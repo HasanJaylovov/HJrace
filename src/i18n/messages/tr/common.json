@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Kapat"
+  },
+  "modderWork": {
+    "physics": "{title} (fizik)",
+    "tyres": "{title} (lastikler)",
+    "engineSound": "{title} (motor sesi)",
+    "sound": "{title} (ses)"
   }
 }

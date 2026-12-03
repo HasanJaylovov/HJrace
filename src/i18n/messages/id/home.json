@@ -55,12 +55,18 @@
       "label": "Ganti mobil: {car}",
       "more": "Ganti mobil"
     },
+    "includedWithPermission": "Disertakan dengan izin dari {author}",
     "press": {
       "title": "Pers & media",
       "label": "Pers & media: {count, plural, other {{n} artikel dan video}}, beserta press kit",
       "count": "{count, plural, other {{n} artikel & video}}",
       "onPlatform": "{outlet} di {platform}",
       "more": "Liputan dan press kit"
+    },
+    "careerTile": {
+      "title": "Karier",
+      "hint": "Naik dari balap klub hingga Grand Prix",
+      "label": "Karier: buka game di mode karier, dari balap klub hingga Grand Prix"
     },
     "donateTile": {
       "title": "Donasi",
@@ -121,7 +127,7 @@
       "addMod": "Tambahkan mod milikmu",
       "addModText": "Kamu sudah membuat mod mobil atau sirkuit dan ingin melihatnya di LibreCorsa? Kirimi aku email di <mail>{email}</mail> beserta tautannya. Setiap modder akan dicantumkan namanya di dalam game.",
       "modders": "Para modder",
-      "moddersText": "Sirkuit dan mobil adalah karya mereka, digunakan atas izin mereka. Jika kamu menyukai salah satunya, kamu bisa berterima kasih langsung kepada pembuatnya.",
+      "moddersText": "Sirkuit dan mobil adalah karya mereka, disertakan atas izin mereka atau di bawah lisensi yang mereka gunakan saat merilisnya. Jika kamu menyukai salah satunya, kamu bisa berterima kasih langsung kepada pembuatnya.",
       "contributors": "Kontributor kode",
       "contributorsText": "Kode mereka menjadi bagian dari game ini. Terima kasih.",
       "links": {

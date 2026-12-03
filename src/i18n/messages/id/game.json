@@ -32,6 +32,7 @@
     "dawn": "Fajar",
     "morning": "Pagi",
     "noon": "Siang",
+    "midday": "Lewat tengah hari",
     "afternoon": "Sore",
     "goldenHour": "Jam keemasan",
     "dusk": "Senja",
@@ -167,7 +168,16 @@
       "distanceVsLength": "Jarak yang ditempuh tidak sesuai dengan panjang lap",
       "gainsTooFast": "Mobil menambah kecepatan lebih cepat dari kemampuannya",
       "banned": "Pembalap ini tidak bisa mengirim ke papan peringkat online",
-      "impliedSpeed": "Posisi yang direkam menunjukkan kecepatan di atas 420 km/h"
+      "impliedSpeed": "Posisi yang direkam menunjukkan kecepatan di atas 420 km/h",
+      "nameTakenApp": "Nama ini sudah dipakai. Kalau itu namamu dari librecorsa.org, simpan kunci pembalapmu di sana lalu muat di sini lewat Waktu Lap, atau masuk ke akun yang menyimpannya. Atau balapan dengan nama lain",
+      "serverProblem": "Papan waktu lap mengalami masalah. Coba lagi sebentar lagi",
+      "tooManyRequests": "Terlalu banyak permintaan, coba lagi nanti",
+      "originRefused": "Papan daring tidak menerima lap dari salinan game ini. Main di librecorsa.org atau perbarui aplikasinya",
+      "notFaster": "Tidak lebih cepat dari lap terbaikmu",
+      "refused": "Papan daring menolak lap ini",
+      "trialLimits": "Lap ini melanggar batas trek",
+      "trialWall": "Lap ini dihapus karena menabrak dinding",
+      "trialAutopilot": "Autopilot mengemudikan sebagian lap ini"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "MOD",
     "mod": "Mod terpasang",
     "modDetail": "Dari paket mod yang kamu pasang, berbasis salah satu model kendaraan game. LibreCorsa belum memeriksanya, dan lap-nya tidak masuk ke papan waktu lap daring."
+  },
+  "circuitRegion": {
+    "africa": "Afrika",
+    "americas": "Amerika",
+    "asia": "Asia",
+    "europe": "Eropa",
+    "middleEast": "Timur Tengah",
+    "oceania": "Oseania",
+    "other": "Lainnya"
   },
   "carClass": {
     "f1": "Formula Open-Wheel",
@@ -951,7 +970,10 @@
     "fixedWeekly": "Tetap untuk Tantangan Mingguan",
     "fixedTrial": "Tetap untuk time trial ini",
     "setupFixedWeekly": "Tantangan Mingguan memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
-    "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar"
+    "setupFixedTrial": "Time trial ini memakai setup bawaan mobil. Terapkan setup ini setelah kamu keluar",
+    "saveAllSaved": "Tersimpan. File ini berisi kunci pembalapmu: siapa pun yang memilikinya bisa mengirim waktu atas namamu.",
+    "saveAllBlocked": "Browser ini memblokir penyimpanan file",
+    "trialEndedForRace": "Time Trial selesai: setup dan bahan bakarmu sendiri kembali ke mobil untuk multipemain"
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "Sirkuit gagal dimuat",
     "firstLoadFailed": "Periksa koneksi internet kamu, lalu coba lagi.",
     "retry": "Coba lagi"
+  },
+  "browserSupport": {
+    "title": "Browser ini tidak bisa menjalankan LibreCorsa",
+    "missing": "Browser ini tidak punya yang dibutuhkan game untuk mulai:",
+    "webgl2": "WebGL 2, untuk grafis 3D",
+    "wasm": "WebAssembly, yang membuka kemasan mobil dan sirkuit",
+    "tryBrowser": "Chrome, Edge, Firefox, atau Safari versi terbaru punya keduanya.",
+    "edgeWasm": "Di Microsoft Edge, keamanan yang ditingkatkan mematikan WebAssembly di situs yang tidak dikenalnya: tambahkan librecorsa.org ke pengecualiannya di pengaturan privasi Edge, lalu muat ulang.",
+    "reload": "Muat ulang",
+    "worker": "Browser ini tidak bisa menjalankan fisika di latar belakang, jadi game mungkin berjalan lebih lambat.",
+    "audio": "Browser ini tidak punya Web Audio, jadi game berjalan tanpa suara.",
+    "storage": "Browser ini tidak mengizinkan game menyimpan, jadi pengaturan dan lap-mu hanya bertahan sampai kamu menutup halaman.",
+    "gamepad": "Browser ini tidak mendeteksi kontroler: mengemudilah dengan keyboard, mouse, atau layar sentuh.",
+    "xboxController": "Di Xbox, Edge bisa memakai kontroler sebagai kursor. Kalau mobil tidak merespons, ubah kontroler Edge ke kontrol game.",
+    "xboxGraphics": "Grafis diatur ke Sedang dengan Kualitas otomatis di Xbox, tempat Edge punya memori lebih sedikit. Kamu bisa mengubahnya di Pengaturan."
   },
   "source": {
     "sourceOf": "Sumber dari {title}",

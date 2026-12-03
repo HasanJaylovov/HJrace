@@ -82,7 +82,8 @@
     "capturing": "Tekan tombol kontroler. Esc untuk batal; berhenti setelah {seconds} s",
     "hint": "Pilih slot, lalu tekan tombol yang diinginkan. Naik gigi dan turun gigi bersamaan memilih netral.",
     "buttonMap": "Peta tombol",
-    "hideMap": "Sembunyikan peta"
+    "hideMap": "Sembunyikan peta",
+    "gearForNeutral": "{button} tetap untuk gigi: naik gigi dan turun gigi bersamaan sudah memilih netral. Tekan tombol lain, atau Esc"
   },
   "freeLook": {
     "title": "Melihat sekeliling"
@@ -266,7 +267,9 @@
       "lmdh": "Prototipe LMDh",
       "groupA": "Touring Group A",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "Ketik angka persisnya dari software setir milikmu, agar setir di layar berputar bersama setirmu",
+    "rotationExact": "Derajat"
   },
   "pedals": {
     "title": "Pedal",
@@ -295,7 +298,13 @@
     "add": "Tambah",
     "capturing": "Tekan tombol di perangkat mana saja. Esc untuk batal; berhenti setelah {seconds} s",
     "moved": "Tombol {button} dipindahkan dari {action}",
-    "movedHat": "D-pad {dir} dipindahkan dari {action}"
+    "movedHat": "D-pad {dir} dipindahkan dari {action}",
+    "boundAxis": "Sumbu {axis} {value}",
+    "boundAxisAria": "{action}: sumbu {axis} di {value}. Ubah",
+    "unbindAxis": "Lepas sumbu {axis} di {value} dari {action}",
+    "movedAxis": "Sumbu {axis} {value} dipindah dari {action}",
+    "neutralPaddles": "Menekan kedua paddle gigi bersamaan sudah memilihnya. Pasang tombol di sini hanya jika setirmu punya tombol untuk netral",
+    "paddleForNeutral": "Paddle itu tetap untuk gigi: menekan kedua paddle bersamaan sudah memilih netral. Tekan tombol lain, atau Esc"
   },
   "bridge": {
     "takenOver": "Diambil alih",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "Terhubung",
     "driving": "Menggerakkan {device} melalui bridge.",
-    "waiting": "Terhubung, menunggu setir."
+    "waiting": "Terhubung, menunggu setir.",
+    "busy": "Setir sedang dipakai",
+    "busyLine": "Program lain sedang memegang force feedback setir: sim lain, software setir itu sendiri, atau tab browser yang memakai {path}. Tutup program itu; bridge akan mencoba lagi sendiri.",
+    "opening": "Membuka setir.",
+    "noWheel": "Bridge tidak menemukan setir force feedback. Pastikan setir menyala dan tercolok.",
+    "refused": "Setir menolak gaya dari bridge. Log bridge menjelaskan alasannya.",
+    "lost": "Setir terputus: dicabut, atau diambil program lain. Bridge akan mencoba lagi sendiri.",
+    "telemetryOnly": "Bridge ini hanya meneruskan telemetri, jadi setir tidak mendapat gaya darinya. Jalankan di Windows tanpa <cmd>{flag}</cmd>.",
+    "stopped": "Bridge berhenti mengendalikan setir: {reason}",
+    "drivingApp": "Mengendalikan {device} lewat aplikasi desktop.",
+    "appOff": "Aplikasi desktop menjalankan bridge sendiri, tapi tidak merespons. Tutup aplikasinya lalu buka lagi.",
+    "desktopApp": "Atau pakai <link>aplikasi desktop</link> untuk Windows: aplikasi ini menjalankan bridge sendiri, tanpa Node.js dan tanpa terminal.",
+    "stepsShow": "Cara menjalankan bridge",
+    "stepsHide": "Sembunyikan langkah",
+    "stepNode": "Pasang Node.js (versi LTS) dari <link>nodejs.org</link>.",
+    "stepProject": "Unduh <link>proyeknya sebagai ZIP</link> lalu ekstrak.",
+    "stepTerminal": "Buka terminal di folder hasil ekstrak, yang berisi package.json: klik kanan di tempat kosong di dalamnya dan pilih Open in Terminal.",
+    "stepRun": "Jalankan baris-baris ini di sana dan biarkan jendelanya terbuka selama kamu mengemudi:",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Command Prompt",
+    "shellUnix": "macOS dan Linux"
   },
   "ffbBrowser": {
     "state": "Tanpa force feedback",

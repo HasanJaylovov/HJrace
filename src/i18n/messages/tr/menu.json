@@ -152,6 +152,8 @@
     "label": "Araçlar",
     "searchPlaceholder": "Araçlar, sınıflar, yıllar",
     "lobbyLockedTo": "Lobi kilidi: {rule}",
+    "locked": "Kilitli",
+    "leaveRaceForCar": "Planlı yarışında herkes {car} sürüyor. Başka bir araç sürmek için yarıştan ayrıl",
     "lobbyRestrictedBanner": "Lobi kısıtı: {rule}",
     "show": "Göster",
     "showAll": "Tüm araçlar",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Model: <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Fizik: <link>{author}</link>",
     "creditPhysicsTyres": "Fizik: <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "{author} izniyle eklendi",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Motor sesi: {work}, yapımcı: {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Düzen",
     "pointToPoint": "Noktadan noktaya zamanlı tırmanış. Yalnızca tek başına.",
     "circuitBy": "Pist: <name>{author}</name>",
+    "includedWithPermission": "{author} izniyle eklendi",
     "active": "Etkin pist",
     "loading": "{circuit} yükleniyor",
     "load": "Pisti yükle",
@@ -426,7 +430,11 @@
     "promptStep": "Adım",
     "lightsOut": "Işıklar söndü",
     "done": "Tamam",
-    "next": "İleri"
+    "next": "İleri",
+    "fromWebsite": {
+      "body": "librecorsa.org’da sürdün mü? Orada Ayarlar’ı, sonra Profil ve veriler’i, sonra Veriler’i aç ve Tümünü kaydet’i seç. Ayarlarını, ilerlemeni ve pilot anahtarını getirmek için o dosyayı burada yükle. Orada giriş yaptın mı? Burada daha sonra Profil ve veriler, ardından Hesap altında giriş yapabilirsin.",
+      "load": "Dosya yükle"
+    }
   },
   "gpuLost": {
     "lostTitle": "Ekran kartı sürücün yanıt vermeyi durdurdu",
@@ -564,7 +572,11 @@
     "rulesApplies": "Sonraki kalkışta geçerli olur",
     "pitStops": "Pit stop",
     "pitStopsNone": "Yok",
-    "pitStopsHint": "Her araç yeni lastik için pit stop yapar. Aşınmış lastikler ve hasar bir aracı yine de pite sokabilir"
+    "pitStopsHint": "Her araç yeni lastik için pit stop yapar. Aşınmış lastikler ve hasar bir aracı yine de pite sokabilir",
+    "pickToSetUp": "Yapay zeka yarışı kurmak için bir grid seç. Yarışı başlat’a bastığında başlar",
+    "startWhenReady": "Yarışı kur, sonra Yarışı başlat’a bas. Antrenman o zaman biter",
+    "readyToRace": "Yapay zeka yarışı",
+    "startRace": "Yarışı başlat"
   },
   "raceSetup": {
     "change": "Değiştir",

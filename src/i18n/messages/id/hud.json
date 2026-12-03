@@ -22,7 +22,18 @@
     "recordBest": "Kamu: {starts, plural, other {{starts} balapan}} · {wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}} · terbaik P{best}",
     "nextRaces": "Balapan berikutnya",
     "raceCar": "{car} · {laps, plural, other {# lap}}",
-    "weekly": "Mingguan"
+    "weekly": "Mingguan",
+    "seatsTaken": "<b>{count} / {seats}</b> tempat terisi",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} tempat terisi",
+    "splitOpen": "{full, plural, =1 {Split 1 penuh} other {Split 1 sampai # penuh}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Aturan balapan",
+    "aids": "{assists, select, pro {TC dan ABS mati} assisted {TC dan ABS penuh} other {TC dan ABS aktif}}",
+    "realism": "{realism, select, casual {Realisme kasual} full {Realisme penuh} other {Realisme standar}}",
+    "ownSetup": "Setup milikmu",
+    "fixedSetup": "Setup tetap",
+    "dry": "Trek kering"
   },
   "seatPanel": {
     "dialog": "Kursi dan kamera, {car}",
@@ -398,6 +409,11 @@
     "pending": {
       "title": "Mulai ulang untuk menerapkan perubahanmu",
       "body": "Pengaturan balapan yang kamu ubah berlaku mulai start berikutnya. Lanjutkan membiarkan balapan seperti adanya."
+    },
+    "madeBy": {
+      "circuit": "Sirkuit oleh <name>{author}</name>",
+      "model": "Model oleh <name>{author}</name>",
+      "physics": "Fisika oleh <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1317,123 +1333,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "Tab MFD",
     "open": "Buka MFD",
+    "close": "Tutup MFD",
+    "tabs": {
+      "car": "Mobil",
+      "pit": "Pit",
+      "info": "Info"
+    },
     "sheets": {
       "rel": "Relatif",
       "stnd": "Klasemen",
       "tyre": "Ban",
       "energy": "Energi"
     },
-    "rel": {
-      "label": "Relatif",
-      "noCars": "Tidak ada mobil di trek",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "Di depan",
-      "behind": "Di belakang",
-      "clear": "Kosong",
-      "you": "Kamu",
-      "perLap": "Per lap",
-      "onRoad": "Di trek",
-      "gap": "Gap",
-      "pit": "Pit",
-      "catching": "Mengejar {code} {seconds} s/lap",
-      "caught": "{code} mengejarmu {seconds}",
-      "aheadGap": "{code} di depan {gap}",
-      "behindGap": "{code} di belakang {gap}"
-    },
-    "energy": {
-      "battery": "Baterai",
-      "rechargeLeft": "Sisa pengisian",
-      "deployLeft": "Sisa penyaluran",
-      "ofLimit": "dari {mj}",
-      "perLap": "Per lap",
-      "fuel": "Bahan bakar",
-      "lapsOfFuel": "{laps} lap",
-      "target": "target {kg}",
-      "lift": "Lepas gas · hemat {kg} kg",
-      "fuelOk": "Bahan bakar cukup",
-      "mode": "Mode",
-      "setOnCar": "atur di tab Mobil",
-      "afterLap": "setelah satu lap penuh",
-      "atFlag": "≈{pct}% saat finis",
-      "flatAt": "habis ≈ lap {lap}",
-      "lasts": "Cukup sampai finis",
-      "runsFlat": "Habis ≈ lap {lap}",
-      "lowerMode": "Turunkan mode",
-      "lapsOfCharge": "Daya untuk {laps} lap",
-      "fuelPerLap": "Bahan bakar/lap"
-    },
-    "tyre": {
-      "label": "Ban dan rem",
-      "window": "Rentang {low}–{high}",
-      "wear": "aus {pct}%/lap",
-      "cold": "Dingin",
-      "in": "Ideal",
-      "hot": "Panas",
-      "tread": "Tapak {pct}%",
-      "brakes": "rem {temp}",
-      "corners": {
-        "fl": "Kiri depan",
-        "fr": "Kanan depan",
-        "rl": "Kiri belakang",
-        "rr": "Kanan belakang"
-      },
-      "hotCorner": "{corner} {over} terlalu panas",
-      "allIn": "Keempat ban dalam rentang",
-      "atFlag": "Tapak {pct}% saat finis",
-      "treadLeft": "Sisa tapak {pct}%"
-    },
-    "stnd": {
-      "label": "Klasemen",
-      "fastestLap": "Lap tercepat",
-      "lead": "Pimpin",
-      "noLaps": "Belum ada lap",
-      "lapTimes": "Waktu Lap",
-      "best": "Terbaik",
-      "interval": "Int",
-      "stops": "{count, plural, =0 {} other {# pit}}",
-      "fastest": "Tercepat",
-      "range": "{from}–{to} dari {total}",
-      "bestLap": "Terbaik {time}",
-      "lapsDone": "{count, plural, other {# lap}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# lap}}"
-    },
-    "pit": {
-      "tyres": "Ban berikutnya",
-      "box": "Box di lap ini",
-      "on": "Ya",
-      "off": "Tidak",
-      "boxing": "Masuk pit",
-      "stopsShort": "{made, plural, =0 {Belum pit stop} other {# pit stop}}",
-      "plan": "Rencana",
-      "planName": "Rencana {letter}",
-      "custom": "Kustom",
-      "plans": "Daftar rencana",
-      "stayOut": "Tetap di trek",
-      "repair": "Perbaikan",
-      "withRepair": "+ perbaikan",
-      "noRepair": "tanpa perbaikan",
-      "damage": "Kerusakan {damage}% · perbaikan +{seconds} s",
-      "noDamage": "Tidak ada kerusakan untuk diperbaiki",
-      "stopTime": "Pit stop {seconds} s",
-      "stops": "{made} dari {required} pit stop",
-      "twoCompoundsTag": "2 kering",
-      "twoCompoundsDone": "Aturan dua kompon kering terpenuhi",
-      "twoCompoundsNeeded": "Aturan open-wheel: pakai dua kompon kering berbeda (tidak berlaku saat basah)"
+    "prompts": {
+      "select": "Pilih",
+      "adjust": "Atur",
+      "sheet": "Halaman",
+      "scroll": "Gulir",
+      "nextTab": "Tab berikut",
+      "holdClose": "Tahan: tutup",
+      "close": "Tutup"
     },
     "car": {
+      "lessOften": "Jarang dipakai",
       "off": "Mati",
-      "chips": {
-        "tcOff": "TC Mati",
-        "abs": "ABS {level}",
-        "absOff": "ABS Mati",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Kustom",
       "dials": {
         "tc": {
           "title": "Kontrol traksi",
@@ -1534,26 +1462,124 @@
         "race": "Balap",
         "attack": "Serang"
       },
-      "lessOften": "Jarang dipakai",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Mati",
+        "abs": "ABS {level}",
+        "absOff": "ABS Mati",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Ban berikutnya",
+      "box": "Box di lap ini",
+      "on": "Ya",
+      "off": "Tidak",
+      "boxing": "Masuk pit",
+      "stopsShort": "{made, plural, =0 {Belum pit stop} other {# pit stop}}",
+      "plan": "Rencana",
+      "planName": "Rencana {letter}",
       "custom": "Kustom",
-      "kw": "{kw} kW"
+      "plans": "Daftar rencana",
+      "stayOut": "Tetap di trek",
+      "repair": "Perbaikan",
+      "withRepair": "+ perbaikan",
+      "noRepair": "tanpa perbaikan",
+      "damage": "Kerusakan {damage}% · perbaikan +{seconds} s",
+      "noDamage": "Tidak ada kerusakan untuk diperbaiki",
+      "stopTime": "Pit stop {seconds} s",
+      "stops": "{made} dari {required} pit stop",
+      "twoCompoundsTag": "2 kering",
+      "twoCompoundsDone": "Aturan dua kompon kering terpenuhi",
+      "twoCompoundsNeeded": "Aturan open-wheel: pakai dua kompon kering berbeda (tidak berlaku saat basah)"
     },
-    "tabsLabel": "Tab MFD",
-    "close": "Tutup MFD",
-    "tabs": {
-      "car": "Mobil",
+    "rel": {
+      "label": "Relatif",
+      "noCars": "Tidak ada mobil di trek",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Di depan",
+      "behind": "Di belakang",
+      "clear": "Kosong",
+      "you": "Kamu",
+      "perLap": "Per lap",
+      "onRoad": "Di trek",
+      "gap": "Gap",
       "pit": "Pit",
-      "info": "Info"
+      "catching": "Mengejar {code} {seconds} s/lap",
+      "caught": "{code} mengejarmu {seconds}",
+      "aheadGap": "{code} di depan {gap}",
+      "behindGap": "{code} di belakang {gap}"
     },
-    "prompts": {
-      "select": "Pilih",
-      "adjust": "Atur",
-      "sheet": "Halaman",
-      "scroll": "Gulir",
-      "nextTab": "Tab berikut",
-      "holdClose": "Tahan: tutup",
-      "close": "Tutup"
+    "stnd": {
+      "label": "Klasemen",
+      "fastestLap": "Lap tercepat",
+      "lead": "Pimpin",
+      "noLaps": "Belum ada lap",
+      "lapTimes": "Waktu Lap",
+      "best": "Terbaik",
+      "interval": "Int",
+      "stops": "{count, plural, =0 {} other {# pit}}",
+      "fastest": "Tercepat",
+      "range": "{from}–{to} dari {total}",
+      "bestLap": "Terbaik {time}",
+      "lapsDone": "{count, plural, other {# lap}}"
+    },
+    "tyre": {
+      "label": "Ban dan rem",
+      "window": "Rentang {low}–{high}",
+      "wear": "aus {pct}%/lap",
+      "cold": "Dingin",
+      "in": "Ideal",
+      "hot": "Panas",
+      "tread": "Tapak {pct}%",
+      "brakes": "rem {temp}",
+      "corners": {
+        "fl": "Kiri depan",
+        "fr": "Kanan depan",
+        "rl": "Kiri belakang",
+        "rr": "Kanan belakang"
+      },
+      "hotCorner": "{corner} {over} terlalu panas",
+      "allIn": "Keempat ban dalam rentang",
+      "atFlag": "Tapak {pct}% saat finis",
+      "treadLeft": "Sisa tapak {pct}%"
+    },
+    "energy": {
+      "battery": "Baterai",
+      "rechargeLeft": "Sisa pengisian",
+      "deployLeft": "Sisa penyaluran",
+      "ofLimit": "dari {mj}",
+      "perLap": "Per lap",
+      "fuel": "Bahan bakar",
+      "lapsOfFuel": "{laps} lap",
+      "target": "target {kg}",
+      "lift": "Lepas gas · hemat {kg} kg",
+      "fuelOk": "Bahan bakar cukup",
+      "mode": "Mode",
+      "setOnCar": "atur di tab Mobil",
+      "afterLap": "setelah satu lap penuh",
+      "atFlag": "≈{pct}% saat finis",
+      "flatAt": "habis ≈ lap {lap}",
+      "lasts": "Cukup sampai finis",
+      "runsFlat": "Habis ≈ lap {lap}",
+      "lowerMode": "Turunkan mode",
+      "lapsOfCharge": "Daya untuk {laps} lap",
+      "fuelPerLap": "Bahan bakar/lap"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# lap}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Frame rate"
+  },
+  "seatPrompt": {
+    "text": "Kursi terlalu tinggi, terlalu jauh, atau pandangan terlalu lebar? Tahan <b>{key}</b> untuk menggeser kursi dan mengatur bidang pandang.",
+    "adjust": "Atur kursi",
+    "dismiss": "Nanti saja"
   }
 }

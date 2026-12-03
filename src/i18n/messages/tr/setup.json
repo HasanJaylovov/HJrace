@@ -82,7 +82,8 @@
     "capturing": "Bir kontrolcü tuşuna bas. Esc iptal eder; {seconds} s sonra durur",
     "hint": "Bir yuvaya bas, ardından istediğin tuşa bas. Vites yükselt ve vites düşür birlikte boş vitesi seçer.",
     "buttonMap": "Tuş haritası",
-    "hideMap": "Haritayı gizle"
+    "hideMap": "Haritayı gizle",
+    "gearForNeutral": "{button} kendi vitesinde kalır: vites yükseltme ve düşürme birlikte zaten boş vitesi seçer. Başka bir tuşa bas ya da Esc"
   },
   "freeLook": {
     "title": "Etrafa bakış"
@@ -266,7 +267,9 @@
       "lmdh": "LMDh prototipi",
       "groupA": "Group A touring",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "Direksiyonunun kendi yazılımındaki tam sayıyı yaz, böylece ekrandaki direksiyon seninkiyle birlikte döner",
+    "rotationExact": "Derece"
   },
   "pedals": {
     "title": "Pedallar",
@@ -295,7 +298,13 @@
     "add": "Ekle",
     "capturing": "Herhangi bir aygıtta bir tuşa bas. Esc iptal eder; {seconds} s sonra durur",
     "moved": "Tuş {button}, {action} işlevinden taşındı",
-    "movedHat": "D-pad {dir}, {action} işlevinden taşındı"
+    "movedHat": "D-pad {dir}, {action} işlevinden taşındı",
+    "boundAxis": "Eksen {axis} {value}",
+    "boundAxisAria": "{action}: eksen {axis}, {value} konumunda. Değiştir",
+    "unbindAxis": "{value} konumundaki eksen {axis} bağlamasını {action} eyleminden kaldır",
+    "movedAxis": "Eksen {axis} {value}, {action} eyleminden taşındı",
+    "neutralPaddles": "İki kulakçık birlikte zaten boş vitesi seçer. Buraya yalnızca direksiyonunda boş vites için bir tuş varsa atama yap",
+    "paddleForNeutral": "O kulakçık kendi vitesinde kalır: iki kulakçık birlikte zaten boş vitesi seçer. Başka bir tuşa bas ya da Esc"
   },
   "bridge": {
     "takenOver": "Devralındı",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "Bağlı",
     "driving": "{device}, bridge üzerinden kontrol ediliyor.",
-    "waiting": "Bağlandı, direksiyon bekleniyor."
+    "waiting": "Bağlandı, direksiyon bekleniyor.",
+    "busy": "Direksiyon meşgul",
+    "busyLine": "Direksiyonun force feedback’ini başka bir program tutuyor: başka bir sim, direksiyonun kendi yazılımı ya da {path} kullanan bir tarayıcı sekmesi. Onu kapat; Bridge kendiliğinden yeniden dener.",
+    "opening": "Direksiyon açılıyor.",
+    "noWheel": "Bridge force feedback’li bir direksiyon bulamadı. Açık ve takılı olduğunu kontrol et.",
+    "refused": "Direksiyon Bridge’in gönderdiği kuvveti reddetti. Nedenini Bridge’in günlüğü söyler.",
+    "lost": "Direksiyon kayboldu: çıkarıldı ya da başka bir program aldı. Bridge kendiliğinden yeniden dener.",
+    "telemetryOnly": "Bu Bridge yalnızca telemetri aktarıyor, bu yüzden direksiyona kuvvet gitmiyor. Windows’ta <cmd>{flag}</cmd> olmadan başlat.",
+    "stopped": "Bridge direksiyonu sürmeyi bıraktı: {reason}",
+    "drivingApp": "{device} masaüstü uygulaması üzerinden sürülüyor.",
+    "appOff": "Masaüstü uygulaması Bridge’i kendisi çalıştırıyor ama yanıt vermiyor. Uygulamayı kapatıp yeniden aç.",
+    "desktopApp": "Ya da Windows için <link>masaüstü uygulamasını</link> kullan: Bridge’i kendisi çalıştırır, Node.js ve terminal gerekmez.",
+    "stepsShow": "Bridge nasıl başlatılır",
+    "stepsHide": "Adımları gizle",
+    "stepNode": "Node.js’i (LTS sürümünü) <link>nodejs.org</link> adresinden kur.",
+    "stepProject": "<link>Projeyi ZIP olarak</link> indir ve aç.",
+    "stepTerminal": "Açtığın klasörde, package.json dosyasını içerende bir terminal aç: içinde boş bir yere sağ tıkla ve Terminalde aç’ı seç.",
+    "stepRun": "Orada bu satırları çalıştır ve sürdüğün sürece pencereyi açık tut:",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Komut İstemi",
+    "shellUnix": "macOS ve Linux"
   },
   "ffbBrowser": {
     "state": "Force feedback yok",

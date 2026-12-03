@@ -9,7 +9,8 @@
     "fastest": "(nhanh nhất)",
     "tryAgain": "Thử lại",
     "myPlace": "Bạn đang ở P{rank} trên {total}",
-    "viewProfile": "Xem hồ sơ của {name}"
+    "viewProfile": "Xem hồ sơ của {name}",
+    "placesBetween": "Các vị trí bị lược bớt"
   },
   "input": {
     "drivenWith": "Lái bằng: {input, select, keyboard {Bàn phím} controller {Tay cầm} wheel {Vô lăng} other {Màn hình cảm ứng}}"
@@ -175,5 +176,10 @@
     "colReport": "Báo cáo",
     "safety": "Đánh giá an toàn {grade} · {rating} trên 100, qua {count, plural, other {# cuộc đua}}",
     "safetyTitle": "Tăng khi lái sạch, đặc biệt lúc chạy sát các xe khác; giảm khi va chạm hoặc bị ban điều hành xử phạt"
+  },
+  "kinds": {
+    "lapTimes": "Mọi vòng đã gửi trên đường đua này, với bất kỳ xe và thiết lập xe nào. Vòng nhanh nhất của bạn được giữ trên bảng.",
+    "timeTrials": "Đường đua và xe cố định, cùng một luật cho mọi người: mỗi tuần một thử thách mới, cùng bảng Middle Gear luôn được giữ lại. Những người nhanh nhất tuần nhận huy chương.",
+    "hallOfFame": "Ai đang giữ vòng nhanh nhất trên mỗi bảng đông người đua, và huy chương của mọi tuần Đua tính giờ đã kết thúc."
   }
 }

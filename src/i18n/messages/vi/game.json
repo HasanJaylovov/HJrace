@@ -32,6 +32,7 @@
     "dawn": "Bình minh",
     "morning": "Buổi sáng",
     "noon": "Buổi trưa",
+    "midday": "Đầu giờ chiều",
     "afternoon": "Buổi chiều",
     "goldenHour": "Giờ vàng",
     "dusk": "Hoàng hôn",
@@ -167,7 +168,16 @@
       "distanceVsLength": "Quãng đường đã chạy không khớp với chiều dài vòng đua",
       "gainsTooFast": "Xe tăng tốc nhanh hơn mức nó có thể",
       "banned": "Tay đua này không thể đăng lên bảng xếp hạng trực tuyến",
-      "impliedSpeed": "Các vị trí đã ghi cho thấy tốc độ trên 420 km/h"
+      "impliedSpeed": "Các vị trí đã ghi cho thấy tốc độ trên 420 km/h",
+      "nameTakenApp": "Tên này đã có người dùng. Nếu đó là tên của bạn trên librecorsa.org, hãy lưu khóa tay đua ở đó rồi tải vào đây trong Thành tích, hoặc đăng nhập vào tài khoản đang giữ khóa. Hoặc đua với tên khác",
+      "serverProblem": "Bảng xếp hạng vòng gặp sự cố. Hãy thử lại sau giây lát",
+      "tooManyRequests": "Quá nhiều yêu cầu, hãy thử lại sau",
+      "originRefused": "Các bảng xếp hạng trực tuyến không nhận vòng từ bản sao game này. Hãy chơi trên librecorsa.org hoặc cập nhật ứng dụng",
+      "notFaster": "Không nhanh hơn vòng tốt nhất của bạn",
+      "refused": "Bảng xếp hạng trực tuyến đã từ chối vòng này",
+      "trialLimits": "Vòng này đã vượt giới hạn đường đua",
+      "trialWall": "Vòng này đã bị hủy vì va vào tường",
+      "trialAutopilot": "Chế độ tự lái đã lái một phần vòng này"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "MOD",
     "mod": "Mod đã cài",
     "modDetail": "Từ gói mod bạn đã cài, dùng một trong các mô hình xe của trò chơi. LibreCorsa chưa kiểm tra gói này và thành tích vòng sẽ không xuất hiện trên bảng xếp hạng trực tuyến."
+  },
+  "circuitRegion": {
+    "africa": "Châu Phi",
+    "americas": "Châu Mỹ",
+    "asia": "Châu Á",
+    "europe": "Châu Âu",
+    "middleEast": "Trung Đông",
+    "oceania": "Châu Đại Dương",
+    "other": "Khác"
   },
   "carClass": {
     "f1": "Xe công thức bánh hở",
@@ -951,7 +970,10 @@
     "fixedWeekly": "Cố định cho thử thách tuần",
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
-    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi"
+    "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
+    "saveAllSaved": "Đã lưu. Tệp có chứa khóa tay đua của bạn: bất kỳ ai có tệp đều có thể gửi thành tích dưới tên bạn.",
+    "saveAllBlocked": "Trình duyệt này chặn việc lưu tệp",
+    "trialEndedForRace": "Đua tính giờ đã kết thúc: thiết lập xe và nhiên liệu của riêng bạn đã trở lại xe cho chế độ chơi mạng"
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "Không tải được đường đua",
     "firstLoadFailed": "Bạn hãy kiểm tra kết nối internet rồi thử lại.",
     "retry": "Thử lại"
+  },
+  "browserSupport": {
+    "title": "Trình duyệt này không chạy được LibreCorsa",
+    "missing": "Trình duyệt thiếu những gì game cần để khởi động:",
+    "webgl2": "WebGL 2, cho đồ họa 3D",
+    "wasm": "WebAssembly, dùng để giải nén xe và đường đua",
+    "tryBrowser": "Chrome, Edge, Firefox hoặc Safari bản mới đều có cả hai.",
+    "edgeWasm": "Trong Microsoft Edge, tính năng bảo mật nâng cao tắt WebAssembly trên những trang nó không biết: hãy thêm librecorsa.org vào danh sách ngoại lệ trong cài đặt quyền riêng tư của Edge, rồi tải lại.",
+    "reload": "Tải lại",
+    "worker": "Trình duyệt này không chạy được vật lý ở chế độ nền, nên game có thể chạy chậm hơn.",
+    "audio": "Trình duyệt này không có Web Audio, nên game chạy không có âm thanh.",
+    "storage": "Trình duyệt này không cho game lưu dữ liệu, nên cài đặt và các vòng của bạn chỉ còn đến khi bạn đóng trang.",
+    "gamepad": "Trình duyệt này không nhận tay cầm: hãy lái bằng bàn phím, chuột hoặc cảm ứng.",
+    "xboxController": "Trên Xbox, Edge có thể dùng tay cầm làm con trỏ. Nếu xe không phản hồi, hãy chuyển tay cầm trong Edge sang chế độ điều khiển game.",
+    "xboxGraphics": "Đồ họa đã đặt ở Trung bình với Chất lượng tự động trên Xbox, nơi Edge có ít bộ nhớ hơn. Bạn có thể đổi lại trong Cài đặt."
   },
   "source": {
     "sourceOf": "Nguồn của {title}",

@@ -152,6 +152,8 @@
     "label": "Xe",
     "searchPlaceholder": "Xe, hạng xe, năm sản xuất",
     "lobbyLockedTo": "Sảnh chờ khóa theo {rule}",
+    "locked": "Đã khóa",
+    "leaveRaceForCar": "Cuộc đua theo lịch của bạn dùng {car}. Hãy rời cuộc đua để lái xe khác",
     "lobbyRestrictedBanner": "Sảnh chờ giới hạn ở {rule}",
     "show": "Hiển thị",
     "showAll": "Tất cả xe",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Mô hình của <link>{author}</link>, lốp của <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Vật lý của <link>{author}</link>",
     "creditPhysicsTyres": "Vật lý của <link>{author}</link>, lốp của <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Được đưa vào với sự cho phép của {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, lốp của <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Âm thanh động cơ: {work} của {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Bố cục",
     "pointToPoint": "Lượt tính giờ điểm-đến-điểm. Chỉ chơi đơn.",
     "circuitBy": "Đường đua của <name>{author}</name>",
+    "includedWithPermission": "Được đưa vào với sự cho phép của {author}",
     "active": "Đường đua hiện tại",
     "loading": "Đang tải {circuit}",
     "load": "Tải đường đua",
@@ -426,7 +430,11 @@
     "promptStep": "Chuyển bước",
     "lightsOut": "Tắt đèn xuất phát",
     "done": "Xong",
-    "next": "Tiếp theo"
+    "next": "Tiếp theo",
+    "fromWebsite": {
+      "body": "Bạn đã lái trên librecorsa.org? Ở đó, hãy mở Cài đặt, rồi Hồ sơ và dữ liệu, rồi Dữ liệu, và chọn Lưu tất cả. Tải tệp đó vào đây để mang theo cài đặt, tiến trình và khóa tay đua của bạn. Đã đăng nhập ở đó? Bạn có thể đăng nhập ở đây sau trong Hồ sơ và dữ liệu, rồi Tài khoản.",
+      "load": "Tải tệp"
+    }
   },
   "gpuLost": {
     "lostTitle": "Trình điều khiển đồ họa ngừng phản hồi",
@@ -564,7 +572,11 @@
     "rulesApplies": "Áp dụng từ lượt xuất phát tiếp theo",
     "pitStops": "Dừng pit",
     "pitStopsNone": "Không",
-    "pitStopsHint": "Mọi xe đều dừng pit để thay lốp mới. Lốp mòn và hư hại vẫn có thể buộc xe phải vào pit"
+    "pitStopsHint": "Mọi xe đều dừng pit để thay lốp mới. Lốp mòn và hư hại vẫn có thể buộc xe phải vào pit",
+    "pickToSetUp": "Chọn số xe để thiết lập một cuộc đua với AI. Cuộc đua bắt đầu khi bạn nhấn Bắt đầu đua",
+    "startWhenReady": "Thiết lập cuộc đua, rồi nhấn Bắt đầu đua. Buổi chạy thử sẽ kết thúc khi đó",
+    "readyToRace": "Đua với AI",
+    "startRace": "Bắt đầu đua"
   },
   "raceSetup": {
     "change": "Đổi",

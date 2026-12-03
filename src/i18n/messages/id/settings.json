@@ -410,7 +410,8 @@
       "off": "Memerlukan Kualitas otomatis aktif"
     },
     "driverBody": {
-      "label": "Tubuh pembalap"
+      "label": "Tubuh pembalap",
+      "hint": "Di tampilan dari dalam mobil. Dari luar, di tayangan ulang, dan di TV Sisi Trek, pembalap selalu terlihat."
     },
     "hudScale": {
       "label": "Ukuran"
@@ -661,6 +662,10 @@
     },
     "screens": {
       "tripleOnly": "Hanya dengan tiga layar"
+    },
+    "showFps": {
+      "label": "Penghitung frame rate",
+      "hint": "Frame per detik di pojok kanan atas saat mengemudi"
     }
   },
   "driving": {
@@ -759,6 +764,7 @@
   "audio": {
     "sound": "Suara",
     "music": "Musik",
+    "musicSource": "Semua musiknya adalah rekaman musik klasik domain publik (CC0 atau karya pemerintah AS), jadi kamu bisa tetap memutarnya saat streaming dan membuat video. Pemeriksaan hak cipta otomatis tetap bisa salah mengira sebuah lagu sebagai rekaman lain dari karya yang sama.",
     "menuTracks": "Lagu menu",
     "raceTracks": "Lagu balapan",
     "resultsTracks": "Lagu hasil dan tayangan ulang",
@@ -825,7 +831,14 @@
       "clearButton": "Hapus",
       "clearTitle": "Hapus data tersimpan?",
       "clearConfirm": "Hapus semuanya",
-      "clearBody": "Menghapus secara permanen semua pengaturan, kunci pembalap, lap, ghost, dan setup dari browser ini, lalu memuat ulang. Perangkat yang sudah masuk dikeluarkan dari akunnya lebih dulu; akun dan simpanan cloud-nya tetap ada."
+      "clearBody": "Menghapus secara permanen semua pengaturan, kunci pembalap, lap, ghost, dan setup dari browser ini, lalu memuat ulang. Perangkat yang sudah masuk dikeluarkan dari akunnya lebih dulu; akun dan simpanan cloud-nya tetap ada.",
+      "identityKeyHintApp": "Menandatangani lap daring. Pernah mengemudi di librecorsa.org? Pilih Simpan semua di bagian Data di sana, lalu muat file-nya di sini dengan Muat",
+      "saveAllLabel": "Pengaturan dan progres",
+      "saveAllHint": "Pengaturan, setup, livery, karier, dan riwayat balapan, beserta kunci pembalapmu, dalam satu file. Muat membukanya di aplikasi desktop atau browser lain",
+      "saveAll": "Simpan semua",
+      "loadAllTitle": "Muat simpanan ini?",
+      "loadAllConfirm": "Muat dan mulai ulang",
+      "loadAllBody": "Mengganti pengaturan, setup, livery, karier, dan riwayat balapan di sini dengan yang ada di file, beserta kunci pembalapnya, lalu memulai ulang game. Lap dan ghost tetap ada."
     }
   },
   "hudPicker": {

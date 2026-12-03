@@ -82,7 +82,8 @@
     "capturing": "Nhấn một nút tay cầm. Esc để hủy; tự dừng sau {seconds} s",
     "hint": "Chọn một ô, rồi nhấn nút bạn muốn. Nhấn đồng thời Lên số và Về số để về số N.",
     "buttonMap": "Sơ đồ nút",
-    "hideMap": "Ẩn sơ đồ"
+    "hideMap": "Ẩn sơ đồ",
+    "gearForNeutral": "{button} vẫn giữ việc chuyển số: lên số và xuống số cùng lúc đã chọn số N. Hãy nhấn nút khác, hoặc Esc"
   },
   "freeLook": {
     "title": "Nhìn quanh"
@@ -266,7 +267,9 @@
       "lmdh": "Nguyên mẫu LMDh",
       "groupA": "Xe touring Group A",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "Nhập đúng con số trong phần mềm của vô lăng, để vô lăng trên màn hình xoay cùng vô lăng của bạn",
+    "rotationExact": "Độ"
   },
   "pedals": {
     "title": "Bàn đạp",
@@ -295,7 +298,13 @@
     "add": "Thêm",
     "capturing": "Nhấn một nút trên thiết bị bất kỳ. Esc để hủy; tự dừng sau {seconds} s",
     "moved": "Đã chuyển nút {button} từ {action}",
-    "movedHat": "Đã chuyển D-pad {dir} từ {action}"
+    "movedHat": "Đã chuyển D-pad {dir} từ {action}",
+    "boundAxis": "Trục {axis} {value}",
+    "boundAxisAria": "{action}: trục {axis} ở {value}. Thay đổi",
+    "unbindAxis": "Gỡ trục {axis} ở {value} khỏi {action}",
+    "movedAxis": "Đã chuyển trục {axis} {value} khỏi {action}",
+    "neutralPaddles": "Kéo cả hai lẫy cùng lúc đã chọn số N. Chỉ gán nút ở đây nếu vô lăng của bạn có nút riêng cho số N",
+    "paddleForNeutral": "Lẫy đó vẫn giữ việc chuyển số: kéo cả hai lẫy cùng lúc đã chọn số N. Hãy nhấn nút khác, hoặc Esc"
   },
   "bridge": {
     "takenOver": "Đã bị chiếm quyền",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "Đã kết nối",
     "driving": "Đang điều khiển {device} qua bridge.",
-    "waiting": "Đã kết nối, đang chờ vô lăng."
+    "waiting": "Đã kết nối, đang chờ vô lăng.",
+    "busy": "Vô lăng đang bận",
+    "busyLine": "Một chương trình khác đang giữ phản hồi lực của vô lăng: một game đua khác, phần mềm của vô lăng, hoặc một thẻ trình duyệt đang dùng {path}. Hãy đóng nó; bridge sẽ tự thử lại.",
+    "opening": "Đang mở vô lăng.",
+    "noWheel": "Bridge không tìm thấy vô lăng có phản hồi lực. Hãy kiểm tra vô lăng đã bật và đã cắm.",
+    "refused": "Vô lăng đã từ chối lực từ bridge. Nhật ký của bridge cho biết lý do.",
+    "lost": "Mất kết nối vô lăng: vô lăng đã bị rút ra, hoặc một chương trình khác đã chiếm. Bridge sẽ tự thử lại.",
+    "telemetryOnly": "Bridge này chỉ chuyển tiếp dữ liệu telemetry, nên vô lăng không nhận được lực. Hãy khởi động nó trên Windows mà không có <cmd>{flag}</cmd>.",
+    "stopped": "Bridge đã ngừng điều khiển vô lăng: {reason}",
+    "drivingApp": "Đang điều khiển {device} qua ứng dụng máy tính.",
+    "appOff": "Ứng dụng máy tính tự chạy bridge, nhưng không phản hồi. Hãy đóng ứng dụng và mở lại.",
+    "desktopApp": "Hoặc dùng <link>ứng dụng máy tính</link> cho Windows: ứng dụng tự chạy bridge, không cần Node.js và không cần cửa sổ dòng lệnh.",
+    "stepsShow": "Cách khởi động bridge",
+    "stepsHide": "Ẩn các bước",
+    "stepNode": "Cài Node.js (bản LTS) từ <link>nodejs.org</link>.",
+    "stepProject": "Tải <link>dự án dạng ZIP</link> về và giải nén.",
+    "stepTerminal": "Mở cửa sổ dòng lệnh trong thư mục đã giải nén, thư mục có package.json: nhấp chuột phải vào chỗ trống trong đó và chọn Mở trong Terminal.",
+    "stepRun": "Chạy các dòng này ở đó và giữ cửa sổ mở trong khi lái:",
+    "shell": "Cửa sổ dòng lệnh",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Command Prompt",
+    "shellUnix": "macOS và Linux"
   },
   "ffbBrowser": {
     "state": "Không có force feedback",

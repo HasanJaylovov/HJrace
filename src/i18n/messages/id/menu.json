@@ -152,6 +152,8 @@
     "label": "Mobil",
     "searchPlaceholder": "Mobil, kelas, tahun",
     "lobbyLockedTo": "Lobi dikunci ke {rule}",
+    "locked": "Terkunci",
+    "leaveRaceForCar": "Balapan terjadwalmu memakai {car}. Keluar dari balapan untuk mengemudikan mobil lain",
     "lobbyRestrictedBanner": "Lobi dibatasi untuk {rule}",
     "show": "Tampilkan",
     "showAll": "Semua mobil",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Model oleh <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Fisika oleh <link>{author}</link>",
     "creditPhysicsTyres": "Fisika oleh <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Disertakan dengan izin dari {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Suara mesin: {work} oleh {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Tata letak",
     "pointToPoint": "Run berwaktu titik-ke-titik. Hanya solo.",
     "circuitBy": "Sirkuit oleh <name>{author}</name>",
+    "includedWithPermission": "Disertakan dengan izin dari {author}",
     "active": "Sirkuit aktif",
     "loading": "Memuat {circuit}",
     "load": "Muat sirkuit",
@@ -426,7 +430,11 @@
     "promptStep": "Langkah",
     "lightsOut": "Lampu padam",
     "done": "Selesai",
-    "next": "Lanjut"
+    "next": "Lanjut",
+    "fromWebsite": {
+      "body": "Pernah mengemudi di librecorsa.org? Di sana, buka Pengaturan, lalu Profil dan data, lalu Data, dan pilih Simpan semua. Muat file itu di sini untuk membawa pengaturan, progres, dan kunci pembalapmu. Masuk akun di sana? Kamu bisa masuk di sini nanti lewat Profil dan data, lalu Akun.",
+      "load": "Muat file"
+    }
   },
   "gpuLost": {
     "lostTitle": "Driver grafismu berhenti merespons",
@@ -564,7 +572,11 @@
     "rulesApplies": "Berlaku mulai start berikutnya",
     "pitStops": "Pit stop",
     "pitStopsNone": "Tidak ada",
-    "pitStopsHint": "Semua mobil berhenti untuk ganti ban baru. Ban aus dan kerusakan tetap bisa memaksa mobil masuk pit"
+    "pitStopsHint": "Semua mobil berhenti untuk ganti ban baru. Ban aus dan kerusakan tetap bisa memaksa mobil masuk pit",
+    "pickToSetUp": "Pilih jumlah lawan untuk menyiapkan Balapan AI. Balapan dimulai saat kamu menekan Mulai balapan",
+    "startWhenReady": "Siapkan balapan, lalu tekan Mulai balapan. Sesi latihan berakhir saat itu",
+    "readyToRace": "Balapan AI",
+    "startRace": "Mulai balapan"
   },
   "raceSetup": {
     "change": "Ubah",
