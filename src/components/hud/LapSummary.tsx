@@ -1,7 +1,7 @@
 "use client";
 
 import { getActivePointToPoint } from "@/lib/track-data";
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "use-intl/react";
 import { useUiZoom } from "@/lib/ui-zoom";
@@ -26,6 +26,7 @@ import { SkinBanner, SkinButton, skinCss, SkinPanel, skinRootClass, SkinTag, typ
 import { useHudMode } from "./hud-mode";
 import { claimSignInHint } from "@/lib/account/sign-in-hint";
 import { useUiPortalRoot } from "@/lib/display/ui-frame";
+import { usePhoneLayout } from "./styles/PhoneHud";
 
 const EMPTY = "-";
 const MINUS = "−";
@@ -114,6 +115,76 @@ function useLiftOverHud(boxRef: React.RefObject<HTMLDivElement | null>): number 
   return lift;
 }
 
+/** Room between the Phone HUD's timing pod and the lap chip under it (px) */
+const CHIP_GAP = 6;
+/** The chip's height as the touch controls are checked against it before it is drawn (px) */
+const CHIP_H = 48;
+
+/** Where the lap chip goes: right under the Phone HUD's timing pod and as wide as it (window px) */
+interface ChipSlot {
+  top: number;
+  right: number;
+  width: number;
+  /**
+   * A touch control sits where the chip or a note under it is: they are only shown there, a tap goes through to the
+   * control
+   */
+  overControl: boolean;
+}
+
+/**
+ * The lap chip's place now: null on a phone stood up; undefined while the Phone HUD's timing pod isn't drawn (the HUD
+ * hidden under the pause menu), where the last place holds, so the toast never jumps to the middle and back
+ */
+function measureChipSlot(): ChipSlot | null | undefined {
+  if (window.innerWidth <= window.innerHeight) return null;
+  const pod = document.querySelector<HTMLElement>("[data-phone-timing]")?.getBoundingClientRect();
+  if (!pod || pod.width === 0 || pod.height === 0) return undefined;
+  const top = Math.round(pod.bottom + CHIP_GAP);
+  // The chip as drawn, with any note under it (wider than the pod, taller); before it is drawn, a chip's worth
+  const drawn = document.querySelector<HTMLElement>("[data-lap-chip]")?.getBoundingClientRect();
+  const box = drawn && drawn.height > 0 ? drawn : { left: pod.left, right: pod.right, bottom: top + CHIP_H };
+  const overControl = Array.from(document.querySelectorAll<HTMLElement>("[data-touch-controls] .pointer-events-auto")).some((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > top;
+  });
+  return { top, right: Math.round(window.innerWidth - pod.right), width: Math.round(pod.width), overControl };
+}
+
+/**
+ * On a phone held sideways the toast shrinks into a chip under the Phone HUD's timing pod, off the road ahead
+ * (#334): its place, re-checked while it is up as the HUD's size or the touch layout may change. Null on a tablet, a
+ * phone stood up and wherever the pod isn't drawn: there the toast sits where it always did. Measured before the first
+ * paint, so a lap never flashes up in the middle of the screen first.
+ */
+function useChipSlot(): ChipSlot | null {
+  const phone = usePhoneLayout();
+  const [slot, setSlot] = useState<ChipSlot | null>(null);
+  useLayoutEffect(() => {
+    if (!phone) {
+      setSlot(null);
+      return;
+    }
+    const measure = () => {
+      const next = measureChipSlot();
+      setSlot((prev) =>
+        next === undefined ||
+        (prev && next && prev.top === next.top && prev.right === next.right && prev.width === next.width && prev.overControl === next.overControl)
+          ? prev
+          : next
+      );
+    };
+    measure();
+    const id = window.setInterval(measure, 400);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("resize", measure);
+    };
+  }, [phone]);
+  return slot;
+}
+
 /** How long the collapsed toast stays up before it clears itself */
 const TOAST_MS = 6_000;
 
@@ -175,6 +246,9 @@ export const LapSummary: React.FC<LapSummaryProps> = (props) => {
 
   const boxRef = useRef<HTMLDivElement>(null);
   const lift = useLiftOverHud(boxRef);
+  // The open card still opens in the middle: the player asked for it
+  const slot = useChipSlot();
+  const chip = slot !== null && !expanded ? slot : null;
   // The box is zoomed on big screens; the lift is in window pixels
   const zoom = useUiZoom();
   // Pinned to the bottom right: on three screens, the centre one's
@@ -185,12 +259,20 @@ export const LapSummary: React.FC<LapSummaryProps> = (props) => {
     <div
       key={s.lapNumber}
       ref={boxRef}
+      data-lap-chip={chip ? "" : undefined}
       inert={hidden}
-      className={`lc-ui-zoom lc-panel-in pointer-events-auto fixed right-[calc(env(safe-area-inset-right,0px)+0.75rem)] bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] z-(--z-lc-toast) w-[min(440px,calc(100cqw-1.5rem))] sm:right-[calc(env(safe-area-inset-right,0px)+1rem)] pointer-coarse:top-[calc(env(safe-area-inset-top,0px)+104px)] pointer-coarse:portrait:top-[calc(env(safe-area-inset-top,0px)+216px)] pointer-coarse:end-auto pointer-coarse:bottom-auto pointer-coarse:left-1/2 pointer-coarse:w-[min(400px,calc(100cqw-1.5rem))] pointer-coarse:-translate-x-1/2 ${hidden ? "invisible" : ""} ${skinRootClass(skin) ?? ""}`}
+      className={`lc-ui-zoom lc-panel-in fixed z-(--z-lc-toast) ${
+        chip
+          ? `pointer-events-none flex w-fit max-w-[min(300px,calc(100cqw-1.5rem))] flex-col items-end`
+          : "pointer-events-auto right-[calc(env(safe-area-inset-right,0px)+0.75rem)] bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] w-[min(440px,calc(100cqw-1.5rem))] sm:right-[calc(env(safe-area-inset-right,0px)+1rem)] pointer-coarse:top-[calc(env(safe-area-inset-top,0px)+104px)] pointer-coarse:portrait:top-[calc(env(safe-area-inset-top,0px)+216px)] pointer-coarse:end-auto pointer-coarse:bottom-auto pointer-coarse:left-1/2 pointer-coarse:w-[min(400px,calc(100cqw-1.5rem))] pointer-coarse:-translate-x-1/2"
+      } ${hidden ? "invisible" : ""} ${skinRootClass(skin) ?? ""}`}
       style={
-        lift === null
-          ? undefined
-          : ({ bottom: lift / zoom, "--lc-room": `calc((100dvh - ${lift + 16}px) / ${zoom})` } as React.CSSProperties)
+        chip
+          ? // The pod's own corner, measured: the HUD keeps to the right in every language
+            { top: chip.top / zoom, right: chip.right / zoom }
+          : lift === null
+            ? undefined
+            : ({ bottom: lift / zoom, "--lc-room": `calc((100dvh - ${lift + 16}px) / ${zoom})` } as React.CSSProperties)
       }
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => {
@@ -202,6 +284,14 @@ export const LapSummary: React.FC<LapSummaryProps> = (props) => {
     >
       {expanded ? (
         <LapCard {...props} signInHint={signInHint} onCollapse={() => setExpanded(false)} />
+      ) : chip ? (
+        <>
+          <LapChip summary={s} width={chip.width / zoom} tappable={!chip.overControl} onOpen={() => setExpanded(true)} />
+          {submitState === "waiting" && props.submitError ? <ToastNote text={props.submitError} end /> : null}
+          {signInHint && props.onSignIn ? (
+            <SignInNote place="toast" end tappable={!chip.overControl} onSignIn={props.onSignIn} />
+          ) : null}
+        </>
       ) : (
         <>
           <LapToast summary={s} onOpen={() => setExpanded(true)} onClose={onClose} />
@@ -377,18 +467,81 @@ const LapToast: React.FC<{ summary: LapSummaryData; onOpen: () => void; onClose:
 };
 
 /**
+ * The toast on a phone held sideways (#334): a chip under the Phone HUD's timing pod and as wide as it, on the pod's
+ * glass, with the lap time, its status and the three sector colours. It clears itself as the toast does; a tap opens
+ * the full card (`tappable` false: a touch control sits under it, which keeps the tap).
+ */
+const LapChip: React.FC<{ summary: LapSummaryData; width: number; tappable: boolean; onOpen: () => void }> = ({
+  summary: s,
+  width,
+  tappable,
+  onOpen,
+}) => {
+  const tx = useTranslations("hud.lapSummary");
+  const kind = lapKind();
+  const words = useMemo(
+    () => ({ open: tx("open", { kind, lap: s.lapNumber }), invalid: tx("invalid"), pb: tx("pb") }),
+    [tx, kind, s.lapNumber]
+  );
+  const status = !s.valid ? (
+    <Badge tone="bad" size="sm">
+      {words.invalid}
+    </Badge>
+  ) : s.isPersonalBest ? (
+    <Badge tone={PB_TONE} size="sm">
+      {words.pb}
+    </Badge>
+  ) : s.deltaToBestMs === null ? null : (
+    <DeltaBadge seconds={s.deltaToBestMs / 1000} size="sm" />
+  );
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={words.open}
+      tabIndex={tappable ? undefined : -1}
+      className={`flex min-h-11 flex-col justify-center gap-1.5 rounded-lc-row border border-white/7 bg-lc-void/62 px-2.5 py-1.5 text-start text-lc-chalk shadow-lc-pop ${
+        tappable ? "pointer-events-auto cursor-pointer active:scale-[0.98]" : "pointer-events-none"
+      }`}
+      style={{ width }}
+    >
+      <span className="flex items-center justify-between gap-1.5">
+        <span className={`lc-data text-[15px] leading-none ${s.valid ? "" : "text-lc-loss"}`}>{formatLapTime(s.lapTimeMs)}</span>
+        {status}
+      </span>
+      {/* Shape as well as colour, as in the toast: a best sector is a solid bar, a slower one an outline */}
+      <span className="flex gap-0.5" aria-hidden>
+        {s.sectorTimesMs.map((t, idx) => {
+          const m = sectorMark(t, s.bestSectorTimesMs[idx]);
+          return (
+            <span
+              key={idx}
+              className="h-1 flex-1 rounded-full"
+              style={m.mark === "slower" ? { boxShadow: `inset 0 0 0 1px ${m.color}` } : { backgroundColor: m.color }}
+            />
+          );
+        })}
+      </span>
+    </button>
+  );
+};
+
+/**
  * Under the toast, in the toast's glass: the lap couldn't reach the online board and goes up once it can. Said here as
  * well as in the card, which is seldom opened
  */
-const ToastNote: React.FC<{ text: string }> = ({ text }) => {
+const ToastNote: React.FC<{ text: string; end?: boolean }> = ({ text, end = false }) => {
   const skin = useHudSkin();
+  // Under the chip it keeps to the chip's side and takes no taps (it has nothing to press, and a touch control may sit
+  // under it); under the toast it is centred on a touch screen, as the toast is
+  const centre = end ? "" : "pointer-coarse:mx-auto";
   if (skin !== null) {
     return (
       <SkinBanner
         role="status"
         tone="caution"
         cut="sm"
-        className="mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 px-3 py-1 text-[12px] leading-snug font-medium pointer-coarse:mx-auto"
+        className={`mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 px-3 py-1 text-[12px] leading-snug font-medium ${centre}`}
       >
         <Icon name="offline" size="xs" className="shrink-0" />
         {text}
@@ -398,7 +551,7 @@ const ToastNote: React.FC<{ text: string }> = ({ text }) => {
   return (
     <p
       role="status"
-      className="mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 rounded-lc-row border border-white/10 bg-lc-void/84 px-3 py-1 text-[12px] leading-snug font-medium text-lc-amber shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none pointer-coarse:mx-auto"
+      className={`mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 rounded-lc-row border border-white/10 bg-lc-void/84 px-3 py-1 text-[12px] leading-snug font-medium text-lc-amber shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${centre}`}
     >
       <Icon name="offline" size="xs" className="shrink-0" />
       {text}
@@ -410,8 +563,16 @@ const ToastNote: React.FC<{ text: string }> = ({ text }) => {
  * The one-time note that an account keeps best laps and driver names on every device, with a way to sign in: under
  * the toast (it clears itself like the toast) or as a line at the foot of the card
  */
-const SignInNote: React.FC<{ place: "toast" | "card"; onSignIn: () => void }> = ({ place, onSignIn }) => {
+const SignInNote: React.FC<{ place: "toast" | "card"; end?: boolean; tappable?: boolean; onSignIn: () => void }> = ({
+  place,
+  end = false,
+  tappable = true,
+  onSignIn,
+}) => {
   const skin = useHudSkin();
+  // As ToastNote: under the chip it keeps to the chip's side, and its button takes taps unless a touch control sits
+  // under the note
+  const centre = end ? (tappable ? "pointer-events-auto" : "") : "pointer-coarse:mx-auto";
   const tx = useTranslations("hud.lapSummary");
   // Drawn under the HUD, which re-renders every frame: the words are read once per language
   const words = useMemo(() => ({ hint: tx("signInHint"), signIn: tx("signIn") }), [tx]);
@@ -425,7 +586,7 @@ const SignInNote: React.FC<{ place: "toast" | "card"; onSignIn: () => void }> = 
       </SkinButton>
     );
     return place === "toast" ? (
-      <SkinBanner role="status" cut="sm" className={`mt-1.5 ms-auto w-fit max-w-full py-1 ps-3 pe-1.5 font-medium pointer-coarse:mx-auto ${row}`}>
+      <SkinBanner role="status" cut="sm" className={`mt-1.5 ms-auto w-fit max-w-full py-1 ps-3 pe-1.5 font-medium ${centre} ${row}`}>
         <Icon name="profile" size="xs" className="shrink-0" />
         {text}
         {button}
@@ -445,7 +606,7 @@ const SignInNote: React.FC<{ place: "toast" | "card"; onSignIn: () => void }> = 
   return place === "toast" ? (
     <p
       role="status"
-      className={`mt-1.5 ms-auto w-fit max-w-full rounded-lc-row border border-white/10 bg-lc-void/84 py-1 ps-3 pe-1.5 font-medium text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none pointer-coarse:mx-auto ${row}`}
+      className={`mt-1.5 ms-auto w-fit max-w-full rounded-lc-row border border-white/10 bg-lc-void/84 py-1 ps-3 pe-1.5 font-medium text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${centre} ${row}`}
     >
       <Icon name="profile" size="xs" className="shrink-0" />
       {text}

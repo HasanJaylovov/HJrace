@@ -38,6 +38,9 @@ import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
 import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
+import { LapSummary } from "@/components/hud/LapSummary";
+import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
+import type { LapSummaryData } from "@/lib/sim/lap-types";
 import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
 import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
 import { parseTouchParts, type TouchLayoutParts, type TouchParts } from "@/lib/settings/touch-parts";
@@ -90,6 +93,32 @@ interface HarnessQuery {
    * autoOff|notFaster`, `trial=none` without one), and its tuner held as on a fixed-setup week; null: none
    */
   trial: TrialUploadState["state"] | "none" | null;
+  /** The post-lap toast for a lap that is this (`lap=delta|pb|invalid|waiting`; null: none) */
+  lap: "delta" | "pb" | "invalid" | "waiting" | null;
+  /** Race control's banner calling the lap deleted for track limits (`limits=1`) */
+  limits: boolean;
+}
+
+const LAP_KINDS = ["delta", "pb", "invalid", "waiting"] as const;
+
+/** The lap the toast shows for `lap=` */
+function harnessLap(kind: NonNullable<HarnessQuery["lap"]>): LapSummaryData {
+  return {
+    lapNumber: 4,
+    lapTimeMs: 78_088,
+    valid: kind !== "invalid",
+    autopilot: false,
+    deltaToBestMs: kind === "pb" ? -412 : 1_824,
+    isPersonalBest: kind === "pb",
+    sectorTimesMs: [24_310, 27_902, 25_876],
+    bestSectorTimesMs: [24_402, 27_512, 25_876],
+    theoreticalBestMs: 77_790,
+    topSpeedKmh: 296,
+    avgSpeedKmh: 161,
+    fullThrottlePct: 58,
+    brakingPct: 14,
+    corners: [],
+  };
 }
 
 /** The time trial panel's upload line for `trial=` */
@@ -216,6 +245,8 @@ function readQuery(): HarnessQuery {
     trace: q.get("trace") === "1",
     touch: readTouch(q),
     trial: q.get("trial") === "none" || (q.get("trial") ?? "") in TRIAL_UPLOADS ? (q.get("trial") as HarnessQuery["trial"]) : null,
+    lap: (LAP_KINDS as readonly string[]).includes(q.get("lap") ?? "") ? (q.get("lap") as HarnessQuery["lap"]) : null,
+    limits: q.get("limits") === "1",
   };
 }
 
@@ -230,7 +261,9 @@ function readQuery(): HarnessQuery {
  * on that grid with the launch tip (`scenario=grid`).
  * `size=0.75..1.5` is the HUD size, `parts=shrunk|grown|moved|<json>` the layout editor's moved and resized parts, and
  * `edit=1` puts the layout editor over it. `trial=uploaded|sending|notEligible|failed|autoOff|notFaster|none` draws a
- * weekly challenge's time trial panel with that upload line, and the MFD's tuner held as on a fixed-setup week. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
+ * weekly challenge's time trial panel with that upload line, and the MFD's tuner held as on a fixed-setup week.
+ * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
+ * `limits=1` race control's banner calling the lap deleted. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
 export function HudHarness() {
@@ -288,6 +321,12 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const phone =
     query.style === "phone" ||
     (isHudPreset(query.style) ? showsPhoneHud(query.style, { phone: phoneSized, touchControls: Boolean(query.touch) }) : phoneSized);
+  // As F1TelemetryHud does: the notices under the Phone HUD drop their blur and take its glass
+  useEffect(() => {
+    if (!phone) return;
+    document.documentElement.setAttribute("data-phone-hud", "");
+    return () => document.documentElement.removeAttribute("data-phone-hud");
+  }, [phone]);
   const style = phone ? STYLES.phone : STYLES[query.style];
   const Style = style.component;
   const skin = isHudPreset(query.style) ? thirdPartySkinOf(query.style, phone) : null;
@@ -353,6 +392,16 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             {query.scenario === "grid" ? <StartLights race={t.race} /> : null}
             {startCue.clock && t.startNotice ? <StartClock notice={t.startNotice} /> : null}
             <FinalLapNotice race={t.race} hold />
+            {query.limits ? (
+              <RaceControlBanner
+                status={{
+                  ...t.trackLimits!,
+                  message: { kind: "lap_invalid", text: "Track limits · lap deleted", detail: "Turn 4", atMs: 0 },
+                }}
+                offTrack={false}
+                race={Boolean(t.race)}
+              />
+            ) : null}
             {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={t.startNotice?.penalties !== false} /> : null}
           </div>
         </div>
@@ -378,6 +427,14 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           parts={touchParts}
           editing={query.edit}
           car={touchCar(query.touch)}
+        />
+      ) : null}
+      {query.lap ? (
+        <LapSummary
+          summary={harnessLap(query.lap)}
+          onClose={() => {}}
+          submitState={query.lap === "waiting" ? "waiting" : "sent"}
+          submitError={query.lap === "waiting" ? "The board couldn't be reached. This lap goes up as soon as it can." : null}
         />
       ) : null}
       {query.edit ? (

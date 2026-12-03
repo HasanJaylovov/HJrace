@@ -13,6 +13,7 @@ import {
   tiltSteerValue,
   touchInput,
 } from "@/lib/input/touch-input";
+import { blockLongPressMenu } from "@/lib/input/touch-context-menu";
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
 import {
   TOUCH_CHROME,
@@ -1191,6 +1192,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   // Where everything goes (touch-layout.ts): today's sizes for this screen, scaled and moved by the player's settings
   // as far as the room allows, reserving the widest button rows this car can show so none appearing moves anything
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // A long press opens no browser menu over a held control while driving (#324); under the pause menu and Settings,
+  // where the controls stay mounted, a long press selects and copies as usual
+  useEffect(() => (suspended ? undefined : blockLongPressMenu(window)), [suspended]);
   const screen = useTouchFrame(rootRef);
   const m = useMemo(() => touchMetrics(screen.width, screen.height), [screen.width, screen.height]);
   const hasErs = car.hasErs;
@@ -1395,7 +1399,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     <div
       ref={rootRef}
       data-touch-controls=""
-      className="lc-safe-frame pointer-events-none fixed z-30 touch-none select-none"
+      className="lc-safe-frame pointer-events-none fixed z-30 touch-none select-none [-webkit-touch-callout:none]"
       style={{ "--lc-touch-button": `${m.button}px` } as React.CSSProperties}
     >
       {/* Top-left: pause, camera and (tilt steering) recentre — max 3 buttons (164 px) so it stays clear of PhoneHud */}
