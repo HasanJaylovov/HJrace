@@ -55,12 +55,18 @@
       "label": "Auto wechseln: {car}",
       "more": "Auto wechseln"
     },
+    "includedWithPermission": "Mit Erlaubnis von {author} enthalten",
     "press": {
       "title": "Presse & Medien",
       "label": "Presse & Medien: {count, plural, other {{n} Artikel und Videos}} und das Pressekit",
       "count": "{count, plural, other {{n} Artikel & Videos}}",
       "onPlatform": "{outlet} auf {platform}",
       "more": "Berichte und Pressekit"
+    },
+    "careerTile": {
+      "title": "Karriere",
+      "hint": "Vom Clubsport bis zum Grand Prix",
+      "label": "Karriere: öffnet das Spiel im Karrieremodus, vom Clubsport bis zum Grand Prix"
     },
     "donateTile": {
       "title": "Spenden",
@@ -121,7 +127,7 @@
       "addMod": "Deine Mod hinzufügen",
       "addModText": "Du hast eine Auto- oder Streckenmod gebaut und möchtest sie in LibreCorsa sehen? Schreib mir eine E-Mail an <mail>{email}</mail> mit einem Link dazu. Jeder Modder wird im Spiel namentlich genannt.",
       "modders": "Die Modder",
-      "moddersText": "Die Strecken und Autos sind ihr Werk und werden mit ihrer Erlaubnis verwendet. Wenn dir eines gefällt, kannst du dich direkt beim Macher bedanken.",
+      "moddersText": "Die Strecken und Autos sind ihr Werk, enthalten mit ihrer Erlaubnis oder unter der Lizenz, unter der sie sie veröffentlicht haben. Wenn dir eines gefällt, kannst du dich direkt beim Macher bedanken.",
       "contributors": "Code-Mitwirkende",
       "contributorsText": "Ihr Code steckt im Spiel. Danke!",
       "links": {

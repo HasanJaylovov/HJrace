@@ -22,7 +22,18 @@
     "recordBest": "Vous : {starts, plural, one {{starts} course} other {{starts} courses}} · {wins, plural, one {{wins} victoire} other {{wins} victoires}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · meilleur : P{best}",
     "nextRaces": "Prochaines courses",
     "raceCar": "{car} · {laps, plural, one {# tour} other {# tours}}",
-    "weekly": "Défi hebdo"
+    "weekly": "Défi hebdo",
+    "seatsTaken": "<b>{count} / {seats}</b> places prises",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} places prises",
+    "splitOpen": "{full, plural, one {Split 1 complet} other {Splits 1 à # complets}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Règles de course",
+    "aids": "{assists, select, pro {TC et ABS désactivés} assisted {TC et ABS au maximum} other {TC et ABS activés}}",
+    "realism": "{realism, select, casual {Réalisme décontracté} full {Réalisme complet} other {Réalisme standard}}",
+    "ownSetup": "Vos propres réglages",
+    "fixedSetup": "Réglages imposés",
+    "dry": "Piste sèche"
   },
   "seatPanel": {
     "dialog": "Siège et caméra, {car}",
@@ -398,6 +409,11 @@
     "pending": {
       "title": "Recommencez pour appliquer vos changements",
       "body": "Les réglages de course modifiés s'appliquent au prochain départ. Reprendre laisse la course telle quelle."
+    },
+    "madeBy": {
+      "circuit": "Circuit par <name>{author}</name>",
+      "model": "Modèle par <name>{author}</name>",
+      "physics": "Physique par <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1317,123 +1333,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "Onglets du MFD",
     "open": "Ouvrir le MFD",
+    "close": "Fermer le MFD",
+    "tabs": {
+      "car": "Voiture",
+      "pit": "Stand",
+      "info": "Infos"
+    },
     "sheets": {
       "rel": "Relatif",
       "stnd": "Classement",
       "tyre": "Pneus",
       "energy": "Énergie"
     },
-    "rel": {
-      "label": "Relatif",
-      "noCars": "Aucune voiture sur la piste",
-      "lapsUp": "+{count}T",
-      "lapsDown": "−{count}T",
-      "ahead": "Devant",
-      "behind": "Derrière",
-      "clear": "Libre",
-      "you": "VOUS",
-      "perLap": "Par tour",
-      "onRoad": "Sur la piste",
-      "gap": "Écart",
-      "pit": "Stand",
-      "catching": "Retour sur {code} : {seconds} s/tour",
-      "caught": "{code} revient : {seconds}",
-      "aheadGap": "{code} devant {gap}",
-      "behindGap": "{code} derrière {gap}"
-    },
-    "energy": {
-      "battery": "Batterie",
-      "rechargeLeft": "À recharger",
-      "deployLeft": "À déployer",
-      "ofLimit": "sur {mj}",
-      "perLap": "Par tour",
-      "fuel": "Carburant",
-      "lapsOfFuel": "{laps} tours",
-      "target": "objectif {kg}",
-      "lift": "Lever de pied · économiser {kg} kg",
-      "fuelOk": "Carburant OK",
-      "mode": "Mode",
-      "setOnCar": "à régler dans l’onglet Voiture",
-      "afterLap": "après un tour complet",
-      "atFlag": "≈{pct} % à l’arrivée",
-      "flatAt": "vide ≈ tour {lap}",
-      "lasts": "Tient jusqu’à l’arrivée",
-      "runsFlat": "Vide ≈ tour {lap}",
-      "lowerMode": "Baisser le mode",
-      "lapsOfCharge": "{laps} tours de charge",
-      "fuelPerLap": "Carburant / tour"
-    },
-    "tyre": {
-      "label": "Pneus et freins",
-      "window": "Plage {low}–{high}",
-      "wear": "usure {pct} %/tour",
-      "cold": "Froid",
-      "in": "Idéal",
-      "hot": "Chaud",
-      "tread": "{pct} % de gomme",
-      "brakes": "frein {temp}",
-      "corners": {
-        "fl": "Avant gauche",
-        "fr": "Avant droit",
-        "rl": "Arrière gauche",
-        "rr": "Arrière droit"
-      },
-      "hotCorner": "{corner} {over} trop chaud",
-      "allIn": "Les quatre dans la plage",
-      "atFlag": "{pct} % de gomme à l’arrivée",
-      "treadLeft": "{pct} % de gomme restante"
-    },
-    "stnd": {
-      "label": "Classement",
-      "fastestLap": "Tour le plus rapide",
-      "lead": "Tête",
-      "noLaps": "Pas encore de tours",
-      "lapTimes": "Temps au tour",
-      "best": "Meilleur",
-      "interval": "Interv.",
-      "stops": "{count, plural, =0 {} one {# arrêt} other {# arrêts}}",
-      "fastest": "Meilleur tour",
-      "range": "{from}–{to} sur {total}",
-      "bestLap": "Meilleur {time}",
-      "lapsDone": "{count, plural, one {# tour} other {# tours}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, one {# tour} other {# tours}}"
-    },
-    "pit": {
-      "tyres": "Prochains pneus",
-      "box": "Box ce tour",
-      "on": "Oui",
-      "off": "Non",
-      "boxing": "Rentre",
-      "stopsShort": "{made, plural, =0 {Aucun pit stop} one {# pit stop} other {# pit stops}}",
-      "plan": "Plan",
-      "planName": "Plan {letter}",
-      "custom": "Personnalisé",
-      "plans": "Plans",
-      "stayOut": "Rester en piste",
-      "repair": "Réparation",
-      "withRepair": "+ réparation",
-      "noRepair": "sans réparation",
-      "damage": "{damage} % de dégâts · réparation +{seconds} s",
-      "noDamage": "Aucun dégât à réparer",
-      "stopTime": "Arrêt {seconds} s",
-      "stops": "{made} sur {required} arrêts",
-      "twoCompoundsTag": "2 GOMMES",
-      "twoCompoundsDone": "Règle respectée : deux gommes sèches utilisées",
-      "twoCompoundsNeeded": "Règle monoplace : utiliser deux gommes sèches différentes (levée sous la pluie)"
+    "prompts": {
+      "select": "Choisir",
+      "adjust": "Régler",
+      "sheet": "Page",
+      "scroll": "Défiler",
+      "nextTab": "Onglet suiv.",
+      "holdClose": "Maintenir : fermer",
+      "close": "Fermer"
     },
     "car": {
+      "lessOften": "Moins utilisés",
       "off": "OFF",
-      "chips": {
-        "tcOff": "TC Off",
-        "abs": "ABS {level}",
-        "absOff": "ABS Off",
-        "bias": "RF {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Personnalisé",
       "dials": {
         "tc": {
           "title": "Antipatinage",
@@ -1534,26 +1462,124 @@
         "race": "COURSE",
         "attack": "ATTAQUE"
       },
-      "lessOften": "Moins utilisés",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Off",
+        "abs": "ABS {level}",
+        "absOff": "ABS Off",
+        "bias": "RF {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Prochains pneus",
+      "box": "Box ce tour",
+      "on": "Oui",
+      "off": "Non",
+      "boxing": "Rentre",
+      "stopsShort": "{made, plural, =0 {Aucun pit stop} one {# pit stop} other {# pit stops}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
       "custom": "Personnalisé",
-      "kw": "{kw} kW"
+      "plans": "Plans",
+      "stayOut": "Rester en piste",
+      "repair": "Réparation",
+      "withRepair": "+ réparation",
+      "noRepair": "sans réparation",
+      "damage": "{damage} % de dégâts · réparation +{seconds} s",
+      "noDamage": "Aucun dégât à réparer",
+      "stopTime": "Arrêt {seconds} s",
+      "stops": "{made} sur {required} arrêts",
+      "twoCompoundsTag": "2 GOMMES",
+      "twoCompoundsDone": "Règle respectée : deux gommes sèches utilisées",
+      "twoCompoundsNeeded": "Règle monoplace : utiliser deux gommes sèches différentes (levée sous la pluie)"
     },
-    "tabsLabel": "Onglets du MFD",
-    "close": "Fermer le MFD",
-    "tabs": {
-      "car": "Voiture",
+    "rel": {
+      "label": "Relatif",
+      "noCars": "Aucune voiture sur la piste",
+      "lapsUp": "+{count}T",
+      "lapsDown": "−{count}T",
+      "ahead": "Devant",
+      "behind": "Derrière",
+      "clear": "Libre",
+      "you": "VOUS",
+      "perLap": "Par tour",
+      "onRoad": "Sur la piste",
+      "gap": "Écart",
       "pit": "Stand",
-      "info": "Infos"
+      "catching": "Retour sur {code} : {seconds} s/tour",
+      "caught": "{code} revient : {seconds}",
+      "aheadGap": "{code} devant {gap}",
+      "behindGap": "{code} derrière {gap}"
     },
-    "prompts": {
-      "select": "Choisir",
-      "adjust": "Régler",
-      "sheet": "Page",
-      "scroll": "Défiler",
-      "nextTab": "Onglet suiv.",
-      "holdClose": "Maintenir : fermer",
-      "close": "Fermer"
+    "stnd": {
+      "label": "Classement",
+      "fastestLap": "Tour le plus rapide",
+      "lead": "Tête",
+      "noLaps": "Pas encore de tours",
+      "lapTimes": "Temps au tour",
+      "best": "Meilleur",
+      "interval": "Interv.",
+      "stops": "{count, plural, =0 {} one {# arrêt} other {# arrêts}}",
+      "fastest": "Meilleur tour",
+      "range": "{from}–{to} sur {total}",
+      "bestLap": "Meilleur {time}",
+      "lapsDone": "{count, plural, one {# tour} other {# tours}}"
+    },
+    "tyre": {
+      "label": "Pneus et freins",
+      "window": "Plage {low}–{high}",
+      "wear": "usure {pct} %/tour",
+      "cold": "Froid",
+      "in": "Idéal",
+      "hot": "Chaud",
+      "tread": "{pct} % de gomme",
+      "brakes": "frein {temp}",
+      "corners": {
+        "fl": "Avant gauche",
+        "fr": "Avant droit",
+        "rl": "Arrière gauche",
+        "rr": "Arrière droit"
+      },
+      "hotCorner": "{corner} {over} trop chaud",
+      "allIn": "Les quatre dans la plage",
+      "atFlag": "{pct} % de gomme à l’arrivée",
+      "treadLeft": "{pct} % de gomme restante"
+    },
+    "energy": {
+      "battery": "Batterie",
+      "rechargeLeft": "À recharger",
+      "deployLeft": "À déployer",
+      "ofLimit": "sur {mj}",
+      "perLap": "Par tour",
+      "fuel": "Carburant",
+      "lapsOfFuel": "{laps} tours",
+      "target": "objectif {kg}",
+      "lift": "Lever de pied · économiser {kg} kg",
+      "fuelOk": "Carburant OK",
+      "mode": "Mode",
+      "setOnCar": "à régler dans l’onglet Voiture",
+      "afterLap": "après un tour complet",
+      "atFlag": "≈{pct} % à l’arrivée",
+      "flatAt": "vide ≈ tour {lap}",
+      "lasts": "Tient jusqu’à l’arrivée",
+      "runsFlat": "Vide ≈ tour {lap}",
+      "lowerMode": "Baisser le mode",
+      "lapsOfCharge": "{laps} tours de charge",
+      "fuelPerLap": "Carburant / tour"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# tour} other {# tours}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Fréquence d’images"
+  },
+  "seatPrompt": {
+    "text": "Siège trop haut, trop loin, ou vue trop large ? Maintenez <b>{key}</b> pour déplacer le siège et régler le champ de vision.",
+    "adjust": "Régler le siège",
+    "dismiss": "Pas maintenant"
   }
 }

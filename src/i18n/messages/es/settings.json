@@ -410,7 +410,8 @@
       "off": "Requiere calidad automática activada"
     },
     "driverBody": {
-      "label": "Cuerpo del piloto"
+      "label": "Cuerpo del piloto",
+      "hint": "En las vistas desde dentro del auto. Desde fuera, en las repeticiones y en la TV de pista, el piloto siempre se ve."
     },
     "hudScale": {
       "label": "Tamaño"
@@ -661,6 +662,10 @@
     },
     "screens": {
       "tripleOnly": "Solo con tres pantallas"
+    },
+    "showFps": {
+      "label": "Contador de fotogramas",
+      "hint": "Fotogramas por segundo en la esquina superior derecha mientras conduces"
     }
   },
   "driving": {
@@ -759,6 +764,7 @@
   "audio": {
     "sound": "Sonido",
     "music": "Música",
+    "musicSource": "Toda la música son grabaciones clásicas de dominio público (CC0 u obras del gobierno de EE. UU.), así que puedes dejarla puesta en streams y videos. Los controles automáticos de derechos de autor aún pueden confundir una pieza con otra grabación de la misma obra.",
     "menuTracks": "Temas del menú",
     "raceTracks": "Temas de carrera",
     "resultsTracks": "Temas de resultados y repetición",
@@ -825,7 +831,14 @@
       "clearButton": "Borrar",
       "clearTitle": "¿Borrar los datos guardados?",
       "clearConfirm": "Borrar todo",
-      "clearBody": "Elimina de forma permanente todos los ajustes, la clave de piloto, las vueltas, los fantasmas y los setups de este navegador, y recarga. Un dispositivo con la sesión iniciada cierra primero la sesión de su cuenta; la cuenta y sus datos en la nube se conservan."
+      "clearBody": "Elimina de forma permanente todos los ajustes, la clave de piloto, las vueltas, los fantasmas y los setups de este navegador, y recarga. Un dispositivo con la sesión iniciada cierra primero la sesión de su cuenta; la cuenta y sus datos en la nube se conservan.",
+      "identityKeyHintApp": "Firma las vueltas en línea. ¿Condujiste en librecorsa.org? Elige Guardar todo en Datos allí y luego carga el archivo aquí con Cargar",
+      "saveAllLabel": "Ajustes y progreso",
+      "saveAllHint": "Ajustes, setups, libreas, trayectorias e historial de carreras, con tu clave de piloto, en un solo archivo. Cargar lo abre en la aplicación de escritorio o en otro navegador",
+      "saveAll": "Guardar todo",
+      "loadAllTitle": "¿Cargar este guardado?",
+      "loadAllConfirm": "Cargar y reiniciar",
+      "loadAllBody": "Reemplaza los ajustes, setups, libreas, trayectorias e historial de carreras de aquí por los del archivo, junto con su clave de piloto, y reinicia el juego. Las vueltas y los fantasmas se quedan."
     }
   },
   "hudPicker": {

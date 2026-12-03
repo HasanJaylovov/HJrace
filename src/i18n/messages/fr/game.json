@@ -32,6 +32,7 @@
     "dawn": "Aube",
     "morning": "Matin",
     "noon": "Midi",
+    "midday": "Début d’après-midi",
     "afternoon": "Après-midi",
     "goldenHour": "Heure dorée",
     "dusk": "Crépuscule",
@@ -167,7 +168,16 @@
       "distanceVsLength": "La distance parcourue ne correspond pas à la longueur du tour",
       "gainsTooFast": "La voiture prend de la vitesse plus vite qu'elle ne le peut",
       "banned": "Ce pilote ne peut pas publier dans les classements en ligne",
-      "impliedSpeed": "Les positions indiquent une vitesse supérieure à 420 km/h"
+      "impliedSpeed": "Les positions indiquent une vitesse supérieure à 420 km/h",
+      "nameTakenApp": "Ce nom est déjà pris. Si c’est le vôtre sur librecorsa.org, enregistrez-y votre clé de pilote et chargez-la ici dans Chronos, ou connectez-vous au compte qui la détient. Sinon, courez sous un autre nom",
+      "serverProblem": "Le classement a rencontré un problème. Réessayez dans un instant",
+      "tooManyRequests": "Trop de requêtes, réessayez plus tard",
+      "originRefused": "Les classements en ligne n’acceptent pas les tours de cette copie du jeu. Jouez sur librecorsa.org ou mettez l’application à jour",
+      "notFaster": "Pas plus rapide que votre meilleur tour",
+      "refused": "Le classement en ligne a refusé ce tour",
+      "trialLimits": "Ce tour a dépassé les limites de piste",
+      "trialWall": "Ce tour a été supprimé après un contact avec le mur",
+      "trialAutopilot": "Le pilote automatique a conduit une partie de ce tour"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "MOD",
     "mod": "Mods installés",
     "modDetail": "Issue d’un pack de mods que vous avez installé, basée sur l’un des modèles de véhicules du jeu. LibreCorsa ne l’a pas vérifiée, et ses tours ne figurent pas dans les classements en ligne."
+  },
+  "circuitRegion": {
+    "africa": "Afrique",
+    "americas": "Amériques",
+    "asia": "Asie",
+    "europe": "Europe",
+    "middleEast": "Moyen-Orient",
+    "oceania": "Océanie",
+    "other": "Autres"
   },
   "carClass": {
     "f1": "Formule monoplace",
@@ -951,7 +970,10 @@
     "fixedWeekly": "Imposé pour le défi hebdomadaire",
     "fixedTrial": "Imposé pour ce contre-la-montre",
     "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
-    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti"
+    "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti",
+    "saveAllSaved": "Enregistré. Le fichier contient votre clé de pilote : toute personne qui l’a peut publier des temps en votre nom.",
+    "saveAllBlocked": "Ce navigateur bloque l’enregistrement du fichier",
+    "trialEndedForRace": "Contre-la-montre terminé : vos propres réglages et votre carburant reviennent sur la voiture pour le multijoueur"
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "Le circuit ne s’est pas chargé",
     "firstLoadFailed": "Vérifiez votre connexion Internet, puis réessayez.",
     "retry": "Réessayer"
+  },
+  "browserSupport": {
+    "title": "Ce navigateur ne peut pas lancer LibreCorsa",
+    "missing": "Il lui manque ce dont le jeu a besoin pour démarrer :",
+    "webgl2": "WebGL 2, pour les graphismes 3D",
+    "wasm": "WebAssembly, qui décompresse les voitures et les circuits",
+    "tryBrowser": "Une version récente de Chrome, Edge, Firefox ou Safari a les deux.",
+    "edgeWasm": "Dans Microsoft Edge, la sécurité renforcée désactive WebAssembly sur les sites qu’il ne connaît pas : ajoutez librecorsa.org à ses exceptions dans les paramètres de confidentialité d’Edge, puis rechargez.",
+    "reload": "Recharger",
+    "worker": "Ce navigateur ne peut pas calculer la physique en arrière-plan, le jeu peut donc être plus lent.",
+    "audio": "Ce navigateur n’a pas Web Audio, le jeu tourne donc sans son.",
+    "storage": "Ce navigateur empêche le jeu d’enregistrer : vos paramètres et vos tours ne durent que jusqu’à la fermeture de la page.",
+    "gamepad": "Ce navigateur ne détecte pas les manettes : conduisez au clavier, à la souris ou au tactile.",
+    "xboxController": "Sur Xbox, Edge peut utiliser la manette comme curseur. Si la voiture ne répond pas, passez la manette d’Edge en commandes de jeu.",
+    "xboxGraphics": "Graphismes réglés sur Moyenne avec la qualité automatique sur Xbox, où Edge dispose de moins de mémoire. Vous pouvez changer cela dans les Paramètres."
   },
   "source": {
     "sourceOf": "Source de {title}",

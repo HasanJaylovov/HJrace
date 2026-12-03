@@ -410,7 +410,8 @@
       "off": "Benötigt automatische Qualität"
     },
     "driverBody": {
-      "label": "Fahrerkörper"
+      "label": "Fahrerkörper",
+      "hint": "In den Ansichten aus dem Auto. Von außen, im Replay und im Trackside-TV ist der Fahrer immer zu sehen."
     },
     "hudScale": {
       "label": "Größe"
@@ -661,6 +662,10 @@
     },
     "screens": {
       "tripleOnly": "Nur mit drei Bildschirmen"
+    },
+    "showFps": {
+      "label": "Bildratenanzeige",
+      "hint": "Bilder pro Sekunde oben rechts während der Fahrt"
     }
   },
   "driving": {
@@ -759,6 +764,7 @@
   "audio": {
     "sound": "Sound",
     "music": "Musik",
+    "musicSource": "Die ganze Musik besteht aus gemeinfreien Klassikaufnahmen (CC0 oder Werke der US-Regierung), du kannst sie also in Streams und Videos anlassen. Automatische Urheberrechtsprüfungen können ein Stück trotzdem mit einer anderen Aufnahme desselben Werks verwechseln.",
     "menuTracks": "Menütitel",
     "raceTracks": "Renntitel",
     "resultsTracks": "Titel für Ergebnis und Replay",
@@ -825,7 +831,14 @@
       "clearButton": "Löschen",
       "clearTitle": "Gespeicherte Daten löschen?",
       "clearConfirm": "Alles löschen",
-      "clearBody": "Entfernt alle Einstellungen, den Fahrerschlüssel, Runden, Ghosts und Setups dauerhaft aus diesem Browser und lädt dann neu. Ein angemeldetes Gerät wird zuerst vom Konto abgemeldet; das Konto und sein Cloud-Spielstand bleiben bestehen."
+      "clearBody": "Entfernt alle Einstellungen, den Fahrerschlüssel, Runden, Ghosts und Setups dauerhaft aus diesem Browser und lädt dann neu. Ein angemeldetes Gerät wird zuerst vom Konto abgemeldet; das Konto und sein Cloud-Spielstand bleiben bestehen.",
+      "identityKeyHintApp": "Signiert Online-Runden. Schon auf librecorsa.org gefahren? Wähle dort unter Daten Alles speichern und lade die Datei hier mit Laden",
+      "saveAllLabel": "Einstellungen und Fortschritt",
+      "saveAllHint": "Einstellungen, Setups, Lackierungen, Karrieren und Rennverlauf mit deinem Fahrerschlüssel in einer Datei. Laden öffnet sie in der Desktop-App oder einem anderen Browser",
+      "saveAll": "Alles speichern",
+      "loadAllTitle": "Diesen Spielstand laden?",
+      "loadAllConfirm": "Laden und neu starten",
+      "loadAllBody": "Ersetzt die Einstellungen, Setups, Lackierungen, Karrieren und den Rennverlauf hier durch die aus der Datei, dazu den Fahrerschlüssel, und startet das Spiel neu. Runden und Ghosts bleiben."
     }
   },
   "hudPicker": {

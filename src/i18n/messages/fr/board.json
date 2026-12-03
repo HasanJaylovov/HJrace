@@ -9,7 +9,8 @@
     "fastest": "(le plus rapide)",
     "tryAgain": "Réessayer",
     "myPlace": "Vous êtes P{rank} sur {total}",
-    "viewProfile": "Voir le profil de {name}"
+    "viewProfile": "Voir le profil de {name}",
+    "placesBetween": "Places non affichées"
   },
   "input": {
     "drivenWith": "Conduit avec : {input, select, keyboard {clavier} controller {manette} wheel {volant} other {écran tactile}}"
@@ -175,5 +176,10 @@
     "colReport": "Signaler",
     "safety": "Note de sécurité {grade} · {rating} sur 100, sur {count, plural, one {# course} other {# courses}}",
     "safetyTitle": "Augmente avec une conduite propre, surtout près d’autres voitures ; baisse en cas de contact ou de décision de la direction de course"
+  },
+  "kinds": {
+    "lapTimes": "Tous les tours enregistrés sur ce circuit, avec n’importe quelle voiture et n’importe quels réglages. Votre meilleur tour reste au classement.",
+    "timeTrials": "Un circuit et une voiture imposés, avec les mêmes règles pour tous : un nouveau chaque semaine, plus le classement Middle Gear qui reste. Les plus rapides de la semaine reçoivent des médailles.",
+    "hallOfFame": "Les détenteurs du meilleur tour de chaque classement fréquenté, et les médailles de chaque semaine de Contre-la-montre terminée."
   }
 }

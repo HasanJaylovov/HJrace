@@ -152,6 +152,8 @@
     "label": "Voitures",
     "searchPlaceholder": "Voitures, catégories, années",
     "lobbyLockedTo": "Salon verrouillé sur {rule}",
+    "locked": "Verrouillé",
+    "leaveRaceForCar": "Votre course programmée se court en {car}. Quittez la course pour conduire une autre voiture",
     "lobbyRestrictedBanner": "Salon réservé à {rule}",
     "show": "Afficher",
     "showAll": "Toutes les voitures",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Modèle par <link>{author}</link>, pneus par <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Physique par <link>{author}</link>",
     "creditPhysicsTyres": "Physique par <link>{author}</link>, pneus par <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Inclus avec l’autorisation de {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, pneus par <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Son moteur : {work} par {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Tracé",
     "pointToPoint": "Contre-la-montre point à point. En solo uniquement.",
     "circuitBy": "Circuit de <name>{author}</name>",
+    "includedWithPermission": "Inclus avec l’autorisation de {author}",
     "active": "Circuit actif",
     "loading": "Chargement de {circuit}",
     "load": "Charger le circuit",
@@ -426,7 +430,11 @@
     "promptStep": "Étape",
     "lightsOut": "Extinction des feux",
     "done": "Terminé",
-    "next": "Suivant"
+    "next": "Suivant",
+    "fromWebsite": {
+      "body": "Vous avez roulé sur librecorsa.org ? Là-bas, ouvrez Paramètres, puis Profil et données, puis Données, et choisissez Tout enregistrer. Chargez ce fichier ici pour récupérer vos paramètres, votre progression et votre clé de pilote. Connecté là-bas ? Vous pourrez vous connecter ici plus tard dans Profil et données, puis Compte.",
+      "load": "Charger le fichier"
+    }
   },
   "gpuLost": {
     "lostTitle": "Votre pilote graphique ne répond plus",
@@ -564,7 +572,11 @@
     "rulesApplies": "S’applique au prochain départ",
     "pitStops": "Pit stops",
     "pitStopsNone": "Aucun",
-    "pitStopsHint": "Chaque voiture s’arrête pour des pneus neufs. L’usure des pneus et les dégâts peuvent quand même faire rentrer une voiture au stand"
+    "pitStopsHint": "Chaque voiture s’arrête pour des pneus neufs. L’usure des pneus et les dégâts peuvent quand même faire rentrer une voiture au stand",
+    "pickToSetUp": "Choisissez un plateau pour préparer une course contre l’IA. Elle commence quand vous appuyez sur Lancer la course",
+    "startWhenReady": "Préparez la course, puis appuyez sur Lancer la course. L’essai se termine alors",
+    "readyToRace": "Course contre l’IA",
+    "startRace": "Lancer la course"
   },
   "raceSetup": {
     "change": "Modifier",

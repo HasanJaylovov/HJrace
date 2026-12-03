@@ -152,6 +152,8 @@
     "label": "Carros",
     "searchPlaceholder": "Carros, classes, anos",
     "lobbyLockedTo": "Lobby limitado a {rule}",
+    "locked": "Bloqueado",
+    "leaveRaceForCar": "Sua corrida agendada usa o {car}. Saia da corrida para pilotar outro carro",
     "lobbyRestrictedBanner": "Lobby restrito a {rule}",
     "show": "Mostrar",
     "showAll": "Todos os carros",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Modelo de <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Física de <link>{author}</link>",
     "creditPhysicsTyres": "Física de <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Incluído com a permissão de {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Som do motor: {work} por {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Layout",
     "pointToPoint": "Subida cronometrada ponto a ponto. Só solo.",
     "circuitBy": "Circuito de <name>{author}</name>",
+    "includedWithPermission": "Incluído com a permissão de {author}",
     "active": "Circuito ativo",
     "loading": "Carregando {circuit}",
     "load": "Carregar circuito",
@@ -426,7 +430,11 @@
     "promptStep": "Etapa",
     "lightsOut": "Luzes apagadas",
     "done": "Concluir",
-    "next": "Avançar"
+    "next": "Avançar",
+    "fromWebsite": {
+      "body": "Já dirigiu no librecorsa.org? Lá, abra Configurações, depois Perfil e dados, depois Dados, e escolha Salvar tudo. Carregue esse arquivo aqui para trazer suas configurações, seu progresso e sua chave do piloto. Entrou na sua conta lá? Você pode entrar aqui depois em Perfil e dados, depois Conta.",
+      "load": "Carregar arquivo"
+    }
   },
   "gpuLost": {
     "lostTitle": "Seu driver de vídeo parou de responder",
@@ -564,7 +572,11 @@
     "rulesApplies": "Vale a partir da próxima largada",
     "pitStops": "Pit stops",
     "pitStopsNone": "Nenhum",
-    "pitStopsHint": "Todos os carros param para trocar pneus. Pneus gastos e danos podem forçar uma parada mesmo assim"
+    "pitStopsHint": "Todos os carros param para trocar pneus. Pneus gastos e danos podem forçar uma parada mesmo assim",
+    "pickToSetUp": "Escolha um grid para montar uma corrida contra a IA. Ela começa quando você aperta Iniciar corrida",
+    "startWhenReady": "Monte a corrida e aperte Iniciar corrida. O treino termina aí",
+    "readyToRace": "Corrida contra a IA",
+    "startRace": "Iniciar corrida"
   },
   "raceSetup": {
     "change": "Alterar",

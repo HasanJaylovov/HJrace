@@ -32,6 +32,7 @@
     "dawn": "Amanecer",
     "morning": "Mañana",
     "noon": "Mediodía",
+    "midday": "Primera hora de la tarde",
     "afternoon": "Tarde",
     "goldenHour": "Hora dorada",
     "dusk": "Anochecer",
@@ -167,7 +168,16 @@
       "distanceVsLength": "La distancia recorrida no coincide con la longitud de la vuelta",
       "gainsTooFast": "El coche gana velocidad más rápido de lo que puede",
       "banned": "Este piloto no puede publicar en las clasificaciones online",
-      "impliedSpeed": "Las posiciones indican una velocidad superior a 420 km/h"
+      "impliedSpeed": "Las posiciones indican una velocidad superior a 420 km/h",
+      "nameTakenApp": "Este nombre ya está en uso. Si es tuyo en librecorsa.org, guarda allí tu clave de piloto y cárgala aquí en Tiempos, o inicia sesión en la cuenta que la tiene. O corre con otro nombre",
+      "serverProblem": "La clasificación tuvo un problema. Inténtalo de nuevo en un momento",
+      "tooManyRequests": "Demasiadas solicitudes, inténtalo más tarde",
+      "originRefused": "Las clasificaciones en línea no aceptan vueltas de esta copia del juego. Juega en librecorsa.org o actualiza la aplicación",
+      "notFaster": "No es más rápida que tu mejor vuelta",
+      "refused": "La clasificación en línea rechazó esta vuelta",
+      "trialLimits": "Esta vuelta excedió los límites de pista",
+      "trialWall": "Esta vuelta se eliminó por tocar el muro",
+      "trialAutopilot": "El piloto automático condujo parte de esta vuelta"
     }
   },
   "badges": {
@@ -240,6 +250,15 @@
     "modBadge": "MOD",
     "mod": "Mods instalados",
     "modDetail": "Viene de un paquete de mods que instalaste y usa uno de los modelos de vehículo del juego. LibreCorsa no lo ha revisado y sus vueltas no entran en las clasificaciones en línea."
+  },
+  "circuitRegion": {
+    "africa": "África",
+    "americas": "América",
+    "asia": "Asia",
+    "europe": "Europa",
+    "middleEast": "Oriente Medio",
+    "oceania": "Oceanía",
+    "other": "Otros"
   },
   "carClass": {
     "f1": "Monoplazas de Fórmula",
@@ -951,7 +970,10 @@
     "fixedWeekly": "Fijo para el desafío semanal",
     "fixedTrial": "Fijo para esta contrarreloj",
     "setupFixedWeekly": "El desafío semanal usa el setup de fábrica del auto. Aplica este cuando salgas de él",
-    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella"
+    "setupFixedTrial": "Esta contrarreloj usa el setup de fábrica del auto. Aplica este cuando salgas de ella",
+    "saveAllSaved": "Guardado. El archivo tiene tu clave de piloto: cualquiera que lo tenga puede publicar tiempos en tu nombre.",
+    "saveAllBlocked": "Este navegador no permite guardar el archivo",
+    "trialEndedForRace": "Contrarreloj terminada: tu propio setup y tu combustible vuelven al auto para el multijugador"
   },
   "telemetryHud": {
     "menu": "Menú",
@@ -982,6 +1004,21 @@
     "firstLoadFailedTitle": "La pista no se cargó",
     "firstLoadFailed": "Comprueba tu conexión a internet y vuelve a intentarlo.",
     "retry": "Reintentar"
+  },
+  "browserSupport": {
+    "title": "Este navegador no puede ejecutar LibreCorsa",
+    "missing": "Le falta lo que el juego necesita para arrancar:",
+    "webgl2": "WebGL 2, para los gráficos 3D",
+    "wasm": "WebAssembly, que descomprime los autos y los circuitos",
+    "tryBrowser": "Un Chrome, Edge, Firefox o Safari actualizado tiene ambos.",
+    "edgeWasm": "En Microsoft Edge, la seguridad mejorada desactiva WebAssembly en los sitios que no conoce: agrega librecorsa.org a sus excepciones en la configuración de privacidad de Edge y luego recarga.",
+    "reload": "Recargar",
+    "worker": "Este navegador no puede calcular la física en segundo plano, así que el juego puede ir más lento.",
+    "audio": "Este navegador no tiene Web Audio, así que el juego funciona sin sonido.",
+    "storage": "Este navegador no deja que el juego guarde, así que tus ajustes y vueltas solo duran hasta que cierres la página.",
+    "gamepad": "Este navegador no detecta gamepads: conduce con el teclado, el mouse o la pantalla táctil.",
+    "xboxController": "En Xbox, Edge puede usar el gamepad como cursor. Si el auto no responde, cambia el gamepad de Edge a controles de juego.",
+    "xboxGraphics": "Gráficos en Media con calidad automática en Xbox, donde Edge tiene menos memoria. Puedes cambiarlo en Ajustes."
   },
   "source": {
     "sourceOf": "Fuente de {title}",

@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Schließen"
+  },
+  "modderWork": {
+    "physics": "{title} (Physik)",
+    "tyres": "{title} (Reifen)",
+    "engineSound": "{title} (Motorsound)",
+    "sound": "{title} (Sound)"
   }
 }

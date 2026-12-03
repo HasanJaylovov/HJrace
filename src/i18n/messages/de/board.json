@@ -9,7 +9,8 @@
     "fastest": "(schnellste)",
     "tryAgain": "Erneut versuchen",
     "myPlace": "Du bist P{rank} von {total}",
-    "viewProfile": "Profil von {name} anzeigen"
+    "viewProfile": "Profil von {name} anzeigen",
+    "placesBetween": "Ausgelassene Plätze"
   },
   "input": {
     "drivenWith": "Gefahren mit: {input, select, keyboard {Tastatur} controller {Controller} wheel {Lenkrad} other {Touchscreen}}"
@@ -175,5 +176,10 @@
     "colReport": "Melden",
     "safety": "Sicherheitswertung {grade} · {rating} von 100, aus {count, plural, one {# Rennen} other {# Rennen}}",
     "safetyTitle": "Steigt durch sauberes Fahren, vor allem dicht an anderen Autos; sinkt bei Kontakt und Entscheidungen der Rennleitung"
+  },
+  "kinds": {
+    "lapTimes": "Jede auf dieser Strecke eingetragene Runde, in jedem Auto und mit jedem Setup. Deine schnellste bleibt in der Bestenliste.",
+    "timeTrials": "Strecke und Auto vorgegeben, dieselben Regeln für alle: jede Woche ein neues Zeitfahren, dazu die bleibende Middle-Gear-Bestenliste. Die Schnellsten der Woche bekommen Medaillen.",
+    "hallOfFame": "Wer auf jeder viel befahrenen Bestenliste die schnellste Runde hält, und die Medaillen aus jeder abgeschlossenen Zeitfahren-Woche."
   }
 }

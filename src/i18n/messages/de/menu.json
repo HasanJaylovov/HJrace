@@ -152,6 +152,8 @@
     "label": "Autos",
     "searchPlaceholder": "Autos, Klassen, Jahre",
     "lobbyLockedTo": "Lobby auf {rule} beschränkt",
+    "locked": "Gesperrt",
+    "leaveRaceForCar": "In deinem geplanten Rennen fahren alle den {car}. Verlasse das Rennen, um ein anderes Auto zu fahren",
     "lobbyRestrictedBanner": "Lobby auf {rule} beschränkt",
     "show": "Anzeigen",
     "showAll": "Alle Autos",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Modell von <link>{author}</link>, Reifen von <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Physik von <link>{author}</link>",
     "creditPhysicsTyres": "Physik von <link>{author}</link>, Reifen von <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Mit Erlaubnis von {author} enthalten",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, Reifen von <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Motorsound: {work} von {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Streckenvariante",
     "pointToPoint": "Punkt-zu-Punkt-Zeitlauf. Nur solo.",
     "circuitBy": "Strecke von <name>{author}</name>",
+    "includedWithPermission": "Mit Erlaubnis von {author} enthalten",
     "active": "Aktive Strecke",
     "loading": "{circuit} wird geladen",
     "load": "Strecke laden",
@@ -426,7 +430,11 @@
     "promptStep": "Schritt",
     "lightsOut": "Lichter aus",
     "done": "Fertig",
-    "next": "Weiter"
+    "next": "Weiter",
+    "fromWebsite": {
+      "body": "Schon auf librecorsa.org gefahren? Öffne dort die Einstellungen, dann Profil, dann Daten, und wähle Alles speichern. Lade diese Datei hier, um deine Einstellungen, deinen Fortschritt und deinen Fahrerschlüssel mitzunehmen. Dort angemeldet? Du kannst dich hier später unter Profil, dann Konto anmelden.",
+      "load": "Datei laden"
+    }
   },
   "gpuLost": {
     "lostTitle": "Dein Grafiktreiber reagiert nicht mehr",
@@ -564,7 +572,11 @@
     "rulesApplies": "Gilt ab dem nächsten Start",
     "pitStops": "Boxenstopps",
     "pitStopsNone": "Keine",
-    "pitStopsHint": "Jedes Auto stoppt für neue Reifen. Abgefahrene Reifen und Schäden können ein Auto trotzdem an die Box zwingen"
+    "pitStopsHint": "Jedes Auto stoppt für neue Reifen. Abgefahrene Reifen und Schäden können ein Auto trotzdem an die Box zwingen",
+    "pickToSetUp": "Wähle ein Starterfeld, um ein KI-Rennen einzurichten. Es startet, wenn du Rennen starten drückst",
+    "startWhenReady": "Richte das Rennen ein und drücke dann Rennen starten. Damit endet das Training",
+    "readyToRace": "KI-Rennen",
+    "startRace": "Rennen starten"
   },
   "raceSetup": {
     "change": "Ändern",

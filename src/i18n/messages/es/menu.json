@@ -152,6 +152,8 @@
     "label": "Autos",
     "searchPlaceholder": "Autos, clases, años",
     "lobbyLockedTo": "Sala limitada a {rule}",
+    "locked": "Bloqueado",
+    "leaveRaceForCar": "Tu carrera programada se corre con el {car}. Sal de la carrera para conducir otro auto",
     "lobbyRestrictedBanner": "Sala restringida a {rule}",
     "show": "Mostrar",
     "showAll": "Todos los autos",
@@ -173,6 +175,7 @@
     "creditModelTyres": "Modelo de <link>{author}</link>, neumáticos de <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Física de <link>{author}</link>",
     "creditPhysicsTyres": "Física de <link>{author}</link>, neumáticos de <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Incluido con permiso de {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, neumáticos de <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Sonido del motor: {work} de {author}, <link>{url}</link>",
@@ -221,6 +224,7 @@
     "layout": "Trazado",
     "pointToPoint": "Intento cronometrado de punto a punto. Solo en solitario.",
     "circuitBy": "Circuito de <name>{author}</name>",
+    "includedWithPermission": "Incluido con permiso de {author}",
     "active": "Circuito activo",
     "loading": "Cargando {circuit}",
     "load": "Cargar circuito",
@@ -426,7 +430,11 @@
     "promptStep": "Paso",
     "lightsOut": "Semáforo apagado",
     "done": "Listo",
-    "next": "Siguiente"
+    "next": "Siguiente",
+    "fromWebsite": {
+      "body": "¿Condujiste en librecorsa.org? Allí, abre Ajustes, luego Perfil y datos, luego Datos, y elige Guardar todo. Carga ese archivo aquí para traer tus ajustes, tu progreso y tu clave de piloto. ¿Iniciaste sesión allí? Puedes iniciar sesión aquí más tarde en Perfil y datos, luego Cuenta.",
+      "load": "Cargar archivo"
+    }
   },
   "gpuLost": {
     "lostTitle": "Tu driver gráfico dejó de responder",
@@ -564,7 +572,11 @@
     "rulesApplies": "Se aplica desde la próxima salida",
     "pitStops": "Pit stops",
     "pitStopsNone": "Ninguno",
-    "pitStopsHint": "Todos los autos paran a cambiar neumáticos. El desgaste y los daños pueden hacer entrar a un auto igualmente"
+    "pitStopsHint": "Todos los autos paran a cambiar neumáticos. El desgaste y los daños pueden hacer entrar a un auto igualmente",
+    "pickToSetUp": "Elige una parrilla para preparar una carrera contra la IA. Empieza cuando pulses Iniciar carrera",
+    "startWhenReady": "Prepara la carrera y luego pulsa Iniciar carrera. Ahí termina la práctica",
+    "readyToRace": "Carrera contra la IA",
+    "startRace": "Iniciar carrera"
   },
   "raceSetup": {
     "change": "Cambiar",

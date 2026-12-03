@@ -82,7 +82,8 @@
     "capturing": "Pulsa un botón del gamepad. Esc cancela; se detiene tras {seconds} s",
     "hint": "Pulsa una ranura y luego el botón que quieras. Subir y bajar marcha juntos seleccionan punto muerto.",
     "buttonMap": "Mapa de botones",
-    "hideMap": "Ocultar mapa"
+    "hideMap": "Ocultar mapa",
+    "gearForNeutral": "{button} se queda en su cambio: subir y bajar a la vez ya selecciona punto muerto. Pulsa otro botón, o Esc"
   },
   "freeLook": {
     "title": "Mirar alrededor"
@@ -266,7 +267,9 @@
       "lmdh": "Prototipo LMDh",
       "groupA": "Turismos Grupo A",
       "group4": "Procar Grupo 4"
-    }
+    },
+    "customRotationHint": "Escribe el número exacto del software de tu volante, para que el volante en pantalla gire con el tuyo",
+    "rotationExact": "Grados"
   },
   "pedals": {
     "title": "Pedales",
@@ -295,7 +298,13 @@
     "add": "Añadir",
     "capturing": "Pulsa un botón de cualquier dispositivo. Esc cancela; se detiene tras {seconds} s",
     "moved": "Bot. {button} movido desde {action}",
-    "movedHat": "D-pad {dir} movido desde {action}"
+    "movedHat": "D-pad {dir} movido desde {action}",
+    "boundAxis": "Eje {axis} {value}",
+    "boundAxisAria": "{action}: eje {axis} en {value}. Cambiar",
+    "unbindAxis": "Quitar el eje {axis} en {value} de {action}",
+    "movedAxis": "Eje {axis} {value} movido desde {action}",
+    "neutralPaddles": "Ambas levas juntas ya lo seleccionan. Asigna un botón aquí solo si tu aro tiene uno para punto muerto",
+    "paddleForNeutral": "Esa leva se queda en su cambio: ambas levas juntas ya seleccionan punto muerto. Pulsa otro botón, o Esc"
   },
   "bridge": {
     "takenOver": "Tomado",
@@ -309,7 +318,28 @@
     "bridge": "Puente",
     "connected": "Conectado",
     "driving": "Controlando {device} mediante el puente.",
-    "waiting": "Conectado, esperando al volante."
+    "waiting": "Conectado, esperando al volante.",
+    "busy": "Volante ocupado",
+    "busyLine": "Otro programa tiene el force feedback del volante: otro simulador, el software del volante o una pestaña del navegador que usa {path}. Ciérralo; el puente lo vuelve a intentar solo.",
+    "opening": "Abriendo el volante.",
+    "noWheel": "El puente no encontró ningún volante con force feedback. Comprueba que esté encendido y conectado.",
+    "refused": "El volante rechazó la fuerza del puente. El registro del puente dice por qué.",
+    "lost": "Se perdió el volante: lo desconectaron u otro programa lo tomó. El puente lo vuelve a intentar solo.",
+    "telemetryOnly": "Este puente solo retransmite telemetría, así que el volante no recibe fuerza de él. Inícialo en Windows sin <cmd>{flag}</cmd>.",
+    "stopped": "El puente dejó de controlar el volante: {reason}",
+    "drivingApp": "Controlando {device} a través de la aplicación de escritorio.",
+    "appOff": "La aplicación de escritorio ejecuta el puente por sí misma, pero no responde. Cierra la aplicación y vuelve a abrirla.",
+    "desktopApp": "O usa la <link>aplicación de escritorio</link> para Windows: ejecuta el puente por sí misma, sin Node.js y sin terminal.",
+    "stepsShow": "Cómo iniciar el puente",
+    "stepsHide": "Ocultar los pasos",
+    "stepNode": "Instala Node.js (la versión LTS) desde <link>nodejs.org</link>.",
+    "stepProject": "Descarga <link>el proyecto como ZIP</link> y descomprímelo.",
+    "stepTerminal": "Abre una terminal en la carpeta descomprimida, la que contiene package.json: haz clic derecho en un espacio vacío y elige Abrir en Terminal.",
+    "stepRun": "Ejecuta allí estas líneas y deja la ventana abierta mientras conduces:",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Símbolo del sistema",
+    "shellUnix": "macOS y Linux"
   },
   "ffbBrowser": {
     "state": "Sin force feedback",

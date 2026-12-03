@@ -9,7 +9,8 @@
     "fastest": "(más rápido)",
     "tryAgain": "Reintentar",
     "myPlace": "Vas P{rank} de {total}",
-    "viewProfile": "Ver el perfil de {name}"
+    "viewProfile": "Ver el perfil de {name}",
+    "placesBetween": "Puestos omitidos"
   },
   "input": {
     "drivenWith": "Conducida con: {input, select, keyboard {teclado} controller {gamepad} wheel {volante} other {pantalla táctil}}"
@@ -175,5 +176,10 @@
     "colReport": "Reportar",
     "safety": "Valoración de seguridad {grade} · {rating} de 100, en {count, plural, one {# carrera} other {# carreras}}",
     "safetyTitle": "Sube al correr limpio, sobre todo cerca de otros autos; baja con contactos y decisiones de dirección de carrera"
+  },
+  "kinds": {
+    "lapTimes": "Cada vuelta registrada en este circuito, con cualquier auto y cualquier setup. Tu vuelta más rápida se queda en la clasificación.",
+    "timeTrials": "Un circuito y un auto fijos con las mismas reglas para todos: uno nuevo cada semana, más la clasificación Middle Gear que se mantiene. Los más rápidos de la semana ganan medallas.",
+    "hallOfFame": "Quién tiene la vuelta más rápida en cada clasificación concurrida, y las medallas de cada semana de Contrarreloj terminada."
   }
 }

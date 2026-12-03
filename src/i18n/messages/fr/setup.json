@@ -82,7 +82,8 @@
     "capturing": "Appuyez sur un bouton de la manette. Esc annule ; arrêt après {seconds} s",
     "hint": "Appuyez sur un emplacement, puis sur le bouton voulu. Rapport supérieur et rapport inférieur ensemble sélectionnent le point mort.",
     "buttonMap": "Carte des boutons",
-    "hideMap": "Masquer la carte"
+    "hideMap": "Masquer la carte",
+    "gearForNeutral": "{button} reste sur son rapport : monter et descendre ensemble sélectionnent déjà le point mort. Appuyez sur un autre bouton, ou Esc"
   },
   "freeLook": {
     "title": "Regarder autour"
@@ -266,7 +267,9 @@
       "lmdh": "Prototype LMDh",
       "groupA": "Tourisme Groupe A",
       "group4": "Procar Groupe 4"
-    }
+    },
+    "customRotationHint": "Saisissez le chiffre exact du logiciel de votre volant, pour que le volant à l’écran tourne avec le vôtre",
+    "rotationExact": "Degrés"
   },
   "pedals": {
     "title": "Pédales",
@@ -295,7 +298,13 @@
     "add": "Ajouter",
     "capturing": "Appuyez sur un bouton de n’importe quel périphérique. Esc annule ; arrêt après {seconds} s",
     "moved": "Btn {button} retiré de {action}",
-    "movedHat": "Croix dir. {dir} retirée de {action}"
+    "movedHat": "Croix dir. {dir} retirée de {action}",
+    "boundAxis": "Axe {axis} {value}",
+    "boundAxisAria": "{action} : axe {axis} à {value}. Modifier",
+    "unbindAxis": "Retirer l’axe {axis} à {value} de {action}",
+    "movedAxis": "Axe {axis} {value} retiré de {action}",
+    "neutralPaddles": "Les deux palettes ensemble le sélectionnent déjà. N’assignez un bouton ici que si votre jante en a un pour le point mort",
+    "paddleForNeutral": "Cette palette reste sur son rapport : les deux palettes ensemble sélectionnent déjà le point mort. Appuyez sur un autre bouton, ou Esc"
   },
   "bridge": {
     "takenOver": "Repris",
@@ -309,7 +318,28 @@
     "bridge": "Pont",
     "connected": "Connecté",
     "driving": "Pilotage de {device} par le pont.",
-    "waiting": "Connecté, en attente du volant."
+    "waiting": "Connecté, en attente du volant.",
+    "busy": "Volant occupé",
+    "busyLine": "Un autre programme tient le Force Feedback du volant : une autre simu, le logiciel du volant, ou un onglet du navigateur qui utilise {path}. Fermez-le ; le pont réessaie tout seul.",
+    "opening": "Ouverture du volant.",
+    "noWheel": "Le pont n’a trouvé aucun volant à Force Feedback. Vérifiez qu’il est allumé et branché.",
+    "refused": "Le volant a refusé la force envoyée par le pont. Le journal du pont indique pourquoi.",
+    "lost": "Volant perdu : il a été débranché, ou un autre programme l’a pris. Le pont réessaie tout seul.",
+    "telemetryOnly": "Ce pont ne relaie que la télémétrie, le volant ne reçoit donc aucune force. Lancez-le sous Windows sans <cmd>{flag}</cmd>.",
+    "stopped": "Le pont a cessé de piloter le volant : {reason}",
+    "drivingApp": "{device} piloté par l’application de bureau.",
+    "appOff": "L’application de bureau fait tourner le pont elle-même, mais elle ne répond pas. Fermez l’application et rouvrez-la.",
+    "desktopApp": "Ou utilisez l’<link>application de bureau</link> pour Windows : elle fait tourner le pont elle-même, sans Node.js ni terminal.",
+    "stepsShow": "Comment lancer le pont",
+    "stepsHide": "Masquer les étapes",
+    "stepNode": "Installez Node.js (la version LTS) depuis <link>nodejs.org</link>.",
+    "stepProject": "Téléchargez <link>le projet en ZIP</link> et décompressez-le.",
+    "stepTerminal": "Ouvrez un terminal dans le dossier décompressé, celui qui contient package.json : faites un clic droit sur un espace vide et choisissez Ouvrir dans le Terminal.",
+    "stepRun": "Exécutez-y ces lignes et laissez la fenêtre ouverte pendant que vous conduisez :",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Invite de commandes",
+    "shellUnix": "macOS et Linux"
   },
   "ffbBrowser": {
     "state": "Pas de retour de force",

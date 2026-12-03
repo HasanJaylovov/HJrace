@@ -410,7 +410,8 @@
       "off": "Richiede la Qualità automatica attiva"
     },
     "driverBody": {
-      "label": "Corpo del pilota"
+      "label": "Corpo del pilota",
+      "hint": "Nelle visuali dall’interno dell’auto. Dall’esterno, nei replay e sulla TV a bordo pista il pilota si vede sempre."
     },
     "hudScale": {
       "label": "Dimensione"
@@ -661,6 +662,10 @@
     },
     "screens": {
       "tripleOnly": "Solo con tre schermi"
+    },
+    "showFps": {
+      "label": "Contatore frame rate",
+      "hint": "Frame al secondo nell’angolo in alto a destra mentre guidi"
     }
   },
   "driving": {
@@ -759,6 +764,7 @@
   "audio": {
     "sound": "Suono",
     "music": "Musica",
+    "musicSource": "Tutta la musica è composta da registrazioni classiche di pubblico dominio (CC0 o opere del governo USA), quindi puoi lasciarla accesa in stream e video. I controlli automatici del copyright possono comunque scambiare un brano per un’altra registrazione della stessa opera.",
     "menuTracks": "Brani dei menu",
     "raceTracks": "Brani di gara",
     "resultsTracks": "Brani di risultati e replay",
@@ -825,7 +831,14 @@
       "clearButton": "Cancella",
       "clearTitle": "Cancellare i dati salvati?",
       "clearConfirm": "Cancella tutto",
-      "clearBody": "Rimuove in modo definitivo da questo browser tutte le impostazioni, la chiave del pilota, i giri, i ghost e i setup, poi ricarica. Un dispositivo connesso esce prima dal suo account; l’account e il suo salvataggio cloud restano."
+      "clearBody": "Rimuove in modo definitivo da questo browser tutte le impostazioni, la chiave del pilota, i giri, i ghost e i setup, poi ricarica. Un dispositivo connesso esce prima dal suo account; l’account e il suo salvataggio cloud restano.",
+      "identityKeyHintApp": "Firma i giri online. Hai guidato su librecorsa.org? Lì scegli Salva tutto in Dati, poi carica il file qui con Carica",
+      "saveAllLabel": "Impostazioni e progressi",
+      "saveAllHint": "Impostazioni, setup, livree, carriere e storico delle gare, con la tua chiave del pilota, in un unico file. Carica lo apre nell’app desktop o in un altro browser",
+      "saveAll": "Salva tutto",
+      "loadAllTitle": "Caricare questo salvataggio?",
+      "loadAllConfirm": "Carica e riavvia",
+      "loadAllBody": "Sostituisce impostazioni, setup, livree, carriere e storico delle gare di qui con quelli del file, insieme alla sua chiave del pilota, poi riavvia il gioco. Giri e ghost restano."
     }
   },
   "hudPicker": {
