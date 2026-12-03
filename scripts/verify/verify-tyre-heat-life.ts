@@ -9,7 +9,9 @@
  *   and exactly as the compound's wear law says at it; `wear` is the bands' mean
  * - Heat history (K·s over the window's top) builds only in a race, whichever way the car hears of it (the race's own
  *   word, or race control's as an AI car does); a fresh set clears it, a flashback keeps it
- * - The F1 slicks (LC26, LC25): a tread life per compound on one shape, a slow loss and then the cliff
+ * - The F1 slicks (LC26, LC25): a tread life per compound on one shape, a slow loss and then the cliff; the softer
+ *   compound's window lower; their rubber cooks over its top at its own strength; the rain tyres on the medium's
+ *   carcass as first set
  * - Where a tread's cliff starts, read off its wear curve; an AI car stops for worn tyres when its most worn band will
  *   have reached it (a cambered tyre's inner band, not the bands' mean)
  * - Valencia (hosted): a GT3 soft settles near its window over a stint instead of climbing on
@@ -18,7 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { noteSkip } from '../lib/hosted-files';
 import { getActiveTrackData, setActiveTrack } from '../../src/lib/track-data';
-import { heatHistoryGrip, rollingHeatLoss, wearCliffShare, wearTemperatureFactor, type VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
+import { createTyreRuntime, heatHistoryGrip, rollingHeatLoss, wearCliffShare, wearTemperatureFactor, type VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
@@ -83,6 +85,9 @@ console.log('== The laws');
   check('Heat history: no grip lost without it', heatHistoryGrip(0) === 1);
   check('Heat history: 0.25 % at 1000 K·s, 0.5 % at 4000 K·s', near(heatHistoryGrip(1000), 0.9975) && near(heatHistoryGrip(4000), 0.995));
   check('Heat history: at most 8 % lost', heatHistoryGrip(1e9) === 0.92);
+  check('Heat history at a compound\'s own strength: 4 % at 4000 K·s for 0.02, the same 8 % cap', near(heatHistoryGrip(4000, 0.02), 0.96) && heatHistoryGrip(1e9, 0.02) === 0.92);
+  const gt3Soft = AMG_GT3_CONFIG.tyreCompounds.PhysicsTyreCompound_GT3_Soft;
+  check('A compound without a strength of its own keeps the gentle default', gt3Soft !== undefined && createTyreRuntime(gt3Soft).heatHistoryLoss === 0.0025);
 }
 
 console.log('\n== Band wear (AMG GT3 soft on the flat pad, 20 s of straight-line runs)');
@@ -153,8 +158,19 @@ console.log('\n== F1 slick tread lives (LC26, LC25)');
     const slicks = (['PhysicsTyreCompound_F1_Soft', 'PhysicsTyreCompound_F1_Medium', 'PhysicsTyreCompound_F1_Hard'] as const).map((k) => cfg.tyreCompounds[k]);
     const lives = slicks.map((c) => (c?.wear ? c.wear.curve[c.wear.curve.length - 1][0] : NaN));
     check(`${car}: every slick has its own tread life, soft shortest, hard longest`, lives[0] < lives[1] && lives[1] < lives[2], `${lives.join(' / ')} km`);
+    const windows = slicks.map((c) => c?.thermalData.optimalTempC ?? [NaN, NaN]);
+    const ordered = windows[0][0] < windows[1][0] && windows[1][0] < windows[2][0] && windows[0][1] < windows[1][1] && windows[1][1] < windows[2][1];
+    check(`${car}: the softer slick works lower (window tops at 100 °C or more)`, ordered && windows.every((w) => w[1] >= 100), windows.map((w) => w.join('–')).join(' / ') + ' °C');
+    check(`${car}: every slick's rubber cooks over its window's top at 0.02 per √(1000 K·s)`, slicks.every((c) => c?.thermalData.heatHistoryLoss === 0.02));
     const inter = cfg.tyreCompounds.PhysicsTyreCompound_F1_Intermediate;
-    check(`${car}: the rain tyres wear by the medium's tread`, inter?.wear === slicks[1]?.wear);
+    const wet = cfg.tyreCompounds.PhysicsTyreCompound_F1_Wet;
+    const rainLife = (c: typeof inter) => (c?.wear ? c.wear.curve[c.wear.curve.length - 1][0] : NaN);
+    const carcassLife = car === 'LC26' ? 5 : 7.75;
+    check(
+      `${car}: the rain tyres keep the medium's carcass as first set (its ${carcassLife} km tread, no cooking of their own)`,
+      rainLife(inter) === carcassLife && rainLife(wet) === carcassLife && inter?.thermalData.heatHistoryLoss === undefined && wet?.thermalData.heatHistoryLoss === undefined,
+      `${rainLife(inter)} / ${rainLife(wet)} km`
+    );
   }
 }
 
