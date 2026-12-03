@@ -466,6 +466,47 @@ console.log('\n== An AI race on the wheel: the page\'s race against the worker\'
 }
 
 // ------------------------------------------------------------------------------------------------------------------
+console.log('\n== A stall past the quiet hold: the late frame is stepped once, as the page steps it');
+{
+  const vehicle: VehicleModelId = 'f12026-car';
+  const r = rig(vehicle, true);
+  const sim = r.loop.runtime.simulatedCar!;
+  const page = vehicleModelSpec(vehicle).createSim(track, null);
+  setUp(page, true);
+  const FRAME = 1 / 60;
+  const simTime = (c: SimulatorCar) => (c as unknown as { simTimeMs: number }).simTimeMs / 1000;
+  for (let f = 0; f < 60; f++) {
+    const inputs = driver(r.car);
+    frame(r, FRAME, inputs);
+    page.step(FRAME, inputs);
+  }
+  // A 400 ms stall: the worker runs the car on by its clock, then holds once the page has been quiet for 250 ms, as
+  // its wake does (sim-worker.ts)
+  const QUIET_S = 0.25;
+  const STALL_S = 0.4;
+  let coasted = 0;
+  for (let quietS = SIM_TICK_S; quietS <= STALL_S + 1e-9; quietS += SIM_TICK_S) {
+    r.loop.advance(SIM_TICK_S);
+    if (quietS > QUIET_S) r.loop.runtime.hold(true);
+    else coasted += r.loop.runtime.coast(r.loop.wallNowMs());
+  }
+  // The late frame steps the page's capped time, then one frame on time
+  const lateS = Math.min(STALL_S + FRAME, 0.25);
+  for (const dt of [lateS, FRAME]) {
+    const inputs = driver(r.car);
+    if (dt === FRAME) r.loop.advance(dt);
+    r.car.step(dt, inputs);
+    r.host.endFrame(true);
+    page.step(dt, inputs);
+  }
+  check('the worker ran the car on through the stall before holding', coasted > 0, `${coasted} ticks`);
+  check(
+    "a 400 ms stall: the car's clock is the page's, the stall not stepped twice",
+    Math.abs(simTime(sim) - simTime(page)) < 0.0021,
+    `${simTime(sim).toFixed(3)} s against ${simTime(page).toFixed(3)} s on the page`
+  );
+}
+
 console.log('\n== A press in lockstep: one step sees it, a late frame run on included');
 {
   const r = rig('f12026-car', true);
