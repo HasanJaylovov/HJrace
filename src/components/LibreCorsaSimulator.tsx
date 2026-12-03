@@ -871,8 +871,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     saveRumble(next);
   }, [gamepadRumble]);
 
+  /** The player's own tyre pick (pause menu, Garage): it stays on through restarts until other conditions are picked */
   const handleTireCompoundChange = useCallback((compound: TireCompound) => {
-    if (!trialLockRef.current) session?.setTireCompound(compound);
+    if (!trialLockRef.current) session?.pickTireCompound(compound);
   }, [session]);
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
@@ -1118,10 +1119,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const env = getTrackEnv();
     const own = ownConditionsNow();
     env.setConditions(own);
-    const car = session?.car;
-    const autoCompound = autoCompoundFor(env.weather.lineWaterMm, car?.tireCompound);
-    if (car && car.tireCompound !== autoCompound) handleTireCompoundChange(autoCompound);
-  }, [getTrackEnv, ownConditionsNow, session, handleTireCompoundChange]);
+    session?.fitRecommendedTyre(true);
+  }, [getTrackEnv, ownConditionsNow, session]);
   const syncHostConditionsToLobby = useCallback(() => {
     setRoomConditions(null);
     if (guestWeatherSyncedRef.current) {
@@ -1281,13 +1280,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (guestWeatherSyncedRef.current) return;
     const env = getTrackEnv();
     const next = activeConditionsRef.current;
-    if (JSON.stringify(env.weather.conditions) !== JSON.stringify(next)) {
-      env.setConditions(next);
-      const car = session?.car;
-      const autoCompound = autoCompoundFor(env.weather.lineWaterMm, car?.tireCompound);
-      if (car && car.tireCompound !== autoCompound) handleTireCompoundChange(autoCompound);
-    }
-  }, [conditionsKey, getTrackEnv, session, handleTireCompoundChange]);
+    if (JSON.stringify(env.weather.conditions) !== JSON.stringify(next)) env.setConditions(next);
+    // New conditions picked (or a drive's own put on): the tyre they call for goes on, a pick of the player's own
+    // included, whether or not the road had them already (an entry to a race can put them on first)
+    session?.fitRecommendedTyre(true);
+  }, [conditionsKey, getTrackEnv, session]);
   useEffect(() => {
     getTrackEnv().setSimRealism(SIM_REALISM_FLAGS[settings.realism]);
   }, [settings.realism, getTrackEnv]);

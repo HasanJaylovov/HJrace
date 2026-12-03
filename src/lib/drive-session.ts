@@ -186,6 +186,7 @@ import {
   wetnessFromWater,
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
+import { playerTyreFit } from "@/lib/sim/player-tyre-call";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode, WEBGL_CHASE_OUTSIDE_MIRRORS } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
@@ -1001,6 +1002,13 @@ export class DriveSession {
   readonly applySettings: (settings: PlayerSettings) => void;
   /** Puts the tyre compound on the car and its model */
   readonly setTireCompound: (compound: TireCompound) => void;
+  /** The player's own tyre pick: kept through restarts until other conditions are picked (`fitRecommendedTyre`) */
+  readonly pickTireCompound: (compound: TireCompound) => void;
+  /**
+   * The tyre the road calls for, on the car now (player-tyre-call.ts), unless the player picked one themselves;
+   * `newConditions`: other conditions were just picked, which a pick of the player's own gives way to
+   */
+  readonly fitRecommendedTyre: (newConditions: boolean) => void;
   /** A career round's own race setup, skill and drivers (null: the player's own again) */
   readonly setRaceOverride: (override: RaceOverride | null) => void;
   /** The race setup the next start uses: the override's, else the player's */
@@ -3745,6 +3753,19 @@ export class DriveSession {
       carRig.setTireCompound(compound);
       this.publish({ tireCompound: compound });
     };
+    /** The player picked the tyre themselves since the conditions were last picked: the road's call leaves it on */
+    let tyrePicked = false;
+    this.pickTireCompound = (compound) => {
+      tyrePicked = true;
+      this.setTireCompound(compound);
+    };
+    this.fitRecommendedTyre = (newConditions) => {
+      if (disposed) return;
+      if (newConditions) tyrePicked = false;
+      if (tyrePicked) return;
+      const fit = playerTyreFit(getTrackEnv().weather.lineWaterMm, physics.tireCompound, physics.tyreCompounds);
+      if (fit) this.setTireCompound(fit);
+    };
     this.setPitStrategy = (patch) => {
       if (!disposed) pitStop.setStrategy(patch);
     };
@@ -4973,6 +4994,8 @@ export class DriveSession {
       kbInput.brake = 0;
       kbInput.clutch = 0;
       kbPedalAssist.reset();
+      // A standing start or a restart goes out on the tyre the road calls for (unless the player picked one)
+      if (reason === "session" || reason === "restart" || reason === "race") this.fitRecommendedTyre(false);
       pitStop.reset(physics.tireCompound);
       pitMissCalled = false;
     };
@@ -8782,6 +8805,8 @@ export class DriveSession {
         glassRestarts = trackEnv.weatherRestarts;
         dryWindscreen(rainFx.windscreenState);
         windscreenWater.clearWater();
+        // and the car takes the tyre the restarted road calls for (an online race's grid has its own, race-entry.ts)
+        if (raceNow().kind !== "mp") this.fitRecommendedTyre(false);
       }
       // The sky updates at 10 Hz; the ripples' clock and the rain around the camera with each drawn frame, below
       if (nowMs - lastSkyMs > 100) {
