@@ -242,6 +242,11 @@ export interface SimulatorCar {
   trackLimitsHold?: boolean;
   /** A manual start's lights: the car held on the grid, its engine live (`race-start.ts`) */
   gridHold?: boolean;
+  /**
+   * A race is on for this car, whatever its class (the race sets it every frame, from the lights to its flag): only then
+   * do its tyres keep a heat history. Race control (`raceControl`) is wired only for a car with overtaking aids
+   */
+  inRace?: boolean;
   /** Rolling-start formation speed limiter (m/s): clamps driver speed smoothly until green flag; undefined = off */
   speedLimiterMs?: number;
   /** Race control deleted the running lap */

@@ -7003,6 +7003,8 @@ export class DriveSession {
             (mpFrame?.phase === "lights" && mpManualStart);
         if (!raceInWorker) {
           physics.gridHold = gridHeld;
+          // A race is on for the car whatever its class (its tyres keep a heat history), from the lights to its flag
+          physics.inRace = mpRace ? mpRace.raceRulesActive : aiField ? aiField.raceRulesActive : false;
         }
         // A jump start: race control's call once the lights are out (+5 s, +10 s for a big one), into an AI race's
         // ledger and feed; an online race serves it with the player's own penalties below

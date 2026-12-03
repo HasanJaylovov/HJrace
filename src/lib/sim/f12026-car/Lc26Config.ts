@@ -30,6 +30,7 @@ import {
 import { F1_2026_ERS } from './ers-2026';
 import {
   deriveRainCompound,
+  f1SlickWear,
   type AeroData,
   type BrakesData,
   type CarPhysicsConfig,
@@ -514,6 +515,22 @@ function modelData(t: Lc26TyreSpec): TyresCompoundData['modelData'] {
 
 type TyreOf = (slot: 'soft' | 'medium' | 'hard', axle: 'front' | 'rear') => Lc26TyreSpec;
 
+/**
+ * Each compound's tread life: the sliding (km, counted once at the front tyre's Fz0 of load and in proportion over it)
+ * that wears it through, on `F1_SLICK_WEAR_SHAPE` [est, from real stints]. A flat-out stint at Valencia (27 °C air,
+ * 41 °C track, fixed fuel) reaches the AI's 70 % stop call at 18 / 28 / 40 laps (soft / medium / hard), the cliff
+ * 2–5 laps later, with 0.066 / 0.040 / 0.031 s a lap of wear degradation before it; the soft lasts 26 laps at
+ * Spielberg. The real stints these follow:
+ *  - Pirelli, 2025 Spanish GP review: over 20 laps on a set of softs, 30 or more on mediums, at a high-degradation
+ *    circuit; Pirelli's 2026 Austrian GP preview: two stops, windows at laps 12–18, 32–38 and 52–58 of 71
+ *  - F1 Chronicle, "2026 F1 tyre degradation data" (13 Jul 2026; nine dry races, fuel-corrected medians of each
+ *    stint's slope): soft 0.063, medium 0.065, hard 0.071 s a lap, Austria the highest circuit at 0.097
+ * Those medians are as high for the hard as for the soft: their spread is thermal, which the model adds only over
+ * the grip window (the LC26 stays inside it at both circuits), not tread wear, which costs a longer-lived set less
+ * per lap. The rain tyres, on the medium's carcass, wear by the medium's tread
+ */
+const LC26_WEAR_KM: Record<'soft' | 'medium' | 'hard', number> = { soft: 3.5, medium: 5.0, hard: 6.4 };
+
 function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: 'S' | 'M' | 'H', slot: 'soft' | 'medium' | 'hard', tyreOf: TyreOf, heat?: Lc26TyreHeat): TyresCompoundData {
   const f = tyreOf(slot, 'front');
   const r = tyreOf(slot, 'rear');
@@ -522,6 +539,7 @@ function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: '
     name,
     shortName,
     tyre_compound,
+    wear: f1SlickWear(LC26_WEAR_KM[slot], f.fz0),
     front: { width: f.width, radius: f.radius, rimRadius: f.rimRadius, verticalRateScale: 1 },
     rear: { width: r.width, radius: r.radius, rimRadius: r.rimRadius, verticalRateScale: 1 },
     modelData: modelData(f),
