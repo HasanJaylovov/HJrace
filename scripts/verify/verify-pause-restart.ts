@@ -116,7 +116,7 @@ console.log('== The weekly race on the week\'s terms');
   check('Every race start in the session reads raceSetupNow (the race\'s own rows over the setup)', /const raceSetupNow = \(\): RaceSetup => raceSetupFor\(/.test(session));
   check('A car change leaves the weekly race (a new race, the player\'s own setup)', /\/\/ A running race restarts from the lights with the new car[\s\S]{0,200}this\.setRace\(\{ kind: "ai", field \}\)/.test(session));
   check('A field-size change keeps the weekly race on its terms', /this\.setRace\(\{ \.\.\.race, field \}\);\s*startAiRace\(field, raceSetupFor\(next\.race, race\)/.test(session));
-  check('The weekly race is put on track with its terms', /setRace\(\{ kind: "ai", field, rules: \{[^}]*\}, setup: weeklyRaceTerms\(weeklyRace\) \}\);\s*startAiRace\(field, session\.raceSetup\(\)/.test(sim));
+  check('The weekly race is put on track with its terms', /setRace\(\{\s*kind: "ai",\s*field,\s*rules: \{[^}]*\},\s*setup: weeklyRaceTerms\(weeklyRace\),?\s*(?:\.\.\.\(weeklyRace\.fixedSetup \? \{ fixedSetup: true as const \} : \{\}\),?\s*)?\}\);\s*startAiRace\(field, session\.raceSetup\(\)/.test(sim));
   check('Pause-menu restart reads the session\'s setup', /startAiRace\(race\.field, session\.raceSetup\(\)/.test(sim));
   check('Apply & restart race stays hidden in the weekly race (detected from its rules)', sim.includes('appliedRaceSetup: career.driving || (session?.race.kind === "ai" && session.race.rules) ? null : appliedRaceSetup'));
 }

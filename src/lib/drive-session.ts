@@ -1921,7 +1921,8 @@ export class DriveSession {
       if (raceNow().kind === "ai") {
         const field = this.takeAiField();
         if (trackRoot) field.attachTrackRoot(trackRoot);
-        this.setRace({ kind: "ai", field, ...(raceFixedOn() ? { fixedSetup: true as const } : {}) });
+        this.setRace({ kind: "ai", field });
+        // It has left the weekly race (rules, terms and fixed setup): setRace put the new car's own setup back on
         startAiRace(field, raceSetupNow(), settings.profile, undefined, settings.autoGearbox);
       }
       setTelemetry({ ...physics.telemetry });
