@@ -9,9 +9,9 @@
  * an adaptation of it, is under the same licence, not the code's. Changes: the values mapped onto this sim's model and
  * units, the frame's flex taken as one torsion spring between the front and rear structures, stiffer than the
  * author's whole-frame rate so the inside rear lifts at a kart's 1 g, the kingpins' steering lift handed to
- * `steerJacking`, a little vertical damping in the tyres, the hubs' and axle's mass placed at their wheels (the 43 %
- * front weight is the whole kart's, the hubs' yaw inertia added, the wheels hanging no lower than the frame holds
- * them), the tyres' cornering peak set to a kart slick's 7° / 6° at every load with their grip held below 300 N, the
+ * `steerJacking`, vertical damping in the tyres to settle the body (none in the data), the hubs' and axle's mass
+ * placed at their wheels (the 43 % front weight is the whole kart's, the hubs' yaw inertia added, the wheels hanging no
+ * lower than the frame holds them), the tyres' cornering peak set to a kart slick's 7° / 6° at every load with their grip held below 300 N, the
  * tyres' heat and warm start set to a kart tyre's temperatures, and the estimates this model needs that the data
  * doesn't state, each marked [est].
  *  - [spec]     taken from the mod's data (car / engine / drivetrain / suspensions / tyres / aero / brakes); the file
@@ -458,8 +458,12 @@ const KART_SLICK: TyresCompoundData = {
     rollingResistanceSlipGain: 0.4,
     rollingResistanceSlipMax: 1,
     // The data's DAMP is 0: its frame flex dampers settle the body there, and the stiff corners here leave them almost
-    // still, so the tyres take a little of it [est]. Without it the body bounces on the tyres at 7 Hz for seconds.
-    verticalDamping: 300,
+    // still, so the tyres take it [est]: a kart slick at 16 psi is soft-walled and lossy. Without it the body bounces on
+    // the tyres at 7 Hz for seconds. At 300 the kart hopped through 30 km/h hairpins at 11-13° of lock, between four
+    // wheels and three: the inside rear landed, the solid axle shoved it forward, the yaw rate fell from 100 to 20°/s
+    // and the kart vaulted onto its outside rear, the outside front in the air a fifth of the time. 400 still bounces
+    // at 7-9 Hz; 800 holds it steady from 20 to 50 km/h at any lock, with cold or hot tyres (scripts/kart/hop-stats.ts)
+    verticalDamping: 800,
     // [spec BRAKE_DX_MOD]
     brakeDxMod: 0.015,
   },
