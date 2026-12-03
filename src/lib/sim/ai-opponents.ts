@@ -3689,11 +3689,19 @@ export class AiOpponentField implements AiRace {
           // footprints alone, a player a few metres behind flickered in and out of the check and the room closed again)
           if (Math.abs(dsT) >= lenGap + spreadS * t) continue;
           // (another AI car: down its own line, and with predictAiLat on its way to the offset it chose, at its rate;
-          // Speed Dreams' drivers extrapolate every car's lateral motion)
+          // Speed Dreams' drivers extrapolate every car's lateral motion. Clamped to the road's usable width so a car
+          // already at the edge is not extrapolated metres off the track when the racing line sweeps toward that edge)
           const oMove = !human && this.rc.predictAiLat > 0 ? this.rc.predictAiLat * this.predictShare * clamp(o.biasTargetM - o.biasM, -o.biasRateMs * t, o.biasRateMs * t) : 0;
-          const oN = human
-            ? os.lateralOffsetM + oLat * Math.min(t, 0.5)
-            : os.lateralOffsetM + aiLineOffsetM(this.sampleInto((os.sMeters + travelM(oV, oA, t)) % L, _aiPathBuf), os.racingLineId) - oLine0 + oMove;
+          let oN: number;
+          if (human) {
+            oN = os.lateralOffsetM + oLat * Math.min(t, 0.5);
+          } else {
+            const oSample = this.sampleInto((os.sMeters + travelM(oV, oA, t)) % L, _aiPathBuf);
+            const oLineT = aiLineOffsetM(oSample, os.racingLineId);
+            const oEdge = Math.max(2, oSample.width / 2 - 0.5, Math.abs(oLineT));
+            const rawON = os.lateralOffsetM + oLineT - oLine0 + oMove;
+            oN = clamp(rawON, Math.min(-oEdge, os.lateralOffsetM), Math.max(oEdge, os.lateralOffsetM));
+          }
           // (crossing to its other side is running through it: measured on our side of it)
           const short = widGap + spreadN * t - away * (myN(k, car.biasM, b1) - oN);
           if (short > 0) {
