@@ -36,6 +36,27 @@ export interface DiscussionItem {
 
 export const COVERAGE: CoverageItem[] = [
   {
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa v0.3.0 Adds Offline Play and Mod Support",
+    url: "https://www.simracingnation.com/articles/librecorsa-v030-adds-offline-play-and-mod-support-4392",
+    date: "2026-11-29",
+    kind: "News",
+  },
+  {
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa Adds Native Desktop and Android Apps",
+    url: "https://www.simracingnation.com/articles/librecorsa-adds-native-desktop-and-android-apps-2322",
+    date: "2026-11-26",
+    kind: "News",
+  },
+  {
+    outlet: "Sim Racing Nation",
+    title: "LibreCorsa Plans WebGPU Upgrade for 24-Car Grids",
+    url: "https://www.simracingnation.com/articles/librecorsa-plans-webgpu-upgrade-for-24-car-grids-9895",
+    date: "2026-11-25",
+    kind: "News",
+  },
+  {
     outlet: "simRacer.es",
     title: "LibreCorsa: el simulador gratis en navegador con físicas a 500 Hz, clima dinámico y Force Feedback",
     url: "https://simracer.es/librecorsa-el-simulador-gratis-en-navegador-con-fisicas-a-500-hz-clima-dinamico-y-force-feedback/",
@@ -525,10 +546,22 @@ export const CREATORS: Creator[] = [
 
 export const DISCUSSIONS: DiscussionItem[] = [
   {
+    where: "X · CarManToday",
+    title: "Racing simulation in your browser: a post introducing LibreCorsa",
+    url: "https://x.com/CarManToday/status/2127186459010502873",
+    date: "2026-11-29",
+  },
+  {
     where: "Open Web Arcade",
     title: "Listed in its directory of open-source browser games",
     url: "https://openwebarcade.com/games/librecorsa",
     date: "2026-11-23",
+  },
+  {
+    where: "X · leviackermanft",
+    title: "Video post: your browser can run a racing simulator now",
+    url: "https://x.com/leviackermanft/status/2120737580337807412",
+    date: "2026-11-12",
   },
   {
     where: "Three.js Resources",
