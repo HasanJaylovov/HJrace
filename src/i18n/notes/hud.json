@@ -1102,5 +1102,7 @@
   "raceRules.aidsOwnBoth": "Race rules badge on the Races card and the grid banner, for a race on the Pro assists: driver aids are off but the race car keeps its own electronics at these levels. {tc} and {abs}: level numbers, e.g. 'Car’s own TC 3 and ABS 3'. 'Car’s own' matches the Pro option's name in Settings > Assists.",
   "raceRules.aidsOwnTc": "Same badge as raceRules.aidsOwnBoth, for a race car that has traction control but no ABS. {tc}: the level number.",
   "raceRules.aidsOwnAbs": "Same badge as raceRules.aidsOwnBoth, for a race car that has ABS but no traction control. {abs}: the level number.",
-  "raceRules.aidsNone": "Same badge as raceRules.aidsOwnBoth, for a race car with neither traction control nor ABS (a classic car, an F1 car), on the Pro assists."
+  "raceRules.aidsNone": "Same badge as raceRules.aidsOwnBoth, for a race car with neither traction control nor ABS (a classic car, an F1 car), on the Pro assists.",
+  "racesCard.practise": "Button on the scheduled online race card once entered: goes out on track to practise on the race's circuit in the race's car while waiting; the race then moves the car to the grid by itself.",
+  "racesCard.practiseHint": "Hint on the scheduled online race card once entered, above the 'Practise until the start' button."
 }

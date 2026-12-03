@@ -10,6 +10,8 @@
  *
  * No three.js, no DOM.
  */
+import { RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
+
 /** What the player starts that takes them out of a race entered */
 export type QueueAction = "career" | "raceAi" | "timeTrial" | "car" | "circuit";
 
@@ -47,4 +49,18 @@ export function leavesRaceQueue(
     case "circuit":
       return opts.trackId !== undefined && opts.trackId !== opts.raceTrackId;
   }
+}
+
+/** Said this long before the race puts a practising player on its grid (ms) */
+export const GRID_SOON_MS = 30_000;
+
+/**
+ * When the "Grid in 30 s" notice is due for a player practising while entered, on this device's clock: 30 s before the
+ * race puts the car on its grid slot (that is `RACE_COUNTDOWN_MS` before the lights). Null when the start isn't known,
+ * or when the moment has passed by more than `lateMs` (the notice would then say the wrong time)
+ */
+export function gridSoonAt(startsMs: number | null, nowMs: number, lateMs = 2_000): number | null {
+  if (startsMs === null) return null;
+  const at = startsMs - RACE_COUNTDOWN_MS - GRID_SOON_MS;
+  return nowMs - at > lateMs ? null : at;
 }

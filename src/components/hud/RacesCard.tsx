@@ -50,6 +50,11 @@ export interface RacesCardProps {
   /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
   onJoin: (race: ScheduledRaceInfo | null) => void;
   onLeave: () => void;
+  /**
+   * Out on track to practise on the race's circuit and car until its start, which puts the car on the grid (absent while
+   * the race's circuit is still loading)
+   */
+  onPractise?: () => void;
 }
 
 /** The device's own time zone: a race's start is said in the player's time (the app's formats default to UTC) */
@@ -71,7 +76,22 @@ const WAITING_POLL_MS = 15_000;
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
  * then the next three as the server will run them, so a player can choose one and practise for it
  */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, rulesOf, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({
+  trackName,
+  carTitle,
+  available,
+  slotS,
+  entry,
+  joined,
+  entrants,
+  split,
+  seats,
+  rulesOf,
+  driverName,
+  onJoin,
+  onLeave,
+  onPractise,
+}) => {
   const tx = useTranslations("hud.racesCard");
   const rx = useTranslations("hud.raceRules");
   const format = useFormatter();
@@ -151,9 +171,18 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
           </ul>
           {seats !== undefined ? <SeatsLine split={split ?? 1} count={entrants.length} seats={seats} /> : null}
           <p className="lc-hint m-0">{tx(alone ? "enteredAlone" : "entered")}</p>
-          <Button variant="secondary" className="self-start" onClick={onLeave}>
-            {tx("leave")}
-          </Button>
+          {/* Waiting is time on track: the race takes the car to its grid half a minute before the lights (#13) */}
+          {onPractise && !racing ? <p className="lc-hint m-0">{tx("practiseHint")}</p> : null}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onPractise && !racing ? (
+              <Button variant="primary" icon={<Icon name="drive" />} onClick={onPractise}>
+                {tx("practise")}
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={onLeave}>
+              {tx("leave")}
+            </Button>
+          </div>
         </>
       ) : (
         <>

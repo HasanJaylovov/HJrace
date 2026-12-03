@@ -27,7 +27,9 @@
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
     "splitOpen": "{full, plural, one {Split 1 full} other {Splits 1 to # full}} · <b>Split {split}</b> {count} / {seats}",
     "joiningRace": "Joining the {time} race…",
-    "cancelJoin": "Cancel"
+    "cancelJoin": "Cancel",
+    "practise": "Practise until the start",
+    "practiseHint": "Drive the race's circuit and car while you wait. You're put on the grid 30 s before the lights."
   },
   "raceRules": {
     "region": "Race rules",

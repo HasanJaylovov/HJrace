@@ -963,6 +963,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const raceQueue = useRaceQueue({
     entry: raceEntry,
+    practising: phase === "driving" && raceKind === "practice" && !qualifying,
     away: () => ({
       aiRace: sessionRef.current?.race.kind === "ai",
       aiQualifying: sessionRef.current?.getSnapshot().qualifying === true,
@@ -3827,6 +3828,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,
+                  // Out on the race's circuit (once the title has moved to it) in its car, until the start takes the
+                  // car to the grid
+                  onPractise:
+                    raceEntry.state === "joined" && (lobby?.settings.trackId ?? getMultiplayerManager().scheduledRace?.trackId) === trackId
+                      ? () => handleTitleStart(false)
+                      : undefined,
                 }
               : undefined
           }

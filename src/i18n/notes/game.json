@@ -613,5 +613,6 @@
   "raceQueue.leave": "Dialog button: leaves the scheduled online race and goes on with what the player started (career, AI race, time trial, car or circuit).",
   "raceQueue.stay": "Dialog button: keeps the player entered in the scheduled online race and cancels what they started.",
   "raceQueue.leftForAi": "Short notice at the top of the screen: a race against the AI started while the player was entered in a scheduled online race, so the game took them out of the online race.",
-  "raceQueue.leftForCareer": "Short notice at the top of the screen: a career round or test day started while the player was entered in a scheduled online race, so the game took them out of the online race."
+  "raceQueue.leftForCareer": "Short notice at the top of the screen: a career round or test day started while the player was entered in a scheduled online race, so the game took them out of the online race.",
+  "raceQueue.gridSoon": "Short notice while the player practises before a scheduled online race they entered: in 30 seconds the game moves their car to its starting slot on the grid, ready for the lights."
 }

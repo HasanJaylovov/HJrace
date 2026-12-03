@@ -1167,6 +1167,7 @@
     "leave": "Leave and continue",
     "stay": "Stay entered",
     "leftForAi": "Left the online race queue: you're racing the AI",
-    "leftForCareer": "Left the online race queue for your career drive"
+    "leftForCareer": "Left the online race queue for your career drive",
+    "gridSoon": "Grid in 30 s: the race puts you on your grid slot"
   }
 }

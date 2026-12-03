@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The simulator's side of a scheduled race entered while the player does something else (playtest 4 Dec 2026 #1; the
- * rules in lib/sim/race-queue.ts):
+ * The simulator's side of a scheduled race entered while the player does something else (playtest 4 Dec 2026 #1 and
+ * #13; the rules in lib/sim/race-queue.ts):
  *
  * - `guard(action, run)`: runs `run` at once when not entered, else asks "Leave the race queue?" first (Leave and
  *   continue / Stay entered). For starting a career drive, a race against the AI or a time trial, and for a car or a
@@ -10,16 +10,19 @@
  * - Away (an AI race, its qualifying or a career drive under way): the queue is left, and said so, so the race's start
  *   never pulls the player out of it. `leaveIfAway()` is also for the lobby's and the start's own handlers, which run
  *   outside React.
+ * - Practising while entered: "Grid in 30 s" half a minute before the race puts the car on its grid.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getMultiplayerManager, type ScheduledRaceStatus } from "@/lib/sim/multiplayer-sync";
-import { awayFromQueue, type QueueAction, type QueueAway } from "@/lib/sim/race-queue";
+import { awayFromQueue, gridSoonAt, type QueueAction, type QueueAway } from "@/lib/sim/race-queue";
 
 export interface RaceQueueDeps {
   /** The entry as the manager last said it */
   entry: ScheduledRaceStatus;
+  /** Out on track, and in practice (not in any race) */
+  practising: boolean;
   /** What the player is doing now that the entry must not pull them out of (read when asked, outside React too) */
   away: () => QueueAway;
   /** Re-run the away check when one of these changes (the session's race kind, qualifying, the career drive) */
@@ -71,6 +74,18 @@ export function useRaceQueue(d: RaceQueueDeps) {
   useEffect(() => {
     if (entered) leaveIfAway();
   }, [entered, d.awayKey, leaveIfAway]);
+
+  // Practising while entered: said half a minute before the race moves the car to its grid
+  const startsMs = d.entry.state === "joined" ? d.entry.startsMs : null;
+  useEffect(() => {
+    if (!d.practising) return;
+    const at = gridSoonAt(startsMs, Date.now());
+    if (at === null) return;
+    const timer = window.setTimeout(() => {
+      if (getMultiplayerManager().raceStatus.state === "joined") notifyRef.current(tx("gridSoon"));
+    }, Math.max(0, at - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [d.practising, startsMs, tx]);
 
   const prompt = (
     <ConfirmDialog
