@@ -425,7 +425,8 @@
       "off": "Otomatik kalite açık olmalı"
     },
     "driverBody": {
-      "label": "Pilot gövdesi"
+      "label": "Pilot gövdesi",
+      "hint": "Araç içi görünümlerde. Dışarıdan, tekrarlarda ve Pist Kenarı TV’de pilot her zaman görünür."
     },
     "hudScale": {
       "label": "Boyut"
@@ -713,6 +714,10 @@
     "gamepadEvents": {
       "label": "Kumanda giriş olayları",
       "hint": "Kumandaları, varsa Chrome'un giriş olaylarından okur (bir bayrak veya deneme arkasında). Aynı değerler, bazen daha güncel."
+    },
+    "showFps": {
+      "label": "Kare hızı sayacı",
+      "hint": "Sürerken sağ üst köşede saniyedeki kare sayısı"
     }
   },
   "driving": {
@@ -825,6 +830,7 @@
   "audio": {
     "sound": "Ses",
     "music": "Müzik",
+    "musicSource": "Tüm müzikler kamu malı klasik kayıtlardır (CC0 veya ABD hükümeti eserleri), yani yayınlarda ve videolarda açık bırakabilirsin. Otomatik telif hakkı kontrolleri yine de bir parçayı aynı eserin başka bir kaydıyla karıştırabilir.",
     "menuTracks": "Menü parçaları",
     "raceTracks": "Yarış parçaları",
     "resultsTracks": "Sonuç ve tekrar parçaları",
@@ -891,7 +897,14 @@
       "clearButton": "Temizle",
       "clearTitle": "Kayıtlı veriler temizlensin mi?",
       "clearConfirm": "Her şeyi temizle",
-      "clearBody": "Bu tarayıcıdaki tüm ayarları, pilot anahtarını, turları, hayaletleri ve araç ayarlarını kalıcı olarak siler ve sayfayı yeniler. Giriş yapılmış bir cihazın önce hesabından çıkış yapılır; hesap ve bulut kaydı kalır."
+      "clearBody": "Bu tarayıcıdaki tüm ayarları, pilot anahtarını, turları, hayaletleri ve araç ayarlarını kalıcı olarak siler ve sayfayı yeniler. Giriş yapılmış bir cihazın önce hesabından çıkış yapılır; hesap ve bulut kaydı kalır.",
+      "identityKeyHintApp": "Çevrimiçi turları imzalar. librecorsa.org’da sürdün mü? Orada Veriler altında Tümünü kaydet’i seç, sonra dosyayı burada Yükle ile aç",
+      "saveAllLabel": "Ayarlar ve ilerleme",
+      "saveAllHint": "Ayarlar, araç ayarları, kaplamalar, kariyerler ve yarış geçmişi, pilot anahtarınla birlikte tek dosyada. Yükle onu masaüstü uygulamasında veya başka bir tarayıcıda açar",
+      "saveAll": "Tümünü kaydet",
+      "loadAllTitle": "Bu kayıt yüklensin mi?",
+      "loadAllConfirm": "Yükle ve yeniden başlat",
+      "loadAllBody": "Buradaki ayarları, araç ayarlarını, kaplamaları, kariyerleri ve yarış geçmişini dosyadakilerle, pilot anahtarını da onunkiyle değiştirir, sonra oyunu yeniden başlatır. Turlar ve hayaletler kalır."
     }
   },
   "hudPicker": {

@@ -22,6 +22,7 @@ import {
   type PadLayout,
   type PadPedalSet,
 } from "@/lib/input/bindings";
+import { padButtonIsGearForNeutral } from "@/lib/input/wheel-setup";
 import { connectedPads, PAD_SENSITIVITY, padDisplayName, padPedals, type PadSensitivity } from "@/lib/input/device-input";
 import { Button, IconButton, SettingRow } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
@@ -155,12 +156,15 @@ export function ControllerButtonsCard() {
   const [capturing, setCapturing] = useState<PadAction | "clutch" | null>(null);
   /** A pedal's button pressed while capturing: it stays that pedal, and the capture keeps listening */
   const [refused, setRefused] = useState<number | null>(null);
+  /** A gear button pressed while binding Neutral: it stays on its gear (both together are Neutral already) */
+  const [gearRefused, setGearRefused] = useState<number | null>(null);
   const [showMap, setShowMap] = useState(false);
   const sources = settings.padTuning.pedalSources;
   const pedalSet = matchPedalSet(sources);
 
   const capture = React.useCallback((action: PadAction | "clutch" | null) => {
     setRefused(null);
+    setGearRefused(null);
     setCapturing(action);
   }, []);
   const onButton = React.useCallback(
@@ -184,10 +188,14 @@ export function ControllerButtonsCard() {
         setRefused(button);
         return;
       }
+      if (padButtonIsGearForNeutral(capturing, button, settings.padButtons)) {
+        setGearRefused(button);
+        return;
+      }
       update((s) => ({ ...s, padButtons: rebindPadButton(s.padButtons, capturing, button) }));
       capture(null);
     },
-    [capturing, sources, update, capture],
+    [capturing, sources, update, capture, settings.padButtons],
   );
   const refusedPedal = refused === null ? null : pedalOnButton(sources, refused);
   const onCancel = React.useCallback(() => capture(null), [capture]);
@@ -341,6 +349,8 @@ export function ControllerButtonsCard() {
           <StatusPill tone="live">
             {tx(pedalSet === "triggers" ? "refusedTriggers" : "refused", { button: name(refused), pedal: refusedPedal })}
           </StatusPill>
+        ) : capturing && gearRefused !== null ? (
+          <StatusPill tone="live">{tx("gearForNeutral", { button: name(gearRefused) })}</StatusPill>
         ) : capturing ? (
           <StatusPill tone="live">{tx("capturing", { seconds: CAPTURE_TIMEOUT_S })}</StatusPill>
         ) : (

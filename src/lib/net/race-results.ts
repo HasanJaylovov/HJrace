@@ -154,6 +154,11 @@ export interface ScheduledRaceInfo {
   weekly: boolean;
   /** The challenge week it is in ("2026-W49"): its assists and realism are the race's */
   week: string;
+  /**
+   * Every car races the car's own setup, put on before the grid (race-rotation.ts `fixedSetupSlot`); absent: each on
+   * its own garage setup, as from a server older than the rule
+   */
+  fixedSetup?: true;
 }
 
 const TRACK_ID_RE = /^[a-z0-9_]{1,48}$/;
@@ -163,7 +168,7 @@ const WEEK_RE = /^\d{4}-W\d{2}$/;
 /** A race of the server's answer, its start moved onto this device's clock by `offsetMs` (device minus server); null if malformed */
 export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo | null {
   if (!isRecord(v)) return null;
-  const { trackId, vehicle, car, laps, weekly, week, startsMs, index } = v;
+  const { trackId, vehicle, car, laps, weekly, week, startsMs, index, fixedSetup } = v;
   if (typeof trackId !== "string" || !TRACK_ID_RE.test(trackId) || typeof vehicle !== "string" || !isVehicleModelId(vehicle)) return null;
   if (typeof laps !== "number" || !Number.isInteger(laps) || laps < 1 || laps > 200 || typeof week !== "string" || !WEEK_RE.test(week)) return null;
   return {
@@ -175,15 +180,21 @@ export function parseScheduledRace(v: unknown, offsetMs = 0): ScheduledRaceInfo 
     laps,
     weekly: weekly === true,
     week,
+    ...(fixedSetup === true ? { fixedSetup: true as const } : {}),
   };
 }
 
 /** Who is waiting for the next scheduled race (how many, the first few names), and the next races as the server will run them */
 export interface RaceWaiting {
+  /** Everyone entered in the next race, every split counted */
   waiting: number;
   names: string[];
   /** The next race and the ones after it, soonest first, their starts on this device's clock; empty from an older server */
   races: ScheduledRaceInfo[];
+  /** How many cars one split of the next race seats (absent from an older server) */
+  seats?: number;
+  /** How many are in each of its splits, Split 1 first (race-splits.ts; absent from an older server) */
+  splits?: number[];
 }
 
 /** `deviceNowMs`: this device's clock when the answer came, to put the server's starts on it (the answer's `now`) */
@@ -199,7 +210,15 @@ export function parseRaceWaiting(body: unknown, deviceNowMs: number = Date.now()
         .map((r) => parseScheduledRace(r, offsetMs))
         .filter((r): r is ScheduledRaceInfo => r !== null && r.startsMs !== null)
     : [];
-  return { waiting, names, races };
+  const seats = count(body.seats);
+  const splits = Array.isArray(body.splits) ? body.splits.slice(0, 16).map(count) : [];
+  return {
+    waiting,
+    names,
+    races,
+    ...(seats !== null && seats > 0 ? { seats } : {}),
+    ...(splits.length > 0 && splits.every((n): n is number => n !== null) ? { splits: splits as number[] } : {}),
+  };
 }
 
 /** GET /api/races/waiting: for the Races card of a player not in the next race yet. Null without races or on a failed read */

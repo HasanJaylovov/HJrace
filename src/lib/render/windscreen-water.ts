@@ -2030,6 +2030,14 @@ export class WindscreenWaterPass extends Pass {
     return this.glass !== null;
   }
 
+  /** No water on the glass: the drops, the wet film and the side windows (a session whose weather starts over) */
+  clearWater(): void {
+    this.field.clear();
+    this.visorField.clear();
+    this.wetGrid.clear();
+    this.sideWet = 0;
+  }
+
   /** Per drawn frame, before the composer renders */
   update(f: WindscreenWaterFrame): void {
     const nowMs = performance.now();

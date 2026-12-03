@@ -306,6 +306,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0443,
     // [spec ARB FRONT]
     arb: 28_000,
+    camberComplianceDegPerKN: 0.09,
     hardpoints: [
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] + 0.15).toFixed(4))],
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] - 0.15).toFixed(4))],
@@ -335,6 +336,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0438,
     // [spec ARB REAR]
     arb: 13_500,
+    camberComplianceDegPerKN: 0.08,
+    latToeComplianceDegPerKN: 0.04,
+    longToeComplianceDegPerKN: 0.05,
     hardpoints: [
       [0.32221, 0.11247, 0.12655],
       [0.32221, 0.10666, -0.20708],
@@ -951,10 +955,17 @@ export const PORSCHE_934_RSR_CONFIG = {
     wheelInertiaRear: 2.4,
     // 540° of rim lock each way on a 16.9:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 540 / 16.9,
+    // Unassisted manual 911 rack-and-pinion, tie-rod and MacPherson strut compliance [est]
+    steerComplianceDegPerKN: 0.25,
     // The strut (STRUT_TYRE → STRUT_CAR) leans back 4.5° and meets the ground 27.5 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.0275,
+    // Rear-engine 40 % front weight on period slicks puts only 134–180 Nm through the rack (lap p98 0.22–0.26 on 600 Nm);
+    // 280 Nm full-force scale brings steady-corner and lap use into line with the rest of the fleet without clipping [est]
+    ffbReferenceNm: 280,
     // The body's plan at barrier height, measured from porsche-934-rsr.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.05], [0.51, 2.02], [0.74, 1.86], [0.90, 1.53], [0.95, -0.89], [0.94, -1.52], [0.61, -2.26], [0.00, -2.35]],
+    // Torsional stiffness between the axle structures: 1976 911 steel unibody reinforced with a Group 4 roll cage [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 14_000, torsionalDampingNmsPerDeg: 155, frontRollInertiaShare: 0.4 },
   },
   engine: ENGINE,
   ers: ERS,
@@ -969,6 +980,8 @@ export const PORSCHE_934_RSR_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.25, coast: 0.4, preload: 20, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // Rear 930 transaxle solid steel halfshafts with Lobro CV joints [est]
+    halfshaft: { stiffnessNmPerRad: 9_500, dampingNmsPerRad: 28 },
   },
   // 2700 Nm at full pedal, 60 % front, bias adjustable in 0.5 % steps, a 1000 Nm handbrake [spec brakes.ini]. The pads
   // grip 70 % cold, 80 % at 300 °C and fully only from 450 to 600 °C, falling to 80 % at 800 and 20 % at 1200 (the

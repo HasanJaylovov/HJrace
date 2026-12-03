@@ -19,6 +19,7 @@ import {
 } from "../../src/lib/track-registry";
 import { FORWARD_TO_GAME } from "../../src/lib/home/forward-to-game";
 import { moddersList } from "../../src/lib/modders";
+import { workInEnglish } from "../../src/lib/modder-work";
 import { CARS } from "../../src/lib/cars/car-registry";
 
 let failed = 0;
@@ -62,7 +63,7 @@ for (const t of unlisted) {
   if (!author) continue;
   const otherWork = LISTED_TRACKS.some((o) => o.credit?.author === author) || CARS.some((c) => c.credit.author === author || c.tyreCredit?.author === author);
   const named = modders.find((m) => m.name === author);
-  check(`${t.id}: the modders list leaves out its circuit`, !named?.works.includes(t.name) || otherWork, named ? named.works.join(", ") : "not listed");
+  check(`${t.id}: the modders list leaves out its circuit`, !named?.works.some((w) => w.title === t.name && !w.part) || otherWork, named ? named.works.map(workInEnglish).join(", ") : "not listed");
   check(`${t.id}: the modders list names ${author} only for other work`, !named || otherWork);
 }
 

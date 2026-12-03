@@ -22,7 +22,18 @@
     "recordBest": "Tú: {starts, plural, one {{starts} carrera} other {{starts} carreras}} · {wins, plural, one {{wins} victoria} other {{wins} victorias}} · {podiums, plural, one {{podiums} podio} other {{podiums} podios}} · mejor P{best}",
     "nextRaces": "Próximas carreras",
     "raceCar": "{car} · {laps, plural, one {# vuelta} other {# vueltas}}",
-    "weekly": "Semanal"
+    "weekly": "Semanal",
+    "seatsTaken": "<b>{count} / {seats}</b> plazas ocupadas",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} plazas ocupadas",
+    "splitOpen": "{full, plural, one {Split 1 lleno} other {Splits 1 a # llenos}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Reglas de la carrera",
+    "aids": "{assists, select, pro {TC y ABS desactivados} assisted {TC y ABS al máximo} other {TC y ABS activados}}",
+    "realism": "{realism, select, casual {Realismo casual} full {Realismo total} other {Realismo estándar}}",
+    "ownSetup": "Tu propio setup",
+    "fixedSetup": "Setup fijo",
+    "dry": "Pista seca"
   },
   "seatPanel": {
     "dialog": "Asiento y cámara, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "Reinicia para aplicar tus cambios",
       "body": "Los ajustes de carrera que cambiaste se aplican desde la próxima salida. Reanudar deja la carrera como está."
+    },
+    "madeBy": {
+      "circuit": "Circuito de <name>{author}</name>",
+      "model": "Modelo de <name>{author}</name>",
+      "physics": "Física de <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "Pestañas del MFD",
     "open": "Abrir el MFD",
+    "close": "Cerrar el MFD",
+    "tabs": {
+      "car": "Auto",
+      "pit": "Box",
+      "info": "Info"
+    },
     "sheets": {
       "rel": "Relativo",
       "stnd": "Posiciones",
       "tyre": "Neumáticos",
       "energy": "Energía"
     },
-    "rel": {
-      "label": "Relativo",
-      "noCars": "No hay autos en pista",
-      "lapsUp": "+{count}V",
-      "lapsDown": "−{count}V",
-      "ahead": "Delante",
-      "behind": "Detrás",
-      "clear": "Libre",
-      "you": "TÚ",
-      "perLap": "Por vuelta",
-      "onRoad": "En pista",
-      "gap": "Dif.",
-      "pit": "Pit",
-      "catching": "Alcanzas a {code}: {seconds} s/vuelta",
-      "caught": "{code} te alcanza: {seconds}",
-      "aheadGap": "{code} delante {gap}",
-      "behindGap": "{code} detrás {gap}"
-    },
-    "energy": {
-      "battery": "Batería",
-      "rechargeLeft": "Por recargar",
-      "deployLeft": "Por desplegar",
-      "ofLimit": "de {mj}",
-      "perLap": "Por vuelta",
-      "fuel": "Combustible",
-      "lapsOfFuel": "{laps} vueltas",
-      "target": "objetivo {kg}",
-      "lift": "Levantar · ahorrar {kg} kg",
-      "fuelOk": "Combustible OK",
-      "mode": "Modo",
-      "setOnCar": "se ajusta en la pestaña Auto",
-      "afterLap": "tras una vuelta completa",
-      "atFlag": "≈{pct}% en meta",
-      "flatAt": "vacía ≈ vuelta {lap}",
-      "lasts": "Llega a meta",
-      "runsFlat": "Vacía ≈ vuelta {lap}",
-      "lowerMode": "Bajar de modo",
-      "lapsOfCharge": "{laps} vueltas de carga",
-      "fuelPerLap": "Comb. / vuelta"
-    },
-    "tyre": {
-      "label": "Neumáticos y frenos",
-      "window": "Ventana {low}–{high}",
-      "wear": "desgaste {pct}%/vuelta",
-      "cold": "Frío",
-      "in": "Ideal",
-      "hot": "Caliente",
-      "tread": "{pct}% de banda",
-      "brakes": "freno {temp}",
-      "corners": {
-        "fl": "Delantero izquierdo",
-        "fr": "Delantero derecho",
-        "rl": "Trasero izquierdo",
-        "rr": "Trasero derecho"
-      },
-      "hotCorner": "{corner} {over} de más",
-      "allIn": "Los cuatro en la ventana",
-      "atFlag": "{pct}% de banda en meta",
-      "treadLeft": "{pct}% de banda restante"
-    },
-    "stnd": {
-      "label": "Posiciones",
-      "fastestLap": "Vuelta más rápida",
-      "lead": "Líder",
-      "noLaps": "Aún sin vueltas",
-      "lapTimes": "Tiempos de vuelta",
-      "best": "Mejor",
-      "interval": "Int.",
-      "stops": "{count, plural, =0 {} one {# parada} other {# paradas}}",
-      "fastest": "Vuelta rápida",
-      "range": "{from}–{to} de {total}",
-      "bestLap": "Mejor {time}",
-      "lapsDone": "{count, plural, one {# vuelta} other {# vueltas}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, one {# vuelta} other {# vueltas}}"
-    },
-    "pit": {
-      "tyres": "Próximos neumáticos",
-      "box": "Box en esta vuelta",
-      "on": "Sí",
-      "off": "No",
-      "boxing": "Entrando",
-      "stopsShort": "{made, plural, =0 {Sin paradas} one {# parada} other {# paradas}}",
-      "plan": "Plan",
-      "planName": "Plan {letter}",
-      "custom": "Personalizado",
-      "plans": "Planes",
-      "stayOut": "Seguir en pista",
-      "repair": "Reparación",
-      "withRepair": "+ reparación",
-      "noRepair": "sin reparación",
-      "damage": "{damage}% de daños · reparar suma {seconds} s",
-      "noDamage": "Sin daños que reparar",
-      "stopTime": "Parada {seconds} s",
-      "stops": "{made} de {required} paradas",
-      "twoCompoundsTag": "2 SECOS",
-      "twoCompoundsDone": "Regla cumplida: dos compuestos de seco usados",
-      "twoCompoundsNeeded": "Regla de monoplazas: usar dos compuestos de seco distintos (no aplica en mojado)"
+    "prompts": {
+      "select": "Elegir",
+      "adjust": "Ajustar",
+      "sheet": "Página",
+      "scroll": "Desplazar",
+      "nextTab": "Sig. pestaña",
+      "holdClose": "Mantener: cerrar",
+      "close": "Cerrar"
     },
     "car": {
+      "lessOften": "De uso menos frecuente",
       "off": "OFF",
-      "chips": {
-        "tcOff": "TC Off",
-        "abs": "ABS {level}",
-        "absOff": "ABS Off",
-        "bias": "BF {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Personalizado",
       "dials": {
         "tc": {
           "title": "Control de tracción",
@@ -1570,26 +1498,124 @@
         "race": "CARRERA",
         "attack": "ATAQUE"
       },
-      "lessOften": "De uso menos frecuente",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Off",
+        "abs": "ABS {level}",
+        "absOff": "ABS Off",
+        "bias": "BF {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Próximos neumáticos",
+      "box": "Box en esta vuelta",
+      "on": "Sí",
+      "off": "No",
+      "boxing": "Entrando",
+      "stopsShort": "{made, plural, =0 {Sin paradas} one {# parada} other {# paradas}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
       "custom": "Personalizado",
-      "kw": "{kw} kW"
+      "plans": "Planes",
+      "stayOut": "Seguir en pista",
+      "repair": "Reparación",
+      "withRepair": "+ reparación",
+      "noRepair": "sin reparación",
+      "damage": "{damage}% de daños · reparar suma {seconds} s",
+      "noDamage": "Sin daños que reparar",
+      "stopTime": "Parada {seconds} s",
+      "stops": "{made} de {required} paradas",
+      "twoCompoundsTag": "2 SECOS",
+      "twoCompoundsDone": "Regla cumplida: dos compuestos de seco usados",
+      "twoCompoundsNeeded": "Regla de monoplazas: usar dos compuestos de seco distintos (no aplica en mojado)"
     },
-    "tabsLabel": "Pestañas del MFD",
-    "close": "Cerrar el MFD",
-    "tabs": {
-      "car": "Auto",
-      "pit": "Box",
-      "info": "Info"
+    "rel": {
+      "label": "Relativo",
+      "noCars": "No hay autos en pista",
+      "lapsUp": "+{count}V",
+      "lapsDown": "−{count}V",
+      "ahead": "Delante",
+      "behind": "Detrás",
+      "clear": "Libre",
+      "you": "TÚ",
+      "perLap": "Por vuelta",
+      "onRoad": "En pista",
+      "gap": "Dif.",
+      "pit": "Pit",
+      "catching": "Alcanzas a {code}: {seconds} s/vuelta",
+      "caught": "{code} te alcanza: {seconds}",
+      "aheadGap": "{code} delante {gap}",
+      "behindGap": "{code} detrás {gap}"
     },
-    "prompts": {
-      "select": "Elegir",
-      "adjust": "Ajustar",
-      "sheet": "Página",
-      "scroll": "Desplazar",
-      "nextTab": "Sig. pestaña",
-      "holdClose": "Mantener: cerrar",
-      "close": "Cerrar"
+    "stnd": {
+      "label": "Posiciones",
+      "fastestLap": "Vuelta más rápida",
+      "lead": "Líder",
+      "noLaps": "Aún sin vueltas",
+      "lapTimes": "Tiempos de vuelta",
+      "best": "Mejor",
+      "interval": "Int.",
+      "stops": "{count, plural, =0 {} one {# parada} other {# paradas}}",
+      "fastest": "Vuelta rápida",
+      "range": "{from}–{to} de {total}",
+      "bestLap": "Mejor {time}",
+      "lapsDone": "{count, plural, one {# vuelta} other {# vueltas}}"
+    },
+    "tyre": {
+      "label": "Neumáticos y frenos",
+      "window": "Ventana {low}–{high}",
+      "wear": "desgaste {pct}%/vuelta",
+      "cold": "Frío",
+      "in": "Ideal",
+      "hot": "Caliente",
+      "tread": "{pct}% de banda",
+      "brakes": "freno {temp}",
+      "corners": {
+        "fl": "Delantero izquierdo",
+        "fr": "Delantero derecho",
+        "rl": "Trasero izquierdo",
+        "rr": "Trasero derecho"
+      },
+      "hotCorner": "{corner} {over} de más",
+      "allIn": "Los cuatro en la ventana",
+      "atFlag": "{pct}% de banda en meta",
+      "treadLeft": "{pct}% de banda restante"
+    },
+    "energy": {
+      "battery": "Batería",
+      "rechargeLeft": "Por recargar",
+      "deployLeft": "Por desplegar",
+      "ofLimit": "de {mj}",
+      "perLap": "Por vuelta",
+      "fuel": "Combustible",
+      "lapsOfFuel": "{laps} vueltas",
+      "target": "objetivo {kg}",
+      "lift": "Levantar · ahorrar {kg} kg",
+      "fuelOk": "Combustible OK",
+      "mode": "Modo",
+      "setOnCar": "se ajusta en la pestaña Auto",
+      "afterLap": "tras una vuelta completa",
+      "atFlag": "≈{pct}% en meta",
+      "flatAt": "vacía ≈ vuelta {lap}",
+      "lasts": "Llega a meta",
+      "runsFlat": "Vacía ≈ vuelta {lap}",
+      "lowerMode": "Bajar de modo",
+      "lapsOfCharge": "{laps} vueltas de carga",
+      "fuelPerLap": "Comb. / vuelta"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# vuelta} other {# vueltas}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Tasa de fotogramas"
+  },
+  "seatPrompt": {
+    "text": "¿Asiento demasiado alto, demasiado lejos o la vista demasiado amplia? Mantén <b>{key}</b> para mover el asiento y ajustar el campo de visión.",
+    "adjust": "Ajustar asiento",
+    "dismiss": "Ahora no"
   }
 }

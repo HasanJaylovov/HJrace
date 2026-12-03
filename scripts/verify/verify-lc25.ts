@@ -280,11 +280,15 @@ console.log('\n3. Rest Stability, Rear-Only DRS, Braking & Cornering Envelope');
   shiftSim.vehicle.setPerformanceMode('PSH');
   let pGear = shiftSim.vehicle.gear;
   const landedRpms: number[] = [];
+  let minDip45 = Infinity;
   for (let t = 0; t < 16; t += 1 / 120) {
     shiftSim.step(1 / 120, { throttle: 1, brake: 0, analogSteer: 0 });
     if (shiftSim.vehicle.gear > pGear) {
       const fromG = pGear;
-      for (let k = 0; k < 3; k++) shiftSim.step(1 / 120, { throttle: 1, brake: 0, analogSteer: 0 });
+      for (let k = 0; k < 3; k++) {
+        shiftSim.step(1 / 120, { throttle: 1, brake: 0, analogSteer: 0 });
+        if (fromG === 4) minDip45 = Math.min(minDip45, shiftSim.vehicle.rpm);
+      }
       if (fromG >= 4 && fromG <= 7) landedRpms.push(Math.round(shiftSim.vehicle.rpm));
     }
     pGear = shiftSim.vehicle.gear;
@@ -293,6 +297,11 @@ console.log('\n3. Rest Stability, Rear-Only DRS, Braking & Cornering Envelope');
     'OpenF1 gearbox G4->G8 upshifts land on 10,500 rpm fuel-flow plateau (10.1–11.1k)',
     landedRpms.length >= 4 && landedRpms.every((r) => r >= 10_100 && r <= 11_100),
     `landed=${landedRpms.join('/')} rpm`
+  );
+  check(
+    'Seamless upshift cut matches shiftTimeS and avoids deep halfshaft recoil (G4->G5 dip >= 9.8k)',
+    (LC25_CAR_CONFIG.gearbox.upshiftCutS ?? 0) <= LC25_CAR_CONFIG.gearbox.shiftTimeS + 0.002 && minDip45 >= 9800,
+    `cut=${((LC25_CAR_CONFIG.gearbox.upshiftCutS ?? 0) * 1000).toFixed(0)} ms, shift=${(LC25_CAR_CONFIG.gearbox.shiftTimeS * 1000).toFixed(0)} ms, minDip=${Math.round(minDip45)} rpm`
   );
 
   // 3-phase active electronic differential phase transitions + dynamic ride height at 320 km/h
@@ -307,7 +316,7 @@ console.log('\n3. Rest Stability, Rear-Only DRS, Braking & Cornering Envelope');
   const bal320 = rhVeh.telemetry.AERO_BALANCE;
   check(
     '320 km/h aero platform holds >= 10/24 mm RH and 44–48% front balance',
-    fRh320 >= 10 && rRh320 >= 24 && bal320 >= 44 && bal320 <= 48,
+    fRh320 >= 10 && fRh320 <= 16 && rRh320 >= 24 && bal320 >= 44 && bal320 <= 48,
     `RH=${fRh320.toFixed(1)}/${rRh320.toFixed(1)} mm, bal=${bal320.toFixed(1)}%`
   );
   rhVeh.reset(0, 0, 0, 180 / 3.6);

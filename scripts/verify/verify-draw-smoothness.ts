@@ -176,6 +176,35 @@ console.log('\n== A lap recorded from the drawn pose, played back as a ghost');
   );
   // (a few centimetres: the recorded speed is not quite the path's, in a corner)
   check('a clean lap plays back as recorded', moved < 0.05, `moved at most ${(moved * 100).toFixed(2)} cm`);
+
+  // A clean lap with a steady speed-vs-path slope (e.g. sideslip) right through its start and end stays untouched,
+  // while a drawn-pose lead spike inside the boundary window is still pulled back
+  const driftClean: number[] = [];
+  const driftSpiked: number[] = [];
+  const driftN = 100;
+  for (let i = 0; i < driftN; i++) {
+    const t = i * 0.05;
+    const z = 32 * t;
+    const row = [t, z, 0, 0, z, 0, 0, 0, 1, 110, 0.6, 0, 0, 3];
+    driftClean.push(...row);
+    const lead = i === 2 || i === driftN - 3 ? 0.05 : 0;
+    driftSpiked.push(...row.slice(0, 4), z + 32 * lead, ...row.slice(5));
+  }
+  const driftOut = steadyGhostData(lap(driftClean));
+  let driftMoved = 0;
+  for (let i = 0; i < driftClean.length; i += 14) {
+    driftMoved = Math.max(driftMoved, Math.hypot(driftOut[i + 2] - driftClean[i + 2], driftOut[i + 4] - driftClean[i + 4]));
+  }
+  const spikedOut = steadyGhostData(lap(driftSpiked));
+  const spikeErr = Math.max(
+    Math.abs(spikedOut[2 * 14 + 4] - driftClean[2 * 14 + 4]),
+    Math.abs(spikedOut[(driftN - 3) * 14 + 4] - driftClean[(driftN - 3) * 14 + 4])
+  );
+  check(
+    'a clean lap with sideslip drift at its ends stays untouched (boundary spikes still fixed)',
+    driftMoved < 1e-6 && spikeErr < 0.05,
+    `clean drift moved ${(driftMoved * 100).toFixed(3)} cm, 160 cm boundary spike → ${(spikeErr * 100).toFixed(1)} cm`
+  );
 }
 
 console.log('\n== The AI cars in a race on the page');

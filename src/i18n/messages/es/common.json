@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Cerrar"
+  },
+  "modderWork": {
+    "physics": "{title} (física)",
+    "tyres": "{title} (neumáticos)",
+    "engineSound": "{title} (sonido del motor)",
+    "sound": "{title} (sonido)"
   }
 }

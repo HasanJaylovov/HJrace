@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { anyButtonOrHatDown, connectedPads, newlyPressedButton, snapshotButtons, type ButtonBinding, type PadLike } from "@/lib/input/device-input";
+import {
+  anyButtonOrHatDown,
+  connectedPads,
+  newlyPressedAxis,
+  newlyPressedButton,
+  snapshotButtons,
+  type ButtonBinding,
+  type PadLike,
+} from "@/lib/input/device-input";
 import { suspendMenuNav } from "../useMenuNav";
 
 /** Longest the menus stay suspended after a capture waiting for every button to come up (a pad resting "pressed") */
@@ -18,13 +26,14 @@ export const CAPTURE_TIMEOUT_S = 6;
  * Menu navigation is suspended while capturing, and afterwards until the captured button is released, so it does not
  * also act on the menu. `target` names what is being bound (null = not capturing); a new target starts a fresh wait.
  * `standardOnly` limits it to standard-mapping controllers (the controller step); otherwise any device counts (wheel
- * rim, button box, shifter).
+ * rim, button box, shifter). `axes` also takes a position on an axis that isn't an 8-way hat (a button box's D-pad,
+ * joystick or 4-way hat the browser reports as an axis), never one `axes.exclude` names (the steering, the pedals).
  */
 export function useButtonCapture(
   target: string | null,
   onButton: (b: ButtonBinding) => void,
   onCancel: () => void,
-  options: { standardOnly?: boolean } = {}
+  options: { standardOnly?: boolean; axes?: { exclude?: (padId: string, axis: number) => boolean } } = {}
 ): void {
   // Through refs: callers pass fresh closures each render, which must not restart the capture
   const onButtonRef = useRef(onButton);
@@ -32,6 +41,8 @@ export function useButtonCapture(
   onButtonRef.current = onButton;
   onCancelRef.current = onCancel;
   const standardOnly = options.standardOnly === true;
+  const axesRef = useRef(options.axes);
+  axesRef.current = options.axes;
 
   useEffect(() => {
     if (target === null) return;
@@ -43,11 +54,14 @@ export function useButtonCapture(
     // One predicate for "down" throughout: the capture's own (pressed, analogue button past half, or POV hat direction)
     const anyDown = () => anyButtonOrHatDown(snapshotButtons(watched()));
     let prev = snapshotButtons(watched());
+    // Where each axis rested when the capture began: a press made of an axis position is measured from here
+    const baseline = prev;
     let raf = 0;
     const poll = () => {
       raf = requestAnimationFrame(poll);
       const pads = watched();
-      const hit = newlyPressedButton(prev, pads);
+      const axes = axesRef.current;
+      const hit = newlyPressedButton(prev, pads) ?? (axes ? newlyPressedAxis(baseline, prev, pads, axes.exclude) : null);
       prev = snapshotButtons(pads);
       if (hit) onButtonRef.current(hit);
     };

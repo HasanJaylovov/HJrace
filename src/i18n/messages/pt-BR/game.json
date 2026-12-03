@@ -32,6 +32,7 @@
     "dawn": "Amanhecer",
     "morning": "Manhã",
     "noon": "Meio-dia",
+    "midday": "Início da tarde",
     "afternoon": "Tarde",
     "goldenHour": "Hora dourada",
     "dusk": "Entardecer",
@@ -167,7 +168,16 @@
       "distanceVsLength": "A distância percorrida não bate com o comprimento da volta",
       "gainsTooFast": "O carro ganha velocidade mais rápido do que consegue",
       "banned": "Este piloto não pode publicar nos rankings online",
-      "impliedSpeed": "As posições indicam uma velocidade acima de 420 km/h"
+      "impliedSpeed": "As posições indicam uma velocidade acima de 420 km/h",
+      "nameTakenApp": "Este nome já está em uso. Se for o seu do librecorsa.org, salve sua chave do piloto lá e carregue-a aqui em Tempos, ou entre na conta que a guarda. Ou corra com outro nome",
+      "serverProblem": "O ranking teve um problema. Tente de novo daqui a pouco",
+      "tooManyRequests": "Solicitações demais, tente de novo mais tarde",
+      "originRefused": "Os rankings online não aceitam voltas desta cópia do jogo. Jogue no librecorsa.org ou atualize o app",
+      "notFaster": "Não é mais rápida que sua melhor volta",
+      "refused": "O ranking online recusou esta volta",
+      "trialLimits": "Esta volta passou dos limites de pista",
+      "trialWall": "Esta volta foi apagada por bater no muro",
+      "trialAutopilot": "O piloto automático dirigiu parte desta volta"
     }
   },
   "badges": {
@@ -240,6 +250,25 @@
     "modBadge": "MOD",
     "mod": "Mods instalados",
     "modDetail": "Vem de um pacote de mods que você instalou e usa um dos modelos de veículo do jogo. O LibreCorsa não o verificou, e as voltas com ele ficam fora dos rankings online."
+  },
+  "physicsCheck": {
+    "amgGt3": "Sua física é comparada à telemetria de um GT3 Evo real.",
+    "lc26": "Sua física é comparada aos dados de referência a partir dos quais foi construída.",
+    "lc25": "Sua física segue o regulamento de Fórmula 1 da FIA de 2025 e é comparada à telemetria de classificação de 2025.",
+    "f12026": "Sua física é comparada à faixa em que um monoposto de 2026 deveria ficar.",
+    "lmdh": "Sua física segue os limites publicados do regulamento LMDh, com estimativas onde os dados de um carro não são públicos.",
+    "modRelease": "Sua física vem da versão original que o modder lançou deste carro.",
+    "modReleaseTeams": "Sua física vem da versão original que o modder lançou destes carros, com um conjunto para cada equipe.",
+    "liana": "Sua física vem da versão original de física que alekabul lançou para este carro e é comparada às voltas em Dunsfold dessa mesma versão."
+  },
+  "circuitRegion": {
+    "africa": "África",
+    "americas": "Américas",
+    "asia": "Ásia",
+    "europe": "Europa",
+    "middleEast": "Oriente Médio",
+    "oceania": "Oceania",
+    "other": "Outros"
   },
   "carClass": {
     "f1": "Monopostos de fórmula",
@@ -959,7 +988,13 @@
     "fixedTrial": "Fixo neste contra o relógio",
     "setupFixedWeekly": "O desafio semanal usa o setup original do carro. Aplique este quando sair dele",
     "setupFixedTrial": "Este contra o relógio usa o setup original do carro. Aplique este quando sair dele",
-    "soundOnFirstInput": "O som começa com a sua primeira tecla, clique, toque ou botão do controle."
+    "soundOnFirstInput": "O som começa com a sua primeira tecla, clique, toque ou botão do controle.",
+    "fixedRace": "Fixo nesta corrida",
+    "setupFixedRace": "Esta corrida usa o setup original do carro. Aplique este depois da corrida",
+    "trialEndedForFixedRace": "Contra o relógio encerrado: esta corrida coloca o setup original do carro e o combustível de corrida para o multiplayer",
+    "saveAllSaved": "Salvo. O arquivo tem sua chave do piloto: qualquer pessoa com ele pode enviar tempos em seu nome.",
+    "saveAllBlocked": "Este navegador bloqueia o salvamento do arquivo",
+    "trialEndedForRace": "Contra o relógio encerrado: seu próprio setup e seu combustível voltam ao carro para o multijogador"
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -991,10 +1026,31 @@
     "firstLoadFailed": "Verifique sua conexão com a internet e tente de novo.",
     "retry": "Tentar de novo"
   },
+  "browserSupport": {
+    "title": "Este navegador não consegue rodar o LibreCorsa",
+    "missing": "Falta a ele o que o jogo precisa para iniciar:",
+    "webgl2": "WebGL 2, para os gráficos 3D",
+    "wasm": "WebAssembly, que descompacta os carros e os circuitos",
+    "tryBrowser": "Um Chrome, Edge, Firefox ou Safari atualizado tem os dois.",
+    "edgeWasm": "No Microsoft Edge, a segurança aprimorada desliga o WebAssembly em sites que ele não conhece: adicione librecorsa.org às exceções nas configurações de privacidade do Edge e recarregue.",
+    "reload": "Recarregar",
+    "worker": "Este navegador não consegue calcular a física em segundo plano, então o jogo pode ficar mais lento.",
+    "audio": "Este navegador não tem Web Audio, então o jogo roda sem som.",
+    "storage": "Este navegador não deixa o jogo salvar, então suas configurações e voltas só duram até você fechar a página.",
+    "gamepad": "Este navegador não reconhece controles: dirija com teclado, mouse ou toque.",
+    "xboxController": "No Xbox, o Edge pode usar o controle como cursor. Se o carro não responder, mude o controle do Edge para controles de jogo.",
+    "xboxGraphics": "Gráficos em Média com qualidade automática no Xbox, onde o Edge tem menos memória. Você pode mudar isso em Configurações."
+  },
   "source": {
     "sourceOf": "Fonte de {title}",
     "source": "Fonte",
-    "reportIssue": "Reportar problema"
+    "reportIssue": "Reportar problema",
+    "noLicence": "Sem licença declarada",
+    "titleBy": "“<t>{title}</t>” por <a>{author}</a>",
+    "modelBy": "Modelo: “<t>{title}</t>” por {author}",
+    "soundTitledBy": "Som: {title} por <a>{author}</a>",
+    "soundBy": "Som por <a>{author}</a>",
+    "usedWithPermission": "usado com permissão"
   },
   "playError": {
     "title": "O simulador parou",

@@ -9,7 +9,8 @@
     "fastest": "(più veloce)",
     "tryAgain": "Riprova",
     "myPlace": "Sei P{rank} su {total}",
-    "viewProfile": "Visualizza il profilo di {name}"
+    "viewProfile": "Visualizza il profilo di {name}",
+    "placesBetween": "Posizioni omesse"
   },
   "input": {
     "drivenWith": "Guidato con: {input, select, keyboard {tastiera} controller {controller} wheel {volante} other {touchscreen}}"
@@ -175,5 +176,10 @@
     "colReport": "Segnala",
     "safety": "Valutazione di sicurezza {grade} · {rating} su 100, da {count, plural, one {# gara} other {# gare}}",
     "safetyTitle": "Sale con una guida pulita, soprattutto vicino ad altre auto; scende con i contatti e le decisioni della direzione gara"
+  },
+  "kinds": {
+    "lapTimes": "Ogni giro registrato su questo circuito, con qualsiasi auto e qualsiasi setup. Il tuo più veloce resta in classifica.",
+    "timeTrials": "Un circuito e un’auto prestabiliti, con le stesse regole per tutti: una nuova prova ogni settimana, più la classifica Middle Gear che resta. I più veloci della settimana ricevono medaglie.",
+    "hallOfFame": "Chi detiene il giro più veloce in ogni classifica frequentata, e le medaglie di ogni settimana di Prove a tempo conclusa."
   }
 }

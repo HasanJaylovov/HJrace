@@ -55,12 +55,18 @@
       "label": "Araç değiştir: {car}",
       "more": "Araç değiştir"
     },
+    "includedWithPermission": "{author} izniyle eklendi",
     "press": {
       "title": "Basın ve medya",
       "label": "Basın ve medya: {count, plural, one {{n} yazı ve video} other {{n} yazı ve video}} ve basın kiti",
       "count": "{count, plural, one {{n} yazı ve video} other {{n} yazı ve video}}",
       "onPlatform": "{platform} üzerinde {outlet}",
       "more": "Basın haberleri ve basın kiti"
+    },
+    "careerTile": {
+      "title": "Kariyer",
+      "hint": "Kulüp yarışlarından Grand Prix’ye yüksel",
+      "label": "Kariyer: oyunu kariyer modunda açar, kulüp yarışlarından Grand Prix’ye"
     },
     "donateTile": {
       "title": "Bağış yap",
@@ -121,7 +127,7 @@
       "addMod": "Modunu ekle",
       "addModText": "Bir araç veya pist modu yaptın ve LibreCorsa’da görmek mi istiyorsun? Bağlantısıyla birlikte bana <mail>{email}</mail> adresinden e-posta gönder. Her mod yapımcısı oyunda adıyla anılır.",
       "modders": "Mod yapımcıları",
-      "moddersText": "Pistler ve araçlar onların emeği, izinleriyle kullanılıyor. Beğendiğin bir iş varsa yapımcısına doğrudan teşekkür edebilirsin.",
+      "moddersText": "Pistler ve araçlar onların emeği. Emeği Geçenler bölümü her birinin oyuna nasıl dahil edildiğini söylüyor: yapımcısının izniyle, yayımlandığı lisansla ya da belirtilmiş bir lisans olmadan. Beğendiğin bir iş varsa yapımcısına doğrudan teşekkür edebilirsin.",
       "contributors": "Koda katkıda bulunanlar",
       "contributorsText": "Kodları oyunun bir parçası. Teşekkürler.",
       "links": {

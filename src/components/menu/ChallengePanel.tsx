@@ -22,7 +22,8 @@ import { TrackOutline, useCircuitOutline } from "@/components/menu/circuit-outli
 import { HallOfFame } from "@/components/board/HallOfFame";
 import { DriverProfileModal } from "@/components/board/DriverProfileModal";
 import { LapConditionBadges } from "@/components/board/LapConditionBadges";
-import { BoardError, BoardSkeleton, BoardTable, MyPlace } from "@/components/hud/LeaderboardPanel";
+import { BoardError, BoardSkeleton, BoardTable, MyPlace, type BoardRow } from "@/components/hud/LeaderboardPanel";
+import { BoardKindNote } from "@/components/board/BoardKindNote";
 import { Button, EmptyState, Modal, Select, TextField } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Segmented } from "@/components/ui/Segmented";
@@ -30,7 +31,7 @@ import { Icon } from "@/components/ui/icons";
 import { cx } from "@/components/ui/styles";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn } from "@/lib/settings/units";
-import { formatCount } from "@/lib/net/board-client";
+import { formatCount, pinOwnRow } from "@/lib/net/board-client";
 import { sanitizeDriverName } from "@/lib/settings/player-settings";
 
 export interface ChallengeTrialItem {
@@ -336,16 +337,22 @@ const TrialColumn: React.FC<{
             circuitName={formatCircuitName}
             onOpenRecordBoard={onOpenBoard}
             onSelectDriver={onSelectDriver}
-            rows={board.entries.map((e, i) => ({
-              key: e.id ?? `${e.code}-${i}`,
-              rank: i + 1,
-              code: e.code,
-              title: e.name,
-              input: e.conditions?.input,
-              lapMs: e.lapTimeMs,
-              fastest: i === 0,
-              mine: myKey !== "" && driverNameKey(e.name) === myKey,
-            }))}
+            rows={pinOwnRow(
+              board.entries.map((e, i): BoardRow => ({
+                key: e.id ?? `${e.code}-${i}`,
+                rank: i + 1,
+                code: e.code,
+                title: e.name,
+                input: e.conditions?.input,
+                lapMs: e.lapTimeMs,
+                fastest: i === 0,
+                mine: myKey !== "" && driverNameKey(e.name) === myKey,
+              })),
+              // Below the top 20: the player's own place and best, pinned at the bottom (#9)
+              me
+                ? { key: "me", rank: me.pos ?? me.rank, code: me.entry.code, title: me.entry.name, input: me.entry.conditions?.input, lapMs: me.entry.lapTimeMs }
+                : null
+            )}
           />
         )}
       </div>
@@ -459,6 +466,7 @@ export const ChallengePanel: React.FC<ChallengePanelProps> = ({
 
       {tab === "hof" ? (
         <HallOfFame
+          description={<BoardKindNote kind="hallOfFame" />}
           circuitName={formatCircuitName}
           carName={formatCarName}
           driverName={driverName}

@@ -22,7 +22,18 @@
     "recordBest": "你的戰績：{starts, plural, other {{starts} 場}} · {wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}} · 最佳 P{best}",
     "nextRaces": "接下來的賽事",
     "raceCar": "{car} · {laps, plural, other {# 圈}}",
-    "weekly": "每週"
+    "weekly": "每週",
+    "seatsTaken": "已報名 <b>{count} / {seats}</b>",
+    "inSplit": "<b>分組 {split}</b> · 已報名 {count} / {seats}",
+    "splitOpen": "{full, plural, =1 {分組 1 已滿} other {分組 1 至 # 已滿}} · <b>分組 {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "賽事規則",
+    "aids": "{assists, select, pro {TC 與 ABS 關閉} assisted {TC 與 ABS 全開} other {TC 與 ABS 開啟}}",
+    "realism": "{realism, select, casual {休閒擬真度} full {完全擬真} other {標準擬真度}}",
+    "ownSetup": "自訂調校",
+    "fixedSetup": "固定調校",
+    "dry": "乾燥賽道"
   },
   "seatPanel": {
     "dialog": "座椅與視角，{car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "重新開始以套用變更",
       "body": "你變更的賽事設定會從下次起跑開始生效。繼續駕駛則讓賽事維持原樣。"
+    },
+    "madeBy": {
+      "circuit": "賽道作者：<name>{author}</name>",
+      "model": "模型作者：<name>{author}</name>",
+      "physics": "物理作者：<name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "MFD 分頁",
     "open": "展開 MFD",
+    "close": "收合 MFD",
+    "tabs": {
+      "car": "車輛",
+      "pit": "進站",
+      "info": "資訊"
+    },
     "sheets": {
       "rel": "前後車距",
       "stnd": "場上排名",
       "tyre": "輪胎",
       "energy": "能量"
     },
-    "rel": {
-      "label": "前後車距",
-      "noCars": "賽道上無其他車輛",
-      "lapsUp": "+{count}圈",
-      "lapsDown": "−{count}圈",
-      "ahead": "前方",
-      "behind": "後方",
-      "clear": "淨空",
-      "you": "你",
-      "perLap": "每圈",
-      "onRoad": "賽道上",
-      "gap": "差距",
-      "pit": "進站",
-      "catching": "追近 {code}：每圈 {seconds} s",
-      "caught": "{code} 正在逼近：{seconds}",
-      "aheadGap": "前車 {code} {gap}",
-      "behindGap": "後車 {code} {gap}"
-    },
-    "energy": {
-      "battery": "電池",
-      "rechargeLeft": "可回充",
-      "deployLeft": "可釋放",
-      "ofLimit": "／{mj}",
-      "perLap": "每圈",
-      "fuel": "燃油",
-      "lapsOfFuel": "{laps} 圈",
-      "target": "目標 {kg}",
-      "lift": "提早收油 · 省 {kg} kg",
-      "fuelOk": "油量充足",
-      "mode": "模式",
-      "setOnCar": "於車輛分頁設定",
-      "afterLap": "跑完一整圈後",
-      "atFlag": "完賽 ≈{pct}%",
-      "flatAt": "約第 {lap} 圈耗盡",
-      "lasts": "可撐到完賽",
-      "runsFlat": "約第 {lap} 圈耗盡",
-      "lowerMode": "改用較低模式",
-      "lapsOfCharge": "電量可撐 {laps} 圈",
-      "fuelPerLap": "每圈油耗"
-    },
-    "tyre": {
-      "label": "輪胎與煞車",
-      "window": "溫域 {low}–{high}",
-      "wear": "磨耗 {pct}%/圈",
-      "cold": "偏冷",
-      "in": "適溫",
-      "hot": "過熱",
-      "tread": "胎紋 {pct}%",
-      "brakes": "煞車 {temp}",
-      "corners": {
-        "fl": "左前",
-        "fr": "右前",
-        "rl": "左後",
-        "rr": "右後"
-      },
-      "hotCorner": "{corner}過熱 {over}",
-      "allIn": "四輪皆在溫域內",
-      "atFlag": "完賽時胎紋 {pct}%",
-      "treadLeft": "剩餘胎紋 {pct}%"
-    },
-    "stnd": {
-      "label": "場上排名",
-      "fastestLap": "最快單圈",
-      "lead": "領先",
-      "noLaps": "尚無單圈紀錄",
-      "lapTimes": "圈速紀錄",
-      "best": "最佳",
-      "interval": "間隔",
-      "stops": "{count, plural, =0 {} other {# 次}}",
-      "fastest": "最快單圈",
-      "range": "{from}–{to}／{total}",
-      "bestLap": "最佳 {time}",
-      "lapsDone": "{count, plural, other {# 圈}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# 圈}}"
-    },
-    "pit": {
-      "tyres": "下次換胎",
-      "box": "本圈進站",
-      "on": "開啟",
-      "off": "關閉",
-      "boxing": "將進站",
-      "stopsShort": "{made, plural, =0 {未進站} other {已進站 # 次}}",
-      "plan": "方案",
-      "planName": "方案 {letter}",
-      "custom": "自訂",
-      "plans": "方案列表",
-      "stayOut": "不進站",
-      "repair": "修復",
-      "withRepair": "+ 修復",
-      "noRepair": "不修復",
-      "damage": "車損 {damage}% · 修復需加 {seconds} s",
-      "noDamage": "無車損需修復",
-      "stopTime": "停站 {seconds} s",
-      "stops": "進站 {made}/{required} 次",
-      "twoCompoundsTag": "2 乾胎",
-      "twoCompoundsDone": "已使用兩種乾地胎配方",
-      "twoCompoundsNeeded": "開輪式賽車規則：須使用兩種不同的乾地胎配方（濕地免除）"
+    "prompts": {
+      "select": "選擇",
+      "adjust": "調整",
+      "sheet": "換頁",
+      "scroll": "捲動",
+      "nextTab": "下一分頁",
+      "holdClose": "長按：收合",
+      "close": "收合"
     },
     "car": {
+      "lessOften": "較少調整",
       "off": "關閉",
-      "chips": {
-        "tcOff": "TC 關閉",
-        "abs": "ABS {level}",
-        "absOff": "ABS 關閉",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "自訂",
       "dials": {
         "tc": {
           "title": "循跡控制",
@@ -1570,26 +1498,124 @@
         "race": "正賽",
         "attack": "進攻"
       },
-      "lessOften": "較少調整",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC 關閉",
+        "abs": "ABS {level}",
+        "absOff": "ABS 關閉",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "下次換胎",
+      "box": "本圈進站",
+      "on": "開啟",
+      "off": "關閉",
+      "boxing": "將進站",
+      "stopsShort": "{made, plural, =0 {未進站} other {已進站 # 次}}",
+      "plan": "方案",
+      "planName": "方案 {letter}",
       "custom": "自訂",
-      "kw": "{kw} kW"
+      "plans": "方案列表",
+      "stayOut": "不進站",
+      "repair": "修復",
+      "withRepair": "+ 修復",
+      "noRepair": "不修復",
+      "damage": "車損 {damage}% · 修復需加 {seconds} s",
+      "noDamage": "無車損需修復",
+      "stopTime": "停站 {seconds} s",
+      "stops": "進站 {made}/{required} 次",
+      "twoCompoundsTag": "2 乾胎",
+      "twoCompoundsDone": "已使用兩種乾地胎配方",
+      "twoCompoundsNeeded": "開輪式賽車規則：須使用兩種不同的乾地胎配方（濕地免除）"
     },
-    "tabsLabel": "MFD 分頁",
-    "close": "收合 MFD",
-    "tabs": {
-      "car": "車輛",
+    "rel": {
+      "label": "前後車距",
+      "noCars": "賽道上無其他車輛",
+      "lapsUp": "+{count}圈",
+      "lapsDown": "−{count}圈",
+      "ahead": "前方",
+      "behind": "後方",
+      "clear": "淨空",
+      "you": "你",
+      "perLap": "每圈",
+      "onRoad": "賽道上",
+      "gap": "差距",
       "pit": "進站",
-      "info": "資訊"
+      "catching": "追近 {code}：每圈 {seconds} s",
+      "caught": "{code} 正在逼近：{seconds}",
+      "aheadGap": "前車 {code} {gap}",
+      "behindGap": "後車 {code} {gap}"
     },
-    "prompts": {
-      "select": "選擇",
-      "adjust": "調整",
-      "sheet": "換頁",
-      "scroll": "捲動",
-      "nextTab": "下一分頁",
-      "holdClose": "長按：收合",
-      "close": "收合"
+    "stnd": {
+      "label": "場上排名",
+      "fastestLap": "最快單圈",
+      "lead": "領先",
+      "noLaps": "尚無單圈紀錄",
+      "lapTimes": "圈速紀錄",
+      "best": "最佳",
+      "interval": "間隔",
+      "stops": "{count, plural, =0 {} other {# 次}}",
+      "fastest": "最快單圈",
+      "range": "{from}–{to}／{total}",
+      "bestLap": "最佳 {time}",
+      "lapsDone": "{count, plural, other {# 圈}}"
+    },
+    "tyre": {
+      "label": "輪胎與煞車",
+      "window": "溫域 {low}–{high}",
+      "wear": "磨耗 {pct}%/圈",
+      "cold": "偏冷",
+      "in": "適溫",
+      "hot": "過熱",
+      "tread": "胎紋 {pct}%",
+      "brakes": "煞車 {temp}",
+      "corners": {
+        "fl": "左前",
+        "fr": "右前",
+        "rl": "左後",
+        "rr": "右後"
+      },
+      "hotCorner": "{corner}過熱 {over}",
+      "allIn": "四輪皆在溫域內",
+      "atFlag": "完賽時胎紋 {pct}%",
+      "treadLeft": "剩餘胎紋 {pct}%"
+    },
+    "energy": {
+      "battery": "電池",
+      "rechargeLeft": "可回充",
+      "deployLeft": "可釋放",
+      "ofLimit": "／{mj}",
+      "perLap": "每圈",
+      "fuel": "燃油",
+      "lapsOfFuel": "{laps} 圈",
+      "target": "目標 {kg}",
+      "lift": "提早收油 · 省 {kg} kg",
+      "fuelOk": "油量充足",
+      "mode": "模式",
+      "setOnCar": "於車輛分頁設定",
+      "afterLap": "跑完一整圈後",
+      "atFlag": "完賽 ≈{pct}%",
+      "flatAt": "約第 {lap} 圈耗盡",
+      "lasts": "可撐到完賽",
+      "runsFlat": "約第 {lap} 圈耗盡",
+      "lowerMode": "改用較低模式",
+      "lapsOfCharge": "電量可撐 {laps} 圈",
+      "fuelPerLap": "每圈油耗"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# 圈}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "幀率"
+  },
+  "seatPrompt": {
+    "text": "座椅太高、太遠，或視野太廣？按住 <b>{key}</b> 移動座椅並設定視野角度。",
+    "adjust": "調整座椅",
+    "dismiss": "稍後再說"
   }
 }

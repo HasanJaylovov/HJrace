@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Fechar"
+  },
+  "modderWork": {
+    "physics": "{title} (física)",
+    "tyres": "{title} (pneus)",
+    "engineSound": "{title} (som do motor)",
+    "sound": "{title} (som)"
   }
 }

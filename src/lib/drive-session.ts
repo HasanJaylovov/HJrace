@@ -1,7 +1,7 @@
 import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
 import { StaticShadowCache } from "@/lib/render/static-shadow-cache";
 import { staticShadowFrame, staticShadowRoots } from "@/lib/render/static-shadow-epoch";
-import { setDriverBodyShown } from "@/lib/render/driver-figure";
+import { setDriverBodyOutsideView, setDriverBodyShown } from "@/lib/render/driver-figure";
 import * as THREE from "three";
 import { SpotterEngine } from "@/lib/sim/spotter";
 import { text as tx } from "@/lib/text";
@@ -10,7 +10,7 @@ import { TURN_METADATA, inDeadZone, planCheckFor, resolveLivery, type BuiltTrack
 import { AUTOPILOT_REF_BASE, LINE_CHECK_REF_BASE, QualifyingSession } from "@/lib/sim/qualifying";
 import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
-import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
+import { hotLapStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
 import { setCornerRigContext, setCornerRigRenderer, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
@@ -129,6 +129,7 @@ import { CoolDown } from "@/lib/sim/cool-down";
 import { PodiumDirector, type PodiumView } from "@/lib/render/podium-shot";
 import { PreRaceShowDirector, type ShowGridRow } from "@/lib/render/pre-race-show";
 import { NameplateBadgeCache, OverheadNameplateProjector, type OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
+import { uiFrame } from "@/lib/display/ui-frame";
 import type { BadgeContext } from "@/lib/net/awards";
 import { isVehicleModelId } from "@/types/f1";
 import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
@@ -150,7 +151,8 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
-import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
+import { restsInNeutral } from "@/lib/sim/neutral-spawn";
+import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
 import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { StormLightning } from "@/lib/render/storm-lightning";
@@ -290,6 +292,7 @@ import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
 import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRealism, weekTimeHeld, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
+import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
@@ -457,8 +460,9 @@ export type SessionRace =
    * `rules`: sporting rules fixed for this race (the weekly challenge's), over the player's race setup. `setup`: rows
    * the race fixes for itself (the weekly challenge's laps, start and damage), its restarts too (session-race-setup.ts)
    */
-  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits">; setup?: Partial<RaceSetup> }
-  | { kind: "mp"; race: MultiplayerRace };
+  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits">; setup?: Partial<RaceSetup>; fixedSetup?: true }
+  /** `fixedSetup` (both): every car on the car's own setup, the player's back after the race (race-fixed-setup.ts) */
+  | { kind: "mp"; race: MultiplayerRace; fixedSetup?: true };
 /** The AI field on track, when the session is a race against it */
 export const aiFieldOf = (race: SessionRace): AiRace | null => (race.kind === "ai" ? race.field : null);
 /** The multiplayer race on track, when the session is an online race */
@@ -683,6 +687,8 @@ export interface DriveSnapshot {
   chassisSetup: ChassisSetup;
   /** The time trial being driven (the weekly challenge's fixed conditions), or none */
   timeTrial: TimeTrialRules | null;
+  /** The race on track runs the car's own setup: the garage's setup is kept for after it (race-fixed-setup.ts) */
+  raceFixedSetup: boolean;
   /**
    * What the automatic quality has lowered on top of the player's graphics ("resolution 70%, car reflections off"),
    * or null with nothing lowered
@@ -760,6 +766,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     defaultTyreSetup: car.getTyreSetup(),
     chassisSetup: DEFAULT_CHASSIS_SETUP,
     timeTrial: null,
+    raceFixedSetup: false,
     autoQualityLowered: null,
     qualityNotice: null,
     browserAdvice: null,
@@ -1017,8 +1024,8 @@ export class DriveSession {
   /** Outside a race: the run starts over on a flying lap, under the time trial's conditions when one is driven */
   readonly restartFlyingLap: () => void;
   /**
-   * A career drive's flying laps (its test day's) start at the car's own pace, not as the boards' laps were set on
-   * (`fairStart`, simulator-car.ts); qualifying's always do. Off: the player's own practice again
+   * A career drive's flying laps (its test day's) start at the car's own pace. Every flying lap now starts so
+   * (`hotLapStartPoint`, simulator-car.ts), so this changes nothing; kept for its callers
    */
   readonly setFairFlyingStart: (on: boolean) => void;
   /** The replay bar's play / pause (from the start again once at the end), seek, speed, frame step, and car focus */
@@ -1408,8 +1415,12 @@ export class DriveSession {
     let ownAero: AeroSetupPreset | null = null;
     /** The time trial applies to this car, outside a race */
     const timeTrialOn = () => timeTrial !== null && timeTrial.vehicle === vehicleNow && raceNow().kind === "practice";
-    /** The time trial's chassis and tyre setup are the car's own (the garage keeps the player's) */
-    const fixedSetupOn = () => timeTrialOn() && timeTrial?.fixedSetup === true;
+    /** The race on track runs the car's own setup (race-fixed-setup.ts); the garage keeps the player's */
+    const raceFixedOn = () => raceHoldsFixedSetup(raceNow());
+    /** The player's aero package, kept while such a race runs the car's own */
+    let raceOwnAero: AeroSetupPreset | null = null;
+    /** The time trial's or the race's chassis and tyre setup are the car's own (the garage keeps the player's) */
+    const fixedSetupOn = () => (timeTrialOn() && timeTrial?.fixedSetup === true) || raceFixedOn();
     /**
      * The time trial's tyre, fuel, fixed setup (when locked), road and the week's time of day, before the car is placed.
      * `fresh`: the trial starts afresh, on the car's own electronics; a flying restart keeps the dials the driver chose
@@ -1616,6 +1627,8 @@ export class DriveSession {
     /** Driving time since a hit put the car out in practice (s): the car starts a flying lap, repaired, after a moment */
     let practiceWreckS = 0;
     this.setRace = (next) => {
+      // A new session puts the car somewhere else: no force from the old one stays on the wheel (#5)
+      wheelFfb.stop();
       endQualifying();
       endTimeTrial();
       const prev = this.currentRace;
@@ -1626,6 +1639,15 @@ export class DriveSession {
         physics.aiLineBiasM = 0;
       }
       this.currentRace = next;
+      // A race on the car's own setup: on before its grid, the player's own back once the session leaves it
+      const wasFixed = raceHoldsFixedSetup(prev);
+      const fixed = raceHoldsFixedSetup(next);
+      if (fixed && !wasFixed) raceOwnAero = putRaceFixedSetup(physics, this.snapshot.defaultTyreSetup, DEFAULT_AERO_PRESET);
+      if (wasFixed && !fixed) {
+        putOwnSetupBack(physics, { chassis: this.snapshot.chassisSetup, tyre: this.snapshot.tyreSetup, aero: raceOwnAero });
+        raceOwnAero = null;
+      }
+      if (fixed !== wasFixed) this.publish({ raceFixedSetup: fixed });
       setRaceKind(next.kind);
       trackLimits.reset(limitsSessionOf(next), limitsRulesOf(next));
       wallDeletedLaps.clear();
@@ -1707,6 +1729,7 @@ export class DriveSession {
       car.autoGearbox = prefs.autoGearbox;
       car.autoOvertake = prefs.autoOvertake;
       car.autoClutch = prefs.autoClutch;
+      car.restInNeutral = restsInNeutral(prefs);
       car.aeroPreset = prev?.aeroPreset ?? DEFAULT_AERO_PRESET;
       if (prev) {
         car.tireCompound = switchedCarCompound(prev.tireCompound, prev.tyreCompounds, car.tyreCompounds);
@@ -1758,6 +1781,7 @@ export class DriveSession {
       boostLatch: false,
       ...carSetup,
       timeTrial: null,
+      raceFixedSetup: false,
       autoQualityLowered: null,
       qualityNotice: null,
       browserAdvice: null,
@@ -1887,6 +1911,8 @@ export class DriveSession {
       vehicleNow = vehicle;
       physics = createCar(vehicle, physics, car);
       this.publish(carSetup);
+      // The race's car (or a restart in another) on the car's own setup too: createCar put the player's saved one on
+      if (raceFixedOn()) putRaceFixedSetup(physics, this.snapshot.defaultTyreSetup, DEFAULT_AERO_PRESET);
       swapCarRig(car);
       prefetchSoundBank(soundFor(car).assetDir);
       lapRecorder.setContext({ vehicle, modCar: carById(car).mod ? car : null });
@@ -1896,6 +1922,7 @@ export class DriveSession {
         const field = this.takeAiField();
         if (trackRoot) field.attachTrackRoot(trackRoot);
         this.setRace({ kind: "ai", field });
+        // It has left the weekly race (rules, terms and fixed setup): setRace put the new car's own setup back on
         startAiRace(field, raceSetupNow(), settings.profile, undefined, settings.autoGearbox);
       }
       setTelemetry({ ...physics.telemetry });
@@ -3260,7 +3287,10 @@ export class DriveSession {
       const lobbyPlayers = multiplayerSync.lobby?.players;
       if (lobbyPlayers && lobbyPlayers.length > 0) {
         const localId = multiplayerSync.localPeerId;
-        void nameplateBadges.syncNames(lobbyPlayers.filter((p) => p.peerId !== localId).map((p) => p.name));
+        const others = lobbyPlayers.filter((p) => p.peerId !== localId);
+        void nameplateBadges.syncNames(others.map((p) => p.name));
+        // Their cars' models before the grid, not on it (each fetched once)
+        visualFx.preloadOpponents(others);
       }
     };
     const nameplateBadgeTimer = window.setInterval(syncNameplateBadges, 1000);
@@ -3283,10 +3313,9 @@ export class DriveSession {
       modCar: carById(carIdNow).mod ? carIdNow : null,
     });
     this.lapRecorder = lapRecorder;
-    const finalCornerStartS = finalCornerZoneStartS(track.totalLengthM, TURN_METADATA, {
-      pointToPoint: Boolean(track.pointToPoint),
-      flyingStartS: track.pointToPoint ? undefined : boardFlyingStartPoint(track).s,
-    });
+    const finalCornerStartS = finalCornerZoneStartS(track.totalLengthM, TURN_METADATA, { pointToPoint: Boolean(track.pointToPoint) });
+    // An out-lap's run from the hot-lap start: off anywhere on it, the car would carry what it gained to the line
+    const hotLapStartS = track.pointToPoint ? Infinity : hotLapStartPoint(track).s;
 
     // Automatic quality (adaptive-quality.ts): steps down on top of the player's graphics while the frames stay slow on
     // track, never touching the saved settings or the simulation. The frame-rate cap (frame-pacer.ts) picks the
@@ -3610,6 +3639,7 @@ export class DriveSession {
       if (next.autoGearbox !== prev.autoGearbox) physics.autoGearbox = next.autoGearbox;
       if (next.autoOvertake !== prev.autoOvertake) physics.autoOvertake = next.autoOvertake;
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
+      physics.restInNeutral = restsInNeutral(next);
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
@@ -3733,7 +3763,7 @@ export class DriveSession {
       if (disposed) return;
       const safe = clampChassisToCarSheet(vehicleNow, setup);
       // The garage keeps the player's own setup; the time trial's fuel (and baseline when fixedSetup) stays on the car
-      physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : safe);
+      physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : raceFixedOn() ? DEFAULT_CHASSIS_SETUP : safe);
       this.publish({ chassisSetup: safe });
     };
     this.setTimeTrial = (rules) => {
@@ -4690,6 +4720,7 @@ export class DriveSession {
       const playerPose = poseFromReplayCar(car);
       if (physics.restorePose) physics.restorePose(playerPose);
       else physics.teleportToDistance(targetS, playerPose.speedMs);
+      wheelFfb.stop();
       physics.invalidateLap?.();
       // Invalidate the current lap in LapRecorder & reconcile TrackLimitsMonitor watches for the rewound window
       lapRecorder.invalidateCurrentLap();
@@ -4876,6 +4907,7 @@ export class DriveSession {
     this.resetRun = (reason) => {
       if (disposed) return;
       runId++;
+      wheelFfb.stop();
       // The crew's tyres were for the run just ended: the car starts the next on the ones it had before its first stop
       if (preStopCompound !== null) {
         const own = preStopCompound;
@@ -5135,6 +5167,8 @@ export class DriveSession {
     // Time of day / weather look: the sky follows the session's WeatherState at 10 Hz, the HUD badge at 2 Hz
     let lastSkyMs = -Infinity;
     let lastWeatherHudMs = -Infinity;
+    /** The weather restart the windscreen's water belongs to (`TrackEnvironment.weatherRestarts`) */
+    let glassRestarts = trackEnv.weatherRestarts;
     let weatherHudKey = "";
     const skyConditions = { elevationDeg: 14, azimuthDeg: 127, cloud: 0, rain: 0, windVxMs: 0, windVzMs: 0 };
     // Each session's clouds come from a seed of their own, new whenever the weather's conditions change. Only the look
@@ -6909,6 +6943,8 @@ export class DriveSession {
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
+      /** Whether the car is stepped this frame: one held still (a grid before the lights, an online session's wait) keeps its last telemetry */
+      let carStepped = true;
       const roomAi = roomAiHost.sync(mpRace, mpFrame, {
         mp: multiplayerSync,
         track,
@@ -7034,7 +7070,9 @@ export class DriveSession {
             : undefined;
         if (!coolDown.active) pitStop.filterInputs(inputs, Math.abs(physics.vxMs), effectiveLimiterMs);
         physics.speedLimiterMs = effectiveLimiterMs;
-        if (raceInWorker || (!aiField?.playerFrozen && !mpFrozen) || gridHeld) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
+        // (the worker steps a frozen car no more than the page does)
+        carStepped = (!aiField?.playerFrozen && !mpFrozen) || gridHeld;
+        if (raceInWorker || carStepped) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(dtSeconds);
         if (sessionPerf) frameSimMs = performance.now() - simStartMs;
         startupMonitor?.end("sim");
@@ -7084,13 +7122,14 @@ export class DriveSession {
         driverColor: settingsNow.profile.color,
         vehicle: vehicleNow,
       });
-      // Forces only while driving with the wheel: on a pad or the keyboard a plugged-in wheel stays limp
+      // Forces only while driving with the wheel: on a pad or the keyboard a plugged-in wheel stays limp, and so does it
+      // while the car is held still (its telemetry is the last frame it moved: a corner's torque at 0 km/h, #5)
       wheelFfb.update(
         physics.telemetry,
         settingsNow.wheel,
         pads,
         nowMs,
-        driving && settingsNow.device === "wheel",
+        driving && carStepped && settingsNow.device === "wheel",
         vehicleNow
       );
       // An AI race's standing, with the player's own pit stops on their line (the crew is the page's)
@@ -7278,7 +7317,7 @@ export class DriveSession {
             lapCount: t.lapCount,
             lapTimeMs: t.currentLapTimeMs,
             sector: t.currentSector,
-            finalCornerZone: !track.pointToPoint && physics.sMeters >= finalCornerStartS,
+            finalCornerZone: !track.pointToPoint && (physics.sMeters >= finalCornerStartS || (t.outLap && physics.sMeters >= hotLapStartS)),
             distM: t.trackDistanceM,
             lapLengthM: track.totalLengthM,
             stretchRefS,
@@ -7343,6 +7382,7 @@ export class DriveSession {
               // No pit lane here: back on the road where it is, facing the right way, stopped
               physics.teleportToDistance(physics.sMeters, 0, 0);
             }
+            wheelFfb.stop();
             mpRace.lapClock.invalidateCurrentLap();
             localContactSafety.armSpawnProtection(nowMs);
           }
@@ -8026,6 +8066,7 @@ export class DriveSession {
       // sun's shadow camera keeps it so the head still shadows the cockpit
       if (view.driverEye) camera.layers.disable(DRIVER_HEAD_LAYER);
       else camera.layers.enable(DRIVER_HEAD_LAYER);
+      setDriverBodyOutsideView(view.anchor === null);
 
       // A race times its own laps: the car's best lap went at its start (`clearLapTimes`), and the delta's reference
       // lap with it (in practice a new run keeps it: the same car, the same session)
@@ -8604,6 +8645,13 @@ export class DriveSession {
 
       // Weather: sun, sky, fill and fog, the wet look of the road, spray, and rain around the camera
       const wx = trackEnv.weather;
+      // The weather started over (a new session, a race's own conditions): the glass and the wipers start over with it,
+      // so no practice rain is left on the windscreen of a dry grid
+      if (trackEnv.weatherRestarts !== glassRestarts) {
+        glassRestarts = trackEnv.weatherRestarts;
+        dryWindscreen(rainFx.windscreenState);
+        windscreenWater.clearWater();
+      }
       // The sky updates at 10 Hz; the ripples' clock and the rain around the camera with each drawn frame, below
       if (nowMs - lastSkyMs > 100) {
         lastSkyMs = nowMs;
@@ -9087,7 +9135,8 @@ export class DriveSession {
           readyOnFrameDone();
           setPassScope("mirrors");
           try {
-            virtualMirror.draw(screensNow ? screensNow.rects[1] : undefined);
+            // Top centre of the centre screen of three, or of the 32:9 frame the HUD sizes its bezel by
+            virtualMirror.draw(screensNow ? screensNow.rects[1] : (uiFrame() ?? undefined));
           } finally {
             setPassScope(null);
           }

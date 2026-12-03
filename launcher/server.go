@@ -34,6 +34,8 @@ type server struct {
 	imports *importsAPI
 	// session tells the window the launcher opened from other programs (session.go)
 	session *session
+	// ffb reports whether the app's force feedback bridge has its port (ffbrelay.go), when it runs one
+	ffb func() bool
 }
 
 // newServer serves the static export in gameDir and the packages in modsDir to requests for 127.0.0.1:port or
@@ -128,6 +130,10 @@ func (s *server) serveIdentity(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	id := map[string]any{"app": identityApp, "version": version}
+	if s.ffb != nil && s.ffb() {
+		// The game's wheel setup then tells a player whose bridge is off to restart the app, not to start one by hand
+		id["ffb"] = true
+	}
 	if s.imports != nil {
 		// The Mods panel offers conversion only from a launcher that has the import folder, and only in the window
 		// that holds its session

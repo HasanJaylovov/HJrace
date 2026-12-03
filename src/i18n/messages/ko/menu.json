@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa는 브라우저에서 실행되는 오픈 소스 레이싱 시뮬레이터입니다. 서킷과 힐 클라임에서 오픈 휠, GT3, LMDh 및 기타 프로토타입, 로드 카, 그리고 Chaparral 2D, Porsche 934, BMW M1 Procar 같은 클래식 차량을 주행해 보십시오.",
     "supportModders": "모더 후원하기",
-    "supportModdersBody": "서킷과 차량은 모더들의 작품이며 허가를 받아 사용되었습니다. 마음에 드는 작품이 있다면 제작자에게 직접 감사를 전할 수 있습니다.",
+    "supportModdersBody": "서킷과 차량은 모더들의 작품입니다. 크레딧에는 각 작품이 어떻게 포함되었는지 나와 있습니다: 제작자의 허가를 받아, 공개 당시의 라이선스에 따라, 또는 명시된 라이선스 없이. 마음에 드는 작품이 있다면 제작자에게 직접 감사를 전할 수 있습니다.",
     "moreWorks": "{works} 외 {count}건",
     "physicsTitle": "물리 및 역학",
     "physicsBody": "500 Hz 6-DOF 강체 솔버, 9노드 열역학을 적용한 Pacejka Magic Formula 및 정규화 슬립 타이어 모델, 액티브 에어로, 하이브리드 ERS를 지원합니다.",
@@ -111,6 +111,32 @@
     "pfalzdriverTitle": "BMW M1 Procar, VW Scirocco 및 Porsche 934",
     "circuitsTitle": "서킷",
     "circuitsConverted": "시뮬레이터용으로 변환되었습니다(크기 재조정, 중심 재정렬, 텍스처 재인코딩, 물리 콜라이더 추가).",
+    "noLicence": "명시된 라이선스 없음",
+    "workBy": "“<t>{title}</t>”, 제작: <a>{author}</a>",
+    "workFromBy": "“<t>{title}</t>” (<s>{site}</s>), 제작: <a>{author}</a>",
+    "usedWithPermission": "허가를 받아 사용",
+    "withPermissionThen": "허가를 받아 사용. {more}",
+    "lc26Model": "{car}: “<t>{title}</t>”, 제작: <a>{author}</a>, 스티어링 휠 출처: {wheelAuthor}의 {wheelModel} (<s>{site}</s>)",
+    "lc25Model": "{car}: “<t>{title}</t>” (<s>{site}</s>), 제작: {author}, 스티어링 휠 출처: {wheelAuthor}의 {wheelModel}",
+    "amgModel": "{car}: “<t>{title}</t>” (<s>{site}</s>), 제작: <a>{author}</a>, {team} 리버리 출처: {livery1} 및 {livery2}의 버전",
+    "f1CarsTyres": "F1 차량의 타이어",
+    "nuzziTyres": "{car}의 풀 웻 타이어 트레드와 레인 타이어 비율, 제작: {author}",
+    "gtmPack": "“<t>{title}</t>” ({brands}), 제작: {author}",
+    "gtmUse": "GT, 프로토타입, 클래식 레이싱 타이어",
+    "engineSound": "엔진 사운드: “<t>{title}</t>”, 제작: <a>{author}</a>",
+    "allRightsReserved": "모든 권리 보유 (AGPL-3.0 적용 대상 아님)",
+    "mtrWork": "모델, 사운드, 물리: “<t>{title}</t>”, 제작: <a>{author}</a>",
+    "nissansWork": "{car1} 및 {car2}의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
+    "nissansMore": "추가 {car} 리버리: {by1} ({works1}), {by2} ({works2}), {by3} ({works3}); {car} 사운드: {sound}",
+    "pfalzWork": "{car1}, {car2}, {car3}의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
+    "pfalzMore": "{car}: {partner} 공동 제작, 리버리: {liveries}, 사운드: {sound}",
+    "chaparralWork": "1966년 및 1967년 {car}의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
+    "teamPaypal": "팀 PayPal",
+    "chaparralMore": "3D 모델: {model}, LoD: {lods}, 스킨: {skins}, 물리: {physics}, 설정: {config}, 사운드: {sound}",
+    "f12007Work": "2007년 포뮬러 1 차량 11대의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
+    "m6Work": "{car}의 모델, 리버리, 사운드, 물리, 제작: {author}",
+    "madeWith": "{name} 공동 제작",
+    "lianaWork": "물리: “<t>{title}</t>” (<s>{site}</s>), 제작: <a>{author}</a>",
     "sceneryTitle": "트랙 주변 풍경(RISE Motordrome)",
     "sceneryNote": "단순화 및 텍스처 재인코딩 후 서킷의 나무, 덤불, 헬리콥터 위치에 배치되었습니다. 관중석 및 기타 소품은 프로젝트 자체 제작입니다.",
     "rightsTitle": "권리자 및 삭제 요청",
@@ -152,6 +178,8 @@
     "label": "차량",
     "searchPlaceholder": "차량, 클래스, 연식",
     "lobbyLockedTo": "로비 잠금: {rule}",
+    "locked": "잠김",
+    "leaveRaceForCar": "참가한 예정 레이스는 {car}로 진행됩니다. 다른 차량을 몰려면 레이스에서 나가십시오",
     "lobbyRestrictedBanner": "로비 제한: {rule}",
     "show": "표시",
     "showAll": "모든 차량",
@@ -173,6 +201,7 @@
     "creditModelTyres": "모델 제작: <link>{author}</link>, 타이어 제작: <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "물리 제작: <link>{author}</link>",
     "creditPhysicsTyres": "물리 제작: <link>{author}</link>, 타이어 제작: <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "{author}의 허가를 받아 수록",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, 타이어 제작: <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "엔진 사운드: {author} 제작 {work}, <link>{url}</link>",
@@ -221,6 +250,7 @@
     "layout": "레이아웃",
     "pointToPoint": "구간 주행 타임 런입니다. 단독 주행만 가능합니다.",
     "circuitBy": "서킷 제작: <name>{author}</name>",
+    "includedWithPermission": "{author}의 허가를 받아 수록",
     "active": "현재 서킷",
     "loading": "{circuit} 불러오는 중",
     "load": "서킷 불러오기",
@@ -404,7 +434,8 @@
     "tyresNow": "현재 타이어 및 브레이크",
     "trialFixedAll": "모두 이 차량의 기본 셋업과 에어로 패키지로, 챌린지 지정 타이어를 끼고 이번 주 지정 시간대에 달립니다. 차량 기본 전자 장비로 시작하며 차 안에서 바꿀 수 있습니다. 리버리는 자유이며, 나가면 내 셋업이 돌아옵니다.",
     "trialFixedSetup": "모두 이 차량의 기본 섀시 셋업과 타이어 공기압으로 챌린지 지정 타이어를 끼고 달립니다. 리버리, 에어로 패키지, 전자 장비는 자유입니다.",
-    "trialFixedTyre": "타이어, 어시스트, 리얼리즘은 챌린지 지정입니다. 셋업과 리버리는 자유입니다."
+    "trialFixedTyre": "타이어, 어시스트, 리얼리즘은 챌린지 지정입니다. 셋업과 리버리는 자유입니다.",
+    "raceFixedSetup": "이 레이스의 모든 차량은 차량 기본 셋업과 에어로 패키지로 달리므로, 레이스가 끝날 때까지 셋업을 바꿀 수 없습니다. 레이스가 끝나면 내 셋업이 돌아옵니다. 타이어, 전자 장비, 리버리는 자유입니다."
   },
   "wizard": {
     "keyboard": "키보드",
@@ -426,7 +457,11 @@
     "promptStep": "단계",
     "lightsOut": "라이트 아웃",
     "done": "완료",
-    "next": "다음"
+    "next": "다음",
+    "fromWebsite": {
+      "body": "librecorsa.org에서 주행한 적이 있습니까? 그곳에서 설정을 열고 프로필 및 데이터, 데이터 순으로 들어가 모두 저장을 선택하십시오. 그 파일을 여기서 불러오면 설정, 진행 상황, 드라이버 키를 가져옵니다. 그곳에서 로그인했습니까? 나중에 여기서 프로필 및 데이터, 계정에서 로그인할 수 있습니다.",
+      "load": "파일 불러오기"
+    }
   },
   "gpuLost": {
     "lostTitle": "그래픽 드라이버가 응답을 중지했습니다",
@@ -565,7 +600,11 @@
     "rulesApplies": "다음 시작부터 적용",
     "pitStops": "피트 스톱",
     "pitStopsNone": "없음",
-    "pitStopsHint": "모든 차량이 새 타이어로 교체하기 위해 피트 스톱합니다. 타이어 마모나 손상으로 인해 추가로 피트 인할 수도 있습니다"
+    "pitStopsHint": "모든 차량이 새 타이어로 교체하기 위해 피트 스톱합니다. 타이어 마모나 손상으로 인해 추가로 피트 인할 수도 있습니다",
+    "pickToSetUp": "AI 레이스를 준비하려면 출전 차량 수를 고르십시오. 레이스 시작을 누르면 시작됩니다",
+    "startWhenReady": "레이스를 설정한 뒤 레이스 시작을 누르십시오. 그때 연습 주행이 끝납니다",
+    "readyToRace": "AI 레이스",
+    "startRace": "레이스 시작"
   },
   "raceSetup": {
     "change": "변경",

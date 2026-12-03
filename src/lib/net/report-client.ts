@@ -3,6 +3,7 @@
  * clip (report-clip.ts). The driver key goes in the body, never the URL: the server keeps only its SHA-256, for the
  * daily cap.
  */
+import { storedSplitRaceId } from "./race-splits";
 import { text as tx } from "@/lib/text";
 import { getOrCreateDriverKey } from "./driver-key";
 import { onlineUrl } from "./online-config";
@@ -22,10 +23,14 @@ export interface ReportInput {
   clip: ReportClip | null;
 }
 
-/** The race's id as the results keep it: an open race's "open-<start ms>-<index>" (results.ts), else the room's own */
+/**
+ * The race's id as the results keep it: an open race's "open-<start ms>-<index>" (results.ts), with "-s<n>" for its
+ * Split n past the first (race-splits.ts), else the room's own
+ */
 export function reportRaceId(start: RaceStartInfo, open: boolean): string {
-  const index = /^race(\d+)$/.exec(start.id)?.[1];
-  return open && index ? `open-${Math.round(start.lightsStartHostMs)}-${index}` : start.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "room";
+  const m = /^race(\d+)(?:s(\d{1,2}))?$/.exec(start.id);
+  if (open && m) return storedSplitRaceId(Math.round(start.lightsStartHostMs), Number(m[1]), m[2] ? Number(m[2]) : 1);
+  return start.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "room";
 }
 
 /** Null when the report went, else what went wrong (in the player's language where the server gave nothing) */

@@ -924,6 +924,7 @@ export const autoQualityMinScale = choice("select", {
 export const driverBody = toggle({
   id: "driverBody",
   get label() { return rt("driverBody.label"); },
+  hint: () => rt("driverBody.hint"),
   ...graphics("driverBody"),
 });
 
@@ -1010,6 +1011,13 @@ export const engineeringTelemetry = toggle({
   get label() { return rt("engineeringTelemetry.label"); },
   hint: () => rt("engineeringTelemetry.hint"),
   ...hud("engineeringTelemetry"),
+});
+
+export const fpsCounter = toggle({
+  id: "showFps",
+  get label() { return rt("showFps.label"); },
+  hint: () => rt("showFps.hint"),
+  ...hud("showFps"),
 });
 
 export const hudAdvanced: RowDef[] = [

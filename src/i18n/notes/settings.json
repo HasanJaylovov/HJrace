@@ -172,7 +172,7 @@
   "rows.autoQualityMinScale.hint": "'Render resolution' is the name of another setting.",
   "rows.autoQualityMinScale.hintLow": "'Low' is a quality level; it has no effects to turn off.",
   "rows.autoQualityMinScale.off": "'Automatic quality' is the name of another setting.",
-  "rows.driverBody.label": "Whether the driver's body and arms are drawn in the cockpit view.",
+  "rows.driverBody.label": "Whether the driver's body and arms are drawn in the views from inside the car (the helmet always shows).",
   "rows.hudScale.label": "Size of the HUD (the driving overlay).",
   "rows.deltaBar.label": "Bar showing time gained or lost against the best lap.",
   "rows.lapSummary.label": "Card shown at the end of each lap.",
@@ -478,5 +478,16 @@
   "display.graphics.switchNow": "Button: switches the renderer now, restarting the drive with the same car, circuit and conditions.",
   "display.graphics.ultraOnWebGL": "Row in Graphics settings: Ultra is selected, but WebGPU failed lately so the game draws the High level on WebGL. Use the translated level names.",
   "display.graphics.ultraOnWebGLHint": "Under ultraOnWebGL. WebGPU and WebGL are the browser's graphics technologies; keep the names.",
-  "display.graphics.tryAgain": "Button beside ultraOnWebGL: tries WebGPU (Ultra) again."
+  "display.graphics.tryAgain": "Button beside ultraOnWebGL: tries WebGPU (Ultra) again.",
+  "profile.data.identityKeyHintApp": "Hint under the driver key row, shown only in the desktop app, whose saved data starts empty. \"Save all\" and \"Load\" are the buttons of the same name on this screen (profile.data.saveAll, profile.data.load): use the same words. librecorsa.org is the website's address: keep it as is.",
+  "profile.data.saveAllLabel": "Row label for saving everything the player has in one file: settings, setups, liveries, careers and race history.",
+  "profile.data.saveAllHint": "Hint under the Settings and progress row. \"Load\" is the button on the driver key row above (profile.data.load): use the same word. Laps and ghosts are not in the file.",
+  "profile.data.saveAll": "Button: download the file with the player's settings, progress and driver key. Short, it sits beside other small buttons.",
+  "profile.data.loadAllTitle": "Title of the dialog shown after the player picks a Save all file to load.",
+  "profile.data.loadAllConfirm": "Confirm button of that dialog: loads the file and starts the game again on it.",
+  "profile.data.loadAllBody": "Body of the dialog before loading a Save all file. \"Starts the game again\" = the page reloads.",
+  "rows.showFps.label": "Settings > Display > HUD: toggle for a small frames-per-second number shown while driving. Off by default.",
+  "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears.",
+  "audio.musicSource": "Under the Music card in Settings > Audio, for players who stream or record. CC0 is a public-domain licence; keep 'CC0' as written. 'Automated copyright checks' are the systems video sites run on uploads and streams (Content ID and the like).",
+  "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view."
 }

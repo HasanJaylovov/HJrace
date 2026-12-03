@@ -116,7 +116,8 @@ console.log('\n== Handbrake and tyre scrub');
     return { torque: scrubNm / n, slip: Math.max(...c.wheels.map((w) => w.combinedSlip)) };
   };
   const straight = coast(0);
-  const corner = coast(-0.12);
+  // With rubber-bushed steering compliance (0.35 °/kN), −0.15 of lock holds the same ≈ 0.56-slip corner
+  const corner = coast(-0.15);
   check('Rolling drag is 2.5–6 × the free-rolling drag in a hard corner', corner.torque > 2.5 * straight.torque && corner.torque < 6 * straight.torque && corner.slip > 0.5,
     `${fmt(straight.torque, 0)} Nm straight, ${fmt(corner.torque, 0)} Nm at ${fmt(corner.slip, 2)} of the peak slip`);
 }

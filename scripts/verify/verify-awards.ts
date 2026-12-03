@@ -165,6 +165,7 @@ async function main(): Promise<void> {
   // 1. Pure ranking & physics version mapping ------------------------------------------------------------------------
   check("physicsIdOf: maps V1, V2, LC26 offsets (current and prior) and restarted circuits", physicsIdOf(7) === "v1" && physicsIdOf(527) === "v1" && physicsIdOf(1007) === "v1" && physicsIdOf(8) === "v2" && physicsIdOf(528) === "v2" && physicsIdOf(538) === "v2" && physicsIdOf(2538) === "v2");
   check("physicsIdOf: the LC-LMDH's own offset is V2, its earlier V2 laps too", physicsIdOf(18) === "v2" && physicsIdOf(1018) === "v2" && physicsIdOf(8) === "v2" && physicsIdOf(17) === "r17");
+  check("physicsIdOf: maps V3, its LC26 and LC-LMDH offsets and restarted circuits", physicsIdOf(9) === "v3" && physicsIdOf(539) === "v3" && physicsIdOf(19) === "v3" && physicsIdOf(1009) === "v3" && physicsIdOf(2539) === "v3" && physicsIdOf(529) === "r529");
 
   const ranked = rankPodiums(
     [
@@ -225,10 +226,10 @@ async function main(): Promise<void> {
     for (const n of ["Alice", "Bob", "Carol", "Dave", "Eve"]) await addDriver(db, n);
 
     const v1Liana = boardPhysicsVersion(7, "liana");
-    const v2Liana = lapPhysicsVersion("liana", "dunsfold");
+    const v2Liana = boardPhysicsVersion(8, "liana");
     const v1Lc26 = boardPhysicsVersion(7, "lc26");
-    const v2Lc26 = lapPhysicsVersion("lc26", "sachsenring");
-    const v2Gt3 = lapPhysicsVersion("amg-gt3", "spielberg");
+    const nowLc26 = lapPhysicsVersion("lc26", "sachsenring");
+    const nowGt3 = lapPhysicsVersion("amg-gt3", "spielberg");
 
     // Completed week 2026-W46: both V1 and V2 podiums
     await addLap(db, { name: "Alice", track: "dunsfold", vehicle: "liana", physics: v1Liana, ms: 80_000, event: "2026-W46" });
@@ -239,21 +240,21 @@ async function main(): Promise<void> {
 
     // Current week (running at Date.now()): compute dynamically via challengeAt(Date.now())
     const liveWeek = challengeAt(Date.now()).id;
-    await addLap(db, { name: "Eve", track: "spielberg", vehicle: "amg-gt3", physics: v2Gt3, ms: 88_000, event: liveWeek });
+    await addLap(db, { name: "Eve", track: "spielberg", vehicle: "amg-gt3", physics: nowGt3, ms: 88_000, event: liveWeek });
 
     // Open boards: contested track records (requires MIN_RECORD_DRIVERS unique drivers) + OG
-    // Alice holds P1 on sachsenring lc26 (V2 shipping engine) against 5 unique drivers -> earns track_record
-    await addLap(db, { name: "Alice", track: "sachsenring", vehicle: "lc26", physics: v2Lc26, ms: 62_000 });
-    await addLap(db, { name: "Dave", track: "sachsenring", vehicle: "lc26", physics: v2Lc26, ms: 63_000 });
-    await addLap(db, { name: "Rival1", track: "sachsenring", vehicle: "lc26", physics: v2Lc26, ms: 64_000 });
-    await addLap(db, { name: "Rival2", track: "sachsenring", vehicle: "lc26", physics: v2Lc26, ms: 65_000 });
-    await addLap(db, { name: "Rival3", track: "sachsenring", vehicle: "lc26", physics: v2Lc26, ms: 66_000 });
+    // Alice holds P1 on sachsenring lc26 (current version, shipping engine) against 5 unique drivers -> earns track_record
+    await addLap(db, { name: "Alice", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 62_000 });
+    await addLap(db, { name: "Dave", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 63_000 });
+    await addLap(db, { name: "Rival1", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 64_000 });
+    await addLap(db, { name: "Rival2", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 65_000 });
+    await addLap(db, { name: "Rival3", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 66_000 });
     // Under-populated board (4 unique drivers, even with duplicate assist-class laps by Alice): must NOT grant track_record
-    await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: v2Gt3, ms: 80_000, assists: "pro" });
-    await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: v2Gt3, ms: 81_000, assists: "assisted" });
-    await addLap(db, { name: "Dave", track: "okayama", vehicle: "amg-gt3", physics: v2Gt3, ms: 82_000 });
-    await addLap(db, { name: "Rival1", track: "okayama", vehicle: "amg-gt3", physics: v2Gt3, ms: 83_000 });
-    await addLap(db, { name: "Rival2", track: "okayama", vehicle: "amg-gt3", physics: v2Gt3, ms: 84_000 });
+    await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 80_000, assists: "pro" });
+    await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 81_000, assists: "assisted" });
+    await addLap(db, { name: "Dave", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 82_000 });
+    await addLap(db, { name: "Rival1", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 83_000 });
+    await addLap(db, { name: "Rival2", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 84_000 });
     // Legacy classic LC26 engine (base revision without rigid-body offset) with 5 drivers: must NOT grant track_record
     const legacyLc26 = currentBoardBase("sachsenring");
     for (const [idx, driver] of ["Alice", "Dave", "Rival1", "Rival2", "Rival3"].entries()) {
@@ -263,7 +264,7 @@ async function main(): Promise<void> {
     await addLap(db, { name: "Bob", track: "sachsenring", vehicle: "lc26", physics: v1Lc26, ms: 61_000 });
     // Eve holds P1 on a retired/unofficial track even with 5 drivers (NOT track_record)
     for (const [idx, driver] of ["Eve", "Dave", "Rival1", "Rival2", "Rival3"].entries()) {
-      await addLap(db, { name: driver, track: "retired_fake_circuit", vehicle: "amg-gt3", physics: v2Gt3, ms: 70_000 + idx * 1000 });
+      await addLap(db, { name: driver, track: "retired_fake_circuit", vehicle: "amg-gt3", physics: nowGt3, ms: 70_000 + idx * 1000 });
     }
 
     // First Hall of Fame read archives finished week 2026-W46 (both V1 and V2)
@@ -512,7 +513,7 @@ async function main(): Promise<void> {
     } as unknown as Env;
 
     const v1Liana = boardPhysicsVersion(7, "liana");
-    const v2Liana = lapPhysicsVersion("liana", "dunsfold");
+    const v2Liana = boardPhysicsVersion(8, "liana");
     const cheatLapId = await addLap(db, { name: "Cheater", track: "dunsfold", vehicle: "liana", physics: v1Liana, ms: 50_000, event: "2026-W46" });
     await ghosts.put(`laps/${cheatLapId}.json`, "{}");
     await addLap(db, { name: "Alice", track: "dunsfold", vehicle: "liana", physics: v1Liana, ms: 80_000, event: "2026-W46" });

@@ -65,11 +65,45 @@ export interface HatBinding {
   dir: HatDirection;
 }
 
+/**
+ * A button made of an axis position (button boxes and rims, #11): a D-pad or joystick reported as axes (−1 / 0 / +1), or a
+ * hat switch whose positions don't sit on the 8-way grid (a 4-way hat, one in degrees, one whose centre is inside the
+ * range). Down while the axis reads `value` ({@link axisPressDown}); `rest` is where it sat before the press.
+ */
+export interface AxisPressBinding {
+  axis: number;
+  value: number;
+  rest: number;
+}
+
 export interface ButtonBinding {
   padId: string;
   button: number;
   /** Optional 8-way POV hat-switch binding (e.g. Logitech G920 / G29 D-pad on Chrome): reads `pad.axes[hat.axis]` */
   hat?: HatBinding;
+  /** Optional axis position binding (button < 0): reads `pad.axes[axisPress.axis]` */
+  axisPress?: AxisPressBinding;
+}
+
+/**
+ * The highest button index a binding keeps, one past it: Chromium's cap on `Gamepad.buttons` (`kButtonsLengthCap`).
+ * A rim or button box with more buttons than that never shows the rest to a page.
+ */
+export const MAX_PAD_BUTTONS = 128;
+
+/** An axis must move this far from where it rested to count as a press while binding (a hat's step is 0.25 or more) */
+export const AXIS_PRESS_MIN_MOVE = 0.2;
+/** How far from its bound position an axis may read and still be down */
+const AXIS_PRESS_TOLERANCE = 0.1;
+
+/**
+ * True while `v` is at the bound axis position. An axis resting at its centre and bound at its end (a joystick, an axis
+ * D-pad) is down past half way, as a stick direction; any other position (a hat's) must be read within a step's third.
+ */
+export function axisPressDown(v: number | undefined, b: AxisPressBinding): boolean {
+  if (typeof v !== "number" || !Number.isFinite(v)) return false;
+  if (Math.abs(b.rest) < 0.1 && Math.abs(b.value) > 0.9) return Math.sign(b.value) * v > 0.5;
+  return Math.abs(v - b.value) <= Math.min(AXIS_PRESS_TOLERANCE, Math.abs(b.value - b.rest) * 0.3);
 }
 
 export interface WheelSettings {
@@ -149,14 +183,15 @@ export interface WheelSettings {
 export const CAR_WHEEL_LOCK_DEG = 360;
 
 /**
- * Per-car real steering-wheel rotation lock-to-lock (degrees): 360° for Formula cars, 640° for the GT3 (320° each way),
+ * Per-car real steering-wheel rotation lock-to-lock (degrees): 360° for Formula cars, 540° for the GT3 (270° each way),
  * 1080° for the Liana (540° each way), 480° for the 496R (240° each way), the classic cars and the Scirocco their own
  */
 export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   lc26: 360,
   lc25: 360,
   "f12026-car": 360,
-  "amg-gt3": 640,
+  // 12.6 : 1 to its 21.4° at the road wheels, as the simulation's rack (AmgGt3Config.ts)
+  "amg-gt3": 540,
   // 283° each way [spec car.ini STEER_LOCK]
   "bmw-m6-gt3": 566,
   liana: 1080,
@@ -188,7 +223,8 @@ export function carWheelLockDeg(vehicle?: string, playerLocks?: WheelSettings["s
   return typeof own === "number" && Number.isFinite(own) && own >= STEER_LOCK_MIN_DEG && own < real ? own : real;
 }
 
-export const WHEEL_ROTATION_PRESETS = [360, 540, 900, 1080] as const;
+/** The rotation choices: the common wheel driver settings (any other is a custom one, to the degree) */
+export const WHEEL_ROTATION_PRESETS = [360, 540, 720, 900, 1080] as const;
 
 /** Direct-drive bases are precise and noise-free; belt / gear wheels get a small dead zone and filter */
 export const WHEEL_TYPE_DEFAULTS: Record<WheelType, Pick<WheelSettings, "steerDeadzone" | "steerSmoothingS" | "rotationDeg">> = {
@@ -203,6 +239,9 @@ export const emptyWheelButtons = (): Record<PadAction, ButtonBinding | null> =>
 export function sameButtonBinding(a: ButtonBinding | null | undefined, b: ButtonBinding | null | undefined): boolean {
   if (!a || !b || a.padId !== b.padId) return false;
   if (a.hat || b.hat) return Boolean(a.hat && b.hat && a.hat.axis === b.hat.axis && a.hat.dir === b.hat.dir);
+  if (a.axisPress || b.axisPress) {
+    return Boolean(a.axisPress && b.axisPress && a.axisPress.axis === b.axisPress.axis && Math.abs(a.axisPress.value - b.axisPress.value) < 0.05);
+  }
   return a.button === b.button;
 }
 
@@ -427,7 +466,9 @@ export function decodeHatDirections(v: number | undefined): readonly HatDirectio
   if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 1.05) return [];
   const pos = (v + 1) * 3.5;
   const step = Math.round(pos);
-  if (step < 0 || step > 7 || Math.abs(pos - step) > 0.25) return [];
+  // Chromium puts an 8-way hat exactly on the grid: a value between its steps is another kind of hat (4-way, in degrees),
+  // which binds by its own positions instead (AxisPressBinding), never as the nearest 8-way direction
+  if (step < 0 || step > 7 || Math.abs(pos - step) > 0.1) return [];
   return HAT_DIRECTIONS_BY_STEP[step] ?? [];
 }
 
@@ -528,8 +569,8 @@ export function pedalValue(raw: number, binding: Pick<PedalBinding, "idle" | "fu
 
 /**
  * Wheel axis → rack command −1..1 (+ = right). The device angle maps 1:1 onto the car's steering
- * wheel (soft lock): a 900° wheel turned 180° gives full lock on a 360° car, or 320° on a 640° GT3 car.
- * When the base is set narrower than the car's lock (e.g. 540° on a 640° GT3), full base travel maps to full lock.
+ * wheel (soft lock): a 900° wheel turned 180° gives full lock on a 360° car, or 270° on a 540° GT3 car.
+ * When the base is set narrower than the car's lock (e.g. 360° on a 540° GT3), full base travel maps to full lock.
  */
 export function wheelSteerValue(
   raw: number,
@@ -581,6 +622,7 @@ const buttonDown = (pad: PadLike | undefined, button: number) => {
 /** True when a wheel button or POV hat-switch direction binding is currently pressed on `pad` */
 export function buttonBindingDown(pad: PadLike | undefined, binding: ButtonBinding): boolean {
   if (!pad) return false;
+  if (binding.axisPress) return axisPressDown(pad.axes[binding.axisPress.axis], binding.axisPress);
   if (binding.hat) {
     const v = pad.axes[binding.hat.axis];
     return !isHatRestValue(v) && decodeHatDirections(v).includes(binding.hat.dir);
@@ -782,7 +824,7 @@ const NOT_A_WHEEL_BASE = /pedal|srp|sr-p|handbrake|shifter|hgp|sequential/i;
  * A wheel base that names itself a wheel, even with its pedals in the name: a base sold with pedals plugged into it
  * shows as one device ("R3 Racing Wheel and Pedals", the MOZA R3 bundle, #206)
  */
-const isWheelBaseId = (id: string) => !NOT_A_WHEEL_BASE.test(id) || /\bwheel\b/i.test(id);
+export const isWheelBaseId = (id: string) => !NOT_A_WHEEL_BASE.test(id) || /\bwheel\b/i.test(id);
 /** Virtual joysticks (vJoy / SimHub Control Mapper) mirror physical devices and should yield to real hardware */
 export const isVirtualPad = (padId: string): boolean => /vjoy|virtual joystick/i.test(padId);
 
@@ -818,9 +860,12 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
   // the T500RS or a start-up id): those start on the local bridge. The T150 and TMX start on WebHID (#144)
   const bridgeOnlyLogitech = LOGITECH_ID.test(wheelPad.id) && !isLogitechClassicPad(wheelPad.id) && !isLogitechHidppPad(wheelPad.id);
   const bridgeOnlyThrustmaster = isThrustmasterBridgeOnlyPad(wheelPad.id) || /\bt500(?:rs)?\b/i.test(wheelPad.id);
+  // A rotation the player set stays (#11): only one still at its type's default takes the new type's
+  const ownRotation = current.rotationDeg !== WHEEL_TYPE_DEFAULTS[current.type].rotationDeg;
   const patch: Partial<WheelSettings> = {
     type,
     ...WHEEL_TYPE_DEFAULTS[type],
+    ...(ownRotation ? { rotationDeg: current.rotationDeg } : {}),
     ffbEnabled: true,
     hidFfb: !bridgeOnlyLogitech && !bridgeOnlyThrustmaster,
     steer: { padId: wheelPad.id, axis: 0, center: Math.abs(rest) < 0.25 ? rest : 0, invert: false },
@@ -961,6 +1006,8 @@ export interface PadButtonState {
   buttons: boolean[];
   /** Active cardinal POV hat-switch directions keyed by `${axis}:${dir}` */
   hats: Record<string, boolean>;
+  /** Raw axis values, for presses made of an axis position ({@link newlyPressedAxis}) */
+  axes: number[];
 }
 
 export type ButtonSnapshot = Map<string, PadButtonState>;
@@ -977,6 +1024,7 @@ export function snapshotButtons(pads: readonly PadLike[]): ButtonSnapshot {
     snap.set(p.id, {
       buttons: p.buttons.map((b) => b.pressed || b.value > 0.5),
       hats,
+      axes: [...p.axes],
     });
   }
   return snap;
@@ -1005,6 +1053,40 @@ export function newlyPressedButton(prev: ButtonSnapshot, pads: readonly PadLike[
       if (dir && !prevHats[`${axis}:${dir}`]) {
         return { padId: pad.id, button: -1, hat: { axis, dir } };
       }
+    }
+  }
+  return null;
+}
+
+/**
+ * An axis that moved to a new position and held it for two frames since `baseline` (the capture's start): a D-pad,
+ * joystick or hat on a rim or button box that the browser reports as an axis (#11). `prev` is the last frame. An 8-way
+ * hat's grid positions are left to {@link newlyPressedButton}; `exclude` names the axes that steer or work a pedal, so
+ * turning the wheel or pressing a pedal never binds.
+ */
+export function newlyPressedAxis(
+  baseline: ButtonSnapshot,
+  prev: ButtonSnapshot,
+  pads: readonly PadLike[],
+  exclude?: (padId: string, axis: number) => boolean,
+): ButtonBinding | null {
+  for (const pad of pads) {
+    const base = baseline.get(pad.id)?.axes;
+    const last = prev.get(pad.id)?.axes;
+    if (!base || !last) continue;
+    const hats = new Set(hatAxesOf(pad));
+    for (let axis = 0; axis < pad.axes.length; axis++) {
+      if (exclude?.(pad.id, axis)) continue;
+      const v = pad.axes[axis];
+      const rest = base[axis];
+      const before = last[axis];
+      if (!Number.isFinite(v) || typeof rest !== "number" || typeof before !== "number") continue;
+      // Released (a hat at its rest sentinel) or not off its rest far enough
+      if (Math.abs(v) > 1.05 || Math.abs(v - rest) < AXIS_PRESS_MIN_MOVE || Math.abs(before - rest) < AXIS_PRESS_MIN_MOVE) continue;
+      // Still moving: a pedal or a stick on its way, not a position
+      if (Math.abs(v - before) > 0.01) continue;
+      if (hats.has(axis) && decodeHatDirections(v).length > 0) continue;
+      return { padId: pad.id, button: -1, axisPress: { axis, value: Math.round(v * 10000) / 10000, rest: Math.round(rest * 10000) / 10000 } };
     }
   }
   return null;

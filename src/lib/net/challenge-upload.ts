@@ -5,7 +5,7 @@
  *
  * No React: scripts/verify/verify-leaderboard.ts checks every state.
  */
-import type { LapRecording } from "@/lib/sim/lap-types";
+import type { LapRecording, LapSummaryData } from "@/lib/sim/lap-types";
 import { challengeMissOf, challengeProblem, type TimeTrialEvent } from "./weekly-challenge";
 import type { SubmitResult } from "./leaderboard";
 import type { ChallengeTarget } from "./challenge-target";
@@ -22,6 +22,31 @@ export type TrialUploadState =
   | { state: "autoOff" }
   /** Not posted: why (a board sentence), and whether the game keeps trying by itself */
   | { state: "failed"; reason: string | null; waiting: boolean };
+
+/** Why a finished lap of a time trial never goes to its board (board-words.ts says each in the player's language) */
+export const TRIAL_LAP_LIMITS = "This lap broke the track limits";
+export const TRIAL_LAP_WALL = "This lap was deleted for hitting the wall";
+export const TRIAL_LAP_AUTOPILOT = "The autopilot drove part of this lap";
+/** The same as leaderboard.ts MOD_LAP (not imported: this file stays free of the upload code) */
+const MOD_CONTENT = "Laps with mod cars or mod circuits stay off the online boards";
+/** The same as board-words.ts game.board.errors.boardOff */
+export const TRIAL_BOARD_OFF = "The online board is not available right now";
+
+/** The time trial a finished lap belongs to: the one being driven, on its circuit in its car; else null */
+export function trialOfLap<T extends Pick<TimeTrialEvent, "trackId" | "vehicle">>(trial: T | null, rec: Pick<LapRecording, "trackId" | "vehicle">): T | null {
+  return trial !== null && rec.trackId === trial.trackId && rec.vehicle === trial.vehicle ? trial : null;
+}
+
+/**
+ * A finished time trial lap that is never sent, and why, for the time trial panel (#9: a lap that didn't count left
+ * the panel at "no time" without a word). Null when the lap goes on to the upload, which says the rest.
+ */
+export function trialLapSkipped(summary: Pick<LapSummaryData, "valid" | "wallContact" | "autopilot">, modContent: boolean): TrialUploadState | null {
+  if (summary.autopilot) return { state: "notEligible", reason: TRIAL_LAP_AUTOPILOT };
+  if (!summary.valid) return { state: "notEligible", reason: summary.wallContact ? TRIAL_LAP_WALL : TRIAL_LAP_LIMITS };
+  if (modContent) return { state: "notEligible", reason: MOD_CONTENT };
+  return null;
+}
 
 /** The trial's rules a lap missed, as the board would say it (the Worker's own check); null when it is a lap of the trial */
 export function trialLapMiss(rec: Pick<LapRecording, "trackId" | "vehicle" | "conditions">, trial: TimeTrialEvent, nowMs: number): string | null {

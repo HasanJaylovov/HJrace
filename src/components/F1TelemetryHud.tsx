@@ -60,6 +60,7 @@ import { SplitGaps } from "./hud/SplitGaps";
 import { WeatherBadge, type WeatherHudState } from "./hud/WeatherBadge";
 import { FfbMeter } from "./hud/FfbMeter";
 import { LapSummary } from "./hud/LapSummary";
+import { FpsCounter } from "./hud/FpsCounter";
 import { RaceResults } from "./hud/RaceResults";
 import { RaceControlBanner } from "./hud/RaceControlBanner";
 import { FinalLapNotice } from "./hud/FinalLapNotice";
@@ -268,6 +269,11 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   hud?: HudSettings;
   /** The sim draws the virtual rear-view mirror at the top centre: the notifications there move under it */
   virtualMirror?: boolean;
+  /**
+   * A scheduled race's rules on the grid until its lights (RaceRulesBanner): in the top-centre column under the start
+   * lights, so it stacks below the mirror and the "Race starts in" line instead of covering them
+   */
+  gridRulesBanner?: React.ReactNode;
   /** Wheel force meter (wheel with force feedback only) */
   ffbMeter?: React.ComponentProps<typeof FfbMeter> | null;
   /** Card after a completed lap */
@@ -837,6 +843,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {/* The touch controls carry their own pause button */}
         {style && !touch ? menuButton : null}
         <StartLights race={race} speedKmh={telemetry.speedKmh} reactionMs={telemetry.startReactionMs} />
+        {props.gridRulesBanner ?? null}
         {telemetry.qualifying ? <QualifyingClock q={telemetry.qualifying} /> : null}
         {/* The clock to a scheduled race's lights while the player waits for its grid (cleared with the other panels) */}
         {startCue.clock && startNotice && !hudHidden ? <StartClock notice={startNotice} /> : null}
@@ -1145,6 +1152,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {/* Portalled to the page: places itself bottom right over the MFD and dash, top centre on touch */}
       {props.lapSummary ? <LapSummary {...props.lapSummary} /> : null}
+
+      {/* Settings > Display > HUD: the frame rate, top right */}
+      {hud?.showFps ? <FpsCounter /> : null}
 
       {props.touchControls && touchCar ? (
         <div className="pointer-events-auto">

@@ -867,11 +867,14 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                 <span className="text-slate-400">{w.brakeBias}</span>
                 <span className={palette.mono}>{(t.liveTuner?.brakeBiasPct ?? 56).toFixed(1)}%</span>
               </div>
+              {/* One row a dial: "TC / ABS 10 / 6" read as a fraction (#21) */}
               <div className={palette.stdAidRow}>
-                <span className="text-slate-400">TC / ABS</span>
-                <span className={palette.mono}>
-                  {t.liveTuner?.tcLevel ?? 0} / {t.liveTuner?.absLevel ?? 0}
-                </span>
+                <span className="text-slate-400">TC</span>
+                <span className={palette.mono}>{t.liveTuner?.tcLevel ?? 0}</span>
+              </div>
+              <div className={palette.stdAidRow}>
+                <span className="text-slate-400">ABS</span>
+                <span className={palette.mono}>{t.liveTuner?.absLevel ?? 0}</span>
               </div>
             </div>
           )}

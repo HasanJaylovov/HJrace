@@ -1,36 +1,28 @@
 /**
- * Flying-lap starts (`startPose` in src/lib/sim/simulator-car.ts): the car is handed over at speed with no yaw rate and
- * its wheel straight, so hands-off it must keep its tyres on the asphalt for its first second (`START_HANDS_OFF_S`).
+ * Flying-lap starts (src/lib/sim/simulator-car.ts). A hot lap (practice, the time trial, qualifying, a test day) starts
+ * before the last corner or corner complex (`hotLapStartPoint`), as in GT7's time trials, at no more than the car's own
+ * pace there (`hotLapStartSpeedMs`), so the speed it crosses the line at is earned through those corners. It is handed
+ * over at speed with no yaw rate and its wheel straight, so hands-off it must keep its tyres on the asphalt and clear
+ * of the barriers for its first second at full throttle (`startPose`, `startHandsOffRunM`). A race's rolling start
+ * keeps the final straight (`flyingStartPoint`).
  *
- *   npx tsx scripts/verify/verify-flying-start.ts
+ *   npx tsx scripts/verify/verify-flying-start.ts [--tracks a,b] [--line-cars lc26,amg-gt3]
  *
- * Every car model, on each circuit this copy has: placed for a flying lap, then that second at full throttle with no
- * steering on the full physics and the circuit's colliders, with all four tyres on road or kerb throughout. Sachsenring's
- * flying lap starts on the last corner's exit, where a car heading along the road from the same spot had its right-hand
- * tyres on the run-off within 0.4 s (printed as a note). Where heading along the road on the line already keeps them on
- * (RISE's and Monaco's straights) the car is placed exactly there, and a race's rolling start keeps every slot on its
- * line along the road.
- *
- * A solo flying lap keeps the start the boards' lap times were set on (`boardFlyingStartPoint`): where, how fast or which
- * way a timed lap begins moves those times. The reworked start (`flyingStartPoint`, `flyingStartSpeedMs`, the barrier
- * clearance; the unit checks below) waits for the next board reset; a race's rolling start already uses it. Layouts
- * where the boards' start is known to be wrong are listed in `BOARD_START_FAULTS` and printed, not checked.
- *
- * A fair flying lap (`fairStart`: qualifying, a career test day) starts at the boards' spot at no more than the car's
- * own pace there (`fairFlyingStartSpeedMs`), while a solo lap keeps the boards' start until its car is in
- * `FAIR_SOLO_FLYING_START_CARS`: checked against main's start at 13f9168d (the live one, 76151977) on both
- * Sachsenring layouts, and a Liana's first lap there from each start against a normal lap (~20 s).
+ * Unit checks on made-up circuits, then on every circuit layout this copy has: every car placed for a hot lap, at no
+ * more than its own pace, with a corner it brakes for between it and the line, then a second at full throttle with no
+ * steering on the full physics and the circuit's colliders, all four tyres on road or kerb and no wall contact; then
+ * the autopilot drives a few cars from there to the line, whose speed there must be the car's own (its drive plan's,
+ * within `LINE_SPEED_TOLERANCE`, or else its own a lap on), and the timed lap starts at the line. Hill climbs have no
+ * flying lap.
  */
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { createGroundHit, WALL_SEGMENT_STRIDE, type GroundQuery, type WallQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import {
-  boardFlyingStartPoint,
-  FAIR_SOLO_FLYING_START_CARS,
-  flyingStartIsFair,
   flyingStartPoint,
   flyingStartSpeedMs,
+  hotLapStartPoint,
   START_HANDS_OFF_S,
   startHandsOffRunM,
   startPose,
@@ -41,7 +33,6 @@ import { type BuiltTrackData, getActiveTrackData, type RawTrackJson, setActiveTr
 import type { VehicleModelId } from '../../src/types/f1';
 import { loadGlbGeometry, trackModelFiles } from '../lib/glb-geometry';
 import { hasFile, noteSkip } from '../lib/hosted-files';
-import { flyingStartLap } from '../ai/lib/flying-start-lap';
 import { ownPaceFor, ownSpeedAt } from '../../src/lib/sim/own-pace';
 
 const failures: string[] = [];
@@ -52,11 +43,21 @@ const check = (name: string, ok: boolean, detail: string) => {
 
 const DT = 1 / 120;
 /**
- * How far a fair first lap may be from a normal one (s): its own pace at the spot is its drive plan's, which a Liana's
- * autopilot doesn't quite carry at Sachsenring (92 against 86 km/h, 0.37 s; the boards' start there is worth 3.2 s)
+ * How far the speed a car crosses the line at may be from its own pace there (share): the autopilot drives the circuit's
+ * plan or its own driver, not the drive plan the own pace comes from (5 % apart at Oschersleben for the LC26). The
+ * start before the hot-lap rework handed a GT3 270 km/h at Chang's line, where it carries 129
  */
-const FAIR_LAP_TOLERANCE_S = 0.5;
+const LINE_SPEED_TOLERANCE = 0.12;
+/** ... or against its speed at the line a lap on */
+const LINE_SPEED_LAP_TOLERANCE = 0.03;
+const argv = process.argv.slice(2);
+const opt = (name: string): string | undefined => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
 const CARS = Object.keys(VEHICLE_MODELS) as VehicleModelId[];
+/** The cars the autopilot drives from the start to the line on each circuit: the F1 car, a GT3, a road car */
+const LINE_CARS = (opt('line-cars')?.split(',') ?? ['lc26', 'amg-gt3', 'nissan-r32-jtcc']) as VehicleModelId[];
 const ASPHALT = new Set(['road', 'kerb']);
 const hit = createGroundHit();
 
@@ -240,206 +241,180 @@ console.log('Flying-start placement, exit-speed cap, and barrier-clearance unit 
     `no-walls lat=${poseNoWalls.lateral.toFixed(2)}m, with-walls lat=${poseWithWalls.lateral.toFixed(2)}m, maxRight=${maxRightEdge.toFixed(2)}m (wall 4.78m)`
   );
 
-  // 5. Fair or not: asked for (qualifying, a career test day) always; a solo lap once its car's boards were reset for it
-  const soloFair = CARS.filter((m) => flyingStartIsFair(m, false));
+  // 5. Hot lap: before the last corner complex, on calm road
+  type Bit = { from: number; to: number; v: number; curv?: number; brake?: boolean };
+  const madeUp = (L: number, bits: Bit[]) => ({
+    totalLengthM: L,
+    getSampleAtDistance(s: number) {
+      const rel = wrapS(s, L) - L;
+      for (const b of bits) {
+        if (rel >= b.from && rel < b.to) {
+          // A braking bit slows toward the line
+          const v = b.brake ? b.v + (b.to - rel) * 0.5 : b.v;
+          return { optimalSpeedKmh: v, curvature: b.curv ?? 0 };
+        }
+      }
+      return { optimalSpeedKmh: 300, curvature: 0 };
+    },
+  });
+  // Final straight, a hairpin with its braking zone, a 60 m chute, a chicane, then a long straight
+  const L5 = 4000;
+  const complex = madeUp(L5, [
+    { from: -300, to: 0, v: 250 },
+    { from: -360, to: -300, v: 90, curv: 0.03 },
+    { from: -460, to: -360, v: 90, brake: true },
+    { from: -520, to: -460, v: 200 },
+    { from: -600, to: -520, v: 150, curv: 0.02 },
+    { from: -700, to: -600, v: 150, brake: true },
+  ]);
+  const h5 = hotLapStartPoint(complex);
   check(
-    'unit: a fair start when asked; a solo one only for the cars reset for it',
-    CARS.every((m) => flyingStartIsFair(m, true)) && soloFair.every((m) => FAIR_SOLO_FLYING_START_CARS.has(m)),
-    `solo laps start fair for: ${soloFair.join(', ') || 'no car (every board keeps its start)'}`
+    'unit: hot lap starts on the straight before the corner complex',
+    Math.abs(h5.entryS - L5 + 700) <= 5 && h5.s < h5.entryS - 100 && h5.s >= h5.entryS - 170,
+    `start L${(h5.s - L5).toFixed(0)} m, complex entry L${(h5.entryS - L5).toFixed(0)} m, lead ${h5.leadM.toFixed(0)} m`
+  );
+  // A flat kink on the final straight is no corner: the start goes before the hairpin, not between them
+  const kinked = madeUp(L5, [
+    { from: -150, to: -135, v: 250, curv: 0.006 },
+    { from: -300, to: 0, v: 250 },
+    { from: -360, to: -300, v: 90, curv: 0.03 },
+    { from: -460, to: -360, v: 90, brake: true },
+  ]);
+  const h6 = hotLapStartPoint(kinked);
+  check('unit: a flat kink is no corner', Math.abs(h6.entryS - L5 + 460) <= 5, `complex entry L${(h6.entryS - L5).toFixed(0)} m, start L${(h6.s - L5).toFixed(0)} m`);
+  // No calm road at all (a kart-like infield): a crawl, never in the tightest bend
+  const h7 = hotLapStartPoint({ totalLengthM: 1000, getSampleAtDistance: (s: number) => {
+    const rel = wrapS(s, 1000) - 1000;
+    return rel >= -130 && rel < -110 ? { optimalSpeedKmh: 45, curvature: 0.06 } : { optimalSpeedKmh: 70, curvature: 0.03 };
+  } });
+  check(
+    'unit: no calm road: at a crawl from the straightest spot near the line',
+    h7.maxSpeedMs !== undefined && h7.maxSpeedMs < 10 && (h7.s - 1000 > -110 || h7.s - 1000 < -145),
+    `start L${(h7.s - 1000).toFixed(0)} m at ${((h7.maxSpeedMs ?? 0) * 3.6).toFixed(0)} km/h`
   );
 }
 
-/**
- * Main's solo flying start at 13f9168d, the one the boards' laps were set on (76151977: as live c5e9e8b8): lap distance
- * (m), speed (m/s), lateral offset (m) and heading (rad, atan2(forward.x, forward.z)) on the full physics with colliders
- */
-const LIVE_SOLO_START: Readonly<Record<string, Readonly<Partial<Record<VehicleModelId, readonly [number, number, number, number]>>>>> = {
-  sachsenring_short: {
-    liana: [1465.3220129639585, 52.00523741870629, 6.158895271226575, 2.1802526169589345],
-    'vw-scirocco-gtx': [1465.3226397263388, 52.00604164041937, 6.157688182569422, 2.1802425204601636],
-    'amg-gt3': [1465.307406638457, 52.00553791892608, 6.164671662940581, 2.180113673014847],
-    lc26: [1465.3029362459174, 52.00561812483757, 6.182086511984585, 2.182590264386659],
-  },
-  sachsenring: {
-    liana: [3600.96511810447, 51.602966501673265, 6.206053366563675, 2.1987796341303514],
-    'vw-scirocco-gtx': [3600.9655589087415, 51.603799140270155, 6.204813095185647, 2.19875393202759],
-    'amg-gt3': [3600.9509501485545, 51.603240394800096, 6.211726005757774, 2.1986466745549165],
-    lc26: [3600.944639694435, 51.603299070851506, 5.965146747907004, 2.2050779460501047],
-  },
-};
 const yawOf = (car: SimulatorCar) => {
   const q = car.worldQuaternion;
   return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 };
 
-/**
- * Layouts whose solo flying start, kept as the boards' laps were set on it (`boardFlyingStartPoint`), is known to be
- * wrong: the reworked start fixes each and waits for the next board reset. Printed, not checked; a layout whose start
- * comes right comes off the list.
- */
-const BOARD_START_FAULTS: Readonly<Record<string, string>> = {
-  le_mans_82: '270 km/h out of the Ford Chicane',
-  chang: '270 km/h out of the last hairpin',
-  speedvegas: '270 km/h out of the last corner',
-  spielberg_inner: 'in the last corner: off the road and into the wall, lap invalid',
-  vir_patriot: 'the F1 cars and prototypes leave the road, the F1 cars brush the wall',
-  vir_patriot_reverse: 'off the road, lap invalid',
-  watkins_glen_short: 'off the road, lap invalid',
-  riverside: 'the F1 cars and prototypes brush the wall',
-  riverside_short: 'the F1 cars and prototypes brush the wall',
-  riverside_nascar: 'the F1 cars, prototypes and AMG brush the wall',
-};
+/** Drives `car` on its autopilot to the line: its speed there (km/h), and whether the timed lap starts there */
+function runToLine(car: SimulatorCar, L: number): { lineKmh: number | null; lapStarted: boolean; walls: number; invalid: boolean } {
+  car.aiAutopilot = true;
+  if (car.aiPaceScale !== undefined) car.aiPaceScale = 1;
+  let prevS = car.sMeters;
+  let walls = 0;
+  let lastWall = car.telemetry.f12026?.wallImpact?.atMs ?? 0;
+  let invalid = false;
+  for (let t = 0; t < 400; t += DT) {
+    car.step(DT, {});
+    const wall = car.telemetry.f12026?.wallImpact;
+    if (wall && wall.atMs !== lastWall) {
+      lastWall = wall.atMs;
+      if (wall.speedMs > 2) walls++;
+    }
+    if (car.telemetry.lapInvalid) invalid = true;
+    if (car.sMeters < prevS - L / 2) {
+      const lineKmh = car.vxMs * 3.6;
+      // The next frames: the timed lap under way from the line, not the run-up
+      car.step(DT, {});
+      return { lineKmh, lapStarted: !car.telemetry.outLap && (car.telemetry.currentLapTimeMs ?? 0) < 100, walls, invalid };
+    }
+    prevS = car.sMeters;
+  }
+  return { lineKmh: null, lapStarted: false, walls, invalid };
+}
 
-console.log(`\nHands-off for ${START_HANDS_OFF_S} s from a flying start, every car`);
-const CIRCUITS = [
-  'rwanda_official',
-  'rwanda_official_short',
-  'le_mans_82',
-  'monaco',
-  'spielberg',
-  'spielberg_inner',
-  'sachsenring',
-  'sachsenring_short',
-  'barbagallo',
-  'vir',
-  'vir_grand_west',
-  'vir_patriot',
-  'vir_patriot_reverse',
-  'riverside',
-  'riverside_short',
-  'riverside_nascar',
-  'watkins_glen_short',
-  'chang',
-  'speedvegas',
-  'dunsfold',
-];
+console.log(`\nHot-lap starts: placed, ${START_HANDS_OFF_S} s hands-off for every car, the run to the line for ${LINE_CARS.join(', ')}`);
+const index = JSON.parse(fs.readFileSync('public/tracks/index.json', 'utf8')) as { id: string; type?: string }[];
+const CIRCUITS = opt('tracks')?.split(',') ?? index.filter((t) => t.type !== 'hillclimb').map((t) => t.id);
+const runUps: string[] = [];
 for (const id of CIRCUITS) {
   const c = load(id);
   if (!c) continue;
   const { track, root, ground } = c;
+  if (track.pointToPoint) continue;
   const L = track.totalLengthM;
   const fsp = flyingStartPoint(track);
   const signedCornerDist =
-    fsp.cornerS === null
-      ? null
-      : fsp.s === fsp.cornerS
-        ? 0
-        : ((((fsp.s - fsp.cornerS + L / 2) % L) + L) % L) - L / 2;
-  const optAtStartKmh = track.getSampleAtDistance(fsp.s).optimalSpeedKmh;
+    fsp.cornerS === null ? null : fsp.s === fsp.cornerS ? 0 : ((((fsp.s - fsp.cornerS + L / 2) % L) + L) % L) - L / 2;
   check(
-    `${id}: flyingStartPoint cornerS never ahead of s`,
+    `${id}: rolling start's flyingStartPoint cornerS never ahead of s`,
     signedCornerDist === null || signedCornerDist >= -1e-6,
     `s=L${(fsp.s - L).toFixed(0)}m, cornerS=${fsp.cornerS === null ? 'null' : `L${(fsp.cornerS - L).toFixed(0)}m`}`
   );
-  const boardS = boardFlyingStartPoint(track).s;
+  const hot = hotLapStartPoint(track);
+  // Between the start and the line the circuit's car slows for a corner: the speed at the line is earned there
+  let slowest = Infinity;
+  for (let s = hot.s; s < L; s += 5) slowest = Math.min(slowest, track.getSampleAtDistance(s).optimalSpeedKmh);
+  const startOpt = track.getSampleAtDistance(hot.s).optimalSpeedKmh;
+  const lineOpt = track.getSampleAtDistance(L - 1).optimalSpeedKmh;
+  check(
+    `${id}: a corner it brakes for before the line`,
+    slowest < 0.92 * Math.max(startOpt, lineOpt),
+    `start L${(hot.s - L).toFixed(0)} m (entry L${(hot.entryS - L).toFixed(0)} m), circuit car ${startOpt.toFixed(0)} → ${slowest.toFixed(0)} → ${lineOpt.toFixed(0)} km/h at the line`
+  );
   const runs = CARS.map((model) => {
     const car = VEHICLE_MODELS[model].createSim(track, root);
     car.resetToStartGrid(true);
+    const pace = ownPaceFor(track, model, car.racingLineId ?? 'f1');
     const at = {
       s: car.sMeters - L,
       lateral: car.lateralOffsetM,
       speedKmh: car.vxMs * 3.6,
+      ownKmh: pace ? ownSpeedAt(pace, hot.s) * 3.6 : Infinity,
       headDeg: headingOffRoadDeg(car, track),
     };
     return { model, ...at, ...handsOffRun(car, ground, START_HANDS_OFF_S) };
   });
-  // Within 0.5 m: a car set down off the centreline reads its lap distance a few centimetres from the point
-  const moved = runs.filter((r) => Math.abs(r.s + L - boardS) > 0.5);
-  check(`${id}: a solo flying lap starts where the boards' laps did`, moved.length === 0, moved.map((r) => `${r.model} at L${r.s.toFixed(1)} m`).join(', ') || `L${(boardS - L).toFixed(1)} m`);
-  // A fair flying lap: the same spot, no faster than the boards' start nor the car's own pace there
-  const fairRuns = runs.map((r) => {
-    const car = VEHICLE_MODELS[r.model].createSim(track, root);
-    car.resetToStartGrid(true, 0, undefined, false, true);
-    const pace = ownPaceFor(track, r.model, car.racingLineId ?? 'f1');
-    const ownKmh = pace ? ownSpeedAt(pace, car.sMeters) * 3.6 : Infinity;
-    return { model: r.model, ds: car.sMeters - L - r.s, kmh: car.vxMs * 3.6, soloKmh: r.speedKmh, ownKmh };
-  });
-  const unfair = fairRuns.filter((f) => Math.abs(f.ds) > 0.5 || f.kmh > f.soloKmh + 1e-6 || f.kmh > f.ownKmh + 0.01);
+  // Within 1 m and 0.1 km/h: a car set down off the centreline reads its lap distance and speed a little off the point's
+  const misplaced = runs.filter((r) => Math.abs(r.s + L - hot.s) > 1 || r.speedKmh > r.ownKmh + 0.1 || r.speedKmh > 270.1);
   check(
-    `${id}: a fair flying lap starts there at no more than its own pace`,
-    unfair.length === 0,
-    unfair.map((f) => `${f.model} ${f.ds.toFixed(1)} m on at ${f.kmh.toFixed(1)} km/h (solo ${f.soloKmh.toFixed(1)}, own ${f.ownKmh.toFixed(1)})`).join(', ') ||
-      fairRuns.filter((f) => f.kmh < f.soloKmh - 0.5).map((f) => `${f.model} ${f.soloKmh.toFixed(0)}→${f.kmh.toFixed(0)}`).join(', ') ||
-      'every car at the boards\' speed'
+    `${id}: every car at the start at no more than its own pace`,
+    misplaced.length === 0,
+    misplaced.map((r) => `${r.model} at L${r.s.toFixed(1)} m, ${r.speedKmh.toFixed(0)} km/h (own ${r.ownKmh.toFixed(0)})`).join(', ') ||
+      `L${(hot.s - L).toFixed(0)} m, ${Math.min(...runs.map((r) => r.speedKmh)).toFixed(0)}..${Math.max(...runs.map((r) => r.speedKmh)).toFixed(0)} km/h`
   );
-  const live = LIVE_SOLO_START[id];
-  if (live) {
-    const moved = Object.entries(live).flatMap(([model, want]) => {
-      if (FAIR_SOLO_FLYING_START_CARS.has(model as VehicleModelId)) return [];
-      const car = VEHICLE_MODELS[model as VehicleModelId].createSim(track, root);
-      car.resetToStartGrid(true);
-      const got = [car.sMeters, car.vxMs, car.lateralOffsetM, yawOf(car)];
-      return got.some((g, i) => Math.abs(g - want![i]) > 1e-6) ? [`${model} ${got.map((g) => g.toFixed(4)).join('/')} (live ${want!.map((w) => w.toFixed(4)).join('/')})`] : [];
-    });
-    check(`${id}: a solo flying lap starts as the live game's`, moved.length === 0, moved.join(', ') || `${Object.keys(live).join(', ')}: lap distance, speed, line and heading`);
-  }
-  const fault = BOARD_START_FAULTS[id];
-  const checkOrNote = (name: string, ok: boolean, detail: string) => {
-    if (fault === undefined) check(name, ok, detail);
-    else console.log(`${ok ? 'PASS' : 'KNOWN'} ${name.padEnd(64)} ${ok ? detail : `${fault}, for the board reset: ${detail}`}`);
-  };
   const off = runs.filter((r) => r.onS < START_HANDS_OFF_S);
-  checkOrNote(`${id}: all four tyres on road or kerb`, off.length === 0,
-    off.length ? off.map((r) => `${r.model} off at ${r.onS.toFixed(2)} s`).join(', ') :
-      `${runs[0].s.toFixed(0)} m, ${runs.map((r) => `${r.model} ${r.lateral.toFixed(1)} m / ${r.headDeg.toFixed(1)}°`).join(', ')}`);
-  const badSpawn = runs.filter((r) => r.wallContactS > 0 || r.lapInvalid || r.speedKmh > optAtStartKmh * 1.05);
-  checkOrNote(
-    `${id}: no wall contact, valid lap, realistic spawn speed`,
-    badSpawn.length === 0,
-    badSpawn.length
-      ? badSpawn
-          .map(
-            (r) =>
-              `${r.model}(v=${r.speedKmh.toFixed(0)} vs opt=${optAtStartKmh.toFixed(0)}${r.wallContactS > 0 ? `, wall=${r.wallContactS.toFixed(2)}s` : ''}${r.lapInvalid ? ', INV' : ''})`
-          )
-          .join(', ')
-      : `v=${Math.min(...runs.map((r) => r.speedKmh)).toFixed(0)}..${Math.max(...runs.map((r) => r.speedKmh)).toFixed(0)} km/h (opt ${optAtStartKmh.toFixed(0)})`
+  check(
+    `${id}: all four tyres on road or kerb, hands-off`,
+    off.length === 0,
+    off.length ? off.map((r) => `${r.model} off at ${r.onS.toFixed(2)} s (${r.lateral.toFixed(1)} m / ${r.headDeg.toFixed(1)}°)`).join(', ') : `max turn ${Math.max(...runs.map((r) => Math.abs(r.headDeg))).toFixed(1)}°`
   );
-  if (id === 'rwanda_official' || id === 'rwanda_official_short' || id === 'monaco') {
-    const turned = runs.filter((r) => Math.abs(r.headDeg) > 0.2);
-    check(`${id}: on its line along the road, as before`, turned.length === 0, turned.map((r) => `${r.model} ${r.headDeg.toFixed(2)}°`).join(', ') || 'every car');
-  }
-  if (id === 'sachsenring' || id === 'sachsenring_short') {
-    // The same spot heading along the road (`teleportToDistance` places a car that way): what the start used to do
-    const along = CARS.map((model) => {
-      const car = VEHICLE_MODELS[model].createSim(track, root);
-      car.resetToStartGrid(true);
-      car.teleportToDistance(car.sMeters, car.vxMs, car.lateralOffsetM);
-      return { model, onS: handsOffRun(car, ground, START_HANDS_OFF_S).onS };
-    });
-    // A note, not a check: a better racing line or road data there may keep it on
-    console.log(`INFO  ${`${id}: heading along the road from there, first tyre off at`.padEnd(64)} ${along.map((r) => `${r.model} ${r.onS < START_HANDS_OFF_S ? `${r.onS.toFixed(2)} s` : 'none'}`).join(', ')}`);
-    // A race's rolling start: every slot on its line along the road
-    const slots = [0, 1, 2, 3].map((slot) => {
-      const car = VEHICLE_MODELS.lc26.createSim(track, root);
-      car.resetToStartGrid(true, slot, 20);
-      return headingOffRoadDeg(car, track);
-    });
-    check(`${id}: rolling-start slots along the road`, slots.every((d) => Math.abs(d) < 0.2), slots.map((d) => `${d.toFixed(2)}°`).join(', '));
-  }
-}
-
-// A Liana's first lap: the boards' start hands it the circuit car's speed out of the last corner (187 km/h where it
-// carries ~86); the fair one starts it at its own pace, so its first lap is a normal one
-console.log(`\nA Liana's first timed lap from each start, the autopilot driving`);
-{
-  const c = load('sachsenring_short');
-  if (c) {
-    const board = flyingStartLap(c.track, c.root, 'liana', { fairStart: false });
-    const fair = flyingStartLap(c.track, c.root, 'liana', { fairStart: true });
-    const normal = fair.spotKmh !== null ? flyingStartLap(c.track, c.root, 'liana', { fairStart: true, speedKmh: fair.spotKmh }) : null;
-    const s = (ms: number | null | undefined) => (ms == null ? NaN : ms / 1000);
-    const [b, f, n] = [s(board.lapMs), s(fair.lapMs), s(normal?.lapMs)];
-    console.log(
-      `INFO  ${'sachsenring_short: liana start / lap'.padEnd(64)} boards' ${board.startKmh.toFixed(0)} km/h ${b.toFixed(3)} s, fair ${fair.startKmh.toFixed(0)} km/h ${f.toFixed(3)} s, normal (carried ${fair.spotKmh?.toFixed(0)} km/h) ${n.toFixed(3)} s`
+  const bad = runs.filter((r) => r.wallContactS > 0 || r.lapInvalid);
+  check(`${id}: no wall contact, the lap still valid`, bad.length === 0, bad.map((r) => `${r.model}${r.wallContactS > 0 ? ` wall ${r.wallContactS.toFixed(2)} s` : ''}${r.lapInvalid ? ' invalid' : ''}`).join(', ') || 'every car');
+  let runUpS = 0;
+  for (let s = hot.s; s < L; s += 5) runUpS += 5 / Math.max(5, track.getSampleAtDistance(s).optimalSpeedKmh / 3.6);
+  runUps.push(`${id} ${(L - hot.s).toFixed(0)} m / ${runUpS.toFixed(1)} s`);
+  for (const model of LINE_CARS) {
+    const car = VEHICLE_MODELS[model].createSim(track, root);
+    car.resetToStartGrid(true);
+    const pace = ownPaceFor(track, model, car.racingLineId ?? 'f1');
+    const ownLine = pace ? ownSpeedAt(pace, 0) * 3.6 : null;
+    const r = runToLine(car, L);
+    // A hybrid's store (a car without one carries a 1 J placeholder)
+    const hybrid = model === 'lc26' || (VEHICLE_MODELS[model].simProfile?.config.ers.ERS_MAX_CHARGE ?? 0) > 1000;
+    const storePct = hybrid ? car.telemetry.ersBatteryPercent : null;
+    let ok = r.lineKmh !== null && ownLine !== null && Math.abs(r.lineKmh - ownLine) <= LINE_SPEED_TOLERANCE * ownLine;
+    let vs = `own pace ${ownLine?.toFixed(0) ?? '?'}`;
+    // Off its own pace (an estimate): against the same car's next crossing, a lap on, instead. A hybrid car starts the
+    // hot lap with the store full, as after a qualifying out-lap, so it may cross faster than on a lap that follows one
+    if (!ok && r.lineKmh !== null && r.lapStarted) {
+      const next = runToLine(car, L).lineKmh;
+      ok = next !== null && r.lineKmh >= next * (1 - LINE_SPEED_LAP_TOLERANCE) && (storePct !== null || r.lineKmh <= next * (1 + LINE_SPEED_LAP_TOLERANCE));
+      vs += `; a lap on ${next?.toFixed(0) ?? 'never'}${storePct !== null ? `, store ${storePct.toFixed(0)} % at the line` : ''}`;
+    }
+    check(
+      `${id}: ${model} crosses the line at its own pace and the timed lap starts there`,
+      ok && r.lapStarted && r.walls === 0,
+      `${r.lineKmh?.toFixed(0) ?? 'never'} km/h at the line (${vs})${r.lapStarted ? '' : ', lap not started'}${r.walls ? `, ${r.walls} wall hits` : ''}${r.invalid ? ', run-up off the track' : ''}`
     );
-    check('sachsenring_short: a Liana starts fair at its own pace, not the boards\'', fair.startKmh < 0.6 * board.startKmh, `${board.startKmh.toFixed(0)} → ${fair.startKmh.toFixed(0)} km/h`);
-    check(`sachsenring_short: its fair first lap is within ${FAIR_LAP_TOLERANCE_S} s of a normal one`, Math.abs(f - n) <= FAIR_LAP_TOLERANCE_S, `${(f - n).toFixed(3)} s (the boards' start: ${(b - n).toFixed(3)} s)`);
   }
 }
-
+console.log(`\nRun-ups (circuit car's time): ${runUps.join('; ')}`);
 if (failures.length) {
-  console.error(`\n${failures.length} check(s) failed: ${failures.join('; ')}`);
+  console.log(`\n${failures.length} failed: ${failures.join('; ')}`);
   process.exit(1);
 }
-console.log('\nAll flying-start checks passed.');
+console.log('\nAll flying-start checks passed');

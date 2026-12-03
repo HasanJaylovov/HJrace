@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Đóng"
+  },
+  "modderWork": {
+    "physics": "{title} (vật lý)",
+    "tyres": "{title} (lốp)",
+    "engineSound": "{title} (tiếng động cơ)",
+    "sound": "{title} (âm thanh)"
   }
 }

@@ -35,6 +35,7 @@ import {
 import {
   DEFAULT_WHEEL_SETTINGS,
   HAT_DIRECTIONS,
+  MAX_PAD_BUTTONS,
   PAD_SENSITIVITY,
   STEER_LOCK_MIN_DEG,
   type AxisBinding,
@@ -366,6 +367,8 @@ export interface HudSettings {
   showPlayerNames: boolean;
   /** Advanced bottom-right suspension, grip and aero engineering telemetry widget */
   engineeringTelemetry: boolean;
+  /** A frames-per-second counter in the top-right corner while driving (#21); off unless the player turns it on */
+  showFps: boolean;
   /** The career's pre-race show before each round (the circuit, the weather, the tyres, the grid) */
   preRaceShow: boolean;
   /** After an offline AI race, the full-screen podium (the top three, the top ten, the fastest lap) before the table */
@@ -622,6 +625,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   boardWidget: "lapEnd",
   showPlayerNames: true,
   engineeringTelemetry: false,
+  showFps: false,
   preRaceShow: true,
   fullPodium: true,
   raceEventCards: true,
@@ -904,12 +908,19 @@ function parsePedal(v: unknown): PedalBinding | null {
   return { padId: v.padId, axis: v.axis as number, idle: num(v.idle, -1, 1, 0), full: num(v.full, -1, 1, 1) };
 }
 
+/** A wheel or button box button: up to the browser's own cap (a rim's 70th button was dropped on load at 64, #11) */
+const buttonIndex = (v: unknown) => isNum(v) && Number.isInteger(v) && v >= 0 && v < MAX_PAD_BUTTONS;
+
 function parseButton(v: unknown): ButtonBinding | null {
   if (!isObj(v) || !isStr(v.padId)) return null;
   if (isObj(v.hat) && index(v.hat.axis) && typeof v.hat.dir === "string" && (HAT_DIRECTIONS as readonly string[]).includes(v.hat.dir)) {
     return { padId: v.padId, button: -1, hat: { axis: v.hat.axis as number, dir: v.hat.dir as HatDirection } };
   }
-  if (!index(v.button)) return null;
+  const a = v.axisPress;
+  if (isObj(a) && index(a.axis) && isNum(a.value) && isNum(a.rest) && Math.abs(a.value) <= 1.05 && Math.abs(a.rest) <= 5) {
+    return { padId: v.padId, button: -1, axisPress: { axis: a.axis as number, value: a.value as number, rest: a.rest as number } };
+  }
+  if (!buttonIndex(v.button)) return null;
   return { padId: v.padId, button: v.button as number };
 }
 
@@ -1102,6 +1113,7 @@ function parseHud(v: unknown): HudSettings {
     boardWidget: oneOf(v.boardWidget, BOARD_WIDGET_MODES, d.boardWidget),
     showPlayerNames: bool(v.showPlayerNames, d.showPlayerNames),
     engineeringTelemetry: bool(v.engineeringTelemetry, d.engineeringTelemetry),
+    showFps: bool(v.showFps, d.showFps),
     preRaceShow: bool(v.preRaceShow, d.preRaceShow),
     fullPodium: bool(v.fullPodium, d.fullPodium),
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
@@ -1246,6 +1258,20 @@ export function pushLibraryRecent(lib: ContentLibrary, kind: LibraryKind, id: st
   return { ...lib, recent: { ...lib.recent, [kind]: next } };
 }
 
+/** The default time of day before midday (DEFAULT_SESSION_CONDITIONS): saves from then hold it when it wasn't picked */
+const LEGACY_DEFAULT_TIME_OF_DAY = "golden_hour";
+
+/**
+ * The saved conditions and whether their time of day was the player's pick. A time not picked follows the game's
+ * default, so a save made under the old default (golden hour) starts at the new one (midday); a picked golden hour
+ * stays. A save from before the flag: a time other than the default of that time was the player's pick.
+ */
+function savedConditions(raw: Record<string, unknown>, defaults: SessionConditions): { conditions: SessionConditions; timeOfDayChosen: boolean } {
+  const conditions = sanitizeConditions(raw.conditions);
+  const chosen = bool(raw.timeOfDayChosen, conditions.timeOfDay !== LEGACY_DEFAULT_TIME_OF_DAY);
+  return { conditions: chosen ? conditions : { ...conditions, timeOfDay: defaults.timeOfDay }, timeOfDayChosen: chosen };
+}
+
 /** Validates a parsed save; unknown or invalid fields take their defaults */
 export function parsePlayerSettings(raw: unknown): PlayerSettings {
   const d = DEFAULT_PLAYER_SETTINGS;
@@ -1296,9 +1322,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     realism: oneOf(raw.realism, SIM_REALISM_LEVELS, d.realism),
     // A save from before this setting has none: off, as practice always was
     practiceDamage: oneOf(raw.practiceDamage, DAMAGE_LEVELS, d.practiceDamage),
-    conditions: sanitizeConditions(raw.conditions),
-    // A save from before this flag: a time of day other than the default was the player's pick
-    timeOfDayChosen: bool(raw.timeOfDayChosen, sanitizeConditions(raw.conditions).timeOfDay !== d.conditions.timeOfDay),
+    ...savedConditions(raw, d.conditions),
     library: parseLibrary(raw.library),
     audio: parseAudio(raw.audio),
     ui: parseInterface(raw.ui),

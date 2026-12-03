@@ -182,6 +182,19 @@ const COUNTRY_REGION: Record<string, CircuitRegion> = {
 /** A circuit's region; a country missing from the map lands in "Other" until it is added */
 export const circuitRegion = (t: Pick<TrackInfo, "country">): CircuitRegion => COUNTRY_REGION[t.country] ?? "Other";
 
+const REGION_KEY = {
+  Africa: "africa",
+  Americas: "americas",
+  Asia: "asia",
+  Europe: "europe",
+  "Middle East": "middleEast",
+  Oceania: "oceania",
+  Other: "other",
+} as const satisfies Record<CircuitRegion, string>;
+
+/** A region as the circuit browser heads it, in the reader's language */
+export const circuitRegionLabel = (region: CircuitRegion): string => tx(`game.circuitRegion.${REGION_KEY[region]}`);
+
 /** Permanent, street, oval or hill climb: the index's own field, else an oval or street layout named as such */
 export const circuitType = (t: TrackInfo): CircuitType =>
   t.type ?? (/\boval\b/i.test(t.layout) ? "oval" : /\bstreet\b/i.test(`${t.name} ${t.layout}`) ? "street" : "permanent");

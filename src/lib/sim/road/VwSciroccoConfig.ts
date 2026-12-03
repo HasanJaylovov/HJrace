@@ -270,6 +270,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.109,
     // [spec ARB FRONT]
     arb: 20_000,
+    camberComplianceDegPerKN: 0.13,
     hardpoints: [
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] + 0.15).toFixed(4))],
       [VIRTUAL_ARM[0], VIRTUAL_ARM[1], Number((STRUT_CAR[2] - 0.15).toFixed(4))],
@@ -297,6 +298,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.011,
     // [spec ARB REAR]
     arb: 11_000,
+    camberComplianceDegPerKN: 0.11,
+    latToeComplianceDegPerKN: 0.07,
+    longToeComplianceDegPerKN: 0.06,
     hardpoints: [
       [0.1, -0.09 + REAR_UPPER, 0.393],
       [0.8, -0.09 + REAR_UPPER, 0.303],
@@ -652,11 +656,21 @@ export const VW_SCIROCCO_CONFIG = {
     wheelInertiaRear: 1,
     // 450° lock each way on a 14:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 450 / 14,
+    // 1980s rubber-bushed A1-platform steering rack and MacPherson strut front compliance [est]
+    steerComplianceDegPerKN: 0.35,
     // The kingpin (lower ball joint → strut top) leans back 4.2° and meets the ground 15 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.015,
+    // Period ZF engine-driven hydraulic assist for the quick 14:1 rack (manual Mk2 racks ran ≈ 20:1): centre lap holds
+    // unassisted to 12 Nm at the rim (168 Nm rack, covering normal road cornering) and opens smoothly for hairpins and parking [est]
+    powerSteering: { steeringRatio: 14, deadbandNm: 12, rampNm: 10, maxRatio: 1.2 },
+    // Light 1020 kg chassis on 195 street tyres and 15 mm caster trail puts 151–183 Nm through the rack (lap p98
+    // 0.25–0.31 on 600 Nm); 300 Nm full-force scale lifts p98 to 0.50–0.61 while keeping parked torque unclipped [est]
+    ffbReferenceNm: 300,
     // The body's plan at barrier height, measured from vw-scirocco-gtx.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.07], [0.75, 2.00], [0.92, 0.52], [0.76, -1.88], [0.00, -1.95]],
+    // Torsional stiffness between the axle structures: 1986 Mk2 A1 steel unibody shell, softer than a 2000s hatchback [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 10_000, torsionalDampingNmsPerDeg: 125, frontRollInertiaShare: 0.52 },
   },
   engine: ENGINE,
   ers: ERS,
@@ -668,6 +682,8 @@ export const VW_SCIROCCO_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.15, coast: 0.1, preload: 0, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // FWD 020 transaxle steel front CV driveshafts [est]
+    halfshaft: { stiffnessNmPerRad: 6_500, dampingNmsPerRad: 22 },
   },
   // Discs, 1500 Nm at full pedal, 66 % front, no bias adjuster in the cockpit; a handbrake on the rears. The pads grip
   // at 90 % cold, fully from 250 to 800 °C and fade past it, to 70 % at 1000 °C [spec brakes.ini, HANDBRAKE_TORQUE,

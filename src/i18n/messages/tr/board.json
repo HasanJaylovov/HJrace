@@ -9,7 +9,8 @@
     "fastest": "(en hızlı)",
     "tryAgain": "Tekrar dene",
     "myPlace": "{total} pilot arasında sıran: P{rank}",
-    "viewProfile": "{name} profilini gör"
+    "viewProfile": "{name} profilini gör",
+    "placesBetween": "Atlanan sıralar"
   },
   "input": {
     "drivenWith": "Kullanılan kontrol: {input, select, keyboard {Klavye} controller {Kontrolcü} wheel {Direksiyon} other {Dokunmatik ekran}}"
@@ -175,5 +176,10 @@
     "colReport": "Bildir",
     "safety": "Güvenlik puanı {grade} · 100 üzerinden {rating}, {count, plural, one {# yarış} other {# yarış}}",
     "safetyTitle": "Temiz sürüşle, özellikle diğer araçlara yakın yarışırken artar; temas ve yarış yönetimi kararlarıyla düşer"
+  },
+  "kinds": {
+    "lapTimes": "Bu pistte her araçla ve her araç ayarıyla gönderilen tüm turlar. En hızlı turun tabloda kalır.",
+    "timeTrials": "Herkes için aynı kurallarla belirli bir pist ve araç: her hafta yenisi, artı kalıcı Middle Gear tablosu. Haftanın en hızlıları madalya alır.",
+    "hallOfFame": "Her kalabalık tabloda en hızlı turu elinde tutanlar ve biten her Zamana karşı haftasının madalyaları."
   }
 }

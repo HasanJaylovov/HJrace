@@ -710,7 +710,9 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
       id: "aero",
       get label() { return tx("game.setupGroups.aero"); },
       get short() { return tx("game.setupGroups.aeroShort"); },
-      extras: hasWing ? ["aeroPackage"] : [],
+      // The garage hides the package choice on a car whose packages are all one (`hasOneAeroPackage`): a car with no
+      // wing step can still have a kit to bolt on
+      extras: ["aeroPackage"],
       params: [
         chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 15, max: Math.round(b.rideFrontMm) + 15, step: 1, format: mm, fx: FX.rideFront }),
         chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 15, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),

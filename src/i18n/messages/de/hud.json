@@ -22,7 +22,18 @@
     "recordBest": "Du: {starts, plural, one {{starts} Rennen} other {{starts} Rennen}} · {wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}} · Bestplatzierung P{best}",
     "nextRaces": "Nächste Rennen",
     "raceCar": "{car} · {laps, plural, one {# Runde} other {# Runden}}",
-    "weekly": "Wochenchallenge"
+    "weekly": "Wochenchallenge",
+    "seatsTaken": "<b>{count} / {seats}</b> Plätze belegt",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} Plätze belegt",
+    "splitOpen": "{full, plural, one {Split 1 voll} other {Splits 1 bis # voll}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Rennregeln",
+    "aids": "{assists, select, pro {TC und ABS aus} assisted {TC und ABS voll} other {TC und ABS an}}",
+    "realism": "{realism, select, casual {Realismus Casual} full {Voller Realismus} other {Realismus Standard}}",
+    "ownSetup": "Eigenes Setup",
+    "fixedSetup": "Festes Setup",
+    "dry": "Trockene Strecke"
   },
   "seatPanel": {
     "dialog": "Sitz und Kamera, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "Neu starten, um deine Änderungen zu übernehmen",
       "body": "Die geänderten Renneinstellungen gelten ab dem nächsten Start. Fortsetzen lässt das Rennen, wie es ist."
+    },
+    "madeBy": {
+      "circuit": "Strecke von <name>{author}</name>",
+      "model": "Modell von <name>{author}</name>",
+      "physics": "Physik von <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "MFD-Tabs",
     "open": "MFD öffnen",
+    "close": "MFD schließen",
+    "tabs": {
+      "car": "Auto",
+      "pit": "Box",
+      "info": "Info"
+    },
     "sheets": {
       "rel": "Relativ",
       "stnd": "Wertung",
       "tyre": "Reifen",
       "energy": "Energie"
     },
-    "rel": {
-      "label": "Relativ",
-      "noCars": "Keine Autos auf der Strecke",
-      "lapsUp": "+{count}R",
-      "lapsDown": "−{count}R",
-      "ahead": "Vor dir",
-      "behind": "Hinter dir",
-      "clear": "Frei",
-      "you": "DU",
-      "perLap": "Pro Runde",
-      "onRoad": "Auf der Strecke",
-      "gap": "Abstand",
-      "pit": "Box",
-      "catching": "Holst {code} ein: {seconds} s/Runde",
-      "caught": "{code} holt auf: {seconds}",
-      "aheadGap": "{code} vorn {gap}",
-      "behindGap": "{code} hinten {gap}"
-    },
-    "energy": {
-      "battery": "Batterie",
-      "rechargeLeft": "Laden übrig",
-      "deployLeft": "Einsatz übrig",
-      "ofLimit": "von {mj}",
-      "perLap": "Pro Runde",
-      "fuel": "Kraftstoff",
-      "lapsOfFuel": "{laps} Runden",
-      "target": "Ziel {kg}",
-      "lift": "Lupfen · {kg} kg sparen",
-      "fuelOk": "Kraftstoff OK",
-      "mode": "Modus",
-      "setOnCar": "im Auto-Tab einstellen",
-      "afterLap": "nach einer vollen Runde",
-      "atFlag": "≈{pct} % im Ziel",
-      "flatAt": "leer ≈ Runde {lap}",
-      "lasts": "Reicht bis ins Ziel",
-      "runsFlat": "Leer ≈ Runde {lap}",
-      "lowerMode": "Modus senken",
-      "lapsOfCharge": "Ladung: {laps} Runden",
-      "fuelPerLap": "Kraftstoff/Runde"
-    },
-    "tyre": {
-      "label": "Reifen und Bremsen",
-      "window": "Fenster {low}–{high}",
-      "wear": "Verschleiß {pct} %/Runde",
-      "cold": "Kalt",
-      "in": "Ideal",
-      "hot": "Heiß",
-      "tread": "{pct} % Profil",
-      "brakes": "Bremse {temp}",
-      "corners": {
-        "fl": "Vorne links",
-        "fr": "Vorne rechts",
-        "rl": "Hinten links",
-        "rr": "Hinten rechts"
-      },
-      "hotCorner": "{corner} {over} zu heiß",
-      "allIn": "Alle vier im Fenster",
-      "atFlag": "{pct} % Profil im Ziel",
-      "treadLeft": "{pct} % Restprofil"
-    },
-    "stnd": {
-      "label": "Wertung",
-      "fastestLap": "Schnellste Runde",
-      "lead": "Spitze",
-      "noLaps": "Noch keine Runden",
-      "lapTimes": "Rundenzeiten",
-      "best": "Beste",
-      "interval": "Intervall",
-      "stops": "{count, plural, =0 {} one {# Stopp} other {# Stopps}}",
-      "fastest": "Schnellste",
-      "range": "{from}–{to} von {total}",
-      "bestLap": "Beste {time}",
-      "lapsDone": "{count, plural, one {# Runde} other {# Runden}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, one {# Runde} other {# Runden}}"
-    },
-    "pit": {
-      "tyres": "Nächste Reifen",
-      "box": "Diese Runde an die Box",
-      "on": "An",
-      "off": "Aus",
-      "boxing": "An die Box",
-      "stopsShort": "{made, plural, =0 {Keine Stopps} one {# Stopp} other {# Stopps}}",
-      "plan": "Plan",
-      "planName": "Plan {letter}",
-      "custom": "Individuell",
-      "plans": "Pläne",
-      "stayOut": "Draußen bleiben",
-      "repair": "Reparatur",
-      "withRepair": "+ Reparatur",
-      "noRepair": "ohne Reparatur",
-      "damage": "{damage} % Schaden · Reparatur kostet {seconds} s",
-      "noDamage": "Kein Schaden zu reparieren",
-      "stopTime": "Stopp {seconds} s",
-      "stops": "{made} von {required} Stopps",
-      "twoCompoundsTag": "2 TROCKEN",
-      "twoCompoundsDone": "Pflicht erfüllt: zwei Trockenmischungen gefahren",
-      "twoCompoundsNeeded": "Formelsport-Regel: zwei verschiedene Trockenmischungen fahren (entfällt bei Regen)"
+    "prompts": {
+      "select": "Auswählen",
+      "adjust": "Anpassen",
+      "sheet": "Seite",
+      "scroll": "Blättern",
+      "nextTab": "Nächster Tab",
+      "holdClose": "Halten: schließen",
+      "close": "Schließen"
     },
     "car": {
+      "lessOften": "Seltener genutzt",
       "off": "AUS",
-      "chips": {
-        "tcOff": "TC Aus",
-        "abs": "ABS {level}",
-        "absOff": "ABS Aus",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Individuell",
       "dials": {
         "tc": {
           "title": "Traktionskontrolle",
@@ -1570,26 +1498,124 @@
         "race": "RENNEN",
         "attack": "ANGRIFF"
       },
-      "lessOften": "Seltener genutzt",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Aus",
+        "abs": "ABS {level}",
+        "absOff": "ABS Aus",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Nächste Reifen",
+      "box": "Diese Runde an die Box",
+      "on": "An",
+      "off": "Aus",
+      "boxing": "An die Box",
+      "stopsShort": "{made, plural, =0 {Keine Stopps} one {# Stopp} other {# Stopps}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
       "custom": "Individuell",
-      "kw": "{kw} kW"
+      "plans": "Pläne",
+      "stayOut": "Draußen bleiben",
+      "repair": "Reparatur",
+      "withRepair": "+ Reparatur",
+      "noRepair": "ohne Reparatur",
+      "damage": "{damage} % Schaden · Reparatur kostet {seconds} s",
+      "noDamage": "Kein Schaden zu reparieren",
+      "stopTime": "Stopp {seconds} s",
+      "stops": "{made} von {required} Stopps",
+      "twoCompoundsTag": "2 TROCKEN",
+      "twoCompoundsDone": "Pflicht erfüllt: zwei Trockenmischungen gefahren",
+      "twoCompoundsNeeded": "Formelsport-Regel: zwei verschiedene Trockenmischungen fahren (entfällt bei Regen)"
     },
-    "tabsLabel": "MFD-Tabs",
-    "close": "MFD schließen",
-    "tabs": {
-      "car": "Auto",
+    "rel": {
+      "label": "Relativ",
+      "noCars": "Keine Autos auf der Strecke",
+      "lapsUp": "+{count}R",
+      "lapsDown": "−{count}R",
+      "ahead": "Vor dir",
+      "behind": "Hinter dir",
+      "clear": "Frei",
+      "you": "DU",
+      "perLap": "Pro Runde",
+      "onRoad": "Auf der Strecke",
+      "gap": "Abstand",
       "pit": "Box",
-      "info": "Info"
+      "catching": "Holst {code} ein: {seconds} s/Runde",
+      "caught": "{code} holt auf: {seconds}",
+      "aheadGap": "{code} vorn {gap}",
+      "behindGap": "{code} hinten {gap}"
     },
-    "prompts": {
-      "select": "Auswählen",
-      "adjust": "Anpassen",
-      "sheet": "Seite",
-      "scroll": "Blättern",
-      "nextTab": "Nächster Tab",
-      "holdClose": "Halten: schließen",
-      "close": "Schließen"
+    "stnd": {
+      "label": "Wertung",
+      "fastestLap": "Schnellste Runde",
+      "lead": "Spitze",
+      "noLaps": "Noch keine Runden",
+      "lapTimes": "Rundenzeiten",
+      "best": "Beste",
+      "interval": "Intervall",
+      "stops": "{count, plural, =0 {} one {# Stopp} other {# Stopps}}",
+      "fastest": "Schnellste",
+      "range": "{from}–{to} von {total}",
+      "bestLap": "Beste {time}",
+      "lapsDone": "{count, plural, one {# Runde} other {# Runden}}"
+    },
+    "tyre": {
+      "label": "Reifen und Bremsen",
+      "window": "Fenster {low}–{high}",
+      "wear": "Verschleiß {pct} %/Runde",
+      "cold": "Kalt",
+      "in": "Ideal",
+      "hot": "Heiß",
+      "tread": "{pct} % Profil",
+      "brakes": "Bremse {temp}",
+      "corners": {
+        "fl": "Vorne links",
+        "fr": "Vorne rechts",
+        "rl": "Hinten links",
+        "rr": "Hinten rechts"
+      },
+      "hotCorner": "{corner} {over} zu heiß",
+      "allIn": "Alle vier im Fenster",
+      "atFlag": "{pct} % Profil im Ziel",
+      "treadLeft": "{pct} % Restprofil"
+    },
+    "energy": {
+      "battery": "Batterie",
+      "rechargeLeft": "Laden übrig",
+      "deployLeft": "Einsatz übrig",
+      "ofLimit": "von {mj}",
+      "perLap": "Pro Runde",
+      "fuel": "Kraftstoff",
+      "lapsOfFuel": "{laps} Runden",
+      "target": "Ziel {kg}",
+      "lift": "Lupfen · {kg} kg sparen",
+      "fuelOk": "Kraftstoff OK",
+      "mode": "Modus",
+      "setOnCar": "im Auto-Tab einstellen",
+      "afterLap": "nach einer vollen Runde",
+      "atFlag": "≈{pct} % im Ziel",
+      "flatAt": "leer ≈ Runde {lap}",
+      "lasts": "Reicht bis ins Ziel",
+      "runsFlat": "Leer ≈ Runde {lap}",
+      "lowerMode": "Modus senken",
+      "lapsOfCharge": "Ladung: {laps} Runden",
+      "fuelPerLap": "Kraftstoff/Runde"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# Runde} other {# Runden}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Bildrate"
+  },
+  "seatPrompt": {
+    "text": "Sitz zu hoch, zu weit weg oder die Sicht zu weit? Halte <b>{key}</b>, um den Sitz zu verschieben und das Sichtfeld einzustellen.",
+    "adjust": "Sitz einstellen",
+    "dismiss": "Nicht jetzt"
   }
 }

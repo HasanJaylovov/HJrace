@@ -19,5 +19,5 @@ export interface CircuitBoardReset {
   why: string;
 }
 
-/** Restarts by circuit id, oldest first. Every circuit is at 0 for the Physics V2 reset */
+/** Restarts by circuit id, oldest first. Every circuit is at 0 for the Physics V3 reset */
 export const CIRCUIT_BOARD_RESETS: Readonly<Record<string, readonly CircuitBoardReset[]>> = {};

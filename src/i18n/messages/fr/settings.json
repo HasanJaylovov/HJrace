@@ -425,7 +425,8 @@
       "off": "Nécessite la Qualité automatique"
     },
     "driverBody": {
-      "label": "Corps du pilote"
+      "label": "Corps du pilote",
+      "hint": "Dans les vues depuis l’intérieur de la voiture. De l’extérieur, dans les replays et sur la TV piste, le pilote est toujours visible."
     },
     "hudScale": {
       "label": "Taille"
@@ -713,6 +714,10 @@
     "gamepadEvents": {
       "label": "Événements d’entrée de la manette",
       "hint": "Lit les manettes via les événements d’entrée de Chrome quand il les propose (derrière un flag ou un essai). Mêmes valeurs, parfois plus récentes."
+    },
+    "showFps": {
+      "label": "Compteur d’images par seconde",
+      "hint": "Images par seconde en haut à droite pendant la conduite"
     }
   },
   "driving": {
@@ -825,6 +830,7 @@
   "audio": {
     "sound": "Son",
     "music": "Musique",
+    "musicSource": "Toute la musique est faite d’enregistrements classiques du domaine public (CC0 ou œuvres du gouvernement américain), vous pouvez donc la laisser dans vos streams et vidéos. Les contrôles automatiques de droits d’auteur peuvent quand même confondre un morceau avec un autre enregistrement de la même œuvre.",
     "menuTracks": "Pistes des menus",
     "raceTracks": "Pistes de course",
     "resultsTracks": "Pistes des résultats et du replay",
@@ -891,7 +897,14 @@
       "clearButton": "Effacer",
       "clearTitle": "Effacer les données enregistrées ?",
       "clearConfirm": "Tout effacer",
-      "clearBody": "Supprime définitivement tous les paramètres, la clé de pilote, les tours, les fantômes et les réglages de ce navigateur, puis recharge la page. Un appareil connecté est d’abord déconnecté de son compte ; le compte et sa sauvegarde cloud restent."
+      "clearBody": "Supprime définitivement tous les paramètres, la clé de pilote, les tours, les fantômes et les réglages de ce navigateur, puis recharge la page. Un appareil connecté est d’abord déconnecté de son compte ; le compte et sa sauvegarde cloud restent.",
+      "identityKeyHintApp": "Signe les tours en ligne. Vous avez roulé sur librecorsa.org ? Choisissez Tout enregistrer dans Données là-bas, puis chargez le fichier ici avec Charger",
+      "saveAllLabel": "Paramètres et progression",
+      "saveAllHint": "Paramètres, réglages, livrées, carrières et historique des courses, avec votre clé de pilote, dans un seul fichier. Charger l’ouvre dans l’application de bureau ou un autre navigateur",
+      "saveAll": "Tout enregistrer",
+      "loadAllTitle": "Charger cette sauvegarde ?",
+      "loadAllConfirm": "Charger et redémarrer",
+      "loadAllBody": "Remplace les paramètres, réglages, livrées, carrières et l’historique des courses d’ici par ceux du fichier, ainsi que sa clé de pilote, puis redémarre le jeu. Les tours et les fantômes restent."
     }
   },
   "hudPicker": {

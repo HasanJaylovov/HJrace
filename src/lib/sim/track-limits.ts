@@ -2,9 +2,9 @@
  * Race control for track limits.
  *
  * Outside a race (practice, the time trial) the rule is strict: the moment the car is off the track (the physics'
- * off-track flag, all four wheels off) the running lap is deleted, with no give-back. An excursion in the final corner
- * zone (from the last corner's entry onto the start-finish straight, `finalCornerZoneStartS`) also deletes the next
- * lap, as it gave the car a run onto the straight; a restart clears that.
+ * off-track flag, all four wheels off, each by its whole tread) the running lap is deleted, with no give-back. An
+ * excursion in the final corner zone (from the last corner's entry onto the start-finish straight,
+ * `finalCornerZoneStartS`) also deletes the next lap, as it gave the car a run onto the straight; a restart clears that.
  *
  * In a race an excursion is judged after the car is back on the asphalt instead of killing the lap the instant a wheel
  * crosses the line:

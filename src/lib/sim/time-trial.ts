@@ -6,7 +6,7 @@
  * The fuel and the road are not part of a lap's stored conditions: they are the same for every challenge lap.
  */
 import type { AeroSetupPreset, LiveTunerPatch, LiveTunerState, TireCompound, VehicleModelId } from "@/types/f1";
-import { challengeCompound, isPermanentChallenge, WEEKLY_TIME_OF_DAY, type TimeTrialEvent } from "@/lib/net/weekly-challenge";
+import { challengeCompound, isPermanentChallenge, weekTimeOfDayAt, type TimeTrialEvent } from "@/lib/net/weekly-challenge";
 import { TIME_OF_DAY_HOURS, type SessionConditions, type TimeOfDayId } from "./weather";
 import { CHASSIS_LIMITS, DEFAULT_CHASSIS_SETUP, type ChassisSetup } from "./car-setup";
 import type { SimRealismFlags } from "./sim-realism";
@@ -51,10 +51,10 @@ export function timeTrialRules(
 
 /**
  * The time of day a fixed-setup week is driven at, the same for everyone: its circuit's own (`circuitTimeOfDay`, a night
- * race's), else `WEEKLY_TIME_OF_DAY`
+ * race's), else the week's (`WeeklyChallenge.timeOfDay`, midday from 2026-W50)
  */
-export function weeklyTimeOfDay(circuitTimeOfDay: TimeOfDayId | undefined): TimeOfDayId {
-  return circuitTimeOfDay ?? WEEKLY_TIME_OF_DAY;
+export function weeklyTimeOfDay(circuitTimeOfDay: TimeOfDayId | undefined, weekTimeOfDay: TimeOfDayId): TimeOfDayId {
+  return circuitTimeOfDay ?? weekTimeOfDay;
 }
 
 /**
@@ -70,7 +70,7 @@ export function timeTrialRulesFor(event: TimeTrialEvent, circuitTimeOfDay: TimeO
     eventId: event.id,
     fixedSetup: fixed,
     fixedAero: fixed,
-    ...(fixed ? { timeOfDay: weeklyTimeOfDay(circuitTimeOfDay) } : {}),
+    ...(fixed ? { timeOfDay: weeklyTimeOfDay(circuitTimeOfDay, event.timeOfDay ?? weekTimeOfDayAt(event.startsMs)) } : {}),
   });
 }
 

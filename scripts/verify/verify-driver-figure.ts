@@ -4,8 +4,10 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createDriverFigure, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
+import { createDriverFigure, governDriverBody, setDriverBodyOutsideView, setDriverBodyShown, type DriverFigure } from '../../src/lib/render/driver-figure';
 import { LC26_CHASSIS } from '../../src/lib/sim/lc26-data';
+import { createDriverHelmet } from '../../src/lib/render/driver-helmet';
+import { DRIVER_HEAD_LAYER } from '../../src/lib/render/layers';
 
 // The Display setting is off until the player turns it on: a hidden figure is not posed
 setDriverBodyShown(true);
@@ -210,6 +212,59 @@ check('the dash view leaves out an arm it would cut open, and only then', () => 
   frame.updateMatrixWorld(true);
   assert.ok(!draws(view, limbs[1]), 'the top hand\'s forearm at full lock');
   assert.ok(draws(view, limbs[3]), 'the other forearm at full lock');
+});
+
+check('outside the car every figure shows; onboard the "Driver body" setting decides (#22)', () => {
+  setDriverBodyShown(false);
+  const { figure } = build();
+  assert.equal(figure.group.visible, false, 'setting off, onboard: hidden');
+  setDriverBodyOutsideView(true);
+  assert.equal(figure.group.visible, true, 'setting off, outside view (chase, Trackside TV, replay): shown');
+  const late = build().figure;
+  assert.equal(late.group.visible, true, 'a figure built while the camera is outside is shown');
+  setDriverBodyOutsideView(false);
+  assert.equal(figure.group.visible, false, 'back onboard: hidden again');
+  assert.equal(late.group.visible, false);
+  setDriverBodyShown(true);
+  assert.equal(figure.group.visible, true, 'setting on, onboard: shown');
+});
+
+check("the player's ported driver's suit and gloves follow the same rule (#16), until released", () => {
+  setDriverBodyShown(false);
+  setDriverBodyOutsideView(false);
+  const suit = new THREE.Mesh();
+  const release = governDriverBody(suit);
+  assert.equal(suit.visible, false, 'onboard, setting off: the arms leave the view');
+  setDriverBodyOutsideView(true);
+  assert.equal(suit.visible, true, 'outside: shown');
+  release();
+  setDriverBodyOutsideView(false);
+  assert.equal(suit.visible, true, 'released: no longer governed');
+  setDriverBodyShown(true);
+});
+
+check("an opponent's stand-in helmet is one draw on the geometry every helmet shares", () => {
+  const meshes = (g: THREE.Object3D) => {
+    const out: THREE.Mesh[] = [];
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh);
+    });
+    return out;
+  };
+  const a = createDriverHelmet();
+  const b = createDriverHelmet();
+  const ma = meshes(a.group);
+  const mb = meshes(b.group);
+  assert.equal(ma.length, 1, 'one draw a car');
+  assert.equal(mb.length, 1);
+  assert.equal(ma[0].geometry, mb[0].geometry, 'geometry shared by the field');
+  for (const m of [ma[0], mb[0]]) {
+    assert.ok(m.layers.isEnabled(DRIVER_HEAD_LAYER) && !m.layers.isEnabled(0), 'on the driver-head layer only');
+  }
+  a.dispose();
+  assert.equal(a.group.parent, null);
+  assert.ok(mb[0].geometry.getAttribute('position').count > 0, "one helmet's dispose leaves the shared geometry");
+  b.dispose();
 });
 
 console.log(`\n${passed} checks passed`);

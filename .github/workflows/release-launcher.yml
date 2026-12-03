@@ -28,7 +28,8 @@ permissions:
 env:
   SIGNPATH_ORGANIZATION_ID: 915def1d-d8da-483d-9c78-1533563d92de
   SIGNPATH_PROJECT_SLUG: librecorsa
-  # The artifact configuration that signs LibreCorsa.exe (a zip holding it, as upload-artifact makes it)
+  # The artifact configuration that signs LibreCorsa.exe and ffb/FfbHelper.exe (a zip holding both, as upload-artifact
+  # makes it)
   SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: launcher
 
 jobs:
@@ -263,7 +264,8 @@ jobs:
           node launcher/build.mjs --bundle --only "${{ matrix.targets }}" --version "$VERSION" $extra
 
       # Signed in a job of its own (Sign the Windows launcher), so a signing request waiting for its approver holds up
-      # nothing here: this leg hands over the unsigned LibreCorsa.exe, the zip SignPath takes, and the unpacked app it
+      # nothing here: this leg hands over the unsigned LibreCorsa.exe and its force feedback helper ffb/FfbHelper.exe
+      # (the zip SignPath takes, LibreCorsa.exe at its root), and the unpacked app they
       # goes back into. Both are kept a week, for "Re-run failed jobs" on a request nobody approved in time. Neither
       # name starts with launcher-, which the release job downloads.
       - name: Upload unsigned launcher for SignPath
@@ -272,7 +274,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: signpath-unsigned-launcher
-          path: launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
+          path: |
+            launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
+            launcher/dist/windows-amd64/LibreCorsa/ffb/FfbHelper.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -475,17 +479,25 @@ jobs:
             exit 1
           fi
           cp launcher/dist-signed/LibreCorsa.exe launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
+          if [ ! -f launcher/dist-signed/ffb/FfbHelper.exe ]; then
+            echo "::error::SignPath returned no ffb/FfbHelper.exe"
+            ls -R launcher/dist-signed
+            exit 1
+          fi
+          cp launcher/dist-signed/ffb/FfbHelper.exe launcher/dist/windows-amd64/LibreCorsa/ffb/FfbHelper.exe
 
-      - name: Check the launcher's signature
+      - name: Check the signatures (windows)
         shell: pwsh
         run: |
-          $signature = Get-AuthenticodeSignature launcher/dist/windows-amd64/LibreCorsa/LibreCorsa.exe
-          if (-not $signature.SignerCertificate) {
-            Write-Error "LibreCorsa.exe has no Authenticode signature"
-            exit 1
+          foreach ($file in @("LibreCorsa.exe", "ffb/FfbHelper.exe")) {
+            $signature = Get-AuthenticodeSignature "launcher/dist/windows-amd64/LibreCorsa/$file"
+            if (-not $signature.SignerCertificate) {
+              Write-Error "$file has no Authenticode signature"
+              exit 1
+            }
+            # A test-signed file reports an untrusted root here; the subject shows which certificate signed it.
+            "${file}: signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
           }
-          # A test-signed launcher reports an untrusted root here; the subject shows which certificate signed it.
-          "LibreCorsa.exe: signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
 
       # Packed after signing: the update manifest's SHA-256 is the archive's as published
       - name: Pack the app (windows)

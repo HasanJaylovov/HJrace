@@ -1,6 +1,7 @@
 import { CARS, carById, type CarId } from "@/lib/cars/car-registry";
 import { supportOf, type SupportLink } from "@/lib/modder-support";
 import { getTrackInfo, LISTED_TRACKS } from "@/lib/track-registry";
+import type { ModderPart, ModderWorkItem } from "@/lib/modder-work";
 
 /**
  * Who made what, from the car and circuit credits and the support map (modder-support.ts): one list for the Credits
@@ -12,8 +13,8 @@ export interface ModderWork {
   name: string;
   /** Their own page, else the page of their first work */
   url: string;
-  /** What of theirs is in the game: circuit names, car titles */
-  works: string[];
+  /** What of theirs is in the game: circuits, cars, and parts of cars */
+  works: ModderWorkItem[];
   support?: SupportLink;
 }
 
@@ -28,16 +29,16 @@ export interface MakerLine {
 /** Every modder whose work is listed, those with a support page first, then by name */
 export function moddersList(): ModderWork[] {
   const byName = new Map<string, ModderWork>();
-  const add = (name: string, url: string, work: string) => {
+  const add = (name: string, url: string, title: string, part?: ModderPart) => {
     const m = byName.get(name) ?? { name, url, works: [], support: supportOf(name) };
-    if (!m.works.includes(work)) m.works.push(work);
+    if (!m.works.some((w) => w.title === title && w.part === part)) m.works.push(part ? { title, part } : { title });
     byName.set(name, m);
   };
   for (const t of LISTED_TRACKS) if (t.credit) add(t.credit.author, t.credit.authorUrl ?? t.credit.url, t.name);
   for (const c of CARS) {
-    add(c.credit.author, c.credit.authorUrl ?? c.credit.url, c.credit.label === "Physics by" ? `${c.title} (physics)` : c.title);
-    if (c.tyreCredit) add(c.tyreCredit.author, c.tyreCredit.url, `${c.title} (tyres)`);
-    if (c.soundCredit) add(c.soundCredit.author, c.soundCredit.url, `${c.title} (${c.soundCredit.engineSound ? "engine sound" : "sound"})`);
+    add(c.credit.author, c.credit.authorUrl ?? c.credit.url, c.title, c.credit.label === "Physics by" ? "physics" : undefined);
+    if (c.tyreCredit) add(c.tyreCredit.author, c.tyreCredit.url, c.title, "tyres");
+    if (c.soundCredit) add(c.soundCredit.author, c.soundCredit.url, c.title, c.soundCredit.engineSound ? "engineSound" : "sound");
   }
   return [...byName.values()].sort((a, b) => Number(Boolean(b.support)) - Number(Boolean(a.support)) || a.name.localeCompare(b.name));
 }

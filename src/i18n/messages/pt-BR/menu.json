@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa é um simulador de corrida de código aberto que roda no navegador. Dirija monopostos, carros GT3, LMDh e outros protótipos, carros de rua e clássicos como o Chaparral 2D, o Porsche 934 e o BMW M1 Procar, em circuitos e subidas de montanha.",
     "supportModders": "Apoie os modders",
-    "supportModdersBody": "Os circuitos e carros são trabalho deles, usados com permissão. Se curtir algum, você pode agradecer diretamente a quem fez.",
+    "supportModdersBody": "Os circuitos e carros são trabalho deles. Os créditos dizem como cada um está incluído: com a permissão de quem o fez, sob a licença com que foi lançado ou sem licença declarada. Se curtir algum, você pode agradecer diretamente a quem fez.",
     "moreWorks": "{works} e mais {count}",
     "physicsTitle": "Física e dinâmica",
     "physicsBody": "Solver de corpo rígido 6-DOF a 500 Hz, modelos de pneu Pacejka Magic Formula e de escorregamento normalizado com dinâmica térmica de 9 nós, aerodinâmica ativa e ERS híbrido.",
@@ -111,6 +111,32 @@
     "pfalzdriverTitle": "BMW M1 Procar, VW Scirocco e Porsche 934",
     "circuitsTitle": "Circuitos",
     "circuitsConverted": "Convertidos para o simulador (reescalados, recentralizados, texturas recodificadas, colisores de física adicionados).",
+    "noLicence": "sem licença declarada",
+    "workBy": "“<t>{title}</t>” por <a>{author}</a>",
+    "workFromBy": "“<t>{title}</t>” (<s>{site}</s>) por <a>{author}</a>",
+    "usedWithPermission": "usado com permissão",
+    "withPermissionThen": "usado com permissão. {more}",
+    "lc26Model": "{car}: “<t>{title}</t>” por <a>{author}</a>, volante do {wheelModel} de {wheelAuthor} (<s>{site}</s>)",
+    "lc25Model": "{car}: “<t>{title}</t>” (<s>{site}</s>) por {author}, volante do {wheelModel} de {wheelAuthor}",
+    "amgModel": "{car}: “<t>{title}</t>” (<s>{site}</s>) por <a>{author}</a>, pintura {team} baseada nas versões de {livery1} e {livery2}",
+    "f1CarsTyres": "os pneus dos carros de F1",
+    "nuzziTyres": "Desenho do pneu de chuva forte e proporções dos pneus de chuva do {car} por {author}",
+    "gtmPack": "“<t>{title}</t>” ({brands}) por {author}",
+    "gtmUse": "pneus de corrida GT, de protótipos e clássicos",
+    "engineSound": "Som do motor: “<t>{title}</t>” por <a>{author}</a>",
+    "allRightsReserved": "todos os direitos reservados (não sob a AGPL-3.0)",
+    "mtrWork": "Modelo, som e física de “<t>{title}</t>” por <a>{author}</a>",
+    "nissansWork": "Modelos, pinturas, som e física do {car1} e do {car2} por <a>{author}</a>",
+    "nissansMore": "Mais pinturas do {car} por {by1} ({works1}), {by2} ({works2}) e {by3} ({works3}); som do {car} por {sound}",
+    "pfalzWork": "Modelos, pinturas, som e física do {car1}, do {car2} e do {car3} por <a>{author}</a>",
+    "pfalzMore": "{car} com {partner}, suas pinturas por {liveries}, seu som por {sound}",
+    "chaparralWork": "Modelos, pinturas, som e física do {car} de 1966 e 1967 por <a>{author}</a>",
+    "teamPaypal": "PayPal da equipe",
+    "chaparralMore": "Modelo 3D por {model}, LoDs por {lods}, skins por {skins}, física por {physics}, configuração por {config}, som por {sound}",
+    "f12007Work": "Modelos, pinturas, som e física dos onze carros de Fórmula 1 de 2007 por <a>{author}</a>",
+    "m6Work": "Modelo, pinturas, som e física do {car} por {author}",
+    "madeWith": "Feito com {name}",
+    "lianaWork": "Física de “<t>{title}</t>” (<s>{site}</s>) por <a>{author}</a>",
     "sceneryTitle": "Cenário de pista (RISE Motordrome)",
     "sceneryNote": "Simplificado, texturas recodificadas, colocado nos pontos de árvores, arbustos e helicópteros do circuito. As arquibancadas e outros objetos são do próprio projeto.",
     "rightsTitle": "Detentores de direitos e remoção",
@@ -152,6 +178,8 @@
     "label": "Carros",
     "searchPlaceholder": "Carros, classes, anos",
     "lobbyLockedTo": "Lobby limitado a {rule}",
+    "locked": "Bloqueado",
+    "leaveRaceForCar": "Sua corrida agendada usa o {car}. Saia da corrida para pilotar outro carro",
     "lobbyRestrictedBanner": "Lobby restrito a {rule}",
     "show": "Mostrar",
     "showAll": "Todos os carros",
@@ -173,6 +201,7 @@
     "creditModelTyres": "Modelo de <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Física de <link>{author}</link>",
     "creditPhysicsTyres": "Física de <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Incluído com a permissão de {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, pneus de <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Som do motor: {work} por {author}, <link>{url}</link>",
@@ -221,6 +250,7 @@
     "layout": "Layout",
     "pointToPoint": "Subida cronometrada ponto a ponto. Só solo.",
     "circuitBy": "Circuito de <name>{author}</name>",
+    "includedWithPermission": "Incluído com a permissão de {author}",
     "active": "Circuito ativo",
     "loading": "Carregando {circuit}",
     "load": "Carregar circuito",
@@ -404,7 +434,8 @@
     "tyresNow": "Pneus e freios agora",
     "trialFixedAll": "Todos pilotam com o setup e o pacote aerodinâmico originais deste carro, no pneu do desafio, na hora do dia definida para a semana. Você começa com a eletrônica original do carro e pode mudá-la de dentro do carro. A pintura é sua, e seu setup volta quando você sai.",
     "trialFixedSetup": "Todos pilotam com o setup de chassi e as pressões originais deste carro, no pneu do desafio. A pintura, o pacote aerodinâmico e a eletrônica são seus.",
-    "trialFixedTyre": "O pneu, as assistências e o realismo são os do desafio. O setup e a pintura são seus."
+    "trialFixedTyre": "O pneu, as assistências e o realismo são os do desafio. O setup e a pintura são seus.",
+    "raceFixedSetup": "Todos os carros desta corrida usam o setup e o pacote aerodinâmico originais do carro, então as mudanças de setup ficam bloqueadas até o fim. Seu setup volta depois da corrida. O pneu, a eletrônica e a pintura são seus."
   },
   "wizard": {
     "keyboard": "Teclado",
@@ -426,7 +457,11 @@
     "promptStep": "Etapa",
     "lightsOut": "Luzes apagadas",
     "done": "Concluir",
-    "next": "Avançar"
+    "next": "Avançar",
+    "fromWebsite": {
+      "body": "Já dirigiu no librecorsa.org? Lá, abra Configurações, depois Perfil e dados, depois Dados, e escolha Salvar tudo. Carregue esse arquivo aqui para trazer suas configurações, seu progresso e sua chave do piloto. Entrou na sua conta lá? Você pode entrar aqui depois em Perfil e dados, depois Conta.",
+      "load": "Carregar arquivo"
+    }
   },
   "gpuLost": {
     "lostTitle": "Seu driver de vídeo parou de responder",
@@ -565,7 +600,11 @@
     "rulesApplies": "Vale a partir da próxima largada",
     "pitStops": "Pit stops",
     "pitStopsNone": "Nenhum",
-    "pitStopsHint": "Todos os carros param para trocar pneus. Pneus gastos e danos podem forçar uma parada mesmo assim"
+    "pitStopsHint": "Todos os carros param para trocar pneus. Pneus gastos e danos podem forçar uma parada mesmo assim",
+    "pickToSetUp": "Escolha um grid para montar uma corrida contra a IA. Ela começa quando você aperta Iniciar corrida",
+    "startWhenReady": "Monte a corrida e aperte Iniciar corrida. O treino termina aí",
+    "readyToRace": "Corrida contra a IA",
+    "startRace": "Iniciar corrida"
   },
   "raceSetup": {
     "change": "Alterar",

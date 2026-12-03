@@ -21,6 +21,10 @@ import (
 // the mod tool (`node <converter>/scripts/mods/mod-tool.mjs import <kind> <source> --out <mods>`) or as uv. It also
 // stands in for a launcher an update installed (update_apply_test.go).
 func TestMain(m *testing.M) {
+	// It stands in for the force feedback helper too (ffbrelay_test.go)
+	if scenario := os.Getenv(fakeFfbHelperEnv); scenario != "" {
+		os.Exit(fakeFfbHelper(scenario))
+	}
 	if spec := os.Getenv(fakeLauncherEnv); spec != "" {
 		os.Exit(fakeLauncher(spec))
 	}

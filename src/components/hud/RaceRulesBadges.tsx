@@ -1,0 +1,51 @@
+"use client";
+
+import React from "react";
+import { useTranslations } from "use-intl/react";
+import { Badge } from "@/components/ui/Badge";
+import type { RaceRulesSummary } from "@/lib/sim/race-entry";
+
+/**
+ * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track (playtest 2 Dec 2026, #7). The
+ * Races card shows them before and after entering; the banner on the grid shows them again while the lights wait, so
+ * TC and ABS going off is never a surprise
+ */
+export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: string }> = ({ rules, className = "" }) => {
+  const tx = useTranslations("hud.raceRules");
+  return (
+    <ul className={`m-0 flex list-none flex-wrap gap-1.5 p-0 ${className}`} aria-label={tx("region")}>
+      <li>
+        <Badge tone={rules.assists === "pro" ? "warn" : "neutral"} variant="soft">
+          {tx("aids", { assists: rules.assists })}
+        </Badge>
+      </li>
+      <li>
+        <Badge tone="neutral" variant="soft">
+          {tx("realism", { realism: rules.realism })}
+        </Badge>
+      </li>
+      <li>
+        <Badge tone="neutral" variant="soft">
+          {tx(rules.ownSetup ? "ownSetup" : "fixedSetup")}
+        </Badge>
+      </li>
+      {rules.dry ? (
+        <li>
+          <Badge tone="neutral" variant="soft">
+            {tx("dry")}
+          </Badge>
+        </li>
+      ) : null}
+    </ul>
+  );
+};
+
+/**
+ * On the grid until the lights: the race's rules in one banner in the HUD's top-centre column, under the start lights
+ * and the mirror. The badges say it all; no label line over them (the list is named for screen readers)
+ */
+export const RaceRulesBanner: React.FC<{ rules: RaceRulesSummary }> = ({ rules }) => (
+  <div role="status" aria-live="polite" className="lc-toast-in rounded-lc-tile border border-lc-line bg-lc-carbon/95 px-3 py-2 shadow-lc-pop">
+    <RaceRulesBadges rules={rules} className="justify-center" />
+  </div>
+);

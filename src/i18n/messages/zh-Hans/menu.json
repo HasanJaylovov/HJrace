@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa 是一款在浏览器中执行的开源模拟赛车游戏。你可在各类赛道与爬山赛中驾驶方程序赛车、GT3、LMDh 与各式原型车、公路车，以及 Chaparral 2D、Porsche 934、BMW M1 Procar 等经典车款。",
     "supportModders": "支持模组作者",
-    "supportModdersBody": "游戏内的赛道与车辆皆为原作者心血，并经授权收录。若你喜欢某款作品，欢迎直接向作者表达支持。",
+    "supportModdersBody": "这些赛道和车辆都是他们的作品。制作群中写明了每一项的收录方式：经作者许可、依照其发布时附带的许可证，或未注明许可证。如果你喜欢某个作品，可以直接向它的作者致谢。",
     "moreWorks": "{works} 等另外 {count} 件作品",
     "physicsTitle": "物理与车辆动力学",
     "physicsBody": "500 Hz 6-DOF 刚体解算器、结合 9 节点热力学的 Pacejka Magic Formula 与正规化滑移轮胎模型、主动空气力学，以及混合动力 ERS。",
@@ -111,6 +111,32 @@
     "pfalzdriverTitle": "BMW M1 Procar、VW Scirocco 与 Porsche 934",
     "circuitsTitle": "赛道",
     "circuitsConverted": "专为模拟器转换处理（调整比例、重新置中、重新编码材质并加入物理碰撞体）。",
+    "noLicence": "未注明许可证",
+    "workBy": "“<t>{title}</t>”，作者 <a>{author}</a>",
+    "workFromBy": "“<t>{title}</t>”（<s>{site}</s>），作者 <a>{author}</a>",
+    "usedWithPermission": "经许可使用",
+    "withPermissionThen": "经许可使用。{more}",
+    "lc26Model": "{car}：“<t>{title}</t>”，作者 <a>{author}</a>；方向盘取自 {wheelAuthor} 的 {wheelModel}（<s>{site}</s>）",
+    "lc25Model": "{car}：“<t>{title}</t>”（<s>{site}</s>），作者 {author}；方向盘取自 {wheelAuthor} 的 {wheelModel}",
+    "amgModel": "{car}：“<t>{title}</t>”（<s>{site}</s>），作者 <a>{author}</a>；{team} 涂装取自 {livery1} 和 {livery2} 的版本",
+    "f1CarsTyres": "F1 赛车所用轮胎",
+    "nuzziTyres": "{car} 的全雨胎胎纹与雨胎比例，作者 {author}",
+    "gtmPack": "“<t>{title}</t>”（{brands}），作者 {author}",
+    "gtmUse": "GT、原型车与经典赛车轮胎",
+    "engineSound": "引擎声音：“<t>{title}</t>”，作者 <a>{author}</a>",
+    "allRightsReserved": "保留所有权利（不适用 AGPL-3.0）",
+    "mtrWork": "模型、声音与物理取自“<t>{title}</t>”，作者 <a>{author}</a>",
+    "nissansWork": "{car1} 与 {car2} 的模型、涂装、声音与物理，作者 <a>{author}</a>",
+    "nissansMore": "其他 {car} 涂装由 {by1}（{works1}）、{by2}（{works2}）和 {by3}（{works3}）制作；{car} 声音由 {sound} 制作",
+    "pfalzWork": "{car1}、{car2} 与 {car3} 的模型、涂装、声音与物理，作者 <a>{author}</a>",
+    "pfalzMore": "{car} 与 {partner} 合作制作，涂装由 {liveries} 制作，声音由 {sound} 制作",
+    "chaparralWork": "1966 年与 1967 年 {car} 的模型、涂装、声音与物理，作者 <a>{author}</a>",
+    "teamPaypal": "团队的 PayPal",
+    "chaparralMore": "3D 模型：{model}，LoD：{lods}，皮肤：{skins}，物理：{physics}，配置：{config}，声音：{sound}",
+    "f12007Work": "2007 年十一辆一级方程式赛车的模型、涂装、声音与物理，作者 <a>{author}</a>",
+    "m6Work": "{car} 的模型、涂装、声音与物理，作者 {author}",
+    "madeWith": "与 {name} 合作制作",
+    "lianaWork": "物理取自“<t>{title}</t>”（<s>{site}</s>），作者 <a>{author}</a>",
     "sceneryTitle": "场边景观（RISE Motordrome）",
     "sceneryNote": "经简化与重新编码材质后配置于赛道旁的树木、灌木与直升机点位。看台与其余物件则为本专案原创。",
     "rightsTitle": "着作权人与下架申请",
@@ -152,6 +178,8 @@
     "label": "车辆",
     "searchPlaceholder": "车名、组别、年份",
     "lobbyLockedTo": "大厅已锁定为 {rule}",
+    "locked": "已锁定",
+    "leaveRaceForCar": "你报名的排程赛事使用 {car}。退出赛事才能驾驶其他车辆",
     "lobbyRestrictedBanner": "大厅限制为 {rule}",
     "show": "显示",
     "showAll": "所有车辆",
@@ -173,6 +201,7 @@
     "creditModelTyres": "模型制作：<link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "物理制作：<link>{author}</link>",
     "creditPhysicsTyres": "物理制作：<link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "经 {author} 授权收录",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>，轮胎制作：<tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "引擎音效：{work}，作者：{author}，<link>{url}</link>",
@@ -221,6 +250,7 @@
     "layout": "赛道布局",
     "pointToPoint": "点对点单趟计时，仅限单人。",
     "circuitBy": "赛道制作：<name>{author}</name>",
+    "includedWithPermission": "经 {author} 授权收录",
     "active": "目前赛道",
     "loading": "正在加载 {circuit}",
     "load": "加载赛道",
@@ -404,7 +434,8 @@
     "tyresNow": "目前轮胎与刹车状态",
     "trialFixedAll": "所有人都使用这辆车的原厂调校与空力套件，搭配挑战指定的轮胎，在本周指定时段驾驶。起步时使用车辆原厂电子设置，可在车内调整。涂装由你决定，离开后会恢复你自己的调校。",
     "trialFixedSetup": "所有人都使用这辆车的原厂底盘调校与胎压，搭配挑战指定的轮胎。涂装、空力套件与电子设置由你决定。",
-    "trialFixedTyre": "轮胎、驾驶辅助与拟真度由挑战指定。调校与涂装由你决定。"
+    "trialFixedTyre": "轮胎、驾驶辅助与拟真度由挑战指定。调校与涂装由你决定。",
+    "raceFixedSetup": "本场比赛所有车辆都使用车辆原厂调校与空力套件，因此比赛结束前无法更改调校。比赛结束后会恢复你自己的调校。轮胎、电子设置与涂装由你决定。"
   },
   "wizard": {
     "keyboard": "键盘",
@@ -426,7 +457,11 @@
     "promptStep": "切换步骤",
     "lightsOut": "灯灭起跑",
     "done": "完成",
-    "next": "下一步"
+    "next": "下一步",
+    "fromWebsite": {
+      "body": "曾在 librecorsa.org 上驾驶？请在那里打开“设置”，再依次进入“文件与数据”“数据”，选择“全部保存”。在这里加载该文件，即可带来你的设置、进度与车手密钥。在那里登录过？之后可以在这里的“文件与数据”→“账号”登录。",
+      "load": "加载文件"
+    }
   },
   "gpuLost": {
     "lostTitle": "你的显示卡驱动程序已停止回应",
@@ -565,7 +600,11 @@
     "rulesApplies": "于下次起跑生效",
     "pitStops": "进站次数",
     "pitStopsNone": "无",
-    "pitStopsHint": "每辆车都须进站换上新胎。轮胎磨损或车损仍可能让车辆额外进站"
+    "pitStopsHint": "每辆车都须进站换上新胎。轮胎磨损或车损仍可能让车辆额外进站",
+    "pickToSetUp": "选择参赛车数以设置 AI 赛事。按下“开始赛事”后才会开始",
+    "startWhenReady": "设置好赛事后按“开始赛事”。练习将在此时结束",
+    "readyToRace": "AI 赛事",
+    "startRace": "开始赛事"
   },
   "raceSetup": {
     "change": "更换",

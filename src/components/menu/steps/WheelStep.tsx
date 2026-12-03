@@ -18,13 +18,10 @@ import {
   pedalLockStep,
   pedalReleased,
   pedalValue,
-  rebindWheelButton,
-  sameButtonBinding,
   snapshotAxes,
   STEER_LOCK_MIN_DEG,
   strongestAxisChange,
   WHEEL_ROTATION_PRESETS,
-  WHEEL_TYPE_DEFAULTS,
   wheelSteerValue,
   type AxisBinding,
   type AxisSnapshot,
@@ -34,13 +31,16 @@ import {
   type WheelSettings,
   type WheelType,
 } from "@/lib/input/device-input";
-import { type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
+import { canTestDirection, type FfbStatus, webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
+import { BRIDGE_SHELLS, bridgeCommands, type BridgeShell, defaultBridgeShell, NODE_DOWNLOAD_URL, PROJECT_ZIP_URL } from "@/lib/input/bridge-commands";
+import { launcherRunsFfb } from "@/lib/mods/launcher-imports";
+import { captureWheelButton, parseRotation, ROTATION_MAX_DEG, ROTATION_MIN_DEG, wheelTypePatch } from "@/lib/input/wheel-setup";
 import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
 import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
-import { Button, IconButton, Segmented, SettingRow, Slider, useSettingsDetail } from "@/components/ui";
+import { Button, IconButton, Segmented, SettingRow, Slider, TextField, useSettingsDetail } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
 import { useSettingsEnv, type SettingsEnv } from "@/components/settings/env";
 import { choice, pct, SettingField, SettingsCard, slider, toggle, wheel, type RowDef } from "@/components/settings/fields";
@@ -56,6 +56,7 @@ import {
   wheelBrakeCurve,
   wheelSteerFilters,
 } from "@/components/settings/defs";
+import { focusOnHover } from "../useFocusNav";
 import { padPressTracker, suspendMenuNav, useGamepads, type PadState } from "../useMenuNav";
 import { RetiredAppNotice } from "../RetiredAppNotice";
 import { useFfbBrowserBlock } from "../useFfbBrowserBlock";
@@ -287,40 +288,123 @@ function useHidPlatform(): HidPlatform | null {
   return platform;
 }
 
+/** Whether this page runs in a desktop app that runs the bridge itself (false until it has answered) */
+function useAppRunsBridge(): boolean {
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void launcherRunsFfb().then((yes) => {
+      if (live) setInApp(yes);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return inApp;
+}
+
+const LINK = "text-lc-chalk underline decoration-lc-keyline underline-offset-2 hover:decoration-lc-chalk";
+const linkTo = (href: string) => {
+  const LinkChunks = (chunks: React.ReactNode) => (
+    <a href={href} target="_blank" rel="noopener" onPointerEnter={focusOnHover} className={LINK}>
+      {chunks}
+    </a>
+  );
+  return LinkChunks;
+};
+
+/** How to start the bridge on Windows: the desktop app, or Node.js, the project and the lines for the player's terminal */
+function BridgeSteps({ origin }: { origin: string | null }) {
+  const tx = useTranslations("setup.bridge");
+  const [open, setOpen] = useState(false);
+  const [shell, setShell] = useState<BridgeShell>(() => defaultBridgeShell(true));
+  const shells: Record<BridgeShell, string> = { powershell: tx("shellPowerShell"), cmd: tx("shellCmd"), unix: tx("shellUnix") };
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="lc-hint m-0 text-lc-fog">{tx.rich("desktopApp", { link: linkTo("/download") })}</p>
+      <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? tx("stepsHide") : tx("stepsShow")}
+      </Button>
+      {open ? (
+        <ol className="lc-hint m-0 flex w-full list-decimal flex-col gap-1.5 ps-5 text-lc-fog">
+          <li>{tx.rich("stepNode", { link: linkTo(NODE_DOWNLOAD_URL) })}</li>
+          <li>{tx.rich("stepProject", { link: linkTo(PROJECT_ZIP_URL) })}</li>
+          <li>{tx("stepTerminal")}</li>
+          <li>
+            <div className="flex flex-col items-start gap-1.5">
+              {tx("stepRun")}
+              <Segmented
+                size="sm"
+                aria-label={tx("shell")}
+                options={BRIDGE_SHELLS.map((id) => ({ id, label: shells[id] }))}
+                value={shell}
+                onChange={setShell}
+              />
+              <CopyCommands commands={bridgeCommands(shell, origin)} />
+            </div>
+          </li>
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
 /** Where the force feedback bridge stands, and how to start it when it is not running */
 function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   const tx = useTranslations("setup.bridge");
+  const tf = useTranslations("setup.forces");
+  const tc = useTranslations("settings.screen.categories");
   const remoteOrigin = useRemoteOrigin();
   const platform = useHidPlatform();
+  const inApp = useAppRunsBridge();
+  const cmd = (chunks: React.ReactNode) => <code className="lc-mono break-all text-lc-chalk">{chunks}</code>;
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
   }
-  // The bridge needs Windows (#280): elsewhere, how to start it is no help
-  if (status.connection === "unreachable" && platform !== null && platform !== "windows") {
+  // The bridge drives a wheel on Windows only (#280): elsewhere, how to start it is no help
+  if (platform !== null && platform !== "windows" && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
     return <StatusLine tone="warn" state={tx("off")}>{tx("offLineNotWindows")}</StatusLine>;
   }
   if (status.connection === "unreachable") {
+    if (inApp) return <StatusLine tone="warn" state={tx("off")}>{tx("appOff")}</StatusLine>;
     return (
-      <StatusLine tone="warn" state={tx("off")}>
-        {tx.rich("offLine", {
-          command: "npm run ffb",
-          cmd: (chunks) => <code className="lc-mono text-lc-chalk">{chunks}</code>,
-        })}
-        {remoteOrigin ? (
-          <>
-            {" "}
-            {tx.rich("remoteOrigin", {
-              command: `FFB_ALLOW_ORIGIN=${remoteOrigin}`,
-              cmd: (chunks) => <code className="lc-mono break-all text-lc-chalk">{chunks}</code>,
-            })}
-          </>
-        ) : null}
-      </StatusLine>
+      <div className="flex flex-col gap-2">
+        {/* The page's origin goes in the lines to copy below, written for the player's shell */}
+        <StatusLine tone="warn" state={tx("off")}>{tx.rich("offLine", { command: "npm run ffb", cmd })}</StatusLine>
+        <BridgeSteps origin={remoteOrigin} />
+      </div>
     );
   }
   if (status.connection !== "connected") return <StatusLine tone="neutral" state={tx("looking")}>{tx("lookingLine")}</StatusLine>;
+  const driving = (device: string) =>
+    status.host === "launcher" ? tx("drivingApp", { device }) : tx("driving", { device });
+  switch (status.code) {
+    case "driving":
+      return status.device ? <StatusLine tone="good" state={tx("connected")}>{driving(status.device)}</StatusLine> : null;
+    case "waiting":
+      return <StatusLine tone="neutral" state={tx("bridge")}>{tx("waiting")}</StatusLine>;
+    case "opening":
+      return <StatusLine tone="neutral" state={tx("bridge")}>{tx("opening")}</StatusLine>;
+    case "busy":
+      return (
+        <StatusLine tone="warn" state={tx("busy")}>
+          {tx("busyLine", { path: `${tc("ffb")} → ${tf("connection")} → ${tf("browserConnection")}` })}
+        </StatusLine>
+      );
+    case "noWheel":
+    case "refused":
+    case "lost":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx(status.code)}</StatusLine>;
+    case "telemetryOnly":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx.rich("telemetryOnly", { flag: "--telemetry-only", cmd })}</StatusLine>;
+    case "stopped":
+      return <StatusLine tone="warn" state={tx("bridge")}>{tx("stopped", { reason: status.error ?? "" })}</StatusLine>;
+    default:
+      break;
+  }
+  // A bridge too old to send a code: its own English words
   if (status.error) return <StatusLine tone="warn" state={tx("bridge")}>{status.error}</StatusLine>;
-  if (status.device) return <StatusLine tone="good" state={tx("connected")}>{tx("driving", { device: status.device })}</StatusLine>;
+  if (status.device) return <StatusLine tone="good" state={tx("connected")}>{driving(status.device)}</StatusLine>;
   return <StatusLine tone="neutral" state={tx("bridge")}>{tx("waiting")}</StatusLine>;
 }
 
@@ -530,8 +614,8 @@ const wheelTypeRow = (tx: WheelText) => choice("tiles", {
     { id: "belt_gear", label: tx("beltGear"), detail: tx("beltGearDetail") },
   ],
   read: (env) => env.settings.wheel.type,
-  // A type brings its own rotation, filter and dead zone
-  write: (env, id) => env.update((s) => ({ ...s, wheel: { ...s.wheel, type: id as WheelType, ...WHEEL_TYPE_DEFAULTS[id as WheelType] } })),
+  // A type brings its own filter and dead zone, and its rotation unless the player set one (#11)
+  write: (env, id) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ...wheelTypePatch(s.wheel, id as WheelType) } })),
   initial: () => DEFAULT_PLAYER_SETTINGS.wheel.type,
 });
 
@@ -577,6 +661,8 @@ export function WheelSetup({ first }: { first?: boolean }) {
   const [mode, setModeState] = useState<WheelMode>(IDLE);
   // "Btn 3 moved from Pause menu" / "D-pad ↑ moved from MFD value +": a button taken from another action says so
   const [buttonNotice, setButtonNotice] = useState<{ binding: ButtonBinding; from: PadAction } | null>(null);
+  // A gear paddle pressed while binding Neutral: it stays on its gear, and the capture says so and keeps listening
+  const [paddleRefused, setPaddleRefused] = useState(false);
   // Read by the calibrator and capture callbacks, which a late frame can still call after the mode has moved on
   const modeRef = useRef(mode);
   const setMode = useCallback((next: WheelMode) => {
@@ -640,19 +726,35 @@ export function WheelSetup({ first }: { first?: boolean }) {
     (b: ButtonBinding) => {
       const m = modeRef.current;
       if (m.kind !== "capturing") return;
-      const taken = PAD_ACTIONS.find(
-        ({ id }) => id !== m.action && sameButtonBinding(w.buttons[id], b),
-      );
-      setButtonNotice(taken ? { binding: b, from: taken.id } : null);
-      update((s) => ({ ...s, wheel: { ...s.wheel, buttons: rebindWheelButton(s.wheel.buttons, m.action, b) } }));
+      const result = captureWheelButton(w.buttons, m.action, b);
+      if (result.kind === "paddleForNeutral") {
+        setPaddleRefused(true);
+        return;
+      }
+      setPaddleRefused(false);
+      setButtonNotice(result.movedFrom ? { binding: b, from: result.movedFrom } : null);
+      update((s) => {
+        const again = captureWheelButton(s.wheel.buttons, m.action, b);
+        return again.kind === "bound" ? { ...s, wheel: { ...s.wheel, buttons: again.buttons } } : s;
+      });
       setMode(IDLE);
     },
     [update, setMode, w.buttons],
   );
   const onCancelCapture = useCallback(() => {
     if (modeRef.current.kind === "capturing") setMode(IDLE);
+    setPaddleRefused(false);
   }, [setMode]);
-  useButtonCapture(capturing, onButton, onCancelCapture);
+  // A button box's D-pad or joystick the browser reports as an axis binds too; the steering and the pedals never do
+  const boundAxes = useMemo(
+    () => [w.steer, w.throttle, w.brake, w.clutch].filter((b): b is AxisBinding | PedalBinding => Boolean(b)),
+    [w.steer, w.throttle, w.brake, w.clutch],
+  );
+  const captureAxes = useMemo(
+    () => ({ exclude: (padId: string, axis: number) => boundAxes.some((b) => b.padId === padId && b.axis === axis) }),
+    [boundAxes],
+  );
+  useButtonCapture(capturing, onButton, onCancelCapture, { axes: captureAxes });
 
   // Axes already taken, so the next calibration ignores them
   const excludeFor = useCallback(
@@ -768,8 +870,20 @@ export function WheelSetup({ first }: { first?: boolean }) {
           />
         </SettingRow>
         {customActive ? (
-          <SettingRow label={tx("customRotation")}>
-            <Slider value={w.rotationDeg} min={180} max={2520} step={10} format={(v) => `${Math.round(v)}°`} onChange={(v) => setWheel({ rotationDeg: v })} />
+          <SettingRow label={tx("customRotation")} hint={tx("customRotationHint")} stacked>
+            <div className="flex w-full flex-wrap items-end gap-3">
+              {/* One degree a step (held: ten); the field takes the exact number from the wheel's own software */}
+              <Slider
+                value={w.rotationDeg}
+                min={ROTATION_MIN_DEG}
+                max={ROTATION_MAX_DEG}
+                step={1}
+                bigStep={10}
+                format={(v) => `${Math.round(v)}°`}
+                onChange={(v) => setWheel({ rotationDeg: v })}
+              />
+              <RotationField value={w.rotationDeg} onCommit={(v) => setWheel({ rotationDeg: v })} />
+            </div>
           </SettingRow>
         ) : null}
       </SettingsCard>
@@ -811,6 +925,7 @@ export function WheelSetup({ first }: { first?: boolean }) {
             <SettingRow
               key={id}
               label={label}
+              hint={id === "neutral" && !b ? tb("neutralPaddles") : undefined}
               className={listening ? "bg-lc-volt/6" : undefined}
               disabled={noWheel !== null && !b}
               disabledReason={noWheel !== null && !b ? noWheel : undefined}
@@ -826,7 +941,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                     : b
                       ? b.hat
                         ? tb("boundHatAria", { action: label, dir: HAT_ARROW[b.hat.dir] })
-                        : tb("boundAria", { action: label, button: b.button })
+                        : b.axisPress
+                          ? tb("boundAxisAria", { action: label, axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value) })
+                          : tb("boundAria", { action: label, button: b.button })
                       : tb("unboundAria", { action: label })
                 }
                 onClick={() => setMode(listening ? IDLE : { kind: "capturing", action: id })}
@@ -836,7 +953,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                   : b
                     ? b.hat
                       ? tb("boundHat", { dir: HAT_ARROW[b.hat.dir] })
-                      : tb("bound", { button: b.button })
+                      : b.axisPress
+                        ? tb("boundAxis", { axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value) })
+                        : tb("bound", { button: b.button })
                     : tb("add")}
               </Button>
               {b && !listening ? (
@@ -847,7 +966,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
                   aria-label={
                     b.hat
                       ? tb("unbindHat", { dir: HAT_ARROW[b.hat.dir], action: label })
-                      : tb("unbind", { button: b.button, action: label })
+                      : b.axisPress
+                        ? tb("unbindAxis", { axis: b.axisPress.axis, value: axisPressValue(b.axisPress.value), action: label })
+                        : tb("unbind", { button: b.button, action: label })
                   }
                   icon={<Icon name="close" />}
                   onClick={() => {
@@ -862,7 +983,9 @@ export function WheelSetup({ first }: { first?: boolean }) {
         </div>
         {capturing ? (
           <div className="pt-2">
-            <StatusPill tone="live">{tb("capturing", { seconds: CAPTURE_TIMEOUT_S })}</StatusPill>
+            <StatusPill tone="live">
+              {capturing === "neutral" && paddleRefused ? tb("paddleForNeutral") : tb("capturing", { seconds: CAPTURE_TIMEOUT_S })}
+            </StatusPill>
           </div>
         ) : buttonNotice ? (
           <div className="pt-2">
@@ -872,7 +995,13 @@ export function WheelSetup({ first }: { first?: boolean }) {
                     dir: HAT_ARROW[buttonNotice.binding.hat.dir],
                     action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
                   })
-                : tb("moved", {
+                : buttonNotice.binding.axisPress
+                  ? tb("movedAxis", {
+                      axis: buttonNotice.binding.axisPress.axis,
+                      value: axisPressValue(buttonNotice.binding.axisPress.value),
+                      action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
+                    })
+                  : tb("moved", {
                     button: buttonNotice.binding.button,
                     action: PAD_ACTIONS.find((a) => a.id === buttonNotice.from)?.label ?? buttonNotice.from,
                   })}
@@ -881,6 +1010,35 @@ export function WheelSetup({ first }: { first?: boolean }) {
         ) : null}
       </SettingsCard>
     </>
+  );
+}
+
+/** An axis position as the button reads it: "+0.43", "−1.00" */
+const axisPressValue = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}`;
+
+/** The exact rotation, typed in: kept on Enter or on leaving the field, whole degrees in range (#11) */
+function RotationField({ value, onCommit }: { value: number; onCommit: (deg: number) => void }) {
+  const tx = useTranslations("setup.wheel");
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const deg = parseRotation(draft);
+    if (deg !== null && deg !== value) onCommit(deg);
+    setDraft(null);
+  };
+  return (
+    <TextField
+      label={tx("rotationExact")}
+      className="w-32"
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={setDraft}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") commit();
+      }}
+      trailing={<span className="lc-data text-[13px] text-lc-slate">°</span>}
+    />
   );
 }
 
@@ -1037,13 +1195,13 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
   const hidBrowserUnsupported = hid.state === "unsupported" && hid.device === null;
   // The browser drives the wheel only while it is switched on and ready; otherwise the bridge does
   const hidActive = w.hidFfb && hid.state === "ready";
-  const ffbReady = hidActive || (ffb.connection === "connected" && ffb.device !== null && ffb.error === null);
   const extras: RowDef[] = [
     ...(w.hidFfb && webHidFfb.offersCondition("friction") ? [ffbFriction] : []),
     ...(w.hidFfb && webHidFfb.offersCondition("inertia") ? [ffbInertia] : []),
   ];
   // Off, the card's description already says why (an empty reason keeps the row's own hint)
-  const testOff = !w.ffbEnabled ? "" : ffbReady ? null : tx("needsWheel");
+  // The bridge opens the wheel for the test itself: any bridge that can drive one will do, no drive needed first
+  const testOff = !w.ffbEnabled ? "" : canTestDirection(ffb, hidActive) ? null : tx("needsWheel");
   const browserBlock = useFfbBrowserBlock();
   const platform = useHidPlatform();
   // Blocked off Windows, the bridge can't help either: the line at the top of Forces says all there is

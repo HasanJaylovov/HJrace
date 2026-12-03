@@ -9,7 +9,8 @@
     "fastest": "（最快）",
     "tryAgain": "重试",
     "myPlace": "你排在 P{rank}（共 {total} 位）",
-    "viewProfile": "查看 {name} 的个人文件"
+    "viewProfile": "查看 {name} 的个人文件",
+    "placesBetween": "省略的名次"
   },
   "input": {
     "drivenWith": "操作设备：{input, select, keyboard {键盘} controller {控制器} wheel {方向盘} other {触控屏幕}}"
@@ -175,5 +176,10 @@
     "colReport": "举报",
     "safety": "安全评分 {grade} · {rating} 分（满分 100），统计自 {count, plural, other {# 场赛事}}",
     "safetyTitle": "干净驾驶可提升评分，尤其是在与其他车辆近距离缠斗时；发生碰撞或受到赛事管制判罚则会下降"
+  },
+  "kinds": {
+    "lapTimes": "这条赛道上以任何车辆、任何调校上传的每一圈。你最快的一圈会留在榜上。",
+    "timeTrials": "指定的赛道与车辆，所有人同一套规则：每周一场新的，加上常驻的 Middle Gear 圈速榜。当周最快的车手可获得奖牌。",
+    "hallOfFame": "每个热门圈速榜上最快单圈的保持者，以及每一周已结束计时赛的奖牌。"
   }
 }

@@ -22,7 +22,18 @@
     "recordBest": "Bạn: {starts, plural, other {{starts} cuộc đua}} · {wins, plural, other {{wins} chiến thắng}} · {podiums, plural, other {{podiums} lần lên bục}} · tốt nhất P{best}",
     "nextRaces": "Các cuộc đua tiếp theo",
     "raceCar": "{car} · {laps, plural, other {# vòng}}",
-    "weekly": "Hằng tuần"
+    "weekly": "Hằng tuần",
+    "seatsTaken": "Đã có <b>{count} / {seats}</b> chỗ",
+    "inSplit": "<b>Split {split}</b> · đã có {count} / {seats} chỗ",
+    "splitOpen": "{full, plural, =1 {Split 1 đã đầy} other {Split 1 đến # đã đầy}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Luật cuộc đua",
+    "aids": "{assists, select, pro {Tắt TC và ABS} assisted {TC và ABS tối đa} other {Bật TC và ABS}}",
+    "realism": "{realism, select, casual {Chân thực: Dễ} full {Chân thực tối đa} other {Chân thực: Tiêu chuẩn}}",
+    "ownSetup": "Thiết lập xe của bạn",
+    "fixedSetup": "Thiết lập xe cố định",
+    "dry": "Đường khô"
   },
   "seatPanel": {
     "dialog": "Ghế ngồi và camera, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "Đua lại để áp dụng thay đổi",
       "body": "Các thiết lập cuộc đua bạn đã đổi sẽ áp dụng từ lần xuất phát tới. Tiếp tục giữ nguyên cuộc đua."
+    },
+    "madeBy": {
+      "circuit": "Đường đua của <name>{author}</name>",
+      "model": "Mô hình của <name>{author}</name>",
+      "physics": "Vật lý của <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "Các tab MFD",
     "open": "Mở MFD",
+    "close": "Đóng MFD",
+    "tabs": {
+      "car": "Xe",
+      "pit": "Pit",
+      "info": "Thông tin"
+    },
     "sheets": {
       "rel": "Xe lân cận",
       "stnd": "Bảng xếp hạng",
       "tyre": "Lốp",
       "energy": "Năng lượng"
     },
-    "rel": {
-      "label": "Xe lân cận",
-      "noCars": "Không có xe trên đường đua",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "Phía trước",
-      "behind": "Phía sau",
-      "clear": "Trống",
-      "you": "BẠN",
-      "perLap": "Mỗi vòng",
-      "onRoad": "Trên đường đua",
-      "gap": "GAP",
-      "pit": "Pit",
-      "catching": "Bắt kịp {code} {seconds} s/vòng",
-      "caught": "{code} bắt kịp bạn {seconds}",
-      "aheadGap": "{code} phía trước {gap}",
-      "behindGap": "{code} phía sau {gap}"
-    },
-    "energy": {
-      "battery": "Pin",
-      "rechargeLeft": "Còn được sạc",
-      "deployLeft": "Còn được xả",
-      "ofLimit": "/ {mj}",
-      "perLap": "Mỗi vòng",
-      "fuel": "Nhiên liệu",
-      "lapsOfFuel": "{laps} vòng",
-      "target": "mục tiêu {kg}",
-      "lift": "Nhả ga · tiết kiệm {kg} kg",
-      "fuelOk": "Đủ nhiên liệu",
-      "mode": "Chế độ",
-      "setOnCar": "chỉnh ở tab Xe",
-      "afterLap": "sau một vòng trọn",
-      "atFlag": "≈{pct}% khi về đích",
-      "flatAt": "hết ≈ vòng {lap}",
-      "lasts": "Đủ tới đích",
-      "runsFlat": "Hết pin ≈ vòng {lap}",
-      "lowerMode": "Hạ chế độ",
-      "lapsOfCharge": "Đủ pin {laps} vòng",
-      "fuelPerLap": "Nhiên liệu/vòng"
-    },
-    "tyre": {
-      "label": "Lốp và phanh",
-      "window": "Ngưỡng {low}–{high}",
-      "wear": "mòn {pct}%/vòng",
-      "cold": "Nguội",
-      "in": "Chuẩn",
-      "hot": "Nóng",
-      "tread": "Gai lốp {pct}%",
-      "brakes": "phanh {temp}",
-      "corners": {
-        "fl": "Trước trái",
-        "fr": "Trước phải",
-        "rl": "Sau trái",
-        "rr": "Sau phải"
-      },
-      "hotCorner": "{corner} nóng quá {over}",
-      "allIn": "Cả bốn lốp trong ngưỡng",
-      "atFlag": "Gai lốp {pct}% khi về đích",
-      "treadLeft": "Gai lốp còn {pct}%"
-    },
-    "stnd": {
-      "label": "Bảng xếp hạng",
-      "fastestLap": "Vòng nhanh nhất",
-      "lead": "Dẫn đầu",
-      "noLaps": "Chưa có vòng nào",
-      "lapTimes": "Thành tích vòng",
-      "best": "Tốt nhất",
-      "interval": "INT",
-      "stops": "{count, plural, =0 {} other {# lần}}",
-      "fastest": "Nhanh nhất",
-      "range": "{from}–{to} / {total}",
-      "bestLap": "Tốt nhất {time}",
-      "lapsDone": "{count, plural, other {# vòng}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {# vòng}}"
-    },
-    "pit": {
-      "tyres": "Lốp kế tiếp",
-      "box": "Vào pit vòng này",
-      "on": "Bật",
-      "off": "Tắt",
-      "boxing": "Vào pit",
-      "stopsShort": "{made, plural, =0 {Chưa dừng pit} other {# lần dừng}}",
-      "plan": "Phương án",
-      "planName": "Phương án {letter}",
-      "custom": "Tùy chỉnh",
-      "plans": "Các phương án",
-      "stayOut": "Ở lại đường đua",
-      "repair": "Sửa xe",
-      "withRepair": "+ sửa xe",
-      "noRepair": "không sửa",
-      "damage": "Hư hại {damage}% · sửa thêm {seconds} s",
-      "noDamage": "Không có hư hại cần sửa",
-      "stopTime": "Dừng {seconds} s",
-      "stops": "{made}/{required} lần dừng",
-      "twoCompoundsTag": "2 lốp khô",
-      "twoCompoundsDone": "Đã dùng đủ hai loại lốp khô",
-      "twoCompoundsNeeded": "Luật xe bánh hở: dùng hai loại lốp khô khác nhau (miễn khi trời mưa)"
+    "prompts": {
+      "select": "Chọn",
+      "adjust": "Chỉnh",
+      "sheet": "Trang",
+      "scroll": "Cuộn",
+      "nextTab": "Tab tiếp",
+      "holdClose": "Giữ: đóng",
+      "close": "Đóng"
     },
     "car": {
+      "lessOften": "Ít dùng hơn",
       "off": "Tắt",
-      "chips": {
-        "tcOff": "TC Tắt",
-        "abs": "ABS {level}",
-        "absOff": "ABS Tắt",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Tùy chỉnh",
       "dials": {
         "tc": {
           "title": "Kiểm soát lực kéo",
@@ -1570,26 +1498,124 @@
         "race": "Đua",
         "attack": "Tấn công"
       },
-      "lessOften": "Ít dùng hơn",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Tắt",
+        "abs": "ABS {level}",
+        "absOff": "ABS Tắt",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Lốp kế tiếp",
+      "box": "Vào pit vòng này",
+      "on": "Bật",
+      "off": "Tắt",
+      "boxing": "Vào pit",
+      "stopsShort": "{made, plural, =0 {Chưa dừng pit} other {# lần dừng}}",
+      "plan": "Phương án",
+      "planName": "Phương án {letter}",
       "custom": "Tùy chỉnh",
-      "kw": "{kw} kW"
+      "plans": "Các phương án",
+      "stayOut": "Ở lại đường đua",
+      "repair": "Sửa xe",
+      "withRepair": "+ sửa xe",
+      "noRepair": "không sửa",
+      "damage": "Hư hại {damage}% · sửa thêm {seconds} s",
+      "noDamage": "Không có hư hại cần sửa",
+      "stopTime": "Dừng {seconds} s",
+      "stops": "{made}/{required} lần dừng",
+      "twoCompoundsTag": "2 lốp khô",
+      "twoCompoundsDone": "Đã dùng đủ hai loại lốp khô",
+      "twoCompoundsNeeded": "Luật xe bánh hở: dùng hai loại lốp khô khác nhau (miễn khi trời mưa)"
     },
-    "tabsLabel": "Các tab MFD",
-    "close": "Đóng MFD",
-    "tabs": {
-      "car": "Xe",
+    "rel": {
+      "label": "Xe lân cận",
+      "noCars": "Không có xe trên đường đua",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Phía trước",
+      "behind": "Phía sau",
+      "clear": "Trống",
+      "you": "BẠN",
+      "perLap": "Mỗi vòng",
+      "onRoad": "Trên đường đua",
+      "gap": "GAP",
       "pit": "Pit",
-      "info": "Thông tin"
+      "catching": "Bắt kịp {code} {seconds} s/vòng",
+      "caught": "{code} bắt kịp bạn {seconds}",
+      "aheadGap": "{code} phía trước {gap}",
+      "behindGap": "{code} phía sau {gap}"
     },
-    "prompts": {
-      "select": "Chọn",
-      "adjust": "Chỉnh",
-      "sheet": "Trang",
-      "scroll": "Cuộn",
-      "nextTab": "Tab tiếp",
-      "holdClose": "Giữ: đóng",
-      "close": "Đóng"
+    "stnd": {
+      "label": "Bảng xếp hạng",
+      "fastestLap": "Vòng nhanh nhất",
+      "lead": "Dẫn đầu",
+      "noLaps": "Chưa có vòng nào",
+      "lapTimes": "Thành tích vòng",
+      "best": "Tốt nhất",
+      "interval": "INT",
+      "stops": "{count, plural, =0 {} other {# lần}}",
+      "fastest": "Nhanh nhất",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "Tốt nhất {time}",
+      "lapsDone": "{count, plural, other {# vòng}}"
+    },
+    "tyre": {
+      "label": "Lốp và phanh",
+      "window": "Ngưỡng {low}–{high}",
+      "wear": "mòn {pct}%/vòng",
+      "cold": "Nguội",
+      "in": "Chuẩn",
+      "hot": "Nóng",
+      "tread": "Gai lốp {pct}%",
+      "brakes": "phanh {temp}",
+      "corners": {
+        "fl": "Trước trái",
+        "fr": "Trước phải",
+        "rl": "Sau trái",
+        "rr": "Sau phải"
+      },
+      "hotCorner": "{corner} nóng quá {over}",
+      "allIn": "Cả bốn lốp trong ngưỡng",
+      "atFlag": "Gai lốp {pct}% khi về đích",
+      "treadLeft": "Gai lốp còn {pct}%"
+    },
+    "energy": {
+      "battery": "Pin",
+      "rechargeLeft": "Còn được sạc",
+      "deployLeft": "Còn được xả",
+      "ofLimit": "/ {mj}",
+      "perLap": "Mỗi vòng",
+      "fuel": "Nhiên liệu",
+      "lapsOfFuel": "{laps} vòng",
+      "target": "mục tiêu {kg}",
+      "lift": "Nhả ga · tiết kiệm {kg} kg",
+      "fuelOk": "Đủ nhiên liệu",
+      "mode": "Chế độ",
+      "setOnCar": "chỉnh ở tab Xe",
+      "afterLap": "sau một vòng trọn",
+      "atFlag": "≈{pct}% khi về đích",
+      "flatAt": "hết ≈ vòng {lap}",
+      "lasts": "Đủ tới đích",
+      "runsFlat": "Hết pin ≈ vòng {lap}",
+      "lowerMode": "Hạ chế độ",
+      "lapsOfCharge": "Đủ pin {laps} vòng",
+      "fuelPerLap": "Nhiên liệu/vòng"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {# vòng}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Tốc độ khung hình"
+  },
+  "seatPrompt": {
+    "text": "Ghế quá cao, quá xa, hay góc nhìn quá rộng? Giữ <b>{key}</b> để chỉnh ghế và đặt góc nhìn.",
+    "adjust": "Chỉnh ghế",
+    "dismiss": "Để sau"
   }
 }

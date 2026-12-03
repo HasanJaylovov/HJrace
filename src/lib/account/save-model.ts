@@ -66,6 +66,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // A WebGPU failure (the Ultra preset) is this GPU and browser's, never the account's
   "bugesera.webgpuFail": "device",
   "librecorsa.weakGpuStart": "device",
+  // Written and removed at once by the browser check (browser-support.ts): never there to sync
+  "bugesera.storage-probe": "device",
   "bugesera.ffb_polarity_v2": "device",
   "bugesera.spotter_default_off_v2": "device",
   "bugesera.auto_quality_on_v2": "device",
@@ -77,6 +79,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.update-reload": "device",
   "librecorsa.dualsense-prompt": "device",
   "librecorsa.triple-prompt": "device",
+  // The first-cockpit note on the seat and field of view (hud/SeatPrompt.tsx): shown once on this device
+  "librecorsa.seat-prompt": "device",
   // A wheel in a browser with no force feedback (hud/FfbBrowserNotice.tsx): dismissed on this device
   "librecorsa.ffb-browser-notice": "device",
   // The retired Electron app's notice (menu/RetiredAppNotice.tsx): when each place's was dismissed

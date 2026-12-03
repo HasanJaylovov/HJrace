@@ -22,7 +22,18 @@
     "recordBest": "Sen: {starts, plural, one {{starts} yarış} other {{starts} yarış}} · {wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}} · en iyi P{best}",
     "nextRaces": "Sonraki yarışlar",
     "raceCar": "{car} · {laps, plural, one {# tur} other {# tur}}",
-    "weekly": "Haftalık"
+    "weekly": "Haftalık",
+    "seatsTaken": "<b>{count} / {seats}</b> yer dolu",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} yer dolu",
+    "splitOpen": "{full, plural, one {Split 1 dolu} other {Split 1 ile # arası dolu}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Yarış kuralları",
+    "aids": "{assists, select, pro {TC ve ABS kapalı} assisted {TC ve ABS tam} other {TC ve ABS açık}}",
+    "realism": "{realism, select, casual {Rahat gerçekçilik} full {Tam gerçekçilik} other {Standart gerçekçilik}}",
+    "ownSetup": "Kendi araç ayarın",
+    "fixedSetup": "Sabit araç ayarı",
+    "dry": "Kuru pist"
   },
   "seatPanel": {
     "dialog": "Koltuk ve kamera, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "Değişiklikleri uygulamak için yeniden başlat",
       "body": "Değiştirdiğin yarış ayarları bir sonraki kalkıştan itibaren geçerli. Devam Et yarışı olduğu gibi bırakır."
+    },
+    "madeBy": {
+      "circuit": "Pist: <name>{author}</name>",
+      "model": "Model: <name>{author}</name>",
+      "physics": "Fizik: <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "MFD sekmeleri",
     "open": "MFD’yi aç",
+    "close": "MFD’yi kapat",
+    "tabs": {
+      "car": "Araç",
+      "pit": "Pit",
+      "info": "Bilgi"
+    },
     "sheets": {
       "rel": "Yakın araçlar",
       "stnd": "Sıralama",
       "tyre": "Lastikler",
       "energy": "Enerji"
     },
-    "rel": {
-      "label": "Yakın araçlar",
-      "noCars": "Pistte araç yok",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "Önde",
-      "behind": "Arkada",
-      "clear": "Temiz",
-      "you": "SEN",
-      "perLap": "Tur başına",
-      "onRoad": "Pistte",
-      "gap": "Fark",
-      "pit": "Pit",
-      "catching": "Yaklaşıyorsun: {code} {seconds} s/tur",
-      "caught": "{code} yaklaşıyor: {seconds}",
-      "aheadGap": "{code} önde {gap}",
-      "behindGap": "{code} arkada {gap}"
-    },
-    "energy": {
-      "battery": "Batarya",
-      "rechargeLeft": "Şarj edilebilir",
-      "deployLeft": "Dağıtılabilir",
-      "ofLimit": "/ {mj}",
-      "perLap": "Tur başına",
-      "fuel": "Yakıt",
-      "lapsOfFuel": "{laps} tur",
-      "target": "hedef {kg}",
-      "lift": "Gaz kes · {kg} kg tasarruf",
-      "fuelOk": "Yakıt yeterli",
-      "mode": "Mod",
-      "setOnCar": "Araç sekmesinden ayarla",
-      "afterLap": "tam bir turdan sonra",
-      "atFlag": "Bitişte ≈%{pct}",
-      "flatAt": "≈{lap}. turda biter",
-      "lasts": "Bitişe yeter",
-      "runsFlat": "≈{lap}. turda biter",
-      "lowerMode": "Modu düşür",
-      "lapsOfCharge": "{laps} turluk şarj",
-      "fuelPerLap": "Yakıt / tur"
-    },
-    "tyre": {
-      "label": "Lastikler ve frenler",
-      "window": "Aralık {low}–{high}",
-      "wear": "aşınma %{pct}/tur",
-      "cold": "Soğuk",
-      "in": "İdeal",
-      "hot": "Sıcak",
-      "tread": "%{pct} diş",
-      "brakes": "fren {temp}",
-      "corners": {
-        "fl": "Sol ön",
-        "fr": "Sağ ön",
-        "rl": "Sol arka",
-        "rr": "Sağ arka"
-      },
-      "hotCorner": "{corner} {over} fazla sıcak",
-      "allIn": "Dördü de aralıkta",
-      "atFlag": "Bitişte %{pct} diş",
-      "treadLeft": "Kalan diş %{pct}"
-    },
-    "stnd": {
-      "label": "Sıralama",
-      "fastestLap": "En hızlı tur",
-      "lead": "Lider",
-      "noLaps": "Henüz tur yok",
-      "lapTimes": "Tur zamanları",
-      "best": "En iyi",
-      "interval": "Ara",
-      "stops": "{count, plural, =0 {} one {# duruş} other {# duruş}}",
-      "fastest": "En hızlı",
-      "range": "{from}–{to} / {total}",
-      "bestLap": "En iyi {time}",
-      "lapsDone": "{count, plural, one {# tur} other {# tur}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, one {# tur} other {# tur}}"
-    },
-    "pit": {
-      "tyres": "Sonraki lastik",
-      "box": "Bu tur pite gir",
-      "on": "Açık",
-      "off": "Kapalı",
-      "boxing": "Pit çağrıldı",
-      "stopsShort": "{made, plural, =0 {Pit stop yok} one {# pit stop} other {# pit stop}}",
-      "plan": "Plan",
-      "planName": "Plan {letter}",
-      "custom": "Özel",
-      "plans": "Planlar",
-      "stayOut": "Pistte kal",
-      "repair": "Onarım",
-      "withRepair": "+ onarım",
-      "noRepair": "onarım yok",
-      "damage": "%{damage} hasar · onarım {seconds} s ekler",
-      "noDamage": "Onarılacak hasar yok",
-      "stopTime": "Duruş {seconds} s",
-      "stops": "{made}/{required} duruş",
-      "twoCompoundsTag": "2 kuru",
-      "twoCompoundsDone": "İki kuru hamur kuralı sağlandı",
-      "twoCompoundsNeeded": "Formül kuralı: iki farklı kuru hamur kullan (ıslakta aranmaz)"
+    "prompts": {
+      "select": "Seç",
+      "adjust": "Ayarla",
+      "sheet": "Sayfa",
+      "scroll": "Kaydır",
+      "nextTab": "Sonraki sekme",
+      "holdClose": "Tut: kapat",
+      "close": "Kapat"
     },
     "car": {
+      "lessOften": "Daha az kullanılanlar",
       "off": "Kapalı",
-      "chips": {
-        "tcOff": "TC Kapalı",
-        "abs": "ABS {level}",
-        "absOff": "ABS Kapalı",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Özel",
       "dials": {
         "tc": {
           "title": "Çekiş kontrolü",
@@ -1570,26 +1498,124 @@
         "race": "Yarış",
         "attack": "Atak"
       },
-      "lessOften": "Daha az kullanılanlar",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Kapalı",
+        "abs": "ABS {level}",
+        "absOff": "ABS Kapalı",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Sonraki lastik",
+      "box": "Bu tur pite gir",
+      "on": "Açık",
+      "off": "Kapalı",
+      "boxing": "Pit çağrıldı",
+      "stopsShort": "{made, plural, =0 {Pit stop yok} one {# pit stop} other {# pit stop}}",
+      "plan": "Plan",
+      "planName": "Plan {letter}",
       "custom": "Özel",
-      "kw": "{kw} kW"
+      "plans": "Planlar",
+      "stayOut": "Pistte kal",
+      "repair": "Onarım",
+      "withRepair": "+ onarım",
+      "noRepair": "onarım yok",
+      "damage": "%{damage} hasar · onarım {seconds} s ekler",
+      "noDamage": "Onarılacak hasar yok",
+      "stopTime": "Duruş {seconds} s",
+      "stops": "{made}/{required} duruş",
+      "twoCompoundsTag": "2 kuru",
+      "twoCompoundsDone": "İki kuru hamur kuralı sağlandı",
+      "twoCompoundsNeeded": "Formül kuralı: iki farklı kuru hamur kullan (ıslakta aranmaz)"
     },
-    "tabsLabel": "MFD sekmeleri",
-    "close": "MFD’yi kapat",
-    "tabs": {
-      "car": "Araç",
+    "rel": {
+      "label": "Yakın araçlar",
+      "noCars": "Pistte araç yok",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "Önde",
+      "behind": "Arkada",
+      "clear": "Temiz",
+      "you": "SEN",
+      "perLap": "Tur başına",
+      "onRoad": "Pistte",
+      "gap": "Fark",
       "pit": "Pit",
-      "info": "Bilgi"
+      "catching": "Yaklaşıyorsun: {code} {seconds} s/tur",
+      "caught": "{code} yaklaşıyor: {seconds}",
+      "aheadGap": "{code} önde {gap}",
+      "behindGap": "{code} arkada {gap}"
     },
-    "prompts": {
-      "select": "Seç",
-      "adjust": "Ayarla",
-      "sheet": "Sayfa",
-      "scroll": "Kaydır",
-      "nextTab": "Sonraki sekme",
-      "holdClose": "Tut: kapat",
-      "close": "Kapat"
+    "stnd": {
+      "label": "Sıralama",
+      "fastestLap": "En hızlı tur",
+      "lead": "Lider",
+      "noLaps": "Henüz tur yok",
+      "lapTimes": "Tur zamanları",
+      "best": "En iyi",
+      "interval": "Ara",
+      "stops": "{count, plural, =0 {} one {# duruş} other {# duruş}}",
+      "fastest": "En hızlı",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "En iyi {time}",
+      "lapsDone": "{count, plural, one {# tur} other {# tur}}"
+    },
+    "tyre": {
+      "label": "Lastikler ve frenler",
+      "window": "Aralık {low}–{high}",
+      "wear": "aşınma %{pct}/tur",
+      "cold": "Soğuk",
+      "in": "İdeal",
+      "hot": "Sıcak",
+      "tread": "%{pct} diş",
+      "brakes": "fren {temp}",
+      "corners": {
+        "fl": "Sol ön",
+        "fr": "Sağ ön",
+        "rl": "Sol arka",
+        "rr": "Sağ arka"
+      },
+      "hotCorner": "{corner} {over} fazla sıcak",
+      "allIn": "Dördü de aralıkta",
+      "atFlag": "Bitişte %{pct} diş",
+      "treadLeft": "Kalan diş %{pct}"
+    },
+    "energy": {
+      "battery": "Batarya",
+      "rechargeLeft": "Şarj edilebilir",
+      "deployLeft": "Dağıtılabilir",
+      "ofLimit": "/ {mj}",
+      "perLap": "Tur başına",
+      "fuel": "Yakıt",
+      "lapsOfFuel": "{laps} tur",
+      "target": "hedef {kg}",
+      "lift": "Gaz kes · {kg} kg tasarruf",
+      "fuelOk": "Yakıt yeterli",
+      "mode": "Mod",
+      "setOnCar": "Araç sekmesinden ayarla",
+      "afterLap": "tam bir turdan sonra",
+      "atFlag": "Bitişte ≈%{pct}",
+      "flatAt": "≈{lap}. turda biter",
+      "lasts": "Bitişe yeter",
+      "runsFlat": "≈{lap}. turda biter",
+      "lowerMode": "Modu düşür",
+      "lapsOfCharge": "{laps} turluk şarj",
+      "fuelPerLap": "Yakıt / tur"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# tur} other {# tur}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Kare hızı"
+  },
+  "seatPrompt": {
+    "text": "Koltuk çok mu yüksek, çok mu uzak, ya da görüş çok mu geniş? Koltuğu kaydırmak ve görüş açısını ayarlamak için <b>{key}</b> tuşunu basılı tut.",
+    "adjust": "Koltuğu ayarla",
+    "dismiss": "Şimdi değil"
   }
 }

@@ -8,10 +8,9 @@
  * - TC works from a standstill: with the car's TC on, floored from 15 km/h on full lock, the driven wheels' slip is
  *   held, the car gains speed and does not loop; TC off still lets a powerful rear-drive car spin; off the line at full
  *   throttle, the slip-speed law holds the wheels back.
- * - Above 40 km/h (`TC_BLEND_MS`) the TC law is the one the cars have always had: a 4 s trace at 90 km/h and up, full
- *   throttle through steering sweeps, cuts exactly as recorded before TC worked at low speed (`BASELINE`). A change to
- *   a car's physics moves these numbers too: record them again with VERIFY_TC_RECORD=1 once the change is known to
- *   leave the TC alone.
+ * - Above 40 km/h (`TC_BLEND_MS`) a 4 s trace at 90 km/h and up, full throttle through steering sweeps, cuts exactly as
+ *   recorded (`BASELINE`, refreshed for Physics V3 and live-peak TC via `computeTcDynamicPeak`). A change to a car's
+ *   physics moves these numbers too: record them again with VERIFY_TC_RECORD=1 once the change is understood.
  * - Launches (auto clutch, full throttle, the semi-pro dials) reach 100 km/h within 3 % of the recorded time and the
  *   engine does not bog.
  * - The road cars use the road car's TC (`ROAD_TC`), the others the race ECU's.
@@ -123,8 +122,9 @@ function floorOnLock(id: VehicleModelId, tcOff = false) {
 }
 
 /** 4 s from 90 km/h at full throttle through steering sweeps: the TC's summed cut and the lowest speed */
-function highSpeedTrace(id: VehicleModelId) {
+function highSpeedTrace(id: VehicleModelId, forceAssisted = false) {
   const sim = withTc(id, flat, 90 / 3.6);
+  if (forceAssisted) sim.assistPreset = "assisted";
   const c = inside(sim);
   let sumCut = 0;
   let minV = Infinity;
@@ -157,35 +157,45 @@ function launch(id: VehicleModelId) {
 }
 
 /**
- * Recorded on bbf3d84c, the code before TC worked at low speed: the high-speed trace's summed cut (NaN on the road
- * cars, whose TC changed at every speed (`ROAD_TC`), and on the Chaparrals and the 934, which spin under 40 km/h in
- * the sweeps) and 0–100 (s, NaN where the car never gets there on its semi-pro
- * dials: the 1967 Chaparral spins its rears with no TC)
+ * High-speed trace summed cut (`hiSum`) refreshed on Physics V3 (07902aca5: V3 aero, tyre forces, contact-patch load
+ * shift, thermal/track, suspension compliance, fleet parity, and rank-9 live-peak TC via `computeTcDynamicPeak` in
+ * 09efa3869; again on 37fbc3fdc for the step-independent airborne slip decay), and 0–100 launch times (`t100`,
+ * recorded on bbf3d84c, checked within 3 %).
+ * `hiSum` is NaN on the road cars (whose TC changed at every speed, `ROAD_TC`), on the Chaparrals and the 934 (which
+ * spin under 40 km/h in the sweeps), and on the LC26 at its semi-pro TC 5/6 (where V3 rank-4 lateral contact-patch
+ * load shift flattens its −2.6° front while rolling its −1.0° rear onto the outer shoulder, tipping the 1st-gear
+ * full-throttle 0.6-lock sweep into a spin; LC26 is checked above 40 km/h below at assisted TC 8/9).
+ * `t100` is NaN where the car never reaches 100 km/h on its semi-pro dials (1967 Chaparral spins its rears with no TC).
  */
 const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
-  lc26: { hiSum: 239.97190908324407, t100: 2.783333333333326 },
-  lc25: { hiSum: 145.20471705388493, t100: 2.7666666666666595 },
-  "f12026-car": { hiSum: 134.61879425923223, t100: 2.558333333333327 },
-  "amg-gt3": { hiSum: 43.792625605202275, t100: 3.7583333333333226 },
+  lc26: { hiSum: NaN, t100: 2.783333333333326 },
+  lc25: { hiSum: 141.04324149955946, t100: 2.7666666666666595 },
+  "f12026-car": { hiSum: 129.82684970483797, t100: 2.558333333333327 },
+  "amg-gt3": { hiSum: 42.157521094823224, t100: 3.7583333333333226 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
-  "mtr-496r": { hiSum: 189.2629023103718, t100: 3.52499999999999 },
-  "lc-lmdh": { hiSum: 278.10831499400933, t100: 3.5416666666666567 },
-  "nissan-r33-jgtc": { hiSum: 6.996592943280191, t100: 3.5666666666666567 },
-  "nissan-r32-jtcc": { hiSum: 20.70106853281014, t100: 5.116666666666711 },
-  "bmw-m1-procar": { hiSum: 134.19700260775278, t100: 4.875000000000032 },
+  "mtr-496r": { hiSum: 144.30071855957345, t100: 3.52499999999999 },
+  "lc-lmdh": { hiSum: 272.71630245938593, t100: 3.5416666666666567 },
+  "nissan-r33-jgtc": { hiSum: 12.44379539838621, t100: 3.5666666666666567 },
+  "nissan-r32-jtcc": { hiSum: 20.127834921077024, t100: 5.116666666666711 },
+  "bmw-m1-procar": { hiSum: 133.02180537590897, t100: 4.875000000000032 },
   "vw-scirocco-gtx": { hiSum: NaN, t100: 7.541666666666831 },
   "chaparral-2d": { hiSum: NaN, t100: 4.733333333333358 },
   "chaparral-2d-67": { hiSum: NaN, t100: NaN },
   "porsche-934-rsr": { hiSum: NaN, t100: 5.083333333333376 },
-  "f1-2007": { hiSum: 126.03341810994762, t100: 2.774999999999993 },
-  // Not on bbf3d84c: recorded with TC from standstill, whose law above 40 km/h is the one the trace checks
-  "bmw-m6-gt3": { hiSum: 207.30537512404769, t100: 3.4999999999999902 },
+  "f1-2007": { hiSum: 128.4061645687311, t100: 2.774999999999993 },
+  "bmw-m6-gt3": { hiSum: 135.03749551301266, t100: 3.4999999999999902 },
 };
+/** LC26 on assisted dials (TC 8/9): stays ≥ 90 km/h through the full 4 s sweep */
+const LC26_ASSISTED_HI_SUM = 237.34049985351763;
 
 if (RECORD) {
   const out: Record<string, { hiSum: number; t100: number }> = {};
-  for (const id of MODELS) out[id] = { hiSum: highSpeedTrace(id).sumCut, t100: launch(id).t100 };
+  for (const id of MODELS) {
+    const r = highSpeedTrace(id);
+    out[id] = { hiSum: r.minV > TC_BLEND_MS * 3.6 ? r.sumCut : NaN, t100: launch(id).t100 };
+  }
   console.log(JSON.stringify(out, null, 2));
+  console.log(`LC26_ASSISTED_HI_SUM = ${highSpeedTrace("lc26", true).sumCut}`);
   process.exit(0);
 }
 
@@ -234,12 +244,20 @@ for (const id of ["lc-lmdh", "f12026-car"] as const) {
   );
 }
 
-console.log("\n== Above 40 km/h the TC is unchanged");
+console.log("\n== Above 40 km/h the TC cuts as recorded");
 for (const id of MODELS) {
   const base = BASELINE[id].hiSum;
   if (!Number.isFinite(base)) continue;
   const r = highSpeedTrace(id);
   check(`${id}: 4 s at 90 km/h and up cuts as recorded`, r.minV > TC_BLEND_MS * 3.6 && Math.abs(r.sumCut - base) <= 1e-9 * Math.max(1, base), `Σ cut ${r.sumCut} (recorded ${base}), ≥ ${fmt(r.minV, 0)} km/h`);
+}
+{
+  const r = highSpeedTrace("lc26", true);
+  check(
+    `lc26 (assisted TC): 4 s at 90 km/h and up cuts as recorded`,
+    r.minV > TC_BLEND_MS * 3.6 && Math.abs(r.sumCut - LC26_ASSISTED_HI_SUM) <= 1e-9 * Math.max(1, LC26_ASSISTED_HI_SUM),
+    `Σ cut ${r.sumCut} (recorded ${LC26_ASSISTED_HI_SUM}), ≥ ${fmt(r.minV, 0)} km/h`
+  );
 }
 
 console.log("\n== Launches (semi-pro dials, auto clutch)");

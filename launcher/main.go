@@ -238,6 +238,9 @@ func run() int {
 		life:    life, updates: updates, busy: converting, open: openFolder,
 		steam: newSteam(runtime.GOOS, executablePath(), artDir, clone),
 	})
+	// The wheel's force feedback and telemetry bridge `npm run ffb` would run (ffbrelay.go), so players need neither
+	relay := startFfbRelay(exeDir, clone)
+	s.ffb = relay.running
 	updates.cleanupAfterStart(ctx, handedOver.From != "")
 	go updates.runChecks(ctx)
 	// A release puts itself where the system lists programs: the app menu on Linux, the Start menu on Windows
@@ -281,6 +284,8 @@ func run() int {
 	case <-updates.restartRequested():
 		restart = true
 	}
+	// Lets go of the wheel, and of the bridge's port for a launcher an update starts
+	relay.close()
 	shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	// Downloads still running after that are cut, before the folders close under them

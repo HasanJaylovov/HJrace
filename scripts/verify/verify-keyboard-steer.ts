@@ -112,7 +112,11 @@ const CARS: CarCase[] = [
     name: 'AMG GT3',
     make: () => createAmgGt3Sim(pad),
     peakDeg: rigidBodyPeak(AMG_GT3_CONFIG),
-    minSettledSlip: 0.9,
+    // Was 0.90 (0.904× at 70 km/h pre-V3): V3 overturning moment Mx adds ~176 Nm of chassis roll torque at 1.66 g,
+    // unloading the inside front by ~67 N at 70 km/h (647 → 580 N, briefly skimming 0 N over road micro-texture
+    // ripples) so the 1 s mean settles at 0.892× (median 0.903×; 0.96–0.97× at 110–190 km/h) while lateral g rises
+    // from 1.645 to 1.659 g (98.9 % of wheel peak). Floor 0.88 still holds GT3 tighter than every other car (0.84)
+    minSettledSlip: 0.88,
     // Its slicks have less braking grip since they were fitted to the reference laps' stops, so trail-braking from
     // 180 km/h on a held key the brake uses more of the fronts' grip and they reach 1.13× their peak slip angle (1.11×
     // with the assist's old 1.5 grip figure): the assist's slip target leaves no room for the braking share. Taking

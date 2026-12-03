@@ -125,28 +125,35 @@ export const CAR_QUALITY_META: Record<CarQuality, CarQualityMeta> = {
   },
 };
 
+/** A physics note in game.physicsCheck (`physicsCheckNote`) */
+type PhysicsCheckKey = "amgGt3" | "lc26" | "lc25" | "f12026" | "lmdh" | "liana" | "modRelease" | "modReleaseTeams";
+
 /**
- * How far each vehicle model has been checked, shown with a car's grade. Keyed by the model the car drives on now,
- * so a ported F1 car follows the physics switch.
+ * How far each vehicle model has been checked, shown with a car's grade: its note in game.physicsCheck. Keyed by the
+ * model the car drives on now, so a ported F1 car follows the physics switch. A ported car's note credits its modder's
+ * original release, never another game (CREDITS.md names each modder).
  */
-export const PHYSICS_CHECK: Record<VehicleModelId, string> = {
-  "amg-gt3": "Its physics are checked against a real GT3 Evo's telemetry.",
-  "bmw-m6-gt3": "Its physics come from the Assetto Corsa mod this car was made for.",
-  lc26: "Its physics are checked against the reference data they were built from.",
-  lc25: "Its physics follow the 2025 FIA Formula 1 regulations and are checked against 2025 qualifying telemetry.",
-  "f12026-car": "Its physics are checked against the range a 2026 open-wheeler should fall in.",
-  liana: "Its physics come from an Assetto Corsa mod of this car and are checked against its laps of Dunsfold there.",
-  "mtr-496r": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "lc-lmdh": "Its physics follow the LMDh regulations' published limits, with estimates where a car's data is not public.",
-  "nissan-r33-jgtc": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "nissan-r32-jtcc": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "bmw-m1-procar": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "vw-scirocco-gtx": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "chaparral-2d": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "chaparral-2d-67": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "porsche-934-rsr": "Its physics come from the Assetto Corsa mod this car was made for.",
-  "f1-2007": "Its physics come from the Assetto Corsa mod these cars were made for, one set for every team.",
+const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
+  "amg-gt3": "amgGt3",
+  "bmw-m6-gt3": "modRelease",
+  lc26: "lc26",
+  lc25: "lc25",
+  "f12026-car": "f12026",
+  liana: "liana",
+  "mtr-496r": "modRelease",
+  "lc-lmdh": "lmdh",
+  "nissan-r33-jgtc": "modRelease",
+  "nissan-r32-jtcc": "modRelease",
+  "bmw-m1-procar": "modRelease",
+  "vw-scirocco-gtx": "modRelease",
+  "chaparral-2d": "modRelease",
+  "chaparral-2d-67": "modRelease",
+  "porsche-934-rsr": "modRelease",
+  "f1-2007": "modReleaseTeams",
 };
+
+/** The note on how far `model`'s physics have been checked, in the current language */
+export const physicsCheckNote = (model: VehicleModelId): string => t(`game.physicsCheck.${PHYSICS_CHECK_KEY[model]}`);
 
 /** Who made a car's 3D body (CREDITS.md has the full notes) */
 export interface CarCredit {
@@ -567,7 +574,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       author: "alekabul",
       url: "https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/",
       authorUrl: "https://www.overtake.gg/members/alekabul.294399/",
-      note: "The physics are alekabul's, used with his permission. The 3D model isn't his: it comes from a 2015 Assetto Corsa conversion that doesn't name its author.",
+      note: "The physics are alekabul's, used with his permission. The 3D model isn't his: it comes from a 2015 conversion that doesn't name its author.",
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/",
     },

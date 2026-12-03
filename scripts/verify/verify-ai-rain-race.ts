@@ -97,6 +97,12 @@ interface Run {
   t: number;
 }
 
+/**
+ * The race runs at the sessions' own time of day (midday since the 2 Dec 2026 playtest). Its 12 spins, offs and crashes
+ * there for 8 cars came from one knock on lap 4, not the heat: a car braking for a spun one left its line on the wet,
+ * and its line-tracking integral, filled while it was metres off, swung it wider each time until it hit the wall
+ * (F12026CarSim `planCurvature`). Before that fix seeds 2-20 ran 23 incidents at golden hour and 17 at midday.
+ */
 function race(untilS = Infinity): Run {
   const env = new TrackEnvironment(track, { ...DEFAULT_SESSION_CONDITIONS, weather: "dynamic", seed, weatherNodes: SHOWER, weatherDurationS: 900 });
   const field = new AiOpponentField(track, vehicleModelSpec(carKind).createSim(track, root), aiDriversFor(nCars), env, {

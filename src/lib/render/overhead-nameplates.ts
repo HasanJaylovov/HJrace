@@ -162,6 +162,44 @@ export const NAMEPLATE_MAX_DISTANCE_M = 180;
 /** Small NDC margin outside [-1, 1] so pills slide off screen edges instead of popping early */
 const SCREEN_NDC_MARGIN = 1.2;
 
+/**
+ * De-overlap (#21: names piled up on the grid and in packs). Nearest names keep their spot; a farther name that would
+ * cover one is lifted a row or two, and dropped when that is covered too. At most this many names show at once
+ */
+export const NAMEPLATE_MAX_SHOWN = 12;
+/** Rows a covered name may be lifted before it is dropped */
+export const NAMEPLATE_MAX_LIFTS = 2;
+/** A pill's height in CSS px (globals.css `.lc-nameplate`: 15 px chips, 3 px padding, 1 px border), with a gap */
+export const NAMEPLATE_ROW_PX = 25;
+/** How far the overlay draws a pill above its anchor (OverheadNameplates.tsx ANCHOR_LIFT_PX) */
+export const NAMEPLATE_ANCHOR_LIFT_PX = 6;
+/** Space kept between two pills side by side (CSS px) */
+const NAMEPLATE_SIDE_GAP_PX = 4;
+/**
+ * A name that kept its own spot last frame sorts as this much nearer, so two cars the same distance away don't swap
+ * which one is lifted every frame
+ */
+const NAMEPLATE_STICKY_M = 3;
+
+/**
+ * A pill's width in CSS px, estimated from its text (globals.css `.lc-nameplate`: monospace, 11 px name capped at
+ * 148 px, 9 px chips, 5 px gaps). Measuring the DOM every frame would force a layout; a few px out is fine here
+ */
+export function nameplateWidthPx(entry: Pick<OverheadNameplateEntry, "label" | "rank" | "fastestLap" | "ai" | "badges" | "podium">): number {
+  const NAME_CH = 7.6;
+  const CHIP_CH = 6.3;
+  let w = 16 + Math.min(148, entry.label.length * NAME_CH);
+  if (entry.rank !== null) w += 5 + (String(entry.rank).length + 1) * CHIP_CH + (entry.podium !== null ? 10 : 0);
+  if (entry.fastestLap) w += 5 + 3 * CHIP_CH + 12;
+  const chips = (entry.ai ? 1 : 0) + (entry.badges?.length ?? 0);
+  if (chips > 0) {
+    w += 5 + (chips - 1) * 3;
+    if (entry.ai) w += 2 * CHIP_CH + 10;
+    for (const b of entry.badges ?? []) w += b.length * CHIP_CH + 10;
+  }
+  return w;
+}
+
 export type PodiumTier = 1 | 2 | 3 | null;
 
 /** Minimal peer shape needed for overhead nameplate projection and ranking (compatible with InterpolatedPeerState) */
@@ -404,6 +442,55 @@ export function rankNameplatePeers(
 }
 
 /**
+ * Keeps names from covering each other, in place: nearest first, each farther name that would cover one already
+ * placed is lifted up to {@link NAMEPLATE_MAX_LIFTS} rows, else dropped; past {@link NAMEPLATE_MAX_SHOWN} names the rest
+ * are dropped. `keptLast`: the peers that held their own spot last frame (sorted a little nearer, against flicker);
+ * `keptNow` is filled with this frame's. `boxes` is scratch space (4 numbers a pill), reused across frames
+ */
+export function declutterNameplates(
+  entries: OverheadNameplateEntry[],
+  keptLast: ReadonlySet<string> | null = null,
+  keptNow: Set<string> | null = null,
+  boxes: number[] = [],
+): OverheadNameplateEntry[] {
+  keptNow?.clear();
+  if (entries.length === 0) return entries;
+  // Nearest first, then by peer id, so the order is the same every frame for the same cars
+  const sortM = (e: OverheadNameplateEntry) => e.distanceM - (keptLast?.has(e.peerId) ? NAMEPLATE_STICKY_M : 0);
+  entries.sort((a, b) => sortM(a) - sortM(b) || (a.peerId < b.peerId ? -1 : a.peerId > b.peerId ? 1 : 0));
+  boxes.length = 0;
+  let shown = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (shown >= NAMEPLATE_MAX_SHOWN) continue;
+    const half = nameplateWidthPx(e) / 2 + NAMEPLATE_SIDE_GAP_PX / 2;
+    const left = e.x - half;
+    const right = e.x + half;
+    let placed = -1;
+    for (let lift = 0; lift <= NAMEPLATE_MAX_LIFTS && placed < 0; lift++) {
+      const bottom = e.y - NAMEPLATE_ANCHOR_LIFT_PX - lift * NAMEPLATE_ROW_PX;
+      const top = bottom - NAMEPLATE_ROW_PX;
+      let clear = true;
+      for (let b = 0; b < boxes.length; b += 4) {
+        if (left < boxes[b + 1] && right > boxes[b] && top < boxes[b + 3] && bottom > boxes[b + 2]) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+      boxes.push(left, right, top, bottom);
+      placed = lift;
+    }
+    if (placed < 0) continue;
+    e.y -= placed * NAMEPLATE_ROW_PX;
+    if (placed === 0) keptNow?.add(e.peerId);
+    entries[shown++] = e;
+  }
+  entries.length = shown;
+  return entries;
+}
+
+/**
  * Stateful, allocation-lean per-frame projector reused inside the render loop.
  * Scratch vectors, ranking map, and output array are reused across frames.
  */
@@ -416,6 +503,9 @@ export class OverheadNameplateProjector {
   private readonly rankings = new Map<string, NameplatePeerRanking>();
   private readonly contenders: LapContender[] = [];
   private readonly entries: OverheadNameplateEntry[] = [];
+  private keptLast = new Set<string>();
+  private keptNow = new Set<string>();
+  private readonly boxes: number[] = [];
 
   /**
    * `views`: the screens of three (left, centre, right), each with its own camera and its part of the canvas (CSS px
@@ -523,6 +613,10 @@ export class OverheadNameplateProjector {
       this.entries.push(entry);
     }
 
+    declutterNameplates(this.entries, this.keptLast, this.keptNow, this.boxes);
+    const kept = this.keptLast;
+    this.keptLast = this.keptNow;
+    this.keptNow = kept;
     return this.entries;
   }
 }

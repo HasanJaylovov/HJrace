@@ -32,6 +32,7 @@
     "dawn": "Morgengrauen",
     "morning": "Morgen",
     "noon": "Mittag",
+    "midday": "Früher Nachmittag",
     "afternoon": "Nachmittag",
     "goldenHour": "Goldene Stunde",
     "dusk": "Abenddämmerung",
@@ -167,7 +168,16 @@
       "distanceVsLength": "Die gefahrene Strecke passt nicht zur Rundenlänge",
       "gainsTooFast": "Das Auto gewinnt schneller an Tempo, als es kann",
       "banned": "Dieser Fahrer darf nicht in die Online-Bestenlisten eintragen",
-      "impliedSpeed": "Die Positionen ergeben eine Geschwindigkeit über 420 km/h"
+      "impliedSpeed": "Die Positionen ergeben eine Geschwindigkeit über 420 km/h",
+      "nameTakenApp": "Dieser Name ist vergeben. Wenn es deiner von librecorsa.org ist, speichere dort deinen Fahrerschlüssel und lade ihn hier unter Rundenzeiten, oder melde dich mit dem Konto an, zu dem er gehört. Oder fahre unter einem anderen Namen",
+      "serverProblem": "Die Bestenliste hatte ein Problem. Versuche es gleich noch einmal",
+      "tooManyRequests": "Zu viele Anfragen, versuche es später noch einmal",
+      "originRefused": "Die Online-Bestenlisten nehmen keine Runden von dieser Kopie des Spiels an. Spiele auf librecorsa.org oder aktualisiere die App",
+      "notFaster": "Nicht schneller als deine beste Runde",
+      "refused": "Die Online-Bestenliste hat diese Runde abgelehnt",
+      "trialLimits": "Diese Runde hat die Streckenlimits verletzt",
+      "trialWall": "Diese Runde wurde wegen Mauerkontakt gestrichen",
+      "trialAutopilot": "Der Autopilot ist einen Teil dieser Runde gefahren"
     }
   },
   "badges": {
@@ -240,6 +250,25 @@
     "modBadge": "MOD",
     "mod": "Installierte Mods",
     "modDetail": "Aus einem Mod-Paket, das du installiert hast, auf einem der Fahrzeugmodelle des Spiels. LibreCorsa hat es nicht geprüft, und seine Runden bleiben außerhalb der Online-Bestenlisten."
+  },
+  "physicsCheck": {
+    "amgGt3": "Seine Physik wird mit der Telemetrie eines echten GT3 Evo abgeglichen.",
+    "lc26": "Seine Physik wird mit den Referenzdaten abgeglichen, aus denen sie entstanden ist.",
+    "lc25": "Seine Physik folgt dem Formel-1-Reglement der FIA für 2025 und wird mit Qualifying-Telemetrie aus 2025 abgeglichen.",
+    "f12026": "Seine Physik wird mit dem Bereich abgeglichen, in dem ein Formelwagen von 2026 liegen sollte.",
+    "lmdh": "Seine Physik folgt den veröffentlichten Grenzwerten des LMDh-Reglements, mit Schätzungen, wo die Daten eines Autos nicht öffentlich sind.",
+    "modRelease": "Seine Physik stammt aus der Originalveröffentlichung des Modders für dieses Auto.",
+    "modReleaseTeams": "Seine Physik stammt aus der Originalveröffentlichung des Modders für diese Autos, mit einem eigenen Satz für jedes Team.",
+    "liana": "Seine Physik stammt aus alekabuls ursprünglicher Physik-Veröffentlichung für dieses Auto und wird mit den eigenen Dunsfold-Runden dieser Veröffentlichung abgeglichen."
+  },
+  "circuitRegion": {
+    "africa": "Afrika",
+    "americas": "Amerika",
+    "asia": "Asien",
+    "europe": "Europa",
+    "middleEast": "Naher Osten",
+    "oceania": "Ozeanien",
+    "other": "Sonstige"
   },
   "carClass": {
     "f1": "Formel",
@@ -959,7 +988,13 @@
     "fixedTrial": "Fest für dieses Zeitfahren",
     "setupFixedWeekly": "Die Wochenchallenge fährt das eigene Setup des Autos. Übernimm dieses, sobald du sie verlässt",
     "setupFixedTrial": "Dieses Zeitfahren fährt das eigene Setup des Autos. Übernimm dieses, sobald du es verlässt",
-    "soundOnFirstInput": "Der Ton startet mit deinem ersten Tastendruck, Klick, Tippen oder Controller-Button."
+    "soundOnFirstInput": "Der Ton startet mit deinem ersten Tastendruck, Klick, Tippen oder Controller-Button.",
+    "fixedRace": "Fest für dieses Rennen",
+    "setupFixedRace": "Dieses Rennen fährt das eigene Setup des Autos. Übernimm dieses nach dem Rennen",
+    "trialEndedForFixedRace": "Zeitfahren beendet: Für das Mehrspieler-Rennen bekommt das Auto sein eigenes Setup und den Renn-Kraftstoff",
+    "saveAllSaved": "Gespeichert. Die Datei enthält deinen Fahrerschlüssel: Wer sie hat, kann in deinem Namen Zeiten eintragen.",
+    "saveAllBlocked": "Dieser Browser verhindert das Speichern der Datei",
+    "trialEndedForRace": "Zeitfahren beendet: Für den Mehrspielermodus sind dein eigenes Setup und dein Kraftstoff zurück am Auto"
   },
   "telemetryHud": {
     "menu": "Menü",
@@ -991,10 +1026,31 @@
     "firstLoadFailed": "Prüfe deine Internetverbindung und versuche es dann erneut.",
     "retry": "Erneut versuchen"
   },
+  "browserSupport": {
+    "title": "Dieser Browser kann LibreCorsa nicht ausführen",
+    "missing": "Ihm fehlt, was das Spiel zum Starten braucht:",
+    "webgl2": "WebGL 2, für die 3D-Grafik",
+    "wasm": "WebAssembly, das die Autos und Strecken entpackt",
+    "tryBrowser": "Ein aktuelles Chrome, Edge, Firefox oder Safari hat beides.",
+    "edgeWasm": "In Microsoft Edge schaltet „Sicherheit im Web verbessern“ WebAssembly auf unbekannten Websites ab: Füge librecorsa.org in den Datenschutzeinstellungen von Edge zu den Ausnahmen hinzu und lade die Seite dann neu.",
+    "reload": "Neu laden",
+    "worker": "Dieser Browser kann die Physik nicht im Hintergrund berechnen, daher läuft das Spiel womöglich langsamer.",
+    "audio": "Dieser Browser hat kein Web Audio, daher läuft das Spiel ohne Ton.",
+    "storage": "Dieser Browser lässt das Spiel nicht speichern, daher bleiben deine Einstellungen und Runden nur, bis du die Seite schließt.",
+    "gamepad": "Dieser Browser meldet keine Controller: Fahre mit Tastatur, Maus oder Touch.",
+    "xboxController": "Auf der Xbox kann Edge den Controller als Mauszeiger nutzen. Reagiert das Auto nicht darauf, stelle den Controller in Edge auf Spielsteuerung um.",
+    "xboxGraphics": "Grafik auf Mittel mit automatischer Qualität gestellt, weil Edge auf der Xbox weniger Speicher hat. Du kannst das in den Einstellungen ändern."
+  },
   "source": {
     "sourceOf": "Quelle von {title}",
     "source": "Quelle",
-    "reportIssue": "Problem melden"
+    "reportIssue": "Problem melden",
+    "noLicence": "Keine Lizenz angegeben",
+    "titleBy": "„<t>{title}</t>“ von <a>{author}</a>",
+    "modelBy": "Modell: „<t>{title}</t>“ von {author}",
+    "soundTitledBy": "Sound: {title} von <a>{author}</a>",
+    "soundBy": "Sound von <a>{author}</a>",
+    "usedWithPermission": "mit Erlaubnis verwendet"
   },
   "playError": {
     "title": "Der Simulator wurde gestoppt",

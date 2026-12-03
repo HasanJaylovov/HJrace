@@ -82,7 +82,8 @@
     "capturing": "Press a controller button. Esc cancels; it stops after {seconds} s",
     "hint": "Press a slot, then the button you want. Gear up and gear down together select neutral.",
     "buttonMap": "Button map",
-    "hideMap": "Hide map"
+    "hideMap": "Hide map",
+    "gearForNeutral": "{button} stays on its gear: gear up and gear down together already select neutral. Press another button, or Esc"
   },
   "freeLook": {
     "title": "Look around"
@@ -270,7 +271,9 @@
       "lmdh": "LMDh prototype",
       "groupA": "Group A touring",
       "group4": "Group 4 Procar"
-    }
+    },
+    "customRotationHint": "Type the exact number from your wheel's own software, so the wheel on screen turns with yours",
+    "rotationExact": "Degrees"
   },
   "pedals": {
     "title": "Pedals",
@@ -299,7 +302,13 @@
     "add": "Add",
     "capturing": "Press a button on any device. Esc cancels; it stops after {seconds} s",
     "moved": "Btn {button} moved from {action}",
-    "movedHat": "D-pad {dir} moved from {action}"
+    "movedHat": "D-pad {dir} moved from {action}",
+    "boundAxis": "Axis {axis} {value}",
+    "boundAxisAria": "{action}: axis {axis} at {value}. Change",
+    "unbindAxis": "Unbind axis {axis} at {value} from {action}",
+    "movedAxis": "Axis {axis} {value} moved from {action}",
+    "neutralPaddles": "Both gear paddles together already select it. Bind a button here only if your rim has one for neutral",
+    "paddleForNeutral": "That paddle stays on its gear: both paddles together already select neutral. Press another button, or Esc"
   },
   "bridge": {
     "takenOver": "Taken over",
@@ -313,7 +322,28 @@
     "bridge": "Bridge",
     "connected": "Connected",
     "driving": "Driving {device} through the bridge.",
-    "waiting": "Connected, waiting for the wheel."
+    "waiting": "Connected, waiting for the wheel.",
+    "busy": "Wheel busy",
+    "busyLine": "Another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab using {path}. Close it; the bridge tries again by itself.",
+    "opening": "Opening the wheel.",
+    "noWheel": "The bridge found no force feedback wheel. Check that it is switched on and plugged in.",
+    "refused": "The wheel refused the bridge's force. The bridge's log says why.",
+    "lost": "Lost the wheel: it was unplugged, or another program took it. The bridge tries again by itself.",
+    "telemetryOnly": "This bridge only relays telemetry, so the wheel gets no force from it. Start it on Windows without <cmd>{flag}</cmd>.",
+    "stopped": "The bridge stopped driving the wheel: {reason}",
+    "drivingApp": "Driving {device} through the desktop app.",
+    "appOff": "The desktop app runs the bridge itself, but it isn't answering. Close the app and open it again.",
+    "desktopApp": "Or use the <link>desktop app</link> for Windows: it runs the bridge itself, with no Node.js and no terminal.",
+    "stepsShow": "How to start the bridge",
+    "stepsHide": "Hide the steps",
+    "stepNode": "Install Node.js (the LTS version) from <link>nodejs.org</link>.",
+    "stepProject": "Download <link>the project as a ZIP</link> and unpack it.",
+    "stepTerminal": "Open a terminal in the unpacked folder, the one that holds package.json: right-click an empty spot in it and pick Open in Terminal.",
+    "stepRun": "Run these lines there and keep the window open while you drive:",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Command Prompt",
+    "shellUnix": "macOS and Linux"
   },
   "ffbBrowser": {
     "state": "No force feedback",

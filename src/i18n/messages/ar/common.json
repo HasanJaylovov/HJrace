@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "إغلاق"
+  },
+  "modderWork": {
+    "physics": "{title} (الفيزياء)",
+    "tyres": "{title} (الإطارات)",
+    "engineSound": "{title} (صوت المحرك)",
+    "sound": "{title} (الصوت)"
   }
 }

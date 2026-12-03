@@ -318,6 +318,10 @@ export interface LobbyState {
   session?: RoomSessionInfo;
   /** The AI drivers the host runs (a private room's, absent from older hosts: none) */
   ai?: RoomAiDriver[];
+  /** A scheduled race's split this lobby is (race-splits.ts: 1 is the race's first room; absent from older servers) */
+  split?: number;
+  /** How many cars a scheduled race's split seats (absent from older servers and from rooms) */
+  seats?: number;
 }
 
 /** One AI driver a private room's host runs, as its lobby lists it */
@@ -982,6 +986,10 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
   };
   if (roomKind !== undefined) out.roomKind = roomKind;
   if (session !== undefined) out.session = session;
+  const split = finite(l.split, 1, 99);
+  if (split !== null) out.split = Math.round(split);
+  const seats = finite(l.seats, 1, 64);
+  if (seats !== null) out.seats = Math.round(seats);
   // AI drivers are a private room's: their codes after the players', none the same as a player's
   const ai = roomKind === 'public' ? undefined : sanitizeRoomAi(l.ai);
   if (ai) {

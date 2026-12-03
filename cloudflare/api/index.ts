@@ -39,6 +39,7 @@
  */
 import { DEFAULT_RACE_SLOT_S, nextRaceSlot, RACE_SCHEDULE_VERSION, raceSlot } from "../../src/lib/net/race-schedule";
 import { racesFrom, type ScheduledRace } from "../../src/lib/net/race-rotation";
+import { MAX_RACE_SPLITS, PAIR_HEADER, raceObjectName, SPILL_HEADER, SPILL_STATUS } from "../../src/lib/net/race-splits";
 import { PROTOCOL_VERSION } from "../../src/lib/net/wire";
 import { publicPair } from "./race";
 import { challengeProblem } from "../../src/lib/net/weekly-challenge";
@@ -261,26 +262,80 @@ export const UPCOMING_RACES = 3;
 /**
  * The next scheduled races and who is waiting for the first: a read of its server, no socket. Each race with its
  * circuit, car and laps, as the server will run it (the first one's from its server once someone asked for it), and
- * the server's clock (`now`), so a device whose clock is off still counts down to the right moment
+ * the server's clock (`now`), so a device whose clock is off still counts down to the right moment. With splits open
+ * (race-splits.ts), `waiting` counts every split, `splits` has each one's count and `seats` what one seats
  */
-async function raceWaiting(
+export async function raceWaiting(
   races: DurableObjectNamespace,
   slotS: number,
   url: URL,
   nowMs: number,
-): Promise<{ now: number; startsMs: number; waiting: number; names: string[]; races: (ReturnType<typeof publicPair> & { index: number; startsMs: number })[] }> {
+): Promise<{
+  now: number;
+  startsMs: number;
+  waiting: number;
+  names: string[];
+  seats?: number;
+  splits: number[];
+  races: (ReturnType<typeof publicPair> & { index: number; startsMs: number })[];
+}> {
   const slot = nextRaceSlot(nowMs, slotS);
   const to = new URL(url.toString());
   to.search = "";
   to.searchParams.set("peek", "1");
-  const res = await races.get(races.idFromName(`race-${slotS}-${slot.index}`)).fetch(new Request(to));
-  const seen = (await res.json().catch(() => null)) as { waiting?: unknown; names?: unknown; race?: ScheduledRace } | null;
-  const waiting = typeof seen?.waiting === "number" ? seen.waiting : 0;
+  type Peek = { waiting?: unknown; names?: unknown; race?: ScheduledRace; seats?: unknown; spilled?: unknown } | null;
+  const peekSplit = async (split: number): Promise<Peek> => {
+    const res = await races.get(races.idFromName(raceObjectName(slotS, slot.index, split))).fetch(new Request(to));
+    return (await res.json().catch(() => null)) as Peek;
+  };
+  const seen = await peekSplit(1);
+  const countOf = (p: Peek) => (typeof p?.waiting === "number" ? p.waiting : 0);
+  const splits = [countOf(seen)];
+  // The splits a full one opened, in turn (a split that never spilled has none after it)
+  for (let last = seen; last?.spilled === true && splits.length < MAX_RACE_SPLITS; ) {
+    last = await peekSplit(splits.length + 1);
+    splits.push(countOf(last));
+  }
+  const waiting = splits.reduce((a, b) => a + b, 0);
   const names = Array.isArray(seen?.names) ? seen.names.filter((n): n is string => typeof n === "string") : [];
+  const seats = typeof seen?.seats === "number" ? seen.seats : undefined;
   const upcoming = racesFrom(slot.index, UPCOMING_RACES, slotS);
   // The next race's own server has the last word on its pair once it has one
   if (seen?.race && typeof seen.race === "object" && seen.race.index === slot.index) upcoming[0] = seen.race;
-  return { now: nowMs, startsMs: slot.startsMs, waiting, names, races: upcoming.map((r) => ({ index: r.index, startsMs: r.startsMs, ...publicPair(r) })) };
+  return {
+    now: nowMs,
+    startsMs: slot.startsMs,
+    waiting,
+    names,
+    ...(seats !== undefined ? { seats } : {}),
+    splits,
+    races: upcoming.map((r) => ({ index: r.index, startsMs: r.startsMs, ...publicPair(r) })),
+  };
+}
+
+/**
+ * A race socket into its split (race-splits.ts): Split 1 first; a full split (or a spilled one that doesn't know a car
+ * getting back into a race under way) answers SPILL_STATUS without taking it, and the next split is asked, with the
+ * race's pair as Split 1 has it. The last split is asked without `spill`, so a race full to the last refuses as ever
+ */
+export async function routeRaceSocket(races: DurableObjectNamespace, request: Request, slotS: number, index: number): Promise<Response> {
+  let pair: string | null = null;
+  for (let split = 1; ; split++) {
+    const to = new URL(request.url);
+    to.searchParams.set("slot", String(index));
+    to.searchParams.set("slotS", String(slotS));
+    // Set here only, never the caller's
+    to.searchParams.delete("split");
+    to.searchParams.delete("spill");
+    if (split > 1) to.searchParams.set("split", String(split));
+    if (split < MAX_RACE_SPLITS) to.searchParams.set("spill", "1");
+    const forward = new Request(to, request);
+    forward.headers.delete(PAIR_HEADER);
+    if (split > 1 && pair) forward.headers.set(PAIR_HEADER, pair);
+    const res = await races.get(races.idFromName(raceObjectName(slotS, index, split))).fetch(forward);
+    if (split >= MAX_RACE_SPLITS || res.status !== SPILL_STATUS || res.headers.get(SPILL_HEADER) !== "1") return res;
+    pair = res.headers.get(PAIR_HEADER) ?? pair;
+  }
 }
 
 /** Stand-ins for the checks (scripts/verify/verify-accounts.ts, verify-board-stats.ts): outbound fetch, clock, cache */
@@ -342,10 +397,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     if (slot.startsMs > nowMs + config.raceSlotS * 1000 + 60_000 || slot.startsMs < nowMs - 3 * 3_600_000) {
       return json({ ok: false, error: "No such race" }, 404, origin);
     }
-    const to = new URL(request.url);
-    to.searchParams.set("slot", String(slot.index));
-    to.searchParams.set("slotS", String(config.raceSlotS));
-    return env.RACES.get(env.RACES.idFromName(`race-${config.raceSlotS}-${slot.index}`)).fetch(new Request(to, request));
+    return routeRaceSocket(env.RACES, request, config.raceSlotS, slot.index);
   }
 
   // The open races' results (results.ts), on the lap boards' database
@@ -780,7 +832,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return notFound(origin);
       }
     }
-    const incident = /^\/api\/admin\/incidents\/(open-\d{10,16}-\d{1,9})\/(\d{1,6})$/.exec(path);
+    const incident = /^\/api\/admin\/incidents\/(open-\d{10,16}-\d{1,9}(?:-s\d{1,2})?)\/(\d{1,6})$/.exec(path);
     if (incident && (request.method === "GET" || request.method === "POST") && env.BOARD_DB) {
       try {
         const answer =

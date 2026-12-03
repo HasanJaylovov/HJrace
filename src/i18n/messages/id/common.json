@@ -139,5 +139,11 @@
   },
   "dialog": {
     "close": "Tutup"
+  },
+  "modderWork": {
+    "physics": "{title} (fisika)",
+    "tyres": "{title} (ban)",
+    "engineSound": "{title} (suara mesin)",
+    "sound": "{title} (suara)"
   }
 }

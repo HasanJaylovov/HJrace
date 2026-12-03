@@ -21,6 +21,7 @@ import {
   type TimeTrialEvent,
   type WeeklyChallenge,
 } from "@/lib/net/weekly-challenge";
+import { BoardKindNote } from "@/components/board/BoardKindNote";
 import { HallOfFame } from "@/components/board/HallOfFame";
 import { LapConditionBadges } from "@/components/board/LapConditionBadges";
 import { OnlineBoard, type BoardCarTag } from "@/components/board/OnlineBoard";
@@ -103,6 +104,7 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
         {switcher}
         <OnlineBoard
           title={tx("lapTimesTitle")}
+          description={<BoardKindNote kind="lapTimes" />}
           headingAs="h2"
           circuits={circuits}
           circuit={circuit}
@@ -119,6 +121,7 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
       <div className="flex flex-col gap-3">
         {switcher}
         <HallOfFame
+          description={<BoardKindNote kind="hallOfFame" />}
           circuitName={circuitName}
           carName={(v, eventId) => {
             const namedCar = eventId ? challengeById(eventId)?.car : undefined;
@@ -136,6 +139,7 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
       {switcher}
       <OnlineBoard
         title={tx("timeTrialsTitle")}
+        description={<BoardKindNote kind="timeTrials" />}
         headingAs="h2"
         circuits={circuits}
         circuit={activeEvent.trackId}

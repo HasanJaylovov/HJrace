@@ -14,6 +14,19 @@ import { uiZoomOf } from "@/components/ui/styles";
 
 const linkClass = "text-lc-chalk underline decoration-lc-keyline underline-offset-2 hover:decoration-lc-chalk";
 
+/**
+ * A name, title or address inside a translated line of the panel, kept as written and isolated from the words around
+ * it (a right-to-left page keeps its quotes and brackets in place): linked, or in the panel's bright text
+ */
+const link =
+  (href: string) =>
+  (chunks: React.ReactNode): React.ReactNode => (
+    <a href={href} target="_blank" rel="noreferrer" className={linkClass}>
+      <bdi>{chunks}</bdi>
+    </a>
+  );
+const chalk = (chunks: React.ReactNode): React.ReactNode => <bdi className="text-lc-chalk">{chunks}</bdi>;
+
 /** Space between the button and its panel, and between the panel and the window's edge */
 const GAP = 8;
 const MARGIN = 12;
@@ -159,60 +172,32 @@ export const SourceChip: React.FC<{
             >
               <SupportButton support={source.support} maker={source.author} className="mb-1 max-w-full self-start" />
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                &ldquo;
-                <a href={source.url} target="_blank" rel="noreferrer" className={linkClass}>
-                  {source.title}
-                </a>
-                &rdquo; by{" "}
-                {source.authorUrl ? (
-                  <a href={source.authorUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                    {source.author}
-                  </a>
-                ) : (
-                  <span className="text-lc-chalk">{source.author}</span>
-                )}
+                {tx.rich("titleBy", {
+                  title: source.title,
+                  author: source.author,
+                  t: source.url ? link(source.url) : chalk,
+                  a: source.authorUrl ? link(source.authorUrl) : chalk,
+                })}
               </span>
-              <span>
-                {source.licenseUrl ? (
-                  <a href={source.licenseUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                    {source.license}
-                  </a>
-                ) : (
-                  source.license
-                )}
-              </span>
+              <span>{source.licenseUrl ? link(source.licenseUrl)(source.license) : source.license ? <bdi>{source.license}</bdi> : tx("noLicence")}</span>
               {source.model ? (
                 <span className="min-w-0 text-lc-slate [overflow-wrap:anywhere]">
-                  Model: &ldquo;
-                  <a href={source.model.url} target="_blank" rel="noreferrer" className={linkClass}>
-                    {source.model.title}
-                  </a>
-                  &rdquo; by {source.model.author} ·{" "}
-                  {source.model.licenseUrl ? (
-                    <a href={source.model.licenseUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                      {source.model.license}
-                    </a>
-                  ) : (
-                    source.model.license
-                  )}
+                  {tx.rich("modelBy", { title: source.model.title, author: source.model.author, t: link(source.model.url) })}
+                  {" · "}
+                  {source.model.licenseUrl ? link(source.model.licenseUrl)(source.model.license) : <bdi>{source.model.license}</bdi>}
                 </span>
               ) : null}
               {source.sound ? (
                 <>
                   <span className="min-w-0 text-lc-slate [overflow-wrap:anywhere]">
-                    Sound: {source.sound.title ? `${source.sound.title} by ` : "by "}
-                    <span className="text-lc-chalk">{source.sound.author}</span>
+                    {source.sound.title
+                      ? tx.rich("soundTitledBy", { title: source.sound.title, author: source.sound.author, a: chalk })
+                      : tx.rich("soundBy", { author: source.sound.author, a: chalk })}
                     {!(storeBuild && supportOf(source.sound.author)?.url === source.sound.url) ? (
-                      <>
-                        {" "}
-                        (
-                        <a href={source.sound.url} target="_blank" rel="noreferrer" className={linkClass}>
-                          {source.sound.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-                        </a>
-                        )
-                      </>
+                      <> ({link(source.sound.url)(source.sound.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))})</>
                     ) : null}
-                    {" · "}used with permission
+                    {" · "}
+                    {tx("usedWithPermission")}
                   </span>
                   <SupportButton
                     support={supportOf(source.sound.author)}

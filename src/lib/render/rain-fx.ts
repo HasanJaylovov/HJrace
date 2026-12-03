@@ -434,6 +434,14 @@ export interface WindscreenWetState {
   wiperRestS?: number;
 }
 
+/** A dry windscreen, the wipers parked and off: the start of a session whose weather starts over (drive-session.ts) */
+export function dryWindscreen(state: WindscreenWetState): void {
+  state.dropletDensity = 0;
+  state.wiperPhase = 0;
+  state.wiperMode = "off";
+  state.wiperRestS = 0;
+}
+
 /** Wiper strokes per second (out and back) on the slow and fast settings; intermittent strokes at the slow speed */
 const WIPER_SLOW_HZ = 0.8;
 const WIPER_FAST_HZ = 1.3;

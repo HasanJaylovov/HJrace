@@ -41,12 +41,13 @@ import {
   parseBoardFilterPrefs,
   saveBoardFilterPrefs,
 } from '../../src/lib/net/board-client';
-import { VEHICLE_MODEL_IDS } from '../../src/types/f1';
+import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
-import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
+import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, LAP_REFUSED, lapRefusal, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
+import { pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
 import { challengePlaceLabel, challengeTarget } from '../../src/lib/net/challenge-target';
 import { BANNED, boardDeps, driverNameKey, isBanned, listLaps, lookupDriver, OLDER_PHYSICS, renameDriver, sha256Hex, submitLap, type BoardDeps } from '../../cloudflare/api/board';
@@ -58,12 +59,12 @@ import type { D1Database, D1PreparedStatement, Env } from '../../cloudflare/api/
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
 import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
-import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_TIME_OF_DAY, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
+import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_MIDDAY_FROM_MS, weekTimeOfDayAt, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
 import { challengeOf } from '../../src/lib/net/board-queue';
 import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
 import { DEFAULT_SESSION_CONDITIONS, TIME_OF_DAY_HOURS, WeatherState } from '../../src/lib/sim/weather';
-import { targetAfterUpload, trialLapMiss, trialUploadOf } from '../../src/lib/net/challenge-upload';
+import { targetAfterUpload, trialLapMiss, trialUploadOf, TRIAL_BOARD_OFF, TRIAL_LAP_AUTOPILOT, TRIAL_LAP_LIMITS, TRIAL_LAP_WALL, trialLapSkipped, trialOfLap } from '../../src/lib/net/challenge-upload';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
 import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
@@ -190,9 +191,10 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
   );
   const v1 = PHYSICS_VERSIONS[0];
   check(
-    'versions: Physics V1 is revision 7, the LC26\'s 527; V2 LC26 is 538',
-    v1.physics === 7 && boardPhysicsVersion(v1.physics, 'lc26') === 527 && boardPhysicsVersion(v1.physics, 'amg-gt3') === 7 && PHYSICS_VERSION === 8 && shipped === 538,
-    `p${boardPhysicsVersion(v1.physics, 'lc26')} / p${shipped}`
+    'versions: Physics V1 is revision 7, the LC26\'s 527; V2 is 8, the LC26\'s 538; V3 LC26 is 539',
+    v1.physics === 7 && boardPhysicsVersion(v1.physics, 'lc26') === 527 && boardPhysicsVersion(v1.physics, 'amg-gt3') === 7 &&
+      boardPhysicsVersion(8, 'lc26') === 538 && boardPhysicsVersion(8, 'amg-gt3') === 8 && PHYSICS_VERSION === 9 && shipped === 539,
+    `p${boardPhysicsVersion(v1.physics, 'lc26')} / p${boardPhysicsVersion(8, 'lc26')} / p${shipped}`
   );
   const classicV1 = (() => {
     g.window = { location: { search: '' } };
@@ -203,29 +205,37 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
     return out;
   })();
   check('versions: the LC26 on its older engine reads its V1 laps on revision 7', classicV1 === 7, `p${classicV1}`);
-  check('versions: named "Physics V2 (New)" and "Physics V1"', physicsVersionLabel(PHYSICS_VERSION) === 'Physics V2 (New)' && physicsVersionLabel(7) === 'Physics V1' && physicsVersionLabel(PHYSICS_VERSION, { short: true }) === 'Physics V2');
+  check(
+    'versions: named "Physics V3 (New)", "Physics V2" and "Physics V1"',
+    physicsVersionLabel(PHYSICS_VERSION) === 'Physics V3 (New)' && physicsVersionLabel(8) === 'Physics V2' && physicsVersionLabel(7) === 'Physics V1' &&
+      physicsVersionLabel(PHYSICS_VERSION, { short: true }) === 'Physics V3'
+  );
   check(
     'versions: a lap\'s revision finds its board, on either LC26 engine',
     boardChoiceOfLap(TRACK, 'lc26', 527) === '7' && boardChoiceOfLap(TRACK, 'lc26', 7) === '7' && boardChoiceOfLap(TRACK, 'lc26', 538) === '8' && boardChoiceOfLap(TRACK, 'amg-gt3', 8) === '8' &&
-      boardChoiceOfLap(TRACK, 'amg-gt3', 527) === null && boardChoiceOfLap(TRACK, 'amg-gt3', 6) === null
+      boardChoiceOfLap(TRACK, 'lc26', 539) === '9' && boardChoiceOfLap(TRACK, 'lc26', 9) === '9' && boardChoiceOfLap(TRACK, 'amg-gt3', 9) === '9' &&
+      boardChoiceOfLap(TRACK, 'amg-gt3', 527) === null && boardChoiceOfLap(TRACK, 'amg-gt3', 539) === null && boardChoiceOfLap(TRACK, 'amg-gt3', 6) === null
   );
   check(
-    'versions: only the version driven now takes laps, the LC26\'s on either engine (prior LC26 offset 528 rejected)',
-    isCurrentLapPhysics('lc26', 538, TRACK) && isCurrentLapPhysics('lc26', 8, TRACK) && isCurrentLapPhysics('liana', 8, TRACK) &&
-      !isCurrentLapPhysics('lc26', 528, TRACK) && !isCurrentLapPhysics('lc26', 527, TRACK) && !isCurrentLapPhysics('liana', 7, TRACK) && !isCurrentLapPhysics('liana', 538, TRACK)
+    'versions: only the version driven now takes laps, the LC26\'s on either engine (V2\'s 538 and 8, its prior LC26 offset 528 rejected)',
+    isCurrentLapPhysics('lc26', 539, TRACK) && isCurrentLapPhysics('lc26', 9, TRACK) && isCurrentLapPhysics('liana', 9, TRACK) &&
+      !isCurrentLapPhysics('lc26', 538, TRACK) && !isCurrentLapPhysics('lc26', 8, TRACK) && !isCurrentLapPhysics('liana', 8, TRACK) &&
+      !isCurrentLapPhysics('lc26', 528, TRACK) && !isCurrentLapPhysics('lc26', 527, TRACK) && !isCurrentLapPhysics('liana', 7, TRACK) && !isCurrentLapPhysics('liana', 539, TRACK)
   );
   check(
     'versions: a version and the LC26\'s offset stay under a circuit\'s step',
     PHYSICS_VERSIONS.every((v) => v.physics + v.lc26Offset < CIRCUIT_REVISION_STEP)
   );
-  // The LC-LMDH's boards started again for its rework on the 963 reference: its laps go up on its own offset, and the
-  // ones from before (revision 8) are off every board the picker names, as the LC26's 528 went
+  // The LC-LMDH's boards started again for its rework on the 963 reference: its laps go up on its own offset (V2's 18,
+  // V3's 19), and the ones from before (revision 8) are off every board the picker names, as the LC26's 528 went
   check(
     'versions: the LC-LMDH ranks on its own offset, its laps from before its rework off the boards',
-    newest.lmdhOffset === 10 && carPhysicsVersion('lc-lmdh') === PHYSICS_VERSION + 10 && lapPhysicsVersion('lc-lmdh', TRACK) === 18 &&
-      isCurrentLapPhysics('lc-lmdh', 18, TRACK) && !isCurrentLapPhysics('lc-lmdh', 8, TRACK) && !isCurrentLapPhysics('amg-gt3', 18, TRACK) &&
-      boardChoiceOfLap(TRACK, 'lc-lmdh', 18) === '8' && boardChoiceOfLap(TRACK, 'lc-lmdh', 8) === null && boardChoiceOfLap(TRACK, 'lc-lmdh', 7) === '7' &&
-      boardPhysicsVersion(v1.physics, 'lc-lmdh') === 7 && boardChoiceOfLap(TRACK, 'amg-gt3', 18) === null,
+    newest.lmdhOffset === 10 && carPhysicsVersion('lc-lmdh') === PHYSICS_VERSION + 10 && lapPhysicsVersion('lc-lmdh', TRACK) === 19 &&
+      isCurrentLapPhysics('lc-lmdh', 19, TRACK) && !isCurrentLapPhysics('lc-lmdh', 18, TRACK) && !isCurrentLapPhysics('lc-lmdh', 9, TRACK) &&
+      !isCurrentLapPhysics('lc-lmdh', 8, TRACK) && !isCurrentLapPhysics('amg-gt3', 19, TRACK) &&
+      boardChoiceOfLap(TRACK, 'lc-lmdh', 19) === '9' && boardChoiceOfLap(TRACK, 'lc-lmdh', 18) === '8' && boardChoiceOfLap(TRACK, 'lc-lmdh', 9) === null &&
+      boardChoiceOfLap(TRACK, 'lc-lmdh', 8) === null && boardChoiceOfLap(TRACK, 'lc-lmdh', 7) === '7' &&
+      boardPhysicsVersion(v1.physics, 'lc-lmdh') === 7 && boardChoiceOfLap(TRACK, 'amg-gt3', 19) === null,
     `p${lapPhysicsVersion('lc-lmdh', TRACK)}`
   );
   check(
@@ -237,11 +247,12 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
   );
   const plain = boardChoices(TRACK);
   check(
-    'versions: a circuit that never started again has one board per version, the two the picker shows',
-    plain.map((c) => `${c.id}:${c.base}:${c.label}`).join() === '8:8:Physics V2 (New),7:7:Physics V1' && plain[0].current && !plain[1].current
+    'versions: a circuit that never started again has one board per version, the three the picker shows',
+    plain.map((c) => `${c.id}:${c.base}:${c.label}`).join() === '9:9:Physics V3 (New),8:8:Physics V2,7:7:Physics V1' &&
+      plain[0].current && !plain[1].current && !plain[2].current
   );
 
-  // A circuit's own restart (src/lib/circuit-board-resets.ts): every circuit is at 0 for the Physics V2 reset, so one is
+  // A circuit's own restart (src/lib/circuit-board-resets.ts): every circuit is at 0 for the Physics V3 reset, so one is
   // put in for these checks and taken out again
   check(
     'circuits: none started again before Physics V2, each restart well formed',
@@ -251,40 +262,42 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
   try {
     check(
       'circuits: a restart folds into every car\'s revision there, the LC26\'s offset kept',
-      circuitRevision(TRACK) === 1 && lapPhysicsVersion('amg-gt3', TRACK) === 1008 && lapPhysicsVersion('lc26', TRACK) === 1538 && currentBoardBase(TRACK) === 1008,
+      circuitRevision(TRACK) === 1 && lapPhysicsVersion('amg-gt3', TRACK) === 1009 && lapPhysicsVersion('lc26', TRACK) === 1539 && currentBoardBase(TRACK) === 1009,
       `p${lapPhysicsVersion('amg-gt3', TRACK)} / p${lapPhysicsVersion('lc26', TRACK)}`
     );
-    check('circuits: on the LC26\'s older engine too', older.restarted === 1008 && fresh.restarted === 1538, `p${older.restarted} / p${fresh.restarted}`);
-    check('circuits: the other circuits keep their boards', lapPhysicsVersion('amg-gt3', 'spielberg') === 8 && lapPhysicsVersion('lc26', 'spielberg') === 538 && circuitRevision('spielberg') === 0);
+    check('circuits: on the LC26\'s older engine too', older.restarted === 1009 && fresh.restarted === 1539, `p${older.restarted} / p${fresh.restarted}`);
+    check('circuits: the other circuits keep their boards', lapPhysicsVersion('amg-gt3', 'spielberg') === 9 && lapPhysicsVersion('lc26', 'spielberg') === 539 && circuitRevision('spielberg') === 0);
     const choices = boardChoices(TRACK);
     check(
       'circuits: the board from before the restart stays in the picker, under its version',
-      choices.map((c) => `${c.id}:${c.base}:${c.label}`).join() === '8:1008:Physics V2 (New),8-0:8:Physics V2 · Old kerbs,7:7:Physics V1',
+      choices.map((c) => `${c.id}:${c.base}:${c.label}`).join() === '9:1009:Physics V3 (New),9-0:9:Physics V3 · Old kerbs,8:8:Physics V2,7:7:Physics V1',
       choices.map((c) => c.id).join()
     );
     check(
       'circuits: a pick is found again on each circuit, or falls back to its version',
-      boardChoiceOf(TRACK, '8-0').base === 8 && boardChoiceOf('spielberg', '8-0').id === '8' && boardChoiceOf(TRACK, null).current && boardChoiceOf(TRACK, 'junk').id === '8'
+      boardChoiceOf(TRACK, '9-0').base === 9 && boardChoiceOf('spielberg', '9-0').id === '9' && boardChoiceOf(TRACK, null).current && boardChoiceOf(TRACK, 'junk').id === '9' &&
+        boardChoiceOf(TRACK, '8').base === 8
     );
     check(
       'circuits: a lap finds its board, before and after the restart',
-      revisionOnBoard(8, 'lc26') === 538 && revisionOnBoard(1008, 'lc26') === 1538 && boardChoiceOfLap(TRACK, 'lc26', 538) === '8-0' && boardChoiceOfLap(TRACK, 'lc26', 1538) === '8' &&
-        boardChoiceOfLap(TRACK, 'amg-gt3', 1008) === '8' && boardChoiceOfLap(TRACK, 'amg-gt3', 7) === '7' && boardChoiceOfLap(TRACK, 'amg-gt3', 1007) === null
+      revisionOnBoard(9, 'lc26') === 539 && revisionOnBoard(1009, 'lc26') === 1539 && boardChoiceOfLap(TRACK, 'lc26', 539) === '9-0' && boardChoiceOfLap(TRACK, 'lc26', 1539) === '9' &&
+        boardChoiceOfLap(TRACK, 'amg-gt3', 1009) === '9' && boardChoiceOfLap(TRACK, 'amg-gt3', 8) === '8' && boardChoiceOfLap(TRACK, 'amg-gt3', 7) === '7' &&
+        boardChoiceOfLap(TRACK, 'amg-gt3', 1008) === null && boardChoiceOfLap(TRACK, 'amg-gt3', 1007) === null
     );
     check(
       'circuits: only the restarted board takes laps there',
-      isCurrentLapPhysics('lc26', 1538, TRACK) && isCurrentLapPhysics('lc26', 1008, TRACK) && !isCurrentLapPhysics('lc26', 538, TRACK) && !isCurrentLapPhysics('amg-gt3', 8, TRACK) &&
-        isCurrentLapPhysics('amg-gt3', 8, 'spielberg') && parseLapConditions({ ...real.conditions, physicsVersion: 1538 }) !== null
+      isCurrentLapPhysics('lc26', 1539, TRACK) && isCurrentLapPhysics('lc26', 1009, TRACK) && !isCurrentLapPhysics('lc26', 539, TRACK) && !isCurrentLapPhysics('amg-gt3', 9, TRACK) &&
+        isCurrentLapPhysics('amg-gt3', 9, 'spielberg') && parseLapConditions({ ...real.conditions, physicsVersion: 1539 }) !== null
     );
     const recorder = new LapRecorder({ trackLengthM: 1000, turns: [], trackId: TRACK, vehicle: 'amg-gt3', driverName: 'Rec', driverCode: 'REC' });
     const recorded = () => (recorder as unknown as { physicsVersion: number }).physicsVersion;
     const gt3 = recorded();
     recorder.setContext({ vehicle: 'lc26' });
-    check('circuits: the lap recorder ranks laps on the restarted board, for a car set later too', gt3 === 1008 && recorded() === 1538, `p${gt3} / p${recorded()}`);
+    check('circuits: the lap recorder ranks laps on the restarted board, for a car set later too', gt3 === 1009 && recorded() === 1539, `p${gt3} / p${recorded()}`);
     const now = lapConditionsNow({ assists: 'pro', compound: 'soft', lineWaterMm: 0, realism: 'full', vehicle: 'lc26', trackId: TRACK });
     check(
       'circuits: the personal best and the online board are kept per restart',
-      lapBoardClass(now) === 'p1538-pro-full-dry' && boardKeyOf({ trackId: TRACK, vehicle: 'lc26', conditions: now }) === `${TRACK}|lc26|p1538-pro-full-dry`
+      lapBoardClass(now) === 'p1539-pro-full-dry' && boardKeyOf({ trackId: TRACK, vehicle: 'lc26', conditions: now }) === `${TRACK}|lc26|p1539-pro-full-dry`
     );
   } finally {
     delete RESETS[TRACK];
@@ -734,13 +747,26 @@ async function main(): Promise<void> {
       const g = globalThis as { localStorage?: unknown };
       const store = new Map<string, string>();
       g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-      saveChallengeBest(week.id, 91_000);
-      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 104_500);
-      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 106_000); // slower ignored
-      const wBest = loadChallengeBest(week.id);
-      const mBest = loadChallengeBest(MIDDLE_GEAR_CHALLENGE_ID);
-      delete g.localStorage;
+      saveChallengeBest(week.id, 9, 91_000);
+      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9, 104_500);
+      saveChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9, 106_000); // slower ignored
+      const wBest = loadChallengeBest(week.id, 9);
+      const mBest = loadChallengeBest(MIDDLE_GEAR_CHALLENGE_ID, 9);
       check('middle-gear: challenge bests remember both active trials independently', wBest === 91_000 && mBest === 104_500, `${wBest} / ${mBest}`);
+      // The week's boards started again (a physics version, revision 8 to 9): the best from the board before holds back
+      // no lap on the new one, and neither does one kept without its revision (from before bests were kept with it)
+      saveChallengeBest(week.id, 8, 80_000);
+      const onWeek = [loadChallengeBest(week.id, 8), loadChallengeBest(week.id, 9), loadChallengeBest(week.id, 1009), loadChallengeBest(week.id, undefined)];
+      store.set('lc.challengeBest', JSON.stringify({ id: week.id, lapTimeMs: 80_000 }));
+      const unkeptSingle = loadChallengeBest(week.id, 9);
+      store.set('lc.challengeBest', JSON.stringify({ byId: { [week.id]: 80_000 } }));
+      const unkeptById = loadChallengeBest(week.id, 9);
+      delete g.localStorage;
+      check(
+        'a board started again: the challenge best from the one before, or kept without its revision, holds back no lap',
+        onWeek.join() === '80000,91000,,' && unkeptSingle === null && unkeptById === null,
+        `week ${onWeek.join(' / ')}, unkept ${unkeptSingle} / ${unkeptById}`
+      );
     }
     // Permanent trial P1 HUD place label
     check(
@@ -807,14 +833,14 @@ async function main(): Promise<void> {
         newBoard.physics.join()
       );
       const all = (await read('&vehicle=all')).body;
-      const allOld = (await read('&vehicle=all&version=8')).body;
+      const allOld = (await read('&vehicle=all&version=9')).body;
       check(
-        'circuit restart: every car\'s board is the restarted one, and version=8 the one before it',
+        'circuit restart: every car\'s board is the restarted one, and version=9 the one before it',
         all.laps.map((r) => r.name).join() === 'After Fix' && all.current?.lc26 === NEW && allOld.laps.map((r) => r.name).join() === 'Before Fix' && allOld.current?.lc26 === CURRENT
       );
-      const asked = await Promise.all(['1008', '7', '1007', '2008'].map(async (v) => (await read(`&vehicle=all&version=${v}`)).status));
-      check('circuit restart: a board the circuit never had is refused', asked.join() === '200,200,400,400', asked.join());
-      const elsewhere = (await listLaps(own, new URL('https://librecorsa.test/api/laps?track=spielberg&vehicle=all&version=1008'))).status;
+      const asked = await Promise.all(['1009', '8', '7', '1008', '1007', '2009'].map(async (v) => (await read(`&vehicle=all&version=${v}`)).status));
+      check('circuit restart: a board the circuit never had is refused', asked.join() === '200,200,200,400,400,400', asked.join());
+      const elsewhere = (await listLaps(own, new URL('https://librecorsa.test/api/laps?track=spielberg&vehicle=all&version=1009'))).status;
       check('circuit restart: and another circuit has no restarted board', elsewhere === 400);
     } finally {
       delete RESETS[TRACK];
@@ -1332,7 +1358,7 @@ async function main(): Promise<void> {
     const rec = lap as LapRecording;
     const unknown = checkLap({ ...rec, trackId: 'made_up_circuit' });
     const marked = checkLap({ ...rec, mod: true });
-    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
+    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, LAP_REFUSED, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
     const missing = sent.filter((s) => !Object.hasOwn(BOARD_SENTENCES, s));
     check('board words: the game\'s and the Worker\'s lap answers each have a message', missing.length === 0, missing.join(' | '));
     // A recording whose samples don't agree: every reason the game gives before uploading (lap-plausibility.ts, read from
@@ -1346,7 +1372,7 @@ async function main(): Promise<void> {
       plausibility.length >= 5 && untranslated.length === 0,
       `${plausibility.length} reasons; ${untranslated.join(' | ')}`,
     );
-    const sources = ['src/lib/net/leaderboard.ts', 'cloudflare/api/board.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
+    const sources = ['src/lib/net/leaderboard.ts', 'src/lib/net/challenge-upload.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
       .map((f) => readFileSync(join(process.cwd(), f), 'utf8'))
       .join('\n');
     const stale = Object.keys(BOARD_SENTENCES).filter((s) => !sources.includes(s));
@@ -1358,6 +1384,21 @@ async function main(): Promise<void> {
         boardWords('Missing driver key. Reload the game and try again') === '[game.account.server.missingKey]' &&
         boardWords('Body is not valid JSON') === 'Body is not valid JSON' &&
         boardWords(null) === null,
+    );
+    // #9: a German lap card said "The lap board had a problem, try again in a moment". Every answer the Worker gives on
+    // the boards' routes has a message, and any refusal the game has no words for reaches the card as its own sentence
+    const workerSource = readFileSync(join(process.cwd(), 'cloudflare/api/index.ts'), 'utf8');
+    const boardRoutes = ['The lap board had a problem. Try again in a moment', 'The lap boards are off', 'Too many requests, try again later', 'Too many requests', 'Origin not allowed', 'Not faster than your best lap'];
+    const warn = console.warn;
+    console.warn = () => {};
+    const refusals = [lapRefusal('Invalid setup', 400), lapRefusal('Lap time does not match the samples', 400), lapRefusal(null, 502), lapRefusal('The lap board had a problem. Try again in a moment', 500), lapRefusal('Missing driver key. Reload the game and try again', 401)];
+    console.warn = warn;
+    check(
+      'board words: the Worker\'s answers on the boards\' routes each have a message; an unknown refusal becomes one the card can say',
+      boardRoutes.every((s) => Object.hasOwn(BOARD_SENTENCES, s) && (workerSource.includes(s) || s === 'Not faster than your best lap')) &&
+        refusals[0] === LAP_REFUSED && refusals[1] === LAP_REFUSED && refusals[2] === LAP_REFUSED &&
+        refusals[3] === 'The lap board had a problem. Try again in a moment' && refusals[4] === 'Missing driver key. Reload the game and try again',
+      JSON.stringify(refusals)
     );
     // The board picker's names go through the game's words too (they were built in English in code once)
     check(
@@ -1389,7 +1430,8 @@ async function main(): Promise<void> {
     const rMg = timeTrialRulesFor(MIDDLE_GEAR_CHALLENGE, 'night');
     /** A session's sky at a time of day, its clock where that time puts it (or `clockH`) */
     const sky = (timeOfDay: keyof typeof TIME_OF_DAY_HOURS, timeScale = 0, clockH = TIME_OF_DAY_HOURS[timeOfDay]) => ({ conditions: { timeOfDay, timeScale }, clockH });
-    const weekSky = sky(WEEKLY_TIME_OF_DAY);
+    const WEEK_TIME = 'midday' as const;
+    const weekSky = sky(WEEK_TIME);
     check(
       'fixed setup: W49 runs the player\'s setup, W50 the car\'s own with its aero package and time of day, Middle Gear its chassis and tyres only',
       !r49.fixedSetup && !r49.fixedAero && r49.timeOfDay === undefined && r50.fixedSetup === true && r50.fixedAero === true &&
@@ -1398,15 +1440,30 @@ async function main(): Promise<void> {
       JSON.stringify({ r49, r50, rMg })
     );
     check(
-      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at golden hour (the settings default when written)',
-      r50.timeOfDay === WEEKLY_TIME_OF_DAY && WEEKLY_TIME_OF_DAY === 'golden_hour' && WEEKLY_TIME_OF_DAY === DEFAULT_SESSION_CONDITIONS.timeOfDay &&
-        r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined) === 'golden_hour' && weeklyTimeOfDay('dusk') === 'dusk',
-      JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay })
+      'time of day: a fixed-setup week is driven at the circuit\'s own time, else at the week\'s: midday (14:00) from W50, written by date, not read from the settings default',
+      r50.timeOfDay === WEEK_TIME && w50.timeOfDay === WEEK_TIME && w49.timeOfDay === undefined && WEEKLY_MIDDAY_FROM_MS === WEEKLY_FIXED_SETUP_FROM_MS &&
+        weekTimeOfDayAt(WEEKLY_MIDDAY_FROM_MS) === 'midday' && weekTimeOfDayAt(WEEKLY_MIDDAY_FROM_MS - 1) === 'golden_hour' &&
+        r50Night.timeOfDay === 'night' && weeklyTimeOfDay(undefined, 'midday') === 'midday' && weeklyTimeOfDay('dusk', 'midday') === 'dusk',
+      JSON.stringify({ r50: r50.timeOfDay, r50Night: r50Night.timeOfDay, w49: w49.timeOfDay })
     );
+    {
+      // No week's board mixes two times of day: before W50 no week has a time (any lap's sky, as since W46), and every
+      // week from W50 has one time for the whole week, which a lap must hold to say it ran the fixed setup
+      const weeks = challengesSoFar(WEEKLY_FIXED_SETUP_FROM_MS + 400 * DAY, 200);
+      const before = weeks.filter((c) => c.startsMs < WEEKLY_FIXED_SETUP_FROM_MS);
+      const after = weeks.filter((c) => c.startsMs >= WEEKLY_FIXED_SETUP_FROM_MS);
+      const atMidday = after.every((c) => c.timeOfDay === 'midday' && challengeAt(c.startsMs).timeOfDay === challengeAt(c.endsMs - 1).timeOfDay);
+      const goldenLap = runsFixedSetup(r50, sky('golden_hour'));
+      check(
+        'time of day: W46-W49 keep no time of their own, every week from W50 is midday for the whole week, and a golden-hour lap of W50 is not a fixed-setup lap',
+        before.length === 4 && before.every((c) => c.timeOfDay === undefined && !c.fixedSetup) && after.length > 50 && atMidday && !goldenLap && runsFixedSetup(r50, sky('midday')),
+        `${before.map((c) => c.id).join(',')} | ${after.length} weeks from W50`
+      );
+    }
     check(
       'time of day: a W50 lap is fixed only at the week\'s time with the clock stood still; W49 and Middle Gear never ask',
-      weekTimeHeld(r50, weekSky) && !weekTimeHeld(r50, sky('noon')) && !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 1)) &&
-        !weekTimeHeld(r50, sky(WEEKLY_TIME_OF_DAY, 0, TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY] + 0.01)) &&
+      weekTimeHeld(r50, weekSky) && !weekTimeHeld(r50, sky('noon')) && !weekTimeHeld(r50, sky(WEEK_TIME, 1)) &&
+        !weekTimeHeld(r50, sky(WEEK_TIME, 0, TIME_OF_DAY_HOURS[WEEK_TIME] + 0.01)) &&
         !runsFixedSetup(r50, sky('noon')) && !runsFixedSetup(r50Night, weekSky) && runsFixedSetup(r50Night, sky('night')) &&
         weekTimeHeld(r49, sky('noon', 60)) && weekTimeHeld(rMg, sky('dusk', 5)) && weekTimeHeld(null, sky('noon', 60))
     );
@@ -1414,7 +1471,7 @@ async function main(): Promise<void> {
       // The sky itself: the week's time put on stands still however long the trial runs; a moving clock is caught
       const wx = new WeatherState(5000, timeTrialConditions({ ...DEFAULT_SESSION_CONDITIONS, timeOfDay: 'noon', timeScale: 60, weather: 'heavy_rain' }, r50));
       for (let i = 0; i < 600; i++) wx.step(1);
-      const still = weekTimeHeld(r50, wx) && wx.conditions.weather === 'clear' && wx.clockH === TIME_OF_DAY_HOURS[WEEKLY_TIME_OF_DAY];
+      const still = weekTimeHeld(r50, wx) && wx.conditions.weather === 'clear' && wx.clockH === TIME_OF_DAY_HOURS[WEEK_TIME];
       const moving = new WeatherState(5000, { ...timeTrialConditions(DEFAULT_SESSION_CONDITIONS, r50), timeScale: 60 });
       moving.step(1);
       check('time of day: put on with the clock stood still, ten minutes on the week\'s sky has not moved; a running clock is not the week\'s', still && !weekTimeHeld(r50, moving), `clock ${wx.clockH}`);
@@ -1710,6 +1767,59 @@ async function main(): Promise<void> {
         `${ghostKeys.length} ghost(s)`
       );
     }
+  }
+
+  {
+    // #9: a clean-looking lap of the weekly left the time trial panel at "no time" without a word. Each lap that is
+    // never sent now says why, in words the panel has in every language
+    const clean = { valid: true, wallContact: false, autopilot: false };
+    const said = [
+      trialLapSkipped({ ...clean, valid: false }, false),
+      trialLapSkipped({ ...clean, valid: false, wallContact: true }, false),
+      trialLapSkipped({ ...clean, autopilot: true }, false),
+      trialLapSkipped(clean, true),
+    ];
+    const reasons = said.map((u) => (u && u.state === 'notEligible' ? u.reason : ''));
+    const chang = { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId };
+    check(
+      'time trial: a lap that is never sent says why (track limits, the wall, the autopilot, mod content), a clean one goes on',
+      reasons[0] === TRIAL_LAP_LIMITS && reasons[1] === TRIAL_LAP_WALL && reasons[2] === TRIAL_LAP_AUTOPILOT && reasons[3] === MOD_LAP &&
+        trialLapSkipped(clean, false) === null &&
+        [...reasons, TRIAL_BOARD_OFF].every((r) => Object.hasOwn(BOARD_SENTENCES, r)),
+      JSON.stringify(said)
+    );
+    check(
+      'time trial: a lap belongs to the trial driven on its circuit in its car only',
+      trialOfLap(chang, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === chang &&
+        trialOfLap(chang, { trackId: 'chang', vehicle: 'lc26' as VehicleModelId }) === null &&
+        trialOfLap(chang, { trackId: 'vir', vehicle: 'mtr-496r' as VehicleModelId }) === null &&
+        trialOfLap(null, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === null
+    );
+    // The silent returns in the lap's path each tell the panel now (LibreCorsaSimulator.tsx onLapCompleted)
+    const sim = readFileSync(join(process.cwd(), 'src/components/LibreCorsaSimulator.tsx'), 'utf8');
+    check(
+      'time trial: not faster, a board that is off and a failed save each reach the panel',
+      sim.includes('return tell?.({ state: "notFaster" })') &&
+        sim.includes('return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false })') &&
+        sim.includes('if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped)') &&
+        sim.includes('if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false })')
+    );
+  }
+
+  {
+    // #9: a board shows its top 20; a player further down gets their own place and best pinned under it, after a gap
+    const top = Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, mine: false as boolean | undefined, gapBefore: undefined as boolean | undefined }));
+    const pinned = pinOwnRow(top, { rank: 412, mine: undefined, gapBefore: undefined });
+    const next = pinOwnRow(top, { rank: 21, mine: undefined, gapBefore: undefined });
+    const inTop = pinOwnRow(top.map((r) => (r.rank === 7 ? { ...r, mine: true } : r)), { rank: 7, mine: undefined, gapBefore: undefined });
+    const above = pinOwnRow(top.map((r) => ({ ...r, rank: r.rank + 40 })), { rank: 12, mine: undefined, gapBefore: undefined });
+    check(
+      'board: the player below the rows shown is pinned at the bottom after a gap; in the rows, above them or without a place they are not',
+      pinned.length === 21 && pinned[20].rank === 412 && pinned[20].mine === true && pinned[20].gapBefore === true &&
+        next.length === 21 && next[20].gapBefore === false &&
+        inTop.length === 20 && above.length === 20 && pinOwnRow(top, null).length === 20,
+      JSON.stringify(pinned[20])
+    );
   }
 
   if (failures.length > 0) {

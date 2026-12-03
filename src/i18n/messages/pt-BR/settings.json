@@ -425,7 +425,8 @@
       "off": "Exige Qualidade automática ligada"
     },
     "driverBody": {
-      "label": "Corpo do piloto"
+      "label": "Corpo do piloto",
+      "hint": "Nas visões de dentro do carro. De fora, nos replays e na TV de pista, o piloto sempre aparece."
     },
     "hudScale": {
       "label": "Tamanho"
@@ -713,6 +714,10 @@
     "gamepadEvents": {
       "label": "Eventos de entrada do controle",
       "hint": "Lê os controles pelos eventos de entrada do Chrome quando ele os tem (atrás de uma flag ou teste). Mesmos valores, às vezes mais recentes."
+    },
+    "showFps": {
+      "label": "Contador de quadros",
+      "hint": "Quadros por segundo no canto superior direito enquanto você dirige"
     }
   },
   "driving": {
@@ -825,6 +830,7 @@
   "audio": {
     "sound": "Som",
     "music": "Música",
+    "musicSource": "Toda a música é de gravações clássicas em domínio público (CC0 ou obras do governo dos EUA), então você pode deixá-la ligada em streams e vídeos. Verificações automáticas de direitos autorais ainda podem confundir uma peça com outra gravação da mesma obra.",
     "menuTracks": "Faixas do menu",
     "raceTracks": "Faixas de corrida",
     "resultsTracks": "Faixas de resultados e replay",
@@ -891,7 +897,14 @@
       "clearButton": "Limpar",
       "clearTitle": "Limpar dados salvos?",
       "clearConfirm": "Limpar tudo",
-      "clearBody": "Remove permanentemente todas as configurações, chave do piloto, voltas, ghosts e setups deste navegador e recarrega. Um dispositivo que entrou em uma conta sai dela antes; a conta e o save na nuvem continuam."
+      "clearBody": "Remove permanentemente todas as configurações, chave do piloto, voltas, ghosts e setups deste navegador e recarrega. Um dispositivo que entrou em uma conta sai dela antes; a conta e o save na nuvem continuam.",
+      "identityKeyHintApp": "Assina as voltas online. Já dirigiu no librecorsa.org? Escolha Salvar tudo em Dados lá e carregue o arquivo aqui com Carregar",
+      "saveAllLabel": "Configurações e progresso",
+      "saveAllHint": "Configurações, setups, pinturas, carreiras e histórico de corridas, com sua chave do piloto, em um só arquivo. Carregar abre o arquivo no app de desktop ou em outro navegador",
+      "saveAll": "Salvar tudo",
+      "loadAllTitle": "Carregar este save?",
+      "loadAllConfirm": "Carregar e reiniciar",
+      "loadAllBody": "Substitui as configurações, setups, pinturas, carreiras e histórico de corridas daqui pelos do arquivo, junto com a chave do piloto dele, e reinicia o jogo. Voltas e ghosts ficam."
     }
   },
   "hudPicker": {

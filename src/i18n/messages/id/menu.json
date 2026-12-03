@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa adalah simulator balap sumber terbuka yang berjalan di browser. Kemudikan mobil open-wheel, GT3, LMDh dan prototipe lainnya, mobil jalan raya, serta mobil klasik seperti Chaparral 2D, Porsche 934, dan BMW M1 Procar di berbagai sirkuit dan hill climb.",
     "supportModders": "Dukung para modder",
-    "supportModdersBody": "Sirkuit dan mobil adalah karya mereka, digunakan atas izin mereka. Jika kamu menyukai salah satunya, kamu bisa berterima kasih langsung kepada pembuatnya.",
+    "supportModdersBody": "Sirkuit dan mobil adalah karya mereka. Bagian Kredit menyebutkan bagaimana masing-masing disertakan: dengan izin pembuatnya, di bawah lisensi yang menyertai rilisnya, atau tanpa lisensi yang dinyatakan. Jika kamu menyukai salah satunya, kamu bisa berterima kasih langsung kepada pembuatnya.",
     "moreWorks": "{works} dan {count} lainnya",
     "physicsTitle": "Fisika & dinamika",
     "physicsBody": "Solver benda tegar 6-DOF 500 Hz, model ban Pacejka Magic Formula & normalized-slip dengan dinamika termal 9-node, aerodinamika aktif, dan ERS hibrida.",
@@ -111,6 +111,32 @@
     "pfalzdriverTitle": "BMW M1 Procar, VW Scirocco, dan Porsche 934",
     "circuitsTitle": "Sirkuit",
     "circuitsConverted": "Dikonversi untuk simulator (skala ulang, pemusatan ulang, pengkodean ulang tekstur, penambahan collider fisika).",
+    "noLicence": "tanpa lisensi yang dinyatakan",
+    "workBy": "“<t>{title}</t>” oleh <a>{author}</a>",
+    "workFromBy": "“<t>{title}</t>” (<s>{site}</s>) oleh <a>{author}</a>",
+    "usedWithPermission": "digunakan atas izin",
+    "withPermissionThen": "digunakan atas izin. {more}",
+    "lc26Model": "{car}: “<t>{title}</t>” oleh <a>{author}</a>, setir dari {wheelModel} milik {wheelAuthor} (<s>{site}</s>)",
+    "lc25Model": "{car}: “<t>{title}</t>” (<s>{site}</s>) oleh {author}, setir dari {wheelModel} milik {wheelAuthor}",
+    "amgModel": "{car}: “<t>{title}</t>” (<s>{site}</s>) oleh <a>{author}</a>, livery {team} dari versi {livery1} dan {livery2}",
+    "f1CarsTyres": "ban mobil-mobil F1",
+    "nuzziTyres": "Tapak ban full wet dan rasio ban hujan {car} oleh {author}",
+    "gtmPack": "“<t>{title}</t>” ({brands}) oleh {author}",
+    "gtmUse": "ban balap GT, prototipe, dan klasik",
+    "engineSound": "Suara mesin: “<t>{title}</t>” oleh <a>{author}</a>",
+    "allRightsReserved": "hak cipta dilindungi (tidak di bawah AGPL-3.0)",
+    "mtrWork": "Model, suara, dan fisika dari “<t>{title}</t>” oleh <a>{author}</a>",
+    "nissansWork": "Model, livery, suara, dan fisika {car1} dan {car2} oleh <a>{author}</a>",
+    "nissansMore": "Livery {car} lainnya oleh {by1} ({works1}), {by2} ({works2}), dan {by3} ({works3}); suara {car} oleh {sound}",
+    "pfalzWork": "Model, livery, suara, dan fisika {car1}, {car2}, dan {car3} oleh <a>{author}</a>",
+    "pfalzMore": "{car} bersama {partner}, livery-nya oleh {liveries}, suaranya oleh {sound}",
+    "chaparralWork": "Model, livery, suara, dan fisika {car} 1966 dan 1967 oleh <a>{author}</a>",
+    "teamPaypal": "PayPal tim",
+    "chaparralMore": "Model 3D oleh {model}, LoD oleh {lods}, skin oleh {skins}, fisika oleh {physics}, konfigurasi oleh {config}, suara oleh {sound}",
+    "f12007Work": "Model, livery, suara, dan fisika sebelas mobil Formula 1 musim 2007 oleh <a>{author}</a>",
+    "m6Work": "Model, livery, suara, dan fisika {car} oleh {author}",
+    "madeWith": "Dibuat bersama {name}",
+    "lianaWork": "Fisika dari “<t>{title}</t>” (<s>{site}</s>) oleh <a>{author}</a>",
     "sceneryTitle": "Lanskap sisi trek (RISE Motordrome)",
     "sceneryNote": "Disederhanakan, tekstur dikodekan ulang, ditempatkan di titik pohon, semak, dan helikopter sirkuit. Tribun dan properti lainnya adalah karya proyek ini sendiri.",
     "rightsTitle": "Pemegang hak dan penghapusan",
@@ -152,6 +178,8 @@
     "label": "Mobil",
     "searchPlaceholder": "Mobil, kelas, tahun",
     "lobbyLockedTo": "Lobi dikunci ke {rule}",
+    "locked": "Terkunci",
+    "leaveRaceForCar": "Balapan terjadwalmu memakai {car}. Keluar dari balapan untuk mengemudikan mobil lain",
     "lobbyRestrictedBanner": "Lobi dibatasi untuk {rule}",
     "show": "Tampilkan",
     "showAll": "Semua mobil",
@@ -173,6 +201,7 @@
     "creditModelTyres": "Model oleh <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Fisika oleh <link>{author}</link>",
     "creditPhysicsTyres": "Fisika oleh <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "Disertakan dengan izin dari {author}",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, ban oleh <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Suara mesin: {work} oleh {author}, <link>{url}</link>",
@@ -221,6 +250,7 @@
     "layout": "Tata letak",
     "pointToPoint": "Run berwaktu titik-ke-titik. Hanya solo.",
     "circuitBy": "Sirkuit oleh <name>{author}</name>",
+    "includedWithPermission": "Disertakan dengan izin dari {author}",
     "active": "Sirkuit aktif",
     "loading": "Memuat {circuit}",
     "load": "Muat sirkuit",
@@ -404,7 +434,8 @@
     "tyresNow": "Ban dan rem saat ini",
     "trialFixedAll": "Semua orang memakai setup dan paket aero bawaan mobil ini, dengan ban tantangan, pada waktu hari yang ditetapkan untuk minggu ini. Kamu mulai dengan elektronik bawaan mobil dan bisa mengubahnya dari dalam mobil. Livery milikmu, dan setup-mu kembali saat kamu keluar.",
     "trialFixedSetup": "Semua orang memakai setup sasis dan tekanan ban bawaan mobil ini, dengan ban tantangan. Livery, paket aero, dan elektronik milikmu.",
-    "trialFixedTyre": "Ban, bantuan, dan realisme ditentukan tantangan. Setup dan livery milikmu."
+    "trialFixedTyre": "Ban, bantuan, dan realisme ditentukan tantangan. Setup dan livery milikmu.",
+    "raceFixedSetup": "Semua mobil di balapan ini memakai setup dan paket aero bawaan mobil, jadi perubahan setup dikunci sampai balapan selesai. Setup-mu kembali setelah balapan. Ban, elektronik, dan livery milikmu."
   },
   "wizard": {
     "keyboard": "Keyboard",
@@ -426,7 +457,11 @@
     "promptStep": "Langkah",
     "lightsOut": "Lampu padam",
     "done": "Selesai",
-    "next": "Lanjut"
+    "next": "Lanjut",
+    "fromWebsite": {
+      "body": "Pernah mengemudi di librecorsa.org? Di sana, buka Pengaturan, lalu Profil dan data, lalu Data, dan pilih Simpan semua. Muat file itu di sini untuk membawa pengaturan, progres, dan kunci pembalapmu. Masuk akun di sana? Kamu bisa masuk di sini nanti lewat Profil dan data, lalu Akun.",
+      "load": "Muat file"
+    }
   },
   "gpuLost": {
     "lostTitle": "Driver grafismu berhenti merespons",
@@ -565,7 +600,11 @@
     "rulesApplies": "Berlaku mulai start berikutnya",
     "pitStops": "Pit stop",
     "pitStopsNone": "Tidak ada",
-    "pitStopsHint": "Semua mobil berhenti untuk ganti ban baru. Ban aus dan kerusakan tetap bisa memaksa mobil masuk pit"
+    "pitStopsHint": "Semua mobil berhenti untuk ganti ban baru. Ban aus dan kerusakan tetap bisa memaksa mobil masuk pit",
+    "pickToSetUp": "Pilih jumlah lawan untuk menyiapkan Balapan AI. Balapan dimulai saat kamu menekan Mulai balapan",
+    "startWhenReady": "Siapkan balapan, lalu tekan Mulai balapan. Sesi latihan berakhir saat itu",
+    "readyToRace": "Balapan AI",
+    "startRace": "Mulai balapan"
   },
   "raceSetup": {
     "change": "Ubah",

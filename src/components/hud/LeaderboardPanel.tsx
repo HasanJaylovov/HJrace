@@ -11,6 +11,7 @@ import { boardWords } from "@/lib/net/board-words";
 import { Button, Card, IconButton, EmptyState, Segmented, Select, SettingRow, Toast } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
 import { OnlineBoard, type BoardCarTag } from "@/components/board/OnlineBoard";
+import { BoardKindNote } from "@/components/board/BoardKindNote";
 import { LapConditionBadges } from "@/components/board/LapConditionBadges";
 import { BoardTable, type BoardRow } from "@/components/board/board-table";
 import { formatDelta, formatLapTime } from "./hud-format";
@@ -456,6 +457,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
       {remoteEnabled ? (
         <OnlineBoard
           title={tx("onlineTimes")}
+          description={<BoardKindNote kind="lapTimes" />}
           circuits={boardCircuits}
           circuit={circuit}
           onCircuitChange={setCircuit}

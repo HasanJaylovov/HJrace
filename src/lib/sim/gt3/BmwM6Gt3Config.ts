@@ -281,6 +281,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0192,
     // [spec ARB FRONT]
     arb: 20_000,
+    camberComplianceDegPerKN: 0.018,
     hardpoints: [
       [0.32148, 0.074082, 0.086242],
       [0.324755, 0.054359, -0.139897],
@@ -311,6 +312,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.1464,
     // [spec ARB REAR]
     arb: 15_400,
+    camberComplianceDegPerKN: 0.018,
+    latToeComplianceDegPerKN: 0.015,
+    longToeComplianceDegPerKN: 0.015,
     hardpoints: [
       [0.312185, 0.0807, 0.123],
       [0.311585, 0.102044, -0.241352],
@@ -918,11 +922,18 @@ export const BMW_M6_GT3_CONFIG = {
     wheelInertiaRear: 1.71,
     // 283° of rim lock each way on a 15:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 283 / 15,
+    // Motorsport hydraulic rack, tie-rod and upright flex under lateral load, slightly stiffer than a road-bushed GT3 [est]
+    steerComplianceDegPerKN: 0.22,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 10.3° and meets the ground 29 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.029,
+    // Electro-hydraulic speed-sensitive power steering (peer of the AMG GT3's pump on the 15:1 rack): keeps parked
+    // torque inside full scale and fades out cleanly by 80 km/h so high-speed cornering keeps its unassisted weight [est]
+    powerSteering: { steeringRatio: 15, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from bmw-m6-gt3.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.41], [0.39, 2.37], [0.88, 2.19], [1.02, 1.90], [1.02, 1.24], [1.02, -1.85], [0.69, -2.45], [0.00, -2.53]],
+    // Torsional stiffness between the axle structures: a steel unibody reinforced with a full welded FIA GT3 cage [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 32_000, torsionalDampingNmsPerDeg: 270, frontRollInertiaShare: 0.48 },
   },
   engine: ENGINE,
   ers: ERS,
@@ -934,6 +945,8 @@ export const BMW_M6_GT3_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.3, coast: 0.7, preload: 100, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // Solid steel GT3 transaxle halfshafts with CV joints, peer of the AMG GT3's [est]
+    halfshaft: { stiffnessNmPerRad: 11_500, dampingNmsPerRad: 31 },
   },
   // The data's brakes work from the line pressure (an extension's advanced brakes, USE_ADVANCED_SYSTEM 1): 1500 psi
   // between the axles, 55 % of it to the front [spec MAX_PRESSURE_SUM, FRONT_SHARE], on six pistons a side at the front

@@ -96,7 +96,7 @@
   "credits": {
     "intro": "LibreCorsa, tarayıcıda çalışan açık kaynaklı bir yarış simülatörüdür. Pistlerde ve tırmanma etaplarında açık tekerlekliler, GT3 araçları, LMDh ve diğer prototipler, yol araçları ve Chaparral 2D, Porsche 934, BMW M1 Procar gibi klasikleri sür.",
     "supportModders": "Mod yapımcılarını destekle",
-    "supportModdersBody": "Pistler ve araçlar onların emeği, izinleriyle kullanılıyor. Beğendiğin bir iş varsa yapımcısına doğrudan teşekkür edebilirsin.",
+    "supportModdersBody": "Pistler ve araçlar onların emeği. Emeği Geçenler bölümü her birinin oyuna nasıl dahil edildiğini söylüyor: yapımcısının izniyle, yayımlandığı lisansla ya da belirtilmiş bir lisans olmadan. Beğendiğin bir iş varsa yapımcısına doğrudan teşekkür edebilirsin.",
     "moreWorks": "{works} ve {count} tane daha",
     "physicsTitle": "Fizik ve dinamikler",
     "physicsBody": "500 Hz 6-DOF katı gövde çözücüsü, 9 düğümlü ısıl dinamikli Pacejka Magic Formula ve normalize kayma lastik modelleri, aktif aerodinamik ve hibrit ERS.",
@@ -111,6 +111,32 @@
     "pfalzdriverTitle": "BMW M1 Procar, VW Scirocco ve Porsche 934",
     "circuitsTitle": "Pistler",
     "circuitsConverted": "Simülatör için dönüştürüldü (yeniden ölçeklendi, ortalandı, dokular yeniden kodlandı, fizik çarpışma alanları eklendi).",
+    "noLicence": "lisans belirtilmemiş",
+    "workBy": "“<t>{title}</t>”, <a>{author}</a> tarafından",
+    "workFromBy": "“<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından",
+    "usedWithPermission": "izinle kullanılıyor",
+    "withPermissionThen": "izinle kullanılıyor. {more}",
+    "lc26Model": "{car}: “<t>{title}</t>”, <a>{author}</a> tarafından; direksiyon {wheelAuthor} imzalı {wheelModel} modelinden (<s>{site}</s>)",
+    "lc25Model": "{car}: “<t>{title}</t>” (<s>{site}</s>), {author} tarafından; direksiyon {wheelAuthor} imzalı {wheelModel} modelinden",
+    "amgModel": "{car}: “<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından; {team} kaplaması {livery1} ve {livery2} versiyonlarından",
+    "f1CarsTyres": "F1 araçlarının lastikleri",
+    "nuzziTyres": "{car} aracının tam yağmur lastiği deseni ve yağmur lastiği oranları, {author} tarafından",
+    "gtmPack": "“<t>{title}</t>” ({brands}), {author} tarafından",
+    "gtmUse": "GT, prototip ve klasik yarış lastikleri",
+    "engineSound": "Motor sesi: “<t>{title}</t>”, <a>{author}</a> tarafından",
+    "allRightsReserved": "tüm hakları saklıdır (AGPL-3.0 kapsamında değil)",
+    "mtrWork": "Model, ses ve fizik: “<t>{title}</t>”, <a>{author}</a> tarafından",
+    "nissansWork": "{car1} ve {car2} modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
+    "nissansMore": "Diğer {car} kaplamaları {by1} ({works1}), {by2} ({works2}) ve {by3} ({works3}) tarafından; {car} sesi {sound} tarafından",
+    "pfalzWork": "{car1}, {car2} ve {car3} modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
+    "pfalzMore": "{car}, {partner} ile birlikte; kaplamaları {liveries}, sesi {sound} tarafından",
+    "chaparralWork": "1966 ve 1967 {car} modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
+    "teamPaypal": "ekibin PayPal sayfası",
+    "chaparralMore": "3B model {model}, LoD’ler {lods}, kaplamalar {skins}, fizik {physics}, yapılandırma {config}, ses {sound} tarafından",
+    "f12007Work": "2007 sezonunun on bir Formula 1 aracının modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
+    "m6Work": "{car} modeli, kaplamaları, sesi ve fiziği, {author} tarafından",
+    "madeWith": "{name} ile birlikte yapıldı",
+    "lianaWork": "Fizik: “<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından",
     "sceneryTitle": "Pist kenarı çevresi (RISE Motordrome)",
     "sceneryNote": "Basitleştirildi, dokular yeniden kodlandı, pistin ağaç, çalı ve helikopter noktalarına yerleştirildi. Tribünler ve diğer nesneler projenin kendisine aittir.",
     "rightsTitle": "Hak sahipleri ve kaldırma",
@@ -152,6 +178,8 @@
     "label": "Araçlar",
     "searchPlaceholder": "Araçlar, sınıflar, yıllar",
     "lobbyLockedTo": "Lobi kilidi: {rule}",
+    "locked": "Kilitli",
+    "leaveRaceForCar": "Planlı yarışında herkes {car} sürüyor. Başka bir araç sürmek için yarıştan ayrıl",
     "lobbyRestrictedBanner": "Lobi kısıtı: {rule}",
     "show": "Göster",
     "showAll": "Tüm araçlar",
@@ -173,6 +201,7 @@
     "creditModelTyres": "Model: <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
     "creditPhysics": "Fizik: <link>{author}</link>",
     "creditPhysicsTyres": "Fizik: <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
+    "includedWithPermission": "{author} izniyle eklendi",
     "creditOther": "{label} <link>{author}</link>",
     "creditOtherTyres": "{label} <link>{author}</link>, lastikler: <tyres>{tyreAuthor}</tyres>",
     "creditEngineSound": "Motor sesi: {work}, yapımcı: {author}, <link>{url}</link>",
@@ -221,6 +250,7 @@
     "layout": "Düzen",
     "pointToPoint": "Noktadan noktaya zamanlı tırmanış. Yalnızca tek başına.",
     "circuitBy": "Pist: <name>{author}</name>",
+    "includedWithPermission": "{author} izniyle eklendi",
     "active": "Etkin pist",
     "loading": "{circuit} yükleniyor",
     "load": "Pisti yükle",
@@ -404,7 +434,8 @@
     "tyresNow": "Lastikler ve frenler şu an",
     "trialFixedAll": "Herkes bu aracın kendi ayarı ve aero paketiyle, mücadelenin lastiğinde, haftanın sabit saatinde sürer. Aracın kendi elektroniğiyle başlarsın ve araçtan değiştirebilirsin. Boyama senin; kendi ayarın mücadeleden çıkınca geri gelir.",
     "trialFixedSetup": "Herkes bu aracın kendi şasi ayarı ve lastik basınçlarıyla, mücadelenin lastiğinde sürer. Boyama, aero paketi ve elektronik senin.",
-    "trialFixedTyre": "Lastik, sürüş yardımları ve gerçekçilik mücadeleye ait. Araç ayarı ve boyama senin."
+    "trialFixedTyre": "Lastik, sürüş yardımları ve gerçekçilik mücadeleye ait. Araç ayarı ve boyama senin.",
+    "raceFixedSetup": "Bu yarıştaki her araç aracın kendi ayarı ve aero paketiyle sürülür, bu yüzden ayar değişiklikleri yarış bitene kadar kilitli. Kendi ayarın yarıştan sonra geri gelir. Lastik, elektronik ve boyama senin."
   },
   "wizard": {
     "keyboard": "Klavye",
@@ -426,7 +457,11 @@
     "promptStep": "Adım",
     "lightsOut": "Işıklar söndü",
     "done": "Tamam",
-    "next": "İleri"
+    "next": "İleri",
+    "fromWebsite": {
+      "body": "librecorsa.org’da sürdün mü? Orada Ayarlar’ı, sonra Profil ve veriler’i, sonra Veriler’i aç ve Tümünü kaydet’i seç. Ayarlarını, ilerlemeni ve pilot anahtarını getirmek için o dosyayı burada yükle. Orada giriş yaptın mı? Burada daha sonra Profil ve veriler, ardından Hesap altında giriş yapabilirsin.",
+      "load": "Dosya yükle"
+    }
   },
   "gpuLost": {
     "lostTitle": "Ekran kartı sürücün yanıt vermeyi durdurdu",
@@ -565,7 +600,11 @@
     "rulesApplies": "Sonraki kalkışta geçerli olur",
     "pitStops": "Pit stop",
     "pitStopsNone": "Yok",
-    "pitStopsHint": "Her araç yeni lastik için pit stop yapar. Aşınmış lastikler ve hasar bir aracı yine de pite sokabilir"
+    "pitStopsHint": "Her araç yeni lastik için pit stop yapar. Aşınmış lastikler ve hasar bir aracı yine de pite sokabilir",
+    "pickToSetUp": "Yapay zeka yarışı kurmak için bir grid seç. Yarışı başlat’a bastığında başlar",
+    "startWhenReady": "Yarışı kur, sonra Yarışı başlat’a bas. Antrenman o zaman biter",
+    "readyToRace": "Yapay zeka yarışı",
+    "startRace": "Yarışı başlat"
   },
   "raceSetup": {
     "change": "Değiştir",

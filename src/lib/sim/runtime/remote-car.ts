@@ -69,6 +69,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   gamepadAssistEnabled: "config",
   autoGearbox: "config",
   autoClutch: "config",
+  restInNeutral: "config",
   autoXMode: "config",
   autoOvertake: "config",
   tireCompound: "config",

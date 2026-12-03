@@ -55,12 +55,18 @@
       "label": "Cambiar auto: {car}",
       "more": "Cambiar auto"
     },
+    "includedWithPermission": "Incluido con permiso de {author}",
     "press": {
       "title": "Prensa y medios",
       "label": "Prensa y medios: {count, plural, other {{n} artículos y videos}} y el kit de prensa",
       "count": "{count, plural, other {{n} artículos y videos}}",
       "onPlatform": "{outlet} en {platform}",
       "more": "Cobertura y kit de prensa"
+    },
+    "careerTile": {
+      "title": "Trayectoria",
+      "hint": "Asciende de las carreras de club al Grand Prix",
+      "label": "Trayectoria: abre el juego en el modo trayectoria, de las carreras de club al Grand Prix"
     },
     "donateTile": {
       "title": "Donar",
@@ -121,7 +127,7 @@
       "addMod": "Agrega tu mod",
       "addModText": "¿Hiciste un mod de auto o de circuito y quieres verlo en LibreCorsa? Escríbeme a <mail>{email}</mail> con un enlace. Cada modder recibe crédito con su nombre en el juego.",
       "modders": "Los modders",
-      "moddersText": "Los circuitos y los autos son obra suya, usados con su permiso. Si te gusta alguno, puedes agradecérselo directamente a su autor.",
+      "moddersText": "Los circuitos y los autos son obra suya. Los créditos indican cómo se incluye cada uno: con el permiso de su autor, bajo la licencia con la que se publicó o sin licencia indicada. Si disfrutas alguno, puedes darle las gracias directamente a su autor.",
       "contributors": "Colaboradores de código",
       "contributorsText": "Su código forma parte del juego. Gracias.",
       "links": {

@@ -40,6 +40,8 @@ import {
   type ProceduralLiverySurface,
 } from "@/lib/render/ported-procedural-livery";
 import { installPortedDriver, type PortedDriver } from "@/lib/render/ported-driver";
+import { createDriverHelmet, type DriverHelmet } from "@/lib/render/driver-helmet";
+import { createDriverFigure, type DriverFigure } from "@/lib/render/driver-figure";
 import { whenNodePatchesStart } from "@/lib/render/node-patches";
 import type { CarExtFx } from "@/lib/render/car-ext-fx-types";
 import {
@@ -658,6 +660,9 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
   let lastLod: 0 | 1 = 0;
   // The mod's driver, when the model has one, and an opponent's steering wheel it holds
   let driver: PortedDriver | null = null;
+  // A model without one: the 2026 car's helmet where the driver's eye is, and the figure holding the player's wheel
+  let standInHelmet: DriverHelmet | null = null;
+  let standInFigure: DriverFigure | null = null;
   let extFxCtrl: CarExtFxController | null = null;
   let opponentWheel: THREE.Object3D | null = null;
   let disposed = false;
@@ -1044,6 +1049,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       opponentLod = null;
       driver?.dispose();
       driver = null;
+      standInHelmet?.group.removeFromParent();
+      standInHelmet?.dispose();
+      standInHelmet = null;
+      standInFigure?.dispose();
+      standInFigure = null;
       opponentWheel = null;
       proceduralLivery?.dispose();
       proceduralLivery = null;
@@ -1080,6 +1090,33 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       fovDeg: anchors.cockpit.fovDeg + 3,
     };
     cameraAnchors = options.cameraAnchors?.(cameraFit, anchors) ?? anchors;
+    // A model without a driver of its own (every port but the F1 2007's) would show an empty seat from outside (#22:
+    // replays and Trackside TV): the 2026 car's helmet goes where the driver's eye is (its centre 5.5 cm behind the
+    // eye, as on the 2026 car) and, on the player's car, the figure under it holds the steering wheel. Added after the
+    // livery and the opponents' level of detail, which leave them alone.
+    if (!driverNode && (cams.cockpit || options.cameraAnchors)) {
+      const eye = cameraAnchors.cockpit.pos.clone().sub(bodyOffset);
+      // An opponent's in two draws, its parts shared by the field (the player's keeps its own five)
+      standInHelmet = createDriverHelmet();
+      standInHelmet.group.position.set(eye.x, eye.y + 0.005, eye.z - 0.055);
+      bodyGroup.add(standInHelmet.group);
+      // The shoulder view, straight behind the eye, would be filled by the helmet: it goes over the inboard shoulder
+      // as the 2026 car's does (over the left rim for a central seat)
+      const inboard = Math.abs(eye.x) > 0.1 ? -Math.sign(eye.x) : 1;
+      cameraAnchors = {
+        ...cameraAnchors,
+        shoulder: {
+          pos: cameraAnchors.cockpit.pos.clone().add(new THREE.Vector3(0.2 * inboard, 0.2, -0.22)),
+          pitchRad: -9 * THREE.MathUtils.DEG2RAD,
+          fovDeg: cameraAnchors.cockpit.fovDeg + 3,
+        },
+      };
+      if (options.opponent) disableCarCastShadow(standInHelmet.group);
+      else if (steerNode) {
+        standInFigure = createDriverFigure({ helmet: standInHelmet.group.position, wheel: steerNode, frame: bodyGroup });
+        bodyGroup.add(standInFigure.group);
+      }
+    }
     return skinned;
   };
   void loadBody(bodyUrl);
@@ -1109,8 +1146,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       // past LOD1's 12 m on Low graphics)
       driver?.setLevel(lod === 0 ? 0 : (wheels?.detail ?? 1) === 0 ? 2 : 1);
       if (opponentWheel) opponentWheel.visible = lod === 0;
+      // The stand-in helmet goes where a mod's driver would (past the tyres' flattening reach)
+      if (standInHelmet) standInHelmet.group.visible = (wheels?.detail ?? 1) !== 0;
     }
     driver?.update(t.steering * options.steerLockDeg, t, _dtSeconds ?? 1 / 60);
+    standInFigure?.update(t.steering * steerLockRad, _dtSeconds ?? 1 / 60);
     extFxCtrl?.update(t, _dtSeconds ?? 1 / 60);
   };
 

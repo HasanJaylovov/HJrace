@@ -442,7 +442,8 @@
       "off": "Needs Automatic quality on"
     },
     "driverBody": {
-      "label": "Driver body"
+      "label": "Driver body",
+      "hint": "In the views from inside the car. From outside, in replays and on Trackside TV the driver always shows."
     },
     "hudScale": {
       "label": "Size"
@@ -733,6 +734,10 @@
     "gamepadEvents": {
       "label": "Controller input events",
       "hint": "Reads controllers from Chrome's input events where it has them (behind a flag or trial). Same values, sometimes fresher."
+    },
+    "showFps": {
+      "label": "Frame rate counter",
+      "hint": "Frames per second in the top-right corner while driving"
     }
   },
   "driving": {
@@ -849,6 +854,7 @@
   "audio": {
     "sound": "Sound",
     "music": "Music",
+    "musicSource": "All the music is public-domain classical recordings (CC0 or US government works), so you can keep it on in streams and videos. Automated copyright checks can still mistake a piece for another recording of the same work.",
     "menuTracks": "Menu tracks",
     "raceTracks": "Race tracks",
     "resultsTracks": "Results and replay tracks",
@@ -928,7 +934,14 @@
       "steamUpdated": "Updated in Steam, with its art.",
       "steamRunning": "Quit Steam first, then press again: Steam rewrites its library when it quits.",
       "steamFailed": "LibreCorsa couldn't be added to Steam: {error}",
-      "steamMoveApp": "Move LibreCorsa to Applications first: until then macOS runs it from a copy that goes away."
+      "steamMoveApp": "Move LibreCorsa to Applications first: until then macOS runs it from a copy that goes away.",
+      "identityKeyHintApp": "Signs online laps. Drove on librecorsa.org? Choose Save all under Data there, then Load the file here",
+      "saveAllLabel": "Settings and progress",
+      "saveAllHint": "Settings, setups, liveries, careers and race history, with your driver key, in one file. Load opens it in the desktop app or another browser",
+      "saveAll": "Save all",
+      "loadAllTitle": "Load this save?",
+      "loadAllConfirm": "Load and restart",
+      "loadAllBody": "Replaces the settings, setups, liveries, careers and race history here with the file's, and its driver key, then starts the game again. Laps and ghosts stay."
     }
   },
   "hudPicker": {

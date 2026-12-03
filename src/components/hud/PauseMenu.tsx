@@ -221,18 +221,22 @@ type Panel = "settings" | "hud" | "conditions" | "setup" | "corners" | "multipla
 
 /** "Circuit by Mitja Bonca [Source]  Model by gregsediting [Source]", at the pause menu's bottom right */
 const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId: CarId }> = ({ trackSource, carId }) => {
+  const tx = useTranslations("hud.pauseMenu.madeBy");
   const car = carById(carId);
   const carSource = carModelSource(car);
+  // In the credit's own words: the Liana's is its physics
+  const carLine: "physics" | "model" = car.credit.label === "Physics by" ? "physics" : "model";
   const items = [
-    trackSource ? { key: "circuit", lead: "Circuit by", source: trackSource } : null,
-    { key: "car", lead: `${(car.credit.label ?? "Model by").replace(/ by$/, "")} by`, source: carSource },
+    trackSource ? { key: "circuit", line: "circuit" as const, source: trackSource } : null,
+    { key: "car", line: carLine, source: carSource },
   ].filter((i): i is NonNullable<typeof i> => i !== null);
+  const name = (chunks: React.ReactNode) => <span className="font-semibold text-lc-fog">{chunks}</span>;
   return (
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 short:mt-2">
       {items.map((i) => (
         <span key={i.key} className="inline-flex min-w-0 items-center gap-2 text-[13px] text-lc-slate">
-          <span className="truncate" title={`${i.lead} ${i.source.author}`}>
-            {i.lead} <span className="font-semibold text-lc-fog">{i.source.author}</span>
+          <span className="truncate" title={tx.markup(i.line, { author: i.source.author, name: (chunks) => chunks })}>
+            {tx.rich(i.line, { author: i.source.author, name })}
           </span>
           <SourceChip source={i.source} />
         </span>

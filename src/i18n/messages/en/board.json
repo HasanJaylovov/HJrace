@@ -9,7 +9,8 @@
     "fastest": "(fastest)",
     "tryAgain": "Try again",
     "myPlace": "You are P{rank} of {total}",
-    "viewProfile": "View {name}''s profile"
+    "viewProfile": "View {name}''s profile",
+    "placesBetween": "Places left out"
   },
   "input": {
     "drivenWith": "Driven with: {input, select, keyboard {Keyboard} controller {Controller} wheel {Wheel} other {Touch screen}}"
@@ -175,5 +176,10 @@
     "colReport": "Report",
     "safety": "Safety rating {grade} · {rating} of 100, from {count, plural, one {# race} other {# races}}",
     "safetyTitle": "Climbs with clean racing, most of all close to other cars; falls with contact and race control's calls"
+  },
+  "kinds": {
+    "lapTimes": "Every lap posted on this circuit, in any car with any setup. Your fastest one stays on the board.",
+    "timeTrials": "A set circuit and car on the same rules for everyone: a new one each week, plus the Middle Gear board that stays. The week's fastest get medals.",
+    "hallOfFame": "Who holds the fastest lap on each busy board, and the medals from every finished week of Time trials."
   }
 }

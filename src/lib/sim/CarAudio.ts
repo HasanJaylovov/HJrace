@@ -62,6 +62,11 @@ export interface CarSoundSource {
    * which belong to another kind of car
    */
   noFallback?: boolean;
+  /**
+   * Scales the bank's own wind loop (`manifest.wind`), for a bank whose wind plays far above the other cars': the
+   * F1 2007's event curves put it level with the engine at 300 km/h in the cockpit
+   */
+  windGain?: number;
 }
 
 /** How long a `noFallback` car waits before fetching its missing bank again (s) */
@@ -646,6 +651,7 @@ export class CarAudioEngine {
       this.sound.assetDir,
       this.sound.popTuning
     );
+    if (this.sound.windGain !== undefined) bank.setWindGain(this.sound.windGain);
     const ok = await bank.load(CAMERA_MODES[this.cameraMode].interiorAudio ? 'int' : 'ext');
     // A later car, or dispose() (a closed context): this load is not wanted any more
     if (loadId !== this.bankLoadId || this.ctx !== ctx) {

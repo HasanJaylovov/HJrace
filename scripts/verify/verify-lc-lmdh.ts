@@ -421,6 +421,28 @@ console.log('\n== The regulated power at the driveshafts');
   // The tick's mean against the limit at its last engine speed: on the curve's falling side, up to 1 % apart
   check('The driveshafts\' torque sensors never read over the limit, deploying or not', qual.shaftOver <= 1.01 && none.shaftOver <= 1.01,
     `at most ${fmt(qual.shaftOver * 100, 2)} % deploying, ${fmt(none.shaftOver * 100, 2)} % without (driveshaftPowerW)`);
+  // Wet-road 1st-gear wheelspin flare: rapid engine acceleration across the falling flank past Nmax still obeys the cap
+  {
+    const flare = makeCar();
+    flare.reset(0, 0, 0, 55 / 3.6);
+    flare.motorDeployKw = 50;
+    flare.ersEnergyJ = C.ers.ERS_MAX_CHARGE;
+    flare.waterMm = 0.25;
+    flare.wheelWaterMm.fill(0.25);
+    flare.wetness = wetnessFromWater(0.25);
+    let maxOver = 0;
+    let maxDpm = 0;
+    let prevRpm = flare.rpm;
+    run(flare, 2.5, () => ({ throttle: 1, brake: 0, steer: 0 }), (c) => {
+      const lim = capW(c.rpm, c.telemetry.speedKmh);
+      maxOver = Math.max(maxOver, c.driveshaftPowerW / lim);
+      if (c.rpm > LC_LMDH_POWER.nMax) maxDpm = Math.max(maxDpm, (c.rpm - prevRpm) / TICK);
+      prevRpm = c.rpm;
+      return false;
+    }, TICK);
+    check('Driveshaft torque cap holds under rapid wet wheelspin flare past Nmax', maxOver <= 1.01 && maxDpm > 6000,
+      `at most ${fmt(maxOver * 100, 2)} % of cap at ${fmt(maxDpm, 0)} rpm/s flare`);
+  }
   check('The car reaches the limit: 507 kW to the shafts', qual.peakW > 500_000 && qual.peakW < 508_500 && none.peakW > 500_000 && none.peakW < 508_500,
     `${fmt(qual.peakW / 1000, 1)} kW at ${fmt(qual.peakRpm, 0)} rpm deploying, ${fmt(none.peakW / 1000, 1)} kW without`);
   // Not modelled: trimming the engine against the flywheel's own energy, which the shafts' sensors would also read
@@ -633,14 +655,27 @@ for (const [kmh, lo, hi] of [
   const car = makeCar();
   car.reset(0, 0, 0, kmh / 3.6);
   let maxLat = 0;
+  let maxMeanLat = 0;
+  const latWin: number[] = [];
   let pedal = 0.3;
   let frontSa = 0;
   let rearSa = 0;
+  let outerFrontBands: [number, number, number] = [0, 0, 0];
   run(car, 12, (c, t) => {
     pedal = THREE.MathUtils.clamp(pedal + (c.telemetry.speedKmh < kmh ? 0.02 : -0.02), 0, 1);
     return { throttle: pedal, brake: 0, steer: -Math.min(1, t / 12) * 0.5 };
   }, (c) => {
     const lat = Math.abs(c.telemetry.latG);
+    latWin.push(lat);
+    if (latWin.length > 30) latWin.shift();
+    if (latWin.length === 30) {
+      const m = latWin.reduce((a, b) => a + b, 0) / 30;
+      if (m > maxMeanLat) {
+        maxMeanLat = m;
+        const sh = c.wheels[1].bandLoadShares;
+        outerFrontBands = [sh[0], sh[1], sh[2]];
+      }
+    }
     if (lat > maxLat) {
       maxLat = lat;
       frontSa = 0.5 * (Math.abs(c.wheels[0].slipAngleRad) + Math.abs(c.wheels[1].slipAngleRad));
@@ -649,7 +684,12 @@ for (const [kmh, lo, hi] of [
     const beta = Math.atan2(c.velocity.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion)), c.velocity.dot(new THREE.Vector3(0, 0, 1).applyQuaternion(c.quaternion)));
     return Math.abs(beta) > 0.35;
   });
-  check(`Peak lateral at ${kmh} km/h ${lo}–${hi} g`, maxLat > lo && maxLat < hi, `${fmt(maxLat, 2)} g`);
+  check(`Peak lateral at ${kmh} km/h ${lo}–${hi} g`, maxLat > lo && maxLat < hi, `${fmt(maxLat, 2)} g (0.25 s mean ${fmt(maxMeanLat, 2)} g)`);
+  if (kmh === 100) {
+    check('100 km/h outside-front contact patch flattens under lateral load (V3 shift)',
+      outerFrontBands[2] >= 0.25 && outerFrontBands[0] <= 0.42 && maxMeanLat >= 1.95 && maxMeanLat <= 2.15,
+      `I/M/O=${outerFrontBands.map((b) => fmt(b, 2)).join('/')}, sustained ${fmt(maxMeanLat, 2)} g`);
+  }
   check(`Understeers at the limit at ${kmh} km/h`, frontSa > rearSa, `front ${fmt((frontSa * 180) / Math.PI, 1)}°, rear ${fmt((rearSa * 180) / Math.PI, 1)}° slip at the peak`);
 }
 

@@ -24,6 +24,7 @@ import {
   fetchCircuitTotals,
   formatCount,
   loadBoardFilterPrefs,
+  pinOwnRow,
   saveBoardFilterPrefs,
   type BoardCar,
   type BoardFilter,
@@ -56,6 +57,8 @@ export interface BoardCarTag {
 export interface OnlineBoardProps {
   /** The heading: "Online times" in the game, "Lap times" on the home page */
   title: string;
+  /** One line under the heading saying what the board holds (BoardKindNote) */
+  description?: React.ReactNode;
   /** The heading's level in the page's outline */
   headingAs?: "h2" | "h3";
   /** The circuits the picker offers, in order */
@@ -145,6 +148,7 @@ const ApplySetup: React.FC<{ onClick: () => void; driver: string; loading?: bool
 
 export const OnlineBoard: React.FC<OnlineBoardProps> = ({
   title,
+  description,
   headingAs: Heading = "h3",
   circuits,
   circuit,
@@ -450,6 +454,7 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
           <Heading id={headingId} className="lc-h3 m-0 min-w-0">
             {title}
           </Heading>
+          {description}
           <p className="lc-mono m-0 flex h-[18px] items-center text-[13px] text-lc-fog" aria-live="polite">
             {totalsText ?? (totalsLoading ? <Skeleton shape="line" className="h-3 w-40" /> : null)}
           </p>
@@ -591,7 +596,24 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
           ) : null}
           <BoardTable
             label={tx("tableLabel", { board: boardName, page: String(page), pages: String(pages) })}
-            rows={rows}
+            rows={pinOwnRow(
+              rows,
+              // A page above the player's place: their own place and best pinned at the bottom (#9)
+              me
+                ? {
+                    key: "me",
+                    rank: me.pos,
+                    code: me.entry.code,
+                    title: me.entry.name,
+                    input: me.entry.conditions?.input,
+                    badges: badgesFor(fetchedBadges, me.entry.name),
+                    detail: new Date(me.entry.recordedAt).toLocaleDateString(),
+                    lapMs: me.entry.lapTimeMs,
+                    sectorsMs: me.entry.sectorTimesMs,
+                    fastest: me.pos === 1,
+                  }
+                : null
+            )}
             stale={stale}
             badgeContext={badgeContext}
             circuitName={circuitNameOf}

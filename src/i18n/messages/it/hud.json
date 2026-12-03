@@ -22,7 +22,18 @@
     "recordBest": "Tu: {starts, plural, one {{starts} gara} other {{starts} gare}} · {wins, plural, one {{wins} vittoria} other {{wins} vittorie}} · {podiums, plural, one {{podiums} podio} other {{podiums} podi}} · miglior piazzamento P{best}",
     "nextRaces": "Prossime gare",
     "raceCar": "{car} · {laps, plural, one {# giro} other {# giri}}",
-    "weekly": "Settimanale"
+    "weekly": "Settimanale",
+    "seatsTaken": "<b>{count} / {seats}</b> posti occupati",
+    "inSplit": "<b>Split {split}</b> · {count} / {seats} posti occupati",
+    "splitOpen": "{full, plural, one {Split 1 pieno} other {Split da 1 a # pieni}} · <b>Split {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "Regole di gara",
+    "aids": "{assists, select, pro {TC e ABS disattivati} assisted {TC e ABS al massimo} other {TC e ABS attivi}}",
+    "realism": "{realism, select, casual {Realismo casual} full {Realismo completo} other {Realismo standard}}",
+    "ownSetup": "Il tuo setup",
+    "fixedSetup": "Setup fisso",
+    "dry": "Pista asciutta"
   },
   "seatPanel": {
     "dialog": "Sedile e camera, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "Ricomincia per applicare le modifiche",
       "body": "Le impostazioni di gara che hai cambiato valgono dalla prossima partenza. Riprendi lascia la gara com'è."
+    },
+    "madeBy": {
+      "circuit": "Circuito di <name>{author}</name>",
+      "model": "Modello di <name>{author}</name>",
+      "physics": "Fisica di <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "Schede dell’MFD",
     "open": "Apri l’MFD",
+    "close": "Chiudi l’MFD",
+    "tabs": {
+      "car": "Auto",
+      "pit": "Box",
+      "info": "Info"
+    },
     "sheets": {
       "rel": "Relativo",
       "stnd": "Classifica",
       "tyre": "Gomme",
       "energy": "Energia"
     },
-    "rel": {
-      "label": "Relativo",
-      "noCars": "Nessuna auto in pista",
-      "lapsUp": "+{count}G",
-      "lapsDown": "−{count}G",
-      "ahead": "Davanti",
-      "behind": "Dietro",
-      "clear": "Libero",
-      "you": "TU",
-      "perLap": "Per giro",
-      "onRoad": "In pista",
-      "gap": "Distacco",
-      "pit": "Box",
-      "catching": "Recuperi su {code}: {seconds} s/giro",
-      "caught": "{code} ti recupera: {seconds}",
-      "aheadGap": "{code} davanti {gap}",
-      "behindGap": "{code} dietro {gap}"
-    },
-    "energy": {
-      "battery": "Batteria",
-      "rechargeLeft": "Da ricaricare",
-      "deployLeft": "Da erogare",
-      "ofLimit": "su {mj}",
-      "perLap": "Per giro",
-      "fuel": "Carburante",
-      "lapsOfFuel": "{laps} giri",
-      "target": "obiettivo {kg}",
-      "lift": "Alza il gas · risparmia {kg} kg",
-      "fuelOk": "Carburante ok",
-      "mode": "Modalità",
-      "setOnCar": "si imposta nella scheda Auto",
-      "afterLap": "dopo un giro completo",
-      "atFlag": "≈{pct}% al traguardo",
-      "flatAt": "scarica ≈ giro {lap}",
-      "lasts": "Arriva al traguardo",
-      "runsFlat": "Scarica ≈ giro {lap}",
-      "lowerMode": "Abbassa modalità",
-      "lapsOfCharge": "{laps} giri di carica",
-      "fuelPerLap": "Carburante/giro"
-    },
-    "tyre": {
-      "label": "Gomme e freni",
-      "window": "Finestra {low}–{high}",
-      "wear": "usura {pct}%/giro",
-      "cold": "Fredda",
-      "in": "Ideale",
-      "hot": "Calda",
-      "tread": "{pct}% di battistrada",
-      "brakes": "freno {temp}",
-      "corners": {
-        "fl": "Anteriore sinistra",
-        "fr": "Anteriore destra",
-        "rl": "Posteriore sinistra",
-        "rr": "Posteriore destra"
-      },
-      "hotCorner": "{corner} {over} troppo calda",
-      "allIn": "Tutte e quattro in finestra",
-      "atFlag": "{pct}% di battistrada al traguardo",
-      "treadLeft": "{pct}% di battistrada residuo"
-    },
-    "stnd": {
-      "label": "Classifica",
-      "fastestLap": "Giro più veloce",
-      "lead": "Leader",
-      "noLaps": "Ancora nessun giro",
-      "lapTimes": "Tempi sul giro",
-      "best": "Migliore",
-      "interval": "Int.",
-      "stops": "{count, plural, =0 {} one {# sosta} other {# soste}}",
-      "fastest": "Giro veloce",
-      "range": "{from}–{to} di {total}",
-      "bestLap": "Migliore {time}",
-      "lapsDone": "{count, plural, one {# giro} other {# giri}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, one {# giro} other {# giri}}"
-    },
-    "pit": {
-      "tyres": "Prossime gomme",
-      "box": "Box in questo giro",
-      "on": "On",
-      "off": "Off",
-      "boxing": "Rientro",
-      "stopsShort": "{made, plural, =0 {Nessuna sosta} one {# sosta} other {# soste}}",
-      "plan": "Piano",
-      "planName": "Piano {letter}",
-      "custom": "Personalizzato",
-      "plans": "Piani",
-      "stayOut": "Resta in pista",
-      "repair": "Riparazione",
-      "withRepair": "+ riparazione",
-      "noRepair": "senza riparazione",
-      "damage": "{damage}% di danni · riparazione +{seconds} s",
-      "noDamage": "Nessun danno da riparare",
-      "stopTime": "Sosta {seconds} s",
-      "stops": "{made} di {required} soste",
-      "twoCompoundsTag": "2 MESCOLE",
-      "twoCompoundsDone": "Regola rispettata: due mescole da asciutto usate",
-      "twoCompoundsNeeded": "Regola monoposto: usa due mescole da asciutto diverse (non vale sul bagnato)"
+    "prompts": {
+      "select": "Seleziona",
+      "adjust": "Regola",
+      "sheet": "Pagina",
+      "scroll": "Scorri",
+      "nextTab": "Scheda succ.",
+      "holdClose": "Tieni: chiudi",
+      "close": "Chiudi"
     },
     "car": {
+      "lessOften": "Usati di rado",
       "off": "OFF",
-      "chips": {
-        "tcOff": "TC Off",
-        "abs": "ABS {level}",
-        "absOff": "ABS Off",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "Personalizzato",
       "dials": {
         "tc": {
           "title": "Controllo di trazione",
@@ -1570,26 +1498,124 @@
         "race": "GARA",
         "attack": "ATTACCO"
       },
-      "lessOften": "Usati di rado",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC Off",
+        "abs": "ABS {level}",
+        "absOff": "ABS Off",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "Prossime gomme",
+      "box": "Box in questo giro",
+      "on": "On",
+      "off": "Off",
+      "boxing": "Rientro",
+      "stopsShort": "{made, plural, =0 {Nessuna sosta} one {# sosta} other {# soste}}",
+      "plan": "Piano",
+      "planName": "Piano {letter}",
       "custom": "Personalizzato",
-      "kw": "{kw} kW"
+      "plans": "Piani",
+      "stayOut": "Resta in pista",
+      "repair": "Riparazione",
+      "withRepair": "+ riparazione",
+      "noRepair": "senza riparazione",
+      "damage": "{damage}% di danni · riparazione +{seconds} s",
+      "noDamage": "Nessun danno da riparare",
+      "stopTime": "Sosta {seconds} s",
+      "stops": "{made} di {required} soste",
+      "twoCompoundsTag": "2 MESCOLE",
+      "twoCompoundsDone": "Regola rispettata: due mescole da asciutto usate",
+      "twoCompoundsNeeded": "Regola monoposto: usa due mescole da asciutto diverse (non vale sul bagnato)"
     },
-    "tabsLabel": "Schede dell’MFD",
-    "close": "Chiudi l’MFD",
-    "tabs": {
-      "car": "Auto",
+    "rel": {
+      "label": "Relativo",
+      "noCars": "Nessuna auto in pista",
+      "lapsUp": "+{count}G",
+      "lapsDown": "−{count}G",
+      "ahead": "Davanti",
+      "behind": "Dietro",
+      "clear": "Libero",
+      "you": "TU",
+      "perLap": "Per giro",
+      "onRoad": "In pista",
+      "gap": "Distacco",
       "pit": "Box",
-      "info": "Info"
+      "catching": "Recuperi su {code}: {seconds} s/giro",
+      "caught": "{code} ti recupera: {seconds}",
+      "aheadGap": "{code} davanti {gap}",
+      "behindGap": "{code} dietro {gap}"
     },
-    "prompts": {
-      "select": "Seleziona",
-      "adjust": "Regola",
-      "sheet": "Pagina",
-      "scroll": "Scorri",
-      "nextTab": "Scheda succ.",
-      "holdClose": "Tieni: chiudi",
-      "close": "Chiudi"
+    "stnd": {
+      "label": "Classifica",
+      "fastestLap": "Giro più veloce",
+      "lead": "Leader",
+      "noLaps": "Ancora nessun giro",
+      "lapTimes": "Tempi sul giro",
+      "best": "Migliore",
+      "interval": "Int.",
+      "stops": "{count, plural, =0 {} one {# sosta} other {# soste}}",
+      "fastest": "Giro veloce",
+      "range": "{from}–{to} di {total}",
+      "bestLap": "Migliore {time}",
+      "lapsDone": "{count, plural, one {# giro} other {# giri}}"
+    },
+    "tyre": {
+      "label": "Gomme e freni",
+      "window": "Finestra {low}–{high}",
+      "wear": "usura {pct}%/giro",
+      "cold": "Fredda",
+      "in": "Ideale",
+      "hot": "Calda",
+      "tread": "{pct}% di battistrada",
+      "brakes": "freno {temp}",
+      "corners": {
+        "fl": "Anteriore sinistra",
+        "fr": "Anteriore destra",
+        "rl": "Posteriore sinistra",
+        "rr": "Posteriore destra"
+      },
+      "hotCorner": "{corner} {over} troppo calda",
+      "allIn": "Tutte e quattro in finestra",
+      "atFlag": "{pct}% di battistrada al traguardo",
+      "treadLeft": "{pct}% di battistrada residuo"
+    },
+    "energy": {
+      "battery": "Batteria",
+      "rechargeLeft": "Da ricaricare",
+      "deployLeft": "Da erogare",
+      "ofLimit": "su {mj}",
+      "perLap": "Per giro",
+      "fuel": "Carburante",
+      "lapsOfFuel": "{laps} giri",
+      "target": "obiettivo {kg}",
+      "lift": "Alza il gas · risparmia {kg} kg",
+      "fuelOk": "Carburante ok",
+      "mode": "Modalità",
+      "setOnCar": "si imposta nella scheda Auto",
+      "afterLap": "dopo un giro completo",
+      "atFlag": "≈{pct}% al traguardo",
+      "flatAt": "scarica ≈ giro {lap}",
+      "lasts": "Arriva al traguardo",
+      "runsFlat": "Scarica ≈ giro {lap}",
+      "lowerMode": "Abbassa modalità",
+      "lapsOfCharge": "{laps} giri di carica",
+      "fuelPerLap": "Carburante/giro"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, one {# giro} other {# giri}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "Frame rate"
+  },
+  "seatPrompt": {
+    "text": "Sedile troppo alto, troppo lontano o visuale troppo ampia? Tieni premuto <b>{key}</b> per spostare il sedile e regolare il campo visivo.",
+    "adjust": "Regola sedile",
+    "dismiss": "Non ora"
   }
 }

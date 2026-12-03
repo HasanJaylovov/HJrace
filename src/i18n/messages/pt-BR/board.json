@@ -9,7 +9,8 @@
     "fastest": "(mais rápido)",
     "tryAgain": "Tentar de novo",
     "myPlace": "Você está em P{rank} de {total}",
-    "viewProfile": "Ver o perfil de {name}"
+    "viewProfile": "Ver o perfil de {name}",
+    "placesBetween": "Posições omitidas"
   },
   "input": {
     "drivenWith": "Dirigido com: {input, select, keyboard {Teclado} controller {Controle} wheel {Volante} other {Tela de toque}}"
@@ -175,5 +176,10 @@
     "colReport": "Denunciar",
     "safety": "Avaliação de segurança {grade} · {rating} de 100, em {count, plural, one {# corrida} other {# corridas}}",
     "safetyTitle": "Sobe ao correr limpo, sobretudo perto de outros carros; cai com contatos e decisões da direção de prova"
+  },
+  "kinds": {
+    "lapTimes": "Todas as voltas registradas neste circuito, com qualquer carro e qualquer setup. Sua volta mais rápida fica no ranking.",
+    "timeTrials": "Um circuito e um carro definidos, com as mesmas regras para todos: um novo a cada semana, mais o ranking Middle Gear, que continua. Os mais rápidos da semana ganham medalhas.",
+    "hallOfFame": "Quem tem a volta mais rápida em cada ranking movimentado, e as medalhas de cada semana encerrada de Contra o relógio."
   }
 }

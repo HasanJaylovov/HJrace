@@ -82,7 +82,8 @@
     "capturing": "Drücke eine Controller-Taste. Esc bricht ab; endet nach {seconds} s",
     "hint": "Wähle einen Slot, dann die gewünschte Taste. Hochschalten und Runterschalten zusammen wählen den Leerlauf.",
     "buttonMap": "Tastenbelegung",
-    "hideMap": "Belegung ausblenden"
+    "hideMap": "Belegung ausblenden",
+    "gearForNeutral": "{button} bleibt fürs Schalten belegt: Hoch- und Runterschalten zusammen wählen schon den Leerlauf. Drücke eine andere Taste oder Esc"
   },
   "freeLook": {
     "title": "Umsehen"
@@ -266,7 +267,9 @@
       "lmdh": "LMDh-Prototyp",
       "groupA": "Gruppe-A-Tourenwagen",
       "group4": "Gruppe-4-Procar"
-    }
+    },
+    "customRotationHint": "Gib die genaue Zahl aus der Software deines Lenkrads ein, damit sich das Lenkrad auf dem Bildschirm mit deinem dreht",
+    "rotationExact": "Grad"
   },
   "pedals": {
     "title": "Pedale",
@@ -295,7 +298,13 @@
     "add": "Hinzufügen",
     "capturing": "Drücke eine Taste an einem beliebigen Gerät. Esc bricht ab; endet nach {seconds} s",
     "moved": "Taste {button} von {action} verschoben",
-    "movedHat": "D-Pad {dir} von {action} verschoben"
+    "movedHat": "D-Pad {dir} von {action} verschoben",
+    "boundAxis": "Achse {axis} {value}",
+    "boundAxisAria": "{action}: Achse {axis} bei {value}. Ändern",
+    "unbindAxis": "Achse {axis} bei {value} von {action} lösen",
+    "movedAxis": "Achse {axis} {value} von {action} übernommen",
+    "neutralPaddles": "Beide Schaltwippen zusammen wählen ihn schon. Belege hier nur eine Taste, wenn dein Lenkrad eine für den Leerlauf hat",
+    "paddleForNeutral": "Diese Wippe bleibt fürs Schalten belegt: Beide Wippen zusammen wählen schon den Leerlauf. Drücke eine andere Taste oder Esc"
   },
   "bridge": {
     "takenOver": "Übernommen",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "Verbunden",
     "driving": "{device} läuft über die Bridge.",
-    "waiting": "Verbunden, Warten auf das Lenkrad."
+    "waiting": "Verbunden, Warten auf das Lenkrad.",
+    "busy": "Lenkrad belegt",
+    "busyLine": "Ein anderes Programm hält das Force Feedback des Lenkrads: eine andere Sim, die Software des Lenkrads oder ein Browser-Tab mit {path}. Schließe es; die Bridge versucht es von selbst erneut.",
+    "opening": "Lenkrad wird geöffnet.",
+    "noWheel": "Die Bridge hat kein Force-Feedback-Lenkrad gefunden. Prüfe, ob es eingeschaltet und angeschlossen ist.",
+    "refused": "Das Lenkrad hat die Kraft der Bridge abgelehnt. Das Log der Bridge sagt, warum.",
+    "lost": "Lenkrad verloren: Es wurde ausgesteckt, oder ein anderes Programm hat es übernommen. Die Bridge versucht es von selbst erneut.",
+    "telemetryOnly": "Diese Bridge leitet nur Telemetrie weiter, das Lenkrad bekommt also keine Kraft von ihr. Starte sie unter Windows ohne <cmd>{flag}</cmd>.",
+    "stopped": "Die Bridge steuert das Lenkrad nicht mehr: {reason}",
+    "drivingApp": "{device} wird über die Desktop-App gesteuert.",
+    "appOff": "Die Desktop-App betreibt die Bridge selbst, antwortet aber nicht. Schließe die App und öffne sie erneut.",
+    "desktopApp": "Oder nutze die <link>Desktop-App</link> für Windows: Sie betreibt die Bridge selbst, ohne Node.js und ohne Terminal.",
+    "stepsShow": "So startest du die Bridge",
+    "stepsHide": "Schritte ausblenden",
+    "stepNode": "Installiere Node.js (die LTS-Version) von <link>nodejs.org</link>.",
+    "stepProject": "Lade <link>das Projekt als ZIP</link> herunter und entpacke es.",
+    "stepTerminal": "Öffne ein Terminal im entpackten Ordner, dem mit der package.json: Klicke mit der rechten Maustaste auf eine freie Stelle darin und wähle „In Terminal öffnen“.",
+    "stepRun": "Führe dort diese Zeilen aus und lass das Fenster offen, solange du fährst:",
+    "shell": "Terminal",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Eingabeaufforderung",
+    "shellUnix": "macOS und Linux"
   },
   "ffbBrowser": {
     "state": "Kein Force Feedback",

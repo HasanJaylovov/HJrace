@@ -9,6 +9,15 @@ import { text as t } from "@/lib/text";
 import { codeFromName, sanitizeDriverCode, sanitizeDriverName, type DriverProfile } from "@/lib/settings/player-settings";
 import { driverNameKey } from "./board-client";
 import { nameProblem } from "./name-filter";
+import {
+  applyProfileEntries,
+  collectProfileEntries,
+  MAX_PROFILE_FILE_BYTES,
+  PROFILE_FILE_TYPE,
+  PROFILE_FILE_VERSION,
+  profileFileBody,
+  readProfileEntries,
+} from "./profile-file";
 
 const STORAGE_KEY = "bugesera.driverKey";
 const KEY_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
@@ -55,22 +64,12 @@ export function getOrCreateDriverKey(): string {
 /** The key minted while storage is blocked; lost with the page */
 let sessionKey: string | null = null;
 
-/** Downloads the key as librecorsa-driver-key.json; false when this browser has no key yet */
-export function exportDriverKeyFile(driverName: string, driverCode?: string): boolean {
-  const key = loadDriverKey() ?? sessionKey;
-  if (!key) return false;
+function downloadJson(body: unknown, fileName: string): boolean {
   try {
-    const body = {
-      type: FILE_TYPE,
-      version: 1,
-      name: driverName,
-      ...(driverCode ? { code: driverCode } : {}),
-      key,
-    };
     const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "librecorsa-driver-key.json";
+    anchor.download = fileName;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -81,26 +80,73 @@ export function exportDriverKeyFile(driverName: string, driverCode?: string): bo
   }
 }
 
-/** Reads an exported key file and makes it this browser's key; resolves the name (and optional code) it was saved with */
+/** Downloads the key as librecorsa-driver-key.json; false when this browser has no key yet */
+export function exportDriverKeyFile(driverName: string, driverCode?: string): boolean {
+  const key = loadDriverKey() ?? sessionKey;
+  if (!key) return false;
+  const body = {
+    type: FILE_TYPE,
+    version: 1,
+    name: driverName,
+    ...(driverCode ? { code: driverCode } : {}),
+    key,
+  };
+  return downloadJson(body, "librecorsa-driver-key.json");
+}
+
+/**
+ * Downloads the settings and progress with the key (profile-file.ts) as librecorsa-save.json, for the desktop app or
+ * another browser; false when the storage can't be read or the download is blocked
+ */
+export function exportProfileFile(driverName: string, driverCode?: string): boolean {
+  try {
+    const body = profileFileBody(collectProfileEntries(localStorage), driverName, driverCode, loadDriverKey() ?? sessionKey);
+    return downloadJson(body, "librecorsa-save.json");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads an exported key file and makes it this browser's key; resolves the name (and optional code) it was saved with.
+ * A "Save all" file (profile-file.ts) writes its settings and progress too, and its key when it has one: `restored`,
+ * and the page must reload without saving its own settings over them. With `keyOnly` (Lap times' Import key, which
+ * asks nothing first) only its key is taken.
+ */
 export async function importDriverKeyFile(
   file: File,
-): Promise<{ ok: true; name: string; code: string } | { ok: false; error: string }> {
+  keyOnly = false,
+): Promise<{ ok: true; name: string; code: string; restored?: boolean } | { ok: false; error: string }> {
+  const notAKey = { ok: false as const, error: t("game.driverKey.notAKeyFile") };
   try {
-    if (file.size > MAX_FILE_BYTES) return { ok: false, error: t("game.driverKey.notAKeyFile") };
+    if (file.size > MAX_PROFILE_FILE_BYTES) return notAKey;
     const raw: unknown = JSON.parse(await file.text());
-    if (typeof raw !== "object" || raw === null) return { ok: false, error: t("game.driverKey.notAKeyFile") };
-    const { type, key, name, code } = raw as Record<string, unknown>;
-    if (type !== FILE_TYPE || typeof key !== "string" || !KEY_PATTERN.test(key)) {
-      return { ok: false, error: t("game.driverKey.notAKeyFile") };
-    }
-    if (!saveDriverKey(key)) return { ok: false, error: t("game.driverKey.blocked") };
-    return {
-      ok: true,
+    if (typeof raw !== "object" || raw === null) return notAKey;
+    const { type, version, key, name, code, entries } = raw as Record<string, unknown>;
+    const identity = {
       name: typeof name === "string" ? name.slice(0, 64) : "",
       code: typeof code === "string" ? code.slice(0, 16) : "",
     };
+    if (type === PROFILE_FILE_TYPE) {
+      if (version !== PROFILE_FILE_VERSION) return notAKey;
+      if (key !== undefined && (typeof key !== "string" || !KEY_PATTERN.test(key))) return notAKey;
+      if (keyOnly) {
+        if (typeof key !== "string") return notAKey;
+        return saveDriverKey(key) ? { ok: true, ...identity } : { ok: false, error: t("game.driverKey.blocked") };
+      }
+      const writes = readProfileEntries(entries);
+      if (!writes) return notAKey;
+      if (!applyProfileEntries(localStorage, writes)) return { ok: false, error: t("game.driverKey.blocked") };
+      if (typeof key === "string" && !saveDriverKey(key)) return { ok: false, error: t("game.driverKey.blocked") };
+      return { ok: true, ...identity, restored: true };
+    }
+    // A key file is small: older builds read no more than this, and neither does this one
+    if (file.size > MAX_FILE_BYTES) return notAKey;
+    if (type !== FILE_TYPE || typeof key !== "string" || !KEY_PATTERN.test(key)) return notAKey;
+    if (!saveDriverKey(key)) return { ok: false, error: t("game.driverKey.blocked") };
+    return { ok: true, ...identity };
   } catch {
-    return { ok: false, error: t("game.driverKey.notAKeyFile") };
+    return notAKey;
   }
 }
 

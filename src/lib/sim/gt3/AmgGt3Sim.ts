@@ -82,8 +82,8 @@ export const AMG_GT3_SIM_PROFILE: CarSimProfile = {
   frontCamberRange: [-4.0, -1.5],
   rearCamberRange: [-3.2, -1.0],
   setupPressureRefC: 25,
-  // ~609° lock to lock on the 14.2 : 1 GT3 rack
-  steerRatio: 14.2,
+  // 540° lock to lock on the 12.6 : 1 rack
+  steerRatio: 12.6,
   // An endurance GT3's electronics: twelve ABS maps, three traction dials
   enduranceAbsMaps: true,
   tcSlipAngleDial: true,

@@ -33,6 +33,7 @@ export const CAR_SETTABLE = [
   "gamepadAssistEnabled",
   "autoGearbox",
   "autoClutch",
+  "restInNeutral",
   "autoXMode",
   "autoOvertake",
   "activeAeroMode",

@@ -179,9 +179,12 @@ The online side (rooms, boards, scheduled races) is a Cloudflare Worker in [`clo
 Steering, pedals and buttons come through the browser's Gamepad API, so any wheel that Windows, macOS or Linux sees as a game controller can drive. Force feedback has two paths:
 
 - **In the browser (WebHID, Chrome or Edge)**: click **Connect wheel** under **Settings → Force feedback**. It drives bases that expose the standard USB HID PID force-feedback reports and the Logitech G25, G27, G29, Driving Force GT and G923 for PlayStation (in PC mode) with nothing to install, and the Logitech G920 and G923 for Xbox once Logitech G HUB has switched them out of Xbox mode. It also tries the Thrustmaster T300RS, T-GT II, T248, TX, TS-XW and TS-PC (untested), once a driver has switched the wheel out of its start-up mode. On a base that offers them, friction and inertia run on the wheel itself; the G27, G29 and G923 for PlayStation get rev lights. Experimental.
-- **Local bridge (Windows)**: a small helper that talks DirectInput to any force-feedback wheel. It needs a copy of this repository and Node.js: run `npm install` once, then `npm run ffb` and keep it open. The game finds it on `127.0.0.1:18500`. For the hosted site, allow its origin when you start the bridge (origin only, no path):
+- **Local bridge (Windows)**: a small helper that talks DirectInput to any force-feedback wheel. The [desktop app](launcher/README.md) runs it by itself on Windows, so there is nothing to start. In a browser, it needs a copy of this repository (`git clone`, or the [ZIP](https://github.com/librecorsa/librecorsa/archive/refs/heads/main.zip)) and [Node.js](https://nodejs.org/en/download): in the project's folder, run `npm install` once, then `npm run ffb` and keep it open. The game finds it on `127.0.0.1:18500`, and **Settings → Force feedback** shows these lines to copy for your shell. For the hosted site, allow its origin when you start the bridge:
   - PowerShell: `$env:FFB_ALLOW_ORIGIN="https://librecorsa.org"; npm run ffb`
-  - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org" && npm run ffb`
+  - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org"`, then `npm run ffb`
+  - macOS / Linux (telemetry only): `FFB_ALLOW_ORIGIN=https://librecorsa.org npm run ffb`
+
+  The bridge reads the origin the way a browser sends it, so a trailing slash, a path or upper case are fine, and it logs the origins it allows. If it says the wheel is busy, another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab driving it under **Force feedback → Connection → Browser connection**. Close it and the bridge tries again by itself. If **Test direction** pulls left first, turn on **Invert**.
 
 Tested means force feedback is confirmed on the wheel, by the maintainer or a player's report. Everything else is what the code should do, not a promise:
 
@@ -267,7 +270,7 @@ npm run build            # static export into ./out
 | `npm run physics:report` | Regenerate the [physics validation page](docs/physics/README.md): tyre curves, the GT3 against MoTeC logs, frame-rate checks |
 | `npm run race:headless` | A full-physics AI race without rendering, faster than real time, with a results table. `-- --track rwanda_official --car amg-gt3 --weather heavy_rain --sweep skill` |
 | `npm run compress-tracks` | Meshopt-compress the circuit GLBs and check the physics meshes are unchanged |
-| `npm run ffb` | Local force-feedback (Windows) and telemetry bridge. Without a wheel, or with `-- --telemetry-only`, it relays telemetry only |
+| `npm run ffb` | Local force-feedback (Windows) and telemetry bridge, for the game in a browser (the desktop app runs its own). Without a wheel, or with `-- --telemetry-only`, it relays telemetry only |
 | `npm run upload-hosted -- <paths>` | Upload hosted-only cars or circuits to R2 (see [What's in the repository](#whats-in-the-repository)) |
 | `npm run fetch-dev-content` | Fetch RISE Motordrome and the LC26 from librecorsa.org into `public/`, for the verify suites and headless races |
 | `npm run car-thumbs [-- <car id> ...]` | Render the car browser's picture of each car beside its files (`public/cars/<id>/thumb.webp`; upload a hosted car's with `upload-hosted`) |

@@ -32,6 +32,7 @@
     "dawn": "黎明",
     "morning": "早晨",
     "noon": "正午",
+    "midday": "午间",
     "afternoon": "午后",
     "goldenHour": "黄金时刻",
     "dusk": "傍晚",
@@ -167,7 +168,16 @@
       "distanceVsLength": "行驶距离与单圈长度不符",
       "gainsTooFast": "赛车加速快过它的能力所及",
       "banned": "此车手无法发布到线上排行榜",
-      "impliedSpeed": "位置纪录显示速度超过 420 km/h"
+      "impliedSpeed": "位置纪录显示速度超过 420 km/h",
+      "nameTakenApp": "这个名称已被使用。如果它是你在 librecorsa.org 的名称，请在那里保存车手密钥，再到这里的“圈速纪录”加载，或登录持有密钥的账号。也可以改用其他名称比赛",
+      "serverProblem": "圈速榜出现问题，请稍后再试",
+      "tooManyRequests": "请求次数过多，请稍后再试",
+      "originRefused": "在线圈速榜不接受这个游戏副本的单圈。请在 librecorsa.org 游玩，或更新应用",
+      "notFaster": "没有比你的最佳单圈更快",
+      "refused": "在线圈速榜拒绝了这一圈",
+      "trialLimits": "这一圈超出了赛道边界",
+      "trialWall": "这一圈因撞墙而被删除",
+      "trialAutopilot": "这一圈有一部分由自动驾驶完成"
     }
   },
   "badges": {
@@ -240,6 +250,25 @@
     "modBadge": "模组",
     "mod": "已安装的模组",
     "modDetail": "来自你安装的模组套件，应用于游戏内的车辆模型。LibreCorsa 尚未验证此模组，其单圈纪录不会上传至线上圈速榜。"
+  },
+  "physicsCheck": {
+    "amgGt3": "其物理模型已对照真实 GT3 Evo 的遥测数据校验。",
+    "lc26": "其物理模型已对照建模所依据的参考数据校验。",
+    "lc25": "其物理模型遵循 2025 年 FIA 一级方程式规则，并已对照 2025 年排位赛遥测数据校验。",
+    "f12026": "其物理模型已对照 2026 年开轮赛车应有的性能范围校验。",
+    "lmdh": "其物理模型遵循 LMDh 规则公布的限值，车辆数据未公开之处采用估算值。",
+    "modRelease": "其物理模型取自模组作者为此车发布的原版。",
+    "modReleaseTeams": "其物理模型取自模组作者为这些赛车发布的原版，每支车队各有一套。",
+    "liana": "其物理模型取自 alekabul 为此车发布的原版物理，并已对照该版本自身的 Dunsfold 圈速校验。"
+  },
+  "circuitRegion": {
+    "africa": "非洲",
+    "americas": "美洲",
+    "asia": "亚洲",
+    "europe": "欧洲",
+    "middleEast": "中东",
+    "oceania": "大洋洲",
+    "other": "其他"
   },
   "carClass": {
     "f1": "方程序开轮赛车",
@@ -959,7 +988,13 @@
     "fixedTrial": "此计时赛固定",
     "setupFixedWeekly": "每周挑战使用车辆原厂调校。离开挑战后再应用此调校",
     "setupFixedTrial": "此计时赛使用车辆原厂调校。离开后再应用此调校",
-    "soundOnFirstInput": "按下第一个按键、点击、触碰或手柄按钮后就会开始播放声音。"
+    "soundOnFirstInput": "按下第一个按键、点击、触碰或手柄按钮后就会开始播放声音。",
+    "fixedRace": "本场比赛固定",
+    "setupFixedRace": "本场比赛使用车辆原厂调校。比赛结束后再应用此调校",
+    "trialEndedForFixedRace": "计时赛结束：本场联机比赛会换上车辆原厂调校与比赛燃油",
+    "saveAllSaved": "已保存。文件内含你的车手密钥：任何拿到它的人都能以你的名义上传成绩。",
+    "saveAllBlocked": "此浏览器阻止保存文件",
+    "trialEndedForRace": "计时赛结束：多人游戏时，你自己的调校与燃油已回到车上"
   },
   "telemetryHud": {
     "menu": "菜单",
@@ -991,10 +1026,31 @@
     "firstLoadFailed": "请检查网络连接，然后重试。",
     "retry": "重试"
   },
+  "browserSupport": {
+    "title": "此浏览器无法运行 LibreCorsa",
+    "missing": "它缺少游戏启动所需的功能：",
+    "webgl2": "WebGL 2，用于 3D 画面",
+    "wasm": "WebAssembly，用于解压车辆与赛道",
+    "tryBrowser": "最新版的 Chrome、Edge、Firefox 或 Safari 两者都有。",
+    "edgeWasm": "在 Microsoft Edge 中，“增强安全性”会在它不认识的网站上关闭 WebAssembly：请在 Edge 的隐私设置中把 librecorsa.org 加入例外，然后刷新。",
+    "reload": "刷新",
+    "worker": "此浏览器无法在后台运行物理计算，游戏可能会变慢。",
+    "audio": "此浏览器没有 Web Audio，游戏将在无声状态下运行。",
+    "storage": "此浏览器不允许游戏保存数据，你的设置与单圈只会保留到关闭页面为止。",
+    "gamepad": "此浏览器无法检测控制器：请使用键盘、鼠标或触控驾驶。",
+    "xboxController": "在 Xbox 上，Edge 可能会把控制器当作光标。如果车辆没有反应，请将 Edge 的控制器切换为游戏控制。",
+    "xboxGraphics": "由于 Xbox 上的 Edge 内存较少，画质已设为“中”并开启自动画质。你可以在“设置”中更改。"
+  },
   "source": {
     "sourceOf": "{title} 的模型来源",
     "source": "来源",
-    "reportIssue": "回报问题"
+    "reportIssue": "回报问题",
+    "noLicence": "未注明许可证",
+    "titleBy": "“<t>{title}</t>”，作者 <a>{author}</a>",
+    "modelBy": "模型：“<t>{title}</t>”，作者 {author}",
+    "soundTitledBy": "声音：{title}，作者 <a>{author}</a>",
+    "soundBy": "声音作者：<a>{author}</a>",
+    "usedWithPermission": "经许可使用"
   },
   "playError": {
     "title": "模拟器已停止运作",

@@ -22,7 +22,18 @@
     "recordBest": "나: {starts, plural, other {{starts}경기}} · {wins, plural, other {{wins}승}} · {podiums, plural, other {포디움 {podiums}회}} · 최고 P{best}",
     "nextRaces": "다음 레이스",
     "raceCar": "{car} · {laps, plural, other {#랩}}",
-    "weekly": "주간"
+    "weekly": "주간",
+    "seatsTaken": "<b>{count} / {seats}</b>자리 참가",
+    "inSplit": "<b>스플릿 {split}</b> · {count} / {seats}자리 참가",
+    "splitOpen": "{full, plural, =1 {스플릿 1 마감} other {스플릿 1~# 마감}} · <b>스플릿 {split}</b> {count} / {seats}"
+  },
+  "raceRules": {
+    "region": "레이스 규칙",
+    "aids": "{assists, select, pro {TC·ABS 끔} assisted {TC·ABS 최대} other {TC·ABS 켬}}",
+    "realism": "{realism, select, casual {캐주얼 리얼리즘} full {풀 리얼리즘} other {스탠다드 리얼리즘}}",
+    "ownSetup": "개인 셋업",
+    "fixedSetup": "고정 셋업",
+    "dry": "건조한 트랙"
   },
   "seatPanel": {
     "dialog": "시트 및 카메라, {car}",
@@ -404,6 +415,11 @@
     "pending": {
       "title": "변경 사항을 적용하려면 재시작하세요",
       "body": "변경한 레이스 설정은 다음 스타트부터 적용됩니다. 계속하면 레이스가 그대로 유지됩니다."
+    },
+    "madeBy": {
+      "circuit": "서킷 제작: <name>{author}</name>",
+      "model": "모델 제작: <name>{author}</name>",
+      "physics": "물리 제작: <name>{author}</name>"
     }
   },
   "lapSummary": {
@@ -1353,123 +1369,35 @@
   },
   "mfd": {
     "panel": "MFD · {page}",
+    "tabsLabel": "MFD 탭",
     "open": "MFD 열기",
+    "close": "MFD 닫기",
+    "tabs": {
+      "car": "차량",
+      "pit": "피트",
+      "info": "정보"
+    },
     "sheets": {
       "rel": "상대 거리",
       "stnd": "순위표",
       "tyre": "타이어",
       "energy": "에너지"
     },
-    "rel": {
-      "label": "상대 거리",
-      "noCars": "트랙에 다른 차량 없음",
-      "lapsUp": "+{count}L",
-      "lapsDown": "−{count}L",
-      "ahead": "전방",
-      "behind": "후방",
-      "clear": "주변 없음",
-      "you": "YOU",
-      "perLap": "랩당",
-      "onRoad": "트랙 위",
-      "gap": "격차",
-      "pit": "피트",
-      "catching": "{code} 추격 중 · 랩당 {seconds}초",
-      "caught": "{code} 접근 중 {seconds}",
-      "aheadGap": "전방 {code} {gap}",
-      "behindGap": "후방 {code} {gap}"
-    },
-    "energy": {
-      "battery": "배터리",
-      "rechargeLeft": "충전 가능",
-      "deployLeft": "방출 가능",
-      "ofLimit": "/ {mj}",
-      "perLap": "랩당",
-      "fuel": "연료",
-      "lapsOfFuel": "{laps}랩",
-      "target": "목표 {kg}",
-      "lift": "리프트 · {kg} kg 절약",
-      "fuelOk": "연료 충분",
-      "mode": "모드",
-      "setOnCar": "차량 탭에서 설정",
-      "afterLap": "한 랩을 마친 후",
-      "atFlag": "완주 시 ≈{pct}%",
-      "flatAt": "≈{lap}랩에 방전",
-      "lasts": "완주까지 충분",
-      "runsFlat": "≈{lap}랩에 방전",
-      "lowerMode": "더 낮은 모드 선택",
-      "lapsOfCharge": "{laps}랩 분량 충전",
-      "fuelPerLap": "랩당 연료"
-    },
-    "tyre": {
-      "label": "타이어 및 브레이크",
-      "window": "적정 {low}–{high}",
-      "wear": "마모 {pct}%/랩",
-      "cold": "저온",
-      "in": "적정",
-      "hot": "과열",
-      "tread": "트레드 {pct}%",
-      "brakes": "브레이크 {temp}",
-      "corners": {
-        "fl": "좌측 앞",
-        "fr": "우측 앞",
-        "rl": "좌측 뒤",
-        "rr": "우측 뒤"
-      },
-      "hotCorner": "{corner} {over} 과열",
-      "allIn": "네 바퀴 모두 적정 온도",
-      "atFlag": "완주 시 트레드 {pct}%",
-      "treadLeft": "트레드 잔량 {pct}%"
-    },
-    "stnd": {
-      "label": "순위표",
-      "fastestLap": "패스티스트 랩",
-      "lead": "선두",
-      "noLaps": "아직 랩 없음",
-      "lapTimes": "랩 타임",
-      "best": "최고",
-      "interval": "간격",
-      "stops": "{count, plural, =0 {} other {#회}}",
-      "fastest": "패스티스트 랩",
-      "range": "{from}–{to} / {total}",
-      "bestLap": "최고 {time}",
-      "lapsDone": "{count, plural, other {#랩}}"
-    },
-    "pill": {
-      "position": "P{position}/{fieldSize}",
-      "laps": "{count, plural, other {#랩}}"
-    },
-    "pit": {
-      "tyres": "다음 타이어",
-      "box": "이번 랩 피트 인",
-      "on": "켜짐",
-      "off": "꺼짐",
-      "boxing": "피트 인",
-      "stopsShort": "{made, plural, =0 {스톱 없음} other {스톱 #회}}",
-      "plan": "플랜",
-      "planName": "플랜 {letter}",
-      "custom": "사용자 지정",
-      "plans": "플랜 목록",
-      "stayOut": "스테이 아웃",
-      "repair": "수리",
-      "withRepair": "+ 수리",
-      "noRepair": "수리 안 함",
-      "damage": "손상 {damage}% · 수리 시 +{seconds}초",
-      "noDamage": "수리할 손상 없음",
-      "stopTime": "정차 {seconds}초",
-      "stops": "스톱 {made}/{required}회",
-      "twoCompoundsTag": "드라이 2종",
-      "twoCompoundsDone": "드라이 컴파운드 2종 사용 완료",
-      "twoCompoundsNeeded": "오픈휠 규정: 서로 다른 드라이 컴파운드 2종을 사용해야 합니다(웻 상황에서는 면제)"
+    "prompts": {
+      "select": "선택",
+      "adjust": "조정",
+      "sheet": "페이지",
+      "scroll": "스크롤",
+      "nextTab": "다음 탭",
+      "holdClose": "길게 눌러 닫기",
+      "close": "닫기"
     },
     "car": {
+      "lessOften": "자주 쓰지 않는 설정",
       "off": "꺼짐",
-      "chips": {
-        "tcOff": "TC 꺼짐",
-        "abs": "ABS {level}",
-        "absOff": "ABS 꺼짐",
-        "bias": "BB {bias}",
-        "tc": "TC {level}"
-      },
+      "map": "M{map} · {name}",
+      "kw": "{kw} kW",
+      "custom": "사용자 지정",
       "dials": {
         "tc": {
           "title": "트랙션 컨트롤",
@@ -1570,26 +1498,124 @@
         "race": "레이스",
         "attack": "어택"
       },
-      "lessOften": "자주 쓰지 않는 설정",
-      "map": "M{map} · {name}",
+      "chips": {
+        "tc": "TC {level}",
+        "tcOff": "TC 꺼짐",
+        "abs": "ABS {level}",
+        "absOff": "ABS 꺼짐",
+        "bias": "BB {bias}",
+        "tcDials": "TC1 {level} · TC2 {cut}"
+      }
+    },
+    "pit": {
+      "tyres": "다음 타이어",
+      "box": "이번 랩 피트 인",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "boxing": "피트 인",
+      "stopsShort": "{made, plural, =0 {스톱 없음} other {스톱 #회}}",
+      "plan": "플랜",
+      "planName": "플랜 {letter}",
       "custom": "사용자 지정",
-      "kw": "{kw} kW"
+      "plans": "플랜 목록",
+      "stayOut": "스테이 아웃",
+      "repair": "수리",
+      "withRepair": "+ 수리",
+      "noRepair": "수리 안 함",
+      "damage": "손상 {damage}% · 수리 시 +{seconds}초",
+      "noDamage": "수리할 손상 없음",
+      "stopTime": "정차 {seconds}초",
+      "stops": "스톱 {made}/{required}회",
+      "twoCompoundsTag": "드라이 2종",
+      "twoCompoundsDone": "드라이 컴파운드 2종 사용 완료",
+      "twoCompoundsNeeded": "오픈휠 규정: 서로 다른 드라이 컴파운드 2종을 사용해야 합니다(웻 상황에서는 면제)"
     },
-    "tabsLabel": "MFD 탭",
-    "close": "MFD 닫기",
-    "tabs": {
-      "car": "차량",
+    "rel": {
+      "label": "상대 거리",
+      "noCars": "트랙에 다른 차량 없음",
+      "lapsUp": "+{count}L",
+      "lapsDown": "−{count}L",
+      "ahead": "전방",
+      "behind": "후방",
+      "clear": "주변 없음",
+      "you": "YOU",
+      "perLap": "랩당",
+      "onRoad": "트랙 위",
+      "gap": "격차",
       "pit": "피트",
-      "info": "정보"
+      "catching": "{code} 추격 중 · 랩당 {seconds}초",
+      "caught": "{code} 접근 중 {seconds}",
+      "aheadGap": "전방 {code} {gap}",
+      "behindGap": "후방 {code} {gap}"
     },
-    "prompts": {
-      "select": "선택",
-      "adjust": "조정",
-      "sheet": "페이지",
-      "scroll": "스크롤",
-      "nextTab": "다음 탭",
-      "holdClose": "길게 눌러 닫기",
-      "close": "닫기"
+    "stnd": {
+      "label": "순위표",
+      "fastestLap": "패스티스트 랩",
+      "lead": "선두",
+      "noLaps": "아직 랩 없음",
+      "lapTimes": "랩 타임",
+      "best": "최고",
+      "interval": "간격",
+      "stops": "{count, plural, =0 {} other {#회}}",
+      "fastest": "패스티스트 랩",
+      "range": "{from}–{to} / {total}",
+      "bestLap": "최고 {time}",
+      "lapsDone": "{count, plural, other {#랩}}"
+    },
+    "tyre": {
+      "label": "타이어 및 브레이크",
+      "window": "적정 {low}–{high}",
+      "wear": "마모 {pct}%/랩",
+      "cold": "저온",
+      "in": "적정",
+      "hot": "과열",
+      "tread": "트레드 {pct}%",
+      "brakes": "브레이크 {temp}",
+      "corners": {
+        "fl": "좌측 앞",
+        "fr": "우측 앞",
+        "rl": "좌측 뒤",
+        "rr": "우측 뒤"
+      },
+      "hotCorner": "{corner} {over} 과열",
+      "allIn": "네 바퀴 모두 적정 온도",
+      "atFlag": "완주 시 트레드 {pct}%",
+      "treadLeft": "트레드 잔량 {pct}%"
+    },
+    "energy": {
+      "battery": "배터리",
+      "rechargeLeft": "충전 가능",
+      "deployLeft": "방출 가능",
+      "ofLimit": "/ {mj}",
+      "perLap": "랩당",
+      "fuel": "연료",
+      "lapsOfFuel": "{laps}랩",
+      "target": "목표 {kg}",
+      "lift": "리프트 · {kg} kg 절약",
+      "fuelOk": "연료 충분",
+      "mode": "모드",
+      "setOnCar": "차량 탭에서 설정",
+      "afterLap": "한 랩을 마친 후",
+      "atFlag": "완주 시 ≈{pct}%",
+      "flatAt": "≈{lap}랩에 방전",
+      "lasts": "완주까지 충분",
+      "runsFlat": "≈{lap}랩에 방전",
+      "lowerMode": "더 낮은 모드 선택",
+      "lapsOfCharge": "{laps}랩 분량 충전",
+      "fuelPerLap": "랩당 연료"
+    },
+    "pill": {
+      "position": "P{position}/{fieldSize}",
+      "laps": "{count, plural, other {#랩}}"
     }
+  },
+  "fps": {
+    "value": "{fps} FPS",
+    "label": "프레임 레이트"
+  },
+  "seatPrompt": {
+    "text": "시트가 너무 높거나 멀거나, 시야가 너무 넓습니까? <b>{key}</b>를 길게 눌러 시트를 옮기고 시야각을 설정하십시오.",
+    "adjust": "시트 조정",
+    "dismiss": "나중에"
   }
 }

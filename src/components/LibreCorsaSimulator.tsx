@@ -42,7 +42,8 @@ import {
 } from "@/lib/sim/multiplayer-sync";
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
-import { DEFAULT_RACE_SLOT_S } from "@/lib/net/race-schedule";
+import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
+import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
@@ -69,7 +70,7 @@ import {
 import { boardWords } from "@/lib/net/board-words";
 import { challengeOf, flushQueuedLaps, postLap, type PostedBy } from "@/lib/net/board-queue";
 import { takeNewMadeUpName } from "@/lib/net/made-up-name";
-import { applyImportedDriverIdentity, exportDriverKeyFile, importDriverKeyFile, resolveImportedDriverName } from "@/lib/net/driver-key";
+import { applyImportedDriverIdentity, exportDriverKeyFile, exportProfileFile, importDriverKeyFile, resolveImportedDriverName } from "@/lib/net/driver-key";
 import {
   MIDDLE_GEAR_CHALLENGE,
   challengeAt,
@@ -81,9 +82,11 @@ import {
 } from "@/lib/net/weekly-challenge";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
-import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
+import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
+import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
-import { targetAfterUpload, trialLapMiss, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
+import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
 import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
@@ -98,7 +101,7 @@ import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
-import { takeDriveLink } from "@/lib/home/drive-link";
+import { takeCareerLink, takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
@@ -153,7 +156,8 @@ import { isNudgeView, markSeatHintSeen, nudgeOf, seatHintSeen, stepNudge, type C
 import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
-import { centreFrame, setUiFrame, UI_FRAME_ID, type UiFrame } from "@/lib/display/ui-frame";
+import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
+import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
 
@@ -178,7 +182,7 @@ const placeOf = (res: SubmitResult): { rank: number; total: number | null; chall
 /** The car a week's challenge or its races are driven in: the one it names when this copy lists it, else the vehicle's */
 const weekCar = (rules: { vehicle: VehicleModelId; car?: string }) => CARS.find((c) => c.id === rules.car && c.physics === rules.vehicle) ?? carForVehicle(rules.vehicle);
 /** A race's circuit, car and laps: a scheduled race's as its server said them (race-results.ts ScheduledRaceInfo) */
-type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps">;
+type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "fixedSetup">;
 /** The scheduled race being joined, as the Races card had it from the server, until its own welcome says it */
 let joiningRace: Pick<ScheduledRaceInfo, "vehicle" | "car"> | null = null;
 /**
@@ -248,6 +252,8 @@ let pendingQualifying: { id: string; trackId: string } | null = null;
  * whether as a race against the AI (a scheduled race nobody else entered) rather than practice
  */
 let pendingChallenge: { id: string; race: RaceSpec | null } | null = null;
+/** The grid's rules banner stays at least this long (ms), however late the car got to the grid */
+const GRID_RULES_MIN_MS = 6000;
 /**
  * The player's own assists, realism and weather while a challenge, a scheduled race or a career round has its own in
  * their place: put back when they leave the car for the menus. (Outside the component: going to the week's circuit
@@ -358,6 +364,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     defaultTyreSetup,
     chassisSetup,
     timeTrial,
+    raceFixedSetup,
     autoQualityLowered,
     qualityNotice,
     browserAdvice,
@@ -380,6 +387,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   );
   const trialLockRef = useRef(trialLock);
   trialLockRef.current = trialLock;
+  /**
+   * What holds the garage's setup now: the time trial's lock, else a race run on the car's own setup
+   * (race-fixed-setup.ts), which holds the setup and aero package but leaves the tyre, assists and conditions alone
+   */
+  const setupLock = useMemo(() => trialLock ?? (raceFixedSetup ? raceSetupLock() : null), [trialLock, raceFixedSetup]);
+  const setupLockRef = useRef(setupLock);
+  setupLockRef.current = setupLock;
   const [gamepadRumble, setGamepadRumble] = useState<boolean>(loadRumble);
   useEffect(() => {
     session?.setRumble(gamepadRumble);
@@ -509,6 +523,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const timer = window.setTimeout(() => setMpCarNotice(null), 4500);
     return () => window.clearTimeout(timer);
   }, [mpCarNotice]);
+  /** A scheduled race's rules, in a banner from the grid until its lights (playtest #7) */
+  const [gridRules, setGridRules] = useState<{ seq: number; rules: RaceRulesSummary; untilMs: number } | null>(null);
+  useEffect(() => {
+    if (!gridRules) return;
+    const timer = window.setTimeout(() => setGridRules(null), Math.max(0, gridRules.untilMs - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [gridRules]);
+  // Gone with the race (a scheduled race's, or the race against the AI that stands in for one)
+  useEffect(() => {
+    if (raceKind === "practice") setGridRules(null);
+  }, [raceKind]);
+  // A time trial ends when a multiplayer race or its car takes over: its fuel and the trial's own dials go with it, and
+  // the player's garage setup comes back. Said plainly, so the 22 kg of a race's fuel is no surprise (playtest #7)
+  const trialBeforeRef = useRef(timeTrial);
+  useEffect(() => {
+    const was = trialBeforeRef.current;
+    trialBeforeRef.current = timeTrial;
+    const mp = getMultiplayerManager();
+    if (!was || timeTrial || !(mp.inScheduledRace || mp.lobby)) return;
+    // A scheduled race on the car's own setup puts that on instead of the garage's
+    showMpCarNotice(tr(mp.inScheduledRace && mp.scheduledRace?.fixedSetup ? "game.simulator.trialEndedForFixedRace" : "game.simulator.trialEndedForRace"));
+  }, [timeTrial, showMpCarNotice]);
   /** The results card was closed for this race */
   const [resultsClosed, setResultsClosed] = useState(false);
   /** Incremented whenever a fresh session or race begins so HUD lap counters reset cleanly to Lap 1 */
@@ -796,7 +832,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
 
   const handleAeroPresetChange = useCallback((preset: AeroSetupPreset) => {
-    if (trialLockRef.current?.aero) return;
+    if (setupLockRef.current?.aero) return;
     setAeroPreset(preset);
     if (session) session.car.aeroPreset = preset;
   }, [session]);
@@ -822,13 +858,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
-    if (trialLockRef.current?.setup) return;
+    if (setupLockRef.current?.setup) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
 
   const handleChangeChassisSetup = useCallback((next: ChassisSetup) => {
-    if (trialLockRef.current?.setup) return;
+    if (setupLockRef.current?.setup) return;
     session?.setChassisSetup(next);
     saveChassisSetup(vehicleModelRef.current, next);
   }, [session]);
@@ -1293,18 +1329,38 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const applyTrialRules = useCallback((trial: Pick<TimeTrialEvent, "assists" | "realism">, trialRules?: TimeTrialRules | null) => {
     keepOwnRules(settingsRef.current);
-    setSettings((prev) => ({
-      ...prev,
-      assistPreset: trial.assists,
-      realism: trial.realism,
-      conditions: timeTrialConditions(prev.conditions, trialRules),
-    }));
+    setSettings((prev) => withTrialRules(prev, trial, trialRules));
+    // The settings they make now, for a caller that puts them on the car before React's next render (a race's grid)
+    return withTrialRules(settingsRef.current, trial, trialRules);
   }, []);
   // The week the scheduled race is in, as its server said it (a device whose clock is off still drives its rules)
   const applyWeekRules = useCallback(() => {
     const week = getMultiplayerManager().scheduledRace?.week;
-    applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
+    return applyTrialRules((week !== undefined ? challengeById(week) : null) ?? challengeAt(Date.now()));
   }, [applyTrialRules]);
+
+  /**
+   * A race on rules of its own (a scheduled race, or the week's race against the AI it becomes when nobody else
+   * entered): `next`'s assists and realism on the car, and the road and tyre its dry track calls for, now, before the
+   * car switch and the grid (race-entry.ts)
+   */
+  const enterRaceNow = useCallback(
+    (next: PlayerSettings) => {
+      session?.applySettings(next);
+      enterRaceConditions(
+        {
+          env: getTrackEnv(),
+          car: session?.car,
+          // The session's own change (the menu's is refused while the time trial driven a moment ago still shows)
+          setCompound: (c) => session?.setTireCompound(c),
+          compoundFor: autoCompoundFor,
+        },
+        resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay),
+        SIM_REALISM_FLAGS[next.realism]
+      );
+    },
+    [session, getTrackEnv, trackTimeOfDay]
+  );
 
   /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
   const startMpRace = useCallback(
@@ -1322,16 +1378,33 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         // (its AI cars judged but never called: their ids from this host's own start)
         if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
       }
-      startSession({ kind: "mp", race });
+      // A scheduled race the server runs on the car's own setup: on before the car switch and the grid, the player's
+      // own back when the session leaves the race (race-fixed-setup.ts)
+      startSession({ kind: "mp", race, ...(mp.inScheduledRace && mp.scheduledRace?.fixedSetup ? { fixedSetup: true as const } : {}) });
+      // A scheduled race is driven to the week's rules: its assists and realism, a dry track. On the car and the road
+      // now, before the car switch and the grid (race-entry.ts): React's render would bring them only after the
+      // placement, with practice's rain, tyres and TC/ABS still on the car held on the grid
+      if (mp.inScheduledRace) {
+        // Said on the grid too, until the lights (the clock not yet measured: the grid's usual half minute)
+        const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
+        setGridRules((prev) => ({
+          seq: (prev?.seq ?? 0) + 1,
+          rules: scheduledRaceRules(mp.scheduledRace),
+          untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
+        }));
+        const next = applyWeekRules();
+        // No room's weather carries into the race server's race: a room's host or guest left for it
+        guestWeatherSyncedRef.current = false;
+        setRoomConditions(null);
+        enterRaceNow(next);
+      }
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
       const switchTo = roomCarSwitch(start, vehicleModelRef.current);
       const modSwap = switchTo ? null : modCarSwap(carIdRef.current, mp.inScheduledRace);
       if (switchTo) changeCar(raceCarFor(switchTo, mp.inScheduledRace).id);
       else if (modSwap) changeCar(modSwap);
-      // A scheduled race is driven to the week's rules: its assists and realism, a dry track
-      if (mp.inScheduledRace) applyWeekRules();
-      else if (!mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
+      if (!mp.inScheduledRace && !mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
         // Fallback for guests if the host did not send a live WeatherSyncState snapshot before race start
         const env = getTrackEnv();
         const cur = env.weather.conditions;
@@ -1353,7 +1426,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (rolling) race.startRollingFormation(physics.vxMs);
       }
     },
-    [session, track, changeCar, startSession, applyWeekRules, getTrackEnv]
+    [session, track, changeCar, startSession, applyWeekRules, enterRaceNow]
   );
   const startMpRaceRef = useRef(startMpRace);
   startMpRaceRef.current = startMpRace;
@@ -1510,6 +1583,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // A new lap of the time trial: the last one's upload line has said its piece (a faster lap brings its own)
       if (activeTrialRef.current) setTrialUpload(null);
+      // A lap of the time trial that is never sent says why on its panel (#9)
+      const lapTrial = trialOfLap(activeTrialRef.current, recording);
+      const skipped = lapTrial ? trialLapSkipped(summary, Boolean(carById(carIdRef.current).mod) || !lapGoesOnBoards(recording)) : null;
+      if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped);
       // Every lap the player drove counts towards the circuit's laps driven, a cut one too
       if (!summary.autopilot) countUsageLap();
       if (!summary.valid || summary.autopilot) return;
@@ -1544,20 +1621,19 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           const preferredEvent = session?.getSnapshot().timeTrial?.eventId;
           // A lap of the time trial being driven: the time trial panel says what became of it. One that missed the
           // trial's rules says which (the board's own check), and still goes up on the open board as any lap does
-          const trial = activeTrialRef.current;
-          const forTrial = trial !== null && recording.trackId === trial.trackId && recording.vehicle === trial.vehicle ? trial : null;
+          const forTrial = lapTrial;
           const trialMiss = forTrial ? trialLapMiss(recording, forTrial, Date.now()) : null;
           const tell = forTrial && !trialMiss ? (upload: TrialUploadState) => showTrialUpload(forTrial.id, recording, upload) : null;
           if (forTrial && trialMiss) showTrialUpload(forTrial.id, recording, { state: "notEligible", reason: trialMiss });
           const week = challengeOf(recording, Date.now(), preferredEvent);
-          const weekBest = week ? loadChallengeBest(week) : null;
+          const weekBest = week ? loadChallengeBest(week, recording.conditions?.physicsVersion) : null;
           const board = boardKeyOf(recording);
           const boardBest = board ? loadBoardBest(board) : null;
           const beatsBoard = board !== null && (boardBest === null || recording.lapTimeMs < boardBest);
-          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return;
+          if (!beatsBoard && !(week && (weekBest === null || recording.lapTimeMs < weekBest))) return tell?.({ state: "notFaster" });
           const profile = settingsRef.current.profile;
           // Only a board that said it is off keeps a lap here; one that hasn't answered yet is tried
-          if (boardStateRef.current === "off") return;
+          if (boardStateRef.current === "off") return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false });
           // Automatic posting off is the player's choice, not a rule the lap missed: the panel offers Post
           if (!profile.autoUpload) return tell?.({ state: "autoOff" });
           const shown = () => submitReq === submitReqRef.current;
@@ -1588,7 +1664,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             waitingCardRef.current = res.unreachable ? { req: submitReq, recordedAt: recording.recordedAt } : null;
           });
         })
-        .catch(() => {});
+        .catch(() => {
+          if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false });
+        });
     },
     [session, refreshLeaderboard, postLapAs, showTrialUpload, noteTrialAnswer]
   );
@@ -1760,9 +1838,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // Drop stale result if the player switched cars or sessions while downloading
       if (vehicleModelRef.current !== targetVehicle || sessionRef.current !== startSession) return;
-      // A fixed-setup time trial runs the car's own setup: another driver's waits until it is over
-      if (trialLockRef.current?.setup) {
-        setSetupBoardNotice({ text: trialLockRef.current.weekly ? tx("setupFixedWeekly") : tx("setupFixedTrial"), vehicle: targetVehicle });
+      // A fixed-setup time trial or race runs the car's own setup: another driver's waits until it is over
+      const held = setupLockRef.current;
+      if (held?.setup) {
+        setSetupBoardNotice({ text: tx(held.race ? "setupFixedRace" : held.weekly ? "setupFixedWeekly" : "setupFixedTrial"), vehicle: targetVehicle });
         return;
       }
       const setup = entry.setup ?? rec?.setup ?? null;
@@ -1852,12 +1931,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     );
   }, [tx]);
 
-  const handleImportDriverKey = useCallback(async (file: File) => {
+  const handleExportProfile = useCallback(() => {
+    const { name, code } = settingsRef.current.profile;
+    setDriverKeyNotice(exportProfileFile(name, code) ? tx("saveAllSaved") : tx("saveAllBlocked"));
+  }, [tx]);
+
+  const handleImportDriverKey = useCallback(async (file: File, keyOnly = false) => {
     const req = ++keyImportReqRef.current;
-    const res = await importDriverKeyFile(file);
+    const res = await importDriverKeyFile(file, keyOnly);
     if (req !== keyImportReqRef.current) return;
     if (!res.ok) {
       setDriverKeyNotice(res.error);
+      return;
+    }
+    // A Save all file wrote the settings and progress: the page starts again on them, before anything here saves over
+    if (res.restored) {
+      window.location.reload();
       return;
     }
     // A previous "this name is taken" refusal was for the old key: clear it now that this browser holds the imported one
@@ -2100,6 +2189,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     if (!seatPanel) return;
     markSeatHintSeen(carId);
+    markSeatPromptSeen();
     setSeatHintOn(false);
   }, [seatPanel, carId]);
 
@@ -2352,6 +2442,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setInviteRoom(roomFromUrl());
     // Only ever set here: a second run of this effect finds the mark already taken off the address
     if (takeDriveLink()) setDriveLink(true);
+    // The home page's Career tile: the career screen is up when the title menu shows (it renders over the title only)
+    if (takeCareerLink()) career.openScreen();
     setSettingsHydrated(true);
   }, []);
 
@@ -2595,8 +2687,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
-      applyTrialRules(trial, trialRules);
+      const next = applyTrialRules(trial, trialRules);
       startSession({ kind: "practice" });
+      // The week's race: its rules, road and tyre on before the grid, as a scheduled race's (it is one when nobody else
+      // entered); React's render would bring them after the placement, practice's rain tyres and TC/ABS still on
+      if (weeklyRace) enterRaceNow(next);
       // After the session reset, so the swap finds no replay or AI field to carry over (as a multiplayer race's)
       const rules = weeklyRace ?? trial;
       // A mod car is never a challenge car, whatever its vehicle model
@@ -2606,8 +2701,21 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const field = session.takeAiField();
         // The same rules for everyone: the car class's, with track limits on. And the week's terms, kept on the race so
         // its restarts run them too: its distance, no damage, and its start (rolling for a GT3 or a prototype)
-        session.setRace({ kind: "ai", field, rules: { rulePreset: "auto", trackLimits: "auto" }, setup: weeklyRaceTerms(weeklyRace) });
+        // On the car's own setup when the scheduled race it stands in for runs that (put on before the grid)
+        session.setRace({
+          kind: "ai",
+          field,
+          rules: { rulePreset: "auto", trackLimits: "auto" },
+          setup: weeklyRaceTerms(weeklyRace),
+          ...(weeklyRace.fixedSetup ? { fixedSetup: true as const } : {}),
+        });
         startAiRace(field, session.raceSetup(), settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
+        // Its rules said on the grid too, as the scheduled race's it stands in for (until about the lights)
+        setGridRules((prev) => ({
+          seq: (prev?.seq ?? 0) + 1,
+          rules: scheduledRaceRules({ week: trial.id, fixedSetup: weeklyRace.fixedSetup }),
+          untilMs: Date.now() + GRID_RULES_MIN_MS,
+        }));
       } else {
         // polish:A — the time trial: its fixed tyre, fuel (and the fixed setup where it has one) and road, from a flying start
         if (trialRules) session?.setTimeTrial(trialRules);
@@ -2616,7 +2724,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       setLaunchHint(true);
     },
-    [session, startSession, changeCar, applyTrialRules]
+    [session, startSession, changeCar, applyTrialRules, enterRaceNow]
   );
   /**
    * A time trial (`race`: the week's race) from any circuit: on another one the scene loads the right one first,
@@ -2725,7 +2833,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // driver's inputs)
   const ffbBridge = useSyncExternalStore(wheelFfb.subscribe, wheelFfb.getStatus, wheelFfb.getStatus);
 
-  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a headset has its own
+  // Three screens: the menus and the HUD keep to the centre one (the 3D view spans all three); a 32:9 screen keeps
+  // them to a centred 2.4:1 frame; a headset has its own
   const [windowSize, setWindowSize] = useState<{ w: number; h: number } | null>(null);
   useEffect(() => {
     const read = () => setWindowSize({ w: window.innerWidth, h: window.innerHeight });
@@ -2733,12 +2842,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     window.addEventListener("resize", read);
     return () => window.removeEventListener("resize", read);
   }, []);
-  const uiFrameRect: UiFrame | null = useMemo(
+  const tripleFrameRect: UiFrame | null = useMemo(
     () =>
       settings.screens.mode === "triple" && vrState !== "on" && windowSize && tripleFits(windowSize.w, windowSize.h)
         ? centreFrame(windowSize.w, windowSize.h)
         : null,
     [settings.screens.mode, vrState, windowSize]
+  );
+  const uiFrameRect: UiFrame | null = useMemo(
+    () => tripleFrameRect ?? (vrState !== "on" && windowSize ? ultrawideFrame(windowSize.w, windowSize.h) : null),
+    [tripleFrameRect, vrState, windowSize]
   );
   useEffect(() => {
     setUiFrame(uiFrameRect);
@@ -2747,10 +2860,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** On three screens with the true field of view: the driver's-eye field of view the screens give (degrees) */
   const trueFovDeg = useMemo(
     () =>
-      uiFrameRect && windowSize && settings.screens.physicalFov
-        ? physicalVerticalFovDeg(screenRig(settings.screens, uiFrameRect.w / Math.max(1, windowSize.h)))
+      tripleFrameRect && windowSize && settings.screens.physicalFov
+        ? physicalVerticalFovDeg(screenRig(settings.screens, tripleFrameRect.w / Math.max(1, windowSize.h)))
         : null,
-    [uiFrameRect, windowSize, settings.screens]
+    [tripleFrameRect, windowSize, settings.screens]
   );
   /** The driver's-eye field of view in use: the screens' true one, the player's own, or null for the car's own */
   const cockpitFovInUse = trueFovDeg !== null ? Math.round(clampFov(trueFovDeg)) : settings.cockpitFovDeg;
@@ -3056,6 +3169,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   /** The words for what the time trial holds ("Fixed for the Weekly Challenge"); null without one */
   const trialLockHint = trialLock ? tx(trialLock.weekly ? "fixedWeekly" : "fixedTrial") : null;
+  /** The same for the garage's setup, which a race on the car's own setup holds too ("Fixed for this race") */
+  const setupLockHint = setupLock?.race ? tx("fixedRace") : trialLockHint;
   /**
    * Switch now (the pause menu, the Graphics tab): a switch to or from Ultra picked in the car happens at once, as a
    * restart from the grid on the same car, circuit and conditions (the week's time trial again, if that was the drive).
@@ -3117,9 +3232,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onChangeSettings: handleChangeSettings,
     steerLockDeg,
     pauseNotice,
-    // A fixed-setup time trial's garage shows what is on the car: the car's own setup
-    aeroPreset: trialLock?.aero ? DEFAULT_AERO_PRESET : aeroPreset,
-    trialLock: trialLock && trialLockHint ? { ...trialLock, hint: trialLockHint } : null,
+    // A fixed-setup time trial's or race's garage shows what is on the car: the car's own setup
+    aeroPreset: setupLock?.aero ? DEFAULT_AERO_PRESET : aeroPreset,
+    trialLock: setupLock && setupLockHint ? { ...setupLock, hint: setupLockHint } : null,
     assistPreset,
     cameraMode: activeCameraMode,
     onSelectCamera: setCameraMode,
@@ -3157,10 +3272,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onChangeAssistPreset: handleAssistPresetChange,
     onChangeTireCompound: handleTireCompoundChange,
     onChangePitStrategy: handlePitStrategy,
-    tyreSetup: trialLock?.setup ? defaultTyreSetup : tyreSetup,
+    tyreSetup: setupLock?.setup ? defaultTyreSetup : tyreSetup,
     defaultTyreSetup,
     onChangeTyreSetup: handleChangeTyreSetup,
-    chassisSetup: trialLock?.setup ? DEFAULT_CHASSIS_SETUP : chassisSetup,
+    chassisSetup: setupLock?.setup ? DEFAULT_CHASSIS_SETUP : chassisSetup,
     onChangeChassisSetup: handleChangeChassisSetup,
     onChangeLiveTuner: handleChangeLiveTuner,
     onChangeLivery: handleLiveryChange,
@@ -3279,7 +3394,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       onImportGhost: (file: File) => void handleImportGhost(file),
       onExportBest: () => void handleExportBest(),
       onExportDriverKey: handleExportDriverKey,
-      onImportDriverKey: (file: File) => void handleImportDriverKey(file),
+      onImportDriverKey: (file: File) => void handleImportDriverKey(file, true),
       driverKeyNotice,
       onSignIn: signedOut ? () => openSettings(phase === "title" ? "title" : "pause", "profile", "account") : undefined,
     },
@@ -3323,6 +3438,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onRunSetup: runSetupAgain,
     driverKey: {
       onExport: handleExportDriverKey,
+      onExportAll: handleExportProfile,
       onImport: (file: File) => void handleImportDriverKey(file),
       notice: driverKeyNotice,
     },
@@ -3346,7 +3462,23 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <div
         id={UI_FRAME_ID}
         className={uiFrameRect ? "absolute inset-y-0" : "contents"}
-        style={uiFrameRect ? { left: uiFrameRect.x, width: uiFrameRect.w, containerType: "size", contain: "layout paint" } : undefined}
+        style={
+          uiFrameRect
+            ? {
+                left: uiFrameRect.x,
+                width: uiFrameRect.w,
+                containerType: "size",
+                contain: "layout paint",
+                // On a 32:9 screen a menu's scrim stops at the frame: the sides go dark with it (the frame's own shadow,
+                // which its paint containment doesn't clip), and the scene comes back full width on track and in a
+                // replay (whose controls are the pause menu's)
+                boxShadow:
+                  !tripleFrameRect && (phase !== "driving" || settingsOpen || (paused && !replayUi.active))
+                    ? "0 0 0 100vmax color-mix(in srgb, var(--color-lc-void) 95%, transparent)"
+                    : undefined,
+              }
+            : undefined
+        }
       >
 
       {phase === "driving" && seatPanel ? (
@@ -3408,6 +3540,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onOpenSettings={(category?: SettingsCategory, tab?: string) => openSettings("pause", category, tab)}
           hud={settings.hud}
           virtualMirror={virtualMirrorOn}
+          gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
           ffbMeter={
             ffbMeterOn
               ? {
@@ -3616,6 +3749,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   entry: raceEntry,
                   joined: inScheduledRace ? getMultiplayerManager().scheduledRace : null,
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
+                  split: inScheduledRace ? lobby?.split : undefined,
+                  seats: inScheduledRace ? lobby?.seats : undefined,
+                  rulesOf: (race) => scheduledRaceRules(race),
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,
@@ -3655,6 +3791,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onFinish={finishWizard}
           onExit={leaveWizard}
           onSkip={wizardMode === "first-run" ? finishWizard : undefined}
+          onLoadSave={wizardMode === "first-run" ? (file: File) => void handleImportDriverKey(file) : undefined}
+          loadSaveNotice={driverKeyNotice}
           onStepChange={handleWizardStep}
         />
       ) : null}
@@ -3694,6 +3832,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       <DualSensePairPrompt wanted={phase === "title" && !settingsOpen && !(hidFfbWanted && settings.wheel.steer !== null)} />
       {/* A wheel in a browser that can't give it force feedback: once per device, on the title screen */}
       <FfbBrowserNotice wanted={phase === "title" && !settingsOpen} />
+      {/* The first drive in a cockpit view: where the seat and the field of view are set (#21). Not in a race, where it
+          would sit on the start lights and then show in traffic */}
+      <SeatPrompt
+        wanted={phase === "driving" && raceKind === "practice" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
+        holdLabel={seatKeyLabel(settings)}
+        onAdjust={() => session?.openSeatPanel()}
+      />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
         onSetUp={() => openSettings("title", "display", "screens")}
@@ -3748,7 +3893,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) -translate-x-1/2 max-w-[min(480px,calc(100%-2rem))]"
+          className="pointer-events-none fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-(--z-lc-results) flex -translate-x-1/2 flex-col items-center gap-2 w-max max-w-[min(480px,calc(100%-2rem))]"
         >
           <div
             key={mpCarNotice.seq}

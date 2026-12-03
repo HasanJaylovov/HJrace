@@ -15,6 +15,8 @@ import { validateLapRecording } from "@/lib/sim/lap-recorder";
 import { isCurrentLapPhysics, lapBoardClass, lapGoesOnBoards, lapPhysicsVersion, type LapConditions, type LapRecording, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { getOrCreateDriverKey, loadDriverKey, type ImportedDriverIdentity } from "./driver-key";
 import { getOnlineConfig, markOnlineAnswered, markOnlineUnreachable, onlineUrl, readOnlineConfig } from "./online-config";
+import { isBoardSentence } from "./board-words";
+import { isAccountMessage } from "@/lib/account/account-words";
 import { cappedString, clampLimit, fetchBoardPage, finiteNumber, parseBoardPage, requestJson, type BoardFilter } from "./board-client";
 
 export { boardLabel, driverNameKey, type BoardFilter } from "./board-client";
@@ -74,6 +76,18 @@ export const BOARD_UNREACHABLE_GAVE_UP = "Couldn't reach the online board";
 export const OLDER_PHYSICS_LAP = "This lap is from an older version of the physics or the circuit, and that board is read only";
 /** A lap with a mod package's car or circuit in it */
 export const MOD_LAP = "Laps with mod cars or mod circuits stay off the online boards";
+/** Any refusal of a lap the game has no words for (a check its own should have caught, an answer with no reason) */
+export const LAP_REFUSED = "The online board refused this lap";
+
+/**
+ * A refusal as the lap card can say it in the player's language: a sentence the game knows, else LAP_REFUSED, with the
+ * server's own words and status in the console for a bug report (#9: no English inside another language)
+ */
+export function lapRefusal(message: string | null, status: number): string {
+  if (message && (isBoardSentence(message) || isAccountMessage(message))) return message;
+  console.warn(`[board] lap refused (HTTP ${status}): ${message ?? "no reason given"}`);
+  return LAP_REFUSED;
+}
 
 export interface RenameResult {
   ok: boolean;
@@ -108,19 +122,32 @@ function readChallengeBests(): Record<string, number> {
   }
 }
 
-/** This browser's best lap (ms) on the board of challenge `id` (weekly or permanent), as last confirmed by the server; null without one */
-export function loadChallengeBest(id: string): number | null {
-  return readChallengeBests()[id] ?? null;
+/**
+ * A challenge best is kept with the revision of the lap (its `conditions.physicsVersion`): a board started again mid-week
+ * (a new physics version, a car's or a circuit's restart) must not have the best from the board before hold back the
+ * first lap on the new one. A best kept without its revision counts for none (the lap is sent again, the board answers)
+ */
+const challengeBestKey = (id: string, physics: number) => `${id}@${physics}`;
+
+/**
+ * This browser's best lap (ms) on the board of challenge `id` (weekly or permanent) at lap revision `physics`, as last
+ * confirmed by the server; null without one
+ */
+export function loadChallengeBest(id: string, physics: number | undefined): number | null {
+  if (physics === undefined) return null;
+  return readChallengeBests()[challengeBestKey(id, physics)] ?? null;
 }
 
-/** Remembers the lap that went on a challenge's board (supports multiple active trials simultaneously) */
-export function saveChallengeBest(id: string, lapTimeMs: number): void {
+/** Remembers the lap that went on a challenge's board at its revision (supports multiple active trials simultaneously) */
+export function saveChallengeBest(id: string, physics: number | undefined, lapTimeMs: number): void {
+  if (physics === undefined) return;
   try {
     const bests = readChallengeBests();
-    const known = bests[id];
+    const key = challengeBestKey(id, physics);
+    const known = bests[key];
     if (known !== undefined && known <= lapTimeMs) return;
-    delete bests[id];
-    bests[id] = lapTimeMs;
+    delete bests[key];
+    bests[key] = lapTimeMs;
     const keys = Object.keys(bests);
     for (const old of keys.slice(0, Math.max(0, keys.length - MAX_CHALLENGE_BESTS))) delete bests[old];
     localStorage.setItem(CHALLENGE_BEST_KEY, JSON.stringify({ byId: bests }));
@@ -418,11 +445,10 @@ export async function submitLap(rec: LapRecording, opts: { event?: string } = {}
       if (value !== null && value >= 1) result[field] = Math.floor(value);
     }
     const eventError = cappedString(answer.eventError, MAX_ERROR_LENGTH);
-    if (eventError) result.eventError = eventError;
+    if (eventError) result.eventError = lapRefusal(eventError, res.status);
     return result;
   }
-  const message = cappedString(answer.error, MAX_ERROR_LENGTH);
-  const result: SubmitResult = { ok: false, error: message ?? `Leaderboard rejected the lap (HTTP ${res.status})` };
+  const result: SubmitResult = { ok: false, error: lapRefusal(cappedString(answer.error, MAX_ERROR_LENGTH), res.status) };
   if (answer.notFaster === true) result.notFaster = true;
   if (answer.taken === true) result.taken = true;
   if (res.status === 429) result.limited = true;
@@ -450,9 +476,13 @@ export async function renameOnBoard(from: string, to: string, code?: string): Pr
   markOnlineAnswered();
   const answer: Record<string, unknown> = isRecord(res.body) ? res.body : {};
   if (res.status >= 200 && res.status < 300 && answer.ok === true) return { ok: true };
+  // A refusal the game has words for, else the plain one with the status (#9: no English inside another language)
+  const said = cappedString(answer.error, MAX_ERROR_LENGTH);
+  const known = said !== null && (isBoardSentence(said) || isAccountMessage(said));
+  if (said && !known) console.warn(`[board] rename refused (HTTP ${res.status}): ${said}`);
   return {
     ok: false,
-    error: cappedString(answer.error, MAX_ERROR_LENGTH) ?? t("game.board.renameFailed", { status: String(res.status) }),
+    error: known ? said : t("game.board.renameFailed", { status: String(res.status) }),
     taken: answer.taken === true,
   };
 }

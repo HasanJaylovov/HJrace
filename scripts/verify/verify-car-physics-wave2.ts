@@ -230,14 +230,17 @@ console.log('\n== 4. AMG GT3 dry turn-in');
   const rFla = gt3Soft.rearOverride?.modelData?.friction_limit_angle ?? 0;
   const fRelY = gt3Soft.modelData.relaxationLengthY;
   const rRelY = gt3Soft.rearOverride?.modelData?.relaxationLengthY ?? fRelY;
+  // Playtest commit d49bf1f2d put the AMG GT3 back on its real 12.6:1 rack (540° wheel, ~18.3°/g matching MoTeC)
+  // while keeping it slower than the open-wheelers' 11:1 rack and preserving its calmer keyboard steer rates
   check(
-    'GT3 rack is slower (14.2:1) and keyboard steer calmer than open-wheelers',
-    AMG_GT3_SIM_PROFILE.steerRatio === 14.2 &&
-      STEER_RATIO_BASE['amg-gt3'] === 14.2 &&
-      AMG_GT3_CONFIG.chassis.powerSteering?.steeringRatio === 14.2 &&
+    'GT3 rack is 12.6:1 (slower than open-wheelers) and keyboard steer calmer',
+    AMG_GT3_SIM_PROFILE.steerRatio === 12.6 &&
+      STEER_RATIO_BASE['amg-gt3'] === 12.6 &&
+      AMG_GT3_CONFIG.chassis.powerSteering?.steeringRatio === 12.6 &&
+      AMG_GT3_SIM_PROFILE.steerRatio > STEER_RATIO_BASE['f12026-car'] &&
       (AMG_GT3_SIM_PROFILE.keyboardSteer?.lowSpeedRate ?? 9) < OPEN_WHEEL_KEYBOARD_STEER.lowSpeedRate &&
       (AMG_GT3_SIM_PROFILE.keyboardSteer?.highSpeedRate ?? 9) <= OPEN_WHEEL_KEYBOARD_STEER.highSpeedRate,
-    `ratio ${AMG_GT3_SIM_PROFILE.steerRatio}:1, kb ${AMG_GT3_SIM_PROFILE.keyboardSteer?.lowSpeedRate}/${AMG_GT3_SIM_PROFILE.keyboardSteer?.highSpeedRate}`
+    `ratio ${AMG_GT3_SIM_PROFILE.steerRatio}:1 (F1 ${STEER_RATIO_BASE['f12026-car']}:1), kb ${AMG_GT3_SIM_PROFILE.keyboardSteer?.lowSpeedRate}/${AMG_GT3_SIM_PROFILE.keyboardSteer?.highSpeedRate}`
   );
   check(
     'GT3 front tyre has softer initial cornering stiffness and longer carcass lag than rear',

@@ -7,6 +7,7 @@
  */
 import type { MessageKey } from "@/i18n/types";
 import { accountWords } from "@/lib/account/account-words";
+import { inDesktopApp } from "@/lib/mods/launcher-imports";
 import { text } from "@/lib/text";
 
 /** Each English sentence as the game or the Worker sends it, and its message */
@@ -47,7 +48,25 @@ export const BOARD_SENTENCES: Readonly<Record<string, MessageKey>> = {
   "Distance driven does not match the lap length": "game.board.errors.distanceVsLength",
   "The car gains speed faster than it can": "game.board.errors.gainsTooFast",
   "Positions imply a speed above 420 km/h": "game.board.errors.impliedSpeed",
+  // The Worker's own answers on the boards' routes (cloudflare/api/index.ts), met on the lap card and the time trial box
+  "The lap board had a problem. Try again in a moment": "game.board.errors.serverProblem",
+  "The lap boards are off": "game.board.errors.boardOff",
+  "Too many requests, try again later": "game.board.errors.tooManyRequests",
+  "Too many requests": "game.board.errors.tooManyRequests",
+  "Origin not allowed": "game.board.errors.originRefused",
+  "Not faster than your best lap": "game.board.errors.notFaster",
+  // A time trial lap that never went to the board (challenge-upload.ts): the time trial panel says why
+  "This lap broke the track limits": "game.board.errors.trialLimits",
+  "This lap was deleted for hitting the wall": "game.board.errors.trialWall",
+  "The autopilot drove part of this lap": "game.board.errors.trialAutopilot",
+  // Any other refusal of a lap (a check the game's own should have caught): leaderboard.ts LAP_REFUSED
+  "The online board refused this lap": "game.board.errors.refused",
 };
+
+/** Whether the lap card can say `sentence` in every language */
+export function isBoardSentence(sentence: string): boolean {
+  return Object.hasOwn(BOARD_SENTENCES, sentence.trim());
+}
 
 /** `sentence` in the current language when it is one the boards send, else as it came */
 export function boardWords(sentence: string): string;
@@ -55,5 +74,8 @@ export function boardWords(sentence: string | null): string | null;
 export function boardWords(sentence: string | null): string | null {
   if (!sentence) return sentence;
   const key = Object.hasOwn(BOARD_SENTENCES, sentence.trim()) ? BOARD_SENTENCES[sentence.trim()] : undefined;
+  // The desktop app's storage starts empty, so a name the player holds on librecorsa.org reads as taken here until
+  // they bring its key over: the app says how
+  if (key === "game.board.errors.nameTaken" && inDesktopApp()) return text("game.board.errors.nameTakenApp");
   return key ? text(key) : accountWords(sentence);
 }

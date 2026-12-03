@@ -32,6 +32,7 @@
     "dawn": "Bình minh",
     "morning": "Buổi sáng",
     "noon": "Buổi trưa",
+    "midday": "Đầu giờ chiều",
     "afternoon": "Buổi chiều",
     "goldenHour": "Giờ vàng",
     "dusk": "Hoàng hôn",
@@ -167,7 +168,16 @@
       "distanceVsLength": "Quãng đường đã chạy không khớp với chiều dài vòng đua",
       "gainsTooFast": "Xe tăng tốc nhanh hơn mức nó có thể",
       "banned": "Tay đua này không thể đăng lên bảng xếp hạng trực tuyến",
-      "impliedSpeed": "Các vị trí đã ghi cho thấy tốc độ trên 420 km/h"
+      "impliedSpeed": "Các vị trí đã ghi cho thấy tốc độ trên 420 km/h",
+      "nameTakenApp": "Tên này đã có người dùng. Nếu đó là tên của bạn trên librecorsa.org, hãy lưu khóa tay đua ở đó rồi tải vào đây trong Thành tích, hoặc đăng nhập vào tài khoản đang giữ khóa. Hoặc đua với tên khác",
+      "serverProblem": "Bảng xếp hạng vòng gặp sự cố. Hãy thử lại sau giây lát",
+      "tooManyRequests": "Quá nhiều yêu cầu, hãy thử lại sau",
+      "originRefused": "Các bảng xếp hạng trực tuyến không nhận vòng từ bản sao game này. Hãy chơi trên librecorsa.org hoặc cập nhật ứng dụng",
+      "notFaster": "Không nhanh hơn vòng tốt nhất của bạn",
+      "refused": "Bảng xếp hạng trực tuyến đã từ chối vòng này",
+      "trialLimits": "Vòng này đã vượt giới hạn đường đua",
+      "trialWall": "Vòng này đã bị hủy vì va vào tường",
+      "trialAutopilot": "Chế độ tự lái đã lái một phần vòng này"
     }
   },
   "badges": {
@@ -240,6 +250,25 @@
     "modBadge": "MOD",
     "mod": "Mod đã cài",
     "modDetail": "Từ gói mod bạn đã cài, dùng một trong các mô hình xe của trò chơi. LibreCorsa chưa kiểm tra gói này và thành tích vòng sẽ không xuất hiện trên bảng xếp hạng trực tuyến."
+  },
+  "physicsCheck": {
+    "amgGt3": "Mô hình vật lý được đối chiếu với dữ liệu đo từ xa của một chiếc GT3 Evo thật.",
+    "lc26": "Mô hình vật lý được đối chiếu với dữ liệu tham chiếu dùng để xây dựng nó.",
+    "lc25": "Mô hình vật lý tuân theo quy định Formula 1 năm 2025 của FIA và được đối chiếu với dữ liệu đo từ xa của vòng phân hạng năm 2025.",
+    "f12026": "Mô hình vật lý được đối chiếu với khoảng mà một chiếc xe bánh hở năm 2026 cần nằm trong.",
+    "lmdh": "Mô hình vật lý tuân theo các giới hạn đã công bố trong quy định LMDh, kèm ước tính ở những chỗ dữ liệu của xe không được công khai.",
+    "modRelease": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho chiếc xe này.",
+    "modReleaseTeams": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho các xe này, mỗi đội một bộ riêng.",
+    "liana": "Mô hình vật lý lấy từ bản phát hành vật lý gốc của alekabul cho chiếc xe này và được đối chiếu với chính các vòng chạy tại Dunsfold của bản phát hành đó."
+  },
+  "circuitRegion": {
+    "africa": "Châu Phi",
+    "americas": "Châu Mỹ",
+    "asia": "Châu Á",
+    "europe": "Châu Âu",
+    "middleEast": "Trung Đông",
+    "oceania": "Châu Đại Dương",
+    "other": "Khác"
   },
   "carClass": {
     "f1": "Xe công thức bánh hở",
@@ -959,7 +988,13 @@
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
     "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
-    "soundOnFirstInput": "Âm thanh bật khi bạn nhấn phím, nhấp chuột, chạm hoặc nhấn nút tay cầm lần đầu."
+    "soundOnFirstInput": "Âm thanh bật khi bạn nhấn phím, nhấp chuột, chạm hoặc nhấn nút tay cầm lần đầu.",
+    "fixedRace": "Cố định cho cuộc đua này",
+    "setupFixedRace": "Cuộc đua này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau cuộc đua",
+    "trialEndedForFixedRace": "Lượt chạy tính giờ đã kết thúc: cuộc đua này dùng thiết lập gốc của xe và nhiên liệu đua cho chế độ chơi mạng",
+    "saveAllSaved": "Đã lưu. Tệp có chứa khóa tay đua của bạn: bất kỳ ai có tệp đều có thể gửi thành tích dưới tên bạn.",
+    "saveAllBlocked": "Trình duyệt này chặn việc lưu tệp",
+    "trialEndedForRace": "Đua tính giờ đã kết thúc: thiết lập xe và nhiên liệu của riêng bạn đã trở lại xe cho chế độ chơi mạng"
   },
   "telemetryHud": {
     "menu": "Menu",
@@ -991,10 +1026,31 @@
     "firstLoadFailed": "Bạn hãy kiểm tra kết nối internet rồi thử lại.",
     "retry": "Thử lại"
   },
+  "browserSupport": {
+    "title": "Trình duyệt này không chạy được LibreCorsa",
+    "missing": "Trình duyệt thiếu những gì game cần để khởi động:",
+    "webgl2": "WebGL 2, cho đồ họa 3D",
+    "wasm": "WebAssembly, dùng để giải nén xe và đường đua",
+    "tryBrowser": "Chrome, Edge, Firefox hoặc Safari bản mới đều có cả hai.",
+    "edgeWasm": "Trong Microsoft Edge, tính năng bảo mật nâng cao tắt WebAssembly trên những trang nó không biết: hãy thêm librecorsa.org vào danh sách ngoại lệ trong cài đặt quyền riêng tư của Edge, rồi tải lại.",
+    "reload": "Tải lại",
+    "worker": "Trình duyệt này không chạy được vật lý ở chế độ nền, nên game có thể chạy chậm hơn.",
+    "audio": "Trình duyệt này không có Web Audio, nên game chạy không có âm thanh.",
+    "storage": "Trình duyệt này không cho game lưu dữ liệu, nên cài đặt và các vòng của bạn chỉ còn đến khi bạn đóng trang.",
+    "gamepad": "Trình duyệt này không nhận tay cầm: hãy lái bằng bàn phím, chuột hoặc cảm ứng.",
+    "xboxController": "Trên Xbox, Edge có thể dùng tay cầm làm con trỏ. Nếu xe không phản hồi, hãy chuyển tay cầm trong Edge sang chế độ điều khiển game.",
+    "xboxGraphics": "Đồ họa đã đặt ở Trung bình với Chất lượng tự động trên Xbox, nơi Edge có ít bộ nhớ hơn. Bạn có thể đổi lại trong Cài đặt."
+  },
   "source": {
     "sourceOf": "Nguồn của {title}",
     "source": "Nguồn",
-    "reportIssue": "Báo cáo sự cố"
+    "reportIssue": "Báo cáo sự cố",
+    "noLicence": "Không nêu giấy phép",
+    "titleBy": "“<t>{title}</t>” của <a>{author}</a>",
+    "modelBy": "Mô hình: “<t>{title}</t>” của {author}",
+    "soundTitledBy": "Âm thanh: {title} của <a>{author}</a>",
+    "soundBy": "Âm thanh của <a>{author}</a>",
+    "usedWithPermission": "được sử dụng với sự cho phép"
   },
   "playError": {
     "title": "Trình mô phỏng đã dừng",

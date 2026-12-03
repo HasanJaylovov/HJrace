@@ -21,7 +21,8 @@ export function AudioPane() {
   return (
     <>
       <SettingsCard title={tx("sound")} rows={[masterVolume, kerbVolume, spotterVolume, mute]} first />
-      <SettingsCard title={tx("music")} rows={[musicOn, menuMusic, raceMusicOn, raceMusic, replayMusic]} />
+      {/* Where the music comes from, for players who stream (CREDITS.md, music-catalog.ts: every piece CC0 or public domain) */}
+      <SettingsCard title={tx("music")} description={tx("musicSource")} rows={[musicOn, menuMusic, raceMusicOn, raceMusic, replayMusic]} />
       {POOLS.map((pool) => (
         <SettingsCard key={pool} title={tx(POOL_TITLE[pool])} rows={TRACK_ROWS[pool]} />
       ))}

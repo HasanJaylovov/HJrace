@@ -82,7 +82,8 @@
     "capturing": "Premi un pulsante del controller. Esc annulla; si interrompe dopo {seconds} s",
     "hint": "Premi uno slot, poi il pulsante che vuoi. Marcia su e marcia giù insieme selezionano il folle.",
     "buttonMap": "Mappa pulsanti",
-    "hideMap": "Nascondi mappa"
+    "hideMap": "Nascondi mappa",
+    "gearForNeutral": "{button} resta sulla sua marcia: marcia su e marcia giù insieme selezionano già il folle. Premi un altro pulsante, o Esc"
   },
   "freeLook": {
     "title": "Guardarsi intorno"
@@ -266,7 +267,9 @@
       "lmdh": "Prototipo LMDh",
       "groupA": "Turismo Gruppo A",
       "group4": "Gruppo 4 Procar"
-    }
+    },
+    "customRotationHint": "Scrivi il numero esatto dal software del tuo volante, così il volante sullo schermo gira con il tuo",
+    "rotationExact": "Gradi"
   },
   "pedals": {
     "title": "Pedali",
@@ -295,7 +298,13 @@
     "add": "Aggiungi",
     "capturing": "Premi un pulsante su un dispositivo qualsiasi. Esc annulla; si interrompe dopo {seconds} s",
     "moved": "Tasto {button} spostato da {action}",
-    "movedHat": "D-pad {dir} spostato da {action}"
+    "movedHat": "D-pad {dir} spostato da {action}",
+    "boundAxis": "Asse {axis} {value}",
+    "boundAxisAria": "{action}: asse {axis} a {value}. Cambia",
+    "unbindAxis": "Scollega l’asse {axis} a {value} da {action}",
+    "movedAxis": "Asse {axis} {value} spostato da {action}",
+    "neutralPaddles": "Entrambi i paddle insieme lo selezionano già. Assegna un pulsante qui solo se la tua corona ne ha uno per il folle",
+    "paddleForNeutral": "Quel paddle resta sulla sua marcia: entrambi i paddle insieme selezionano già il folle. Premi un altro pulsante, o Esc"
   },
   "bridge": {
     "takenOver": "In uso altrove",
@@ -309,7 +318,28 @@
     "bridge": "Bridge",
     "connected": "Collegato",
     "driving": "{device} gestito tramite il bridge.",
-    "waiting": "Collegato, in attesa del volante."
+    "waiting": "Collegato, in attesa del volante.",
+    "busy": "Volante occupato",
+    "busyLine": "Un altro programma tiene il force feedback del volante: un’altra simulazione, il software del volante o una scheda del browser che usa {path}. Chiudilo; il bridge riprova da solo.",
+    "opening": "Apertura del volante.",
+    "noWheel": "Il bridge non ha trovato nessun volante con force feedback. Controlla che sia acceso e collegato.",
+    "refused": "Il volante ha rifiutato la forza del bridge. Il log del bridge dice perché.",
+    "lost": "Volante perso: è stato scollegato, o un altro programma lo ha preso. Il bridge riprova da solo.",
+    "telemetryOnly": "Questo bridge inoltra solo la telemetria, quindi il volante non riceve forza. Avvialo su Windows senza <cmd>{flag}</cmd>.",
+    "stopped": "Il bridge ha smesso di pilotare il volante: {reason}",
+    "drivingApp": "{device} pilotato tramite l’app desktop.",
+    "appOff": "L’app desktop esegue il bridge da sola, ma non risponde. Chiudi l’app e riaprila.",
+    "desktopApp": "Oppure usa l’<link>app desktop</link> per Windows: esegue il bridge da sola, senza Node.js e senza terminale.",
+    "stepsShow": "Come avviare il bridge",
+    "stepsHide": "Nascondi i passaggi",
+    "stepNode": "Installa Node.js (la versione LTS) da <link>nodejs.org</link>.",
+    "stepProject": "Scarica <link>il progetto come ZIP</link> ed estrailo.",
+    "stepTerminal": "Apri un terminale nella cartella estratta, quella che contiene package.json: fai clic destro su uno spazio vuoto e scegli Apri nel terminale.",
+    "stepRun": "Esegui lì queste righe e tieni la finestra aperta mentre guidi:",
+    "shell": "Terminale",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Prompt dei comandi",
+    "shellUnix": "macOS e Linux"
   },
   "ffbBrowser": {
     "state": "Niente force feedback",
