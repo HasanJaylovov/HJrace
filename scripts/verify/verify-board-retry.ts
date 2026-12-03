@@ -234,8 +234,13 @@ async function main(): Promise<void> {
     .map((f) => readFileSync(join(migrations, f), 'utf8'))
     .join('\n');
   const workerEnv = { ONLINE_BOARD: 'on', BOARD_DB: fakeD1(schema), GHOSTS: fakeR2() } as unknown as Env;
-  const net = { configDown: true, postDown: false };
-  const hits = { config: 0, post: 0, rename: 0 };
+  /** `postAnswer`: what the edge answers a lap upload with instead of the Worker (an error of its own, a limit) */
+  const net: { configDown: boolean; postDown: boolean; postAnswer: { status: number; body: string; type: string } | null } = {
+    configDown: true,
+    postDown: false,
+    postAnswer: null,
+  };
+  const hits = { config: 0, post: 0, rename: 0, canned: 0 };
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input.toString() : input.url);
     const method = init?.method ?? 'GET';
@@ -245,6 +250,11 @@ async function main(): Promise<void> {
     }
     if (url.pathname === '/api/laps' && method === 'POST') {
       if (net.postDown) throw new TypeError('fetch failed');
+      const canned = net.postAnswer;
+      if (canned) {
+        hits.canned++;
+        return new Response(canned.body, { status: canned.status, headers: { 'Content-Type': canned.type } });
+      }
       hits.post++;
     }
     if (url.pathname === '/api/drivers/rename') hits.rename++;
@@ -381,6 +391,60 @@ async function main(): Promise<void> {
     check(`a lap that never gets through: sent ${bq.FLUSH_MAX_TRIES} more times, then left with Retry`, attempts === bq.FLUSH_MAX_TRIES && lb.queuedBoardMisses().length === 0 && stuck !== null && !stuck.posted && stuck.error === lb.BOARD_UNREACHABLE_GAVE_UP, `${attempts} upload(s)`);
     globalThis.fetch = counted;
     net.postDown = false;
+  }
+  {
+    // The board answers an upload with an error of its own: a 500 (on 30 Nov an overloaded database answered laps so)
+    // or an edge page that isn't JSON. The lap never got on the board: it waits like one with no answer, not refused
+    const waiting = (l: Lap, by: 'auto' | 'hand') => lb.queuedBoardMisses().some((m) => m.recordedAt === l.recordedAt && m.retry === by);
+    const cases = [
+      { what: 'a 500 from the board', lap: onAnother('pro', 'full', 'wet'), answer: { status: 500, body: JSON.stringify({ ok: false, error: 'The lap board had a problem. Try again in a moment' }), type: 'application/json' } },
+      { what: 'a 502 page from the edge', lap: onAnother('semi_pro', 'full', 'wet'), answer: { status: 502, body: '<html><body>Bad gateway</body></html>', type: 'text/html' } },
+    ];
+    for (const c of cases) {
+      net.postAnswer = c.answer;
+      skew += 4_000;
+      const answered = hits.canned;
+      const res = await bq.postLap(c.lap, driver, 'auto');
+      const said = (await readOnlineConfig()).reach;
+      check(
+        `${c.what}: the lap waits, never "refused"`,
+        hits.canned === answered + 1 && res.unreachable === true && res.error === lb.BOARD_UNREACHABLE && waiting(c.lap, 'auto') && said === 'unreachable',
+        `${hits.canned - answered} answered, ${res.error}, board ${said}`
+      );
+      net.postAnswer = null;
+      skew += 6_000;
+      await readOnlineConfig({ fresh: true });
+      await bq.flushQueuedLaps(flushOpts());
+      check(`${c.what}: it goes up once the board answers`, (await onBoard(c.lap)) === 1 && lb.queuedBoardMisses().length === 0);
+    }
+
+    // Too many uploads from this address (a 429): turned away for now, while the board itself answers. The lap waits
+    // for the next time the queue goes up, and isn't sent again and again against the limit meanwhile
+    const limited = onAnother('assisted', 'full', 'wet');
+    net.postAnswer = { status: 429, body: JSON.stringify({ ok: false, error: 'Too many uploads, try again later' }), type: 'application/json' };
+    skew += 4_000;
+    const answered = hits.canned;
+    const res = await bq.postLap(limited, driver, 'hand');
+    const said = (await readOnlineConfig()).reach;
+    check(
+      'a 429: said as such, the board still answers, the lap waits',
+      hits.canned === answered + 1 && res.limited === true && !res.unreachable && said === 'ok' && waiting(limited, 'hand'),
+      `${res.error}, board ${said}`
+    );
+    let attempts = 0;
+    const counted = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'POST') attempts++;
+      return counted(input, init);
+    }) as typeof fetch;
+    skew += 4_000;
+    await bq.flushQueuedLaps(flushOpts());
+    check('a 429 again on the next flush: sent once, then it stops and waits', attempts === 1 && waiting(limited, 'hand'), `${attempts} upload(s)`);
+    globalThis.fetch = counted;
+    net.postAnswer = null;
+    skew += 4_000;
+    await bq.flushQueuedLaps(flushOpts());
+    check('a 429: the lap goes up the next time the queue does', (await onBoard(limited)) === 1 && lb.queuedBoardMisses().length === 0);
   }
   {
     // A lap left waiting from before a physics update (an older version's board is read only now): the game doesn't

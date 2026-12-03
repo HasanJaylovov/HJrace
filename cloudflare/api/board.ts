@@ -44,7 +44,7 @@ import { checkLap, TRACK_ID_RE, type CheckedLap } from "./lap-check";
 import { invalidateAutoWeeklyAwards, invalidateAutoWeeklyAwardsForDriver, moveDriverAwards } from "./awards";
 import { accountOfKey, KEY_USE_REFRESH_MS, keyProvesName, type KeyAccount, type NameOwner } from "./name-proof";
 import { forgetSharedRows } from "./shared-answers";
-import type { D1Database, D1PreparedStatement, Env, R2Bucket } from "./types";
+import type { D1Database, Env, R2Bucket } from "./types";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024 + 4096;
 /** A session on a new circuit sets a personal best every few laps, and each one is uploaded */
@@ -208,16 +208,19 @@ async function placeOf(deps: BoardDeps, rec: CheckedLap, event: string, nameKey:
   return { rank: 1 + all.filter((d) => d.best < myBest).length, total: all.length };
 }
 
-/** Stores `rec` as this driver's lap of its class on one board, unless they already have a faster one there */
+/** A driver's row of one class on one board (one at most: index laps_driver_class), after the circuit, car, revision and event */
+const LAP_CLASS_WHERE = "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND assists = ? AND realism = ? AND surface = ? AND name_key = ?";
+
+/**
+ * Stores `rec` as this driver's lap of its class on one board, unless they already have one as fast there. Two uploads
+ * of the same driver's at once (a queue of laps going up again while a new best is sent) both pass the first look; the
+ * write itself keeps the faster, so neither fails on the class's one row and the slower never replaces the faster
+ */
 async function storeLap(deps: BoardDeps, rec: CheckedLap, event: string, nameKey: string): Promise<boolean> {
   const c = rec.conditions;
   const cls = [rec.trackId, rec.vehicle, c.physicsVersion, event, c.assists, c.realism, c.surface, nameKey];
-  const prev = await deps.db
-    .prepare(
-      "SELECT id, lap_time_ms FROM laps WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND assists = ? AND realism = ? AND surface = ? AND name_key = ?",
-    )
-    .bind(...cls)
-    .first<{ id: string; lap_time_ms: number }>();
+  // Not faster than the lap there: no ghost to write
+  const prev = await deps.db.prepare(`SELECT lap_time_ms FROM laps WHERE ${LAP_CLASS_WHERE}`).bind(...cls).first<{ lap_time_ms: number }>();
   if (prev && prev.lap_time_ms <= rec.lapTimeMs) return false;
 
   const id = crypto.randomUUID();
@@ -244,33 +247,38 @@ async function storeLap(deps: BoardDeps, rec: CheckedLap, event: string, nameKey
     rec.recordedAt,
     deps.now(),
   ];
-  const runInsert = async (withSetup: boolean) => {
-    const writes: D1PreparedStatement[] = [];
-    if (prev) writes.push(deps.db.prepare("DELETE FROM laps WHERE id = ?").bind(prev.id));
-    writes.push(
-      withSetup
-        ? deps.db
-            .prepare(
-              "INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, input, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at, has_setup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(...baseValues, rec.setup ? 1 : 0)
-        : deps.db
-            .prepare(
-              "INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, input, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(...baseValues),
-    );
-    await deps.db.batch(writes);
+  const columns =
+    "id, track_id, vehicle, physics, event, assists, realism, surface, compound, input, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at";
+  /**
+   * One transaction: the driver's slower lap of the class goes, then this one goes in only if no lap as fast is left
+   * (one sent at the same moment may have gone in since the look above). The ids of the lap it replaced, and whether it
+   * went in
+   */
+  const runInsert = async (withSetup: boolean): Promise<{ replaced: string[]; stored: boolean }> => {
+    const values = withSetup ? [...baseValues, rec.setup ? 1 : 0] : baseValues;
+    const [gone, added] = await deps.db.batch([
+      deps.db.prepare(`DELETE FROM laps WHERE ${LAP_CLASS_WHERE} AND lap_time_ms > ? RETURNING id`).bind(...cls, rec.lapTimeMs),
+      deps.db
+        .prepare(
+          `INSERT INTO laps (${columns}${withSetup ? ", has_setup" : ""}) SELECT ${values.map(() => "?").join(", ")} ` +
+            `WHERE NOT EXISTS (SELECT 1 FROM laps WHERE ${LAP_CLASS_WHERE}) RETURNING id`,
+        )
+        .bind(...values, ...cls),
+    ]);
+    return { replaced: (gone.results as { id: string }[]).map((r) => r.id), stored: added.results.length > 0 };
   };
+  let written: { replaced: string[]; stored: boolean };
   try {
-    await runInsert(true);
+    written = await runInsert(true);
   } catch (err) {
     // Rolling-deploy / pre-0009 schema compatibility: fall back cleanly if `has_setup` column is not migrated yet
-    if (String(err).includes("has_setup")) await runInsert(false);
+    if (String(err).includes("has_setup")) written = await runInsert(false);
     else throw err;
   }
-  if (prev) await deps.ghosts.delete(ghostKey(prev.id));
-  return true;
+  // The ghost of the lap that is no longer on the board: the one it replaced, or its own when a faster one beat it there
+  const stale = written.stored ? written.replaced : [id];
+  if (stale.length > 0) await deps.ghosts.delete(stale.map(ghostKey));
+  return written.stored;
 }
 
 /** Counts one upload or rename from the request's address this hour (hashed); true once past the hourly limit */

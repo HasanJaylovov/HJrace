@@ -1,11 +1,12 @@
 /**
  * Posting laps to the online board, and sending again the ones that couldn't reach it (issue #122).
  *
- * A lap that got no answer from the board is remembered as a failed upload marked `retry` (leaderboard.ts
- * `saveBoardMiss`), and its recording is held for the session. Once the board answers again (online-config.ts), the
- * game calls `flushQueuedLaps`: each such lap goes up once, one after another, from the recording held here or, after
- * a reload, from its board's saved best when it is that very lap. A lap the board turns down is not sent again by
- * itself, and neither is one that has had its tries: Your best laps keeps it with Retry.
+ * A lap that got no answer from the board (or an error of the server's own, or was turned away only for too many
+ * uploads) is remembered as a failed upload marked `retry` (leaderboard.ts `saveBoardMiss`), and its recording is held
+ * for the session. Once the board answers again (online-config.ts), the game calls `flushQueuedLaps`: each such lap goes
+ * up once, one after another, from the recording held here or, after a reload, from its board's saved best when it is
+ * that very lap. A lap the board turns down is not sent again by itself, and neither is one that has had its tries:
+ * Your best laps keeps it with Retry.
  *
  * Kept free of React and the scene, so scripts/verify/verify-board-retry.ts drives the same code the game does.
  */
@@ -88,9 +89,11 @@ export async function postLap(
     const waiting = held.get(board);
     if (waiting && waiting.lapTimeMs >= rec.lapTimeMs) held.delete(board);
   } else if (!res.ok) {
-    // Your best laps says so, and why, after the lap card is gone; a lap that never reached the board waits to go up
-    saveBoardMiss(rec, res.error ?? "Could not reach the leaderboard", res.unreachable ? by : undefined);
-    if (res.unreachable && board) {
+    // Your best laps says so, and why, after the lap card is gone; a lap that never reached the board, or that the
+    // board turned away only for too many uploads, waits to go up
+    const waits = res.unreachable === true || res.limited === true;
+    saveBoardMiss(rec, res.error ?? "Could not reach the leaderboard", waits ? by : undefined);
+    if (waits && board) {
       const known = held.get(board);
       if (!known || rec.lapTimeMs <= known.lapTimeMs) held.set(board, rec);
     }
