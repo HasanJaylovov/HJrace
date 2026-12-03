@@ -910,21 +910,20 @@ export function documentedPedalAxes(pad: Pick<PadLike, "id">, axesByUsage: boole
   return known?.mode === "pc" ? (known.pedals ?? null) : null;
 }
 
-/** A documented pedal axis rests within this of its minimum (−1) */
-const PEDAL_REST_MAX = -0.9;
-/** …and is bound once pressed past half its travel */
-const PEDAL_PRESS_MIN = 0;
+/** A documented pedal axis rests within this of the end its layout gives (−1 or +1) */
+const PEDAL_AT_END = 0.9;
 
 /**
  * Binds the pedals of a set-up wheel the first time each one is pressed, on the axes their maker documents
- * (documentedPedalAxes), so they work without Calibrate pedals. An axis binds only after it was seen resting at its
- * minimum and then pressed past half its travel: an axis with no pedal on it (a base's pedal port left empty) never
- * moves, so it is never bound and the calibration prompt stays; a pedal reversed in the maker's software never rests
- * at the minimum. Only unbound pedals, and only axes no other binding uses; calibrating replaces what it binds.
+ * (documentedPedalAxes), so they work without Calibrate pedals. The first reading of an axis that is at either end
+ * decides it: at the end the layout says a released pedal rests at, the axis binds once it is pressed past half its
+ * travel; at the other end it is a pedal reversed in the maker's software, or held down, and is left to Calibrate
+ * pedals. An axis with no pedal on it (a base's pedal port left empty) never moves, so it is never bound and the
+ * calibration prompt stays. Only unbound pedals, and only axes no other binding uses; calibrating replaces what it binds.
  */
 export class DocumentedPedalBinder {
-  /** `${padId}\0${axis}` of the axes seen at rest */
-  private readonly rested = new Set<string>();
+  /** `${padId}\0${axis}`: true once seen at rest, false when first seen at the pressed end */
+  private readonly seen = new Map<string, boolean>();
 
   /** True when a connected pad has documented pedal axes (no need to keep watching otherwise) */
   watches(pads: readonly PadLike[], axesByUsage: boolean): boolean {
@@ -949,9 +948,16 @@ export class DocumentedPedalBinder {
         if (axis === null || taken.some((b) => b.padId === pad.id && b.axis === axis)) continue;
         const v = pad.axes[axis];
         if (typeof v !== "number" || !Number.isFinite(v)) continue;
+        // Measured from the rest end: 0 released, 2 fully pressed
+        const travel = (v - layout.rest) * -layout.rest;
         const key = `${pad.id}\0${axis}`;
-        if (v <= PEDAL_REST_MAX) this.rested.add(key);
-        else if (v >= PEDAL_PRESS_MIN && this.rested.has(key)) (patch ??= {})[target] = { padId: pad.id, axis, idle: -1, full: 1 };
+        const rested = this.seen.get(key);
+        if (rested === undefined) {
+          if (travel <= 1 - PEDAL_AT_END) this.seen.set(key, true);
+          else if (travel >= 1 + PEDAL_AT_END) this.seen.set(key, false);
+        } else if (rested && travel >= 1) {
+          (patch ??= {})[target] = { padId: pad.id, axis, idle: layout.rest, full: -layout.rest };
+        }
       }
     }
     return patch;

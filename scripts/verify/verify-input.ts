@@ -1100,6 +1100,9 @@ check('MOZA pedals: never bound without a rest first, off a default id, outside 
   // Pressed from the first look (a pedal reversed in Pit House rests there): never seen at rest, never bound
   const reversed = new DocumentedPedalBinder();
   for (let i = 0; i < 5; i++) assert.equal(reversed.step([pad(r9, '', pressed)], wheel, true), null);
+  // …pressed, it reads the rest end, and released again the pressed end: still never bound, so never bound inverted
+  assert.equal(reversed.step([pad(r9, '', rest)], wheel, true), null);
+  assert.equal(reversed.step([pad(r9, '', pressed)], wheel, true), null);
   // An empty pedal port never moves
   const empty = new DocumentedPedalBinder();
   for (let i = 0; i < 5; i++) assert.equal(empty.step([pad(r9, '', rest)], wheel, true), null);
