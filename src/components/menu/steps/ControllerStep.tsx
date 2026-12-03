@@ -106,7 +106,8 @@ export function InputCheckCard() {
   );
 }
 
-const steeringFeel = (label: string): RowDef => choice("tiles", {
+/** The steering feel (Smooth, Default, Sharp): tiles here, a compact row in the pause menu's quick settings */
+export const steeringFeel = (label: string): RowDef => choice("tiles", {
   id: "padSensitivity",
   label,
   // Read when drawn, so the feels' names are in the current language

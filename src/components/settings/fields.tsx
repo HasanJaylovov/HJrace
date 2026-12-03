@@ -126,6 +126,13 @@ export const toggle = (d: Omit<ToggleDef, "kind">): ToggleDef => makeRow("toggle
 export const slider = (d: Omit<SliderDef, "kind">): SliderDef => makeRow("slider", d);
 export const choice = (kind: ChoiceDef["kind"], d: Omit<ChoiceDef, "kind">): ChoiceDef => makeRow(kind, d);
 
+/**
+ * The same choice drawn with another control (the pause menu's quick settings: the graphics preset as a list, not as
+ * tiles), its label still read in the current language
+ */
+export const asKind = (def: ChoiceDef, kind: ChoiceDef["kind"]): ChoiceDef =>
+  Object.defineProperties({} as ChoiceDef, { ...Object.getOwnPropertyDescriptors(def), kind: { value: kind, enumerable: true } });
+
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 export const pctOrOff = (v: number) => (v <= 0 ? t("settings.values.off") : pct(v));
 
