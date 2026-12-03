@@ -209,6 +209,23 @@ console.log('\n== Set-up, placement and hand-over (f12026-car)');
   frame(r, { throttle: 0.4, shiftUp: true });
   for (let f = 0; f < 30; f++) frame(r, { throttle: 0.4 });
   check('a paddle pressed for one frame shifts one gear', sim.telemetry.gear === gear + 1, `gear ${gear} → ${sim.telemetry.gear}`);
+  // Overtake and Reverse/Drive: one frame's press is seen on one tick, however many ticks the frame spans (the 2026
+  // car flips Overtake on each step that sees the press: on four ticks it went on and straight back off)
+  {
+    const seen = { overtake: 0, selectGear: 0 };
+    const step = sim.step.bind(sim);
+    sim.step = (dtS: number, inputs: Partial<ControlInputs>) => {
+      if (inputs.overtake) seen.overtake++;
+      if (inputs.selectGear) seen.selectGear++;
+      return step(dtS, inputs);
+    };
+    frame(r, { throttle: 0.4, overtake: true });
+    frame(r, { throttle: 0.4, selectGear: 1 });
+    for (let f = 0; f < 10; f++) frame(r, { throttle: 0.4 });
+    sim.step = step;
+    check('an Overtake press for one frame is one press in the simulation', seen.overtake === 1, `seen on ${seen.overtake} tick(s)`);
+    check('a Drive press for one frame is one press in the simulation', seen.selectGear === 1, `seen on ${seen.selectGear} tick(s)`);
+  }
 
   // Force feedback: every 500 Hz sample of the simulation reaches the game once
   let samples = 0;
