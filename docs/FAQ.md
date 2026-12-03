@@ -20,9 +20,9 @@ I do, Alp Yalay, as a side project next to my job. I write it with the help of A
 
 When I have time. LibreCorsa is a hobby next to my job, so updates come in bursts. What's new on the home page at [librecorsa.org](https://librecorsa.org/) lists every one. The game tells you when a new version is ready, and a reload gets it.
 
-### Is librecorsa.com the official site?
+### Is librecorsa.com, or another site with the name, official?
 
-No. The only official site is [librecorsa.org](https://librecorsa.org/), and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). librecorsa.com and other guide sites using the name are run by other people, not me, and some of them show the game inside their own page with ads around it. Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
+No. The only official site is [librecorsa.org](https://librecorsa.org/), and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). Every other site with LibreCorsa in its address or title is run by someone else, not me, whatever it says about itself. That includes librecorsa.com, librecorsaplay.com and the "guide", "play" and "unblocked" sites. Some of them show the game, or a copy of it, surrounded by their own ads, and those ads can bring pop-ups and fake warnings. I don't run ads anywhere and I earn nothing from those sites. Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
 
 ### Is it safe? A site showed me pop-ups or said my phone was hacked
 
