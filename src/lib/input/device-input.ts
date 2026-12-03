@@ -31,7 +31,9 @@ import {
   MOZA_DPAD_BUTTONS,
   MOZA_PADDLE_BUTTONS,
   mozaDevice,
+  mozaPedalAxes,
   type MozaDevice,
+  type PedalAxes,
 } from "./wheel-support";
 import { isDualSensePadId } from "./dualsense-protocol";
 import { isDualShock4PadId } from "./dualshock4-protocol";
@@ -83,7 +85,10 @@ export interface WheelSettings {
   steer: AxisBinding | null;
   throttle: PedalBinding | null;
   brake: PedalBinding | null;
-  /** A clutch pedal, when the wheel's pedal set has one and the player calibrated it (1 = pressed, the clutch open) */
+  /**
+   * A clutch pedal, when the wheel's pedal set has one and the player calibrated it, or pressed it on a documented axis
+   * (DocumentedPedalBinder); 1 = pressed, the clutch open
+   */
   clutch: PedalBinding | null;
   /** Brake response curve: 1 linear, > 1 finer control at light pressure */
   brakeGamma: number;
@@ -895,6 +900,78 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
     };
   }
   return patch;
+}
+
+export type PedalTarget = "throttle" | "brake" | "clutch";
+export const PEDAL_TARGETS: readonly PedalTarget[] = ["throttle", "brake", "clutch"];
+
+/**
+ * True where the browser puts a HID axis at index (usage − 0x30), as MOZA_BASE_PEDAL_AXES counts: Chrome and Edge on
+ * Windows and macOS. Linux and ChromeOS number only the axes a device has, and Firefox and Safari have their own order
+ */
+export function browserAxesByUsage(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return /Chrome\//.test(userAgent) && /Windows NT|Macintosh/.test(userAgent) && !/CrOS|Android/.test(userAgent);
+}
+
+/** Chromium's Gamepad.id: "Name (Vendor: 346e Product: 0002)" (Firefox's starts "346e-0002-") */
+const CHROMIUM_PAD_ID = /\(.*vendor:\s*[0-9a-f]{4}\b.*?product:\s*[0-9a-f]{4}\b.*\)/i;
+
+/**
+ * A pad's pedal axes from its maker's documentation, where the browser numbers axes as that layout counts
+ * (`axesByUsage`, see browserAxesByUsage): a MOZA base, or CRP / SR-P pedals, on its default id. Null otherwise
+ */
+export function documentedPedalAxes(pad: Pick<PadLike, "id">, axesByUsage: boolean): PedalAxes | null {
+  if (!axesByUsage || !CHROMIUM_PAD_ID.test(pad.id) || isVirtualPad(pad.id)) return null;
+  const moza = mozaPad(pad.id);
+  return moza ? mozaPedalAxes(moza) : null;
+}
+
+/** A documented pedal axis rests within this of its minimum (−1) */
+const PEDAL_REST_MAX = -0.9;
+/** …and is bound once pressed past half its travel */
+const PEDAL_PRESS_MIN = 0;
+
+/**
+ * Binds the pedals of a set-up wheel the first time each one is pressed, on the axes their maker documents
+ * (documentedPedalAxes), so they work without Calibrate pedals. An axis binds only after it was seen resting at its
+ * minimum and then pressed past half its travel: an axis with no pedal on it (a base's pedal port left empty) never
+ * moves, so it is never bound and the calibration prompt stays; a pedal reversed in the maker's software never rests
+ * at the minimum. Only unbound pedals, and only axes no other binding uses; calibrating replaces what it binds.
+ */
+export class DocumentedPedalBinder {
+  /** `${padId}\0${axis}` of the axes seen at rest */
+  private readonly rested = new Set<string>();
+
+  /** True when a connected pad has documented pedal axes (no need to keep watching otherwise) */
+  watches(pads: readonly PadLike[], axesByUsage: boolean): boolean {
+    return pads.some((p) => documentedPedalAxes(p, axesByUsage) !== null);
+  }
+
+  /** One look at the pads: the pedals to bind now, or null */
+  step(
+    pads: readonly PadLike[],
+    wheel: Pick<WheelSettings, "steer" | PedalTarget>,
+    axesByUsage: boolean,
+  ): Partial<Pick<WheelSettings, PedalTarget>> | null {
+    if (!wheel.steer) return null;
+    const taken = [wheel.steer, wheel.throttle, wheel.brake, wheel.clutch].filter((b) => b !== null);
+    let patch: Partial<Pick<WheelSettings, PedalTarget>> | null = null;
+    for (const pad of pads) {
+      const layout = documentedPedalAxes(pad, axesByUsage);
+      if (!layout) continue;
+      for (const target of PEDAL_TARGETS) {
+        if (wheel[target] || patch?.[target]) continue;
+        const axis = layout[target];
+        if (taken.some((b) => b.padId === pad.id && b.axis === axis)) continue;
+        const v = pad.axes[axis];
+        if (typeof v !== "number" || !Number.isFinite(v)) continue;
+        const key = `${pad.id}\0${axis}`;
+        if (v <= PEDAL_REST_MAX) this.rested.add(key);
+        else if (v >= PEDAL_PRESS_MIN && this.rested.has(key)) (patch ??= {})[target] = { padId: pad.id, axis, idle: -1, full: 1 };
+      }
+    }
+    return patch;
+  }
 }
 
 // ---- Calibration helpers for the setup screens ----

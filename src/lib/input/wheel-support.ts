@@ -256,6 +256,33 @@ export const MOZA_PADDLE_BUTTONS = { shiftDown: 12, shiftUp: 13 } as const;
  */
 export const MOZA_DPAD_BUTTONS = { up: 4, right: 5, down: 6, left: 7, press: 0 } as const;
 
+/** Gamepad API axis indices of a pedal set's throttle, brake and clutch */
+export interface PedalAxes {
+  throttle: number;
+  brake: number;
+  clutch: number;
+}
+
+/**
+ * MOZA's pedal axes, numbered as Chrome and Edge on Windows and macOS number them: a HID axis sits at index
+ * (usage − 0x30), so X 0, Y 1, Z 2, Rx 3, Ry 4, Rz 5, Slider 6 (Chromium device/gamepad, raw_input_gamepad_device_win.cc
+ * and gamepad_device_mac.mm). Every pedal rests at the axis minimum.
+ *
+ * A base with pedals plugged into it: throttle Z, brake Rz, clutch Slider (Y, Rx and Ry carry the rim's clutch paddles,
+ * Dial a handbrake). CRP and SR-P pedals on their own USB: throttle Rx, brake Ry, clutch Rz.
+ */
+export const MOZA_BASE_PEDAL_AXES: PedalAxes = { throttle: 2, brake: 5, clutch: 6 };
+export const MOZA_PEDAL_SET_AXES: PedalAxes = { throttle: 3, brake: 4, clutch: 5 };
+/** CRP and SR-P pedals on their default ids: the pedal sets the notes give axes for (not the mBooster) */
+const MOZA_PEDAL_SETS_WITH_AXES: readonly number[] = [0x0001, 0x0003];
+
+/** Where a MOZA device's pedals are, by MOZA's notes; null without a documented layout (or off its default id) */
+export function mozaPedalAxes(device: MozaDevice): PedalAxes | null {
+  if (device.mode !== "pc") return null;
+  if (device.kind === "base") return MOZA_BASE_PEDAL_AXES;
+  return MOZA_PEDAL_SETS_WITH_AXES.includes(device.productId) ? MOZA_PEDAL_SET_AXES : null;
+}
+
 /**
  * tested: confirmed working (driven by the maintainer, or a player's report the row's note names); expected: the code
  * path fits, untested; unknown: may not work; no: refused

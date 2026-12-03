@@ -85,6 +85,8 @@ import {
   strongestAxisChange,
   wheelSteerValue,
   isWheelId,
+  browserAxesByUsage,
+  DocumentedPedalBinder,
   type PadLike,
 } from '../../src/lib/input/device-input';
 import { MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-support';
@@ -1051,6 +1053,78 @@ check('MOZA base: paddles (left 13 down, right 14 up) and left D-pad (5-8 to the
   const xbox = 'MOZA R9 (Vendor: 346e Product: 001a)';
   assert.equal(autoConfigureWheel([pad(xbox, '', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'Xbox mode: not MOZA\'s numbering');
   assert.equal(autoConfigureWheel([pad(r9, 'standard', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'standard mapping');
+});
+check('browser axis order: Chrome / Edge on Windows and macOS number HID axes by usage; Linux, ChromeOS, Firefox and Safari do not', () => {
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'), false);
+});
+check('MOZA pedals: bound on their first press, base Z / Rz / Slider and CRP / SR-P Rx / Ry / Rz', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const srp = 'MOZA SRP Pedals (Vendor: 346e Product: 0003)';
+  const steer = { padId: r9, axis: 0, center: 0, invert: false };
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, steer };
+  // A base with pedals plugged into it: X steer, Y / Rx / Ry clutch paddles, Z throttle, Rz brake, Slider clutch
+  const rest = [0, -1, -1, -1, -1, -1, -1, -1];
+  const at = (axes: number[], i: number, v: number) => axes.map((x, k) => (k === i ? v : x));
+  const binder = new DocumentedPedalBinder();
+  assert.equal(binder.watches([pad(r9, '', rest)], true), true);
+  assert.equal(binder.step([pad(r9, '', rest)], wheel, true), null, 'nothing pressed');
+  assert.equal(binder.step([pad(r9, '', at(rest, 2, -0.5))], wheel, true), null, 'a quarter press is not enough');
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 2, 0.4))], wheel, true), { throttle: { padId: r9, axis: 2, idle: -1, full: 1 } });
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 5, 1))], wheel, true), { brake: { padId: r9, axis: 5, idle: -1, full: 1 } });
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 6, 1))], wheel, true), { clutch: { padId: r9, axis: 6, idle: -1, full: 1 } });
+  for (const paddle of [1, 3, 4]) assert.equal(binder.step([pad(r9, '', at(rest, paddle, 1))], wheel, true), null, `axis ${paddle}: a clutch paddle`);
+  // The bound reading: idle −1, full +1
+  assert.equal(pedalValue(1, { idle: -1, full: 1 }), 1);
+  assert.equal(pedalValue(-1, { idle: -1, full: 1 }), 0);
+  // CRP / SR-P on their own USB
+  const own = new DocumentedPedalBinder();
+  const pedalsRest = [-1, -1, -1, -1, -1, -1];
+  own.step([pad(srp, '', pedalsRest)], wheel, true);
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 3, 1))], wheel, true), { throttle: { padId: srp, axis: 3, idle: -1, full: 1 } });
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 4, 1))], wheel, true), { brake: { padId: srp, axis: 4, idle: -1, full: 1 } });
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 5, 1))], wheel, true), { clutch: { padId: srp, axis: 5, idle: -1, full: 1 } });
+  assert.equal(own.step([pad(srp, '', at(pedalsRest, 0, 1))], wheel, true), null, 'X is no pedal on the set');
+});
+check('MOZA pedals: never bound without a rest first, off a default id, outside Chrome-numbered axes, or over a binding', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const steer = { padId: r9, axis: 0, center: 0, invert: false };
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, steer };
+  const pressed = [0, -1, 1, -1, -1, 1, 1, -1];
+  const rest = [0, -1, -1, -1, -1, -1, -1, -1];
+  // Pressed from the first look (a pedal reversed in Pit House rests there): never seen at rest, never bound
+  const reversed = new DocumentedPedalBinder();
+  for (let i = 0; i < 5; i++) assert.equal(reversed.step([pad(r9, '', pressed)], wheel, true), null);
+  // An empty pedal port never moves
+  const empty = new DocumentedPedalBinder();
+  for (let i = 0; i < 5; i++) assert.equal(empty.step([pad(r9, '', rest)], wheel, true), null);
+  // Chrome's first frames read 0 before the device reports: not a rest, not a press
+  const early = new DocumentedPedalBinder();
+  assert.equal(early.step([pad(r9, '', [0, 0, 0, 0, 0, 0, 0, 0])], wheel, true), null);
+  assert.equal(early.step([pad(r9, '', [0, 0, 0, 0, 0, 0, 0, 0])], wheel, true), null);
+  const off = (id: string, axesByUsage = true, w: typeof DEFAULT_WHEEL_SETTINGS = wheel) => {
+    const b = new DocumentedPedalBinder();
+    b.step([pad(id, '', rest)], w, axesByUsage);
+    return b.step([pad(id, '', pressed)], w, axesByUsage);
+  };
+  assert.ok(off(r9), 'the control: rest then press binds');
+  assert.equal(off(r9, false), null, 'a browser that does not number axes by usage');
+  assert.equal(off('346e-0002-MOZA R9 Base'), null, 'Firefox\'s id');
+  assert.equal(off('MOZA R9 Base (Vendor: 346e Product: 0012)'), null, 'compatibility mode');
+  assert.equal(off('MOZA mBooster (Vendor: 346e Product: 0008)'), null, 'the mBooster: no axes in the notes');
+  assert.equal(off('MOZA R7 Base (Vendor: 346e Product: 0007)'), null, 'an unlisted id');
+  assert.equal(off('vJoy Device (Vendor: 346e Product: 0002)'), null, 'a virtual mirror');
+  assert.equal(off(r9, true, { ...wheel, steer: null }), null, 'no steering bound yet');
+  const own = { padId: 'Heusinkveld Sprint (Vendor: 30b7 Product: 1001)', axis: 0, idle: -1, full: 1 };
+  assert.deepEqual(off(r9, true, { ...wheel, throttle: own, brake: own }), { clutch: { padId: r9, axis: 6, idle: -1, full: 1 } }, 'bound pedals stay');
+  const onZ = { padId: r9, axis: 2, idle: -1, full: 1 };
+  assert.equal(off(r9, true, { ...wheel, brake: onZ, clutch: { ...onZ, axis: 6 } })?.throttle, undefined, 'an axis another pedal uses');
+  assert.equal(new DocumentedPedalBinder().watches([pad('Logitech G29 (Vendor: 046d Product: c24f)', '', rest)], true), false);
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
