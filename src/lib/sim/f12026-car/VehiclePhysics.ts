@@ -306,6 +306,14 @@ const BAND_CARCASS_CONDUCTANCE = 10;
 const ROLL_LOSS_FALL_K = 70;
 const ROLL_LOSS_MIN = 0.4;
 /**
+ * Tread wear's rise with the rubber's temperature: "roughly 2 % per degree Celsius" (Veith 1973, via Zhang, Unrau,
+ * Gießler & Gauterin 2025, Tribology International 210), as ln(1.02) per °C; held between half and three times the
+ * window's rate (35 °C under, 55 °C over its centre)
+ */
+const WEAR_PER_C_LN = Math.log(1.02);
+const WEAR_TEMP_FACTOR_MIN = 0.5;
+const WEAR_TEMP_FACTOR_MAX = 3;
+/**
  * A brush tyre's graining / blistering per unit of (slip^gamma × grip × metres rolled × gain × °C outside the grip
  * curve's peak), and the graining worn off per unit of (grip × metres rolled × gain, × slip^gamma where the tread wears
  * it off only as it slides): full graining takes tens of minutes of hard work on a cold tyre
@@ -660,8 +668,12 @@ export interface WheelState {
   circumferentialTempsC: Float32Array;
   /** 16-sector circumferential wear depth grid (0..1) */
   circumferentialWear: Float32Array;
-  /** Overall tread wear (0..1) */
+  /** Overall tread wear (0..1): the bands' mean (`bandWear`) */
   wear: number;
+  /** Inner, Middle, Outer tread wear (0..1): each band wears by its share of the slide and at its own temperature */
+  bandWear: [number, number, number];
+  /** Inner, Middle, Outer grip the wear leaves (the compound's wear curve at each band's wear; derived, 1 = new) */
+  bandWearGrip: [number, number, number];
   /** Localized flat-spot severity (0..1) */
   flatSpotSeverity: number;
   /** Enveloped local radius drop at the current wheel angle from flat-spot wear (m, >= 0) */
@@ -2105,6 +2117,8 @@ export class VehiclePhysics {
         circumferentialTempsC: circTemps,
         circumferentialWear: new Float32Array(16),
         wear: 0,
+        bandWear: [0, 0, 0],
+        bandWearGrip: [1, 1, 1],
         flatSpotSeverity: 0,
         flatSpotRadiusDropM: 0,
         grainLevel: 0,
@@ -2851,6 +2865,7 @@ export class VehiclePhysics {
         w.circumferentialTempsC.every(fin) &&
         w.circumferentialWear.every(fin) &&
         fin(w.wear) &&
+        w.bandWear.every(fin) &&
         fin(w.flatSpotSeverity) &&
         fin(w.grainLevel) &&
         fin(w.blisterLevel) &&
@@ -2995,6 +3010,8 @@ export class VehiclePhysics {
       this.coolantTempC = 90;
       w.circumferentialWear.fill(0);
       w.wear = 0;
+      w.bandWear = [0, 0, 0];
+      w.bandWearGrip = [1, 1, 1];
       w.flatSpotSeverity = 0;
       w.flatSpotRadiusDropM = 0;
       w.grainLevel = 0;
@@ -3958,8 +3975,10 @@ export class VehiclePhysics {
         // A brush tyre's graining softens it (below, at the peak slip) rather than costing grip; its blisters cost up to
         // a sixth of the grip
         const treadGrip = tyre.brush ? 1 / (1 + 0.2 * w.blisterLevel) : (1 - 0.08 * w.grainLevel) * (1 - 0.12 * w.blisterLevel);
-        // Wear: the compound's own curve against the distance its tread has slid, else the generic curve
-        const wearGrip = tyre.wearCurve ? tyre.wearCurve.evaluate(w.wear * tyre.wearOutKm) : wearGripMultiplier(w.wear);
+        // Wear: each band's own (the compound's curve against the distance its tread has slid, else the generic curve),
+        // weighted by the share of the contact pressure it carries now: a cambered tyre's worn inner band costs most
+        const wg = w.bandWearGrip;
+        const wearGrip = sh[0] * wg[0] + sh[1] * wg[1] + sh[2] * wg[2];
         const degradation = wearGrip * treadGrip * (1 - 0.18 * w.dirtyLevel) * (1 - 0.05 * w.flatSpotSeverity);
         // Water: the tyre's response (film lubrication, aquaplaning past what its tread clears at this speed) and the
         // surface's (painted kerbs and grass go slicker than the asphalt in the same water)
@@ -6009,15 +6028,31 @@ export class VehiclePhysics {
 
       // Wear & 16-sector flat-spotting / graining / blistering / dirt pickup
       // A compound with its own wear curve wears by the distance its tread slides over the road (more under more load,
-      // when its data says so), as a share of the distance that wears it out; the others by sliding power and rolling
+      // when its data says so), as a share of the distance that wears it out; the others by sliding power and rolling.
+      // That is the tread's frictional work at the compound's own friction (Archard / Grosch–Schallamach: worn volume
+      // ∝ friction energy), which each band takes in its share of the contact pressure, as it takes the sliding heat.
+      // Hotter rubber wears faster: 2 % more per °C of the band's in-patch temperature T* (surface with its flash, and
+      // bulk, mixed as the grip curve reads them) over the grip window's centre (Veith via Zhang et al. 2025 "about
+      // 2 % per degree"; the Naples wear law's K1 + K2·T*), so a tyre in its window wears as the law alone says
       const wearRt = this.tyres[w.isFront ? 0 : 1];
-      const wearDelta = wearRt.wearCurve
-        ? ((Math.hypot(w.slipVelX, w.vy) * dt * (td.wear?.loadScaled ? w.fz / (td.wear.loadRefN ?? wearRt.fz0) : 1)) / (1000 * wearRt.wearOutKm)) *
-          (w.fz > 0 ? 1 : 0) *
-          this.realism.tyreWearScale *
-          wetWearScale(traits, wWetness)
-        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
-      w.wear = Math.min(1, w.wear + wearDelta);
+      const wearRate = wearRt.wearCurve
+        ? ((Math.hypot(w.slipVelX, w.vy) * (td.wear?.loadScaled ? w.fz / (td.wear.loadRefN ?? wearRt.fz0) : 1)) / (1000 * wearRt.wearOutKm)) *
+          (w.fz > 0 ? 1 : 0)
+        : slipPower * 1.4e-8 + w.fz * v * 2.5e-10;
+      const wearScaled = wearRate * dt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
+      const wearRefC = 0.5 * (wearRt.peakWindowC[0] + wearRt.peakWindowC[1]);
+      const gripSurfShare = wearRt.brush ? GRIP_TEMP_SURFACE_SHARE : 1;
+      let wearDelta = 0;
+      for (let b = 0; b < 3; b++) {
+        const tStarC = w.bandCarcassTempsC[b] + gripSurfShare * (w.bandTempsC[b] + w.bandFlashC[b] - w.bandCarcassTempsC[b]);
+        const tempFactor = clamp(Math.exp(WEAR_PER_C_LN * (tStarC - wearRefC)), WEAR_TEMP_FACTOR_MIN, WEAR_TEMP_FACTOR_MAX);
+        const d = wearScaled * 3 * shares[b] * tempFactor;
+        const bw = Math.min(1, w.bandWear[b] + d);
+        w.bandWear[b] = bw;
+        w.bandWearGrip[b] = wearRt.wearCurve ? wearRt.wearCurve.evaluate(bw * wearRt.wearOutKm) : wearGripMultiplier(bw);
+        wearDelta += d / 3;
+      }
+      w.wear = (w.bandWear[0] + w.bandWear[1] + w.bandWear[2]) / 3;
       const numSec = w.circumferentialWear.length;
       const rimSpeed = Math.abs(w.omega * w.rollingRadius);
       const sec = (((Math.floor((w.rotationRad / (2 * Math.PI)) * numSec) % numSec) + numSec) % numSec);
