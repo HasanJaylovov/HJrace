@@ -215,8 +215,10 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
         </div>
       </div>
 
-      {/* Top-right: position (race) or lap, the running lap and the delta */}
+      {/* Top-right: position (race) or lap, the running lap and the delta. The lap toast tucks under it on a phone held
+          sideways (LapSummary's chip) */}
       <div
+        data-phone-timing=""
         className="absolute w-[176px] landscape:w-[196px] phone:w-[160px]"
         style={{ top: 12, right: 12, ...anchor(scale, "top right") }}
       >
