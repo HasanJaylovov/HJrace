@@ -932,15 +932,15 @@ export const THRUSTMASTER_PID_PROFILE: PidProfile = {
 
 /**
  * Wheels with their own profile, by USB vendor / product id (an entry without `productId` applies to that vendor's
- * HID PID devices when no product-specific quirk matches). PXN V99: the values 2ef8324 made the default for every
- * wheel while it targeted this one. The ids come from a Gamepad.id in that change's tests, not from a device; if they
- * are wrong the entry never matches and the wheel gets the generic profile.
+ * HID PID devices when no product-specific quirk matches). PXN V10 / V99: the values 2ef8324 made the default for every
+ * wheel while it targeted the V99. Both wheels use the id (Linux hid-ids.h names it the V10; a V99 owner's kernel log
+ * shows it too).
  */
 export const PID_QUIRKS: readonly { vendorId: number; productId?: number; name: string; profile: PidProfile }[] = [
   {
     vendorId: 0x11ff,
     productId: 0x3245,
-    name: "PXN V99",
+    name: "PXN V10 / V99",
     profile: {
       noTriggerButton: 0,
       directionEnable: "always",
@@ -969,7 +969,7 @@ export function pidProfileFor(device: Pick<HidDeviceLike, "vendorId" | "productI
   return pidQuirkFor(device)?.profile ?? GENERIC_PID_PROFILE;
 }
 
-/** "generic", or the quirk's wheel name ("PXN V99"), for diagnostics */
+/** "generic", or the quirk's wheel name ("PXN V10 / V99"), for diagnostics */
 function pidProfileName(device: Pick<HidDeviceLike, "vendorId" | "productId">): string {
   return pidQuirkFor(device)?.name ?? "generic";
 }

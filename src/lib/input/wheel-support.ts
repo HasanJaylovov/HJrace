@@ -100,10 +100,11 @@ export const THRUSTMASTER_VENDOR_ID = 0x044f;
 /**
  * Start-up ids: a Thrustmaster wheel first shows itself as a generic "Thrustmaster FFB Wheel" without force feedback,
  * until a driver sends it a USB control request that switches it to its own id (Thrustmaster's driver on Windows; on
- * Linux hid-tminit, github.com/Kimplul/hid-tminit, whose HID id table these are, or the tmdrv tool for some wheels).
+ * Linux hid-tminit, github.com/Kimplul/hid-tminit, whose HID id table has the first three, or the tmdrv tool, which
+ * switches the TS-XW from 0xb691; a macOS switching tool takes the TS-PC from 0xb688).
  * WebHID cannot send that request, so a wheel still on one of these stays on the bridge.
  */
-export const THRUSTMASTER_STARTUP_PRODUCT_IDS: readonly number[] = [0xb65d, 0xb664, 0xb69c];
+export const THRUSTMASTER_STARTUP_PRODUCT_IDS: readonly number[] = [0xb65d, 0xb664, 0xb69c, 0xb691, 0xb688];
 
 /**
  * Thrustmaster wheels WebHID does not drive even when the browser sees a HID PID collection for them (#189): the
@@ -149,7 +150,8 @@ export const THRUSTMASTER_WHEELS: readonly ThrustmasterModel[] = [
   { productId: 0xb66e, name: "T300RS or T-GT II", minRangeDeg: 40, maxRangeDeg: 1080, backend: "t300rs", reportBytes: 63 },
   { productId: 0xb66f, name: "T300RS (F1 mode)", minRangeDeg: 40, maxRangeDeg: 1080, backend: "t300rs", reportBytes: 63 },
   { productId: 0xb66d, name: "T300RS (PS4 mode)", minRangeDeg: 40, maxRangeDeg: 1080, backend: "t300rs", reportBytes: 31 },
-  { productId: 0xb696, name: "T248 or T128", minRangeDeg: 140, maxRangeDeg: 900, backend: "t248", reportBytes: 63 },
+  // "Advanced Mode Racer": also any base in Advanced mode with an SF1000 or Hypercar rim, which hid-tmff2 does not cover
+  { productId: 0xb696, name: "T248, T128, or a base in Advanced mode", minRangeDeg: 140, maxRangeDeg: 900, backend: "t248", reportBytes: 63 },
   { productId: 0xb669, name: "TX", minRangeDeg: 140, maxRangeDeg: 900, backend: "t248", reportBytes: 63 },
   { productId: 0xb692, name: "TS-XW", minRangeDeg: 140, maxRangeDeg: 1080, backend: "t248", reportBytes: 63 },
   { productId: 0xb689, name: "TS-PC Racer", minRangeDeg: 140, maxRangeDeg: 1080, backend: "t248", reportBytes: 63 },

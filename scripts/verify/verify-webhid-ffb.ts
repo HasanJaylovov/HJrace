@@ -683,7 +683,7 @@ async function main() {
     assert.equal(selectorValue(et, PID.ET_FRICTION), 11);
     assert.equal(selectorValue(et, pid(0x28)), 12);
   });
-  await check("PXN V99 (11ff:3245) quirk: trigger 0, Direction Enable set, Stop All, loop 1, 30 / 20 ms pauses", async () => {
+  await check("PXN V10 / V99 (11ff:3245) quirk: trigger 0, Direction Enable set, Stop All, loop 1, 30 / 20 ms pauses", async () => {
     const cols = pidCollections({ triggerButton: variable([pid(0x53)], 8, 1, 1, 8) });
     const run = async (vendorId: number, productId: number) => {
       const dev = new FakeHidDevice(cols, asLayout(cols).blockLoad);
@@ -2591,7 +2591,7 @@ async function main() {
     const pxn = wheel();
     pxn.vendorId = 0x11ff;
     pxn.productId = 0x3245;
-    assert.match(describeHidDevice(pxn), /PID profile: PXN V99/);
+    assert.match(describeHidDevice(pxn), /PID profile: PXN V10 \/ V99/);
     assert.match(describeHidDevice(wheel()), /PID profile: generic/);
     const ffb = new WebHidFfb(fakeHid([g29], [g29]).api, new FakeClock().deps);
     ffb.setRotationDeg(540);
