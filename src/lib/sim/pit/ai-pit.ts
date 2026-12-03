@@ -41,8 +41,11 @@ const RELEASE_PAST_M = 25;
 const EXIT_SPEED_MS = 33;
 /** Held at the end of the zone for traffic, at most (s) */
 const MAX_HOLD_S = 8;
-/** Worn tyres call a stop from this wear (share of the tread) with this many laps still to go */
-const WEAR_STOP = 0.7;
+/**
+ * Worn tyres call a stop when the most worn tread band will have reached its compound's grip cliff by the next turn-off
+ * (`SimulatorCar.tyreWearToCliff`, 1: at the cliff), with this many laps still to go
+ */
+const WEAR_STOP = 1;
 const WEAR_STOP_LAPS_LEFT = 3;
 /** Damage that calls a stop for repairs: from, and the damage the car retires at (ai-opponents.ts) */
 const DAMAGE_STOP = 0.35;
@@ -218,8 +221,8 @@ export function plannedStopLaps(raceLaps: number, required: number, rng: () => n
 }
 
 /**
- * A stop of its own, and why: damage to repair, or worn tyres, with laps still to go (`wear` the most worn tyre's
- * share of its tread, `damage` 0..1)
+ * A stop of its own, and why: damage to repair, or worn tyres, with laps still to go (`wear` the most worn tread band's
+ * wear as a share of the wear its grip cliff starts at, as it will be at the next turn-off; `damage` 0..1)
  */
 export function ownStopWanted(wear: number, damage: number, lapsLeft: number, damageOn: boolean): "damage" | "tyres" | null {
   if (damageOn && damage >= DAMAGE_STOP && lapsLeft >= DAMAGE_STOP_LAPS_LEFT) return "damage";
