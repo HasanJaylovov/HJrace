@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icons";
 import { withBasePath } from "@/lib/base-path";
 import {
   coverage,
+  creators,
   discussions,
   LAUNCHER_ART,
   LAUNCHER_ART_DIR,
@@ -20,10 +21,12 @@ import {
 } from "@/lib/press";
 import { DOCS_URL, PRESS_EMAIL, REPO_URL, SITE_NAME, SUBREDDIT_NAME, SUBREDDIT_URL } from "@/lib/site";
 import { CoverageList } from "./CoverageList";
+import { CreatorList } from "./CreatorList";
 import { PlayerNumbers } from "./PlayerNumbers";
 import { CARD, CARD_ICON, CARD_LINK, day } from "./press-ui";
 
-const DESCRIPTION = "Coverage of LibreCorsa, the free browser racing sim, plus a press kit: facts, logos, screenshots and the trailer.";
+const DESCRIPTION =
+  "Coverage of LibreCorsa, the free browser racing sim, the videos creators have made about it, and a press kit: facts, logos, screenshots and the trailer.";
 // The share card from src/app/opengraph-image.jpg: file-based images only cover the home page, so it's named here
 const SHARE_IMAGE = {
   url: "/opengraph-image.jpg",
@@ -180,10 +183,12 @@ const artDetail = (a: (typeof LAUNCHER_ART)[number]) =>
 
 export default function PressPage() {
   const articles = coverage();
+  const videos = creators();
   const threads = discussions();
 
   const parts = [
     { id: "coverage", name: "Coverage" },
+    ...(videos.length ? [{ id: "creators", name: "Creators" }] : []),
     ...(threads.length ? [{ id: "discussion", name: "Mentions" }] : []),
     { id: "players", name: "Players" },
     { id: "kit", name: "Press kit" },
@@ -230,6 +235,24 @@ export default function PressPage() {
           <p className={READ}>Nothing yet. If you write about LibreCorsa or film it, tell me and I’ll add it here.</p>
         )}
       </SiteSection>
+
+      {videos.length ? (
+        <SiteSection id="creators" title="Creators">
+          <p className={READ}>
+            Videos other people have made about LibreCorsa. Making one yourself? Use anything in the{" "}
+            <a href="#kit" className={TEXT_LINK}>
+              press kit
+            </a>
+            , put librecorsa.org in your caption or description so viewers find the real site, and send me the link at{" "}
+            <a href={`mailto:${PRESS_EMAIL}`} translate="no" className={TEXT_LINK}>
+              {PRESS_EMAIL}
+            </a>
+            .
+          </p>
+          <CreatorList creators={videos} />
+          <p className="lc-hint m-0 text-[13px]">Views (plays, on Instagram) as each platform showed them when the video was added here.</p>
+        </SiteSection>
+      ) : null}
 
       {threads.length ? (
         <SiteSection id="discussion" title="Mentions">
@@ -455,7 +478,7 @@ export default function PressPage() {
           <a href={`mailto:${PRESS_EMAIL}`} translate="no" className={TEXT_LINK}>
             {PRESS_EMAIL}
           </a>
-          . Wrote something about LibreCorsa? Send me the link and I’ll add it to this page.
+          . Wrote something about LibreCorsa or made a video? Send me the link and I’ll add it to this page.
         </p>
       </SiteSection>
     </SitePage>

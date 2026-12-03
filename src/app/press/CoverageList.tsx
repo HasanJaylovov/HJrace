@@ -10,7 +10,6 @@ type GroupFilter = "all" | CoverageGroup;
 
 const GROUPS: { id: CoverageGroup; label: string }[] = [
   { id: "written", label: "Written" },
-  { id: "video", label: "Videos" },
   { id: "podcast", label: "Podcasts" },
 ];
 
@@ -25,8 +24,8 @@ const counted = (label: string, n: number) => (
 );
 
 /**
- * The coverage cards, filtered by kind (written or video) and language. The page renders every card on the server;
- * the filters only hide some.
+ * The coverage cards, filtered by kind (written or podcast) and language. The page renders every card on the server;
+ * the filters only hide some. Videos are on the creators' cards (CreatorList).
  */
 export function CoverageList({ items }: { items: CoverageItem[] }) {
   const [group, setGroup] = useState<GroupFilter>("all");
@@ -93,7 +92,7 @@ export function CoverageList({ items }: { items: CoverageItem[] }) {
               <a href={a.url} target="_blank" rel="noopener" className={`${CARD_LINK} flex w-full flex-col gap-3 p-4.5 sm:px-5`}>
                 <div className="flex items-start justify-between gap-4">
                   <h3 className="m-0 text-[17px] leading-snug font-semibold text-pretty text-lc-chalk">{a.title}</h3>
-                  <Icon name={coverageGroup(a.kind) === "video" ? "play" : "externalLink"} className={`mt-1 ${CARD_ICON}`} />
+                  <Icon name="externalLink" className={`mt-1 ${CARD_ICON}`} />
                 </div>
                 <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <p className="lc-body m-0 text-[14px] text-lc-slate">
