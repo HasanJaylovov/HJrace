@@ -639,7 +639,7 @@ const AERO: AeroData = {
     sideFin(-0.9),
   ],
   // A tow saves a GT3 less drag than an open-wheeler's wake model gives it, as the AMG's [est]
-  wakeSensitivity: { dragWakeMult: 0.18, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1 },
+  wakeSensitivity: { damageDragMult: 0.18, frontLiftWakeMult: 1, diffuserDraftLiftMult: 1 },
   front_target_height: FRONT_TARGET_HEIGHT,
   rear_target_height: REAR_TARGET_HEIGHT,
   floorOffsetY: FLOOR_Y,

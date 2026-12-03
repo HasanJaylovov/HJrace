@@ -523,6 +523,8 @@ const AERO: AeroData = {
   plank: { y: -0.304, frontZ: 2.125, rearZ: -2.05 },
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
+  // A closed body loses more of its drag in a tow than an open-wheeler (aero-wake.ts `TOW_DRAG_CUT`)
+  towDragMult: 1.15,
   airDensity: 1.225,
   rhMap: {
     clA: 3,

@@ -630,7 +630,7 @@ export interface CarTelemetry {
   aeroCopFrontPct?: number;
   /** Floor ground-effect stall factor: 1 = attached, down to 0.55 when the plank is within 4 mm of the road */
   floorStallFactor?: number;
-  /** Slipstream drag multiplier (1.0 in clean air, < 1 in tow) */
+  /** Slipstream drag multiplier as the car feels it, the damage aside (1.0 in clean air, < 1 in tow) */
   aeroWakeDragMult?: number;
   /** Dirty-air downforce multiplier (1.0 in clean air, < 1 in wake) */
   aeroWakeDownforceMult?: number;

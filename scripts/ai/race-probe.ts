@@ -52,6 +52,10 @@ interface Frame {
   nearDl: number;
   mode: string;
   off: boolean;
+  /** Drag multiplier the car feels from the tow (1 in clean air) */
+  tow: number;
+  /** The car it is passing, if any */
+  pass: string;
 }
 
 interface Event {
@@ -66,6 +70,10 @@ interface Event {
   maxBias: number;
   maxBiasStep: number;
   overPlan: number;
+  /** Least drag multiplier the tow gave it in the 2 s before (1: no tow) */
+  minTow: number;
+  /** It was passing a car in the 2 s before */
+  passing: boolean;
   frames: Frame[];
 }
 
@@ -82,7 +90,7 @@ for (const k of seeds) {
   let nextS = 0;
   const r = runStandInRace(o, (field: AiOpponentField, t: number) => {
     const F = field as unknown as {
-      cars: { code: string; ai: SimulatorCar | null; isPlayer: boolean; sim: SimulatorCar; biasM: number; biasTargetM: number; clock: { lapsDone: number }; control?: { mode: string } | null; stats: { offTracks: number; spins: number; wallHits: number }; removed: boolean }[];
+      cars: { code: string; id: string; ai: SimulatorCar | null; isPlayer: boolean; sim: SimulatorCar; biasM: number; biasTargetM: number; clock: { lapsDone: number }; control?: { mode: string } | null; stats: { offTracks: number; spins: number; wallHits: number }; removed: boolean; defending?: boolean; craft: { passTargetId: string | null; backOffId: string | null; commitSide: number } }[];
       headingErr(s: SimulatorCar): number;
       incidents: { kind: string; code?: string; a?: string; b?: string; aIsPlayer?: boolean; bIsPlayer?: boolean; impactMs?: number }[];
     };
@@ -122,6 +130,13 @@ for (const k of seeds) {
           t, lap: c.clock.lapsDone, s: me.sMeters, v: me.vxMs, lat: me.lateralOffsetM, lineN, bias: c.biasM, biasTgt: c.biasTargetM,
           cap: me.aiSpeedCapMs ?? Infinity, planV, head: F.headingErr(me), steer: tel.steering, thr: tel.throttle, brk: tel.brake,
           latG: tel.lateralG, near, nearDs, nearDl, mode: c.control?.mode ?? '-', off: tel.offTrack,
+          tow: tel.aeroWakeDragMult ?? 1,
+          // P: passing that car (! committed), B: backing off from beside it, D: defending
+          pass:
+            (F.cars.find((x) => x.id === c.craft.passTargetId)?.code ?? '') +
+            (c.craft.commitSide !== 0 ? '!' : '') +
+            (c.craft.backOffId !== null ? `B${F.cars.find((x) => x.id === c.craft.backOffId)?.code ?? ''}` : '') +
+            (c.defending ? 'D' : ''),
         };
         const h = hist.get(c.code) ?? [];
         h.push(fr);
@@ -137,7 +152,9 @@ for (const k of seeds) {
           let maxBiasStep = 0;
           for (let i = 1; i < pre.length; i++) maxBiasStep = Math.max(maxBiasStep, Math.abs(pre[i].bias - pre[i - 1].bias) / Math.max(1e-3, pre[i].t - pre[i - 1].t));
           const overPlan = Math.max(-Infinity, ...pre.map((x) => x.v - x.planV));
-          events.push({ seed: k, kind, code: c.code, t, lap: fr.lap, s: me.sMeters, v: me.vxMs, traffic, maxBias, maxBiasStep, overPlan, frames: h.slice() });
+          const minTow = Math.min(1, ...pre.map((x) => x.tow));
+          const passing = pre.some((x) => /^[A-Z]{3}/.test(x.pass));
+          events.push({ seed: k, kind, code: c.code, t, lap: fr.lap, s: me.sMeters, v: me.vxMs, traffic, maxBias, maxBiasStep, overPlan, minTow, passing, frames: h.slice() });
         }
       }
     }
@@ -156,13 +173,14 @@ console.log(`by traffic:      ${by((e) => `${e.kind}/${e.traffic ? 'traffic' : '
 console.log(`by bias (2 s):   ${by((e) => `${e.kind}/${e.maxBias < 0.3 ? 'on line' : e.maxBias < 1.5 ? '<1.5 m' : e.maxBias < 3 ? '<3 m' : '3 m+'}`)}`);
 console.log(`by place (100m): ${by((e) => `${e.kind}@${Math.floor(e.s / 100) * 100}`)}`);
 console.log(`by over plan v:  ${by((e) => `${e.kind}/${!Number.isFinite(e.overPlan) ? 'no plan' : e.overPlan > 2 ? 'over 2+' : e.overPlan > 0 ? 'over <2' : 'under'}`)}`);
+console.log(`by tow (2 s):    ${by((e) => `${e.kind}/${e.minTow < 0.9 ? 'towed' : e.minTow < 0.99 ? 'light tow' : 'clean'}${e.passing ? '+passing' : ''}`)}`);
 if (trace)
   for (const e of events) {
     console.log(`\n${e.kind.toUpperCase()} seed ${e.seed} ${e.code} t ${f1(e.t)} lap ${e.lap + 1} s ${f1(e.s)} v ${f1(e.v * 3.6)} km/h · traffic ${e.traffic} · max bias ${f2(e.maxBias)} m · max bias rate ${f2(e.maxBiasStep)} m/s`);
-    console.log('   dt      s   v km/h planV   lat  lineN  bias  tgt   cap  head  steer thr  brk  latG near  ds    dl   mode');
+    console.log('   dt      s   v km/h planV   lat  lineN  bias  tgt   cap  head  steer thr  brk  latG near  ds    dl   tow  pass mode');
     for (const x of e.frames.filter((_, i, a) => i % 3 === 0 || i === a.length - 1).slice(-14))
       console.log(
-        `${f1(x.t - e.t).padStart(6)} ${f1(x.s).padStart(6)} ${f1(x.v * 3.6).padStart(6)} ${f1(x.planV * 3.6).padStart(5)} ${f2(x.lat).padStart(6)} ${f2(x.lineN).padStart(6)} ${f2(x.bias).padStart(5)} ${f2(x.biasTgt).padStart(5)} ${f1(Math.min(999, x.cap * 3.6)).padStart(5)} ${f2(x.head).padStart(5)} ${f2(x.steer).padStart(5)} ${f2(x.thr).padStart(4)} ${f2(x.brk).padStart(4)} ${f2(x.latG).padStart(5)} ${x.near.padStart(4)} ${f1(x.nearDs).padStart(5)} ${f1(x.nearDl).padStart(5)} ${x.mode}${x.off ? ' OFF' : ''}`
+        `${f1(x.t - e.t).padStart(6)} ${f1(x.s).padStart(6)} ${f1(x.v * 3.6).padStart(6)} ${f1(x.planV * 3.6).padStart(5)} ${f2(x.lat).padStart(6)} ${f2(x.lineN).padStart(6)} ${f2(x.bias).padStart(5)} ${f2(x.biasTgt).padStart(5)} ${f1(Math.min(999, x.cap * 3.6)).padStart(5)} ${f2(x.head).padStart(5)} ${f2(x.steer).padStart(5)} ${f2(x.thr).padStart(4)} ${f2(x.brk).padStart(4)} ${f2(x.latG).padStart(5)} ${x.near.padStart(4)} ${f1(x.nearDs).padStart(5)} ${f1(x.nearDl).padStart(5)} ${f2(x.tow).padStart(5)} ${x.pass.padStart(8)} ${x.mode}${x.off ? ' OFF' : ''}`
       );
   }
 if (argv.includes('--json')) writeFileSync(opt('json', 'probe.json'), JSON.stringify(events.map(({ frames, ...e }) => ({ ...e, frames: frames.slice(-20) }))));
