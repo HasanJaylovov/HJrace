@@ -93,6 +93,17 @@ import {
   type PerformanceModeName,
   type TyresCompoundData,
 } from './F12026CarConfig';
+import {
+  ABS_VALVE_BUILD,
+  computeAbsWheelTarget,
+  computeTcDynamicPeak,
+  stepAbsChannelValve,
+  type AbsChannelStepInput,
+  type AbsChannelStepOut,
+  type AbsTargetInput,
+  type AbsValvePhase,
+  type TcDynamicPeakOut,
+} from './brake-hydraulics';
 import { createGroundHit, type GroundHit, type GroundQuery, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
 import { defaultColdPressurePsi, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
@@ -1266,6 +1277,34 @@ const _progressProj: TrackProjectionResult = { sample: createTrackSampleBuffer()
 const _offTrackProbeHit = createGroundHit();
 const _treadEdges = new Float64Array(4);
 const _planSpeedOut = { v: 0, pedalFF: 0 };
+const _tcPeakOut: TcDynamicPeakOut = { targetScale: 1, peakDriveSlip: 0.1, peakSlipAngleRad: 0.12 };
+const _absTargetIn: AbsTargetInput = {
+  peakBrakeSlip: 0.1,
+  nominalPeakBrakeSlip: 0.1,
+  gripState: 1,
+  rearLatGuard: 1,
+  mapShare: null,
+  tableTarget: 0,
+};
+const _absStepIn: AbsChannelStepInput = {
+  currentCut: 1,
+  slipLock: 0,
+  wheelAccelRadS2: 0,
+  carDecelRadS2: 0,
+  rollingRadiusM: 0.34,
+  speedMs: 0,
+  effTarget: 0.1,
+  gripState: 1,
+  absRateHz: 240,
+  absApplyShare: 0.65,
+  absReleaseShare: 0.16,
+  reapplyScale: 1,
+  absGain: 12.5,
+  absFloor: 0.08,
+  absAnticipationS: 0.016,
+  h: 0.002,
+};
+const _absStepOut: AbsChannelStepOut = { cut: 1, phase: ABS_VALVE_BUILD };
 
 /**
  * Ground from the track samples (centreline + 9-point lateral height profile), with surfaces from the
@@ -1658,6 +1697,13 @@ export class F12026CarSim implements SimulatorCar {
   private absCut = 1;
   /** Per-wheel ABS pressure share (LF, RF, LR, RR); `absCut` is their minimum */
   private readonly absWheelCut: [number, number, number, number] = [1, 1, 1, 1];
+  /** Per-wheel 3-phase ABS modulator state (build / hold / dump) */
+  private readonly absValvePhase: [AbsValvePhase, AbsValvePhase, AbsValvePhase, AbsValvePhase] = [
+    ABS_VALVE_BUILD,
+    ABS_VALVE_BUILD,
+    ABS_VALVE_BUILD,
+    ABS_VALVE_BUILD,
+  ];
   private readonly prevWheelOmega: [number, number, number, number] = [0, 0, 0, 0];
   private readonly slipScratch = new AxleSlipScratch();
   private steerCmd = 0;
@@ -3018,9 +3064,23 @@ export class F12026CarSim implements SimulatorCar {
       // Lateral-G slip target tightening: kappa_target(ay) = kappa_TC1 * max(floor, 1.0 - gain * (|ay|/g)^exponent)
       const tight = elec.tcLateralTightening ?? DEFAULT_TC_LATERAL_TIGHTENING;
       const gLat = Math.abs(this.lastAyMs2) / G;
-      const saLimitRad = Math.max(0.05, (this.compoundData.modelData.friction_limit_angle || DEFAULT_FRICTION_LIMIT_ANGLE_DEG) * DEG2RAD);
+      const fallbackSaRad = Math.max(0.05, (this.compoundData.modelData.friction_limit_angle || DEFAULT_FRICTION_LIMIT_ANGLE_DEG) * DEG2RAD);
       // The driven axle's tyres: the rears on an F1 car or a GT3, the fronts on a front-wheel-drive car
       const [dl, dr] = v.drivenWheels;
+      computeTcDynamicPeak(
+        tcBaseTarget,
+        W[dl].peakDriveSlipRatio,
+        W[dr].peakDriveSlipRatio,
+        W[dl].nominalPeakDriveSlip,
+        W[dr].nominalPeakDriveSlip,
+        W[dl].gripState,
+        W[dr].gripState,
+        W[dl].peakSlipAngleRad,
+        W[dr].peakSlipAngleRad,
+        fallbackSaRad,
+        _tcPeakOut
+      );
+      const saLimitRad = _tcPeakOut.peakSlipAngleRad;
       const saDriven = Math.max(Math.abs(W[dl].slipAngleRad), Math.abs(W[dr].slipAngleRad)) / saLimitRad;
       const ctl = this.aidControl;
       const slide = v.waterMm > 0 ? ctl.tcWetSlide : elec.tcDryRearSlide;
@@ -3041,7 +3101,7 @@ export class F12026CarSim implements SimulatorCar {
       const ratio = this.profile.steerRatio ?? this.config.chassis.powerSteering?.steeringRatio ?? 12;
       const rimDeg = Math.abs(this.steerAngleNorm) * this.config.chassis.maxRoadWheelDeg * ratio;
       const steerFactor = steerTight ? 1 - (1 - steerTight.floor) * Math.min(1, rimDeg / steerTight.fullAtRimDeg) : 1;
-      const tcEffTarget = tcBaseTarget * Math.max(tight.floor, latFactor * steerFactor);
+      const tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * Math.max(tight.floor, latFactor * steerFactor);
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
       // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
       // `TC_BLEND_MS` each wheel's slip speed over that speed stands in for its slip ratio
@@ -3060,8 +3120,8 @@ export class F12026CarSim implements SimulatorCar {
       const tc2Norm = (tc2 - 1) / 11;
       // Stage A (0 < eTc <= 0.03 by default): smooth spark timing retard up to 25% cut
       const stageACut = Math.min(1, eTc / ctl.tcStageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
-      // Stage B (past stage A): sequential cylinder cut scaled by TC2 up to 85% total cut
-      const peak = Math.max(0.05, this.compoundData.modelData.slip_ratio_limit);
+      // Stage B (past stage A): sequential cylinder cut scaled by TC2 up to 85% total cut, referenced to active tyre peak
+      const peak = Math.max(0.04, _tcPeakOut.peakDriveSlip);
       const stageBCut = eTc > ctl.tcStageASlip ? ((eTc - ctl.tcStageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
       const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
       if (elec.tcStyle === 'road') {
@@ -3079,42 +3139,57 @@ export class F12026CarSim implements SimulatorCar {
       this.tcCut = 1;
     }
 
-    // 240 Hz 4-Channel Independent ABS (per-wheel slip + angular decel anticipation + rear yaw stability)
+    // 4-Channel Independent 3-Phase (Dump / Hold / Build) ABS referenced to each active tyre's live longitudinal peak
     const absLv = clamp(Math.round(dials.absLevel), 0, 12);
-    // A map per dial position (front and rear targets as shares of the tyre's peak slip, a reapply rate), or a slip
-    // target per level
     const absMap = this.profile.enduranceAbsMaps && absLv > 0 ? ENDURANCE_ABS_MAPS[absLv - 1] : null;
-    const kappaPeak = Math.max(0.05, this.compoundData.modelData.slip_ratio_limit);
-    const absBaseTarget = absMap
-      ? kappaPeak * absMap[0]
-      : absLv > 0
-        ? elec.absLevels[clamp(12 - absLv, 0, elec.absLevels.length - 1)]
-        : 0;
+    const absTableTarget = absLv > 0 ? elec.absLevels[clamp(12 - absLv, 0, elec.absLevels.length - 1)] : 0;
+    const absEnabled = absLv > 0 && (absMap !== null || absTableTarget > 0);
     const cut = this.absWheelCut;
     if (this.absCut === 1) cut.fill(1);
-    if (absBaseTarget > 0 && speed > ABS_MIN_SPEED_MS && brake > 0.01) {
+    if (absEnabled && speed > ABS_MIN_SPEED_MS && brake > 0.01) {
       const absRate = elec.absRateHz;
       const guard = elec.absRearSlipAngleGuard ?? DEFAULT_ABS_REAR_GUARD;
       const ctl = this.aidControl;
+      const carDecelMs2 = Math.max(0, -this.lastAxMs2);
       let minCut = 1;
       for (let i = 0; i < 4; i++) {
         const w = W[i];
-        const wheelDecel = Math.max(0, -(w.omega - this.prevWheelOmega[i]) / Math.max(1e-4, h));
-        const decelAnticipation = ((wheelDecel * w.rollingRadius) / Math.max(8, speed)) * ctl.absAnticipationS;
-        const lock = -w.slipRatio + decelAnticipation;
+        const wheelAccel = (w.omega - this.prevWheelOmega[i]) / Math.max(1e-4, h);
         // Rear channels tighten target under trail-braking slip angle to prevent rear axle step-out
         const rearLatGuard = i >= 2 ? Math.max(guard.floor, 1 - guard.gain * Math.max(0, Math.abs(w.slipAngleRad) - guard.deadbandRad)) : 1;
-        const axleTarget = absMap && i >= 2 ? kappaPeak * absMap[1] : absBaseTarget;
-        const effAbsTarget = axleTarget * rearLatGuard;
-        const want = lock > effAbsTarget ? Math.max(ctl.absFloor, 1 - (lock - effAbsTarget) * ctl.absGain) : 1;
-        const reapply = absRate * ctl.absReleaseShare * (absMap ? absMap[2] : 1);
-        cut[i] += (want - cut[i]) * Math.min(1, (want < cut[i] ? absRate * ctl.absApplyShare : reapply) * h);
+        _absTargetIn.peakBrakeSlip = w.peakBrakeSlipRatio;
+        _absTargetIn.nominalPeakBrakeSlip = w.nominalPeakBrakeSlip;
+        _absTargetIn.gripState = w.gripState;
+        _absTargetIn.rearLatGuard = rearLatGuard;
+        _absTargetIn.mapShare = absMap ? absMap[i >= 2 ? 1 : 0] : null;
+        _absTargetIn.tableTarget = absTableTarget;
+        const effAbsTarget = computeAbsWheelTarget(_absTargetIn);
+        _absStepIn.currentCut = cut[i];
+        _absStepIn.slipLock = -w.slipRatio;
+        _absStepIn.wheelAccelRadS2 = wheelAccel;
+        _absStepIn.carDecelRadS2 = carDecelMs2 / Math.max(0.15, w.rollingRadius);
+        _absStepIn.rollingRadiusM = w.rollingRadius;
+        _absStepIn.speedMs = speed;
+        _absStepIn.effTarget = effAbsTarget;
+        _absStepIn.gripState = w.gripState;
+        _absStepIn.absRateHz = absRate;
+        _absStepIn.absApplyShare = ctl.absApplyShare;
+        _absStepIn.absReleaseShare = ctl.absReleaseShare;
+        _absStepIn.reapplyScale = absMap ? absMap[2] : 1;
+        _absStepIn.absGain = ctl.absGain;
+        _absStepIn.absFloor = ctl.absFloor;
+        _absStepIn.absAnticipationS = ctl.absAnticipationS;
+        _absStepIn.h = h;
+        stepAbsChannelValve(_absStepIn, _absStepOut);
+        cut[i] = _absStepOut.cut;
+        this.absValvePhase[i] = _absStepOut.phase;
         minCut = Math.min(minCut, cut[i]);
       }
       this.absCut = minCut;
     } else {
       this.absCut = 1;
       cut.fill(1);
+      this.absValvePhase.fill(ABS_VALVE_BUILD);
     }
     for (let i = 0; i < 4; i++) this.prevWheelOmega[i] = W[i].omega;
     return { throttle, ignitionCut, brake, brakeWheelScale: cut };
@@ -3221,8 +3296,8 @@ export class F12026CarSim implements SimulatorCar {
     // braking: a front-drive car's unloaded inside front spins up on the way out of a slow corner (an open diff), and
     // counting that drive slip choked the lock to under half the peak, so the car ran straight off the exit
     const [fl, fr] = v.wheels;
-    const sxF =
-      (0.5 * (Math.max(0, -fl.slipRatio) + Math.max(0, -fr.slipRatio))) / Math.max(0.01, this.compoundData.modelData.slip_ratio_limit);
+    const frontBrakePeak = Math.max(0.02, 0.5 * (fl.peakBrakeSlipRatio + fr.peakBrakeSlipRatio));
+    const sxF = (0.5 * (Math.max(0, -fl.slipRatio) + Math.max(0, -fr.slipRatio))) / frontBrakePeak;
     const peak = this.frontPeakSlipRad() * Math.sqrt(Math.max(0.2, 1.15 * 1.15 - sxF * sxF));
     const betaF = Math.atan2(v.velocity.dot(_ex) - this.bodyYawRate() * this.cgToFrontAxleM, Math.max(1, v.velocity.dot(_ez)));
     // the car's understeer at the lateral acceleration asked for, steered in up front rather than left to the integrator:
@@ -3808,6 +3883,7 @@ export class F12026CarSim implements SimulatorCar {
     this.selectGearPending = 0;
     this.tcCut = this.absCut = 1;
     this.absWheelCut.fill(1);
+    this.absValvePhase.fill(ABS_VALVE_BUILD);
     for (let i = 0; i < 4; i++) this.prevWheelOmega[i] = this.vehicle.wheels[i].omega;
     this.apPedal = this.apYawI = this.apThrottle = this.trackI = 0;
     this.apLaunch = false;

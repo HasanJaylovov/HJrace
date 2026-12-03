@@ -212,6 +212,13 @@ import {
   computeOverturningMomentNm,
   STRIP_CAMBER_SHIFT,
 } from './contact-patch-load';
+import {
+  brushPeakBrakeSlipRatio,
+  brushPeakDriveSlipRatio,
+  resolveBrakeHydraulicParams,
+  stepWheelHydraulicPressure,
+  type BrakeHydraulicParams,
+} from './brake-hydraulics';
 import { roadTextureHeightM } from '../road-texture';
 import {
   FLAP_PRESS_MAX_WAIT_S,
@@ -592,6 +599,14 @@ export interface WheelState {
   slipAngleRad: number;
   /** Slip angle of this tyre's peak lateral force at its present load (rad; held while unloaded, 0 until loaded) */
   peakSlipAngleRad: number;
+  /** Longitudinal braking slip magnitude (−κ) and traction slip (+κ) at peak force under live load, grip and pressure */
+  peakBrakeSlipRatio: number;
+  peakDriveSlipRatio: number;
+  /** Nominal warm dry longitudinal peak braking / traction slip ratios of the fitted compound at reference load */
+  nominalPeakBrakeSlip: number;
+  nominalPeakDriveSlip: number;
+  /** Live combined tyre grip multiplier (thermal, water, wear, surface, evolution; ~1 on warm dry road) */
+  gripState: number;
   /** Lateral force per unit tan(slip angle) at small slip, with every grip scaling as it is now (N; 0 unloaded) */
   corneringStiffness: number;
   /** Normalised combined slip (1 = peak) and share of the friction circle in use (telemetry; 1 = on the circle) */
@@ -648,6 +663,10 @@ export interface WheelState {
   coldPressurePsi: number;
   /** Current inflation pressure (psi gauge) */
   pressurePsi: number;
+  /** Normalized caliper hydraulic pressure state (0..1 of full master-cylinder demand) */
+  brakePressure: number;
+  /** Mechanical caliper friction torque applied to the disc (Nm, excluding rolling resistance and handbrake) */
+  brakeFrictionTorqueNm: number;
   brakeTorqueNm: number;
   driveTorqueNm: number;
 }
@@ -766,6 +785,9 @@ export interface TyreRuntime {
   pKy2: number;
   peakForceY0: number;
   peakSlipRatio: number;
+  /** Nominal warm dry longitudinal braking and traction peak slip ratios of this axle's tyre at Fz0 */
+  nominalPeakBrakeSlip: number;
+  nominalPeakDriveSlip: number;
   /** Magic-formula shape: y = sin(C·atan(B·s)), peak 1 at s = 1 */
   B: number;
   C: number;
@@ -1045,16 +1067,20 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
   const { B, C } = fitMagicFormula(model.falloff_level);
   const cam = data.camberData;
   const fla = model.friction_limit_angle && model.friction_limit_angle > 0 ? model.friction_limit_angle : DEFAULT_FRICTION_LIMIT_ANGLE_DEG;
+  const tanPeakAngle = Math.tan(fla * DEG2RAD);
+  const brush = model.curve === 'brush' ? createBrushTyre(model, tanPeakAngle, fz0) : null;
   const dyCurve = model.dyCurve ? new Lut(model.dyCurve) : null;
   return {
     data,
     thermal: new Lut(data.thermalData.thermalPerformanceCurve),
     camberLut: data.camberData.dcamberLut ? new Lut(data.camberData.dcamberLut) : null,
     pressureSpring: new Lut(data.pressureData.pressureSpringCurve),
-    tanPeakAngle: Math.tan(fla * DEG2RAD),
+    tanPeakAngle,
     pKy2: model.pKy2,
     peakForceY0: (dyCurve ? dyCurve.evaluate(fz0) : model.Dy0) * fz0,
     peakSlipRatio: model.slip_ratio_limit,
+    nominalPeakBrakeSlip: brush ? brushPeakBrakeSlipRatio(brush.tanPeak0, brush.longStiffnessMult) : model.slip_ratio_limit,
+    nominalPeakDriveSlip: brush ? brushPeakDriveSlipRatio(brush.tanPeak0, brush.longStiffnessMult) : model.slip_ratio_limit,
     B,
     C,
     useFalloff: model.use_slip_falloff,
@@ -1066,7 +1092,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     dxCurve: model.dxCurve ? new Lut(model.dxCurve) : null,
     brakeDxMod: model.brakeDxMod ?? 0,
     grain: tyreGrainThresholdsC(data.thermalData.optimalTempC),
-    brush: model.curve === 'brush' ? createBrushTyre(model, Math.tan(fla * DEG2RAD), fz0) : null,
+    brush,
     peakWindowC: gripCurvePeakWindowC(data.thermalData.thermalPerformanceCurve),
     dryOverheatSensitivity: dryOverheatSensitivityForCompound(data),
     thermalSize: rear ? (compound.rear.width * compound.rear.radius) / (compound.front.width * compound.front.radius) : 1,
@@ -1475,6 +1501,8 @@ export class VehiclePhysics {
   public turbocharged: boolean;
   /** Disc / pad material of the brakes (`BrakesData.discMaterial`) */
   private readonly brakeCompound: BrakeCompoundKind;
+  /** First-order per-wheel hydraulic brake pressure lag and ABS valve time constants */
+  private readonly brakeHydraulics: BrakeHydraulicParams;
   /** The car's own pad friction against disc temperature (`BrakesData.padMuCurve`), else the material's */
   private readonly brakePadCurve: BrakePadMuCurve | undefined;
   /** Disc temperature at the start and every reset (°C, `BrakesData.discStartTempC`) */
@@ -1796,6 +1824,7 @@ export class VehiclePhysics {
     this.ffbMechanicalTrailM = ch.ffbMechanicalTrailM ?? DEFAULT_FFB_MECHANICAL_TRAIL_M;
     this.ffbReferenceNm = ch.ffbReferenceNm ?? FFB_REFERENCE_NM;
     this.brakeCompound = cfg.brakes.discMaterial ?? 'carbon-ceramic';
+    this.brakeHydraulics = resolveBrakeHydraulicParams(cfg.brakes);
     this.brakePadCurve = cfg.brakes.padMuCurve;
     this.brakeStartTempC = cfg.brakes.discStartTempC ?? 380;
     this.brakeRearDuctShare = cfg.brakes.rearDuctShare ?? 1;
@@ -1981,6 +2010,11 @@ export class VehiclePhysics {
         tanSlipAngle: 0,
         slipAngleRad: 0,
         peakSlipAngleRad: 0,
+        peakBrakeSlipRatio: 0.1,
+        peakDriveSlipRatio: 0.1,
+        nominalPeakBrakeSlip: 0.1,
+        nominalPeakDriveSlip: 0.1,
+        gripState: 1,
         corneringStiffness: 0,
         combinedSlip: 0,
         circleFraction: 0,
@@ -2017,6 +2051,8 @@ export class VehiclePhysics {
         ),
         coldPressurePsi: 0,
         pressurePsi: 0,
+        brakePressure: 0,
+        brakeFrictionTorqueNm: 0,
         brakeTorqueNm: 0,
         driveTorqueNm: 0,
       };
@@ -2688,6 +2724,8 @@ export class VehiclePhysics {
       w.toeRad = 0;
       w.muX = 0;
       w.muY = 0;
+      w.brakePressure = 0;
+      w.brakeFrictionTorqueNm = 0;
       w.brakeTorqueNm = 0;
       w.driveTorqueNm = 0;
       if (!Number.isFinite(w.rotationRad)) w.rotationRad = 0;
@@ -2893,6 +2931,13 @@ export class VehiclePhysics {
       w.grainLevel = 0;
       w.blisterLevel = 0;
       w.dirtyLevel = 0;
+      w.nominalPeakBrakeSlip = rt.nominalPeakBrakeSlip;
+      w.nominalPeakDriveSlip = rt.nominalPeakDriveSlip;
+      w.peakBrakeSlipRatio = rt.nominalPeakBrakeSlip;
+      w.peakDriveSlipRatio = rt.nominalPeakDriveSlip;
+      w.gripState = 1;
+      w.brakePressure = 0;
+      w.brakeFrictionTorqueNm = 0;
       resetBrakeDiscState(w.brakeDisc, discC, this.brakeCompound, this.brakePadCurve);
       w.pressurePsi = tyreGaugePressureOfGas(w.coldPressurePsi, p.coldRefC, w.gasTempC, rt.rimGas.carcassVolumeStretchPerPsi);
     }
@@ -3914,7 +3959,15 @@ export class VehiclePhysics {
         if (tyre.brush) w.corneringStiffness = cfa;
         w.muY = muY;
         w.muX = muX;
+        w.gripState = base;
         w.peakSlipAngleRad = Math.atan(tanPeak);
+        if (tyre.brush) {
+          w.peakBrakeSlipRatio = brushPeakBrakeSlipRatio(tanPeak, tyre.brush.longStiffnessMult);
+          w.peakDriveSlipRatio = brushPeakDriveSlipRatio(tanPeak, tyre.brush.longStiffnessMult);
+        } else {
+          w.peakBrakeSlipRatio = tyre.peakSlipRatio;
+          w.peakDriveSlipRatio = tyre.peakSlipRatio;
+        }
         w.combinedSlip = s;
 
         // Low-speed contact damping (keeps a parked car from ringing on the carcass spring)
@@ -4993,10 +5046,14 @@ export class VehiclePhysics {
     const rearGiveNm = acct && this.gear > 0 ? (acct.brakeRearCorrectionNm ?? 0) * acRecovery * Math.abs(ratio) : 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i];
-      let demand = inp.brake * (inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1) * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
+      const wheelScale = inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1;
+      const absModulating = wheelScale < 0.999 && inp.brake > 0.01;
+      w.brakePressure = stepWheelHydraulicPressure(w.brakePressure, inp.brake * wheelScale, absModulating, this.brakeHydraulics, h);
+      let demand = w.brakePressure * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
       if (rearGiveNm > 0 && !w.isFront) demand = Math.max(0, demand - rearGiveNm);
       // Pad μ(T) of the disc (1 in its window, a mild loss cold or faded)
       const friction = (i === dl || i === dr ? Math.max(0, demand - driveBrake) : demand) * w.brakeDisc.muFactor;
+      w.brakeFrictionTorqueNm = friction;
       brakingW += friction * Math.abs(w.omega);
       brakesNm += friction;
       const compound = this.tyres[w.isFront ? 0 : 1].data;
@@ -5894,8 +5951,9 @@ export class VehiclePhysics {
       w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.wheelMarbleLevel[i]);
 
       // Brake disc (2 nodes), then the rim it heats by radiation and through the barrel's air, then the gas the rim and
-      // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure
-      const frictionTorqueNm = this.lastInputs.brake > 0.01 ? Math.abs(w.brakeTorqueNm) : 0;
+      // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure.
+      // Only the caliper's friction torque enters the disc (excluding tyre rolling resistance and mechanical handbrake).
+      const frictionTorqueNm = w.brakeFrictionTorqueNm;
       const sprayBoost = this.aeroWake.sprayIntensity ?? 0;
       stepBrakeDiscThermal(
         w.brakeDisc,
