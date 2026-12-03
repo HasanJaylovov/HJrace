@@ -9,6 +9,7 @@
  */
 
 import type { LiveTunerPatch, LiveTunerState } from "@/types/f1";
+import { TC_SCALE } from "./tc-levels";
 
 export interface LiveTunerPreset {
   id: string;
@@ -18,6 +19,11 @@ export interface LiveTunerPreset {
   shortLabel: string;
   /** Partial live-tuner values applied when this preset is selected (omitted keys stay untouched) */
   patch: LiveTunerPatch;
+  /**
+   * The TC scale `patch.tcLevel` is on (`TC_SCALE`). A slot saved before every car's TC levels were put on one scale
+   * loses its TC level (`sanitizeLiveTunerPresets`): the slots are not per car, so the old level cannot be converted
+   */
+  tcScale?: typeof TC_SCALE;
 }
 
 export const MPS_PRESET_COUNT = 4;
@@ -120,13 +126,16 @@ export function sanitizeLiveTunerPatch(raw: unknown): LiveTunerPatch {
   return out;
 }
 
-/** Validates saved preset slots, always returning exactly `MPS_PRESET_COUNT` entries */
+/**
+ * Validates saved preset slots, always returning exactly `MPS_PRESET_COUNT` entries, each on the TC scale. A slot saved
+ * before it keeps everything but its TC level, which was a switch position on whichever car it was captured on
+ */
 export function sanitizeLiveTunerPresets(raw: unknown): LiveTunerPreset[] {
   const list = Array.isArray(raw) ? raw : [];
   return DEFAULT_LIVE_TUNER_PRESETS.map((def, i) => {
     const item = list[i];
     if (!item || typeof item !== "object" || Array.isArray(item)) {
-      return { ...def, patch: { ...def.patch } };
+      return { ...def, patch: { ...def.patch }, tcScale: TC_SCALE };
     }
     const r = item as Record<string, unknown>;
     const name = typeof r.name === "string" && r.name.trim() ? r.name.trim().slice(0, 20) : def.name;
@@ -135,11 +144,13 @@ export function sanitizeLiveTunerPresets(raw: unknown): LiveTunerPreset[] {
         ? r.shortLabel.trim().toUpperCase().slice(0, 4)
         : def.shortLabel;
     const patch = sanitizeLiveTunerPatch(r.patch);
+    if (r.tcScale !== TC_SCALE) delete patch.tcLevel;
     return {
       id: def.id,
       name,
       shortLabel,
       patch: Object.keys(patch).length > 0 ? patch : { ...def.patch },
+      tcScale: TC_SCALE,
     };
   });
 }
@@ -189,7 +200,7 @@ export function captureLiveTunerPreset(current: LiveTunerState, base: LiveTunerP
   if (current.driveModes && current.driveModes.length > 1 && current.driveMode !== undefined) {
     patch.driveMode = current.driveMode;
   }
-  return { ...base, patch };
+  return { ...base, patch, tcScale: TC_SCALE };
 }
 
 /** Returns the index of the first preset whose applicable fields all match `current`, or -1 */

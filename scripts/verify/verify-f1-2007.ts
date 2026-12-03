@@ -272,15 +272,18 @@ console.log('\n== Bodies and livery files');
 
 console.log('\n== Driver aids');
 {
-  // The 2007 cars raced on traction control, without ABS: Pro (no driver aids) starts on the data's 8 % TC, no ABS
+  // The 2007 cars raced on traction control, without ABS: Pro (no driver aids) starts on the TC level nearest the data's
+  // 8 % on the one scale (tc-levels.ts), no ABS
   const pro = F12007_SIM_PROFILE.assistDials.pro;
-  check('Pro starts on the car\'s own TC (the data\'s 8 %), no ABS', F12007_ELECTRONICS.tcLevels[12 - pro.tcLevel] === F12007_ELECTRONICS.tcDefault && pro.absLevel === 0,
-    `TC ${pro.tcLevel}, ABS ${pro.absLevel}`);
+  const { tcLevels, tcDefault } = F12007_ELECTRONICS;
+  const nearest = [...Array(12).keys()].map((i) => i + 1).reduce((a, l) => (Math.abs(tcLevels[12 - l] - tcDefault) < Math.abs(tcLevels[12 - a] - tcDefault) ? l : a));
+  check('Pro starts on the car\'s own TC (the level nearest the data\'s 8 %), no ABS', pro.tcLevel === nearest && pro.absLevel === 0,
+    `TC ${pro.tcLevel} (${(tcLevels[12 - pro.tcLevel] * 100).toFixed(1)} %), ABS ${pro.absLevel}`);
 }
 
 console.log('\n== Launch and straight line through the adapter');
 {
-  // A driver's start on semi-pro (the data's 8 % traction control): 7000 rpm held on the clutch, where the rears don't
+  // A driver's start on semi-pro (TC 4, the level nearest the data's 8 % traction control): 7000 rpm held on the clutch, where the rears don't
   // spin up yet, the clutch out over 0.3 s, then flat out on the auto shifter, on the default wings
   const pad = createFlatTestTrack(30_000, 3000);
   const sim = createF12007Sim(pad);

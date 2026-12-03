@@ -27,6 +27,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -739,7 +740,10 @@ export const BMW_M1_PROCAR_ELECTRONICS = {
   absLevels: [0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13, 0.135, 0.14, 0.145],
   absDefault: 0.12,
   absRateHz: 150,
-  tcLevels: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 12.6 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.126),
+  autopilotTcLevels: [0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15],
   tcDefault: 0.1,
   tcRateHz: 370,
   tcMinSpeedKmh: 50,

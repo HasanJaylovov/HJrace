@@ -283,10 +283,13 @@ console.log('\n== Traction control through the adapter');
   const raw = exit('pro');
   // Above the TC's 50 km/h floor, its 9 % target in the second it works
   check('TC holds rear wheelspin above 50 km/h on a damp road', tc < 0.15 && tc < raw * 0.6, `mean rear slip ${fmt(tc, 2)} with TC, ${fmt(raw, 2)} without`);
-  // Its data has the TC on by default: Pro (no driver aids) starts on it, at the data's 9 %, with no ABS
+  // Its data has the TC on by default: Pro (no driver aids) starts on it, at the level nearest the data's 9 % on the one
+  // scale (tc-levels.ts), with no ABS
   const pro = MTR_496R_SIM_PROFILE.assistDials.pro;
-  check('Pro starts on the car\'s own TC (the data\'s 9 %), no ABS', MTR_496R_ELECTRONICS.tcLevels[12 - pro.tcLevel] === MTR_496R_ELECTRONICS.tcDefault && pro.absLevel === 0,
-    `TC ${pro.tcLevel}, ABS ${pro.absLevel}`);
+  const { tcLevels, tcDefault } = MTR_496R_ELECTRONICS;
+  const nearest = [...Array(12).keys()].map((i) => i + 1).reduce((a, l) => (Math.abs(tcLevels[12 - l] - tcDefault) < Math.abs(tcLevels[12 - a] - tcDefault) ? l : a));
+  check('Pro starts on the car\'s own TC (the level nearest the data\'s 9 %), no ABS', pro.tcLevel === nearest && pro.absLevel === 0,
+    `TC ${pro.tcLevel} (${fmt(tcLevels[12 - pro.tcLevel] * 100, 1)} %), ABS ${pro.absLevel}`);
 }
 
 console.log('\n== Brakes, fuel and steering from the car\'s data');

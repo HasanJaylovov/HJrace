@@ -90,8 +90,9 @@ export const KA100_KART_SIM_PROFILE: CarSimProfile = {
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 9, tc2Level: 9, absLevel: 9 },
+    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 9 },
   },
+  autopilotTc: { semi_pro: 0, assisted: 9 },
 };
 
 export function createKa100KartSim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

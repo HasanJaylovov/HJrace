@@ -20,7 +20,7 @@ import { getActiveTrackData } from '../../src/lib/track-data';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { CarPhysicsConfig, PerformanceModeName } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { LC_LMDH_CONFIG, LC_LMDH_HARDPOINTS, LC_LMDH_LONG_CONFIG, LC_LMDH_POWER } from '../../src/lib/sim/proto/LcLmdhConfig';
+import { LC_LMDH_CONFIG, LC_LMDH_ELECTRONICS, LC_LMDH_HARDPOINTS, LC_LMDH_LONG_CONFIG, LC_LMDH_POWER } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { LC_LMDH_LONG_SIM_PROFILE, LC_LMDH_PROFILE_CAR, LC_LMDH_SIM_PROFILE, LC_LMDH_SOUND, createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { createMtr496rSim } from '../../src/lib/sim/proto/Mtr496rSim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
@@ -112,9 +112,12 @@ console.log('\n== What the regulations fix');
   // The real car has none (Art. 11.5.1); the game gives it ABS on TC + ABS and Full as every car, none on Off
   check('ABS on semi-pro and Assisted, none on pro', LC_LMDH_SIM_PROFILE.absAllowed !== false && dials.pro.absLevel === 0 && dials.semi_pro.absLevel > 0 && dials.assisted.absLevel > 0,
     `ABS ${dials.pro.absLevel} / ${dials.semi_pro.absLevel} / ${dials.assisted.absLevel}`);
-  // The class races on its traction control (Art. 9.3): Pro starts on the dry baseline, as semi-pro does
+  // The class races on its traction control (Art. 9.3): Pro starts on the dry baseline, as semi-pro does, TC 4 the
+  // lighter of the two levels either side of the car's 8 % on the one scale (tc-levels.ts)
   const proTc = `${dials.pro.tcLevel} / ${dials.pro.tc2Level} / ${dials.pro.tcSlipAngleLevel}`;
-  check('Pro starts on the class\'s dry TC baseline, 10 / 7 / 10', proTc === '10 / 7 / 10', `slip / cut / slip angle ${proTc}`);
+  const E = LC_LMDH_ELECTRONICS;
+  check('Pro starts on the class\'s dry TC baseline, 4 / 7 / 10', proTc === '4 / 7 / 10' && E.tcLevels[12 - 4] >= E.tcDefault && E.tcLevels[12 - 5] <= E.tcDefault,
+    `slip / cut / slip angle ${proTc}`);
   const car = makeCar();
   check('The engine drives the rear wheels', car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
 }

@@ -27,6 +27,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -871,7 +872,10 @@ export const MTR_496R_ELECTRONICS = {
   absLevels: [0.06, 0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17],
   absDefault: 0.09,
   absRateHz: 240,
-  tcLevels: [0.06, 0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.105, 0.11, 0.12],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 9.6 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.0963),
+  autopilotTcLevels: [0.06, 0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.105, 0.11, 0.12],
   tcDefault: 0.09,
   tcRateHz: 360,
   tcMinSpeedKmh: 50,

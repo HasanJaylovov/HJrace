@@ -32,6 +32,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import type { WetTyreTraits } from '../wet-tyres';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -728,7 +729,10 @@ export const VW_SCIROCCO_ELECTRONICS = {
   absLevels: [0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13, 0.135, 0.14, 0.145],
   absDefault: 0.12,
   absRateHz: 250,
-  tcLevels: [0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13, 0.135, 0.14, 0.145],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 17.9 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.1787),
+  autopilotTcLevels: [0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13, 0.135, 0.14, 0.145],
   tcDefault: 0.12,
   tcRateHz: 100,
   tcMinSpeedKmh: 40,

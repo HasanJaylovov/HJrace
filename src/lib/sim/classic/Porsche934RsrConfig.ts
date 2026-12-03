@@ -29,6 +29,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -1036,7 +1037,10 @@ export const PORSCHE_934_RSR_ELECTRONICS = {
   absLevels: [0.17, 0.175, 0.18, 0.185, 0.19, 0.195, 0.2, 0.205, 0.21, 0.215, 0.22, 0.225],
   absDefault: 0.2,
   absRateHz: 200,
-  tcLevels: [0.06, 0.08, 0.1, 0.12, 0.14, 0.17, 0.2, 0.21, 0.22, 0.23, 0.24, 0.25],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 21.4 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.2141),
+  autopilotTcLevels: [0.06, 0.08, 0.1, 0.12, 0.14, 0.17, 0.2, 0.21, 0.22, 0.23, 0.24, 0.25],
   tcDefault: 0.2,
   tcRateHz: 100,
   tcMinSpeedKmh: 30,

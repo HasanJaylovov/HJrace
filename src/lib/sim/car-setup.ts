@@ -8,6 +8,7 @@ import { text as t } from "@/lib/text";
 import type { AeroSetupPreset, LiveTunerPatch, TireCompound, TyreSetup, VehicleModelId, WheelPressures } from "@/types/f1";
 import { axlePressures } from "@/types/f1";
 import { LC26_CHASSIS } from "./lc26-data";
+import { TC_SCALE, tcLevelOnScale } from "./tc-levels";
 
 export interface ChassisSetup {
   /** Wing steps from the baseline (see WING_CLICK_DEG for a step's size on each car) */
@@ -373,6 +374,8 @@ export interface GaragePreset {
   compound: TireCompound;
   aero: AeroSetupPreset;
   tuner: GarageTuner;
+  /** The TC scale `tuner.tcLevel` is on (`TC_SCALE`); absent: saved before it, converted on load (`loadGaragePresets`) */
+  tcScale?: typeof TC_SCALE;
 }
 
 /** A setup the car comes with: its overrides on top of the car's baseline (the electronics and compound stay as set) */
@@ -459,15 +462,34 @@ export function loadGaragePresets(vehicle: VehicleModelId): GaragePreset[] {
     if (!Array.isArray(list)) return [];
     return list
       .filter((p): p is GaragePreset => Boolean(p) && typeof p === "object" && typeof (p as GaragePreset).name === "string")
-      .map((p) => ({ ...p, vehicle, chassis: clampChassisSetup(rebaseSavedFuel(vehicle, p.chassis)), tyre: perWheelTyreSetup(p.tyre) }));
+      .map((p) => ({
+        ...p,
+        vehicle,
+        chassis: clampChassisSetup(rebaseSavedFuel(vehicle, p.chassis)),
+        tyre: perWheelTyreSetup(p.tyre),
+        tuner: tunerOnTcScale(vehicle, p),
+        tcScale: TC_SCALE,
+      }));
   } catch {
     return [];
   }
 }
 
+/**
+ * A saved preset's electronics with its TC level on the one scale: a preset saved before it has the car's old switch
+ * position, which becomes the level nearest its slip target (`tcLevelOnScale`), so the setup drives as it did
+ */
+function tunerOnTcScale(vehicle: VehicleModelId, p: GaragePreset): GarageTuner {
+  const tuner = p.tuner && typeof p.tuner === "object" ? p.tuner : {};
+  const tc = tuner.tcLevel;
+  return typeof tc === "number" && Number.isFinite(tc) ? { ...tuner, tcLevel: tcLevelOnScale(vehicle, tc, p.tcScale) } : tuner;
+}
+
+/** Saves the car's presets, each stamped with the TC scale its level is on (presets are loaded or made on it) */
 export function saveGaragePresets(vehicle: VehicleModelId, presets: GaragePreset[]): boolean {
   try {
-    window.localStorage.setItem(presetsKey(vehicle), JSON.stringify(presets.slice(0, GARAGE_PRESETS_MAX)));
+    const stamped = presets.slice(0, GARAGE_PRESETS_MAX).map((p) => ({ ...p, tcScale: TC_SCALE }));
+    window.localStorage.setItem(presetsKey(vehicle), JSON.stringify(stamped));
     return true;
   } catch {
     return false;
