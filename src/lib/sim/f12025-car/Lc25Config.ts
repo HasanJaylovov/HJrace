@@ -371,8 +371,11 @@ const PERFORMANCE_MODES: Record<PerformanceModeName, PerformanceModeData> = {
 const WHEEL_RATE = { front: 138_000, rear: 102_000 } as const;
 /** Third (heave) springs (N/m): the rest of the vertical aero platform support [est] */
 const HEAVE_RATE = { front: 219_000, rear: 240_000 } as const;
-/** Heave packers: 6/10 mm free travel lets the floor seat into its 18–23 mm Venturi window by 200–250 km/h while locking off bottoming past 300 km/h [est] */
-const HEAVE_PACKER = { gap: { front: 0.0060, rear: 0.0100 }, rate: { front: 2_400_000, rear: 2_000_000 } } as const;
+/**
+ * Heave packers: 4/10 mm free travel lets the floor seat into its 14–22 mm Venturi sweet spot across 200–320 km/h while
+ * holding true road-normal clearance ≥ 7 mm even under 5 g braking into steep uphill compressions [est]
+ */
+const HEAVE_PACKER = { gap: { front: 0.0040, rear: 0.0100 }, rate: { front: 2_800_000, rear: 2_000_000 } } as const;
 /**
  * Anti-roll bars (N/m at wheel, acting on the left − right travel): front-biased roll stiffness, front/rear wheel roll
  * rate (corner + 2 × bar) ≈1.85 (the [ref] set's ≈1.86, the old 1.78) for a planted rear on corner exit [est, ref]
@@ -1123,11 +1126,12 @@ export const LC25_CAR_CONFIG: CarPhysicsConfig = {
     ratios: [3.264, 2.473, 2.071, 1.705, 1.471, 1.276, 1.117, 0.983],
     reverse: 3.6,
     finalDrive: 4.78,
-    // Quicker seamless shifts, toward the [ref] set's 5 ms up / 16 ms down [est, ref]
+    // Quicker seamless shifts, toward the [ref] set's 5 ms up / 16 ms down [est, ref]; cut matches the 8 ms shift
+    // duration so compliant halfshafts do not unwind into a deep RPM dip during a seamless upshift
     shiftTimeS: 0.008,
     downshiftTimeS: 0.018,
     shiftTorqueFraction: 0.88,
-    upshiftCutS: 0.018,
+    upshiftCutS: 0.008,
     efficiency: 0.955,
     gears: {
       redline_rpm: 13_000,
