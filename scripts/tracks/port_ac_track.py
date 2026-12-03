@@ -1325,6 +1325,9 @@ AC_TRACKS = {
         'minWidthM': 5.0,
         'laneMinWidthM': 4.0,
         'minHalfWidthM': 2.0,
+        # The author's kart line, a kart's centre a metre from the tyre walls (it is 1.4 m wide, the walls stand at the
+        # road's edge): the elastic band's ran 0.7 m from them, and the AI's karts slid into the walls in the hairpins
+        'laneLine': {'edgeM': 0.95, 'wallM': 1.05},
         # The same surface names as the full circuit's: SURFACE is the paved ground beside the lap
         'physicsNodeOverrides': [
             (r'^\d+_?SURFACE', 'runoff'),
@@ -5356,6 +5359,50 @@ def carry_previous_lines(json_out, data):
     return True
 
 
+def apply_lane_line(tid, cfg):
+    """`laneLine` ({'edgeM', 'wallM'}): the circuit's racing lines are the author's own AI line (fast_lane.ai), the
+    car's centre held `edgeM` inside the road's edges and `wallM` off the barriers. A kart track's: its author drew the
+    line for karts, wide into a hairpin and out of it, and an F1 car or a GT3 can't lap it to optimise one. The elastic
+    band's line hugs the inside of every bend there, its smoothing ±3 samples, a few metres at a kart track's spacing"""
+    opts = cfg.get('laneLine')
+    if not opts:
+        return
+    json_path = os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json')
+    d = json.load(open(json_path, encoding='utf-8'))
+    off = -np.array(d['metadata']['modelOffset'])
+    S = d['samples']
+    P = np.array([p['p'] for p in S])
+    xz = P[:, [0, 2]] + off[[0, 2]]
+    w = np.array([p['w'] for p in S])
+    wL = np.array([p.get('wL', p['w'] / 2) for p in S])
+    wR = np.array([p.get('wR', p['w'] / 2) for p in S])
+    b = np.array([p['b'] for p in S])
+    rgt = cl.rights(cl.tangents(xz))
+    layout_path = os.path.join(cfg['base_dir'], cfg['layout_dir']) if cfg['layout_dir'] else cfg['base_dir']
+    pts_ai, _ = read_ai_lane(os.path.join(layout_path, 'ai', 'fast_lane.ai'))
+    xz_ai = np.stack([pts_ai['x'], pts_ai['z']], 1).astype(float)
+    _, ia = cKDTree(xz_ai).query(xz)
+    ds = float(d['metadata'].get('sampleSpacingM', bt.DS))
+    # smoothed over about 2 m: the lane's points are a metre or so apart and step a little side to side
+    lane = ndimage.gaussian_filter1d(np.einsum('ij,ij->i', xz_ai[ia] - xz, rgt), 2.0 / ds, mode='wrap')
+    edge_m, wall_m = float(opts['edgeM']), float(opts['wallM'])
+    lo = -np.minimum(w / 2 - edge_m, wL - wall_m)
+    hi = np.minimum(w / 2 - edge_m, wR - wall_m)
+    ro = ndimage.gaussian_filter1d(np.clip(lane, lo, hi), 1.0 / ds, mode='wrap')
+    held = int(np.sum((lane < lo) | (lane > hi)))
+    for i, p in enumerate(S):
+        e = float(ro[i])
+        p['ro'] = round(e, 3)
+        p['roGt3'] = round(e, 3)
+        p.pop('roRoad', None)
+        p['r'] = [round(float(v), 3) for v in P[i] + np.array([rgt[i, 0] * e, -math.tan(b[i]) * e, rgt[i, 1] * e])]
+    d['metadata']['racingLine'] = {'method': "the author's AI line (fast_lane.ai), held off the edges and barriers"}
+    with open(json_path, 'w', encoding='utf-8') as f:
+        json.dump(d, f, separators=(',', ':'), ensure_ascii=False)
+    log(f"  racing line: the author's AI line, {held} of {len(S)} samples held {edge_m} m inside the edges / "
+        f"{wall_m} m off the barriers")
+
+
 def apply_street_hairpin_margin(tid, cfg):
     """For narrow street circuits with <10 m hairpins (e.g. Monaco), blend the optimised racing line with the
     author's fast_lane.ai line through tight hairpins and enforce a 2.15 m clearance from flush Armco barriers."""
@@ -5728,8 +5775,12 @@ def main():
     else:
         sync_track_configs(built)
 
+    for tid in ids:
+        apply_lane_line(tid, entries[tid])
     if not args.no_glb and not args.no_line_opt:
         for tid in ids:
+            if entries[tid].get('laneLine'):
+                continue
             log(f'  optimising F1 and GT3 racing lines for {tid}...')
             # A hill climb's run is timed from rest at the start line to the finish (the optimiser reads pointToPoint)
             bt.optimise_lines(tid, entries[tid].get('lineMarginM'), light=args.light_lines)
