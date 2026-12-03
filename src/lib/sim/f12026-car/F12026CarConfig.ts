@@ -917,6 +917,21 @@ export interface AxleSuspensionData {
    * `[WBCAR_TOP_FRONT, WBCAR_TOP_REAR, WBCAR_BOTTOM_FRONT, WBCAR_BOTTOM_REAR, WBTYRE_TOP, WBTYRE_BOTTOM, WBCAR_STEER?, WBTYRE_STEER?]`
    */
   hardpoints?: ReadonlyArray<readonly [number, number, number]>;
+  /**
+   * Elastokinematic camber compliance under lateral force Fy (deg/kN, + = loaded outer wheel loses negative camber
+   * as upright and bushings deflect; filtered at 15 ms). Absent: 0 (rigid).
+   */
+  camberComplianceDegPerKN?: number;
+  /**
+   * Rear lateral toe compliance under cornering force Fy (deg/kN, + = rear wheels steer into the turn / outer wheel
+   * toes in for stabilizing compliance understeer; filtered at 15 ms). Ignored on front axles. Absent: 0 (rigid).
+   */
+  latToeComplianceDegPerKN?: number;
+  /**
+   * Rear longitudinal toe compliance under braking / traction Fx (deg/kN, + = toes out under braking Fx < 0 and toes
+   * in under drive Fx > 0; filtered at 15 ms). Ignored on front axles. Absent: 0 (rigid).
+   */
+  longToeComplianceDegPerKN?: number;
 }
 
 export interface SuspensionsData {
@@ -1019,6 +1034,17 @@ export interface AeroData {
    * balance come from it, and `wings` only add their angle-dependent offsets on top
    */
   rhMap?: AeroRideHeightMap;
+  /**
+   * Aerodynamic side-force slope × reference area d(Cy·A)/dβ at small sideslip (m²/rad). Drives lateral crosswind
+   * push and high-speed sideslip resistance. Absent: derived from wheelbase and bodywork drag area.
+   */
+  sideForceSlopeArea?: number;
+  /**
+   * Longitudinal centre of pressure of aerodynamic side force from the CG (m, + forward, − rearward).
+   * Rear-biased (< 0) on cars with rear wing endplates, engine covers, or dorsal shark fins for weathercock
+   * yaw stability. Absent: derived from wheelbase and aero layout.
+   */
+  sideForcePosZ?: number;
 }
 
 /**
@@ -1316,6 +1342,11 @@ export interface TyresThermalPatchData {
   frictionHeatToSubsurface?: number;
   /** Share of the rolling (hysteresis) heat made in the bulk rather than the liner; default 0.6 */
   rollingHeatToSubsurface?: number;
+  /**
+   * Optional override for dry-road viscoelastic overheating sensitivity (0 = off, ~1.0 = racing slick, ~0.5 = street).
+   * Absent: derived from the compound's grip level, thermal mass, and rain traits (`dryOverheatSensitivityForCompound`)
+   */
+  dryOverheatSensitivity?: number;
   /**
    * The wheel rim and the inflation gas (`RimGasCavityThermalData`): the gas warmed by the carcass liner and by the rim
    * the brake disc heats. Absent (or any value absent): typical 18" racing-wheel values
@@ -1965,6 +1996,7 @@ const F12026_SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.03,
     rollCentreHeight: 0.045,
     arb: 120_000,
+    camberComplianceDegPerKN: 0.025,
     // Inner pickup heights (each wishbone and the rack moved as a whole) set so the solved geometry gives the RC and
     // camber gain above; the side view (≈ 22 % anti-dive) and the uprights are as before [derived]
     hardpoints: [
@@ -1989,6 +2021,9 @@ const F12026_SUSPENSIONS: SuspensionsData = {
     droopTravel: 0.04,
     rollCentreHeight: 0.08,
     arb: 45_000,
+    camberComplianceDegPerKN: 0.025,
+    latToeComplianceDegPerKN: 0.015,
+    longToeComplianceDegPerKN: 0.01,
     // As the front: inner pickup heights for the RC and camber gain above, side view and uprights as before [derived]
     hardpoints: [
       [0.6847, 0.1729, 0.42],
@@ -2182,6 +2217,9 @@ const F12026_AERO: AeroData = {
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Open-wheel engine cover + rear-wing endplates give rear-biased side CoP (weathercock yaw stability) [est]
+  sideForceSlopeArea: 2.5,
+  sideForcePosZ: -0.52,
 };
 
 /** 2026 Pirelli: front 280 / rear 375 mm on 0.3625 m [ref_tyres.ini] */

@@ -1,23 +1,26 @@
 /**
  * The brush tyre family of `VehiclePhysics` (`TyresModelData.curve: 'brush'`): the force curve, peak slip, combined slip
  * and lag of a tyre whose data states a peak slip angle, a falloff level and speed, a load gain on the peak angle, a
- * combined-slip exponent and a longitudinal stiffness multiplier (Assetto Corsa compatible car data).
+ * combined-slip exponent and a longitudinal stiffness multiplier.
  *
- * The brush model (Fiala; Pacejka, Tire and Vehicle Dynamics ch. 3) gives the force of a tread of elastic bristles under
- * a parabolic pressure: with the slip s normalised to the slip where the whole patch slides,
+ * The brush model (Fiala; Pacejka, Tire and Vehicle Dynamics ch. 3.2.3) gives the force of a tread of elastic bristles
+ * under a parabolic pressure: with each axis's theoretical slip (σx = κ / (1 + κ), σy = tan α / (1 + κ)) normalised to
+ * its own peak (ux = σx / peakX, uy = σy / peakY, with peakX = peakY / longStiffnessMult), the adhesion-to-sliding
+ * boundary is governed by the normalised combined slip u = (|ux|^p + |uy|^p)^(1/p).
  *
- *   F(s) = 1 − (1 − s)³    for s ≤ 1,
+ * For u ≤ 1 the force splits cleanly into the elastic adhesion zone,
  *
- * so the slip stiffness at the origin is 3 × the peak force over the peak slip: a stiffer, squarer rise than the
- * `sin(C·atan(B·s))` family fitted to a falloff level. Past the peak the patch slides as a whole and the force decays
- * toward its sliding level as the sliding grows:
+ *   F_adh(u) = (1 + fullness) · 3u(1 − u)²   along the anisotropic bristle stress direction (ux, uy) / u,
  *
- *   F = level + (1 − level) / (1 + speed × (slip − peak slip)),
+ * and the sliding zone,
  *
- * in the tyre's own slip units, so a tyre with a small peak slip angle loses its grip over a wider multiple of it. The
- * slips are the theoretical ones, measured against the wheel's rolling speed (σx = κ / (1 + κ), σy = tan α / (1 + κ)),
- * which is what a bristle sees; they combine as (|σx|^p + |σy|^p)^(1/p), and each axis reads the curve at that combined
- * slip against its own peak (the longitudinal one is the lateral one over `longStiffnessMult`).
+ *   F_slide(u) = u²(3 − 2u)                  along the sliding-velocity direction (σx, σy) / s,
+ *
+ * summing in pure slip to F(u) = 1 − (1 − u)³ + fullness·3u(1 − u)² and transitioning C¹-smoothly to full sliding at
+ * u = 1. Past the peak (u > 1) the whole contact patch slides and the force decays smoothly toward its sliding level in
+ * normalised slip excess:
+ *
+ *   F(u) = level + (1 − level) / (1 + POST_PEAK_FALLOFF_SCALE · speed · (u − 1)²).
  */
 import type { TyresModelData } from './F12026CarConfig';
 
@@ -31,6 +34,18 @@ const RELAXATION_LOAD_GAIN = 0.3;
 const RELAXATION_LOAD_REF_N = 2000;
 /** Floor of 1 + κ in the theoretical slips: a locked wheel's slip is large, not infinite */
 const MIN_ROLLING_SHARE = 1e-3;
+/**
+ * Scale on `falloffSpeed` in the C¹-smooth normalised post-peak decay `1 / (1 + scale · speed · (u − 1)²)`:
+ * keeps the crest progressive near peak slip (F'(1) = 0) while dropping racing slicks into ~86–89 % at 2× peak slip
+ * (combined with sliding-speed decay) and street / vintage tyres into ~90–94 %.
+ */
+const POST_PEAK_FALLOFF_SCALE = 0.6;
+/**
+ * Minimum sliding-speed friction sensitivity (per m/s) applied to excess sliding velocity past peak slip (u > 1), so
+ * compounds with near-zero config `speedSensitivity` still lose realistic grip in high-speed slides and lockups without
+ * shifting their calibrated peak grip at u ≤ 1 (Pacejka, Tire and Vehicle Dynamics ch. 3.2.2).
+ */
+const MIN_POST_PEAK_SPEED_SENSITIVITY = 0.0025;
 
 /** A brush tyre's constants, from its compound data (one per axle) */
 export interface BrushTyre {
@@ -84,15 +99,21 @@ export function brushPeakSlipTan(t: BrushTyre, fz: number, grip: number, pressur
   return Math.max(MIN_PEAK_SLIP_SHARE * t.tanPeak0, peak);
 }
 
+/** Post-peak force share at normalised slip `u` (> 1): C¹-smooth rational decay toward `falloffLevel` */
+function brushPostPeak(t: BrushTyre, u: number): number {
+  if (t.falloffSpeed <= 0) return 1;
+  const excess = u - 1;
+  return t.falloffLevel + (1 - t.falloffLevel) / (1 + POST_PEAK_FALLOFF_SCALE * t.falloffSpeed * excess * excess);
+}
+
 /** Force share (1 at the peak) at slip `slip` for a peak slip `peak`, both in the tyre's slip units */
 export function brushCurve(t: BrushTyre, slip: number, peak: number): number {
-  if (slip <= peak) {
-    const s = slip / peak;
-    const free = 1 - s;
-    return 1 - free * free * free + t.fullness * 3 * s * free * free;
+  const u = slip / peak;
+  if (u <= 1) {
+    const free = 1 - u;
+    return 1 - free * free * free + t.fullness * 3 * u * free * free;
   }
-  if (t.falloffSpeed <= 0) return 1;
-  return t.falloffLevel + (1 - t.falloffLevel) / (1 + t.falloffSpeed * (slip - peak));
+  return brushPostPeak(t, u);
 }
 
 /** Slip stiffness at the origin of the curve, as force share per unit of slip, for a peak slip `peak` */
@@ -104,29 +125,48 @@ export interface BrushForces {
   /** Longitudinal and lateral force as shares of μx·Fz and μy·Fz (the lateral one along the slip, + = toward +σy) */
   fx: number;
   fy: number;
-  /** Combined slip over the lateral peak slip (1 = the lateral peak) */
+  /** Normalised combined slip (1 = on the anisotropic combined-slip peak envelope) */
   slipNorm: number;
+}
+
+function pNorm(ax: number, ay: number, exp: number): number {
+  return exp === 2 ? Math.hypot(ax, ay) : Math.pow(Math.pow(ax, exp) + Math.pow(ay, exp), 1 / exp);
 }
 
 /**
  * Combined-slip forces from the slip ratio `kappa` and tan(slip angle) `tanAlpha` (camber shift included) at a lateral
- * peak slip `peak`. Each axis takes the curve at the combined slip against its own peak, split along the slip.
+ * peak slip `peak`. Each axis is normalised by its own peak (`peak / longStiffnessMult` longitudinally, `peak`
+ * laterally) so adhesion-to-sliding breakaway lies cleanly on the friction envelope; inside adhesion the elastic bristle
+ * share acts along the anisotropic stress direction while the sliding share acts along the sliding-velocity direction.
  */
 export function brushForces(t: BrushTyre, kappa: number, tanAlpha: number, peak: number, out: BrushForces): void {
   const rolling = Math.max(MIN_ROLLING_SHARE, 1 + kappa);
   const sx = kappa / rolling;
   const sy = tanAlpha / rolling;
-  const ax = Math.abs(sx);
-  const ay = Math.abs(sy);
-  const slip = t.exponent === 2 ? Math.hypot(ax, ay) : Math.pow(Math.pow(ax, t.exponent) + Math.pow(ay, t.exponent), 1 / t.exponent);
-  out.slipNorm = slip / peak;
-  if (slip < 1e-9) {
+  const peakX = peak / t.longStiffnessMult;
+  const ux = sx / peakX;
+  const uy = sy / peak;
+  const u = pNorm(Math.abs(ux), Math.abs(uy), t.exponent);
+  out.slipNorm = u;
+  if (u < 1e-9) {
     out.fx = 0;
     out.fy = 0;
     return;
   }
-  out.fx = (brushCurve(t, slip, peak / t.longStiffnessMult) * sx) / slip;
-  out.fy = (brushCurve(t, slip, peak) * sy) / slip;
+  const s = pNorm(Math.abs(sx), Math.abs(sy), t.exponent);
+  const dirSx = sx / s;
+  const dirSy = sy / s;
+  if (u <= 1) {
+    const free = 1 - u;
+    const fAdh = (1 + t.fullness) * 3 * u * free * free;
+    const fSlide = u * u * (3 - 2 * u);
+    out.fx = fAdh * (ux / u) + fSlide * dirSx;
+    out.fy = fAdh * (uy / u) + fSlide * dirSy;
+  } else {
+    const fPost = brushPostPeak(t, u);
+    out.fx = fPost * dirSx;
+    out.fy = fPost * dirSy;
+  }
 }
 
 /**
@@ -139,7 +179,17 @@ export function brushRelaxationLength(t: BrushTyre, fz: number, slipNorm: number
   return Math.max(0.25 * t.relaxationLength, small + (t.relaxationLength - small) * k);
 }
 
-/** Grip multiplier for a sliding speed `slideMs` (m/s) */
-export function brushSpeedGrip(t: BrushTyre, slideMs: number): number {
-  return 1 / (1 + t.speedSensitivity * slideMs);
+/**
+ * Grip multiplier for a sliding speed `slideMs` (m/s) at normalised combined slip `slipNorm` (default 1).
+ * At or below peak slip (`slipNorm ≤ 1`) uses the compound's `speedSensitivity`; past peak slip, applies at least
+ * `MIN_POST_PEAK_SPEED_SENSITIVITY` to the excess sliding speed above the peak-slip velocity so sliding rubber drops
+ * grip realistically even on compounds with near-zero baseline speed sensitivity.
+ */
+export function brushSpeedGrip(t: BrushTyre, slideMs: number, slipNorm = 1): number {
+  const base = t.speedSensitivity * slideMs;
+  if (slipNorm <= 1 || t.speedSensitivity >= MIN_POST_PEAK_SPEED_SENSITIVITY) {
+    return 1 / (1 + base);
+  }
+  const excessSlideMs = slideMs * (1 - 1 / slipNorm);
+  return 1 / (1 + base + (MIN_POST_PEAK_SPEED_SENSITIVITY - t.speedSensitivity) * excessSlideMs);
 }

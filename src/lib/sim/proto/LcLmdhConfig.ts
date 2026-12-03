@@ -323,6 +323,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0628,
     arb: 190_000,
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.035,
     hardpoints: [
       [0.44, 0.0804, 0.197],
       [0.44, -0.0062, -0.145],
@@ -348,6 +349,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0594,
     arb: 34_000,
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.035,
+    latToeComplianceDegPerKN: 0.02,
+    longToeComplianceDegPerKN: 0.015,
     hardpoints: [
       [0.44, 0.0838, 0.251],
       [0.44, 0.1086, -0.123],
@@ -566,6 +570,9 @@ const AERO: AeroData = {
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Mandatory dorsal shark fin + tall rear endplates give strong rear-biased weathercock stability [est]
+  sideForceSlopeArea: 3.4,
+  sideForcePosZ: -0.68,
 };
 
 /** 29/71-18 front and 34/71-18 rear on 18 in rims (Art. 12.3.3, 12.5.2) [spec], at the size the body's own are */
@@ -577,11 +584,12 @@ const LMDH_REAR: TyreGeometry = { width: LC_LMDH_HARDPOINTS.tyreWidthRear, radiu
 const FZ0 = 3500;
 /**
  * Lateral grip over longitudinal [derived]: what this engine's brush tyre needs to give a slick's real cornering grip,
- * as the GT3's slick fitted to its logs needs 1.131. At 1.05 the class's slick held 9 % less μ across the car than the
- * GT3's at the same load, and the car's planned laps of Watkins Glen came out 3 % behind the GT3's against the 2024
- * qualifying times (1:32.3 and 1:44.2, a ratio of 0.886); at 1.12 they are 0.894
+ * as the GT3's slick fitted to its logs needs 1.131. Originally derived at 1.12 when the contact-patch strip load model
+ * lacked lateral-force load shift (leaving the loaded outside front tyre at −3° camber on an inner-biased patch with a
+ * −1.8 % strip-load penalty); with V3 lateral contact-patch shift flattening the loaded patch (stripLoadGrip ≈ 1.00),
+ * 1.10 (1.12 × 0.982) holds the same physical cornering grip (≈ 2.13 g at 115 km/h, ≈ 2.29 g at 142 km/h)
  */
-const LATERAL_GRIP = 1.12;
+const LATERAL_GRIP = 1.10;
 
 /**
  * Peak grip against load (N → μ) [est]: μ0 · (Fz / Fz0)^(n − 1), held below a fifth of the reference load, with the
@@ -632,7 +640,7 @@ const pressureSpring = (rate: number): LutPoints => [18, 22, 26, 30, 34].map((p)
 
 /**
  * The class's spec slick [est]: nothing of the supplier's data is public. A brush tyre of μ 1.68 front and 1.72 rear at
- * 3.5 kN along the car and 12 % more across it, peaking near 10 % of slip ratio; the thermal and pressure terms are the
+ * 3.5 kN along the car and 10 % more across it, peaking near 10 % of slip ratio; the thermal and pressure terms are the
  * simulator's closed-wheel slick estimates. The lateral grip was raised with the downforce (see the aero map's note):
  * braking read off the same footage, about 3.2 g from 280 km/h, already matched, so the longitudinal grip stayed.
  * `grip` scales a compound. Its character is the 963 reference's [963]: a gentle loss of grip with load (≈ 11–12 % less
@@ -831,9 +839,14 @@ const config = (set: GearSet, rearWingDeg: number, frontWingDeg = 0) =>
       // 18.5° at the road wheels, 388.5° (~390°) of rim lock to lock on a 10.5 : 1 prototype rack (194.25° each way,
       // keeping the butterfly steering wheel upright through hairpins)
       maxRoadWheelDeg: 18.5,
+      // Carbon-tub prototype with all-spherical-joint tie-rods and hydraulic rack: slightly more compliance than F1's 0.05 [est]
+      steerComplianceDegPerKN: 0.07,
       ffbMechanicalTrailM: 0.02,
       // Power steering, engine-driven: the same assist at any speed [est]
       powerSteering: { steeringRatio: 10.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.2 },
+      // Engine-driven hydraulic boost (1.2×) holds the driver's share around 200–257 Nm in fast corners (p98 0.33–0.39 on
+      // 600 Nm); scaling full force to 350 Nm puts peak and p98 use in the LC25 / AMG GT3 band without clipping [est]
+      ffbReferenceNm: 350,
       // The body's plan at barrier height, measured from lc-lmdh.glb (`scripts/cars/measure-car-plans.ts`)
       bodyPlan: [[0.00, 2.69], [0.55, 2.61], [0.92, 2.45], [1.00, 2.00], [1.00, 0.72], [0.96, -2.40], [0.00, -2.41]],
       // Torsional stiffness between the axle structures: a carbon tub with the V8 as a stressed member [est]

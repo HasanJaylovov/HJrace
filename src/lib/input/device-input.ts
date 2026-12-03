@@ -183,14 +183,15 @@ export interface WheelSettings {
 export const CAR_WHEEL_LOCK_DEG = 360;
 
 /**
- * Per-car real steering-wheel rotation lock-to-lock (degrees): 360° for Formula cars, 640° for the GT3 (320° each way),
+ * Per-car real steering-wheel rotation lock-to-lock (degrees): 360° for Formula cars, 540° for the GT3 (270° each way),
  * 1080° for the Liana (540° each way), 480° for the 496R (240° each way), the classic cars and the Scirocco their own
  */
 export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   lc26: 360,
   lc25: 360,
   "f12026-car": 360,
-  "amg-gt3": 640,
+  // 12.6 : 1 to its 21.4° at the road wheels, as the simulation's rack (AmgGt3Config.ts)
+  "amg-gt3": 540,
   // 283° each way [spec car.ini STEER_LOCK]
   "bmw-m6-gt3": 566,
   liana: 1080,
@@ -568,8 +569,8 @@ export function pedalValue(raw: number, binding: Pick<PedalBinding, "idle" | "fu
 
 /**
  * Wheel axis → rack command −1..1 (+ = right). The device angle maps 1:1 onto the car's steering
- * wheel (soft lock): a 900° wheel turned 180° gives full lock on a 360° car, or 320° on a 640° GT3 car.
- * When the base is set narrower than the car's lock (e.g. 540° on a 640° GT3), full base travel maps to full lock.
+ * wheel (soft lock): a 900° wheel turned 180° gives full lock on a 360° car, or 270° on a 540° GT3 car.
+ * When the base is set narrower than the car's lock (e.g. 360° on a 540° GT3), full base travel maps to full lock.
  */
 export function wheelSteerValue(
   raw: number,

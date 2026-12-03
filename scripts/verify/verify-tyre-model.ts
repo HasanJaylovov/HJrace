@@ -42,10 +42,11 @@ console.log('== The curve');
     `${fmt(brushCurve(tyre, 0.5 * tanPeak0, tanPeak0))} at half the peak slip`);
   const slope = brushCurve(tyre, 1e-6, tanPeak0) / 1e-6;
   check('Slip stiffness is 3 × the peak over the peak slip', near(slope * tanPeak0, 3, 1e-4) && near(brushSlipStiffness(tyre, tanPeak0) * tanPeak0, 3, 1e-12), `${fmt(slope * tanPeak0)}`);
-  // level + (1 − level) / (1 + speed × slip past the peak): 0.86 + 0.14 / (1 + 4 × 0.0545) and … / (1 + 4 × 0.1089)
+  // Normalised C¹-smooth post-peak falloff: level + (1 − level) / (1 + 0.6 × speed × (u − 1)²)
+  // For level 0.86, speed 4: 0.86 + 0.14 / (1 + 2.4 × 0.25) = 0.9475 at 1.5×, 0.86 + 0.14 / (1 + 2.4) = 0.9012 at 2×
   const at15 = brushCurve(tyre, 1.5 * tanPeak0, tanPeak0);
   const at2 = brushCurve(tyre, 2 * tanPeak0, tanPeak0);
-  check('Lets go gently: 97.5 % at 1.5 × the peak slip, 95.7 % at 2 ×', near(at15, 0.9749, 5e-4) && near(at2, 0.9575, 5e-4), `${fmt(at15, 4)} / ${fmt(at2, 4)}`);
+  check('Smooth normalised falloff: 94.8 % at 1.5 × peak, 90.1 % at 2 ×', near(at15, 0.9475, 5e-4) && near(at2, 0.9012, 5e-4), `${fmt(at15, 4)} / ${fmt(at2, 4)}`);
   check('... and heads for its sliding level far past the peak', near(brushCurve(tyre, 50, tanPeak0), 0.86, 0.002), fmt(brushCurve(tyre, 50, tanPeak0)));
   const held = createBrushTyre({ ...model, use_slip_falloff: false }, tanPeak0, FZ0);
   check('A tyre without a falloff holds its peak', brushCurve(held, 3 * tanPeak0, tanPeak0) === 1, '');
@@ -77,13 +78,14 @@ console.log('\n== Combined slip');
   brushForces(tyre, kDrive, 0, tanPeak0, out);
   const drive = out.fx;
   brushForces(tyre, kBrake, 0, tanPeak0, out);
-  check('Drive force peaks at 9.6 % slip, braking at 8.1 %', near(drive, 1, 1e-9) && near(out.fx, -1, 1e-9) && near(kDrive, 0.0963, 5e-4) && near(kBrake, -0.0807, 5e-4),
-    `κ ${fmt(kDrive, 4)} / ${fmt(kBrake, 4)}`);
-  // Equal slips on both axes, each at 70 % of the lateral peak: the exponent 2.23 leaves a little more of each force
-  // than a circle would (the combined slip is 0.7 × 2^(1/2.23) = 0.955 of the peak instead of 0.990)
-  const kEq = (0.7 * tanPeak0) / (1 - 0.7 * tanPeak0);
+  check('Drive force peaks at 9.6 % slip, braking at 8.1 %, with slipNorm = 1', near(drive, 1, 1e-9) && near(out.fx, -1, 1e-9) && near(out.slipNorm, 1, 1e-9) && near(kDrive, 0.0963, 5e-4) && near(kBrake, -0.0807, 5e-4),
+    `κ ${fmt(kDrive, 4)} / ${fmt(kBrake, 4)}, slipNorm ${fmt(out.slipNorm)}`);
+  // Equal normalised slips on both axes (each at 70 % of its own peak: ux = 0.7, uy = 0.7): the exponent 2.23 leaves a
+  // little more margin than a circle (u = 0.7 × 2^(1/2.23) = 0.955 instead of 0.990)
+  const sx70 = 0.7 * sigma;
+  const kEq = sx70 / (1 - sx70);
   brushForces(tyre, kEq, 0.7 * tanPeak0 * (1 + kEq), tanPeak0, out);
-  check('Braking and turning at once: combined slip 0.955 of the peak', near(out.slipNorm, 0.7 * Math.pow(2, 1 / 2.23), 1e-9), `slip ${fmt(out.slipNorm)}, forces ${fmt(out.fx)} / ${fmt(out.fy)}`);
+  check('Braking and turning at once: normalised combined slip 0.955 of the peak', near(out.slipNorm, 0.7 * Math.pow(2, 1 / 2.23), 1e-9), `slip ${fmt(out.slipNorm)}, forces ${fmt(out.fx)} / ${fmt(out.fy)}`);
   const circle = createBrushTyre({ ...model, combinedExponent: 2 }, tanPeak0, FZ0);
   const ref: BrushForces = { fx: 0, fy: 0, slipNorm: 0 };
   brushForces(circle, kEq, 0.7 * tanPeak0 * (1 + kEq), tanPeak0, ref);

@@ -60,6 +60,11 @@ export interface DoubleWishboneHardpoints {
   rockerProgressivityPerM: number;
   /** The car's static mechanical caster trail (m), which `casterTrailM` adds the kinematic change to */
   staticCasterTrailM: number;
+  /**
+   * True when this corner is a MacPherson strut (`SuspensionType_Strut`): `tyreTop` is the fixed upper strut tower
+   * mount and the strut telescopes along `tyreTop - tyreBottom(z)` rather than swinging on an upper wishbone.
+   */
+  isStrut?: boolean;
 }
 
 export interface CornerKinematicsState {
@@ -145,6 +150,7 @@ export interface AxleKinematicsState {
 }
 
 import { LC26_CHASSIS } from './lc26-data';
+import { buildStrutBumpLut } from './strut-kinematics';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -191,6 +197,8 @@ export interface DoubleWishboneOptions {
   staticCasterTrailM?: number;
   /** Rocker leverage growth per m of bump (`motionRatioNorm`); default by actuation, 1.35 pullrod / 1.15 pushrod */
   rockerProgressivityPerM?: number;
+  /** True for MacPherson strut corners (`SuspensionType_Strut`); uses telescoping strut kinematics instead of double wishbone */
+  isStrut?: boolean;
 }
 
 /**
@@ -244,6 +252,7 @@ export function buildDoubleWishboneHardpoints(
     actuation,
     rockerProgressivityPerM: options.rockerProgressivityPerM ?? (actuation === 'pull_rod' ? 1.35 : 1.15),
     staticCasterTrailM: options.staticCasterTrailM ?? (gt3 ? 0.025 : 0.012),
+    isStrut: options.isStrut,
   };
   // Rack ratio: with 1 m per "radian", a 1 mm nudge of the rack reads straight off the left wheel's solved angle
   const nudgeM = 0.001;
@@ -323,21 +332,23 @@ function rotateCosSin(
 }
 
 /**
- * 1D bump-travel LUT for a `DoubleWishboneHardpoints` geometry.
+ * 1D bump-travel LUT for a `DoubleWishboneHardpoints` (or MacPherson strut) geometry.
  *
  * All wishbone Newton iterations, upright alignment transforms, hinge velocities, and the
  * zero-steer (straight-ahead / rear-axle) tie-rod pose depend solely on `(hp, zBumpM)` and
  * are independent of `rackTravelPerSteerRad`, `tieRodLeverageScale`, `isLeft`, and
- * `loadedRadiusM`. Precomputing 65 knots across [-80 mm, +80 mm] (2.5 mm spacing, with
- * static z = 0 on an exact knot) eliminates both Newton loops and ~30 trig ops per corner
- * per physics substep while staying within ~2 µm / 1e-5 rad of the direct solver.
+ * `loadedRadiusM`. Precomputing 129 knots across [-160 mm, +160 mm] (2.5 mm spacing, with
+ * static z = 0 on exact knot 64) covers long-travel road and classic cars without clamping
+ * while staying bit-identical inside [-80 mm, +80 mm] and within ~2 µm / 1e-5 rad of the
+ * direct solver.
  */
-const LUT_MIN_Z = -0.08;
-const LUT_MAX_Z = 0.08;
-const LUT_INTERVALS = 64;
+const LUT_MIN_Z = -0.16;
+const LUT_MAX_Z = 0.16;
+const LUT_INTERVALS = 128;
 const LUT_SAMPLES = LUT_INTERVALS + 1;
 const LUT_INV_DZ = LUT_INTERVALS / (LUT_MAX_Z - LUT_MIN_Z);
 const LUT_STRIDE = 39;
+const MAX_ARM_ANGLE_RAD = 0.95;
 
 interface WishboneBumpLut {
   readonly data: Float64Array;
@@ -423,13 +434,18 @@ function buildWishboneBumpLut(hp: DoubleWishboneHardpoints): WishboneBumpLut {
   for (let i = 0; i < LUT_SAMPLES; i++) {
     const z = LUT_MIN_Z + (i / LUT_INTERVALS) * (LUT_MAX_Z - LUT_MIN_Z);
 
-    // 1. Lower wishbone ball joint at bump z
-    let thetaL = liftLSign * Math.asin(Math.max(-0.45, Math.min(0.45, z / armLenL)));
-    for (let it = 0; it < 3; it++) {
+    // 1. Lower wishbone ball joint at bump z (keep exact legacy iteration/clamp inside ±80 mm for bit-identical knots)
+    const wide = Math.abs(z) > 0.08;
+    const sinCap = wide ? 0.85 : 0.45;
+    const angCap = wide ? MAX_ARM_ANGLE_RAD : 0.5;
+    const lowerIters = wide ? 5 : 3;
+    const upperIters = wide ? 5 : 4;
+    let thetaL = liftLSign * Math.asin(Math.max(-sinCap, Math.min(sinCap, z / armLenL)));
+    for (let it = 0; it < lowerIters; it++) {
       rotateAroundAxis(rL0x, rL0y, rL0z, klX, klY, klZ, thetaL, _rotL, _dRot);
       const errY = _rotL[1] - rL0y - z;
       if (Math.abs(_dRot[1]) < 1e-4) break;
-      thetaL = Math.max(-0.5, Math.min(0.5, thetaL - errY / _dRot[1]));
+      thetaL = Math.max(-angCap, Math.min(angCap, thetaL - errY / _dRot[1]));
     }
     rotateAroundAxis(rL0x, rL0y, rL0z, klX, klY, klZ, thetaL, _rotL, _dRotL);
     const botX = hp.carBottomFront[0] + _rotL[0];
@@ -437,8 +453,8 @@ function buildWishboneBumpLut(hp: DoubleWishboneHardpoints): WishboneBumpLut {
     const botZ = hp.carBottomFront[2] + _rotL[2];
 
     // 2. Upper wishbone ball joint keeping rigid upright length
-    let thetaU = liftUSign * Math.asin(Math.max(-0.45, Math.min(0.45, z / armLenU)));
-    for (let it = 0; it < 4; it++) {
+    let thetaU = liftUSign * Math.asin(Math.max(-sinCap, Math.min(sinCap, z / armLenU)));
+    for (let it = 0; it < upperIters; it++) {
       rotateAroundAxis(rU0x, rU0y, rU0z, kuX, kuY, kuZ, thetaU, _rotU, _dRot);
       const tx = hp.carTopFront[0] + _rotU[0] - botX;
       const ty = hp.carTopFront[1] + _rotU[1] - botY;
@@ -446,7 +462,7 @@ function buildWishboneBumpLut(hp: DoubleWishboneHardpoints): WishboneBumpLut {
       const err = tx * tx + ty * ty + tz * tz - uprightLenSq;
       const deriv = 2 * (tx * _dRot[0] + ty * _dRot[1] + tz * _dRot[2]);
       if (Math.abs(deriv) < 1e-6) break;
-      thetaU = Math.max(-0.5, Math.min(0.5, thetaU - err / deriv));
+      thetaU = Math.max(-angCap, Math.min(angCap, thetaU - err / deriv));
     }
     rotateAroundAxis(rU0x, rU0y, rU0z, kuX, kuY, kuZ, thetaU, _rotU, _dRotU);
     const topX = hp.carTopFront[0] + _rotU[0];
@@ -620,7 +636,15 @@ function buildWishboneBumpLut(hp: DoubleWishboneHardpoints): WishboneBumpLut {
 function getWishboneBumpLut(hp: DoubleWishboneHardpoints): WishboneBumpLut {
   let lut = _bumpLutCache.get(hp);
   if (!lut) {
-    lut = buildWishboneBumpLut(hp);
+    lut = hp.isStrut
+      ? buildStrutBumpLut(hp, {
+          minZ: LUT_MIN_Z,
+          maxZ: LUT_MAX_Z,
+          intervals: LUT_INTERVALS,
+          samples: LUT_SAMPLES,
+          stride: LUT_STRIDE,
+        })
+      : buildWishboneBumpLut(hp);
     _bumpLutCache.set(hp, lut);
   }
   return lut;
@@ -741,8 +765,11 @@ export function solveCornerKinematics3D(
   const steerCamberInwardRad = casterRad * casterCamberSign * 0.35 + kpiRad * (1 - cosRoad) * 0.5;
   const dynamicCamberDeltaRad = wishboneCamberInwardRad + steerCamberInwardRad;
 
-  // 6. Front-View Instant Centre (FVIC) from live upper and lower wishbone inclinations
-  const slopeU = (lut.uCarY - topY) / Math.max(0.1, lut.uCarX - topX);
+  // 6. Front-View Instant Centre (FVIC) from live upper and lower link inclinations
+  // For a MacPherson strut, the upper constraint line passes through the fixed strut mount perpendicular to the live strut axis.
+  const slopeU = hp.isStrut
+    ? -kx * invKy
+    : (lut.uCarY - topY) / Math.max(0.1, lut.uCarX - topX);
   const slopeL = (lut.lCarY - botY) / Math.max(0.1, lut.lCarX - botX);
   let icU = 1.6;
   let icV = 0.05;

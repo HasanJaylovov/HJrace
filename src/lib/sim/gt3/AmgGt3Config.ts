@@ -211,6 +211,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.049,
     arb: 73_000, // [tuned] slightly firmer front roll share (~63 %, the reference's 68 400 gives 60 %) for progressive turn-in
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.012,
     // Inner pickup heights and pivot-axis tilts, rack height and steering-arm offset set so the solved geometry matches
     // the reference car's: RC and camber gain above, ≈ 33 % anti-dive, near-parallel steering (−10 % Ackermann),
     // ≈ 3 °/m toe-out in bump [derived, ref]
@@ -240,6 +241,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.06,
     arb: 36_000, // [tuned] the reference's 40 200 softened with the front's change
     allowNoArb: true,
+    camberComplianceDegPerKN: 0.012,
+    latToeComplianceDegPerKN: 0.002,
+    longToeComplianceDegPerKN: 0.015,
     // As the front: RC and camber gain above, no anti-squat, ≈ 32 % anti-lift, ≈ 7 °/m toe-in in bump [derived, ref]
     hardpoints: [
       [0.440, 0.0838, 0.251],
@@ -821,7 +825,8 @@ export const AMG_GT3_CONFIG = {
     // Wheel, tyre and disc about the axle (kg·m²) [ref]
     wheelInertiaFront: 1.6,
     wheelInertiaRear: 1.8,
-    // ~609° lock to lock on a 14.2 : 1 GT3 rack (21.43° at the road wheels) for planted, progressive turn-in
+    // 540° lock to lock on the 12.6 : 1 rack [bop]: steering-wheel angle per path curvature is 1900 deg·m over the
+    // 2.65 m wheelbase [motec]
     maxRoadWheelDeg: 270 / 12.6,
     // Reference telemetry needs ~1.4° of road-wheel angle per g beyond the geometric (Ackermann) angle, ours ~0.3° rigid: this
     // much rack / bush flex makes up the difference without moving the grip limit [motec]
@@ -832,7 +837,7 @@ export const AMG_GT3_CONFIG = {
     // the AMG road car's speed-sensitive steering does. A rotary valve's ≈ 2 Nm on-centre lap, full assist (1.4 Nm per
     // Nm of the driver's, ≈ 60 % of the rack load) 15 Nm later, fading out between 20 and 80 km/h so the corners at
     // speed keep their unassisted weight [est]
-    powerSteering: { steeringRatio: 14.2, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
+    powerSteering: { steeringRatio: 12.6, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from amg-gt3-evo.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.22], [0.39, 2.21], [0.99, 2.01], [1.02, -1.61], [0.97, -1.99], [0.78, -2.14], [0.46, -2.34], [0.00, -2.34]],
     // Torsional stiffness between the axle structures: an aluminium spaceframe and a steel roll cage [est]

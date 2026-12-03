@@ -8,7 +8,12 @@
  */
 import { createTrackSampleBuffer, type BuiltTrackData } from '@/lib/track-data';
 import { evaluateAeroWakeDeficit, type WakeEmitterCar } from '@/lib/sim/aero-wake';
-import { TrackEvolutionState } from '@/lib/sim/track-evolution';
+import {
+  DEFAULT_TRACK_EVOLUTION_SAMPLE,
+  projectWheelsToTrackSLat,
+  type TrackEvolutionSample,
+  TrackEvolutionState,
+} from '@/lib/sim/track-evolution';
 import { aiLineOffsetM } from '@/lib/sim/speed-profile';
 import type { InterpolatedPeerState } from '@/lib/sim/multiplayer-sync';
 import type { SimulatorCar } from '@/lib/sim/simulator-car';
@@ -45,9 +50,13 @@ export class TrackEnvironment {
   public readonly weather: WeatherState;
   /** Every car's state before any is updated, simulated cars first (reused: no per-frame allocation) */
   private readonly emitters: WakeEmitterCar[] = [];
-  /** Per simulated car: its weather sample (reused) and its AI's tyre call (`aiTyreCall`) */
+  /** Per simulated car: its weather and track-evolution samples (reused) and its AI's tyre call (`aiTyreCall`) */
   private readonly weatherSamples = new WeakMap<SimulatorCar, WeatherContactSample>();
+  private readonly evoSamples = new WeakMap<SimulatorCar, TrackEvolutionSample>();
   private readonly tyreCalls = new WeakMap<SimulatorCar, AiTyreCall>();
+  private readonly wheelS: [number, number, number, number] = [0, 0, 0, 0];
+  private readonly wheelLat: [number, number, number, number] = [0, 0, 0, 0];
+  private readonly wheelEvoTmp: TrackEvolutionSample = { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
   /** Race control's Low Grip Conditions, declared for the whole track from the racing line's water (`lowGripCall`) */
   private lowGripDeclared = false;
   /** True until the first update of a session: the AI cars start on the right tyres */
@@ -269,19 +278,37 @@ export class TrackEnvironment {
       ws.windVzMs = weather.windVzMs;
       ws.lowGrip = this.lowGripDeclared;
 
+      // Actual per-wheel (s, lat) positions in SimulatorWheel order [FR, FL, RR, RL]
+      const fallbackHalfTrackM = sim.contactBox ? sim.contactBox.halfWidthM * 0.85 : 0.78;
+      projectWheelsToTrackSLat(
+        sim.sMeters,
+        sim.lateralOffsetM,
+        L,
+        sim.worldPosition,
+        sample.tangent,
+        sample.binormal,
+        sim.wheels,
+        sim.wheelbaseM,
+        fallbackHalfTrackM,
+        this.wheelS,
+        this.wheelLat
+      );
+
       // Topographical per-wheel water film depth [FR, FL, RR, RL]
       const bankDeg = (sample.bankingRad ?? 0) * (180 / Math.PI);
       const slopePct = (sample.slopeSin ?? 0) * 100;
       const halfWidthM = (sample.width ?? 15) * 0.5;
-      const sFront = (sim.sMeters + 1.65) % L;
-      const sRear = (sim.sMeters - 1.65 + L) % L;
-      const latR = sim.lateralOffsetM + 0.78;
-      const latL = sim.lateralOffsetM - 0.78;
       ws.wheelWaterMm ??= [0, 0, 0, 0];
-      ws.wheelWaterMm[0] = weather.waterAtTopography(sFront, latR, racingLineLatM, bankDeg, slopePct, halfWidthM);
-      ws.wheelWaterMm[1] = weather.waterAtTopography(sFront, latL, racingLineLatM, bankDeg, slopePct, halfWidthM);
-      ws.wheelWaterMm[2] = weather.waterAtTopography(sRear, latR, racingLineLatM, bankDeg, slopePct, halfWidthM);
-      ws.wheelWaterMm[3] = weather.waterAtTopography(sRear, latL, racingLineLatM, bankDeg, slopePct, halfWidthM);
+      for (let w = 0; w < 4; w++) {
+        ws.wheelWaterMm[w] = weather.waterAtTopography(
+          this.wheelS[w],
+          this.wheelLat[w],
+          racingLineLatM,
+          bankDeg,
+          slopePct,
+          halfWidthM
+        );
+      }
 
       const wake = evaluateAeroWakeDeficit(
         sim.sMeters,
@@ -302,19 +329,50 @@ export class TrackEnvironment {
       }
       if (sim.aiAutoTyres && sim.aiAutopilot) this.aiTyreCall(sim, calledFor, fresh, dt);
 
-      // Instantaneous tyre sliding power (W) from combined slip and vertical load
-      let slipPowerW = 0;
-      for (let w = 0; w < 4; w++) {
-        const wh = sim.wheels[w];
-        if (wh) slipPowerW += wh.fzN * wh.combinedSlipNorm * Math.abs(sim.vxMs) * 0.12;
+      // Per-wheel rubber deposition & marble shedding (only while rolling)
+      const absVx = Math.abs(sim.vxMs);
+      if (absVx > MIN_ROLLING_MS) {
+        for (let w = 0; w < 4; w++) {
+          const wh = sim.wheels[w];
+          const wSlipPowerW = wh ? wh.fzN * wh.combinedSlipNorm * absVx * 0.12 : 0;
+          this.trackEvolution.depositWheelPass(this.wheelS[w], this.wheelLat[w], racingLineLatM, wSlipPowerW, dt);
+        }
       }
-      // Only a rolling car lays rubber (one held on the grid behind the lights does not)
-      if (Math.abs(sim.vxMs) > MIN_ROLLING_MS) {
-        this.trackEvolution.depositCarPass(sim.sMeters, sim.lateralOffsetM, racingLineLatM, slipPowerW, dt);
+
+      // Car-centre and per-wheel dynamic track evolution sampling (rubber, marbles, wet line)
+      let evo = this.evoSamples.get(sim);
+      if (!evo) {
+        evo = {
+          ...DEFAULT_TRACK_EVOLUTION_SAMPLE,
+          wheelGripMultiplier: [1, 1, 1, 1],
+          wheelMarbleLevel: [0, 0, 0, 0],
+        };
+        this.evoSamples.set(sim, evo);
       }
-      sim.setTrackEvolutionSample?.(
-        this.trackEvolution.sample(sim.sMeters, sim.lateralOffsetM, racingLineLatM, ws.wetness, this.realism.wetSeverity)
+      this.trackEvolution.sampleInto(
+        sim.sMeters,
+        sim.lateralOffsetM,
+        racingLineLatM,
+        ws.wetness,
+        this.realism.wetSeverity,
+        evo
       );
+      const wGrip = (evo.wheelGripMultiplier ??= [1, 1, 1, 1]);
+      const wMarbles = (evo.wheelMarbleLevel ??= [0, 0, 0, 0]);
+      for (let w = 0; w < 4; w++) {
+        const wWet = ws.wheelWaterMm[w] > 0 ? wetnessFromWater(ws.wheelWaterMm[w]) : ws.wetness;
+        this.trackEvolution.sampleInto(
+          this.wheelS[w],
+          this.wheelLat[w],
+          racingLineLatM,
+          wWet,
+          this.realism.wetSeverity,
+          this.wheelEvoTmp
+        );
+        wGrip[w] = this.wheelEvoTmp.gripMultiplier;
+        wMarbles[w] = this.wheelEvoTmp.marbleLevel;
+      }
+      sim.setTrackEvolutionSample?.(evo);
 
       sim.setAeroWakeState?.(wake);
     }

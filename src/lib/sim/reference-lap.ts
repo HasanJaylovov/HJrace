@@ -52,8 +52,8 @@ export class ReferenceLap {
     try {
       const own = vehicleModelSpec(vehicle).createSim(track, null, carById(carId).bodyPlan);
       const car = own.createAiPeerCar?.() ?? own;
-      // From the fair start a test day's laps take (`fairStart`): the line check's lap starts at the car's own pace too
-      car.resetToStartGrid(true, 0, undefined, false, true);
+      // From the hot-lap start every flying lap takes: before the last corners, at the car's own pace
+      car.resetToStartGrid(true, 0, undefined, false);
       car.aiAutopilot = true;
       if (car.aiPaceScale !== undefined) car.aiPaceScale = 1;
       this.car = car;

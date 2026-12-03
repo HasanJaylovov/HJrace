@@ -60,6 +60,17 @@ import {
   wearGripMultiplier,
 } from '../ac-tyre';
 import {
+  createFlatSpotSample,
+  evaluateFlatSpotGeometry,
+  FLAT_SPOT_ACTIVE_SEVERITY,
+  FLAT_SPOT_SYNTHETIC_FFB_SHARE,
+} from './flat-spot';
+import {
+  type AxleComplianceCoefficients,
+  resolveAxleCompliance,
+  stepWheelCompliance,
+} from './suspension-compliance';
+import {
   buildDoubleWishboneHardpoints,
   createAxleKinematicsState,
   type DoubleWishboneHardpoints,
@@ -81,6 +92,19 @@ import {
   DEFAULT_AERO_WAKE,
   evaluateRollAeroFactor,
 } from '../aero-wake';
+import {
+  type AeroSideForceParams,
+  axleRoadClearance,
+  convectiveAeroLagAlpha,
+  createWingAeroLagState,
+  evaluateAeroSideForce,
+  resetWingAeroLagState,
+  resolveAeroSideForceParams,
+  roadNormalStrutScale,
+  roadRelativeRollRad,
+  wagnerAeroBlend,
+  type WingAeroLagState,
+} from './aero-road-frame';
 import {
   DEFAULT_TRACK_EVOLUTION_SAMPLE,
   type TrackEvolutionSample,
@@ -104,6 +128,11 @@ import {
 import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-realism';
 import { surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
+import {
+  dryOverheatSensitivityForCompound,
+  evaluateDryOverheatGrip,
+  stepBandFlashTemps,
+} from './tyre-flash-thermal';
 import {
   type AeroRideHeightMap,
   type AxleSuspensionData,
@@ -179,6 +208,18 @@ import {
   type BrushForces,
   type BrushTyre,
 } from './brush-tyre';
+import {
+  computeContactBandLoadShares,
+  computeOverturningMomentNm,
+  STRIP_CAMBER_SHIFT,
+} from './contact-patch-load';
+import {
+  brushPeakBrakeSlipRatio,
+  brushPeakDriveSlipRatio,
+  resolveBrakeHydraulicParams,
+  stepWheelHydraulicPressure,
+  type BrakeHydraulicParams,
+} from './brake-hydraulics';
 import { roadTextureHeightM } from '../road-texture';
 import {
   FLAP_PRESS_MAX_WAIT_S,
@@ -545,6 +586,10 @@ export interface WheelState {
   toeRad: number;
   /** Steering-compliance angle given up to the lateral force (rad, filtered) */
   complianceRad: number;
+  /** Filtered camber deflection under lateral load Fy, in +left road-relative camber coordinates (rad) */
+  camberComplianceRad: number;
+  /** Filtered rear toe deflection under Fy / Fx, in +left steer coordinates (rad; 0 on front wheels) */
+  rearToeComplianceRad: number;
   /** Kinematic caster trail (m) */
   casterTrailM: number;
   /** Kinematic kingpin scrub radius (m) */
@@ -555,6 +600,14 @@ export interface WheelState {
   slipAngleRad: number;
   /** Slip angle of this tyre's peak lateral force at its present load (rad; held while unloaded, 0 until loaded) */
   peakSlipAngleRad: number;
+  /** Longitudinal braking slip magnitude (−κ) and traction slip (+κ) at peak force under live load, grip and pressure */
+  peakBrakeSlipRatio: number;
+  peakDriveSlipRatio: number;
+  /** Nominal warm dry longitudinal peak braking / traction slip ratios of the fitted compound at reference load */
+  nominalPeakBrakeSlip: number;
+  nominalPeakDriveSlip: number;
+  /** Live combined tyre grip multiplier (thermal, water, wear, surface, evolution; ~1 on warm dry road) */
+  gripState: number;
   /** Lateral force per unit tan(slip angle) at small slip, with every grip scaling as it is now (N; 0 unloaded) */
   corneringStiffness: number;
   /** Normalised combined slip (1 = peak) and share of the friction circle in use (telemetry; 1 = on the circle) */
@@ -572,10 +625,14 @@ export interface WheelState {
   slipVelX: number;
   /** Tread surface temperature (°C): the bands' surfaces weighted by contact pressure (derived, see `bandTempsC`) */
   surfaceTempC: number;
+  /** Contact-skin flash temperature excess above `surfaceTempC` (°C, weighted by `bandLoadShares`) */
+  flashTempC: number;
   /** Carcass (core) temperature (°C): the bands' mean core; inflation gas, carcass stiffness (derived) */
   coreTempC: number;
   /** Inner, Middle, Outer surface band temperatures (°C): the tread surface nodes (flash heat, the road's touch) */
   bandTempsC: [number, number, number];
+  /** Inner, Middle, Outer contact-skin flash temperature excess (°C above `bandTempsC`) */
+  bandFlashC: [number, number, number];
   /** Inner, Middle, Outer tread-bulk temperatures (°C): the layer under the surface, where most of the grip lives */
   bandCarcassTempsC: [number, number, number];
   /** Inner, Middle, Outer carcass-liner temperatures (°C): the layer the inflation gas touches */
@@ -593,6 +650,8 @@ export interface WheelState {
   wear: number;
   /** Localized flat-spot severity (0..1) */
   flatSpotSeverity: number;
+  /** Enveloped local radius drop at the current wheel angle from flat-spot wear (m, >= 0) */
+  flatSpotRadiusDropM: number;
   /** Surface graining level (0..1) */
   grainLevel: number;
   /** Carcass blistering level (0..1) */
@@ -605,6 +664,10 @@ export interface WheelState {
   coldPressurePsi: number;
   /** Current inflation pressure (psi gauge) */
   pressurePsi: number;
+  /** Normalized caliper hydraulic pressure state (0..1 of full master-cylinder demand) */
+  brakePressure: number;
+  /** Mechanical caliper friction torque applied to the disc (Nm, excluding rolling resistance and handbrake) */
+  brakeFrictionTorqueNm: number;
   brakeTorqueNm: number;
   driveTorqueNm: number;
 }
@@ -723,6 +786,9 @@ export interface TyreRuntime {
   pKy2: number;
   peakForceY0: number;
   peakSlipRatio: number;
+  /** Nominal warm dry longitudinal braking and traction peak slip ratios of this axle's tyre at Fz0 */
+  nominalPeakBrakeSlip: number;
+  nominalPeakDriveSlip: number;
   /** Magic-formula shape: y = sin(C·atan(B·s)), peak 1 at s = 1 */
   B: number;
   C: number;
@@ -743,6 +809,8 @@ export interface TyreRuntime {
   brush: BrushTyre | null;
   /** Core temperatures (°C) between which the grip curve is at its peak: a brush tyre grains below, blisters above */
   peakWindowC: [number, number];
+  /** Dry-road WLF viscoelastic overheating sensitivity (0 = off, ~1 = slick, ~0.5 = street) */
+  dryOverheatSensitivity: number;
   /**
    * Size of this axle's tyre over the front's (tread width × radius): the compound's heat capacities and cooling are
    * stated for the front tyre, and a wider rear holds and sheds heat in proportion
@@ -836,21 +904,6 @@ export function stripLoadGrip(sh: ArrayLike<number>, g0: number, g1: number, g2:
   return sum / thermalRaw;
 }
 
-/** Shift of the contact pressure onto the inner strip per radian of camber leaning toward the car, and its limit */
-const STRIP_CAMBER_SHIFT = 6.5;
-const STRIP_CAMBER_SHIFT_MAX = 0.26;
-/** Shift onto the middle strip per metre of the belt's centrifugal growth, and its limits (− unloads the middle) */
-const STRIP_CENTRIFUGAL_CROWN_PER_M = 12;
-const STRIP_CROWN_MIN = -0.2;
-const STRIP_CROWN_MAX = 0.22;
-
-/**
- * The inner / middle / outer strips' shares of a contact patch's load (summing to 1) into `out`. Camber leaning toward
- * the car (`camberInRad` > 0, negative camber) moves load onto the inner strip; inflation over the optimum, by the
- * compound's `crownGain`, and the belt's centrifugal growth crown the tread onto the middle strip, under-inflation
- * moves it onto the shoulders. Cornering moves the load only through the camber the roll and the uprights give the
- * wheel
- */
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const smoothstep = (x: number, min: number, max: number): number => {
@@ -862,6 +915,10 @@ const smoothstep = (x: number, min: number, max: number): number => {
 const ENGINE_MAP_TORQUE_SCALE = [1.0, 0.985, 0.96, 0.925, 0.87] as const;
 const DEFAULT_BRAKE_MIGRATION: Readonly<NonNullable<BrakesData['migration']>> = { amount: 0.015, rampStart: 0 };
 
+/**
+ * The inner / middle / outer strips' shares of a contact patch's load (summing to 1) into `out`.
+ * Delegates to `computeContactBandLoadShares` (`contact-patch-load.ts`).
+ */
 export function computeBandLoadShares(
   out: [number, number, number],
   camberInRad: number,
@@ -869,18 +926,10 @@ export function computeBandLoadShares(
   optimalPsi: number,
   crownGain: number,
   growthM: number,
-  camberShift = STRIP_CAMBER_SHIFT
+  camberShift = STRIP_CAMBER_SHIFT,
+  fyInOverFz = 0
 ): void {
-  const dCam = clamp(camberInRad * camberShift, -STRIP_CAMBER_SHIFT_MAX, STRIP_CAMBER_SHIFT_MAX);
-  const pRel = optimalPsi > 0 ? (pressurePsi - optimalPsi) / optimalPsi : 0;
-  const dCrown = clamp(crownGain * pRel + STRIP_CENTRIFUGAL_CROWN_PER_M * growthM, STRIP_CROWN_MIN, STRIP_CROWN_MAX);
-  const s1 = clamp(1 / 3 + dCrown, 0.14, 0.62);
-  const s0 = clamp((1 - s1) / 2 + dCam, 0.06, 0.8);
-  const s2 = Math.max(0.06, 1 - s0 - s1);
-  const sum = s0 + s1 + s2;
-  out[0] = s0 / sum;
-  out[1] = s1 / sum;
-  out[2] = s2 / sum;
+  computeContactBandLoadShares(out, camberInRad, pressurePsi, optimalPsi, crownGain, growthM, camberShift, fyInOverFz);
 }
 
 /** cot of a diff ramp angle (deg), the ramp held to 5° at least */
@@ -1019,16 +1068,20 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
   const { B, C } = fitMagicFormula(model.falloff_level);
   const cam = data.camberData;
   const fla = model.friction_limit_angle && model.friction_limit_angle > 0 ? model.friction_limit_angle : DEFAULT_FRICTION_LIMIT_ANGLE_DEG;
+  const tanPeakAngle = Math.tan(fla * DEG2RAD);
+  const brush = model.curve === 'brush' ? createBrushTyre(model, tanPeakAngle, fz0) : null;
   const dyCurve = model.dyCurve ? new Lut(model.dyCurve) : null;
   return {
     data,
     thermal: new Lut(data.thermalData.thermalPerformanceCurve),
     camberLut: data.camberData.dcamberLut ? new Lut(data.camberData.dcamberLut) : null,
     pressureSpring: new Lut(data.pressureData.pressureSpringCurve),
-    tanPeakAngle: Math.tan(fla * DEG2RAD),
+    tanPeakAngle,
     pKy2: model.pKy2,
     peakForceY0: (dyCurve ? dyCurve.evaluate(fz0) : model.Dy0) * fz0,
     peakSlipRatio: model.slip_ratio_limit,
+    nominalPeakBrakeSlip: brush ? brushPeakBrakeSlipRatio(brush.tanPeak0, brush.longStiffnessMult) : model.slip_ratio_limit,
+    nominalPeakDriveSlip: brush ? brushPeakDriveSlipRatio(brush.tanPeak0, brush.longStiffnessMult) : model.slip_ratio_limit,
     B,
     C,
     useFalloff: model.use_slip_falloff,
@@ -1040,8 +1093,9 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     dxCurve: model.dxCurve ? new Lut(model.dxCurve) : null,
     brakeDxMod: model.brakeDxMod ?? 0,
     grain: tyreGrainThresholdsC(data.thermalData.optimalTempC),
-    brush: model.curve === 'brush' ? createBrushTyre(model, Math.tan(fla * DEG2RAD), fz0) : null,
+    brush,
     peakWindowC: gripCurvePeakWindowC(data.thermalData.thermalPerformanceCurve),
+    dryOverheatSensitivity: dryOverheatSensitivityForCompound(data),
     thermalSize: rear ? (compound.rear.width * compound.rear.radius) / (compound.front.width * compound.front.radius) : 1,
     wearCurve: data.wear ? new Lut(data.wear.curve.map(([km, pct]) => [km, pct / 100] as const)) : null,
     wearOutKm: data.wear ? data.wear.curve[data.wear.curve.length - 1][0] : 0,
@@ -1212,11 +1266,14 @@ const _brakeImpulse = new Float64Array(4);
 const _ex = new THREE.Vector3();
 const _ey = new THREE.Vector3();
 const _ez = new THREE.Vector3();
+const _treadX = new THREE.Vector3();
+const _treadZ = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
 /** Kingpin geometry handed to the rack-torque sum (geometric scrub and trail) */
 const _kpGeo = { kpiRad: 0, casterRad: 0, scrubRadiusM: 0, casterTrailM: 0 };
+const _flatSpot = createFlatSpotSample();
 const _p = new THREE.Vector3();
 const _plankHit = createGroundHit();
 const _plankXs = new Float64Array(4);
@@ -1236,6 +1293,8 @@ const _qi = new THREE.Quaternion();
 const _w2 = new THREE.Vector3();
 const _rxd = new THREE.Vector3();
 const _air = new THREE.Vector3();
+const _nFront = new THREE.Vector3();
+const _nRear = new THREE.Vector3();
 
 /**
  * The barrier outline's corners relative to the CG, in order round it (x, z pairs), and its edges
@@ -1404,6 +1463,8 @@ export class VehiclePhysics {
   public readonly plankWearMm: [number, number, number, number] = [0, 0, 0, 0];
   /** Steering compliance (rad of road-wheel angle per N of lateral force) */
   private readonly steerComplianceRadPerN: number;
+  /** Elastokinematic bushing compliance coefficients per axle [front, rear] */
+  private readonly axleCompliance: readonly [AxleComplianceCoefficients, AxleComplianceCoefficients];
   private readonly ffbMechanicalTrailM: number;
   /** Rack torque the wheel's full force stands for (chassis `ffbReferenceNm`) */
   private readonly ffbReferenceNm: number;
@@ -1467,6 +1528,8 @@ export class VehiclePhysics {
   private readonly ers2026: Ers2026Control | null;
   /** How much the engine sped up over the last step (rad/s), for the 2026 motor's torque */
   private ersOmegaStep = 0;
+  /** How much the engine sped up over the last substep (rad/s), for `EngineData.outputPowerCap` feedforward */
+  private powerCapOmegaStep = 0;
   /** The motor's share of a traction-control cut after `ERSData.mguDemandFilter` (0..1) */
   private mguShareFiltered = 1;
   public performanceMode: PerformanceModeName;
@@ -1484,6 +1547,8 @@ export class VehiclePhysics {
   public turbocharged: boolean;
   /** Disc / pad material of the brakes (`BrakesData.discMaterial`) */
   private readonly brakeCompound: BrakeCompoundKind;
+  /** First-order per-wheel hydraulic brake pressure lag and ABS valve time constants */
+  private readonly brakeHydraulics: BrakeHydraulicParams;
   /** The car's own pad friction against disc temperature (`BrakesData.padMuCurve`), else the material's */
   private readonly brakePadCurve: BrakePadMuCurve | undefined;
   /** Disc temperature at the start and every reset (°C, `BrakesData.discStartTempC`) */
@@ -1573,6 +1638,9 @@ export class VehiclePhysics {
   public readonly damageToeRad = new Float64Array(4);
   public damagePowerMult = 1;
   public trackEvolution: TrackEvolutionSample = { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+  /** Per-wheel track-evolution grip multiplier and marble density in wheel order [LF, RF, LR, RR] */
+  public readonly wheelEvoGrip: [number, number, number, number] = [1, 1, 1, 1];
+  public readonly wheelMarbleLevel: [number, number, number, number] = [0, 0, 0, 0];
   /** Water film under the car (mm), per-wheel water film [LF, RF, LR, RR] (mm), and how wet the road acts (0..1) */
   public waterMm = 0;
   public wheelWaterMm: [number, number, number, number] = [0, 0, 0, 0];
@@ -1749,6 +1817,10 @@ export class VehiclePhysics {
   private mapAeroFrontN = 0;
   private mapAeroRearN = 0;
   private mapAeroDragN = 0;
+  /** Convective flow-lag state for the wing-element aero path */
+  private readonly wingAeroLag: WingAeroLagState;
+  /** Aerodynamic side-force slope area and centre of pressure */
+  private readonly aeroSideParams: AeroSideForceParams;
   /** The wing elements carry their own drag heights (`WingData.dragY`): the drag acts where its parts put it */
   private readonly dragAtElements: boolean;
   private readonly prevVelocity = new THREE.Vector3();
@@ -1805,6 +1877,7 @@ export class VehiclePhysics {
     this.ffbMechanicalTrailM = ch.ffbMechanicalTrailM ?? DEFAULT_FFB_MECHANICAL_TRAIL_M;
     this.ffbReferenceNm = ch.ffbReferenceNm ?? FFB_REFERENCE_NM;
     this.brakeCompound = cfg.brakes.discMaterial ?? 'carbon-ceramic';
+    this.brakeHydraulics = resolveBrakeHydraulicParams(cfg.brakes);
     this.brakePadCurve = cfg.brakes.padMuCurve;
     this.brakeStartTempC = cfg.brakes.discStartTempC ?? 380;
     this.brakeRearDuctShare = cfg.brakes.rearDuctShare ?? 1;
@@ -1863,6 +1936,8 @@ export class VehiclePhysics {
       yawCd: spec.lutYaw_CD_mult ? new Lut(spec.lutYaw_CD_mult) : null,
     }));
     this.dragAtElements = cfg.aero.wings.some((w) => w.dragY !== undefined);
+    this.wingAeroLag = createWingAeroLagState(this.wings.length);
+    this.aeroSideParams = resolveAeroSideForceParams(cfg.aero, ch);
 
     const modes = cfg.performanceModes;
     this.luts = {
@@ -1920,11 +1995,14 @@ export class VehiclePhysics {
     this.frontSuspHardpoints = buildDoubleWishboneHardpoints(susp.front.hardpoints, true, susp.front.actuation, {
       ...kinOptions,
       rockerProgressivityPerM: susp.front.rockerProgressivityPerM,
+      isStrut: susp.front.type === 'SuspensionType_Strut',
     });
     this.rearSuspHardpoints = buildDoubleWishboneHardpoints(susp.rear.hardpoints, false, susp.rear.actuation, {
       ...kinOptions,
       rockerProgressivityPerM: susp.rear.rockerProgressivityPerM,
+      isStrut: susp.rear.type === 'SuspensionType_Strut',
     });
+    this.axleCompliance = [resolveAxleCompliance(susp.front, true), resolveAxleCompliance(susp.rear, false)];
 
     const a = this.cgToFrontM;
     const b = this.cgToRearM;
@@ -1977,12 +2055,19 @@ export class VehiclePhysics {
         steerRad: 0,
         toeRad: 0,
         complianceRad: 0,
+        camberComplianceRad: 0,
+        rearToeComplianceRad: 0,
         casterTrailM: this.ffbMechanicalTrailM,
         scrubRadiusM: isFront ? 0.014 : 0.01,
         slipRatio: 0,
         tanSlipAngle: 0,
         slipAngleRad: 0,
         peakSlipAngleRad: 0,
+        peakBrakeSlipRatio: 0.1,
+        peakDriveSlipRatio: 0.1,
+        nominalPeakBrakeSlip: 0.1,
+        nominalPeakDriveSlip: 0.1,
+        gripState: 1,
         corneringStiffness: 0,
         combinedSlip: 0,
         circleFraction: 0,
@@ -1994,8 +2079,10 @@ export class VehiclePhysics {
         vy: 0,
         slipVelX: 0,
         surfaceTempC: 70,
+        flashTempC: 0,
         coreTempC: 70,
         bandTempsC: [70, 70, 70],
+        bandFlashC: [0, 0, 0],
         bandCarcassTempsC: [70, 70, 70],
         bandCoreTempsC: [70, 70, 70],
         bandLoadShares: [1 / 3, 1 / 3, 1 / 3],
@@ -2005,6 +2092,7 @@ export class VehiclePhysics {
         circumferentialWear: new Float32Array(16),
         wear: 0,
         flatSpotSeverity: 0,
+        flatSpotRadiusDropM: 0,
         grainLevel: 0,
         blisterLevel: 0,
         dirtyLevel: 0,
@@ -2016,6 +2104,8 @@ export class VehiclePhysics {
         ),
         coldPressurePsi: 0,
         pressurePsi: 0,
+        brakePressure: 0,
+        brakeFrictionTorqueNm: 0,
         brakeTorqueNm: 0,
         driveTorqueNm: 0,
       };
@@ -2053,6 +2143,36 @@ export class VehiclePhysics {
     return this.ground;
   }
 
+  /**
+   * World x, z of wheel `i`'s two tread edges, where its contact patch samples them (`queryContactPatch`), into `out`
+   * as [leftX, leftZ, rightX, rightZ]: track limits judge a tyre by its whole tread, not by its centre.
+   */
+  public treadEdgesXZ(i: number, out: Float64Array): void {
+    const w = this.wheels[i];
+    const geo = w.isFront ? this.tyres[0].data.front : this.tyres[1].data.rear;
+    const half = TREAD_HALF_WIDTH_SHARE * geo.width;
+    _treadX.set(1, 0, 0).applyQuaternion(this.quaternion);
+    _treadZ.set(0, 0, 1).applyQuaternion(this.quaternion);
+    const c = Math.cos(w.steerRad);
+    const s = Math.sin(w.steerRad);
+    let fx = _treadZ.x * c + _treadX.x * s;
+    let fz = _treadZ.z * c + _treadX.z * s;
+    const fl = Math.sqrt(fx * fx + fz * fz);
+    if (fl < 1e-3) {
+      // On its side or nose-down: across the car's own width
+      fx = -_treadX.z;
+      fz = _treadX.x;
+    } else {
+      fx /= fl;
+      fz /= fl;
+    }
+    const p = w.hardpointWorld;
+    out[0] = p.x + fz * half;
+    out[1] = p.z - fx * half;
+    out[2] = p.x - fz * half;
+    out[3] = p.z + fx * half;
+  }
+
   public setWalls(walls: WallQuery | undefined): void {
     this.walls = walls;
   }
@@ -2074,10 +2194,47 @@ export class VehiclePhysics {
   }
 
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
+    const s = sample ?? DEFAULT_TRACK_EVOLUTION_SAMPLE;
     this.trackEvolution = sample ?? { ...DEFAULT_TRACK_EVOLUTION_SAMPLE };
+    const scalarGrip = Number.isFinite(s.gripMultiplier) ? s.gripMultiplier : 1;
+    const scalarMarble = Number.isFinite(s.marbleLevel) ? s.marbleLevel : 0;
+    const wg = s.wheelGripMultiplier;
+    const wm = s.wheelMarbleLevel;
+    // TrackEvolutionSample wheel arrays follow SimulatorWheel order [FR, FL, RR, RL]; ours are [LF, RF, LR, RR]
+    if (wg) {
+      this.wheelEvoGrip[0] = Number.isFinite(wg[1]) ? wg[1] : scalarGrip;
+      this.wheelEvoGrip[1] = Number.isFinite(wg[0]) ? wg[0] : scalarGrip;
+      this.wheelEvoGrip[2] = Number.isFinite(wg[3]) ? wg[3] : scalarGrip;
+      this.wheelEvoGrip[3] = Number.isFinite(wg[2]) ? wg[2] : scalarGrip;
+    } else {
+      this.wheelEvoGrip[0] = this.wheelEvoGrip[1] = this.wheelEvoGrip[2] = this.wheelEvoGrip[3] = scalarGrip;
+    }
+    if (wm) {
+      this.wheelMarbleLevel[0] = Number.isFinite(wm[1]) ? wm[1] : scalarMarble;
+      this.wheelMarbleLevel[1] = Number.isFinite(wm[0]) ? wm[0] : scalarMarble;
+      this.wheelMarbleLevel[2] = Number.isFinite(wm[3]) ? wm[3] : scalarMarble;
+      this.wheelMarbleLevel[3] = Number.isFinite(wm[2]) ? wm[2] : scalarMarble;
+    } else {
+      this.wheelMarbleLevel[0] = this.wheelMarbleLevel[1] = this.wheelMarbleLevel[2] = this.wheelMarbleLevel[3] = scalarMarble;
+    }
     // The sample's temperature is the track evolution base (the same 41 °C default) plus the local frictional heating
     const t = this.trackEvolution.trackTempC;
     this.trackTempC = Number.isFinite(t) ? t : this.baseTrackTempC;
+  }
+
+  /** Per-wheel water depth (mm) for wheel index `i` ([LF, RF, LR, RR]), falling back to car-wide `waterMm` when unset */
+  private wheelWaterDepthMm(i: number): number {
+    const w = this.wheelWaterMm;
+    return w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0 ? w[i] : this.waterMm;
+  }
+
+  /** Per-wheel surface wetness (0..1) for wheel index `i` ([LF, RF, LR, RR]) */
+  private wheelWetness(i: number): number {
+    const w = this.wheelWaterMm;
+    if (w[0] > 0 || w[1] > 0 || w[2] > 0 || w[3] > 0) {
+      return w[i] > 0 ? wetnessFromWater(w[i]) : 0;
+    }
+    return this.waterMm > 0 ? wetnessFromWater(this.waterMm) : this.wetness;
   }
 
   /**
@@ -2429,6 +2586,7 @@ export class VehiclePhysics {
     this.mapAeroFrontN = 0;
     this.mapAeroRearN = 0;
     this.mapAeroDragN = 0;
+    resetWingAeroLagState(this.wingAeroLag);
     this.wallPrevCg.copy(this.position);
     this.wallPrevQuat.copy(this.quaternion);
     // Tyres kept through a placement are only worth keeping while their state is a number
@@ -2442,21 +2600,26 @@ export class VehiclePhysics {
       const tyre = this.tyres[w.isFront ? 0 : 1];
       const R0 = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
       const fz0 = this.staticCornerLoad(w.isFront);
-      w.hubY = gy + R0 - fz0 / this.tyreVerticalRate(w);
+      const ny = Math.max(0.3, w.ground.ny);
+      w.hubY = gy + (R0 - fz0 / this.tyreVerticalRate(w)) / ny;
       w.hubVy = 0;
       w.contactY = gy;
       w.slipRatio = 0;
       w.tanSlipAngle = 0;
       w.omega = 0;
       w.complianceRad = 0;
+      w.camberComplianceRad = 0;
+      w.rearToeComplianceRad = 0;
       w.twistRad = 0;
       w.twistSteerRad = Number.NaN;
     }
     // Lift the body so the hardpoints sit at their static distance above the hubs
+    const resetUpY = Math.max(0.3, _ey.y);
     let dy = 0;
     for (const w of this.wheels) {
       _p.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
-      dy += w.hubY + w.staticHubDist * _ey.y - _p.y;
+      const strutScale = roadNormalStrutScale(true, w.ground, _ey, resetUpY);
+      dy += w.hubY + w.staticHubDist / strutScale - _p.y;
     }
     this.position.y += dy / 4;
 
@@ -2534,6 +2697,7 @@ export class VehiclePhysics {
       this.angularVelocity.set(0, 0, 0);
       for (const w of this.wheels) {
         w.omega = speedMs / Math.max(0.2, w.rollingRadius || 0.35);
+        w.hubVy = this.velocity.y;
         w.slipRatio = 0;
         w.tanSlipAngle = 0;
       }
@@ -2613,6 +2777,8 @@ export class VehiclePhysics {
       w.toeRad = 0;
       w.muX = 0;
       w.muY = 0;
+      w.brakePressure = 0;
+      w.brakeFrictionTorqueNm = 0;
       w.brakeTorqueNm = 0;
       w.driveTorqueNm = 0;
       if (!Number.isFinite(w.rotationRad)) w.rotationRad = 0;
@@ -2639,6 +2805,7 @@ export class VehiclePhysics {
     this.rollTorqueFront = 0;
     this.rollTorqueRear = 0;
     this.mgukTorque = 0;
+    this.powerCapOmegaStep = 0;
     this.lastIceDriveNm = 0;
     this.lastMotorDriveNm = 0;
     this.aeroFrontN = 0;
@@ -2660,8 +2827,10 @@ export class VehiclePhysics {
     return this.wheels.every(
       (w) =>
         fin(w.surfaceTempC) &&
+        fin(w.flashTempC) &&
         fin(w.coreTempC) &&
         w.bandTempsC.every(fin) &&
+        w.bandFlashC.every(fin) &&
         w.bandCarcassTempsC.every(fin) &&
         w.bandCoreTempsC.every(fin) &&
         w.circumferentialTempsC.every(fin) &&
@@ -2693,7 +2862,7 @@ export class VehiclePhysics {
     if (!Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z + w.x + w.y + w.z + q.x + q.y + q.z + q.w + this.engineOmega + this.chassisTwistRad)) return false;
     if (v.lengthSq() > BLOWN_UP_SPEED_MS * BLOWN_UP_SPEED_MS || w.lengthSq() > BLOWN_UP_SPIN_RADS * BLOWN_UP_SPIN_RADS) return false;
     for (const wh of this.wheels) {
-      if (!Number.isFinite(wh.omega + wh.hubY + wh.hubVy + wh.slipRatio + wh.tanSlipAngle + wh.complianceRad + wh.twistRad)) return false;
+      if (!Number.isFinite(wh.omega + wh.hubY + wh.hubVy + wh.slipRatio + wh.tanSlipAngle + wh.complianceRad + wh.camberComplianceRad + wh.rearToeComplianceRad + wh.twistRad)) return false;
     }
     return true;
   }
@@ -2797,8 +2966,10 @@ export class VehiclePhysics {
       const startC = this.tyreStartTempC(t);
       w.coldPressurePsi = defaultColdPressurePsi(t);
       w.surfaceTempC = startC;
+      w.flashTempC = 0;
       w.coreTempC = startC;
       w.bandTempsC = [startC, startC, startC];
+      w.bandFlashC = [0, 0, 0];
       w.bandCarcassTempsC = [startC, startC, startC];
       w.bandCoreTempsC = [startC, startC, startC];
       // A blanket warms the tyre, and its rim and air with it; a cold tyre's are the air's
@@ -2810,9 +2981,17 @@ export class VehiclePhysics {
       w.circumferentialWear.fill(0);
       w.wear = 0;
       w.flatSpotSeverity = 0;
+      w.flatSpotRadiusDropM = 0;
       w.grainLevel = 0;
       w.blisterLevel = 0;
       w.dirtyLevel = 0;
+      w.nominalPeakBrakeSlip = rt.nominalPeakBrakeSlip;
+      w.nominalPeakDriveSlip = rt.nominalPeakDriveSlip;
+      w.peakBrakeSlipRatio = rt.nominalPeakBrakeSlip;
+      w.peakDriveSlipRatio = rt.nominalPeakDriveSlip;
+      w.gripState = 1;
+      w.brakePressure = 0;
+      w.brakeFrictionTorqueNm = 0;
       resetBrakeDiscState(w.brakeDisc, discC, this.brakeCompound, this.brakePadCurve);
       w.pressurePsi = tyreGaugePressureOfGas(w.coldPressurePsi, p.coldRefC, w.gasTempC, rt.rimGas.carcassVolumeStretchPerPsi);
     }
@@ -3055,6 +3234,7 @@ export class VehiclePhysics {
       this.engineOmega *= gb.ratios[g - 1] / gb.ratios[this.gear - 1];
     }
     this.gear = g;
+    this.powerCapOmegaStep = 0;
     this.shiftTimer = down ? (gb.downshiftTimeS ?? gb.shiftTimeS) : gb.shiftTimeS;
     if (fromNeutralMoving && !this.stall.stalled) {
       this.engineOmega = Math.max(this.engineOmega, Math.min(this.roadRpm(g), gb.gears.redline_rpm) * RPM2RADS);
@@ -3508,8 +3688,9 @@ export class VehiclePhysics {
         g.height = planeY;
         w.contactY = planeY;
       }
-      w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) / upY;
-      w.compressionVel = (w.hubVy - w.hardpointVel.y) / upY;
+      const strutScale = roadNormalStrutScale(w.grounded, w.ground, _ey, upY);
+      w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) * strutScale;
+      w.compressionVel = (w.hubVy - w.hardpointVel.y) * strutScale;
     }
 
     // ---- 3D double-wishbone + steering tie-rod kinematics
@@ -3618,6 +3799,13 @@ export class VehiclePhysics {
       // A tyre whose data states its growth with spin runs on the grown radius: contact, rolling radius and all
       const R0 = geo.radius + (geo.radiusGrowthPerRadS ?? 0) * Math.min(Math.abs(w.omega), MAX_GROWTH_SPIN_RADS);
       const dR = geo.radiusGrowthPerRadS !== undefined ? 0 : tyreCentrifugalGrowthM(w.omega);
+      const flat =
+        w.flatSpotSeverity > FLAT_SPOT_ACTIVE_SEVERITY
+          ? evaluateFlatSpotGeometry(w.flatSpotSeverity, w.rotationRad, w.omega, w.circumferentialWear, R0, w.patchHalfLengthM, _flatSpot)
+          : null;
+      const flatDropM = flat ? flat.radiusDropM : 0;
+      w.flatSpotRadiusDropM = flatDropM;
+      const rEff = R0 - flatDropM;
       w.verticalRate = this.tyreVerticalRate(w);
 
       const kin = w.isFront
@@ -3635,15 +3823,16 @@ export class VehiclePhysics {
         // Road micro-texture under the patch (position-based, so the tyre and through it the rack feel the same bumps)
         const roadDz = roadTexture ? roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope) : 0;
         const roadVy = roadTexture ? _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z : 0;
-        delta = R0 - (w.hubY - g.height - roadDz) * g.ny;
-        const vRelN = w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz;
+        delta = rEff - (w.hubY - g.height - roadDz) * g.ny;
+        const vRelN =
+          w.hardpointVel.x * g.nx + (w.hubVy - roadVy) * g.ny + w.hardpointVel.z * g.nz + (flat ? flat.radiusDropRateMs : 0);
         if (delta > 0) fz = Math.max(0, w.verticalRate * delta - model.verticalDamping * vRelN);
       }
       w.fz = fz;
       stepKerbHit(w.kerbHit, fz, w.grounded, this.staticCornerLoad(w.isFront), h);
       w.deflection = Math.max(0, delta);
-      w.loadedRadius = R0 - w.deflection + dR * 0.25;
-      w.rollingRadius = Math.max(0.2, R0 - w.deflection / 3);
+      w.loadedRadius = rEff - w.deflection + dR * 0.25;
+      w.rollingRadius = Math.max(0.2, rEff - w.deflection / 3);
 
       // Wheel frame on the contact plane: the solved upright's road-wheel angle (rack, Ackermann, bump steer), the
       // setup's static toe and any damage toe
@@ -3655,6 +3844,11 @@ export class VehiclePhysics {
         const target = -this.steerComplianceRadPerN * w.fy;
         w.complianceRad += (target - w.complianceRad) * Math.min(1, h / STEER_COMPLIANCE_TAU_S);
         w.steerRad += w.complianceRad;
+      }
+      const axleComp = this.axleCompliance[w.isFront ? 0 : 1];
+      if (axleComp.active) {
+        stepWheelCompliance(w, axleComp, w.isLeft, w.fx, w.fy, h);
+        if (!w.isFront) w.steerRad += w.rearToeComplianceRad;
       }
       _n.set(g.nx, g.ny, g.nz);
       _fw.copy(_ez).multiplyScalar(Math.cos(w.steerRad)).addScaledVector(_ex, Math.sin(w.steerRad));
@@ -3670,17 +3864,17 @@ export class VehiclePhysics {
       w.vy = vy;
 
       // Camber relative to the road, leaning toward +left (rad): the setup's static camber plus the solved upright's
-      // camber (wishbone travel, and the caster / KPI camber of the steer angle), plus the body's lean
-      // (the axle structure's twist rolls its top toward −X, the right, as it lifts the left)
+      // camber (wishbone travel, and the caster / KPI camber of the steer angle), plus the body's lean and lateral
+      // bushing camber compliance (the axle structure's twist rolls its top toward −X, the right, as it lifts the left)
       const leanBody = Math.asin(clamp(_ey.dot(_lw), -1, 1)) - (twisting ? this.axleTwistRad(w.isFront) : 0);
-      w.camberLeftRad = (w.isLeft ? 1 : -1) * (axle.spec.staticCamber * DEG2RAD + kin.uprightCamberRad) + leanBody;
+      w.camberLeftRad = (w.isLeft ? 1 : -1) * (axle.spec.staticCamber * DEG2RAD + kin.uprightCamberRad) + leanBody + w.camberComplianceRad;
 
       // Relaxation-length carcass: slip ratio and tan(slip angle), implicit in |vx|
       const rim = w.omega * w.rollingRadius;
       const vsx = rim - vx;
       w.slipVelX = vsx;
-      const wWaterMm = this.wheelWaterMm[i] > 0 ? this.wheelWaterMm[i] : this.waterMm;
-      const wWetness = wWaterMm > 0 ? wetnessFromWater(wWaterMm) : this.wetness;
+      const wWaterMm = this.wheelWaterDepthMm(i);
+      const wWetness = this.wheelWetness(i);
       if (fz > 0) {
         let rx: number;
         let ry: number;
@@ -3717,21 +3911,31 @@ export class VehiclePhysics {
         // brush tyre's grip curve is drawn against the temperature of its tread as a whole: mostly the tread's bulk,
         // under a third the surface, so a flash of surface heat or a cool straight moves it little
         const sh = w.bandLoadShares;
+        const inward = w.isLeft ? -1 : 1;
         computeBandLoadShares(
           sh,
-          (w.isLeft ? -1 : 1) * w.camberLeftRad,
+          inward * w.camberLeftRad,
           w.pressurePsi,
           td.pressureData.optimalPsi,
           td.thermalData.pressureHeat?.crownGain ?? 0,
           tyreCentrifugalGrowthM(w.omega),
-          td.thermalData.stripCamberShift
+          td.thermalData.stripCamberShift,
+          (inward * w.fy) / Math.max(500, fz)
         );
         const k = tyre.brush ? GRIP_TEMP_SURFACE_SHARE : 1;
         const g0 = tyre.thermal.evaluate(w.bandCarcassTempsC[0] + k * (w.bandTempsC[0] - w.bandCarcassTempsC[0]));
         const g1 = tyre.thermal.evaluate(w.bandCarcassTempsC[1] + k * (w.bandTempsC[1] - w.bandCarcassTempsC[1]));
         const g2 = tyre.thermal.evaluate(w.bandCarcassTempsC[2] + k * (w.bandTempsC[2] - w.bandCarcassTempsC[2]));
         const thermalRaw = sh[0] * g0 + sh[1] * g1 + sh[2] * g2;
-        const thermal = realismThermalGrip(thermalRaw, this.realism);
+        const dryOverheatRaw = evaluateDryOverheatGrip(
+          w.bandTempsC,
+          w.bandFlashC,
+          w.bandCarcassTempsC,
+          sh,
+          tyre.peakWindowC[1],
+          tyre.dryOverheatSensitivity
+        );
+        const thermal = realismThermalGrip(thermalRaw * dryOverheatRaw, this.realism);
         const pressureGrip = tyrePressureGrip(td.pressureData, w.pressurePsi);
         w.thermalGrip = thermal;
         // Wear, graining, blistering, dirt and flat-spots, as the LC26's tyre model (ac-tyre computeTyreForces)
@@ -3758,7 +3962,7 @@ export class VehiclePhysics {
           pressureGrip *
           degradation *
           g.grip *
-          this.trackEvolution.gripMultiplier *
+          this.wheelEvoGrip[i] *
           wet *
           this.damageGrip[i];
 
@@ -3778,12 +3982,8 @@ export class VehiclePhysics {
         // carries: load piled on a shoulder (too much camber, the wrong pressure) costs grip; an even patch costs nothing
         const strip = stripLoadGrip(sh, g0, g1, g2, thermalRaw);
         const brakeMod = w.slipRatio < 0 ? 1 + tyre.brakeDxMod : 1;
-        // A brush tyre loses grip with its sliding speed
-        const speedGrip = tyre.brush ? brushSpeedGrip(tyre.brush, Math.hypot(vsx, vy)) : 1;
-        const muY = dY * base * camberGrip * speedGrip * strip;
-        const muX = dX * brakeMod * base * camberGripX * speedGrip * strip;
-        w.muY = muY;
-        w.muX = muX;
+        let muY = dY * base * camberGrip * strip;
+        let muX = dX * brakeMod * base * camberGripX * strip;
 
         let tanPeak: number;
         let s: number;
@@ -3799,9 +3999,13 @@ export class VehiclePhysics {
           const camberShift = Math.sin(w.camberLeftRad) * cam.camberGain * Math.min(1, absVx / CAMBER_THRUST_FULL_MS);
           const tanEff = Math.tan(Math.atan(w.tanSlipAngle) - camberShift);
           brushForces(bt, w.slipRatio, tanEff, tanPeak, _brush);
+          s = _brush.slipNorm;
+          // A brush tyre loses grip with its sliding speed (with extra post-peak sensitivity once fully sliding)
+          const speedGrip = brushSpeedGrip(bt, Math.hypot(vsx, vy), s);
+          muY *= speedGrip;
+          muX *= speedGrip;
           fx = muX * fz * _brush.fx;
           fy = -muY * fz * _brush.fy;
-          s = _brush.slipNorm;
           cfa = muY * fz * brushSlipStiffness(bt, tanPeak);
           cfk = muX * fz * brushSlipStiffness(bt, tanPeak / bt.longStiffnessMult);
         } else {
@@ -3825,7 +4029,17 @@ export class VehiclePhysics {
           w.corneringStiffness = (muY * fz * BC) / tanPeak;
         }
         if (tyre.brush) w.corneringStiffness = cfa;
+        w.muY = muY;
+        w.muX = muX;
+        w.gripState = base;
         w.peakSlipAngleRad = Math.atan(tanPeak);
+        if (tyre.brush) {
+          w.peakBrakeSlipRatio = brushPeakBrakeSlipRatio(tanPeak, tyre.brush.longStiffnessMult);
+          w.peakDriveSlipRatio = brushPeakDriveSlipRatio(tanPeak, tyre.brush.longStiffnessMult);
+        } else {
+          w.peakBrakeSlipRatio = tyre.peakSlipRatio;
+          w.peakDriveSlipRatio = tyre.peakSlipRatio;
+        }
         w.combinedSlip = s;
 
         // Low-speed contact damping (keeps a parked car from ringing on the carcass spring)
@@ -3857,12 +4071,10 @@ export class VehiclePhysics {
         w.patchHalfLengthM = contactHalfLengthM(R0, w.deflection);
         const trail0 = model.trailShare === undefined ? w.patchHalfLengthM / 3 : w.patchHalfLengthM * model.trailShare;
         w.mz = -fy * trail0 * wetTrailMult * Math.max(0, 1 - s);
-        const yCpShift = clamp(
-          -0.35 * geo.width * Math.sin(w.camberLeftRad) + (fy / Math.max(500, fz)) * 0.018,
-          -0.45 * geo.width,
-          0.45 * geo.width
-        );
-        w.mx = fz * yCpShift;
+        const sigmaY0 = tyre.brush
+          ? brushRelaxationLength(tyre.brush, fz, 0)
+          : model.relaxationLengthY * tyreCorneringStiffnessLoadFactor(tyre, fz);
+        w.mx = computeOverturningMomentNm(fz, fy, geo.width, inward, sh, cfa, sigmaY0);
 
         // Patch twist (parking torque): the wheel's yaw over the road (steering and the body's yaw) winds the rubber
         // held in the patch up against the tyre's twist stiffness; rolling lets it out, and past the spin friction
@@ -3916,13 +4128,15 @@ export class VehiclePhysics {
               )
             : 0;
         // Each wheel's moment about its kingpin reaches the rack through its own tie rod's leverage now (lock and bump
-        // change the steering arm's angle to the rod), against the straight-ahead ratio the steering ratio is quoted at
-        ffbMz +=
-          (tyreKingpinNm +
-            flatSpotThumpNm(w.flatSpotSeverity, w.rotationRad, w.omega, fz, w.circumferentialWear) +
-            w.gyroSteerNm +
-            kerbStrikeNm) *
-          kin.tieRodLeverageNorm;
+        // change the steering arm's angle to the rod), against the straight-ahead ratio the steering ratio is quoted at.
+        // Residual flat-spot thump uses the static corner load (constant over a revolution) so it adds zero-mean
+        // vibration alongside the physical Fz kingpin oscillation without rectifying into a DC pull.
+        const flatShakeNm =
+          w.flatSpotSeverity > FLAT_SPOT_ACTIVE_SEVERITY && w.grounded && fz > 0
+            ? FLAT_SPOT_SYNTHETIC_FFB_SHARE *
+              flatSpotThumpNm(w.flatSpotSeverity, w.rotationRad, w.omega, this.staticCornerLoad(w.isFront), w.circumferentialWear)
+            : 0;
+        ffbMz += (tyreKingpinNm + flatShakeNm + w.gyroSteerNm + kerbStrikeNm) * kin.tieRodLeverageNorm;
       }
 
       // Loose ground (gravel, grass) ploughs against the contact patch's motion, sliding or rolling, outside the
@@ -3942,21 +4156,22 @@ export class VehiclePhysics {
       // anti-dive / anti-lift), as a multibody suspension transmits it (AC's DWB, rFactor 2). The brake caliper sits on
       // the upright, so braking acts along the patch's path; a driveshaft's drive force acts along the hub's, its torque
       // going into the chassis (anti-squat, Milliken RCVD §17.4). The normal's horizontal part holds the car on slopes.
+      // Tangent tyre forces act at the contact patch; the road normal's horizontal part acts with the strut's vertical
+      // force at the hardpoint so banked turns and grades do not inject a spurious cgHeight·Fz·tan(θ) roll/pitch couple.
       _f.copy(_fw).multiplyScalar(fx + dragX).addScaledVector(_lw, fy + dragY);
-      _f.x += fz * g.nx;
-      _f.z += fz * g.nz;
       this.addForceAt(_f, _p);
       const mzBody = w.mz + w.mzTwist;
       if (mzBody !== 0) this.torque.addScaledVector(_n, mzBody);
+      if (w.mx !== 0) this.torque.addScaledVector(_fw, w.mx);
       if (twisting) {
-        const tz = this.rollMomentOf(_f, _p) + mzBody * _n.dot(_ez);
+        const tz = this.rollMomentOf(_f, _p) + mzBody * _n.dot(_ez) + w.mx * _fw.dot(_ez);
         if (w.isFront) this.rollTorqueFront += tz;
         else this.rollTorqueRear += tz;
       }
       // Contact force in the body frame, inboard (body +X is inboard on the right) and forward
       const inX = w.isLeft ? -1 : 1;
-      const fIn = inX * (_f.dot(_ex) + fz * g.ny * _ex.y);
-      const fFwd = _f.dot(_ez) + fz * g.ny * _ez.y;
+      const fIn = inX * (_f.dot(_ex) + fz * _n.dot(_ex));
+      const fFwd = _f.dot(_ez) + fz * _n.dot(_ez);
       const tDrive = Math.abs(w.driveTorqueNm);
       const fDrive = tDrive > 0 ? (tDrive / (tDrive + w.brakeTorqueNm)) * (fx + hydroDrag) * _fw.dot(_ez) : 0;
       // The unsprung mass's own inertia (with its weight) acts at the hub: its lateral / longitudinal part loads the
@@ -3974,7 +4189,7 @@ export class VehiclePhysics {
       const hubAcc = (fz * g.ny - link * _ey.y) / axle.unsprungMass - G;
       w.hubVy += hubAcc * h;
       w.hubY += w.hubVy * h;
-      _f.set(0, link * _ey.y, 0);
+      _f.set(fz * g.nx, link * _ey.y, fz * g.nz);
       this.addForceAt(_f, w.hardpointWorld);
       if (twisting) {
         const tz = this.rollMomentOf(_f, w.hardpointWorld);
@@ -3996,7 +4211,7 @@ export class VehiclePhysics {
 
     // ---- aero, then the plank if the floor reaches the road
     if (this.config.aero.rhMap) this.applyMapAero(h, this.config.aero.rhMap);
-    else this.applyAero();
+    else this.applyAero(h);
     this.applyPlankContact(h, firstOfStep);
 
     // ---- gravity and integration
@@ -4864,8 +5079,14 @@ export class VehiclePhysics {
     // The motor's torque before its share of the cut (a cut that leaves it nothing keeps the last step's)
     let tKUncut = motorShare > 0.05 ? Math.max(0, tK) / motorShare : this.lastMotorDriveNm;
     if (powerCap) {
-      const capW = powerCap.evaluate(rpm) * (this.luts.powerCapVsSpeed?.evaluate(speedKmh) ?? 1) * 1000;
-      const capNm = capW / (omegaE * gb.efficiency);
+      const speedShare = this.luts.powerCapVsSpeed?.evaluate(speedKmh) ?? 1;
+      // Predict end-of-tick engine speed when the crank accelerates rapidly (e.g. a wheelspin flare): on the rising
+      // side of the regulated curve `min` keeps the full cap untouched; on the steep falling flank past Nmax it trims
+      // crank torque proactively so the driveshaft torque sensors stay under the regulated limit over the 500 Hz tick
+      const dOmegaPos = Math.max(0, this.powerCapOmegaStep);
+      const rpmAhead = (omegaE + dOmegaPos * VehiclePhysics.SUBSTEPS) * RADS2RPM;
+      const capW = Math.min(powerCap.evaluate(rpm), powerCap.evaluate(rpmAhead)) * speedShare * 1000;
+      const capNm = capW / ((omegaE + dOmegaPos) * gb.efficiency);
       // On a hybrid run from its own dials the controller holds the battery about its target charge: above it the
       // engine gives way to the motor at the limit, as the class's energy rules have it; below it the motor gives way
       // there instead (deploying adds no power at the limit, so it would only empty the battery), and keeps filling
@@ -4903,10 +5124,14 @@ export class VehiclePhysics {
     const rearGiveNm = acct && this.gear > 0 ? (acct.brakeRearCorrectionNm ?? 0) * acRecovery * Math.abs(ratio) : 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i];
-      let demand = inp.brake * (inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1) * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
+      const wheelScale = inp.brakeWheelScale ? inp.brakeWheelScale[i] : 1;
+      const absModulating = wheelScale < 0.999 && inp.brake > 0.01;
+      w.brakePressure = stepWheelHydraulicPressure(w.brakePressure, inp.brake * wheelScale, absModulating, this.brakeHydraulics, h);
+      let demand = w.brakePressure * br.maxTorqueNm * (w.isFront ? bias : 1 - bias);
       if (rearGiveNm > 0 && !w.isFront) demand = Math.max(0, demand - rearGiveNm);
       // Pad μ(T) of the disc (1 in its window, a mild loss cold or faded)
       const friction = (i === dl || i === dr ? Math.max(0, demand - driveBrake) : demand) * w.brakeDisc.muFactor;
+      w.brakeFrictionTorqueNm = friction;
       brakingW += friction * Math.abs(w.omega);
       brakesNm += friction;
       const compound = this.tyres[w.isFront ? 0 : 1].data;
@@ -5308,6 +5533,7 @@ export class VehiclePhysics {
       this.ersEnergyJ = Math.min(ers.ERS_MAX_CHARGE, this.ersEnergyJ + eH);
       this.lapMguHHarvestJ += eH;
     }
+    if (this.luts.powerCap) this.powerCapOmegaStep = this.engineOmega - omegaAtStart;
     if (this.ers2026) {
       // Preserve pre-shift deployment across the brief 20 ms upshift torque cut so a cut starting right after a shift
       // steps down from the actual power rather than snapping to 0
@@ -5350,23 +5576,27 @@ export class VehiclePhysics {
     return out;
   }
 
-  /** Front wing, venturi floor and rear wing on the current ride heights, with wake and body-yaw sensitivity */
-  private applyAero(): void {
+  /** Aerodynamic side force and weathercock yaw moment at the side centre of pressure */
+  private applyAeroSideForce(air: THREE.Vector3): void {
+    const sideN = evaluateAeroSideForce(air, this.angularVelocity, _ex, _ey, _ez, this.airDensity, this.aeroSideParams, _f);
+    if (sideN === 0) return;
+    _p.set(0, this.aeroSideParams.posY, this.aeroSideParams.posZ).applyQuaternion(this.quaternion).add(this.position);
+    this.addForceAt(_f, _p);
+  }
+
+  /** Front wing, venturi floor and rear wing on the current ride heights, with wake, roll, yaw and convective lag */
+  private applyAero(h: number): void {
     const aero = this.config.aero;
     const W = this.wheels;
     const a = this.cgToFrontM;
     const b = this.cgToRearM;
     const L = this.wheelbaseM;
 
-    // Floor heights at the axles above the local ground
+    // Floor clearances at the axles perpendicular to the local road plane
     _p.set(0, this.floorOffsetY, a).applyQuaternion(this.quaternion).add(this.position);
-    const fy = _p.y;
+    this.rideFront = axleRoadClearance(_p, W[0], W[1], this.groundYUnder(W[0]), this.groundYUnder(W[1]), _nFront);
     _p.set(0, this.floorOffsetY, -b).applyQuaternion(this.quaternion).add(this.position);
-    const ry = _p.y;
-    const gF = 0.5 * (this.groundYUnder(W[0]) + this.groundYUnder(W[1]));
-    const gR = 0.5 * (this.groundYUnder(W[2]) + this.groundYUnder(W[3]));
-    this.rideFront = fy - gF;
-    this.rideRear = ry - gR;
+    this.rideRear = axleRoadClearance(_p, W[2], W[3], this.groundYUnder(W[2]), this.groundYUnder(W[3]), _nRear);
     const hMean = 0.5 * (this.rideFront + this.rideRear);
     const rakeDeg = Math.atan2(this.rideRear - this.rideFront, L) * RAD2DEG;
     const pitchDelta = rakeDeg - this.staticRakeDeg;
@@ -5375,6 +5605,9 @@ export class VehiclePhysics {
     const air = _air.copy(this.velocity).sub(this.windWorld);
     const vF = air.dot(_ez);
     const q = 0.5 * this.airDensity * vF * vF;
+    const speed = air.length();
+    const alpha = convectiveAeroLagAlpha(h, L, speed);
+    const floorRollMult = evaluateRollAeroFactor(roadRelativeRollRad(_ex, _nFront, _nRear));
     // Air slip angle in the body frame, as the map-aero path reads it
     const yawDeg = Math.abs(vF) > 1 ? Math.abs(Math.atan2(air.dot(_ex), Math.abs(vF))) * RAD2DEG : 0;
     this.aeroYawDeg = yawDeg;
@@ -5386,13 +5619,17 @@ export class VehiclePhysics {
     const bodyY = aero.dragCentreY ?? 0;
     let dragMoment = perElement ? drag * bodyY : 0;
 
+    const lag = this.wingAeroLag;
+    const blend = lag.initialized ? alpha : 1;
     const flaps = this.openFlaps;
-    for (const wing of this.wings) {
+    for (let i = 0; i < this.wings.length; i++) {
+      const wing = this.wings[i];
       const s = wing.spec;
-      const h = s.heightRef === 'front' ? this.rideFront : s.heightRef === 'rear' ? this.rideRear : hMean;
+      const rh = s.heightRef === 'front' ? this.rideFront : s.heightRef === 'rear' ? this.rideRear : hMean;
       const aoa = s.name === 'VENTURI_FLOOR' ? rakeDeg : s.angleDeg + pitchDelta;
-      let cl = wing.aoaCl.evaluate(aoa) * wing.ghCl.evaluate(h);
-      let cd = wing.aoaCd.evaluate(aoa) * wing.ghCd.evaluate(h);
+      let cl = wing.aoaCl.evaluate(aoa) * wing.ghCl.evaluate(rh);
+      let cd = wing.aoaCd.evaluate(aoa) * wing.ghCd.evaluate(rh);
+      if (s.name === 'VENTURI_FLOOR') cl *= floorRollMult;
       if (wing.yawCl) cl *= wing.yawCl.evaluate(yawDeg);
       if (wing.yawCd) cd *= wing.yawCd.evaluate(yawDeg);
       if (s.drs && !(flaps === 'rear' && s.name === 'FRONT_WING') && !(flaps === 'front' && s.name === 'REAR_WING')) {
@@ -5405,7 +5642,11 @@ export class VehiclePhysics {
           : s.name === 'REAR_WING'
             ? wake.rearDownforceMultiplier
             : 0.5 * (wake.frontDownforceMultiplier + wake.rearDownforceMultiplier);
-      const fd = q * cl * s.area * wakeClMult;
+      const clATarget = cl * s.area * wakeClMult;
+      const lagClA = lag.wingClA[i] + (clATarget - lag.wingClA[i]) * blend;
+      lag.wingClA[i] = lagClA;
+      const clA = wagnerAeroBlend(clATarget, lagClA);
+      const fd = q * clA;
       const dragArea = cd * s.area * wake.dragMultiplier;
       drag += dragArea;
       if (perElement) dragMoment += dragArea * (s.dragY ?? bodyY);
@@ -5416,10 +5657,15 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
     // Bodywork lift at the axles, with what the cooling openings add or spill
+    const bodyFrontTarget = aero.front_lift + _coolAero.clAFront;
+    const bodyRearTarget = aero.rear_lift + _coolAero.clARear;
+    lag.bodyFrontClA += (bodyFrontTarget - lag.bodyFrontClA) * blend;
+    lag.bodyRearClA += (bodyRearTarget - lag.bodyRearClA) * blend;
+    const bodyFrontClA = wagnerAeroBlend(bodyFrontTarget, lag.bodyFrontClA);
+    const bodyRearClA = wagnerAeroBlend(bodyRearTarget, lag.bodyRearClA);
     for (let axle = 0; axle < 2; axle++) {
-      const cl = axle === 0 ? aero.front_lift + _coolAero.clAFront : aero.rear_lift + _coolAero.clARear;
+      const fd = q * (axle === 0 ? bodyFrontClA : bodyRearClA);
       const z = axle === 0 ? a : -b;
-      const fd = q * cl;
       down += fd;
       if (axle === 0) front += fd;
       _f.copy(_ey).multiplyScalar(-fd);
@@ -5427,12 +5673,18 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
 
-    const speed = air.length();
-    const dragN = 0.5 * this.airDensity * speed * speed * drag;
+    const dragMomentTarget = perElement ? dragMoment : drag * bodyY;
+    lag.dragCdA += (drag - lag.dragCdA) * blend;
+    lag.dragMomentCdAY += (dragMomentTarget - lag.dragMomentCdAY) * blend;
+    lag.initialized = true;
+    const dragCdA = wagnerAeroBlend(drag, lag.dragCdA);
+    const dragMomentCdAY = wagnerAeroBlend(dragMomentTarget, lag.dragMomentCdAY);
+    const dragN = 0.5 * this.airDensity * speed * speed * dragCdA;
     if (speed > 1e-3) {
-      if (perElement && drag > 0) this.addDragAtCentre(air, dragN / speed, dragMoment / drag);
+      if (perElement && dragCdA > 1e-6) this.addDragAtCentre(air, dragN / speed, dragMomentCdAY / dragCdA);
       else this.addDragAtCentre(air, dragN / speed);
     }
+    this.applyAeroSideForce(air);
 
     this.aeroDownN = down;
     this.aeroFrontN = front;
@@ -5450,11 +5702,9 @@ export class VehiclePhysics {
     const b = this.cgToRearM;
     const L = this.wheelbaseM;
     _p.set(0, map.frontPickupY, a).applyQuaternion(this.quaternion).add(this.position);
-    const fy = _p.y;
+    this.rideFront = axleRoadClearance(_p, W[0], W[1], this.groundYUnder(W[0]), this.groundYUnder(W[1]), _nFront);
     _p.set(0, map.rearPickupY, -b).applyQuaternion(this.quaternion).add(this.position);
-    const ry = _p.y;
-    this.rideFront = fy - 0.5 * (this.groundYUnder(W[0]) + this.groundYUnder(W[1]));
-    this.rideRear = ry - 0.5 * (this.groundYUnder(W[2]) + this.groundYUnder(W[3]));
+    this.rideRear = axleRoadClearance(_p, W[2], W[3], this.groundYUnder(W[2]), this.groundYUnder(W[3]), _nRear);
     const rakeDeg = Math.atan2(this.rideRear - this.rideFront, L) * RAD2DEG;
     const pitchDelta = rakeDeg - this.staticRakeDeg;
     const wake = this.carWake();
@@ -5463,7 +5713,7 @@ export class VehiclePhysics {
     const air = _air.copy(this.velocity).sub(this.windWorld);
     const vF = air.dot(_ez);
     const q = 0.5 * this.airDensity * vF * vF;
-    const rollDeg = Math.asin(clamp(_ex.y, -1, 1)) * RAD2DEG;
+    const rollDeg = roadRelativeRollRad(_ex, _nFront, _nRear) * RAD2DEG;
     // Signed here (the map's yaw tables span ±, and its balance shift may be odd in yaw); the wing path above reads
     // the magnitude, its per-wing yaw tables being one-sided
     const yawDeg = Math.abs(vF) > 1 ? Math.atan2(air.dot(_ex), Math.abs(vF)) * RAD2DEG : 0;
@@ -5510,6 +5760,7 @@ export class VehiclePhysics {
       this.addForceAt(_f, _p);
     }
     if (speed > 1e-3) this.addDragAtCentre(air, this.mapAeroDragN / speed);
+    this.applyAeroSideForce(air);
     this.aeroDownN = this.mapAeroFrontN + this.mapAeroRearN;
     this.aeroFrontN = this.mapAeroFrontN;
     this.aeroDragN = this.mapAeroDragN;
@@ -5632,15 +5883,17 @@ export class VehiclePhysics {
   /** 6-node I/M/O + 16-sector tyre temperatures, wear, flat-spots, graining, blistering, dirt, and 2-node brake discs */
   private updateThermal(dt: number): void {
     const carSpeedMs = this.velocity.length();
-    for (const w of this.wheels) {
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
       const td = this.tyres[w.isFront ? 0 : 1].data;
       const th = td.thermalData;
       const v = Math.abs(w.vx);
-      // A rain tyre on a dry road squirms and runs hot; water on the road cools every tread
+      // A rain tyre on a dry road squirms and runs hot; water under this wheel cools its tread and rim
       const traits = td.wetTraits ?? SLICK_TRAITS;
-      const heatScale = wetHeatScale(traits, this.wetness);
-      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(this.wetness, v);
-      const extWetCool = wetExternalGasCoolingWK(this.wetness, v);
+      const wWetness = this.wheelWetness(i);
+      const heatScale = wetHeatScale(traits, wWetness);
+      const roadG = (th.roadConductance ?? ROAD_CONDUCTANCE) + wetRoadCoolingWK(wWetness, v);
+      const extWetCool = wetExternalGasCoolingWK(wWetness, v);
       const slipPower = (Math.abs(w.fx * w.slipVelX) + Math.abs(w.fy * w.vy)) * heatScale;
       // The sliding heat: what the tyre's force does against its slide, or (`slipHeatAtPeak`) the force it could give
       const slideHeatPower = th.slipHeatAtPeak
@@ -5725,6 +5978,7 @@ export class VehiclePhysics {
       // temperature, graining); its carcass temperature the bulk and the liner by their heat capacity, the bands
       // averaged (the rubber behind the carcass's vertical and cornering stiffness, and the working-window checks)
       w.surfaceTempC = shares[0] * w.bandTempsC[0] + shares[1] * w.bandTempsC[1] + shares[2] * w.bandTempsC[2];
+      w.flashTempC = stepBandFlashTemps(w.bandFlashC, shares, fricIn, w.combinedSlip, v, wWetness, size, dt);
       const linerMeanC = (w.bandCoreTempsC[0] + w.bandCoreTempsC[1] + w.bandCoreTempsC[2]) / 3;
       w.coreTempC =
         (subCap * (w.bandCarcassTempsC[0] + w.bandCarcassTempsC[1] + w.bandCarcassTempsC[2]) / 3 + coreCap * linerMeanC) /
@@ -5738,8 +5992,8 @@ export class VehiclePhysics {
         ? ((Math.hypot(w.slipVelX, w.vy) * dt * (td.wear?.loadScaled ? w.fz / (td.wear.loadRefN ?? wearRt.fz0) : 1)) / (1000 * wearRt.wearOutKm)) *
           (w.fz > 0 ? 1 : 0) *
           this.realism.tyreWearScale *
-          wetWearScale(traits, this.wetness)
-        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, this.wetness);
+          wetWearScale(traits, wWetness)
+        : (slipPower * 1.4e-8 + w.fz * v * 2.5e-10) * dt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
       w.wear = Math.min(1, w.wear + wearDelta);
       const numSec = w.circumferentialWear.length;
       const rimSpeed = Math.abs(w.omega * w.rollingRadius);
@@ -5801,11 +6055,12 @@ export class VehiclePhysics {
         }
       }
 
-      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.trackEvolution.marbleLevel);
+      w.dirtyLevel = advanceTreadDirt(w.dirtyLevel, w.ground.surface, v, dt, this.wheelMarbleLevel[i]);
 
       // Brake disc (2 nodes), then the rim it heats by radiation and through the barrel's air, then the gas the rim and
-      // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure
-      const frictionTorqueNm = this.lastInputs.brake > 0.01 ? Math.abs(w.brakeTorqueNm) : 0;
+      // the carcass liner heat (implicit: its heat capacity is small next to its conductances), then the pressure.
+      // Only the caliper's friction torque enters the disc (excluding tyre rolling resistance and mechanical handbrake).
+      const frictionTorqueNm = w.brakeFrictionTorqueNm;
       const sprayBoost = this.aeroWake.sprayIntensity ?? 0;
       stepBrakeDiscThermal(
         w.brakeDisc,
@@ -5816,7 +6071,7 @@ export class VehiclePhysics {
         dt,
         this.brakeCompound,
         this.brakeDuctShare * (w.isFront ? this.brakeDuctScale.front : this.brakeDuctScale.rear * this.brakeRearDuctShare),
-        Math.min(1, this.wetness + 0.5 * sprayBoost),
+        Math.min(1, wWetness + 0.5 * sprayBoost),
         this.brakePadCurve
       );
       {
@@ -5827,7 +6082,7 @@ export class VehiclePhysics {
           STEFAN_BOLTZMANN * rg.discToRimEmissivity * rg.rimBrakeOverlapAreaM2 * (tDiscK * tDiscK * tDiscK * tDiscK - tRimK * tRimK * tRimK * tRimK) +
           (rg.discToRimConvectionWK[0] + rg.discToRimConvectionWK[1] * carSpeedMs) * (disc.coreTempC - w.rimTempC);
         const rimAmbG =
-          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(this.wetness, v);
+          rg.rimToAmbientConvectionWK[0] + rg.rimToAmbientConvectionWK[1] * carSpeedMs + RIM_WET_SPRAY_SCALE * rimWetEnvironmentCoolingWK(wWetness, v);
         const rimGasG = rg.rimToGasConductanceWK;
         w.rimTempC += ((qDiscRim - rimAmbG * (w.rimTempC - this.ambientC) - rimGasG * (w.rimTempC - w.gasTempC)) / rg.rimHeatCapacityJK) * dt;
         const k = dt / rg.gasHeatCapacityJK;

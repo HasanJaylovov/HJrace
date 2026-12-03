@@ -253,6 +253,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0245,
     // [spec ARB FRONT]
     arb: 130_000,
+    camberComplianceDegPerKN: 0.025,
     hardpoints: [
       [0.6759, 0.0712, -0.022],
       [0.6764, 0.0675, -0.4856],
@@ -281,6 +282,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0657,
     // [spec ARB REAR]
     arb: 20_000,
+    camberComplianceDegPerKN: 0.025,
+    latToeComplianceDegPerKN: 0.015,
+    longToeComplianceDegPerKN: 0.01,
     hardpoints: [
       [0.6525, 0.0766, 0.4],
       [0.652, 0.0796, -0.105],
@@ -1150,6 +1154,8 @@ export const F12007_CONFIG = {
     wheelInertiaRear: 1.25,
     // 225° of rim lock each way on a 12:1 rack: 18.75° at the road wheels [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 225 / 12,
+    // All-spherical-joint carbon/titanium steering chain + hydraulic rack, matching the modern F1 tubs [est]
+    steerComplianceDegPerKN: 0.045,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 6.0° and meets the ground 19.9 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.0199,
@@ -1158,9 +1164,14 @@ export const F12007_CONFIG = {
     // percentile) and 17 % typically, against 51-66 % and 20-39 % for the LMDh and the LC25. At 400 Nm its torque
     // per g matches the LC25's (0.26 of full force). Force feedback only: the car drives the same [est, playtest Dec 2026]
     ffbReferenceNm: 400,
+    // FIA-regulated engine-driven hydraulic power steering on the 12:1 rack: stays unassisted below 21 Nm at the rim
+    // (252 Nm rack, above normal cornering loads so the 400 Nm FFB feel is preserved), easing parked and hairpin lock [est]
+    powerSteering: { steeringRatio: 12, deadbandNm: 21, rampNm: 6, maxRatio: 0.7 },
     // The Ferrari's plan at barrier height, measured from f1-2007-ferrari.glb (`scripts/cars/measure-car-plans.ts`), the
     // one outline for every team's body
     bodyPlan: [[0.00, 2.46], [0.67, 2.41], [0.90, 1.59], [0.85, -1.59], [0.47, -2.11], [0.00, -2.11]],
+    // Torsional stiffness between the axle structures: 2007-era carbon monocoque with stressed V8 and gearbox [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 45_000, torsionalDampingNmsPerDeg: 290, frontRollInertiaShare: 0.43 },
   },
   engine: ENGINE,
   ers: ERS,
@@ -1174,6 +1185,8 @@ export const F12007_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.1, coast: 0.4, preload: 15, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // Gun-drilled F1 steel/titanium rear driveshafts with tripod/CV joints [est]
+    halfshaft: { stiffnessNmPerRad: 12_500, dampingNmsPerRad: 30 },
   },
   // 4200 Nm at full pedal, 59 % front, the bias adjustable in 0.5 % steps, no handbrake [spec brakes.ini]. Carbon discs
   // [est: the data names no material]: the pads grip 77 % cold, fully at 600 °C and 87 % at 1000 (the same curve front

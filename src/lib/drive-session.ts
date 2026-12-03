@@ -10,7 +10,7 @@ import { TURN_METADATA, inDeadZone, planCheckFor, resolveLivery, type BuiltTrack
 import { AUTOPILOT_REF_BASE, LINE_CHECK_REF_BASE, QualifyingSession } from "@/lib/sim/qualifying";
 import { F1Physics2026, type ControlInputs } from "@/lib/f1-physics-2026";
 import { trackColliders } from "@/lib/sim/track-colliders";
-import { boardFlyingStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
+import { hotLapStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
 import { setCornerRigContext, setCornerRigRenderer, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
@@ -1024,8 +1024,8 @@ export class DriveSession {
   /** Outside a race: the run starts over on a flying lap, under the time trial's conditions when one is driven */
   readonly restartFlyingLap: () => void;
   /**
-   * A career drive's flying laps (its test day's) start at the car's own pace, not as the boards' laps were set on
-   * (`fairStart`, simulator-car.ts); qualifying's always do. Off: the player's own practice again
+   * A career drive's flying laps (its test day's) start at the car's own pace. Every flying lap now starts so
+   * (`hotLapStartPoint`, simulator-car.ts), so this changes nothing; kept for its callers
    */
   readonly setFairFlyingStart: (on: boolean) => void;
   /** The replay bar's play / pause (from the start again once at the end), seek, speed, frame step, and car focus */
@@ -3313,10 +3313,9 @@ export class DriveSession {
       modCar: carById(carIdNow).mod ? carIdNow : null,
     });
     this.lapRecorder = lapRecorder;
-    const finalCornerStartS = finalCornerZoneStartS(track.totalLengthM, TURN_METADATA, {
-      pointToPoint: Boolean(track.pointToPoint),
-      flyingStartS: track.pointToPoint ? undefined : boardFlyingStartPoint(track).s,
-    });
+    const finalCornerStartS = finalCornerZoneStartS(track.totalLengthM, TURN_METADATA, { pointToPoint: Boolean(track.pointToPoint) });
+    // An out-lap's run from the hot-lap start: off anywhere on it, the car would carry what it gained to the line
+    const hotLapStartS = track.pointToPoint ? Infinity : hotLapStartPoint(track).s;
 
     // Automatic quality (adaptive-quality.ts): steps down on top of the player's graphics while the frames stay slow on
     // track, never touching the saved settings or the simulation. The frame-rate cap (frame-pacer.ts) picks the
@@ -7318,7 +7317,7 @@ export class DriveSession {
             lapCount: t.lapCount,
             lapTimeMs: t.currentLapTimeMs,
             sector: t.currentSector,
-            finalCornerZone: !track.pointToPoint && physics.sMeters >= finalCornerStartS,
+            finalCornerZone: !track.pointToPoint && (physics.sMeters >= finalCornerStartS || (t.outLap && physics.sMeters >= hotLapStartS)),
             distM: t.trackDistanceM,
             lapLengthM: track.totalLengthM,
             stretchRefS,

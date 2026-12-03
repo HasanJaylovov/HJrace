@@ -293,7 +293,7 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   lc26: 11,
   lc25: 11,
   "f12026-car": 11,
-  "amg-gt3": 14.2,
+  "amg-gt3": 12.6,
   // [spec car.ini STEER_RATIO]
   "bmw-m6-gt3": 15,
   liana: 15,

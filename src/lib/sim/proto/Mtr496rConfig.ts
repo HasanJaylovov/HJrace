@@ -234,6 +234,7 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.0527,
     // [spec ARB FRONT]
     arb: 120_000,
+    camberComplianceDegPerKN: 0.035,
     hardpoints: [
       [0.4592, 0.08933, 0.1029],
       [0.4592, 0.08786, -0.3122],
@@ -261,6 +262,9 @@ const SUSPENSIONS: SuspensionsData = {
     rollCentreHeight: 0.1203,
     // [spec ARB REAR]
     arb: 20_000,
+    camberComplianceDegPerKN: 0.035,
+    latToeComplianceDegPerKN: 0.02,
+    longToeComplianceDegPerKN: 0.015,
     hardpoints: [
       [0.4614, 0.05858, 0.4],
       [0.5546, 0.06058, 0.06803],
@@ -525,9 +529,14 @@ const AERO: AeroData = {
   rear_target_height: REAR_TARGET_HEIGHT,
   // Floor plane level with the pickups' mean, 0.1755 m below the CG [derived]
   floorOffsetY: -(CG_HEIGHT - 0.5 * (FRONT_TARGET_HEIGHT + REAR_TARGET_HEIGHT)),
+  // Endurance prototype resin/jabroc skid block, 5 mm over its wear limit new, peer of the LC-LMDH's [est]
+  plankPhysics: { kLinearNm: 600_000, kExpNm: 400_000, betaPerM: 180, dampNsPerM: 15_000, frictionMu: 0.24, initialWearMarginMm: 5, wearMmPerMJ: 0.42 },
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
   airDensity: 1.225,
+  // Prototype dorsal fin + rear endplates provide rear-biased aerodynamic yaw stability [est]
+  sideForceSlopeArea: 3.2,
+  sideForcePosZ: -0.62,
 };
 
 /**
@@ -803,8 +812,13 @@ export const MTR_496R_CONFIG = {
     wheelInertiaRear: 1.8,
     // 240° lock each way on a 14:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 240 / 14,
+    // Carbon-tub prototype with all-spherical-joint tie-rods and hydraulic rack, matching the F1 tubs [est]
+    steerComplianceDegPerKN: 0.05,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 9.1° and meets the ground 45 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.045,
+    // Engine-driven hydraulic prototype assist on the 14:1 rack: unassisted below 24 Nm at the rim so normal cornering
+    // keeps its crisp weight, easing parked lock and heavy high-g/kerb peaks cleanly inside full scale [est]
+    powerSteering: { steeringRatio: 14, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from mtr-496r.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.40], [0.74, 2.35], [0.93, 2.18], [0.95, 0.16], [0.95, -2.05], [0.00, -2.20]],
     // Torsional stiffness between the axle structures: a carbon tub with the engine as a stressed member [est]
@@ -820,6 +834,8 @@ export const MTR_496R_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.3, coast: 0.55, preload: 60, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // Steel transaxle halfshafts with CV joints, prototype class (≈ 21 % critical damping at the wheel) [est]
+    halfshaft: { stiffnessNmPerRad: 12_500, dampingNmsPerRad: 65 },
   },
   // 5900 Nm at full pedal, 58 % front, bias adjustable in 0.5 % steps; the pads' grip peaks at 400 °C and is 80 % of it
   // cold, easing to 97 % at 900 °C and 82 % at 1200 (the same curve front and rear) [spec brakes.ini PERF_CURVE]

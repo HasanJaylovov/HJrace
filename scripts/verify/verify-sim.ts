@@ -246,12 +246,13 @@ async function runVerification() {
   simAi.resetToStartGrid(true);
   simAi.aiAutopilot = true;
   let aiOffTrackFrames = 0;
-  for (let i = 0; i < 900; i++) {
+  // From the hot-lap start before the last corners: through them, over the line and on through Turn 1-2
+  for (let i = 0; i < 60 * 60 && (simAi.telemetry.outLap || simAi.sMeters < 600); i++) {
     simAi.step(1 / 60, {});
     if (simAi.telemetry.offTrack) aiOffTrackFrames++;
   }
   assert(
-    aiOffTrackFrames === 0 && simAi.telemetry.speedKmh > 95 && simAi.sMeters > 550,
+    aiOffTrackFrames === 0 && !simAi.telemetry.outLap && simAi.telemetry.speedKmh > 95 && simAi.sMeters > 550,
     `AI keeps the car on track through Turn 1-2 (offTrackFrames=${aiOffTrackFrames}, s=${simAi.sMeters.toFixed(1)}m, speed=${simAi.telemetry.speedKmh.toFixed(1)} km/h, latOffset=${simAi.lateralOffsetM.toFixed(2)}m)`
   );
   const simLap = new F1Physics2026(track);
