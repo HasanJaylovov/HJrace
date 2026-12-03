@@ -3,6 +3,12 @@
  * (`sim-protocol.ts`) and advanced in whole 4 ms ticks, reporting its state after each advance. With an AI race on,
  * the race too: its field round the same car, the track environment every car shares, and the race's standing.
  *
+ * A steering wheel's car runs in lockstep with the page instead: each frame's controls come with the frame's own time,
+ * and the car is stepped by it at once, as the page would have stepped it: the same steps with the same controls, so
+ * the same car to the bit (a wheel's rim move is spread over the frame's steps, which a car stepped by the tick would
+ * not do alike). Only while the next frame is late does the car run on by the worker's clock (`coast`); the late frame
+ * then steps what is left of its time.
+ *
  * It knows nothing of threads or timers: `sim-worker.ts` feeds it messages and wall-clock time, and the headless
  * checks drive it directly (`scripts/verify/verify-sim-runtime.ts`). Nothing here may touch the page (window, storage, DOM).
  */
@@ -61,6 +67,16 @@ interface WorkerRace {
 const TELEMETRY_EVERY_STATES = 2;
 /** Handed-back pose arrays kept for packing into again; more are dropped */
 const POSE_POOL_MAX = 8;
+/**
+ * Lockstep: the car runs on by the worker's clock once the next frame is this late (the page's usual frame time, as
+ * a share of it, plus a margin): one frame dropped at 60 Hz is not yet late, a stall of a few frames is
+ */
+const COAST_AFTER_FRAMES = 1.5;
+const COAST_MARGIN_MS = 4;
+/** The page's usual frame time is followed with this time constant (s), within these bounds (s) */
+const FRAME_TIME_TAU_S = 0.5;
+const FRAME_TIME_MIN_S = 1 / 240;
+const FRAME_TIME_MAX_S = 1 / 15;
 
 const settable: ReadonlySet<string> = new Set(CAR_SETTABLE);
 const callable: ReadonlySet<string> = new Set(CAR_CALLABLE);
@@ -80,6 +96,16 @@ export class SimRuntime {
   private readonly state = blankCarState();
   private ffb: number[] = [];
   private race: WorkerRace | null = null;
+  /**
+   * Lockstep (a steering wheel's car): the wall time the last frame stepped the car to (ms), the page's usual frame
+   * time (s), and the time the car has run on by the worker's clock since that frame (s), which the next frame then
+   * does not step again
+   */
+  private lockstep = false;
+  private frameWallMs = 0;
+  private frameTimeS = 0;
+  private coastS = 0;
+  private coasting = false;
   /** A field built ahead (in the menus) for the next race, round the car it was built for */
   private spare: { field: AiOpponentField; env: TrackEnvironment; car: SimulatorCar; opponents: number } | null = null;
   /**
@@ -126,6 +152,8 @@ export class SimRuntime {
         this.inputs = {};
         this.driving = false;
         this.accumulatorS = 0;
+        this.coastS = 0;
+        this.coasting = false;
         this.emit({ type: "ready", car: command.car });
         return;
       }
@@ -148,6 +176,8 @@ export class SimRuntime {
           this.epoch = command.epoch;
           // The car stands where it was put: the page sees it there before the next tick
           this.accumulatorS = 0;
+          this.coastS = 0;
+          this.coasting = false;
           this.report(true);
         }
         return;
@@ -163,11 +193,18 @@ export class SimRuntime {
         this.pressed.neutral ||= i.neutral === true;
         this.pressed.toggleXMode ||= i.toggleXMode === true;
         this.driving = true;
+        if (command.frame) this.stepFrame(command.frame.dtS, command.frame.wallMs);
+        else if (this.lockstep) {
+          // Back to the worker's own clock (the wheel put away): from now on
+          this.lockstep = false;
+          this.coasting = false;
+          this.coastS = 0;
+          this.accumulatorS = 0;
+        }
         return;
       }
       case "hold":
-        this.driving = false;
-        this.accumulatorS = 0;
+        this.hold();
         return;
       case "perf":
         // Timed by the worker's entry (sim-worker.ts), which owns the clock
@@ -244,6 +281,8 @@ export class SimRuntime {
         this.race = { id: command.race, epoch: 0, opponents: command.opponents, roster, field, env, tick: 0, steps: 0, fresh: true, sentPhase: "", sentLights: -1, sentRolling: false, sentRollingCue: "", rosterSent: false, ownRaceControl };
         this.epoch = command.epoch;
         this.accumulatorS = 0;
+        this.coastS = 0;
+        this.coasting = false;
         this.reportRace(true);
         this.report(true);
         return;
@@ -282,6 +321,8 @@ export class SimRuntime {
           this.race.tick = 0;
           this.race.fresh = true;
           this.accumulatorS = 0;
+          this.coastS = 0;
+          this.coasting = false;
           this.reportRace(true);
           this.report(true);
         }
@@ -334,6 +375,89 @@ export class SimRuntime {
   hold(): void {
     this.driving = false;
     this.accumulatorS = 0;
+    this.coastS = 0;
+    this.coasting = false;
+  }
+
+  /** The car runs in lockstep with the page's frames (a steering wheel's) */
+  get inLockstep(): boolean {
+    return this.lockstep;
+  }
+
+  /**
+   * Lockstep: a frame's controls have come, `dtS` the time the page steps by (its own frame time), `wallMs` the
+   * time it is drawn for. The car is stepped by it at once, less what it ran on by the worker's clock since the last
+   * frame (while this one was late)
+   */
+  private stepFrame(dtS: number, wallMs: number): void {
+    if (!this.car || !(dtS >= 0)) return;
+    if (!this.lockstep) {
+      // From the worker's own clock: the frame steps from where the car is
+      this.lockstep = true;
+      this.accumulatorS = 0;
+      this.coastS = 0;
+      this.frameTimeS = 0;
+    }
+    const usual = Math.min(FRAME_TIME_MAX_S, Math.max(FRAME_TIME_MIN_S, dtS));
+    this.frameTimeS = this.frameTimeS > 0 ? this.frameTimeS + (usual - this.frameTimeS) * (1 - Math.exp(-usual / FRAME_TIME_TAU_S)) : usual;
+    const ahead = Math.min(this.coastS, dtS);
+    this.coastS -= ahead;
+    // A late frame's controls take over from there; a frame on time steps exactly its own time, as the page would have
+    this.coasting = false;
+    this.frameWallMs = wallMs;
+    const step = ahead > 0 ? dtS - ahead : dtS;
+    if (step > 0) this.stepBy(step, wallMs);
+  }
+
+  /**
+   * Lockstep, on the worker's clock (`nowWallMs`, the frame's clock): while the next frame is late, the car runs on in
+   * whole ticks with the last frame's controls, to the present, so the force feedback goes on. Returns the ticks run
+   */
+  coast(nowWallMs: number): number {
+    if (!this.car || !this.driving || !this.lockstep || this.frameTimeS <= 0) return 0;
+    const behindMs = nowWallMs - this.frameWallMs - this.coastS * 1000;
+    if (!this.coasting && behindMs <= this.frameTimeS * 1000 * COAST_AFTER_FRAMES + COAST_MARGIN_MS) return 0;
+    this.coasting = true;
+    const ticks = Math.min(Math.floor(behindMs / (SIM_TICK_S * 1000)), Math.round(MAX_CATCH_UP_RACE_S / SIM_TICK_S));
+    if (ticks <= 0) return 0;
+    const dtS = ticks * SIM_TICK_S;
+    this.coastS += dtS;
+    this.stepBy(dtS, this.frameWallMs + this.coastS * 1000);
+    return ticks;
+  }
+
+  /**
+   * Lockstep: one step of the whole simulation by `dtS`, in the order the page steps a frame: the road under every car,
+   * the player's car (held on the grid until the lights go out), then the field
+   */
+  private stepBy(dtS: number, wallMs: number): void {
+    const car = this.car!;
+    const race = this.race;
+    const p = this.pressed;
+    const held = this.inputs;
+    const inputs =
+      p.shiftUp || p.shiftDown || p.neutral || p.toggleXMode || held.shiftUp || held.shiftDown || held.neutral || held.toggleXMode
+        ? { ...held, shiftUp: p.shiftUp, shiftDown: p.shiftDown, neutral: p.neutral, toggleXMode: p.toggleXMode }
+        : held;
+    p.shiftUp = p.shiftDown = p.neutral = p.toggleXMode = false;
+    if (race) race.env.update(dtS, race.field.sims());
+    const frozen = race?.field.playerFrozen === true;
+    const onGrid = frozen && race!.field.manualStart && !race!.field.gridStanding;
+    if (race) car.gridHold = onGrid;
+    const stepped = !frozen || onGrid;
+    if (stepped) {
+      car.step(dtS, inputs);
+      const samples = car.telemetry.ffbSubframeSamples;
+      if (samples) for (const s of samples) this.ffb.push(s);
+    }
+    if (race) {
+      race.field.update(dtS);
+      race.steps++;
+      race.tick = 0;
+      race.fresh = true;
+      this.reportRace(false);
+    }
+    this.report(true, wallMs, car.renderLeadS ?? 0);
   }
 
   /**
@@ -342,7 +466,8 @@ export class SimRuntime {
    */
   advance(dtS: number): number {
     const car = this.car;
-    if (!car || !this.driving || !(dtS > 0)) return 0;
+    // (in lockstep the frames step the car, and `coast` the clock)
+    if (!car || !this.driving || this.lockstep || !(dtS > 0)) return 0;
     const race = this.race;
     this.accumulatorS = Math.min(this.accumulatorS + dtS, race ? MAX_CATCH_UP_RACE_S : MAX_CATCH_UP_S);
     let ticks = 0;
@@ -418,15 +543,16 @@ export class SimRuntime {
     this.emit(event);
   }
 
-  private report(withTelemetry: boolean): void {
+  /** `wallMs`, `leadS`: the time the state is of (0: the worker's clock stamps it), and how far it lags it (s) */
+  private report(withTelemetry: boolean, wallMs = 0, leadS = this.accumulatorS): void {
     const car = this.car;
     if (!car) return;
     const event: Extract<SimEvent, { type: "state" }> = {
       type: "state",
       car: this.carNumber,
       epoch: this.epoch,
-      wallMs: 0,
-      leadS: this.accumulatorS,
+      wallMs,
+      leadS,
       state: captureCarState(car, this.state),
       ffb: this.ffb,
     };

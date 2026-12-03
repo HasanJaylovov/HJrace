@@ -158,6 +158,8 @@ export interface RemoteCarLink {
   post(command: SimCommand): void;
   /** Sends the track root's colliders to the worker, once per root */
   sendColliders(root: THREE.Object3D): void;
+  /** The car runs in lockstep with the frames (a steering wheel's): each frame's controls carry its time (`sim-runtime.ts`) */
+  lockstep?(): boolean;
 }
 
 export interface RemoteCar {
@@ -173,6 +175,8 @@ export interface RemoteCar {
   setRemote(on: boolean): void;
   /** Once per frame, after the frame's step (if any): stops the worker's clock when the game stopped driving */
   endFrame(): void;
+  /** The worker drove the car in the frame just ended (its controls went to the worker) */
+  readonly droveLastFrame: boolean;
   /** The worker's events about this car */
   receive(event: SimEvent): void;
   /** The worker failed: the page drives the car from here on */
@@ -245,7 +249,7 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
       return twin.step(dtSeconds, inputs);
     }
     stepped = true;
-    link.post({ type: "inputs", inputs });
+    link.post(link.lockstep?.() ? { type: "inputs", inputs, frame: { dtS: dtSeconds, wallMs: wallNowMs() } } : { type: "inputs", inputs });
     // The steering torque of the ticks since the last frame, for the force feedback to play
     view.telemetry.ffbSubframeSamples = pendingFfb;
     pendingFfb = [];
@@ -365,6 +369,9 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     },
     get failed() {
       return failed;
+    },
+    get droveLastFrame() {
+      return remote && wasStepping;
     },
     placeTwin(place) {
       place(twin);

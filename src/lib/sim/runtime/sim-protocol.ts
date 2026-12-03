@@ -162,8 +162,12 @@ export type SimCommand =
   /** `epoch` is set on a call that places the car: states sent from then on carry it */
   | { type: "call"; name: CarCallable; args: unknown[]; epoch?: number }
   | { type: "steeringAssist"; settings: SteeringAssistSettings }
-  /** This frame's controls; the car is driven with them until the next arrive. `epoch` as for `call` */
-  | { type: "inputs"; inputs: Partial<ControlInputs> }
+  /**
+   * This frame's controls; the car is driven with them until the next arrive. With `frame` (a steering wheel's car:
+   * lockstep), the worker steps the car by the frame's own time at once, as the page would have stepped it (`dtS`, the
+   * frame drawn for `wallMs`), and runs on by its own clock only while the next frame is late
+   */
+  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number } }
   /** Stop the clock (pause, a menu, the replay) until the next `inputs` */
   | { type: "hold" }
   /** `?perf=1`: time the simulation's work and send a `perf` event about once a second (or stop) */
