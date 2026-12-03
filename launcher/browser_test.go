@@ -37,16 +37,40 @@ func TestBrowserCandidates(t *testing.T) {
 	}
 }
 
+// appWindow is what every start of the game's window begins with
+var appWindow = []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/p", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
+
+// fullRate is what keeps the game at full rate behind other windows, on every system
+var fullRate = []string{"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"}
+
 func TestChromiumArgs(t *testing.T) {
-	got := chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", false)
-	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/cfg/LibreCorsa/browser", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate"}
-	if !slices.Equal(got, want) {
-		t.Errorf("chromiumArgs = %v", got)
+	cases := map[string][]string{
+		// Chrome picks the GPU itself on these two: all of it on a laptop's faster one
+		"windows": slices.Concat(appWindow, fullRate, []string{"--force_high_performance_gpu"}),
+		"darwin":  slices.Concat(appWindow, fullRate, []string{"--force_high_performance_gpu"}),
+		"linux":   slices.Concat(appWindow, fullRate),
 	}
-	// --fullscreen: the same window, full screen
-	got = chromiumArgs("http://127.0.0.1:47826/play", "/cfg/LibreCorsa/browser", true)
-	if !slices.Equal(got, append(want, "--start-fullscreen")) {
-		t.Errorf("chromiumArgs full screen = %v", got)
+	for goos, want := range cases {
+		got := chromiumArgs(goos, "http://127.0.0.1:47826/play", "/p", false)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: chromiumArgs = %v\nwant %v", goos, got, want)
+		}
+		// --fullscreen: the same window, full screen
+		got = chromiumArgs(goos, "http://127.0.0.1:47826/play", "/p", true)
+		if !slices.Equal(got, slices.Concat(want, []string{"--start-fullscreen"})) {
+			t.Errorf("%s: chromiumArgs full screen = %v", goos, got)
+		}
+	}
+}
+
+func TestFullRateArgsNeverUncap(t *testing.T) {
+	// Tearing and a GPU flat out are never a default
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		for _, a := range chromiumArgs(goos, "u", "/p", true) {
+			if strings.Contains(a, "vsync") || strings.Contains(a, "frame-rate") {
+				t.Errorf("%s: %s by default", goos, a)
+			}
+		}
 	}
 }
 
@@ -59,8 +83,8 @@ func TestWebGPUArgs(t *testing.T) {
 			t.Errorf("%s: webgpuArgs = %v, want none (WebGPU is on there already)", goos, got)
 		}
 	}
-	got := chromiumArgs("http://127.0.0.1:47826/play", "/p", false, webgpuArgs("linux", true)...)
-	want := []string{"--app=http://127.0.0.1:47826/play", "--user-data-dir=/p", "--no-first-run", "--no-default-browser-check", "--enable-unsafe-webgpu", "--enable-features=Vulkan"}
+	got := chromiumArgs("linux", "http://127.0.0.1:47826/play", "/p", false, webgpuArgs("linux", true)...)
+	want := slices.Concat(appWindow, fullRate, []string{"--enable-unsafe-webgpu", "--enable-features=Vulkan"})
 	if !slices.Equal(got, want) {
 		t.Errorf("linux on: chromiumArgs = %v", got)
 	}

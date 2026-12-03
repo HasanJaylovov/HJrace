@@ -201,6 +201,25 @@ the default browser and says that controllers need one of those; the game still 
 The window opens with `--disable-features=Translate`: the game is in the player's language already, and Chrome's offer
 to translate it would also change names and numbers that mustn't change.
 
+It also opens at full rate whatever else is on screen (`fullRateArgs` in `browser.go`). Chromium slows a page it takes
+for a background one, and a window another one covers counts: with a wheel's own tool on top of the game, or the game
+on one screen while the player looks at another, the frames (and the force feedback with them) would stop, and the
+simulation's worker would run at a low priority.
+
+| Switch | What it does |
+| ------ | ------------ |
+| `--disable-background-timer-throttling` | The page's timers keep their rate when it is out of view |
+| `--disable-renderer-backgrounding` | The game's process (the page, the simulation's worker) keeps its priority when its window isn't shown |
+| `--disable-backgrounding-occluded-windows` | A covered window still counts as shown, so it keeps drawing (a minimised one stops) |
+| `--force_high_performance_gpu` | Windows and macOS: all of Chrome's drawing on a laptop's faster GPU. The game asks for it already, but Chrome only gives it the game's 3D and composites the window on the GPU that saves power, handing every frame across. One GPU (most desktops, Apple silicon): no change |
+
+Each is Chromium's own (`content/`, `gpu/`), which Edge and Brave build unchanged. They take hold when the browser
+starts: a game window that opens in the profile's browser already running keeps the switches that one started with.
+
+Raising the browser's process priority on Windows wouldn't help: Chrome sets the priority of each of its processes
+itself (`base/process/process_win.cc`; its audio threads time-critical), and a process started above normal doesn't
+pass that on to the ones it starts, where the game runs and draws.
+
 ## Settings and the driver key
 
 The game in the app is served from `127.0.0.1`, another origin than librecorsa.org, so it can't read what the website
