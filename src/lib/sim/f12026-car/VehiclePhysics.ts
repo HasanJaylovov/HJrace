@@ -1638,7 +1638,11 @@ export class VehiclePhysics {
   public ersBrakeAheadAt: ((s: number) => number) | null = null;
   /** Lap progress from `locateProgress` (NaN without it) */
   public trackProgress = Number.NaN;
+  /** The wake of the cars around and the aero damage together (car-damage.ts `withDamage`) */
   public aeroWake: AeroWakeState = { ...DEFAULT_AERO_WAKE };
+  /** The wake's own drag multiplier (the tow, 1 in clean air) and the damage's, apart (`setAeroWakeState`) */
+  private wakeTowDragMult = 1;
+  private damageDragMult = 1;
   /** Damage (car-damage.ts), per wheel LF, RF, LR, RR: grip multiplier and extra toe (rad, + in); engine torque multiplier */
   public readonly damageGrip = new Float64Array([1, 1, 1, 1]);
   public readonly damageToeRad = new Float64Array(4);
@@ -2195,8 +2199,27 @@ export class VehiclePhysics {
     this.setTyreBlanketState();
   }
 
-  public setAeroWakeState(wake: AeroWakeState | null): void {
+  /**
+   * `wake`: the wake of the cars around with the aero damage folded in (car-damage.ts `withDamage`); `towDragMult` the
+   * wake's own drag multiplier and `damageDragMult` the damage's, which this car's tow and damage factors scale apart
+   * (`carWake`)
+   */
+  public setAeroWakeState(wake: AeroWakeState | null, towDragMult = wake?.dragMultiplier ?? 1, damageDragMult = 1): void {
     this.aeroWake = wake ?? { ...DEFAULT_AERO_WAKE };
+    this.wakeTowDragMult = Number.isFinite(towDragMult) ? towDragMult : 1;
+    this.damageDragMult = Number.isFinite(damageDragMult) ? damageDragMult : 1;
+  }
+
+  /** The drag multiplier the tow gives this car (its `AeroData.towDragMult`), the damage aside (1 in clean air) */
+  public get towDragMultiplier(): number {
+    const tow = this.wakeTowDragMult;
+    return tow === 1 ? 1 : 1 - (this.config.aero.towDragMult ?? 1) * (1 - tow);
+  }
+
+  /** The deceleration the tow takes away right now (m/s²): the drag it saves, from the drag on the car in it */
+  public get towBrakeLossMs2(): number {
+    const m = this.towDragMultiplier;
+    return m < 1 && m > 0.05 ? (this.aeroDragN * (1 - m)) / m / this.totalMassKg : 0;
   }
 
   public setTrackEvolutionSample(sample: TrackEvolutionSample | null): void {
@@ -5556,14 +5579,24 @@ export class VehiclePhysics {
     }
   }
 
-  /** The wake's multipliers as this car feels them (`AeroData.wakeSensitivity`), into a scratch state */
+  /**
+   * The wake's multipliers as this car feels them, into a scratch state: the tow's drag saving by `AeroData.towDragMult`
+   * and the damage's drag by `wakeSensitivity.damageDragMult`, apart; the downforce losses (the wake's and the
+   * damage's together) by `wakeSensitivity`. In clean air (every solo lap) exactly the multipliers the car always ran on
+   */
   private carWake(): AeroWakeState {
     const wake = this.aeroWake;
     const ws = this.config.aero.wakeSensitivity;
-    if (!ws) return wake;
-    _carWake.dragMultiplier = 1 - ws.dragWakeMult * (1 - wake.dragMultiplier);
-    _carWake.frontDownforceMultiplier = 1 - ws.frontLiftWakeMult * (1 - wake.frontDownforceMultiplier);
-    _carWake.rearDownforceMultiplier = 1 - ws.diffuserDraftLiftMult * (1 - wake.rearDownforceMultiplier);
+    const tow = this.wakeTowDragMult;
+    if (tow === 1) {
+      if (!ws) return wake;
+      _carWake.dragMultiplier = 1 - ws.damageDragMult * (1 - wake.dragMultiplier);
+    } else {
+      const damage = this.damageDragMult;
+      _carWake.dragMultiplier = this.towDragMultiplier * (ws ? 1 - ws.damageDragMult * (1 - damage) : damage);
+    }
+    _carWake.frontDownforceMultiplier = ws ? 1 - ws.frontLiftWakeMult * (1 - wake.frontDownforceMultiplier) : wake.frontDownforceMultiplier;
+    _carWake.rearDownforceMultiplier = ws ? 1 - ws.diffuserDraftLiftMult * (1 - wake.rearDownforceMultiplier) : wake.rearDownforceMultiplier;
     return _carWake;
   }
 

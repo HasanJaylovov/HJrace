@@ -185,6 +185,8 @@ export interface Side {
   frame: MultiplayerRaceFrame | null;
   /** The other cars as this side drew them last frame */
   peers: InterpolatedPeerState[];
+  /** The other players' cars as this side's road takes their wake (drive-session's `remoteWake`, one per client) */
+  remoteWake: WakeEmitterCar[];
   /** This side's car touched a remote car (frames), by the other car's id */
   hits: Map<string, number>;
   /** Results as last received or made */
@@ -204,7 +206,6 @@ export class RoomRaceHarness {
   readonly roomAi = new RoomAiHost();
   readonly roomAiQualifying = new RoomAiQualifying();
   start: RaceStartInfo | null = null;
-  private readonly remoteWake: WakeEmitterCar[] = [];
   /** Page time the room AI took per frame (ms), racing frames only */
   readonly aiMs: number[] = [];
   /** Page time the host's own car took per frame (ms) */
@@ -233,6 +234,7 @@ export class RoomRaceHarness {
       race: null,
       frame: null,
       peers: [],
+      remoteWake: [],
       hits: new Map(),
       result: null,
       calls: [],
@@ -363,8 +365,8 @@ export class RoomRaceHarness {
     // (drive-session: the car waits in the pause menu, the road and the AI cars go on)
     const driving = !(s === this.host && this.hostPaused);
     const dtS = s === this.host && this.hostDtS !== null ? this.hostDtS : FRAME_S;
-    if (driving) s.env.update(FRAME_S, roomAi ? [s.car, ...roomAi.sims()] : [s.car], this.remoteWake);
-    else if (roomAi) s.env.update(FRAME_S, roomAi.sims(), this.remoteWake);
+    if (driving) s.env.update(FRAME_S, roomAi ? [s.car, ...roomAi.sims()] : [s.car], s.remoteWake);
+    else if (roomAi) s.env.update(FRAME_S, roomAi.sims(), s.remoteWake);
     if (driving && (!race || racing)) s.car.step(FRAME_S, {});
     if (s === this.host && racing) this.hostCarMs.push(performance.now() - t0);
     if (race && frame && racing) race.lapClock.update(s.car.sMeters, frame.raceTimeS, race.start.laps, race.flagOut);
@@ -372,7 +374,7 @@ export class RoomRaceHarness {
     const interpolated = mp.update(this.nowMs, packetOf(s.car, s, this.opts.vehicle, this.opts.trackId, race, !driving));
     const same = interpolated.filter((p) => !p.bot || (race !== null && p.race?.id === race.start.id));
     placePeersWhereDrawn(same, this.track.projectWorldToTrack, this.track.totalLengthM);
-    peerWakeEmitters(this.track, same, this.remoteWake);
+    peerWakeEmitters(this.track, same, s.remoteWake);
     if (roomAi && race && frame) {
       const t1 = performance.now();
       same.push(...this.roomAi.frame({ dtS, hostMs: mp.hostNowMs(this.nowMs), frame, race, players: [...same], hostPaused: !driving, hostSafetyGhost: !driving }, this.nowMs, mp));

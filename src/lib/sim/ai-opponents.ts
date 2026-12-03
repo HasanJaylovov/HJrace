@@ -146,6 +146,17 @@ export { AI_DRIVERS, AI_RESERVE_DRIVERS, aiDriversFor, aiRaceCodes, type AiDrive
 const PLAYER_CODE = 'YOU';
 const PLAYER_COLOR = '#E10600';
 /**
+ * Cars on a drive plan that defend within `planDefendReachM` of their line all the way to the corner, besides those that
+ * track plans their own way. With the tow their attackers come up to them at the end of every long straight, and a GT3
+ * covering the inside 4-6 m off its line held there to the braking zone, swept back across through the corner, apexed
+ * early and ran off the exit (Istanbul T9: 6 of 9 offs, the same cars lap after lap; none in 16 races without the tow).
+ * 16 races each at Spielberg and Istanbul Park, with the tow: GT3 offs 77 -> 38 (42 before the tow), LC26 offs 164 -> 20
+ * and AI-v-AI contacts 87 -> 23. Other planned cars were not measured with it, so they keep the old rule.
+ */
+const PLAN_DEFEND_IDS = new Set(['amg-gt3', 'lc26']);
+const defendsOnPlanLine = (vehicleId: string): boolean => tracksOwnPlanChecks(vehicleId) || PLAN_DEFEND_IDS.has(vehicleId);
+
+/**
  * Car footprint the racecraft keeps its spacing by (m): length, width. Contact itself uses each car's own box
  * (`SimulatorCar.contactBox`)
  */
@@ -436,14 +447,17 @@ const MISTAKE_APEX_SCALE = 1.06;
 /**
  * The speed a car may carry toward the car ahead in its path at a nose-to-tail gap (m): the speed that car will have
  * once our brakes bite (~0.2 s on at its own deceleration), plus what we can take out braking a little harder than it,
- * with 2.5 m to spare. Without the lead for its braking, the car behind in a braking zone was always a step late
+ * with 2.5 m to spare. Without the lead for its braking, the car behind in a braking zone was always a step late.
+ * `towLossMs2`: the braking our car has lost in that car's tow (`SimulatorCar.towBrakeLossMs2`), off both: in the wake
+ * it has that much less drag to stop on, and counting on clean air's it ran into the gearbox ahead under braking
  */
 function followCapMs(
   ahead: SimulatorCar,
   gapM: number,
   rc: RacecraftParams = DEFAULT_RACECRAFT,
   classDecelMs2 = 32,
-  dryDecelMs2 = classDecelMs2
+  dryDecelMs2 = classDecelMs2,
+  towLossMs2 = 0
 ): number {
   const decelAhead = Math.max(0, -(ahead.telemetry.longitudinalG ?? 0) * 9.81);
   const vAhead = Math.max(0, ahead.vxMs);
@@ -454,12 +468,13 @@ function followCapMs(
   const close = Math.max(0, Math.min(1, (rc.followFadeM - gapM) / Math.max(5, rc.followFadeM - 5)));
   const brakeThresh = 5 * wetGripRatio;
   const margin = 2.5 + 2.5 * wetFactor + (decelAhead > brakeThresh ? (0.12 + 0.12 * wetFactor) * vAhead * close : 0);
-  const relAccel = rc.followRelAccel * wetGripRatio;
+  const tow = Math.max(0, towLossMs2);
+  const relAccel = Math.max(0.5, rc.followRelAccel * wetGripRatio - tow);
   const lead = Math.max(0, vAhead - (0.2 + 0.15 * wetFactor) * decelAhead * close) + Math.sqrt(2 * relAccel * Math.max(0, gapM - margin));
   if (rc.followStop <= 0 || decelAhead <= brakeThresh) return lead;
   // Both on the class's brakes: our stopping distance (with its margin) within the gap plus the other car's
   // (TUM calc_vel_profile_follow.py, LGPL-3.0; Speed Dreams usr driver.cpp, Daniel Schellhammer, GPL-2.0+)
-  const room = 2 * classDecelMs2 * Math.max(0, gapM - margin);
+  const room = 2 * Math.max(1, classDecelMs2 - tow) * Math.max(0, gapM - margin);
   // High-downforce open-wheelers keep the full 30 % stopping margin for close wheel-to-wheel braking duels; closed-wheel
   // GT3/road cars ease slightly to 25 % in the dry (and use measured braking decel instead of 16 m/s²) so midfield
   // packs don't accordion brake-check 100 m early while still leaving room in tight pack corners
@@ -1253,6 +1268,8 @@ export class AiOpponentField implements AiRace {
   /** Braking deceleration used for followCapMs (uses measured GT3/road braking so packs don't brake-check 100 m early) */
   private followStopDecelMs2 = 32;
   private dryFollowStopDecelMs2 = 32;
+  /** The braking the tow takes from the car being planned (`towBrakeLossMs2`): followCapMs takes it off its brakes */
+  private followTowLossMs2 = 0;
   /** The room to the player's car the car being planned keeps (`playerMarginM`, more for some, `planPlayerMarginM`) */
   private playerMarginNowM = DEFAULT_RACECRAFT.playerMarginM;
   /** Grid of the next race */
@@ -2582,6 +2599,7 @@ export class AiOpponentField implements AiRace {
       this.followDecelMs2 = this.classDecelMs2 * wetScale;
       this.dryFollowStopDecelMs2 = this.dryFollowCapDecelMs2(me);
       this.followStopDecelMs2 = this.dryFollowStopDecelMs2 * wetScale;
+      this.followTowLossMs2 = me.towBrakeLossMs2?.() ?? 0;
       const effDecel = this.followDecelMs2;
       this.playerMarginNowM = this.rc.playerMarginM + (me.aiPlan && tracksOwnPlanChecks(me.vehicleId ?? '') ? this.rc.planPlayerMarginM : 0);
       const craft = car.craft;
@@ -2605,7 +2623,7 @@ export class AiOpponentField implements AiRace {
             targetLat = clamp(other.sim.lateralOffsetM + away * (this.rc.alongsideSpacingM + extraLat), -half, half);
           }
           if (ds > 0 && ds < 80 && Math.abs(dLat) < CAR_WID_M + 0.35 + extraLat) {
-            formationCap = Math.min(formationCap, followCapMs(other.sim, ds - CAR_LEN_M - (other.isPlayer || other.remote ? this.rc.playerMarginM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+            formationCap = Math.min(formationCap, followCapMs(other.sim, ds - CAR_LEN_M - (other.isPlayer || other.remote ? this.rc.playerMarginM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
           }
           // Never jump a rolling car that started ahead in grid order before the green flag drops
           if (other.gridSlot < car.gridSlot && !other.retired && other.sim.vxMs > 5 && ds > -15 && ds < 35) {
@@ -2771,7 +2789,7 @@ export class AiOpponentField implements AiRace {
         // passing and clear of the car's body width, tighten the path band so followCap doesn't abort a clean overtake
         const inPathLat = craft.passTargetId === other.id ? CAR_WID_M + 0.15 : CAR_WID_M + 0.35;
         if (ds > 0 && ds < 80 && Math.abs(dLat) < inPathLat + extraLat) {
-          speedCap = Math.min(speedCap, followCapMs(other.sim, ds - CAR_LEN_M - (wary || this.humanDriven(other) ? this.playerMarginNowM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+          speedCap = Math.min(speedCap, followCapMs(other.sim, ds - CAR_LEN_M - (wary || this.humanDriven(other) ? this.playerMarginNowM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
         }
       }
 
@@ -2928,7 +2946,7 @@ export class AiOpponentField implements AiRace {
             targetLat = sb.targetLatM;
             switchbackPaceMult = sb.paceMult;
             if (sb.phase === 'wide') {
-              speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+              speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
             } else {
               const insideClear = Math.abs(sb.targetLatM - aLat) >= passSpacing;
               if (insideClear) {
@@ -2936,7 +2954,7 @@ export class AiOpponentField implements AiRace {
                 craft.passSide = craft.switchbackInsideSign;
                 biasRate = Math.max(biasRate, PULL_OUT_RATE_MS * wetBiasScale);
               } else {
-                speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+                speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
               }
             }
           } else {
@@ -3042,7 +3060,7 @@ export class AiOpponentField implements AiRace {
           }
           // ... and never closer than it could stop behind the other car if that braked now: held beside it, the corner's
           // room took the car back across onto its line while the other braked for the turn-in
-          speedCap = Math.min(speedCap, Math.max(0, o.sim.vxMs - 1), followCapMs(o.sim, behindBy, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+          speedCap = Math.min(speedCap, Math.max(0, o.sim.vxMs - 1), followCapMs(o.sim, behindBy, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
         }
       }
 
@@ -3143,7 +3161,7 @@ export class AiOpponentField implements AiRace {
         }
         targetLat = clamp(craft.defendTargetLatM, -half, half);
         // (`planDefendReachM`: against the line here, all the way in, as the line swings across for the turn-in)
-        if (this.rc.planDefendReachM > 0 && !onStartLane && me.aiPlan && tracksOwnPlanChecks(me.vehicleId ?? '')) {
+        if (this.rc.planDefendReachM > 0 && !onStartLane && me.aiPlan && defendsOnPlanLine(me.vehicleId ?? '')) {
           targetLat = clamp(targetLat, line - this.rc.planDefendReachM, line + this.rc.planDefendReachM);
         }
         biasRate = Math.max(biasRate, 3.2 * wetBiasScale);
@@ -3294,7 +3312,7 @@ export class AiOpponentField implements AiRace {
         const aheadOff = ahead.sim.lateralOffsetM - aiLineOffsetM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
         if (Math.abs(biasTarget - aheadOff) < Math.min(CAR_WID_M + 0.35, passSpacing - 0.1)) {
           passBlocked = true;
-          speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
+          speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
         }
       }
       // Pressure-driven visible mistakes (lockup / missed apex / exit snap): never on opening lap, under yellow,
@@ -3391,8 +3409,16 @@ export class AiOpponentField implements AiRace {
       // (the physics lose the downforce; this is the driver's margin for it: a car on a drive plan runs at its real limit
       // and spun in the wake at a smaller one). A planned car gives it away only where a corner sets its speed: on the
       // straights it scaled the whole plan, and the car in the tow ran 2 % under its own top speed and never got by
-      const dirtyAirShare = me.aiPlan ? this.rc.dirtyAirMargin * cornerLimitedShare(me.aiPlan, me.sMeters, me.vxMs, lookM) : 0.05;
-      const dirtyAirPenalty = 1 - dirtyAirShare * Math.max(0, 1 - wakeFrontMult);
+      const cornerShare = me.aiPlan ? cornerLimitedShare(me.aiPlan, me.sMeters, me.vxMs, lookM) : 0;
+      const dirtyAirShare = me.aiPlan ? this.rc.dirtyAirMargin * cornerShare : 0.05;
+      // In a tow the car has less drag to stop on (`followTowLossMs2`): a planned car brakes for it where a corner sets its
+      // speed, a braking zone's speed going with √ of the deceleration (its plan's is clean air's). Braking on clean air's
+      // from the tow's speed, GT3s ran off at the end of the long straights (Istanbul T9: 0 offs in 16 races → 19)
+      const towBrake =
+        cornerShare > 0 && this.followTowLossMs2 > 0
+          ? 1 - cornerShare * (1 - Math.sqrt(Math.max(0.5, 1 - this.followTowLossMs2 / Math.max(10, this.followStopDecelMs2))))
+          : 1;
+      const dirtyAirPenalty = (1 - dirtyAirShare * Math.max(0, 1 - wakeFrontMult)) * towBrake;
       // Rain: the pace the tyres' grip on this much water allows (already computed above)
       // Yellow flag / VSC: lift through the zone (VSC holds the whole field at ~65 % reference pace)
       const vscPace = vscActive ? VSC_PACE_SHARE : 1;

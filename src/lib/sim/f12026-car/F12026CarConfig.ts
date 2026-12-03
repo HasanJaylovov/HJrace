@@ -1019,10 +1019,15 @@ export interface AeroData {
    */
   cooling?: AeroCoolingCouplingData;
   /**
-   * How hard this car's aero feels another car's wake (`AeroWakeCarSensitivity`), as multipliers on the wake's drag
-   * saving and downforce losses. Absent: 1 on each
+   * How hard this car's aero feels another car's wake (`AeroWakeCarSensitivity`), as multipliers on the wake's
+   * downforce losses and the damage's drag. Absent: 1 on each
    */
   wakeSensitivity?: AeroWakeCarSensitivity;
+  /**
+   * On the drag a tow saves this car (aero-wake.ts `TOW_DRAG_CUT`, an open-wheeler's): ≈ 1.15 for a closed body, which
+   * loses more of its drag in another car's wake. Absent: 1
+   */
+  towDragMult?: number;
   /** DRS flap travel time (s) */
   drsTransitionS: number;
   /** DRS closes when the throttle falls below this (a lift), as well as on the brake */
@@ -1065,10 +1070,13 @@ export interface AeroCoolingCouplingData {
   radiatorClAPerStep: number;
 }
 
-/** Multipliers on the wake's effects on this car (1 = the wake model as it stands) */
+/** Multipliers on the wake's effects on this car (1 = the wake model as it stands); the tow's is `towDragMult` */
 export interface AeroWakeCarSensitivity {
-  /** On the drag the wake saves */
-  dragWakeMult: number;
+  /**
+   * On the drag the aero damage adds (car-damage.ts). It once scaled the tow's drag saving too, and keeps the value it
+   * had then, so a damaged car's laps (practice damage in a time trial) stay as they were
+   */
+  damageDragMult: number;
   /** On the front's downforce loss */
   frontLiftWakeMult: number;
   /** On the rear's (underbody and diffuser) downforce loss: a ground-effect car loses more in dirty air */

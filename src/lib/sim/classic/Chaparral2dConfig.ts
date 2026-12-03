@@ -514,6 +514,8 @@ function aero(wings: WingData[], r: ReturnType<typeof ride>, plank: { y: number;
     plank,
     drsTransitionS: 0.25,
     drsCloseThrottle: 0.5,
+    // A closed body loses more of its drag in a tow than an open-wheeler (aero-wake.ts `TOW_DRAG_CUT`)
+    towDragMult: 1.15,
     airDensity: 1.225,
   };
 }

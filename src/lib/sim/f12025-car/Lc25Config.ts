@@ -719,7 +719,7 @@ const AERO: AeroData = {
     radiatorClAPerStep: -0.012,
   },
   wakeSensitivity: {
-    dragWakeMult: 1.0,
+    damageDragMult: 1.0,
     frontLiftWakeMult: 1.15,
     diffuserDraftLiftMult: 1.25,
   },

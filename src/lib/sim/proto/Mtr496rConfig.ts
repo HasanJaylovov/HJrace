@@ -533,6 +533,8 @@ const AERO: AeroData = {
   plankPhysics: { kLinearNm: 600_000, kExpNm: 400_000, betaPerM: 180, dampNsPerM: 15_000, frictionMu: 0.24, initialWearMarginMm: 5, wearMmPerMJ: 0.42 },
   drsTransitionS: 0.25,
   drsCloseThrottle: 0.5,
+  // A closed body loses more of its drag in a tow than an open-wheeler (aero-wake.ts `TOW_DRAG_CUT`)
+  towDragMult: 1.15,
   airDensity: 1.225,
   // Prototype dorsal fin + rear endplates provide rear-biased aerodynamic yaw stability [est]
   sideForceSlopeArea: 3.2,
