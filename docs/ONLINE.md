@@ -146,7 +146,7 @@ Invalid laps display **Invalid: track limits** or **Invalid: wall contact** on t
 ### Physics and circuit version updates
 
 - Whenever a physics update meaningfully alters lap times, the physics version increments and fresh boards open. New uploads are only accepted on the current version.
-- Historical boards remain browsable via the version picker on every board (for example, **Physics V2 (New)** alongside **Physics V1**).
+- Historical boards remain browsable via the version picker on every board (for example, **Physics V3 (New)** alongside **Physics V2** and **Physics V1**).
 - Submitting a lap from a stale tab left open across an update returns `"This lap is from an older version of the physics or the circuit. Reload the game to drive on the new one"`.
 - Changes to a specific circuit (kerbs, walls, track limits, or surface grip) can reset that circuit's boards independently without bumping the global physics version; its previous board remains accessible in the picker.
 - Ghosts, personal bests, and weekly challenge entries follow the same versioning rules.
