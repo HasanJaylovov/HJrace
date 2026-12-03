@@ -1870,6 +1870,11 @@ export class F12026CarSim implements SimulatorCar {
     return this.collider ? autopilotEdges(this.track, this.collider) : null;
   }
 
+  /** For the AI's own stops: the most worn tread band, as a share of the wear its compound's grip cliff starts at */
+  public tyreWearToCliff(): number {
+    return this.vehicle.tyreWearToCliff();
+  }
+
   /**
    * For the AI's drive plans: the share of their grip the tyres' own state leaves them at the limit of a corner, the
    * weaker axle's (1 at best). Each tyre's temperature grip on its compound's curve, as the physics last found it, times

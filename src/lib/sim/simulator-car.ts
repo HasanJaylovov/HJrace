@@ -152,6 +152,11 @@ export interface SimulatorCar {
    * the limit, the weaker axle's (1 at best): what the field's drive plans take on a wet road besides the water
    */
   aiTyreGrip?(): number;
+  /**
+   * The most worn tread band of the four tyres, as a share of the wear at which its compound's grip cliff starts (1:
+   * there): what an AI car calls its own stop for worn tyres by. Absent: the most worn tyre's `tireWearPct` over 70
+   */
+  tyreWearToCliff?(): number;
   /** Traffic lateral offset bias from the racing line (m) */
   aiLineBiasM?: number;
   /** Traffic speed cap (m/s) */

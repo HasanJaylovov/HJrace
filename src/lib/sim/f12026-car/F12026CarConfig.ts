@@ -1561,10 +1561,10 @@ export function blanketTempC(t: TyresCompoundData): number {
 
 /**
  * An F1 slick's grip (% of new) against the share of its tread worn away, read per tread band: a slow loss through most
- * of the tread's life (≈ 4 % by the 70 % an AI's own stop is called at), then the cliff as the band wears through to
- * the base rubber, its last 5 % costing a fifth of its grip [est]. A band at the cliff takes its tyre down by its share
- * of the load, so the cambered inner band leads. This is the wear part of a stint's degradation only: a tyre run over
- * its window loses grip on top of it (temperature, blistering, heat history)
+ * of the tread's life (≈ 4 % by 70 %, ≈ 6 % by 90 %, where the cliff starts and an AI car stops for tyres), then the
+ * cliff as the band wears through to the base rubber, its last 5 % costing a fifth of its grip [est]. A band at the
+ * cliff takes its tyre down by its share of the load, so the cambered inner band leads. This is the wear part of a
+ * stint's degradation only: a tyre run over its window loses grip on top of it (temperature, blistering, heat history)
  */
 export const F1_SLICK_WEAR_SHAPE: ReadonlyArray<readonly [number, number]> = [
   [0, 100],
