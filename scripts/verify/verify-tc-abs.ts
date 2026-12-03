@@ -160,8 +160,9 @@ function launch(id: VehicleModelId) {
  * High-speed trace summed cut (`hiSum`) refreshed on Physics V3 (07902aca5: V3 aero, tyre forces, contact-patch load
  * shift, thermal/track, suspension compliance, fleet parity, and rank-9 live-peak TC via `computeTcDynamicPeak` in
  * 09efa3869; again on 37fbc3fdc for the step-independent airborne slip decay, on ab8bdc474 for the springs'
- * preload from the sprung mass, and for the tyres' rolling heat, band wear, heat history and F1 slick tread lives),
- * and 0–100 launch times (`t100`, recorded on bbf3d84c, checked within 3 %).
+ * preload from the sprung mass, for the tyres' rolling heat, band wear, heat history and F1 slick tread lives, and
+ * for the R32, R33 and M6 turbo lags read at 333 Hz), and 0–100 launch times (`t100`, recorded on bbf3d84c, checked
+ * within 3 %).
  * `hiSum` is NaN on the road cars (whose TC changed at every speed, `ROAD_TC`), on the Chaparrals and the 934 (which
  * spin under 40 km/h in the sweeps), and on the LC26 at its semi-pro TC 5/6 (where V3 rank-4 lateral contact-patch
  * load shift flattens its −2.6° front while rolling its −1.0° rear onto the outer shoulder, tipping the 1st-gear
