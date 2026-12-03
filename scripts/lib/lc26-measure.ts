@@ -76,15 +76,18 @@ export function measureLc26(make: () => SimulatorCar, opts: { engineOnly?: boole
   }
 
   // Braking: from 300 km/h, the pedal held where the most-slipping wheel sits at 7 % (a driver's threshold braking:
-  // the pedal follows the slip smoothly, it does not jump off and on)
+  // 3-step / 12.5 ms slip-rate lead compensates the 12 ms BBW hydraulic lag so the synthetic pedal stays damped)
   sim = fresh(make, 300 / 3.6);
   for (let t = 0; t < 0.5; t += H) sim.step(H, { throttle: 0.6 });
   const s0 = sim.sMeters;
   let pedal = 1;
   let peak = 0;
+  let prevSlip = 0;
   for (let t = 0; t < 8 && sim.vxMs * 3.6 > 100; t += H) {
     const slip = Math.max(...sim.telemetry.wheelSlipRatios.map((r) => Math.abs(r)));
-    pedal = THREE.MathUtils.clamp(pedal + THREE.MathUtils.clamp((0.07 - slip) * 0.6, -0.02, 0.01), 0.2, 1);
+    const slipLead = slip + (slip - prevSlip) * 3;
+    prevSlip = slip;
+    pedal = THREE.MathUtils.clamp(pedal + THREE.MathUtils.clamp((0.07 - slipLead) * 0.6, -0.02, 0.01), 0.2, 1);
     sim.step(H, { brake: pedal });
     peak = Math.max(peak, -sim.telemetry.longitudinalG);
   }

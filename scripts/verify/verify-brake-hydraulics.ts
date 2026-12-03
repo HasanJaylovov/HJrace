@@ -240,6 +240,34 @@ console.log('\n== 3. Active brush tyre longitudinal peak slip & low-grip scaling
     `wet targets: ${wetTargets.map((v) => fmt(v, 3)).join(' < ')}`
   );
 
+  // Conservative road-car table target far below live wet peak (Liana 8 % on 19 % nom / 14.25 % wet peak) stays
+  // monotonic and avoids over-choking while still protecting against aquaplaning
+  const lianaLevels = [0.05, 0.08, 0.11, 0.14, 0.16];
+  const lianaWetTargets = lianaLevels.map((tbl) =>
+    computeAbsWheelTarget({
+      peakBrakeSlip: 0.1425,
+      nominalPeakBrakeSlip: 0.19,
+      gripState: 0.56,
+      rearLatGuard: 1,
+      mapShare: null,
+      tableTarget: tbl,
+    })
+  );
+  const lianaAqua = computeAbsWheelTarget({
+    peakBrakeSlip: 0.04,
+    nominalPeakBrakeSlip: 0.19,
+    gripState: 0.2,
+    rearLatGuard: 1,
+    mapShare: null,
+    tableTarget: 0.08,
+  });
+  const lianaMono = lianaWetTargets.every((v, idx) => idx === 0 || v > lianaWetTargets[idx - 1]);
+  check(
+    'Road-car table ABS avoids over-choking in wet while tightening under aquaplaning',
+    lianaMono && lianaWetTargets[1] > 0.06 && lianaWetTargets[1] < 0.08 && lianaAqua < 0.03,
+    `Liana wet 8%=${fmt(lianaWetTargets[1], 4)}, aqua=${fmt(lianaAqua, 4)}, ladder=${lianaWetTargets.map((v) => fmt(v, 3)).join('<')}`
+  );
+
   // TC dynamic peak tightens on split-mu wet wheel
   const tcDry: TcDynamicPeakOut = { targetScale: 1, peakDriveSlip: 0.1, peakSlipAngleRad: 0.1 };
   const tcWet: TcDynamicPeakOut = { targetScale: 1, peakDriveSlip: 0.1, peakSlipAngleRad: 0.1 };
@@ -284,7 +312,14 @@ console.log('\n== 4. 3-phase ABS modulator (DUMP / HOLD / BUILD)');
   // Rapid spin-up recovery: BUILD
   stepAbsChannelValve({ ...base, currentCut: 0.55, slipLock: 0.095, wheelAccelRadS2: 10 }, out);
   const built = out.phase === ABS_VALVE_BUILD && out.cut > 0.55;
-  check('ABS valve enters DUMP on excess slip, HOLD in crest band, BUILD on spin-up recovery', dumped && held && built, `dump=${dumped} hold=${held} build=${built}`);
+  // Smoothly decelerating wheel below the crest deadband (zero excess decel): must exit HOLD into BUILD
+  stepAbsChannelValve({ ...base, currentCut: 0.5, slipLock: 0.045, wheelAccelRadS2: -18, carDecelRadS2: 18, speedMs: 8, effTarget: 0.065 }, out);
+  const exitsHold = out.phase === ABS_VALVE_BUILD && out.cut > 0.5;
+  check(
+    'ABS valve enters DUMP on excess slip, HOLD in crest band, BUILD on spin-up & below deadband',
+    dumped && held && built && exitsHold,
+    `dump=${dumped} hold=${held} build=${built} exitsHold=${exitsHold}`
+  );
 }
 
 // ---------------------------------------------------------------------------

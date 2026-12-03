@@ -14,6 +14,7 @@ import {
   resolveAeroSideForceParams,
   roadNormalStrutScale,
   roadRelativeRollRad,
+  wagnerAeroBlend,
 } from '../../src/lib/sim/f12026-car/aero-road-frame';
 import { beginSettle, clearSettleMemo, settleMemoStats } from '../../src/lib/sim/f12026-car/settle-memo';
 import { evaluateRollAeroFactor } from '../../src/lib/sim/aero-wake';
@@ -21,6 +22,7 @@ import { FlatGroundQuery, type GroundHit, type GroundQuery } from '../../src/lib
 import { DEFAULT_SURFACE_TABLE } from '../../src/lib/sim/track-surfaces';
 import { F12026_CAR_CONFIG, type CarPhysicsConfig } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
+import { LC26_TUNED_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Tune';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
@@ -170,6 +172,21 @@ console.log('\n== 1. Road-frame geometry & side-force unit checks');
 
   const alpha60 = convectiveAeroLagAlpha(0.0005, 3.0, 60);
   check('Convective lag alpha is smooth and bounded at 60 m/s', alpha60 > 0.01 && alpha60 < 0.05, `alpha(0.5ms)=${alpha60.toFixed(4)}`);
+
+  // Flat-road invariance under pitched braking dive & steady-state Wagner identity
+  const pitchDivRad = 1.5 * DEG2RAD;
+  const exPitched = { x: 1, y: 0, z: 0 };
+  const eyPitched = { x: 0, y: Math.cos(pitchDivRad), z: Math.sin(pitchDivRad) };
+  const flatDivePickup = { x: 0, y: 0.021, z: 1.8 };
+  const flatDiveClr = axleRoadClearance(flatDivePickup, wFlatL, wFlatR, 0, 0, nOut);
+  const flatDiveRoll = roadRelativeRollRad(exPitched, { x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 });
+  const flatDiveStrut = roadNormalStrutScale(true, { nx: 0, ny: 1, nz: 0 }, eyPitched, eyPitched.y);
+  const steadyWagner = wagnerAeroBlend(4.694, 4.694);
+  check(
+    'Flat-road aero helpers are bit-identical to non-road-frame math under dive',
+    flatDiveClr === flatDivePickup.y && flatDiveRoll === 0 && flatDiveStrut === 1 / eyPitched.y && steadyWagner === 4.694,
+    `clr=${flatDiveClr}, roll=${flatDiveRoll}, strutErr=${Math.abs(flatDiveStrut - 1 / eyPitched.y)}, wagner=${steadyWagner}`
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -265,15 +282,65 @@ console.log('\n== 3. Rank 7: Roll aero, crosswind/yaw, flow lag & settle-memo');
   gt3Wind.reset(0, 0, 0, 250 / 3.6);
   gt3Wind.windWorld.set(10, 0, 0);
   for (let i = 0; i < 240; i++) gt3Wind.step(DT, { throttle: 0.7, brake: 0, steer: 0 });
-  check('AMG GT3 10 m/s crosswind @ 250 km/h induces lateral drift & FFB cue', Math.abs(gt3Wind.position.x) > 0.7 && Math.abs(gt3Wind.telemetry.ffbTorqueNorm) > 0.01, `x=${gt3Wind.position.x.toFixed(3)} m, ffb=${gt3Wind.telemetry.ffbTorqueNorm.toFixed(4)}`);
+  const gt3FfbRefNm = (AMG_GT3_CONFIG.chassis as { ffbReferenceNm?: number }).ffbReferenceNm ?? 600;
+  const gt3DriverNm = Math.abs(gt3Wind.telemetry.ffbTorqueNorm) * gt3FfbRefNm;
+  check(
+    'AMG GT3 10 m/s crosswind @ 250 km/h induces lateral drift & FFB cue',
+    gt3Wind.position.x > 0.7 && gt3DriverNm > 6,
+    `x=${gt3Wind.position.x.toFixed(3)} m, torque=${gt3DriverNm.toFixed(1)} Nm (ffb=${gt3Wind.telemetry.ffbTorqueNorm.toFixed(4)})`
+  );
 
+  // Shark-fin LC-LMDh weathercocks upwind into +X crosswind (negative yaw & negative X drift, opposite to GT3).
+  // With realistic 0.07 deg/kN prototype steering compliance (Rank 6), front tie-rod compliance under the ~1 kN
+  // front lateral force reduces upwind yaw from -1.74° (infinitely rigid) to -0.95° while keeping strong upwind
+  // weathercocking and >50 Nm driver rack torque; express torque in Nm so the check is independent of ffbReferenceNm.
   const lmdhWind = new VehiclePhysics({ ground: flat, config: LC_LMDH_CONFIG as unknown as CarPhysicsConfig });
   lmdhWind.reset(0, 0, 0, 250 / 3.6);
   lmdhWind.windWorld.set(10, 0, 0);
   for (let i = 0; i < 240; i++) lmdhWind.step(DT, { throttle: 0.7, brake: 0, steer: 0 });
   const lmdhEz = new THREE.Vector3(0, 0, 1).applyQuaternion(lmdhWind.quaternion);
   const lmdhYawDeg = Math.atan2(lmdhEz.x, lmdhEz.z) * RAD2DEG;
-  check('Shark-fin LC-LMDh weathercocks into 10 m/s crosswind @ 250 km/h', lmdhYawDeg < -1.0 && Math.abs(lmdhWind.telemetry.ffbTorqueNorm) > 0.05, `yaw=${lmdhYawDeg.toFixed(2)}°, x=${lmdhWind.position.x.toFixed(3)} m, ffb=${lmdhWind.telemetry.ffbTorqueNorm.toFixed(4)}`);
+  const lmdhFfbRefNm = (LC_LMDH_CONFIG.chassis as { ffbReferenceNm?: number }).ffbReferenceNm ?? 600;
+  const lmdhDriverNm = Math.abs(lmdhWind.telemetry.ffbTorqueNorm) * lmdhFfbRefNm;
+  check(
+    'Shark-fin LC-LMDh weathercocks into 10 m/s crosswind @ 250 km/h',
+    lmdhYawDeg < -0.6 && lmdhWind.position.x < -0.5 && lmdhDriverNm > 30,
+    `yaw=${lmdhYawDeg.toFixed(2)}°, x=${lmdhWind.position.x.toFixed(3)} m, torque=${lmdhDriverNm.toFixed(1)} Nm (ffb=${lmdhWind.telemetry.ffbTorqueNorm.toFixed(4)})`
+  );
+
+  // Convective flow lag must NOT induce self-excited porpoising on stiff ground-effect floors (LC26 tuned @ 300 km/h):
+  // pure 15 ms first-order lag produced a 21 mm p2p 6.7 Hz limit cycle that collapsed CL·A from 4.69 to 4.53.
+  {
+    const lc26Stab = new VehiclePhysics({ ground: flat, config: LC26_TUNED_CONFIG as unknown as CarPhysicsConfig });
+    const v300 = 300 / 3.6;
+    lc26Stab.reset(0, 0, 0, v300);
+    let minRhF = Infinity;
+    let maxRhF = -Infinity;
+    let sumCla = 0;
+    let n = 0;
+    for (let i = 0; i < 600; i++) {
+      const t = i * DT;
+      lc26Stab.step(DT, { throttle: 0.5, brake: 0, steer: 0 });
+      lc26Stab.velocity.multiplyScalar(v300 / Math.max(1, lc26Stab.speedMs));
+      // Inject a 0.4 m/s vertical heave impulse at t = 1 s to confirm positive net heave damping
+      if (i === 120) lc26Stab.velocity.y -= 0.4;
+      if (t > 3) {
+        const rhF = lc26Stab.telemetry.aeroHeightFront * 1000;
+        const cla = lc26Stab.telemetry.downforceN / (0.5 * lc26Stab.airDensity * v300 * v300);
+        minRhF = Math.min(minRhF, rhF);
+        maxRhF = Math.max(maxRhF, rhF);
+        sumCla += cla;
+        n++;
+      }
+    }
+    const p2pMm = maxRhF - minRhF;
+    const meanCla = sumCla / n;
+    check(
+      'LC26 tuned @ 300 km/h stays damped under convective lag (no porpoising)',
+      p2pMm < 2.0 && meanCla >= 4.6,
+      `rhF p2p=${p2pMm.toFixed(2)} mm, mean CL·A=${meanCla.toFixed(3)}`
+    );
+  }
 
   // Convective flow lag smooths 25 mm step bump downforce spikes on wing-element cars
   for (const [name, cfg, maxPct] of [

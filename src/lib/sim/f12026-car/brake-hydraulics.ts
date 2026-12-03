@@ -173,6 +173,12 @@ export function computeAbsWheelTarget(inp: AbsTargetInput): number {
       const wetBlend = clamp((0.9 - inp.gripState) / 0.35, 0, 1);
       const effOverPeak = 1.05 + (dryOverPeak - 1.05) * (1 - 0.65 * wetBlend);
       base = peak * effOverPeak * lg;
+    } else if (peak < nom) {
+      // Smooth, strictly monotonic headroom-aware scaling: preserves dial meaning when a road car's
+      // dry target already sits far below the tyre's live wet peak (e.g. 8 % on a 14 % wet street tyre),
+      // while converging smoothly to `peak` when the target approaches `nom` or under severe aquaplaning.
+      const scaled = (inp.tableTarget * peak) / (peak + (1 - peak / nom) * inp.tableTarget);
+      base = scaled * lg;
     } else {
       base = inp.tableTarget * (peak / nom) * lg;
     }
@@ -269,10 +275,12 @@ export function stepAbsChannelValve(inp: AbsChannelStepInput, out: AbsChannelSte
     return;
   }
 
+  // HOLD checks actual wheel slip (plus excess-deceleration rate) rather than total car deceleration so a smoothly
+  // rolling wheel below the crest deadband cleanly exits HOLD into BUILD instead of freezing at low slip.
   if (
     !spinningUp &&
     inp.currentCut < 0.999 &&
-    (lock > inp.effTarget - holdBand || excessAccel < -ABS_HOLD_EXCESS_DECEL_RADS2)
+    (inp.slipLock > inp.effTarget - holdBand || excessAccel < -ABS_HOLD_EXCESS_DECEL_RADS2)
   ) {
     out.cut = inp.currentCut;
     out.phase = ABS_VALVE_HOLD;
