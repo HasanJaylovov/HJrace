@@ -116,6 +116,11 @@ export function variant(spec: string): Mod {
     else if ((m = t.match(/^lsmF([\d.]+)$/))) { const k = Number(m[1]); mods.push((c: any) => { tyreF(c).longStiffnessMult = k; }); }
     else if ((m = t.match(/^pkF([\d.]+)$/))) { const k = Number(m[1]); mods.push((c: any) => { tyreF(c).friction_limit_angle = k; }); }
     else if ((m = t.match(/^pkR([\d.]+)$/))) { const k = Number(m[1]); mods.push((c: any) => { tyreR(c).friction_limit_angle = k; }); }
+    // vdNNN: the tyres' vertical damping (N·s/m); dmpFNNN / dmpRNNN: the corner dampers' four rates (N·s/m);
+    // rlxXNNN / rlxYNNN: the relaxation lengths (mm), front and rear alike
+    else if ((m = t.match(/^vd(\d+)$/))) { const k = Number(m[1]); mods.push((c: any) => { tyreF(c).verticalDamping = k; if (tyreR(c).verticalDamping !== undefined) tyreR(c).verticalDamping = k; }); }
+    else if ((m = t.match(/^dmp(F|R)(\d+)$/))) { const ax = m[1] === 'F' ? 'front' : 'rear'; const k = Number(m[2]); mods.push((c: any) => { const b = c.suspensions.dampers_controller[ax].base; for (const key of Object.keys(b)) if (typeof b[key] === 'number' && /bump|rebound/i.test(key)) b[key] = k; }); }
+    else if ((m = t.match(/^rlx(X|Y)(\d+)$/))) { const key = m[1] === 'X' ? 'relaxationLengthX' : 'relaxationLengthY'; const k = Number(m[2]) / 1000; mods.push((c: any) => { tyreF(c)[key] = k; if (tyreR(c)[key] !== undefined) tyreR(c)[key] = k; }); }
     else if ((m = t.match(/^cg(\d+)$/))) { const k = Number(m[1]) / 1000; mods.push((c: any) => { c.chassis.cgHeight = k; }); }
     else throw new Error(`unknown variant token ${t}`);
   }

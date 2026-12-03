@@ -15,10 +15,14 @@ export function hopStats(spec: string, kmh: number, deg: number) {
   const q = new THREE.Quaternion();
   const lv = new THREE.Vector3();
   const local = () => lv.copy(car.velocity).applyQuaternion(q.copy(car.quaternion).invert());
-  const thr = () => Math.max(0, Math.min(1, (vs - local().z) * 1.5 + 0.35));
+  // KART_THR: a fixed pedal after the 4 s settle, as a driver holds it, instead of the speed hold
+  const fixedThr = process.env.KART_THR !== undefined ? Number(process.env.KART_THR) : NaN;
+  let settled = false;
+  const thr = () => (settled && Number.isFinite(fixedThr) ? fixedThr : Math.max(0, Math.min(1, (vs - local().z) * 1.5 + 0.35)));
   const max = cfg.chassis.maxRoadWheelDeg;
   let t = 0;
   for (; t < 4; t += DT) car.step(DT, { throttle: thr(), brake: 0, steer: (Math.min(1, t / 1) * deg) / max });
+  settled = true;
   const fz: number[][] = [[], [], [], []];
   const ay: number[] = [];
   let spun = false;
