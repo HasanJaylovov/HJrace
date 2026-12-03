@@ -131,7 +131,7 @@ function join(host: MultiplayerSyncManager, guest: MultiplayerSyncManager, link:
 }
 
 /** A car's state packet, as drive-session.ts sends the player's */
-function packetOf(car: SimulatorCar, who: { code: string; color: string; name: string }, vehicle: VehicleModelId, trackId: string, race: MultiplayerRace | null, hz: boolean): Omit<NetworkVehiclePacket, 'peerId' | 'timestampMs'> {
+export function packetOf(car: SimulatorCar, who: { code: string; color: string; name: string }, vehicle: VehicleModelId, trackId: string, race: MultiplayerRace | null, hz: boolean): Omit<NetworkVehiclePacket, 'peerId' | 'timestampMs'> {
   const v = car.worldVelocity;
   const p = car.worldPosition;
   const q = car.worldQuaternion;
@@ -217,7 +217,7 @@ export class RoomRaceHarness {
   /** The host's car isn't driven (its pause menu): not stepped, a ghost to everyone, off the AI's road */
   hostPaused = false;
   /** The host's next frame step (s), when not one 60 Hz frame (a tab back from the background) */
-  private hostDtS: number | null = null;
+  protected hostDtS: number | null = null;
 
   constructor(
     readonly track: BuiltTrackData,
@@ -302,7 +302,7 @@ export class RoomRaceHarness {
   }
 
   /** startMpRace, headless */
-  private startSide(s: Side, start: RaceStartInfo): void {
+  protected startSide(s: Side, start: RaceStartInfo): void {
     const mp = s.mp;
     const race = new MultiplayerRace(start, this.track.totalLengthM, mp.localPeerId, { name: s.name, code: s.code, color: s.color }, raceRosterOf(mp.lobby));
     race.onFinish = (finish) => mp.sendRaceFinish(finish);
@@ -353,7 +353,7 @@ export class RoomRaceHarness {
   }
 
   /** drive-session.ts's frame of an online race, the parts a race needs */
-  private frameOf(s: Side): void {
+  protected frameOf(s: Side): void {
     const mp = s.mp;
     const race = s.race;
     const frame = race ? (mp.clockSynced ? race.frame(mp.hostNowMs(this.nowMs)) : { phase: 'countdown' as const, lightsOn: 0, countdownS: 0, raceTimeS: 0 }) : null;
