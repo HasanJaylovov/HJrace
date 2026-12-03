@@ -102,6 +102,7 @@ import {
   resolveAeroSideForceParams,
   roadNormalStrutScale,
   roadRelativeRollRad,
+  wagnerAeroBlend,
   type WingAeroLagState,
 } from './aero-road-frame';
 import {
@@ -5564,8 +5565,9 @@ export class VehiclePhysics {
             ? wake.rearDownforceMultiplier
             : 0.5 * (wake.frontDownforceMultiplier + wake.rearDownforceMultiplier);
       const clATarget = cl * s.area * wakeClMult;
-      const clA = lag.wingClA[i] + (clATarget - lag.wingClA[i]) * blend;
-      lag.wingClA[i] = clA;
+      const lagClA = lag.wingClA[i] + (clATarget - lag.wingClA[i]) * blend;
+      lag.wingClA[i] = lagClA;
+      const clA = wagnerAeroBlend(clATarget, lagClA);
       const fd = q * clA;
       const dragArea = cd * s.area * wake.dragMultiplier;
       drag += dragArea;
@@ -5581,8 +5583,10 @@ export class VehiclePhysics {
     const bodyRearTarget = aero.rear_lift + _coolAero.clARear;
     lag.bodyFrontClA += (bodyFrontTarget - lag.bodyFrontClA) * blend;
     lag.bodyRearClA += (bodyRearTarget - lag.bodyRearClA) * blend;
+    const bodyFrontClA = wagnerAeroBlend(bodyFrontTarget, lag.bodyFrontClA);
+    const bodyRearClA = wagnerAeroBlend(bodyRearTarget, lag.bodyRearClA);
     for (let axle = 0; axle < 2; axle++) {
-      const fd = q * (axle === 0 ? lag.bodyFrontClA : lag.bodyRearClA);
+      const fd = q * (axle === 0 ? bodyFrontClA : bodyRearClA);
       const z = axle === 0 ? a : -b;
       down += fd;
       if (axle === 0) front += fd;
@@ -5595,9 +5599,11 @@ export class VehiclePhysics {
     lag.dragCdA += (drag - lag.dragCdA) * blend;
     lag.dragMomentCdAY += (dragMomentTarget - lag.dragMomentCdAY) * blend;
     lag.initialized = true;
-    const dragN = 0.5 * this.airDensity * speed * speed * lag.dragCdA;
+    const dragCdA = wagnerAeroBlend(drag, lag.dragCdA);
+    const dragMomentCdAY = wagnerAeroBlend(dragMomentTarget, lag.dragMomentCdAY);
+    const dragN = 0.5 * this.airDensity * speed * speed * dragCdA;
     if (speed > 1e-3) {
-      if (perElement && lag.dragCdA > 1e-6) this.addDragAtCentre(air, dragN / speed, lag.dragMomentCdAY / lag.dragCdA);
+      if (perElement && dragCdA > 1e-6) this.addDragAtCentre(air, dragN / speed, dragMomentCdAY / dragCdA);
       else this.addDragAtCentre(air, dragN / speed);
     }
     this.applyAeroSideForce(air);

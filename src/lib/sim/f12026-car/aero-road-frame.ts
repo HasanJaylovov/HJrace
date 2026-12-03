@@ -234,11 +234,30 @@ export function resetWingAeroLagState(state: WingAeroLagState): void {
 }
 
 /**
- * First-order convective aero lag blend factor `min(1, h / τ)` for the wing-element path.
- * Models unsteady circulation / underbody wake response `τ = min(0.035, 0.35 · wheelbase / max(20, airspeed))`
- * (~15–35 ms at racing speeds) applied to aerodynamic coefficients CL·A / CD·A rather than dynamic pressure q.
+ * Immediate attached-flow / potential-flow fraction of unsteady wing & ground-effect response (Wagner indicial
+ * response, Katz & Plotkin *Low-Speed Aerodynamics* §13.7; Moryossef & Levy 2004). Only the remaining circulatory
+ * wake / vortex-shedding share `(1 − WING_AERO_ATTACHED_SHARE)` lags convectively, keeping phase lag inside the
+ * physical Theodorsen envelope instead of the −90° limit of a pure first-order lag that induces spurious porpoising
+ * on stiff ground-effect floors.
+ */
+export const WING_AERO_ATTACHED_SHARE = 0.22;
+
+/**
+ * First-order convective aero lag blend factor `1 − exp(−h / τ)` for the wing-element path.
+ * Uses a chord-scale convective time constant `τ = min(0.035, 0.20 · wheelbase / max(20, airspeed))`
+ * (~8.5–12 ms at 215–300 km/h, up to 35 ms at low speed) applied to aerodynamic coefficients CL·A / CD·A
+ * rather than dynamic pressure q. Exact exponential integration keeps behaviour step-size independent.
  */
 export function convectiveAeroLagAlpha(h: number, wheelbaseM: number, airspeedMs: number): number {
-  const tau = Math.min(0.035, (0.35 * wheelbaseM) / Math.max(20, airspeedMs));
-  return tau > 0 ? Math.min(1, h / tau) : 1;
+  if (!(h > 0)) return 0;
+  const tau = Math.min(0.035, (0.20 * wheelbaseM) / Math.max(20, airspeedMs));
+  return tau > 1e-6 ? 1 - Math.exp(-h / tau) : 1;
+}
+
+/**
+ * Combines instantaneous attached-flow response with convectively lagged circulatory wake state
+ * (`β · target + (1 − β) · lagged`). Equals `target` bit-identically whenever `lagged === target` (steady state).
+ */
+export function wagnerAeroBlend(target: number, lagged: number): number {
+  return target === lagged ? target : WING_AERO_ATTACHED_SHARE * target + (1 - WING_AERO_ATTACHED_SHARE) * lagged;
 }
