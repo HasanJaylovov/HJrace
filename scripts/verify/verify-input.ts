@@ -84,8 +84,17 @@ import {
   snapshotButtons,
   strongestAxisChange,
   wheelSteerValue,
+  isWheelId,
+  browserAxesByUsage,
+  DocumentedPedalBinder,
+  browserSplitsHats,
+  setSplitHatsForTests,
+  splitHatAxisOf,
+  hasHatSwitch,
+  padHatDirections,
   type PadLike,
 } from '../../src/lib/input/device-input';
+import { KNOWN_DEVICES, MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-devices';
 import {
   DIRECTION_TEST_S,
   directionTestForce,
@@ -977,6 +986,380 @@ check('auto-setup binds a base sold with its pedals (MOZA R3 bundle, #206), not 
   assert.equal(patch.ffbEnabled, true);
   assert.equal(patch.hidFfb, true);
   assert.equal(autoConfigureWheel([pad(SHIFTER, '', [0])], DEFAULT_WHEEL_SETTINGS), null, 'a shifter alone is not a wheel');
+});
+check('MOZA ids: one row per product id; every base outside Xbox mode binds by its ids alone, as direct drive on WebHID', () => {
+  const ids = MOZA_DEVICES.map((d) => d.productId);
+  assert.equal(new Set(ids).size, ids.length, 'no product id listed twice');
+  const hex = (n: number) => n.toString(16).padStart(4, '0');
+  for (const d of MOZA_DEVICES.filter((m) => m.kind === 'base' && m.mode !== 'console')) {
+    const id = `USB device (Vendor: 346e Product: ${hex(d.productId)})`;
+    const patch = autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS);
+    assert.equal(patch?.steer?.padId, id, `${d.name} (${d.mode}) binds with no MOZA or wheel in its name`);
+    assert.equal(patch?.type, 'direct_drive');
+    assert.equal(patch?.hidFfb, true);
+  }
+  // Firefox puts the ids first ("346e-0002-…")
+  assert.equal(autoConfigureWheel([pad('346e-0002-R9 Base', '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, '346e-0002-R9 Base');
+  // Xbox mode is unconfirmed in the browser: those ids go by name, as before the table
+  const xboxPad = pad('Controller (Vendor: 346e Product: 001a)', 'standard', [0, 0]);
+  assert.equal(autoConfigureWheel([xboxPad], DEFAULT_WHEEL_SETTINGS), null, 'an Xbox-mode id named like a pad stays a pad');
+  assert.equal(isWheelId(xboxPad.id), false);
+});
+check('MOZA ids: pedals, handbrake, shifters, hub, E-Stop, dash and the AB9 / AB6 flight bases never steer', () => {
+  const base = 'MOZA R5 Base (Vendor: 346e Product: 0004)';
+  const hex = (n: number) => n.toString(16).padStart(4, '0');
+  for (const d of MOZA_DEVICES.filter((m) => m.kind !== 'base')) {
+    const id = `MOZA ${d.name} (Vendor: 346e Product: ${hex(d.productId)})`;
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0])], DEFAULT_WHEEL_SETTINGS), null, `${d.name} alone is not a wheel`);
+    const patch = autoConfigureWheel([pad(id, '', [0, 0, 0]), pad(base, '', [0])], DEFAULT_WHEEL_SETTINGS);
+    assert.equal(patch?.steer?.padId, base, `the base wins over the ${d.name} listed before it`);
+  }
+  assert.equal(isWheelId('MOZA AB9 FFB Base (Vendor: 346e Product: 1000)'), false, 'a flight base is no wheel, MOZA in its name or not');
+  assert.equal(isWheelId('MOZA SRP pedals (Vendor: 346e Product: 0003)'), true, 'MOZA pedals stay wheel gear');
+});
+check('MOZA ids: an unlisted MOZA id falls back to the name', () => {
+  const newBase = 'MOZA R7 Base (Vendor: 346e Product: 0007)';
+  assert.equal(autoConfigureWheel([pad(newBase, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, newBase);
+  assert.equal(autoConfigureWheel([pad('MOZA CRP2 pedals (Vendor: 346e Product: 0030)', '', [0])], DEFAULT_WHEEL_SETTINGS), null);
+});
+check('MOZA base: paddles (left 13 down, right 14 up) and left D-pad (5-8 to the MFD) pre-bound, only on a default id with no wheel buttons yet', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const patch = autoConfigureWheel([pad(r9, '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.deepEqual(patch?.buttons?.shiftDown, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftDown });
+  assert.deepEqual(patch?.buttons?.shiftUp, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftUp });
+  assert.equal(MOZA_PADDLE_BUTTONS.shiftDown, 12);
+  assert.equal(MOZA_PADDLE_BUTTONS.shiftUp, 13);
+  // DirectInput 5 up, 6 right, 7 down, 8 left, 1 the D-pad's push; the browser counts from 0
+  const mfd = { mfdUp: 4, mfdNext: 5, mfdDown: 6, mfdPrev: 7, mfdPage: 0 } as const;
+  for (const [action, button] of Object.entries(mfd)) {
+    assert.deepEqual(patch?.buttons?.[action as keyof typeof mfd], { padId: r9, button }, `${action} on button ${button}`);
+  }
+  assert.deepEqual(MOZA_DPAD_BUTTONS, { up: 4, right: 5, down: 6, left: 7, press: 0 });
+  for (const { id } of PAD_ACTIONS) {
+    if (id !== 'shiftUp' && id !== 'shiftDown' && !(id in mfd)) {
+      assert.equal(patch?.buttons?.[id], null, `${id} stays unbound (rims differ past the paddles and D-pad)`);
+    }
+  }
+  // Through the reader: the D-pad steps the MFD, the paddles still only shift
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, ...patch };
+  const reader = new DeviceInputReader();
+  const frame = (pressed: number[]) => reader.read([pad(r9, '', [0], pressed)], { wheel, padButtons: DEFAULT_PAD_BUTTONS }, 1 / 60);
+  frame([]);
+  for (const [action, button] of Object.entries(mfd)) {
+    assert.deepEqual([...frame([button]).pressed], [action], `button ${button} is ${action} alone`);
+    frame([]);
+  }
+  assert.deepEqual([...frame([12]).pressed], ['shiftDown']);
+  const compat = autoConfigureWheel([pad('R3 Racing Wheel and Pedals (Vendor: 346e Product: 0015)', '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.ok(compat?.steer, 'compatibility mode still steers');
+  assert.equal(compat?.buttons, undefined, 'compatibility mode: the button maps name no mode, so nothing is pre-bound');
+  const bound = { ...DEFAULT_WHEEL_SETTINGS, buttons: rebindWheelButton(DEFAULT_WHEEL_SETTINGS.buttons, 'pause', { padId: r9, button: 3 }) };
+  assert.equal(autoConfigureWheel([pad(r9, '', [0])], bound)?.buttons, undefined, 'a player\'s own bindings stay');
+  const xbox = 'MOZA R9 (Vendor: 346e Product: 001a)';
+  assert.equal(autoConfigureWheel([pad(xbox, '', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'Xbox mode: not MOZA\'s numbering');
+  assert.equal(autoConfigureWheel([pad(r9, 'standard', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'standard mapping');
+});
+check('browser axis order: Chrome / Edge on Windows and macOS number HID axes by usage; Linux, ChromeOS, Firefox and Safari do not', () => {
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0'), false);
+  assert.equal(browserAxesByUsage('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'), false);
+});
+check('MOZA pedals: bound on their first press, base Z / Rz / Slider and CRP / SR-P Rx / Ry / Rz', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const srp = 'MOZA SRP Pedals (Vendor: 346e Product: 0003)';
+  const steer = { padId: r9, axis: 0, center: 0, invert: false };
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, steer };
+  // A base with pedals plugged into it: X steer, Y / Rx / Ry clutch paddles, Z throttle, Rz brake, Slider clutch
+  const rest = [0, -1, -1, -1, -1, -1, -1, -1];
+  const at = (axes: number[], i: number, v: number) => axes.map((x, k) => (k === i ? v : x));
+  const binder = new DocumentedPedalBinder();
+  assert.equal(binder.watches([pad(r9, '', rest)], true), true);
+  assert.equal(binder.step([pad(r9, '', rest)], wheel, true), null, 'nothing pressed');
+  assert.equal(binder.step([pad(r9, '', at(rest, 2, -0.5))], wheel, true), null, 'a quarter press is not enough');
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 2, 0.4))], wheel, true), { throttle: { padId: r9, axis: 2, idle: -1, full: 1 } });
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 5, 1))], wheel, true), { brake: { padId: r9, axis: 5, idle: -1, full: 1 } });
+  assert.deepEqual(binder.step([pad(r9, '', at(rest, 6, 1))], wheel, true), { clutch: { padId: r9, axis: 6, idle: -1, full: 1 } });
+  for (const paddle of [1, 3, 4]) assert.equal(binder.step([pad(r9, '', at(rest, paddle, 1))], wheel, true), null, `axis ${paddle}: a clutch paddle`);
+  // The bound reading: idle −1, full +1
+  assert.equal(pedalValue(1, { idle: -1, full: 1 }), 1);
+  assert.equal(pedalValue(-1, { idle: -1, full: 1 }), 0);
+  // CRP / SR-P on their own USB
+  const own = new DocumentedPedalBinder();
+  const pedalsRest = [-1, -1, -1, -1, -1, -1];
+  own.step([pad(srp, '', pedalsRest)], wheel, true);
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 3, 1))], wheel, true), { throttle: { padId: srp, axis: 3, idle: -1, full: 1 } });
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 4, 1))], wheel, true), { brake: { padId: srp, axis: 4, idle: -1, full: 1 } });
+  assert.deepEqual(own.step([pad(srp, '', at(pedalsRest, 5, 1))], wheel, true), { clutch: { padId: srp, axis: 5, idle: -1, full: 1 } });
+  assert.equal(own.step([pad(srp, '', at(pedalsRest, 0, 1))], wheel, true), null, 'X is no pedal on the set');
+});
+check('MOZA pedals: never bound without a rest first, off a default id, outside Chrome-numbered axes, or over a binding', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const steer = { padId: r9, axis: 0, center: 0, invert: false };
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, steer };
+  const pressed = [0, -1, 1, -1, -1, 1, 1, -1];
+  const rest = [0, -1, -1, -1, -1, -1, -1, -1];
+  // Pressed from the first look (a pedal reversed in Pit House rests there): never seen at rest, never bound
+  const reversed = new DocumentedPedalBinder();
+  for (let i = 0; i < 5; i++) assert.equal(reversed.step([pad(r9, '', pressed)], wheel, true), null);
+  // …pressed, it reads the rest end, and released again the pressed end: still never bound, so never bound inverted
+  assert.equal(reversed.step([pad(r9, '', rest)], wheel, true), null);
+  assert.equal(reversed.step([pad(r9, '', pressed)], wheel, true), null);
+  // An empty pedal port never moves
+  const empty = new DocumentedPedalBinder();
+  for (let i = 0; i < 5; i++) assert.equal(empty.step([pad(r9, '', rest)], wheel, true), null);
+  // Chrome's first frames read 0 before the device reports: not a rest, not a press
+  const early = new DocumentedPedalBinder();
+  assert.equal(early.step([pad(r9, '', [0, 0, 0, 0, 0, 0, 0, 0])], wheel, true), null);
+  assert.equal(early.step([pad(r9, '', [0, 0, 0, 0, 0, 0, 0, 0])], wheel, true), null);
+  const off = (id: string, axesByUsage = true, w: typeof DEFAULT_WHEEL_SETTINGS = wheel) => {
+    const b = new DocumentedPedalBinder();
+    b.step([pad(id, '', rest)], w, axesByUsage);
+    return b.step([pad(id, '', pressed)], w, axesByUsage);
+  };
+  assert.ok(off(r9), 'the control: rest then press binds');
+  assert.equal(off(r9, false), null, 'a browser that does not number axes by usage');
+  assert.equal(off('346e-0002-MOZA R9 Base'), null, 'Firefox\'s id');
+  assert.equal(off('MOZA R9 Base (Vendor: 346e Product: 0012)'), null, 'compatibility mode');
+  assert.equal(off('MOZA mBooster (Vendor: 346e Product: 0008)'), null, 'the mBooster: no axes in the notes');
+  assert.equal(off('MOZA R7 Base (Vendor: 346e Product: 0007)'), null, 'an unlisted id');
+  assert.equal(off('vJoy Device (Vendor: 346e Product: 0002)'), null, 'a virtual mirror');
+  assert.equal(off(r9, true, { ...wheel, steer: null }), null, 'no steering bound yet');
+  const own = { padId: 'Heusinkveld Sprint (Vendor: 30b7 Product: 1001)', axis: 0, idle: -1, full: 1 };
+  assert.deepEqual(off(r9, true, { ...wheel, throttle: own, brake: own }), { clutch: { padId: r9, axis: 6, idle: -1, full: 1 } }, 'bound pedals stay');
+  const onZ = { padId: r9, axis: 2, idle: -1, full: 1 };
+  assert.equal(off(r9, true, { ...wheel, brake: onZ, clutch: { ...onZ, axis: 6 } })?.throttle, undefined, 'an axis another pedal uses');
+  assert.equal(new DocumentedPedalBinder().watches([pad('Heusinkveld Sprint (Vendor: 30b7 Product: 1001)', '', rest)], true), false, 'an unlisted device');
+});
+check('known devices: one row per USB id; layouts only on a device\'s own id, on axes and buttons Chrome shows', () => {
+  const keys = KNOWN_DEVICES.map((d) => `${d.vendorId}:${d.productId}`);
+  assert.equal(new Set(keys).size, keys.length, 'no vendor:product listed twice');
+  for (const d of KNOWN_DEVICES) {
+    if (d.mode !== 'pc') assert.ok(!d.buttons && !d.hatDpad && !d.pedals, `${d.name}: no layout off its own id`);
+    if (d.kind !== 'base') assert.ok(!d.buttons && !d.hatDpad && !d.drive, `${d.name}: rim controls and drive only on a base`);
+    for (const b of Object.values(d.buttons ?? {})) assert.ok(b !== undefined && b >= 0 && b < 32, `${d.name}: button ${b} within Chrome's 32`);
+    if (d.pedals) {
+      const axes = [d.pedals.throttle, d.pedals.brake, d.pedals.clutch].filter((a) => a !== null);
+      assert.equal(new Set(axes).size, axes.length, `${d.name}: one axis per pedal`);
+      for (const a of axes) assert.ok(a > 0 && a < 9, `${d.name}: pedal axis ${a} is neither the steering nor the hat`);
+    }
+  }
+});
+check('known devices: bases bind by their ids alone, with the drive the table gives; console-mode ids go by name', () => {
+  const steers = (id: string) => autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS);
+  for (const [id, type] of [
+    ['USB device (Vendor: 16d0 Product: 0d61)', 'direct_drive'], // Simucube 2 Sport
+    ['USB device (Vendor: 2433 Product: f303)', 'direct_drive'], // Asetek La Prima
+    ['FANATEC Wheel (Vendor: 0eb7 Product: 0020)', 'direct_drive'], // CSL DD in PC mode
+    ['FANATEC Wheel (Vendor: 0eb7 Product: 0005)', 'belt_gear'], // CSL Elite+
+    ['G PRO Racing Wheel (Vendor: 046d Product: c272)', 'direct_drive'],
+    ['RS50 (Vendor: 046d Product: c276)', 'direct_drive'],
+    ['USB device (Vendor: 044f Product: b66e)', 'belt_gear'], // T300RS
+    ['USB device (Vendor: 044f Product: b696)', 'belt_gear'], // Advanced mode: drive left to the force-feedback tables
+    ['USB device (Vendor: 0483 Product: 0522)', 'direct_drive'], // Simagic Alpha
+  ] as const) {
+    const patch = steers(id);
+    assert.equal(patch?.steer?.padId, id, `${id} steers by its ids`);
+    assert.equal(patch?.type, type, `${id}: ${type}`);
+  }
+  // A shared vendor id: only the listed product is wheel gear
+  assert.equal(steers('STM32 STLink (Vendor: 0483 Product: 3748)'), null, 'another STMicroelectronics device is no wheel');
+  // A console mode is unconfirmed in the browser: named like a pad, it stays a pad
+  const ps = pad('Wireless Controller (Vendor: 046d Product: c260)', 'standard', [0, 0]);
+  assert.equal(autoConfigureWheel([ps], DEFAULT_WHEEL_SETTINGS), null);
+  assert.equal(isWheelId(ps.id), false);
+  assert.equal(steers('Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c260)')?.buttons, undefined, 'by name it steers, nothing pre-bound');
+});
+check('known devices: pedals, shifters, handbrakes, hubs and rims on their own USB never steer; the base does', () => {
+  const base = 'Asetek Invicta (Vendor: 2433 Product: f300)';
+  for (const id of [
+    'Asetek La Prima Wheel (Vendor: 2433 Product: f203)',
+    'Cammus C5 Steering Wheel (Vendor: 3416 Product: 1021)',
+    'GT Neo (Vendor: 3670 Product: 0805)',
+    'SC-Link Hub (Vendor: 16d0 Product: 0d66)',
+    'FANATEC ClubSport Pedals V3 (Vendor: 0eb7 Product: 183b)',
+    'Simagic P1000 (Vendor: 0483 Product: 0525)',
+    'T-LCM (Vendor: 044f Product: b371)',
+    'Logitech RS Shifter and Handbrake (Vendor: 046d Product: c278)',
+    'Logitech G Racing Adapter (Vendor: 046d Product: c273)',
+  ]) {
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0])], DEFAULT_WHEEL_SETTINGS), null, `${id} alone is not a wheel base`);
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0]), pad(base, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, base, `the base wins over ${id}`);
+    assert.equal(isWheelId(id), true, `${id} is still wheel gear`);
+  }
+  assert.equal(isWheelId('FFBeast Joystick (Vendor: 045b Product: 58f9)'), false, 'a force-feedback joystick is no wheel gear');
+});
+check('known devices: paddles, buttons and the D-pad pre-bound per brand, on the device\'s own id only', () => {
+  const hatRest = 1.2857;
+  const auto = (id: string, axes = [0, 1, 1, 1, 0, 1, 1, 0, 0, hatRest]) => autoConfigureWheel([pad(id, '', axes)], DEFAULT_WHEEL_SETTINGS)?.buttons;
+  const hat = (padId: string, dir: string) => ({ padId, button: -1, hat: { axis: 9, dir } });
+  const expect = (id: string, buttons: Partial<Record<string, number>>, withHat: boolean) => {
+    const got = auto(id);
+    assert.ok(got, `${id}: pre-bound`);
+    for (const { id: action } of PAD_ACTIONS) {
+      if (buttons[action] !== undefined) assert.deepEqual(got[action], { padId: id, button: buttons[action] }, `${id}: ${action}`);
+      else if (withHat && ['mfdUp', 'mfdDown', 'mfdPrev', 'mfdNext'].includes(action)) {
+        const dir = { mfdUp: 'up', mfdDown: 'down', mfdPrev: 'left', mfdNext: 'right' }[action as 'mfdUp'];
+        assert.deepEqual(got[action], hat(id, dir), `${id}: ${action} on the hat`);
+      } else assert.equal(got[action], null, `${id}: ${action} unbound`);
+    }
+  };
+  // G29 / G923 PlayStation: Cross, Square, Circle, Triangle, right / left paddle, Share, Options
+  const ps = { boost: 0, aero: 1, mfdPage: 2, camera: 3, shiftUp: 4, shiftDown: 5, restart: 8, pause: 9 };
+  expect('Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)', ps, true);
+  expect('Logitech G923 Racing Wheel for PlayStation and PC (Vendor: 046d Product: c266)', ps, true);
+  // G PRO / RS50: A, X, B, Y (X before B), right / left paddle, View, Menu
+  expect('PRO Racing Wheel (Vendor: 046d Product: c272)', ps, true);
+  expect('RS50 Base (Vendor: 046d Product: c276)', ps, true);
+  // G920 / G923 Xbox, by ids or by the G920's name alone
+  const xbox = { boost: 0, mfdPage: 1, aero: 2, camera: 3, shiftUp: 4, shiftDown: 5, pause: 6, restart: 7 };
+  expect('G923 Racing Wheel for Xbox One and PC (Vendor: 046d Product: c26e)', xbox, true);
+  expect('Logitech G920 Driving Force Racing Wheel', xbox, true);
+  // G25 / G27 / Driving Force GT: paddles only
+  expect('G27 Racing Wheel (Vendor: 046d Product: c29b)', { shiftUp: 4, shiftDown: 5 }, true);
+  // Thrustmaster on its own id: left paddle 0, right 1
+  expect('Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)', { shiftDown: 0, shiftUp: 1 }, true);
+  expect('T150 Racing Wheel (Vendor: 044f Product: b677)', { shiftDown: 0, shiftUp: 1 }, true);
+  // Fanatec in PC mode: R1 (right) 5 and L1 (left) 6, 1-based
+  expect('FANATEC Wheel (Vendor: 0eb7 Product: 0020)', { shiftUp: 4, shiftDown: 5 }, true);
+  // No hat seen yet: the buttons alone
+  const noHat = auto('FANATEC Wheel (Vendor: 0eb7 Product: 0006)', [0, 1, 1, 1]);
+  assert.deepEqual(noHat?.shiftUp, { padId: 'FANATEC Wheel (Vendor: 0eb7 Product: 0006)', button: 4 });
+  assert.equal(noHat?.mfdUp, null);
+  // A start-up, compatibility or kind-only id: nothing pre-bound
+  for (const id of [
+    'Thrustmaster FFB Wheel (Vendor: 044f Product: b65d)', // DS3-like layout until switched
+    'Logitech Driving Force (Vendor: 046d Product: c294)', // paddles swapped
+    'Thrustmaster T598 (Vendor: 044f Product: b6a1)',
+    'Simucube 2 Pro (Vendor: 16d0 Product: 0d60)',
+    'PXN V10 (Vendor: 11ff Product: 3245)',
+  ]) {
+    assert.ok(autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer, `${id} steers`);
+    assert.equal(auto(id), undefined, `${id}: nothing pre-bound`);
+  }
+  // Through the reader: a Thrustmaster's left paddle shifts down, its D-pad steps the MFD
+  const t300 = 'Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)';
+  const axes = (h: number) => [0, 1, 1, 1, 0, 1, 1, 0, 0, h];
+  const patch = autoConfigureWheel([pad(t300, '', axes(hatRest))], DEFAULT_WHEEL_SETTINGS);
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, ...patch };
+  const reader = new DeviceInputReader();
+  const frame = (pressed: number[], h = hatRest) => reader.read([pad(t300, '', axes(h), pressed)], { wheel, padButtons: DEFAULT_PAD_BUTTONS }, 1 / 60);
+  frame([]);
+  assert.deepEqual([...frame([0]).pressed], ['shiftDown']);
+  frame([]);
+  assert.deepEqual([...frame([], -1).pressed], ['mfdUp']);
+});
+check('known pedals: Logitech and Thrustmaster rest at +1, bound inverted on their first press; the G PRO rests at −1', () => {
+  const g29 = 'Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)';
+  const wheelOn = (padId: string) => ({ ...DEFAULT_WHEEL_SETTINGS, steer: { padId, axis: 0, center: 0, invert: false } });
+  const at = (axes: number[], i: number, v: number) => axes.map((x, k) => (k === i ? v : x));
+  // G29: X steer, Y clutch, Z throttle, Rz brake, all released at +1; the hat at axis 9
+  const rest = [0, 1, 1, 0, 0, 1, 0, 0, 0, 1.2857];
+  const b = new DocumentedPedalBinder();
+  assert.equal(b.step([pad(g29, '', rest)], wheelOn(g29), true), null);
+  assert.equal(b.step([pad(g29, '', at(rest, 2, 0.5))], wheelOn(g29), true), null, 'a quarter press is not enough');
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 2, -0.2))], wheelOn(g29), true), { throttle: { padId: g29, axis: 2, idle: 1, full: -1 } });
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 5, -1))], wheelOn(g29), true), { brake: { padId: g29, axis: 5, idle: 1, full: -1 } });
+  assert.deepEqual(b.step([pad(g29, '', at(rest, 1, -1))], wheelOn(g29), true), { clutch: { padId: g29, axis: 1, idle: 1, full: -1 } });
+  assert.equal(pedalValue(1, { idle: 1, full: -1 }), 0);
+  assert.equal(pedalValue(-1, { idle: 1, full: -1 }), 1);
+  // A pedal first seen at the pressed end (reversed in G HUB, or held down) is left to Calibrate pedals
+  const reversed = new DocumentedPedalBinder();
+  const flipped = at(rest, 2, -1);
+  reversed.step([pad(g29, '', flipped)], wheelOn(g29), true);
+  assert.equal(reversed.step([pad(g29, '', at(flipped, 2, 1))], wheelOn(g29), true), null, 'released, it reads the rest end');
+  assert.equal(reversed.step([pad(g29, '', flipped)], wheelOn(g29), true), null, 'and is never bound');
+  // G920: Y throttle, Z brake, Rz clutch
+  const g920 = 'G920 Driving Force Racing Wheel (Vendor: 046d Product: c262)';
+  const g920Rest = [0, 1, 1, 0, 0, 1];
+  const b920 = new DocumentedPedalBinder();
+  b920.step([pad(g920, '', g920Rest)], wheelOn(g920), true);
+  assert.deepEqual(b920.step([pad(g920, '', at(g920Rest, 1, -1))], wheelOn(g920), true), { throttle: { padId: g920, axis: 1, idle: 1, full: -1 } });
+  // Thrustmaster pedals on the base: Y brake, Rz throttle, Slider clutch
+  const t300 = 'Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)';
+  const tmRest = [0, 1, 0, 0, 0, 1, 1];
+  const tm = new DocumentedPedalBinder();
+  tm.step([pad(t300, '', tmRest)], wheelOn(t300), true);
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 1, -1))], wheelOn(t300), true), { brake: { padId: t300, axis: 1, idle: 1, full: -1 } });
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 5, -1))], wheelOn(t300), true), { throttle: { padId: t300, axis: 5, idle: 1, full: -1 } });
+  assert.deepEqual(tm.step([pad(t300, '', at(tmRest, 6, -1))], wheelOn(t300), true), { clutch: { padId: t300, axis: 6, idle: 1, full: -1 } });
+  // The TS-XW's brake and clutch are reported both ways round; a start-up id has no pedals in the browser
+  assert.equal(new DocumentedPedalBinder().watches([pad('TS-XW (Vendor: 044f Product: b692)', '', tmRest)], true), false);
+  assert.equal(new DocumentedPedalBinder().watches([pad('Thrustmaster FFB Wheel (Vendor: 044f Product: b65d)', '', tmRest)], true), false);
+  // G PRO: Rx throttle, Ry brake, Rz clutch, released at −1; Z is a handbrake on the base
+  const gpro = 'PRO Racing Wheel (Vendor: 046d Product: c272)';
+  const proRest = [0, 0, -1, -1, -1, -1];
+  const pro = new DocumentedPedalBinder();
+  pro.step([pad(gpro, '', proRest)], wheelOn(gpro), true);
+  assert.equal(pro.step([pad(gpro, '', at(proRest, 2, 1))], wheelOn(gpro), true), null, 'the handbrake is no pedal');
+  assert.deepEqual(pro.step([pad(gpro, '', at(proRest, 3, 1))], wheelOn(gpro), true), { throttle: { padId: gpro, axis: 3, idle: -1, full: 1 } });
+  // Only where Chrome numbers axes by usage, and never on a Fanatec (which pedal is which is not settled)
+  const off = new DocumentedPedalBinder();
+  off.step([pad(g29, '', rest)], wheelOn(g29), false);
+  assert.equal(off.step([pad(g29, '', at(rest, 2, -1))], wheelOn(g29), false), null);
+  assert.equal(new DocumentedPedalBinder().watches([pad('FANATEC Wheel (Vendor: 0eb7 Product: 0020)', '', rest)], true), false);
+});
+check('Linux D-pad: a hat read as the last two axes (−1 / 0 / +1, resting at 0) is captured, read, pre-bound and kept out of calibration', () => {
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), true);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36'), false);
+  assert.equal(browserSplitsHats('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'), false);
+  // A G29 under hid-lg4ff: steering, clutch, throttle, brake, then the hat's X and Y
+  const G29 = 'Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)';
+  const g29 = (hx = 0, hy = 0, pressed: number[] = [], throttle = 1): PadLike => pad(G29, '', [0, 1, throttle, 1, hx, hy], pressed);
+  try {
+    setSplitHatsForTests(false);
+    assert.equal(splitHatAxisOf(g29()), undefined, 'Windows and macOS: no two-axis hats');
+    setSplitHatsForTests(true);
+    assert.equal(splitHatAxisOf(g29(0, -1)), undefined, 'not before both axes were seen at rest');
+    assert.equal(splitHatAxisOf(g29()), 4);
+    assert.equal(splitHatAxisOf(g29(1, 0)), 4);
+    assert.deepEqual([...padHatDirections(g29(0, -1))], ['up']);
+    assert.deepEqual([...padHatDirections(g29(1, 1))].sort(), ['down', 'right']);
+    assert.equal(hasHatSwitch(g29()), true);
+    // Axes that pass through other values are a stick or a pedal, for good
+    const STICK = 'Some Joystick (Vendor: 1234 Product: 0001)';
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0, 0])), 1);
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0.4, 0])), undefined);
+    assert.equal(splitHatAxisOf(pad(STICK, '', [0, 0, 0])), undefined, 'ruled out');
+    assert.equal(splitHatAxisOf(pad('Xbox Controller', 'standard', [0, 0, 0, 0])), undefined, 'a standard pad has its D-pad as buttons');
+    // Capture: one direction binds, a diagonal does not
+    const rest = snapshotButtons([g29()]);
+    assert.equal(anyButtonOrHatDown(rest), false);
+    assert.deepEqual(newlyPressedButton(rest, [g29(0, -1)]), { padId: G29, button: -1, hat: { axis: 4, dir: 'up', split: true } });
+    assert.deepEqual(newlyPressedButton(rest, [g29(-1, 0)]), { padId: G29, button: -1, hat: { axis: 4, dir: 'left', split: true } });
+    assert.equal(newlyPressedButton(rest, [g29(1, 1)]), null);
+    assert.equal(anyButtonOrHatDown(snapshotButtons([g29(1, 0)])), true);
+    const held = snapshotButtons([g29(0, -1)]);
+    assert.equal(newlyPressedButton(held, [g29(0, -1)]), null, 'a direction held from before is not a new press');
+    // Reading
+    const up = { padId: G29, button: -1, hat: { axis: 4, dir: 'up' as const, split: true } };
+    assert.equal(buttonBindingDown(g29(0, -1), up), true);
+    assert.equal(buttonBindingDown(g29(-1, -1), up), true, 'a diagonal holds both');
+    assert.equal(buttonBindingDown(g29(0, 1), up), false);
+    assert.equal(buttonBindingDown(g29(), up), false);
+    assert.equal(sameButtonBinding(up, { ...up, hat: { axis: 4, dir: 'up' } }), false, 'a one-axis hat on the same index is another input');
+    // Saved and loaded
+    const saved = parsePlayerSettings({ wheel: { buttons: { mfdUp: up, camera: { padId: G29, button: -1, hat: { axis: 9, dir: 'up' } } } } });
+    assert.deepEqual(saved.wheel.buttons.mfdUp, up);
+    assert.equal(saved.wheel.buttons.camera?.hat?.split, undefined);
+    // Auto-setup pre-binds the D-pad on the two axes
+    const auto = autoConfigureWheel([g29()], DEFAULT_WHEEL_SETTINGS)?.buttons;
+    assert.deepEqual(auto?.mfdUp, up);
+    assert.deepEqual(auto?.mfdNext, { padId: G29, button: -1, hat: { axis: 4, dir: 'right', split: true } });
+    assert.deepEqual(auto?.shiftUp, { padId: G29, button: 4 });
+    // Calibration: pressing the D-pad never takes a pedal's place; the throttle still does
+    const base = snapshotAxes([g29()]);
+    assert.equal(strongestAxisChange(base, [g29(0, -1)])?.delta, 0, 'the hat axes moved, nothing else');
+    assert.equal(strongestAxisChange(base, [g29(0, -1, [], -1)])?.axis, 2);
+  } finally {
+    setSplitHatsForTests(null);
+    resetObservedHatAxesForTests();
+  }
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };

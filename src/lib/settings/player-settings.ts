@@ -914,7 +914,8 @@ const buttonIndex = (v: unknown) => isNum(v) && Number.isInteger(v) && v >= 0 &&
 function parseButton(v: unknown): ButtonBinding | null {
   if (!isObj(v) || !isStr(v.padId)) return null;
   if (isObj(v.hat) && index(v.hat.axis) && typeof v.hat.dir === "string" && (HAT_DIRECTIONS as readonly string[]).includes(v.hat.dir)) {
-    return { padId: v.padId, button: -1, hat: { axis: v.hat.axis as number, dir: v.hat.dir as HatDirection } };
+    const split = v.hat.split === true ? { split: true } : {};
+    return { padId: v.padId, button: -1, hat: { axis: v.hat.axis as number, dir: v.hat.dir as HatDirection, ...split } };
   }
   const a = v.axisPress;
   if (isObj(a) && index(a.axis) && isNum(a.value) && isNum(a.rest) && Math.abs(a.value) <= 1.05 && Math.abs(a.rest) <= 5) {

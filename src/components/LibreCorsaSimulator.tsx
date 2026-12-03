@@ -119,7 +119,14 @@ import type { RendererStatus, SettingsEnv } from "@/components/settings/env";
 import { applyInterfaceSettings } from "@/lib/settings/ui-prefs";
 import { keyLabel, padButtonLabel, pressPedalText } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
-import { autoConfigureWheel, connectedPads, inputWithWheel } from "@/lib/input/device-input";
+import {
+  autoConfigureWheel,
+  browserAxesByUsage,
+  connectedPads,
+  DocumentedPedalBinder,
+  inputWithWheel,
+  PEDAL_TARGETS,
+} from "@/lib/input/device-input";
 import { armFirstInputUnlock, canUnlockNow, pageActivation } from "@/lib/audio/first-input-unlock";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { dualShock4Hid } from "@/lib/input/webhid-dualshock4";
@@ -2941,6 +2948,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     window.addEventListener("gamepadconnected", bindWheel);
     return () => window.removeEventListener("gamepadconnected", bindWheel);
   }, []);
+  // Pedals on axes their maker documents (a MOZA base or pedal set) bind the first time each is pressed, so they work
+  // without Calibrate pedals; watched only while the wheel steers and a pedal is unbound
+  const wheelSteerBound = settings.wheel.steer !== null;
+  const pedalsAllBound = settings.wheel.throttle !== null && settings.wheel.brake !== null && settings.wheel.clutch !== null;
+  useEffect(() => {
+    const axesByUsage = browserAxesByUsage();
+    if (!wheelSteerBound || pedalsAllBound || !axesByUsage) return;
+    const binder = new DocumentedPedalBinder();
+    const timer = window.setInterval(() => {
+      const pads = connectedPads();
+      if (!binder.watches(pads, axesByUsage)) return;
+      const patch = binder.step(pads, settingsRef.current.wheel, axesByUsage);
+      if (!patch) return;
+      setSettings((prev) => {
+        // Only what is still unbound: a calibration may have landed since the look
+        const fresh = PEDAL_TARGETS.filter((k) => patch[k] && !prev.wheel[k]);
+        if (!prev.wheel.steer || fresh.length === 0) return prev;
+        return { ...prev, wheel: { ...prev.wheel, ...Object.fromEntries(fresh.map((k) => [k, patch[k]])) } };
+      });
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [wheelSteerBound, pedalsAllBound]);
   // A fatal driver error (unsupported wheel, failed setup, writes failing) switches WebHID off: the force goes back
   // to the bridge and the wheel setup shows the reason under the toggle
   useEffect(

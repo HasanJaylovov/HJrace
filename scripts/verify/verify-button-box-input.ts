@@ -41,7 +41,7 @@ function check(name: string, fn: () => void) {
 }
 
 const RIM = "Ascher Racing Artura PRO (Vendor: 1209 Product: a5c1)";
-const BASE = "SIMAGIC Alpha EVO (Vendor: 3670 Product: 0905)";
+const BASE = "SIMAGIC Alpha EVO (Vendor: 3670 Product: 0501)";
 
 /** A non-standard rim / button box with `buttons` buttons, `pressed` held, and these axes */
 function rim(axes: number[], pressed: number[] = [], buttons = 128, id = RIM, index = 0): PadLike {

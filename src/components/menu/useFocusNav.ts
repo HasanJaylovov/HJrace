@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { connectedPads, hatAxesOf, isLogitechHidppPad, padHatDirections, type PadLike } from "@/lib/input/device-input";
+import { connectedPads, hasHatSwitch, isLogitechHidppPad, padHatDirections, type PadLike } from "@/lib/input/device-input";
 import { isMenuNavSuspended, padKey } from "./useMenuNav";
 import { notePadInput } from "./input-mode";
 
@@ -549,7 +549,7 @@ export function useFocusNav(rootRef: React.RefObject<HTMLElement | null>, option
     window.addEventListener("keydown", onKey);
 
     // Controller & wheels: standard-mapping gamepads plus non-standard wheels with a POV hat switch (e.g. Logitech
-    // G920 / G29 on Chrome macOS & Windows). Button edges only (a button held from the previous screen does not fire),
+    // G920 / G29 on Chrome macOS & Windows, any wheel's two hat axes on Linux). Button edges only (a button held from the previous screen does not fire),
     // directions auto-repeat while held. Non-standard wheels never read analog axes so resting pedals cannot scroll.
     const menuNavState = (pad: PadLike): boolean[] | null => {
       const down = (i: number) => Boolean(pad.buttons[i]?.pressed);
@@ -572,7 +572,7 @@ export function useFocusNav(rootRef: React.RefObject<HTMLElement | null>, option
           down(7),
         ];
       }
-      const hasHat = hatAxesOf(pad).length > 0;
+      const hasHat = hasHatSwitch(pad);
       const hidpp = isLogitechHidppPad(pad.id) || /\bg920\b/i.test(pad.id);
       if (!hasHat && !hidpp) return null;
       const hat = padHatDirections(pad);

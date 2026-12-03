@@ -14,6 +14,7 @@ All wheel input and force-feedback code lives under `src/lib/input/`:
   3. **Logitech HID++ (`webhid-logitech-hidpp.ts`):** Drives the G920 and G923 (Xbox edition) once Logitech G HUB has switched them into PC mode, following Linux `hid-logitech-hidpp`.
   4. **Thrustmaster (`webhid-thrustmaster.ts`):** Drives the T300RS, T-GT II, T248, TX, TS-XW, and TS-PC following the out-of-tree `hid-tmff2` driver.
 - **`wheel-support.ts`:** Hardware tables (`LOGITECH_CLASSIC_WHEELS`, `LOGITECH_HIDPP_WHEELS`, `THRUSTMASTER_WHEELS`) containing USB VID/PIDs, names, and rotation ranges, plus `WHEEL_SUPPORT` which powers the in-game support table and mirrors the README table.
+- **`wheel-devices.ts`:** `KNOWN_DEVICES`, wheel gear by USB vendor and product id across brands: each id's kind (base, pedals, handbrake, shifter, rim on its own USB, accessory, flight gear), the mode it means (PC, compatibility, console, start-up), a base's drive and, where its maker or two independent sources document them, the buttons and pedal axes auto-setup binds. Auto-setup steers only with a base, so pedals, a shifter, a MOZA mBooster or hub, or an Asetek or Cammus rim on its own USB never takes the steering slot; a base on a console-mode id, and an id missing from the table, fall back to the device's name. The [wheel hardware reference](WHEEL-HARDWARE.md) has every id, button and axis with its sources.
 - **`wheel-ffb.ts`:** Converts steering rack torque from the physics engine into a normalized rim force in `[-1, 1]` (applying gain, response curve, minimum force, soft lock, damping, and vibration effects) and dispatches updates every `2 ms`. Nothing in this layer is vendor-specific.
 
 ## Testing on physical hardware
@@ -37,6 +38,29 @@ Wheel bases are commonly plugged into a Windows PC while your dev server runs on
 - **Stream writes:** Counts of force, condition, and LED reports sent after setup, failure counts and error messages, and the last 24 changed values.
 - **PID State input report:** Live device status flags (effect playing, actuators enabled, safety switch, actuator power) if the base sends them. Many wheels (including the MOZA R9) never transmit PID State reports, so silence here is normal.
 
+## MOZA ids and buttons
+
+MOZA's integration notes give these, all in DirectInput terms:
+
+- **Product ids:** default, compatibility-mode and Xbox-mode ids per base; see `MOZA_DEVICES` in `wheel-devices.ts`. Only the default ids are tested: a base on a compatibility-mode id gets steering but no pre-bound buttons, and one on an Xbox-mode id goes by its name like an unlisted id.
+- **Shift paddles:** buttons 13 (left) and 14 (right) on the CS, GS, RS, FSR, ES and KS rims, which the Gamepad API shows as buttons 12 and 13 (`MOZA_PADDLE_BUTTONS`).
+- **Left D-pad:** buttons 5 (up), 6 (right), 7 (down) and 8 (left) on the same six rims, Gamepad API 4 to 7 (`MOZA_DPAD_BUTTONS`). Button 1 is the D-pad's push on five of them and the A button on the ES. Auto-setup binds these to the MFD: up / down pick the dial, left / right change its value, button 1 pages it. Past the paddles and this D-pad the rims differ, so nothing else is bound, and only on a default id.
+- **Axes:** a base with pedals plugged into it reports steering on X, throttle on Z, brake on Rz, the clutch pedal on Slider, a handbrake on Dial, a composite clutch axis on Y and two independent clutch axes on Rx and Ry (the rim's clutch paddles). SR-P and CRP pedals on their own USB put throttle, brake and clutch on Rx, Ry and Rz. Every pedal rests at the axis minimum.
+- **Pedals without calibrating:** Chrome and Edge on Windows and macOS put a HID axis at index (usage − 0x30): X 0, Y 1, Z 2, Rx 3, Ry 4, Rz 5, Slider 6 (Chromium's `raw_input_gamepad_device_win.cc` and `gamepad_device_mac.mm`). So the base's pedals are axes 2, 5 and 6, and the pedal sets' 3, 4 and 5 (`MOZA_BASE_PEDAL_AXES`, `MOZA_PEDAL_SET_AXES`). `DocumentedPedalBinder` binds each unbound pedal the first time it is seen at rest and then pressed past half its travel, so an empty pedal port, which never moves, stays unbound and the **Calibrate pedals** prompt stays. The first reading at either end decides: a pedal first seen at its pressed end (reversed in Pit House, or held down) is never bound, so it is never bound inverted. Linux and ChromeOS number only the axes a device has, and Firefox and Safari have their own order, so there pedals still go through **Calibrate pedals**, as do the mBooster (no axes in the notes) and every compatibility-mode id.
+
+## Other brands' buttons and pedals
+
+The same table pre-binds other brands from their open-source drivers and hardware captures (sources in the [wheel hardware reference](WHEEL-HARDWARE.md)), only on a base's own id:
+
+- **Logitech G29 and G923 for PlayStation:** Cross b0 boost, Square b1 aero, Circle b2 MFD page, Triangle b3 camera, right paddle b4 up, left paddle b5 down, Share b8 restart, Options b9 pause; pedals throttle Z, brake Rz, clutch Y, released at +1.
+- **Logitech G920 and G923 for Xbox:** A b0, B b1, X b2, Y b3, paddles b4 / b5, Menu b6 pause, View b7 restart; pedals throttle Y, brake Z, clutch Rz, released at +1.
+- **Logitech G PRO and RS50:** as the G29 (A, X, B, Y, then View b8 and Menu b9); pedals throttle Rx, brake Ry, clutch Rz, released at −1.
+- **Logitech G25, G27 and Driving Force GT:** paddles b4 / b5 only.
+- **Thrustmaster bases on their own id:** left paddle b0 down, right paddle b1 up; pedals on the base brake Y, throttle Rz, clutch Slider, released at +1, except the TS-XW, whose sources disagree. Start-up ids (`b65d` and the rest) have another layout and get nothing.
+- **Fanatec bases in PC mode:** R1 (right paddle) b4 up, L1 (left) b5 down. Which pedal is on which axis through a Fanatec base is not settled, so Fanatec pedals still go through **Calibrate pedals**.
+
+Each D-pad above is a POV hat and steps the MFD. Chrome on Windows and macOS reads a hat as one axis resting above 1 (`hatAxesOf`); Chrome and Firefox on Linux and ChromeOS read it as the last two axes, each −1, 0 or +1 and resting at 0 (`splitHatAxisOf`, bound with `hat.split`), which count as a hat once both were seen at rest and only while neither reads another value. The pedal numbers are raw HID, which is what the browser reads: Logitech's Windows driver shows DirectInput games another layout (throttle Y, brake Rz, clutch Slider), so game presets for these wheels do not apply.
+
 ## Debugging HID PID wheels
 
 Most modern direct-drive bases speak USB HID PID. `webhid-ffb.ts` already handles three subtle firmware and OS traps; check diagnostics carefully for similar quirks:
@@ -45,7 +69,7 @@ Most modern direct-drive bases speak USB HID PID. `webhid-ffb.ts` already handle
 - **1-bit flags declared as `0..0`:** The MOZA R9 declares its 1-bit `X`, `Y`, `Direction Enable`, and `Device Control` flags with a logical range of `0..0`. The parser treats `0..0` as full bit-width so `1` can still be encoded.
 - **Device Control exposed as bit flags:** Some wheel descriptors declare `Reset`, `Stop All`, `Enable Actuators`, etc. as individual 1-bit flags rather than a selector array. The parser supports both layouts.
 
-By default, the generic PID profile mirrors Linux `hid-pidff`: Trigger Button `0`, Direction Enable set without axis flags, `Reset` → `Stop All` → `Enable Actuators`, and a `PID Pool` feature read before creating effects. Bases requiring different fields get an entry in `PID_QUIRKS` (`PidProfile`: trigger button, direction enable, axis flags, loop count, and inter-command delays; see the PXN V99 entry for an example).
+By default, the generic PID profile mirrors Linux `hid-pidff`: Trigger Button `0`, Direction Enable set without axis flags, `Reset` → `Stop All` → `Enable Actuators`, and a `PID Pool` feature read before creating effects. Bases requiring different fields get an entry in `PID_QUIRKS` (`PidProfile`: trigger button, direction enable, axis flags, loop count, and inter-command delays; see the PXN V10 / V99 entry for an example).
 
 ### When diagnostics look clean but the wheel still doesn't move
 
