@@ -84,6 +84,7 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { holdTimeTrialSettings, timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { enterRaceConditions, scheduledRaceRules, withTrialRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
+import { withRaceAids } from "@/lib/sim/race-aids";
 import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
@@ -1396,7 +1397,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
         setGridRules((prev) => ({
           seq: (prev?.seq ?? 0) + 1,
-          rules: scheduledRaceRules(mp.scheduledRace),
+          rules: withRaceAids(scheduledRaceRules(mp.scheduledRace), start.vehicle ?? mp.scheduledRace?.vehicle),
           untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
         }));
         const next = applyWeekRules();
@@ -2720,7 +2721,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         // Its rules said on the grid too, as the scheduled race's it stands in for (until about the lights)
         setGridRules((prev) => ({
           seq: (prev?.seq ?? 0) + 1,
-          rules: scheduledRaceRules({ week: trial.id, fixedSetup: weeklyRace.fixedSetup }),
+          rules: withRaceAids(scheduledRaceRules({ week: trial.id, fixedSetup: weeklyRace.fixedSetup }), weeklyRace.vehicle),
           untilMs: Date.now() + GRID_RULES_MIN_MS,
         }));
       } else {
@@ -3781,7 +3782,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
                   split: inScheduledRace ? lobby?.split : undefined,
                   seats: inScheduledRace ? lobby?.seats : undefined,
-                  rulesOf: (race) => scheduledRaceRules(race),
+                  rulesOf: (race) => withRaceAids(scheduledRaceRules(race), race?.vehicle),
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,

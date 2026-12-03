@@ -31,11 +31,15 @@
   },
   "raceRules": {
     "region": "Race rules",
-    "aids": "{assists, select, pro {TC and ABS off} assisted {Full TC and ABS} other {TC and ABS on}}",
+    "aids": "{assists, select, pro {Car’s own TC and ABS} assisted {Full TC and ABS} other {TC and ABS on}}",
     "realism": "{realism, select, casual {Casual realism} full {Full realism} other {Standard realism}}",
     "ownSetup": "Your own setup",
     "fixedSetup": "Fixed setup",
-    "dry": "Dry track"
+    "dry": "Dry track",
+    "aidsOwnBoth": "Car’s own TC {tc} and ABS {abs}",
+    "aidsOwnTc": "Car’s own TC {tc}, no ABS",
+    "aidsOwnAbs": "Car’s own ABS {abs}, no TC",
+    "aidsNone": "No TC or ABS on this car"
   },
   "seatPanel": {
     "dialog": "Seat and camera, {car}",

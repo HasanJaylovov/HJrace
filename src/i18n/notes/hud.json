@@ -21,7 +21,7 @@
   "racesCard.raceCar": "Line under a circuit name in the next races list. {car}: car name, not translated. {laps}: the race's lap count; give your language's plural forms.",
   "racesCard.weekly": "Small tag on a race in the next races list that is on the weekly challenge's circuit and car (one race an hour).",
   "raceRules.region": "Label of the list of rules a scheduled online race holds every car to (shown on the Races card and in a banner on the grid).",
-  "raceRules.aids": "Race rule badge: traction control (TC) and ABS. pro: both switched off for everyone; assisted: both at full strength; other: both on and adjustable.",
+  "raceRules.aids": "Race rule badge: traction control (TC) and ABS. pro: driver aids off, each car keeps its own electronics ('Car’s own' is the Pro option's name in Settings > Assists; shown when the car's levels aren't known); assisted: both at full strength; other: both on and adjustable.",
   "raceRules.realism": "Race rule badge: the simulation realism level the race runs (Casual, Standard or Full, as in the settings).",
   "raceRules.ownSetup": "Race rule badge: every driver races their own garage car setup (no fixed setup).",
   "raceRules.fixedSetup": "Race rule badge: everyone races the car's one fixed setup; garage changes don't apply.",
@@ -1098,5 +1098,9 @@
   "seatPrompt.adjust": "Button on the first-cockpit note: opens the seat and field of view panel.",
   "seatPrompt.dismiss": "Button on the first-cockpit note: closes it for good.",
   "racesCard.joiningRace": "Scheduled online race card, while the entry goes in (it can take a few seconds). {time}: the race's start time, already formatted, e.g. '20:15'.",
-  "racesCard.cancelJoin": "Button on the scheduled online race card while joining: stops joining the race."
+  "racesCard.cancelJoin": "Button on the scheduled online race card while joining: stops joining the race.",
+  "raceRules.aidsOwnBoth": "Race rules badge on the Races card and the grid banner, for a race on the Pro assists: driver aids are off but the race car keeps its own electronics at these levels. {tc} and {abs}: level numbers, e.g. 'Car’s own TC 3 and ABS 3'. 'Car’s own' matches the Pro option's name in Settings > Assists.",
+  "raceRules.aidsOwnTc": "Same badge as raceRules.aidsOwnBoth, for a race car that has traction control but no ABS. {tc}: the level number.",
+  "raceRules.aidsOwnAbs": "Same badge as raceRules.aidsOwnBoth, for a race car that has ABS but no traction control. {abs}: the level number.",
+  "raceRules.aidsNone": "Same badge as raceRules.aidsOwnBoth, for a race car with neither traction control nor ABS (a classic car, an F1 car), on the Pro assists."
 }

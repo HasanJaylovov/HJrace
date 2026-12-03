@@ -30,6 +30,11 @@ export interface RaceRulesSummary {
   ownSetup: boolean;
   /** A dry track */
   dry: boolean;
+  /**
+   * On Pro, the TC and ABS levels the race's car keeps (its own electronics; 0 where it has none), when known
+   * (race-aids.ts `withRaceAids`). Absent: said as the car's own, without levels
+   */
+  aids?: { tc: number; abs: number };
 }
 
 /**

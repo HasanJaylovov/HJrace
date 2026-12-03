@@ -8,15 +8,26 @@ import type { RaceRulesSummary } from "@/lib/sim/race-entry";
 /**
  * What a race holds every car to, as badges: TC and ABS, realism, the setup, the track (playtest 2 Dec 2026, #7). The
  * Races card shows them before and after entering; the banner on the grid shows them again while the lights wait, so
- * TC and ABS going off is never a surprise
+ * the race's TC and ABS are never a surprise. On Pro each car keeps its own electronics: the race car's levels are said
+ * (playtest 4 Dec 2026 #4), in the same plain tone as the rest, since nothing is taken off the car
  */
 export const RaceRulesBadges: React.FC<{ rules: RaceRulesSummary; className?: string }> = ({ rules, className = "" }) => {
   const tx = useTranslations("hud.raceRules");
+  const aids = rules.assists === "pro" ? rules.aids : undefined;
+  const aidsText = !aids
+    ? tx("aids", { assists: rules.assists })
+    : aids.tc > 0 && aids.abs > 0
+      ? tx("aidsOwnBoth", { tc: aids.tc, abs: aids.abs })
+      : aids.tc > 0
+        ? tx("aidsOwnTc", { tc: aids.tc })
+        : aids.abs > 0
+          ? tx("aidsOwnAbs", { abs: aids.abs })
+          : tx("aidsNone");
   return (
     <ul className={`m-0 flex list-none flex-wrap gap-1.5 p-0 ${className}`} aria-label={tx("region")}>
       <li>
-        <Badge tone={rules.assists === "pro" ? "warn" : "neutral"} variant="soft">
-          {tx("aids", { assists: rules.assists })}
+        <Badge tone="neutral" variant="soft">
+          {aidsText}
         </Badge>
       </li>
       <li>
