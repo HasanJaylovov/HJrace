@@ -2,7 +2,8 @@
  * Headless checks of a drive's rules as a session overlay (src/lib/sim/session-rules.ts, playtest 4 Dec 2026 #3b and
  * owner decision D5): the player's own settings are the only ones saved, a scheduled race's rules lie over them while
  * entered and racing, and the saved settings in storage are byte for byte the same before and after a scheduled race
- * session in which the rows the race fixes were edited. Edits made outside a race are saved.
+ * session in which the rows the race fixes were edited. Edits made outside a race are saved. A scheduled race runs at
+ * its circuit's own time of day where it has one (a night race), else midday, on the default track grip.
  *
  * The steps follow LibreCorsaSimulator's: the save is `savePlayerSettings(own)` after every change of the player's own
  * settings, every edit goes through `holdDriveRules`, and the entry's overlay through `scheduledEntryOverlay`.
@@ -14,9 +15,11 @@ import {
   careerOverlay,
   holdDriveRules,
   overlayAfterOwnEdit,
-  SCHEDULED_RACE_CONDITIONS,
+  SCHEDULED_RACE_GRIP,
   scheduledEntryOverlay,
+  scheduledRaceConditions,
   scheduledRaceOverlay,
+  scheduledRaceTimeOfDay,
   trialOverlay,
   withRulesOverlay,
   type RulesOverlay,
@@ -107,7 +110,8 @@ function main(): void {
   const s = sim.settings;
   check('entered: the week\'s assists and realism are driven', s.assistPreset === week.assists && s.realism === week.realism, `${s.assistPreset}, ${s.realism}`);
   const c = resolveTimeOfDay(s.conditions, s.timeOfDayChosen, 'night');
-  check('entered: midday 14:00 on a dry track, the clock still (D5), on a night circuit too', c.weather === 'clear' && c.timeOfDay === 'midday' && c.timeScale === 0 && c.weatherNodes === undefined && c.seed === 1, JSON.stringify(c));
+  check('entered on a day circuit: midday 14:00 on a dry track, the clock still (D5)', c.weather === 'clear' && c.timeOfDay === 'midday' && c.timeScale === 0 && c.weatherNodes === undefined && c.seed === 1, JSON.stringify(c));
+  check('entered: the default grip ("natural"), building up as usual (1x)', c.surfacePreset === 'natural' && c.surfaceTimeScale === 1, `${c.surfacePreset}, ${c.surfaceTimeScale}x`);
   check('entered: the player\'s own settings untouched', sim.own === ownBefore && saved() === before);
   check('entered: the race holds its rules', sim.held);
 
@@ -119,6 +123,8 @@ function main(): void {
     ['time of day', (p) => ({ ...p, conditions: { ...p.conditions, timeOfDay: 'morning' }, timeOfDayChosen: false })],
     ['clock', (p) => ({ ...p, conditions: { ...p.conditions, timeScale: 1 } })],
     ['forecast', (p) => ({ ...p, conditions: { ...p.conditions, weather: 'dynamic', weatherNodes: [] } })],
+    ['track grip', (p) => ({ ...p, conditions: { ...p.conditions, surfacePreset: 'saturated' } })],
+    ['grip evolution', (p) => ({ ...p, conditions: { ...p.conditions, surfaceTimeScale: 5 } })],
     ['the whole conditions panel at once (as the panel sends them)', (p) => ({ ...p, conditions: { ...sim.settings.conditions, seed: 3 } })],
   ];
   for (const [what, update] of tries) {
@@ -193,8 +199,14 @@ function main(): void {
       return JSON.stringify([r.weather, r.timeOfDay, r.timeScale, r.seed, r.weatherNodes ?? null]);
     };
     check('D5: two players with other own conditions race the same ones', pick(a, undefined) === pick(b, 'night'), pick(a, undefined));
-    check('D5: the overlay names midday 14:00 and a dry track', SCHEDULED_RACE_CONDITIONS.timeOfDay === 'midday' && SCHEDULED_RACE_CONDITIONS.weather === 'clear');
-    check('D5: the race rules summary says midday', scheduledRaceRules({ week: WEEK }).timeOfDay === 'midday' && scheduledRaceRules({ week: WEEK }).dry);
+    check('D5: the conditions name midday 14:00, a dry track and the default grip', scheduledRaceConditions('midday').timeOfDay === 'midday' && scheduledRaceConditions('midday').weather === 'clear' && scheduledRaceConditions('midday').surfacePreset === SCHEDULED_RACE_GRIP);
+    const rules = scheduledRaceRules({ week: WEEK });
+    check('D5: the race rules summary says midday, dry, natural grip', rules.timeOfDay === 'midday' && rules.dry && rules.grip === 'natural');
+    const night = scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }, Date.now(), 'night'));
+    const nightOf = (x: PlayerSettings) => resolveTimeOfDay(withRulesOverlay(x, night).conditions, true, 'night');
+    check('night: a circuit raced under lights races at night, for every player', nightOf(a).timeOfDay === 'night' && JSON.stringify(nightOf(a)) === JSON.stringify(nightOf(b)), JSON.stringify(nightOf(a)));
+    check('night: the rules say so (badge "Night, 21:30")', scheduledRaceRules({ week: WEEK }, Date.now(), 'night').timeOfDay === 'night');
+    check('night: as a fixed-setup week of the time trial picks it (weeklyTimeOfDay)', scheduledRaceTimeOfDay('night') === 'night' && scheduledRaceTimeOfDay(undefined) === 'midday');
     const weekly = withRulesOverlay(DEFAULT_PLAYER_SETTINGS, scheduledRaceOverlay(week, 'weekly'));
     check('D5: the week\'s race against the AI (a scheduled race nobody else entered) runs at midday too', weekly.conditions.timeOfDay === 'midday' && weekly.timeOfDayChosen);
   }

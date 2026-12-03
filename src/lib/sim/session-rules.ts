@@ -11,15 +11,18 @@
  * the saved settings stay exactly as they were. Where nothing holds them any more (the time trial left for another car,
  * a career round over), an edit of a field the drive set takes that field back for the player (`overlayAfterOwnEdit`).
  *
- * Every scheduled online race runs at midday (14:00) on a dry track, for every player (`scheduledRaceOverlay`, D5).
+ * Every scheduled online race, and the week's race against the AI, runs dry on the default track grip at midday (14:00),
+ * or at night on a circuit raced under lights, for every player (`scheduledRaceOverlay`: D5 and the owner's word of
+ * 4 Dec 2026).
  *
  * No React, no DOM: scripts/verify/verify-session-rules.ts checks it.
  */
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import type { AssistPreset } from "@/types/f1";
 import type { SimRealism } from "./sim-realism";
-import type { TimeTrialRules } from "./time-trial";
+import { weeklyTimeOfDay, type TimeTrialRules } from "./time-trial";
 import { holdTimeTrialSettings, type TimeTrialLock } from "./time-trial-lock";
+import type { SurfaceGripPresetId } from "./track-evolution";
 import { DEFAULT_SESSION_CONDITIONS, type SessionConditions, type TimeOfDayId, type WeatherPresetId } from "./weather";
 
 /**
@@ -38,21 +41,36 @@ export interface RulesOverlay {
   timeOfDayChosen?: boolean;
 }
 
-/** The time of day every scheduled online race runs at (D5): midday, 14:00 */
+/** The time of day a scheduled online race runs at on a circuit without one of its own (D5): midday, 14:00 */
 export const SCHEDULED_RACE_TIME_OF_DAY: TimeOfDayId = "midday";
 
 /**
- * A scheduled online race's conditions (D5): midday with the clock stood still, a dry track, and the same weather seed
- * for everyone, so every player drives the same sky and road whatever their own settings say. The track's grip stays
- * the player's (shown, and held, as a time trial holds it)
+ * The time of day a scheduled race runs at: its circuit's own where it has one (`circuitTimeOfDay`, track-registry.ts
+ * `trackDefaultTimeOfDay`: a night race under lights), else midday (14:00). The rule a fixed-setup week of the time
+ * trial follows (time-trial.ts `weeklyTimeOfDay`)
  */
-export const SCHEDULED_RACE_CONDITIONS: Readonly<Partial<SessionConditions>> = {
-  weather: "clear" satisfies WeatherPresetId,
-  weatherNodes: undefined,
-  timeOfDay: SCHEDULED_RACE_TIME_OF_DAY,
-  timeScale: 0,
-  seed: DEFAULT_SESSION_CONDITIONS.seed,
-};
+export const scheduledRaceTimeOfDay = (circuitTimeOfDay: TimeOfDayId | undefined): TimeOfDayId =>
+  weeklyTimeOfDay(circuitTimeOfDay, SCHEDULED_RACE_TIME_OF_DAY);
+
+/** The track grip every scheduled race starts on: the game's default rubber (track-evolution.ts, 0.65) */
+export const SCHEDULED_RACE_GRIP: SurfaceGripPresetId = "natural";
+
+/**
+ * A scheduled race's conditions at `timeOfDay` (`scheduledRaceTimeOfDay`): the clock stood still, a dry track on the
+ * default grip with the rubber building up as usual (1x), and the same weather seed for everyone, so every player
+ * drives the same sky and road whatever their own settings say
+ */
+export function scheduledRaceConditions(timeOfDay: TimeOfDayId): Partial<SessionConditions> {
+  return {
+    weather: "clear" satisfies WeatherPresetId,
+    weatherNodes: undefined,
+    timeOfDay,
+    timeScale: 0,
+    seed: DEFAULT_SESSION_CONDITIONS.seed,
+    surfacePreset: SCHEDULED_RACE_GRIP,
+    surfaceTimeScale: 1,
+  };
+}
 
 /** The player's own settings with a drive's rules over them; `own` itself with none */
 export function withRulesOverlay(own: PlayerSettings, overlay: RulesOverlay | null | undefined): PlayerSettings {
@@ -155,13 +173,19 @@ export function sameOverlay(a: RulesOverlay | null | undefined, b: RulesOverlay 
   );
 }
 
-/** A scheduled online race's rules: the week's assists and realism, at midday on a dry track (D5) */
-export function scheduledRaceOverlay(rules: { assists: AssistPreset; realism: SimRealism }, source: "online" | "weekly" = "online"): RulesOverlay {
+/**
+ * A scheduled race's rules (race-entry.ts `scheduledRaceRules`): the week's assists and realism, on a dry track with the
+ * default grip at its time of day (midday, a night race's night)
+ */
+export function scheduledRaceOverlay(
+  rules: { assists: AssistPreset; realism: SimRealism; timeOfDay?: TimeOfDayId },
+  source: "online" | "weekly" = "online"
+): RulesOverlay {
   return {
     source,
     assistPreset: rules.assists,
     realism: rules.realism,
-    conditions: { ...SCHEDULED_RACE_CONDITIONS },
+    conditions: scheduledRaceConditions(rules.timeOfDay ?? SCHEDULED_RACE_TIME_OF_DAY),
     timeOfDayChosen: true,
   };
 }

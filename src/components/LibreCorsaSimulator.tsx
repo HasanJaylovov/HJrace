@@ -192,7 +192,10 @@ const weekCar = (rules: { vehicle: VehicleModelId; car?: string }) => CARS.find(
 /** A race's circuit, car and laps: a scheduled race's as its server said them (race-results.ts ScheduledRaceInfo) */
 type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "fixedSetup">;
 /** The scheduled race being joined, as the Races card had it from the server, until its own welcome says it */
-let joiningRace: Pick<ScheduledRaceInfo, "vehicle" | "car" | "week" | "fixedSetup"> | null = null;
+let joiningRace: Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "week" | "fixedSetup"> | null = null;
+/** A scheduled race's rules (race-entry.ts), at its circuit's own time of day where it has one (a night race) */
+const raceRulesOf = (race: Pick<ScheduledRaceInfo, "trackId" | "week" | "fixedSetup"> | null | undefined): RaceRulesSummary =>
+  scheduledRaceRules(race, Date.now(), race ? trackDefaultTimeOfDay(race.trackId) : undefined);
 /**
  * The car to take for a race in `vehicle`: in a scheduled race the one its server named (the race's `car`), the
  * vehicle's in any other. Never worked out from this device's clock
@@ -1342,7 +1345,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * race's grid)
    */
   const applyScheduledRaceRules = useCallback(
-    () => setRulesOverlay(scheduledRaceOverlay(scheduledRaceRules(getMultiplayerManager().scheduledRace ?? joiningRace))),
+    () => setRulesOverlay(scheduledRaceOverlay(raceRulesOf(getMultiplayerManager().scheduledRace ?? joiningRace))),
     [setRulesOverlay]
   );
 
@@ -1396,7 +1399,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
         setGridRules((prev) => ({
           seq: (prev?.seq ?? 0) + 1,
-          rules: scheduledRaceRules(mp.scheduledRace),
+          rules: raceRulesOf(mp.scheduledRace),
           untilMs: Date.now() + Math.min(RACE_COUNTDOWN_MS, Math.max(GRID_RULES_MIN_MS, toLightsMs)),
         }));
         const next = applyScheduledRaceRules();
@@ -2473,7 +2476,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     setRulesOverlay((prev) =>
       scheduledEntryOverlay(prev, { entered: enteredScheduledRace, inMpRace: raceKind === "mp", inAiRace: raceKind === "ai" }, () =>
-        scheduledRaceOverlay(scheduledRaceRules(getMultiplayerManager().scheduledRace ?? joiningRace))
+        scheduledRaceOverlay(raceRulesOf(getMultiplayerManager().scheduledRace ?? joiningRace))
       )
     );
   }, [enteredScheduledRace, raceEntry, raceKind, setRulesOverlay]);
@@ -2713,8 +2716,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const weeklyRace = race && !isPermanentChallenge(trial) ? race : null;
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
+      // The week's race: the scheduled race's rules it stands in for, on its circuit (a night race's night, else midday)
+      const weekRules = weeklyRace ? raceRulesOf({ trackId: weeklyRace.trackId, week: trial.id, fixedSetup: weeklyRace.fixedSetup }) : null;
       // Its rules over the player's own for this drive: the time trial's, or the week's race's (a scheduled race's, D5)
-      const next = setRulesOverlay(weeklyRace ? scheduledRaceOverlay(trial, "weekly") : trialOverlay(trial, trialRules));
+      const next = setRulesOverlay(weekRules ? scheduledRaceOverlay(weekRules, "weekly") : trialOverlay(trial, trialRules));
       startSession({ kind: "practice" });
       // The week's race: its rules, road and tyre on before the grid, as a scheduled race's (it is one when nobody else
       // entered); React's render would bring them after the placement, practice's rain tyres and TC/ABS still on
@@ -2723,7 +2728,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const rules = weeklyRace ?? trial;
       // A mod car is never a challenge car, whatever its vehicle model
       if (vehicleModelRef.current !== rules.vehicle || rules.car !== undefined || carById(carIdRef.current).mod) changeCar(weekCar(rules).id);
-      if (weeklyRace && session) {
+      if (weeklyRace && weekRules && session) {
         // The field for the car now on track, over the week's race distance
         const field = session.takeAiField();
         // The same rules for everyone: the car class's, with track limits on. And the week's terms, kept on the race so
@@ -2740,7 +2745,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         // Its rules said on the grid too, as the scheduled race's it stands in for (until about the lights)
         setGridRules((prev) => ({
           seq: (prev?.seq ?? 0) + 1,
-          rules: scheduledRaceRules({ week: trial.id, fixedSetup: weeklyRace.fixedSetup }),
+          rules: weekRules,
           untilMs: Date.now() + GRID_RULES_MIN_MS,
         }));
       } else {
@@ -3796,7 +3801,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   entrants: inScheduledRace ? (lobby?.players ?? []).map((p) => ({ id: p.peerId, name: p.name, code: p.code, me: p.peerId === localPeerId })) : [],
                   split: inScheduledRace ? lobby?.split : undefined,
                   seats: inScheduledRace ? lobby?.seats : undefined,
-                  rulesOf: (race) => scheduledRaceRules(race),
+                  rulesOf: raceRulesOf,
                   driverName: settings.profile.name,
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,

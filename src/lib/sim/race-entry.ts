@@ -21,7 +21,8 @@ import type { SimRealism, SimRealismFlags } from "./sim-realism";
 import type { TimeTrialRules } from "./time-trial";
 import { timeTrialConditions } from "./time-trial-lock";
 import type { SessionConditions, TimeOfDayId } from "./weather";
-import { SCHEDULED_RACE_TIME_OF_DAY } from "./session-rules";
+import type { SurfaceGripPresetId } from "./track-evolution";
+import { SCHEDULED_RACE_GRIP, scheduledRaceTimeOfDay } from "./session-rules";
 
 /** The rules a race holds every car to: its assist level and realism; `ownSetup`: each car runs its own garage setup */
 export interface RaceRulesSummary {
@@ -31,22 +32,37 @@ export interface RaceRulesSummary {
   ownSetup: boolean;
   /** A dry track */
   dry: boolean;
-  /** The time of day every car races at, the clock stood still (a scheduled race's midday, 14:00: D5); absent: each player's own */
+  /**
+   * The time of day every car races at, the clock stood still (a scheduled race's midday, 14:00: D5, or a night race's
+   * night); absent: each player's own
+   */
   timeOfDay?: TimeOfDayId;
+  /** The track grip every car starts on, building up as usual (a scheduled race's default, "natural"); absent: each player's own */
+  grip?: SurfaceGripPresetId;
 }
 
 /**
  * The rules a scheduled race runs: its week's assists and realism (the week its server named, else this one), each car
- * on its own setup unless the server said the race runs the car's own (`fixedSetup`), a dry track at midday (14:00) for
- * everyone (owner decision D5, 4 Dec 2026). The same week the game applies at the grid (LibreCorsaSimulator's
- * `applyScheduledRaceRules`, session-rules.ts `scheduledRaceOverlay`)
+ * on its own setup unless the server said the race runs the car's own (`fixedSetup`), and for everyone a dry track on
+ * the default grip at midday (14:00), or at night on a circuit raced under lights (`circuitTimeOfDay`: its circuit's
+ * own time of day, track-registry.ts `trackDefaultTimeOfDay`) (owner decision D5 and the owner's word of 4 Dec 2026).
+ * The same rules the game applies at the grid (LibreCorsaSimulator's `applyScheduledRaceRules`, session-rules.ts
+ * `scheduledRaceOverlay`)
  */
 export function scheduledRaceRules(
   race: Pick<ScheduledRaceInfo, "week" | "fixedSetup"> | null | undefined,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  circuitTimeOfDay?: TimeOfDayId
 ): RaceRulesSummary {
   const rules = (race?.week ? challengeById(race.week) : null) ?? challengeAt(nowMs);
-  return { assists: rules.assists, realism: rules.realism, ownSetup: race?.fixedSetup !== true, dry: true, timeOfDay: SCHEDULED_RACE_TIME_OF_DAY };
+  return {
+    assists: rules.assists,
+    realism: rules.realism,
+    ownSetup: race?.fixedSetup !== true,
+    dry: true,
+    timeOfDay: scheduledRaceTimeOfDay(circuitTimeOfDay),
+    grip: SCHEDULED_RACE_GRIP,
+  };
 }
 
 /**
