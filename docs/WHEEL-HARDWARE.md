@@ -29,6 +29,8 @@ LibreCorsa acts only on facts labelled confirmed here, and only on a device's ow
   - Logitech G25, G27 and Driving Force GT: paddles.
   - Thrustmaster bases on their own id: paddles b0 / b1.
   - Fanatec bases in PC mode: paddles b4 / b5.
+
+  On Linux the D-pad is read from its two axes (see [Chrome on Linux](#chrome-on-linux)), and those axes never count as a pedal during calibration.
 - **Pedals:** in Chrome and Edge on Windows and macOS, pedals bind the first time each one is pressed, without **Calibrate pedals**, on MOZA bases and CRP / SR-P pedals, the Logitech G29, G923, G920, G PRO and RS50, and Thrustmaster bases other than the TS-XW. A pedal first seen at its pressed end (reversed in the maker's software, or held down) and every other wheel still go through **Calibrate pedals**.
 
 ## How browsers number wheel inputs

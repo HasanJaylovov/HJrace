@@ -59,7 +59,7 @@ The same table pre-binds other brands from their open-source drivers and hardwar
 - **Thrustmaster bases on their own id:** left paddle b0 down, right paddle b1 up; pedals on the base brake Y, throttle Rz, clutch Slider, released at +1, except the TS-XW, whose sources disagree. Start-up ids (`b65d` and the rest) have another layout and get nothing.
 - **Fanatec bases in PC mode:** R1 (right paddle) b4 up, L1 (left) b5 down. Which pedal is on which axis through a Fanatec base is not settled, so Fanatec pedals still go through **Calibrate pedals**.
 
-Each D-pad above is a POV hat and steps the MFD. The pedal numbers are raw HID, which is what the browser reads: Logitech's Windows driver shows DirectInput games another layout (throttle Y, brake Rz, clutch Slider), so game presets for these wheels do not apply.
+Each D-pad above is a POV hat and steps the MFD. Chrome on Windows and macOS reads a hat as one axis resting above 1 (`hatAxesOf`); Chrome and Firefox on Linux and ChromeOS read it as the last two axes, each −1, 0 or +1 and resting at 0 (`splitHatAxisOf`, bound with `hat.split`), which count as a hat once both were seen at rest and only while neither reads another value. The pedal numbers are raw HID, which is what the browser reads: Logitech's Windows driver shows DirectInput games another layout (throttle Y, brake Rz, clutch Slider), so game presets for these wheels do not apply.
 
 ## Debugging HID PID wheels
 
