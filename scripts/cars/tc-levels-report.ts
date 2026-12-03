@@ -75,7 +75,7 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
 const CORNERS: Record<string, [number, number]> = { f1: [75, 170], gt3: [65, 150], proto: [70, 165], classic: [60, 140], road: [45, 110] };
 /** In heavy rain the corners are taken at 75 % of the dry speed */
 const WET_SPEED_SHARE = 0.75;
-const cornersOf = (id: VehicleModelId, wet = false): [number, number] => {
+export const cornersOf = (id: VehicleModelId, wet = false): [number, number] => {
   const [slow, fast] = id === "ka100" ? [35, 70] : CORNERS[VEHICLE_CLASS_OF[id]];
   return wet ? [Math.round(slow * WET_SPEED_SHARE), Math.round(fast * WET_SPEED_SHARE)] : [slow, fast];
 };
@@ -143,7 +143,7 @@ function speedHold(vTarget: number) {
 }
 
 /** The steer (normalised, + right) that holds `GRIP_SHARE` of the car's lateral grip at `vMs` (slow ramp, TC off) */
-function steerForGrip(id: VehicleModelId, wet: boolean, vMs: number): number {
+export function steerForGrip(id: VehicleModelId, wet: boolean, vMs: number): number {
   const sim = start(id, wet, vMs, 0);
   const hold = speedHold(vMs);
   const T = 10;
@@ -195,12 +195,12 @@ function measure(sim: F12026CarSim, wet: boolean, seconds: number, inp: (sim: F1
   return { cut: cut / n, on: on / n, slip: slip / n, dv: sim.telemetry.speedKmh - v0, beta: (beta * 180) / Math.PI };
 }
 
-function launch(id: VehicleModelId, wet: boolean, level: number): Drive {
+export function launch(id: VehicleModelId, wet: boolean, level: number): Drive {
   const sim = start(id, wet, 0, level);
   return measure(sim, wet, 2.5, () => ({ throttle: 1 }));
 }
 
-function cornerExit(id: VehicleModelId, wet: boolean, level: number, vMs: number, steer: number, after: number): Drive {
+export function cornerExit(id: VehicleModelId, wet: boolean, level: number, vMs: number, steer: number, after: number): Drive {
   const sim = start(id, wet, vMs, level);
   const hold = speedHold(vMs);
   // In over 1 s, then 2 s steady on the speed hold
