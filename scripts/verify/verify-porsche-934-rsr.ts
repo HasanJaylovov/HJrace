@@ -348,8 +348,8 @@ console.log("\n== Brakes, fuel and aids from the car's data");
   check('out of the garage on full realism the discs are at 35 °C: 71 % brakes', Math.abs(garage - 0.712) < 0.005, `${fmt(garage, 3)}`);
   const dials = PORSCHE_934_RSR_SIM_PROFILE.assistDials!;
   const E = PORSCHE_934_RSR_SIM_PROFILE.electronics!;
-  check('pro: no ABS, no TC; semi-pro: the ABS at 20 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
-    E.absLevels[12 - dials.semi_pro.absLevel] === 0.2 && dials.assisted.tcLevel > 0, '');
+  check('pro: no ABS, no TC; semi-pro: ABS 3, the autopilot the ABS at 20 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
+    dials.semi_pro.absLevel === 3 && E.absLevels[12 - PORSCHE_934_RSR_SIM_PROFILE.autopilotAbs!.semi_pro] === 0.2 && dials.assisted.tcLevel > 0, '');
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
   const sim = createPorsche934RsrSim(pad);
   sim.setSimRealism({ ...SIM_REALISM_FLAGS.full, fuelUse: true });

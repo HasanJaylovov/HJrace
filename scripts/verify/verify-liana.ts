@@ -17,6 +17,7 @@ import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car
 import { compoundData } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { SUZUKI_LIANA_CONFIG, SUZUKI_LIANA_ELECTRONICS } from '../../src/lib/sim/road/SuzukiLianaConfig';
 import { SUZUKI_LIANA_PROFILE_CAR, SUZUKI_LIANA_SIM_PROFILE, createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
+import { absLevelOnScale } from '../../src/lib/sim/abs-levels';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
@@ -314,9 +315,12 @@ console.log('\n== Driver aids through the adapter');
   check('A stamp locks the wheels on standing water, not with ABS', lockedWet.lock > 0.9 && absWet.lock < 0.4 && absWet.dist < lockedWet.dist + 2,
     `max lock ${fmt(absWet.lock, 2)} with ABS (${fmt(absWet.dist, 0)} m), ${fmt(lockedWet.lock, 2)} without (${fmt(lockedWet.dist, 0)} m)`);
   check('Dry stamp: the ABS holds its slip and costs under a tenth of the stop', abs.lock < 0.2 && abs.dist < locked.dist * 1.1, `max lock ${fmt(abs.lock, 2)} with ABS (${fmt(abs.dist, 0)} m), ${fmt(locked.lock, 2)} without (${fmt(locked.dist, 0)} m)`);
-  // The road car comes with ABS: Pro (no driver aids) starts on it, light, at 13 % slip; the semi-pro ABS is the mod's 8 %
-  const proDials = SUZUKI_LIANA_SIM_PROFILE.assistDials.pro;
-  check('Pro keeps the car\'s ABS, light (13 %), and no TC', proDials.tcLevel === 0 && SUZUKI_LIANA_ELECTRONICS.absLevels[12 - proDials.absLevel] === 0.13, `ABS ${proDials.absLevel}, TC ${proDials.tcLevel}`);
+  // The road car comes with ABS: Pro (no driver aids) starts on it, on the 13 % it held before the one scale (ABS 10,
+  // abs-levels.ts); the semi-pro ABS is the mod's 8 %, past ABS 12 on the street tyre's 19 % peak, and the autopilot's 8 %
+  const { pro: proDials, semi_pro: semiDials } = SUZUKI_LIANA_SIM_PROFILE.assistDials;
+  check('Pro keeps the car\'s ABS (the old 13 %, ABS 10), and no TC; semi-pro ABS 12', proDials.tcLevel === 0 && proDials.absLevel === 10 &&
+    absLevelOnScale('liana', 4, undefined) === 10 && SUZUKI_LIANA_ELECTRONICS.absLevels[12 - 4] === 0.13 && semiDials.absLevel === 12 &&
+    SUZUKI_LIANA_ELECTRONICS.absLevels[12 - SUZUKI_LIANA_SIM_PROFILE.autopilotAbs!.semi_pro] === 0.08, `ABS ${proDials.absLevel} / ${semiDials.absLevel}, TC ${proDials.tcLevel}`);
 }
 
 console.log('\n== Auto box through wheelspin (open differential)');

@@ -79,14 +79,16 @@ export const BMW_M6_GT3_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.003 l/s per 1000 rpm flat out, ≈ 0.021 l/s at 7000 rpm [spec car.ini FUEL
   // CONSUMPTION]
   fuelLPerS1000Rpm: 0.003,
-  // Levels index the electronics tables from the most intrusive (12): ABS 7 is the data's 12 %, TC 3 (8.7 %) the level
-  // nearest its 10 %. Pro starts on that TC too: the car races on its traction control, as the AMG does
+  // Levels index the electronics tables from the most intrusive (12): TC 3 (8.7 %) is the level nearest the data's
+  // 10 %. Pro starts on that TC and on the car's ABS: the car races on both, as the AMG does. ABS 3 is a GT3's dry race
+  // level on the one scale (abs-levels.ts); the data's 12 % (1.41 × the front tyre's peak) is ABS 1, and stops the same
   assistDials: {
-    pro: { tcLevel: 3, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 7 },
-    assisted: { tcLevel: 8, tc2Level: 9, absLevel: 9 },
+    pro: { tcLevel: 3, tc2Level: 6, absLevel: 3 },
+    semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 8, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 6, assisted: 12 },
+  autopilotAbs: { semi_pro: 7, assisted: 9 },
   // Planted GT3 keyboard steer-in, as the AMG's
   keyboardSteer: { lowSpeedRate: 1.18, highSpeedRate: 0.78, returnRate: 1.0 },
 };

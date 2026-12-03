@@ -96,14 +96,16 @@ export const BMW_M1_PROCAR_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.005 l/s per 1000 rpm flat out, ≈ 0.045 l/s (0.033 kg/s) at 9000 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.005,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12 %; TC 4 (10.2 %) is the
-  // level nearest its 10 %. No TC or ABS on Pro: the car has neither
+  // Levels index the electronics tables from the most intrusive (12): TC 4 (10.2 %) is the level nearest the data's
+  // 10 %, and ABS 3, which TC + ABS takes, the level nearest its 12 % on the one scale (abs-levels.ts); Full takes ABS 6.
+  // No TC or ABS on Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 9, tc2Level: 9, absLevel: 9 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 9, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 0, assisted: 9 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
 };
 
 export function createBmwM1ProcarSim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

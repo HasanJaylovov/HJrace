@@ -187,14 +187,14 @@ console.log('\n== Driver aids through the adapter (semi_pro vs pro)');
   const locked = stop('pro');
   check('ABS keeps the wheels turning on a stamp', abs.lock < 0.3 && abs.dist < locked.dist + 2, `max lock ${fmt(abs.lock, 2)} with ABS (${fmt(abs.dist, 0)} m), ${fmt(locked.lock, 2)} without (${fmt(locked.dist, 0)} m)`);
 
-  // The presets are the GT3's own switch positions, from its profile (an F1 car's semi-pro is TC 5 / ABS 5). Pro keeps the
-  // car's ABS, on the reference telemetry's map 3, and its TC at the default positions
+  // The presets are the GT3's own switch positions, from its profile. Pro keeps the car's ABS, ABS 3 (the reference
+  // telemetry's map 3), and its TC at the default positions; TC + ABS keeps them, Full takes TC 6 and ABS 6
   const dials = createAmgGt3Sim(wide);
   const pos = (['pro', 'semi_pro', 'assisted'] as const).map((p) => {
     dials.assistPreset = p;
     return `${dials.tcLevel}/${dials.tc2Level}/${dials.absLevel}`;
   });
-  check('Presets: TC/TC2/ABS 3/6/3, 3/6/9, 6/9/11', pos.join(', ') === '3/6/3, 3/6/9, 6/9/11', pos.join(', '));
+  check('Presets: TC/TC2/ABS 3/6/3, 3/6/3, 6/9/6', pos.join(', ') === '3/6/3, 3/6/3, 6/9/6', pos.join(', '));
 
   // A constant 0.036 kg/s flat out, from the profile
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)

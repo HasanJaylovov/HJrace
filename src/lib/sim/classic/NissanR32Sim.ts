@@ -83,14 +83,16 @@ export const NISSAN_R32_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.004 l/s per 1000 rpm flat out, ≈ 0.03 l/s (0.022 kg/s) at 7500 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.004,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12.5 %; TC 3 (9.7 %) is the
-  // level nearest its 10 %. No TC or ABS on Pro: the car has neither
+  // Levels index the electronics tables from the most intrusive (12): TC 3 (9.7 %) is the level nearest the data's
+  // 10 %; its 12.5 % ABS is ABS 2 on the one scale (abs-levels.ts). TC + ABS takes ABS 3, Full ABS 6. No TC or ABS on
+  // Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 9 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 0, assisted: 9 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
 };
 
 export function createNissanR32Sim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

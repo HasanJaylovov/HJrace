@@ -104,16 +104,17 @@ export const NISSAN_R33_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.00574 l/s per 1000 rpm flat out, ≈ 0.038 l/s (0.028 kg/s) at 6700 rpm
   // [spec car.ini FUEL CONSUMPTION]
   fuelLPerS1000Rpm: 0.00574,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 12 %, 9 its tightest 9 %;
-  // TC 5 (10.1 %) is the level nearest the dormant 10 %. The car has its ABS fitted, so Pro (no driver aids) keeps it,
-  // light: ABS 4 is the data's 14 % position, just past the slicks' 13.5 % peak. No TC on Pro: the car has none (the
-  // dormant 10 % serves Assisted)
+  // Levels index the electronics tables from the most intrusive (12): TC 5 (10.1 %) is the level nearest the dormant
+  // 10 %. The car has its ABS fitted, so Pro (no driver aids) keeps it, light: ABS 2 on the one scale (abs-levels.ts),
+  // the level nearest the data's 14 % position (1.32 × the front tyre's peak) that Pro ran before, and its 12 % default.
+  // TC + ABS takes ABS 3 and Full ABS 6. No TC on Pro: the car has none (the dormant 10 % serves Assisted)
   assistDials: {
-    pro: { tcLevel: 0, tc2Level: 6, absLevel: 4 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 9 },
+    pro: { tcLevel: 0, tc2Level: 6, absLevel: 2 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 5, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 0, assisted: 10 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
 };
 
 export function createNissanR33Sim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

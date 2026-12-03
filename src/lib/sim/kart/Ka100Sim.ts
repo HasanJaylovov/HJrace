@@ -86,13 +86,15 @@ export const KA100_KART_SIM_PROFILE: CarSimProfile = {
   aiOwnKerbShare: 0,
   // Fuel flow with the engine's speed: 0.0022 l/s per 1000 rpm flat out [spec car.ini FUEL CONSUMPTION, marked a guess]
   fuelLPerS1000Rpm: 0.0022,
-  // Levels index the electronics tables from the most intrusive (12)
+  // Levels index the electronics tables from the most intrusive (12). TC + ABS takes ABS 3 and Full ABS 6
+  // (abs-levels.ts)
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 9 },
+    semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 3 },
+    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 6 },
   },
   autopilotTc: { semi_pro: 0, assisted: 9 },
+  autopilotAbs: { semi_pro: 6, assisted: 9 },
 };
 
 export function createKa100KartSim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

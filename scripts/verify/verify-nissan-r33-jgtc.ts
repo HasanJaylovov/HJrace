@@ -18,6 +18,7 @@ import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car
 import { turboSteadyBoost } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
 import { NISSAN_R33_PROFILE_CAR, NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from '../../src/lib/sim/classic/NissanR33Sim';
+import { absLevelOnScale } from '../../src/lib/sim/abs-levels';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { wetnessFromWater } from '../../src/lib/sim/wet-tyres';
@@ -320,11 +321,13 @@ for (const [kmh, lo, hi] of [
 console.log('\n== Driver aids through the adapter');
 {
   const dials = NISSAN_R33_SIM_PROFILE.assistDials;
-  // ABS fitted but off by default, no TC [spec electronics.ini]: Pro (no driver aids) keeps the fitted ABS, light, on the
-  // data's 14 % position
+  // ABS fitted but off by default, no TC [spec electronics.ini]: Pro (no driver aids) keeps the fitted ABS, light: ABS 2
+  // on the one scale (abs-levels.ts), the level nearest the data's 14 % position it ran before. The autopilot keeps the
+  // data's 12 %
   const absAt = (level: number) => NISSAN_R33_SIM_PROFILE.electronics!.absLevels[12 - level];
-  check('Pro: the ABS at 14 %, no TC; semi-pro: the ABS at 12 %; assisted adds a TC', absAt(dials.pro.absLevel) === 0.14 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
-    NISSAN_R33_SIM_PROFILE.electronics!.absLevels[12 - dials.semi_pro.absLevel] === 0.12 && dials.assisted.tcLevel > 0, '');
+  check('Pro: ABS 2 (the old 14 %), no TC; semi-pro: ABS 3, the autopilot 12 %; assisted adds a TC', dials.pro.absLevel === 2 &&
+    absLevelOnScale('nissan-r33-jgtc', 4, undefined) === 2 && absAt(4) === 0.14 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
+    dials.semi_pro.absLevel === 3 && absAt(NISSAN_R33_SIM_PROFILE.autopilotAbs!.semi_pro) === 0.12 && dials.assisted.tcLevel > 0, '');
   // On a damp road the slicks spin in first at 55 km/h flat out; the assisted TC holds them above its 50 km/h floor
   const damp = { waterMm: 0.3, wetness: wetnessFromWater(0.3), ambientC: 15, rain: 0.3 };
   const exit = (preset: 'pro' | 'assisted') => {
@@ -346,7 +349,7 @@ console.log('\n== Driver aids through the adapter');
   const raw = exit('pro');
   check('Assisted TC holds rear wheelspin on a damp road', tc < 0.15 && tc < raw * 0.4, `mean rear slip ${fmt(tc, 2)} with TC, ${fmt(raw, 2)} without`);
 
-  // From 120 km/h on a damp road: the wheels lock without ABS; the ABS holds them near its 12 % (abs.lut position 3)
+  // From 120 km/h on a damp road: the wheels lock without ABS; semi-pro's ABS 3 holds them under the tyre's 10.6 % peak
   const lock = (preset: 'pro' | 'semi_pro') => {
     const sim = createNissanR33Sim(pad);
     sim.assistPreset = preset;
@@ -365,7 +368,7 @@ console.log('\n== Driver aids through the adapter');
   };
   const absSlip = lock('semi_pro');
   const rawSlip = lock('pro');
-  check('Semi-pro ABS holds the wheels near 12 % on a damp road where no ABS locks them', rawSlip > 0.5 && absSlip > 0.08 && absSlip < 0.16,
+  check('Semi-pro ABS holds the wheels near the peak on a damp road where no ABS locks them', rawSlip > 0.5 && absSlip > 0.06 && absSlip < 0.13,
     `mean worst-wheel slip ${fmt(absSlip, 3)} with ABS, ${fmt(rawSlip, 2)} without`);
 }
 
