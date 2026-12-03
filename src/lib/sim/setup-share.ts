@@ -27,6 +27,7 @@ import {
   type GarageTuner,
 } from "./car-setup";
 import { clampChassisToCarSheet, clampTunerToCarSheet } from "./setup-sheet";
+import { ABS_SCALE, absLevelOnScale } from "./abs-levels";
 import { TC_SCALE, tcLevelOnScale } from "./tc-levels";
 
 export const SHARE_CODE_PREFIX = "LC1-";
@@ -83,6 +84,11 @@ export interface SharedCarSetup {
    * were put on one scale, has the car's old switch position, which a parse converts (`tcLevelOnScale`)
    */
   tcScale?: typeof TC_SCALE;
+  /**
+   * The ABS scale `tuner.absLevel` is on (`ABS_SCALE`). A setup without it, shared or raced before every car's ABS
+   * levels were put on one scale, has the car's old switch position, which a parse converts (`absLevelOnScale`)
+   */
+  absScale?: typeof ABS_SCALE;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -134,6 +140,7 @@ export function buildSharedSetup(input: {
     ...(input.aero ? { aero: input.aero } : {}),
     ...(clampedTuner && Object.keys(clampedTuner).length > 0 ? { tuner: clampedTuner } : {}),
     tcScale: TC_SCALE,
+    absScale: ABS_SCALE,
   };
   return parseSharedSetup(raw) ?? { v: 1, vehicle: input.vehicle };
 }
@@ -214,11 +221,13 @@ export function parseSharedSetup(raw: unknown): SharedCarSetup | null {
       const b = TUNER_BOUNDS[k];
       rawTuner[k] = clampStep(val, b.min, b.max, b.step);
     }
-    // A TC level from before the one scale: the level nearest its old slip target on the car it was set on
+    // A TC or ABS level from before the one scale: the level nearest its old slip target on the car it was set on
     if (rawTuner.tcLevel !== undefined) rawTuner.tcLevel = tcLevelOnScale(folded, rawTuner.tcLevel, raw.tcScale);
+    if (rawTuner.absLevel !== undefined) rawTuner.absLevel = absLevelOnScale(folded, rawTuner.absLevel, raw.absScale);
     const clampedTuner = clampTunerToCarSheet(folded, rawTuner);
     if (Object.keys(clampedTuner).length > 0) out.tuner = clampedTuner;
     if (clampedTuner.tcLevel !== undefined) out.tcScale = TC_SCALE;
+    if (clampedTuner.absLevel !== undefined) out.absScale = ABS_SCALE;
   }
 
   // Enforce strict payload size cap so shared setups never bloat lap uploads or storage
@@ -324,11 +333,10 @@ export function resolveSetupForCar(
   const tyre = clampTyre(rawTyre);
   const compound = shared.compound && VALID_COMPOUNDS.includes(shared.compound) ? shared.compound : currentCompound;
   const aero = shared.aero && VALID_AERO.includes(shared.aero) ? shared.aero : currentAero;
-  // A setup that skipped the parse (a board's lap as downloaded) may still have an old TC level
-  const sharedTuner =
-    shared.tuner?.tcLevel !== undefined
-      ? { ...shared.tuner, tcLevel: tcLevelOnScale(shared.vehicle, shared.tuner.tcLevel, shared.tcScale) }
-      : shared.tuner;
+  // A setup that skipped the parse (a board's lap as downloaded) may still have an old TC or ABS level
+  const sharedTuner = shared.tuner ? { ...shared.tuner } : undefined;
+  if (sharedTuner?.tcLevel !== undefined) sharedTuner.tcLevel = tcLevelOnScale(shared.vehicle, sharedTuner.tcLevel, shared.tcScale);
+  if (sharedTuner?.absLevel !== undefined) sharedTuner.absLevel = absLevelOnScale(shared.vehicle, sharedTuner.absLevel, shared.absScale);
   const tuner: GarageTuner = clampTunerToCarSheet(targetVehicle, { ...currentTuner, ...(sharedTuner ?? {}) });
   return {
     chassis,
