@@ -866,7 +866,10 @@
     "carRemoved": "{car} escluso dalla gara",
     "reasonWrongWay": "Guida contromano",
     "reasonBlocking": "Fermo in pista troppo a lungo",
-    "reasonWeaving": "Più di un cambio di direzione"
+    "reasonWeaving": "Più di un cambio di direzione",
+    "blueFlagWarning": "Avviso bandiera blu",
+    "letThrough": "Fai passare {car}",
+    "reasonBlueFlag": "Bandiera blu ignorata"
   },
   "connection": {
     "raceClosed": "Quella gara sta per partire. Sei in tempo per la prossima.",
@@ -1145,5 +1148,18 @@
     "offline": "Le segnalazioni richiedono la parte online del gioco.",
     "noClip": "Non c’è nessun replay di questa gara da allegare alla segnalazione.",
     "failed": "Impossibile inviare la segnalazione. Riprova tra un momento."
+  },
+  "raceQueue": {
+    "title": "Annullare l’iscrizione alla gara?",
+    "bodyCareer": "Sei iscritto alla prossima gara online. Una sessione in Carriera annulla l’iscrizione. Con «Guida» puoi ancora allenarti sul circuito e con l’auto della gara fino alla partenza.",
+    "bodyRaceAi": "Sei iscritto alla prossima gara online. Una gara contro l’IA annulla l’iscrizione. Con «Guida» puoi ancora allenarti sul circuito e con l’auto della gara fino alla partenza.",
+    "bodyTimeTrial": "Sei iscritto alla prossima gara online. Una prova a tempo annulla l’iscrizione. Con «Guida» puoi ancora allenarti sul circuito e con l’auto della gara fino alla partenza.",
+    "bodyCar": "Sei iscritto alla prossima gara online, in cui tutti usano la stessa auto. Guidare un’altra auto annulla l’iscrizione.",
+    "bodyCircuit": "Sei iscritto alla prossima gara online. Un altro circuito annulla l’iscrizione. Con «Guida» puoi ancora allenarti sul circuito della gara fino alla partenza.",
+    "leave": "Esci e continua",
+    "stay": "Resta iscritto",
+    "leftForAi": "Iscrizione alla gara online annullata: corri contro l’IA",
+    "leftForCareer": "Iscrizione alla gara online annullata per la tua sessione in Carriera",
+    "gridSoon": "Griglia tra 30 s: la gara ti porta nella tua posizione in griglia"
   }
 }

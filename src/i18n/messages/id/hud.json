@@ -25,15 +25,25 @@
     "weekly": "Mingguan",
     "seatsTaken": "<b>{count} / {seats}</b> tempat terisi",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} tempat terisi",
-    "splitOpen": "{full, plural, =1 {Split 1 penuh} other {Split 1 sampai # penuh}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, =1 {Split 1 penuh} other {Split 1 sampai # penuh}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Bergabung ke balapan pukul {time}…",
+    "cancelJoin": "Batal",
+    "practise": "Latihan sampai start",
+    "practiseHint": "Kendarai sirkuit dan mobil balapan itu sambil menunggu. Kamu dipindahkan ke grid 30 dtk sebelum lampu start."
   },
   "raceRules": {
     "region": "Aturan balapan",
-    "aids": "{assists, select, pro {TC dan ABS mati} assisted {TC dan ABS penuh} other {TC dan ABS aktif}}",
+    "aids": "{assists, select, pro {TC dan ABS bawaan mobil} assisted {TC dan ABS penuh} other {TC dan ABS aktif}}",
     "realism": "{realism, select, casual {Realisme kasual} full {Realisme penuh} other {Realisme standar}}",
     "ownSetup": "Setup milikmu",
     "fixedSetup": "Setup tetap",
-    "dry": "Trek kering"
+    "dry": "Trek kering",
+    "aidsOwnBoth": "TC {tc} dan ABS {abs} bawaan mobil",
+    "aidsOwnTc": "TC {tc} bawaan mobil, tanpa ABS",
+    "aidsOwnAbs": "ABS {abs} bawaan mobil, tanpa TC",
+    "aidsNone": "Mobil ini tanpa TC dan ABS",
+    "timeOfDay": "{time, select, midday {Lewat tengah hari, 14.00} night {Malam, 21.30} other {Waktu tetap}}",
+    "grip": "{grip, select, natural {Cengkeraman alami} other {Cengkeraman trek tetap}}"
   },
   "seatPanel": {
     "dialog": "Kursi dan kamera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Beri jalan sekarang · Biarkan {code} lewat",
+      "lappedAhead": "Mobil tertinggal lap di depan",
       "letThrough": "Biarkan {code} lewat",
       "doubleYellowCue": "Pelankan laju · dilarang menyalip",
       "yellowCue": "Dilarang menyalip",
@@ -950,6 +961,10 @@
     "stalledLabel": "Mesin mati: tahan {control} atau pindahkan ke netral untuk menyalakan ulang",
     "clutch": "kopling",
     "stalled": "Mesin mati · tahan <control></control> atau N",
+    "stalledNeutral": "Mesin mati · tahan <control></control> atau <neutral></neutral>",
+    "stalledNeutralLabel": "Mesin mati: tahan {control} atau pilih netral dengan {neutral} untuk menyalakan ulang",
+    "bothPaddles": "kedua paddle",
+    "bothGears": "Naik gigi + Turun gigi",
     "jumpStart": "Jump start · +{seconds} s",
     "manualStart": "Start manual: {clutch, select, held {kopling ditahan} other {tahan kopling}}, {revs, select, up {RPM cukup} other {naikkan RPM}}",
     "holdNamed": "Tahan {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Reset tata letak",
     "cancel": "Batal",
     "done": "Selesai"
+  },
+  "tyreCall": {
+    "tyres": "Ban",
+    "recommended": "Disarankan {kind, select, intermediate {ban Intermediate} wet {ban Full Wet} other {ban slick}}",
+    "box": "Box untuk {kind, select, intermediate {ban Intermediate} wet {ban Full Wet} other {ban slick}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Kursi terlalu tinggi, terlalu jauh, atau pandangan terlalu lebar? Tahan <b>{key}</b> untuk menggeser kursi dan mengatur bidang pandang.",
     "adjust": "Atur kursi",
+    "dismiss": "Nanti saja"
+  },
+  "stallPrompt": {
+    "text": "Mesin sering mati? <b>Kopling otomatis</b> mengatur kopling untukmu, jadi mesin tidak pernah mati.",
+    "turnOn": "Aktifkan kopling otomatis",
     "dismiss": "Nanti saja"
   }
 }

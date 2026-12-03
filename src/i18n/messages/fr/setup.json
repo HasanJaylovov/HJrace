@@ -357,6 +357,7 @@
     "stopped": "Arrêté",
     "stoppedLine": "{reason}. Le Force Feedback passe par le pont.",
     "stoppedDevice": "{device} : {reason}. Le Force Feedback passe par le pont.",
+    "stoppedForNow": "Pour cette visite seulement : l’interrupteur reste activé, et au prochain chargement le jeu réessaie par le navigateur.",
     "linuxAccess": "Linux empêche le navigateur d’accéder au volant. Lancez ces lignes dans un terminal, débranchez puis rebranchez le volant, puis appuyez sur Connecter le volant.",
     "linuxAccessDevice": "{device} : Linux empêche le navigateur d’accéder au volant. Lancez ces lignes dans un terminal, débranchez puis rebranchez le volant, puis appuyez sur Connecter le volant.",
     "copyCommands": "Copier les commandes",
@@ -408,6 +409,8 @@
     "hint": "Force {strength}, force minimale {minForce}. Utilisées à la place de Force et Force minimale",
     "hintThisCar": "Force {strength}, force minimale {minForce}. Utilisées à la place de Force et Force minimale, pour cette voiture",
     "clear": "Effacer",
+    "hintEditing": "Force {strength}, force minimale {minForce}. C’est la voiture que vous conduisez : Force et Force minimale ci-dessus modifient ces valeurs",
+    "useGlobal": "Valeur globale",
     "clearAllLabel": "Effacer la force propre à chaque voiture",
     "clearAll": "Tout effacer"
   }

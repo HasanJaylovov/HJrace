@@ -866,7 +866,10 @@
     "carRemoved": "{car} removido da corrida",
     "reasonWrongWay": "Dirigir na contramão",
     "reasonBlocking": "Parado na pista tempo demais",
-    "reasonWeaving": "Mais de uma mudança de direção"
+    "reasonWeaving": "Mais de uma mudança de direção",
+    "blueFlagWarning": "Aviso de bandeira azul",
+    "letThrough": "Deixe {car} passar",
+    "reasonBlueFlag": "Ignorar a bandeira azul"
   },
   "connection": {
     "raceClosed": "Essa corrida está prestes a começar. Dá tempo de entrar na próxima.",
@@ -1145,5 +1148,18 @@
     "offline": "Denúncias precisam do modo online do jogo.",
     "noClip": "Não há replay desta corrida para enviar com a denúncia.",
     "failed": "Não foi possível enviar a denúncia. Tente novamente em instantes."
+  },
+  "raceQueue": {
+    "title": "Sair da fila da corrida?",
+    "bodyCareer": "Você está inscrito na próxima corrida online. Uma sessão da carreira tira você dela. Em “Dirigir” você ainda pode treinar no circuito e com o carro da corrida até a largada.",
+    "bodyRaceAi": "Você está inscrito na próxima corrida online. Uma corrida contra a IA tira você dela. Em “Dirigir” você ainda pode treinar no circuito e com o carro da corrida até a largada.",
+    "bodyTimeTrial": "Você está inscrito na próxima corrida online. Um contra o relógio tira você dela. Em “Dirigir” você ainda pode treinar no circuito e com o carro da corrida até a largada.",
+    "bodyCar": "Você está inscrito na próxima corrida online, em que todos usam o mesmo carro. Pilotar outro carro tira você dela.",
+    "bodyCircuit": "Você está inscrito na próxima corrida online. Outro circuito tira você dela. Em “Dirigir” você ainda pode treinar no circuito da corrida até a largada.",
+    "leave": "Sair e continuar",
+    "stay": "Continuar inscrito",
+    "leftForAi": "Você saiu da fila da corrida online: está correndo contra a IA",
+    "leftForCareer": "Você saiu da fila da corrida online para sua sessão da carreira",
+    "gridSoon": "Grid em 30 s: a corrida coloca você na sua posição de largada"
   }
 }

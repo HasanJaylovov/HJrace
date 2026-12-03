@@ -208,7 +208,8 @@
     "current": "目前车辆",
     "choose": "选择车辆",
     "sortPopular": "最多人驾驶",
-    "headingPopular": "最多人驾驶，近 {days, plural, other {# 天}}"
+    "headingPopular": "最多人驾驶，近 {days, plural, other {# 天}}",
+    "leaveRace": "退出赛事"
   },
   "circuitBrowser": {
     "label": "赛道",

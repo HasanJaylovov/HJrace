@@ -189,6 +189,7 @@
     "lapDeleted": "랩 무효",
     "blueFlagYield": "청기 · {driver}에게 즉시 양보",
     "blueFlagLetThrough": "청기 · {driver} 통과 허용",
+    "lappedAhead": "전방에 랩다운 차량 · {driver}",
     "lastLap": "마지막 랩",
     "deltaAria": "베스트 랩 대비 델타",
     "deltaBest": "베스트 델타",

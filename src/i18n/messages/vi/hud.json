@@ -25,15 +25,25 @@
     "weekly": "Hằng tuần",
     "seatsTaken": "Đã có <b>{count} / {seats}</b> chỗ",
     "inSplit": "<b>Split {split}</b> · đã có {count} / {seats} chỗ",
-    "splitOpen": "{full, plural, =1 {Split 1 đã đầy} other {Split 1 đến # đã đầy}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, =1 {Split 1 đã đầy} other {Split 1 đến # đã đầy}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Đang tham gia cuộc đua lúc {time}…",
+    "cancelJoin": "Hủy",
+    "practise": "Luyện tập đến giờ xuất phát",
+    "practiseHint": "Lái trên đường đua và với xe của cuộc đua trong lúc chờ. Bạn sẽ được đưa lên hàng xuất phát 30 giây trước khi đèn xuất phát bật."
   },
   "raceRules": {
     "region": "Luật cuộc đua",
-    "aids": "{assists, select, pro {Tắt TC và ABS} assisted {TC và ABS tối đa} other {Bật TC và ABS}}",
+    "aids": "{assists, select, pro {TC và ABS theo xe} assisted {TC và ABS tối đa} other {Bật TC và ABS}}",
     "realism": "{realism, select, casual {Chân thực: Dễ} full {Chân thực tối đa} other {Chân thực: Tiêu chuẩn}}",
     "ownSetup": "Thiết lập xe của bạn",
     "fixedSetup": "Thiết lập xe cố định",
-    "dry": "Đường khô"
+    "dry": "Đường khô",
+    "aidsOwnBoth": "TC {tc} và ABS {abs} theo xe",
+    "aidsOwnTc": "TC {tc} theo xe, không có ABS",
+    "aidsOwnAbs": "ABS {abs} theo xe, không có TC",
+    "aidsNone": "Xe này không có TC và ABS",
+    "timeOfDay": "{time, select, midday {Đầu giờ chiều, 14:00} night {Ban đêm, 21:30} other {Cố định thời gian}}",
+    "grip": "{grip, select, natural {Độ bám tự nhiên} other {Độ bám mặt đường cố định}}"
   },
   "seatPanel": {
     "dialog": "Ghế ngồi và camera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Nhường đường ngay · Cho {code} vượt qua",
+      "lappedAhead": "Xe bị bắt vòng phía trước",
       "letThrough": "Cho {code} vượt qua",
       "doubleYellowCue": "Giảm tốc · cấm vượt",
       "yellowCue": "Cấm vượt",
@@ -950,6 +961,10 @@
     "stalledLabel": "Chết máy: giữ {control} hoặc về số N để khởi động lại",
     "clutch": "côn",
     "stalled": "Chết máy · giữ <control></control> hoặc N",
+    "stalledNeutral": "Chết máy · giữ <control></control> hoặc <neutral></neutral>",
+    "stalledNeutralLabel": "Chết máy: giữ {control} hoặc về số N bằng {neutral} để khởi động lại",
+    "bothPaddles": "cả hai lẫy",
+    "bothGears": "Lên số + Về số",
     "jumpStart": "Xuất phát sớm · +{seconds} s",
     "manualStart": "Xuất phát thủ công: {clutch, select, held {đã giữ côn} other {giữ côn}}, {revs, select, up {đủ vòng tua} other {tăng vòng tua lên}}",
     "holdNamed": "Giữ {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Đặt lại bố cục",
     "cancel": "Hủy",
     "done": "Xong"
+  },
+  "tyreCall": {
+    "tyres": "Lốp",
+    "recommended": "Nên dùng {kind, select, intermediate {lốp trung gian} wet {lốp mưa toàn phần} other {lốp trơn}}",
+    "box": "Vào pit thay {kind, select, intermediate {lốp trung gian} wet {lốp mưa toàn phần} other {lốp trơn}}"
   },
   "pit": {
     "boxBox": "Vào pit",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Ghế quá cao, quá xa, hay góc nhìn quá rộng? Giữ <b>{key}</b> để chỉnh ghế và đặt góc nhìn.",
     "adjust": "Chỉnh ghế",
+    "dismiss": "Để sau"
+  },
+  "stallPrompt": {
+    "text": "Hay chết máy? <b>Côn tự động</b> xử lý côn thay bạn, nên xe không bao giờ chết máy.",
+    "turnOn": "Bật côn tự động",
     "dismiss": "Để sau"
   }
 }

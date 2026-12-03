@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Frizione automatica",
-      "hint": "Evita lo spegnimento; disattivala per le partenze con frizione manuale",
+      "hint": "Gestisce la frizione per te, così il motore non si spegne mai · Off: frizione manuale. Le auto da corsa più vecchie con il pedale della frizione si spengono ogni volta che ti fermi con la marcia inserita senza premerla",
       "off": {
         "gearbox": "Richiede il cambio manuale",
         "wheel": "Assegna la frizione in Comandi > Volante",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Intensità",
-      "hintPerCar": "Sostituita dall’intensità per auto ({gain}) più sotto"
+      "hintPerCar": "Sostituita dall’intensità per auto ({gain}) più sotto",
+      "hintOwn": "Stai modificando l’intensità propria di {car}, impostata dal misuratore di forza. Valore globale: {global}"
     },
     "ffbDamping": {
       "label": "Smorzamento"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Curva della forza",
-      "hint": "Negativa alza le forze basse · positiva riserva margine al picco"
+      "hint": "+ dà più peso alle forze leggere, così il volante sembra più pesante al centro · − le mantiene leggere e riserva la gamma di forza del volante ai carichi elevati"
     },
     "ffbMinForce": {
       "label": "Forza minima",
       "hint": "Elimina la zona morta centrale",
-      "hintPerCar": "Sostituita dalla forza minima per auto"
+      "hintPerCar": "Sostituita dalla forza minima per auto",
+      "hintOwn": "Stai modificando la forza minima propria di {car}. Valore globale: {global}"
     },
     "ffbFilterS": {
       "label": "Filtro del segnale"

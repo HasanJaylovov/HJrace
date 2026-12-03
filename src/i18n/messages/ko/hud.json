@@ -25,15 +25,25 @@
     "weekly": "주간",
     "seatsTaken": "<b>{count} / {seats}</b>자리 참가",
     "inSplit": "<b>스플릿 {split}</b> · {count} / {seats}자리 참가",
-    "splitOpen": "{full, plural, =1 {스플릿 1 마감} other {스플릿 1~# 마감}} · <b>스플릿 {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, =1 {스플릿 1 마감} other {스플릿 1~# 마감}} · <b>스플릿 {split}</b> {count} / {seats}",
+    "joiningRace": "{time} 레이스 참가 중…",
+    "cancelJoin": "취소",
+    "practise": "시작 전까지 연습",
+    "practiseHint": "기다리는 동안 레이스의 서킷과 차량으로 주행하십시오. 출발 신호 30초 전에 그리드로 이동됩니다."
   },
   "raceRules": {
     "region": "레이스 규칙",
-    "aids": "{assists, select, pro {TC·ABS 끔} assisted {TC·ABS 최대} other {TC·ABS 켬}}",
+    "aids": "{assists, select, pro {차량 사양 TC·ABS} assisted {TC·ABS 최대} other {TC·ABS 켬}}",
     "realism": "{realism, select, casual {캐주얼 리얼리즘} full {풀 리얼리즘} other {스탠다드 리얼리즘}}",
     "ownSetup": "개인 셋업",
     "fixedSetup": "고정 셋업",
-    "dry": "건조한 트랙"
+    "dry": "건조한 트랙",
+    "aidsOwnBoth": "차량 사양 TC {tc}·ABS {abs}",
+    "aidsOwnTc": "차량 사양 TC {tc}, ABS 없음",
+    "aidsOwnAbs": "차량 사양 ABS {abs}, TC 없음",
+    "aidsNone": "이 차량에는 TC·ABS 없음",
+    "timeOfDay": "{time, select, midday {이른 오후, 14:00} night {야간, 21:30} other {시간대 고정}}",
+    "grip": "{grip, select, natural {내추럴 그립} other {트랙 그립 고정}}"
   },
   "seatPanel": {
     "dialog": "시트 및 카메라, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "즉시 양보 · {code} 통과 허용",
+      "lappedAhead": "전방에 랩다운 차량",
       "letThrough": "{code} 통과 허용",
       "doubleYellowCue": "감속 · 추월 금지",
       "yellowCue": "추월 금지",
@@ -950,6 +961,10 @@
     "stalledLabel": "엔진 시동 꺼짐: 재시동하려면 {control}을(를) 길게 누르거나 중립으로 변속하십시오",
     "clutch": "클러치",
     "stalled": "시동 꺼짐 · <control></control> 길게 누르기 또는 N",
+    "stalledNeutral": "시동 꺼짐 · <control></control> 길게 누르기 또는 <neutral></neutral>",
+    "stalledNeutralLabel": "엔진 시동 꺼짐: 재시동하려면 {control}을(를) 길게 누르거나 {neutral}(으)로 중립을 선택하십시오",
+    "bothPaddles": "양쪽 패들",
+    "bothGears": "기어 업 + 기어 다운",
     "jumpStart": "부정 출발 · +{seconds}초",
     "manualStart": "수동 스타트: {clutch, select, held {클러치 유지 중} other {클러치를 유지하십시오}}, {revs, select, up {RPM 도달} other {RPM을 높이십시오}}",
     "holdNamed": "{control} 유지",
@@ -1219,6 +1234,11 @@
     "resetAll": "레이아웃 초기화",
     "cancel": "취소",
     "done": "완료"
+  },
+  "tyreCall": {
+    "tyres": "타이어",
+    "recommended": "{kind, select, intermediate {인터미디어트} wet {풀 웻} other {슬릭}} 타이어 권장",
+    "box": "박스, {kind, select, intermediate {인터미디어트} wet {풀 웻} other {슬릭}} 타이어로 교체"
   },
   "pit": {
     "boxBox": "박스",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "시트가 너무 높거나 멀거나, 시야가 너무 넓습니까? <b>{key}</b>를 길게 눌러 시트를 옮기고 시야각을 설정하십시오.",
     "adjust": "시트 조정",
+    "dismiss": "나중에"
+  },
+  "stallPrompt": {
+    "text": "시동이 자꾸 꺼지나요? <b>자동 클러치</b>가 클러치를 대신 조작해 엔진이 꺼지지 않습니다.",
+    "turnOn": "자동 클러치 켜기",
     "dismiss": "나중에"
   }
 }

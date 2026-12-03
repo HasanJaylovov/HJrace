@@ -357,6 +357,7 @@
     "stopped": "Durdu",
     "stoppedLine": "{reason}. Force feedback bridge üzerinden gider.",
     "stoppedDevice": "{device}: {reason}. Force feedback bridge üzerinden gider.",
+    "stoppedForNow": "Yalnızca bu ziyaret için: anahtar açık kalır ve oyun bir sonraki yüklenişinde tarayıcıyı yeniden dener.",
     "linuxAccess": "Linux tarayıcının direksiyona erişmesine izin vermiyor. Bu satırları bir terminalde çalıştır, direksiyonu çıkarıp tekrar tak, sonra Direksiyonu bağla’ya bas.",
     "linuxAccessDevice": "{device}: Linux tarayıcının direksiyona erişmesine izin vermiyor. Bu satırları bir terminalde çalıştır, direksiyonu çıkarıp tekrar tak, sonra Direksiyonu bağla’ya bas.",
     "copyCommands": "Komutları kopyala",
@@ -408,6 +409,8 @@
     "hint": "{strength} güç, {minForce} minimum kuvvet. Güç ve Minimum kuvvet yerine bu kullanılıyor",
     "hintThisCar": "{strength} güç, {minForce} minimum kuvvet. Bu araç için Güç ve Minimum kuvvet yerine bu kullanılıyor",
     "clear": "Temizle",
+    "hintEditing": "{strength} güç, {minForce} minimum kuvvet. Şu an içinde olduğun araç bu: yukarıdaki Güç ve Minimum kuvvet bu değerleri değiştirir",
+    "useGlobal": "Geneli kullan",
     "clearAllLabel": "Tüm araçların kendi güç ayarını temizle",
     "clearAll": "Tümünü temizle"
   }

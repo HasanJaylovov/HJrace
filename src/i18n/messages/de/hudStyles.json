@@ -189,6 +189,7 @@
     "lapDeleted": "Runde gestrichen",
     "blueFlagYield": "Blaue Flagge · {driver} jetzt vorbeilassen",
     "blueFlagLetThrough": "Blaue Flagge · {driver} durchlassen",
+    "lappedAhead": "Überrundetes Auto vor dir · {driver}",
     "lastLap": "Letzte Runde",
     "deltaAria": "Delta zur Bestzeit",
     "deltaBest": "Delta PB",

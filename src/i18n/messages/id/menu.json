@@ -208,7 +208,8 @@
     "current": "Mobil saat ini",
     "choose": "Pilih mobil",
     "sortPopular": "Paling sering dikemudikan",
-    "headingPopular": "Paling sering dikemudikan, {days, plural, other {# hari terakhir}}"
+    "headingPopular": "Paling sering dikemudikan, {days, plural, other {# hari terakhir}}",
+    "leaveRace": "Keluar balapan"
   },
   "circuitBrowser": {
     "label": "Sirkuit",

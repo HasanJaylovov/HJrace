@@ -25,15 +25,25 @@
     "weekly": "每周",
     "seatsTaken": "已报名 <b>{count} / {seats}</b>",
     "inSplit": "<b>分组 {split}</b> · 已报名 {count} / {seats}",
-    "splitOpen": "{full, plural, =1 {分组 1 已满} other {分组 1 至 # 已满}} · <b>分组 {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, =1 {分组 1 已满} other {分组 1 至 # 已满}} · <b>分组 {split}</b> {count} / {seats}",
+    "joiningRace": "正在加入 {time} 的赛事…",
+    "cancelJoin": "取消",
+    "practise": "开赛前自由练习",
+    "practiseHint": "等待期间可用本场赛事的赛道与车款练习。发车灯亮起前 30 秒会将你送上发车位。"
   },
   "raceRules": {
     "region": "赛事规则",
-    "aids": "{assists, select, pro {TC 与 ABS 关闭} assisted {TC 与 ABS 全开} other {TC 与 ABS 开启}}",
+    "aids": "{assists, select, pro {原车配置 TC 与 ABS} assisted {TC 与 ABS 全开} other {TC 与 ABS 开启}}",
     "realism": "{realism, select, casual {休闲拟真度} full {完全拟真} other {标准拟真度}}",
     "ownSetup": "自定义调校",
     "fixedSetup": "固定调校",
-    "dry": "干燥赛道"
+    "dry": "干燥赛道",
+    "aidsOwnBoth": "原车配置 TC {tc} 与 ABS {abs}",
+    "aidsOwnTc": "原车配置 TC {tc}，无 ABS",
+    "aidsOwnAbs": "原车配置 ABS {abs}，无 TC",
+    "aidsNone": "此车无 TC 与 ABS",
+    "timeOfDay": "{time, select, midday {午间 14:00} night {夜晚 21:30} other {固定时段}}",
+    "grip": "{grip, select, natural {自然抓地力} other {固定赛道抓地力}}"
   },
   "seatPanel": {
     "dialog": "座椅与视角，{car}",
@@ -826,6 +836,7 @@
     },
     "flag": {
       "yieldNow": "立即让道 · 让 {code} 通过",
+      "lappedAhead": "前方有被套圈车辆",
       "letThrough": "让 {code} 通过",
       "doubleYellowCue": "减速 · 禁止超车",
       "yellowCue": "禁止超车",
@@ -955,6 +966,10 @@
     "stalledLabel": "引擎熄火：按住 {control} 或排入空档重新发动",
     "clutch": "离合器",
     "stalled": "熄火 · 按住 <control></control> 或切 N 档",
+    "stalledNeutral": "熄火 · 按住 <control></control> 或 <neutral></neutral>",
+    "stalledNeutralLabel": "引擎熄火：按住 {control} 或用 {neutral} 排入空档重新发动",
+    "bothPaddles": "两侧拨片",
+    "bothGears": "升档 + 降档",
     "jumpStart": "抢跑 · +{seconds} s",
     "manualStart": "手动起跑：{clutch, select, held {已踩住离合器} other {请踩住离合器}}，{revs, select, up {转速已就绪} other {请拉高转速}}",
     "holdNamed": "按住{control}",
@@ -1235,6 +1250,11 @@
     "resetAll": "重设配置",
     "cancel": "取消",
     "done": "完成"
+  },
+  "tyreCall": {
+    "tyres": "轮胎",
+    "recommended": "建议使用{kind, select, intermediate {半雨胎} wet {全雨胎} other {光头胎}}",
+    "box": "进站换{kind, select, intermediate {半雨胎} wet {全雨胎} other {光头胎}}"
   },
   "pit": {
     "boxBox": "进站",
@@ -1632,6 +1652,11 @@
   "seatPrompt": {
     "text": "座椅太高、太远，或视野太广？按住 <b>{key}</b> 移动座椅并设置视野角度。",
     "adjust": "调整座椅",
+    "dismiss": "稍后再说"
+  },
+  "stallPrompt": {
+    "text": "老是熄火？<b>自动离合器</b>会替你操作离合器，引擎就不会熄火。",
+    "turnOn": "开启自动离合器",
     "dismiss": "稍后再说"
   }
 }

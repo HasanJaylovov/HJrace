@@ -25,15 +25,25 @@
     "weekly": "Haftalık",
     "seatsTaken": "<b>{count} / {seats}</b> yer dolu",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} yer dolu",
-    "splitOpen": "{full, plural, one {Split 1 dolu} other {Split 1 ile # arası dolu}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 dolu} other {Split 1 ile # arası dolu}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "{time} yarışına katılınıyor…",
+    "cancelJoin": "İptal",
+    "practise": "Başlangıca kadar antrenman yap",
+    "practiseHint": "Beklerken yarışın pistinde, yarışın aracıyla sür. Işıklardan 30 sn önce gride alınırsın."
   },
   "raceRules": {
     "region": "Yarış kuralları",
-    "aids": "{assists, select, pro {TC ve ABS kapalı} assisted {TC ve ABS tam} other {TC ve ABS açık}}",
+    "aids": "{assists, select, pro {TC ve ABS araçtaki gibi} assisted {TC ve ABS tam} other {TC ve ABS açık}}",
     "realism": "{realism, select, casual {Rahat gerçekçilik} full {Tam gerçekçilik} other {Standart gerçekçilik}}",
     "ownSetup": "Kendi araç ayarın",
     "fixedSetup": "Sabit araç ayarı",
-    "dry": "Kuru pist"
+    "dry": "Kuru pist",
+    "aidsOwnBoth": "Araçtaki gibi TC {tc} ve ABS {abs}",
+    "aidsOwnTc": "Araçtaki gibi TC {tc}, ABS yok",
+    "aidsOwnAbs": "Araçtaki gibi ABS {abs}, TC yok",
+    "aidsNone": "Bu araçta TC ve ABS yok",
+    "timeOfDay": "{time, select, midday {Erken öğleden sonra, 14:00} night {Gece, 21:30} other {Sabit saat}}",
+    "grip": "{grip, select, natural {Doğal yol tutuşu} other {Sabit pist tutuşu}}"
   },
   "seatPanel": {
     "dialog": "Koltuk ve kamera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Hemen yol ver · {code} geçsin",
+      "lappedAhead": "Önde tur bindirilmiş araç",
       "letThrough": "{code} geçsin",
       "doubleYellowCue": "Yavaşla · geçiş yasak",
       "yellowCue": "Geçiş yasak",
@@ -950,6 +961,10 @@
     "stalledLabel": "Motor stop etti: yeniden çalıştırmak için {control} basılı tut veya boşa al",
     "clutch": "debriyaj",
     "stalled": "Stop etti · <control></control> basılı tut veya N",
+    "stalledNeutral": "Stop etti · <control></control> basılı tut veya <neutral></neutral>",
+    "stalledNeutralLabel": "Motor stop etti: yeniden çalıştırmak için {control} basılı tut veya {neutral} ile boşa al",
+    "bothPaddles": "iki kulakçık",
+    "bothGears": "Vites yükselt + Vites düşür",
     "jumpStart": "Erken çıkış · +{seconds} s",
     "manualStart": "Manuel kalkış: {clutch, select, held {debriyaj basılı} other {debriyaja basılı tut}}, {revs, select, up {devir hazır} other {devri yükselt}}",
     "holdNamed": "{control} basılı tut",
@@ -1219,6 +1234,11 @@
     "resetAll": "Düzeni sıfırla",
     "cancel": "İptal",
     "done": "Tamam"
+  },
+  "tyreCall": {
+    "tyres": "Lastikler",
+    "recommended": "{kind, select, intermediate {Geçiş lastikleri} wet {Tam yağmur lastikleri} other {Slick lastikler}} öneriliyor",
+    "box": "{kind, select, intermediate {Geçiş lastikleri} wet {Tam yağmur lastikleri} other {Slick lastikler}} için pite gir"
   },
   "pit": {
     "boxBox": "Pite gir",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Koltuk çok mu yüksek, çok mu uzak, ya da görüş çok mu geniş? Koltuğu kaydırmak ve görüş açısını ayarlamak için <b>{key}</b> tuşunu basılı tut.",
     "adjust": "Koltuğu ayarla",
+    "dismiss": "Şimdi değil"
+  },
+  "stallPrompt": {
+    "text": "Motor stop mu ediyor? <b>Otomatik debriyaj</b> debriyajı senin yerine kullanır, böylece motor asla stop etmez.",
+    "turnOn": "Otomatik debriyajı aç",
     "dismiss": "Şimdi değil"
   }
 }

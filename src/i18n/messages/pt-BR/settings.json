@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Embreagem automática",
-      "hint": "Evita apagar o motor; desative para largadas com embreagem manual",
+      "hint": "Cuida da embreagem para você, e o motor nunca apaga · Desligado: embreagem manual. Os carros de corrida antigos com pedal de embreagem apagam sempre que você para engatado sem pisar nela",
       "off": {
         "gearbox": "Exige câmbio manual",
         "wheel": "Atribua a embreagem em Controles > Volante",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Intensidade",
-      "hintPerCar": "Substituída pelo ganho por carro ({gain}) abaixo"
+      "hintPerCar": "Substituída pelo ganho por carro ({gain}) abaixo",
+      "hintOwn": "Editando a intensidade própria de {car}, definida pelo medidor de força. Global: {global}"
     },
     "ffbDamping": {
       "label": "Amortecimento"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Curva de força",
-      "hint": "Negativo eleva forças baixas · positivo reserva margem de pico"
+      "hint": "+ dá mais peso às forças leves, e o volante fica mais pesado perto do centro · − as mantém leves e reserva a faixa de força do volante para cargas grandes"
     },
     "ffbMinForce": {
       "label": "Força mínima",
       "hint": "Elimina a zona morta central",
-      "hintPerCar": "Substituída pela força mínima por carro"
+      "hintPerCar": "Substituída pela força mínima por carro",
+      "hintOwn": "Editando a força mínima própria de {car}. Global: {global}"
     },
     "ffbFilterS": {
       "label": "Suavização"

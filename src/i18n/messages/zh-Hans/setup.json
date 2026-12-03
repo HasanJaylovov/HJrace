@@ -357,6 +357,7 @@
     "stopped": "已停止",
     "stoppedLine": "{reason}。力反馈将改由 bridge 处理。",
     "stoppedDevice": "{device}：{reason}。力反馈将改由 bridge 处理。",
+    "stoppedForNow": "仅限本次访问：开关仍保持开启，下次载入游戏时会再次尝试浏览器连接。",
     "linuxAccess": "Linux 未允许浏览器访问方向盘。请在终端中运行以下命令，拔下方向盘再重新插上，然后按「连接方向盘」。",
     "linuxAccessDevice": "{device}：Linux 未允许浏览器访问方向盘。请在终端中运行以下命令，拔下方向盘再重新插上，然后按「连接方向盘」。",
     "copyCommands": "复制命令",
@@ -408,6 +409,8 @@
     "hint": "强度 {strength}，最小力度 {minForce}。目前覆盖「强度」与「最小力度」设置",
     "hintThisCar": "强度 {strength}，最小力度 {minForce}。此车款目前覆盖「强度」与「最小力度」设置",
     "clear": "清除",
+    "hintEditing": "强度 {strength}，最小力度 {minForce}。这是你当前驾驶的车款：调整上方的「强度」与「最小力度」即可更改这些值",
+    "useGlobal": "使用全局",
     "clearAllLabel": "清除所有车款的个别强度设置",
     "clearAll": "全部清除"
   }

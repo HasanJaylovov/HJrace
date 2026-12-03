@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Côn tự động",
-      "hint": "Chống chết máy; tắt để đề-pa bằng côn thủ công",
+      "hint": "Xử lý côn thay bạn, nên xe không bao giờ chết máy · Tắt: côn thủ công. Các xe đua đời cũ có bàn đạp côn sẽ chết máy mỗi khi bạn dừng lại mà vẫn vào số và không đạp côn",
       "off": {
         "gearbox": "Cần dùng hộp số sàn",
         "wheel": "Gán côn trong Điều khiển > Vô lăng",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Cường độ",
-      "hintPerCar": "Đang bị ghi đè bởi cường độ riêng của xe ({gain}) bên dưới"
+      "hintPerCar": "Đang bị ghi đè bởi cường độ riêng của xe ({gain}) bên dưới",
+      "hintOwn": "Đang chỉnh cường độ riêng của {car}, đặt từ đồng hồ lực. Mức chung: {global}"
     },
     "ffbDamping": {
       "label": "Giảm chấn"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Đường cong lực",
-      "hint": "Âm: tăng cảm nhận lực nhẹ · Dương: giữ khoảng dư cho lực đỉnh"
+      "hint": "+ làm lực nhẹ đầm hơn, nên vô lăng nặng hơn quanh tâm · − giữ lực nhẹ như cũ và dành dải lực của vô lăng cho tải lớn"
     },
     "ffbMinForce": {
       "label": "Lực tối thiểu",
       "hint": "Khử vùng chết ở tâm vô lăng",
-      "hintPerCar": "Đang bị ghi đè bởi lực tối thiểu riêng của xe"
+      "hintPerCar": "Đang bị ghi đè bởi lực tối thiểu riêng của xe",
+      "hintOwn": "Đang chỉnh lực tối thiểu riêng của {car}. Mức chung: {global}"
     },
     "ffbFilterS": {
       "label": "Làm mượt"

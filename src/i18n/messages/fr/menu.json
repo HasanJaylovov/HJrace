@@ -208,7 +208,8 @@
     "current": "Voiture actuelle",
     "choose": "Choisir la voiture",
     "sortPopular": "Plus conduites",
-    "headingPopular": "Les plus conduites, {days, plural, one {dernier jour} other {# derniers jours}}"
+    "headingPopular": "Les plus conduites, {days, plural, one {dernier jour} other {# derniers jours}}",
+    "leaveRace": "Quitter la course"
   },
   "circuitBrowser": {
     "label": "Circuits",

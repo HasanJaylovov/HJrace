@@ -866,7 +866,10 @@
     "carRemoved": "{car} yarıştan çıkarıldı",
     "reasonWrongWay": "Ters yönde sürüş",
     "reasonBlocking": "Pistte fazla uzun süre durma",
-    "reasonWeaving": "Birden fazla yön değiştirme"
+    "reasonWeaving": "Birden fazla yön değiştirme",
+    "blueFlagWarning": "Mavi bayrak uyarısı",
+    "letThrough": "{car} geçsin",
+    "reasonBlueFlag": "Mavi bayrağa uymama"
   },
   "connection": {
     "raceClosed": "Bu yarış başlamak üzere. Bir sonrakine yetişebilirsin.",
@@ -1145,5 +1148,18 @@
     "offline": "Bildirimler oyunun çevrimiçi tarafını gerektirir.",
     "noClip": "Bildirimle gönderilecek bu yarışa ait tekrar kaydı yok.",
     "failed": "Bildirim gönderilemedi. Birazdan tekrar dene."
+  },
+  "raceQueue": {
+    "title": "Yarış sırasından ayrılıyor musun?",
+    "bodyCareer": "Sonraki çevrimiçi yarışa katıldın. Kariyer sürüşü seni bu yarıştan çıkarır. Yarış başlayana kadar “Sür” ile yarışın pistinde ve aracıyla antrenman yapabilirsin.",
+    "bodyRaceAi": "Sonraki çevrimiçi yarışa katıldın. Yapay zekaya karşı bir yarış seni bu yarıştan çıkarır. Yarış başlayana kadar “Sür” ile yarışın pistinde ve aracıyla antrenman yapabilirsin.",
+    "bodyTimeTrial": "Sonraki çevrimiçi yarışa katıldın. Zamana karşı sürüş seni bu yarıştan çıkarır. Yarış başlayana kadar “Sür” ile yarışın pistinde ve aracıyla antrenman yapabilirsin.",
+    "bodyCar": "Sonraki çevrimiçi yarışa katıldın; bu yarışta herkes aynı aracı sürer. Başka bir araç sürmek seni bu yarıştan çıkarır.",
+    "bodyCircuit": "Sonraki çevrimiçi yarışa katıldın. Başka bir pist seni bu yarıştan çıkarır. Yarış başlayana kadar “Sür” ile yarışın pistinde antrenman yapabilirsin.",
+    "leave": "Ayrıl ve devam et",
+    "stay": "Kayıtlı kal",
+    "leftForAi": "Çevrimiçi yarış sırasından çıktın: yapay zekaya karşı yarışıyorsun",
+    "leftForCareer": "Kariyer sürüşün için çevrimiçi yarış sırasından çıktın",
+    "gridSoon": "30 sn sonra grid: yarış seni grid yerine alır"
   }
 }

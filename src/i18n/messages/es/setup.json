@@ -357,6 +357,7 @@
     "stopped": "Detenido",
     "stoppedLine": "{reason}. El force feedback pasa por el puente.",
     "stoppedDevice": "{device}: {reason}. El force feedback pasa por el puente.",
+    "stoppedForNow": "Solo durante esta visita: el interruptor sigue activado y, la próxima vez que cargue, el juego volverá a probar con el navegador.",
     "linuxAccess": "Linux no deja que el navegador acceda al volante. Ejecuta estas líneas en una terminal, desconecta el volante y vuelve a conectarlo, y pulsa Conectar volante.",
     "linuxAccessDevice": "{device}: Linux no deja que el navegador acceda al volante. Ejecuta estas líneas en una terminal, desconecta el volante y vuelve a conectarlo, y pulsa Conectar volante.",
     "copyCommands": "Copiar comandos",
@@ -408,6 +409,8 @@
     "hint": "Intensidad {strength}, fuerza mínima {minForce}. En uso en lugar de Intensidad y Fuerza mínima",
     "hintThisCar": "Intensidad {strength}, fuerza mínima {minForce}. En uso en lugar de Intensidad y Fuerza mínima, para este auto",
     "clear": "Borrar",
+    "hintEditing": "Intensidad {strength}, fuerza mínima {minForce}. Es el auto en el que estás: Intensidad y Fuerza mínima, arriba, cambian estos valores",
+    "useGlobal": "Usar global",
     "clearAllLabel": "Borrar la intensidad propia de cada auto",
     "clearAll": "Borrar todo"
   }

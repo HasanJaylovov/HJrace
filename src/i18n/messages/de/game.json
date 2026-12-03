@@ -866,7 +866,10 @@
     "carRemoved": "{car} aus dem Rennen genommen",
     "reasonWrongWay": "Fahren in falscher Richtung",
     "reasonBlocking": "Zu lange auf der Strecke stehen geblieben",
-    "reasonWeaving": "Mehr als ein Richtungswechsel"
+    "reasonWeaving": "Mehr als ein Richtungswechsel",
+    "blueFlagWarning": "Blaue-Flagge-Verwarnung",
+    "letThrough": "{car} durchlassen",
+    "reasonBlueFlag": "Blaue Flagge ignoriert"
   },
   "connection": {
     "raceClosed": "Das Rennen startet gleich. Du bist rechtzeitig für das nächste.",
@@ -1145,5 +1148,18 @@
     "offline": "Meldungen erfordern den Online-Teil des Spiels.",
     "noClip": "Es gibt kein Replay dieses Rennens für die Meldung.",
     "failed": "Die Meldung konnte nicht gesendet werden. Versuche es gleich noch einmal."
+  },
+  "raceQueue": {
+    "title": "Vom Rennen abmelden?",
+    "bodyCareer": "Du bist für das nächste Online-Rennen angemeldet. Eine Karrierefahrt meldet dich davon ab. Mit „Fahren“ kannst du bis zum Start auf der Strecke und mit dem Auto des Rennens trainieren.",
+    "bodyRaceAi": "Du bist für das nächste Online-Rennen angemeldet. Ein Rennen gegen die KI meldet dich davon ab. Mit „Fahren“ kannst du bis zum Start auf der Strecke und mit dem Auto des Rennens trainieren.",
+    "bodyTimeTrial": "Du bist für das nächste Online-Rennen angemeldet. Ein Zeitfahren meldet dich davon ab. Mit „Fahren“ kannst du bis zum Start auf der Strecke und mit dem Auto des Rennens trainieren.",
+    "bodyCar": "Du bist für das nächste Online-Rennen angemeldet, in dem alle dasselbe Auto fahren. Mit einem anderen Auto meldest du dich davon ab.",
+    "bodyCircuit": "Du bist für das nächste Online-Rennen angemeldet. Eine andere Strecke meldet dich davon ab. Mit „Fahren“ kannst du bis zum Start auf der Strecke des Rennens trainieren.",
+    "leave": "Abmelden und weiter",
+    "stay": "Angemeldet bleiben",
+    "leftForAi": "Vom Online-Rennen abgemeldet: du fährst gegen die KI",
+    "leftForCareer": "Für deine Karrierefahrt vom Online-Rennen abgemeldet",
+    "gridSoon": "Startaufstellung in 30 s: das Rennen setzt dich auf deinen Startplatz"
   }
 }

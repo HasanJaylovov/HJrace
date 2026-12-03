@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Kopling otomatis",
-      "hint": "Mencegah mesin mati; nonaktifkan untuk start kopling manual",
+      "hint": "Mengatur kopling untukmu, jadi mesin tidak pernah mati · Nonaktif: kopling manual. Mobil balap lama dengan pedal kopling akan mati setiap kali kamu berhenti dalam keadaan masuk gigi tanpa menginjaknya",
       "off": {
         "gearbox": "Memerlukan transmisi manual",
         "wheel": "Tetapkan kopling di Kontrol > Setir",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Kekuatan",
-      "hintPerCar": "Digantikan oleh kekuatan per mobil ({gain}) di bawah"
+      "hintPerCar": "Digantikan oleh kekuatan per mobil ({gain}) di bawah",
+      "hintOwn": "Mengedit kekuatan tersendiri {car}, diatur dari pengukur gaya. Global: {global}"
     },
     "ffbDamping": {
       "label": "Peredaman"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Kurva gaya",
-      "hint": "Negatif mengangkat gaya rendah · positif menyisakan ruang puncak"
+      "hint": "+ memberi gaya ringan bobot lebih, jadi setir terasa lebih berat di sekitar tengah · − menjaganya tetap ringan dan menyisakan rentang gaya setir untuk beban besar"
     },
     "ffbMinForce": {
       "label": "Gaya minimum",
       "hint": "Menghilangkan zona mati tengah",
-      "hintPerCar": "Digantikan oleh gaya minimum per mobil"
+      "hintPerCar": "Digantikan oleh gaya minimum per mobil",
+      "hintOwn": "Mengedit gaya minimum tersendiri {car}. Global: {global}"
     },
     "ffbFilterS": {
       "label": "Penghalusan"

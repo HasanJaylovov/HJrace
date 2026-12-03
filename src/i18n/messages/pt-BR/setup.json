@@ -357,6 +357,7 @@
     "stopped": "Parado",
     "stoppedLine": "{reason}. O force feedback passa pelo bridge.",
     "stoppedDevice": "{device}: {reason}. O force feedback passa pelo bridge.",
+    "stoppedForNow": "Só nesta visita: a chave continua ligada, e na próxima vez que o jogo carregar ele tenta o navegador de novo.",
     "linuxAccess": "O Linux bloqueia o acesso do navegador ao volante. Execute estas linhas em um terminal, desconecte e reconecte o volante e depois toque em Conectar volante.",
     "linuxAccessDevice": "{device}: o Linux bloqueia o acesso do navegador ao volante. Execute estas linhas em um terminal, desconecte e reconecte o volante e depois toque em Conectar volante.",
     "copyCommands": "Copiar comandos",
@@ -408,6 +409,8 @@
     "hint": "{strength} de intensidade, {minForce} de força mínima. Em uso no lugar de Intensidade e Força mínima",
     "hintThisCar": "{strength} de intensidade, {minForce} de força mínima. Em uso no lugar de Intensidade e Força mínima, para este carro",
     "clear": "Limpar",
+    "hintEditing": "{strength} de intensidade, {minForce} de força mínima. Este é o carro em que você está: Intensidade e Força mínima acima alteram estes valores",
+    "useGlobal": "Usar global",
     "clearAllLabel": "Limpar a intensidade própria de todos os carros",
     "clearAll": "Limpar tudo"
   }

@@ -357,6 +357,7 @@
     "stopped": "Gestoppt",
     "stoppedLine": "{reason}. Force Feedback läuft über die Bridge.",
     "stoppedDevice": "{device}: {reason}. Force Feedback läuft über die Bridge.",
+    "stoppedForNow": "Nur für diesen Besuch: Der Schalter bleibt an, und beim nächsten Laden versucht es das Spiel wieder über den Browser.",
     "linuxAccess": "Linux lässt den Browser nicht ans Lenkrad. Führe diese Zeilen in einem Terminal aus, steck das Lenkrad aus und wieder ein und drück dann auf Lenkrad verbinden.",
     "linuxAccessDevice": "{device}: Linux lässt den Browser nicht ans Lenkrad. Führe diese Zeilen in einem Terminal aus, steck das Lenkrad aus und wieder ein und drück dann auf Lenkrad verbinden.",
     "copyCommands": "Befehle kopieren",
@@ -408,6 +409,8 @@
     "hint": "{strength} Stärke, {minForce} Mindestkraft. Wird anstelle von Stärke und Mindestkraft verwendet",
     "hintThisCar": "{strength} Stärke, {minForce} Mindestkraft. Wird für dieses Auto anstelle von Stärke und Mindestkraft verwendet",
     "clear": "Löschen",
+    "hintEditing": "{strength} Stärke, {minForce} Mindestkraft. In diesem Auto sitzt du gerade: Stärke und Mindestkraft oben ändern diese Werte",
+    "useGlobal": "Global verwenden",
     "clearAllLabel": "Eigene Stärke aller Autos löschen",
     "clearAll": "Alle löschen"
   }

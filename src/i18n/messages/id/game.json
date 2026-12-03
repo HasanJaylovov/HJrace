@@ -866,7 +866,10 @@
     "carRemoved": "{car} dikeluarkan dari balapan",
     "reasonWrongWay": "Mengemudi melawan arah",
     "reasonBlocking": "Berhenti terlalu lama di trek",
-    "reasonWeaving": "Lebih dari satu kali berpindah arah"
+    "reasonWeaving": "Lebih dari satu kali berpindah arah",
+    "blueFlagWarning": "Peringatan bendera biru",
+    "letThrough": "Biarkan {car} lewat",
+    "reasonBlueFlag": "Mengabaikan bendera biru"
   },
   "connection": {
     "raceClosed": "Balapan itu segera dimulai. Kamu tepat waktu untuk balapan berikutnya.",
@@ -1145,5 +1148,18 @@
     "offline": "Laporan memerlukan bagian daring dari game.",
     "noClip": "Tidak ada tayangan ulang balapan ini untuk dikirim bersama laporan.",
     "failed": "Laporan tidak dapat dikirim. Coba lagi sebentar lagi."
+  },
+  "raceQueue": {
+    "title": "Keluar dari antrean balapan?",
+    "bodyCareer": "Kamu terdaftar di balapan daring berikutnya. Sesi Karier akan mengeluarkanmu dari balapan itu. “Mengemudi” tetap bisa dipakai untuk berlatih di sirkuit dan dengan mobil balapan itu sampai dimulai.",
+    "bodyRaceAi": "Kamu terdaftar di balapan daring berikutnya. Balapan melawan AI akan mengeluarkanmu dari balapan itu. “Mengemudi” tetap bisa dipakai untuk berlatih di sirkuit dan dengan mobil balapan itu sampai dimulai.",
+    "bodyTimeTrial": "Kamu terdaftar di balapan daring berikutnya. Time Trial akan mengeluarkanmu dari balapan itu. “Mengemudi” tetap bisa dipakai untuk berlatih di sirkuit dan dengan mobil balapan itu sampai dimulai.",
+    "bodyCar": "Kamu terdaftar di balapan daring berikutnya, yang memakai satu mobil yang sama untuk semua. Mengemudikan mobil lain akan mengeluarkanmu dari balapan itu.",
+    "bodyCircuit": "Kamu terdaftar di balapan daring berikutnya. Sirkuit lain akan mengeluarkanmu dari balapan itu. “Mengemudi” tetap bisa dipakai untuk berlatih di sirkuit balapan itu sampai dimulai.",
+    "leave": "Keluar dan lanjutkan",
+    "stay": "Tetap terdaftar",
+    "leftForAi": "Keluar dari antrean balapan daring: kamu balapan melawan AI",
+    "leftForCareer": "Keluar dari antrean balapan daring untuk sesi Karier",
+    "gridSoon": "Grid dalam 30 dtk: balapan menempatkanmu di posisi grid-mu"
   }
 }

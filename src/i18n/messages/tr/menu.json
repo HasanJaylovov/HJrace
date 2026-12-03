@@ -208,7 +208,8 @@
     "current": "Mevcut araç",
     "choose": "Aracı seç",
     "sortPopular": "En çok sürülenler",
-    "headingPopular": "En çok sürülenler, son {days, plural, one {# gün} other {# gün}}"
+    "headingPopular": "En çok sürülenler, son {days, plural, one {# gün} other {# gün}}",
+    "leaveRace": "Yarıştan ayrıl"
   },
   "circuitBrowser": {
     "label": "Pistler",

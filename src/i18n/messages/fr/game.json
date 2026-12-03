@@ -866,7 +866,10 @@
     "carRemoved": "{car} exclu de la course",
     "reasonWrongWay": "Conduite à contresens",
     "reasonBlocking": "Immobilisé trop longtemps sur la piste",
-    "reasonWeaving": "Plus d’un changement de direction"
+    "reasonWeaving": "Plus d’un changement de direction",
+    "blueFlagWarning": "Avertissement drapeau bleu",
+    "letThrough": "Laissez passer {car}",
+    "reasonBlueFlag": "Drapeau bleu ignoré"
   },
   "connection": {
     "raceClosed": "Cette course va bientôt démarrer. Vous êtes à temps pour la suivante.",
@@ -1145,5 +1148,18 @@
     "offline": "Les signalements nécessitent les services en ligne du jeu.",
     "noClip": "Aucun replay de cette course n’est disponible pour accompagner le signalement.",
     "failed": "Le signalement n’a pas pu être envoyé. Réessayez dans un instant."
+  },
+  "raceQueue": {
+    "title": "Se désinscrire de la course ?",
+    "bodyCareer": "Vous êtes inscrit à la prochaine course en ligne. Une sortie en carrière vous en désinscrit. « Conduire » vous permet toujours de vous entraîner sur le circuit et avec la voiture de la course jusqu’au départ.",
+    "bodyRaceAi": "Vous êtes inscrit à la prochaine course en ligne. Une course contre l’IA vous en désinscrit. « Conduire » vous permet toujours de vous entraîner sur le circuit et avec la voiture de la course jusqu’au départ.",
+    "bodyTimeTrial": "Vous êtes inscrit à la prochaine course en ligne. Un contre-la-montre vous en désinscrit. « Conduire » vous permet toujours de vous entraîner sur le circuit et avec la voiture de la course jusqu’au départ.",
+    "bodyCar": "Vous êtes inscrit à la prochaine course en ligne, où tout le monde a la même voiture. Conduire une autre voiture vous en désinscrit.",
+    "bodyCircuit": "Vous êtes inscrit à la prochaine course en ligne. Un autre circuit vous en désinscrit. « Conduire » vous permet toujours de vous entraîner sur le circuit de la course jusqu’au départ.",
+    "leave": "Se désinscrire et continuer",
+    "stay": "Rester inscrit",
+    "leftForAi": "Désinscrit de la course en ligne : vous courez contre l’IA",
+    "leftForCareer": "Désinscrit de la course en ligne pour votre sortie en carrière",
+    "gridSoon": "Grille dans 30 s : la course vous place sur votre emplacement de départ"
   }
 }

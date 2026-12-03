@@ -208,7 +208,8 @@
     "current": "Aktuelles Auto",
     "choose": "Auto wählen",
     "sortPopular": "Meistgefahren",
-    "headingPopular": "Meistgefahren, {days, plural, one {letzter Tag} other {letzte # Tage}}"
+    "headingPopular": "Meistgefahren, {days, plural, one {letzter Tag} other {letzte # Tage}}",
+    "leaveRace": "Rennen verlassen"
   },
   "circuitBrowser": {
     "label": "Strecken",

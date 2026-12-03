@@ -357,6 +357,7 @@
     "stopped": "중지됨",
     "stoppedLine": "{reason}. 포스 피드백이 브리지를 통해 작동합니다.",
     "stoppedDevice": "{device}: {reason}. 포스 피드백이 브리지를 통해 작동합니다.",
+    "stoppedForNow": "이번 방문에만 해당됩니다. 스위치는 켜진 상태로 유지되며, 다음에 게임을 불러올 때 브라우저 연결을 다시 시도합니다.",
     "linuxAccess": "Linux가 브라우저의 휠 접근을 막고 있습니다. 터미널에서 아래 명령을 실행하고 휠을 뺐다가 다시 꽂은 뒤 휠 연결을 누르십시오.",
     "linuxAccessDevice": "{device}: Linux가 브라우저의 휠 접근을 막고 있습니다. 터미널에서 아래 명령을 실행하고 휠을 뺐다가 다시 꽂은 뒤 휠 연결을 누르십시오.",
     "copyCommands": "명령 복사",
@@ -408,6 +409,8 @@
     "hint": "강도 {strength}, 최소 힘 {minForce}. 강도와 최소 힘 대신 적용됨",
     "hintThisCar": "강도 {strength}, 최소 힘 {minForce}. 이 차량에 강도와 최소 힘 대신 적용됨",
     "clear": "지우기",
+    "hintEditing": "강도 {strength}, 최소 힘 {minForce}. 현재 탑승 중인 차량입니다. 위의 강도와 최소 힘으로 이 값을 바꿀 수 있습니다",
+    "useGlobal": "공통 값 사용",
     "clearAllLabel": "모든 차량별 강도 지우기",
     "clearAll": "모두 지우기"
   }

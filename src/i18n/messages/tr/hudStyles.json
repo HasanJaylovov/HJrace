@@ -189,6 +189,7 @@
     "lapDeleted": "Tur silindi",
     "blueFlagYield": "Mavi bayrak · {driver} için hemen yol ver",
     "blueFlagLetThrough": "Mavi bayrak · {driver} geçsin",
+    "lappedAhead": "Önde tur bindirilmiş araç · {driver}",
     "lastLap": "Son tur",
     "deltaAria": "En iyi turuna göre delta",
     "deltaBest": "En iyi delta",

@@ -191,6 +191,7 @@
     "lapDeleted": "单圈已取消",
     "blueFlagYield": "蓝旗 · 立即让道给 {driver}",
     "blueFlagLetThrough": "蓝旗 · 让 {driver} 通过",
+    "lappedAhead": "前方有被套圈车辆 · {driver}",
     "lastLap": "上一圈",
     "deltaAria": "与最佳单圈的时间差",
     "deltaBest": "最佳差",

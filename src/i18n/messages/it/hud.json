@@ -25,15 +25,25 @@
     "weekly": "Settimanale",
     "seatsTaken": "<b>{count} / {seats}</b> posti occupati",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} posti occupati",
-    "splitOpen": "{full, plural, one {Split 1 pieno} other {Split da 1 a # pieni}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 pieno} other {Split da 1 a # pieni}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Iscrizione alla gara delle {time}…",
+    "cancelJoin": "Annulla",
+    "practise": "Allenati fino al via",
+    "practiseHint": "Guida sul circuito e con l’auto della gara mentre aspetti. Vai in griglia 30 s prima del semaforo."
   },
   "raceRules": {
     "region": "Regole di gara",
-    "aids": "{assists, select, pro {TC e ABS disattivati} assisted {TC e ABS al massimo} other {TC e ABS attivi}}",
+    "aids": "{assists, select, pro {TC e ABS di serie} assisted {TC e ABS al massimo} other {TC e ABS attivi}}",
     "realism": "{realism, select, casual {Realismo casual} full {Realismo completo} other {Realismo standard}}",
     "ownSetup": "Il tuo setup",
     "fixedSetup": "Setup fisso",
-    "dry": "Pista asciutta"
+    "dry": "Pista asciutta",
+    "aidsOwnBoth": "TC {tc} e ABS {abs} di serie",
+    "aidsOwnTc": "TC {tc} di serie, senza ABS",
+    "aidsOwnAbs": "ABS {abs} di serie, senza TC",
+    "aidsNone": "Né TC né ABS su quest’auto",
+    "timeOfDay": "{time, select, midday {Primo pomeriggio, 14:00} night {Notte, 21:30} other {Ora del giorno fissa}}",
+    "grip": "{grip, select, natural {Aderenza naturale} other {Aderenza pista fissa}}"
   },
   "seatPanel": {
     "dialog": "Sedile e camera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Cedi il passo · Fai passare {code}",
+      "lappedAhead": "Auto doppiata davanti",
       "letThrough": "Fai passare {code}",
       "doubleYellowCue": "Rallenta · vietato sorpassare",
       "yellowCue": "Vietato sorpassare",
@@ -950,6 +961,10 @@
     "stalledLabel": "Motore spento: tieni premuto {control} o metti in folle per riavviare",
     "clutch": "frizione",
     "stalled": "Spento · tieni <control></control> o N",
+    "stalledNeutral": "Spento · tieni <control></control> o <neutral></neutral>",
+    "stalledNeutralLabel": "Motore spento: tieni premuto {control} o metti in folle con {neutral} per riavviare",
+    "bothPaddles": "entrambi i paddle",
+    "bothGears": "Marcia su + Marcia giù",
     "jumpStart": "Falsa partenza · +{seconds} s",
     "manualStart": "Partenza manuale: {clutch, select, held {frizione premuta} other {tieni la frizione}}, {revs, select, up {giri su} other {porta su i giri}}",
     "holdNamed": "Tieni {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Reimposta layout",
     "cancel": "Annulla",
     "done": "Fatto"
+  },
+  "tyreCall": {
+    "tyres": "Gomme",
+    "recommended": "Consigliate gomme {kind, select, intermediate {intermedie} wet {da bagnato} other {slick}}",
+    "box": "Box per {kind, select, intermediate {le intermedie} wet {le gomme da bagnato} other {le slick}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Sedile troppo alto, troppo lontano o visuale troppo ampia? Tieni premuto <b>{key}</b> per spostare il sedile e regolare il campo visivo.",
     "adjust": "Regola sedile",
+    "dismiss": "Non ora"
+  },
+  "stallPrompt": {
+    "text": "Ti si spegne il motore? <b>Frizione automatica</b> gestisce la frizione per te, così il motore non si spegne mai.",
+    "turnOn": "Attiva la frizione automatica",
     "dismiss": "Non ora"
   }
 }

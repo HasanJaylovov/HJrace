@@ -208,7 +208,8 @@
     "current": "Carro atual",
     "choose": "Escolher carro",
     "sortPopular": "Mais dirigidos",
-    "headingPopular": "Mais dirigidos, {days, plural, one {último dia} other {últimos # dias}}"
+    "headingPopular": "Mais dirigidos, {days, plural, one {último dia} other {últimos # dias}}",
+    "leaveRace": "Sair da corrida"
   },
   "circuitBrowser": {
     "label": "Circuitos",

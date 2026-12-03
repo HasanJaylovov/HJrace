@@ -208,7 +208,8 @@
     "current": "السيارة الحالية",
     "choose": "اختيار السيارة",
     "sortPopular": "الأكثر قيادة",
-    "headingPopular": "الأكثر قيادة، آخر {days, plural, zero {# يوم} one {يوم} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}"
+    "headingPopular": "الأكثر قيادة، آخر {days, plural, zero {# يوم} one {يوم} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}",
+    "leaveRace": "مغادرة السباق"
   },
   "circuitBrowser": {
     "label": "الحلبات",

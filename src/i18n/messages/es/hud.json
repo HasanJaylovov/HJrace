@@ -25,15 +25,25 @@
     "weekly": "Semanal",
     "seatsTaken": "<b>{count} / {seats}</b> plazas ocupadas",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} plazas ocupadas",
-    "splitOpen": "{full, plural, one {Split 1 lleno} other {Splits 1 a # llenos}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 lleno} other {Splits 1 a # llenos}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Uniéndote a la carrera de las {time}…",
+    "cancelJoin": "Cancelar",
+    "practise": "Practicar hasta la salida",
+    "practiseHint": "Conduce en el circuito y con el auto de la carrera mientras esperas. Pasas a la parrilla 30 s antes del semáforo."
   },
   "raceRules": {
     "region": "Reglas de la carrera",
-    "aids": "{assists, select, pro {TC y ABS desactivados} assisted {TC y ABS al máximo} other {TC y ABS activados}}",
+    "aids": "{assists, select, pro {TC y ABS del coche} assisted {TC y ABS al máximo} other {TC y ABS activados}}",
     "realism": "{realism, select, casual {Realismo casual} full {Realismo total} other {Realismo estándar}}",
     "ownSetup": "Tu propio setup",
     "fixedSetup": "Setup fijo",
-    "dry": "Pista seca"
+    "dry": "Pista seca",
+    "aidsOwnBoth": "TC {tc} y ABS {abs} del coche",
+    "aidsOwnTc": "TC {tc} del coche, sin ABS",
+    "aidsOwnAbs": "ABS {abs} del coche, sin TC",
+    "aidsNone": "Sin TC ni ABS en este auto",
+    "timeOfDay": "{time, select, midday {Primera hora de la tarde, 14:00} night {Noche, 21:30} other {Hora del día fija}}",
+    "grip": "{grip, select, natural {Agarre natural} other {Agarre de pista fijo}}"
   },
   "seatPanel": {
     "dialog": "Asiento y cámara, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Cede el paso · Deja pasar a {code}",
+      "lappedAhead": "Auto doblado adelante",
       "letThrough": "Deja pasar a {code}",
       "doubleYellowCue": "Reduce la velocidad · no adelantar",
       "yellowCue": "No adelantar",
@@ -950,6 +961,10 @@
     "stalledLabel": "Motor apagado: mantén {control} o pon punto muerto para volver a arrancar",
     "clutch": "embrague",
     "stalled": "Motor apagado · mantén <control></control> o N",
+    "stalledNeutral": "Motor apagado · mantén <control></control> o <neutral></neutral>",
+    "stalledNeutralLabel": "Motor apagado: mantén {control} o pon punto muerto con {neutral} para volver a arrancar",
+    "bothPaddles": "ambas levas",
+    "bothGears": "Subir marcha + Bajar marcha",
     "jumpStart": "Salida en falso · +{seconds} s",
     "manualStart": "Salida manual: {clutch, select, held {embrague pisado} other {pisa el embrague}}, {revs, select, up {revoluciones altas} other {sube las revoluciones}}",
     "holdNamed": "Mantén {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Restablecer diseño",
     "cancel": "Cancelar",
     "done": "Listo"
+  },
+  "tyreCall": {
+    "tyres": "Neumáticos",
+    "recommended": "Se recomiendan {kind, select, intermediate {intermedios} wet {neumáticos de lluvia} other {slicks}}",
+    "box": "Box para {kind, select, intermediate {intermedios} wet {neumáticos de lluvia} other {slicks}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "¿Asiento demasiado alto, demasiado lejos o la vista demasiado amplia? Mantén <b>{key}</b> para mover el asiento y ajustar el campo de visión.",
     "adjust": "Ajustar asiento",
+    "dismiss": "Ahora no"
+  },
+  "stallPrompt": {
+    "text": "¿Se te apaga el motor? <b>Embrague automático</b> maneja el embrague por ti, así el motor nunca se apaga.",
+    "turnOn": "Activar el embrague automático",
     "dismiss": "Ahora no"
   }
 }

@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Auto-Kupplung",
-      "hint": "Verhindert Abwürgen; für manuelle Kupplungsstarts ausschalten",
+      "hint": "Kuppelt für dich, so geht der Motor nie aus · Aus: manuelle Kupplung. Ältere Rennautos mit Kupplungspedal würgen ab, sobald du mit eingelegtem Gang ohne Kupplung anhältst",
       "off": {
         "gearbox": "Benötigt Schaltgetriebe",
         "wheel": "Kupplung belegen unter Steuerung > Lenkrad",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Stärke",
-      "hintPerCar": "Überschrieben durch Stärke pro Auto ({gain}) unten"
+      "hintPerCar": "Überschrieben durch Stärke pro Auto ({gain}) unten",
+      "hintOwn": "Du bearbeitest die eigene Stärke für {car}, festgelegt über die Kraftanzeige. Global: {global}"
     },
     "ffbDamping": {
       "label": "Dämpfung"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Kraftkurve",
-      "hint": "Negativ hebt kleine Kräfte an · positiv hält Reserve für Kraftspitzen frei"
+      "hint": "+ gibt kleinen Kräften mehr Gewicht, das Lenkrad fühlt sich um die Mitte schwerer an · − hält sie leicht und spart den Kraftbereich des Lenkrads für große Lasten auf"
     },
     "ffbMinForce": {
       "label": "Mindestkraft",
       "hint": "Beseitigt die Totzone in der Mitte",
-      "hintPerCar": "Überschrieben durch Mindestkraft pro Auto"
+      "hintPerCar": "Überschrieben durch Mindestkraft pro Auto",
+      "hintOwn": "Du bearbeitest die eigene Mindestkraft für {car}. Global: {global}"
     },
     "ffbFilterS": {
       "label": "Glättung"

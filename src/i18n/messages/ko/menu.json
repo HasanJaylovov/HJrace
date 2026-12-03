@@ -208,7 +208,8 @@
     "current": "현재 차량",
     "choose": "차량 선택",
     "sortPopular": "최다 주행",
-    "headingPopular": "최다 주행, 최근 {days, plural, other {#일}}"
+    "headingPopular": "최다 주행, 최근 {days, plural, other {#일}}",
+    "leaveRace": "레이스 나가기"
   },
   "circuitBrowser": {
     "label": "서킷",

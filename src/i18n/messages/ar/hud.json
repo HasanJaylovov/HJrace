@@ -25,15 +25,25 @@
     "weekly": "أسبوعي",
     "seatsTaken": "<b>{count} / {seats}</b> مقاعد محجوزة",
     "inSplit": "<b>المجموعة {split}</b> · {count} / {seats} مقاعد محجوزة",
-    "splitOpen": "{full, plural, zero {لا مجموعة ممتلئة} one {المجموعة 1 ممتلئة} two {المجموعتان 1 و2 ممتلئتان} few {المجموعات 1 إلى # ممتلئة} many {المجموعات 1 إلى # ممتلئة} other {المجموعات 1 إلى # ممتلئة}} · <b>المجموعة {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, zero {لا مجموعة ممتلئة} one {المجموعة 1 ممتلئة} two {المجموعتان 1 و2 ممتلئتان} few {المجموعات 1 إلى # ممتلئة} many {المجموعات 1 إلى # ممتلئة} other {المجموعات 1 إلى # ممتلئة}} · <b>المجموعة {split}</b> {count} / {seats}",
+    "joiningRace": "جارٍ الانضمام إلى سباق الساعة {time}…",
+    "cancelJoin": "إلغاء",
+    "practise": "التدرب حتى الانطلاق",
+    "practiseHint": "قُد على حلبة السباق وبسيارته أثناء الانتظار. تُنقل إلى شبكة الانطلاق قبل الأضواء بـ 30 s."
   },
   "raceRules": {
     "region": "قواعد السباق",
-    "aids": "{assists, select, pro {TC وABS متوقفان} assisted {TC وABS بالكامل} other {TC وABS مفعّلان}}",
+    "aids": "{assists, select, pro {TC وABS كما في السيارة} assisted {TC وABS بالكامل} other {TC وABS مفعّلان}}",
     "realism": "{realism, select, casual {واقعية مبسطة} full {الواقعية الكاملة} other {واقعية قياسية}}",
     "ownSetup": "إعداد سيارتك",
     "fixedSetup": "إعداد ثابت",
-    "dry": "حلبة جافة"
+    "dry": "حلبة جافة",
+    "aidsOwnBoth": "TC {tc} وABS {abs} كما في السيارة",
+    "aidsOwnTc": "TC {tc} كما في السيارة، دون ABS",
+    "aidsOwnAbs": "ABS {abs} كما في السيارة، دون TC",
+    "aidsNone": "لا TC ولا ABS في هذه السيارة",
+    "timeOfDay": "{time, select, midday {منتصف النهار، 14:00} night {الليل، 21:30} other {وقت ثابت من اليوم}}",
+    "grip": "{grip, select, natural {تماسك طبيعي} other {تماسك حلبة ثابت}}"
   },
   "seatPanel": {
     "dialog": "المقعد والكاميرا، {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "أفسح الطريق فورًا · دع {code} يمر",
+      "lappedAhead": "سيارة متأخرة بلفة أمامك",
       "letThrough": "دع {code} يمر",
       "doubleYellowCue": "خفّف السرعة · ممنوع التجاوز",
       "yellowCue": "ممنوع التجاوز",
@@ -950,6 +961,10 @@
     "stalledLabel": "توقف المحرك: اضغط مطوّلًا على {control} أو انتقل إلى الوضع المحايد لإعادة التشغيل",
     "clutch": "القابض",
     "stalled": "توقف المحرك · اضغط <control></control> أو N",
+    "stalledNeutral": "توقف المحرك · اضغط <control></control> أو <neutral></neutral>",
+    "stalledNeutralLabel": "توقف المحرك: اضغط مطوّلًا على {control} أو اختر الوضع المحايد بـ {neutral} لإعادة التشغيل",
+    "bothPaddles": "كلتا العتلتين",
+    "bothGears": "رفع الترس + خفض الترس",
     "jumpStart": "انطلاق مبكر · +{seconds} s",
     "manualStart": "انطلاق يدوي: {clutch, select, held {القابض مضغوط} other {اضغط القابض}}، {revs, select, up {الدورات جاهزة} other {ارفع دورات المحرك}}",
     "holdNamed": "اضغط مطوّلًا على {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "إعادة تعيين التخطيط",
     "cancel": "إلغاء",
     "done": "تم"
+  },
+  "tyreCall": {
+    "tyres": "الإطارات",
+    "recommended": "{kind, select, intermediate {إطارات وسيطة} wet {إطارات مبللة بالكامل} other {إطارات ملساء}} موصى بها",
+    "box": "ادخل لتركيب {kind, select, intermediate {الإطارات الوسيطة} wet {الإطارات المبللة بالكامل} other {الإطارات الملساء}}"
   },
   "pit": {
     "boxBox": "ادخل",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "المقعد مرتفع جدًا أو بعيد جدًا، أو مجال الرؤية واسع جدًا؟ اضغط مطولًا على <b>{key}</b> لتحريك المقعد وضبط مجال الرؤية.",
     "adjust": "ضبط المقعد",
+    "dismiss": "ليس الآن"
+  },
+  "stallPrompt": {
+    "text": "يتوقف المحرك؟ يتولى <b>قابض تلقائي</b> القابض عنك، فلا يتوقف المحرك أبدًا.",
+    "turnOn": "تفعيل القابض التلقائي",
     "dismiss": "ليس الآن"
   }
 }

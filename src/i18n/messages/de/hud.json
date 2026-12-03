@@ -25,15 +25,25 @@
     "weekly": "Wochenchallenge",
     "seatsTaken": "<b>{count} / {seats}</b> Plätze belegt",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} Plätze belegt",
-    "splitOpen": "{full, plural, one {Split 1 voll} other {Splits 1 bis # voll}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 voll} other {Splits 1 bis # voll}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Beitritt zum Rennen um {time}…",
+    "cancelJoin": "Abbrechen",
+    "practise": "Bis zum Start trainieren",
+    "practiseHint": "Fahr die Strecke und das Auto des Rennens, während du wartest. 30 s vor dem Start wirst du in die Startaufstellung gesetzt."
   },
   "raceRules": {
     "region": "Rennregeln",
-    "aids": "{assists, select, pro {TC und ABS aus} assisted {TC und ABS voll} other {TC und ABS an}}",
+    "aids": "{assists, select, pro {TC und ABS wie verbaut} assisted {TC und ABS voll} other {TC und ABS an}}",
     "realism": "{realism, select, casual {Realismus Casual} full {Voller Realismus} other {Realismus Standard}}",
     "ownSetup": "Eigenes Setup",
     "fixedSetup": "Festes Setup",
-    "dry": "Trockene Strecke"
+    "dry": "Trockene Strecke",
+    "aidsOwnBoth": "TC {tc} und ABS {abs} wie verbaut",
+    "aidsOwnTc": "TC {tc} wie verbaut, kein ABS",
+    "aidsOwnAbs": "ABS {abs} wie verbaut, keine TC",
+    "aidsNone": "Weder TC noch ABS in diesem Auto",
+    "timeOfDay": "{time, select, midday {Früher Nachmittag, 14:00} night {Nacht, 21:30} other {Feste Tageszeit}}",
+    "grip": "{grip, select, natural {Natürlicher Grip} other {Fester Streckengrip}}"
   },
   "seatPanel": {
     "dialog": "Sitz und Kamera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Jetzt Platz machen · {code} durchlassen",
+      "lappedAhead": "Überrundetes Auto vor dir",
       "letThrough": "{code} durchlassen",
       "doubleYellowCue": "Langsamer · nicht überholen",
       "yellowCue": "Überholverbot",
@@ -950,6 +961,10 @@
     "stalledLabel": "Motor abgewürgt: {control} halten oder in den Leerlauf schalten",
     "clutch": "Kupplung",
     "stalled": "Abgewürgt · <control></control> halten oder N",
+    "stalledNeutral": "Abgewürgt · <control></control> halten oder <neutral></neutral>",
+    "stalledNeutralLabel": "Motor abgewürgt: {control} halten oder mit {neutral} den Leerlauf wählen, um neu zu starten",
+    "bothPaddles": "beide Wippen",
+    "bothGears": "Hochschalten + Runterschalten",
     "jumpStart": "Frühstart · +{seconds} s",
     "manualStart": "Manueller Start: {clutch, select, held {Kupplung gehalten} other {Kupplung halten}}, {revs, select, up {Drehzahl oben} other {Drehzahl hochbringen}}",
     "holdNamed": "{control} halten",
@@ -1219,6 +1234,11 @@
     "resetAll": "Layout zurücksetzen",
     "cancel": "Abbrechen",
     "done": "Fertig"
+  },
+  "tyreCall": {
+    "tyres": "Reifen",
+    "recommended": "{kind, select, intermediate {Intermediates} wet {Regenreifen} other {Slicks}} empfohlen",
+    "box": "Box für {kind, select, intermediate {Intermediates} wet {Regenreifen} other {Slicks}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Sitz zu hoch, zu weit weg oder die Sicht zu weit? Halte <b>{key}</b>, um den Sitz zu verschieben und das Sichtfeld einzustellen.",
     "adjust": "Sitz einstellen",
+    "dismiss": "Nicht jetzt"
+  },
+  "stallPrompt": {
+    "text": "Motor abgewürgt? <b>Auto-Kupplung</b> kuppelt für dich, so geht der Motor nie aus.",
+    "turnOn": "Auto-Kupplung einschalten",
     "dismiss": "Nicht jetzt"
   }
 }

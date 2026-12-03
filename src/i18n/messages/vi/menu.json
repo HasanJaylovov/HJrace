@@ -208,7 +208,8 @@
     "current": "Xe hiện tại",
     "choose": "Chọn xe",
     "sortPopular": "Lái nhiều nhất",
-    "headingPopular": "Lái nhiều nhất, {days, plural, other {# ngày qua}}"
+    "headingPopular": "Lái nhiều nhất, {days, plural, other {# ngày qua}}",
+    "leaveRace": "Rời cuộc đua"
   },
   "circuitBrowser": {
     "label": "Đường đua",

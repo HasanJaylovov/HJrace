@@ -357,6 +357,7 @@
     "stopped": "Berhenti",
     "stoppedLine": "{reason}. Force feedback dialihkan melalui bridge.",
     "stoppedDevice": "{device}: {reason}. Force feedback dialihkan melalui bridge.",
+    "stoppedForNow": "Hanya untuk kunjungan ini: sakelar tetap aktif, dan saat game dimuat berikutnya, game akan mencoba browser lagi.",
     "linuxAccess": "Linux memblokir akses browser ke setir. Jalankan baris ini di terminal, cabut setir lalu colokkan lagi, lalu tekan Hubungkan setir.",
     "linuxAccessDevice": "{device}: Linux memblokir akses browser ke setir. Jalankan baris ini di terminal, cabut setir lalu colokkan lagi, lalu tekan Hubungkan setir.",
     "copyCommands": "Salin perintah",
@@ -408,6 +409,8 @@
     "hint": "Kekuatan {strength}, gaya minimum {minForce}. Dipakai menggantikan Kekuatan dan Gaya minimum",
     "hintThisCar": "Kekuatan {strength}, gaya minimum {minForce}. Dipakai menggantikan Kekuatan dan Gaya minimum, untuk mobil ini",
     "clear": "Hapus",
+    "hintEditing": "Kekuatan {strength}, gaya minimum {minForce}. Ini mobil yang sedang kamu kendarai: Kekuatan dan Gaya minimum di atas mengubah nilai ini",
+    "useGlobal": "Pakai global",
     "clearAllLabel": "Hapus kekuatan tersendiri semua mobil",
     "clearAll": "Hapus semua"
   }

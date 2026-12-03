@@ -357,6 +357,7 @@
     "stopped": "Đã dừng",
     "stoppedLine": "{reason}. Phản hồi lực đang chạy qua bridge.",
     "stoppedDevice": "{device}: {reason}. Phản hồi lực đang chạy qua bridge.",
+    "stoppedForNow": "Chỉ trong lần truy cập này: công tắc vẫn bật, và lần tải game tiếp theo sẽ thử lại qua trình duyệt.",
     "linuxAccess": "Linux đang chặn trình duyệt truy cập vô lăng. Chạy các dòng này trong cửa sổ dòng lệnh, rút vô lăng ra rồi cắm lại, sau đó nhấn Kết nối vô lăng.",
     "linuxAccessDevice": "{device}: Linux đang chặn trình duyệt truy cập vô lăng. Chạy các dòng này trong cửa sổ dòng lệnh, rút vô lăng ra rồi cắm lại, sau đó nhấn Kết nối vô lăng.",
     "copyCommands": "Sao chép lệnh",
@@ -408,6 +409,8 @@
     "hint": "Cường độ {strength}, lực tối thiểu {minForce}. Đang dùng thay cho Cường độ và Lực tối thiểu",
     "hintThisCar": "Cường độ {strength}, lực tối thiểu {minForce}. Đang dùng thay cho Cường độ và Lực tối thiểu, riêng cho xe này",
     "clear": "Xóa",
+    "hintEditing": "Cường độ {strength}, lực tối thiểu {minForce}. Đây là xe bạn đang lái: Cường độ và Lực tối thiểu ở trên sẽ thay đổi các giá trị này",
+    "useGlobal": "Dùng mức chung",
     "clearAllLabel": "Xóa cường độ riêng của mọi xe",
     "clearAll": "Xóa tất cả"
   }

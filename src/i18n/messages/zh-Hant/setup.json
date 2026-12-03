@@ -357,6 +357,7 @@
     "stopped": "已停止",
     "stoppedLine": "{reason}。力回饋將改由 bridge 處理。",
     "stoppedDevice": "{device}：{reason}。力回饋將改由 bridge 處理。",
+    "stoppedForNow": "僅限本次造訪：開關仍保持開啟，下次載入遊戲時會再次嘗試瀏覽器連線。",
     "linuxAccess": "Linux 未允許瀏覽器存取方向盤。請在終端機執行下列指令，拔下方向盤再重新插上，然後按「連接方向盤」。",
     "linuxAccessDevice": "{device}：Linux 未允許瀏覽器存取方向盤。請在終端機執行下列指令，拔下方向盤再重新插上，然後按「連接方向盤」。",
     "copyCommands": "複製指令",
@@ -408,6 +409,8 @@
     "hint": "強度 {strength}，最小力道 {minForce}。目前覆寫「強度」與「最小力道」設定",
     "hintThisCar": "強度 {strength}，最小力道 {minForce}。此車款目前覆寫「強度」與「最小力道」設定",
     "clear": "清除",
+    "hintEditing": "強度 {strength}，最小力道 {minForce}。這是你目前駕駛的車款：調整上方的「強度」與「最小力道」即可變更這些值",
+    "useGlobal": "使用全域",
     "clearAllLabel": "清除所有車款的個別強度設定",
     "clearAll": "全部清除"
   }

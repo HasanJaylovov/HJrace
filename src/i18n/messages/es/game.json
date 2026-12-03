@@ -866,7 +866,10 @@
     "carRemoved": "{car} retirado de la carrera",
     "reasonWrongWay": "Conducir en sentido contrario",
     "reasonBlocking": "Detenido en pista demasiado tiempo",
-    "reasonWeaving": "Más de un cambio de dirección"
+    "reasonWeaving": "Más de un cambio de dirección",
+    "blueFlagWarning": "Aviso de bandera azul",
+    "letThrough": "Deja pasar a {car}",
+    "reasonBlueFlag": "Ignorar la bandera azul"
   },
   "connection": {
     "raceClosed": "Esa carrera está por empezar. Llegas a tiempo para la siguiente.",
@@ -1145,5 +1148,18 @@
     "offline": "Los reportes necesitan el servicio en línea del juego.",
     "noClip": "No hay repetición de esta carrera para adjuntar al reporte.",
     "failed": "No se pudo enviar el reporte. Inténtalo de nuevo en un momento."
+  },
+  "raceQueue": {
+    "title": "¿Salir de la cola de la carrera?",
+    "bodyCareer": "Estás inscrito en la próxima carrera en línea. Una sesión de Trayectoria te saca de ella. Con «Conducir» puedes seguir practicando en el circuito y con el auto de la carrera hasta que empiece.",
+    "bodyRaceAi": "Estás inscrito en la próxima carrera en línea. Una carrera contra la IA te saca de ella. Con «Conducir» puedes seguir practicando en el circuito y con el auto de la carrera hasta que empiece.",
+    "bodyTimeTrial": "Estás inscrito en la próxima carrera en línea. Una contrarreloj te saca de ella. Con «Conducir» puedes seguir practicando en el circuito y con el auto de la carrera hasta que empiece.",
+    "bodyCar": "Estás inscrito en la próxima carrera en línea, en la que todos usan el mismo auto. Conducir otro auto te saca de ella.",
+    "bodyCircuit": "Estás inscrito en la próxima carrera en línea. Otro circuito te saca de ella. Con «Conducir» puedes seguir practicando en el circuito de la carrera hasta que empiece.",
+    "leave": "Salir y continuar",
+    "stay": "Seguir inscrito",
+    "leftForAi": "Saliste de la cola de la carrera en línea: corres contra la IA",
+    "leftForCareer": "Saliste de la cola de la carrera en línea por tu sesión de Trayectoria",
+    "gridSoon": "Parrilla en 30 s: la carrera te coloca en tu puesto de salida"
   }
 }

@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Embrayage auto",
-      "hint": "Évite de caler ; à désactiver pour les départs à l’embrayage manuel",
+      "hint": "Gère l’embrayage pour vous, et le moteur ne cale jamais · Désactivé : embrayage manuel. Les anciennes voitures de course à pédale d’embrayage calent dès que vous vous arrêtez en prise sans débrayer",
       "off": {
         "gearbox": "Nécessite la boîte manuelle",
         "wheel": "Assignez l’embrayage dans Commandes > Volant",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Force",
-      "hintPerCar": "Remplacée par la force par voiture ({gain}) ci-dessous"
+      "hintPerCar": "Remplacée par la force par voiture ({gain}) ci-dessous",
+      "hintOwn": "Modification de la force propre à {car}, définie depuis l’indicateur de force. Valeur globale : {global}"
     },
     "ffbDamping": {
       "label": "Amortissement"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Courbe de force",
-      "hint": "Négatif relève les faibles forces · positif garde une marge au pic"
+      "hint": "+ donne plus de poids aux faibles forces, le volant semble plus lourd autour du centre · − les garde légères et réserve la plage de force du volant aux fortes charges"
     },
     "ffbMinForce": {
       "label": "Force minimale",
       "hint": "Supprime la zone morte centrale",
-      "hintPerCar": "Remplacée par la force minimale par voiture"
+      "hintPerCar": "Remplacée par la force minimale par voiture",
+      "hintOwn": "Modification de la force minimale propre à {car}. Valeur globale : {global}"
     },
     "ffbFilterS": {
       "label": "Lissage"

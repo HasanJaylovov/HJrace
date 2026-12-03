@@ -189,6 +189,7 @@
     "lapDeleted": "Giro cancellato",
     "blueFlagYield": "Bandiera blu · Cedi il passo a {driver}",
     "blueFlagLetThrough": "Bandiera blu · Fai passare {driver}",
+    "lappedAhead": "Auto doppiata davanti · {driver}",
     "lastLap": "Ultimo giro",
     "deltaAria": "Delta dal tuo giro migliore",
     "deltaBest": "Delta migl.",

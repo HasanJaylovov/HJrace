@@ -25,15 +25,25 @@
     "weekly": "Semanal",
     "seatsTaken": "<b>{count} / {seats}</b> vagas preenchidas",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} vagas preenchidas",
-    "splitOpen": "{full, plural, one {Split 1 lotado} other {Splits 1 a # lotados}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 lotado} other {Splits 1 a # lotados}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Entrando na corrida das {time}…",
+    "cancelJoin": "Cancelar",
+    "practise": "Treinar até a largada",
+    "practiseHint": "Pilote no circuito e com o carro da corrida enquanto espera. Você vai para o grid 30 s antes das luzes."
   },
   "raceRules": {
     "region": "Regras da corrida",
-    "aids": "{assists, select, pro {TC e ABS desligados} assisted {TC e ABS no máximo} other {TC e ABS ligados}}",
+    "aids": "{assists, select, pro {TC e ABS do carro} assisted {TC e ABS no máximo} other {TC e ABS ligados}}",
     "realism": "{realism, select, casual {Realismo casual} full {Realismo total} other {Realismo padrão}}",
     "ownSetup": "Seu próprio setup",
     "fixedSetup": "Setup fixo",
-    "dry": "Pista seca"
+    "dry": "Pista seca",
+    "aidsOwnBoth": "TC {tc} e ABS {abs} do carro",
+    "aidsOwnTc": "TC {tc} do carro, sem ABS",
+    "aidsOwnAbs": "ABS {abs} do carro, sem TC",
+    "aidsNone": "Sem TC nem ABS neste carro",
+    "timeOfDay": "{time, select, midday {Início da tarde, 14:00} night {Noite, 21:30} other {Horário fixo}}",
+    "grip": "{grip, select, natural {Aderência natural} other {Aderência da pista fixa}}"
   },
   "seatPanel": {
     "dialog": "Banco e câmera, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Ceda agora · Deixe {code} passar",
+      "lappedAhead": "Retardatário à frente",
       "letThrough": "Deixe {code} passar",
       "doubleYellowCue": "Reduza · sem ultrapassagem",
       "yellowCue": "Sem ultrapassagem",
@@ -950,6 +961,10 @@
     "stalledLabel": "Motor apagou: segure {control} ou coloque em ponto morto para religar",
     "clutch": "embreagem",
     "stalled": "Apagou · segure <control></control> ou N",
+    "stalledNeutral": "Apagou · segure <control></control> ou <neutral></neutral>",
+    "stalledNeutralLabel": "Motor apagou: segure {control} ou coloque em ponto morto com {neutral} para religar",
+    "bothPaddles": "as duas aletas",
+    "bothGears": "Subir marcha + Reduzir marcha",
     "jumpStart": "Queima de largada · +{seconds} s",
     "manualStart": "Largada manual: {clutch, select, held {embreagem pressionada} other {segure a embreagem}}, {revs, select, up {rotação alta} other {suba a rotação}}",
     "holdNamed": "Segure {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Redefinir layout",
     "cancel": "Cancelar",
     "done": "Concluído"
+  },
+  "tyreCall": {
+    "tyres": "Pneus",
+    "recommended": "{kind, select, intermediate {Intermediários} wet {Pneus de chuva} other {Slicks}} recomendados",
+    "box": "Box para {kind, select, intermediate {intermediários} wet {pneus de chuva} other {slicks}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Banco alto demais, longe demais ou visão aberta demais? Segure <b>{key}</b> para mover o banco e ajustar o campo de visão.",
     "adjust": "Ajustar banco",
+    "dismiss": "Agora não"
+  },
+  "stallPrompt": {
+    "text": "O motor está apagando? <b>Embreagem automática</b> cuida da embreagem para você, e o motor nunca apaga.",
+    "turnOn": "Ativar a embreagem automática",
     "dismiss": "Agora não"
   }
 }

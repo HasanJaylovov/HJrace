@@ -357,6 +357,7 @@
     "stopped": "Interrotto",
     "stoppedLine": "{reason}. Il force feedback passa dal bridge.",
     "stoppedDevice": "{device}: {reason}. Il force feedback passa dal bridge.",
+    "stoppedForNow": "Solo per questa visita: l’interruttore resta attivo e al prossimo caricamento il gioco riprova con il browser.",
     "linuxAccess": "Linux non lascia al browser l’accesso al volante. Esegui queste righe in un terminale, scollega e ricollega il volante, poi premi Collega volante.",
     "linuxAccessDevice": "{device}: Linux non lascia al browser l’accesso al volante. Esegui queste righe in un terminale, scollega e ricollega il volante, poi premi Collega volante.",
     "copyCommands": "Copia comandi",
@@ -408,6 +409,8 @@
     "hint": "Intensità {strength}, forza minima {minForce}. In uso al posto di Intensità e Forza minima",
     "hintThisCar": "Intensità {strength}, forza minima {minForce}. In uso al posto di Intensità e Forza minima, per quest’auto",
     "clear": "Cancella",
+    "hintEditing": "Intensità {strength}, forza minima {minForce}. È l’auto che stai guidando: Intensità e Forza minima qui sopra cambiano questi valori",
+    "useGlobal": "Usa globale",
     "clearAllLabel": "Cancella l’intensità propria di ogni auto",
     "clearAll": "Cancella tutto"
   }

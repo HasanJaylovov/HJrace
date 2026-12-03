@@ -120,7 +120,7 @@
     },
     "autoClutch": {
       "label": "Otomatik debriyaj",
-      "hint": "Stop etmeyi önler; manuel debriyajlı kalkış için kapat",
+      "hint": "Debriyajı senin yerine kullanır, böylece motor asla stop etmez · Kapalı: manuel debriyaj. Debriyaj pedallı eski yarış araçları, viteste debriyaja basmadan durduğunda stop eder",
       "off": {
         "gearbox": "Manuel vites gerekir",
         "wheel": "Kontroller > Direksiyon altından debriyaj ata",
@@ -311,7 +311,8 @@
     },
     "ffbGain": {
       "label": "Güç",
-      "hintPerCar": "Aşağıdaki araca özel güç ({gain}) bunu geçersiz kılar"
+      "hintPerCar": "Aşağıdaki araca özel güç ({gain}) bunu geçersiz kılar",
+      "hintOwn": "{car} için kuvvet ölçerden ayarlanan kendi gücünü düzenliyorsun. Genel: {global}"
     },
     "ffbDamping": {
       "label": "Sönümleme"
@@ -332,12 +333,13 @@
     },
     "ffbCurve": {
       "label": "Kuvvet eğrisi",
-      "hint": "Negatif düşük kuvvetleri yükseltir · pozitif tepe payı ayırır"
+      "hint": "+ hafif kuvvetlere daha fazla ağırlık verir, direksiyon merkez çevresinde daha ağır hissedilir · − onları hafif tutar ve direksiyonun kuvvet aralığını büyük yüklere ayırır"
     },
     "ffbMinForce": {
       "label": "Minimum kuvvet",
       "hint": "Merkezdeki ölü bölgeyi giderir",
-      "hintPerCar": "Araca özel minimum kuvvet bunu geçersiz kılar"
+      "hintPerCar": "Araca özel minimum kuvvet bunu geçersiz kılar",
+      "hintOwn": "{car} için kendi minimum kuvvetini düzenliyorsun. Genel: {global}"
     },
     "ffbFilterS": {
       "label": "Yumuşatma"

@@ -25,15 +25,25 @@
     "weekly": "Défi hebdo",
     "seatsTaken": "<b>{count} / {seats}</b> places prises",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places prises",
-    "splitOpen": "{full, plural, one {Split 1 complet} other {Splits 1 à # complets}} · <b>Split {split}</b> {count} / {seats}"
+    "splitOpen": "{full, plural, one {Split 1 complet} other {Splits 1 à # complets}} · <b>Split {split}</b> {count} / {seats}",
+    "joiningRace": "Inscription à la course de {time}…",
+    "cancelJoin": "Annuler",
+    "practise": "S’entraîner jusqu’au départ",
+    "practiseHint": "Roulez sur le circuit avec la voiture de la course en attendant. Vous êtes placé sur la grille 30 s avant les feux."
   },
   "raceRules": {
     "region": "Règles de course",
-    "aids": "{assists, select, pro {TC et ABS désactivés} assisted {TC et ABS au maximum} other {TC et ABS activés}}",
+    "aids": "{assists, select, pro {TC et ABS d’origine} assisted {TC et ABS au maximum} other {TC et ABS activés}}",
     "realism": "{realism, select, casual {Réalisme décontracté} full {Réalisme complet} other {Réalisme standard}}",
     "ownSetup": "Vos propres réglages",
     "fixedSetup": "Réglages imposés",
-    "dry": "Piste sèche"
+    "dry": "Piste sèche",
+    "aidsOwnBoth": "TC {tc} et ABS {abs} d’origine",
+    "aidsOwnTc": "TC {tc} d’origine, sans ABS",
+    "aidsOwnAbs": "ABS {abs} d’origine, sans TC",
+    "aidsNone": "Ni TC ni ABS sur cette voiture",
+    "timeOfDay": "{time, select, midday {Début d’après-midi, 14:00} night {Nuit, 21:30} other {Heure de la journée fixe}}",
+    "grip": "{grip, select, natural {Adhérence naturelle} other {Adhérence de piste imposée}}"
   },
   "seatPanel": {
     "dialog": "Siège et caméra, {car}",
@@ -821,6 +831,7 @@
     },
     "flag": {
       "yieldNow": "Cédez maintenant · Laissez passer {code}",
+      "lappedAhead": "Retardataire devant",
       "letThrough": "Laissez passer {code}",
       "doubleYellowCue": "Ralentissez · dépassement interdit",
       "yellowCue": "Dépassement interdit",
@@ -950,6 +961,10 @@
     "stalledLabel": "Moteur calé : maintenez {control} ou passez au point mort pour redémarrer",
     "clutch": "embrayage",
     "stalled": "Calé · maintenez <control></control> ou N",
+    "stalledNeutral": "Calé · maintenez <control></control> ou <neutral></neutral>",
+    "stalledNeutralLabel": "Moteur calé : maintenez {control} ou passez au point mort avec {neutral} pour redémarrer",
+    "bothPaddles": "les deux palettes",
+    "bothGears": "Rapport supérieur + Rapport inférieur",
     "jumpStart": "Faux départ · +{seconds} s",
     "manualStart": "Départ manuel : {clutch, select, held {embrayage maintenu} other {maintenez l’embrayage}}, {revs, select, up {régime monté} other {montez le régime}}",
     "holdNamed": "Maintenez {control}",
@@ -1219,6 +1234,11 @@
     "resetAll": "Réinitialiser la disposition",
     "cancel": "Annuler",
     "done": "Terminé"
+  },
+  "tyreCall": {
+    "tyres": "Pneus",
+    "recommended": "{kind, select, intermediate {Intermédiaires} wet {Pneus pluie} other {Slicks}} recommandés",
+    "box": "Box pour {kind, select, intermediate {les intermédiaires} wet {les pneus pluie} other {les slicks}}"
   },
   "pit": {
     "boxBox": "Box",
@@ -1616,6 +1636,11 @@
   "seatPrompt": {
     "text": "Siège trop haut, trop loin, ou vue trop large ? Maintenez <b>{key}</b> pour déplacer le siège et régler le champ de vision.",
     "adjust": "Régler le siège",
+    "dismiss": "Pas maintenant"
+  },
+  "stallPrompt": {
+    "text": "Vous calez ? <b>Embrayage auto</b> gère l’embrayage pour vous, et le moteur ne cale plus jamais.",
+    "turnOn": "Activer l’embrayage auto",
     "dismiss": "Pas maintenant"
   }
 }
