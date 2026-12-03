@@ -118,6 +118,6 @@ It depends on each one, and [CREDITS.md](../CREDITS.md) lists every maker and li
 - **Support the modders.** Each car and circuit's Source panel in the game links its maker's Patreon or PayPal where they have one.
 - **Play, report and share.** Bug reports, wheel reports and telling people about the game all help.
 
-### Is there a Discord?
+### Is there a Discord or a subreddit?
 
-No. Questions, setups and ideas go in [GitHub Discussions](https://github.com/librecorsa/librecorsa/discussions), and bugs in [issues](https://github.com/librecorsa/librecorsa/issues/new/choose).
+There's a subreddit, [r/librecorsa](https://www.reddit.com/r/librecorsa/), which I run: post clips, setups, lap times and questions there. There's no official Discord, so any Discord server using the name is run by players, not me. Bugs go in [issues](https://github.com/librecorsa/librecorsa/issues/new/choose) (or Feedback in the game), and ideas in [GitHub Discussions](https://github.com/librecorsa/librecorsa/discussions).
