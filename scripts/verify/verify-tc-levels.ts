@@ -14,6 +14,8 @@
  *   convert (or, for the presets that are not per car, drop their TC level); saved on the scale they stay.
  * - On the pad, the AMG and the M6 floored out of a hairpin with the steering held: the wheelspin falls from TC 1 to 3
  *   to 10, TC 3 drives the car out and TC 10 works most of the way. TC 1 lets the M6 hold a fast corner without a cut.
+ * - In heavy rain on the wet tyre: the wheelspin out of a floored hairpin falls at every level from 3 to 12 (a floor in
+ *   the wet target once held TC 3–7 at one slip), and TC 8–10 hold each GT3 floored out of a fast corner.
  */
 import { createFlatTestTrack } from "../lib/flat-track";
 import { VEHICLE_MODEL_IDS, type VehicleModelId } from "../../src/types/f1";
@@ -163,6 +165,25 @@ for (const id of ["amg-gt3", "bmw-m6-gt3"] as const) {
   if (id === "bmw-m6-gt3") {
     const steady = cornerExit(id, false, 1, fast / 3.6, steerForGrip(id, false, fast / 3.6), -1);
     check(`${id}: TC 1 holding a ${fast} km/h corner on part throttle stays off`, steady.on < 0.02, `light on ${(steady.on * 100).toFixed(1)} %`);
+  }
+}
+
+console.log("\n== On the pad (heavy rain, 2 mm, on the wet tyre)");
+for (const id of ["amg-gt3", "bmw-m6-gt3"] as const) {
+  const [slow, fast] = cornersOf(id, true);
+  const slowSteer = steerForGrip(id, true, slow / 3.6);
+  const fastSteer = steerForGrip(id, true, fast / 3.6);
+  const levels = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const hairpin = levels.map((level) => cornerExit(id, true, level, slow / 3.6, slowSteer, 1));
+  const pct = (x: number) => (x * 100).toFixed(1);
+  check(
+    `${id}: floored out of a ${slow} km/h wet hairpin, wheelspin falls at every step from TC 3 to 12`,
+    hairpin.every((d, i) => i === 0 || d.slip < hairpin[i - 1].slip - 1e-4),
+    hairpin.map((d) => pct(d.slip)).join(" / "),
+  );
+  for (const level of [8, 9, 10]) {
+    const d = cornerExit(id, true, level, fast / 3.6, fastSteer, 1);
+    check(`${id}: TC ${level} holds it floored out of a ${fast} km/h wet corner (under 15° of body slip)`, d.beta < 15 && !d.spunBefore, `${d.beta.toFixed(1)}°, ${d.dv >= 0 ? "+" : ""}${d.dv.toFixed(0)} km/h`);
   }
 }
 

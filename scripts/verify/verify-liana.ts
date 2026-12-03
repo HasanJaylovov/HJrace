@@ -284,11 +284,12 @@ console.log('\n== Driver aids through the adapter');
   };
   const tc = launch('assisted');
   const raw = launch('pro');
-  // The mod's street tyre holds its grip past the peak, so its TC (12 % slip) trims the wheelspin rather than rescuing
-  // the launch: under its target, well under the untamed slip, and no more than a few km/h for it
+  // The mod's street tyre holds its grip past the peak, so its TC trims the wheelspin rather than rescuing the launch:
+  // under its target, well under the untamed slip, and no more than a few km/h for it. Full's TC 12 asks for 0.42 of
+  // the wet tyre's own peak on standing water (tc-levels.ts), a km/h or so more than the dry figure it used to keep
   // A spinning street tyre scrubs its own speed off, so the untamed wheelspin is modest too
-  check('TC holds front wheelspin in the wet (from 25 km/h)', tc.slip < 0.12 && tc.slip < raw.slip * 0.9 && tc.kmh >= raw.kmh - 4,
-    `mean front slip ${fmt(tc.slip, 2)} with TC, ${fmt(raw.slip, 2)} without; ${fmt(tc.kmh, 0)} / ${fmt(raw.kmh, 0)} km/h after 6 s`);
+  check('TC holds front wheelspin in the wet (from 25 km/h)', tc.slip < 0.12 && tc.slip < raw.slip * 0.9 && tc.kmh >= raw.kmh - 5,
+    `mean front slip ${fmt(tc.slip, 2)} with TC, ${fmt(raw.slip, 2)} without; ${fmt(tc.kmh, 1)} / ${fmt(raw.kmh, 1)} km/h after 6 s`);
   const stop = (preset: 'pro' | 'semi_pro', onWet = false) => {
     const sim = createSuzukiLianaSim(wide);
     sim.assistPreset = preset;
