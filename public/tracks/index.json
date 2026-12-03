@@ -591,6 +591,28 @@
     "quality": "sim"
   },
   {
+    "id": "speedvegas_kart",
+    "name": "SpeedVegas",
+    "layout": "Kart track",
+    "country": "United States",
+    "city": "Las Vegas, Nevada",
+    "lengthM": 467.03,
+    "turns": 9,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/speedvegas_kart/track_data.json",
+    "credit": {
+      "title": "SpeedVegas Kart",
+      "author": "Gogol",
+      "authorUrl": "https://www.overtake.gg/members/gogol-the-chaos.153450/",
+      "url": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/"
+    },
+    "quality": "sim",
+    "unlisted": true
+  },
+  {
     "id": "riverside",
     "name": "Riverside International Raceway",
     "layout": "Long course",
