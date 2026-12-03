@@ -313,6 +313,16 @@ const ROLL_LOSS_MIN = 0.4;
 const WEAR_PER_C_LN = Math.log(1.02);
 const WEAR_TEMP_FACTOR_MIN = 0.5;
 const WEAR_TEMP_FACTOR_MAX = 3;
+
+/** The share of a band's rolling heat its rubber makes at `tempC` (where that heat lands), its window centred on `refC` */
+export function rollingHeatLoss(tempC: number, refC: number): number {
+  return clamp(Math.exp((refC - tempC) / ROLL_LOSS_FALL_K), ROLL_LOSS_MIN, 1);
+}
+
+/** A band's wear rate × this at in-patch temperature `tStarC`, its window centred on `refC` (1 at the centre) */
+export function wearTemperatureFactor(tStarC: number, refC: number): number {
+  return clamp(Math.exp(WEAR_PER_C_LN * (tStarC - refC)), WEAR_TEMP_FACTOR_MIN, WEAR_TEMP_FACTOR_MAX);
+}
 /**
  * Heat history: the grip a tyre's rubber loses for good per √(1000 K·s) run over its grip window's top, and the most
  * it can lose. Rubber held hot keeps curing, irreversibly and the faster the hotter (post-cure); rFactor 2's tyre model
@@ -6014,8 +6024,7 @@ export class VehiclePhysics {
         const tS = w.bandTempsC[b];
         const tB = w.bandCarcassTempsC[b];
         const tC = w.bandCoreTempsC[b];
-        const rollLoss = clamp(Math.exp((rollRefC - (L.rollToSub * tB + (1 - L.rollToSub) * tC)) / ROLL_LOSS_FALL_K), ROLL_LOSS_MIN, 1);
-        const bRollHeat = rollHeat * rollLoss;
+        const bRollHeat = rollHeat * rollingHeatLoss(L.rollToSub * tB + (1 - L.rollToSub) * tC, rollRefC);
         const q12 = g12 * (tS - tB);
         const q23 = g23 * (tB - tC);
         const bSurfCool =
@@ -6079,8 +6088,7 @@ export class VehiclePhysics {
       let wearDelta = 0;
       for (let b = 0; b < 3; b++) {
         const tStarC = w.bandCarcassTempsC[b] + gripSurfShare * (w.bandTempsC[b] + w.bandFlashC[b] - w.bandCarcassTempsC[b]);
-        const tempFactor = clamp(Math.exp(WEAR_PER_C_LN * (tStarC - wearRefC)), WEAR_TEMP_FACTOR_MIN, WEAR_TEMP_FACTOR_MAX);
-        const d = wearScaled * 3 * shares[b] * tempFactor;
+        const d = wearScaled * 3 * shares[b] * wearTemperatureFactor(tStarC, wearRefC);
         const bw = Math.min(1, w.bandWear[b] + d);
         w.bandWear[b] = bw;
         w.bandWearGrip[b] = wearRt.wearCurve ? wearRt.wearCurve.evaluate(bw * wearRt.wearOutKm) : wearGripMultiplier(bw);
