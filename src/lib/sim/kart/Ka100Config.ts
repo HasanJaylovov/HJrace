@@ -666,4 +666,6 @@ export const KA100_KART_ELECTRONICS = {
   tcRateHz: 150,
   tcMinSpeedKmh: 20,
   tcLateralTightening: { gain: 0.05, exponent: 1.3, floor: 0.6 },
+  /** A kart has no engine computer to cut its spark: the assisted TC closes its throttle, as the road class's do */
+  tcStyle: 'road' as const,
 };
