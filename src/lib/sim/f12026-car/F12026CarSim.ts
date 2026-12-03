@@ -3629,7 +3629,13 @@ export class F12026CarSim implements SimulatorCar {
       const b = p.sample.binormal;
       const leftOf = (b.x * _ex.x + b.z * _ex.z) / (Math.hypot(b.x, b.z) || 1);
       const errLeft = (nNow - p.lateralOffset) * leftOf;
-      this.trackI = clamp(this.trackI + TRACK_KI * errLeft * CONTROL_DT_S, -TRACK_I_MAX_MS2, TRACK_I_MAX_MS2);
+      // On a wet road it holds while the car is metres off its path (the stretched look-ahead brings it back): there it
+      // filled to its cap in a second, still pushed the old way once the car was past the line, and every swing grew
+      // (an AMG in Rwanda's shower knocked off line by a braking car weaved 17 m off the road and into the wall). Dry
+      // tracking is unchanged, as the circuits' line checks were made on it
+      if (wet <= 0.15 || eFar <= 0) {
+        this.trackI = clamp(this.trackI + TRACK_KI * errLeft * CONTROL_DT_S, -TRACK_I_MAX_MS2, TRACK_I_MAX_MS2);
+      }
       kappa += this.trackI / Math.max(100, speed * speed);
     }
     if (wet > 0.15) {
