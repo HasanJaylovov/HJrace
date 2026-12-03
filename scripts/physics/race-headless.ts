@@ -13,6 +13,8 @@
  * The same seed replays the same race. `--car lc26` races the engine that car ships on, or the one `--lc26-engine` names.
  */
 import { readFileSync } from 'node:fs';
+import { KA100_KART_CONFIG } from '../../src/lib/sim/kart/Ka100Config';
+import { variant } from '../kart/variants';
 import { DEFAULT_TRACK_ID, getActiveTrackData, setActiveTrack, type BuiltTrackData, type RawTrackJson } from '../../src/lib/track-data';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { setLc26OnRigidBody, lc26OnRigidBody } from '../../src/lib/cars/lc26-engine';
@@ -28,6 +30,8 @@ import { TrackEnvironment } from '../../src/lib/sim/track-environment';
 import { DEFAULT_SESSION_CONDITIONS, WEATHER_PRESETS, type WeatherPresetId } from '../../src/lib/sim/weather';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 
+// KART_VARIANT: a scripts/kart/variants.ts spec applied to the KA100's config before any car is built
+if (process.env.KART_VARIANT) variant(process.env.KART_VARIANT)(KA100_KART_CONFIG as any);
 const CAR_KINDS = [
   'lc26',
   'lc25',
@@ -45,6 +49,7 @@ const CAR_KINDS = [
   'porsche-934-rsr',
   'f1-2007',
   'bmw-m6-gt3',
+  'ka100',
 ] as const;
 type CarKind = (typeof CAR_KINDS)[number];
 
@@ -129,11 +134,32 @@ function race(label: string, opts: { skill: number; learning: boolean; library?:
   field.startRace(true);
   const started = Date.now();
   let t = 0;
+  const tyreHeat = [0, 1, 2, 3].map(() => [0, 0, 0]);
+  let tyreHeatN = 0;
   // Time limit: ~3 min a lap plus the start
   const limitS = 30 + laps * 180;
   while (field.phase !== 'finished' && t < limitS) {
     env.update(DT, field.sims());
     field.update(DT);
+    // TYRE_LOG=1: the first car's tyre temperatures every 20 s (surface/core, LF RF LR RR)
+    if (process.env.TYRE_LOG) {
+      const v = (field.sims()[0] as any)?.vehicle;
+      if (v) {
+        // Mean sliding and rolling heat per wheel since the last line (W)
+        v.wheels.forEach((w: any, i: number) => {
+          tyreHeat[i][0] += Math.abs(w.fx * w.slipVelX) + Math.abs(w.fy * w.vy);
+          tyreHeat[i][1] += w.fz * Math.abs(w.vx);
+          tyreHeat[i][2] += w.fz;
+        });
+        tyreHeatN++;
+        if (tyreHeatN >= Math.round(20 / DT)) {
+          const heat = tyreHeat.map((q) => `${(q[0] / tyreHeatN).toFixed(0)}+${(q[1] / tyreHeatN).toFixed(0)}·h@${(q[2] / tyreHeatN).toFixed(0)}N`).join(' ');
+          console.log(`  t ${t.toFixed(0)} s  surf ${v.wheels.map((w: any) => w.surfaceTempC.toFixed(0)).join('/')}  core ${v.wheels.map((w: any) => w.coreTempC.toFixed(0)).join('/')}  slipW+fz·v ${heat}`);
+          for (const q of tyreHeat) q.fill(0);
+          tyreHeatN = 0;
+        }
+      }
+    }
     t += DT;
   }
   return { label, report: field.report(), simS: t, wallS: (Date.now() - started) / 1000 };

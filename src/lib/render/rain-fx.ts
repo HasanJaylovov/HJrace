@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { anyCarById, type CarClassId, type CarId } from "@/lib/cars/car-registry";
+import { anyCarById, OPEN_CAR_IDS, type CarClassId, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
 import type { EffectsGpu, FxUniforms } from "@/lib/render/effects-gpu";
@@ -139,6 +139,7 @@ const CABIN_CAR_OVERRIDES: Partial<Record<CarId, Partial<CabinProfile>>> = {
 
 /** Whether a car has an enclosed cockpit (open-cockpit F1 single-seaters return false) */
 export function carHasClosedCockpit(carId: CarId): boolean {
+  if (OPEN_CAR_IDS.has(carId)) return false;
   const cls = anyCarById(carId)?.classId;
   return cls !== undefined ? cls !== "f1" : carId !== "lc26";
 }

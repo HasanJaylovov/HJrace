@@ -6,7 +6,7 @@
  *
  *   npx tsx scripts/verify/verify-model-sources.ts
  */
-import { CARS, carById, physicsCheckNote } from "../../src/lib/cars/car-registry";
+import { anyCarById, CARS, carById, physicsCheckNote } from "../../src/lib/cars/car-registry";
 import { VEHICLE_MODEL_IDS } from "../../src/types/f1";
 import { carModelSource, trackModelSource } from "../../src/lib/model-source";
 import { TRACKS } from "../../src/lib/track-registry";
@@ -83,6 +83,21 @@ check(
       return s.support?.url === "https://www.paypal.com/paypalme/williampasta" && s.authorUrl?.includes("overtake.gg/members/npanic") === true && s.url.includes("overtake.gg/downloads/") &&
         ["Nugget", "Dodge33", "Pasta", "Bazza", "Valentin K", "Felix789"].every((n) => carById(id).credit.note?.includes(n) === true);
     })
+);
+// The preview kart (left out of CARS): ohyeah2389's physics under their licence, GRIP420's body under its own, and no
+// permission claimed for either
+const kart = anyCarById("ka100");
+check(
+  "The KA100's source: ohyeah2389's physics (CC BY-NC-SA 4.0), GRIP420's body (CC BY-NC-ND 4.0), no permission claimed",
+  !!kart &&
+    ((s) =>
+      complete(s) &&
+      s.author === "ohyeah2389" &&
+      s.license === "CC BY-NC-SA 4.0" &&
+      s.model?.author === "GRIP420" &&
+      s.model.license === "CC BY-NC-ND 4.0" &&
+      /^https:\/\/sketchfab\.com\//.test(s.model.url) &&
+      !/permission/i.test(`${s.license} ${s.note ?? ""} ${s.model.license}`))(carModelSource(kart))
 );
 check("A modder without a support page gets none", !hosted("amg-gt3") || carModelSource(carById("amg-gt3")).support === undefined);
 for (const [id, modder] of [["monaco", "Mitja Bonca"], ["norisring", "gunnar333"], ["watkins_glen", "LilSki"], ["vir", "dazzyb2k3"]] as const) {

@@ -15,6 +15,7 @@ import { PORSCHE_934_RSR_SOUND } from "@/lib/sim/classic/Porsche934RsrSim";
 import { VW_SCIROCCO_SOUND } from "@/lib/sim/road/VwSciroccoSim";
 import { CHAPARRAL_2D_67_SOUND, CHAPARRAL_2D_SOUND } from "@/lib/sim/classic/Chaparral2dSim";
 import { F12007_SOUND } from "@/lib/sim/f1-2007/F12007Sim";
+import { KA100_KART_SOUND } from "@/lib/sim/kart/Ka100Sim";
 import { NISSAN_R32_SKINS, NISSAN_R33_SKINS } from "./classic-skins";
 import { BMW_M1_PROCAR_SKINS, PORSCHE_934_RSR_SKINS, VW_SCIROCCO_SKINS } from "./pfalzdriver-skins";
 import { CHAPARRAL_2D_67_SKINS, CHAPARRAL_2D_SKINS } from "./chaparral-skins";
@@ -56,7 +57,8 @@ export type BuiltInCarId =
   | "chaparral-2d"
   | "chaparral-2d-67"
   | "porsche-934-rsr"
-  | "f1-2007";
+  | "f1-2007"
+  | "ka100";
 
 /**
  * The kinds of car, one menu category each; a car's year groups it within its class. Class ids live only in code
@@ -126,7 +128,7 @@ export const CAR_QUALITY_META: Record<CarQuality, CarQualityMeta> = {
 };
 
 /** A physics note in game.physicsCheck (`physicsCheckNote`) */
-type PhysicsCheckKey = "amgGt3" | "lc26" | "lc25" | "f12026" | "lmdh" | "liana" | "modRelease" | "modReleaseTeams";
+type PhysicsCheckKey = "amgGt3" | "lc26" | "lc25" | "f12026" | "lmdh" | "liana" | "modRelease" | "modReleaseTeams" | "kart";
 
 /**
  * How far each vehicle model has been checked, shown with a car's grade: its note in game.physicsCheck. Keyed by the
@@ -150,6 +152,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "chaparral-2d-67": "modRelease",
   "porsche-934-rsr": "modRelease",
   "f1-2007": "modReleaseTeams",
+  ka100: "kart",
 };
 
 /** The note on how far `model`'s physics have been checked, in the current language */
@@ -689,7 +692,45 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     skins: PORSCHE_934_RSR_SKINS,
     sound: PORSCHE_934_RSR_SOUND,
   },
+  // A preview, reached only by its link (`?car=ka100`): no class of its own yet, no online board (lap-types.ts
+  // OFF_BOARD_VEHICLES), no liveries (its body's licence allows no changes to it), and the Liana's engine sound as a
+  // stand-in
+  {
+    id: "ka100",
+    classId: "road",
+    title: "KA100 Kart",
+    sub: "Senior sprint kart · 100 cc two-stroke · centrifugal clutch",
+    badge: "KA100",
+    quality: "own",
+    credit: {
+      label: "Physics by",
+      title: "KA100 kart physics",
+      author: "ohyeah2389",
+      url: "https://github.com/ohyeah2389/Modular-Kart",
+      authorUrl: "https://github.com/ohyeah2389",
+      note: "Physics from ohyeah2389's KA100 data (CC BY-NC-SA 4.0), mapped onto this game's vehicle model, with its own figures for the frame's stiffness, the tyres' damping and the brakes. Body: GRIP420's Go Kart (CC BY-NC-ND 4.0), converted to the game's car format. Driver: Cimmerian Iter's, from the F1 2007 mod, sat up for a kart.",
+      ...CC_BY_NC_SA,
+    },
+    modelSource: {
+      title: "Go Kart",
+      author: "GRIP420",
+      url: "https://sketchfab.com/3d-models/go-kart-db54b705c0e546229fb43c55d7e7ad3f",
+      license: "CC BY-NC-ND 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+    },
+    physics: "ka100",
+    year: 2026,
+    modelUrl: "/cars/ka100/model/ka100.glb",
+    sound: KA100_KART_SOUND,
+    preview: true,
+  },
 ];
+
+/**
+ * Open cars outside the open-wheel class, with no screen or cabin around the driver: the rain falls on them and
+ * nothing is wiped (render/rain-fx.ts, render/windscreen-water.ts)
+ */
+export const OPEN_CAR_IDS: ReadonlySet<string> = new Set(["ka100"]);
 
 /** The game's own car ids, whether or not this copy lists them: what a mod package's liveries and cars may name */
 export const BUILT_IN_CAR_IDS: ReadonlySet<string> = new Set(BUILT_IN_CARS.map((c) => c.id));

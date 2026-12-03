@@ -934,7 +934,8 @@ export type VehicleModelId =
   | "chaparral-2d-67"
   | "porsche-934-rsr"
   | "f1-2007"
-  | "bmw-m6-gt3";
+  | "bmw-m6-gt3"
+  | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
 const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
@@ -954,6 +955,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "porsche-934-rsr": true,
   "f1-2007": true,
   "bmw-m6-gt3": true,
+  ka100: true,
 };
 
 /** Every vehicle model id, for validating ids from storage and the network */

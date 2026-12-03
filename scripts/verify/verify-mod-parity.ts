@@ -29,6 +29,8 @@ import { F12007_CONFIG, F12007_ELECTRONICS } from '../../src/lib/sim/f1-2007/F12
 import { BMW_M6_GT3_CONFIG, BMW_M6_GT3_ELECTRONICS } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { BMW_M6_GT3_SIM_PROFILE } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { F12007_SIM_PROFILE } from '../../src/lib/sim/f1-2007/F12007Sim';
+import { KA100_KART_CONFIG } from '../../src/lib/sim/kart/Ka100Config';
+import { KA100_KART_SIM_PROFILE } from '../../src/lib/sim/kart/Ka100Sim';
 import type { CarSimProfile } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { lutAt, lutGap, modDir, ModData, type Lut } from '../lib/mod-data';
 import { acBrakes } from '../cars/ac-physics-patch';
@@ -1143,6 +1145,105 @@ section('f12026 tyres', 'f1_2026_tyres', (mod) => {
     }
   });
 });
+
+// ohyeah2389's kart mod, KA100 Senior (the base data with the KA100's car.addon.ini on top): no springs, a solid
+// axle and a frame that flexes. Its suspension is the extension's multibody layout, which this model carries as the
+// kingpin and tie-rod points on a stiff corner and one twist spring (the reasons in the config), so the generic
+// suspension and driveline checks don't apply; these are the values the config takes as they are
+section('KA100 kart', 'ohyeah_modular_kart_ka100', (mod) => {
+  const config = KA100_KART_CONFIG as unknown as CarPhysicsConfig;
+  const ch = config.chassis;
+  const s = (sec: string, key: string) => mod.num('suspensions.ini', sec, key);
+  const mass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
+  eq('KA100 TOTALMASS', ch.totalMassKg, mass);
+  // The body here is the kart less its hubs (they ride at their wheels): the INERTIA box of the body's own mass, its yaw
+  // with the hubs' m·r² about the body's CG, and the whole kart's front weight (hubs included) the data's CG_LOCATION
+  const hubF = s('FRONT', 'HUB_MASS');
+  const hubR = s('REAR', 'HUB_MASS');
+  const body = mass - 2 * hubF - 2 * hubR;
+  const [w, h, l] = mod.vec('car.ini', 'BASIC', 'INERTIA');
+  const box = (a: number, b: number) => (body / 12) * (a * a + b * b);
+  const wb = s('BASIC', 'WHEELBASE');
+  const fw = ch.frontWeightFraction;
+  const hubYaw =
+    2 * hubF * ((ch.trackWidthFront / 2) ** 2 + (wb * (1 - fw)) ** 2) + 2 * hubR * ((ch.trackWidthRear / 2) ** 2 + (wb * fw) ** 2);
+  eq('KA100 INERTIA pitch', ch.inertia.pitch, box(h, l));
+  eq('KA100 INERTIA roll', ch.inertia.roll, box(w, h));
+  eq('KA100 INERTIA yaw (+ hubs)', ch.inertia.yaw, box(w, l) + hubYaw);
+  eq('KA100 STEER_LOCK / STEER_RATIO', ch.maxRoadWheelDeg, mod.num('car.ini', 'CONTROLS', 'STEER_LOCK') / mod.num('car.ini', 'CONTROLS', 'STEER_RATIO'));
+  eq('KA100 WHEELBASE', ch.wheelbase, wb);
+  eq('KA100 CG_LOCATION (whole kart)', (fw * body + 2 * hubF) / mass, s('BASIC', 'CG_LOCATION'));
+  // The track at the wheels: TRACK less the rims' offset each side
+  eq('KA100 TRACK front', ch.trackWidthFront, s('FRONT', 'TRACK') - 2 * s('FRONT', 'RIM_OFFSET'));
+  eq('KA100 TRACK rear', ch.trackWidthRear, s('REAR', 'TRACK') - 2 * s('REAR', 'RIM_OFFSET'));
+  eq('KA100 HUB_MASS front', ch.unsprungMassFront, s('FRONT', 'HUB_MASS'));
+  eq('KA100 HUB_MASS rear', ch.unsprungMassRear, s('REAR', 'HUB_MASS'));
+  const tank = mod.vec('car.ini', 'FUELTANK', 'POSITION');
+  eq('KA100 FUELTANK POSITION y', ch.fuelTank?.y ?? NaN, tank[1]);
+  eq('KA100 FUELTANK POSITION z', ch.fuelTank?.z ?? NaN, tank[2]);
+  eq('KA100 ANGULAR_INERTIA front', ch.wheelInertiaFront, mod.num('tyres.ini', 'FRONT', 'ANGULAR_INERTIA'));
+  eq('KA100 ANGULAR_INERTIA rear', ch.wheelInertiaRear, mod.num('tyres.ini', 'REAR', 'ANGULAR_INERTIA'));
+  eq('KA100 STEER_RATIO', KA100_KART_SIM_PROFILE.steerRatio ?? NaN, mod.num('car.ini', 'CONTROLS', 'STEER_RATIO'));
+  eq('KA100 FUEL CONSUMPTION', KA100_KART_SIM_PROFILE.fuelLPerS1000Rpm ?? NaN, mod.num('car.ini', 'FUEL', 'CONSUMPTION'));
+
+  // The kingpin (J0 top, J1 bottom) and the tie rod at the setup's default holes (DJ0_POS_A_2 on the steering shaft,
+  // DJ0_POS_B on the spindle) as the front's upright and steering points
+  const front = config.suspensions.front.hardpoints ?? [];
+  const points: [number, string][] = [[4, 'J0_POS'], [5, 'J1_POS'], [6, 'DJ0_POS_A_2'], [7, 'DJ0_POS_B']];
+  for (const [i, key] of points) {
+    const p = mod.vec('suspensions.ini', 'FRONT', key);
+    for (let k = 0; k < 3; k++) eq(`KA100 front ${key}[${k}]`, front[i]?.[k] ?? NaN, p[k]);
+  }
+
+  // Engine and driveline
+  const e = (sec: string, key: string) => mod.num('engine.ini', sec, key);
+  const d = (sec: string, key: string) => mod.num('drivetrain.ini', sec, key);
+  const power = mod.lut('power.lut');
+  let worst = 0;
+  for (const [rpm, nm] of power) {
+    if (rpm <= 0 || rpm > e('ENGINE_DATA', 'LIMITER')) continue;
+    const ours = ((lutAt(config.engine.powerCurve, rpm) * 1000 * 30) / (Math.PI * rpm)) * config.gearbox.efficiency;
+    worst = Math.max(worst, Math.abs(ours - nm) / Math.max(1, nm));
+  }
+  eq('KA100 power.lut (worst point, relative)', worst, 0, 2e-3);
+  eq('KA100 engine LIMITER', config.gearbox.gears.redline_rpm, e('ENGINE_DATA', 'LIMITER'));
+  eq('KA100 engine + gearbox INERTIA', config.engine.inertia, e('ENGINE_DATA', 'INERTIA') + d('GEARBOX', 'INERTIA'));
+  eq('KA100 LIMITER_HZ', config.engine.limiterCutS ?? NaN, 1 / e('ENGINE_DATA', 'LIMITER_HZ'), 0.02);
+  eq('KA100 COAST_REF', lutAt(config.engine.coastCurve, e('COAST_REF', 'RPM')), e('COAST_REF', 'TORQUE'));
+  eq('KA100 gear COUNT', config.gearbox.ratios.length, d('GEARS', 'COUNT'));
+  eq('KA100 GEAR_1', config.gearbox.ratios[0], d('GEARS', 'GEAR_1'));
+  eq('KA100 FINAL', config.gearbox.finalDrive, d('GEARS', 'FINAL'));
+  const diff = config.differential.settings;
+  eq('KA100 diff POWER', diff.power, d('DIFFERENTIAL', 'POWER'));
+  eq('KA100 diff COAST', diff.coast, d('DIFFERENTIAL', 'COAST'));
+  eq('KA100 clutch MAX_TORQUE', config.clutch.maxTorqueNm, d('CLUTCH', 'MAX_TORQUE'));
+  eq('KA100 autoclutch MIN_RPM', config.clutch.biteRpm, d('AUTOCLUTCH', 'MIN_RPM'));
+  eq('KA100 autoclutch MAX_RPM', config.clutch.lockRpm, d('AUTOCLUTCH', 'MAX_RPM'));
+  eq('KA100 brake FRONT_SHARE', config.brakes.front_bias, mod.num('brakes.ini', 'DATA', 'FRONT_SHARE'));
+
+  // The slicks
+  const compound = compoundData(config, config.compoundSlots.soft);
+  for (const axle of ['front', 'rear'] as const) {
+    const AX = axle.toUpperCase();
+    const t = (key: string) => mod.num('tyres.ini', AX, key);
+    const tyre = axleTyre(compound, axle);
+    eq(`KA100 ${axle} WIDTH`, tyre.geometry.width, t('WIDTH'));
+    eq(`KA100 ${axle} RADIUS`, tyre.geometry.radius, t('RADIUS'));
+    eq(`KA100 ${axle} RIM_RADIUS`, tyre.geometry.rimRadius, t('RIM_RADIUS'));
+    eq(`KA100 ${axle} RADIUS_ANGULAR_K`, tyre.geometry.radiusGrowthPerRadS ?? NaN, t('RADIUS_ANGULAR_K') / 1000);
+    // The data's peak slip angle sets the drive and braking peak (its slip ratio); the cornering peak is this port's
+    // own estimate (a kart slick's 7° / 6° at every load, Ka100Config)
+    const fla = Math.tan((t('FRICTION_LIMIT_ANGLE') * Math.PI) / 180);
+    eq(`KA100 ${axle} FRICTION_LIMIT_ANGLE (slip ratio)`, tyre.model.slip_ratio_limit ?? NaN, Number((fla / (1 + fla)).toFixed(3)));
+    eq(`KA100 ${axle} FALLOFF_LEVEL`, tyre.model.falloff_level ?? NaN, t('FALLOFF_LEVEL'));
+    eq(`KA100 ${axle} FALLOFF_SPEED`, tyre.model.falloff_slope ?? NaN, t('FALLOFF_SPEED'));
+    eq(`KA100 ${axle} RELAXATION_LENGTH`, tyre.model.relaxationLengthY ?? NaN, t('RELAXATION_LENGTH'));
+    eq(`KA100 ${axle} ROLLING_RESISTANCE_0`, tyre.model.rollingResistance ?? NaN, t('ROLLING_RESISTANCE_0') / 1000);
+    eq(`KA100 ${axle} ROLLING_RESISTANCE_1`, tyre.model.rollingResistanceSpeedSq ?? NaN, t('ROLLING_RESISTANCE_1') / 1000);
+    eq(`KA100 ${axle} ROLLING_RESISTANCE_SLIP`, tyre.model.rollingResistanceSlipGain ?? NaN, t('ROLLING_RESISTANCE_SLIP') / 1000);
+    eq(`KA100 ${axle} BRAKE_DX_MOD`, tyre.model.brakeDxMod ?? NaN, t('BRAKE_DX_MOD'));
+  }
+}, false);
 
 console.log(failures.length ? `\n${failures.length} of ${checks} value(s) differ from their source.` : `\nAll ${checks} checked values match their source.`);
 if (failures.length) process.exitCode = 1;

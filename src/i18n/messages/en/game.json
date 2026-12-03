@@ -259,6 +259,7 @@
     "lmdh": "Its physics follow the LMDh regulations' published limits, with estimates where a car's data is not public.",
     "modRelease": "Its physics come from the modder's original release of this car.",
     "modReleaseTeams": "Its physics come from the modder's original release of these cars, one set for every team.",
+    "kart": "Its physics come from the modder's kart data, with this game's own figures for the frame's stiffness, the tyres' damping and the brakes.",
     "liana": "Its physics come from alekabul's original physics release for this car and are checked against that release's own laps of Dunsfold."
   },
   "circuitRegion": {

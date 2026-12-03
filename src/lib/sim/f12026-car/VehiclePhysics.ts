@@ -236,6 +236,8 @@ import { beginSettle } from './settle-memo';
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
+/** The smallest rolling radius a wheel is taken to have (m): under a kart's 0.13 m tyres, over any tyre squashed flat */
+export const MIN_ROLLING_RADIUS_M = 0.1;
 const RPM2RADS = Math.PI / 30;
 const RADS2RPM = 30 / Math.PI;
 const SOLVER_ITERATIONS = 8;
@@ -1294,6 +1296,9 @@ const _fw = new THREE.Vector3();
 const _lw = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
+const _hubAcc = new THREE.Vector3();
+const _hubS = new THREE.Vector3();
+const _hubAlpha = new THREE.Vector3();
 const _qd = new THREE.Quaternion();
 const _qi = new THREE.Quaternion();
 const _w2 = new THREE.Vector3();
@@ -1807,6 +1812,8 @@ export class VehiclePhysics {
    */
   public tyreBlankets: boolean | null = null;
   private chassisTwistVelRadS = 0;
+  /** The front axle's steering lifts the body (`AxleSuspensionData.steerJacking`) */
+  private readonly frontSteerJacking: boolean;
   /** Torsion stiffness (Nm/rad), damping (Nms/rad), front roll-inertia share and twist limit (rad); stiffness 0 = rigid */
   private readonly torsionK: number;
   private readonly torsionC: number;
@@ -1814,6 +1821,9 @@ export class VehiclePhysics {
   private readonly torsionMaxRad: number;
   /** Roll moments about the CG (body +Z) the front and rear corners put on the body this sub-step (Nm) */
   private rollTorqueFront = 0;
+  /** `unsprungInertiaAtHubs`: the body's angular velocity at the last sub-step, for its angular acceleration */
+  private readonly hubPrevAngVel = new THREE.Vector3();
+  private hubPrevAngVelSet = false;
   private rollTorqueRear = 0;
   private mgukTorque = 0;
   private aeroFrontN = 0;
@@ -1909,6 +1919,7 @@ export class VehiclePhysics {
     // Body axes: X = left (pitch), Y = up (yaw), Z = forward (roll)
     this.dryInertiaBody = new THREE.Vector3(ch.inertia.pitch, ch.inertia.yaw, ch.inertia.roll);
     this.inertiaBody = this.dryInertiaBody.clone();
+    this.frontSteerJacking = cfg.suspensions.front.steerJacking === true;
     const tor = ch.chassisTorsion;
     this.torsionK = tor ? tor.torsionalStiffnessNmPerDeg * RAD2DEG : 0;
     this.torsionC = tor ? tor.torsionalDampingNmsPerDeg * RAD2DEG : 0;
@@ -2495,11 +2506,14 @@ export class VehiclePhysics {
     return Math.max(0, limit - this.lapHarvestJ - reserve);
   }
 
-  /** Front brake bias including the performance mode's and the driver's EBB offsets */
+  /**
+   * Front brake bias including the performance mode's and the driver's EBB offsets, within 30–80 % front or the car's
+   * own bias where that lies outside it (a kart's brake is on its rear axle alone)
+   */
   public get brakeBias(): number {
     const br = this.config.brakes;
     const steps = this.config.performanceModes[this.performanceMode].ebbOffset + this.ebbUser;
-    return clamp(br.front_bias + br.ebbStep * steps, 0.3, 0.8);
+    return clamp(br.front_bias + br.ebbStep * steps, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
   }
 
   /**
@@ -2508,7 +2522,7 @@ export class VehiclePhysics {
    */
   public set brakeBias(val: number) {
     const br = this.config.brakes;
-    const want = clamp(val, 0.3, 0.8);
+    const want = clamp(val, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
     this.ebbUser = (want - br.front_bias) / br.ebbStep - this.config.performanceModes[this.performanceMode].ebbOffset;
   }
 
@@ -2552,7 +2566,7 @@ export class VehiclePhysics {
     this.prevVelocity.copy(this.velocity);
     this.angularVelocity.set(0, 0, 0);
     for (const w of this.wheels) {
-      w.omega = v / Math.max(0.2, w.rollingRadius || 0.35);
+      w.omega = v / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
       w.hubY += dy;
       w.contactY += dy;
       w.hubVy = 0;
@@ -2691,7 +2705,7 @@ export class VehiclePhysics {
             this.velocity.z = speedMs * _ez.z;
             // Free-rolling at the road speed under each tyre: held at speed / r, the tyres would drive (or brake) the
             // pinned car through the whole settle, and on a grade that thrust pitches it up
-            for (const w of this.wheels) w.omega = (k === 0 ? speedMs : Math.max(0, w.vx)) / Math.max(0.2, w.rollingRadius || 0.35);
+            for (const w of this.wheels) w.omega = (k === 0 ? speedMs : Math.max(0, w.vx)) / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
             if (rolling) this.engineOmega = this.drivenOmega() * this.totalRatio();
             this.substep(h, hold, true);
             this.position.x = x;
@@ -2725,7 +2739,7 @@ export class VehiclePhysics {
       this.velocity.set((speedMs * hx) / hl / n, (speedMs * slope) / n, (speedMs * hz) / hl / n);
       this.angularVelocity.set(0, 0, 0);
       for (const w of this.wheels) {
-        w.omega = speedMs / Math.max(0.2, w.rollingRadius || 0.35);
+        w.omega = speedMs / Math.max(MIN_ROLLING_RADIUS_M, w.rollingRadius || 0.35);
         w.hubVy = this.velocity.y;
         w.slipRatio = 0;
         w.tanSlipAngle = 0;
@@ -2832,6 +2846,7 @@ export class VehiclePhysics {
     this.stepShaftPowerSumW = 0;
     this.stepPowerSamples = 0;
     if (!Number.isFinite(this.coolantTempC)) this.coolantTempC = 90;
+    this.hubPrevAngVelSet = false;
     this.rollTorqueFront = 0;
     this.rollTorqueRear = 0;
     this.mgukTorque = 0;
@@ -3141,7 +3156,7 @@ export class VehiclePhysics {
     const gb = this.config.gearbox;
     if (gear < 1) return 0;
     const [dl, dr] = this.drivenWheels;
-    const r = Math.max(0.2, 0.5 * (this.wheels[dl].rollingRadius + this.wheels[dr].rollingRadius) || 0.35);
+    const r = Math.max(MIN_ROLLING_RADIUS_M, 0.5 * (this.wheels[dl].rollingRadius + this.wheels[dr].rollingRadius) || 0.35);
     return (speedMs / r) * gb.ratios[gear - 1] * gb.finalDrive * RADS2RPM;
   }
 
@@ -3643,6 +3658,42 @@ export class VehiclePhysics {
     return (front ? 1 - this.torsionFrontShare : -this.torsionFrontShare) * this.chassisTwistRad;
   }
 
+  /**
+   * `unsprungInertiaAtHubs`: each hub (its axle's unsprung mass m) moves with the body in the horizontal at its own wheel
+   * centre r from the CG (the wheel's plan position, the tyre's radius off the ground) rather than at the CG. With S the
+   * hubs' first moment Σ m·r, the body's equations about its CG gain the coupling terms: the moment −S × a (a the body's
+   * horizontal acceleration) and the force −α × S − ω × (ω × S) (α, ω its angular acceleration and rate), both from the
+   * last sub-step. In roll and pitch the moment is the hubs' inertia acting below the CG, in yaw the inertia of the axle
+   * each sits on; each axle's roll share goes to its own structure for the frame's twist. The hubs' m·r² in yaw is the
+   * config's (in its inertia)
+   */
+  private addHubInertiaMoments(h: number, twisting: boolean): void {
+    const cgY = this.config.chassis.cgHeight + this.rideHeightOffsetM;
+    _hubAcc.copy(this.bodySpecificForce).addScaledVector(_ey, -this.bodySpecificForce.dot(_ey));
+    _hubS.set(0, 0, 0);
+    for (const w of this.wheels) {
+      const ai = w.isFront ? 0 : 1;
+      const tyre = this.tyres[ai];
+      const radius = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
+      const m = this.axles[ai].unsprungMass;
+      _r.set(w.hardpoint.x, radius - cgY, w.hardpoint.z).applyQuaternion(this.quaternion);
+      _hubS.addScaledVector(_r, m);
+      _tmp.crossVectors(_hubAcc, _r).multiplyScalar(m);
+      this.torque.add(_tmp);
+      if (!twisting) continue;
+      if (w.isFront) this.rollTorqueFront += _tmp.dot(_ez);
+      else this.rollTorqueRear += _tmp.dot(_ez);
+    }
+    const w = this.angularVelocity;
+    if (this.hubPrevAngVelSet) {
+      _hubAlpha.subVectors(w, this.hubPrevAngVel).divideScalar(h);
+      this.force.sub(_tmp.crossVectors(_hubAlpha, _hubS));
+    }
+    this.force.sub(_tmp.crossVectors(w, _r.crossVectors(w, _hubS)));
+    this.hubPrevAngVel.copy(w);
+    this.hubPrevAngVelSet = true;
+  }
+
   /** Moment about body +Z through the CG of a world force at a world point (Nm) */
   private rollMomentOf(f: THREE.Vector3, point: THREE.Vector3): number {
     const rx = point.x - this.position.x;
@@ -3720,6 +3771,9 @@ export class VehiclePhysics {
       }
       const strutScale = roadNormalStrutScale(w.grounded, w.ground, _ey, upY);
       w.compression = w.staticHubDist - (w.hardpointWorld.y - w.hubY) * strutScale;
+      // The upright turned about its kingpin holds the wheel centre lower (or higher) against the body: that much more
+      // travel at this corner, from the last sub-step's solve
+      if (this.frontSteerJacking && w.isFront) w.compression += (w.isLeft ? this.frontKin.left : this.frontKin.right).steerHubDropM;
       w.compressionVel = (w.hubVy - w.hardpointVel.y) * strutScale;
     }
 
@@ -3862,7 +3916,7 @@ export class VehiclePhysics {
       stepKerbHit(w.kerbHit, fz, w.grounded, this.staticCornerLoad(w.isFront), h);
       w.deflection = Math.max(0, delta);
       w.loadedRadius = rEff - w.deflection + dR * 0.25;
-      w.rollingRadius = Math.max(0.2, rEff - w.deflection / 3);
+      w.rollingRadius = Math.max(MIN_ROLLING_RADIUS_M, rEff - w.deflection / 3);
 
       // Wheel frame on the contact plane: the solved upright's road-wheel angle (rack, Ackermann, bump steer), the
       // setup's static toe and any damage toe
@@ -4228,6 +4282,7 @@ export class VehiclePhysics {
         else this.rollTorqueRear += tz;
       }
     }
+    if (this.config.chassis.unsprungInertiaAtHubs) this.addHubInertiaMoments(h, twisting);
     if (twisting) this.stepChassisTwist(h);
     // The rim feels the driver's share of the rack torque, the power steering's assist taking the rest
     const driverNm = driverRackTorqueNm(ffbMz, this.velocity.dot(_ez), this.powerSteering);

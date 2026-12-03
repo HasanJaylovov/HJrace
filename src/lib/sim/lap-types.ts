@@ -412,8 +412,22 @@ export interface LapRecording {
   mod?: true;
 }
 
-/** Whether a lap may go on the online boards and the weekly challenge: never one with mod content in it */
-export const lapGoesOnBoards = (rec: Pick<LapRecording, "trackId" | "mod">): boolean => !rec.mod && !rec.trackId.startsWith("mod:");
+/**
+ * Vehicle models with no online board: a preview car's (`CarDefinition.preview`), driven only by its link while it is
+ * being built. Its laps stay the player's own, as a mod car's do, and the board's lap check refuses them too
+ * (cloudflare/api/lap-check.ts). Kept here, not read from the car registry, because the Worker imports this file
+ */
+export const OFF_BOARD_VEHICLES: ReadonlySet<VehicleModelId> = new Set<VehicleModelId>(["ka100"]);
+
+/** A lap driven with a mod package's car or on its circuit */
+export const lapHasModContent = (rec: Pick<LapRecording, "trackId" | "mod">): boolean => rec.mod === true || rec.trackId.startsWith("mod:");
+
+/**
+ * Whether a lap may go on the online boards and the weekly challenge: never one with mod content in it, nor one in a car
+ * with no board (`OFF_BOARD_VEHICLES`)
+ */
+export const lapGoesOnBoards = (rec: Pick<LapRecording, "trackId" | "mod" | "vehicle">): boolean =>
+  !lapHasModContent(rec) && !OFF_BOARD_VEHICLES.has(rec.vehicle);
 
 /** A corner of the lap: the lowest speed through it, and the best seen on earlier laps */
 export interface CornerStat {

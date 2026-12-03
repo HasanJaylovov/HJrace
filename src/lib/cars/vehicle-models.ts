@@ -35,6 +35,8 @@ import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { VW_SCIROCCO_SIM_PROFILE, createVwSciroccoSim } from "@/lib/sim/road/VwSciroccoSim";
 import { VW_SCIROCCO_CONFIG } from "@/lib/sim/road/VwSciroccoConfig";
+import { KA100_KART_SIM_PROFILE, createKa100KartSim } from "@/lib/sim/kart/Ka100Sim";
+import { KA100_KART_CONFIG } from "@/lib/sim/kart/Ka100Config";
 import { LC26_ENGINE, LC26_TYRE_SETUP_RANGES } from "@/lib/sim/lc26-data";
 import type { CarClassId } from "./car-registry";
 
@@ -293,6 +295,20 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     rigConfig: F12007_CONFIG,
     gt3Cockpit: false,
     floorSparks: true,
+  },
+  // A KA100 Senior sprint kart on ohyeah2389's kart physics: one gear, a centrifugal clutch, rear brakes only. Its only
+  // body is its ported GLB, which brings its own cameras
+  ka100: {
+    id: "ka100",
+    classId: "road",
+    createSim: (track, trackRoot) => createKa100KartSim(track, trackRoot),
+    limiterRpm: KA100_KART_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 17000,
+    tyreSetupRanges: KA100_KART_SIM_PROFILE,
+    simProfile: KA100_KART_SIM_PROFILE,
+    rigConfig: KA100_KART_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
   },
 };
 

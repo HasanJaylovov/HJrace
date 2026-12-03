@@ -20,6 +20,7 @@ import {
 import { carBoardTag } from "@/lib/cars/board-tag";
 import { LIVERY_CATEGORY_LABELS, liveriesForCar } from "@/lib/track-data";
 import { VEHICLE_MODEL_IDS, type LiveryConfig, type VehicleModelId } from "@/types/f1";
+import { OFF_BOARD_VEHICLES } from "@/lib/sim/lap-types";
 import { REPO_CAR_IDS, REPO_TRACK_IDS } from "@/lib/hosted-content";
 import outlines from "@/lib/home/circuit-outlines.json";
 import whatsNewJson from "@/lib/home/whats-new.json";
@@ -98,13 +99,14 @@ function liveriesOf(c: CarDefinition): { liveryStore?: "settings" | "skin"; live
 
 /**
  * The cars of each online board: the listed cars on it in menu order, else (a preview car, which a weekly challenge
- * may run) the one the game knows. The rigid-body model's old F1 board has no car and is left out.
+ * may run) the one the game knows. The rigid-body model's old F1 board has no car and is left out, and so is a model
+ * with no board at all (`OFF_BOARD_VEHICLES`).
  */
 function boardCarsByVehicle(): Map<VehicleModelId, CarDefinition[]> {
   const byVehicle = new Map<VehicleModelId, CarDefinition[]>();
   for (const c of CARS) byVehicle.set(c.physics, [...(byVehicle.get(c.physics) ?? []), c]);
   for (const v of VEHICLE_MODEL_IDS) {
-    const known = v === "f12026-car" ? undefined : anyCarForVehicle(v);
+    const known = v === "f12026-car" || OFF_BOARD_VEHICLES.has(v) ? undefined : anyCarForVehicle(v);
     if (known && !byVehicle.has(v)) byVehicle.set(v, [known]);
   }
   return byVehicle;

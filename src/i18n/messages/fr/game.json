@@ -259,6 +259,7 @@
     "lmdh": "Sa physique suit les limites publiées du règlement LMDh, avec des estimations là où les données d’une voiture ne sont pas publiques.",
     "modRelease": "Sa physique provient de la version originale de cette voiture publiée par son moddeur.",
     "modReleaseTeams": "Sa physique provient de la version originale de ces voitures publiée par leur moddeur, avec un jeu pour chaque écurie.",
+    "kart": "Sa physique provient des données de kart du moddeur, avec les propres valeurs de ce jeu pour la rigidité du châssis, l'amortissement des pneus et les freins.",
     "liana": "Sa physique provient de la version originale de la physique publiée par alekabul pour cette voiture, et elle est vérifiée par rapport aux propres tours de Dunsfold de cette version."
   },
   "circuitRegion": {

@@ -5,7 +5,7 @@ import type { VehicleModelId } from "@/types/f1";
  * footprint (render/contact-shadow.ts) and the opponents' shadow stand-ins (render/car-shadow-proxy.ts). Typed over
  * VehicleModelId, so a new model fails to compile until it has one.
  */
-export type BodyKind = "f1" | "gt3" | "road" | "proto" | "lmdh" | "classic";
+export type BodyKind = "f1" | "gt3" | "road" | "proto" | "lmdh" | "classic" | "kart";
 
 export const BODY_KIND: Readonly<Record<VehicleModelId, BodyKind>> = {
   lc26: "f1",
@@ -24,6 +24,7 @@ export const BODY_KIND: Readonly<Record<VehicleModelId, BodyKind>> = {
   "chaparral-2d-67": "classic",
   "porsche-934-rsr": "classic",
   "f1-2007": "f1",
+  ka100: "kart",
 };
 
 /** A model's body kind; an open-wheeler's when the model isn't known (a peer's car from a newer build) */

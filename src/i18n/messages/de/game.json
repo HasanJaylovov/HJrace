@@ -259,6 +259,7 @@
     "lmdh": "Seine Physik folgt den veröffentlichten Grenzwerten des LMDh-Reglements, mit Schätzungen, wo die Daten eines Autos nicht öffentlich sind.",
     "modRelease": "Seine Physik stammt aus der Originalveröffentlichung des Modders für dieses Auto.",
     "modReleaseTeams": "Seine Physik stammt aus der Originalveröffentlichung des Modders für diese Autos, mit einem eigenen Satz für jedes Team.",
+    "kart": "Seine Physik stammt aus den Kartdaten des Modders, mit eigenen Werten dieses Spiels für die Rahmensteifigkeit, die Reifendämpfung und die Bremsen.",
     "liana": "Seine Physik stammt aus alekabuls ursprünglicher Physik-Veröffentlichung für dieses Auto und wird mit den eigenen Dunsfold-Runden dieser Veröffentlichung abgeglichen."
   },
   "circuitRegion": {

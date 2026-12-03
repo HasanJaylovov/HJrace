@@ -335,6 +335,8 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "porsche-934-rsr": { compound: "soft", tyres: "slicks" },
   // The data's own default, its softest: the super soft
   "f1-2007": { compound: "supersoft", tyres: "superSoft" },
+  // Its one slick fills every slot; a preview kart runs no challenge (`OFF_BOARD_VEHICLES`), this only completes the map
+  ka100: { compound: "soft", tyres: "slicks" },
 };
 
 /** The compound every lap of a challenge in this car is driven on */

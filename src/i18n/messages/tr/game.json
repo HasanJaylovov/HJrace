@@ -259,6 +259,7 @@
     "lmdh": "Fiziği LMDh kurallarında yayımlanan sınırlara uyar; bir aracın verileri kamuya açık değilse tahminler kullanılır.",
     "modRelease": "Fiziği, mod yapımcısının bu araç için yayımladığı orijinal sürümden gelir.",
     "modReleaseTeams": "Fiziği, mod yapımcısının bu araçlar için yayımladığı orijinal sürümden gelir; her takımın kendi seti vardır.",
+    "kart": "Fiziği, mod yapımcısının kart verilerinden gelir; şasi sertliği, lastik sönümlemesi ve frenler için bu oyunun kendi değerleri kullanılır.",
     "liana": "Fiziği, alekabul’un bu araç için yayımladığı orijinal fizik sürümünden gelir ve o sürümün kendi Dunsfold turlarıyla karşılaştırılarak doğrulanır."
   },
   "circuitRegion": {

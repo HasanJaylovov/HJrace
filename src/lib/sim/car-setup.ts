@@ -216,6 +216,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "porsche-934-rsr": { front: 0, rear: 0 },
   // Its wings in the setup's own positions, front 0–100 in steps of 5, rear in steps of 10 [spec setup.ini WING_1/2]
   "f1-2007": { front: 5, rear: 10 },
+  // No wings
+  ka100: { front: 0, rear: 0 },
 };
 
 /**
@@ -252,6 +254,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "porsche-934-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // A 2007 race stint's start, as the LC25's [est]; 10 l to the 130 l tank at 0.74 kg/l [spec car.ini FUEL / MAX_FUEL]
   "f1-2007": { defaultKg: 35, minKg: 7, maxKg: 96 },
+  // 3 l of an 8 l tank [spec car.ini FUEL / MAX_FUEL, both marked guesses], down to 1 l
+  ka100: { defaultKg: 2.2, minKg: 0.7, maxKg: 5.9 },
 };
 
 /**
@@ -309,6 +313,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "chaparral-2d-67": 14.1,
   "porsche-934-rsr": 16.9,
   "f1-2007": 12,
+  // 70° of rim lock for 29° at the wheels [spec car.ini STEER_LOCK, STEER_RATIO]
+  ka100: 2.41,
 };
 
 export function clampChassisSetup(v: unknown): ChassisSetup {

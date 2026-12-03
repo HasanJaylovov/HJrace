@@ -49,6 +49,9 @@ export const VEHICLE_CLASS_OF: Readonly<Record<VehicleModelId, VehicleClassId>> 
   "f1-2007": "f1",
   liana: "road",
   "vw-scirocco-gtx": "road",
+  // A preview with no class of its own yet: the road class keeps GT sidewall branding off it. It is in no picker and
+  // posts no laps (lap-types.ts OFF_BOARD_VEHICLES); a kart class needs the Worker's class list too
+  ka100: "road",
 };
 
 /** Concise display name for each vehicle model, for badge tooltips, popovers and Hall of Fame */
@@ -69,6 +72,7 @@ export const VEHICLE_DISPLAY_NAME: Readonly<Record<VehicleModelId, string>> = {
   "f1-2007": "F1 2007",
   liana: "Suzuki Liana",
   "vw-scirocco-gtx": "VW Scirocco GTX",
+  ka100: "KA100 Kart",
 };
 
 export function vehicleClassOf(vehicle: string): VehicleClassId | null {

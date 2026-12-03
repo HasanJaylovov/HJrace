@@ -1083,12 +1083,16 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         fovDeg: c.fov,
       };
     }
-    // Behind and above the eye point, for the sim's shoulder view
-    anchors.shoulder = {
-      pos: anchors.cockpit.pos.clone().add(new THREE.Vector3(0, 0.18, -0.3)),
-      pitchRad: -8 * THREE.MathUtils.DEG2RAD,
-      fovDeg: anchors.cockpit.fovDeg + 3,
-    };
+    // Behind and above the eye point, for the sim's shoulder view, unless the model places its own (a kart's upright
+    // driver fills the view from behind the head)
+    const shoulder = cams.shoulder;
+    anchors.shoulder = shoulder
+      ? { pos: new THREE.Vector3(...shoulder.pos).add(bodyOffset), pitchRad: shoulder.pitchDeg * THREE.MathUtils.DEG2RAD, fovDeg: shoulder.fov }
+      : {
+          pos: anchors.cockpit.pos.clone().add(new THREE.Vector3(0, 0.18, -0.3)),
+          pitchRad: -8 * THREE.MathUtils.DEG2RAD,
+          fovDeg: anchors.cockpit.fovDeg + 3,
+        };
     cameraAnchors = options.cameraAnchors?.(cameraFit, anchors) ?? anchors;
     // A model without a driver of its own (every port but the F1 2007's) would show an empty seat from outside (#22:
     // replays and Trackside TV): the 2026 car's helmet goes where the driver's eye is (its centre 5.5 cm behind the

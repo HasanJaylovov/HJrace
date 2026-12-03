@@ -259,6 +259,7 @@
     "lmdh": "Mô hình vật lý tuân theo các giới hạn đã công bố trong quy định LMDh, kèm ước tính ở những chỗ dữ liệu của xe không được công khai.",
     "modRelease": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho chiếc xe này.",
     "modReleaseTeams": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho các xe này, mỗi đội một bộ riêng.",
+    "kart": "Mô hình vật lý lấy từ dữ liệu kart của tác giả mod, với các thông số riêng của trò chơi này cho độ cứng khung, giảm chấn lốp và phanh.",
     "liana": "Mô hình vật lý lấy từ bản phát hành vật lý gốc của alekabul cho chiếc xe này và được đối chiếu với chính các vòng chạy tại Dunsfold của bản phát hành đó."
   },
   "circuitRegion": {

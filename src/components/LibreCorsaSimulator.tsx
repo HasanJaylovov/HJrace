@@ -47,7 +47,7 @@ import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
-import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
+import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, lapHasModContent, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { exportLapFile, importLapFile, listBestLaps, loadBestLap, loadLatestLap, saveBestLapIfFaster, saveLatestLap } from "@/lib/sim/ghost-store";
 import { recordDrivingTime, recordLapDistance } from "@/lib/sim/driver-stats";
 import { sectorSplitsFromSamples, selectCarBestLap, type SessionLapEntry } from "@/lib/sim/lap-analysis";
@@ -3573,9 +3573,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   submitRank,
                   // The boards answer in English: shown in the player's language
                   submitError: boardWords(submitError),
-                  // A lap with a mod car or on a mod circuit never goes up: the card says so where Post would be
+                  // A lap with a mod car or on a mod circuit never goes up: the card says so where Post would be. A preview
+                  // car's (no board yet) has no Post and no note
                   offBoards:
-                    (boardState === "on" || boardState === "unreachable") && !lapGoesOnBoards(lapSummary.recording)
+                    (boardState === "on" || boardState === "unreachable") && lapHasModContent(lapSummary.recording)
                       ? boardWords(MOD_LAP)
                       : undefined,
                   driverName: settings.profile.name,

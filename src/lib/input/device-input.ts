@@ -208,6 +208,8 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "porsche-934-rsr": 1080,
   // 225° of rim lock each way [spec car.ini STEER_LOCK]
   "f1-2007": 450,
+  // 70° of rim lock each way on a kart's direct steering [spec car.ini STEER_LOCK]
+  ka100: 140,
 };
 
 /** Range of a player-set steering lock (deg, lock to lock): never slower than the real car's */

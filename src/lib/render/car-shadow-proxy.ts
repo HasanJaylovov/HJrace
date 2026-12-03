@@ -116,6 +116,14 @@ function buildProxyGeometry(kind: ProxyKind): THREE.BufferGeometry {
         wingW: 0, wingY: 0, wingZ: 0,
         wheelR: 0.31, wheelW: 0.21, halfTrack: 0.74, frontZ: 1.26, rearZ: -1.22,
       },
+      // A sprint kart: low tray and bodywork, the seated driver as the cabin, 1.05 m between the axles, 0.98 m front
+      // and 1.16 m rear track (one halfway figure here), 0.13 m tyres
+      kart: {
+        bodyW: 0.95, bodyH: 0.14, bodyL: 1.7, bodyY: 0.12,
+        cabinW: 0.5, cabinH: 0.62, cabinL: 0.6, cabinY: 0.5, cabinZ: -0.18,
+        wingW: 0, wingY: 0, wingZ: 0,
+        wheelR: 0.13, wheelW: 0.16, halfTrack: 0.54, frontZ: 0.52, rearZ: -0.53,
+      },
     };
     const s = spec[kind];
     parts.push(

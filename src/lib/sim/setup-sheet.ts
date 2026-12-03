@@ -27,6 +27,7 @@ import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG, CHAPARRAL_ENGINE_BRAKING }
 import { PORSCHE_934_RSR_CONFIG } from "./classic/Porsche934RsrConfig";
 import { F12007_CONFIG } from "./f1-2007/F12007Config";
 import { VW_SCIROCCO_CONFIG } from "./road/VwSciroccoConfig";
+import { KA100_KART_CONFIG } from "./kart/Ka100Config";
 import { type CarPhysicsConfig, racesOnBlankets } from "./f12026-car/F12026CarConfig";
 
 export type SetupClassId = "f1" | "gt3";
@@ -52,6 +53,8 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "chaparral-2d-67": "gt3",
   "porsche-934-rsr": "gt3",
   "f1-2007": "f1",
+  // No wings, no ERS: the GT3 sheet, without the brake bias it doesn't have
+  ka100: "gt3",
 };
 
 export interface SetupState {
@@ -195,6 +198,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "porsche-934-rsr": { ...rigidBaseline(PORSCHE_934_RSR_CONFIG, "porsche-934-rsr"), brakeBiasRangePct: [52, 80] },
   // Its adjuster [spec setup.ini FRONT_BIAS]
   "f1-2007": { ...rigidBaseline(F12007_CONFIG, "f1-2007"), brakeBiasRangePct: [53, 62] },
+  // Brakes on the rear axle alone: the sheet shows no bias
+  ka100: rigidBaseline(KA100_KART_CONFIG as unknown as CarPhysicsConfig, "ka100"),
 };
 
 const clampTo = (v: number, r: { min: number; max: number }) => Math.max(r.min, Math.min(r.max, v));
@@ -217,7 +222,11 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "chaparral-2d-67": CHAPARRAL_2D_67_CONFIG as unknown as CarPhysicsConfig,
   "porsche-934-rsr": PORSCHE_934_RSR_CONFIG as unknown as CarPhysicsConfig,
   "f1-2007": F12007_CONFIG as unknown as CarPhysicsConfig,
+  ka100: KA100_KART_CONFIG as unknown as CarPhysicsConfig,
 };
+
+/** Cars with no dampers to set: a kart's corners are its frame, damped by its own flex (kart/Ka100Config.ts) */
+export const NO_DAMPERS: ReadonlySet<VehicleModelId> = new Set(["ka100"]);
 
 /** Cars whose electronics have the third traction dial, for the driven axle's slide */
 const TC_SLIP_ANGLE_CARS: ReadonlySet<VehicleModelId> = new Set(["amg-gt3", "lc-lmdh"]);
@@ -598,6 +607,7 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
   const cfg = CONFIGS[vehicle];
   const susp = cfg?.suspensions;
   const hasThird = (susp?.front.heave.rate ?? 0) > 0 || (susp?.rear.heave.rate ?? 0) > 0;
+  const rearBrakesOnly = (cfg?.brakes.front_bias ?? 1) < 0.05;
   const pctOf = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
     chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: (v) => `${v > 0 ? "+" : ""}${Math.round(v)}%`, fx });
   const packerMm = (key: keyof ChassisSetup, label: SetupLabel, baseMm: number, fx: SetupEffect) =>
@@ -634,16 +644,21 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
         arbParam("arbFrontPct", "frontAntiRollBar", susp?.front.allowNoArb === true, FX.arbFront),
         arbParam("arbRearPct", "rearAntiRollBar", susp?.rear.allowNoArb === true, FX.arbRear),
         chassisParam("brakePowerPct", { label: "brakePower", base: 100, min: 80, max: 100, step: 1, format: pct, fx: FX.brakePressure }),
-        tunerParam("brakeBiasPct", {
-          label: "brakeBias",
-          base: b.brakeBiasPct ?? 71,
-          min: b.brakeBiasRangePct?.[0] ?? 60,
-          max: b.brakeBiasRangePct?.[1] ?? 78,
-          // The adjuster's own click (0.2 % on the prototype's brake-by-wire)
-          step: cfg?.brakes.ebbStep && cfg.brakes.ebbStep < 0.005 ? Number((cfg.brakes.ebbStep * 100).toFixed(2)) : 0.5,
-          format: (v) => `${v.toFixed(1)}%`,
-          fx: FX.bias,
-        }),
+        // No bias on a car braking on its rear axle alone (a kart)
+        ...(rearBrakesOnly
+          ? []
+          : [
+              tunerParam("brakeBiasPct", {
+                label: "brakeBias",
+                base: b.brakeBiasPct ?? 71,
+                min: b.brakeBiasRangePct?.[0] ?? 60,
+                max: b.brakeBiasRangePct?.[1] ?? 78,
+                // The adjuster's own click (0.2 % on the prototype's brake-by-wire)
+                step: cfg?.brakes.ebbStep && cfg.brakes.ebbStep < 0.005 ? Number((cfg.brakes.ebbStep * 100).toFixed(2)) : 0.5,
+                format: (v) => `${v.toFixed(1)}%`,
+                fx: FX.bias,
+              }),
+            ]),
         ...(cfg?.brakes.brakeByWire !== false && cfg?.brakes.migration
           ? [tunerParam("brakeMigrationPct", { label: "brakeMigration", base: cfg.brakes.migration.amount * 100, min: 0, max: 3, step: 0.1, format: (v) => `${v.toFixed(1)}%`, fx: FX.migration })]
           : []),
@@ -651,15 +666,19 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
         ...(b.engineBrakingPct !== undefined
           ? [chassisParam("engineBrakingPct", { label: "engineBraking", base: b.engineBrakingPct, perUnit: b.engineBrakingPct / 100, min: 25, max: 100, step: 5, format: pct, fx: FX.engineBraking })]
           : []),
-        // A rack slower than 16:1 (the 934's 16.9) keeps its own ratio as the slowest
-        chassisParam("steerRatioDelta", { label: "steeringRatio", base: b.steerRatio, min: 10, max: Math.max(16, b.steerRatio), step: 0.2, format: (v) => v.toFixed(1), fx: FX.steerRatio }),
+        // A rack slower than 16:1 (the 934's 16.9) keeps its own ratio as the slowest, and one quicker than 10:1 (a kart's
+        // 2.41) its own as the quickest
+        chassisParam("steerRatioDelta", { label: "steeringRatio", base: b.steerRatio, min: Math.min(10, b.steerRatio), max: Math.max(16, b.steerRatio), step: 0.2, format: (v) => v.toFixed(1), fx: FX.steerRatio }),
         rate("springFrontPct", "frontWheelRate", b.wheelRateFrontNmm, FX.wheelRateFront),
         rate("springRearPct", "rearWheelRate", b.wheelRateRearNmm, FX.wheelRateRear),
         rate("bumpStopRateFrontPct", "frontBumpStopRate", b.bumpStopRateFrontNmm, FX.bumpStopRate),
         rate("bumpStopRateRearPct", "rearBumpStopRate", b.bumpStopRateRearNmm, FX.bumpStopRate),
         chassisParam("bumpStopRangeFrontMm", { label: "frontBumpStopRange", base: Math.round(b.bumpStopRangeFrontMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeFrontMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
         chassisParam("bumpStopRangeRearMm", { label: "rearBumpStopRange", base: Math.round(b.bumpStopRangeRearMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeRearMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
-        chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: Math.min(20, b.diffPreloadNm), max: 300, step: 10, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload }),
+        // No preload on a solid axle (a kart's, a locked differential far past the slider's 300 Nm)
+        ...(b.diffPreloadNm > 300
+          ? []
+          : [chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: Math.min(20, b.diffPreloadNm), max: 300, step: 10, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload })]),
         packerMm("cornerPackerFrontMm", "frontCornerPackers", 1000 * (susp?.front.bumpStop.packerGap ?? 0), FX.cornerPacker),
         packerMm("cornerPackerRearMm", "rearCornerPackers", 1000 * (susp?.rear.bumpStop.packerGap ?? 0), FX.cornerPacker),
         ...(cfg?.gearSets && cfg.gearSets.length > 1
@@ -700,12 +719,16 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
           } satisfies SetupGroup,
         ]
       : []),
-    {
-      id: "dampers",
-      get label() { return tx("game.setupGroups.dampers"); },
-      get short() { return tx("game.setupGroups.dampersShort"); },
-      params: dampers(),
-    },
+    ...(NO_DAMPERS.has(vehicle)
+      ? []
+      : [
+          {
+            id: "dampers",
+            get label() { return tx("game.setupGroups.dampers"); },
+            get short() { return tx("game.setupGroups.dampersShort"); },
+            params: dampers(),
+          } satisfies SetupGroup,
+        ]),
     {
       id: "aero",
       get label() { return tx("game.setupGroups.aero"); },

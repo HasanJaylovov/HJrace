@@ -46,6 +46,7 @@ export const PLAIN_MODELS = [
   "cars/lc-lmdh/", // LC-LMDH: kilianhoffmann13's body, CC BY 4.0
   "cars/amg-gt3-evo/", // Mercedes-AMG GT3 Evo: Vecarz, CC BY-NC-SA 4.0
   "cars/bmw-m4-gt3/", // BMW M4 GT3 Evo: Ddiaz Design, CC BY-NC-SA 4.0
+  "cars/ka100/", // KA100 Kart: GRIP420's body, CC BY-NC-ND 4.0
   "tracks/rwanda_official/scenery/foliage.glb", // RISE Motordrome's trees: evolveduk and Natural_Disbuster, CC BY 4.0
 ];
 

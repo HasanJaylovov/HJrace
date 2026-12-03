@@ -47,7 +47,8 @@ export type PhysicsTyreCompound =
   | 'PhysicsTyreCompound_Proto_Hard'
   | 'PhysicsTyreCompound_Proto_Intermediate'
   | 'PhysicsTyreCompound_Proto_Wet'
-  | 'PhysicsTyreCompound_Road_Street';
+  | 'PhysicsTyreCompound_Road_Street'
+  | 'PhysicsTyreCompound_Kart_Slick';
 
 /**
  * The simulator's compound choice: soft / medium / hard slicks, intermediate and full wet, and a super soft slick for a
@@ -135,6 +136,13 @@ export interface ChassisData {
    * body, the axles' roll stiffnesses alone sharing the load transfer
    */
   chassisTorsion?: ChassisTorsionData;
+  /**
+   * The hubs' horizontal inertia acts at the wheel centres rather than at the CG: below it, so it rolls and pitches the
+   * body less (a kart's hubs and axle are a third of its mass, and at the CG they would add a fifth to its load
+   * transfer), and fore and aft of it, so a yaw acceleration loads them across. Absent: the hubs' horizontal inertia
+   * acts at the CG (their share is small on a car)
+   */
+  unsprungInertiaAtHubs?: boolean;
 }
 
 /**
@@ -912,6 +920,14 @@ export interface AxleSuspensionData {
    * speed × leverage. 0: a coilover whose leverage stays put. Default by `actuation`: 1.35 pullrod, 1.15 pushrod
    */
   rockerProgressivityPerM?: number;
+  /**
+   * Steering lifts the body (front axle only): as each upright turns about its kingpin, the wheel centre's drop that
+   * the kingpin's inclination and caster give it (`CornerKinematicsState.steerHubDropM`) goes into that corner's travel,
+   * so the corner rises on the road and the chassis carries the weight across its diagonal. A kart turns on it: with
+   * its long spindles the inside front pushes down and the inside rear wheel lifts, letting the solid axle turn.
+   * Absent: the wheel centre keeps its height as the wheel turns (every other car, whose short spindles make it small)
+   */
+  steerJacking?: boolean;
   /**
    * 3D wishbone + steering link pickup coordinates `[x_inboard, y_up, z_fwd]` from the wheel center (m):
    * `[WBCAR_TOP_FRONT, WBCAR_TOP_REAR, WBCAR_BOTTOM_FRONT, WBCAR_BOTTOM_REAR, WBTYRE_TOP, WBTYRE_BOTTOM, WBCAR_STEER?, WBTYRE_STEER?]`

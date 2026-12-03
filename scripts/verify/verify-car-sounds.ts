@@ -28,6 +28,7 @@ import { CHAPARRAL_2D_67_SOUND, CHAPARRAL_2D_SOUND } from "../../src/lib/sim/cla
 import { PORSCHE_934_RSR_SOUND } from "../../src/lib/sim/classic/Porsche934RsrSim";
 import { F12007_SOUND } from "../../src/lib/sim/f1-2007/F12007Sim";
 import { VW_SCIROCCO_SOUND } from "../../src/lib/sim/road/VwSciroccoSim";
+import { KA100_KART_SOUND } from "../../src/lib/sim/kart/Ka100Sim";
 import { lerpTable, type Lc26AudioManifest } from "../../src/lib/sim/lc26-audio";
 import { noteSkip, REPO_CAR_IDS } from "../lib/hosted-files";
 import { HOSTED_CONTENT } from "../../src/lib/hosted-content";
@@ -76,6 +77,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "porsche-934-rsr": { sound: PORSCHE_934_RSR_SOUND, maxIdleRpm: 1400 },
   // A 2007 V8 idles at 4000 rpm [spec engine.ini MINIMUM]
   "f1-2007": { sound: F12007_SOUND, maxIdleRpm: 4500 },
+  // The Liana's bank, its stand-in, swept to the kart's limiter; the engine idles at 1600 rpm [spec THROTTLE_LUA IDLE_RPM]
+  ka100: { sound: KA100_KART_SOUND, maxIdleRpm: 1600 },
 };
 
 const MAX_BANK_BYTES = Math.round(3.4 * 1024 * 1024);

@@ -21,7 +21,7 @@ import {
   type GarageTuner,
 } from "../../src/lib/sim/car-setup";
 import { SIM_REALISM_FLAGS } from "../../src/lib/sim/sim-realism";
-import { SETUP_CLASS, setupSheet, type SetupState } from "../../src/lib/sim/setup-sheet";
+import { NO_DAMPERS, SETUP_CLASS, setupSheet, type SetupState } from "../../src/lib/sim/setup-sheet";
 import { TYRE_SETUP_LIMITS } from "../../src/lib/sim/tyre-setup";
 import type { SimulatorCar } from "../../src/lib/sim/simulator-car";
 import type { TyreSetup, VehicleModelId } from "../../src/types/f1";
@@ -59,7 +59,8 @@ const DAMPER_IDS: (keyof ChassisSetup)[] = [
 ];
 for (const v of vehicles) {
   const dampersPage = sheets[v].find((g) => g.id === "dampers");
-  check(`${v}: a dampers page with bump and rebound, slow and fast, front and rear`, dampersPage?.params.map((q) => q.id).join() === DAMPER_IDS.join());
+  if (NO_DAMPERS.has(v)) check(`${v}: no dampers page (it has no dampers)`, dampersPage === undefined);
+  else check(`${v}: a dampers page with bump and rebound, slow and fast, front and rear`, dampersPage?.params.map((q) => q.id).join() === DAMPER_IDS.join());
 }
 
 for (const v of vehicles) {
@@ -181,6 +182,8 @@ console.log("Dampers");
     return [f.slow_bump, r.slow_bump, f.fast_bump, r.fast_bump, f.slow_rebound, r.slow_rebound, f.fast_rebound, r.fast_rebound];
   };
   for (const v of vehicles) {
+    // A car with no dampers to set has no setting to check
+    if (NO_DAMPERS.has(v)) continue;
     const base = curves(v, withSetup(v, {}));
     const bad: string[] = [];
     DAMPER_IDS.forEach((id, i) => {
@@ -243,6 +246,8 @@ console.log("Fuel load");
     "chaparral-2d-67": 22,
     "porsche-934-rsr": 22,
     "f1-2007": 35,
+    // Its own garage began with the fuel setting
+    ka100: 2.2,
   };
   // A setup saved before the fuel setting: no fuel field at all
   const { fuelDeltaKg: _drop, ...modern } = DEFAULT_CHASSIS_SETUP;

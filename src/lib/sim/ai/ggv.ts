@@ -168,6 +168,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [1.2, 1.28, 1.26, 1.02, 0.74, 0.49, 0.24, -0.01],
     lockKappa: Math.tan((225 / 12) * (Math.PI / 180)) / 3.131,
   },
+  // Measured 2026-12-02 with `scripts/ai/measure-ggv.ts --car ka100` (warm tyres, 3 l of fuel, semi-pro aids: a light
+  // ABS on the rear brake). It tops out near 99 km/h, so its columns stop at 26 m/s
+  ka100: {
+    speedsMs: [5, 8, 11, 14, 17, 20, 23, 26],
+    latG: [1.14, 1.56, 1.61, 1.58, 1.58, 1.58, 1.57, 1.56],
+    brakeG: [0.78, 0.78, 0.75, 0.77, 0.79, 0.81, 0.84, 0.87],
+    accelG: [0.26, 0.24, 0.28, 0.32, 0.29, 0.22, 0.16, 0.11],
+    // 70° of rim lock on a 2.41:1 steering, 1.05 m between the axles
+    lockKappa: Math.tan((70 / 2.41) * (Math.PI / 180)) / 1.05,
+  },
 };
 
 export const G = 9.81;

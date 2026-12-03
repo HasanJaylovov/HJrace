@@ -318,6 +318,18 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
  * GLBs' headlight/taillight meshes so flares sit on the actual lenses rather than behind rear wings or ahead of noses.
  */
 const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> = {
+  // A sprint kart has no lamps; the one rear light an F1 car runs in the rain sits low on its rear bumper [est]
+  ka100: {
+    frontLamps: false,
+    halfWidthM: 0.16,
+    heightM: 0.4,
+    frontZM: 0.85,
+    rearZM: -0.88,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.3,
+    flareSizeM: 0.12,
+    rearFlareSizeM: 0.12,
+  },
   // No front lamps (an F1 car, see the class); the front values sit on the nose top of the Qvist body all the same
   lc26: {
     halfWidthM: 0.16,

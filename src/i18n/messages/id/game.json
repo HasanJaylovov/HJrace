@@ -259,6 +259,7 @@
     "lmdh": "Fisikanya mengikuti batas yang dipublikasikan dalam regulasi LMDh, dengan perkiraan jika data sebuah mobil tidak tersedia untuk publik.",
     "modRelease": "Fisikanya berasal dari rilis asli modder untuk mobil ini.",
     "modReleaseTeams": "Fisikanya berasal dari rilis asli modder untuk mobil-mobil ini, satu set untuk setiap tim.",
+    "kart": "Fisikanya berasal dari data kart milik modder, dengan angka milik game ini sendiri untuk kekakuan rangka, peredaman ban, dan rem.",
     "liana": "Fisikanya berasal dari rilis fisika asli alekabul untuk mobil ini dan diperiksa terhadap lap Dunsfold milik rilis tersebut."
   },
   "circuitRegion": {
