@@ -4,7 +4,7 @@
  */
 import { commandTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import type { SimTransport } from "./sim-host";
-import { createSharedWords } from "./sim-shared";
+import { createSharedWords, wakeWorker } from "./sim-shared";
 
 export interface WorkerTransport extends SimTransport {
   /** Time for a message to reach the worker and its answer to come back (ms); rejects when the worker fails to start */
@@ -62,6 +62,8 @@ export function startSimWorker(): WorkerTransport {
         const transfer = commandTransfer(command);
         if (transfer) worker.postMessage(command, transfer);
         else worker.postMessage(command);
+        // (a worker waiting for its timer wakes for it: worker-pacer.ts)
+        if (shared) wakeWorker(shared);
       } catch (error) {
         // Something in the command cannot cross to a worker
         fail(error instanceof Error ? error.message : String(error));
@@ -77,6 +79,7 @@ export function startSimWorker(): WorkerTransport {
         const id = nextId++;
         waiting.set(id, { sentMs: performance.now(), done, fail });
         worker.postMessage({ type: "ping", id } satisfies SimCommand);
+        if (shared) wakeWorker(shared);
       }),
     dispose: () => {
       worker.terminate();
