@@ -1458,6 +1458,8 @@ export class VehiclePhysics {
   private readonly ers2026: Ers2026Control | null;
   /** How much the engine sped up over the last step (rad/s), for the 2026 motor's torque */
   private ersOmegaStep = 0;
+  /** How much the engine sped up over the last substep (rad/s), for `EngineData.outputPowerCap` feedforward */
+  private powerCapOmegaStep = 0;
   /** The motor's share of a traction-control cut after `ERSData.mguDemandFilter` (0..1) */
   private mguShareFiltered = 1;
   public performanceMode: PerformanceModeName;
@@ -2714,6 +2716,7 @@ export class VehiclePhysics {
     this.rollTorqueFront = 0;
     this.rollTorqueRear = 0;
     this.mgukTorque = 0;
+    this.powerCapOmegaStep = 0;
     this.lastIceDriveNm = 0;
     this.lastMotorDriveNm = 0;
     this.aeroFrontN = 0;
@@ -3135,6 +3138,7 @@ export class VehiclePhysics {
       this.engineOmega *= gb.ratios[g - 1] / gb.ratios[this.gear - 1];
     }
     this.gear = g;
+    this.powerCapOmegaStep = 0;
     this.shiftTimer = down ? (gb.downshiftTimeS ?? gb.shiftTimeS) : gb.shiftTimeS;
     if (fromNeutralMoving && !this.stall.stalled) {
       this.engineOmega = Math.max(this.engineOmega, Math.min(this.roadRpm(g), gb.gears.redline_rpm) * RPM2RADS);
@@ -4954,8 +4958,14 @@ export class VehiclePhysics {
     // The motor's torque before its share of the cut (a cut that leaves it nothing keeps the last step's)
     let tKUncut = motorShare > 0.05 ? Math.max(0, tK) / motorShare : this.lastMotorDriveNm;
     if (powerCap) {
-      const capW = powerCap.evaluate(rpm) * (this.luts.powerCapVsSpeed?.evaluate(speedKmh) ?? 1) * 1000;
-      const capNm = capW / (omegaE * gb.efficiency);
+      const speedShare = this.luts.powerCapVsSpeed?.evaluate(speedKmh) ?? 1;
+      // Predict end-of-tick engine speed when the crank accelerates rapidly (e.g. a wheelspin flare): on the rising
+      // side of the regulated curve `min` keeps the full cap untouched; on the steep falling flank past Nmax it trims
+      // crank torque proactively so the driveshaft torque sensors stay under the regulated limit over the 500 Hz tick
+      const dOmegaPos = Math.max(0, this.powerCapOmegaStep);
+      const rpmAhead = (omegaE + dOmegaPos * VehiclePhysics.SUBSTEPS) * RADS2RPM;
+      const capW = Math.min(powerCap.evaluate(rpm), powerCap.evaluate(rpmAhead)) * speedShare * 1000;
+      const capNm = capW / ((omegaE + dOmegaPos) * gb.efficiency);
       // On a hybrid run from its own dials the controller holds the battery about its target charge: above it the
       // engine gives way to the motor at the limit, as the class's energy rules have it; below it the motor gives way
       // there instead (deploying adds no power at the limit, so it would only empty the battery), and keeps filling
@@ -5398,6 +5408,7 @@ export class VehiclePhysics {
       this.ersEnergyJ = Math.min(ers.ERS_MAX_CHARGE, this.ersEnergyJ + eH);
       this.lapMguHHarvestJ += eH;
     }
+    if (this.luts.powerCap) this.powerCapOmegaStep = this.engineOmega - omegaAtStart;
     if (this.ers2026) {
       // Preserve pre-shift deployment across the brief 20 ms upshift torque cut so a cut starting right after a shift
       // steps down from the actual power rather than snapping to 0
