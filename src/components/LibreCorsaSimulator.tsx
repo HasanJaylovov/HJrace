@@ -3612,7 +3612,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onOpenSettings={(category?: SettingsCategory, tab?: string) => openSettings("pause", category, tab)}
           hud={settings.hud}
           virtualMirror={virtualMirrorOn}
-          gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : null}
+          gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : raceQueue.gridSoonBanner}
           ffbMeter={
             ffbMeterOn
               ? {

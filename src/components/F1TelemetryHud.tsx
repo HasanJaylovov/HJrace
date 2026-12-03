@@ -271,7 +271,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   virtualMirror?: boolean;
   /**
    * A scheduled race's rules on the grid until its lights (RaceRulesBanner): in the top-centre column under the start
-   * lights, so it stacks below the mirror and the "Race starts in" line instead of covering them
+   * lights, so it stacks below the mirror and the "Race starts in" line instead of covering them. Before the grid, while
+   * practising, the "Grid in 30 s" line takes the slot, just above the clock to the lights
    */
   gridRulesBanner?: React.ReactNode;
   /** Wheel force meter (wheel with force feedback only) */
