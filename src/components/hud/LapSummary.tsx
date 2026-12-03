@@ -117,7 +117,7 @@ function useLiftOverHud(boxRef: React.RefObject<HTMLDivElement | null>): number 
 
 /** Room between the Phone HUD's timing pod and the lap chip under it (px) */
 const CHIP_GAP = 6;
-/** The chip's height as the touch controls are checked against it (px) */
+/** The chip's height as the touch controls are checked against it before it is drawn (px) */
 const CHIP_H = 48;
 
 /** Where the lap chip goes: right under the Phone HUD's timing pod and as wide as it (window px) */
@@ -125,7 +125,10 @@ interface ChipSlot {
   top: number;
   right: number;
   width: number;
-  /** A touch control sits where the chip would: the chip is only shown there, a tap goes through to the control */
+  /**
+   * A touch control sits where the chip or a note under it is: they are only shown there, a tap goes through to the
+   * control
+   */
   overControl: boolean;
 }
 
@@ -138,9 +141,12 @@ function measureChipSlot(): ChipSlot | null | undefined {
   const pod = document.querySelector<HTMLElement>("[data-phone-timing]")?.getBoundingClientRect();
   if (!pod || pod.width === 0 || pod.height === 0) return undefined;
   const top = Math.round(pod.bottom + CHIP_GAP);
+  // The chip as drawn, with any note under it (wider than the pod, taller); before it is drawn, a chip's worth
+  const drawn = document.querySelector<HTMLElement>("[data-lap-chip]")?.getBoundingClientRect();
+  const box = drawn && drawn.height > 0 ? drawn : { left: pod.left, right: pod.right, bottom: top + CHIP_H };
   const overControl = Array.from(document.querySelectorAll<HTMLElement>("[data-touch-controls] .pointer-events-auto")).some((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.left < pod.right && r.right > pod.left && r.top < top + CHIP_H && r.bottom > top;
+    return r.width > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > top;
   });
   return { top, right: Math.round(window.innerWidth - pod.right), width: Math.round(pod.width), overControl };
 }
@@ -253,6 +259,7 @@ export const LapSummary: React.FC<LapSummaryProps> = (props) => {
     <div
       key={s.lapNumber}
       ref={boxRef}
+      data-lap-chip={chip ? "" : undefined}
       inert={hidden}
       className={`lc-ui-zoom lc-panel-in fixed z-(--z-lc-toast) ${
         chip
@@ -281,7 +288,9 @@ export const LapSummary: React.FC<LapSummaryProps> = (props) => {
         <>
           <LapChip summary={s} width={chip.width / zoom} tappable={!chip.overControl} onOpen={() => setExpanded(true)} />
           {submitState === "waiting" && props.submitError ? <ToastNote text={props.submitError} end /> : null}
-          {signInHint && props.onSignIn ? <SignInNote place="toast" end onSignIn={props.onSignIn} /> : null}
+          {signInHint && props.onSignIn ? (
+            <SignInNote place="toast" end tappable={!chip.overControl} onSignIn={props.onSignIn} />
+          ) : null}
         </>
       ) : (
         <>
@@ -523,8 +532,9 @@ const LapChip: React.FC<{ summary: LapSummaryData; width: number; tappable: bool
  */
 const ToastNote: React.FC<{ text: string; end?: boolean }> = ({ text, end = false }) => {
   const skin = useHudSkin();
-  // Under the chip it keeps to the chip's side; under the toast it is centred on a touch screen, as the toast is
-  const centre = end ? "pointer-events-auto" : "pointer-coarse:mx-auto";
+  // Under the chip it keeps to the chip's side and takes no taps (it has nothing to press, and a touch control may sit
+  // under it); under the toast it is centred on a touch screen, as the toast is
+  const centre = end ? "" : "pointer-coarse:mx-auto";
   if (skin !== null) {
     return (
       <SkinBanner
@@ -553,10 +563,16 @@ const ToastNote: React.FC<{ text: string; end?: boolean }> = ({ text, end = fals
  * The one-time note that an account keeps best laps and driver names on every device, with a way to sign in: under
  * the toast (it clears itself like the toast) or as a line at the foot of the card
  */
-const SignInNote: React.FC<{ place: "toast" | "card"; end?: boolean; onSignIn: () => void }> = ({ place, end = false, onSignIn }) => {
+const SignInNote: React.FC<{ place: "toast" | "card"; end?: boolean; tappable?: boolean; onSignIn: () => void }> = ({
+  place,
+  end = false,
+  tappable = true,
+  onSignIn,
+}) => {
   const skin = useHudSkin();
-  // As ToastNote: under the chip it keeps to the chip's side
-  const centre = end ? "pointer-events-auto" : "pointer-coarse:mx-auto";
+  // As ToastNote: under the chip it keeps to the chip's side, and its button takes taps unless a touch control sits
+  // under the note
+  const centre = end ? (tappable ? "pointer-events-auto" : "") : "pointer-coarse:mx-auto";
   const tx = useTranslations("hud.lapSummary");
   // Drawn under the HUD, which re-renders every frame: the words are read once per language
   const words = useMemo(() => ({ hint: tx("signInHint"), signIn: tx("signIn") }), [tx]);
