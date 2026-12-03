@@ -811,8 +811,13 @@ export const NISSAN_R32_CONFIG = {
     wheelInertiaRear: 1.767,
     // 360° lock each way on a 12.4:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 360 / 12.4,
+    // Group A uprated steering rack, tie-rod and front multilink compliance [est]
+    steerComplianceDegPerKN: 0.22,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 3.7° and meets the ground 33 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.033,
+    // BNR32 speed-sensitive hydraulic power steering on the 12.4:1 rack: cuts heavy parked load inside full scale and
+    // fades out cleanly by 80 km/h so high-speed cornering keeps its unassisted weight [est]
+    powerSteering: { steeringRatio: 12.4, deadbandNm: 2, rampNm: 15, maxRatio: 1.5, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from nissan-r32-jtcc.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.29], [0.39, 2.26], [0.73, 2.07], [0.80, 1.94], [0.88, -0.94], [0.79, -2.17], [0.00, -2.26]],
     // Torsional stiffness between the axle structures: a steel unibody stiffened by a welded cage [est]
@@ -830,6 +835,8 @@ export const NISSAN_R32_CONFIG = {
     type: 'LSD_Ramp',
     settings: { power: 0.6, coast: 0.5, preload: 10, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
     brakeLock: { power: { torqueNm: 100, deadZone: 0.02, fullSpin: 0.1 }, coast: { torqueNm: 0, deadZone: 0.025, fullSpin: 0.2 } },
+    // Group A rear differential solid steel halfshafts with CV joints (≈ 15 % critical damping) [est]
+    halfshaft: { stiffnessNmPerRad: 10_500, dampingNmsPerRad: 42 },
   },
   // ATTESA E-TS: the centre coupling hands the fronts 100 Nm per rad/s the rears run ahead of them, up to 1000 Nm, and
   // the front differential is all but open [spec AWD2 CENTRE_RAMP_TORQUE, CENTRE_MAX_TORQUE, FRONT_DIFF_*]

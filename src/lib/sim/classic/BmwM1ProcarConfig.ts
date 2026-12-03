@@ -669,10 +669,17 @@ export const BMW_M1_PROCAR_CONFIG = {
     wheelInertiaRear: 2.28,
     // 360° of rim lock each way on a 16:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 360 / 16,
+    // Unassisted manual ZF rack-and-pinion on a tubular steel front bulkhead with period rod ends [est]
+    steerComplianceDegPerKN: 0.2,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 4.9° and meets the ground 37 mm ahead of the contact patch [derived]
     ffbMechanicalTrailM: 0.037,
+    // At 1020 kg on vintage slicks the unassisted rack peaks around 320 Nm at 150 km/h (lap p98 0.39–0.44 on 600 Nm);
+    // 450 Nm full-force scale lifts p98 into the 0.53–0.59 range while keeping parked torque under clipping [est]
+    ffbReferenceNm: 450,
     // The body's plan at barrier height, measured from bmw-m1-procar.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.24], [0.77, 2.16], [0.95, 1.55], [0.98, 1.03], [0.97, -1.42], [0.83, -2.00], [0.00, -2.11]],
+    // Torsional stiffness between the axle structures: 1979 Marchesi/Dallara tubular steel spaceframe with full welded Procar cage [est]
+    chassisTorsion: { torsionalStiffnessNmPerDeg: 15_000, torsionalDampingNmsPerDeg: 160, frontRollInertiaShare: 0.44 },
   },
   engine: ENGINE,
   ers: ERS,
@@ -684,6 +691,8 @@ export const BMW_M1_PROCAR_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.6, coast: 0.45, preload: 10, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // Wide-track (1.83 m) 1979 ZF 5DS-25/2 transaxle steel halfshafts with Lobro CV joints (≈ 7.8 Hz shuffle) [est]
+    halfshaft: { stiffnessNmPerRad: 5_500, dampingNmsPerRad: 48 },
   },
   // 2700 Nm at full pedal, 66 % front, bias adjustable in 1 % steps, a 600 Nm handbrake; the pads' grip is 85 % cold,
   // full from 300 to 600 °C and 90 % at 900 (the same curve front and rear) [spec brakes.ini]
