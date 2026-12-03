@@ -4396,7 +4396,8 @@ export class AiOpponentField implements AiRace {
       if (ctl.needsMarshal && this.clearBehind(car)) {
         const sample = this.track.getSampleAtDistance(sim.sMeters);
         const lineLat = aiLineOffsetM(sample, sim.racingLineId);
-        sim.teleportToDistance(sim.sMeters, 0, lineLat);
+        // On the tyres it had: the marshals move the car, they don't fit it a new set
+        sim.teleportToDistance(sim.sMeters, 0, lineLat, true);
         sim.lateralOffsetM = lineLat;
         car.biasM = 0;
         car.biasVelMs = 0;

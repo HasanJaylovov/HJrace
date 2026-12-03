@@ -210,7 +210,8 @@ export interface SimulatorCar {
    * pace (`hotLapStartPoint`, `hotLapStartSpeedMs`); `fairStart` is kept for callers and changes nothing since that start
    */
   resetToStartGrid(flyingStart?: boolean, gridSlot?: number, fieldSize?: number, raceStart?: boolean, fairStart?: boolean): void;
-  teleportToDistance(sMeters: number, speedMs?: number, lateral?: number): void;
+  /** Moved mid-lap; `keepTyres`: a rescue (marshals, race control, a stuck or lost car's own), on the set it has */
+  teleportToDistance(sMeters: number, speedMs?: number, lateral?: number, keepTyres?: boolean): void;
   teleportToTurn(turnNumber: number): void;
   /**
    * Puts the car back at a recorded pose (world x, z and heading, + yaw = atan2(forward.x, forward.z)),

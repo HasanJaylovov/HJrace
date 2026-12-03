@@ -2621,14 +2621,15 @@ export class F12026CarSim implements SimulatorCar {
     if (raceStart) clearLapTimes(this.telemetry);
   }
 
-  public teleportToDistance(sMeters: number, speedMs = 0, lateral = 0): void {
+  public teleportToDistance(sMeters: number, speedMs = 0, lateral = 0, keepTyres = false): void {
     this.lineCrossingStartsLap = false;
     this.shortStartLap = false;
     this.atRestOnLine = false;
     this.telemetry.outLap = false;
-    // Moved mid-lap (corner practice, a stuck or lost car's rescue): the lap under way can't count
+    // Moved mid-lap (corner practice, a stuck or lost car's rescue): the lap under way can't count. A rescue keeps the
+    // set the car has, its heat, wear and heat history (`keepTyres`): only a stop or the grid fits a fresh one
     this.invalidateLap();
-    this.placeAt(wrap(sMeters, this.track.totalLengthM), lateral, Math.max(0, speedMs));
+    this.placeAt(wrap(sMeters, this.track.totalLengthM), lateral, Math.max(0, speedMs), keepTyres);
     this.afterPlacement();
   }
 
@@ -3814,7 +3815,8 @@ export class F12026CarSim implements SimulatorCar {
       ? this.track.getSampleAtDistanceInto(s, _simSample)
       : this.track.getSampleAtDistance(s);
     if (v.stateIsSane() && v.position.y > refSample.position.y - LOST_BELOW_TRACK_M) return false;
-    this.teleportToDistance(s, 0, 0);
+    // On the tyres it had (a set whose state blew up with the rest is replaced: VehiclePhysics.reset)
+    this.teleportToDistance(s, 0, 0, true);
     return true;
   }
 
@@ -3824,7 +3826,7 @@ export class F12026CarSim implements SimulatorCar {
     if (this.stuckS < AUTOPILOT_STUCK_S) return;
     this.stuckS = 0;
     const sample = this.track.getSampleAtDistance(this.s + 20);
-    this.teleportToDistance(sample.s, Math.min(25, sample.optimalSpeedKmh / 3.6), aiLineOffsetM(sample, this.line));
+    this.teleportToDistance(sample.s, Math.min(25, sample.optimalSpeedKmh / 3.6), aiLineOffsetM(sample, this.line), true);
   }
 
   // ===========================================================================
@@ -3890,15 +3892,15 @@ export class F12026CarSim implements SimulatorCar {
     };
   }
 
-  /** At track distance `s`, `lateral` m right of the centreline, heading along the track */
-  private placeAt(s: number, lateral: number, speedMs: number): void {
+  /** At track distance `s`, `lateral` m right of the centreline, heading along the track (`keepTyres`: the set it has) */
+  private placeAt(s: number, lateral: number, speedMs: number, keepTyres = false): void {
     const sample = this.track.getSampleAtDistance(s);
     const b = sample.binormal;
     const bl = Math.hypot(b.x, b.z) || 1;
     const x = sample.position.x + (b.x / bl) * lateral;
     const z = sample.position.z + (b.z / bl) * lateral;
     this.progressHintS = this.poseHintS = s;
-    this.resetVehicle(x, z, Math.atan2(sample.tangent.x, sample.tangent.z), speedMs);
+    this.resetVehicle(x, z, Math.atan2(sample.tangent.x, sample.tangent.z), speedMs, keepTyres);
   }
 
   /**

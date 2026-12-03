@@ -7381,8 +7381,8 @@ export class DriveSession {
               physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: boxS, pitLane: true });
               mpRace.lapClock.rewindTo(boxS, raceT, mpRace.lapClock.distM - back);
             } else {
-              // No pit lane here: back on the road where it is, facing the right way, stopped
-              physics.teleportToDistance(physics.sMeters, 0, 0);
+              // No pit lane here: back on the road where it is, facing the right way, stopped, on the tyres it had
+              physics.teleportToDistance(physics.sMeters, 0, 0, true);
             }
             wheelFfb.stop();
             mpRace.lapClock.invalidateCurrentLap();

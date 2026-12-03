@@ -8,7 +8,7 @@
  * - Each tread band wears on its own, by its share of the contact pressure, 2 % faster per °C over the window's centre
  *   and exactly as the compound's wear law says at it; `wear` is the bands' mean
  * - Heat history (K·s over the window's top) builds only in a race, whichever way the car hears of it (the race's own
- *   word, or race control's as an AI car does); a fresh set clears it, a flashback keeps it
+ *   word, or race control's as an AI car does); a fresh set or the grid clears it, a flashback or a rescue keeps it
  * - The F1 slicks (LC26, LC25): a tread life per compound on one shape, a slow loss and then the cliff; the softer
  *   compound's window lower; their rubber cooks over its top at its own strength; the rain tyres on the medium's
  *   carcass as first set
@@ -144,6 +144,17 @@ console.log('\n== Heat history (tyres soaked at 100 °C, over the soft\'s 85 °C
   const before = v.wheels.map((w) => [...w.bandHeatHistoryKs]);
   v.reset(0, 200, 0, 30, true);
   check('A flashback (the car put back, tyres kept) keeps it', v.wheels.every((w, i) => w.bandHeatHistoryKs.every((x, b) => x === before[i][b])));
+  // A rescue (a stuck or lost car put back on the road, race control's order back onto it) moves the car, not its set
+  const worn = v.wheels.map((w) => ({ wear: [...w.bandWear], h: [...w.bandHeatHistoryKs], t: [...w.bandTempsC] }));
+  sim.teleportToDistance(sim.sMeters + 50, 0, 0, true);
+  const kept = v.wheels.every((w, i) => w.bandWear.every((x, b) => x === worn[i].wear[b]) && w.bandHeatHistoryKs.every((x, b) => x === worn[i].h[b]) && w.bandTempsC.every((x, b) => x === worn[i].t[b]));
+  check('A rescue (the car moved mid-race) keeps its tyres: wear, heat history, heat', kept && worn.every((x) => x.wear.every((b) => b > 0)), v.wheels.map((w) => (w.wear * 100).toFixed(3)).join(' / ') + ' % worn');
+  // A set left absurd by a blown-up integration (finite, 10^37 °C) is not kept: it would blow the car up again
+  v.wheels[0].surfaceTempC = 1e37;
+  sim.teleportToDistance(sim.sMeters + 50, 0, 0, true);
+  check('…but a set no tyre could have is replaced', v.wheels.every((w) => w.wear === 0 && w.surfaceTempC < 150), `${v.wheels[0].surfaceTempC.toFixed(1)} °C`);
+  ai.sim.resetToStartGrid(true);
+  check('The grid fits a fresh set', ai.v.wheels.every((w) => w.wear === 0 && w.bandHeatHistoryKs.every((x) => x === 0)));
   sim.fitNewTyres();
   check('A fresh set clears it, and the wear', v.wheels.every((w) => w.bandHeatHistoryKs.every((x) => x === 0) && w.bandHeatGrip.every((g) => g === 1) && w.bandWear.every((x) => x === 0) && w.wear === 0));
 }

@@ -2719,8 +2719,8 @@ export class VehiclePhysics {
     resetWingAeroLagState(this.wingAeroLag);
     this.wallPrevCg.copy(this.position);
     this.wallPrevQuat.copy(this.quaternion);
-    // Tyres kept through a placement are only worth keeping while their state is a number
-    if (!keepTyres || !this.tyreStateFinite()) this.setTyreBlanketState();
+    // Tyres kept through a placement are only worth keeping while their state is one a tyre can have
+    if (!keepTyres || !this.tyreStateSane()) this.setTyreBlanketState();
 
     // Hubs at their static height over the local ground
     this.updateBasis();
@@ -2953,19 +2953,26 @@ export class VehiclePhysics {
     if (!Number.isFinite(this.ersEnergyJ)) this.ersEnergyJ = this.config.ers.ERS_MAX_CHARGE;
   }
 
-  /** Tyre temperatures, wear and pressures, and the brake discs, are all finite */
-  private tyreStateFinite(): boolean {
+  /**
+   * Tyre temperatures, wear and pressures, and the brake discs, hold numbers a tyre can have: finite, and the
+   * temperatures and pressures within bounds no real one reaches (a blown-up integration can leave them finite but
+   * absurd, 10^37 °C, and a set kept through a placement would blow the car up again)
+   */
+  private tyreStateSane(): boolean {
     const fin = Number.isFinite;
+    // NaN fails both comparisons
+    const tyreC = (c: number) => c > -100 && c < 1500;
+    const discC = (c: number) => c > -100 && c < 2500;
     return this.wheels.every(
       (w) =>
-        fin(w.surfaceTempC) &&
-        fin(w.flashTempC) &&
-        fin(w.coreTempC) &&
-        w.bandTempsC.every(fin) &&
-        w.bandFlashC.every(fin) &&
-        w.bandCarcassTempsC.every(fin) &&
-        w.bandCoreTempsC.every(fin) &&
-        w.circumferentialTempsC.every(fin) &&
+        tyreC(w.surfaceTempC) &&
+        tyreC(w.flashTempC) &&
+        tyreC(w.coreTempC) &&
+        w.bandTempsC.every(tyreC) &&
+        w.bandFlashC.every(tyreC) &&
+        w.bandCarcassTempsC.every(tyreC) &&
+        w.bandCoreTempsC.every(tyreC) &&
+        w.circumferentialTempsC.every(tyreC) &&
         w.circumferentialWear.every(fin) &&
         fin(w.wear) &&
         w.bandWear.every(fin) &&
@@ -2974,12 +2981,13 @@ export class VehiclePhysics {
         fin(w.grainLevel) &&
         fin(w.blisterLevel) &&
         fin(w.dirtyLevel) &&
-        fin(w.pressurePsi) &&
-        fin(w.rimTempC) &&
-        fin(w.gasTempC) &&
+        w.pressurePsi > 0 &&
+        w.pressurePsi < 200 &&
+        tyreC(w.rimTempC) &&
+        tyreC(w.gasTempC) &&
         fin(w.brakeDisc.discThicknessMm) &&
-        fin(w.brakeDisc.surfaceTempC) &&
-        fin(w.brakeDisc.coreTempC) &&
+        discC(w.brakeDisc.surfaceTempC) &&
+        discC(w.brakeDisc.coreTempC) &&
         fin(w.brakeDisc.muFactor)
     );
   }
