@@ -184,8 +184,10 @@ for (const [label, raw, minTwistDeg] of [
       car.reset(0, 0, 0, 28);
       let maxTwist = 0;
       let maxDiagDiff = 0;
-      for (let t = 0; t < 1.2; t += 1 / 240) {
-        car.step(1 / 240, { throttle: 0.2, brake: 0, steer: 0 });
+      // Step at the solver's 500 Hz fixed dt so sharp kerb-landing load peaks are never aliased between samples
+      const kerbDt = VehiclePhysics.FIXED_DT;
+      for (let t = 0; t < 1.2; t += kerbDt) {
+        car.step(kerbDt, { throttle: 0.2, brake: 0, steer: 0 });
         if (car.position.z > 18 && car.position.z < 28) {
           maxTwist = Math.max(maxTwist, Math.abs(car.chassisTwistRad * RAD2DEG));
           const diag = Math.abs(car.wheels[0].fz + car.wheels[3].fz - (car.wheels[1].fz + car.wheels[2].fz));
