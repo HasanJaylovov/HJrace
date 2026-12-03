@@ -25,6 +25,7 @@ import { NUZZI_RAIN_TYRE_DESIGN } from '../wet-tyres';
 import {
   deriveRainCompound,
   f1SlickWear,
+  slickWindowCurve,
   type AeroData,
   type AeroRideHeightMap,
   type BrakesData,
@@ -826,13 +827,31 @@ const THERMAL_HARD: LutPoints = [
 
 /**
  * The slicks' tread lives (`wearKm`, on `F1_SLICK_WEAR_SHAPE`) [est, from real stints]: a flat-out stint at Valencia
- * (27 °C air, 41 °C track, fixed fuel) reaches the AI's 70 % stop call at 18 / 28 / 42 laps (soft / medium / hard),
- * with 0.11 / 0.06 / 0.04 s a lap of wear degradation before the cliff; the soft lasts 25 laps at Spielberg. Pirelli's
- * 2025 Spanish GP review has over 20 laps on a set of softs and 30 or more on mediums at a high-degradation circuit;
- * F1 Chronicle's "2026 F1 tyre degradation data" (13 Jul 2026) has 2025's soft-to-hard spread at 0.041 s a lap. The
- * cambered rear's inner band wears half as fast again as the tyre's mean, so it reaches the cliff 3–7 laps before the
- * AI's call
+ * (27 °C air, 41 °C track, fixed fuel) wears its most worn tread band to the cliff, where an AI car stops, in
+ * 18 / 28 / 44 laps (soft / medium / hard); the soft in 25 at Spielberg, the medium in 38. The cambered rear's inner
+ * band wears half as fast again as the tyre's mean, so the lives are longer than a call on the bands' mean needed.
+ * Pirelli's 2025 Spanish GP review has over 20 laps on a set of softs and 30 or more on mediums at a high-degradation
+ * circuit; F1 Chronicle's "2026 F1 tyre degradation data" (13 Jul 2026) has 2025's soft-to-hard spread at 0.041 s a lap
  */
+
+/**
+ * The medium's and the hard's working windows moved down to where a pushed stint's hottest tread band settles at
+ * golden conditions (27 °C air, 41 °C track), as the soft's already was: at their tops at Valencia, over them on a
+ * hotter track or a higher-energy circuit, under them on a cooler one, so the rubber cooks (`heatHistoryLoss`) on
+ * hot days [est]. Their first estimates (88–110, 94–118) left the hard 6 °C under its top all stint. Softer still works
+ * lower, a few degrees apart, in Pirelli's order (its latest published table: C5 85–115 °C, C4 90–120, C3 105–135,
+ * "What's new with Pirelli's 2019 Formula 1 tyres?", 18 Feb 2019). The curves keep their shapes (`slickWindowCurve`)
+ */
+const LC25_MEDIUM_WINDOW_C: [number, number] = [87, 108];
+const LC25_HARD_WINDOW_C: [number, number] = [92, 112];
+
+/**
+ * The F1 slick's tread rubber cooking, as the LC26's (`LC26_HEAT_HISTORY_LOSS`): grip lost for good per √(1000 K·s) a
+ * band runs over its window's top, eight times the gentle default [est]. At Valencia the soft, which runs a few degrees
+ * over its window, loses ≈0.03 s a lap to it, the medium and the hard, at their tops, under 0.01; the medium 0.015 on a
+ * 45 °C track and none on a 25 °C one
+ */
+const LC25_HEAT_HISTORY_LOSS = 0.02;
 
 /**
  * 2025 F1 18" wheel + carbon brake drum heat-shielded rim/gas model: mandatory 18" wheel covers and multi-layer carbon
@@ -868,6 +887,8 @@ interface SlickSpec {
   wearKm: number;
   /** Relative flat-spot softness under a wheel lock-up (softer rubber flat-spots faster) */
   flatSpotSoftness: number;
+  /** Heat history's strength (`TyresThermalPatchData.heatHistoryLoss`); absent: the default */
+  heatHistoryLoss?: number;
 }
 
 function makeSlick(s: SlickSpec): TyresCompoundData {
@@ -948,9 +969,10 @@ function makeSlick(s: SlickSpec): TyresCompoundData {
       surfaceHeatCapacity: 1550,
       coreHeatCapacity: 9800,
       slipHeatShare: 0.35,
-      // Calibrated for 6.45 m² ground-effect vertical loads: settles carcasses at ~93–98 °C inside each compound's
-      // working window on race stints with zero false blistering [est]
+      // Calibrated for 6.45 m² ground-effect vertical loads: a pushed stint's hottest tread band settles about each
+      // compound's window top (`LC25_MEDIUM_WINDOW_C`), with no false blistering [est]
       hysteresis: 0.0080,
+      ...(s.heatHistoryLoss !== undefined ? { heatHistoryLoss: s.heatHistoryLoss } : {}),
       surfaceToCore: 40,
       surfaceCooling: [5, 0.6],
       coreCooling: [4, 0.1],
@@ -1009,11 +1031,13 @@ const SOFT = makeSlick({
   falloffLevel: 0.86,
   thermalCurve: THERMAL_SOFT,
   optimalTempC: [82, 102],
-  wearKm: 5.05,
+  wearKm: 6.6,
   flatSpotSoftness: 1.25,
+  heatHistoryLoss: LC25_HEAT_HISTORY_LOSS,
 });
 
-const MEDIUM = makeSlick({
+/** The medium as first estimated: the rain tyres' carcass, which keeps its window, tread life and heat history */
+const MEDIUM_SPEC: SlickSpec = {
   tyre_compound: 'PhysicsTyreCompound_F1_Medium',
   name: 'Medium',
   shortName: 'M',
@@ -1028,7 +1052,15 @@ const MEDIUM = makeSlick({
   optimalTempC: [88, 110],
   wearKm: 7.75,
   flatSpotSoftness: 1.0,
+};
+const MEDIUM = makeSlick({
+  ...MEDIUM_SPEC,
+  thermalCurve: slickWindowCurve(THERMAL_MEDIUM, LC25_MEDIUM_WINDOW_C),
+  optimalTempC: LC25_MEDIUM_WINDOW_C,
+  wearKm: 10.0,
+  heatHistoryLoss: LC25_HEAT_HISTORY_LOSS,
 });
+const RAIN_CARCASS = makeSlick(MEDIUM_SPEC);
 
 const HARD = makeSlick({
   tyre_compound: 'PhysicsTyreCompound_F1_Hard',
@@ -1041,10 +1073,11 @@ const HARD = makeSlick({
   rateFront: 415_000,
   rateRear: 445_000,
   falloffLevel: 0.84,
-  thermalCurve: THERMAL_HARD,
-  optimalTempC: [94, 118],
-  wearKm: 10.9,
+  thermalCurve: slickWindowCurve(THERMAL_HARD, LC25_HARD_WINDOW_C),
+  optimalTempC: LC25_HARD_WINDOW_C,
+  wearKm: 15.3,
   flatSpotSoftness: 0.80,
+  heatHistoryLoss: LC25_HEAT_HISTORY_LOSS,
 });
 
 const TYRE_COMPOUNDS = {
@@ -1053,7 +1086,7 @@ const TYRE_COMPOUNDS = {
   PhysicsTyreCompound_F1_Hard: HARD,
   // Rain tyres: LC25 slick carcass + Cxjovich F1 rain thermal/wear curves + Nuzzi rain water-clearing & thermal ratios [nuzzi]
   PhysicsTyreCompound_F1_Intermediate: deriveRainCompound(
-    MEDIUM,
+    RAIN_CARCASS,
     'intermediate',
     'PhysicsTyreCompound_F1_Intermediate',
     'Intermediate',
@@ -1061,7 +1094,7 @@ const TYRE_COMPOUNDS = {
     NUZZI_RAIN_TYRE_DESIGN.intermediate
   ),
   PhysicsTyreCompound_F1_Wet: deriveRainCompound(
-    MEDIUM,
+    RAIN_CARCASS,
     'wet',
     'PhysicsTyreCompound_F1_Wet',
     'Full Wet',

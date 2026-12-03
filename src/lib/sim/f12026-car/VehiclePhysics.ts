@@ -335,9 +335,9 @@ export function wearTemperatureFactor(tStarC: number, refC: number): number {
 const HEAT_HISTORY_LOSS_PER_SQRT_KKS = 0.0025;
 const HEAT_HISTORY_MAX_LOSS = 0.08;
 
-/** The grip a tyre band keeps after `hKs` kelvin-seconds over its window's top (1 = none) */
-export function heatHistoryGrip(hKs: number): number {
-  return 1 - Math.min(HEAT_HISTORY_MAX_LOSS, HEAT_HISTORY_LOSS_PER_SQRT_KKS * Math.sqrt(Math.max(0, hKs) / 1000));
+/** The grip a tyre band keeps after `hKs` kelvin-seconds over its window's top (1 = none), at the compound's strength */
+export function heatHistoryGrip(hKs: number, lossPerSqrtKks = HEAT_HISTORY_LOSS_PER_SQRT_KKS): number {
+  return 1 - Math.min(HEAT_HISTORY_MAX_LOSS, lossPerSqrtKks * Math.sqrt(Math.max(0, hKs) / 1000));
 }
 /**
  * A brush tyre's graining / blistering per unit of (slip^gamma × grip × metres rolled × gain × °C outside the grip
@@ -883,6 +883,10 @@ export interface TyreRuntime {
   /** The compound's own wear curve (km slid → grip, 1 = new) and the distance at which it is worn out; null: generic wear */
   wearCurve: Lut | null;
   wearOutKm: number;
+  /** The share of its tread a band has worn where the compound's grip cliff starts (`wearCliffShare`) */
+  wearCliff: number;
+  /** Grip lost for good per √(1000 K·s) over the window's top (`TyresThermalPatchData.heatHistoryLoss`, else the default) */
+  heatHistoryLoss: number;
   /** The three rubber layers (front-tyre size; × `thermalSize` per axle): `TyresThermalPatchData`'s with its defaults */
   layers: TyreLayers;
   /** Rim and gas (`RimGasCavityThermalData`), a typical racing wheel's where the compound's data gives none */
@@ -1163,9 +1167,51 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
     thermalSize: rear ? (compound.rear.width * compound.rear.radius) / (compound.front.width * compound.front.radius) : 1,
     wearCurve: data.wear ? new Lut(data.wear.curve.map(([km, pct]) => [km, pct / 100] as const)) : null,
     wearOutKm: data.wear ? data.wear.curve[data.wear.curve.length - 1][0] : 0,
+    wearCliff: wearCliffShare(data.wear?.curve),
+    heatHistoryLoss: data.thermalData.heatHistoryLoss ?? HEAT_HISTORY_LOSS_PER_SQRT_KKS,
     layers: tyreLayers(data.thermalData),
     rimGas: { ...RIM_GAS_DEFAULTS, ...data.thermalData.rimGas },
   };
+}
+
+/**
+ * A tread's grip cliff, read off its grip-against-wear curve: the cliff starts at the first point where the tread has
+ * lost `WEAR_CLIFF_MIN_LOSS` of its best grip, the curve onward loses grip `WEAR_CLIFF_RATE_RATIO` times as fast as it
+ * did on average from its best to there (the steady wear gives way), and at least `WEAR_CLIFF_MIN_LOSS` more is still
+ * to lose (a cliff, not the last percent of a long, gentle tread). A curve with no such point wears gradually to its
+ * end, and gives the stop call worn tyres always had, at `WEAR_NO_CLIFF_SHARE`
+ */
+const WEAR_CLIFF_RATE_RATIO = 3;
+const WEAR_CLIFF_MIN_LOSS = 0.03;
+const WEAR_NO_CLIFF_SHARE = 0.7;
+
+/**
+ * The share of its tread a band has worn where the compound's grip cliff starts (see `WEAR_CLIFF_RATE_RATIO`): `curve`
+ * is the compound's grip (% of new) against km slid; without one, the generic wear law's (`wearGripMultiplier`)
+ */
+export function wearCliffShare(curve?: ReadonlyArray<readonly [number, number]>): number {
+  const pts: (readonly [number, number])[] = [];
+  if (curve && curve.length > 1) {
+    const end = curve[curve.length - 1][0];
+    for (const [km, pct] of curve) pts.push([km / end, pct / 100]);
+  } else {
+    for (let i = 0; i <= 100; i++) pts.push([i / 100, wearGripMultiplier(i / 100)]);
+  }
+  let best = 0;
+  let bestAt = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x, g] = pts[i];
+    if (g >= best) {
+      best = g;
+      bestAt = x;
+      continue;
+    }
+    const lost = 1 - g / best;
+    const left = (g - pts[pts.length - 1][1]) / best;
+    const rate = (g - pts[i + 1][1]) / best / (pts[i + 1][0] - x);
+    if (lost >= WEAR_CLIFF_MIN_LOSS && left >= WEAR_CLIFF_MIN_LOSS && rate >= (WEAR_CLIFF_RATE_RATIO * lost) / (x - bestAt)) return x;
+  }
+  return WEAR_NO_CLIFF_SHARE;
 }
 
 /** First and last temperature (°C) at which a grip-against-temperature curve is at its peak */
@@ -2255,6 +2301,16 @@ export class VehiclePhysics {
   public tyreOptimum(axle: 0 | 1): { psi: number; tempC: [number, number] } {
     const d = this.tyres[axle].data;
     return { psi: d.pressureData.optimalPsi, tempC: d.thermalData.optimalTempC };
+  }
+
+  /** The most worn tread band of the four tyres, as a share of the wear its compound's grip cliff starts at (1: there) */
+  public tyreWearToCliff(): number {
+    let most = 0;
+    for (const w of this.wheels) {
+      const cliff = this.tyres[w.isFront ? 0 : 1].wearCliff;
+      for (let b = 0; b < 3; b++) most = Math.max(most, w.bandWear[b] / cliff);
+    }
+    return most;
   }
 
   public setCompound(compound: PhysicsTyreCompound): void {
@@ -6121,7 +6177,7 @@ export class VehiclePhysics {
           if (gripTempC > topC) {
             const hKs = w.bandHeatHistoryKs[b] + (gripTempC - topC) * dt;
             w.bandHeatHistoryKs[b] = hKs;
-            w.bandHeatGrip[b] = heatHistoryGrip(hKs);
+            w.bandHeatGrip[b] = heatHistoryGrip(hKs, wearRt.heatHistoryLoss);
           }
         }
       }
