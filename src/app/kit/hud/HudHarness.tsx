@@ -40,6 +40,7 @@ import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layo
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { LapSummary } from "@/components/hud/LapSummary";
 import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
+import { PitStopOverlay } from "@/components/hud/PitStopOverlay";
 import type { LapSummaryData } from "@/lib/sim/lap-types";
 import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
 import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
@@ -97,6 +98,8 @@ interface HarnessQuery {
   lap: "delta" | "pb" | "invalid" | "waiting" | null;
   /** Race control's banner calling the lap deleted for track limits (`limits=1`) */
   limits: boolean;
+  /** The pit pill boxing on the way in, the entry 250 m ahead on the left (`pit=approach`) */
+  pit: "approach" | null;
 }
 
 const LAP_KINDS = ["delta", "pb", "invalid", "waiting"] as const;
@@ -247,6 +250,7 @@ function readQuery(): HarnessQuery {
     trial: q.get("trial") === "none" || (q.get("trial") ?? "") in TRIAL_UPLOADS ? (q.get("trial") as HarnessQuery["trial"]) : null,
     lap: (LAP_KINDS as readonly string[]).includes(q.get("lap") ?? "") ? (q.get("lap") as HarnessQuery["lap"]) : null,
     limits: q.get("limits") === "1",
+    pit: q.get("pit") === "approach" ? "approach" : null,
   };
 }
 
@@ -263,7 +267,7 @@ function readQuery(): HarnessQuery {
  * `edit=1` puts the layout editor over it. `trial=uploaded|sending|notEligible|failed|autoOff|notFaster|none` draws a
  * weekly challenge's time trial panel with that upload line, and the MFD's tuner held as on a fixed-setup week.
  * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
- * `limits=1` race control's banner calling the lap deleted. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
+ * `limits=1` race control's banner calling the lap deleted, `pit=approach` the pit pill after a Box call on the way in. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
 export function HudHarness() {
@@ -403,6 +407,15 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
               />
             ) : null}
             {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={t.startNotice?.penalties !== false} /> : null}
+            {query.pit === "approach" && t.pit ? (
+              <PitStopOverlay
+                telemetry={{
+                  ...t,
+                  pit: { ...t.pit, phase: "approach", entryM: 250, entrySide: "left", strategy: { ...t.pit.strategy, boxRequested: true } },
+                }}
+                limiterKey="L"
+              />
+            ) : null}
           </div>
         </div>
       </div>
