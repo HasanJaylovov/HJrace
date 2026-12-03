@@ -27,6 +27,7 @@ import {
   type GarageTuner,
 } from "./car-setup";
 import { clampChassisToCarSheet, clampTunerToCarSheet } from "./setup-sheet";
+import { TC_SCALE, tcLevelOnScale } from "./tc-levels";
 
 export const SHARE_CODE_PREFIX = "LC1-";
 export const MAX_SHARED_SETUP_BYTES = 4096;
@@ -77,6 +78,11 @@ export interface SharedCarSetup {
   compound?: TireCompound;
   aero?: AeroSetupPreset;
   tuner?: Partial<GarageTuner>;
+  /**
+   * The TC scale `tuner.tcLevel` is on (`TC_SCALE`). A setup without it, shared or raced before every car's TC levels
+   * were put on one scale, has the car's old switch position, which a parse converts (`tcLevelOnScale`)
+   */
+  tcScale?: typeof TC_SCALE;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -127,6 +133,7 @@ export function buildSharedSetup(input: {
     ...(input.compound ? { compound: input.compound } : {}),
     ...(input.aero ? { aero: input.aero } : {}),
     ...(clampedTuner && Object.keys(clampedTuner).length > 0 ? { tuner: clampedTuner } : {}),
+    tcScale: TC_SCALE,
   };
   return parseSharedSetup(raw) ?? { v: 1, vehicle: input.vehicle };
 }
@@ -207,8 +214,11 @@ export function parseSharedSetup(raw: unknown): SharedCarSetup | null {
       const b = TUNER_BOUNDS[k];
       rawTuner[k] = clampStep(val, b.min, b.max, b.step);
     }
+    // A TC level from before the one scale: the level nearest its old slip target on the car it was set on
+    if (rawTuner.tcLevel !== undefined) rawTuner.tcLevel = tcLevelOnScale(folded, rawTuner.tcLevel, raw.tcScale);
     const clampedTuner = clampTunerToCarSheet(folded, rawTuner);
     if (Object.keys(clampedTuner).length > 0) out.tuner = clampedTuner;
+    if (clampedTuner.tcLevel !== undefined) out.tcScale = TC_SCALE;
   }
 
   // Enforce strict payload size cap so shared setups never bloat lap uploads or storage
@@ -314,7 +324,12 @@ export function resolveSetupForCar(
   const tyre = clampTyre(rawTyre);
   const compound = shared.compound && VALID_COMPOUNDS.includes(shared.compound) ? shared.compound : currentCompound;
   const aero = shared.aero && VALID_AERO.includes(shared.aero) ? shared.aero : currentAero;
-  const tuner: GarageTuner = clampTunerToCarSheet(targetVehicle, { ...currentTuner, ...(shared.tuner ?? {}) });
+  // A setup that skipped the parse (a board's lap as downloaded) may still have an old TC level
+  const sharedTuner =
+    shared.tuner?.tcLevel !== undefined
+      ? { ...shared.tuner, tcLevel: tcLevelOnScale(shared.vehicle, shared.tuner.tcLevel, shared.tcScale) }
+      : shared.tuner;
+  const tuner: GarageTuner = clampTunerToCarSheet(targetVehicle, { ...currentTuner, ...(sharedTuner ?? {}) });
   return {
     chassis,
     tyre,
