@@ -160,8 +160,9 @@ function launch(id: VehicleModelId) {
  * High-speed trace summed cut (`hiSum`) refreshed on Physics V3 (07902aca5: V3 aero, tyre forces, contact-patch load
  * shift, thermal/track, suspension compliance, fleet parity, and rank-9 live-peak TC via `computeTcDynamicPeak` in
  * 09efa3869; again on 37fbc3fdc for the step-independent airborne slip decay, and for the tyres' rolling heat, band
- * wear, heat history and F1 slick tread lives, which move them by up to 0.03 %), and 0–100 launch times (`t100`,
- * recorded on bbf3d84c, checked within 3 %).
+ * wear, heat history and F1 slick tread lives, which move them by up to 0.03 %, and the LC26 and LC25 slicks' working
+ * windows and cooking, which move the LC25's by 0.001 % and the assisted LC26's by 0.7 %), and 0–100 launch times
+ * (`t100`, recorded on bbf3d84c, checked within 3 %).
  * `hiSum` is NaN on the road cars (whose TC changed at every speed, `ROAD_TC`), on the Chaparrals and the 934 (which
  * spin under 40 km/h in the sweeps), and on the LC26 at its semi-pro TC 5/6 (where V3 rank-4 lateral contact-patch
  * load shift flattens its −2.6° front while rolling its −1.0° rear onto the outer shoulder, tipping the 1st-gear
@@ -170,7 +171,7 @@ function launch(id: VehicleModelId) {
  */
 const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   lc26: { hiSum: NaN, t100: 2.783333333333326 },
-  lc25: { hiSum: 141.03677160786728, t100: 2.7666666666666595 },
+  lc25: { hiSum: 141.0357442852222, t100: 2.7666666666666595 },
   "f12026-car": { hiSum: 129.8288341995668, t100: 2.558333333333327 },
   "amg-gt3": { hiSum: 42.15815748012179, t100: 3.7583333333333226 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
@@ -187,7 +188,7 @@ const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   "bmw-m6-gt3": { hiSum: 135.02965163413572, t100: 3.4999999999999902 },
 };
 /** LC26 on assisted dials (TC 8/9): stays ≥ 90 km/h through the full 4 s sweep */
-const LC26_ASSISTED_HI_SUM = 237.33841745926165;
+const LC26_ASSISTED_HI_SUM = 239.08770168289183;
 
 if (RECORD) {
   const out: Record<string, { hiSum: number; t100: number }> = {};
