@@ -287,6 +287,12 @@ const DRIVER_RIM_SPEED_DEG_S = 900;
 /** Rim angle per road-wheel angle where a profile gives none (`CarSimProfile.steerRatio`) */
 const DEFAULT_STEER_RATIO = 12.6;
 const DEFAULT_ABS_REAR_GUARD = { gain: 1.4, deadbandRad: 0.03, floor: 0.72 } as const;
+/**
+ * The driver's TC level from which the TC1 target takes its whole slide term (on a car without a slip-angle dial,
+ * whose dial sets it) and steering tightening. Under it they fade out, half at TC 2 and none at TC 1: TC 1 catches big
+ * wheelspin only, and does not cut for a rear that slides on a light throttle
+ */
+const TC_SLIDE_FULL_FROM_LEVEL = 3;
 
 /**
  * The F1 cars' electronics: the f12026-car's TC on its soft tyre's 9.0 % peak drive slip (the LC26 and LC25 put their
@@ -3183,12 +3189,19 @@ export class F12026CarSim implements SimulatorCar {
         slideGain = lvl > 0 ? own.gain * (0.45 + 1.1 * n) : 0;
         slideFrom = own.from * (1.45 - 0.9 * n);
       }
+      // TC 1 and 2 on the one scale (the driver's dial, not the autopilot's own table) let a slide be: the slide term
+      // fades in by TC 3, and so does the steering's tightening (`TC_SLIDE_FULL_FROM_LEVEL`). The slip-angle dial sets
+      // the slide term itself on a car with one
+      const lightTc = dials.tcLevels === undefined ? Math.min(1, (tcLv - 1) / (TC_SLIDE_FULL_FROM_LEVEL - 1)) : 1;
+      if (!this.profile.tcSlipAngleDial) slideGain *= lightTc;
       const slideTerm = slideGain > 0 ? slideGain * Math.max(0, saDriven - slideFrom) : 0;
       const latFactor = Math.max(tight.floor, 1 - tight.gain * Math.pow(gLat, tight.exponent) - slideTerm);
       const steerTight = elec.tcSteerTightening;
       const ratio = this.profile.steerRatio ?? this.config.chassis.powerSteering?.steeringRatio ?? 12;
       const rimDeg = Math.abs(this.steerAngleNorm) * this.config.chassis.maxRoadWheelDeg * ratio;
-      const steerFactor = steerTight ? 1 - (1 - steerTight.floor) * Math.min(1, rimDeg / steerTight.fullAtRimDeg) : 1;
+      const steerFactor = steerTight
+        ? 1 - (1 - steerTight.floor) * lightTc * Math.min(1, rimDeg / steerTight.fullAtRimDeg)
+        : 1;
       const tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * Math.max(tight.floor, latFactor * steerFactor);
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
       // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
