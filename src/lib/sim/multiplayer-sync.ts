@@ -157,6 +157,9 @@ export interface InterpolatedPeerState {
   desync?: boolean;
   /** The car reports itself a hazard (an open race's fair-play rule, contact-guard.ts) */
   hazard?: boolean;
+  /** The car reports itself in the pit lane, or with every wheel off the track (its packets' `pit` and `off`) */
+  inPit?: boolean;
+  offTrack?: boolean;
   /** The car is flashing its headlights */
   flash?: boolean;
   /** Passing through the player's car for now (a hazard, or a ram): drawn translucent, still a car in every other way */
@@ -3172,6 +3175,8 @@ export class MultiplayerSyncManager {
     buffer.renderedState.name = pkt.name;
     buffer.renderedState.race = pkt.race;
     buffer.renderedState.hazard = pkt.hz === true;
+    buffer.renderedState.inPit = pkt.pit === true;
+    buffer.renderedState.offTrack = pkt.off === true;
     buffer.renderedState.flash = pkt.fl === true;
     // The sender may switch car or circuit mid-session
     buffer.renderedState.vehicle = pkt.vehicle;

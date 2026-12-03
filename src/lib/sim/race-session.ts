@@ -13,6 +13,7 @@ import { CarDamage } from "@/lib/sim/car-damage";
 import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib/sim/player-damage";
 import { ContactGuard } from "@/lib/sim/contact-guard";
 import { MP_PROTECTED_LAUNCH_GHOST_S } from "@/lib/sim/mp-contact";
+import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
 import { classifiedTimeS, raceOrder, type RacerProgress } from "@/lib/sim/race-order";
 import {
   addFinish,
@@ -443,6 +444,13 @@ export class MultiplayerRace {
   private playerSpeedMs = 0;
   /** The classification once it closed: from then on it no longer changes, whatever packets still arrive */
   private finalResults: RaceResultEntry[] | null = null;
+  /** The player's blue flag and the lapped car it is catching (mp-blue-flags.ts), and the race time they were judged at */
+  private readonly blueFlags = new OnlineBlueFlags();
+  private blueFlagsAtS: number | null = null;
+  /** What each other car's packets say of it for the flags: a hazard, in the pit lane, off the track, gone stale */
+  private readonly flagState = new Map<string, { hazard: boolean; pit: boolean; off: boolean; stale: boolean }>();
+  /** The player's car is in the pit lane (set each frame): no blue flag there */
+  playerInPit = false;
   /** The player's own time penalties (s) and tyres, reported to everyone */
   penaltyS = 0;
   compound: TireCompound = "soft";
@@ -1001,7 +1009,33 @@ export class MultiplayerRace {
         dnf: existing?.dnf,
         dnfReason: existing?.dnfReason,
       });
+      this.flagState.set(p.peerId, {
+        hazard: p.hazard === true,
+        pit: p.inPit === true,
+        off: p.offTrack === true,
+        stale: p.stale === true || p.desync === true,
+      });
     }
+  }
+
+  /**
+   * The player's blue flag and the lapped car it is catching, once a frame, from every car's race distance as drawn:
+   * nothing in the formation, in the pit lane, after the flag or out of the race. Cars not heard from, finished or out,
+   * stale, in the pit lane, off the track or hazards by their own word flag nobody
+   */
+  private judgeBlueFlags(frame: MultiplayerRaceFrame, field: readonly RacerProgress[], playerFinished: boolean): void {
+    const t = frame.raceTimeS;
+    const dtS = this.blueFlagsAtS === null ? 0 : Math.max(0, Math.min(0.25, t - this.blueFlagsAtS));
+    this.blueFlagsAtS = t;
+    const active = frame.phase === "racing" && !playerFinished && !this.playerInPit && !this.rollingFormation && this.stewards.selfOut === null;
+    const rivals: BlueFlagRival[] = [];
+    for (const r of field) {
+      if (r.isPlayer) continue;
+      const f = this.flagState.get(r.id);
+      const exempt = !f || f.stale || f.pit || f.off || f.hazard || r.finishTimeS !== null || !!r.dnf || this.stewards.isOut(r.id);
+      rivals.push({ id: r.id, distM: r.distM, speedMs: r.speedMs, exempt });
+    }
+    this.blueFlags.update(dtS, { distM: this.lapClock.distM, speedMs: this.playerSpeedMs }, rivals, this.lapLengthM, active);
   }
 
   status(frame: MultiplayerRaceFrame, playerSpeedMs: number): RaceStatus {
@@ -1088,6 +1122,8 @@ export class MultiplayerRace {
       };
     });
     const playerFinished = me.finishTimeS !== null;
+    this.judgeBlueFlags(frame, field, playerFinished);
+    const codeOf = (id: string | null) => (id === null ? undefined : field.find((r) => r.id === id)?.code);
     if (!this.finalResults && playerFinished && classificationClosed(ordered, frame.raceTimeS)) {
       // The classification closes: the cars out now stay out, and the result is kept as it stands
       for (const r of remote) {
@@ -1151,6 +1187,9 @@ export class MultiplayerRace {
       ...(this.aiRivalsOnly ? { aiRivalsOnly: true } : {}),
       damage: damageStatus,
       raceControl: frame.phase === "racing" ? this.raceControlFeed(frame.raceTimeS, field) : undefined,
+      blueFlag: codeOf(this.blueFlags.blueFlag),
+      blueFlagWarn: (this.blueFlags.blueFlag !== null && this.blueFlags.warned) || undefined,
+      lappedAhead: codeOf(this.blueFlags.lappedAhead),
       splits: frame.phase === "racing" ? this.playerSplits.compute(this.splitTimer, frame.raceTimeS, ordered) : undefined,
     };
   }

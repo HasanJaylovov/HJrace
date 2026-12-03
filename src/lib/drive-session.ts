@@ -7793,6 +7793,8 @@ export class DriveSession {
         }
         if (mpRace && mpFrame) {
           mpRace.ingestPeers(tailPeers, mpFrame.phase === "racing" ? mpFrame.raceTimeS : 0);
+          // (no blue flag in the pit lane)
+          mpRace.playerInPit = inPitlane;
         }
         // Car-to-car contact with remote multiplayer players — active both in races AND in lobby practice/qualifying,
         // gated by ghost-mode lobbies, spawn protection, pitlane, paused/AFK, heavy lag/desync, and open-race ContactGuard
