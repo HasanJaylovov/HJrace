@@ -6,8 +6,8 @@
  * A steering wheel's car runs in lockstep with the page instead: each frame's controls come with the frame's own time,
  * and the car is stepped by it at once, as the page would have stepped it: the same steps with the same controls, so
  * the same car to the bit (a wheel's rim move is spread over the frame's steps, which a car stepped by the tick would
- * not do alike). Only while the next frame is late does the car run on by the worker's clock (`coast`); the late frame
- * then steps what is left of its time.
+ * not do alike). Only while the next frame is late does the car run on by the worker's clock (`coast`), its force
+ * feedback with it (`worker-ffb.ts`); the late frame then steps what is left of its time.
  *
  * It knows nothing of threads or timers: `sim-worker.ts` feeds it messages and wall-clock time, and the headless
  * checks drive it directly (`scripts/verify/verify-sim-runtime.ts`). Nothing here may touch the page (window, storage, DOM).
@@ -25,6 +25,7 @@ import { TrackEnvironment } from "../track-environment";
 import { blankCarState, captureCarState, PAGE_OWNED_TELEMETRY } from "./car-state";
 import { FIELD_POSE_STRIDE, packFieldPoses } from "./field-frame";
 import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
+import { WorkerFfb, type OpenFfbSocket } from "./worker-ffb";
 
 /** A stall longer than this is not caught up (s) */
 const MAX_CATCH_UP_S = 0.25;
@@ -96,6 +97,8 @@ export class SimRuntime {
   private readonly state = blankCarState();
   private ffb: number[] = [];
   private race: WorkerRace | null = null;
+  /** A steering wheel's force feedback, worked out on this car and sent to the bridge */
+  readonly wheelFfb: WorkerFfb;
   /**
    * Lockstep (a steering wheel's car): the wall time the last frame stepped the car to (ms), the page's usual frame
    * time (s), and the time the car has run on by the worker's clock since that frame (s), which the next frame then
@@ -114,7 +117,13 @@ export class SimRuntime {
    */
   private readonly posePool: Float64Array[] = [];
 
-  constructor(private readonly emit: (event: SimEvent) => void) {}
+  /** `openFfbSocket`: how the worker opens the force-feedback bridge (none: never) */
+  constructor(
+    private readonly emit: (event: SimEvent) => void,
+    openFfbSocket: OpenFfbSocket | null = null
+  ) {
+    this.wheelFfb = new WorkerFfb(emit, openFfbSocket);
+  }
 
   /** The car being simulated (the headless checks read it) */
   get simulatedCar(): SimulatorCar | null {
@@ -205,6 +214,9 @@ export class SimRuntime {
       }
       case "hold":
         this.hold();
+        return;
+      case "ffb":
+        this.wheelFfb.handle(command);
         return;
       case "perf":
         // Timed by the worker's entry (sim-worker.ts), which owns the clock
@@ -377,6 +389,7 @@ export class SimRuntime {
     this.accumulatorS = 0;
     this.coastS = 0;
     this.coasting = false;
+    this.wheelFfb.hold();
   }
 
   /** The car runs in lockstep with the page's frames (a steering wheel's) */
@@ -406,7 +419,7 @@ export class SimRuntime {
     this.coasting = false;
     this.frameWallMs = wallMs;
     const step = ahead > 0 ? dtS - ahead : dtS;
-    if (step > 0) this.stepBy(step, wallMs);
+    if (step > 0) this.stepBy(step, ahead === 0, wallMs);
   }
 
   /**
@@ -422,15 +435,16 @@ export class SimRuntime {
     if (ticks <= 0) return 0;
     const dtS = ticks * SIM_TICK_S;
     this.coastS += dtS;
-    this.stepBy(dtS, this.frameWallMs + this.coastS * 1000);
+    this.stepBy(dtS, false, this.frameWallMs + this.coastS * 1000);
     return ticks;
   }
 
   /**
    * Lockstep: one step of the whole simulation by `dtS`, in the order the page steps a frame: the road under every car,
-   * the player's car (held on the grid until the lights go out), then the field
+   * the player's car (held on the grid until the lights go out), then the field. `pageDt`: the step is the page's own
+   * frame time (its force feedback counts it as the page does)
    */
-  private stepBy(dtS: number, wallMs: number): void {
+  private stepBy(dtS: number, pageDt: boolean, wallMs: number): void {
     const car = this.car!;
     const race = this.race;
     const p = this.pressed;
@@ -450,6 +464,7 @@ export class SimRuntime {
       const samples = car.telemetry.ffbSubframeSamples;
       if (samples) for (const s of samples) this.ffb.push(s);
     }
+    this.wheelFfb.afterStep(car.telemetry, dtS, stepped, pageDt);
     if (race) {
       race.field.update(dtS);
       race.steps++;
@@ -556,6 +571,8 @@ export class SimRuntime {
       state: captureCarState(car, this.state),
       ffb: this.ffb,
     };
+    const meter = this.wheelFfb.takeMeter();
+    if (meter) event.ffbMeter = meter;
     const race = this.race;
     if (race?.fresh) {
       race.fresh = false;

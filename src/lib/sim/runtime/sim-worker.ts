@@ -7,6 +7,7 @@
  */
 import { SIM_TICK_S, eventTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import { FIELD_TICKS, SimRuntime } from "./sim-runtime";
+import type { FfbSocketLike } from "./worker-ffb";
 
 /** The worker's global scope, as far as this file uses it (the DOM typings describe a window, not a worker) */
 interface WorkerScope {
@@ -21,14 +22,18 @@ const QUIET_PAGE_MS = 250;
 const wallNowMs = () => performance.timeOrigin + performance.now();
 /** Wall timestamp of the wake currently advancing (0 outside wake: immediate placement replies use wallNowMs()) */
 let stepWallMs = 0;
-const runtime = new SimRuntime((event) => {
-  // (a lockstep state is stamped with the frame's own time)
-  if (event.type === "state" && event.wallMs === 0) event.wallMs = stepWallMs > 0 ? stepWallMs : wallNowMs();
-  // An AI race's poses move to the page instead of being copied (the runtime does not keep them)
-  const transfer = eventTransfer(event);
-  if (transfer) scope.postMessage(event, transfer);
-  else scope.postMessage(event);
-});
+const runtime = new SimRuntime(
+  (event) => {
+    // (a lockstep state is stamped with the frame's own time)
+    if (event.type === "state" && event.wallMs === 0) event.wallMs = stepWallMs > 0 ? stepWallMs : wallNowMs();
+    // An AI race's poses move to the page instead of being copied (the runtime does not keep them)
+    const transfer = eventTransfer(event);
+    if (transfer) scope.postMessage(event, transfer);
+    else scope.postMessage(event);
+  },
+  // A steering wheel's force goes from here to the bridge (worker-ffb.ts)
+  typeof WebSocket === "undefined" ? null : (url) => new WebSocket(url) as unknown as FfbSocketLike
+);
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let lastWakeMs = 0;

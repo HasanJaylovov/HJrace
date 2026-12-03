@@ -11,8 +11,16 @@
  * In-browser WebHID force feedback does the same here: each frame's samples are played out to the wheel over the next
  * frame on a 2 ms timer (as fast as the browser's timers and the wheel's writes allow), with the vibrations
  * synthesised on that clock rather than at the frame rate.
+ *
+ * With the simulation worker driving a steering wheel's car (`sim/runtime/worker-ffb.ts`), the worker works the force
+ * out on its car, with the same code (`ffb-shaper.ts`), and sends it to the bridge on a socket of its own, so a page
+ * that stalls leaves no gap in it. The page still reaches the bridge first (the browser asks the player there before a
+ * page may reach this computer's ports) and then hands the socket to the worker; its own messages (the zero force in
+ * the menus, the direction test, telemetry) go on the worker's socket, and the worker's status comes back here. A
+ * worker that cannot open it leaves the socket with the page, which then sends what the worker works out.
  */
 import type { CarTelemetry } from "@/types/f1";
+import type { FfbCommand, SimEvent, WorkerFfbMeter } from "@/lib/sim/runtime/sim-protocol";
 import {
   CAR_WHEEL_LOCK_DEG,
   carWheelLockDeg,
@@ -28,7 +36,9 @@ import {
   bridgeForcePacket,
   FFB_BRIDGE_PORT,
   FFB_BRIDGE_URL,
+  FFB_SHAPE_KEYS,
   FfbShaper,
+  type FfbShapeSettings,
   ffbStrengthFor,
   KERB_BUZZ_HZ,
   shapeFfbForce,
@@ -143,6 +153,16 @@ const METER_WINDOW = 4800;
 /** Histogram bins for the meter's percentile: 0.01 wide, the last one catching everything from 2 up */
 const METER_BINS = 201;
 
+/** The simulation worker as the force feedback reaches it (`sim/runtime/worker-sim-host.ts`'s transport) */
+export interface FfbWorkerLink {
+  post(command: FfbCommand): void;
+  /** Calls `listener` with every event from the worker; returns the unsubscribe */
+  listen(listener: (event: SimEvent) => void): () => void;
+}
+
+/** `WebSocket.OPEN`, readable where there is no WebSocket */
+const SOCKET_OPEN = 1;
+
 export interface FfbMeterState {
   /** Force sent this frame, before the bridge's clip (+ = right) */
   force: number;
@@ -211,6 +231,19 @@ export class WheelFfbClient {
 
   /** The open (or opening) bridge socket; null while off, unreachable between retries, and once replaced */
   private ws: WebSocket | null = null;
+  /**
+   * The simulation worker, when the session has one: once the page has reached the bridge it hands the socket over
+   * (`owner` "worker"), unless the worker could not open one (`workerBlocked`: the page keeps it for the session)
+   */
+  private worker: FfbWorkerLink | null = null;
+  private unlistenWorker: (() => void) | null = null;
+  private owner: "page" | "worker" = "page";
+  private workerBlocked = false;
+  /** What the worker was last told to work the force out with (`config`), as a key */
+  private workerConfigKey = "";
+  private workerConfigOf: WheelSettings | null = null;
+  /** The force the worker worked out last, until a frame's update takes it for the meter */
+  private workerMeter: WorkerFfbMeter | null = null;
   private lastAttemptMs = -Infinity;
   private listeners = new Set<() => void>();
   status: FfbStatus = { connection: "off", device: null, error: null };
@@ -227,7 +260,9 @@ export class WheelFfbClient {
     pads: readonly PadLike[],
     nowMs: number,
     driving: boolean,
-    vehicle?: string
+    vehicle?: string,
+    /** The simulation worker stepped the car this frame in lockstep (`beforeStep` told it the frame): it worked the force out */
+    workerDrove = false
   ): void {
     this.hidFfbOn = wheelSettings.hidFfb;
     const useHid = this.usesHid();
@@ -255,7 +290,23 @@ export class WheelFfbClient {
     let downforceMult = 1;
     let collisionGuard = 0;
     let subframes: number[] | undefined;
-    if (driving && wheel.ffbEnabled) {
+    // The worker worked this frame's force out and sent it to the bridge: the meter shows the latest it reported
+    const workerShaped = workerDrove && this.worker !== null && this.bridgeDrives;
+    if (workerShaped) {
+      this.resetDriving();
+      const m = this.workerMeter;
+      this.workerMeter = null;
+      if (m) {
+        force = m.force;
+        downforceMult = m.downforceMult;
+        collisionGuard = m.collisionGuard;
+        if (driving) this.recordMeter(unapplyFfbCurve(m.shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
+      } else {
+        force = this.force;
+        downforceMult = this.meter.downforceMult ?? 1;
+        collisionGuard = this.meter.collisionGuard ?? 0;
+      }
+    } else if (driving && wheel.ffbEnabled) {
       const steerPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
       const out = this.shaper.shape({
         telemetry,
@@ -304,8 +355,110 @@ export class WheelFfbClient {
     this.hidStopPlayer();
     // Forces go to the bridge only while force feedback is on: the bridge opens the wheel when they arrive and lets it
     // go once they stop, so a bridge kept for telemetry, or a wheel WebHID drives, is never held twice
-    if (!wheelSettings.ffbEnabled) return;
+    if (!wheelSettings.ffbEnabled || workerShaped) return;
     this.send(bridgeForcePacket(force, kerb, abs, subframes));
+  }
+
+  /**
+   * Before a driving frame's step, with the simulation worker attached: what the worker works this frame's force out
+   * with (the settings when they changed, the rim as read now, the time since the last frame as `update` counts it).
+   * `driving` as for `update`. The worker uses it only when it steps the car in lockstep; sent every frame regardless
+   */
+  beforeStep(wheelSettings: WheelSettings, pads: readonly PadLike[], nowMs: number, driving: boolean, vehicle?: string): void {
+    const link = this.worker;
+    if (!link) return;
+    const drive = wheelSettings.ffbEnabled && !(wheelSettings.hidFfb && this.hidSink !== null);
+    const carLockDeg = carWheelLockDeg(vehicle, wheelSettings.steerLockPerCar);
+    if (wheelSettings !== this.workerConfigOf || !this.workerConfigKey.startsWith(`${drive}|${vehicle}|${carLockDeg}|`)) {
+      this.workerConfigOf = wheelSettings;
+      const wheel = { ...wheelSettings, ...ffbStrengthFor(wheelSettings, vehicle) };
+      const settings = Object.fromEntries(FFB_SHAPE_KEYS.map((k) => [k, wheel[k]])) as FfbShapeSettings;
+      const key = `${drive}|${vehicle}|${carLockDeg}|${JSON.stringify(settings)}`;
+      if (key !== this.workerConfigKey) {
+        this.workerConfigKey = key;
+        link.post({ type: "ffb", op: "config", settings, vehicle, carLockDeg, drive });
+      }
+    }
+    const steerPad = wheelSettings.steer ? findPad(pads, wheelSettings.steer.padId) : undefined;
+    const rimDeg =
+      wheelSettings.steer && steerPad
+        ? wheelRimAngleDeg(steerPad.axes[wheelSettings.steer.axis] ?? wheelSettings.steer.center, wheelSettings.steer, wheelSettings.rotationDeg)
+        : null;
+    const dtS = this.lastUpdateMs > 0 ? Math.min(0.1, Math.max(0, (nowMs - this.lastUpdateMs) / 1000)) : 0;
+    link.post({ type: "ffb", op: "frame", active: driving, rimDeg, dtS });
+  }
+
+  /**
+   * The session's simulation worker (null: none, or it is gone). While one is attached, the bridge connection the page
+   * makes is handed to it once open
+   */
+  attachWorker(link: FfbWorkerLink | null): void {
+    if (this.worker === link) return;
+    this.unlistenWorker?.();
+    this.unlistenWorker = null;
+    if (this.owner === "worker") {
+      this.worker?.post({ type: "ffb", op: "connect", on: false });
+      this.releaseFromWorker(false);
+    }
+    this.worker = link;
+    this.workerBlocked = false;
+    this.workerConfigKey = "";
+    this.workerConfigOf = null;
+    this.workerMeter = null;
+    if (!link) return;
+    this.unlistenWorker = link.listen((event) => this.onWorkerEvent(event));
+    // Already connected from the page: the worker takes it now
+    const ws = this.ws;
+    if (ws && ws.readyState === SOCKET_OPEN) this.handOver(ws);
+  }
+
+  private onWorkerEvent(event: SimEvent): void {
+    if (event.type === "state") {
+      if (event.ffbMeter) this.workerMeter = event.ffbMeter;
+    } else if (event.type === "error") {
+      // The worker failed: the page keeps the bridge from here on (the session's car is the page's again)
+      this.workerBlocked = true;
+      if (this.owner === "worker") this.releaseFromWorker(true);
+    } else if (event.type === "ffb") {
+      if ("out" in event) {
+        // The worker's force, while the page's socket is the open one
+        if (this.owner === "page") this.pageSend(event.out);
+        return;
+      }
+      if (this.owner !== "worker") return;
+      const s = event.status;
+      if (s.connection === "connected") {
+        const code = BRIDGE_CODES.includes(s.code as FfbBridgeCode) ? (s.code as FfbBridgeCode) : null;
+        const host = s.host === "node" || s.host === "launcher" ? s.host : null;
+        this.setStatus({ connection: "connected", device: s.device, error: s.error, code, host });
+      } else if (s.connection === "replaced") {
+        this.owner = "page";
+        this.setStatus({ connection: "replaced", device: null, error: null });
+      } else if (s.connection === "unreachable") {
+        // Never opened: the worker cannot reach the bridge the page could (the browser let only the page): the page
+        // keeps it for the session, at once. Opened, then closed: the bridge went, and the page looks for it again
+        if (!event.opened) this.workerBlocked = true;
+        this.releaseFromWorker(!event.opened);
+      }
+    }
+  }
+
+  /** The page's open socket to the worker: the page lets go of it, and the worker opens its own */
+  private handOver(ws: WebSocket): void {
+    if (!this.worker || this.workerBlocked) return;
+    this.ws = null;
+    ws.close();
+    this.owner = "worker";
+    this.worker.post({ type: "ffb", op: "connect", on: true });
+  }
+
+  /** The worker no longer holds the bridge: the page reconnects, at once (`now`) or on its usual retry */
+  private releaseFromWorker(now: boolean): void {
+    this.owner = "page";
+    this.lastAttemptMs = now ? -Infinity : clockMs();
+    if (this.status.connection !== "replaced" && this.status.connection !== "off") {
+      this.setStatus({ connection: now ? "connecting" : "unreachable", device: null, error: null });
+    }
   }
 
   /**
@@ -423,6 +576,8 @@ export class WheelFfbClient {
     this.hidSink?.(0);
     // Straight to the wheel, past the writer's 2 ms spacing and any older queued value
     this.hidDriver?.stop();
+    // The worker's own force goes to zero with the page's, and its filters start over
+    this.worker?.post({ type: "ffb", op: "stop" });
     if (this.bridgeDrives) this.send({ t: "f", f: 0, k: 0, a: 0 });
   }
 
@@ -512,8 +667,17 @@ export class WheelFfbClient {
     this.keepConnection(false, 0);
   }
 
+  /** To the bridge, on whichever socket is open: the worker's once handed over, else the page's */
   private send(msg: object): boolean {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    if (this.owner === "worker" && this.worker) {
+      this.worker.post({ type: "ffb", op: "send", msg });
+      return this.status.connection === "connected";
+    }
+    return this.pageSend(msg);
+  }
+
+  private pageSend(msg: object): boolean {
+    if (!this.ws || this.ws.readyState !== SOCKET_OPEN) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
   }
@@ -543,10 +707,16 @@ export class WheelFfbClient {
         this.ws = null;
         ws.close();
       }
+      if (this.owner === "worker") {
+        this.owner = "page";
+        this.worker?.post({ type: "ffb", op: "connect", on: false });
+      }
       this.lastAttemptMs = -Infinity;
       this.setStatus({ connection: "off", device: null, error: null });
       return;
     }
+    // The worker holds the bridge: it reports its state, and hands it back when it loses it
+    if (this.owner === "worker") return;
     if (this.status.connection === "replaced" || this.ws || typeof WebSocket === "undefined" || nowMs - this.lastAttemptMs < RECONNECT_MS) {
       return;
     }
@@ -556,7 +726,10 @@ export class WheelFfbClient {
     this.ws = ws;
     if (this.status.connection === "off") this.setStatus({ connection: "connecting", device: null, error: null });
     ws.onopen = () => {
-      if (this.ws === ws) this.setStatus({ connection: "connected", device: null, error: null, code: null, host: null });
+      if (this.ws !== ws) return;
+      this.setStatus({ connection: "connected", device: null, error: null, code: null, host: null });
+      // The page has reached the bridge (and the browser let it): the session's worker takes the socket over
+      if (this.worker && !this.workerBlocked) this.handOver(ws);
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws || typeof e.data !== "string") return;

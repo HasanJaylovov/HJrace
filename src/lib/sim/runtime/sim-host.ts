@@ -15,6 +15,7 @@ import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
 import { commandTransfer, eventTransfer, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { SimRuntime } from "./sim-runtime";
+import type { OpenFfbSocket } from "./worker-ffb";
 
 export interface SimTransport {
   post(command: SimCommand): void;
@@ -195,7 +196,9 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
  * `postMessage` clones it, transfer list included (what is transferred is unusable on the sending side after, as it
  * is across a worker), so anything that would not cross to a worker fails here too. `advance` is its clock.
  */
-export function loopbackTransport(): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
+export function loopbackTransport(
+  openFfbSocket: OpenFfbSocket | null = null
+): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
   const listeners = new Set<(event: SimEvent) => void>();
   let wallMs = 0;
   const runtime = new SimRuntime((event) => {
@@ -203,7 +206,7 @@ export function loopbackTransport(): { transport: SimTransport; runtime: SimRunt
     const transfer = eventTransfer(event);
     const sent = transfer ? structuredClone(event, { transfer }) : structuredClone(event);
     for (const listener of listeners) listener(sent);
-  });
+  }, openFfbSocket);
   return {
     transport: {
       post: (command) => {

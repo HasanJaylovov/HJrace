@@ -5,16 +5,21 @@
  *   npx tsx scripts/verify/verify-wheel-sim-worker.ts
  *
  * The boards must not move: for the same wheel's controls, frame by frame, the worker's car is the car the page steps
- * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race. A late frame: the worker runs the
- * car on meanwhile, and the late frame steps only what is left of its time.
+ * itself (`?sim=main`), to the bit, for every car model, a timed lap and an AI race. Then the force feedback the worker
+ * sends the bridge: the page's packets, the same to the last digit; it goes on while a frame is late, and the late
+ * frame steps only what is left of its time. Last, the bridge connection: the page reaches the bridge first and hands it
+ * over, keeps it when the worker cannot reach it, never fights another tab for it, and looks for it again once it went.
  */
 import '../lib/needs-rise';
 import { setLc26OnRigidBody } from '../../src/lib/cars/lc26-engine';
 import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
+import { DEFAULT_WHEEL_SETTINGS, type PadLike, type WheelSettings } from '../../src/lib/input/device-input';
+import { WheelFfbClient } from '../../src/lib/input/wheel-ffb';
 import { AiOpponentField, aiDriversFor } from '../../src/lib/sim/ai-opponents';
 import { createSimHost, loopbackTransport } from '../../src/lib/sim/runtime/sim-host';
 import { SIM_TICK_S } from '../../src/lib/sim/runtime/sim-protocol';
 import { WorkerAiField } from '../../src/lib/sim/runtime/worker-ai-field';
+import type { FfbSocketLike } from '../../src/lib/sim/runtime/worker-ffb';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { TrackEnvironment } from '../../src/lib/sim/track-environment';
 import { DEFAULT_SESSION_CONDITIONS } from '../../src/lib/sim/weather';
@@ -121,8 +126,8 @@ interface Rig {
   loop: ReturnType<typeof loopbackTransport>;
   car: SimulatorCar;
 }
-function rig(vehicle: VehicleModelId, flying: boolean, autoGearbox = true, root: THREE.Object3D | null = null): Rig {
-  const loop = loopbackTransport();
+function rig(vehicle: VehicleModelId, flying: boolean, autoGearbox = true, root: THREE.Object3D | null = null, openSocket: ((url: string) => FfbSocketLike) | null = null): Rig {
+  const loop = loopbackTransport(openSocket);
   const host = createSimHost(loop.transport, loop.wallNowMs);
   host.lockstep = true;
   const car = host.adopt(vehicleModelSpec(vehicle).createSim(track, root), vehicle, root ?? undefined);
@@ -188,7 +193,137 @@ MODELS.forEach(([name, vehicle, rigid], i) => {
 setLc26OnRigidBody(false);
 
 // ------------------------------------------------------------------------------------------------------------------
-console.log('\n== A timed lap: page against worker');
+console.log('\n== A timed lap and its force feedback: page against worker');
+
+const WHEEL: WheelSettings = {
+  ...DEFAULT_WHEEL_SETTINGS,
+  ffbEnabled: true,
+  hidFfb: false,
+  steer: { padId: 'wheel', axis: 0, center: 0, invert: false },
+  rotationDeg: 900,
+  ffbDownforceComp: 0.5,
+  ffbCollisionGuard: true,
+  ffbShift: 0.4,
+};
+const padsFor = (inputs: ControlInputs): PadLike[] => [{ id: 'wheel', index: 0, connected: true, mapping: '', axes: [(inputs.analogSteer ?? 0) * 0.35], buttons: [] }];
+
+// ---- A mock force-feedback bridge (scripts/ffb-bridge, launcher/ffbrelay.go): one connection at a time, a new one
+// replaces the old (told "replaced"), the status message on connect
+type Side = 'page' | 'worker';
+class MockSocket implements FfbSocketLike {
+  readyState = 0;
+  onopen: ((e: unknown) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: unknown) => void) | null = null;
+  constructor(
+    readonly side: Side,
+    readonly bridge: MockBridge
+  ) {
+    bridge.sockets.push(this);
+  }
+  send(data: string): void {
+    if (this.readyState === 0) throw new Error('send on a connecting socket');
+    if (this.readyState !== 1) {
+      this.bridge.lost++;
+      return;
+    }
+    this.bridge.received.push({ side: this.side, msg: data, atMs: this.bridge.clock() });
+  }
+  close(): void {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+  deliver(m: object): void {
+    if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify(m) });
+  }
+}
+class MockBridge {
+  readonly sockets: MockSocket[] = [];
+  readonly received: { side: Side; msg: string; atMs: number }[] = [];
+  current: MockSocket | null = null;
+  lost = 0;
+  replacedSent = 0;
+  clock = () => 0;
+  /** The browser refuses this side's sockets (a worker it does not let reach this computer's ports) */
+  refuse: Side | null = null;
+  /** Opens (or fails) every socket still connecting, as the network would by the next frame */
+  settle(): void {
+    for (let round = 0; round < 10; round++) {
+      const pending = this.sockets.filter((s) => s.readyState === 0);
+      if (pending.length === 0) return;
+      for (const s of pending) {
+        if (this.refuse === s.side) {
+          s.close();
+          continue;
+        }
+        const old = this.current;
+        if (old && old.readyState === 1) {
+          this.replacedSent++;
+          old.deliver({ type: 'replaced' });
+          old.close();
+        }
+        this.current = s;
+        s.readyState = 1;
+        s.onopen?.({});
+        s.deliver({ type: 'status', host: 'launcher', ok: true, device: 'Mock wheel', axes: 1, error: null, code: null });
+      }
+    }
+  }
+  /** Another tab connects */
+  intruder(): void {
+    new MockSocket('page', this);
+    this.settle();
+  }
+  /** The bridge quits */
+  quit(): void {
+    const s = this.current;
+    this.current = null;
+    s?.close();
+  }
+  packets(side?: Side): string[] {
+    return this.received.filter((p) => !side || p.side === side).map((p) => p.msg);
+  }
+}
+let bridge = new MockBridge();
+// The page's sockets: the browser's WebSocket
+(globalThis as { WebSocket?: unknown }).WebSocket = class PageSocket extends MockSocket {
+  static readonly OPEN = 1;
+  constructor(_url: string) {
+    super('page', bridge);
+  }
+};
+const workerSockets = (url: string): FfbSocketLike => {
+  if (!url.startsWith('ws://127.0.0.1:')) throw new Error(`unexpected bridge address ${url}`);
+  return new MockSocket('worker', bridge);
+};
+
+/** The page's own client as `?sim=main` runs it, its packets kept (no socket) */
+function pageClient(): { client: WheelFfbClient; sent: string[] } {
+  const client = new WheelFfbClient();
+  const sent: string[] = [];
+  const inner = client as unknown as { send(m: object): boolean; keepConnection(): void };
+  inner.send = (m) => {
+    sent.push(JSON.stringify(m));
+    return true;
+  };
+  inner.keepConnection = () => {};
+  return { client, sent };
+}
+/** The session's client with the worker attached, as drive-session attaches it */
+function workerClient(r: Rig): WheelFfbClient {
+  const client = new WheelFfbClient();
+  client.attachWorker({ post: (c) => r.loop.transport.post(c), listen: (l) => r.loop.transport.listen(l) });
+  return client;
+}
+/** The menu frames before a session drives: the client reaches the bridge (and hands it to the worker) */
+function connect(client: WheelFfbClient, nowMs: number): void {
+  for (let i = 0; i < 3; i++) {
+    client.update({} as never, WHEEL, [], nowMs, false);
+    bridge.settle();
+  }
+}
+
 for (const [name, vehicle] of [
   ['f12026-car', 'f12026-car'],
   ['AMG GT3', 'amg-gt3'],
@@ -196,23 +331,44 @@ for (const [name, vehicle] of [
   // The lap on the page, the driver's controls kept, frame by frame
   const page = vehicleModelSpec(vehicle).createSim(track, null);
   setUp(page, true);
+  const ref = pageClient();
   const recorded: { dt: number; inputs: ControlInputs }[] = [];
   const pageLaps: (number | null)[] = [];
+  const pageForce: number[] = [];
+  let nowMs = 1000;
+  connect(ref.client, nowMs);
+  ref.sent.length = 0;
   const startLaps = page.telemetry.lapCount;
   for (let f = 0; f < 60 * 240 && page.telemetry.lapCount < startLaps + 2; f++) {
     const dt = frameDt(f);
+    nowMs += dt * 1000;
     const inputs = driver(page);
     recorded.push({ dt, inputs });
     page.step(dt, inputs);
+    ref.client.update(page.telemetry, WHEEL, padsFor(inputs), nowMs, true, vehicle);
+    pageForce.push(ref.client.force);
     if (pageLaps.length < page.telemetry.lapCount - startLaps) pageLaps.push(page.telemetry.lastLapTimeMs);
   }
 
-  // The same controls to the worker's car
-  const r = rig(vehicle, true);
+  // The same controls to the worker's car, its force feedback through its own socket to the bridge
+  bridge = new MockBridge();
+  const r = rig(vehicle, true, true, null, workerSockets);
+  const client = workerClient(r);
+  nowMs = 1000;
+  connect(client, nowMs);
+  const handedOver = bridge.current?.side === 'worker' && bridge.sockets.filter((s) => s.side === 'page').every((s) => s.readyState === 3);
+  bridge.received.length = 0;
   const workerLaps: (number | null)[] = [];
+  const workerForce: number[] = [];
   let pageRead = true;
   for (const { dt, inputs } of recorded) {
+    nowMs += dt * 1000;
+    const pads = padsFor(inputs);
+    client.beforeStep(WHEEL, pads, nowMs, true, vehicle);
     frame(r, dt, inputs);
+    client.update(r.car.telemetry, WHEEL, pads, nowMs, true, vehicle, r.host.lockstep && r.host.droveLastFrame);
+    bridge.settle();
+    workerForce.push(client.force);
     // What the page reads (and submits) is the worker's lap
     const t = r.car.telemetry;
     if (workerLaps.length < t.lapCount - startLaps) {
@@ -229,6 +385,21 @@ for (const [name, vehicle] of [
     pageLaps.length >= 1 && pageLaps.every((v) => v !== null) && JSON.stringify(workerLaps) === JSON.stringify(pageLaps) && pageRead,
     `${pageLaps.map(fmt).join(', ')} (page) / ${workerLaps.map(fmt).join(', ')} (worker), valid ${page.telemetry.lastLapValid}`
   );
+  check(`${name}: the page handed the bridge to the worker`, handedOver && client.status.connection === 'connected' && client.status.device === 'Mock wheel');
+  const workerPackets = bridge.packets();
+  const samePackets = workerPackets.length === ref.sent.length && workerPackets.every((p, i) => p === ref.sent[i]);
+  check(
+    `${name}: the bridge gets the page's force packets, every one the same`,
+    samePackets && bridge.received.every((p) => p.side === 'worker') && bridge.lost === 0,
+    samePackets ? `${workerPackets.length} packets` : `${workerPackets.length} against ${ref.sent.length}, first difference at ${workerPackets.findIndex((p, i) => p !== ref.sent[i])}`
+  );
+  check(
+    `${name}: and the page's meter shows the same force`,
+    workerForce.length === pageForce.length && workerForce.every((v, i) => v === pageForce[i]) && client.meter.suggestedGain === ref.client.meter.suggestedGain,
+    `suggested gain ${ref.client.meter.suggestedGain ?? '—'}`
+  );
+  client.dispose();
+  ref.client.dispose();
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -295,10 +466,15 @@ console.log('\n== An AI race on the wheel: the page\'s race against the worker\'
 }
 
 // ------------------------------------------------------------------------------------------------------------------
-console.log('\n== A late frame: the worker runs on');
+console.log('\n== A late frame: the worker runs on, the force with it');
 {
   const vehicle: VehicleModelId = 'f12026-car';
-  const r = rig(vehicle, true);
+  bridge = new MockBridge();
+  const r = rig(vehicle, true, true, null, workerSockets);
+  bridge.clock = r.loop.wallNowMs;
+  const client = workerClient(r);
+  let nowMs = 1000;
+  connect(client, nowMs);
   const sim = r.loop.runtime.simulatedCar!;
   // The same frames on the page: its car steps each late frame's whole time at once
   const page = vehicleModelSpec(vehicle).createSim(track, null);
@@ -307,9 +483,14 @@ console.log('\n== A late frame: the worker runs on');
   const STALL_S = 0.06;
   let pageTime = 0;
   let coasted = 0;
+  let worstGapMs = 0;
+  let worstGapOnTimeMs = 0;
+  let lastAt = 0;
+  bridge.received.length = 0;
   for (let f = 0; f < 60 * 6; f++) {
     // A 60 ms task on the page every second: that frame comes late
-    const dt = FRAME + (f % 60 === 45 ? STALL_S : 0);
+    const late = f % 60 === 45;
+    const dt = FRAME + (late ? STALL_S : 0);
     // The worker's clock meanwhile, a wake every tick (sim-worker.ts)
     const due = r.loop.wallNowMs() + dt * 1000;
     while (r.loop.wallNowMs() + SIM_TICK_S * 1000 < due - 1e-9) {
@@ -317,25 +498,172 @@ console.log('\n== A late frame: the worker runs on');
       coasted += r.loop.runtime.coast(r.loop.wallNowMs());
     }
     r.loop.advance((due - r.loop.wallNowMs()) / 1000);
+    nowMs += dt * 1000;
     const inputs = driver(r.car);
+    const pads = padsFor(inputs);
+    client.beforeStep(WHEEL, pads, nowMs, true, vehicle);
     r.car.step(dt, inputs);
     r.host.endFrame(true);
+    client.update(r.car.telemetry, WHEEL, pads, nowMs, true, vehicle, r.host.lockstep && r.host.droveLastFrame);
     page.step(dt, inputs);
     pageTime += dt;
+    for (const p of bridge.received.slice(-50)) {
+      if (p.atMs <= lastAt) continue;
+      const gap = p.atMs - lastAt;
+      if (lastAt > 0) {
+        worstGapMs = Math.max(worstGapMs, gap);
+        if (!late) worstGapOnTimeMs = Math.max(worstGapOnTimeMs, gap);
+      }
+      lastAt = p.atMs;
+    }
   }
   const simTimeS = (sim as unknown as { simTimeMs: number }).simTimeMs / 1000;
   const pageSimS = (page as unknown as { simTimeMs: number }).simTimeMs / 1000;
-  check('a 60 ms stall a second: the worker runs the car on by its own clock meanwhile', coasted > 0, `${coasted} ticks (${((coasted * SIM_TICK_S * 1000) / 6).toFixed(0)} ms a stall)`);
+  check(
+    'a 60 ms stall a second: the worker runs the car on by its own clock meanwhile',
+    coasted > 0,
+    `${coasted} ticks (${((coasted * SIM_TICK_S * 1000) / 6).toFixed(0)} ms a stall)`
+  );
+  check(
+    'and the force reaches the bridge throughout: no gap longer than a late frame is allowed',
+    worstGapMs <= FRAME * 1000 * 1.5 + 4 + SIM_TICK_S * 1000 + 1e-6 && worstGapOnTimeMs <= FRAME * 1000 + 1e-6,
+    `longest gap ${worstGapMs.toFixed(1)} ms (on the page's own socket: ${(FRAME * 1000 + STALL_S * 1000).toFixed(1)} ms)`
+  );
   check(
     "the late frame steps only what is left of its time: the car's clock is the page's",
     Math.abs(simTimeS - pageSimS) < 0.0021 && Math.abs(pageSimS - pageTime) < 0.0021,
     `${simTimeS.toFixed(3)} s against ${pageSimS.toFixed(3)} s on the page (${pageTime.toFixed(3)} s of frames)`
   );
   check('and in lockstep again once the frames are on time', r.loop.runtime.inLockstep && sim.sMeters > 0, `${(sim.vxMs * 3.6).toFixed(0)} km/h`);
-  // A pause: the worker does not run the car on
+  // A pause: the page's stop holds the force at zero and the worker still (no running on)
+  const before = bridge.received.length;
+  client.stop();
   r.host.endFrame(true);
   r.loop.advance(0.2);
-  check('a pause: the worker does not run the car on', r.loop.runtime.coast(r.loop.wallNowMs()) === 0);
+  const ran = r.loop.runtime.coast(r.loop.wallNowMs());
+  const after = bridge.packets().slice(before);
+  check(
+    'a pause: the bridge gets a zero, and the worker does not run the car on',
+    ran === 0 && after.length >= 1 && after.every((p) => JSON.parse(p).f === 0),
+    `${after.length} packet(s) after the stop`
+  );
+  client.dispose();
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+console.log('\n== The bridge connection');
+{
+  const vehicle: VehicleModelId = 'f12026-car';
+  const drive = (r: Rig, client: WheelFfbClient, frames: number, at: { nowMs: number }) => {
+    for (let f = 0; f < frames; f++) {
+      at.nowMs += 1000 / 60;
+      const inputs = { ...BASE, throttle: 0.6, analogSteer: rim(0.02), steerRim: true };
+      client.beforeStep(WHEEL, padsFor(inputs), at.nowMs, true, vehicle);
+      frame(r, 1 / 60, inputs);
+      client.update(r.car.telemetry, WHEEL, padsFor(inputs), at.nowMs, true, vehicle, r.host.lockstep && r.host.droveLastFrame);
+      bridge.settle();
+    }
+  };
+  const isPacket = (m: string) => {
+    const o = JSON.parse(m) as { t?: string };
+    return o.t === 'f' || o.t === 'tel' || o.t === 'test';
+  };
+
+  // The browser lets the page reach the bridge but not the worker: the page keeps its socket, and sends the worker's force
+  bridge = new MockBridge();
+  bridge.refuse = 'worker';
+  {
+    const r = rig(vehicle, true, true, null, workerSockets);
+    const client = workerClient(r);
+    const at = { nowMs: performance.now() };
+    connect(client, at.nowMs);
+    bridge.received.length = 0;
+    drive(r, client, 120, at);
+    const pageOpen = bridge.current?.side === 'page' && bridge.current.readyState === 1;
+    check(
+      'a worker the browser keeps off the bridge: the page keeps the socket and sends the worker\'s force',
+      pageOpen && client.status.connection === 'connected' && bridge.received.length >= 120 && bridge.received.every((p) => p.side === 'page') && bridge.packets().every(isPacket),
+      `${bridge.received.length} packets from the page, ${bridge.sockets.filter((s) => s.side === 'worker').length} worker attempt(s)`
+    );
+    client.dispose();
+  }
+
+  // A worker with no WebSocket at all: the same, at once
+  bridge = new MockBridge();
+  {
+    const r = rig(vehicle, true, true, null, null);
+    const client = workerClient(r);
+    const at = { nowMs: performance.now() };
+    connect(client, at.nowMs);
+    bridge.received.length = 0;
+    drive(r, client, 30, at);
+    check(
+      'a worker with no WebSocket: the page keeps the socket and sends the worker\'s force',
+      bridge.current?.side === 'page' && client.status.connection === 'connected' && bridge.received.length >= 30 && bridge.received.every((p) => p.side === 'page'),
+      `${bridge.received.length} packets from the page`
+    );
+    client.dispose();
+  }
+
+  // Another tab takes the bridge from the worker: "replaced", and nobody takes it back
+  bridge = new MockBridge();
+  {
+    const r = rig(vehicle, true, true, null, workerSockets);
+    const client = workerClient(r);
+    const at = { nowMs: performance.now() };
+    connect(client, at.nowMs);
+    drive(r, client, 30, at);
+    const tab = bridge.sockets.length;
+    bridge.intruder();
+    const intruder = bridge.current;
+    drive(r, client, 600, at);
+    check(
+      'another tab takes the bridge: "replaced", and neither the page nor the worker takes it back',
+      client.status.connection === 'replaced' && bridge.current === intruder && bridge.sockets.length === tab + 1 && bridge.replacedSent === 1,
+      `${bridge.sockets.length - tab - 1} new attempts in 10 s`
+    );
+    // Force feedback off and on again: the page reaches the bridge and hands it over once more
+    client.update({} as never, { ...WHEEL, ffbEnabled: false }, [], at.nowMs, false);
+    connect(client, at.nowMs);
+    check('force feedback off and on: the bridge is the worker\'s again', bridge.current?.side === 'worker' && client.status.connection === 'connected');
+    client.dispose();
+  }
+
+  // The bridge quits while the worker holds it: the page looks for it again on its usual round, and hands it over
+  bridge = new MockBridge();
+  {
+    const r = rig(vehicle, true, true, null, workerSockets);
+    const client = workerClient(r);
+    const at = { nowMs: performance.now() };
+    connect(client, at.nowMs);
+    drive(r, client, 30, at);
+    bridge.quit();
+    const n = bridge.sockets.length;
+    drive(r, client, 60, at);
+    const waited = bridge.sockets.length === n && client.status.connection === 'unreachable';
+    at.nowMs = performance.now() + 5000;
+    drive(r, client, 3, at);
+    check(
+      'the bridge quits: the page tries again after its usual 5 s, and the worker takes the socket again',
+      waited && bridge.current?.side === 'worker' && client.status.connection === 'connected',
+      `${bridge.sockets.length - n} new socket(s)`
+    );
+    // The direction test and telemetry out go by the socket that is open
+    bridge.received.length = 0;
+    client.test(false);
+    client.sendTelemetry(9996, { speed: 1 });
+    check(
+      'the direction test and telemetry out go by the worker\'s socket',
+      bridge.received.length === 2 && bridge.received.every((p) => p.side === 'worker') && JSON.parse(bridge.received[0].msg).t === 'test' && JSON.parse(bridge.received[1].msg).t === 'tel'
+    );
+    // The session ends: the worker lets go of the socket
+    client.dispose();
+    client.attachWorker(null);
+    check('the session ends: the worker lets go of the bridge', bridge.sockets.every((s) => s.readyState === 3), client.status.connection);
+  }
+
+  // The bridges' messages: only the ones the page has always sent (old relays take them as they are)
+  check('the worker sends the bridge only the messages the page always has', bridge.packets().every(isPacket));
 }
 
 if (failures.length) {
