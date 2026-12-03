@@ -4734,17 +4734,20 @@ def build_from_sources(tid, cfg, args, src):
     if cfg.get('pointToPoint'):
         p2p, xz0, w_ai, y_ai = (mod_p2p_loop if '_auto' in cfg else p2p_loop)(cfg, base, xz0, w_ai, y_ai, R, road, T_road)
         start_pt, ahead_pt = p2p['start'], p2p['ahead']
+    # `sampleSpacingM`: the samples' spacing, 5 m unless a circuit's bends are too tight for it (a kart track's 4 m
+    # hairpins: the game's track is splined through these samples, so 5 m apart they cut across the hairpins)
+    sample_ds = float(cfg.get('sampleSpacingM', bt.DS))
     xz, _ = cl.resample_closed(xz0, 1.0)
     xz = cl.smooth_closed_keep_radius(xz, 4.0)
-    xz, L = cl.resample_closed(xz, bt.DS)
+    xz, L = cl.resample_closed(xz, sample_ds)
     if cfg.get('recentre', True):
         rc_kw = {}
         if 'maxWidthRatio' in cfg:
             r = float(cfg['maxWidthRatio'])
             rc_kw = {'max_width_ratio': r, 'max_local_ratio': r}
-        xz = cl.recentre(R, road, xz, bt.DS, iters=2, max_shift=1.5, keep_radius=True, **rc_kw)
+        xz = cl.recentre(R, road, xz, sample_ds, iters=2, max_shift=1.5, keep_radius=True, **rc_kw)
     xz = bt.roll_to_start(xz, start_pt, ahead_pt)
-    xz, L = cl.resample_closed(xz, bt.DS)
+    xz, L = cl.resample_closed(xz, sample_ds)
     xz = bt.roll_to_start(xz, start_pt, ahead_pt)
     n = len(xz)
     ds = L / n

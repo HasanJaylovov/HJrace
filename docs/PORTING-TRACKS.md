@@ -206,6 +206,7 @@ These solutions came out of porting Qiddiya Speed Park, a circuit with sharp ele
 - **Start grid misaligned with painted grid boxes:** Supply `gridBoxes` with the model-space corner coordinates of each painted box so cars spawn directly inside the paint (`scripts/tracks/painted_grid.py`).
 - **Night races and glowing materials:** Set `"defaultTimeOfDay": "night"` to default sessions to night, configure `nightLighting` to place floodlight masts and tunnel lights (see options at the top of `scripts/tracks/night_lighting.py`), and add `nightEmissive` glTF extras specifying `day` and `night` emissive intensities on materials that should illuminate after dark.
 - **Custom corner names:** Use `turns_override` to label turns by lap distance in metres, e.g., `[[740, "The Blade"]]`.
+- **A kart track's hairpins come out cut across:** The centreline is sampled every `5 m`, and the game's track is splined through those samples, so a hairpin of 4-5 m radius loses its apex and the lap comes out short. Set `"sampleSpacingM"` lower (the SpeedVegas kart track uses `1.5`), with `minWidthM`, `laneMinWidthM` and `minHalfWidthM` brought down to the lanes' real width.
 - **Testing a hosted circuit privately:** Set `"unlisted": true` to hide the circuit from in-game menus while keeping it accessible via `?track=<id>`.
 
 ## Listing the circuit in a local clone
