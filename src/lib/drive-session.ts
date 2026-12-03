@@ -50,7 +50,8 @@ import { isModContentId } from "@/lib/mods/mod-manifest";
 import { carSkinFor, subscribeCarSkins } from "@/lib/cars/car-skins";
 import { trackGeometryKey } from "@/lib/sim/ghost-align";
 import type { GuardBody } from "@/lib/sim/contact-guard";
-import { evaluatePeerContact, LocalContactSafety } from "@/lib/sim/mp-contact";
+import { LocalContactSafety } from "@/lib/sim/mp-contact";
+import { touchOtherPlayers } from "@/lib/sim/online-contacts";
 import type { GroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { DEFAULT_SURFACE_TABLE } from "@/lib/sim/track-surfaces";
 import { carPhysics } from "@/lib/cars/f1-mod-physics";
@@ -106,7 +107,7 @@ import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
-import { AiOpponentField, aiDriversFor, resolvePlayerVsRemoteCar, type AiDriverDef } from "@/lib/sim/ai-opponents";
+import { AiOpponentField, aiDriversFor, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
 import { rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import { raceSetupFor } from "@/lib/sim/session-race-setup";
@@ -5268,7 +5269,6 @@ export class DriveSession {
     const guardSelf: GuardBody = { x: 0, z: 0, vx: 0, vz: 0 };
     /** Online race control: when this car last reported a contact with each other car (host clock, ms) */
     const contactReportedAt = new Map<string, number>();
-    const guardOther: GuardBody = { x: 0, z: 0, vx: 0, vz: 0 };
     const localContactSafety = new LocalContactSafety();
     localContactSafety.armSpawnProtection(performance.now());
     const pitProbeHit: GroundHit = {
@@ -7652,73 +7652,39 @@ export class DriveSession {
       guardSelf.vx = liveVel.x;
       guardSelf.vz = liveVel.z;
       guardSelf.brake = physics.telemetry.brake;
-      for (const p of samePeers) {
-        if (p.isAiPeer) continue;
-        const peerInPitlane = isInPitlaneAt(p.position.x, p.position.z, p.position.y);
-        let raceSnap: Parameters<typeof evaluatePeerContact>[0]["race"] = null;
-        if (mpRace && mpFrame) {
-          const sameRace = p.race?.id === mpRace.start.id;
-          const finished =
-            mpFrame.phase === "racing" &&
-            sameRace &&
-            (mpRace.lapClock.finishTimeS !== null || p.race?.fin !== null);
-          const collisionsActiveWithPeer = sameRace && mpRace.collisionsActiveWith(mpFrame, p.peerId);
-          let guardBlocked = false;
-          let guardRammed = false;
-          if (guard && collisionsActiveWithPeer && !finished) {
-            guardOther.x = p.position.x;
-            guardOther.z = p.position.z;
-            guardOther.vx = p.linearVelocity.x;
-            guardOther.vz = p.linearVelocity.z;
-            guardOther.brake = p.brake;
-            guardBlocked = guard.blocks(p.peerId, guardSelf, guardOther, p.hazard === true);
-            guardRammed = guard.rammed(p.peerId);
-          }
-          raceSnap = {
-            sameRace,
-            phase: mpFrame.phase,
-            collisionsActiveWithPeer,
-            finished,
-            guardBlocked,
-            guardRammed,
-          };
-        }
-        const verdict = evaluatePeerContact({
+      touchOtherPlayers(
+        physics,
+        samePeers,
+        {
+          dtS: dtSeconds,
+          driving,
           collisionMode: activeCollisionMode,
           localSafetyGhost: localSafety.ghost,
-          peer: {
-            isAiPeer: p.isAiPeer,
-            contactReady: p.contactReady,
-            stale: p.stale,
-            desync: p.desync,
-            hazard: p.hazard,
-            ghost: p.ghost,
-            inPitlane: peerInPitlane,
-          },
-          race: raceSnap,
-        });
-        p.passThrough = verdict.passThrough;
-        if (driving && verdict.solid) {
-          const hit = resolvePlayerVsRemoteCar(physics, p, dtSeconds);
-          if (hit && mpRace?.damage && mpFrame?.phase === "racing") {
-            const closingMs = Math.hypot(carVelocityWorld.x - p.linearVelocity.x, carVelocityWorld.z - p.linearVelocity.z);
+          race: mpRace,
+          frame: mpFrame,
+          guard,
+          guardSelf,
+          inPitlane: isInPitlaneAt,
+        },
+        carVelocityWorld,
+        (p, closingMs) => {
+          if (mpRace?.damage && mpFrame?.phase === "racing") {
             if (closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
           }
           // Online race control judges contact from both cars' own states: once per contact, to whoever runs it (the
           // race server of an open race, a private room's host with its race control on)
-          if (hit && mpRace && mpFrame?.phase === "racing" && p.race?.id === mpRace.start.id && (multiplayerSync.inScheduledRace || mpRace.start.rules?.stewards)) {
+          if (mpRace && mpFrame?.phase === "racing" && p.race?.id === mpRace.start.id && (multiplayerSync.inScheduledRace || mpRace.start.rules?.stewards)) {
             const t = multiplayerSync.hostNowMs();
             if (t - (contactReportedAt.get(p.peerId) ?? -Infinity) > CONTACT_REPORT_GAP_MS) {
               contactReportedAt.set(p.peerId, t);
               reportMoments.push({ raceId: mpRace.start.id, code: p.driverCode, replayS: replayClockS, raceS: mpFrame.raceTimeS });
               if (reportMoments.length > 40) reportMoments.splice(0, reportMoments.length - 40);
-              const closingMs = Math.hypot(carVelocityWorld.x - p.linearVelocity.x, carVelocityWorld.z - p.linearVelocity.z);
               if (mpRace.stewardHost) mpRace.stewardContact(multiplayerSync.localPeerId, p.peerId, t, closingMs, t);
               else multiplayerSync.sendContact({ type: "contact", id: mpRace.start.id, other: p.peerId, t, closing: Math.round(closingMs * 100) / 100 });
             }
           }
         }
-      }
+      );
       if (mpRace && mpFrame) {
         // Multiplayer car damage from walls and car contact when enabled by the room rules
         if (mpRace.damage && driving && mpFrame.phase === "racing") damageFeed.update(mpRace.damage, physics);
