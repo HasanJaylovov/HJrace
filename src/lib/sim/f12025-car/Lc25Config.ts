@@ -46,7 +46,10 @@ import {
 
 /** Minimum dry mass incl. 82 kg driver, excl. fuel (kg) [fia25 Art. 4.1] */
 const MASS_KG = 800;
-/** Static front axle mass share (within 44.6%–46.1% FIA 2025 Art. 4.2 band) */
+/**
+ * Front share of the sprung weight (where the CG sits); with the hubs the front axle carries 45.6 % of the car, inside the
+ * 44.6%–46.1% FIA 2025 Art. 4.2 band
+ */
 const FRONT_WEIGHT_FRACTION = 0.454;
 /** Wheelbase measured directly from `lc25.glb` (front axle +1.5045, rear -2.0639 m; FIA max 3.600 m) [model] */
 const WHEELBASE_M = 3.5684;

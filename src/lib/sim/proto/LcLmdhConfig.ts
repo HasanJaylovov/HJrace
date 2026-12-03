@@ -22,8 +22,8 @@
  * (Art. 9.3).
  *
  * Trimmed to the class's low-drag endurance balance of performance [bop]: 1055 kg dry (1135 kg with the driver), 46.5 %
- * on the front axle [963], an 8300 rpm limiter, the long 3.00 gear set, the motor's deployment and regeneration on their own
- * dials, unblanketed slicks and cold carbon brakes out of the garage.
+ * of the sprung weight on the front axle [963], an 8300 rpm limiter, the long 3.00 gear set, the motor's deployment and
+ * regeneration on their own dials, unblanketed slicks and cold carbon brakes out of the garage.
  */
 import type { LutPoints } from '../lut';
 import type {
@@ -283,7 +283,10 @@ const DRY_MASS = 1055;
 const MASS = DRY_MASS + 80;
 /** [spec Art. 3.1.5] */
 const WHEELBASE = 3.148;
-/** Share of the weight on the front axle: homologated per car (Art. 4.2) [bop] */
+/**
+ * Front share of the sprung weight (where the CG sits) [963]; with the hubs the front axle carries 46.7 % of the car. The
+ * split is homologated per car (Art. 4.2)
+ */
 const FRONT_WEIGHT = 0.465;
 const CG_HEIGHT = 0.275;
 /** The floor's height at the axles at rest (m) [est] */
