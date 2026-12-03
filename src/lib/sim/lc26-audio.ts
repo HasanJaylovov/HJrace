@@ -6,11 +6,22 @@
  * pitch-matched playback rates reproduces continuous layer blending and pitch tracking.
  * Throttle → on-load blend uses `manifest.throttleCurve`.
  *
+ * A bank with a `granular` section (an engine recorded as rev sweeps with their cycle positions) plays the player's
+ * engine from the sweeps on the audio thread instead (`granular-engine.ts`), its loops left to the other cars and to
+ * browsers without an AudioWorklet.
+ *
  * `load()` resolves false when the manifest is absent so the caller can fall back to its
  * built-in procedural/sample layers.
  */
 
 import { withBasePath } from '@/lib/base-path';
+import {
+  DEFAULT_GRANULAR_OPTIONS,
+  GranularEngineNode,
+  granularSupported,
+  type GranularTrack,
+  type GranularWeights,
+} from './granular-engine';
 
 export const LC26_AUDIO_DIR = '/lc26/audio/';
 
@@ -131,10 +142,35 @@ export interface ShiftBlipSpec {
   endS: number;
 }
 
+/** One recorded rev sweep of a `granular` engine */
+export interface GranularTrackEntry {
+  file: string;
+  layer: 'on' | 'off';
+  /** The microphone it was recorded at (a key of `GranularSpec.mix`) */
+  source: string;
+  /** Its length in samples at the bank's `sampleRate`, which `grains` are counted in */
+  samples: number;
+  /** Where each engine cycle (two crank turns) starts, in samples: one more entry than there are cycles */
+  grains: number[];
+}
+
+/** An engine played from its recorded sweeps, cycle by cycle (`granular-engine.ts`) */
+export interface GranularSpec {
+  tracks: GranularTrackEntry[];
+  /** Each microphone's level per view */
+  mix: Record<Lc26View, Record<string, number>>;
+  /** How far (fraction of the revs) the next recorded cycle may be from them and still be played on into */
+  trigger?: number;
+  /** How near (fraction) a cycle crossed into must have been recorded to the revs */
+  window?: number;
+}
+
 export interface Lc26AudioManifest {
   sampleRate: number;
   loopSeconds: number;
   engine: { ext: EngineEntry[]; int: EngineEntry[] };
+  /** The engine as recorded sweeps: the player's car plays these where it can, the loops elsewhere */
+  granular?: GranularSpec;
   turbo: TurboEntry[];
   transmission: TransmissionEntry[];
   /**
@@ -625,6 +661,8 @@ export class Lc26SoundBank {
   /** Time since a `throttleCut` up-shift (s): the throttle is shut on every frame within `shift.cutS` of it */
   private cutT = Infinity;
   private mguVoice: LoopVoice | null = null;
+  /** The engine played from its recorded sweeps (a `granular` bank, where the browser can), in place of its loops */
+  private granular: GranularEngineNode | null = null;
   private readonly toneNodes: AudioNode[] = [];
 
   private smoothThrottle = 0;
@@ -822,7 +860,6 @@ export class Lc26SoundBank {
           if (e.gain !== undefined) this.oneshotLevels.set(b, { gain: e.gain, rate: e.rate ?? 1 });
         },
       })),
-      ...engineJobs(initialView === 'ext' ? 'int' : 'ext'),
     ];
 
     const fetchDecode = async (job: Job): Promise<boolean> => {
@@ -852,14 +889,55 @@ export class Lc26SoundBank {
       return failed;
     };
 
+    // A granular engine needs none of the loops; if it cannot start (no AudioWorklet, a sweep missing) the loops play
+    if (manifest.granular?.tracks.length && granularSupported(ctx) && (await this.loadGranular(manifest.granular))) {
+      if (this.disposed) {
+        this.granular?.dispose();
+        this.granular = null;
+        return false;
+      }
+      this.ready = true;
+      void runPool(rest, 4);
+      return true;
+    }
     // Engine loops of the initial view must all decode before taking over from the fallback engine;
     // turbo, transmission, one-shots and the other view follow in the background.
     if ((await runPool(engineJobs(initialView), 6)) > 0) return false;
     // Disposed while decoding: stay down rather than start playing (and fetching) into a dead graph
     if (this.disposed) return false;
     this.ready = true;
-    void runPool(rest, 4);
+    void runPool([...rest, ...engineJobs(initialView === 'ext' ? 'int' : 'ext')], 4);
     return true;
+  }
+
+  /** Decodes the sweeps and starts the engine on the audio thread; false (nothing started) if any of it fails */
+  private async loadGranular(spec: GranularSpec): Promise<boolean> {
+    const ctx = this.ctx;
+    try {
+      const tracks = await Promise.all(
+        spec.tracks.map(async (t): Promise<GranularTrack> => {
+          const res = await fetchBankFile(withBasePath(this.assetDir + t.file));
+          if (!res.ok) throw new Error(`${t.file}: ${res.status}`);
+          const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+          // Decoded at the context's rate: the cycle positions scale with it
+          const scale = buffer.length / Math.max(1, t.samples);
+          return {
+            pcm: buffer.getChannelData(0),
+            grains: Float64Array.from(t.grains, (g) => g * scale),
+            layer: t.layer,
+            ext: spec.mix.ext?.[t.source] ?? 0,
+            int: spec.mix.int?.[t.source] ?? 0,
+          };
+        })
+      );
+      if (this.disposed) return false;
+      const options = { trigger: spec.trigger ?? DEFAULT_GRANULAR_OPTIONS.trigger, window: spec.window ?? DEFAULT_GRANULAR_OPTIONS.window };
+      this.granular = await GranularEngineNode.create(ctx, tracks, options, this.viewBus.ext, this.viewBus.int);
+      return true;
+    } catch (e) {
+      console.warn('[audio] granular engine unavailable, playing the loops', e);
+      return false;
+    }
   }
 
   /** The bank brings its own tyre skid (CarAudio then mutes its synthesised squeal) */
@@ -1079,6 +1157,7 @@ export class Lc26SoundBank {
     // A `throttleCut` bank's loops follow their gains within a mix block, as the source's FMOD event does (it ramps a
     // volume change over its ~11 ms block): a recording the revs bring in is there at once, not faded in over 30 ms
     const engineTau = direct ? 0.006 : this.upshiftTimer > 0 || this.downshiftTimer > 0 ? 0.012 : tau;
+    const weights: GranularWeights = { onExt: 0, offExt: 0, onInt: 0, offInt: 0 };
     for (const view of ['ext', 'int'] as Lc26View[]) {
       const onness = lerpTable(m.throttleCurve[view], effThrottle);
       const tg = m.throttleGain?.[view];
@@ -1086,10 +1165,16 @@ export class Lc26SoundBank {
       const wOff = (tg ? lerpTable(tg.off, effThrottle) : Math.cos(onness * Math.PI * 0.5)) * shiftOffScale * engineAlive;
       const viewLevel = view === 'int' ? this.viewMix : 1 - this.viewMix;
       const active = viewLevel > 0.002 && engineAlive > 0;
+      if (this.granular) {
+        weights[view === 'ext' ? 'onExt' : 'onInt'] = active ? wOn : 0;
+        weights[view === 'ext' ? 'offExt' : 'offInt'] = active ? wOff : 0;
+        continue;
+      }
       // (Loops with their own throttle gains, `EngineEntry.throttle`, read them at the throttle the layers' are read at)
       this.engine[view].on.update(rpm, active ? wOn : 0, true, now, dt, engineTau, pitchTau, 1, effThrottle);
       this.engine[view].off.update(rpm, active ? wOff : 0, true, now, dt, engineTau, pitchTau, 1, effThrottle);
     }
+    this.granular?.set(rpm, weights, now, pitchTau, engineTau);
 
     // Turbo (`boost` = gauge bar; pitched subtly with boost so spool rises naturally)
     const onnessExt = lerpTable(m.throttleCurve.ext, effThrottle);
@@ -1273,6 +1358,8 @@ export class Lc26SoundBank {
     this.rollingVoice?.stop();
     this.bodyworkVoice?.stop();
     this.mguVoice?.stop();
+    this.granular?.dispose();
+    this.granular = null;
     for (const n of this.toneNodes) n.disconnect();
     this.engineFilter.disconnect();
     this.engineShelf.disconnect();
@@ -1343,6 +1430,7 @@ export function prefetchSoundBank(assetDir: string): void {
         ...(m.tractionControl ? [m.tractionControl.file] : []),
         ...[m.wind, m.tyreRolling, m.bodywork].filter((e): e is RawLoopEntry => !!e).map((e) => e.file),
         ...(m.mgu?.file ? [m.mgu.file] : []),
+        ...(m.granular?.tracks ?? []).map((t) => t.file),
       ]);
       for (const f of files) {
         const url = withBasePath(assetDir + f);
