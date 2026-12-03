@@ -774,6 +774,12 @@ export interface PitTelemetry {
   speedingCount: number;
   /** Metres to the player's box along the lane (from the lane entry onwards), else null */
   toBoxM: number | null;
+  /**
+   * Boxing on the way in ("approach"): metres along the lap to where the pit lane leaves the road (0 once there or past
+   * it) and the side a car turns off to. Absent or null otherwise
+   */
+  entryM?: number | null;
+  entrySide?: "left" | "right" | null;
   /** Sideways error to the box (m, + right), in the lane only */
   boxSideM: number | null;
   boxIndex: number;

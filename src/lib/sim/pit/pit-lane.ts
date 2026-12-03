@@ -93,6 +93,8 @@ const EXIT_ROAD_KEEP_M = 3;
 /** A lane rejoins the road where it is no more than this past its edge, up to this far past where it first met it (m) */
 const EXIT_MERGE_PAST_M = 0.5;
 const EXIT_ALONG_MAX_M = 120;
+/** The stretch of lane past where it leaves the road that says which side a car turns off to (m) */
+const ENTRY_SIDE_M = 60;
 /** The speed-limit zone starts this far into the lane and ends this far before its end (m), without data of its own */
 const LIMIT_INSET_M = 15;
 /** Default pit lane speed limit (km/h) */
@@ -270,6 +272,8 @@ export class PitLaneModel {
   readonly rejoinTrackS: number;
   /** +1 when the lane lies right of the track (its garages further right), -1 left */
   readonly side: 1 | -1;
+  /** The side of the road a car turns off to come in: +1 right, -1 left (where the lane's first stretch leaves it) */
+  readonly entrySide: 1 | -1;
   /** Real pit boxes from the data (else laid out here) */
   readonly realBoxes: boolean;
   private readonly trackLen: number;
@@ -287,6 +291,7 @@ export class PitLaneModel {
     limitKmh: number;
     boxes: PitBox[];
     side: 1 | -1;
+    entrySide: 1 | -1;
     realBoxes: boolean;
     trackLen: number;
   }) {
@@ -304,6 +309,7 @@ export class PitLaneModel {
     this.limitKmh = args.limitKmh;
     this.boxes = args.boxes;
     this.side = args.side;
+    this.entrySide = args.entrySide;
     this.realBoxes = args.realBoxes;
     this.trackLen = args.trackLen;
     const maxBox = args.boxes.reduce((m, b) => Math.max(m, Math.abs(b.offsetM)), 0);
@@ -455,6 +461,11 @@ export class PitLaneModel {
     let sideSum = 0;
     for (let i = iLeave; i <= iRejoin; i++) sideSum += Math.sign(lat[i]);
     const side: 1 | -1 = sideSum >= 0 ? 1 : -1;
+    // The side a car turns off to: where the lane's first stretch past the leave point lies, the points further off the
+    // road counting more (a lane that crosses under the lap to garages on the other side still leaves on its own side)
+    let entrySum = 0;
+    for (let i = iLeave; i <= iRejoin && cum[i] - leaveM <= ENTRY_SIDE_M; i++) entrySum += Math.sign(lat[i]) * Math.max(0, past[i]);
+    const entrySide: 1 | -1 = entrySum > 0 ? 1 : entrySum < 0 ? -1 : side;
     let limitStartM =
       data.v === 2 && Number.isFinite(data.limitStartM) ? Math.max(leaveM, data.limitStartM!) : leaveM + LIMIT_INSET_M;
     let limitEndM =
@@ -506,6 +517,7 @@ export class PitLaneModel {
       limitKmh,
       boxes,
       side,
+      entrySide,
       realBoxes: realBoxes && boxes.length >= 4,
       trackLen: L,
     });
@@ -575,6 +587,14 @@ export class PitLaneModel {
   besideLap(s: number, marginM = 60): boolean {
     const span = wrapPos(this.rejoinTrackS - this.leaveTrackS, this.trackLen);
     return wrapPos(s - this.leaveTrackS + marginM, this.trackLen) <= span + 2 * marginM;
+  }
+
+  /**
+   * Metres along the lap from `s` to where the lane leaves the road: positive before it, negative past it (within half
+   * a lap either way)
+   */
+  toEntryM(s: number): number {
+    return wrapHalf(this.leaveTrackS - s, this.trackLen);
   }
 
   /** Whether lap position `s` is where a car turns into the lane (from 60 m before the leave point to 150 m after it) */

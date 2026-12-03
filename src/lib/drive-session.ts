@@ -94,6 +94,7 @@ import { revRangeFor, SHIFT_BEEP_BELOW_LIMITER_RPM } from "@/lib/sim/rev-range";
 import { WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
 import { VirtualMirror } from "@/lib/render/virtual-mirror";
+import { virtualMirrorWanted } from "@/lib/render/virtual-mirror-auto";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
 import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
@@ -188,7 +189,7 @@ import {
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { playerTyreFit } from "@/lib/sim/player-tyre-call";
-import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode, WEBGL_CHASE_OUTSIDE_MIRRORS } from "@/lib/render/camera-modes";
+import { CAMERA_MODES, chaseOutsideMirrors, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
@@ -2284,7 +2285,7 @@ export class DriveSession {
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
     const gradeLut = createGradeLut();
     // The perf harness switches Ultra's extras on and off in one session through this
-    if (profiling) Object.assign(window, { __lcPostFx: postFx, __lcGradeLut: gradeLut });
+    if (profiling) Object.assign(window, { __lcPostFx: postFx, __lcGradeLut: gradeLut, __lcEnv: env });
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
@@ -3322,6 +3323,9 @@ export class DriveSession {
         void nameplateBadges.syncNames(others.map((p) => p.name));
         // Their cars' models before the grid, not on it (each fetched once)
         visualFx.preloadOpponents(others);
+        // An online race's field from its grid on: their rigs built ahead, the see-through ones too, which its launch
+        // turns every car into (visual-fx.ts prewarmField)
+        if (multiplayerSync.lobby?.race || raceNow().kind === "mp") visualFx.prewarmField(others, true);
       }
     };
     const nameplateBadgeTimer = window.setInterval(syncNameplateBadges, 1000);
@@ -9186,6 +9190,7 @@ export class DriveSession {
           has3dWiper: playerExtFx?.has3dWipers ?? false,
         });
         env.update(physics.worldPosition, camera);
+        postFx.setSunGlare(env.sunGlare);
         offscreenPosesFresh = false;
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
@@ -9211,18 +9216,18 @@ export class DriveSession {
         startupMonitor?.end("probe");
         // The wet road reflects what the probe filmed round the car (none on Low: the sky's environment map)
         setWetRoadProbe(reflectionProbe.texture, reflectionProbe.position, scene.environmentIntensity);
-        // Virtual mirror: on its own in the views whose wing mirrors are off screen (or that have none), and in the
-        // chase view too when the player asked for it always. Auto shows it only with other cars about: an AI race, an
-        // online race, or other players in the room (practice, the hotlap and qualifying are driven alone)
+        // Virtual mirror: on its own in the views whose wing mirrors are off screen (or that have none), in the chase
+        // views during a race, and in any of them when the player asked for it always (virtual-mirror-auto.ts)
         const vmSetting = settingsNow.hud.virtualMirror;
         // The car's own mirrors are live in the views that can have them in shot. A ported car's outside mirrors render
-        // from the chase and T-cam views too (not the menus' or the pre-race show's), while their glass is on screen (any
+        // from the T-cam too, and from the chase views on High and Ultra (camera-modes.ts chaseOutsideMirrors; not the
+        // menus' or the pre-race show's), while their glass is on screen (any
         // of three screens, or the headset's view: not judged there). A cockpit whose mirrors are out of frame (F1 2007's
         // Ferrari, at 70 degrees) or only at its edge keeps the HUD mirror: it gives way to glass whose centre is in the
         // frame, that held a second so a glance to the frame's edge doesn't flash it
         const outsideMirrorsLive =
           view.outsideMirrorsInShot &&
-          (prepared || WEBGL_CHASE_OUTSIDE_MIRRORS || !isChaseCameraMode(mode)) &&
+          (chaseOutsideMirrors(settingsNow.graphics.quality) || !isChaseCameraMode(mode)) &&
           !inMenu &&
           !preRaceShow.playing;
         const carMirrorsInShot = wingMirrors?.outside
@@ -9236,18 +9241,18 @@ export class DriveSession {
           carMirrorsHeldAtMs = nowMs;
         }
         const wingMirrorsActive = Boolean(wingMirrors?.found && wingMirrors.coversSides && (!wingMirrors.outside || carMirrorsHeld));
-        const vmView =
-          view.virtualMirror === "always" ||
-          (view.virtualMirror === "noSideMirrors" && !wingMirrorsActive) ||
-          (view.virtualMirror === "onRequest" && vmSetting === "always");
-        const othersAbout = raceNow().kind !== "practice" || peersOnTrack > 0;
         const vmOn =
           driving &&
           !inVr &&
           !podium.playing &&
           container.clientWidth >= 640 &&
-          vmView &&
-          (vmSetting === "always" || (vmSetting === "auto" && othersAbout));
+          virtualMirrorWanted({
+            view: view.virtualMirror,
+            setting: vmSetting,
+            carMirrorsCoverSides: wingMirrorsActive,
+            racing: raceNow().kind !== "practice",
+            peersOnTrack,
+          });
         // The mirrors render every second drawn frame (30 times a second at 60 fps), and every drawn frame once the game
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)

@@ -1278,6 +1278,9 @@
     "boxIn": "Box {box} in {metres} m",
     "boxPassed": "Box {box} passed",
     "approach": "Pit entry · limit {limit} km/h",
+    "approachIn": "Pit entry on the {side, select, left {left} other {right}} · {distance}",
+    "approachSide": "Pit entry on the {side, select, left {left} other {right}}",
+    "approachLimit": "Limit {limit} {unit}",
     "limiterKey": "Limiter: {key}",
     "stopsPill": "Pit {made}/{required}",
     "stopRequired": "{remaining, plural, one {Box · # stop required} other {Box · # stops required}}"

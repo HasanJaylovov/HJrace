@@ -1000,6 +1000,7 @@ export const lapSummary = toggle({ id: "lapSummary", get label() { return rt("la
 export const mirror = choice("segmented", {
   id: "virtualMirror",
   get label() { return rt("virtualMirror.label"); },
+  hint: () => rt("virtualMirror.hint"),
   options: () => [
     { id: "auto", label: rt("virtualMirror.options.auto") },
     { id: "always", label: rt("virtualMirror.options.always") },

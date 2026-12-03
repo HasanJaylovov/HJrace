@@ -81,6 +81,7 @@ import { LIGHTNING } from "../lightning-schedule";
 import { MIP_BIAS_TAA, mipBias } from "./mip-bias";
 import { GT7_SDR_CORRECTION_FACTOR, GT7_SDR_DEFAULTS, gt7ShaderConstants } from "../gt7-curve";
 import { gt7ToneMapping } from "./gt7-tone-mapping-node";
+import { sunGlareBloomThreshold } from "../sun-glare";
 
 /*
  * The post-processing chain on WebGPU: the WebGL chain (golden-hour-environment.ts createPostFx) rebuilt as one three
@@ -144,6 +145,8 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
  * High). Capped at 12 they come to High's, the blown share at or under it. The small lights keep their glow: the rear
  * rain light (~2) and the lit ground under the lamps (5-6) are under the cap, and the brightest points at night (the
  * crowd's camera flashes, ~38) glowed within a level of uncapped round the grandstand lamps.
+ *
+ * `threshold` rises facing a low sun (setSunGlare, sun-glare.ts).
  */
 const BLOOM = { strength: 0.13, radius: 0, threshold: 1.1, smoothWidth: 0.1, inputCap: 12 } as const;
 
@@ -2080,6 +2083,10 @@ export function createWebGPUPostFx(
       contrast.value = look.contrast + (look.contrastNight - look.contrast) * k;
       nightShareNow = k;
       syncUltraTone();
+    },
+
+    setSunGlare(glare: number): void {
+      bloomValues.threshold.value = sunGlareBloomThreshold(BLOOM.threshold, glare);
     },
 
     dispose(): void {

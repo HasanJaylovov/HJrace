@@ -452,6 +452,16 @@ export class SimVisualFxManager {
   private prewarms = new Map<string, Promise<boolean>>();
   /** What each parked rig was built from (renewPrewarmed builds it again) */
   private readonly prewarmBuilds = new WeakMap<SimCarRig, PrewarmBuild>();
+  /**
+   * The rigs the field about to race needs and has not got (`prewarmField`), built one every few frames in update():
+   * ghosts first, then the solid cars of players not on the road yet
+   */
+  private readonly fieldQueue: PrewarmBuild[] = [];
+  private fieldBuiltFrame = -Infinity;
+  /** The field's ghosts built and waiting for their look (ghostify) and then their one unseen draw (`warmGhost`) */
+  private readonly fieldGhosts: { rig: SimCarRig; builtFrame: number; madeFrame: number }[] = [];
+  /** The ghost drawn unseen this frame where the player's car is (its programs made), parked again next frame */
+  private warmingGhost: { rig: SimCarRig; mats: THREE.Material[] } | null = null;
 
   /** `gpu`: on a WebGPU session, the kit's node materials for the puffs and the spray (effects-gpu.ts) */
   constructor(gpu?: EffectsGpu) {
@@ -603,6 +613,9 @@ export class SimVisualFxManager {
 
   /** Frees the shared pools' GPU buffers on teardown */
   public disposeFxPool(): void {
+    this.fieldQueue.length = 0;
+    this.fieldGhosts.length = 0;
+    this.warmingGhost = null;
     this.debrisPool.dispose();
     this.fxPool.dispose();
     this.carPool.dispose();
@@ -702,6 +715,7 @@ export class SimVisualFxManager {
       for (const w of wheels) this.playerPos.add(w.worldPos);
       this.playerPos.multiplyScalar(0.25);
     }
+    this.stepFieldPrewarm();
     this.updateOpponentCars(dt, peers);
     this.emitFieldDebris(dt, peers);
     this.spray.step(dt);
@@ -1250,6 +1264,10 @@ export class SimVisualFxManager {
       this.rigHeadlights.set(rig, hl);
     }
     if (pooled) {
+      if (this.warmingGhost?.rig === pooled) {
+        for (const m of this.warmingGhost.mats) m.opacity = GHOST_OPACITY;
+        this.warmingGhost = null;
+      }
       pooled.root.visible = true;
       pooled.root.userData.lcParked = false;
       if (!ghost) pooled.setLivery(livery);
@@ -1342,6 +1360,96 @@ export class SimVisualFxManager {
     }
   }
 
+  /**
+   * The rigs a race's field will need, built ahead while the grid forms (playtest 4 Dec 2026, #11): a solid rig for every
+   * car of each model, and with `ghosts` a ghost for every one too. An online race's launch (and a stale or lagging car)
+   * turns cars see-through, which swapped each to a ghost rig built on the spot: about ten at once at lights out, each
+   * a model's clone and ~60 materials cloned, then patched and compiled in the race's first second (frames of 0.3-0.8 s,
+   * then up to 2.5 s as the cars turned solid again). What the cars on the road, the pool and the queue already have is
+   * not built again, so this can be asked every second. The rigs are built one every few frames in update(), parked
+   * out of sight; a ghost takes its look a few frames later and, once the session's sweep has patched its materials, is
+   * drawn once unseen (`stepFieldPrewarm`), so its programs are made before the lights.
+   */
+  public prewarmField(cars: readonly { vehicle?: VehicleModelId; code: string }[], ghosts: boolean): void {
+    const want = new Map<string, { vehicle: VehicleModelId | undefined; solid: PrewarmBuild[]; ghosts: number }>();
+    for (const car of cars) {
+      const kind = rigKind(car.vehicle);
+      let w = want.get(kind);
+      if (!w) want.set(kind, (w = { vehicle: car.vehicle, solid: [], ghosts: 0 }));
+      w.solid.push({ vehicle: car.vehicle, livery: this.mapDriverToLivery(car.code), skin: opponentSkin(car.vehicle, car.code), ghost: false });
+      if (ghosts) w.ghosts++;
+    }
+    for (const [kind, w] of want) {
+      // What the model has: a car on the road has its solid look, and its ghost once it has had one; the pool; the queue
+      let solid = this.pool.get(poolKey(w.vehicle, false))?.length ?? 0;
+      let ghost = this.pool.get(poolKey(w.vehicle, true))?.length ?? 0;
+      for (const e of this.opponentCars.values()) {
+        if (rigKind(e.vehicle) !== kind) continue;
+        if (!e.ghost || e.spare) solid++;
+        if (e.ghost || e.spare) ghost++;
+      }
+      for (const b of this.fieldQueue) if (rigKind(b.vehicle) === kind) b.ghost ? ghost++ : solid++;
+      const ghostBuilds: PrewarmBuild[] = [];
+      for (let i = ghost; i < w.ghosts; i++) ghostBuilds.push({ vehicle: w.vehicle, livery: LIVERIES[0], skin: null, ghost: true });
+      // Ghosts ahead of the solid cars: the lights need them first
+      const firstSolid = this.fieldQueue.findIndex((b) => !b.ghost);
+      this.fieldQueue.splice(firstSolid < 0 ? this.fieldQueue.length : firstSolid, 0, ...ghostBuilds);
+      for (let i = solid; i < w.solid.length; i++) this.fieldQueue.push(w.solid[i]);
+    }
+  }
+
+  /** The field's rigs still to build or warm (prewarmField); 0 once they are ready */
+  public fieldBuildsPending(): number {
+    return this.fieldQueue.length + this.fieldGhosts.length + (this.warmingGhost ? 1 : 0);
+  }
+
+  /** One step of the field's prewarm a frame (prewarmField): an unseen ghost parked, a ghost's look, a draw or a build */
+  private stepFieldPrewarm(): void {
+    const warm = this.warmingGhost;
+    if (warm) {
+      // Drawn once: back where the pool keeps it
+      this.warmingGhost = null;
+      for (const m of warm.mats) m.opacity = GHOST_OPACITY;
+      parkRig(warm.rig);
+    }
+    const inPool = (rig: SimCarRig) => this.pool.get(poolKey(this.prewarmBuilds.get(rig)?.vehicle, true))?.includes(rig) === true;
+    for (let i = 0; i < this.fieldGhosts.length; i++) {
+      const g = this.fieldGhosts[i];
+      // Handed out meanwhile (its car turned ghost first): the car's own updates make its look
+      if (!inPool(g.rig)) {
+        this.fieldGhosts.splice(i--, 1);
+        continue;
+      }
+      if (g.madeFrame < 0 && this.frameNo - g.builtFrame >= FIELD_LOOK_AFTER_FRAMES) {
+        // Its model has attached (the template is cached): see-through now
+        ghostify(g.rig.root);
+        g.madeFrame = this.frameNo;
+        return;
+      }
+      if (g.madeFrame >= 0 && this.frameNo - g.madeFrame >= FIELD_DRAW_AFTER_FRAMES && this.playerPosValid && !warm) {
+        // Drawn once where the player's car is, fully see-through: the frame builds its programs (and uploads what it
+        // brings), so the lights find them made. Its look again (a late part) first
+        this.fieldGhosts.splice(i, 1);
+        ghostify(g.rig.root);
+        const mats = ghostMaterials(g.rig.root);
+        for (const m of mats) m.opacity = 0;
+        g.rig.root.position.copy(this.playerPos);
+        g.rig.root.userData.lcParked = false;
+        g.rig.root.visible = true;
+        this.warmingGhost = { rig: g.rig, mats };
+        return;
+      }
+    }
+    if (!this.fieldQueue.length || this.frameNo - this.fieldBuiltFrame < FIELD_BUILD_EVERY_FRAMES) return;
+    const b = this.fieldQueue.shift()!;
+    this.fieldBuiltFrame = this.frameNo;
+    const rig = this.buildParked(b);
+    parkRig(rig);
+    const key = poolKey(b.vehicle, b.ghost);
+    this.pool.set(key, [...(this.pool.get(key) ?? []), rig]);
+    if (b.ghost) this.fieldGhosts.push({ rig, builtFrame: this.frameNo, madeFrame: -1 });
+  }
+
   /** One parked rig for the pool, out of sight (its model attaches a task later, from the cached template) */
   private buildParked(b: PrewarmBuild): SimCarRig {
     const { vehicle, livery, skin, ghost } = b;
@@ -1388,14 +1496,7 @@ export class SimVisualFxManager {
 
   /** Parks the pooled rigs out of the render once the warm-up has compiled them */
   public hidePrewarmed(): void {
-    for (const rigs of this.pool.values()) {
-      for (const rig of rigs) {
-        rig.root.visible = false;
-        // A parked rig's ~80 nodes leave the scene's per-render matrix walk until a car takes it (createOpponentRig)
-        rig.root.userData.lcParked = true;
-        skipMatrixWalk(rig.root, (root) => root.userData.lcParked === true);
-      }
-    }
+    for (const rigs of this.pool.values()) for (const rig of rigs) parkRig(rig);
   }
 
   private updateOpponentCars(dt: number, peers: InterpolatedPeerState[]): void {
@@ -1700,6 +1801,24 @@ interface PrewarmBuild {
   livery: LiveryConfig;
   skin: PortedSkin | null;
   ghost: boolean;
+}
+
+/** The field's prewarm (prewarmField): a rig built every this many frames, so none of them stacks up in one frame */
+const FIELD_BUILD_EVERY_FRAMES = 4;
+/** ... a ghost made see-through this many frames after it was built (its model attached from the cached template) */
+const FIELD_LOOK_AFTER_FRAMES = 3;
+/**
+ * ... and drawn unseen this many frames after that: the see-through copies lose the session's patches the solid
+ * materials had, and the session's sweep (every 30 frames) gives them back; drawn before it, they would be built twice
+ */
+const FIELD_DRAW_AFTER_FRAMES = 40;
+
+/** Parks a pooled rig out of sight: hidden, and its ~80 nodes out of the scene's matrix walk until a car takes it */
+function parkRig(rig: SimCarRig): void {
+  rig.root.visible = false;
+  rig.root.position.set(0, -500, 0);
+  rig.root.userData.lcParked = true;
+  skipMatrixWalk(rig.root, (root) => root.userData.lcParked === true);
 }
 
 /** The AI field's drivers (ai-opponents.ts AI_DRIVERS), whose liveries the pool is built in */

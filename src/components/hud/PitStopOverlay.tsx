@@ -12,10 +12,13 @@ import type { CarTelemetry } from "@/types/f1";
 import { Badge } from "@/components/ui/Badge";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { COMPOUNDS } from "@/components/ui/badges/compounds";
+import { useUnits } from "@/lib/settings/ui-prefs";
+import { HEIGHT_LABEL, heightIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
 import { HUD_GLASS } from "./hud-format";
 
 export const PitStopOverlay: React.FC<{ telemetry: CarTelemetry; limiterKey?: string }> = ({ telemetry, limiterKey }) => {
   const tx = useTranslations("hud.pit");
+  const units = useUnits();
   const L = useMemo(
     () => ({
       boxBox: tx("boxBox"),
@@ -120,14 +123,29 @@ export const PitStopOverlay: React.FC<{ telemetry: CarTelemetry; limiterKey?: st
     );
   }
   if (pit.phase === "approach") {
+    // Which side the lane leaves the road and how far ahead (in tens of metres or feet; none once there or past it),
+    // the lane's limit beside it
+    const side = pit.entrySide;
+    const ahead = pit.entryM ? Math.round(heightIn(pit.entryM, units.speed) / 10) * 10 : 0;
     return pill(
       "inset-ring-lc-caution/60",
       <>
         <Badge tone="warn" variant="solid" size="sm" icon="pitLane">
           {L.boxBox}
         </Badge>
-        <span className="lc-disp flex-1 text-[15px] leading-none whitespace-nowrap">{tx("approach", { limit: pit.limitKmh })}</span>
-        {limiterKey ? <span className="lc-data text-[11px] text-lc-fog">{tx("limiterKey", { key: limiterKey })}</span> : null}
+        {side ? (
+          <>
+            <span className="lc-disp flex-1 text-[15px] leading-none whitespace-nowrap">
+              {ahead > 0 ? tx("approachIn", { side, distance: `${ahead} ${HEIGHT_LABEL[units.speed]}` }) : tx("approachSide", { side })}
+            </span>
+            <span className="lc-data text-[11px] whitespace-nowrap text-lc-fog">
+              {tx("approachLimit", { limit: Math.round(speedIn(pit.limitKmh, units.speed)), unit: SPEED_LABEL[units.speed] })}
+            </span>
+          </>
+        ) : (
+          <span className="lc-disp flex-1 text-[15px] leading-none whitespace-nowrap">{tx("approach", { limit: pit.limitKmh })}</span>
+        )}
+        {limiterKey ? <span className="lc-data text-[11px] whitespace-nowrap text-lc-fog">{tx("limiterKey", { key: limiterKey })}</span> : null}
       </>
     );
   }
