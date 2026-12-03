@@ -3,14 +3,19 @@
  * wake every 4 ms, or every 2 ms, gets one about every 4.8 (measured in Chrome on an M4 Mac, a page busy 4 ms a frame
  * posting the worker a message each). Where the page shares memory with the worker (`sim-shared.ts`: a cross-origin
  * isolated page, the desktop app) the worker can wait with `Atomics.wait` instead, which keeps to the time asked: the
- * same 4 ms loop wakes every 4.004 ms, 0.035 ms late at the 99th percentile, a 2 ms loop every 2.002 ms (0.01 ms),
- * the page's messages still handled within 0.1 ms, and the worker is awake about 6 % of the time doing it.
+ * same 4 ms loop wakes every 4.001 ms, under 0.13 ms late at the 99th percentile, a 2 ms loop every 2.001 ms (0.06
+ * ms), and the worker is awake 3 to 9 % of the time doing it. The page's messages are handled within 0.2 ms of being
+ * posted at the 99th percentile, but about one in 200 takes a millisecond or more (up to 5), where on `setTimeout` none
+ * takes over 0.2: Chrome sometimes hands the woken worker its message that late, whether the worker yields or idles.
  *
- * `Atomics.wait` blocks the worker, its messages included, so the page wakes it on every message it posts
- * (`wakeWorker`), and the pacer waits in parts: after each wait it yields to the worker's own tasks (a message to
- * itself, queued behind any the page sent meanwhile), so the page's messages are always handled before a timer that
- * fell due at the same time, as with `setTimeout`. A timed wait on macOS overshoots by about a quarter, so each waits
- * only part of the time left (`WAIT_SHARE`), and the last fraction of a millisecond is spent yielding.
+ * `Atomics.wait` blocks the worker, its messages included, so the page counts every message it posts in the shared
+ * memory and wakes the worker (`wakeWorker`), the worker counts the ones it has handled (`received`), and the pacer
+ * waits only while the two agree: a worker woken before the message itself has reached it that waited again would
+ * leave the message until the wait ended, so the pacer yields for it instead. The pacer waits in parts: after each
+ * wait it yields to the worker's own tasks (a message to itself, queued behind any the page sent meanwhile), so the
+ * page's messages are always handled before a timer that fell due at the same time, as with `setTimeout`. A timed wait
+ * on macOS overshoots by about a quarter, so each waits only part of the time left (`WAIT_SHARE`), and the last
+ * fraction of a millisecond is spent yielding.
  *
  * Where waits keep overshooting badly (a system whose timer is coarse), the pacer goes back to `setTimeout` for good.
  * Without shared memory it is `setTimeout` from the start, exactly as before.
@@ -33,6 +38,11 @@ export interface Pacer {
   timer(): PacedTimer;
   /** Waits with `Atomics.wait` (false: `setTimeout`, no shared memory or the waits overshot) */
   readonly precise: boolean;
+  /**
+   * The worker handled a message from the page: called for every one after the shared memory's own (which the page
+   * posts first, uncounted), so the count keeps with the page's (`wakeWorker`)
+   */
+  received(): void;
   /** Drops every timer's call and lets the thread go */
   dispose(): void;
 }
@@ -47,6 +57,11 @@ const YIELD_ONLY_MS = 0.3;
 /** A timed wait this far past its time (ms) is a bad one; this many more bad than good ones in a row and `setTimeout` takes over */
 const BAD_WAIT_MS = 2;
 const BAD_WAITS_TO_GIVE_UP = 8;
+/**
+ * The counts apart this long (ms) and the pacer takes the page's as it is: a message counted that never arrives as one
+ * (a `messageerror`), or one posted without being counted, costs this much yielding once, not a worker that never waits
+ */
+const COUNTS_APART_MS = 5;
 
 /** One timer's call */
 interface Slot {
@@ -79,8 +94,13 @@ export function createPacer(words: Int32Array | null, hooks: PacerHooks = {}): P
   const yieldTo = hooks.yieldTo ?? (inNode() ? (pass: () => void) => void setImmediate(pass) : undefined);
   let precise = words !== null && typeof Atomics.wait === "function" && (yieldTo !== undefined || typeof MessageChannel === "function");
   let bad = 0;
-  /** The wake word as last seen: a wait for a value the page has since changed returns at once, so no message is missed */
-  let seen = words ? Atomics.load(words, SHARED_WAKE) : 0;
+  /**
+   * The page's messages handled, against its count in the wake word: a wait for this value returns at once once the
+   * page has posted another, so no message is missed, and none is waited past before it has been handled
+   */
+  let handled = 0;
+  /** Since when the counts have been apart (a message on its way), or null */
+  let apartSinceMs: number | null = null;
   let looping = false;
   const channel = precise && !yieldTo ? new MessageChannel() : null;
   const nextPass = yieldTo ? () => yieldTo(loop) : () => channel!.port2.postMessage(0);
@@ -94,6 +114,22 @@ export function createPacer(words: Int32Array | null, hooks: PacerHooks = {}): P
       slot.fn = null;
       fn?.();
     }, delayMs);
+  };
+  /** Every message the page has counted has been handled, so the worker may wait (or the counts went astray: taken as the page's) */
+  const caughtUp = () => {
+    const posted = Atomics.load(words!, SHARED_WAKE);
+    if (posted === handled) {
+      apartSinceMs = null;
+      return true;
+    }
+    const t = now();
+    if (apartSinceMs === null) apartSinceMs = t;
+    else if (t - apartSinceMs > COUNTS_APART_MS) {
+      handled = posted;
+      apartSinceMs = null;
+      return true;
+    }
+    return false;
   };
   const giveUp = () => {
     precise = false;
@@ -130,12 +166,11 @@ export function createPacer(words: Int32Array | null, hooks: PacerHooks = {}): P
       return;
     }
     const left = next - now();
-    if (left > YIELD_ONLY_MS) {
+    // (a message on its way: yielded for until it is handled)
+    if (left > YIELD_ONLY_MS && caughtUp()) {
       const timeoutMs = left * WAIT_SHARE;
       const before = now();
-      const result = wait(words!, SHARED_WAKE, seen, timeoutMs);
-      // At once, before yielding: a message posted after this load wakes the next wait
-      seen = Atomics.load(words!, SHARED_WAKE);
+      const result = wait(words!, SHARED_WAKE, handled, timeoutMs);
       if (result === "timed-out") {
         bad = now() - before - timeoutMs > BAD_WAIT_MS ? bad + 1 : Math.max(0, bad - 1);
         if (bad >= BAD_WAITS_TO_GIVE_UP) return giveUp();
@@ -176,6 +211,10 @@ export function createPacer(words: Int32Array | null, hooks: PacerHooks = {}): P
     },
     get precise() {
       return precise;
+    },
+    received() {
+      // (as the page's 32-bit count wraps)
+      handled = (handled + 1) | 0;
     },
     dispose() {
       for (const slot of slots) {

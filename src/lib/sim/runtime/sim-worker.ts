@@ -15,7 +15,7 @@
 import { SIM_TICK_S, eventTransfer, type SimCommand, type SimEvent } from "./sim-protocol";
 import { FIELD_TICKS, SimRuntime } from "./sim-runtime";
 import type { FfbSocketLike } from "./worker-ffb";
-import { createPacer, type PacedTimer } from "./worker-pacer";
+import { createPacer, type PacedTimer, type Pacer } from "./worker-pacer";
 
 /** The worker's global scope, as far as this file uses it (the DOM typings describe a window, not a worker) */
 interface WorkerScope {
@@ -46,6 +46,8 @@ const runtime = new SimRuntime(
 /** The clock's wakes on the worker's own clock, and in lockstep (one timer until the page shares memory) */
 const tickTimer: PacedTimer = createPacer(null).timer();
 let lockstepTimer: PacedTimer = tickTimer;
+/** The pacer on the memory the page shares, once it has: counts the page's messages as they are handled */
+let sharedPacer: Pacer | null = null;
 const waking = () => tickTimer.pending || lockstepTimer.pending;
 /** The lockstep wake's time on the shared-memory timer: wakes a tick apart, a late one not putting off the next */
 let lockstepDueMs = 0;
@@ -96,6 +98,8 @@ function wake(): void {
 
 scope.onmessage = (event) => {
   const command = event.data;
+  // Every message after the shared memory's own, as the page counts them (worker-pacer.ts)
+  sharedPacer?.received();
   if (command.type === "perf") {
     perf = command.on ? { sinceMs: performance.now(), ticks: 0, busyMs: 0, maxWakeMs: 0 } : null;
     return;
@@ -106,6 +110,7 @@ scope.onmessage = (event) => {
       onGiveUp: () => console.info("[sim] the worker's waits overshoot: its lockstep wakes go back to setTimeout"),
     });
     if (pacer.precise) {
+      sharedPacer = pacer;
       lockstepTimer = pacer.timer();
       console.info("[sim] the worker's lockstep wakes wait on shared memory");
     }

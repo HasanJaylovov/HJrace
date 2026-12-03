@@ -6,8 +6,9 @@
  *
  * Without shared memory the timers are `setTimeout` exactly as before. With it, a loop of 4 ms wakes (sim-worker.ts)
  * and a loop of 2 ms deadlines (force feedback) keep their time and never wake early; the page's messages reach a
- * waiting worker at once when the page wakes it; waits that keep overshooting hand over to `setTimeout`; a timer that
- * throws stops no other. (Chrome's own numbers, where `setTimeout` waits at least 4 ms: the pacer's header.)
+ * waiting worker at once when the page wakes it, also when the wake comes before the message; counts that go astray
+ * cost a few milliseconds of yielding, not the waits; waits that keep overshooting hand over to `setTimeout`; a timer
+ * that throws stops no other. (Chrome's own numbers, where `setTimeout` waits at least 4 ms: the pacer's header.)
  */
 import { Worker } from 'node:worker_threads';
 import { createSharedWords, SHARED_WAKE, wakeWorker } from '../../src/lib/sim/runtime/sim-shared';
@@ -54,10 +55,11 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------------------------------------------------------
   console.log('\n== Sharing memory: Atomics.wait toward each timer');
-  const words = createSharedWords(true)!;
+  // (a pacer's own memory each: the page's count of messages starts at nought with it, as in sim-worker.ts)
+  const fresh = () => createSharedWords(true)!;
   {
     // A wake every 4 ms toward deadlines a tick apart (sim-worker.ts in lockstep)
-    const pacer = createPacer(words);
+    const pacer = createPacer(fresh());
     const timer = pacer.timer();
     const late: number[] = [];
     const gaps: number[] = [];
@@ -87,7 +89,7 @@ async function main(): Promise<void> {
   }
   {
     // Force feedback every 2 ms, toward fixed deadlines
-    const pacer = createPacer(words);
+    const pacer = createPacer(fresh());
     const timer = pacer.timer();
     const late: number[] = [];
     const gaps: number[] = [];
@@ -118,20 +120,33 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------------------------------------------------------
   console.log("\n== The page's messages reach a waiting worker");
-  /** A page posting a message every ~3 ms for `forMs`, waking the worker after each (`wake`) or not */
-  async function messagesWhileWaiting(wake: boolean, forMs: number): Promise<number[]> {
+  /**
+   * A page posting a message every ~3 ms for `forMs`: `wake`, counting it and waking the worker after each, as
+   * worker-sim-host.ts does (or not at all); `early`, the wake first and the message this long after (ms), as Chrome
+   * can deliver them
+   */
+  async function messagesWhileWaiting(wake: boolean, forMs: number, early = 0): Promise<number[]> {
+    const words = fresh();
     const page = new Worker(
       `const { parentPort, workerData } = require('node:worker_threads');
        const words = workerData.words;
        const until = performance.now() + workerData.forMs;
+       const count = () => { Atomics.add(words, ${SHARED_WAKE}, 1); Atomics.notify(words, ${SHARED_WAKE}); };
        const send = () => {
          if (performance.now() > until) return parentPort.postMessage({ done: true });
-         parentPort.postMessage({ at: performance.timeOrigin + performance.now() });
-         if (workerData.wake) { Atomics.add(words, ${SHARED_WAKE}, 1); Atomics.notify(words, ${SHARED_WAKE}); }
+         if (workerData.wake && workerData.early > 0) {
+           count();
+           const t = performance.now();
+           while (performance.now() - t < workerData.early) {}
+           parentPort.postMessage({ at: performance.timeOrigin + performance.now() });
+         } else {
+           parentPort.postMessage({ at: performance.timeOrigin + performance.now() });
+           if (workerData.wake) count();
+         }
          setTimeout(send, 2 + Math.random() * 2);
        };
        setTimeout(send, 20);`,
-      { eval: true, workerData: { words, wake, forMs } }
+      { eval: true, workerData: { words, wake, forMs, early } }
     );
     const pacer = createPacer(words);
     const timer = pacer.timer();
@@ -141,6 +156,8 @@ async function main(): Promise<void> {
     await new Promise<void>((done) => {
       page.on('message', (m: { at?: number; done?: boolean }) => {
         if (m.done) return done();
+        // (as sim-worker.ts: every message the page counted, counted as handled)
+        if (wake) pacer.received();
         if (m.at !== undefined) latency.push(performance.timeOrigin + performance.now() - m.at);
       });
     });
@@ -156,10 +173,58 @@ async function main(): Promise<void> {
       woken.n > 200 && woken.p50 < 0.5 && woken.p50 < unwoken.p50 / 2,
       `woken p50 ${ms(woken.p50)}, p99 ${ms(woken.p99)} ms; not woken p50 ${ms(unwoken.p50)}, p99 ${ms(unwoken.p99)} ms`
     );
+    // The wake 0.4 ms before its message: the worker yields for the message instead of waiting again past it
+    const early = stats(await messagesWhileWaiting(true, 1500, 0.4));
+    check(
+      'woken before the message arrives, the worker still handles it at once',
+      early.n > 200 && early.p99 < 0.5 && early.max < 1,
+      `p50 ${ms(early.p50)}, p99 ${ms(early.p99)}, max ${ms(early.max)} ms after it was posted`
+    );
     // The page's side as worker-sim-host.ts does it
-    const before = Atomics.load(words, SHARED_WAKE);
+    const words = fresh();
     wakeWorker(words);
-    check('wakeWorker counts the message', Atomics.load(words, SHARED_WAKE) === before + 1);
+    check('wakeWorker counts the message', Atomics.load(words, SHARED_WAKE) === 1);
+  }
+  {
+    // Counts that go astray: three messages counted that never arrive, then one handled that was never counted. Each
+    // costs a few milliseconds of yielding, then the pacer takes the page's count and waits again; the loop keeps time
+    const words = fresh();
+    Atomics.add(words, SHARED_WAKE, 3);
+    let waits = 0;
+    const pacer = createPacer(words, {
+      wait: (w, i, v, t) => {
+        waits++;
+        return Atomics.wait(w, i, v, t);
+      },
+    });
+    const timer = pacer.timer();
+    const gaps: number[] = [];
+    let last = 0;
+    let due = performance.now() + 4;
+    /** Waits before each wake */
+    const waitsBy: number[] = [];
+    await new Promise<void>((done) => {
+      const wake = () => {
+        const t = performance.now();
+        if (last > 0) gaps.push(t - last);
+        last = t;
+        waitsBy.push(waits);
+        if (waitsBy.length === 10) pacer.received();
+        if (waitsBy.length >= 25) return done();
+        due += 4;
+        timer.at(due, wake);
+      };
+      timer.at(due, wake);
+    });
+    const g = stats(gaps);
+    // (no wait before the first wake, 4 ms in, nor between the 10th and the 11th; waits between the others after each)
+    const between = waitsBy.slice(1).map((n, k) => n - waitsBy[k]);
+    check(
+      'counts that go astray: a few ms of yielding each, then the waits again, on time',
+      pacer.precise && waitsBy[0] === 0 && between[9] === 0 && between.slice(2, 8).every((n) => n > 0) && between.slice(11).every((n) => n > 0) && g.max < 4.5,
+      `waits before each wake ${between.slice(0, 13).join(' ')}…; every ${ms(g.mean)} ms, max ${ms(g.max)}`
+    );
+    pacer.dispose();
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -168,7 +233,7 @@ async function main(): Promise<void> {
     // A coarse system timer: every wait 5 ms past its time. The pacer hands over to setTimeout, the timer still runs
     let fake = 0;
     let waits = 0;
-    const pacer = createPacer(words, {
+    const pacer = createPacer(fresh(), {
       now: () => fake,
       wait: (_w, _i, _v, timeoutMs) => {
         waits++;
@@ -190,7 +255,7 @@ async function main(): Promise<void> {
     // Waits 1 ms over (a busy Mac): still the shared-memory pacer
     let fake = 0;
     let waits = 0;
-    const pacer = createPacer(words, {
+    const pacer = createPacer(fresh(), {
       now: () => fake,
       wait: (_w, _i, _v, timeoutMs) => {
         waits++;
@@ -212,7 +277,7 @@ async function main(): Promise<void> {
     const thrown: unknown[] = [];
     const onError = (error: unknown) => thrown.push(error);
     process.on('uncaughtException', onError);
-    const pacer = createPacer(words);
+    const pacer = createPacer(fresh());
     const a = pacer.timer();
     const b = pacer.timer();
     let runs = 0;
