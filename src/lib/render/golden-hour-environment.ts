@@ -34,6 +34,7 @@ import { POINT_SCALE } from "./point-scale";
 import { isWebGPURenderer } from "./webgpu-renderer";
 import { GRADE_LUT_DELTA_SCALE, GRADE_LUT_SIZE, GRADE_LUT_ZERO, idleGradeLut } from "./grade-lut";
 import { ScreenAoPass } from "./screen-ao";
+import { easeSunGlare, sunGlareExposureScale, sunGlareTarget } from "./sun-glare";
 import { PCF_SHADOW_RADIUS, SOFT_SHADOW_RADIUS, installSoftSunShadows } from "./soft-sun-shadow";
 import { installSpecularAa } from "./specular-aa";
 import { SKY_FILL, aoDebug, lightingOn } from "./lighting-look";
@@ -234,8 +235,13 @@ export interface GoldenHourEnvironment {
   startPhysicalSky(): void;
   /** Weak warm-blue / olive fill; added to the scene by createGoldenHourEnvironment. */
   fillLight: THREE.HemisphereLight;
-  /** Call once per frame before rendering: keeps the sky dome centred on the camera (the shadow cascades fit the rendering camera on their own) */
+  /**
+   * Call once per frame before rendering: keeps the sky dome centred on the camera (the shadow cascades fit the rendering
+   * camera on their own), and stops the exposure down while the camera faces a low sun (sun-glare.ts)
+   */
   update(carWorldPos: THREE.Vector3, camera: THREE.Camera): void;
+  /** How much a low sun glares into the camera's view, 0..1, eased (sun-glare.ts) */
+  readonly sunGlare: number;
   /** Time of day and weather: moves the sun and sets sky, fill, fog and exposure (cheap; re-bakes the environment only on a visible change) */
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
@@ -1002,6 +1008,17 @@ export function createGoldenHourEnvironment(
 
   // Scratch vector, reused every frame so update() does not allocate.
   const scratch = new THREE.Vector3();
+  /**
+   * A low sun ahead stops the exposure down (sun-glare.ts): the glare now, eased, when it was last worked out, and the
+   * exposure the conditions set without it
+   */
+  let sunGlare = 0;
+  let sunGlareAtMs: number | null = null;
+  let baseExposure = renderer.toneMappingExposure;
+  const viewDir = new THREE.Vector3();
+  const applyExposure = () => {
+    renderer.toneMappingExposure = baseExposure * sunGlareExposureScale(sunGlare);
+  };
 
   // --- Sky (visible dome) ---------------------------------------------------
   const sky = nodeSky?.createSky(NODE_SKY_LOOK) ?? new Sky();
@@ -1264,7 +1281,7 @@ export function createGoldenHourEnvironment(
     syncFogDensity();
 
     scene.environmentIntensity = curve(ENV_INTENSITY_KEYS, e) * (1 - 0.25 * rain);
-    renderer.toneMappingExposure = curve(EXPOSURE_KEYS, e) * (1 + 0.3 * cloud);
+    baseExposure = curve(EXPOSURE_KEYS, e) * (1 + 0.3 * cloud);
     if (flood) {
       // Cloud does not dim a floodlight; rain and cloud keep their share of the haze
       sunLight.color.lerp(tint.setHex(flood.keyColor), nightShare);
@@ -1272,8 +1289,9 @@ export function createGoldenHourEnvironment(
       fillLight.intensity = THREE.MathUtils.lerp(fillLight.intensity, flood.fillIntensity, nightShare);
       fog.color.lerp(tint.setHex(flood.fogColor), nightShare);
       scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, flood.environmentIntensity, nightShare);
-      renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, flood.exposure, nightShare);
+      baseExposure = THREE.MathUtils.lerp(baseExposure, flood.exposure, nightShare);
     }
+    applyExposure();
 
     skyLookFor(current, skyLook);
     applySkyLook(sky, skySunDir, skyLook);
@@ -1314,6 +1332,17 @@ export function createGoldenHourEnvironment(
       // Drifting clouds (the Sky shader skips them at zero coverage), from where this session's seed starts them
       if (sky.material.uniforms.cloudCoverage.value > 0) sky.material.uniforms.time.value = classicCloudClockS + performance.now() / 1000;
       if (pendingBake && performance.now() - lastBakeMs > REBAKE_MIN_S * 1000) rebake();
+
+      // A low sun ahead: the exposure stops down (the sky's own sun, not the night's key light)
+      camera.getWorldDirection(viewDir);
+      const target = sunGlareTarget(viewDir, skySunDir, current.elevationDeg, current.cloud, current.rain);
+      const nowMs = performance.now();
+      sunGlare = sunGlareAtMs === null ? target : easeSunGlare(sunGlare, target, Math.min(0.25, (nowMs - sunGlareAtMs) / 1000));
+      sunGlareAtMs = nowMs;
+      applyExposure();
+    },
+    get sunGlare(): number {
+      return sunGlare;
     },
 
     setConditions,

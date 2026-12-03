@@ -2269,7 +2269,7 @@ export class DriveSession {
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
     const gradeLut = createGradeLut();
     // The perf harness switches Ultra's extras on and off in one session through this
-    if (profiling) Object.assign(window, { __lcPostFx: postFx, __lcGradeLut: gradeLut });
+    if (profiling) Object.assign(window, { __lcPostFx: postFx, __lcGradeLut: gradeLut, __lcEnv: env });
     // Rain on the windscreen (closed cars) or the visor (open cars) in the onboard views, drawn on the frame's own glass
     const windscreenWater = new WindscreenWaterPass(scene, effectsGpu?.windscreen);
     postFx.addScenePass(windscreenWater);
