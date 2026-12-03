@@ -10,19 +10,24 @@
  * - Heat history (K·s over the window's top) builds only in a race, whichever way the car hears of it (the race's own
  *   word, or race control's as an AI car does); a fresh set clears it, a flashback keeps it
  * - The F1 slicks (LC26, LC25): a tread life per compound on one shape, a slow loss and then the cliff
+ * - Where a tread's cliff starts, read off its wear curve; an AI car stops for worn tyres when its most worn band will
+ *   have reached it (a cambered tyre's inner band, not the bands' mean)
  * - Valencia (hosted): a GT3 soft settles near its window over a stint instead of climbing on
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { noteSkip } from '../lib/hosted-files';
 import { getActiveTrackData, setActiveTrack } from '../../src/lib/track-data';
-import { heatHistoryGrip, rollingHeatLoss, wearTemperatureFactor, type VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
+import { heatHistoryGrip, rollingHeatLoss, wearCliffShare, wearTemperatureFactor, type VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { F1_SLICK_WEAR_SHAPE } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
 import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
+import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
+import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
+import { ownStopWanted } from '../../src/lib/sim/pit/ai-pit';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -142,7 +147,7 @@ console.log('\n== F1 slick tread lives (LC26, LC25)');
 {
   const shape = new Map(F1_SLICK_WEAR_SHAPE.map(([x, pct]) => [x, pct]));
   const at = (x: number) => shape.get(x) ?? NaN;
-  check('The shape: about 4 % lost by the 70 % stop call, a quarter by the end', at(0.7) >= 95 && at(0.7) <= 97 && at(1) <= 80, `${at(0.7)} % at 70 %, ${at(1)} % at 100 %`);
+  check('The shape: about 4 % lost by 70 % of the tread, a quarter by the end', at(0.7) >= 95 && at(0.7) <= 97 && at(1) <= 80, `${at(0.7)} % at 70 %, ${at(1)} % at 100 %`);
   check('…the last 5 % of the tread costing more than the first 90 %', at(0.95) - at(1) > 100 - at(0.9), `${(at(0.95) - at(1)).toFixed(1)} vs ${(100 - at(0.9)).toFixed(1)} %`);
   for (const [car, cfg] of [['LC26', LC26_CAR_CONFIG], ['LC25', LC25_CAR_CONFIG]] as const) {
     const slicks = (['PhysicsTyreCompound_F1_Soft', 'PhysicsTyreCompound_F1_Medium', 'PhysicsTyreCompound_F1_Hard'] as const).map((k) => cfg.tyreCompounds[k]);
@@ -151,6 +156,32 @@ console.log('\n== F1 slick tread lives (LC26, LC25)');
     const inter = cfg.tyreCompounds.PhysicsTyreCompound_F1_Intermediate;
     check(`${car}: the rain tyres wear by the medium's tread`, inter?.wear === slicks[1]?.wear);
   }
+}
+
+console.log('\n== Where the cliff starts, and the AI\'s stop for worn tyres');
+{
+  const f1 = wearCliffShare(F1_SLICK_WEAR_SHAPE);
+  check('The F1 slicks: the cliff starts at 90 % of the tread', near(f1, 0.9), f1.toFixed(3));
+  const gt3 = wearCliffShare(AMG_GT3_CONFIG.tyreCompounds.PhysicsTyreCompound_GT3_Soft?.wear?.curve);
+  check('The AMG GT3 slick: at 82 % (its curve steepens past 0.43 % of grip per % of tread there)', Math.abs(gt3 - 0.818) < 0.005, gt3.toFixed(3));
+  const generic = wearCliffShare();
+  check('A compound with no wear curve: on the generic law, near 70 %', generic > 0.68 && generic < 0.74, generic.toFixed(3));
+  const liana = wearCliffShare(SUZUKI_LIANA_CONFIG.tyreCompounds.PhysicsTyreCompound_Road_Street?.wear?.curve);
+  check('A road tyre with no cliff (the Liana\'s, 4 % over its life): the old call at 70 %', liana === 0.7, liana.toFixed(3));
+
+  // On the pad: the GT3's cambered fronts wear their inner band most; the AI reads that band against the cliff
+  const { sim, v } = padGt3();
+  for (let i = 0; i < 6; i++) {
+    sim.step(DT, { throttle: 1, analogSteer: 0.35 });
+    drive(sim, 20);
+  }
+  let most = 0;
+  for (const w of v.wheels) most = Math.max(most, ...w.bandWear);
+  const read = sim.tyreWearToCliff();
+  const meanMost = Math.max(...v.wheels.map((w) => w.wear));
+  check('The AI reads the most worn band against its cliff', near(read, most / gt3, 1e-9) && most > meanMost, `${read.toFixed(4)} (band ${most.toFixed(4)}, most worn tyre's mean ${meanMost.toFixed(4)})`);
+  check('A stop: the band at its cliff by the next turn-off, laps to go', ownStopWanted(1, 0, 10, true) === 'tyres' && ownStopWanted(0.99, 0, 10, true) === null);
+  check('…none with under 3 laps to go', ownStopWanted(1.2, 0, 2, true) === null);
 }
 
 console.log('\n== Valencia stint (AMG GT3 soft, autopilot from the hot-lap start, 8 laps, the default 27 °C air / 41 °C track)');
