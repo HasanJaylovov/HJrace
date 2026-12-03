@@ -7,6 +7,7 @@ import type { PadAction } from "./bindings";
 import {
   WHEEL_TYPE_DEFAULTS,
   isVirtualPad,
+  wheelTypeMinForce,
   isWheelBaseId,
   isWheelId,
   rebindWheelButton,
@@ -60,12 +61,18 @@ export function playerPad<P extends { id: string; mapping: string }>(pads: reado
 }
 
 /**
- * A wheel type's own filter and dead zone, and its rotation unless the player set one: a rotation other than the
- * current type's default was chosen, and changing the type (or a wheel setting itself up) never resets it silently
+ * A wheel type's own filter and dead zone, and its rotation and minimum force unless the player set them: a value other
+ * than the current type's default was chosen, and changing the type (or a wheel setting itself up) never resets it
+ * silently
  */
-export function wheelTypePatch(current: Pick<WheelSettings, "type" | "rotationDeg">, type: WheelType): Partial<WheelSettings> {
+export function wheelTypePatch(current: Pick<WheelSettings, "type" | "rotationDeg" | "ffbMinForce">, type: WheelType): Partial<WheelSettings> {
   const own = current.rotationDeg !== WHEEL_TYPE_DEFAULTS[current.type].rotationDeg;
-  return { type, ...WHEEL_TYPE_DEFAULTS[type], ...(own ? { rotationDeg: current.rotationDeg } : {}) };
+  return {
+    type,
+    ...WHEEL_TYPE_DEFAULTS[type],
+    ...(own ? { rotationDeg: current.rotationDeg } : {}),
+    ffbMinForce: wheelTypeMinForce(current, type),
+  };
 }
 
 /** Lock-to-lock rotation the custom field accepts (degrees): the saved settings' own range */
