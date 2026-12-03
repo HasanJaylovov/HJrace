@@ -77,6 +77,10 @@ func newAPIProxy(s *server, m *mirror) *httputil.ReverseProxy {
 			}
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("Cross-Origin-Resource-Policy", "same-origin")
+			// The launcher's own isolation headers are on the answer already (server.go isolate): the site's would be
+			// added beside them, and a doubled value is no policy at all to a browser
+			h.Del("Cross-Origin-Opener-Policy")
+			h.Del("Cross-Origin-Embedder-Policy")
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
