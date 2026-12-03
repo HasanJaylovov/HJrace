@@ -17,7 +17,7 @@ import { CURSOR_TILE, cx, MOTION } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
 import { useSavedInterfaceSettings, useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
-import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION } from "@/lib/site";
+import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION, SUBREDDIT_NAME, SUBREDDIT_URL } from "@/lib/site";
 import { CODE_CONTRIBUTORS } from "@/lib/contributors";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { APPLE_APP } from "@/lib/store-mode";
@@ -1055,6 +1055,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                       [tx("about.links.privacy"), withBasePath("/privacy")],
                       [tx("about.links.terms"), withBasePath("/terms")],
                       ["GitHub", data.repoUrl],
+                      [SUBREDDIT_NAME, SUBREDDIT_URL],
                       // Not in the Android app (store-mode.ts)
                       ...(storeBuild ? [] : [[tx("about.links.support"), data.supportUrl]]),
                       ...AUTHOR_LINKS.map(({ label, href }) => [label, href]),

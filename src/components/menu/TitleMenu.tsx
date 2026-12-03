@@ -62,7 +62,7 @@ import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
 import { TIME_OF_DAY_LABELS, WEATHER_LABELS } from "@/lib/sim/weather";
 import { LibreCorsaLogo } from "@/components/ui/LibreCorsaLogo";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
-import { DOCS_URL, REPO_URL, TAKEDOWN_URL } from "@/lib/site";
+import { DOCS_URL, REPO_URL, SUBREDDIT_NAME, SUBREDDIT_URL, TAKEDOWN_URL } from "@/lib/site";
 import { HOSTED_CONTENT, carListed } from "@/lib/hosted-content";
 import { useStoreBuild } from "@/lib/use-store-build";
 import { APPLE_APP } from "@/lib/store-mode";
@@ -1549,7 +1549,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
             <ShellPrompts prompts={prompts} phonePrompts={phonePrompts} />
           </div>
           <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-2">
-            <div className="flex shrink-0 items-center gap-x-5 text-[13px] font-semibold">
+            {/* Six links: closer together on a phone, and where a language's longer words still don't fit, they wrap */}
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[13px] font-semibold sm:gap-x-5">
               {(
                 [
                   // The press kit offers the other platforms' downloads: not in the App Store app
@@ -1557,6 +1558,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                   ["privacy", t("privacy"), withBasePath("/privacy")],
                   ["terms", t("terms"), withBasePath("/terms")],
                   ["docs", t("docs"), DOCS_URL],
+                  // Where players talk to each other: the subreddit's name is its label in every language
+                  ["reddit", SUBREDDIT_NAME, SUBREDDIT_URL],
                   ["github", "GitHub", REPO_URL],
                 ] as const
               ).map(([id, label, href]) => (

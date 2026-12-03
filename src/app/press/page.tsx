@@ -18,7 +18,7 @@ import {
   RISE_PRESS_KIT_ZIP,
   RISE_RENDERS,
 } from "@/lib/press";
-import { DOCS_URL, PRESS_EMAIL, REPO_URL, SITE_NAME } from "@/lib/site";
+import { DOCS_URL, PRESS_EMAIL, REPO_URL, SITE_NAME, SUBREDDIT_NAME, SUBREDDIT_URL } from "@/lib/site";
 import { CoverageList } from "./CoverageList";
 import { PlayerNumbers } from "./PlayerNumbers";
 import { CARD, CARD_ICON, CARD_LINK, day } from "./press-ui";
@@ -74,6 +74,12 @@ const FACTS: [string, React.ReactNode][] = [
     "Docs",
     <a key="docs" href={DOCS_URL} translate="no" className={TEXT_LINK}>
       docs.librecorsa.org
+    </a>,
+  ],
+  [
+    "Community",
+    <a key="reddit" href={SUBREDDIT_URL} translate="no" className={TEXT_LINK}>
+      {SUBREDDIT_NAME}
     </a>,
   ],
 ];
