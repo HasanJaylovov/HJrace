@@ -396,6 +396,13 @@ const JOIN_TIMEOUT_MS = 15000;
 
 /** How often a lost race-server socket is reopened during a race before giving up, and the pauses between (ms) */
 const RACE_RECONNECT_MS = [500, 1500, 3000, 5000];
+/**
+ * A race server's socket with no welcome in this long is given up (ms): closed and opened once more, then the entry
+ * fails (playtest 4 Dec 2026 #2: the Races card sat on its spinner with nothing said)
+ */
+export const RACE_WELCOME_TIMEOUT_MS = 10_000;
+/** Sockets opened again for an entry that got no welcome, before it fails */
+const RACE_WELCOME_RETRIES = 1;
 /** The race server's refusals by their code, said in the current language when they come */
 const RACE_REFUSALS = {
   closed: 'game.connection.raceClosed',
@@ -513,6 +520,10 @@ export class MultiplayerSyncManager {
   /** Per-instance secret sent when joining a room as a guest so reconnecting replaces our own stale socket */
   private guestToken = '';
   private raceRetry: ReturnType<typeof setTimeout> | null = null;
+  /** The wait for an opened race socket's welcome (`RACE_WELCOME_TIMEOUT_MS`) */
+  private raceWelcomeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** How long an opened race socket waits for its welcome (ms); a test shortens it */
+  public raceWelcomeTimeoutMs = RACE_WELCOME_TIMEOUT_MS;
   /**
    * Car state from a server (the race server, or a big room's) waiting for the next frame, newest per car. Its socket
    * delivers in order, so after a network stall a second of packets lands at once: ingesting them all would read the
@@ -2732,6 +2743,7 @@ export class MultiplayerSyncManager {
   private closeRaceServer(): void {
     if (this.raceRetry !== null) clearTimeout(this.raceRetry);
     this.raceRetry = null;
+    this.clearRaceWelcomeTimer();
     this.serverInbox.clear();
     const ws = this.raceWs;
     this.raceWs = null;
@@ -2757,14 +2769,24 @@ export class MultiplayerSyncManager {
     this.emitRaceStatus({ state: 'error', startsMs: null, text });
   }
 
-  /** Opens the socket to a race ("next", or the number of the one to get back into) */
-  private openRaceServer(which: 'next' | number, attempt: number): void {
+  private clearRaceWelcomeTimer(): void {
+    if (this.raceWelcomeTimer !== null) clearTimeout(this.raceWelcomeTimer);
+    this.raceWelcomeTimer = null;
+  }
+
+  /**
+   * Opens the socket to a race ("next", or the number of the one to get back into). `welcomeRetries`: sockets already
+   * opened again for this entry after one got no welcome
+   */
+  private openRaceServer(which: 'next' | number, attempt: number, welcomeRetries = 0): void {
     // The entry this is for: one joined again meanwhile has a secret of its own, and its own read
     const token = this.raceToken;
+    /** Still waiting on this entry: not left, failed, or replaced by another race or room meanwhile */
+    const current = () => this.raceToken === token && this.raceStatus.state !== 'idle' && this.raceStatus.state !== 'error';
     // Asked again now when the last read got no answer, which is said as such, not as races being off
     void readOnlineConfig({ fresh: true }).then(({ config, reach }) => {
       // Left, or another race or room chosen, while the config was read
-      if (this.raceToken !== token || this.raceStatus.state === 'idle' || this.raceStatus.state === 'error' || this.raceWs) return;
+      if (!current() || this.raceWs) return;
       if (reach === 'unreachable' && !config.races) {
         this.failRace(tx('game.connection.raceServerUnreachable'));
         return;
@@ -2786,6 +2808,22 @@ export class MultiplayerSyncManager {
       this.raceWs = ws;
       ws.binaryType = 'arraybuffer';
       let welcomed = false;
+      // No welcome in time: this socket is given up, and one more is tried before the entry fails
+      this.clearRaceWelcomeTimer();
+      this.raceWelcomeTimer = setTimeout(() => {
+        this.raceWelcomeTimer = null;
+        if (this.raceWs !== ws || welcomed) return;
+        this.raceWs = null;
+        ws.onmessage = null;
+        ws.onclose = null;
+        try {
+          ws.close();
+        } catch {
+          // Ignore close error
+        }
+        if (welcomeRetries < RACE_WELCOME_RETRIES) this.openRaceServer(which, attempt, welcomeRetries + 1);
+        else this.failRace(tx('game.connection.raceServerUnreachable'));
+      }, this.raceWelcomeTimeoutMs);
 
       ws.onmessage = (ev) => {
         if (this.raceWs !== ws) return;
@@ -2805,6 +2843,7 @@ export class MultiplayerSyncManager {
         if (typeof data.t === 'string') {
           if (data.t === 'welcome' && typeof data.startsMs === 'number' && typeof data.now === 'number' && typeof data.index === 'number') {
             welcomed = true;
+            this.clearRaceWelcomeTimer();
             attempt = 0;
             this.raceIndex = data.index;
             // The race's pair is the server's word (race-rotation.ts), on its start as the welcome says it
@@ -2831,6 +2870,7 @@ export class MultiplayerSyncManager {
       ws.onclose = () => {
         if (this.raceWs !== ws) return; // Closed on purpose
         this.raceWs = null;
+        this.clearRaceWelcomeTimer();
         // Lost during the race (or its lobby): get back in, a few times. Never got in at all: say so
         const index = this.raceIndex;
         if (welcomed && index !== null && attempt < RACE_RECONNECT_MS.length) {
@@ -2842,6 +2882,10 @@ export class MultiplayerSyncManager {
         }
         this.failRace(welcomed ? tx('game.connection.raceLost') : tx('game.connection.raceServerUnreachable'));
       };
+    }).catch((err: unknown) => {
+      // The read or the socket's setup threw: said as the server out of reach, never left on "joining"
+      console.error('Race server entry failed', err);
+      if (current()) this.failRace(tx('game.connection.raceServerUnreachable'));
     });
   }
 

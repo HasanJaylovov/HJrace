@@ -367,6 +367,68 @@ async function main() {
     Object.assign(globalThis, { localStorage: realStorage });
   }
 
+  // Playtest 4 Dec 2026 #2: an entry whose socket never gets a welcome is not left on "joining" (the card's spinner)
+  {
+    const { RACE_WELCOME_TIMEOUT_MS } = await import('../../src/lib/sim/multiplayer-sync');
+    check('the race server has 10 s to welcome an entry', RACE_WELCOME_TIMEOUT_MS === 10_000, `${RACE_WELCOME_TIMEOUT_MS} ms`);
+    const silent = new MultiplayerSyncManager();
+    silent.setIdentity({ name: 'Waiter', code: 'WAI', color: '#00FF00' }, 'mtr-496r', 'chang');
+    silent.raceWelcomeTimeoutMs = 40;
+    const states: string[] = [];
+    silent.onRaceStatusChange = (s) => states.push(s.state);
+    silent.joinScheduledRace();
+    await tick();
+    await tick();
+    const first = FakeWebSocket.last!;
+    await new Promise((r) => setTimeout(r, 60));
+    const second = FakeWebSocket.last!;
+    check(
+      'no welcome in time: that socket is closed and one more is opened, still joining',
+      first.closed && second !== first && !second.closed && silent.raceStatus.state === 'joining' && /\/races\/next\?/.test(second.url),
+      `${first.closed ? 'closed' : 'open'}, ${second === first ? 'no new socket' : 'new socket'}, ${silent.raceStatus.state}`
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    check(
+      'no welcome on the second either: the entry fails, said as the server out of reach',
+      second.closed && FakeWebSocket.last === second && silent.raceStatus.state === 'error' && /reach/i.test(silent.raceStatus.text) && !silent.inScheduledRace,
+      `${silent.raceStatus.state}: ${silent.raceStatus.text}`
+    );
+    // A welcome on the second socket enters as usual, and no timer is left to undo it
+    silent.joinScheduledRace();
+    await tick();
+    await tick();
+    await new Promise((r) => setTimeout(r, 60));
+    const late = FakeWebSocket.last!;
+    late.get({ t: 'welcome', now: Date.now(), startsMs: Date.now() + 120_000, index: 11 });
+    await new Promise((r) => setTimeout(r, 100));
+    check('a welcome on the socket tried again: entered, and it stays entered', silent.raceStatus.state === 'joined' && !late.closed, silent.raceStatus.state);
+    silent.leaveScheduledRace();
+    // The socket's setup throws after the read (anything in it): the entry fails instead of staying on "joining"
+    const RealSocket = globalThis.WebSocket;
+    class BrokenSocket extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        Object.defineProperty(this, 'binaryType', {
+          get: () => 'blob',
+          set: () => {
+            throw new Error('broken socket');
+          },
+        });
+      }
+    }
+    Object.assign(globalThis, { WebSocket: BrokenSocket });
+    const realError = console.error;
+    console.error = () => {};
+    silent.joinScheduledRace();
+    await tick();
+    await tick();
+    await tick();
+    console.error = realError;
+    Object.assign(globalThis, { WebSocket: RealSocket });
+    check('the entry\'s setup throws: it fails and says so, never left joining', silent.raceStatus.state === 'error' && silent.raceStatus.text.length > 0, silent.raceStatus.state);
+    check('…and the states said were joining then the error, no stuck spinner', states[states.length - 1] === 'error' && states.includes('joining'));
+  }
+
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
     process.exit(1);
