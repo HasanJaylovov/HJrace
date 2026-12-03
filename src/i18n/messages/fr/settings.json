@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Fréquence d’images",
-      "hint": "30 fps réduit la chauffe sur mobile",
+      "hint": "Sans limite suit la fréquence de votre écran. 30 fps réduit la chauffe sur mobile",
       "options": {
-        "full": "Max",
+        "full": "Sans limite",
         "fps30": "30 fps"
       }
     },

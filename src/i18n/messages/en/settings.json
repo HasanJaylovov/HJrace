@@ -423,9 +423,9 @@
     },
     "fpsCap": {
       "label": "Frame rate",
-      "hint": "30 fps lowers heat on mobile",
+      "hint": "No limit follows your screen's refresh rate. 30 fps lowers heat on mobile",
       "options": {
-        "full": "Full",
+        "full": "No limit",
         "fps30": "30 fps"
       }
     },

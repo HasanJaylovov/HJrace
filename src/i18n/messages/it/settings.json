@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Frame rate",
-      "hint": "30 fps riduce il calore sui dispositivi mobili",
+      "hint": "Senza limite segue la frequenza del tuo schermo. 30 fps riduce il calore sui dispositivi mobili",
       "options": {
-        "full": "Pieno",
+        "full": "Senza limite",
         "fps30": "30 fps"
       }
     },

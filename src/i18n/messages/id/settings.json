@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Frame rate",
-      "hint": "30 fps mengurangi panas di ponsel",
+      "hint": "Tanpa batas mengikuti refresh rate layar. 30 fps mengurangi panas di ponsel",
       "options": {
-        "full": "Penuh",
+        "full": "Tanpa batas",
         "fps30": "30 fps"
       }
     },

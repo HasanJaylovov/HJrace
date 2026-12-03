@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Tasa de fotogramas",
-      "hint": "30 fps reduce el calor en dispositivos móviles",
+      "hint": "Sin límite sigue la frecuencia de tu pantalla. 30 fps reduce el calor en dispositivos móviles",
       "options": {
-        "full": "Completa",
+        "full": "Sin límite",
         "fps30": "30 fps"
       }
     },

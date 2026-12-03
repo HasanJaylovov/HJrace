@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Kare hızı",
-      "hint": "30 fps mobilde ısınmayı azaltır",
+      "hint": "Sınırsız, ekranının yenileme hızını izler. 30 fps mobilde ısınmayı azaltır",
       "options": {
-        "full": "Tam",
+        "full": "Sınırsız",
         "fps30": "30 fps"
       }
     },

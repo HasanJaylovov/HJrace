@@ -406,9 +406,9 @@
     },
     "fpsCap": {
       "label": "Taxa de quadros",
-      "hint": "30 fps reduz o aquecimento em celulares",
+      "hint": "Sem limite acompanha a taxa de atualização da sua tela. 30 fps reduz o aquecimento em celulares",
       "options": {
-        "full": "Total",
+        "full": "Sem limite",
         "fps30": "30 fps"
       }
     },
