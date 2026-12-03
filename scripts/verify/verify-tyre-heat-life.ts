@@ -9,6 +9,7 @@
  *   and exactly as the compound's wear law says at it; `wear` is the bands' mean
  * - Heat history (K·s over the window's top) builds only in a race, whichever way the car hears of it (the race's own
  *   word, or race control's as an AI car does); a fresh set clears it, a flashback keeps it
+ * - The F1 slicks (LC26, LC25): a tread life per compound on one shape, a slow loss and then the cliff
  * - Valencia (hosted): a GT3 soft settles near its window over a stint instead of climbing on
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,6 +20,9 @@ import { heatHistoryGrip, rollingHeatLoss, wearTemperatureFactor, type VehiclePh
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
+import { F1_SLICK_WEAR_SHAPE } from '../../src/lib/sim/f12026-car/F12026CarConfig';
+import { LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
+import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -132,6 +136,21 @@ console.log('\n== Heat history (tyres soaked at 100 °C, over the soft\'s 85 °C
   check('A flashback (the car put back, tyres kept) keeps it', v.wheels.every((w, i) => w.bandHeatHistoryKs.every((x, b) => x === before[i][b])));
   sim.fitNewTyres();
   check('A fresh set clears it, and the wear', v.wheels.every((w) => w.bandHeatHistoryKs.every((x) => x === 0) && w.bandHeatGrip.every((g) => g === 1) && w.bandWear.every((x) => x === 0) && w.wear === 0));
+}
+
+console.log('\n== F1 slick tread lives (LC26, LC25)');
+{
+  const shape = new Map(F1_SLICK_WEAR_SHAPE.map(([x, pct]) => [x, pct]));
+  const at = (x: number) => shape.get(x) ?? NaN;
+  check('The shape: about 4 % lost by the 70 % stop call, a quarter by the end', at(0.7) >= 95 && at(0.7) <= 97 && at(1) <= 80, `${at(0.7)} % at 70 %, ${at(1)} % at 100 %`);
+  check('…the last 5 % of the tread costing more than the first 90 %', at(0.95) - at(1) > 100 - at(0.9), `${(at(0.95) - at(1)).toFixed(1)} vs ${(100 - at(0.9)).toFixed(1)} %`);
+  for (const [car, cfg] of [['LC26', LC26_CAR_CONFIG], ['LC25', LC25_CAR_CONFIG]] as const) {
+    const slicks = (['PhysicsTyreCompound_F1_Soft', 'PhysicsTyreCompound_F1_Medium', 'PhysicsTyreCompound_F1_Hard'] as const).map((k) => cfg.tyreCompounds[k]);
+    const lives = slicks.map((c) => (c?.wear ? c.wear.curve[c.wear.curve.length - 1][0] : NaN));
+    check(`${car}: every slick has its own tread life, soft shortest, hard longest`, lives[0] < lives[1] && lives[1] < lives[2], `${lives.join(' / ')} km`);
+    const inter = cfg.tyreCompounds.PhysicsTyreCompound_F1_Intermediate;
+    check(`${car}: the rain tyres wear by the medium's tread`, inter?.wear === slicks[1]?.wear);
+  }
 }
 
 console.log('\n== Valencia stint (AMG GT3 soft, autopilot from the hot-lap start, 8 laps, the default 27 °C air / 41 °C track)');
