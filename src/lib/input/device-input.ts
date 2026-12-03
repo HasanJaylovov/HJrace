@@ -28,6 +28,9 @@ import {
   isThrustmasterWheel,
   logitechClassicModel,
   logitechHidppModel,
+  MOZA_PADDLE_BUTTONS,
+  mozaDevice,
+  type MozaDevice,
 } from "./wheel-support";
 import { isDualSensePadId } from "./dualsense-protocol";
 import { isDualShock4PadId } from "./dualshock4-protocol";
@@ -485,9 +488,25 @@ function isThrustmasterBridgeOnlyPad(id: string): boolean {
   return ids !== null && isThrustmasterBridgeOnly(ids.vendorId, ids.productId);
 }
 
-/** A wheel by its name or USB ids alone (the mapping left out) */
-export const isWheelId = (id: string) =>
-  WHEEL_ID.test(id) || isLogitechClassicPad(id) || isLogitechHidppPad(id) || isThrustmasterWheelPad(id);
+/**
+ * A MOZA device listed in MOZA_DEVICES (wheel-support.ts), by its USB ids; null for an unlisted id or another brand.
+ * A base in Xbox mode is left to its name, like an unlisted id: what the browser shows for it there is unconfirmed
+ */
+function mozaPad(id: string): MozaDevice | null {
+  const ids = padUsbIds(id);
+  const moza = ids === null ? null : mozaDevice(ids.vendorId, ids.productId);
+  return moza && !(moza.kind === "base" && moza.mode === "xbox") ? moza : null;
+}
+
+/**
+ * A wheel by its name or USB ids alone (the mapping left out). A MOZA base counts by its ids whatever its name; a MOZA
+ * flight base (AB9, AB6) is a joystick, though "MOZA" in its name matches WHEEL_ID
+ */
+export const isWheelId = (id: string) => {
+  const moza = mozaPad(id);
+  if (moza) return moza.kind !== "flight";
+  return WHEEL_ID.test(id) || isLogitechClassicPad(id) || isLogitechHidppPad(id) || isThrustmasterWheelPad(id);
+};
 
 /** Sim wheels rarely report the standard mapping; names (or a listed Logitech's USB ids) give the rest away */
 export function isLikelyWheel(pad: Pick<PadLike, "id" | "mapping">): boolean {
@@ -780,14 +799,19 @@ const LOGITECH_ID = /logitech|\b046d\b/i;
 const NOT_A_WHEEL_BASE = /pedal|srp|sr-p|handbrake|shifter|hgp|sequential/i;
 /**
  * A wheel base that names itself a wheel, even with its pedals in the name: a base sold with pedals plugged into it
- * shows as one device ("R3 Racing Wheel and Pedals", the MOZA R3 bundle, #206)
+ * shows as one device ("R3 Racing Wheel and Pedals", the MOZA R3 bundle, #206). A listed MOZA id settles it either way
+ * (an mBooster, hub, E-Stop or dash has none of the words that rule out a base)
  */
-const isWheelBaseId = (id: string) => !NOT_A_WHEEL_BASE.test(id) || /\bwheel\b/i.test(id);
+const isWheelBaseId = (id: string) => {
+  const moza = mozaPad(id);
+  if (moza) return moza.kind === "base";
+  return !NOT_A_WHEEL_BASE.test(id) || /\bwheel\b/i.test(id);
+};
 /** Virtual joysticks (vJoy / SimHub Control Mapper) mirror physical devices and should yield to real hardware */
 export const isVirtualPad = (padId: string): boolean => /vjoy|virtual joystick/i.test(padId);
 
 /**
- * Steering binding for a wheel recognised by name (or a listed Logitech / Thrustmaster by its USB ids) that has none
+ * Steering binding for a wheel recognised by name (or a listed Logitech / Thrustmaster / MOZA by its USB ids) that has none
  * yet: axis 0, centred where it rests, with the base type's rotation / filter defaults. Null when there is nothing to
  * bind (already bound, or no named wheel: an unknown non-standard device may be pedals or a button box, so it is never
  * bound blindly).
@@ -851,6 +875,17 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
         : {}),
     };
     patch.buttons = buttons;
+  }
+  // A MOZA base on its default id: only the shift paddles, the one pair MOZA's button maps put on the same buttons on
+  // every rim they cover. Its compatibility and Xbox modes are left alone until it is known what they change
+  const moza = mozaPad(wheelPad.id);
+  if (noButtonsYet && wheelPad.mapping !== "standard" && moza?.kind === "base" && moza.mode === "pc") {
+    const padId = wheelPad.id;
+    patch.buttons = {
+      ...emptyWheelButtons(),
+      shiftDown: { padId, button: MOZA_PADDLE_BUTTONS.shiftDown },
+      shiftUp: { padId, button: MOZA_PADDLE_BUTTONS.shiftUp },
+    };
   }
   return patch;
 }

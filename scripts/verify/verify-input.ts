@@ -84,8 +84,10 @@ import {
   snapshotButtons,
   strongestAxisChange,
   wheelSteerValue,
+  isWheelId,
   type PadLike,
 } from '../../src/lib/input/device-input';
+import { MOZA_DEVICES, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-support';
 import {
   DIRECTION_TEST_S,
   directionTestForce,
@@ -977,6 +979,60 @@ check('auto-setup binds a base sold with its pedals (MOZA R3 bundle, #206), not 
   assert.equal(patch.ffbEnabled, true);
   assert.equal(patch.hidFfb, true);
   assert.equal(autoConfigureWheel([pad(SHIFTER, '', [0])], DEFAULT_WHEEL_SETTINGS), null, 'a shifter alone is not a wheel');
+});
+check('MOZA ids: one row per product id; every base outside Xbox mode binds by its ids alone, as direct drive on WebHID', () => {
+  const ids = MOZA_DEVICES.map((d) => d.productId);
+  assert.equal(new Set(ids).size, ids.length, 'no product id listed twice');
+  const hex = (n: number) => n.toString(16).padStart(4, '0');
+  for (const d of MOZA_DEVICES.filter((m) => m.kind === 'base' && m.mode !== 'xbox')) {
+    const id = `USB device (Vendor: 346e Product: ${hex(d.productId)})`;
+    const patch = autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS);
+    assert.equal(patch?.steer?.padId, id, `${d.name} (${d.mode}) binds with no MOZA or wheel in its name`);
+    assert.equal(patch?.type, 'direct_drive');
+    assert.equal(patch?.hidFfb, true);
+  }
+  // Firefox puts the ids first ("346e-0002-…")
+  assert.equal(autoConfigureWheel([pad('346e-0002-R9 Base', '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, '346e-0002-R9 Base');
+  // Xbox mode is unconfirmed in the browser: those ids go by name, as before the table
+  const xboxPad = pad('Controller (Vendor: 346e Product: 001a)', 'standard', [0, 0]);
+  assert.equal(autoConfigureWheel([xboxPad], DEFAULT_WHEEL_SETTINGS), null, 'an Xbox-mode id named like a pad stays a pad');
+  assert.equal(isWheelId(xboxPad.id), false);
+});
+check('MOZA ids: pedals, handbrake, shifters, hub, E-Stop, dash and the AB9 / AB6 flight bases never steer', () => {
+  const base = 'MOZA R5 Base (Vendor: 346e Product: 0004)';
+  const hex = (n: number) => n.toString(16).padStart(4, '0');
+  for (const d of MOZA_DEVICES.filter((m) => m.kind !== 'base')) {
+    const id = `MOZA ${d.name} (Vendor: 346e Product: ${hex(d.productId)})`;
+    assert.equal(autoConfigureWheel([pad(id, '', [0, 0, 0])], DEFAULT_WHEEL_SETTINGS), null, `${d.name} alone is not a wheel`);
+    const patch = autoConfigureWheel([pad(id, '', [0, 0, 0]), pad(base, '', [0])], DEFAULT_WHEEL_SETTINGS);
+    assert.equal(patch?.steer?.padId, base, `the base wins over the ${d.name} listed before it`);
+  }
+  assert.equal(isWheelId('MOZA AB9 FFB Base (Vendor: 346e Product: 1000)'), false, 'a flight base is no wheel, MOZA in its name or not');
+  assert.equal(isWheelId('MOZA SRP pedals (Vendor: 346e Product: 0003)'), true, 'MOZA pedals stay wheel gear');
+});
+check('MOZA ids: an unlisted MOZA id falls back to the name', () => {
+  const newBase = 'MOZA R7 Base (Vendor: 346e Product: 0007)';
+  assert.equal(autoConfigureWheel([pad(newBase, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, newBase);
+  assert.equal(autoConfigureWheel([pad('MOZA CRP2 pedals (Vendor: 346e Product: 0030)', '', [0])], DEFAULT_WHEEL_SETTINGS), null);
+});
+check('MOZA base: shift paddles pre-bound (left 13 down, right 14 up), only on a default id with no wheel buttons yet', () => {
+  const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
+  const patch = autoConfigureWheel([pad(r9, '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.deepEqual(patch?.buttons?.shiftDown, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftDown });
+  assert.deepEqual(patch?.buttons?.shiftUp, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftUp });
+  assert.equal(MOZA_PADDLE_BUTTONS.shiftDown, 12);
+  assert.equal(MOZA_PADDLE_BUTTONS.shiftUp, 13);
+  for (const { id } of PAD_ACTIONS) {
+    if (id !== 'shiftUp' && id !== 'shiftDown') assert.equal(patch?.buttons?.[id], null, `${id} stays unbound (rims differ past the paddles)`);
+  }
+  const compat = autoConfigureWheel([pad('R3 Racing Wheel and Pedals (Vendor: 346e Product: 0015)', '', [0])], DEFAULT_WHEEL_SETTINGS);
+  assert.ok(compat?.steer, 'compatibility mode still steers');
+  assert.equal(compat?.buttons, undefined, 'compatibility mode: the button maps name no mode, so nothing is pre-bound');
+  const bound = { ...DEFAULT_WHEEL_SETTINGS, buttons: rebindWheelButton(DEFAULT_WHEEL_SETTINGS.buttons, 'pause', { padId: r9, button: 3 }) };
+  assert.equal(autoConfigureWheel([pad(r9, '', [0])], bound)?.buttons, undefined, 'a player\'s own bindings stay');
+  const xbox = 'MOZA R9 (Vendor: 346e Product: 001a)';
+  assert.equal(autoConfigureWheel([pad(xbox, '', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'Xbox mode: not MOZA\'s numbering');
+  assert.equal(autoConfigureWheel([pad(r9, 'standard', [0])], DEFAULT_WHEEL_SETTINGS)?.buttons, undefined, 'standard mapping');
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
