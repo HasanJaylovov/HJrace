@@ -5297,9 +5297,11 @@ export class DriveSession {
     /**
      * The worker's state a tail reads is from after the frame by more than this (ms): the car ran on by the worker's
      * clock while the next frame was late (a stall). Its contacts that frame are skipped: the other cars are where they
-     * were drawn before it
+     * were drawn before it. So are they for a state from before the frame (`tailStateAway`)
      */
     const TAIL_STATE_AHEAD_MAX_MS = 2;
+    /** The frames' time (s) since track limits last judged the car: a tail with no state of its frame yet waits */
+    let trackLimitsWaitS = 0;
     /** The other cars as drawn for a frame, kept for its tail online (their objects change as their packets arrive) */
     const keepPeers = (peers: readonly InterpolatedPeerState[]): InterpolatedPeerState[] =>
       peers.map((p) => ({
@@ -7194,19 +7196,27 @@ export class DriveSession {
       /** The frame's own time, which its tail's states are stamped with in lockstep */
       const tailWallMs = frameWallMs;
       /**
-       * In the tail: how far the worker's state is from after the frame (ms): the car ran on by the worker's clock while
-       * the next frame was late. Infinite while the page's own car is read (a placement since the frame); 0 in the frame
+       * In the tail: how far the worker's state is from after the frame (ms). Ahead: the car ran on by the worker's clock
+       * while the next frame was late. Behind: the frame's own state is not here yet (the worker's message came after the
+       * next frame began), the car is as an earlier step left it. Infinite while the page's own car is read (a placement
+       * since the frame); 0 in the frame
        */
       const tailStateAheadMs = () => {
         if (!tailLater || !simHost) return 0;
         const at = simHost.stateWallMs;
         return at === null ? Infinity : at - tailWallMs;
       };
+      /** In the tail: the car is not as the frame's step left it (from past the frame, from before it, or placed since) */
+      const tailStateAway = () => {
+        const aheadMs = tailStateAheadMs();
+        return aheadMs < 0 || aheadMs > TAIL_STATE_AHEAD_MAX_MS;
+      };
       if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen) {
         afterStep(() => {
-          // (a car the worker ran on past the frame while the next was late: its lap clock at the time of its state)
+          // (a car the worker ran on past the frame while the next was late, or one whose state of the frame is not here
+          // yet: its lap clock at the time of its state, where a state already counted moves nothing)
           const aheadMs = tailStateAheadMs();
-          const raceTimeS = Number.isFinite(aheadMs) && aheadMs > 0 ? mpFrame.raceTimeS + aheadMs / 1000 : mpFrame.raceTimeS;
+          const raceTimeS = Number.isFinite(aheadMs) ? mpFrame.raceTimeS + aheadMs / 1000 : mpFrame.raceTimeS;
           mpRace.lapClock.update(physics.sMeters, raceTimeS, mpRace.start.laps, mpRace.flagOut);
         });
       }
@@ -7420,11 +7430,17 @@ export class DriveSession {
           const t = physics.telemetry;
           const raceNow = t.race;
           physics.trackLimitsMode = trackLimits.mode === "race" ? "judged" : "strict";
-          if (driving) {
+          // (online, a state from before the frame is judged already or the frame before's: the frame's time waits for
+          // the next state judged)
+          const judged = driving && tailStateAheadMs() >= 0;
+          if (!judged) trackLimitsWaitS = driving ? trackLimitsWaitS + dtSeconds : 0;
+          if (judged) {
             const here = track.getSampleAtDistance(physics.sMeters);
+            const waitedS = trackLimitsWaitS;
+            trackLimitsWaitS = 0;
             const tlEvent = trackLimits.update({
               nowMs,
-              dtS: dtSeconds,
+              dtS: dtSeconds + waitedS,
               lapCount: t.lapCount,
               lapTimeMs: t.currentLapTimeMs,
               sector: t.currentSector,
@@ -7719,9 +7735,10 @@ export class DriveSession {
         const seenPos = tailLater && !replaying ? pos : livePos;
         const seenVel = tailLater && !replaying ? vel : liveVel;
         const inPitlane = tailLater ? isInPitlaneAt(seenPos.x, seenPos.z, seenPos.y) : localInPitlane;
-        // A state from past the frame (the worker ran the car on while the next frame was late), or none since a
-        // placement: the others were drawn for the frame, so nothing touches the car in it
-        const away = tailStateAheadMs() > TAIL_STATE_AHEAD_MAX_MS;
+        // A state from past the frame (the worker ran the car on while the next frame was late), from before it (the
+        // frame's own not here yet), or none since a placement: the others were drawn for the frame, so nothing touches
+        // the car in it
+        const away = tailStateAway();
         // A private room's host running race control: its own car's state, then race control's work for this frame
         if (mpRace?.stewardHost && mpFrame?.phase === "racing") {
           mpRace.stewardIngest(

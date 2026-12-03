@@ -13,6 +13,9 @@
  * 2. A stalled page (60 ms every second): the worker runs the car on, its force feedback with it, the late frame's
  *    work judges nothing on a car that ran past it, and the room stays in sync.
  * 3. Old and new together: a worker's client and a page's client race each other over the unchanged wire.
+ * 4. A state that comes late (the worker's message after the page's next frame began, as on a busy worker or with
+ *    frames faster than its step): the frame's work judges no contact on a car from before it, and the lap clock takes
+ *    each state at its own time, as a clock fed on time with the worker's car does.
  *
  * Each client draws its own random numbers, as each browser does (ids, the lights' hold, damage): here each side's
  * frame, each piece of its work after the step and the link have their own seeded stream, so the order the two
@@ -26,7 +29,7 @@ import { LocalContactSafety, type LocalSafetyState } from '../../src/lib/sim/mp-
 import type { InterpolatedPeerState } from '../../src/lib/sim/multiplayer-sync';
 import { HeldContacts, touchOtherPlayers } from '../../src/lib/sim/online-contacts';
 import { PlayerDamageFeed } from '../../src/lib/sim/player-damage';
-import { placePeersWhereDrawn } from '../../src/lib/sim/race-session';
+import { LapClock, placePeersWhereDrawn } from '../../src/lib/sim/race-session';
 import { createSimHost, type SimHost, type SimTransport } from '../../src/lib/sim/runtime/sim-host';
 import { commandTransfer, eventTransfer, SIM_TICK_S, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
 import { SimRuntime } from '../../src/lib/sim/runtime/sim-runtime';
@@ -125,10 +128,23 @@ class QueuedWorker {
     };
   }
 
-  /** The worker's messages since the last frame reach the page; returns how many */
-  deliver(): number {
-    const events = this.queue;
+  /**
+   * The worker's messages since the last frame reach the page; returns how many. `holdNewest`: its newest state (and
+   * what came after it) is still on its way, as when the worker's message comes after the page's next frame began
+   */
+  deliver(holdNewest = false): number {
+    let events = this.queue;
     this.queue = [];
+    if (holdNewest) {
+      let newest = -1;
+      events.forEach((event, i) => {
+        if (event.type === 'state') newest = i;
+      });
+      if (newest >= 0) {
+        this.queue = events.slice(newest);
+        events = events.slice(0, newest);
+      }
+    }
     for (const event of events) {
       if (event.type === 'state') {
         this.states++;
@@ -263,8 +279,14 @@ interface SideRun {
   laps: string[];
   /** The host's AI cars after each of its frames: [frame, ...poses] */
   ai: number[][];
-  /** Frames whose work skipped contact: the worker's state was from past the frame */
+  /** Frames whose work skipped contact: the worker's state was from past the frame, or from before it */
   away: number[];
+  /** Frames whose work had a state from before the frame: the frame's own was not here yet */
+  behind: number[];
+  /** The car's lap clock as a car on the page has it: the worker's car fed right after each step, at the frame's time */
+  onTime: LapClock | null;
+  /** The frames whose step completed a lap by `onTime` */
+  onTimeLaps: number[];
   /** The car's force feedback samples each frame it was stepped (the worker's, as the page gets them) */
   ffb: Map<number, number>;
 }
@@ -281,6 +303,11 @@ class SessionRoomRace extends RoomRaceHarness {
   /** The frames that came late after a stall, and the ticks the worker ran meanwhile */
   readonly stalled: number[] = [];
   coastTicks = 0;
+  /**
+   * Frames whose worker state comes late: after the page's next frame began, so that frame's start has the states
+   * before it only (two in a row: the second frame's work gets the first's state, new to it but from before it)
+   */
+  late: ((frameNo: number, run: SideRun) => boolean) | null = null;
 
   constructor(opts: RoomRaceOptions, specs: { host: SideSpec; guest?: SideSpec }) {
     super(track, root, opts);
@@ -351,6 +378,9 @@ class SessionRoomRace extends RoomRaceHarness {
         laps: [],
         ai: [],
         away: [],
+        behind: [],
+        onTime: null,
+        onTimeLaps: [],
         ffb: new Map(),
       });
     }
@@ -386,10 +416,13 @@ class SessionRoomRace extends RoomRaceHarness {
     random = randomOf(RUN_SEED, f, BETWEEN);
   }
 
-  /** The worker's messages since the last frame, then the work the last frame left for the worker's state of its step */
-  runTail(s: Side): void {
+  /**
+   * The worker's messages since the last frame (its state of the last frame's step, unless late), then the work the
+   * last frame left for that state. `last`: after the run, everything the worker sent is in
+   */
+  runTail(s: Side, last = false): void {
     const r = this.run(s);
-    r.worker?.deliver();
+    r.worker?.deliver(!last && (this.late?.(this.frameNo - 1, r) ?? false));
     if (r.tail.length === 0) return;
     const blocks = r.tail;
     const of = r.tailCar;
@@ -426,6 +459,11 @@ class SessionRoomRace extends RoomRaceHarness {
     r.pushes.push(r.held.held);
     r.held.release(s.car);
     if (r.worker) r.worker.wallMs = nowMs;
+    const workerCar = r.worker?.runtime.simulatedCar ?? null;
+    if (r.spec.mode === 'worker' && race && racing && workerCar && !r.onTime) {
+      r.onTime = new LapClock(track.totalLengthM);
+      r.onTime.reset(workerCar.sMeters);
+    }
     if (stepped) {
       s.car.step(dtS, inputs);
       // A pad's car on the worker's own clock: its ticks run as the frame's time passes there
@@ -434,6 +472,11 @@ class SessionRoomRace extends RoomRaceHarness {
     }
     r.simHost?.endFrame(true);
     if (stepped) r.poses.push([this.frameNo, ...poseOf(r.worker ? r.worker.runtime.simulatedCar! : s.car)]);
+    if (r.onTime && workerCar && race && frame && racing) {
+      const laps = r.onTime.lapsDone;
+      r.onTime.update(workerCar.sMeters, frame.raceTimeS, race.start.laps, race.flagOut);
+      if (r.onTime.lapsDone > laps) r.onTimeLaps.push(this.frameNo);
+    }
 
     // ---- After the step: now, or with the worker driving, at the start of the next frame on its state of this step
     const frameNo = this.frameNo;
@@ -456,7 +499,7 @@ class SessionRoomRace extends RoomRaceHarness {
     if (race && frame && racing) {
       afterStep(() => {
         const a = aheadMs();
-        const raceTimeS = Number.isFinite(a) && a > 0 ? frame.raceTimeS + a / 1000 : frame.raceTimeS;
+        const raceTimeS = Number.isFinite(a) ? frame.raceTimeS + a / 1000 : frame.raceTimeS;
         race.lapClock.update(s.car.sMeters, raceTimeS, race.start.laps, race.flagOut);
         const c = race.lapClock;
         r.laps.push(`${frameNo} ${c.distM} ${c.lapsDone} ${c.lastLapMs} ${c.finishTimeS}`);
@@ -499,8 +542,10 @@ class SessionRoomRace extends RoomRaceHarness {
       const pos = car.worldPosition;
       const v = car.worldVelocity;
       const vel = v ? { x: v.x, y: v.y, z: v.z } : { x: 0, y: 0, z: 0 };
-      const away = aheadMs() > TAIL_STATE_AHEAD_MAX_MS;
+      const a = aheadMs();
+      const away = a < 0 || a > TAIL_STATE_AHEAD_MAX_MS;
       if (away) r.away.push(frameNo);
+      if (a < 0) r.behind.push(frameNo);
       if (race?.stewardHost && racing) {
         const q = car.worldQuaternion;
         race.stewardIngest(
@@ -612,8 +657,8 @@ function runRace(specs: { host: SideSpec; guest: SideSpec }, extra: (r: SessionR
     for (let i = 0; i < 30; i++) race.step();
   }
   // The last frame's work, as the next frame would run it
-  race.runTail(race.host);
-  race.runTail(race.guest!);
+  race.runTail(race.host, true);
+  race.runTail(race.guest!, true);
   // To the flag: after it a car runs on only until the results reach it (a frame later from a host whose work waits for
   // the worker's state), which is no part of its race
   const lapOf = (s: Side) => {
@@ -796,6 +841,59 @@ console.log('\n== Old and new in one room: a worker client against a page client
     // (not a git checkout: the wire is the one this copy has)
   }
   check('the wire protocol (src/lib/net) is untouched', netUnchanged);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+console.log("\n== A state that comes late: the worker's message after the page's next frame began");
+{
+  // The guest's car in the worker, its states late now and then: a frame here and there, and two in a row where its
+  // step completes a lap (the crossing's state reaches the next frame's work, new to it but from before it)
+  const singles = (f: number) => f >= 150 && f % 47 === 0;
+  const o = runRace(
+    {
+      host: { mode: 'page', device: 'pad', pace: 0.8 },
+      guest: { mode: 'worker', device: 'wheel', pace: 0.92 },
+    },
+    (r) => (r.late = (f, run) => singles(f) || run.onTimeLaps.includes(f) || run.onTimeLaps.includes(f - 1))
+  );
+  const g = o.guest;
+  const stepped = new Set(g.poses.map((p) => p[0]));
+  const behind = new Set(g.behind);
+  const late = [...stepped].filter((f) => singles(f) || g.onTimeLaps.includes(f) || g.onTimeLaps.includes(f - 1));
+  check(
+    "a late state's frame works on a state from before it, and no other frame does",
+    late.length > 20 && late.every((f) => behind.has(f)) && g.behind.every((f) => late.includes(f)),
+    `${late.length} late while driving, ${g.behind.length} passed over`
+  );
+  const a = g.onTime;
+  const b = o.race.guest!.race!.lapClock;
+  const finishApartS = a?.finishTimeS != null && b.finishTimeS !== null ? Math.abs(a.finishTimeS - b.finishTimeS) : Infinity;
+  check(
+    'the lap clock counts a lap at the time of the state that completed it',
+    a !== null && g.onTimeLaps.length > 0 && a.lapsDone === b.lapsDone && a.lastLapMs === b.lastLapMs && a.bestLapMs === b.bestLapMs && finishApartS < 1e-6,
+    `${g.onTimeLaps.length} lap(s) on late states; on time: ${a?.lapsDone} laps, last ${a?.lastLapMs} ms, finish ${a?.finishTimeS} s; ${o.guestLap} (${(finishApartS * 1000).toExponential(1)} ms apart)`
+  );
+  check('the same results on both sides', o.hostResult !== 'null' && o.hostResult === o.guestResult, `${(JSON.parse(o.hostResult) as { rows?: unknown[] } | null)?.rows?.length ?? 0} row(s)`);
+
+  // Late states in contact: the guest into the host's car from behind, two states in five late
+  const busy = runRace(
+    {
+      host: { mode: 'page', device: 'pad', pace: 0.8 },
+      guest: { mode: 'worker', device: 'wheel', pace: 0.92 },
+    },
+    (r) => (r.late = (f) => f % 5 === 1 || f % 5 === 2)
+  );
+  const bg = busy.guest;
+  const busyBehind = new Set(bg.behind);
+  const frameOfLine = (line: string) => Number(line.split(' ')[0]);
+  check(
+    'no contact is judged on a state from before its frame, the cars still touch',
+    bg.behind.length > 500 && bg.contacts.length > 0 && bg.contacts.every((c) => !busyBehind.has(frameOfLine(c))),
+    `${bg.behind.length} frame(s) passed over, ${bg.contacts.length} contact frame(s) judged`
+  );
+  let flagged = 0;
+  for (const s of [busy.race.host, busy.race.guest!]) for (const p of s.peers) if (p.desync || p.stale) flagged++;
+  check('the race runs to its results, the same on both sides, nobody desynced', busy.hostResult !== 'null' && busy.hostResult === busy.guestResult && flagged === 0, busy.guestLap);
 }
 
 if (failures.length > 0) {
