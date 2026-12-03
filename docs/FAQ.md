@@ -22,7 +22,11 @@ When I have time. LibreCorsa is a hobby next to my job, so updates come in burst
 
 ### Is librecorsa.com, or another site with the name, official?
 
-No. The only official site is [librecorsa.org](https://librecorsa.org/), and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). Every other site with LibreCorsa in its address or title is run by someone else, not me, whatever it says about itself. That includes librecorsa.com, librecorsaplay.com and the "guide", "play" and "unblocked" sites. Some of them show the game, or a copy of it, surrounded by their own ads, and those ads can bring pop-ups and fake warnings. I don't run ads anywhere and I earn nothing from those sites. Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
+No. **[librecorsa.org](https://librecorsa.org/) is the only official LibreCorsa website**, and the code lives at [github.com/librecorsa/librecorsa](https://github.com/librecorsa/librecorsa). Every other site with LibreCorsa in its address or title is unofficial, whatever it claims. I don't run or approve any of them. That includes librecorsa.com, librecorsaplay.com and the "guide", "play" and "unblocked" sites. Many use the game's name without permission to sell ads, and those ads can bring pop-ups and fake virus warnings. LibreCorsa has no ads, and I earn nothing from those sites.
+
+**Sites that copy LibreCorsa's cars and circuits without permission, or run ads around the ones licensed for non-commercial use, are breaking the law.** LibreCorsa's code is open source, but most of its cars and circuits are not. Most modders allowed theirs in LibreCorsa only, many models are licensed for non-commercial use only, and RISE Motordrome is all rights reserved. Hosting those files elsewhere without permission, or making money from them with ads, breaks their licences and infringes their makers' copyright. I report sites that do this to their hosts and ad networks. In December 2026, librecorsaplay.com ran ads around a copy of RISE Motordrome; that copy is now offline.
+
+Play on librecorsa.org so your laps, settings and garage save, and your wheel and full screen work. How others may use the name and logo is in the [trademark policy](../TRADEMARK.md).
 
 ### Is it safe? A site showed me pop-ups or said my phone was hacked
 
