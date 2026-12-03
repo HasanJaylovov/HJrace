@@ -566,6 +566,8 @@ function HidFfbStatusLine({ status, on }: { status: WebHidFfbStatus; on: boolean
         {status.device
           ? tx("stoppedDevice", { device: status.device, reason: status.message ?? tx("failed") })
           : tx("stoppedLine", { reason: status.message ?? tx("failed") })}
+        {/* The stop is this visit's only: the saved switch stays as the player set it (playtest 4 Dec 2026, #3a) */}
+        {on ? <> {tx("stoppedForNow")}</> : null}
       </StatusLine>
     ) : (
       <StatusLine tone="warn" state={tx("notPaired")}>
@@ -1145,7 +1147,8 @@ function PairWheelCard() {
   const browserUnsupported = hid.state === "unsupported" && hid.device === null;
   // The native bridge already drives the wheel: nothing to pair
   const bridgeDriving = bridge.connection === "connected" && bridge.device !== null && bridge.error === null;
-  if (!w.ffbEnabled || !w.hidFfb || browserUnsupported || hid.state === "ready" || bridgeDriving) return null;
+  // Stopped for this visit (a fatal driver error): the wheel's Forces card says why; nothing to pair
+  if (!w.ffbEnabled || !w.hidFfb || browserUnsupported || hid.state === "ready" || bridgeDriving || isFatalHidStatus(hid)) return null;
   return (
     // Across both columns of the step
     <div className="flex min-w-0 flex-col gap-3 lg:col-span-2">
@@ -1233,7 +1236,7 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
         <>
       <SettingsCard title={tx("connection")} rows={[hidRow, ...(hidActive && webHidFfb.hasRevLeds() ? [withFfb(revLights)] : [])]}>
         {hidBrowserUnsupported ? null : <HidFfbStatusLine status={hid} on={w.hidFfb} />}
-        {bridgeHelps && (!w.hidFfb || hidBrowserUnsupported || ffb.connection === "connected") ? <FfbBridgeStatus status={ffb} /> : null}
+        {bridgeHelps && (!w.hidFfb || hidBrowserUnsupported || isFatalHidStatus(hid) || ffb.connection === "connected") ? <FfbBridgeStatus status={ffb} /> : null}
       </SettingsCard>
       <SettingsCard
         title={tx("effects")}

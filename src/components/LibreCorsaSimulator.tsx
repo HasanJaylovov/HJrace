@@ -2914,8 +2914,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   // WebHID force feedback (HID PID wheels, listed Logitech wheels) instead of the bridge, while switched on. Only a
   // wheel granted before reopens here: pairing needs requestDevice inside a click, which the wheel setup's toggle /
-  // Connect does.
-  const hidFfbWanted = settings.wheel.ffbEnabled && settings.wheel.hidFfb;
+  // Connect does. A fatal driver error (unsupported wheel, failed setup, writes failing) stops it for this visit only:
+  // the force goes back to the bridge and the wheel setup shows the reason, while the saved choice stays as the player
+  // set it, so the next load tries again (playtest 4 Dec 2026, #3a). Connect tries again now.
+  const hidFfbWanted = settings.wheel.ffbEnabled && settings.wheel.hidFfb && !isFatalHidStatus(ffbHid);
   // Before the reconnect below: a classic Logitech wheel is set to this rotation as it connects
   useEffect(() => webHidFfb.setRotationDeg(settings.wheel.rotationDeg), [settings.wheel.rotationDeg]);
   // Also before it: friction / inertia switched on are set up with the wheel (a running one is set up again for them)
@@ -2970,16 +2972,6 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     }, 50);
     return () => window.clearInterval(timer);
   }, [wheelSteerBound, pedalsAllBound]);
-  // A fatal driver error (unsupported wheel, failed setup, writes failing) switches WebHID off: the force goes back
-  // to the bridge and the wheel setup shows the reason under the toggle
-  useEffect(
-    () =>
-      webHidFfb.subscribe(() => {
-        if (!isFatalHidStatus(webHidFfb.status)) return;
-        setSettings((prev) => (prev.wheel.hidFfb ? { ...prev, wheel: { ...prev.wheel, hidFfb: false } } : prev));
-      }),
-    []
-  );
 
   const keyNames = useMemo(() => {
     const first = (codes: string[]) => (codes[0] ? keyLabel(codes[0]) : "—");

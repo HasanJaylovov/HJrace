@@ -361,6 +361,7 @@
     "stopped": "Stopped",
     "stoppedLine": "{reason}. Force feedback goes through the bridge.",
     "stoppedDevice": "{device}: {reason}. Force feedback goes through the bridge.",
+    "stoppedForNow": "Only for this visit: the switch stays on, and the next time the game loads it tries the browser again.",
     "linuxAccess": "Linux keeps the browser from the wheel. Run these lines in a terminal, unplug the wheel and plug it back in, then press Connect wheel.",
     "linuxAccessDevice": "{device}: Linux keeps the browser from the wheel. Run these lines in a terminal, unplug the wheel and plug it back in, then press Connect wheel.",
     "copyCommands": "Copy commands",

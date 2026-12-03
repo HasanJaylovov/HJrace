@@ -225,6 +225,7 @@
   "browserFfb.stopped": "Status badge: the browser's force feedback stopped with an error.",
   "browserFfb.stoppedLine": "{reason}: what went wrong (may stay in English). The bridge = a helper program on the PC.",
   "browserFfb.stoppedDevice": "{device}: the wheel's name. {reason}: what went wrong (may stay in English).",
+  "browserFfb.stoppedForNow": "After the stopped line, when the player's browser force feedback switch is on: the error turned it off for this page visit only; the saved switch stays on and the game tries the browser connection again on its next load.",
   "browserFfb.linuxAccess": "Wheel setup, Linux only: the system refused the browser access to the wheel. The player runs the terminal lines shown under it (a udev rule), unplugs and replugs the wheel, then presses the Connect wheel button (same name as browserFfb.connect).",
   "browserFfb.linuxAccessDevice": "Same as browserFfb.linuxAccess, with the wheel's name first. {device}: the wheel's name, not translated.",
   "browserFfb.copyCommands": "Button under the terminal lines of browserFfb.linuxAccess: copies them to the clipboard.",
