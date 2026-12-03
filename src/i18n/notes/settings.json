@@ -64,7 +64,7 @@
   "rows.pitGuide.label": "Switch for a line drawn on the road that leads the player from the racing line into their own pit box. Separate from the racing line.",
   "rows.pitGuide.hint": "'Box this lap' and 'Pit page': use the same words as the in-car Pit page (hud.json, the pit page's 'box' row), where the player calls a pit stop.",
   "rows.autoGearbox.hint": "{up} and {down}: the keyboard keys that shift up and down, such as E and Q.",
-  "rows.autoClutch.hint": "Hint under Auto clutch. 'Off' starts what happens with it switched off. 'H-pattern gearbox': a gear lever moved through a gate, as in the road and classic cars, as against shift paddles. 'it' is the clutch.",
+  "rows.autoClutch.hint": "Hint under Auto clutch. 'Off' starts what happens with it switched off. 'The older race cars with a foot clutch': the classic and 1990s race cars, whose clutch is a pedal, as against the modern cars' shift paddles with an automatic anti-stall. 'it' is the clutch.",
   "rows.autoClutch.off.gearbox": "Why automatic clutch can't be turned off: the manual clutch needs the manual gearbox.",
   "rows.autoClutch.off.wheel": "Why automatic clutch can't be turned off. 'Controls > Wheel' is the Settings category and tab; use their translated names.",
   "rows.autoClutch.off.controller": "As above, for a controller. 'Controls > Controller' is the Settings category and tab.",

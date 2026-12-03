@@ -999,8 +999,9 @@ export const NISSAN_R33_CONFIG = {
   ers: ERS,
   performanceModes: { PSH: mode('PSH'), RAC: mode('RAC'), BAL: mode('BAL'), LIC: mode('LIC'), CHR: mode('CHR') },
   gearbox: GEARBOX,
-  // 1000 Nm clutch; the auto clutch bites at 2300 rpm and closes by 2900 [spec CLUTCH, AUTOCLUTCH]
-  clutch: { maxTorqueNm: 1000, biteRpm: 2300, lockRpm: 2900, antiStall: true },
+  // 1000 Nm clutch; the auto clutch bites at 2300 rpm and closes by 2900 [spec CLUTCH, AUTOCLUTCH]. No anti-stall: the
+  // 1990s car stopped on a foot clutch, so on the manual clutch it stalls in gear like the classics
+  clutch: { maxTorqueNm: 1000, biteRpm: 2300, lockRpm: 2900 },
   // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
   differential: {
     type: 'LSD_Ramp',

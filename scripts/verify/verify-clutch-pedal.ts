@@ -157,11 +157,11 @@ drive(liana, 0.1, { throttle: 0, brake: 1, clutch: 0 });
 check('manual clutch: turning auto-clutch back on recovers stall', stalledAgain && liana.telemetry.engineStalled === false && liana.telemetry.rpm >= 600, `${liana.telemetry.rpm} rpm`);
 
 // Anti-stall (`ClutchData.antiStall`): a paddle-shift car, a torque converter or a centrifugal clutch on the driver's own
-// clutch doesn't stall when it stops in gear, and the pedal still takes up the drive for a launch. The H-pattern cars
-// with a pedal clutch keep the real stall
+// clutch doesn't stall when it stops in gear, and the pedal still takes up the drive for a launch. The older cars
+// with a foot clutch (the H-pattern classics and the R33) keep the real stall
 console.log('\n== Anti-stall on the manual clutch');
-const ANTI_STALL: VehicleModelId[] = ['amg-gt3', 'bmw-m6-gt3', 'lc-lmdh', 'mtr-496r', 'nissan-r33-jgtc', 'f1-2007', 'lc25', 'lc26', 'f12026-car', 'chaparral-2d', 'chaparral-2d-67', 'ka100'];
-const REAL_STALL: VehicleModelId[] = ['bmw-m1-procar', 'porsche-934-rsr', 'nissan-r32-jtcc', 'vw-scirocco-gtx', 'liana'];
+const ANTI_STALL: VehicleModelId[] = ['amg-gt3', 'bmw-m6-gt3', 'lc-lmdh', 'mtr-496r', 'f1-2007', 'lc25', 'lc26', 'f12026-car', 'chaparral-2d', 'chaparral-2d-67', 'ka100'];
+const REAL_STALL: VehicleModelId[] = ['bmw-m1-procar', 'porsche-934-rsr', 'nissan-r32-jtcc', 'nissan-r33-jgtc', 'vw-scirocco-gtx', 'liana'];
 check('every car is on one side or the other', [...ANTI_STALL, ...REAL_STALL].sort().join() === [...VEHICLE_MODEL_IDS].sort().join(), '');
 const manual = (id: VehicleModelId) => {
   const sim = standing(() => TC_CARS[id](track));
