@@ -742,6 +742,8 @@ const BRAKES = {
 const DIFFERENTIAL = {
   type: 'LSD_Ramp' as const,
   settings: { power: 0.45, coast: 0.3, preload: 5, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+  // 1960s transaxle solid steel halfshafts with universal joints and sliding splines [est]
+  halfshaft: { stiffnessNmPerRad: 9_000, dampingNmsPerRad: 26 },
 };
 
 /**
@@ -777,12 +779,16 @@ function config(year: '66' | '67') {
       wheelInertiaRear: 1.84,
       // 360° of rim lock each way on a 14.1:1 rack [spec STEER_LOCK, STEER_RATIO]
       maxRoadWheelDeg: 360 / 14.1,
+      // 1966 unassisted manual rack-and-pinion and steel column on the fiberglass bulkhead [est]
+      steerComplianceDegPerKN: 0.2,
       // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 7.7° and meets the ground 41 mm ahead of the contact patch [derived]
       ffbMechanicalTrailM: 0.041,
       // The body's plan at barrier height, measured from the GLB (`scripts/cars/measure-car-plans.ts`)
       bodyPlan: year === '66'
         ? [[0.0, 2.12], [0.57, 1.87], [0.83, 1.48], [0.89, -1.24], [0.71, -1.98], [0.0, -2.04]]
         : [[0.0, 2.12], [0.66, 1.89], [0.88, 1.68], [0.89, -1.24], [0.8, -2.04], [0.0, -2.12]],
+      // Torsional stiffness between the axle structures: 1966 fiberglass-reinforced epoxy monocoque tub (~9–11k lb·ft/deg) [est]
+      chassisTorsion: { torsionalStiffnessNmPerDeg: 12_500, torsionalDampingNmsPerDeg: 140, frontRollInertiaShare: year === '66' ? 0.46 : 0.41 },
     },
     engine: year === '66' ? engine(WHEEL_TORQUE_327, 130, 0.245) : engine(WHEEL_TORQUE_427, 156, 0.27),
     ers: ERS,

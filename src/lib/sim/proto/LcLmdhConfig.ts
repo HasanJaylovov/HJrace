@@ -838,6 +838,8 @@ const config = (set: GearSet, rearWingDeg: number, frontWingDeg = 0) =>
       // 18.5° at the road wheels, 388.5° (~390°) of rim lock to lock on a 10.5 : 1 prototype rack (194.25° each way,
       // keeping the butterfly steering wheel upright through hairpins)
       maxRoadWheelDeg: 18.5,
+      // Carbon-tub prototype with all-spherical-joint tie-rods and hydraulic rack: slightly more compliance than F1's 0.05 [est]
+      steerComplianceDegPerKN: 0.07,
       ffbMechanicalTrailM: 0.02,
       // Power steering, engine-driven: the same assist at any speed [est]
       powerSteering: { steeringRatio: 10.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.2 },

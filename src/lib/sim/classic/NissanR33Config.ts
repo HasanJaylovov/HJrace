@@ -977,8 +977,13 @@ export const NISSAN_R33_CONFIG = {
     wheelInertiaRear: 2.16,
     // 250° lock each way on a 15:1 rack [spec STEER_LOCK, STEER_RATIO]
     maxRoadWheelDeg: 250 / 15,
+    // JGTC GT500 solid-mounted motorsport rack and double-wishbone steering compliance [est]
+    steerComplianceDegPerKN: 0.18,
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) stands upright in side view, 14 mm ahead of the axle: 14 mm of trail [derived]
     ffbMechanicalTrailM: 0.0144,
+    // Speed-sensitive hydraulic power steering on the 15:1 rack: keeps parked lock inside full scale and fades out by
+    // 80 km/h so high-speed cornering keeps its unassisted weight [est]
+    powerSteering: { steeringRatio: 15, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from nissan-r33-jgtc.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 2.41], [0.36, 2.41], [0.84, 2.11], [0.94, 1.76], [0.95, 0.31], [0.93, -2.10], [0.58, -2.27], [0.00, -2.32]],
     // Torsional stiffness between the axle structures: a steel unibody stiffened by a welded cage [est]
@@ -994,6 +999,8 @@ export const NISSAN_R33_CONFIG = {
   differential: {
     type: 'LSD_Ramp',
     settings: { power: 0.4, coast: 0.4, preload: 150, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    // JGTC GT500 rear differential solid steel halfshafts with CV joints [est]
+    halfshaft: { stiffnessNmPerRad: 11_000, dampingNmsPerRad: 30 },
   },
   // 3500 Nm at full pedal, 59 % front, bias adjustable in 0.5 % steps; the pads' grip is 97 % cold, 100 % from 400 to
   // 600 °C, 90 % at 1200 (the same curve front and rear) [spec brakes.ini]
