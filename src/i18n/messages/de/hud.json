@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Bereiche",
-      "session": "Session",
-      "hud": "HUD",
+      "quick": "Schnelleinstellungen",
       "conditions": "Bedingungen",
       "garage": "Garage",
       "corners": "Kurven",
@@ -348,21 +347,14 @@
       "endQualifying": "Qualifying beenden",
       "endingQualifying": "Startaufstellung wird festgelegt…",
       "watchReplay": "Replay ansehen",
-      "skipTrack": "Titel überspringen",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "VR starten",
-      "fullScreen": "Vollbild",
-      "leaveFullScreen": "Vollbild verlassen",
-      "fullScreenEsc": "Esc pausiert weiterhin; Esc gedrückt halten verlässt das Vollbild",
-      "recentreTilt": "Neigung zentrieren",
-      "recentreTiltHint": "Halte den Bildschirm wie beim Fahren und tippe dann",
-      "recentred": "Als Geradeausstellung gespeichert",
-      "noTilt": "Keine Neigung gemessen. Prüfe den Bewegungszugriff",
       "settings": "Einstellungen",
       "mainMenu": "Hauptmenü",
       "switchToUltra": "Jetzt zu Ultra wechseln",
       "leaveUltra": "Ultra jetzt verlassen",
-      "switchRestarts": "Die Fahrt startet neu"
+      "switchRestarts": "Die Fahrt startet neu",
+      "raceTheAi": "Gegen die KI fahren",
+      "raceSettings": "Renneinstellungen"
     },
     "prompts": {
       "move": "Bewegen",
@@ -383,25 +375,34 @@
       "leavesRoom": "Verlässt den aktuellen Raum.",
       "endsSession": "Beendet die aktuelle Session."
     },
-    "session": {
-      "title": "Session",
-      "autopilot": "Autopilot",
-      "key": "Taste {key}",
+    "quick": {
       "camera": "Kamera",
+      "cameraSettings": "Kameraeinstellungen",
       "cameraView": "Kameraansicht",
       "cycle": "Wechseln: {key}",
+      "otherCameras": "Freie und TV-Kamera",
+      "otherCamerasHint": "Tasten {free} und {tv}",
       "freeCamera": "Freie Kamera",
-      "freeCameraHint": "Taste {key} · Ziehen zum Umsehen, WASD fliegen, Q/E Höhe",
-      "freeCameraButton": "Freie Kamera",
       "exitFreeCamera": "Freie Kamera aus",
       "tv": "Trackside-TV",
-      "tvHint": "Taste {key} · Broadcast-Kameras neben der Strecke",
-      "tvButton": "Trackside-TV",
-      "exitTv": "TV beenden"
-    },
-    "hud": {
-      "title": "HUD-Layout",
-      "settings": "HUD-Einstellungen"
+      "exitTv": "TV beenden",
+      "view": "Anzeige",
+      "hudSettings": "HUD-Einstellungen",
+      "hudLayout": "HUD-Layout",
+      "autopilot": "Autopilot",
+      "key": "Taste {key}",
+      "keyboardMouse": "Tastatur und Maus",
+      "recentreTilt": "Neigung zentrieren",
+      "recentreTiltHint": "Halte den Bildschirm wie beim Fahren und tippe dann",
+      "recentred": "Als Geradeausstellung gespeichert",
+      "noTilt": "Keine Neigung gemessen. Prüfe den Bewegungszugriff",
+      "audioSettings": "Audioeinstellungen",
+      "nowPlaying": "Läuft gerade",
+      "track": "{title}, {composer}",
+      "skipTrack": "Titel überspringen",
+      "graphicsSettings": "Grafikeinstellungen",
+      "fullScreen": "Vollbild",
+      "fullScreenEsc": "Esc pausiert weiterhin; Esc gedrückt halten verlässt das Vollbild"
     },
     "corners": {
       "title": "Kurven",

@@ -22,6 +22,7 @@ import type { MultiplayerPanelProps } from "./hud/MultiplayerPanel";
 import type { ReportProps } from "./hud/ReportDriverDialog";
 import type { HudSettings } from "@/lib/settings/player-settings";
 import type { DisplayPanelProps } from "./hud/PauseMenu";
+import type { SettingsEnv } from "./settings/env";
 import type { ConditionsPanelProps } from "./menu/ConditionsPanel";
 import type { SettingsCategory } from "./settings/SettingsScreen";
 import type { LeaderboardPanelProps } from "./hud/LeaderboardPanel";
@@ -158,6 +159,8 @@ export interface TelemetrySource {
 }
 
 interface F1TelemetryHudProps extends MultiplayerPanelProps {
+  /** What the Settings screen's rows read and change: the pause menu's Quick settings tab draws the same rows */
+  settingsEnv?: SettingsEnv;
   track: BuiltTrackData;
   telemetry: CarTelemetry;
   /** Live high-frequency telemetry store; when provided, the HUD subscribes directly without re-rendering its parent */
@@ -1276,6 +1279,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         onCycleCamera={onCycleCamera}
         covered={props.pauseMenuCovered}
         onCalibrateTilt={props.touchControls?.tiltSteer ? props.touchControls.onCalibrateTilt : undefined}
+        touchInput={Boolean(props.touchControls)}
       />
     ) : null}
     </HudRunProvider>

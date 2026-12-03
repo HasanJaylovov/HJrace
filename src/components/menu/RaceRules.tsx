@@ -60,7 +60,12 @@ export interface RaceRulesProps {
   trackLengthM?: number;
   /** Automatic gearbox disables manual clutch starts */
   autoGearbox?: boolean;
-  /** Rows to add at the end of the field card (pause: Autopilot) */
+  /**
+   * Pause in practice, opened from Race the AI: a race is being set up, so its rows are open and Start race is offered
+   * from the first look, on the field last chosen (no Off to pick: Resume leaves practice as it is)
+   */
+  setUp?: boolean;
+  /** Rows to add at the end of the field card */
   extraFieldRows?: React.ReactNode;
   className?: string;
 }
@@ -86,6 +91,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   onToggleAiOpponents,
   trackLengthM,
   autoGearbox = false,
+  setUp = false,
   extraFieldRows,
   className,
 }) => {
@@ -107,7 +113,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
    * In practice, a field picked for a race not started yet: the race waits for Start race, so the player can set it
    * up first (#21: picking a field used to restart the session into the race at once)
    */
-  const [picked, setPicked] = useState(false);
+  const [picked, setPicked] = useState(setUp);
   const waiting = fieldOff && picked;
   // In practice the race and its rules are for an AI race that is not running: they wait behind a fold, until a field
   // is picked for one
@@ -262,7 +268,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
               race, where a stepper would restart it on every step). Pause adds Off, for practice */}
           <SettingRow label={tx("aiOpponents")} hint={fieldHint}>
             <Select
-              options={canSwitch ? [{ id: OFF, label: tx("fieldOff") }, ...opponentOptions] : opponentOptions}
+              options={canSwitch && !(setUp && fieldOff) ? [{ id: OFF, label: tx("fieldOff") }, ...opponentOptions] : opponentOptions}
               value={fieldOff && !picked ? OFF : String(setup.opponents)}
               onChange={pickField}
               className="w-32"

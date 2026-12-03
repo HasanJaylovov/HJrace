@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "섹션",
-      "session": "세션",
-      "hud": "HUD",
+      "quick": "빠른 설정",
       "conditions": "주행 조건",
       "garage": "차고",
       "corners": "코너",
@@ -348,21 +347,14 @@
       "endQualifying": "예선 종료",
       "endingQualifying": "그리드 구성 중…",
       "watchReplay": "리플레이 보기",
-      "skipTrack": "트랙 건너뛰기",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "VR 입장",
-      "fullScreen": "전체 화면",
-      "leaveFullScreen": "전체 화면 종료",
-      "fullScreenEsc": "Esc로 계속 일시 정지합니다. 전체 화면을 종료하려면 Esc를 길게 누르십시오",
-      "recentreTilt": "기울기 중심 재설정",
-      "recentreTiltHint": "주행할 때처럼 화면을 잡고 누르세요",
-      "recentred": "직진 위치로 저장됨",
-      "noTilt": "기울기 값이 없습니다. 모션 접근을 확인하세요",
       "settings": "설정",
       "mainMenu": "메인 메뉴",
       "switchToUltra": "지금 울트라로 전환",
       "leaveUltra": "지금 울트라 끄기",
-      "switchRestarts": "주행이 다시 시작됩니다"
+      "switchRestarts": "주행이 다시 시작됩니다",
+      "raceTheAi": "AI와 레이스",
+      "raceSettings": "레이스 설정"
     },
     "prompts": {
       "move": "이동",
@@ -383,25 +375,34 @@
       "leavesRoom": "현재 방에서 나가게 됩니다.",
       "endsSession": "현재 세션이 종료됩니다."
     },
-    "session": {
-      "title": "세션",
-      "autopilot": "오토파일럿",
-      "key": "{key} 키",
+    "quick": {
       "camera": "카메라",
+      "cameraSettings": "카메라 설정",
       "cameraView": "카메라 시점",
       "cycle": "전환: {key}",
+      "otherCameras": "자유 및 TV 카메라",
+      "otherCamerasHint": "{free} 및 {tv} 키",
       "freeCamera": "자유 카메라",
-      "freeCameraHint": "{key} 키 · 드래그: 시점, WASD: 이동, Q/E: 고도",
-      "freeCameraButton": "자유 카메라",
       "exitFreeCamera": "자유 캠 종료",
       "tv": "트랙사이드 TV",
-      "tvHint": "{key} 키 · 트랙 주변 중계 카메라",
-      "tvButton": "트랙사이드 TV",
-      "exitTv": "TV 종료"
-    },
-    "hud": {
-      "title": "HUD 레이아웃",
-      "settings": "HUD 설정"
+      "exitTv": "TV 종료",
+      "view": "화면",
+      "hudSettings": "HUD 설정",
+      "hudLayout": "HUD 레이아웃",
+      "autopilot": "오토파일럿",
+      "key": "{key} 키",
+      "keyboardMouse": "키보드 및 마우스",
+      "recentreTilt": "기울기 중심 재설정",
+      "recentreTiltHint": "주행할 때처럼 화면을 잡고 누르세요",
+      "recentred": "직진 위치로 저장됨",
+      "noTilt": "기울기 값이 없습니다. 모션 접근을 확인하세요",
+      "audioSettings": "오디오 설정",
+      "nowPlaying": "재생 중",
+      "track": "{title}, {composer}",
+      "skipTrack": "트랙 건너뛰기",
+      "graphicsSettings": "그래픽 설정",
+      "fullScreen": "전체 화면",
+      "fullScreenEsc": "Esc로 계속 일시 정지합니다. 전체 화면을 종료하려면 Esc를 길게 누르십시오"
     },
     "corners": {
       "title": "코너",

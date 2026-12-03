@@ -325,8 +325,7 @@
   "pauseMenu": {
     "tabs": {
       "label": "Bölümler",
-      "session": "Seans",
-      "hud": "HUD",
+      "quick": "Hızlı ayarlar",
       "conditions": "Koşullar",
       "garage": "Garaj",
       "corners": "Virajlar",
@@ -348,21 +347,14 @@
       "endQualifying": "Sıralamayı bitir",
       "endingQualifying": "Grid belirleniyor…",
       "watchReplay": "Tekrarı izle",
-      "skipTrack": "Parçayı atla",
-      "nowPlaying": "{title}, {composer}",
       "enterVr": "VR’a gir",
-      "fullScreen": "Tam ekran",
-      "leaveFullScreen": "Tam ekrandan çık",
-      "fullScreenEsc": "Esc yine duraklatır; tam ekrandan çıkmak için Esc’yi basılı tut",
-      "recentreTilt": "Eğimi ortala",
-      "recentreTiltHint": "Ekranı sürerken tuttuğun gibi tut, sonra dokun",
-      "recentred": "Düz konum olarak kaydedildi",
-      "noTilt": "Eğim okunamadı. Hareket erişimini kontrol et",
       "settings": "Ayarlar",
       "mainMenu": "Ana menü",
       "switchToUltra": "Şimdi Ultra'ya geç",
       "leaveUltra": "Ultra'dan şimdi çık",
-      "switchRestarts": "Sürüş yeniden başlar"
+      "switchRestarts": "Sürüş yeniden başlar",
+      "raceTheAi": "Yapay zekayla yarış",
+      "raceSettings": "Yarış ayarları"
     },
     "prompts": {
       "move": "Gezin",
@@ -383,25 +375,34 @@
       "leavesRoom": "Mevcut odadan çıkarır.",
       "endsSession": "Mevcut seansı sonlandırır."
     },
-    "session": {
-      "title": "Seans",
-      "autopilot": "Otopilot",
-      "key": "Tuş {key}",
+    "quick": {
       "camera": "Kamera",
+      "cameraSettings": "Kamera ayarları",
       "cameraView": "Kamera açısı",
       "cycle": "Değiştir: {key}",
+      "otherCameras": "Serbest ve TV kamerası",
+      "otherCamerasHint": "{free} ve {tv} tuşları",
       "freeCamera": "Serbest kamera",
-      "freeCameraHint": "Tuş {key} · Sürükleyerek bak, WASD ile uç, Q/E yükseklik",
-      "freeCameraButton": "Serbest kamera",
       "exitFreeCamera": "Kameradan çık",
       "tv": "Pist Kenarı TV",
-      "tvHint": "Tuş {key} · Pist kenarı yayın kameraları",
-      "tvButton": "Pist Kenarı TV",
-      "exitTv": "TV’den çık"
-    },
-    "hud": {
-      "title": "HUD düzeni",
-      "settings": "HUD ayarları"
+      "exitTv": "TV’den çık",
+      "view": "Görünüm",
+      "hudSettings": "HUD ayarları",
+      "hudLayout": "HUD düzeni",
+      "autopilot": "Otopilot",
+      "key": "Tuş {key}",
+      "keyboardMouse": "Klavye ve fare",
+      "recentreTilt": "Eğimi ortala",
+      "recentreTiltHint": "Ekranı sürerken tuttuğun gibi tut, sonra dokun",
+      "recentred": "Düz konum olarak kaydedildi",
+      "noTilt": "Eğim okunamadı. Hareket erişimini kontrol et",
+      "audioSettings": "Ses ayarları",
+      "nowPlaying": "Şimdi çalıyor",
+      "track": "{title}, {composer}",
+      "skipTrack": "Parçayı atla",
+      "graphicsSettings": "Grafik ayarları",
+      "fullScreen": "Tam ekran",
+      "fullScreenEsc": "Esc yine duraklatır; tam ekrandan çıkmak için Esc’yi basılı tut"
     },
     "corners": {
       "title": "Virajlar",
