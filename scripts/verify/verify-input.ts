@@ -1187,6 +1187,66 @@ check('known devices: pedals, shifters, handbrakes, hubs and rims on their own U
   }
   assert.equal(isWheelId('FFBeast Joystick (Vendor: 045b Product: 58f9)'), false, 'a force-feedback joystick is no wheel gear');
 });
+check('known devices: paddles, buttons and the D-pad pre-bound per brand, on the device\'s own id only', () => {
+  const hatRest = 1.2857;
+  const auto = (id: string, axes = [0, 1, 1, 1, 0, 1, 1, 0, 0, hatRest]) => autoConfigureWheel([pad(id, '', axes)], DEFAULT_WHEEL_SETTINGS)?.buttons;
+  const hat = (padId: string, dir: string) => ({ padId, button: -1, hat: { axis: 9, dir } });
+  const expect = (id: string, buttons: Partial<Record<string, number>>, withHat: boolean) => {
+    const got = auto(id);
+    assert.ok(got, `${id}: pre-bound`);
+    for (const { id: action } of PAD_ACTIONS) {
+      if (buttons[action] !== undefined) assert.deepEqual(got[action], { padId: id, button: buttons[action] }, `${id}: ${action}`);
+      else if (withHat && ['mfdUp', 'mfdDown', 'mfdPrev', 'mfdNext'].includes(action)) {
+        const dir = { mfdUp: 'up', mfdDown: 'down', mfdPrev: 'left', mfdNext: 'right' }[action as 'mfdUp'];
+        assert.deepEqual(got[action], hat(id, dir), `${id}: ${action} on the hat`);
+      } else assert.equal(got[action], null, `${id}: ${action} unbound`);
+    }
+  };
+  // G29 / G923 PlayStation: Cross, Square, Circle, Triangle, right / left paddle, Share, Options
+  const ps = { boost: 0, aero: 1, mfdPage: 2, camera: 3, shiftUp: 4, shiftDown: 5, restart: 8, pause: 9 };
+  expect('Logitech G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)', ps, true);
+  expect('Logitech G923 Racing Wheel for PlayStation and PC (Vendor: 046d Product: c266)', ps, true);
+  // G PRO / RS50: A, X, B, Y (X before B), right / left paddle, View, Menu
+  expect('PRO Racing Wheel (Vendor: 046d Product: c272)', ps, true);
+  expect('RS50 Base (Vendor: 046d Product: c276)', ps, true);
+  // G920 / G923 Xbox, by ids or by the G920's name alone
+  const xbox = { boost: 0, mfdPage: 1, aero: 2, camera: 3, shiftUp: 4, shiftDown: 5, pause: 6, restart: 7 };
+  expect('G923 Racing Wheel for Xbox One and PC (Vendor: 046d Product: c26e)', xbox, true);
+  expect('Logitech G920 Driving Force Racing Wheel', xbox, true);
+  // G25 / G27 / Driving Force GT: paddles only
+  expect('G27 Racing Wheel (Vendor: 046d Product: c29b)', { shiftUp: 4, shiftDown: 5 }, true);
+  // Thrustmaster on its own id: left paddle 0, right 1
+  expect('Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)', { shiftDown: 0, shiftUp: 1 }, true);
+  expect('T150 Racing Wheel (Vendor: 044f Product: b677)', { shiftDown: 0, shiftUp: 1 }, true);
+  // Fanatec in PC mode: R1 (right) 5 and L1 (left) 6, 1-based
+  expect('FANATEC Wheel (Vendor: 0eb7 Product: 0020)', { shiftUp: 4, shiftDown: 5 }, true);
+  // No hat seen yet: the buttons alone
+  const noHat = auto('FANATEC Wheel (Vendor: 0eb7 Product: 0006)', [0, 1, 1, 1]);
+  assert.deepEqual(noHat?.shiftUp, { padId: 'FANATEC Wheel (Vendor: 0eb7 Product: 0006)', button: 4 });
+  assert.equal(noHat?.mfdUp, null);
+  // A start-up, compatibility or kind-only id: nothing pre-bound
+  for (const id of [
+    'Thrustmaster FFB Wheel (Vendor: 044f Product: b65d)', // DS3-like layout until switched
+    'Logitech Driving Force (Vendor: 046d Product: c294)', // paddles swapped
+    'Thrustmaster T598 (Vendor: 044f Product: b6a1)',
+    'Simucube 2 Pro (Vendor: 16d0 Product: 0d60)',
+    'PXN V10 (Vendor: 11ff Product: 3245)',
+  ]) {
+    assert.ok(autoConfigureWheel([pad(id, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer, `${id} steers`);
+    assert.equal(auto(id), undefined, `${id}: nothing pre-bound`);
+  }
+  // Through the reader: a Thrustmaster's left paddle shifts down, its D-pad steps the MFD
+  const t300 = 'Thrustmaster T300RS Racing wheel (Vendor: 044f Product: b66e)';
+  const axes = (h: number) => [0, 1, 1, 1, 0, 1, 1, 0, 0, h];
+  const patch = autoConfigureWheel([pad(t300, '', axes(hatRest))], DEFAULT_WHEEL_SETTINGS);
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, ...patch };
+  const reader = new DeviceInputReader();
+  const frame = (pressed: number[], h = hatRest) => reader.read([pad(t300, '', axes(h), pressed)], { wheel, padButtons: DEFAULT_PAD_BUTTONS }, 1 / 60);
+  frame([]);
+  assert.deepEqual([...frame([0]).pressed], ['shiftDown']);
+  frame([]);
+  assert.deepEqual([...frame([], -1).pressed], ['mfdUp']);
+});
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
   assert.equal(autoConfigureWheel([pad(MOZA_BASE, '', [0])], bound), null);

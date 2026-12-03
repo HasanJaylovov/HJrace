@@ -134,25 +134,31 @@ export const MOZA_DEVICES: readonly KnownDevice[] = brand(MOZA_VENDOR_ID, [
 // driver, G920 Mac driver) and browser overlays reading the Gamepad API ----
 
 const LOGITECH = 0x046d;
+/** G29 and G923 for PlayStation: Cross, Square, Circle, Triangle, right / left paddle, Share, Options */
+const LOGITECH_PS_RIM: KnownDevice["buttons"] = { boost: 0, aero: 1, mfdPage: 2, camera: 3, shiftUp: 4, shiftDown: 5, restart: 8, pause: 9 };
 /** G920 and G923 for Xbox: A, B, X, Y, right / left paddle, Menu, View */
 const LOGITECH_XBOX_RIM: KnownDevice["buttons"] = { boost: 0, mfdPage: 1, aero: 2, camera: 3, shiftUp: 4, shiftDown: 5, pause: 6, restart: 7 };
+/** G PRO and RS50: A, X, B, Y, right / left paddle, View, Menu (X before B, unlike the G920) */
+const LOGITECH_PRO_RIM: KnownDevice["buttons"] = { boost: 0, aero: 1, mfdPage: 2, camera: 3, shiftUp: 4, shiftDown: 5, restart: 8, pause: 9 };
+/** The G25, G27 and Driving Force GT: their buttons past the paddles differ */
+const LOGITECH_PADDLES: KnownDevice["buttons"] = { shiftUp: 4, shiftDown: 5 };
 
 export const LOGITECH_DEVICES: readonly KnownDevice[] = brand(LOGITECH, [
-  { productId: 0xc24f, name: "G29", kind: "base", mode: "pc", drive: "belt_gear" },
-  { productId: 0xc266, name: "G923 for PlayStation (PC mode)", kind: "base", mode: "pc", drive: "belt_gear" },
+  { productId: 0xc24f, name: "G29", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true },
+  { productId: 0xc266, name: "G923 for PlayStation (PC mode)", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PS_RIM, hatDpad: true },
   { productId: 0xc260, name: "G29 (PS4 mode)", kind: "base", mode: "console", drive: "belt_gear" },
   { productId: 0xc267, name: "G923 for PlayStation (PlayStation mode)", kind: "base", mode: "console", drive: "belt_gear" },
   { productId: 0xc262, name: "G920", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true },
   { productId: 0xc26e, name: "G923 for Xbox", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_XBOX_RIM, hatDpad: true },
-  { productId: 0xc268, name: "G PRO (PlayStation / PC)", kind: "base", mode: "pc", drive: "direct_drive" },
-  { productId: 0xc272, name: "G PRO (Xbox / PC), or an RS50 in compatibility mode", kind: "base", mode: "pc", drive: "direct_drive" },
-  { productId: 0xc276, name: "RS50", kind: "base", mode: "pc", drive: "direct_drive" },
+  { productId: 0xc268, name: "G PRO (PlayStation / PC)", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
+  { productId: 0xc272, name: "G PRO (Xbox / PC), or an RS50 in compatibility mode", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
+  { productId: 0xc276, name: "RS50", kind: "base", mode: "pc", drive: "direct_drive", buttons: LOGITECH_PRO_RIM, hatDpad: true },
   { productId: 0xc269, name: "G PRO (PlayStation mode)", kind: "base", mode: "console", drive: "direct_drive" },
   { productId: 0xc274, name: "RS50 (PlayStation mode)", kind: "base", mode: "console", drive: "direct_drive" },
   { productId: 0xc275, name: "RS50", kind: "base", mode: "startup", drive: "direct_drive" },
-  { productId: 0xc299, name: "G25", kind: "base", mode: "pc", drive: "belt_gear" },
-  { productId: 0xc29b, name: "G27", kind: "base", mode: "pc", drive: "belt_gear" },
-  { productId: 0xc29a, name: "Driving Force GT", kind: "base", mode: "pc", drive: "belt_gear" },
+  { productId: 0xc299, name: "G25", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PADDLES, hatDpad: true },
+  { productId: 0xc29b, name: "G27", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PADDLES, hatDpad: true },
+  { productId: 0xc29a, name: "Driving Force GT", kind: "base", mode: "pc", drive: "belt_gear", buttons: LOGITECH_PADDLES, hatDpad: true },
   { productId: 0xc298, name: "Driving Force Pro", kind: "base", mode: "pc", drive: "belt_gear" },
   // Any classic wheel before G HUB or a driver switches it: paddles swapped, both pedals on one axis
   { productId: 0xc294, name: "Driving Force, or a wheel in compatibility mode", kind: "base", mode: "compatible", drive: "belt_gear" },
@@ -170,12 +176,16 @@ export const LOGITECH_DEVICES: readonly KnownDevice[] = brand(LOGITECH, [
 // ---- Thrustmaster: Linux hid-thrustmaster, hid-tmff2, hid-tminit, tmdrv, t150_driver, oversteer, hardware captures ----
 
 const THRUSTMASTER = 0x044f;
+/** Every Thrustmaster base on its own id: left paddle 0, right paddle 1, whichever rim */
+const TM_PADDLES: KnownDevice["buttons"] = { shiftDown: 0, shiftUp: 1 };
 const tmBase = (productId: number, name: string, { belt = true } = {}): Row => ({
   productId,
   name,
   kind: "base",
   mode: "pc",
   ...(belt ? { drive: "belt_gear" as const } : {}),
+  buttons: TM_PADDLES,
+  hatDpad: true,
 });
 
 export const THRUSTMASTER_DEVICES: readonly KnownDevice[] = brand(THRUSTMASTER, [
@@ -212,12 +222,16 @@ export const THRUSTMASTER_DEVICES: readonly KnownDevice[] = brand(THRUSTMASTER, 
 
 // ---- Fanatec: Linux hid-fanatecff, SDL, Fanatec's manuals ----
 
+/** Fanatec bases in PC mode: R1, the right paddle, is button 5 and L1, the left, 6, whichever rim; the D-pad is a hat */
+const FANATEC_PADDLES: KnownDevice["buttons"] = { shiftUp: 4, shiftDown: 5 };
 const fanatecBase = (productId: number, name: string, drive?: KnownDevice["drive"]): Row => ({
   productId,
   name,
   kind: "base",
   mode: "pc",
   ...(drive ? { drive } : {}),
+  buttons: FANATEC_PADDLES,
+  hatDpad: true,
 });
 
 export const FANATEC_DEVICES: readonly KnownDevice[] = brand(0x0eb7, [
