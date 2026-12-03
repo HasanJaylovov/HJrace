@@ -13,7 +13,7 @@
  * No three.js, no DOM: the Worker imports this file.
  */
 import { DEFAULT_RACE_SLOT_S, raceSlot } from "./race-schedule";
-import { challengeAt, challengeRaceLapS } from "./weekly-challenge";
+import { challengeAt, challengeRaceLapS, WEEKLY_FIXED_SETUP_FROM_MS } from "./weekly-challenge";
 import type { VehicleModelId } from "@/types/f1";
 
 /** A circuit and car the races may be on, with the car's ideal lap there (s) */
@@ -42,6 +42,12 @@ export interface ScheduledRace {
   weekly: boolean;
   /** The id of the challenge week the race is in ("2026-W49"): its assists and realism are the race's */
   week: string;
+  /**
+   * Every car races the car's own setup (`fixedSetupSlot`): its chassis setup, tyre pressures and aero package, put on
+   * before the grid, each driver's garage setup back after the race. Absent: each car on its driver's setup (and in a
+   * pair stored before the rule)
+   */
+  fixedSetup?: true;
 }
 
 /**
@@ -147,6 +153,16 @@ export const planKeyOf = (p: Pick<RacePair, "trackId" | "vehicle">): string => `
 /** The hour's first race: the previous slot started in an earlier hour (at :00 with 15-minute slots) */
 export const isWeeklySlot = (index: number, slotS: number): boolean =>
   Math.floor((index * slotS * 1000) / HOUR_MS) !== Math.floor(((index - 1) * slotS * 1000) / HOUR_MS);
+
+/**
+ * The races run on the car's own setup: the hour's first race (at :00, one race in four with 15-minute slots), from the
+ * week the weekly challenge itself went to the fixed setup (2026-W50, `WEEKLY_FIXED_SETUP_FROM_MS`). In a week whose
+ * pair races, that is the weekly race: the same car and circuit as the week's time trial, on the same setup. In a week
+ * without one it is the list's pair dealt for the slot, so the rule stays "the top of every hour" either way. The rule
+ * goes by the slot alone, so every split of a race and the server's look ahead agree
+ */
+export const fixedSetupSlot = (index: number, slotS: number): boolean =>
+  index * slotS * 1000 >= WEEKLY_FIXED_SETUP_FROM_MS && isWeeklySlot(index, slotS);
 
 /** The weekly challenge's race pair at `startsMs`, with its lap estimate */
 export function weeklyPair(startsMs: number): RacePair {
@@ -292,6 +308,7 @@ export function scheduledRace(index: number, slotS: number = DEFAULT_RACE_SLOT_S
     lapS: pair.lapS,
     weekly: isWeeklySlot(index, slotS) && weeklyRaceRuns(slot.startsMs),
     week,
+    ...(fixedSetupSlot(index, slotS) ? { fixedSetup: true as const } : {}),
   };
 }
 

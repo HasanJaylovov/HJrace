@@ -40,8 +40,11 @@ export interface RacesCardProps {
   /** The split of the race this player is in, and how many it seats (its lobby's; absent from an older server) */
   split?: number;
   seats?: number;
-  /** What the race holds every car to (its week's assists and realism, the setup, the track): said before the grid */
-  rules?: RaceRulesSummary;
+  /**
+   * What a race holds every car to (its week's assists and realism, the setup, the track), for the race shown (null
+   * before the schedule is read): said before the grid
+   */
+  rulesOf?: (race: ScheduledRaceInfo | null) => RaceRulesSummary;
   /** The name the player races under: their record is shown by it */
   driverName?: string;
   /** Enters the next race: the one named, its car taken before the entry goes in (null before the schedule is read) */
@@ -68,8 +71,9 @@ const WAITING_POLL_MS = 15_000;
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
  * then the next three as the server will run them, so a player can choose one and practise for it
  */
-export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, rules, driverName, onJoin, onLeave }) => {
+export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, available, slotS, entry, joined, entrants, split, seats, rulesOf, driverName, onJoin, onLeave }) => {
   const tx = useTranslations("hud.racesCard");
+  const rx = useTranslations("hud.raceRules");
   const format = useFormatter();
   // The countdown ticks every second
   const [now, setNow] = useState(() => Date.now());
@@ -88,6 +92,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
     if (stale && !entered) refresh();
   }, [stale, entered, refresh]);
   const shown = entered ? joined : (upcoming[0] ?? null);
+  const rules = rulesOf?.(shown);
   const startsMs = entered && entry.startsMs !== null ? entry.startsMs : (shown?.startsMs ?? nextRaceSlot(now, slotS).startsMs);
   const every = slotS % 60 === 0 ? `${slotS / 60} min` : `${slotS} s`;
   const racing = entered && now >= startsMs;
@@ -169,6 +174,11 @@ export const RacesCard: React.FC<RacesCardProps> = ({ trackName, carTitle, avail
                   </span>
                   <span className="truncate text-[12px] text-lc-fog">{tx("raceCar", { car: carTitle(r), laps: r.laps })}</span>
                 </span>
+                {r.fixedSetup ? (
+                  <Badge tone="neutral" variant="soft">
+                    {rx("fixedSetup")}
+                  </Badge>
+                ) : null}
                 {r.weekly ? (
                   <Badge tone="neutral" variant="soft">
                     {tx("weekly")}

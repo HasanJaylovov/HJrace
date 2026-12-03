@@ -251,6 +251,16 @@
     "mod": "Mods installés",
     "modDetail": "Issue d’un pack de mods que vous avez installé, basée sur l’un des modèles de véhicules du jeu. LibreCorsa ne l’a pas vérifiée, et ses tours ne figurent pas dans les classements en ligne."
   },
+  "physicsCheck": {
+    "amgGt3": "Sa physique est vérifiée par rapport à la télémétrie d’une vraie GT3 Evo.",
+    "lc26": "Sa physique est vérifiée par rapport aux données de référence à partir desquelles elle a été construite.",
+    "lc25": "Sa physique suit le règlement 2025 de la Formule 1 de la FIA et est vérifiée par rapport à la télémétrie des qualifications 2025.",
+    "f12026": "Sa physique est vérifiée par rapport à la plage dans laquelle une monoplace 2026 devrait se situer.",
+    "lmdh": "Sa physique suit les limites publiées du règlement LMDh, avec des estimations là où les données d’une voiture ne sont pas publiques.",
+    "modRelease": "Sa physique provient de la version originale de cette voiture publiée par son moddeur.",
+    "modReleaseTeams": "Sa physique provient de la version originale de ces voitures publiée par leur moddeur, avec un jeu pour chaque écurie.",
+    "liana": "Sa physique provient de la version originale de la physique publiée par alekabul pour cette voiture, et elle est vérifiée par rapport aux propres tours de Dunsfold de cette version."
+  },
   "circuitRegion": {
     "africa": "Afrique",
     "americas": "Amériques",
@@ -971,6 +981,9 @@
     "fixedTrial": "Imposé pour ce contre-la-montre",
     "setupFixedWeekly": "Le défi hebdomadaire utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti du défi",
     "setupFixedTrial": "Ce contre-la-montre utilise les réglages d’origine de la voiture. Appliquez ceux-ci une fois sorti",
+    "fixedRace": "Imposé pour cette course",
+    "setupFixedRace": "Cette course utilise les réglages d’origine de la voiture. Appliquez ceux-ci après la course",
+    "trialEndedForFixedRace": "Contre-la-montre terminé : cette course met les réglages d’origine de la voiture et le carburant de course pour le multijoueur",
     "saveAllSaved": "Enregistré. Le fichier contient votre clé de pilote : toute personne qui l’a peut publier des temps en votre nom.",
     "saveAllBlocked": "Ce navigateur bloque l’enregistrement du fichier",
     "trialEndedForRace": "Contre-la-montre terminé : vos propres réglages et votre carburant reviennent sur la voiture pour le multijoueur"

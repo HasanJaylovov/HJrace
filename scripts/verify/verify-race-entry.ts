@@ -139,15 +139,16 @@ function main(): void {
     check('race settings: the week\'s assists and realism', next.assistPreset === week.assists && next.realism === week.realism, `${next.assistPreset}, ${next.realism}`);
     check('race settings: a dry track, the player\'s own time of day kept', next.conditions.weather === 'clear' && next.conditions.weatherNodes === undefined && next.conditions.timeOfDay === 'afternoon');
     check('race settings: the player\'s own settings untouched (kept to put back)', own.assistPreset === 'assisted' && own.conditions.weather === 'heavy_rain');
-    const rules = scheduledRaceRules('2026-W51', Date.UTC(2026, 0, 1));
+    const rules = scheduledRaceRules({ week: '2026-W51' }, Date.UTC(2026, 0, 1));
     check('race rules: the week the server named, not the clock\'s', rules.assists === week.assists && rules.realism === week.realism);
     const now = Date.UTC(2026, 11, 3);
     const unnamed = scheduledRaceRules(undefined, now);
     check('race rules: no week named, this week\'s', unnamed.assists === challengeAt(now).assists && unnamed.realism === challengeAt(now).realism);
-    const bad = scheduledRaceRules('not-a-week', now);
+    const bad = scheduledRaceRules({ week: 'not-a-week' }, now);
     check('race rules: a malformed week is this week\'s', bad.assists === challengeAt(now).assists);
     check('race rules: own setup, dry track', unnamed.ownSetup && unnamed.dry);
-    const weeks = ['2026-W48', '2026-W49', '2026-W50', '2026-W51'].map((w) => scheduledRaceRules(w).assists);
+    check('race rules: a race the server says runs the car\'s own setup shows it', !scheduledRaceRules({ week: '2026-W51', fixedSetup: true }).ownSetup);
+    const weeks = ['2026-W48', '2026-W49', '2026-W50', '2026-W51'].map((w) => scheduledRaceRules({ week: w }).assists);
     check('race rules: every fourth week has no assists', weeks.includes('pro') && weeks.includes('semi_pro'), weeks.join(', '));
   }
 

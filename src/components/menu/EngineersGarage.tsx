@@ -176,9 +176,11 @@ export const EngineersGarage: React.FC<
   const tuner = { ...FALLBACK_TUNER, ...(p.telemetry.liveTuner ?? {}) };
   /**
    * What a time trial on track holds: greyed out here (the game refuses the change too); the livery and the
-   * electronics stay free
+   * electronics stay free. A race on the car's own setup holds only the setup and aero package (`lock.race`): its
+   * tyre choice stays free
    */
   const lock = p.trialLock ?? null;
+  const tyreHeld = lock !== null && !lock.race;
   const setupHeld = Boolean(lock?.setup);
   const canTune = Boolean(p.onChangeLiveTuner);
   const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
@@ -505,7 +507,7 @@ export const EngineersGarage: React.FC<
       return <SettingRow key={x} label={tx("tyreCompound")} hint={tx("specCompound", { tyre: onlyTyre })}>{null}</SettingRow>;
     if (x === "compound")
       return (
-        <SettingRow key={x} label={tx("tyreCompound")} hint={lock?.hint} disabled={lock !== null} stacked>
+        <SettingRow key={x} label={tx("tyreCompound")} hint={tyreHeld ? lock?.hint : undefined} disabled={tyreHeld} stacked>
           <Segmented<TireCompound>
             fill
             byContent
@@ -689,7 +691,7 @@ export const EngineersGarage: React.FC<
             <Icon name="locked" className="mt-0.5 shrink-0" />
             <span>
               <span className="font-semibold text-lc-chalk">{lock.hint}.</span>{" "}
-              {lock.aero ? tx("trialFixedAll") : lock.setup ? tx("trialFixedSetup") : tx("trialFixedTyre")}
+              {lock.race ? tx("raceFixedSetup") : lock.aero ? tx("trialFixedAll") : lock.setup ? tx("trialFixedSetup") : tx("trialFixedTyre")}
             </span>
           </p>
         ) : null}

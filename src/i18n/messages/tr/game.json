@@ -251,6 +251,16 @@
     "mod": "Yüklü modlar",
     "modDetail": "Yüklediğin bir mod paketinden gelir ve oyunun araç modellerinden birini kullanır. LibreCorsa bunu denetlemedi; turları çevrimiçi tur tablolarına girmez."
   },
+  "physicsCheck": {
+    "amgGt3": "Fiziği, gerçek bir GT3 Evo’nun telemetrisiyle karşılaştırılarak doğrulanır.",
+    "lc26": "Fiziği, oluşturulduğu referans verileriyle karşılaştırılarak doğrulanır.",
+    "lc25": "Fiziği 2025 FIA Formula 1 kurallarına uyar ve 2025 sıralama turu telemetrisiyle karşılaştırılarak doğrulanır.",
+    "f12026": "Fiziği, 2026 model bir açık tekerlekli aracın girmesi gereken aralıkla karşılaştırılarak doğrulanır.",
+    "lmdh": "Fiziği LMDh kurallarında yayımlanan sınırlara uyar; bir aracın verileri kamuya açık değilse tahminler kullanılır.",
+    "modRelease": "Fiziği, mod yapımcısının bu araç için yayımladığı orijinal sürümden gelir.",
+    "modReleaseTeams": "Fiziği, mod yapımcısının bu araçlar için yayımladığı orijinal sürümden gelir; her takımın kendi seti vardır.",
+    "liana": "Fiziği, alekabul’un bu araç için yayımladığı orijinal fizik sürümünden gelir ve o sürümün kendi Dunsfold turlarıyla karşılaştırılarak doğrulanır."
+  },
   "circuitRegion": {
     "africa": "Afrika",
     "americas": "Amerika",
@@ -971,6 +981,9 @@
     "fixedTrial": "Bu zamana karşı yarış için sabit",
     "setupFixedWeekly": "Haftalık mücadele aracın kendi ayarıyla sürülür. Bunu mücadeleden çıkınca uygula",
     "setupFixedTrial": "Bu zamana karşı yarış aracın kendi ayarıyla sürülür. Bunu çıkınca uygula",
+    "fixedRace": "Bu yarış için sabit",
+    "setupFixedRace": "Bu yarış aracın kendi ayarıyla sürülür. Bunu yarıştan sonra uygula",
+    "trialEndedForFixedRace": "Zamana karşı yarış bitti: bu yarış çok oyunculu için aracın kendi ayarını ve yarış yakıtını takar",
     "saveAllSaved": "Kaydedildi. Dosyada pilot anahtarın var: dosyaya sahip olan herkes senin adına süre gönderebilir.",
     "saveAllBlocked": "Bu tarayıcı dosyanın kaydedilmesini engelliyor",
     "trialEndedForRace": "Zamana karşı bitti: çok oyunculu için kendi araç ayarın ve yakıtın araca geri döndü"

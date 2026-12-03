@@ -207,6 +207,7 @@ import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
 import { applyTimeTrial, factoryTuner, lowestFuelSetup, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRealism, weekTimeHeld, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
+import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
@@ -290,8 +291,9 @@ export type SessionRace =
    * `rules`: sporting rules fixed for this race (the weekly challenge's), over the player's race setup. `setup`: rows
    * the race fixes for itself (the weekly challenge's laps, start and damage), its restarts too (session-race-setup.ts)
    */
-  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits">; setup?: Partial<RaceSetup> }
-  | { kind: "mp"; race: MultiplayerRace };
+  | { kind: "ai"; field: AiRace; rules?: Pick<RaceSetup, "rulePreset" | "trackLimits">; setup?: Partial<RaceSetup>; fixedSetup?: true }
+  /** `fixedSetup` (both): every car on the car's own setup, the player's back after the race (race-fixed-setup.ts) */
+  | { kind: "mp"; race: MultiplayerRace; fixedSetup?: true };
 /** The AI field on track, when the session is a race against it */
 export const aiFieldOf = (race: SessionRace): AiRace | null => (race.kind === "ai" ? race.field : null);
 /** The multiplayer race on track, when the session is an online race */
@@ -439,6 +441,8 @@ export interface DriveSnapshot {
   chassisSetup: ChassisSetup;
   /** The time trial being driven (the weekly challenge's fixed conditions), or none */
   timeTrial: TimeTrialRules | null;
+  /** The race on track runs the car's own setup: the garage's setup is kept for after it (race-fixed-setup.ts) */
+  raceFixedSetup: boolean;
   /**
    * What the automatic quality has lowered on top of the player's graphics ("resolution 70%, car reflections off"),
    * or null with nothing lowered
@@ -505,6 +509,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     defaultTyreSetup: car.getTyreSetup(),
     chassisSetup: DEFAULT_CHASSIS_SETUP,
     timeTrial: null,
+    raceFixedSetup: false,
     autoQualityLowered: null,
     qualityNotice: null,
     gpuLost: null,
@@ -1103,8 +1108,12 @@ export class DriveSession {
     let ownAero: AeroSetupPreset | null = null;
     /** The time trial applies to this car, outside a race */
     const timeTrialOn = () => timeTrial !== null && timeTrial.vehicle === vehicleNow && raceNow().kind === "practice";
-    /** The time trial's chassis and tyre setup are the car's own (the garage keeps the player's) */
-    const fixedSetupOn = () => timeTrialOn() && timeTrial?.fixedSetup === true;
+    /** The race on track runs the car's own setup (race-fixed-setup.ts); the garage keeps the player's */
+    const raceFixedOn = () => raceHoldsFixedSetup(raceNow());
+    /** The player's aero package, kept while such a race runs the car's own */
+    let raceOwnAero: AeroSetupPreset | null = null;
+    /** The time trial's or the race's chassis and tyre setup are the car's own (the garage keeps the player's) */
+    const fixedSetupOn = () => (timeTrialOn() && timeTrial?.fixedSetup === true) || raceFixedOn();
     /**
      * The time trial's tyre, fuel, fixed setup (when locked), road and the week's time of day, before the car is placed.
      * `fresh`: the trial starts afresh, on the car's own electronics; a flying restart keeps the dials the driver chose
@@ -1323,6 +1332,15 @@ export class DriveSession {
         physics.aiLineBiasM = 0;
       }
       this.currentRace = next;
+      // A race on the car's own setup: on before its grid, the player's own back once the session leaves it
+      const wasFixed = raceHoldsFixedSetup(prev);
+      const fixed = raceHoldsFixedSetup(next);
+      if (fixed && !wasFixed) raceOwnAero = putRaceFixedSetup(physics, this.snapshot.defaultTyreSetup, DEFAULT_AERO_PRESET);
+      if (wasFixed && !fixed) {
+        putOwnSetupBack(physics, { chassis: this.snapshot.chassisSetup, tyre: this.snapshot.tyreSetup, aero: raceOwnAero });
+        raceOwnAero = null;
+      }
+      if (fixed !== wasFixed) this.publish({ raceFixedSetup: fixed });
       setRaceKind(next.kind);
       trackLimits.reset(limitsSessionOf(next), limitsRulesOf(next));
       wallDeletedLaps.clear();
@@ -1453,6 +1471,7 @@ export class DriveSession {
       boostLatch: false,
       ...carSetup,
       timeTrial: null,
+      raceFixedSetup: false,
       autoQualityLowered: null,
       qualityNotice: null,
       gpuLost: null,
@@ -1581,6 +1600,8 @@ export class DriveSession {
       vehicleNow = vehicle;
       physics = createCar(vehicle, physics, car);
       this.publish(carSetup);
+      // The race's car (or a restart in another) on the car's own setup too: createCar put the player's saved one on
+      if (raceFixedOn()) putRaceFixedSetup(physics, this.snapshot.defaultTyreSetup, DEFAULT_AERO_PRESET);
       swapCarRig(car);
       prefetchSoundBank(soundFor(car).assetDir);
       lapRecorder.setContext({ vehicle, modCar: carById(car).mod ? car : null });
@@ -1589,7 +1610,7 @@ export class DriveSession {
       if (raceNow().kind === "ai") {
         const field = this.takeAiField();
         if (trackRoot) field.attachTrackRoot(trackRoot);
-        this.setRace({ kind: "ai", field });
+        this.setRace({ kind: "ai", field, ...(raceFixedOn() ? { fixedSetup: true as const } : {}) });
         startAiRace(field, raceSetupNow(), settings.profile, undefined, settings.autoGearbox);
       }
       setTelemetry({ ...physics.telemetry });
@@ -2317,7 +2338,7 @@ export class DriveSession {
       if (disposed) return;
       const safe = clampChassisToCarSheet(vehicleNow, setup);
       // The garage keeps the player's own setup; the time trial's fuel (and baseline when fixedSetup) stays on the car
-      physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : safe);
+      physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : raceFixedOn() ? DEFAULT_CHASSIS_SETUP : safe);
       this.publish({ chassisSetup: safe });
     };
     this.setTimeTrial = (rules) => {

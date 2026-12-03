@@ -251,6 +251,16 @@
     "mod": "Mod đã cài",
     "modDetail": "Từ gói mod bạn đã cài, dùng một trong các mô hình xe của trò chơi. LibreCorsa chưa kiểm tra gói này và thành tích vòng sẽ không xuất hiện trên bảng xếp hạng trực tuyến."
   },
+  "physicsCheck": {
+    "amgGt3": "Mô hình vật lý được đối chiếu với dữ liệu đo từ xa của một chiếc GT3 Evo thật.",
+    "lc26": "Mô hình vật lý được đối chiếu với dữ liệu tham chiếu dùng để xây dựng nó.",
+    "lc25": "Mô hình vật lý tuân theo quy định Formula 1 năm 2025 của FIA và được đối chiếu với dữ liệu đo từ xa của vòng phân hạng năm 2025.",
+    "f12026": "Mô hình vật lý được đối chiếu với khoảng mà một chiếc xe bánh hở năm 2026 cần nằm trong.",
+    "lmdh": "Mô hình vật lý tuân theo các giới hạn đã công bố trong quy định LMDh, kèm ước tính ở những chỗ dữ liệu của xe không được công khai.",
+    "modRelease": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho chiếc xe này.",
+    "modReleaseTeams": "Mô hình vật lý lấy từ bản phát hành gốc của tác giả mod cho các xe này, mỗi đội một bộ riêng.",
+    "liana": "Mô hình vật lý lấy từ bản phát hành vật lý gốc của alekabul cho chiếc xe này và được đối chiếu với chính các vòng chạy tại Dunsfold của bản phát hành đó."
+  },
   "circuitRegion": {
     "africa": "Châu Phi",
     "americas": "Châu Mỹ",
@@ -971,6 +981,9 @@
     "fixedTrial": "Cố định cho lượt chạy tính giờ này",
     "setupFixedWeekly": "Thử thách tuần dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời thử thách",
     "setupFixedTrial": "Lượt chạy tính giờ này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau khi rời đi",
+    "fixedRace": "Cố định cho cuộc đua này",
+    "setupFixedRace": "Cuộc đua này dùng thiết lập gốc của xe. Hãy áp dụng thiết lập này sau cuộc đua",
+    "trialEndedForFixedRace": "Lượt chạy tính giờ đã kết thúc: cuộc đua này dùng thiết lập gốc của xe và nhiên liệu đua cho chế độ chơi mạng",
     "saveAllSaved": "Đã lưu. Tệp có chứa khóa tay đua của bạn: bất kỳ ai có tệp đều có thể gửi thành tích dưới tên bạn.",
     "saveAllBlocked": "Trình duyệt này chặn việc lưu tệp",
     "trialEndedForRace": "Đua tính giờ đã kết thúc: thiết lập xe và nhiên liệu của riêng bạn đã trở lại xe cho chế độ chơi mạng"
