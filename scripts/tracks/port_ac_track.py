@@ -1304,6 +1304,48 @@ AC_TRACKS = {
             'licenseUrl': 'https://www.overtake.gg/downloads/speedvegas-2025.86996/',
         },
     },
+    # The kart track at the same driving centre, a mod of its own. Unlisted: a kart preview opens it by its link only
+    'speedvegas_kart': {
+        'folder': 'speedvegas_kart_v4_6',
+        'layout_dir': '',
+        'models_ini': None,
+        'kn5_files': ['speedvegas_kart_v4_6.kn5', 'walls.kn5', 'models.kn5', 'models2.kn5'],
+        # walls.kn5 draws the tyre walls and fences as well as holding the barriers' physics meshes
+        'physicsFiles': (),
+        'unlisted': True,
+        'name': 'SpeedVegas',
+        'layout': 'Kart track',
+        'country': 'United States',
+        'city': 'Las Vegas, Nevada',
+        # The full circuit's site: Copernicus DEM (Open-Meteo), 822 m
+        'baseAltitudeM': 822,
+        'pitboxes': 10,
+        # Hairpins of 4-5 m radius between tyre walls 6-8 m apart
+        'sampleSpacingM': 1.5,
+        'minWidthM': 5.0,
+        'laneMinWidthM': 4.0,
+        'minHalfWidthM': 2.0,
+        # The same surface names as the full circuit's: SURFACE is the paved ground beside the lap
+        'physicsNodeOverrides': [
+            (r'^\d+_?SURFACE', 'runoff'),
+        ],
+        # The tyre-wall blocks lining every lane are 12.7 million triangles, 93 % of the scene: brought down to a few
+        # per cent at 3 cm, and the heaviest prop with them
+        'simplifyMaterials': [
+            (r'^TECPRO_(Red|White)$', 0.03, 0.03),
+            (r'^Scene_-_Root$', 0.3, 0.02),
+        ],
+        'description': 'The kart track at SpeedVegas, the driving centre in the desert south of Las Vegas.',
+        'credit': {
+            'title': 'SpeedVegas Kart',
+            'author': 'Gogol',
+            'authorUrl': 'https://www.overtake.gg/members/gogol-the-chaos.153450/',
+            'url': 'https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/',
+            'short': None,
+            'license': 'Used with permission',
+            'licenseUrl': 'https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/',
+        },
+    },
     'willow_springs': {
         'folder': 'willow_springs',
         # big_willow_real: the everyday circuit, the model the physics comes from. The other layout's event dressing and
