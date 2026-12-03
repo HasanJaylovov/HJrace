@@ -110,16 +110,17 @@ export const AMG_GT3_SIM_PROFILE: CarSimProfile = {
   racingLine: 'gt3',
   // Flat-out fuel flow, ≈ 0.049 l/s
   fuelFlowKgS: 0.036,
-  // Default switch positions in semi-pro, the most intrusive TC and a tighter ABS in assisted. Pro takes the driver aids
-  // away, not the car's own electronics. It starts on ABS 3, the map the reference telemetry ran
-  // (`AMG_GT3_ELECTRONICS`), the last of the qualifying maps, and on the car's traction control at its default
-  // positions, 10 / 6 / 10 (slip, cut, slip angle): TC 10's 10 % is the slip target that holds the rears where the
-  // reference car's TC 3 did
+  // Default switch positions in semi-pro, more TC and a tighter ABS in assisted. Pro takes the driver aids away, not
+  // the car's own electronics. It starts on ABS 3, the map the reference telemetry ran (`AMG_GT3_ELECTRONICS`), the
+  // last of the qualifying maps, and on the car's traction control at its default positions, 3 / 6 / 10 (slip, cut,
+  // slip angle): TC 3's 10 % is the slip target that holds the rears where the reference car's TC 3 did. Assisted's
+  // TC 6 (7.8 %) is the level nearest the 8 % the car's old switch went down to
   assistDials: {
-    pro: { tcLevel: 10, tc2Level: 6, absLevel: 3, tcSlipAngleLevel: 10 },
-    semi_pro: { tcLevel: 10, tc2Level: 6, absLevel: 9, tcSlipAngleLevel: 10 },
-    assisted: { tcLevel: 12, tc2Level: 9, absLevel: 11, tcSlipAngleLevel: 12 },
+    pro: { tcLevel: 3, tc2Level: 6, absLevel: 3, tcSlipAngleLevel: 10 },
+    semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 9, tcSlipAngleLevel: 10 },
+    assisted: { tcLevel: 6, tc2Level: 9, absLevel: 11, tcSlipAngleLevel: 12 },
   },
+  autopilotTc: { semi_pro: 10, assisted: 12 },
   // Planted GT3 keyboard steer-in: progressive rather than open-wheeler twitchy at both low and high speeds
   keyboardSteer: { lowSpeedRate: 1.18, highSpeedRate: 0.78, returnRate: 1.0 },
 };

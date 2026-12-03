@@ -7,10 +7,11 @@ import type { BuiltTrackData } from '@/lib/track-data';
 import type * as THREE from 'three';
 import { createLc26ProfileCarModel, NOMINAL_AIR_DENSITY, type SpeedProfileCarModel } from '../speed-profile';
 import { LC26_CHASSIS, LC26_TYRE_SETUP_RANGES } from '../lc26-data';
-import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS } from './F12026CarSim';
+import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS, F1_AUTOPILOT_TC } from './F12026CarSim';
 import { LC26_CAR_CONFIG } from './Lc26Config';
 import { OPEN_WHEEL_KEYBOARD_STEER } from '@/lib/input/keyboard-steer';
 import { LC26_TUNED_CONFIG } from './Lc26Tune';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /**
  * The tuned car as its braking line and target speed plan it: the LC26's planning model with this car's brakes and
@@ -42,9 +43,10 @@ export const LC26_SIM_PROFILE: CarSimProfile = {
   frontCamberRange: LC26_TYRE_SETUP_RANGES.frontCamberRange,
   rearCamberRange: LC26_TYRE_SETUP_RANGES.rearCamberRange,
   tcMinSpeedMs: 2,
-  // The f12026-car's driver-aid tables
-  electronics: F12026_ELECTRONICS,
+  // The f12026-car's driver-aid tables, its TC levels on this car's soft tyre (11.2 % peak drive slip)
+  electronics: { ...F12026_ELECTRONICS, tcLevels: tcLevelsForPeak(0.1117) },
   assistDials: F1_ASSIST_DIALS,
+  autopilotTc: F1_AUTOPILOT_TC,
   // Wing offsets of the three aero packages, front and rear (deg) [lc26-aero AERO_PACKAGES]
   aeroPackagesDeg: { low_downforce: [-1.5, -3], balanced: [0, 0], high_downforce: [2, 3] },
   // As the f12026-car until the flat-ground probes are run on this car

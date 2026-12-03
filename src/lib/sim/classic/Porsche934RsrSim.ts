@@ -95,13 +95,14 @@ export const PORSCHE_934_RSR_SIM_PROFILE: CarSimProfile = {
   // Fuel flow with the engine's speed: 0.0042 l/s per 1000 rpm flat out, ≈ 0.03 l/s at 7200 rpm [spec car.ini FUEL
   // CONSUMPTION]
   fuelLPerS1000Rpm: 0.0042,
-  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 20 %; TC 6 its 20 %. No TC
-  // or ABS on Pro: the car has neither
+  // Levels index the electronics tables from the most intrusive (12): ABS 6 is the data's 20 %; TC 3 (18.8 %) is the
+  // level nearest its 20 %. No TC or ABS on Pro: the car has neither
   assistDials: {
     pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
     semi_pro: { tcLevel: 0, tc2Level: 6, absLevel: 6 },
-    assisted: { tcLevel: 9, tc2Level: 9, absLevel: 9 },
+    assisted: { tcLevel: 8, tc2Level: 9, absLevel: 9 },
   },
+  autopilotTc: { semi_pro: 0, assisted: 9 },
 };
 
 export function createPorsche934RsrSim(track: BuiltTrackData, root?: THREE.Object3D | null): F12026CarSim {

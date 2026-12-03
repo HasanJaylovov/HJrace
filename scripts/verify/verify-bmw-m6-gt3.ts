@@ -301,10 +301,13 @@ console.log("\n== Brakes, fuel and aids from the car's data");
   check('pad friction 0.70 / 0.94 / 1.00 / 1.00 / 0.90 at 20 / 251 / 467 / 585 / 777 °C', [0.7, 0.94, 1, 1, 0.9].every((v, i) => Math.abs(pads[i] - v) < 1e-9), pads.map((v) => fmt(v)).join(' / '));
   const dials = BMW_M6_GT3_SIM_PROFILE.assistDials!;
   const E = BMW_M6_GT3_ELECTRONICS;
-  check("pro: no ABS, no TC; semi-pro: the data's defaults, ABS 12 % and TC 10 %", dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 &&
-    E.absLevels[12 - dials.semi_pro.absLevel] === E.absDefault && E.tcLevels[12 - dials.semi_pro.tcLevel] === E.tcDefault && E.absDefault === 0.12 && E.tcDefault === 0.1, '');
-  check("every ABS and TC switch position in the data is on the tables", [0.08, 0.1, 0.12, 0.14, 0.16].every((x) => E.absLevels.includes(x)) &&
-    [0.08, 0.085, 0.09, 0.095, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2].every((x) => E.tcLevels.includes(x)), '');
+  // The TC level nearest the data's 10 % on the one scale (tc-levels.ts)
+  const tcNearest = [...Array(12).keys()].map((i) => i + 1).reduce((a, l) => (Math.abs(E.tcLevels[12 - l] - E.tcDefault) < Math.abs(E.tcLevels[12 - a] - E.tcDefault) ? l : a));
+  check("pro: no ABS, TC 3, the level nearest the data's 10 %; semi-pro: that TC and the data's ABS 12 %", dials.pro.absLevel === 0 && dials.pro.tcLevel === 3 &&
+    tcNearest === 3 && dials.semi_pro.tcLevel === 3 && E.absLevels[12 - dials.semi_pro.absLevel] === E.absDefault && E.absDefault === 0.12 && E.tcDefault === 0.1,
+    `TC ${dials.pro.tcLevel} (${fmt(E.tcLevels[12 - dials.pro.tcLevel] * 100, 1)} %)`);
+  check("every ABS switch position in the data is on its table, every TC one on the autopilot's", [0.08, 0.1, 0.12, 0.14, 0.16].every((x) => E.absLevels.includes(x)) &&
+    [0.08, 0.085, 0.09, 0.095, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2].every((x) => E.autopilotTcLevels.includes(x)), '');
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
   const sim = createBmwM6Gt3Sim(pad);
   sim.setSimRealism({ ...SIM_REALISM_FLAGS.full, fuelUse: true });

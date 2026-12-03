@@ -35,6 +35,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -893,7 +894,10 @@ export const NISSAN_R32_ELECTRONICS = {
   absLevels: [0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125, 0.13, 0.135, 0.14, 0.145, 0.15],
   absDefault: 0.125,
   absRateHz: 200,
-  tcLevels: [0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 11.1 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.1106),
+  autopilotTcLevels: [0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125],
   tcDefault: 0.1,
   tcRateHz: 120,
   tcMinSpeedKmh: 40,

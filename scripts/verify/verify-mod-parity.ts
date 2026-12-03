@@ -813,10 +813,11 @@ section('BMW M6 GT3', 'bm_bmw_m6_gt3', (mod) => {
   eq('M6 TC SLIP_RATIO_LIMIT', E.tcDefault, el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
   eq('M6 TC RATE_HZ', E.tcRateHz, el('TRACTION_CONTROL', 'RATE_HZ'));
   eq('M6 TC MIN_SPEED_KMH', E.tcMinSpeedKmh, el('TRACTION_CONTROL', 'MIN_SPEED_KMH'));
-  // Every switch position the data lists is on the config's table
+  // Every switch position the data lists is on the config's table: the ABS's, and the TC's the autopilot keeps (the
+  // driver's TC levels are on the one scale, tc-levels.ts)
   const onTable = (table: readonly number[], v: number) => (table.some((x) => Math.abs(x - v) < 1e-9) ? v : NaN);
   for (const [, v] of mod.lutOf('electronics.ini', 'ABS', 'CURVE')) eq(`M6 ABS CURVE position ${v}`, onTable(E.absLevels, v), v);
-  for (const [, v] of mod.lutOf('electronics.ini', 'TRACTION_CONTROL', 'CURVE')) eq(`M6 TC CURVE position ${v}`, onTable(E.tcLevels, v), v);
+  for (const [, v] of mod.lutOf('electronics.ini', 'TRACTION_CONTROL', 'CURVE')) eq(`M6 TC CURVE position ${v}`, onTable(E.autopilotTcLevels, v), v);
 
   // The two turbos as one: their boosts add, so the cap and the gauge are the two's sum; the law and the lags are each's
   const turbo = config.engine.turbo!;
@@ -924,12 +925,15 @@ section('F1 2007', 'cim_2007_ferrari', (mod) => {
   eq('2007 TC SLIP_RATIO_LIMIT', E.tcDefault, el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
   eq('2007 TC RATE_HZ', E.tcRateHz, el('TRACTION_CONTROL', 'RATE_HZ'));
   eq('2007 TC MIN_SPEED_KMH', E.tcMinSpeedKmh, el('TRACTION_CONTROL', 'MIN_SPEED_KMH'));
-  // The TC's switch positions (its CURVE) are the loosest of the table's, in their order
+  // The TC's switch positions (its CURVE) are the loosest of the autopilot's table, in their order (the driver's TC
+  // levels are on the one scale, tc-levels.ts)
   const tcCurve = mod.lutOf('electronics.ini', 'TRACTION_CONTROL', 'CURVE');
-  tcCurve.forEach(([, slip], i) => eq(`2007 TC CURVE[${i}]`, E.tcLevels[E.tcLevels.length - tcCurve.length + i], slip));
-  // The semi-pro and pro TC dial (level 6) is the data's slip limit
-  eq('2007 TC level 6 is SLIP_RATIO_LIMIT', E.tcLevels[12 - profile.assistDials.semi_pro.tcLevel], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
-  eq('2007 Pro TC is SLIP_RATIO_LIMIT', E.tcLevels[12 - profile.assistDials.pro.tcLevel], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
+  const apTc = E.autopilotTcLevels;
+  tcCurve.forEach(([, slip], i) => eq(`2007 TC CURVE[${i}]`, apTc[apTc.length - tcCurve.length + i], slip));
+  // The autopilot's semi-pro TC (level 6 of its table) is the data's slip limit, and the driver's Pro TC the level
+  // nearest it on the scale
+  eq('2007 autopilot TC level 6 is SLIP_RATIO_LIMIT', apTc[12 - profile.autopilotTc!.semi_pro], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'));
+  eq('2007 Pro TC is the level nearest SLIP_RATIO_LIMIT', E.tcLevels[12 - profile.assistDials.pro.tcLevel], el('TRACTION_CONTROL', 'SLIP_RATIO_LIMIT'), 0.0015);
 
   // The garage's ranges [setup.ini]: cold pressures, camber, and the wing packages on the wings' own steps and limits
   const st = (sec: string, key: string) => mod.num('setup.ini', sec, key);

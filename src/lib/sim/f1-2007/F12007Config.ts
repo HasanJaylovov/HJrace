@@ -33,6 +33,7 @@ import type {
 import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
 import { NUZZI_RAIN_TYRE_DESIGN } from '../wet-tyres';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -1238,7 +1239,10 @@ export const F12007_ELECTRONICS = {
   absLevels: [0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.105, 0.11, 0.115, 0.12, 0.125],
   absDefault: 0.1,
   absRateHz: 200,
-  tcLevels: [0.05, 0.055, 0.06, 0.065, 0.07, 0.075, 0.08, 0.09, 0.1, 0.15, 0.16, 0.17],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the super soft tyre's 10.0 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.1001),
+  autopilotTcLevels: [0.05, 0.055, 0.06, 0.065, 0.07, 0.075, 0.08, 0.09, 0.1, 0.15, 0.16, 0.17],
   tcDefault: 0.08,
   tcRateHz: 80,
   tcMinSpeedKmh: 40,

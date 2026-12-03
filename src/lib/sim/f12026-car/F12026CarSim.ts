@@ -122,6 +122,7 @@ import { drawnRoadRangeAt } from '../drawn-road-edges';
 import { applySpeedLimiter, keptOnGrid, readyOnGrid } from '../race-start';
 import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
+import { tcLevelsForPeak } from '../tc-levels';
 
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
@@ -160,8 +161,18 @@ export interface CarElectronicsProfile {
   absLevels: readonly number[];
   absDefault: number;
   absRateHz: number;
-  /** 12 allowed rear traction slip ratios from most intrusive (index 0, level 12) to least intrusive (index 11, level 1) */
+  /**
+   * 12 allowed rear traction slip ratios from most intrusive (index 0, level 12) to least intrusive (index 11, level 1):
+   * the driver's, on the one scale every car shares (`tcLevelsForPeak`, tc-levels.ts)
+   */
   tcLevels: readonly number[];
+  /**
+   * The table the autopilot's TC reads (the AI field's and the player's autopilot), at `CarSimProfile.autopilotTc`'s
+   * levels: the car's own switch positions from before the levels were put on one scale, so the AI drives as it did.
+   * Absent: `tcLevels`
+   */
+  autopilotTcLevels?: readonly number[];
+  /** The data's own TC slip ratio (its SLIP_RATIO_LIMIT) */
   tcDefault: number;
   tcRateHz: number;
   /**
@@ -277,11 +288,16 @@ const DRIVER_RIM_SPEED_DEG_S = 900;
 const DEFAULT_STEER_RATIO = 12.6;
 const DEFAULT_ABS_REAR_GUARD = { gain: 1.4, deadbandRad: 0.03, floor: 0.72 } as const;
 
+/**
+ * The F1 cars' electronics: the f12026-car's TC on its soft tyre's 9.0 % peak drive slip (the LC26 and LC25 put their
+ * own peak on it). Their TC table before the levels were put on one scale is the autopilot's
+ */
 export const F12026_ELECTRONICS: CarElectronicsProfile = {
   absLevels: [0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19],
   absDefault: 0.15,
   absRateHz: 240,
-  tcLevels: [0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.11, 0.12, 0.135, 0.15],
+  tcLevels: tcLevelsForPeak(0.0898),
+  autopilotTcLevels: [0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.095, 0.1, 0.11, 0.12, 0.135, 0.15],
   tcDefault: 0.1,
   tcRateHz: 130,
   tcMinSpeedKmh: 7.2,
@@ -294,17 +310,23 @@ export interface AidDials {
   absLevel: number;
   /** The slip-angle traction dial, on a car with it (`CarSimProfile.tcSlipAngleDial`); absent: the car's own slide term */
   tcSlipAngleLevel?: number;
+  /** The slip targets `tcLevel` reads (the autopilot's, `CarElectronicsProfile.autopilotTcLevels`); absent: `tcLevels` */
+  tcLevels?: readonly number[];
 }
 
 /**
  * The F1 cars' driver-assist presets on `F12026_ELECTRONICS`. Pro has no ABS, which F1 has banned since 1994, and no
- * TC, banned since 2008
+ * TC, banned since 2008. TC + ABS takes a dry race setting, Full the same wheelspin as before the levels were put on
+ * one scale (0.75 × the tyre's peak)
  */
 export const F1_ASSIST_DIALS: Readonly<Record<DriverAssistPreset, AidDials>> = {
   pro: { tcLevel: 0, tc2Level: 6, absLevel: 0 },
-  semi_pro: { tcLevel: 5, tc2Level: 6, absLevel: 5 },
-  assisted: { tcLevel: 8, tc2Level: 9, absLevel: 9 },
+  semi_pro: { tcLevel: 3, tc2Level: 6, absLevel: 5 },
+  assisted: { tcLevel: 5, tc2Level: 9, absLevel: 9 },
 };
+
+/** The F1 cars' autopilot TC levels on `F12026_ELECTRONICS.autopilotTcLevels` (`CarSimProfile.autopilotTc`) */
+export const F1_AUTOPILOT_TC = { semi_pro: 5, assisted: 8 } as const;
 
 /**
  * What differs between the cars this adapter drives: physics data, the systems the car has, setup limits, driver
@@ -394,6 +416,12 @@ export interface CarSimProfile {
   fuelFromEngineWork?: { brakeThermalEfficiency: number; lowerHeatingValueMJPerKg: number; idleKgS: number };
   /** The TC / ABS dial positions of each driver-assist preset */
   assistDials: Record<DriverAssistPreset, AidDials>;
+  /**
+   * The autopilot's TC level in place of the semi-pro and assisted presets' (`autopilotDials`), on
+   * `electronics.autopilotTcLevels`: the presets' levels from before the TC levels were put on one scale, so the AI
+   * drives as it did. Absent: the presets' own, on `tcLevels`
+   */
+  autopilotTc?: { semi_pro: number; assisted: number };
   /** The plan of the body worn when it is not the vehicle model's own (`VehiclePhysicsOptions.bodyPlan`) */
   bodyPlan?: readonly (readonly [number, number])[];
   /**
@@ -468,6 +496,7 @@ export const F12026_SIM_PROFILE: CarSimProfile = {
   // driver on the kerbs (`OWN_KERB_SHARE`) was never raced against the old one
   aiOwnKerbShare: 0,
   assistDials: F1_ASSIST_DIALS,
+  autopilotTc: F1_AUTOPILOT_TC,
   keyboardSteer: OPEN_WHEEL_KEYBOARD_STEER,
 };
 
@@ -1075,6 +1104,27 @@ function autopilotProfile(
   }
   perCar.set(key, v);
   return v;
+}
+
+/** The autopilot's semi-pro and assisted dials per profile (`autopilotPresetDials`) */
+const autopilotPresets = new WeakMap<CarSimProfile, { semi_pro: AidDials; assisted: AidDials }>();
+
+/**
+ * The semi-pro and assisted presets' dials as the autopilot takes them: with `CarSimProfile.autopilotTc`'s levels on
+ * `CarElectronicsProfile.autopilotTcLevels` where the car has them
+ */
+function autopilotPresetDials(profile: CarSimProfile): { semi_pro: AidDials; assisted: AidDials } {
+  let out = autopilotPresets.get(profile);
+  if (out) return out;
+  const table = (profile.electronics ?? F12026_ELECTRONICS).autopilotTcLevels;
+  const ap = profile.autopilotTc;
+  const { semi_pro, assisted } = profile.assistDials;
+  out =
+    table && ap
+      ? { semi_pro: { ...semi_pro, tcLevel: ap.semi_pro, tcLevels: table }, assisted: { ...assisted, tcLevel: ap.assisted, tcLevels: table } }
+      : { semi_pro, assisted };
+  autopilotPresets.set(profile, out);
+  return out;
 }
 
 /** The dial positions of a driver-assist preset (a class without ABS keeps it only on Assisted) */
@@ -3043,8 +3093,9 @@ export class F12026CarSim implements SimulatorCar {
    * threshold braking, which the autopilot's pedal alone does not do)
    */
   private autopilotDials(): AidDials {
-    const assisted = this.profile.assistDials.assisted;
-    const d = this.aiAssistedAids ? assisted : this.profile.assistDials.semi_pro;
+    const presets = autopilotPresetDials(this.profile);
+    const assisted = presets.assisted;
+    const d = this.aiAssistedAids ? assisted : presets.semi_pro;
     const baseAbs = d.absLevel > 0 || this.profile.absAllowed !== false ? d.absLevel : assisted.absLevel;
     const wet = clamp(this.vehicle.wetness, 0, 1);
     if (wet <= 0.15) {
@@ -3095,7 +3146,8 @@ export class F12026CarSim implements SimulatorCar {
     let throttle = throttleIn;
     let ignitionCut = 1;
     const tcLv = clamp(Math.round(dials.tcLevel), 0, 12);
-    const tcBaseTarget = tcLv > 0 ? elec.tcLevels[clamp(12 - tcLv, 0, elec.tcLevels.length - 1)] : 0;
+    const tcTable = dials.tcLevels ?? elec.tcLevels;
+    const tcBaseTarget = tcLv > 0 ? tcTable[clamp(12 - tcLv, 0, tcTable.length - 1)] : 0;
     if (tcBaseTarget > 0) {
       // Lateral-G slip target tightening: kappa_target(ay) = kappa_TC1 * max(floor, 1.0 - gain * (|ay|/g)^exponent)
       const tight = elec.tcLateralTightening ?? DEFAULT_TC_LATERAL_TIGHTENING;

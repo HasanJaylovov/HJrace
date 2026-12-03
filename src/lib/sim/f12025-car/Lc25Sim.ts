@@ -8,8 +8,9 @@ import { OPEN_WHEEL_KEYBOARD_STEER } from '@/lib/input/keyboard-steer';
 import type { CarSoundSource } from '../CarAudio';
 import { HOSTED_CONTENT } from '../../hosted-content';
 import { NOMINAL_AIR_DENSITY, type SpeedProfileCarModel } from '../speed-profile';
-import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS } from '../f12026-car/F12026CarSim';
+import { type CarSimProfile, F12026CarSim, F12026_ELECTRONICS, F1_ASSIST_DIALS, F1_AUTOPILOT_TC } from '../f12026-car/F12026CarSim';
 import { LC25_CAR_CONFIG, LC25_FUEL_FLOW_CURVE_KGS, LC25_STEERING, LC25_TYRE_SETUP_RANGES } from './Lc25Config';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /**
  * hahmad's Red Bull RB21 (Honda RBPT) sound (an Assetto Corsa bank, `scripts/audio/car_configs.json` "lc25-v6", used
@@ -61,8 +62,10 @@ export const LC25_SIM_PROFILE: CarSimProfile = {
   frontCamberRange: LC25_TYRE_SETUP_RANGES.frontCamberRange,
   rearCamberRange: LC25_TYRE_SETUP_RANGES.rearCamberRange,
   tcMinSpeedMs: 2,
-  electronics: F12026_ELECTRONICS,
+  // The f12026-car's driver-aid tables, its TC levels on this car's soft tyre (11.1 % peak drive slip)
+  electronics: { ...F12026_ELECTRONICS, tcLevels: tcLevelsForPeak(0.1111) },
   assistDials: F1_ASSIST_DIALS,
+  autopilotTc: F1_AUTOPILOT_TC,
   // Three aero trims: Monza/low-drag (~353 km/h DRS), balanced (Spielberg ~324 km/h), Monaco high-downforce (~289 km/h)
   aeroPackagesDeg: { low_downforce: [-3.8, -6.5], balanced: [0, 0], high_downforce: [3.2, 4.8] },
   padLateralMu: 1.78,

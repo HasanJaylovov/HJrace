@@ -32,6 +32,7 @@ import type {
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
+import { tcLevelsForPeak } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -1008,7 +1009,10 @@ export const BMW_M6_GT3_ELECTRONICS = {
   absLevels: [0.07, 0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18],
   absDefault: 0.12,
   absRateHz: 240,
-  tcLevels: [0.06, 0.07, 0.08, 0.085, 0.09, 0.095, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2],
+  // The driver's levels on the one TC scale every car shares (tc-levels.ts), on the soft tyre's 9.9 % peak drive
+  // slip. The switch positions above are the autopilot's, which the AI races on as before
+  tcLevels: tcLevelsForPeak(0.0994),
+  autopilotTcLevels: [0.06, 0.07, 0.08, 0.085, 0.09, 0.095, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2],
   tcDefault: 0.1,
   tcRateHz: 150,
   tcMinSpeedKmh: 40,

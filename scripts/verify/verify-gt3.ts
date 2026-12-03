@@ -194,7 +194,7 @@ console.log('\n== Driver aids through the adapter (semi_pro vs pro)');
     dials.assistPreset = p;
     return `${dials.tcLevel}/${dials.tc2Level}/${dials.absLevel}`;
   });
-  check('Presets: TC/TC2/ABS 10/6/3, 10/6/9, 12/9/11', pos.join(', ') === '10/6/3, 10/6/9, 12/9/11', pos.join(', '));
+  check('Presets: TC/TC2/ABS 3/6/3, 3/6/9, 6/9/11', pos.join(', ') === '3/6/3, 3/6/9, 6/9/11', pos.join(', '));
 
   // A constant 0.036 kg/s flat out, from the profile
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
