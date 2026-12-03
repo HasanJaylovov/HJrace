@@ -3307,6 +3307,9 @@ export class DriveSession {
         void nameplateBadges.syncNames(others.map((p) => p.name));
         // Their cars' models before the grid, not on it (each fetched once)
         visualFx.preloadOpponents(others);
+        // An online race's field from its grid on: their rigs built ahead, the see-through ones too, which its launch
+        // turns every car into (visual-fx.ts prewarmField)
+        if (multiplayerSync.lobby?.race || raceNow().kind === "mp") visualFx.prewarmField(others, true);
       }
     };
     const nameplateBadgeTimer = window.setInterval(syncNameplateBadges, 1000);
