@@ -87,7 +87,7 @@ import {
   isWheelId,
   type PadLike,
 } from '../../src/lib/input/device-input';
-import { MOZA_DEVICES, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-support';
+import { MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-support';
 import {
   DIRECTION_TEST_S,
   directionTestForce,
@@ -1015,16 +1015,34 @@ check('MOZA ids: an unlisted MOZA id falls back to the name', () => {
   assert.equal(autoConfigureWheel([pad(newBase, '', [0])], DEFAULT_WHEEL_SETTINGS)?.steer?.padId, newBase);
   assert.equal(autoConfigureWheel([pad('MOZA CRP2 pedals (Vendor: 346e Product: 0030)', '', [0])], DEFAULT_WHEEL_SETTINGS), null);
 });
-check('MOZA base: shift paddles pre-bound (left 13 down, right 14 up), only on a default id with no wheel buttons yet', () => {
+check('MOZA base: paddles (left 13 down, right 14 up) and left D-pad (5-8 to the MFD) pre-bound, only on a default id with no wheel buttons yet', () => {
   const r9 = 'MOZA R9 Base (Vendor: 346e Product: 0002)';
   const patch = autoConfigureWheel([pad(r9, '', [0])], DEFAULT_WHEEL_SETTINGS);
   assert.deepEqual(patch?.buttons?.shiftDown, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftDown });
   assert.deepEqual(patch?.buttons?.shiftUp, { padId: r9, button: MOZA_PADDLE_BUTTONS.shiftUp });
   assert.equal(MOZA_PADDLE_BUTTONS.shiftDown, 12);
   assert.equal(MOZA_PADDLE_BUTTONS.shiftUp, 13);
-  for (const { id } of PAD_ACTIONS) {
-    if (id !== 'shiftUp' && id !== 'shiftDown') assert.equal(patch?.buttons?.[id], null, `${id} stays unbound (rims differ past the paddles)`);
+  // DirectInput 5 up, 6 right, 7 down, 8 left, 1 the D-pad's push; the browser counts from 0
+  const mfd = { mfdUp: 4, mfdNext: 5, mfdDown: 6, mfdPrev: 7, mfdPage: 0 } as const;
+  for (const [action, button] of Object.entries(mfd)) {
+    assert.deepEqual(patch?.buttons?.[action as keyof typeof mfd], { padId: r9, button }, `${action} on button ${button}`);
   }
+  assert.deepEqual(MOZA_DPAD_BUTTONS, { up: 4, right: 5, down: 6, left: 7, press: 0 });
+  for (const { id } of PAD_ACTIONS) {
+    if (id !== 'shiftUp' && id !== 'shiftDown' && !(id in mfd)) {
+      assert.equal(patch?.buttons?.[id], null, `${id} stays unbound (rims differ past the paddles and D-pad)`);
+    }
+  }
+  // Through the reader: the D-pad steps the MFD, the paddles still only shift
+  const wheel = { ...DEFAULT_WHEEL_SETTINGS, ...patch };
+  const reader = new DeviceInputReader();
+  const frame = (pressed: number[]) => reader.read([pad(r9, '', [0], pressed)], { wheel, padButtons: DEFAULT_PAD_BUTTONS }, 1 / 60);
+  frame([]);
+  for (const [action, button] of Object.entries(mfd)) {
+    assert.deepEqual([...frame([button]).pressed], [action], `button ${button} is ${action} alone`);
+    frame([]);
+  }
+  assert.deepEqual([...frame([12]).pressed], ['shiftDown']);
   const compat = autoConfigureWheel([pad('R3 Racing Wheel and Pedals (Vendor: 346e Product: 0015)', '', [0])], DEFAULT_WHEEL_SETTINGS);
   assert.ok(compat?.steer, 'compatibility mode still steers');
   assert.equal(compat?.buttons, undefined, 'compatibility mode: the button maps name no mode, so nothing is pre-bound');

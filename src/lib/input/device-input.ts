@@ -28,6 +28,7 @@ import {
   isThrustmasterWheel,
   logitechClassicModel,
   logitechHidppModel,
+  MOZA_DPAD_BUTTONS,
   MOZA_PADDLE_BUTTONS,
   mozaDevice,
   type MozaDevice,
@@ -876,8 +877,9 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
     };
     patch.buttons = buttons;
   }
-  // A MOZA base on its default id: only the shift paddles, the one pair MOZA's button maps put on the same buttons on
-  // every rim they cover. Its compatibility and Xbox modes are left alone until it is known what they change
+  // A MOZA base on its default id: the shift paddles, and the left D-pad for the MFD (up / down pick the dial, left /
+  // right change it, the D-pad's push pages it), the controls MOZA's button maps put on the same buttons on every rim
+  // they cover. Its compatibility and Xbox modes are left alone until it is known what they change
   const moza = mozaPad(wheelPad.id);
   if (noButtonsYet && wheelPad.mapping !== "standard" && moza?.kind === "base" && moza.mode === "pc") {
     const padId = wheelPad.id;
@@ -885,6 +887,11 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
       ...emptyWheelButtons(),
       shiftDown: { padId, button: MOZA_PADDLE_BUTTONS.shiftDown },
       shiftUp: { padId, button: MOZA_PADDLE_BUTTONS.shiftUp },
+      mfdUp: { padId, button: MOZA_DPAD_BUTTONS.up },
+      mfdDown: { padId, button: MOZA_DPAD_BUTTONS.down },
+      mfdPrev: { padId, button: MOZA_DPAD_BUTTONS.left },
+      mfdNext: { padId, button: MOZA_DPAD_BUTTONS.right },
+      mfdPage: { padId, button: MOZA_DPAD_BUTTONS.press },
     };
   }
   return patch;

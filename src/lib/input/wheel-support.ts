@@ -250,6 +250,13 @@ export function mozaDevice(vendorId: number, productId: number): MozaDevice | nu
 export const MOZA_PADDLE_BUTTONS = { shiftDown: 12, shiftUp: 13 } as const;
 
 /**
+ * Gamepad API button indices of the left D-pad on a MOZA rim: DirectInput 5 up, 6 right, 7 down, 8 left on every rim
+ * MOZA's button maps cover. `press` is button 1: the D-pad's own push on the CS, GS, RS, FSR and KS, the A button on
+ * the ES
+ */
+export const MOZA_DPAD_BUTTONS = { up: 4, right: 5, down: 6, left: 7, press: 0 } as const;
+
+/**
  * tested: confirmed working (driven by the maintainer, or a player's report the row's note names); expected: the code
  * path fits, untested; unknown: may not work; no: refused
  */
