@@ -16,6 +16,7 @@ import type { SteeringAssistSettings } from "../steering-assist";
 import type { TrackColliderData } from "../track-colliders";
 import type { CarSimProfile } from "../f12026-car/F12026CarSim";
 import type { CarState } from "./car-state";
+import type { FfbShapeSettings } from "@/lib/input/ffb-shaper";
 
 /** The simulation's tick (s): the cars' own control tick, 250 Hz. The worker advances whole ticks of this */
 export const SIM_TICK_S = 0.004;
@@ -138,6 +139,44 @@ export interface RaceRosterEntry {
   vehicle?: VehicleModelId;
 }
 
+/**
+ * A wheel's force feedback in the worker (`worker-ffb.ts`). The page decides the route and reads the wheel; the worker
+ * works the force out on the car it steps and sends it to the bridge on a socket of its own (`connect`), so a page
+ * stall leaves no gap in it. The page's own messages for the bridge (a zero force in the menus, the direction test,
+ * telemetry) go on that socket too (`send`)
+ */
+export type FfbCommand =
+  /** What the force is worked out with: settings changed, another car. `drive`: the force goes to the bridge */
+  | { type: "ffb"; op: "config"; settings: FfbShapeSettings; vehicle?: string; carLockDeg: number; drive: boolean }
+  /**
+   * Before a driving frame's controls: the rim as the page read it, and the time since the force feedback's last frame
+   * (s, as the page's own client counts it). `active`: the frame drives with the wheel (its force is played)
+   */
+  | { type: "ffb"; op: "frame"; active: boolean; rimDeg: number | null; dtS: number }
+  /** Zero the wheel now and forget the driving state (a pause, a hidden tab, a reset) */
+  | { type: "ffb"; op: "stop" }
+  /** Take the bridge over on the worker's own socket (on), or let go of it */
+  | { type: "ffb"; op: "connect"; on: boolean }
+  /** A message of the page's for the bridge, on the worker's socket */
+  | { type: "ffb"; op: "send"; msg: object };
+
+/** The worker's bridge socket, as the page's client keeps its own (`wheel-ffb.ts` FfbStatus) */
+export interface WorkerFfbStatus {
+  connection: "off" | "connecting" | "connected" | "unreachable" | "replaced";
+  device: string | null;
+  error: string | null;
+  code: string | null;
+  host: string | null;
+}
+
+/** The force the worker worked out last, for the page's meter */
+export interface WorkerFfbMeter {
+  force: number;
+  shaped: number;
+  downforceMult: number;
+  collisionGuard: number;
+}
+
 /** Page → worker */
 export type SimCommand =
   | { type: "ping"; id: number }
@@ -162,14 +201,19 @@ export type SimCommand =
   /** `epoch` is set on a call that places the car: states sent from then on carry it */
   | { type: "call"; name: CarCallable; args: unknown[]; epoch?: number }
   | { type: "steeringAssist"; settings: SteeringAssistSettings }
-  /** This frame's controls; the car is driven with them until the next arrive. `epoch` as for `call` */
-  | { type: "inputs"; inputs: Partial<ControlInputs> }
+  /**
+   * This frame's controls; the car is driven with them until the next arrive. With `frame` (a steering wheel's car:
+   * lockstep), the worker steps the car by the frame's own time at once, as the page would have stepped it (`dtS`, the
+   * frame drawn for `wallMs`), and runs on by its own clock only while the next frame is late
+   */
+  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number } }
   /** Stop the clock (pause, a menu, the replay) until the next `inputs` */
   | { type: "hold" }
   /** `?perf=1`: time the simulation's work and send a `perf` event about once a second (or stop) */
   | { type: "perf"; on: boolean }
   /** AI pose arrays (`state.field.poses`) the page has read, handed back (transferred) for the worker to pack into again */
   | { type: "recycle"; poses: Float64Array[] }
+  | FfbCommand
   | RaceCommand;
 
 /** Worker → page */
@@ -197,6 +241,8 @@ export type SimEvent =
        * it goes back (`recycle`)
        */
       field?: { race: number; epoch?: number; ageS: number; poses: Float64Array };
+      /** A wheel's force the worker worked out since the last state (the latest), for the page's meter */
+      ffbMeter?: WorkerFfbMeter;
     }
   /**
    * An AI race's standing, a few times a second and whenever the start lights change: the race status for the HUD,
@@ -219,6 +265,12 @@ export type SimEvent =
    * `busyMs` spent simulating and sending them, `maxWakeMs` the longest single wake. Not about any one car
    */
   | { type: "perf"; spanMs: number; ticks: number; busyMs: number; maxWakeMs: number }
+  /**
+   * The worker's bridge socket: its state whenever it changes (`opened`: the socket has opened since `connect`), or a
+   * message for the bridge the worker cannot send itself (its socket is not open: the page's is)
+   */
+  | { type: "ffb"; status: WorkerFfbStatus; opened: boolean }
+  | { type: "ffb"; out: object }
   | { type: "error"; message: string };
 
 /** What an event moves to the page rather than copies (`postMessage`'s transfer list): an AI race's pose array */

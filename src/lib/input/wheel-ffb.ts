@@ -11,8 +11,16 @@
  * In-browser WebHID force feedback does the same here: each frame's samples are played out to the wheel over the next
  * frame on a 2 ms timer (as fast as the browser's timers and the wheel's writes allow), with the vibrations
  * synthesised on that clock rather than at the frame rate.
+ *
+ * With the simulation worker driving a steering wheel's car (`sim/runtime/worker-ffb.ts`), the worker works the force
+ * out on its car, with the same code (`ffb-shaper.ts`), and sends it to the bridge on a socket of its own, so a page
+ * that stalls leaves no gap in it. The page still reaches the bridge first (the browser asks the player there before a
+ * page may reach this computer's ports) and then hands the socket to the worker; its own messages (the zero force in
+ * the menus, the direction test, telemetry) go on the worker's socket, and the worker's status comes back here. A
+ * worker that cannot open it leaves the socket with the page, which then sends what the worker works out.
  */
 import type { CarTelemetry } from "@/types/f1";
+import type { FfbCommand, SimEvent, WorkerFfbMeter } from "@/lib/sim/runtime/sim-protocol";
 import {
   CAR_WHEEL_LOCK_DEG,
   carWheelLockDeg,
@@ -22,19 +30,25 @@ import {
   wheelRimAngleDeg,
   type WheelSettings,
 } from "./device-input";
-import { CRASH_G } from "@/lib/sim/handling-cues";
 import { revRangeFor } from "@/lib/sim/rev-range";
-import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
-import { CollisionGuard, DownforceCompensator, ShiftCue, slipCue } from "./ffb-toolbox";
+import {
+  applyFfbCurve,
+  bridgeForcePacket,
+  FFB_BRIDGE_PORT,
+  FFB_BRIDGE_URL,
+  FFB_SHAPE_KEYS,
+  FfbShaper,
+  type FfbShapeSettings,
+  ffbStrengthFor,
+  KERB_BUZZ_HZ,
+  shapeFfbForce,
+  softLockAt,
+  unapplyFfbCurve,
+} from "./ffb-shaper";
 import { WebHidFfb } from "./webhid-ffb";
 
-export const FFB_BRIDGE_PORT = 18500;
-const BRIDGE_URL = `ws://127.0.0.1:${FFB_BRIDGE_PORT}`;
+export { FFB_BRIDGE_PORT };
 const RECONNECT_MS = 5000;
-/** Degrees past the car's steering lock over which the soft-lock spring builds to full force */
-const SOFT_LOCK_RAMP_DEG = 12;
-/** Below this the minimum force eases in, so the rim does not notch across the centre */
-const MIN_FORCE_EASE = 0.02;
 
 /** "replaced": another tab took the bridge over; this one stays off it until FFB is switched off and on again */
 export type FfbConnection = "off" | "connecting" | "connected" | "unreachable" | "replaced";
@@ -66,61 +80,11 @@ export function canTestDirection(status: FfbStatus, hidActive: boolean): boolean
   return hidActive || (status.connection === "connected" && status.code !== "telemetryOnly");
 }
 
-/**
- * Force curve on |force| 0..1 (`ffbCurve`, the exponent g): 1 is linear. Above 1, a^g keeps light forces lighter and
- * saves the wheel's range for the big loads. Below 1, 1 - (1 - a)^(1/g) lifts light forces with a finite slope at the
- * centre (1/g), so the rim does not notch across zero as a^g would. Both end at 1 at full scale, and |force| past 1 is
- * left as it is, so clipping reads the same as on a linear curve.
- */
-export function applyFfbCurve(force: number, curve: number | undefined): number {
-  const g = curve !== undefined && Number.isFinite(curve) && curve > 0 ? curve : 1;
-  const a = Math.abs(force);
-  if (g === 1 || a === 0 || a >= 1) return force;
-  return Math.sign(force) * (g > 1 ? a ** g : 1 - (1 - a) ** (1 / g));
-}
-
-/** The inverse of {@link applyFfbCurve}: a curved |force| back to the linear one (for the gain suggestion) */
-export function unapplyFfbCurve(force: number, curve: number | undefined): number {
-  const g = curve !== undefined && Number.isFinite(curve) && curve > 0 ? curve : 1;
-  const a = Math.abs(force);
-  if (g === 1 || a === 0 || a >= 1) return force;
-  return Math.sign(force) * (g > 1 ? a ** (1 / g) : 1 - (1 - a) ** g);
-}
-
-/**
- * Steering torque → rim force (+ = right): gain, then the force curve, then minimum force.
- * When `speedKmh` is provided (live driving), minimum force is gated off at standstill (≤ 1 km/h) and ramps in up to
- * 6 km/h (`clamp((speedKmh - 1) * 0.2, 0, 1)`) so a parked direct-drive wheel never jumps or oscillates at rest.
- */
-export function shapeFfbForce(
-  torque: number,
-  wheel: Pick<WheelSettings, "ffbGain" | "ffbMinForce"> & Partial<Pick<WheelSettings, "ffbCurve">>,
-  speedKmh?: number
-): number {
-  const f = applyFfbCurve(torque * wheel.ffbGain, wheel.ffbCurve);
-  const a = Math.abs(f);
-  const speedGate =
-    speedKmh !== undefined && Number.isFinite(speedKmh) ? Math.max(0, Math.min(1, (speedKmh - 1.0) * 0.2)) : 1;
-  const minForce = wheel.ffbMinForce * speedGate;
-  if (minForce <= 0 || a === 0) return f;
-  const u = Math.min(1, a / MIN_FORCE_EASE);
-  return Math.sign(f) * (minForce * u * u * (3 - 2 * u) + (1 - minForce) * a);
-}
+export { applyFfbCurve, ffbStrengthFor, shapeFfbForce, unapplyFfbCurve };
 
 /** Soft-lock spring (+ = right) once the rim turns past the car's steering lock: the end stop a real rack has */
 export function softLockForce(rimDeg: number, carLockDeg: number = CAR_WHEEL_LOCK_DEG): number {
-  const lock = carLockDeg > 0 ? carLockDeg : CAR_WHEEL_LOCK_DEG;
-  const over = Math.abs(rimDeg) - lock / 2;
-  return over > 0 ? -Math.sign(rimDeg) * Math.min(1, over / SOFT_LOCK_RAMP_DEG) : 0;
-}
-
-/** The gain and minimum force for a car: its own (set from the meter) or the global ones */
-export function ffbStrengthFor(
-  wheel: Pick<WheelSettings, "ffbGain" | "ffbMinForce" | "ffbPerCar">,
-  vehicle: string | undefined
-): Pick<WheelSettings, "ffbGain" | "ffbMinForce"> {
-  const own = vehicle ? wheel.ffbPerCar?.[vehicle] : undefined;
-  return own ? { ffbGain: own.gain, ffbMinForce: own.minForce } : { ffbGain: wheel.ffbGain, ffbMinForce: wheel.ffbMinForce };
+  return softLockAt(rimDeg, carLockDeg > 0 ? carLockDeg : CAR_WHEEL_LOCK_DEG);
 }
 
 /** Direction test, as the bridge helper plays it: a held pull each way (s, s between, share of full force) */
@@ -173,11 +137,7 @@ const PHYSICS_SAMPLE_MS = 2;
  * Vibrations mixed into the WebHID force (no separate channel): kerb buzz, ABS pulse, tyre slide, grass rumble and
  * the shift warning, Hz and share of full force
  */
-const HID_KERB_HZ = 40;
 const HID_KERB_AMPLITUDE = 0.12;
-/** The kerb buzz follows the front tyres' hit rate (`kerbHitHz`) within these (Hz); HID_KERB_HZ without it */
-const HID_KERB_MIN_HZ = 12;
-const HID_KERB_MAX_HZ = 70;
 const HID_ABS_HZ = 25;
 const HID_ABS_AMPLITUDE = 0.1;
 const HID_SLIDE_HZ = 27;
@@ -186,19 +146,22 @@ const HID_ROUGH_HZ = 18;
 const HID_ROUGH_AMPLITUDE = 0.12;
 const HID_SHIFT_HZ = 60;
 const HID_SHIFT_AMPLITUDE = 0.1;
-const finiteOr0 = (v: number) => (Number.isFinite(v) ? v : 0);
 const clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
-/** A wheel below this load (N) while moving is off the ground: it keeps a running collision protection on */
-const COLLISION_AIRBORNE_N = 50;
-/** Rim speed (deg/s) at which the damper reaches its full force */
-const DAMPING_FULL_DEG_S = 600;
-/** Share of full force the damper may add at most */
-const DAMPING_MAX_FORCE = 0.35;
 /** Force history for the gain suggestion: about a lap at 60 fps */
 const METER_WINDOW = 4800;
 /** Histogram bins for the meter's percentile: 0.01 wide, the last one catching everything from 2 up */
 const METER_BINS = 201;
+
+/** The simulation worker as the force feedback reaches it (`sim/runtime/worker-sim-host.ts`'s transport) */
+export interface FfbWorkerLink {
+  post(command: FfbCommand): void;
+  /** Calls `listener` with every event from the worker; returns the unsubscribe */
+  listen(listener: (event: SimEvent) => void): () => void;
+}
+
+/** `WebSocket.OPEN`, readable where there is no WebSocket */
+const SOCKET_OPEN = 1;
 
 export interface FfbMeterState {
   /** Force sent this frame, before the bridge's clip (+ = right) */
@@ -220,20 +183,19 @@ export class WheelFfbClient {
   /** Linked WebHID driver (for hardware damper forwarding) */
   hidDriver: WebHidFfb | null = null;
   meter: FfbMeterState = { force: 0, clipping: false, peak: 0, suggestedGain: null };
+  /** The force worked out from the car, and the state it keeps between frames (`ffb-shaper.ts`) */
+  private readonly shaper = new FfbShaper();
   /** Takes the front aero load back out of the physics torque (`ffbDownforceComp`) */
-  readonly downforceComp = new DownforceCompensator();
+  get downforceComp() {
+    return this.shaper.downforceComp;
+  }
   /** Slew-limits the force through a collision (`ffbCollisionGuard`) */
-  readonly collisionGuard = new CollisionGuard();
-  /** Sim time of the last barrier impact seen; undefined until the first frame after a reset */
-  private lastWallImpactAtMs: number | null | undefined = undefined;
-  /** Shift warning from the revs against the car's shift lights (`ffbShift`) */
-  private readonly shiftCue = new ShiftCue();
-  private readonly slipSample = createAxleSlipSample();
+  get collisionGuard() {
+    return this.shaper.collisionGuard;
+  }
   /** Compensation the meter's history was taken with: a change makes the gain suggestion start over */
   private meterDownforceComp = 0;
-  private lastRimDeg: number | null = null;
   private lastUpdateMs = 0;
-  private filtered = 0;
   private history = new Float32Array(METER_WINDOW);
   private meterBins = new Uint32Array(METER_BINS);
   private historyCount = 0;
@@ -245,7 +207,7 @@ export class WheelFfbClient {
   private hidActiveDriving = false;
   private hidKerb = 0;
   /** The kerb buzz's rate (Hz), its running phase (rad) and when it last advanced (ms) */
-  private hidKerbHz = HID_KERB_HZ;
+  private hidKerbHz = KERB_BUZZ_HZ;
   private hidKerbPhase = 0;
   private hidKerbLastMs = 0;
   private hidAbs = 0;
@@ -269,6 +231,19 @@ export class WheelFfbClient {
 
   /** The open (or opening) bridge socket; null while off, unreachable between retries, and once replaced */
   private ws: WebSocket | null = null;
+  /**
+   * The simulation worker, when the session has one: once the page has reached the bridge it hands the socket over
+   * (`owner` "worker"), unless the worker could not open one (`workerBlocked`: the page keeps it for the session)
+   */
+  private worker: FfbWorkerLink | null = null;
+  private unlistenWorker: (() => void) | null = null;
+  private owner: "page" | "worker" = "page";
+  private workerBlocked = false;
+  /** What the worker was last told to work the force out with (`config`), as a key */
+  private workerConfigKey = "";
+  private workerConfigOf: WheelSettings | null = null;
+  /** The force the worker worked out last, until a frame's update takes it for the meter */
+  private workerMeter: WorkerFfbMeter | null = null;
   private lastAttemptMs = -Infinity;
   private listeners = new Set<() => void>();
   status: FfbStatus = { connection: "off", device: null, error: null };
@@ -285,7 +260,9 @@ export class WheelFfbClient {
     pads: readonly PadLike[],
     nowMs: number,
     driving: boolean,
-    vehicle?: string
+    vehicle?: string,
+    /** The simulation worker stepped the car this frame in lockstep (`beforeStep` told it the frame): it worked the force out */
+    workerDrove = false
   ): void {
     this.hidFfbOn = wheelSettings.hidFfb;
     const useHid = this.usesHid();
@@ -305,7 +282,7 @@ export class WheelFfbClient {
     const hwLeds = useHid && activeHid !== null && activeHid.hasRevLeds();
     let force = 0;
     let kerb = 0;
-    let kerbHz = HID_KERB_HZ;
+    let kerbHz = KERB_BUZZ_HZ;
     let abs = 0;
     let rough = 0;
     let slide = 0;
@@ -313,124 +290,45 @@ export class WheelFfbClient {
     let downforceMult = 1;
     let collisionGuard = 0;
     let subframes: number[] | undefined;
-    if (driving && wheel.ffbEnabled) {
-      // The physics torque only: the soft lock, damper and vibrations keep their strength
-      downforceMult = this.downforceComp.step(telemetry.wheelLoadsN, telemetry.frontDownforceN, dtS, wheel.ffbDownforceComp);
-      const baseTorque = Number.isFinite(telemetry.ffbTorqueNorm) ? (telemetry.ffbTorqueNorm as number) : 0;
-      const torque = baseTorque * downforceMult;
-      const speedKmh = Number.isFinite(telemetry.speedKmh) ? telemetry.speedKmh : 0;
-      // Collision protection: a barrier touch, a new barrier impact or a crash arms it; airborne after the hit (a wheel
-      // unloaded while still moving) keeps it on until the car lands
-      const guard = wheel.ffbCollisionGuard ? this.collisionGuard : null;
-      const wallImpactAtMs = telemetry.f12026?.wallImpact?.atMs ?? null;
-      const newWallImpact =
-        this.lastWallImpactAtMs !== undefined && wallImpactAtMs !== null && wallImpactAtMs !== this.lastWallImpactAtMs;
-      this.lastWallImpactAtMs = wallImpactAtMs;
-      const crash = Math.hypot(finiteOr0(telemetry.lateralG), finiteOr0(telemetry.longitudinalG)) > CRASH_G;
-      if (!guard) {
-        this.collisionGuard.reset();
-      } else if (crash || telemetry.f12026?.wallContact === true || newWallImpact) {
-        guard.trigger();
-      } else if (speedKmh > 12 && telemetry.wheelLoadsN?.some((n) => Number.isFinite(n) && n < COLLISION_AIRBORNE_N)) {
-        guard.sustain();
+    // The worker worked this frame's force out and sent it to the bridge: the meter shows the latest it reported
+    const workerShaped = workerDrove && this.worker !== null && this.bridgeDrives;
+    if (workerShaped) {
+      this.resetDriving();
+      const m = this.workerMeter;
+      this.workerMeter = null;
+      if (m) {
+        force = m.force;
+        downforceMult = m.downforceMult;
+        collisionGuard = m.collisionGuard;
+        if (driving) this.recordMeter(unapplyFfbCurve(m.shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
+      } else {
+        force = this.force;
+        downforceMult = this.meter.downforceMult ?? 1;
+        collisionGuard = this.meter.collisionGuard ?? 0;
       }
-      const gyroFactor = Math.max(0, Math.min(1, (speedKmh - 10) / 180));
-      if (hwDamper) {
-        activeHid.setDamper(wheel.ffbDamping * (0.4 + 0.6 * gyroFactor));
-      }
+    } else if (driving && wheel.ffbEnabled) {
+      const steerPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
+      const out = this.shaper.shape({
+        telemetry,
+        wheel,
+        dtS,
+        rimDeg: wheel.steer && steerPad ? wheelRimAngleDeg(steerPad.axes[wheel.steer.axis] ?? wheel.steer.center, wheel.steer, wheel.rotationDeg) : null,
+        carLockDeg: carWheelLockDeg(vehicle, wheel.steerLockPerCar),
+        hwDamper,
+        vehicle,
+      });
+      if (hwDamper) activeHid.setDamper(wheel.ffbDamping * (0.4 + 0.6 * out.gyroFactor));
       if (useHid && activeHid !== null) {
         if (activeHid.hasHardwareCondition("friction")) activeHid.setCondition("friction", wheel.ffbFriction);
         if (activeHid.hasHardwareCondition("inertia")) activeHid.setCondition("inertia", wheel.ffbInertia);
       }
-      const steerPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
-      const rimDeg =
-        wheel.steer && steerPad
-          ? wheelRimAngleDeg(steerPad.axes[wheel.steer.axis] ?? wheel.steer.center, wheel.steer, wheel.rotationDeg)
-          : null;
-      const carLockDeg = carWheelLockDeg(vehicle, wheel.steerLockPerCar);
-      const softLock = rimDeg !== null ? softLockForce(rimDeg, carLockDeg) : 0;
-      // Damper: static wheel damper + speed-scaled gyroscopic self-aligning damper + cushioned soft-lock stop damper
-      let damping = 0;
-      if (rimDeg !== null && this.lastRimDeg !== null && dtS > 0) {
-        const rimSpeed = (rimDeg - this.lastRimDeg) / dtS;
-        const rawBaseDamp =
-          wheel.ffbDamping > 0
-            ? wheel.ffbDamping * DAMPING_MAX_FORCE + 0.12 * gyroFactor * Math.min(1, wheel.ffbDamping * 1.5)
-            : 0;
-        // With the wheel's own damper on, the damper worked out here from the frame-rate rim angle keeps 30 %
-        const baseDamp = hwDamper ? rawBaseDamp * 0.3 : rawBaseDamp;
-        // Inside the soft-lock zone, damp motion pushing deeper into the stop so the rim never bounces off lock
-        const inSoftLock = Math.abs(rimDeg) > carLockDeg / 2 && rimSpeed * rimDeg > 0;
-        const lockDamp = inSoftLock ? 0.45 : 0;
-        damping = -(baseDamp + lockDamp) * Math.max(-1, Math.min(1, rimSpeed / DAMPING_FULL_DEG_S));
-      }
-      this.lastRimDeg = rimDeg;
-      // Optional smoothing of the physics torque (the soft lock and damper stay immediate). It has to run over the
-      // 500 Hz subframes too, since those (not `force`) are what the wheel plays whenever the physics supplies them
-      const filterS = wheel.ffbFilterS > 0 && dtS > 0 ? wheel.ffbFilterS : 0;
-      const smooth = (x: number, h: number): number => {
-        if (filterS > 0) this.filtered += (x - this.filtered) * (1 - Math.exp(-h / filterS));
-        else this.filtered = x;
-        return this.filtered;
-      };
-      // Collision protection runs on the same samples, after the filter: it limits what the wheel actually plays
-      const protect = (x: number, h: number): number => (guard ? guard.step(x, h) : x);
-      const rawSub = telemetry.ffbSubframeSamples;
-      let shaped: number;
-      if (rawSub && rawSub.length > 0) {
-        const h = dtS / rawSub.length;
-        let last = 0;
-        subframes = rawSub.map((sample) => {
-          const sampleTorque = (Number.isFinite(sample) ? sample : 0) * downforceMult;
-          last = protect(smooth(shapeFfbForce(sampleTorque, wheel, telemetry.speedKmh), h), h);
-          let sf = last + softLock + damping;
-          if (wheel.ffbInvert) sf = -sf;
-          return Math.round(sf * 1e4) / 1e4;
-        });
-        // The held value once the subframes run out: the (filtered, protected) end of this frame
-        shaped = last;
-      } else {
-        shaped = protect(smooth(shapeFfbForce(torque, wheel, telemetry.speedKmh), dtS), dtS);
-      }
-      collisionGuard = guard ? guard.blend : 0;
       // The gain suggestion assumes the force scales with the gain: it is fed the force before the curve
-      this.recordMeter(unapplyFfbCurve(shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
-      force = shaped + softLock + damping;
-      if (wheel.ffbInvert) force = -force;
-
-      const fronts = telemetry.wheelSurfaces;
-      const frontHits = telemetry.wheelKerbHit;
-      if (frontHits) {
-        // From the physics: as hard as the kerb hits the front tyres (none over a flat one), at the rate it does
-        // (`kerb-hits.ts`); the rack's own kick at the scrub radius comes with the physics torque
-        if (speedKmh > 15) kerb = wheel.ffbKerb * Math.max(frontHits[0], frontHits[1]);
-        const hitHz = telemetry.kerbHitHz ? Math.max(telemetry.kerbHitHz[0], telemetry.kerbHitHz[1]) : 0;
-        if (hitHz > 0) kerbHz = Math.min(HID_KERB_MAX_HZ, Math.max(HID_KERB_MIN_HZ, hitHz));
-      } else if (speedKmh > 15 && fronts && (fronts[0] === "kerb" || fronts[1] === "kerb")) {
-        kerb = wheel.ffbKerb;
-      }
-      if (speedKmh > 5 && telemetry.f12026?.absActive) abs = wheel.ffbAbs;
-      // Off the track the grass shakes the rim, as the surface effects level sets for the kerbs
-      if (speedKmh > 10 && fronts && (fronts[0] === "grass" || fronts[1] === "grass")) {
-        rough = Math.min(1, (speedKmh - 10) / 80) * wheel.ffbKerb;
-      }
-      // Slide and wheelspin, measured against the tyres' own peak slip (normalised combined slip, 1 = the peak)
-      const slip = axleSlipFromTelemetry(telemetry, this.slipSample);
-      const throttle = Number.isFinite(telemetry.throttle) ? telemetry.throttle : 0;
-      if (speedKmh > 15 && wheel.ffbSlip > 0) {
-        slide = slipCue(slip.frontNdSlip, slip.rearNdSlip, throttle, telemetry.f12026?.tcActive === true) * wheel.ffbSlip;
-      }
+      this.recordMeter(unapplyFfbCurve(out.shaped, wheel.ffbCurve), wheel.ffbGain, nowMs);
       if (hwLeds) {
         const range = revRangeFor(telemetry.f12026?.carId ?? vehicle);
         activeHid.setRevLeds(wheel.revLeds ? revLedMask(telemetry.rpm, range, nowMs) : 0);
       }
-      // Shift warning at the rpm the dash calls SHIFT (all rev lights lit)
-      if (wheel.ffbShift > 0 && speedKmh > 5) {
-        const shiftRpm = revRangeFor(telemetry.f12026?.carId ?? vehicle)[1];
-        if (this.shiftCue.step(telemetry.rpm, telemetry.gear, throttle, slip.rearNdSlip, shiftRpm, dtS)) shift = wheel.ffbShift;
-      } else {
-        this.shiftCue.reset();
-      }
+      ({ force, kerb, kerbHz, abs, rough, slide, shift, downforceMult, collisionGuard, subframes } = out);
     } else {
       if (hwDamper) activeHid.setDamper(0);
       if (useHid && activeHid !== null) {
@@ -457,12 +355,110 @@ export class WheelFfbClient {
     this.hidStopPlayer();
     // Forces go to the bridge only while force feedback is on: the bridge opens the wheel when they arrive and lets it
     // go once they stop, so a bridge kept for telemetry, or a wheel WebHID drives, is never held twice
-    if (!wheelSettings.ffbEnabled) return;
-    this.send(
-      subframes && subframes.length > 0
-        ? { t: "f", f: Math.round(force * 1e4) / 1e4, k: kerb, a: abs, s: subframes }
-        : { t: "f", f: Math.round(force * 1e4) / 1e4, k: kerb, a: abs }
-    );
+    if (!wheelSettings.ffbEnabled || workerShaped) return;
+    this.send(bridgeForcePacket(force, kerb, abs, subframes));
+  }
+
+  /**
+   * Before a driving frame's step, with the simulation worker attached: what the worker works this frame's force out
+   * with (the settings when they changed, the rim as read now, the time since the last frame as `update` counts it).
+   * `driving` as for `update`. The worker uses it only when it steps the car in lockstep; sent every frame regardless
+   */
+  beforeStep(wheelSettings: WheelSettings, pads: readonly PadLike[], nowMs: number, driving: boolean, vehicle?: string): void {
+    const link = this.worker;
+    if (!link) return;
+    const drive = wheelSettings.ffbEnabled && !(wheelSettings.hidFfb && this.hidSink !== null);
+    const carLockDeg = carWheelLockDeg(vehicle, wheelSettings.steerLockPerCar);
+    if (wheelSettings !== this.workerConfigOf || !this.workerConfigKey.startsWith(`${drive}|${vehicle}|${carLockDeg}|`)) {
+      this.workerConfigOf = wheelSettings;
+      const wheel = { ...wheelSettings, ...ffbStrengthFor(wheelSettings, vehicle) };
+      const settings = Object.fromEntries(FFB_SHAPE_KEYS.map((k) => [k, wheel[k]])) as FfbShapeSettings;
+      const key = `${drive}|${vehicle}|${carLockDeg}|${JSON.stringify(settings)}`;
+      if (key !== this.workerConfigKey) {
+        this.workerConfigKey = key;
+        link.post({ type: "ffb", op: "config", settings, vehicle, carLockDeg, drive });
+      }
+    }
+    const steerPad = wheelSettings.steer ? findPad(pads, wheelSettings.steer.padId) : undefined;
+    const rimDeg =
+      wheelSettings.steer && steerPad
+        ? wheelRimAngleDeg(steerPad.axes[wheelSettings.steer.axis] ?? wheelSettings.steer.center, wheelSettings.steer, wheelSettings.rotationDeg)
+        : null;
+    const dtS = this.lastUpdateMs > 0 ? Math.min(0.1, Math.max(0, (nowMs - this.lastUpdateMs) / 1000)) : 0;
+    link.post({ type: "ffb", op: "frame", active: driving, rimDeg, dtS });
+  }
+
+  /**
+   * The session's simulation worker (null: none, or it is gone). While one is attached, the bridge connection the page
+   * makes is handed to it once open
+   */
+  attachWorker(link: FfbWorkerLink | null): void {
+    if (this.worker === link) return;
+    this.unlistenWorker?.();
+    this.unlistenWorker = null;
+    if (this.owner === "worker") {
+      this.worker?.post({ type: "ffb", op: "connect", on: false });
+      this.releaseFromWorker(false);
+    }
+    this.worker = link;
+    this.workerBlocked = false;
+    this.workerConfigKey = "";
+    this.workerConfigOf = null;
+    this.workerMeter = null;
+    if (!link) return;
+    this.unlistenWorker = link.listen((event) => this.onWorkerEvent(event));
+    // Already connected from the page: the worker takes it now
+    const ws = this.ws;
+    if (ws && ws.readyState === SOCKET_OPEN) this.handOver(ws);
+  }
+
+  private onWorkerEvent(event: SimEvent): void {
+    if (event.type === "state") {
+      if (event.ffbMeter) this.workerMeter = event.ffbMeter;
+    } else if (event.type === "error") {
+      // The worker failed: the page keeps the bridge from here on (the session's car is the page's again)
+      this.workerBlocked = true;
+      if (this.owner === "worker") this.releaseFromWorker(true);
+    } else if (event.type === "ffb") {
+      if ("out" in event) {
+        // The worker's force, while the page's socket is the open one
+        if (this.owner === "page") this.pageSend(event.out);
+        return;
+      }
+      if (this.owner !== "worker") return;
+      const s = event.status;
+      if (s.connection === "connected") {
+        const code = BRIDGE_CODES.includes(s.code as FfbBridgeCode) ? (s.code as FfbBridgeCode) : null;
+        const host = s.host === "node" || s.host === "launcher" ? s.host : null;
+        this.setStatus({ connection: "connected", device: s.device, error: s.error, code, host });
+      } else if (s.connection === "replaced") {
+        this.owner = "page";
+        this.setStatus({ connection: "replaced", device: null, error: null });
+      } else if (s.connection === "unreachable") {
+        // Never opened: the worker cannot reach the bridge the page could (the browser let only the page): the page
+        // keeps it for the session, at once. Opened, then closed: the bridge went, and the page looks for it again
+        if (!event.opened) this.workerBlocked = true;
+        this.releaseFromWorker(!event.opened);
+      }
+    }
+  }
+
+  /** The page's open socket to the worker: the page lets go of it, and the worker opens its own */
+  private handOver(ws: WebSocket): void {
+    if (!this.worker || this.workerBlocked) return;
+    this.ws = null;
+    ws.close();
+    this.owner = "worker";
+    this.worker.post({ type: "ffb", op: "connect", on: true });
+  }
+
+  /** The worker no longer holds the bridge: the page reconnects, at once (`now`) or on its usual retry */
+  private releaseFromWorker(now: boolean): void {
+    this.owner = "page";
+    this.lastAttemptMs = now ? -Infinity : clockMs();
+    if (this.status.connection !== "replaced" && this.status.connection !== "off") {
+      this.setStatus({ connection: now ? "connecting" : "unreachable", device: null, error: null });
+    }
   }
 
   /**
@@ -561,12 +557,7 @@ export class WheelFfbClient {
    * driving frame starts over (no rim speed against an angle from before, no filter or guard carried over)
    */
   private resetDriving(): void {
-    this.downforceComp.reset();
-    this.collisionGuard.reset();
-    this.lastWallImpactAtMs = undefined;
-    this.shiftCue.reset();
-    this.lastRimDeg = null;
-    this.filtered = 0;
+    this.shaper.reset();
     this.hidShift = 0;
   }
 
@@ -585,6 +576,8 @@ export class WheelFfbClient {
     this.hidSink?.(0);
     // Straight to the wheel, past the writer's 2 ms spacing and any older queued value
     this.hidDriver?.stop();
+    // The worker's own force goes to zero with the page's, and its filters start over
+    this.worker?.post({ type: "ffb", op: "stop" });
     if (this.bridgeDrives) this.send({ t: "f", f: 0, k: 0, a: 0 });
   }
 
@@ -674,8 +667,17 @@ export class WheelFfbClient {
     this.keepConnection(false, 0);
   }
 
+  /** To the bridge, on whichever socket is open: the worker's once handed over, else the page's */
   private send(msg: object): boolean {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    if (this.owner === "worker" && this.worker) {
+      this.worker.post({ type: "ffb", op: "send", msg });
+      return this.status.connection === "connected";
+    }
+    return this.pageSend(msg);
+  }
+
+  private pageSend(msg: object): boolean {
+    if (!this.ws || this.ws.readyState !== SOCKET_OPEN) return false;
     this.ws.send(JSON.stringify(msg));
     return true;
   }
@@ -705,20 +707,29 @@ export class WheelFfbClient {
         this.ws = null;
         ws.close();
       }
+      if (this.owner === "worker") {
+        this.owner = "page";
+        this.worker?.post({ type: "ffb", op: "connect", on: false });
+      }
       this.lastAttemptMs = -Infinity;
       this.setStatus({ connection: "off", device: null, error: null });
       return;
     }
+    // The worker holds the bridge: it reports its state, and hands it back when it loses it
+    if (this.owner === "worker") return;
     if (this.status.connection === "replaced" || this.ws || typeof WebSocket === "undefined" || nowMs - this.lastAttemptMs < RECONNECT_MS) {
       return;
     }
     this.lastAttemptMs = nowMs;
     // Each failed attempt logs a connection error in the console; hence the slow retry, and only while FFB is on
-    const ws = new WebSocket(BRIDGE_URL);
+    const ws = new WebSocket(FFB_BRIDGE_URL);
     this.ws = ws;
     if (this.status.connection === "off") this.setStatus({ connection: "connecting", device: null, error: null });
     ws.onopen = () => {
-      if (this.ws === ws) this.setStatus({ connection: "connected", device: null, error: null, code: null, host: null });
+      if (this.ws !== ws) return;
+      this.setStatus({ connection: "connected", device: null, error: null, code: null, host: null });
+      // The page has reached the bridge (and the browser let it): the session's worker takes the socket over
+      if (this.worker && !this.workerBlocked) this.handOver(ws);
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws || typeof e.data !== "string") return;

@@ -15,6 +15,7 @@ import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
 import { commandTransfer, eventTransfer, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
 import { SimRuntime } from "./sim-runtime";
+import type { OpenFfbSocket } from "./worker-ffb";
 
 export interface SimTransport {
   post(command: SimCommand): void;
@@ -44,6 +45,13 @@ export interface SimHost {
   endFrame(wantRemote: boolean): void;
   /** The simulation behind the transport is driving the adopted car */
   readonly remote: boolean;
+  /**
+   * The adopted car runs in lockstep with the frames (a steering wheel's car): set before the frame's step. The
+   * simulation steps it by each frame's own time as the frame's controls arrive, as the page would have
+   */
+  lockstep: boolean;
+  /** The simulation behind the transport drove the adopted car in the frame just ended (`endFrame`) */
+  readonly droveLastFrame: boolean;
   /**
    * The way to an AI race in the simulation behind the transport, round the adopted car (one still being made there
    * included): null when the simulation failed
@@ -81,6 +89,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   const raceListeners = new Set<(event: SimEvent) => void>();
   /** AI pose arrays read since the last went back to the simulation: they go back a few at a time (`recycle`) */
   let readPoses: Float64Array[] = [];
+  let lockstep = false;
   const unlisten = transport.listen((event) => {
     // An event about a car that has since been replaced is dropped
     if ((event.type === "ready" || event.type === "state" || event.type === "race") && event.car !== carNumber) return;
@@ -111,6 +120,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
             if (mine === carNumber) transport.post(command);
           },
           sendColliders,
+          lockstep: () => lockstep,
         },
         wallNowMs
       );
@@ -137,6 +147,15 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
     },
     get remote() {
       return current?.remote ?? false;
+    },
+    get lockstep() {
+      return lockstep;
+    },
+    set lockstep(on: boolean) {
+      lockstep = on;
+    },
+    get droveLastFrame() {
+      return current?.droveLastFrame ?? false;
     },
     raceLink() {
       const car = current;
@@ -177,15 +196,17 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
  * `postMessage` clones it, transfer list included (what is transferred is unusable on the sending side after, as it
  * is across a worker), so anything that would not cross to a worker fails here too. `advance` is its clock.
  */
-export function loopbackTransport(): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
+export function loopbackTransport(
+  openFfbSocket: OpenFfbSocket | null = null
+): { transport: SimTransport; runtime: SimRuntime; advance(dtS: number): void; wallNowMs(): number } {
   const listeners = new Set<(event: SimEvent) => void>();
   let wallMs = 0;
   const runtime = new SimRuntime((event) => {
-    if (event.type === "state") event.wallMs = wallMs;
+    if (event.type === "state" && event.wallMs === 0) event.wallMs = wallMs;
     const transfer = eventTransfer(event);
     const sent = transfer ? structuredClone(event, { transfer }) : structuredClone(event);
     for (const listener of listeners) listener(sent);
-  });
+  }, openFfbSocket);
   return {
     transport: {
       post: (command) => {
