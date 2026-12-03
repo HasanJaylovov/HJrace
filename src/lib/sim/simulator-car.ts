@@ -194,8 +194,8 @@ export interface SimulatorCar {
   /**
    * `fieldSize`: a race's rolling start, every car of the field at one speed (`rollingStartSpeedMs`). `raceStart`: a
    * race's grid, after its formation lap (warm tyres and brakes), not a car out of the garage, and the race's own lap
-   * times from nothing (`clearLapTimes`). `fairStart`: a flying lap that starts at the car's own pace
-   * (`fairFlyingStartSpeedMs`), not the boards' start (`flyingStartIsFair`)
+   * times from nothing (`clearLapTimes`). A flying lap (no `fieldSize`) starts before the last corners at the car's own
+   * pace (`hotLapStartPoint`, `hotLapStartSpeedMs`); `fairStart` is kept for callers and changes nothing since that start
    */
   resetToStartGrid(flyingStart?: boolean, gridSlot?: number, fieldSize?: number, raceStart?: boolean, fairStart?: boolean): void;
   teleportToDistance(sMeters: number, speedMs?: number, lateral?: number): void;
@@ -380,83 +380,131 @@ export function flyingStartSpeedMs(
 }
 
 /**
- * A solo flying lap's start as the boards' lap times were set on it: where it begins and how fast, as before the rework
- * above. Where, how fast or which way a timed lap begins moves the boards' times, so a solo flying lap keeps this start,
- * checked as it was (`startPose` with no barriers, over `START_HANDS_OFF_S` of travel), until the boards are reset for
- * another reason; the rework (`flyingStartPoint` with `flyingStartSpeedMs`, the barrier clearance and
- * `startHandsOffRunM`) waits for that reset, and a race's rolling start already starts from `flyingStartPoint`. Known:
- * it hands a car the circuit car's (the LC26's) speed, up to 270 km/h on a full 450 m run-up even out of a slow corner
- * (Chang, Le Mans 1982) and ~188 km/h after a short one, more than a slower car earns there; fair between players, as
- * every player of a car and circuit gets the same start. On a few layouts it starts the car into a wall or off the road
- * (Spielberg Inner, VIR Patriot and its reverse, Watkins Glen short, Riverside), which the rework fixes.
- *
- * 450 m before the line, or 20 m past the exit of the last corner (`cornerS`: the last point of the speed profile under
- * 200 km/h) where the final straight is shorter, never closer than 40 m to the line; `cornerS` is null on a full run-up.
+ * Calm road a hot lap's start needs before the last corners: at least `HOT_LAP_MIN_LEAD_S` of driving at the circuit's
+ * speed where they begin (and `HOT_LAP_MIN_LEAD_M`), and up to `HOT_LAP_LEAD_S` of it where the road allows
  */
-export function boardFlyingStartPoint(track: {
+const HOT_LAP_MIN_LEAD_S = 1.1;
+const HOT_LAP_MIN_LEAD_M = 60;
+const HOT_LAP_LEAD_S = 2;
+/** The start stays this far (m) from the corner behind it */
+const HOT_LAP_EXIT_MARGIN_M = 10;
+/** Step of the walk back from the line (m) */
+const HOT_LAP_STEP_M = 5;
+/** The circuit's speed falling by more than this over a step ahead (km/h) is a braking zone */
+const HOT_LAP_DECEL_KMH = 0.5;
+/** A bend this short (m) that nobody brakes for is a kink on calm road, not a corner */
+const HOT_LAP_KINK_M = 20;
+/** The walk back from the line goes no further than this (m), nor than half the lap */
+const HOT_LAP_MAX_RUN_UP_M = 1500;
+/** The shortest calm stretch a start is ever put on (m) when no stretch is long enough */
+const HOT_LAP_FALLBACK_CALM_M = 40;
+/** On a lap with no calm stretch at all, how far back (m) its straightest spot is looked for */
+const HOT_LAP_FALLBACK_SEARCH_M = 200;
+/** And how fast (m/s) the car is put down there, and how far it rolls in its first second at full throttle (m) */
+const HOT_LAP_CRAWL_MS = 7;
+const HOT_LAP_CRAWL_RUN_M = 15;
+
+/** Where a hot lap starts: `s` (m along the lap), the entry of the corners before the line `entryS`, the calm road between */
+export interface HotLapStart {
+  s: number;
+  entryS: number;
+  leadM: number;
+  /** The most the car is put down at there (m/s), on a lap with no calm road */
+  maxSpeedMs?: number;
+}
+
+/**
+ * Where a flying lap (a hot lap: practice, the time trial, qualifying, a test day) starts: before the last corner, or
+ * the last corner complex, as in GT7's time trials, so the speed the car crosses the line at is the one it earns
+ * through those corners, not the one it was put down at. Walking back from the line: the final straight, then the
+ * corners before it (curving tighter than `FLYING_STRAIGHT_MAX_CURV` for longer than a kink, or a braking zone in the
+ * circuit's speed profile) until a stretch of calm road at least `HOT_LAP_MIN_LEAD_S` of driving long lies before
+ * them; corners closer together than that are one complex. The car is put down up to `HOT_LAP_LEAD_S` of driving
+ * before the complex's entry (`entryS`), so it settles before it brakes or turns. Where no stretch is long enough
+ * within `HOT_LAP_MAX_RUN_UP_M` (a twisty short lap), the longest one found; where there is none (a kart-like infield),
+ * the straightest spot of the last corners, at a crawl (`maxSpeedMs`). A race's rolling start keeps `flyingStartPoint`;
+ * a point-to-point road has no flying lap.
+ */
+export function hotLapStartPoint(track: {
   totalLengthM: number;
-  getSampleAtDistance(s: number): { optimalSpeedKmh: number };
-}): { s: number; cornerS: number | null } {
+  getSampleAtDistance(s: number): { optimalSpeedKmh: number; curvature: number };
+}): HotLapStart {
   const L = track.totalLengthM;
-  let straight = 0;
-  for (let d = 5; d <= FLYING_RUN_UP_M; d += 5) {
-    if (track.getSampleAtDistance(L - d).optimalSpeedKmh < FLYING_CORNER_KMH) break;
-    straight = d;
+  const maxD = Math.min(HOT_LAP_MAX_RUN_UP_M, L / 2);
+  const at = (d: number) => track.getSampleAtDistance(L - d);
+  const braking = (d: number) => at(d - HOT_LAP_STEP_M).optimalSpeedKmh < at(d).optimalSpeedKmh - HOT_LAP_DECEL_KMH;
+  const curved = (d: number) => Math.abs(at(d).curvature) > FLYING_STRAIGHT_MAX_CURV;
+  // Busy (`d` m before the line): braking, or in a bend longer than a kink
+  const n = Math.floor(maxD / HOT_LAP_STEP_M);
+  const dOf = (i: number) => (i + 1) * HOT_LAP_STEP_M;
+  const busy: boolean[] = [];
+  for (let i = 0; i <= n; i++) busy.push(braking(dOf(i)) || curved(dOf(i)));
+  for (let i = 0; i <= n; ) {
+    if (!busy[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    let brakes = false;
+    for (; j <= n && busy[j]; j++) if (braking(dOf(j))) brakes = true;
+    if (!brakes && (j - i) * HOT_LAP_STEP_M <= HOT_LAP_KINK_M && i > 0 && j <= n) busy.fill(false, i, j);
+    i = j;
   }
-  if (straight >= FLYING_RUN_UP_M) return { s: L - FLYING_RUN_UP_M, cornerS: null };
-  return { s: L - Math.max(40, straight - 20), cornerS: L - straight - 5 };
+  const minLeadAt = (d: number) => Math.max(HOT_LAP_MIN_LEAD_M, (HOT_LAP_MIN_LEAD_S * at(d).optimalSpeedKmh) / 3.6);
+  const wantLeadAt = (d: number) => Math.max(HOT_LAP_MIN_LEAD_M, (HOT_LAP_LEAD_S * at(d).optimalSpeedKmh) / 3.6);
+  // The final straight, back to the last corner's exit
+  let i = 0;
+  while (i <= n && !busy[i]) i++;
+  // No corner within reach (a test straight): at speed, a little before the line
+  if (i > n) {
+    const lead = Math.min(maxD, wantLeadAt(0));
+    return { s: L - lead, entryS: L - lead, leadM: 0 };
+  }
+  // Through the last corners, back to calm road long enough to settle on: each calm stretch behind them in turn
+  let best: { entry: number; calm: number } | null = null;
+  while (i <= n) {
+    while (i <= n && busy[i]) i++;
+    const entry = dOf(i - 1);
+    const from = i;
+    while (i <= n && !busy[i]) i++;
+    // Its last metres only where the walk stopped on calm road: the corner behind it may lie past the cap
+    const calm = (i - from) * HOT_LAP_STEP_M - (i <= n ? HOT_LAP_EXIT_MARGIN_M : 0);
+    if (calm >= minLeadAt(entry)) {
+      const leadM = Math.min(calm, wantLeadAt(entry));
+      return { s: L - entry - leadM, entryS: L - entry, leadM };
+    }
+    if (calm >= HOT_LAP_FALLBACK_CALM_M && (!best || calm / minLeadAt(entry) > best.calm / minLeadAt(best.entry))) best = { entry, calm };
+  }
+  if (best) return { s: L - best.entry - best.calm, entryS: L - best.entry, leadM: best.calm };
+  // No calm road at all (a kart-like infield): at a crawl from the straightest spot of the last corners (over the
+  // metres it rolls hands-off), so the car still earns its speed at the line by accelerating out of them
+  const bendAhead = (d: number) => {
+    let c = 0;
+    for (let k = 0; k <= HOT_LAP_CRAWL_RUN_M; k += HOT_LAP_STEP_M) c = Math.max(c, Math.abs(at(d - k).curvature));
+    return c;
+  };
+  let straightest = HOT_LAP_FALLBACK_CALM_M;
+  for (let d = straightest; d <= Math.min(HOT_LAP_FALLBACK_SEARCH_M, L / 3); d += HOT_LAP_STEP_M) {
+    if (bendAhead(d) < bendAhead(straightest) - 1e-4) straightest = d;
+  }
+  return { s: L - straightest, entryS: L - straightest, leadM: 0, maxSpeedMs: HOT_LAP_CRAWL_MS };
 }
 
 /**
- * A solo flying lap's speed at `s` (m/s), as the boards' laps were set on it (`boardFlyingStartPoint`): the spot's
- * speed, and no more than the car carries from the last corner's exit (distance counted forward round the lap)
+ * A hot lap's speed at `s` (m/s): no more than the car itself carries there (`ownPaceFor`: its drive plan's expected
+ * speed on its line, its traction and top speed included), nor than `capMs` (the spot's speed the car's sim allows).
+ * On the calm road before the last corners, so a few km/h either way are braked away before the line. `capMs` where the
+ * car has no own pace (a point-to-point road has no flying lap)
  */
-export function boardFlyingStartSpeedMs(
-  lapLengthM: number,
-  start: { s: number; cornerS: number | null },
-  s: number,
-  spotSpeedMs: (at: number) => number,
-  cornerExitMs: number
-): number {
-  const speed = spotSpeedMs(s);
-  if (start.cornerS === null) return speed;
-  const d = (((s - start.cornerS) % lapLengthM) + lapLengthM) % lapLengthM;
-  return Math.min(speed, flyingExitSpeedMs(cornerExitMs, d));
-}
-
-/**
- * The cars whose solo flying lap (practice and hot laps: the laps the boards rank) starts at the car's own pace, as a
- * fair start does (`fairFlyingStartSpeedMs`). Empty: every solo flying lap starts as the boards' laps were set on. A car
- * comes in here with its board reset (its offset raised in lap-types.ts, the old one kept in `PHYSICS_VERSIONS` for its
- * awards): its board laps get slower by what the boards' start handed it (scripts/ai/flying-start-impact.ts measures it
- * per car and layout)
- */
-export const FAIR_SOLO_FLYING_START_CARS: ReadonlySet<VehicleModelId> = new Set<VehicleModelId>();
-
-/**
- * Whether a flying lap of `vehicle` starts at its own pace: always when asked (`fairStart`: qualifying, a career test
- * day, the reference laps their AI times come from), and a solo lap once its car is in `FAIR_SOLO_FLYING_START_CARS`
- */
-export const flyingStartIsFair = (vehicle: VehicleModelId | undefined, fairStart: boolean): boolean =>
-  fairStart || (vehicle !== undefined && FAIR_SOLO_FLYING_START_CARS.has(vehicle));
-
-/**
- * A fair flying lap's speed at `s` (m/s): the boards' start speed `boardMs` (at the same spot, pointed the same way) held
- * to what the car itself carries there on a flying lap (`ownPaceFor`: its drive plan's expected speed on its line, its
- * traction and top speed included), so its first timed lap is a normal one. The boards' start hands every car the
- * circuit car's (the LC26's) speed: a Liana 186 km/h at Sachsenring where it carries 86, 4.2 s off its first lap.
- * Never faster than the boards' start, so a fair lap that goes on a board never beats a solo one.
- * The boards' start where the car has no own pace (a point-to-point road has no flying lap)
- */
-export function fairFlyingStartSpeedMs(
+export function hotLapStartSpeedMs(
   track: BuiltTrackData,
   vehicle: VehicleModelId | undefined,
   line: RacingLineId,
   s: number,
-  boardMs: number
+  capMs: number
 ): number {
   const pace = ownPaceFor(track, vehicle, line);
-  return pace ? Math.min(boardMs, ownSpeedAt(pace, s)) : boardMs;
+  return pace ? Math.min(capMs, ownSpeedAt(pace, s)) : capMs;
 }
 
 /**
@@ -630,8 +678,7 @@ export function startPose(
   const run = (pose: StartPose) => straightRunOnAsphaltM(track, ground, walls, hit, s, pose, footprint, runM);
   const alongClean = run(alongRoad);
   if (alongClean >= runM) return alongRoad;
-  // The centreline is the fallback for a line ahead that crowds a barrier: with no barriers to keep clear of, the
-  // search is the one a solo flying lap's start has always made (`boardFlyingStartPoint`), and the boards with it
+  // The centreline is the fallback for a line ahead that crowds a barrier (with no barriers given, the line ahead only)
   const aimTargets = walls ? [aimLateral(s + runM), 0] : [aimLateral(s + runM)];
   const toCentre = lateral > 0 ? -1 : 1;
   // Allow shifting all the way to the centreline when moving away from a close barrier, otherwise cap at START_MAX_SHIFT_M

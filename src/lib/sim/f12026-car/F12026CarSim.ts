@@ -66,15 +66,13 @@ import { SLICK_TRAITS, evaluateWlfGripMultiplier, wetGripFactor, wetnessFromWate
 import { tyreGaugePressureAtTemperature } from '../tyre-pressure';
 import { FULL_REALISM, type SimRealismFlags } from '../sim-realism';
 import {
-  boardFlyingStartPoint,
-  boardFlyingStartSpeedMs,
-  fairFlyingStartSpeedMs,
-  flyingStartIsFair,
   FLYING_SLOT_SPACING_M,
   flyingStartPoint,
+  hotLapStartPoint,
+  hotLapStartSpeedMs,
   rollingStartSlots,
   rollingStartSpeedMs,
-  START_HANDS_OFF_S,
+  startHandsOffRunM,
   type SimulatorCar,
   type SimulatorWheel,
   type StartFootprint,
@@ -1266,6 +1264,7 @@ const _apLookSample: TrackSamplePoint = createTrackSampleBuffer();
 /** Where the physics is on the lap (`locateProgress`): only its distance is read */
 const _progressProj: TrackProjectionResult = { sample: createTrackSampleBuffer(), s: 0, lateralOffset: 0, distSq: 0 };
 const _offTrackProbeHit = createGroundHit();
+const _treadEdges = new Float64Array(4);
 const _planSpeedOut = { v: 0, pedalFF: 0 };
 
 /**
@@ -2458,7 +2457,7 @@ export class F12026CarSim implements SimulatorCar {
    * Standing start from grid slot `gridSlot` (0 = pole), or a flying lap from the run-up of the main
    * straight (further slots queue 28 m apart, alternating sides), as the LC26 does.
    */
-  public resetToStartGrid(flyingStart = false, gridSlot = 0, fieldSize?: number, raceStart = false, fairStart = false): void {
+  public resetToStartGrid(flyingStart = false, gridSlot = 0, fieldSize?: number, raceStart = false, _fairStart = false): void {
     // A point-to-point course is driven from a standing start: its road ends behind the start line
     const pointToPoint = !!this.track.pointToPoint;
     if (pointToPoint) flyingStart = false;
@@ -2473,15 +2472,15 @@ export class F12026CarSim implements SimulatorCar {
     this.fillFuel();
     const L = this.track.totalLengthM;
     if (flyingStart) {
-      // From the final straight, on this car's line, kept on the asphalt, and no faster than 90 % of the speed this
-      // car's autopilot plans there, nor than it can carry out of the last corner. A solo flying lap starts where and
-      // as fast as the boards' laps did (`boardFlyingStartPoint`); a race's rolling start from `flyingStartPoint`
+      // A race's rolling start from the final straight (`flyingStartPoint`), every car at the field's one speed; a hot
+      // lap before the last corners (`hotLapStartPoint`) at no more than this car carries there itself, so the speed it
+      // crosses the line at is earned through them. Either on this car's line, and no faster than 90 % of the speed its
+      // autopilot plans there
       const rolling = fieldSize !== undefined;
-      const start = rolling ? flyingStartPoint(this.track) : boardFlyingStartPoint(this.track);
-      const s =
-        fieldSize !== undefined
-          ? rollingStartSlots(this.track, start, gridSlot + 1)[gridSlot]
-          : wrap(start.s - gridSlot * FLYING_SLOT_SPACING_M, L);
+      const hot = hotLapStartPoint(this.track);
+      const s = rolling
+        ? rollingStartSlots(this.track, flyingStartPoint(this.track), gridSlot + 1)[gridSlot]
+        : wrap(hot.s - gridSlot * FLYING_SLOT_SPACING_M, L);
       const stagger = gridSlot === 0 ? 0 : gridSlot % 2 === 1 ? -2.6 : 2.6;
       const rangeAt = (at: number) =>
         autopilotLateralRange(this.track, this.track.getSampleAtDistance(at), at, this.autopilotEdges(), this.profile);
@@ -2492,31 +2491,25 @@ export class F12026CarSim implements SimulatorCar {
       const [lo, hi] = rangeAt(s);
       const prof = autopilotProfile(this.track, this.profile, this.autopilotEdges());
       const ownAt = (at: number) => prof[Math.floor(wrap(at, L) / (L / prof.length)) % prof.length];
-      // The car's top speed caps a rolling start; a solo flying lap keeps the boards' 75 m/s cap
+      // A rolling start is capped at the car's top speed, a hot lap at 75 m/s
       const maxStartMs = rolling ? Math.min(75, this.profile.speedProfile?.vMaxMs ?? 75) : 75;
       const spotSpeed = (at: number) => {
         const sample = this.track.getSampleAtDistance(at);
         return Math.min(maxStartMs, 0.9 * Math.min(ownAt(at), (sample.brakeLimitKmh ?? sample.optimalSpeedKmh) / 3.6));
       };
-      const cornerExit =
-        start.cornerS === null
-          ? 0
-          : Math.min(maxStartMs, 0.9 * Math.min(ownAt(start.cornerS), this.track.getSampleAtDistance(start.cornerS).optimalSpeedKmh / 3.6));
-      const boardSpeed =
-        fieldSize !== undefined
-          ? rollingStartSpeedMs(this.track, start, fieldSize, spotSpeed, cornerExit)
-          : boardFlyingStartSpeedMs(L, start, s, spotSpeed, cornerExit);
-      // A fair flying lap (qualifying, a career test day: `flyingStartIsFair`) from the same spot at no more than this
-      // car carries there on a flying lap of its own
-      const speed =
-        fieldSize === undefined && flyingStartIsFair(this.vehicleId, fairStart)
-          ? fairFlyingStartSpeedMs(this.track, this.vehicleId, this.line, s, boardSpeed)
-          : boardSpeed;
-      if (fieldSize === undefined) {
-        // A flying lap hands the car over at speed: pointed so that, hands-off, its tyres stay on the asphalt for its
-        // first second (`startPose`), checked as the boards' laps were (`boardFlyingStartPoint`): the barrier
-        // clearance and the longer `startHandsOffRunM` go with the reworked start, and alone they turn the car on 15
-        // layouts whose start was clean
+      if (rolling) {
+        const start = flyingStartPoint(this.track);
+        const cornerExit =
+          start.cornerS === null
+            ? 0
+            : Math.min(maxStartMs, 0.9 * Math.min(ownAt(start.cornerS), this.track.getSampleAtDistance(start.cornerS).optimalSpeedKmh / 3.6));
+        // A race's rolling start puts each slot on its line along the road, unchecked: its queue runs back into the
+        // last corner, where pointing a car at its line ahead turned one 19° across the road (Le Mans 1982's fourth slot)
+        this.placeAt(s, lineAt(s), rollingStartSpeedMs(this.track, start, fieldSize, spotSpeed, cornerExit));
+      } else {
+        const speed = hotLapStartSpeedMs(this.track, this.vehicleId, this.line, s, Math.min(spotSpeed(s), hot.maxSpeedMs ?? Infinity));
+        // Put down at speed with no yaw rate: pointed so that, hands-off, its tyres stay on the asphalt and clear of the
+        // barriers for its first second at full throttle (`startPose`)
         const pose = startPose(
           this.track,
           this.collider,
@@ -2526,15 +2519,11 @@ export class F12026CarSim implements SimulatorCar {
           lo,
           hi,
           this.startFootprint(),
-          speed * START_HANDS_OFF_S,
-          null
+          startHandsOffRunM(speed),
+          this.walls
         );
         this.progressHintS = this.poseHintS = s;
         this.resetVehicle(pose.x, pose.z, pose.yawRad, speed);
-      } else {
-        // A race's rolling start puts each slot on its line along the road, unchecked: its queue runs back into the
-        // last corner, where pointing a car at its line ahead turned one 19° across the road (Le Mans 1982's fourth slot)
-        this.placeAt(s, lineAt(s), speed);
       }
     } else {
       const grid = this.track.spawnGrid;
@@ -4158,6 +4147,25 @@ export class F12026CarSim implements SimulatorCar {
         if (surfaceValidAt(hit, wx, wz)) {
           allOff = false;
           break;
+        }
+      }
+    }
+    // A tyre is off only once its whole tread is past the edge (the standard rule: no part of the car touching the
+    // track). Judged at the centre alone, half a tyre over the white line counted as off, and so did a tyre across
+    // the narrow strip some circuits' colliders leave between the road and the kerb
+    if (anyGrounded && allOff) {
+      const activeGround = this.vehicle.getGround();
+      for (let i = 0; i < 4 && allOff; i++) {
+        const w = W[i];
+        if (!w.grounded) continue;
+        this.vehicle.treadEdgesXZ(i, _treadEdges);
+        for (let e = 0; e < 4; e += 2) {
+          const ex = _treadEdges[e];
+          const ez = _treadEdges[e + 1];
+          if (activeGround.query(ex, ez, w.hardpointWorld.y + 2.0, _offTrackProbeHit) && surfaceValidAt(_offTrackProbeHit, ex, ez)) {
+            allOff = false;
+            break;
+          }
         }
       }
     }

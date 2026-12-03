@@ -13,7 +13,9 @@ import {
   type FactoryPreset,
   type GaragePreset,
   type GarageTuner,
+  WING_CLICK_DEG,
 } from "@/lib/sim/car-setup";
+import { AERO_PACKAGE_QUOTE_KMH, aeroPackageEffect, hasOneAeroPackage } from "@/lib/sim/aero-package";
 import { clampSetupToSheet, setupSheet, type SetupGroup, type SetupParam, type SetupState } from "@/lib/sim/setup-sheet";
 import {
   buildSharedSetup,
@@ -35,7 +37,7 @@ import { COMPOUNDS } from "@/components/ui/badges/compounds";
 import { Icon } from "@/components/ui/icons";
 import { PadGlyph } from "@/components/ui/prompts";
 import { useUnits } from "@/lib/settings/ui-prefs";
-import { PRESSURE_LABEL, pressureDecimals, pressureIn } from "@/lib/settings/units";
+import { PRESSURE_LABEL, pressureDecimals, pressureIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
 import { CarPhysicsSwitch } from "./CarPicker";
 import { CarBrowser, CarThumb } from "./CarBrowser";
 import { carBoardTag, CarClassTag, CarQualityBadge, CarSkinPicker, LiveryPicker } from "./menu-content-ui";
@@ -519,12 +521,33 @@ export const EngineersGarage: React.FC<
           />
         </SettingRow>
       );
-    if (x === "aeroPackage")
+    if (x === "aeroPackage") {
+      // What the packages do to this car's wings, in numbers (the rest of its aero is the same in each); a car whose
+      // packages are all one has no choice to show
+      const profile = vehicleModelSpec(car.physics).simProfile;
+      if (profile && hasOneAeroPackage(profile.aeroPackagesDeg)) return null;
+      let effect: string | null = null;
+      if (profile) {
+        const click = WING_CLICK_DEG[car.physics];
+        const trim = { front: chassis.frontWingClicks * click.front, rear: chassis.rearWingClicks * click.rear };
+        const at = (preset: AeroSetupPreset) => aeroPackageEffect(profile.config.aero, profile.aeroPackagesDeg, preset, trim);
+        const kg = (n: number) => {
+          const v = Math.round(n / 9.81);
+          return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)} kg`;
+        };
+        const speed = `${Math.round(speedIn(AERO_PACKAGE_QUOTE_KMH, units.speed))} ${SPEED_LABEL[units.speed]}`;
+        if (p.aeroPreset === "balanced") {
+          effect = tx("aeroPackageRange", { speed, low: kg(at("low_downforce").downforceN), high: kg(at("high_downforce").downforceN) });
+        } else {
+          const e = at(p.aeroPreset);
+          effect = tx("aeroPackageVsBalanced", { speed, downforce: kg(e.downforceN), drag: kg(e.dragN) });
+        }
+      }
       return (
         <SettingRow
           key={x}
           label={tx("aeroPackage")}
-          hint={lock?.aero ? lock.hint : tx(AERO_PRESET_HINT[p.aeroPreset])}
+          hint={lock?.aero ? lock.hint : [tx(AERO_PRESET_HINT[p.aeroPreset]), effect].filter(Boolean).join(" ")}
           disabled={Boolean(lock?.aero)}
           stacked
         >
@@ -540,6 +563,7 @@ export const EngineersGarage: React.FC<
           />
         </SettingRow>
       );
+    }
     if (x === "assists") {
       // Words for the assist preset, as Settings > Driving names them
       const assistWords: Record<string, string> = { pro: tx("assistOff"), semi_pro: tx("assistTcAbs"), assisted: tx("assistFull") };
