@@ -40,6 +40,7 @@ import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layo
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { LapSummary } from "@/components/hud/LapSummary";
 import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
+import { RaceIncidentFeed } from "@/components/hud/RaceIncidentFeed";
 import type { LapSummaryData } from "@/lib/sim/lap-types";
 import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
 import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
@@ -93,6 +94,8 @@ interface HarnessQuery {
    * autoOff|notFaster`, `trial=none` without one), and its tuner held as on a fixed-setup week; null: none
    */
   trial: TrialUploadState["state"] | "none" | null;
+  /** A race flag up for the player (`flag=blue|blueWarn|lapped`: the blue flag, after its warning, a lapped car ahead) */
+  flag: "blue" | "blueWarn" | "lapped" | null;
   /** The post-lap toast for a lap that is this (`lap=delta|pb|invalid|waiting`; null: none) */
   lap: "delta" | "pb" | "invalid" | "waiting" | null;
   /** Race control's banner calling the lap deleted for track limits (`limits=1`) */
@@ -247,6 +250,7 @@ function readQuery(): HarnessQuery {
     trial: q.get("trial") === "none" || (q.get("trial") ?? "") in TRIAL_UPLOADS ? (q.get("trial") as HarnessQuery["trial"]) : null,
     lap: (LAP_KINDS as readonly string[]).includes(q.get("lap") ?? "") ? (q.get("lap") as HarnessQuery["lap"]) : null,
     limits: q.get("limits") === "1",
+    flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
   };
 }
 
@@ -263,7 +267,8 @@ function readQuery(): HarnessQuery {
  * `edit=1` puts the layout editor over it. `trial=uploaded|sending|notEligible|failed|autoOff|notFaster|none` draws a
  * weekly challenge's time trial panel with that upload line, and the MFD's tuner held as on a fixed-setup week.
  * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
- * `limits=1` race control's banner calling the lap deleted. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
+ * `limits=1` race control's banner calling the lap deleted, `flag=blue|blueWarn|lapped` the blue flag (large for its
+ * first seconds), after its warning, or a lapped car ahead. `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
 export function HudHarness() {
@@ -301,10 +306,15 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const fixture = useMemo(() => hudFixture(track, query.scenario), [track, query.scenario]);
   // The Pit page's choices, kept here as the drive's crew would (pit-stop.ts)
   const [strategy, setStrategy] = useState<PitStrategyState | null>(null);
-  const t = useMemo(
-    () => (fixture.t.pit && strategy ? { ...fixture.t, pit: { ...fixture.t.pit, strategy } } : fixture.t),
-    [fixture.t, strategy]
-  );
+  const t = useMemo(() => {
+    const withPit = fixture.t.pit && strategy ? { ...fixture.t, pit: { ...fixture.t.pit, strategy } } : fixture.t;
+    const race = withPit.race;
+    if (!query.flag || !race) return withPit;
+    return {
+      ...withPit,
+      race: query.flag === "lapped" ? { ...race, lappedAhead: "RUB" } : { ...race, blueFlag: "MUS", blueFlagWarn: query.flag === "blueWarn" || undefined },
+    };
+  }, [fixture.t, strategy, query.flag]);
   const onChangePitStrategy = (patch: Partial<PitStrategyState>) =>
     setStrategy((s) => (fixture.t.pit ? { ...(s ?? fixture.t.pit.strategy), ...patch } : s));
   const { tracker } = useLapDeltaTracker(fixture.t, track.totalLengthM);
@@ -400,6 +410,14 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
                 }}
                 offTrack={false}
                 race={Boolean(t.race)}
+              />
+            ) : null}
+            {query.flag && t.race ? (
+              <RaceIncidentFeed
+                messages={t.race.raceControl}
+                blueFlag={t.race.blueFlag}
+                blueFlagWarn={t.race.blueFlagWarn}
+                lappedAhead={t.race.lappedAhead}
               />
             ) : null}
             {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={t.startNotice?.penalties !== false} /> : null}

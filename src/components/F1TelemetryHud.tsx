@@ -871,6 +871,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             doubleYellow={race.doubleYellow}
             blueFlag={race.blueFlag}
             blueFlagWarn={race.blueFlagWarn}
+            lappedAhead={race.lappedAhead}
             vsc={race.vsc}
           />
         ) : null}

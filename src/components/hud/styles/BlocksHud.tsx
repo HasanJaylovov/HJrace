@@ -115,6 +115,7 @@ function useBlocksWords() {
       offTrack: tx("offTrack"),
       lapDeleted: tx("lapDeleted"),
       blueFlag: formatOnce((warn: boolean, driver: string) => tx(warn ? "blueFlagYield" : "blueFlagLetThrough", { driver })),
+      lappedAhead: formatOnce((driver: string) => tx("lappedAhead", { driver })),
       lastLap: tx("lastLap"),
       deltaAria: tx("deltaAria"),
       deltaBest: tx("deltaBest"),
@@ -312,6 +313,8 @@ const FlagRow: React.FC<{ t: CarTelemetry; lapInvalid: boolean }> = ({ t, lapInv
                 text: w.blueFlag(Boolean(race.blueFlagWarn), race.blueFlag),
                 cls: "bg-(--blk-flag-blue) text-(--blk-ink-on)",
               }
+            : race?.lappedAhead
+              ? { text: w.lappedAhead(race.lappedAhead), cls: "bg-(--blk-block) text-(--blk-ink)" }
             : onFinalLap(t)
               ? { text: w.lastLap, cls: "bg-(--blk-flag-white) text-(--blk-ink-on)" }
               : null;

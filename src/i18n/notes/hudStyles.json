@@ -131,6 +131,7 @@
   "blocks.lapDeleted": "Banner under the sector bar (shown in capitals): this lap's time won't count because you cut the track.",
   "blocks.blueFlagYield": "Banner under the sector bar (shown in capitals): blue flag, a faster car lapping you must be let past now. {driver}: that car's three-letter code.",
   "blocks.blueFlagLetThrough": "Banner under the sector bar (shown in capitals): blue flag, a faster car is coming to lap you. {driver}: that car's three-letter code.",
+  "blocks.lappedAhead": "Banner under the sector bar (shown in capitals): the car just ahead on the road is a lap or more down and should let you by. {driver}: that car's three-letter code.",
   "blocks.lastLap": "Banner under the sector bar (shown in capitals): this is the final lap of the race.",
   "blocks.deltaAria": "Screen-reader name of the delta block (the live time difference to your best lap).",
   "blocks.deltaBest": "Label of the live time difference to your best lap. Fits about 10 characters.",
