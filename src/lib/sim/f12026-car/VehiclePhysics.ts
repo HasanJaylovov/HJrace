@@ -298,6 +298,14 @@ const ROAD_CONDUCTANCE = 30;
 const BAND_TREAD_CONDUCTANCE = 2;
 const BAND_CARCASS_CONDUCTANCE = 10;
 /**
+ * The rolling (hysteresis) heat's fall with the carcass's temperature above the grip window's centre: a tread
+ * compound's loss factor tan δ falls with temperature above its glass transition (dynamic mechanical analysis), a
+ * racing compound's more gently (Fina 2016); e-fold over this many kelvin [est]. The floor: the rubbery plateau's loss,
+ * which stays however hot the rubber gets
+ */
+const ROLL_LOSS_FALL_K = 70;
+const ROLL_LOSS_MIN = 0.4;
+/**
  * A brush tyre's graining / blistering per unit of (slip^gamma × grip × metres rolled × gain × °C outside the grip
  * curve's peak), and the graining worn off per unit of (grip × metres rolled × gain, × slip^gamma where the tread wears
  * it off only as it slides): full graining takes tens of minutes of hard work on a cold tyre
@@ -5943,11 +5951,18 @@ export class VehiclePhysics {
       const g23 = L.g23 * size;
       const gGas = rg.carcassToGasConductanceWK * size;
       const fricIn = th.slipHeatShare * slipHeat;
+      // The rubber's loss factor (tan δ) falls as it warms above its glass transition, so a hot carcass makes less
+      // rolling heat: × exp(−(T − T_ref)/T_d) about the grip window's centre, T where the band's rolling heat lands.
+      // Never above 1: a tyre below its window warms as before (so a cold set and a hot lap from the blankets keep
+      // their warm-up), one over it settles instead of climbing on
+      const rollRefC = 0.5 * (rtT.peakWindowC[0] + rtT.peakWindowC[1]);
       for (let b = 0; b < 3; b++) {
         const share = shares[b] * 3;
         const tS = w.bandTempsC[b];
         const tB = w.bandCarcassTempsC[b];
         const tC = w.bandCoreTempsC[b];
+        const rollLoss = clamp(Math.exp((rollRefC - (L.rollToSub * tB + (1 - L.rollToSub) * tC)) / ROLL_LOSS_FALL_K), ROLL_LOSS_MIN, 1);
+        const bRollHeat = rollHeat * rollLoss;
         const q12 = g12 * (tS - tB);
         const q23 = g23 * (tB - tC);
         const bSurfCool =
@@ -5958,8 +5973,8 @@ export class VehiclePhysics {
         const bCoreCool = (th.coreCooling[0] + th.coreCooling[1] * v + extWetCool) * size * (tC - this.ambientC);
         const bGas = gGas * (tC - w.gasTempC);
         w.bandTempsC[b] = tS + (((1 - L.fricToSub) * fricIn * share + surfaceRollHeat * share - q12 - bSurfCool - bRoadCool) / surfaceCap) * dt;
-        w.bandCarcassTempsC[b] = tB + ((L.fricToSub * fricIn * share + L.rollToSub * rollHeat * share + q12 - q23) / subCap) * dt;
-        w.bandCoreTempsC[b] = tC + (((1 - L.rollToSub) * rollHeat * share + q23 - bCoreCool - bGas) / coreCap) * dt;
+        w.bandCarcassTempsC[b] = tB + ((L.fricToSub * fricIn * share + L.rollToSub * bRollHeat * share + q12 - q23) / subCap) * dt;
+        w.bandCoreTempsC[b] = tC + (((1 - L.rollToSub) * bRollHeat * share + q23 - bCoreCool - bGas) / coreCap) * dt;
       }
       // Cross-band conduction: heat crosses between neighbouring bands through the tread and through the carcass (W/K),
       // each band a third of its layer's heat capacity. Slow next to the bands' own heating and cooling, so camber and
