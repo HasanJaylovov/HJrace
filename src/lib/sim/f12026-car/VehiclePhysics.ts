@@ -3037,7 +3037,10 @@ export class VehiclePhysics {
     const ch = this.config.chassis;
     // The fuel's weight acts at the tank: its moment about the CG moves that much load between the axles
     const tankShiftN = (this.fuelKg * G * (ch.fuelTank?.z ?? 0)) / ch.wheelbase;
-    return 0.5 * (this.totalMassKg * G * (front ? ch.frontWeightFraction : 1 - ch.frontWeightFraction) + (front ? tankShiftN : -tankShiftN));
+    // The body's weight (the sprung mass, fuel in it) splits as `frontWeightFraction` puts the CG between the
+    // hardpoints (the sprung split, as the configs' CG_LOCATION is), and each hub carries its own weight on its tyre
+    const sprungN = this.sprungMassKg * G * (front ? ch.frontWeightFraction : 1 - ch.frontWeightFraction);
+    return 0.5 * (sprungN + (front ? tankShiftN : -tankShiftN)) + (front ? ch.unsprungMassFront : ch.unsprungMassRear) * G;
   }
 
   /**

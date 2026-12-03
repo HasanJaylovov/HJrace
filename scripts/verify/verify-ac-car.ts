@@ -767,22 +767,23 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       const noDrive = structuredClone(roadHybrid.profile);
       delete noDrive.config.electricDrive;
       const [withMotor, withoutMotor] = await Promise.all([driveCheck(roadHybrid.profile), driveCheck(noDrive)]);
-      // Off the line the M1's grip holds it back either way, and both top out at the limiter: from 100 km/h, where
-      // neither holds it, the motor's push shows
+      // Off the line the M1's grip holds it back either way, and both top out at the limiter: from 100 km/h the motor's
+      // push shows, at half throttle. Flat out this car spins its rears from 100 km/h with or without the motor (slip
+      // ratio 0.5), and the speed 3 s later says which one spun out less, not which one pushes harder
       const { F12026CarSim } = await import('../../src/lib/sim/f12026-car/F12026CarSim');
       const { createFlatTestTrack } = await import('../lib/flat-track');
       const rollOn = (profile: typeof roadHybrid.profile) => {
         const sim = new F12026CarSim(createFlatTestTrack(30_000, 3000), null, profile);
         sim.assistPreset = 'pro';
         sim.teleportToDistance(1000, 100 / 3.6);
-        for (let t = 0; t < 3; t += 1 / 120) sim.step(1 / 120, { throttle: 1 });
+        for (let t = 0; t < 3; t += 1 / 120) sim.step(1 / 120, { throttle: 0.5 });
         return sim.telemetry.speedKmh;
       };
       const [rollWith, rollWithout] = [rollOn(roadHybrid.profile), rollOn(noDrive)];
       check(
-        '... and its motor drives: no slower from 0 to 100 km/h, quicker from 100 than without it',
+        '... and its motor drives: no slower from 0 to 100 km/h, quicker from 100 at half throttle than without it',
         withMotor.ok && withMotor.t100 <= withoutMotor.t100 && rollWith > rollWithout + 3,
-        `0-100 ${withMotor.t100.toFixed(2)} s against ${withoutMotor.t100.toFixed(2)} s; 3 s from 100 km/h: ${rollWith.toFixed(0)} against ${rollWithout.toFixed(0)} km/h`,
+        `0-100 ${withMotor.t100.toFixed(2)} s against ${withoutMotor.t100.toFixed(2)} s; 3 s from 100 km/h at half throttle: ${rollWith.toFixed(0)} against ${rollWithout.toFixed(0)} km/h`,
       );
     }
     // Its modes: one for each controller number, named by the HEADER, starting in DEFAULT_CONTROLLER's; a mode named for

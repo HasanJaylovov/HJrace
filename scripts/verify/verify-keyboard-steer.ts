@@ -156,9 +156,10 @@ const CARS: CarCase[] = [
     peakDeg: ownPeak,
     minSettledSlip: 0.84,
     speeds: { held: [50, 70, 90, 110], trail: [80, 110], tap: 130, release: 100, flick: 110 },
-    // Its street tyres corner 5–9 % past the data's peak slip with a key held (their grip curve is flat past the
-    // peak) and it slides to ≈8.4° trail-braking from 110 km/h: bounds at those values, so no change goes past them
-    bounds: { turnInSlip: 1.12, settledSlip: 1.1, betaDeg: 9 },
+    // Its street tyres corner 5–11 % past the data's peak slip with a key held (their grip curve is flat past the
+    // peak) and, resting on its design ride heights, it slides to ≈9.6° trail-braking from 110 km/h: bounds at those
+    // values, so no change goes past them
+    bounds: { turnInSlip: 1.12, settledSlip: 1.1, betaDeg: 10.2 },
   },
 ];
 

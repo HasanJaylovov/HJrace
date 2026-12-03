@@ -86,7 +86,11 @@ export function suspensionSupportsHeave(type: SuspensionTypeEnum): boolean {
 export interface ChassisData {
   /** Car + driver, no fuel (kg) */
   totalMassKg: number;
-  /** Static front axle share of the weight */
+  /**
+   * Front share of the sprung mass's weight: the CG sits `wheelbase · (1 − f)` behind the front axle (a car.ini's
+   * CG_LOCATION). Each hub's own weight adds to its axle, so the front axle carries `(sprung · f + 2 · unsprungMassFront)
+   * / totalMassKg` of the car at rest
+   */
   frontWeightFraction: number;
   wheelbase: number;
   trackWidthFront: number;
