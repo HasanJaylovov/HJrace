@@ -634,6 +634,10 @@
   "launchCue.stalledLabel": "Screen-reader text when the engine has stalled. {control}: the clutch button or key, or the word for clutch.",
   "launchCue.clutch": "The clutch pedal, as the thing to hold (used inside 'hold ...' when no button is mapped). Lower case.",
   "launchCue.stalled": "Shown in capitals when the engine stalls. <control></control> is replaced by the clutch button glyph or its name. N = neutral gear, keep it as N.",
+  "launchCue.stalledNeutral": "Shown in capitals when the engine stalls. <control></control> is replaced by the clutch button glyph or its name, <neutral></neutral> by the way to select neutral gear on the player's device: a key, a button glyph, or a name such as 'both paddles'.",
+  "launchCue.stalledNeutralLabel": "Screen-reader text when the engine has stalled. {control}: the clutch button or key, or the word for clutch. {neutral}: the key, button or name that selects neutral gear.",
+  "launchCue.bothPaddles": "The way to select neutral on a steering wheel: pressing both gear-shift paddles together. Lower case; shown in capitals inside the stall message.",
+  "launchCue.bothGears": "The way to select neutral on a controller or keyboard with no Neutral button: Gear up and Gear down pressed together. Use the same names as the Gear up and Gear down controls.",
   "launchCue.jumpStart": "You moved before the lights went out. {seconds}: the time penalty in seconds.",
   "launchCue.manualStart": "Screen-reader text of the manual start checklist. The clutch part: held = the clutch is held in. The revs part: up = the engine revs are high enough to launch.",
   "launchCue.holdNamed": "Manual start step, in capitals. {control}: the name of the control mapped as clutch (e.g. a paddle), not translated.",
@@ -1105,5 +1109,8 @@
   "raceRules.aidsOwnAbs": "Same badge as raceRules.aidsOwnBoth, for a race car that has ABS but no traction control. {abs}: the level number.",
   "raceRules.aidsNone": "Same badge as raceRules.aidsOwnBoth, for a race car with neither traction control nor ABS (a classic car, an F1 car), on the Pro assists.",
   "racesCard.practise": "Button on the scheduled online race card once entered: goes out on track to practise on the race's circuit in the race's car while waiting; the race then moves the car to the grid by itself.",
-  "racesCard.practiseHint": "Hint on the scheduled online race card once entered, above the 'Practise until the start' button."
+  "racesCard.practiseHint": "Hint on the scheduled online race card once entered, above the 'Practise until the start' button.",
+  "stallPrompt.text": "Shown once, after the engine stalls for the second time in a session with the manual clutch. <b> marks the setting's name, as it reads in Settings.",
+  "stallPrompt.turnOn": "Button on the stall note: switches Auto clutch on in Settings.",
+  "stallPrompt.dismiss": "Button on the stall note: closes it for good."
 }

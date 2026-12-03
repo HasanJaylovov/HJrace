@@ -65,13 +65,19 @@ function main(): void {
     };
     const idleRpm = idle();
 
-    // Before: put down at rest in first, the manual clutch's car stalls with no pedal touched
+    // Before: put down at rest in first, the manual clutch's car with a pedal clutch stalls with no pedal touched. A
+    // paddle-shift car's anti-stall (`ClutchData.antiStall`) keeps its engine running
     {
       const sim = playerCar(id, false);
       sim.restInNeutral = false;
       sim.resetToStartGrid(false);
       drive(sim, 3, {});
-      check('(before: first gear, manual clutch, no pedal: stalled)', sim.telemetry.engineStalled === true, `gear ${sim.telemetry.gear}, ${Math.round(sim.telemetry.rpm)} rpm`);
+      const pedalClutch = id === 'liana';
+      check(
+        pedalClutch ? '(before: first gear, manual clutch, no pedal: stalled)' : 'first gear, manual clutch, no pedal: anti-stall keeps it running',
+        sim.telemetry.engineStalled === pedalClutch,
+        `gear ${sim.telemetry.gear}, ${Math.round(sim.telemetry.rpm)} rpm`,
+      );
     }
 
     // Session load and a restart at rest: Neutral, the engine running, the car still

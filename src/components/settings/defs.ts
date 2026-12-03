@@ -1,6 +1,8 @@
 import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
+import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
+import { presetChosen } from "@/lib/sim/player-aids";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
 import { F1_WHEEL_CARS } from "@/lib/render/simhub-dash/choices";
 import { HOSTED_CONTENT } from "@/lib/hosted-content";
@@ -116,6 +118,8 @@ export const assistLevel = choice("tiles", {
   off: (env) => env.rulesFixed,
   write: (env, id) => {
     const level = ASSIST_LEVELS.find((l) => l.id === id) ?? ASSIST_LEVELS[1];
+    // A new preset puts its own TC and ABS on the car, also the next time it is made
+    presetChosen(env.vehicleModel, env.settings.assistPreset, level.preset);
     env.update((s) => ({
       ...s,
       assistPreset: level.preset,
@@ -129,6 +133,8 @@ export const assistLevel = choice("tiles", {
   initial: () => levelOf(DEFAULT_PLAYER_SETTINGS.assistPreset),
 });
 
+const presetLens = top("assistPreset");
+
 export const tcAbs = choice("segmented", {
   id: "assistPreset",
   get label() { return rt("assistPreset.label"); },
@@ -138,7 +144,12 @@ export const tcAbs = choice("segmented", {
     { id: "assisted", label: rt("assistPreset.options.assisted") },
   ],
   off: (env) => env.rulesFixed,
-  ...top("assistPreset"),
+  ...presetLens,
+  // A new preset puts its own TC and ABS on the car, also the next time it is made
+  write: (env, id) => {
+    presetChosen(env.vehicleModel, env.settings.assistPreset, id as AssistPreset);
+    presetLens.write(env, id as AssistPreset);
+  },
 });
 
 export const racingLine = toggle({
@@ -725,19 +736,41 @@ const fx = (id: keyof PlayerSettings["wheel"], label: () => string, hint?: () =>
 
 export const ffbOn = toggle({ id: "ffbEnabled", get label() { return rt("ffbEnabled.label"); }, ...wheel("ffbEnabled") });
 
+/** The car's own strength and minimum force (set from the force meter), which it drives with instead of the global ones */
+const ownFfb = (env: SettingsEnv) => env.settings.wheel.ffbPerCar?.[env.vehicleModel];
+const carName = (env: SettingsEnv) => env.vehicleLabel?.(env.vehicleModel) ?? env.vehicleModel;
+
+/**
+ * A force feedback strength value: the car's own while it has one (the force meter's "Set for this car"), else the
+ * global one. The slider edits the one the car drives with, and its hint says which: a global slider that moved but did
+ * nothing in a car with its own was the bug. "Use global" (the per-car list) drops the car's own
+ */
+function ffbStrengthLens(field: "gain" | "minForce", global: "ffbGain" | "ffbMinForce") {
+  const lensGlobal = wheel(global);
+  return {
+    read: (env: SettingsEnv) => ownFfb(env)?.[field] ?? env.settings.wheel[global],
+    write: (env: SettingsEnv, value: number) => {
+      const vehicle = env.vehicleModel;
+      env.update((s) => {
+        const own = s.wheel.ffbPerCar?.[vehicle];
+        if (!own) return { ...s, wheel: { ...s.wheel, [global]: value } };
+        return { ...s, wheel: { ...s.wheel, ffbPerCar: { ...s.wheel.ffbPerCar, [vehicle]: { ...own, [field]: value } } } };
+      });
+    },
+    initial: lensGlobal.initial,
+  };
+}
+
 export const ffbStrength = slider({
   id: "ffbGain",
   get label() { return rt("ffbGain.label"); },
-  hint: (env) => {
-    const own = env.settings.wheel.ffbPerCar?.[env.vehicleModel];
-    return own ? rt("ffbGain.hintPerCar", { gain: pct(own.gain) }) : undefined;
-  },
+  hint: (env) => (ownFfb(env) ? rt("ffbGain.hintOwn", { car: carName(env), global: pct(env.settings.wheel.ffbGain) }) : undefined),
   min: 0,
   max: 2,
   step: 0.05,
   format: pct,
   mark: 1,
-  ...wheel("ffbGain"),
+  ...ffbStrengthLens("gain", "ffbGain"),
 });
 
 export const ffbEffects: RowDef[] = [
@@ -758,20 +791,22 @@ export const ffbFineTuning: RowDef[] = [
     max: 50,
     step: 5,
     format: (v) => (v === 0 ? t("settings.values.linear") : `${v > 0 ? "+" : ""}${v}`),
-    read: (env) => Math.round(50 * Math.log2(env.settings.wheel.ffbCurve)),
-    write: (env, v) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ffbCurve: 2 ** (v / 50) } })),
-    initial: () => Math.round(50 * Math.log2(DEFAULT_PLAYER_SETTINGS.wheel.ffbCurve)),
+    // + lifts light forces: the saved exponent is the same as before, only the number shown is the other way round
+    read: (env) => ffbCurveSliderValue(env.settings.wheel.ffbCurve),
+    write: (env, v) => env.update((s) => ({ ...s, wheel: { ...s.wheel, ffbCurve: ffbCurveFromSlider(v) } })),
+    initial: () => ffbCurveSliderValue(DEFAULT_PLAYER_SETTINGS.wheel.ffbCurve),
   }),
   slider({
     id: "ffbMinForce",
     get label() { return rt("ffbMinForce.label"); },
-    hint: (env) => (env.settings.wheel.ffbPerCar?.[env.vehicleModel] ? rt("ffbMinForce.hintPerCar") : rt("ffbMinForce.hint")),
+    hint: (env) =>
+      ownFfb(env) ? rt("ffbMinForce.hintOwn", { car: carName(env), global: pctOrOff(env.settings.wheel.ffbMinForce) }) : rt("ffbMinForce.hint"),
     advanced: true,
     min: 0,
     max: 0.2,
     step: 0.01,
     format: pctOrOff,
-    ...wheel("ffbMinForce"),
+    ...ffbStrengthLens("minForce", "ffbMinForce"),
   }),
   slider({
     id: "ffbFilterS",

@@ -47,11 +47,14 @@ export const TMFF2_REPORT_ID = 0x60;
 export const TMFF2_WRITE_SPACING_MS = 8;
 
 /**
- * Gain sent at setup: hid-tmff2's default `gain` module parameter, 40000 of 65535 (about 61 %), which
- * tmff2_wheel_init passes to t300rs_set_gain. What the base powers up with is not known, so release leaves it as set,
- * as hid-tmff2 does
+ * Gain sent at setup: full (65535, so t300rs_set_gain sends 0xff). hid-tmff2's own `gain` module parameter defaults to
+ * 40000 (about 61 %), but there it is a ceiling on the gain a program asks for (tmff2_scale_gain: FF_GAIN × gain /
+ * 65535), not a level of its own; here the page is the only program and the player's Strength slider is the scale, as
+ * on the wheels that take a PID device gain (set to its maximum, webhid-ffb.ts). At 40000 every Thrustmaster base over
+ * WebHID played 61 % of what its Strength asked. Unchecked on a wheel, as is all of this driver. What the base powers
+ * up with is not known, so release leaves it as set, as hid-tmff2 does
  */
-export const TMFF2_GAIN = 40000;
+export const TMFF2_GAIN = 0xffff;
 
 /**
  * Level of the constant force: signed 16-bit over half the Linux range (t300rs_calculate_constant_level halves the

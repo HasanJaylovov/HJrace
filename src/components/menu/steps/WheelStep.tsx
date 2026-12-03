@@ -1089,11 +1089,16 @@ function useHidRow(): RowDef {
   });
 }
 
-/** The cars with their own strength from the force meter (bug F01): shown beside Strength, each one clearable */
+/**
+ * The cars with their own strength from the force meter (bug F01): shown beside Strength, each one clearable. The car
+ * being driven comes first: Strength and Minimum force above edit its own values, and Use global puts it back on theirs
+ */
 function PerCarStrength() {
   const env = useSettingsEnv();
   const tx = useTranslations("setup.perCar");
-  const list = Object.entries(env.settings.wheel.ffbPerCar ?? {}).flatMap(([v, own]) => (own ? [[v, own] as const] : []));
+  const list = Object.entries(env.settings.wheel.ffbPerCar ?? {})
+    .flatMap(([v, own]) => (own ? [[v, own] as const] : []))
+    .sort(([a], [b]) => Number(b === env.vehicleModel) - Number(a === env.vehicleModel));
   const clear = (vehicle?: string) =>
     env.update((s) => {
       if (!vehicle) return { ...s, wheel: { ...s.wheel, ffbPerCar: {} } };
@@ -1110,17 +1115,20 @@ function PerCarStrength() {
   }
   return (
     <>
-      {list.map(([vehicle, own]) => (
-        <SettingRow
-          key={vehicle}
-          label={tx("carLabel", { car: env.vehicleLabel?.(vehicle) ?? vehicle })}
-          hint={tx(vehicle === env.vehicleModel ? "hintThisCar" : "hint", { strength: pct(own.gain), minForce: pct(own.minForce) })}
-        >
-          <Button size="sm" variant="secondary" onClick={() => clear(vehicle)}>
-            {tx("clear")}
-          </Button>
-        </SettingRow>
-      ))}
+      {list.map(([vehicle, own]) => {
+        const thisCar = vehicle === env.vehicleModel;
+        return (
+          <SettingRow
+            key={vehicle}
+            label={tx("carLabel", { car: env.vehicleLabel?.(vehicle) ?? vehicle })}
+            hint={tx(thisCar ? "hintEditing" : "hint", { strength: pct(own.gain), minForce: pct(own.minForce) })}
+          >
+            <Button size="sm" variant="secondary" onClick={() => clear(vehicle)}>
+              {tx(thisCar ? "useGlobal" : "clear")}
+            </Button>
+          </SettingRow>
+        );
+      })}
       {list.length > 1 ? (
         <SettingRow label={tx("clearAllLabel")}>
           <Button size="sm" variant="secondary" onClick={() => clear()}>

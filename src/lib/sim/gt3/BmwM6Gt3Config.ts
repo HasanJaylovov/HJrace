@@ -943,7 +943,7 @@ export const BMW_M6_GT3_CONFIG = {
   performanceModes: { PSH: mode('PSH'), RAC: mode('RAC'), BAL: mode('BAL'), LIC: mode('LIC'), CHR: mode('CHR') },
   gearbox: GEARBOX,
   // 1100 Nm clutch; the auto clutch bites at 2300 rpm and closes by 3200 [spec CLUTCH, AUTOCLUTCH]
-  clutch: { maxTorqueNm: 1100, biteRpm: 2300, lockRpm: 3200 },
+  clutch: { maxTorqueNm: 1100, biteRpm: 2300, lockRpm: 3200, antiStall: true },
   // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
   differential: {
     type: 'LSD_Ramp',

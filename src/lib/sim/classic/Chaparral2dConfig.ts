@@ -754,7 +754,7 @@ const DIFFERENTIAL = {
  * home only by 6700 [spec CLUTCH MAX_TORQUE 1200, AUTOCLUTCH MIN_RPM / MAX_RPM], so the engine runs up to ≈ 3300 rpm
  * against the wheels at full pedal before the drive locks up, as a torque converter's stall speed does
  */
-const CONVERTER = { maxTorqueNm: 1200, biteRpm: 1150, lockRpm: 6700 };
+const CONVERTER = { maxTorqueNm: 1200, biteRpm: 1150, lockRpm: 6700, antiStall: true };
 
 const SCREEN = { '66': 'Chaparral 2D', '67': 'Chaparral 2D 427' } as const;
 

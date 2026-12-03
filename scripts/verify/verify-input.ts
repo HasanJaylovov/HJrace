@@ -93,7 +93,18 @@ import {
   hasHatSwitch,
   padHatDirections,
   type PadLike,
+  WHEEL_TYPE_MIN_FORCE,
 } from '../../src/lib/input/device-input';
+import {
+  applyFfbKnee,
+  ffbCurveFromSlider,
+  ffbCurveSliderValue,
+  ffbKneeStart,
+  FFB_KNEE_FLOOR,
+  ffbStrengthFor,
+  unapplyFfbKnee,
+} from '../../src/lib/input/ffb-shaper';
+import { wheelTypePatch } from '../../src/lib/input/wheel-setup';
 import { KNOWN_DEVICES, MOZA_DEVICES, MOZA_DPAD_BUTTONS, MOZA_PADDLE_BUTTONS } from '../../src/lib/input/wheel-devices';
 import {
   DIRECTION_TEST_S,
@@ -124,6 +135,7 @@ import {
   defaultGraphicsSettings,
   FFB_POLARITY_V2_KEY,
   AUTO_QUALITY_ON_V2_KEY,
+  FFB_BELT_MIN_FORCE_V1_KEY,
   KEYBOARD_FEEL_FIELDS,
   KEYBOARD_PEDAL_HELP_FIELDS,
   loadPlayerSettings,
@@ -140,6 +152,7 @@ import {
   savePlayerSettings,
   SETTINGS_STORAGE_KEY,
   toggleLibraryFavorite,
+  type PlayerSettings,
 } from '../../src/lib/settings/player-settings';
 import { RENDER_SCALE_FLOOR } from '../../src/lib/render/adaptive-quality';
 import { isMousePedalMode, MouseButtons, mouseButtonUse, type MouseButtonUse } from '../../src/lib/input/mouse-buttons';
@@ -156,7 +169,7 @@ import {
   steeringAssistSettings,
 } from '../../src/lib/sim/steering-assist';
 import { resetAllSettings } from '../../src/components/settings/storage';
-import { tiltDeadZone, tiltSteer, touchLayout } from '../../src/components/settings/defs';
+import { ffbFineTuning, ffbStrength, tiltDeadZone, tiltSteer, touchLayout } from '../../src/components/settings/defs';
 import { fingerStillOn, resetTouchInput, sensorFrameAngle, tiltToSteer, touchInput } from '../../src/lib/input/touch-input';
 import { drivingInputOf } from '../../src/lib/sim/lap-types';
 import { flyingLapKeyLabel } from '../../src/lib/input/flying-lap-key';
@@ -1534,6 +1547,92 @@ check('FFB force curve: linear at 1, lifts or holds back light forces, leaves |f
   // Curve before minimum force: the minimum force still lifts the curved value
   near(shapeFfbForce(0.5, { ffbGain: 1, ffbMinForce: 0.1, ffbCurve: 2 }), 0.1 + 0.9 * 0.25);
 });
+check('FFB soft knee: none up to 100 % strength, then linear to the knee and eased into full force, never past it', () => {
+  // Up to 100 % nothing changes, to the bit
+  for (const g of [0.5, 1]) {
+    assert.equal(ffbKneeStart(g), 1);
+    for (const f of [-1, -0.4, 0, 0.3, 0.99, 1]) assert.equal(applyFfbKnee(f, g), f);
+    // As shaped before the knee: the curve, then the minimum force
+    for (const t of [-1, -0.37, 0.05, 0.61, 1]) {
+      const f = applyFfbCurve(t * g, 0.7);
+      const u = Math.min(1, Math.abs(f) / 0.02);
+      const before = Math.sign(f) * (0.05 * u * u * (3 - 2 * u) + 0.95 * Math.abs(f));
+      assert.equal(shapeFfbForce(t, { ffbGain: g, ffbMinForce: 0.05, ffbCurve: 0.7 }), before);
+    }
+  }
+  near(ffbKneeStart(1.25), 0.85);
+  near(ffbKneeStart(1.5), FFB_KNEE_FLOOR);
+  near(ffbKneeStart(2), FFB_KNEE_FLOOR);
+  for (const g of [1.05, 1.5, 2]) {
+    const k = ffbKneeStart(g);
+    // Below the knee as it was; above it under 1 and still rising, so a bigger load pulls harder (no flat wall)
+    near(applyFfbKnee(k * 0.9, g), k * 0.9);
+    let prev = 0;
+    for (let t = 0.001; t <= 1; t += 0.001) {
+      const f = shapeFfbForce(t, { ffbGain: g, ffbMinForce: 0 });
+      assert.ok(f < 1, `under full force at ${t}, ${g}`);
+      assert.ok(f > prev, `still rising at ${t}, ${g}`);
+      prev = f;
+      near(unapplyFfbKnee(f, g), t * g, 1e-6);
+      near(-shapeFfbForce(-t, { ffbGain: g, ffbMinForce: 0 }), f, 1e-12);
+    }
+  }
+  // 200 %: a GT3 at 0.61 of full at 1 g was a wall from ~0.5 g; now 1 g and 0.5 g differ
+  assert.ok(shapeFfbForce(0.61, { ffbGain: 2, ffbMinForce: 0 }) - shapeFfbForce(0.3, { ffbGain: 2, ffbMinForce: 0 }) > 0.05);
+});
+check('FFB force curve slider: + lifts light forces, the saved exponent keeps its feel and only its number flips', () => {
+  assert.equal(ffbCurveSliderValue(1), 0);
+  assert.equal(Object.is(ffbCurveSliderValue(1), -0), false, 'no minus zero');
+  // A save at the old "+50" (exponent 2: light forces lighter) now reads −50
+  assert.equal(ffbCurveSliderValue(2), -50);
+  assert.equal(ffbCurveSliderValue(0.5), 50);
+  near(ffbCurveFromSlider(50), 0.5);
+  near(ffbCurveFromSlider(-50), 2);
+  for (let v = -50; v <= 50; v += 5) assert.equal(ffbCurveSliderValue(ffbCurveFromSlider(v)), v);
+  // + lifts a light force
+  assert.ok(applyFfbCurve(0.1, ffbCurveFromSlider(30)) > 0.1);
+  assert.ok(applyFfbCurve(0.1, ffbCurveFromSlider(-30)) < 0.1);
+  const curve = ffbFineTuning.find((r) => r.id === 'ffbCurve')!;
+  let settings = { ...DEFAULT_PLAYER_SETTINGS, wheel: { ...DEFAULT_PLAYER_SETTINGS.wheel, ffbCurve: 2 } };
+  const env = { settings, vehicleModel: 'amg-gt3', update: (fn: (s: typeof settings) => typeof settings) => void (settings = fn(settings)) } as unknown as SettingsEnv;
+  assert.equal(curve.read(env), -50);
+  curve.write(env, 25 as never);
+  near(settings.wheel.ffbCurve, 2 ** -0.5);
+});
+check('a car with its own strength: Strength and Minimum force edit its own values, the global ones stay; without one they edit the global', () => {
+  let settings: PlayerSettings = { ...DEFAULT_PLAYER_SETTINGS, wheel: { ...DEFAULT_PLAYER_SETTINGS.wheel, ffbGain: 0.8, ffbMinForce: 0.03, ffbPerCar: { 'bmw-m1-procar': { gain: 1.4, minForce: 0.06 } } } };
+  const env = (vehicleModel: string) =>
+    ({ get settings() { return settings; }, vehicleModel, update: (fn: (s: typeof settings) => typeof settings) => void (settings = fn(settings)) }) as unknown as SettingsEnv;
+  const minForce = ffbFineTuning.find((r) => r.id === 'ffbMinForce')!;
+  const m1 = env('bmw-m1-procar');
+  assert.equal(ffbStrength.read(m1), 1.4);
+  assert.equal(minForce.read(m1), 0.06);
+  ffbStrength.write(m1, 1.6);
+  minForce.write(m1, 0.08 as never);
+  assert.deepEqual(settings.wheel.ffbPerCar['bmw-m1-procar'], { gain: 1.6, minForce: 0.08 });
+  assert.equal(settings.wheel.ffbGain, 0.8, 'the global strength stays');
+  assert.equal(settings.wheel.ffbMinForce, 0.03);
+  assert.ok(String(typeof ffbStrength.hint === 'function' ? ffbStrength.hint(m1) : '').includes('80%'), 'the hint names the global one');
+  assert.deepEqual(ffbStrengthFor(settings.wheel, 'bmw-m1-procar'), { ffbGain: 1.6, ffbMinForce: 0.08 }, 'what the car drives with');
+  const gt3 = env('amg-gt3');
+  assert.equal(ffbStrength.read(gt3), 0.8);
+  ffbStrength.write(gt3, 1.1);
+  assert.equal(settings.wheel.ffbGain, 1.1);
+  assert.equal(settings.wheel.ffbPerCar['amg-gt3'], undefined, 'no car of its own is made');
+  assert.equal(ffbStrength.hint === undefined || typeof ffbStrength.hint !== 'function' ? undefined : ffbStrength.hint(gt3), undefined);
+});
+check('a belt or gear wheel starts with 5 % minimum force; one the player set stays across a type change', () => {
+  assert.equal(WHEEL_TYPE_MIN_FORCE.belt_gear, 0.05);
+  assert.equal(WHEEL_TYPE_MIN_FORCE.direct_drive, 0);
+  assert.equal(wheelTypePatch(DEFAULT_WHEEL_SETTINGS, 'belt_gear').ffbMinForce, 0.05);
+  assert.equal(wheelTypePatch({ ...DEFAULT_WHEEL_SETTINGS, type: 'belt_gear', ffbMinForce: 0.05 }, 'direct_drive').ffbMinForce, 0);
+  assert.equal(wheelTypePatch({ ...DEFAULT_WHEEL_SETTINGS, ffbMinForce: 0.12 }, 'belt_gear').ffbMinForce, 0.12);
+  const g29: PadLike = { id: 'Logitech G29 Driving Force Racing Wheel', index: 0, mapping: '', axes: [0, 0, 0], buttons: [] };
+  assert.equal(autoConfigureWheel([g29], DEFAULT_WHEEL_SETTINGS)?.ffbMinForce, 0.05, 'a G29 set up by its id');
+  assert.equal(autoConfigureWheel([g29], { ...DEFAULT_WHEEL_SETTINGS, ffbMinForce: 0.1 })?.ffbMinForce, 0.1);
+  const dd: PadLike = { id: 'Simucube 2 Pro', index: 0, mapping: '', axes: [0], buttons: [] };
+  assert.equal(autoConfigureWheel([dd], DEFAULT_WHEEL_SETTINGS)?.ffbMinForce, 0, 'a direct drive base');
+});
 check('rev LEDs: off below the range, one more per fifth, all five flashing from the shift point', () => {
   const r: [number, number] = [6200, 7500];
   assert.equal(revLedMask(6000, r, 0), 0);
@@ -1876,6 +1975,36 @@ check('automatic quality on by default (30 Nov 2026): a desktop save from before
     assert.equal(loadPlayerSettings().graphics.autoQuality, false, 'a touch save with it off (its default was on): kept');
   } finally {
     delete g.window;
+    if (prevStorage === undefined) delete g.localStorage;
+    else g.localStorage = prevStorage;
+  }
+});
+check('belt or gear wheel minimum force (4 Dec 2026): a save still at 0 % moves to 5 % once, a later 0 is kept, direct drive is left alone', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as unknown as { localStorage?: Storage };
+  const prevStorage = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    key: () => null,
+    length: 0,
+  };
+  try {
+    const belt = { ...DEFAULT_PLAYER_SETTINGS, wheel: { ...DEFAULT_PLAYER_SETTINGS.wheel, type: 'belt_gear' as const, ffbMinForce: 0, ffbGain: 0.9 } };
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify(belt));
+    const migrated = loadPlayerSettings();
+    assert.equal(migrated.wheel.ffbMinForce, 0.05);
+    assert.equal(migrated.wheel.ffbGain, 0.9, 'the rest of the wheel kept');
+    assert.equal(JSON.parse(store.get(SETTINGS_STORAGE_KEY)!).wheel.ffbMinForce, 0.05, 'the move is stored');
+    assert.equal(store.get(FFB_BELT_MIN_FORCE_V1_KEY), '1');
+    savePlayerSettings({ ...migrated, wheel: { ...migrated.wheel, ffbMinForce: 0 } });
+    assert.equal(loadPlayerSettings().wheel.ffbMinForce, 0, 'set to 0 after the move: kept');
+    store.clear();
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify(DEFAULT_PLAYER_SETTINGS));
+    assert.equal(loadPlayerSettings().wheel.ffbMinForce, 0, 'a direct drive save: left alone');
+  } finally {
     if (prevStorage === undefined) delete g.localStorage;
     else g.localStorage = prevStorage;
   }

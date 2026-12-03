@@ -526,6 +526,8 @@ export interface CarTelemetry {
   iceOff?: boolean;
   /** The player's currently bound clutch control, if any (shown on the stall recovery cue) */
   clutchControl?: StartClutchControl;
+  /** While stalled: the player's way to neutral on their device (a key, a button, or both paddles), for the same cue */
+  neutralControl?: StartClutchControl;
   steering: number; // -1..1 (positive = right)
   /**
    * The player's own steering this frame, −1..1 (+ = right): the keys' direction, the shaped stick, or the wheel, mouse

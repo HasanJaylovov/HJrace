@@ -4635,6 +4635,15 @@ export class VehiclePhysics {
       if (manualClutch) {
         // Full manual clutch: pedal maps through free play and a progressive bite zone directly to torque capacity
         engage = clutchPedalEngagement(inp.clutch ?? 0);
+        // Anti-stall (`ClutchData.antiStall`): with the wheels turning slower than the engine idles, the clutch lets go
+        // off the throttle (a car stopping in gear, a lock-up), and on it as the engine falls toward its stall speed (a
+        // launch on too few revs bogs, slipping, instead of stalling). Above that the pedal alone decides the launch
+        if (cl.antiStall && wheelSideForwardRpm < eng.idleRpm) {
+          const pedal = clamp(inp.throttle / 0.05, 0, 1);
+          const turning = smoothstep(wheelSideForwardRpm, 0.7 * eng.idleRpm, eng.idleRpm);
+          const revs = smoothstep(rpm, stallRpm, 0.5 * (stallRpm + eng.idleRpm));
+          engage *= Math.max(turning, Math.min(pedal, revs));
+        }
       } else {
         // Launch: in first gear the pedal moves the bite window up to end at the car's launch rpm, so the engine revs to
         // where it has torque and the clutch slips there until the wheels have met it, instead of closing on an engine

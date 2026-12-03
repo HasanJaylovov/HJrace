@@ -970,6 +970,10 @@
     "stalledLabel": "Engine stalled: hold {control} or shift to neutral to restart",
     "clutch": "clutch",
     "stalled": "Stalled · hold <control></control> or N",
+    "stalledNeutral": "Stalled · hold <control></control> or <neutral></neutral>",
+    "stalledNeutralLabel": "Engine stalled: hold {control} or select neutral with {neutral} to restart",
+    "bothPaddles": "both paddles",
+    "bothGears": "Gear up + Gear down",
     "jumpStart": "Jump start · +{seconds} s",
     "manualStart": "Manual start: {clutch, select, held {clutch held} other {hold the clutch}}, {revs, select, up {revs up} other {bring the revs up}}",
     "holdNamed": "Hold the {control}",
@@ -1649,6 +1653,11 @@
   "seatPrompt": {
     "text": "Seat too high, too far, or the view too wide? Hold <b>{key}</b> to move the seat and set the field of view.",
     "adjust": "Adjust seat",
+    "dismiss": "Not now"
+  },
+  "stallPrompt": {
+    "text": "Stalling? <b>Auto clutch</b> works the clutch for you, so the engine never stalls.",
+    "turnOn": "Turn on Auto clutch",
     "dismiss": "Not now"
   }
 }

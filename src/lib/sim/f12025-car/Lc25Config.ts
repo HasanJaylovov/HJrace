@@ -1147,6 +1147,7 @@ export const LC25_CAR_CONFIG: CarPhysicsConfig = {
     lockRpm: 5500,
     // Holds auto-clutch slip near ~6,500 rpm where shorter 1st-gear torque hooks rear slicks cleanly (~2.7 s 0–100 TC off)
     launchRpm: 6500,
+    antiStall: true,
   },
   // 2025 3-phase active electronic differential: Entry (3/12 on brakes), Mid (5/12 at apex), Exit / HiSpd (5/12 on
   // power or >245 km/h), blended smoothly by pedals and steering angle [est]

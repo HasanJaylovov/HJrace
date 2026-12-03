@@ -851,7 +851,7 @@ export const AMG_GT3_CONFIG = {
   gearbox: GEARBOX,
   gearSets: [SPRINT_GEARS, LOW_DRAG_GEARS],
   // Auto-clutch 2300–3200 rpm [spec]
-  clutch: { maxTorqueNm: 820, biteRpm: 2300, lockRpm: 3200 },
+  clutch: { maxTorqueNm: 820, biteRpm: 2300, lockRpm: 3200, antiStall: true },
   // Locking torque = preload + POWER / COAST × input torque [spec]: 0.30 power and 0.58 coast lock with the dials where
   // the car has them, 60 Nm of preload. A freer coast than the sprint car's 0.67 helps unblanketed tyres turn in; the
   // preload keeps the rear calm on lift-off and trail braking [ref, bop]

@@ -124,7 +124,7 @@
     },
     "autoClutch": {
       "label": "Auto clutch",
-      "hint": "Prevents stalling; disable for manual clutch launches",
+      "hint": "Works the clutch for you, so the engine never stalls · Off: manual clutch. A car with an H-pattern gearbox stalls whenever you stop in gear without it",
       "off": {
         "gearbox": "Requires manual gearbox",
         "wheel": "Bind clutch under Controls > Wheel",
@@ -328,7 +328,8 @@
     },
     "ffbGain": {
       "label": "Strength",
-      "hintPerCar": "Overridden by per-car gain ({gain}) below"
+      "hintPerCar": "Overridden by per-car gain ({gain}) below",
+      "hintOwn": "Editing the {car}'s own strength, set from the force meter. The global one is {global}"
     },
     "ffbDamping": {
       "label": "Damping"
@@ -349,12 +350,13 @@
     },
     "ffbCurve": {
       "label": "Force curve",
-      "hint": "Negative lifts low forces · positive reserves peak headroom"
+      "hint": "+ gives light forces more weight, so the wheel feels heavier around the centre · − keeps them light and saves the wheel's range for big loads"
     },
     "ffbMinForce": {
       "label": "Minimum force",
       "hint": "Eliminates centre deadzone",
-      "hintPerCar": "Overridden by per-car minimum force"
+      "hintPerCar": "Overridden by per-car minimum force",
+      "hintOwn": "Editing the {car}'s own minimum force. The global one is {global}"
     },
     "ffbFilterS": {
       "label": "Smoothing"

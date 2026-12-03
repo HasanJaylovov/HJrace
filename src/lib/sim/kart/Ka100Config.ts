@@ -625,7 +625,7 @@ export const KA100_KART_CONFIG = {
   performanceModes: { PSH: mode('PSH'), RAC: mode('RAC'), BAL: mode('BAL'), LIC: mode('LIC'), CHR: mode('CHR') },
   gearbox: GEARBOX,
   // A centrifugal clutch: it bites at 4300 rpm and is home by 4700 [spec CLUTCH MAX_TORQUE, AUTOCLUTCH MIN_RPM, MAX_RPM]
-  clutch: { maxTorqueNm: 14, biteRpm: 4300, lockRpm: 4700 },
+  clutch: { maxTorqueNm: 14, biteRpm: 4300, lockRpm: 4700, antiStall: true },
   // A solid axle [spec DIFFERENTIAL POWER 1, COAST 1]: the preload holds the two rears together under any torque the
   // tyres can make [derived]
   differential: {

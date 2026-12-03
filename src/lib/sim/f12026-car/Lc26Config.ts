@@ -652,6 +652,7 @@ export function buildLc26Config(overrides: Lc26Overrides = {}) {
       // control, and without it the whole pedal spins the rear wheels past their grip while the car still runs
       // straight (from 7250 rpm up it turns round)
       launchRpm: 7000,
+      antiStall: true,
     },
     // Locking torque = preload + POWER / COAST × input torque [data]
     differential: {

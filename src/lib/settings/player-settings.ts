@@ -4,6 +4,7 @@
  */
 import { DEFAULT_SCREEN_SETTINGS, parseScreenSettings, type ScreenSettings } from "@/lib/display/screen-layout";
 import { DEFAULT_RACE_SETUP, parseRaceSetup, type RaceSetup } from "@/lib/sim/race-setup";
+import { TC_SCALE } from "@/lib/sim/tc-levels";
 import {
   DEFAULT_LIVE_TUNER_PRESETS,
   sanitizeLiveTunerPresets,
@@ -38,6 +39,7 @@ import {
   MAX_PAD_BUTTONS,
   PAD_SENSITIVITY,
   STEER_LOCK_MIN_DEG,
+  WHEEL_TYPE_MIN_FORCE,
   type AxisBinding,
   type ButtonBinding,
   type HatDirection,
@@ -783,6 +785,12 @@ export const SPOTTER_DEFAULT_OFF_V2_KEY = "bugesera.spotter_default_off_v2";
  * same there: both move. Touch saves are left alone (on was their default, so off was the player's own)
  */
 export const AUTO_QUALITY_ON_V2_KEY = "bugesera.auto_quality_on_v2";
+/**
+ * Set once a belt or gear wheel's minimum force started at 5 % (4 Dec 2026, `WHEEL_TYPE_MIN_FORCE`): an older save with
+ * such a wheel still at the old 0 % default is moved to it once. The old default and a player's own 0 look the same
+ * there: both move
+ */
+export const FFB_BELT_MIN_FORCE_V1_KEY = "bugesera.ffb_belt_min_v1";
 
 /** Driver's-eye vertical FOV range (a calculated single-screen FOV is often near 30°) */
 export const COCKPIT_FOV_MIN_DEG = 25;
@@ -830,7 +838,8 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   audio: DEFAULT_AUDIO_SETTINGS,
   ui: DEFAULT_INTERFACE_SETTINGS,
   screens: DEFAULT_SCREEN_SETTINGS,
-  tunerPresets: DEFAULT_LIVE_TUNER_PRESETS.map((p) => ({ ...p, patch: { ...p.patch } })),
+  // On the TC scale, as a loaded preset is stamped (`sanitizeLiveTunerPresets`): the defaults read back as they are
+  tunerPresets: DEFAULT_LIVE_TUNER_PRESETS.map((p) => ({ ...p, patch: { ...p.patch }, tcScale: TC_SCALE })),
 };
 
 /**
@@ -1340,6 +1349,7 @@ export function loadPlayerSettings(): PlayerSettings {
     const polarityV2 = localStorage.getItem(FFB_POLARITY_V2_KEY) === "1";
     const spotterOffV2 = localStorage.getItem(SPOTTER_DEFAULT_OFF_V2_KEY) === "1";
     const autoQualityV2 = localStorage.getItem(AUTO_QUALITY_ON_V2_KEY) === "1";
+    const beltMinV1 = localStorage.getItem(FFB_BELT_MIN_FORCE_V1_KEY) === "1";
     if (raw) {
       const json: unknown = JSON.parse(raw);
       rawProfile = isObj(json) ? json.profile : undefined;
@@ -1366,6 +1376,14 @@ export function loadPlayerSettings(): PlayerSettings {
           migrated = true;
         }
       }
+      const beltMin = WHEEL_TYPE_MIN_FORCE.belt_gear;
+      if (!beltMinV1 && settings.wheel.type === "belt_gear" && settings.wheel.ffbMinForce === 0) {
+        settings = { ...settings, wheel: { ...settings.wheel, ffbMinForce: beltMin } };
+        if (isObj(json) && isObj(json.wheel)) {
+          json.wheel.ffbMinForce = beltMin;
+          migrated = true;
+        }
+      }
       // The reset is stored before the flag that says it was done (just the migrated field(s), the rest of the save as
       // it was): a load that no save follows must not stamp the flag over a save that still says true
       if (migrated) {
@@ -1376,6 +1394,7 @@ export function loadPlayerSettings(): PlayerSettings {
     if (!polarityV2) localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     if (!spotterOffV2) localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
     if (!autoQualityV2) localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
+    if (!beltMinV1) localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
   } catch {
     // Storage unavailable or corrupt JSON: defaults
   }
@@ -1415,6 +1434,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
     localStorage.setItem(FFB_POLARITY_V2_KEY, "1");
     localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
     localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
+    localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
   } catch {
     // Storage unavailable: the settings last for this session only
   }

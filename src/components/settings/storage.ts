@@ -30,6 +30,7 @@ export const STORAGE_KEYS: readonly { key: string; holds: string }[] = [
   { key: "bugesera.driverKey", holds: "the driver key that signs online laps" },
   { key: "lc.garage.chassis.<car>", holds: "car setup per car" },
   { key: "lc.garage.presets.<car>", holds: "saved setups per car" },
+  { key: "lc.garage.aids.<car>", holds: "TC and ABS levels per car and assist preset" },
   { key: "lc.mfd", holds: "the MFD tab and sheet last open" },
   { key: "lc.mfdPitPlans", holds: "the MFD's pit stop plans" },
   { key: "lc.seatHintCars", holds: "cars whose seat hint has shown" },

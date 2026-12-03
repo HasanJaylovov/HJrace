@@ -243,6 +243,19 @@ export const WHEEL_TYPE_DEFAULTS: Record<WheelType, Pick<WheelSettings, "steerDe
   belt_gear: { steerDeadzone: 0.01, steerSmoothingS: 0.025, rotationDeg: 900 },
 };
 
+/**
+ * The minimum force a wheel type starts on. A belt or gear base's own friction eats the smallest torques, so the rim
+ * goes dead around the centre: it starts at 5 %. A direct drive base plays them as they are. A minimum force the
+ * player set (anything but the current type's own) stays when the type changes (`wheelTypeMinForce`)
+ */
+export const WHEEL_TYPE_MIN_FORCE: Record<WheelType, number> = { direct_drive: 0, belt_gear: 0.05 };
+
+/** The minimum force for a wheel set to `type`: the type's own, unless the player set one of their own */
+export function wheelTypeMinForce(current: Pick<WheelSettings, "type" | "ffbMinForce">, type: WheelType): number {
+  const own = Math.abs(current.ffbMinForce - WHEEL_TYPE_MIN_FORCE[current.type]) > 1e-9;
+  return own ? current.ffbMinForce : WHEEL_TYPE_MIN_FORCE[type];
+}
+
 export const emptyWheelButtons = (): Record<PadAction, ButtonBinding | null> =>
   Object.fromEntries(PAD_ACTIONS.map((a) => [a.id, null])) as Record<PadAction, ButtonBinding | null>;
 
@@ -978,6 +991,8 @@ export function autoConfigureWheel(pads: readonly PadLike[], current: WheelSetti
     type,
     ...WHEEL_TYPE_DEFAULTS[type],
     ...(ownRotation ? { rotationDeg: current.rotationDeg } : {}),
+    // A belt or gear base known by its id starts with a little minimum force, unless the player set their own
+    ffbMinForce: wheelTypeMinForce(current, type),
     ffbEnabled: true,
     hidFfb: !bridgeOnlyLogitech && !bridgeOnlyThrustmaster,
     steer: { padId: wheelPad.id, axis: 0, center: Math.abs(rest) < 0.25 ? rest : 0, invert: false },

@@ -41,13 +41,29 @@ const finiteOr0 = (v: number) => (Number.isFinite(v) ? v : 0);
  * Force curve on |force| 0..1 (`ffbCurve`, the exponent g): 1 is linear. Above 1, a^g keeps light forces lighter and
  * saves the wheel's range for the big loads. Below 1, 1 - (1 - a)^(1/g) lifts light forces with a finite slope at the
  * centre (1/g), so the rim does not notch across zero as a^g would. Both end at 1 at full scale, and |force| past 1 is
- * left as it is, so clipping reads the same as on a linear curve.
+ * left as it is, so clipping reads the same as on a linear curve. The Settings slider shows −50·log2(g)
+ * (`ffbCurveSliderValue`): + lifts light forces, − holds them back.
  */
 export function applyFfbCurve(force: number, curve: number | undefined): number {
   const g = curve !== undefined && Number.isFinite(curve) && curve > 0 ? curve : 1;
   const a = Math.abs(force);
   if (g === 1 || a === 0 || a >= 1) return force;
   return Math.sign(force) * (g > 1 ? a ** g : 1 - (1 - a) ** (1 / g));
+}
+
+/**
+ * The force curve's exponent as the Settings slider shows it, −50…+50 with 0 linear: + lifts light forces (an exponent
+ * below 1), − holds them back. The slider once showed the other sign, and a player at "+50" wanting more weight got
+ * lighter light forces; the saved exponent is unchanged, so a saved curve keeps its feel and only its number flips
+ */
+export function ffbCurveSliderValue(curve: number): number {
+  const v = Math.round(-50 * Math.log2(curve));
+  return Number.isFinite(v) ? v + 0 : 0;
+}
+
+/** The exponent for a slider value (`ffbCurveSliderValue`'s inverse) */
+export function ffbCurveFromSlider(value: number): number {
+  return 2 ** (-value / 50);
 }
 
 /** The inverse of {@link applyFfbCurve}: a curved |force| back to the linear one (for the gain suggestion) */
@@ -59,7 +75,46 @@ export function unapplyFfbCurve(force: number, curve: number | undefined): numbe
 }
 
 /**
- * Steering torque → rim force (+ = right): gain, then the force curve, then minimum force.
+ * Where the soft knee starts at a strength of 150 % and over (`ffbKneeStart`): the share of full force a load keeps as
+ * it is before it is eased into the wheel's full torque
+ */
+export const FFB_KNEE_FLOOR = 0.7;
+
+/**
+ * The soft knee's start for a strength (`ffbGain`). Up to 100 % the steering torque (±1 at most) never passes the
+ * wheel's full force, so there is no knee (1). Above it the force passes 1 before the biggest loads, and a hard clip
+ * there made every load past it the same flat wall (a GT3 at 200 % from about 0.5 g): the knee starts lower as the
+ * strength rises, down to `FFB_KNEE_FLOOR` by 150 %, so a bigger load still pulls harder
+ */
+export function ffbKneeStart(gain: number): number {
+  if (!(gain > 1)) return 1;
+  return 1 - (1 - FFB_KNEE_FLOOR) * Math.min(1, (gain - 1) / 0.5);
+}
+
+/**
+ * The soft knee on a force (+ = right): linear up to `ffbKneeStart(gain)`, then eased towards full force (tanh), never
+ * past it. Up to 100 % strength the force is returned as it is
+ */
+export function applyFfbKnee(force: number, gain: number): number {
+  const k = ffbKneeStart(gain);
+  const a = Math.abs(force);
+  if (k >= 1 || a <= k) return force;
+  const w = 1 - k;
+  return Math.sign(force) * (k + w * Math.tanh((a - k) / w));
+}
+
+/** The inverse of {@link applyFfbKnee}: a kneed force back to the one before it (for the meter and its gain suggestion) */
+export function unapplyFfbKnee(force: number, gain: number): number {
+  const k = ffbKneeStart(gain);
+  const a = Math.abs(force);
+  if (k >= 1 || a <= k) return force;
+  const w = 1 - k;
+  return Math.sign(force) * (k + w * Math.atanh(Math.min((a - k) / w, 0.999999)));
+}
+
+/**
+ * Steering torque → rim force (+ = right): gain, then the force curve, then minimum force, then the soft knee above
+ * 100 % strength (`applyFfbKnee`).
  * When `speedKmh` is provided (live driving), minimum force is gated off at standstill (≤ 1 km/h) and ramps in up to
  * 6 km/h (`clamp((speedKmh - 1) * 0.2, 0, 1)`) so a parked direct-drive wheel never jumps or oscillates at rest.
  */
@@ -73,9 +128,9 @@ export function shapeFfbForce(
   const speedGate =
     speedKmh !== undefined && Number.isFinite(speedKmh) ? Math.max(0, Math.min(1, (speedKmh - 1.0) * 0.2)) : 1;
   const minForce = wheel.ffbMinForce * speedGate;
-  if (minForce <= 0 || a === 0) return f;
+  if (minForce <= 0 || a === 0) return applyFfbKnee(f, wheel.ffbGain);
   const u = Math.min(1, a / MIN_FORCE_EASE);
-  return Math.sign(f) * (minForce * u * u * (3 - 2 * u) + (1 - minForce) * a);
+  return applyFfbKnee(Math.sign(f) * (minForce * u * u * (3 - 2 * u) + (1 - minForce) * a), wheel.ffbGain);
 }
 
 /** Soft-lock spring (+ = right) once the rim turns past `lockDeg`, the car's steering lock (> 0): a real rack's end stop */

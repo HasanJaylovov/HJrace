@@ -19,6 +19,7 @@ import { alignGhostToTrack } from "@/lib/sim/ghost-align";
 import { carPhysics, carTakesPhysicsSwitch, subscribeF1ModPhysics } from "@/lib/cars/f1-mod-physics";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, saveChassisSetup } from "@/lib/sim/car-setup";
 import { TrackEnvironment } from "@/lib/sim/track-environment";
+import { presetChosen } from "@/lib/sim/player-aids";
 import { installErrorLog } from "@/lib/diagnostics/error-log";
 import { collectReportFacts } from "@/lib/diagnostics/report-facts";
 import type { ReportFacts } from "@/lib/diagnostics/report-details";
@@ -167,6 +168,7 @@ import { dashViewFovDeg } from "@/lib/render/onboard-views";
 import { SeatPanel } from "@/components/hud/SeatPanel";
 import { TripleScreenPrompt } from "@/components/hud/TripleScreenPrompt";
 import { markSeatPromptSeen, SeatPrompt, seatKeyLabel } from "@/components/hud/SeatPrompt";
+import { StallPrompt } from "@/components/hud/StallPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
@@ -849,7 +851,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   // The preferences only change the settings: the session applies them to the car and the scene
   const handleAssistPresetChange = useCallback((preset: AssistPreset) => {
-    if (!trialLockRef.current) setPreference("assistPreset", preset);
+    if (trialLockRef.current) return;
+    // A new preset puts its own TC and ABS on the car, also the next time it is made (player-aids.ts)
+    presetChosen(vehicleModelRef.current, settingsRef.current.assistPreset, preset);
+    setPreference("assistPreset", preset);
   }, [setPreference]);
 
   const handleToggleGamepadAssist = useCallback(() => {
@@ -3917,6 +3922,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         wanted={phase === "driving" && raceKind === "practice" && !paused && !settingsOpen && !seatPanel && !seatHintOn && vrState !== "on" && isNudgeView(activeCameraMode)}
         holdLabel={seatKeyLabel(settings)}
         onAdjust={() => session?.openSeatPanel()}
+      />
+      {/* The second stall of a drive on the manual clutch: Auto clutch would have stopped it. Shown once */}
+      <StallPrompt
+        source={telemetrySource}
+        driving={phase === "driving"}
+        wanted={phase === "driving" && !settings.autoClutch && !paused && !settingsOpen && vrState !== "on"}
+        onTurnOn={() => setPreference("autoClutch", true)}
       />
       <TripleScreenPrompt
         wanted={phase === "title" && !settingsOpen && settings.screens.mode === "single" && vrState !== "on"}
