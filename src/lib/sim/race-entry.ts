@@ -20,7 +20,8 @@ import { challengeAt, challengeById } from "@/lib/net/weekly-challenge";
 import type { SimRealism, SimRealismFlags } from "./sim-realism";
 import type { TimeTrialRules } from "./time-trial";
 import { timeTrialConditions } from "./time-trial-lock";
-import type { SessionConditions } from "./weather";
+import type { SessionConditions, TimeOfDayId } from "./weather";
+import { SCHEDULED_RACE_TIME_OF_DAY } from "./session-rules";
 
 /** The rules a race holds every car to: its assist level and realism; `ownSetup`: each car runs its own garage setup */
 export interface RaceRulesSummary {
@@ -30,19 +31,22 @@ export interface RaceRulesSummary {
   ownSetup: boolean;
   /** A dry track */
   dry: boolean;
+  /** The time of day every car races at, the clock stood still (a scheduled race's midday, 14:00: D5); absent: each player's own */
+  timeOfDay?: TimeOfDayId;
 }
 
 /**
  * The rules a scheduled race runs: its week's assists and realism (the week its server named, else this one), each car
- * on its own setup unless the server said the race runs the car's own (`fixedSetup`), a dry track. The same week the
- * game applies at the grid (LibreCorsaSimulator's `applyWeekRules`)
+ * on its own setup unless the server said the race runs the car's own (`fixedSetup`), a dry track at midday (14:00) for
+ * everyone (owner decision D5, 4 Dec 2026). The same week the game applies at the grid (LibreCorsaSimulator's
+ * `applyScheduledRaceRules`, session-rules.ts `scheduledRaceOverlay`)
  */
 export function scheduledRaceRules(
   race: Pick<ScheduledRaceInfo, "week" | "fixedSetup"> | null | undefined,
   nowMs: number = Date.now()
 ): RaceRulesSummary {
   const rules = (race?.week ? challengeById(race.week) : null) ?? challengeAt(nowMs);
-  return { assists: rules.assists, realism: rules.realism, ownSetup: race?.fixedSetup !== true, dry: true };
+  return { assists: rules.assists, realism: rules.realism, ownSetup: race?.fixedSetup !== true, dry: true, timeOfDay: SCHEDULED_RACE_TIME_OF_DAY };
 }
 
 /**
