@@ -192,6 +192,11 @@ export interface WorkerFfbMeter {
 export type SimCommand =
   | { type: "ping"; id: number }
   /**
+   * Memory the page shares with the worker (`sim-shared.ts`), where the page is cross-origin isolated: sent first, or
+   * never. The worker writes the lockstep frames it has handled there as well as in its messages
+   */
+  | { type: "shared"; words: Int32Array }
+  /**
    * The car to simulate, and with the first one the circuit; answered with `ready`. A later `init` replaces the car
    * (a car change). `car` numbers the cars: the events about one carry its number
    */
@@ -216,9 +221,11 @@ export type SimCommand =
    * This frame's controls; the car is driven with them until the next arrive. With `frame` (lockstep: a steering
    * wheel's car, and every car online), the worker steps the car by the frame's own time at once, as the page would
    * have stepped it (`dtS`, the frame drawn for `wallMs`), and runs on by its own clock only while the next frame is
-   * late. `rc`: the race control the page answers for the car this frame (an online race's); absent, the car's own
+   * late. `folded`: frames the page held back while the worker was behind (`remote-car.ts`), whose time `dtS` includes
+   * and whose presses these controls carry, as one frame at a lower rate would. `rc`: the race control the page
+   * answers for the car this frame (an online race's); absent, the car's own
    */
-  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number }; rc?: PageRaceControl }
+  | { type: "inputs"; inputs: Partial<ControlInputs>; frame?: { dtS: number; wallMs: number; folded?: number }; rc?: PageRaceControl }
   /** Stop the clock (pause, a menu, the replay) until the next `inputs` */
   | { type: "hold" }
   /** `?perf=1`: time the simulation's work and send a `perf` event about once a second (or stop) */
@@ -255,7 +262,14 @@ export type SimEvent =
       field?: { race: number; epoch?: number; ageS: number; poses: Float64Array };
       /** A wheel's force the worker worked out since the last state (the latest), for the page's meter */
       ffbMeter?: WorkerFfbMeter;
+      /** The lockstep frames (`inputs` with `frame`) the worker has handled, this state's own included */
+      frames: number;
     }
+  /**
+   * A lockstep frame was handled and sent no state of its own (the car ran on through all of its time while it was
+   * late): the count of frames handled, as a state carries it. Not sent where memory is shared (`sim-shared.ts`)
+   */
+  | { type: "frames"; frames: number }
   /**
    * An AI race's standing, a few times a second and whenever the start lights change: the race status for the HUD,
    * and what the page draws the road from. `roster` with the first after the start, `weather` about once a second

@@ -8,7 +8,8 @@
  *
  * 1. The same driver (a pad's controls, a wheel's) and the same recorded stream of the other cars as drawn give the
  *    same car to the bit, the same contacts and the same race (lap clock, the host's AI cars, race control's calls,
- *    the results) with the car on the page or in the worker: on the host with its AI cars, and on a guest. A car on the
+ *    the results) with the car on the page or in the worker: on the host with its AI cars, and on a guest, whether
+ *    the page shares memory with the worker (`sim-shared.ts`: the desktop app) or only sends it messages. A car on the
  *    worker's own clock (a pad's in practice) does not: the measure of why online runs in lockstep.
  * 2. A stalled page (60 ms every second): the worker runs the car on, its force feedback with it, the late frame's
  *    work judges nothing on a car that ran past it, and the room stays in sync.
@@ -16,6 +17,9 @@
  * 4. A state that comes late (the worker's message after the page's next frame began, as on a busy worker or with
  *    frames faster than its step): the frame's work judges no contact on a car from before it, and the lap clock takes
  *    each state at its own time, as a clock fed on time with the worker's car does.
+ * 5. A worker that falls behind (busy for 10 frames every 2 s): the page holds frames back and sends their time with
+ *    the next; a held frame's work has no state of its own and judges no contact, the force's samples all arrive, the
+ *    race ends the same on both sides, and the same over messages as sharing memory.
  *
  * Each client draws its own random numbers, as each browser does (ids, the lights' hold, damage): here each side's
  * frame, each piece of its work after the step and the link have their own seeded stream, so the order the two
@@ -30,8 +34,9 @@ import { HeldContacts, touchOtherPlayers } from '../../src/lib/sim/online-contac
 import { PlayerDamageFeed } from '../../src/lib/sim/player-damage';
 import { LapClock, placePeersWhereDrawn } from '../../src/lib/sim/race-session';
 import { createSimHost, type SimHost, type SimTransport } from '../../src/lib/sim/runtime/sim-host';
-import { commandTransfer, eventTransfer, SIM_TICK_S, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
+import { commandTransfer, eventTransfer, SIM_TICK_S, type SimCommand, type SimEvent } from '../../src/lib/sim/runtime/sim-protocol';
 import { SimRuntime } from '../../src/lib/sim/runtime/sim-runtime';
+import { createSharedWords } from '../../src/lib/sim/runtime/sim-shared';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { peerWakeEmitters } from '../../src/lib/sim/track-environment';
 import type { BuiltTrackData } from '../../src/lib/track-data';
@@ -96,7 +101,9 @@ const AFTER_STEP = 10;
 /**
  * A `SimRuntime` as the worker runs it: a command reaches it at once (a lockstep frame's controls step the car as they
  * come), its events reach the page only when `deliver` is called (at the start of the next frame: a worker's messages
- * wait for the page's frame to end). Its own clock (`wakeTo`) runs the car on while the page is stalled
+ * wait for the page's frame to end). Its own clock (`wakeTo`) runs the car on while the page is stalled. `shared`: the
+ * page shares memory with it, as an isolated page does with the worker. Busy (`setBusy`), it handles nothing: the
+ * page's commands wait for it
  */
 class QueuedWorker {
   wallMs = 0;
@@ -104,20 +111,27 @@ class QueuedWorker {
   readonly transport: SimTransport;
   private readonly listeners = new Set<(event: SimEvent) => void>();
   private queue: SimEvent[] = [];
+  /** The page's commands waiting while the worker is busy */
+  private waiting: SimCommand[] | null = null;
   /** States delivered, and force feedback samples in them */
   states = 0;
   ffbSamples = 0;
 
-  constructor() {
+  constructor(shared = false) {
     this.runtime = new SimRuntime((event) => {
       if (event.type === 'state' && event.wallMs === 0) event.wallMs = this.wallMs;
       const transfer = eventTransfer(event);
       this.queue.push(transfer ? structuredClone(event, { transfer }) : structuredClone(event));
     }, null);
+    const words = shared ? createSharedWords(true) : null;
+    if (words) this.runtime.handle(structuredClone({ type: 'shared', words } satisfies SimCommand));
     this.transport = {
+      shared: words,
       post: (command) => {
         const transfer = commandTransfer(command);
-        this.runtime.handle(transfer ? structuredClone(command, { transfer }) : structuredClone(command));
+        const copy = transfer ? structuredClone(command, { transfer }) : structuredClone(command);
+        if (this.waiting) this.waiting.push(copy);
+        else this.runtime.handle(copy);
       },
       listen: (listener) => {
         this.listeners.add(listener);
@@ -152,6 +166,17 @@ class QueuedWorker {
       for (const listener of this.listeners) listener(event);
     }
     return events.length;
+  }
+
+  /** Busy, or no longer: what waited is handled at once */
+  setBusy(on: boolean): void {
+    if (on) {
+      this.waiting ??= [];
+      return;
+    }
+    const waiting = this.waiting;
+    this.waiting = null;
+    if (waiting) for (const command of waiting) this.runtime.handle(command);
   }
 
   /** The worker's timer to `toMs` (a wake every 4 ms, as sim-worker.ts): the car runs on in lockstep. Returns the ticks */
@@ -250,6 +275,8 @@ interface SideSpec {
   record?: boolean;
   /** Draw these instead of the room's (a recorded stream) */
   replay?: Map<number, InterpolatedPeerState[]>;
+  /** The page shares memory with the worker (an isolated page) */
+  shared?: boolean;
 }
 /** What a side did, frame by frame */
 interface SideRun {
@@ -288,6 +315,15 @@ interface SideRun {
   onTimeLaps: number[];
   /** The car's force feedback samples each frame it was stepped (the worker's, as the page gets them) */
   ffb: Map<number, number>;
+  /** Lockstep frames held back while the worker was behind (`remote-car.ts`) */
+  heldBack: number[];
+  /**
+   * Force feedback samples the page's steps took; those delivered on a frame the page drew its own car (a takeover's,
+   * or the grid's), not for it to take; and those delivered by the last frame (the ones after it reach no step)
+   */
+  ffbTaken: number;
+  ffbNotForPage: number;
+  ffbByLastFrame: number;
 }
 
 const UNSYNCED = { phase: 'countdown' as const, lightsOn: 0, countdownS: 0, raceTimeS: 0 };
@@ -307,6 +343,11 @@ class SessionRoomRace extends RoomRaceHarness {
    * before it only (two in a row: the second frame's work gets the first's state, new to it but from before it)
    */
   late: ((frameNo: number, run: SideRun) => boolean) | null = null;
+  /**
+   * Frames through which a side's worker is busy: the page's commands wait for it, and it handles them before the
+   * first frame it is not (its states of them there at that frame's start)
+   */
+  busy: ((frameNo: number, run: SideRun) => boolean) | null = null;
 
   constructor(opts: RoomRaceOptions, specs: { host: SideSpec; guest?: SideSpec }) {
     super(track, root, opts);
@@ -320,7 +361,7 @@ class SessionRoomRace extends RoomRaceHarness {
       let worker: QueuedWorker | null = null;
       let simHost: SimHost | null = null;
       if (spec.mode !== 'page') {
-        const w = new QueuedWorker();
+        const w = new QueuedWorker(spec.shared);
         worker = w;
         simHost = createSimHost(w.transport, () => w.wallMs);
         simHost.lockstep = spec.mode === 'worker';
@@ -381,6 +422,10 @@ class SessionRoomRace extends RoomRaceHarness {
         onTime: null,
         onTimeLaps: [],
         ffb: new Map(),
+        heldBack: [],
+        ffbTaken: 0,
+        ffbNotForPage: 0,
+        ffbByLastFrame: 0,
       });
     }
   }
@@ -434,8 +479,11 @@ class SessionRoomRace extends RoomRaceHarness {
   protected frameOf(s: Side): void {
     const r = this.run(s);
     const mp = s.mp;
+    if (this.busy) r.worker?.setBusy(this.busy(this.frameNo, r));
+    const ffbBefore = r.worker?.ffbSamples ?? 0;
     // The worker's messages since the last frame, then the last frame's work after its step (`runOnlineTail`)
     this.runTail(s);
+    const ffbDelivered = (r.worker?.ffbSamples ?? 0) - ffbBefore;
     const nowMs = this.nowMs;
     const race = s.race;
     const frame = race ? (mp.clockSynced ? race.frame(mp.hostNowMs(nowMs)) : UNSYNCED) : null;
@@ -464,12 +512,16 @@ class SessionRoomRace extends RoomRaceHarness {
       r.onTime.reset(workerCar.sMeters);
     }
     if (stepped) {
+      const heldBefore = r.simHost?.lockstepFrames.held ?? 0;
       s.car.step(dtS, inputs);
+      if ((r.simHost?.lockstepFrames.held ?? 0) > heldBefore) r.heldBack.push(this.frameNo);
       // A pad's car on the worker's own clock: its ticks run as the frame's time passes there
       if (r.spec.mode === 'tick') r.worker!.runtime.advance(dtS);
       r.ffb.set(this.frameNo, s.car.telemetry.ffbSubframeSamples?.length ?? 0);
+      r.ffbTaken += s.car.telemetry.ffbSubframeSamples?.length ?? 0;
     }
     r.simHost?.endFrame(true);
+    if (!stepped || !r.simHost?.droveLastFrame) r.ffbNotForPage += ffbDelivered;
     if (stepped) r.poses.push([this.frameNo, ...poseOf(r.worker ? r.worker.runtime.simulatedCar! : s.car)]);
     if (r.onTime && workerCar && race && frame && racing) {
       const laps = r.onTime.lapsDone;
@@ -655,7 +707,11 @@ function runRace(specs: { host: SideSpec; guest: SideSpec }, extra: (r: SessionR
     }
     for (let i = 0; i < 30; i++) race.step();
   }
-  // The last frame's work, as the next frame would run it
+  // The last frame's work, as the next frame would run it (a busy worker done with what waited)
+  for (const r of race.runs.values()) {
+    r.ffbByLastFrame = r.worker?.ffbSamples ?? 0;
+    r.worker?.setBusy(false);
+  }
   race.runTail(race.host, true);
   race.runTail(race.guest!, true);
   // To the flag: after it a car runs on only until the results reach it (a frame later from a host whose work waits for
@@ -711,17 +767,18 @@ for (const subject of ['host', 'guest'] as const) {
       host: { mode: 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, record: true },
       guest: { mode: 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, record: true },
     });
-    const replayOf = (mode: Mode) =>
+    const replayOf = (mode: Mode, shared = false) =>
       runRace(
         {
-          host: { mode: subject === 'host' ? mode : 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, replay: live.host.recorded },
-          guest: { mode: subject === 'guest' ? mode : 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, replay: live.guest.recorded },
+          host: { mode: subject === 'host' ? mode : 'page', device: subject === 'host' ? device : other, pace: subject === 'host' ? subjectPace : otherPace, replay: live.host.recorded, shared },
+          guest: { mode: subject === 'guest' ? mode : 'page', device: subject === 'guest' ? device : other, pace: subject === 'guest' ? subjectPace : otherPace, replay: live.guest.recorded, shared },
         },
         undefined,
         live.race.frameNo
       );
     const page = replayOf('page');
     const worker = replayOf('worker');
+    const sharing = replayOf('worker', true);
     const pick = (o: Outcome) => (subject === 'host' ? o.host : o.guest);
     const label = `${subject === 'host' ? 'host (3 AI cars)' : 'guest'}, ${device}`;
     const replayed = compareTracks(pick(live).poses, pick(page).poses);
@@ -749,6 +806,29 @@ for (const subject of ['host', 'guest'] as const) {
         : apart.map((k) => `${k}: ${page[k].slice(0, 160)} | ${worker[k].slice(0, 160)}`).join(' ; ')
     );
     check(`${label}: no work on a state from past its frame`, pick(worker).away.length === 0, `${pick(worker).away.length}`);
+    // The page sharing memory with the worker: the same again, to the bit
+    const sharedCar = compareTracks(pick(worker).poses, pick(sharing).poses);
+    const sharedApart = outcomeKeys.filter((k) => worker[k] !== sharing[k]);
+    const sharedAi = subject === 'host' ? compareTracks(worker.host.ai, sharing.host.ai).worst : 0;
+    // (a worker that keeps up is never held back a frame)
+    const counted = (o: Outcome) => {
+      const n = pick(o).simHost!.lockstepFrames;
+      return n.sent === n.answered && n.sent > 1000 && n.held === 0;
+    };
+    check(
+      `${label}: sharing memory with the worker, the same car, contacts, laps and race to the bit`,
+      sharedCar.worst === 0 &&
+        sharedAi === 0 &&
+        sharedApart.length === 0 &&
+        same(pick(worker).contacts, pick(sharing).contacts) &&
+        same(pick(worker).pushes.map(String), pick(sharing).pushes.map(String)) &&
+        same(pick(worker).laps, pick(sharing).laps) &&
+        counted(worker) &&
+        counted(sharing),
+      sharedCar.worst === 0 && sharedApart.length === 0
+        ? `${sharedCar.frames} frames, ${pick(sharing).simHost!.lockstepFrames.answered} frames handled`
+        : `first apart at frame ${sharedCar.firstFrame}, worst ${sharedCar.worst.toExponential(2)}; ${sharedApart.join(', ')}`
+    );
 
     if (subject === 'guest' && device === 'pad') {
       // A pad's car on the worker's own clock (4 ms ticks, as in practice): not the page's car
@@ -886,6 +966,63 @@ console.log("\n== A state that comes late: the worker's message after the page's
   let flagged = 0;
   for (const s of [busy.race.host, busy.race.guest!]) for (const p of s.peers) if (p.desync || p.stale) flagged++;
   check('the race runs to its results, the same on both sides, nobody desynced', busy.hostResult !== 'null' && busy.hostResult === busy.guestResult && flagged === 0, busy.guestLap);
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+console.log('\n== A worker that falls behind: frames held back, their time with the next one sent');
+{
+  // The guest's car in the worker, into the host's from behind; its worker busy for 10 frames every 2 s once racing
+  const busyFrames = (f: number) => f >= 400 && f % 120 < 10;
+  const runs = ([false, true] as const).map((shared) =>
+    runRace(
+      {
+        host: { mode: 'page', device: 'pad', pace: 0.8 },
+        guest: { mode: 'worker', device: 'wheel', pace: 0.92, shared },
+      },
+      (r) => (r.busy = (f, run) => run.worker !== null && busyFrames(f))
+    )
+  );
+  for (const [i, o] of runs.entries()) {
+    const path = i === 0 ? 'messages' : 'shared';
+    const g = o.guest;
+    const n = g.simHost!.lockstepFrames;
+    const behind = new Set(g.behind);
+    const stepped = g.ffb.size;
+    check(
+      `${path}: frames held back while the worker is busy, none of them lost`,
+      g.heldBack.length > 50 && n.held === g.heldBack.length && n.sent + n.held === stepped && n.answered === n.sent && g.heldBack.every(busyFrames),
+      `${n.held} frame(s) held, ${n.sent} sent, ${stepped} stepped`
+    );
+    check(
+      `${path}: a held frame's work has no state of its own: it waits, and judges no contact`,
+      g.heldBack.every((f) => behind.has(f)) && g.contacts.length > 0 && g.contacts.every((c) => !behind.has(Number(c.split(' ')[0]))),
+      `${g.behind.length} frame(s) passed over, ${g.contacts.length} contact frame(s) judged`
+    );
+    let back: string | null = null;
+    let lastDist = -Infinity;
+    for (const line of g.laps) {
+      const dist = Number(line.split(' ')[1]);
+      if (dist < lastDist - 0.01 && back === null) back = `${line} after ${lastDist}`;
+      lastDist = Math.max(lastDist, dist);
+    }
+    check(`${path}: the lap clock runs on, never back`, back === null && g.laps.length > 1000, back ?? o.guestLap);
+    check(
+      `${path}: the force's samples all reach the page`,
+      g.ffbTaken > 10000 && g.ffbTaken + g.ffbNotForPage === g.ffbByLastFrame,
+      `${g.ffbByLastFrame} delivered by the last frame, ${g.ffbTaken} taken, ${g.ffbNotForPage} on frames the page drew its own car`
+    );
+    let flagged = 0;
+    for (const s of [o.race.host, o.race.guest!]) for (const p of s.peers) if (p.desync || p.stale) flagged++;
+    check(`${path}: the race runs to its results, the same on both sides, nobody desynced`, o.hostResult !== 'null' && o.hostResult === o.guestResult && flagged === 0, o.guestLap);
+  }
+  const [messages, sharing] = runs;
+  const car = compareTracks(messages.guest.poses, sharing.guest.poses);
+  const keys = ['hostResult', 'guestResult', 'hostCalls', 'guestCalls', 'hostDamage', 'guestDamage', 'hostLap', 'guestLap'] as const;
+  check(
+    'the same frames held back over messages and sharing memory, the same car and race to the bit',
+    same(messages.guest.heldBack.map(String), sharing.guest.heldBack.map(String)) && car.worst === 0 && keys.every((k) => messages[k] === sharing[k]) && same(messages.guest.contacts, sharing.guest.contacts),
+    car.worst === 0 ? `${car.frames} frames` : `first apart at frame ${car.firstFrame}`
+  );
 }
 
 if (failures.length > 0) {

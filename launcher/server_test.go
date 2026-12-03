@@ -226,6 +226,31 @@ func TestIsolationHeaders(t *testing.T) {
 	}
 }
 
+// wantIsolated reports a response that would not leave its page cross-origin isolated: each header once, with its value
+func wantIsolated(t *testing.T, what string, h http.Header) {
+	t.Helper()
+	for k, want := range map[string]string{"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"} {
+		if got := h.Values(k); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %s %q, want %q", what, k, got, want)
+		}
+	}
+}
+
+// The game's window is cross-origin isolated, so its page and the simulation worker can share memory: every answer
+// says so, the worker scripts and the errors too
+func TestCrossOriginIsolation(t *testing.T) {
+	s, _ := fixture(t)
+	for _, p := range []string{"/", "/play", "/play/", "/_next/static/chunks/app.js", "/basis/basis_transcoder.wasm", "/cars/car.glb", "/nope", "/mods/_index.json", "/mods/acme.ring/ring/track.glb", "/__launcher"} {
+		wantIsolated(t, p, get(s, p).Header())
+	}
+	wantIsolated(t, "another host", get(s, "/", "Host", "evil.example").Header())
+	r := httptest.NewRequest(http.MethodPost, "/play", nil)
+	r.Host = fmt.Sprintf("127.0.0.1:%d", testPort)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	wantIsolated(t, "POST", w.Header())
+}
+
 func TestContentTypes(t *testing.T) {
 	s, _ := fixture(t)
 	cases := map[string]string{

@@ -76,7 +76,19 @@ func (s *server) allowedHost(host string) bool {
 	return s.port == 80 && (host == "127.0.0.1" || host == "localhost")
 }
 
+// isolate makes the page that a response loads cross-origin isolated (`crossOriginIsolated`): its window shares no
+// browsing context group with another site's (COOP), and nothing it loads comes from another site unless that site
+// allows it (COEP). The game's page and its simulation worker can then share memory (SharedArrayBuffer and Atomics).
+// Everything the window loads is this launcher's own, so nothing is refused; the game feature-detects the isolation
+// and keeps its messages where it is missing (the website, an old cached page).
+func isolate(h http.Header) {
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Embedder-Policy", "require-corp")
+}
+
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// On every answer: pages, files, the worker scripts, /api and errors alike
+	isolate(w.Header())
 	if !s.allowedHost(r.Host) {
 		http.Error(w, "This server only answers http://127.0.0.1:"+fmt.Sprint(s.port), http.StatusForbidden)
 		return

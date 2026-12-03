@@ -147,6 +147,25 @@ func TestAPIMethodsAndNeverKept(t *testing.T) {
 	}
 }
 
+// The mirrored pages and the API's answers are as isolated as the export's, the site's own headers never doubling or
+// replacing the launcher's, and so are the errors when the site is down
+func TestMirrorAndAPIIsolated(t *testing.T) {
+	s, site, _ := apiFixture(t)
+	site.set("/play", "<h1>live play</h1>", `"p1"`)
+	site.set("/_next/static/chunks/sim-worker.js", "self.onmessage = null", `"w1"`)
+	site.handle("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cross-Origin-Opener-Policy", "unsafe-none")
+		w.Header().Set("Cross-Origin-Embedder-Policy", "unsafe-none")
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"rooms":true}`)
+	})
+	for _, p := range []string{"/play", "/_next/static/chunks/sim-worker.js", "/api/config", "/never-there"} {
+		wantIsolated(t, p, get(s, p, "Origin", ownOrigin).Header())
+	}
+	site.srv.Close()
+	wantIsolated(t, "site down", get(s, "/api/config", "Origin", ownOrigin).Header())
+}
+
 func TestAPISiteDown(t *testing.T) {
 	s, site, _ := apiFixture(t)
 	site.srv.Close()
