@@ -14,7 +14,6 @@ import type * as THREE from 'three';
 import { type CarSimProfile, F12026CarSim } from '../f12026-car/F12026CarSim';
 import { KA100_KART_CONFIG, KA100_KART_ELECTRONICS as E } from './Ka100Config';
 import type { CarSoundSource } from '../CarAudio';
-import { SUZUKI_LIANA_SOUND } from '../road/SuzukiLianaSim';
 import type { SpeedProfileCarModel } from '../speed-profile';
 
 const C = KA100_KART_CONFIG;
@@ -22,12 +21,15 @@ const TYRE = C.tyreCompounds.PhysicsTyreCompound_Kart_Slick;
 const AIR = 0.5 * C.aero.airDensity;
 
 /**
- * A stand-in until the kart has its own sound: the Liana's bank swept over the kart's 16 000 rpm, so it reaches its
- * limiter on the kart's
+ * A stand-in until the kart has its own sound: Alpadev's Sodi RT10 kart bank (`scripts/audio/car_configs.json`), a
+ * two-stroke single recorded from 1 700 to 11 000 rpm and played on up to the KA100's 16 000. Hosted (on
+ * librecorsa.org); while it loads the kart is silent, not on the bundled V6's loops
  */
 export const KA100_KART_SOUND: CarSoundSource = {
-  ...SUZUKI_LIANA_SOUND,
-  physicsLimiterRpm: C.gearbox.gears.redline_rpm,
+  id: 'ka100',
+  assetDir: '/cars/ka100/audio/',
+  limiterRpm: C.gearbox.gears.redline_rpm,
+  noFallback: true,
 };
 
 /**

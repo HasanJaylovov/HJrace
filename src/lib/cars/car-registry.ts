@@ -708,7 +708,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       author: "ohyeah2389",
       url: "https://github.com/ohyeah2389/Modular-Kart",
       authorUrl: "https://github.com/ohyeah2389",
-      note: "Physics from ohyeah2389's KA100 data (CC BY-NC-SA 4.0), mapped onto this game's vehicle model, with its own figures for the frame's stiffness, the tyres' damping and the brakes. Body: GRIP420's Go Kart (CC BY-NC-ND 4.0), converted to the game's car format. Driver: Cimmerian Iter's, from the F1 2007 mod, sat up for a kart.",
+      note: "Physics from ohyeah2389's KA100 data (CC BY-NC-SA 4.0), mapped onto this game's vehicle model, with its own figures for the frame's stiffness, the tyres' damping and the brakes. Body: GRIP420's Go Kart (CC BY-NC-ND 4.0), converted to the game's car format. Driver: Cimmerian Iter's, from the F1 2007 mod, sat up for a kart. Sound: a placeholder, from Alpadev's Sodi RT10 kart.",
       ...CC_BY_NC_SA,
     },
     modelSource: {

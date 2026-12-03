@@ -886,5 +886,52 @@
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.063, "throttleCut": true, "blip": { "level": 0.6, "riseS": 0.02, "holdS": 0.035, "endS": 0.09 } }
     }
+  },
+  "ka100": {
+    "outDir": "public/cars/ka100/audio",
+    "limiterRpm": 16000,
+    "sourceDescription": "Alpadev's Sodi RT10 kart for Assetto Corsa (content/cars/ad_sodi_rt10/sfx/ad_sodi_rt10.bank), a placeholder until the KA100 has its own",
+    "intBank": "librecorsa-src/ad_sodi_rt10/sfx/ad_sodi_rt10.bank",
+    "rawPcm16": true,
+    "engine": {
+      "int": {
+        "on": [
+          { "rpm": 1600, "rootRpm": 1700, "sample": "KART_IN_ONIDLE {55331032-6de7-4b8e-8e5a-414e32fe7ecc}#12" },
+          { "rpm": 4000, "rootRpm": 4000, "sample": "KART_IN_ONVERYLOW {e1bde649-53d1-435b-b693-60b6bdeb5b90}#29" },
+          { "rpm": 6000, "rootRpm": 6000, "sample": "KART_IN_ONLOW {1fe7636c-81a7-476c-8f8d-df458bf1d667}#16" },
+          { "rpm": 8000, "rootRpm": 8000, "sample": "KART_IN_ONMID {4b27f693-e561-42c2-bc1e-97da682b4866}#21" },
+          { "rpm": 16000, "rootRpm": 11000, "sample": "KART_IN_ONHIGH {8927a24b-48df-431a-92a8-3d52de151722}#22" }
+        ],
+        "off": [
+          { "rpm": 1600, "rootRpm": 1700, "sample": "KART_IN_ONIDLE {55331032-6de7-4b8e-8e5a-414e32fe7ecc}#12" },
+          { "rpm": 5000, "rootRpm": 5000, "sample": "KART_IN_OFFVERYLOW {8360e744-2e6e-44a2-96f5-92ba290a90aa}#25" },
+          { "rpm": 6000, "rootRpm": 6000, "sample": "KART_IN_OFFLOW {a84d15d9-056a-4b84-8a35-6b1c5b85f56c}#4" },
+          { "rpm": 8000, "rootRpm": 8000, "sample": "KART_IN_OFFMID {694d85a5-5c80-4011-bc4d-e264b9495270}#27" },
+          { "rpm": 16000, "rootRpm": 10000, "sample": "KART_IN_OFFHIGH {f5241b2d-fac1-4118-841b-147ea69c1534}#20" }
+        ]
+      },
+      "ext": {
+        "on": [
+          { "rpm": 1600, "rootRpm": 1700, "sample": "KART_EX_ONIDLE {ac955211-fe87-4f49-aa3c-23fa4bc5781c}#2" },
+          { "rpm": 4000, "rootRpm": 4000, "sample": "KART_EX_ONVERYLOW {5e73e769-49e6-49c9-b319-197c1282f89c}#5" },
+          { "rpm": 6000, "rootRpm": 6000, "sample": "KART_EX_ONLOW {f047e9a2-01f7-4e8a-b9ac-2e9d5a2b9211}#32" },
+          { "rpm": 8000, "rootRpm": 8000, "sample": "KART_EX_ONMID {64ff07d8-5783-4055-bea7-25954be17064}#24" },
+          { "rpm": 16000, "rootRpm": 11000, "sample": "KART_EX_ONHIGH {fb35437a-2eaf-4430-be8c-a9d794bd35cf}#31" }
+        ],
+        "off": [
+          { "rpm": 1600, "rootRpm": 1700, "sample": "KART_EX_ONIDLE {ac955211-fe87-4f49-aa3c-23fa4bc5781c}#2" },
+          { "rpm": 5000, "rootRpm": 5000, "sample": "KART_EX_OFFVERYLOW {750a3186-ac00-45a9-b1b2-8f61135f8f57}#19" },
+          { "rpm": 6000, "rootRpm": 6000, "sample": "KART_EX_OFFLOW {f9f83fad-49b5-4c1f-a153-298c30756ca6}#23" },
+          { "rpm": 8000, "rootRpm": 8000, "sample": "KART_EX_OFFMID {15f9535e-0216-427a-b808-f7c80d1085c5}#0" },
+          { "rpm": 16000, "rootRpm": 10000, "sample": "KART_EX_OFFHIGH {0e9d4076-5af7-46a2-a2df-139a94312da4}#11" }
+        ]
+      }
+    },
+    "skid": { "int": "Skid {8e97e90c-34c2-476f-a910-3f33d0e134f4} {f2e8192e-a441-4301-be64-ea80fa25dd0a}#9", "ext": "Skid {8e97e90c-34c2-476f-a910-3f33d0e134f4} {f2e8192e-a441-4301-be64-ea80fa25dd0a}#9" },
+    "throttleCurve": {
+      "ext": [[0.0, 0.0], [0.1, 0.25], [0.25, 0.55], [0.5, 0.8], [0.75, 0.94], [1.0, 1.0]],
+      "int": [[0.0, 0.0], [0.1, 0.28], [0.25, 0.58], [0.5, 0.82], [0.75, 0.95], [1.0, 1.0]]
+    },
+    "lift": { "popMinRpm": 99999, "crackleMinRpm": 99999, "downshiftPopChance": 0 }
   }
 }
