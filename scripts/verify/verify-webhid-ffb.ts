@@ -2638,8 +2638,8 @@ async function main() {
    * Every command is output report 0x60 with 63 data bytes (31 in PS4 mode), zero-padded, as t300rs_send_buf fills it.
    */
   const TMFF2 = {
-    /** t300rs_set_gain with hid-tmff2's default gain 40000: 02, then 40000 >> 8 = 156 = 0x9c */
-    gain: [0x02, 0x9c],
+    /** t300rs_set_gain at full gain (TMFF2_GAIN 0xffff, the Strength slider is the scale): 02, then 0xffff >> 8 = 0xff */
+    gain: [0x02, 0xff],
     /** t300rs_set_range: 08 11, then degrees x 0x3c little-endian. 540 → 32400 = 0x7e90, 1080 → 0xfd20, 900 → 0xd2f0, 140 → 0x20d0 */
     range540: [0x08, 0x11, 0x90, 0x7e],
     range1080: [0x08, 0x11, 0x20, 0xfd],
@@ -2966,7 +2966,7 @@ async function main() {
     const report = await ffb.diagnose();
     assert.match(report, /Session: thrustmaster driver \(hid-tmff2 commands\), T300RS or T-GT II, range set from the wheel rotation setting/);
     assert.match(report, /setup T300RS \[044f:b66e\] with the Thrustmaster driver \(hid-tmff2 commands, T300RS or T-GT II\)/);
-    assert.match(report, /out\s+id\s+96\s+02 9c 00/, "gain traced");
+    assert.match(report, /out\s+id\s+96\s+02 ff 00/, "gain traced");
     await ffb.dispose();
     assert.match(await ffb.diagnose(), /teardown[\s\S]*out\s+id\s+96\s+01 00 00/, "teardown traffic (close)");
   });
