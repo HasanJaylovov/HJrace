@@ -145,6 +145,7 @@ export const racingLine = toggle({
   id: "racingLine",
   get label() { return rt("racingLine.label"); },
   hint: (env) => rt("racingLine.hint", { key: key(env, "racingLine") }),
+  off: (env) => env.aidsFixed,
   ...top("racingLine"),
 });
 
@@ -152,6 +153,7 @@ export const pitGuide = toggle({
   id: "pitGuide",
   get label() { return rt("pitGuide.label"); },
   hint: () => rt("pitGuide.hint"),
+  off: (env) => env.aidsFixed,
   ...top("pitGuide"),
 });
 
@@ -159,6 +161,7 @@ export const autoGearbox = toggle({
   id: "autoGearbox",
   get label() { return rt("autoGearbox.label"); },
   hint: (env) => rt("autoGearbox.hint", { up: key(env, "shiftUp"), down: key(env, "shiftDown") }),
+  off: (env) => env.aidsFixed,
   ...top("autoGearbox"),
 });
 
@@ -166,6 +169,7 @@ export const autoOvertake = toggle({
   id: "autoOvertake",
   get label() { return rt("autoOvertake.label"); },
   hint: (env) => rt("autoOvertake.hint", { key: key(env, "overtake") }),
+  off: (env) => env.aidsFixed,
   ...top("autoOvertake"),
 });
 
@@ -189,6 +193,7 @@ export const autoClutch = toggle({
   },
   // Only block switching auto clutch OFF when no manual clutch is usable; if already off, keep it clickable so players can turn it back on or reset it
   off: (env) => {
+    if (env.aidsFixed) return env.aidsFixed;
     const reason = env.settings.autoClutch ? autoClutchBlockReason(env.settings) : null;
     return reason && rt(`autoClutch.off.${reason}`);
   },
@@ -199,6 +204,7 @@ export const controllerSteerAssist = toggle({
   id: "gamepadAssist",
   get label() { return rt("gamepadAssist.label"); },
   hint: () => rt("gamepadAssist.hint"),
+  off: (env) => env.aidsFixed,
   ...top("gamepadAssist"),
 });
 
@@ -206,6 +212,7 @@ export const throttleHelp = toggle({
   id: "exitAssist",
   get label() { return rt("exitAssist.label"); },
   hint: () => rt("exitAssist.hint"),
+  off: (env) => env.aidsFixed,
   ...kb("exitAssist"),
 });
 
@@ -213,6 +220,7 @@ export const brakeHelp = toggle({
   id: "brakeAssist",
   get label() { return rt("brakeAssist.label"); },
   hint: () => rt("brakeAssist.hint"),
+  off: (env) => env.aidsFixed,
   ...kb("brakeAssist"),
 });
 
@@ -245,7 +253,7 @@ export const launch = choice("segmented", {
   id: "launch",
   get label() { return rt("launch.label"); },
   hint: (env) => (env.settings.autoGearbox ? rt("autoClutch.off.gearbox") : RACE_START_MODE_HINTS[env.settings.race.launch]),
-  off: (env) => (env.settings.autoGearbox ? rt("autoClutch.off.gearbox") : null),
+  off: (env) => env.aidsFixed || (env.settings.autoGearbox ? rt("autoClutch.off.gearbox") : null),
   options: (env) =>
     RACE_START_MODES.map((id) => ({
       id,

@@ -83,7 +83,7 @@ import {
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialLockOf } from "@/lib/sim/time-trial-lock";
-import { careerOverlay, holdDriveRules, overlayAfterOwnEdit, scheduledEntryOverlay, scheduledRaceOverlay, trialOverlay, withRulesOverlay, type RulesOverlay } from "@/lib/sim/session-rules";
+import { careerOverlay, holdDriveRules, holdRulesOverlay, overlayAfterOwnEdit, scheduledEntryOverlay, scheduledRaceOverlay, trialOverlay, withRulesOverlay, type RulesOverlay } from "@/lib/sim/session-rules";
 import { enterRaceConditions, scheduledRaceRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
@@ -460,7 +460,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * its own (a scheduled race, a time trial, a career round) lays them over these for the drive only (`rulesOverlay`,
    * session-rules.ts); `settings` is what the game drives on, the two together
    */
-  const [ownSettings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
+  const [ownSettings, setOwnSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
   const ownSettingsRef = useRef(ownSettings);
   ownSettingsRef.current = ownSettings;
   const [rulesOverlay, setRulesOverlayState] = useState<RulesOverlay | null>(null);
@@ -482,6 +482,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const rulesHeld = rulesOverlay?.source === "online" || (rulesOverlay?.source === "weekly" && raceKind === "ai");
   const rulesHeldRef = useRef(rulesHeld);
   rulesHeldRef.current = rulesHeld;
+  /**
+   * Every edit of the player's own settings, from any menu, key or button: what a race holds (its rules, and the driving
+   * aids at the player's own: session-rules.ts `holdRulesOverlay`) stays as it was. The car's own dials (TC and ABS
+   * levels, brake bias, engine map) are no settings: they go to the car (`handleChangeLiveTuner`), free in any session
+   */
+  const setSettings = useCallback((update: PlayerSettings | ((prev: PlayerSettings) => PlayerSettings)) => {
+    setOwnSettings((prev) => {
+      const next = typeof update === "function" ? update(prev) : update;
+      return rulesHeldRef.current ? holdRulesOverlay(prev, next, rulesOverlayRef.current) : next;
+    });
+  }, []);
   // Key names in hints follow the keyboard layout (AZERTY's KeyW is "Z"): re-render once it is read
   useKeyLayout();
   const settingsRef = useRef(settings);
@@ -3454,6 +3465,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     settings,
     update: handleChangeSettings,
     rulesFixed: rulesFixedHint,
+    aidsFixed: rulesHeld && rulesOverlay?.holdsAids ? tx("fixedRace") : null,
     rumble: gamepadRumble,
     onToggleRumble: handleToggleGamepadRumble,
     steerLockDeg,

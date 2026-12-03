@@ -1,20 +1,26 @@
 /**
- * Headless checks of a drive's rules as a session overlay (src/lib/sim/session-rules.ts, playtest 4 Dec 2026 #3b and
- * owner decision D5): the player's own settings are the only ones saved, a scheduled race's rules lie over them while
- * entered and racing, and the saved settings in storage are byte for byte the same before and after a scheduled race
- * session in which the rows the race fixes were edited. Edits made outside a race are saved. A scheduled race runs at
- * its circuit's own time of day where it has one (a night race), else midday, on the default track grip.
+ * Headless checks of a drive's rules as a session overlay (src/lib/sim/session-rules.ts, playtest 4 Dec 2026 #3b, owner
+ * decision D5 and the owner's answers of 4 Dec): the player's own settings are the only ones saved, a scheduled race's
+ * rules lie over them while entered and racing, and the saved settings in storage are byte for byte the same before and
+ * after a scheduled race session in which the rows the race fixes were edited. Edits made outside a race are saved.
+ *
+ * A race holds its assist preset, realism, weather, time of day (a night circuit's night, else midday), clock and grip,
+ * and the driving aids at the player's own; the car's own dials (TC and ABS levels, brake bias, engine map) stay the
+ * driver's in practice, on the grid and in the race, as in practice under the same preset (checked on a GT3 car).
  *
  * The steps follow LibreCorsaSimulator's: the save is `savePlayerSettings(own)` after every change of the player's own
- * settings, every edit goes through `holdDriveRules`, and the entry's overlay through `scheduledEntryOverlay`.
+ * settings, every edit goes through `setSettings` (`holdRulesOverlay` while a race holds its rules), the entry's
+ * overlay through `scheduledEntryOverlay`, and the settings reach the car as drive-session.ts's applySettings does.
  *
  *   npx tsx scripts/verify/verify-session-rules.ts
  */
-import { scheduledRaceRules } from '../../src/lib/sim/race-entry';
+import { scheduledRaceRules, withTrialRules } from '../../src/lib/sim/race-entry';
 import {
   careerOverlay,
   holdDriveRules,
+  holdRulesOverlay,
   overlayAfterOwnEdit,
+  RACE_HELD_AIDS,
   SCHEDULED_RACE_GRIP,
   scheduledEntryOverlay,
   scheduledRaceConditions,
@@ -25,13 +31,17 @@ import {
   type RulesOverlay,
 } from '../../src/lib/sim/session-rules';
 import { challengeById } from '../../src/lib/net/weekly-challenge';
-import { withTrialRules } from '../../src/lib/sim/race-entry';
-import { resolveTimeOfDay, DEFAULT_SESSION_CONDITIONS } from '../../src/lib/sim/weather';
+import { resolveTimeOfDay, DEFAULT_SESSION_CONDITIONS, type TimeOfDayId } from '../../src/lib/sim/weather';
 import { DEFAULT_PLAYER_SETTINGS, loadPlayerSettings, savePlayerSettings, type PlayerSettings } from '../../src/lib/settings/player-settings';
+import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
+import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
+import { LC_LMDH_SIM_PROFILE } from '../../src/lib/sim/proto/LcLmdhSim';
+import { createFlatTestTrack } from '../lib/flat-track';
+import type { LiveTunerPatch } from '../../src/types/f1';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(84)} ${detail}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(92)} ${detail}`);
   if (!ok) failures.push(name);
 };
 
@@ -52,16 +62,29 @@ const saved = () => JSON.stringify([...store.entries()].sort(([a], [b]) => a.loc
 
 const WEEK = '2026-W51';
 const week = challengeById(WEEK)!;
-const raceRules = () => scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }));
+/** The race's rules on a circuit (its own time of day: `night` for one raced under lights) */
+const raceRulesOn = (circuit?: TimeOfDayId) => () => scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }, Date.now(), circuit));
+const raceRules = raceRulesOn(undefined);
+
+/** The car's side of a settings change, as drive-session.ts's applySettings puts the preferences on the car */
+type Car = ReturnType<typeof createAmgGt3Sim>;
+function applyToCar(car: Car, prev: PlayerSettings, next: PlayerSettings): void {
+  if (next.assistPreset !== prev.assistPreset) car.assistPreset = next.assistPreset;
+  if (next.gamepadAssist !== prev.gamepadAssist) car.gamepadAssistEnabled = next.gamepadAssist;
+  if (next.autoGearbox !== prev.autoGearbox) car.autoGearbox = next.autoGearbox;
+  if (next.autoOvertake !== prev.autoOvertake) car.autoOvertake = next.autoOvertake;
+  if (next.autoClutch !== prev.autoClutch) car.autoClutch = next.autoClutch;
+}
 
 /**
  * The simulator's settings state, as LibreCorsaSimulator keeps it: the player's own (saved on every change), the drive's
- * overlay, and what holds it (a scheduled race's entry, the week's AI race while it runs)
+ * overlay, and what holds it (a scheduled race's entry, the week's AI race while it runs). `car`: the car on track
  */
 class SimulatorSettings {
   own: PlayerSettings;
   overlay: RulesOverlay | null = null;
   raceKind: 'practice' | 'ai' | 'mp' = 'practice';
+  car: Car | null = null;
   constructor() {
     // Read after mount, then saved by the effect that saves every change
     this.own = loadPlayerSettings();
@@ -74,21 +97,56 @@ class SimulatorSettings {
   get settings(): PlayerSettings {
     return withRulesOverlay(this.own, this.overlay);
   }
-  /** `handleChangeSettings`: an edit through the menus (refused for what a race holds), saved when it changed anything */
-  edit(update: (prev: PlayerSettings) => PlayerSettings): void {
-    const before = this.own;
-    const next = holdDriveRules(before, update(before), null, this.held ? this.overlay : null);
-    if (next === before) return;
-    this.own = next;
-    savePlayerSettings(next);
-    // An edit with nothing holding the overlay takes back the fields it changed
-    if (!this.held) this.overlay = overlayAfterOwnEdit(this.overlay, before, next);
+  /** Any change to the overlay or the player's own: what the car takes */
+  private drive(change: () => void): void {
+    const before = this.settings;
+    change();
+    if (this.car) applyToCar(this.car, before, this.settings);
+  }
+  /**
+   * `setSettings`: an edit from any menu, key or button (what a race holds refused; the menus' `handleChangeSettings`
+   * holds a time trial's too, `trialLock`), saved when it changed anything
+   */
+  edit(update: (prev: PlayerSettings) => PlayerSettings, trialLock: { timeOfDay: boolean } | null = null): void {
+    this.drive(() => {
+      const before = this.own;
+      const asked = holdDriveRules(before, update(before), trialLock, this.held ? this.overlay : null);
+      const next = this.held ? holdRulesOverlay(before, asked, this.overlay) : asked;
+      if (next === before) return;
+      this.own = next;
+      savePlayerSettings(next);
+      // An edit with nothing holding the overlay takes back the fields it changed
+      if (!this.held && !trialLock) this.overlay = overlayAfterOwnEdit(this.overlay, before, next);
+    });
   }
   /** The race entry's state as the effect sees it */
-  entry(entered: boolean): void {
-    this.overlay = scheduledEntryOverlay(this.overlay, { entered, inMpRace: this.raceKind === 'mp', inAiRace: this.raceKind === 'ai' }, raceRules);
+  entry(entered: boolean, rules = raceRules): void {
+    this.drive(() => {
+      this.overlay = scheduledEntryOverlay(this.overlay, { entered, inMpRace: this.raceKind === 'mp', inAiRace: this.raceKind === 'ai' }, rules);
+    });
+  }
+  /** A drive's rules put on (startMpRace, the week's race against the AI) */
+  lay(overlay: RulesOverlay | null): void {
+    this.drive(() => {
+      this.overlay = overlay;
+    });
   }
 }
+
+/** Every driving aid a race holds, flipped (the pedal helps and the start's launch too) */
+const flipAids = (p: PlayerSettings): PlayerSettings => ({
+  ...p,
+  racingLine: !p.racingLine,
+  pitGuide: !p.pitGuide,
+  autoGearbox: !p.autoGearbox,
+  autoClutch: !p.autoClutch,
+  autoOvertake: !p.autoOvertake,
+  gamepadAssist: !p.gamepadAssist,
+  keyboardTuning: { ...p.keyboardTuning, exitAssist: !p.keyboardTuning.exitAssist, brakeAssist: !p.keyboardTuning.brakeAssist },
+  race: { ...p.race, launch: p.race.launch === 'manual' ? 'assisted' : 'manual' },
+});
+const aidsOf = (p: PlayerSettings) =>
+  JSON.stringify([RACE_HELD_AIDS.map((k) => p[k]), p.keyboardTuning.exitAssist, p.keyboardTuning.brakeAssist, p.race.launch]);
 
 function main(): void {
   // ---- The player's own settings, set as they like them, then saved
@@ -98,8 +156,10 @@ function main(): void {
     assistPreset: 'assisted',
     realism: 'casual',
     cockpitFovDeg: 70,
+    racingLine: false,
+    autoGearbox: false,
     timeOfDayChosen: true,
-    conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'heavy_rain', timeOfDay: 'golden_hour', timeScale: 4, seed: 7 },
+    conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'heavy_rain', timeOfDay: 'golden_hour', timeScale: 4, seed: 7, surfacePreset: 'green', surfaceTimeScale: 0 },
   });
   const sim = new SimulatorSettings();
   const before = saved();
@@ -109,9 +169,10 @@ function main(): void {
   sim.entry(true);
   const s = sim.settings;
   check('entered: the week\'s assists and realism are driven', s.assistPreset === week.assists && s.realism === week.realism, `${s.assistPreset}, ${s.realism}`);
-  const c = resolveTimeOfDay(s.conditions, s.timeOfDayChosen, 'night');
+  const c = resolveTimeOfDay(s.conditions, s.timeOfDayChosen, undefined);
   check('entered on a day circuit: midday 14:00 on a dry track, the clock still (D5)', c.weather === 'clear' && c.timeOfDay === 'midday' && c.timeScale === 0 && c.weatherNodes === undefined && c.seed === 1, JSON.stringify(c));
   check('entered: the default grip ("natural"), building up as usual (1x)', c.surfacePreset === 'natural' && c.surfaceTimeScale === 1, `${c.surfacePreset}, ${c.surfaceTimeScale}x`);
+  check('entered: the player\'s own driving aids, as they set them', aidsOf(s) === aidsOf(ownBefore));
   check('entered: the player\'s own settings untouched', sim.own === ownBefore && saved() === before);
   check('entered: the race holds its rules', sim.held);
 
@@ -126,6 +187,9 @@ function main(): void {
     ['track grip', (p) => ({ ...p, conditions: { ...p.conditions, surfacePreset: 'saturated' } })],
     ['grip evolution', (p) => ({ ...p, conditions: { ...p.conditions, surfaceTimeScale: 5 } })],
     ['the whole conditions panel at once (as the panel sends them)', (p) => ({ ...p, conditions: { ...sim.settings.conditions, seed: 3 } })],
+    ['driving aids (racing line, pit guide, gearbox, clutch, overtake, pad steering, pedal helps, launch)', flipAids],
+    ['assist level tile (preset, racing line, clutch, pad steering at once)', (p) => ({ ...p, assistPreset: 'pro', racingLine: true, autoClutch: true, gamepadAssist: true })],
+    ['racing line key', (p) => ({ ...p, racingLine: !p.racingLine })],
   ];
   for (const [what, update] of tries) {
     sim.edit(update);
@@ -133,11 +197,12 @@ function main(): void {
   }
   // The race starts: the same rules put on again (startMpRace), then the race and its results
   sim.raceKind = 'mp';
-  sim.overlay = raceRules();
+  sim.lay(raceRules());
   sim.entry(true);
-  for (const [what, update] of tries) sim.edit(update);
+  for (const [, update] of tries) sim.edit(update);
   check('racing: the same edits change nothing saved', saved() === before);
-  check('racing: still on the race\'s rules', sim.settings.assistPreset === week.assists && sim.settings.conditions.timeOfDay === 'midday');
+  check('racing: still on the race\'s rules', sim.settings.assistPreset === week.assists && sim.settings.conditions.timeOfDay === 'midday' && sim.settings.conditions.surfacePreset === 'natural');
+  check('racing: still on the player\'s own driving aids', aidsOf(sim.settings) === aidsOf(ownBefore));
   // The race server lets go after the flag; the results stay up in the race's session
   sim.entry(false);
   check('results: the race\'s rules stay on through its own session', sim.overlay?.source === 'online');
@@ -149,13 +214,18 @@ function main(): void {
   check('after: the settings driven are the player\'s own', JSON.stringify(sim.settings) === JSON.stringify(ownBefore));
   check('after: saved settings byte-identical to before the race session', saved() === before, `${before.length} bytes`);
   const reloaded = loadPlayerSettings();
-  check('after: a reload reads the player\'s own', reloaded.assistPreset === 'assisted' && reloaded.realism === 'casual' && reloaded.conditions.weather === 'heavy_rain' && reloaded.conditions.timeOfDay === 'golden_hour');
+  check(
+    'after: a reload reads the player\'s own',
+    reloaded.assistPreset === 'assisted' && reloaded.realism === 'casual' && reloaded.conditions.weather === 'heavy_rain' && reloaded.conditions.timeOfDay === 'golden_hour' && reloaded.conditions.surfacePreset === 'green' && !reloaded.racingLine && !reloaded.autoGearbox
+  );
 
   // ---- An edit the race doesn't fix, made during it, is the player's own and saved
   {
     sim.entry(true);
     sim.edit((p) => ({ ...p, cockpitFovDeg: 82 }));
     check('during: a field of view picked in the race is saved', loadPlayerSettings().cockpitFovDeg === 82);
+    sim.edit((p) => ({ ...flipAids(p), cockpitFovDeg: 84 }));
+    check('during: an aid flipped with it is refused, the field of view saved', loadPlayerSettings().cockpitFovDeg === 84 && aidsOf(loadPlayerSettings()) === aidsOf(ownBefore));
     check('during: and the race\'s rules are still the ones driven', sim.settings.assistPreset === week.assists && sim.settings.realism === week.realism);
     sim.entry(false);
     check('during: the player\'s own rules came through untouched', loadPlayerSettings().assistPreset === 'assisted' && loadPlayerSettings().conditions.weather === 'heavy_rain');
@@ -163,15 +233,29 @@ function main(): void {
 
   // ---- Edits outside races persist
   {
-    sim.edit((p) => ({ ...p, assistPreset: 'pro', realism: 'full', conditions: { ...p.conditions, weather: 'light_rain' } }));
+    sim.edit((p) => ({ ...p, assistPreset: 'pro', realism: 'full', conditions: { ...p.conditions, weather: 'light_rain', surfacePreset: 'heavy' } }));
     const r = loadPlayerSettings();
-    check('outside races: assist preset, realism and weather saved', r.assistPreset === 'pro' && r.realism === 'full' && r.conditions.weather === 'light_rain');
+    check('outside races: assist preset, realism, weather and grip saved', r.assistPreset === 'pro' && r.realism === 'full' && r.conditions.weather === 'light_rain' && r.conditions.surfacePreset === 'heavy');
+    sim.edit(flipAids);
+    check('outside races: the driving aids saved', aidsOf(loadPlayerSettings()) === aidsOf(flipAids(ownBefore)));
     // ... and survive a race session afterwards
     const mid = saved();
     sim.entry(true);
-    sim.edit((p) => ({ ...p, assistPreset: 'assisted' }));
+    sim.edit((p) => ({ ...flipAids(p), assistPreset: 'assisted' }));
     sim.entry(false);
     check('outside races: a race session after them leaves them saved', saved() === mid && loadPlayerSettings().assistPreset === 'pro');
+  }
+
+  // ---- A time trial keeps the locks it had: its assists, realism and dry track, not the driving aids
+  {
+    const trialLock = { timeOfDay: false };
+    sim.lay(trialOverlay(week));
+    const mid = saved();
+    sim.edit((p) => ({ ...p, assistPreset: 'assisted', realism: 'casual' }), trialLock);
+    check('trial: its assists and realism held', saved() === mid);
+    sim.edit((p) => ({ ...p, racingLine: !p.racingLine }), trialLock);
+    check('trial: the racing line stays the player\'s to switch (as before)', saved() !== mid && loadPlayerSettings().racingLine === sim.own.racingLine);
+    sim.lay(null);
   }
 
   // ---- The old way, for comparison: the race's rules written into the save, the player's own put back only on leaving
@@ -184,31 +268,85 @@ function main(): void {
     check('the old way did write the race\'s rules into the save (what this fixes)', saved() !== old);
   }
 
-  // ---- D5: every player the same sky and road, whatever their own
+  // ---- D5 and the night races: every player the same sky and road, whatever their own
   {
-    const a = withRulesOverlay(
-      { ...DEFAULT_PLAYER_SETTINGS, timeOfDayChosen: true, conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'heavy_rain', timeOfDay: 'golden_hour', timeScale: 4, seed: 7 } },
-      raceRules()
-    );
-    const b = withRulesOverlay(
-      { ...DEFAULT_PLAYER_SETTINGS, timeOfDayChosen: false, conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'dynamic', timeOfDay: 'night', seed: 99 } },
-      raceRules()
-    );
-    const pick = (x: PlayerSettings, circuit: 'night' | undefined) => {
-      const r = resolveTimeOfDay(x.conditions, x.timeOfDayChosen, circuit);
-      return JSON.stringify([r.weather, r.timeOfDay, r.timeScale, r.seed, r.weatherNodes ?? null]);
+    const playerA: PlayerSettings = {
+      ...DEFAULT_PLAYER_SETTINGS,
+      timeOfDayChosen: true,
+      conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'heavy_rain', timeOfDay: 'golden_hour', timeScale: 4, seed: 7, surfacePreset: 'green', surfaceTimeScale: 0 },
     };
-    check('D5: two players with other own conditions race the same ones', pick(a, undefined) === pick(b, 'night'), pick(a, undefined));
-    check('D5: the conditions name midday 14:00, a dry track and the default grip', scheduledRaceConditions('midday').timeOfDay === 'midday' && scheduledRaceConditions('midday').weather === 'clear' && scheduledRaceConditions('midday').surfacePreset === SCHEDULED_RACE_GRIP);
-    const rules = scheduledRaceRules({ week: WEEK });
-    check('D5: the race rules summary says midday, dry, natural grip', rules.timeOfDay === 'midday' && rules.dry && rules.grip === 'natural');
-    const night = scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }, Date.now(), 'night'));
-    const nightOf = (x: PlayerSettings) => resolveTimeOfDay(withRulesOverlay(x, night).conditions, true, 'night');
-    check('night: a circuit raced under lights races at night, for every player', nightOf(a).timeOfDay === 'night' && JSON.stringify(nightOf(a)) === JSON.stringify(nightOf(b)), JSON.stringify(nightOf(a)));
+    const playerB: PlayerSettings = {
+      ...DEFAULT_PLAYER_SETTINGS,
+      timeOfDayChosen: false,
+      conditions: { ...DEFAULT_SESSION_CONDITIONS, weather: 'dynamic', timeOfDay: 'morning', seed: 99, surfacePreset: 'saturated', surfaceTimeScale: 5 },
+    };
+    const pick = (x: PlayerSettings, circuit: TimeOfDayId | undefined) => {
+      const r = resolveTimeOfDay(x.conditions, x.timeOfDayChosen, circuit);
+      return JSON.stringify([r.weather, r.timeOfDay, r.timeScale, r.seed, r.weatherNodes ?? null, r.surfacePreset, r.surfaceTimeScale]);
+    };
+    const day = raceRules();
+    const night = raceRulesOn('night')();
+    check('D5: two players with other own conditions race the same ones on a day circuit', pick(withRulesOverlay(playerA, day), undefined) === pick(withRulesOverlay(playerB, day), undefined), pick(withRulesOverlay(playerA, day), undefined));
+    check('night: and on a night circuit', pick(withRulesOverlay(playerA, night), 'night') === pick(withRulesOverlay(playerB, night), 'night'), pick(withRulesOverlay(playerA, night), 'night'));
+    check('night: a circuit raced under lights races at night', resolveTimeOfDay(withRulesOverlay(playerA, night).conditions, true, 'night').timeOfDay === 'night');
     check('night: the rules say so (badge "Night, 21:30")', scheduledRaceRules({ week: WEEK }, Date.now(), 'night').timeOfDay === 'night');
     check('night: as a fixed-setup week of the time trial picks it (weeklyTimeOfDay)', scheduledRaceTimeOfDay('night') === 'night' && scheduledRaceTimeOfDay(undefined) === 'midday');
-    const weekly = withRulesOverlay(DEFAULT_PLAYER_SETTINGS, scheduledRaceOverlay(week, 'weekly'));
-    check('D5: the week\'s race against the AI (a scheduled race nobody else entered) runs at midday too', weekly.conditions.timeOfDay === 'midday' && weekly.timeOfDayChosen);
+    check('D5: the conditions name midday 14:00 and a dry track', scheduledRaceConditions('midday').timeOfDay === 'midday' && scheduledRaceConditions('midday').weather === 'clear');
+    const rules = scheduledRaceRules({ week: WEEK });
+    check('D5: the race rules summary says midday, dry, natural grip', rules.timeOfDay === 'midday' && rules.dry && rules.grip === 'natural' && SCHEDULED_RACE_GRIP === 'natural');
+    const weekly = withRulesOverlay(DEFAULT_PLAYER_SETTINGS, scheduledRaceOverlay(scheduledRaceRules({ week: WEEK }), 'weekly'));
+    check('D5: the week\'s race against the AI (a scheduled race nobody else entered) runs at midday on natural grip too', weekly.conditions.timeOfDay === 'midday' && weekly.timeOfDayChosen && weekly.conditions.surfacePreset === 'natural');
+    check('the week\'s race against the AI holds the driving aids too', scheduledRaceOverlay(week, 'weekly').holdsAids === true);
+  }
+
+  // ---- The car's own dials: the driver's in practice, on the grid and in the race, as in practice under the same preset
+  {
+    const pad = createFlatTestTrack(4000, 400);
+    store.clear();
+    savePlayerSettings({ ...DEFAULT_PLAYER_SETTINGS, assistPreset: 'assisted' });
+    const race = new SimulatorSettings();
+    race.car = createAmgGt3Sim(pad, null);
+    race.car.assistPreset = race.settings.assistPreset;
+    const dials = () => {
+      const t = race.car!.getLiveTunerState();
+      return { tc: t.tcLevel, abs: t.absLevel, bias: t.brakeBiasPct, map: t.engineMap };
+    };
+    const asked: LiveTunerPatch = { tcLevel: 0, absLevel: 0, brakeBiasPct: 55, engineMap: 2 };
+    // Entered: practice on the race's rules (the car on the race's preset)
+    race.entry(true);
+    check('dials: entered, the car runs the race\'s preset', race.car.assistPreset === week.assists);
+    race.car.setLiveTuner({ tcLevel: 6 });
+    check('dials: practice while entered: TC changed from the car', dials().tc === 6);
+    // The grid and the race
+    race.raceKind = 'mp';
+    race.lay(raceRules());
+    race.entry(true);
+    race.car.setLiveTuner({ tcLevel: 5, absLevel: 7 });
+    check('dials: on the grid: TC and ABS changed', dials().tc === 5 && dials().abs === 7);
+    race.car.setLiveTuner(asked);
+    const off = dials();
+    check('dials: in the race: TC and ABS switched off, bias and engine map changed', off.tc === 0 && off.abs === 0 && off.bias === 55 && off.map === 2, JSON.stringify(off));
+    for (const [, update] of tries) race.edit(update);
+    check('dials: refused settings edits during the race leave the driver\'s dials as they set them', JSON.stringify(dials()) === JSON.stringify(off), JSON.stringify(dials()));
+    race.car.setLiveTuner({ tcLevel: 4, absLevel: 3 });
+    check('dials: in the race: TC and ABS back on', dials().tc === 4 && dials().abs === 3);
+    // The same changes in practice on the same preset, with no race: the same dials
+    const practice = createAmgGt3Sim(pad, null);
+    practice.assistPreset = week.assists;
+    practice.setLiveTuner({ tcLevel: 6 });
+    practice.setLiveTuner({ tcLevel: 5, absLevel: 7 });
+    practice.setLiveTuner(asked);
+    practice.setLiveTuner({ tcLevel: 4, absLevel: 3 });
+    const p = practice.getLiveTunerState();
+    check('dials: the race\'s dials are those practice gives on the same preset', p.tcLevel === dials().tc && p.absLevel === dials().abs && p.brakeBiasPct === dials().bias && p.engineMap === dials().map);
+    // A class without ABS (`absAllowed: false`, which no car sets now) gains none from the car, in a race as in practice
+    const noAbs = new F12026CarSim(pad, null, { ...LC_LMDH_SIM_PROFILE, absAllowed: false });
+    noAbs.assistPreset = week.assists;
+    noAbs.setLiveTuner({ absLevel: 8, tcLevel: 2 });
+    check('dials: a class without ABS gains none from the car on the race\'s preset; TC still the driver\'s', noAbs.absLevel === 0 && noAbs.getLiveTunerState().tcLevel === 2);
+    race.raceKind = 'practice';
+    race.entry(false);
+    check('dials: out of the race, the player\'s own preset back on the car', race.car.assistPreset === 'assisted' && loadPlayerSettings().assistPreset === 'assisted');
   }
 
   // ---- The entry's overlay over time
@@ -229,6 +367,7 @@ function main(): void {
     }
     const on = raceRules();
     check('entry: the same rules keep the same overlay (no new state each render)', scheduledEntryOverlay(on, { entered: true, inMpRace: false, inAiRace: false }, raceRules) === on);
+    check('entry: a night circuit\'s rules are other rules', scheduledEntryOverlay(on, { entered: true, inMpRace: false, inAiRace: false }, raceRulesOn('night'))?.conditions?.timeOfDay === 'night');
   }
 
   // ---- A time trial's overlay is the time trial's settings, as before
@@ -256,6 +395,9 @@ function main(): void {
     check('free edit: a time trial\'s assists taken back after it ended, its realism and dry track kept', preset?.assistPreset === undefined && preset?.realism === week.realism && preset?.conditions?.weather === 'clear');
     const all = overlayAfterOwnEdit(careerOverlay({ weather: 'light_rain', timeOfDay: 'dusk' }), own, { ...own, conditions: { ...own.conditions, weather: 'dynamic', timeOfDay: 'noon', weatherNodes: [], timeScale: 2 } });
     check('free edit: every field taken back: no overlay left', all === null, JSON.stringify(all));
+    const weekly = scheduledRaceOverlay(week, 'weekly');
+    const after = overlayAfterOwnEdit(weekly, own, { ...own, conditions: { ...own.conditions, surfacePreset: 'heavy' } });
+    check('free edit: the week\'s race over, the grip picked is the player\'s, the rest and the aids hold kept', after?.conditions?.surfacePreset === undefined && after?.conditions?.weather === 'clear' && after?.holdsAids === true, JSON.stringify(after));
   }
 
   console.log(failures.length === 0 ? '\nAll session rules checks passed' : `\n${failures.length} failed:\n  ${failures.join('\n  ')}`);
