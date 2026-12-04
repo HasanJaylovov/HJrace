@@ -827,6 +827,62 @@
         "label": "Braking cue",
         "hint": "\"Brake\" flashes ahead of each braking point."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Timing plate",
+        "hint": "Position, the running lap with its delta, best, last and predicted laps."
+      },
+      "session": {
+        "label": "Session bar",
+        "hint": "The lap or time left, the session and the time of day."
+      },
+      "banner": {
+        "label": "Race messages",
+        "hint": "Flags, penalties, track limits and pit calls under the session bar. Off shows them as the other layouts do, the pit stop too."
+      },
+      "relative": {
+        "label": "Relative list",
+        "hint": "Races only."
+      },
+      "list": {
+        "label": "List shows",
+        "hint": "Relative: the cars nearest you on the road. Standings: the leader and the places round yours.",
+        "keyHint": "{key} switches it while driving.",
+        "options": {
+          "relative": "Relative",
+          "standings": "Standings"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Needs Proximity radar on as well."
+      },
+      "radarSize": {
+        "label": "Radar size",
+        "hint": "The HUD size scales it too; on a small screen it is held where it would meet the other panels.",
+        "options": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
+      "cluster": {
+        "label": "Instrument cluster",
+        "hint": "Gear, revs, speed, fuel, pedals, driver aids and the battery."
+      },
+      "tyres": {
+        "label": "Tyres",
+        "hint": "Tread temperatures, brakes, pressures and wear."
+      },
+      "damage": {
+        "label": "Damage",
+        "hint": "Shown once something is broken."
+      },
+      "pit": {
+        "label": "Pit lane panel",
+        "hint": "Shown in the pit lane only."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Field of view now: {degrees}°",
       "notWide": "This window is not three screens wide. Span the game across all three (NVIDIA Surround or AMD Eyefinity, then full screen) to give each its own view.",
       "looksTriple": "This window looks like three screens side by side. Choose Three to give each screen its own view."
+    },
+    "gtSim": {
+      "title": "ACC-Like elements"
     }
   },
   "audio": {

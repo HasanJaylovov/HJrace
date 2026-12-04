@@ -43,7 +43,7 @@ for (const retired of ['telemetry', 'minimal', 'engineer', 'dash']) {
   check(`the retired "${retired}" layout opens as Blade`, parseHudPreset(retired) === 'blade');
 }
 check('the retired Classic and Broadcast fall back to Blade', ['classic', 'broadcast'].every((id) => parseHudPreset(id) === 'blade' && parsePlayerSettings({ hud: { preset: id } }).hud.preset === 'blade'));
-check('the game\'s own layouts: the five new ones, GT-like and F1-like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,touring,formula', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
+check('the game\'s own layouts: the five new ones, GT-like, F1-like and ACC-Like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,touring,formula,gt-sim', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
 for (const bad of ['full', 'rennsport', 'Broadcast', 'irdashies ', '', 42, null, undefined, {}, ['dash']]) {
   check(`unknown ${JSON.stringify(bad) ?? 'undefined'} falls back to Blade`, parseHudPreset(bad) === 'blade');
 }

@@ -8,6 +8,7 @@ import { KeyCap } from "@/components/ui/prompts";
 import { isTouchDevice } from "@/lib/input/touch-input";
 import { keyLabel, padButtonLabel } from "@/lib/input/bindings";
 import { DEFAULT_HUD_PRESET, type HudPreset } from "@/lib/settings/hud-layouts";
+import { GtSimCard } from "../gt-sim-rows";
 import {
   autoQuality,
   autoQualityMinScale,
@@ -209,6 +210,8 @@ export function HudTab() {
       {env.settings.hud.preset === "touring" ? (
         <SettingsCard title={tx("gtLikeTitle")} description={tx("gtLikeDescription")} rows={gtLikeRows} />
       ) : null}
+      {/* The ACC-Like layout's own switches, while it is the one chosen */}
+      <GtSimCard />
       <SettingsCard title={tx("title")} rows={[deltaBar, lapSummary, mirror, radar, playerNames, preRaceShow, fullPodium, raceEventCards, boardWidget, engineeringTelemetry, fpsCounter, ...hudAdvanced]} />
     </>
   );

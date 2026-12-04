@@ -827,6 +827,62 @@
         "label": "Segnale di frenata",
         "hint": "«Freno» lampeggia prima di ogni punto di frenata."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Pannello tempi",
+        "hint": "Posizione, giro in corso con il delta, migliore, ultimo e previsto."
+      },
+      "session": {
+        "label": "Barra della sessione",
+        "hint": "Giri o tempo rimasto, la sessione e l’ora del giorno."
+      },
+      "banner": {
+        "label": "Messaggi di gara",
+        "hint": "Bandiere, penalità, limiti della pista e chiamate ai box sotto la barra della sessione. Spento li mostra come negli altri layout, anche il pit stop."
+      },
+      "relative": {
+        "label": "Lista relativa",
+        "hint": "Solo in gara."
+      },
+      "list": {
+        "label": "La lista mostra",
+        "hint": "Relativo: le auto più vicine a te in pista. Classifica: il leader e le posizioni intorno alla tua.",
+        "keyHint": "{key} la cambia mentre guidi.",
+        "options": {
+          "relative": "Relativo",
+          "standings": "Classifica"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Serve anche il radar di prossimità acceso."
+      },
+      "radarSize": {
+        "label": "Dimensione del radar",
+        "hint": "Anche la dimensione dell'HUD lo scala; su uno schermo piccolo viene limitato dove toccherebbe gli altri pannelli.",
+        "options": {
+          "small": "Piccolo",
+          "medium": "Medio",
+          "large": "Grande"
+        }
+      },
+      "cluster": {
+        "label": "Strumenti",
+        "hint": "Marcia, giri motore, velocità, carburante, pedali, aiuti e batteria."
+      },
+      "tyres": {
+        "label": "Gomme",
+        "hint": "Temperature del battistrada, freni, pressioni e usura."
+      },
+      "damage": {
+        "label": "Danni",
+        "hint": "Compare quando qualcosa si rompe."
+      },
+      "pit": {
+        "label": "Pannello della pit lane",
+        "hint": "Solo in pit lane."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Campo visivo attuale: {degrees}°",
       "notWide": "Questa finestra non è larga quanto tre schermi. Estendi il gioco su tutti e tre (NVIDIA Surround o AMD Eyefinity, poi schermo intero) per dare a ciascuno la propria visuale.",
       "looksTriple": "Questa finestra sembra estesa su tre schermi affiancati. Scegli Tre per dare a ogni schermo la propria visuale."
+    },
+    "gtSim": {
+      "title": "Elementi ACC-Like"
     }
   },
   "audio": {

@@ -38,6 +38,7 @@ export type KeyAction =
   | "mfd"
   | "hud"
   | "board"
+  | "gtSimList"
   | "headlights"
   | "headlightFlash"
   | "pitLimiter"
@@ -118,6 +119,8 @@ export const KEY_ACTIONS: readonly { id: KeyAction; label: string }[] = [
   { id: "mfd", get label() { return t("game.keyActions.mfd"); } },
   { id: "hud", get label() { return t("game.keyActions.hud"); } },
   { id: "board", get label() { return t("game.keyActions.board"); } },
+  // The ACC-Like HUD layout's list: keyboard only, as every pad button has a job already
+  { id: "gtSimList", get label() { return t("game.keyActions.gtSimList"); } },
   { id: "headlights", get label() { return t("game.keyActions.headlights"); } },
   { id: "headlightFlash", get label() { return t("game.keyActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.keyActions.pitLimiter"); } },
@@ -203,6 +206,8 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   hud: ["KeyH"],
   // Beside the HUD's own key, away from L (which restarts the lap)
   board: ["KeyJ"],
+  // The ACC-Like layout's list, relative or standings: every letter has a job, so the key beside the drive mode's
+  gtSimList: ["Quote"],
   headlights: ["KeyU"],
   // Beside the headlights' own key (on QWERTZ the key printed Z, still beside U)
   headlightFlash: ["KeyY"],
@@ -631,6 +636,8 @@ export const HUD_TOGGLE_EVENT = {
   mfdNext: "lc:mfd-next",
   hud: "lc:toggle-hud",
   board: "lc:toggle-board",
+  // The ACC-Like layout's list between the relative and the standings (keyboard only)
+  gtSimList: "lc:toggle-gt-sim-list",
 } as const;
 
 export const STANDARD_BUTTON_NAMES: Record<number, string> = {

@@ -6,6 +6,7 @@
  * Ids are saved in players' settings for good: never rename one, and keep game and product names out of them.
  */
 import { text as t } from "@/lib/text";
+import type { HudSettings } from "./player-settings";
 
 /** Credit for a layout recreated from another project: shown in the pickers and on the About page */
 export interface HudLayoutCredit {
@@ -45,6 +46,8 @@ export const BUILT_IN_HUD_LAYOUTS = [
   // Laid out the way a road-racing game and a Formula game lay out their race screens, drawn in the game's own look
   { id: "touring", get label() { return t("game.hudLayouts.touring"); }, get detail() { return t("game.hudLayouts.touringDetail"); } },
   { id: "formula", get label() { return t("game.hudLayouts.formula"); }, get detail() { return t("game.hudLayouts.formulaDetail"); } },
+  // Laid out the way a GT3 sim lays out its race screen, drawn in the game's own look
+  { id: "gt-sim", get label() { return t("game.hudLayouts.gtSim"); }, get detail() { return t("game.hudLayouts.gtSimDetail"); } },
 ] as const satisfies readonly HudLayoutInfo[];
 
 /** Layouts recreated from other open-source HUD projects, credited to their authors */
@@ -123,6 +126,16 @@ export const PHONE_HUD_ATTR = "data-phone-hud";
 export function phoneHudDrawn(): boolean {
   return typeof document !== "undefined" && document.documentElement.hasAttribute(PHONE_HUD_ATTR);
 }
+
+/** Whether a layout shows a kind of notice itself (`ownRaceControl`, `ownPit`): always, never, or by the player's switches */
+export type OwnNotices = boolean | ((hud: HudSettings | undefined) => boolean);
+
+/**
+ * A layout's `ownRaceControl` / `ownPit` with these HUD settings: false (the shared notices draw) unless the layout
+ * shows those notices itself now
+ */
+export const ownsNotices = (own: OwnNotices | undefined, hud: HudSettings | undefined): boolean =>
+  typeof own === "function" ? own(hud) : Boolean(own);
 
 /** A layout id this build has */
 export const isHudPreset = (value: unknown): value is HudPreset => HUD_PRESETS.includes(value as HudPreset);

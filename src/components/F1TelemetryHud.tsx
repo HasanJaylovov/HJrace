@@ -94,6 +94,8 @@ import { DEFAULT_GT_LIKE_SETTINGS } from "@/lib/settings/gt-like-hud";
 import { GtCountdown } from "./hud/gt-like/GtEvents";
 import { WAIT_TICKS } from "./hud/gt-like/countdown";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
+import { GT_SIM_STYLE, GtSimHud } from "./hud/styles/GtSimHud";
+import { switchGtSimList } from "@/lib/settings/gt-sim-hud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
   HudSkinProvider,
@@ -111,7 +113,7 @@ import { anchor, buildHudMap, revRangeOf, setActiveHudParts, useLapInvalid, type
 import { hudPartsKey, withLayoutParts, type HudLayoutParts } from "@/lib/settings/hud-parts";
 import type { TouchParts } from "@/lib/settings/touch-parts";
 import type { BoardWidgetMode, HudPreset } from "@/lib/settings/player-settings";
-import { DEFAULT_HUD_PRESET, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { DEFAULT_HUD_PRESET, ownsNotices, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
 import { PodiumOverlay } from "./hud/PodiumOverlay";
 import { PodiumBoard } from "./hud/PodiumBoard";
@@ -147,6 +149,8 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   // The game's own layouts after a road-racing game's and a Formula game's race screens
   touring: { component: GtLikeHud, ...GT_LIKE_STYLE },
   formula: { component: F1LikeHud, bottomClearance: 160, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownDamage: true },
+  // ACC-Like: the game's own layout after a GT3 sim's race screen
+  "gt-sim": { component: GtSimHud, ...GT_SIM_STYLE },
 };
 /** Every preset gives way to the Phone HUD on a phone-sized screen, and the game's own wherever the touch controls are up (`showsPhoneHud`) */
 const PHONE_STYLE: HudStyleDef = { component: PhoneHud, bottomClearance: 16 };
@@ -545,6 +549,16 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     window.addEventListener(HUD_TOGGLE_EVENT.hud, toggle);
     return () => window.removeEventListener(HUD_TOGGLE_EVENT.hud, toggle);
   }, []);
+  // The ACC-Like layout's list key (bindings.ts `gtSimList`): its list between the relative and the standings, saved as
+  // the layout's settings card's choice, so the key and the card stay in step and the choice lasts
+  const onChangeSettings = props.displayPanel?.onChangeSettings;
+  const listKeyLive = !phone && preset === "gt-sim";
+  useEffect(() => {
+    if (!listKeyLive || !onChangeSettings) return;
+    const flip = () => onChangeSettings((st) => ({ ...st, hud: { ...st.hud, gtSim: switchGtSimList(st.hud.gtSim) } }));
+    window.addEventListener(HUD_TOGGLE_EVENT.gtSimList, flip);
+    return () => window.removeEventListener(HUD_TOGGLE_EVENT.gtSimList, flip);
+  }, [listKeyLive, onChangeSettings]);
   useEffect(() => {
     setHiddenNote(hudHidden);
     if (!hudHidden) return;
@@ -589,6 +603,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const ownRadar = !phone && preset === "touring" ? gtLike.blindSpot || mfdRadarShown : Boolean(style?.ownRadar);
   // GT-Like's own start lights: its countdown ring, drawn in the shared gantry's place
   const gtRing = !phone && preset === "touring" && gtLike.countdown;
+  // A layout that shows race control's calls or the pit stop itself (now, with the player's switches): the shared
+  // notices step aside for those
+  const ownCalls = ownsNotices(style?.ownRaceControl, hud);
+  // GT-Like's own pit-lane panel counts as the layout showing the pit stop itself
+  const ownPitStop = ownsNotices(style?.ownPit, hud) || gtPitPanel;
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
@@ -613,6 +632,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         <DamageWidget damage={damage} carClass={carClass} />
       </div>
     ) : null;
+  // The force-feedback strength the car drives with (its own, else the wheel's), while a wheel's force feedback is live
+  const wheelSettings = props.displayPanel?.settings.wheel;
+  const ffbGain = props.ffbMeter && wheelSettings ? (wheelSettings.ffbPerCar?.[props.vehicleModel]?.gain ?? wheelSettings.ffbGain) : null;
   const weatherNode = props.weather && !phone && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
   const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
   // The lap board: large screens only (never with the touch pads or the phone layout), outside races, where the race's
@@ -690,9 +712,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                 : 52
             : lightsPhase && style?.topClearanceInLights !== undefined
               ? style.topClearanceInLights
-              : !hud?.deltaBar && style?.topClearanceWithoutDelta !== undefined
-                ? style.topClearanceWithoutDelta
-                : (style?.topClearance ?? 0);
+              : style?.topClearanceFor
+                ? style.topClearanceFor(hud)
+                : !hud?.deltaBar && style?.topClearanceWithoutDelta !== undefined
+                  ? style.topClearanceWithoutDelta
+                  : (style?.topClearance ?? 0);
   // Touch screens have no Esc key: a Menu button opens the pause menu
   const menuButton = (
     <span className="pointer-events-auto hidden pointer-coarse:block">
@@ -810,6 +834,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           carId={props.carId}
           gtLike={hud?.gtLike}
           netStats={race?.multiplayer ? props.peerStats : undefined}
+          hudSettings={hud}
+          ffbGain={ffbGain}
+          limiterKey={props.keyNames?.pitLimiter}
         />
       ) : (
         /* Fallback top-left: timing tower (race) and lap timing */
@@ -882,7 +909,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {hud?.deltaBar && !phone && !style?.ownDeltaBar && !lightsPhase && !rollingPhase ? <DeltaBar deltaS={deltaS} runId={telemetry.runId ?? 0} /> : null}
         {/* The race's last lap, called as the leader starts it (mounted through the lights, which arm it) */}
         {race ? <FinalLapNotice race={race} /> : null}
-        {!lightsPhase ? (
+        {!lightsPhase && !ownCalls ? (
           <RaceControlBanner
             status={telemetry.trackLimits}
             offTrack={telemetry.offTrack}
@@ -891,10 +918,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             yellowGiveBack={race?.giveBack}
           />
         ) : null}
-        {!lightsPhase && telemetry.pit && !gtPitPanel ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {!lightsPhase && telemetry.pit && !ownPitStop ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
-        {!lightsPhase && race ? (
+        {!lightsPhase && race && !ownCalls ? (
           <RaceIncidentFeed
             messages={race.raceControl}
             yellow={race.yellow}

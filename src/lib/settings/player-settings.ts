@@ -72,6 +72,7 @@ import { DEFAULT_DEVICE_ASSIST_TUNING, sanitizeAssistTuning, type DeviceAssistTu
 import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settings/hud-layouts";
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
 import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
+import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/settings/gt-sim-hud";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -382,6 +383,8 @@ export interface HudSettings {
   raceEventCards: boolean;
   /** The GT-Like layout's own parts and choices (gt-like-hud.ts) */
   gtLike: GtLikeSettings;
+  /** The ACC-Like layout's own switches: each of its elements, and its list (relative or standings) */
+  gtSim: GtSimHudSettings;
 }
 
 export type BoardWidgetMode = "lapEnd" | "open" | "closed";
@@ -637,6 +640,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   fullPodium: true,
   raceEventCards: true,
   gtLike: DEFAULT_GT_LIKE_SETTINGS,
+  gtSim: DEFAULT_GT_SIM_HUD,
 };
 
 export const DEFAULT_CONTENT_LIBRARY: ContentLibrary = {
@@ -1140,6 +1144,7 @@ function parseHud(v: unknown): HudSettings {
     fullPodium: bool(v.fullPodium, d.fullPodium),
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
     gtLike: parseGtLikeSettings(v.gtLike),
+    gtSim: parseGtSimHud(v.gtSim),
   };
 }
 

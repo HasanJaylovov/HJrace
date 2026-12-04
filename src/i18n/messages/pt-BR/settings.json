@@ -827,6 +827,62 @@
         "label": "Aviso de frenagem",
         "hint": "\"Freio\" pisca antes de cada ponto de frenagem."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Painel de tempos",
+        "hint": "Posição, a volta atual com o delta, melhor, última e prevista."
+      },
+      "session": {
+        "label": "Barra da sessão",
+        "hint": "Voltas ou tempo restante, a sessão e a hora do dia."
+      },
+      "banner": {
+        "label": "Mensagens da corrida",
+        "hint": "Bandeiras, punições, limites de pista e chamadas de box sob a barra da sessão. Desligado, aparecem como nos outros layouts, o pit stop também."
+      },
+      "relative": {
+        "label": "Lista relativa",
+        "hint": "Só em corridas."
+      },
+      "list": {
+        "label": "A lista mostra",
+        "hint": "Relativo: os carros mais perto de você na pista. Classificação: o líder e as posições ao redor da sua.",
+        "keyHint": "{key} troca a lista enquanto você dirige.",
+        "options": {
+          "relative": "Relativo",
+          "standings": "Classificação"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Precisa do radar de proximidade ligado também."
+      },
+      "radarSize": {
+        "label": "Tamanho do radar",
+        "hint": "O tamanho do HUD também o escala; em uma tela pequena ele é limitado onde encostaria nos outros painéis.",
+        "options": {
+          "small": "Pequeno",
+          "medium": "Médio",
+          "large": "Grande"
+        }
+      },
+      "cluster": {
+        "label": "Instrumentos",
+        "hint": "Marcha, giro, velocidade, combustível, pedais, assistências e bateria."
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "Temperaturas da banda, freios, pressões e desgaste."
+      },
+      "damage": {
+        "label": "Danos",
+        "hint": "Aparece quando algo quebra."
+      },
+      "pit": {
+        "label": "Painel do pit lane",
+        "hint": "Só no pit lane."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Campo de visão atual: {degrees}°",
       "notWide": "Esta janela não tem a largura de três telas. Estenda o jogo pelas três (NVIDIA Surround ou AMD Eyefinity, depois tela cheia) para dar a cada uma sua própria visão.",
       "looksTriple": "Esta janela parece ter três telas lado a lado. Escolha Três para dar a cada tela sua própria visão."
+    },
+    "gtSim": {
+      "title": "Elementos do ACC-Like"
     }
   },
   "audio": {

@@ -827,6 +827,62 @@
         "label": "Báo phanh",
         "hint": "\"Phanh\" nhấp nháy trước mỗi điểm phanh."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Bảng thời gian",
+        "hint": "Thứ hạng, vòng đang chạy kèm delta, vòng tốt nhất, vòng trước và dự kiến."
+      },
+      "session": {
+        "label": "Thanh phiên",
+        "hint": "Số vòng hoặc thời gian còn lại, phiên và giờ trong ngày."
+      },
+      "banner": {
+        "label": "Thông báo cuộc đua",
+        "hint": "Cờ, án phạt, giới hạn đường đua và lệnh vào pit dưới thanh phiên. Tắt sẽ hiển thị chúng như các bố cục khác, kể cả lượt dừng pit."
+      },
+      "relative": {
+        "label": "Danh sách xe lân cận",
+        "hint": "Chỉ khi đua."
+      },
+      "list": {
+        "label": "Danh sách hiển thị",
+        "hint": "Xe lân cận: những xe gần bạn nhất trên đường đua. Bảng xếp hạng: xe dẫn đầu và các vị trí quanh bạn.",
+        "keyHint": "Nhấn {key} để đổi khi đang lái.",
+        "options": {
+          "relative": "Xe lân cận",
+          "standings": "Bảng xếp hạng"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Cần bật cả Radar khoảng cách."
+      },
+      "radarSize": {
+        "label": "Kích thước radar",
+        "hint": "Kích thước HUD cũng thu phóng nó; trên màn hình nhỏ, nó bị giới hạn để không chạm các bảng khác.",
+        "options": {
+          "small": "Nhỏ",
+          "medium": "Vừa",
+          "large": "Lớn"
+        }
+      },
+      "cluster": {
+        "label": "Cụm đồng hồ",
+        "hint": "Số, vòng tua, tốc độ, xăng, bàn đạp, hỗ trợ lái và pin."
+      },
+      "tyres": {
+        "label": "Lốp",
+        "hint": "Nhiệt độ mặt lốp, phanh, áp suất và độ mòn."
+      },
+      "damage": {
+        "label": "Hư hại",
+        "hint": "Hiện khi có bộ phận hỏng."
+      },
+      "pit": {
+        "label": "Bảng làn pit",
+        "hint": "Chỉ hiện trong làn pit."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Góc nhìn (FOV) hiện tại: {degrees}°",
       "notWide": "Cửa sổ này chưa rộng bằng ba màn hình. Hãy trải game ra cả ba màn (NVIDIA Surround hoặc AMD Eyefinity, rồi bật toàn màn hình) để mỗi màn có góc nhìn riêng.",
       "looksTriple": "Cửa sổ này trông như ba màn hình đặt cạnh nhau. Hãy chọn Ba để mỗi màn hình có góc nhìn riêng."
+    },
+    "gtSim": {
+      "title": "Thành phần ACC-Like"
     }
   },
   "audio": {

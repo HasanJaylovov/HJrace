@@ -827,6 +827,62 @@
         "label": "Signal de freinage",
         "hint": "« Frein » clignote avant chaque point de freinage."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Panneau chrono",
+        "hint": "Position, tour en cours avec son delta, meilleur, dernier et tour prévu."
+      },
+      "session": {
+        "label": "Barre de séance",
+        "hint": "Tours ou temps restant, la séance et l’heure du jour."
+      },
+      "banner": {
+        "label": "Messages de course",
+        "hint": "Drapeaux, pénalités, limites de piste et appels au stand sous la barre de séance. Désactivé, ils s'affichent comme dans les autres dispositions, l'arrêt au stand aussi."
+      },
+      "relative": {
+        "label": "Liste relative",
+        "hint": "En course uniquement."
+      },
+      "list": {
+        "label": "La liste affiche",
+        "hint": "Relatif : les voitures les plus proches de vous sur la piste. Classement : le leader et les places autour de la vôtre.",
+        "keyHint": "{key} la change pendant que vous roulez.",
+        "options": {
+          "relative": "Relatif",
+          "standings": "Classement"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Nécessite aussi le radar de proximité."
+      },
+      "radarSize": {
+        "label": "Taille du radar",
+        "hint": "La taille du HUD l'agrandit aussi ; sur un petit écran, elle est limitée là où il toucherait les autres panneaux.",
+        "options": {
+          "small": "Petit",
+          "medium": "Moyen",
+          "large": "Grand"
+        }
+      },
+      "cluster": {
+        "label": "Instruments",
+        "hint": "Rapport, régime, vitesse, carburant, pédales, aides et batterie."
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "Températures de la bande, freins, pressions et usure."
+      },
+      "damage": {
+        "label": "Dégâts",
+        "hint": "Affiché dès que quelque chose est cassé."
+      },
+      "pit": {
+        "label": "Panneau de la voie des stands",
+        "hint": "Affiché dans la voie des stands uniquement."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Champ de vision actuel : {degrees}°",
       "notWide": "Cette fenêtre n’a pas la largeur de trois écrans. Étendez le jeu sur les trois (NVIDIA Surround ou AMD Eyefinity, puis plein écran) pour donner à chacun sa propre vue.",
       "looksTriple": "Cette fenêtre ressemble à trois écrans côte à côte. Choisissez Trois pour donner à chaque écran sa propre vue."
+    },
+    "gtSim": {
+      "title": "Éléments ACC-Like"
     }
   },
   "audio": {

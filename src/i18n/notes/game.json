@@ -525,6 +525,7 @@
   "account.join.thisOnly": "Question before this device joins an account with no driver name yet.",
   "keyActions.pitLimiter": "Key binding (Controls): switches the pit lane speed limiter on and off. In the pit lane's speed zone it is on by itself.",
   "keyActions.driveMode": "Key binding (Controls): switches a hybrid or electric car to its next drive mode (the modes its maker gave it, such as Race Hybrid or Hot Lap), round to the first again. Cars without modes ignore it.",
+  "keyActions.gtSimList": "Key binding (Controls): while the ACC-Like HUD layout is chosen, switches its left-hand list between the relative (the cars nearest on the road) and the standings (the running order). Keep \"ACC-Like\" as the layout's name is written in your language (hudLayouts.gtSim); use the same words for relative and standings as settings.rows.gtSim.list.options.",
   "padActions.pitLimiter": "Controller button binding: switches the pit lane speed limiter on and off.",
   "padActions.driveMode": "Controller button binding: switches a hybrid or electric car to its next drive mode, round to the first again.",
   "pit.speeding": "Race control's call shown in the race feed and penalties: the driver went over the pit lane speed limit. {limit} is the limit in km/h.",
@@ -614,5 +615,7 @@
   "raceQueue.stay": "Dialog button: keeps the player entered in the scheduled online race and cancels what they started.",
   "raceQueue.leftForAi": "Short notice at the top of the screen: a race against the AI started while the player was entered in a scheduled online race, so the game took them out of the online race.",
   "raceQueue.leftForCareer": "Short notice at the top of the screen: a career round or test day started while the player was entered in a scheduled online race, so the game took them out of the online race.",
-  "raceQueue.gridSoon": "Short notice while the player practises before a scheduled online race they entered: in 30 seconds the game moves their car to its starting slot on the grid, ready for the lights."
+  "raceQueue.gridSoon": "Short notice while the player practises before a scheduled online race they entered: in 30 seconds the game moves their car to its starting slot on the grid, ready for the lights.",
+  "hudLayouts.gtSim": "Name of a HUD layout laid out like a GT3 racing sim's race screen. Keep \"ACC\" as it is (it names the style), translate only \"Like\" if your language says \"style\" instead.",
+  "hudLayouts.gtSimDetail": "One line under the ACC-Like layout's name in the layout picker: its main panels. At most about 52 characters."
 }

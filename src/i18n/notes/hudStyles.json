@@ -489,5 +489,17 @@
   "gtLike.session": "The session strip (clock, time of day, weather) at the top right.",
   "gtLike.timeOfDay": "The in-game clock (the time of day at the circuit), not the session clock.",
   "gtLike.air": "Label before the air temperature.",
-  "gtLike.track": "Label before the track surface temperature."
+  "gtLike.track": "Label before the track surface temperature.",
+  "gtSim.pred": "ACC-Like layout, timing plate: short label before the predicted time of the lap being driven. Mono capitals, about 5 characters.",
+  "gtSim.timeLeft": "ACC-Like layout, session bar: label before the time left in a timed session (qualifying). One short word.",
+  "gtSim.lapsUp": "ACC-Like layout, relative list: tag on a car that is {laps} laps ahead of the player on the road (L = laps). About 4 characters.",
+  "gtSim.lapsDown": "ACC-Like layout, relative list: tag on a car that is {laps} laps behind the player (L = laps). Starts with a minus sign. About 4 characters.",
+  "gtSim.toFlag": "ACC-Like layout, fuel block: label after the laps of fuel to spare (+) or short (−) at the chequered flag. One short word.",
+  "gtSim.bias": "ACC-Like layout, cluster: abbreviation of brake bias (share of braking on the front axle). Two or three capitals.",
+  "gtSim.map": "ACC-Like layout, cluster: label of the engine map number. One short word.",
+  "gtSim.mode": "ACC-Like layout, cluster: label of the hybrid or drive mode's name. One short word.",
+  "gtSim.dry": "ACC-Like layout, tyre widget: tag saying the fitted tyre is a dry-weather tyre.",
+  "gtSim.wet": "ACC-Like layout, tyre widget: tag saying the fitted tyre is a wet-weather tyre.",
+  "gtSim.pit": "ACC-Like layout, relative list: tag on a car that is in the pit lane. Three or four characters.",
+  "gtSim.tyreSpoken": "Screen-reader text for one tyre in the ACC-Like layout: its corner, temperature and pressure."
 }

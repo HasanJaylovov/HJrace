@@ -9,6 +9,8 @@ import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
 import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
+import type { OwnNotices } from "@/lib/settings/hud-layouts";
+import type { HudSettings } from "@/lib/settings/player-settings";
 import { Badge, type BadgeSize } from "@/components/ui/Badge";
 import { CHOSEN_PILL, cx, DISABLED, HOVER_PILL, MOTION, PRESSED_PILL } from "@/components/ui/styles";
 import { Trend } from "@/components/ui/icons/Trend";
@@ -159,6 +161,12 @@ export interface HudDesignProps {
   gtLike?: GtLikeSettings;
   /** Online: each other driver's connection (round trip, loss), polled about once a second */
   netStats?: readonly PeerNetStats[];
+  /** The player's HUD settings, for a layout with switches of its own (the ACC-Like layout's) */
+  hudSettings?: HudSettings;
+  /** The force-feedback strength the car drives with (1 = 100 %) while a wheel's force feedback is in use, else null */
+  ffbGain?: number | null;
+  /** The pit limiter's key name, for a layout that calls the pit entry itself (`ownPit`) */
+  limiterKey?: string;
 }
 
 /**
@@ -180,6 +188,11 @@ export interface HudStyleOptions {
   topClearanceInLights?: number;
   /** The top centre with the player's Delta bar setting off, where the style's group there is its delta bar */
   topClearanceWithoutDelta?: number;
+  /**
+   * The top centre by the style's own switches (its settings card), where they change its group there: in place of
+   * `topClearance` and `topClearanceWithoutDelta` (the start lights' clearance still goes first)
+   */
+  topClearanceFor?: (hud: HudSettings | undefined) => number;
   /** The style shows the live delta at the top centre itself: the shared delta bar stays off */
   ownDeltaBar?: boolean;
   /** The style draws its own proximity radar or spotter: the shared radar stays off */
@@ -188,7 +201,15 @@ export interface HudStyleOptions {
   ownDamage?: boolean;
   /** The style shows the cars ahead and behind with their gaps itself: the shared split gaps stay off */
   ownSplits?: boolean;
+  /**
+   * The style shows race control's calls itself (flags, penalties, track limits): the shared banner and feed stay off.
+   * A function where that hangs on the player's own switches (`ownsNotices`)
+   */
+  ownRaceControl?: OwnNotices;
+  /** The style shows the pit stop itself: the shared pit pill stays off. A function as `ownRaceControl` */
+  ownPit?: OwnNotices;
 }
+
 
 /** Rev light range of the car (the same as the classic speed cluster's) */
 export function revRangeOf(t: CarTelemetry): [number, number] {

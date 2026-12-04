@@ -37,8 +37,9 @@ import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { GtCountdown } from "@/components/hud/gt-like/GtEvents";
 import { WAIT_TICKS } from "@/components/hud/gt-like/countdown";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
+import { GT_SIM_STYLE, GtSimHud } from "@/components/hud/styles/GtSimHud";
 import { HudPreview } from "@/components/settings/hud-preview";
-import { HUD_LAYOUTS, isHudPreset, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { HUD_LAYOUTS, isHudPreset, ownsNotices, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { LapSummary } from "@/components/hud/LapSummary";
 import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
@@ -58,6 +59,7 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   "racing-line": { component: RacingLineHud, options: RACING_LINE_STYLE },
   touring: { component: GtLikeHud, options: GT_LIKE_STYLE },
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
+  "gt-sim": { component: GtSimHud, options: GT_SIM_STYLE },
   // The third-party layouts, as F1TelemetryHud's HUD_STYLES gives them
   irdashies: { component: IrDashiesHud, options: { bottomClearance: 200, mfdFolded: true } },
   racevision: { component: RaceVisionHud, options: { bottomClearance: 200, mfdFolded: true, topClearance: 80 } },
@@ -341,6 +343,11 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const fixture = useMemo(() => hudFixture(track, query.scenario), [track, query.scenario]);
   // The Pit page's choices, kept here as the drive's crew would (pit-stop.ts)
   const [strategy, setStrategy] = useState<PitStrategyState | null>(null);
+  // A layout that calls race control and the pit entry itself (ownRaceControl, ownPit) reads the notices from the
+  // telemetry, as in the race; the others get them in the shared column below
+  const own = STYLES[query.style]?.options;
+  const ownCalls = ownsNotices(own?.ownRaceControl, undefined);
+  const ownPit = ownsNotices(own?.ownPit, undefined);
   // A moment that is a change (an overtake, laps run) draws the frames before it first, in turn, then this one
   const before = fixture.before ?? [];
   const [step, setStep] = useState(0);
@@ -358,14 +365,21 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   }, [fixture]);
   const t = useMemo(() => {
     const now = step < before.length ? before[step] : fixture.t;
-    const withPit = now.pit && strategy ? { ...now, pit: { ...now.pit, strategy } } : now;
+    let withPit = now.pit && strategy ? { ...now, pit: { ...now.pit, strategy } } : now;
+    if (ownCalls && query.limits && withPit.trackLimits) {
+      withPit = { ...withPit, trackLimits: { ...withPit.trackLimits, message: { kind: "lap_invalid", text: "Track limits · lap deleted", detail: "Turn 4", atMs: 0 } } };
+    }
+    if (ownPit && query.pit === "approach" && withPit.pit) {
+      const pit = withPit.pit;
+      withPit = { ...withPit, pit: { ...pit, phase: "approach", entryM: 250, entrySide: "left", strategy: { ...pit.strategy, boxRequested: true } } };
+    }
     const race = withPit.race;
     if (!query.flag || !race) return withPit;
     return {
       ...withPit,
       race: query.flag === "lapped" ? { ...race, lappedAhead: "RUB" } : { ...race, blueFlag: "MUS", blueFlagWarn: query.flag === "blueWarn" || undefined },
     };
-  }, [fixture.t, before, step, strategy, query.flag]);
+  }, [fixture.t, before, step, strategy, query.flag, query.limits, query.pit, ownCalls, ownPit]);
   const onChangePitStrategy = (patch: Partial<PitStrategyState>) =>
     setStrategy((s) => (fixture.t.pit ? { ...(s ?? fixture.t.pit.strategy), ...patch } : s));
   const { tracker } = useLapDeltaTracker(fixture.t, track.totalLengthM);
@@ -448,10 +462,11 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             gtLike={query.gt}
             netStats={fixture.netStats}
             touch={Boolean(query.touch)}
+            limiterKey="L"
           />
         </HudRunProvider>
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
-        <div data-touch-ignore="" className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearance ?? 0) * zoom * query.size) }}>
+        <div data-touch-ignore="" className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearanceFor?.(undefined) ?? style.options.topClearance ?? 0) * zoom * query.size) }}>
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
             {/* An online race's grid phase draws the lights' countdown and the launch tip, as the in-race HUD does */}
             {query.scenario === "grid" ? <StartLights race={t.race} ownLightsS={gtRing ? WAIT_TICKS : undefined} /> : null}
@@ -459,7 +474,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             {gtRing ? <GtCountdown t={t} beeps={false} /> : null}
             {startCue.clock && t.startNotice ? <StartClock notice={t.startNotice} /> : null}
             <FinalLapNotice race={t.race} hold />
-            {query.limits ? (
+            {query.limits && !ownCalls ? (
               <RaceControlBanner
                 status={{
                   ...t.trackLimits!,
@@ -469,7 +484,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
                 race={Boolean(t.race)}
               />
             ) : null}
-            {query.flag && t.race ? (
+            {query.flag && t.race && !ownCalls ? (
               <RaceIncidentFeed
                 messages={t.race.raceControl}
                 blueFlag={t.race.blueFlag}
@@ -478,7 +493,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
               />
             ) : null}
             {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={t.startNotice?.penalties !== false} /> : null}
-            {query.pit === "approach" && t.pit ? (
+            {query.pit === "approach" && t.pit && !ownPit ? (
               <PitStopOverlay
                 telemetry={{
                   ...t,

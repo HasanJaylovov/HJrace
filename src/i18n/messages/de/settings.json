@@ -827,6 +827,62 @@
         "label": "Bremshinweis",
         "hint": "„Bremse“ blinkt vor jedem Bremspunkt."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Zeitentafel",
+        "hint": "Position, laufende Runde mit Delta, beste, letzte und prognostizierte Runde."
+      },
+      "session": {
+        "label": "Sessionleiste",
+        "hint": "Runde oder Restzeit, Session und Tageszeit."
+      },
+      "banner": {
+        "label": "Rennmeldungen",
+        "hint": "Flaggen, Strafen, Streckenbegrenzung und Boxenrufe unter der Sessionleiste. Aus zeigt sie wie die anderen Layouts, den Boxenstopp ebenso."
+      },
+      "relative": {
+        "label": "Relativ-Liste",
+        "hint": "Nur in Rennen."
+      },
+      "list": {
+        "label": "Liste zeigt",
+        "hint": "Relativ: die Autos, die dir auf der Strecke am nächsten sind. Wertung: der Führende und die Plätze um deinen.",
+        "keyHint": "{key} wechselt sie während der Fahrt.",
+        "options": {
+          "relative": "Relativ",
+          "standings": "Wertung"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Braucht auch das Näherungsradar."
+      },
+      "radarSize": {
+        "label": "Radargröße",
+        "hint": "Die HUD-Größe skaliert es mit; auf kleinen Bildschirmen wird es begrenzt, wo es die anderen Anzeigen berühren würde.",
+        "options": {
+          "small": "Klein",
+          "medium": "Mittel",
+          "large": "Groß"
+        }
+      },
+      "cluster": {
+        "label": "Instrumente",
+        "hint": "Gang, Drehzahl, Tempo, Tank, Pedale, Fahrhilfen und Batterie."
+      },
+      "tyres": {
+        "label": "Reifen",
+        "hint": "Laufflächentemperaturen, Bremsen, Drücke und Verschleiß."
+      },
+      "damage": {
+        "label": "Schaden",
+        "hint": "Erscheint, sobald etwas kaputt ist."
+      },
+      "pit": {
+        "label": "Boxengassen-Anzeige",
+        "hint": "Nur in der Boxengasse."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Aktuelles Sichtfeld: {degrees}°",
       "notWide": "Dieses Fenster ist nicht drei Bildschirme breit. Erweitere das Spiel über alle drei (NVIDIA Surround oder AMD Eyefinity, dann Vollbild), damit jeder seine eigene Ansicht bekommt.",
       "looksTriple": "Dieses Fenster wirkt wie drei Bildschirme nebeneinander. Wähle Drei, damit jeder Bildschirm seine eigene Ansicht bekommt."
+    },
+    "gtSim": {
+      "title": "ACC-Like-Elemente"
     }
   },
   "audio": {

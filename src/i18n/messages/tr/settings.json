@@ -827,6 +827,62 @@
         "label": "Fren uyarısı",
         "hint": "Her fren noktasından önce \"Fren\" yanıp söner."
       }
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Zaman paneli",
+        "hint": "Sıra, deltasıyla süren tur, en iyi, son ve tahmini tur."
+      },
+      "session": {
+        "label": "Seans çubuğu",
+        "hint": "Tur ya da kalan süre, seans ve günün saati."
+      },
+      "banner": {
+        "label": "Yarış mesajları",
+        "hint": "Bayraklar, cezalar, pist sınırları ve pit çağrıları seans çubuğunun altında. Kapalıyken pit stop dahil diğer düzenlerdeki gibi gösterilir."
+      },
+      "relative": {
+        "label": "Yakın araçlar listesi",
+        "hint": "Yalnızca yarışlarda."
+      },
+      "list": {
+        "label": "Liste gösterir",
+        "hint": "Yakın araçlar: pistte sana en yakın araçlar. Sıralama: lider ve senin sıranın çevresi.",
+        "keyHint": "Sürüş sırasında {key} ile değiştirilir.",
+        "options": {
+          "relative": "Yakın araçlar",
+          "standings": "Sıralama"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Yakınlık radarının da açık olması gerekir."
+      },
+      "radarSize": {
+        "label": "Radar boyutu",
+        "hint": "HUD boyutu da onu ölçekler; küçük ekranda diğer panellere değeceği yerde sınırlanır.",
+        "options": {
+          "small": "Küçük",
+          "medium": "Orta",
+          "large": "Büyük"
+        }
+      },
+      "cluster": {
+        "label": "Gösterge paneli",
+        "hint": "Vites, devir, hız, yakıt, pedallar, sürüş yardımları ve batarya."
+      },
+      "tyres": {
+        "label": "Lastikler",
+        "hint": "Diş sıcaklıkları, frenler, basınçlar ve aşınma."
+      },
+      "damage": {
+        "label": "Hasar",
+        "hint": "Bir şey bozulunca görünür."
+      },
+      "pit": {
+        "label": "Pit yolu paneli",
+        "hint": "Yalnızca pit yolunda."
+      }
     }
   },
   "driving": {
@@ -940,6 +996,9 @@
       "fovNow": "Mevcut görüş açısı: {degrees}°",
       "notWide": "Bu pencere üç ekran genişliğinde değil. Her ekrana kendi görünümünü vermek için oyunu üçüne birden yay (NVIDIA Surround veya AMD Eyefinity, ardından tam ekran).",
       "looksTriple": "Bu pencere yan yana üç ekran gibi görünüyor. Her ekrana kendi görünümünü vermek için Üç’ü seç."
+    },
+    "gtSim": {
+      "title": "ACC-Like öğeleri"
     }
   },
   "audio": {
