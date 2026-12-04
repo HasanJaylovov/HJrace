@@ -35,7 +35,7 @@ export const KTX2_MODELS: readonly Ktx2Model[] = [
   { model: "/tracks/chang/chang.glb", build: "563a4258" },
   { model: "/tracks/dunsfold/dunsfold.glb", build: "801d33ca" },
   { model: "/tracks/goodwood/goodwood.glb", build: "11024313" },
-  { model: "/tracks/grobnik/grobnik.glb", build: "86923d13" },
+  { model: "/tracks/grobnik/grobnik.glb", build: "86923d13", hires: "a6bcc00d" },
   { model: "/tracks/istanbul_park/istanbul_park.glb", build: "dcbe1f52" },
   { model: "/tracks/jeddah/jeddah.glb", build: "9f9789df" },
   { model: "/tracks/las_vegas/las_vegas.glb", build: "84e1f919" },
