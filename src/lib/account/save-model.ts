@@ -74,6 +74,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "bugesera.spotter_default_off_v2": "device",
   "bugesera.auto_quality_on_v2": "device",
   "bugesera.ffb_belt_min_v1": "device",
+  // Head movement moved to Locked once (player-settings.ts): this device's settings were migrated
+  "bugesera.head_locked_v1": "device",
   "librecorsa.browserAdvice": "device",
   "bugesera.rumble": "device",
   // First run and one-time prompts
@@ -91,6 +93,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // The retired Electron app's notice (menu/RetiredAppNotice.tsx): when each place's was dismissed
   "librecorsa.retired-app-notice": "device",
   "librecorsa.supportPrompt": "device",
+  // The support card's session count and last ask (support-card.ts): asked on this device
+  "lc.supportCard": "device",
   "librecorsa.whatsNewSeen": "device",
   "librecorsa.signInHintShown": "device",
   // Mod packages are on this device only (the launcher's folder, its browser's storage), and so is which are off
