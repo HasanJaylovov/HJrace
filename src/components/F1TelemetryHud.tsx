@@ -715,6 +715,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         compound={tireCompound}
         playerCode={props.profile?.code}
         onChangePitStrategy={props.onChangePitStrategy}
+        radarSheet={preset === "touring" && (hud?.gtLike ?? DEFAULT_GT_LIKE_SETTINGS).mfdRadar}
         autoFold={hud?.mfdAutoCollapse ?? false}
         defaultFolded={(hud?.mfdAutoCollapse ?? false) || Boolean(style?.mfdFolded)}
       />

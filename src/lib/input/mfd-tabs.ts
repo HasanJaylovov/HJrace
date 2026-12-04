@@ -11,7 +11,7 @@
 import type { LiveTunerPatch, LiveTunerState, PitStrategyState, TireCompound } from "@/types/f1";
 
 export type MfdTab = "car" | "pit" | "info";
-export type MfdSheet = "rel" | "stnd" | "tyre" | "energy";
+export type MfdSheet = "rel" | "stnd" | "tyre" | "energy" | "radar";
 export type MfdPress = "up" | "down" | "left" | "right" | "page" | "toggle";
 
 /** A dial on the Car tab. `rare` ones sit under "Less often", after the ones a driver turns every few laps */
