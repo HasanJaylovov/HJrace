@@ -670,6 +670,18 @@ function sideBySide(p: (t: number, tc: number) => Pose, k: (t: number, tc: numbe
   check('client: a disqualified car is out, a ghost, and everyone hears of it', me.isOut('third') && me.ghosted('third', 1e6) && me.feed(61, (p) => p).some((m) => m.id === 100_005));
   me.apply({ n: 6, kind: 'removed', reason: 'blocking', peer: 'me', atS: 70 }, 70);
   check('client: the player taken out knows it', me.selfOut === 'removed');
+
+  // A contact warning goes to both cars: each is told the other one's code, never its own
+  const contact = { n: 1, kind: 'warning', reason: 'contact', peer: 'striker', other: 'hit', atS: 80 } as const;
+  const named = (local: string) => {
+    const c = new StewardClient(local);
+    c.apply(contact, 80);
+    return c.feed(81, (p) => p.toUpperCase())[0];
+  };
+  const striker = named('striker');
+  const hit = named('hit');
+  check('client: the car warned for contact is told the car it hit', striker?.kind === 'warning' && striker.detail === 'Contact with HIT', JSON.stringify(striker));
+  check('client: the car hit is told the car warned', hit?.kind === 'warning' && hit.detail === 'Contact with STRIKER', JSON.stringify(hit));
 }
 
 if (failures.length) {
