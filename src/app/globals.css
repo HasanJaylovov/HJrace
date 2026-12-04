@@ -1445,3 +1445,11 @@ body {
   letter-spacing: 0.06em;
   line-height: 1;
 }
+
+/*
+ * Buy Me a Coffee's floating cup button (src/lib/bmc.ts): a Donate press opens the tip popup by clicking it, so it is
+ * never shown. Its inline display: flex loses to !important
+ */
+#bmc-wbtn {
+  display: none !important;
+}
