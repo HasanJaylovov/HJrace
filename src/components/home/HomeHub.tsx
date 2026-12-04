@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { currentInputMode, useInputMode } from "@/components/menu/input-mode";
-import { focusables, focusOnHover, useFocusNav } from "@/components/menu/useFocusNav";
+import { focusables, focusOnHover, useBackHandler, useFocusNav } from "@/components/menu/useFocusNav";
 import { SourceChip } from "@/components/SourceChip";
 import { Button, EmptyState, MediaTile, Select, Tabs } from "@/components/ui";
 import { CarLiveryPicker } from "./CarLiveryPicker";
@@ -15,6 +15,7 @@ import { keyLabel } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
 import { CURSOR_TILE, cx, MOTION } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
+import { closeBmcPopup, openBmcPopup } from "@/lib/bmc";
 import { useSavedInterfaceSettings, useUnits } from "@/lib/settings/ui-prefs";
 import { DISTANCE_LABEL, distanceIn, SPEED_LABEL, speedIn } from "@/lib/settings/units";
 import { AUTHOR_LINKS, DOCS_CONTROLS_URL, DOCS_FAQ_URL, DOCS_URL, REPO_URL, SITE_DESCRIPTION, SUBREDDIT_NAME, SUBREDDIT_URL } from "@/lib/site";
@@ -323,6 +324,9 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // Ⓑ / Esc closes the Donate tile's tip popup first (its frame can't be driven with a controller)
+  useBackHandler(closeBmcPopup);
+
   useFocusNav(rootRef, {
     onPrevTab: () => cycle(-1),
     onNextTab: () => cycle(1),
@@ -577,6 +581,13 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   <a
                     href={data.supportUrl}
                     onPointerEnter={focusOnHover}
+                    // A press opens Buy Me a Coffee's tip popup over the home page (src/lib/bmc.ts); a middle or
+                    // modified click still opens the support page, with the modders and the Supporter badge
+                    onClick={(e) => {
+                      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      openBmcPopup(tx("donateTile.hint"));
+                    }}
                     aria-label={tx("donateTile.label")}
                     className={cx(TILE, "flex shrink-0 flex-col justify-center gap-1.5 p-5 lg:gap-1 lg:py-4")}
                   >
