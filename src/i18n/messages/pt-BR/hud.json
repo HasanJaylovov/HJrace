@@ -29,7 +29,8 @@
     "joiningRace": "Entrando na corrida das {time}…",
     "cancelJoin": "Cancelar",
     "practise": "Treinar até a largada",
-    "practiseHint": "Pilote no circuito e com o carro da corrida enquanto espera. Você vai para o grid 30 s antes das luzes."
+    "practiseHint": "Pilote no circuito e com o carro da corrida enquanto espera. Você vai para o grid 30 s antes das luzes.",
+    "donations": "As corridas online rodam em servidores que as doações ajudam a pagar. <link>Apoie o LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Regras da corrida",

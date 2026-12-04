@@ -29,7 +29,8 @@
     "joiningRace": "{time} yarışına katılınıyor…",
     "cancelJoin": "İptal",
     "practise": "Başlangıca kadar antrenman yap",
-    "practiseHint": "Beklerken yarışın pistinde, yarışın aracıyla sür. Işıklardan 30 sn önce gride alınırsın."
+    "practiseHint": "Beklerken yarışın pistinde, yarışın aracıyla sür. Işıklardan 30 sn önce gride alınırsın.",
+    "donations": "Çevrim içi yarışlar, masraflarına bağışların katkı sağladığı sunucularda çalışır. <link>LibreCorsa’yı destekle</link>"
   },
   "raceRules": {
     "region": "Yarış kuralları",

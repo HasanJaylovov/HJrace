@@ -29,7 +29,8 @@
     "joiningRace": "Joining the {time} race…",
     "cancelJoin": "Cancel",
     "practise": "Practise until the start",
-    "practiseHint": "Drive the race's circuit and car while you wait. You're put on the grid 30 s before the lights."
+    "practiseHint": "Drive the race's circuit and car while you wait. You're put on the grid 30 s before the lights.",
+    "donations": "Online races run on servers that donations help pay for. <link>Support LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Race rules",

@@ -29,7 +29,8 @@
     "joiningRace": "Đang tham gia cuộc đua lúc {time}…",
     "cancelJoin": "Hủy",
     "practise": "Luyện tập đến giờ xuất phát",
-    "practiseHint": "Lái trên đường đua và với xe của cuộc đua trong lúc chờ. Bạn sẽ được đưa lên hàng xuất phát 30 giây trước khi đèn xuất phát bật."
+    "practiseHint": "Lái trên đường đua và với xe của cuộc đua trong lúc chờ. Bạn sẽ được đưa lên hàng xuất phát 30 giây trước khi đèn xuất phát bật.",
+    "donations": "Các cuộc đua trực tuyến chạy trên máy chủ mà tiền ủng hộ giúp chi trả. <link>Ủng hộ LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Luật cuộc đua",

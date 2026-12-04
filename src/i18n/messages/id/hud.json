@@ -29,7 +29,8 @@
     "joiningRace": "Bergabung ke balapan pukul {time}…",
     "cancelJoin": "Batal",
     "practise": "Latihan sampai start",
-    "practiseHint": "Kendarai sirkuit dan mobil balapan itu sambil menunggu. Kamu dipindahkan ke grid 30 dtk sebelum lampu start."
+    "practiseHint": "Kendarai sirkuit dan mobil balapan itu sambil menunggu. Kamu dipindahkan ke grid 30 dtk sebelum lampu start.",
+    "donations": "Balapan online berjalan di server yang biayanya dibantu oleh donasi. <link>Dukung LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Aturan balapan",

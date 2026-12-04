@@ -29,7 +29,8 @@
     "joiningRace": "Uniéndote a la carrera de las {time}…",
     "cancelJoin": "Cancelar",
     "practise": "Practicar hasta la salida",
-    "practiseHint": "Conduce en el circuito y con el auto de la carrera mientras esperas. Pasas a la parrilla 30 s antes del semáforo."
+    "practiseHint": "Conduce en el circuito y con el auto de la carrera mientras esperas. Pasas a la parrilla 30 s antes del semáforo.",
+    "donations": "Las carreras online funcionan en servidores que las donaciones ayudan a pagar. <link>Apoya LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Reglas de la carrera",

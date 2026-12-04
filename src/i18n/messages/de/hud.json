@@ -29,7 +29,8 @@
     "joiningRace": "Beitritt zum Rennen um {time}…",
     "cancelJoin": "Abbrechen",
     "practise": "Bis zum Start trainieren",
-    "practiseHint": "Fahr die Strecke und das Auto des Rennens, während du wartest. 30 s vor dem Start wirst du in die Startaufstellung gesetzt."
+    "practiseHint": "Fahr die Strecke und das Auto des Rennens, während du wartest. 30 s vor dem Start wirst du in die Startaufstellung gesetzt.",
+    "donations": "Online-Rennen laufen auf Servern, die Spenden mitfinanzieren. <link>LibreCorsa unterstützen</link>"
   },
   "raceRules": {
     "region": "Rennregeln",

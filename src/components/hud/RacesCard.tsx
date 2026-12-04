@@ -22,6 +22,11 @@ import { PositionBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icons";
 import type { RaceRulesSummary } from "@/lib/sim/race-entry";
 import { RaceRulesBadges } from "./RaceRulesBadges";
+import { withBasePath } from "@/lib/base-path";
+import { countSupportPress } from "@/lib/support-press";
+import { useStoreBuild } from "@/lib/use-store-build";
+
+const SUPPORT_LINK = "text-lc-chalk underline decoration-lc-keyline underline-offset-2 hover:decoration-lc-chalk";
 
 export interface RacesCardProps {
   /** A circuit's name, and the name of a race's car (its `car`, else its vehicle's) */
@@ -95,6 +100,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({
   const tx = useTranslations("hud.racesCard");
   const rx = useTranslations("hud.raceRules");
   const format = useFormatter();
+  const storeBuild = useStoreBuild();
   // The countdown ticks every second
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -183,6 +189,19 @@ export const RacesCard: React.FC<RacesCardProps> = ({
               {tx("leave")}
             </Button>
           </div>
+          {/* While waiting for the start: what keeps these races running, one quiet line (no payment links in the
+              store builds). The support page opens in a new tab, so the place in the race is kept */}
+          {storeBuild ? null : (
+            <p className="lc-hint m-0">
+              {tx.rich("donations", {
+                link: (chunks) => (
+                  <a href={withBasePath("/support")} target="_blank" rel="noopener" onClick={() => countSupportPress("waiting-room", "page")} className={SUPPORT_LINK}>
+                    {chunks}
+                  </a>
+                ),
+              })}
+            </p>
+          )}
         </>
       ) : (
         <>

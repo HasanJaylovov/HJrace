@@ -29,7 +29,8 @@
     "joiningRace": "Iscrizione alla gara delle {time}…",
     "cancelJoin": "Annulla",
     "practise": "Allenati fino al via",
-    "practiseHint": "Guida sul circuito e con l’auto della gara mentre aspetti. Vai in griglia 30 s prima del semaforo."
+    "practiseHint": "Guida sul circuito e con l’auto della gara mentre aspetti. Vai in griglia 30 s prima del semaforo.",
+    "donations": "Le gare online girano su server che le donazioni aiutano a pagare. <link>Sostieni LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Regole di gara",

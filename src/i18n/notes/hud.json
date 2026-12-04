@@ -1134,5 +1134,6 @@
   "pauseMenu.quick.audioSettings": "Button opening Settings > Audio.",
   "pauseMenu.quick.graphicsSettings": "Button opening Settings > Display > Graphics.",
   "pauseMenu.quick.keyboardMouse": "Card title in Quick settings when the car is driven with the keyboard (and the mouse).",
-  "mfd.sheets.radar": "An Info page of the MFD that shows the proximity radar (cars around the player, seen from above)."
+  "mfd.sheets.radar": "An Info page of the MFD that shows the proximity radar (cars around the player, seen from above).",
+  "racesCard.donations": "One quiet line in the online race card while the player waits for the start. Keep the <link></link> tags around the link text; the link opens the support page in a new tab. 'Donations help pay for' the servers: they don't pay for all of it."
 }

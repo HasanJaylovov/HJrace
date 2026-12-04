@@ -29,7 +29,8 @@
     "joiningRace": "正在加入 {time} 的賽事…",
     "cancelJoin": "取消",
     "practise": "開賽前自由練習",
-    "practiseHint": "等待期間可用本場賽事的賽道與車款練習。起跑燈亮起前 30 秒會將你送上起跑格。"
+    "practiseHint": "等待期間可用本場賽事的賽道與車款練習。起跑燈亮起前 30 秒會將你送上起跑格。",
+    "donations": "線上比賽運行在由贊助幫忙負擔費用的伺服器上。<link>贊助 LibreCorsa</link>"
   },
   "raceRules": {
     "region": "賽事規則",
