@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Kör nokta yayları",
-        "hint": "Yanında bir araç varken ekranın kenarında bir yay; araç ne kadar örtüşürse o kadar dolu."
+        "hint": "Yanında bir araç varken ekranın kenarında bir yay; araç ne kadar örtüşürse o kadar dolu. Kapalıyken yerine yakınlık radarı görünür."
       },
       "mfdRadar": {
         "label": "MFD'de radar sayfası"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Start kamerası",
-        "hint": "Çevrimdışıyken grid starta beklerken aracının etrafında dönen bir kamera. Işıklardan önce görüşü sana geri verir."
+        "hint": "Çevrimdışıyken grid durarak kalkışı beklerken aracının etrafında dönen bir kamera. Işıklardan önce görüşü sana geri verir."
       },
       "countdown": {
         "label": "Start geri sayımı"

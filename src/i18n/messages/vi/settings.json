@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Vòng cung điểm mù",
-        "hint": "Một vòng cung ở mép màn hình khi có xe chạy song song, càng đầy khi xe chồng lấn càng nhiều."
+        "hint": "Một vòng cung ở mép màn hình khi có xe chạy song song, càng đầy khi xe chồng lấn càng nhiều. Khi tắt, radar khoảng cách sẽ hiện thay thế."
       },
       "mfdRadar": {
         "label": "Trang radar trong MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Camera xuất phát",
-        "hint": "Khi chơi ngoại tuyến, một camera quay quanh xe bạn trong lúc hàng xuất phát chờ. Camera trả lại góc nhìn trước khi đèn bật."
+        "hint": "Khi chơi ngoại tuyến, trước một lần xuất phát đứng, một camera quay quanh xe bạn trong lúc hàng xuất phát chờ. Camera trả lại góc nhìn trước khi đèn bật."
       },
       "countdown": {
         "label": "Đếm ngược xuất phát"

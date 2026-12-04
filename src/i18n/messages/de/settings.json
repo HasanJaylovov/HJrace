@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Toter-Winkel-Bögen",
-        "hint": "Ein Bogen am Bildschirmrand, solange ein Auto neben dir fährt, umso voller, je mehr es sich überlappt."
+        "hint": "Ein Bogen am Bildschirmrand, solange ein Auto neben dir fährt, umso voller, je mehr es sich überlappt. Aus: Stattdessen erscheint das Näherungsradar."
       },
       "mfdRadar": {
         "label": "Radarseite im MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Startkamera",
-        "hint": "Offline eine Kamera um dein Auto, während das Feld auf den Start wartet. Sie gibt vor den Ampeln an dich zurück."
+        "hint": "Offline eine Kamera um dein Auto, während das Feld auf einen stehenden Start wartet. Sie gibt vor den Ampeln an dich zurück."
       },
       "countdown": {
         "label": "Start-Countdown"

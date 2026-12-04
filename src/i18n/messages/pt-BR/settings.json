@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Arcos de ponto cego",
-        "hint": "Um arco na borda da tela enquanto um carro está ao seu lado, mais cheio quanto mais ele se sobrepõe."
+        "hint": "Um arco na borda da tela enquanto um carro está ao seu lado, mais cheio quanto mais ele se sobrepõe. Desligado, o radar de proximidade aparece no lugar."
       },
       "mfdRadar": {
         "label": "Página de radar no MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Câmera da largada",
-        "hint": "Offline, uma câmera ao redor do seu carro enquanto o grid espera a largada. Ela devolve a visão antes das luzes."
+        "hint": "Offline, uma câmera ao redor do seu carro enquanto o grid espera uma largada parada. Ela devolve a visão antes das luzes."
       },
       "countdown": {
         "label": "Contagem da largada"

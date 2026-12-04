@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Arcs d'angle mort",
-        "hint": "Un arc sur le bord de l'écran quand une voiture est à votre hauteur, d'autant plus plein qu'elle chevauche la vôtre."
+        "hint": "Un arc sur le bord de l'écran quand une voiture est à votre hauteur, d'autant plus plein qu'elle chevauche la vôtre. Désactivé, le radar de proximité s'affiche à la place."
       },
       "mfdRadar": {
         "label": "Page radar dans le MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Caméra de départ",
-        "hint": "Hors ligne, une caméra autour de votre voiture pendant que la grille attend le départ. Elle vous rend la main avant les feux."
+        "hint": "Hors ligne, une caméra autour de votre voiture pendant que la grille attend un départ arrêté. Elle vous rend la main avant les feux."
       },
       "countdown": {
         "label": "Compte à rebours du départ"

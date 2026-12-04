@@ -502,7 +502,8 @@
   "rows.gtLike.blindSpot.label": "Curved marks at the screen edges showing a car alongside, in the driver blind spot.",
   "rows.gtLike.mfdRadar.label": "MFD = multi-function display; usually kept as MFD.",
   "rows.gtLike.overtake.label": "A small card with the passed car picture.",
-  "rows.gtLike.startCamera.hint": "Offline = races against the computer (not online races). The lights are the start lights.",
+  "rows.gtLike.startCamera.hint": "Offline = races against the computer (not online races). A standing start = the cars start from rest on the grid (not a rolling start, where they are already moving). The lights are the start lights.",
   "rows.gtLike.brakeCue.hint": "The quoted word is the cue the HUD flashes (hudStyles.gtLike.brake); use the same word.",
-  "display.hud.gtLikeTitle": "GT-Like is the layout name; keep it in Latin letters."
+  "display.hud.gtLikeTitle": "GT-Like is the layout name; keep it in Latin letters.",
+  "rows.gtLike.blindSpot.hint": "Off = with this setting switched off. The proximity radar is the separate radar setting (rows.radar.label): use the same name."
 }

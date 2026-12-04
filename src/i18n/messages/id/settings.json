@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Busur titik buta",
-        "hint": "Busur di tepi layar selama ada mobil di sampingmu, makin penuh makin besar tumpang tindihnya."
+        "hint": "Busur di tepi layar selama ada mobil di sampingmu, makin penuh makin besar tumpang tindihnya. Jika dimatikan, radar jarak tampil sebagai gantinya."
       },
       "mfdRadar": {
         "label": "Halaman radar di MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Kamera start",
-        "hint": "Saat offline, kamera mengitari mobilmu selama grid menunggu start. Kamera kembali ke tampilanmu sebelum lampu."
+        "hint": "Saat offline, kamera mengitari mobilmu selama grid menunggu start diam. Kamera kembali ke tampilanmu sebelum lampu."
       },
       "countdown": {
         "label": "Hitung mundur start"

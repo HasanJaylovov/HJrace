@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Blind-spot arcs",
-        "hint": "An arc at the side of the screen while a car is alongside, fuller the more it overlaps."
+        "hint": "An arc at the side of the screen while a car is alongside, fuller the more it overlaps. Off, the proximity radar shows instead."
       },
       "mfdRadar": {
         "label": "Radar page in the MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Start camera",
-        "hint": "Offline, a camera round your car while the grid waits for the start. It hands back before the lights."
+        "hint": "Offline, a camera round your car while the grid waits for a standing start. It hands back before the lights."
       },
       "countdown": {
         "label": "Start countdown"

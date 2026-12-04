@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Archi dell'angolo cieco",
-        "hint": "Un arco sul bordo dello schermo mentre un'auto ti è affiancata, più pieno quanto più si sovrappone."
+        "hint": "Un arco sul bordo dello schermo mentre un'auto ti è affiancata, più pieno quanto più si sovrappone. Se disattivato, compare invece il radar di prossimità."
       },
       "mfdRadar": {
         "label": "Pagina radar nell'MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Telecamera di partenza",
-        "hint": "Offline, una telecamera intorno alla tua auto mentre la griglia attende il via. Ti restituisce la visuale prima dei semafori."
+        "hint": "Offline, una telecamera intorno alla tua auto mentre la griglia attende una partenza da fermo. Ti restituisce la visuale prima dei semafori."
       },
       "countdown": {
         "label": "Conto alla rovescia del via"

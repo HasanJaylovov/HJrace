@@ -796,7 +796,7 @@
       },
       "blindSpot": {
         "label": "Arcos de punto ciego",
-        "hint": "Un arco en el borde de la pantalla mientras un auto va a tu lado, más lleno cuanto más se superpone."
+        "hint": "Un arco en el borde de la pantalla mientras un auto va a tu lado, más lleno cuanto más se superpone. Desactivado, se muestra el radar de proximidad en su lugar."
       },
       "mfdRadar": {
         "label": "Página de radar en el MFD"
@@ -807,7 +807,7 @@
       },
       "startCamera": {
         "label": "Cámara de salida",
-        "hint": "Sin conexión, una cámara alrededor de tu auto mientras la parrilla espera la salida. Te devuelve el control de la vista antes de los semáforos."
+        "hint": "Sin conexión, una cámara alrededor de tu auto mientras la parrilla espera una salida parada. Te devuelve el control de la vista antes de los semáforos."
       },
       "countdown": {
         "label": "Cuenta atrás de salida"
