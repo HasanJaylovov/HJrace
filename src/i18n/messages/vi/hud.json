@@ -221,6 +221,11 @@
       "stewardsOn": "Bật",
       "stewardsOff": "Tắt",
       "stewardsHint": "Phạt hành vi gây va chạm và đâm đuôi khi phanh; cảnh cáo rồi đưa về làn pit nếu chạy ngược chiều hoặc dừng trên đường đua. Xét xử trên máy chủ phòng",
+      "racingLine": "Đường chạy lý tưởng",
+      "racingLinePlayer": "Người chơi tự chọn",
+      "racingLineOff": "Tắt cho mọi người",
+      "racingLineZones": "Chỉ vùng phanh",
+      "racingLineHint": "Áp dụng cho mọi người trong phòng khi họ còn ở đó; rời phòng thì cài đặt riêng của mỗi người trở lại",
       "collisions": "Va chạm",
       "lockedQualifying": "Bị khóa trong lúc phân hạng",
       "lockedRace": "Bị khóa trong lúc đua chính"

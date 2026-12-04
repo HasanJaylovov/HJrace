@@ -1,15 +1,14 @@
 import * as THREE from "three";
 import { bumpStaticShadows } from "@/lib/render/static-shadow-epoch";
-import { inDeadZone, type BuiltTrackData } from "@/lib/track-data";
+import type { BuiltTrackData } from "@/lib/track-data";
 import { withBasePath } from "@/lib/base-path";
-import { aiLineOffsetM, type BrakingGuide } from "@/lib/sim/speed-profile";
-import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
+import type { BrakingGuide } from "@/lib/sim/speed-profile";
 import {
   applyAsphaltSheen,
   createRacingLineMask,
   type RacingLineMask,
 } from "@/lib/render/asphalt-sheen";
-import type { RacingLineId, RunoffStyle, TrackSamplePoint } from "@/types/f1";
+import type { RunoffStyle, TrackSamplePoint } from "@/types/f1";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { acquireKtx2Loader, ktx2HiresWanted, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
 import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
@@ -26,8 +25,9 @@ import { isCircuitWater, registerCircuitWater, resetCircuitWater } from "@/lib/r
 import { trackColliders } from "@/lib/sim/track-colliders";
 import { fitVisualRoad, inheritedTag } from "@/lib/render/fit-visual-road";
 import { fillRoadSeams, type SeamFillOptions } from "@/lib/render/seam-fill";
-import { createGroundHit, type GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
-import { OVERLAY_LAYER } from "@/lib/render/layers";
+import type { GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
+import { createRacingLineVisual, type RacingLineVisual } from "@/lib/render/racing-line-visual";
+import { createTrackEdgeVisual, type TrackEdgeVisual } from "@/lib/render/track-edge-visual";
 import { cutSceneryBoxes, isCutMaterialMesh, type SceneryCutBox } from "@/lib/scenery-cuts";
 import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/static-scene";
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
@@ -38,9 +38,6 @@ import { venueModelFiles, type VenueModelFiles, type VenuePair } from "@/lib/ven
 /** Nodes of fences, nets and wire whose materials have generic names (a model's "Track_Fences_Safety_Mesh") */
 const THIN_NODE = /fence|wire|chain|cage|catch|(^|[^a-z])net([^a-z]|$)/i;
 
-/** Height of a racing-line dash over the driving surface: clear of its ripple, low enough to read as paint */
-const DASH_SEAT_LIFT_M = 0.035;
-
 /** The built scene of the active circuit */
 export interface BuiltCircuitScene {
   sceneGroup: THREE.Group;
@@ -49,8 +46,15 @@ export interface BuiltCircuitScene {
   updateEnvironment: (elapsedSeconds: number) => void;
   /** Darkens a converted circuit's tyre grooves (AC `groove.ini`) with the racing line's rubber (0..1) */
   setGrooveRubber: (rubber: number) => void;
-  /** Recolours the braking line ahead of the car; `guide` = the car's own braking guide (else the circuit's) */
-  updateDynamicRacingLine: (carS: number, carSpeedMs: number, guide?: BrakingGuide | null) => void;
+  /** The racing line (racing-line-visual.ts): its style is set on it */
+  racingLine: RacingLineVisual;
+  /** The track-edge lines (track-edge-visual.ts): their style is set on them */
+  trackEdges: TrackEdgeVisual;
+  /**
+   * Recolours the braking line ahead of the car; `guide` = the car's braking guide to show (else the circuit's), `edges`:
+   * the track-edge lines are drawn this frame
+   */
+  updateDynamicRacingLine: (carS: number, carSpeedMs: number, guide?: BrakingGuide | null, edges?: boolean) => void;
   /**
    * Sits the racing-line dashes on the real driving surface (the centreline profile misses the road's crown and
    * camber away from the centre, so off-centre dashes sank into or floated over it)
@@ -858,13 +862,6 @@ function pushQuadUpward(
   }
 }
 
-/** Static braking-line dash colour for a braking-zone level (0 throttle, 0.5 lift, 1 braking) */
-function brakingZoneColor(level: number): THREE.Color {
-  if (level < 0.28) return new THREE.Color(0.05, 0.92, 0.38); // Full throttle Green
-  if (level < 0.62) return new THREE.Color(0.98, 0.76, 0.08); // Lift / Transition Yellow-Amber
-  return new THREE.Color(0.98, 0.12, 0.18); // Heavy Braking Zone Red
-}
-
 /** Builds the scene of the active circuit: a procedural stand-in at once, the circuit's own model once it loads */
 export function buildCircuitScene(
   track: BuiltTrackData
@@ -1377,192 +1374,24 @@ export function buildCircuitScene(
   }
 
   // ============================================================================
-  // 3. DYNAMIC 3D DASHED RACING & BRAKING LINE (Along exact fast_lane.ai coordinates)
+  // 3. THE RACING LINE AND THE TRACK-EDGE LINES (racing-line-visual.ts, track-edge-visual.ts)
   // ============================================================================
-  const rlGeom = new THREE.BufferGeometry();
-  const rlPositions: number[] = [];
-  const rlColors: number[] = [];
-  const rlIndices: number[] = [];
-
-  // The driving surface the dashes sit on, once the track's colliders are in
-  let dashGround: GroundQuery | null = null;
-  const dashHit = createGroundHit();
-  // Crisp 3D dashed rectangular marker segments along a car's racing line: the four corners of dash i
-  const p2p = track.pointToPoint;
-  const dashCorners = (i: number, line: RacingLineId): number[] => {
-    const s0 = samples[i];
-    const s1 = samples[(i + 1) % n];
-    // A point-to-point course's dead stretch has no road: no dash (all four corners at one point)
-    if (p2p && inDeadZone(p2p, s0.s)) {
-      const { x, y, z } = s0.position;
-      return [x, y, z, x, y, z, x, y, z, x, y, z];
-    }
-
-    // The exact line the AI drives and the speed profile / braking markers are computed on
-    const p0Base = s0.position.clone().addScaledVector(s0.binormal, aiLineOffsetM(s0, line));
-    const p1Base = s1.position.clone().addScaledVector(s1.binormal, aiLineOffsetM(s1, line));
-
-    const pDashEnd = p0Base.clone().lerp(p1Base, 0.72);
-    const nDashEnd = s0.normal.clone().lerp(s1.normal, 0.72).normalize();
-    const bDashEnd = s0.binormal.clone().lerp(s1.binormal, 0.72).normalize();
-
-    const halfDashW = 0.44;
-    const dashLiftY = 0.048;
-
-    const c0 = p0Base.clone().addScaledVector(s0.normal, dashLiftY);
-    const c1 = pDashEnd.clone().addScaledVector(nDashEnd, dashLiftY);
-
-    const l0 = c0.clone().addScaledVector(s0.binormal, -halfDashW);
-    const r0 = c0.clone().addScaledVector(s0.binormal, halfDashW);
-    const l1 = c1.clone().addScaledVector(bDashEnd, -halfDashW);
-    const r1 = c1.clone().addScaledVector(bDashEnd, halfDashW);
-
-    const out = [l0.x, l0.y, l0.z, r0.x, r0.y, r0.z, l1.x, l1.y, l1.z, r1.x, r1.y, r1.z];
-    if (dashGround) {
-      for (let k = 0; k < 12; k += 3) {
-        if (dashGround.query(out[k], out[k + 2], out[k + 1] + 1.5, dashHit)) out[k + 1] = dashHit.height + DASH_SEAT_LIFT_M;
-      }
-    }
-    return out;
-  };
-
-  // Drawn on the F1 line until a car with its own line hands its braking guide over
-  let rlVertBase = 0;
-  for (let i = 0; i < n; i++) {
-    rlPositions.push(...dashCorners(i, 'f1'));
-
-    const c = brakingZoneColor(samples[i].brakingZone);
-    for (let k = 0; k < 4; k++) {
-      rlColors.push(c.r, c.g, c.b);
-    }
-
-    rlIndices.push(
-      rlVertBase,
-      rlVertBase + 1,
-      rlVertBase + 2,
-      rlVertBase + 1,
-      rlVertBase + 3,
-      rlVertBase + 2
-    );
-    rlVertBase += 4;
-  }
-
-  const rlColorAttr = new THREE.Float32BufferAttribute(rlColors, 3).setUsage(THREE.DynamicDrawUsage);
-  const rlPositionAttr = new THREE.Float32BufferAttribute(rlPositions, 3);
-  rlGeom.setAttribute("position", rlPositionAttr);
-  rlGeom.setAttribute("color", rlColorAttr);
-  rlGeom.setIndex(rlIndices);
-
-  const racingLineMesh = new THREE.Mesh(
-    rlGeom,
-    new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    })
-  );
-  racingLineMesh.renderOrder = 2;
-  // A driving aid, not part of the world: only the view camera sees it, not the reflection probe or the mirrors
-  racingLineMesh.layers.set(OVERLAY_LAYER);
+  const racingLine = createRacingLineVisual(track);
+  const racingLineMesh = racingLine.mesh;
   sceneGroup.add(racingLineMesh);
-
-  /**
-   * Real-time updater for the 3D dashed braking line: dynamically transitions dashes
-   * ahead of the player between Green, Yellow, and Red based on the car's live speed
-   * vs the physics-derived optimal corner speed profile.
-   */
-  let lineGuide: BrakingGuide | null = null;
-  let drawnLine: RacingLineId = 'f1';
-  // Set while the line is hidden: its moving window stops, so the first shown frame repaints every dash
-  let rlSkipped = false;
+  const trackEdges = createTrackEdgeVisual(track);
+  sceneGroup.add(trackEdges.mesh);
   const seatRacingLine = (ground: GroundQuery) => {
-    dashGround = ground;
-    for (let i = 0; i < n; i++) rlPositionAttr.array.set(dashCorners(i, drawnLine), i * 12);
-    rlPositionAttr.needsUpdate = true;
-    rlGeom.computeBoundingSphere();
+    racingLine.seat(ground);
+    trackEdges.seat(ground);
   };
-  const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null) => {
-    // Hidden racing line needs zero CPU urgency work or GPU buffer uploads; guide changes repaint on first visible frame
-    if (!racingLineMesh.visible) {
-      rlSkipped = true;
-      return;
-    }
-    // Another car's guidance: repaint the static braking zones from it, on its own racing line
-    const fullRepaint = guide !== lineGuide || rlSkipped;
-    rlSkipped = false;
-    if (fullRepaint) {
-      lineGuide = guide;
-      const line = guide?.line ?? 'f1';
-      if (line !== drawnLine) {
-        drawnLine = line;
-        for (let i = 0; i < n; i++) rlPositionAttr.array.set(dashCorners(i, line), i * 12);
-        rlPositionAttr.needsUpdate = true;
-        rlGeom.computeBoundingSphere();
-      }
-      for (let i = 0; i < n; i++) {
-        const c = brakingZoneColor(guide ? guide.brakingZone[i] : samples[i].brakingZone);
-        for (let k = 0; k < 4; k++) rlColorAttr.setXYZ(i * 4 + k, c.r, c.g, c.b);
-      }
-    }
-    const stepM = track.totalLengthM / n;
-    const carIdx =
-      Math.floor(
-        (((carS % track.totalLengthM) + track.totalLengthM) %
-          track.totalLengthM) /
-          stepM
-      ) % n;
-
-    // Update physical window from ~65 m behind to ~350 m ahead of the car (independent of track length / sample spacing)
-    const behindSamples = Math.max(6, Math.ceil(65 / Math.max(0.5, stepM)));
-    const aheadSamples = Math.max(40, Math.min(n >> 1, Math.ceil(350 / Math.max(0.5, stepM))));
-    for (let offset = -behindSamples; offset <= aheadSamples; offset++) {
-      const idx = (carIdx + offset + n) % n;
-      const sp = samples[idx];
-      const urgency =
-        offset >= -2
-          ? evaluateDynamicBrakingUrgency(track, carS, carSpeedMs, sp.s, guide)
-          : guide
-            ? guide.brakingZone[idx]
-            : sp.brakingZone;
-
-      let r = 0.05;
-      let g = 0.92;
-      let b = 0.38;
-      if (urgency >= 0.62) {
-        const t = Math.min(1, (urgency - 0.62) / 0.38);
-        r = 0.98;
-        g = THREE.MathUtils.lerp(0.45, 0.08, t);
-        b = THREE.MathUtils.lerp(0.08, 0.16, t);
-      } else if (urgency >= 0.25) {
-        const t = (urgency - 0.25) / 0.37;
-        r = THREE.MathUtils.lerp(0.05, 0.98, t);
-        g = THREE.MathUtils.lerp(0.92, 0.72, t);
-        b = THREE.MathUtils.lerp(0.38, 0.06, t);
-      }
-
-      const vBase = idx * 4;
-      for (let k = 0; k < 4; k++) {
-        rlColorAttr.setXYZ(vBase + k, r, g, b);
-      }
-    }
-    const count = behindSamples + aheadSamples + 1;
-    rlColorAttr.clearUpdateRanges();
-    if (!fullRepaint && count < n) {
-      const startIdx = (((carIdx - behindSamples) % n) + n) % n;
-      if (startIdx + count <= n) {
-        rlColorAttr.addUpdateRange(startIdx * 12, count * 12);
-      } else {
-        const tail = n - startIdx;
-        rlColorAttr.addUpdateRange(startIdx * 12, tail * 12);
-        rlColorAttr.addUpdateRange(0, (count - tail) * 12);
-      }
-    }
-    rlColorAttr.needsUpdate = true;
+  const lineFrame = { carS: 0, carSpeedMs: 0, guide: null as BrakingGuide | null };
+  const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null, edges = false) => {
+    lineFrame.carS = carS;
+    lineFrame.carSpeedMs = carSpeedMs;
+    lineFrame.guide = guide;
+    racingLine.update(lineFrame);
+    trackEdges.update(lineFrame, edges);
   };
 
   // ============================================================================
@@ -1803,6 +1632,8 @@ export function buildCircuitScene(
   return {
     sceneGroup,
     racingLineMesh,
+    racingLine,
+    trackEdges,
     seatRacingLine,
     startLightMeshes,
     updateEnvironment,

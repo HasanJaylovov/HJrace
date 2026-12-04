@@ -993,6 +993,7 @@
     "restartMulligan": "{count, plural, one {Kostet einen Mulligan: # übrig} other {Kostet einen Mulligan: # übrig}}",
     "carAutoSwitched": "Zu {car} gewechselt: Lobby auf {rule} beschränkt",
     "carBlockedByLobby": "Auto in dieser Lobby auf {rule} beschränkt",
+    "racingLineHeld": "Der Host hat die Ideallinie für diesen Raum festgelegt",
     "webgpuFallback": "Ultra konnte WebGPU hier nicht starten, daher ist vorerst Hoch aktiv",
     "webgpuFirefox": "Ultras WebGPU läuft in Firefox noch nicht, daher ist Hoch aktiv",
     "preparingLights": "Die Beleuchtung wird für die neuen Bedingungen vorbereitet …",

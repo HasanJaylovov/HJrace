@@ -17,6 +17,7 @@ import {
   pedalHelpStrength,
   pitGuide,
   practiceDamage,
+  RACING_LINE_OPTION_ROWS,
   racingLine,
   launch,
   realism,
@@ -24,20 +25,35 @@ import {
   throttleHelp,
 } from "../defs";
 import { useSettingsEnv } from "../env";
-import { choice, SettingsCard, type RowDef } from "../fields";
+import { choice, Fields, rowState, SettingsCard, type RowDef } from "../fields";
+import { Disclosure } from "@/components/ui";
 
 /** Settings > Driving > Assists: the first-run assist levels and every driving aid, in one place */
 export function AssistsTab() {
   const env = useSettingsEnv();
   const tx = useTranslations("settings.driving");
   const onPad = env.settings.device === "controller";
+  // The racing line's options open under it; the rest of the card's rows follow, all under the card's one Reset
+  const afterLine: readonly RowDef[] = [pitGuide, autoGearbox, autoClutch, autoOvertake, launch, { ...controllerSteerAssist, advanced: !onPad }];
+  const below = [...RACING_LINE_OPTION_ROWS, ...afterLine].map((r) => rowState(r, env));
   return (
     <>
       <SettingsCard
         title={tx("drivingAids")}
         first
-        rows={[assistLevel, tcAbs, racingLine, pitGuide, autoGearbox, autoClutch, autoOvertake, launch, { ...controllerSteerAssist, advanced: !onPad }]}
-      />
+        rows={[assistLevel, tcAbs, racingLine]}
+        extraReset={{
+          changed: below.some((s) => s.changed),
+          reset: () => {
+            for (const s of below) if (s.changed) s.reset();
+          },
+        }}
+      >
+        <Disclosure moreLabel={tx("lineOptions")} lessLabel={tx("lineOptionsHide")}>
+          <Fields rows={RACING_LINE_OPTION_ROWS} />
+        </Disclosure>
+        <Fields rows={afterLine} />
+      </SettingsCard>
       <SettingsCard title={tx("pedalHelp")} rows={[throttleHelp, brakeHelp]} />
       <SettingsCard title={tx("onTrack")} rows={[realism, practiceDamage, ghost]} />
     </>

@@ -993,6 +993,7 @@
     "restartMulligan": "{count, plural, one {Coûte un mulligan : # restant} other {Coûte un mulligan : # restants}}",
     "carAutoSwitched": "Passé à {car} : salon verrouillé sur {rule}",
     "carBlockedByLobby": "Voiture verrouillée sur {rule} dans ce salon",
+    "racingLineHeld": "L’hôte a fixé la trajectoire idéale pour ce salon",
     "webgpuFallback": "Ultra n'a pas pu démarrer WebGPU ici : Élevée est utilisé pour l'instant",
     "webgpuFirefox": "Le WebGPU d'Ultra ne fonctionne pas encore sur Firefox : Élevée est utilisé",
     "preparingLights": "Préparation de l'éclairage pour les nouvelles conditions…",

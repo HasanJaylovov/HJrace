@@ -221,6 +221,11 @@
       "stewardsOn": "Ligada",
       "stewardsOff": "Desligada",
       "stewardsHint": "Punições por causar colisões e batidas traseiras na freada; um aviso e depois boxes por andar na contramão ou ficar parado na pista. Julgado no jogo do anfitrião",
+      "racingLine": "Linha ideal",
+      "racingLinePlayer": "Escolha de cada piloto",
+      "racingLineOff": "Desligada para todos",
+      "racingLineZones": "Só zonas de frenagem",
+      "racingLineHint": "Vale para todos na sala enquanto estiverem nela; ao sair, cada um volta à própria configuração",
       "collisions": "Colisões",
       "lockedQualifying": "Bloqueado durante a classificação",
       "lockedRace": "Bloqueado durante a corrida"

@@ -108,7 +108,72 @@
     },
     "racingLine": {
       "label": "레이싱 라인",
-      "hint": "{key} 키"
+      "hint": "{key} 키",
+      "roomHeld": {
+        "off": "모두 끔: 방 호스트가 설정합니다",
+        "zones": "브레이킹 구간만: 방 호스트가 설정합니다"
+      }
+    },
+    "racingLineShows": {
+      "label": "표시",
+      "hint": "브레이킹 구간만: 가속을 풀고 제동할 곳만 짧은 진입 구간과 함께 표시합니다",
+      "options": {
+        "full": "전체 라인",
+        "zones": "브레이킹 구간"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "그립에 따른 브레이킹 포인트",
+      "hint": "라인, 목표 속도, 제동 신호가 지금의 그립에 맞춰 움직입니다. 젖은 노면, 마모되거나 차가운 타이어, 많은 연료에서는 더 일찍. 차량과 AI에는 영향이 없습니다"
+    },
+    "racingLineLength": {
+      "label": "앞쪽 길이",
+      "hint": "라인이 짧을수록 덜 그립니다",
+      "options": {
+        "short": "짧게",
+        "medium": "보통",
+        "long": "길게",
+        "lap": "한 바퀴 전체"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "불투명도"
+    },
+    "racingLineColour": {
+      "label": "색상",
+      "hint": "단색: 가속을 풀고 제동하는 곳에서 더 밝아집니다",
+      "options": {
+        "braking": "초록, 노랑, 빨강",
+        "single": "단색"
+      }
+    },
+    "racingLineShape": {
+      "label": "모양",
+      "options": {
+        "dashes": "점선",
+        "chevrons": "갈매기형",
+        "ribbon": "리본"
+      }
+    },
+    "racingLineWarning": {
+      "label": "제동 경고",
+      "hint": "브레이킹 포인트 전에 라인이 얼마나 일찍 노란색으로 바뀌는지 정합니다. 브레이킹 포인트는 그대로입니다",
+      "options": {
+        "early": "빠르게",
+        "normal": "보통",
+        "late": "늦게"
+      }
+    },
+    "trackEdges": {
+      "label": "트랙 가장자리 선",
+      "hint": "도로 양쪽 가장자리를 따라 바로 앞에 가는 선을 그립니다. 피트 레인에서는 피트 가이드를 켰을 때만 표시됩니다"
+    },
+    "trackEdgeColour": {
+      "label": "가장자리 선 색상",
+      "options": {
+        "white": "흰색",
+        "braking": "제동 색상"
+      }
     },
     "pitGuide": {
       "label": "피트 가이드",
@@ -887,6 +952,8 @@
   },
   "driving": {
     "drivingAids": "주행 보조",
+    "lineOptions": "레이싱 라인 옵션",
+    "lineOptionsHide": "레이싱 라인 옵션 숨기기",
     "pedalHelp": "페달 보조",
     "onTrack": "주행 환경",
     "keyboardSteering": "키보드 조향",

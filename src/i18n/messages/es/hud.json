@@ -221,6 +221,11 @@
       "stewardsOn": "Sí",
       "stewardsOff": "No",
       "stewardsHint": "Sanciones por causar colisiones y golpes por detrás en frenada; un aviso, y luego a boxes, por ir en sentido contrario o detenerse en pista. Se juzga en el juego del anfitrión",
+      "racingLine": "Línea de carrera",
+      "racingLinePlayer": "A elección de cada piloto",
+      "racingLineOff": "Desactivada para todos",
+      "racingLineZones": "Solo zonas de frenada",
+      "racingLineHint": "Para todos en la sala mientras estén en ella; al salir, cada uno recupera su propio ajuste",
       "collisions": "Colisiones",
       "lockedQualifying": "Bloqueado mientras corre la clasificación",
       "lockedRace": "Bloqueado mientras corre la carrera"

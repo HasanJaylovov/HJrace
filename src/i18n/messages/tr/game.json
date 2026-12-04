@@ -993,6 +993,7 @@
     "restartMulligan": "{count, plural, one {Bir tekrar hakkı kullanılır: # kaldı} other {Bir tekrar hakkı kullanılır: # kaldı}}",
     "carAutoSwitched": "Araç değişti: {car}. Lobi kilidi: {rule}",
     "carBlockedByLobby": "Bu lobide araç kilitli: {rule}",
+    "racingLineHeld": "Oda kurucusu bu oda için yarış çizgisini belirledi",
     "webgpuFallback": "Ultra burada WebGPU'yu başlatamadı, şimdilik Yüksek kullanılıyor",
     "webgpuFirefox": "Ultra'nın WebGPU'su henüz Firefox'ta çalışmıyor, bu yüzden Yüksek kullanılıyor",
     "preparingLights": "Işıklar yeni koşullar için hazırlanıyor…",

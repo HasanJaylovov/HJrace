@@ -108,7 +108,72 @@
     },
     "racingLine": {
       "label": "行車線",
-      "hint": "按鍵 {key}"
+      "hint": "按鍵 {key}",
+      "roomHeld": {
+        "off": "所有人關閉：由房主設定",
+        "zones": "僅煞車區：由房主設定"
+      }
+    },
+    "racingLineShows": {
+      "label": "顯示內容",
+      "hint": "僅煞車區：只顯示需要收油和煞車的地方，每處前面有一小段引導",
+      "options": {
+        "full": "完整行車線",
+        "zones": "煞車區"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "煞車點隨抓地力變化",
+      "hint": "行車線、目標速度和煞車提示會隨目前的抓地力移動：雨天、輪胎磨損或溫度低、油量多時會更早。不影響賽車本身和 AI"
+    },
+    "racingLineLength": {
+      "label": "前方長度",
+      "hint": "行車線越短，繪製越少",
+      "options": {
+        "short": "短",
+        "medium": "中",
+        "long": "長",
+        "lap": "整圈"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "不透明度"
+    },
+    "racingLineColour": {
+      "label": "顏色",
+      "hint": "單色：在收油和煞車處更亮",
+      "options": {
+        "braking": "綠、黃、紅",
+        "single": "單色"
+      }
+    },
+    "racingLineShape": {
+      "label": "形狀",
+      "options": {
+        "dashes": "虛線",
+        "chevrons": "箭頭",
+        "ribbon": "色帶"
+      }
+    },
+    "racingLineWarning": {
+      "label": "煞車提示時機",
+      "hint": "行車線在煞車點之前多早變黃；煞車點本身不變",
+      "options": {
+        "early": "早",
+        "normal": "正常",
+        "late": "晚"
+      }
+    },
+    "trackEdges": {
+      "label": "賽道邊線",
+      "hint": "沿路面兩側邊緣、緊貼前方的細線。在維修區通道內只在開啟進站引導線時顯示"
+    },
+    "trackEdgeColour": {
+      "label": "邊線顏色",
+      "options": {
+        "white": "白色",
+        "braking": "煞車顏色"
+      }
     },
     "pitGuide": {
       "label": "進站引導線",
@@ -887,6 +952,8 @@
   },
   "driving": {
     "drivingAids": "駕駛輔助",
+    "lineOptions": "行車線選項",
+    "lineOptionsHide": "隱藏行車線選項",
     "pedalHelp": "踏板輔助",
     "onTrack": "場上設定",
     "keyboardSteering": "鍵盤轉向",

@@ -491,6 +491,16 @@ export interface BrakingGuide {
   brakeEnvelopeMs: Float64Array;
   /** Braking-zone level: 1 = heavy braking, 0.5 = lift / transition, 0 = throttle */
   brakingZone: Float32Array;
+  /**
+   * What the guide was solved with, for the copy shown to the player that follows the grip the car has now
+   * (live-braking-guide.ts): the planning model, the length of the line from each sample to the next (m) and the road's
+   * grade there (sin)
+   */
+  car?: SpeedProfileCarModel;
+  segLenM?: Float64Array;
+  slopeSin?: Float64Array;
+  /** Goes up each time the contents of a guide that is rewritten in place change (the live copy); absent otherwise */
+  revision?: number;
 }
 
 /** Share of the car's braking capability a braking zone asks for: red (braking) and amber (lift) */
@@ -514,26 +524,54 @@ export function brakingGuideFor(
     const profile = computeSpeedProfile(samples, car, line, { crests: true });
     const n = samples.length;
     const brakingZone = new Float32Array(n);
-    // Grade the deceleration the profile asks for over a physical lookahead (~13.5 m, 3 samples on a 5 km track)
-    // against what this car can brake with at that speed, so long circuits (Le Mans 13.6 km) stay calibrated.
-    let totalSegLen = 0;
-    for (let i = 0; i < n; i++) totalSegLen += profile.segLenM[i];
-    const avgStepM = totalSegLen / Math.max(1, n);
-    const lookSteps = Math.max(1, Math.round(BRAKING_ZONE_LOOK_M / Math.max(0.5, avgStepM)));
-    for (let i = 0; i < n; i++) {
-      const v = profile.speedMs[i];
-      const w = profile.speedMs[(i + lookSteps) % n];
-      let ds = 0;
-      for (let k = 0; k < lookSteps; k++) ds += profile.segLenM[(i + k) % n];
-      const need = (v * v - w * w) / (2 * Math.max(0.1, ds));
-      const grip = plannedMu(car, car.muLong, v) * (G + (plannedDownforceCoef(car, v) * v * v) / car.massKg);
-      const can = Math.max(0.5, Math.min(grip, car.maxBrakeForceN / car.massKg) + (car.dragCoef * v * v) / car.massKg + G * (samples[i].slopeSin ?? 0));
-      brakingZone[i] = need > BRAKING_ZONE_RED * can ? 1.0 : need > BRAKING_ZONE_AMBER * can ? 0.5 : 0.0;
-    }
-    guide = { line, speedMs: profile.speedMs, brakeEnvelopeMs: profile.brakeEnvelopeMs, brakingZone };
+    const slopeSin = new Float64Array(n);
+    for (let i = 0; i < n; i++) slopeSin[i] = samples[i].slopeSin ?? 0;
+    gradeBrakingZones(profile.speedMs, profile.segLenM, slopeSin, car, brakingZone);
+    guide = {
+      line,
+      speedMs: profile.speedMs,
+      brakeEnvelopeMs: profile.brakeEnvelopeMs,
+      brakingZone,
+      car,
+      segLenM: profile.segLenM,
+      slopeSin,
+    };
     perCar.set(key, guide);
   }
   return guide;
+}
+
+/**
+ * Grades the braking zones of a target-speed profile into `out` (1 = heavy braking, 0.5 = lift, 0 = throttle): the
+ * deceleration the profile asks for over a physical lookahead (~13.5 m, 3 samples on a 5 km track) against what the car
+ * can brake with at that speed, so long circuits (Le Mans 13.6 km) stay calibrated. `grip` and `massRatio` grade it for
+ * the car on `grip` × its planned grip and `massRatio` × its planned mass (the live guide); 1 and 1 are the planned car
+ */
+export function gradeBrakingZones(
+  speedMs: ArrayLike<number>,
+  segLenM: ArrayLike<number>,
+  slopeSin: ArrayLike<number>,
+  car: SpeedProfileCarModel,
+  out: Float32Array,
+  grip = 1,
+  massRatio = 1
+): void {
+  const n = speedMs.length;
+  let totalSegLen = 0;
+  for (let i = 0; i < n; i++) totalSegLen += segLenM[i];
+  const avgStepM = totalSegLen / Math.max(1, n);
+  const lookSteps = Math.max(1, Math.round(BRAKING_ZONE_LOOK_M / Math.max(0.5, avgStepM)));
+  const m = car.massKg * massRatio;
+  for (let i = 0; i < n; i++) {
+    const v = speedMs[i];
+    const w = speedMs[(i + lookSteps) % n];
+    let ds = 0;
+    for (let k = 0; k < lookSteps; k++) ds += segLenM[(i + k) % n];
+    const need = (v * v - w * w) / (2 * Math.max(0.1, ds));
+    const tyre = grip * plannedMu(car, car.muLong, v) * (G + (plannedDownforceCoef(car, v) * v * v) / m);
+    const can = Math.max(0.5, Math.min(tyre, car.maxBrakeForceN / m) + (car.dragCoef * v * v) / m + G * slopeSin[i]);
+    out[i] = need > BRAKING_ZONE_RED * can ? 1.0 : need > BRAKING_ZONE_AMBER * can ? 0.5 : 0.0;
+  }
 }
 
 /** The guide of a car without a planning model of its own: the circuit's car's (the LC26 with balanced aero) */

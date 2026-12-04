@@ -110,6 +110,9 @@ import { DISPLAY_FRAMES_AHEAD, DISPLAY_FRAMES_AHEAD_LOW_LATENCY, displayLeadS, L
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
+import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
+import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
+import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
 import { AiOpponentField, aiDriversFor, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
@@ -2463,6 +2466,18 @@ export class DriveSession {
      */
     const racingLineShown = (on: boolean) => on && (appPhaseNow === "driving" || appPhaseNow === "loading");
     builtCircuit.racingLineMesh.visible = racingLineShown(settings.racingLine);
+    const styleLines = (style: PlayerSettings["racingLineStyle"]) => {
+      builtCircuit.racingLine.setStyle(style);
+      builtCircuit.trackEdges.setStyle({ length: style.length, warning: style.warning, colour: style.edgeColour });
+    };
+    styleLines(settings.racingLineStyle);
+    /**
+     * The braking guide the player is shown (the line's colours, the HUD's target speed and braking cue): the car's own,
+     * following the grip and mass it has now while the option is on (live-braking-guide.ts). Advisory: nothing that
+     * drives a car reads it (race control measures course cuts on the car's own guide)
+     */
+    const liveGuide = new LiveBrakingGuide();
+    let shownGuide: BrakingGuide | null = null;
     /** The player's pit stops (pit/pit-stop.ts); a circuit without a pit lane has none */
     // The crew has the compounds of whichever car the player drives now
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
@@ -3694,6 +3709,7 @@ export class DriveSession {
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
       physics.restInNeutral = restsInNeutral(next);
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
+      if (next.racingLineStyle !== prev.racingLineStyle) styleLines(next.racingLineStyle);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
       if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.mode !== prev.mousePedals.mode) mousePedals.release();
@@ -7668,6 +7684,20 @@ export class DriveSession {
         }
       }
 
+      // The braking guide the player is shown, and the HUD's target speed and braking cue from it while it follows the
+      // car's grip (the car's own are from its fixed guide; the HUD reads these fields only)
+      {
+        const t = physics.telemetry;
+        const own = physics.brakingGuide ?? null;
+        shownGuide = liveGuide.update(own, { grip: t.guideGrip, massKg: t.guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
+        if (shownGuide && shownGuide !== own && !replaying) {
+          const L = track.totalLengthM;
+          const s = physics.sMeters;
+          t.brakingUrgency = evaluateDynamicBrakingUrgency(track, s, physics.vxMs, (s + 25) % L, shownGuide);
+          if (!t.aiAutopilot) t.targetCornerSpeedKmh = Math.round(sampleProfile(shownGuide.speedMs, s, L) * 3.6);
+        }
+      }
+
       // Telemetry out (UDP via the bridge) for dashboards and motion rigs
       if (settingsNow.wheel.telemetryOut && nowMs - lastTelemetryOutMs >= 1000 / TELEMETRY_OUT_HZ) {
         lastTelemetryOutMs = nowMs;
@@ -7686,7 +7716,12 @@ export class DriveSession {
       }
 
       // Update 3D Dashed Dynamic Braking Line colors (green/yellow/red) ahead of the car (Reference Image 4)
-      builtCircuit.updateDynamicRacingLine(physics.sMeters, physics.vxMs, physics.brakingGuide);
+      // The track-edge lines: on their setting while driving; in the pit lane only with the pit guide on
+      const edgesShown =
+        settingsNow.racingLineStyle.edges &&
+        (appPhaseNow === "driving" || appPhaseNow === "loading") &&
+        (!physics.telemetry.pitLane || settingsNow.pitGuide);
+      builtCircuit.updateDynamicRacingLine(physics.sMeters, physics.vxMs, shownGuide, edgesShown);
 
       // Update 25 Hz BroadcastChannel + Cubic Hermite/Slerp Multiplayer & AI Opponents
       const carVelocityWorld = physics.worldVelocity

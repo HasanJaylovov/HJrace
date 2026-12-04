@@ -221,6 +221,11 @@
       "stewardsOn": "On",
       "stewardsOff": "Off",
       "stewardsHint": "Penalità per collisioni provocate e tamponamenti in frenata; un avviso, poi ritorno ai box, per guida contromano o sosta in pista. Valutato sul gioco dell’host",
+      "racingLine": "Traiettoria ideale",
+      "racingLinePlayer": "A scelta di ciascuno",
+      "racingLineOff": "Disattivata per tutti",
+      "racingLineZones": "Solo zone di frenata",
+      "racingLineHint": "Per tutti nella stanza finché ci restano; uscendo, ognuno ritrova la propria impostazione",
       "collisions": "Collisioni",
       "lockedQualifying": "Bloccato durante la qualifica",
       "lockedRace": "Bloccato durante la gara"

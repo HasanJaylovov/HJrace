@@ -76,6 +76,7 @@ import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
+import { DEFAULT_RACING_LINE_STYLE, parseRacingLineStyle, type RacingLineStyle } from "@/lib/render/racing-line-style";
 
 export interface PlayerSettings {
   device: InputDevice;
@@ -85,6 +86,8 @@ export interface PlayerSettings {
   wheel: WheelSettings;
   assistPreset: AssistPreset;
   racingLine: boolean;
+  /** How the racing line (and the track-edge lines) are drawn, and whether its braking points follow grip (racing-line-style.ts) */
+  racingLineStyle: RacingLineStyle;
   /** The way into the player's pit box, drawn once a stop is called (pit-guide.ts); its own switch, not the racing line's */
   pitGuide: boolean;
   gamepadAssist: boolean;
@@ -822,6 +825,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   wheel: DEFAULT_WHEEL_SETTINGS,
   assistPreset: "semi_pro",
   racingLine: true,
+  racingLineStyle: DEFAULT_RACING_LINE_STYLE,
   pitGuide: true,
   gamepadAssist: true,
   autoGearbox: true,
@@ -1313,6 +1317,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     wheel: parseWheel(raw.wheel),
     assistPreset: oneOf(raw.assistPreset, ["pro", "semi_pro", "assisted"] as const, d.assistPreset),
     racingLine: bool(raw.racingLine, d.racingLine),
+    racingLineStyle: parseRacingLineStyle(raw.racingLineStyle),
     pitGuide: bool(raw.pitGuide, d.pitGuide),
     gamepadAssist: bool(raw.gamepadAssist, d.gamepadAssist),
     autoGearbox: bool(raw.autoGearbox, d.autoGearbox),

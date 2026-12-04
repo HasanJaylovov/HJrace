@@ -670,6 +670,14 @@ export interface CarTelemetry {
   headingErrorRad: number;
   targetCornerSpeedKmh: number;
   brakingUrgency: number; // 0..1 dynamic braking urgency for upcoming corner
+  /**
+   * What the braking guide shown to the player allows for (live-braking-guide.ts), read by nothing that drives the car:
+   * the grip the tyres have now (their own state, the wet rubber's temperature term on a wet road, the road's rubber
+   * and marbles under them, any damage; the four's mean, 1 = new tyres in their window on a normal road), and the car's
+   * mass with the fuel it has now (kg). Absent on a car that reports neither
+   */
+  guideGrip?: number;
+  guideMassKg?: number;
   currentSector: 1 | 2 | 3;
   currentTurnNumber: number;
   currentTurnName: string;

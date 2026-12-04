@@ -108,7 +108,72 @@
     },
     "racingLine": {
       "label": "Traiettoria ideale",
-      "hint": "Tasto {key}"
+      "hint": "Tasto {key}",
+      "roomHeld": {
+        "off": "Disattivata per tutti: la sceglie l’host della stanza",
+        "zones": "Solo zone di frenata: la sceglie l’host della stanza"
+      }
+    },
+    "racingLineShows": {
+      "label": "Mostra",
+      "hint": "Solo zone di frenata: solo dove alzare il piede e frenare, ciascuna con un breve tratto di avvicinamento",
+      "options": {
+        "full": "Traiettoria completa",
+        "zones": "Zone di frenata"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Punti di frenata secondo l’aderenza",
+      "hint": "Traiettoria, velocità obiettivo e segnale di frenata seguono l’aderenza che hai ora: prima sul bagnato, con gomme usurate o fredde e con più carburante. L’auto e l’IA non cambiano"
+    },
+    "racingLineLength": {
+      "label": "Lunghezza davanti",
+      "hint": "Una traiettoria più corta disegna meno",
+      "options": {
+        "short": "Corta",
+        "medium": "Media",
+        "long": "Lunga",
+        "lap": "Giro intero"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opacità"
+    },
+    "racingLineColour": {
+      "label": "Colore",
+      "hint": "Un colore: più luminoso dove alzi il piede e freni",
+      "options": {
+        "braking": "Verde, ambra, rosso",
+        "single": "Un colore"
+      }
+    },
+    "racingLineShape": {
+      "label": "Forma",
+      "options": {
+        "dashes": "Trattini",
+        "chevrons": "Chevron",
+        "ribbon": "Nastro"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Avviso di frenata",
+      "hint": "Quanto presto la traiettoria diventa ambra prima di un punto di frenata; i punti di frenata restano dove sono",
+      "options": {
+        "early": "Presto",
+        "normal": "Normale",
+        "late": "Tardi"
+      }
+    },
+    "trackEdges": {
+      "label": "Linee di bordo pista",
+      "hint": "Linee sottili lungo entrambi i bordi della carreggiata, poco più avanti. Nella corsia dei box solo con la guida ai box attiva"
+    },
+    "trackEdgeColour": {
+      "label": "Colore delle linee di bordo",
+      "options": {
+        "white": "Bianco",
+        "braking": "Colore di frenata"
+      }
     },
     "pitGuide": {
       "label": "Guida ai box",
@@ -887,6 +952,8 @@
   },
   "driving": {
     "drivingAids": "Aiuti alla guida",
+    "lineOptions": "Opzioni della traiettoria ideale",
+    "lineOptionsHide": "Nascondi opzioni della traiettoria ideale",
     "pedalHelp": "Aiuto pedali",
     "onTrack": "In pista",
     "keyboardSteering": "Sterzo da tastiera",

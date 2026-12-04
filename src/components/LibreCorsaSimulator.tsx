@@ -87,6 +87,7 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { careerOverlay, holdDriveRules, holdRulesOverlay, overlayAfterOwnEdit, scheduledEntryOverlay, scheduledRaceOverlay, trialOverlay, withRulesOverlay, type RulesOverlay } from "@/lib/sim/session-rules";
+import { holdRoomRacingLine, racingLineHeld, roomRacingLineRule, withRoomRacingLine } from "@/lib/sim/room-racing-line";
 import { enterRaceConditions, scheduledRaceRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { withRaceAids } from "@/lib/sim/race-aids";
 import { leavesRaceQueue } from "@/lib/sim/race-queue";
@@ -473,14 +474,26 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const [rulesOverlay, setRulesOverlayState] = useState<RulesOverlay | null>(null);
   const rulesOverlayRef = useRef(rulesOverlay);
   rulesOverlayRef.current = rulesOverlay;
+  // ---- Multiplayer lobby and races
+  const [lobby, setLobby] = useState<LobbyState | null>(null);
+  /**
+   * A private room's racing line rule (room-racing-line.ts): the host's, over the player's own line for as long as they
+   * are in the room, never saved; 'player' out of one and in an open race
+   */
+  const racingLineRule = roomRacingLineRule(lobby);
+  const racingLineRuleRef = useRef(racingLineRule);
+  racingLineRuleRef.current = racingLineRule;
   /** Lays a drive's rules over the player's own (null: none); returns the settings they make, for a caller that needs them now */
   const setRulesOverlay = useCallback((next: RulesOverlay | null | ((prev: RulesOverlay | null) => RulesOverlay | null)) => {
     const value = typeof next === "function" ? next(rulesOverlayRef.current) : next;
     rulesOverlayRef.current = value;
     setRulesOverlayState(value);
-    return withRulesOverlay(ownSettingsRef.current, value);
+    return withRoomRacingLine(withRulesOverlay(ownSettingsRef.current, value), racingLineRuleRef.current);
   }, []);
-  const settings = useMemo(() => withRulesOverlay(ownSettings, rulesOverlay), [ownSettings, rulesOverlay]);
+  const settings = useMemo(
+    () => withRoomRacingLine(withRulesOverlay(ownSettings, rulesOverlay), racingLineRule),
+    [ownSettings, rulesOverlay, racingLineRule]
+  );
   /**
    * A race holds the rules it lays over the player's own: a scheduled online race while entered or racing, the week's
    * race against the AI while it runs. The menus grey those rows out and the handlers refuse edits to them, so the
@@ -498,7 +511,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const setSettings = useCallback((update: PlayerSettings | ((prev: PlayerSettings) => PlayerSettings)) => {
     setOwnSettings((prev) => {
       const next = typeof update === "function" ? update(prev) : update;
-      return rulesHeldRef.current ? holdRulesOverlay(prev, next, rulesOverlayRef.current) : next;
+      const held = rulesHeldRef.current ? holdRulesOverlay(prev, next, rulesOverlayRef.current) : next;
+      // The racing line's switch and what it shows are the room's while its rule holds them: the player's stay as they were
+      return holdRoomRacingLine(prev, held, racingLineRuleRef.current);
     });
   }, []);
   // Key names in hints follow the keyboard layout (AZERTY's KeyW is "Z"): re-render once it is read
@@ -551,8 +566,6 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const [launchHint, setLaunchHint] = useState(false);
   const [inviteRoom, setInviteRoom] = useState<string | null>(null);
 
-  // ---- Multiplayer lobby and races
-  const [lobby, setLobby] = useState<LobbyState | null>(null);
   const [peerStats, setPeerStats] = useState<PeerNetStats[]>([]);
   /** Banner/toast shown when joining a class-locked lobby auto-switches the player's car or blocks a mismatched pick */
   const [mpCarNotice, setMpCarNotice] = useState<{ seq: number; text: string } | null>(null);
@@ -1057,9 +1070,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setPreference("liveryId", livery.id);
   }, [setPreference]);
 
+  /** The racing line key, its pad button and the pause menu's switch: while a private room's host holds the line, a notice says so */
   const handleToggleRacingLine = useCallback(() => {
+    if (racingLineHeld(racingLineRuleRef.current)) {
+      showMpCarNotice(tr("game.simulator.racingLineHeld"));
+      return;
+    }
     setSettings((prev) => ({ ...prev, racingLine: !prev.racingLine }));
-  }, []);
+  }, [showMpCarNotice]);
 
   const handleToggleMute = useCallback(() => session?.toggleMute(), [session]);
   // The music alone: a press also unlocks the audio, so the first press on a silent menu starts the music
@@ -3591,6 +3609,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     settings,
     update: handleChangeSettings,
     rulesFixed: rulesFixedHint,
+    racingLineRule,
     rumble: gamepadRumble,
     onToggleRumble: handleToggleGamepadRumble,
     steerLockDeg,

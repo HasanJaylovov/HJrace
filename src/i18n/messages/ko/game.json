@@ -993,6 +993,7 @@
     "restartMulligan": "{count, plural, other {멀리건 1회 사용: #회 남음}}",
     "carAutoSwitched": "{car} 차량으로 전환되었습니다(로비 제한: {rule})",
     "carBlockedByLobby": "이 로비에서는 차량이 {rule} 규칙으로 제한됩니다",
+    "racingLineHeld": "방 호스트가 이 방의 레이싱 라인을 설정했습니다",
     "webgpuFallback": "여기서는 울트라가 WebGPU를 시작하지 못해 당분간 높음으로 실행됩니다",
     "webgpuFirefox": "울트라의 WebGPU는 아직 Firefox에서 동작하지 않아 높음으로 실행됩니다",
     "preparingLights": "새 조건에 맞게 조명을 준비하는 중…",

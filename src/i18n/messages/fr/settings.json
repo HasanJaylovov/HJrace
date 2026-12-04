@@ -108,7 +108,72 @@
     },
     "racingLine": {
       "label": "Trajectoire idéale",
-      "hint": "Touche {key}"
+      "hint": "Touche {key}",
+      "roomHeld": {
+        "off": "Désactivée pour tous : choisie par l’hôte du salon",
+        "zones": "Zones de freinage seulement : choisie par l’hôte du salon"
+      }
+    },
+    "racingLineShows": {
+      "label": "Affichage",
+      "hint": "Zones de freinage seulement : uniquement là où lever le pied et freiner, chacune précédée d’une courte approche",
+      "options": {
+        "full": "Trajectoire complète",
+        "zones": "Zones de freinage"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Points de freinage selon l’adhérence",
+      "hint": "La trajectoire, la vitesse cible et l’indication de freinage suivent votre adhérence du moment : plus tôt sous la pluie, avec des pneus usés ou froids et avec plus d’essence. La voiture et l’IA ne changent pas"
+    },
+    "racingLineLength": {
+      "label": "Longueur devant",
+      "hint": "Une trajectoire plus courte dessine moins",
+      "options": {
+        "short": "Courte",
+        "medium": "Moyenne",
+        "long": "Longue",
+        "lap": "Tour complet"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opacité"
+    },
+    "racingLineColour": {
+      "label": "Couleur",
+      "hint": "Une couleur : plus vive là où vous levez le pied et freinez",
+      "options": {
+        "braking": "Vert, orange, rouge",
+        "single": "Une couleur"
+      }
+    },
+    "racingLineShape": {
+      "label": "Forme",
+      "options": {
+        "dashes": "Tirets",
+        "chevrons": "Chevrons",
+        "ribbon": "Ruban"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Alerte de freinage",
+      "hint": "À quel moment la trajectoire passe à l’orange avant un point de freinage ; les points de freinage ne bougent pas",
+      "options": {
+        "early": "Tôt",
+        "normal": "Normal",
+        "late": "Tard"
+      }
+    },
+    "trackEdges": {
+      "label": "Lignes de bord de piste",
+      "hint": "De fines lignes le long des deux bords de la chaussée, juste devant. Dans la voie des stands, seulement avec le guidage aux stands"
+    },
+    "trackEdgeColour": {
+      "label": "Couleur des lignes de bord",
+      "options": {
+        "white": "Blanc",
+        "braking": "Couleur de freinage"
+      }
     },
     "pitGuide": {
       "label": "Guidage aux stands",
@@ -887,6 +952,8 @@
   },
   "driving": {
     "drivingAids": "Aides à la conduite",
+    "lineOptions": "Options de la trajectoire idéale",
+    "lineOptionsHide": "Masquer les options de la trajectoire idéale",
     "pedalHelp": "Aide aux pédales",
     "onTrack": "Sur la piste",
     "keyboardSteering": "Direction au clavier",

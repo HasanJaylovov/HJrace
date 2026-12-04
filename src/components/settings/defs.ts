@@ -38,6 +38,23 @@ import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type R
 import { SIM_REALISM_LABELS, SIM_REALISM_LEVELS } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { ASSIST_SLIDERS, type AssistSliderSpec } from "@/lib/sim/steering-assist";
+import { racingLineHeld } from "@/lib/sim/room-racing-line";
+import {
+  EDGE_LINE_COLOURS,
+  RACING_LINE_COLOURS,
+  RACING_LINE_LENGTHS,
+  RACING_LINE_OPACITY_MAX,
+  RACING_LINE_OPACITY_MIN,
+  RACING_LINE_SHAPES,
+  RACING_LINE_SHOWS,
+  RACING_LINE_WARNINGS,
+  type EdgeLineColour,
+  type RacingLineColour,
+  type RacingLineLength,
+  type RacingLineShape,
+  type RacingLineShows,
+  type RacingLineWarning,
+} from "@/lib/render/racing-line-style";
 import type { AssistPreset } from "@/types/f1";
 import { MUSIC_TRACKS, type MusicPool } from "@/lib/audio/music-catalog";
 import { GT_LIKE_DAMAGE_MODES, REV_COUNTER_SETTINGS, type GtLikeSettings } from "@/lib/settings/gt-like-hud";
@@ -153,12 +170,116 @@ export const tcAbs = choice("segmented", {
   },
 });
 
+/** Why a row of the racing line is the room's to set right now (a private room's rule), or null */
+const roomHeldLine = (env: SettingsEnv) => (racingLineHeld(env.racingLineRule) ? rt(`racingLine.roomHeld.${env.racingLineRule}`) : null);
+
 export const racingLine = toggle({
   id: "racingLine",
   get label() { return rt("racingLine.label"); },
   hint: (env) => rt("racingLine.hint", { key: key(env, "racingLine") }),
+  off: roomHeldLine,
   ...top("racingLine"),
 });
+
+// The racing line's options (racing-line-style.ts), under it in a small group of their own
+const lineStyle = <K extends keyof PlayerSettings["racingLineStyle"]>(k: K) =>
+  lens<PlayerSettings["racingLineStyle"][K]>(
+    (s) => s.racingLineStyle[k],
+    (s, v) => ({ ...s, racingLineStyle: { ...s.racingLineStyle, [k]: v } }),
+  );
+
+export const racingLineShows = choice("segmented", {
+  id: "racingLineShows",
+  get label() { return rt("racingLineShows.label"); },
+  hint: () => rt("racingLineShows.hint"),
+  options: () => RACING_LINE_SHOWS.map((id) => ({ id, label: rt(`racingLineShows.options.${id}`) })),
+  off: roomHeldLine,
+  ...lineStyle("shows"),
+  write: (env, id) => lineStyle("shows").write(env, id as RacingLineShows),
+});
+
+export const racingLineFollowsGrip = toggle({
+  id: "racingLineFollowsGrip",
+  get label() { return rt("racingLineFollowsGrip.label"); },
+  hint: () => rt("racingLineFollowsGrip.hint"),
+  ...lineStyle("followsGrip"),
+});
+
+export const racingLineLength = choice("segmented", {
+  id: "racingLineLength",
+  get label() { return rt("racingLineLength.label"); },
+  hint: () => rt("racingLineLength.hint"),
+  options: () => RACING_LINE_LENGTHS.map((id) => ({ id, label: rt(`racingLineLength.options.${id}`) })),
+  ...lineStyle("length"),
+  write: (env, id) => lineStyle("length").write(env, id as RacingLineLength),
+});
+
+export const racingLineOpacity = slider({
+  id: "racingLineOpacity",
+  get label() { return rt("racingLineOpacity.label"); },
+  min: RACING_LINE_OPACITY_MIN,
+  max: RACING_LINE_OPACITY_MAX,
+  step: 0.05,
+  format: pct,
+  ...lineStyle("opacity"),
+});
+
+export const racingLineColour = choice("segmented", {
+  id: "racingLineColour",
+  get label() { return rt("racingLineColour.label"); },
+  hint: () => rt("racingLineColour.hint"),
+  options: () => RACING_LINE_COLOURS.map((id) => ({ id, label: rt(`racingLineColour.options.${id}`) })),
+  ...lineStyle("colour"),
+  write: (env, id) => lineStyle("colour").write(env, id as RacingLineColour),
+});
+
+export const racingLineShape = choice("segmented", {
+  id: "racingLineShape",
+  get label() { return rt("racingLineShape.label"); },
+  options: () => RACING_LINE_SHAPES.map((id) => ({ id, label: rt(`racingLineShape.options.${id}`) })),
+  ...lineStyle("shape"),
+  write: (env, id) => lineStyle("shape").write(env, id as RacingLineShape),
+});
+
+export const racingLineWarning = choice("segmented", {
+  id: "racingLineWarning",
+  get label() { return rt("racingLineWarning.label"); },
+  hint: () => rt("racingLineWarning.hint"),
+  options: () => RACING_LINE_WARNINGS.map((id) => ({ id, label: rt(`racingLineWarning.options.${id}`) })),
+  ...lineStyle("warning"),
+  write: (env, id) => lineStyle("warning").write(env, id as RacingLineWarning),
+});
+
+export const trackEdges = toggle({
+  id: "trackEdges",
+  get label() { return rt("trackEdges.label"); },
+  hint: () => rt("trackEdges.hint"),
+  ...lineStyle("edges"),
+});
+
+export const trackEdgeColour = choice("segmented", {
+  id: "trackEdgeColour",
+  get label() { return rt("trackEdgeColour.label"); },
+  options: () => EDGE_LINE_COLOURS.map((id) => ({ id, label: rt(`trackEdgeColour.options.${id}`) })),
+  hidden: (env) => !env.settings.racingLineStyle.edges,
+  // With the line off in a room, the edges stay white (their braking colour would be the line)
+  off: (env) => (env.racingLineRule === "off" ? rt("racingLine.roomHeld.off") : null),
+  ...lineStyle("edgeColour"),
+  write: (env, id) => lineStyle("edgeColour").write(env, id as EdgeLineColour),
+});
+
+/** The racing line's options, in the order they are drawn */
+export const RACING_LINE_OPTION_ROWS: readonly RowDef[] = [
+  racingLineShows,
+  racingLineFollowsGrip,
+  racingLineLength,
+  racingLineOpacity,
+  racingLineColour,
+  racingLineShape,
+  racingLineWarning,
+  trackEdges,
+  trackEdgeColour,
+];
 
 export const pitGuide = toggle({
   id: "pitGuide",

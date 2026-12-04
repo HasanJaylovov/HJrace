@@ -4,6 +4,7 @@ import React, { createContext, useContext } from "react";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import type { CarId } from "@/lib/cars/car-registry";
 import type { VehicleModelId } from "@/types/f1";
+import type { MpRacingLineRule } from "@/lib/net/wire";
 import type { SettingsCategory } from "./SettingsScreen";
 
 /**
@@ -18,6 +19,11 @@ export interface SettingsEnv {
    * Weekly Challenge"); null or absent when they are the player's to change
    */
   rulesFixed?: string | null;
+  /**
+   * A private room's racing line rule (room-racing-line.ts): anything but 'player' holds the line's switch and what it
+   * shows ("Set by the room's host"); absent out of a room
+   */
+  racingLineRule?: MpRacingLineRule;
   /** Controller vibration, saved on its own key */
   rumble: boolean;
   onToggleRumble: () => void;
