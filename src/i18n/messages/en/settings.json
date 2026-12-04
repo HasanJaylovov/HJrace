@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Frame rate counter",
       "hint": "Frames per second in the top-right corner while driving"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Running order",
+        "hint": "Your position and the cars round you, with each gap, a bar for its size and an arrow for whether it closed or opened since the last lap. Online, each driver's connection."
+      },
+      "timer": {
+        "label": "Lap timer"
+      },
+      "chimes": {
+        "label": "Fastest-sector chimes",
+        "hint": "A short chime when you set your best sector or lap, a brighter one for the session's best."
+      },
+      "map": {
+        "label": "Circuit map"
+      },
+      "lapList": {
+        "label": "Lap list"
+      },
+      "cluster": {
+        "label": "Speed and revs"
+      },
+      "revCounter": {
+        "label": "Rev counter",
+        "hint": "Auto gives road cars and classics a round dial and race cars a digital bar.",
+        "options": {
+          "auto": "Auto",
+          "digital": "Digital",
+          "analog": "Analog"
+        }
+      },
+      "pedals": {
+        "label": "Pedal bars"
+      },
+      "tyres": {
+        "label": "Tyres",
+        "hint": "The temperature and wear of each tyre's inner, middle and outer band."
+      },
+      "tyrePressure": {
+        "label": "Tyre pressures"
+      },
+      "damage": {
+        "label": "Damage",
+        "options": {
+          "auto": "When damaged",
+          "always": "Always",
+          "off": "Off"
+        }
+      },
+      "aids": {
+        "label": "Aid lamps",
+        "hint": "ABS, traction control, assists, handbrake, lights and warnings: dim when off, lit when on, bright while working."
+      },
+      "blindSpot": {
+        "label": "Blind-spot arcs",
+        "hint": "An arc at the side of the screen while a car is alongside, fuller the more it overlaps."
+      },
+      "mfdRadar": {
+        "label": "Radar page in the MFD"
+      },
+      "overtake": {
+        "label": "Overtake card",
+        "hint": "After you pass a car in a race: its picture, model and driver for a few seconds."
+      },
+      "startCamera": {
+        "label": "Start camera",
+        "hint": "A camera round your car while the grid waits for the start. It hands back before the lights."
+      },
+      "countdown": {
+        "label": "Start countdown"
+      },
+      "countdownBeeps": {
+        "label": "Countdown beeps"
+      },
+      "pitPanel": {
+        "label": "Pit-lane panel",
+        "hint": "In the pit lane: the limiter, your speed against the limit, the distance to your box and the stop planned."
+      },
+      "session": {
+        "label": "Session info",
+        "hint": "The session clock, the time of day and the weather."
+      },
+      "brakeCue": {
+        "label": "Braking cue",
+        "hint": "\"Brake\" flashes ahead of each braking point."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Try again"
     },
     "hud": {
-      "title": "What the HUD shows"
+      "title": "What the HUD shows",
+      "gtLikeTitle": "GT-Like layout",
+      "gtLikeDescription": "What the GT-Like layout shows. Each part switched off is left out."
     },
     "camera": {
       "title": "Camera",

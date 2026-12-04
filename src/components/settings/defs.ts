@@ -40,6 +40,7 @@ import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/
 import { ASSIST_SLIDERS, type AssistSliderSpec } from "@/lib/sim/steering-assist";
 import type { AssistPreset } from "@/types/f1";
 import { MUSIC_TRACKS, type MusicPool } from "@/lib/audio/music-catalog";
+import { GT_LIKE_DAMAGE_MODES, REV_COUNTER_SETTINGS, type GtLikeSettings } from "@/lib/settings/gt-like-hud";
 import { languageChoices } from "@/i18n/catalogs";
 import { t } from "@/i18n/runtime";
 import type { Messages } from "@/i18n/types";
@@ -1090,6 +1091,58 @@ export const hudAdvanced: RowDef[] = [
     advanced: true,
     ...hud("mfdAutoCollapse"),
   }),
+];
+
+// ---- Display > HUD > GT-Like layout (shown while it is the layout)
+
+const gtLikeField = <K extends keyof GtLikeSettings>(field: K) =>
+  lens<GtLikeSettings[K]>(
+    (s) => s.hud.gtLike[field],
+    (s, value) => ({ ...s, hud: { ...s.hud, gtLike: { ...s.hud.gtLike, [field]: value } } }),
+  );
+const gtLikeToggle = (field: Exclude<keyof GtLikeSettings, "revCounter" | "damage">, hint = false, advanced = false) =>
+  toggle({
+    id: `gtLike.${field}`,
+    get label() { return rt(`gtLike.${field}.label` as RowKey); },
+    ...(hint ? { hint: () => rt(`gtLike.${field}.hint` as RowKey) } : {}),
+    ...(advanced ? { advanced: true } : {}),
+    ...gtLikeField(field),
+  });
+
+export const gtLikeRows: RowDef[] = [
+  gtLikeToggle("order", true),
+  gtLikeToggle("timer"),
+  gtLikeToggle("chimes", true),
+  gtLikeToggle("map"),
+  gtLikeToggle("lapList"),
+  gtLikeToggle("cluster"),
+  choice("segmented", {
+    id: "gtLike.revCounter",
+    get label() { return rt("gtLike.revCounter.label"); },
+    hint: () => rt("gtLike.revCounter.hint"),
+    options: () => REV_COUNTER_SETTINGS.map((id) => ({ id, label: rt(`gtLike.revCounter.options.${id}`) })),
+    hidden: (env) => !env.settings.hud.gtLike.cluster,
+    ...gtLikeField("revCounter"),
+  }),
+  gtLikeToggle("pedals"),
+  gtLikeToggle("tyres", true),
+  { ...gtLikeToggle("tyrePressure"), hidden: (env: SettingsEnv) => !env.settings.hud.gtLike.tyres },
+  choice("segmented", {
+    id: "gtLike.damage",
+    get label() { return rt("gtLike.damage.label"); },
+    options: () => GT_LIKE_DAMAGE_MODES.map((id) => ({ id, label: rt(`gtLike.damage.options.${id}`) })),
+    ...gtLikeField("damage"),
+  }),
+  gtLikeToggle("aids", true),
+  gtLikeToggle("blindSpot", true),
+  gtLikeToggle("mfdRadar"),
+  gtLikeToggle("overtake", true),
+  gtLikeToggle("startCamera", true),
+  gtLikeToggle("countdown"),
+  { ...gtLikeToggle("countdownBeeps"), hidden: (env: SettingsEnv) => !env.settings.hud.gtLike.countdown },
+  gtLikeToggle("pitPanel", true),
+  gtLikeToggle("session", true),
+  gtLikeToggle("brakeCue", true),
 ];
 
 // ---- Display > Camera

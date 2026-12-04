@@ -793,6 +793,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           showTrace={hud?.inputTrace === true}
           cameraMode={cameraMode}
           carId={props.carId}
+          gtLike={hud?.gtLike}
+          netStats={race?.multiplayer ? props.peerStats : undefined}
         />
       ) : (
         /* Fallback top-left: timing tower (race) and lap timing */

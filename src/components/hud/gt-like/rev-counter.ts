@@ -5,8 +5,9 @@ import type { CarClassCode } from "@/components/ui/badges/class-colors";
  * scripts/verify/verify-gt-like-hud.ts checks it headlessly.
  */
 
-export type RevCounterSetting = "auto" | "digital" | "analog";
-export const REV_COUNTER_SETTINGS: readonly RevCounterSetting[] = ["auto", "digital", "analog"];
+import type { RevCounterSetting } from "@/lib/settings/gt-like-hud";
+
+export { REV_COUNTER_SETTINGS, type RevCounterSetting } from "@/lib/settings/gt-like-hud";
 
 /**
  * The rev counter drawn: Auto gives a road car and a classic the round dial their own dashboards have, and a race car

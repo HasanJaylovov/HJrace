@@ -12,6 +12,7 @@ import {
   type LiveTunerPreset,
 } from "@/lib/sim/live-tuner-presets";
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
+import { DEFAULT_GT_LIKE_SETTINGS, parseGtLikeSettings, type GtLikeSettings } from "./gt-like-hud";
 import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
 import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
@@ -379,6 +380,8 @@ export interface HudSettings {
   fullPodium: boolean;
   /** In an offline AI race: the broadcast's driver cards (winner, new leader, fastest lap, pit stop, retired) and battle strip */
   raceEventCards: boolean;
+  /** The GT-Like layout's own parts and choices (gt-like-hud.ts) */
+  gtLike: GtLikeSettings;
 }
 
 export type BoardWidgetMode = "lapEnd" | "open" | "closed";
@@ -633,6 +636,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   preRaceShow: true,
   fullPodium: true,
   raceEventCards: true,
+  gtLike: DEFAULT_GT_LIKE_SETTINGS,
 };
 
 export const DEFAULT_CONTENT_LIBRARY: ContentLibrary = {
@@ -1135,6 +1139,7 @@ function parseHud(v: unknown): HudSettings {
     preRaceShow: bool(v.preRaceShow, d.preRaceShow),
     fullPodium: bool(v.fullPodium, d.fullPodium),
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
+    gtLike: parseGtLikeSettings(v.gtLike),
   };
 }
 

@@ -4,6 +4,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import type { CameraMode, CarTelemetry, TireCompound } from "@/types/f1";
 import type { CarId } from "@/lib/cars/car-registry";
+import type { GtLikeSettings } from "@/lib/settings/gt-like-hud";
+import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
 import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
@@ -148,6 +150,10 @@ export interface HudDesignProps {
   cameraMode?: CameraMode;
   /** The car being driven, for the layouts that name it */
   carId?: CarId;
+  /** The GT-Like layout's own parts and choices (the player's `hud.gtLike`) */
+  gtLike?: GtLikeSettings;
+  /** Online: each other driver's connection (round trip, loss), polled about once a second */
+  netStats?: readonly PeerNetStats[];
 }
 
 /**

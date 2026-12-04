@@ -37,6 +37,7 @@ import {
   playerNames,
   preRaceShow,
   raceEventCards,
+  gtLikeRows,
   pressureUnit,
   quality,
   radar,
@@ -199,10 +200,15 @@ function HudPlacementCard() {
 
 export function HudTab() {
   const tx = useTranslations("settings.display.hud");
+  const env = useSettingsEnv();
   return (
     <>
       <HudLayoutCard />
       <HudPlacementCard />
+      {/* The GT-Like layout's own parts, while it is the layout */}
+      {env.settings.hud.preset === "touring" ? (
+        <SettingsCard title={tx("gtLikeTitle")} description={tx("gtLikeDescription")} rows={gtLikeRows} />
+      ) : null}
       <SettingsCard title={tx("title")} rows={[deltaBar, lapSummary, mirror, radar, playerNames, preRaceShow, fullPodium, raceEventCards, boardWidget, engineeringTelemetry, fpsCounter, ...hudAdvanced]} />
     </>
   );
