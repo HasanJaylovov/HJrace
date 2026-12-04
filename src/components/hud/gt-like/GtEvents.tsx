@@ -271,7 +271,15 @@ export const GtCountdown: React.FC<{ t: CarTelemetry; beeps: boolean; s: number;
             {view.number}
           </text>
         ) : go ? (
-          <text x={RING_C} y={RING_C + 14} textAnchor="middle" className="lc-disp" fontSize={40} fill="var(--color-lc-gain)">
+          // A longer word for "go" in some languages: smaller, to stay inside the ring
+          <text
+            x={RING_C}
+            y={RING_C + 14}
+            textAnchor="middle"
+            className="lc-disp"
+            fontSize={w.go.length > 4 ? Math.max(24, Math.round(160 / w.go.length)) : 40}
+            fill="var(--color-lc-gain)"
+          >
             {w.go}
           </text>
         ) : null}
