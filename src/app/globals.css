@@ -652,6 +652,17 @@ body {
   .lc-dot:nth-child(3) {
     animation-delay: 0.3s;
   }
+  /* The /play shell's note for a game that hasn't started: hidden, and so unread, until 45 s in. No script, since the
+     shell shows before any JavaScript runs. A step, not motion, so it shows under reduced motion too */
+  @keyframes lc-shell-late {
+    to {
+      visibility: visible;
+    }
+  }
+  .lc-shell-late {
+    visibility: hidden;
+    animation: lc-shell-late 0s 45s forwards;
+  }
   /* Skeleton blocks: a slow opacity pulse */
   @keyframes lc-skeleton {
     0%,
