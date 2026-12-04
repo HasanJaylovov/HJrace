@@ -23,6 +23,7 @@ export interface RacingLineRoom {
 
 /** The rule the player drives under: a private room's (its race's while one runs), else each player's own choice */
 export function roomRacingLineRule(room: RacingLineRoom | null | undefined): MpRacingLineRule {
+  // No protocol bump for it: the rule is advisory, and an older client ignores it (each player there keeps their own line)
   if (!room || room.roomKind === "public") return "player";
   return room.race?.rules?.racingLine ?? room.settings.rules?.racingLine ?? "player";
 }
