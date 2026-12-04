@@ -1203,6 +1203,12 @@ export const ENDURANCE_ABS_MAPS: readonly (readonly [number, number, number])[] 
 const CONTROL_DT_S = VehiclePhysics.FIXED_DT;
 /** A held pit-entry excursion judged on the way back to the track: the off-track flag stays up this long (s) */
 const PIT_ENTRY_VERDICT_S = 0.25;
+/**
+ * Where a pit lane ends on another layout's road, that road is the pit exit's merge from the lane's end (lap distance,
+ * m) to this far past it: RISE's Grand Prix lane comes out on the short lap's road, 3-10 m past the Grand Prix lap's edge
+ */
+const PIT_EXIT_MERGE_BEFORE_M = 30;
+const PIT_EXIT_MERGE_M = 80;
 /** Barrier contact counts toward race control's wall rules only while the car moves faster than this (m/s) */
 const WALL_CONTACT_MIN_SPEED_MS = 2;
 /** A stall longer than this is not caught up (s): the car does not fast-forward after a hidden tab */
@@ -4460,11 +4466,20 @@ export class F12026CarSim implements SimulatorCar {
     else if (!offSurface) this.pitVisit = false;
     // Out of the lane and still on its road (every wheel on the ground on the pit lane's surface, or the run-off between
     // it and the lap's edge, its margin), after a visit: coming out of the pits. A car that never went in (on to the pit
-    // exit road from the lap) is off the track there
+    // exit road from the lap) is off the track there.
+    // Where the lane ends on another layout's road (the layout fence takes it off the track), crossing that road to the
+    // lap is the way out of the pits: the lane's road too, from its end to `PIT_EXIT_MERGE_M` past it (#363: every car
+    // leaving RISE's Grand Prix pits was called off the track at 350 m, and a race judged each stop as an excursion)
+    const pits = this.track.pitLane;
+    const fromRejoin = fenced && this.pitVisit && pits ? wrapHalf(this.s - pits.rejoinTrackS, this.track.totalLengthM) : NaN;
+    const merging = fromRejoin >= -PIT_EXIT_MERGE_BEFORE_M && fromRejoin <= PIT_EXIT_MERGE_M;
     let pitRoadOnly = anyGrounded;
     for (let i = 0; i < 4 && pitRoadOnly; i++) {
       const g = W[i].ground;
-      if (W[i].grounded && g.surface !== 'pitlane' && g.source !== PIT_MARGIN_SOURCE) pitRoadOnly = false;
+      if (!W[i].grounded || g.surface === 'pitlane' || g.source === PIT_MARGIN_SOURCE) continue;
+      // A wheel on asphalt the table counts as the track: past the lap's edge (the fence), or on the lap (not off at all)
+      if (merging && g.props.validTrack && (g.surface === 'road' || g.surface === 'kerb')) continue;
+      pitRoadOnly = false;
     }
     let offTrack = offSurface && !inPitLane && !(this.pitVisit && pitRoadOnly);
     if (this.pitEntryVerdictS > 0) {
