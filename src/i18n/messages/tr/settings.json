@@ -110,6 +110,67 @@
       "label": "Yarış çizgisi",
       "hint": "Tuş {key}"
     },
+    "racingLineShows": {
+      "label": "Gösterilen",
+      "hint": "Yalnızca fren bölgeleri: yalnızca gazı bırakıp fren yapacağın yerler, her biri kısa bir girişle",
+      "options": {
+        "full": "Tüm çizgi",
+        "zones": "Fren bölgeleri"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Fren noktaları tutuşa uyar",
+      "hint": "Çizgi, hedef hız ve fren uyarısı şu anki yol tutuşuna göre kayar: ıslakta, aşınmış ya da soğuk lastiklerle ve daha fazla yakıtla daha erken. Araç ve yapay zeka etkilenmez"
+    },
+    "racingLineLength": {
+      "label": "İleri uzunluk",
+      "hint": "Daha kısa çizgi daha az çizer",
+      "options": {
+        "short": "Kısa",
+        "medium": "Orta",
+        "long": "Uzun",
+        "lap": "Tam tur"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opaklık"
+    },
+    "racingLineColour": {
+      "label": "Renk",
+      "hint": "Tek renk: gazı bırakıp fren yaptığın yerde daha parlak",
+      "options": {
+        "braking": "Yeşil, sarı, kırmızı",
+        "single": "Tek renk"
+      }
+    },
+    "racingLineShape": {
+      "label": "Biçim",
+      "options": {
+        "dashes": "Kesik çizgi",
+        "chevrons": "Ok başı",
+        "ribbon": "Şerit"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Fren uyarısı",
+      "hint": "Çizginin bir fren noktasından ne kadar önce sarıya döndüğü; fren noktaları yerinde kalır",
+      "options": {
+        "early": "Erken",
+        "normal": "Normal",
+        "late": "Geç"
+      }
+    },
+    "trackEdges": {
+      "label": "Pist kenarı çizgileri",
+      "hint": "Yolun iki kenarı boyunca, hemen önde ince çizgiler. Pit yolunda yalnızca pit rehberi açıkken"
+    },
+    "trackEdgeColour": {
+      "label": "Kenar çizgisi rengi",
+      "options": {
+        "white": "Beyaz",
+        "braking": "Fren rengi"
+      }
+    },
     "pitGuide": {
       "label": "Pit rehberi",
       "hint": "“Pit” sayfasında “Bu tur pite gir”i seçtiğinde, bir çizgi seni yarış çizgisinden kendi pit alanına götürür"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Sürüş destekleri",
+    "lineOptions": "Yarış çizgisi seçenekleri",
+    "lineOptionsHide": "Yarış çizgisi seçeneklerini gizle",
     "pedalHelp": "Pedal yardımı",
     "onTrack": "Pistte",
     "keyboardSteering": "Klavye direksiyonu",

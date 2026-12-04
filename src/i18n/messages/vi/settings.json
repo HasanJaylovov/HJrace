@@ -110,6 +110,67 @@
       "label": "Đường chạy lý tưởng",
       "hint": "Phím {key}"
     },
+    "racingLineShows": {
+      "label": "Hiển thị",
+      "hint": "Chỉ vùng phanh: chỉ những chỗ nhả ga và phanh, mỗi chỗ có một đoạn dẫn ngắn",
+      "options": {
+        "full": "Toàn bộ đường",
+        "zones": "Vùng phanh"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Điểm phanh theo độ bám",
+      "hint": "Đường chạy, tốc độ mục tiêu và tín hiệu phanh thay đổi theo độ bám hiện tại của bạn: sớm hơn khi đường ướt, khi lốp mòn hoặc nguội và khi nhiều nhiên liệu. Xe và AI không bị ảnh hưởng"
+    },
+    "racingLineLength": {
+      "label": "Độ dài phía trước",
+      "hint": "Đường ngắn hơn thì vẽ ít hơn",
+      "options": {
+        "short": "Ngắn",
+        "medium": "Vừa",
+        "long": "Dài",
+        "lap": "Cả vòng"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Độ mờ đục"
+    },
+    "racingLineColour": {
+      "label": "Màu",
+      "hint": "Một màu: sáng hơn ở chỗ bạn nhả ga và phanh",
+      "options": {
+        "braking": "Xanh, vàng, đỏ",
+        "single": "Một màu"
+      }
+    },
+    "racingLineShape": {
+      "label": "Hình dạng",
+      "options": {
+        "dashes": "Gạch ngang",
+        "chevrons": "Mũi tên",
+        "ribbon": "Dải"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Cảnh báo phanh",
+      "hint": "Đường chạy chuyển sang vàng sớm đến mức nào trước điểm phanh; điểm phanh vẫn giữ nguyên",
+      "options": {
+        "early": "Sớm",
+        "normal": "Bình thường",
+        "late": "Muộn"
+      }
+    },
+    "trackEdges": {
+      "label": "Đường viền mép đường đua",
+      "hint": "Các đường mảnh dọc hai mép mặt đường, ngay phía trước. Trong làn pit chỉ hiện khi bật dẫn đường vào pit"
+    },
+    "trackEdgeColour": {
+      "label": "Màu đường viền",
+      "options": {
+        "white": "Trắng",
+        "braking": "Màu phanh"
+      }
+    },
     "pitGuide": {
       "label": "Dẫn đường vào pit",
       "hint": "Khi bạn chọn “Vào pit vòng này” trên trang “Pit”, một đường dẫn sẽ đưa bạn rời đường chạy lý tưởng vào ô pit của mình"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Hỗ trợ lái",
+    "lineOptions": "Tùy chọn đường chạy lý tưởng",
+    "lineOptionsHide": "Ẩn tùy chọn đường chạy lý tưởng",
     "pedalHelp": "Hỗ trợ bàn đạp",
     "onTrack": "Trên đường đua",
     "keyboardSteering": "Đánh lái bàn phím",

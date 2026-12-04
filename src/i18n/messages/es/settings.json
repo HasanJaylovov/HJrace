@@ -110,6 +110,67 @@
       "label": "Línea de carrera",
       "hint": "Tecla {key}"
     },
+    "racingLineShows": {
+      "label": "La línea muestra",
+      "hint": "Solo zonas de frenada: solo dónde levantar y frenar, cada una con un breve tramo previo",
+      "options": {
+        "full": "Línea completa",
+        "zones": "Zonas de frenada"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Puntos de frenada según el agarre",
+      "hint": "La línea, la velocidad objetivo y el aviso de frenada se ajustan al agarre que tienes ahora: antes con lluvia, con neumáticos gastados o fríos y con más combustible. El auto y la IA no cambian"
+    },
+    "racingLineLength": {
+      "label": "Longitud por delante",
+      "hint": "Una línea más corta dibuja menos",
+      "options": {
+        "short": "Corta",
+        "medium": "Media",
+        "long": "Larga",
+        "lap": "Vuelta completa"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opacidad"
+    },
+    "racingLineColour": {
+      "label": "Color",
+      "hint": "Un color: más brillante donde levantas y frenas",
+      "options": {
+        "braking": "Verde, ámbar, rojo",
+        "single": "Un color"
+      }
+    },
+    "racingLineShape": {
+      "label": "Forma",
+      "options": {
+        "dashes": "Guiones",
+        "chevrons": "Flechas",
+        "ribbon": "Cinta"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Aviso de frenada",
+      "hint": "Cuánto antes se pone ámbar la línea antes de un punto de frenada; los puntos de frenada no se mueven",
+      "options": {
+        "early": "Pronto",
+        "normal": "Normal",
+        "late": "Tarde"
+      }
+    },
+    "trackEdges": {
+      "label": "Líneas de borde de pista",
+      "hint": "Líneas finas a ambos lados del asfalto, justo por delante. En el pit lane, solo con la guía a boxes activada"
+    },
+    "trackEdgeColour": {
+      "label": "Color de las líneas de borde",
+      "options": {
+        "white": "Blanco",
+        "braking": "Color de frenada"
+      }
+    },
     "pitGuide": {
       "label": "Guía a boxes",
       "hint": "Cuando pides «Box en esta vuelta» en la página «Box», una línea te saca de la línea de carrera y te lleva a tu box"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Ayudas a la conducción",
+    "lineOptions": "Opciones de la línea de carrera",
+    "lineOptionsHide": "Ocultar opciones de la línea de carrera",
     "pedalHelp": "Ayuda de pedales",
     "onTrack": "En pista",
     "keyboardSteering": "Dirección con teclado",

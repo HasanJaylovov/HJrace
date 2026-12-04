@@ -110,6 +110,67 @@
       "label": "Ideallinie",
       "hint": "Taste {key}"
     },
+    "racingLineShows": {
+      "label": "Linie zeigt",
+      "hint": "Nur Bremszonen: nur wo du lupfst und bremst, jeweils mit kurzem Vorlauf",
+      "options": {
+        "full": "Ganze Linie",
+        "zones": "Bremszonen"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Bremspunkte folgen dem Grip",
+      "hint": "Linie, Zielgeschwindigkeit und Bremshinweis richten sich nach dem Grip, den du gerade hast: früher bei Nässe, mit abgefahrenen oder kalten Reifen und mit mehr Sprit. Auto und KI bleiben unverändert"
+    },
+    "racingLineLength": {
+      "label": "Länge voraus",
+      "hint": "Eine kürzere Linie zeichnet weniger",
+      "options": {
+        "short": "Kurz",
+        "medium": "Mittel",
+        "long": "Lang",
+        "lap": "Ganze Runde"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Deckkraft"
+    },
+    "racingLineColour": {
+      "label": "Farbe",
+      "hint": "Eine Farbe: heller, wo du lupfst und bremst",
+      "options": {
+        "braking": "Grün, Gelb, Rot",
+        "single": "Eine Farbe"
+      }
+    },
+    "racingLineShape": {
+      "label": "Form",
+      "options": {
+        "dashes": "Striche",
+        "chevrons": "Winkel",
+        "ribbon": "Band"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Bremswarnung",
+      "hint": "Wie früh die Linie vor einem Bremspunkt gelb wird; die Bremspunkte bleiben, wo sie sind",
+      "options": {
+        "early": "Früh",
+        "normal": "Normal",
+        "late": "Spät"
+      }
+    },
+    "trackEdges": {
+      "label": "Streckenrandlinien",
+      "hint": "Dünne Linien an beiden Rändern der Fahrbahn, kurz voraus. In der Boxengasse nur mit eingeschalteter Boxen-Leitlinie"
+    },
+    "trackEdgeColour": {
+      "label": "Farbe der Randlinien",
+      "options": {
+        "white": "Weiß",
+        "braking": "Bremsfarbe"
+      }
+    },
     "pitGuide": {
       "label": "Boxen-Leitlinie",
       "hint": "Sobald du auf der Seite „Box“ „Diese Runde an die Box“ wählst, führt dich eine Linie von der Ideallinie an deinen Boxenplatz"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Fahrhilfen",
+    "lineOptions": "Optionen der Ideallinie",
+    "lineOptionsHide": "Optionen der Ideallinie ausblenden",
     "pedalHelp": "Pedalhilfe",
     "onTrack": "Auf der Strecke",
     "keyboardSteering": "Tastaturlenkung",

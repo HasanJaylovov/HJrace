@@ -110,6 +110,67 @@
       "label": "赛车线",
       "hint": "按键 {key}"
     },
+    "racingLineShows": {
+      "label": "显示内容",
+      "hint": "仅刹车区：只显示需要松油和刹车的地方，每处前面有一小段引导",
+      "options": {
+        "full": "完整赛车线",
+        "zones": "刹车区"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "刹车点随抓地力变化",
+      "hint": "赛车线、目标速度和刹车提示会随当前抓地力移动：雨天、轮胎磨损或温度低、油量多时会更早。不影响赛车本身和 AI"
+    },
+    "racingLineLength": {
+      "label": "前方长度",
+      "hint": "赛车线越短，绘制越少",
+      "options": {
+        "short": "短",
+        "medium": "中",
+        "long": "长",
+        "lap": "整圈"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "不透明度"
+    },
+    "racingLineColour": {
+      "label": "颜色",
+      "hint": "单色：在松油和刹车处更亮",
+      "options": {
+        "braking": "绿、黄、红",
+        "single": "单色"
+      }
+    },
+    "racingLineShape": {
+      "label": "形状",
+      "options": {
+        "dashes": "虚线",
+        "chevrons": "箭头",
+        "ribbon": "色带"
+      }
+    },
+    "racingLineWarning": {
+      "label": "刹车提示时机",
+      "hint": "赛车线在刹车点之前多早变黄；刹车点本身不变",
+      "options": {
+        "early": "早",
+        "normal": "正常",
+        "late": "晚"
+      }
+    },
+    "trackEdges": {
+      "label": "赛道边线",
+      "hint": "沿路面两侧边缘、紧贴前方的细线。在维修区通道内只在开启进站引导线时显示"
+    },
+    "trackEdgeColour": {
+      "label": "边线颜色",
+      "options": {
+        "white": "白色",
+        "braking": "刹车颜色"
+      }
+    },
     "pitGuide": {
       "label": "进站引导线",
       "hint": "在「进站」页面呼叫「本圈进站」后，赛道上会显示一条引导线，带你离开赛车线驶入自己的维修位"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "驾驶辅助",
+    "lineOptions": "赛车线选项",
+    "lineOptionsHide": "隐藏赛车线选项",
     "pedalHelp": "踏板辅助",
     "onTrack": "场上设置",
     "keyboardSteering": "键盘转向",

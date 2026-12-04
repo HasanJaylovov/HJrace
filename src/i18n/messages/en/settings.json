@@ -110,6 +110,67 @@
       "label": "Racing line",
       "hint": "Key {key}"
     },
+    "racingLineShows": {
+      "label": "Line shows",
+      "hint": "Braking zones only: just where to lift and brake, each with a short lead-in",
+      "options": {
+        "full": "Whole line",
+        "zones": "Braking zones"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Braking points follow grip",
+      "hint": "The line, target speed and braking cue move with the grip you have now: earlier in the wet, on worn or cold tyres and with more fuel. The car and the AI are not affected"
+    },
+    "racingLineLength": {
+      "label": "Length ahead",
+      "hint": "A shorter line draws less",
+      "options": {
+        "short": "Short",
+        "medium": "Medium",
+        "long": "Long",
+        "lap": "Whole lap"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opacity"
+    },
+    "racingLineColour": {
+      "label": "Colour",
+      "hint": "One colour: brighter where you lift and brake",
+      "options": {
+        "braking": "Green, amber, red",
+        "single": "One colour"
+      }
+    },
+    "racingLineShape": {
+      "label": "Shape",
+      "options": {
+        "dashes": "Dashes",
+        "chevrons": "Chevrons",
+        "ribbon": "Ribbon"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Braking warning",
+      "hint": "How soon the line turns amber before a braking point; the braking points stay where they are",
+      "options": {
+        "early": "Early",
+        "normal": "Normal",
+        "late": "Late"
+      }
+    },
+    "trackEdges": {
+      "label": "Track-edge lines",
+      "hint": "Thin lines along both edges of the road, just ahead. In the pit lane only with the pit guide on"
+    },
+    "trackEdgeColour": {
+      "label": "Edge line colour",
+      "options": {
+        "white": "White",
+        "braking": "Braking colour"
+      }
+    },
     "pitGuide": {
       "label": "Pit guide",
       "hint": "Once you call Box this lap on the Pit page, a line leads you off the racing line into your pit box"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Driving aids",
+    "lineOptions": "Racing line options",
+    "lineOptionsHide": "Hide racing line options",
     "pedalHelp": "Pedal help",
     "onTrack": "On track",
     "keyboardSteering": "Keyboard steering",

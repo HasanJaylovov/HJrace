@@ -110,6 +110,67 @@
       "label": "Racing line",
       "hint": "Tombol {key}"
     },
+    "racingLineShows": {
+      "label": "Tampilkan",
+      "hint": "Zona pengereman saja: hanya tempat mengangkat gas dan mengerem, masing-masing dengan awalan singkat",
+      "options": {
+        "full": "Seluruh garis",
+        "zones": "Zona pengereman"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Titik pengereman mengikuti cengkeraman",
+      "hint": "Garis, kecepatan target, dan isyarat pengereman menyesuaikan cengkeraman yang kamu punya saat ini: lebih awal saat basah, dengan ban aus atau dingin, dan dengan bahan bakar lebih banyak. Mobil dan AI tidak terpengaruh"
+    },
+    "racingLineLength": {
+      "label": "Panjang ke depan",
+      "hint": "Garis yang lebih pendek menggambar lebih sedikit",
+      "options": {
+        "short": "Pendek",
+        "medium": "Sedang",
+        "long": "Panjang",
+        "lap": "Satu lap penuh"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opasitas"
+    },
+    "racingLineColour": {
+      "label": "Warna",
+      "hint": "Satu warna: lebih terang di tempat kamu mengangkat gas dan mengerem",
+      "options": {
+        "braking": "Hijau, kuning, merah",
+        "single": "Satu warna"
+      }
+    },
+    "racingLineShape": {
+      "label": "Bentuk",
+      "options": {
+        "dashes": "Garis putus",
+        "chevrons": "Chevron",
+        "ribbon": "Pita"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Peringatan pengereman",
+      "hint": "Seberapa awal garis berubah kuning sebelum titik pengereman; titik pengereman tetap di tempatnya",
+      "options": {
+        "early": "Awal",
+        "normal": "Normal",
+        "late": "Lambat"
+      }
+    },
+    "trackEdges": {
+      "label": "Garis tepi trek",
+      "hint": "Garis tipis di kedua tepi jalan, tepat di depan. Di pit lane hanya jika panduan pit aktif"
+    },
+    "trackEdgeColour": {
+      "label": "Warna garis tepi",
+      "options": {
+        "white": "Putih",
+        "braking": "Warna pengereman"
+      }
+    },
     "pitGuide": {
       "label": "Panduan pit",
       "hint": "Setelah kamu memilih “Box di lap ini” di halaman “Pit”, sebuah garis menuntunmu keluar dari racing line menuju pit box-mu"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Bantuan mengemudi",
+    "lineOptions": "Opsi racing line",
+    "lineOptionsHide": "Sembunyikan opsi racing line",
     "pedalHelp": "Bantuan pedal",
     "onTrack": "Di trek",
     "keyboardSteering": "Kemudi keyboard",

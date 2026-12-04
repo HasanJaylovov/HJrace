@@ -110,6 +110,67 @@
       "label": "Linha ideal",
       "hint": "Tecla {key}"
     },
+    "racingLineShows": {
+      "label": "A linha mostra",
+      "hint": "Só zonas de frenagem: apenas onde aliviar e frear, cada uma com uma curta aproximação",
+      "options": {
+        "full": "Linha inteira",
+        "zones": "Zonas de frenagem"
+      }
+    },
+    "racingLineFollowsGrip": {
+      "label": "Pontos de frenagem seguem a aderência",
+      "hint": "A linha, a velocidade-alvo e o aviso de frenagem acompanham a aderência que você tem agora: antes na chuva, com pneus gastos ou frios e com mais combustível. O carro e a IA não mudam"
+    },
+    "racingLineLength": {
+      "label": "Comprimento à frente",
+      "hint": "Uma linha mais curta desenha menos",
+      "options": {
+        "short": "Curta",
+        "medium": "Média",
+        "long": "Longa",
+        "lap": "Volta inteira"
+      }
+    },
+    "racingLineOpacity": {
+      "label": "Opacidade"
+    },
+    "racingLineColour": {
+      "label": "Cor",
+      "hint": "Uma cor: mais brilhante onde você alivia e freia",
+      "options": {
+        "braking": "Verde, âmbar, vermelho",
+        "single": "Uma cor"
+      }
+    },
+    "racingLineShape": {
+      "label": "Formato",
+      "options": {
+        "dashes": "Traços",
+        "chevrons": "Setas",
+        "ribbon": "Faixa"
+      }
+    },
+    "racingLineWarning": {
+      "label": "Aviso de frenagem",
+      "hint": "Quão cedo a linha fica âmbar antes de um ponto de frenagem; os pontos de frenagem não mudam",
+      "options": {
+        "early": "Cedo",
+        "normal": "Normal",
+        "late": "Tarde"
+      }
+    },
+    "trackEdges": {
+      "label": "Linhas de borda da pista",
+      "hint": "Linhas finas nas duas bordas do asfalto, logo à frente. No pit lane, só com o guia do box ligado"
+    },
+    "trackEdgeColour": {
+      "label": "Cor das linhas de borda",
+      "options": {
+        "white": "Branco",
+        "braking": "Cor de frenagem"
+      }
+    },
     "pitGuide": {
       "label": "Guia do box",
       "hint": "Quando você pede “Box nesta volta” na página “Box”, uma linha leva você da linha ideal até o seu box"
@@ -745,6 +806,8 @@
   },
   "driving": {
     "drivingAids": "Assistências de pilotagem",
+    "lineOptions": "Opções da linha ideal",
+    "lineOptionsHide": "Ocultar opções da linha ideal",
     "pedalHelp": "Ajuda de pedais",
     "onTrack": "Na pista",
     "keyboardSteering": "Direção por teclado",
