@@ -70,12 +70,16 @@ const sliceFrom = (src: string, start: string, len: number) => {
   const unguarded = (callee: string) => {
     const out: number[] = [];
     for (let at = sim.indexOf(`${callee}(`); at >= 0; at = sim.indexOf(`${callee}(`, at + 1)) {
-      const before = sim.slice(Math.max(0, at - 700), at);
+      const before = sim.slice(Math.max(0, at - 1500), at);
       if (/const \w*$/.test(sim.slice(Math.max(0, at - 12), at)) || /\b(const|function) $/.test(sim.slice(Math.max(0, at - 9), at))) continue;
       if (/\w$/.test(sim.slice(at - 1, at))) continue;
       if (/whenCircuitReady\(\(\) => $/.test(before)) continue;
-      // An effect that returns until the circuit is ready (a renderer swap's resumed drive, an asked challenge)
-      if (/if \([^\n]*!assetsReady\b[^\n]*\) return;/.test(before)) continue;
+      // An effect that returns until the circuit is ready (a renderer swap's resumed drive, an asked challenge): the
+      // guard has to be in the effect the call is in, so the look-back starts where that effect opens, with no hook
+      // opened or closed (`}, [deps]);`) between there and the call
+      const effect = before.lastIndexOf("useEffect(");
+      const own = effect < 0 ? "" : before.slice(effect + "useEffect(".length);
+      if (/if \([^\n]*!assetsReady\b[^\n]*\) return;/.test(own) && !/\buse(Effect|Callback|Memo)\(/.test(own) && !/\}, \[[^\]]*\]\);/.test(own)) continue;
       out.push(sim.slice(0, at).split("\n").length);
     }
     return out;
