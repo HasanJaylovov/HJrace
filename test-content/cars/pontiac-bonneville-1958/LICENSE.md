@@ -11,6 +11,7 @@ This test fixture is licensed under [Creative Commons Attribution-NonCommercial-
 
 - Converted the body model to glTF (`.glb`), simplified the mesh and applied meshopt compression.
 - Kept one livery (`01_graystone_white`) and reduced texture sizes (1024 px cap for paint, 512 px for other colour textures, 256 px for normal maps).
+- Added the `librecorsa` livery, painted for LibreCorsa on the model's paint layout.
 - Expressed the vehicle physics as a patch (`physics.json`) on LibreCorsa's base road-car model.
 - Left out all Kunos Simulazioni parts (driver pose, steering and shift animations, `driver_base_pos.knh`, `collider.kn5`) and all original sound effects (gear, door, skid, transmission, wind and limiter samples), keeping only Street Corsa Mods' interior and exterior engine loops.
 
