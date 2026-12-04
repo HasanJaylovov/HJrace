@@ -1436,7 +1436,8 @@
       "rel": "Relativo",
       "stnd": "Posiciones",
       "tyre": "Neumáticos",
-      "energy": "Energía"
+      "energy": "Energía",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Elegir",

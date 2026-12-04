@@ -1,8 +1,8 @@
 "use client";
 
 /*
- * The Info tab's sheets: Relative, Standings, Tyres and Energy. Read-only; left / right switch them, up / down scroll
- * the standings. Each one ends on a line that says what matters on it.
+ * The Info tab's sheets: Relative, Standings, Tyres and Energy, and Radar where a layout asks for it. Read-only; left /
+ * right switch them, up / down scroll the standings. Each one ends on a line that says what matters on it.
  */
 import React, { useEffect, useRef, useState } from "react";
 import type { CarTelemetry, LiveTunerState } from "@/types/f1";
@@ -17,6 +17,7 @@ import type { FuelStrategy, LapRecord, RelativeRow } from "../mfd-data";
 import type { MfdLook } from "./look";
 import type { MfdText } from "./text";
 import { dialText } from "./CarTab";
+import { ProximityRadar } from "../ProximityRadar";
 
 /** No value yet */
 const NONE = "--";
@@ -477,4 +478,19 @@ export const EnergySheet: React.FC<{
 
 const Empty: React.FC<{ text: string; look: MfdLook }> = ({ text, look }) => (
   <p className={`flex h-full items-center justify-center text-[12px] ${look.dim}`}>{text}</p>
+);
+
+/* ── Radar ────────────────────────────────────────────────────────────────── */
+
+/** The proximity radar, for a layout that draws none on the screen (GT-Like's blind-spot arcs stand in for it there) */
+/**
+ * The Radar sheet's reach, middle to edge (m): about two car lengths ahead and behind and two lanes each side, so a car
+ * alongside fills a good part of the sheet (the on-screen radar sees 25 m in a smaller circle)
+ */
+const SHEET_RANGE_M = 10;
+
+export const RadarSheet: React.FC<{ t: CarTelemetry }> = ({ t }) => (
+  <div className="flex h-full items-center justify-center">
+    <ProximityRadar blips={t.radar} size={248} rangeM={SHEET_RANGE_M} forceVisible />
+  </div>
 );

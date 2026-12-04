@@ -67,7 +67,13 @@ export const StartLights: React.FC<{
   speedKmh?: number;
   /** The player's reaction to the lights going out (ms, telemetry.startReactionMs) */
   reactionMs?: number;
-}> = ({ race, speedKmh = 0, reactionMs }) => {
+  /**
+   * The layout draws its own start lights, the wait's last this many seconds and its own "go" (GT-Like's countdown
+   * ring): the gantry then draws none of them, only a longer wait's "Race starts in" and the reaction time
+   */
+  ownLightsS?: number;
+}> = ({ race, speedKmh = 0, reactionMs, ownLightsS }) => {
+  const ownLights = ownLightsS !== undefined;
   const skin = useHudSkin();
   const units = useUnits();
   // The gantry re-renders every frame: its words are resolved once per language
@@ -143,6 +149,11 @@ export const StartLights: React.FC<{
       typeof race.countdownS === "number" && race.countdownS > 0 ? Math.ceil(race.countdownS) : null;
     const startsIn = (n: number) => tx.rich("startsIn", { seconds: n, n: (chunks) => <span className="lc-data not-italic">{chunks}</span> });
     const lightsLabel = tx("lightsLabel", { lit: race.lightsOn, total: LIGHT_COLUMNS.length });
+    if (ownLightsS !== undefined) {
+      return countdown !== null && countdown > ownLightsS ? (
+        <span className="lc-disp hud-text-shadow text-[26px] text-lc-chalk sm:text-[30px]">{startsIn(countdown)}</span>
+      ) : null;
+    }
     if (skin !== null) {
       return (
         <div className="flex flex-col items-center gap-3">
@@ -320,7 +331,9 @@ export const StartLights: React.FC<{
       </div>
     );
   }
-  if (startBanner?.kind === "green" && race?.phase === "racing" && faded !== `green${startBanner.id}`) {
+  // A layout with its own lights says "go" itself (at a rolling start's green flag too): the reaction time alone
+  if (ownLights && startBanner !== null && race?.phase === "racing" && !(flags > 0 && flagged) && reactionPill) return reactionPill;
+  if (startBanner?.kind === "green" && race?.phase === "racing" && faded !== `green${startBanner.id}` && !ownLights) {
     if (skin !== null) {
       return (
         <div key={`green${startBanner.id}`} onAnimationEnd={fadeEnd(`green${startBanner.id}`)} className="hud-fade-out relative flex items-center justify-center">
@@ -338,7 +351,7 @@ export const StartLights: React.FC<{
       </div>
     );
   }
-  if (startBanner?.kind === "go" && race?.phase === "racing" && faded !== `go${startBanner.id}`) {
+  if (startBanner?.kind === "go" && race?.phase === "racing" && faded !== `go${startBanner.id}` && !ownLights) {
     if (skin !== null) {
       return (
         <div className="flex flex-col items-center gap-2">

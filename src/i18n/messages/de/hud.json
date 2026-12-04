@@ -1436,7 +1436,8 @@
       "rel": "Relativ",
       "stnd": "Wertung",
       "tyre": "Reifen",
-      "energy": "Energie"
+      "energy": "Energie",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Auswählen",

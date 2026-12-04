@@ -741,6 +741,92 @@
     "showFps": {
       "label": "帧率计数器",
       "hint": "驾驶时在右上角显示每秒帧数"
+    },
+    "gtLike": {
+      "order": {
+        "label": "即时排名",
+        "hint": "你的名次和你周围的赛车，附带每个差距、表示差距大小的条，以及表示差距自上一圈以来是缩小还是拉大的箭头。联机时还显示每位车手的连接情况。"
+      },
+      "timer": {
+        "label": "单圈计时器"
+      },
+      "chimes": {
+        "label": "最快分段提示音",
+        "hint": "创下个人最佳分段或单圈时响起短促提示音，创下赛程最佳时提示音更明亮。"
+      },
+      "map": {
+        "label": "赛道地图"
+      },
+      "lapList": {
+        "label": "圈速列表"
+      },
+      "cluster": {
+        "label": "速度与转速"
+      },
+      "revCounter": {
+        "label": "转速表",
+        "hint": "自动：民用车和经典车使用圆形表盘，赛车使用数字转速条。",
+        "options": {
+          "auto": "自动",
+          "digital": "数字",
+          "analog": "指针"
+        }
+      },
+      "pedals": {
+        "label": "踏板条"
+      },
+      "tyres": {
+        "label": "轮胎",
+        "hint": "每条轮胎内侧、中部和外侧胎面的温度与磨损。"
+      },
+      "tyrePressure": {
+        "label": "胎压"
+      },
+      "damage": {
+        "label": "损伤",
+        "options": {
+          "auto": "受损时",
+          "always": "始终",
+          "off": "关闭"
+        }
+      },
+      "aids": {
+        "label": "辅助指示灯",
+        "hint": "ABS、循迹控制、转向辅助、维修区限速器、车灯和警告：关闭时暗，开启时亮，介入时高亮。"
+      },
+      "blindSpot": {
+        "label": "盲区弧线",
+        "hint": "有车与你并行时，屏幕边缘显示弧线，重叠越多弧线越满。关闭后改为显示车距雷达。"
+      },
+      "mfdRadar": {
+        "label": "MFD 雷达页"
+      },
+      "overtake": {
+        "label": "超车卡片",
+        "hint": "比赛中超越一辆车后，显示其图片、车型和车手几秒钟。"
+      },
+      "startCamera": {
+        "label": "发车镜头",
+        "hint": "离线时，静态起跑前在发车区等待期间，镜头环绕你的赛车，并在发车灯亮起前切回你的视角。"
+      },
+      "countdown": {
+        "label": "发车倒计时"
+      },
+      "countdownBeeps": {
+        "label": "倒计时提示音"
+      },
+      "pitPanel": {
+        "label": "维修区面板",
+        "hint": "在维修区内：限速器、你的车速与限速对比、到你维修位的距离以及计划的进站。"
+      },
+      "session": {
+        "label": "赛程信息",
+        "hint": "赛程时钟、时段和天气。"
+      },
+      "brakeCue": {
+        "label": "刹车提示",
+        "hint": "每个刹车点前闪烁“刹车”。"
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "重试"
     },
     "hud": {
-      "title": "HUD 显示项目"
+      "title": "HUD 显示项目",
+      "gtLikeTitle": "GT-Like 布局",
+      "gtLikeDescription": "GT-Like 布局显示的内容。关闭的部分不会显示。"
     },
     "camera": {
       "title": "视角",

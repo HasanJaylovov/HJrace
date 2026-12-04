@@ -4,6 +4,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import type { CameraMode, CarTelemetry, TireCompound } from "@/types/f1";
 import type { CarId } from "@/lib/cars/car-registry";
+import type { GtLikeSettings } from "@/lib/settings/gt-like-hud";
+import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
 import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
@@ -43,6 +45,9 @@ export interface HudMap {
   /** Lap length (m) and map units per metre, for placing cars by track distance and the zoomed local map */
   lengthM: number;
   unitsPerM: number;
+  /** The world point (x, z) at the map's 0, 0: with `unitsPerM`, how anything else in the world (the pit lane) goes on it */
+  originX: number;
+  originZ: number;
 }
 
 /** What an outline needs: the centreline samples (x / z, sector) and the lap length. A built track has them; so does a raw `track_data.json` mapped over */
@@ -96,6 +101,8 @@ export function buildHudMap(track: HudMapSource): HudMap {
     sectorPaths,
     lengthM: track.totalLengthM,
     unitsPerM: 1000 / span,
+    originX: minX,
+    originZ: minZ,
   };
 }
 
@@ -148,6 +155,10 @@ export interface HudDesignProps {
   cameraMode?: CameraMode;
   /** The car being driven, for the layouts that name it */
   carId?: CarId;
+  /** The GT-Like layout's own parts and choices (the player's `hud.gtLike`) */
+  gtLike?: GtLikeSettings;
+  /** Online: each other driver's connection (round trip, loss), polled about once a second */
+  netStats?: readonly PeerNetStats[];
 }
 
 /**
@@ -275,7 +286,7 @@ export function mapPoint(map: HudMap, progress: number): [number, number] {
 const LOCAL_RADIUS_M = 360;
 
 /** Direction of travel on the map at a lap fraction (radians, SVG axes), smoothed over a short look-ahead */
-function mapHeading(map: HudMap, progress: number): number {
+export function mapHeading(map: HudMap, progress: number): number {
   // ±40 m around the car
   const look = 40 / Math.max(1, map.lengthM);
   const [ax, ay] = mapPoint(map, progress - look);

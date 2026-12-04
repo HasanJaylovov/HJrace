@@ -1128,5 +1128,6 @@
   "pauseMenu.quick.nowPlaying": "Setting row: the music track playing now, with a Skip track button.",
   "pauseMenu.quick.audioSettings": "Button opening Settings > Audio.",
   "pauseMenu.quick.graphicsSettings": "Button opening Settings > Display > Graphics.",
-  "pauseMenu.quick.keyboardMouse": "Card title in Quick settings when the car is driven with the keyboard (and the mouse)."
+  "pauseMenu.quick.keyboardMouse": "Card title in Quick settings when the car is driven with the keyboard (and the mouse).",
+  "mfd.sheets.radar": "An Info page of the MFD that shows the proximity radar (cars around the player, seen from above)."
 }

@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Compteur d’images par seconde",
       "hint": "Images par seconde en haut à droite pendant la conduite"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Ordre de course",
+        "hint": "Votre position et les voitures autour de vous, avec chaque écart, une barre pour sa taille et une flèche indiquant s'il s'est réduit ou creusé depuis le dernier tour. En ligne, la connexion de chaque pilote."
+      },
+      "timer": {
+        "label": "Chrono du tour"
+      },
+      "chimes": {
+        "label": "Carillons des meilleurs secteurs",
+        "hint": "Un court carillon quand vous signez votre meilleur secteur ou tour, un plus clair pour le meilleur de la séance."
+      },
+      "map": {
+        "label": "Carte du circuit"
+      },
+      "lapList": {
+        "label": "Liste des tours"
+      },
+      "cluster": {
+        "label": "Vitesse et régime"
+      },
+      "revCounter": {
+        "label": "Compte-tours",
+        "hint": "Auto donne un cadran rond aux voitures de route et aux classiques, et une barre numérique aux voitures de course.",
+        "options": {
+          "auto": "Auto",
+          "digital": "Numérique",
+          "analog": "Analogique"
+        }
+      },
+      "pedals": {
+        "label": "Barres des pédales"
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "La température et l'usure de la bande intérieure, centrale et extérieure de chaque pneu."
+      },
+      "tyrePressure": {
+        "label": "Pressions des pneus"
+      },
+      "damage": {
+        "label": "Dégâts",
+        "options": {
+          "auto": "En cas de dégâts",
+          "always": "Toujours",
+          "off": "Désactivé"
+        }
+      },
+      "aids": {
+        "label": "Témoins des aides",
+        "hint": "ABS, antipatinage, aide à la direction, limiteur des stands, phares et alertes : sombres si désactivés, allumés si activés, vifs quand ils agissent."
+      },
+      "blindSpot": {
+        "label": "Arcs d'angle mort",
+        "hint": "Un arc sur le bord de l'écran quand une voiture est à votre hauteur, d'autant plus plein qu'elle chevauche la vôtre. Désactivé, le radar de proximité s'affiche à la place."
+      },
+      "mfdRadar": {
+        "label": "Page radar dans le MFD"
+      },
+      "overtake": {
+        "label": "Carte de dépassement",
+        "hint": "Après avoir dépassé une voiture en course : sa photo, son modèle et son pilote pendant quelques secondes."
+      },
+      "startCamera": {
+        "label": "Caméra de départ",
+        "hint": "Hors ligne, une caméra autour de votre voiture pendant que la grille attend un départ arrêté. Elle vous rend la main avant les feux."
+      },
+      "countdown": {
+        "label": "Compte à rebours du départ"
+      },
+      "countdownBeeps": {
+        "label": "Bips du compte à rebours"
+      },
+      "pitPanel": {
+        "label": "Panneau de la voie des stands",
+        "hint": "Dans la voie des stands : le limiteur, votre vitesse par rapport à la limite, la distance jusqu'à votre stand et l'arrêt prévu."
+      },
+      "session": {
+        "label": "Infos de séance",
+        "hint": "L'horloge de la séance, l'heure du jour et la météo."
+      },
+      "brakeCue": {
+        "label": "Signal de freinage",
+        "hint": "« Frein » clignote avant chaque point de freinage."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Réessayer"
     },
     "hud": {
-      "title": "Ce que le HUD affiche"
+      "title": "Ce que le HUD affiche",
+      "gtLikeTitle": "Disposition GT-Like",
+      "gtLikeDescription": "Ce qu'affiche la disposition GT-Like. Chaque élément désactivé disparaît."
     },
     "camera": {
       "title": "Caméra",

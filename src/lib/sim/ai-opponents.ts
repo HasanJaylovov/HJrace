@@ -5181,6 +5181,7 @@ export class AiOpponentField implements AiRace {
           driverCode: c.label,
           teamColorHex: c.teamColorHex,
           isPlayer: c.isPlayer,
+          vehicle: c.sim.vehicleId ?? this.player.vehicleId,
           lap: Math.max(1, Math.min(this.raceLaps, Math.floor(c.distM / L) + 1)),
           gapToLeaderS: gapFloor,
           intervalS,

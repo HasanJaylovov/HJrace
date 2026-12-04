@@ -2,6 +2,7 @@ import { F1Physics2026 } from "@/lib/f1-physics-2026";
 import { TURN_METADATA, type BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, F12026Channels, PitTelemetry, RaceStandingEntry, TireCompound } from "@/types/f1";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
+import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
 
 /**
  * A still moment of a session for the HUD test page (/kit/hud): every layout drawn from the same numbers, so they
@@ -10,16 +11,23 @@ import type { WeatherHudState } from "@/components/hud/WeatherBadge";
  * - race: lap 4 of 5, P3 of 8, 0.466 s behind the car ahead, 0.214 s up on the best lap, rear right tyre hot
  * - practice: the same car and lap alone, no race
  * - gt3: the race in a GT3 (no ERS, no aero flaps)
- * - lights: the race on the grid, the lights coming on
+ * - lights: the race on the grid, three of the five lights on (GT-Like's ring three ticks full, its middle dark)
  * - final: the race on its last lap, lap 5 of 5, the leader and the player on it
  * - start: practice before a scheduled online race, 1:35 to its lights: the clock to its grid
  * - grid: an online race's grid phase, 24 s to the lights on a manual start: the countdown and the launch tip
+ * - countdown: the same grid 4.4 s before its first light (the GT-Like ring counting the last seconds)
+ * - traffic: an online race, a car alongside on the left and another half a length up on the right, each driver's
+ *   connection known
+ * - damage: the race after a hard hit: both wings, the left front suspension, a punctured rear right, the engine gone
+ * - pit: the race in the pit lane, the limiter on, 85 m to the box with tyres and repairs to come
+ * - overtake: the race a moment after passing the car ahead (`before` is the frame before the pass)
+ * - wet: the race in the rain at dusk on intermediates, the headlights on
  *
  * Every race has pit stops (one required, none made, the medium tyres chosen for the stop, the car 6 % damaged), as an
  * offline race with a pit lane does: the MFD shows its Pit page.
  */
-export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid";
-export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid"];
+export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid" | "countdown" | "traffic" | "damage" | "pit" | "overtake" | "wet";
+export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid", "countdown", "traffic", "damage", "pit", "overtake", "wet"];
 
 export interface HudFixture {
   t: CarTelemetry;
@@ -28,6 +36,10 @@ export interface HudFixture {
   compound: TireCompound;
   /** The weather readings the HUD gets beside the telemetry: dry, late afternoon, a light breeze */
   weather: WeatherHudState;
+  /** The frames before this one, drawn in turn first, where the moment is a change (an overtake, laps run) */
+  before?: readonly CarTelemetry[];
+  /** Online: each other driver's connection */
+  netStats?: PeerNetStats[];
 }
 
 const WEATHER: WeatherHudState = {
@@ -92,7 +104,7 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
   const base = new F1Physics2026(track).telemetry;
   const gt3 = scenario === "gt3";
   // The grid phase is the lights' scene before the first light
-  const grid = scenario === "grid";
+  const grid = scenario === "grid" || scenario === "countdown";
   const lights = scenario === "lights" || grid;
   // The player's laps done (none on the grid); a race counts its first lap from the grid (race-session.ts)
   const lap = lights ? 0 : scenario === "final" ? 5 : 4;
@@ -191,7 +203,74 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
     };
     // On the grid the car is whole: nothing for the crew to repair
     t.pit = lights ? { ...PIT, damage: 0, repairS: 0 } : PIT;
-    if (grid) t.startNotice = { leftS: 24, clock: false, grid: true, launch: "manual", penalties: true };
+    if (grid) t.startNotice = { leftS: scenario === "countdown" ? 4.4 : 24, clock: false, grid: true, launch: "manual", penalties: true };
   }
-  return { t, deltaS: lights ? null : -0.214, compound: "soft", weather: WEATHER };
+  const fixture: HudFixture = { t, deltaS: lights ? null : -0.214, compound: "soft", weather: WEATHER };
+  const race = t.race;
+  if (scenario === "traffic" && race) {
+    t.radar = [
+      { x: -2.6, z: 0.4, yaw: 0, color: "#FF2A3C" },
+      { x: 2.5, z: 2.7, yaw: 0, color: "#4DA6FF" },
+    ];
+    race.multiplayer = true;
+    fixture.netStats = FIELD.filter((f) => f.code !== "YOU").map((f, i) => ({
+      peerId: `p${i}`,
+      name: f.name,
+      code: f.code,
+      rttMs: [38, 64, 92, 140, 210, 330, 55][i] ?? 60,
+      lossPct: i === 5 ? 9 : 0,
+      jitterMs: 3,
+      relayed: i === 4,
+    }));
+  }
+  if (scenario === "damage" && race) {
+    race.damage = {
+      front: 0.62,
+      rear: 0.3,
+      left: 0.45,
+      right: 0.1,
+      suspension: [0.08, 0.7, 0, 0.2],
+      punctured: [false, false, true, false],
+      overall: 0.58,
+      terminal: false,
+    };
+    t.tireTempsC = [92, 81, 104, 70];
+  }
+  if (scenario === "pit" && race) {
+    t.speedKmh = 78;
+    t.speedMs = 78 / 3.6;
+    t.gear = 2;
+    t.rpm = 6200;
+    t.radar = [];
+    t.pitLane = { laneM: 140, offsetM: 0.4, inLimitZone: true };
+    t.pit = { ...PIT, phase: "lane", limiterOn: true, limiterAuto: true, toBoxM: 85, repairS: 5.2, strategy: { ...PIT.strategy, boxRequested: true } };
+  }
+  if (scenario === "overtake" && race) {
+    // The player has just gone by MUS into second, side by side on the road
+    const before = { ...t, race: { ...race, standings: race.standings.map((e) => ({ ...e })) } };
+    const after = race.standings.map((e) => ({ ...e }));
+    const mus = after.findIndex((e) => e.driverCode === "MUS");
+    const me = after.findIndex((e) => e.isPlayer);
+    after[me] = { ...after[me], gapToLeaderS: 1.18, vehicle: "lc26" };
+    after[mus] = { ...after[mus], gapToLeaderS: 1.24, trackS: after[me].trackS !== undefined ? after[me].trackS! - 6 : undefined, vehicle: "lc26" };
+    [after[me], after[mus]] = [after[mus], after[me]];
+    race.standings = after;
+    race.position = 2;
+    fixture.before = [before];
+  }
+  if (scenario === "wet") {
+    fixture.weather = { ...WEATHER, rain: 0.45, waterMm: 0.7, airC: 17, trackC: 19, clockH: 19.9, headlightsOn: true, headlightsAutoOn: true };
+    fixture.compound = "intermediate";
+    t.tireBandTempsC = [[62, 66, 68], [70, 67, 63], [64, 68, 71], [72, 69, 65]];
+    t.tireTempsC = [65, 67, 68, 69];
+    t.tireOptimalTempC = [55, 80];
+    t.radar = [];
+  }
+  t.tireBandWearPct ??= [[10, 12, 15], [16, 13, 11], [15, 18, 22], [26, 21, 17]];
+  if ((scenario === "traffic" || scenario === "wet") && t.lastLapTimeMs) {
+    // The laps run so far, so the lap lists have rows: one cut, the best, then two slower
+    const run: [number, boolean][] = [[103_118, true], [104_502, false], [101_377, true], [102_240, true]];
+    fixture.before = run.map(([ms, valid], i) => ({ ...t, lapCount: t.lapCount - run.length + i, lastLapTimeMs: ms, lastLapValid: valid }));
+  }
+  return fixture;
 }

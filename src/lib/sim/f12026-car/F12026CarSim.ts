@@ -4594,6 +4594,12 @@ export class F12026CarSim implements SimulatorCar {
       [70, 70, 70],
       [70, 70, 70],
     ]);
+    const bandWears = (t.tireBandWearPct ??= [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
 
     for (let i = 0; i < 4; i++) {
       const w = W[i];
@@ -4622,6 +4628,13 @@ export class F12026CarSim implements SimulatorCar {
         bt[1] = b1;
         bt[2] = b2;
       }
+      // Each band's tread worn, laid out as the temperatures are (left → right as seen from behind)
+      const bw = bandWears[i];
+      const w0 = Math.round(w.bandWear[0] * 100);
+      const w2 = Math.round(w.bandWear[2] * 100);
+      bw[0] = w.isLeft ? w2 : w0;
+      bw[1] = Math.round(w.bandWear[1] * 100);
+      bw[2] = w.isLeft ? w0 : w2;
       flatSpots[i] = Math.round(w.flatSpotSeverity * 1000) / 1000;
       grains[i] = Math.round(w.grainLevel * 1000) / 1000;
       blisters[i] = Math.round(w.blisterLevel * 1000) / 1000;

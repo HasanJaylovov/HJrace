@@ -168,6 +168,14 @@ check('on Info, left / right switch sheets (round), up / down scroll only the st
   assert.equal(run(['right', 'down', 'right', 'left']).nav.scroll, 0, 'a new sheet starts unscrolled');
   assert.equal(fitNav({ ...restingNav(), sheet: 'energy' }, { ...ctx, sheets: ['rel', 'stnd', 'tyre'] }).sheet, 'rel', 'no Energy sheet without a battery');
 });
+check('a layout that asks for the Radar sheet gets it last; one that does not falls back from a remembered one', () => {
+  const withRadar: MfdContext = { ...ctx, sheets: ['rel', 'stnd', 'tyre', 'energy', 'radar'] };
+  assert.equal(fitNav({ ...restingNav(), sheet: 'radar' }, withRadar).sheet, 'radar');
+  assert.equal(fitNav({ ...restingNav(), sheet: 'radar' }, ctx).sheet, 'rel', 'no Radar sheet unless the layout asks');
+  let nav = fitNav(restingNav(), withRadar);
+  nav = mfdPress(nav, 'left', withRadar).nav;
+  assert.equal(nav.sheet, 'radar', 'left from Relative wraps round to Radar');
+});
 check('each tab keeps its own cursor', () => {
   const { nav } = run(['page', 'down', 'down', 'page', 'down', 'page', 'page']);
   assert.equal(nav.tab, 'car');

@@ -1436,7 +1436,8 @@
       "rel": "Relative",
       "stnd": "Standings",
       "tyre": "Tyres",
-      "energy": "Energy"
+      "energy": "Energy",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Select",

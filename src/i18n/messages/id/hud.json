@@ -1436,7 +1436,8 @@
       "rel": "Relatif",
       "stnd": "Klasemen",
       "tyre": "Ban",
-      "energy": "Energi"
+      "energy": "Energi",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Pilih",

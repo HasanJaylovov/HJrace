@@ -741,6 +741,92 @@
     "showFps": {
       "label": "幀率計數器",
       "hint": "駕駛時在右上角顯示每秒幀數"
+    },
+    "gtLike": {
+      "order": {
+        "label": "即時排名",
+        "hint": "你的名次和你周圍的賽車，附上每個差距、表示差距大小的長條，以及表示差距自上一圈以來是縮小還是拉大的箭頭。連線時也顯示每位車手的連線狀況。"
+      },
+      "timer": {
+        "label": "單圈計時器"
+      },
+      "chimes": {
+        "label": "最快分段提示音",
+        "hint": "創下個人最佳分段或單圈時響起短促提示音，創下賽程最佳時提示音更明亮。"
+      },
+      "map": {
+        "label": "賽道地圖"
+      },
+      "lapList": {
+        "label": "圈速列表"
+      },
+      "cluster": {
+        "label": "速度與轉速"
+      },
+      "revCounter": {
+        "label": "轉速錶",
+        "hint": "自動：一般道路車和經典車使用圓形錶盤，賽車使用數位轉速條。",
+        "options": {
+          "auto": "自動",
+          "digital": "數位",
+          "analog": "指針"
+        }
+      },
+      "pedals": {
+        "label": "踏板長條"
+      },
+      "tyres": {
+        "label": "輪胎",
+        "hint": "每條輪胎內側、中間和外側胎面的溫度與磨耗。"
+      },
+      "tyrePressure": {
+        "label": "胎壓"
+      },
+      "damage": {
+        "label": "損傷",
+        "options": {
+          "auto": "受損時",
+          "always": "一律顯示",
+          "off": "關閉"
+        }
+      },
+      "aids": {
+        "label": "輔助指示燈",
+        "hint": "ABS、循跡控制、轉向輔助、維修區限速器、車燈和警告：關閉時暗，開啟時亮，介入時醒目。"
+      },
+      "blindSpot": {
+        "label": "盲點弧線",
+        "hint": "有車與你並行時，螢幕邊緣顯示弧線，重疊越多弧線越滿。關閉後改為顯示車距雷達。"
+      },
+      "mfdRadar": {
+        "label": "MFD 雷達頁"
+      },
+      "overtake": {
+        "label": "超車卡片",
+        "hint": "比賽中超越一輛車後，顯示其圖片、車款和車手幾秒鐘。"
+      },
+      "startCamera": {
+        "label": "起跑鏡頭",
+        "hint": "離線時，靜態起跑前在發車區等待期間，鏡頭環繞你的賽車，並在起跑燈亮起前切回你的視角。"
+      },
+      "countdown": {
+        "label": "起跑倒數"
+      },
+      "countdownBeeps": {
+        "label": "倒數提示音"
+      },
+      "pitPanel": {
+        "label": "維修區面板",
+        "hint": "在維修區內：限速器、你的車速與限速對比、到你維修位的距離以及預定的進站。"
+      },
+      "session": {
+        "label": "賽程資訊",
+        "hint": "賽程時鐘、時段和天氣。"
+      },
+      "brakeCue": {
+        "label": "煞車提示",
+        "hint": "每個煞車點前閃爍「煞車」。"
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "再試一次"
     },
     "hud": {
-      "title": "HUD 顯示項目"
+      "title": "HUD 顯示項目",
+      "gtLikeTitle": "GT-Like 版面",
+      "gtLikeDescription": "GT-Like 版面顯示的內容。關閉的部分不會顯示。"
     },
     "camera": {
       "title": "視角",

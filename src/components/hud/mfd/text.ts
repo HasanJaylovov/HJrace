@@ -41,7 +41,7 @@ export function useMfdText() {
     return {
       tx,
       tabs: { car: tx("tabs.car"), pit: tx("tabs.pit"), info: tx("tabs.info") } satisfies Record<MfdTab, string>,
-      sheets: { rel: tx("sheets.rel"), stnd: tx("sheets.stnd"), tyre: tx("sheets.tyre"), energy: tx("sheets.energy") } satisfies Record<MfdSheet, string>,
+      sheets: { rel: tx("sheets.rel"), stnd: tx("sheets.stnd"), tyre: tx("sheets.tyre"), energy: tx("sheets.energy"), radar: tx("sheets.radar") } satisfies Record<MfdSheet, string>,
       tabsLabel: tx("tabsLabel"),
       open: tx("open"),
       close: tx("close"),

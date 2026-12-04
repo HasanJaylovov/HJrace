@@ -1436,7 +1436,8 @@
       "rel": "Xe lân cận",
       "stnd": "Bảng xếp hạng",
       "tyre": "Lốp",
-      "energy": "Năng lượng"
+      "energy": "Năng lượng",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Chọn",

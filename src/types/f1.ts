@@ -329,6 +329,8 @@ export interface RaceStandingEntry {
   pitStops?: number;
   /** Stopped in its pit box while the crew works: seconds so far, and the stop's whole length (s) */
   pitBox?: { elapsedS: number; totalS: number };
+  /** The vehicle model the car drives (`VehicleModelId`), where the race knows it: the HUD's picture and name of it */
+  vehicle?: string;
 }
 
 /** Specific cause of a DNF or disqualification, shown on the finish banner and race results screen */
@@ -621,6 +623,8 @@ export interface CarTelemetry {
   tireWearPct: [number, number, number, number];
   /** Tread surface temperatures across each tyre, left → right as seen from behind (°C) */
   tireBandTempsC?: [Band3, Band3, Band3, Band3];
+  /** Tread worn in each band across each tyre (0..100 %), laid out as `tireBandTempsC`; absent on a car without bands */
+  tireBandWearPct?: [Band3, Band3, Band3, Band3];
   /** Current inflation pressures (psi gauge) */
   tirePressuresPsi?: [number, number, number, number];
   /** Circumferential flat-spot severity per corner (0..1) */

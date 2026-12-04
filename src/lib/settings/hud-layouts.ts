@@ -116,6 +116,14 @@ export function showsPhoneHud(preset: HudPreset, screen: { phone: boolean; touch
   return screen.phone || (screen.touchControls && !hudLayout(preset).credit);
 }
 
+/** Put on <html> while the Phone HUD is drawn in place of the chosen layout (F1TelemetryHud sets it) */
+export const PHONE_HUD_ATTR = "data-phone-hud";
+
+/** Whether the Phone HUD is on screen now, for code outside the HUD's tree (the drive loop) */
+export function phoneHudDrawn(): boolean {
+  return typeof document !== "undefined" && document.documentElement.hasAttribute(PHONE_HUD_ATTR);
+}
+
 /** A layout id this build has */
 export const isHudPreset = (value: unknown): value is HudPreset => HUD_PRESETS.includes(value as HudPreset);
 

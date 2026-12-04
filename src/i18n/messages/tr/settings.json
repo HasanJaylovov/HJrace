@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Kare hızı sayacı",
       "hint": "Sürerken sağ üst köşede saniyedeki kare sayısı"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Sıralama",
+        "hint": "Senin sıran ve çevrendeki araçlar; her farkla birlikte büyüklüğünü gösteren bir çubuk ve son turdan beri kapanıp açıldığını gösteren bir ok. Çevrimiçide her sürücünün bağlantısı."
+      },
+      "timer": {
+        "label": "Tur sayacı"
+      },
+      "chimes": {
+        "label": "En iyi sektör sesleri",
+        "hint": "En iyi sektörünü ya da turunu attığında kısa bir ses, seansın en iyisi için daha parlak bir ses."
+      },
+      "map": {
+        "label": "Pist haritası"
+      },
+      "lapList": {
+        "label": "Tur listesi"
+      },
+      "cluster": {
+        "label": "Hız ve devir"
+      },
+      "revCounter": {
+        "label": "Devir göstergesi",
+        "hint": "Otomatik; yol araçlarına ve klasiklere yuvarlak kadran, yarış araçlarına dijital çubuk verir.",
+        "options": {
+          "auto": "Otomatik",
+          "digital": "Dijital",
+          "analog": "Analog"
+        }
+      },
+      "pedals": {
+        "label": "Pedal çubukları"
+      },
+      "tyres": {
+        "label": "Lastikler",
+        "hint": "Her lastiğin iç, orta ve dış bandının sıcaklığı ve aşınması."
+      },
+      "tyrePressure": {
+        "label": "Lastik basınçları"
+      },
+      "damage": {
+        "label": "Hasar",
+        "options": {
+          "auto": "Hasar varken",
+          "always": "Her zaman",
+          "off": "Kapalı"
+        }
+      },
+      "aids": {
+        "label": "Yardım lambaları",
+        "hint": "ABS, çekiş kontrolü, direksiyon yardımı, pit sınırlayıcı, farlar ve uyarılar: kapalıyken sönük, açıkken yanık, devreye girdiğinde parlak."
+      },
+      "blindSpot": {
+        "label": "Kör nokta yayları",
+        "hint": "Yanında bir araç varken ekranın kenarında bir yay; araç ne kadar örtüşürse o kadar dolu. Kapalıyken yerine yakınlık radarı görünür."
+      },
+      "mfdRadar": {
+        "label": "MFD'de radar sayfası"
+      },
+      "overtake": {
+        "label": "Geçiş kartı",
+        "hint": "Yarışta bir aracı geçtikten sonra birkaç saniye boyunca resmi, modeli ve sürücüsü."
+      },
+      "startCamera": {
+        "label": "Start kamerası",
+        "hint": "Çevrimdışıyken grid durarak kalkışı beklerken aracının etrafında dönen bir kamera. Işıklardan önce görüşü sana geri verir."
+      },
+      "countdown": {
+        "label": "Start geri sayımı"
+      },
+      "countdownBeeps": {
+        "label": "Geri sayım bip sesleri"
+      },
+      "pitPanel": {
+        "label": "Pit yolu paneli",
+        "hint": "Pit yolunda: sınırlayıcı, sınıra göre hızın, pit alanına kalan mesafe ve planlanan duruş."
+      },
+      "session": {
+        "label": "Seans bilgisi",
+        "hint": "Seans saati, günün saati ve hava durumu."
+      },
+      "brakeCue": {
+        "label": "Fren uyarısı",
+        "hint": "Her fren noktasından önce \"Fren\" yanıp söner."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Tekrar dene"
     },
     "hud": {
-      "title": "HUD’da neler görünsün"
+      "title": "HUD’da neler görünsün",
+      "gtLikeTitle": "GT-Like düzeni",
+      "gtLikeDescription": "GT-Like düzeninin gösterdikleri. Kapatılan her parça gösterilmez."
     },
     "camera": {
       "title": "Kamera",

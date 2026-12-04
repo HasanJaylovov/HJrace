@@ -57,7 +57,7 @@ import { useMfdText, type MfdText } from "./mfd/text";
 import { ControlGlyph, useCloseIsHold, type MfdControl } from "./mfd/MfdPrompts";
 import { CarTab } from "./mfd/CarTab";
 import { PitTab } from "./mfd/PitTab";
-import { EnergySheet, RelativeSheet, StandingsSheet, TyresSheet, useGapTrends, useGridOrder } from "./mfd/InfoSheets";
+import { EnergySheet, RadarSheet, RelativeSheet, StandingsSheet, TyresSheet, useGapTrends, useGridOrder } from "./mfd/InfoSheets";
 
 /** Opened by a press (not by the driver asking for the MFD), it closes again after this long without one (ms) */
 const AUTO_FOLD_MS = 3500;
@@ -99,7 +99,7 @@ function readNav(folded: boolean): MfdNav {
   try {
     const raw = JSON.parse(window.localStorage.getItem(NAV_KEY) ?? "null") as { tab?: string; sheet?: string } | null;
     if (raw && (raw.tab === "car" || raw.tab === "pit" || raw.tab === "info")) nav.tab = raw.tab;
-    if (raw && (raw.sheet === "rel" || raw.sheet === "stnd" || raw.sheet === "tyre" || raw.sheet === "energy")) nav.sheet = raw.sheet;
+    if (raw && (raw.sheet === "rel" || raw.sheet === "stnd" || raw.sheet === "tyre" || raw.sheet === "energy" || raw.sheet === "radar")) nav.sheet = raw.sheet;
   } catch {
     // Storage blocked: start at rest
   }
@@ -152,6 +152,10 @@ export interface MultiPageMfdProps {
   autoFold?: boolean;
   /** The Pit tab's choices (pit/pit-stop.ts) */
   onChangePitStrategy?: (patch: Partial<PitStrategyState>) => void;
+  /** An Info sheet with the proximity radar (a layout that draws none on the screen) */
+  radarSheet?: boolean;
+  /** Told whether the Radar sheet is on screen (open, on it), so the layout's own radar can step aside meanwhile */
+  onRadarShown?: (shown: boolean) => void;
 }
 
 export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
@@ -164,6 +168,8 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   defaultFolded = false,
   autoFold = true,
   onChangePitStrategy,
+  radarSheet = false,
+  onRadarShown,
 }) => {
   const skin = useHudSkin();
   const look = mfdLook(skin !== null);
@@ -184,7 +190,11 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   const presetAt = matchingLiveTunerPresetIndex(presets, t.liveTuner);
   const dials = useMemo(() => carDials(tuner, presets.length), [tuner, presets.length]);
 
-  const sheets = useMemo<MfdSheet[]>(() => (battery || fuelInUse ? ["rel", "stnd", "tyre", "energy"] : ["rel", "stnd", "tyre"]), [battery, fuelInUse]);
+  const sheets = useMemo<MfdSheet[]>(() => {
+    const list: MfdSheet[] = battery || fuelInUse ? ["rel", "stnd", "tyre", "energy"] : ["rel", "stnd", "tyre"];
+    if (radarSheet) list.push("radar");
+    return list;
+  }, [battery, fuelInUse, radarSheet]);
   const standings = t.race?.standings;
   const me = standings ? Math.max(0, standings.findIndex((s) => s.isPlayer)) : 0;
   const win = standingsWindow(standings?.length ?? 0, me, 0);
@@ -196,6 +206,19 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   const nav = fitNav(navState, ctx);
   const navRef = useRef(nav);
   navRef.current = nav;
+  // The Radar sheet on screen, told as it opens and closes (and closed when the MFD goes)
+  const radarOnScreen = !nav.folded && nav.tab === "info" && nav.sheet === "radar";
+  const onRadarShownRef = useRef(onRadarShown);
+  onRadarShownRef.current = onRadarShown;
+  useEffect(() => {
+    onRadarShownRef.current?.(radarOnScreen);
+  }, [radarOnScreen]);
+  useEffect(
+    () => () => {
+      onRadarShownRef.current?.(false);
+    },
+    []
+  );
   // The tab and sheet are remembered across sessions
   useEffect(() => {
     try {
@@ -427,6 +450,8 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
             <StandingsSheet t={t} laps={laps} scroll={nav.scroll} grid={grid} look={look} text={text} />
           ) : nav.sheet === "tyre" ? (
             <TyresSheet t={t} fuel={fuel} look={look} text={text} />
+          ) : nav.sheet === "radar" ? (
+            <RadarSheet t={t} />
           ) : (
             <EnergySheet t={t} tuner={tuner} fuel={fuel} battery={battery} fuelInUse={fuelInUse} look={look} text={text} />
           )}
@@ -531,7 +556,7 @@ const SheetPicker: React.FC<{ sheets: readonly MfdSheet[]; sheet: MfdSheet; look
         role="tab"
         aria-selected={s === sheet}
         onClick={() => onSheet(s)}
-        className={`lc-chip-text h-full min-w-0 flex-1 cursor-pointer truncate text-[10px] tracking-[0.08em] ${
+        className={`lc-chip-text h-full min-w-0 flex-auto cursor-pointer truncate text-[10px] tracking-[0.08em] ${
           s === sheet ? `${look.ink} shadow-[inset_0_-2px_0_var(--color-lc-volt)]` : `${look.faint} shadow-[inset_0_-1px_0_var(--color-lc-line)]`
         }`}
       >
