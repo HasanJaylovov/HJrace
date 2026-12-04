@@ -199,6 +199,10 @@
       "qualifyingHint": "Vòng hợp lệ tốt nhất quyết định hàng xuất phát",
       "gridOrder": "Thứ tự xuất phát",
       "setByQualifying": "Theo kết quả phân hạng",
+      "aiDrivers": "Tay đua AI",
+      "aiDriversNone": "Không có",
+      "aiDriversHint": "Chỉ tham gia đua chính, không tham gia luyện tập hay phân hạng. Chúng chạy trên thiết bị của bạn: tối đa hai xe.",
+      "aiDriversHintPhone": "Chỉ tham gia đua chính, không tham gia luyện tập hay phân hạng. Chúng chạy trên thiết bị của bạn: tối đa một xe trên điện thoại hoặc máy tính bảng.",
       "start": "Kiểu xuất phát",
       "launch": "Đề-pa",
       "rulePreset": "Luật đua",
@@ -237,6 +241,7 @@
       "wrongClass": "Sai hạng xe",
       "ready": "Sẵn sàng",
       "notReady": "Chưa sẵn sàng",
+      "aiTitle": "Tay đua AI, chạy trên thiết bị của chủ phòng",
       "hostOn": "Chủ phòng đang ở {circuit}",
       "modMissing": "Chủ phòng đang đua trên đường đua thuộc mod {mod}. Hãy cài mod này trong mục Mod để tham gia.",
       "modDifferent": "Chủ phòng đang dùng mod {mod} nhưng bản của bạn khác phiên bản. Hãy cài cùng phiên bản để tham gia.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · ép vào xe chạy song song",
       "driverReasonRacingIncident": "{driver} · sự cố đua xe",
       "pitStopMissed": "{count, plural, other {Không thực hiện # lần dừng pit bắt buộc}}",
+      "compoundRuleMissed": "Không dùng đủ hai loại lốp khô",
       "pitSpeeding": "Chạy quá tốc độ trong làn pit (trên {limit} km/h)",
+      "drsDisabled": "Đã tắt DRS",
+      "drsEnabledInLaps": "{laps, plural, other {DRS được kích hoạt sau # vòng}}",
+      "drsEnabled": "DRS đã kích hoạt",
+      "wetTrack": "Đường đua ướt",
+      "trackDrying": "Đường đua đang khô dần",
       "jumpStart": "Xuất phát sớm",
       "bigJumpStart": "Xuất phát sớm · rời xa vị trí xuất phát",
       "carStopped": "Có xe dừng phía trước",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Kéo nhìn · WASD bay · Q/E cao độ · Cuộn đổi tốc độ · R đặt lại · {key} thoát"
   },
   "driveModeToast": {
-    "label": "Chế độ lái"
+    "label": "Chế độ lái",
+    "presetLabel": "Cấu hình sẵn MPS",
+    "presetSaved": "Đã lưu cấu hình sẵn"
   },
   "ffbPairPrompt": {
     "region": "Phản hồi lực",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "Chỉnh bố cục HUD",
     "hint": "Kéo một bảng để di chuyển. Kéo góc của bảng, hoặc cuộn trên bảng, để đổi kích thước.",
+    "titleTouch": "Chỉnh HUD và điều khiển cảm ứng",
+    "hintTouch": "Kéo một bảng hoặc nút điều khiển để di chuyển. Chụm hoặc mở hai ngón tay, hoặc kéo góc của nó, để đổi kích thước.",
     "parts": {
       "top-left": "Trên bên trái",
       "top-center": "Trên giữa",
       "top-right": "Trên bên phải",
       "center-right": "Quy trình xuất phát",
+      "center-left": "Lốp",
       "center": "Radar",
       "bottom-left": "Dưới bên trái",
       "bottom-center": "Dưới giữa",
       "bottom-right": "Dưới bên phải"
+    },
+    "touchParts": {
+      "steer": "Đánh lái",
+      "pedals": "Bàn đạp",
+      "buttons": "Nút lái xe",
+      "brake": "Phanh",
+      "throttle": "Chân ga",
+      "gearButtons": "Nút chuyển số"
     },
     "resetPart": "Đặt lại",
     "hidden": "Đã ẩn",

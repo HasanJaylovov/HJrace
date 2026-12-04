@@ -353,7 +353,12 @@
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
     "tearOff": "Visier-Abreißfolie",
-    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
+    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)",
+    "mpsPresetCycle": "Nächste MPS-Voreinstellung (Live-Abstimmung)",
+    "mpsPreset1": "MPS-Voreinstellung 1 (Quali)",
+    "mpsPreset2": "MPS-Voreinstellung 2 (Rennen)",
+    "mpsPreset3": "MPS-Voreinstellung 3 (Outlap)",
+    "mpsPreset4": "MPS-Voreinstellung 4 (Regen / Sparen)"
   },
   "padActions": {
     "shiftUp": "Hochschalten",
@@ -381,7 +386,12 @@
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
     "tearOff": "Visier-Abreißfolie",
-    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)"
+    "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)",
+    "mpsPresetCycle": "Nächste MPS-Voreinstellung (Live-Abstimmung)",
+    "mpsPreset1": "MPS-Voreinstellung 1 (Quali)",
+    "mpsPreset2": "MPS-Voreinstellung 2 (Rennen)",
+    "mpsPreset3": "MPS-Voreinstellung 3 (Outlap)",
+    "mpsPreset4": "MPS-Voreinstellung 4 (Regen / Sparen)"
   },
   "pedals": {
     "throttle": "Gas",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Zu schnell in der Boxengasse (über {limit} km/h)",
-    "stopMissed": "{count, plural, one {Pflichtstopp nicht absolviert} other {# Pflichtstopps nicht absolviert}}"
+    "stopMissed": "{count, plural, one {Pflichtstopp nicht absolviert} other {# Pflichtstopps nicht absolviert}}",
+    "compoundRuleMissed": "Keine zwei Trockenmischungen gefahren"
   },
   "report": {
     "offline": "Meldungen erfordern den Online-Teil des Spiels.",

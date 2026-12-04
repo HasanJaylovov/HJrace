@@ -110,6 +110,10 @@
       "label": "Línea de carrera",
       "hint": "Tecla {key}"
     },
+    "pitGuide": {
+      "label": "Guía a boxes",
+      "hint": "Cuando pides «Box en esta vuelta» en la página «Box», una línea te saca de la línea de carrera y te lleva a tu box"
+    },
     "autoGearbox": {
       "label": "Cambio automático",
       "hint": "Teclas manuales: {up} / {down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "Pedales con mouse",
-      "hint": "Arriba del centro de la pantalla para acelerar, abajo para frenar"
+      "hint": "Arriba del centro de la pantalla para acelerar, abajo para frenar",
+      "buttonsHint": "Botón izquierdo para acelerar, botón derecho para frenar",
+      "options": {
+        "height": "Altura del mouse",
+        "buttons": "Botones"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Cambios con botones del mouse",
+      "hint": "El botón izquierdo baja de marcha, el derecho sube"
     },
     "mousePedalTravel": {
       "label": "Recorrido del pedal",
@@ -289,6 +302,10 @@
       "label": "Rango de inclinación",
       "hint": "Cuánto inclinar la pantalla hacia cada lado para el tope total",
       "off": "Requiere Inclinar para girar"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "Zona muerta de inclinación",
+      "hint": "Cuánto inclinas antes de que el auto gire. Bájala si las inclinaciones pequeñas no hacen nada."
     },
     "tiltInvert": {
       "label": "Invertir inclinación",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "Pitidos de DRS"
     },
+    "drsCloseBeep": {
+      "label": "Aviso de cierre del DRS"
+    },
     "shiftBeep": {
       "label": "Pitido de cambio"
     },
@@ -752,7 +772,11 @@
       "title": "Tamaño y posición",
       "resetWhat": "el tamaño y la posición de los controles táctiles",
       "preview": "Los controles táctiles en esta pantalla",
-      "fits": "En esta pantalla caben hasta {size}"
+      "fits": "En esta pantalla caben hasta {size}",
+      "placed": "Los controles que moviste en el editor de diseño se quedan donde los pusiste. «Tamaño», «Distancia al borde» y «Altura» mueven el resto.",
+      "edit": "Mover y cambiar tamaño",
+      "editHint": "Arrastra los pedales, la dirección y los botones de conducción a cualquier lugar de la pantalla en vivo.",
+      "editButton": "Editar diseño"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "¿Borrar los datos guardados?",
       "clearConfirm": "Borrar todo",
       "clearBody": "Elimina de forma permanente todos los ajustes, la clave de piloto, las vueltas, los fantasmas y los setups de este navegador, y recarga. Un dispositivo con la sesión iniciada cierra primero la sesión de su cuenta; la cuenta y sus datos en la nube se conservan.",
+      "steam": "Steam",
+      "steamLibrary": "Biblioteca de Steam",
+      "steamHint": "Añade LibreCorsa a tu biblioteca de Steam como juego que no es de Steam, con su portada, fondo, logotipo e icono.",
+      "steamAdd": "Añadir a Steam",
+      "steamInLibrary": "LibreCorsa está en tu biblioteca de Steam. «Actualizar imágenes» vuelve a poner su portada, fondo, logotipo e icono.",
+      "steamUpdateArt": "Actualizar imágenes",
+      "steamOtherCopy": "Tu biblioteca de Steam tiene LibreCorsa desde otra carpeta. «Actualizar en Steam» la hace apuntar aquí, con sus imágenes.",
+      "steamUpdateEntry": "Actualizar en Steam",
+      "steamAdded": "Añadido. Abre Steam para encontrar LibreCorsa en tu biblioteca.",
+      "steamUpdated": "Actualizado en Steam, con sus imágenes.",
+      "steamRunning": "Cierra Steam por completo y vuelve a pulsar: Steam reescribe su biblioteca al cerrarse.",
+      "steamFailed": "No se pudo añadir LibreCorsa a Steam: {error}",
+      "steamMoveApp": "Primero mueve LibreCorsa a Aplicaciones: hasta entonces, macOS lo ejecuta desde una copia temporal que desaparece.",
       "identityKeyHintApp": "Firma las vueltas en línea. ¿Condujiste en librecorsa.org? Elige Guardar todo en Datos allí y luego carga el archivo aquí con Cargar",
       "saveAllLabel": "Ajustes y progreso",
       "saveAllHint": "Ajustes, setups, libreas, trayectorias e historial de carreras, con tu clave de piloto, en un solo archivo. Cargar lo abre en la aplicación de escritorio o en otro navegador",

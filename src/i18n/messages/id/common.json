@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "Kamu",
+    "ai": "AI",
     "position": "Posisi {position}",
     "qualityDescription": ": {description}"
   },

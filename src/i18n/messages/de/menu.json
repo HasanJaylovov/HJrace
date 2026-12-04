@@ -385,6 +385,8 @@
     "balancedHint": "Ausgewogener Abtrieb und Luftwiderstand für einen Mix aus Geraden und Kurven.",
     "highDownforce": "Hoher Abtrieb",
     "highDownforceHint": "Mehr Abtrieb der Flügel für mehr Grip in Kurven und beim Bremsen, bei geringerer Höchstgeschwindigkeit.",
+    "aeroPackageVsBalanced": "{downforce} Abtrieb und {drag} Luftwiderstand bei {speed} gegenüber „Ausgewogen“.",
+    "aeroPackageRange": "Bei {speed}: {low} Abtrieb mit „Wenig Abtrieb“, {high} mit „Hoher Abtrieb“.",
     "assists": "Traktionskontrolle & ABS",
     "tcOnly": "Nur TC",
     "noFactoryAbs": "{assists} · Kein Werks-ABS",

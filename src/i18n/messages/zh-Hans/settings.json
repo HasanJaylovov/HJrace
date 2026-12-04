@@ -603,6 +603,9 @@
     "drsBeep": {
       "label": "DRS 提示音"
     },
+    "drsCloseBeep": {
+      "label": "DRS 关闭提示音"
+    },
     "shiftBeep": {
       "label": "升档提示音"
     },

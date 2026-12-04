@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "أنت",
+    "ai": "AI",
     "position": "المركز {position}",
     "qualityDescription": ": {description}"
   },

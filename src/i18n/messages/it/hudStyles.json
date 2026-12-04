@@ -9,7 +9,9 @@
     "raceLap": "Giro {lap}",
     "raceLapOfTotal": "Giro {lap}/{total}",
     "raceLaps": "{laps} giri",
-    "best": "Migl."
+    "best": "Migl.",
+    "tyres": "Gomme",
+    "tyre": "{corner}: {temp}, {tread}% di battistrada residuo"
   },
   "broadcast": {
     "timingTower": "Torre dei tempi",

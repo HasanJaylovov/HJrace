@@ -9,7 +9,9 @@
     "raceLap": "랩 {lap}",
     "raceLapOfTotal": "랩 {lap}/{total}",
     "raceLaps": "{laps}랩",
-    "best": "최고"
+    "best": "최고",
+    "tyres": "타이어",
+    "tyre": "{corner}: {temp}, 트레드 잔량 {tread}%"
   },
   "broadcast": {
     "timingTower": "타이밍 타워",

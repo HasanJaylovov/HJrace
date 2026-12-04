@@ -385,6 +385,8 @@
     "balancedHint": "Carga y resistencia equilibradas para trazados con rectas y curvas.",
     "highDownforce": "Alta carga aerodinámica",
     "highDownforceHint": "Más carga de los alerones para más agarre en curva y en frenada, con menos velocidad punta.",
+    "aeroPackageVsBalanced": "{downforce} de carga y {drag} de resistencia a {speed} frente a «Equilibrado».",
+    "aeroPackageRange": "A {speed}: {low} de carga con «Baja carga aerodinámica», {high} con «Alta carga aerodinámica».",
     "assists": "Control de tracción y ABS",
     "tcOnly": "Solo TC",
     "noFactoryAbs": "{assists} · Sin ABS de fábrica",

@@ -110,6 +110,10 @@
       "label": "行車線",
       "hint": "按鍵 {key}"
     },
+    "pitGuide": {
+      "label": "進站引導線",
+      "hint": "在「進站」頁面呼叫「本圈進站」後，賽道上會顯示一條引導線，帶你離開行車線駛入自己的維修位"
+    },
     "autoGearbox": {
       "label": "自動變速箱",
       "hint": "手動換檔鍵：{up}／{down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "滑鼠踏板",
-      "hint": "高於畫面中央為油門，低於中央為煞車"
+      "hint": "高於畫面中央為油門，低於中央為煞車",
+      "buttonsHint": "左鍵為油門，右鍵為煞車",
+      "options": {
+        "height": "滑鼠高度",
+        "buttons": "按鍵"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "滑鼠按鍵換檔",
+      "hint": "左鍵降檔，右鍵升檔"
     },
     "mousePedalTravel": {
       "label": "踏板行程",
@@ -289,6 +302,10 @@
       "label": "傾斜角度範圍",
       "hint": "螢幕向左右各傾斜多少角度即轉向打滿",
       "off": "需要開啟「傾斜轉向」"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "傾斜死區",
+      "hint": "傾斜多大角度後車輛才開始轉向。若小幅傾斜無反應，請調低此值。"
     },
     "tiltInvert": {
       "label": "反轉傾斜方向",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "DRS 提示音"
     },
+    "drsCloseBeep": {
+      "label": "DRS 關閉提示音"
+    },
     "shiftBeep": {
       "label": "升檔提示音"
     },
@@ -752,7 +772,11 @@
       "title": "大小與位置",
       "resetWhat": "觸控操作的大小與位置",
       "preview": "此螢幕上的觸控操作",
-      "fits": "此螢幕最多可容納 {size}"
+      "fits": "此螢幕最多可容納 {size}",
+      "placed": "在配置編輯器中移動過的控制項會保留在原位。「大小」、「與邊緣距離」與「高度」僅調整其餘控制項。",
+      "edit": "移動與調整大小",
+      "editHint": "直接在實際畫面上將踏板、轉向與駕駛按鍵拖曳到任意位置。",
+      "editButton": "編輯配置"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "要清除所有已儲存資料嗎？",
       "clearConfirm": "全部清除",
       "clearBody": "這會永久移除此瀏覽器中的所有設定、車手金鑰、單圈、幽靈車與調校，並重新載入頁面。已登入的裝置會先登出帳號；帳號及其雲端存檔會保留。",
+      "steam": "Steam",
+      "steamLibrary": "Steam 收藏庫",
+      "steamHint": "將 LibreCorsa 作為非 Steam 遊戲加入你的 Steam 收藏庫，並附帶封面、背景、標誌與圖示。",
+      "steamAdd": "加入 Steam",
+      "steamInLibrary": "LibreCorsa 已在你的 Steam 收藏庫中。點擊「更新圖片」可重新寫入其封面、背景、標誌與圖示。",
+      "steamUpdateArt": "更新圖片",
+      "steamOtherCopy": "你的 Steam 收藏庫中的 LibreCorsa 指向另一個資料夾。點擊「在 Steam 中更新」可將其指向此處，並更新圖片。",
+      "steamUpdateEntry": "在 Steam 中更新",
+      "steamAdded": "已加入。啟動 Steam 即可在收藏庫中找到 LibreCorsa。",
+      "steamUpdated": "已在 Steam 中更新，並同步了圖片。",
+      "steamRunning": "請先完全結束 Steam，然後再按一次：Steam 會在結束時重寫其收藏庫。",
+      "steamFailed": "無法將 LibreCorsa 加入 Steam：{error}",
+      "steamMoveApp": "請先將 LibreCorsa 移至「應用程式」：在此之前，macOS 會從臨時副本執行它。",
       "identityKeyHintApp": "為線上單圈簽署。曾在 librecorsa.org 上駕駛？請在那裡的「資料」中選擇「全部儲存」，再在這裡用「載入」開啟檔案",
       "saveAllLabel": "設定與進度",
       "saveAllHint": "設定、調校、塗裝、生涯與比賽紀錄，連同你的車手金鑰，存在同一個檔案中。用「載入」即可在桌面應用程式或其他瀏覽器開啟",

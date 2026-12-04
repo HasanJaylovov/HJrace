@@ -110,6 +110,10 @@
       "label": "Traiettoria ideale",
       "hint": "Tasto {key}"
     },
+    "pitGuide": {
+      "label": "Guida ai box",
+      "hint": "Quando chiami «Box in questo giro» nella pagina «Box», una linea ti porta dalla traiettoria ideale alla tua piazzola ai box"
+    },
     "autoGearbox": {
       "label": "Cambio automatico",
       "hint": "Tasti manuali: {up} / {down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "Pedali con il mouse",
-      "hint": "Sopra il centro dello schermo per accelerare, sotto per frenare"
+      "hint": "Sopra il centro dello schermo per accelerare, sotto per frenare",
+      "buttonsHint": "Tasto sinistro per accelerare, tasto destro per frenare",
+      "options": {
+        "height": "Altezza mouse",
+        "buttons": "Tasti"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Cambiata con i tasti del mouse",
+      "hint": "Il tasto sinistro scala, il destro sale di marcia"
     },
     "mousePedalTravel": {
       "label": "Corsa dei pedali",
@@ -289,6 +302,10 @@
       "label": "Ampiezza di inclinazione",
       "hint": "Quanto inclinare lo schermo per lato per il fondo sterzo",
       "off": "Richiede Sterzo a inclinazione"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "Zona morta dell’inclinazione",
+      "hint": "Quanto inclini prima che l’auto sterzi. Abbassala se le piccole inclinazioni non fanno nulla."
     },
     "tiltInvert": {
       "label": "Inverti inclinazione",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "Segnali DRS"
     },
+    "drsCloseBeep": {
+      "label": "Segnale di chiusura DRS"
+    },
     "shiftBeep": {
       "label": "Segnale di cambiata"
     },
@@ -752,7 +772,11 @@
       "title": "Dimensione e posizione",
       "resetWhat": "la dimensione e la posizione dei comandi touch",
       "preview": "I comandi touch su questo schermo",
-      "fits": "Su questo schermo stanno fino al {size}"
+      "fits": "Su questo schermo stanno fino al {size}",
+      "placed": "I comandi che hai spostato nell’editor del layout restano dove li hai messi. «Dimensione», «Distanza dal bordo» e «Altezza» spostano gli altri.",
+      "edit": "Sposta e ridimensiona",
+      "editHint": "Trascina pedali, sterzo e pulsanti di guida ovunque sulla schermata dal vivo.",
+      "editButton": "Modifica layout"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "Cancellare i dati salvati?",
       "clearConfirm": "Cancella tutto",
       "clearBody": "Rimuove in modo definitivo da questo browser tutte le impostazioni, la chiave del pilota, i giri, i ghost e i setup, poi ricarica. Un dispositivo connesso esce prima dal suo account; l’account e il suo salvataggio cloud restano.",
+      "steam": "Steam",
+      "steamLibrary": "Libreria di Steam",
+      "steamHint": "Aggiunge LibreCorsa alla tua libreria di Steam come gioco non di Steam, con copertina, sfondo, logo e icona.",
+      "steamAdd": "Aggiungi a Steam",
+      "steamInLibrary": "LibreCorsa è nella tua libreria di Steam. «Aggiorna immagini» rimette copertina, sfondo, logo e icona.",
+      "steamUpdateArt": "Aggiorna immagini",
+      "steamOtherCopy": "La tua libreria di Steam ha LibreCorsa da un’altra cartella. «Aggiorna in Steam» la fa puntare qui, con le sue immagini.",
+      "steamUpdateEntry": "Aggiorna in Steam",
+      "steamAdded": "Aggiunta. Avvia Steam per trovare LibreCorsa nella tua libreria.",
+      "steamUpdated": "Aggiornata in Steam, con le sue immagini.",
+      "steamRunning": "Prima esci completamente da Steam, poi premi di nuovo: Steam riscrive la sua libreria quando si chiude.",
+      "steamFailed": "Impossibile aggiungere LibreCorsa a Steam: {error}",
+      "steamMoveApp": "Prima sposta LibreCorsa in Applicazioni: fino ad allora macOS la esegue da una copia temporanea che poi sparisce.",
       "identityKeyHintApp": "Firma i giri online. Hai guidato su librecorsa.org? Lì scegli Salva tutto in Dati, poi carica il file qui con Carica",
       "saveAllLabel": "Impostazioni e progressi",
       "saveAllHint": "Impostazioni, setup, livree, carriere e storico delle gare, con la tua chiave del pilota, in un unico file. Carica lo apre nell’app desktop o in un altro browser",

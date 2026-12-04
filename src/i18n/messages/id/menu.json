@@ -385,6 +385,8 @@
     "balancedHint": "Downforce dan hambatan udara seimbang untuk kombinasi lintasan lurus dan tikungan.",
     "highDownforce": "Downforce tinggi",
     "highDownforceHint": "Downforce sayap lebih besar untuk cengkeraman tikungan dan pengereman lebih kuat, dengan kecepatan puncak lebih rendah.",
+    "aeroPackageVsBalanced": "Downforce {downforce} dan hambatan udara {drag} pada {speed} dibanding Seimbang.",
+    "aeroPackageRange": "Pada {speed}: downforce {low} dengan Downforce rendah, {high} dengan Downforce tinggi.",
     "assists": "Kontrol traksi & ABS",
     "tcOnly": "TC saja",
     "noFactoryAbs": "{assists} · Tanpa ABS pabrikan",

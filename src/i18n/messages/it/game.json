@@ -353,7 +353,12 @@
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
     "tearOff": "Pellicola a strappo della visiera",
-    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)",
+    "mpsPresetCycle": "Preset MPS successivo (regolazioni live)",
+    "mpsPreset1": "Preset MPS 1 (Qualifica)",
+    "mpsPreset2": "Preset MPS 2 (Gara)",
+    "mpsPreset3": "Preset MPS 3 (Giro di uscita)",
+    "mpsPreset4": "Preset MPS 4 (Bagnato / Risparmio)"
   },
   "padActions": {
     "shiftUp": "Marcia su",
@@ -381,7 +386,12 @@
     "headlightFlash": "Lampeggia fari (tieni premuto)",
     "pitLimiter": "Limitatore box",
     "tearOff": "Pellicola a strappo della visiera",
-    "driveMode": "Modalità di guida successiva (ibrida / elettrica)"
+    "driveMode": "Modalità di guida successiva (ibrida / elettrica)",
+    "mpsPresetCycle": "Preset MPS successivo (regolazioni live)",
+    "mpsPreset1": "Preset MPS 1 (Qualifica)",
+    "mpsPreset2": "Preset MPS 2 (Gara)",
+    "mpsPreset3": "Preset MPS 3 (Giro di uscita)",
+    "mpsPreset4": "Preset MPS 4 (Bagnato / Risparmio)"
   },
   "pedals": {
     "throttle": "Acceleratore",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Eccesso di velocità nella corsia dei box (oltre {limit} km/h)",
-    "stopMissed": "{count, plural, one {Sosta obbligatoria non effettuata} other {# soste obbligatorie non effettuate}}"
+    "stopMissed": "{count, plural, one {Sosta obbligatoria non effettuata} other {# soste obbligatorie non effettuate}}",
+    "compoundRuleMissed": "Regola delle due mescole da asciutto non rispettata"
   },
   "report": {
     "offline": "Le segnalazioni richiedono la parte online del gioco.",

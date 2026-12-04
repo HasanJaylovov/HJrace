@@ -385,6 +385,8 @@
     "balancedHint": "Deportanza e resistenza equilibrate per un misto di rettilinei e curve.",
     "highDownforce": "Alta deportanza",
     "highDownforceHint": "Più deportanza dalle ali per più aderenza in curva e in frenata, con una velocità massima più bassa.",
+    "aeroPackageVsBalanced": "{downforce} di deportanza e {drag} di resistenza a {speed} rispetto a «Bilanciato».",
+    "aeroPackageRange": "A {speed}: {low} di deportanza con «Bassa deportanza», {high} con «Alta deportanza».",
     "assists": "Controllo di trazione e ABS",
     "tcOnly": "Solo TC",
     "noFactoryAbs": "{assists} · Nessun ABS di serie",

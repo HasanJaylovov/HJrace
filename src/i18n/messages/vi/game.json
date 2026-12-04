@@ -353,7 +353,12 @@
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
     "tearOff": "Bóc lớp phim kính mũ",
-    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)",
+    "mpsPresetCycle": "Cấu hình sẵn MPS tiếp theo (chỉnh trực tiếp)",
+    "mpsPreset1": "Cấu hình sẵn MPS 1 (Phân hạng)",
+    "mpsPreset2": "Cấu hình sẵn MPS 2 (Đua chính)",
+    "mpsPreset3": "Cấu hình sẵn MPS 3 (Vòng xuất pit)",
+    "mpsPreset4": "Cấu hình sẵn MPS 4 (Mưa / Tiết kiệm)"
   },
   "padActions": {
     "shiftUp": "Lên số",
@@ -381,7 +386,12 @@
     "headlightFlash": "Nháy đèn pha (giữ)",
     "pitLimiter": "Giới hạn tốc độ pit",
     "tearOff": "Bóc lớp phim kính mũ",
-    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)"
+    "driveMode": "Chế độ lái tiếp theo (hybrid / điện)",
+    "mpsPresetCycle": "Cấu hình sẵn MPS tiếp theo (chỉnh trực tiếp)",
+    "mpsPreset1": "Cấu hình sẵn MPS 1 (Phân hạng)",
+    "mpsPreset2": "Cấu hình sẵn MPS 2 (Đua chính)",
+    "mpsPreset3": "Cấu hình sẵn MPS 3 (Vòng xuất pit)",
+    "mpsPreset4": "Cấu hình sẵn MPS 4 (Mưa / Tiết kiệm)"
   },
   "pedals": {
     "throttle": "Chân ga",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Chạy quá tốc độ trong làn pit (trên {limit} km/h)",
-    "stopMissed": "{count, plural, other {Không thực hiện # lần dừng pit bắt buộc}}"
+    "stopMissed": "{count, plural, other {Không thực hiện # lần dừng pit bắt buộc}}",
+    "compoundRuleMissed": "Không dùng đủ hai loại lốp khô"
   },
   "report": {
     "offline": "Chức năng báo cáo cần phần trực tuyến của trò chơi.",

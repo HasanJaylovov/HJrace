@@ -9,7 +9,9 @@
     "raceLap": "اللفة {lap}",
     "raceLapOfTotal": "اللفة {lap}/{total}",
     "raceLaps": "{laps} لفات",
-    "best": "الأفضل"
+    "best": "الأفضل",
+    "tyres": "الإطارات",
+    "tyre": "{corner}: {temp}، النقشة المتبقية {tread}%"
   },
   "broadcast": {
     "timingTower": "برج التوقيت",

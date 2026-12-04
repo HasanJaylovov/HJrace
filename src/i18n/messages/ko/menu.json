@@ -385,6 +385,8 @@
     "balancedHint": "직선과 코너가 혼합된 코스에 맞게 다운포스와 항력의 균형을 맞춥니다.",
     "highDownforce": "고다운포스",
     "highDownforceHint": "윙 다운포스를 높여 코너링 그립과 제동력을 강화하지만 최고 속도는 낮아집니다.",
+    "aeroPackageVsBalanced": "{speed}에서 밸런스 대비 다운포스 {downforce}, 항력 {drag}입니다.",
+    "aeroPackageRange": "{speed}에서 저다운포스는 다운포스 {low}, 고다운포스는 {high}입니다.",
     "assists": "트랙션 컨트롤 및 ABS",
     "tcOnly": "TC 전용",
     "noFactoryAbs": "{assists} · 순정 ABS 없음",

@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "Du",
+    "ai": "KI",
     "position": "Position {position}",
     "qualityDescription": ": {description}"
   },

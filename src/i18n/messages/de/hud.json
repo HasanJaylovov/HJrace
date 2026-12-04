@@ -199,6 +199,10 @@
       "qualifyingHint": "Beste saubere Runde bestimmt die Startaufstellung",
       "gridOrder": "Startreihenfolge",
       "setByQualifying": "Per Qualifying festgelegt",
+      "aiDrivers": "KI-Fahrer",
+      "aiDriversNone": "Keine",
+      "aiDriversHint": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: höchstens zwei.",
+      "aiDriversHintPhone": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: auf Handy oder Tablet höchstens einer.",
       "start": "Start",
       "launch": "Startmethode",
       "rulePreset": "Regeln",
@@ -237,6 +241,7 @@
       "wrongClass": "Falsche Klasse",
       "ready": "Bereit",
       "notReady": "Nicht bereit",
+      "aiTitle": "Ein KI-Fahrer, der auf dem Gerät des Hosts läuft",
       "hostOn": "Der Host fährt auf {circuit}",
       "modMissing": "Der Host fährt auf einer Strecke aus der Mod {mod}. Installiere sie unter Mods, um diesem Rennen beizutreten.",
       "modDifferent": "Der Host hat die Mod {mod}, und deine Kopie weicht ab. Installiere dieselbe Version, um diesem Rennen beizutreten.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · in Auto daneben gezogen",
       "driverReasonRacingIncident": "{driver} · Rennunfall",
       "pitStopMissed": "{count, plural, one {Pflichtstopp nicht absolviert} other {# Pflichtstopps nicht absolviert}}",
+      "compoundRuleMissed": "Keine zwei Trockenmischungen gefahren",
       "pitSpeeding": "Zu schnell in der Boxengasse (über {limit} km/h)",
+      "drsDisabled": "DRS deaktiviert",
+      "drsEnabledInLaps": "{laps, plural, one {DRS-Freigabe in # Runde} other {DRS-Freigabe in # Runden}}",
+      "drsEnabled": "DRS freigegeben",
+      "wetTrack": "Nasse Strecke",
+      "trackDrying": "Strecke trocknet ab",
       "jumpStart": "Frühstart",
       "bigJumpStart": "Frühstart · weit von der Startposition weg",
       "carStopped": "Auto steht voraus",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Ziehen: umschauen · WASD: fliegen · Q/E: Höhe · Scrollen: Tempo · R: zurücksetzen · {key}: beenden"
   },
   "driveModeToast": {
-    "label": "Fahrmodus"
+    "label": "Fahrmodus",
+    "presetLabel": "MPS-Voreinstellung",
+    "presetSaved": "Voreinstellung gespeichert"
   },
   "ffbPairPrompt": {
     "region": "Force Feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "HUD-Layout bearbeiten",
     "hint": "Zieh ein Element, um es zu verschieben. Zieh an seiner Ecke oder scrolle darüber, um die Größe zu ändern.",
+    "titleTouch": "HUD und Touch-Steuerung bearbeiten",
+    "hintTouch": "Zieh ein Element oder eine Taste, um es zu verschieben. Zieh es mit zwei Fingern auf oder zu, oder zieh an seiner Ecke, um die Größe zu ändern.",
     "parts": {
       "top-left": "Oben links",
       "top-center": "Oben Mitte",
       "top-right": "Oben rechts",
       "center-right": "Start-Checkliste",
+      "center-left": "Reifen",
       "center": "Radar",
       "bottom-left": "Unten links",
       "bottom-center": "Unten Mitte",
       "bottom-right": "Unten rechts"
+    },
+    "touchParts": {
+      "steer": "Lenkung",
+      "pedals": "Pedale",
+      "buttons": "Fahrtasten",
+      "brake": "Bremse",
+      "throttle": "Gas",
+      "gearButtons": "Gangtasten"
     },
     "resetPart": "Zurücksetzen",
     "hidden": "Ausgeblendet",

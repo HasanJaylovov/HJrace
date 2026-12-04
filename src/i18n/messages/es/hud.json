@@ -199,6 +199,10 @@
       "qualifyingHint": "La mejor vuelta limpia define la parrilla",
       "gridOrder": "Orden de parrilla",
       "setByQualifying": "Según la clasificación",
+      "aiDrivers": "Pilotos de IA",
+      "aiDriversNone": "Ninguno",
+      "aiDriversHint": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: dos como máximo.",
+      "aiDriversHintPhone": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: uno como máximo en un teléfono o tablet.",
       "start": "Salida",
       "launch": "Arranque",
       "rulePreset": "Reglas",
@@ -237,6 +241,7 @@
       "wrongClass": "Clase incorrecta",
       "ready": "Listo",
       "notReady": "No listo",
+      "aiTitle": "Un piloto de IA, que funciona en el dispositivo del anfitrión",
       "hostOn": "El anfitrión está en {circuit}",
       "modMissing": "El anfitrión corre en un circuito del mod {mod}. Instálalo en Mods para unirte a esta carrera.",
       "modDifferent": "El anfitrión tiene el mod {mod} y tu copia es distinta. Instala la misma versión para unirte a esta carrera.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · se cerró sobre un auto en paralelo",
       "driverReasonRacingIncident": "{driver} · incidente de carrera",
       "pitStopMissed": "{count, plural, one {Pit stop obligatorio no realizado} other {# pit stops obligatorios no realizados}}",
+      "compoundRuleMissed": "No se usaron dos compuestos de seco",
       "pitSpeeding": "Exceso de velocidad en el pit lane (más de {limit} km/h)",
+      "drsDisabled": "DRS deshabilitado",
+      "drsEnabledInLaps": "{laps, plural, one {DRS habilitado en # vuelta} other {DRS habilitado en # vueltas}}",
+      "drsEnabled": "DRS habilitado",
+      "wetTrack": "Pista mojada",
+      "trackDrying": "La pista se está secando",
       "jumpStart": "Salida en falso",
       "bigJumpStart": "Salida en falso · muy lejos del puesto de parrilla",
       "carStopped": "Auto detenido adelante",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Arrastrar: mirar · WASD: volar · Q/E: altura · Rueda: velocidad · R: restablecer · {key}: salir"
   },
   "driveModeToast": {
-    "label": "Modo de conducción"
+    "label": "Modo de conducción",
+    "presetLabel": "Preajuste MPS",
+    "presetSaved": "Preajuste guardado"
   },
   "ffbPairPrompt": {
     "region": "Force feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "Editar diseño del HUD",
     "hint": "Arrastra un panel para moverlo. Arrastra su esquina, o desplázate sobre él, para cambiar su tamaño.",
+    "titleTouch": "Editar HUD y controles táctiles",
+    "hintTouch": "Arrastra un panel o un control para moverlo. Pellízcalo, o arrastra su esquina, para cambiar su tamaño.",
     "parts": {
       "top-left": "Arriba a la izquierda",
       "top-center": "Arriba al centro",
       "top-right": "Arriba a la derecha",
       "center-right": "Salida manual",
+      "center-left": "Neumáticos",
       "center": "Radar",
       "bottom-left": "Abajo a la izquierda",
       "bottom-center": "Abajo al centro",
       "bottom-right": "Abajo a la derecha"
+    },
+    "touchParts": {
+      "steer": "Dirección",
+      "pedals": "Pedales",
+      "buttons": "Botones de conducción",
+      "brake": "Freno",
+      "throttle": "Acelerador",
+      "gearButtons": "Botones de marcha"
     },
     "resetPart": "Restablecer",
     "hidden": "Oculto",

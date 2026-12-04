@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "Sen",
+    "ai": "YZ",
     "position": "Pozisyon {position}",
     "qualityDescription": ": {description}"
   },

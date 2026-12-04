@@ -353,7 +353,12 @@
     "headlightFlash": "闪烁头灯（按住）",
     "pitLimiter": "维修区限速器",
     "tearOff": "撕下护目镜保护膜",
-    "driveMode": "下一个驾驶模式（混动 / 电动）"
+    "driveMode": "下一个驾驶模式（混动 / 电动）",
+    "mpsPresetCycle": "下一个实时调校 MPS 预设",
+    "mpsPreset1": "MPS 预设 1（排位赛）",
+    "mpsPreset2": "MPS 预设 2（正赛）",
+    "mpsPreset3": "MPS 预设 3（出场圈）",
+    "mpsPreset4": "MPS 预设 4（雨战／节能）"
   },
   "padActions": {
     "shiftUp": "升档",
@@ -381,7 +386,12 @@
     "headlightFlash": "闪烁头灯（按住）",
     "pitLimiter": "维修区限速器",
     "tearOff": "撕下护目镜保护膜",
-    "driveMode": "下一个驾驶模式（混动 / 电动）"
+    "driveMode": "下一个驾驶模式（混动 / 电动）",
+    "mpsPresetCycle": "下一个实时调校 MPS 预设",
+    "mpsPreset1": "MPS 预设 1（排位赛）",
+    "mpsPreset2": "MPS 预设 2（正赛）",
+    "mpsPreset3": "MPS 预设 3（出场圈）",
+    "mpsPreset4": "MPS 预设 4（雨战／节能）"
   },
   "pedals": {
     "throttle": "油门",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "维修区超速（超过 {limit} km/h）",
-    "stopMissed": "{count, plural, other {未完成 # 次强制进站}}"
+    "stopMissed": "{count, plural, other {未完成 # 次强制进站}}",
+    "compoundRuleMissed": "未使用两种干地胎配方"
   },
   "report": {
     "offline": "举报功能需要连接到游戏的线上服务。",

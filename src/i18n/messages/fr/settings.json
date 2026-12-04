@@ -110,6 +110,10 @@
       "label": "Trajectoire idéale",
       "hint": "Touche {key}"
     },
+    "pitGuide": {
+      "label": "Guidage aux stands",
+      "hint": "Dès que vous demandez « Box ce tour » sur la page « Stand », une ligne vous mène de la trajectoire idéale jusqu’à votre emplacement de stand"
+    },
     "autoGearbox": {
       "label": "Boîte automatique",
       "hint": "Touches manuelles : {up} / {down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "Pédales à la souris",
-      "hint": "Au-dessus du milieu de l’écran pour accélérer, en dessous pour freiner"
+      "hint": "Au-dessus du milieu de l’écran pour accélérer, en dessous pour freiner",
+      "buttonsHint": "Bouton gauche pour accélérer, bouton droit pour freiner",
+      "options": {
+        "height": "Hauteur souris",
+        "buttons": "Boutons"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Rapports aux boutons de la souris",
+      "hint": "Bouton gauche pour rétrograder, bouton droit pour monter le rapport"
     },
     "mousePedalTravel": {
       "label": "Course des pédales",
@@ -289,6 +302,10 @@
       "label": "Plage d’inclinaison",
       "hint": "De combien incliner l’écran de chaque côté pour le braquage maximal",
       "off": "Nécessite Inclinaison pour braquer"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "Zone morte d’inclinaison",
+      "hint": "De combien incliner avant que la voiture ne braque. Réduisez-la si les petites inclinaisons ne font rien."
     },
     "tiltInvert": {
       "label": "Inverser l’inclinaison",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "Bips DRS"
     },
+    "drsCloseBeep": {
+      "label": "Signal de fermeture DRS"
+    },
     "shiftBeep": {
       "label": "Bip de changement de rapport"
     },
@@ -752,7 +772,11 @@
       "title": "Taille et position",
       "resetWhat": "la taille et la position des commandes tactiles",
       "preview": "Les commandes tactiles sur cet écran",
-      "fits": "Cet écran les accepte jusqu’à {size}"
+      "fits": "Cet écran les accepte jusqu’à {size}",
+      "placed": "Les commandes déplacées dans l’éditeur de disposition restent où vous les avez mises. « Taille », « Distance du bord » et « Hauteur » déplacent les autres.",
+      "edit": "Déplacer et redimensionner",
+      "editHint": "Faites glisser les pédales, la direction et les boutons de conduite n’importe où sur l’écran en direct.",
+      "editButton": "Modifier la disposition"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "Effacer les données enregistrées ?",
       "clearConfirm": "Tout effacer",
       "clearBody": "Supprime définitivement tous les paramètres, la clé de pilote, les tours, les fantômes et les réglages de ce navigateur, puis recharge la page. Un appareil connecté est d’abord déconnecté de son compte ; le compte et sa sauvegarde cloud restent.",
+      "steam": "Steam",
+      "steamLibrary": "Bibliothèque Steam",
+      "steamHint": "Ajoute LibreCorsa à votre bibliothèque Steam comme jeu non-Steam, avec sa jaquette, son arrière-plan, son logo et son icône.",
+      "steamAdd": "Ajouter à Steam",
+      "steamInLibrary": "LibreCorsa est dans votre bibliothèque Steam. « Mettre à jour les visuels » remet sa jaquette, son arrière-plan, son logo et son icône.",
+      "steamUpdateArt": "Mettre à jour les visuels",
+      "steamOtherCopy": "Votre bibliothèque Steam contient LibreCorsa depuis un autre dossier. « Mettre à jour dans Steam » le fait pointer ici, avec ses visuels.",
+      "steamUpdateEntry": "Mettre à jour dans Steam",
+      "steamAdded": "Ajouté. Lancez Steam pour trouver LibreCorsa dans votre bibliothèque.",
+      "steamUpdated": "Mis à jour dans Steam, avec ses visuels.",
+      "steamRunning": "Quittez d’abord complètement Steam, puis appuyez à nouveau : Steam réécrit sa bibliothèque en quittant.",
+      "steamFailed": "Impossible d’ajouter LibreCorsa à Steam : {error}",
+      "steamMoveApp": "Déplacez d’abord LibreCorsa dans Applications : d’ici là, macOS l’exécute depuis une copie temporaire qui disparaît.",
       "identityKeyHintApp": "Signe les tours en ligne. Vous avez roulé sur librecorsa.org ? Choisissez Tout enregistrer dans Données là-bas, puis chargez le fichier ici avec Charger",
       "saveAllLabel": "Paramètres et progression",
       "saveAllHint": "Paramètres, réglages, livrées, carrières et historique des courses, avec votre clé de pilote, dans un seul fichier. Charger l’ouvre dans l’application de bureau ou un autre navigateur",

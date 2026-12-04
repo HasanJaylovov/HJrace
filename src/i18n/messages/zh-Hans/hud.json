@@ -892,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · 挤压并排车辆",
       "driverReasonRacingIncident": "{driver} · 比赛事故",
       "pitStopMissed": "{count, plural, other {未完成 # 次强制进站}}",
+      "compoundRuleMissed": "未使用两种干地胎配方",
       "pitSpeeding": "维修区超速（超过 {limit} km/h）",
+      "drsDisabled": "DRS 已禁用",
+      "drsEnabledInLaps": "{laps, plural, other {DRS 将在 # 圈后启用}}",
+      "drsEnabled": "DRS 已启用",
+      "wetTrack": "赛道湿滑",
+      "trackDrying": "赛道渐干",
       "jumpStart": "抢跑",
       "bigJumpStart": "抢跑 · 明显越过发车位",
       "carStopped": "前方有车辆停驶",
@@ -1190,7 +1196,9 @@
     "freeHintKeys": "拖曳转向 · WASD 移动 · Q/E 升降 · 滚轮调速 · R 重设 · {key} 离开"
   },
   "driveModeToast": {
-    "label": "驾驶模式"
+    "label": "驾驶模式",
+    "presetLabel": "MPS 预设",
+    "presetSaved": "预设已保存"
   },
   "ffbPairPrompt": {
     "region": "力反馈",

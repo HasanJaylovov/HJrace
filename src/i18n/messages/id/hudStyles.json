@@ -9,7 +9,9 @@
     "raceLap": "Lap {lap}",
     "raceLapOfTotal": "Lap {lap}/{total}",
     "raceLaps": "{laps} lap",
-    "best": "Terbaik"
+    "best": "Terbaik",
+    "tyres": "Ban",
+    "tyre": "{corner}: {temp}, sisa tapak {tread}%"
   },
   "broadcast": {
     "timingTower": "Menara waktu",

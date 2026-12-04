@@ -9,7 +9,9 @@
     "raceLap": "Volta {lap}",
     "raceLapOfTotal": "Volta {lap}/{total}",
     "raceLaps": "{laps} vlt",
-    "best": "Melhor"
+    "best": "Melhor",
+    "tyres": "Pneus",
+    "tyre": "{corner}: {temp}, {tread}% de banda restante"
   },
   "broadcast": {
     "timingTower": "Torre de tempos",

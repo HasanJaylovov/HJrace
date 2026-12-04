@@ -110,6 +110,10 @@
       "label": "Yarış çizgisi",
       "hint": "Tuş {key}"
     },
+    "pitGuide": {
+      "label": "Pit rehberi",
+      "hint": "“Pit” sayfasında “Bu tur pite gir”i seçtiğinde, bir çizgi seni yarış çizgisinden kendi pit alanına götürür"
+    },
     "autoGearbox": {
       "label": "Otomatik vites",
       "hint": "Manuel tuşlar: {up} / {down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "Fare ile pedal",
-      "hint": "Ekranın ortasının üstü gaz, altı fren"
+      "hint": "Ekranın ortasının üstü gaz, altı fren",
+      "buttonsHint": "Sol tuş gaz, sağ tuş fren",
+      "options": {
+        "height": "Fare yüksekliği",
+        "buttons": "Tuşlar"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Fare tuşlarıyla vites",
+      "hint": "Sol tuş vites düşürür, sağ tuş vites yükseltir"
     },
     "mousePedalTravel": {
       "label": "Pedal mesafesi",
@@ -289,6 +302,10 @@
       "label": "Eğim aralığı",
       "hint": "Tam kilit için ekranın her iki yöne ne kadar eğileceği",
       "off": "Eğimle direksiyon gerekir"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "Eğim ölü bölgesi",
+      "hint": "Araç dönmeye başlamadan önce ne kadar eğmen gerektiği. Küçük eğimler işe yaramıyorsa düşür."
     },
     "tiltInvert": {
       "label": "Eğimi ters çevir",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "DRS uyarı sesleri"
     },
+    "drsCloseBeep": {
+      "label": "DRS kapanma sesi"
+    },
     "shiftBeep": {
       "label": "Vites uyarı sesi"
     },
@@ -752,7 +772,11 @@
       "title": "Boyut ve konum",
       "resetWhat": "dokunmatik kontrollerin boyutu ve konumu",
       "preview": "Bu ekranda dokunmatik kontroller",
-      "fits": "Bu ekrana en fazla {size} sığar"
+      "fits": "Bu ekrana en fazla {size} sığar",
+      "placed": "Düzen düzenleyicisinde taşıdığın kontroller koyduğun yerde kalır. “Boyut”, “Kenardan uzaklık” ve “Yükseklik” diğerlerini taşır.",
+      "edit": "Taşı ve boyutlandır",
+      "editHint": "Pedalları, direksiyonu ve sürüş tuşlarını canlı ekranda istediğin yere sürükle.",
+      "editButton": "Düzeni değiştir"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "Kayıtlı veriler temizlensin mi?",
       "clearConfirm": "Her şeyi temizle",
       "clearBody": "Bu tarayıcıdaki tüm ayarları, pilot anahtarını, turları, hayaletleri ve araç ayarlarını kalıcı olarak siler ve sayfayı yeniler. Giriş yapılmış bir cihazın önce hesabından çıkış yapılır; hesap ve bulut kaydı kalır.",
+      "steam": "Steam",
+      "steamLibrary": "Steam kütüphanesi",
+      "steamHint": "LibreCorsa’yı kapağı, arka planı, logosu ve simgesiyle birlikte Steam kütüphanene Steam dışı oyun olarak ekler.",
+      "steamAdd": "Steam’e ekle",
+      "steamInLibrary": "LibreCorsa Steam kütüphanende. “Görselleri güncelle” kapağını, arka planını, logosunu ve simgesini geri koyar.",
+      "steamUpdateArt": "Görselleri güncelle",
+      "steamOtherCopy": "Steam kütüphanendeki LibreCorsa başka bir klasörden açılıyor. “Steam’de güncelle” onu görselleriyle birlikte buraya yönlendirir.",
+      "steamUpdateEntry": "Steam’de güncelle",
+      "steamAdded": "Eklendi. LibreCorsa’yı kütüphanende bulmak için Steam’i başlat.",
+      "steamUpdated": "Görselleriyle birlikte Steam’de güncellendi.",
+      "steamRunning": "Önce Steam’den tamamen çık, sonra yeniden bas: Steam kapanırken kütüphanesini yeniden yazar.",
+      "steamFailed": "LibreCorsa Steam’e eklenemedi: {error}",
+      "steamMoveApp": "Önce LibreCorsa’yı Uygulamalar’a taşı: O zamana kadar macOS onu kaybolacak geçici bir kopyadan çalıştırır.",
       "identityKeyHintApp": "Çevrimiçi turları imzalar. librecorsa.org’da sürdün mü? Orada Veriler altında Tümünü kaydet’i seç, sonra dosyayı burada Yükle ile aç",
       "saveAllLabel": "Ayarlar ve ilerleme",
       "saveAllHint": "Ayarlar, araç ayarları, kaplamalar, kariyerler ve yarış geçmişi, pilot anahtarınla birlikte tek dosyada. Yükle onu masaüstü uygulamasında veya başka bir tarayıcıda açar",

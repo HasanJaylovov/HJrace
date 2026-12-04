@@ -199,6 +199,10 @@
       "qualifyingHint": "Lap bersih terbaik menentukan grid",
       "gridOrder": "Urutan grid",
       "setByQualifying": "Ditentukan kualifikasi",
+      "aiDrivers": "Pembalap AI",
+      "aiDriversNone": "Tidak ada",
+      "aiDriversHint": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal dua.",
+      "aiDriversHintPhone": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal satu di ponsel atau tablet.",
       "start": "Start",
       "launch": "Peluncuran",
       "rulePreset": "Aturan",
@@ -237,6 +241,7 @@
       "wrongClass": "Kelas salah",
       "ready": "Siap",
       "notReady": "Belum siap",
+      "aiTitle": "Pembalap AI, berjalan di perangkat host",
       "hostOn": "Host berada di {circuit}",
       "modMissing": "Host balapan di sirkuit dari mod {mod}. Pasang di menu Mod untuk bergabung ke balapan ini.",
       "modDifferent": "Host menggunakan mod {mod}, dan salinanmu berbeda. Pasang versi yang sama untuk bergabung ke balapan ini.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · memotong ke mobil di samping",
       "driverReasonRacingIncident": "{driver} · insiden balap",
       "pitStopMissed": "{count, plural, other {# pit stop wajib tidak dilakukan}}",
+      "compoundRuleMissed": "Aturan dua kompon kering tidak terpenuhi",
       "pitSpeeding": "Melebihi batas kecepatan pit lane (di atas {limit} km/h)",
+      "drsDisabled": "DRS dinonaktifkan",
+      "drsEnabledInLaps": "{laps, plural, other {DRS aktif dalam # lap}}",
+      "drsEnabled": "DRS diaktifkan",
+      "wetTrack": "Trek basah",
+      "trackDrying": "Trek mengering",
       "jumpStart": "Jump start",
       "bigJumpStart": "Jump start · jauh keluar dari kotak grid",
       "carStopped": "Mobil berhenti di depan",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Seret: lihat · WASD: terbang · Q/E: tinggi · Gulir: kecepatan · R: reset · {key}: keluar"
   },
   "driveModeToast": {
-    "label": "Mode berkendara"
+    "label": "Mode berkendara",
+    "presetLabel": "Preset MPS",
+    "presetSaved": "Preset disimpan"
   },
   "ffbPairPrompt": {
     "region": "Force feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "Edit tata letak HUD",
     "hint": "Seret panel untuk memindahkannya. Seret sudutnya, atau gulir di atasnya, untuk mengubah ukurannya.",
+    "titleTouch": "Edit HUD dan kontrol sentuh",
+    "hintTouch": "Seret panel atau kontrol untuk memindahkannya. Cubit, atau seret sudutnya, untuk mengubah ukurannya.",
     "parts": {
       "top-left": "Kiri atas",
       "top-center": "Tengah atas",
       "top-right": "Kanan atas",
       "center-right": "Daftar cek start",
+      "center-left": "Ban",
       "center": "Radar",
       "bottom-left": "Kiri bawah",
       "bottom-center": "Tengah bawah",
       "bottom-right": "Kanan bawah"
+    },
+    "touchParts": {
+      "steer": "Kemudi",
+      "pedals": "Pedal",
+      "buttons": "Tombol berkendara",
+      "brake": "Rem",
+      "throttle": "Gas",
+      "gearButtons": "Tombol gigi"
     },
     "resetPart": "Reset",
     "hidden": "Tersembunyi",

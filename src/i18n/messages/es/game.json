@@ -353,7 +353,12 @@
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
     "tearOff": "Lámina desechable del visor",
-    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)",
+    "mpsPresetCycle": "Siguiente preajuste MPS (ajuste en vivo)",
+    "mpsPreset1": "Preajuste MPS 1 (Clasificación)",
+    "mpsPreset2": "Preajuste MPS 2 (Carrera)",
+    "mpsPreset3": "Preajuste MPS 3 (Vuelta de salida)",
+    "mpsPreset4": "Preajuste MPS 4 (Lluvia / Ahorro)"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -381,7 +386,12 @@
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
     "tearOff": "Lámina desechable del visor",
-    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)"
+    "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)",
+    "mpsPresetCycle": "Siguiente preajuste MPS (ajuste en vivo)",
+    "mpsPreset1": "Preajuste MPS 1 (Clasificación)",
+    "mpsPreset2": "Preajuste MPS 2 (Carrera)",
+    "mpsPreset3": "Preajuste MPS 3 (Vuelta de salida)",
+    "mpsPreset4": "Preajuste MPS 4 (Lluvia / Ahorro)"
   },
   "pedals": {
     "throttle": "Acelerador",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Exceso de velocidad en el pit lane (más de {limit} km/h)",
-    "stopMissed": "{count, plural, one {Pit stop obligatorio no realizado} other {# pit stops obligatorios no realizados}}"
+    "stopMissed": "{count, plural, one {Pit stop obligatorio no realizado} other {# pit stops obligatorios no realizados}}",
+    "compoundRuleMissed": "No se usaron dos compuestos de seco"
   },
   "report": {
     "offline": "Los reportes necesitan el servicio en línea del juego.",

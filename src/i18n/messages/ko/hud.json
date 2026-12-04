@@ -199,6 +199,10 @@
       "qualifyingHint": "클린 베스트 랩으로 그리드 결정",
       "gridOrder": "그리드 순서",
       "setByQualifying": "예선 결과로 결정",
+      "aiDrivers": "AI 드라이버",
+      "aiDriversNone": "없음",
+      "aiDriversHint": "레이스에만 참가하며 연습이나 예선에는 참가하지 않습니다. 이 기기에서 실행되며 최대 2명까지입니다.",
+      "aiDriversHintPhone": "레이스에만 참가하며 연습이나 예선에는 참가하지 않습니다. 이 기기에서 실행되며 스마트폰이나 태블릿에서는 최대 1명까지입니다.",
       "start": "스타트",
       "launch": "출발 방식",
       "rulePreset": "규정",
@@ -237,6 +241,7 @@
       "wrongClass": "클래스 불일치",
       "ready": "준비 완료",
       "notReady": "준비 안 됨",
+      "aiTitle": "호스트 기기에서 실행되는 AI 드라이버",
       "hostOn": "호스트가 {circuit}에 있습니다",
       "modMissing": "호스트가 모드 {mod}의 서킷에서 레이스 중입니다. 이 레이스에 참가하려면 모드 메뉴에서 해당 모드를 설치하십시오.",
       "modDifferent": "호스트가 사용 중인 모드 {mod}의 버전과 보유한 버전이 다릅니다. 이 레이스에 참가하려면 동일한 버전을 설치하십시오.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · 나란히 주행 중인 차량 쪽으로 진로 변경",
       "driverReasonRacingIncident": "{driver} · 레이싱 인시던트",
       "pitStopMissed": "{count, plural, other {의무 피트 스톱 #회 미이행}}",
+      "compoundRuleMissed": "드라이 컴파운드 2종 미사용",
       "pitSpeeding": "피트 레인 과속({limit} km/h 초과)",
+      "drsDisabled": "DRS 비활성화",
+      "drsEnabledInLaps": "{laps, plural, other {#랩 후 DRS 활성화}}",
+      "drsEnabled": "DRS 활성화",
+      "wetTrack": "젖은 노면",
+      "trackDrying": "노면 건조 중",
       "jumpStart": "부정 출발",
       "bigJumpStart": "부정 출발 · 그리드 위치 크게 이탈",
       "carStopped": "전방 차량 정차",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "드래그: 시점 · WASD: 이동 · Q/E: 고도 · 스크롤: 속도 · R: 초기화 · {key}: 종료"
   },
   "driveModeToast": {
-    "label": "주행 모드"
+    "label": "주행 모드",
+    "presetLabel": "MPS 프리셋",
+    "presetSaved": "프리셋 저장됨"
   },
   "ffbPairPrompt": {
     "region": "포스 피드백",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "HUD 레이아웃 편집",
     "hint": "패널을 드래그해 옮기고, 모서리를 드래그하거나 패널 위에서 스크롤해 크기를 바꿉니다.",
+    "titleTouch": "HUD 및 터치 조작 편집",
+    "hintTouch": "패널이나 조작 버튼을 드래그해 옮기고, 두 손가락으로 오므리거나 벌리거나 모서리를 드래그해 크기를 바꿉니다.",
     "parts": {
       "top-left": "왼쪽 위",
       "top-center": "가운데 위",
       "top-right": "오른쪽 위",
       "center-right": "스타트 체크리스트",
+      "center-left": "타이어",
       "center": "레이더",
       "bottom-left": "왼쪽 아래",
       "bottom-center": "가운데 아래",
       "bottom-right": "오른쪽 아래"
+    },
+    "touchParts": {
+      "steer": "조향",
+      "pedals": "페달",
+      "buttons": "주행 버튼",
+      "brake": "브레이크",
+      "throttle": "스로틀",
+      "gearButtons": "기어 버튼"
     },
     "resetPart": "초기화",
     "hidden": "숨김",

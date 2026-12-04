@@ -353,7 +353,12 @@
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
     "tearOff": "Película destacável da viseira",
-    "driveMode": "Próximo modo de condução (híbrido / elétrico)"
+    "driveMode": "Próximo modo de condução (híbrido / elétrico)",
+    "mpsPresetCycle": "Próxima predefinição MPS (ajuste ao vivo)",
+    "mpsPreset1": "Predefinição MPS 1 (Classificação)",
+    "mpsPreset2": "Predefinição MPS 2 (Corrida)",
+    "mpsPreset3": "Predefinição MPS 3 (Volta de saída)",
+    "mpsPreset4": "Predefinição MPS 4 (Chuva / Economia)"
   },
   "padActions": {
     "shiftUp": "Subir marcha",
@@ -381,7 +386,12 @@
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",
     "tearOff": "Película destacável da viseira",
-    "driveMode": "Próximo modo de condução (híbrido / elétrico)"
+    "driveMode": "Próximo modo de condução (híbrido / elétrico)",
+    "mpsPresetCycle": "Próxima predefinição MPS (ajuste ao vivo)",
+    "mpsPreset1": "Predefinição MPS 1 (Classificação)",
+    "mpsPreset2": "Predefinição MPS 2 (Corrida)",
+    "mpsPreset3": "Predefinição MPS 3 (Volta de saída)",
+    "mpsPreset4": "Predefinição MPS 4 (Chuva / Economia)"
   },
   "pedals": {
     "throttle": "Acelerador",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Excesso de velocidade no pit lane (acima de {limit} km/h)",
-    "stopMissed": "{count, plural, one {Pit stop obrigatório não realizado} other {# pit stops obrigatórios não realizados}}"
+    "stopMissed": "{count, plural, one {Pit stop obrigatório não realizado} other {# pit stops obrigatórios não realizados}}",
+    "compoundRuleMissed": "Regra dos dois compostos de pista seca não cumprida"
   },
   "report": {
     "offline": "Denúncias precisam do modo online do jogo.",

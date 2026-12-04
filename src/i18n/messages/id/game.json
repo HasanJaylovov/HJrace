@@ -353,7 +353,12 @@
     "headlightFlash": "Kedipkan lampu depan (tahan)",
     "pitLimiter": "Pit limiter",
     "tearOff": "Lepas lapisan visor",
-    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
+    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)",
+    "mpsPresetCycle": "Preset MPS berikutnya (setelan langsung)",
+    "mpsPreset1": "Preset MPS 1 (Kualifikasi)",
+    "mpsPreset2": "Preset MPS 2 (Balapan)",
+    "mpsPreset3": "Preset MPS 3 (Out lap)",
+    "mpsPreset4": "Preset MPS 4 (Basah / Hemat)"
   },
   "padActions": {
     "shiftUp": "Naik gigi",
@@ -381,7 +386,12 @@
     "headlightFlash": "Kedipkan lampu depan (tahan)",
     "pitLimiter": "Pit limiter",
     "tearOff": "Lepas lapisan visor",
-    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)"
+    "driveMode": "Mode berkendara berikutnya (hibrida / listrik)",
+    "mpsPresetCycle": "Preset MPS berikutnya (setelan langsung)",
+    "mpsPreset1": "Preset MPS 1 (Kualifikasi)",
+    "mpsPreset2": "Preset MPS 2 (Balapan)",
+    "mpsPreset3": "Preset MPS 3 (Out lap)",
+    "mpsPreset4": "Preset MPS 4 (Basah / Hemat)"
   },
   "pedals": {
     "throttle": "Gas",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Melebihi batas kecepatan pit lane (di atas {limit} km/h)",
-    "stopMissed": "{count, plural, other {# pit stop wajib tidak dilakukan}}"
+    "stopMissed": "{count, plural, other {# pit stop wajib tidak dilakukan}}",
+    "compoundRuleMissed": "Aturan dua kompon kering tidak terpenuhi"
   },
   "report": {
     "offline": "Laporan memerlukan bagian daring dari game.",

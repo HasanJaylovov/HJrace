@@ -385,6 +385,8 @@
     "balancedHint": "Cân bằng giữa lực ép và lực cản gió cho đường đua kết hợp đoạn thẳng và khúc cua.",
     "highDownforce": "Lực ép cao",
     "highDownforceHint": "Tăng lực ép cánh gió để bám đường tốt hơn khi vào cua và phanh, đổi lại tốc độ tối đa thấp hơn.",
+    "aeroPackageVsBalanced": "Lực ép {downforce} và lực cản gió {drag} ở {speed} so với Cân bằng.",
+    "aeroPackageRange": "Ở {speed}: lực ép {low} với Lực ép thấp, {high} với Lực ép cao.",
     "assists": "Kiểm soát lực kéo & ABS",
     "tcOnly": "Chỉ TC",
     "noFactoryAbs": "{assists} · Không có ABS nguyên bản",

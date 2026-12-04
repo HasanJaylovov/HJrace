@@ -199,6 +199,10 @@
       "qualifyingHint": "Il miglior giro pulito decide la griglia",
       "gridOrder": "Ordine di griglia",
       "setByQualifying": "Definito dalla qualifica",
+      "aiDrivers": "Piloti IA",
+      "aiDriversNone": "Nessuno",
+      "aiDriversHint": "Solo in gara, mai nelle prove libere o in qualifica. Girano sul tuo dispositivo: al massimo due.",
+      "aiDriversHintPhone": "Solo in gara, mai nelle prove libere o in qualifica. Girano sul tuo dispositivo: al massimo uno su telefono o tablet.",
       "start": "Partenza",
       "launch": "Avvio",
       "rulePreset": "Regolamento",
@@ -237,6 +241,7 @@
       "wrongClass": "Classe sbagliata",
       "ready": "Pronto",
       "notReady": "Non pronto",
+      "aiTitle": "Un pilota IA, eseguito sul dispositivo dell’host",
       "hostOn": "L’host è su {circuit}",
       "modMissing": "L’host corre su un circuito della mod {mod}. Installala in Mod per unirti a questa gara.",
       "modDifferent": "L’host ha la mod {mod} e la tua copia è diversa. Installa la stessa versione per unirti a questa gara.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · chiusura su un’auto affiancata",
       "driverReasonRacingIncident": "{driver} · incidente di gara",
       "pitStopMissed": "{count, plural, one {Sosta obbligatoria non effettuata} other {# soste obbligatorie non effettuate}}",
+      "compoundRuleMissed": "Regola delle due mescole da asciutto non rispettata",
       "pitSpeeding": "Eccesso di velocità nella corsia dei box (oltre {limit} km/h)",
+      "drsDisabled": "DRS disabilitato",
+      "drsEnabledInLaps": "{laps, plural, one {DRS abilitato tra # giro} other {DRS abilitato tra # giri}}",
+      "drsEnabled": "DRS abilitato",
+      "wetTrack": "Pista bagnata",
+      "trackDrying": "Pista in asciugatura",
       "jumpStart": "Falsa partenza",
       "bigJumpStart": "Falsa partenza · molto fuori dalla posizione in griglia",
       "carStopped": "Auto ferma davanti",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Trascina per guardare · WASD vola · Q/E altezza · Scorri per la velocità · R reimposta · {key} esci"
   },
   "driveModeToast": {
-    "label": "Modalità di guida"
+    "label": "Modalità di guida",
+    "presetLabel": "Preset MPS",
+    "presetSaved": "Preset salvato"
   },
   "ffbPairPrompt": {
     "region": "Force feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "Modifica layout HUD",
     "hint": "Trascina un pannello per spostarlo. Trascina il suo angolo, o scorri sopra di esso, per ridimensionarlo.",
+    "titleTouch": "Modifica HUD e comandi touch",
+    "hintTouch": "Trascina un pannello o un comando per spostarlo. Pizzicalo, o trascina il suo angolo, per ridimensionarlo.",
     "parts": {
       "top-left": "In alto a sinistra",
       "top-center": "In alto al centro",
       "top-right": "In alto a destra",
       "center-right": "Procedura di partenza",
+      "center-left": "Gomme",
       "center": "Radar",
       "bottom-left": "In basso a sinistra",
       "bottom-center": "In basso al centro",
       "bottom-right": "In basso a destra"
+    },
+    "touchParts": {
+      "steer": "Sterzo",
+      "pedals": "Pedali",
+      "buttons": "Pulsanti di guida",
+      "brake": "Freno",
+      "throttle": "Acceleratore",
+      "gearButtons": "Pulsanti marce"
     },
     "resetPart": "Reimposta",
     "hidden": "Nascosto",

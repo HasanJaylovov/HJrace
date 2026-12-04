@@ -199,6 +199,10 @@
       "qualifyingHint": "Grid sırasını en iyi temiz tur belirler",
       "gridOrder": "Grid sırası",
       "setByQualifying": "Sıralama turlarıyla belirlenir",
+      "aiDrivers": "Yapay zeka pilotları",
+      "aiDriversNone": "Yok",
+      "aiDriversHint": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: en fazla iki.",
+      "aiDriversHintPhone": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: telefon veya tablette en fazla bir.",
       "start": "Kalkış",
       "launch": "Kalkış yöntemi",
       "rulePreset": "Kurallar",
@@ -237,6 +241,7 @@
       "wrongClass": "Yanlış sınıf",
       "ready": "Hazır",
       "notReady": "Hazır değil",
+      "aiTitle": "Oda kurucusunun cihazında çalışan bir yapay zeka pilotu",
       "hostOn": "Oda kurucusu {circuit} pistinde",
       "modMissing": "Kurucu, {mod} modundaki bir pistte yarışıyor. Bu yarışa katılmak için onu Modlar’dan yükle.",
       "modDifferent": "Kurucuda {mod} modu var ve senin kopyan farklı. Bu yarışa katılmak için aynı sürümü yükle.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · yanındaki aracın üstüne kırdı",
       "driverReasonRacingIncident": "{driver} · yarış olayı",
       "pitStopMissed": "{count, plural, one {Zorunlu pit stop yapılmadı} other {# zorunlu pit stop yapılmadı}}",
+      "compoundRuleMissed": "İki kuru hamur kuralı sağlanmadı",
       "pitSpeeding": "Pit yolunda hız ihlali ({limit} km/h üstü)",
+      "drsDisabled": "DRS devre dışı",
+      "drsEnabledInLaps": "{laps, plural, one {DRS # tur sonra etkin} other {DRS # tur sonra etkin}}",
+      "drsEnabled": "DRS etkin",
+      "wetTrack": "Islak pist",
+      "trackDrying": "Pist kuruyor",
       "jumpStart": "Erken çıkış",
       "bigJumpStart": "Erken çıkış · grid yerinden çok fazla çıkıldı",
       "carStopped": "Önde duran araç",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Sürükle bak · WASD uç · Q/E yükseklik · Tekerlek hız · R sıfırla · {key} çıkış"
   },
   "driveModeToast": {
-    "label": "Sürüş modu"
+    "label": "Sürüş modu",
+    "presetLabel": "MPS hazır ayarı",
+    "presetSaved": "Hazır ayar kaydedildi"
   },
   "ffbPairPrompt": {
     "region": "Force feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "HUD düzenini değiştir",
     "hint": "Taşımak için bir paneli sürükle. Boyutunu değiştirmek için köşesini sürükle ya da üzerinde kaydır.",
+    "titleTouch": "HUD ve dokunmatik kontrolleri değiştir",
+    "hintTouch": "Taşımak için bir paneli veya kontrolü sürükle. Boyutunu değiştirmek için iki parmakla sıkıştır ya da köşesini sürükle.",
     "parts": {
       "top-left": "Sol üst",
       "top-center": "Orta üst",
       "top-right": "Sağ üst",
       "center-right": "Kalkış kontrol listesi",
+      "center-left": "Lastikler",
       "center": "Radar",
       "bottom-left": "Sol alt",
       "bottom-center": "Orta alt",
       "bottom-right": "Sağ alt"
+    },
+    "touchParts": {
+      "steer": "Direksiyon",
+      "pedals": "Pedallar",
+      "buttons": "Sürüş tuşları",
+      "brake": "Fren",
+      "throttle": "Gaz",
+      "gearButtons": "Vites tuşları"
     },
     "resetPart": "Sıfırla",
     "hidden": "Gizli",

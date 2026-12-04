@@ -199,6 +199,10 @@
       "qualifyingHint": "Le meilleur tour propre définit la grille",
       "gridOrder": "Ordre de la grille",
       "setByQualifying": "Défini par les qualifications",
+      "aiDrivers": "Pilotes IA",
+      "aiDriversNone": "Aucun",
+      "aiDriversHint": "En course uniquement, jamais en essais libres ni en qualifications. Ils tournent sur votre appareil : deux au maximum.",
+      "aiDriversHintPhone": "En course uniquement, jamais en essais libres ni en qualifications. Ils tournent sur votre appareil : un au maximum sur téléphone ou tablette.",
       "start": "Départ",
       "launch": "Lancement",
       "rulePreset": "Règles",
@@ -237,6 +241,7 @@
       "wrongClass": "Mauvaise catégorie",
       "ready": "Prêt",
       "notReady": "Pas prêt",
+      "aiTitle": "Un pilote IA, exécuté sur l’appareil de l’hôte",
       "hostOn": "L’hôte est sur {circuit}",
       "modMissing": "L’hôte court sur un circuit issu du mod {mod}. Installez-le dans Mods pour rejoindre cette course.",
       "modDifferent": "L’hôte utilise le mod {mod}, et votre copie est différente. Installez la même version pour rejoindre cette course.",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · s’est rabattu sur une voiture à côté",
       "driverReasonRacingIncident": "{driver} · incident de course",
       "pitStopMissed": "{count, plural, one {Pit stop obligatoire non effectué} other {# pit stops obligatoires non effectués}}",
+      "compoundRuleMissed": "Règle des deux gommes sèches non respectée",
       "pitSpeeding": "Excès de vitesse dans la voie des stands (plus de {limit} km/h)",
+      "drsDisabled": "DRS désactivé",
+      "drsEnabledInLaps": "{laps, plural, one {DRS activé dans # tour} other {DRS activé dans # tours}}",
+      "drsEnabled": "DRS activé",
+      "wetTrack": "Piste mouillée",
+      "trackDrying": "La piste sèche",
       "jumpStart": "Faux départ",
       "bigJumpStart": "Faux départ · bien hors de son emplacement de grille",
       "carStopped": "Voiture arrêtée devant",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "Glisser pour regarder · WASD voler · Q/E hauteur · Molette vitesse · R réinitialiser · {key} quitter"
   },
   "driveModeToast": {
-    "label": "Mode de conduite"
+    "label": "Mode de conduite",
+    "presetLabel": "Préréglage MPS",
+    "presetSaved": "Préréglage enregistré"
   },
   "ffbPairPrompt": {
     "region": "Force Feedback",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "Modifier la disposition du HUD",
     "hint": "Faites glisser un élément pour le déplacer. Faites glisser son coin, ou faites défiler dessus, pour le redimensionner.",
+    "titleTouch": "Modifier le HUD et les commandes tactiles",
+    "hintTouch": "Faites glisser un élément ou une commande pour le déplacer. Pincez-le, ou faites glisser son coin, pour le redimensionner.",
     "parts": {
       "top-left": "En haut à gauche",
       "top-center": "En haut au centre",
       "top-right": "En haut à droite",
       "center-right": "Procédure de départ",
+      "center-left": "Pneus",
       "center": "Radar",
       "bottom-left": "En bas à gauche",
       "bottom-center": "En bas au centre",
       "bottom-right": "En bas à droite"
+    },
+    "touchParts": {
+      "steer": "Direction",
+      "pedals": "Pédales",
+      "buttons": "Boutons de conduite",
+      "brake": "Frein",
+      "throttle": "Accélérateur",
+      "gearButtons": "Boutons de rapport"
     },
     "resetPart": "Réinitialiser",
     "hidden": "Masqué",

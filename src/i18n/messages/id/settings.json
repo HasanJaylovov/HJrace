@@ -110,6 +110,10 @@
       "label": "Racing line",
       "hint": "Tombol {key}"
     },
+    "pitGuide": {
+      "label": "Panduan pit",
+      "hint": "Setelah kamu memilih “Box di lap ini” di halaman “Pit”, sebuah garis menuntunmu keluar dari racing line menuju pit box-mu"
+    },
     "autoGearbox": {
       "label": "Transmisi otomatis",
       "hint": "Tombol manual: {up} / {down}"
@@ -174,7 +178,16 @@
     },
     "mousePedals": {
       "label": "Pedal mouse",
-      "hint": "Di atas tengah layar untuk gas, di bawahnya untuk rem"
+      "hint": "Di atas tengah layar untuk gas, di bawahnya untuk rem",
+      "buttonsHint": "Tombol kiri untuk gas, tombol kanan untuk rem",
+      "options": {
+        "height": "Tinggi mouse",
+        "buttons": "Tombol"
+      }
+    },
+    "mouseButtonShift": {
+      "label": "Pindah gigi dengan tombol mouse",
+      "hint": "Tombol kiri turun gigi, tombol kanan naik gigi"
     },
     "mousePedalTravel": {
       "label": "Jarak pedal",
@@ -289,6 +302,10 @@
       "label": "Rentang kemiringan",
       "hint": "Seberapa jauh layar dimiringkan ke tiap sisi untuk belok penuh",
       "off": "Memerlukan Miringkan untuk berbelok"
+    },
+    "tiltDeadZoneDeg": {
+      "label": "Zona mati kemiringan",
+      "hint": "Seberapa jauh kamu memiringkan sebelum mobil berbelok. Turunkan jika kemiringan kecil tidak berpengaruh."
     },
     "tiltInvert": {
       "label": "Balik kemiringan",
@@ -586,6 +603,9 @@
     "drsBeep": {
       "label": "Bip DRS"
     },
+    "drsCloseBeep": {
+      "label": "Isyarat DRS menutup"
+    },
     "shiftBeep": {
       "label": "Bip pindah gigi"
     },
@@ -752,7 +772,11 @@
       "title": "Ukuran dan posisi",
       "resetWhat": "ukuran dan posisi kontrol sentuh",
       "preview": "Kontrol sentuh di layar ini",
-      "fits": "Layar ini muat hingga {size}"
+      "fits": "Layar ini muat hingga {size}",
+      "placed": "Kontrol yang kamu pindahkan di editor tata letak tetap di tempatnya. “Ukuran”, “Jarak dari tepi”, dan “Tinggi” memindahkan sisanya.",
+      "edit": "Pindahkan dan ubah ukuran",
+      "editHint": "Seret pedal, kemudi, dan tombol berkendara ke mana saja di layar langsung.",
+      "editButton": "Edit tata letak"
     }
   },
   "display": {
@@ -901,6 +925,19 @@
       "clearTitle": "Hapus data tersimpan?",
       "clearConfirm": "Hapus semuanya",
       "clearBody": "Menghapus secara permanen semua pengaturan, kunci pembalap, lap, ghost, dan setup dari browser ini, lalu memuat ulang. Perangkat yang sudah masuk dikeluarkan dari akunnya lebih dulu; akun dan simpanan cloud-nya tetap ada.",
+      "steam": "Steam",
+      "steamLibrary": "Pustaka Steam",
+      "steamHint": "Menambahkan LibreCorsa ke pustaka Steam-mu sebagai permainan non-Steam, lengkap dengan sampul, latar, logo, dan ikonnya.",
+      "steamAdd": "Tambahkan ke Steam",
+      "steamInLibrary": "LibreCorsa sudah ada di pustaka Steam-mu. “Perbarui gambar” memasang kembali sampul, latar, logo, dan ikonnya.",
+      "steamUpdateArt": "Perbarui gambar",
+      "steamOtherCopy": "Pustaka Steam-mu berisi LibreCorsa dari folder lain. “Perbarui di Steam” mengarahkannya ke sini, lengkap dengan gambarnya.",
+      "steamUpdateEntry": "Perbarui di Steam",
+      "steamAdded": "Ditambahkan. Buka Steam untuk menemukan LibreCorsa di pustakamu.",
+      "steamUpdated": "Diperbarui di Steam, lengkap dengan gambarnya.",
+      "steamRunning": "Keluar dari Steam sepenuhnya dulu, lalu tekan lagi: Steam menulis ulang pustakanya saat ditutup.",
+      "steamFailed": "LibreCorsa tidak dapat ditambahkan ke Steam: {error}",
+      "steamMoveApp": "Pindahkan LibreCorsa ke Aplikasi dulu: sampai saat itu, macOS menjalankannya dari salinan sementara yang nanti hilang.",
       "identityKeyHintApp": "Menandatangani lap daring. Pernah mengemudi di librecorsa.org? Pilih Simpan semua di bagian Data di sana, lalu muat file-nya di sini dengan Muat",
       "saveAllLabel": "Pengaturan dan progres",
       "saveAllHint": "Pengaturan, setup, livery, karier, dan riwayat balapan, beserta kunci pembalapmu, dalam satu file. Muat membukanya di aplikasi desktop atau browser lain",

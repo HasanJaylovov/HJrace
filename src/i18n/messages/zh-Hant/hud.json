@@ -199,6 +199,10 @@
       "qualifyingHint": "以最佳有效單圈決定起跑排位",
       "gridOrder": "起跑順序",
       "setByQualifying": "由排位賽決定",
+      "aiDrivers": "AI 車手",
+      "aiDriversNone": "無",
+      "aiDriversHint": "僅參與正賽，不參與練習賽或排位賽。AI 在你的裝置上執行，最多 2 輛。",
+      "aiDriversHintPhone": "僅參與正賽，不參與練習賽或排位賽。AI 在你的裝置上執行，手機或平板上最多 1 輛。",
       "start": "起跑方式",
       "launch": "起步控制",
       "rulePreset": "規則",
@@ -237,6 +241,7 @@
       "wrongClass": "組別不符",
       "ready": "已就緒",
       "notReady": "未就緒",
+      "aiTitle": "AI 車手，在房主的裝置上執行",
       "hostOn": "房主目前位於 {circuit}",
       "modMissing": "房主使用的賽道來自模組 {mod}。請先在「模組」中安裝該模組才能加入賽事。",
       "modDifferent": "房主安裝了模組 {mod}，但你的版本不同。請安裝相同版本才能加入賽事。",
@@ -887,7 +892,13 @@
       "driverReasonMovedAlongside": "{driver} · 擠壓並排車輛",
       "driverReasonRacingIncident": "{driver} · 比賽事故",
       "pitStopMissed": "{count, plural, other {未完成 # 次強制進站}}",
+      "compoundRuleMissed": "未使用兩種乾地胎配方",
       "pitSpeeding": "維修區超速（超過 {limit} km/h）",
+      "drsDisabled": "DRS 已停用",
+      "drsEnabledInLaps": "{laps, plural, other {DRS 將於 # 圈後啟用}}",
+      "drsEnabled": "DRS 已啟用",
+      "wetTrack": "賽道濕滑",
+      "trackDrying": "賽道漸乾",
       "jumpStart": "搶跑",
       "bigJumpStart": "搶跑 · 明顯越過起跑格",
       "carStopped": "前方有車輛停駛",
@@ -1185,7 +1196,9 @@
     "freeHintKeys": "拖曳轉向 · WASD 移動 · Q/E 升降 · 滾輪調速 · R 重設 · {key} 離開"
   },
   "driveModeToast": {
-    "label": "駕駛模式"
+    "label": "駕駛模式",
+    "presetLabel": "MPS 預設組合",
+    "presetSaved": "預設組合已儲存"
   },
   "ffbPairPrompt": {
     "region": "力回饋",
@@ -1217,15 +1230,26 @@
   "hudEditor": {
     "title": "編輯 HUD 配置",
     "hint": "拖曳面板即可移動；拖曳面板角落或在面板上捲動即可調整大小。",
+    "titleTouch": "編輯 HUD 與觸控配置",
+    "hintTouch": "拖曳面板或控制項即可移動；雙指縮放或拖曳角落即可調整大小。",
     "parts": {
       "top-left": "左上",
       "top-center": "上方中央",
       "top-right": "右上",
       "center-right": "起跑檢查清單",
+      "center-left": "輪胎",
       "center": "雷達",
       "bottom-left": "左下",
       "bottom-center": "下方中央",
       "bottom-right": "右下"
+    },
+    "touchParts": {
+      "steer": "轉向",
+      "pedals": "踏板",
+      "buttons": "駕駛按鍵",
+      "brake": "煞車",
+      "throttle": "油門",
+      "gearButtons": "換檔按鍵"
     },
     "resetPart": "重設",
     "hidden": "已隱藏",

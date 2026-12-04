@@ -385,6 +385,8 @@
     "balancedHint": "Downforce e arrasto equilibrados para traçados com retas e curvas.",
     "highDownforce": "Alto downforce",
     "highDownforceHint": "Mais downforce das asas para mais aderência em curva e na frenagem, com menos velocidade final.",
+    "aeroPackageVsBalanced": "{downforce} de downforce e {drag} de arrasto a {speed} em relação ao “Equilibrado”.",
+    "aeroPackageRange": "A {speed}: {low} de downforce no “Baixo downforce”, {high} no “Alto downforce”.",
     "assists": "Controle de tração e ABS",
     "tcOnly": "Só TC",
     "noFactoryAbs": "{assists} · Sem ABS de fábrica",

@@ -385,6 +385,8 @@
     "balancedHint": "兼顾下压力与风阻，适合直线与弯道并重的赛道。",
     "highDownforce": "高下压力",
     "highDownforceHint": "提高尾翼下压力以强化过弯抓地力与刹车表现，但直线极速较低。",
+    "aeroPackageVsBalanced": "在 {speed} 时，相比「平衡」下压力 {downforce}、风阻 {drag}。",
+    "aeroPackageRange": "在 {speed} 时：「低下压力」下压力 {low}，「高下压力」{high}。",
     "assists": "循迹控制与 ABS",
     "tcOnly": "仅 TC",
     "noFactoryAbs": "{assists} · 原厂无 ABS",

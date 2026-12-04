@@ -9,7 +9,9 @@
     "raceLap": "第 {lap} 圈",
     "raceLapOfTotal": "第 {lap}/{total} 圈",
     "raceLaps": "{laps} 圈",
-    "best": "最佳"
+    "best": "最佳",
+    "tyres": "輪胎",
+    "tyre": "{corner}：{temp}，剩餘胎紋 {tread}%"
   },
   "broadcast": {
     "timingTower": "即時排名欄",

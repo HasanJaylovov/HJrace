@@ -353,7 +353,12 @@
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
     "tearOff": "바이저 티어오프",
-    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)",
+    "mpsPresetCycle": "다음 실시간 튜닝 MPS 프리셋",
+    "mpsPreset1": "MPS 프리셋 1 (예선)",
+    "mpsPreset2": "MPS 프리셋 2 (레이스)",
+    "mpsPreset3": "MPS 프리셋 3 (아웃 랩)",
+    "mpsPreset4": "MPS 프리셋 4 (웻 / 절약)"
   },
   "padActions": {
     "shiftUp": "기어 업",
@@ -381,7 +386,12 @@
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
     "tearOff": "바이저 티어오프",
-    "driveMode": "다음 주행 모드 (하이브리드 / 전기)"
+    "driveMode": "다음 주행 모드 (하이브리드 / 전기)",
+    "mpsPresetCycle": "다음 실시간 튜닝 MPS 프리셋",
+    "mpsPreset1": "MPS 프리셋 1 (예선)",
+    "mpsPreset2": "MPS 프리셋 2 (레이스)",
+    "mpsPreset3": "MPS 프리셋 3 (아웃 랩)",
+    "mpsPreset4": "MPS 프리셋 4 (웻 / 절약)"
   },
   "pedals": {
     "throttle": "스로틀",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "피트 레인 과속({limit} km/h 초과)",
-    "stopMissed": "{count, plural, other {의무 피트 스톱 #회 미이행}}"
+    "stopMissed": "{count, plural, other {의무 피트 스톱 #회 미이행}}",
+    "compoundRuleMissed": "드라이 컴파운드 2종 미사용"
   },
   "report": {
     "offline": "신고하려면 게임의 온라인 기능이 필요합니다.",

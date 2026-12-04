@@ -353,7 +353,12 @@
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
     "tearOff": "Vizör koruma filmini çıkar",
-    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)",
+    "mpsPresetCycle": "Sonraki MPS hazır ayarı (canlı ayar)",
+    "mpsPreset1": "MPS hazır ayarı 1 (Sıralama)",
+    "mpsPreset2": "MPS hazır ayarı 2 (Yarış)",
+    "mpsPreset3": "MPS hazır ayarı 3 (Çıkış turu)",
+    "mpsPreset4": "MPS hazır ayarı 4 (Islak / Tasarruf)"
   },
   "padActions": {
     "shiftUp": "Vites yükselt",
@@ -381,7 +386,12 @@
     "headlightFlash": "Selektör (basılı tut)",
     "pitLimiter": "Pit hız sınırlayıcı",
     "tearOff": "Vizör koruma filmini çıkar",
-    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)"
+    "driveMode": "Sonraki sürüş modu (hibrit / elektrikli)",
+    "mpsPresetCycle": "Sonraki MPS hazır ayarı (canlı ayar)",
+    "mpsPreset1": "MPS hazır ayarı 1 (Sıralama)",
+    "mpsPreset2": "MPS hazır ayarı 2 (Yarış)",
+    "mpsPreset3": "MPS hazır ayarı 3 (Çıkış turu)",
+    "mpsPreset4": "MPS hazır ayarı 4 (Islak / Tasarruf)"
   },
   "pedals": {
     "throttle": "Gaz",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Pit yolunda hız ihlali ({limit} km/h üstü)",
-    "stopMissed": "{count, plural, one {Zorunlu pit stop yapılmadı} other {# zorunlu pit stop yapılmadı}}"
+    "stopMissed": "{count, plural, one {Zorunlu pit stop yapılmadı} other {# zorunlu pit stop yapılmadı}}",
+    "compoundRuleMissed": "İki kuru hamur kuralı sağlanmadı"
   },
   "report": {
     "offline": "Bildirimler oyunun çevrimiçi tarafını gerektirir.",

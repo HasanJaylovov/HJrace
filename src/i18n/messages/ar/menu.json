@@ -385,6 +385,8 @@
     "balancedHint": "قوة سفلية وسحب متوازنان لمزيج من المستقيمات والمنعطفات.",
     "highDownforce": "قوة سفلية عالية",
     "highDownforceHint": "قوة سفلية أكبر من الأجنحة لتماسك أقوى في المنعطفات وكبح أفضل، مع سرعة قصوى أقل.",
+    "aeroPackageVsBalanced": "{downforce} قوة سفلية و{drag} سحب عند {speed} مقارنةً بـ«متوازنة».",
+    "aeroPackageRange": "عند {speed}: {low} قوة سفلية مع «قوة سفلية منخفضة»، و{high} مع «قوة سفلية عالية».",
     "assists": "التحكم بالجر وABS",
     "tcOnly": "TC فقط",
     "noFactoryAbs": "{assists} · دون ABS مصنعي",

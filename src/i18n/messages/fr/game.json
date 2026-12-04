@@ -353,7 +353,12 @@
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
     "tearOff": "Film détachable de la visière",
-    "driveMode": "Mode de conduite suivant (hybride / électrique)"
+    "driveMode": "Mode de conduite suivant (hybride / électrique)",
+    "mpsPresetCycle": "Préréglage MPS suivant (réglages en direct)",
+    "mpsPreset1": "Préréglage MPS 1 (Qualif)",
+    "mpsPreset2": "Préréglage MPS 2 (Course)",
+    "mpsPreset3": "Préréglage MPS 3 (Tour de sortie)",
+    "mpsPreset4": "Préréglage MPS 4 (Pluie / Économie)"
   },
   "padActions": {
     "shiftUp": "Rapport supérieur",
@@ -381,7 +386,12 @@
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
     "tearOff": "Film détachable de la visière",
-    "driveMode": "Mode de conduite suivant (hybride / électrique)"
+    "driveMode": "Mode de conduite suivant (hybride / électrique)",
+    "mpsPresetCycle": "Préréglage MPS suivant (réglages en direct)",
+    "mpsPreset1": "Préréglage MPS 1 (Qualif)",
+    "mpsPreset2": "Préréglage MPS 2 (Course)",
+    "mpsPreset3": "Préréglage MPS 3 (Tour de sortie)",
+    "mpsPreset4": "Préréglage MPS 4 (Pluie / Économie)"
   },
   "pedals": {
     "throttle": "Accélérateur",
@@ -1142,7 +1152,8 @@
   },
   "pit": {
     "speeding": "Excès de vitesse dans la voie des stands (plus de {limit} km/h)",
-    "stopMissed": "{count, plural, one {Pit stop obligatoire non effectué} other {# pit stops obligatoires non effectués}}"
+    "stopMissed": "{count, plural, one {Pit stop obligatoire non effectué} other {# pit stops obligatoires non effectués}}",
+    "compoundRuleMissed": "Règle des deux gommes sèches non respectée"
   },
   "report": {
     "offline": "Les signalements nécessitent les services en ligne du jeu.",

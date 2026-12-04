@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "Bạn",
+    "ai": "AI",
     "position": "Vị trí {position}",
     "qualityDescription": ": {description}"
   },

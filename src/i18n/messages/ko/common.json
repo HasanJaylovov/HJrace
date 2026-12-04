@@ -46,6 +46,7 @@
   },
   "badges": {
     "you": "나",
+    "ai": "AI",
     "position": "{position}위",
     "qualityDescription": ": {description}"
   },

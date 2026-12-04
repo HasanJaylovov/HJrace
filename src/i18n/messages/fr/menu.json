@@ -385,6 +385,8 @@
     "balancedHint": "Appui aérodynamique et traînée équilibrés pour les circuits mixtes.",
     "highDownforce": "Appui élevé",
     "highDownforceHint": "Plus d’appui d’aileron pour une meilleure adhérence en virage et au freinage, avec une vitesse de pointe moindre.",
+    "aeroPackageVsBalanced": "{downforce} d’appui et {drag} de traînée à {speed} par rapport à « Équilibré ».",
+    "aeroPackageRange": "À {speed} : {low} d’appui en « Appui faible », {high} en « Appui élevé ».",
     "assists": "Antipatinage et ABS",
     "tcOnly": "TC seul",
     "noFactoryAbs": "{assists} · Pas d’ABS d’origine",

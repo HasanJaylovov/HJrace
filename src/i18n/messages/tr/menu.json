@@ -385,6 +385,8 @@
     "balancedHint": "Karışık düzlük ve virajlar için dengeli yere basma ve hava direnci.",
     "highDownforce": "Yüksek yere basma",
     "highDownforceHint": "Daha fazla kanat yere basmasıyla daha güçlü viraj tutuşu ve frenleme, daha düşük son hız.",
+    "aeroPackageVsBalanced": "{speed} hızda Dengeli’ye göre {downforce} yere basma ve {drag} hava direnci.",
+    "aeroPackageRange": "{speed} hızda: Düşük yere basmada {low}, Yüksek yere basmada {high} yere basma.",
     "assists": "Çekiş kontrolü ve ABS",
     "tcOnly": "Yalnızca TC",
     "noFactoryAbs": "{assists} · Fabrika ABS yok",
