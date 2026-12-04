@@ -538,6 +538,69 @@ console.log("The other lap's road");
       `saved ${savedS.toFixed(1)} s (race control measured ${cut.estSavedS?.toFixed(1)} s), +${cut.penaltyS} s`);
     check('the race clock counts the lap as driven: the penalty is the price', cut.clockFollows);
   }
+
+  // Out of the pits: down the lane's last 130 m at the limit, then over to the lap and along it `toLat` from its centre.
+  // The Grand Prix lane ends on the short lap's road, 3-10 m past this lap's edge: crossing it to the lap is the way out
+  // of the pits, not an excursion (#363); a car that stays on that road is off the track once past the merge
+  const pitOut = (toLat: number) => {
+    const C = (raw as unknown as { pitLane: { centerline: number[][] } }).pitLane.centerline;
+    const cum = [0];
+    for (let i = 1; i < C.length; i++) cum.push(cum[i - 1] + Math.hypot(C[i][0] - C[i - 1][0], C[i][2] - C[i - 1][2]));
+    const end = cum[cum.length - 1];
+    const at = (m: number) => {
+      let i = 0;
+      while (i + 1 < C.length - 1 && cum[i + 1] < m) i++;
+      const u = Math.max(0, Math.min(1, (m - cum[i]) / (cum[i + 1] - cum[i])));
+      return { x: C[i][0] + (C[i + 1][0] - C[i][0]) * u, z: C[i][2] + (C[i + 1][2] - C[i][2]) * u };
+    };
+    const onLap = (s: number) => {
+      const sm = track.getSampleAtDistance(((s % L) + L) % L);
+      const b = Math.hypot(sm.binormal.x, sm.binormal.z) || 1;
+      return { x: sm.position.x + (sm.binormal.x / b) * toLat, z: sm.position.z + (sm.binormal.z / b) * toLat };
+    };
+    const c = new F12026CarSim(track, root);
+    c.trackLimitsMode = 'judged';
+    let m = end - 130;
+    const a = at(m);
+    const b = at(m + 3);
+    c.restorePose({ x: a.x, z: a.z, yawRad: Math.atan2(b.x - a.x, b.z - a.z), speedMs: 60 / 3.6, pitLane: true });
+    const exitS = track.pitLane!.rejoinTrackS;
+    const out = { offFrames: 0, firstOffS: null as number | null, reachedS: 0 };
+    for (let i = 0; i < 60 * 30; i++) {
+      const x = c.worldPosition.x;
+      const z = c.worldPosition.z;
+      while (m < end && Math.hypot(at(m).x - x, at(m).z - z) < 8) m += 0.5;
+      const inLane = m < end - 1;
+      const aim = inLane ? at(m) : onLap(c.sMeters + 15);
+      const q = c.worldQuaternion;
+      const fx = 2 * (q.x * q.z + q.w * q.y);
+      const fz = 1 - 2 * (q.x * q.x + q.y * q.y);
+      const right = ((aim.x - x) * -fz + (aim.z - z) * fx) / (Math.hypot(aim.x - x, aim.z - z) || 1);
+      const v = c.telemetry.speedKmh / 3.6;
+      const want = (inLane ? 60 : 140) / 3.6;
+      c.step(dt, { throttle: v < want ? 0.6 : 0, brake: v > want + 3 ? 0.5 : 0, analogSteer: THREE.MathUtils.clamp(right * 2.5, -1, 1), steerLeft: 0, steerRight: 0 });
+      if (c.telemetry.offTrack) {
+        out.offFrames++;
+        out.firstOffS ??= c.sMeters;
+      }
+      out.reachedS = c.sMeters;
+      if (wrapHalf(c.sMeters - exitS) > 300) break;
+    }
+    return { ...out, exitS };
+  };
+  // The lane's side of the lap where it ends, and the road's half width there
+  const exitSample = track.getSampleAtDistance(track.pitLane!.rejoinTrackS);
+  const laneEnd = (raw as unknown as { pitLane: { centerline: number[][] } }).pitLane.centerline.at(-1)!;
+  const side = Math.sign(track.projectWorldToTrack(laneEnd[0], laneEnd[2], exitSample.s).lateralOffset) || -1;
+  const merge = pitOut(side * (exitSample.width / 2 - 3));
+  check('out of the pits and over to the lap: never off the track', merge.offFrames === 0 && wrapHalf(merge.reachedS - merge.exitS) > 250,
+    `${merge.offFrames} frames off${merge.firstOffS === null ? '' : ` from ${merge.firstOffS.toFixed(0)} m`}, to ${merge.reachedS.toFixed(0)} m`);
+  if (!SHORT) {
+    const stay = pitOut(side * (exitSample.width / 2 + 4));
+    check("staying on the short lap's road out of the pits: off the track past the merge",
+      stay.firstOffS !== null && wrapHalf(stay.firstOffS - stay.exitS) > 60 && wrapHalf(stay.firstOffS - stay.exitS) < 100,
+      `off from ${stay.firstOffS?.toFixed(0)} m (the lane ends at ${stay.exitS.toFixed(0)} m)`);
+  }
 }
 
 console.log('Around the track');
