@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Check for downloadable files
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const { runGuard } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/attachment_guard.mjs`);
