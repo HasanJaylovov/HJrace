@@ -291,15 +291,20 @@ export function createRacingLineVisual(track: BuiltTrackData): RacingLineVisual 
     active.color.needsUpdate = true;
   };
 
+  /** How far ahead the whole lap is recoloured live (samples): the most any length is */
+  const lapLiveAhead = lineWindow("lap", n, L).ahead;
   const sampleIndexAt = (s: number) => Math.floor((((s % L) + L) % L) / stepM) % n;
 
-  /** Live urgency of `count` samples from `start` into `urgency[0..count)`: the dynamic one from just behind the car on */
-  const fillUrgency = (frame: RacingLineFrame, start: number, count: number, carOffset: number) => {
+  /**
+   * Urgency of `count` samples from `start` into `urgency[0..count)`: the live one from just behind the car to `liveAhead`
+   * samples ahead of it, the static zones elsewhere
+   */
+  const fillUrgency = (frame: RacingLineFrame, start: number, count: number, carOffset: number, liveAhead: number) => {
     const th = WARNING_THRESHOLDS[style.warning];
     for (let k = 0; k < count; k++) {
       const idx = (start + k) % n;
       const offset = k - carOffset;
-      if (offset >= -2) {
+      if (offset >= -2 && offset <= liveAhead) {
         urgency[k] = evaluateDynamicBrakingUrgency(track, frame.carS, frame.carSpeedMs, samples[idx].s, frame.guide, th.leadS);
         stats.urgencyEvals++;
       } else urgency[k] = levelAt(idx);
@@ -336,7 +341,9 @@ export function createRacingLineVisual(track: BuiltTrackData): RacingLineVisual 
     const carIdx = sampleIndexAt(frame.carS);
     const start = (carIdx - win.behind + n) % n;
     const count = Math.min(n, win.behind + win.ahead + 1);
-    fillUrgency(frame, start, count, win.behind);
+    // Live as far ahead as the whole lap is, at most: further on, a long line shows the static zones as the lap does
+    const liveAhead = Math.min(win.ahead, lapLiveAhead);
+    fillUrgency(frame, start, count, win.behind, liveAhead);
     const th = WARNING_THRESHOLDS[style.warning];
     const zonesOnly = style.shows === "zones";
     if (zonesOnly) {
@@ -345,7 +352,8 @@ export function createRacingLineVisual(track: BuiltTrackData): RacingLineVisual 
     }
     for (let k = 0; k < count; k++) {
       const idx = (start + k) % n;
-      urgencyColour(urgency[k], style.colour, th, rgba);
+      if (k - win.behind > liveAhead) zoneColour(urgency[k], style.colour, rgba);
+      else urgencyColour(urgency[k], style.colour, th, rgba);
       let a = zonesOnly ? alpha[k] : 1;
       if (!win.wholeLap) a *= lengthFade(k - win.behind, win.ahead);
       writeSlot(active.color, idx, verts, rgba.r, rgba.g, rgba.b, a);

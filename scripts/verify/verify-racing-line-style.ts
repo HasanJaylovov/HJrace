@@ -344,8 +344,8 @@ const positionOf = (mesh: THREE.Mesh) => (mesh.geometry.getAttribute('position')
     `${c.short.drawn} / ${c.medium.drawn} / ${c.long.drawn} / ${c.lap.drawn}`
   );
   check(
-    'And recolour and work out fewer urgencies a frame (short, medium against the lap)',
-    c.short.coloured < c.medium.coloured && c.medium.coloured <= c.lap.coloured && c.short.evals < c.lap.evals,
+    'And recolour fewer samples a frame; none works out more urgencies than the lap',
+    c.short.coloured < c.medium.coloured && c.medium.coloured <= c.lap.coloured && c.short.evals < c.lap.evals && c.long.evals <= c.lap.evals,
     `coloured ${c.short.coloured} / ${c.medium.coloured} / ${c.long.coloured} / ${c.lap.coloured}, urgencies ${c.short.evals} / ${c.medium.evals} / ${c.long.evals} / ${c.lap.evals}`
   );
   const lap = lineWindow('lap', n, L);
