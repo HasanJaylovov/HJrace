@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "讓 LibreCorsa 保持免費，並支持模組作者",
+    "body": "捐款讓線上賽事和圈速榜持續運作，而車輛與賽道都出自模組作者之手。",
+    "monthly": "按月贊助",
+    "donate": "贊助",
+    "notNow": "稍後再說"
+  },
   "podiumOverlay": {
     "label": "頒獎台",
     "first": "第 1 名",

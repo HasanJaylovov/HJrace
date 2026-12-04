@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "LibreCorsa’yı ücretsiz tut, mod yapımcılarını destekle",
+    "body": "Bağışlar çevrimiçi yarışları ve tur tablolarını ayakta tutar; araçlar ve pistler ise mod yapımcılarının eseri.",
+    "monthly": "Aylık destek ol",
+    "donate": "Bağış yap",
+    "notNow": "Şimdi değil"
+  },
   "podiumOverlay": {
     "label": "Podyum",
     "first": "1.",

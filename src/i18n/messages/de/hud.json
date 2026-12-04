@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Halte LibreCorsa kostenlos und unterstütze die Modder",
+    "body": "Spenden halten Online-Rennen und die Bestenlisten am Laufen, und die Autos und Strecken stammen von Moddern.",
+    "monthly": "Monatlich unterstützen",
+    "donate": "Spenden",
+    "notNow": "Nicht jetzt"
+  },
   "podiumOverlay": {
     "label": "Podium",
     "first": "1.",

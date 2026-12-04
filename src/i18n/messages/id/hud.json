@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Jaga LibreCorsa tetap gratis dan dukung para modder",
+    "body": "Donasi menjaga balapan daring dan papan waktu lap tetap berjalan, dan mobil serta sirkuitnya dibuat oleh para modder.",
+    "monthly": "Dukung tiap bulan",
+    "donate": "Donasi",
+    "notNow": "Nanti saja"
+  },
   "podiumOverlay": {
     "label": "Podium",
     "first": "Ke-1",

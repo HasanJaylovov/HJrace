@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Gardez LibreCorsa gratuit et soutenez les moddeurs",
+    "body": "Les dons font tourner les courses en ligne et les classements, et les voitures et circuits sont l’œuvre de moddeurs.",
+    "monthly": "Soutenir chaque mois",
+    "donate": "Faire un don",
+    "notNow": "Pas maintenant"
+  },
   "podiumOverlay": {
     "label": "Podium",
     "first": "1er",

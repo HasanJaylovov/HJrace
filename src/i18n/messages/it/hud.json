@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Mantieni LibreCorsa gratuito e sostieni i modder",
+    "body": "Le donazioni tengono attive le gare online e le classifiche, e auto e circuiti sono opera dei modder.",
+    "monthly": "Sostieni ogni mese",
+    "donate": "Dona",
+    "notNow": "Non ora"
+  },
   "podiumOverlay": {
     "label": "Podio",
     "first": "1°",

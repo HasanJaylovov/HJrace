@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Giữ LibreCorsa miễn phí và ủng hộ các tác giả mod",
+    "body": "Tiền ủng hộ giúp các cuộc đua trực tuyến và bảng xếp hạng vòng tiếp tục hoạt động, còn xe và đường đua đến từ các tác giả mod.",
+    "monthly": "Ủng hộ hằng tháng",
+    "donate": "Ủng hộ",
+    "notNow": "Để sau"
+  },
   "podiumOverlay": {
     "label": "Bục vinh quang",
     "first": "Hạng 1",

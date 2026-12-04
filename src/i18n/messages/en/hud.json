@@ -583,6 +583,13 @@
       }
     }
   },
+  "supportCard": {
+    "title": "Keep LibreCorsa free and support modders",
+    "body": "Donations keep online races and the lap boards running, and the cars and circuits come from modders.",
+    "monthly": "Support monthly",
+    "donate": "Donate",
+    "notNow": "Not now"
+  },
   "podiumOverlay": {
     "label": "Podium",
     "first": "1st",
