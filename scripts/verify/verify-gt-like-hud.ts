@@ -2,7 +2,8 @@
  * The GT-Like layout's logic (src/components/hud/gt-like/, src/lib/show/start-camera.ts), without a browser: the
  * running order's gap bars and lap trend, the blind-spot arcs' three steps, the overtake card's passes (none for a pit
  * stop, a retirement or a lapped backmarker), the analog rev counter's scale and the Auto rule, the start camera
- * always handing back before the lights (standing and rolling starts), and the countdown's ticks and beeps.
+ * always handing back before the lights (standing and rolling starts), the countdown's ticks and beeps, the online
+ * connection meter, the pit-lane panel's readings and the layout's saved settings.
  *
  *   npx tsx scripts/verify/verify-gt-like-hud.ts
  */
@@ -20,6 +21,11 @@ import {
   StartCameraPlan,
   type StartCameraFrame,
 } from '../../src/lib/show/start-camera';
+import { NET_STEPS, netStatsFor, netSteps } from '../../src/components/hud/gt-like/net-meter';
+import { LIMIT_AT, TYPICAL_TYRE_CHANGE_S, limitBarFraction, pitPanelShown, stopEstimate } from '../../src/components/hud/gt-like/pit-panel';
+import { DEFAULT_GT_LIKE_SETTINGS, parseGtLikeSettings } from '../../src/lib/settings/gt-like-hud';
+import type { PitTelemetry } from '../../src/types/f1';
+import type { PeerNetStats } from '../../src/lib/sim/multiplayer-sync';
 
 let passed = 0;
 const failures: string[] = [];
@@ -493,6 +499,96 @@ check("a rolling start's 3-2-1: three ticks, no extra beeps (the cars' own cues 
 check('a long grid wait (over ten seconds) shows nothing yet; the formation shows nothing', () => {
   assert.equal(countdownView(cdIn({ toLightsS: 24 })), null);
   assert.equal(countdownView(cdIn({ phase: 'racing', rollingStage: 'formation' })), null);
+});
+
+// ---- Connection meter
+
+console.log('Connection meter');
+const peer = (over: Partial<PeerNetStats>): PeerNetStats => ({ peerId: 'p', name: 'Alex', code: 'ALE', rttMs: 40, lossPct: 0, jitterMs: 2, relayed: false, ...over });
+check('a fast clean link is all five steps; still measuring is none', () => {
+  assert.equal(netSteps(peer({ rttMs: 30 })), NET_STEPS);
+  assert.equal(netSteps(peer({ rttMs: null })), 0);
+  assert.equal(netSteps(undefined), 0);
+});
+check('the steps fall with the round trip, never under one', () => {
+  const steps = [50, 100, 150, 220, 400, 2000].map((rttMs) => netSteps(peer({ rttMs })));
+  assert.deepEqual(steps, [5, 4, 3, 2, 1, 1]);
+});
+check('lost packets take a step, or two past 8 %', () => {
+  assert.equal(netSteps(peer({ rttMs: 30, lossPct: 3 })), 4);
+  assert.equal(netSteps(peer({ rttMs: 30, lossPct: 12 })), 3);
+  assert.equal(netSteps(peer({ rttMs: 300, lossPct: 12 })), 1);
+});
+check('a row finds its driver by name, else by code; the player has none', () => {
+  const all = [peer({ peerId: 'a', name: 'Alex', code: 'ALE' }), peer({ peerId: 'b', name: 'Alexis', code: 'AL2' })];
+  assert.equal(netStatsFor(all, { driverCode: 'ALE', name: 'Alexis', isPlayer: false })?.peerId, 'b');
+  assert.equal(netStatsFor(all, { driverCode: 'ALE', isPlayer: false })?.peerId, 'a');
+  assert.equal(netStatsFor(all, { driverCode: 'ALE', name: 'Alex', isPlayer: true }), undefined);
+  assert.equal(netStatsFor(undefined, { driverCode: 'ALE', isPlayer: false }), undefined);
+});
+
+// ---- Pit-lane panel
+
+console.log('Pit-lane panel');
+const pitT = (over: Partial<PitTelemetry>): PitTelemetry => ({
+  phase: 'track',
+  limiterOn: false,
+  limiterAuto: false,
+  limitKmh: 80,
+  overLimit: false,
+  speedingCount: 0,
+  toBoxM: null,
+  boxSideM: null,
+  boxIndex: 3,
+  serviceLeftS: 0,
+  serviceTotalS: 0,
+  tyreS: 0,
+  repairS: 0,
+  damage: 0,
+  strategy: { nextCompound: 'medium', repairDamage: true, boxRequested: false },
+  stopsMade: 0,
+  stopsRequired: 0,
+  ...over,
+});
+check('the panel shows in the lane, the box and the crew\'s work, not on track or on the way in', () => {
+  for (const phase of ['lane', 'box', 'servicing', 'released'] as const) assert.ok(pitPanelShown({ pit: pitT({ phase }) }), phase);
+  assert.ok(!pitPanelShown({ pit: pitT({ phase: 'track' }) }));
+  assert.ok(!pitPanelShown({ pit: pitT({ phase: 'approach' }) }));
+  assert.ok(!pitPanelShown({ pit: pitT({ phase: 'lane' }), race: { phase: 'finished' } as never }));
+});
+check('before the stop: a typical tyre change, or the repairs when longer; at work: the crew\'s count', () => {
+  assert.deepEqual(stopEstimate(pitT({ phase: 'lane' })), { seconds: TYPICAL_TYRE_CHANGE_S, exact: false });
+  assert.deepEqual(stopEstimate(pitT({ phase: 'lane', repairS: 6.4 })), { seconds: 6.4, exact: false });
+  assert.deepEqual(stopEstimate(pitT({ phase: 'lane', repairS: 6.4, strategy: { nextCompound: 'soft', repairDamage: false, boxRequested: true } })), {
+    seconds: TYPICAL_TYRE_CHANGE_S,
+    exact: false,
+  });
+  assert.deepEqual(stopEstimate(pitT({ phase: 'servicing', serviceTotalS: 3.1 })), { seconds: 3.1, exact: true });
+});
+check('the speed bar puts the limit at its mark and keeps room to show going over', () => {
+  assert.equal(limitBarFraction(80, 80), LIMIT_AT);
+  assert.equal(limitBarFraction(40, 80), LIMIT_AT / 2);
+  assert.equal(limitBarFraction(200, 80), 1);
+  assert.equal(limitBarFraction(50, 0), 0);
+});
+
+// ---- Settings
+
+console.log('Settings');
+check('a save without the layout\'s settings gets every part on, the pressures and braking cue off (#340)', () => {
+  const s = parseGtLikeSettings(undefined);
+  assert.deepEqual(s, DEFAULT_GT_LIKE_SETTINGS);
+  assert.equal(s.brakeCue, false);
+  assert.equal(s.tyrePressure, false);
+  const on = Object.entries(s).filter(([k, v]) => typeof v === 'boolean' && k !== 'brakeCue' && k !== 'tyrePressure');
+  assert.ok(on.every(([, v]) => v === true));
+});
+check('a partial or broken save keeps what it can', () => {
+  const s = parseGtLikeSettings({ map: false, revCounter: 'analog', damage: 'nope', brakeCue: 'yes' });
+  assert.equal(s.map, false);
+  assert.equal(s.revCounter, 'analog');
+  assert.equal(s.damage, 'auto');
+  assert.equal(s.brakeCue, false);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
