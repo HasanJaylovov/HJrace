@@ -16,7 +16,7 @@
       "Wheels are now recognised by their USB id across brands (MOZA, Logitech, Thrustmaster, Fanatec, Simagic and more), so the game steers with the base, never with pedals or a button box. MOZA, Logitech, Thrustmaster and Fanatec bases get their paddles and D-pad bound on first setup, and MOZA, Logitech and Thrustmaster pedals bind the first time you press them in Chrome and Edge. Force feedback over 100 % now eases into full force instead of clipping, the force curve slider reads the right way round, Thrustmaster bases on browser force feedback get their full force, and the steering goes light just before the front tyres let go. DualSense HD haptics now also work over Bluetooth in Chrome and Edge, with kerb strikes on the side that hits them and shifts in the triggers. With a wheel on the force feedback bridge, your car's physics and its force now run in a background thread, so a busy page no longer holds them up (with sandesh-saidapur, #261).",
       "Export clip on the replay bar saves the replay as a video from the camera you're watching (1080p at 60 fps on a computer, 720p at 30 fps on phones and tablets), with the cars' sound where the browser can add it. The pause menu opens on a new Quick settings tab with your view, HUD, cameras, controls and music, sessions start at midday instead of golden hour, and Display > Camera has an At speed card for speed field of view, vignette, blur and shake. On the manual clutch, paddle-shift cars now have anti-stall while the older foot-clutch cars still stall in gear, and picking heavy rain no longer leaves you on slicks. On a phone the lap time tucks under the timing pod and a long press no longer opens the browser's menu (#334, #333, #324), and laps sent while the board's server had an error are kept and sent again."
     ],
-    "commits": 528,
+    "commits": 1134,
     "lastSha": "7844bbab0bbeddca374fde940e94db714cb391dc"
   },
   {
@@ -36,7 +36,7 @@
       "From Monday 7 December (week 50) the Weekly Challenge runs everyone on the car's own setup and aero package at the same time of day, so its board compares drivers, not setups. Every run starts on the car's own electronics, and you can still change brake bias, traction control and ABS from the car. In every time trial the tyre, assists, realism and weather are now locked instead of quietly keeping your lap off the board, the lap panel says what became of each upload (with Retry), and a Flying lap button shows your restart key.",
       "Added Simplified Chinese, in mainland terms, under Settings > Display > Interface > Language (#318). Entering VR on a PC headset no longer freezes the browser: the headset's shaders compile behind a getting-ready panel, and the game says when the headset didn't start (#321). Settings > Profile and data > Privacy now has Share anonymous usage stats, to leave your drives out of the game's counts, librecorsa.org has a Terms page, and deleting your account now also deletes your safety rating and Supporter link."
     ],
-    "commits": 246,
+    "commits": 283,
     "lastSha": "997d887332c3d8b4a02c04ef8b6e102d1c2d09a1"
   },
   {
@@ -56,7 +56,7 @@
       "Desktops with an older Intel GPU now start on Medium graphics with automatic quality on, once, unless you'd picked your own (#278). On phones and tablets a ported car's textures now fit a memory budget and the AI races on your car's own body, so F1 2007 races fit in an iPhone's memory (#283).",
       "Force feedback on the Thrustmaster T150 and TMX in the browser now really pulls: after the 27 November fix the wheel still connected but did nothing (#144). A wheel the game sets up by itself now switches your input to Wheel and asks for its pedals, so a G920's pedals no longer sit dead with no hint why (#276), pedals whose axis moves only a little, like the Venym Atrax, now calibrate (#290), and on Linux the wheel setup shows the two terminal lines that let the browser open your wheel (#280)."
     ],
-    "commits": 456,
+    "commits": 110,
     "lastSha": "a8142ebb4a2717d9a8c2ce0ee4d73be7e8adf0a6"
   },
   {
@@ -70,7 +70,7 @@
       "Fixed tilt steering on iPads in landscape, where tilting the iPad forward steered instead of turning it like a wheel (#241).",
       "Fixed white cloud fringes along the roll cage, mirrors and light poles while driving on Medium and High graphics (#245), and stopped a single bad lighting value from flashing the cars and cockpit black every few seconds on some Linux GPUs (#244)."
     ],
-    "commits": 262,
+    "commits": 64,
     "lastSha": "d44cf38c9e4268dd663282b18f51ab2be161d264"
   },
   {
@@ -90,7 +90,7 @@
       "Replaced the Electron desktop app with a native Go launcher (signed self-updates, offline mirroring and link-code sign-in; Android now releases separately), remade /download as one plain platform-first list (marking the desktop app Coming soon until its first release), expanded docs.librecorsa.org with VR headsets, Career mode, Time Trials, /stats, Triple screens, Desktop and Android apps and Controls screenshots (by hskl18, #205), linked Docs, Press, Privacy and GitHub across the title screen and home page, and added Windows ARM Adreno GPU detection and frame-loop optimisations (by adamikoo, #192).",
       "Added painted 2048 × 2048 image-atlas liveries and paint templates for the LC26 Prototype, LC25 Prototype, Mercedes-AMG GT3 Evo, BMW M4 GT3 Evo and LC-LMDH (plus UV paint templates for eight classic cars), along with early desktop-app modding support for custom circuits, cars, sound banks, physics patches and liveries (kept off online leaderboards)."
     ],
-    "commits": 949,
+    "commits": 916,
     "lastSha": "9b24913736d94c9288f3b5a2a717557d4522b5de"
   },
   {
@@ -110,7 +110,7 @@
       "Added two HUD layouts, GT-Like and F1-Like, and redrew the Grand Prix layout's halo as one glass band. You can now move and resize the HUD's panels over the live game under Settings > Display > HUD > Edit layout, kept separately for each layout, and after a standing start the HUD shows your reaction time to the lights going out. Both are by adamikoo.",
       "The kerb roar now rises in pitch and volume with your speed, the sun's glare on dry asphalt is softer, and RISE Motordrome's road no longer shows stripes when you drive into a low sun."
     ],
-    "commits": 269,
+    "commits": 265,
     "lastSha": "85bd16db4170797a4b65b614b05af7fc56a71e0a"
   },
   {
@@ -130,7 +130,7 @@
       "Big frame-rate pass for busy races and mobile devices: added Sharp Low graphics, an optional sharpening pass when rendering below native resolution and a Lowest resolution setting that stops Automatic quality from dropping the image below the level you pick, plus lightweight AI-lite opponent physics, merged car meshes, single-draw opponent shadows, batched distant foliage, faster suspension lookups and decoupled HUD telemetry.",
       "Brought back the curved menus with rounder panels and pill buttons, and polished the whole game: rows line up in the title menu, pause tabs fit, long circuit names wrap, the HUD holds the clock at zero on the out lap, shows one gap per car, labels the timing tower's columns and names corners in full, the first-run setup shows the essential keys first, the home page uses the game's own Original, Sim grade and Own physics badges, and the 2026 car's mirrors reflect. Also added crossfading per-venue scenic stills to the home page's Drive tile, anchored layout and livery pickers that show counts up front and live-update car thumbnails, class, physics and modder filters on the Cars tab and the Grand Prix HUD layout by adamikoo, listed Qiddiya Speed Park for everyone, and fixed the grey square on the MTRacing 496R's wheel screen, road-edge seams, crossover shadows, the left tyres' temperature bands showing mirrored and the Buy Me a Coffee button clipping inside the Source panel."
     ],
-    "commits": 232,
+    "commits": 267,
     "lastSha": "fc262de6fc4965391873a38ffae0e70e9a047845"
   },
   {
@@ -150,7 +150,7 @@
       "Small design fixes across the site, menus and HUD: boards that hold up with long names, bigger touch targets on phones, an instant controller cursor, frosted glass that really blurs, lighter HUD animations, and key names that follow your keyboard layout.",
       "There's music now: menus, races and results each get their own tracks from 28 public-domain recordings, crossfading as you go, ducked in the pause menu, and K skips a track. Leave the title screen for 30 s and the camera takes off on an aerial tour of the circuit."
     ],
-    "commits": 140,
+    "commits": 87,
     "lastSha": "d95304f32aef6c3e4a32519d099811cd52f5715c"
   },
   {
@@ -170,7 +170,7 @@
       "Manual race starts (Settings > Driving and the race rules): hold the clutch and the revs through the lights and let go at lights out, with a clutch you can bind to a pad button, a wheel pedal or a key, and neutral on gear up plus gear down. Moving early is +5 s, or +10 s past 2.5 m or past a car. New players get the GT style pad layout; the old one stays as Bumper shift.",
       "Qualifying before AI races (5, 10 or 15 minutes, in the race setup) sets the grid from your best lap against the AI's times, the HUD mirror on Auto now only shows with other cars on track, and race control's messages take less space."
     ],
-    "commits": 118,
+    "commits": 132,
     "lastSha": "0e7061cf04cf2d98cdee99b1d766ec6e7d3c6134"
   },
   {
@@ -186,7 +186,7 @@
       "Fixed the force feedback bridge holding on to the wheel while WebHID force feedback was on, which stopped FFB on some wheels.",
       "Lap times now says when the online board can't be reached instead of loading forever, and keeps showing the board through a failed refresh, and a rename now waits for every lap still uploading."
     ],
-    "commits": 100,
+    "commits": 56,
     "lastSha": "0fb71b98b46c32c9c9a329ec9d19489873a3aeb7"
   },
   {
@@ -205,7 +205,7 @@
       "Smoothed the bump outside Remus at the Red Bull Ring, sped up circuit loading with decoding off the main thread, and fixed the loading bar on compressed circuits.",
       "Released LibreCorsa apps for Android, Windows, macOS and Linux, moved the code to the AGPL-3.0 licence, and published the circuit converters with a porting guide."
     ],
-    "commits": 165,
+    "commits": 151,
     "lastSha": "e0f1d44e51d42673c23aaadb196f9d8d302f232c"
   },
   {

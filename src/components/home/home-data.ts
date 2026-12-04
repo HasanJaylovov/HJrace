@@ -116,7 +116,7 @@ export interface WhatsNewDay {
   title: string;
   /** Player-facing patch-note bullets summarizing that day's work */
   items: string[];
-  /** Non-merge commits since the previous entry, this day included (excluding whats-new.json itself); one day each up to 14 Nov 2026 */
+  /** Non-merge commits after the previous entry's lastSha up to this one's (excluding whats-new.json itself); one day each up to 14 Nov 2026 */
   commits: number;
   /** Full 40-character SHA of the newest commit included in this day's summary */
   lastSha: string;
@@ -161,19 +161,16 @@ export const day = (iso: string): string => {
 };
 
 /**
- * Where a What's new day's commit count links: the one commit, or GitHub's list of the commits since the previous
- * (older) entry, this day included, so the list matches the count
+ * Where a What's new day's commit count links: the one commit, or GitHub's comparison from the previous (older)
+ * entry's last commit to this one's, the same commits as the count. Days up to 14 Nov 2026 counted one day each, so
+ * the oldest entry links its own day's list.
  */
 export const whatsNewCommitsUrl = (repoUrl: string, days: readonly WhatsNewDay[], index: number): string => {
   const entry = days[index];
   if (entry.commits === 1) return `${repoUrl}/commit/${entry.lastSha.slice(0, 7)}`;
-  const older = days[index + 1]?.date;
-  let since = entry.date;
-  if (older) {
-    const [y, m, d] = older.split("-").map(Number);
-    since = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-  }
-  return `${repoUrl}/commits/main/?since=${since}&until=${entry.date}`;
+  const older = days[index + 1];
+  if (older && entry.date > "2026-11-14") return `${repoUrl}/compare/${older.lastSha.slice(0, 12)}...${entry.lastSha.slice(0, 12)}`;
+  return `${repoUrl}/commits/main/?since=${entry.date}&until=${entry.date}`;
 };
 
 /** What is in the game, in the press page's words: each a label and a line (home.hub.facts in the messages) */

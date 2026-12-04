@@ -56,7 +56,7 @@ for (const entry of entries) {
   const itemsOk =
     Array.isArray(entry?.items) &&
     entry.items.length >= 1 &&
-    entry.items.length <= 12 &&
+    entry.items.length <= 24 && // a release's notes, one entry per release since 4 Dec 2026
     entry.items.every((it) => typeof it === "string" && it.length > 0 && it.trim() === it && it.endsWith(".") && !EMOJI_RE.test(it));
   const commitsOk = Number.isInteger(entry?.commits) && entry.commits >= 1;
   const shaOk = typeof entry?.lastSha === "string" && /^[0-9a-f]{40}$/.test(entry.lastSha);
@@ -99,8 +99,7 @@ if (hasFullHistory) {
       if (cur) cur.commits++;
       else gitDays.set(d, { commits: 1, lastSha: sha });
     }
-    // From 15 Nov a day's notes cover every commit since the previous (older) entry, not only that day's
-    const sinceDays = [...gitDays.entries()];
+    // From 15 Nov an entry covers the commits after the previous (older) entry's lastSha up to its own: one release
     for (const [i, entry] of entries.entries()) {
       const g = gitDays.get(entry.date);
       if (entry.date <= "2026-11-14") {
@@ -110,12 +109,18 @@ if (hasFullHistory) {
           g ? `${g.commits} commits, ${g.lastSha.slice(0, 7)}` : "missing"
         );
       } else {
-        const older = entries[i + 1]?.date ?? "";
-        const since = sinceDays.reduce((n, [d, day]) => (d > older && d <= entry.date ? n + day.commits : n), 0);
+        const older = entries[i + 1];
+        const range = older ? `${older.lastSha}..${entry.lastSha}` : entry.lastSha;
+        const inLine = !older || spawnSync("git", ["merge-base", "--is-ancestor", older.lastSha, entry.lastSha], { cwd: ROOT }).status === 0;
+        const count = spawnSync("git", ["rev-list", "--count", "--no-merges", range, "--", ".", ":(exclude)src/lib/home/whats-new.json"], {
+          cwd: ROOT,
+          encoding: "utf8",
+        });
+        const since = Number(count.stdout.trim());
         check(
-          `${entry.date}: commit count fits the commits since ${older || "the start"}`,
-          !!g && entry.commits <= since,
-          g ? `${entry.commits}/${since} commits` : "missing"
+          `${entry.date}: commit count fits the commits since ${older?.date ?? "the start"}`,
+          inLine && count.status === 0 && entry.commits <= since,
+          inLine ? `${entry.commits}/${since} commits` : `${older?.lastSha.slice(0, 7)} is not behind ${entry.lastSha.slice(0, 7)}`
         );
       }
     }
@@ -139,15 +144,17 @@ check("fingerprint is stable for the same notes", print === whatsNewFingerprint(
 check("fingerprint changes when a day is updated", print !== whatsNewFingerprint([{ ...sample[0], lastSha: "b".repeat(40) }]));
 check("fingerprint changes when a day is added", print !== whatsNewFingerprint([{ ...sample[0], date: "2026-11-27" }, ...sample]));
 
-// A day's commit link lists the same commits as its count: everything since the previous entry, this day included
+// A day's commit link lists the same commits as its count: from the previous entry's last commit to its own
 const linkDays: WhatsNewDay[] = [
-  { date: "2026-12-04", title: "T", items: ["a"], commits: 516, lastSha: "c".repeat(40) },
+  { date: "2026-12-04", title: "T", items: ["a"], commits: 1487, lastSha: "c".repeat(40) },
   { date: "2026-11-30", title: "T", items: ["a"], commits: 1, lastSha: "d".repeat(40) },
   { date: "2026-11-28", title: "T", items: ["a"], commits: 9, lastSha: "e".repeat(40) },
+  { date: "2026-11-10", title: "T", items: ["a"], commits: 3, lastSha: "f".repeat(40) },
 ];
-check("commit link runs from the day after the previous entry", whatsNewCommitsUrl("R", linkDays, 0) === "R/commits/main/?since=2026-12-01&until=2026-12-04");
+check("commit link compares the previous entry's last commit with its own", whatsNewCommitsUrl("R", linkDays, 0) === `R/compare/${"d".repeat(12)}...${"c".repeat(12)}`);
 check("commit link for a single commit opens that commit", whatsNewCommitsUrl("R", linkDays, 1) === "R/commit/ddddddd");
-check("commit link for the oldest entry is its own day", whatsNewCommitsUrl("R", linkDays, 2) === "R/commits/main/?since=2026-11-28&until=2026-11-28");
+check("commit link after a one-day entry still compares", whatsNewCommitsUrl("R", linkDays, 2) === `R/compare/${"f".repeat(12)}...${"e".repeat(12)}`);
+check("commit link for the oldest entry is its own day", whatsNewCommitsUrl("R", linkDays, 3) === "R/commits/main/?since=2026-11-10&until=2026-11-10");
 
 // The title menu's What's new panel: in both rails' link groups, the notes loaded after mount (not in /play's bundle)
 const menu = readFileSync(TITLE_MENU_PATH, "utf8");
