@@ -116,7 +116,7 @@ export interface WhatsNewDay {
   title: string;
   /** Player-facing patch-note bullets summarizing that day's work */
   items: string[];
-  /** Number of non-merge commits on that day (excluding whats-new.json itself) */
+  /** Non-merge commits since the previous entry, this day included (excluding whats-new.json itself); one day each up to 14 Nov 2026 */
   commits: number;
   /** Full 40-character SHA of the newest commit included in this day's summary */
   lastSha: string;
@@ -158,6 +158,22 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export const day = (iso: string): string => {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]} ${y}`;
+};
+
+/**
+ * Where a What's new day's commit count links: the one commit, or GitHub's list of the commits since the previous
+ * (older) entry, this day included, so the list matches the count
+ */
+export const whatsNewCommitsUrl = (repoUrl: string, days: readonly WhatsNewDay[], index: number): string => {
+  const entry = days[index];
+  if (entry.commits === 1) return `${repoUrl}/commit/${entry.lastSha.slice(0, 7)}`;
+  const older = days[index + 1]?.date;
+  let since = entry.date;
+  if (older) {
+    const [y, m, d] = older.split("-").map(Number);
+    since = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  }
+  return `${repoUrl}/commits/main/?since=${since}&until=${entry.date}`;
 };
 
 /** What is in the game, in the press page's words: each a label and a line (home.hub.facts in the messages) */

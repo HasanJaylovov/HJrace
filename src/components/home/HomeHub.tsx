@@ -23,7 +23,7 @@ import { useStoreBuild } from "@/lib/use-store-build";
 import { APPLE_APP } from "@/lib/store-mode";
 import { FeaturedBadges } from "./FeaturedBadges";
 import { SupportButton } from "@/components/SupportButton";
-import { day, GAME_FACTS, type HomeCar, type HomeData, type HomeLayout, type HomeQualityTexts, type HomeVenue } from "./home-data";
+import { day, GAME_FACTS, whatsNewCommitsUrl, type HomeCar, type HomeData, type HomeLayout, type HomeQualityTexts, type HomeVenue } from "./home-data";
 import { useLocalizedHome } from "./home-labels";
 import { CarQualityTag, carQualityText, CarThumb, CircuitQualityTag, OutlineThumb } from "./home-ui";
 import { groupCoverage } from "@/lib/home/coverage";
@@ -627,11 +627,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                             {day(entry.date)}
                           </span>
                           <a
-                            href={
-                              entry.commits === 1
-                                ? `${data.repoUrl}/commit/${entry.lastSha.slice(0, 7)}`
-                                : `${data.repoUrl}/commits/main/?since=${entry.date}&until=${entry.date}`
-                            }
+                            href={whatsNewCommitsUrl(data.repoUrl, data.whatsNew, index)}
                             target="_blank"
                             rel="noopener"
                             onPointerEnter={focusOnHover}

@@ -6,7 +6,7 @@
  */
 import React, { useRef } from "react";
 import { useTranslations } from "use-intl/react";
-import { day, type WhatsNewDay } from "@/components/home/home-data";
+import { day, whatsNewCommitsUrl, type WhatsNewDay } from "@/components/home/home-data";
 import { EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/icons/Icon";
 import { REPO_URL } from "@/lib/site";
@@ -74,11 +74,7 @@ export const WhatsNewPanel: React.FC<{ days: readonly WhatsNewDay[] | null }> = 
                   {day(entry.date)}
                 </span>
                 <a
-                  href={
-                    entry.commits === 1
-                      ? `${REPO_URL}/commit/${entry.lastSha.slice(0, 7)}`
-                      : `${REPO_URL}/commits/main/?since=${entry.date}&until=${entry.date}`
-                  }
+                  href={whatsNewCommitsUrl(REPO_URL, days, index)}
                   target="_blank"
                   rel="noopener"
                   onPointerEnter={focusOnHover}

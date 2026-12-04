@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { WhatsNewDay } from "../../src/components/home/home-data";
+import { whatsNewCommitsUrl, type WhatsNewDay } from "../../src/components/home/home-data";
 import { WHATS_NEW_SEEN_KEY, whatsNewFingerprint } from "../../src/lib/whats-new-seen";
 
 const ROOT = process.cwd();
@@ -99,7 +99,9 @@ if (hasFullHistory) {
       if (cur) cur.commits++;
       else gitDays.set(d, { commits: 1, lastSha: sha });
     }
-    for (const entry of entries) {
+    // From 15 Nov a day's notes cover every commit since the previous (older) entry, not only that day's
+    const sinceDays = [...gitDays.entries()];
+    for (const [i, entry] of entries.entries()) {
       const g = gitDays.get(entry.date);
       if (entry.date <= "2026-11-14") {
         check(
@@ -108,10 +110,12 @@ if (hasFullHistory) {
           g ? `${g.commits} commits, ${g.lastSha.slice(0, 7)}` : "missing"
         );
       } else {
+        const older = entries[i + 1]?.date ?? "";
+        const since = sinceDays.reduce((n, [d, day]) => (d > older && d <= entry.date ? n + day.commits : n), 0);
         check(
-          `${entry.date}: commit count fits day's git log`,
-          !!g && entry.commits <= g.commits,
-          g ? `${entry.commits}/${g.commits} commits` : "missing"
+          `${entry.date}: commit count fits the commits since ${older || "the start"}`,
+          !!g && entry.commits <= since,
+          g ? `${entry.commits}/${since} commits` : "missing"
         );
       }
     }
@@ -134,6 +138,16 @@ check("fingerprint is empty for no notes", whatsNewFingerprint([]) === "");
 check("fingerprint is stable for the same notes", print === whatsNewFingerprint(structuredClone(sample)) && /^[0-9a-f]{8}$/.test(print));
 check("fingerprint changes when a day is updated", print !== whatsNewFingerprint([{ ...sample[0], lastSha: "b".repeat(40) }]));
 check("fingerprint changes when a day is added", print !== whatsNewFingerprint([{ ...sample[0], date: "2026-11-27" }, ...sample]));
+
+// A day's commit link lists the same commits as its count: everything since the previous entry, this day included
+const linkDays: WhatsNewDay[] = [
+  { date: "2026-12-04", title: "T", items: ["a"], commits: 516, lastSha: "c".repeat(40) },
+  { date: "2026-11-30", title: "T", items: ["a"], commits: 1, lastSha: "d".repeat(40) },
+  { date: "2026-11-28", title: "T", items: ["a"], commits: 9, lastSha: "e".repeat(40) },
+];
+check("commit link runs from the day after the previous entry", whatsNewCommitsUrl("R", linkDays, 0) === "R/commits/main/?since=2026-12-01&until=2026-12-04");
+check("commit link for a single commit opens that commit", whatsNewCommitsUrl("R", linkDays, 1) === "R/commit/ddddddd");
+check("commit link for the oldest entry is its own day", whatsNewCommitsUrl("R", linkDays, 2) === "R/commits/main/?since=2026-11-28&until=2026-11-28");
 
 // The title menu's What's new panel: in both rails' link groups, the notes loaded after mount (not in /play's bundle)
 const menu = readFileSync(TITLE_MENU_PATH, "utf8");
