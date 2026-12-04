@@ -124,7 +124,8 @@ export class StewardClient {
       case 'nfa':
         return { kind: 'nfa', text: tx('game.raceControl.racingIncident'), detail: tx('game.raceControl.noFurtherAction') };
       case 'warning': {
-        if (call.reason === 'contact') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.contactWith', { car: other }) };
+        // Shown to both cars: each is told the other one's code
+        if (call.reason === 'contact') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.contactWith', { car: me ? other : car }) };
         if (!me) return null;
         if (call.reason === 'blue_flag') return { kind: 'warning', text: tx('game.raceControl.blueFlagWarning'), detail: tx('game.raceControl.letThrough', { car: other }) };
         if (call.reason === 'weaving') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.reasonWeaving') };
