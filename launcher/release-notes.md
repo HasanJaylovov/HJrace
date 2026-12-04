@@ -10,6 +10,9 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 - On Windows, LibreCorsa puts itself in the Start menu, so Windows search finds it and Playnite's scan for installed programs lists it with its icon.
 - `--fullscreen` opens the game full screen, for Playnite's full-screen mode or Steam Big Picture. In Steam, add it under the game's Properties > Launch options.
 - The game keeps running at full speed when another window covers it, such as your wheel's software: the picture and force feedback no longer stop, and the simulation keeps its share of the CPU. On laptops with two GPUs, Windows and macOS draw it all on the faster one.
+- The app runs the force feedback bridge itself: on Windows a wheel gets force feedback with no Node.js and no terminal. Playing on librecorsa.org in your usual browser, you get force feedback from the app running beside it too.
+- Your settings, setups, liveries, careers, race history and driver key come over from the website: press **Save all** under Settings > Profile and data > Data on librecorsa.org, then load the file in the app's first setup (or with **Load** on the same tab). Signing in to your account with a code brings them too.
+- In the app, the game's page and its simulation share memory, so the physics and force feedback keep time better when the page is busy.
 - `--uncapped-fps` draws frames as fast as your GPU can instead of once per screen refresh. It's off by default, because it can tear and makes the GPU run hot.
 - The new Ultra graphics preset runs on WebGPU. Windows and macOS have it in Chrome already. On Linux, start the app with `--webgpu` to switch it on. It's off by default there, because Chrome leaves WebGPU off on Linux for some GPUs and drivers that misbehave with it.
 
@@ -22,7 +25,7 @@ LibreCorsa as a desktop app: the game runs from this computer, with no network n
 `launcher-latest.json` and its `.sig` are for the app itself: it checks for a newer release, and installs one only when its signature matches the key built into the app.
 
 ## Installing
-- **macOS:** open the `.dmg` and drag LibreCorsa to Applications. The app isn't notarised yet (no Apple Developer ID), so the first time macOS says it can't check it: open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to LibreCorsa (on macOS 14 and older, right-click the app and choose **Open**). Or run `xattr -dr com.apple.quarantine /Applications/LibreCorsa.app`. macOS then asks once to let LibreCorsa use Documents, where your mods go.
+- **macOS:** open the `.dmg` and drag LibreCorsa to Applications. The app is signed with a Developer ID and notarised by Apple, so macOS opens it without a warning. It then asks once to let LibreCorsa use Documents, where your mods go.
 - **Windows:** unzip the folder anywhere you can write to (not Program Files), and run `LibreCorsa.exe`; it adds LibreCorsa to your Start menu. If SmartScreen stops it, click **More info**, then **Run anyway**.
 - **Linux:** unpack the folder anywhere and run `librecorsa`; it adds LibreCorsa to your app menu.
 
