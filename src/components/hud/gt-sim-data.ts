@@ -31,6 +31,15 @@ export interface RelativeRow {
   color: string;
 }
 
+/**
+ * The name a list row prints beside the car's code: the driver's name, or nothing where there is none or it only
+ * repeats the code (an AI field's drivers go by their codes), so a row never reads "NYA NYA"
+ */
+export function rowName(code: string, name: string | undefined): string {
+  const n = name?.trim() ?? "";
+  return n && n.toUpperCase() !== code.trim().toUpperCase() ? n : "";
+}
+
 const emptyRow = (): RelativeRow => ({ used: false, code: "", name: undefined, isPlayer: false, position: 0, gapS: 0, lapsAhead: 0, inPit: false, color: "" });
 
 function fillRow(row: RelativeRow, e: RaceStandingEntry, position: number, gapS: number, lapsAhead: number, inPit: boolean): void {

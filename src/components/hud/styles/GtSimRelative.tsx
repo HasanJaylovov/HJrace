@@ -6,7 +6,7 @@ import type { GtSimList } from "@/lib/settings/gt-sim-hud";
 import { CLASS_COLORS, type CarClassCode } from "@/components/ui/badges/class-colors";
 import { formatLapTime } from "../hud-format";
 import { formatClock } from "../third-party-data";
-import { GapTrends, RelativeBoard, fillStandingsRows, gapTone, type RelativeRow } from "../gt-sim-data";
+import { GapTrends, RelativeBoard, fillStandingsRows, gapTone, rowName, type RelativeRow } from "../gt-sim-data";
 import { useDisplayLap, useSessionClock } from "./third-party-parts";
 import { DEEP, LBL, LBL_TYPE, PLATE, TAG, VAL, classColor, type GtSimWords } from "./GtSimParts";
 
@@ -125,7 +125,8 @@ export const RelativeList: React.FC<{
             isPlayer={r.isPlayer}
             position={r.position}
             code={r.code}
-            label={r.isPlayer ? (r.name === undefined ? r.code : r.name) : r.name?.trim() || r.code}
+            // The code once: a name only where it is not the code again (relative and standings alike)
+            label={rowName(r.code, r.name)}
             color={r.color}
             gap={gapText(r.gapS, relative)}
             tone={tone}

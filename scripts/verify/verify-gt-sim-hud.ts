@@ -26,6 +26,7 @@ import {
   gtSimRadarLift,
   gtSimTopClearance,
   predictedLap,
+  rowName,
   pressureBand,
   raceLapsToGo,
   tyreBand,
@@ -253,6 +254,26 @@ const race = (over: Partial<RaceStatus> = {}) =>
   check('queue: nothing to say, nothing shown', v.current === null && v.waiting === 0);
   q.clear();
   check('queue: a new run forgets the messages seen', q.update(40_000, [msg('a', 60)]).current?.key === 'a');
+}
+
+// ---- A row's name beside its code: printed once
+
+{
+  check('names: a driver with a name shows it beside the code', rowName('MUS', 'L. Musoni') === 'L. Musoni' && rowName('YOU', ' Alp ') === 'Alp');
+  check('names: a name that is the code again is not printed twice', rowName('NYA', 'NYA') === '' && rowName('VIP', ' vip ') === '');
+  check('names: no name, or a blank one, leaves the code alone', rowName('GIS', undefined) === '' && rowName('GIS', '  ') === '');
+  // Both lists draw their rows through it: an AI field of codes reads once per row in the relative and the standings
+  const field = [
+    entry('NYA', 3000, 3000, { name: 'NYA' }),
+    entry('VIP', 2000, 2000, { isPlayer: true, name: 'VIP', gapToLeaderS: 20 }),
+    entry('RUB', 1000, 1000, { name: 'T. Rubin', gapToLeaderS: 40 }),
+  ];
+  const rows = new RelativeBoard(3).rows;
+  fillStandingsRows(rows, tel(field).race, 'interval', false);
+  const printed = rows.filter((r) => r.used).map((r) => [r.code, rowName(r.code, r.name)].filter(Boolean).join(' '));
+  check('names: the standings of a code-named field print each code once', printed.join() === 'NYA,VIP,RUB T. Rubin', printed.join());
+  const list = readFileSync(join(__dirname, '../../src/components/hud/styles/GtSimRelative.tsx'), 'utf8');
+  check('names: the list row (relative and standings) prints its name through it', list.includes('label={rowName(r.code, r.name)}') && !/r\.name\?\.trim\(\) \|\| r\.code/.test(list));
 }
 
 // ---- Race messages switched off: the shared notices take over
