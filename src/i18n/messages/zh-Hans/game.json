@@ -920,7 +920,7 @@
     "kickedByHost": "房主已将你移出房间。"
   },
   "downloads": {
-    "windowsZipNote": "解压缩至任何可写入的位置（请勿放在 Program Files），并执行 LibreCorsa 文件夹内的 LibreCorsa.exe。在通过 SignPath Foundation 申请的程序码签章核准前，SmartScreen 可能会跳出警告：请点选「其他信息」，再按「仍要执行」。",
+    "windowsZipNote": "解压缩至任何可写入的位置（请勿放在 Program Files），并执行 LibreCorsa 文件夹内的 LibreCorsa.exe。在通过 SignPath Foundation 申请的代码签名核准前，SmartScreen 可能会跳出警告：请点选「其他信息」，再按「仍要执行」。",
     "windowsZipLabel": "下载 .zip",
     "windowsZipDetail": "Windows x64",
     "macosDmgNote": "打开 .dmg 并将 LibreCorsa 拖到“应用程序”。它已通过 Apple 公证，macOS 会像打开其他应用一样直接打开它。",
