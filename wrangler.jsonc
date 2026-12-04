@@ -67,7 +67,7 @@
     // BLUE_FLAGS "on": race control warns, then gives 5 s to, a lapped car holding up the car lapping it, in "log" too
     "STEWARD_MODE": "log",
     "SAFETY_GHOSTS": "off",
-    "BLUE_FLAGS": "on",
+    "BLUE_FLAGS": "off",
     "ANALYTICS_ACCOUNT_ID": "e8e4c67fe1996448b0e6ab6238f31867",
     "ANALYTICS_D1_ID": "25f4a169-a3fe-454b-995f-eb0509f4f56f",
     "ANALYTICS_ZONE_ID": "419e313480b2e43867440fdad85d0704"
