@@ -5213,7 +5213,7 @@ export class DriveSession {
     // The GT-Like start camera: round the player's car while the grid waits, handed back before the lights (the
     // controls stay live); the drive's cameras start over after it, as after the show
     const startCamera = new StartCameraPlan();
-    let startShot: StartCameraShot = { active: false, progress: 0, elapsedS: 0, kind: null };
+    let startShot: StartCameraShot = { active: false, progress: 0, elapsedS: 0 };
     let startShotWas = false;
     const showWheelAt = new THREE.Vector3();
     /**
@@ -8019,8 +8019,8 @@ export class DriveSession {
           musicExpected: music.canPlay("show"),
         });
       }
-      // The GT-Like start camera (show/start-camera.ts): offline only (an online grid's clock can jump with the
-      // connection), never in a headset, and never at a start the career's show plays at or is due to
+      // The GT-Like start camera (show/start-camera.ts): standing starts offline only (an online grid's clock can jump
+      // with the connection), never in a headset, and never at a start the career's show plays at or is due to
       {
         const raceStatus = physics.telemetry.race;
         const notice = physics.telemetry.startNotice;
@@ -8038,7 +8038,6 @@ export class DriveSession {
           phase: raceStatus?.phase,
           lightsOn: raceStatus?.lightsOn ?? 0,
           toLightsS: notice?.grid ? notice.leftS : null,
-          rollingStage: raceStatus?.rollingFormation?.stage ?? null,
           dtS: pauseHold ? 0 : dtSeconds,
         });
       }

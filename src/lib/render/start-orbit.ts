@@ -1,8 +1,8 @@
 /**
  * The GT-Like start camera's shot (show/start-camera.ts times it): while the grid waits, the camera moves round the
  * player's car from ahead of its nose, over its side and round to behind it, rising as it passes the side so it clears
- * the cars on the next grid slots, and looking at the car all the way. The orbit is relative to the car, so on a rolling
- * start it rides along. With reduced motion it holds one three-quarter view. A visual only.
+ * the cars on the next grid slots, and looking at the car all the way. With reduced motion it holds one three-quarter
+ * view. A visual only.
  */
 import * as THREE from "three";
 import type { StartCameraShot } from "@/lib/show/start-camera";

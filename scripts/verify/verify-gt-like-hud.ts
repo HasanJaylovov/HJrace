@@ -2,7 +2,7 @@
  * The GT-Like layout's logic (src/components/hud/gt-like/, src/lib/show/start-camera.ts), without a browser: the
  * running order's gap bars and lap trend, the blind-spot arcs' three steps, the overtake card's passes (none for a pit
  * stop, a retirement or a lapped backmarker), the analog rev counter's scale and the Auto rule, the start camera
- * always handing back before the lights (standing and rolling starts) and its orbit's path (render/start-orbit.ts),
+ * always handing back before the lights (standing starts only) and its orbit's path (render/start-orbit.ts),
  * the countdown's ticks and beeps, the online connection meter, the pit-lane panel's readings, where the blind-spot
  * arcs fit between the panels, and the layout's saved settings.
  *
@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { startOrbitPose } from '../../src/lib/render/start-orbit';
-import type { RaceStandingEntry, RadarBlip, RollingFormationStage } from '../../src/types/f1';
+import type { RaceStandingEntry, RadarBlip } from '../../src/types/f1';
 import { GAP_STEADY_S, GAP_TREND_SLOTS, GapTrendTracker, gapBarFraction } from '../../src/components/hud/gt-like/gap-trend';
 import { ALONGSIDE_MAX_X, ARC_MARGIN, ARC_MIN_SHARE, arcBand, blindSpotSteps, overlapShare, overlapStep } from '../../src/components/hud/gt-like/blind-spot';
 import { OVERTAKE_CARD_MS, OVERTAKE_QUEUE_MAX, OvertakeDetector, OvertakeQueue, PASS_NEAR_M, type OvertakeEvent } from '../../src/components/hud/gt-like/overtake';
@@ -20,7 +20,6 @@ import { GO_SHOW_MS, LIGHT_TICKS, WAIT_TICKS, countdownCue, countdownView, type 
 import {
   START_CAMERA_END_MARGIN_S,
   START_CAMERA_MAX_S,
-  START_CAMERA_ROLLING_S,
   StartCameraPlan,
   type StartCameraFrame,
 } from '../../src/lib/show/start-camera';
@@ -330,7 +329,6 @@ const camFrame = (over: Partial<StartCameraFrame>): StartCameraFrame => ({
   phase: 'lights',
   lightsOn: 0,
   toLightsS: null,
-  rollingStage: null,
   dtS: 1 / 60,
   ...over,
 });
@@ -402,33 +400,10 @@ check('paused frames (dt 0) hold the shot without ending it', () => {
   for (let i = 0; i < 600; i++) assert.equal(plan.update(camFrame({ toLightsS: 8, dtS: 0 })).active, true);
 });
 
-/** A rolling start's stages over time: formation, then get ready, then the 3-2-1, then green */
-function rollingStage(t: number, formationS: number): RollingFormationStage | null {
-  if (t < formationS) return 'formation';
-  if (t < formationS + 1.2) return 'ready';
-  if (t < formationS + 4.2) return 'countdown';
-  return null;
-}
-for (const formationS of [3, 10, 40]) {
-  check(`rolling start (${formationS} s formation): only in the formation, never into get-ready or the 3-2-1`, () => {
-    const plan = new StartCameraPlan();
-    const dt = 1 / 60;
-    let ran = 0;
-    for (let t = 0; t < formationS + 6; t += dt) {
-      const stage = rollingStage(t, formationS);
-      const shot = plan.update(camFrame({ phase: 'racing', rollingStage: stage, dtS: dt }));
-      if (shot.active) {
-        ran += dt;
-        assert.equal(stage, 'formation', `the camera ran in the ${stage} stage`);
-      }
-    }
-    assert.ok(ran > 0 && ran <= START_CAMERA_ROLLING_S + 0.05, `ran ${ran.toFixed(2)} s`);
-  });
-}
-check('a rolling start joined at get-ready: no camera', () => {
+check('a rolling start (racing from the off, the player driving the formation): never runs', () => {
+  // Offline, a rolling start has no lights phase (sim/ai-opponents.ts): the race is under way from its first frame
   const plan = new StartCameraPlan();
-  assert.equal(plan.update(camFrame({ phase: 'racing', rollingStage: 'ready' })).active, false);
-  assert.equal(plan.update(camFrame({ phase: 'racing', rollingStage: 'formation' })).active, false, 'started on a later formation frame');
+  for (let t = 0; t < 40; t += 1 / 60) assert.equal(plan.update(camFrame({ phase: 'racing', toLightsS: null })).active, false);
 });
 check('the orbit goes from the nose over the right side to behind, above the neighbours at the side, always at the car', () => {
   const pos = new THREE.Vector3();
