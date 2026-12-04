@@ -168,6 +168,12 @@ export type MpGridOrder = 'random' | 'reverse' | 'qualifying';
 /** Qualifying session lengths a private room offers (min); 0 = none. Public rooms never qualify */
 export const MP_QUALIFYING_MINUTES = [0, 3, 5, 10] as const;
 export type MpQualifyingMinutes = (typeof MP_QUALIFYING_MINUTES)[number];
+/**
+ * The racing line in a private room, as its host sets it: each player's own choice, off for everyone, or the braking
+ * zones only (room-racing-line.ts). Open races leave it to each player
+ */
+export type MpRacingLineRule = 'player' | 'off' | 'zones';
+export const MP_RACING_LINE_RULES: readonly MpRacingLineRule[] = ['player', 'off', 'zones'];
 /** The sporting rules (race-rules.ts) as a room picks them; `classic` is the strike ladder every older build judges by */
 export interface MpRaceRules {
   preset: RulePresetId | 'classic';
@@ -181,6 +187,8 @@ export interface MpRaceRules {
    * road, on the host's machine; default false. An open race's race server judges whatever this says
    */
   stewards?: boolean;
+  /** A private room's racing line rule; default (and always in an open race) 'player', each player's own choice */
+  racingLine?: MpRacingLineRule;
 }
 /** A private room (a code friends share) or a public one (a scheduled or quick race anyone may enter) */
 export type RoomKind = 'private' | 'public';
@@ -244,7 +252,7 @@ export const LOBBY_DEFAULTS = {
   startType: 'standing',
   manualStart: false,
   gridOrder: 'qualifying',
-  rules: { preset: 'classic', trackLimits: 'auto', penalties: true, damage: 'off', stewards: false },
+  rules: { preset: 'classic', trackLimits: 'auto', penalties: true, damage: 'off', stewards: false, racingLine: 'player' },
   qualifyingMinutes: 0,
 } as const satisfies Partial<LobbySettings>;
 
@@ -263,6 +271,7 @@ export function withLobbyDefaults<T extends Partial<LobbySettings>>(
       penalties: s.rules?.penalties ?? LOBBY_DEFAULTS.rules.penalties,
       damage: s.rules?.damage ?? LOBBY_DEFAULTS.rules.damage,
       stewards: s.rules?.stewards ?? LOBBY_DEFAULTS.rules.stewards,
+      racingLine: s.rules?.racingLine ?? LOBBY_DEFAULTS.rules.racingLine,
     },
     qualifyingMinutes: s.qualifyingMinutes ?? LOBBY_DEFAULTS.qualifyingMinutes,
   };
@@ -716,7 +725,10 @@ export function sanitizeRaceRules(v: unknown): MpRaceRules | undefined {
   const trackLimits = MP_TRACK_LIMITS.includes(r.trackLimits as TrackLimitsChoice) ? (r.trackLimits as TrackLimitsChoice) : 'auto';
   const penalties = typeof r.penalties === 'boolean' ? r.penalties : true;
   const damage = MP_DAMAGE_LEVELS.includes(r.damage as DamageLevel) ? (r.damage as DamageLevel) : 'off';
-  return { preset, trackLimits, penalties, damage, stewards: r.stewards === true };
+  const out: MpRaceRules = { preset, trackLimits, penalties, damage, stewards: r.stewards === true };
+  // Absent from older hosts, and kept out where it is not valid: each player's own racing line
+  if (MP_RACING_LINE_RULES.includes(r.racingLine as MpRacingLineRule)) out.racingLine = r.racingLine as MpRacingLineRule;
+  return out;
 }
 
 /** Validates lobby settings from the network or client; public rooms always force `qualifyingMinutes = 0` */
@@ -729,6 +741,8 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   const manualStart = typeof st.manualStart === 'boolean' ? st.manualStart : undefined;
   const gridOrder = asGridOrder(st.gridOrder);
   const rules = sanitizeRaceRules(st.rules);
+  // An open race leaves the racing line to each player
+  if (rules && roomKind === 'public') delete rules.racingLine;
   const rawQuali = asQualifyingMinutes(st.qualifyingMinutes);
   const qualifyingMinutes: MpQualifyingMinutes | undefined = roomKind === 'public' ? 0 : rawQuali;
   // AI drivers run on a private room's host only: an open race has none
