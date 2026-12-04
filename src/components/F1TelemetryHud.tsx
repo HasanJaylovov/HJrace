@@ -90,6 +90,7 @@ import { BlocksHud } from "./hud/styles/BlocksHud";
 import { GrandPrixHud } from "./hud/styles/GrandPrixHud";
 import { GtLikeHud } from "./hud/styles/GtLikeHud";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
+import { GT_SIM_STYLE, GtSimHud } from "./hud/styles/GtSimHud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
   HudSkinProvider,
@@ -143,6 +144,8 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   // The game's own layouts after a road-racing game's and a Formula game's race screens
   touring: { component: GtLikeHud, bottomClearance: 228, ownsBottomLeft: true, mfdFolded: true, topClearance: 58, topClearanceInLights: 0, ownDeltaBar: true },
   formula: { component: F1LikeHud, bottomClearance: 160, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownDamage: true },
+  // ACC-Like: the game's own layout after a GT3 sim's race screen
+  "gt-sim": { component: GtSimHud, ...GT_SIM_STYLE },
 };
 /** Every preset gives way to the Phone HUD on a phone-sized screen, and the game's own wherever the touch controls are up (`showsPhoneHud`) */
 const PHONE_STYLE: HudStyleDef = { component: PhoneHud, bottomClearance: 16 };
@@ -600,6 +603,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         <DamageWidget damage={damage} carClass={carClass} />
       </div>
     ) : null;
+  // The force-feedback strength the car drives with (its own, else the wheel's), while a wheel's force feedback is live
+  const wheelSettings = props.displayPanel?.settings.wheel;
+  const ffbGain = props.ffbMeter && wheelSettings ? (wheelSettings.ffbPerCar?.[props.vehicleModel]?.gain ?? wheelSettings.ffbGain) : null;
   const weatherNode = props.weather && !phone && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
   const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
   // The lap board: large screens only (never with the touch pads or the phone layout), outside races, where the race's
@@ -793,6 +799,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           showTrace={hud?.inputTrace === true}
           cameraMode={cameraMode}
           carId={props.carId}
+          hudSettings={hud}
+          ffbGain={ffbGain}
+          limiterKey={props.keyNames?.pitLimiter}
         />
       ) : (
         /* Fallback top-left: timing tower (race) and lap timing */
@@ -858,7 +867,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {hud?.deltaBar && !phone && !style?.ownDeltaBar && !lightsPhase && !rollingPhase ? <DeltaBar deltaS={deltaS} runId={telemetry.runId ?? 0} /> : null}
         {/* The race's last lap, called as the leader starts it (mounted through the lights, which arm it) */}
         {race ? <FinalLapNotice race={race} /> : null}
-        {!lightsPhase ? (
+        {!lightsPhase && !style?.ownRaceControl ? (
           <RaceControlBanner
             status={telemetry.trackLimits}
             offTrack={telemetry.offTrack}
@@ -867,10 +876,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             yellowGiveBack={race?.giveBack}
           />
         ) : null}
-        {!lightsPhase && telemetry.pit ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {!lightsPhase && telemetry.pit && !style?.ownPit ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
-        {!lightsPhase && race ? (
+        {!lightsPhase && race && !style?.ownRaceControl ? (
           <RaceIncidentFeed
             messages={race.raceControl}
             yellow={race.yellow}

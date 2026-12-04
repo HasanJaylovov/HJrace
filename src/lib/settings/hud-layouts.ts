@@ -45,6 +45,8 @@ export const BUILT_IN_HUD_LAYOUTS = [
   // Laid out the way a road-racing game and a Formula game lay out their race screens, drawn in the game's own look
   { id: "touring", get label() { return t("game.hudLayouts.touring"); }, get detail() { return t("game.hudLayouts.touringDetail"); } },
   { id: "formula", get label() { return t("game.hudLayouts.formula"); }, get detail() { return t("game.hudLayouts.formulaDetail"); } },
+  // Laid out the way a GT3 sim lays out its race screen, drawn in the game's own look
+  { id: "gt-sim", get label() { return t("game.hudLayouts.gtSim"); }, get detail() { return t("game.hudLayouts.gtSimDetail"); } },
 ] as const satisfies readonly HudLayoutInfo[];
 
 /** Layouts recreated from other open-source HUD projects, credited to their authors */

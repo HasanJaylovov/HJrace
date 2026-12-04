@@ -7,6 +7,7 @@ import type { CarId } from "@/lib/cars/car-registry";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
 import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
+import type { HudSettings } from "@/lib/settings/player-settings";
 import { Badge, type BadgeSize } from "@/components/ui/Badge";
 import { CHOSEN_PILL, cx, DISABLED, HOVER_PILL, MOTION, PRESSED_PILL } from "@/components/ui/styles";
 import { Trend } from "@/components/ui/icons/Trend";
@@ -148,6 +149,12 @@ export interface HudDesignProps {
   cameraMode?: CameraMode;
   /** The car being driven, for the layouts that name it */
   carId?: CarId;
+  /** The player's HUD settings, for a layout with switches of its own (the ACC-Like layout's) */
+  hudSettings?: HudSettings;
+  /** The force-feedback strength the car drives with (1 = 100 %) while a wheel's force feedback is in use, else null */
+  ffbGain?: number | null;
+  /** The pit limiter's key name, for a layout that calls the pit entry itself (`ownPit`) */
+  limiterKey?: string;
 }
 
 /**
@@ -177,6 +184,10 @@ export interface HudStyleOptions {
   ownDamage?: boolean;
   /** The style shows the cars ahead and behind with their gaps itself: the shared split gaps stay off */
   ownSplits?: boolean;
+  /** The style shows race control's calls itself (flags, penalties, track limits): the shared banner and feed stay off */
+  ownRaceControl?: boolean;
+  /** The style shows the pit stop itself: the shared pit pill stays off */
+  ownPit?: boolean;
 }
 
 /** Rev light range of the car (the same as the classic speed cluster's) */

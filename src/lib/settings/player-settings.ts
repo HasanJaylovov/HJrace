@@ -71,6 +71,7 @@ import { DEFAULT_DEVICE_ASSIST_TUNING, sanitizeAssistTuning, type DeviceAssistTu
 import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settings/hud-layouts";
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
 import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
+import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/settings/gt-sim-hud";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -379,6 +380,8 @@ export interface HudSettings {
   fullPodium: boolean;
   /** In an offline AI race: the broadcast's driver cards (winner, new leader, fastest lap, pit stop, retired) and battle strip */
   raceEventCards: boolean;
+  /** The ACC-Like layout's own switches: each of its elements, and its list (relative or standings) */
+  gtSim: GtSimHudSettings;
 }
 
 export type BoardWidgetMode = "lapEnd" | "open" | "closed";
@@ -633,6 +636,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   preRaceShow: true,
   fullPodium: true,
   raceEventCards: true,
+  gtSim: DEFAULT_GT_SIM_HUD,
 };
 
 export const DEFAULT_CONTENT_LIBRARY: ContentLibrary = {
@@ -1135,6 +1139,7 @@ function parseHud(v: unknown): HudSettings {
     preRaceShow: bool(v.preRaceShow, d.preRaceShow),
     fullPodium: bool(v.fullPodium, d.fullPodium),
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
+    gtSim: parseGtSimHud(v.gtSim),
   };
 }
 
