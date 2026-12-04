@@ -2,7 +2,7 @@ import type { CarTelemetry } from "@/types/f1";
 
 /*
  * The HUD's telemetry commit (20-30 times a second) without a new array per wheel field each time: the frame loop
- * copied ~20 per-wheel arrays (and the band temperatures' five) with spreads on every commit. Two sets of arrays are
+ * copied ~20 per-wheel arrays (and the band temperatures' and wear's) with spreads on every commit. Two sets of arrays are
  * filled in turn instead, so each commit still hands the HUD a new object and new arrays (React and the memoised HUD
  * parts see a change exactly as before: different from the last commit's), while a commit never writes into the
  * arrays the HUD is showing. Nothing keeps a commit's arrays past the next one: a snapshot that is kept (the drive
@@ -42,6 +42,7 @@ interface HudArrays {
   quads: Record<QuadField, Quad>;
   surfaces: CarTelemetry["wheelSurfaces"];
   bands: [Band3, Band3, Band3, Band3];
+  bandWear: [Band3, Band3, Band3, Band3];
   peers: NonNullable<CarTelemetry["peers"]>;
 }
 
@@ -55,6 +56,12 @@ function makeArrays(): HudArrays {
     quads,
     surfaces: [] as unknown as CarTelemetry["wheelSurfaces"],
     bands: [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ],
+    bandWear: [
       [0, 0, 0],
       [0, 0, 0],
       [0, 0, 0],
@@ -99,6 +106,10 @@ export function createHudTelemetryCommit(): (src: CarTelemetry, extra: HudTeleme
       for (let w = 0; w < 4; w++) copyInto(set.bands[w], src.tireBandTempsC[w]);
       out.tireBandTempsC = set.bands;
     }
+    if (src.tireBandWearPct) {
+      for (let w = 0; w < 4; w++) copyInto(set.bandWear[w], src.tireBandWearPct[w]);
+      out.tireBandWearPct = set.bandWear;
+    }
     copyInto(set.peers, src.peers ?? []);
     out.peers = set.peers;
     return out;
@@ -115,6 +126,7 @@ export function cloneHudTelemetry(t: CarTelemetry): CarTelemetry {
     if (from) out[f] = [...from] as Quad;
   }
   if (t.tireBandTempsC) out.tireBandTempsC = t.tireBandTempsC.map((b) => [b[0], b[1], b[2]] as Band3) as [Band3, Band3, Band3, Band3];
+  if (t.tireBandWearPct) out.tireBandWearPct = t.tireBandWearPct.map((b) => [b[0], b[1], b[2]] as Band3) as [Band3, Band3, Band3, Band3];
   if (t.peers) out.peers = [...t.peers];
   return out;
 }

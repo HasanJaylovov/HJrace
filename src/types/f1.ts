@@ -623,6 +623,8 @@ export interface CarTelemetry {
   tireWearPct: [number, number, number, number];
   /** Tread surface temperatures across each tyre, left → right as seen from behind (°C) */
   tireBandTempsC?: [Band3, Band3, Band3, Band3];
+  /** Tread worn in each band across each tyre (0..100 %), laid out as `tireBandTempsC`; absent on a car without bands */
+  tireBandWearPct?: [Band3, Band3, Band3, Band3];
   /** Current inflation pressures (psi gauge) */
   tirePressuresPsi?: [number, number, number, number];
   /** Circumferential flat-spot severity per corner (0..1) */
