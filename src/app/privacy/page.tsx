@@ -113,6 +113,12 @@ export default function PrivacyPage() {
             site keeps only the time each one arrived, in memory, and forgets it after a minute. Switching off “Share
             anonymous usage stats” in Settings stops these heartbeats too.
           </li>
+          <li>
+            <span className={B}>Donate presses.</span> When you press one of the game’s own Donate, Support monthly or
+            support page links, your browser tells the site which one (for example “home page tile” or “online race
+            waiting room”) and what it opened. The site adds one to that day’s count for that place, and keeps nothing
+            else: no name, key, id or time of day. Switching off “Share anonymous usage stats” in Settings stops this too.
+          </li>
         </ul>
       </SiteSection>
 
@@ -184,6 +190,15 @@ export default function PrivacyPage() {
           The supporter code on the support page is random. It is kept with a scrambled form of your driver key, the way
           driver names are. A code in a message links that supporter to the driver key, which
           puts the Supporter badge on its driver names. The month’s total on the support page counts amounts only.
+        </p>
+        <p className={READ}>
+          The home page’s Donate opens Buy Me a Coffee’s own popup over the page. Its script and page come from Buy Me a
+          Coffee only once you press Donate, and fall under its privacy policy; it may set its own cookies.
+        </p>
+        <p className={READ}>
+          Beside your supporter code you can switch on “Thank me by name in the credits”. While your driver names wear
+          the Supporter badge, the name you last drove with is then listed in the game’s credits and on the support page.
+          Switching it off takes it off again.
         </p>
       </SiteSection>
 
