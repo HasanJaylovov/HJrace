@@ -88,6 +88,10 @@ import {
   browserAxesByUsage,
   DocumentedPedalBinder,
   browserSplitsHats,
+  browserLaysOutPads,
+  connectedPads,
+  isLikelyWheel,
+  withBrowserLayout,
   setSplitHatsForTests,
   splitHatAxisOf,
   hasHatSwitch,
@@ -1372,6 +1376,52 @@ check('Linux D-pad: a hat read as the last two axes (−1 / 0 / +1, resting at 0
   } finally {
     setSplitHatsForTests(null);
     resetObservedHatAxesForTests();
+  }
+});
+check('Android: a controller Chrome lays out without the standard mapping (a handheld\'s own) is a controller, not a wheel; sim gear stays as reported', () => {
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 13; AYN Odin2 Portal) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36';
+  assert.equal(browserLaysOutPads(ANDROID), true);
+  assert.equal(browserLaysOutPads('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'), false);
+  assert.equal(browserLaysOutPads('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'), false);
+  assert.equal(browserLaysOutPads('Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0'), false);
+  // A handheld's built-in pad, laid out with the triggers at 6 and 7 but no mapping: as reported it was a wheel
+  const odin = pad('Odin Controller', '', [0.3, 0, 0, 0], [0], { 7: 0.6, 6: 0.2 });
+  assert.equal(isLikelyWheel(odin), true, 'as reported');
+  const laid = withBrowserLayout(odin, true);
+  assert.equal(laid.mapping, 'standard');
+  assert.equal(laid.id, odin.id);
+  assert.equal(laid.axes, odin.axes);
+  assert.equal(laid.buttons, odin.buttons);
+  assert.equal(isLikelyWheel(laid), false);
+  assert.equal(withBrowserLayout(odin, false), odin, 'elsewhere the layout is the device\'s own');
+  // Read as a controller: the stick through the steering assist, the triggers, the player's own buttons
+  const f = new DeviceInputReader().read([laid], { wheel: DEFAULT_WHEEL_SETTINGS, padButtons: BUMPER_SHIFT_BUTTONS }, 1 / 60);
+  assert.equal(f.source, 'controller');
+  near(f.padSteer!, 0.3);
+  assert.equal(f.analogSteer, undefined);
+  near(f.throttle, 0.6);
+  assert.ok(f.boostHeld, 'A boosts in the bumper layout');
+  // Wheels, pedals and short devices keep what the browser said
+  const g29 = pad('Logitech G29 Driving Force Racing Wheel', '', [0, 1, 1, 1]);
+  assert.equal(withBrowserLayout(g29, true), g29);
+  const pedals = pad('Heusinkveld Sim Pedals Sprint', '', [0, 0, 0]);
+  assert.equal(withBrowserLayout(pedals, true), pedals);
+  const short = { ...odin, buttons: odin.buttons.slice(0, 12) };
+  assert.equal(withBrowserLayout(short, true), short);
+  const std = pad('Xbox Wireless Controller', 'standard', [0, 0, 0, 0]);
+  assert.equal(withBrowserLayout(std, true), std);
+  // connectedPads applies it from the user agent
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const navWith = (userAgent: string) =>
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, getGamepads: () => [odin, null] } });
+  try {
+    navWith(ANDROID);
+    assert.equal(connectedPads()[0]?.mapping, 'standard');
+    navWith('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36');
+    assert.equal(connectedPads()[0], odin);
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as { navigator?: unknown }).navigator;
   }
 });
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
