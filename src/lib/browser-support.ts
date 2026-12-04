@@ -41,6 +41,24 @@ export interface BrowserSupport {
 /** An Xbox console's browser: its user agent carries "Xbox" ("…; Xbox; Xbox Series X)" on Edge) */
 export const isXboxAgent = (userAgent: string): boolean => /\bXbox\b/i.test(userAgent);
 
+/**
+ * Asks the console's browser to hand the page the controller instead of moving its cursor with it: the opt-out from
+ * mouse mode Microsoft documents for web pages on Xbox (`navigator.gamepadInputEmulation = "gamepad"`, from the
+ * console's HTML apps and the old Edge; the game's menus all work from the controller). Whether today's Edge on Xbox
+ * honours it is unconfirmed: a browser that doesn't know it keeps an unused field, and the start notice still says how
+ * to switch Edge to game controls. False when it couldn't be set
+ */
+export function askForControllerInput(g: typeof globalThis = globalThis): boolean {
+  try {
+    const nav = (g as { navigator?: { gamepadInputEmulation?: string } }).navigator;
+    if (!nav) return false;
+    nav.gamepadInputEmulation = "gamepad";
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function assessBrowser(env: BrowserEnv): BrowserSupport {
   return {
     blocking: BLOCKING_FEATURES.filter((f) => !env[f]),
