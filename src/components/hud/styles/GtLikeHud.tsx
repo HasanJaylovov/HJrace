@@ -107,7 +107,10 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
   const timerHalf = (TIMER_W / 2) * scaleOf(topCentre);
   const timerCentred = frameW / 2 - timerHalf >= leftEnd + 24;
   const sideFits = timerCentred && frameW / 2 + timerHalf + GAP * s + SIDE_W * scaleOf(topRight) <= frameW - 24;
-  const sideShown = (g.session || g.map || g.lapList) && (sideFits || !g.timer);
+  const sideRoom = sideFits || !g.timer;
+  const sideShown = (g.session || g.map || g.lapList) && sideRoom;
+  // The shared weather panel, in the session strip's place when that is off: the same column, so left out with it
+  const weatherShown = !g.session && Boolean(rightExtra) && sideRoom;
 
   // The bottom centre's cards: the overtake (while one is up) and, in the pit lane, the pit panel
   const overtake = useOvertakeCard(t, lapLengthM, g.overtake);
@@ -150,12 +153,12 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
       ) : null}
 
       {/* Top right: the session strip, the circuit, the last laps; the shared weather panel when the strip is off */}
-      {sideShown || (!g.session && rightExtra) ? (
+      {sideShown || weatherShown ? (
         <div data-gt-block className="absolute flex flex-col items-end gap-1.5" style={{ top: EDGE, right: EDGE, width: SIDE_W, ...topRight }}>
           {sideShown && g.session ? <GtSessionStrip t={t} weather={weather} w={w} /> : null}
           {sideShown && g.map ? <GtMap map={map} t={t} local={mapMode === "local"} w={w} /> : null}
           {sideShown && g.lapList ? <GtLapList t={t} w={w} /> : null}
-          {!g.session && rightExtra ? <div className={`w-full ${HARD}`}>{rightExtra}</div> : null}
+          {weatherShown ? <div className={`w-full ${HARD}`}>{rightExtra}</div> : null}
         </div>
       ) : null}
 
