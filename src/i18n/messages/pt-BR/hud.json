@@ -1436,7 +1436,8 @@
       "rel": "Relativo",
       "stnd": "Classificação",
       "tyre": "Pneus",
-      "energy": "Energia"
+      "energy": "Energia",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Selecionar",

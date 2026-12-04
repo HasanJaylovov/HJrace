@@ -1436,7 +1436,8 @@
       "rel": "Yakın araçlar",
       "stnd": "Sıralama",
       "tyre": "Lastikler",
-      "energy": "Enerji"
+      "energy": "Enerji",
+      "radar": "Radar"
     },
     "prompts": {
       "select": "Seç",

@@ -494,5 +494,15 @@
   "rows.showFps.label": "Settings > Display > HUD: toggle for a small frames-per-second number shown while driving. Off by default.",
   "rows.showFps.hint": "Hint under the Frame rate counter toggle: where the number appears.",
   "audio.musicSource": "Under the Music card in Settings > Audio, for players who stream or record. CC0 is a public-domain licence; keep 'CC0' as written. 'Automated copyright checks' are the systems video sites run on uploads and streams (Content ID and the like).",
-  "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view."
+  "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view.",
+  "rows.gtLike.chimes.label": "Short synthesised tones played when the player sets a best sector or lap.",
+  "rows.gtLike.cluster.label": "The speedometer and rev counter block at the bottom centre.",
+  "rows.gtLike.revCounter.options.analog": "A round dial with a needle.",
+  "rows.gtLike.revCounter.options.digital": "A bar of lit segments.",
+  "rows.gtLike.blindSpot.label": "Curved marks at the screen edges showing a car alongside, in the driver blind spot.",
+  "rows.gtLike.mfdRadar.label": "MFD = multi-function display; usually kept as MFD.",
+  "rows.gtLike.overtake.label": "A small card with the passed car picture.",
+  "rows.gtLike.startCamera.hint": "Offline = races against the computer (not online races). The lights are the start lights.",
+  "rows.gtLike.brakeCue.hint": "The quoted word is the cue the HUD flashes (hudStyles.gtLike.brake); use the same word.",
+  "display.hud.gtLikeTitle": "GT-Like is the layout name; keep it in Latin letters."
 }

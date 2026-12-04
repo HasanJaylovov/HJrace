@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Bộ đếm khung hình",
       "hint": "Số khung hình mỗi giây ở góc trên bên phải khi đang lái"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Thứ tự đua",
+        "hint": "Vị trí của bạn và các xe quanh bạn, kèm từng khoảng cách, một thanh cho độ lớn và một mũi tên cho biết nó thu hẹp hay nới rộng từ vòng trước. Khi chơi trực tuyến, kết nối của từng tay đua."
+      },
+      "timer": {
+        "label": "Đồng hồ vòng"
+      },
+      "chimes": {
+        "label": "Âm báo chặng nhanh nhất",
+        "hint": "Một âm ngắn khi bạn lập chặng hoặc vòng tốt nhất của mình, một âm sáng hơn cho thành tích tốt nhất của phiên."
+      },
+      "map": {
+        "label": "Bản đồ đường đua"
+      },
+      "lapList": {
+        "label": "Danh sách vòng"
+      },
+      "cluster": {
+        "label": "Tốc độ và vòng tua"
+      },
+      "revCounter": {
+        "label": "Đồng hồ vòng tua",
+        "hint": "Tự động dùng mặt đồng hồ tròn cho xe đường phố và xe cổ, thanh số cho xe đua.",
+        "options": {
+          "auto": "Tự động",
+          "digital": "Số",
+          "analog": "Kim"
+        }
+      },
+      "pedals": {
+        "label": "Thanh bàn đạp"
+      },
+      "tyres": {
+        "label": "Lốp",
+        "hint": "Nhiệt độ và độ mòn của dải trong, giữa và ngoài của từng lốp."
+      },
+      "tyrePressure": {
+        "label": "Áp suất lốp"
+      },
+      "damage": {
+        "label": "Hư hại",
+        "options": {
+          "auto": "Khi bị hư hại",
+          "always": "Luôn luôn",
+          "off": "Tắt"
+        }
+      },
+      "aids": {
+        "label": "Đèn hỗ trợ",
+        "hint": "ABS, kiểm soát lực kéo, hỗ trợ đánh lái, giới hạn pit, đèn và cảnh báo: mờ khi tắt, sáng khi bật, rực khi đang can thiệp."
+      },
+      "blindSpot": {
+        "label": "Vòng cung điểm mù",
+        "hint": "Một vòng cung ở mép màn hình khi có xe chạy song song, càng đầy khi xe chồng lấn càng nhiều."
+      },
+      "mfdRadar": {
+        "label": "Trang radar trong MFD"
+      },
+      "overtake": {
+        "label": "Thẻ vượt xe",
+        "hint": "Sau khi bạn vượt một xe trong cuộc đua: hình, mẫu xe và tay đua của xe đó trong vài giây."
+      },
+      "startCamera": {
+        "label": "Camera xuất phát",
+        "hint": "Khi chơi ngoại tuyến, một camera quay quanh xe bạn trong lúc hàng xuất phát chờ. Camera trả lại góc nhìn trước khi đèn bật."
+      },
+      "countdown": {
+        "label": "Đếm ngược xuất phát"
+      },
+      "countdownBeeps": {
+        "label": "Tiếng bíp đếm ngược"
+      },
+      "pitPanel": {
+        "label": "Bảng làn pit",
+        "hint": "Trong làn pit: bộ giới hạn, tốc độ của bạn so với giới hạn, khoảng cách tới ô pit và lần dừng đã lên kế hoạch."
+      },
+      "session": {
+        "label": "Thông tin phiên",
+        "hint": "Đồng hồ phiên, giờ trong ngày và thời tiết."
+      },
+      "brakeCue": {
+        "label": "Báo phanh",
+        "hint": "\"Phanh\" nhấp nháy trước mỗi điểm phanh."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Thử lại"
     },
     "hud": {
-      "title": "Nội dung hiển thị trên HUD"
+      "title": "Nội dung hiển thị trên HUD",
+      "gtLikeTitle": "Bố cục GT-Like",
+      "gtLikeDescription": "Những gì bố cục GT-Like hiển thị. Phần nào tắt sẽ bị lược bỏ."
     },
     "camera": {
       "title": "Camera",

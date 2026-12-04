@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Bildratenanzeige",
       "hint": "Bilder pro Sekunde oben rechts während der Fahrt"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Reihenfolge",
+        "hint": "Deine Position und die Autos um dich herum, mit jedem Abstand, einem Balken für seine Größe und einem Pfeil, ob er seit der letzten Runde kleiner oder größer wurde. Online die Verbindung jedes Fahrers."
+      },
+      "timer": {
+        "label": "Rundentimer"
+      },
+      "chimes": {
+        "label": "Töne bei Bestsektoren",
+        "hint": "Ein kurzer Ton bei deinem besten Sektor oder deiner besten Runde, ein hellerer bei der Bestzeit der Session."
+      },
+      "map": {
+        "label": "Streckenkarte"
+      },
+      "lapList": {
+        "label": "Rundenliste"
+      },
+      "cluster": {
+        "label": "Tempo und Drehzahl"
+      },
+      "revCounter": {
+        "label": "Drehzahlmesser",
+        "hint": "Auto gibt Straßenautos und Klassikern ein rundes Instrument und Rennwagen eine digitale Leiste.",
+        "options": {
+          "auto": "Auto",
+          "digital": "Digital",
+          "analog": "Analog"
+        }
+      },
+      "pedals": {
+        "label": "Pedalbalken"
+      },
+      "tyres": {
+        "label": "Reifen",
+        "hint": "Temperatur und Verschleiß der inneren, mittleren und äußeren Lauffläche jedes Reifens."
+      },
+      "tyrePressure": {
+        "label": "Reifendrücke"
+      },
+      "damage": {
+        "label": "Schaden",
+        "options": {
+          "auto": "Bei Schaden",
+          "always": "Immer",
+          "off": "Aus"
+        }
+      },
+      "aids": {
+        "label": "Fahrhilfe-Leuchten",
+        "hint": "ABS, Traktionskontrolle, Lenkhilfe, Boxenlimiter, Licht und Warnungen: gedimmt wenn aus, hell wenn an, kräftig, während sie eingreifen."
+      },
+      "blindSpot": {
+        "label": "Toter-Winkel-Bögen",
+        "hint": "Ein Bogen am Bildschirmrand, solange ein Auto neben dir fährt, umso voller, je mehr es sich überlappt."
+      },
+      "mfdRadar": {
+        "label": "Radarseite im MFD"
+      },
+      "overtake": {
+        "label": "Überholkarte",
+        "hint": "Nachdem du im Rennen ein Auto überholt hast: sein Bild, Modell und Fahrer für ein paar Sekunden."
+      },
+      "startCamera": {
+        "label": "Startkamera",
+        "hint": "Offline eine Kamera um dein Auto, während das Feld auf den Start wartet. Sie gibt vor den Ampeln an dich zurück."
+      },
+      "countdown": {
+        "label": "Start-Countdown"
+      },
+      "countdownBeeps": {
+        "label": "Countdown-Töne"
+      },
+      "pitPanel": {
+        "label": "Boxengassen-Anzeige",
+        "hint": "In der Boxengasse: der Limiter, dein Tempo gegenüber dem Limit, der Weg zu deiner Box und der geplante Stopp."
+      },
+      "session": {
+        "label": "Session-Info",
+        "hint": "Die Session-Uhr, die Tageszeit und das Wetter."
+      },
+      "brakeCue": {
+        "label": "Bremshinweis",
+        "hint": "„Bremse“ blinkt vor jedem Bremspunkt."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Erneut versuchen"
     },
     "hud": {
-      "title": "Was das HUD zeigt"
+      "title": "Was das HUD zeigt",
+      "gtLikeTitle": "GT-Like-Layout",
+      "gtLikeDescription": "Was das GT-Like-Layout zeigt. Jeder ausgeschaltete Teil fällt weg."
     },
     "camera": {
       "title": "Kamera",

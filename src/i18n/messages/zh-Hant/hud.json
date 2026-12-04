@@ -1436,7 +1436,8 @@
       "rel": "前後車距",
       "stnd": "場上排名",
       "tyre": "輪胎",
-      "energy": "能量"
+      "energy": "能量",
+      "radar": "雷達"
     },
     "prompts": {
       "select": "選擇",

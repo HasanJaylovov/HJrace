@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Contador de quadros",
       "hint": "Quadros por segundo no canto superior direito enquanto você dirige"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Ordem da corrida",
+        "hint": "Sua posição e os carros ao seu redor, com cada diferença, uma barra para o tamanho dela e uma seta mostrando se ela diminuiu ou aumentou desde a última volta. Online, a conexão de cada piloto."
+      },
+      "timer": {
+        "label": "Cronômetro da volta"
+      },
+      "chimes": {
+        "label": "Sinais de melhor setor",
+        "hint": "Um sinal curto quando você faz seu melhor setor ou volta, e um mais brilhante para o melhor da sessão."
+      },
+      "map": {
+        "label": "Mapa do circuito"
+      },
+      "lapList": {
+        "label": "Lista de voltas"
+      },
+      "cluster": {
+        "label": "Velocidade e giro"
+      },
+      "revCounter": {
+        "label": "Conta-giros",
+        "hint": "Auto dá aos carros de rua e clássicos um mostrador redondo e aos carros de corrida uma barra digital.",
+        "options": {
+          "auto": "Auto",
+          "digital": "Digital",
+          "analog": "Analógico"
+        }
+      },
+      "pedals": {
+        "label": "Barras dos pedais"
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "A temperatura e o desgaste da faixa interna, central e externa de cada pneu."
+      },
+      "tyrePressure": {
+        "label": "Pressões dos pneus"
+      },
+      "damage": {
+        "label": "Danos",
+        "options": {
+          "auto": "Quando danificado",
+          "always": "Sempre",
+          "off": "Desligado"
+        }
+      },
+      "aids": {
+        "label": "Luzes dos auxílios",
+        "hint": "ABS, controle de tração, assistência de direção, limitador do pit, luzes e alertas: apagadas quando desligados, acesas quando ligados, fortes enquanto atuam."
+      },
+      "blindSpot": {
+        "label": "Arcos de ponto cego",
+        "hint": "Um arco na borda da tela enquanto um carro está ao seu lado, mais cheio quanto mais ele se sobrepõe."
+      },
+      "mfdRadar": {
+        "label": "Página de radar no MFD"
+      },
+      "overtake": {
+        "label": "Cartão de ultrapassagem",
+        "hint": "Depois de ultrapassar um carro na corrida: a imagem, o modelo e o piloto dele por alguns segundos."
+      },
+      "startCamera": {
+        "label": "Câmera da largada",
+        "hint": "Offline, uma câmera ao redor do seu carro enquanto o grid espera a largada. Ela devolve a visão antes das luzes."
+      },
+      "countdown": {
+        "label": "Contagem da largada"
+      },
+      "countdownBeeps": {
+        "label": "Bipes da contagem"
+      },
+      "pitPanel": {
+        "label": "Painel do pit lane",
+        "hint": "No pit lane: o limitador, sua velocidade em relação ao limite, a distância até o seu box e a parada planejada."
+      },
+      "session": {
+        "label": "Dados da sessão",
+        "hint": "O relógio da sessão, a hora do dia e o clima."
+      },
+      "brakeCue": {
+        "label": "Aviso de frenagem",
+        "hint": "\"Freio\" pisca antes de cada ponto de frenagem."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Tentar de novo"
     },
     "hud": {
-      "title": "O que o HUD mostra"
+      "title": "O que o HUD mostra",
+      "gtLikeTitle": "Layout GT-Like",
+      "gtLikeDescription": "O que o layout GT-Like mostra. Cada parte desligada fica de fora."
     },
     "camera": {
       "title": "Câmera",

@@ -1436,7 +1436,8 @@
       "rel": "상대 거리",
       "stnd": "순위표",
       "tyre": "타이어",
-      "energy": "에너지"
+      "energy": "에너지",
+      "radar": "레이더"
     },
     "prompts": {
       "select": "선택",

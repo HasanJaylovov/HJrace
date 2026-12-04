@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Penghitung frame rate",
       "hint": "Frame per detik di pojok kanan atas saat mengemudi"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Urutan balapan",
+        "hint": "Posisimu dan mobil di sekitarmu, dengan tiap selisih, bilah untuk besarnya, dan panah apakah selisih itu menyempit atau melebar sejak lap terakhir. Saat online, koneksi tiap pembalap."
+      },
+      "timer": {
+        "label": "Pengatur waktu lap"
+      },
+      "chimes": {
+        "label": "Bunyi sektor terbaik",
+        "hint": "Bunyi singkat saat kamu mencetak sektor atau lap terbaikmu, dan bunyi lebih nyaring untuk yang terbaik di sesi."
+      },
+      "map": {
+        "label": "Peta sirkuit"
+      },
+      "lapList": {
+        "label": "Daftar lap"
+      },
+      "cluster": {
+        "label": "Kecepatan dan putaran"
+      },
+      "revCounter": {
+        "label": "Takometer",
+        "hint": "Otomatis memberi mobil jalan raya dan klasik dial bundar, dan mobil balap bilah digital.",
+        "options": {
+          "auto": "Otomatis",
+          "digital": "Digital",
+          "analog": "Analog"
+        }
+      },
+      "pedals": {
+        "label": "Bilah pedal"
+      },
+      "tyres": {
+        "label": "Ban",
+        "hint": "Suhu dan keausan pita dalam, tengah, dan luar tiap ban."
+      },
+      "tyrePressure": {
+        "label": "Tekanan ban"
+      },
+      "damage": {
+        "label": "Kerusakan",
+        "options": {
+          "auto": "Saat rusak",
+          "always": "Selalu",
+          "off": "Mati"
+        }
+      },
+      "aids": {
+        "label": "Lampu bantuan",
+        "hint": "ABS, kontrol traksi, bantuan setir, limiter pit, lampu, dan peringatan: redup saat mati, menyala saat aktif, terang saat bekerja."
+      },
+      "blindSpot": {
+        "label": "Busur titik buta",
+        "hint": "Busur di tepi layar selama ada mobil di sampingmu, makin penuh makin besar tumpang tindihnya."
+      },
+      "mfdRadar": {
+        "label": "Halaman radar di MFD"
+      },
+      "overtake": {
+        "label": "Kartu menyalip",
+        "hint": "Setelah kamu menyalip mobil dalam balapan: gambar, model, dan pembalapnya selama beberapa detik."
+      },
+      "startCamera": {
+        "label": "Kamera start",
+        "hint": "Saat offline, kamera mengitari mobilmu selama grid menunggu start. Kamera kembali ke tampilanmu sebelum lampu."
+      },
+      "countdown": {
+        "label": "Hitung mundur start"
+      },
+      "countdownBeeps": {
+        "label": "Bunyi hitung mundur"
+      },
+      "pitPanel": {
+        "label": "Panel pit lane",
+        "hint": "Di pit lane: limiter, kecepatanmu dibanding batas, jarak ke box-mu, dan pit stop yang direncanakan."
+      },
+      "session": {
+        "label": "Info sesi",
+        "hint": "Jam sesi, waktu, dan cuaca."
+      },
+      "brakeCue": {
+        "label": "Tanda pengereman",
+        "hint": "\"Rem\" berkedip sebelum tiap titik pengereman."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Coba lagi"
     },
     "hud": {
-      "title": "Yang ditampilkan HUD"
+      "title": "Yang ditampilkan HUD",
+      "gtLikeTitle": "Tata letak GT-Like",
+      "gtLikeDescription": "Yang ditampilkan tata letak GT-Like. Tiap bagian yang dimatikan tidak ditampilkan."
     },
     "camera": {
       "title": "Kamera",

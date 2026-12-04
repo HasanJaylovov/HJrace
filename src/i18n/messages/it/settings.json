@@ -741,6 +741,92 @@
     "showFps": {
       "label": "Contatore frame rate",
       "hint": "Frame al secondo nell’angolo in alto a destra mentre guidi"
+    },
+    "gtLike": {
+      "order": {
+        "label": "Ordine di gara",
+        "hint": "La tua posizione e le auto intorno a te, con ogni distacco, una barra per la sua entità e una freccia che dice se si è ridotto o allungato dall'ultimo giro. Online, la connessione di ogni pilota."
+      },
+      "timer": {
+        "label": "Cronometro del giro"
+      },
+      "chimes": {
+        "label": "Suoni dei settori migliori",
+        "hint": "Un breve suono quando fai il tuo miglior settore o giro, uno più brillante per il migliore della sessione."
+      },
+      "map": {
+        "label": "Mappa del circuito"
+      },
+      "lapList": {
+        "label": "Elenco giri"
+      },
+      "cluster": {
+        "label": "Velocità e giri motore"
+      },
+      "revCounter": {
+        "label": "Contagiri",
+        "hint": "Auto dà alle auto stradali e alle classiche un quadrante rotondo e alle auto da corsa una barra digitale.",
+        "options": {
+          "auto": "Auto",
+          "digital": "Digitale",
+          "analog": "Analogico"
+        }
+      },
+      "pedals": {
+        "label": "Barre dei pedali"
+      },
+      "tyres": {
+        "label": "Gomme",
+        "hint": "La temperatura e l'usura della fascia interna, centrale ed esterna di ogni gomma."
+      },
+      "tyrePressure": {
+        "label": "Pressioni delle gomme"
+      },
+      "damage": {
+        "label": "Danni",
+        "options": {
+          "auto": "Se danneggiata",
+          "always": "Sempre",
+          "off": "Spento"
+        }
+      },
+      "aids": {
+        "label": "Spie degli aiuti",
+        "hint": "ABS, controllo di trazione, assistenza sterzo, limitatore box, luci e avvisi: tenui se spenti, accesi se attivi, vivi mentre intervengono."
+      },
+      "blindSpot": {
+        "label": "Archi dell'angolo cieco",
+        "hint": "Un arco sul bordo dello schermo mentre un'auto ti è affiancata, più pieno quanto più si sovrappone."
+      },
+      "mfdRadar": {
+        "label": "Pagina radar nell'MFD"
+      },
+      "overtake": {
+        "label": "Scheda sorpasso",
+        "hint": "Dopo aver superato un'auto in gara: la sua immagine, il modello e il pilota per qualche secondo."
+      },
+      "startCamera": {
+        "label": "Telecamera di partenza",
+        "hint": "Offline, una telecamera intorno alla tua auto mentre la griglia attende il via. Ti restituisce la visuale prima dei semafori."
+      },
+      "countdown": {
+        "label": "Conto alla rovescia del via"
+      },
+      "countdownBeeps": {
+        "label": "Bip del conto alla rovescia"
+      },
+      "pitPanel": {
+        "label": "Pannello della corsia box",
+        "hint": "Nella corsia dei box: il limitatore, la tua velocità rispetto al limite, la distanza dal tuo box e la sosta prevista."
+      },
+      "session": {
+        "label": "Info sessione",
+        "hint": "L'orologio della sessione, l'ora del giorno e il meteo."
+      },
+      "brakeCue": {
+        "label": "Segnale di frenata",
+        "hint": "«Freno» lampeggia prima di ogni punto di frenata."
+      }
     }
   },
   "driving": {
@@ -811,7 +897,9 @@
       "tryAgain": "Riprova"
     },
     "hud": {
-      "title": "Cosa mostra l’HUD"
+      "title": "Cosa mostra l’HUD",
+      "gtLikeTitle": "Layout GT-Like",
+      "gtLikeDescription": "Cosa mostra il layout GT-Like. Ogni parte spenta viene omessa."
     },
     "camera": {
       "title": "Camera",
