@@ -424,21 +424,57 @@ export function connectedPads(): PadLike[] {
     if (i >= 0) pads[i] = stand;
     else pads.push(stand);
   }
+  const laysOut = browserLaysOutPads();
   const seen = new Map<string, number>();
-  return pads.map((p) => {
+  return pads.map((pad) => {
+    const p = laysOut ? withBrowserLayout(pad, true) : pad;
     const n = (seen.get(p.id) ?? 0) + 1;
     seen.set(p.id, n);
     if (n === 1) return p;
-    return {
-      id: `${p.id} #${n}`,
-      index: p.index,
-      mapping: p.mapping,
-      connected: p.connected,
-      axes: p.axes,
-      buttons: p.buttons,
-      vibrationActuator: (p as { vibrationActuator?: unknown }).vibrationActuator,
-    } as PadLike;
+    return copyPad(p, { id: `${p.id} #${n}` });
   });
+}
+
+/** A copy of a pad with its id or mapping changed (the browser's Gamepad is read-only); its rumble motors come along */
+function copyPad(p: PadLike, change: Partial<Pick<PadLike, "id" | "mapping">>): PadLike {
+  return {
+    id: p.id,
+    index: p.index,
+    mapping: p.mapping,
+    connected: p.connected,
+    timestamp: (p as { timestamp?: number }).timestamp,
+    axes: p.axes,
+    buttons: p.buttons,
+    vibrationActuator: (p as { vibrationActuator?: unknown }).vibrationActuator,
+    ...change,
+  } as PadLike;
+}
+
+/**
+ * True where the browser puts every controller's buttons and sticks where a standard pad has them, the ones it reports
+ * without the standard mapping too. Chrome on Android (and the browsers built on it) knows a few controllers by name or
+ * USB ids; any other (a handheld's built-in controller like the AYN Odin's, a pad in Xbox 360 mode) it reads through
+ * Android's button codes and lays out the same way (A B X Y, the bumpers, the triggers as buttons 6 and 7, Back and
+ * Start, the stick clicks, the D-pad as 12 to 15, the sticks on axes 0 to 3), but leaves its mapping empty. Read as it
+ * came, such a pad was taken for a wheel: no button page, no rebinding, and first-run setup picked the wheel
+ */
+export function browserLaysOutPads(userAgent?: string): boolean {
+  const ua = userAgent ?? (typeof navigator === "undefined" ? undefined : navigator.userAgent);
+  return typeof ua === "string" && /Android/.test(ua);
+}
+
+/** Buttons the browser gives a pad it lays out: the standard pad's 16, a 17th when it has a Home button */
+const LAID_OUT_BUTTONS = 16;
+
+/**
+ * A pad as the game reads it: where the browser lays every controller out ({@link browserLaysOutPads}), one without the
+ * standard mapping is a standard pad, unless it names itself a wheel, pedals, a shifter or a handbrake (sim gear stays
+ * as the browser reports it). Any other pad comes back as it is
+ */
+export function withBrowserLayout(pad: PadLike, laysOut = browserLaysOutPads()): PadLike {
+  if (!laysOut || pad.mapping === "standard" || pad.buttons.length < LAID_OUT_BUTTONS) return pad;
+  if (isWheelId(pad.id) || NOT_A_WHEEL_BASE.test(pad.id)) return pad;
+  return copyPad(pad, { mapping: "standard" });
 }
 
 export function findPad(pads: readonly PadLike[], padId: string): PadLike | undefined {
