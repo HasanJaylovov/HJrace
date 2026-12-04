@@ -14,7 +14,7 @@ import { GtLapTimer } from "../gt-like/GtTimer";
 import { GtLapList, GtMap, GtSessionStrip } from "../gt-like/GtSide";
 import { CLUSTER_H, CLUSTER_W, DIAL_RISE, GtCluster } from "../gt-like/GtCluster";
 import { GtDamage, GtLampRow, GtTyreCard, hasDamage, useGtLamps } from "../gt-like/GtCar";
-import { GtBlindSpot, GtCountdown, GtOvertakeCard, GtPitPanel } from "../gt-like/GtEvents";
+import { GtBlindSpot, GtOvertakeCard, GtPitPanel } from "../gt-like/GtEvents";
 import { pitPanelShown } from "../gt-like/pit-panel";
 import { revCounterKind } from "../gt-like/rev-counter";
 
@@ -25,8 +25,9 @@ import { revCounterKind } from "../gt-like/rev-counter";
  * last laps. Bottom centre the cluster (speed, gear, revs digital or analog, fuel E–F, boost or battery, pedals) under
  * its aid lamps, with the overtake card and the pit-lane panel over it; bottom left the tyres' three bands and the
  * damage diagram; bottom right the MFD. The blind-spot arcs sit at the screen's sides, between the panels over and
- * under them, and the start countdown in the middle. Every part has its own switch (`hud.gtLike`); one switched off
- * is not drawn at all.
+ * under them. The start countdown ring (GtCountdown) takes the start lights' place in the HUD's top-centre column
+ * (F1TelemetryHud), so the grid and launch notices stack under it. Every part has its own switch (`hud.gtLike`); one
+ * switched off is not drawn at all.
  */
 export const GT_LIKE_STYLE: HudStyleOptions = {
   bottomClearance: 214,
@@ -154,13 +155,6 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
           {sideShown && g.map ? <GtMap map={map} t={t} local={mapMode === "local"} w={w} /> : null}
           {sideShown && g.lapList ? <GtLapList t={t} w={w} /> : null}
           {!g.session && rightExtra ? <div className={`w-full ${HARD}`}>{rightExtra}</div> : null}
-        </div>
-      ) : null}
-
-      {/* The start countdown, over the middle of the screen */}
-      {g.countdown ? (
-        <div className="absolute top-[24%] left-1/2 -translate-x-1/2">
-          <GtCountdown t={t} beeps={g.countdownBeeps} s={s} w={w} />
         </div>
       ) : null}
 

@@ -4,7 +4,8 @@
  * GT-Like, the parts that come and go: the blind-spot arcs at the screen's sides, the overtake card, the start
  * countdown ring with its beeps, and the pit-lane panel.
  */
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "use-intl/react";
 import type { CarTelemetry } from "@/types/f1";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -254,7 +255,15 @@ function useGoAt(t: CarTelemetry): number | null {
   return r.at;
 }
 
-export const GtCountdown: React.FC<{ t: CarTelemetry; beeps: boolean; s: number; w: GtWords }> = ({ t, beeps, s, w }) => {
+/**
+ * The start countdown ring: the wait's last ten seconds, then the five lights, then "go". Drawn in the HUD's
+ * top-centre column in the start lights' place (scaled with it), the shared gantry stepping aside (`StartLights`'
+ * `ownLightsS`)
+ */
+export const GtCountdown: React.FC<{ t: CarTelemetry; beeps: boolean }> = ({ t, beeps }) => {
+  // Its own two words: it is drawn outside the layout, which holds the rest (useGtWords)
+  const tx = useTranslations("hudStyles.gtLike");
+  const w = useMemo(() => ({ countdown: tx("countdown"), go: tx("go") }), [tx]);
   const race = t.race;
   const goAt = useGoAt(t);
   const notice = t.startNotice;
@@ -275,7 +284,7 @@ export const GtCountdown: React.FC<{ t: CarTelemetry; beeps: boolean; s: number;
   if (!view) return null;
   const go = view.kind === "go";
   return (
-    <div role="timer" aria-label={w.countdown} className="flex flex-col items-center" style={{ transform: `scale(${s})`, transformOrigin: "top center" }}>
+    <div role="timer" aria-label={w.countdown} className="flex flex-col items-center">
       <svg viewBox="0 0 140 140" className="size-[140px]" aria-hidden>
         <circle cx={RING_C} cy={RING_C} r={RING_R + 12} fill="var(--color-lc-void)" fillOpacity={0.82} />
         {Array.from({ length: view.ticks }, (_, i) => {

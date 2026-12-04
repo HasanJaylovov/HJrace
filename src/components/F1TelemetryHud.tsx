@@ -91,6 +91,8 @@ import { GrandPrixHud } from "./hud/styles/GrandPrixHud";
 import { GT_LIKE_STYLE, GtLikeHud } from "./hud/styles/GtLikeHud";
 import { pitPanelShown } from "./hud/gt-like/pit-panel";
 import { DEFAULT_GT_LIKE_SETTINGS } from "@/lib/settings/gt-like-hud";
+import { GtCountdown } from "./hud/gt-like/GtEvents";
+import { WAIT_TICKS } from "./hud/gt-like/countdown";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
@@ -585,6 +587,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   // Radar sheet is on screen (no radar twice)
   const [mfdRadarShown, setMfdRadarShown] = useState(false);
   const ownRadar = !phone && preset === "touring" ? gtLike.blindSpot || mfdRadarShown : Boolean(style?.ownRadar);
+  // GT-Like's own start lights: its countdown ring, drawn in the shared gantry's place
+  const gtRing = !phone && preset === "touring" && gtLike.countdown;
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
@@ -859,7 +863,14 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       <div className="flex flex-col items-center gap-2" style={anchor(scale, "top center")}>
         {/* The touch controls carry their own pause button */}
         {style && !touch ? menuButton : null}
-        <StartLights race={race} speedKmh={telemetry.speedKmh} reactionMs={telemetry.startReactionMs} />
+        <StartLights
+          race={race}
+          speedKmh={telemetry.speedKmh}
+          reactionMs={telemetry.startReactionMs}
+          ownLightsS={gtRing ? WAIT_TICKS : undefined}
+        />
+        {/* GT-Like's countdown ring in the gantry's place, the grid and launch notices under it */}
+        {gtRing ? <GtCountdown t={telemetry} beeps={gtLike.countdownBeeps} /> : null}
         {props.gridRulesBanner ?? null}
         {telemetry.qualifying ? <QualifyingClock q={telemetry.qualifying} /> : null}
         {/* The clock to a scheduled race's lights while the player waits for its grid (cleared with the other panels) */}

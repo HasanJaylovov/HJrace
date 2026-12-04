@@ -34,6 +34,8 @@ import { PitWallHud, PIT_WALL_STYLE } from "@/components/hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "@/components/hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/RacingLineHud";
 import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
+import { GtCountdown } from "@/components/hud/gt-like/GtEvents";
+import { WAIT_TICKS } from "@/components/hud/gt-like/countdown";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
 import { HUD_LAYOUTS, isHudPreset, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
@@ -387,6 +389,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
     return () => document.documentElement.removeAttribute(PHONE_HUD_ATTR);
   }, [phone]);
   const style = phone ? STYLES.phone : STYLES[query.style];
+  const gtRing = query.style === "touring" && !phone && query.gt.countdown;
   const Style = style.component;
   const skin = isHudPreset(query.style) ? thirdPartySkinOf(query.style, phone) : null;
   const mfd = query.mfd ? (
@@ -451,7 +454,9 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         <div data-touch-ignore="" className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearance ?? 0) * zoom * query.size) }}>
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
             {/* An online race's grid phase draws the lights' countdown and the launch tip, as the in-race HUD does */}
-            {query.scenario === "grid" ? <StartLights race={t.race} /> : null}
+            {query.scenario === "grid" ? <StartLights race={t.race} ownLightsS={gtRing ? WAIT_TICKS : undefined} /> : null}
+            {/* GT-Like's countdown ring, in the gantry's place as the in-race HUD draws it */}
+            {gtRing ? <GtCountdown t={t} beeps={false} /> : null}
             {startCue.clock && t.startNotice ? <StartClock notice={t.startNotice} /> : null}
             <FinalLapNotice race={t.race} hold />
             {query.limits ? (
