@@ -14,7 +14,7 @@ import { GtLapTimer } from "../gt-like/GtTimer";
 import { GtLapList, GtMap, GtSessionStrip } from "../gt-like/GtSide";
 import { CLUSTER_H, CLUSTER_W, DIAL_RISE, GtCluster } from "../gt-like/GtCluster";
 import { GtDamage, GtLampRow, GtTyreCard, hasDamage, useGtLamps } from "../gt-like/GtCar";
-import { GtBlindSpot, GtOvertakeCard, GtPitPanel } from "../gt-like/GtEvents";
+import { GtBlindSpot, GtOvertakeCard, GtPitPanel, useOvertakeCard } from "../gt-like/GtEvents";
 import { pitPanelShown } from "../gt-like/pit-panel";
 import { revCounterKind } from "../gt-like/rev-counter";
 
@@ -109,7 +109,8 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
   const sideFits = timerCentred && frameW / 2 + timerHalf + GAP * s + SIDE_W * scaleOf(topRight) <= frameW - 24;
   const sideShown = (g.session || g.map || g.lapList) && (sideFits || !g.timer);
 
-  // The bottom centre's cards: the overtake and, in the pit lane, the pit panel
+  // The bottom centre's cards: the overtake (while one is up) and, in the pit lane, the pit panel
+  const overtake = useOvertakeCard(t, lapLengthM, g.overtake);
   const pitPanel = g.pitPanel && pitPanelShown(t);
   const damage = t.race?.damage ?? t.practiceDamage;
   const damageShown = g.damage === "always" || (g.damage === "auto" && hasDamage(damage));
@@ -172,7 +173,7 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
       {g.blindSpot && !lights ? <GtBlindSpot t={t} s={s} root={rootRef} /> : null}
 
       {/* Bottom left: the tyres and the damage, the wheel's force meter over them; under the touch controls, none */}
-      {!touch && (g.tyres || damageShown || ffb) && !(crowded && (pitPanel || g.overtake)) ? (
+      {!touch && (g.tyres || damageShown || ffb) && !(crowded && (pitPanel || overtake !== null)) ? (
         <div
           ref={leftRef}
           data-gt-block
@@ -190,7 +191,7 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
       {/* Bottom centre: the cards, the lamps and the cluster */}
       <div data-gt-block className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center" style={{ bottom: EDGE, ...centre }}>
         <div className="flex flex-col items-center gap-1.5" style={{ marginBottom: analog ? DIAL_RISE - 22 : 8 }}>
-          {g.overtake && race ? <GtOvertakeCard t={t} lapLengthM={lapLengthM} carId={carId} w={w} /> : null}
+          {overtake ? <GtOvertakeCard e={overtake} carId={carId} w={w} /> : null}
           {pitPanel ? <GtPitPanel t={t} w={w} /> : null}
         </div>
         {g.aids ? (
