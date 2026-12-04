@@ -159,7 +159,7 @@ Android also enforces signature consistency on upgrades and refuses to install a
 
 ## Windows and macOS security warnings
 
-The desktop app isn't signed by Apple, nor yet for Windows:
+From 0.4.0 the macOS app is notarised by Apple; Windows signing is still being set up:
 
-- **Windows:** signing `LibreCorsa.exe` through the [SignPath Foundation](https://signpath.org) is being set up. Until it is in place, SmartScreen shows an unrecognized-app warning on first launch: click **More info**, then **Run anyway**.
-- **macOS:** the app has no Apple Developer ID and isn't notarised, so Gatekeeper stops it the first time. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to LibreCorsa.
+- **Windows:** signing `LibreCorsa.exe` and its force feedback helper through the [SignPath Foundation](https://signpath.org) waits on SignPath's release certificate. Until it is in place, SmartScreen shows an unrecognized-app warning on first launch: click **More info**, then **Run anyway**.
+- **macOS:** the app and its disk image are signed with a Developer ID and notarised by Apple, so Gatekeeper opens them without a warning. Version 0.3.0 and older weren't: open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway** next to LibreCorsa.

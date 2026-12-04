@@ -924,7 +924,7 @@
     "windowsZipNote": "Giải nén vào bất kỳ thư mục nào có quyền ghi (không phải Program Files) rồi chạy LibreCorsa.exe trong thư mục LibreCorsa. Cho đến khi việc ký mã qua SignPath Foundation được duyệt, SmartScreen có thể chặn tệp: nhấp Thông tin thêm, rồi chọn Vẫn chạy.",
     "windowsZipLabel": "Tải xuống .zip",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "Mở tệp .dmg và kéo LibreCorsa vào Ứng dụng. Apple chưa công chứng ứng dụng này, nên lần đầu macOS chặn mở: vào Cài đặt hệ thống > Quyền riêng tư & Bảo mật rồi nhấp Vẫn mở.",
+    "macosDmgNote": "Mở tệp .dmg và kéo LibreCorsa vào Ứng dụng. Apple đã công chứng ứng dụng này, nên macOS mở nó như mọi ứng dụng khác.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Máy Mac chip Apple Silicon",
     "macosX64Label": "Intel (.dmg)",

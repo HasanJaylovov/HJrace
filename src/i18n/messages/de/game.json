@@ -924,7 +924,7 @@
     "windowsZipNote": "Entpacke es an einem Ort, an dem du schreiben darfst (nicht Program Files), und starte LibreCorsa.exe im Ordner LibreCorsa. Bis die Codesignierung über SignPath Foundation genehmigt ist, kann SmartScreen es anhalten: Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.",
     "windowsZipLabel": ".zip herunterladen",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "Öffne die .dmg und ziehe LibreCorsa in den Ordner „Programme“. Apple hat die App noch nicht beglaubigt, deshalb hält macOS sie beim ersten Mal an: Öffne Systemeinstellungen > Datenschutz & Sicherheit und klicke auf „Dennoch öffnen“.",
+    "macosDmgNote": "Öffne die .dmg und ziehe LibreCorsa in den Ordner „Programme“. Apple hat die App beglaubigt, daher öffnet macOS sie wie jede andere App.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Apple-Silicon-Macs",
     "macosX64Label": "Intel (.dmg)",

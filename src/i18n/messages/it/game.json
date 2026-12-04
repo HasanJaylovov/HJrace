@@ -924,7 +924,7 @@
     "windowsZipNote": "Estrailo in una cartella in cui puoi scrivere (non Program Files) ed esegui LibreCorsa.exe nella cartella LibreCorsa. Finché la firma del codice tramite SignPath Foundation non viene approvata, SmartScreen può bloccarlo: fai clic su «Ulteriori informazioni», poi su «Esegui comunque».",
     "windowsZipLabel": "Scarica .zip",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "Apri il .dmg e trascina LibreCorsa in Applicazioni. Apple non l’ha ancora autenticata, quindi la prima volta macOS la blocca: apri Impostazioni di Sistema > Privacy e sicurezza e fai clic su «Apri comunque».",
+    "macosDmgNote": "Apri il .dmg e trascina LibreCorsa in Applicazioni. Apple l’ha autenticata, quindi macOS la apre come qualsiasi altra app.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Mac Apple Silicon",
     "macosX64Label": "Intel (.dmg)",

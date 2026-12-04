@@ -924,7 +924,7 @@
     "windowsZipNote": "Yazma iznin olan herhangi bir yere (Program Files olmasın) çıkar ve LibreCorsa klasöründeki LibreCorsa.exe dosyasını çalıştır. SignPath Foundation üzerinden kod imzalaması onaylanana kadar SmartScreen onu durdurabilir: Ek bilgi’ye, ardından Yine de çalıştır’a tıkla.",
     "windowsZipLabel": ".zip indir",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": ".dmg dosyasını aç ve LibreCorsa’yı Uygulamalar’a sürükle. Apple onu henüz onaylamadı, bu yüzden macOS ilk açılışta durdurur: Sistem Ayarları > Gizlilik ve Güvenlik’i aç ve Yine de Aç’a tıkla.",
+    "macosDmgNote": ".dmg dosyasını aç ve LibreCorsa’yı Uygulamalar’a sürükle. Apple onu onayladı, bu yüzden macOS onu diğer uygulamalar gibi açar.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Apple Silicon Mac’ler",
     "macosX64Label": "Intel (.dmg)",

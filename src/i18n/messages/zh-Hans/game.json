@@ -924,7 +924,7 @@
     "windowsZipNote": "解压缩至任何可写入的位置（请勿放在 Program Files），并执行 LibreCorsa 文件夹内的 LibreCorsa.exe。在通过 SignPath Foundation 申请的程序码签章核准前，SmartScreen 可能会跳出警告：请点选「其他信息」，再按「仍要执行」。",
     "windowsZipLabel": "下载 .zip",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "开启 .dmg 并将 LibreCorsa 拖曳至「应用程序」。由于尚未经过 Apple 公证，首次开启时 macOS 会拦截：请开启「系统设置 > 隐私权与安全性」，并点选「强制打开」。",
+    "macosDmgNote": "打开 .dmg 并将 LibreCorsa 拖到“应用程序”。它已通过 Apple 公证，macOS 会像打开其他应用一样直接打开它。",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Apple Silicon Mac",
     "macosX64Label": "Intel (.dmg)",

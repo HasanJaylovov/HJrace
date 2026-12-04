@@ -924,7 +924,7 @@
     "windowsZipNote": "فُكّ الضغط في أي مكان تستطيع الكتابة فيه (غير Program Files) وشغّل LibreCorsa.exe في مجلد LibreCorsa. إلى أن يُعتمد توقيع الشيفرة عبر SignPath Foundation، قد يوقفه SmartScreen: انقر «مزيد من المعلومات» ثم «التشغيل على أي حال».",
     "windowsZipLabel": "تنزيل .zip",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "افتح ملف .dmg واسحب LibreCorsa إلى «التطبيقات». لم توثّقه Apple بعد، لذا يوقفه macOS في المرة الأولى: افتح «إعدادات النظام > الخصوصية والأمن» وانقر «فتح على أي حال».",
+    "macosDmgNote": "افتح ملف .dmg واسحب LibreCorsa إلى «التطبيقات». وثّقته Apple، لذا يفتحه macOS كأي تطبيق آخر.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "أجهزة Mac بشرائح Apple Silicon",
     "macosX64Label": "Intel (.dmg)",

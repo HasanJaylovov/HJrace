@@ -924,7 +924,7 @@
     "windowsZipNote": "Ekstrak di mana saja yang bisa ditulis (bukan Program Files), lalu jalankan LibreCorsa.exe di dalam folder LibreCorsa. Sebelum penandatanganan kode lewat SignPath Foundation disetujui, SmartScreen mungkin menghentikannya: klik Info selengkapnya, lalu Tetap jalankan.",
     "windowsZipLabel": "Unduh .zip",
     "windowsZipDetail": "Windows x64",
-    "macosDmgNote": "Buka .dmg dan seret LibreCorsa ke Aplikasi. Apple belum menotarisasinya, jadi saat pertama kali macOS menghentikannya: buka Pengaturan Sistem > Privasi & Keamanan lalu klik Tetap Buka.",
+    "macosDmgNote": "Buka .dmg dan seret LibreCorsa ke Aplikasi. Apple sudah menotarisasinya, jadi macOS membukanya seperti aplikasi lain.",
     "macosArm64Label": "Apple Silicon (.dmg)",
     "macosArm64Detail": "Mac Apple Silicon",
     "macosX64Label": "Intel (.dmg)",
