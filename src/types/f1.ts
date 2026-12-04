@@ -329,6 +329,8 @@ export interface RaceStandingEntry {
   pitStops?: number;
   /** Stopped in its pit box while the crew works: seconds so far, and the stop's whole length (s) */
   pitBox?: { elapsedS: number; totalS: number };
+  /** The vehicle model the car drives (`VehicleModelId`), where the race knows it: the HUD's picture and name of it */
+  vehicle?: string;
 }
 
 /** Specific cause of a DNF or disqualification, shown on the finish banner and race results screen */
