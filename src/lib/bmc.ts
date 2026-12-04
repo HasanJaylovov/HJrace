@@ -28,6 +28,27 @@ export function bmcPopupOpen(): boolean {
   return backdrop()?.style.width === "100%";
 }
 
+/** Told on each change of the backdrop's style: the popup opening or closing (BmcCodePanel.tsx) */
+const listeners = new Set<() => void>();
+let watched: HTMLElement | null = null;
+
+/** Follows the backdrop once the script has made it */
+function watch(): void {
+  const b = backdrop();
+  if (!b || b === watched) return;
+  watched = b;
+  new MutationObserver(() => listeners.forEach((l) => l())).observe(b, { attributes: true, attributeFilter: ["style"] });
+}
+
+/** For useSyncExternalStore with bmcPopupOpen: the listener hears the popup open and close */
+export function subscribeBmcPopup(listener: () => void): () => void {
+  listeners.add(listener);
+  watch();
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /** Closes the popup if it is open; true when it was (a Back press it handled) */
 export function closeBmcPopup(): boolean {
   if (!bmcPopupOpen()) return false;
@@ -93,6 +114,7 @@ export function openBmcPopup(description = "Keep LibreCorsa free and its servers
       return;
     }
     window.addEventListener("keydown", onKey, true);
+    watch();
     added.click();
   };
   script.onload = () => {

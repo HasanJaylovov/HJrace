@@ -480,7 +480,15 @@
     "donateToVia": "{maker} için {site} üzerinden bağış yap",
     "supportOnSite": "{maker} için {site} üzerinden destek ol",
     "donateTo": "{maker} için bağış yap",
-    "supportMaker": "{maker} için destek ol"
+    "supportMaker": "{maker} için destek ol",
+    "codePanel": {
+      "title": "Destekçi rozeti",
+      "body": "Bu kodu mesajına yaz, sürücü adların Destekçi rozetini alsın.",
+      "supporter": "Adlarında Destekçi rozeti var. Teşekkürler.",
+      "copy": "Kopyala",
+      "copied": "Kopyalandı",
+      "credit": "Jenerikte adımla teşekkür et"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC patinaj",

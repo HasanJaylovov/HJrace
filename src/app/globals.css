@@ -1453,3 +1453,43 @@ body {
 #bmc-wbtn {
   display: none !important;
 }
+
+/*
+ * The Supporter code beside the tip popup (src/components/support/BmcCodePanel.tsx). Above the popup's backdrop
+ * (z-index 9999999), so a press on it never closes the popup. On a computer it sits under the popup's frame, as wide
+ * and as far from the edge as the frame (the script's 420 px, 18 px in), and the frame ends above it; on a phone, where
+ * the popup fills the screen, it is a strip along the bottom and the frame ends above that. The script's own sizes are
+ * inline styles, hence !important.
+ */
+.lc-bmc-code {
+  position: fixed;
+  z-index: 10000000;
+  right: 18px;
+  bottom: 18px;
+  width: min(420px, calc(100vw - 36px));
+}
+html[data-bmc-code] #bmc-iframe {
+  top: auto !important;
+  bottom: calc(var(--lc-bmc-code-h, 0px) + 28px) !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: calc(100vh - var(--lc-bmc-code-h, 0px) - 46px) !important;
+  height: calc(100dvh - var(--lc-bmc-code-h, 0px) - 46px) !important;
+}
+@media (max-width: 479.98px) {
+  .lc-bmc-code {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--color-lc-void);
+  }
+  html[data-bmc-code] #bmc-iframe {
+    top: 0 !important;
+    bottom: auto !important;
+    border-radius: 0 !important;
+    height: calc(100vh - var(--lc-bmc-code-h, 0px)) !important;
+    height: calc(100dvh - var(--lc-bmc-code-h, 0px)) !important;
+  }
+}

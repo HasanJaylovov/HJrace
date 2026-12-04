@@ -480,7 +480,15 @@
     "donateToVia": "通过 {site} 赞助 {maker}",
     "supportOnSite": "在 {site} 支持 {maker}",
     "donateTo": "赞助 {maker}",
-    "supportMaker": "支持 {maker}"
+    "supportMaker": "支持 {maker}",
+    "codePanel": {
+      "title": "赞助者徽章",
+      "body": "在留言中写上这个代码，你的车手名称就会获得赞助者徽章。",
+      "supporter": "你的名称已有赞助者徽章。谢谢你。",
+      "copy": "复制",
+      "copied": "已复制",
+      "credit": "在制作人员名单中具名感谢我"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC 滑移",

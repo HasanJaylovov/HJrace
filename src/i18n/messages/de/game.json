@@ -480,7 +480,15 @@
     "donateToVia": "An {maker} über {site} spenden",
     "supportOnSite": "{maker} auf {site} unterstützen",
     "donateTo": "An {maker} spenden",
-    "supportMaker": "{maker} unterstützen"
+    "supportMaker": "{maker} unterstützen",
+    "codePanel": {
+      "title": "Unterstützer-Abzeichen",
+      "body": "Schreib diesen Code in deine Nachricht, dann bekommen deine Fahrernamen das Unterstützer-Abzeichen.",
+      "supporter": "Deine Namen tragen das Unterstützer-Abzeichen. Danke!",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "credit": "Mich in den Credits namentlich danken"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC-Schlupf",

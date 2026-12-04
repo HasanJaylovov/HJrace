@@ -480,7 +480,15 @@
     "donateToVia": "Doar para {maker} via {site}",
     "supportOnSite": "Apoiar {maker} no {site}",
     "donateTo": "Doar para {maker}",
-    "supportMaker": "Apoiar {maker}"
+    "supportMaker": "Apoiar {maker}",
+    "codePanel": {
+      "title": "Selo de Apoiador",
+      "body": "Coloque este código na sua mensagem e seus nomes de piloto ganham o selo de Apoiador.",
+      "supporter": "Seus nomes já têm o selo de Apoiador. Obrigado.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "credit": "Me agradecer pelo nome nos créditos"
+    }
   },
   "setupSheet": {
     "tcSlip": "Deslizamento do TC",

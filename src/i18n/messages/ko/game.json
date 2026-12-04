@@ -480,7 +480,15 @@
     "donateToVia": "{site}로 {maker} 후원하기",
     "supportOnSite": "{site}에서 {maker} 후원하기",
     "donateTo": "{maker} 후원하기",
-    "supportMaker": "{maker} 지원하기"
+    "supportMaker": "{maker} 지원하기",
+    "codePanel": {
+      "title": "후원자 배지",
+      "body": "메시지에 이 코드를 넣으면 내 드라이버 이름에 후원자 배지가 붙습니다.",
+      "supporter": "내 이름에 후원자 배지가 있습니다. 감사합니다.",
+      "copy": "복사",
+      "copied": "복사됨",
+      "credit": "크레딧에 내 이름으로 감사 표시하기"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC 슬립",

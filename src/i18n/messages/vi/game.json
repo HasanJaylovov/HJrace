@@ -480,7 +480,15 @@
     "donateToVia": "Ủng hộ {maker} qua {site}",
     "supportOnSite": "Ủng hộ {maker} trên {site}",
     "donateTo": "Ủng hộ {maker}",
-    "supportMaker": "Ủng hộ {maker}"
+    "supportMaker": "Ủng hộ {maker}",
+    "codePanel": {
+      "title": "Huy hiệu Người ủng hộ",
+      "body": "Ghi mã này vào lời nhắn, tên tay đua của bạn sẽ có huy hiệu Người ủng hộ.",
+      "supporter": "Tên của bạn đã có huy hiệu Người ủng hộ. Cảm ơn bạn.",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "credit": "Cảm ơn tôi bằng tên trong phần ghi công"
+    }
   },
   "setupSheet": {
     "tcSlip": "Độ trượt TC",

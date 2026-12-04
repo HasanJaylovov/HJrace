@@ -480,7 +480,15 @@
     "donateToVia": "تبرّع لصالح {maker} عبر {site}",
     "supportOnSite": "ادعم {maker} عبر {site}",
     "donateTo": "تبرّع لصالح {maker}",
-    "supportMaker": "ادعم {maker}"
+    "supportMaker": "ادعم {maker}",
+    "codePanel": {
+      "title": "شارة الداعم",
+      "body": "ضع هذا الرمز في رسالتك لتحصل أسماؤك كسائق على شارة الداعم.",
+      "supporter": "أسماؤك تحمل شارة الداعم. شكرًا لك.",
+      "copy": "نسخ",
+      "copied": "تم النسخ",
+      "credit": "اذكر اسمي في الشكر ضمن قائمة المساهمين"
+    }
   },
   "setupSheet": {
     "tcSlip": "انزلاق TC",

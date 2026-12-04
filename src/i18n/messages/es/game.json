@@ -480,7 +480,15 @@
     "donateToVia": "Donar a {maker} con {site}",
     "supportOnSite": "Apoyar a {maker} en {site}",
     "donateTo": "Donar a {maker}",
-    "supportMaker": "Apoyar a {maker}"
+    "supportMaker": "Apoyar a {maker}",
+    "codePanel": {
+      "title": "Insignia de Mecenas",
+      "body": "Pon este código en tu mensaje y tus nombres de piloto recibirán la insignia de Mecenas.",
+      "supporter": "Tus nombres ya tienen la insignia de Mecenas. Gracias.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "credit": "Agradecerme por mi nombre en los créditos"
+    }
   },
   "setupSheet": {
     "tcSlip": "Deslizamiento TC",

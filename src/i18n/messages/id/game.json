@@ -480,7 +480,15 @@
     "donateToVia": "Donasi ke {maker} via {site}",
     "supportOnSite": "Dukung {maker} di {site}",
     "donateTo": "Donasi ke {maker}",
-    "supportMaker": "Dukung {maker}"
+    "supportMaker": "Dukung {maker}",
+    "codePanel": {
+      "title": "Lencana Pendukung",
+      "body": "Tulis kode ini di pesanmu, dan nama pembalapmu akan mendapat lencana Pendukung.",
+      "supporter": "Namamu sudah memiliki lencana Pendukung. Terima kasih.",
+      "copy": "Salin",
+      "copied": "Disalin",
+      "credit": "Sebut namaku di daftar terima kasih pada kredit"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC slip",

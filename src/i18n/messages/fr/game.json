@@ -480,7 +480,15 @@
     "donateToVia": "Faire un don à {maker} via {site}",
     "supportOnSite": "Soutenir {maker} sur {site}",
     "donateTo": "Faire un don à {maker}",
-    "supportMaker": "Soutenir {maker}"
+    "supportMaker": "Soutenir {maker}",
+    "codePanel": {
+      "title": "Badge Soutien",
+      "body": "Mettez ce code dans votre message et vos noms de pilote recevront le badge Soutien.",
+      "supporter": "Vos noms ont le badge Soutien. Merci.",
+      "copy": "Copier",
+      "copied": "Copié",
+      "credit": "Me remercier par mon nom dans les crédits"
+    }
   },
   "setupSheet": {
     "tcSlip": "Glissement TC",

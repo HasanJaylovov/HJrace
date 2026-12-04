@@ -480,7 +480,15 @@
     "donateToVia": "Dona a {maker} con {site}",
     "supportOnSite": "Supporta {maker} su {site}",
     "donateTo": "Dona a {maker}",
-    "supportMaker": "Supporta {maker}"
+    "supportMaker": "Supporta {maker}",
+    "codePanel": {
+      "title": "Badge Sostenitore",
+      "body": "Scrivi questo codice nel messaggio e i tuoi nomi da pilota riceveranno il badge Sostenitore.",
+      "supporter": "I tuoi nomi hanno il badge Sostenitore. Grazie.",
+      "copy": "Copia",
+      "copied": "Copiato",
+      "credit": "Ringraziami per nome nei riconoscimenti"
+    }
   },
   "setupSheet": {
     "tcSlip": "Slittamento TC",

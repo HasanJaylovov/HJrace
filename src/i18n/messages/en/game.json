@@ -480,7 +480,15 @@
     "donateToVia": "Donate to {maker} via {site}",
     "supportOnSite": "Support {maker} on {site}",
     "donateTo": "Donate to {maker}",
-    "supportMaker": "Support {maker}"
+    "supportMaker": "Support {maker}",
+    "codePanel": {
+      "title": "Supporter badge",
+      "body": "Put this code in your message and your driver names get the Supporter badge.",
+      "supporter": "Your names have the Supporter badge. Thank you.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "credit": "Thank me by name in the credits"
+    }
   },
   "setupSheet": {
     "tcSlip": "TC slip",
