@@ -96,6 +96,8 @@ interface HarnessQuery {
   trial: TrialUploadState["state"] | "none" | null;
   /** The GT-Like layout's settings (`gt=revCounter:analog,brakeCue:1`), the rest at their defaults */
   gt: GtLikeSettings;
+  /** `mfd=open` draws the MFD open; `mfd=radar` open on Info's Radar sheet */
+  mfdOpen: boolean;
   /** A race flag up for the player (`flag=blue|blueWarn|lapped`: the blue flag, after its warning, a lapped car ahead) */
   flag: "blue" | "blueWarn" | "lapped" | null;
   /** The post-lap toast for a lap that is this (`lap=delta|pb|invalid|waiting`; null: none) */
@@ -234,6 +236,18 @@ function readParts(raw: string | null): HudLayoutParts {
   }
 }
 
+/** `mfd=open` or `mfd=radar` (the remembered sheet set to Radar, as a player who left it there) */
+function readMfdOpen(v: string | null): boolean {
+  if (v === "radar") {
+    try {
+      window.localStorage.setItem("lc.mfd", JSON.stringify({ tab: "info", sheet: "radar" }));
+    } catch {
+      // No storage: it opens on the first sheet
+    }
+  }
+  return v === "open" || v === "radar";
+}
+
 function readQuery(): HarnessQuery {
   const q = new URLSearchParams(window.location.search);
   const scenario = q.get("scenario") as HudScenario | null;
@@ -242,6 +256,7 @@ function readQuery(): HarnessQuery {
     scenario: scenario && HUD_SCENARIOS.includes(scenario) ? scenario : "race",
     bg: q.get("bg") ?? DEFAULT_BG,
     mfd: q.get("mfd") !== "0",
+    mfdOpen: readMfdOpen(q.get("mfd")),
     extras: q.get("extras") === "1",
     map: q.get("map") === "local" ? "local" : "full",
     chrome: q.get("chrome") !== "0",
@@ -381,8 +396,9 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         tracker={tracker}
         trackLengthM={track.totalLengthM}
         compound={fixture.compound}
-        defaultFolded={Boolean(style.options.mfdFolded)}
+        defaultFolded={!query.mfdOpen && Boolean(style.options.mfdFolded)}
         onChangePitStrategy={onChangePitStrategy}
+        radarSheet={query.style === "touring" && query.gt.mfdRadar}
       />
     </div>
   ) : undefined;
