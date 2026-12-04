@@ -36,6 +36,8 @@ export const STRAIGHT_GRID_CARS: Readonly<Record<string, number>> = {
   dunsfold: 5,
   le_mans_82: 13,
   speedvegas: 15,
+  // The kart circuit: a sixth kart would start in the first corner
+  speedvegas_kart: 5,
   spielberg_inner: 2,
   vir_patriot: 5,
   vir_patriot_reverse: 12,

@@ -1,6 +1,6 @@
 /**
  * Every circuit's pit lane (src/lib/sim/pit/pit-lane.ts), against its own lap:
- *   - the layouts with no pit lane have none (hill climbs, Dunsfold's teardrop, Spielberg's inner loop);
+ *   - the layouts with no pit lane have none (hill climbs, Dunsfold's teardrop, Spielberg's inner loop, the SpeedVegas kart circuit);
  *   - a car driven down the lane joins it at the entry, is in the speed-limit zone for most of it, reaches every pit box,
  *     and its lap position only goes forward, crossing the line at most once;
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
@@ -40,7 +40,7 @@ import { trackColliders } from "../../src/lib/sim/track-colliders";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 
-const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner"]);
+const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "speedvegas_kart"]);
 /**
  * Circuits whose pit limit starts at the start of the entry road (`fromEntryRoad`), not at the entry line 280-350 m
  * down it: the limiter is on within `ENTRY_ROAD_LIMITER_M` of where the lane leaves the lap's road
