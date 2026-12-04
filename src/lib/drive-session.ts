@@ -73,6 +73,7 @@ import { BAKED_AO, FLOOD, PROBES, lightingOn } from "@/lib/render/lighting-look"
 import { installVertexOcclusion } from "@/lib/render/vertex-occlusion";
 import { installProbeGrid, type CorridorLine, type ProbeBakeJob } from "@/lib/render/probe-grid";
 import { ProbeGrid } from "@/lib/render/probe-grid-host";
+import { attachCircuitScreens, type CircuitScreens } from "@/lib/render/circuit-screens";
 import { applyCircuitNightLights, circuitNightSpec } from "@/lib/render/circuit-night-lights";
 import { createCrowds, crowdsRequested, type CrowdTier, type Crowds } from "@/lib/render/crowds";
 import { createFlagPanels, flagPanelsRequested, type FlagCarPose, type FlagPanels } from "@/lib/render/flag-panels";
@@ -2476,6 +2477,8 @@ export class DriveSession {
     let venueNight: VenueNightLighting | null = null;
     /** WebGL's nearest lamps as real lights on the cars (flood-lights.ts); Ultra lights them all instead */
     let floodLights: FloodLights | null = null;
+    /** The circuit's video screens (circuit-screens.ts): set up once its model is in */
+    let circuitScreens: CircuitScreens | null = null;
     const lampSpec = track.nightLighting ? null : circuitNightSpec(trackId);
     /**
      * WebGPU (Ultra): the night's material patches (the circuit lamps' map, the lamps' light on the cars, the other
@@ -2760,6 +2763,8 @@ export class DriveSession {
       if (lightingOn("bakedao") && installVertexOcclusion([root], BAKED_AO.directShare)) console.info("[light] baked occlusion on the circuit");
       ensureVenueNight(root);
       ensureOpponentBeams(root);
+      // before the shader warm-up: the screens' materials compile for their video texture
+      circuitScreens = attachCircuitScreens(root, trackId, { quality: settings.graphics.quality, stillsOnly: touchGraphics });
       physics.attachTrackRoot?.(root);
       // After the attach: the probes stand on the colliders' ground
       buildProbeGrid(root);
@@ -3514,6 +3519,7 @@ export class DriveSession {
       // Ultra draws High's look in the effects that have no Ultra of their own (the tables below have an Ultra entry)
       const drawn = renderQuality(g.quality);
       venueNight?.setQuality(drawn);
+      circuitScreens?.setQuality(g.quality);
       // the lamps on the cars cost the cars' pixels only (no recompile either way): every rung but Low keeps them
       floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
@@ -9194,6 +9200,7 @@ export class DriveSession {
         env.update(physics.worldPosition, camera);
         postFx.setSunGlare(env.sunGlare);
         offscreenPosesFresh = false;
+        circuitScreens?.update(camera, nowMs);
         startupMonitor?.begin();
         // Not in the aerial tour or while paused (once primed): reflections are static when the scene is frozen
         // The garage stands in for the circuit behind the menus (the title screen, its showroom and the first-run setup),
@@ -9624,6 +9631,7 @@ export class DriveSession {
         headlightSlot.dispose();
       }
       stormLightning?.dispose();
+      circuitScreens?.dispose();
       opponentBeams?.dispose();
       env.dispose();
       rainFx.dispose();
