@@ -450,6 +450,7 @@
   "simulator.formulaTeamCars": "Lap board car filter: the board shared by all the Formula 1 team cars, which drive on one physics model.",
   "simulator.lapNoLongerSaved": "Posting a saved best lap: a faster lap has replaced it in this browser.",
   "simulator.nameNotChanged": "Changing the driver name failed (no reason given by the server).",
+  "simulator.racingLineHeld": "Short notice at the top of the screen when the player presses the racing line key (or its pad button or the pause menu switch) in a private room whose host has set the racing line for everyone (off, or braking zones only): the key does nothing there.",
   "simulator.setupLoadFailed": "Notice after trying another driver's car setup from the lap board. {driver}: the driver's name.",
   "simulator.setupMissing": "Notice: that driver's lap has no car setup saved with it. {driver}: the driver's name.",
   "simulator.trialEndedForRace": "Notice when the player joins a multiplayer race or room during a time trial: the trial's low fuel and its fixed dials end, and the car goes back to the player's own garage setup.",

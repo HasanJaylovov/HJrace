@@ -990,6 +990,7 @@
     "restartMulligan": "{count, plural, other {将使用一次重赛机会：剩 # 次}}",
     "carAutoSwitched": "已切换至 {car}：大厅已锁定为 {rule}",
     "carBlockedByLobby": "在此大厅期间车辆已锁定为 {rule}",
+    "racingLineHeld": "房主已为本房间设定赛车线",
     "webgpuFallback": "极致无法在此启动 WebGPU，暂时改用高画质",
     "webgpuFirefox": "极致的 WebGPU 暂不支持 Firefox，因此改用高画质",
     "preparingLights": "正在为新的天气条件准备灯光…",

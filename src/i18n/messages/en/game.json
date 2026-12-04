@@ -990,6 +990,7 @@
     "restartMulligan": "{count, plural, one {Uses a mulligan: # left} other {Uses a mulligan: # left}}",
     "carAutoSwitched": "Switched to {car}: lobby locked to {rule}",
     "carBlockedByLobby": "Car locked to {rule} while in this lobby",
+    "racingLineHeld": "The host has set the racing line for this room",
     "webgpuFallback": "Ultra couldn't start WebGPU here, so High is on for now",
     "webgpuFirefox": "Ultra's WebGPU doesn't run on Firefox yet, so High is on",
     "preparingLights": "Preparing the lights for the new conditions…",

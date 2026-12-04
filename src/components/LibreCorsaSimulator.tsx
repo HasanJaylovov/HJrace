@@ -87,7 +87,7 @@ import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; //
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialLockOf } from "@/lib/sim/time-trial-lock";
 import { careerOverlay, holdDriveRules, holdRulesOverlay, overlayAfterOwnEdit, scheduledEntryOverlay, scheduledRaceOverlay, trialOverlay, withRulesOverlay, type RulesOverlay } from "@/lib/sim/session-rules";
-import { holdRoomRacingLine, roomRacingLineRule, withRoomRacingLine } from "@/lib/sim/room-racing-line";
+import { holdRoomRacingLine, racingLineHeld, roomRacingLineRule, withRoomRacingLine } from "@/lib/sim/room-racing-line";
 import { enterRaceConditions, scheduledRaceRules, type RaceRulesSummary } from "@/lib/sim/race-entry";
 import { withRaceAids } from "@/lib/sim/race-aids";
 import { leavesRaceQueue } from "@/lib/sim/race-queue";
@@ -1070,9 +1070,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setPreference("liveryId", livery.id);
   }, [setPreference]);
 
+  /** The racing line key, its pad button and the pause menu's switch: while a private room's host holds the line, a notice says so */
   const handleToggleRacingLine = useCallback(() => {
+    if (racingLineHeld(racingLineRuleRef.current)) {
+      showMpCarNotice(tr("game.simulator.racingLineHeld"));
+      return;
+    }
     setSettings((prev) => ({ ...prev, racingLine: !prev.racingLine }));
-  }, []);
+  }, [showMpCarNotice]);
 
   const handleToggleMute = useCallback(() => session?.toggleMute(), [session]);
   // The music alone: a press also unlocks the audio, so the first press on a silent menu starts the music
