@@ -293,5 +293,6 @@
   "wheelButtons.paddleForNeutral": "Status while binding Neutral, after the player pressed a gear paddle. Esc = the Escape key.",
   "wheel.customRotationHint": "Hint under the custom rotation slider. Rotation = how far the steering wheel turns lock to lock, in degrees.",
   "wheel.rotationExact": "Label of the number field beside the custom rotation slider: the rotation typed in degrees.",
-  "padButtons.gearForNeutral": "Status while binding Neutral on a controller, after the player pressed a gear button. {button}: the button's name, like A or RB. Esc = the Escape key."
+  "padButtons.gearForNeutral": "Status while binding Neutral on a controller, after the player pressed a gear button. {button}: the button's name, like A or RB. Esc = the Escape key.",
+  "wheel.supportLine": "Shown once ever, under the pedal settings, after the player has set up a wheel and driven. Keep the <link></link> tags around the link text; it opens the support page in a new tab."
 }

@@ -273,7 +273,8 @@
       "group4": "Group 4 Procar"
     },
     "customRotationHint": "Ketik angka persisnya dari software setir milikmu, agar setir di layar berputar bersama setirmu",
-    "rotationExact": "Derajat"
+    "rotationExact": "Derajat",
+    "supportLine": "LibreCorsa gratis. Kalau terasa enak dikendarai dengan setirmu, donasi membantu agar tetap begitu. <link>Dukung LibreCorsa</link>"
   },
   "pedals": {
     "title": "Pedal",

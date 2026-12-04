@@ -273,7 +273,8 @@
       "group4": "Gruppo 4 Procar"
     },
     "customRotationHint": "Scrivi il numero esatto dal software del tuo volante, così il volante sullo schermo gira con il tuo",
-    "rotationExact": "Gradi"
+    "rotationExact": "Gradi",
+    "supportLine": "LibreCorsa è gratuito. Se si guida bene con il tuo volante, una donazione aiuta a mantenerlo così. <link>Sostieni LibreCorsa</link>"
   },
   "pedals": {
     "title": "Pedali",

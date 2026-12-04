@@ -62,6 +62,7 @@ import { RetiredAppNotice } from "../RetiredAppNotice";
 import { useFfbBrowserBlock } from "../useFfbBrowserBlock";
 import { CAPTURE_TIMEOUT_S, useButtonCapture } from "./button-capture";
 import { Hint, StatusPill, TrackMeter } from "./setup-ui";
+import { WheelSupportLine } from "@/components/support/WheelSupportLine";
 
 type CalTarget = "steer" | "throttle" | "brake" | "clutch";
 type PedalTarget = Exclude<CalTarget, "steer">;
@@ -909,6 +910,8 @@ export function WheelSetup({ first }: { first?: boolean }) {
           },
         )}
         <SettingField def={wheelBrakeCurve} />
+        {/* Once ever, with the wheel and pedals set up: a line about supporting the game */}
+        <WheelSupportLine ready={pads.length > 0 && Boolean(w.steer && w.throttle && w.brake)} />
       </SettingsCard>
 
       <SettingsCard title={tx("steeringFilters")} rows={[...rows.steerLock, ...wheelSteerFilters]} />

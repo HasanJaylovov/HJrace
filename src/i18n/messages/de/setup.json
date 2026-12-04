@@ -273,7 +273,8 @@
       "group4": "Gruppe-4-Procar"
     },
     "customRotationHint": "Gib die genaue Zahl aus der Software deines Lenkrads ein, damit sich das Lenkrad auf dem Bildschirm mit deinem dreht",
-    "rotationExact": "Grad"
+    "rotationExact": "Grad",
+    "supportLine": "LibreCorsa ist kostenlos. Wenn es sich auf deinem Lenkrad gut fährt, hilft eine Spende, dass es so bleibt. <link>LibreCorsa unterstützen</link>"
   },
   "pedals": {
     "title": "Pedale",

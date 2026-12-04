@@ -273,7 +273,8 @@
       "group4": "Group 4 Procar"
     },
     "customRotationHint": "اكتب الرقم الدقيق من برنامج عجلتك الخاص، لكي تدور العجلة على الشاشة مع عجلتك",
-    "rotationExact": "الدرجات"
+    "rotationExact": "الدرجات",
+    "supportLine": "LibreCorsa مجانية. إن كانت القيادة بها جيدة على مقودك، فالتبرع يساعد على إبقائها كذلك. <link>ادعم LibreCorsa</link>"
   },
   "pedals": {
     "title": "الدواسات",
