@@ -142,7 +142,9 @@
     "rightsTitle": "Pemegang hak dan penghapusan",
     "rightsBody": "Jika kamu pembuat model, tekstur, suara, atau aset lain yang digunakan di sini dan belum dicantumkan, salah dicantumkan, menggunakan lisensi yang keliru, atau tidak seharusnya ada di LibreCorsa, beri tahu aku: aku akan memperbaikinya atau menghapusnya, biasanya dalam 7 hari.",
     "rightsButton": "Permintaan hak atau penghapusan",
-    "builtWith": "Dibangun dengan Next.js, React, Three.js, dan Tailwind CSS. Kode sumber dilisensikan di bawah GNU AGPL v3.0; aset 3D dan audio hanya untuk penggunaan edukasi nonkomersial."
+    "builtWith": "Dibangun dengan Next.js, React, Three.js, dan Tailwind CSS. Kode sumber dilisensikan di bawah GNU AGPL v3.0; aset 3D dan audio hanya untuk penggunaan edukasi nonkomersial.",
+    "supporters": "Pendukung",
+    "supportersBody": "Terima kasih kepada semua yang mendukung LibreCorsa. Para pendukung ini ingin disebut namanya:"
   },
   "browser": {
     "search": "Cari",

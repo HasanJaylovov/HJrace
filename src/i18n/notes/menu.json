@@ -742,5 +742,7 @@
   "credits.m6Work": "Credits: {author} made the {car}'s model, liveries (paint schemes), sound and physics. Names stay as written.",
   "credits.madeWith": "Credits, BMW M6 GT3: the mod was made together with {name} (a person).",
   "credits.lianaWork": "Credits, Suzuki Liana: the car's physics come from {title} (a mod's own title, in English) on {site}, by {author}. Names in {braces} and inside <tags> (people, mods, models, cars, sites) stay exactly as written; translate only the words around them, and keep every tag around its {name}.",
-  "carBrowser.leaveRace": "Car picker button, for a car the scheduled online race the player entered doesn't allow: leaves that race and drives this car instead (the line above it, carBrowser.leaveRaceForCar, says why). Keep it short: one button line beside a key prompt."
+  "carBrowser.leaveRace": "Car picker button, for a car the scheduled online race the player entered doesn't allow: leaves that race and drives this car instead (the line above it, carBrowser.leaveRaceForCar, says why). Keep it short: one button line beside a key prompt.",
+  "credits.supporters": "Heading in the Credits: the people who donated and asked to be listed by name.",
+  "credits.supportersBody": "Line above the list of supporters' driver names. Ends with a colon because the names follow."
 }

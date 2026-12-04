@@ -58,6 +58,7 @@ export interface RailRowProps {
   expanded?: boolean;
   /** A link out, opened in a new tab, instead of an action */
   href?: string;
+  /** The action; on a link, run as it opens */
   onClick?: () => void;
   /** A tag after the label ("2 in lobby") */
   badge?: React.ReactNode;
@@ -142,7 +143,7 @@ export const RailRow: React.FC<RailRowProps> = ({
     </>
   );
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" data-rail-id={id} onPointerEnter={focusOnHover} className={classes}>
+    <a href={href} target="_blank" rel="noopener noreferrer" data-rail-id={id} onPointerEnter={focusOnHover} onClick={onClick} className={classes}>
       {inner}
     </a>
   ) : (

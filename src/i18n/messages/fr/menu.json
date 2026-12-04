@@ -142,7 +142,9 @@
     "rightsTitle": "Ayants droit et retrait",
     "rightsBody": "Si vous avez créé un modèle, une texture, un son ou un autre élément utilisé ici et qu’il n’est pas crédité, mal crédité, sous la mauvaise licence ou n’a pas vocation à figurer dans LibreCorsa, dites-le-moi : je le corrigerai ou le retirerai, généralement sous 7 jours.",
     "rightsButton": "Demande d’ayant droit ou de retrait",
-    "builtWith": "Construit avec Next.js, React, Three.js et Tailwind CSS. Code source sous licence GNU AGPL v3.0 ; les éléments 3D et audio sont réservés à un usage éducatif non commercial."
+    "builtWith": "Construit avec Next.js, React, Three.js et Tailwind CSS. Code source sous licence GNU AGPL v3.0 ; les éléments 3D et audio sont réservés à un usage éducatif non commercial.",
+    "supporters": "Soutiens",
+    "supportersBody": "Merci à toutes celles et ceux qui soutiennent LibreCorsa. Ces soutiens ont demandé à être nommés :"
   },
   "browser": {
     "search": "Rechercher",

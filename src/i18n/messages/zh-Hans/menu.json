@@ -142,7 +142,9 @@
     "rightsTitle": "着作权人与下架申请",
     "rightsBody": "若此处使用的模型、材质、音效或其他素材为你所创作，且未获署名、署名有误、授权不符，或不应收录于 LibreCorsa 中，请告诉我：我通常会在 7 天内修正或下架。",
     "rightsButton": "着作权或下架申请",
-    "builtWith": "以 Next.js、React、Three.js 与 Tailwind CSS 建置。原始码采 GNU AGPL v3.0 授权；3D 模型与音讯素材仅供非商业教育用途使用。"
+    "builtWith": "以 Next.js、React、Three.js 与 Tailwind CSS 建置。原始码采 GNU AGPL v3.0 授权；3D 模型与音讯素材仅供非商业教育用途使用。",
+    "supporters": "赞助者",
+    "supportersBody": "感谢每一位赞助 LibreCorsa 的人。以下赞助者希望具名致谢："
   },
   "browser": {
     "search": "搜寻",

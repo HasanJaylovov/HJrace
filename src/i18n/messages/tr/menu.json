@@ -142,7 +142,9 @@
     "rightsTitle": "Hak sahipleri ve kaldırma",
     "rightsBody": "Burada kullanılan bir model, doku, ses veya başka bir öğe sana aitse ve adın geçmiyorsa, yanlış yazıldıysa, yanlış lisans altındaysa ya da LibreCorsa’da yer alması gerekmiyorsa bana bildir: genellikle 7 gün içinde düzeltirim veya kaldırırım.",
     "rightsButton": "Hak veya kaldırma talebi",
-    "builtWith": "Next.js, React, Three.js ve Tailwind CSS ile yapıldı. Kaynak kodu GNU AGPL v3.0 lisanslıdır; 3B ve ses öğeleri yalnızca ticari olmayan eğitim amaçlı kullanım içindir."
+    "builtWith": "Next.js, React, Three.js ve Tailwind CSS ile yapıldı. Kaynak kodu GNU AGPL v3.0 lisanslıdır; 3B ve ses öğeleri yalnızca ticari olmayan eğitim amaçlı kullanım içindir.",
+    "supporters": "Destekçiler",
+    "supportersBody": "LibreCorsa’yı destekleyen herkese teşekkürler. Bu destekçiler adlarının yazılmasını istedi:"
   },
   "browser": {
     "search": "Ara",

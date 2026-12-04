@@ -69,6 +69,8 @@ import { APPLE_APP } from "@/lib/store-mode";
 import { moddersList } from "@/lib/modders";
 import { workText, type ModderWorkItem } from "@/lib/modder-work";
 import type { PromptItem } from "@/lib/support-prompt";
+import { countSupportPress } from "@/lib/support-press";
+import { fetchSupporterCredits } from "@/lib/support-goal";
 import { SupportButton } from "@/components/SupportButton";
 import { SupportCard, type SupportCardOffer } from "@/components/support/SupportCard";
 import { cx } from "@/components/ui/styles";
@@ -313,7 +315,10 @@ const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThank
       size="sm"
       variant="secondary"
       icon={<Icon name="support" />}
-      onClick={() => onThanked?.(own.maker)}
+      onClick={() => {
+        countSupportPress("note", "page");
+        onThanked?.(own.maker);
+      }}
       className="self-start"
     >
       {tx("ownButton")}
@@ -340,6 +345,38 @@ const SupportNote: React.FC<{ items: PromptItem[]; onClose?: () => void; onThank
   );
 };
 
+/**
+ * The supporters who asked to be thanked by name (the switch beside their Supporter code), under the modders: nothing
+ * until there is one. Names only, no payment link, so in the store builds too
+ */
+const CreditSupporters: React.FC = () => {
+  const tx = useTranslations("menu.credits");
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    void fetchSupporterCredits().then((n) => live && setNames(n));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!names.length) return null;
+  return (
+    <section aria-labelledby="credit-supporters" className="flex flex-col gap-1.5 border-t border-lc-line py-4">
+      <h3 id="credit-supporters" className="lc-row-label m-0">
+        {tx("supporters")}
+      </h3>
+      <p className="lc-body m-0 max-w-[70ch]">{tx("supportersBody")}</p>
+      <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0">
+        {names.map((n) => (
+          <li key={n} className="lc-body text-lc-chalk">
+            <bdi>{n}</bdi>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 const Credits: React.FC = () => {
   const tx = useTranslations("menu.credits");
   // Store builds leave out payment links (Patreon, PayPal), as ModderSupport does
@@ -349,6 +386,7 @@ const Credits: React.FC = () => {
       <p className="m-0 max-w-[760px] text-[18px] leading-snug font-semibold text-lc-chalk sm:text-[20px]">{tx("intro")}</p>
 
       <ModderSupport />
+      <CreditSupporters />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-x-8">
         <div>
@@ -1037,7 +1075,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
     // The support page (src/app/support), in a new tab; not in the Android app (store-mode.ts)
     ...(storeBuild
       ? []
-      : [{ id: "support", label: t("support"), icon: "support" as const, href: withBasePath("/support") }]),
+      : [{ id: "support", label: t("support"), icon: "support" as const, href: withBasePath("/support"), run: () => countSupportPress("title-menu", "page") }]),
     {
       id: "whatsNew",
       label: th("tabs.whatsNew"),

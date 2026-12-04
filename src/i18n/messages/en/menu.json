@@ -142,7 +142,9 @@
     "rightsTitle": "Rights holders and takedown",
     "rightsBody": "If you made a model, texture, sound or other asset used here and it is uncredited, credited wrongly, under the wrong license, or not meant to be in LibreCorsa, tell me: I will fix it or take it down, usually within 7 days.",
     "rightsButton": "Rights or takedown request",
-    "builtWith": "Built with Next.js, React, Three.js and Tailwind CSS. Source code licensed under the GNU AGPL v3.0; 3D and audio assets are for non-commercial educational use only."
+    "builtWith": "Built with Next.js, React, Three.js and Tailwind CSS. Source code licensed under the GNU AGPL v3.0; 3D and audio assets are for non-commercial educational use only.",
+    "supporters": "Supporters",
+    "supportersBody": "Thank you to everyone who supports LibreCorsa. These supporters asked to be named:"
   },
   "browser": {
     "search": "Search",

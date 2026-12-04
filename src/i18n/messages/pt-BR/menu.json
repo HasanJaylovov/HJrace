@@ -142,7 +142,9 @@
     "rightsTitle": "Detentores de direitos e remoção",
     "rightsBody": "Se você fez um modelo, textura, som ou outro recurso usado aqui e ele está sem crédito, com crédito errado, sob a licença errada ou não deveria estar no LibreCorsa, me avise: eu corrijo ou removo, normalmente em até 7 dias.",
     "rightsButton": "Pedido de direitos ou remoção",
-    "builtWith": "Feito com Next.js, React, Three.js e Tailwind CSS. Código-fonte sob a licença GNU AGPL v3.0; recursos 3D e de áudio apenas para uso educacional não comercial."
+    "builtWith": "Feito com Next.js, React, Three.js e Tailwind CSS. Código-fonte sob a licença GNU AGPL v3.0; recursos 3D e de áudio apenas para uso educacional não comercial.",
+    "supporters": "Apoiadores",
+    "supportersBody": "Obrigado a todos que apoiam o LibreCorsa. Estes apoiadores pediram para ser citados pelo nome:"
   },
   "browser": {
     "search": "Buscar",

@@ -119,10 +119,10 @@ export function SupportCard({ offer, className }: { offer: SupportCardOffer; cla
         </h3>
         <p className="lc-body m-0 text-[13px] leading-snug short:text-[12px]">{t("body")}</p>
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <MonthlyButton size="sm" variant="secondary" onClick={() => thank(OWN_MAKER)}>
+          <MonthlyButton size="sm" variant="secondary" placement="support-card" onClick={() => thank(OWN_MAKER)}>
             {t("monthly")}
           </MonthlyButton>
-          <DonateButton size="sm" variant="secondary" onClick={() => thank(OWN_MAKER)}>
+          <DonateButton size="sm" variant="secondary" placement="support-card" onClick={() => thank(OWN_MAKER)}>
             {t("donate")}
           </DonateButton>
           {offer.modders.length ? null : notNow}

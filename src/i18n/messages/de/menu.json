@@ -142,7 +142,9 @@
     "rightsTitle": "Rechteinhaber und Löschung",
     "rightsBody": "Wenn du ein Modell, eine Textur, einen Sound oder ein anderes hier verwendetes Asset gemacht hast und es nicht genannt, falsch genannt, unter der falschen Lizenz oder nicht für LibreCorsa gedacht ist, sag mir Bescheid: Ich korrigiere oder entferne es, meist innerhalb von 7 Tagen.",
     "rightsButton": "Rechte- oder Löschanfrage",
-    "builtWith": "Gebaut mit Next.js, React, Three.js und Tailwind CSS. Der Quellcode steht unter der GNU AGPL v3.0; 3D- und Audio-Assets sind nur für nichtkommerzielle Bildungszwecke."
+    "builtWith": "Gebaut mit Next.js, React, Three.js und Tailwind CSS. Der Quellcode steht unter der GNU AGPL v3.0; 3D- und Audio-Assets sind nur für nichtkommerzielle Bildungszwecke.",
+    "supporters": "Unterstützer",
+    "supportersBody": "Danke an alle, die LibreCorsa unterstützen. Diese Unterstützer wollten namentlich genannt werden:"
   },
   "browser": {
     "search": "Suche",

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { READ, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
 import { SupportButton } from "@/components/SupportButton";
-import { DonateButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupportGoal } from "@/components/support/support-parts";
+import { DonateButton, ModderName, ModderPicture, MonthlyButton, OutsideStore, PlayLink, SupporterBadgeSection, SupporterThanks, SupportGoal } from "@/components/support/support-parts";
 import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 import { supportModders, worksLine, type ModderRole, type SupportModder } from "@/lib/support-page";
 
@@ -55,8 +55,8 @@ export default function SupportPage() {
           </p>
           <SupportGoal />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-3 pt-1">
-            <MonthlyButton />
-            <DonateButton variant="secondary" />
+            <MonthlyButton placement="support-page" />
+            <DonateButton variant="secondary" placement="support-page" />
           </div>
           <p className="lc-hint m-0 text-[14px]">
             Payments go through Buy Me a Coffee. Support is voluntary, monthly support can be cancelled anytime in your
@@ -84,6 +84,8 @@ export default function SupportPage() {
       <OutsideStore>
         <SupporterBadgeSection />
       </OutsideStore>
+
+      <SupporterThanks />
 
       <SiteSection id="modders" title="The modders">
         <OutsideStore>

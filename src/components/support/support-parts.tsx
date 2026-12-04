@@ -9,8 +9,11 @@ import { withBasePath } from "@/lib/base-path";
 import type { SupportLink } from "@/lib/modder-support";
 import { getOrCreateDriverKey } from "@/lib/net/driver-key";
 import { SUPPORT_MONTHLY_URL, SUPPORT_URL } from "@/lib/site";
-import { fetchSupporterCode, fetchSupportProgress, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
+import { fetchSupporterCode, fetchSupporterCredits, fetchSupportProgress, setSupporterCredit, type SupporterCode, type SupportProgress } from "@/lib/support-goal";
+import type { SupportPlacement } from "@/lib/support-placements";
+import { countSupportPress } from "@/lib/support-press";
 import { useStoreBuild } from "@/lib/use-store-build";
+import { Toggle } from "@/components/ui/Toggle";
 
 /**
  * My own one-off tip link (Buy Me a Coffee), beside monthly support. Never in the Android app, which leaves payment
@@ -22,6 +25,7 @@ export function DonateButton({
   variant = "primary",
   className,
   onClick,
+  placement,
   children = "Donate",
 }: {
   size?: ButtonSize;
@@ -29,6 +33,8 @@ export function DonateButton({
   variant?: ButtonVariant;
   className?: string;
   onClick?: () => void;
+  /** Where it sits, for the Donate press counter (support-press.ts) */
+  placement?: SupportPlacement;
   /** The label in the game's language (the support page's is English) */
   children?: React.ReactNode;
 }) {
@@ -44,7 +50,10 @@ export function DonateButton({
       block={block}
       icon={<Icon name="support" />}
       className={className}
-      onClick={onClick}
+      onClick={() => {
+        if (placement) countSupportPress(placement, "once");
+        onClick?.();
+      }}
     >
       {children}
     </Button>
@@ -60,12 +69,15 @@ export function MonthlyButton({
   variant = "primary",
   className,
   onClick,
+  placement,
   children = "Support monthly",
 }: {
   size?: ButtonSize;
   variant?: ButtonVariant;
   className?: string;
   onClick?: () => void;
+  /** Where it sits, for the Donate press counter (support-press.ts) */
+  placement?: SupportPlacement;
   /** The label in the game's language (the support page's is English) */
   children?: React.ReactNode;
 }) {
@@ -80,7 +92,10 @@ export function MonthlyButton({
       size={size}
       icon={<Icon name="support" />}
       className={className}
-      onClick={onClick}
+      onClick={() => {
+        if (placement) countSupportPress(placement, "monthly");
+        onClick?.();
+      }}
     >
       {children}
     </Button>
@@ -134,6 +149,7 @@ export function SupporterBadgeSection() {
 export function SupporterCodeBox({ className }: { className?: string }) {
   const [state, setState] = useState<"idle" | "loading" | "failed" | SupporterCode>("idle");
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
   const ask = () => {
     setState("loading");
     let key: string;
@@ -155,6 +171,24 @@ export function SupporterCodeBox({ className }: { className?: string }) {
     );
   };
   const done = typeof state === "object" ? state : null;
+  // Thanked by name in the credits: the switch shows the server's word once it answers
+  const credit = (next: boolean) => {
+    if (!done || saving) return;
+    setSaving(true);
+    setState({ ...done, credit: next });
+    let key: string;
+    try {
+      key = getOrCreateDriverKey();
+    } catch {
+      setState(done);
+      setSaving(false);
+      return;
+    }
+    void setSupporterCredit(key, next).then((said) => {
+      setState({ ...done, credit: said ?? done.credit });
+      setSaving(false);
+    });
+  };
   return (
     <div className={cx("flex flex-col gap-3", className)}>
       <p className="lc-body m-0 text-[17px] leading-relaxed text-lc-fog">
@@ -171,6 +205,14 @@ export function SupporterCodeBox({ className }: { className?: string }) {
           {done.supporter ? (
             <span className="lc-hint">{done.monthly ? "Your names have the Monthly Supporter badge. Thank you." : "Your names have the Supporter badge. Thank you."}</span>
           ) : null}
+        </div>
+      ) : null}
+      {done ? (
+        <div className="flex max-w-[52ch] items-center justify-between gap-4">
+          <span id="supporter-credit" className="lc-body text-[16px] text-lc-fog">
+            Thank me by name in the credits, with my driver name
+          </span>
+          <Toggle checked={done.credit} onChange={credit} hideState aria-labelledby="supporter-credit" />
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
@@ -246,5 +288,35 @@ export function ModderPicture({ src, icon, className }: { src: string | null; ic
         <Icon name={icon} size="lg" />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The supporters who asked to be thanked by name (the switch beside the code), on the support page: nothing until
+ * there is one
+ */
+export function SupporterThanks() {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    void fetchSupporterCredits().then((n) => live && setNames(n));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!names.length) return null;
+  return (
+    <SiteSection id="thanks" title="Thank you">
+      <p className="lc-body m-0 max-w-[68ch] text-[17px] leading-relaxed text-lc-fog">
+        To everyone who supports LibreCorsa, and by name to those who asked:
+      </p>
+      <ul className="m-0 flex max-w-[68ch] list-none flex-wrap gap-x-5 gap-y-1.5 p-0">
+        {names.map((n) => (
+          <li key={n} className="lc-body text-[16px] text-lc-chalk">
+            {n}
+          </li>
+        ))}
+      </ul>
+    </SiteSection>
   );
 }
