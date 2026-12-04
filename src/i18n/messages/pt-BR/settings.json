@@ -741,6 +741,52 @@
     "showFps": {
       "label": "Contador de quadros",
       "hint": "Quadros por segundo no canto superior direito enquanto você dirige"
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Painel de tempos",
+        "hint": "Posição, a volta atual com o delta, melhor, última e prevista."
+      },
+      "session": {
+        "label": "Barra da sessão",
+        "hint": "Voltas ou tempo restante, a sessão e a hora do dia."
+      },
+      "banner": {
+        "label": "Mensagens da corrida",
+        "hint": "Bandeiras, punições, limites de pista e chamadas de box sob a barra da sessão. Desligado as esconde neste layout."
+      },
+      "relative": {
+        "label": "Lista relativa",
+        "hint": "Só em corridas."
+      },
+      "list": {
+        "label": "A lista mostra",
+        "hint": "Relativo: os carros mais perto de você na pista. Classificação: o líder e as posições ao redor da sua.",
+        "options": {
+          "relative": "Relativo",
+          "standings": "Classificação"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Precisa do radar de proximidade ligado também."
+      },
+      "cluster": {
+        "label": "Instrumentos",
+        "hint": "Marcha, giro, velocidade, combustível, pedais, assistências e bateria."
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "Temperaturas da banda, freios, pressões e desgaste."
+      },
+      "damage": {
+        "label": "Danos",
+        "hint": "Aparece quando algo quebra."
+      },
+      "pit": {
+        "label": "Painel do pit lane",
+        "hint": "Só no pit lane."
+      }
     }
   },
   "driving": {
@@ -812,6 +858,9 @@
     },
     "hud": {
       "title": "O que o HUD mostra"
+    },
+    "gtSim": {
+      "title": "Elementos do ACC-Like"
     },
     "camera": {
       "title": "Câmera",

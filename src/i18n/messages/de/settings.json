@@ -741,6 +741,52 @@
     "showFps": {
       "label": "Bildratenanzeige",
       "hint": "Bilder pro Sekunde oben rechts während der Fahrt"
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Zeitentafel",
+        "hint": "Position, laufende Runde mit Delta, beste, letzte und prognostizierte Runde."
+      },
+      "session": {
+        "label": "Sessionleiste",
+        "hint": "Runde oder Restzeit, Session und Tageszeit."
+      },
+      "banner": {
+        "label": "Rennmeldungen",
+        "hint": "Flaggen, Strafen, Streckenbegrenzung und Boxenrufe unter der Sessionleiste. Aus blendet sie in diesem Layout aus."
+      },
+      "relative": {
+        "label": "Relativ-Liste",
+        "hint": "Nur in Rennen."
+      },
+      "list": {
+        "label": "Liste zeigt",
+        "hint": "Relativ: die Autos, die dir auf der Strecke am nächsten sind. Wertung: der Führende und die Plätze um deinen.",
+        "options": {
+          "relative": "Relativ",
+          "standings": "Wertung"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Braucht auch das Näherungsradar."
+      },
+      "cluster": {
+        "label": "Instrumente",
+        "hint": "Gang, Drehzahl, Tempo, Tank, Pedale, Fahrhilfen und Batterie."
+      },
+      "tyres": {
+        "label": "Reifen",
+        "hint": "Laufflächentemperaturen, Bremsen, Drücke und Verschleiß."
+      },
+      "damage": {
+        "label": "Schaden",
+        "hint": "Erscheint, sobald etwas kaputt ist."
+      },
+      "pit": {
+        "label": "Boxengassen-Anzeige",
+        "hint": "Nur in der Boxengasse."
+      }
     }
   },
   "driving": {
@@ -812,6 +858,9 @@
     },
     "hud": {
       "title": "Was das HUD zeigt"
+    },
+    "gtSim": {
+      "title": "ACC-Like-Elemente"
     },
     "camera": {
       "title": "Kamera",

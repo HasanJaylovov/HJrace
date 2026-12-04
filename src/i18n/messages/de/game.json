@@ -445,6 +445,8 @@
     "touringDetail": "Zentrale Rundenuhr, zwei Rundinstrumente, Rundenliste, Reifen",
     "formula": "F1-Like",
     "formulaDetail": "Rennturm, Zeitenfelder, Energieanzeige, Autostatus",
+    "gtSim": "ACC-Like",
+    "gtSimDetail": "Zeitentafel, Relativ, Radar, Instrumente, Reifen",
     "irdashiesDetail": "Wertung, Rundentimer, Eingaben und Schaltlichter",
     "racevisionDetail": "Wertung, Relativ, Eingabeanzeige und Graph",
     "h2hDetail": "Die Autos davor und dahinter, Abstände und Rundendeltas",

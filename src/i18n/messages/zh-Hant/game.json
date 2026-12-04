@@ -445,6 +445,8 @@
     "touringDetail": "置中單圈計時、雙錶盤、單圈列表、輪胎",
     "formula": "F1-Like",
     "formulaDetail": "賽事名次欄、計時標籤、能量錶盤、車況",
+    "gtSim": "ACC-Like",
+    "gtSimDetail": "計時面板、前後車距、雷達、儀表、輪胎",
     "irdashiesDetail": "排名、單圈計時、操作輸入與換檔指示燈",
     "racevisionDetail": "排名、前後車距、操作輸入條與曲線圖",
     "h2hDetail": "前後車輛、車距時間與單圈時間差",

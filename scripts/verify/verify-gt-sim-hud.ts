@@ -2,7 +2,8 @@
  * Headless checks of the ACC-Like layout's readings (src/components/hud/gt-sim-data.ts, a GT3 sim's race screen): the
  * relative list windowed round the player (lapping and lapped cars, the pit lane, retirements, a short field, the
  * start line), the standings in the same rows, the gap trend and its colour, the fuel estimate, the predicted lap,
- * the race-message banner's queue, the tyre, brake, pressure and wear colour bands and the fit to the screen.
+ * the race-message banner's queue, the tyre, brake, pressure and wear colour bands, the fit to the screen and the
+ * layout's own settings.
  *
  *   npx tsx scripts/verify/verify-gt-sim-hud.ts
  */
@@ -27,6 +28,9 @@ import {
   wearBand,
   wetCompound,
 } from '../../src/components/hud/gt-sim-data';
+import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, parseGtSimHud } from '../../src/lib/settings/gt-sim-hud';
+import { defaultPlayerSettings, parsePlayerSettings } from '../../src/lib/settings/player-settings';
+import { BUILT_IN_HUD_LAYOUTS } from '../../src/lib/settings/hud-layouts';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -277,6 +281,23 @@ const race = (over: Partial<RaceStatus> = {}) =>
   check('fit: never under the 0.9 floor for the fit\'s sake', gtSimFit(1, 800, 500, true) === 0.9);
   check('fit: a force meter in the bottom-left stack takes room', gtSimFit(1.5, 1600, 900, true) <= gtSimFit(1.5, 1600, 900, false));
   check('fit: no frame size yet draws as asked', gtSimFit(1.2, 0, 0, false) === 1.2);
+}
+
+// ---- The layout's own settings
+
+{
+  check('settings: every element on by default, the relative list', GT_SIM_PARTS.every((p) => DEFAULT_GT_SIM_HUD.show[p]) && DEFAULT_GT_SIM_HUD.list === 'relative');
+  check('settings: a new player gets the defaults', JSON.stringify(defaultPlayerSettings().hud.gtSim) === JSON.stringify(DEFAULT_GT_SIM_HUD));
+  check('settings: a save without them gets the defaults', JSON.stringify(parseGtSimHud(undefined)) === JSON.stringify(DEFAULT_GT_SIM_HUD));
+  const parsed = parseGtSimHud({ show: { radar: false, tyres: 'no', bogus: false }, list: 'standings' });
+  check('settings: a switch off is kept, a bad value or an unknown part is not', !parsed.show.radar && parsed.show.tyres && !('bogus' in parsed.show) && parsed.list === 'standings');
+  check('settings: an unknown list falls back to relative', parseGtSimHud({ list: 'leaderboard' }).list === 'relative');
+  check('settings: the defaults are never shared with a parsed save', parseGtSimHud(null).show !== DEFAULT_GT_SIM_HUD.show);
+  const saved = defaultPlayerSettings();
+  saved.hud = { ...saved.hud, preset: 'gt-sim', gtSim: { show: { ...DEFAULT_GT_SIM_HUD.show, banner: false, pit: false }, list: 'standings' } };
+  const back = parsePlayerSettings(JSON.parse(JSON.stringify(saved)));
+  check('settings: the layout and its switches survive a save', back.hud.preset === 'gt-sim' && !back.hud.gtSim.show.banner && !back.hud.gtSim.show.pit && back.hud.gtSim.show.timing && back.hud.gtSim.list === 'standings');
+  check('the layout is one of the game\'s own, id gt-sim', BUILT_IN_HUD_LAYOUTS.some((l) => l.id === 'gt-sim'));
 }
 
 if (failures.length) {

@@ -741,6 +741,52 @@
     "showFps": {
       "label": "Bộ đếm khung hình",
       "hint": "Số khung hình mỗi giây ở góc trên bên phải khi đang lái"
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Bảng thời gian",
+        "hint": "Thứ hạng, vòng đang chạy kèm delta, vòng tốt nhất, vòng trước và dự kiến."
+      },
+      "session": {
+        "label": "Thanh phiên",
+        "hint": "Số vòng hoặc thời gian còn lại, phiên và giờ trong ngày."
+      },
+      "banner": {
+        "label": "Thông báo cuộc đua",
+        "hint": "Cờ, án phạt, giới hạn đường đua và lệnh vào pit dưới thanh phiên. Tắt sẽ ẩn chúng trong bố cục này."
+      },
+      "relative": {
+        "label": "Danh sách xe lân cận",
+        "hint": "Chỉ khi đua."
+      },
+      "list": {
+        "label": "Danh sách hiển thị",
+        "hint": "Xe lân cận: những xe gần bạn nhất trên đường đua. Bảng xếp hạng: xe dẫn đầu và các vị trí quanh bạn.",
+        "options": {
+          "relative": "Xe lân cận",
+          "standings": "Bảng xếp hạng"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Cần bật cả Radar khoảng cách."
+      },
+      "cluster": {
+        "label": "Cụm đồng hồ",
+        "hint": "Số, vòng tua, tốc độ, xăng, bàn đạp, hỗ trợ lái và pin."
+      },
+      "tyres": {
+        "label": "Lốp",
+        "hint": "Nhiệt độ mặt lốp, phanh, áp suất và độ mòn."
+      },
+      "damage": {
+        "label": "Hư hại",
+        "hint": "Hiện khi có bộ phận hỏng."
+      },
+      "pit": {
+        "label": "Bảng làn pit",
+        "hint": "Chỉ hiện trong làn pit."
+      }
     }
   },
   "driving": {
@@ -812,6 +858,9 @@
     },
     "hud": {
       "title": "Nội dung hiển thị trên HUD"
+    },
+    "gtSim": {
+      "title": "Thành phần ACC-Like"
     },
     "camera": {
       "title": "Camera",

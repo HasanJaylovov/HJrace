@@ -741,6 +741,52 @@
     "showFps": {
       "label": "Penghitung frame rate",
       "hint": "Frame per detik di pojok kanan atas saat mengemudi"
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Panel waktu",
+        "hint": "Posisi, lap berjalan dengan deltanya, terbaik, terakhir, dan prediksi."
+      },
+      "session": {
+        "label": "Bilah sesi",
+        "hint": "Lap atau sisa waktu, sesi, dan jam."
+      },
+      "banner": {
+        "label": "Pesan balapan",
+        "hint": "Bendera, penalti, batas lintasan, dan panggilan pit di bawah bilah sesi. Mati menyembunyikannya di tata letak ini."
+      },
+      "relative": {
+        "label": "Daftar relatif",
+        "hint": "Hanya saat balapan."
+      },
+      "list": {
+        "label": "Daftar menampilkan",
+        "hint": "Relatif: mobil terdekat denganmu di lintasan. Klasemen: pemimpin dan posisi di sekitar posisimu.",
+        "options": {
+          "relative": "Relatif",
+          "standings": "Klasemen"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Radar jarak juga harus menyala."
+      },
+      "cluster": {
+        "label": "Instrumen",
+        "hint": "Gigi, putaran mesin, kecepatan, BBM, pedal, bantuan mengemudi, dan baterai."
+      },
+      "tyres": {
+        "label": "Ban",
+        "hint": "Suhu tapak, rem, tekanan, dan keausan."
+      },
+      "damage": {
+        "label": "Kerusakan",
+        "hint": "Muncul saat ada yang rusak."
+      },
+      "pit": {
+        "label": "Panel pit lane",
+        "hint": "Hanya di pit lane."
+      }
     }
   },
   "driving": {
@@ -812,6 +858,9 @@
     },
     "hud": {
       "title": "Yang ditampilkan HUD"
+    },
+    "gtSim": {
+      "title": "Elemen ACC-Like"
     },
     "camera": {
       "title": "Kamera",

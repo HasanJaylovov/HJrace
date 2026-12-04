@@ -445,6 +445,8 @@
     "touringDetail": "Đồng hồ vòng ở giữa, hai đồng hồ tròn, danh sách vòng, lốp",
     "formula": "F1-Like",
     "formulaDetail": "Bảng thứ hạng, thẻ thời gian, đồng hồ năng lượng, tình trạng xe",
+    "gtSim": "ACC-Like",
+    "gtSimDetail": "Bảng thời gian, xe lân cận, radar, đồng hồ, lốp",
     "irdashiesDetail": "Bảng xếp hạng, đồng hồ vòng, thao tác lái và đèn chuyển số",
     "racevisionDetail": "Bảng xếp hạng, xe lân cận, thanh thao tác và biểu đồ",
     "h2hDetail": "Các xe phía trước và phía sau, khoảng cách và delta vòng",

@@ -741,6 +741,52 @@
     "showFps": {
       "label": "Compteur d’images par seconde",
       "hint": "Images par seconde en haut à droite pendant la conduite"
+    },
+    "gtSim": {
+      "timing": {
+        "label": "Panneau chrono",
+        "hint": "Position, tour en cours avec son delta, meilleur, dernier et tour prévu."
+      },
+      "session": {
+        "label": "Barre de séance",
+        "hint": "Tours ou temps restant, la séance et l’heure du jour."
+      },
+      "banner": {
+        "label": "Messages de course",
+        "hint": "Drapeaux, pénalités, limites de piste et appels au stand sous la barre de séance. Désactivé, ils sont masqués dans cette disposition."
+      },
+      "relative": {
+        "label": "Liste relative",
+        "hint": "En course uniquement."
+      },
+      "list": {
+        "label": "La liste affiche",
+        "hint": "Relatif : les voitures les plus proches de vous sur la piste. Classement : le leader et les places autour de la vôtre.",
+        "options": {
+          "relative": "Relatif",
+          "standings": "Classement"
+        }
+      },
+      "radar": {
+        "label": "Radar",
+        "hint": "Nécessite aussi le radar de proximité."
+      },
+      "cluster": {
+        "label": "Instruments",
+        "hint": "Rapport, régime, vitesse, carburant, pédales, aides et batterie."
+      },
+      "tyres": {
+        "label": "Pneus",
+        "hint": "Températures de la bande, freins, pressions et usure."
+      },
+      "damage": {
+        "label": "Dégâts",
+        "hint": "Affiché dès que quelque chose est cassé."
+      },
+      "pit": {
+        "label": "Panneau de la voie des stands",
+        "hint": "Affiché dans la voie des stands uniquement."
+      }
     }
   },
   "driving": {
@@ -812,6 +858,9 @@
     },
     "hud": {
       "title": "Ce que le HUD affiche"
+    },
+    "gtSim": {
+      "title": "Éléments ACC-Like"
     },
     "camera": {
       "title": "Caméra",
