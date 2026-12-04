@@ -47,7 +47,18 @@ for (const c of CORNERS) {
 }
 if (pairs.length === 0) throw new Error(`${freshPath} has no blurred rims`);
 // All four at once, so the materials and textures they share are copied once
-const before = new Map(served.getRoot().listMaterials().map((m) => [m.getName(), m]));
+const before = served.getRoot().listMaterials();
+const byName = new Map(before.map((m) => [m.getName(), m]));
+const kn5Of = (m) => (Array.isArray(m.getExtras().kn5) ? m.getExtras().kn5 : []);
+// The served material standing for the same one. An automatic preset's material names (part_014) can differ between
+// the two ports, so where a port lists the mod materials a material stands for (`extras.kn5`), the served one must
+// stand for the same and be the only one that does; else the name says it. No match: the copy stays
+const servedOf = (m) => {
+  const kn5 = kn5Of(m);
+  if (!kn5.length) return byName.get(m.getName()) ?? null;
+  const found = before.filter((s) => kn5Of(s).some((k) => kn5.includes(k)));
+  return found.length === 1 ? found[0] : null;
+};
 const map = copyToDocument(served, fresh, pairs.map(([blur]) => blur));
 const replaced = new Set();
 for (const [blur, target] of pairs) {
@@ -56,7 +67,7 @@ for (const [blur, target] of pairs) {
   // A material the served car already has (a rim's own, which the blurred rim shares) is the served one
   copy.traverse((node) => {
     for (const prim of node.getMesh()?.listPrimitives() ?? []) {
-      const own = before.get(prim.getMaterial()?.getName() ?? "");
+      const own = prim.getMaterial() ? servedOf(prim.getMaterial()) : null;
       if (!own) continue;
       replaced.add(prim.getMaterial());
       prim.setMaterial(own);
