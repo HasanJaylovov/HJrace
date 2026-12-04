@@ -27,7 +27,10 @@ const TOP = 3;
 
 const MONO = "lc-mono leading-none font-semibold whitespace-nowrap";
 
-/** Briefly lights the position when the player gains a place */
+/**
+ * Briefly lights the position when the player gains a place. The next change of place (or the race's end) puts the
+ * light out with its timer, so a place lost straight back is never left lit
+ */
 function usePositionGain(pos: number | undefined): boolean {
   const prev = useRef<number | undefined>(pos);
   const [flash, setFlash] = useState(false);
@@ -36,7 +39,10 @@ function usePositionGain(pos: number | undefined): boolean {
       setFlash(true);
       const id = window.setTimeout(() => setFlash(false), 600);
       prev.current = pos;
-      return () => window.clearTimeout(id);
+      return () => {
+        window.clearTimeout(id);
+        setFlash(false);
+      };
     }
     prev.current = pos;
   }, [pos]);
