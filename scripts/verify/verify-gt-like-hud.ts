@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import type { RaceStandingEntry, RadarBlip, RollingFormationStage } from '../../src/types/f1';
 import { GAP_STEADY_S, GAP_TREND_SLOTS, GapTrendTracker, gapBarFraction } from '../../src/components/hud/gt-like/gap-trend';
-import { ALONGSIDE_MAX_X, blindSpotSteps, overlapShare, overlapStep } from '../../src/components/hud/gt-like/blind-spot';
+import { ALONGSIDE_MAX_X, ARC_MARGIN, ARC_MIN_SHARE, arcBand, blindSpotSteps, overlapShare, overlapStep } from '../../src/components/hud/gt-like/blind-spot';
 import { OVERTAKE_CARD_MS, OVERTAKE_QUEUE_MAX, OvertakeDetector, OvertakeQueue, PASS_NEAR_M, type OvertakeEvent } from '../../src/components/hud/gt-like/overtake';
 import { analogMarkLabel, analogScale, revCounterKind } from '../../src/components/hud/gt-like/rev-counter';
 import { GO_SHOW_MS, LIGHT_TICKS, WAIT_TICKS, countdownCue, countdownView, type CountdownCue, type CountdownInput, type CountdownView } from '../../src/components/hud/gt-like/countdown';
@@ -128,6 +128,31 @@ check('the steps go up as a car draws alongside from behind', () => {
 });
 check('a car in the same lane ahead or behind, or two lanes over, is not in the blind spot', () => {
   assert.deepEqual(blindSpotSteps([blip(0.3, -3)]), { left: 0, right: 0 });
+
+check('the arcs keep to the band between the panels over and under them on their side', () => {
+  // Nothing in the way: centred, full height
+  assert.deepEqual(arcBand([], 0, 80, 1080, 240), { top: 420, height: 240 });
+  // A tall column over them pushes them down; a panel on the other side does not count
+  const order = { left: 20, right: 330, top: 30, bottom: 470 };
+  const far = { left: 1600, right: 1890, top: 30, bottom: 900 };
+  const below = arcBand([order, far], 0, 80, 1080, 240);
+  assert.equal(below.top, 470 + ARC_MARGIN);
+  assert.equal(below.height, 240);
+  // 720p with a list over and the tyre card under: shrunk into the gap
+  const list = { left: 1000, right: 1260, top: 20, bottom: 330 };
+  const mfd = { left: 1000, right: 1270, top: 560, bottom: 700 };
+  const fit = arcBand([list, mfd], 1200, 1280, 720, 175);
+  assert.ok(fit.top >= 330 + ARC_MARGIN && fit.top + fit.height <= 560 - ARC_MARGIN, JSON.stringify(fit));
+  // A side full in the middle (4:3, the bottom corner lifted under the order): under the corner instead
+  const lifted = { left: 10, right: 225, top: 290, bottom: 578 };
+  const under = arcBand([{ left: 17, right: 287, top: 17, bottom: 280 }, lifted], 0, 80, 768, 200);
+  assert.ok(under.top >= 578 + ARC_MARGIN && under.top + under.height <= 768 - ARC_MARGIN, JSON.stringify(under));
+  assert.ok(under.height >= 200 * ARC_MIN_SHARE);
+  // No stretch tall enough anywhere: a share of the height, centred in the tallest
+  const tight = arcBand([{ left: 0, right: 100, top: 0, bottom: 500 }, { left: 0, right: 100, top: 540, bottom: 720 }], 0, 80, 720, 200);
+  assert.equal(tight.height, 200 * ARC_MIN_SHARE);
+  assert.equal(tight.top + tight.height / 2, 520);
+});
   assert.deepEqual(blindSpotSteps([blip(ALONGSIDE_MAX_X + 1, 0)]), { left: 0, right: 0 });
 });
 check('each side takes its most overlapping car', () => {

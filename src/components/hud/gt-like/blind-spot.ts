@@ -60,3 +60,61 @@ export function blindSpotSteps(blips: readonly RadarBlip[] | undefined, out?: Bl
   out.right = right;
   return out;
 }
+
+/** A box on the screen (px): a HUD panel the arcs keep clear of */
+export interface ScreenBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** Where one side's arcs are drawn (px from the HUD's top): a band of the screen's side free of the panels */
+export interface ArcBand {
+  top: number;
+  height: number;
+}
+
+/** Room kept between the arcs and a panel over or under them (px) */
+export const ARC_MARGIN = 12;
+/** The arcs shrink to fit a narrow band, never below this share of their own height */
+export const ARC_MIN_SHARE = 0.4;
+
+/**
+ * One side's arcs: `want` px tall, in the free stretch of the screen's side nearest its middle (the panels reaching
+ * across the arcs' column, `x0`..`x1`, each kept `ARC_MARGIN` clear). Where no stretch is tall enough they shrink into
+ * the tallest, never below `ARC_MIN_SHARE` of their height, centred in it.
+ */
+export function arcBand(boxes: readonly ScreenBox[], x0: number, x1: number, screenH: number, want: number): ArcBand {
+  // The column's taken stretches, sorted and merged
+  const taken: [number, number][] = [];
+  for (const b of boxes) {
+    if (b.right <= x0 || b.left >= x1 || b.bottom <= b.top) continue;
+    taken.push([b.top - ARC_MARGIN, b.bottom + ARC_MARGIN]);
+  }
+  taken.sort((a, b) => a[0] - b[0]);
+  const mid = screenH / 2;
+  let best: ArcBand | null = null;
+  let bestOff = Infinity;
+  let tallest: [number, number] = [mid, mid];
+  let from = ARC_MARGIN;
+  const consider = (a: number, b: number) => {
+    if (b - a > tallest[1] - tallest[0]) tallest = [a, b];
+    if (b - a < want) return;
+    const top = Math.min(b - want, Math.max(a, mid - want / 2));
+    const off = Math.abs(top + want / 2 - mid);
+    if (off < bestOff) {
+      bestOff = off;
+      best = { top, height: want };
+    }
+  };
+  for (const [a, b] of taken) {
+    if (a > from) consider(from, a);
+    from = Math.max(from, b);
+  }
+  if (screenH - ARC_MARGIN > from) consider(from, screenH - ARC_MARGIN);
+  if (best) return best;
+  const [a, b] = tallest;
+  const height = Math.max(want * ARC_MIN_SHARE, b - a);
+  return { top: (a + b - height) / 2, height };
+}
