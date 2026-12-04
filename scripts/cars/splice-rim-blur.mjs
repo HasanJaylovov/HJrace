@@ -9,9 +9,9 @@
  * same place (the wheels' frames must match: the script checks the wheel centres). Everything else in the served file
  * is kept as it is. Compressed inputs are read; the output is written raw (upload-hosted.mjs compresses car GLBs).
  */
-import { NodeIO } from "@gltf-transform/core";
+import { NodeIO, PropertyType } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { copyToDocument, prune, unpartition } from "@gltf-transform/functions";
+import { copyToDocument, unpartition } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 
 const [servedPath, freshPath, outPath] = process.argv.slice(2);
@@ -49,6 +49,7 @@ if (pairs.length === 0) throw new Error(`${freshPath} has no blurred rims`);
 // All four at once, so the materials and textures they share are copied once
 const before = new Map(served.getRoot().listMaterials().map((m) => [m.getName(), m]));
 const map = copyToDocument(served, fresh, pairs.map(([blur]) => blur));
+const replaced = new Set();
 for (const [blur, target] of pairs) {
   const copy = map.get(blur);
   target.addChild(copy);
@@ -56,7 +57,9 @@ for (const [blur, target] of pairs) {
   copy.traverse((node) => {
     for (const prim of node.getMesh()?.listPrimitives() ?? []) {
       const own = before.get(prim.getMaterial()?.getName() ?? "");
-      if (own) prim.setMaterial(own);
+      if (!own) continue;
+      replaced.add(prim.getMaterial());
+      prim.setMaterial(own);
     }
   });
 }
@@ -91,8 +94,15 @@ for (const [blur, target] of pairs) {
   }
   map.get(blur).setExtras({ ...blur.getExtras(), hides: [...out].sort() });
 }
-// The copies that were replaced, with their textures
-await served.transform(prune({ propertyTypes: ["material", "texture"] }));
+// The copies that were replaced, with the textures only they used. Not a prune: the served file's own unused textures
+// stay (a LC26 body's per-compound tyre maps are found by index, see compress-car-glb.mjs)
+const inUse = (p) => p.listParents().some((q) => q.propertyType !== PropertyType.ROOT);
+for (const m of replaced) {
+  if (inUse(m)) continue;
+  const textures = [m, ...m.listExtensions()].flatMap((p) => served.getGraph().listChildren(p));
+  m.dispose();
+  for (const t of new Set(textures)) if (t.propertyType === PropertyType.TEXTURE && !inUse(t)) t.dispose();
+}
 const added = pairs.length;
 // One buffer, as a GLB holds (the copies came with the fresh port's)
 await served.transform(unpartition());
