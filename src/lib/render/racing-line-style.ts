@@ -17,6 +17,8 @@ export type RacingLineColour = "braking" | "single";
 export type RacingLineShape = "dashes" | "chevrons" | "ribbon";
 /** How early the amber comes and how quickly the red builds (the colours only: the braking guide is the same) */
 export type RacingLineWarning = "early" | "normal" | "late";
+/** The track-edge lines: white, or the racing line's braking colour at that point */
+export type EdgeLineColour = "white" | "braking";
 
 export interface RacingLineStyle {
   shows: RacingLineShows;
@@ -28,6 +30,9 @@ export interface RacingLineStyle {
   colour: RacingLineColour;
   shape: RacingLineShape;
   warning: RacingLineWarning;
+  /** Thin glowing lines along both edges of the road, close ahead of the car */
+  edges: boolean;
+  edgeColour: EdgeLineColour;
 }
 
 export const RACING_LINE_SHOWS: readonly RacingLineShows[] = ["full", "zones"];
@@ -35,6 +40,7 @@ export const RACING_LINE_LENGTHS: readonly RacingLineLength[] = ["short", "mediu
 export const RACING_LINE_COLOURS: readonly RacingLineColour[] = ["braking", "single"];
 export const RACING_LINE_SHAPES: readonly RacingLineShape[] = ["dashes", "chevrons", "ribbon"];
 export const RACING_LINE_WARNINGS: readonly RacingLineWarning[] = ["early", "normal", "late"];
+export const EDGE_LINE_COLOURS: readonly EdgeLineColour[] = ["white", "braking"];
 export const RACING_LINE_OPACITY_MIN = 0.25;
 export const RACING_LINE_OPACITY_MAX = 1;
 
@@ -46,6 +52,8 @@ export const DEFAULT_RACING_LINE_STYLE: RacingLineStyle = {
   colour: "braking",
   shape: "dashes",
   warning: "normal",
+  edges: false,
+  edgeColour: "white",
 };
 
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T =>
@@ -65,6 +73,8 @@ export function parseRacingLineStyle(raw: unknown): RacingLineStyle {
     colour: oneOf(r.colour, RACING_LINE_COLOURS, d.colour),
     shape: oneOf(r.shape, RACING_LINE_SHAPES, d.shape),
     warning: oneOf(r.warning, RACING_LINE_WARNINGS, d.warning),
+    edges: typeof r.edges === "boolean" ? r.edges : d.edges,
+    edgeColour: oneOf(r.edgeColour, EDGE_LINE_COLOURS, d.edgeColour),
   };
 }
 
@@ -79,6 +89,9 @@ export const LAP_LIVE_BEHIND_M = 65;
 export const LAP_LIVE_AHEAD_M = 350;
 /** A drawn length fades out over its last share */
 export const LENGTH_FADE_SHARE = 0.25;
+/** The track-edge lines: drawn this far ahead at most (m), and a little behind */
+export const EDGE_AHEAD_M = 180;
+export const EDGE_BEHIND_M = 6;
 
 export interface LineWindow {
   /** Samples drawn (and recoloured each frame) behind and ahead of the car's sample */
@@ -104,6 +117,14 @@ export function lineWindow(length: RacingLineLength, n: number, totalLengthM: nu
   const behind = Math.max(1, Math.ceil(LENGTH_BEHIND_M / stepM));
   const ahead = Math.max(4, Math.min(n - behind - 1, Math.ceil(LENGTH_AHEAD_M[length] / stepM)));
   return { behind, ahead, wholeLap: false };
+}
+
+/** The edge lines' window: close ahead of the car, never further than the racing line's length */
+export function edgeWindow(length: RacingLineLength, n: number, totalLengthM: number): LineWindow {
+  const stepM = Math.max(0.5, totalLengthM / Math.max(1, n));
+  const aheadM = Math.min(EDGE_AHEAD_M, LENGTH_AHEAD_M[length]);
+  const behind = Math.max(1, Math.ceil(EDGE_BEHIND_M / stepM));
+  return { behind, ahead: Math.max(4, Math.min(n - behind - 1, Math.ceil(aheadM / stepM))), wholeLap: false };
 }
 
 /** Alpha of the sample `offset` samples ahead in a drawn length of `ahead` samples: the last share fades out */

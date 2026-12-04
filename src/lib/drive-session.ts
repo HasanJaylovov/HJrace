@@ -2459,6 +2459,7 @@ export class DriveSession {
     builtCircuit.racingLineMesh.visible = racingLineShown(settings.racingLine);
     const styleLines = (style: PlayerSettings["racingLineStyle"]) => {
       builtCircuit.racingLine.setStyle(style);
+      builtCircuit.trackEdges.setStyle({ length: style.length, warning: style.warning, colour: style.edgeColour });
     };
     styleLines(settings.racingLineStyle);
     /**
@@ -7698,7 +7699,12 @@ export class DriveSession {
       }
 
       // Update 3D Dashed Dynamic Braking Line colors (green/yellow/red) ahead of the car (Reference Image 4)
-      builtCircuit.updateDynamicRacingLine(physics.sMeters, physics.vxMs, shownGuide);
+      // The track-edge lines: on their setting while driving; in the pit lane only with the pit guide on
+      const edgesShown =
+        settingsNow.racingLineStyle.edges &&
+        (appPhaseNow === "driving" || appPhaseNow === "loading") &&
+        (!physics.telemetry.pitLane || settingsNow.pitGuide);
+      builtCircuit.updateDynamicRacingLine(physics.sMeters, physics.vxMs, shownGuide, edgesShown);
 
       // Update 25 Hz BroadcastChannel + Cubic Hermite/Slerp Multiplayer & AI Opponents
       const carVelocityWorld = physics.worldVelocity

@@ -27,6 +27,7 @@ import { fitVisualRoad, inheritedTag } from "@/lib/render/fit-visual-road";
 import { fillRoadSeams, type SeamFillOptions } from "@/lib/render/seam-fill";
 import type { GroundQuery } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { createRacingLineVisual, type RacingLineVisual } from "@/lib/render/racing-line-visual";
+import { createTrackEdgeVisual, type TrackEdgeVisual } from "@/lib/render/track-edge-visual";
 import { cutSceneryBoxes, isCutMaterialMesh, type SceneryCutBox } from "@/lib/scenery-cuts";
 import { freezeStaticTransforms, singlePassTransparency } from "@/lib/render/static-scene";
 import { attachDriftingObjects, type DriftingObjects } from "@/lib/render/drifting-objects";
@@ -47,8 +48,13 @@ export interface BuiltCircuitScene {
   setGrooveRubber: (rubber: number) => void;
   /** The racing line (racing-line-visual.ts): its style is set on it */
   racingLine: RacingLineVisual;
-  /** Recolours the braking line ahead of the car; `guide` = the car's braking guide to show (else the circuit's) */
-  updateDynamicRacingLine: (carS: number, carSpeedMs: number, guide?: BrakingGuide | null) => void;
+  /** The track-edge lines (track-edge-visual.ts): their style is set on them */
+  trackEdges: TrackEdgeVisual;
+  /**
+   * Recolours the braking line ahead of the car; `guide` = the car's braking guide to show (else the circuit's), `edges`:
+   * the track-edge lines are drawn this frame
+   */
+  updateDynamicRacingLine: (carS: number, carSpeedMs: number, guide?: BrakingGuide | null, edges?: boolean) => void;
   /**
    * Sits the racing-line dashes on the real driving surface (the centreline profile misses the road's crown and
    * camber away from the centre, so off-centre dashes sank into or floated over it)
@@ -1368,18 +1374,24 @@ export function buildCircuitScene(
   }
 
   // ============================================================================
-  // 3. THE RACING LINE (racing-line-visual.ts)
+  // 3. THE RACING LINE AND THE TRACK-EDGE LINES (racing-line-visual.ts, track-edge-visual.ts)
   // ============================================================================
   const racingLine = createRacingLineVisual(track);
   const racingLineMesh = racingLine.mesh;
   sceneGroup.add(racingLineMesh);
-  const seatRacingLine = (ground: GroundQuery) => racingLine.seat(ground);
+  const trackEdges = createTrackEdgeVisual(track);
+  sceneGroup.add(trackEdges.mesh);
+  const seatRacingLine = (ground: GroundQuery) => {
+    racingLine.seat(ground);
+    trackEdges.seat(ground);
+  };
   const lineFrame = { carS: 0, carSpeedMs: 0, guide: null as BrakingGuide | null };
-  const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null) => {
+  const updateDynamicRacingLine = (carS: number, carSpeedMs: number, guide: BrakingGuide | null = null, edges = false) => {
     lineFrame.carS = carS;
     lineFrame.carSpeedMs = carSpeedMs;
     lineFrame.guide = guide;
     racingLine.update(lineFrame);
+    trackEdges.update(lineFrame, edges);
   };
 
   // ============================================================================
@@ -1621,6 +1633,7 @@ export function buildCircuitScene(
     sceneGroup,
     racingLineMesh,
     racingLine,
+    trackEdges,
     seatRacingLine,
     startLightMeshes,
     updateEnvironment,

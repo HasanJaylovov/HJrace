@@ -84,7 +84,7 @@ export interface PlayerSettings {
   wheel: WheelSettings;
   assistPreset: AssistPreset;
   racingLine: boolean;
-  /** How the racing line is drawn, and whether its braking points follow grip (racing-line-style.ts) */
+  /** How the racing line (and the track-edge lines) are drawn, and whether its braking points follow grip (racing-line-style.ts) */
   racingLineStyle: RacingLineStyle;
   /** The way into the player's pit box, drawn once a stop is called (pit-guide.ts); its own switch, not the racing line's */
   pitGuide: boolean;
