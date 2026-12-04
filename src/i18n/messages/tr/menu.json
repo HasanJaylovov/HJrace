@@ -135,6 +135,7 @@
     "f12007Work": "2007 sezonunun on bir Formula 1 aracının modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
     "m6Work": "{car} modeli, kaplamaları, sesi ve fiziği, {author} tarafından",
     "madeWith": "{name} ile birlikte yapıldı",
+    "dashBy": "Gösterge ekranı: {name}",
     "lianaWork": "Fizik: “<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından",
     "sceneryTitle": "Pist kenarı çevresi (RISE Motordrome)",
     "sceneryNote": "Basitleştirildi, dokular yeniden kodlandı, pistin ağaç, çalı ve helikopter noktalarına yerleştirildi. Tribünler ve diğer nesneler projenin kendisine aittir.",

@@ -135,6 +135,7 @@
     "f12007Work": "Modèles, livrées, son et physique des onze Formule 1 de 2007 par <a>{author}</a>",
     "m6Work": "Modèle, livrées, son et physique de la {car} par {author}",
     "madeWith": "Réalisé avec {name}",
+    "dashBy": "Écran de bord par {name}",
     "lianaWork": "Physique issue de « <t>{title}</t> » (<s>{site}</s>) par <a>{author}</a>",
     "sceneryTitle": "Décors en bord de piste (RISE Motordrome)",
     "sceneryNote": "Simplifiés, textures ré-encodées, placés aux emplacements des arbres, buissons et hélicoptères du circuit. Les tribunes et les autres éléments sont ceux du projet.",

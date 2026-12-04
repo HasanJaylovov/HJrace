@@ -581,6 +581,8 @@ const Credits: React.FC = () => {
               {store ? null : <> ({out("https://boosty.to/9nepe/donate")("Boosty")})</>}
               {SEP}
               {tx("withPermissionThen", { more: tx("madeWith", { name: "Bonny" }) })}
+              {SEP}
+              {tx("dashBy", { name: "Ignacio Prieto" })}
             </CreditRow>
           ) : null}
           {carListed("liana") ? (

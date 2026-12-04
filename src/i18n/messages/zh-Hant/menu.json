@@ -135,6 +135,7 @@
     "f12007Work": "2007 年十一輛一級方程式賽車的模型、塗裝、聲音與物理，作者 <a>{author}</a>",
     "m6Work": "{car} 的模型、塗裝、聲音與物理，作者 {author}",
     "madeWith": "與 {name} 合作製作",
+    "dashBy": "儀表螢幕作者 {name}",
     "lianaWork": "物理取自「<t>{title}</t>」（<s>{site}</s>），作者 <a>{author}</a>",
     "sceneryTitle": "場邊景觀（RISE Motordrome）",
     "sceneryNote": "經簡化與重新編碼材質後配置於賽道旁的樹木、灌木與直升機點位。看台與其餘物件則為本專案原創。",

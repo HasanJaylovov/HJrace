@@ -135,6 +135,7 @@
     "f12007Work": "Modelli, livree, suono e fisica delle undici auto di Formula 1 del 2007 di <a>{author}</a>",
     "m6Work": "Modello, livree, suono e fisica della {car} di {author}",
     "madeWith": "Realizzata con {name}",
+    "dashBy": "Schermo del cruscotto di {name}",
     "lianaWork": "Fisica da «<t>{title}</t>» (<s>{site}</s>) di <a>{author}</a>",
     "sceneryTitle": "Scenografia a bordo pista (RISE Motordrome)",
     "sceneryNote": "Semplificata, texture ricodificate, posizionata nei punti di alberi, cespugli ed elicotteri del circuito. Tribune e altri elementi sono opera del progetto.",
