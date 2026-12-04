@@ -88,7 +88,7 @@ import { HeadToHeadHud } from "./hud/styles/HeadToHeadHud";
 import { RetroHud } from "./hud/styles/RetroHud";
 import { BlocksHud } from "./hud/styles/BlocksHud";
 import { GrandPrixHud } from "./hud/styles/GrandPrixHud";
-import { GtLikeHud } from "./hud/styles/GtLikeHud";
+import { GT_LIKE_STYLE, GtLikeHud } from "./hud/styles/GtLikeHud";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
@@ -141,7 +141,7 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   blocks: { component: BlocksHud, bottomClearance: 200, ownsBottomLeft: true, mfdFolded: true, topClearance: 124, ownDeltaBar: true, ownRadar: true },
   "grand-prix": { component: GrandPrixHud, bottomClearance: 120, ownsBottomLeft: true, ownTrace: true, mfdFolded: true, ownDeltaBar: true, ownRadar: true },
   // The game's own layouts after a road-racing game's and a Formula game's race screens
-  touring: { component: GtLikeHud, bottomClearance: 228, ownsBottomLeft: true, mfdFolded: true, topClearance: 58, topClearanceInLights: 0, ownDeltaBar: true },
+  touring: { component: GtLikeHud, ...GT_LIKE_STYLE },
   formula: { component: F1LikeHud, bottomClearance: 160, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownDamage: true },
 };
 /** Every preset gives way to the Phone HUD on a phone-sized screen, and the game's own wherever the touch controls are up (`showsPhoneHud`) */

@@ -792,7 +792,7 @@
       },
       "aids": {
         "label": "Aid lamps",
-        "hint": "ABS, traction control, assists, handbrake, lights and warnings: dim when off, lit when on, bright while working."
+        "hint": "ABS, traction control, steering assist, pit limiter, lights and warnings: dim when off, lit when on, bright while working."
       },
       "blindSpot": {
         "label": "Blind-spot arcs",
