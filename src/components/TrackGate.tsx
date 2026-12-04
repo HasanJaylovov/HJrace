@@ -28,7 +28,7 @@ import { inDesktopApp } from "@/components/account/format";
 import { isStoreBuild } from "@/lib/store-mode";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { loadPlayerSettings, savePlayerSettings } from "@/lib/settings/player-settings";
-import { assessBrowser, readBrowserEnv, type BrowserFeature, type BrowserSupport } from "@/lib/browser-support";
+import { askForControllerInput, assessBrowser, readBrowserEnv, type BrowserFeature, type BrowserSupport } from "@/lib/browser-support";
 
 /** How long the "couldn't load" notice stays up (ms) */
 const ERROR_NOTICE_MS = 6000;
@@ -212,6 +212,7 @@ export const TrackGate: React.FC = () => {
   useEffect(() => {
     // Before anything loads: a browser without WebGL 2 or WebAssembly is told what's missing (#12)
     const support = assessBrowser(readBrowserEnv());
+    if (support.xbox) askForControllerInput();
     if (support.degraded.length || support.blocking.length) console.warn("[browser] missing:", [...support.blocking, ...support.degraded].join(", "));
     if (support.blocking.length) {
       setUnsupported(support.blocking);
