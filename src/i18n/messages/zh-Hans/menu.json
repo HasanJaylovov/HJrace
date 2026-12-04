@@ -553,7 +553,7 @@
     "carRoleBy": "{car}：{role} <name>{maker}</name>",
     "gameBy": "LibreCorsa 开发者：<name>{maker}</name>",
     "donateHint": "你随时可通过赛道或车辆旁的「来源」按钮赞助创作者。",
-    "readyAnnouncement": "加载完成。按任意键、点击或按下控制器按钮即可进入赛道。",
+    "readyAnnouncement": "加载完成。",
     "lightsOut": "起跑灯熄灭：已就绪",
     "lights": "起跑灯：已亮起 {lit}／{total} 盏",
     "assetsFailed": "部分素材加载失败，改以备用几何模型显示。",
