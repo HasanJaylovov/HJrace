@@ -11,6 +11,7 @@ import { lc26OnRigidBody } from "@/lib/cars/lc26-engine";
 import { getActiveTrackSource } from "@/lib/track-data";
 import type { SimulatorCar } from "../simulator-car";
 import type { CarSimProfile } from "../f12026-car/F12026CarSim";
+import { linearRackTrailOn } from "../f12026-car/steering-torque";
 import { trackColliderData } from "../track-colliders";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
 import { commandTransfer, eventTransfer, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
@@ -178,6 +179,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
         ...(bodyPlan ? { bodyPlan: bodyPlan.map(([x, z]) => [x, z] as [number, number]) } : {}),
         ...(profile ? { profile } : {}),
         lc26Rigid: lc26OnRigidBody(),
+        ...(linearRackTrailOn() ? { linearRackTrail: true } : {}),
       });
       trackSent = true;
       return current.car;

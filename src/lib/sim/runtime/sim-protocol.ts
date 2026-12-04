@@ -211,6 +211,8 @@ export type SimCommand =
       /** The car's own physics, when not its model's (`CarDefinition.simProfile`, a mod car's): plain data, as it crosses */
       profile?: CarSimProfile;
       lc26Rigid: boolean;
+      /** The page's `?ffbtrail=linear` (steering-torque.ts `linearRackTrailOn`): a worker has no address to read it from */
+      linearRackTrail?: boolean;
     }
   /** The circuit's colliders, once its mesh has loaded on the page */
   | { type: "colliders"; data: TrackColliderData }

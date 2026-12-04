@@ -15,6 +15,7 @@
  */
 import type { ControlInputs } from "@/types/f1";
 import { setLc26OnRigidBody } from "@/lib/cars/lc26-engine";
+import { setLinearRackTrail } from "../f12026-car/steering-torque";
 import { createVehicleSim } from "@/lib/cars/vehicle-models";
 import { getActiveTrackData, setActiveTrack, type BuiltTrackData } from "@/lib/track-data";
 import type * as THREE from "three";
@@ -198,6 +199,7 @@ export class SimRuntime {
         return;
       case "init": {
         setLc26OnRigidBody(command.lc26Rigid);
+        setLinearRackTrail(command.linearRackTrail === true);
         if (command.track) {
           setActiveTrack(command.track.id, command.track.raw);
           this.track = getActiveTrackData(1200);

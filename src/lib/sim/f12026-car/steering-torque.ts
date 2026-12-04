@@ -60,13 +60,22 @@ export function brushTrailShare(u: number): number {
   return (free * free * free) / (free + (u * u) / 3);
 }
 
-/** `?ffbtrail=linear` in the address: the rack feels the tyre's linear trail again (`rackTrailShare`) */
-let linearRackTrail =
-  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ffbtrail') === 'linear';
+/**
+ * `?ffbtrail=linear` in the address: the rack feels the tyre's linear trail again (`rackTrailShare`). Read through
+ * `globalThis.location`, never behind `typeof window`: the site's build folds that test to true in every browser
+ * bundle, the simulation worker's too, and there `window` does not exist (#357). A worker's own address has no query:
+ * the page hands it the choice with each car (sim-host's `init`)
+ */
+let linearRackTrail = new URLSearchParams(globalThis.location?.search ?? '').get('ffbtrail') === 'linear';
 
 /** Puts the linear trail on the rack (true) or the brush-shaped one (false, the default) */
 export function setLinearRackTrail(on: boolean): void {
   linearRackTrail = on;
+}
+
+/** Whether the rack feels the linear trail (`setLinearRackTrail`, `?ffbtrail=linear`) */
+export function linearRackTrailOn(): boolean {
+  return linearRackTrail;
 }
 
 /**
@@ -83,8 +92,8 @@ export function setLinearRackTrail(on: boolean): void {
  * their nominal load (the linear trail runs up to 0.21 above them, the bare brush up to 0.22 below).
  *
  * The steering's only: the tyre's moment on the car keeps the linear trail, so the car's motion and lap times are
- * untouched. `?ffbtrail=linear` puts the linear trail back on the rack, for an A/B on a wheel (whose car runs on the
- * page; on a pad or the keyboard add `?sim=main`).
+ * untouched. `?ffbtrail=linear` puts the linear trail back on the rack, for an A/B on a wheel (the page hands the
+ * choice to the simulation worker, where the car runs).
  */
 export function rackTrailShare(u: number): number {
   const linear = Math.max(0, 1 - u);
