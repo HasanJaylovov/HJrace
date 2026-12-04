@@ -762,6 +762,7 @@
       "list": {
         "label": "Daftar menampilkan",
         "hint": "Relatif: mobil terdekat denganmu di lintasan. Klasemen: pemimpin dan posisi di sekitar posisimu.",
+        "keyHint": "{key} menggantinya saat mengemudi.",
         "options": {
           "relative": "Relatif",
           "standings": "Klasemen"

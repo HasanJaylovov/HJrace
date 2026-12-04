@@ -762,6 +762,7 @@
       "list": {
         "label": "列表顯示",
         "hint": "前後車距：賽道上離你最近的賽車。場上排名：領先者和你前後的名次。",
+        "keyHint": "駕駛時按 {key} 切換。",
         "options": {
           "relative": "前後車距",
           "standings": "場上排名"

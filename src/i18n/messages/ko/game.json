@@ -349,6 +349,7 @@
     "mfd": "MFD 열기 / 닫기",
     "hud": "HUD 표시 / 숨기기",
     "board": "랩 보드 열기 / 닫기",
+    "gtSimList": "ACC 스타일 목록: 상대 거리 / 순위표",
     "headlights": "헤드라이트 켜기 / 끄기",
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",

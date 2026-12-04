@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "use-intl/react";
 import { t } from "@/i18n/runtime";
 import type { MessageKey } from "@/i18n/types";
+import { keyLabel } from "@/lib/input/bindings";
 import { GT_SIM_LISTS, GT_SIM_PARTS, type GtSimHudSettings, type GtSimList, type GtSimPart } from "@/lib/settings/gt-sim-hud";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import { choice, lens, SettingsCard, toggle, type RowDef } from "./fields";
@@ -11,7 +12,7 @@ import { useSettingsEnv } from "./env";
 
 /**
  * The ACC-Like layout's own card in Settings > Display > HUD, shown while that layout is chosen: a switch for each of
- * its elements and what its left-hand list shows (gt-sim-hud.ts)
+ * its elements and what its left-hand list shows (gt-sim-hud.ts), the same choice its key switches while driving
  */
 
 const gtSim = <T,>(get: (g: GtSimHudSettings) => T, put: (g: GtSimHudSettings, value: T) => GtSimHudSettings) =>
@@ -54,7 +55,12 @@ const partRow = (part: GtSimPart): RowDef => {
 const listRow = choice("segmented", {
   id: "gtSim.list",
   get label() { return t("settings.rows.gtSim.list.label"); },
-  hint: () => t("settings.rows.gtSim.list.hint"),
+  // With the key that switches it while driving, where one is bound (Controls)
+  hint: (env) => {
+    const hint = t("settings.rows.gtSim.list.hint");
+    const code = env.settings.keys.gtSimList[0];
+    return code ? `${hint} ${t("settings.rows.gtSim.list.keyHint", { key: keyLabel(code) })}` : hint;
+  },
   // Only where the list is drawn
   hidden: (env) => !env.settings.hud.gtSim.show.relative,
   options: () => GT_SIM_LISTS.map((id) => ({ id, label: t(LIST_TEXT[id]) })),

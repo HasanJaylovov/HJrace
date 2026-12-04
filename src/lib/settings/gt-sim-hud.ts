@@ -23,6 +23,9 @@ export const DEFAULT_GT_SIM_HUD: GtSimHudSettings = {
   list: "relative",
 };
 
+/** The other list: the key that switches it while driving (bindings.ts `gtSimList`) and the settings card set the same choice */
+export const switchGtSimList = (g: GtSimHudSettings): GtSimHudSettings => ({ ...g, list: g.list === "relative" ? "standings" : "relative" });
+
 /**
  * The layout shows race control's calls and the pit stop itself while its race-message banner is on (that banner
  * carries the flags, penalties, track limits and pit calls). Switched off, they go back to the shared notices every

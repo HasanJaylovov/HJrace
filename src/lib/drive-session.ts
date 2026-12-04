@@ -4452,6 +4452,7 @@ export class DriveSession {
         case "mfdPage":
         case "hud":
         case "board":
+        case "gtSimList":
           window.dispatchEvent(new Event(HUD_TOGGLE_EVENT[action]));
           break;
       }

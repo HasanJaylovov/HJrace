@@ -91,6 +91,7 @@ import { GrandPrixHud } from "./hud/styles/GrandPrixHud";
 import { GtLikeHud } from "./hud/styles/GtLikeHud";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
 import { GT_SIM_STYLE, GtSimHud } from "./hud/styles/GtSimHud";
+import { switchGtSimList } from "@/lib/settings/gt-sim-hud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
   HudSkinProvider,
@@ -544,6 +545,16 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     window.addEventListener(HUD_TOGGLE_EVENT.hud, toggle);
     return () => window.removeEventListener(HUD_TOGGLE_EVENT.hud, toggle);
   }, []);
+  // The ACC-Like layout's list key (bindings.ts `gtSimList`): its list between the relative and the standings, saved as
+  // the layout's settings card's choice, so the key and the card stay in step and the choice lasts
+  const onChangeSettings = props.displayPanel?.onChangeSettings;
+  const listKeyLive = !phone && preset === "gt-sim";
+  useEffect(() => {
+    if (!listKeyLive || !onChangeSettings) return;
+    const flip = () => onChangeSettings((st) => ({ ...st, hud: { ...st.hud, gtSim: switchGtSimList(st.hud.gtSim) } }));
+    window.addEventListener(HUD_TOGGLE_EVENT.gtSimList, flip);
+    return () => window.removeEventListener(HUD_TOGGLE_EVENT.gtSimList, flip);
+  }, [listKeyLive, onChangeSettings]);
   useEffect(() => {
     setHiddenNote(hudHidden);
     if (!hudHidden) return;

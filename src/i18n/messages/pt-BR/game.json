@@ -349,6 +349,7 @@
     "mfd": "Abrir / fechar MFD",
     "hud": "Mostrar / ocultar HUD",
     "board": "Abrir / fechar ranking de tempos",
+    "gtSimList": "Lista ACC-Like: relativo / classificação",
     "headlights": "Faróis ligados / desligados",
     "headlightFlash": "Piscar faróis (segurar)",
     "pitLimiter": "Limitador de velocidade do pit",

@@ -349,6 +349,7 @@
     "mfd": "Open / close MFD",
     "hud": "Show / hide HUD",
     "board": "Open / close lap board",
+    "gtSimList": "ACC-Like list: relative / standings",
     "headlights": "Headlights on / off",
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",

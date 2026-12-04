@@ -3,7 +3,7 @@
  * relative list windowed round the player (lapping and lapped cars, the pit lane, retirements, a short field, the
  * start line), the standings in the same rows, the gap trend and its colour, the fuel estimate, the predicted lap,
  * the race-message banner's queue and the shared notices that take over with it switched off, the tyre, brake,
- * pressure and wear colour bands, the fit to the screen and the layout's own settings.
+ * pressure and wear colour bands, the fit to the screen, the layout's own settings and its list key.
  *
  *   npx tsx scripts/verify/verify-gt-sim-hud.ts
  */
@@ -31,7 +31,7 @@ import {
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BannerKind } from '../../src/components/hud/gt-sim-data';
-import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, gtSimOwnsNotices, parseGtSimHud } from '../../src/lib/settings/gt-sim-hud';
+import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, gtSimOwnsNotices, parseGtSimHud, switchGtSimList } from '../../src/lib/settings/gt-sim-hud';
 import { defaultPlayerSettings, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { BUILT_IN_HUD_LAYOUTS, ownsNotices } from '../../src/lib/settings/hud-layouts';
 
@@ -344,6 +344,23 @@ const race = (over: Partial<RaceStatus> = {}) =>
   const back = parsePlayerSettings(JSON.parse(JSON.stringify(saved)));
   check('settings: the layout and its switches survive a save', back.hud.preset === 'gt-sim' && !back.hud.gtSim.show.banner && !back.hud.gtSim.show.pit && back.hud.gtSim.show.timing && back.hud.gtSim.list === 'standings');
   check('the layout is one of the game\'s own, id gt-sim', BUILT_IN_HUD_LAYOUTS.some((l) => l.id === 'gt-sim'));
+}
+
+// ---- The list key: relative and standings, the same choice as the settings card
+
+{
+  const one = switchGtSimList(DEFAULT_GT_SIM_HUD);
+  check('list key: a press switches the relative to the standings and back', one.list === 'standings' && switchGtSimList(one).list === 'relative');
+  check('list key: the switches are left as they were', JSON.stringify(one.show) === JSON.stringify(DEFAULT_GT_SIM_HUD.show) && DEFAULT_GT_SIM_HUD.list === 'relative');
+  const saved = defaultPlayerSettings();
+  saved.hud = { ...saved.hud, preset: 'gt-sim', gtSim: switchGtSimList(saved.hud.gtSim) };
+  check('list key: the choice it makes is saved', parsePlayerSettings(JSON.parse(JSON.stringify(saved))).hud.gtSim.list === 'standings');
+  // The race HUD writes the key's press into the settings (what the card reads), only while this layout is up
+  const race = readFileSync(join(__dirname, '../../src/components/F1TelemetryHud.tsx'), 'utf8');
+  check('list key: the race HUD listens for it with this layout up', race.includes('const listKeyLive = !phone && preset === "gt-sim";') && race.includes('window.addEventListener(HUD_TOGGLE_EVENT.gtSimList, flip)'));
+  check('list key: …and saves it as the card\'s choice', race.includes('onChangeSettings((st) => ({ ...st, hud: { ...st.hud, gtSim: switchGtSimList(st.hud.gtSim) } }))'));
+  const rows = readFileSync(join(__dirname, '../../src/components/settings/gt-sim-rows.tsx'), 'utf8');
+  check('list key: the card\'s list row names the key', rows.includes('env.settings.keys.gtSimList[0]') && rows.includes('settings.rows.gtSim.list.keyHint'));
 }
 
 if (failures.length) {

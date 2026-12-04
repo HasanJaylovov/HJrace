@@ -762,6 +762,7 @@
       "list": {
         "label": "Liste gösterir",
         "hint": "Yakın araçlar: pistte sana en yakın araçlar. Sıralama: lider ve senin sıranın çevresi.",
+        "keyHint": "Sürüş sırasında {key} ile değiştirilir.",
         "options": {
           "relative": "Yakın araçlar",
           "standings": "Sıralama"

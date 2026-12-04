@@ -349,6 +349,7 @@
     "mfd": "Ouvrir / fermer le MFD",
     "hud": "Afficher / masquer le HUD",
     "board": "Ouvrir / fermer le classement",
+    "gtSimList": "Liste ACC-Like : relatif / classement",
     "headlights": "Phares allumés / éteints",
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",

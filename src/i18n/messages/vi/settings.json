@@ -762,6 +762,7 @@
       "list": {
         "label": "Danh sách hiển thị",
         "hint": "Xe lân cận: những xe gần bạn nhất trên đường đua. Bảng xếp hạng: xe dẫn đầu và các vị trí quanh bạn.",
+        "keyHint": "Nhấn {key} để đổi khi đang lái.",
         "options": {
           "relative": "Xe lân cận",
           "standings": "Bảng xếp hạng"

@@ -349,6 +349,7 @@
     "mfd": "开启／关闭 MFD",
     "hud": "显示／隐藏 HUD",
     "board": "开启／关闭圈速榜",
+    "gtSimList": "ACC-Like 列表：前后车距／场上排名",
     "headlights": "开启／关闭头灯",
     "headlightFlash": "闪烁头灯（按住）",
     "pitLimiter": "维修区限速器",

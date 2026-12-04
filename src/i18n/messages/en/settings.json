@@ -762,6 +762,7 @@
       "list": {
         "label": "List shows",
         "hint": "Relative: the cars nearest you on the road. Standings: the leader and the places round yours.",
+        "keyHint": "{key} switches it while driving.",
         "options": {
           "relative": "Relative",
           "standings": "Standings"

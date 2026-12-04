@@ -29,6 +29,7 @@ import {
   DEFAULT_PAD_BUTTONS,
   DEFAULT_PAD_PEDAL_SOURCES,
   freePedalButtons,
+  HUD_TOGGLE_EVENT,
   KEY_ACTIONS,
   keyLabel,
   padButtonLabel,
@@ -303,6 +304,26 @@ check('flash headlights: Y on the keyboard by default, beside the headlights key
   // An older save without it gets Y unless the player put Y on something else
   assert.deepEqual(parsePlayerSettings({ keys: { ...DEFAULT_KEY_BINDINGS, headlightFlash: undefined } }).keys.headlightFlash, ['KeyY']);
   assert.deepEqual(parsePlayerSettings({ keys: { ...DEFAULT_KEY_BINDINGS, headlightFlash: undefined, racingLine: ['KeyY'] } }).keys.headlightFlash, []);
+});
+check('ACC-Like list key: \' by default, keyboard only, listed under Controls, a key no other action or fixed key uses', () => {
+  assert.deepEqual(DEFAULT_KEY_BINDINGS.gtSimList, ['Quote']);
+  assert.ok(KEY_ACTIONS.some((a) => a.id === 'gtSimList'), 'listed with the other bindings (Controls draws KEY_ACTIONS)');
+  assert.ok(!PAD_ACTIONS.some((a) => (a.id as string) === 'gtSimList'), 'no pad button: every one has a job already');
+  const owners = KEY_ACTIONS.filter(({ id }) => DEFAULT_KEY_BINDINGS[id].includes('Quote'));
+  assert.deepEqual(owners.map((a) => a.id), ['gtSimList']);
+  // Nor one of the keys the game keeps for itself (the menu, chat, view height and nudges, replay, the MFD's dials)
+  const fixed = ['Escape', 'Slash', 'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'PageUp', 'PageDown', 'Digit0', 'Comma', 'Tab'];
+  assert.ok(!fixed.includes(DEFAULT_KEY_BINDINGS.gtSimList[0]));
+  // An older save gets it unless the player already put ' on something else
+  assert.deepEqual(parsePlayerSettings({ keys: { ...DEFAULT_KEY_BINDINGS, gtSimList: undefined } }).keys.gtSimList, ['Quote']);
+  assert.deepEqual(parsePlayerSettings({ keys: { ...DEFAULT_KEY_BINDINGS, gtSimList: undefined, mute: ['KeyM', 'Quote'] } }).keys.gtSimList, []);
+  // Rebound, it stays rebound across a save
+  const moved = rebindKey(DEFAULT_KEY_BINDINGS, 'gtSimList', 0, 'F9');
+  assert.deepEqual(parsePlayerSettings(JSON.parse(JSON.stringify({ keys: moved }))).keys.gtSimList, ['F9']);
+  // The game loop hands the press to the HUD as its own event
+  assert.equal(HUD_TOGGLE_EVENT.gtSimList, 'lc:toggle-gt-sim-list');
+  const loop = readFileSync(join(__dirname, '../../src/lib/drive-session.ts'), 'utf8');
+  assert.match(loop, /case "gtSimList":\n\s*window\.dispatchEvent\(new Event\(HUD_TOGGLE_EVENT\[action\]\)\);/);
 });
 check('#171 keys held as the pause menu closes: held controls hold again, menu presses and one-shots do not', () => {
   const lookup = buildKeyLookup(DEFAULT_KEY_BINDINGS);

@@ -762,6 +762,7 @@
       "list": {
         "label": "Liste zeigt",
         "hint": "Relativ: die Autos, die dir auf der Strecke am nächsten sind. Wertung: der Führende und die Plätze um deinen.",
+        "keyHint": "{key} wechselt sie während der Fahrt.",
         "options": {
           "relative": "Relativ",
           "standings": "Wertung"

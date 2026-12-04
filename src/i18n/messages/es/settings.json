@@ -762,6 +762,7 @@
       "list": {
         "label": "La lista muestra",
         "hint": "Relativo: los autos más cercanos a ti en pista. Posiciones: el líder y los puestos alrededor del tuyo.",
+        "keyHint": "{key} la cambia mientras conduces.",
         "options": {
           "relative": "Relativo",
           "standings": "Posiciones"
