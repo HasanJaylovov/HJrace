@@ -140,6 +140,7 @@ import {
   FFB_POLARITY_V2_KEY,
   AUTO_QUALITY_ON_V2_KEY,
   FFB_BELT_MIN_FORCE_V1_KEY,
+  HEAD_LOCKED_V1_KEY,
   KEYBOARD_FEEL_FIELDS,
   KEYBOARD_PEDAL_HELP_FIELDS,
   loadPlayerSettings,
@@ -2054,6 +2055,37 @@ check('belt or gear wheel minimum force (4 Dec 2026): a save still at 0 % moves 
     store.clear();
     store.set(SETTINGS_STORAGE_KEY, JSON.stringify(DEFAULT_PLAYER_SETTINGS));
     assert.equal(loadPlayerSettings().wheel.ffbMinForce, 0, 'a direct drive save: left alone');
+  } finally {
+    if (prevStorage === undefined) delete g.localStorage;
+    else g.localStorage = prevStorage;
+  }
+});
+check('head movement (4 Dec 2026): Locked by default, a save still on Natural moves to Locked once, a later Natural is kept, the helmet cam keeps it', () => {
+  assert.equal(DEFAULT_PLAYER_SETTINGS.hud.headMovement, 'static', 'a new player starts Locked');
+  const store = new Map<string, string>();
+  const g = globalThis as unknown as { localStorage?: Storage };
+  const prevStorage = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    key: () => null,
+    length: 0,
+  };
+  try {
+    const natural = { ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, headMovement: 'natural' as const, radar: false } };
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify(natural));
+    const migrated = loadPlayerSettings();
+    assert.equal(migrated.hud.headMovement, 'static');
+    assert.equal(migrated.hud.radar, false, 'the rest of the HUD kept');
+    assert.equal(JSON.parse(store.get(SETTINGS_STORAGE_KEY)!).hud.headMovement, 'static', 'the move is stored');
+    assert.equal(store.get(HEAD_LOCKED_V1_KEY), '1');
+    savePlayerSettings({ ...migrated, hud: { ...migrated.hud, headMovement: 'natural' } });
+    assert.equal(loadPlayerSettings().hud.headMovement, 'natural', 'set to Natural after the move: kept');
+    store.clear();
+    store.set(SETTINGS_STORAGE_KEY, JSON.stringify({ ...natural, hud: { ...natural.hud, helmetCam: true } }));
+    assert.equal(loadPlayerSettings().hud.headMovement, 'natural', 'a save with the helmet cam on: left on Natural');
   } finally {
     if (prevStorage === undefined) delete g.localStorage;
     else g.localStorage = prevStorage;

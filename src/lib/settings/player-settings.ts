@@ -348,7 +348,8 @@ export interface HudSettings {
   shiftBeep: boolean;
   /**
    * Driver's-eye camera: "natural" holds the head against the chassis' suspension pitch and roll, the way a neck
-   * does, and turns it a little toward the corner; "static" bolts it to the car with no head motion or shake.
+   * does, and turns it a little toward the corner; "static" (Locked, the default since 4 Dec 2026) bolts it to the car
+   * with no head motion or shake.
    */
   headMovement: "natural" | "static";
   /** The LC26's and LC25's wheel screen: the game's own page, or the blue F1 dash (simhub-dash/lazy-screen.ts) */
@@ -621,7 +622,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   drsBeep: true,
   drsCloseBeep: false,
   shiftBeep: false,
-  headMovement: "natural",
+  headMovement: "static",
   wheelScreen: "blue",
   helmetCam: false,
   helmetCamStrength: 1,
@@ -792,6 +793,12 @@ export const AUTO_QUALITY_ON_V2_KEY = "bugesera.auto_quality_on_v2";
  * there: both move
  */
 export const FFB_BELT_MIN_FORCE_V1_KEY = "bugesera.ffb_belt_min_v1";
+/**
+ * Set once head movement's default moved to Locked (4 Dec 2026): an older save still on Natural is moved to Locked once.
+ * A save keeps the whole HUD object, so the old default and a player's own Natural look the same there: both move,
+ * except a save with the helmet cam on, which needs Natural and so was the player's own choice
+ */
+export const HEAD_LOCKED_V1_KEY = "bugesera.head_locked_v1";
 
 /** Driver's-eye vertical FOV range (a calculated single-screen FOV is often near 30°) */
 export const COCKPIT_FOV_MIN_DEG = 25;
@@ -1351,6 +1358,7 @@ export function loadPlayerSettings(): PlayerSettings {
     const spotterOffV2 = localStorage.getItem(SPOTTER_DEFAULT_OFF_V2_KEY) === "1";
     const autoQualityV2 = localStorage.getItem(AUTO_QUALITY_ON_V2_KEY) === "1";
     const beltMinV1 = localStorage.getItem(FFB_BELT_MIN_FORCE_V1_KEY) === "1";
+    const headLockedV1 = localStorage.getItem(HEAD_LOCKED_V1_KEY) === "1";
     if (raw) {
       const json: unknown = JSON.parse(raw);
       rawProfile = isObj(json) ? json.profile : undefined;
@@ -1385,6 +1393,13 @@ export function loadPlayerSettings(): PlayerSettings {
           migrated = true;
         }
       }
+      if (!headLockedV1 && settings.hud.headMovement === "natural" && !settings.hud.helmetCam) {
+        settings = { ...settings, hud: { ...settings.hud, headMovement: "static" } };
+        if (isObj(json) && isObj(json.hud)) {
+          json.hud.headMovement = "static";
+          migrated = true;
+        }
+      }
       // The reset is stored before the flag that says it was done (just the migrated field(s), the rest of the save as
       // it was): a load that no save follows must not stamp the flag over a save that still says true
       if (migrated) {
@@ -1396,6 +1411,7 @@ export function loadPlayerSettings(): PlayerSettings {
     if (!spotterOffV2) localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
     if (!autoQualityV2) localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
     if (!beltMinV1) localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
+    if (!headLockedV1) localStorage.setItem(HEAD_LOCKED_V1_KEY, "1");
   } catch {
     // Storage unavailable or corrupt JSON: defaults
   }
@@ -1436,6 +1452,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
     localStorage.setItem(SPOTTER_DEFAULT_OFF_V2_KEY, "1");
     localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
     localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
+    localStorage.setItem(HEAD_LOCKED_V1_KEY, "1");
   } catch {
     // Storage unavailable: the settings last for this session only
   }
