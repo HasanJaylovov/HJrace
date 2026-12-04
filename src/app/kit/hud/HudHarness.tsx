@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getActiveTrackData } from "@/lib/track-data";
 import { activateTrack, DEFAULT_TRACK_ID } from "@/lib/track-registry";
 import { useUiZoom } from "@/lib/ui-zoom";
+import { parseGtLikeSettings, type GtLikeSettings } from "@/lib/settings/gt-like-hud";
 import { MultiPageMfd } from "@/components/hud/MultiPageMfd";
 import { SplitGaps } from "@/components/hud/SplitGaps";
 import { ChallengeTargetPanel } from "@/components/hud/TimingPanels";
@@ -32,7 +33,7 @@ import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/Trackside
 import { PitWallHud, PIT_WALL_STYLE } from "@/components/hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "@/components/hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/RacingLineHud";
-import { GtLikeHud } from "@/components/hud/styles/GtLikeHud";
+import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
 import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layouts";
@@ -53,7 +54,7 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   "pit-wall": { component: PitWallHud, options: PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, options: ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, options: RACING_LINE_STYLE },
-  touring: { component: GtLikeHud, options: { bottomClearance: 228, mfdFolded: true } },
+  touring: { component: GtLikeHud, options: GT_LIKE_STYLE },
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
   // The third-party layouts, as F1TelemetryHud's HUD_STYLES gives them
   irdashies: { component: IrDashiesHud, options: { bottomClearance: 200, mfdFolded: true } },
@@ -93,6 +94,8 @@ interface HarnessQuery {
    * autoOff|notFaster`, `trial=none` without one), and its tuner held as on a fixed-setup week; null: none
    */
   trial: TrialUploadState["state"] | "none" | null;
+  /** The GT-Like layout's settings (`gt=revCounter:analog,brakeCue:1`), the rest at their defaults */
+  gt: GtLikeSettings;
   /** A race flag up for the player (`flag=blue|blueWarn|lapped`: the blue flag, after its warning, a lapped car ahead) */
   flag: "blue" | "blueWarn" | "lapped" | null;
   /** The post-lap toast for a lap that is this (`lap=delta|pb|invalid|waiting`; null: none) */
@@ -253,7 +256,19 @@ function readQuery(): HarnessQuery {
     limits: q.get("limits") === "1",
     flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
     pit: q.get("pit") === "approach" ? "approach" : null,
+    gt: readGtLike(q.get("gt")),
   };
+}
+
+/** `gt=revCounter:analog,brakeCue:1,damage:always`: the GT-Like layout's settings, changed from their defaults */
+function readGtLike(raw: string | null): GtLikeSettings {
+  const out: Record<string, unknown> = {};
+  for (const pair of (raw ?? "").split(",")) {
+    const [k, v] = pair.split(":");
+    if (!k || v === undefined) continue;
+    out[k] = v === "1" ? true : v === "0" ? false : v;
+  }
+  return parseGtLikeSettings(out);
 }
 
 /**
@@ -309,15 +324,31 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const fixture = useMemo(() => hudFixture(track, query.scenario), [track, query.scenario]);
   // The Pit page's choices, kept here as the drive's crew would (pit-stop.ts)
   const [strategy, setStrategy] = useState<PitStrategyState | null>(null);
+  // A moment that is a change (an overtake, laps run) draws the frames before it first, in turn, then this one
+  const before = fixture.before ?? [];
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const frames = fixture.before?.length ?? 0;
+    setStep(0);
+    if (!frames) return;
+    let i = 0;
+    const id = window.setInterval(() => {
+      i += 1;
+      setStep(i);
+      if (i >= frames) window.clearInterval(id);
+    }, 120);
+    return () => window.clearInterval(id);
+  }, [fixture]);
   const t = useMemo(() => {
-    const withPit = fixture.t.pit && strategy ? { ...fixture.t, pit: { ...fixture.t.pit, strategy } } : fixture.t;
+    const now = step < before.length ? before[step] : fixture.t;
+    const withPit = now.pit && strategy ? { ...now, pit: { ...now.pit, strategy } } : now;
     const race = withPit.race;
     if (!query.flag || !race) return withPit;
     return {
       ...withPit,
       race: query.flag === "lapped" ? { ...race, lappedAhead: "RUB" } : { ...race, blueFlag: "MUS", blueFlagWarn: query.flag === "blueWarn" || undefined },
     };
-  }, [fixture.t, strategy, query.flag]);
+  }, [fixture.t, before, step, strategy, query.flag]);
   const onChangePitStrategy = (patch: Partial<PitStrategyState>) =>
     setStrategy((s) => (fixture.t.pit ? { ...(s ?? fixture.t.pit.strategy), ...patch } : s));
   const { tracker } = useLapDeltaTracker(fixture.t, track.totalLengthM);
@@ -395,6 +426,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             showTrace={query.trace}
             cameraMode="chase"
             carId={query.scenario === "gt3" ? "amg-gt3" : "lc26"}
+            gtLike={query.gt}
+            netStats={fixture.netStats}
             touch={Boolean(query.touch)}
           />
         </HudRunProvider>
