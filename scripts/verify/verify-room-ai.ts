@@ -24,7 +24,7 @@ import { newResultBook, resultDue, resultRows, retireCar, addFinish, type Finish
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { carPhysicsVersion } from '../../src/lib/sim/lap-types';
 import { ROOM_AI_SKILL_DEFAULT, roomAiRoster } from '../../src/lib/sim/room-ai-roster';
-import { AI_SKILL_LEVELS } from '../../src/lib/sim/ai-tuning';
+import { AI_SKILL_LEVELS, seededRng } from '../../src/lib/sim/ai-tuning';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { roomAiQualifyingTimes } from '../../src/lib/sim/room-ai-qualifying';
 import { autopilotCar, loadCircuit, RoomRaceHarness } from '../lib/room-race-harness';
@@ -405,8 +405,44 @@ if (!circuit) {
 
   section('a room race: host, guest and two AI cars (RISE short, a lap, standing start, race control on)');
   {
+    // Every run the same race: the start's hold before the lights go out is random (multiplayer-sync.ts startRace), as
+    // are the peer and race ids and the player's damage; the AI cars have the harness's seed already
+    const realRandom = Math.random;
+    Math.random = seededRng(1);
     const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 2, laps: 1, stewards: true, damage: 'full', guest: true });
     const g = h.guest!;
+    const lapM = track.totalLengthM;
+    /** Frames each side resolved its own half of a contact between the guest's car and an AI car */
+    const guestAiContact = () => ({
+      aiSide: [...(h.roomAi.current?.playerContacts ?? new Map<string, number>()).entries()].filter(([k]) => k.endsWith(`>${g.mp.localPeerId}`)).reduce((n, [, v]) => n + v, 0),
+      guestSide: [...g.hits.entries()].filter(([k]) => k.startsWith('bot_')).reduce((n, [, v]) => n + v, 0),
+    });
+    // (typed by its cast: the closure below sets it, which a `: number | null` annotation would narrow away here)
+    let touchedAtS = null as number | null;
+    /**
+     * The guest's autopilot drives blind to traffic and the AI cars give it room, so a touch between them was left to
+     * chance (and stopped coming as the cars changed): the guest leans on the first AI car it draws alongside, aiming its
+     * line (`aiLineBiasM`) at that car until each side has resolved its own half of the contact, then drives its line
+     */
+    const leanOnAlongsideAiCar = (raceTimeS: number) => {
+      if (touchedAtS !== null) return;
+      const { aiSide, guestSide } = guestAiContact();
+      if (aiSide > 0 && guestSide > 0) {
+        touchedAtS = raceTimeS;
+        g.car.aiLineBiasM = 0;
+        return;
+      }
+      const lat = g.car.lateralOffsetM;
+      let aimLat: number | null = null;
+      for (const p of g.peers) {
+        if (!p.bot) continue;
+        const at = track.projectWorldToTrack(p.position.x, p.position.z, g.car.sMeters);
+        const aheadM = ((at.s - g.car.sMeters + 1.5 * lapM) % lapM) - lapM / 2;
+        if (Math.abs(aheadM) < 4 && (aimLat === null || Math.abs(at.lateralOffset - lat) < Math.abs(aimLat - lat))) aimLat = at.lateralOffset;
+      }
+      const bias = g.car.aiLineBiasM ?? 0;
+      g.car.aiLineBiasM = aimLat === null ? bias * 0.95 : Math.max(-7, Math.min(7, bias + 0.1 * (aimLat - lat)));
+    };
     // The room's lobby, the cars driving round in practice: no AI car anywhere
     let botsInPractice = 0;
     for (let i = 0; i < 120; i++) {
@@ -435,6 +471,7 @@ if (!circuit) {
         continue;
       }
       racingFrames++;
+      leanOnAlongsideAiCar(f.raceTimeS);
       for (const b of hostBots) if (b.speedKmh > 20 && !launchAt.has(b.peerId)) launchAt.set(b.peerId, f.raceTimeS);
       const seen = g.peers.filter((p) => p.bot);
       if (seen.length === hostBots.length && hostBots.length > 0) guestSawBoth++;
@@ -465,10 +502,12 @@ if (!circuit) {
     check('they launch at lights out, each after its reaction', launches.length === 2 && launches.every((t) => t > 0.1 && t < 3), launches.map((t) => t.toFixed(2)).join(', '));
     check('the guest draws both AI cars all race', racingFrames > 0 && guestSawBoth / racingFrames > 0.97, `${guestSawBoth}/${racingFrames} frames`);
     check('where the host has them (30 ms each way)', median(errs) < 0.5 && pct(errs, 0.95) < 1.5, `median ${median(errs).toFixed(2)} m, p95 ${pct(errs, 0.95).toFixed(2)} m`);
-    const ai = h.roomAi.current;
-    const aiSide = [...(ai?.playerContacts ?? new Map()).entries()].filter(([k]) => k.endsWith(`>${g.mp.localPeerId}`)).reduce((n, [, v]) => n + v, 0);
-    const guestSide = [...g.hits.entries()].filter(([k]) => k.startsWith('bot_')).reduce((n, [, v]) => n + v, 0);
-    check('the guest and an AI car touched, each side resolving its own half', aiSide > 0 && guestSide > 0, `AI side ${aiSide} frames, guest side ${guestSide} frames`);
+    const { aiSide, guestSide } = guestAiContact();
+    check(
+      'the guest and an AI car touched, each side resolving its own half',
+      aiSide > 0 && guestSide > 0,
+      `AI side ${aiSide} frames, guest side ${guestSide} frames, by ${touchedAtS?.toFixed(1)} s`,
+    );
     const rows = h.host.result?.rows ?? [];
     const b1 = rows.find((r) => r.peer === 'bot_1');
     const b2 = rows.find((r) => r.peer === 'bot_2');
@@ -500,6 +539,7 @@ if (!circuit) {
       if (i > 5) botsAfter += g.peers.filter((p) => p.bot).length + h.host.peers.filter((p) => p.bot).length;
     }
     check('back in the lobby the AI cars are gone (host and guest)', botsAfter === 0 && h.roomAi.current === null, String(botsAfter));
+    Math.random = realRandom;
   }
 
   section('a rolling start, the host alone with one AI car');
