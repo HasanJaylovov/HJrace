@@ -1021,8 +1021,8 @@
     },
     "hud": {
       "title": "عناصر HUD المعروضة",
-      "gtLikeTitle": "تخطيط GT-Like",
-      "gtLikeDescription": "ما يعرضه تخطيط GT-Like. كل جزء متوقف لا يظهر."
+      "gtLikeTitle": "تخطيط على طراز GT",
+      "gtLikeDescription": "ما يعرضه التخطيط على طراز GT. كل جزء متوقف لا يظهر."
     },
     "camera": {
       "title": "الكاميرا",
