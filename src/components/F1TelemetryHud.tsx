@@ -89,6 +89,8 @@ import { RetroHud } from "./hud/styles/RetroHud";
 import { BlocksHud } from "./hud/styles/BlocksHud";
 import { GrandPrixHud } from "./hud/styles/GrandPrixHud";
 import { GT_LIKE_STYLE, GtLikeHud } from "./hud/styles/GtLikeHud";
+import { pitPanelShown } from "./hud/gt-like/pit-panel";
+import { DEFAULT_GT_LIKE_SETTINGS } from "@/lib/settings/gt-like-hud";
 import { F1LikeHud } from "./hud/styles/F1LikeHud";
 import { HudRunProvider } from "./hud/styles/third-party-parts";
 import {
@@ -576,6 +578,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const startCue = startView(startNotice, { lightsPhase, launchCue: Boolean(telemetry.start) });
   const throttleCue = startCue.throttle;
   const style = phone ? PHONE_STYLE : HUD_STYLES[preset];
+  // The GT-Like layout's own pit-lane panel says what the shared pit notice would, so that one steps aside meanwhile
+  const gtPitPanel = !phone && preset === "touring" && (hud?.gtLike ?? DEFAULT_GT_LIKE_SETTINGS).pitPanel && pitPanelShown(telemetry);
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
@@ -869,7 +873,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             yellowGiveBack={race?.giveBack}
           />
         ) : null}
-        {!lightsPhase && telemetry.pit ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {!lightsPhase && telemetry.pit && !gtPitPanel ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
         {!lightsPhase && race ? (
