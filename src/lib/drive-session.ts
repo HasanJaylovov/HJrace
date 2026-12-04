@@ -15,6 +15,7 @@ import { hotLapStartPoint, type SimulatorCar } from "@/lib/sim/simulator-car";
 import { setCornerRigContext, setCornerRigRenderer, type WheelSeating } from "@/lib/render/corner-rig";
 import { meanTyreLook, setFieldTyreLook, tyreLooksFromTelemetry, type TyreLook } from "@/lib/render/tyre-look";
 import { F1AudioEngine2026 } from "@/lib/f1-audio-2026";
+import { setHudCueSink } from "@/lib/audio/hud-cues";
 import { createF1Car2026, type F1CarRig2026, type PortedSkin, type SimCarRig } from "@/lib/car-builder-2026";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
 import { createGt3CarRig, gt3RigCameraAnchors } from "@/lib/gt3-car-model";
@@ -1313,6 +1314,11 @@ export class DriveSession {
 
     /** The car sounds: created by the first unlockAudio, then paused and resumed by the frame loop alone */
     let audio: F1AudioEngine2026 | null = null;
+    /** The HUD's tones (audio/hud-cues.ts) are heard only while the player drives: not in a replay, the menus or a pause */
+    let hudCuesHeard = false;
+    const stopHudCues = setHudCueSink((cue) => {
+      if (hudCuesHeard) audio?.cue(`hud_${cue}`);
+    });
     /**
      * The music: one player for the page (it plays on across circuits, which each get a new session), told each frame
      * what to play (music-director.ts); this session shows what it announces
@@ -6706,6 +6712,7 @@ export class DriveSession {
       const pauseHold = this.snapshot.paused || this.snapshot.seatPanel || gpuLost;
       const frozen = pauseHold || showHold;
       const driving = !inMenu && !frozen && !replaying && !device.wheelLost;
+      hudCuesHeard = driving;
       // Handed back: the driving keys still down hold from this frame, not from the browser's first key repeat
       if (frozenLastFrame && !frozen && driving && !podium.playing) restoreHeldKeys();
       frozenLastFrame = frozen;
@@ -9650,6 +9657,7 @@ export class DriveSession {
       window.clearInterval(nameplateBadgeTimer);
       nameplateBadges.dispose();
       host.nameplatesRef?.current?.hideAll();
+      stopHudCues();
       audio?.dispose();
       // The music plays on into the next circuit's session (or the menus)
       stopNowPlaying();

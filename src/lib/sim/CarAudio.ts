@@ -29,6 +29,7 @@
 
 import * as THREE from 'three';
 import { CameraMode, TelemetryData } from '@/types/f1';
+import type { HudCue } from '@/lib/audio/hud-cues';
 import { withBasePath } from '@/lib/base-path';
 import { CAMERA_MODES } from '@/lib/render/camera-modes';
 import { ContactAcousticsRig } from './contact-acoustics';
@@ -848,7 +849,9 @@ export class CarAudioEngine {
    * when DRS becomes available, a bright chime when the flap opens, a short shift beep, the rolling-start
    * 3-2-1 countdown & green-flag go cues, and a soft falling chime for a blue flag.
    */
-  public cue(kind: 'drs_available' | 'drs_open' | 'drs_close' | 'shift' | 'rolling_countdown' | 'rolling_green' | 'blue_flag'): void {
+  public cue(
+    kind: 'drs_available' | 'drs_open' | 'drs_close' | 'shift' | 'rolling_countdown' | 'rolling_green' | 'blue_flag' | `hud_${HudCue}`,
+  ): void {
     const ctx = this.ctx;
     const out = this.masterGain;
     if (!ctx || !out || this.isMuted || this.isPaused || ctx.state !== 'running') return;
@@ -903,6 +906,36 @@ export class CarAudioEngine {
         // A soft falling pair (D6, A5), a notice rather than an alarm
         tone(1175, 0, 0.16, 0.3, 'sine');
         tone(880, 0.15, 0.26, 0.3, 'sine');
+        break;
+      // The GT-Like layout's cues (audio/hud-cues.ts): soft rising chimes for a personal best sector or lap, a brighter
+      // third note for the session's best; a short low pip for each second and light of the start, a high tone at go
+      case 'hud_sector_pb':
+        tone(1047, 0, 0.1, 0.22, 'sine');
+        tone(1397, 0.07, 0.16, 0.22, 'sine');
+        break;
+      case 'hud_sector_best':
+        tone(1047, 0, 0.1, 0.22, 'sine');
+        tone(1397, 0.07, 0.12, 0.22, 'sine');
+        tone(2093, 0.14, 0.22, 0.2, 'sine');
+        break;
+      case 'hud_lap_pb':
+        tone(784, 0, 0.12, 0.24, 'sine');
+        tone(1047, 0.09, 0.12, 0.24, 'sine');
+        tone(1319, 0.18, 0.3, 0.24, 'sine');
+        break;
+      case 'hud_lap_best':
+        tone(784, 0, 0.12, 0.24, 'sine');
+        tone(1047, 0.09, 0.12, 0.24, 'sine');
+        tone(1319, 0.18, 0.14, 0.24, 'sine');
+        tone(1568, 0.27, 0.4, 0.26, 'sine');
+        tone(3136, 0.27, 0.3, 0.06, 'sine');
+        break;
+      case 'hud_count_pip':
+        tone(660, 0, 0.1, 0.36, 'sine');
+        break;
+      case 'hud_count_go':
+        tone(1320, 0, 0.38, 0.38, 'sine');
+        tone(990, 0, 0.3, 0.16, 'triangle');
         break;
     }
   }
