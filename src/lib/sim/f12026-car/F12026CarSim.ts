@@ -4632,6 +4632,22 @@ export class F12026CarSim implements SimulatorCar {
       brakeCores[i] = Math.round(w.brakeDisc.coreTempC);
       padMus[i] = Math.round(w.brakeDisc.muFactor * 1000) / 1000;
     }
+    // What the braking guide shown to the player allows for (live-braking-guide.ts), read by nothing that drives the car:
+    // each tyre's own grip (conditionGrip), on a wet road the wet rubber's temperature term at a corner's slip (as
+    // aiTyreGrip takes it), the rubber and marbles under it and any damage, the four's mean; and the mass with the fuel
+    let guideGrip = 0;
+    const guideWet = v.waterMm > 0 || v.wetness > 0 ? (this.compoundData.wetTraits ?? SLICK_TRAITS) : null;
+    for (let i = 0; i < 4; i++) {
+      const w = W[i];
+      let g = w.conditionGrip * v.wheelEvoGrip[i] * v.damageGrip[i];
+      if (guideWet) {
+        const water = v.wheelWaterMm[i] > 0 ? v.wheelWaterMm[i] : v.waterMm;
+        g *= evaluateWlfGripMultiplier(guideWet, w.surfaceTempC, AI_LIMIT_SLIP_MS, w.fz, water > 0 ? wetnessFromWater(water) : v.wetness);
+      }
+      guideGrip += g;
+    }
+    t.guideGrip = Number.isFinite(guideGrip) ? guideGrip / 4 : 1;
+    t.guideMassKg = v.totalMassKg;
     const frontOpt = v.tyreOptimum(0);
     const rearOpt = v.tyreOptimum(1);
     const optPsi = (t.tireOptimalPsi ??= [frontOpt.psi, frontOpt.psi, rearOpt.psi, rearOpt.psi]);
@@ -4781,6 +4797,8 @@ export class F12026CarSim implements SimulatorCar {
       headingErrorRad: 0,
       targetCornerSpeedKmh: 0,
       brakingUrgency: 0,
+      guideGrip: 1,
+      guideMassKg: this.vehicle.totalMassKg,
       currentSector: 1,
       currentTurnNumber: 0,
       currentTurnName: '',

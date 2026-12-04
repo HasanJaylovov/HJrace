@@ -674,6 +674,12 @@ export interface WheelState {
   muY: number;
   muX: number;
   thermalGrip: number;
+  /**
+   * The grip the tyre's own state leaves it, the road and the weather left out: temperature, pressure, wear and heat
+   * history, graining, blisters, dirt and flat spots (1 = a new tyre in its window). Written with the forces, read only
+   * by the braking guide the player is shown (live-braking-guide.ts); the physics never reads it
+   */
+  conditionGrip: number;
   /** Contact-patch velocities in the wheel frame (m/s) */
   vx: number;
   vy: number;
@@ -2206,6 +2212,7 @@ export class VehiclePhysics {
         muY: 0,
         muX: 0,
         thermalGrip: 1,
+        conditionGrip: 1,
         vx: 0,
         vy: 0,
         slipVelX: 0,
@@ -3174,6 +3181,7 @@ export class VehiclePhysics {
       w.peakBrakeSlipRatio = rt.nominalPeakBrakeSlip;
       w.peakDriveSlipRatio = rt.nominalPeakDriveSlip;
       w.gripState = 1;
+      w.conditionGrip = 1;
       w.brakePressure = 0;
       w.brakeFrictionTorqueNm = 0;
       resetBrakeDiscState(w.brakeDisc, discC, this.brakeCompound, this.brakePadCurve);
@@ -4176,6 +4184,7 @@ export class VehiclePhysics {
         const hg = w.bandHeatGrip;
         const lifeGrip = sh[0] * wg[0] * hg[0] + sh[1] * wg[1] * hg[1] + sh[2] * wg[2] * hg[2];
         const degradation = lifeGrip * treadGrip * (1 - 0.18 * w.dirtyLevel) * (1 - 0.05 * w.flatSpotSeverity);
+        w.conditionGrip = thermal * pressureGrip * degradation;
         // Water: the tyre's response (film lubrication, aquaplaning past what its tread clears at this speed) and the
         // surface's (painted kerbs and grass go slicker than the asphalt in the same water)
         const severity = this.realism.wetSeverity;
