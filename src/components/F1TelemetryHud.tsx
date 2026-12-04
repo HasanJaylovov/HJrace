@@ -109,7 +109,7 @@ import { anchor, buildHudMap, revRangeOf, setActiveHudParts, useLapInvalid, type
 import { hudPartsKey, withLayoutParts, type HudLayoutParts } from "@/lib/settings/hud-parts";
 import type { TouchParts } from "@/lib/settings/touch-parts";
 import type { BoardWidgetMode, HudPreset } from "@/lib/settings/player-settings";
-import { DEFAULT_HUD_PRESET, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { DEFAULT_HUD_PRESET, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
 import { PodiumOverlay } from "./hud/PodiumOverlay";
 import { PodiumBoard } from "./hud/PodiumBoard";
@@ -476,8 +476,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   useEffect(() => {
     if (!phone) return;
     const root = document.documentElement;
-    root.setAttribute("data-phone-hud", "");
-    return () => root.removeAttribute("data-phone-hud");
+    root.setAttribute(PHONE_HUD_ATTR, "");
+    return () => root.removeAttribute(PHONE_HUD_ATTR);
   }, [phone]);
   // The lap board is for large screens only: not mounted below 1280 × 720
   const largeScreen = useLargeScreen();

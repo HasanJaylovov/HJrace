@@ -36,7 +36,7 @@ import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/Racing
 import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
-import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { HUD_LAYOUTS, isHudPreset, PHONE_HUD_ATTR, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { LapSummary } from "@/components/hud/LapSummary";
 import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
@@ -383,8 +383,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   // As F1TelemetryHud does: the notices under the Phone HUD drop their blur and take its glass
   useEffect(() => {
     if (!phone) return;
-    document.documentElement.setAttribute("data-phone-hud", "");
-    return () => document.documentElement.removeAttribute("data-phone-hud");
+    document.documentElement.setAttribute(PHONE_HUD_ATTR, "");
+    return () => document.documentElement.removeAttribute(PHONE_HUD_ATTR);
   }, [phone]);
   const style = phone ? STYLES.phone : STYLES[query.style];
   const Style = style.component;

@@ -198,6 +198,7 @@ import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
 import { isNudgeView, NUDGE_FOV_STEP_DEG, nudgeStepForKey, stepNudge } from "@/lib/settings/camera-nudges";
+import { phoneHudDrawn } from "@/lib/settings/hud-layouts";
 import { loadTyreSetup } from "@/lib/sim/tyre-setup";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
@@ -8020,7 +8021,8 @@ export class DriveSession {
         });
       }
       // The GT-Like start camera (show/start-camera.ts): standing starts offline only (an online grid's clock can jump
-      // with the connection), never in a headset, and never at a start the career's show plays at or is due to
+      // with the connection), never in a headset or under the Phone HUD (the GT-Like layout is not drawn there), and
+      // never at a start the career's show plays at or is due to
       {
         const raceStatus = physics.telemetry.race;
         const notice = physics.telemetry.startNotice;
@@ -8033,7 +8035,8 @@ export class DriveSession {
             !replaying &&
             !renderer.xr.isPresenting &&
             mpRace === null &&
-            aiField !== null,
+            aiField !== null &&
+            !phoneHudDrawn(),
           showPlaying: preRaceShow.playing || showDue,
           phase: raceStatus?.phase,
           lightsOn: raceStatus?.lightsOn ?? 0,
