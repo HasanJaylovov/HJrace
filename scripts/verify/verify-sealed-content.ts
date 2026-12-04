@@ -239,6 +239,7 @@ async function main(): Promise<void> {
   }
   check("RISE Motordrome's trees (CC BY 4.0) stay plain", node.staysPlain("tracks/rwanda_official/scenery/foliage.glb"));
   check("RISE Motordrome itself (all rights reserved) is sealed", !node.staysPlain("tracks/rwanda_official/rwanda_official.glb"));
+  check("the SpeedVegas kart circuit (CC BY 4.0 props) stays plain", node.staysPlain("tracks/speedvegas_kart/speedvegas_kart.glb"));
 
   if (failed) {
     console.error(`\n${failed} check(s) failed`);
