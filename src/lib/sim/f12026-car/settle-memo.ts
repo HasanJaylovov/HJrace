@@ -10,8 +10,8 @@
  *
  * The state is read by walking the car's object graph, not from a list of fields, so a field added later is covered
  * without anyone remembering this file. Anything the walk cannot read for certain turns the reuse off for that settle:
- * an object it does not know (a Set, a Map keyed by objects), a ground or barrier query whose answers depend on its own
- * earlier queries, a settle that fired an event (a barrier hit) or changed the shape of the state.
+ * an object it does not know (a Set of objects, a Map keyed by objects), a ground or barrier query whose answers depend
+ * on its own earlier queries, a settle that fired an event (a barrier hit) or changed the shape of the state.
  */
 
 /**
@@ -223,8 +223,20 @@ class Walker {
       }
       return;
     }
+    if (v instanceof Set) {
+      // A Set of strings or numbers (the DRS zones a car is armed for) is all shape: its members go in the shape hash, so
+      // a car is only ever given a settle that started, and ended, with the same members, and there is nothing to write
+      this.hash.shapeWord(0x53);
+      this.hash.shapeWord(v.size);
+      for (const x of v) {
+        if (typeof x === 'string') this.hash.shapeString(`s${x}`);
+        else if (typeof x === 'number') this.hash.shapeString(`n${Object.is(x, -0) ? '-0' : String(x)}`);
+        else throw new Unsupported();
+      }
+      return;
+    }
     const proto = Object.getPrototypeOf(v);
-    if (v instanceof Set || v instanceof WeakMap || v instanceof WeakSet || v instanceof Promise || v instanceof Date || v instanceof ArrayBuffer) {
+    if (v instanceof WeakMap || v instanceof WeakSet || v instanceof Promise || v instanceof Date || v instanceof ArrayBuffer) {
       throw new Unsupported();
     }
     this.hash.shapeString(proto?.constructor?.name ?? '');
