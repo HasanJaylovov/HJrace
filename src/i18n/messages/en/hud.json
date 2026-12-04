@@ -221,6 +221,11 @@
       "stewardsOn": "On",
       "stewardsOff": "Off",
       "stewardsHint": "Penalties for causing collisions and for punts; a warning, then the pits, for driving the wrong way or stopping on the track. Judged on the host's game",
+      "racingLine": "Racing line",
+      "racingLinePlayer": "Player's choice",
+      "racingLineOff": "Off for everyone",
+      "racingLineZones": "Braking zones only",
+      "racingLineHint": "For everyone in the room while they are in it; each player's own setting comes back when they leave",
       "collisions": "Collisions",
       "lockedQualifying": "Locked while qualifying runs",
       "lockedRace": "Locked while the race runs"

@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Đường chạy lý tưởng",
-      "hint": "Phím {key}"
+      "hint": "Phím {key}",
+      "roomHeld": {
+        "off": "Tắt cho mọi người: do chủ phòng đặt",
+        "zones": "Chỉ vùng phanh: do chủ phòng đặt"
+      }
     },
     "racingLineShows": {
       "label": "Hiển thị",

@@ -221,6 +221,11 @@
       "stewardsOn": "開啟",
       "stewardsOff": "關閉",
       "stewardsHint": "針對造成碰撞與煞車區追撞給予處罰；逆向行駛或停在賽道上會先警告，再送回維修區。由房主的遊戲端判定",
+      "racingLine": "行車線",
+      "racingLinePlayer": "玩家自選",
+      "racingLineOff": "所有人關閉",
+      "racingLineZones": "僅煞車區",
+      "racingLineHint": "對房間內所有人生效；離開房間後恢復各自的設定",
       "collisions": "碰撞",
       "lockedQualifying": "排位賽進行中已鎖定",
       "lockedRace": "正賽進行中已鎖定"

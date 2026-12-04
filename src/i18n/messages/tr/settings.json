@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Yarış çizgisi",
-      "hint": "Tuş {key}"
+      "hint": "Tuş {key}",
+      "roomHeld": {
+        "off": "Herkes için kapalı: oda kurucusu belirler",
+        "zones": "Yalnızca fren bölgeleri: oda kurucusu belirler"
+      }
     },
     "racingLineShows": {
       "label": "Gösterilen",

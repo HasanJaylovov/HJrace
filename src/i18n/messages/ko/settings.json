@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "레이싱 라인",
-      "hint": "{key} 키"
+      "hint": "{key} 키",
+      "roomHeld": {
+        "off": "모두 끔: 방 호스트가 설정합니다",
+        "zones": "브레이킹 구간만: 방 호스트가 설정합니다"
+      }
     },
     "racingLineShows": {
       "label": "표시",

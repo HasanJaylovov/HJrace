@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "赛车线",
-      "hint": "按键 {key}"
+      "hint": "按键 {key}",
+      "roomHeld": {
+        "off": "所有人关闭：由房主设定",
+        "zones": "仅刹车区：由房主设定"
+      }
     },
     "racingLineShows": {
       "label": "显示内容",

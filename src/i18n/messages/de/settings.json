@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Ideallinie",
-      "hint": "Taste {key}"
+      "hint": "Taste {key}",
+      "roomHeld": {
+        "off": "Für alle aus: vom Host des Raums festgelegt",
+        "zones": "Nur Bremszonen: vom Host des Raums festgelegt"
+      }
     },
     "racingLineShows": {
       "label": "Linie zeigt",

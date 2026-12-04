@@ -32,6 +32,7 @@ import {
   type WeatherPresetId,
 } from "@/lib/sim/weather";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
+import { MP_RACING_LINE_RULES, type MpRacingLineRule } from "@/lib/net/wire";
 import { RULE_PRESET_HINTS, RULE_PRESET_LABELS, TRACK_LIMITS_CHOICE_LABELS, type TrackLimitsChoice } from "@/lib/sim/race-rules";
 import { safetyGrade } from "@/lib/net/safety-rating";
 import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type RaceStartMode } from "@/lib/sim/race-start";
@@ -345,6 +346,8 @@ function LobbySettingsCards({
   const set = (patch: Partial<LobbySettings>) => onSetLobbySettings?.(patch);
   const rules = settings.rules;
   const updateRules = (patch: Partial<MpRaceRules>) => set({ rules: { ...rules, ...patch } });
+  const racingLineRuleLabel = (rule: MpRacingLineRule) =>
+    rule === "off" ? tx("racingLineOff") : rule === "zones" ? tx("racingLineZones") : tx("racingLinePlayer");
   const isPrivate = state.roomKind !== "public";
   const weather = settings.weather ?? state.weather?.conditions.weather ?? "clear";
   const timeOfDay = settings.timeOfDay ?? state.weather?.conditions.timeOfDay ?? DEFAULT_SESSION_CONDITIONS.timeOfDay;
@@ -599,6 +602,22 @@ function LobbySettingsCards({
           read: rules.stewards ? tx("stewardsOn") : tx("stewardsOff"),
           edit: <Toggle checked={rules.stewards === true} onChange={(stewards) => updateRules({ stewards })} />,
           hint: tx("stewardsHint"),
+        }
+      : null,
+    // The racing line for everyone in the room (room-racing-line.ts); an open race leaves it to each player
+    isPrivate
+      ? {
+          id: "racingLine",
+          label: tx("racingLine"),
+          read: racingLineRuleLabel(rules.racingLine ?? "player"),
+          edit: (
+            <Select<MpRacingLineRule>
+              value={rules.racingLine ?? "player"}
+              options={MP_RACING_LINE_RULES.map((id) => ({ id, label: racingLineRuleLabel(id) }))}
+              onChange={(racingLine) => updateRules({ racingLine })}
+            />
+          ),
+          hint: tx("racingLineHint"),
         }
       : null,
     !isPrivate || settings.collisions !== "off"

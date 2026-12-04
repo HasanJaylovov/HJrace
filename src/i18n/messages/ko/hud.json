@@ -221,6 +221,11 @@
       "stewardsOn": "켜짐",
       "stewardsOff": "꺼짐",
       "stewardsHint": "충돌 유발 및 제동 중 후면 추돌에 페널티를 부여하며, 역주행이나 트랙 정차 시 경고 후 피트로 보냅니다. 호스트 게임에서 판정합니다",
+      "racingLine": "레이싱 라인",
+      "racingLinePlayer": "플레이어 선택",
+      "racingLineOff": "모두 끔",
+      "racingLineZones": "브레이킹 구간만",
+      "racingLineHint": "방에 있는 동안 모두에게 적용되며, 방을 나가면 각자의 설정으로 돌아갑니다",
       "collisions": "충돌",
       "lockedQualifying": "예선 진행 중에는 잠겨 있습니다",
       "lockedRace": "레이스 진행 중에는 잠겨 있습니다"

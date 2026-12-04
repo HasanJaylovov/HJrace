@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Trajectoire idéale",
-      "hint": "Touche {key}"
+      "hint": "Touche {key}",
+      "roomHeld": {
+        "off": "Désactivée pour tous : choisie par l’hôte du salon",
+        "zones": "Zones de freinage seulement : choisie par l’hôte du salon"
+      }
     },
     "racingLineShows": {
       "label": "Affichage",

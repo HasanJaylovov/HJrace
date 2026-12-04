@@ -221,6 +221,11 @@
       "stewardsOn": "An",
       "stewardsOff": "Aus",
       "stewardsHint": "Strafen für verursachte Kollisionen und Auffahrunfälle beim Bremsen; erst Verwarnung, dann zurück in die Box bei Geisterfahrt oder Stehenbleiben auf der Strecke. Vom Spiel des Hosts beurteilt",
+      "racingLine": "Ideallinie",
+      "racingLinePlayer": "Freie Wahl",
+      "racingLineOff": "Für alle aus",
+      "racingLineZones": "Nur Bremszonen",
+      "racingLineHint": "Gilt für alle im Raum, solange sie darin sind; beim Verlassen ist die eigene Einstellung wieder da",
       "collisions": "Kollisionen",
       "lockedQualifying": "Gesperrt, solange das Qualifying läuft",
       "lockedRace": "Gesperrt, solange das Rennen läuft"

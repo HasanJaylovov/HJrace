@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Racing line",
-      "hint": "Tombol {key}"
+      "hint": "Tombol {key}",
+      "roomHeld": {
+        "off": "Mati untuk semua: diatur host ruang",
+        "zones": "Zona pengereman saja: diatur host ruang"
+      }
     },
     "racingLineShows": {
       "label": "Tampilkan",

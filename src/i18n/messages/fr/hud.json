@@ -221,6 +221,11 @@
       "stewardsOn": "Activée",
       "stewardsOff": "Désactivée",
       "stewardsHint": "Pénalités pour collisions provoquées et chocs par l’arrière au freinage ; un avertissement, puis retour aux stands, pour conduite à contresens ou arrêt sur la piste. Jugé sur le jeu de l’hôte",
+      "racingLine": "Trajectoire idéale",
+      "racingLinePlayer": "Au choix de chacun",
+      "racingLineOff": "Désactivée pour tous",
+      "racingLineZones": "Zones de freinage seulement",
+      "racingLineHint": "Pour tous dans le salon tant qu’ils y sont ; chacun retrouve son propre réglage en le quittant",
       "collisions": "Collisions",
       "lockedQualifying": "Verrouillé pendant les qualifications",
       "lockedRace": "Verrouillé pendant la course"

@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "行車線",
-      "hint": "按鍵 {key}"
+      "hint": "按鍵 {key}",
+      "roomHeld": {
+        "off": "所有人關閉：由房主設定",
+        "zones": "僅煞車區：由房主設定"
+      }
     },
     "racingLineShows": {
       "label": "顯示內容",

@@ -221,6 +221,11 @@
       "stewardsOn": "Açık",
       "stewardsOff": "Kapalı",
       "stewardsHint": "Çarpışmaya sebep olma ve frenajda arkadan çarpma için cezalar; ters yön veya pistte durma için önce uyarı, sonra pit. Oda kurucusunun oyununda değerlendirilir",
+      "racingLine": "Yarış çizgisi",
+      "racingLinePlayer": "Oyuncunun seçimi",
+      "racingLineOff": "Herkes için kapalı",
+      "racingLineZones": "Yalnızca fren bölgeleri",
+      "racingLineHint": "Odadaki herkes için, odada kaldıkları sürece; çıkınca herkesin kendi ayarı geri gelir",
       "collisions": "Çarpışmalar",
       "lockedQualifying": "Sıralama turları sürerken kilitli",
       "lockedRace": "Yarış sürerken kilitli"

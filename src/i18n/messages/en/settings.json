@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Racing line",
-      "hint": "Key {key}"
+      "hint": "Key {key}",
+      "roomHeld": {
+        "off": "Off for everyone: the room's host sets it",
+        "zones": "Braking zones only: the room's host sets it"
+      }
     },
     "racingLineShows": {
       "label": "Line shows",

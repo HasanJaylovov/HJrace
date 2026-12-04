@@ -38,6 +38,7 @@ import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type R
 import { SIM_REALISM_LABELS, SIM_REALISM_LEVELS } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { ASSIST_SLIDERS, type AssistSliderSpec } from "@/lib/sim/steering-assist";
+import { racingLineHeld } from "@/lib/sim/room-racing-line";
 import {
   EDGE_LINE_COLOURS,
   RACING_LINE_COLOURS,
@@ -168,10 +169,14 @@ export const tcAbs = choice("segmented", {
   },
 });
 
+/** Why a row of the racing line is the room's to set right now (a private room's rule), or null */
+const roomHeldLine = (env: SettingsEnv) => (racingLineHeld(env.racingLineRule) ? rt(`racingLine.roomHeld.${env.racingLineRule}`) : null);
+
 export const racingLine = toggle({
   id: "racingLine",
   get label() { return rt("racingLine.label"); },
   hint: (env) => rt("racingLine.hint", { key: key(env, "racingLine") }),
+  off: roomHeldLine,
   ...top("racingLine"),
 });
 
@@ -187,6 +192,7 @@ export const racingLineShows = choice("segmented", {
   get label() { return rt("racingLineShows.label"); },
   hint: () => rt("racingLineShows.hint"),
   options: () => RACING_LINE_SHOWS.map((id) => ({ id, label: rt(`racingLineShows.options.${id}`) })),
+  off: roomHeldLine,
   ...lineStyle("shows"),
   write: (env, id) => lineStyle("shows").write(env, id as RacingLineShows),
 });
@@ -255,6 +261,8 @@ export const trackEdgeColour = choice("segmented", {
   get label() { return rt("trackEdgeColour.label"); },
   options: () => EDGE_LINE_COLOURS.map((id) => ({ id, label: rt(`trackEdgeColour.options.${id}`) })),
   hidden: (env) => !env.settings.racingLineStyle.edges,
+  // With the line off in a room, the edges stay white (their braking colour would be the line)
+  off: (env) => (env.racingLineRule === "off" ? rt("racingLine.roomHeld.off") : null),
   ...lineStyle("edgeColour"),
   write: (env, id) => lineStyle("edgeColour").write(env, id as EdgeLineColour),
 });

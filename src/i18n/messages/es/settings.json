@@ -108,7 +108,11 @@
     },
     "racingLine": {
       "label": "Línea de carrera",
-      "hint": "Tecla {key}"
+      "hint": "Tecla {key}",
+      "roomHeld": {
+        "off": "Desactivada para todos: la elige el anfitrión de la sala",
+        "zones": "Solo zonas de frenada: la elige el anfitrión de la sala"
+      }
     },
     "racingLineShows": {
       "label": "La línea muestra",

@@ -221,6 +221,11 @@
       "stewardsOn": "Aktif",
       "stewardsOff": "Mati",
       "stewardsHint": "Penalti untuk penyebab tabrakan dan tabrak belakang saat pengereman; peringatan lalu masuk pit untuk melawan arah atau berhenti di trek. Dinilai di game milik host",
+      "racingLine": "Racing line",
+      "racingLinePlayer": "Pilihan pemain",
+      "racingLineOff": "Mati untuk semua",
+      "racingLineZones": "Zona pengereman saja",
+      "racingLineHint": "Berlaku untuk semua di ruang selama mereka di dalamnya; pengaturan masing-masing kembali saat keluar",
       "collisions": "Tabrakan",
       "lockedQualifying": "Terkunci selama kualifikasi berlangsung",
       "lockedRace": "Terkunci selama balapan berlangsung"

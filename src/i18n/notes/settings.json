@@ -61,6 +61,8 @@
   "rows.assistPreset.options.assisted": "Traction control and ABS at their strongest.",
   "rows.racingLine.label": "The drawn ideal line on the road.",
   "rows.racingLine.hint": "{key}: the keyboard key that toggles it, such as L.",
+  "rows.racingLine.roomHeld.off": "Why the Racing line switch is greyed out: the host of the private room the player is in has switched the racing line off for everyone. Shown under the switch in Settings and in the pause menu.",
+  "rows.racingLine.roomHeld.zones": "Why the Racing line switch is greyed out: the room's host has set everyone's racing line to show the braking zones only.",
   "rows.racingLineShows.label": "Racing line option: whether the whole line is drawn or only the braking zones.",
   "rows.racingLineShows.hint": "Hint of the racing line's display mode. 'Lift' = come off the throttle; 'lead-in' = a short faded stretch of line before each braking zone.",
   "rows.racingLineShows.options.full": "Racing line display mode: the whole line, as always.",
