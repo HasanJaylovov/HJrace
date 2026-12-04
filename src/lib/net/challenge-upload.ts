@@ -66,7 +66,9 @@ export function trialUploadOf(res: SubmitResult, eventId: string): TrialUploadSt
   if (res.notFaster) return { state: "notFaster" };
   // Neither board took it, the trial's for a rule it missed
   if (res.error && challengeMissOf(res.error) !== null) return { state: "notEligible", reason: res.error };
-  return { state: "failed", reason: res.error ?? null, waiting: res.unreachable === true };
+  // The queue sends it again by itself when the board was out of reach or turned it away for too many uploads
+  // (board-queue.ts postLap)
+  return { state: "failed", reason: res.error ?? null, waiting: res.unreachable === true || res.limited === true };
 }
 
 /**
