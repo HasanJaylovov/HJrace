@@ -578,8 +578,13 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const startCue = startView(startNotice, { lightsPhase, launchCue: Boolean(telemetry.start) });
   const throttleCue = startCue.throttle;
   const style = phone ? PHONE_STYLE : HUD_STYLES[preset];
+  const gtLike = hud?.gtLike ?? DEFAULT_GT_LIKE_SETTINGS;
   // The GT-Like layout's own pit-lane panel says what the shared pit notice would, so that one steps aside meanwhile
-  const gtPitPanel = !phone && preset === "touring" && (hud?.gtLike ?? DEFAULT_GT_LIKE_SETTINGS).pitPanel && pitPanelShown(telemetry);
+  const gtPitPanel = !phone && preset === "touring" && gtLike.pitPanel && pitPanelShown(telemetry);
+  // GT-Like's blind-spot arcs take the shared radar's place; with them off the radar comes back, except while the MFD's
+  // Radar sheet is on screen (no radar twice)
+  const [mfdRadarShown, setMfdRadarShown] = useState(false);
+  const ownRadar = !phone && preset === "touring" ? gtLike.blindSpot || mfdRadarShown : Boolean(style?.ownRadar);
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
@@ -715,7 +720,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         compound={tireCompound}
         playerCode={props.profile?.code}
         onChangePitStrategy={props.onChangePitStrategy}
-        radarSheet={preset === "touring" && (hud?.gtLike ?? DEFAULT_GT_LIKE_SETTINGS).mfdRadar}
+        radarSheet={preset === "touring" && gtLike.mfdRadar}
+        onRadarShown={setMfdRadarShown}
         autoFold={hud?.mfdAutoCollapse ?? false}
         defaultFolded={(hud?.mfdAutoCollapse ?? false) || Boolean(style?.mfdFolded)}
       />
@@ -756,7 +762,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       className={`lc-safe-frame pointer-events-none fixed z-20 mx-auto max-w-[calc(100vh*2.4)] select-none p-3 sm:p-4 ${hidden ? "invisible" : ""} ${skinRootClass(thirdPartySkin) ?? ""}`}
     >
       {/* Proximity radar: centred just under the horizon, invisible until a car is within 25 m (shown with a sample blip in HUD edit mode) */}
-      {(hud?.radar !== false || editMode) && !style?.ownRadar && !hudHidden && !lightsPhase && !phone ? (
+      {(hud?.radar !== false || editMode) && !ownRadar && !hudHidden && !lightsPhase && !phone ? (
         <div
           className="absolute top-[58%] left-1/2 -translate-x-1/2 -translate-y-1/2"
           style={anchor(undefined, "center")}

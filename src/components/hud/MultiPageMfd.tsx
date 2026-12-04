@@ -154,6 +154,8 @@ export interface MultiPageMfdProps {
   onChangePitStrategy?: (patch: Partial<PitStrategyState>) => void;
   /** An Info sheet with the proximity radar (a layout that draws none on the screen) */
   radarSheet?: boolean;
+  /** Told whether the Radar sheet is on screen (open, on it), so the layout's own radar can step aside meanwhile */
+  onRadarShown?: (shown: boolean) => void;
 }
 
 export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
@@ -167,6 +169,7 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   autoFold = true,
   onChangePitStrategy,
   radarSheet = false,
+  onRadarShown,
 }) => {
   const skin = useHudSkin();
   const look = mfdLook(skin !== null);
@@ -203,6 +206,19 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   const nav = fitNav(navState, ctx);
   const navRef = useRef(nav);
   navRef.current = nav;
+  // The Radar sheet on screen, told as it opens and closes (and closed when the MFD goes)
+  const radarOnScreen = !nav.folded && nav.tab === "info" && nav.sheet === "radar";
+  const onRadarShownRef = useRef(onRadarShown);
+  onRadarShownRef.current = onRadarShown;
+  useEffect(() => {
+    onRadarShownRef.current?.(radarOnScreen);
+  }, [radarOnScreen]);
+  useEffect(
+    () => () => {
+      onRadarShownRef.current?.(false);
+    },
+    []
+  );
   // The tab and sheet are remembered across sessions
   useEffect(() => {
     try {
