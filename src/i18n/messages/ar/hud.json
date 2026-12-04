@@ -1442,7 +1442,7 @@
     },
     "car": {
       "lessOften": "الأقل استخدامًا",
-      "off": "OFF",
+      "off": "معطّل",
       "map": "M{map} · {name}",
       "kw": "{kw} kW",
       "custom": "مخصص",

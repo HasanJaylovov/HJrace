@@ -1590,7 +1590,7 @@
       "perLap": "Por vuelta",
       "onRoad": "En pista",
       "gap": "Dif.",
-      "pit": "Pit",
+      "pit": "Box",
       "catching": "Alcanzas a {code}: {seconds} s/vuelta",
       "caught": "{code} te alcanza: {seconds}",
       "aheadGap": "{code} delante {gap}",
