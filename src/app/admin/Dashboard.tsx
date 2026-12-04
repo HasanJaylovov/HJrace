@@ -17,6 +17,7 @@ import { readAdmin } from "./admin-fetch";
 import { AwardsSection } from "./AwardsSection";
 import { IncidentsSection } from "./IncidentsSection";
 import { ReportsSection } from "./ReportsSection";
+import { SupportSection } from "./SupportSection";
 import { type BuildDay, buildDays } from "./build-days";
 import {
   AverageList,
@@ -149,6 +150,7 @@ const SECTIONS = [
   { id: "boards", name: "Boards" },
   { id: "races", name: "Races" },
   { id: "awards", name: "Badges" },
+  { id: "support", name: "Support" },
   { id: "site", name: "Site" },
 ] as const;
 
@@ -814,6 +816,8 @@ function Numbers({
       <IncidentsSection adminKey={adminKey} />
 
       <ReportsSection adminKey={adminKey} />
+
+      <SupportSection adminKey={adminKey} days={stats.days} />
 
       <SiteSection cloudflare={cloudflare} />
     </div>
