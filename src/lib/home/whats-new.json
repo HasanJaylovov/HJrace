@@ -9,8 +9,8 @@
       "The site now counts presses of its own Donate links, per day and per place (the home page, the waiting room…), so I can tell which ones are worth keeping. Nothing else is sent, and switching off Share anonymous usage stats leaves yours out; the privacy page says so.",
       "Leaving the pits on RISE Motordrome’s Grand Prix layout no longer counts as going off the track where the pit exit runs onto the short layout’s road (#363). Hot laps and the boards are unchanged."
     ],
-    "commits": 17,
-    "lastSha": "59cc02ae10ba11a5284becc112caeff467c120c4"
+    "commits": 18,
+    "lastSha": "da3413a6515029759e8f68d9201300c11923b9ee"
   },
   {
     "date": "2026-12-04",
