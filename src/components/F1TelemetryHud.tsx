@@ -112,6 +112,7 @@ import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
 import { PodiumOverlay } from "./hud/PodiumOverlay";
 import { PodiumBoard } from "./hud/PodiumBoard";
 import type { NextRaceProps } from "./hud/RaceResults";
+import type { SupportCardOffer } from "@/components/support/SupportCard";
 import type { PodiumUi } from "@/lib/render/podium-shot";
 import type { PreRaceShowUi } from "@/lib/render/pre-race-show";
 import { PreRaceShow } from "./hud/pre-race/PreRaceShow";
@@ -300,6 +301,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
     nextRace?: NextRaceProps;
     /** An online race: report another driver */
     report?: ReportProps;
+    /** The support card on the results (support-card.ts) */
+    support?: SupportCardOffer | null;
   };
   /** The career's pre-race show: its scenes, its clock, Skip and Start */
   preRaceShow?: { ui: PreRaceShowUi; timeS: () => number; onNext: () => void; onSkip: () => void; onStart: () => void };
@@ -1178,6 +1181,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             history={props.raceEnd?.history}
             nextRace={props.raceEnd?.nextRace}
             report={props.raceEnd?.report}
+            support={props.raceEnd?.support}
           />
         </div>
       ) : null}

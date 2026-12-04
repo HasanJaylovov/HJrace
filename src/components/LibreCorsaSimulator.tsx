@@ -26,6 +26,8 @@ import type { ReportFacts } from "@/lib/diagnostics/report-details";
 import { carMaker, circuitMaker } from "@/lib/modders";
 import { isStoreBuild } from "@/lib/store-mode";
 import { isRegular, markShown, markThanked, OWN_KEY, OWN_MAKER, promptFor, readPromptState, recordDriveDay, writePromptState, type PromptItem } from "@/lib/support-prompt";
+import { cardModders, offerCard, type CardModder } from "@/lib/support-card";
+import { askSupporter, cardStorage, type SupportCardOffer } from "@/components/support/SupportCard";
 import { withBasePath } from "@/lib/base-path";
 import {
   getMultiplayerManager,
@@ -1608,8 +1610,19 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
   }, [trackId, vehicleModel]);
 
+  /**
+   * The support card's view of the session on track (support-card.ts): laps driven, a personal best among them, and a
+   * race already counted at its flag. Starts again with each session.
+   */
+  const cardSession = useRef({ laps: 0, pb: false, raced: false });
+  useEffect(() => {
+    cardSession.current = { laps: 0, pb: false, raced: false };
+  }, [sessionSeq]);
+
   const onLapCompleted = useCallback(
     (summary: LapSummaryData, recording: LapRecording) => {
+      cardSession.current.laps++;
+      if (summary.isPersonalBest && summary.valid && !summary.autopilot) cardSession.current.pb = true;
       // Any lap can be analysed, a cut one too; the reference best is the saved one (refreshLeaderboard, after a save)
       if (recording.data.length > 0) {
         // The driver's totals (driver-stats.ts): the lap's distance
@@ -3174,6 +3187,46 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     handleJoinRace(null);
   }, [handleBackToLobby, handleJoinRace]);
 
+  /**
+   * The support card (support-card.ts): on the results of a race finished at the flag (an online race's once every car
+   * is classified), or on the title menu after a session with a personal best. A session's id carries when this page
+   * opened, so a race on another visit with the same run number is another session.
+   */
+  const cardPage = useRef(Date.now().toString(36));
+  const [supportCard, setSupportCard] = useState<{ id: string; modders: CardModder[]; where: "results" | "title" } | null>(null);
+  const closeSupportCard = useCallback(() => setSupportCard(null), []);
+  const supportCardOffer = useMemo<SupportCardOffer | null>(
+    () => (supportCard ? { id: supportCard.id, modders: supportCard.modders, onClose: closeSupportCard } : null),
+    [supportCard, closeSupportCard]
+  );
+  const flagRace = raceKind === "practice" ? undefined : telemetry.race;
+  const flagResult = flagRace?.results?.find((r) => r.isPlayer);
+  const atFlag = Boolean(flagResult && !flagResult.dnf && !flagResult.dq && flagResult.finishTimeS !== null);
+  // An online race is still running until every car is classified: the card waits for that
+  const raceOver = raceKind === "mp" || flagRace?.multiplayer ? flagRace?.resultsFinal === true : true;
+  const raceCardKey = atFlag ? `${cardPage.current}-r${telemetry.runId ?? 0}|${raceOver ? "over" : "running"}` : null;
+  useEffect(() => {
+    if (!raceCardKey) {
+      // The results are gone (a restart, a new race, leaving it): so is their card
+      setSupportCard((c) => (c?.where === "results" ? null : c));
+      return;
+    }
+    const [sessionId, over] = raceCardKey.split("|");
+    cardSession.current.raced = true;
+    const modders = cardModders([carMaker(carId), circuitMaker(trackId)]);
+    let live = true;
+    void offerCard({ store: cardStorage(), sessionId, happy: over === "over", now: Date.now(), storeBuild: isStoreBuild(), askSupporter }).then(
+      (show) => {
+        if (live && show) setSupportCard({ id: sessionId, modders, where: "results" });
+      }
+    );
+    return () => {
+      live = false;
+    };
+    // Asked once per race and once more when an online race is over, with the car and circuit of that moment
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raceCardKey]);
+
   // The note after a drive (support-prompt.ts): how long this circuit and car were driven, and, back on the main
   // menu after a real drive, who made them, for the makers who take donations
   const [supportNote, setSupportNote] = useState<PromptItem[] | null>(null);
@@ -3199,7 +3252,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(() => {
     const was = lastPhase.current;
     lastPhase.current = phase;
-    if (phase === "driving") setSupportNote(null);
+    if (phase === "driving") {
+      setSupportNote(null);
+      setSupportCard(null);
+    }
     if (phase !== "title" || was !== "driving" || isStoreBuild()) return;
     // A room or a race entry takes the title's place: a note written as shown there would never have been seen
     if (roomLobby !== null || inScheduledRace) return;
@@ -3223,12 +3279,33 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       ? { key: OWN_KEY, kind: "game", title: OWN_MAKER, maker: OWN_MAKER, role: "Game", support: { url: withBasePath("/support"), via: OWN_MAKER } }
       : null;
     const note = promptFor(items, driveTime.current.ms, state, now, own);
-    if (!note) {
-      if (state !== read) writePromptState(store, state);
+    const showNote = () => {
+      if (!note) {
+        if (state !== read) writePromptState(store, state);
+        return;
+      }
+      writePromptState(store, markShown(state, note, now));
+      setSupportNote(note);
+    };
+    // The support card (support-card.ts): a session with a lap in it counts towards it (a race already counted at its
+    // flag), and one with a personal best may bring it here, in the note's place: it names the same modders
+    const drove = cardSession.current;
+    if (drove.raced || drove.laps === 0) {
+      showNote();
       return;
     }
-    writePromptState(store, markShown(state, note, now));
-    setSupportNote(note);
+    const sessionId = `${cardPage.current}-s${sessionSeq}`;
+    const modders = cardModders([car, circuit]);
+    void offerCard({ store, sessionId, happy: drove.pb, now, storeBuild: false, askSupporter }).then((show) => {
+      // Driven off again while the supporter side was asked: the next drive has its own say
+      if (phaseRef.current !== "title") return;
+      if (!show) {
+        showNote();
+        return;
+      }
+      if (state !== read) writePromptState(store, state);
+      setSupportCard({ id: sessionId, modders, where: "title" });
+    });
     // Read when the phase changes, with the circuit and car of that moment
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -3728,6 +3805,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             history: raceHistory,
             nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
             report: reportProps,
+            support: supportCard?.where === "results" ? supportCardOffer : null,
           }}
           // An online race's replay from its results card only (the card is up once the race is over for the player);
           // offline, never while in an online room
@@ -3800,6 +3878,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           // The note after a drive: on the main menu only, never over a room or a race entry
           supportNote={roomLobby === null && !inScheduledRace ? supportNote : null}
           onCloseSupportNote={closeSupportNote}
+          // The support card, in the note's place: not under the career screen, where it would never be seen
+          supportCard={supportCard?.where === "title" && roomLobby === null && !inScheduledRace && !career.open ? supportCardOffer : null}
           onSupportThanked={supportThanked}
           onCycleCamera={cycleCamera}
           onShowroomCamera={handleShowroomCamera}

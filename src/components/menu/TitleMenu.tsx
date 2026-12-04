@@ -70,6 +70,7 @@ import { moddersList } from "@/lib/modders";
 import { workText, type ModderWorkItem } from "@/lib/modder-work";
 import type { PromptItem } from "@/lib/support-prompt";
 import { SupportButton } from "@/components/SupportButton";
+import { SupportCard, type SupportCardOffer } from "@/components/support/SupportCard";
 import { cx } from "@/components/ui/styles";
 import { withBasePath } from "@/lib/base-path";
 import { InstallAppButton } from "./InstallAppButton";
@@ -152,6 +153,8 @@ export interface TitleMenuProps extends PauseMenuProps {
   onCloseSupportNote?: () => void;
   /** A maker's donate button was pressed in the note */
   onSupportThanked?: (maker: string) => void;
+  /** The support card (support-card.ts) after a session with a personal best: in the note's place, which it stands for */
+  supportCard?: SupportCardOffer | null;
   /** The showroom's camera (drive-session setShowroom); without it there is no showroom */
   onShowroomCamera?: (state: ShowroomState | null) => void;
   /** The player turned, tilted or zoomed the showroom's camera */
@@ -1454,7 +1457,9 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
 
             <div className="flex w-full max-w-[380px] flex-col gap-3">
             <RetiredAppNotice spot="title" className="max-lg:hidden" />
-            {props.supportNote?.length ? (
+            {props.supportCard ? (
+              <SupportCard offer={props.supportCard} className="w-full" />
+            ) : props.supportNote?.length ? (
               <SupportNote items={props.supportNote} onClose={props.onCloseSupportNote} onThanked={props.onSupportThanked} />
             ) : null}
             <Sheet role="region" aria-label={tn("region")} className="flex w-full flex-col gap-4 short:hidden">

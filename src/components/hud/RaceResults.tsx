@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
 import { useFocusNav } from "@/components/menu/useFocusNav";
@@ -15,6 +15,7 @@ import { dnfReasonLabel, formatLapTime, playerFinishState } from "./hud-format";
 import { placesGained, type RaceRecord } from "@/lib/sim/race-history";
 import { countdownLabel, nextRaceSlot } from "@/lib/net/race-schedule";
 import { ReportDriverDialog, type ReportProps } from "./ReportDriverDialog";
+import { SupportCard, type SupportCardOffer } from "@/components/support/SupportCard";
 import { TRACKS } from "@/lib/track-registry";
 
 /** Race time at the flag: m:ss.mmm, or h:mm:ss.mmm past one hour */
@@ -47,6 +48,15 @@ const TH = "lc-lbl px-2 pb-2 text-start font-semibold whitespace-nowrap";
 /** A press this soon after the card opens is the one that skipped the podium shot, not a choice on the card */
 const EARLY_PRESS_MS = 400;
 
+/** Phones either way up (the `phone:` variant's query), where the support card scrolls with the table */
+const PHONE_QUERY = "(max-width: 40rem), (max-height: 32rem)";
+const subscribePhone = (cb: () => void) => {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const isPhone = () => window.matchMedia(PHONE_QUERY).matches;
+
 /**
  * Final classification of a race (AI or multiplayer). Renders nothing until `race.results` is set.
  * The backdrop only dims the screen; clicks outside the card still reach the sim.
@@ -68,6 +78,8 @@ interface RaceResultsProps {
   nextRace?: NextRaceProps;
   /** An online race: report another driver (ReportDriverDialog) */
   report?: ReportProps;
+  /** The support card (support-card.ts), above the buttons: a race finished at the flag, every car classified */
+  support?: SupportCardOffer | null;
 }
 
 function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
@@ -78,6 +90,7 @@ function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
     a.history !== b.history ||
     a.nextRace !== b.nextRace ||
     a.report !== b.report ||
+    a.support !== b.support ||
     a.onClose !== b.onClose ||
     a.onRestart !== b.onRestart ||
     a.onWatchReplay !== b.onWatchReplay ||
@@ -115,12 +128,13 @@ function sameRaceResults(a: RaceResultsProps, b: RaceResultsProps): boolean {
   return true;
 }
 
-const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose, onRestart, onWatchReplay, onBackToLobby, backLabel, trackLimitStrikes = 0, history, nextRace, report }) => {
+const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose, onRestart, onWatchReplay, onBackToLobby, backLabel, trackLimitStrikes = 0, history, nextRace, report, support }) => {
   const [reporting, setReporting] = useState(false);
   const reportDrivers = useMemo(() => (race.results ?? []).filter((r) => !r.isPlayer).map((r) => ({ code: r.driverCode, name: r.name })), [race.results]);
   const tx = useTranslations("hud.raceResults");
   const results = race.results;
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const hasActions = Boolean(nextRace || onBackToLobby || onWatchReplay || onRestart);
   const showClose = !hasActions && Boolean(onClose);
   // A controller reaches the card's buttons (and closes with B only when Close is shown; otherwise Esc opens Pause)
@@ -346,7 +360,12 @@ const RaceResultsView: React.FC<RaceResultsProps> = ({ race, trackName, onClose,
           </table>
 
           {history && history.length > 0 ? <LastRaces history={history} /> : null}
+          {/* On a phone the table keeps the little room there is, and the card comes after it */}
+          {support && phone ? <SupportCard offer={support} /> : null}
         </div>
+
+        {/* Elsewhere out of the scrolling list, so a long field doesn't push it out of sight */}
+        {support && !phone ? <SupportCard offer={support} /> : null}
 
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2.5 border-t border-lc-line pt-3.5 short:pt-2.5">
           <PromptBar
