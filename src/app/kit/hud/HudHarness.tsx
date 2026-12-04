@@ -36,7 +36,7 @@ import { GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { GT_SIM_STYLE, GtSimHud } from "@/components/hud/styles/GtSimHud";
 import { HudPreview } from "@/components/settings/hud-preview";
-import { HUD_LAYOUTS, isHudPreset, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { HUD_LAYOUTS, isHudPreset, ownsNotices, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { HUD_SCENARIOS, hudFixture, type HudScenario } from "./hud-fixture";
 import { LapSummary } from "@/components/hud/LapSummary";
 import { RaceControlBanner } from "@/components/hud/RaceControlBanner";
@@ -314,8 +314,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   // A layout that calls race control and the pit entry itself (ownRaceControl, ownPit) reads the notices from the
   // telemetry, as in the race; the others get them in the shared column below
   const own = STYLES[query.style]?.options;
-  const ownCalls = Boolean(own?.ownRaceControl);
-  const ownPit = Boolean(own?.ownPit);
+  const ownCalls = ownsNotices(own?.ownRaceControl, undefined);
+  const ownPit = ownsNotices(own?.ownPit, undefined);
   const t = useMemo(() => {
     let withPit = fixture.t.pit && strategy ? { ...fixture.t, pit: { ...fixture.t.pit, strategy } } : fixture.t;
     if (ownCalls && query.limits && withPit.trackLimits) {
@@ -420,7 +420,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             {query.scenario === "grid" ? <StartLights race={t.race} /> : null}
             {startCue.clock && t.startNotice ? <StartClock notice={t.startNotice} /> : null}
             <FinalLapNotice race={t.race} hold />
-            {query.limits && !style.options.ownRaceControl ? (
+            {query.limits && !ownCalls ? (
               <RaceControlBanner
                 status={{
                   ...t.trackLimits!,
@@ -430,7 +430,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
                 race={Boolean(t.race)}
               />
             ) : null}
-            {query.flag && t.race && !style.options.ownRaceControl ? (
+            {query.flag && t.race && !ownCalls ? (
               <RaceIncidentFeed
                 messages={t.race.raceControl}
                 blueFlag={t.race.blueFlag}
@@ -439,7 +439,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
               />
             ) : null}
             {startCue.tip ? <GridLaunchTip launch={startCue.tip} penalties={t.startNotice?.penalties !== false} /> : null}
-            {query.pit === "approach" && t.pit && !style.options.ownPit ? (
+            {query.pit === "approach" && t.pit && !ownPit ? (
               <PitStopOverlay
                 telemetry={{
                   ...t,

@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Messaggi di gara",
-        "hint": "Bandiere, penalità, limiti della pista e chiamate ai box sotto la barra della sessione. Spento li nasconde in questo layout."
+        "hint": "Bandiere, penalità, limiti della pista e chiamate ai box sotto la barra della sessione. Spento li mostra come negli altri layout, anche il pit stop."
       },
       "relative": {
         "label": "Lista relativa",

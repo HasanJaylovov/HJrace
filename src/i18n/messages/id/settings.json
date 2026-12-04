@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Pesan balapan",
-        "hint": "Bendera, penalti, batas lintasan, dan panggilan pit di bawah bilah sesi. Mati menyembunyikannya di tata letak ini."
+        "hint": "Bendera, penalti, batas lintasan, dan panggilan pit di bawah bilah sesi. Mati menampilkannya seperti tata letak lain, termasuk pit stop."
       },
       "relative": {
         "label": "Daftar relatif",

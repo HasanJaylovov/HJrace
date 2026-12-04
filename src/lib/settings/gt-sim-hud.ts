@@ -23,6 +23,13 @@ export const DEFAULT_GT_SIM_HUD: GtSimHudSettings = {
   list: "relative",
 };
 
+/**
+ * The layout shows race control's calls and the pit stop itself while its race-message banner is on (that banner
+ * carries the flags, penalties, track limits and pit calls). Switched off, they go back to the shared notices every
+ * other layout uses, so no message is lost (`ownRaceControl`, `ownPit`).
+ */
+export const gtSimOwnsNotices = (hud: { gtSim?: GtSimHudSettings } | undefined): boolean => (hud?.gtSim ?? DEFAULT_GT_SIM_HUD).show.banner;
+
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 /** A save's ACC-Like settings: each switch a boolean or its default, the list one of the two */

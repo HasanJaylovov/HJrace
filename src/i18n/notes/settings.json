@@ -496,5 +496,5 @@
   "audio.musicSource": "Under the Music card in Settings > Audio, for players who stream or record. CC0 is a public-domain licence; keep 'CC0' as written. 'Automated copyright checks' are the systems video sites run on uploads and streams (Content ID and the like).",
   "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view.",
   "display.gtSim.title": "Title of the settings card with the ACC-Like HUD layout's own switches, shown only while that layout is chosen.",
-  "rows.gtSim.banner.hint": "The race-message banner of the ACC-Like layout: when switched off, these messages are not shown at all in that layout."
+  "rows.gtSim.banner.hint": "The race-message banner of the ACC-Like layout: when switched off, the same messages show as the shared notices the other HUD layouts use (top of the screen), and the pit stop's panel moves there with them."
 }

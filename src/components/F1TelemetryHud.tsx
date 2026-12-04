@@ -108,7 +108,7 @@ import { anchor, buildHudMap, revRangeOf, setActiveHudParts, useLapInvalid, type
 import { hudPartsKey, withLayoutParts, type HudLayoutParts } from "@/lib/settings/hud-parts";
 import type { TouchParts } from "@/lib/settings/touch-parts";
 import type { BoardWidgetMode, HudPreset } from "@/lib/settings/player-settings";
-import { DEFAULT_HUD_PRESET, showsPhoneHud } from "@/lib/settings/hud-layouts";
+import { DEFAULT_HUD_PRESET, ownsNotices, showsPhoneHud } from "@/lib/settings/hud-layouts";
 import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
 import { PodiumOverlay } from "./hud/PodiumOverlay";
 import { PodiumBoard } from "./hud/PodiumBoard";
@@ -579,6 +579,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const startCue = startView(startNotice, { lightsPhase, launchCue: Boolean(telemetry.start) });
   const throttleCue = startCue.throttle;
   const style = phone ? PHONE_STYLE : HUD_STYLES[preset];
+  // A layout that shows race control's calls or the pit stop itself (now, with the player's switches): the shared
+  // notices step aside for those
+  const ownCalls = ownsNotices(style?.ownRaceControl, hud);
+  const ownPitStop = ownsNotices(style?.ownPit, hud);
   const thirdPartySkin = thirdPartySkinOf(preset, phone);
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
@@ -867,7 +871,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {hud?.deltaBar && !phone && !style?.ownDeltaBar && !lightsPhase && !rollingPhase ? <DeltaBar deltaS={deltaS} runId={telemetry.runId ?? 0} /> : null}
         {/* The race's last lap, called as the leader starts it (mounted through the lights, which arm it) */}
         {race ? <FinalLapNotice race={race} /> : null}
-        {!lightsPhase && !style?.ownRaceControl ? (
+        {!lightsPhase && !ownCalls ? (
           <RaceControlBanner
             status={telemetry.trackLimits}
             offTrack={telemetry.offTrack}
@@ -876,10 +880,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             yellowGiveBack={race?.giveBack}
           />
         ) : null}
-        {!lightsPhase && telemetry.pit && !style?.ownPit ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {!lightsPhase && telemetry.pit && !ownPitStop ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
-        {!lightsPhase && race && !style?.ownRaceControl ? (
+        {!lightsPhase && race && !ownCalls ? (
           <RaceIncidentFeed
             messages={race.raceControl}
             yellow={race.yellow}

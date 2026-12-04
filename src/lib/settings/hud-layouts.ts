@@ -6,6 +6,7 @@
  * Ids are saved in players' settings for good: never rename one, and keep game and product names out of them.
  */
 import { text as t } from "@/lib/text";
+import type { HudSettings } from "./player-settings";
 
 /** Credit for a layout recreated from another project: shown in the pickers and on the About page */
 export interface HudLayoutCredit {
@@ -117,6 +118,16 @@ export function hudLayout(id: string): HudLayoutInfo<HudPreset> {
 export function showsPhoneHud(preset: HudPreset, screen: { phone: boolean; touchControls: boolean }): boolean {
   return screen.phone || (screen.touchControls && !hudLayout(preset).credit);
 }
+
+/** Whether a layout shows a kind of notice itself (`ownRaceControl`, `ownPit`): always, never, or by the player's switches */
+export type OwnNotices = boolean | ((hud: HudSettings | undefined) => boolean);
+
+/**
+ * A layout's `ownRaceControl` / `ownPit` with these HUD settings: false (the shared notices draw) unless the layout
+ * shows those notices itself now
+ */
+export const ownsNotices = (own: OwnNotices | undefined, hud: HudSettings | undefined): boolean =>
+  typeof own === "function" ? own(hud) : Boolean(own);
 
 /** A layout id this build has */
 export const isHudPreset = (value: unknown): value is HudPreset => HUD_PRESETS.includes(value as HudPreset);

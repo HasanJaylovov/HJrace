@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useSyncExternalStore } from "react";
-import { DEFAULT_GT_SIM_HUD } from "@/lib/settings/gt-sim-hud";
+import { DEFAULT_GT_SIM_HUD, gtSimOwnsNotices } from "@/lib/settings/gt-sim-hud";
 import { onUiViewportChange, uiViewportWidth } from "@/lib/display/ui-frame";
 import { DamageWidget } from "../DamageWidget";
 import { GT_SIM_BLOCKS, gtSimFit } from "../gt-sim-data";
@@ -23,7 +23,8 @@ import { TyreWidget } from "./GtSimTyres";
  * relative list (or the standings); top centre the session bar with the race-message banner under it; the proximity
  * radar in the middle; bottom right the tyres beside the instrument cluster; bottom left the MFD (opening upwards),
  * the pit-lane panel, the damage and a wheel's force meter; top right the weather. Every element has its own switch
- * (Settings > Display > HUD, gt-sim-hud.ts); one that is off is not drawn at all.
+ * (Settings > Display > HUD, gt-sim-hud.ts); one that is off is not drawn at all. With the race-message banner off its
+ * messages and the pit stop go to the shared notices the other layouts use (`gtSimOwnsNotices`).
  */
 export const GT_SIM_STYLE: HudStyleOptions = {
   bottomClearance: 24,
@@ -37,8 +38,9 @@ export const GT_SIM_STYLE: HudStyleOptions = {
   ownRadar: true,
   ownDamage: true,
   ownSplits: true,
-  ownRaceControl: true,
-  ownPit: true,
+  // Its banner's calls and the pit stop, while the banner is on; off, the shared notices show them
+  ownRaceControl: gtSimOwnsNotices,
+  ownPit: gtSimOwnsNotices,
 };
 
 // The window (or the centre screen of three), in steps of 16 px so dragging its edge re-renders the HUD a few times
@@ -97,7 +99,8 @@ export const GtSimHud: React.FC<HudDesignProps> = ({
   const topRight = hudPartDrawn("top right") && Boolean(rightExtra || channels);
   const centre = hudPartDrawn("center") && show.radar && showRadar !== false && !lights;
   const bottomRight = hudPartDrawn("bottom right") && (show.cluster || show.tyres);
-  const pitShown = !touch && show.pit && inLane && race?.phase !== "finished";
+  // With the banner off the shared pit pill has the whole stop, as in the other layouts (`gtSimOwnsNotices`)
+  const pitShown = !touch && show.pit && show.banner && inLane && race?.phase !== "finished";
   const damageShown = !touch && show.damage && Boolean(damage);
   const ffbShown = !touch && Boolean(ffb);
   const bottomLeft = hudPartDrawn("bottom left") && (Boolean(mfd) || pitShown || damageShown || ffbShown);

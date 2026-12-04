@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Mensagens da corrida",
-        "hint": "Bandeiras, punições, limites de pista e chamadas de box sob a barra da sessão. Desligado as esconde neste layout."
+        "hint": "Bandeiras, punições, limites de pista e chamadas de box sob a barra da sessão. Desligado, aparecem como nos outros layouts, o pit stop também."
       },
       "relative": {
         "label": "Lista relativa",

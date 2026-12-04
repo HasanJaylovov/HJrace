@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Thông báo cuộc đua",
-        "hint": "Cờ, án phạt, giới hạn đường đua và lệnh vào pit dưới thanh phiên. Tắt sẽ ẩn chúng trong bố cục này."
+        "hint": "Cờ, án phạt, giới hạn đường đua và lệnh vào pit dưới thanh phiên. Tắt sẽ hiển thị chúng như các bố cục khác, kể cả lượt dừng pit."
       },
       "relative": {
         "label": "Danh sách xe lân cận",

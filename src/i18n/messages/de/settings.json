@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Rennmeldungen",
-        "hint": "Flaggen, Strafen, Streckenbegrenzung und Boxenrufe unter der Sessionleiste. Aus blendet sie in diesem Layout aus."
+        "hint": "Flaggen, Strafen, Streckenbegrenzung und Boxenrufe unter der Sessionleiste. Aus zeigt sie wie die anderen Layouts, den Boxenstopp ebenso."
       },
       "relative": {
         "label": "Relativ-Liste",

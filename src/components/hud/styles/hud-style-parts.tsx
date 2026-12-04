@@ -7,6 +7,7 @@ import type { CarId } from "@/lib/cars/car-registry";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { inDeadZone, type BuiltTrackData, type PointToPointDef } from "@/lib/track-data";
 import { hudPartHidden, hudPartOfOrigin, type HudLayoutParts } from "@/lib/settings/hud-parts";
+import type { OwnNotices } from "@/lib/settings/hud-layouts";
 import type { HudSettings } from "@/lib/settings/player-settings";
 import { Badge, type BadgeSize } from "@/components/ui/Badge";
 import { CHOSEN_PILL, cx, DISABLED, HOVER_PILL, MOTION, PRESSED_PILL } from "@/components/ui/styles";
@@ -184,11 +185,15 @@ export interface HudStyleOptions {
   ownDamage?: boolean;
   /** The style shows the cars ahead and behind with their gaps itself: the shared split gaps stay off */
   ownSplits?: boolean;
-  /** The style shows race control's calls itself (flags, penalties, track limits): the shared banner and feed stay off */
-  ownRaceControl?: boolean;
-  /** The style shows the pit stop itself: the shared pit pill stays off */
-  ownPit?: boolean;
+  /**
+   * The style shows race control's calls itself (flags, penalties, track limits): the shared banner and feed stay off.
+   * A function where that hangs on the player's own switches (`ownsNotices`)
+   */
+  ownRaceControl?: OwnNotices;
+  /** The style shows the pit stop itself: the shared pit pill stays off. A function as `ownRaceControl` */
+  ownPit?: OwnNotices;
 }
+
 
 /** Rev light range of the car (the same as the classic speed cluster's) */
 export function revRangeOf(t: CarTelemetry): [number, number] {

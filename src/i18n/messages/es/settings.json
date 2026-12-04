@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Mensajes de carrera",
-        "hint": "Banderas, sanciones, límites de pista y avisos de box bajo la barra de sesión. Desactivado los oculta en este diseño."
+        "hint": "Banderas, sanciones, límites de pista y avisos de box bajo la barra de sesión. Desactivado, se muestran como en los otros diseños, también la parada en boxes."
       },
       "relative": {
         "label": "Lista relativa",

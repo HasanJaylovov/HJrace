@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Messages de course",
-        "hint": "Drapeaux, pénalités, limites de piste et appels au stand sous la barre de séance. Désactivé, ils sont masqués dans cette disposition."
+        "hint": "Drapeaux, pénalités, limites de piste et appels au stand sous la barre de séance. Désactivé, ils s'affichent comme dans les autres dispositions, l'arrêt au stand aussi."
       },
       "relative": {
         "label": "Liste relative",

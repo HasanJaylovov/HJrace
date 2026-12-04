@@ -753,7 +753,7 @@
       },
       "banner": {
         "label": "Race messages",
-        "hint": "Flags, penalties, track limits and pit calls under the session bar. Off hides them in this layout."
+        "hint": "Flags, penalties, track limits and pit calls under the session bar. Off shows them as the other layouts do, the pit stop too."
       },
       "relative": {
         "label": "Relative list",

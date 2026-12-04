@@ -2,8 +2,8 @@
  * Headless checks of the ACC-Like layout's readings (src/components/hud/gt-sim-data.ts, a GT3 sim's race screen): the
  * relative list windowed round the player (lapping and lapped cars, the pit lane, retirements, a short field, the
  * start line), the standings in the same rows, the gap trend and its colour, the fuel estimate, the predicted lap,
- * the race-message banner's queue, the tyre, brake, pressure and wear colour bands, the fit to the screen and the
- * layout's own settings.
+ * the race-message banner's queue and the shared notices that take over with it switched off, the tyre, brake,
+ * pressure and wear colour bands, the fit to the screen and the layout's own settings.
  *
  *   npx tsx scripts/verify/verify-gt-sim-hud.ts
  */
@@ -28,9 +28,12 @@ import {
   wearBand,
   wetCompound,
 } from '../../src/components/hud/gt-sim-data';
-import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, parseGtSimHud } from '../../src/lib/settings/gt-sim-hud';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BannerKind } from '../../src/components/hud/gt-sim-data';
+import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, gtSimOwnsNotices, parseGtSimHud } from '../../src/lib/settings/gt-sim-hud';
 import { defaultPlayerSettings, parsePlayerSettings } from '../../src/lib/settings/player-settings';
-import { BUILT_IN_HUD_LAYOUTS } from '../../src/lib/settings/hud-layouts';
+import { BUILT_IN_HUD_LAYOUTS, ownsNotices } from '../../src/lib/settings/hud-layouts';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -246,6 +249,49 @@ const race = (over: Partial<RaceStatus> = {}) =>
   check('queue: nothing to say, nothing shown', v.current === null && v.waiting === 0);
   q.clear();
   check('queue: a new run forgets the messages seen', q.update(40_000, [msg('a', 60)]).current?.key === 'a');
+}
+
+// ---- Race messages switched off: the shared notices take over
+
+{
+  const root = join(__dirname, '../..');
+  const src = (path: string) => readFileSync(join(root, path), 'utf8');
+  const hud = (banner: boolean, pit = true) => ({ ...defaultPlayerSettings().hud, gtSim: { ...DEFAULT_GT_SIM_HUD, show: { ...DEFAULT_GT_SIM_HUD.show, banner, pit } } });
+  check('notices: with the banner on the layout calls race control and the pit stop', gtSimOwnsNotices(hud(true)) && ownsNotices(gtSimOwnsNotices, hud(true)));
+  check('notices: a save without the layout\'s settings has the banner on', ownsNotices(gtSimOwnsNotices, undefined));
+  check('notices: the banner off hands them to the shared notices', !ownsNotices(gtSimOwnsNotices, hud(false)) && !ownsNotices(gtSimOwnsNotices, hud(false, false)));
+  check('notices: the pit panel\'s own switch does not take the calls away', ownsNotices(gtSimOwnsNotices, hud(true, false)));
+  check('notices: a layout with a plain yes or no keeps it', ownsNotices(true, hud(false)) && !ownsNotices(false, hud(true)) && !ownsNotices(undefined, hud(true)));
+  // The layout's options say so for both kinds of notice
+  const style = src('src/components/hud/styles/GtSimHud.tsx');
+  check('notices: the layout\'s race control and pit stop follow the banner', /ownRaceControl: gtSimOwnsNotices,/.test(style) && /ownPit: gtSimOwnsNotices,/.test(style));
+  check('notices: with the banner off its own pit panel steps aside (no second pit panel)', /const pitShown = [^\n]*show\.pit && show\.banner/.test(style));
+  // The race HUD reads them through the resolver, and every notice the banner carries has a shared one to go to
+  const race = src('src/components/F1TelemetryHud.tsx');
+  check('notices: the race HUD resolves them with the player\'s settings', race.includes('ownsNotices(style?.ownRaceControl, hud)') && race.includes('ownsNotices(style?.ownPit, hud)'));
+  check('notices: no shared notice reads the raw option', !/style\?\.own(RaceControl|Pit)\b(?!,)/.test(race.replace(/ownsNotices\(style\?\.own(RaceControl|Pit), hud\)/g, '')));
+  const shared = (component: string, gate: string, props: string[]) => {
+    const at = race.indexOf(`${gate} ? (\n          <${component}`) >= 0 ? race.indexOf(`<${component}`, race.indexOf(gate)) : race.indexOf(`${gate} ? <${component}`);
+    if (at < 0) return false;
+    const tag = race.slice(at, race.indexOf('/>', at));
+    return props.every((p) => tag.includes(`${p}=`));
+  };
+  const BANNER_FALLBACK: Record<BannerKind, () => boolean> = {
+    giveBack: () => shared('RaceControlBanner', '!lightsPhase && !ownCalls', ['status', 'yellowGiveBack']),
+    limits: () => shared('RaceControlBanner', '!lightsPhase && !ownCalls', ['status']),
+    review: () => shared('RaceControlBanner', '!lightsPhase && !ownCalls', ['offTrack']),
+    vsc: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['vsc']),
+    yellow: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['yellow']),
+    doubleYellow: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['doubleYellow']),
+    blue: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['blueFlag']),
+    blueWarn: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['blueFlagWarn']),
+    feed: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['messages']),
+    lapped: () => shared('RaceIncidentFeed', '!lightsPhase && race && !ownCalls', ['lappedAhead']),
+    boxCall: () => shared('PitStopOverlay', '!lightsPhase && telemetry.pit && !ownPitStop', ['telemetry', 'limiterKey']),
+    pitWindow: () => shared('PitStopOverlay', '!lightsPhase && telemetry.pit && !ownPitStop', ['telemetry']),
+  };
+  const lost = (Object.keys(BANNER_FALLBACK) as BannerKind[]).filter((kind) => !BANNER_FALLBACK[kind]());
+  check('notices: every kind of banner message has a shared notice to go to', lost.length === 0, lost.join(', '));
 }
 
 // ---- Tyre, brake, pressure and wear bands
