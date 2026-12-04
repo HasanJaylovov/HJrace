@@ -47,21 +47,6 @@
     "lead": "Lider",
     "fuel": "Yakıt"
   },
-  "telemetry": {
-    "lapAnalysis": "Tur analizi",
-    "thisLap": "Bu tur",
-    "best": "En iyi",
-    "idealLap": "İdeal tur",
-    "topSpeed": "Maks · {unit}",
-    "gPower": "G ölçer ve güç",
-    "lateral": "Yanal",
-    "longitudinal": "Boyuna",
-    "downforce": "DF",
-    "power": "Güç",
-    "drag": "Direnç",
-    "fuel": "Yakıt",
-    "tyres": "Lastikler"
-  },
   "irDashies": {
     "standings": "Sıralama",
     "race": "Yarış",

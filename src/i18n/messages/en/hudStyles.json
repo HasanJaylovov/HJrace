@@ -47,21 +47,6 @@
     "lead": "Lead",
     "fuel": "Fuel"
   },
-  "telemetry": {
-    "lapAnalysis": "Lap analysis",
-    "thisLap": "This lap",
-    "best": "Best",
-    "idealLap": "Ideal lap",
-    "topSpeed": "Top · {unit}",
-    "gPower": "G-meter and power",
-    "lateral": "Lateral",
-    "longitudinal": "Long",
-    "downforce": "DF",
-    "power": "Power",
-    "drag": "Drag",
-    "fuel": "Fuel",
-    "tyres": "Tyres"
-  },
   "irDashies": {
     "standings": "Standings",
     "race": "Race",

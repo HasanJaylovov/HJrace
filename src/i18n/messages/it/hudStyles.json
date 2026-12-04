@@ -47,21 +47,6 @@
     "lead": "Leader",
     "fuel": "Carb."
   },
-  "telemetry": {
-    "lapAnalysis": "Analisi del giro",
-    "thisLap": "Questo giro",
-    "best": "Migliore",
-    "idealLap": "Giro ideale",
-    "topSpeed": "Max · {unit}",
-    "gPower": "G-meter e potenza",
-    "lateral": "Laterale",
-    "longitudinal": "Long.",
-    "downforce": "DEP",
-    "power": "Potenza",
-    "drag": "Resist.",
-    "fuel": "Carb.",
-    "tyres": "Gomme"
-  },
   "irDashies": {
     "standings": "Classifica",
     "race": "Gara",

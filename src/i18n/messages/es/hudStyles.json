@@ -47,21 +47,6 @@
     "lead": "Líder",
     "fuel": "Comb."
   },
-  "telemetry": {
-    "lapAnalysis": "Análisis de vuelta",
-    "thisLap": "Esta vuelta",
-    "best": "Mejor",
-    "idealLap": "Vuelta ideal",
-    "topSpeed": "Máx. · {unit}",
-    "gPower": "Medidor G y potencia",
-    "lateral": "Lateral",
-    "longitudinal": "Long.",
-    "downforce": "CA",
-    "power": "Potencia",
-    "drag": "Resist.",
-    "fuel": "Combust.",
-    "tyres": "Neumáticos"
-  },
   "irDashies": {
     "standings": "Posiciones",
     "race": "Carrera",

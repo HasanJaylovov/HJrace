@@ -47,21 +47,6 @@
     "lead": "Dẫn đầu",
     "fuel": "Xăng"
   },
-  "telemetry": {
-    "lapAnalysis": "Phân tích vòng",
-    "thisLap": "Vòng này",
-    "best": "Tốt nhất",
-    "idealLap": "Vòng lý tưởng",
-    "topSpeed": "Đỉnh · {unit}",
-    "gPower": "Đồng hồ G và công suất",
-    "lateral": "G ngang",
-    "longitudinal": "G dọc",
-    "downforce": "Lực ép",
-    "power": "Công suất",
-    "drag": "Lực cản",
-    "fuel": "Nhiên liệu",
-    "tyres": "Lốp"
-  },
   "irDashies": {
     "standings": "Bảng xếp hạng",
     "race": "Đua chính",

@@ -911,8 +911,6 @@ const CATEGORIES: readonly CategoryDef[] = [
                 def: "blade",
                 options: [
                   { id: "blade", label: "Blade", detail: "One low instrument, the rest out of the way" },
-                  { id: "telemetry", label: "Telemetry", detail: "The dash, tyres, channels and inputs" },
-                  { id: "minimal", label: "Minimal", detail: "Lap time and position" },
                   { id: "phone", label: "Phone", detail: "Clear of the touch pads" },
                 ],
               },

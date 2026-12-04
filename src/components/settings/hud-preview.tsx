@@ -237,37 +237,6 @@ const BUILT_IN: Record<string, HudPreviewDraw> = {
       <Lines x={126} y={70} w={28} n={5} gap={3.2} />
     </g>
   ),
-  telemetry: () => (
-    <g>
-      <Glass x={4} y={4} w={28} h={18} />
-      <rect x={4} y={4} width={28} height={5} rx={2.5} fill={CHALK} />
-      <Lines x={7} y={12} w={20} n={3} gap={3} />
-      <Glass x={4} y={24} w={28} h={14} />
-      <Lines x={7} y={27} w={20} n={4} gap={2.6} />
-      <Glass x={128} y={4} w={28} h={20} />
-      <MiniTrack x={130} y={6} s={0.95} sectors={SECTORS} />
-      <Glass x={128} y={26} w={28} h={14} />
-      <circle cx={135} cy={33} r={4.5} fill="none" stroke={CHALK} strokeOpacity={0.3} strokeWidth={0.5} />
-      <circle cx={136} cy={32} r={1} fill={VOLT} />
-      <Glass x={4} y={62} w={30} h={24} />
-      <path d="M7 70 L12 66 L17 69 L22 64 L30 67" stroke="var(--color-lc-green)" strokeWidth={0.7} fill="none" />
-      <path d="M7 74 L13 74 L16 71 L20 74 L30 74" stroke="var(--color-lc-crimson)" strokeWidth={0.7} fill="none" />
-      <Glass x={128} y={64} w={28} h={22} />
-      <Lines x={131} y={68} w={22} n={5} gap={3.2} />
-      <path d="M56 88 L56 72 Q80 64 104 72 L104 88 Z" fill="var(--color-lc-carbon)" />
-      <rect x={59} y={74} width={42} height={12} rx={1.5} fill="var(--color-lc-void)" />
-      <rect x={77} y={75} width={6} height={10} rx={1} fill="var(--color-lc-well)" />
-    </g>
-  ),
-  minimal: () => (
-    <g>
-      <Glass x={4} y={4} w={26} h={12} />
-      <Lines x={7} y={7} w={18} n={2} gap={4} h={1.4} />
-      <Glass x={124} y={76} w={32} h={10} r={5} />
-      <rect x={127} y={78} width={9} height={6} rx={3} fill={VOLT} />
-      <Lines x={139} y={79} w={14} n={1} h={1.6} ragged={false} opacity={0.8} />
-    </g>
-  ),
 };
 
 /** A ring gauge: a dim track and an arc filled to `f`, opening at the bottom */

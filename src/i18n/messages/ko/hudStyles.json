@@ -47,21 +47,6 @@
     "lead": "선두",
     "fuel": "연료"
   },
-  "telemetry": {
-    "lapAnalysis": "랩 분석",
-    "thisLap": "현재 랩",
-    "best": "최고",
-    "idealLap": "이론 랩",
-    "topSpeed": "최고 · {unit}",
-    "gPower": "G-미터 및 출력",
-    "lateral": "횡방향",
-    "longitudinal": "종방향",
-    "downforce": "다운포스",
-    "power": "출력",
-    "drag": "항력",
-    "fuel": "연료",
-    "tyres": "타이어"
-  },
   "irDashies": {
     "standings": "순위표",
     "race": "레이스",

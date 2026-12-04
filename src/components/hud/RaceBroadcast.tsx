@@ -26,8 +26,6 @@ interface BroadcastSlot {
 const EDGE = "clamp(14px, 2.2cqw, 24px)";
 const LEFT: BroadcastSlot = { side: "left", top: 38 };
 const RIGHT: BroadcastSlot = { side: "right", top: 38 };
-/** Past a 252–264 px column at the left edge (Telemetry's), over the scenery */
-const INSET_LEFT: BroadcastSlot = { side: "left", top: 40, inset: 272 };
 /**
  * Each HUD layout's slot, clear of its panels (measured on screen in a race): a layout whose tower lists the whole
  * field down the left keeps it on the right, where a longer field cannot reach it
@@ -39,8 +37,6 @@ const LAYOUT_SLOT: Readonly<Record<HudPreset, BroadcastSlot>> = {
   "pit-wall": RIGHT,
   endurance: RIGHT,
   "racing-line": RIGHT,
-  telemetry: INSET_LEFT,
-  minimal: RIGHT,
   touring: RIGHT,
   formula: LEFT,
   irdashies: RIGHT,

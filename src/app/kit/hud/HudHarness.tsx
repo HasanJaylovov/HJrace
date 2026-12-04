@@ -32,7 +32,6 @@ import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/Trackside
 import { PitWallHud, PIT_WALL_STYLE } from "@/components/hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "@/components/hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/RacingLineHud";
-import { TelemetryHud } from "@/components/hud/styles/TelemetryHud";
 import { GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { F1LikeHud } from "@/components/hud/styles/F1LikeHud";
 import { HudPreview } from "@/components/settings/hud-preview";
@@ -54,7 +53,6 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   "pit-wall": { component: PitWallHud, options: PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, options: ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, options: RACING_LINE_STYLE },
-  telemetry: { component: TelemetryHud, options: { bottomClearance: 252, mfdFolded: true } },
   touring: { component: GtLikeHud, options: { bottomClearance: 228, mfdFolded: true } },
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
   // The third-party layouts, as F1TelemetryHud's HUD_STYLES gives them

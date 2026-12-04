@@ -47,21 +47,6 @@
     "lead": "领先",
     "fuel": "燃油"
   },
-  "telemetry": {
-    "lapAnalysis": "单圈分析",
-    "thisLap": "本圈",
-    "best": "最佳",
-    "idealLap": "理想单圈",
-    "topSpeed": "极速 · {unit}",
-    "gPower": "G 值表与动力",
-    "lateral": "横向",
-    "longitudinal": "纵向",
-    "downforce": "下压力",
-    "power": "动力",
-    "drag": "风阻",
-    "fuel": "燃油",
-    "tyres": "轮胎"
-  },
   "irDashies": {
     "standings": "场上排名",
     "race": "正赛",

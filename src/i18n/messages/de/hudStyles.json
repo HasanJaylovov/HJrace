@@ -47,21 +47,6 @@
     "lead": "Führ.",
     "fuel": "Tank"
   },
-  "telemetry": {
-    "lapAnalysis": "Rundenanalyse",
-    "thisLap": "Diese Runde",
-    "best": "Beste",
-    "idealLap": "Ideale Runde",
-    "topSpeed": "Top · {unit}",
-    "gPower": "G-Meter und Leistung",
-    "lateral": "Quer",
-    "longitudinal": "Längs",
-    "downforce": "AT",
-    "power": "Leistung",
-    "drag": "Luftw.",
-    "fuel": "Kraftst.",
-    "tyres": "Reifen"
-  },
   "irDashies": {
     "standings": "Wertung",
     "race": "Rennen",

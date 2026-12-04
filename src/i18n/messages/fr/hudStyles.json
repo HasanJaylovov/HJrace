@@ -47,21 +47,6 @@
     "lead": "Tête",
     "fuel": "Carb."
   },
-  "telemetry": {
-    "lapAnalysis": "Analyse du tour",
-    "thisLap": "Ce tour",
-    "best": "Meilleur",
-    "idealLap": "Tour idéal",
-    "topSpeed": "Max · {unit}",
-    "gPower": "G-mètre et puissance",
-    "lateral": "Latéral",
-    "longitudinal": "Long.",
-    "downforce": "Appui",
-    "power": "Puiss.",
-    "drag": "Traînée",
-    "fuel": "Carb.",
-    "tyres": "Pneus"
-  },
   "irDashies": {
     "standings": "Classement",
     "race": "Course",

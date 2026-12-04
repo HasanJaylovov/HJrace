@@ -1,7 +1,7 @@
 /**
  * Headless checks of the HUD layout list (src/lib/settings/hud-layouts.ts): a saved layout survives a reload, an old or
- * unknown one (and the retired Classic and Broadcast) falls back to Blade, the renamed "engineer" and the retired "dash" land on
- * Telemetry, and every third-party layout carries a credit (author, source repository, licence) with player-facing
+ * unknown one (and the retired Classic, Broadcast, Telemetry, Minimal, "engineer" and "dash") falls back to Blade, and
+ * every third-party layout carries a credit (author, source repository, licence) with player-facing
  * text free of other games' names. Moved and resized panels (hud-parts.ts) are kept per layout, clamped, and dropped
  * where malformed or unmoved.
  *
@@ -39,10 +39,11 @@ for (const id of HUD_PRESETS) {
   check(`a saved "${id}" is kept`, parseHudPreset(id) === id);
   check(`a saved "${id}" survives the whole settings parse`, parsePlayerSettings({ hud: { preset: id } }).hud.preset === id);
 }
-check('the renamed "engineer" layout opens as Telemetry', parseHudPreset('engineer') === 'telemetry');
-check('the retired Wheel Dash opens as Telemetry, its dash with more round it', parseHudPreset('dash') === 'telemetry');
+for (const retired of ['telemetry', 'minimal', 'engineer', 'dash']) {
+  check(`the retired "${retired}" layout opens as Blade`, parseHudPreset(retired) === 'blade');
+}
 check('the retired Classic and Broadcast fall back to Blade', ['classic', 'broadcast'].every((id) => parseHudPreset(id) === 'blade' && parsePlayerSettings({ hud: { preset: id } }).hud.preset === 'blade'));
-check('the game\'s own layouts: the five new ones, Telemetry, Minimal, GT-like and F1-like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,telemetry,minimal,touring,formula', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
+check('the game\'s own layouts: the five new ones, GT-like and F1-like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,touring,formula', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
 for (const bad of ['full', 'rennsport', 'Broadcast', 'irdashies ', '', 42, null, undefined, {}, ['dash']]) {
   check(`unknown ${JSON.stringify(bad) ?? 'undefined'} falls back to Blade`, parseHudPreset(bad) === 'blade');
 }
@@ -105,18 +106,18 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
 
 {
   const parts = parseHudParts({
-    minimal: { 'top-left': { x: 12.5, y: -3, scale: 1.2 }, 'bottom-right': { x: 0, y: 0, scale: 1 }, nonsense: { x: 1, y: 1, scale: 1 } },
+    endurance: { 'top-left': { x: 12.5, y: -3, scale: 1.2 }, 'bottom-right': { x: 0, y: 0, scale: 1 }, nonsense: { x: 1, y: 1, scale: 1 } },
     blade: { 'top-right': { x: 500, y: -500, scale: 9 } },
     notALayout: { 'top-left': { x: 1, y: 1, scale: 1 } },
-    telemetry: { 'top-left': 'junk' },
+    trackside: { 'top-left': 'junk' },
   });
-  check('a moved panel is kept for its layout', parts.minimal?.['top-left']?.x === 12.5 && parts.minimal?.['top-left']?.scale === 1.2);
-  check('an unmoved panel and an unknown part are dropped', parts.minimal?.['bottom-right'] === undefined && Object.keys(parts.minimal ?? {}).length === 1);
+  check('a moved panel is kept for its layout', parts.endurance?.['top-left']?.x === 12.5 && parts.endurance?.['top-left']?.scale === 1.2);
+  check('an unmoved panel and an unknown part are dropped', parts.endurance?.['bottom-right'] === undefined && Object.keys(parts.endurance ?? {}).length === 1);
   check('offsets and sizes are clamped', parts.blade?.['top-right']?.x === 100 && parts.blade?.['top-right']?.y === -100 && parts.blade?.['top-right']?.scale === 2);
-  check('an unknown layout and a malformed part are dropped', !('notALayout' in parts) && !('telemetry' in parts));
-  check('a layout is moved only with a part off its spot', layoutMoved(parts, 'minimal') && !layoutMoved(parts, 'touring'));
-  const reset = withLayoutParts(parts, 'minimal', {});
-  check('resetting one layout leaves the others', !('minimal' in reset) && reset.blade !== undefined);
+  check('an unknown layout and a malformed part are dropped', !('notALayout' in parts) && !('trackside' in parts));
+  check('a layout is moved only with a part off its spot', layoutMoved(parts, 'endurance') && !layoutMoved(parts, 'touring'));
+  const reset = withLayoutParts(parts, 'endurance', {});
+  check('resetting one layout leaves the others', !('endurance' in reset) && reset.blade !== undefined);
   check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center left', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 9);
   // The Phone HUD's tyres (#288): hidden until shown, and kept shown once shown
   {
@@ -134,8 +135,8 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('Reset (back to no part) hides it again', hudPartHidden(withLayoutParts(shown, 'phone', {}).phone?.['center-left'], 'center-left'));
   check('another part hidden by the player is still saved as hidden', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: true } } }).phone?.['top-left']?.hidden === true);
   check('a shown part with hidden: false saves nothing extra', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: false } } }).phone === undefined);
-  const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, parts: { minimal: { center: { x: -4, y: 2, scale: 0.8 } } } } })));
-  check('moved panels survive a save and reload', saved.hud.parts.minimal?.center?.scale === 0.8);
+  const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, parts: { endurance: { center: { x: -4, y: 2, scale: 0.8 } } } } })));
+  check('moved panels survive a save and reload', saved.hud.parts.endurance?.center?.scale === 0.8);
   check('a save without them has none', Object.keys(parsePlayerSettings({}).hud.parts).length === 0);
   const phone = parseHudParts({ phone: { 'top-left': { x: 3, y: 0, scale: 1 } } });
   check('the Phone HUD keeps its own parts', phone.phone?.['top-left']?.x === 3 && hudPartsKey('blade', true) === 'phone' && hudPartsKey('blade', false) === 'blade');

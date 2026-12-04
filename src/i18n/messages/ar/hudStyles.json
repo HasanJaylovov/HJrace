@@ -47,21 +47,6 @@
     "lead": "المتصدر",
     "fuel": "الوقود"
   },
-  "telemetry": {
-    "lapAnalysis": "تحليل اللفة",
-    "thisLap": "هذه اللفة",
-    "best": "الأفضل",
-    "idealLap": "اللفة المثالية",
-    "topSpeed": "القصوى · {unit}",
-    "gPower": "مقياس G والطاقة",
-    "lateral": "جانبي",
-    "longitudinal": "طولي",
-    "downforce": "قوة سفلية",
-    "power": "القدرة",
-    "drag": "السحب",
-    "fuel": "الوقود",
-    "tyres": "الإطارات"
-  },
   "irDashies": {
     "standings": "الترتيب",
     "race": "سباق",

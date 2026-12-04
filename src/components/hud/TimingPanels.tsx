@@ -252,8 +252,6 @@ export const TimingTower: React.FC<{ race: RaceStatus; trackCode?: string; gaps?
 interface LapPanelProps {
   telemetry: CarTelemetry;
   deltaS: number | null;
-  /** Minimal HUD: a lap pill with a one-line sector and lap-time strip under it */
-  variant?: "full" | "minimal";
   /** The running lap was cut (`useLapInvalid`): its clock stays crimson until the next lap */
   lapInvalid: boolean;
 }
@@ -275,7 +273,7 @@ function sectorCells(telemetry: CarTelemetry) {
 }
 
 /** Current lap time, live delta bar & badge, 3-sector telemetry cells, and last / best lap comparison */
-export const LapPanel: React.FC<LapPanelProps> = ({ telemetry, deltaS, variant = "full", lapInvalid }) => {
+export const LapPanel: React.FC<LapPanelProps> = ({ telemetry, deltaS, lapInvalid }) => {
   // The panel re-renders every frame: its words are resolved once per language (the counter once per lap)
   const tx = useTranslations("hud.timingPanels.lap");
   const L = useMemo(
@@ -300,41 +298,6 @@ export const LapPanel: React.FC<LapPanelProps> = ({ telemetry, deltaS, variant =
   const lapWord = telemetry.outLap && !telemetry.race ? L.outLap : lapCounter;
   // A cut lap is invalid: the clock shows it in the loss colour, with the word, until the next lap starts
   const timeColor = lapInvalid ? HUD_LOSS : "var(--color-lc-chalk)";
-
-  if (variant === "minimal") {
-    return (
-      <div className="flex flex-col items-start gap-1.5">
-        <section aria-label={L.region} className={`flex items-center gap-3 rounded-lc-tile py-1.5 pe-4 ps-1.5 ${HUD_GLASS}`}>
-          <span className="lc-data inline-flex h-9 items-center rounded-lc-row bg-lc-titanium px-3 text-[12px] tracking-[0.1em] text-lc-chalk uppercase">
-            {lapWord}
-          </span>
-          <span className="lc-data text-[30px] leading-none" style={{ color: timeColor }}>
-            {formatLapClock(telemetry)}
-          </span>
-          {lapInvalid ? <InvalidTag /> : null}
-        </section>
-        {/* Sectors, delta and last / best on one quiet line */}
-        <div className={`lc-data hidden items-center gap-2.5 rounded-lc-row px-2.5 py-1 text-[10px] text-lc-slate sm:flex ${HUD_GLASS}`}>
-          {sectors.map((s) => (
-            <span key={s.sec} className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-3 rounded-full" style={{ backgroundColor: s.color }} />
-              <span style={{ color: s.active ? HUD_INFO : undefined }}>{L.sectors[s.sec - 1]}</span>
-              <span className={s.done ? "text-lc-chalk" : ""}>{s.done ? formatSectorTime(s.t) : NO_TIME}</span>
-              {s.mark ? <LapMarkGlyph mark={s.mark} /> : null}
-            </span>
-          ))}
-          {deltaS !== null ? <DeltaBadge seconds={deltaS} digits={deltaDigits(deltaS)} size="hud" /> : null}
-          <span className="inline-flex items-baseline gap-1">
-            <span className={HUD_LBL}>{L.last}</span> <span className="text-lc-chalk/90">{formatLapTime(telemetry.lastLapTimeMs)}</span>
-          </span>
-          <span className="inline-flex items-baseline gap-1">
-            <span className={HUD_LBL}>{L.best}</span>
-            <span style={{ color: telemetry.bestLapTimeMs ? HUD_BEST : undefined }}>{formatLapTime(telemetry.bestLapTimeMs)}</span>
-          </span>
-        </div>
-      </div>
-    );
-  }
 
   // Normalized delta bar (-1.0s to +1.0s): ahead fills green to the left of centre, behind red to the right
   const deltaNorm = deltaS !== null ? Math.max(-1, Math.min(1, deltaS / 1.0)) : 0;

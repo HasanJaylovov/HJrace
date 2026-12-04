@@ -47,21 +47,6 @@
     "lead": "Pimpin",
     "fuel": "BBM"
   },
-  "telemetry": {
-    "lapAnalysis": "Analisis lap",
-    "thisLap": "Lap ini",
-    "best": "Terbaik",
-    "idealLap": "Lap ideal",
-    "topSpeed": "Maks · {unit}",
-    "gPower": "G-meter dan tenaga",
-    "lateral": "Lateral",
-    "longitudinal": "Longit.",
-    "downforce": "DF",
-    "power": "Tenaga",
-    "drag": "Drag",
-    "fuel": "BBM",
-    "tyres": "Ban"
-  },
   "irDashies": {
     "standings": "Klasemen",
     "race": "Balapan",

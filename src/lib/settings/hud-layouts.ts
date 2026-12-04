@@ -42,8 +42,6 @@ export const BUILT_IN_HUD_LAYOUTS = [
   { id: "pit-wall", get label() { return t("game.hudLayouts.pitWall"); }, get detail() { return t("game.hudLayouts.pitWallDetail"); } },
   { id: "endurance", get label() { return t("game.hudLayouts.endurance"); }, get detail() { return t("game.hudLayouts.enduranceDetail"); } },
   { id: "racing-line", get label() { return t("game.hudLayouts.racingLine"); }, get detail() { return t("game.hudLayouts.racingLineDetail"); } },
-  { id: "telemetry", get label() { return t("game.hudLayouts.telemetry"); }, get detail() { return t("game.hudLayouts.telemetryDetail"); } },
-  { id: "minimal", get label() { return t("game.hudLayouts.minimal"); }, get detail() { return t("game.hudLayouts.minimalDetail"); } },
   // Laid out the way a road-racing game and a Formula game lay out their race screens, drawn in the game's own look
   { id: "touring", get label() { return t("game.hudLayouts.touring"); }, get detail() { return t("game.hudLayouts.touringDetail"); } },
   { id: "formula", get label() { return t("game.hudLayouts.formula"); }, get detail() { return t("game.hudLayouts.formulaDetail"); } },
@@ -122,11 +120,10 @@ export function showsPhoneHud(preset: HudPreset, screen: { phone: boolean; touch
 export const isHudPreset = (value: unknown): value is HudPreset => HUD_PRESETS.includes(value as HudPreset);
 
 /**
- * A saved layout id as this build reads it: a known id is kept, "engineer" (renamed) and "dash" (retired: Telemetry
- * is its dash plus tyres, channels and inputs) move to Telemetry, and anything else (the retired Broadcast and
- * Classic, an older or newer build's layout, a hand-edited save) falls back to the default, Blade
+ * A saved layout id as this build reads it: a known id is kept, and anything else (the retired Telemetry, Minimal,
+ * Engineer, Dash, Broadcast and Classic, an older or newer build's layout, a hand-edited save) falls back to the
+ * default, Blade
  */
 export function parseHudPreset(value: unknown): HudPreset {
-  if (value === "engineer" || value === "dash") return "telemetry";
   return isHudPreset(value) ? value : DEFAULT_HUD_PRESET;
 }

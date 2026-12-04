@@ -31,7 +31,6 @@ import { type BuiltTrackData } from "@/lib/track-data";
 import { HUD_TOGGLE_EVENT, keyLabel } from "@/lib/input/bindings";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
 import { ChallengeTargetPanel, LapPanel, TimingTower } from "./hud/TimingPanels";
-import { SpeedCluster } from "./hud/SpeedCluster";
 import { StartLights } from "./hud/StartLights";
 import { QualifyingClock, QualifyingGrid } from "./hud/QualifyingHud";
 import { LaunchCue } from "./hud/LaunchCue";
@@ -82,7 +81,6 @@ import { TracksideHud, TRACKSIDE_STYLE } from "./hud/styles/TracksideHud";
 import { PitWallHud, PIT_WALL_STYLE } from "./hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "./hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "./hud/styles/RacingLineHud";
-import { TelemetryHud } from "./hud/styles/TelemetryHud";
 import { PhoneHud, usePhoneLayout } from "./hud/styles/PhoneHud";
 import { IrDashiesHud } from "./hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "./hud/styles/RaceVisionHud";
@@ -126,7 +124,7 @@ interface HudStyleDef extends HudStyleOptions {
   component: React.FC<HudDesignProps>;
 }
 
-/** The full-screen HUD styles; Minimal uses the corner panels below */
+/** The full-screen HUD styles; the corner panels below stand in for a layout id this build lacks */
 const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   // The game's own layouts, Blade the default (each file exports its clearances)
   blade: { component: BladeHud, ...BLADE_STYLE },
@@ -134,7 +132,6 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   "pit-wall": { component: PitWallHud, ...PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, ...ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, ...RACING_LINE_STYLE },
-  telemetry: { component: TelemetryHud, bottomClearance: 252, ownTrace: true, ownsBottomLeft: true, mfdFolded: true },
   // Third-party layouts (hud-layouts.ts), recreated from other open-source HUD projects
   irdashies: { component: IrDashiesHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownRadar: true },
   racevision: { component: RaceVisionHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, topClearance: 80, ownDeltaBar: true, ownRadar: true },
@@ -580,7 +577,6 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const isThirdParty = thirdPartySkin !== null;
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
   const showRadar = hud?.radar !== false && !lightsPhase;
-  const minimal = !phone && preset === "minimal";
   // Split gaps (AI races, multiplayer) and weather sit under the top corner groups, not in the middle of the screen
   const splitsNode =
     hud?.splitGaps !== false && !isThirdParty && !phone && !lightsPhase && !style?.ownSplits && race?.phase === "racing" ? (
@@ -601,7 +597,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         <DamageWidget damage={damage} carClass={carClass} />
       </div>
     ) : null;
-  const weatherNode = props.weather && !phone && !minimal && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
+  const weatherNode = props.weather && !phone && !lightsPhase ? <WeatherBadge weather={props.weather} variant="panel" /> : null;
   const trackInfo = getTrackInfo(ACTIVE_TRACK_ID);
   // The lap board: large screens only (never with the touch pads or the phone layout), outside races, where the race's
   // own tower and split gaps sit. A leaf with plain props, so this frame's render passes it by
@@ -651,7 +647,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         <F12026ChannelsPanel channels={f12026} aero={aeroReadout(telemetry)} aids={aidsActive(telemetry)} />
       </div>
     ) : null;
-  const showKeyHints = !phone && preset !== "minimal" && !style?.ownsBottomLeft;
+  const showKeyHints = !phone && !style?.ownsBottomLeft;
   // Telemetry (and the styles with a trace of their own) have their own; a phone's thumbs sit where the trace would
   const showTrace = !phone && !style?.ownTrace && hud?.inputTrace === true;
   const scale = (hud?.scale ?? 1) * uiZoom;
@@ -767,7 +763,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           />
         </div>
       ) : null}
-      {/* A full-screen style (Broadcast, Telemetry, GT-like, F1-like, a third-party layout): one layer. The run's laps, fuel
+      {/* A full-screen style (every layout: the game's own and the third-party ones): one layer. The run's laps, fuel
           use and clock live above it, so hiding the HUD or switching layout keeps them */}
       {hudHidden ? null : style ? (
         <style.component
@@ -796,10 +792,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           carId={props.carId}
         />
       ) : (
-        /* Minimal top-left: timing tower (race) and lap timing */
+        /* Fallback top-left: timing tower (race) and lap timing */
         <div className="absolute top-3 start-3 flex flex-col gap-2 sm:top-4 sm:start-4" style={anchor(scale, "top left")}>
           {race ? <TimingTower race={race} trackCode={trackInfo.country.slice(0, 3).toUpperCase()} gaps={hud?.towerGaps} /> : null}
-          <LapPanel telemetry={telemetry} deltaS={deltaS} variant={minimal ? "minimal" : "full"} lapInvalid={lapInvalid} />
+          <LapPanel telemetry={telemetry} deltaS={deltaS} lapInvalid={lapInvalid} />
           {leftNode}
           {weatherNode}
         </div>
@@ -1040,7 +1036,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
 
       {hudHidden ? null : (
       <>
-      {/* Minimal top-right: on touch screens (no Esc key) a button for the pause menu */}
+      {/* Fallback top-right: on touch screens (no Esc key) a button for the pause menu */}
       {!style ? (
         <div className="pointer-events-auto absolute top-3 end-3 flex flex-col items-end gap-2 sm:top-4 sm:end-4" style={anchor(scale, "top right")}>
           {menuButton}
@@ -1086,7 +1082,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         ) : null}
       </div>
 
-      {/* Minimal bottom-right: Live Tuner MFD, engineering channels (when active); Minimal's speed pills sit here too */}
+      {/* Fallback bottom-right: Live Tuner MFD, engineering channels (when active) */}
       {/* Only without a full-screen style: a style draws its own MFD, and a second (hidden) one would still take the D-pad */}
       {!style ? (
       <div className="absolute end-3 bottom-3 flex flex-col items-end gap-2 sm:end-4 sm:bottom-4" style={anchor(scale, "bottom right")}>
@@ -1094,17 +1090,6 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           {mfdNode}
         </div>
         {channelsNode}
-        {minimal ? (
-          <div data-hud-avoid>
-          <SpeedCluster
-            telemetry={telemetry}
-            boostLatch={boostLatch}
-            onToggleBoostLatch={props.onToggleBoostLatch}
-            onOvertake={props.onOvertake}
-            onToggleXMode={props.onToggleXMode}
-          />
-          </div>
-        ) : null}
       </div>
       ) : null}
 
