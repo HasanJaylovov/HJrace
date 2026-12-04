@@ -123,8 +123,11 @@ for (const c of CARS.filter((x) => x.id === 'amg-gt3' || x.id === 'lc25' || x.id
 // ---- The circuit (RISE Motordrome's short lap, in the repo) for the race paths
 const TRACK = 'rwanda_official_short';
 const dataPath = `public/tracks/${TRACK}/track_data.json`;
-if (!existsSync(dataPath)) {
-  console.log(`\nSKIP  the race paths: no ${dataPath} here`);
+/** The circuit's model: sealed on the site, so a copy fetched without the content key has the lap but not this */
+const meshPath = 'public/tracks/rwanda_official/rwanda_official.glb';
+const missingFiles = [dataPath, meshPath].filter((f) => !existsSync(f));
+if (missingFiles.length) {
+  console.log(`\nSKIP  the race paths: no ${missingFiles.join(' or ')} here`);
 } else {
   setActiveTrack(TRACK, JSON.parse(readFileSync(dataPath, 'utf8')) as RawTrackJson);
   const track = getActiveTrackData(1200);
