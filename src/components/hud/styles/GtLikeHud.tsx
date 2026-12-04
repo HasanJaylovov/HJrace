@@ -164,8 +164,8 @@ export const GtLikeHud: React.FC<HudDesignProps> = ({
         </div>
       ) : null}
 
-      {/* The braking cue */}
-      {!lights && brakeNow(t) ? (
+      {/* The braking cue (off unless the player wants it, #340) */}
+      {g.brakeCue && !lights && brakeNow(t) ? (
         <div className="absolute top-[46%] left-1/2 -translate-x-1/2 -translate-y-1/2" style={anchor(s, "center")}>
           <div className="inline-flex h-9 items-center gap-2 bg-lc-loss px-4 text-lc-void [clip-path:polygon(8px_0,100%_0,calc(100%-8px)_100%,0_100%)]">
             <Icon name="brake" size="sm" />
