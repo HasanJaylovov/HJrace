@@ -189,6 +189,8 @@ export const SETTINGS_SPLIT = {
   // Driving
   assistPreset: "account",
   racingLine: "account",
+  // How the line is drawn suits the screen, like the HUD: a phone, a monitor and a headset want different lengths
+  racingLineStyle: "device",
   pitGuide: "account",
   autoGearbox: "account",
   autoClutch: "account",

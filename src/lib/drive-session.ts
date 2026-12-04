@@ -2454,6 +2454,10 @@ export class DriveSession {
      */
     const racingLineShown = (on: boolean) => on && (appPhaseNow === "driving" || appPhaseNow === "loading");
     builtCircuit.racingLineMesh.visible = racingLineShown(settings.racingLine);
+    const styleLines = (style: PlayerSettings["racingLineStyle"]) => {
+      builtCircuit.racingLine.setStyle(style);
+    };
+    styleLines(settings.racingLineStyle);
     /** The player's pit stops (pit/pit-stop.ts); a circuit without a pit lane has none */
     // The crew has the compounds of whichever car the player drives now
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
@@ -3685,6 +3689,7 @@ export class DriveSession {
       if (next.autoClutch !== prev.autoClutch) physics.autoClutch = next.autoClutch;
       physics.restInNeutral = restsInNeutral(next);
       builtCircuit.racingLineMesh.visible = racingLineShown(next.racingLine);
+      if (next.racingLineStyle !== prev.racingLineStyle) styleLines(next.racingLineStyle);
       if (prev.mouseSteer && !next.mouseSteer) mouseSteerValue = 0;
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
       if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.mode !== prev.mousePedals.mode) mousePedals.release();

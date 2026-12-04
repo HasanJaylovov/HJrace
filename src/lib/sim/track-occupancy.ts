@@ -215,7 +215,7 @@ const DYNAMIC_LINE_LOOKAHEAD_M = 340;
  *
  * Uses the car model's braking envelope (the backward pass of its speed profile: the car's own `guide`, else
  * the circuit's LC26 profile in `brakeLimitKmh`): a car arriving at the marker at its current speed must already
- * be braking there when that speed exceeds the envelope. The marker goes yellow up to 0.65 s before that point,
+ * be braking there when that speed exceeds the envelope. The marker goes yellow up to `warnS` (0.65 s) before that point,
  * and upcoming static braking zones ahead (> 30 m) stay highlighted amber while accelerating toward them so tight
  * corner entries never masquerade as full-throttle green until too late.
  */
@@ -224,7 +224,9 @@ export function evaluateDynamicBrakingUrgency(
   carS: number,
   carSpeedMs: number,
   markerS: number,
-  guide?: BrakingGuide | null
+  guide?: BrakingGuide | null,
+  /** The yellow warning lead (s): the line's warning setting moves it (racing-line-style.ts); the car's own cue keeps 0.65 s */
+  warnS: number = BRAKE_WARNING_S
 ): number {
   const totalLen = track.totalLengthM;
   const deltaS = (markerS - carS + totalLen) % totalLen;
@@ -252,7 +254,7 @@ export function evaluateDynamicBrakingUrgency(
   // Red: braking has to start at (or before) this marker
   if (v > envelopeAt(sRed) + 0.5) return 1.0;
   // Yellow: the brake point lies within the warning lead after the marker
-  const warnDist = v * BRAKE_WARNING_S;
+  const warnDist = v * warnS;
   for (let d = 5; d <= warnDist; d += 5) {
     if (v > envelopeAt(sRed + d) + 0.5) return 0.35 + 0.6 * (1 - d / warnDist);
   }
