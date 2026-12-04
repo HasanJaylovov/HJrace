@@ -256,7 +256,7 @@ function useGoAt(t: CarTelemetry): number | null {
 }
 
 /**
- * The start countdown ring: the wait's last ten seconds, then the five lights, then "go". Drawn in the HUD's
+ * The start countdown ring: the wait's last ten seconds, then the five lights filling it, then "go". Drawn in the HUD's
  * top-centre column in the start lights' place (scaled with it), the shared gantry stepping aside (`StartLights`'
  * `ownLightsS`)
  */
@@ -288,14 +288,14 @@ export const GtCountdown: React.FC<{ t: CarTelemetry; beeps: boolean }> = ({ t, 
       <svg viewBox="0 0 140 140" className="size-[140px]" aria-hidden>
         <circle cx={RING_C} cy={RING_C} r={RING_R + 12} fill="var(--color-lc-void)" fillOpacity={0.82} />
         {Array.from({ length: view.ticks }, (_, i) => {
-          // Ticks from the top, clockwise; the full ones are the seconds or lights still to come
+          // Ticks from the top, clockwise; the full ones are the seconds still to come, or the lights on
           const a = (i / view.ticks) * Math.PI * 2;
           const half = (Math.PI / view.ticks) * 0.72;
           const x0 = RING_C + RING_R * Math.sin(a - half);
           const y0 = RING_C - RING_R * Math.cos(a - half);
           const x1 = RING_C + RING_R * Math.sin(a + half);
           const y1 = RING_C - RING_R * Math.cos(a + half);
-          const full = i < view.left;
+          const full = i < view.full;
           const color = view.kind === "lights" ? HUD_LOSS : "var(--color-lc-volt)";
           return (
             <path

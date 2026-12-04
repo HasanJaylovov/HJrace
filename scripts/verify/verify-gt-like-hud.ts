@@ -488,16 +488,22 @@ check(`the wait's last ${WAIT_TICKS} s: ten ticks emptying one a second, the sec
   const { views } = standingTimeline(14);
   const waits = views.filter((v): v is CountdownView => v?.kind === 'wait');
   assert.ok(waits.length > 0);
-  assert.ok(waits.every((v) => v.ticks === WAIT_TICKS && v.left === v.number && v.left <= WAIT_TICKS && v.left >= 1));
-  const seen = [...new Set(waits.map((v) => v.left))];
+  assert.ok(waits.every((v) => v.ticks === WAIT_TICKS && v.full === v.number && v.full <= WAIT_TICKS && v.full >= 1));
+  const seen = [...new Set(waits.map((v) => v.full))];
   assert.deepEqual(seen, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
 });
-check('the lights: five ticks, one emptied as each light comes on, none counted with all five lit', () => {
+check('the lights: five ticks filling one at a time as each light comes on, all five lit at the end, no number', () => {
   const { views } = standingTimeline(null);
   const lights = views.filter((v): v is CountdownView => v?.kind === 'lights');
-  assert.deepEqual([...new Set(lights.map((v) => v.left))], [4, 3, 2, 1, 0]);
-  assert.ok(lights.every((v) => v.ticks === LIGHT_TICKS));
-  assert.ok(lights.filter((v) => v.left === 0).every((v) => v.number === null));
+  assert.deepEqual([...new Set(lights.map((v) => v.full))], [1, 2, 3, 4, 5]);
+  assert.ok(lights.every((v) => v.ticks === LIGHT_TICKS && v.number === null));
+  // Never fewer than the frame before, and the frame before the lights go out shows all five
+  for (let i = 1; i < lights.length; i++) assert.ok(lights[i].full >= lights[i - 1].full);
+  const outAt = views.findIndex((v) => v?.kind === 'go');
+  assert.equal(views[outAt - 1]?.kind, 'lights');
+  assert.equal(views[outAt - 1]?.full, LIGHT_TICKS);
+  // The kit's lights scene (three on): three full, the middle dark
+  assert.deepEqual(countdownView(cdIn({ lightsOn: 3 })), { kind: 'lights', ticks: LIGHT_TICKS, full: 3, number: null });
 });
 check(`"go" for ${GO_SHOW_MS} ms as the lights go out, then nothing`, () => {
   const { views } = standingTimeline(null);
@@ -529,8 +535,8 @@ check("a rolling start's 3-2-1: three ticks, no extra beeps (the cars' own cues 
   const seen: number[] = [];
   for (const n of [3, 3, 2, 2, 1, 1] as const) {
     const v = countdownView(cdIn({ phase: 'racing', rollingStage: 'countdown', rollingCountdown: n }));
-    assert.ok(v && v.kind === 'rolling' && v.ticks === 3 && v.left === n);
-    seen.push(v.left);
+    assert.ok(v && v.kind === 'rolling' && v.ticks === 3 && v.full === n);
+    seen.push(v.full);
     cues.push(countdownCue(prev, v));
     prev = v;
   }

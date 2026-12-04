@@ -11,7 +11,7 @@ import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
  * - race: lap 4 of 5, P3 of 8, 0.466 s behind the car ahead, 0.214 s up on the best lap, rear right tyre hot
  * - practice: the same car and lap alone, no race
  * - gt3: the race in a GT3 (no ERS, no aero flaps)
- * - lights: the race on the grid, the lights coming on
+ * - lights: the race on the grid, three of the five lights on (GT-Like's ring three ticks full, its middle dark)
  * - final: the race on its last lap, lap 5 of 5, the leader and the player on it
  * - start: practice before a scheduled online race, 1:35 to its lights: the clock to its grid
  * - grid: an online race's grid phase, 24 s to the lights on a manual start: the countdown and the launch tip
