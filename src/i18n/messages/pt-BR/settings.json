@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Precisa do radar de proximidade ligado também."
       },
+      "radarSize": {
+        "label": "Tamanho do radar",
+        "hint": "O tamanho do HUD também o escala; em uma tela pequena ele é limitado onde encostaria nos outros painéis.",
+        "options": {
+          "small": "Pequeno",
+          "medium": "Médio",
+          "large": "Grande"
+        }
+      },
       "cluster": {
         "label": "Instrumentos",
         "hint": "Marcha, giro, velocidade, combustível, pedais, assistências e bateria."

@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Serve anche il radar di prossimità acceso."
       },
+      "radarSize": {
+        "label": "Dimensione del radar",
+        "hint": "Anche la dimensione dell'HUD lo scala; su uno schermo piccolo viene limitato dove toccherebbe gli altri pannelli.",
+        "options": {
+          "small": "Piccolo",
+          "medium": "Medio",
+          "large": "Grande"
+        }
+      },
       "cluster": {
         "label": "Strumenti",
         "hint": "Marcia, giri motore, velocità, carburante, pedali, aiuti e batteria."

@@ -20,7 +20,10 @@ import {
   fillStandingsRows,
   fuelEstimate,
   gapTone,
+  GT_SIM_BLOCKS,
+  gtSimEdge,
   gtSimFit,
+  gtSimRadarLift,
   predictedLap,
   pressureBand,
   raceLapsToGo,
@@ -31,7 +34,7 @@ import {
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BannerKind } from '../../src/components/hud/gt-sim-data';
-import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, gtSimOwnsNotices, parseGtSimHud, switchGtSimList } from '../../src/lib/settings/gt-sim-hud';
+import { DEFAULT_GT_SIM_HUD, GT_SIM_PARTS, GT_SIM_RADAR_SCALE, GT_SIM_RADAR_SIZES, gtSimOwnsNotices, parseGtSimHud, switchGtSimList } from '../../src/lib/settings/gt-sim-hud';
 import { defaultPlayerSettings, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { BUILT_IN_HUD_LAYOUTS, ownsNotices } from '../../src/lib/settings/hud-layouts';
 
@@ -327,12 +330,57 @@ const race = (over: Partial<RaceStatus> = {}) =>
   check('fit: never under the 0.9 floor for the fit\'s sake', gtSimFit(1, 800, 500, true) === 0.9);
   check('fit: a force meter in the bottom-left stack takes room', gtSimFit(1.5, 1600, 900, true) <= gtSimFit(1.5, 1600, 900, false));
   check('fit: no frame size yet draws as asked', gtSimFit(1.2, 0, 0, false) === 1.2);
+
+  // Every radar size, on 16:9 screens and a few others, at every HUD size: the blocks laid out as the layout places
+  // them (GtSimHud.tsx) clear each other wherever the fit stays over its floor
+  const b = GT_SIM_BLOCKS;
+  type Box = { x0: number; y0: number; x1: number; y1: number };
+  const apart = (p: Box, q: Box, gap: number) => p.x1 + gap <= q.x0 + 1 || q.x1 + gap <= p.x0 + 1 || p.y1 + gap <= q.y0 + 1 || q.y1 + gap <= p.y0 + 1;
+  const screens: [number, number][] = [[1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160], [1920, 1200], [2560, 1080], [1024, 768]];
+  const clash: string[] = [];
+  let atFloor = 0;
+  for (const size of GT_SIM_RADAR_SIZES) {
+    const r = GT_SIM_RADAR_SCALE[size];
+    for (const [W, H] of screens) {
+      for (const asked of [0.75, 1, 1.25, 1.5]) {
+        const f = gtSimFit(asked, W, H, true, r);
+        if (f <= 0.9 && asked > 0.9) {
+          atFloor++;
+          continue;
+        }
+        const e = gtSimEdge(W);
+        const rw = b.radarW * r * f;
+        const rh = b.radarH * r * f;
+        const lift = gtSimRadarLift(W, f, f * r);
+        const cy = lift === null ? H / 2 : Math.min(H / 2, H - e - lift);
+        const radar: Box = { x0: W / 2 - rw / 2, x1: W / 2 + rw / 2, y0: cy - rh / 2, y1: cy + rh / 2 };
+        const top: Box = { x0: W / 2 - (460 * f) / 2, x1: W / 2 + (460 * f) / 2, y0: e, y1: e + b.topH * f };
+        const row: Box = { x0: W - e - b.rowW * f, x1: W - e, y0: H - e - b.rowH * f, y1: H - e };
+        const left: Box = { x0: e, x1: e + b.leftW * f, y0: e, y1: e + b.leftH * f };
+        const stack: Box = { x0: e, x1: e + b.leftW * f, y0: H - e - (b.stackH + b.ffbH) * f, y1: H - e };
+        const at = `${size} ${W}×${H} @${asked}→${f.toFixed(2)}`;
+        if (!apart(radar, top, b.radarGap)) clash.push(`${at}: radar/banner`);
+        if (!apart(radar, row, b.radarGap)) clash.push(`${at}: radar/bottom row`);
+        if (!apart(radar, left, b.gap)) clash.push(`${at}: radar/timing column`);
+        if (!apart(radar, stack, b.gap)) clash.push(`${at}: radar/bottom-left stack`);
+        if (!apart(left, row, b.gap)) clash.push(`${at}: timing column/bottom row`);
+      }
+    }
+  }
+  check('fit: at every radar size the radar clears the banner, the bottom row and the left column', clash.length === 0, clash.slice(0, 4).join('; '));
+  check('fit: …and none of these screens needs the 0.9 floor to get there', atFloor === 0, String(atFloor));
+  check('fit: a larger radar never draws the HUD larger', [[1366, 768], [1280, 720], [1920, 1080]].every(([W, H]) => gtSimFit(1.5, W, H, false, 1.25) <= gtSimFit(1.5, W, H, false, 1) && gtSimFit(1.5, W, H, false, 1) <= gtSimFit(1.5, W, H, false, 0.8)));
+  check('fit: 1080p draws HUD size 1.5 with the large radar as asked', gtSimFit(1.5, 1920, 1080, true, 1.25) === 1.5);
+  check('fit: the radar switched off takes no room', gtSimFit(1.5, 1280, 720, false, 0) >= gtSimFit(1.5, 1280, 720, false, 1.25));
+  check('fit: the radar stays mid-screen where the bottom row does not reach under it', gtSimRadarLift(2560, 1, 1) === null && gtSimRadarLift(1366, 1.2, 1.5) !== null);
 }
 
 // ---- The layout's own settings
 
 {
-  check('settings: every element on by default, the relative list', GT_SIM_PARTS.every((p) => DEFAULT_GT_SIM_HUD.show[p]) && DEFAULT_GT_SIM_HUD.list === 'relative');
+  check('settings: every element on by default, the relative list, the medium radar', GT_SIM_PARTS.every((p) => DEFAULT_GT_SIM_HUD.show[p]) && DEFAULT_GT_SIM_HUD.list === 'relative' && DEFAULT_GT_SIM_HUD.radarSize === 'medium');
+  check('settings: the radar sizes are small, medium and large, medium as drawn before', GT_SIM_RADAR_SIZES.join() === 'small,medium,large' && GT_SIM_RADAR_SCALE.medium === 1 && GT_SIM_RADAR_SCALE.small < 1 && GT_SIM_RADAR_SCALE.large > 1);
+  check('settings: a radar size is kept, an unknown one falls back to medium', parseGtSimHud({ radarSize: 'large' }).radarSize === 'large' && parseGtSimHud({ radarSize: 'huge' }).radarSize === 'medium');
   check('settings: a new player gets the defaults', JSON.stringify(defaultPlayerSettings().hud.gtSim) === JSON.stringify(DEFAULT_GT_SIM_HUD));
   check('settings: a save without them gets the defaults', JSON.stringify(parseGtSimHud(undefined)) === JSON.stringify(DEFAULT_GT_SIM_HUD));
   const parsed = parseGtSimHud({ show: { radar: false, tyres: 'no', bogus: false }, list: 'standings' });
@@ -340,9 +388,9 @@ const race = (over: Partial<RaceStatus> = {}) =>
   check('settings: an unknown list falls back to relative', parseGtSimHud({ list: 'leaderboard' }).list === 'relative');
   check('settings: the defaults are never shared with a parsed save', parseGtSimHud(null).show !== DEFAULT_GT_SIM_HUD.show);
   const saved = defaultPlayerSettings();
-  saved.hud = { ...saved.hud, preset: 'gt-sim', gtSim: { show: { ...DEFAULT_GT_SIM_HUD.show, banner: false, pit: false }, list: 'standings' } };
+  saved.hud = { ...saved.hud, preset: 'gt-sim', gtSim: { show: { ...DEFAULT_GT_SIM_HUD.show, banner: false, pit: false }, list: 'standings', radarSize: 'small' } };
   const back = parsePlayerSettings(JSON.parse(JSON.stringify(saved)));
-  check('settings: the layout and its switches survive a save', back.hud.preset === 'gt-sim' && !back.hud.gtSim.show.banner && !back.hud.gtSim.show.pit && back.hud.gtSim.show.timing && back.hud.gtSim.list === 'standings');
+  check('settings: the layout and its switches survive a save', back.hud.preset === 'gt-sim' && !back.hud.gtSim.show.banner && !back.hud.gtSim.show.pit && back.hud.gtSim.show.timing && back.hud.gtSim.list === 'standings' && back.hud.gtSim.radarSize === 'small');
   check('the layout is one of the game\'s own, id gt-sim', BUILT_IN_HUD_LAYOUTS.some((l) => l.id === 'gt-sim'));
 }
 

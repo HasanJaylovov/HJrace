@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Nécessite aussi le radar de proximité."
       },
+      "radarSize": {
+        "label": "Taille du radar",
+        "hint": "La taille du HUD l'agrandit aussi ; sur un petit écran, elle est limitée là où il toucherait les autres panneaux.",
+        "options": {
+          "small": "Petit",
+          "medium": "Moyen",
+          "large": "Grand"
+        }
+      },
       "cluster": {
         "label": "Instruments",
         "hint": "Rapport, régime, vitesse, carburant, pédales, aides et batterie."

@@ -615,22 +615,50 @@ export const GT_SIM_BLOCKS = {
 /** The smallest the fit draws the layout: its 10 px labels at the HUD's 9 px floor */
 const FIT_FLOOR = 0.9;
 
+/** The corner inset on a frame W px wide (the layouts' EDGE: 1.67 % of the frame's width, 14..32 px) */
+export const gtSimEdge = (W: number): number => Math.min(32, Math.max(14, W * 0.0167));
+
+/**
+ * How far over the frame's bottom inset the radar's centre sits to clear the bottom-right row (px), where that row
+ * reaches in under the middle of the screen at these scales (the row's `sRow`, the radar's `sRadar`: the HUD size
+ * times the radar size); null where it does not, and the radar stays mid-screen. The radar takes the higher of the
+ * two: mid-screen, or this far up.
+ */
+export function gtSimRadarLift(W: number, sRow: number, sRadar: number): number | null {
+  const b = GT_SIM_BLOCKS;
+  const rowUnder = W - gtSimEdge(W) - b.rowW * sRow < W / 2 + (b.radarW * sRadar) / 2 + b.radarGap;
+  return rowUnder ? Math.round((b.rowH + b.radarGap) * sRow + (b.radarH * sRadar) / 2) : null;
+}
+
 /**
  * The size the layout is drawn at on a W × H frame (px) for the size asked (`s`): `s`, or less where its blocks would
  * otherwise run into each other: the timing column and the bottom-right row (side by side, or one above the other),
- * the bottom-left stack under the timing column, the radar between the banner and the bottom row where they share
- * the middle, and the banner at its narrowest beside the timing column. Never under 0.9 for the fit's sake (the
- * labels' floor): a window that small overlaps rather than drawing type nobody can read.
+ * the bottom-left stack under the timing column, the banner at its narrowest beside the timing column, and the radar
+ * (`radar`: its size against the medium one, 0 while it is switched off) under the banner, clear of the timing column
+ * and beside, over or lifted over the bottom row. Never under 0.9 for the fit's sake (the labels' floor): a window
+ * that small overlaps rather than drawing type nobody can read.
  */
-export function gtSimFit(s: number, W: number, H: number, ffb: boolean): number {
+export function gtSimFit(s: number, W: number, H: number, ffb: boolean, radar = 1): number {
   const b = GT_SIM_BLOCKS;
   if (!(W > 0) || !(H > 0)) return s;
-  // The corner inset (the layouts' EDGE: 1.67 % of the frame's width, 14..32 px)
-  const e = Math.min(32, Math.max(14, W * 0.0167));
+  const e = gtSimEdge(W);
   const leftVsRow = Math.max((W - 2 * e - b.gap) / (b.leftW + b.rowW), (H - 2 * e - b.gap) / (b.leftH + b.rowH));
   const leftVsStack = (H - 2 * e - b.gap) / (b.leftH + b.stackH + (ffb ? b.ffbH : 0));
-  const middle = Math.max((W / 2 - e) / (b.rowW + b.radarW / 2), (H - 2 * e - 2 * b.radarGap) / (b.topH + b.radarH + b.rowH));
   const banner = (W / 2 - e - b.gap) / (b.leftW + b.bannerMinW / 2);
+  let middle = Infinity;
+  if (radar > 0) {
+    const rw = b.radarW * radar;
+    const rh = b.radarH * radar;
+    // Mid-screen it stays under the session bar and the banner…
+    const underTop = (H / 2 - e - b.radarGap) / (b.topH + rh / 2);
+    // …beside the bottom-right row, over it where it is, or lifted over it (`gtSimRadarLift`) on a short screen…
+    const besideRow = (W / 2 - e - b.radarGap) / (b.rowW + rw / 2);
+    const overRow = (H / 2 - e) / (rh / 2 + b.rowH + b.radarGap);
+    const liftedOverRow = (H - 2 * e - b.radarGap) / (b.topH + rh + b.rowH + b.radarGap);
+    // …and beside the timing column
+    const besideLeft = (W / 2 - e - b.gap) / (b.leftW + rw / 2);
+    middle = Math.min(underTop, Math.max(besideRow, overRow, liftedOverRow), besideLeft);
+  }
   const fit = Math.min(leftVsRow, leftVsStack, middle, banner);
   return Math.min(s, Math.max(FIT_FLOOR, fit));
 }

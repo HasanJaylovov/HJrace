@@ -497,5 +497,7 @@
   "rows.driverBody.hint": "Under the Driver body switch: it only covers the onboard views (cockpit, dash, shoulder, roof camera); outside views (chase, replays, Trackside TV) always show the driver. Trackside TV is the name of the game's TV camera view.",
   "display.gtSim.title": "Title of the settings card with the ACC-Like HUD layout's own switches, shown only while that layout is chosen.",
   "rows.gtSim.banner.hint": "The race-message banner of the ACC-Like layout: when switched off, the same messages show as the shared notices the other HUD layouts use (top of the screen), and the pit stop's panel moves there with them.",
-  "rows.gtSim.list.keyHint": "Added after the list setting's hint in the ACC-Like layout's card. {key} is the name of the keyboard key that switches the list while driving (rebindable in Controls), for example ' or L."
+  "rows.gtSim.list.keyHint": "Added after the list setting's hint in the ACC-Like layout's card. {key} is the name of the keyboard key that switches the list while driving (rebindable in Controls), for example ' or L.",
+  "rows.gtSim.radarSize.label": "A choice in the ACC-Like HUD layout's card: how big its proximity radar (the car seen from above in the middle of the screen) is drawn. Options Small / Medium / Large.",
+  "rows.gtSim.radarSize.hint": "Under the radar size choice: the HUD size setting scales the radar as well, and on a small screen the layout holds the size down where the radar would run into the other panels."
 }

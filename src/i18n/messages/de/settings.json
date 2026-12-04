@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Braucht auch das Näherungsradar."
       },
+      "radarSize": {
+        "label": "Radargröße",
+        "hint": "Die HUD-Größe skaliert es mit; auf kleinen Bildschirmen wird es begrenzt, wo es die anderen Anzeigen berühren würde.",
+        "options": {
+          "small": "Klein",
+          "medium": "Mittel",
+          "large": "Groß"
+        }
+      },
       "cluster": {
         "label": "Instrumente",
         "hint": "Gang, Drehzahl, Tempo, Tank, Pedale, Fahrhilfen und Batterie."

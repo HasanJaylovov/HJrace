@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Yakınlık radarının da açık olması gerekir."
       },
+      "radarSize": {
+        "label": "Radar boyutu",
+        "hint": "HUD boyutu da onu ölçekler; küçük ekranda diğer panellere değeceği yerde sınırlanır.",
+        "options": {
+          "small": "Küçük",
+          "medium": "Orta",
+          "large": "Büyük"
+        }
+      },
       "cluster": {
         "label": "Gösterge paneli",
         "hint": "Vites, devir, hız, yakıt, pedallar, sürüş yardımları ve batarya."

@@ -5,14 +5,23 @@ import { useTranslations } from "use-intl/react";
 import { t } from "@/i18n/runtime";
 import type { MessageKey } from "@/i18n/types";
 import { keyLabel } from "@/lib/input/bindings";
-import { GT_SIM_LISTS, GT_SIM_PARTS, type GtSimHudSettings, type GtSimList, type GtSimPart } from "@/lib/settings/gt-sim-hud";
+import {
+  GT_SIM_LISTS,
+  GT_SIM_PARTS,
+  GT_SIM_RADAR_SIZES,
+  type GtSimHudSettings,
+  type GtSimList,
+  type GtSimPart,
+  type GtSimRadarSize,
+} from "@/lib/settings/gt-sim-hud";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
 import { choice, lens, SettingsCard, toggle, type RowDef } from "./fields";
 import { useSettingsEnv } from "./env";
 
 /**
  * The ACC-Like layout's own card in Settings > Display > HUD, shown while that layout is chosen: a switch for each of
- * its elements and what its left-hand list shows (gt-sim-hud.ts), the same choice its key switches while driving
+ * its elements, what its left-hand list shows (gt-sim-hud.ts: the same choice its key switches while driving) and the
+ * radar's size
  */
 
 const gtSim = <T,>(get: (g: GtSimHudSettings) => T, put: (g: GtSimHudSettings, value: T) => GtSimHudSettings) =>
@@ -70,8 +79,33 @@ const listRow = choice("segmented", {
   ),
 });
 
-/** The card's rows: the elements in screen order, the list's choice under its switch */
-export const GT_SIM_ROWS: readonly RowDef[] = GT_SIM_PARTS.flatMap((p) => (p === "relative" ? [partRow(p), listRow] : [partRow(p)]));
+const RADAR_SIZE_TEXT: Record<GtSimRadarSize, MessageKey> = {
+  small: "settings.rows.gtSim.radarSize.options.small",
+  medium: "settings.rows.gtSim.radarSize.options.medium",
+  large: "settings.rows.gtSim.radarSize.options.large",
+};
+
+const radarSizeRow = choice("segmented", {
+  id: "gtSim.radarSize",
+  get label() { return t("settings.rows.gtSim.radarSize.label"); },
+  hint: () => t("settings.rows.gtSim.radarSize.hint"),
+  // Only where the radar is drawn
+  hidden: (env) => !env.settings.hud.gtSim.show.radar,
+  options: () => GT_SIM_RADAR_SIZES.map((id) => ({ id, label: t(RADAR_SIZE_TEXT[id]) })),
+  ...gtSim<string>(
+    (g) => g.radarSize,
+    (g, size) => ({ ...g, radarSize: GT_SIM_RADAR_SIZES.includes(size as GtSimRadarSize) ? (size as GtSimRadarSize) : g.radarSize }),
+  ),
+});
+
+/** Rows drawn under an element's switch: the list's choice, the radar's size */
+const UNDER: Partial<Record<GtSimPart, RowDef>> = { relative: listRow, radar: radarSizeRow };
+
+/** The card's rows: the elements in screen order, each one's own choice under its switch */
+export const GT_SIM_ROWS: readonly RowDef[] = GT_SIM_PARTS.flatMap((p) => {
+  const under = UNDER[p];
+  return under ? [partRow(p), under] : [partRow(p)];
+});
 
 /** The card, while the ACC-Like layout is the one chosen */
 export function GtSimCard() {

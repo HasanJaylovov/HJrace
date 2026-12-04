@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useSyncExternalStore } from "react";
-import { DEFAULT_GT_SIM_HUD, gtSimOwnsNotices } from "@/lib/settings/gt-sim-hud";
+import { DEFAULT_GT_SIM_HUD, GT_SIM_RADAR_SCALE, gtSimOwnsNotices } from "@/lib/settings/gt-sim-hud";
 import { onUiViewportChange, uiViewportWidth } from "@/lib/display/ui-frame";
 import { DamageWidget } from "../DamageWidget";
-import { GT_SIM_BLOCKS, gtSimFit } from "../gt-sim-data";
+import { GT_SIM_BLOCKS, gtSimEdge, gtSimFit, gtSimRadarLift } from "../gt-sim-data";
 import { PitStopOverlay } from "../PitStopOverlay";
 import { carClassCode } from "./game-style-parts";
 import { anchor, hudPartDrawn, type HudDesignProps, type HudStyleOptions } from "./hud-style-parts";
@@ -13,7 +13,7 @@ import { HARD, useGtSimWords } from "./GtSimParts";
 import { SessionBar, TimingPlate } from "./GtSimTiming";
 import { RelativeList } from "./GtSimRelative";
 import { BANNER_W, RaceBanner } from "./GtSimBanner";
-import { GtSimRadar } from "./GtSimRadar";
+import { GtSimRadar, RADAR_SIZE } from "./GtSimRadar";
 import { Cluster } from "./GtSimCluster";
 import { TyreWidget } from "./GtSimTyres";
 
@@ -79,15 +79,18 @@ export const GtSimHud: React.FC<HudDesignProps> = ({
   const W = useSyncExternalStore(onUiViewportChange, frameW, noFrameW);
   const H = useSyncExternalStore(onUiViewportChange, frameH, noFrameH);
   const cfg = hudSettings?.gtSim ?? DEFAULT_GT_SIM_HUD;
-  // The HUD size, less where the blocks would run into each other on this screen (gt-sim-data.ts `gtSimFit`)
-  const s = gtSimFit(asked, W, H, !touch && Boolean(ffb));
+  const show = cfg.show;
+  // The radar's own size (small, medium, large) on top of the HUD size
+  const radarScale = GT_SIM_RADAR_SCALE[cfg.radarSize];
+  // The HUD size, less where the blocks would run into each other on this screen (gt-sim-data.ts `gtSimFit`). The
+  // radar counts while switched on, drawn or not (it shows only with a car close), so the size never jumps for it
+  const s = gtSimFit(asked, W, H, !touch && Boolean(ffb), show.radar ? radarScale : 0);
   const atTopLeft = anchor(s, "top left");
   const atTopCenter = anchor(s, "top center");
   const atTopRight = anchor(s, "top right");
   const atCentre = anchor(s, "center");
   const atBottomLeft = anchor(s, "bottom left");
   const atBottomRight = anchor(s, "bottom right");
-  const show = cfg.show;
   const race = t.race;
   const lights = race?.phase === "lights";
   const carClass = carClassCode(t);
@@ -107,12 +110,12 @@ export const GtSimHud: React.FC<HudDesignProps> = ({
   // On a narrow screen at a large HUD size the banner narrows to the room beside the timing column (its words
   // truncate) rather than running under it
   const b = GT_SIM_BLOCKS;
-  const sideW = Math.min(32, Math.max(14, W * 0.0167)) + b.leftW * scaleOf(atTopLeft) + b.gap;
+  const sideW = gtSimEdge(W) + b.leftW * scaleOf(atTopLeft) + b.gap;
   const bannerMaxW = Math.max(b.bannerMinW, Math.min(BANNER_W, Math.floor((W - 2 * sideW) / scaleOf(atTopCenter))));
-  // The radar sits mid-screen, lifted where the bottom row would reach it (a short screen, a large HUD size)
-  const radarTop = bottomRight
-    ? `min(50%, calc(100% - ${EDGE} - ${Math.round((b.rowH + b.radarGap) * scaleOf(atBottomRight) + (b.radarH * scaleOf(atCentre)) / 2)}px))`
-    : "50%";
+  // The radar sits mid-screen, lifted where the bottom row reaches in under it and would meet it (a short screen, a
+  // large HUD or radar size)
+  const radarLift = bottomRight ? gtSimRadarLift(W, scaleOf(atBottomRight), scaleOf(atCentre) * radarScale) : null;
+  const radarTop = radarLift !== null ? `min(50%, calc(100% - ${EDGE} - ${radarLift}px))` : "50%";
 
   return (
     <div className="pointer-events-none absolute inset-0 select-none">
@@ -146,7 +149,7 @@ export const GtSimHud: React.FC<HudDesignProps> = ({
       {/* The middle: the proximity radar, drawn only while a car is close */}
       {centre ? (
         <div className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2" style={{ top: radarTop, ...atCentre }}>
-          <GtSimRadar blips={t.radar} />
+          <GtSimRadar blips={t.radar} size={Math.round(RADAR_SIZE * radarScale)} />
         </div>
       ) : null}
 

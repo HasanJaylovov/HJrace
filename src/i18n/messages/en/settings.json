@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Needs Proximity radar on as well."
       },
+      "radarSize": {
+        "label": "Radar size",
+        "hint": "The HUD size scales it too; on a small screen it is held where it would meet the other panels.",
+        "options": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
       "cluster": {
         "label": "Instrument cluster",
         "hint": "Gear, revs, speed, fuel, pedals, driver aids and the battery."

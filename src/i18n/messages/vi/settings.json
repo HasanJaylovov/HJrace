@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Cần bật cả Radar khoảng cách."
       },
+      "radarSize": {
+        "label": "Kích thước radar",
+        "hint": "Kích thước HUD cũng thu phóng nó; trên màn hình nhỏ, nó bị giới hạn để không chạm các bảng khác.",
+        "options": {
+          "small": "Nhỏ",
+          "medium": "Vừa",
+          "large": "Lớn"
+        }
+      },
       "cluster": {
         "label": "Cụm đồng hồ",
         "hint": "Số, vòng tua, tốc độ, xăng, bàn đạp, hỗ trợ lái và pin."

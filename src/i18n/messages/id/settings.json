@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "Radar jarak juga harus menyala."
       },
+      "radarSize": {
+        "label": "Ukuran radar",
+        "hint": "Ukuran HUD juga ikut menskalakannya; di layar kecil ukurannya dibatasi agar tidak menabrak panel lain.",
+        "options": {
+          "small": "Kecil",
+          "medium": "Sedang",
+          "large": "Besar"
+        }
+      },
       "cluster": {
         "label": "Instrumen",
         "hint": "Gigi, putaran mesin, kecepatan, BBM, pedal, bantuan mengemudi, dan baterai."

@@ -772,6 +772,15 @@
         "label": "Radar",
         "hint": "También necesita el radar de proximidad activado."
       },
+      "radarSize": {
+        "label": "Tamaño del radar",
+        "hint": "El tamaño del HUD también lo escala; en una pantalla pequeña se limita donde tocaría los otros paneles.",
+        "options": {
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "large": "Grande"
+        }
+      },
       "cluster": {
         "label": "Instrumentos",
         "hint": "Marcha, revoluciones, velocidad, combustible, pedales, ayudas y batería."
