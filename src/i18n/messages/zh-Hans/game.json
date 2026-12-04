@@ -54,9 +54,9 @@
   },
   "raceRules": {
     "auto": "自动",
-    "openWheel": "方程序规则",
+    "openWheel": "方程式规则",
     "endurance": "耐力赛规则",
-    "autoHint": "单座方程序赛车采方程序规则，其余车辆采耐力赛规则",
+    "autoHint": "单座方程式赛车采方程式规则，其余车辆采耐力赛规则",
     "openWheelHint": "依违规次数计算赛道边界：4 次加罚 +5 s、8 次 +10 s、12 次取消资格",
     "enduranceHint": "依加权计分计算赛道边界：5 分加罚 +5 s、10 分 +10 s、15 分取消资格",
     "trackLimitsOn": "开启",
@@ -273,7 +273,7 @@
     "other": "其他"
   },
   "carClass": {
-    "f1": "方程序开轮赛车",
+    "f1": "方程式开轮赛车",
     "f1Detail": "单座赛车 · DRS／主动空力",
     "gt3Detail": "封闭轮赛车 · ABS／TC",
     "proto": "原型赛车",
@@ -410,7 +410,7 @@
   "padLayouts": {
     "gt": "GT 风格",
     "gtClassic": "GT 经典",
-    "f1": "方程序风格",
+    "f1": "方程式风格",
     "forza": "Forza 风格",
     "bumper": "肩键换档"
   },
@@ -970,7 +970,7 @@
     "blocked": "此浏览器封锁了储存权限"
   },
   "simulator": {
-    "formulaTeamCars": "方程序车队赛车",
+    "formulaTeamCars": "方程式车队赛车",
     "lapNoLongerSaved": "此单圈已不再储存于本机",
     "nameNotChanged": "无法变更名称",
     "madeUpNameTaken": "{taken} 已属于另一位车手，因此你的圈速现在会以 {name} 上传。你可以随时在设置中更改。",
