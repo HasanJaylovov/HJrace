@@ -323,7 +323,7 @@ def read_car_data(car_dir):
     `readCarDataWithReason`), as Assetto Corsa reads it: its data.acd when that reads (the game loads it even with a
     data folder beside it), else its data folder when that holds car.ini, else the data.acd's files, else whatever the
     data folder holds ({} when neither is there). A data folder of extension files beside a data.acd
-    (a Formula Hybrid mod's proview_nodes.ini and script.lua) is not the car's data: read for it, the car lost its
+    (a mod's proview_nodes.ini and script.lua) is not the car's data: read for it, the car lost its
     driver, mirrors and lights"""
     data_dir = os.path.join(car_dir, 'data')
     loose = {}

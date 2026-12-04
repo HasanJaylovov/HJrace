@@ -347,7 +347,7 @@ print(json.dumps(out))
       JSON.stringify(got?.png),
     );
     check(
-      "the body reads the data.acd, as Assetto Corsa and the physics do, beside a data folder of extension files (a Formula Hybrid mod's script.lua) or holding car.ini; the data folder only when the data.acd doesn't read (keyed for another folder's name)",
+      "the body reads the data.acd, as Assetto Corsa and the physics do, beside a data folder of extension files (a mod's script.lua) or holding car.ini; the data folder only when the data.acd doesn't read (keyed for another folder's name)",
       JSON.stringify(got?.data) === '[["car.ini","driver3d.ini"],"[MODEL]\\nNAME=driver\\n",["car.ini","driver3d.ini"],["car.ini"]]',
       JSON.stringify(got?.data),
     );
