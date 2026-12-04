@@ -95,6 +95,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   "librecorsa.supportPrompt": "device",
   // The support card's session count and last ask (support-card.ts): asked on this device
   "lc.supportCard": "device",
+  // The once-only support line under a set-up wheel (support/WheelSupportLine.tsx): shown on this device
+  "lc.wheelSupportLine": "device",
   "librecorsa.whatsNewSeen": "device",
   "librecorsa.signInHintShown": "device",
   // Mod packages are on this device only (the launcher's folder, its browser's storage), and so is which are off
