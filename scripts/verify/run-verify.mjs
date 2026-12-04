@@ -6,7 +6,7 @@
 // A full run starts several suites at once: as many as it takes for the longest one to set the run's length, and no
 // more than the machine has cores (VERIFY_JOBS sets the number; VERIFY_JOBS=1 runs them one after another). They
 // start longest first, by the times in verify-timings.json, so the slowest suite never starts last; a suite with no
-// recorded time starts first. The two that check real timers (ALONE) run one at a time after the rest, on an idle
+// recorded time starts first. The few that check real timers (ALONE) run one at a time after the rest, on an idle
 // machine. Each suite's output is held back and printed whole when it ends. A failing suite doesn't
 // stop the others: the run ends with a list of every suite that failed and the command that reruns each one.
 // In GitHub Actions a passing suite's output folds into a group and a failure is also an error annotation.
@@ -19,11 +19,13 @@ import { fileURLToPath } from "node:url";
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const SLOW = new Set(["verify-driver-laps.ts"]);
 // Suites whose checks have tight windows on real timers: gpu-health gives up on a fence at a 60 ms timeout and wants
-// the wait under a second, and input measures the WebHID kerb buzz's frequency from 16 ms timers. A busy machine can
-// fail either, so they run one at a time after the rest (about 2 s together). The other timed checks keep a wide
+// the wait under a second, input measures the WebHID kerb buzz's frequency from 16 ms timers, worker-pacer wants a
+// woken worker to handle a message within a millisecond and sim-worker-thread a stalled page's wakes 4 ms apart. A busy
+// machine can fail any of them (worker-pacer's wake took 2.9 ms with other suites running on a 4-core Linux runner),
+// so they run one at a time after the rest. The other timed checks keep a wide
 // margin under load and stay in the pool: f12026-car's query cost (1.2 µs against 5 µs) and tv-occlusion's index
 // against the Raycaster (about 390× faster against the 20× it needs), both measured with the machine fully loaded.
-const ALONE = new Set(["verify-gpu-health.ts", "verify-input.ts"]);
+const ALONE = new Set(["verify-gpu-health.ts", "verify-input.ts", "verify-worker-pacer.ts", "verify-sim-worker-thread.ts"]);
 const TIMINGS = join(scriptsDir, "verify-timings.json");
 
 const args = process.argv.slice(2);
