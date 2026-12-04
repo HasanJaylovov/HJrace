@@ -2,12 +2,15 @@
  * The GT-Like layout's logic (src/components/hud/gt-like/, src/lib/show/start-camera.ts), without a browser: the
  * running order's gap bars and lap trend, the blind-spot arcs' three steps, the overtake card's passes (none for a pit
  * stop, a retirement or a lapped backmarker), the analog rev counter's scale and the Auto rule, the start camera
- * always handing back before the lights (standing and rolling starts), the countdown's ticks and beeps, the online
- * connection meter, the pit-lane panel's readings and the layout's saved settings.
+ * always handing back before the lights (standing and rolling starts) and its orbit's path (render/start-orbit.ts),
+ * the countdown's ticks and beeps, the online connection meter, the pit-lane panel's readings, where the blind-spot
+ * arcs fit between the panels, and the layout's saved settings.
  *
  *   npx tsx scripts/verify/verify-gt-like-hud.ts
  */
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { startOrbitPose } from '../../src/lib/render/start-orbit';
 import type { RaceStandingEntry, RadarBlip, RollingFormationStage } from '../../src/types/f1';
 import { GAP_STEADY_S, GAP_TREND_SLOTS, GapTrendTracker, gapBarFraction } from '../../src/components/hud/gt-like/gap-trend';
 import { ALONGSIDE_MAX_X, ARC_MARGIN, ARC_MIN_SHARE, arcBand, blindSpotSteps, overlapShare, overlapStep } from '../../src/components/hud/gt-like/blind-spot';
@@ -426,6 +429,26 @@ check('a rolling start joined at get-ready: no camera', () => {
   const plan = new StartCameraPlan();
   assert.equal(plan.update(camFrame({ phase: 'racing', rollingStage: 'ready' })).active, false);
   assert.equal(plan.update(camFrame({ phase: 'racing', rollingStage: 'formation' })).active, false, 'started on a later formation frame');
+});
+check('the orbit goes from the nose over the right side to behind, above the neighbours at the side, always at the car', () => {
+  const pos = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  startOrbitPose(0, false, pos, look);
+  assert.ok(pos.z > 3 && pos.y < 1.2, `opens ahead and low: ${pos.toArray()}`);
+  startOrbitPose(0.5, false, pos, look);
+  assert.ok(pos.x < -4 && pos.y > 2, `passes the right side over the roofs: ${pos.toArray()}`);
+  startOrbitPose(1, false, pos, look);
+  assert.ok(pos.z < -4 && pos.y < 1.2, `ends behind and low: ${pos.toArray()}`);
+  for (let p = 0; p <= 1.0001; p += 0.05) {
+    startOrbitPose(p, false, pos, look);
+    const r = Math.hypot(pos.x, pos.z);
+    assert.ok(r > 4 && r < 6, `stays close: r ${r.toFixed(2)} at ${p.toFixed(2)}`);
+    assert.ok(look.length() < 1, 'looks at the car');
+  }
+  const still = new THREE.Vector3();
+  startOrbitPose(0, true, pos, look);
+  startOrbitPose(0.9, true, still, look);
+  assert.ok(pos.distanceTo(still) < 1e-9, 'reduced motion holds one view');
 });
 
 // ---- Countdown

@@ -133,6 +133,8 @@ import { damageStatusOf, PlayerDamageFeed, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WID
 import { CoolDown } from "@/lib/sim/cool-down";
 import { PodiumDirector, type PodiumView } from "@/lib/render/podium-shot";
 import { PreRaceShowDirector, type ShowGridRow } from "@/lib/render/pre-race-show";
+import { placeStartOrbit } from "@/lib/render/start-orbit";
+import { StartCameraPlan, type StartCameraShot } from "@/lib/show/start-camera";
 import { NameplateBadgeCache, OverheadNameplateProjector, type OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
 import { uiFrame } from "@/lib/display/ui-frame";
 import type { BadgeContext } from "@/lib/net/awards";
@@ -4097,7 +4099,8 @@ export class DriveSession {
       !this.snapshot.paused &&
       !this.snapshot.seatPanel &&
       !podium.playing &&
-      !preRaceShow.playing;
+      !preRaceShow.playing &&
+      !startCamera.active;
 
     const onFreeCamPointerDown = (e: PointerEvent) => {
       if (!isFreeCamInteractive()) return;
@@ -5207,6 +5210,11 @@ export class DriveSession {
       (showTimeS) => music.jumpShow((preRaceShow.getSnapshot().timeline?.musicFromS ?? 0) + showTimeS)
     );
     this.preRaceShow = preRaceShow;
+    // The GT-Like start camera: round the player's car while the grid waits, handed back before the lights (the
+    // controls stay live); the drive's cameras start over after it, as after the show
+    const startCamera = new StartCameraPlan();
+    let startShot: StartCameraShot = { active: false, progress: 0, elapsedS: 0, kind: null };
+    let startShotWas = false;
     const showWheelAt = new THREE.Vector3();
     /**
      * The drawn car's front wheel for the show's tyre shot: the model's own wheel node, looked up once per car, or
@@ -8011,6 +8019,29 @@ export class DriveSession {
           musicExpected: music.canPlay("show"),
         });
       }
+      // The GT-Like start camera (show/start-camera.ts): offline only (an online grid's clock can jump with the
+      // connection), never in a headset, and never at a start the career's show plays at or is due to
+      {
+        const raceStatus = physics.telemetry.race;
+        const notice = physics.telemetry.startNotice;
+        const showDue = settingsNow.hud.preRaceShow && preRaceShow.wantsGrid && !renderer.xr.isPresenting && mpRace === null;
+        startShot = startCamera.update({
+          enabled:
+            settingsNow.hud.preset === "touring" &&
+            settingsNow.hud.gtLike.startCamera &&
+            !inMenu &&
+            !replaying &&
+            !renderer.xr.isPresenting &&
+            mpRace === null &&
+            aiField !== null,
+          showPlaying: preRaceShow.playing || showDue,
+          phase: raceStatus?.phase,
+          lightsOn: raceStatus?.lightsOn ?? 0,
+          toLightsS: notice?.grid ? notice.leftS : null,
+          rollingStage: raceStatus?.rollingFormation?.stage ?? null,
+          dtS: pauseHold ? 0 : dtSeconds,
+        });
+      }
 
       // Proximity radar: every car within 30 m in the player's frame (model +X is the car's left)
       {
@@ -8245,7 +8276,7 @@ export class DriveSession {
       const inVr = renderer.xr.isPresenting;
       // In a headset always the driver's seat: a camera that moves the head for the player makes them sick
       const mode: CameraMode =
-        inVr ? "cockpit" : inMenu || podium.playing || preRaceShow.playing ? "chase" : (clipRun?.cameraMode ?? cameraOverride ?? settings.camera ?? DEFAULT_DRIVING_CAMERA);
+        inVr ? "cockpit" : inMenu || podium.playing || preRaceShow.playing || startShot.active ? "chase" : (clipRun?.cameraMode ?? cameraOverride ?? settings.camera ?? DEFAULT_DRIVING_CAMERA);
       const view = CAMERA_MODES[mode];
       const lc26Cams = carRig.getCameraAnchors();
       const carFovDeg = lc26Cams ? lc26Cams.cockpit.fovDeg : FALLBACK_COCKPIT_FOV_DEG;
@@ -8604,7 +8635,11 @@ export class DriveSession {
               still: reducedMotion?.matches ?? false,
             }
           );
-        const showCamera = placeShowCamera() || podium.placeCamera(camera, podiumView) || placeShowroom();
+        const startFilmed = !preRaceShow.playing && placeStartOrbit(camera, startShot, carRig.root, reducedMotion?.matches ?? false);
+        // Handed back: the drive's camera starts over where the player sits, as after the show
+        if (startShotWas && !startFilmed) cameraRig.reset();
+        startShotWas = startFilmed;
+        const showCamera = placeShowCamera() || startFilmed || podium.placeCamera(camera, podiumView) || placeShowroom();
         // The camera effects at speed: the views on the car (and the chase cameras if asked), never in a headset, on three
         // screens or in the shows; all zero leaves every view and the post chain as they were
         const feelSettings = settingsNow.cameraFeel;
@@ -9245,7 +9280,8 @@ export class DriveSession {
           view.outsideMirrorsInShot &&
           (chaseOutsideMirrors(settingsNow.graphics.quality) || !isChaseCameraMode(mode)) &&
           !inMenu &&
-          !preRaceShow.playing;
+          !preRaceShow.playing &&
+          !startShot.active;
         const carMirrorsInShot = wingMirrors?.outside
           ? outsideMirrorsLive && (inVr || screensNow !== null || wingMirrors.inView(camera, container.clientHeight))
           : view.mirrorsInShot;
