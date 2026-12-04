@@ -74,11 +74,12 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** Hundredths of a percent and of the scale: fine enough for a pixel on a 4K screen, no float noise in the save */
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-export const isDefaultHudPart = (p: HudPart, id?: HudPartId): boolean =>
+/** Whether a part is where its layout puts it; `id` says whether it starts hidden, so it is always given */
+export const isDefaultHudPart = (p: HudPart, id: HudPartId): boolean =>
   p.x === 0 && p.y === 0 && p.scale === 1 && hudPartHidden(p, id) === hiddenByDefault(id);
 
 /** A part clamped to its limits, or null where it is where its layout puts it (and shown or hidden as it comes) */
-export function cleanHudPart(p: Partial<HudPart> | null | undefined, id?: HudPartId): HudPart | null {
+export function cleanHudPart(p: Partial<HudPart> | null | undefined, id: HudPartId): HudPart | null {
   if (!p || typeof p !== "object") return null;
   const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? round2(clamp(v, lo, hi)) : d);
   const hidden = typeof p.hidden === "boolean" && p.hidden !== hiddenByDefault(id) ? p.hidden : undefined;
