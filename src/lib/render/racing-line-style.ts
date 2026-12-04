@@ -151,10 +151,13 @@ export const WARNING_THRESHOLDS: Record<RacingLineWarning, WarningThresholds> = 
   late: { leadS: 0.4, amberAt: 0.3, redAt: 0.78 },
 };
 
-/** The one colour of a single-colour line (a cold white), and how bright it is on throttle, lifting and braking */
+/**
+ * The one colour of a single-colour line (a cold white), and how bright it is on throttle, lifting and braking. On the
+ * throttle it is still lighter than the asphalt (at a third it read as a dark stripe on grey tarmac)
+ */
 export const SINGLE_RGB = [0.62, 0.88, 1.0] as const;
-const SINGLE_DIM = 0.32;
-const SINGLE_LIFT = 0.66;
+const SINGLE_DIM = 0.55;
+const SINGLE_LIFT = 0.78;
 
 export interface Rgba {
   r: number;
