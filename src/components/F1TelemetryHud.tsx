@@ -698,9 +698,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                 : 52
             : lightsPhase && style?.topClearanceInLights !== undefined
               ? style.topClearanceInLights
-              : !hud?.deltaBar && style?.topClearanceWithoutDelta !== undefined
-                ? style.topClearanceWithoutDelta
-                : (style?.topClearance ?? 0);
+              : style?.topClearanceFor
+                ? style.topClearanceFor(hud)
+                : !hud?.deltaBar && style?.topClearanceWithoutDelta !== undefined
+                  ? style.topClearanceWithoutDelta
+                  : (style?.topClearance ?? 0);
   // Touch screens have no Esc key: a Menu button opens the pause menu
   const menuButton = (
     <span className="pointer-events-auto hidden pointer-coarse:block">

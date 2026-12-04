@@ -4,7 +4,7 @@ import React, { useSyncExternalStore } from "react";
 import { DEFAULT_GT_SIM_HUD, GT_SIM_RADAR_SCALE, gtSimOwnsNotices } from "@/lib/settings/gt-sim-hud";
 import { onUiViewportChange, uiViewportWidth } from "@/lib/display/ui-frame";
 import { DamageWidget } from "../DamageWidget";
-import { GT_SIM_BLOCKS, gtSimEdge, gtSimFit, gtSimRadarLift } from "../gt-sim-data";
+import { GT_SIM_BLOCKS, gtSimEdge, gtSimFit, gtSimRadarLift, gtSimTopClearance } from "../gt-sim-data";
 import { PitStopOverlay } from "../PitStopOverlay";
 import { carClassCode } from "./game-style-parts";
 import { anchor, hudPartDrawn, type HudDesignProps, type HudStyleOptions } from "./hud-style-parts";
@@ -30,8 +30,10 @@ export const GT_SIM_STYLE: HudStyleOptions = {
   bottomClearance: 24,
   ownsBottomLeft: true,
   mfdFolded: true,
-  // The session bar, the banner and the gap between them
-  topClearance: 78,
+  // The session bar and the banner as switched (gt-sim-data.ts `gtSimTopClearance`), both on by default; switched
+  // off, the shared notices move up to what is left there
+  topClearance: gtSimTopClearance(DEFAULT_GT_SIM_HUD.show),
+  topClearanceFor: (hud) => gtSimTopClearance((hud?.gtSim ?? DEFAULT_GT_SIM_HUD).show),
   // Under the start lights the top centre is theirs: the bar and the banner wait
   topClearanceInLights: 0,
   ownDeltaBar: true,

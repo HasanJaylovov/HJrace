@@ -601,8 +601,11 @@ export const GT_SIM_BLOCKS = {
   /** The bottom-left stack under the timing column: the folded MFD over the damage, and a wheel's force meter */
   stackH: 120,
   ffbH: 94,
-  /** The session bar over the banner, and the banner at its narrowest */
+  /** The session bar over the banner (the two, the gap between them), and the banner at its narrowest */
   topH: 72,
+  sessionH: 30,
+  bannerH: 34,
+  topGap: 8,
   bannerMinW: 240,
   /** The radar */
   radarW: 170,
@@ -611,6 +614,18 @@ export const GT_SIM_BLOCKS = {
   radarGap: 14,
   gap: 12,
 } as const;
+
+/**
+ * The race HUD's shared notices under the layout's top-centre group (px at 100 %, `topClearance`): below the session
+ * bar and the banner as the player has them switched, none where both are off. The notices' column starts 16 px from
+ * the top and the group at the corner inset, up to 32 px, so the clearance takes that 16 px in as well and keeps the
+ * same gap as between the bar and the banner.
+ */
+export function gtSimTopClearance(show: { session: boolean; banner: boolean }): number {
+  const b = GT_SIM_BLOCKS;
+  const group = (show.session ? b.sessionH : 0) + (show.session && show.banner ? b.topGap : 0) + (show.banner ? b.bannerH : 0);
+  return group ? group + 16 + b.topGap : 0;
+}
 
 /** The smallest the fit draws the layout: its 10 px labels at the HUD's 9 px floor */
 const FIT_FLOOR = 0.9;

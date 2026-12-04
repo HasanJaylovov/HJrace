@@ -24,6 +24,7 @@ import {
   gtSimEdge,
   gtSimFit,
   gtSimRadarLift,
+  gtSimTopClearance,
   predictedLap,
   pressureBand,
   raceLapsToGo,
@@ -295,6 +296,22 @@ const race = (over: Partial<RaceStatus> = {}) =>
   };
   const lost = (Object.keys(BANNER_FALLBACK) as BannerKind[]).filter((kind) => !BANNER_FALLBACK[kind]());
   check('notices: every kind of banner message has a shared notice to go to', lost.length === 0, lost.join(', '));
+
+  // Where the shared notices start: right under what the layout has at the top centre, as switched. The group sits at
+  // the corner inset, the notices' column 16 px down; at HUD size 1 on 16:9 screens the gap stays a few px
+  const B = GT_SIM_BLOCKS;
+  const gaps: string[] = [];
+  for (const [session, banner] of [[true, true], [true, false], [false, true]] as const) {
+    const group = (session ? B.sessionH : 0) + (session && banner ? B.topGap : 0) + (banner ? B.bannerH : 0);
+    for (const W of [1280, 1366, 1600, 1920, 2560, 3840]) {
+      const gap = 16 + gtSimTopClearance({ session, banner }) - (gtSimEdge(W) + group);
+      if (gap < 4 || gap > 24) gaps.push(`${session ? 'bar' : ''}${banner ? '+banner' : ''} ${W}: ${gap.toFixed(1)} px`);
+    }
+  }
+  check('notices: they start a few px under the session bar and banner, either one switched off', gaps.length === 0, gaps.join('; '));
+  check('notices: with the banner off they move up by the banner and its gap', gtSimTopClearance({ session: true, banner: true }) - gtSimTopClearance({ session: true, banner: false }) === B.bannerH + B.topGap);
+  check('notices: with nothing at the top centre they start at the top', gtSimTopClearance({ session: false, banner: false }) === 0);
+  check('notices: the race HUD reads the clearance by the layout\'s switches', /topClearanceFor: \(hud\) => gtSimTopClearance\(\(hud\?\.gtSim \?\? DEFAULT_GT_SIM_HUD\)\.show\)/.test(style) && race.includes('style.topClearanceFor(hud)'));
 }
 
 // ---- Tyre, brake, pressure and wear bands

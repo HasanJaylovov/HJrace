@@ -177,6 +177,11 @@ export interface HudStyleOptions {
   topClearanceInLights?: number;
   /** The top centre with the player's Delta bar setting off, where the style's group there is its delta bar */
   topClearanceWithoutDelta?: number;
+  /**
+   * The top centre by the style's own switches (its settings card), where they change its group there: in place of
+   * `topClearance` and `topClearanceWithoutDelta` (the start lights' clearance still goes first)
+   */
+  topClearanceFor?: (hud: HudSettings | undefined) => number;
   /** The style shows the live delta at the top centre itself: the shared delta bar stays off */
   ownDeltaBar?: boolean;
   /** The style draws its own proximity radar or spotter: the shared radar stays off */
