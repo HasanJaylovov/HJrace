@@ -250,13 +250,14 @@ async function main(): Promise<void> {
     const s = [...xs].sort((a, b) => a - b);
     return s.length === 0 ? 'none' : `${s.length} gaps, mean ${(s.reduce((a, b) => a + b, 0) / s.length).toFixed(2)}, p50 ${s[s.length >> 1].toFixed(2)}, max ${s[s.length - 1].toFixed(2)} ms`;
   };
-  // (the stall: no frame for 150 ms, the car run on from about 29 ms in: some 30 wakes). The mean holds the 4 ms; one
-  // wake may come late by a scheduler's slice (gaps up to 7 ms on a Linux runner, even alone), none by 6 ms or more
+  // (the stall: no frame for 150 ms, the car run on from about 29 ms in: some 30 wakes). The mean holds the 4 ms (over
+  // messages it is 5 to 6); one wake may come late by a scheduler's slice (gaps up to 7 ms on a Linux runner, even alone,
+  // which takes the mean of 30 to 4.17), none by 6 ms or more
   const shGaps = shared.stallGaps;
   const shMean = shGaps.reduce((a, b) => a + b, 0) / Math.max(1, shGaps.length);
   check(
     'a stalled page: sharing memory, the car runs on with a wake every 4 ms',
-    shGaps.length >= 20 && Math.abs(shMean - 4) < 0.1 && Math.max(...shGaps) < 10,
+    shGaps.length >= 20 && Math.abs(shMean - 4) < 0.25 && Math.max(...shGaps) < 10,
     `${spread(shGaps)}; over messages ${spread(messages.stallGaps)}`
   );
   check('a stalled page: over messages too, the car runs on', messages.stallGaps.length >= 15, `${messages.stallGaps.length} gaps`);
