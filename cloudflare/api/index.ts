@@ -25,7 +25,10 @@
  *   POST /api/live                a heartbeat from a tab with the game in view, for the live count (presence.ts)
  *   POST /api/support/webhook, POST /api/support/code, GET /api/support/progress   supporters: Buy Me a Coffee's
  *                                 webhook, a driver's code for their message, the month's total (support.ts)
+ *   POST /api/support/credit, GET /api/support/credits  thanked by name in the credits, and the names (support.ts)
+ *   POST /api/support/press       one Donate press, counted per day and place (support.ts)
  *   POST/DELETE /api/admin/supporters[/<name>]          the Supporter badge given by hand (support.ts, admin key)
+ *   GET /api/admin/support        the Donate presses per place (support.ts, admin key)
  *   /api/auth/*, /api/account/*   optional player accounts: sign-in, devices, the cloud save (accounts/)
  * Every feature is optional: with its binding missing or its switch off (wrangler.jsonc `vars`), the config says
  * so and the game falls back to what works without a server.
@@ -47,14 +50,14 @@ import { boardDeps, driverNameKey, ghostOf, listLaps, lookupDriver, renameDriver
 import { driverRecord, listRaceResults } from "./results";
 import { driverProfile } from "./profile";
 import { ROOM_CODE_RE } from "./room";
-import { adminBanDriver, adminClearDriverLaps, adminDeleteLap, adminGrantAward, adminKeyMatches, adminLiftBan, adminListAwards, adminListBans, adminRevokeAward, adminStats } from "./admin";
+import { adminBanDriver, adminClearDriverLaps, adminDeleteLap, adminGrantAward, adminKeyMatches, adminLiftBan, adminListAwards, adminListBans, adminRevokeAward, adminStats, statsDays } from "./admin";
 import { hallOfFame, listBadges, parseCreatorKeyHashes } from "./awards";
 import { adminIncident, adminListIncidents, adminReviewIncident } from "./steward-log";
 import { adminListReports, adminReport, adminResolveReport, submitReport } from "./reports";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
 import { recordUsage } from "./usage";
-import { adminLinkSupporter, handleWebhook, supporterCode, supportProgress } from "./support";
+import { adminLinkSupporter, adminSupportReach, handleWebhook, recordSupportPress, setSupporterCredit, supporterCode, supporterCredits, supportProgress } from "./support";
 import { circuitStats, driversToDate, popularRanks, publicStats, siteTotals } from "./stats";
 import { accountProviders, accountsOn, handleAccounts, isAccountsPath, type AccountsDeps } from "./accounts";
 import type { AccountProvider } from "../../src/lib/account/api-types";
@@ -135,7 +138,7 @@ function allowedOrigin(request: Request, url: URL, env: Env): string | null {
  * How long the answers anyone may share are kept, in the browser and in Workers caching at the edge (seconds): the
  * home page and the title screen read them on every view, and none of them is about the one asking
  */
-export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300 } as const;
+export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300, supportCredits: 600 } as const;
 
 function headersFor(origin: string | null, sharedForS = 0): Record<string, string> {
   const headers: Record<string, string> = {
@@ -580,6 +583,51 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
       return json({ ok: false, error: "The total could not be read" }, 500, origin);
     }
   }
+  if (path === "/api/support/credit" && request.method === "POST") {
+    if (!env.BOARD_DB || !env.BMC_WEBHOOK_SECRET) return json({ ok: false, error: "Supporters are off" }, 404, origin);
+    if (await overLimit(env.BOARD_LIMIT, request)) return json({ ok: false, error: "Too many requests, try again later" }, 429, origin);
+    try {
+      const answer = await setSupporterCredit({ db: env.BOARD_DB }, request);
+      return json(answer.body, answer.status, origin);
+    } catch (err) {
+      console.error("supporter credit", err);
+      return json({ ok: false, error: "Couldn't save that. Try again in a moment" }, 500, origin);
+    }
+  }
+  // The credits' names: the same for everyone, so kept like the month's total, and with no query string
+  if (path === "/api/support/credits" && request.method === "GET") {
+    if (!env.BOARD_DB || !env.BMC_WEBHOOK_SECRET) return json({ ok: false, error: "Supporters are off" }, 404, origin);
+    if (url.search) return json({ ok: false, error: "No query string here" }, 400, origin);
+    if (await overLimit(env.STATS_LIMIT, request)) return tooMany(origin);
+    const db = env.BOARD_DB;
+    try {
+      return await cachedSharedJson(
+        "https://stats-cache.internal/api/support/credits",
+        SHARED_ANSWER_S.supportCredits,
+        origin,
+        () => supporterCredits(db),
+        inject.statsCache,
+      );
+    } catch (err) {
+      console.error("support credits", err);
+      return json({ ok: false, error: "The names could not be read" }, 500, origin);
+    }
+  }
+  // A Donate press, counted like the anonymous usage: off with it, and under its rate limit
+  if (path === "/api/support/press" && request.method === "POST") {
+    if (!config.usage || !env.BOARD_DB) return json({ ok: false, error: "The counter is off" }, 404, origin);
+    if (env.USAGE_LIMIT) {
+      const { success } = await env.USAGE_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
+      if (!success) return json({ ok: false, error: "Too many reports" }, 429, origin);
+    }
+    try {
+      const answer = await recordSupportPress({ db: env.BOARD_DB, now: Date.now }, request);
+      return json(answer.body, answer.status, origin);
+    } catch (err) {
+      console.error("support press", err);
+      return json({ ok: false, error: "Not counted" }, 500, origin);
+    }
+  }
 
   if (path === "/api/drivers/rename" && request.method === "POST") {
     const deps = config.board ? boardDeps(env, challengeProblem) : null;
@@ -686,6 +734,16 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
       } catch (err) {
         // The message only: the request (and so the key) stays out of the logs
         console.error("admin stats failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    // The Donate presses per place (support.ts)
+    if (path === "/api/admin/support" && request.method === "GET" && env.BOARD_DB) {
+      try {
+        const answer = await adminSupportReach(env.BOARD_DB, statsDays(url.searchParams.get("days")), Date.now());
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin support failed:", err instanceof Error ? err.message : "error");
         return notFound(origin);
       }
     }

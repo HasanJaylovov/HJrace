@@ -6,7 +6,11 @@
  *                               message when supporting, and whether its names already wear the Supporter badge
  *   GET /api/support/progress   { ok, monthCents, monthlySupporters, supporters }: this month's total for the support
  *                               page's goal (src/lib/support-goal.ts), the same for everyone, kept a few minutes
- * and, for the owner (index.ts, behind the admin key), a badge given by hand to a driver name that lost its code.
+ *   POST /api/support/credit    { driverKey, credit } -> { ok, credit }: thanked by name in the credits, or not
+ *   GET /api/support/credits    { ok, names }: the names of the supporters who asked to be thanked by name
+ *   POST /api/support/press     { placement, kind }: one press of a Donate, counted per day and place (migration 0016)
+ * and, for the owner (index.ts, behind the admin key), a badge given by hand to a driver name that lost its code, and
+ * the Donate presses per place.
  *
  * What a payment is kept as: its amount, currency, status and dates, and Buy Me a Coffee's supporter number. The name,
  * email and message in the webhook are read and dropped; the message is only searched for a code ("LC-7K2M9Q"). A
@@ -18,9 +22,11 @@
  * webhook off after ten failures in a row, so everything short of a bad signature or a fault answers 200: a test event
  * from the dashboard (`live_mode` false, taken but never stored), a delivery already taken, a type nothing here uses.
  */
+import { isSupportPlacement, isSupportPressKind } from "../../src/lib/support-placements";
 import { sha256Hex } from "./board";
 import { missingAccountsSchema } from "./name-proof";
 import type { D1Database, D1PreparedStatement } from "./types";
+import { utcDay } from "./usage";
 
 type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
@@ -286,7 +292,202 @@ export async function supporterCode(deps: { db: D1Database; now: () => number; r
     else code = (await deps.db.prepare("SELECT code FROM supporter_codes WHERE key_hash = ?").bind(keyHash).first<{ code: string }>())?.code ?? null;
   }
   if (!code) return fail("Couldn't make a code. Try again in a moment", 500);
-  return { status: 200, body: { ok: true, code, ...(await supporterStatusOfKey(deps.db, keyHash)) } };
+  const [status, credit] = await Promise.all([supporterStatusOfKey(deps.db, keyHash), creditOfKey(deps.db, keyHash)]);
+  return { status: 200, body: { ok: true, code, ...status, credit } };
+}
+
+/** A database before migration 0016: no credits column, no press counts */
+const before0016 = (err: unknown): boolean => /no such (column|table)|has no column/i.test(err instanceof Error ? err.message : String(err));
+
+/** Whether this key's player asked to be thanked by name in the credits; false before migration 0016 */
+async function creditOfKey(db: D1Database, keyHash: string): Promise<boolean> {
+  try {
+    const row = await db.prepare("SELECT credit FROM supporter_codes WHERE key_hash = ?").bind(keyHash).first<{ credit: number }>();
+    return row?.credit === 1;
+  } catch (err) {
+    if (before0016(err)) return false;
+    throw err;
+  }
+}
+
+/** The body of a small POST, parsed; an Answer when it is too large or not JSON */
+async function smallJson(request: Request, maxBytes: number): Promise<{ body: unknown } | Answer> {
+  if (Number(request.headers.get("Content-Length") ?? 0) > maxBytes) return fail("Body is too large", 413);
+  const text = await request.text();
+  if (text.length > maxBytes) return fail("Body is too large", 413);
+  try {
+    return { body: JSON.parse(text) };
+  } catch {
+    return fail("Body is not valid JSON");
+  }
+}
+
+/**
+ * POST /api/support/credit { driverKey, credit }: thanked by name in the credits, or not. Only for a key that has a
+ * code (the box sits beside it); the name shows once the key's names wear the badge (supporterCredits)
+ */
+export async function setSupporterCredit(deps: { db: D1Database }, request: Request): Promise<Answer> {
+  const read = await smallJson(request, MAX_CODE_BODY_BYTES);
+  if ("status" in read) return read;
+  const body = read.body;
+  const driverKey = isRecord(body) ? body.driverKey : undefined;
+  const credit = isRecord(body) ? body.credit : undefined;
+  if (typeof driverKey !== "string" || !DRIVER_KEY_RE.test(driverKey)) return fail("Missing driver key. Reload the game and try again");
+  if (typeof credit !== "boolean") return fail("Say yes or no");
+  const keyHash = await sha256Hex(driverKey);
+  const done = await deps.db.prepare("UPDATE supporter_codes SET credit = ? WHERE key_hash = ?").bind(credit ? 1 : 0, keyHash).run();
+  if ((done.meta?.changes ?? 0) === 0) return fail("Show your code first", 404);
+  return { status: 200, body: { ok: true, credit } };
+}
+
+/** The most names the credits list: far more than there are, and a bound on one answer */
+export const MAX_CREDITED = 500;
+
+/**
+ * GET /api/support/credits: the driver names of the supporters who asked to be thanked by name, A to Z. A name shows
+ * while its key's names, or its account's, wear the Supporter badge: the name last driven with, as it was written on
+ * its newest lap. A key with no lap on the boards, and a barred key or name, shows nothing.
+ */
+export async function supporterCredits(db: D1Database): Promise<{ ok: true; names: string[] }> {
+  const backers = `backers AS (
+    SELECT DISTINCT l.key_hash FROM supporter_links l LEFT JOIN support_payments p ON p.supporter = l.supporter
+    WHERE l.via = 'admin' OR p.status IN ${BADGE_STATUSES}
+  )`;
+  const read = async (accounts: boolean) => {
+    const badged = accounts
+      ? `c.key_hash IN (SELECT key_hash FROM backers) OR EXISTS (
+           SELECT 1 FROM account_keys me JOIN account_keys other ON other.account_id = me.account_id
+           WHERE me.key_hash = c.key_hash AND other.key_hash IN (SELECT key_hash FROM backers))`
+      : "c.key_hash IN (SELECT key_hash FROM backers)";
+    const holds = accounts
+      ? `(d.key_hash = c.key_hash OR (d.account_id IS NOT NULL AND d.account_id = (SELECT account_id FROM account_keys WHERE key_hash = c.key_hash)))
+         AND (d.account_id IS NULL OR d.account_id NOT IN (SELECT account_id FROM driver_bans WHERE account_id IS NOT NULL))`
+      : "d.key_hash = c.key_hash";
+    return (
+      await db
+        .prepare(
+          `WITH ${backers}
+           SELECT (SELECT lp.driver_name FROM drivers d JOIN laps lp ON lp.name_key = d.name_key
+                   WHERE ${holds} AND d.name_key NOT IN (SELECT name_key FROM driver_bans)
+                     AND d.key_hash NOT IN (SELECT key_hash FROM driver_bans WHERE key_hash IS NOT NULL)
+                   ORDER BY d.last_seen DESC, lp.created_at DESC LIMIT 1) AS name
+           FROM supporter_codes c
+           WHERE c.credit = 1 AND (${badged})
+             AND c.key_hash NOT IN (SELECT key_hash FROM driver_bans WHERE key_hash IS NOT NULL)
+           LIMIT ${MAX_CREDITED}`,
+        )
+        .all<{ name: string | null }>()
+    ).results;
+  };
+  let rows: { name: string | null }[];
+  try {
+    try {
+      rows = await read(true);
+    } catch (err) {
+      if (!missingAccountsSchema(err)) throw err;
+      rows = await read(false);
+    }
+  } catch (err) {
+    // Before migrations 0014 and 0016 nobody has asked
+    if (/no such table/i.test(err instanceof Error ? err.message : String(err)) || before0016(err)) return { ok: true, names: [] };
+    throw err;
+  }
+  const names = [...new Set(rows.map((r) => r.name).filter((n): n is string => typeof n === "string" && n.trim().length > 0))];
+  names.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  return { ok: true, names };
+}
+
+/* Donate presses ---------------------------------------------------------------------------------------------- */
+
+const MAX_PRESS_BODY_BYTES = 256;
+
+/**
+ * POST /api/support/press { placement, kind }: one press of a Donate, Support monthly or support page link, added to
+ * the day's count for its place (src/lib/support-placements.ts). Sent as plain text, so the browser needs no preflight.
+ * Nothing in it tells two players apart.
+ */
+export async function recordSupportPress(deps: { db: D1Database; now: () => number }, request: Request): Promise<Answer> {
+  const read = await smallJson(request, MAX_PRESS_BODY_BYTES);
+  if ("status" in read) return read;
+  const body = read.body;
+  const placement = isRecord(body) ? body.placement : undefined;
+  const kind = isRecord(body) ? body.kind : undefined;
+  if (!isSupportPlacement(placement) || !isSupportPressKind(kind)) return fail("Not a place or press the game has");
+  try {
+    await deps.db
+      .prepare(
+        `INSERT INTO support_presses (day, placement, kind, presses) VALUES (?, ?, ?, 1)
+         ON CONFLICT (day, placement, kind) DO UPDATE SET presses = support_presses.presses + 1`,
+      )
+      .bind(utcDay(deps.now()), placement, kind)
+      .run();
+  } catch (err) {
+    if (before0016(err)) return fail("Not counted yet", 404);
+    throw err;
+  }
+  return { status: 200, body: { ok: true } };
+}
+
+export interface SupportReach {
+  ok: true;
+  days: number;
+  from: string;
+  to: string;
+  /** Before migration 0016: nothing counted yet */
+  counted: boolean;
+  /** Presses per place and kind in the range, most first */
+  presses: { placement: string; kind: string; presses: number }[];
+  /** Presses per day, every day of the range */
+  perDay: { day: string; presses: number }[];
+  /** Codes shown for the first time in the range, and players who asked to be named (all time) */
+  codesMade: number;
+  credited: number;
+}
+
+/** GET /api/admin/support?days=30: the Donate presses, for the owner's page */
+export async function adminSupportReach(db: D1Database, days: number, nowMs: number): Promise<Answer> {
+  const DAY_MS = 86_400_000;
+  const to = utcDay(nowMs);
+  const from = utcDay(nowMs - (days - 1) * DAY_MS);
+  const startMs = Date.parse(`${from}T00:00:00Z`);
+  const empty: SupportReach = { ok: true, days, from, to, counted: false, presses: [], perDay: [], codesMade: 0, credited: 0 };
+  try {
+    const [presses, perDay, codes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT placement, kind, SUM(presses) AS presses FROM support_presses WHERE day >= ? AND day <= ?
+           GROUP BY placement, kind ORDER BY presses DESC, placement, kind`,
+        )
+        .bind(from, to)
+        .all<{ placement: string; kind: string; presses: number }>(),
+      db
+        .prepare("SELECT day, SUM(presses) AS presses FROM support_presses WHERE day >= ? AND day <= ? GROUP BY day")
+        .bind(from, to)
+        .all<{ day: string; presses: number }>(),
+      db
+        .prepare("SELECT SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS made, SUM(credit) AS credited FROM supporter_codes")
+        .bind(startMs)
+        .first<{ made: number | null; credited: number | null }>(),
+    ]);
+    const byDay = new Map(perDay.results.map((r) => [r.day, r.presses]));
+    const allDays: { day: string; presses: number }[] = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const day = utcDay(nowMs - i * DAY_MS);
+      allDays.push({ day, presses: byDay.get(day) ?? 0 });
+    }
+    const body: SupportReach = {
+      ...empty,
+      counted: true,
+      presses: presses.results,
+      perDay: allDays,
+      codesMade: codes?.made ?? 0,
+      credited: codes?.credited ?? 0,
+    };
+    return { status: 200, body };
+  } catch (err) {
+    if (before0016(err) || /no such table/i.test(err instanceof Error ? err.message : String(err))) return { status: 200, body: empty };
+    throw err;
+  }
 }
 
 /* The month's total ------------------------------------------------------------------------------------------- */

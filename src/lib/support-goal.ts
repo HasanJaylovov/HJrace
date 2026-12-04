@@ -55,6 +55,8 @@ export interface SupporterCode {
   supporter: boolean;
   /** And a monthly or yearly subscription is running */
   monthly: boolean;
+  /** This player asked to be thanked by name in the credits */
+  credit: boolean;
 }
 
 const CODE_RE = /^LC-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/;
@@ -63,7 +65,7 @@ export function parseSupporterCode(body: unknown): SupporterCode | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (b.ok !== true || typeof b.code !== "string" || !CODE_RE.test(b.code)) return null;
-  return { code: b.code, supporter: b.supporter === true, monthly: b.monthly === true };
+  return { code: b.code, supporter: b.supporter === true, monthly: b.monthly === true, credit: b.credit === true };
 }
 
 /** POST /api/support/code with this browser's driver key; null with no online side or no answer */
@@ -72,4 +74,33 @@ export async function fetchSupporterCode(driverKey: string): Promise<SupporterCo
   if (!url) return null;
   const res = await requestJson(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driverKey }) });
   return res && res.status === 200 ? parseSupporterCode(res.body) : null;
+}
+
+/** POST /api/support/credit: thanked by name in the credits, or not. The answer's word, or null with none */
+export async function setSupporterCredit(driverKey: string, credit: boolean): Promise<boolean | null> {
+  const url = onlineUrl("/support/credit");
+  if (!url) return null;
+  const res = await requestJson(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ driverKey, credit }) });
+  const body = res && res.status === 200 ? (res.body as { ok?: unknown; credit?: unknown }) : null;
+  return body?.ok === true && typeof body.credit === "boolean" ? body.credit : null;
+}
+
+/** The names of the supporters who asked to be thanked by name, A to Z; strings of a driver name's length only */
+export function parseSupporterCredits(body: unknown): string[] | null {
+  if (typeof body !== "object" || body === null) return null;
+  const b = body as Record<string, unknown>;
+  if (b.ok !== true || !Array.isArray(b.names)) return null;
+  return b.names.filter((n): n is string => typeof n === "string" && n.trim().length > 0 && n.length <= 64);
+}
+
+/** The names, read once per page; empty with no online side or no answer */
+let creditsRead: Promise<string[]> | null = null;
+export function fetchSupporterCredits(): Promise<string[]> {
+  creditsRead ??= (async () => {
+    const url = onlineUrl("/support/credits");
+    if (!url) return [];
+    const res = await requestJson(url, { method: "GET" }, true);
+    return (res && res.status === 200 ? parseSupporterCredits(res.body) : null) ?? [];
+  })();
+  return creditsRead;
 }

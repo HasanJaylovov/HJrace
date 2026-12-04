@@ -36,8 +36,8 @@ const mapStore = (): CardStore & { map: Map<string, string> } => {
 };
 const DAY = 24 * 3600 * 1000;
 const T0 = Date.UTC(2026, 11, 1);
-const noBadge = async (): Promise<SupporterCode | null> => ({ code: "LC-7K2M9Q", supporter: false, monthly: false });
-const badge = async (): Promise<SupporterCode | null> => ({ code: "LC-7K2M9Q", supporter: true, monthly: false });
+const noBadge = async (): Promise<SupporterCode | null> => ({ code: "LC-7K2M9Q", supporter: false, monthly: false, credit: false });
+const badge = async (): Promise<SupporterCode | null> => ({ code: "LC-7K2M9Q", supporter: true, monthly: false, credit: false });
 const noAnswer = async (): Promise<SupporterCode | null> => null;
 const broken = async (): Promise<SupporterCode | null> => {
   throw new Error("offline");
@@ -87,7 +87,7 @@ async function main() {
   check("A supporter: no card", !(await offer("p1", T0, { askSupporter: counting(badge) })));
   check("… remembered", readCardState(store)?.supporter === true);
   check("… and never asked again, nor the supporter side", !(await offer("p2", T0 + 30 * DAY, { askSupporter: counting(noBadge) })) && asked === 1);
-  check("isSupporter: the badge only", isSupporter({ code: "LC-7K2M9Q", supporter: true, monthly: false }) && !isSupporter({ code: "LC-7K2M9Q", supporter: false, monthly: false }) && !isSupporter(null));
+  check("isSupporter: the badge only", isSupporter({ code: "LC-7K2M9Q", supporter: true, monthly: false, credit: false }) && !isSupporter({ code: "LC-7K2M9Q", supporter: false, monthly: false, credit: false }) && !isSupporter(null));
   store = mapStore();
   writeCardState(store, { sessions: 5, lastSession: "x", lastShownAt: null, supporter: false });
   check("No answer from the supporter side: the card", await offer("q1", T0, { askSupporter: noAnswer }));

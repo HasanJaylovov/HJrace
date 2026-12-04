@@ -8,6 +8,9 @@
  *     gone with a refund, kept after a cancellation, by hand from the admin route, and no fault without migration 0014
  *   - the month's total for the support page's goal, and the client's parsers and threshold (src/lib/support-goal.ts)
  *   - the Supporter, like the Creator, stays off a room's typed-in names
+ *   - thanked by name in the credits (migration 0016): only with a code, only while the badge is on, the account's
+ *     newest name, never a barred one, and nothing before the migration
+ *   - the Donate press counter: places and kinds the game has, per day, off with the usage counter, and the owner's read
  *
  *   npx tsx scripts/verify/verify-supporters.ts
  */
@@ -43,7 +46,8 @@ const BASE = sql(
   "0011_accounts.sql",
   "0012_driver_bans.sql",
 );
-const FULL = `${BASE}\n${sql("0014_supporters.sql")}`;
+const WITH_0014 = `${BASE}\n${sql("0014_supporters.sql")}`;
+const FULL = `${WITH_0014}\n${sql("0016_support_reach.sql")}`;
 
 const SECRET = "whsec_test_signing_secret";
 const ADMIN = "test-admin-secret-key-for-supporters";
@@ -176,7 +180,7 @@ async function main() {
 
   // The routes
   const db = fakeD1(FULL);
-  const env = { ONLINE_BOARD: "on", BOARD_DB: db, GHOSTS: fakeR2(), ADMIN_KEY: ADMIN, BMC_WEBHOOK_SECRET: SECRET } as unknown as Env;
+  const env = { ONLINE_BOARD: "on", ONLINE_USAGE: "on", BOARD_DB: db, GHOSTS: fakeR2(), ADMIN_KEY: ADMIN, BMC_WEBHOOK_SECRET: SECRET } as unknown as Env;
   const off = { ONLINE_BOARD: "on", BOARD_DB: db, GHOSTS: fakeR2() } as unknown as Env;
 
   check("Without the secret, the webhook is off", (await deliver(off, "donation.created", donation({}))).status === 404);
@@ -279,6 +283,70 @@ async function main() {
   check("A name nobody holds is refused", (await call(env, "/api/admin/supporters", { method: "POST", body: JSON.stringify({ name: "Ghost" }), headers: auth })).status === 404);
   const revoke = await call(env, `/api/admin/supporters/${encodeURIComponent("Nobody")}`, { method: "DELETE", headers: auth });
   check("And off again", revoke.status === 200 && !supporterBadge(await badgesOfNames(env, ["Nobody"]), "Nobody"));
+
+  // Thanked by name in the credits
+  const credits = async (e: Env) => ((await (await call(e, "/api/support/credits")).json()) as { names?: string[] }).names;
+  const optIn = (e: Env, key: string, credit: unknown) =>
+    call(e, "/api/support/credit", { method: "POST", body: JSON.stringify({ driverKey: key, credit }), headers: { "Content-Type": "application/json" } });
+  const lap = (name: string, createdAt: number) =>
+    db
+      .prepare(
+        "INSERT INTO laps (id, track_id, vehicle, physics, event, assists, realism, surface, compound, name_key, driver_name, driver_code, lap_time_ms, s1_ms, s2_ms, s3_ms, recorded_at, created_at) VALUES (?, 'spielberg', 'lc26', 7, '', 'pro', 'full', 'dry', 'medium', ?, ?, 'SAM', 90000, 1, 1, 1, ?, ?)",
+      )
+      .bind(`lap-${name}`, driverNameKey(name), name, createdAt, createdAt)
+      .run();
+  await lap("Sam Fast", Date.now() - 1000);
+  await lap("Sam Slow", Date.now() - 5000);
+  await lap("Alex Racer", Date.now() - 1000);
+  await db.prepare("UPDATE drivers SET last_seen = ? WHERE name_key = ?").bind(Date.now(), driverNameKey("Sam Fast")).run();
+  await db.prepare("UPDATE drivers SET last_seen = ? WHERE name_key = ?").bind(Date.now() - 60_000, driverNameKey("Sam Slow")).run();
+  check("Nobody is named before asking", (await credits(env))?.length === 0);
+  check("A key without a code can't ask", (await optIn(env, KEY_C, true)).status === 404);
+  check("Only yes or no", (await optIn(env, KEY_B, "yes")).status === 400 && (await optIn(env, "x", true)).status === 400);
+  const named = await optIn(env, KEY_B, true);
+  check("A supporter asks to be named", named.status === 200 && ((await named.json()) as { credit?: boolean }).credit === true);
+  check("The code route says so", (await codeOf(env, KEY_B)).parsed?.credit === true && (await codeOf(env, KEY_A)).parsed?.credit === false);
+  check("Named by the account's newest name with a lap", JSON.stringify(await credits(env)) === JSON.stringify(["Sam Fast"]), JSON.stringify(await credits(env)));
+  await optIn(env, KEY_A, true);
+  check("Not while the badge is off (a refunded coffee)", JSON.stringify(await credits(env)) === JSON.stringify(["Sam Fast"]));
+  await db.prepare("INSERT INTO driver_bans (name_key, key_hash, banned_at) VALUES (?, ?, ?)").bind(driverNameKey("Sam Fast"), await sha256Hex("d".repeat(40)), Date.now()).run();
+  check("A barred name is skipped for the next one", JSON.stringify(await credits(env)) === JSON.stringify(["Sam Slow"]), JSON.stringify(await credits(env)));
+  await db.prepare("DELETE FROM driver_bans").run();
+  await optIn(env, KEY_B, false);
+  check("Unticked, the name goes", (await credits(env))?.length === 0);
+  check("The names are off without the secret", (await call(off, "/api/support/credits")).status === 404);
+
+  // Donate presses
+  const press = (e: Env, body: unknown) => call(e, "/api/support/press", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "text/plain" } });
+  check("A press is counted", (await press(env, { placement: "home-tile", kind: "once" })).status === 200);
+  await press(env, { placement: "home-tile", kind: "once" });
+  await press(env, { placement: "waiting-room", kind: "page" });
+  const pressed = await db.prepare("SELECT presses FROM support_presses WHERE placement = 'home-tile' AND kind = 'once'").first<{ presses: number }>();
+  check("Per day, place and kind", pressed?.presses === 2);
+  check("A place or kind the game doesn't have is refused", (await press(env, { placement: "banner", kind: "once" })).status === 400 && (await press(env, { placement: "home-tile", kind: "ad" })).status === 400);
+  check("Off with the usage counter", (await press(off, { placement: "home-tile", kind: "once" })).status === 404);
+  const pressRow = await db.prepare("SELECT * FROM support_presses LIMIT 1").first<Record<string, unknown>>();
+  check("Nothing but the day, place, kind and count is kept", JSON.stringify(Object.keys(pressRow ?? {}).sort()) === JSON.stringify(["day", "kind", "placement", "presses"]));
+  check("The owner's read wants the key", (await call(env, "/api/admin/support")).status === 404);
+  const reach = (await (await call(env, "/api/admin/support?days=7", { headers: auth })).json()) as {
+    counted?: boolean;
+    presses?: { placement: string; kind: string; presses: number }[];
+    perDay?: { day: string; presses: number }[];
+    codesMade?: number;
+    credited?: number;
+  };
+  check(
+    "The owner reads presses per place, every day of the range, codes made and names asked for",
+    reach.counted === true && reach.presses?.[0]?.placement === "home-tile" && reach.presses[0].presses === 2 && reach.perDay?.length === 7 && reach.perDay[6].presses === 3 && reach.codesMade === 2 && reach.credited === 1,
+    JSON.stringify(reach).slice(0, 160),
+  );
+
+  // Before migration 0016: codes still work, nobody is named, nothing is counted
+  const pre = fakeD1(WITH_0014);
+  const preEnv = { ONLINE_BOARD: "on", ONLINE_USAGE: "on", BOARD_DB: pre, GHOSTS: fakeR2(), ADMIN_KEY: ADMIN, BMC_WEBHOOK_SECRET: SECRET } as unknown as Env;
+  const preCode = await codeOf(preEnv, KEY_A);
+  check("Before 0016 a code still comes, not named", preCode.status === 200 && preCode.parsed?.credit === false);
+  check("Before 0016 the names are empty and a press is not counted", (await credits(preEnv))?.length === 0 && (await press(preEnv, { placement: "home-tile", kind: "once" })).status === 404);
 
   // A database without migration 0014 still answers badges
   const old = fakeD1(BASE);
