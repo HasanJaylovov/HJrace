@@ -88,6 +88,8 @@ async function main(): Promise<void> {
       "process.env.NEXT_PUBLIC_BASE_PATH": '""',
       "process.env.NEXT_PUBLIC_HOSTED_CONTENT": '"1"',
       "process.env.NODE_ENV": '"production"',
+      // Any other env read (hosted-content.ts, the store build flags) sees nothing set, as in a plain browser page
+      "process.env": "{}",
     },
     logLevel: "warning",
   });
