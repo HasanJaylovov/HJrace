@@ -21,11 +21,16 @@ export function DonateButton({
   block,
   variant = "primary",
   className,
+  onClick,
+  children = "Donate",
 }: {
   size?: ButtonSize;
   block?: boolean;
   variant?: ButtonVariant;
   className?: string;
+  onClick?: () => void;
+  /** The label in the game's language (the support page's is English) */
+  children?: React.ReactNode;
 }) {
   const store = useStoreBuild();
   if (store) return null;
@@ -39,19 +44,45 @@ export function DonateButton({
       block={block}
       icon={<Icon name="support" />}
       className={className}
+      onClick={onClick}
     >
-      Donate
+      {children}
     </Button>
   );
 }
 
-/** Monthly support through the membership levels: the page's main action, beside the one-off donation. Not in the Android app */
-export function MonthlyButton({ size = "lg", className }: { size?: ButtonSize; className?: string }) {
+/**
+ * Monthly support through the membership levels: the page's main action, beside the one-off donation (secondary where
+ * a screen has its own main action). Not in the Android app
+ */
+export function MonthlyButton({
+  size = "lg",
+  variant = "primary",
+  className,
+  onClick,
+  children = "Support monthly",
+}: {
+  size?: ButtonSize;
+  variant?: ButtonVariant;
+  className?: string;
+  onClick?: () => void;
+  /** The label in the game's language (the support page's is English) */
+  children?: React.ReactNode;
+}) {
   const store = useStoreBuild();
   if (store) return null;
   return (
-    <Button href={SUPPORT_MONTHLY_URL} target="_blank" rel="noopener" variant="primary" size={size} icon={<Icon name="support" />} className={className}>
-      Support monthly
+    <Button
+      href={SUPPORT_MONTHLY_URL}
+      target="_blank"
+      rel="noopener"
+      variant={variant}
+      size={size}
+      icon={<Icon name="support" />}
+      className={className}
+      onClick={onClick}
+    >
+      {children}
     </Button>
   );
 }
