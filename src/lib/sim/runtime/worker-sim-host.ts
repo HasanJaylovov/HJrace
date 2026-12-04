@@ -11,7 +11,15 @@ export interface WorkerTransport extends SimTransport {
   ping(): Promise<number>;
 }
 
-export function startSimWorker(): WorkerTransport {
+/**
+ * How long a worker has to say anything at all. One whose code throws as it loads (#357: a module that read `window`)
+ * never answers, and the site's bundled worker does not raise an `error` event on the page for it either: without
+ * this the game would wait on it for good, the grid of every AI race with it
+ */
+export const SIM_WORKER_START_TIMEOUT_MS = 20_000;
+
+/** `startTimeoutMs`: `SIM_WORKER_START_TIMEOUT_MS` but for the checks */
+export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTransport {
   // The bundler finds the worker's code by this exact `new Worker(new URL(...))` form and emits it as its own chunk
   const worker = new Worker(new URL("./sim-worker.ts", import.meta.url), { type: "module", name: "librecorsa-sim" });
   const listeners = new Set<(event: SimEvent) => void>();
@@ -21,7 +29,15 @@ export function startSimWorker(): WorkerTransport {
   const deliver = (event: SimEvent) => {
     for (const listener of listeners) listener(event);
   };
+  /** Runs until the worker's first message: then it has started */
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
   worker.onmessage = (e: MessageEvent<SimEvent>) => {
+    // (one given up on that answers after all is not listened to: the page drives from here on)
+    if (failed !== null) return;
+    if (startTimer !== null) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
     const event = e.data;
     if (event.type === "pong") {
       const w = waiting.get(event.id);
@@ -35,12 +51,17 @@ export function startSimWorker(): WorkerTransport {
   const fail = (message: string) => {
     if (failed !== null) return;
     failed = message;
+    if (startTimer !== null) clearTimeout(startTimer);
+    startTimer = null;
+    worker.terminate();
     console.warn("[sim] worker:", message);
     for (const w of waiting.values()) w.fail(message);
     waiting.clear();
     deliver({ type: "error", message });
   };
   worker.onerror = (e) => fail(e.message || "The simulation worker failed");
+  const timeoutMs = opts.startTimeoutMs ?? SIM_WORKER_START_TIMEOUT_MS;
+  startTimer = setTimeout(() => fail(`The simulation worker did not start within ${timeoutMs / 1000} s`), timeoutMs);
   // Before any other message, so the worker has it from its first frame
   let shared = createSharedWords();
   if (shared) {
@@ -53,8 +74,14 @@ export function startSimWorker(): WorkerTransport {
     }
   }
   if (shared) console.info("[sim] the worker shares memory with the page");
+  // Answered as soon as the worker has loaded, whatever the game sends it first (id 0: no one waits on it)
+  worker.postMessage({ type: "ping", id: 0 } satisfies SimCommand);
+  if (shared) wakeWorker(shared);
   return {
     shared,
+    get failed() {
+      return failed;
+    },
     post: (command: SimCommand) => {
       if (failed !== null) return;
       try {
@@ -82,6 +109,8 @@ export function startSimWorker(): WorkerTransport {
         if (shared) wakeWorker(shared);
       }),
     dispose: () => {
+      if (startTimer !== null) clearTimeout(startTimer);
+      startTimer = null;
       worker.terminate();
       listeners.clear();
       waiting.clear();

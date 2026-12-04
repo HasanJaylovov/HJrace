@@ -26,6 +26,11 @@ export interface SimTransport {
   dispose(): void;
   /** The memory the page shares with the simulation (`sim-shared.ts`), when it does */
   readonly shared?: Int32Array | null;
+  /**
+   * Why the simulation behind the transport has stopped for good (a worker that could not start, or died), or null
+   * while it runs. A car adopted after that is the page's from the start: nothing would ever answer it
+   */
+  readonly failed?: string | null;
 }
 
 /**
@@ -169,6 +174,13 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
         },
         wallNowMs
       );
+      // The simulation stopped before this car (#357: a worker that failed as it loaded): the page drives it, and a
+      // race round it runs on the page, rather than waiting on the grid for a car that will never be ready
+      const stopped = transport.failed ?? null;
+      if (stopped !== null) {
+        current.receive({ type: "error", message: stopped });
+        return current.car;
+      }
       if (trackRoot) sendColliders(trackRoot);
       // Before anything the game sets on the car: its commands follow, so the simulation's car is set up alike
       transport.post({
