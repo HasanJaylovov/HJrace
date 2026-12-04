@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assessBrowser, isXboxAgent, readBrowserEnv, type BrowserEnv } from '../../src/lib/browser-support';
+import { askForControllerInput, assessBrowser, isXboxAgent, readBrowserEnv, type BrowserEnv } from '../../src/lib/browser-support';
 import { MUSIC_TRACKS } from '../../src/lib/audio/music-catalog';
 import { carById } from '../../src/lib/cars/car-registry';
 import { carPermissionBy, trackPermissionBy } from '../../src/lib/model-source';
@@ -78,6 +78,16 @@ async function main() {
     assert.equal(isXboxAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox One) AppleWebKit/537.36 Edge/18.19041'), true);
     assert.equal(isXboxAgent(CHROME_UA), false);
     assert.equal(assessBrowser({ ...full, userAgent: XBOX_UA }).xbox, true);
+  });
+  await check('#12: on Xbox the page asks Edge for the controller, not its cursor', () => {
+    const nav: { gamepadInputEmulation?: string } = {};
+    assert.equal(askForControllerInput({ navigator: nav } as unknown as typeof globalThis), true);
+    assert.equal(nav.gamepadInputEmulation, 'gamepad');
+    assert.equal(askForControllerInput({} as typeof globalThis), false, 'no navigator: nothing set');
+    const locked = Object.freeze({});
+    assert.equal(askForControllerInput({ navigator: locked } as unknown as typeof globalThis), false, 'a navigator that refuses it: no throw');
+    const src = readFileSync(join(process.cwd(), 'src/components/TrackGate.tsx'), 'utf8');
+    assert.match(src, /if \(support\.xbox\) askForControllerInput\(\);/, 'asked on the console only');
   });
 
   const fakeGlobal = (over: Record<string, unknown>) => {
