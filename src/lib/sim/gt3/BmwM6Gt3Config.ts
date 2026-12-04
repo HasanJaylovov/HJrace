@@ -31,21 +31,20 @@ import type {
   WingData,
 } from '../f12026-car/F12026CarConfig';
 import { deriveRainCompound, turboSteadyBoost } from '../f12026-car/F12026CarConfig';
+import { acLagSeconds } from '../ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
 
-/** The data's turbo lag closes this share of the gap per step, 444 steps a second [derived] */
-const lagSeconds = (lag: number) => Number((1 / ((1 - lag) * 444)).toFixed(4));
-
 /**
  * Two turbos [spec TURBO_0, TURBO_1], the same: each asks for MAX_BOOST 0.5 × (throttle × rpm / 2300)^0.8, held to its
  * WASTEGATE 0.5, and the torque is × (1 + the two boosts). As one turbo here: 1.0 bar × the same law. Flat out the
  * boost is full from 2300 rpm, and 93 % of it at the 2100 rpm idle; half throttle has it all from 4600 rpm. LAG_UP
- * 0.988 / LAG_DN 0.99: a 0.19 s spool-up and a 0.23 s run-down [derived]. This model spools faster with the exhaust
- * flow, so the 0.19 s is set at 5000 rpm, the middle of the power band [est]: 0.24 s at 4000, 0.14 s at 7000.
+ * 0.988 / LAG_DN 0.99, per step at Assetto Corsa's 333 Hz (`acLagSeconds`): a 0.25 s spool-up and a 0.30 s run-down
+ * [derived]. This model spools faster with the exhaust flow, so the 0.25 s is set at 5000 rpm, the middle of the power
+ * band [est]: 0.31 s at 4000, 0.18 s at 7000.
  * DISPLAY_MAX_BOOST 0.5 each, 1.0 on the gauge [spec]. The car's anti-lag holds each turbo at 0.1 (± 0.01 of noise)
  * whenever the pedal is under 20 % in gear over 500 rpm: 0.2 of the 1.0 between them, ready when the throttle opens
  * [spec script.lua antilag baseBoost, gas < 0.2, minRpmForBoost]; its noise and its hold through an up-shift are left out
@@ -54,9 +53,9 @@ const TURBO: TurboData = {
   maxBoost: 1.0,
   referenceRpm: 2300,
   gamma: 0.8,
-  spoolUpS: lagSeconds(0.988),
+  spoolUpS: acLagSeconds(0.988),
   spoolRefRpm: 5000,
-  spoolDownS: lagSeconds(0.99),
+  spoolDownS: acLagSeconds(0.99),
   displayMaxBoostBar: 1.0,
   throttleInBoostLaw: true,
   antiLag: { boost: 0.2, belowPlate: 0.2, minRpm: 500 },

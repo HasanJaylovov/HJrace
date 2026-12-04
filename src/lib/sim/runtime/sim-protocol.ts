@@ -42,6 +42,7 @@ export const CAR_SETTABLE = [
   "trackLimitsMode",
   "trackLimitsHold",
   "gridHold",
+  "inRace",
   "speedLimiterMs",
   "aiSelfRecovery",
   "aiKickdown",

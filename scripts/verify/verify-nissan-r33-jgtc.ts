@@ -85,7 +85,7 @@ console.log('\n== Turbos');
   check('612 Nm at 4400 rpm, 321 kW at the wheels at 6000', Math.abs(wheel4400 - 612) < 0.5 && Math.abs(wheel6000 - 510.6) < 0.5 && Math.abs(peakKw - 320.8) < 0.5,
     `${fmt(wheel4400, 1)} Nm, ${fmt(wheel6000, 1)} Nm, peak ${fmt(peakKw, 1)} kW`);
 
-  // Spool: LAG_UP 0.965 at 333 Hz is an 84 ms time constant, LAG_DN 0.990 300 ms. In second near 4400 rpm, off the
+  // Spool: LAG_UP 0.965 at 333 Hz is an 86 ms time constant, LAG_DN 0.990 300 ms. In second near 4400 rpm, off the
   // throttle until the boost is gone, then flat out: the gauge (bar over atmospheric) reaches 63 % of its rise in about
   // one time constant (the engine's own torque lag adds a little); a lift lets it run down over ≈ 0.3 s
   const sim = createNissanR33Sim(createFlatTestTrack(30_000, 3000));
@@ -117,7 +117,7 @@ console.log('\n== Turbos');
     sim.step(H, { throttle: 0 });
     if (sim.telemetry.turboBoostBar - 1 <= 0.37 * held) tDown = t;
   }
-  check('Spools up in ≈ 84 ms near 4400 rpm, runs down in ≈ 0.3 s', gear === 2 && boost0 < 0.05 && full > 0.9 && tUp > 0.06 && tUp < 0.16 && tDown > 0.24 && tDown < 0.4,
+  check('Spools up in ≈ 86 ms near 4400 rpm, runs down in ≈ 0.3 s', gear === 2 && boost0 < 0.05 && full > 0.9 && tUp > 0.06 && tUp < 0.16 && tDown > 0.24 && tDown < 0.4,
     `second from ${fmt(boost0)} bar: 63 % of ${fmt(full)} bar in ${fmt(tUp * 1000, 0)} ms; down to 37 % in ${fmt(tDown * 1000, 0)} ms`);
 }
 

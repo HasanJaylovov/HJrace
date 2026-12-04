@@ -30,6 +30,8 @@ import {
 import { F1_2026_ERS } from './ers-2026';
 import {
   deriveRainCompound,
+  f1SlickWear,
+  slickWindowCurve,
   type AeroData,
   type BrakesData,
   type CarPhysicsConfig,
@@ -514,20 +516,77 @@ function modelData(t: Lc26TyreSpec): TyresCompoundData['modelData'] {
 
 type TyreOf = (slot: 'soft' | 'medium' | 'hard', axle: 'front' | 'rear') => Lc26TyreSpec;
 
-function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: 'S' | 'M' | 'H', slot: 'soft' | 'medium' | 'hard', tyreOf: TyreOf, heat?: Lc26TyreHeat): TyresCompoundData {
+/**
+ * Each compound's tread life: the sliding (km, counted once at the front tyre's Fz0 of load and in proportion over it)
+ * that wears it through, on `F1_SLICK_WEAR_SHAPE` [est, from real stints]. A flat-out stint at Valencia (27 °C air,
+ * 41 °C track, fixed fuel) wears its most worn tread band to the cliff, where an AI car stops, in 18 / 30 / 42 laps
+ * (soft / medium / hard); the medium in 40 at Spielberg. Set with the working windows below: a tread sitting at its
+ * window's top wears faster than one at its centre (2 % per °C), so these lives are longer than the windows of the
+ * mod's data needed. The real stints these follow:
+ *  - Pirelli, 2025 Spanish GP review: over 20 laps on a set of softs, 30 or more on mediums, at a high-degradation
+ *    circuit; Pirelli's 2026 Austrian GP preview: two stops, windows at laps 12–18, 32–38 and 52–58 of 71
+ *  - F1 Chronicle, "2026 F1 tyre degradation data" (13 Jul 2026; nine dry races, fuel-corrected medians of each
+ *    stint's slope): soft 0.063, medium 0.065, hard 0.071 s a lap, Austria the highest circuit at 0.097
+ * The rain tyres, on the medium's carcass, wear by the medium's tread as it was before the windows moved
+ */
+const LC26_WEAR_KM: Record<'soft' | 'medium' | 'hard', number> = { soft: 4.0, medium: 7.0, hard: 9.9 };
+/** The medium's tread life under the mod data's own windows, which the rain tyres keep */
+const LC26_RAIN_WEAR_KM = 5.0;
+
+/**
+ * Each compound's working window (°C of the tread temperature the grip reads: its bulk with a third of its surface),
+ * placed where a pushed stint's hottest tread band settles at golden conditions (27 °C air, 41 °C track): at the top at
+ * Valencia, a degree or two over it at Spielberg, further over on a hotter track and under it on a cooler one, so the
+ * rubber cooks (`heatHistoryLoss`) on hot, high-energy days [est]. The softer compound works lower, a few degrees
+ * apart: Pirelli's latest published table has the C5 at 85–115 °C, the C4 at 90–120 and the C3 at 105–135 ("What's
+ * new with Pirelli's 2019 Formula 1 tyres?", 18 Feb 2019; ranges of surface temperature, which runs hotter than the
+ * tread's bulk in a corner). The mod data's windows (95–110 / 100–125 / 105–140), read on this model's tread, left
+ * the medium and the hard under theirs all stint (5–30 °C under the top), so they could never overheat: Pirelli made
+ * the 2026 range with "an approach to thermal degradation aimed at allowing for a variety of choices" (24 Nov 2025),
+ * and at Spielberg "thermal degradation is the limiting factor, not wear" (Coffee Corner Motorsport, 2026 Austrian GP
+ * tyre preview, 23 Jun 2026). The curves keep the mod's warm-up and overheating shapes (`slickWindowCurve`)
+ */
+const LC26_WINDOW_C: Record<'soft' | 'medium' | 'hard', [number, number]> = { soft: [86, 100], medium: [89, 102], hard: [92, 105] };
+
+/**
+ * The F1 slick's tread rubber cooking: grip lost for good per √(1000 K·s) a band runs over its window's top, eight
+ * times the gentle default (`heatHistoryGrip`) [est]. Set on the real stints: at Valencia (41 °C track) the medium
+ * loses ≈0.01 s a lap to it; at Spielberg on a track as hot as 2026's race day (53 °C in qualifying, about 55 °C at
+ * the start: Coffee Corner Motorsport's 2026 Austrian GP preview and race report, where the heat's thermal
+ * degradation ruled out one stop) ≈0.04, most of its degradation there; F1 Chronicle's 2026 figure for Austria is
+ * 0.097 s a lap. A cool track the other way: Pirelli on Suzuka ("Complete F1 tyre range for the first three Grands
+ * Prix of 2026", 15 Dec 2025), "in 2025, the low track temperatures and greater resistance to graining allowed drivers
+ * to extend their hard and medium stints, with just one pit stop. The situation was different back in 2024, when
+ * thermal degradation prompted at least two stops"
+ */
+const LC26_HEAT_HISTORY_LOSS = 0.02;
+
+function compound(
+  tyre_compound: PhysicsTyreCompound,
+  name: string,
+  shortName: 'S' | 'M' | 'H',
+  slot: 'soft' | 'medium' | 'hard',
+  tyreOf: TyreOf,
+  heat?: Lc26TyreHeat,
+  rainCarcass = false
+): TyresCompoundData {
   const f = tyreOf(slot, 'front');
   const r = tyreOf(slot, 'rear');
   const rear = modelData(r);
+  // The rain tyres keep the mod data's medium as it was: its window, heat split and blankets, and its tread life
+  const curve = rainCarcass ? f.thermalCurve : slickWindowCurve(f.thermalCurve, LC26_WINDOW_C[slot]);
   return {
     name,
     shortName,
     tyre_compound,
+    wear: f1SlickWear(rainCarcass ? LC26_RAIN_WEAR_KM : LC26_WEAR_KM[slot], f.fz0),
     front: { width: f.width, radius: f.radius, rimRadius: f.rimRadius, verticalRateScale: 1 },
     rear: { width: r.width, radius: r.radius, rimRadius: r.rimRadius, verticalRateScale: 1 },
     modelData: modelData(f),
     thermalData: {
-      thermalPerformanceCurve: f.thermalCurve,
-      optimalTempC: peakWindow(f.thermalCurve),
+      thermalPerformanceCurve: curve,
+      optimalTempC: peakWindow(curve),
+      ...(rainCarcass ? {} : { heatHistoryLoss: LC26_HEAT_HISTORY_LOSS }),
       // Slow graining and blistering, as the f12026-car's slick [est]
       tread: { grainGain: 0.125, grainGamma: 0.5, blisterGain: 0.125, blisterGamma: 0.5 },
       // The f12026-car slick's heat capacities and cooling; the carcass heats by the tyre's rolling loss [est]
@@ -535,6 +594,12 @@ function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: '
       coreHeatCapacity: 9500,
       slipHeatShare: 0.35,
       hysteresis: 0.0107,
+      // Where the heat is made [est]: an F1 slick's rolling loss mostly in its thick, lossy tread compound, little in
+      // the thin plies of its low 18-inch sidewall (the tread's bulk takes 0.85 of it, the default 0.6); and its
+      // sliding heat half in the tread's bulk, as rubber sliding on a rough road deforms it well under the surface
+      // (friction's hysteresis part, at the road's macro-texture's scale: millimetres), the default 0.22. A stint's
+      // heat reaches the tread the grip reads instead of leaving from the surface to the air: 4–5 °C warmer
+      ...(rainCarcass ? {} : { frictionHeatToSubsurface: 0.5, rollingHeatToSubsurface: 0.85 }),
       surfaceToCore: 40,
       surfaceCooling: [5, 0.6],
       // Through the sidewalls; the rest of the carcass's heat leaves through the gas and the rim [est]
@@ -547,8 +612,9 @@ function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: '
       optimalPsi: f.pressureRefPsi,
       pressureSpringCurve: pressureSpring(f.rate, f.pressureRefPsi),
       pressureGripSensitivity: 1.0,
-      // Out of the blankets, as the f12026-car [est]
-      coldRefC: 80,
+      // Out of the blankets: 2026's prescriptions heat slicks to at most 70 °C (tread and sidewall), for up to 2 h
+      // (FIA, 2026 British GP competition notes, Pirelli preview, 2 Jul 2026); the rain tyres keep the f12026-car's 80
+      coldRefC: rainCarcass ? 80 : 70,
       ...(heat ? { pressureRollingGain: heat.pressureRollingGain } : {}),
     },
     camberData: {
@@ -570,13 +636,14 @@ function compound(tyre_compound: PhysicsTyreCompound, name: string, shortName: '
 
 function tyreCompounds(tyreOf: TyreOf, heat?: Lc26TyreHeat) {
   const MEDIUM = compound('PhysicsTyreCompound_F1_Medium', 'Medium', 'M', 'medium', tyreOf, heat);
+  const RAIN_CARCASS = compound('PhysicsTyreCompound_F1_Medium', 'Medium', 'M', 'medium', tyreOf, heat, true);
   return {
     PhysicsTyreCompound_F1_Soft: compound('PhysicsTyreCompound_F1_Soft', 'Soft', 'S', 'soft', tyreOf, heat),
     PhysicsTyreCompound_F1_Medium: MEDIUM,
     PhysicsTyreCompound_F1_Hard: compound('PhysicsTyreCompound_F1_Hard', 'Hard', 'H', 'hard', tyreOf, heat),
     // Rain tyres on the medium's carcass, as the data builds its own
-    PhysicsTyreCompound_F1_Intermediate: deriveRainCompound(MEDIUM, 'intermediate', 'PhysicsTyreCompound_F1_Intermediate', 'Intermediate', true),
-    PhysicsTyreCompound_F1_Wet: deriveRainCompound(MEDIUM, 'wet', 'PhysicsTyreCompound_F1_Wet', 'Full Wet', true),
+    PhysicsTyreCompound_F1_Intermediate: deriveRainCompound(RAIN_CARCASS, 'intermediate', 'PhysicsTyreCompound_F1_Intermediate', 'Intermediate', true),
+    PhysicsTyreCompound_F1_Wet: deriveRainCompound(RAIN_CARCASS, 'wet', 'PhysicsTyreCompound_F1_Wet', 'Full Wet', true),
   } satisfies Partial<Record<PhysicsTyreCompound, TyresCompoundData>>;
 }
 

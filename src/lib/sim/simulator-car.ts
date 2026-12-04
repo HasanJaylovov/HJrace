@@ -157,6 +157,11 @@ export interface SimulatorCar {
    * (0 in clean air). Close behind another car the field brakes for it: it has that much less drag to stop on
    */
   towBrakeLossMs2?(): number;
+  /**
+   * The most worn tread band of the four tyres, as a share of the wear at which its compound's grip cliff starts (1:
+   * there): what an AI car calls its own stop for worn tyres by. Absent: the most worn tyre's `tireWearPct` over 70
+   */
+  tyreWearToCliff?(): number;
   /** Traffic lateral offset bias from the racing line (m) */
   aiLineBiasM?: number;
   /** Traffic speed cap (m/s) */
@@ -210,7 +215,8 @@ export interface SimulatorCar {
    * pace (`hotLapStartPoint`, `hotLapStartSpeedMs`); `fairStart` is kept for callers and changes nothing since that start
    */
   resetToStartGrid(flyingStart?: boolean, gridSlot?: number, fieldSize?: number, raceStart?: boolean, fairStart?: boolean): void;
-  teleportToDistance(sMeters: number, speedMs?: number, lateral?: number): void;
+  /** Moved mid-lap; `keepTyres`: a rescue (marshals, race control, a stuck or lost car's own), on the set it has */
+  teleportToDistance(sMeters: number, speedMs?: number, lateral?: number, keepTyres?: boolean): void;
   teleportToTurn(turnNumber: number): void;
   /**
    * Puts the car back at a recorded pose (world x, z and heading, + yaw = atan2(forward.x, forward.z)),
@@ -247,6 +253,11 @@ export interface SimulatorCar {
   trackLimitsHold?: boolean;
   /** A manual start's lights: the car held on the grid, its engine live (`race-start.ts`) */
   gridHold?: boolean;
+  /**
+   * A race is on for this car, whatever its class (the race sets it every frame, from the lights to its flag): only then
+   * do its tyres keep a heat history. Race control (`raceControl`) is wired only for a car with overtaking aids
+   */
+  inRace?: boolean;
   /** Rolling-start formation speed limiter (m/s): clamps driver speed smoothly until green flag; undefined = off */
   speedLimiterMs?: number;
   /** Race control deleted the running lap */

@@ -162,8 +162,10 @@ function launch(id: VehicleModelId) {
  * High-speed trace summed cut (`hiSum`) refreshed on Physics V3 (07902aca5: V3 aero, tyre forces, contact-patch load
  * shift, thermal/track, suspension compliance, fleet parity, and rank-9 live-peak TC via `computeTcDynamicPeak` in
  * 09efa3869; again on 37fbc3fdc for the step-independent airborne slip decay; again when every car's TC levels were put
- * on one scale, tc-levels.ts), and 0–100 launch times (`t100`, recorded on bbf3d84c, the LMDh's again when its semi-pro
- * TC went from 6 % to 8.3 % on that scale, checked within 3 %).
+ * on one scale, tc-levels.ts; again for the springs' preload from the sprung mass, the tyres' rolling heat, band wear,
+ * heat history, F1 slick tread lives and the LC26 and LC25 slicks' working windows, and the R32, R33 and M6 turbo lags
+ * read at 333 Hz), and 0–100 launch times (`t100`, recorded on bbf3d84c, the LMDh's again when its semi-pro TC went
+ * from 6 % to 8.3 % on that scale, checked within 3 %).
  * `hiSum` is NaN on the road cars (whose TC changed at every speed, `ROAD_TC`), on the Chaparrals and the 934 (which
  * spin under 40 km/h in the sweeps), and on the LC26 at its semi-pro TC 3/6 (where V3 rank-4 lateral contact-patch
  * load shift flattens its −2.6° front while rolling its −1.0° rear onto the outer shoulder, tipping the 1st-gear
@@ -172,26 +174,26 @@ function launch(id: VehicleModelId) {
  */
 const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   lc26: { hiSum: NaN, t100: 2.783333333333326 },
-  lc25: { hiSum: 141.41217640795307, t100: 2.7666666666666595 },
-  "f12026-car": { hiSum: 134.31659352109628, t100: 2.558333333333327 },
-  "amg-gt3": { hiSum: 42.157521094823224, t100: 3.7583333333333226 },
+  lc25: { hiSum: 140.85358261801525, t100: 2.7666666666666595 },
+  "f12026-car": { hiSum: 134.15143315843838, t100: 2.558333333333327 },
+  "amg-gt3": { hiSum: 42.172100387131515, t100: 3.7583333333333226 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
-  "mtr-496r": { hiSum: 145.81898157868633, t100: 3.52499999999999 },
-  "lc-lmdh": { hiSum: 259.9677142334426, t100: 3.1749999999999914 },
-  "nissan-r33-jgtc": { hiSum: 12.257432485629936, t100: 3.5666666666666567 },
-  "nissan-r32-jtcc": { hiSum: 22.40858226766084, t100: 5.116666666666711 },
-  "bmw-m1-procar": { hiSum: 131.32001684599544, t100: 4.875000000000032 },
+  "mtr-496r": { hiSum: 145.8384318843008, t100: 3.52499999999999 },
+  "lc-lmdh": { hiSum: 259.8888427453163, t100: 3.1749999999999914 },
+  "nissan-r33-jgtc": { hiSum: 12.163490140195837, t100: 3.5666666666666567 },
+  "nissan-r32-jtcc": { hiSum: 22.134029685557227, t100: 5.116666666666711 },
+  "bmw-m1-procar": { hiSum: 131.276782857153, t100: 4.875000000000032 },
   "vw-scirocco-gtx": { hiSum: NaN, t100: 7.541666666666831 },
   "chaparral-2d": { hiSum: NaN, t100: 4.733333333333358 },
   "chaparral-2d-67": { hiSum: NaN, t100: NaN },
   "porsche-934-rsr": { hiSum: NaN, t100: 5.083333333333376 },
-  "f1-2007": { hiSum: 127.82626637291061, t100: 2.774999999999993 },
-  "bmw-m6-gt3": { hiSum: 126.98493091485591, t100: 3.4999999999999902 },
+  "f1-2007": { hiSum: 127.86656484954882, t100: 2.774999999999993 },
+  "bmw-m6-gt3": { hiSum: 126.74399173957032, t100: 3.4999999999999902 },
   // The kart tops out at 99 km/h: no trace at 90 km/h and up, no 0–100
   ka100: { hiSum: NaN, t100: NaN },
 };
 /** LC26 on assisted dials (TC 5/9): stays ≥ 90 km/h through the full 4 s sweep */
-const LC26_ASSISTED_HI_SUM = 236.20714268026003;
+const LC26_ASSISTED_HI_SUM = 238.51624760643338;
 
 if (RECORD) {
   const out: Record<string, { hiSum: number; t100: number }> = {};

@@ -270,6 +270,38 @@ for (const K of CARS) {
         slip = Math.max(slip, ...raw.telemetry.wheelSlipRatios.slice(2));
       }
       check(`${label}: flat out from rest with no TC the rears light up`, slip > 0.5, `max rear slip ${fmt(slip)}`);
+
+      // Floored in first from 9 m/s on the pad, a steady steer seed (fractions of the rack) held all the way: the
+      // sideways speed it reaches in 8 s, and when it first passes 1 m/s
+      const floored = (preset: 'semi_pro' | 'assisted', seed: number) => {
+        const s = K.make(pad);
+        s.assistPreset = preset;
+        s.autoGearbox = true;
+        s.teleportToDistance(1000, 9);
+        let vyMax = 0;
+        let tSpin = NaN;
+        for (let t = 0; t < 8; t += DT) {
+          s.step(DT, { throttle: 1, analogSteer: seed });
+          vyMax = Math.max(vyMax, Math.abs(s.vyMs));
+          if (Number.isNaN(tSpin) && Math.abs(s.vyMs) > 1) tSpin = t * Math.sign(s.vyMs);
+        }
+        return { vyMax, tSpin };
+      };
+      // The TC the assisted aids add holds the rears under their peak slip, so it runs straight, and a seed of 0.013°
+      // at the road wheels does not turn it round
+      const tcStraight = floored('assisted', 0);
+      const tcSeeded = floored('assisted', 0.0005);
+      check(`${label}: floored in first on the assisted TC it runs straight`, tcStraight.vyMax < 0.1 && tcSeeded.vyMax < 0.5,
+        `sideways at most ${fmt(tcStraight.vyMax, 3)} m/s, ${fmt(tcSeeded.vyMax, 3)} with a 0.013° steer seed`);
+      // With no TC (the car has none; semi-pro leaves it off) the rears run away past their peak slip and the car spins,
+      // as a driver who holds the wheel still would. It has no side of its own: a 0.005° steer seed either way turns
+      // it to that side, at the same moment
+      const right = floored('semi_pro', 0.0002);
+      const left = floored('semi_pro', -0.0002);
+      check(`${label}: with no TC its power spin goes the way a 0.005° seed sends it, either side`,
+        Number.isFinite(right.tSpin) && Number.isFinite(left.tSpin) && Math.sign(right.tSpin) === -Math.sign(left.tSpin) &&
+          Math.abs(Math.abs(right.tSpin) - Math.abs(left.tSpin)) < 0.05,
+        `sideways past 1 m/s at ${fmt(right.tSpin)} s with the seed right, ${fmt(left.tSpin)} s with it left (the sign: which way)`);
     }
     // Top gear at the limiter against the power the car has against its drag
     const top = C.gearbox.ratios.length - 1;

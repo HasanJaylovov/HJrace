@@ -2,6 +2,8 @@
  * The steering torque is the moment of the front tyres' road loads about their kingpins, both cars:
  *   node scripts/verify/run-verify.mjs rack-torque
  *  - pneumatic trail from the contact patch (a/3), so it grows with load
+ *  - the rack's aligning moment: the tyre's trail at small slip, the brush's collapse toward the limit, and never on
+ *    the car (its motion is the same bit for bit with `?ffbtrail=linear`)
  *  - Fx at the scrub radius, Fy at the caster trail, Fz's KPI / caster weight-jacking, Mz and Mx onto the axis
  *  - a parked car's tyres twist against the road: the rim is heavy when turned in place and holds steady
  *  - hydraulic power steering takes part of the rack torque, the parked load most, so it stays inside full scale
@@ -15,9 +17,12 @@ import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery
 import { F12026_CAR_CONFIG } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import {
+  brushTrailShare,
   contactHalfLengthM,
   driverRackTorqueNm,
   kingpinMomentNm,
+  rackTrailShare,
+  setLinearRackTrail,
   spinFrictionArmM,
 } from '../../src/lib/sim/f12026-car/steering-torque';
 import { roadTextureHeightM, ROAD_TEXTURE_RMS_M } from '../../src/lib/sim/road-texture';
@@ -114,6 +119,7 @@ check("a tyre's own trail share replaces the third of the patch", () => {
   assert.ok(Math.abs(trail - w.patchHalfLengthM * share) < 1e-3, `${trail} vs ${w.patchHalfLengthM * share}`);
   return `${(trail * 1000).toFixed(1)} mm, ${(trail / w.patchHalfLengthM).toFixed(3)} of the half-length`;
 });
+
 check('a flat spot thumps the rack once a revolution, as the worn sector meets the road', () => {
   const wear = new Float32Array(16).fill(0.01);
   wear[5] = 0.02;
@@ -127,6 +133,97 @@ check('a flat spot thumps the rack once a revolution, as the worn sector meets t
   assert.ok(flatSpotThumpNm(0.004, 1, 80, 4000, wear) === 0, 'no shake from a trace of a flat');
   return `${Math.max(...shake).toFixed(2)} Nm crest`;
 });
+
+console.log("The rack's aligning moment");
+check("the brush's trail: (1 − u)³ / (1 − u + u²/3), gone once the patch slides", () => {
+  assert.equal(brushTrailShare(0), 1);
+  assert.ok(Math.abs(brushTrailShare(0.3) - 0.343 / 0.73) < 1e-12);
+  assert.equal(brushTrailShare(1), 0);
+  assert.equal(brushTrailShare(1.7), 0);
+});
+check("the rack's trail is the tyre's at small slip and falls to the brush's toward the limit", () => {
+  const e = 1e-4;
+  assert.equal(rackTrailShare(0), 1);
+  assert.ok(Math.abs((rackTrailShare(e) - 1) / e + 1) < 1e-3, "the linear trail's slope at zero slip");
+  for (let u = 0.01; u < 1; u += 0.01) {
+    const r = rackTrailShare(u);
+    assert.ok(r <= 1 - u + 1e-12 && r >= brushTrailShare(u) - 1e-12, `between the brush and the linear trail at ${u}`);
+  }
+  assert.ok(rackTrailShare(0.1) / 0.9 > 0.98, 'within 2 % of the linear trail at a tenth of the peak slip');
+  assert.ok(rackTrailShare(0.75) < 0.1, 'all but gone at three quarters of the peak slip');
+  assert.equal(rackTrailShare(1), 0);
+  assert.equal(rackTrailShare(1.5), 0);
+  // The aligning moment F(u)·t(u) of a brush tyre (no extra fullness) peaks earlier and lower than the linear trail's
+  const peakAt = (share: (u: number) => number) => {
+    let best = 0;
+    let at = 0;
+    for (let u = 0; u <= 1; u += 1e-4) {
+      const m = (1 - (1 - u) ** 3) * share(u);
+      if (m > best) [best, at] = [m, u];
+    }
+    return [at, best];
+  };
+  const [uLin, mLin] = peakAt((u) => Math.max(0, 1 - u));
+  const [uRack, mRack] = peakAt(rackTrailShare);
+  assert.ok(uLin > 0.35 && uRack > 0.27 && uRack < 0.33, `peaks at ${uLin} / ${uRack}`);
+  assert.ok(mRack / mLin > 0.85 && mRack / mLin < 0.9, `${mRack / mLin}`);
+  return `Mz peaks at u ${uRack.toFixed(2)} (linear ${uLin.toFixed(2)}), ${((mRack / mLin - 1) * 100).toFixed(0)} %`;
+});
+check("in a corner the rack feels that trail; ?ffbtrail=linear gives it the tyre's own", () => {
+  const corner = () => {
+    const c = make(AMG_GT3_CONFIG, 120 / 3.6);
+    for (let t = 0; t < 2; t += DT) c.step(DT, { throttle: 0.3, brake: 0, steer: -0.12 * Math.min(1, t) });
+    return c.wheels[1];
+  };
+  const w = corner();
+  const share = rackTrailShare(w.combinedSlip) / Math.max(1e-6, 1 - w.combinedSlip);
+  assert.ok(w.combinedSlip > 0.2 && w.combinedSlip < 0.9, `slip ${w.combinedSlip}`);
+  assert.ok(Math.abs(w.mzRack / w.mz - share) < 1e-9 && share < 0.98, `${w.mzRack / w.mz} vs ${share}`);
+  setLinearRackTrail(true);
+  try {
+    const lin = corner();
+    assert.equal(lin.mzRack, lin.mz);
+    assert.equal(lin.mz, w.mz);
+  } finally {
+    setLinearRackTrail(false);
+  }
+  return `u ${w.combinedSlip.toFixed(2)}: ${w.mz.toFixed(0)} → ${w.mzRack.toFixed(0)} Nm`;
+});
+for (const [name, config] of CARS) {
+  check(`${name}: the rack's moment never reaches the car: up to the limit and past it, it moves the same bit for bit`, () => {
+    const drive = (linear: boolean) => {
+      setLinearRackTrail(linear);
+      try {
+        const c = make(config, 150 / 3.6);
+        const motion: number[] = [];
+        const ffb: number[] = [];
+        let pedal = 0.5;
+        for (let t = 0; t < 5; t += DT) {
+          pedal = THREE.MathUtils.clamp(pedal + (c.telemetry.speedKmh < 150 ? 0.04 : -0.04), 0, 1);
+          c.step(DT, { throttle: pedal, brake: t > 4.2 ? 0.6 : 0, steer: -Math.min(0.55, Math.max(0, t - 0.5) * 0.14) });
+          motion.push(
+            c.position.x, c.position.y, c.position.z, c.velocity.x, c.velocity.y, c.velocity.z,
+            c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w,
+            c.angularVelocity.x, c.angularVelocity.y, c.angularVelocity.z,
+            ...c.wheels.map((w) => w.omega), ...c.wheels.map((w) => w.steerRad)
+          );
+          ffb.push(...c.takeFfbSubframeSamples());
+        }
+        return { motion, ffb, slip: Math.max(c.wheels[0].combinedSlip, c.wheels[1].combinedSlip) };
+      } finally {
+        setLinearRackTrail(false);
+      }
+    };
+    const lin = drive(true);
+    const rack = drive(false);
+    assert.equal(rack.motion.length, lin.motion.length);
+    for (let i = 0; i < lin.motion.length; i++) assert.ok(Object.is(rack.motion[i], lin.motion[i]), `motion differs at ${i}`);
+    let lighter = 0;
+    for (let i = 0; i < lin.ffb.length; i++) if (Math.abs(rack.ffb[i]) < Math.abs(lin.ffb[i]) - 1e-3) lighter++;
+    assert.ok(lighter > 0.1 * lin.ffb.length, `the rim lighter in ${lighter} of ${lin.ffb.length} samples`);
+    return `${lin.motion.length} values the same; rim lighter in ${((100 * lighter) / lin.ffb.length).toFixed(0)} % of samples`;
+  });
+}
 
 console.log('Moments about the kingpin');
 {
@@ -279,7 +376,7 @@ for (const [name, config] of CARS) {
         const [L, R] = c.wheels;
         rim.push(s[s.length - 1] as number);
         loads.push([
-          L.fx, R.fx, L.fy, R.fy, L.fz, R.fz, L.mz + L.mzTwist, R.mz + R.mzTwist, L.mx, R.mx, L.gyroSteerNm, R.gyroSteerNm,
+          L.fx, R.fx, L.fy, R.fy, L.fz, R.fz, L.mzRack + L.mzTwist, R.mzRack + R.mzTwist, L.mx, R.mx, L.gyroSteerNm, R.gyroSteerNm,
           L.kerbHit.hitN, R.kerbHit.hitN,
         ]);
         dLoad.push(L.fz - R.fz);

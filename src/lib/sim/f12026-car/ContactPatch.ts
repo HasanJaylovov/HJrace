@@ -22,10 +22,17 @@
  *       meets the tyre's arc and lifts it before the centre is over the step, and a trailing edge holds it up after,
  *    and by nothing when all of them are lower: a seam or hole under one sample cannot pull the tyre into it. On a
  *    plane every rise is zero, so the existing contact (deflection along the normal) is unchanged on smooth road.
- *  - Normal: the plane through the samples, its slope along from the fore-aft pair and across from the tread-edge
- *    pair. A sample in a hole or over a drop deeper than c counts at depth c (the tread reaches no further down), so a
- *    seam or edge under one sample does not tip the patch into it; the slope is capped at the steepest ground a car is
- *    seated on.
+ *  - Normal: the plane through the samples the tyre rests on, its slope along from the fore-aft pair and across from
+ *    the tread-edge pair. A sample touches when it reaches the enveloped height (within `CONTACT_TOL_M`); the centre
+ *    touches when the tyre is not lifted off it. A sample in a slot, a hole or past a drop carries no load and tilts
+ *    nothing: with both of a pair touching the slope is theirs, with one it runs from the enveloped contact at the
+ *    centre to that sample, with neither it is the local road plane's. When the other pair holds the tyre off the
+ *    centre, that plane is kept only where the centre's own surface has its slope: the pair then lies in a gutter, such
+ *    as the foot of a kerb's rise, which runs with the ground's grade under the tyre. Where they disagree the centre is
+ *    on a slot's ramp or a step's face, and the pair's slope reads level (so a slot bridged on a grade reads level for
+ *    that moment). As in a multi-point contact whose unloaded points add no force, the tread bridges a slot instead of
+ *    tipping into it. On a smooth road or grade every sample touches and the plane is the five samples' as before. The
+ *    slope is capped at the steepest ground a car is seated on.
  *  - Surface, grip and the surface's physics come from the centre sample, as before.
  *
  * A ground with `queryMany` (the track colliders) answers all five samples in one pass over its grid cell's triangles;
@@ -35,6 +42,20 @@
 
 import type { GroundHit, GroundQuery } from './TrackColliderQuery';
 import { createGroundHit } from './TrackColliderQuery';
+
+/**
+ * A sample within this of the enveloped contact height carries the tyre (m). Far shallower than a kerb's slots or the
+ * tread's reach past a drop (the cam, 8-12 mm), deep enough that a smooth road, grade or crest, and the default 2 mm kerb
+ * ripple (whose curvature drops a patch end at most ≈ 3 mm below the plane), keep every sample and the five-sample plane
+ */
+const CONTACT_TOL_M = 0.003;
+
+/**
+ * The centre's own surface (its triangle) agrees with the local plane through the samples when their slopes differ by
+ * no more than this (rise over run, about 3°): over twice the steepest slope of the default 2 mm kerb ripple, which the
+ * samples' heights carry and the triangle does not, and far below a slot's ramp or a step's face
+ */
+const OWN_SLOPE_TOL = 0.05;
 
 /** Scratch: the five sample points (centre, lead, trail, left, right) and hits for the outer four ([0] is the caller's) */
 const _xs = new Float64Array(5);
@@ -46,6 +67,31 @@ function gentler(a: number, b: number): number {
   if (a > 0 && b > 0) return a < b ? a : b;
   if (a < 0 && b < 0) return a > b ? a : b;
   return 0;
+}
+
+/**
+ * Slope along one axis from a pair of samples (a ahead / left, b behind / right) and whichever of them touch: theirs
+ * when both do, from the enveloped contact at the centre (`lift` over it) to the one that does. With neither, the local
+ * plane's `s0` while the centre carries the tyre. Lifted off the centre by the other pair, the tyre bridges this axis's
+ * samples: `s0` still while the centre's own surface has that slope (`ownAgrees`: the samples lie in a gutter running
+ * with the grade, as the ground under the other pair does), else level, since `s0` measured from a centre on a slot's
+ * ramp would be the ramp's (rises are over the local plane, `half` the samples' distance from the centre)
+ */
+function pairSlope(
+  ra: number,
+  rb: number,
+  inA: boolean,
+  inB: boolean,
+  lift: number,
+  half: number,
+  s0: number,
+  centreIn: boolean,
+  ownAgrees: boolean
+): number {
+  if (inA && inB) return s0 + (ra - rb) / (2 * half);
+  if (inA) return s0 + (ra - lift) / half;
+  if (inB) return s0 + (lift - rb) / half;
+  return centreIn || ownAgrees ? s0 : 0;
 }
 
 /**
@@ -119,11 +165,17 @@ export function queryContactPatch(
   const rLeft = Math.max(-cam, dLeft - sAcross0 * halfWidth);
   const rRight = Math.max(-cam, dRight + sAcross0 * halfWidth);
 
-  out.height = hC + Math.max(0, 0.5 * (rLead + rTrail), 0.5 * (rLeft + rRight), Math.max(rLead, rTrail) - cam);
+  const lift = Math.max(0, 0.5 * (rLead + rTrail), 0.5 * (rLeft + rRight), Math.max(rLead, rTrail) - cam);
+  out.height = hC + lift;
 
-  // Plane-fit slope (world XZ gradient of the height), capped
-  const sAlong = sAlong0 + (rLead - rTrail) / (2 * halfLength);
-  const sAcross = sAcross0 + (rLeft - rRight) / (2 * halfWidth);
+  // Plane-fit slope (world XZ gradient of the height) through the samples that reach the enveloped height, capped.
+  // The centre's own surface slopes (from its hit's normal, before `out` takes the patch's) are −(n·axis) / ny.
+  const touch = lift - CONTACT_TOL_M;
+  const centreIn = lift <= CONTACT_TOL_M;
+  const ownAlongAgrees = Math.abs(out.nx * fwdX + out.nz * fwdZ + sAlong0 * out.ny) <= OWN_SLOPE_TOL * out.ny;
+  const ownAcrossAgrees = Math.abs(out.nx * leftX + out.nz * leftZ + sAcross0 * out.ny) <= OWN_SLOPE_TOL * out.ny;
+  const sAlong = pairSlope(rLead, rTrail, rLead >= touch, rTrail >= touch, lift, halfLength, sAlong0, centreIn, ownAlongAgrees);
+  const sAcross = pairSlope(rLeft, rRight, rLeft >= touch, rRight >= touch, lift, halfWidth, sAcross0, centreIn, ownAcrossAgrees);
   let gx = sAlong * fwdX + sAcross * leftX;
   let gz = sAlong * fwdZ + sAcross * leftZ;
   const g = Math.sqrt(gx * gx + gz * gz);

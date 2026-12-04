@@ -37,6 +37,7 @@ import { acBrakes } from '../cars/ac-physics-patch';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tyreGaugePressureOfGas } from '../../src/lib/sim/tyre-pressure';
+import { AC_PHYSICS_HZ } from '../../src/lib/sim/ac-physics-rate';
 
 const failures: string[] = [];
 let checks = 0;
@@ -713,15 +714,15 @@ section('Porsche 934 Turbo RSR', 'pfa_porsche_934t_rsr_rr', (mod) => {
   eq('934 TC RATE_HZ', E.tcRateHz, el('TRACTION_CONTROL', 'RATE_HZ'));
   eq('934 TC MIN_SPEED_KMH', E.tcMinSpeedKmh, el('TRACTION_CONTROL', 'MIN_SPEED_KMH'));
 
-  // The turbo: the boost law, its cap, the lags (closing (1 − LAG) of the gap 444 times a second) and the gauge
+  // The turbo: the boost law, its cap, the lags ((1 − LAG) of the gap closed each step, 333 a second) and the gauge
   const turbo = config.engine.turbo!;
   const t = (key: string) => mod.num('engine.ini', 'TURBO_0', key);
   eq('934 TURBO MAX_BOOST', turbo.maxBoost, t('MAX_BOOST'));
   eq('934 TURBO WASTEGATE (no lower than MAX_BOOST)', turbo.maxBoost, Math.min(t('MAX_BOOST'), t('WASTEGATE')));
   eq('934 TURBO REFERENCE_RPM', turbo.referenceRpm, t('REFERENCE_RPM'));
   eq('934 TURBO GAMMA', turbo.gamma, t('GAMMA'));
-  eq('934 TURBO LAG_UP', turbo.spoolUpS, 1 / ((1 - t('LAG_UP')) * 444), 1e-3);
-  eq('934 TURBO LAG_DN', turbo.spoolDownS, 1 / ((1 - t('LAG_DN')) * 444), 1e-3);
+  eq('934 TURBO LAG_UP', turbo.spoolUpS, 1 / ((1 - t('LAG_UP')) * AC_PHYSICS_HZ), 1e-3);
+  eq('934 TURBO LAG_DN', turbo.spoolDownS, 1 / ((1 - t('LAG_DN')) * AC_PHYSICS_HZ), 1e-3);
   eq('934 TURBO DISPLAY_MAX_BOOST', turbo.displayMaxBoostBar, t('DISPLAY_MAX_BOOST'));
   eq('934 TURBO the throttle inside the boost law', turbo.throttleInBoostLaw ? 1 : 0, 1);
   // The boost controller's wastegate (ctrl_turbo0.ini, by rpm) stands above the turbo's own boost at every rpm, so the
@@ -827,8 +828,8 @@ section('BMW M6 GT3', 'bm_bmw_m6_gt3', (mod) => {
   eq('M6 TURBO DISPLAY_MAX_BOOST (both)', turbo.displayMaxBoostBar, t(0, 'DISPLAY_MAX_BOOST') + t(1, 'DISPLAY_MAX_BOOST'));
   eq('M6 TURBO REFERENCE_RPM', turbo.referenceRpm, t(0, 'REFERENCE_RPM'));
   eq('M6 TURBO GAMMA', turbo.gamma, t(0, 'GAMMA'));
-  eq('M6 TURBO LAG_UP', turbo.spoolUpS, 1 / ((1 - t(0, 'LAG_UP')) * 444), 1e-3);
-  eq('M6 TURBO LAG_DN', turbo.spoolDownS, 1 / ((1 - t(0, 'LAG_DN')) * 444), 1e-3);
+  eq('M6 TURBO LAG_UP', turbo.spoolUpS, 1 / ((1 - t(0, 'LAG_UP')) * AC_PHYSICS_HZ), 1e-3);
+  eq('M6 TURBO LAG_DN', turbo.spoolDownS, 1 / ((1 - t(0, 'LAG_DN')) * AC_PHYSICS_HZ), 1e-3);
   eq('M6 TURBO the throttle inside the boost law', turbo.throttleInBoostLaw ? 1 : 0, 1);
   // The anti-lag in the car's script: each turbo held at its base boost under 20 % pedal, in gear, over 500 rpm
   const scriptPath = join(mod.dir, 'script.lua');

@@ -435,6 +435,7 @@ export class SimRuntime {
     if (this.car) {
       this.car.raceControl = race.ownRaceControl;
       this.car.gridHold = false;
+      this.car.inRace = false;
       this.car.speedLimiterMs = undefined;
       this.car.aiSpeedCapMs = Infinity;
       this.car.aiLineBiasM = 0;
@@ -605,6 +606,7 @@ export class SimRuntime {
       const frozen = race?.field.playerFrozen === true;
       const onGrid = frozen && race!.field.manualStart && !race!.field.gridStanding;
       if (race) car.gridHold = onGrid;
+      if (race) car.inRace = race.field.raceRulesActive;
       if (!frozen || onGrid) {
         car.step(SIM_TICK_S, inputs);
         const samples = car.telemetry.ffbSubframeSamples;

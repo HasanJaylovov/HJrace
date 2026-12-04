@@ -87,7 +87,11 @@ export function suspensionSupportsHeave(type: SuspensionTypeEnum): boolean {
 export interface ChassisData {
   /** Car + driver, no fuel (kg) */
   totalMassKg: number;
-  /** Static front axle share of the weight */
+  /**
+   * Front share of the sprung mass's weight: the CG sits `wheelbase · (1 − f)` behind the front axle (a car.ini's
+   * CG_LOCATION). Each hub's own weight adds to its axle, so the front axle carries `(sprung · f + 2 · unsprungMassFront)
+   * / totalMassKg` of the car at rest
+   */
   frontWeightFraction: number;
   wheelbase: number;
   trackWidthFront: number;
@@ -1382,6 +1386,11 @@ export interface TyresThermalPatchData {
    * the brake disc heats. Absent (or any value absent): typical 18" racing-wheel values
    */
   rimGas?: Partial<RimGasCavityThermalData>;
+  /**
+   * Heat history's strength: the grip the rubber loses for good per √(1000 K·s) its band runs over the window's top
+   * (`heatHistoryGrip`). Absent: the gentle default every compound without data of its own has
+   */
+  heatHistoryLoss?: number;
 }
 
 /**
@@ -1587,6 +1596,46 @@ export function blanketTempC(t: TyresCompoundData): number {
   if (racesOnBlankets(p)) return p.coldRefC;
   const [lo, hi] = t.thermalData.optimalTempC;
   return Math.min(TYRE_BLANKET_MAX_C, 0.5 * (lo + hi));
+}
+
+/**
+ * An F1 slick's grip (% of new) against the share of its tread worn away, read per tread band: a slow loss through most
+ * of the tread's life (≈ 4 % by 70 %, ≈ 6 % by 90 %, where the cliff starts and an AI car stops for tyres), then the
+ * cliff as the band wears through to the base rubber, its last 5 % costing a fifth of its grip [est]. A band at the
+ * cliff takes its tyre down by its share of the load, so the cambered inner band leads. This is the wear part of a
+ * stint's degradation only: a tyre run over its window loses grip on top of it (temperature, blistering, heat history)
+ */
+export const F1_SLICK_WEAR_SHAPE: ReadonlyArray<readonly [number, number]> = [
+  [0, 100],
+  [0.2, 99.2],
+  [0.4, 98.2],
+  [0.6, 97.0],
+  [0.7, 96.3],
+  [0.8, 95.4],
+  [0.9, 94.2],
+  [0.95, 92.4],
+  [0.975, 86.0],
+  [1.0, 75.0],
+];
+
+/**
+ * A grip-against-temperature curve moved onto a new working window: the points below the curve's own peak window move
+ * with its bottom edge, the points above it with its top edge, so its warm-up and overheating shapes stay as they are
+ */
+export function slickWindowCurve(curve: LutPoints, window: readonly [number, number]): LutPoints {
+  const peak = Math.max(...curve.map(([, g]) => g));
+  const top = curve.filter(([, g]) => g >= peak - 1e-6);
+  const lo = top[0][0];
+  const hi = top[top.length - 1][0];
+  return curve.map(([t, g]) => [t <= lo ? t + window[0] - lo : t >= hi ? t + window[1] - hi : window[0] + ((t - lo) / (hi - lo)) * (window[1] - window[0]), g] as [number, number]);
+}
+
+/**
+ * An F1 slick's wear data: `F1_SLICK_WEAR_SHAPE` over the compound's tread life, `wearKm` of sliding counted once at
+ * `loadRefN` of load and in proportion over it
+ */
+export function f1SlickWear(wearKm: number, loadRefN: number): NonNullable<TyresCompoundData['wear']> {
+  return { curve: F1_SLICK_WEAR_SHAPE.map(([frac, pct]) => [Number((frac * wearKm).toFixed(3)), pct]), loadScaled: true, loadRefN };
 }
 
 /**

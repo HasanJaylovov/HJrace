@@ -7112,6 +7112,8 @@ export class DriveSession {
             (mpFrame?.phase === "lights" && mpManualStart);
         if (!raceInWorker) {
           physics.gridHold = gridHeld;
+          // A race is on for the car whatever its class (its tyres keep a heat history), from the lights to its flag
+          physics.inRace = mpRace ? mpRace.raceRulesActive : aiField ? aiField.raceRulesActive : false;
         }
         // A jump start: race control's call once the lights are out (+5 s, +10 s for a big one), into an AI race's
         // ledger and feed; an online race serves it with the player's own penalties below
@@ -7564,8 +7566,8 @@ export class DriveSession {
                 physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: boxS, pitLane: true });
                 mpRace.lapClock.rewindTo(boxS, raceT, mpRace.lapClock.distM - back);
               } else {
-                // No pit lane here: back on the road where it is, facing the right way, stopped
-                physics.teleportToDistance(physics.sMeters, 0, 0);
+                // No pit lane here: back on the road where it is, facing the right way, stopped, on the tyres it had
+                physics.teleportToDistance(physics.sMeters, 0, 0, true);
               }
               wheelFfb.stop();
               mpRace.lapClock.invalidateCurrentLap();

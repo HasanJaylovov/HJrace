@@ -617,7 +617,8 @@ export interface CarTelemetry {
   suspensionTravelMm: [number, number, number, number]; // FL, FR, RL, RR suspension compression (mm)
   suspensionVelocityMs: [number, number, number, number]; // FL, FR, RL, RR shock velocity (m/s, + = compressing), from the last physics step
   tireTempsC: [number, number, number, number]; // FL, FR, RL, RR (°C)
-  tireWearPct: [number, number, number, number]; // FL, FR, RL, RR (0..100% wear)
+  /** FL, FR, RL, RR: each tyre's most worn tread band (0..100 % of its tread), what an AI car calls a stop for worn tyres by */
+  tireWearPct: [number, number, number, number];
   /** Tread surface temperatures across each tyre, left → right as seen from behind (°C) */
   tireBandTempsC?: [Band3, Band3, Band3, Band3];
   /** Current inflation pressures (psi gauge) */

@@ -475,9 +475,10 @@ console.log('\n4. Multi-Lap Thermal/Brake/Pressure Balance & Nuzzi Rain Tyres');
   const discR = sumDiscR / Math.max(1, samples);
   const psiF = sumPsiF / Math.max(1, samples);
   const psiR = sumPsiR / Math.max(1, samples);
+  // Soft wear: its 6.6 km tread life (worst band at the cliff on lap 18 at Valencia, 63cf02d8d) wears ≈2.2 %/lap here
   check(
     '3-lap RISE stint: tyre core in 82–104 °C, 0 blistering, realistic Soft wear',
-    coreF >= 82 && coreF <= 104 && coreR >= 82 && coreR <= 104 && maxBlister < 0.05 && wearLap3 >= 2.5 && wearLap3 <= 5.5 && minRh >= 6.0,
+    coreF >= 82 && coreF <= 104 && coreR >= 82 && coreR <= 104 && maxBlister < 0.05 && wearLap3 >= 1.6 && wearLap3 <= 4.5 && minRh >= 6.0,
     `core=${coreF.toFixed(1)}/${coreR.toFixed(1)}°C, bls=${maxBlister.toFixed(2)}, wear=${wearLap3.toFixed(2)}%/lap, minRH=${minRh.toFixed(1)}mm`
   );
   check(

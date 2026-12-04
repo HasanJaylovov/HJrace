@@ -792,6 +792,8 @@ interface FieldCar {
   compoundsUsed: Set<TireCompound>;
   /** Completed laps when the current tyre stint began (0 at race start, updated on pit release for out-lap warmup) */
   stintStartLap: number;
+  /** Its most worn tread band at the start of its last lap, as a share of the wear at its grip cliff (`planStop`) */
+  lapStartTyreWear: number;
   /** Its pit box (index into the lane's boxes) */
   pitBox: number;
   /** The driver's full name for the results (AiDriverDef.name); absent: the label */
@@ -1697,6 +1699,7 @@ export class AiOpponentField implements AiRace {
       car.compoundsUsed.clear();
       car.compoundsUsed.add(sim.tireCompound);
       car.stintStartLap = 0;
+      car.lapStartTyreWear = 0;
       car.pitLaps = [];
       car.lastWallDamageMs = sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
       car.craft.reset();
@@ -1943,6 +1946,7 @@ export class AiOpponentField implements AiRace {
       pitStops: 0,
       compoundsUsed: new Set<TireCompound>([sim.tireCompound]),
       stintStartLap: 0,
+      lapStartTyreWear: 0,
       pitBox: 0,
       craft: new RacecraftMemory(),
       gridSlot: 0,
@@ -2083,6 +2087,7 @@ export class AiOpponentField implements AiRace {
       car.compoundsUsed.clear();
       car.compoundsUsed.add(car.sim.tireCompound);
       car.stintStartLap = 0;
+      car.lapStartTyreWear = 0;
       car.pitLaps = car.ai && this.pitLane ? plannedStopLaps(this.raceLaps, this.pitStopsRequired, car.rng) : [];
       car.lastWallDamageMs = car.sim.telemetry.f12026?.wallImpact?.atMs ?? 0;
       car.craft.reset();
@@ -4423,7 +4428,8 @@ export class AiOpponentField implements AiRace {
       if (ctl.needsMarshal && this.clearBehind(car)) {
         const sample = this.track.getSampleAtDistance(sim.sMeters);
         const lineLat = aiLineOffsetM(sample, sim.racingLineId);
-        sim.teleportToDistance(sim.sMeters, 0, lineLat);
+        // On the tyres it had: the marshals move the car, they don't fit it a new set
+        sim.teleportToDistance(sim.sMeters, 0, lineLat, true);
         sim.lateralOffsetM = lineLat;
         car.biasM = 0;
         car.biasVelMs = 0;
@@ -4466,8 +4472,15 @@ export class AiOpponentField implements AiRace {
     return pick;
   }
 
-  /** At a lap's start: a required stop due this lap, or worn tyres; a damaged car any time (`stepPit`'s caller) */
+  /**
+   * At a lap's start: a required stop due this lap, or worn tyres; a damaged car any time (`stepPit`'s caller). Worn
+   * tyres are judged by the most worn tread band (a cambered tyre's inner one) against where its compound's grip cliff
+   * starts, as it will be at the end of the lap, where the car turns in: worn by as much again as over the last lap
+   */
   private planStop(car: FieldCar): void {
+    const tyreWear = car.sim.tyreWearToCliff?.() ?? Math.max(0, ...(car.sim.telemetry.tireWearPct ?? [0])) / 70;
+    const lapWear = Math.max(0, tyreWear - car.lapStartTyreWear);
+    car.lapStartTyreWear = tyreWear;
     if (!this.pitLane || !car.ai || car.pitRun || car.pitWant || car.finishTimeS !== null || car.retired) return;
     const lap = car.clock.lapsDone + 1;
     const left = this.lapsLeft(car);
@@ -4476,8 +4489,7 @@ export class AiOpponentField implements AiRace {
       car.pitWant = { compound: this.stopCompound(car), repairS: car.damage.pristine ? 0 : repairS(car.damage.overall, 0) };
       return;
     }
-    const wear = Math.max(0, ...(car.sim.telemetry.tireWearPct ?? [0])) / 100;
-    const why = ownStopWanted(wear, car.damage.overall, left, this.damageLevel !== 'off');
+    const why = ownStopWanted(tyreWear + lapWear, car.damage.overall, left, this.damageLevel !== 'off');
     if (why) {
       // A stop of its own counts towards the required ones
       if (car.pitLaps.length) car.pitLaps.shift();
