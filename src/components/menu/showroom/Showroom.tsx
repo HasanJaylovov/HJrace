@@ -43,6 +43,8 @@ export const Showroom: React.FC<ShowroomProps> = (props) => {
   useEffect(() => {
     if (!viewer) return;
     const onKey = (e: KeyboardEvent) => {
+      // The browser's own shortcuts (Ctrl/Cmd with + or − to zoom, Alt with ← to go back) stay the browser's
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const step = e.shiftKey ? 0.14 : 0.06;
       switch (e.code) {
         case "ArrowLeft":
