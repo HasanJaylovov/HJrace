@@ -40,10 +40,13 @@ const ARC_W = 64;
 const ARC_H = 240;
 /** The arcs' distance from the screen's side (px, as `clamp(6px,0.8cqw,16px)` at most) */
 const ARC_SIDE = 16;
-/** While a car stays alongside, the panels are measured again this often at most (ms) */
+/** While a car stays alongside, the panels are measured again this often at most (ms); a panel resized (the MFD opened
+ * or closed, the lap list grown) is measured on the next frame */
 const MEASURE_MS = 250;
 
-const Arcs: React.FC<{ step: BlindSpotStep; side: "left" | "right"; s: number; band: ArcBand | null }> = ({ step, side, s, band }) => {
+/** `band`: where to draw (undefined: not measured yet, centred; null: no clear stretch on this side, not drawn) */
+const Arcs: React.FC<{ step: BlindSpotStep; side: "left" | "right"; s: number; band: ArcBand | null | undefined }> = ({ step, side, s, band }) => {
+  if (band === null) return null;
   const h = band ? band.height : ARC_H * s;
   return (
     <svg
@@ -69,19 +72,21 @@ const Arcs: React.FC<{ step: BlindSpotStep; side: "left" | "right"; s: number; b
 };
 
 interface ArcBands {
-  left: ArcBand;
-  right: ArcBand;
+  left: ArcBand | null;
+  right: ArcBand | null;
 }
 
-const sameBand = (a: ArcBand, b: ArcBand) => Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1;
+const sameBand = (a: ArcBand | null, b: ArcBand | null) =>
+  a === b || (a !== null && b !== null && Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1);
 
-/** Each side's band, from the panels drawn in `root` (those marked `data-gt-block`) */
-function measureBands(root: HTMLElement, want: number): ArcBands {
+/** Each side's band, from the panels drawn in `root` (those marked `data-gt-block`); `watch`, when given, follows them */
+function measureBands(root: HTMLElement, want: number, watch: ResizeObserver | null): ArcBands {
   const frame = root.getBoundingClientRect();
   const boxes: ScreenBox[] = [];
   root.querySelectorAll<HTMLElement>("[data-gt-block]").forEach((el) => {
     const r = el.getBoundingClientRect();
     boxes.push({ left: r.left - frame.left, right: r.right - frame.left, top: r.top - frame.top, bottom: r.bottom - frame.top });
+    watch?.observe(el);
   });
   const reach = ARC_SIDE + (want * ARC_W) / ARC_H;
   return {
@@ -92,30 +97,59 @@ function measureBands(root: HTMLElement, want: number): ArcBands {
 
 /**
  * The blind-spot arcs at the screen's sides. Each side's arcs keep to the band between the panels over and under them
- * (the running order, the lap list, the bottom corners), measured as a car comes alongside and a few times a second
- * while one stays; nothing is measured while the arcs are dark.
+ * (the running order, the lap list, the bottom corners with the MFD), measured as a car comes alongside, on the next
+ * frame after a panel grows or shrinks (the MFD opened, a lap added to the list) while one stays, and a few times a
+ * second meanwhile; a side with no clear band shows none. Nothing is measured or watched while the arcs are dark.
  */
 export const GtBlindSpot: React.FC<{ t: CarTelemetry; s: number; root: React.RefObject<HTMLElement | null> }> = ({ t, s, root }) => {
   const kept = useRef<BlindSpot>({ left: 0, right: 0 });
   const steps = blindSpotSteps(t.radar, kept.current);
   const shown = steps.left > 0 || steps.right > 0;
   const [bands, setBands] = useState<ArcBands | null>(null);
-  const measured = useRef({ at: -Infinity, shown: false });
+  const measured = useRef({ at: -Infinity, shown: false, resized: false, watching: false });
+  // A panel's height changing marks the next frame to measure again (widths change with the text, heights only when
+  // a panel opens, closes or grows a row); the callback itself reads nothing from the page
+  const watch = useRef<ResizeObserver | null>(null);
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const heights = new WeakMap<Element, number>();
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) {
+        const h = e.contentRect.height;
+        if (heights.get(e.target) === h) continue;
+        heights.set(e.target, h);
+        measured.current.resized = true;
+      }
+    });
+    watch.current = ro;
+    return () => {
+      ro.disconnect();
+      watch.current = null;
+    };
+  }, []);
   useLayoutEffect(() => {
     const m = measured.current;
+    if (!shown) {
+      if (m.watching) watch.current?.disconnect();
+      m.watching = false;
+      m.shown = false;
+      return;
+    }
     const now = performance.now();
-    // As a car comes alongside, then at most every MEASURE_MS while one stays (the panels may grow or move meanwhile)
-    const due = shown && (!m.shown || now - m.at >= MEASURE_MS);
-    m.shown = shown;
+    // As a car comes alongside, after a panel resized, then at most every MEASURE_MS while one stays
+    const due = !m.shown || m.resized || now - m.at >= MEASURE_MS;
+    m.shown = true;
     if (!due || !root.current) return;
     m.at = now;
-    const next = measureBands(root.current, ARC_H * s);
+    m.resized = false;
+    const next = measureBands(root.current, ARC_H * s, m.watching ? null : watch.current);
+    m.watching = watch.current !== null;
     setBands((b) => (b && sameBand(b.left, next.left) && sameBand(b.right, next.right) ? b : next));
   });
   return (
     <div className="pointer-events-none absolute inset-0">
-      <Arcs step={steps.left} side="left" s={s} band={bands?.left ?? null} />
-      <Arcs step={steps.right} side="right" s={s} band={bands?.right ?? null} />
+      <Arcs step={steps.left} side="left" s={s} band={bands ? bands.left : undefined} />
+      <Arcs step={steps.right} side="right" s={s} band={bands ? bands.right : undefined} />
     </div>
   );
 };

@@ -77,15 +77,16 @@ export interface ArcBand {
 
 /** Room kept between the arcs and a panel over or under them (px) */
 export const ARC_MARGIN = 12;
-/** The arcs shrink to fit a narrow band, never below this share of their own height */
+/** The arcs shrink to fit a narrow band, never below this share of their own height: under it they are not drawn */
 export const ARC_MIN_SHARE = 0.4;
 
 /**
  * One side's arcs: `want` px tall, in the free stretch of the screen's side nearest its middle (the panels reaching
- * across the arcs' column, `x0`..`x1`, each kept `ARC_MARGIN` clear). Where no stretch is tall enough they shrink into
- * the tallest, never below `ARC_MIN_SHARE` of their height, centred in it.
+ * across the arcs' column, `x0`..`x1`, each kept `ARC_MARGIN` clear; the MFD open in its corner is one of them). Where
+ * no stretch is tall enough they shrink to fill the tallest, down to `ARC_MIN_SHARE` of their height. Null where even
+ * that does not fit (a short screen with the MFD open under the lap list): no arcs rather than arcs over a panel.
  */
-export function arcBand(boxes: readonly ScreenBox[], x0: number, x1: number, screenH: number, want: number): ArcBand {
+export function arcBand(boxes: readonly ScreenBox[], x0: number, x1: number, screenH: number, want: number): ArcBand | null {
   // The column's taken stretches, sorted and merged
   const taken: [number, number][] = [];
   for (const b of boxes) {
@@ -115,6 +116,6 @@ export function arcBand(boxes: readonly ScreenBox[], x0: number, x1: number, scr
   if (screenH - ARC_MARGIN > from) consider(from, screenH - ARC_MARGIN);
   if (best) return best;
   const [a, b] = tallest;
-  const height = Math.max(want * ARC_MIN_SHARE, b - a);
-  return { top: (a + b - height) / 2, height };
+  if (b - a < want * ARC_MIN_SHARE) return null;
+  return { top: a, height: b - a };
 }

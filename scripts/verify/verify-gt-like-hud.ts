@@ -130,7 +130,8 @@ check('the steps go up as a car draws alongside from behind', () => {
 });
 check('a car in the same lane ahead or behind, or two lanes over, is not in the blind spot', () => {
   assert.deepEqual(blindSpotSteps([blip(0.3, -3)]), { left: 0, right: 0 });
-
+  assert.deepEqual(blindSpotSteps([blip(ALONGSIDE_MAX_X + 1, 0)]), { left: 0, right: 0 });
+});
 check('the arcs keep to the band between the panels over and under them on their side', () => {
   // Nothing in the way: centred, full height
   assert.deepEqual(arcBand([], 0, 80, 1080, 240), { top: 420, height: 240 });
@@ -138,24 +139,42 @@ check('the arcs keep to the band between the panels over and under them on their
   const order = { left: 20, right: 330, top: 30, bottom: 470 };
   const far = { left: 1600, right: 1890, top: 30, bottom: 900 };
   const below = arcBand([order, far], 0, 80, 1080, 240);
+  assert.ok(below);
   assert.equal(below.top, 470 + ARC_MARGIN);
   assert.equal(below.height, 240);
-  // 720p with a list over and the tyre card under: shrunk into the gap
+  // 720p with a list over and the folded MFD under: in the gap
   const list = { left: 1000, right: 1260, top: 20, bottom: 330 };
-  const mfd = { left: 1000, right: 1270, top: 560, bottom: 700 };
-  const fit = arcBand([list, mfd], 1200, 1280, 720, 175);
-  assert.ok(fit.top >= 330 + ARC_MARGIN && fit.top + fit.height <= 560 - ARC_MARGIN, JSON.stringify(fit));
+  const pill = { left: 1000, right: 1270, top: 560, bottom: 700 };
+  const fit = arcBand([list, pill], 1200, 1280, 720, 175);
+  assert.ok(fit && fit.top >= 330 + ARC_MARGIN && fit.top + fit.height <= 560 - ARC_MARGIN, JSON.stringify(fit));
   // A side full in the middle (4:3, the bottom corner lifted under the order): under the corner instead
   const lifted = { left: 10, right: 225, top: 290, bottom: 578 };
   const under = arcBand([{ left: 17, right: 287, top: 17, bottom: 280 }, lifted], 0, 80, 768, 200);
-  assert.ok(under.top >= 578 + ARC_MARGIN && under.top + under.height <= 768 - ARC_MARGIN, JSON.stringify(under));
+  assert.ok(under && under.top >= 578 + ARC_MARGIN && under.top + under.height <= 768 - ARC_MARGIN, JSON.stringify(under));
   assert.ok(under.height >= 200 * ARC_MIN_SHARE);
-  // No stretch tall enough anywhere: a share of the height, centred in the tallest
-  const tight = arcBand([{ left: 0, right: 100, top: 0, bottom: 500 }, { left: 0, right: 100, top: 540, bottom: 720 }], 0, 80, 720, 200);
-  assert.equal(tight.height, 200 * ARC_MIN_SHARE);
-  assert.equal(tight.top + tight.height / 2, 520);
+  // A stretch shorter than the arcs but over the least share: shrunk to fill it, inside the margins
+  const short = arcBand([{ left: 0, right: 100, top: 0, bottom: 300 }, { left: 0, right: 100, top: 450, bottom: 720 }], 0, 80, 720, 200);
+  assert.ok(short, 'hidden with room for a shrunk band');
+  assert.equal(short.top, 300 + ARC_MARGIN);
+  assert.equal(short.height, 150 - 2 * ARC_MARGIN);
 });
-  assert.deepEqual(blindSpotSteps([blip(ALONGSIDE_MAX_X + 1, 0)]), { left: 0, right: 0 });
+check('no clear stretch (720p, the MFD open under the lap list): no arcs, never over a panel', () => {
+  // As the kit draws it at 1280x720: the lap list ends at 332, the open MFD starts at 366
+  const list = { left: 1006, right: 1259, top: 21, bottom: 332 };
+  const mfd = { left: 984, right: 1259, top: 366, bottom: 698 };
+  assert.equal(arcBand([list, mfd], 1200, 1280, 720, 175), null);
+  // Anywhere a band is given, it clears every panel in its column by the margin
+  for (let gap = 0; gap <= 260; gap += 5) {
+    const over = { left: 0, right: 100, top: 0, bottom: 300 };
+    const under = { left: 0, right: 100, top: 300 + gap, bottom: 720 };
+    const band = arcBand([over, under], 0, 80, 720, 200);
+    if (!band) {
+      assert.ok(gap - 2 * ARC_MARGIN < 200 * ARC_MIN_SHARE, `hidden with ${gap} px free`);
+      continue;
+    }
+    assert.ok(band.top >= over.bottom + ARC_MARGIN - 1e-9 && band.top + band.height <= under.top - ARC_MARGIN + 1e-9, `${gap}: ${JSON.stringify(band)}`);
+    assert.ok(band.height >= 200 * ARC_MIN_SHARE - 1e-9);
+  }
 });
 check('each side takes its most overlapping car', () => {
   assert.deepEqual(blindSpotSteps([blip(2.5, -4.6), blip(2.4, -0.5), blip(-2.5, -3)]), { left: 2, right: 3 });
