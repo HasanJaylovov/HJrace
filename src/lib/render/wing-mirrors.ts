@@ -6,6 +6,7 @@ import { precompile } from "./compile-queue";
 import { applyNodePatch } from "./node-patches";
 import { aimMirrorCamera, fitMirrorView, reflectingGeometry, reflectingMirrorMaterial, type MirrorIsland } from "./mirror-reflection";
 import { darkenForOffscreen } from "./offscreen-lights";
+import { applyMirrorFar } from "./mirror-far";
 import { hasParallelCompile } from "./compile-slices";
 import type { ExtMirrorConfigEntry } from "./car-ext-fx-types";
 import { resolveMirrorOverride } from "./car-ext-displays";
@@ -442,6 +443,8 @@ export class WingMirrors {
     chassis.matrixWorld.decompose(this.chassisPos, this.chassisQuat, this.chassisScale);
     this.cam.position.copy(this.eye);
     this.cam.quaternion.copy(this.chassisQuat);
+    // (automatic quality's shorter-mirror rung, mirror-far.ts; the fitted view's offset is kept by the projection update)
+    applyMirrorFar(this.cam, CAMERA_FAR);
     this.cam.updateMatrixWorld(true);
 
     const prevTarget = r.getRenderTarget();

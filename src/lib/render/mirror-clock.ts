@@ -6,6 +6,10 @@
  *
  * Decided from the drawn frames' average interval, with a band between the two cadences: a frame rate at the edge
  * (45 fps) would otherwise flip between them, an uneven mirror that reads as a stutter of its own.
+ *
+ * Automatic quality's mirrors rung (adaptive-quality.ts `mirrorRate`) holds them to every second drawn frame at any
+ * frame rate: a 30-40 fps machine whose frames the CPU holds spends 4-7 ms of each on the rear view (it draws the
+ * scene again), so the every-frame cadence there is the slow frames' own cost. 15-20 Hz in the mirror for it.
  */
 
 /** Average drawn-frame interval (ms) above which the mirrors render every frame: under about 42.5 fps */
@@ -35,10 +39,13 @@ export class MirrorClock {
     return this.everyFrame;
   }
 
-  /** A drawn frame, `intervalMs` after the previous drawn one (0 or less: unknown): whether the mirrors render on it */
-  tick(intervalMs: number): boolean {
+  /**
+   * A drawn frame, `intervalMs` after the previous drawn one (0 or less: unknown): whether the mirrors render on it.
+   * `halfRate`: every second drawn frame whatever the frame rate (the mirrors rung)
+   */
+  tick(intervalMs: number, halfRate = false): boolean {
     if (intervalMs > 0) this.avgMs += (Math.min(intervalMs, MAX_SAMPLE_MS) - this.avgMs) * AVG_WEIGHT;
-    if (this.allowEveryFrameWhenSlow) {
+    if (this.allowEveryFrameWhenSlow && !halfRate) {
       if (this.everyFrame ? this.avgMs < EVERY_OTHER_BELOW_MS : this.avgMs > EVERY_FRAME_ABOVE_MS) this.everyFrame = !this.everyFrame;
     } else {
       this.everyFrame = false;

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { ShadowHold } from "./shadow-hold";
 import { precompile } from "./compile-queue";
 import { darkenForOffscreen } from "./offscreen-lights";
+import { applyMirrorFar } from "./mirror-far";
 
 /**
  * Virtual rear-view mirror: a top-centre strip on screen showing the road behind, for the views where the car's own
@@ -24,6 +25,8 @@ const V_FOV_DEG = (2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(H_FOV_DEG / 2
 const EYE = new THREE.Vector3(0, 1.08, -0.35);
 /** Tilted slightly down so the road fills the lower half */
 const PITCH_RAD = -0.035;
+/** How far the rear view draws (m), unless automatic quality's shorter-mirror rung pulls it in (mirror-far.ts) */
+const FAR_M = 300;
 
 /** Where the mirror sits on screen (CSS px from the top-left), shared with the HUD so it can make room */
 export function virtualMirrorRect(viewW: number, _viewH: number): { x: number; y: number; w: number; h: number } {
@@ -116,7 +119,7 @@ export class VirtualMirror {
     this.scene = scene;
     const rtOptions = { type: THREE.HalfFloatType, samples: 0, depthBuffer: true };
     this.rt = gpu ? new THREE.RenderTarget(RT_W, RT_H, rtOptions) : new THREE.WebGLRenderTarget(RT_W, RT_H, rtOptions);
-    this.cam = new THREE.PerspectiveCamera(V_FOV_DEG, ASPECT, 0.3, 300);
+    this.cam = new THREE.PerspectiveCamera(V_FOV_DEG, ASPECT, 0.3, FAR_M);
     this.material = gpu
       ? gpu.createComposite(this.rt.texture, this.uniforms)
       : new THREE.ShaderMaterial({
@@ -162,6 +165,7 @@ export class VirtualMirror {
     // The chassis' +Z is the nose, so a camera with its orientation looks backwards (cameras look down -Z)
     this.cam.position.copy(EYE).applyMatrix4(chassis.matrixWorld);
     this.cam.quaternion.copy(this.quat).multiply(this.pitch);
+    applyMirrorFar(this.cam, FAR_M);
     this.cam.updateMatrixWorld(true);
 
     const r = this.renderer;
