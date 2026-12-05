@@ -4,16 +4,17 @@
  * order; the all-cars board takes each driver's fastest lap in any car, each car on its current physics; a driver finds
  * their place and the places round it; the totals count laps and drivers as the panel and the title screen say them;
  * the answers anyone may share are kept a little while, and the rest never. The live count (cloudflare/api/presence.ts)
- * counts each tab in view once from the last minute's heartbeats, and keeps nothing else.
+ * counts each tab in view once, from its connection's pings or the old heartbeats, and keeps nothing else; the game
+ * holds one connection a tab, pings it in view, and beats instead where no connection can be had.
  *
  *   npx tsx scripts/verify/verify-board-stats.ts
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handleApi, onlineConfig, SHARED_ANSWER_S } from '../../cloudflare/api/index';
-import { PresenceCounter } from '../../cloudflare/api/presence';
+import { IDLE_CLOSE_MS, LIVE_PING, LIVE_PING_MS, LIVE_WINDOW_MS, MAX_SOCKETS, PresenceCounter } from '../../cloudflare/api/presence';
 import { formatCount, parseBoardPage, parsePopular, parsePublicStats, parseSiteTotals } from '../../src/lib/net/board-client';
-import { HEARTBEAT_MS, nextHeartbeatInMs } from '../../src/lib/net/live-heartbeat';
+import { HEARTBEAT_MS, nextHeartbeatInMs, PING, PING_MS, reconnectInMs, REOPEN_MAX_MS, RETRY_MAX_MS, startLiveCount, type LiveSocket } from '../../src/lib/net/live-heartbeat';
 import { towerLines } from '../../src/components/hud/board-data';
 import { ALL_CARS, currentPhysicsByCar, driverNameKey, listLaps, renameDriver, sha256Hex, type BoardDeps } from '../../cloudflare/api/board';
 import { circuitTotals, driversToDate, popularRanks, POPULAR_DAYS, POPULAR_MIN_SESSIONS, PUBLIC_MIN_SESSIONS, PUBLIC_STATS_DAYS, publicStats, siteTotals } from '../../cloudflare/api/stats';
@@ -24,7 +25,7 @@ import { boardPhysicsVersion, currentBoardBase, lapPhysicsVersion, PHYSICS_VERSI
 import { CIRCUIT_BOARD_RESETS, type CircuitBoardReset } from '../../src/lib/circuit-board-resets';
 import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import type { D1Database, DurableObjectNamespace, Env, RateLimit } from '../../cloudflare/api/types';
-import { fakeD1, fakeR2, fakeState } from '../lib/fake-cloudflare';
+import { FakeSocket, fakeD1, fakeR2, fakeState } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -378,6 +379,232 @@ async function main(): Promise<void> {
     const down = (await (await api('/api/stats', broken)).json()) as { live: number | null; drivers: number | null };
     check('api: an object that can\'t be reached says no count, not a made-up one', down.live === null && typeof down.drivers === 'number');
     one.dispose();
+
+    // The connections: one per tab, counted from its opening and its last ping the runtime answered
+    t = NOW;
+    const state = fakeState();
+    const sockets = new PresenceCounter(state, {} as Env, () => t);
+    const [a, b, c] = [new FakeSocket(), new FakeSocket(), new FakeSocket()];
+    for (const ws of [a, b, c]) sockets.connect(ws);
+    check('socket: a tab counts from the moment it connects', sockets.count() === 3, String(sockets.count()));
+    t = NOW + LIVE_WINDOW_MS - 1;
+    check('socket: still counted just inside the minute without a ping', sockets.count() === 3);
+    t = NOW + LIVE_WINDOW_MS;
+    check('socket: a minute without a ping: not in view, still connected', sockets.count() === 0 && [a, b, c].every((ws) => ws.closed === null));
+    state.autoPinged(a, NOW + 50_000);
+    state.autoPinged(b, NOW + 80_000);
+    t = NOW + 90_000;
+    check('socket: the pings the runtime answered count it in view again', sockets.count() === 2, String(sockets.count()));
+    sockets.beat();
+    check('socket: the old heartbeats count beside the connections', sockets.count() === 3);
+    await sockets.webSocketMessage(c, LIVE_PING);
+    check('socket: a ping the runtime did not answer is answered here and counts', sockets.count() === 4 && c.last()?.text === 'pong');
+    const sentBefore = c.sent.length;
+    await sockets.webSocketMessage(c, 'hello');
+    await sockets.webSocketMessage(c, new ArrayBuffer(4));
+    check('socket: anything else is ignored', c.sent.length === sentBefore && sockets.count() === 4);
+    const stored = JSON.stringify([a, b, c].map((ws) => ws.deserializeAttachment()));
+    check('socket: each connection keeps only a time', /^\[(\{"at":\d+\},?){3}\]$/.test(stored), stored);
+    t = NOW + 90_000 + IDLE_CLOSE_MS;
+    state.autoPinged(b, t - 1_000);
+    const n = sockets.count();
+    check('socket: one silent half an hour is closed, the rest left open', n === 1 && a.closed === 1000 && c.closed === 1000 && b.closed === null, `${n} ${a.closed} ${b.closed} ${c.closed}`);
+    b.closing = true;
+    await sockets.webSocketClose(b, 1006);
+    b.closing = false;
+    check('socket: a tab gone: its connection closed cleanly and no longer counted', b.closed === 1000 && sockets.count() === 0);
+    sockets.dispose();
+    // The cap: past it a tab is refused (and beats instead) unless closing the idle ones makes room
+    t = NOW;
+    const fullState = fakeState();
+    const full = new PresenceCounter(fullState, {} as Env, () => t);
+    for (let i = 0; i < MAX_SOCKETS; i++) full.connect(new FakeSocket());
+    const upgrade = () => new Request('https://librecorsa.org/api/live', { headers: { Upgrade: 'websocket' } });
+    const refused = await full.fetch(upgrade());
+    check('socket: a full object refuses a new connection', refused.status === 503 && fullState.getWebSockets().length === MAX_SOCKETS);
+    full.dispose();
+
+    // Through the API: a WebSocket only, switched on, within the address's limit, passed to the one object
+    const reached: Request[] = [];
+    const sockNs: DurableObjectNamespace = { idFromName: (name: string) => ({ toString: () => name }), get: (id) => ({ fetch: async (r: Request) => (reached.push(r), new Response(id.toString(), { status: 200 })) }) };
+    const sockSeen: string[] = [];
+    const sockLimit: RateLimit = { limit: async ({ key }) => (sockSeen.push(key), { success: sockSeen.filter((k) => k === key).length <= 6 }) };
+    const sockEnv = { ...env, ONLINE_LIVE: 'on', PRESENCE: sockNs, LIVE_LIMIT: sockLimit } as Env;
+    const open = (e: Env, headers: Record<string, string> = { Upgrade: 'websocket', 'CF-Connecting-IP': '10.6.6.6' }) => api('/api/live', e, { headers });
+    const plain = await open(sockEnv, { 'CF-Connecting-IP': '10.6.6.6' });
+    check('api: GET /api/live without a WebSocket is 426, reaches nothing', plain.status === 426 && reached.length === 0);
+    const opened = await open(sockEnv);
+    check('api: a WebSocket goes to the one object', opened.status === 200 && (await opened.text()) === 'live' && reached.length === 1 && reached[0].headers.get('Upgrade') === 'websocket');
+    const sockStatuses: number[] = [];
+    for (let i = 0; i < 6; i++) sockStatuses.push((await open(sockEnv)).status);
+    check('api: the seventh connection in a minute from one address is 429', sockStatuses.join() === '200,200,200,200,200,429', sockStatuses.join());
+    check('api: with the live count off, no connection', (await open(env)).status === 404);
+    const foreign = await api('/api/live', sockEnv, { headers: { Upgrade: 'websocket', Origin: 'https://elsewhere.example' } });
+    check('api: a page on another site gets no connection', foreign.status === 403);
+    check('socket: the game pings as often as the server expects, twice a window', PING === LIVE_PING && PING_MS === LIVE_PING_MS && 2 * PING_MS <= LIVE_WINDOW_MS);
+
+    // The game's side, on fake timers and sockets
+    let clock = NOW;
+    const timers: { id: number; at: number; fn: () => void }[] = [];
+    let nextId = 1;
+    const advance = (ms: number) => {
+      const until = clock + ms;
+      for (;;) {
+        timers.sort((x, y) => x.at - y.at || x.id - y.id);
+        const due = timers[0];
+        if (!due || due.at > until) break;
+        timers.shift();
+        clock = Math.max(clock, due.at);
+        due.fn();
+      }
+      clock = until;
+    };
+    class TabSocket implements LiveSocket {
+      onopen: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      sent: string[] = [];
+      closed = false;
+      constructor(public url: string) {}
+      send(data: string) {
+        this.sent.push(data);
+      }
+      close() {
+        this.closed = true;
+      }
+      /** The server accepts it / closes it / it never opens */
+      accept() {
+        this.onopen?.();
+      }
+      drop() {
+        this.closed = true;
+        this.onclose?.();
+      }
+    }
+    const tab = (socketUrl: string | null = 'wss://librecorsa.org/api/live') => {
+      const made: TabSocket[] = [];
+      const beats: number[] = [];
+      let shown = true;
+      const count = startLiveCount({
+        beatUrl: 'https://librecorsa.org/api/live',
+        socketUrl,
+        openSocket: (url) => {
+          const s = new TabSocket(url);
+          made.push(s);
+          return s;
+        },
+        beat: () => void beats.push(clock),
+        now: () => clock,
+        setTimer: (fn, ms) => {
+          const id = nextId++;
+          timers.push({ id, at: clock + Math.max(0, ms), fn });
+          return id;
+        },
+        clearTimer: (id) => {
+          const i = timers.findIndex((x) => x.id === id);
+          if (i >= 0) timers.splice(i, 1);
+        },
+        visible: () => shown,
+        random: () => 0.5,
+      });
+      return {
+        made,
+        beats,
+        count,
+        show(v: boolean) {
+          shown = v;
+          count.update(true);
+        },
+        pings: () => made.reduce((n2, s) => n2 + s.sent.filter((x) => x === PING).length, 0),
+      };
+    };
+    {
+      const g = tab();
+      check('game: nothing before the server says the count is on', g.made.length === 0);
+      g.count.update(true);
+      check('game: in view and on: one connection to the API', g.made.length === 1 && g.made[0].url === 'wss://librecorsa.org/api/live');
+      g.made[0].accept();
+      advance(PING_MS - 1);
+      check('game: no ping before half a minute (the opening counts)', g.pings() === 0);
+      advance(1);
+      advance(2 * PING_MS);
+      check('game: a ping every half minute in view', g.pings() === 3, String(g.pings()));
+      g.show(false);
+      advance(5 * 60_000);
+      check('game: hidden: no pings, the connection kept', g.pings() === 3 && !g.made[0].closed && g.made.length === 1);
+      g.show(true);
+      advance(0);
+      check('game: shown again: a ping at once', g.pings() === 4, String(g.pings()));
+      g.show(true);
+      advance(0);
+      check('game: shown twice: still one ping', g.pings() === 4);
+      // A deploy closes every connection: back within a spread-out moment, no heartbeat
+      g.made[0].drop();
+      advance(REOPEN_MAX_MS);
+      check('game: an open connection closed: a new one soon after, no heartbeats', g.made.length === 2 && g.beats.length === 0);
+      g.made[1].accept();
+      g.show(false);
+      g.made[1].drop();
+      advance(10 * 60_000);
+      check('game: closed while hidden: none opened until shown', g.made.length === 2);
+      g.show(true);
+      check('game: shown: it connects again', g.made.length === 3);
+      g.made[2].accept();
+      g.count.update(false);
+      advance(10 * 60_000);
+      check('game: usage turned off: the connection closed, no other', g.made[2].closed && g.made.length === 3 && g.pings() === 4, `${g.made[2].closed} ${g.made.length} ${g.pings()}`);
+      g.count.update(true);
+      check('game: turned back on: a new connection', g.made.length === 4);
+      g.made[3].accept();
+      g.count.stop();
+      advance(10 * 60_000);
+      check('game: the page gone: closed, and nothing after', g.made[3].closed && g.made.length === 4 && g.pings() === 4 && timers.length === 0, `${g.made[3].closed} ${g.made.length} ${g.pings()} ${timers.length}`);
+    }
+    {
+      // A network that lets no connection through: one retry, then the heartbeat as before
+      const g = tab();
+      g.count.update(true);
+      g.made[0].drop();
+      check('game: a connection that never opened: no heartbeat yet', g.beats.length === 0);
+      advance(reconnectInMs(1, 0.5) - 1);
+      check('game: the retry waits five seconds', g.made.length === 1);
+      advance(1);
+      check('game: then tries once more', g.made.length === 2);
+      g.made[1].drop();
+      advance(0);
+      check('game: two that never opened: a heartbeat at once instead', g.beats.length === 1 && g.made.length === 2);
+      advance(HEARTBEAT_MS * 3);
+      check('game: then one a minute, and no more connections', g.beats.length === 4 && g.made.length === 2, String(g.beats.length));
+      g.show(false);
+      advance(HEARTBEAT_MS * 3);
+      check('game: none while hidden', g.beats.length === 4);
+      g.count.stop();
+      advance(HEARTBEAT_MS * 3);
+      check('game: none after the page goes', g.beats.length === 4 && timers.length === 0);
+    }
+    {
+      const g = tab(null);
+      advance(HEARTBEAT_MS);
+      g.count.update(true);
+      advance(0);
+      check('game: no address for a connection: the heartbeat from the start', g.made.length === 0 && g.beats.length === 1);
+      g.count.stop();
+    }
+    {
+      // A connection that opened resets the tries: a later failure retries again rather than falling back
+      const g = tab();
+      g.count.update(true);
+      g.made[0].drop();
+      advance(reconnectInMs(1, 0.5));
+      g.made[1].accept();
+      g.made[1].drop();
+      advance(REOPEN_MAX_MS);
+      g.made[2].drop();
+      advance(reconnectInMs(1, 0.5));
+      check('game: one that opened clears the failed tries', g.made.length === 4 && g.beats.length === 0, `${g.made.length} ${g.beats.length}`);
+      g.count.stop();
+    }
+    check('game: the waits: 5 s, 10 s... up to five minutes; after an open one within 15 s', reconnectInMs(1, 0) === 5_000 && reconnectInMs(2, 0) === 10_000 && reconnectInMs(30, 0) === RETRY_MAX_MS && reconnectInMs(0, 0) >= 1_000 && reconnectInMs(0, 0.999) <= REOPEN_MAX_MS);
   }
 
   // 10. The game's side: reading the answers, and when a tab beats -----------------------------------------------------

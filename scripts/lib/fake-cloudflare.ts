@@ -75,7 +75,14 @@ export class FakeSocket implements ServerSocket {
   send(message: string | ArrayBuffer): void {
     if (this.closed !== null) throw new Error('closed');
     if (typeof message === 'string') {
-      this.sent.push(JSON.parse(message));
+      // A plain word ("pong") is kept as { text }
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(message);
+      } catch {
+        parsed = { text: message };
+      }
+      this.sent.push(parsed);
       return;
     }
     // Car states, in binary (a bundle of them, or one): each kept decoded (`binary` marks it), or as undecodable
@@ -114,7 +121,13 @@ export class FakeSocket implements ServerSocket {
 }
 
 /** A Durable Object's state: storage as a map, the alarm as a number, sockets as FakeSockets */
-export function fakeState(): DurableObjectState & { sockets: FakeSocket[]; alarmMs: number | null; store: Map<string, unknown> } {
+export function fakeState(): DurableObjectState & {
+  sockets: FakeSocket[];
+  alarmMs: number | null;
+  store: Map<string, unknown>;
+  /** Stands in for the runtime answering this socket's ping itself at `ms` */
+  autoPinged(ws: ServerSocket, ms: number): void;
+} {
   const store = new Map<string, unknown>();
   const sockets: FakeSocket[] = [];
   const state = {
@@ -139,6 +152,15 @@ export function fakeState(): DurableObjectState & { sockets: FakeSocket[]; alarm
     // As the runtime: sockets still open, and one whose close is being handled right now (`closing`)
     getWebSockets: (tag?: string) => sockets.filter((x) => (x.closed === null || x.closing) && (tag === undefined || x.tags.includes(tag))),
     setWebSocketAutoResponse() {},
+    /** When the runtime last answered a socket's ping by itself: set with `autoPinged` */
+    pinged: new Map<ServerSocket, number>(),
+    autoPinged(ws: ServerSocket, ms: number) {
+      state.pinged.set(ws, ms);
+    },
+    getWebSocketAutoResponseTimestamp: (ws: ServerSocket) => {
+      const ms = state.pinged.get(ws);
+      return ms === undefined ? null : new Date(ms);
+    },
   };
   return state;
 }
