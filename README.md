@@ -164,7 +164,7 @@ RISE Motordrome is my reading of the circuit planned beside Lake Kidogo at Buges
 - **Usage counter and public stats**: when you stop driving, the game sends the circuit, the car, the mode, the minutes driven and the laps completed, and the site only adds them to daily totals by country (shown on the public [stats page](https://librecorsa.org/stats)). It also sends what you drove with, the kind of screen, whether the track was wet, the assists and the game's version, each counted on its own. No player id, no cookie, no address is kept, and nothing ties one drive to the next. What the site keeps is set out on the [privacy page](https://librecorsa.org/privacy).
 
 The online side (rooms, boards, scheduled races) is a Cloudflare Worker in [`cloudflare/`](cloudflare/README.md). It is optional: a copy of the game without it still has peer-to-peer rooms and local lap times.
-- **HUD and languages**: 14 HUD layouts (Blade by default) with a live layout editor (move, resize and toggle panels per layout) and colour-blind palettes, translated into 12 languages (English plus 11 translations, including right-to-left Arabic menus).
+- **HUD and languages**: 15 HUD layouts (Blade by default) with a live layout editor (move, resize and toggle panels per layout) and colour-blind palettes, translated into 12 languages (English plus 11 translations, including right-to-left Arabic menus).
 - **Cameras**: broadcast T-Cam (default), cockpit eye-point with live mirrors and the steering-wheel display, dash and shoulder views, chase presets, trackside TV cameras (`F8`) that pan, zoom and cut between corners, and a free-flying camera (`F7`).
 
 ### Hardware
