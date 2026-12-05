@@ -382,7 +382,7 @@ function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
               </Card>
             );
           })}
-          <Card title="Frame rate by screen (fps)" aside="Share of each screen's sessions" className="md:col-span-2">
+          <Card title="Frame rate by screen (fps)" aside="Share of each screen's sessions" className="@3xl:col-span-2 @min-[110rem]:col-span-3">
             <BandSplitList rows={deviceRows} bands={[...FPS_BANDS]} empty="Nothing reported yet." />
           </Card>
         </div>
