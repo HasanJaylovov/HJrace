@@ -929,7 +929,7 @@
     },
     "eventsFromBank": {
       "spatialDb": {
-        "transmission": 5.53, "gear_int": -5.91, "gear_ext": -5.57, "backfire_int": 1.29, "backfire_ext": 0.23,
+        "transmission": 5.53, "gear_int": -5.91, "gear_ext": -6.1, "backfire_int": 1.29, "backfire_ext": 0.23,
         "skid_int": -3.38, "skid_ext": -7.16, "tractioncontrol_int": -1.54, "tractioncontrol_ext": -4.63,
         "wind": -1.88, "wheel": -7.2, "bodywork": -0.5
       },
