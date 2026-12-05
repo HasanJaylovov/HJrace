@@ -17,18 +17,21 @@ recreation of another project: adamikoo designed it for LibreCorsa and contribut
 ### TinyPedal
 
 - Layout: TinyPedal by s-victor (Xiang / S.Victor) and contributors, `src/components/hud/styles/TinyPedalHud.tsx`,
-  `src/components/hud/styles/tinypedal-data.ts`, `src/components/hud/styles/tinypedal.module.css`
+  `src/components/hud/styles/TinyPedalWidgets.tsx`, `src/components/hud/styles/tinypedal-data.ts`,
+  `src/components/hud/styles/tinypedal.module.css`
 - Source: https://github.com/TinyPedal/TinyPedal, Copyright (C) 2022-2026 TinyPedal developers
 - Licence: GNU General Public License v3.0 or later (GPL-3.0-or-later). Section 13 of the GPL v3 and of the GNU
   AGPL v3 lets the two be combined: this layout stays under the GPL v3's terms (full text in the Blocks section
   below), and LibreCorsa as a whole is under the AGPL v3. None of TinyPedal's image or icon assets (licensed
   CC BY-SA 4.0) are included.
 - Modified 6 December 2026 for LibreCorsa: rewritten from Python/PySide to React and TypeScript, reading
-  LibreCorsa's telemetry. It keeps the session strip, relative table, timing and sector bars, deltabest bar,
-  gear/speed/RPM/battery cluster, live trailing input graph, dual-column vertical pedals, steering wheel, onboard
-  electronics strip, fuel calculator matrix, 4-corner I/M/O tyre thermal grid with wear and brake temps, track map,
-  weather strip, and proximity radar, and leaves out TinyPedal's icons, brand logos, tray/config UI, pace notes,
-  elevation graphs, and shared-memory adapters.
+  LibreCorsa's telemetry, with per-widget toggles in Settings > Display > HUD. It keeps the session strip,
+  relative and standings tables, timing and sector bars, deltabest bar, flag bar, gear/speed/RPM/battery cluster,
+  RPM shift LEDs, live trailing input graph, dual-column vertical pedals, steering wheel and angle meter, onboard
+  electronics strip, electric motor readout, fuel calculator matrix, 4-corner I/M/O tyre thermal grid with wear,
+  pressures, brake temps/pressures, wheel load/slip, ride height/rake, friction circle & G-force, car damage
+  diagram, pit stop estimate, track map, corner navigation, weather strip, and proximity radar, and leaves out
+  TinyPedal's icons, brand logos, tray/config UI, pace notes, elevation graphs, and shared-memory adapters.
 
 ### irDashies
 

@@ -92,17 +92,39 @@ import {
   tinyPedalTyreColor,
   tinyPedalWheelTelemetry,
 } from "./tinypedal-data";
+import {
+  BrakePressureBlock,
+  DamageWidgetTP,
+  ElectricMotorBar,
+  FlagBar,
+  FrictionCircleWidget,
+  NavigationStrip,
+  PitEstimateBar,
+  RpmLedBar,
+  StandingsTable,
+  SteeringMeterBar,
+  SuspensionBlock,
+  TyrePressureBlock,
+  WheelTelemetryBlock,
+} from "./TinyPedalWidgets";
+import { DEFAULT_TINYPEDAL_HUD, TINYPEDAL_RADAR_PX } from "@/lib/settings/tinypedal-hud";
 import palette from "./tinypedal.module.css";
 
 /** Clearances exported for F1TelemetryHud and HudHarness */
 export const TINYPEDAL_STYLE: HudStyleOptions = {
-  bottomClearance: 148,
+  bottomClearance: 164,
   ownTrace: true,
   ownsBottomLeft: true,
+  ownDamage: true,
   mfdFolded: true,
   topClearance: 56,
   topClearanceInLights: 0,
   topClearanceWithoutDelta: 0,
+  topClearanceFor: (hud) => {
+    const tp = hud?.tinyPedal ?? DEFAULT_TINYPEDAL_HUD;
+    const hasDelta = hud?.deltaBar !== false && tp.show.deltabest;
+    return hasDelta ? 56 : 0;
+  },
   ownDeltaBar: true,
   ownRadar: true,
 };
@@ -609,7 +631,7 @@ const TinyPedalWeather: React.FC<{ weather: WeatherHudState }> = ({ weather }) =
 
 /* ---------------------------------------------------------------- Proximity Radar (center, radar.py) */
 
-const TinyPedalRadar: React.FC<{ t: CarTelemetry }> = ({ t }) => {
+const TinyPedalRadar: React.FC<{ t: CarTelemetry; sizePx: number }> = ({ t, sizePx }) => {
   const w = useTinyPedalWords();
   const { blips, leftCar, rightCar, opacity } = evaluateRadar(t.radar ?? []);
   const gradL = `tpd-rad-l-${useId().replace(/:/g, "")}`;
@@ -620,7 +642,7 @@ const TinyPedalRadar: React.FC<{ t: CarTelemetry }> = ({ t }) => {
   return (
     <div
       className="pointer-events-none absolute top-[53%] left-1/2 -translate-x-1/2 -translate-y-1/2 transition-opacity duration-150 ease-out"
-      style={{ width: 156, height: 156, opacity }}
+      style={{ width: sizePx, height: sizePx, opacity }}
     >
       <svg
         viewBox={`${-range} ${-range} ${range * 2} ${range * 2}`}
@@ -1172,12 +1194,19 @@ const FuelWidget: React.FC<{ t: CarTelemetry }> = ({ t }) => {
 
 /* ---------------------------------------------------------------- Tyre I/M/O + Wear + Brakes (bottom-left) */
 
-const TyreBrakeBlock: React.FC<{ t: CarTelemetry; compound?: TireCompound }> = ({ t, compound }) => {
+const TyreBrakeBlock: React.FC<{
+  t: CarTelemetry;
+  compound?: TireCompound;
+  showTemp: boolean;
+  showWear: boolean;
+  showBrake: boolean;
+}> = ({ t, compound, showTemp, showWear, showBrake }) => {
   const units = useUnits();
   const w = useTinyPedalWords();
   const corners = [0, 1, 2, 3].map((i) => cornerData(t, i));
   const comp = tinyPedalCompoundTag(compound);
   const win = t.tireOptimalTempC;
+  if (!showTemp && !showWear && !showBrake) return null;
 
   const fmtDeg = (c: number) => String(Math.round(temperatureIn(c, units.temperature)));
 
@@ -1235,49 +1264,55 @@ const TyreBrakeBlock: React.FC<{ t: CarTelemetry; compound?: TireCompound }> = (
   return (
     <section aria-label={w.tyres} className="flex w-[198px] flex-col gap-0.5 leading-none font-bold">
       {/* 2x2 I/M/O thermal matrix */}
-      <div className="flex flex-col gap-px">
-        {renderTyreRow(0, 1)}
-        {renderTyreRow(2, 3)}
-      </div>
+      {showTemp ? (
+        <div className="flex flex-col gap-px">
+          {renderTyreRow(0, 1)}
+          {renderTyreRow(2, 3)}
+        </div>
+      ) : null}
 
       {/* Tyre wear remaining % (FL FR RL RR) */}
-      <div className="flex flex-col">
-        <span className="bg-(--tpd-caption-bg) px-1.5 py-[2px] text-center text-[9px] text-(--tpd-caption-fg) lowercase">
-          {w.tyreWearCap}
-        </span>
-        <div className="grid grid-cols-4 gap-px text-center text-[11px]">
-          {corners.map((c, i) => (
-            <span
-              key={i}
-              className="flex h-5 items-center justify-center bg-(--tpd-bg)"
-              style={{ color: c.life <= 30 ? "var(--tpd-wear-low)" : "var(--tpd-wear-ok)" }}
-            >
-              {Math.round(c.life)}%
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* Brake disc temperatures (FL FR RL RR) */}
-      <div className="flex flex-col">
-        <span className="bg-(--tpd-caption-bg) px-1.5 py-[2px] text-center text-[9px] text-(--tpd-caption-fg) lowercase">
-          {w.brakeCap}
-        </span>
-        <div className="grid grid-cols-4 gap-px text-center text-[10px]">
-          {corners.map((c, i) => {
-            const st = tinyPedalBrakeColor(c.brake);
-            return (
+      {showWear ? (
+        <div className="flex flex-col">
+          <span className="bg-(--tpd-caption-bg) px-1.5 py-[2px] text-center text-[9px] text-(--tpd-caption-fg) lowercase">
+            {w.tyreWearCap}
+          </span>
+          <div className="grid grid-cols-4 gap-px text-center text-[11px]">
+            {corners.map((c, i) => (
               <span
                 key={i}
-                className="flex h-4.5 items-center justify-center"
-                style={{ backgroundColor: st.bg, color: st.fg }}
+                className="flex h-5 items-center justify-center bg-(--tpd-bg)"
+                style={{ color: c.life <= 30 ? "var(--tpd-wear-low)" : "var(--tpd-wear-ok)" }}
               >
-                {fmtDeg(c.brake)}
+                {Math.round(c.life)}%
               </span>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
+      ) : null}
+
+      {/* Brake disc temperatures (FL FR RL RR) */}
+      {showBrake ? (
+        <div className="flex flex-col">
+          <span className="bg-(--tpd-caption-bg) px-1.5 py-[2px] text-center text-[9px] text-(--tpd-caption-fg) lowercase">
+            {w.brakeCap}
+          </span>
+          <div className="grid grid-cols-4 gap-px text-center text-[10px]">
+            {corners.map((c, i) => {
+              const st = tinyPedalBrakeColor(c.brake);
+              return (
+                <span
+                  key={i}
+                  className="flex h-4.5 items-center justify-center"
+                  style={{ backgroundColor: st.bg, color: st.fg }}
+                >
+                  {fmtDeg(c.brake)}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 };
@@ -1306,19 +1341,42 @@ export const TinyPedalHud: React.FC<HudDesignProps> = ({
   touch,
   topInset,
   lapInvalid,
+  towerGaps = "interval",
   mapMode,
   leftExtra,
   rightExtra,
   weather,
   showDeltaBar,
   showRadar,
+  hudSettings,
 }) => {
+  const cfg = hudSettings?.tinyPedal ?? DEFAULT_TINYPEDAL_HUD;
+  const s = cfg.show;
   const p = pedalLayers(t);
   const w = useTinyPedalWords();
+  const short = useShortScreen();
+  const perLap = useFuelPerLap();
+  const startFuel = useStartFuel();
+  const fuelSummary = tinyPedalFuelSummary(t, perLap, startFuel);
+  const damage = t.race?.damage ?? t.practiceDamage;
+
+  const hasBottomLeftMain =
+    (s.fuel && t.fuelKg > 0) ||
+    (s.pitEstimate && Boolean(t.pit)) ||
+    s.tyreTemp ||
+    s.tyreWear ||
+    s.brakeTemp ||
+    s.tyrePressure ||
+    s.brakePressure ||
+    s.wheelTelemetry ||
+    s.suspension;
+
+  const hasBottomCentre =
+    s.rpmLed || s.gear || s.trailing || s.pedal || s.steeringWheel || s.steeringMeter || s.onboard || s.electricMotor;
 
   return (
     <div className={`pointer-events-none absolute inset-0 select-none ${palette.palette}`}>
-      {/* Top-left: Session bar + Relative (race) or Timing + Sectors (practice) */}
+      {/* Top-left: Session bar + Relative / Standings (race) or Timing + Sectors (practice) */}
       <div
         className="absolute flex flex-col items-start gap-1"
         style={{
@@ -1327,46 +1385,89 @@ export const TinyPedalHud: React.FC<HudDesignProps> = ({
           ...anchor(scale, "top left"),
         }}
       >
-        <SessionBar t={t} />
+        {s.session ? <SessionBar t={t} /> : null}
         {t.race ? (
-          <RelativeTable t={t} lengthM={map.lengthM} />
-        ) : (
+          <>
+            {cfg.list === "standings" || cfg.list === "both" ? (
+              <StandingsTable
+                t={t}
+                lengthM={map.lengthM}
+                gaps={towerGaps}
+                maxRows={cfg.list === "both" ? (short ? 4 : 5) : short ? 6 : 9}
+              />
+            ) : null}
+            {cfg.list === "relative" || cfg.list === "both" ? (
+              <RelativeTable t={t} lengthM={map.lengthM} />
+            ) : null}
+          </>
+        ) : s.timing ? (
           <PracticeTiming t={t} deltaS={deltaS} lapInvalid={lapInvalid} />
-        )}
+        ) : null}
         {leftExtra ? <div className="mt-1 w-[244px]">{leftExtra}</div> : null}
       </div>
 
-      {/* Top-centre: Deltabest bar + numeric delta */}
-      {showDeltaBar ? (
+      {/* Top-centre: Deltabest bar + Flag bar */}
+      {(showDeltaBar && s.deltabest) || s.flag ? (
         <div
-          className="absolute left-1/2 hidden -translate-x-1/2 md:block"
+          className="absolute left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1 md:flex"
           style={{ top: topInset ?? EDGE, ...anchor(scale, "top center") }}
         >
-          <TinyPedalDeltaBar t={t} deltaS={deltaS} lapInvalid={lapInvalid} />
+          {showDeltaBar && s.deltabest ? <TinyPedalDeltaBar t={t} deltaS={deltaS} lapInvalid={lapInvalid} /> : null}
+          {s.flag ? <FlagBar t={t} lowFuel={fuelSummary.lowFuel} /> : null}
         </div>
       ) : null}
 
-      {/* Top-right: Track map + Weather strip */}
+      {/* Top-right: Track map + Corner navigation + Weather strip + Car damage */}
       <div
-        className="absolute hidden w-[196px] flex-col gap-1 md:flex"
+        className="absolute hidden w-[196px] flex-col items-end gap-1 md:flex"
         style={{ top: EDGE, right: EDGE, ...anchor(scale, "top right") }}
       >
-        <TinyPedalMap map={map} t={t} local={mapMode === "local"} />
-        {weather ? <TinyPedalWeather weather={weather} /> : null}
-        {rightExtra ? <div>{rightExtra}</div> : null}
+        {s.trackMap ? (
+          <div className="w-full">
+            <TinyPedalMap map={map} t={t} local={mapMode === "local"} />
+          </div>
+        ) : null}
+        {s.navigation ? (
+          <div className="w-full">
+            <NavigationStrip t={t} />
+          </div>
+        ) : null}
+        {s.weather && weather ? (
+          <div className="w-full">
+            <TinyPedalWeather weather={weather} />
+          </div>
+        ) : null}
+        {s.damage && damage ? <DamageWidgetTP damage={damage} /> : null}
+        {rightExtra ? <div className="w-full">{rightExtra}</div> : null}
       </div>
 
       {/* Centre: TinyPedal proximity radar */}
-      {showRadar ? <TinyPedalRadar t={t} /> : null}
+      {showRadar && s.radar ? <TinyPedalRadar t={t} sizePx={TINYPEDAL_RADAR_PX[cfg.radarSize]} /> : null}
 
-      {/* Bottom-left: Fuel calculator + Tyre I/M/O thermal matrix & brakes */}
-      {!touch ? (
+      {/* Bottom-left: Fuel, Pit estimate, Tyre thermal/wear/pressure/brake, Wheel load/slip, Suspension & Friction circle */}
+      {!touch && (hasBottomLeftMain || s.frictionCircle) ? (
         <div
-          className="absolute hidden flex-col items-start gap-1.5 lg:flex"
+          className="absolute hidden items-end gap-1.5 lg:flex"
           style={{ bottom: EDGE, left: EDGE, ...anchor(scale, "bottom left") }}
         >
-          <FuelWidget t={t} />
-          <TyreBrakeBlock t={t} compound={compound} />
+          {hasBottomLeftMain ? (
+            <div className="flex flex-col items-start gap-1">
+              {s.fuel ? <FuelWidget t={t} /> : null}
+              {s.pitEstimate ? <PitEstimateBar t={t} /> : null}
+              <TyreBrakeBlock
+                t={t}
+                compound={compound}
+                showTemp={s.tyreTemp}
+                showWear={s.tyreWear}
+                showBrake={s.brakeTemp}
+              />
+              {s.tyrePressure ? <TyrePressureBlock t={t} /> : null}
+              {s.brakePressure ? <BrakePressureBlock t={t} /> : null}
+              {s.wheelTelemetry ? <WheelTelemetryBlock t={t} /> : null}
+              {s.suspension ? <SuspensionBlock t={t} /> : null}
+            </div>
+          ) : null}
+          {s.frictionCircle ? <FrictionCircleWidget t={t} /> : null}
         </div>
       ) : null}
 
@@ -1381,39 +1482,48 @@ export const TinyPedalHud: React.FC<HudDesignProps> = ({
         </div>
       ) : null}
 
-      {/* Bottom-centre: Gear + Trailing + Dual-column Pedals + Wheel + Onboard settings */}
-      <div
-        data-hud-avoid
-        className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1"
-        style={{ bottom: touch ? 170 : EDGE, ...anchor(scale, "bottom center") }}
-      >
-        <div className="flex items-end gap-[3px]">
-          <GearCluster t={t} revRange={revRange} />
-          {!touch ? (
-            <div className="hidden sm:block">
-              <TrailingGraph t={t} />
+      {/* Bottom-centre: RPM LEDs + Gear + Trailing + Dual-column Pedals + Wheel + Steering meter + Onboard + Motor */}
+      {hasBottomCentre ? (
+        <div
+          data-hud-avoid
+          className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1"
+          style={{ bottom: touch ? 170 : EDGE, ...anchor(scale, "bottom center") }}
+        >
+          {s.rpmLed ? <RpmLedBar t={t} revRange={revRange} /> : null}
+          {s.gear || s.trailing || s.pedal || s.steeringWheel ? (
+            <div className="flex items-end gap-[3px]">
+              {s.gear ? <GearCluster t={t} revRange={revRange} /> : null}
+              {s.trailing && !touch ? (
+                <div className="hidden sm:block">
+                  <TrailingGraph t={t} />
+                </div>
+              ) : null}
+              {s.pedal ? (
+                <section aria-label={w.pedals} className="flex items-end gap-[2px]">
+                  <TinyPedalBar
+                    raw={p.ffb}
+                    filtered={p.ffb}
+                    color="var(--tpd-ffb)"
+                    clipColor="var(--tpd-ffb-clip)"
+                    clipped={p.ffbClip}
+                  />
+                  <TinyPedalBar raw={p.clutch} filtered={p.clutch} color="var(--tpd-clutch)" />
+                  <TinyPedalBar raw={p.brake} filtered={p.brakeOut} color="var(--tpd-brake)" />
+                  <TinyPedalBar raw={p.throttle} filtered={p.throttleOut} color="var(--tpd-throttle)" />
+                </section>
+              ) : null}
+              {s.steeringWheel && !touch ? (
+                <div className="hidden md:block">
+                  <TinyPedalWheel steering={t.steering} />
+                </div>
+              ) : null}
             </div>
           ) : null}
-          <section aria-label={w.pedals} className="flex items-end gap-[2px]">
-            <TinyPedalBar
-              raw={p.ffb}
-              filtered={p.ffb}
-              color="var(--tpd-ffb)"
-              clipColor="var(--tpd-ffb-clip)"
-              clipped={p.ffbClip}
-            />
-            <TinyPedalBar raw={p.clutch} filtered={p.clutch} color="var(--tpd-clutch)" />
-            <TinyPedalBar raw={p.brake} filtered={p.brakeOut} color="var(--tpd-brake)" />
-            <TinyPedalBar raw={p.throttle} filtered={p.throttleOut} color="var(--tpd-throttle)" />
-          </section>
-          {!touch ? (
-            <div className="hidden md:block">
-              <TinyPedalWheel steering={t.steering} />
-            </div>
-          ) : null}
+          {s.steeringMeter ? <SteeringMeterBar t={t} /> : null}
+          {s.onboard ? <OnboardStrip t={t} /> : null}
+          {s.electricMotor ? <ElectricMotorBar t={t} /> : null}
         </div>
-        <OnboardStrip t={t} />
-      </div>
+      ) : null}
     </div>
   );
 };

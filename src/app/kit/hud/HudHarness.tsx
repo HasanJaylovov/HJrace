@@ -5,6 +5,8 @@ import { getActiveTrackData } from "@/lib/track-data";
 import { activateTrack, DEFAULT_TRACK_ID } from "@/lib/track-registry";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { parseGtLikeSettings, type GtLikeSettings } from "@/lib/settings/gt-like-hud";
+import { DEFAULT_TINYPEDAL_HUD, parseTinyPedalHud, TINYPEDAL_PARTS, type TinyPedalHudSettings } from "@/lib/settings/tinypedal-hud";
+import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { MultiPageMfd } from "@/components/hud/MultiPageMfd";
 import { SplitGaps } from "@/components/hud/SplitGaps";
 import { ChallengeTargetPanel } from "@/components/hud/TimingPanels";
@@ -104,6 +106,8 @@ interface HarnessQuery {
   trial: TrialUploadState["state"] | "none" | null;
   /** The GT-Like layout's settings (`gt=revCounter:analog,brakeCue:1`), the rest at their defaults */
   gt: GtLikeSettings;
+  /** TinyPedal widget overrides (`tp=all` or `tp=frictionCircle:1,tyrePressure:1,list:both`) */
+  tp: TinyPedalHudSettings;
   /** `mfd=open` draws the MFD open; `mfd=radar` open on Info's Radar sheet */
   mfdOpen: boolean;
   /** A race flag up for the player (`flag=blue|blueWarn|lapped`: the blue flag, after its warning, a lapped car ahead) */
@@ -280,7 +284,29 @@ function readQuery(): HarnessQuery {
     flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
     pit: q.get("pit") === "approach" ? "approach" : null,
     gt: readGtLike(q.get("gt")),
+    tp: readTinyPedal(q.get("tp")),
   };
+}
+
+/** `tp=all` or `tp=frictionCircle:1,tyrePressure:1,list:both,radarSize:large` */
+function readTinyPedal(raw: string | null): TinyPedalHudSettings {
+  if (!raw) return DEFAULT_TINYPEDAL_HUD;
+  if (raw === "all") {
+    return {
+      show: Object.fromEntries(TINYPEDAL_PARTS.map((p) => [p, true])) as TinyPedalHudSettings["show"],
+      list: "both",
+      radarSize: "medium",
+    };
+  }
+  const show: Record<string, boolean> = {};
+  const out: Record<string, unknown> = { show };
+  for (const pair of raw.split(",")) {
+    const [k, v] = pair.split(":");
+    if (!k || v === undefined) continue;
+    if (k === "list" || k === "radarSize") out[k] = v;
+    else show[k] = v === "1" || v === "true";
+  }
+  return parseTinyPedalHud(out);
 }
 
 /** `gt=revCounter:analog,brakeCue:1,damage:always`: the GT-Like layout's settings, changed from their defaults */
@@ -464,6 +490,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             cameraMode="chase"
             carId={query.scenario === "gt3" ? "amg-gt3" : "lc26"}
             gtLike={query.gt}
+            hudSettings={{ ...DEFAULT_PLAYER_SETTINGS.hud, tinyPedal: query.tp }}
             netStats={fixture.netStats}
             touch={Boolean(query.touch)}
             limiterKey="L"
