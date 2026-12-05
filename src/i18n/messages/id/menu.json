@@ -1301,6 +1301,9 @@
     "browserTitle": "Paling lancar di Chrome atau Edge",
     "browserBodyFirefox": "Game ini bisa dimainkan di Firefox, tetapi paling lancar dan paling cepat dimuat di Chrome atau Edge.",
     "browserBodySafari": "Game ini bisa dimainkan di Safari, tetapi paling lancar dan paling cepat dimuat di Chrome atau Edge.",
+    "held30Title": "Tertahan di 30 fps",
+    "held30Body": "Browser atau komputermu menahan game di 30 fps, mungkin untuk menghemat baterai. Colokkan charger atau matikan penghemat energi (di Mac: Mode Daya Rendah), dan frame rate-mu bisa jadi dua kali lipat.",
+    "held30BodyTouch": "Perangkatmu menahan game di 30 fps, mungkin untuk menghemat baterai. Matikan Mode Daya Rendah atau penghemat baterai, dan frame rate-mu bisa jadi dua kali lipat.",
     "gotIt": "Mengerti"
   },
   "showroom": {

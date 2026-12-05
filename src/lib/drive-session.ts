@@ -228,7 +228,7 @@ import {
   rendererName,
   safeStartPlan,
 } from "@/lib/render/gpu-health";
-import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS, type BrowserAdvice } from "@/lib/render/browser-advice";
 import { biggestFirst, nextRunBytes, partsByNewKeys, runEnd as uploadRunEnd, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
 import { setLiveryAtlasCap } from "@/lib/render/livery-atlas-size";
 import { releaseLiveryTileUploader, setLiveryTileCap, setLiveryTileUploader, type LiveryTileUploader } from "@/lib/render/livery-sheet";
@@ -719,9 +719,10 @@ export interface DriveSnapshot {
   /**
    * The browser is why the game runs slowly (browser-advice.ts), said once per device by the menus: "software" (a CPU
    * rasteriser: graphics acceleration off), "integrated" (Windows on its integrated GPU under 40 fps; `laptop` when the
-   * battery shows it is one)
+   * battery shows it is one), "held30" (the browser or the system holds the page near 30 fps, likely a battery saver;
+   * `touch` on a phone or tablet)
    */
-  browserAdvice: { kind: "software" | "integrated"; laptop?: boolean } | null;
+  browserAdvice: BrowserAdvice | null;
   /**
    * The browser took the WebGL context away (a GPU reset, a driver crash, or a phone reclaiming a background tab): the
    * drive is frozen and draws nothing until the component remounts it. `hidden`: it went while the page was hidden
@@ -2135,6 +2136,8 @@ export class DriveSession {
     }
     /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
     const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
+    /** The browser or the system holding the page near 30 fps is still to be said on this device (once, past the warm-up) */
+    let held30Open = adviceOpen(browserStore(), "held30");
     /**
      * The context is gone: the frame loop keeps the network and the menus going but draws nothing and moves nothing,
      * and the component offers to load the circuit again on a new context. The old one is never reused: the sky's
@@ -9508,6 +9511,13 @@ export class DriveSession {
         const warmFrame = nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs;
         const hold = frameHoldOf(pacer.cap, displayRate.intervalMs, displayRate.measured);
         noteDrivingFrame(drawIntervalMs, nowMs, warmFrame, hold);
+        // Held near 30 by the browser or the system, not the player's cap: the menus say once that a battery saver is
+        // the likely cause (never over another notice still to be shown)
+        if (held30Open && warmFrame && hold === "system30" && this.snapshot.browserAdvice === null) {
+          held30Open = false;
+          console.info(`[gpu] the page is held near 30 fps (${displayRate.intervalMs.toFixed(1)} ms): the menus suggest the battery saver`);
+          this.publish({ browserAdvice: { kind: "held30", touch: touchGraphics } });
+        }
       } else if (!driving) lowFps?.interrupt();
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
