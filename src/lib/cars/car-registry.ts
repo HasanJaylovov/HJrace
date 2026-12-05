@@ -7,6 +7,7 @@ import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
+import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
@@ -48,6 +49,7 @@ export type BuiltInCarId =
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
   | "mtr-496r"
+  | "zonda-c12r"
   | "lc-lmdh"
   | "liana"
   | "nissan-r33-jgtc"
@@ -143,6 +145,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "f12026-car": "f12026",
   liana: "liana",
   "mtr-496r": "modRelease",
+  "zonda-c12r": "modRelease",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "modRelease",
   "nissan-r32-jtcc": "modRelease",
@@ -310,6 +313,27 @@ const MTR_496R_SKINS: readonly CarSkin[] = [
   { id: "h_7_black", name: "#7 Matte Black", swatch: ["#787878", "#180818"] },
   { id: "h_83_yellow", name: "#83 Yellow", swatch: ["#c8a808", "#180818"] },
   { id: "h_8_black", name: "#8 Matte Black", swatch: ["#787878", "#180818"] },
+];
+
+/**
+ * The C12R's four liveries, from Exzzeria's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]: the
+ * GLB's own Parmalat #1 first, which changes nothing
+ */
+const ZONDA_C12R_SKINS: readonly CarSkin[] = [
+  { id: "parmalat_1", name: "#1 Parmalat", swatch: ["#0c1840", "#dfb538"], files: [] },
+  { id: "parmalat_2", name: "#2 Parmalat", swatch: ["#0c1840", "#dfb538"], files: ["tex_ext_livery.png"] },
+  {
+    id: "hsbc_1",
+    name: "#1 HSBC",
+    swatch: ["#e8e8e8", "#d81010", "#181818"],
+    files: ["lips.jpg", "mat_ext_paint_1.jpg", "mat_ext_paint_3.jpg", "mat_int_paint.jpg", "rims.jpg", "tex_ext_livery.png", "tex_ext_misc.png"],
+  },
+  {
+    id: "hsbc_2",
+    name: "#2 HSBC",
+    swatch: ["#e8e8e8", "#d81010", "#181818"],
+    files: ["lips.jpg", "mat_ext_paint_1.jpg", "mat_ext_paint_3.jpg", "mat_int_paint.jpg", "rims.jpg", "tex_ext_livery.png", "tex_ext_misc.png"],
+  },
 ];
 
 export interface CarDefinition {
@@ -536,6 +560,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/mtr-496r/model/mtr-496r.glb",
     skins: MTR_496R_SKINS,
     sound: MTR_496R_SOUND,
+  },
+  {
+    id: "zonda-c12r",
+    classId: "proto",
+    title: "Pagani Zonda C12R",
+    // The data names no displacement [spec ui_car.json, engine.ini], so the card doesn't either
+    sub: "2000 · V12 · rear-wheel drive",
+    badge: "C12R",
+    quality: "own",
+    // Exzzeria's Assetto Corsa car, model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Pagani Zonda C12R",
+      author: "Exzzeria",
+      url: "https://www.overtake.gg/downloads/pagani-zonda-c12r-hyper-car-silhouette-championship.87301/",
+      authorUrl: "https://www.overtake.gg/members/e-x-z-z-e-r-i-a.5856289/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/pagani-zonda-c12r-hyper-car-silhouette-championship.87301/",
+    },
+    physics: "zonda-c12r",
+    year: 2000,
+    modelUrl: "/cars/zonda-c12r/model/zonda-c12r.glb",
+    skins: ZONDA_C12R_SKINS,
+    sound: ZONDA_C12R_SOUND,
   },
   {
     id: "lc-lmdh",

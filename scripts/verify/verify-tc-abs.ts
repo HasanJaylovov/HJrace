@@ -28,6 +28,7 @@ import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
+import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -57,6 +58,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "amg-gt3": (t) => createAmgGt3Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
+  "zonda-c12r": (t) => createZondaC12rSim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),
@@ -179,6 +181,7 @@ const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   "amg-gt3": { hiSum: 42.172100387131515, t100: 3.7583333333333226 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
   "mtr-496r": { hiSum: 145.8384318843008, t100: 3.52499999999999 },
+  "zonda-c12r": { hiSum: NaN, t100: 3.1833333333333247 },
   "lc-lmdh": { hiSum: 259.8888427453163, t100: 3.1749999999999914 },
   "nissan-r33-jgtc": { hiSum: 12.163490140195837, t100: 3.5666666666666567 },
   "nissan-r32-jtcc": { hiSum: 22.134029685557227, t100: 5.116666666666711 },

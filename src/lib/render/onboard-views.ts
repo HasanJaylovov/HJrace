@@ -29,6 +29,9 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   "bmw-m6-gt3": { fromEye: [0, 0, 0.62], pitchDeg: -5, fovDeg: 58 },
   // Just past its wheel (whose screen and paddles reach 0.70 m ahead of the eye), 5 cm under the windscreen
   "mtr-496r": { fromEye: [0, -0.05, 0.7], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.59 m ahead of the eye) and 5 cm under the windscreen's top edge: its dash runs
+  // 0.6 m out under the raked screen, so the lens sits over the eye to keep it to the bottom third
+  "zonda-c12r": { fromEye: [0, 0.04, 0.7], pitchDeg: -4, fovDeg: 58 },
   // Framed over the wheel rim with clear sightline under the low prototype windscreen
   "lc-lmdh": { fromEye: [0, -0.02, 0.15], pitchDeg: -5, fovDeg: 58 },
   liana: { fromEye: [0, 0, 0.61], pitchDeg: -6, fovDeg: 58 },
