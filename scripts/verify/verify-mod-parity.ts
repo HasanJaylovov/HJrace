@@ -664,7 +664,10 @@ for (const [title, folder, label, config, profile] of [
     const c = config as unknown as CarPhysicsConfig;
     checkChassis(label, mod, c);
     checkProfile(label, mod, c, profile);
-    checkSuspension(label, mod, c, { hardpoints: { front: ALL, rear: ALL } });
+    // The front tie rod's inner joint departs from the data (the reason is in the config): the data's, as its note gives it
+    checkSuspension(label, mod, c, { hardpoints: { front: [0, 1, 2, 3, 4, 5, 7], rear: ALL } });
+    const steerJoint = mod.vec('suspensions.ini', 'FRONT', 'WBCAR_STEER');
+    eq(`${label} front WBCAR_STEER as noted (0.4238, 0.0535, 0.114)`, [0.4238, 0.0535, 0.114].every((v, k) => v === steerJoint[k]) ? 1 : 0, 1);
     // The default tune moves the bias forward from the data's 56 % (Chaparral2dConfig BRAKES)
     checkDriveline(label, mod, c, { dataFrontShare: 0.56 });
     eq(`${label} ALTITUDE_SENSITIVITY`, c.engine.airDensitySensitivity ?? NaN, mod.num('engine.ini', 'ENGINE_DATA', 'ALTITUDE_SENSITIVITY'));

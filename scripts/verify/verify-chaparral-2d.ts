@@ -272,7 +272,7 @@ for (const K of CARS) {
       check(`${label}: flat out from rest with no TC the rears light up`, slip > 0.5, `max rear slip ${fmt(slip)}`);
 
       // Floored in first from 9 m/s on the pad, a steady steer seed (fractions of the rack) held all the way: the
-      // sideways speed it reaches in 8 s, and when it first passes 1 m/s
+      // sideways speed it reaches in 8 s, where it ends, and when it first passes 1 m/s
       const floored = (preset: 'semi_pro' | 'assisted', seed: number) => {
         const s = K.make(pad);
         s.assistPreset = preset;
@@ -285,14 +285,16 @@ for (const K of CARS) {
           vyMax = Math.max(vyMax, Math.abs(s.vyMs));
           if (Number.isNaN(tSpin) && Math.abs(s.vyMs) > 1) tSpin = t * Math.sign(s.vyMs);
         }
-        return { vyMax, tSpin };
+        return { vyMax, vyEnd: Math.abs(s.vyMs), tSpin };
       };
       // The TC the assisted aids add holds the rears under their peak slip, so it runs straight, and a seed of 0.013°
-      // at the road wheels does not turn it round
+      // at the road wheels does not turn it round: held all the way, it builds a drift of about 1 m/s (0.4° of body
+      // slip at 150 km/h) on the rears at their peak in first, which the change to second takes out. The nose rises
+      // 17 mm on the throttle; the data's tie rod toed the fronts 0.4° in on it, which held that drift to 0.3 m/s
       const tcStraight = floored('assisted', 0);
       const tcSeeded = floored('assisted', 0.0005);
-      check(`${label}: floored in first on the assisted TC it runs straight`, tcStraight.vyMax < 0.1 && tcSeeded.vyMax < 0.5,
-        `sideways at most ${fmt(tcStraight.vyMax, 3)} m/s, ${fmt(tcSeeded.vyMax, 3)} with a 0.013° steer seed`);
+      check(`${label}: floored in first on the assisted TC it runs straight`, tcStraight.vyMax < 0.1 && tcSeeded.vyMax < 1.5 && tcSeeded.vyEnd < 0.3,
+        `sideways at most ${fmt(tcStraight.vyMax, 3)} m/s, ${fmt(tcSeeded.vyMax, 3)} with a 0.013° steer seed (${fmt(tcSeeded.vyEnd, 3)} at the end)`);
       // With no TC (the car has none; semi-pro leaves it off) the rears run away past their peak slip and the car spins,
       // as a driver who holds the wheel still would. It has no side of its own: a 0.005° steer seed either way turns
       // it to that side, at the same moment
