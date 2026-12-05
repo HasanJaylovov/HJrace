@@ -2912,8 +2912,8 @@ export class DriveSession {
                 : (resolveGtTyreBrand(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tyres") : null) ??
                   defaultGtTyreBrand(def.id, def.classId)),
             skin: skinFor(car),
-            // WebGL: the rigid bodywork casts through one twin per face side (WebGPU has its own: car-shadow-caster.ts)
-            shadowTwin: !prepared,
+            // WebGL: the rigid bodywork casts through one twin per face side (skipped on Low where sun shadows are off)
+            shadowTwin: !prepared && settings.graphics.quality !== "low",
           })
         : model.gt3Cockpit
           ? createGt3CarRig()
@@ -2922,7 +2922,7 @@ export class DriveSession {
               physics.tireCompound,
               def.physics === "lc25" ? LC25_MODEL_URL : LC26_MODEL_URL,
               // WebGL: the model's rigid bodywork casts through a simplified twin, as a ported car's
-              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared }
+              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared && settings.graphics.quality !== "low" }
             );
       rig.setLivery(livery);
       rig.setTireCompound(physics.tireCompound);
