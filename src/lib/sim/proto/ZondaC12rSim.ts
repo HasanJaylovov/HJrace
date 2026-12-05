@@ -29,9 +29,10 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * The C12R's planning model for its lap-time line, braking zones, braking urgency and HUD target speed. Its aero at ρ
  * 1.06, as the other closed-wheel cars' plans are: CL·A 4.2 m² (downforce 2.23 v², 55 % of it on the rear axle) and
  * CD·A 0.87 m² (drag 0.46 v²), as the car measures on the flat; brake force and power at the wheels from the car's
- * data. Its grip per g of weight and downforce, warm on the flat at sea level (measure-ggv): 1.48-1.51 to 126 km/h,
- * falling to 1.28 at 198 and 0.95 at 306 km/h, as the mod's tyres lose μ with load (LS_EXPY 0.6). A μ of 1.52 eased by
- * the load factor n to the power -0.5 stays at 91-101 % of it. On the brakes the mod's tyres grip harder with load
+ * data. Its grip per g of weight and downforce, warm on the flat at sea level (measure-ggv): 1.46 at 54 km/h, 1.34 at
+ * 126, falling to 1.17 at 198 and 0.97 at 306 km/h, as the mod's tyres lose μ with load (LS_EXPY 0.6) and its preloaded
+ * diff holds the rears together. A μ of 1.49 eased by the load factor n to the power -0.5 stays at 91-101 % of it. On
+ * the brakes the mod's tyres grip harder with load
  * (LS_EXPX 1.2, DX_REF 4.0) until the rear brakes' torque runs out above ≈ 200 km/h: a braking μ of 1.4 on the same
  * easing never plans a stop shorter than the car makes on its ABS from 100 or 200 km/h
  * (scripts/verify/verify-zonda-c12r.ts).
@@ -42,7 +43,7 @@ export const ZONDA_C12R_PROFILE_CAR: SpeedProfileCarModel = {
   dragCoef: 0.46,
   rearDownforceShare: 0.55,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
-  muLat: 1.52,
+  muLat: 1.49,
   muLong: 1.4,
   muLoadExp: 0.5,
   maxBrakeForceN:
@@ -72,16 +73,16 @@ export const ZONDA_C12R_SIM_PROFILE: CarSimProfile = {
   electronics: E,
   // No wing to trim [spec setup.ini, empty]
   aeroPackagesDeg: { low_downforce: [0, 0], balanced: [0, 0], high_downforce: [0, 0] },
-  // Its grip on the flat per g of weight and downforce, warm, from 54 to 126 km/h: 1.46-1.51 (measure-ggv)
-  padLateralMu: 1.48,
-  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 1.42 g from 54 km/h to 2.73 g from
+  // Its grip on the flat per g of weight and downforce, warm, from 54 to 126 km/h: 1.34-1.46 (measure-ggv)
+  padLateralMu: 1.4,
+  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 1.43 g from 54 km/h to 2.69 g from
   // 306 km/h at sea level (measure-ggv); this meets both ends and stays under it between, its aero part at ρ 1.06
-  braking: { lowG: 1.38, aeroG: 1.34, refMs: 85 },
-  // The steer the autopilot puts in ahead of its yaw loop: the classic cars' [est]. The steer ramp reads about the
-  // AMG's understeer on this car (1.65 °/g against 1.57 at 160-260 km/h), but on the AMG's figure, or the 496R's 0.0035,
-  // its autopilot ran up to 0.85 m wide of its kerb room into Rwanda's last corner, on the brakes (its rears alone); on
-  // this one 0.14 m, and its laps 1 % quicker (scripts/verify/verify-zonda-c12r.ts)
-  understeerRadPerMs2: 0.007,
+  braking: { lowG: 1.38, aeroG: 1.31, refMs: 85 },
+  // The steer the autopilot puts in ahead of its yaw loop: the 496R's [est]. The steer ramp reads about the 496R's
+  // understeer on this car (0.67 °/g against 0.62 at 200 km/h), and on its figure the autopilot keeps inside its kerb
+  // room round Rwanda; on twice it, the classic cars', it ran 0.47 m past it for 0.2 s a lap
+  // (scripts/verify/verify-zonda-c12r.ts)
+  understeerRadPerMs2: 0.0035,
   speedProfile: ZONDA_C12R_PROFILE_CAR,
   // The GT3's line: closed-wheel grip and downforce, as the other prototypes
   racingLine: 'gt3',
