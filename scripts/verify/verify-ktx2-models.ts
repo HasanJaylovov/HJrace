@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { KTX2_MODELS, ktx2HiresModelUrl, ktx2ModelUrl } from '../../src/lib/ktx2-models';
 import { modelBuildUrl } from '../../src/lib/model-builds';
-import { bcFriendlySize } from '../../src/lib/render/ktx2';
+import { bcFriendlySize, desktopTranscoderWorkers } from '../../src/lib/render/ktx2';
 import { VENUE_MODELS, venueModelFiles } from '../../src/lib/venue-models';
 import { getActiveSurfaceTable, getActiveTrackMetadata, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { TrackColliderQuery, TrackWallQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
@@ -336,6 +336,16 @@ for (const v of VENUE_MODELS.filter((m) => m.ktx2Build)) {
     const url = ktx2HiresModelUrl(entry.model);
     check(`${entry.model}: 4K pointer`, entry.hires ? url === entry.model.replace(/\.glb$/, `.ktx2-4k.${entry.hires}.glb`) && /^[0-9a-f]{8}$/.test(entry.hires) : url === undefined);
   }
+}
+
+// The desktop transcoders' workers within the machine's threads (#381: a 4-thread laptop ran 8)
+{
+  const pools = (threads: number) => (['etc1s', 'uastc', 'any'] as const).map((t) => desktopTranscoderWorkers(t, threads));
+  check('Transcoders: 8 threads or more keep 4, 2, 2', pools(8).join() === '4,2,2' && pools(16).join() === '4,2,2');
+  check('Transcoders: 4 threads run 2, 1, 1', pools(4).join() === '2,1,1');
+  check('Transcoders: 6 threads run 4, 2, 2', pools(6).join() === '4,2,2');
+  check('Transcoders: 2 threads or fewer run one each', pools(2).join() === '1,1,1' && pools(1).join() === '1,1,1');
+  check('Transcoders: no thread count known counts 4', pools(0).join() === '2,1,1' && pools(NaN).join() === '2,1,1');
 }
 
 console.log(`\n${failures ? 'FAIL' : 'PASS'}: ${passes} checks passed, ${failures} failed`);

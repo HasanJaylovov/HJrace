@@ -127,6 +127,19 @@ export function bcFriendlySize(width: number, height: number, levels: number, we
 }
 
 type DesktopTarget = "etc1s" | "uastc" | "any";
+
+/**
+ * The transcoder workers a desktop target's loader runs at most, on a machine with `threads` hardware threads: ETC1S
+ * (most of a circuit's textures) 4, UASTC and the sizes BC can't take 2 each, with 8 threads or more. Fewer threads
+ * get fewer, two of them left to the page and the GPU process: ETC1S takes what is left, the other two half of it,
+ * one at least. A 4-thread laptop (#381: Intel HD 520, 2 cores, 8 GB) ran up to 8 transcoders at a circuit load, each
+ * with a WebAssembly heap of its own, beside the page, the GPU process and the sim worker; it runs 4 (2, 1, 1).
+ */
+export function desktopTranscoderWorkers(target: DesktopTarget, threads: number): number {
+  const spare = Math.max(1, (Number.isFinite(threads) && threads > 0 ? Math.floor(threads) : 4) - 2);
+  return target === "etc1s" ? Math.min(4, spare) : Math.max(1, Math.min(2, Math.floor(spare / 2)));
+}
+
 type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Texture>;
 
 /**
@@ -134,7 +147,8 @@ type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Tex
  * (KTX2Loader picks a texture's format from its file's set of GPU formats alone): ETC1S to BC1/BC3 (BC7 under
  * `?ktx2=bc7` or without S3TC), UASTC to BC7 (BC3 without BPTC), and a texture whose sizes BC can't take to
  * ETC2/ASTC (WebGL) or plain RGBA. A transcoder starts with its first texture; the ETC1S one at once (init, the probe).
- * three warns about several active KTX2 loaders when a second one starts; that is these, and expected.
+ * three warns about several active KTX2 loaders when a second one starts; that is these, and expected (two a circuit
+ * load at most). Their workers together stay within the machine's threads (desktopTranscoderWorkers).
  */
 class DesktopKtx2Loader extends KTX2Loader {
   private readonly children = new Map<DesktopTarget, KTX2Loader>();
@@ -160,7 +174,8 @@ class DesktopKtx2Loader extends KTX2Loader {
           : this.webgpu
             ? none
             : { ...none, etc2Supported: d.etc2Supported, astcSupported: d.astcSupported };
-    next = new KTX2Loader().setTranscoderPath(this.transcoderPath).setWorkerLimit(target === "etc1s" ? 4 : 2);
+    const threads = typeof navigator === "undefined" ? 4 : navigator.hardwareConcurrency;
+    next = new KTX2Loader().setTranscoderPath(this.transcoderPath).setWorkerLimit(desktopTranscoderWorkers(target, threads));
     next.workerConfig = config;
     this.children.set(target, next);
     return next;
