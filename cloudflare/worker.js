@@ -22,7 +22,7 @@
  *
  * /api is the game's online side (cloudflare/api): room codes, connection servers and the lap boards.
  */
-import { handleApi } from "./api/index.ts";
+import { handleApi, handleScheduled } from "./api/index.ts";
 
 // Durable Object classes (wrangler.jsonc binds them)
 export { PresenceCounter, RaceServer, RoomServer } from "./api/index.ts";
@@ -43,6 +43,10 @@ export default {
       if (large) return large;
     }
     return notFound(env, url);
+  },
+  // The cron (wrangler.jsonc `triggers`): the anonymous usage reports added into the day's totals
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(handleScheduled(env));
   },
 };
 

@@ -56,7 +56,7 @@ import { adminIncident, adminListIncidents, adminReviewIncident } from "./stewar
 import { adminListReports, adminReport, adminResolveReport, submitReport } from "./reports";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
-import { recordUsage } from "./usage";
+import { recordUsage, rollUpUsage } from "./usage";
 import { adminLinkSupporter, adminSupportReach, handleWebhook, recordSupportPress, setSupporterCredit, supporterCode, supporterCredits, supportProgress } from "./support";
 import { circuitStats, driversToDate, popularRanks, publicStats, siteTotals } from "./stats";
 import { accountProviders, accountsOn, handleAccounts, isAccountsPath, type AccountsDeps } from "./accounts";
@@ -338,6 +338,19 @@ export async function routeRaceSocket(races: DurableObjectNamespace, request: Re
     const res = await races.get(races.idFromName(raceObjectName(slotS, index, split))).fetch(forward);
     if (split >= MAX_RACE_SPLITS || res.status !== SPILL_STATUS || res.headers.get(SPILL_HEADER) !== "1") return res;
     pair = res.headers.get(PAIR_HEADER) ?? pair;
+  }
+}
+
+/**
+ * The Worker's cron (wrangler.jsonc `triggers`, every ten minutes): the usage reports waiting are added into the
+ * totals (usage.ts `rollUpUsage`). Nothing to do without the database
+ */
+export async function handleScheduled(env: Env): Promise<void> {
+  if (!env.BOARD_DB) return;
+  try {
+    await rollUpUsage(env.BOARD_DB);
+  } catch (err) {
+    console.error("usage roll-up", err);
   }
 }
 

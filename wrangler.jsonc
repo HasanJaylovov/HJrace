@@ -104,6 +104,8 @@
     // Public stats reads per address per minute (/api/stats, /api/stats/circuit, /api/stats/popular, /api/stats/totals, /api/stats/public)
     { "name": "STATS_LIMIT", "namespace_id": "1010", "simple": { "limit": 30, "period": 60 } }
   ],
+  // Every ten minutes the usage reports waiting are added into the day's totals (cloudflare/api/usage.ts rollUpUsage)
+  "triggers": { "crons": ["*/10 * * * *"] },
   // Workers caching: the circuit GLBs from R2 are kept at the edge, tiered, with byte ranges served from the cache
   "cache": { "enabled": true },
   // Workers Logs: what the code logs (refused laps, errors) is kept; the log Cloudflare writes for every request is not.
