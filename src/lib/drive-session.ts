@@ -97,6 +97,7 @@ import { WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
 import { VirtualMirror } from "@/lib/render/virtual-mirror";
 import { virtualMirrorWanted } from "@/lib/render/virtual-mirror-auto";
+import { mouseSteerFromPointer } from "@/lib/input/mouse-steer";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
 import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
@@ -3993,12 +3994,8 @@ export class DriveSession {
       }
       mouseClientY = e.clientY;
       if (!settings.mouseSteer) return;
-      const w = Math.max(1, window.innerWidth);
-      // Center 65% of screen maps smoothly to [-1, 1] steering lock with slight precision curve
-      const rawNorm = ((e.clientX / w) * 2 - 1) / 0.65;
-      const clamped = THREE.MathUtils.clamp(rawNorm, -1, 1);
-      mouseSteerValue =
-        Math.sign(clamped) * Math.pow(Math.abs(clamped), 1.18);
+      // Full lock at the player's travel from the middle of the window (65 % unless set: mouse-steer.ts)
+      mouseSteerValue = mouseSteerFromPointer(e.clientX, window.innerWidth, settings.mouseSteerTravel);
     };
 
     // The pointer gone off the page: the game no longer sees where it is, so the mouse pedals lift until it is back

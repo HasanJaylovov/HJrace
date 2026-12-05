@@ -64,6 +64,7 @@ import {
   type MousePedalTuning,
 } from "@/lib/input/mouse-pedals";
 import { isMousePedalMode, type MousePedalMode } from "@/lib/input/mouse-buttons";
+import { MOUSE_STEER_TRAVEL_DEFAULT, MOUSE_STEER_TRAVEL_MAX, MOUSE_STEER_TRAVEL_MIN } from "@/lib/input/mouse-steer";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { isDrivingCameraMode } from "@/lib/render/camera-modes";
 import { parseCameraNudges, type CameraNudges } from "@/lib/settings/camera-nudges";
@@ -101,6 +102,8 @@ export interface PlayerSettings {
   /** Automatic clutch and anti-stall; off with manual gears = bite point, clutch slip and stalls */
   autoClutch: boolean;
   mouseSteer: boolean;
+  /** Mouse steering: how far from the middle of the window full lock is, as a share of half its width (mouse-steer.ts) */
+  mouseSteerTravel: number;
   /**
    * With mouse steering on, the pointer's height (mouse-pedals.ts) or the buttons (mouse-buttons.ts) work the throttle
    * and the brake; or the buttons shift
@@ -832,6 +835,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   autoOvertake: true,
   autoClutch: true,
   mouseSteer: false,
+  mouseSteerTravel: MOUSE_STEER_TRAVEL_DEFAULT,
   mousePedals: DEFAULT_MOUSE_PEDALS,
   liveryId: null,
   customLivery: { primary: "#00c8ff", secondary: "#12151e", accent: "#ff3355" },
@@ -1324,6 +1328,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     autoOvertake: bool(raw.autoOvertake, d.autoOvertake),
     autoClutch: bool(raw.autoClutch, d.autoClutch),
     mouseSteer: bool(raw.mouseSteer, d.mouseSteer),
+    mouseSteerTravel: num(raw.mouseSteerTravel, MOUSE_STEER_TRAVEL_MIN, MOUSE_STEER_TRAVEL_MAX, d.mouseSteerTravel),
     mousePedals: parseMousePedals(raw.mousePedals),
     liveryId: isStr(raw.liveryId) ? raw.liveryId : null,
     customLivery: parseCustomLivery(raw.customLivery),
