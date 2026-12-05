@@ -1,12 +1,12 @@
 name: Wheel report
-description: Tell us how your wheel works with LibreCorsa (it moves the wheel into the README's tested list)
+description: Tell us how your wheel works with LibreCorsa (it moves the wheel into the docs' tested list)
 title: "[Wheel] "
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks! Only wheels someone has actually driven are marked tested in the README's
-        "Wheels and force feedback" table. A report that it works is as useful as one that it doesn't.
+        Thanks! Only wheels someone has actually driven are marked tested in the docs'
+        [Supported wheels](https://docs.librecorsa.org/playing/controls/#supported-wheels) table. A report that it works is as useful as one that it doesn't.
   - type: input
     id: wheel
     attributes:

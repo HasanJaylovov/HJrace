@@ -143,7 +143,12 @@ Force feedback can be driven directly by the browser (experimental), in the desk
 
 - **Browser (WebHID):** Requires Chrome or Edge over HTTPS (which `librecorsa.org` uses). Nothing to install.
 - **Desktop app:** Opens the game in Chrome, Edge, Brave or Chromium, so it uses the same WebHID engine as the browser, device picker included. On Windows it also runs the DirectInput bridge below by itself, so a wheel WebHID can't drive gets force feedback with nothing to start. See [Verifying downloads](DOWNLOADS.md).
-- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows, for the game in a browser. With the LibreCorsa desktop app running, `librecorsa.org` in your usual browser uses the app's bridge with no setup. Without the app, get the repository (`git clone`, or the ZIP from GitHub) and [Node.js](https://nodejs.org/en/download), run `npm install` once in its folder, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org`. **Settings → Force feedback** shows the lines to copy for PowerShell, `cmd` or a macOS / Linux shell (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags, or the [README](../README.md#wheels-and-force-feedback)).
+- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows, for the game in a browser. With the LibreCorsa desktop app running, `librecorsa.org` in your usual browser uses the app's bridge with no setup. Without the app, get the repository (`git clone`, or the ZIP from GitHub) and [Node.js](https://nodejs.org/en/download), run `npm install` once in its folder, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org`. **Settings → Force feedback** shows the lines to copy for your shell (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags):
+  - PowerShell: `$env:FFB_ALLOW_ORIGIN="https://librecorsa.org"; npm run ffb`
+  - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org"`, then `npm run ffb`
+  - macOS / Linux (telemetry only): `FFB_ALLOW_ORIGIN=https://librecorsa.org npm run ffb`
+
+  The bridge reads the origin the way a browser sends it, so a trailing slash, a path or upper case are fine, and it logs the origins it allows.
 
 If **Test direction** pulls left first over the bridge, enable **Invert**.
 
@@ -174,15 +179,15 @@ Two wheels are confirmed so far: the maintainer has driven the **MOZA R9 V2 with
 | :-- | :-- | :-- |
 | MOZA R9 V2 + KS | Tested | Expected |
 | Other MOZA, Simucube 2, VRS, OpenFFBoard, and other HID PID bases | Expected | Expected |
-| Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown | Expected |
-| PXN V99 | Tested (one player's report, Chrome on Windows) | Expected |
-| Logitech G25, G27, Driving Force GT, G29, G923 for PlayStation (in PC mode) | Expected | Expected |
-| Logitech G920, G923 for Xbox (in PC mode) | Expected | Expected |
-| Logitech G PRO, Driving Force Pro | No | Expected |
-| Thrustmaster T300RS, T-GT II, T248, TX, TS-XW, TS-PC | Unknown | Expected |
-| Thrustmaster T150, TMX (HID PID, where Chrome on Windows shows it) | Unknown | Expected |
-| Thrustmaster T500RS | No | Expected |
-| Fanatec CSL Elite | Unknown | Expected |
+| Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown: without HID PID force feedback the page switches to the bridge | Expected |
+| PXN V99 | Tested (one player's report): works in Chrome on Windows, HID PID with Set Effect values of its own | Expected |
+| Logitech G25, G27, Driving Force GT, G29, G923 for PlayStation (in PC mode) | Expected: the classic Logitech commands, with rev LEDs on the G27, G29 and G923 for PlayStation | Expected |
+| Logitech G920, G923 for Xbox (in PC mode) | Expected: HID++ force feedback as the Linux driver hid-logitech-hidpp sends it, once G HUB has switched the wheel to PC mode | Expected |
+| Logitech G PRO, Driving Force Pro | No: there is no mainline Linux driver to follow for the G PRO, and the browser can't rescale the Driving Force Pro's steering axis | Expected |
+| Thrustmaster T300RS, T-GT II, T248, TX, TS-XW, TS-PC | Unknown: the commands of the Linux driver hid-tmff2, once a driver has switched the wheel out of its start-up mode (Thrustmaster's on Windows, hid-tminit on Linux). If it has not, or Windows refuses the commands, the page switches to the bridge | Expected |
+| Thrustmaster T150, TMX | Unknown: uses the browser's HID PID driver where Chrome or Edge exposes a PID collection, otherwise switches to the bridge | Expected |
+| Thrustmaster T500RS | No: not covered by hid-tmff2 | Expected |
+| Fanatec CSL Elite | Unknown: without HID PID force feedback the page switches to the bridge | Expected |
 
 - **Tested:** Force feedback is confirmed on the wheel, by the maintainer or a player's report.
 - **Expected:** The driver implements the wheel's protocol, but hasn't yet been confirmed on physical hardware.
@@ -201,5 +206,6 @@ Switch **Settings** to **Advanced** mode first: once a wheel is connected, the *
 - **Logitech G920 or G923 (Xbox) doesn't appear in the picker:** Switch the wheel into PC mode via Logitech G HUB first; the browser cannot see it in Xbox mode.
 - **Thrustmaster wheel is rejected:** Thrustmaster bases boot in a start-up mode that requires a system driver (such as Thrustmaster's Windows driver) to switch them over before the browser can access them.
 - **Wheel connects, but produces no force:** Verify that the centring spring is disabled in your wheel software, then click **Test**. Next, set **Damping** to `100%` and turn the rim by hand. If the wheel feels heavier, it is accepting condition effects and the issue is isolated to constant force, please file a report.
+- **The bridge says the wheel is busy:** Another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab driving it under **Force feedback → Connection → Browser connection**. Close it and the bridge tries again by itself.
 - **"Taken over" status on the bridge:** Another browser tab claimed the wheel. Close the other tab, or toggle **Force feedback** off and back on.
 - **Submitting a wheel report:** Click **Copy diagnostics** in the **Connection** card and paste the output into a [wheel report issue](https://github.com/librecorsa/librecorsa/issues/new?template=wheel-report.yml). Confirmed reports help move wheels into the tested table.
