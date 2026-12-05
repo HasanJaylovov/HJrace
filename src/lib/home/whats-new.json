@@ -1,5 +1,14 @@
 [
   {
+    "date": "2026-12-06",
+    "title": "Sebring International Raceway",
+    "items": [
+      "Added Sebring International Raceway in Florida, by MadBrain, used with permission: 5.84 km across the runways of former Hendricks Army Airfield with settled WWII concrete slab bumps through Turn 1 and Sunset Bend, 3D modelled kerbs, night lamps and night-only infield garlands, and a 30-box pit lane."
+    ],
+    "commits": 10,
+    "lastSha": "b1bd83b672cc266a1beec6bded777f17b5b70ef2"
+  },
+  {
     "date": "2026-12-04",
     "title": "Physics V3 and fresh lap boards, Las Vegas, Jeddah, Road America and Valencia, the BMW M6 GT3, Ultra graphics on WebGPU, online races every 15 minutes and desktop app 0.4.0",
     "items": [
