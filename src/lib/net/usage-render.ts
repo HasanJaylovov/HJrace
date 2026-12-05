@@ -91,15 +91,19 @@ export function usageFpsDeviceOf(fps: UsageExtras["fps"], device: UsageExtras["d
 /** The GPU's maker from a renderer string or a WebGPU adapter's vendor; undefined when the browser hides it */
 export function gpuClass(name: string | null | undefined): Extra<"gpu"> | undefined {
   const n = (name ?? "").toLowerCase().trim();
-  if (!n || /^(webkit webgl|mozilla|generic renderer)$/.test(n)) return undefined;
-  if (/swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/.test(n)) return "software";
+  if (!n) return undefined;
+  if (/swiftshader|llvmpipe|softpipe|lavapipe|software|basic render|\bwarp\b/.test(n)) return "software";
   if (/apple/.test(n)) return "apple";
   if (/nvidia|geforce|quadro|rtx|gtx/.test(n)) return "nvidia";
-  if (/\bamd\b|radeon|\bati\b|advanced micro/.test(n)) return "amd";
-  if (/intel/.test(n)) return "intel";
+  if (/\bamd\b|radeon|\bati\b|advanced micro|xclipse/.test(n)) return "amd";
+  if (/intel|\b(?:uhd|iris)\s+(?:xe\s+)?graphics\b/.test(n)) return "intel";
   if (/qualcomm|adreno/.test(n)) return "qualcomm";
   if (/\barm\b|mali|immortalis/.test(n)) return "arm";
   if (/imagination|powervr/.test(n)) return "imagination";
+  // Masked or generic API strings carry no GPU maker (Firefox RFP, WebGL fallback RENDERER, Privacy browsers)
+  if (/^(webkit webgl|mozilla|gecko|generic renderer|unknown gpu|no webgl|mesa|webgl\b.*|opengl\b.*|direct3d\b.*|d3d\d+.*|metal|vulkan|angle(\s*\([^)]*\))?)$/.test(n)) {
+    return undefined;
+  }
   return "other";
 }
 
