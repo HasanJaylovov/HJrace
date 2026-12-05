@@ -1127,6 +1127,11 @@ export class DisplayRate {
   get intervalMs(): number {
     return Number.isFinite(this.lowestMs) ? this.lowestMs : 1000 / 60;
   }
+
+  /** Whether intervalMs is measured yet, not the 16.7 it reads before (the usage counter's hold, usage-render.ts) */
+  get measured(): boolean {
+    return Number.isFinite(this.lowestMs);
+  }
 }
 
 /**

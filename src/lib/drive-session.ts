@@ -313,7 +313,7 @@ import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/se
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
-import { noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
+import { frameHoldOf, noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
 import { CLIP_SOUND_PREROLL_S, clipFrameCount, clipSampleCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
 import { ClipSampleWindow, mixTapAvailable, startMixTap, type MixTap } from "@/lib/replay-clip/clip-tap";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
@@ -9503,8 +9503,11 @@ export class DriveSession {
             if (!disposed) this.publish({ browserAdvice: { kind: "integrated", laptop: laptopFromBattery(battery) === true } });
           });
         }
-        // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does
-        noteDrivingFrame(drawIntervalMs, nowMs, nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs);
+        // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does; each frame
+        // goes with what held it (the player's cap, or the browser or the system near 30 fps from the loading screen on)
+        const warmFrame = nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs;
+        const hold = frameHoldOf(pacer.cap, displayRate.intervalMs, displayRate.measured);
+        noteDrivingFrame(drawIntervalMs, nowMs, warmFrame, hold);
       } else if (!driving) lowFps?.interrupt();
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
