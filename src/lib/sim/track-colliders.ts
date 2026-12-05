@@ -188,7 +188,7 @@ function buildPitLaneGround(
   const totalLen = cum[pitLane.px.length - 1];
   const startM = Math.max(0, leaveM - 25);
   const endM = Math.min(totalLen, rejoinM + 25);
-  const stepM = 1.0;
+  const stepM = 0.5;
   const mCount = Math.floor((endM - startM) / stepM) + 1;
   if (mCount < 2) return none;
 
