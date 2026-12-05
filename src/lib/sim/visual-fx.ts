@@ -23,6 +23,7 @@ import { skipMatrixWalk } from '@/lib/render/static-scene';
 import { CAR_WHEEL_LOCKS_DEG } from '@/lib/input/device-input';
 import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
+import { ZONDA_C12R_CONFIG } from './proto/ZondaC12rConfig';
 import { LC_LMDH_CONFIG } from './proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from './classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
@@ -1832,6 +1833,7 @@ const PORTED_ONLY = {
   'bmw-m6-gt3': { url: '/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb', config: BMW_M6_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['bmw-m6-gt3'] },
   liana: { url: '/cars/liana/model/liana.glb', config: SUZUKI_LIANA_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG.liana },
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
+  'zonda-c12r': { url: '/cars/zonda-c12r/model/zonda-c12r.glb', config: ZONDA_C12R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['zonda-c12r'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },
   'nissan-r33-jgtc': {
     url: '/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb',

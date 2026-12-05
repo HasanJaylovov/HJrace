@@ -89,6 +89,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [1.01, 0.98, 0.81, 0.64, 0.46, 0.29, 0.14, 0],
     lockKappa: Math.tan((240 / 14) * (Math.PI / 180)) / 2.8,
   },
+  // Measured 2026-12-05 on the mod's own tyre tables (μ 2.0 sideways, 4.0 lengthways at their reference load): it
+  // brakes on its rear wheels alone, until their brake torque runs out above ≈ 200 km/h
+  'zonda-c12r': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.549, 1.717, 1.852, 1.986, 2.131, 2.239, 2.32, 2.43],
+    brakeG: [1.424, 1.559, 1.763, 2.067, 2.401, 2.58, 2.658, 2.726],
+    accelG: [1.099, 0.905, 0.719, 0.535, 0.442, 0.284, 0.127, 0.048],
+    // 270° of rim lock on its 15:1 rack, on a 2.8 m wheelbase
+    lockKappa: Math.tan((270 / 15) * (Math.PI / 180)) / 2.8,
+  },
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
   // rim each way on a 10.5 : 1 rack)
   'lc-lmdh': {

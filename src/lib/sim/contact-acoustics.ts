@@ -16,6 +16,7 @@ const GT_MODELS: ReadonlySet<string> = new Set<VehicleModelId>([
   'bmw-m6-gt3',
   'liana',
   'mtr-496r',
+  'zonda-c12r',
   'lc-lmdh',
   'nissan-r33-jgtc',
   'nissan-r32-jtcc',
