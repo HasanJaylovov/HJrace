@@ -3410,7 +3410,7 @@ export class DriveSession {
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
-    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU, else none taken */
+    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU (above Low), else none taken */
     const ownStartLevel = (g: PlayerSettings["graphics"]) => (g.autoQuality ? weakGpuStartLevel(g.quality, g.renderScale, planOpts(g)) : 0);
     // The CPU's pressure where the browser reports it (cpu-pressure.ts): hot lately, the session starts no higher than
     // the last one ended

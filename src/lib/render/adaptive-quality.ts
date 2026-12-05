@@ -272,7 +272,7 @@ export interface PlanOptions {
   /**
    * A weak GPU on a desktop (gpu-health.ts classifyRenderer: an older Intel HD / UHD chip, a CPU rasteriser): its plans
    * draw below the canvas with the browser's stretch (RenderPlan.stretch), and with automatic quality on its sessions
-   * start at the ladder's floor (weakGpuStartLevel)
+   * above Low start at the ladder's floor (weakGpuStartLevel)
    */
   weakGpu?: boolean;
   /**
@@ -971,10 +971,15 @@ export function planAt(quality: GraphicsQuality, renderScale: number, level: num
  * slide-show's rate. Started there instead, it steps back up as any desktop does once the frames have room
  * (STEP_UP). Measured 1 Dec 2026 on an M4 Max drawing 18.7 MP (9x 1080p, so the per-pixel work holds the frame, as on
  * an Intel UHD at 1080p), Medium with automatic quality and a UHD 620's renderer string: 34 ms frames for the first
- * 45 s before, 14.7 ms from the start at the floor (70 %, car reflections off, lighter shadows)
+ * 45 s before, 14.7 ms from the start at the floor (70 %, car reflections off, lighter shadows).
+ *
+ * Not on Low (#379): there every rung lowers the resolution the player chose (85 %, 70 %, Sharp Low off) and nothing
+ * else, so the start drew 70 % of the Render resolution set, and any change of it by hand came back at 70 % of the new
+ * one (120 % drew 84 %). Low is already the cheap look a weak GPU's first start picks (gpu-health.ts
+ * weakGpuStartPreset); the resolution steps stay for the governor, if the frames ask for them after the start's grace.
  */
 export function weakGpuStartLevel(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): number {
-  return opts?.weakGpu ? ladderFor(quality, renderScale, opts).length : 0;
+  return opts?.weakGpu && quality !== "low" ? ladderFor(quality, renderScale, opts).length : 0;
 }
 
 /**
