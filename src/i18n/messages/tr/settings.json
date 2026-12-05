@@ -241,6 +241,10 @@
       "label": "Fare ile direksiyon",
       "hint": "Tuş {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Direksiyon mesafesi",
+      "hint": "Direksiyonun tam kırıldığı noktanın ortaya uzaklığı. Düşük değer daha hassas"
+    },
     "mousePedals": {
       "label": "Fare ile pedal",
       "hint": "Ekranın ortasının üstü gaz, altı fren",

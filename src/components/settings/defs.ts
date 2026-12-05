@@ -7,6 +7,7 @@ import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/h
 import { F1_WHEEL_CARS } from "@/lib/render/simhub-dash/choices";
 import { HOSTED_CONTENT } from "@/lib/hosted-content";
 import { MOUSE_PEDAL_DEADZONE_MAX, MOUSE_PEDAL_TRAVEL_MAX, MOUSE_PEDAL_TRAVEL_MIN } from "@/lib/input/mouse-pedals";
+import { MOUSE_STEER_TRAVEL_MAX, MOUSE_STEER_TRAVEL_MIN } from "@/lib/input/mouse-steer";
 import { TILT_DEAD_ZONE_MAX_DEG, isTouchDevice, requestTiltPermission } from "@/lib/input/touch-input";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
@@ -475,9 +476,23 @@ export const mouseButtonShift = toggle({
   ...mouse("buttonShift"),
 });
 
-/** Controls > Keyboard's Mouse card: steering, then the pedals, the buttons' shifts and the height's tuning */
+/** Mouse steering's sensitivity: how far from the middle full lock is (#376) */
+export const mouseSteerTravel = slider({
+  id: "mouseSteerTravel",
+  get label() { return rt("mouseSteerTravel.label"); },
+  hint: () => rt("mouseSteerTravel.hint"),
+  min: MOUSE_STEER_TRAVEL_MIN,
+  max: MOUSE_STEER_TRAVEL_MAX,
+  step: 0.05,
+  format: pct,
+  hidden: noMouseSteer,
+  ...top("mouseSteerTravel"),
+});
+
+/** Controls > Keyboard's Mouse card: steering and its travel, then the pedals, the buttons' shifts and the height's tuning */
 export const mouseRows: RowDef[] = [
   mouseSteer,
+  mouseSteerTravel,
   mousePedals,
   mouseButtonShift,
   slider({

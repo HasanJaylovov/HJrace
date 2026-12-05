@@ -82,6 +82,7 @@
   "rows.steeringPreset.custom": "Hint under Preset when the sliders match no preset.",
   "rows.steeringPreset.options.custom": "List entry: the sliders were changed by hand.",
   "rows.mouseSteer.hint": "{key}: the keyboard key that toggles it.",
+  "rows.mouseSteerTravel.label": "With mouse steering: how far the mouse moves from the middle of the screen for full steering lock (the steering's sensitivity: lower turns quicker).",
   "rows.mousePedals.label": "With mouse steering: what works the throttle and brake. A choice of Off (the keys), Mouse height or Buttons.",
   "rows.mousePedals.hint": "Shown with Mouse height chosen. The neutral line is the middle of the screen: the pointer above it presses the throttle, below it the brake.",
   "rows.mousePedals.buttonsHint": "Shown with Buttons chosen: the mouse's left button is the throttle, the right button the brake.",

@@ -241,6 +241,10 @@
       "label": "Direction à la souris",
       "hint": "Touche {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Course de la direction",
+      "hint": "Distance du milieu à laquelle la direction est en butée. Plus bas = plus sensible"
+    },
     "mousePedals": {
       "label": "Pédales à la souris",
       "hint": "Au-dessus du milieu de l’écran pour accélérer, en dessous pour freiner",

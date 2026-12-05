@@ -241,6 +241,10 @@
       "label": "Mouse steering",
       "hint": "Key {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Steering travel",
+      "hint": "How far from the middle full lock is. Lower is more sensitive"
+    },
     "mousePedals": {
       "label": "Mouse pedals",
       "hint": "Up from the middle of the screen for throttle, down for brake",

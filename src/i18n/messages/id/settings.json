@@ -241,6 +241,10 @@
       "label": "Kemudi mouse",
       "hint": "Tombol {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Jarak kemudi",
+      "hint": "Seberapa jauh dari tengah kemudi berbelok penuh. Lebih rendah lebih sensitif"
+    },
     "mousePedals": {
       "label": "Pedal mouse",
       "hint": "Di atas tengah layar untuk gas, di bawahnya untuk rem",

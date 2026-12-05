@@ -241,6 +241,10 @@
       "label": "Sterzo con il mouse",
       "hint": "Tasto {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Corsa dello sterzo",
+      "hint": "A che distanza dal centro lo sterzo è a fine corsa. Più basso è più sensibile"
+    },
     "mousePedals": {
       "label": "Pedali con il mouse",
       "hint": "Sopra il centro dello schermo per accelerare, sotto per frenare",
