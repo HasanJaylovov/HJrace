@@ -46,6 +46,20 @@ const FAR_PX_PARAM = Number(FAR_PARAMS?.get("carFarPx") ?? NaN);
 const FAR_START_PX = Number.isFinite(FAR_PX_PARAM) ? FAR_PX_PARAM : 72;
 const FAR_FULL_PX = FAR_START_PX * 0.72;
 
+/**
+ * Automatic quality's simpler-far-cars rung (adaptive-quality.ts `carLod`): every pool's handover sizes times this, so a
+ * car goes onto its far level at this multiple of its size on screen (at 1/this of the distance). A model's part
+ * buckets (one instanced draw per part, ~60 a model) are drawn while any of its cars is on its parts; with the whole
+ * field past the handover they all go, and its far level is one draw. 1: the preset's handover (setFarPixels)
+ */
+export const FAR_SOONER_SCALE = 2;
+let farHandoverScale = 1;
+
+/** The rung on (FAR_SOONER_SCALE) or off (1): from the next draw */
+export function setFarHandoverScale(scale: number): void {
+  farHandoverScale = scale > 0 ? scale : 1;
+}
+
 interface Part {
   mesh: THREE.Mesh;
   /** Its own layers, while the pool hides it */
@@ -729,7 +743,8 @@ export class OpponentCarPool {
     // A car's length on the render target per metre of distance: (size / d) / (2 tan(fov / 2)) x height
     // (a cube camera's fov is -90: three flips its faces)
     const pxPerM = persp && heightPx > 0 ? (heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(Math.abs(persp.fov)) / 2))) * Math.abs(persp.zoom || 1) : 0;
-    const span = Math.max(1, this.farStartPx - this.farFullPx);
+    const startPx = this.farStartPx * farHandoverScale;
+    const span = Math.max(1, startPx - this.farFullPx * farHandoverScale);
     for (const car of this.frameCars) {
       if (!all && !seen(car.center, car.radius, far)) continue;
       let fade = 0;
@@ -738,7 +753,7 @@ export class OpponentCarPool {
       else if (car.far && car.farRow >= 0 && car.far.ready) {
         if (pxPerM > 0) {
           const px = (car.far.size * pxPerM) / Math.max(0.1, car.center.distanceTo(_camPos));
-          fade = THREE.MathUtils.clamp((this.farStartPx - px) / span, 0, 1);
+          fade = THREE.MathUtils.clamp((startPx - px) / span, 0, 1);
         }
       }
       if (fade < 1 || all) for (let i = 0; i < car.count; i++) car.buckets[i].push(car.matrices, i * 16, car, car.owns[i], i * EXTRA);
