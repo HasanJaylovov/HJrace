@@ -1248,6 +1248,15 @@ def make_seamless_loop(raw_x: np.ndarray, loop_s: float = LOOP_S, xfade_s: float
     return z
 
 
+def scale_under_peak(x: np.ndarray, target_rms: float, peak_ceiling: float = 0.92) -> np.ndarray:
+    """Scaled to target_rms, or lower where that would put its peaks over peak_ceiling: nothing saturated"""
+    cur, pk = rms(x), float(np.max(np.abs(x))) if len(x) else 0.0
+    if cur < 1e-9:
+        return x
+    k = min(target_rms / cur, peak_ceiling / max(pk, 1e-9))
+    return (x * k).astype(np.float32)
+
+
 def level_signal(x: np.ndarray, target_rms: float, peak_ceiling: float = 0.92) -> np.ndarray:
     """Scale signal to target_rms with soft tanh saturation if peaks exceed peak_ceiling."""
     cur = rms(x)
@@ -1484,11 +1493,34 @@ class LazyBank:
             self._cache[idx] = arr
         return self.items[idx][1].name, self._cache[idx]
 
+    def get_whole_loop(self, idx: int) -> tuple[str, np.ndarray]:
+        """A looping recording whole, as FMOD loops it (from its first frame to its last, its subsound carrying no loop
+        points of its own), at RATE: resampled as one period of a periodic signal, so its last frame runs into its first
+        as it does in the bank (a plain resample fades both ends through the filter's zero padding: a dip at each wrap)"""
+        key = -1 - idx
+        if key not in self._cache:
+            fsb, s = self.items[idx]
+            x, sr = decode_sample(fsb, s, int(s.frequency), self.ffmpeg, self.raw_pcm16)
+            x = ensure_2d(x)
+            if sr != RATE and len(x) > 0:
+                x = signal.resample(x.astype(np.float64), int(round(len(x) * RATE / sr)), axis=0)
+            self._cache[key] = np.asarray(x, dtype=np.float32)
+        return self.items[idx][1].name, self._cache[key]
+
 
 # A loop file's level when its gain table carries the bank's own level, and the on-load mix's average level at full
 # throttle (both the middle of the repository's level curve, 0.165 to 0.22)
 BANK_MIX_FILE_RMS = 0.2
 BANK_MIX_RMS = 0.2
+
+
+def stereo_bleed(x: np.ndarray, share: float) -> np.ndarray:
+    """A stereo recording with each channel taking `share` of the other (L + share R, R + share L). A mono one plays in
+    both channels, so it takes its own share: (1 + share) x"""
+    x = ensure_2d(x)
+    if x.shape[1] == 1:
+        return (x * (1.0 + share)).astype(np.float32)
+    return np.concatenate([x[:, :1] + share * x[:, 1:2], x[:, 1:2] + share * x[:, :1]], axis=1).astype(np.float32)
 
 
 def fold_stereo(x: np.ndarray) -> np.ndarray:
@@ -1738,6 +1770,9 @@ def port_engine_from_bank(
     """
     spec = cfg["engineFromBank"]
     limiter = float(cfg["limiterRpm"])
+    # `wholeLoops`: each recording looped whole, as the bank loops it, instead of a LOOP_S window cut from it and
+    # crossfaded (a recording shorter than the window, a limiter's bounce, was tiled with crossfades that smear its beat)
+    whole = bool(spec.get("wholeLoops"))
     manifest["throttleGain"] = {}
     manifest["throttleCurve"] = {}
     manifest["flatEngine"] = True
@@ -1758,7 +1793,8 @@ def port_engine_from_bank(
         elif vs.get("auto"):
             tables = FmodEventTables(bank.bank_path)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
-                                                          effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch"))))
+                                                          effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
+                                                          track_db=vs.get("trackDb")))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -1766,18 +1802,26 @@ def port_engine_from_bank(
         for layer in ("on", "off"):
             made[layer] = []
             for rec in mix["layers"][layer]["recordings"]:
-                sname, raw_x = bank.get(int(rec["sample"]))
+                sname, raw_x = (bank.get_whole_loop if whole else bank.get)(int(rec["sample"]))
                 # `foldStereo`: the events' spatialiser plays the engine as a point source, its recordings folded to
-                # the centre (the FMOD runtime's cockpit engine comes out with L = R)
-                if spec.get("foldStereo"):
+                # the centre (the FMOD runtime's cockpit engine comes out with L = R). A view's `stereoBleed` instead
+                # keeps a recording's stereo, each channel taking that share of the other, as the view's panners play
+                # it (measured against the runtime: its output's level and L/R correlation both follow it)
+                if "stereoBleed" in vs:
+                    raw_x = stereo_bleed(raw_x, float(vs["stereoBleed"]))
+                elif spec.get("foldStereo"):
                     raw_x = fold_stereo(raw_x)
                 used_samples.add(f"{view}:{sname}")
-                # The loop from the opening seconds after the start offset (BANK_LOOP_FROM_S); its level the whole
-                # recording's, as FMOD loops all of it
-                first = int(len(raw_x) * rec["offsetPct"] / 100.0)
-                part = raw_x[first : first + int(BANK_LOOP_FROM_S * RATE)]
-                part = part if len(part) >= int((LOOP_S + XFADE_S + 0.05) * RATE) else raw_x
-                loop = make_seamless_loop(part, LOOP_S, XFADE_S, RATE)
+                if whole:
+                    # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade
+                    loop = ensure_2d(raw_x).copy()
+                else:
+                    # The loop from the opening seconds after the start offset (BANK_LOOP_FROM_S); its level the whole
+                    # recording's, as FMOD loops all of it
+                    first = int(len(raw_x) * rec["offsetPct"] / 100.0)
+                    part = raw_x[first : first + int(BANK_LOOP_FROM_S * RATE)]
+                    part = part if len(part) >= int((LOOP_S + XFADE_S + 0.05) * RATE) else raw_x
+                    loop = make_seamless_loop(part, LOOP_S, XFADE_S, RATE)
                 native = rms(raw_x)
                 if rec.get("fx"):
                     # `trackEffects`: the loop through its tracks' chains as heard at its typical rate; the recording's
@@ -1818,7 +1862,8 @@ def port_engine_from_bank(
         for layer in ("on", "off"):
             specs[view][layer] = []
             for rec, sname, loop, native in made[layer]:
-                loop = level_signal(loop, BANK_MIX_FILE_RMS)
+                # (A whole recording only scaled, its peaks under the ceiling: its table carries the level)
+                loop = scale_under_peak(loop, BANK_MIX_FILE_RMS) if whole else level_signal(loop, BANK_MIX_FILE_RMS)
                 k = scale * native / max(1e-9, rms(loop))
                 max_jump = max(max_jump, float(np.max(np.abs(loop[0] - loop[-1]))))
                 root = round(float(rec["root"]), 1)
@@ -1891,14 +1936,17 @@ def port_engine_from_bank(
         manifest["engineFront"] = []
         for layer in ("on", "off"):
             for rec in mix["layers"][layer]["recordings"]:
-                sname, raw_x = bank.get(int(rec["sample"]))
+                sname, raw_x = (bank.get_whole_loop if whole else bank.get)(int(rec["sample"]))
                 if spec.get("foldStereo"):
                     raw_x = fold_stereo(raw_x)
                 used_samples.add(f"extFront:{sname}")
-                first = int(len(raw_x) * rec["offsetPct"] / 100.0)
-                part = raw_x[first : first + int(BANK_LOOP_FROM_S * RATE)]
-                part = part if len(part) >= int((LOOP_S + XFADE_S + 0.05) * RATE) else raw_x
-                loop = level_signal(make_seamless_loop(part, LOOP_S, XFADE_S, RATE), BANK_MIX_FILE_RMS)
+                if whole:
+                    loop = scale_under_peak(ensure_2d(raw_x).copy(), BANK_MIX_FILE_RMS)
+                else:
+                    first = int(len(raw_x) * rec["offsetPct"] / 100.0)
+                    part = raw_x[first : first + int(BANK_LOOP_FROM_S * RATE)]
+                    part = part if len(part) >= int((LOOP_S + XFADE_S + 0.05) * RATE) else raw_x
+                    loop = level_signal(make_seamless_loop(part, LOOP_S, XFADE_S, RATE), BANK_MIX_FILE_RMS)
                 k = scales["ext"] * rms(raw_x) / max(1e-9, rms(loop))
                 root = round(float(rec["root"]), 1)
                 fn = f"engine_extFront_{layer}_{int(round(root))}.ogg"
@@ -2152,6 +2200,11 @@ def port_events_from_bank(
             name, x = raw_bank.get(idx)
             return name, fold_stereo(x)
 
+        @staticmethod
+        def get_whole_loop(idx: int) -> tuple[str, np.ndarray]:
+            name, x = raw_bank.get_whole_loop(idx)
+            return name, fold_stereo(x)
+
     bank = Folded()
 
     def at_view(view: str, event: str, db: float) -> float:
@@ -2166,8 +2219,13 @@ def port_events_from_bank(
     def sounding(insts: list[dict[str, Any]], values: dict[str, float]) -> list[dict[str, Any]]:
         return [i for i in insts if _on_sheet(i, values) and instrument_level_db(tables, i, values) > -60.0]
 
-    def loop_file(fn: str, x: np.ndarray) -> tuple[np.ndarray, int]:
-        loop = level_signal(make_seamless_loop(x, LOOP_S, XFADE_S, RATE), BANK_MIX_FILE_RMS)
+    # `wholeLoops` (engineFromBank's): a looping recording of its own (a skid, the traction control's cut) whole, as
+    # the bank loops it
+    whole = bool(cfg.get("engineFromBank", {}).get("wholeLoops"))
+
+    def loop_file(fn: str, x: np.ndarray, as_built: bool = False) -> tuple[np.ndarray, int]:
+        loop = (scale_under_peak(ensure_2d(x).copy(), BANK_MIX_FILE_RMS) if as_built
+                else level_signal(make_seamless_loop(x, LOOP_S, XFADE_S, RATE), BANK_MIX_FILE_RMS))
         return loop, encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
 
     # `trackEffects`: the effect chains of an instrument's tracks, up to the event's master
@@ -2357,10 +2415,10 @@ def port_events_from_bank(
                 raise ValueError(f"{sk[view]}: not one recording")
             inst = insts[0]
             db = instrument_level_db(tables, inst, {})
-            sname, raw = bank.get(wav_of(inst))
+            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
             used_samples.add(f"skid:{sname}")
             fn = f"skid_{view}.ogg"
-            loop, ch = loop_file(fn, raw)
+            loop, ch = loop_file(fn, raw, whole)
             manifest["skid"][view] = {
                 "file": fn, "fsbName": sname, "channels": ch, "rms": round(rms(loop), 4),
                 "gain": round(at_view(view, sk[view], db) * float(ini.get("skidMixVolume", 1.0)) * rms(raw) / rms(loop), 6),
@@ -2378,10 +2436,10 @@ def port_events_from_bank(
                 raise ValueError(f"{tc[view]}: not one recording")
             inst = insts[0]
             db = instrument_level_db(tables, inst, {"decay": 0.0})
-            sname, raw = bank.get(wav_of(inst))
+            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
             if "file" not in entry:
                 used_samples.add(f"tc:{sname}")
-                loop, ch = loop_file("tc.ogg", raw)
+                loop, ch = loop_file("tc.ogg", raw, whole)
                 entry.update(file="tc.ogg", fsbName=sname, channels=ch, rms=round(rms(loop), 4))
                 native = rms(raw) / rms(loop)
                 ds = _curve_grid(0.0, 1.0, _curve_points(tables, inst, "decay"))
@@ -3400,13 +3458,20 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
-                     effects: bool = False, bus_pitch: bool = False) -> dict[str, Any]:
+                     effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
     `effects` (`trackEffects`): each recording also carries `fx`, the effect chains of the tracks it plays on (each with
     its instances' energy, for a recording on several tracks), and an instrument's silence is judged with its chain's
-    gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st)"""
+    gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
+    through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
+    level, which this port does not read, measured against the runtime"""
+    guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
+
+    def track_gain_db(rec: dict[str, Any]) -> float:
+        return sum(db for key, db in (track_db or {}).items() for b in rec["chain"] if guid_of.get(id(b), "").startswith(key))
+
     pinfo: dict[str, dict[str, Any]] = {}
     for p in tables.params.values():
         pinfo.setdefault(p["name"], p)
@@ -3444,8 +3509,11 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
         xs = sorted(set(_curve_grid(lo, top, _points_on(tables, rec, rpm) or [(lo, 0, 0), (top, 0, 0)])) | set(np.linspace(lo, top, 9).tolist()))
         xs = [x for x in xs if x <= top]
 
-        def level(x: float, t: float, rec: dict[str, Any] = rec) -> float:
-            return _auto_level_db(tables, rec, {**values0, rpm: x, "throttle": t})
+        extra_db = track_gain_db(rec)
+
+        def level(x: float, t: float, rec: dict[str, Any] = rec, extra_db: float = extra_db) -> float:
+            v = _auto_level_db(tables, rec, {**values0, rpm: x, "throttle": t})
+            return v + extra_db if v > -79.9 else v
 
         # Where it is loudest (a coarse search), then its curve over rpm there and over the throttle there: in dB the
         # curves on each parameter add, so the two make its whole level

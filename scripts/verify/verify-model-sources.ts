@@ -133,7 +133,7 @@ const unread = notes.filter(([, note]) => note.startsWith("game.")).map(([id]) =
 check("Every vehicle model's physics note is in the catalogue", unread.length === 0, unread.join(", "));
 const naming = notes.filter(([, note]) => /assetto|kunos/i.test(note)).map(([id]) => id);
 check("No physics note names another game", naming.length === 0, naming.join(", "));
-const modRelease = ["bmw-m6-gt3", "mtr-496r", "nissan-r33-jgtc", "nissan-r32-jtcc", "bmw-m1-procar", "vw-scirocco-gtx", "chaparral-2d", "chaparral-2d-67", "porsche-934-rsr", "f1-2007"] as const;
+const modRelease = ["bmw-m6-gt3", "mtr-496r", "zonda-c12r", "nissan-r33-jgtc", "nissan-r32-jtcc", "bmw-m1-procar", "vw-scirocco-gtx", "chaparral-2d", "chaparral-2d-67", "porsche-934-rsr", "f1-2007"] as const;
 check(
   "A ported car's note credits the modder's original release",
   modRelease.every((id) => physicsCheckNote(id).startsWith("Its physics come from the modder's original release")),

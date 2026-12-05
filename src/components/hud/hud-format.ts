@@ -38,7 +38,7 @@ export const ROAD_CAR_IDS: ReadonlySet<string> = new Set(["liana", "vw-scirocco-
 /** The prototype class colour (`CLASS_COLORS`) */
 export const HUD_PROTO = "var(--color-lc-purple)";
 /** The prototypes' vehicle models */
-export const PROTO_CAR_IDS: ReadonlySet<string> = new Set(["mtr-496r", "lc-lmdh"]);
+export const PROTO_CAR_IDS: ReadonlySet<string> = new Set(["mtr-496r", "zonda-c12r", "lc-lmdh"]);
 /** The classic GT and touring class colour (`CLASS_COLORS`) */
 export const HUD_CLASSIC = "var(--color-lc-lemon)";
 /** The classic class's vehicle models */

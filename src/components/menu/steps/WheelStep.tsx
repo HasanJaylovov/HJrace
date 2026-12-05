@@ -231,8 +231,9 @@ const STEER_LOCK_CLASSES = [
   // The two GT3s turn through different locks
   { name: "GT3", models: ["amg-gt3"] },
   { name: "BMW M6 GT3", models: ["bmw-m6-gt3"] },
-  // The two prototypes turn through different locks
+  // The prototypes turn through different locks
   { group: "prototypes", models: ["mtr-496r"] },
+  { name: "Pagani Zonda C12R", models: ["zonda-c12r"] },
   { group: "lmdh", models: ["lc-lmdh"] },
   // The classic class's cars turn through different locks
   { name: "JGTC GT500", models: ["nissan-r33-jgtc"] },

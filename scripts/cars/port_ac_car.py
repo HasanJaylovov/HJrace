@@ -3146,7 +3146,8 @@ def port(car_dir, out_path, preset, skin, kn5_name, max_tex, small_tex, normal_t
         )
         ext_anim_plan = ac_ext_config.plan_ksanim_clips(ext_clip_paths, nodes)
         if ext_fx is not None and ext_anim_plan.get('animatedNodes'):
-            ext_fx['animatedNodes'] = sorted(ext_anim_plan['animatedNodes'])
+            # By name, as the manifest's other node lists (the plan holds the kn5's node indices)
+            ext_fx['animatedNodes'] = sorted({nodes[i]['name'] for i in ext_anim_plan['animatedNodes']})
     else:
         ext_fx, ext_clip_paths = None, {}
         ext_anim_plan = {'clips': {}, 'roots': [], 'animatedNodes': set(), 'animatedMeshes': set()}

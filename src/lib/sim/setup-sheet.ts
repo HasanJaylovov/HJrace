@@ -19,6 +19,7 @@ import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
 import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
+import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
 import { NISSAN_R33_CONFIG } from "./classic/NissanR33Config";
 import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
@@ -42,6 +43,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   liana: "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
   "mtr-496r": "gt3",
+  "zonda-c12r": "gt3",
   "lc-lmdh": "gt3",
   // The classic cars: closed-wheel race cars, the GT3 sheet
   "nissan-r33-jgtc": "gt3",
@@ -182,6 +184,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   // Its 58 % sits below a GT3's bias range: the mod's adjuster runs from 52 % [spec setup.ini FRONT_BIAS] to the 78 %
   // every car stops at
   "mtr-496r": { ...rigidBaseline(MTR_496R_CONFIG, "mtr-496r"), brakeBiasRangePct: [52, 78] },
+  // Brakes on the rear axle alone [spec brakes.ini FRONT_SHARE 0], with no adjuster: the sheet shows no bias
+  "zonda-c12r": rigidBaseline(ZONDA_C12R_CONFIG, "zonda-c12r"),
   // Its 56 % sits below a GT3's bias range [est]
   "lc-lmdh": { ...rigidBaseline(LC_LMDH_CONFIG, "lc-lmdh"), brakeBiasRangePct: [48, 68], toeFrontDeg: -0.12, toeRearDeg: 0.12 },
   // The classic Nissans' adjusters [spec setup.ini FRONT_BIAS]
@@ -213,6 +217,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "bmw-m6-gt3": BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
+  "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r33-jgtc": NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r32-jtcc": NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,

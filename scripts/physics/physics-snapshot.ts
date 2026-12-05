@@ -19,6 +19,7 @@ import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
+import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '../../src/lib/sim/classic/NissanR32Config';
@@ -35,6 +36,7 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'amg-gt3': AMG_GT3_CONFIG as unknown as CarPhysicsConfig,
   'lc-lmdh': LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   'mtr-496r': MTR_496R_CONFIG as unknown as CarPhysicsConfig,
+  'zonda-c12r': ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,

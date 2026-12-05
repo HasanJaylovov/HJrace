@@ -20,6 +20,7 @@ import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
+import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -66,6 +67,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
+  // Its idle at 1000 rpm [spec engine.ini MINIMUM]
+  "zonda-c12r": { sound: ZONDA_C12R_SOUND, maxIdleRpm: 1100 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -179,9 +182,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         // they play at their own pitch, the layer covers idle to limiter with no rpm where nothing sounds
         const tables = gains as [number, number][][];
         const valid = tables.every((t) => t.every(([x, g], i) => Number.isFinite(x) && Number.isFinite(g) && g >= 0 && (i === 0 || x >= t[i - 1][0])));
+        // A view whose loops each carry their own throttle gain (an automatic port of the source's mix) sounds all of
+        // them at once: at this layer's end of the pedal a loop of the other layer may be what plays (the Zonda's
+        // outside idle is on its event's on-load and overrun tracks, one loop with its own throttle curve)
+        type Own = (typeof entries)[number] & { throttle?: [number, number][] };
+        const own = (entries as Own[]).every((e) => e.throttle && e.gain);
+        const pedal = layer === "on" ? 1 : 0;
         const holes: number[] = [];
         for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
-          if (tables.reduce((sum, t) => sum + lerpTable(t, r), 0) < 0.05) holes.push(r);
+          const layerSum = tables.reduce((sum, t) => sum + lerpTable(t, r), 0);
+          const viewSum = own ? (entries as Own[]).reduce((sum, e) => sum + lerpTable(e.gain!, r) * lerpTable(e.throttle!, pedal), 0) : 0;
+          if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
         }
         // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
         // the copies comb-filter

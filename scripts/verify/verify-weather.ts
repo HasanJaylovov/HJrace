@@ -464,6 +464,7 @@ console.log('\n== Weather & time of day');
     'amg-gt3',
     'bmw-m4-gt3',
     'mtr-496r',
+    'zonda-c12r',
     'lc-lmdh',
     'liana',
     'nissan-r33-jgtc',
