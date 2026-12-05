@@ -933,5 +933,51 @@
       "int": [[0.0, 0.0], [0.1, 0.28], [0.25, 0.58], [0.5, 0.82], [0.75, 0.95], [1.0, 1.0]]
     },
     "lift": { "popMinRpm": 99999, "crackleMinRpm": 99999, "downshiftPopChance": 0 }
+  },
+  "zonda-c12r": {
+    "outDir": "public/cars/zonda-c12r/audio",
+    "limiterRpm": 8000,
+    "idleRpm": 1000,
+    "sourceDescription": "exzzeria's Pagani Zonda C12R mod for Assetto Corsa (content/cars/exzzeria_pagani_zonda_c12r/sfx/exzzeria_pagani_zonda_c12r.bank), used with permission",
+    "intBank": "librecorsa-src/exzzeria_pagani_zonda_c12r/sfx/exzzeria_pagani_zonda_c12r.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "stereoBleed": 0.16 },
+      "ext": {
+        "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 },
+        "trackDb": { "51c75b73": -3.33, "d096fbaa": -0.75 }
+      },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "spatialDb": {
+        "transmission": 5.53, "gear_int": -5.91, "gear_ext": -5.57, "backfire_int": 1.29, "backfire_ext": 0.23,
+        "skid_int": -3.38, "skid_ext": -7.16, "tractioncontrol_int": -1.54, "tractioncontrol_ext": -4.63,
+        "wind": -1.88, "wheel": -7.2, "bodywork": -0.5
+      },
+      "outsideDb": { "transmission": -2.8, "wind": -2.15, "wheel": -7.25, "bodywork": -2.91 },
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed" },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "silent": { "limiter": { "decay": 0.0, "Event Cone Angle": 0.0 } },
+      "trackEffects": true
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7,
+      "backfire": { "maxGas": 0.4, "minRpm": 3500, "maxRpm": 15000, "triggerGas": 0.8, "volumeIn": 1.0, "volumeOut": 0.5 },
+      "wind": { "speedGain0": 0.0005, "speedGain1": 0.0002, "volumeGain": 0.95 },
+      "tyreRolling": { "speedGain0": 0.0, "speedGain1": 0.0002, "volumeGain": 0.6 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.025, "throttleCut": true, "blip": { "level": 0.8, "riseS": 0.01, "holdS": 0.04, "endS": 0.06 } }
+    }
   }
 }
