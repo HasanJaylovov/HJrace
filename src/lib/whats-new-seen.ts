@@ -5,22 +5,12 @@
  * mark in both.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { WhatsNewDay } from "@/components/home/home-data";
+import { whatsNewFingerprint, type WhatsNewDay } from "@/components/home/home-data";
+
+export { whatsNewFingerprint };
 
 /** The What's new feed the visitor last opened (its fingerprint), so a new or updated day lights the mark again */
 export const WHATS_NEW_SEEN_KEY = "librecorsa.whatsNewSeen";
-
-/** A short fingerprint of the patch notes: any new or updated day changes it */
-export function whatsNewFingerprint(days: readonly WhatsNewDay[]): string {
-  if (days.length === 0) return "";
-  const input = days.map((d) => `${d.date}:${d.lastSha}`).join("\n");
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
 
 /** The notes behind this fingerprint have not been opened here (storage unavailable counts as not opened) */
 export function whatsNewUnseen(token: string): boolean {
@@ -42,6 +32,60 @@ export function markWhatsNewSeen(token: string): void {
   }
 }
 
+let notes: Promise<readonly WhatsNewDay[]> | null = null;
+
+/** The notes, a chunk of their own that no page's HTML carries, loaded once per page (a failed load is tried again) */
+function loadWhatsNew(): Promise<readonly WhatsNewDay[]> {
+  if (!notes) {
+    notes = import("@/lib/home/whats-new.json").then((m) => m.default as WhatsNewDay[]);
+    notes.catch(() => {
+      notes = null;
+    });
+  }
+  return notes;
+}
+
+/**
+ * The notes for the home page's What's new section: loaded at once while `wanted` (the section is open), else in idle
+ * time after the page has loaded, so they never compete with the page's first paint and are usually in before the
+ * section opens. Null until they arrive; empty if the open section can't load them (offline before the chunk was
+ * cached).
+ */
+export function useWhatsNewDays(wanted: boolean): readonly WhatsNewDay[] | null {
+  const [days, setDays] = useState<readonly WhatsNewDay[] | null>(null);
+  useEffect(() => {
+    if (days) return;
+    let live = true;
+    const load = () =>
+      void loadWhatsNew().then(
+        (d) => live && setDays(d),
+        () => live && wanted && setDays([]),
+      );
+    if (wanted) {
+      load();
+      return () => {
+        live = false;
+      };
+    }
+    let idle: number | null = null;
+    const ric = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback : null;
+    const later = () => {
+      idle = ric ? ric(load, { timeout: 5000 }) : window.setTimeout(load, 2000);
+    };
+    if (document.readyState === "complete") later();
+    else window.addEventListener("load", later, { once: true });
+    return () => {
+      live = false;
+      window.removeEventListener("load", later);
+      if (idle !== null) {
+        if (ric) window.cancelIdleCallback(idle);
+        else window.clearTimeout(idle);
+      }
+    };
+  }, [wanted, days]);
+  return days;
+}
+
 /**
  * The notes for a page that does not ship them in its HTML (the game's title menu): loaded after mount as a chunk of
  * their own, so the notes never delay the game. `days` is null until they arrive and empty if they can't load
@@ -52,9 +96,10 @@ export function useWhatsNewNotes(): { days: readonly WhatsNewDay[] | null; unsee
   const [unseen, setUnseen] = useState(false);
   useEffect(() => {
     let live = true;
-    import("@/lib/home/whats-new.json")
-      .then((m) => live && setDays(m.default as WhatsNewDay[]))
-      .catch(() => live && setDays([]));
+    loadWhatsNew().then(
+      (d) => live && setDays(d),
+      () => live && setDays([]),
+    );
     return () => {
       live = false;
     };

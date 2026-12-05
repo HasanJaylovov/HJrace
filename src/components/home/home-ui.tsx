@@ -40,6 +40,9 @@ export const CarThumb: React.FC<{ src: string | null; fallbackSrc?: string | nul
       width={640}
       height={360}
       loading={eager ? "eager" : "lazy"}
+      // On screen at load (the Home tile's car) but not the picture the page is measured by: low priority, so it
+      // doesn't take bandwidth from the Drive tile's backdrop (and React doesn't preload it in the head)
+      fetchPriority={eager ? "low" : undefined}
       decoding="async"
       className={className}
       onError={() => {

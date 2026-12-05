@@ -148,8 +148,11 @@ export interface HomeData {
   boardCarChoices: { id: VehicleModelId; label: string; detail?: string }[];
   /** Car names by car id, for the weekly challenge's weeks (preview cars included: a week may run one) */
   carTitles: Record<string, string>;
-  /** The What's new section's patch notes, newest day first */
-  whatsNew: WhatsNewDay[];
+  /**
+   * The What's new notes' fingerprint (`whatsNewFingerprint`), for the section's unread mark. The notes themselves
+   * aren't in the page: the section loads them (useWhatsNewDays), which keeps them out of every visit's first download
+   */
+  whatsNewToken: string;
 }
 
 
@@ -159,6 +162,18 @@ export const day = (iso: string): string => {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]} ${y}`;
 };
+
+/** A short fingerprint of the patch notes: any new or updated day changes it */
+export function whatsNewFingerprint(days: readonly WhatsNewDay[]): string {
+  if (days.length === 0) return "";
+  const input = days.map((d) => `${d.date}:${d.lastSha}`).join("\n");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
 
 /**
  * Where a What's new day's commit count links: the one commit, or GitHub's comparison from the previous (older)
