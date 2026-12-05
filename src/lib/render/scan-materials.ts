@@ -104,7 +104,8 @@ export function cleanScanMaterial(mat: THREE.Material): void {
       std.depthWrite = true;
     }
   }
-  if (std.alphaTest > 0 && std.side === THREE.DoubleSide && !SPARSE_CUTOUT.test(name)) leafShading(std);
+  const isGroundOverlay = typeof std.userData?.depthOffset === "number" || Boolean(std.userData?.decal);
+  if (std.alphaTest > 0 && std.side === THREE.DoubleSide && !SPARSE_CUTOUT.test(name) && !isGroundOverlay) leafShading(std);
   applyGroundDetail(std);
   std.needsUpdate = true;
 }
