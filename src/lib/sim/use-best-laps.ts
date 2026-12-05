@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listBestLapSummaries, subscribeBestLaps, type BestLapSummary } from "./ghost-store";
+import { listBestLapSummaries, subscribeBestLaps, type BestLapSummary } from "./ghost-summaries";
 
 const EMPTY: readonly BestLapSummary[] = [];
 

@@ -36,7 +36,7 @@ import { LapMap } from "./LapMap";
 import { HomeDownloads } from "./HomeDownloads";
 import { RELEASE_LINKS } from "@/lib/downloads";
 import { HomeLapTimes } from "./HomeLapTimes";
-import { bestLapForCircuit } from "@/lib/sim/ghost-store";
+import { bestLapForCircuit } from "@/lib/sim/ghost-summaries";
 import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
 import { workText } from "@/lib/modder-work";
 import { formatLapTime } from "@/components/hud/hud-format";
