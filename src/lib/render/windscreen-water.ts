@@ -119,6 +119,27 @@ const DRAW_SCALE = 1.5;
 const R_TRAIL_MIN = 0.0006;
 /** Smallest drop kept (m); residue below it has dried */
 const R_MIN = 0.00012;
+/** The finest residue's drying (m/s): beads too small to run, and a drying windscreen's every drop (GLASS_DRY_*) */
+const R_DRY_M_S = 0.00006;
+/**
+ * The windscreen dries once it has seen no rain or spray for GLASS_DRY_AFTER_S, coming in over GLASS_DRY_RAMP_S (a
+ * gap in a shower or between the spray of two cars ahead leaves the glass as it was): every drop then dries at
+ * R_DRY_M_S (a 3 mm drop in under a minute, the largest in about 90 s), and the fine-bead film by GLASS_FILM_DRY_PER_S
+ * on top of its own slow 0.01/s (gone in about 90 s). Without it, drops too big to run stayed on a slow car's glass
+ * for good after the rain stopped (#371)
+ */
+const GLASS_DRY_AFTER_S = 10;
+const GLASS_DRY_RAMP_S = 20;
+const GLASS_FILM_DRY_PER_S = 0.04;
+
+/**
+ * How fast the windscreen dries `drySeconds` after it last saw rain or spray: every drop's radius lost a second (m/s),
+ * and the fine-bead film's extra drying rate (1/s). Nothing while it rains, all of it once the glass has been dry a while
+ */
+export function glassDrying(drySeconds: number): { dropMs: number; filmPerS: number } {
+  const k = THREE.MathUtils.smoothstep(drySeconds, GLASS_DRY_AFTER_S, GLASS_DRY_AFTER_S + GLASS_DRY_RAMP_S);
+  return { dropMs: R_DRY_M_S * k, filmPerS: GLASS_FILM_DRY_PER_S * k };
+}
 /**
  * Pinning: a drop of radius r (mm) holds on to the glass against an acceleration up to PIN / r² (m/s²): on a raked
  * windscreen gravity alone moves drops of about 3 mm
@@ -727,9 +748,10 @@ export class DropletField {
   /**
    * One step: `newDrops` rain drops land, the forces move the drops heavy enough to break loose, running drops shed
    * beads and swallow what they cross, the wiper (if any) pushes what its blade swept since the last step, and the
-   * finest residue dries.
+   * finest residue dries. `evaporate` (m/s): every drop dries by this much too (a windscreen drying after the rain,
+   * glassDrying)
    */
-  step(dt: number, newDrops: number, sizeScale: number, f: DropForces, wiper: WiperSweep | null): void {
+  step(dt: number, newDrops: number, sizeScale: number, f: DropForces, wiper: WiperSweep | null, evaporate = 0): void {
     // A step of no time: only the blades' sweep (a frame between two steps that the blade moved in)
     if (dt <= 0) {
       if (wiper) {
@@ -834,11 +856,14 @@ export class DropletField {
     }
 
     if (wiper) this.applyWiper(wiper);
-    this.compact((visor ? 0.0004 : 0.00006) * dt);
+    this.compact((visor ? 0.0004 : R_DRY_M_S) * dt, evaporate * dt);
   }
 
-  /** Dries the finest residue by `dry` (m), drops what left the glass or merged into another, and compacts */
-  private compact(dry: number): void {
+  /**
+   * Dries the finest residue by `dry` (m) and every drop by `evaporate` (m), drops what left the glass or merged into
+   * another, and compacts
+   */
+  private compact(dry: number, evaporate = 0): void {
     const visor = this.kind === "visor";
     const W = this.width;
     const H = this.height;
@@ -846,7 +871,7 @@ export class DropletField {
     for (let i = 0; i < this.count; i++) {
       if (this.dead[i]) continue;
       let r = this.r[i];
-      if (r < R_TRAIL_MIN || visor) r -= dry;
+      r -= r < R_TRAIL_MIN || visor ? Math.max(dry, evaporate) : evaporate;
       const x = this.x[i];
       const y = this.y[i];
       if (r < R_MIN || x < -r || x > W + r || y < -r || y > H + r) continue;
@@ -1605,6 +1630,8 @@ export class WindscreenWaterPass extends Pass {
   private rainGlass: RainGlassGpu | null = null;
   private rainGlassTried = false;
   private ultraWaterS = 0;
+  /** Seconds since the windscreen last saw rain or spray (glassDrying) */
+  private glassDryS = 0;
   /** Ultra's glass extras' values, shared by every glass proxy's material (effects.ts glass) */
   private readonly ultra = {
     uUltra: { value: 0 },
@@ -2081,6 +2108,7 @@ export class WindscreenWaterPass extends Pass {
     this.sideSlide = (this.sideSlide + dt * 0.9 * THREE.MathUtils.smoothstep(air, 8, 45)) % 10000;
     this.sideStretch = 2.5 * THREE.MathUtils.smoothstep(air, 12, 50);
     this.ultraWaterS = wet ? 180 : Math.max(0, this.ultraWaterS - dt);
+    this.glassDryS = wet ? 0 : this.glassDryS + dt;
     const grime =
       extras && (mode === "windscreen" ? this.glassDirt + this.glassBugs > 0.01 : this.visorDirt + this.visorBugs > 0.01 || this.tearS > 0);
     const water =
@@ -2189,7 +2217,7 @@ export class WindscreenWaterPass extends Pass {
     if ((mode === "windscreen" && !eye) || mode === "off" || !this.renderer) return () => {};
     const frame: WindscreenWaterFrame = { dt: 1 / 60, rain: 1, spray: 0, mode, carId, chassis, eye, camera, wiperPhase: 0, light: 0.5 };
     // What the frame in the rain leaves behind, put back after (a dry session's first cockpit view stays dry)
-    const kept = { side: this.sideWet, ultraS: this.ultraWaterS, dirt: this.glassDirt, bugs: this.glassBugs, vDirt: this.visorDirt, vBugs: this.visorBugs };
+    const kept = { side: this.sideWet, ultraS: this.ultraWaterS, dryS: this.glassDryS, dirt: this.glassDirt, bugs: this.glassBugs, vDirt: this.visorDirt, vBugs: this.visorBugs };
     this.update(frame);
     const dry = () => {
       this.field.clear();
@@ -2198,6 +2226,7 @@ export class WindscreenWaterPass extends Pass {
       this.rainGlass?.clear();
       this.sideWet = kept.side;
       this.ultraWaterS = kept.ultraS;
+      this.glassDryS = kept.dryS;
       this.glassDirt = kept.dirt;
       this.glassBugs = kept.bugs;
       this.visorDirt = kept.vDirt;
@@ -2299,8 +2328,9 @@ export class WindscreenWaterPass extends Pass {
       gpuDrops.step(this.renderer, { dt, rate: rate * ULTRA_RATE_SCALE, sizeScale, ax: forces.ax, ay: forces.ay, airMs: fwd, wetGain, airLoss, sweep, wear });
       return;
     }
-    field.step(dt, rate * dt, sizeScale, forces, sweep);
-    this.wetGrid.step(dt, wetGain, airLoss, sweep);
+    const drying = glassDrying(this.glassDryS);
+    field.step(dt, rate * dt, sizeScale, forces, sweep, drying.dropMs);
+    this.wetGrid.step(dt, wetGain, airLoss + drying.filmPerS, sweep);
   }
 
   /**
