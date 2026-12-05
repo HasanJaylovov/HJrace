@@ -2588,6 +2588,8 @@ export class DriveSession {
     let probeGrid: ProbeGrid | null = null;
     /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
     let followProbeSun: (() => void) | null = null;
+    /** Cancels any in-flight probe prepare/bake when the player switches to Low mid-bake */
+    let probeBakeGen = 0;
     /**
      * The sky has had the session's conditions (the frame loop's first setConditions): before it the sun light still
      * points where the environment was built (a golden-hour sun), and a bake started then baked the bounce for that sun,
@@ -2708,9 +2710,11 @@ export class DriveSession {
       // the clock running, or once the sun has moved after a bake without it (takeFollowRequest; the bake runs again,
       // its bounce crossfaded in). Kept, it holds the circuit's triangles and their index (tens of MB on a big circuit)
       const bake = (follow: boolean) => {
+        const myGen = ++probeBakeGen;
         const prepare = grid.prepareSteps([root], groundAt);
         const started = performance.now();
         const report = () => {
+          if (disposed || myGen !== probeBakeGen) return;
           grid.timing.bakeMs = performance.now() - started;
           const st = grid.stats;
           console.info(
@@ -2720,7 +2724,7 @@ export class DriveSession {
         };
         let fallback: Generator<"build" | "bake", unknown, void> | null = null;
         const slice = (deadline?: IdleDeadline) => {
-          if (disposed) return;
+          if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
           const driving = appPhaseNow === "driving";
           const idleMs = deadline?.timeRemaining() ?? 8;
           if (!driving || idleMs >= 3) {
@@ -2742,9 +2746,9 @@ export class DriveSession {
                 while (!r.done && performance.now() < until);
                 if (r.done) {
                   const job = r.value;
-                  // For the session's sun (skyConditionsSet), not the one the environment was built with
+                  // Spawn the worker on its own idle tick (never at the tail of an already-spent prepare slice)
                   const start = () => {
-                    if (disposed) return;
+                    if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                     if (!skyConditionsSet) {
                       scheduleIdle(start);
                       return;
@@ -2752,12 +2756,12 @@ export class DriveSession {
                     grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
                       // No module worker here: the whole bake on this thread, in idle slices
                       console.warn("[probes] worker bake failed, baking on the main thread", e);
-                      if (disposed) return;
+                      if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                       fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
                       scheduleIdle(slice);
                     });
                   };
-                  start();
+                  scheduleIdle(start);
                   return;
                 }
               }
@@ -3758,7 +3762,13 @@ export class DriveSession {
             // program), not by the frame loop's sweep up to 60 frames on, after the cover (43 circuit and car programs
             // in one frame). The cars' finishes and dirt (car-surface.ts, off on Low) patch the materials made since
             // now too, not in the frames' next scan
-            if (trackRoot) buildProbeGrid(trackRoot);
+            if (g.quality === "low") {
+              // Cancel any in-flight probe bake so switching to Low stops burning background CPU (#381)
+              probeBakeGen++;
+              probeGrid?.cancelWorker();
+            } else if (trackRoot) {
+              buildProbeGrid(trackRoot);
+            }
             prepareCarSurfaceNow(carRig.root);
             settleCars("graphics");
             compileForRelight("graphics");
