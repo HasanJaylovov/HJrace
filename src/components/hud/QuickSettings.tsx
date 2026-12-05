@@ -21,6 +21,8 @@ import {
   racingLine,
   spotterOn,
   tiltSteer,
+  touchAutoBrake,
+  touchAutoThrottle,
   touchLayout,
   vibration,
 } from "@/components/settings/defs";
@@ -63,6 +65,8 @@ const ROWS = {
   mousePedals: counted(mousePedals, "mouse_pedals"),
   touchLayout: counted(touchLayout, "touch_layout"),
   tiltSteer: counted(tiltSteer, "tilt_steer"),
+  touchAutoThrottle: counted(touchAutoThrottle, "auto_accelerate"),
+  touchAutoBrake: counted(touchAutoBrake, "auto_brake"),
   // The preset as a list that changes once, on A / Enter / click (a row that changed as the cursor moved would
   // rebuild the scene at every step)
   quality: counted(asKind(quality, "select"), "quality"),
@@ -162,7 +166,7 @@ export const QuickSettings: React.FC<QuickSettingsProps> = (p) => {
       title: sx("tabs.controls.touch"),
       rows: (
         <>
-          <Fields rows={[ROWS.touchLayout, ROWS.tiltSteer]} />
+          <Fields rows={[ROWS.touchLayout, ROWS.tiltSteer, ROWS.touchAutoThrottle, ROWS.touchAutoBrake]} />
           {p.onCalibrateTilt ? <RecentreTilt onCalibrate={p.onCalibrateTilt} /> : null}
         </>
       ),

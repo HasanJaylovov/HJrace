@@ -14,6 +14,8 @@
     "controllerDetail": "Standard gamepad with steering assist",
     "wheel": "Wheel",
     "wheelDetail": "1:1 calibrated wheel and pedals",
+    "tiltAuto": "Tilt, auto pedals",
+    "tiltAutoDetail": "Tilt to steer. The car accelerates and brakes for you",
     "touch": "Touch",
     "touchDetail": "On-screen steering and pedals",
     "tilt": "Tilt",

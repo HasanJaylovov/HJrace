@@ -160,6 +160,7 @@ import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, typ
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { touchInput } from "@/lib/input/touch-input";
+import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assist";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
 import { restsInNeutral } from "@/lib/sim/neutral-spawn";
 import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
@@ -6875,8 +6876,29 @@ export class DriveSession {
       // The mouse's buttons as the pedals are keys, with their ramp and their pedal help (mouse-buttons.ts)
       const mouseButtonsLive = driving && !freeCamControl && !renderer.xr.isPresenting;
       const mouseBtn = mouseButtons.frame(mouseButtonUse(settingsNow.mouseSteer, settingsNow.mousePedals), mouseButtonsLive);
+      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the braking guide the player is shown
+      // (last frame's, following the grip), auto accelerate holds the throttle as a held button would, ramp and throttle
+      // help included, and lifts for any brake
+      const touchHelp = settingsNow.touch;
+      const autoBrake = touch
+        ? autoBrakeDemand({
+            level: touchHelp.autoBrake,
+            speedMs: physics.vxMs,
+            sMeters: physics.sMeters,
+            envelope: (shownGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
+            totalLengthM: track.totalLengthM,
+          })
+        : 0;
+      const autoThrottle =
+        touch !== null &&
+        autoThrottleHeld({
+          on: touchHelp.autoThrottle,
+          gear: physics.telemetry.gear,
+          playerBraking: touch.brake > 0 || touch.brakeBtn,
+          autoBrake,
+        });
       // Half-throttle key: a fixed part throttle for wet-like traction or slow corners
-      const kbThrottleTarget = keys.up || touch?.throttleBtn || mouseBtn.throttle ? 1 : keys.half ? kbTuning.halfThrottle : 0;
+      const kbThrottleTarget = keys.up || touch?.throttleBtn || autoThrottle || mouseBtn.throttle ? 1 : keys.half ? kbTuning.halfThrottle : 0;
       kb.throttle = rampKeyPedal(kb.throttle, kbThrottleTarget, dtSeconds, kbTuning.throttleRiseS || KB_THROTTLE_RISE_S, KEY_THROTTLE_FALL_S);
       // Half-brake key: a fixed part brake, for trail braking or a light lift
       const kbBrakeTarget = keys.down || touch?.brakeBtn || mouseBtn.brake ? 1 : keys.halfBrake ? kbTuning.halfBrake : 0;
@@ -7025,7 +7047,7 @@ export class DriveSession {
       const inputs: ControlInputs = {
         // Every device at once: the one pressing furthest wins
         throttle: Math.max(kb.throttle * kbThrottleScale, gamepadThrottle, touch?.throttle ?? 0, mousePedal.throttle),
-        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0, mousePedal.brake),
+        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0, autoBrake, mousePedal.brake),
         steerLeft: 0,
         steerRight: 0,
         analogSteer: directSteer,

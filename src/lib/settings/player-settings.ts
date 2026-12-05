@@ -485,6 +485,12 @@ function parseAutoQualityMinScale(v: unknown, fallback: AutoQualityMinScale): Au
 export type TouchMode = "auto" | "on" | "off";
 export type TouchLayout = "sliders" | "buttons";
 export const TOUCH_LAYOUTS: readonly TouchLayout[] = ["sliders", "buttons"];
+/**
+ * The car brakes for the corners on its own while the touch controls drive (touch-drive-assist.ts): off, low (a light
+ * press the player adds to) or high (all the braking the corner needs)
+ */
+export type TouchAutoBrake = "off" | "low" | "high";
+export const TOUCH_AUTO_BRAKES: readonly TouchAutoBrake[] = ["off", "low", "high"];
 
 export interface TouchSettings {
   /** On-screen pedals and steering: auto shows them on touch screens */
@@ -499,6 +505,10 @@ export interface TouchSettings {
   tiltDeadZoneDeg: number;
   /** Tilt steering with left and right swapped */
   tiltInvert: boolean;
+  /** The car accelerates on its own while the touch controls drive; a brake press (or the auto brake) lifts it */
+  autoThrottle: boolean;
+  /** The car brakes for the corners on its own while the touch controls drive */
+  autoBrake: TouchAutoBrake;
   /**
    * The screen tilt that steers straight (tilt-steer.ts screenTiltDeg, degrees), saved by Recentre; null takes how
    * the screen is held as each drive starts or resumes
@@ -700,6 +710,8 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   tiltRangeDeg: 30,
   tiltDeadZoneDeg: TILT_DEAD_ZONE_DEFAULT_DEG,
   tiltInvert: false,
+  autoThrottle: false,
+  autoBrake: "off",
   tiltZeroDeg: null,
   size: 1,
   inset: 0,
@@ -1208,6 +1220,8 @@ function parseTouch(v: unknown): TouchSettings {
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
     tiltDeadZoneDeg: num(v.tiltDeadZoneDeg, 0, TILT_DEAD_ZONE_MAX_DEG, d.tiltDeadZoneDeg),
     tiltInvert: bool(v.tiltInvert, d.tiltInvert),
+    autoThrottle: bool(v.autoThrottle, d.autoThrottle),
+    autoBrake: oneOf(v.autoBrake, TOUCH_AUTO_BRAKES, d.autoBrake),
     tiltZeroDeg: parseTiltZero(v.tiltZeroDeg),
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),

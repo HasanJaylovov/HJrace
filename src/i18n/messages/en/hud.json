@@ -1270,6 +1270,7 @@
     "hidePart": "Hide {part}",
     "resize": "Drag to resize",
     "resetAll": "Reset layout",
+    "swapSides": "Swap sides",
     "cancel": "Cancel",
     "done": "Done"
   },
