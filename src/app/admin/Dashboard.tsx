@@ -29,6 +29,7 @@ import {
   count,
   dayLabel,
   everyDay,
+  GRID,
   hours,
   idWords,
   ModeSplitList,
@@ -218,6 +219,7 @@ export function Dashboard({ adminKey, initial, initialDays, onForget }: { adminK
 
   return (
     <SitePage
+      full
       scrollRef={scrollRef}
       id="admin-scroll"
       className="motion-safe:scroll-smooth"
@@ -227,9 +229,13 @@ export function Dashboard({ adminKey, initial, initialDays, onForget }: { adminK
         </Button>
       }
     >
-      <div className="flex flex-col gap-8">
-        <div ref={barRef} className="sticky top-0 z-10 -mx-4 flex flex-col gap-3 border-b border-lc-line bg-lc-void/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* The column is a container: the bar and the sections' grids lay out by its width (admin-ui.tsx GRID) */}
+      <div className="@container flex flex-col gap-8">
+        <div
+          ref={barRef}
+          className="sticky top-0 z-10 -mx-4 flex flex-col gap-3 border-b border-lc-line bg-lc-void/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 @6xl:flex-row @6xl:items-center @6xl:gap-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 @6xl:shrink-0 @6xl:justify-start @6xl:gap-5">
             <Segmented
               aria-label="Range"
               size="sm"
@@ -241,7 +247,7 @@ export function Dashboard({ adminKey, initial, initialDays, onForget }: { adminK
               {pending ? "Loading…" : `${dayLabel(stats.from)} – ${dayLabel(stats.to)} (UTC)`}
             </p>
           </div>
-          <nav aria-label="Parts of the page" className="-mx-2 flex overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-wrap">
+          <nav aria-label="Parts of the page" className="-mx-2 flex overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-wrap @6xl:mx-0 @6xl:ms-auto @6xl:justify-end">
             {SECTIONS.map((s) => (
               <a
                 key={s.id}
@@ -338,7 +344,7 @@ function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
       }
     >
       {extras ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={GRID.cards5}>
           {HARDWARE.map(({ name, title, order }) => {
             const rows = [...(extras[name] ?? [])];
             if (order) rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -473,7 +479,7 @@ function Numbers({
           </>
         }
       >
-        <Tiles three>
+        <div className={GRID.tiles6}>
           <Tile
             live={typeof live === "number"}
             label="Driving now"
@@ -493,7 +499,7 @@ function Numbers({
             note={phone && desktop ? `Phone ${perSession(phone.minutes, phone.sessions)}, desktop ${perSession(desktop.minutes, desktop.sessions)}` : "A session is one stretch of driving"}
           />
           <Tile label="Countries" value={count(stats.countries)} note="Where the driving came from" />
-        </Tiles>
+        </div>
       </Section>
 
       <Section id="days" title="Days" intro="Each row on its own scale. Point at a day, tap it or use the arrow keys for its numbers. Today is still counting.">
@@ -510,9 +516,23 @@ function Numbers({
       </Section>
 
       <Section id="driving" title="Driving" intro="Where, when and in what people drive.">
-        <Card title="Circuits" aside="Hours, each bar split by mode">
-          <ModeSplitList rows={circuitRows} />
-        </Card>
+        <div className={GRID.cards5}>
+          <Card title="Circuits" aside="Hours, each bar split by mode">
+            <ModeSplitList rows={circuitRows} />
+          </Card>
+          <Card title="Cars" aside="Hours · sessions">
+            <RankList rows={hourRows(stats.byCar, names.car)} />
+          </Card>
+          <Card title="Countries" aside={`Hours · sessions; ${count(stats.countries)} in all`}>
+            <RankList rows={hourRows(stats.byCountry, countryName)} />
+          </Card>
+          <Card title="Modes" aside="Hours · sessions">
+            <RankList rows={hourRows(stats.byMode, modeName)} />
+          </Card>
+          <Card title="Busiest day of the week" aside={busiest.value > 0 ? `${busiest.name}, on average` : undefined}>
+            <BarChart label="Average hours driven on each day of the week" unit="Hours" bars={weekday} height={110} />
+          </Card>
+        </div>
         {stats.retired.length ? (
           <Card title="Circuits no longer in the game" aside="Driven on old builds, or ids that never were a circuit">
             <Caution>
@@ -536,20 +556,6 @@ function Numbers({
             </p>
           </Card>
         ) : null}
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card title="Cars" aside="Hours · sessions">
-            <RankList rows={hourRows(stats.byCar, names.car)} />
-          </Card>
-          <Card title="Countries" aside={`Hours · sessions; ${count(stats.countries)} in all`}>
-            <RankList rows={hourRows(stats.byCountry, countryName)} />
-          </Card>
-          <Card title="Modes" aside="Hours · sessions">
-            <RankList rows={hourRows(stats.byMode, modeName)} />
-          </Card>
-          <Card title="Busiest day of the week" aside={busiest.value > 0 ? `${busiest.name}, on average` : undefined}>
-            <BarChart label="Average hours driven on each day of the week" unit="Hours" bars={weekday} height={110} />
-          </Card>
-        </div>
       </Section>
 
       <Section
@@ -569,19 +575,18 @@ function Numbers({
           </>
         }
       >
-        {extras ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card title="Screen">
-              <AverageList rows={averageRows(extras.device, settingName)} scale={scale} overall={overall} />
-            </Card>
-            <Card title="Input">
-              <AverageList rows={averageRows(extras.input, settingName)} scale={scale} overall={overall} />
-            </Card>
-          </div>
-        ) : (
-          <p className={NOTE}>Screen, input, assists and weather show once the database has migration 0004.</p>
-        )}
-        <div className="grid gap-4 md:grid-cols-3">
+        {extras ? null : <p className={NOTE}>Screen, input, assists and weather show once the database has migration 0004.</p>}
+        <div className={GRID.cards5}>
+          {extras ? (
+            <>
+              <Card title="Screen">
+                <AverageList rows={averageRows(extras.device, settingName)} scale={scale} overall={overall} />
+              </Card>
+              <Card title="Input">
+                <AverageList rows={averageRows(extras.input, settingName)} scale={scale} overall={overall} />
+              </Card>
+            </>
+          ) : null}
           <Card title="Mode">
             <AverageList rows={averageRows(stats.byMode, modeName)} scale={scale} overall={overall} />
           </Card>
@@ -596,7 +601,7 @@ function Numbers({
             </>
           ) : null}
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={GRID.cards2}>
           <Card title="Circuits" aside="Most sessions first">
             <NumberTable head={["Circuit", "Sessions", "Min", "Hours"]} rows={sessionTable(stats.byCircuit, circuitName, names.circuit)} />
           </Card>
@@ -644,14 +649,37 @@ function Numbers({
       >
         {stats.builds && buildDay ? (
           <>
-            <Card
-              title="Sessions on a replaced build"
-              aside="Share of each day's sessions. A build counts as replaced from the day after a newer one is first seen: a deploy day splits between both builds"
-            >
-              <SplitChart days={split} partialLast defaultDay={defaultBuildDay} label="Share of sessions on a build replaced before that day, per day" />
-            </Card>
+            {/* The chart beside the builds, then each recent day's builds side by side */}
+            <div className="grid items-start gap-4 @min-[90rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <Card
+                title="Sessions on a replaced build"
+                aside="Share of each day's sessions. A build counts as replaced from the day after a newer one is first seen: a deploy day splits between both builds"
+              >
+                <SplitChart days={split} partialLast defaultDay={defaultBuildDay} label="Share of sessions on a build replaced before that day, per day" />
+              </Card>
+              <Card title="Builds" aside="Newest first">
+                <NumberTable
+                  head={["Build", "First seen", "Sessions", "Share"]}
+                  rows={[...buildTotals]
+                    .sort(([a], [b]) => (firstSeen.get(b) ?? "").localeCompare(firstSeen.get(a) ?? "") || (buildTotals.get(b) ?? 0) - (buildTotals.get(a) ?? 0))
+                    .map(([build, n]) => ({
+                      key: build,
+                      title: build,
+                      cells: [
+                        <span key="b" className="flex flex-col">
+                          <span className="lc-data text-lc-chalk">{build}</span>
+                          {build === pageBuild ? <span className="lc-hint">This page&rsquo;s build</span> : null}
+                        </span>,
+                        dayLabel(firstSeen.get(build) ?? stats.from),
+                        count(n),
+                        percent(n, buildSessions),
+                      ],
+                    }))}
+                />
+              </Card>
+            </div>
             <Card title="Builds per day" aside="The last days with builds, newest first">
-              <div className="flex flex-col gap-5">
+              <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-2 @min-[90rem]:grid-cols-3 @min-[110rem]:grid-cols-5">
                 {recentBuildDays.map((d) => (
                   <NumberTable
                     key={d.day}
@@ -677,40 +705,25 @@ function Numbers({
                 ))}
               </div>
             </Card>
-            <Card title="Builds" aside="Newest first">
-              <NumberTable
-                head={["Build", "First seen", "Sessions", "Share"]}
-                rows={[...buildTotals]
-                  .sort(([a], [b]) => (firstSeen.get(b) ?? "").localeCompare(firstSeen.get(a) ?? "") || (buildTotals.get(b) ?? 0) - (buildTotals.get(a) ?? 0))
-                  .map(([build, n]) => ({
-                    key: build,
-                    title: build,
-                    cells: [
-                      <span key="b" className="flex flex-col">
-                        <span className="lc-data text-lc-chalk">{build}</span>
-                        {build === pageBuild ? <span className="lc-hint">This page&rsquo;s build</span> : null}
-                      </span>,
-                      dayLabel(firstSeen.get(build) ?? stats.from),
-                      count(n),
-                      percent(n, buildSessions),
-                    ],
-                  }))}
-              />
-            </Card>
           </>
         ) : null}
       </Section>
 
-      <Section id="drivers" title="Drivers" intro="Names claimed on the boards. A name is seen when it uploads a lap.">
-        <Tiles>
-          <Tile label="Names claimed" value={count(board.drivers)} note="All time" />
-          <Tile label="New names" value={count(board.driversNew)} note="First claimed in the range" />
-          <Tile label="Seen in the range" value={count(board.driversActive)} note={`${count(board.driversReturning)} of them claimed before it`} />
-          <Tile label="Came back" value={count(board.cameBack)} note={`${percent(board.cameBack, board.cameBackOf)} uploaded again a day or more after the claim`} />
-        </Tiles>
-      </Section>
-
-      <AccountsSection accounts={stats.accounts ?? null} />
+      <div className={GRID.pair}>
+        <div className="@container min-w-0">
+          <Section id="drivers" title="Drivers" intro="Names claimed on the boards. A name is seen when it uploads a lap.">
+            <Tiles>
+              <Tile label="Names claimed" value={count(board.drivers)} note="All time" />
+              <Tile label="New names" value={count(board.driversNew)} note="First claimed in the range" />
+              <Tile label="Seen in the range" value={count(board.driversActive)} note={`${count(board.driversReturning)} of them claimed before it`} />
+              <Tile label="Came back" value={count(board.cameBack)} note={`${percent(board.cameBack, board.cameBackOf)} uploaded again a day or more after the claim`} />
+            </Tiles>
+          </Section>
+        </div>
+        <div className="@container min-w-0">
+          <AccountsSection accounts={stats.accounts ?? null} />
+        </div>
+      </div>
 
       <Section id="boards" title="Boards" intro="A newer best replaces the older one, so these are the times still standing, by the day each was set.">
         <Tiles>
@@ -719,7 +732,7 @@ function Numbers({
           <Tile label="Boards with times" value={count(board.boards.length)} note={board.boards.length >= 50 ? "The 50 busiest" : "Circuit, car and physics"} />
           <Tile label="Weekly challenges" value={count(board.challenges.length)} note="With times on their board" />
         </Tiles>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={GRID.cards4}>
           <Card title="Assists" aside="Times set in the range">
             <ShareList rows={board.lapsBy.assists.map((r) => ({ id: r.id, value: r.n }))} total={countsOf(board.lapsBy.assists)} unit={count} />
           </Card>
@@ -733,16 +746,16 @@ function Numbers({
             <ShareList rows={board.lapsBy.compound.map((r) => ({ id: r.id, value: r.n }))} total={countsOf(board.lapsBy.compound)} unit={count} />
           </Card>
         </div>
-        <Card title="By class" aside="Assists, realism and track together, times set in the range">
-          <NumberTable
-            head={["Assists", "Realism", "Track", "Times", "Share"]}
-            rows={board.lapsByClass.map((c) => ({
-              key: `${c.assists}/${c.realism}/${c.surface}`,
-              cells: [settingName(c.assists), settingName(c.realism), settingName(c.surface), count(c.n), percent(c.n, board.lapsInRange)],
-            }))}
-          />
-        </Card>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 @4xl:grid-cols-2 @min-[110rem]:grid-cols-4">
+          <Card title="By class" aside="Assists, realism and track together, times set in the range">
+            <NumberTable
+              head={["Assists", "Realism", "Track", "Times", "Share"]}
+              rows={board.lapsByClass.map((c) => ({
+                key: `${c.assists}/${c.realism}/${c.surface}`,
+                cells: [settingName(c.assists), settingName(c.realism), settingName(c.surface), count(c.n), percent(c.n, board.lapsInRange)],
+              }))}
+            />
+          </Card>
           <Card title="Busiest boards" aside="Times · drivers, all time">
             <RankList
               rows={board.boards.map((b) => ({
@@ -758,14 +771,14 @@ function Numbers({
           <Card title="Most times set" aside="In the range">
             <NumberTable head={["Driver", "Times", "Boards"]} rows={board.topDrivers.map((d) => ({ key: d.name, cells: [d.name, count(d.laps), count(d.boards)] }))} />
           </Card>
+          <Card title="Weekly challenges" aside="Newest first, all time">
+            <NumberTable
+              head={["Week", "Times", "Drivers"]}
+              rows={board.challenges.map((c) => ({ key: c.event, cells: [weekLabel(c.event), count(c.laps), count(c.drivers)] }))}
+              empty="No challenge times yet."
+            />
+          </Card>
         </div>
-        <Card title="Weekly challenges" aside="Newest first, all time">
-          <NumberTable
-            head={["Week", "Times", "Drivers"]}
-            rows={board.challenges.map((c) => ({ key: c.event, cells: [weekLabel(c.event), count(c.laps), count(c.drivers)] }))}
-            empty="No challenge times yet."
-          />
-        </Card>
       </Section>
 
       <Section id="races" title="Races" intro={races ? "Open races finished in the range. Room races aren't stored." : "Race results show once the database has migration 0002."}>
@@ -777,7 +790,7 @@ function Numbers({
               <Tile label="Finished" value={percent(awayFrom, races.cars)} note={`${count(races.dnf)} of ${count(races.cars)} cars did not finish`} />
               <Tile label="Proven names" value={count(races.proven)} note={`Of ${count(races.cars)} cars; ${count(races.drivers)} different drivers`} />
             </Tiles>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className={GRID.cards5}>
               <Card title="Races per day">
                 <BarChart
                   label="Open races finished per day"
@@ -803,10 +816,10 @@ function Numbers({
                   rows={races.byCircuit.map((r) => ({ id: `${r.trackId}/${r.vehicle}`, name: `${names.circuit(r.trackId)} · ${names.car(r.vehicle)}`, value: r.races, shown: count(r.races) }))}
                 />
               </Card>
+              <Card title="Drivers" aside="Most wins, then podiums">
+                <NumberTable head={["Driver", "Wins", "Podiums", "Starts"]} rows={races.topDrivers.map((d) => ({ key: d.name, cells: [d.name, count(d.wins), count(d.podiums), count(d.races)] }))} />
+              </Card>
             </div>
-            <Card title="Drivers" aside="Most wins, then podiums">
-              <NumberTable head={["Driver", "Wins", "Podiums", "Starts"]} rows={races.topDrivers.map((d) => ({ key: d.name, cells: [d.name, count(d.wins), count(d.podiums), count(d.races)] }))} />
-            </Card>
           </>
         ) : null}
       </Section>
@@ -817,9 +830,14 @@ function Numbers({
 
       <ReportsSection adminKey={adminKey} />
 
-      <SupportSection adminKey={adminKey} days={stats.days} />
-
-      <SiteSection cloudflare={cloudflare} />
+      <div className={GRID.pair}>
+        <div className="@container min-w-0">
+          <SupportSection adminKey={adminKey} days={stats.days} />
+        </div>
+        <div className="@container min-w-0">
+          <SiteSection cloudflare={cloudflare} />
+        </div>
+      </div>
     </div>
   );
 }
