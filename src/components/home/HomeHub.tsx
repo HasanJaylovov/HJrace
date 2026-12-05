@@ -30,7 +30,7 @@ import { day, GAME_FACTS, whatsNewCommitsUrl, type HomeCar, type HomeData, type 
 import { useLocalizedHome } from "./home-labels";
 import { CarQualityTag, carQualityText, CarThumb, CircuitQualityTag, OutlineThumb } from "./home-ui";
 import { groupCoverage } from "@/lib/home/coverage";
-import { markWhatsNewSeen, whatsNewFingerprint, whatsNewUnseen } from "@/lib/whats-new-seen";
+import { markWhatsNewSeen, useWhatsNewDays, whatsNewUnseen } from "@/lib/whats-new-seen";
 import { preloadVenueHero, VenueHero } from "./VenueHero";
 import { LapMap } from "./LapMap";
 import { HomeDownloads } from "./HomeDownloads";
@@ -176,7 +176,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
 
   /** What's new holds notes this visitor has not opened yet */
   const [unseenUpdates, setUnseenUpdates] = useState(false);
-  const whatsNewToken = useMemo(() => whatsNewFingerprint(data.whatsNew), [data.whatsNew]);
+  const whatsNewToken = data.whatsNewToken;
+  const whatsNewDays = useWhatsNewDays(tab === "whats-new");
   useEffect(() => {
     if (whatsNewToken) setUnseenUpdates(whatsNewUnseen(whatsNewToken));
   }, [whatsNewToken]);
@@ -629,11 +630,12 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <Icon name="externalLink" />
                   </a>
                 </div>
-                {data.whatsNew.length === 0 ? (
+                {/* The notes arrive as a chunk of their own (useWhatsNewDays): nothing under the intro until then */}
+                {whatsNewDays === null ? null : whatsNewDays.length === 0 ? (
                   <EmptyState icon={<Icon name="info" size="lg" />}>{tx("whatsNew.empty")}</EmptyState>
                 ) : (
                   <ol className="m-0 flex list-none flex-col p-0">
-                    {data.whatsNew.map((entry, index) => (
+                    {whatsNewDays.map((entry, index) => (
                       <li key={entry.date} className="grid gap-x-8 gap-y-2 border-t border-lc-line py-5 last:border-b sm:grid-cols-[150px_minmax(0,1fr)]">
                         <div className="flex items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-1.5">
                           {/* The notes are English in every language: they read left to right under a right-to-left page too */}
@@ -641,7 +643,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                             {day(entry.date)}
                           </span>
                           <a
-                            href={whatsNewCommitsUrl(data.repoUrl, data.whatsNew, index)}
+                            href={whatsNewCommitsUrl(data.repoUrl, whatsNewDays, index)}
                             target="_blank"
                             rel="noopener"
                             onPointerEnter={focusOnHover}

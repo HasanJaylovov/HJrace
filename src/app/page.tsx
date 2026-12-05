@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { HomeHub } from "@/components/home/HomeHub";
 import { HostedOnlyPage } from "@/components/home/HostedOnlyPage";
 import { NoBrowserTranslate } from "@/components/NoBrowserTranslate";
-import type { HomeData, HomeLivery, HomeVenueHero, WhatsNewDay } from "@/components/home/home-data";
+import { whatsNewFingerprint, type HomeData, type HomeLivery, type HomeVenueHero, type WhatsNewDay } from "@/components/home/home-data";
 import { withBasePath } from "@/lib/base-path";
 import {
   CAR_CLASSES,
@@ -178,7 +178,7 @@ export default function HomePage() {
       ...(others.length ? { detail: `Shared with the ${others.map((c) => c.title).join(", ")}` } : {}),
     })),
     carTitles: Object.fromEntries(boardCarList.flatMap(([, cars]) => cars.map((c) => [c.id, c.title]))),
-    whatsNew: whatsNewJson as WhatsNewDay[],
+    whatsNewToken: whatsNewFingerprint(whatsNewJson as WhatsNewDay[]),
   };
 
   // Old links to "/" that belong to the game go on to /play from the root layout (forward-to-game.ts)
