@@ -13,6 +13,9 @@
  * 5. Loops in their source bank's own mix (`EngineEntry.gain`, `throttleGain`, `flatEngine`): every loop of a layer at
  *    its own gain, none crossfaded, on a grid and in a ported bank (F1 2007's, hosted only); its gear changes through
  *    the throttle alone (`shift.throttleCut`), its own gear sounds and its transmission recording.
+ * 6. A bank's own transmission and rpm-sheet one-shots (the MTRacing 496R's): the live three-band EQ sums flat with its
+ *    bands level at every slope and cuts the 496R's mid band, a loop's own gain over the revs, and a bark that starts
+ *    its delay after the revs drop into its range, never on the first frame or as they rise, and restarts on re-entry.
  *
  * Run with: npx tsx scripts/verify/verify-bank-layers.ts
  */
@@ -23,12 +26,15 @@ import { join } from "node:path";
 import {
   drivelineMix,
   loadFilterHz,
+  connectEq3,
   LoopGrid,
   Lc26SoundBank,
   mguMix,
   type DrivelineSpec,
   type Lc26AudioInputs,
   type Lc26AudioManifest,
+  type Eq3Stage,
+  type RpmShotEntry,
 } from "../../src/lib/sim/lc26-audio";
 import { noteSkip } from "../lib/hosted-files";
 import { F12007_WIND_GAIN } from "../../src/lib/sim/f1-2007/f12007-sounds";
@@ -465,6 +471,129 @@ async function bankOwnMix(): Promise<void> {
   (Lc26SoundBank.prototype as unknown as { playOneshot: unknown }).playOneshot = play;
 }
 
+/** A filter or gain node with what the response check needs: its kind, settings and where it feeds */
+class EqNode extends Node {
+  constructor(readonly kind: "gain" | "biquad") {
+    super();
+    // (A Web Audio gain node starts at unity)
+    if (kind === "gain") this.gain.value = 1;
+  }
+}
+
+/** A Web Audio low-pass or high-pass biquad's response at `hz` (the spec's cookbook filter, its Q in dB) */
+function biquadAt(type: string, f0: number, qDb: number, hz: number, fs = 48000): { re: number; im: number } {
+  const w0 = (2 * Math.PI * f0) / fs;
+  const alpha = Math.sin(w0) / (2 * Math.pow(10, qDb / 20));
+  const c = Math.cos(w0);
+  const b = type === "lowpass" ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : [(1 + c) / 2, -(1 + c), (1 + c) / 2];
+  const a = [1 + alpha, -2 * c, 1 - alpha];
+  const w = (2 * Math.PI * hz) / fs;
+  const ev = (k: number[]) => ({ re: k[0] + k[1] * Math.cos(-w) + k[2] * Math.cos(-2 * w), im: k[1] * Math.sin(-w) + k[2] * Math.sin(-2 * w) });
+  const n = ev(b);
+  const d = ev(a);
+  const dd = d.re * d.re + d.im * d.im;
+  return { re: (n.re * d.re + n.im * d.im) / dd, im: (n.im * d.re - n.re * d.im) / dd };
+}
+
+/** The response from `node` to `out` at `hz`: its own times the sum over what it feeds */
+function graphAt(node: EqNode, out: Node, hz: number): { re: number; im: number } {
+  if ((node as Node) === out) return { re: 1, im: 0 };
+  const own = node.kind === "gain" ? { re: node.gain.value, im: 0 } : biquadAt(node.type, node.frequency.value, node.Q.value, hz);
+  let re = 0;
+  let im = 0;
+  for (const o of node.outputs) {
+    const r = graphAt(o as EqNode, out, hz);
+    re += r.re;
+    im += r.im;
+  }
+  return { re: own.re * re - own.im * im, im: own.re * im + own.im * re };
+}
+
+async function ownTransmissionAndRpmShots(): Promise<void> {
+  console.log("\n6. A bank's own transmission (live EQ, gains over the revs) and its rpm-sheet one-shots");
+  const eqCtx = { sampleRate: 48000, createGain: () => new EqNode("gain"), createBiquadFilter: () => new EqNode("biquad") };
+  const db = (stages: Eq3Stage[], hz: number) => {
+    const out = new Node();
+    const { input } = connectEq3(eqCtx as unknown as BaseAudioContext, stages, out as unknown as AudioNode);
+    const r = graphAt(input as unknown as EqNode, out, hz);
+    return 10 * Math.log10(r.re * r.re + r.im * r.im);
+  };
+  const freqs = [20, 50, 120, 300, 400, 500, 800, 1500, 3000, 4000, 6000, 10000, 16000];
+  for (const slope of [0, 1, 2]) {
+    const flat: Eq3Stage = { db: [0, 0, 0], hz: [400, 4000], slope };
+    const worst = Math.max(...freqs.map((f) => Math.abs(db([flat], f))));
+    // (A 12 dB/oct crossover's high band inverted: in phase its bands cancel at the crossover)
+    check(`the live EQ with its bands level sums flat at slope ${slope} (${[12, 24, 48][slope]} dB/oct)`, worst < 0.05, `worst ${worst.toFixed(3)} dB`);
+  }
+  const coast: Eq3Stage = { db: [3.5, -80, 3.5], hz: [400, 4000], slope: 1 };
+  const lo = db([coast], 50);
+  const mid = db([coast], 1265);
+  const hi = db([coast], 14000);
+  check(
+    "the 496R's coast whine EQ: +3.5 dB under 400 Hz and over 4 kHz, its mid band gone",
+    near(lo, 3.5, 0.2) && near(hi, 3.5, 0.6) && mid < -20,
+    `${lo.toFixed(2)} / ${mid.toFixed(1)} / ${hi.toFixed(2)} dB at 50 / 1265 / 14000 Hz`
+  );
+
+  // A transmission loop with its own gain over the revs (the 496R's on-load whine, gated to 0-8400 rpm)
+  const gridCtx = { currentTime: 0, createGain: () => new Node(), createBufferSource: () => new Node() };
+  const grid = new LoopGrid(gridCtx as unknown as AudioContext, new Node() as unknown as AudioNode, [130], [[[0, 0.5], [350, 0.5]]], [
+    { rpm: [[0, 1], [8399.5, 1], [8400, 0]], throttle: [[0, 0], [1, 1]] },
+  ]);
+  for (const v of grid.voices) v.buffer = { duration: 2 } as AudioBuffer;
+  const at = (rpm: number, thr: number) => {
+    for (let k = 0; k < 30; k++) grid.update(150, 1, true, k / 120, 1 / 120, 0.01, 0.02, 1, thr, rpm);
+    return voiceState(grid, 130).gain;
+  };
+  check(
+    "a loop's own gain over the revs: on under 8400 rpm, off over it, times its throttle gain",
+    near(at(6000, 1), 0.5, 1e-3) && near(at(9000, 1), 0, 1e-3) && near(at(6000, 0.5), 0.25, 1e-3),
+    `${at(6000, 1).toFixed(3)} / ${at(9000, 1).toFixed(3)} / ${at(6000, 0.5).toFixed(3)}`
+  );
+
+  // A bark on the rpm sheet: range [0, 7000), its start delayed 0.168 s
+  class ShotSource extends Node {
+    startedAt = NaN;
+    stoppedAt = NaN;
+    override start(when?: number) {
+      this.startedAt = when ?? 0;
+    }
+    override stop(when?: number) {
+      this.stoppedAt = when ?? 0;
+    }
+  }
+  const made: ShotSource[] = [];
+  const shotCtx = { ...ctx, currentTime: 0, createBufferSource: () => made[made.push(new ShotSource()) - 1] };
+  const bank = new Lc26SoundBank(shotCtx as unknown as AudioContext, ctx.destination as unknown as AudioNode, "/cars/none/audio/");
+  const shot: RpmShotEntry = { file: "rpmshot_ext_1.ogg", channels: 1, seconds: 0.25, rpm: 7000, range: [0, 7000], gain: [[0, 0.8], [6999.5, 0.8]], throttle: [[0, 0], [0.85, 0], [0.9, 1], [1, 1]], delayS: 0.168 };
+  const inside = bank as unknown as { rpmShotBuffers: Record<string, unknown[]>; updateRpmShots: (s: unknown, rpm: number, thr: number, now: number) => void };
+  inside.rpmShotBuffers.ext = [{ duration: 0.25 }];
+  const shots = { ext: [shot] };
+  inside.updateRpmShots(shots, 6500, 1, 0);
+  check("no bark on the first frame (the revs start inside its range)", made.length === 0);
+  inside.updateRpmShots(shots, 9000, 1, 0.1);
+  inside.updateRpmShots(shots, 9400, 1, 0.2);
+  check("none as the revs rise out of its range", made.length === 0);
+  inside.updateRpmShots(shots, 6900, 1, 0.3);
+  check(
+    "a bark as an up-shift drops the revs into its range, starting its delay later, at rpm / root",
+    made.length === 1 && near(made[0].startedAt, 0.3 + 0.168, 1e-9) && near(made[0].playbackRate.value, 6900 / 7000, 1e-9),
+    `started at ${made[0]?.startedAt}`
+  );
+  inside.updateRpmShots(shots, 7400, 1, 0.35);
+  inside.updateRpmShots(shots, 6800, 1, 0.4);
+  check(
+    "re-entering while it waits restarts it (one instrument): the first never sounds, the second starts its delay on",
+    made.length === 2 && made[0].stoppedAt < made[0].startedAt && near(made[1].startedAt, 0.4 + 0.168, 1e-9),
+    `first ${made[0]?.startedAt} -> stop ${made[0]?.stoppedAt}, second ${made[1]?.startedAt}`
+  );
+  inside.updateRpmShots(shots, 6800, 0.5, 0.45);
+  const g = (made[1] as unknown as { outputs: Node[] }).outputs[0] as Node;
+  check("while it sounds its gain follows the throttle (its track's curve)", near(g.gain.value, 0, 1e-9), `${g.gain.value}`);
+  inside.updateRpmShots(shots, 6800, 1, 0.5);
+  check("and comes back with it", near(g.gain.value, 0.8, 1e-9), `${g.gain.value}`);
+}
+
 async function main() {
   mixingMaths();
   await bankWithoutSections();
@@ -474,6 +603,7 @@ async function main() {
   await bankWithSections("the LC-LMDH's", "/cars/lc-lmdh/audio/", { required: false, viewTone: false });
   wakingLoops();
   await bankOwnMix();
+  await ownTransmissionAndRpmShots();
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

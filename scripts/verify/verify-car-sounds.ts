@@ -286,6 +286,25 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
       `${bankId} transmission (${t.file}): valid drivetrainSpeed, channels & rms`,
       t.drivetrainSpeed > 0 && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
     );
+    // (A recording whose track EQ the player runs after the pitch change: three band levels over two crossovers)
+    if (t.eq) {
+      check(
+        `${bankId} transmission (${t.file}): its live EQ stages are three bands over two rising crossovers`,
+        t.eq.length > 0 && t.eq.every((s) => s.db.length === 3 && s.hz.length === 2 && s.hz[0] > 0 && s.hz[0] < s.hz[1] && s.hz[1] < 24000 && [0, 1, 2].includes(s.slope))
+      );
+    }
+  }
+
+  // The one-shots on the engine's rpm sheet (the 496R's outside barks), started as the revs enter their ranges
+  for (const v of ["int", "ext"] as const) {
+    for (const s of m.rpmShots?.[v] ?? []) {
+      referencedFiles.add(s.file);
+      check(
+        `${bankId} rpmShots.${v} (${s.file}): a range, a root, gain tables and a start delay under 0.5 s`,
+        s.rpm > 0 && s.range[0] >= 0 && (s.range[1] === null || s.range[1] > s.range[0]) && s.gain.length > 1 && s.throttle.length > 1 &&
+          (s.channels === 1 || s.channels === 2) && s.seconds > 0.02 && s.seconds <= 4 && (s.delayS ?? 0) >= 0 && (s.delayS ?? 0) < 0.5
+      );
+    }
   }
 
   // Skid & tractionControl (optional in schema)
