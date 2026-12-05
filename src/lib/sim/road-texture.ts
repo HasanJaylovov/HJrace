@@ -88,11 +88,249 @@ export interface RoadTextureSlope {
 }
 
 /**
+ * A concrete-runway or rough-pavement zone in world XZ space (axis-aligned rectangle with smooth edge fade).
+ * Inside the zone, the ISO 8608 micro-roughness scales up, settled slabs heave and tilt on a WWII airfield grid
+ * (7.62 m × 6.10 m = 25 ft × 20 ft), and smooth expansion-joint seams sit on each slab boundary.
+ */
+export interface ConcreteSlabZone {
+  /** World-space centre (m) */
+  readonly cx: number;
+  readonly cz: number;
+  /** Half-extents along world X and Z (m) */
+  readonly halfX: number;
+  readonly halfZ: number;
+  /** Smooth fade width inside each edge (m) */
+  readonly fadeM: number;
+  /** Multiplier on the base ISO 8608 spectrum at full weight */
+  readonly roughnessScale: number;
+  /** Orientation of the concrete slab grid in world XZ (rad) */
+  readonly gridAngleRad: number;
+  /** Slab spacing along local U and V (m) */
+  readonly slabLengthM: number;
+  readonly slabWidthM: number;
+  /** Peak settled-slab undulation amplitude (m) */
+  readonly slabAmpM: number;
+  /** Expansion-joint seam depth/lip amplitude (m) */
+  readonly seamAmpM: number;
+  /** Expansion-joint Gaussian half-width (m) */
+  readonly seamSigmaM: number;
+}
+
+/** Per-circuit road roughness and concrete slab bump profile */
+export interface CircuitRoadProfile {
+  /** Baseline multiplier on the ISO 8608 spectrum across the circuit (1.0 = smooth GP asphalt) */
+  readonly baseRoughnessScale: number;
+  /** Concrete runway / heavy-bump zones */
+  readonly slabZones: readonly ConcreteSlabZone[];
+}
+
+/**
+ * Per-circuit road-surface bump profiles.
+ * Sebring International Raceway sits on former Hendricks Army Airfield (1941 B-17 bomber runways): Turn 1 and
+ * Turn 17 (Sunset Bend) run over settled 25 ft × 20 ft (7.62 m × 6.10 m) WWII concrete slabs with pronounced
+ * diagonal expansion joints, and the connecting asphalt is noticeably rougher than a modern Grade-1 circuit.
+ */
+const CIRCUIT_ROAD_PROFILES: Readonly<Record<string, CircuitRoadProfile>> = {
+  sebring: {
+    baseRoughnessScale: 1.5,
+    slabZones: [
+      // Turn 1: heavy braking off the front straight onto WWII concrete runway slabs (s ≈ 295..640 m)
+      {
+        cx: 265,
+        cz: 205,
+        halfX: 130,
+        halfZ: 100,
+        fadeM: 22,
+        roughnessScale: 2.8,
+        gridAngleRad: 0.14,
+        slabLengthM: 7.62,
+        slabWidthM: 6.1,
+        slabAmpM: 0.0065,
+        seamAmpM: 0.0038,
+        seamSigmaM: 0.18,
+      },
+      // Turn 17 (Sunset Bend): the iconic concrete runway sweep onto the front straight (s ≈ 5105..5720 m)
+      {
+        cx: -425,
+        cz: 390,
+        halfX: 145,
+        halfZ: 135,
+        fadeM: 24,
+        roughnessScale: 3.4,
+        gridAngleRad: -0.18,
+        slabLengthM: 7.62,
+        slabWidthM: 6.1,
+        slabAmpM: 0.009,
+        seamAmpM: 0.0052,
+        seamSigmaM: 0.18,
+      },
+    ],
+  },
+};
+
+/** Per-circuit road bump profile, or null for the standard smooth circuit asphalt spectrum */
+export function circuitRoadProfile(trackId: string | undefined): CircuitRoadProfile | null {
+  return (trackId && CIRCUIT_ROAD_PROFILES[trackId]) || null;
+}
+
+/** Deterministic integer hash in [-1, 1] for settled concrete slab heights */
+function slabHash(ix: number, iz: number): number {
+  let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  n = n ^ (n >>> 16);
+  return ((n >>> 0) / 2147483647.5) - 1;
+}
+
+/** Quintic smoothstep s(t) on [0, 1] and its derivative s'(t) */
+function fade5(t: number): number {
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+function dfade5(t: number): number {
+  return 30 * t * t * (t - 1) * (t - 1);
+}
+
+/**
+ * Axis-aligned box weight w ∈ [0, 1] with smooth edge fade, plus (dwdx, dwdz) written to `_zoneGrad`.
+ * Returns 0 immediately outside the box.
+ */
+let _zwDx = 0;
+let _zwDz = 0;
+function zoneWeight(x: number, z: number, zf: ConcreteSlabZone): number {
+  const rx = x - zf.cx;
+  const ax = Math.abs(rx);
+  if (ax >= zf.halfX) return 0;
+  const rz = z - zf.cz;
+  const az = Math.abs(rz);
+  if (az >= zf.halfZ) return 0;
+
+  const invFade = 1 / Math.max(1e-3, zf.fadeM);
+  const mx = zf.halfX - ax;
+  const mz = zf.halfZ - az;
+  let wx = 1;
+  let dwx = 0;
+  if (mx < zf.fadeM) {
+    const t = mx * invFade;
+    wx = fade5(t);
+    dwx = (rx >= 0 ? -1 : 1) * dfade5(t) * invFade;
+  }
+  let wz = 1;
+  let dwz = 0;
+  if (mz < zf.fadeM) {
+    const t = mz * invFade;
+    wz = fade5(t);
+    dwz = (rz >= 0 ? -1 : 1) * dfade5(t) * invFade;
+  }
+  _zwDx = dwx * wz;
+  _zwDz = wx * dwz;
+  return wx * wz;
+}
+
+/**
+ * Evaluate one concrete slab zone's slab-settlement undulation and expansion-joint seams at world (x, z).
+ * Adds height into return value and world gradient into `_slabDx` / `_slabDz`.
+ */
+let _slabDx = 0;
+let _slabDz = 0;
+function evalConcreteSlabs(
+  worldX: number,
+  worldZ: number,
+  patchA: number,
+  seamScale: number,
+  zone: ConcreteSlabZone,
+  needSlope: boolean,
+): number {
+  const ca = Math.cos(zone.gridAngleRad);
+  const sa = Math.sin(zone.gridAngleRad);
+  const lx = worldX - zone.cx;
+  const lz = worldZ - zone.cz;
+  // Local runway grid coordinates (m)
+  const u = lx * ca + lz * sa;
+  const v = -lx * sa + lz * ca;
+
+  const invL = 1 / zone.slabLengthM;
+  const invW = 1 / zone.slabWidthM;
+  const gu = u * invL;
+  const gv = v * invW;
+  const iu = Math.floor(gu);
+  const iv = Math.floor(gv);
+  const fu = gu - iu;
+  const fv = gv - iv;
+
+  // 1. Settled slab undulations (2D quintic value noise on the WWII slab grid; wavelengths ~7.6 m × 6.1 m)
+  const h00 = slabHash(iu, iv);
+  const h10 = slabHash(iu + 1, iv);
+  const h01 = slabHash(iu, iv + 1);
+  const h11 = slabHash(iu + 1, iv + 1);
+  const su = fade5(fu);
+  const sv = fade5(fv);
+  const a0 = h00 + (h10 - h00) * su;
+  const a1 = h01 + (h11 - h01) * su;
+  let h = zone.slabAmpM * (a0 + (a1 - a0) * sv);
+
+  let dhu = 0;
+  let dhv = 0;
+  if (needSlope) {
+    const dsu = dfade5(fu) * invL;
+    const dsv = dfade5(fv) * invW;
+    dhu = zone.slabAmpM * (((h10 - h00) + ((h11 - h01) - (h10 - h00)) * sv) * dsu);
+    dhv = zone.slabAmpM * ((a1 - a0) * dsv);
+  }
+
+  // 2. Concrete expansion-joint seams along both slab edges (smooth Gaussian dip + slight asymmetric slab lip),
+  //    enveloped by the tyre contact patch half-length `patchA` so seams excite suspension & FFB realistically.
+  if (zone.seamAmpM > 0 && seamScale > 0) {
+    const sig = zone.seamSigmaM;
+    const env = 1 / Math.sqrt(1 + (patchA / sig) * (patchA / sig));
+    const amp = zone.seamAmpM * env * seamScale;
+    const invTwoSig2 = 0.5 / (sig * sig);
+
+    // Distance to nearest transverse joint along U (m), signed in [-L/2, +L/2]
+    const du = (fu < 0.5 ? fu : fu - 1) * zone.slabLengthM;
+    if (Math.abs(du) < sig * 4) {
+      const e = Math.exp(-du * du * invTwoSig2);
+      // Slight dip at the joint (-amp) plus a small asymmetric lip (+0.35 * amp * du/sig) from settled slab edges
+      const lip = 0.35 * (du / sig);
+      h += amp * (-1 + lip) * e;
+      if (needSlope) {
+        // d/du [(-1 + 0.35*u/s) * exp(-u^2/(2s^2))] = (0.35/s - (-1 + 0.35*u/s)*u/s^2) * e
+        dhu += amp * (0.35 / sig - (-1 + lip) * (du / (sig * sig))) * e;
+      }
+    }
+
+    // Longitudinal joint along V (half amplitude of transverse runway joints)
+    const dv = (fv < 0.5 ? fv : fv - 1) * zone.slabWidthM;
+    if (Math.abs(dv) < sig * 4) {
+      const e = Math.exp(-dv * dv * invTwoSig2);
+      const ampV = 0.55 * amp;
+      h += -ampV * e;
+      if (needSlope) {
+        dhv += ampV * (dv / (sig * sig)) * e;
+      }
+    }
+  }
+
+  if (needSlope) {
+    _slabDx = dhu * ca - dhv * sa;
+    _slabDz = dhu * sa + dhv * ca;
+  }
+  return h;
+}
+
+/**
  * Road height perturbation (m, + = up) at world (x, z), as a tyre with contact half-length `patchHalfLengthM` (m)
  * feels it. Pass 0 for the point height (a multi-point contact patch that samples several points itself). With
  * `slope`, also its gradient, so the road's vertical speed under a moving tyre is slope · velocity.
+ * Optional `profile` adds per-circuit roughness scaling and concrete runway slab undulations / expansion joints;
+ * `seamScale` (default 1) lets 500 Hz distant AI attenuate narrow expansion-joint impulses cleanly.
  */
-export function roadTextureHeightM(worldX: number, worldZ: number, patchHalfLengthM = 0, slope?: RoadTextureSlope): number {
+export function roadTextureHeightM(
+  worldX: number,
+  worldZ: number,
+  patchHalfLengthM = 0,
+  slope?: RoadTextureSlope,
+  profile?: CircuitRoadProfile | null,
+  seamScale = 1,
+): number {
   let h = 0;
   let dx = 0;
   let dz = 0;
@@ -113,6 +351,39 @@ export function roadTextureHeightM(worldX: number, worldZ: number, patchHalfLeng
       dz += c * bandKz[i];
     }
   }
+
+  if (profile) {
+    let roughScale = profile.baseRoughnessScale;
+    let dRoughDx = 0;
+    let dRoughDz = 0;
+    let slabH = 0;
+    let slabDx = 0;
+    let slabDz = 0;
+    const zones = profile.slabZones;
+    for (let zIdx = 0; zIdx < zones.length; zIdx++) {
+      const zone = zones[zIdx];
+      const w = zoneWeight(worldX, worldZ, zone);
+      if (w <= 0) continue;
+      const extraRough = zone.roughnessScale - profile.baseRoughnessScale;
+      roughScale += w * extraRough;
+      if (slope) {
+        dRoughDx += _zwDx * extraRough;
+        dRoughDz += _zwDz * extraRough;
+      }
+      const sh = evalConcreteSlabs(worldX, worldZ, patchA, seamScale, zone, !!slope);
+      slabH += w * sh;
+      if (slope) {
+        slabDx += w * _slabDx + _zwDx * sh;
+        slabDz += w * _slabDz + _zwDz * sh;
+      }
+    }
+    if (slope) {
+      dx = dx * roughScale + h * dRoughDx + slabDx;
+      dz = dz * roughScale + h * dRoughDz + slabDz;
+    }
+    h = h * roughScale + slabH;
+  }
+
   if (slope) {
     slope.dhdx = dx;
     slope.dhdz = dz;
