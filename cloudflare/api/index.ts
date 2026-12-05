@@ -22,7 +22,8 @@
  *   GET /api/stats, GET /api/stats/circuit              tabs in view and drivers to date; a circuit's laps and drivers (stats.ts)
  *   GET /api/stats/popular, GET /api/stats/totals      the most-driven circuits and cars; hours, laps and countries to date (stats.ts)
  *   GET /api/stats/public                              public aggregate stats for /stats (stats.ts)
- *   POST /api/live                a heartbeat from a tab with the game in view, for the live count (presence.ts)
+ *   GET /api/live                 WebSocket from a tab with the game open, for the live count (presence.ts)
+ *   POST /api/live                a heartbeat from a tab with the game in view (the game before the socket)
  *   POST /api/support/webhook, POST /api/support/code, GET /api/support/progress   supporters: Buy Me a Coffee's
  *                                 webhook, a driver's code for their message, the month's total (support.ts)
  *   POST /api/support/credit, GET /api/support/credits  thanked by name in the credits, and the names (support.ts)
@@ -56,7 +57,7 @@ import { adminIncident, adminListIncidents, adminReviewIncident } from "./stewar
 import { adminListReports, adminReport, adminResolveReport, submitReport } from "./reports";
 import { analyticsConfigured, cloudflareStats } from "./analytics";
 import { turnConfigured } from "./turn";
-import { recordUsage } from "./usage";
+import { recordUsage, rollUpUsage } from "./usage";
 import { adminLinkSupporter, adminSupportReach, handleWebhook, recordSupportPress, setSupporterCredit, supporterCode, supporterCredits, supportProgress } from "./support";
 import { circuitStats, driversToDate, popularRanks, publicStats, siteTotals } from "./stats";
 import { accountProviders, accountsOn, handleAccounts, isAccountsPath, type AccountsDeps } from "./accounts";
@@ -101,7 +102,7 @@ export function onlineConfig(env: Env): {
   };
 }
 
-/** The one object that counts the heartbeats (presence.ts) */
+/** The one object that counts the tabs (presence.ts) */
 const presenceOf = (ns: DurableObjectNamespace) => ns.get(ns.idFromName("live"));
 
 /** Tabs on /play in view now; null when the count can't be read */
@@ -245,6 +246,11 @@ export function json(body: unknown, status: number, origin: string | null, share
 const notFound = (origin: string | null): Response => json({ ok: false, error: "Not found" }, 404, origin);
 /** Past ADMIN_LIMIT: the same answer on an admin route and on any unknown path */
 const tooMany = (origin: string | null): Response => json({ ok: false, error: "Too many requests" }, 429, origin);
+/**
+ * A read of the owner's numbers that failed after the right key (the database busy, most often): only the key gets
+ * here, so saying so tells a guesser nothing, and the page no longer reads a busy database as a wrong key
+ */
+const busy = (origin: string | null): Response => json({ ok: false, error: "Busy" }, 503, origin);
 
 /** True when this address is past `limit` (a Workers rate-limit binding); without the binding nothing is limited */
 async function overLimit(limit: RateLimit | undefined, request: Request): Promise<boolean> {
@@ -338,6 +344,19 @@ export async function routeRaceSocket(races: DurableObjectNamespace, request: Re
     const res = await races.get(races.idFromName(raceObjectName(slotS, index, split))).fetch(forward);
     if (split >= MAX_RACE_SPLITS || res.status !== SPILL_STATUS || res.headers.get(SPILL_HEADER) !== "1") return res;
     pair = res.headers.get(PAIR_HEADER) ?? pair;
+  }
+}
+
+/**
+ * The Worker's cron (wrangler.jsonc `triggers`, every ten minutes): the usage reports waiting are added into the
+ * totals (usage.ts `rollUpUsage`). Nothing to do without the database
+ */
+export async function handleScheduled(env: Env): Promise<void> {
+  if (!env.BOARD_DB) return;
+  try {
+    await rollUpUsage(env.BOARD_DB);
+  } catch (err) {
+    console.error("usage roll-up", err);
   }
 }
 
@@ -526,7 +545,21 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     }
   }
 
-  // A heartbeat from a tab with the game in view (src/lib/net/live-heartbeat.ts): no body, nothing about who sent it
+  // A tab's connection for the live count (src/lib/net/live-heartbeat.ts): one request for as long as the tab is open,
+  // pinged while it is in view (presence.ts). The object reads nothing from the request but that it is a WebSocket
+  if (path === "/api/live" && request.method === "GET") {
+    if (!config.live || !env.PRESENCE) return json({ ok: false, error: "The live count is off" }, 404, origin);
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ ok: false, error: "Expected a WebSocket" }, 426, origin);
+    if (await overLimit(env.LIVE_LIMIT, request)) return json({ ok: false, error: "Too many connections" }, 429, origin);
+    try {
+      return await presenceOf(env.PRESENCE).fetch(request);
+    } catch (err) {
+      console.error("live", err);
+      return json({ ok: false, error: "Not counted" }, 500, origin);
+    }
+  }
+
+  // A heartbeat from a tab with the game in view, from the game before the connection: no body, nothing about who sent it
   if (path === "/api/live" && request.method === "POST") {
     if (!config.live || !env.PRESENCE) return json({ ok: false, error: "The live count is off" }, 404, origin);
     if (env.LIVE_LIMIT) {
@@ -721,7 +754,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
   // The owner's numbers. Every try counts against ADMIN_LIMIT before the key is looked at (a right key too, so a
   // guesser past the limit learns nothing from the answer), and anything short of the numbers is the plain
   // "Not found" every unknown path gets, which counts against the same limit: no key, a wrong one, a route that is
-  // off, and a fault while reading
+  // off. A fault while reading the numbers or the Donate presses, past the key, is a 503 "Busy"
   if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     if (await overLimit(env.ADMIN_LIMIT, request)) return tooMany(origin);
     if (!(await adminKeyMatches(bearerKey(request), env.ADMIN_KEY))) return notFound(origin);
@@ -734,7 +767,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
       } catch (err) {
         // The message only: the request (and so the key) stays out of the logs
         console.error("admin stats failed:", err instanceof Error ? err.message : "error");
-        return notFound(origin);
+        return busy(origin);
       }
     }
     // The Donate presses per place (support.ts)
@@ -744,7 +777,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin support failed:", err instanceof Error ? err.message : "error");
-        return notFound(origin);
+        return busy(origin);
       }
     }
     // Cloudflare's own numbers for the site (analytics.ts), once an analytics token is set

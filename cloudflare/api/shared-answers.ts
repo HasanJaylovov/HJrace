@@ -76,3 +76,12 @@ export async function forgetSharedRows(db: D1Database, names?: readonly string[]
     if (!missingTable(err)) throw err;
   }
 }
+
+/** Makes one kept answer stale (`key`), so the next request works it out again: a week's race results, when a race is stored */
+export async function forgetSharedRow(db: D1Database, key: string): Promise<void> {
+  try {
+    await db.prepare("UPDATE shared_answers SET at = 0 WHERE key = ?").bind(key).run();
+  } catch (err) {
+    if (!missingTable(err)) throw err;
+  }
+}

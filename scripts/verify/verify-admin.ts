@@ -2,10 +2,13 @@
  * Headless checks of the owner's numbers and what guards them (cloudflare/api/admin.ts and index.ts, on an in-memory
  * SQLite, through the API as the Worker serves it):
  *   - the admin routes answer exactly as an unknown path does, before the limit and past it, to every address; the
- *     limit counts a right key too, and a fault while reading is the same "Not found"; nothing of the key is logged
+ *     limit counts a right key too; a fault while reading, past the right key, is a 503 "Busy"; nothing of the key is
+ *     logged
  *   - lap uploads and name changes are turned away by their limit before the database is written to, and a name
  *     change sent without a length is still measured
  *   - a race entrant's name that the boards would refuse races as "Driver"
+ *   - the numbers are read one at a time, a read the busy database turns away is tried again (twice), and the folded
+ *     reads of the times and circuits come out as the separate queries did
  *   - the numbers: countries past the top list, laps per day (and none before migration 0006), circuits the game no
  *     longer has, builds per day with the day each was first seen, names that came back, board times by class, races
  *     per day with their grids
@@ -18,9 +21,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bearerKey, handleApi } from '../../cloudflare/api/index';
-import { adminKeyMatches, adminStats, CIRCUIT_IDS, type AdminStats } from '../../cloudflare/api/admin';
+import { adminKeyMatches, adminStats, CIRCUIT_IDS, isOverloaded, type AdminStats } from '../../cloudflare/api/admin';
 import { RaceServer } from '../../cloudflare/api/race';
-import type { D1Database, Env, RateLimit } from '../../cloudflare/api/types';
+import type { D1Database, D1PreparedStatement, Env, RateLimit } from '../../cloudflare/api/types';
 import { buildDays } from '../../src/app/admin/build-days';
 import { raceSlot } from '../../src/lib/net/race-schedule';
 import { PROTOCOL_VERSION } from '../../src/lib/net/wire';
@@ -98,7 +101,7 @@ async function main(): Promise<void> {
     const b = await seen(await call(bareEnv, '/api/admin/cloudflare', { ip: '10.7.7.7', key: KEY }));
     check('admin: with no secret or database set, still limited, still a plain 404 then 429', a === unknown[0] && b === unknown[3] && bare.calls === 2);
 
-    // A fault after the right key: the same 404, and the log carries the fault, not the request
+    // A fault after the right key: a 503 "Busy" (only the key gets this far), and the log carries the fault, not the request
     const broken: D1Database = {
       prepare: () => {
         throw new Error('D1 is down');
@@ -116,7 +119,7 @@ async function main(): Promise<void> {
     } finally {
       console.error = realError;
     }
-    check('admin: a fault while reading is the plain 404', faulty === unknown[0], faulty.split('\n')[0]);
+    check('admin: a fault while reading, past the right key, is a 503 "Busy"', faulty.startsWith('503') && faulty.endsWith('{"ok":false,"error":"Busy"}'), faulty.split('\n')[0]);
     check('admin: the fault is logged without the key', logged.length === 1 && logged[0].includes('D1 is down') && !logged.join().includes(KEY), logged.join(' | '));
 
     check('admin: the key goes as "Authorization: Bearer"', bearerKey(new Request('https://x.test', { headers: { Authorization: `Bearer ${KEY}` } })) === KEY && bearerKey(new Request('https://x.test', { headers: { Authorization: KEY } })) === null && bearerKey(new Request('https://x.test')) === null);
@@ -280,6 +283,93 @@ async function main(): Promise<void> {
     check('races: the smallest and largest grid', r?.fieldMin === 2 && r.fieldMax === 3);
     check('races: per day, with cars and DNFs', r?.perDay.map((d) => `${d.day}:${d.races}/${d.cars}/${d.dnf}`).join() === '2026-11-13:1/3/1,2026-11-14:1/2/1', JSON.stringify(r?.perDay));
     check('races: cars with no name of their own are not one "Driver" in the table', r?.topDrivers.map((d) => d.name).sort().join() === 'Ana,Bo,Cy', r?.topDrivers.map((d) => d.name).join());
+
+    // The folded reads come out as the separate queries did: every time and the range's, by kind, by class, the boards
+    await db.prepare(lap.replace("'spielberg', 'lc26', 3, ''", "'dunsfold', 'lc26', 3, ''")).bind('l5', 'pro', 'full', 'dry', 'a', NOW).run();
+    await db.prepare(lap.replace("'soft'", "'hard'")).bind('l6', 'semi_pro', 'full', 'dry', 'e', NOW - DAY_MS).run();
+    const since = Date.parse('2026-11-08T00:00:00Z');
+    const q = async <T,>(sqlText: string, ...binds: unknown[]) => (await db.prepare(sqlText).bind(...binds).all<T>()).results;
+    const [lapCount] = await q<{ total: number; inRange: number }>('SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS inRange FROM laps', since);
+    const dims = await q<{ dim: string; id: string; n: number }>(
+      ['assists', 'realism', 'surface', 'compound'].map((c) => `SELECT '${c}' AS dim, ${c} AS id, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY ${c}`).join(' UNION ALL '),
+      since, since, since, since,
+    );
+    const oldClass = await q<{ assists: string; realism: string; surface: string; n: number }>('SELECT assists, realism, surface, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY assists, realism, surface ORDER BY n DESC LIMIT 20', since);
+    const oldBoards = await q<{ track_id: string; vehicle: string; physics: number; event: string; laps: number; drivers: number }>('SELECT track_id, vehicle, physics, event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps GROUP BY track_id, vehicle, physics, event ORDER BY laps DESC LIMIT 50');
+    const oldCircuits = await q<{ id: string; sessions: number; minutes: number; laps: number; lastDay: string }>('SELECT track_id AS id, SUM(sessions) AS sessions, SUM(minutes) AS minutes, SUM(laps) AS laps, MAX(day) AS lastDay FROM usage_daily WHERE day >= ? GROUP BY track_id ORDER BY minutes DESC', '2026-11-08');
+    const folded = await read();
+    const bag = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).sort().join();
+    check('numbers: every time and the range\'s, as counted on their own', folded.board.laps === lapCount.total && folded.board.lapsInRange === lapCount.inRange && lapCount.total === 6 && lapCount.inRange === 5, `${folded.board.laps}/${folded.board.lapsInRange} vs ${lapCount.total}/${lapCount.inRange}`);
+    check(
+      'numbers: the range\'s times by each kind, as counted kind by kind',
+      (['assists', 'realism', 'surface', 'compound'] as const).every((d) => bag(folded.board.lapsBy[d]) === bag(dims.filter((r) => r.dim === d).map((r) => ({ id: String(r.id), n: r.n })))),
+      JSON.stringify(folded.board.lapsBy),
+    );
+    check('numbers: by class, as grouped by class', JSON.stringify(folded.board.lapsByClass) === JSON.stringify(oldClass.map((c) => ({ assists: c.assists, realism: c.realism, surface: c.surface, n: c.n }))), JSON.stringify(folded.board.lapsByClass));
+    check(
+      'numbers: the boards, most driven first, as read with their limit',
+      JSON.stringify(folded.board.boards) === JSON.stringify(oldBoards.map((b) => ({ trackId: b.track_id, vehicle: b.vehicle, physics: b.physics, event: b.event, laps: b.laps, drivers: b.drivers }))),
+      JSON.stringify(folded.board.boards),
+    );
+    check(
+      'numbers: each circuit\'s totals and last day, as read circuit by circuit',
+      bag([...folded.byCircuit, ...folded.retired].map((c) => [c.id, c.sessions, c.minutes, c.laps])) === bag(oldCircuits.map((c) => [c.id, c.sessions, c.minutes, c.laps]).concat(oldCircuits.filter((c) => !CIRCUIT_IDS.has(c.id)).map((c) => [c.id, c.sessions, c.minutes, c.laps]))) &&
+        folded.retired.every((r) => r.lastDay === oldCircuits.find((c) => c.id === r.id)?.lastDay),
+      JSON.stringify(folded.byCircuit.slice(0, 3)),
+    );
+
+    // One read at a time, and a read the busy database turns away is tried again after a pause, twice
+    const OVERLOADED = 'D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.';
+    let inFlight = 0;
+    let mostInFlight = 0;
+    const watched = (inner: D1Database, busyLeft: { n: number; when: (sqlText: string) => boolean }): D1Database => {
+      const statement = (sqlText: string, binds: unknown[]): D1PreparedStatement => {
+        const go = async <R,>(run: (s: D1PreparedStatement) => Promise<R>): Promise<R> => {
+          inFlight++;
+          mostInFlight = Math.max(mostInFlight, inFlight);
+          try {
+            await Promise.resolve();
+            if (busyLeft.n > 0 && busyLeft.when(sqlText)) {
+              busyLeft.n--;
+              throw new Error(OVERLOADED);
+            }
+            return await run(inner.prepare(sqlText).bind(...binds));
+          } finally {
+            inFlight--;
+          }
+        };
+        return {
+          bind: (...more: unknown[]) => statement(sqlText, more),
+          first: <T,>() => go((s) => s.first<T>()),
+          all: <T,>() => go((s) => s.all<T>()),
+          run: () => go((s) => s.run()),
+        };
+      };
+      return { prepare: (sqlText) => statement(sqlText, []), batch: (list) => inner.batch(list) };
+    };
+    const waits: number[] = [];
+    const statsOf = (d: D1Database) => adminStats({ db: d, now: () => NOW, wait: async (ms) => void waits.push(ms) }, new URL('https://librecorsa.org/api/admin/stats?days=7'));
+    const boardsRead = (sqlText: string) => sqlText.includes('GROUP BY track_id, vehicle, physics, event');
+    const retried = await statsOf(watched(db, { n: 2, when: boardsRead }));
+    check('numbers: one read at a time', mostInFlight === 1, `${mostInFlight} at once`);
+    check('numbers: a read the busy database turned away twice is tried again, after 1.5 s then 4 s', retried.status === 200 && JSON.stringify(retried.body) === JSON.stringify(folded) && waits.join() === '1500,4000', waits.join());
+    let gaveUp: unknown = null;
+    await statsOf(watched(db, { n: 3, when: boardsRead })).catch((err) => void (gaveUp = err));
+    check('numbers: turned away a third time, the read gives up with the database\'s own fault', isOverloaded(gaveUp) && !isOverloaded(new Error('no such table: laps')), String(gaveUp));
+    const busyEnv = { BOARD_DB: watched(db, { n: 1e9, when: () => true }), ADMIN_KEY: KEY } as unknown as Env;
+    const realError2 = console.error;
+    console.error = () => {};
+    let busyAnswer: Response;
+    const realTimeout = globalThis.setTimeout;
+    // The Worker's own pauses, run at once here
+    globalThis.setTimeout = ((fn: () => void) => realTimeout(fn, 0)) as typeof setTimeout;
+    try {
+      busyAnswer = await call(busyEnv, '/api/admin/stats', { key: KEY });
+    } finally {
+      console.error = realError2;
+      globalThis.setTimeout = realTimeout;
+    }
+    check('numbers: a database still busy after the tries is a 503 "Busy" for the page', busyAnswer.status === 503 && (await busyAnswer.text()) === '{"ok":false,"error":"Busy"}', String(busyAnswer.status));
 
     // The 7, 30 and 90 day ranges all read
     const ranges = await Promise.all(['?days=7', '?days=30', '?days=90'].map((q) => read(db, q)));

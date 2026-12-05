@@ -10,8 +10,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { handleApi, onlineConfig } from '../../cloudflare/api/index';
-import { recordUsage, requestCountry, utcDay, type UsageDeps } from '../../cloudflare/api/usage';
+import { handleApi, handleScheduled, onlineConfig } from '../../cloudflare/api/index';
+import { recordUsage, requestCountry, rollUpUsage, rollUpUsageTo, utcDay, type UsageDeps } from '../../cloudflare/api/usage';
 import { adminKeyMatches, adminStats, statsDays, type AdminStats } from '../../cloudflare/api/admin';
 import { cloudflareStats, type CloudflareStats, type Fetcher } from '../../cloudflare/api/analytics';
 import type { Env, RateLimit } from '../../cloudflare/api/types';
@@ -33,8 +33,11 @@ const check = (name: string, ok: boolean, detail = '') => {
 
 const migrations = join(__dirname, '..', '..', 'cloudflare', 'migrations');
 const sql = (...files: string[]) => files.map((f) => readFileSync(join(migrations, f), 'utf8')).join('\n');
-// The race results' tables are added later in the checks, to read the numbers both without and with them
-const schema = sql('0001_lap_boards.sql', '0003_usage.sql', '0004_admin_numbers.sql');
+// The race results' tables are added later in the checks, to read the numbers both without and with them. The extras
+// wait in usage_reports (0018) until they are added up: the checks of them add them up first
+const schema = sql('0001_lap_boards.sql', '0003_usage.sql', '0004_admin_numbers.sql', '0018_usage_reports.sql');
+// Before migration 0018: each extra added to its row as the report comes in
+const schemaBefore0018 = sql('0001_lap_boards.sql', '0003_usage.sql', '0004_admin_numbers.sql');
 
 const DAY_MS = 24 * 3_600_000;
 // Wednesday 11 November 2026, midday UTC
@@ -118,7 +121,10 @@ async function main() {
   {
     // The extras: each on its own row, never with the circuit, car, mode or country
     type Extra = { day: string; name: string; value: string; sessions: number; minutes: number };
-    const extraRows = async () => (await db.prepare('SELECT * FROM usage_extra ORDER BY name, value').all<Extra>()).results;
+    const extraRows = async () => {
+      await rollUpUsage(db);
+      return (await db.prepare('SELECT * FROM usage_extra ORDER BY name, value').all<Extra>()).results;
+    };
     const full = { ...good, minutes: 10, input: 'wheel', device: 'desktop', weather: 'wet', assists: 'pro', build: 'abc1234' };
     const sessionsNow = async () => (await rows()).reduce((n, r) => n + r.sessions, 0);
     const counted = await sessionsNow();
@@ -165,6 +171,102 @@ async function main() {
     const old = await recordUsage({ db: older, now: () => nowMs }, report(full, 'RW'));
     const oldRows = (await older.prepare('SELECT * FROM usage_daily').all<Row>()).results;
     check('extras: no extras table yet, the report still counts', old.status === 200 && oldRows.length === 1 && oldRows[0].sessions === 1);
+  }
+
+  // 1b. The extras waiting to be added up (migration 0018) -------------------------------------------------------------
+  {
+    type Extra = { day: string; name: string; value: string; sessions: number; minutes: number };
+    const extrasOf = async (d: typeof db) => (await d.prepare('SELECT * FROM usage_extra ORDER BY day, name, value').all<Extra>()).results;
+    const waiting = async (d: typeof db) => Number((await d.prepare('SELECT COUNT(*) AS n FROM usage_reports').first<{ n: number }>())?.n ?? -1);
+    // The same reports, at random, into a database from before 0018 (added up as they come) and one with it, whose
+    // waiting reports are added up at random moments, now and then by two roll-ups at once
+    let seed = 20261205;
+    const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)];
+    const before = fakeD1(schemaBefore0018);
+    const after = fakeD1(schema);
+    let t = NOON - 12 * 3_600_000 + 1;
+    let queued = 0;
+    const both = async (body: Record<string, unknown>) => {
+      const a = await recordUsage({ db: before, now: () => t }, report(body, 'RW'));
+      const was = await waiting(after);
+      const b = await recordUsage({ db: after, now: () => t }, report(body, 'RW'));
+      queued += (await waiting(after)) - was;
+      return a.status === 200 && b.status === 200;
+    };
+    let allOk = true;
+    let rolled = 0;
+    let stale = 0;
+    for (let i = 0; i < 600; i++) {
+      // Across three UTC days, a report every few minutes
+      t += Math.floor(rand() * 10 * 60_000);
+      const body: Record<string, unknown> = { ...good, minutes: Math.round((0.5 + rand() * 60) * 100) / 100, laps: Math.floor(rand() * 20) };
+      for (const [name, values] of Object.entries(USAGE_EXTRAS)) if (rand() < 0.8) body[name] = pick(values as readonly string[]);
+      if (rand() < 0.7) body.pause = PAUSE_USES.filter(() => rand() < 0.2);
+      if (rand() < 0.05) body.input = 'joystick';
+      allOk = (await both(body)) && allOk;
+      const r = rand();
+      if (r < 0.08) rolled += await rollUpUsage(after);
+      else if (r < 0.1) rolled += (await Promise.all([rollUpUsage(after), rollUpUsage(after)])).reduce((n, x) => n + x, 0);
+      else if (r < 0.12) {
+        // A roll-up that read its last row, then another ran whole and more reports came, then the first one's transaction
+        const top = Number((await after.prepare('SELECT MAX(id) AS id FROM usage_reports').first<{ id: number | null }>())?.id ?? 0);
+        rolled += await rollUpUsage(after);
+        await both({ ...good, minutes: 3, input: 'wheel', pause: ['opened'] });
+        if (top > 0) {
+          rolled += await rollUpUsageTo(after, top);
+          stale++;
+        }
+      }
+    }
+    const waitingBefore = await waiting(after);
+    rolled += await rollUpUsage(after);
+    const want = await extrasOf(before);
+    const got = await extrasOf(after);
+    const same = want.length === got.length && want.every((w, i) => {
+      const g = got[i];
+      return g.day === w.day && g.name === w.name && g.value === w.value && g.sessions === w.sessions && Math.abs(g.minutes - w.minutes) < 1e-6;
+    });
+    check('waiting: every report taken', allOk);
+    check('waiting: the totals come out as added up report by report', same && want.length > 50, `${want.length} rows, ${stale} stale roll-ups`);
+    check('waiting: each report added up once, then gone', (await waiting(after)) === 0 && waitingBefore > 0 && rolled === queued && queued > 500, `${queued} queued, ${rolled} added up`);
+    check('waiting: over three UTC days, each on its own day', new Set(got.map((g) => g.day)).size >= 3, [...new Set(got.map((g) => g.day))].join());
+    const daily = async (d: typeof db) => JSON.stringify((await d.prepare('SELECT * FROM usage_daily ORDER BY day, track_id, vehicle, mode, country').all()).results);
+    check('waiting: the day\'s totals as before, at once', (await daily(before)) === (await daily(after)));
+
+    // One row a report until added up: nothing in usage_extra before
+    const fresh = fakeD1(schema);
+    await recordUsage({ db: fresh, now: () => NOON }, report({ ...good, input: 'wheel', device: 'desktop', pause: ['opened', 'mirror'] }, 'RW'));
+    const row = await fresh.prepare('SELECT * FROM usage_reports').first<{ day: string; minutes: number; extras: string }>();
+    check('waiting: a report is one row with its extras, no address, circuit or car', (await extrasOf(fresh)).length === 0 && row?.day === '2026-11-11' && row.minutes === 12.3 && row.extras === '[["input","wheel"],["device","desktop"],["pause","opened"],["pause","mirror"]]' && Object.keys(row).sort().join() === 'day,extras,id,minutes', JSON.stringify(row));
+    const noExtras = fakeD1(schema);
+    await recordUsage({ db: noExtras, now: () => NOON }, report(good, 'RW'));
+    check('waiting: a report without extras writes no row for them', (await waiting(noExtras)) === 0);
+    check('waiting: nothing waiting, nothing to do', (await rollUpUsage(noExtras)) === 0);
+    check('waiting: a database from before 0018 has nothing to add up', (await rollUpUsage(fakeD1(schemaBefore0018))) === 0);
+
+    // The owner's numbers add up what is waiting first; so does the cron
+    const kept = await adminStats({ db: fresh, now: () => NOON }, new URL('https://librecorsa.org/api/admin/stats?days=1'));
+    const kb = kept.body as AdminStats;
+    check('waiting: the admin numbers count the reports still waiting', kb.extras?.input?.[0]?.id === 'wheel' && kb.extras.device?.[0]?.id === 'desktop' && (await waiting(fresh)) === 0, JSON.stringify(kb.extras?.input));
+    const cron = fakeD1(schema);
+    await recordUsage({ db: cron, now: () => NOON }, report({ ...good, input: 'touch' }, 'RW'));
+    await handleScheduled({ BOARD_DB: cron } as unknown as Env);
+    await handleScheduled({} as Env);
+    check('waiting: the cron adds them up; with no database it does nothing', (await waiting(cron)) === 0 && (await extrasOf(cron))[0]?.value === 'touch');
+    // A fault in the roll-up leaves the reports waiting for the next one
+    const faulty = fakeD1(schema);
+    await recordUsage({ db: faulty, now: () => NOON }, report({ ...good, input: 'touch' }, 'RW'));
+    await faulty.prepare('DROP TABLE usage_extra').run();
+    const errors: unknown[] = [];
+    const realError = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    try {
+      await handleScheduled({ BOARD_DB: faulty } as unknown as Env);
+    } finally {
+      console.error = realError;
+    }
+    check('waiting: a roll-up that fails keeps the reports and says so', (await waiting(faulty)) === 1 && errors.length === 1);
   }
 
   // 2. Through the API: the switch, the limit, the config ------------------------------------------------------------

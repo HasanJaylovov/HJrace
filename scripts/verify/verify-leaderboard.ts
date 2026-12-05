@@ -499,7 +499,8 @@ check('the server refuses a lap gaining speed past its car\'s cap', (() => {
 })());
 
 // 3. The board API -----------------------------------------------------------------------------------------------------
-const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
+// With the boards' order kept per driver (0017): the reads take it; the pre-0009 board below still ranks the laps
+const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql', '0017_board_best.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
 const ghosts = fakeR2();
 // A Wednesday noon in a week whose challenge is the test lap's circuit and car (RISE Motordrome's short lap, the 2026 prototype)
 let nowMs = Date.UTC(2026, 10, 11, 12);

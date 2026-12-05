@@ -46,8 +46,8 @@
   //   ONLINE_RACES  scheduled races on this Worker's race server (off: no scheduled races; rooms are untouched)
   //   ONLINE_USAGE  the anonymous usage counter: minutes driven per day, circuit, car, mode, country, and on their own
   //                 input, kind of screen, weather, assists and build (off: nothing sent)
-  //   ONLINE_LIVE   the live count on the title screen: tabs with the game in view send an empty heartbeat a minute
-  //                 (off: no heartbeats, and the title screen shows the drivers to date alone)
+  //   ONLINE_LIVE   the live count on the title screen: a tab with the game open holds one connection, pinged while in
+  //                 view (off: no connections, and the title screen shows the drivers to date alone)
   //   ONLINE_ACCOUNTS  optional player accounts: sign in with Discord, Google, Steam or a passkey, names kept on the
   //                 account, saves synced between devices (off: the driver key on each device, as before). Discord and
   //                 Google show only once their secrets are set (DISCORD_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET)
@@ -74,7 +74,7 @@
   },
   // Private rooms: one small object per room code, asleep between messages (cloudflare/api/room.ts).
   // Scheduled races: one object per race, which passes every car's state on while it runs (cloudflare/api/race.ts).
-  // The live count: one object that counts the last minute's heartbeats in memory and stores nothing (cloudflare/api/presence.ts)
+  // The live count: one object that counts the tabs' connections pinged in the last minute, stores nothing (cloudflare/api/presence.ts)
   "durable_objects": {
     "bindings": [
       { "name": "ROOMS", "class_name": "RoomServer" },
@@ -86,8 +86,8 @@
     { "tag": "v1", "new_sqlite_classes": ["RoomServer", "RaceServer"] },
     { "tag": "v2", "new_sqlite_classes": ["PresenceCounter"] }
   ],
-  // Room connections one address may open per minute; usage reports one address may send per minute; heartbeats one
-  // address may send per minute (a tab sends one: a few tabs or players behind one address still count); admin
+  // Room connections one address may open per minute; usage reports one address may send per minute; live count
+  // connections or heartbeats one address may send per minute (a tab sends one: a few tabs or players behind one address still count); admin
   // requests, right key or not, and requests to paths the API doesn't serve (a page load of /admin makes two, a
   // change of range one more); lap uploads and name changes, before the hourly count on the database
   "ratelimits": [
@@ -104,10 +104,13 @@
     // Public stats reads per address per minute (/api/stats, /api/stats/circuit, /api/stats/popular, /api/stats/totals, /api/stats/public)
     { "name": "STATS_LIMIT", "namespace_id": "1010", "simple": { "limit": 30, "period": 60 } }
   ],
+  // Every ten minutes the usage reports waiting are added into the day's totals (cloudflare/api/usage.ts rollUpUsage)
+  "triggers": { "crons": ["*/10 * * * *"] },
   // Workers caching: the circuit GLBs from R2 are kept at the edge, tiered, with byte ranges served from the cache
   "cache": { "enabled": true },
-  // Workers Logs: the Worker's errors and requests show up in the dashboard
-  "observability": { "enabled": true },
+  // Workers Logs: what the code logs (refused laps, errors) is kept; the log Cloudflare writes for every request is not.
+  // The race servers' messages alone were tens of millions of those a day, and logs are billed by volume
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "routes": [{ "pattern": "librecorsa.org", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false

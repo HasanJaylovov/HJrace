@@ -18,6 +18,7 @@ import type { OfficialResultRow } from "../../src/lib/net/wire";
 import { nameProblem } from "../../src/lib/net/name-filter";
 import { claimName, driverNameKey, EVENT_ID_RE, isBanned } from "./board";
 import { accountOfKey, accountsOfKeys, keyProvesName, type NameOwner } from "./name-proof";
+import { forgetSharedRow, sharedRows } from "./shared-answers";
 import type { D1Database, D1PreparedStatement, R2Bucket } from "./types";
 
 type Answer = { status: number; body: unknown };
@@ -136,14 +137,29 @@ export async function storeRaceResult(
     writes.push(db.prepare("UPDATE drivers SET last_seen = ? WHERE name_key = ? AND last_seen < ?").bind(race.finishedMs, nameKey, race.finishedMs));
   }
   await db.batch(writes);
+  // The week's results show the new race at once
+  await forgetSharedRow(db, weekResultsKey(race.week));
 }
 
 const WIN = "SUM(CASE WHEN c.position = 1 AND c.dnf = 0 THEN 1 ELSE 0 END)";
 const PODIUM = "SUM(CASE WHEN c.position <= 3 AND c.dnf = 0 THEN 1 ELSE 0 END)";
 
-export async function listRaceResults(db: D1Database, url: URL): Promise<Answer> {
+/**
+ * How long a week's results are kept for everyone (shared-answers.ts): the standings add up every car of the week's
+ * races, and the race pages ask for them on every view. A stored race makes them stale at once (storeRaceResult);
+ * a renamed driver shows under the new name within this time
+ */
+export const WEEK_RESULTS_MS = 60_000;
+const weekResultsKey = (week: string) => `race-results:${week}`;
+
+export async function listRaceResults(db: D1Database, url: URL, nowMs = Date.now()): Promise<Answer> {
   const week = url.searchParams.get("week") ?? "";
   if (!EVENT_ID_RE.test(week)) return fail("week is required");
+  const [body] = await sharedRows(db, weekResultsKey(week), nowMs, WEEK_RESULTS_MS, async () => [await weekResults(db, week)]);
+  return { status: 200, body };
+}
+
+async function weekResults(db: D1Database, week: string): Promise<Record<string, unknown>> {
   const [races, standings] = await db.batch([
     db.prepare("SELECT id, track_id, vehicle, laps, finished_ms FROM races WHERE week = ? ORDER BY finished_ms DESC LIMIT ?").bind(week, LATEST_RACES),
     // Proven drivers only, under the name they last raced with (SQLite takes the bare column from the MAX row)
@@ -168,17 +184,14 @@ export async function listRaceResults(db: D1Database, url: URL): Promise<Answer>
     }
   }
   return {
-    status: 200,
-    body: {
-      week,
-      races: raceRows.map((r) => ({ id: r.id, finishedMs: r.finished_ms, trackId: r.track_id, vehicle: r.vehicle, laps: r.laps, podium: podiums.get(r.id) ?? [] })),
-      standings: (standings.results as { name: string; starts: number; wins: number; podiums: number }[]).map((s) => ({
-        name: s.name,
-        starts: s.starts,
-        wins: s.wins,
-        podiums: s.podiums,
-      })),
-    },
+    week,
+    races: raceRows.map((r) => ({ id: r.id, finishedMs: r.finished_ms, trackId: r.track_id, vehicle: r.vehicle, laps: r.laps, podium: podiums.get(r.id) ?? [] })),
+    standings: (standings.results as { name: string; starts: number; wins: number; podiums: number }[]).map((s) => ({
+      name: s.name,
+      starts: s.starts,
+      wins: s.wins,
+      podiums: s.podiums,
+    })),
   };
 }
 

@@ -7,6 +7,10 @@
  * migration, only a Worker that knows its values). So is each pause-menu use the stretch had (PAUSE_USES), as name
  * "pause": the stretches that used it, never how often. The laps
  * the stretch completed go with its minutes (migrations/0006), capped at six a minute (usage-modes.ts).
+ *
+ * The extras of a report go in as one row (migrations/0018) and are added into usage_extra every few minutes
+ * (`rollUpUsage`: the Worker's cron, and the admin page before it reads them): one row written a report, not one per
+ * extra. Before that migration they are added up as the report comes in, as they used to be.
  */
 import { isVehicleModelId } from "../../src/types/f1";
 import { MAX_USAGE_MINUTES, MIN_USAGE_MINUTES, isUsageMode, pauseUsesOf, usageExtrasOf, usageLapsOf } from "../../src/lib/net/usage-modes";
@@ -73,22 +77,60 @@ export async function recordUsage(deps: UsageDeps, request: Request): Promise<An
       .run();
   }
 
-  // The extras, each on its own row; before migration 0004 there is no table for them and the report still counts
+  // The extras: one row waiting to be added up (migration 0018), else each added to its own row as before; before
+  // migration 0004 there is no table for them and the report still counts
   const extras: [string, string][] = [...Object.entries(usageExtrasOf(fields)), ...pauseUsesOf(fields.pause).map((use): [string, string] => ["pause", use])];
   if (extras.length > 0) {
     try {
-      await deps.db.batch(
-        extras.map(([name, value]) =>
-          deps.db
-            .prepare(
-              "INSERT INTO usage_extra (day, name, value, sessions, minutes) VALUES (?, ?, ?, 1, ?) ON CONFLICT (day, name, value) DO UPDATE SET sessions = sessions + 1, minutes = minutes + excluded.minutes",
-            )
-            .bind(day, name, value, counted),
-        ),
-      );
-    } catch {
-      // Not counted: the main totals have it
+      await deps.db.prepare("INSERT INTO usage_reports (day, minutes, extras) VALUES (?, ?, ?)").bind(day, counted, JSON.stringify(extras)).run();
+    } catch (err) {
+      if (!missingReports(err)) console.error("usage extras", err);
+      try {
+        await deps.db.batch(
+          extras.map(([name, value]) =>
+            deps.db
+              .prepare(
+                "INSERT INTO usage_extra (day, name, value, sessions, minutes) VALUES (?, ?, ?, 1, ?) ON CONFLICT (day, name, value) DO UPDATE SET sessions = sessions + 1, minutes = minutes + excluded.minutes",
+              )
+              .bind(day, name, value, counted),
+          ),
+        );
+      } catch {
+        // Not counted: the main totals have it
+      }
     }
   }
   return { status: 200, body: { ok: true } };
+}
+
+/** The error of a database from before migration 0018 */
+const missingReports = (err: unknown): boolean => /no such table: usage_reports/.test(String((err as Error)?.message ?? err));
+
+/**
+ * Adds the reports waiting in usage_reports into usage_extra and deletes them, in one transaction: each report is
+ * added once however many of these run at once (each takes the rows there when its transaction runs, up to the last
+ * one it saw). How many reports it added; 0 before migration 0018.
+ */
+export async function rollUpUsage(db: D1Database): Promise<number> {
+  let top: number;
+  try {
+    top = Number((await db.prepare("SELECT MAX(id) AS id FROM usage_reports").first<{ id: number | null }>())?.id ?? 0);
+  } catch (err) {
+    if (missingReports(err)) return 0;
+    throw err;
+  }
+  return top > 0 ? rollUpUsageTo(db, top) : 0;
+}
+
+/** The roll-up of the reports up to row `top`; on its own for the checks (one that read `top` before another ran) */
+export async function rollUpUsageTo(db: D1Database, top: number): Promise<number> {
+  const [, gone] = await db.batch([
+    db
+      .prepare(
+        "INSERT INTO usage_extra (day, name, value, sessions, minutes) SELECT r.day, json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'), COUNT(*), SUM(r.minutes) FROM usage_reports r, json_each(r.extras) e WHERE r.id <= ? GROUP BY 1, 2, 3 ON CONFLICT (day, name, value) DO UPDATE SET sessions = sessions + excluded.sessions, minutes = minutes + excluded.minutes",
+      )
+      .bind(top),
+    db.prepare("DELETE FROM usage_reports WHERE id <= ?").bind(top),
+  ]);
+  return Number(gone?.meta?.changes ?? 0);
 }
