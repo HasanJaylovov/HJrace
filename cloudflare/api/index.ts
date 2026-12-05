@@ -246,6 +246,11 @@ export function json(body: unknown, status: number, origin: string | null, share
 const notFound = (origin: string | null): Response => json({ ok: false, error: "Not found" }, 404, origin);
 /** Past ADMIN_LIMIT: the same answer on an admin route and on any unknown path */
 const tooMany = (origin: string | null): Response => json({ ok: false, error: "Too many requests" }, 429, origin);
+/**
+ * A read of the owner's numbers that failed after the right key (the database busy, most often): only the key gets
+ * here, so saying so tells a guesser nothing, and the page no longer reads a busy database as a wrong key
+ */
+const busy = (origin: string | null): Response => json({ ok: false, error: "Busy" }, 503, origin);
 
 /** True when this address is past `limit` (a Workers rate-limit binding); without the binding nothing is limited */
 async function overLimit(limit: RateLimit | undefined, request: Request): Promise<boolean> {
@@ -749,7 +754,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
   // The owner's numbers. Every try counts against ADMIN_LIMIT before the key is looked at (a right key too, so a
   // guesser past the limit learns nothing from the answer), and anything short of the numbers is the plain
   // "Not found" every unknown path gets, which counts against the same limit: no key, a wrong one, a route that is
-  // off, and a fault while reading
+  // off. A fault while reading the numbers or the Donate presses, past the key, is a 503 "Busy"
   if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     if (await overLimit(env.ADMIN_LIMIT, request)) return tooMany(origin);
     if (!(await adminKeyMatches(bearerKey(request), env.ADMIN_KEY))) return notFound(origin);
@@ -762,7 +767,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
       } catch (err) {
         // The message only: the request (and so the key) stays out of the logs
         console.error("admin stats failed:", err instanceof Error ? err.message : "error");
-        return notFound(origin);
+        return busy(origin);
       }
     }
     // The Donate presses per place (support.ts)
@@ -772,7 +777,7 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin support failed:", err instanceof Error ? err.message : "error");
-        return notFound(origin);
+        return busy(origin);
       }
     }
     // Cloudflare's own numbers for the site (analytics.ts), once an analytics token is set

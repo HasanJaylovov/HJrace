@@ -2,8 +2,9 @@ import { onlineUrl } from "@/lib/net/online-config";
 
 /**
  * One read of an admin route with the key. The key goes out only as `Authorization: Bearer` (a header Cloudflare's
- * logs redact): never in the URL, never with cookies, never as a referrer. The Worker answers a wrong key, a route
- * that is off and a fault alike, with the 404 of any unknown path, and a 429 past its limit.
+ * logs redact): never in the URL, never with cookies, never as a referrer. The Worker answers a wrong key and a route
+ * that is off alike, with the 404 of any unknown path, and a 429 past its limit; a read of the numbers that failed past
+ * the right key (the database busy) is a 503 "Busy", "failed" here.
  */
 export type AdminRead<T> = { state: "ok"; body: T } | { state: "refused" } | { state: "busy" } | { state: "failed"; error?: string };
 

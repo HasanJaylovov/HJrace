@@ -21,6 +21,8 @@ export interface AdminDeps {
   nextRace?: () => Promise<{ startsMs: number; waiting: number }>;
   /** The player accounts' database (accounts/), for their counts; absent when accounts are off */
   accountsDb?: D1Database;
+  /** The pause before a read the busy database turned away is tried again (checks pass one that doesn't wait) */
+  wait?: (ms: number) => Promise<void>;
 }
 
 const DAY_MS = 86_400_000;
@@ -194,6 +196,24 @@ async function orNull<T>(read: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** D1 turns queries away for a few seconds when the database is busy: "D1 DB is overloaded" (code 7429) */
+export function isOverloaded(err: unknown): boolean {
+  return err instanceof Error && /overloaded|7429/i.test(err.message);
+}
+/** The pauses before a read the busy database turned away is tried again (ms) */
+const BUSY_RETRY_MS = [1500, 4000] as const;
+
+type InTurn<T extends readonly (() => unknown)[]> = { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
+/**
+ * The reads one after another, not side by side: about thirty at once over a month of laps came to more than the
+ * database takes in its 10 s window (5 Dec 2026), so the page could not open on its default range
+ */
+async function inTurn<const T extends readonly (() => unknown)[]>(reads: T): Promise<InTurn<T>> {
+  const out: unknown[] = [];
+  for (const read of reads) out.push(await read());
+  return out as InTurn<T>;
+}
+
 export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
   const days = statsDays(url.searchParams.get("days"));
   const nowMs = deps.now();
@@ -202,13 +222,30 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
   const before = utcDay(nowMs - (2 * days - 1) * DAY_MS);
   const sinceMs = Date.parse(`${from}T00:00:00Z`);
   const db = deps.db;
-  const all = async <T>(sql: string, ...binds: unknown[]): Promise<T[]> => (await db.prepare(sql).bind(...binds).all<T>()).results;
-  const first = async <T>(sql: string, ...binds: unknown[]): Promise<T> => ((await db.prepare(sql).bind(...binds).first<T>()) ?? {}) as T;
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  // A read the busy database turned away is tried again, twice, after a pause; any other fault goes straight up
+  const busyRetried = async <T>(read: () => Promise<T>): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await read();
+      } catch (err) {
+        if (attempt >= BUSY_RETRY_MS.length || !isOverloaded(err)) throw err;
+        await wait(BUSY_RETRY_MS[attempt]);
+      }
+    }
+  };
+  const all = <T>(sql: string, ...binds: unknown[]): Promise<T[]> => busyRetried(async () => (await db.prepare(sql).bind(...binds).all<T>()).results);
+  const first = <T>(sql: string, ...binds: unknown[]): Promise<T> => busyRetried(async () => ((await db.prepare(sql).bind(...binds).first<T>()) ?? {}) as T);
+
+  // The other side's numbers (the race server, the accounts' own database) are read meanwhile
+  const live = deps.nextRace ? orNull(deps.nextRace) : Promise.resolve(null);
+  const accountsDb = deps.accountsDb;
+  const accounts = accountsDb ? orNull(() => accountCounts(accountsDb, nowMs)) : Promise.resolve(null);
 
   // The extras of the reports still waiting to be added up go in first, so the numbers below are to the minute
   await orNull(() => rollUpUsage(db));
   // The laps column comes with migration 0006: until then each read below counts none
-  const lapsCounted = (await orNull(() => db.prepare("SELECT laps FROM usage_daily LIMIT 1").all())) !== null;
+  const lapsCounted = (await orNull(() => busyRetried(() => db.prepare("SELECT laps FROM usage_daily LIMIT 1").all()))) !== null;
   const LAPS = lapsCounted ? "SUM(laps)" : "0";
   const withLaps = (r: { id: unknown; sessions?: unknown; minutes?: unknown; laps?: unknown }): LapsGroup => ({ id: String(r.id), ...total(r), laps: num(r.laps) });
 
@@ -220,50 +257,47 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
       )
     ).map(withLaps);
 
-  const usage = Promise.all([
-    first<{ sessions: number; minutes: number; laps: number; prevSessions: number; prevMinutes: number }>(
+  const usage = () => inTurn([
+    () => first<{ sessions: number; minutes: number; laps: number; prevSessions: number; prevMinutes: number }>(
       `SELECT SUM(CASE WHEN day >= ? THEN sessions ELSE 0 END) AS sessions, SUM(CASE WHEN day >= ? THEN minutes ELSE 0 END) AS minutes, ${lapsCounted ? "SUM(CASE WHEN day >= ? THEN laps ELSE 0 END)" : "0"} AS laps, SUM(CASE WHEN day < ? THEN sessions ELSE 0 END) AS prevSessions, SUM(CASE WHEN day < ? THEN minutes ELSE 0 END) AS prevMinutes FROM usage_daily WHERE day >= ?`,
       ...(lapsCounted ? [from, from, from] : [from, from]),
       from,
       from,
       before,
     ),
-    all<{ day: string; sessions: number; minutes: number; laps: number; countries: number }>(
+    () => all<{ day: string; sessions: number; minutes: number; laps: number; countries: number }>(
       `SELECT day, SUM(sessions) AS sessions, SUM(minutes) AS minutes, ${LAPS} AS laps, COUNT(DISTINCT CASE WHEN country != 'XX' THEN country END) AS countries FROM usage_daily WHERE day >= ? GROUP BY day ORDER BY day`,
       from,
     ),
-    first<{ n: number }>("SELECT COUNT(DISTINCT country) AS n FROM usage_daily WHERE day >= ? AND country != 'XX'", from),
-    // Every circuit, the ones the game no longer has set aside below (an id list in SQL would grow with the game)
-    all<{ id: string; sessions: number; minutes: number; laps: number; lastDay: string }>(
-      `SELECT track_id AS id, SUM(sessions) AS sessions, SUM(minutes) AS minutes, ${LAPS} AS laps, MAX(day) AS lastDay FROM usage_daily WHERE day >= ? GROUP BY track_id ORDER BY minutes DESC LIMIT ${ALL_CIRCUITS}`,
+    () => first<{ n: number }>("SELECT COUNT(DISTINCT country) AS n FROM usage_daily WHERE day >= ? AND country != 'XX'", from),
+    // Every circuit day by day: the circuits' own totals are added up from these below (one read of the range, not two),
+    // and the ones the game no longer has set aside there (an id list in SQL would grow with the game)
+    () => all<{ day: string; trackId: string; sessions: number; minutes: number; laps: number }>(
+      `SELECT day, track_id AS trackId, SUM(sessions) AS sessions, SUM(minutes) AS minutes, ${LAPS} AS laps FROM usage_daily WHERE day >= ? GROUP BY day, track_id ORDER BY day`,
       from,
     ),
-    all<{ day: string; trackId: string; sessions: number }>(
-      "SELECT day, track_id AS trackId, SUM(sessions) AS sessions FROM usage_daily WHERE day >= ? GROUP BY day, track_id ORDER BY day",
-      from,
-    ),
-    grouped("vehicle"),
-    grouped("mode"),
-    grouped("country"),
-    all<{ trackId: string; mode: string; sessions: number; minutes: number }>(
+    () => grouped("vehicle"),
+    () => grouped("mode"),
+    () => grouped("country"),
+    () => all<{ trackId: string; mode: string; sessions: number; minutes: number }>(
       `SELECT track_id AS trackId, mode, SUM(sessions) AS sessions, SUM(minutes) AS minutes FROM usage_daily WHERE day >= ? GROUP BY track_id, mode ORDER BY minutes DESC LIMIT ${TOP * 5}`,
       from,
     ),
-    orNull(() =>
+    () => orNull(() =>
       all<{ name: string; value: string; sessions: number; minutes: number }>(
         "SELECT name, value, SUM(sessions) AS sessions, SUM(minutes) AS minutes FROM usage_extra WHERE day >= ? GROUP BY name, value ORDER BY minutes DESC",
         from,
       ),
     ),
-    orNull(() =>
-      Promise.all([
-        all<{ day: string; build: string; sessions: number; minutes: number }>(
+    () => orNull(() =>
+      inTurn([
+        () => all<{ day: string; build: string; sessions: number; minutes: number }>(
           "SELECT day, value AS build, sessions, minutes FROM usage_extra WHERE name = 'build' AND day >= ? ORDER BY day, sessions DESC",
           from,
         ),
         // Over all time, for the builds seen in the range only: each one's first day, with its sessions that day and that
         // day's sessions on any build (a first day before the range is out of the per-day rows)
-        all<{ build: string; day: string; sessions: number; dayTotal: number }>(
+        () => all<{ build: string; day: string; sessions: number; dayTotal: number }>(
           "SELECT f.build AS build, f.day AS day, e.sessions AS sessions, (SELECT SUM(t.sessions) FROM usage_extra t WHERE t.name = 'build' AND t.day = f.day) AS dayTotal FROM (SELECT value AS build, MIN(day) AS day FROM usage_extra WHERE name = 'build' AND value IN (SELECT value FROM usage_extra WHERE name = 'build' AND day >= ?) GROUP BY value) f JOIN usage_extra e ON e.name = 'build' AND e.value = f.build AND e.day = f.day",
           from,
         ),
@@ -271,8 +305,10 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
     ),
   ]);
 
-  const board = Promise.all([
-    first<{ total: number; active: number; fresh: number; back: number; cameBack: number; cameBackOf: number }>(
+  // Five reads of the times, not ten: the counts by kind and class come from one pass, every time on the boards from
+  // the boards' own counts, the times in the range from the days'
+  const board = () => inTurn([
+    () => first<{ total: number; active: number; fresh: number; back: number; cameBack: number; cameBackOf: number }>(
       "SELECT COUNT(*) AS total, SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN claimed_at >= ? THEN 1 ELSE 0 END) AS fresh, SUM(CASE WHEN claimed_at < ? AND last_seen >= ? THEN 1 ELSE 0 END) AS back, SUM(CASE WHEN last_seen - claimed_at >= ? THEN 1 ELSE 0 END) AS cameBack, SUM(CASE WHEN claimed_at <= ? THEN 1 ELSE 0 END) AS cameBackOf FROM drivers",
       sinceMs,
       sinceMs,
@@ -281,59 +317,50 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
       DAY_MS,
       nowMs - DAY_MS,
     ),
-    all<{ id: string; n: number }>(`SELECT ${DAY_OF("claimed_at")} AS id, COUNT(*) AS n FROM drivers WHERE claimed_at >= ? GROUP BY 1 ORDER BY 1`, sinceMs),
-    first<{ total: number; inRange: number }>("SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS inRange FROM laps", sinceMs),
-    all<{ id: string; n: number }>(`SELECT ${DAY_OF("created_at")} AS id, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY 1 ORDER BY 1`, sinceMs),
-    all<{ dim: string; id: string; n: number }>(
-      ["assists", "realism", "surface", "compound"]
-        .map((c) => `SELECT '${c}' AS dim, ${c} AS id, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY ${c}`)
-        .join(" UNION ALL "),
-      sinceMs,
-      sinceMs,
-      sinceMs,
+    () => all<{ id: string; n: number }>(`SELECT ${DAY_OF("claimed_at")} AS id, COUNT(*) AS n FROM drivers WHERE claimed_at >= ? GROUP BY 1 ORDER BY 1`, sinceMs),
+    () => all<{ id: string; n: number }>(`SELECT ${DAY_OF("created_at")} AS id, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY 1 ORDER BY 1`, sinceMs),
+    () => all<{ assists: string; realism: string; surface: string; compound: string; n: number }>(
+      "SELECT assists, realism, surface, compound, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY assists, realism, surface, compound",
       sinceMs,
     ),
-    all<{ assists: string; realism: string; surface: string; n: number }>(
-      "SELECT assists, realism, surface, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY assists, realism, surface ORDER BY n DESC LIMIT 20",
-      sinceMs,
+    // Every board (the most driven are kept below)
+    () => all<{ track_id: string; vehicle: string; physics: number; event: string; laps: number; drivers: number }>(
+      "SELECT track_id, vehicle, physics, event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps GROUP BY track_id, vehicle, physics, event",
     ),
-    all<{ track_id: string; vehicle: string; physics: number; event: string; laps: number; drivers: number }>(
-      `SELECT track_id, vehicle, physics, event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps GROUP BY track_id, vehicle, physics, event ORDER BY laps DESC LIMIT ${TOP}`,
-    ),
-    all<{ name: string; laps: number; boards: number }>(
+    () => all<{ name: string; laps: number; boards: number }>(
       "SELECT MAX(driver_name) AS name, COUNT(*) AS laps, COUNT(DISTINCT track_id || '|' || vehicle) AS boards FROM laps WHERE created_at >= ? GROUP BY name_key ORDER BY laps DESC, name LIMIT 10",
       sinceMs,
     ),
-    all<{ event: string; laps: number; drivers: number }>(
+    () => all<{ event: string; laps: number; drivers: number }>(
       "SELECT event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps WHERE event != '' GROUP BY event ORDER BY event DESC LIMIT 8",
     ),
   ]);
 
   // The race results come from a migration of their own (0002_race_results.sql): absent, there is nothing to count
-  const races = orNull(() =>
-    Promise.all([
-      all<{ kind: string; n: number }>("SELECT kind, COUNT(*) AS n FROM races WHERE finished_ms >= ? GROUP BY kind", sinceMs),
-      first<{ cars: number; dnf: number; proven: number; drivers: number }>(
+  const races = () => orNull(() =>
+    inTurn([
+      () => all<{ kind: string; n: number }>("SELECT kind, COUNT(*) AS n FROM races WHERE finished_ms >= ? GROUP BY kind", sinceMs),
+      () => first<{ cars: number; dnf: number; proven: number; drivers: number }>(
         "SELECT COUNT(*) AS cars, SUM(CASE WHEN race_cars.dnf != 0 THEN 1 ELSE 0 END) AS dnf, SUM(CASE WHEN race_cars.name_key IS NOT NULL THEN 1 ELSE 0 END) AS proven, COUNT(DISTINCT race_cars.name_key) AS drivers FROM race_cars JOIN races ON races.id = race_cars.race_id WHERE races.finished_ms >= ?",
         sinceMs,
       ),
-      first<{ fieldMin: number; fieldMax: number }>(
+      () => first<{ fieldMin: number; fieldMax: number }>(
         "SELECT MIN(n) AS fieldMin, MAX(n) AS fieldMax FROM (SELECT COUNT(*) AS n FROM race_cars JOIN races ON races.id = race_cars.race_id WHERE races.finished_ms >= ? GROUP BY race_cars.race_id)",
         sinceMs,
       ),
-      all<{ day: string; races: number; cars: number; dnf: number }>(
+      () => all<{ day: string; races: number; cars: number; dnf: number }>(
         `SELECT ${DAY_OF("races.finished_ms")} AS day, COUNT(DISTINCT races.id) AS races, COUNT(race_cars.race_id) AS cars, SUM(CASE WHEN race_cars.dnf != 0 THEN 1 ELSE 0 END) AS dnf FROM races LEFT JOIN race_cars ON race_cars.race_id = races.id WHERE races.finished_ms >= ? GROUP BY 1 ORDER BY 1`,
         sinceMs,
       ),
-      all<{ week: string; races: number; cars: number }>(
+      () => all<{ week: string; races: number; cars: number }>(
         "SELECT races.week AS week, COUNT(DISTINCT races.id) AS races, COUNT(race_cars.race_id) AS cars FROM races LEFT JOIN race_cars ON race_cars.race_id = races.id WHERE races.finished_ms >= ? GROUP BY races.week ORDER BY races.week",
         sinceMs,
       ),
-      all<{ trackId: string; vehicle: string; races: number }>(
+      () => all<{ trackId: string; vehicle: string; races: number }>(
         "SELECT track_id AS trackId, vehicle, COUNT(*) AS races FROM races WHERE finished_ms >= ? GROUP BY track_id, vehicle ORDER BY races DESC LIMIT 10",
         sinceMs,
       ),
-      all<{ name: string; races: number; wins: number; podiums: number }>(
+      () => all<{ name: string; races: number; wins: number; podiums: number }>(
         // A car with no name of its own (or a refused one) races as "Driver": those are many people, not one driver
         "SELECT MAX(race_cars.name) AS name, COUNT(*) AS races, SUM(CASE WHEN race_cars.position = 1 AND race_cars.dnf = 0 THEN 1 ELSE 0 END) AS wins, SUM(CASE WHEN race_cars.position <= 3 AND race_cars.dnf = 0 THEN 1 ELSE 0 END) AS podiums FROM race_cars JOIN races ON races.id = race_cars.race_id WHERE races.finished_ms >= ? AND NOT (race_cars.name_key IS NULL AND race_cars.name = 'Driver') GROUP BY COALESCE(race_cars.name_key, race_cars.name) ORDER BY wins DESC, podiums DESC, races DESC, name LIMIT 10",
         sinceMs,
@@ -341,21 +368,44 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
     ]),
   );
 
-  const live = deps.nextRace ? orNull(deps.nextRace) : Promise.resolve(null);
-  const accountsDb = deps.accountsDb;
-  const accounts = accountsDb ? orNull(() => accountCounts(accountsDb, nowMs)) : Promise.resolve(null);
-
-  const [
-    [sums, perDay, countries, circuits, circuitDays, byCar, byMode, byCountry, circuitModes, extraRows, buildRows],
-    [names, namesPerDay, laps, lapsPerDay, lapsByRows, lapsByClass, boards, topDrivers, challenges],
-    raceRows,
-    liveNow,
-    accountNumbers,
-  ] = await Promise.all([usage, board, races, live, accounts]);
+  const [sums, perDay, countries, circuitDays, byCar, byMode, byCountry, circuitModes, extraRows, buildRows] = await usage();
+  const [names, namesPerDay, lapsPerDay, lapKinds, everyBoard, topDrivers, challenges] = await board();
+  const raceRows = await races();
+  const [liveNow, accountNumbers] = await Promise.all([live, accounts]);
 
   const extra = (name: string): UsageGroup[] => (extraRows ?? []).filter((r) => r.name === name).map((r) => ({ id: String(r.value), ...total(r) }));
-  const lapsBy = (dim: string): Count[] => counts(lapsByRows.filter((r) => r.dim === dim).sort((a, b) => num(b.n) - num(a.n)));
   const inGame = (id: unknown) => CIRCUIT_IDS.has(String(id));
+
+  // Each circuit's totals over the range, from its days, most minutes first
+  const byTrack = new Map<string, { id: string; sessions: number; minutes: number; laps: number; lastDay: string }>();
+  for (const r of circuitDays) {
+    const id = String(r.trackId);
+    const c = byTrack.get(id) ?? { id, sessions: 0, minutes: 0, laps: 0, lastDay: "" };
+    c.sessions += num(r.sessions);
+    c.minutes += num(r.minutes);
+    c.laps += num(r.laps);
+    if (String(r.day) > c.lastDay) c.lastDay = String(r.day);
+    byTrack.set(id, c);
+  }
+  const circuits = [...byTrack.values()].sort((a, b) => b.minutes - a.minutes).slice(0, ALL_CIRCUITS);
+
+  // The times in the range by each of their kinds, and by class (assists, realism, surface), from the one pass
+  const lapsBy = (dim: "assists" | "realism" | "surface" | "compound"): Count[] => {
+    const by = new Map<string, number>();
+    for (const r of lapKinds) by.set(String(r[dim]), (by.get(String(r[dim])) ?? 0) + num(r.n));
+    return [...by].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n);
+  };
+  const classes = new Map<string, { assists: string; realism: string; surface: string; n: number }>();
+  for (const r of lapKinds) {
+    const key = JSON.stringify([r.assists, r.realism, r.surface]);
+    const c = classes.get(key) ?? { assists: String(r.assists), realism: String(r.realism), surface: String(r.surface), n: 0 };
+    c.n += num(r.n);
+    classes.set(key, c);
+  }
+  const lapsByClass = [...classes.values()].sort((a, b) => b.n - a.n).slice(0, 20);
+  const lapsTotal = everyBoard.reduce((n, b) => n + num(b.laps), 0);
+  const lapsInRange = lapsPerDay.reduce((n, d) => n + num(d.n), 0);
+  const boards = [...everyBoard].sort((a, b) => num(b.laps) - num(a.laps)).slice(0, TOP);
 
   const retiredPerDay = new Map<string, number>();
   for (const r of circuitDays) if (!inGame(r.trackId)) retiredPerDay.set(String(r.day), (retiredPerDay.get(String(r.day)) ?? 0) + num(r.sessions));
@@ -429,11 +479,11 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
       cameBack: num(names.cameBack),
       cameBackOf: num(names.cameBackOf),
       namesPerDay: counts(namesPerDay),
-      laps: num(laps.total),
-      lapsInRange: num(laps.inRange),
+      laps: lapsTotal,
+      lapsInRange,
       lapsPerDay: counts(lapsPerDay),
       lapsBy: { assists: lapsBy("assists"), realism: lapsBy("realism"), surface: lapsBy("surface"), compound: lapsBy("compound") },
-      lapsByClass: lapsByClass.map((c) => ({ assists: String(c.assists), realism: String(c.realism), surface: String(c.surface), n: num(c.n) })),
+      lapsByClass,
       boards: boards.map((b) => ({ trackId: b.track_id, vehicle: b.vehicle, physics: num(b.physics), event: b.event, laps: num(b.laps), drivers: num(b.drivers) })),
       topDrivers: topDrivers.map((d) => ({ name: String(d.name), laps: num(d.laps), boards: num(d.boards) })),
       challenges: challenges.map((c) => ({ event: String(c.event), laps: num(c.laps), drivers: num(c.drivers) })),
