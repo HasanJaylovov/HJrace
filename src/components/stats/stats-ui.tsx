@@ -67,6 +67,8 @@ const SETTING_NAMES: Record<string, string> = {
   lt1: "Under 1 a minute",
   "1_5": "1-5 a minute",
   "5_up": "Over 5 a minute",
+  own: "The player's 30 fps cap",
+  system30: "Browser or system at 30 fps",
   apple: "Apple",
   nvidia: "NVIDIA",
   amd: "AMD",
