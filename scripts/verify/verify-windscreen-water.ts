@@ -12,6 +12,7 @@ import {
   findModelWiper,
   findSideGlass,
   findWindscreenGlass,
+  glassDrying,
   mirrorWiper,
   WetnessGrid,
   WINDSCREEN_DROP_BUDGET,
@@ -189,6 +190,52 @@ console.log("\n== Fine-bead wetness");
     filled && wiped && corner && dry.maxWet < 0.2,
     `1 s: ${g.maxWet.toFixed(2)}, wiped ${wiped}, corner ${corner}, at speed ${dry.maxWet.toFixed(2)}`
   );
+}
+
+console.log("\n== Drying after the rain (#371)");
+{
+  // A parked car after a shower: drops too big to run stay put, and only drying takes them off the glass
+  const f = new DropletField(2000, 1.4, 0.8);
+  const g = new WetnessGrid(1.4, 0.8);
+  for (let i = 0; i < 300; i++) {
+    f.step(1 / 60, 8, 1, STILL, null);
+    g.step(1 / 60, 0.45, 0, null);
+  }
+  g.upload();
+  const wetCount = f.count;
+  let rMax = 0;
+  for (let i = 0; i < f.count; i++) rMax = Math.max(rMax, f.r[i]);
+  // The rain stops: the old rule (no drying) keeps the big drops for good
+  const kept = new DropletField(2000, 1.4, 0.8);
+  for (let i = 0; i < 300; i++) kept.step(1 / 60, 8, 1, STILL, null);
+  const keptBefore = kept.count;
+  for (let i = 0; i < 60 * 180; i++) kept.step(1 / 60, 0, 1, STILL, null, glassDrying(0).dropMs);
+  check(
+    "while it rains (or just stopped) nothing dries the glass",
+    glassDrying(0).dropMs === 0 && glassDrying(0).filmPerS === 0 && glassDrying(5).dropMs === 0 && kept.count > keptBefore * 0.5,
+    `${kept.count}/${keptBefore} drops after 3 min at the rain's drying rate`
+  );
+  let t = 0;
+  let clearAtS = -1;
+  let filmAtS = -1;
+  while (t < 240) {
+    const d = glassDrying(t);
+    f.step(1 / 60, 0, 1, STILL, null, d.dropMs);
+    // (standing still: no air, only the film's own drying, as the pass adds it to the air's)
+    g.step(1 / 60, 0, d.filmPerS, null);
+    t += 1 / 60;
+    if (clearAtS < 0 && f.count === 0) clearAtS = t;
+    if (filmAtS < 0) {
+      g.upload();
+      if (g.maxWet < 0.01) filmAtS = t;
+    }
+  }
+  check(
+    "after the rain a parked car's windscreen dries: every drop and the film gone in about two minutes",
+    wetCount > 100 && clearAtS > 20 && clearAtS < 150 && filmAtS > 20 && filmAtS < 150,
+    `${wetCount} drops (largest ${(rMax * 1000).toFixed(1)} mm) gone after ${clearAtS.toFixed(0)} s, film after ${filmAtS.toFixed(0)} s`
+  );
+  check("full drying is the residue's rate", glassDrying(60).dropMs === 0.00006 && glassDrying(60).filmPerS === 0.04);
 }
 
 console.log("\n== Finding the windscreen");
