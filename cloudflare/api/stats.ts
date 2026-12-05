@@ -36,6 +36,7 @@ import { currentBoardBase, lapPhysicsVersion, MAX_LAP_REVISION } from "../../src
 import { isVehicleModelId } from "../../src/types/f1";
 import { ALL_CARS, askedBoardBase, currentPhysicsWhere } from "./board";
 import { TRACK_ID_RE } from "./lap-check";
+import { sharedRows } from "./shared-answers";
 import { utcDay } from "./usage";
 import type { D1Database } from "./types";
 
@@ -84,8 +85,19 @@ export async function circuitTotals(db: D1Database, track: string, vehicle: stri
   return { laps: Math.max(stored, counted), drivers };
 }
 
+/**
+ * How long the drivers to date are kept for everyone (shared-answers.ts): the count reads every name on the boards and
+ * in the races, a hundred thousand rows, and the title screen asks for it tens of thousands of times a day
+ */
+export const DRIVERS_TO_DATE_MS = 10 * 60_000;
+
 /** Drivers to date: every name with a lap on a board or a lap in an open race it was proven for */
-export async function driversToDate(db: D1Database): Promise<number> {
+export async function driversToDate(db: D1Database, nowMs = Date.now()): Promise<number> {
+  const [n] = await sharedRows(db, "drivers-to-date", nowMs, DRIVERS_TO_DATE_MS, async () => [await countDriversToDate(db)]);
+  return n ?? 0;
+}
+
+async function countDriversToDate(db: D1Database): Promise<number> {
   const withRaces = await countOr0(
     db,
     "SELECT COUNT(*) AS n FROM (SELECT name_key FROM laps UNION SELECT name_key FROM race_cars WHERE name_key IS NOT NULL AND laps >= 1)",
