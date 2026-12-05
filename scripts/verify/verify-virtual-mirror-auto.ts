@@ -1,6 +1,6 @@
 /**
  * When the HUD's rear-view mirror shows (src/lib/render/virtual-mirror-auto.ts): Off never; Always in every view near
- * the car (a cockpit whose own mirrors cover the sides keeps those); Auto only with other cars about, and in the chase
+ * the car (a cockpit whose own mirrors cover the sides too: #367); Auto only with other cars about, and in the chase
  * views only during a race (playtest 4 Dec 2026: the mirror was hard to find, and chase views never had it on Auto).
  * Never in the views far from the car.
  *
@@ -61,7 +61,9 @@ check("Auto, room practice with players on track: not in the chase view (races o
 // Always: every view near the car, alone too
 for (const m of chase) check(`Always, alone: shown in ${m}`, shown(m, "always"));
 check("Always, alone: shown from the T-cam", shown("tv_pod", "always"));
-check("Always: a cockpit whose mirrors cover the sides keeps its own", !shown("cockpit", "always", { carMirrorsCoverSides: true }));
+check("Always: a cockpit whose mirrors cover the sides gets it too (#367)", shown("cockpit", "always", { carMirrorsCoverSides: true }));
+check("Always, in a room race: the LC26's cockpit gets it (#367)", shown("cockpit", "always", { carMirrorsCoverSides: true, racing: true, peersOnTrack: 5 }));
+check("Auto: a cockpit whose mirrors cover the sides keeps its own, in a race too", !shown("cockpit", "auto", { carMirrorsCoverSides: true, racing: true }));
 check("Always: a cockpit without side mirrors gets it", shown("cockpit", "always"));
 
 if (failed) {
