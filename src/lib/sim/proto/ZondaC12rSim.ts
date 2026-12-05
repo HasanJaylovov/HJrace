@@ -16,6 +16,10 @@ export const ZONDA_C12R_SOUND: CarSoundSource = {
   id: 'zonda-c12r',
   assetDir: '/cars/zonda-c12r/audio/',
   limiterRpm: ZONDA_C12R_CONFIG.gearbox.gears.redline_rpm,
+  // The bank's own wind, scaled: its event curves put it 3 dB under the engine at 300 km/h in the cockpit (7 dB at
+  // 200). At 0.2 it is 17 dB under at 300 and 21 dB at 200, quieter than the open cockpits' (the F1 2007's 10 dB at
+  // 0.3, the LC25 bank's 13 dB), as a closed car's should be
+  windGain: 0.2,
 };
 
 const C = ZONDA_C12R_CONFIG;
