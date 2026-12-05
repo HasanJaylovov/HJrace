@@ -20,7 +20,14 @@ export function fakeD1(schemaSql: string): D1Database {
       const done = db.prepare(sql).run(...(binds as Bind[]));
       return { results: [], success: true, meta: { changes: Number(done.changes) } };
     },
-    exec: () => ({ results: rows(sql, binds), success: true, meta: {} }),
+    // In a batch, as D1: a write says how many rows it changed
+    exec: () => {
+      if (/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql) && !/\bRETURNING\b/i.test(sql)) {
+        const done = db.prepare(sql).run(...(binds as Bind[]));
+        return { results: [], success: true, meta: { changes: Number(done.changes) } };
+      }
+      return { results: rows(sql, binds), success: true, meta: {} };
+    },
   });
   return {
     prepare: (sql: string) => statement(sql, []),
