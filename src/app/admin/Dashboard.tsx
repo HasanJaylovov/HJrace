@@ -21,6 +21,7 @@ import { SupportSection } from "./SupportSection";
 import { type BuildDay, buildDays } from "./build-days";
 import {
   AverageList,
+  BandSplitList,
   BarChart,
   bytes,
   Card,
@@ -310,21 +311,48 @@ function splitOf(d: BuildDay, firstDay: string): SplitDay {
   return { day: d.day, fresh: d.total - d.replaced, stale: d.replaced, readout: `${dayLabel(d.day)}: ${count(d.total)} sessions, ${parts.join(", ")}${more}${fresh}${behind}` };
 }
 
+/** The frame-rate bands low to high, and their short names where they sit side by side */
+const FPS_BANDS = [
+  { id: "lt30", name: "Under 30" },
+  { id: "30_45", name: "30-45" },
+  { id: "45_60", name: "45-60" },
+  { id: "60_90", name: "60-90" },
+  { id: "90_144", name: "90-144" },
+  { id: "144_up", name: "144+" },
+] as const;
+const PER_MINUTE = ["none", "lt1", "1_5", "5_up"] as const;
+
 /** The hardware cards' order, and a share list's own order of its values (bands low to high, not by size) */
-const HARDWARE: { name: "renderer" | "quality" | "fps" | "hitches" | "gpu"; title: string; order?: readonly string[] }[] = [
+const HARDWARE: { name: "renderer" | "quality" | "fps" | "hitches" | "stutter" | "hold" | "gpu"; title: string; order?: readonly string[] }[] = [
   { name: "renderer", title: "Renderer" },
   { name: "quality", title: "Graphics preset", order: ["low", "medium", "high", "ultra"] },
-  { name: "fps", title: "Frame rate", order: ["lt30", "30_45", "45_60", "60_90", "90_144", "144_up"] },
-  { name: "hitches", title: "Hitches (frames over 50 ms)", order: ["none", "lt1", "1_5", "5_up"] },
+  { name: "fps", title: "Frame rate", order: FPS_BANDS.map((b) => b.id) },
+  { name: "hold", title: "Frame-rate hold", order: ["none", "own", "system30"] },
+  { name: "hitches", title: "Hitches (frames over 50 ms)", order: PER_MINUTE },
+  { name: "stutter", title: "Stutter (frames over 2.4× typical)", order: PER_MINUTE },
   { name: "gpu", title: "GPU maker" },
 ];
 
+/** The kinds of screen of the frame rate by screen, in their order */
+const DEVICES = [
+  { id: "desktop", name: "Desktop" },
+  { id: "tablet", name: "Tablet" },
+  { id: "phone", name: "Phone" },
+] as const;
+
 /**
- * How the game runs (usage-render.ts): each field on its own, as a share of the sessions that reported it. Older
- * clients send none of these and an older Worker returns none, so each card says when it has nothing yet
+ * How the game runs (usage-render.ts): each field on its own, as a share of the sessions that reported it, and the
+ * one crossed field, the frame rate by kind of screen. Older clients send none of these and an older Worker returns
+ * none, so each card says when it has nothing yet
  */
 function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
   const reported = extras ? sessionsOf(extras.renderer ?? []) : 0;
+  const byDevice = extras?.fps_device ?? [];
+  const deviceRows = DEVICES.map((d) => ({
+    id: d.id,
+    name: d.name,
+    values: FPS_BANDS.map((b) => byDevice.find((r) => r.id === `${d.id}_${b.id}`)?.sessions ?? 0),
+  }));
   return (
     <Section
       id="hardware"
@@ -334,7 +362,7 @@ function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
           ? "Hardware shows once the database has migration 0004."
           : reported === 0
             ? "No sessions have reported their hardware yet: it comes from newer builds, and needs the Worker that knows these fields."
-            : `What the game ran on and how well, from the ${count(reported)} sessions on builds that report it. Frame rate and hitches leave out stretches with under 20 s of driving.`
+            : `What the game ran on and how well, from the ${count(reported)} sessions on builds that report it. Frame rate, hold, hitches and stutter leave out stretches with under 20 s of driving. Stutter counts frames far longer than the stretch's own typical frame, so a steady low frame rate has none; the hold says whether the player's 30 fps cap or the browser or system (a battery saver) held the frame rate.`
       }
     >
       {extras ? (
@@ -348,6 +376,9 @@ function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
               </Card>
             );
           })}
+          <Card title="Frame rate by screen (fps)" aside="Share of each screen's sessions" className="md:col-span-2">
+            <BandSplitList rows={deviceRows} bands={[...FPS_BANDS]} empty="Nothing reported yet." />
+          </Card>
         </div>
       ) : null}
     </Section>

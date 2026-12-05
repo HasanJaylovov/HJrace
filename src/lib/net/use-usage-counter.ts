@@ -126,11 +126,12 @@ export function useUsageCounter(state: UsageState): void {
   }, []);
 
   useEffect(() => {
-    // The renderer as the session left it, and the stretch's own frames (counted afresh for each stretch, reported or not)
+    // The renderer as the session left it, and the stretch's own frames (counted afresh for each stretch, reported or
+    // not), their band also with the kind of screen
     const clock = new UsageClock(
       (line) => {
         if (usageOn && stateRef.current?.enabled !== false)
-          sendUsage({ ...line, ...extrasRef.current, ...usageRenderNow(), ...usageFramesOf(takeStretchFrames()) });
+          sendUsage({ ...line, ...extrasRef.current, ...usageRenderNow(), ...usageFramesOf(takeStretchFrames(), extrasRef.current.device) });
       },
       undefined,
       () => void takeStretchFrames(),

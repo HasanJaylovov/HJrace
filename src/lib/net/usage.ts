@@ -1,7 +1,8 @@
 /**
  * The anonymous usage counter: when a stretch of driving ends, one line (circuit, car, mode, minutes, laps completed,
  * and what it was driven with: input, kind of screen, weather, assists, build; and how it ran, in coarse bands:
- * renderer, preset, frame rate, hitches, the GPU's maker, usage-render.ts; and which of the pause menu's actions, tabs
+ * renderer, preset, frame rate (also with the kind of screen), hitches, stutters, what held the frame rate, the GPU's
+ * maker, usage-render.ts; and which of the pause menu's actions, tabs
  * and quick settings were used, PAUSE_USES) goes to the online side (POST <api>/usage, cloudflare/api/usage.ts), which
  * only adds it to the day's totals. No player id, no cookie, nothing kept in the browser that ties one stretch to another.
  */

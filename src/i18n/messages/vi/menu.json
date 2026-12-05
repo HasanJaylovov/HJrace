@@ -1301,6 +1301,9 @@
     "browserTitle": "Chạy tốt nhất trên Chrome hoặc Edge",
     "browserBodyFirefox": "Trò chơi chơi được trên Firefox, nhưng chạy và tải tốt nhất trên Chrome hoặc Edge.",
     "browserBodySafari": "Trò chơi chơi được trên Safari, nhưng chạy và tải tốt nhất trên Chrome hoặc Edge.",
+    "held30Title": "Bị giữ ở 30 fps",
+    "held30Body": "Trình duyệt hoặc máy tính của bạn đang giữ trò chơi ở 30 fps, có lẽ để tiết kiệm pin. Hãy cắm sạc hoặc tắt chế độ tiết kiệm năng lượng (trên Mac là Chế độ nguồn điện thấp), tốc độ khung hình có thể tăng gấp đôi.",
+    "held30BodyTouch": "Thiết bị của bạn đang giữ trò chơi ở 30 fps, có lẽ để tiết kiệm pin. Hãy tắt Chế độ nguồn điện thấp hoặc trình tiết kiệm pin, tốc độ khung hình có thể tăng gấp đôi.",
     "gotIt": "Đã hiểu"
   },
   "showroom": {

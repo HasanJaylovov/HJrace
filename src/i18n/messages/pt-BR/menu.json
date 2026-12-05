@@ -1301,6 +1301,9 @@
     "browserTitle": "Roda melhor no Chrome ou no Edge",
     "browserBodyFirefox": "O jogo funciona no Firefox, mas roda e carrega melhor no Chrome ou no Edge.",
     "browserBodySafari": "O jogo funciona no Safari, mas roda e carrega melhor no Chrome ou no Edge.",
+    "held30Title": "Preso em 30 fps",
+    "held30Body": "Seu navegador ou computador está segurando o jogo em 30 fps, provavelmente para economizar bateria. Ligue o carregador ou desative a economia de energia (no Mac, o Modo de Pouca Energia) e sua taxa de quadros pode dobrar.",
+    "held30BodyTouch": "Seu aparelho está segurando o jogo em 30 fps, provavelmente para economizar bateria. Desative o Modo de Pouca Energia ou a economia de bateria e sua taxa de quadros pode dobrar.",
     "gotIt": "Entendi"
   },
   "showroom": {

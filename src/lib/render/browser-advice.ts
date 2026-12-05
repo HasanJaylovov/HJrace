@@ -14,6 +14,10 @@
  *   - "browser": Firefox or Safari on a desktop (preferredBrowserNote): one quiet card at the page's start that the game
  *     runs and loads best in Chrome or Edge (Chromium's parallel shader compile and its WebGPU). Never on touch screens,
  *     nor in the desktop app's or a store app's window, which choose their own engine. Play is never held.
+ *   - "held30": the browser or the system holds the page near 30 fps from the loading screen on (usage-render.ts
+ *     frameHoldOf "system30": iOS's Low Power Mode, a browser's battery saver), seen while driving past the warm-up
+ *     without the player's own 30 fps cap. One quiet card in the menus that a battery saver is the likely cause; on a
+ *     phone or tablet it names Low Power Mode. A 30 Hz screen reads the same and gets the card once too.
  *
  * "software" is also looked for at the page's start (gpu-health.ts pageStartRenderer, before the circuit loads) and
  * then said over the title and loading screens at once, so a player isn't left on a slow loading screen to find out.
@@ -24,7 +28,13 @@
 
 import type { KeyValueStore } from "./gpu-health";
 
-export type BrowserAdviceKind = "software" | "integrated" | "shaders" | "browser";
+export type BrowserAdviceKind = "software" | "integrated" | "shaders" | "browser" | "held30";
+
+/**
+ * What a session asks the menus to say (drive-session.ts DriveSnapshot.browserAdvice): `laptop` for "integrated" when
+ * the battery shows a laptop, `touch` for "held30" on a phone or tablet
+ */
+export type BrowserAdvice = { kind: "software" | "integrated"; laptop?: boolean } | { kind: "held30"; touch: boolean };
 
 /** The kinds already said on this device (JSON: { kind: wall-clock ms }) */
 export const BROWSER_ADVICE_KEY = "librecorsa.browserAdvice";

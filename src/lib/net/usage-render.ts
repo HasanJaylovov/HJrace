@@ -1,12 +1,15 @@
 /**
  * The usage counter's coarse picture of how the game ran (usage-modes.ts USAGE_EXTRAS: renderer, quality, fps, hitches,
- * gpu): which renderer drew, the preset chosen, the frame rate and the hitches over a stretch in wide bands, and the
- * GPU's maker. Only these enumerated values leave the page: never the renderer string, a GPU model, a measured number or
- * anything that tells one machine from another of its kind.
+ * stutter, hold, fps_device, gpu): which renderer drew, the preset chosen, the frame rate, the hitches and the stutters
+ * over a stretch in wide bands, what held the frame rate, and the GPU's maker. Only these enumerated values leave the
+ * page: never the renderer string, a GPU model, a measured number or anything that tells one machine from another of
+ * its kind. Each is counted on its own, except the frame-rate band, which is also counted together with the kind of
+ * screen (fps_device), and nothing else.
  *
  * The session (drive-session.ts) says what draws (noteUsageRender); the frames come from frame-stats.ts, summed over
- * each stretch of driving.
+ * each stretch of driving, each with what held it (frameHoldOf).
  */
+import type { FrameHold, StretchFrames } from "../render/frame-stats";
 import type { UsageExtras } from "./usage-modes";
 
 type Extra<K extends keyof UsageExtras> = NonNullable<UsageExtras[K]>;
@@ -37,12 +40,52 @@ export function fpsBucket(frames: number, ms: number): Extra<"fps"> | undefined 
   return "lt30";
 }
 
-/** The band of `longFrames` (over 50 ms) in `ms` of driving, per minute; undefined when too little was drawn to say */
+/**
+ * The band of `longFrames` (over 50 ms) in `ms` of driving, per minute; undefined when too little was drawn to say.
+ * The stutters' band as well (frame-stats.ts STUTTER_RATIO), in the same steps so the two read side by side
+ */
 export function hitchBucket(longFrames: number, ms: number): Extra<"hitches"> | undefined {
   if (!(ms >= USAGE_MIN_FRAME_S * 1000)) return undefined;
   if (!(longFrames > 0)) return "none";
   const perMinute = longFrames / (ms / 60_000);
   return perMinute < 1 ? "lt1" : perMinute <= 5 ? "1_5" : "5_up";
+}
+
+/**
+ * The fastest the page was let run (adaptive-quality.ts DisplayRate, ms between animation frames) that reads as held
+ * near 30 fps: 26 to 40 ms (25 to 38 fps). iOS's Low Power Mode reads 33.3 from the loading screen on, and so do the
+ * browsers' battery savers that hold pages at 30. A 48 or 50 Hz screen (20.8, 20 ms) is not held; slower than 25 fps
+ * on a loading screen that draws nothing is no hold anyone named, and reads as none
+ */
+export const SYSTEM_HOLD_MIN_MS = 26;
+export const SYSTEM_HOLD_MAX_MS = 40;
+
+/**
+ * What holds the frames drawn now: the player's own cap (`capFps`, Settings > Display > Frame rate) before anything
+ * else; else the browser or the system, when the fastest interval it has allowed the page since the loading screen
+ * (`displayIntervalMs`, once `measured`) is about 30 fps; else none
+ */
+export function frameHoldOf(capFps: number, displayIntervalMs: number, measured: boolean): FrameHold {
+  if (capFps > 0) return "own";
+  if (measured && displayIntervalMs >= SYSTEM_HOLD_MIN_MS && displayIntervalMs <= SYSTEM_HOLD_MAX_MS) return "system30";
+  return "none";
+}
+
+/**
+ * A stretch's hold: whichever held most of its warm driving (ms under the player's cap, under the system's hold, and
+ * the rest free); undefined when too little was drawn to say
+ */
+export function holdBucket(f: Pick<StretchFrames, "ms" | "ownMs" | "system30Ms">): Extra<"hold"> | undefined {
+  if (!(f.ms >= USAGE_MIN_FRAME_S * 1000)) return undefined;
+  const free = f.ms - f.ownMs - f.system30Ms;
+  if (f.ownMs > f.system30Ms && f.ownMs > free) return "own";
+  if (f.system30Ms > f.ownMs && f.system30Ms > free) return "system30";
+  return "none";
+}
+
+/** The frame-rate band with the kind of screen: the one crossed field (usage-modes.ts fps_device); undefined without either */
+export function usageFpsDeviceOf(fps: UsageExtras["fps"], device: UsageExtras["device"]): UsageExtras["fps_device"] {
+  return fps && device ? (`${device}_${fps}` as Extra<"fps_device">) : undefined;
 }
 
 /** The GPU's maker from a renderer string or a WebGPU adapter's vendor; undefined when the browser hides it */
@@ -86,9 +129,22 @@ export function usageRenderNow(): Pick<UsageExtras, "renderer" | "quality" | "gp
   };
 }
 
-/** The frame extras of a stretch from its drawn driving frames: frames, their ms, and those over 50 ms */
-export function usageFramesOf(f: { frames: number; ms: number; long: number }): Pick<UsageExtras, "fps" | "hitches"> {
+/**
+ * The frame extras of a stretch from its drawn driving frames (frame-stats.ts takeStretchFrames): frames, their ms,
+ * those over 50 ms, the stutters and what held them; with the kind of screen (`device`), the frame-rate band crossed
+ * with it
+ */
+export function usageFramesOf(f: StretchFrames, device?: UsageExtras["device"]): Pick<UsageExtras, "fps" | "hitches" | "stutter" | "hold" | "fps_device"> {
   const fps = fpsBucket(f.frames, f.ms);
   const hitches = hitchBucket(f.long, f.ms);
-  return { ...(fps ? { fps } : {}), ...(hitches ? { hitches } : {}) };
+  const stutter = hitchBucket(f.stutter, f.ms);
+  const hold = holdBucket(f);
+  const fpsDevice = usageFpsDeviceOf(fps, device);
+  return {
+    ...(fps ? { fps } : {}),
+    ...(hitches ? { hitches } : {}),
+    ...(stutter ? { stutter } : {}),
+    ...(hold ? { hold } : {}),
+    ...(fpsDevice ? { fps_device: fpsDevice } : {}),
+  };
 }
