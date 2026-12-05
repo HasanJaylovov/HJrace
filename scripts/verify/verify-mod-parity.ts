@@ -28,6 +28,8 @@ import { PORSCHE_934_RSR_SIM_PROFILE } from '../../src/lib/sim/classic/Porsche93
 import { F12007_CONFIG, F12007_ELECTRONICS } from '../../src/lib/sim/f1-2007/F12007Config';
 import { BMW_M6_GT3_CONFIG, BMW_M6_GT3_ELECTRONICS } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { BMW_M6_GT3_SIM_PROFILE } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
+import { ZONDA_C12R_CONFIG, ZONDA_C12R_ELECTRONICS } from '../../src/lib/sim/proto/ZondaC12rConfig';
+import { ZONDA_C12R_SIM_PROFILE } from '../../src/lib/sim/proto/ZondaC12rSim';
 import { F12007_SIM_PROFILE } from '../../src/lib/sim/f1-2007/F12007Sim';
 import { KA100_KART_CONFIG } from '../../src/lib/sim/kart/Ka100Config';
 import { KA100_KART_SIM_PROFILE } from '../../src/lib/sim/kart/Ka100Sim';
@@ -307,8 +309,12 @@ function sourceStops(mod: ModData, axle: 'FRONT' | 'REAR'): ModCornerStops {
 }
 
 /** Springs, bars, dampers, hardpoints, stops (from static ride) and the CG height they put the body at */
-/** `slightProgression`: a spring progression the config leaves out, held to under 1 % of the rate by the farthest stop */
-function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, opts: { hardpoints: { front: number[]; rear: number[] }; strutFront?: boolean; slightProgression?: boolean }): void {
+/**
+ * `slightProgression`: a spring progression the config leaves out, held to under 1 % of the rate by the farthest stop.
+ * `noRide`: the data names no ride-height pickups (car.ini has no [RIDE]); the car's own section checks the plane it
+ * reads the ride at instead
+ */
+function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, opts: { hardpoints: { front: number[]; rear: number[] }; strutFront?: boolean; slightProgression?: boolean; noRide?: boolean }): void {
   const s = (sec: string, key: string) => mod.num('suspensions.ini', sec, key);
   const stops = { FRONT: sourceStops(mod, 'FRONT'), REAR: sourceStops(mod, 'REAR') };
   for (const axle of ['FRONT', 'REAR'] as const) {
@@ -385,6 +391,11 @@ function checkSuspension(label: string, mod: ModData, config: CarPhysicsConfig, 
   const front = bodyHeight('FRONT');
   const rear = bodyHeight('REAR');
   eq(`${label} CG height`, config.chassis.cgHeight, front + (rear - front) * (1 - s('BASIC', 'CG_LOCATION')), 1e-4);
+  if (opts.noRide) {
+    eq(`${label} front ride height at the floor plane`, config.aero.front_target_height, front + config.aero.floorOffsetY, 1e-4);
+    eq(`${label} rear ride height at the floor plane`, config.aero.rear_target_height, rear + config.aero.floorOffsetY, 1e-4);
+    return;
+  }
   eq(`${label} PICKUP_FRONT_HEIGHT`, config.aero.front_target_height, front + mod.num('car.ini', 'RIDE', 'PICKUP_FRONT_HEIGHT'), 1e-4);
   eq(`${label} PICKUP_REAR_HEIGHT`, config.aero.rear_target_height, rear + mod.num('car.ini', 'RIDE', 'PICKUP_REAR_HEIGHT'), 1e-4);
 }
@@ -1086,6 +1097,79 @@ section('F1 2007', 'cim_2007_ferrari', (mod) => {
 });
 
 /** A gear change by the car's own data: the time between gears, the ignition cut, the down-shift's clutch and blip */
+// Exzzeria's Pagani Zonda C12R: one dry tyre on the newer tyre data's reference grip, a body that neither lifts nor
+// drags, two wings and two diffuser elements, brakes on the rear wheels alone, no driver aids
+section('Pagani Zonda C12R', 'exzzeria_pagani_zonda_c12r', (mod) => {
+  const config = ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig;
+  checkChassis('C12R', mod, config);
+  checkProfile('C12R', mod, config, ZONDA_C12R_SIM_PROFILE);
+  checkSuspension('C12R', mod, config, { hardpoints: { front: ALL, rear: ALL }, noRide: true });
+  checkDriveline('C12R', mod, config);
+  eq('C12R ALTITUDE_SENSITIVITY', config.engine.airDensitySensitivity ?? NaN, mod.num('engine.ini', 'ENGINE_DATA', 'ALTITUDE_SENSITIVITY'));
+  eq('C12R CHANGE_DN_TIME', config.gearbox.downshiftTimeS ?? NaN, mod.num('drivetrain.ini', 'GEARBOX', 'CHANGE_DN_TIME') / 1000);
+  // No auto-shifter in the data: up where its AI shifts
+  eq('C12R ai.ini GEARS UP', config.gearbox.gears.upshift_rpm, mod.num('ai.ini', 'GEARS', 'UP'));
+  eq('C12R HANDBRAKE_TORQUE', config.brakes.handbrakeTorqueNm ?? NaN, mod.num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE'));
+  // The ABS the data has switched off: its slip and rate, for the presets that fit one
+  const E = ZONDA_C12R_ELECTRONICS;
+  eq('C12R ABS PRESENT (none)', 0, mod.num('electronics.ini', 'ABS', 'PRESENT'));
+  eq('C12R ABS SLIP_RATIO_LIMIT', E.absDefault, mod.num('electronics.ini', 'ABS', 'SLIP_RATIO_LIMIT'));
+  eq('C12R ABS RATE_HZ', E.absRateHz, mod.num('electronics.ini', 'ABS', 'RATE_HZ'));
+  eq('C12R no TRACTION_CONTROL', mod.sections('electronics.ini').includes('TRACTION_CONTROL') ? 1 : 0, 0);
+
+  // The plane the ride is read at, and the plank: the ground collider's underside and its length
+  const centre = mod.vec('colliders.ini', 'COLLIDER_0', 'CENTRE');
+  const size = mod.vec('colliders.ini', 'COLLIDER_0', 'SIZE');
+  eq('C12R floor plane: COLLIDER_0 underside', config.aero.floorOffsetY, centre[1] - size[1] / 2);
+  eq('C12R plank y', config.aero.plank?.y ?? NaN, centre[1] - size[1] / 2);
+  eq('C12R plank front', config.aero.plank?.frontZ ?? NaN, centre[2] + size[2] / 2);
+  eq('C12R plank rear', config.aero.plank?.rearZ ?? NaN, centre[2] - size[2] / 2);
+
+  // The one dry tyre (FRONT / REAR): the newer data's reference μ at FZ0, no load tables
+  const dry = compoundData(config, config.compoundSlots.soft);
+  const keys = [...V10_SHAPE.filter((k) => k !== 'COMBINED_FACTOR'), 'WIDTH', 'RADIUS', 'RIM_RADIUS', 'RADIUS_ANGULAR_K', 'DAMP', 'XMU', 'RELAXATION_LENGTH', 'ROLLING_RESISTANCE_0', 'ROLLING_RESISTANCE_1', 'ROLLING_RESISTANCE_SLIP', 'PRESSURE_RR_GAIN', 'CAMBER_GAIN', 'DCAMBER_0', 'DCAMBER_1', 'PRESSURE_IDEAL', 'PRESSURE_STATIC', 'PRESSURE_D_GAIN', 'FZ0', 'LS_EXPY', 'LS_EXPX', 'BRAKE_DX_MOD'];
+  for (const axle of ['front', 'rear'] as const) {
+    const AX = axle.toUpperCase();
+    const tyre = axleTyre(dry, axle);
+    checkTyre(`C12R dry ${axle}`, mod, tyre, { sectionName: AX, thermalName: `THERMAL_${AX}`, keys, rate: true, wear: true, thermalCurve: true, tread: true });
+    eq(`C12R dry ${axle} DY_REF`, tyre.model.Dy0, mod.num('tyres.ini', AX, 'DY_REF'));
+    eq(`C12R dry ${axle} DX_REF`, tyre.model.Dx0, mod.num('tyres.ini', AX, 'DX_REF'));
+    // No COMBINED_FACTOR in the data: Assetto Corsa's friction circle
+    eq(`C12R dry ${axle} no COMBINED_FACTOR`, tyre.model.combinedExponent ?? NaN, Number.isFinite(mod.num('tyres.ini', AX, 'COMBINED_FACTOR')) ? NaN : 2);
+  }
+
+  // Aero, element by element: the body lifts and drags nothing; the diffusers read the body's pitch, so only their table
+  // values are compared (their angles move by the static rake)
+  const a0 = (key: string) => mod.num('aero.ini', 'WING_0', key);
+  eq('C12R WING_0 (body) CL_GAIN', config.aero.front_lift + config.aero.rear_lift, a0('CL_GAIN'));
+  eq('C12R WING_0 (body) CD_GAIN', config.aero.drag, a0('CD_GAIN'));
+  const order = ['WING_1', 'WING_2', 'WING_3', 'WING_4'];
+  eq('C12R aero element count (the body apart)', config.aero.wings.length, order.length);
+  order.forEach((sec, i) => {
+    const wing = config.aero.wings[i];
+    if (!wing) return;
+    const a = (key: string) => mod.num('aero.ini', sec, key);
+    const pos = mod.vec('aero.ini', sec, 'POSITION');
+    eq(`C12R ${sec} CHORD × SPAN`, wing.area, a('CHORD') * a('SPAN'), 1e-4);
+    eq(`C12R ${sec} POSITION z`, wing.positionZ, pos[2]);
+    eq(`C12R ${sec} POSITION y`, wing.dragY ?? NaN, pos[1], 1e-3);
+    eq(`C12R ${sec} ANGLE`, wing.angleDeg, a('ANGLE'));
+    const cl = scale(mod.lutOf('aero.ini', sec, 'LUT_AOA_CL'), a('CL_GAIN'));
+    const cd = scale(mod.lutOf('aero.ini', sec, 'LUT_AOA_CD'), a('CD_GAIN'));
+    if (wing.name === 'VENTURI_FLOOR') {
+      eq(`C12R ${sec} CL points`, wing.lutAOA_CL.length, cl.length);
+      wing.lutAOA_CL.forEach(([, y], k) => eq(`C12R ${sec} LUT_AOA_CL[${k}] × CL_GAIN`, y, cl[k]?.[1] ?? NaN, 1e-4));
+      wing.lutAOA_CD.forEach(([, y], k) => eq(`C12R ${sec} LUT_AOA_CD[${k}] × CD_GAIN`, y, cd[k]?.[1] ?? NaN, 1e-4));
+    } else {
+      sameCurve(`C12R ${sec} LUT_AOA_CL × CL_GAIN`, wing.lutAOA_CL, cl, 1e-3);
+      sameCurve(`C12R ${sec} LUT_AOA_CD × CD_GAIN`, wing.lutAOA_CD, cd, 1e-3);
+    }
+    // No ground-height or yaw tables in the data
+    eq(`C12R ${sec} no LUT_GH_CL`, lutAt(wing.lutGH_CL_mult, 0.05), mod.text('aero.ini', sec, 'LUT_GH_CL') === undefined ? 1 : NaN);
+    eq(`C12R ${sec} no YAW_CL_GAIN`, lutAt(wing.lutYaw_CL_mult ?? [], 10), Number.isFinite(a('YAW_CL_GAIN')) ? NaN : 1);
+  });
+});
+
 function shiftData(label: string, config: CarPhysicsConfig, mod: ModData): void {
   const d = (sec: string, key: string) => mod.num('drivetrain.ini', sec, key);
   const gb = config.gearbox;
