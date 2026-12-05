@@ -33,6 +33,7 @@ import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/Trackside
 import { PitWallHud, PIT_WALL_STYLE } from "@/components/hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "@/components/hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/RacingLineHud";
+import { MinimalHud, MINIMAL_STYLE } from "@/components/hud/styles/MinimalHud";
 import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { GtCountdown } from "@/components/hud/gt-like/GtEvents";
 import { WAIT_TICKS } from "@/components/hud/gt-like/countdown";
@@ -57,6 +58,7 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   "pit-wall": { component: PitWallHud, options: PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, options: ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, options: RACING_LINE_STYLE },
+  bare: { component: MinimalHud, options: MINIMAL_STYLE },
   touring: { component: GtLikeHud, options: GT_LIKE_STYLE },
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
   "gt-sim": { component: GtSimHud, options: GT_SIM_STYLE },
