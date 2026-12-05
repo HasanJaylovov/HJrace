@@ -107,7 +107,9 @@
   // Workers caching: the circuit GLBs from R2 are kept at the edge, tiered, with byte ranges served from the cache
   "cache": { "enabled": true },
   // Workers Logs: the Worker's errors and requests show up in the dashboard
-  "observability": { "enabled": true },
+  // Workers Logs: what the code logs (refused laps, errors) is kept; the log Cloudflare writes for every request is not.
+  // The race servers' messages alone were tens of millions of those a day, and logs are billed by volume
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "routes": [{ "pattern": "librecorsa.org", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false
