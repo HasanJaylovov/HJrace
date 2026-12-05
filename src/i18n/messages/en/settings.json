@@ -364,6 +364,34 @@
         "buttons": "Buttons"
       }
     },
+    "touchPreset": {
+      "label": "Control style",
+      "options": {
+        "tiltAuto": "Tilt, auto pedals",
+        "tilt": "Tilt and pedals",
+        "sliders": "Sliders",
+        "buttons": "Buttons"
+      },
+      "details": {
+        "tiltAuto": "Tilt to steer. The car accelerates and brakes for corners; tap the brake to slow more",
+        "tilt": "Tilt to steer, with brake and throttle pedals",
+        "sliders": "Drag to steer, with brake and throttle pedals",
+        "buttons": "Left, right, brake and throttle buttons, with steering assist"
+      }
+    },
+    "touchAutoThrottle": {
+      "label": "Auto accelerate",
+      "hint": "The car accelerates by itself. Any brake lifts it"
+    },
+    "touchAutoBrake": {
+      "label": "Auto brake",
+      "hint": "The car brakes for corners by itself. Low brakes lightly and late, High brakes all the way",
+      "options": {
+        "off": "Off",
+        "low": "Low",
+        "high": "High"
+      }
+    },
     "tiltSteer": {
       "label": "Tilt to steer"
     },
@@ -990,6 +1018,10 @@
       "edit": "Move and resize",
       "editHint": "Drag the pedals, steering and driving buttons anywhere on the live screen.",
       "editButton": "Edit layout"
+    },
+    "drivingHelp": {
+      "title": "Driving help",
+      "resetWhat": "the driving help"
     }
   },
   "display": {

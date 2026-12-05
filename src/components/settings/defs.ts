@@ -20,12 +20,15 @@ import {
   COCKPIT_FOV_MIN_DEG,
   DEFAULT_PLAYER_SETTINGS,
   defaultPlayerSettings,
+  DEFAULT_TOUCH_SETTINGS,
+  TOUCH_AUTO_BRAKES,
   TOUCH_SIZE_MAX,
   TOUCH_SIZE_MIN,
   UI_SCALE_MAX,
   UI_SCALE_MIN,
   type PlayerSettings,
 } from "@/lib/settings/player-settings";
+import { TOUCH_PRESET_IDS, TOUCH_PRESETS, touchPresetOf, withTouchPreset } from "@/lib/settings/touch-presets";
 import {
   facingAngleRad,
   pictureSize,
@@ -738,6 +741,7 @@ export const wheelBrakeCurve = slider({
 // ---- Controls > Touch
 
 const noTouch = () => (isTouchDevice() ? null : t("settings.off.touchScreen"));
+const touchOff = (env: SettingsEnv) => (env.settings.touch.mode === "off" ? rt("touchLayout.off") : null);
 
 export const touchMode = choice("segmented", {
   id: "touchMode",
@@ -760,6 +764,45 @@ export const touchLayout = choice("segmented", {
     { id: "buttons", label: rt("touchLayout.options.buttons") },
   ],
   ...touch("layout"),
+});
+
+/** The touch controls' named styles (touch-presets.ts); a mix of their settings shows none chosen */
+export const touchPreset = choice("tiles", {
+  id: "touchPreset",
+  get label() { return rt("touchPreset.label"); },
+  off: (env) => (env.settings.touch.mode === "off" ? rt("touchLayout.off") : null),
+  columns: 2,
+  options: () =>
+    TOUCH_PRESET_IDS.map((id) => ({ id, label: rt(`touchPreset.options.${id}`), detail: rt(`touchPreset.details.${id}`) })),
+  read: (env) => touchPresetOf(env.settings.touch),
+  // A tilt style asks for motion access inside this tap (iOS shows its prompt only then); refused, the controls fall
+  // back to the slider on track and offer a retry
+  write: (env, id) => {
+    const preset = TOUCH_PRESET_IDS.find((p) => p === id);
+    if (!preset) return;
+    if (TOUCH_PRESETS[preset].tiltSteer) void requestTiltPermission();
+    env.update((s) => ({ ...s, touch: withTouchPreset(s.touch, preset) }));
+  },
+  initial: () => touchPresetOf(DEFAULT_TOUCH_SETTINGS),
+});
+
+/** The car accelerates by itself while the touch controls drive (touch-drive-assist.ts) */
+export const touchAutoThrottle = toggle({
+  id: "touchAutoThrottle",
+  get label() { return rt("touchAutoThrottle.label"); },
+  hint: () => rt("touchAutoThrottle.hint"),
+  off: touchOff,
+  ...touch("autoThrottle"),
+});
+
+/** The car brakes for the corners by itself while the touch controls drive (touch-drive-assist.ts) */
+export const touchAutoBrake = choice("segmented", {
+  id: "touchAutoBrake",
+  get label() { return rt("touchAutoBrake.label"); },
+  hint: () => rt("touchAutoBrake.hint"),
+  off: touchOff,
+  options: () => TOUCH_AUTO_BRAKES.map((id) => ({ id, label: rt(`touchAutoBrake.options.${id}`) })),
+  ...touch("autoBrake"),
 });
 
 const tiltSteerLens = touch("tiltSteer");
@@ -814,8 +857,6 @@ export const tiltInvert = toggle({
 });
 
 // The touch controls' size and place (touch-layout.ts): each drawn on the screen as it changes (TouchPlacement)
-
-const touchOff = (env: SettingsEnv) => (env.settings.touch.mode === "off" ? rt("touchLayout.off") : null);
 
 export const touchSize = slider({
   id: "touchSize",

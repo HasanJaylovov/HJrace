@@ -546,5 +546,20 @@
   "rows.trackEdgeColour.options.white": "Edge line colour: white.",
   "rows.trackEdgeColour.options.braking": "Edge line colour: the racing line's green / amber / red at that point.",
   "driving.lineOptions": "Settings > Driving > Assists: closed label of the expandable group of racing line options, right under the Racing line switch.",
-  "driving.lineOptionsHide": "Settings > Driving > Assists: open label of the racing line options group (collapses it)."
+  "driving.lineOptionsHide": "Settings > Driving > Assists: open label of the racing line options group (collapses it).",
+  "rows.touchPreset.label": "Tiles in Settings > Controls > Touch: a named way of driving with the touch screen, as mobile racing games offer them.",
+  "rows.touchPreset.options.tiltAuto": "Style: steer by tilting the phone; the game presses the throttle and brakes for corners.",
+  "rows.touchPreset.options.tilt": "Style: steer by tilting the phone, with on-screen brake and throttle pedals.",
+  "rows.touchPreset.options.sliders": "Style: an on-screen steering slider and pedals.",
+  "rows.touchPreset.options.buttons": "Style: four on-screen buttons (left, right, brake, throttle).",
+  "rows.touchPreset.details.tiltAuto": "One line under the tile.",
+  "rows.touchPreset.details.tilt": "One line under the tile.",
+  "rows.touchPreset.details.sliders": "One line under the tile.",
+  "rows.touchPreset.details.buttons": "One line under the tile.",
+  "rows.touchAutoThrottle.label": "Switch in Settings > Controls > Touch: the car presses the throttle by itself, as in mobile racing games.",
+  "rows.touchAutoThrottle.hint": "Hint under the switch: pressing a brake (or the auto brake) lifts off the throttle.",
+  "rows.touchAutoBrake.label": "Choice in Settings > Controls > Touch: the car brakes for corners by itself.",
+  "rows.touchAutoBrake.hint": "Hint under the choice; Low and High are its options.",
+  "controls.drivingHelp.title": "Card title in Settings > Controls > Touch holding Auto accelerate and Auto brake.",
+  "controls.drivingHelp.resetWhat": "Completes a sentence like 'Reset the driving help?'."
 }

@@ -444,6 +444,28 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (touch && touchTarget) touch.onChange(withTouchLayoutParts(touch.parts, touchTarget.orientation, {}));
   };
 
+  /**
+   * Every touch cluster mirrored across the screen, in one change: the steering under the right thumb and the pedals
+   * under the left, for a left-handed player (as mobile racers' mirrored layouts). Each lands where its mirror image
+   * is, kept inside the screen by the overlay's rule; pressed again, they go back.
+   */
+  const swapSides = () => {
+    const { touch: t, touchTarget: target } = latest.current;
+    if (!t || !target) return;
+    const f = target.frame;
+    const W = Math.max(1, f.width - f.safe.left - f.safe.right);
+    const here = { ...t.parts[target.orientation] };
+    for (const id of TOUCH_PART_IDS) {
+      const b = target.boxes[id];
+      const part = touchPartOf(id);
+      if (!b || !part) continue;
+      const x = b.x - f.safe.left;
+      const dx = W - x - b.w - x;
+      here[id] = target.clamp(id, { ...part, x: part.x + (dx / W) * 100 });
+    }
+    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
+  };
+
   // Touch clusters on top of each other: a thumb would press both, so their frames say so
   const touchIds = TOUCH_PART_IDS.filter((id) => tBoxes[id]);
   const crowded = new Set(touchIds.filter((a) => touchIds.some((b) => b !== a && overlapArea(tBoxes[a]!, tBoxes[b]!) > 0)));
@@ -660,6 +682,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
               {tx("resetAll")}
             </Button>
           </span>
+          {touchTarget ? (
+            <Button size="sm" variant="ghost" icon={<Icon name="moveHorizontal" />} onClick={swapSides}>
+              {tx("swapSides")}
+            </Button>
+          ) : null}
           <Button size="sm" variant="secondary" onClick={onCancel}>
             {tx("cancel")}
           </Button>

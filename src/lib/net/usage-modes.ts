@@ -116,7 +116,7 @@ export const PAUSE_USES = [
   // Quick settings changed
   "camera_view", "free_camera", "tv_camera", "fov", "mirror", "racing_line", "hud_layout", "autopilot",
   "volume", "race_music", "skip_track", "spotter", "ffb_strength", "steering_feel", "rumble", "mouse_steer",
-  "mouse_pedals", "touch_layout", "tilt_steer", "recentre_tilt", "quality", "full_screen",
+  "mouse_pedals", "touch_layout", "tilt_steer", "recentre_tilt", "auto_accelerate", "auto_brake", "quality", "full_screen",
   // A card's button to its Settings page
   "link_camera", "link_hud", "link_ffb", "link_controls", "link_audio", "link_graphics",
 ] as const;
