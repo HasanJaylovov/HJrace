@@ -9,16 +9,24 @@
  *
  * The ladder, cheapest to see first, each rung chosen from the costs measured on 14 Nov 2026 (Medium on an M4 Max
  * emulating a phone): sun shadows 2.6-5 ms, MSAA 2.3-4.9 ms, the reflection probe's prefilter dropping a frame every
- * few frames. None of the rungs recompiles a shader (switching the shadows off would, for every lit material, so the
- * ladder stops short of it): a step costs at most a frame or two.
+ * few frames; and the CPU's rungs (3, 4 and 8) from the draw calls measured on 5 Dec 2026 (see CPU-bound below). None
+ * of the rungs recompiles a shader (switching the shadows off would, for every lit material, so the ladder stops short
+ * of it): a step costs at most a frame or two.
  *  1-2. Render resolution 85 %, then 70 % of the player's (pixels: -28 %, -51 %), never under the player's Lowest
  *       resolution (see `scaled` below)
- *  3.   Live car reflections off (the cars keep the sky's; the probe's spike frames go)
- *  4.   MSAA and bloom off
- *  5.   Sun shadow maps at half resolution per side (a quarter of the texels; the shadows stay)
- *  6.   Sharp Low off (Low's 1x pixel-ratio cap again), when the Lowest resolution allows it
- * A rung that would change nothing for the chosen preset (Low has no reflections or MSAA), or that the Lowest
- * resolution rules out, is not on its ladder: the governor's "floor" (every rung on) is then reached sooner.
+ *  3.   Mirrors at half rate: the live mirrors (the HUD mirror, the wing mirrors) every second drawn frame at any frame
+ *       rate, where under about 42 fps they draw every frame (mirror-clock.ts)
+ *  4.   Shorter mirror view: the live mirrors draw to 120 m behind the car, not 300 m (250 m the wing mirrors';
+ *       mirror-far.ts): the cars behind stay, the far side of the circuit goes to sky
+ *  5.   Live car reflections off (the cars keep the sky's; the probe's spike frames go)
+ *  6.   MSAA and bloom off
+ *  7.   Sun shadow maps at half resolution per side (a quarter of the texels; the shadows stay)
+ *  8.   Simpler far cars: the AI cars go onto their one-draw far level at twice the size on screen, half the distance
+ *       (opponent-instanced-pool.ts; 26-36 m at 1080p on Low and Medium where it was 52-72 m)
+ *  9.   Sharp Low off (Low's 1x pixel-ratio cap again), when the Lowest resolution allows it
+ * A rung that would change nothing for the chosen preset (Low has no reflections, MSAA or sun shadows), or that the
+ * Lowest resolution rules out, is not on its ladder: the governor's "floor" (every rung on) is then reached sooner.
+ * Low's ladder: 85 %, 70 %, the mirrors' two rungs, the simpler far cars, then Sharp Low when it is on.
  *
  * GPU-bound or CPU-bound (desktops with a GPU timer, gpu-layer.ts): at each step the GPU's median ms per frame over the
  * slow seconds says which side made them slow (frameBound). The rung taken next is then the first not yet taken that
@@ -26,10 +34,22 @@
  * still names the same plan):
  *   - GPU-bound (the GPU alone near the budget): resolution, then MSAA and bloom: the per-pixel work. (The clouds,
  *     once ported to WebGPU, belong here too: their ray march is per pixel.)
- *   - CPU-bound (the GPU idle half the budget while the frames run late): the car reflections and the shadows: each
- *     re-draws the scene (the probe's faces, the shadow cascades), which is draw calls on the CPU. Resolution and
- *     MSAA do nothing for the CPU. What else would help it is not on the ladder: fewer draws (merged meshes, a shorter
- *     draw distance, fewer cars drawn in full), and the simulation's own share (the sim worker).
+ *   - CPU-bound (the GPU idle half the budget while the frames run late): the CPU's rungs and the car reflections and
+ *     the shadows, in the ladder's order (on Low: the mirrors at half rate, their shorter view, the simpler far cars,
+ *     then the resolution). Each takes draw calls off the CPU: the mirrors and the probe draw the scene again, the
+ *     shadow cascades its casters, a near AI car is ~60 draws. Resolution and MSAA do nothing for the CPU.
+ *     Measured 5 Dec 2026 (M4 Max, CPU throttled 4x and 6x, an AI race of 15 GT3s from the back on the T-cam, each
+ *     rung against none in alternating 2 s windows, medians of 12 pairs): the HUD mirror is the costliest pass after
+ *     the main view, 4.3-4.8 ms a frame on Medium at 36-38 fps and 7.4-8.7 ms on Low at 24-29 fps, where it draws
+ *     every frame. The mirrors at half rate: Medium +3.5 fps, Low +5.3 (2.2-4.2 ms less in them); their shorter view:
+ *     0.4-1.2 ms less, a third of their draws; the simpler far cars: 8-18 fewer draws in the main view at 4x (+0.2 to
+ *     +1.6 fps), none in Low's 6x runs. All three on top of the old floor: Medium 39-41 fps to 43-44,
+ *     Low 26-29 to 32-34. Low over 49 fps draws its mirrors every second frame already, and gains about 1 fps.
+ *     #381's case, Low at 50 % with a Lowest resolution of 60 % (no rung at all before: "lowered: nothing"), 11 AI
+ *     Sciroccos at Norisring at 1366 x 768, 6x: 23 fps to 30, the HUD mirror 9.8 ms a frame to 3.8.
+ *     What else would help is not on the ladder: fewer draws in the main view (the circuit's merged meshes are ~105
+ *     of Low's 170-270), the AI cars within 18 m drawn from the pool too (each draws its own rig there; the distance
+ *     is the simulation's, visual-fx.ts), and the simulation's own share (the sim worker).
  * Without a timer, with an unclear reading, or on a touch device (whose order keeps the image sharp first, and which
  * runs no timer outside `?perf=1`), the order is exactly the one above. Only the order changes: when to step (the
  * percentile, the thresholds, the grace periods) does not.
@@ -255,6 +275,18 @@ export interface RenderPlan {
   /** Contrast-adaptive sharpening in the final post-processing pass */
   sharpen?: boolean;
   /**
+   * The live mirrors' refresh (the HUD mirror, the wing mirrors; mirror-clock.ts): "full", every second drawn frame and
+   * every drawn one under about 42 fps; "half", every second drawn frame at any rate (the mirrors rung). Absent: full
+   */
+  mirrorRate?: "full" | "half";
+  /** How far the live mirrors draw (mirror-far.ts): "full", 300 m (the wing mirrors 250); "near", 120 m. Absent: full */
+  mirrorReach?: "full" | "near";
+  /**
+   * When the AI cars go onto their one-draw far level (opponent-instanced-pool.ts): "preset", at the preset's size on
+   * screen; "sooner", at twice it (half the distance). Absent: preset
+   */
+  carLod?: "preset" | "sooner";
+  /**
    * A weak GPU (PlanOptions.weakGpu): a scene drawn below the canvas is stretched by the browser, not upscaled by EASU
    * (spatialUpscaleFor), as on Low and phones: on an Intel UHD the EASU pass would eat much of what the lower
    * resolution saves
@@ -327,6 +359,9 @@ export function presetPlan(quality: GraphicsQuality, renderScale: number, opts?:
     softShadows: !touch && quality === "high" && lightingOn("pcss"),
     sharpLow: opts?.sharpLow ?? false,
     sharpen: opts?.sharpen ?? false,
+    mirrorRate: "full",
+    mirrorReach: "full",
+    carLod: "preset",
     ...(opts?.weakGpu ? { stretch: true } : {}),
   };
 }
@@ -452,7 +487,13 @@ export type UltraExtraId =
   | "ssgi"
   | "sheen"
   | "occlusion";
-export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UpscaleRungId | UltraExtraId;
+export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | CpuRungId | UpscaleRungId | UltraExtraId;
+/**
+ * The rungs that take draw calls off the CPU (see the header): the live mirrors at half rate, the mirrors' shorter
+ * reach, the AI cars onto their far level sooner. Every preset has them (Low too), as each is on in every preset plan
+ */
+export type CpuRungId = "mirrorRate" | "mirrorReach" | "carLod";
+export const CPU_RUNGS: readonly CpuRungId[] = ["mirrorRate", "mirrorReach", "carLod"];
 /** Ultra's upscaling steps: to Quality, then to Balanced (a choice already at or past one skips it) */
 export type UpscaleRungId = "upQuality" | "upBalanced";
 export const UPSCALE_RUNGS: readonly UpscaleRungId[] = ["upQuality", "upBalanced"];
@@ -622,6 +663,9 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
     // Ultra's TRAA goes with MSAA (it stands in for it), unless it upscales: without it every canvas pixel is drawn
     apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: upscaling(p) } : p),
   },
+  mirrorRate: { id: "mirrorRate", label: "mirrors at half rate", apply: (p) => (p.mirrorRate !== "half" ? { ...p, mirrorRate: "half" } : p) },
+  mirrorReach: { id: "mirrorReach", label: "shorter mirror view", apply: (p) => (p.mirrorReach !== "near" ? { ...p, mirrorReach: "near" } : p) },
+  carLod: { id: "carLod", label: "simpler far cars", apply: (p) => (p.carLod !== "sooner" ? { ...p, carLod: "sooner" } : p) },
   // The ambient occlusion and the soft shadow edge go with the shadow map's resolution
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half", ao: false, softShadows: false } : p) },
   upQuality: upscaleRung("upQuality", "quality"),
@@ -675,17 +719,18 @@ export function sharpLowStepAllowed(minScale: number): boolean {
   return SHARP_LOW_OFF_SCALE >= minScale - 1e-9;
 }
 
-const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"];
+const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "mirrorRate", "mirrorReach", "reflections", "msaa", "shadows", "carLod", "sharp"];
 /**
  * A weak GPU's (PlanOptions.weakGpu): the anti-aliasing rung first, so that from the floor it starts on
  * (weakGpuStartLevel) it is the last to come back. Its way back up links the cut-out foliage's alpha-to-coverage
  * variants and the bloom's programs mid-drive (High: 7 programs, one 1.3 s frame at 4x CPU throttle; seconds through
  * D3D on Windows), which the gentle start's loading doesn't build ahead; the other rungs come back with at most a
- * frame of ~100 ms
+ * frame of ~100 ms. The CPU's rungs come last, below the floor it starts on: they are not what holds a weak GPU's
+ * frames, and the governor still takes them if the frames ask for them
  */
-const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "shadows", "sharp"];
+const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "shadows", "sharp", "mirrorRate", "mirrorReach", "carLod"];
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
-const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
+const TOUCH_ORDER: readonly RungId[] = ["mirrorRate", "reflections", "msaa", "mirrorReach", "shadows", "carLod", "res85", "res70", "sharp"];
 
 /**
  * Ultra's extras, the first rungs Ultra's ladder takes, before any of High's: the worst cost for what it shows first.
@@ -833,7 +878,7 @@ export function stepBound(gpuMs: number | null, workMs: number | null, budgetMs:
 /** The rungs that help each side first (in the default order among themselves: 85 % before 70 %) */
 const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
   gpu: ["upQuality", "upBalanced", "res85", "res70", "msaa"],
-  cpu: ["reflections", "shadows"],
+  cpu: ["mirrorRate", "mirrorReach", "reflections", "shadows", "carLod"],
 };
 
 /**
@@ -936,7 +981,10 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
   Boolean(a.ao) === Boolean(b.ao) &&
   Boolean(a.softShadows) === Boolean(b.softShadows) &&
   Boolean(a.sharpLow) === Boolean(b.sharpLow) &&
-  Boolean(a.sharpen) === Boolean(b.sharpen);
+  Boolean(a.sharpen) === Boolean(b.sharpen) &&
+  (a.mirrorRate ?? "full") === (b.mirrorRate ?? "full") &&
+  (a.mirrorReach ?? "full") === (b.mirrorReach ?? "full") &&
+  (a.carLod ?? "preset") === (b.carLod ?? "preset");
 
 /** The rungs that change something for this preset and render scale, in order: level n has the first n on */
 export function ladderFor(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): readonly Rung[] {
@@ -966,7 +1014,8 @@ export function planAt(quality: GraphicsQuality, renderScale: number, level: num
 
 /**
  * The level a session on a weak GPU starts at with automatic quality on (PlanOptions.weakGpu; 0 otherwise): the
- * ladder's floor, every rung taken. #278's Intel UHD 620 drove High at 16 fps; the governor would take those rungs one
+ * ladder's floor, every rung taken but the CPU's (CPU_RUNGS, last in WEAK_GPU_ORDER: the floor as it was before
+ * they were added, 5 Dec 2026; the governor takes them after it if the frames ask). #278's Intel UHD 620 drove High at 16 fps; the governor would take those rungs one
  * slow stretch at a time, the resolution ones only after STEP_DOWN.resolutionGraceMs, so the first minute ran at a
  * slide-show's rate. Started there instead, it steps back up as any desktop does once the frames have room
  * (STEP_UP). Measured 1 Dec 2026 on an M4 Max drawing 18.7 MP (9x 1080p, so the per-pixel work holds the frame, as on
@@ -979,7 +1028,10 @@ export function planAt(quality: GraphicsQuality, renderScale: number, level: num
  * weakGpuStartPreset); the resolution steps stay for the governor, if the frames ask for them after the start's grace.
  */
 export function weakGpuStartLevel(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): number {
-  return opts?.weakGpu && quality !== "low" ? ladderFor(quality, renderScale, opts).length : 0;
+  if (!opts?.weakGpu || quality === "low") return 0;
+  const ladder = ladderFor(quality, renderScale, opts);
+  const cpuFrom = ladder.findIndex((r) => (CPU_RUNGS as readonly RungId[]).includes(r.id));
+  return cpuFrom < 0 ? ladder.length : cpuFrom;
 }
 
 /**

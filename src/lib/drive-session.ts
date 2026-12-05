@@ -101,6 +101,7 @@ import { mouseSteerFromPointer } from "@/lib/input/mouse-steer";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
 import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
+import { setMirrorsNear } from "@/lib/render/mirror-far";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/lib/sim/car-setup";
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
@@ -210,7 +211,7 @@ import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
 import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiting, frameDrawsBeside, precompile, setCompilePaused, targetMrt } from "@/lib/render/compile-queue";
-import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
+import { FAR_SOONER_SCALE, opponentPoolsUnder, setFarHandoverScale } from "@/lib/render/opponent-instanced-pool";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
 import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile, pipelinesBesideLinks, standInTarget, type LinkingProgram } from "@/lib/render/compile-slices";
@@ -3594,6 +3595,10 @@ export class DriveSession {
       // Ultra's rain on the glass (WebGPU): the GPU's drops and the glass's extras
       const glassKit = webgpuKit;
       windscreenWater.setUltraGlass(glassKit && plan.glass === true && !touchGraphics ? (opts) => glassKit.createRainGlass(renderer, opts) : null);
+      // Automatic quality's CPU rungs (adaptive-quality.ts): the live mirrors' reach and the AI cars' far level (the
+      // mirrors' rate is the frame loop's, read from planNow)
+      setMirrorsNear(plan.mirrorReach === "near");
+      setFarHandoverScale(plan.carLod === "sooner" ? FAR_SOONER_SCALE : 1);
       const probeQuality = !offscreenBare && plan.reflections && drawn !== "low" ? drawn : "off";
       reflectionProbeActive = probeQuality !== "off";
       reflectionProbe.setQuality(probeQuality);
@@ -9343,7 +9348,8 @@ export class DriveSession {
         // The mirrors render every second drawn frame (30 times a second at 60 fps), and every drawn frame once the game
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
-        const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
+        // (every second frame at any rate on automatic quality's mirrors rung: adaptive-quality.ts `mirrorRate`)
+        const mirrorRefresh = mirrorClock.tick(drawIntervalMs, planNow?.mirrorRate === "half");
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
         const wingActive = !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared);
         // On WebGL when the reflection probe is off (Low) or skipped, step ProbeReach once per frame so mirrors still cull
