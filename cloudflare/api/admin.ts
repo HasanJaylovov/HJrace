@@ -9,7 +9,7 @@
 import trackIndex from "../../public/tracks/index.json";
 import { checkAwardInput, grantAward, listAwards, revokeAward, type AdminAward } from "./awards";
 import { deleteDriverLaps, deleteLaps, driverNameKey } from "./board";
-import { utcDay } from "./usage";
+import { rollUpUsage, utcDay } from "./usage";
 import type { D1Database, R2Bucket } from "./types";
 
 type Answer = { status: number; body: unknown };
@@ -205,6 +205,8 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
   const all = async <T>(sql: string, ...binds: unknown[]): Promise<T[]> => (await db.prepare(sql).bind(...binds).all<T>()).results;
   const first = async <T>(sql: string, ...binds: unknown[]): Promise<T> => ((await db.prepare(sql).bind(...binds).first<T>()) ?? {}) as T;
 
+  // The extras of the reports still waiting to be added up go in first, so the numbers below are to the minute
+  await orNull(() => rollUpUsage(db));
   // The laps column comes with migration 0006: until then each read below counts none
   const lapsCounted = (await orNull(() => db.prepare("SELECT laps FROM usage_daily LIMIT 1").all())) !== null;
   const LAPS = lapsCounted ? "SUM(laps)" : "0";
