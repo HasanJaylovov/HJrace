@@ -2317,10 +2317,121 @@ def port_events_from_bank(
             "maxSpeed": speed_max,
         }
 
+    def port_transmission_auto(tr: dict[str, Any]) -> None:
+        """The transmission as its event mixes it (`transmission.auto`), for an event the speed-sheet port above does not
+        read: recordings pitched by curves on the speed parameter rather than autopitch, on sheets of other parameters
+        (gated on the revs or the throttle), each with its own throttle curve. Every looping recording becomes one loop
+        with its gain over speed and playback rate over speed (its autopitch on speed, if any, and its pitch curves),
+        its own gain over the throttle (`throttle`) and, where it is gated on or follows the engine's revs, its gain over
+        them (`rpm`). Its level is read where it is loudest; the gains over speed, throttle and rpm are its curves there.
+        Parameters other than these are held as the automatic engine port holds them, or at `fixed`"""
+        speed = tr.get("speedParam", "drivetrain_speed")
+        ev_guid = tables.event(tr["event"])
+        pinfo: dict[str, dict[str, Any]] = {}
+        for p in tables.params.values():
+            pinfo.setdefault(p["name"], p)
+        speed_max = float(pinfo[speed]["max"])
+        rpm_name = "rpms" if "rpms" in pinfo else None
+        rpm_max = float(pinfo[rpm_name]["max"]) if rpm_name else 0.0
+        held = {n: float(AUTO_HELD.get(n, p["min"])) for n, p in pinfo.items()}
+        held.update(tr.get("fixed", {}))
+        recs = [r for r in event_sheet_instruments(tables, ev_guid) if r["wav"] is not None and r["wav"] in tables.wav_index and r["loop"] != 0]
+        if not recs:
+            raise ValueError(f"{tr['event']}: no looping recording")
+        limiter = float(cfg["limiterRpm"])
+        idle = float(cfg.get("idleRpm") or 1000.0)
+        entries: list[dict[str, Any]] = []
+        keys: set[float] = set()
+        for n, rec in enumerate(recs, start=1):
+            gates = rec["gates"]
+            s_lo = max([0.0] + [s for s, _e in gates.get(speed, [])])
+            s_hi = min([speed_max] + [min(e, speed_max) for _s, e in gates.get(speed, [])])
+            r_lo = max([0.0] + [s for s, _e in gates.get(rpm_name, [])]) if rpm_name else 0.0
+            r_hi = min([float("inf")] + [e for _s, e in gates.get(rpm_name, [])]) if rpm_name else float("inf")
+            # The revs it is read at: inside its rpm range, as near the middle of idle to the limiter as that allows
+            x_ref = min(max(0.5 * (idle + limiter), r_lo), min(r_hi, rpm_max) - 1.0) if rpm_name else 0.0
+
+            def level(s: float, t: float, x: float | None = None, rec: dict[str, Any] = rec, x_ref: float = x_ref) -> float:
+                values = {**held, speed: s, "throttle": t}
+                if rpm_name:
+                    values[rpm_name] = x_ref if x is None else x
+                return _auto_level_db(tables, rec, values)
+
+            ss = sorted({round(float(v), 3) for v in _curve_grid(s_lo, s_hi, _points_on(tables, rec, speed) or [(s_lo, 0, 0), (s_hi, 0, 0)])}
+                        | {round(float(v), 3) for v in np.linspace(s_lo, s_hi, 36)})
+            ts = np.array(sorted({round(float(t), 4) for t in np.linspace(0.0, 1.0, 41)}
+                                 | {round(float(p[0]), 4) for p in _points_on(tables, rec, "throttle") if 0.0 <= p[0] <= 1.0}
+                                 | {round(v, 4) for s, e in gates.get("throttle", []) for v in (s, s - 0.001, e, e - 0.001) if 0.0 <= v <= 1.0}))
+            coarse = [(level(s, t), s, t) for s in ss[:: max(1, len(ss) // 12)] + [ss[-1]] for t in ts[::4]]
+            peak, s_ref, t_ref = max(coarse)
+            t_ref = float(ts[int(np.argmax([level(s_ref, t) for t in ts]))])
+            g_db = np.array([level(s, t_ref) for s in ss])
+            s_ref = float(ss[int(np.argmax(g_db))])
+            t_db = np.array([level(s_ref, t) for t in ts])
+            peak = float(max(g_db.max(), t_db.max()))
+            if peak < AUTO_SILENT_DB:
+                continue
+            # Its gain over the revs where it is loudest (its rpm range and any curve on the revs): 1 at the revs read
+            rpm_table: list[list[float]] | None = None
+            if rpm_name and (gates.get(rpm_name) or _points_on(tables, rec, rpm_name)):
+                xs = sorted({round(float(v), 1) for v in _curve_grid(0.0, rpm_max, _points_on(tables, rec, rpm_name) or [(0.0, 0, 0), (rpm_max, 0, 0)])}
+                            | {round(float(v), 1) for v in np.linspace(0.0, min(rpm_max, 1.2 * limiter), 25)}
+                            | {round(v, 1) for v in (r_lo - 0.5, r_lo, r_hi - 0.5, r_hi) if 0.0 <= v <= rpm_max})
+                at = level(s_ref, t_ref, x_ref)
+                rpm_table = _thin([(x, _db_to_gain(level(s_ref, t_ref, x) - at)) for x in xs])
+            # Its playback rate over speed: autopitch on speed (speed / root), times its pitch curves
+            autopitch = tables.param_name(rec["autopitchParam"]) == speed and rec["root"] > 0
+            pitch_at = {**held, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
+            rs = sorted(set(ss) | {round(float(v), 3) for v in _curve_grid(0.0, speed_max, [p for p in _points_on(tables, rec, speed)] or [(0.0, 0, 0), (speed_max, 0, 0)])})
+            rate = [(s, (max(s, 1.0) / float(rec["root"]) if autopitch else 1.0) * 2.0 ** (_auto_pitch_st(tables, rec, {**pitch_at, speed: s}) / 12.0)) for s in rs]
+            values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
+            sname, raw = bank.get(int(tables.wav_index[rec["wav"]]))
+            used_samples.add(f"trans:{sname}")
+            loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            native = rms(raw)
+            stages = chain_effects(tables, rec["chain"], values_ref) if track_fx else []
+            # `liveEq`: its three-band EQs left to the player, which runs them after the pitch change as the runtime does
+            # (a recording pitched over octaves moves through their bands: measured on the 496R's band-stop whines, the
+            # runtime's level over speed within 0.5-1.4 dB of the EQ run after the pitch, up to 5 dB off it baked); the
+            # rest (reverb, low-pass) baked. Parameters it holds fixed only: an EQ automated over speed is not followed
+            live = [st for st in stages if st["kind"] == "eq3"] if tr.get("liveEq") else []
+            stages = [st for st in stages if st not in live]
+            if stages:
+                baked = apply_track_effects(loop, [(1.0, [(1.0, stages)])], 1.0)
+                native *= rms(baked) / max(1e-9, rms(loop))
+                loop = baked
+            loop = scale_under_peak(loop, BANK_MIX_FILE_RMS) if whole else level_signal(loop, BANK_MIX_FILE_RMS)
+            fn = f"transmission_{n}.ogg"
+            ch = encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
+            k = native / max(1e-9, rms(loop))
+            key = round(s_ref, 1)
+            while key in keys:
+                key += 0.5
+            keys.add(key)
+            entries.append({
+                "file": fn, "fsbName": sname, "layer": "on", "drivetrainSpeed": key, "channels": ch, "rms": round(rms(loop), 4),
+                "gain": [[round(s, 2), round(_db_to_gain(v) * k, 6)] for s, v in zip(ss, g_db)],
+                "rate": [[round(s, 2), round(r, 5)] for s, r in _thin(rate, 1e-4)],
+                "throttle": [[round(t, 4), round(g, 5)] for t, g in _thin([(float(t), _db_to_gain(v - peak)) for t, v in zip(ts, t_db)])],
+                **({"rpm": [[round(x, 1), round(g, 5)] for x, g in rpm_table]} if rpm_table else {}),
+                **({"eq": [{"db": [round(float(d), 3) for d in st["db"]], "hz": [round(float(h), 2) for h in st["hz"]], "slope": int(st["slope"])} for st in live]} if live else {}),
+            })
+            print(f"[port_ac_bank] {tr['event']}: {sname} loudest at {s_ref:.0f} km/h, throttle {t_ref:.2f}"
+                  + (f", rpm {x_ref:.0f} (range {r_lo:.0f}-{r_hi:.0f})" if rpm_table else "")
+                  + f": {'autopitch on speed, ' if autopitch else ''}rate {rate[0][1]:.3f}-{rate[-1][1]:.3f}", file=sys.stderr)
+        manifest["transmission"] = entries
+        manifest["transmissionMix"] = {
+            "throttleGain": [[0.0, 1.0], [1.0, 1.0]],
+            "view": {v: round(at_view(v, tr["event"], 0.0), 6) for v in ("int", "ext")},
+            "maxSpeed": speed_max,
+        }
+
     # Transmission: one recording on the speed sheet, pitched by it; the throttle's curve on its track
     tr = spec.get("transmission")
     tr_insts = [i for i in event_instruments(tables, tr["event"]) if i["wav"] is not None] if tr else []
-    if tr and (len(tr_insts) > 1 or track_fx):
+    if tr and tr.get("auto"):
+        port_transmission_auto(tr)
+    elif tr and (len(tr_insts) > 1 or track_fx):
         port_transmission_recordings(tr, tr_insts)
     elif tr:
         speed = tr.get("speedParam", "drivetrain_speed")
