@@ -39,6 +39,7 @@ People whose pull requests are in the game (the list the home page's About secti
   | Sachsenring, Norisring and Circuit de la Sarthe (1982) circuits, and the Goodwood and Borgloh hill climbs | By **gunnar333** (Used with permission) |
   | Istanbul Park circuit (`public/tracks/istanbul_park/`) | Intercity İstanbul Park by **[Enver Bozkaya](https://www.enverbozkaya.com/) (SRTR)** (Used with the author's permission; the mod's other contributors are listed under *Istanbul Park*) |
   | Valencia Street Circuit (`public/tracks/valencia/`) | Valencia Street Circuit Revival by **gonzaluigi** (Used with permission) |
+  | Sebring International Raceway (`public/tracks/sebring/`) | Sebring 2021 v1.2 by **MadBrain** ([PayPal](https://www.paypal.com/donate?hosted_button_id=8GVWVWLED9UUL)) (Used with permission) |
   | 2025 Pirelli tyre textures of the F1 cars (`public/cars/shared/tyres/pirelli-2025-ps-*.webp`) | By **Purple Sector** ([https://www.overtake.gg/members/purple-sector.3636642/](https://www.overtake.gg/members/purple-sector.3636642/), [https://www.patreon.com/cw/PurpleSector](https://www.patreon.com/cw/PurpleSector)) (Used with permission) |
   | Full-wet Pirelli tyre tread (`public/cars/shared/tyres/pirelli-2025-wet-nuzzi.webp`) and LC25 rain-tyre water-clearing / thermal ratios (`NUZZI_RAIN_TYRE_DESIGN` in `src/lib/sim/wet-tyres.ts`) | By **Nuzzi**, from an F1 tyre pack with wet physics on OverTake (Used with permission) |
   | 2026 Pirelli tyre sidewall texture (`public/cars/shared/tyres/pirelli-2026-sidewall-cx.webp`) and F1 rain-tyre temperature / wear curves | By **Cxjovich** ([https://www.overtake.gg/members/cxjovich.4261212/](https://www.overtake.gg/members/cxjovich.4261212/)), CC BY-NC-SA 4.0 (used with permission; non-commercial, share-alike) |
@@ -257,6 +258,10 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
 #### Valencia Street Circuit (`public/tracks/valencia/`)
 
 * `"Valencia Street Circuit Revival"` ([https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/](https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/)) by **gonzaluigi** (`valencia`), used with permission. Made for rFactor: read from the mod's own scene, meshes and AI waypoints (`scripts/tracks/extract_rf1_track.py`) and built with `scripts/tracks/build_blender_track.py`. Its racing surface, grid and start-line pieces drive as road, the painted asphalt beside the lap as run-off and its rumble strips as kerbs; its walls, tyre barriers and fences are the barriers, and the cars line up on the mod's own grid.
+
+#### Sebring International Raceway (`public/tracks/sebring/`)
+
+* `"Sebring 2021"` v1.2 ([https://www.overtake.gg/downloads/sebring-2021.51408/](https://www.overtake.gg/downloads/sebring-2021.51408/)) by **MadBrain** ([PayPal](https://www.paypal.com/donate?hosted_button_id=8GVWVWLED9UUL)) (`sebring`), used with permission. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), with its terrain blend mask baked into the ground texture, its 3D modelled kerbs kept as modelled, its guardrail posts and tyre stacks reclassified as barriers, its static crowd figures omitted, its trackside fences, tyre walls and infield campers simplified and split into 500 m chunks, its tower floodlights, pit lamps and night-only infield garlands wired for night sessions, and a concrete runway slab bump profile added for Turn 1 and Turn 17 (Sunset Bend).
 
 #### Dunsfold Aerodrome (`public/tracks/dunsfold/`)
 
