@@ -744,6 +744,12 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   check("A weak GPU's ladder has the same rungs, anti-aliasing first (the last back up)", ids(weak)[0] === "msaa" && [...ids(weak)].sort().join() === [...ids()].sort().join() && ids()[0] === "res85");
   check("A weak GPU's floor is the same plan", JSON.stringify({ ...planAt("high", 1, 5, weak), stretch: undefined }) === JSON.stringify({ ...planAt("high", 1, 5), stretch: undefined }));
   check("A weak GPU's plans carry the browser's stretch", presetPlan("high", 1, weak).stretch === true && presetPlan("high", 1).stretch === undefined);
+  // #379: Low's rungs only lower the resolution the player chose, so a weak GPU starts Low at the player's own
+  const lowStart = (scale: number, o: PlanOptions) => planAt("low", scale, weakGpuStartLevel("low", scale, o), o);
+  check("A weak GPU starts Low with no steps taken", weakGpuStartLevel("low", 0.9, weak) === 0 && weakGpuStartLevel("low", 1, { weakGpu: true, sharpLow: true }) === 0);
+  check("…at the Render resolution set (90 %, 120 %), Sharp Low kept", lowStart(0.9, weak).renderScale === 0.9 && lowStart(1.2, weak).renderScale === 1.2 && lowStart(1, { weakGpu: true, sharpLow: true }).sharpLow === true);
+  check("…and the governor keeps Low's resolution steps", ladderFor("low", 1, weak).map((r) => r.id).join() === "res85,res70");
+  check("Medium and up still start a weak GPU at the floor", (["medium", "high"] as const).every((q) => weakGpuStartLevel(q, 1, weak) > 0 && weakGpuStartLevel(q, 1, weak) === ladderFor(q, 1, weak).length));
 }
 
 if (failed) {
