@@ -31,6 +31,11 @@ export interface NavListProps<T extends string> {
   panelId?: string;
   forceCursorOn?: T;
   className?: string;
+  /**
+   * A narrow column of icons, each category's name only for screen readers and as its tooltip: beside the pane on a
+   * phone on its side (touch-ui.ts), where the row over the pane would take the height the pane needs
+   */
+  iconRail?: boolean;
 }
 
 /** The nearest ancestor of `el` holding the named zone, to look the pane up from the list */
@@ -55,6 +60,7 @@ export function NavList<T extends string>({
   panelId,
   forceCursorOn,
   className,
+  iconRail = false,
   ...aria
 }: NavListProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -155,7 +161,7 @@ export function NavList<T extends string>({
       }}
       className={cx(
         "flex min-w-0 flex-col gap-1",
-        "phone:flex-row phone:overflow-x-auto phone:[scrollbar-width:none]",
+        !iconRail && "phone:flex-row phone:overflow-x-auto phone:[scrollbar-width:none]",
         className,
       )}
       style={edgeFadeStyle(edges)}
@@ -179,8 +185,12 @@ export function NavList<T extends string>({
               if (!chosen) onChange(it.id);
             }}
             className={cx(
-              "group flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lc-row px-3.5 text-start",
-              "phone:min-h-11 phone:w-auto phone:shrink-0 phone:rounded-full phone:px-4",
+              iconRail
+                ? "group flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                : cx(
+                    "group flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-3 rounded-lc-row px-3.5 text-start",
+                    "phone:min-h-11 phone:w-auto phone:shrink-0 phone:rounded-full phone:px-4",
+                  ),
               "[&_svg]:size-5 [&_svg]:shrink-0",
               MOTION,
               chosen ? CHOSEN_PILL : cx("text-lc-slate", HOVER_PILL),
@@ -201,7 +211,7 @@ export function NavList<T extends string>({
             <span
               className={cx(
                 "lc-title min-w-0 flex-1 truncate text-[16px] leading-tight phone:flex-none phone:text-[15px]",
-                !chosen && it.icon ? "phone:sr-only" : "",
+                iconRail && it.icon ? "sr-only" : !chosen && it.icon ? "phone:sr-only" : "",
               )}
             >
               {it.label}

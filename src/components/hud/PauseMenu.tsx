@@ -23,6 +23,7 @@ import {
   inDeadZone,
 } from "@/lib/track-data";
 import { getTrackInfo } from "@/lib/track-registry";
+import { useBackGesture } from "@/lib/back-gesture";
 import type { ChassisSetup } from "@/lib/sim/car-setup";
 import { pendingRaceSetupKeys, raceStartKindOf, type RaceSetup, type RaceStartKind } from "@/lib/sim/race-setup";
 import { EngineersGarage } from "@/components/menu/EngineersGarage";
@@ -272,6 +273,8 @@ const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId
 export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   const { telemetry, onTogglePause, onResetCar, onOpenReplay, aiOpponents, onOpenControls, onExitToTitle, leaderboardPanel, conditionsPanel, displayPanel } = props;
   const phoneScreen = usePhoneLayout();
+  // A touch screen's system Back resumes (Settings over the menu closes first: it took the Back after this)
+  useBackGesture(true, onTogglePause);
   // Online: the host restarts the race for everyone and nobody has a flying lap; a guest in a lobby restarts nothing
   // (racing or not). The shell guards the same handlers.
   const mpRace = telemetry.race?.multiplayer === true || props.raceRunning === true;
@@ -576,11 +579,13 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       ref={rootRef}
       className={cx(
         "lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-40 flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/84 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.125rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))]",
+        // A phone on its side: the menu fits the screen and the rail and the panel each scroll on their own
+        "pointer-coarse:short:overflow-hidden",
         props.covered && "lc-menu-covered",
       )}
     >
-      <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-lc-line pb-4 short:pb-3">
+      <div className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col pointer-coarse:short:min-h-0">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-lc-line pb-4 short:pb-3 pointer-coarse:short:pb-2">
           <div className="flex min-w-0 flex-col gap-2.5 short:gap-1.5">
             <h2 className="lc-h1 text-lc-chalk">{trackInfo.name}</h2>
             {props.pauseNotice ? (
@@ -614,12 +619,19 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             <UpdateReady
               endsSession={mpRace ? tx("header.leavesRace") : props.lobby ? tx("header.leavesRoom") : tx("header.endsSession")}
             />
-            <LibreCorsaLogo variant="compact" size="sm" />
+            {/* The phone's height goes to the menu: the logo is on the title screen */}
+            <span className="contents pointer-coarse:short:hidden">
+              <LibreCorsaLogo variant="compact" size="sm" />
+            </span>
           </div>
         </header>
 
-        <div className="mt-5 grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(240px,270px)_minmax(0,1fr)] short:mt-3 short:gap-4">
-          <nav className="flex flex-col gap-0.5" data-nav-zone="rail" aria-label={tx("actions.label")}>
+        <div className="mt-5 grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(240px,270px)_minmax(0,1fr)] short:mt-3 short:gap-4 pointer-coarse:short:mt-2 pointer-coarse:short:min-h-0 pointer-coarse:short:grid-cols-[minmax(196px,232px)_minmax(0,1fr)] pointer-coarse:short:items-stretch">
+          <nav
+            className="flex flex-col gap-0.5 pointer-coarse:short:min-h-0 pointer-coarse:short:overflow-y-auto pointer-coarse:short:overscroll-contain pointer-coarse:short:pb-2"
+            data-nav-zone="rail"
+            aria-label={tx("actions.label")}
+          >
             <HeroAction
               id="resume"
               label={tx("actions.resume")}
@@ -648,7 +660,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             ))}
           </nav>
 
-          <div className="flex min-h-0 min-w-0 flex-col gap-3.5">
+          <div className="flex min-h-0 min-w-0 flex-col gap-3.5 pointer-coarse:short:overflow-y-auto pointer-coarse:short:overscroll-contain pointer-coarse:short:pb-2">
             {/* Up to eight sections on one row: the tabs share the width, their icons go in a window where only the
                 labels fit, and a strip narrower still scrolls with its cut ends faded */}
             <Tabs
@@ -667,7 +679,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               ref={panelRef}
               id={panelId}
               role="tabpanel"
-              className="min-h-0 scroll-mt-4"
+              className="min-h-0 scroll-mt-4 pointer-coarse:short:shrink-0"
               data-nav-zone="panel"
               aria-label={panel === "race" ? raceLabel : tabs.find((t) => t.id === panel)?.label}
             >
@@ -758,12 +770,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                 ) : null}
               </div>
             </section>
+            {/* A phone on its side: the credits at the end of the panel's scroll, not under the screen's edge */}
+            <div className="hidden pointer-coarse:short:block">
+              <MadeBy trackSource={trackModelSource(trackInfo)} carId={props.carId} />
+            </div>
           </div>
         </div>
 
         {/* Who made this circuit and this car, each with its Source button (the modder's donate link first): on
             touch screens too, where the key prompts below are hidden */}
-        <MadeBy trackSource={trackModelSource(trackInfo)} carId={props.carId} />
+        <div className="pointer-coarse:short:hidden">
+          <MadeBy trackSource={trackModelSource(trackInfo)} carId={props.carId} />
+        </div>
 
         {/* Touch screens have no keys to show: the footer comes back with a pad */}
         <footer className={`mt-5 flex items-center gap-3 border-t border-lc-line pt-3 short:mt-3 ${mode === "pad" ? "" : "pointer-coarse:hidden"}`}>

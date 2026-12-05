@@ -1,5 +1,6 @@
 "use client";
 import { seriesById } from "@/lib/career/ladder";
+import { useBackGesture } from "@/lib/back-gesture";
 import { seriesName } from "@/components/career/career-ui";
 import { useTranslations } from "use-intl/react";
 
@@ -1097,6 +1098,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // Some panels exist only while their props do: when an open one's go away, back to the title screen (and it stays
   // closed, rather than springing open again if they come back)
   const panel = chosenPanel && panelItems.some((i) => i.panel === chosenPanel) ? chosenPanel : null;
+  // A touch screen's system Back closes the open panel instead of leaving the game
+  useBackGesture(panel !== null, closePanel);
   useEffect(() => {
     if (chosenPanel && !panel) setPanel(null);
   }, [chosenPanel, panel]);
