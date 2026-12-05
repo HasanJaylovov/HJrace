@@ -34,6 +34,7 @@ export function SitePage({
   id,
   className,
   wide,
+  full,
 }: {
   /** Right of the logo (default "Play now"); null for none */
   action?: React.ReactNode;
@@ -45,6 +46,11 @@ export function SitePage({
   className?: string;
   /** 1280 px instead of 1040, for a page of grids (press and media); running text keeps its own measure */
   wide?: boolean;
+  /**
+   * The window's whole width (up to 2560 px), for the owner's dashboard: its grids lay out by their own width (container
+   * queries), so a 16:9 screen shows more of it at once
+   */
+  full?: boolean;
 }) {
   return (
     <div
@@ -60,7 +66,7 @@ export function SitePage({
       <div
         className={cx(
           "mx-auto flex w-full flex-col pt-[max(1.25rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(4rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pr-[max(2rem,env(safe-area-inset-right))] sm:pl-[max(2rem,env(safe-area-inset-left))]",
-          wide ? "max-w-[1280px]" : "max-w-[1040px]",
+          full ? "max-w-[2560px]" : wide ? "max-w-[1280px]" : "max-w-[1040px]",
         )}
       >
         <header className="flex min-h-13 flex-wrap items-center justify-between gap-4">
