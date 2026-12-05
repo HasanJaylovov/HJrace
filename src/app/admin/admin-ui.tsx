@@ -49,6 +49,24 @@ export {
   type TrendRow,
 } from "@/components/stats/stats-ui";
 
+/**
+ * The dashboard's grids, laid out by the width they are given (container queries: Dashboard.tsx makes the page's column
+ * and each of two sections side by side a container), so a 16:9 screen shows a section in a row or two instead of a
+ * long column. A section in half the width gets the narrower layouts by itself.
+ */
+export const GRID = {
+  /** Six tiles: two a row, then three, then all six */
+  tiles6: "grid grid-cols-2 gap-3 @3xl:grid-cols-3 @7xl:grid-cols-6",
+  /** Up to five cards of lists in a row */
+  cards5: "grid gap-4 @3xl:grid-cols-2 @min-[72rem]:grid-cols-3 @min-[110rem]:grid-cols-5",
+  /** Up to four cards in a row */
+  cards4: "grid gap-4 @3xl:grid-cols-2 @min-[90rem]:grid-cols-4",
+  /** Two cards side by side once there is room, each as tall as its own content */
+  cards2: "grid items-start gap-4 @4xl:grid-cols-2",
+  /** Two sections side by side on a wide screen; each is wrapped in a container of its own */
+  pair: "grid items-start gap-12 @min-[90rem]:grid-cols-2 @min-[90rem]:gap-x-8",
+} as const;
+
 export const bytes = (n: number) => {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let v = n;

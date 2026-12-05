@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import type { SupportReach } from "../../../cloudflare/api/support";
 import { readAdmin } from "./admin-fetch";
-import { Card, count, NOTE, NumberTable, Section, Tile, Tiles } from "./admin-ui";
+import { Card, count, GRID, NOTE, NumberTable, Section, Tile, Tiles } from "./admin-ui";
 
 const PLACES: Record<string, string> = {
   "home-tile": "Home page Donate tile (popup)",
@@ -56,23 +56,25 @@ export function SupportSection({ adminKey, days }: { adminKey: string; days: num
             <Tile label="Supporter codes shown" value={count(reach.codesMade)} note="First shown in the range" />
             <Tile label="Asked to be named" value={count(reach.credited)} note="All time, in the credits while their badge is on" />
           </Tiles>
-          <Card title="By place" aside={`${reach.from} to ${reach.to}`}>
-            <NumberTable
-              head={["Place", "Opened", "Presses"]}
-              rows={reach.presses.map((p) => ({ key: `${p.placement}-${p.kind}`, cells: [PLACES[p.placement] ?? p.placement, KINDS[p.kind] ?? p.kind, count(p.presses)] }))}
-              empty="No presses in this range."
-            />
-          </Card>
-          <Card title="By day">
-            <NumberTable
-              head={["Day", "Presses"]}
-              rows={reach.perDay
-                .filter((d) => d.presses > 0)
-                .reverse()
-                .map((d) => ({ key: d.day, cells: [d.day, count(d.presses)] }))}
-              empty="No presses in this range."
-            />
-          </Card>
+          <div className={GRID.cards2}>
+            <Card title="By place" aside={`${reach.from} to ${reach.to}`}>
+              <NumberTable
+                head={["Place", "Opened", "Presses"]}
+                rows={reach.presses.map((p) => ({ key: `${p.placement}-${p.kind}`, cells: [PLACES[p.placement] ?? p.placement, KINDS[p.kind] ?? p.kind, count(p.presses)] }))}
+                empty="No presses in this range."
+              />
+            </Card>
+            <Card title="By day">
+              <NumberTable
+                head={["Day", "Presses"]}
+                rows={reach.perDay
+                  .filter((d) => d.presses > 0)
+                  .reverse()
+                  .map((d) => ({ key: d.day, cells: [d.day, count(d.presses)] }))}
+                empty="No presses in this range."
+              />
+            </Card>
+          </div>
         </>
       )}
     </Section>
