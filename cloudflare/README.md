@@ -8,8 +8,8 @@ game's online side (`cloudflare/api`). Every part of it is optional and has its 
 | Room server (`api/room.ts`) | Room codes paired by this site, "room not found" at once, relay servers for networks that block a direct link | A Durable Object per room, asleep between messages; Cloudflare TURN for the relay | `ONLINE_ROOMS` |
 | Lap boards (`api/board.ts`) | The online leaderboard and the weekly challenge's board | D1 (`librecorsa-board`) and R2 (`librecorsa-ghosts`) | `ONLINE_BOARD` |
 | Race server (`api/race.ts`) | Scheduled races | A Durable Object per race, which passes every car's state on while it runs | `ONLINE_RACES` |
-| Usage counter (`api/usage.ts`) | Nothing they see: minutes driven per day, circuit, car, mode and country, and on their own input, screen, weather, assists and build, for the owner | D1 (`librecorsa-board`, tables `usage_daily` and `usage_extra`) | `ONLINE_USAGE` |
-| Live count (`api/presence.ts`) | "LIVE · 23 driving now" on the title screen | One Durable Object that counts the last minute's heartbeats in memory | `ONLINE_LIVE` |
+| Usage counter (`api/usage.ts`) | Nothing they see: minutes driven per day, circuit, car, mode and country, and on their own input, screen, weather, assists and build, for the owner | D1 (`librecorsa-board`, tables `usage_daily`, `usage_extra` and `usage_reports`), added up by the Worker's cron | `ONLINE_USAGE` |
+| Live count (`api/presence.ts`) | "LIVE · 23 driving now" on the title screen | One Durable Object that counts the tabs' connections pinged in the last minute | `ONLINE_LIVE` |
 | Player accounts (`api/accounts/`) | Optional sign-in with Discord, Google, Steam or a passkey: names kept on the account (they never lapse), a save the account's devices share, link codes for the desktop app | D1 (`librecorsa-accounts`, plus `drivers.account_id` and `account_keys` on `librecorsa-board`) and R2 (`librecorsa-ghosts`, under `accounts/ghosts/`) | `ONLINE_ACCOUNTS` |
 
 The game asks `GET /api/config` at run time, so a switch set to `"off"` (then `npx wrangler deploy`, or a push to
@@ -159,7 +159,11 @@ Discord, Google and Steam played by a stand-in and a software passkey (`verify-a
   (keyboard, controller, wheel, touch), `device` (desktop, tablet, phone), `weather` (dry, wet), `assists` and `build`
   (the commit: `NEXT_PUBLIC_BUILD` in the deploy, put in a `lc-build` meta tag so the game's script stays the same). Each is added up on its own in `usage_extra` (migration
   `0004_admin_numbers.sql`), one row per day, field and value, never crossed with another field, the circuit or the
-  country. An unknown value is left out and the rest of the report still counts.
+  country. An unknown value is left out and the rest of the report still counts. A report's extras first go in as one
+  row of `usage_reports` (migration `0018_usage_reports.sql`, its `[name, value]` pairs as JSON), and every ten minutes
+  the Worker's cron (`triggers` in `wrangler.jsonc`, `scheduled` in `worker.js`) adds the rows waiting into
+  `usage_extra` and deletes them in one transaction; the admin page does the same before it reads. One row written a
+  report instead of one per extra, which was nearly all the database's writes.
 - The owner's numbers: `GET /api/admin/stats?days=30` (1 to 90 days) with the key as `Authorization: Bearer <key>`
   (a header Cloudflare's logs redact), read by the page `/admin`. The page is not linked, not in the sitemap and not
   indexed, and until the key opens it it shows one password field and nothing else; the key stays in the tab's memory.
@@ -189,14 +193,17 @@ Discord, Google and Steam played by a stand-in and a software passkey (`verify-a
   it for its key, as a first lap upload would, after the same name filter and ban checks; a name another key holds
   stays uncredited. Room results are not stored. The deploy workflow applies the
   migration (`wrangler d1 migrations apply`), as for the boards.
-- The live count: while a `/play` tab is in view, the game sends an empty `POST /api/live` once a minute, and none
-  while it is hidden. The Worker limits one address to 6 a minute (`LIVE_LIMIT`) and passes the beat to one Durable
-  Object (`PresenceCounter`, migration tag `v2`), which keeps only the arrival times of the last minute's beats, in
-  memory: each tab in view beats once a minute, so they are the count. Nothing is written to storage and nothing about
-  the sender is kept. A pending timer keeps the object awake while a beat is still within the minute (an idle object
-  can be put to sleep after about ten seconds, and its memory with it); with nobody left it may sleep. `GET /api/stats`
-  reads it, with the drivers to date. Set `ONLINE_LIVE` to `"off"` to stop it: no heartbeats are sent, and the title
-  screen shows the drivers to date alone.
+- The live count: while a `/play` tab is open, the game holds one WebSocket to `GET /api/live`, and while it is in
+  view sends `ping` on it every 30 seconds (`src/lib/net/live-heartbeat.ts`). The Worker limits one address to 6
+  connections a minute (`LIVE_LIMIT`) and passes them to one Durable Object (`PresenceCounter`, migration tag `v2`). The
+  runtime answers each ping itself (`setWebSocketAutoResponse`) without waking the object, and the object counts the
+  connections opened or pinged in the last minute; one silent for half an hour is closed (a tab hidden that long
+  reconnects when shown). A connection is one request for as long as the tab stays open. Each connection keeps only
+  when it opened; nothing is written to storage and nothing about the sender is kept. Where no connection can be had
+  (two in a row that never open), the game sends an empty `POST /api/live` once a minute while in view instead, as
+  builds before the connection do: the object keeps the arrival times of the last minute's beats in memory and counts
+  them with the connections. `GET /api/stats` reads it, with the drivers to date. Set `ONLINE_LIVE` to `"off"` to stop
+  it: no connections or heartbeats, and the title screen shows the drivers to date alone.
 - Player accounts (`api/accounts/`, wire format `src/lib/account/api-types.ts`): sign-in through Discord (OAuth with
   PKCE, scope `identify`), Google (OpenID Connect with PKCE and a nonce, scope `openid`) or Steam (OpenID 2.0, checked
   back with Steam), by hand with no framework, or with a passkey (`@simplewebauthn/server`, which bundles for Workers
