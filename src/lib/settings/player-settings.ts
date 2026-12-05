@@ -74,6 +74,7 @@ import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settin
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
 import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
 import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/settings/gt-sim-hud";
+import { DEFAULT_TINYPEDAL_HUD, parseTinyPedalHud, type TinyPedalHudSettings } from "@/lib/settings/tinypedal-hud";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -391,6 +392,8 @@ export interface HudSettings {
   gtLike: GtLikeSettings;
   /** The ACC-Like layout's own switches: each of its elements, and its list (relative or standings) */
   gtSim: GtSimHudSettings;
+  /** The TinyPedal layout's own modular widget switches, list mode, and radar size (tinypedal-hud.ts) */
+  tinyPedal: TinyPedalHudSettings;
 }
 
 export type BoardWidgetMode = "lapEnd" | "open" | "closed";
@@ -657,6 +660,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   raceEventCards: true,
   gtLike: DEFAULT_GT_LIKE_SETTINGS,
   gtSim: DEFAULT_GT_SIM_HUD,
+  tinyPedal: DEFAULT_TINYPEDAL_HUD,
 };
 
 export const DEFAULT_CONTENT_LIBRARY: ContentLibrary = {
@@ -1165,6 +1169,7 @@ function parseHud(v: unknown): HudSettings {
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
     gtLike: parseGtLikeSettings(v.gtLike),
     gtSim: parseGtSimHud(v.gtSim),
+    tinyPedal: parseTinyPedalHud(v.tinyPedal),
   };
 }
 

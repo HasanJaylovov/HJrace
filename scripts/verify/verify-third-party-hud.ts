@@ -27,12 +27,17 @@ import {
 } from '../../src/components/hud/third-party-data';
 import { revLights } from '../../src/components/hud/styles/third-party-parts';
 import {
+  tinyPedalActiveFlags,
   tinyPedalBrakeColor,
   tinyPedalCompoundTag,
+  tinyPedalDamageColor,
   tinyPedalDeltaBar,
   tinyPedalFuelSummary,
   tinyPedalGearRpm,
+  tinyPedalPressureColor,
+  tinyPedalRakeMm,
   tinyPedalTyreColor,
+  tinyPedalWheelLoadShare,
   tinyPedalWheelTelemetry,
 } from '../../src/components/hud/styles/tinypedal-data';
 import { sessionWord } from '../../src/components/hud/hud-format';
@@ -257,6 +262,39 @@ check(
     tinyPedalCompoundTag('hard').symbol === 'H' &&
     tinyPedalCompoundTag('intermediate').symbol === 'I' &&
     tinyPedalCompoundTag('wet').symbol === 'W',
+);
+check(
+  'tinypedal damage scale: intact green -> yellow -> orange -> red -> magenta',
+  tinyPedalDamageColor(0) === '#44cc00' &&
+    tinyPedalDamageColor(0.1) === '#ffff00' &&
+    tinyPedalDamageColor(0.4) === '#ff8800' &&
+    tinyPedalDamageColor(0.7) === '#ff2200' &&
+    tinyPedalDamageColor(0.1, true) === '#ff00ff',
+);
+check(
+  'tinypedal tyre pressure colour: cold cyan, optimal white, hot orange',
+  tinyPedalPressureColor(-1.0) === '#66ccff' &&
+    tinyPedalPressureColor(0.2) === '#ffffff' &&
+    tinyPedalPressureColor(1.0) === '#ff6600',
+);
+check('tinypedal rake: rear average minus front average (mm)', near(tinyPedalRakeMm([30, 32, 46, 48]), 16));
+const loadShare = tinyPedalWheelLoadShare([3000, 3000, 2000, 2000]);
+check(
+  'tinypedal wheel load share sums to 100 %',
+  near(loadShare[0], 30) && near(loadShare[2], 20) && near(loadShare.reduce((a, b) => a + b, 0), 100),
+);
+const activeFlags = tinyPedalActiveFlags(
+  {
+    speedKmh: 92,
+    pit: { limiterOn: true, overLimit: true, phase: 'lane' } as unknown as CarTelemetry['pit'],
+    race: { yellow: true, blueFlag: 'VER', standings: [{ isPlayer: true, finished: false }] } as unknown as CarTelemetry['race'],
+  },
+  true,
+);
+check(
+  'tinypedal active flags prioritize speeding, pit lane, yellow, blue and low fuel',
+  activeFlags.map((f) => f.kind).join(',') === 'speeding,pitLane,yellow,blue,lowFuel',
+  activeFlags.map((f) => f.kind).join(','),
 );
 
 if (failures.length) {

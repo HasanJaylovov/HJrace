@@ -152,6 +152,23 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   // #21: the frame rate counter is off unless turned on, and a turned-on counter survives a reload
   check('the frame rate counter is off by default, also for a save without it', DEFAULT_PLAYER_SETTINGS.hud.showFps === false && parsePlayerSettings({}).hud.showFps === false);
   check('turning the frame rate counter on survives a save and reload', parsePlayerSettings({ hud: { showFps: true } }).hud.showFps === true && parsePlayerSettings({ hud: { showFps: 'yes' } }).hud.showFps === false);
+  // TinyPedal modular widget settings survive save/reload and reject invalid values
+  {
+    const d = parsePlayerSettings({}).hud.tinyPedal;
+    check('TinyPedal defaults: core widgets on, extras off, relative list, medium radar', d.show.gear && d.show.trailing && d.show.rpmLed && !d.show.frictionCircle && d.list === 'relative' && d.radarSize === 'medium');
+    const custom = parsePlayerSettings({
+      hud: {
+        tinyPedal: {
+          show: { frictionCircle: true, tyrePressure: true, trailing: false },
+          list: 'both',
+          radarSize: 'large',
+        },
+      },
+    }).hud.tinyPedal;
+    check('TinyPedal custom widget switches survive save/reload', custom.show.frictionCircle && custom.show.tyrePressure && !custom.show.trailing && custom.list === 'both' && custom.radarSize === 'large');
+    const bad = parsePlayerSettings({ hud: { tinyPedal: { show: { gear: 'nope' }, list: 'bogus', radarSize: 99 } } }).hud.tinyPedal;
+    check('TinyPedal invalid saved fields fall back to defaults', bad.show.gear === true && bad.list === 'relative' && bad.radarSize === 'medium');
+  }
   check('the counter reads frames over the time they took', fpsOf(30, 500) === 60 && fpsOf(72, 501) === 144 && fpsOf(0, 0) === 0);
   const hudSource = readFileSync(join(process.cwd(), 'src/components/F1TelemetryHud.tsx'), 'utf8');
   check('the HUD draws the counter only when the setting is on', hudSource.includes('{hud?.showFps ? <FpsCounter /> : null}'));

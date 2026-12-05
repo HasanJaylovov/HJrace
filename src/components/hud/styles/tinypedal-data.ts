@@ -212,3 +212,89 @@ export function tinyPedalCompoundTag(compound: TireCompound | undefined): { symb
       return { symbol: "M", color: "#cccccc" };
   }
 }
+
+/** TinyPedal damage.py colour scale: intact green -> yellow -> orange -> red -> magenta (detached/punctured) */
+export function tinyPedalDamageColor(severity: number, punctured = false): string {
+  if (punctured || severity >= 0.85) return "#ff00ff";
+  if (severity >= 0.55) return "#ff2200";
+  if (severity >= 0.25) return "#ff8800";
+  if (severity >= 0.05) return "#ffff00";
+  return "#44cc00";
+}
+
+/** TinyPedal tyre_pressure.py colour: cold cyan (#66CCFF), optimal white, hot orange (#FF6600) */
+export function tinyPedalPressureColor(psiDelta: number | null): string {
+  if (psiDelta === null || !Number.isFinite(psiDelta)) return "#aaaaaa";
+  if (psiDelta < -0.5) return "#66ccff";
+  if (psiDelta > 0.5) return "#ff6600";
+  return "#ffffff";
+}
+
+/** Rake in millimetres (rear average ride height minus front average ride height) */
+export function tinyPedalRakeMm(rideHeightsMm: readonly [number, number, number, number]): number {
+  const front = (rideHeightsMm[0] + rideHeightsMm[1]) * 0.5;
+  const rear = (rideHeightsMm[2] + rideHeightsMm[3]) * 0.5;
+  return Number.isFinite(rear - front) ? rear - front : 0;
+}
+
+/** Per-wheel vertical load share (%) across FL, FR, RL, RR */
+export function tinyPedalWheelLoadShare(wheelLoadsN: readonly [number, number, number, number]): [number, number, number, number] {
+  const clean = wheelLoadsN.map((n) => (Number.isFinite(n) && n > 0 ? n : 0));
+  const sum = clean[0] + clean[1] + clean[2] + clean[3];
+  if (sum <= 1) return [25, 25, 25, 25];
+  return [
+    (clean[0] / sum) * 100,
+    (clean[1] / sum) * 100,
+    (clean[2] / sum) * 100,
+    (clean[3] / sum) * 100,
+  ];
+}
+
+export type TinyPedalFlagKind =
+  | "speeding"
+  | "limiter"
+  | "doubleYellow"
+  | "yellow"
+  | "vsc"
+  | "blue"
+  | "pitBox"
+  | "pitLane"
+  | "lowFuel"
+  | "finished";
+
+export interface TinyPedalFlagItem {
+  kind: TinyPedalFlagKind;
+  bg: string;
+  fg: string;
+}
+
+/** Active TinyPedal flag.py status blocks, ordered by urgency */
+export function tinyPedalActiveFlags(
+  t: Pick<CarTelemetry, "pit" | "race" | "speedKmh">,
+  lowFuel: boolean,
+): TinyPedalFlagItem[] {
+  const out: TinyPedalFlagItem[] = [];
+  const pit = t.pit;
+  const race = t.race;
+  const me = race?.standings.find((s) => s.isPlayer);
+
+  if (pit?.overLimit) out.push({ kind: "speeding", bg: "#ffff00", fg: "#000000" });
+  else if (pit?.limiterOn) out.push({ kind: "limiter", bg: "#ff2200", fg: "#000000" });
+
+  if (pit?.phase === "box" || pit?.phase === "servicing") {
+    out.push({ kind: "pitBox", bg: "#dddddd", fg: "#000000" });
+  } else if (pit?.phase === "lane") {
+    out.push({ kind: "pitLane", bg: "#22ee22", fg: "#000000" });
+  }
+
+  if (race?.doubleYellow) out.push({ kind: "doubleYellow", bg: "#ffff00", fg: "#000000" });
+  else if (race?.yellow) out.push({ kind: "yellow", bg: "#ffff00", fg: "#000000" });
+  else if (race?.vsc) out.push({ kind: "vsc", bg: "#ffff00", fg: "#000000" });
+
+  if (race?.blueFlag) out.push({ kind: "blue", bg: "#00aaff", fg: "#000000" });
+  if (lowFuel) out.push({ kind: "lowFuel", bg: "#ee7700", fg: "#000000" });
+  if (me?.finished) out.push({ kind: "finished", bg: "#ffffff", fg: "#000000" });
+
+  return out;
+}
+
