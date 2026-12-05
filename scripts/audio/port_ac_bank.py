@@ -1600,11 +1600,15 @@ def _butter_s(f: np.ndarray, hz: float, order: int, high: bool) -> np.ndarray:
 def _effect_resp(stage: dict[str, Any], f: np.ndarray) -> np.ndarray:
     """One effect's complex response at these frequencies (Hz, as heard): a 3-EQ's bands over Linkwitz-Riley crossovers
     (each a Butterworth squared, of half its slope's order: 12, 24 or 48 dB per octave; the low band through the upper
-    crossover's all-pass, so the bands stay in phase), a low-pass's 2-pole response, a reverb's dry level"""
+    crossover's all-pass, so the bands stay in phase), a low-pass's 2-pole response, a reverb's dry level. A 12 dB
+    crossover's high band is inverted, as a Linkwitz-Riley crossover of odd half-order sums flat only so: in phase, its
+    two bands cancel at the crossover (measured on the MTRacing 496R's cockpit overrun, a +5 dB low band crossing at
+    400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0)"""
     if stage["kind"] == "eq3":
         order = {0: 1, 1: 2, 2: 4}.get(stage["slope"], 2)
-        lp1, hp1 = (_butter_s(f, stage["hz"][0], order, h) ** 2 for h in (False, True))
-        lp2, hp2 = (_butter_s(f, stage["hz"][1], order, h) ** 2 for h in (False, True))
+        sign = -1.0 if order % 2 else 1.0
+        lp1, hp1 = (_butter_s(f, stage["hz"][0], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
+        lp2, hp2 = (_butter_s(f, stage["hz"][1], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
         g = [10.0 ** (d / 20.0) for d in stage["db"]]
         return g[0] * lp1 * (lp2 + hp2) + g[1] * hp1 * lp2 + g[2] * hp1 * hp2
     if stage["kind"] == "lowpass":
