@@ -213,8 +213,9 @@ const NO_HEAVE = { rate: 0, gap: 1, packerGap: 1, packerRate: 0 };
  * Double wishbones front and rear: the mod's wheel rates, anti-roll bars, packers, bump stops and two-stage dampers
  * [spec suspensions.ini], the stops at their distance from static ride (above). The packers come first, 48 mm up at the
  * front and 50 mm at the rear, then the bump stops 73 / 85 mm up, both at BUMP_STOP_RATE; the fronts droop 57 mm to
- * their stop, the rears 65 mm. Hardpoints are [x inboard, y up, z forward] from the wheel centre [spec]. Camber gain and
- * roll-centre heights are what the kinematic solver gives on them at static [derived].
+ * their stop, the rears 65 mm. Hardpoints are [x inboard, y up, z forward] from the wheel centre [spec], but for the
+ * front tie rod's inner joint (below). Camber gain and roll-centre heights are what the kinematic solver gives on them
+ * at static [derived].
  */
 const SUSPENSIONS: SuspensionsData = {
   front: {
@@ -222,7 +223,7 @@ const SUSPENSIONS: SuspensionsData = {
     actuation: 'push_rod',
     // [spec STATIC_CAMBER]
     staticCamber: -1,
-    camberGainKinematic: -17.4,
+    camberGainKinematic: -21.9,
     // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE 0]
     springs: { wheel_rate: 85_000, helper_rate: 0, helper_range: 0 },
     heave: NO_HEAVE,
@@ -230,7 +231,7 @@ const SUSPENSIONS: SuspensionsData = {
     bumpStop: { range: mm(FRONT_STOPS.packerGapM), rate: 250_000, progression: 0, hardStop: { range: mm(FRONT_STOPS.bumpStopGapM), rate: 250_000 } },
     // [spec BUMPSTOP_DN]
     droopTravel: mm(FRONT_STOPS.droopM),
-    rollCentreHeight: 0.0225,
+    rollCentreHeight: 0.0513,
     // [spec ARB FRONT]
     arb: 25_000,
     // As the 496R's prototype uprights [est]
@@ -242,7 +243,11 @@ const SUSPENSIONS: SuspensionsData = {
       [0.375, -0.1, -0.25],
       [0.125, 0.1425, -0.005],
       [0.075, -0.0875, 0.0375],
-      [0.5, 0.1, 0.125],
+      // The tie rod's inner joint [est]. At the data's (0.5, 0.1, 0.125) [spec WBCAR_STEER] the rod's arc parts from
+      // the upright's: each front wheel toed out 0.026° per mm of bump, 0.47° at 200 km/h on the downforce and 0.9° at
+      // 280, and the body's roll steered both fronts out of a corner as it came, so the nose darted in on a quick input,
+      // then eased back out. 57.5 mm further out and 17.5 mm lower the arcs meet: under 0.01° of toe over ±40 mm
+      [0.4425, 0.0825, 0.125],
       [0.05, 0.125, 0.125],
     ],
   },
@@ -490,8 +495,12 @@ const PRESSURE_SPRING: LutPoints = [9, 15, 19, 23, 27, 30, 35, 40].map((p) => [p
 /**
  * The "Gripcade Slick" [spec tyres.ini FRONT / REAR, the only compound]: the newer tyre data, peak μ 2.0 sideways and
  * 4.0 along the tyre at FZ0 (2625 N front, 2375 N rear) [spec DY_REF, DX_REF]. Sideways the μ falls with load by a
- * power law (LS_EXPY 0.6); along the tyre it rises with load (LS_EXPX 1.2) [spec]. It peaks at 15° of slip angle, the
- * peak growing 1.5 % per FZ0 of load, and holds 96 % past it. Its grip doesn't change with temperature or distance
+ * power law (LS_EXPY 0.6); along the tyre it rises with load (LS_EXPX 1.2) [spec]. It peaks at 7° of slip angle [est],
+ * the peak growing 1.5 % per FZ0 of load, and holds 96 % past it. The data peaks it at 15° [spec FRICTION_LIMIT_ANGLE]:
+ * a third of a slick's grip per degree of slip (0.23 g per g of load per degree against the 496R's and the AMG's
+ * 0.6-0.75), so the car slid 2-3° to hold a corner at 200 km/h and swayed after every quick input before its rears took
+ * hold; at 7°, as this class's slicks peak (the 496R's 6.2°, the AMG's 6.7°), it holds 1 g on 0.9° of body slip, the
+ * 496R's 0.8°. Its grip at the peak is the data's. Its grip doesn't change with temperature or distance
  * [spec PERFORMANCE_CURVE, WEAR_CURVE: 1.0 / 100 % throughout]. Heat capacities and cooling are this sim's GT3 slick's
  * (the AMG's) [est]: the data's thermal constants are for another tyre model.
  */
@@ -520,13 +529,13 @@ const DRY: TyresCompoundData = {
     lsExpY: 0.6,
     lsExpX: 1.2,
     Fz0: 2625,
-    // A brush tyre on the mod's shape data: the peak slip angle [spec FRICTION_LIMIT_ANGLE], its growth with load and
+    // A brush tyre on the mod's shape data: the peak slip angle (above, [est]), its growth with load and
     // with a soft tyre [spec FLEX_GAIN, PRESSURE_FLEX_GAIN], the fuller rising branch [spec XMU], the longitudinal
     // stiffness [spec CX_MULT] and the grip lost to sliding speed [spec SPEED_SENSITIVITY]; the friction circle (no
     // COMBINED_FACTOR in the data, Assetto Corsa's 2)
     curve: 'brush',
     curveFullness: 0.22,
-    friction_limit_angle: 15,
+    friction_limit_angle: 7,
     peakSlipLoadGain: 0.0154,
     peakSlipPressureGain: 0.37,
     combinedExponent: 2,
@@ -534,7 +543,7 @@ const DRY: TyresCompoundData = {
     speedSensitivity: 0.00316,
     // Unused by a brush tyre (the magic-formula family's stiffness law)
     pKy2: 3.65,
-    slip_ratio_limit: peakSlipRatio(15, 1.08),
+    slip_ratio_limit: peakSlipRatio(7, 1.08),
     new_combined: false,
     fx_shift_SA: 0,
     fx_scale_SA: 0,
@@ -624,7 +633,7 @@ const TYRES = {
   PhysicsTyreCompound_Proto_Wet: deriveRainCompound(DRY, 'wet', 'PhysicsTyreCompound_Proto_Wet', 'Wet'),
 } satisfies Partial<Record<PhysicsTyreCompound, TyresCompoundData>>;
 
-/** Equivalent box 1 × 0.5 × 2.5 m [spec car.ini INERTIA, derived] */
+/** Inertia of a box of the car's mass (a × b m across the axis) [spec car.ini INERTIA 1 × 0.5 × 2.5 m, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
 export const ZONDA_C12R_CONFIG = {
@@ -639,7 +648,11 @@ export const ZONDA_C12R_CONFIG = {
     trackWidthFront: 1.725,
     trackWidthRear: 1.675,
     cgHeight: CG_HEIGHT,
-    inertia: { pitch: box(0.5, 2.5), roll: box(1, 0.5), yaw: box(1, 2.5) },
+    // Pitch and roll from the data's box. Yaw from the C12's own outer box, 2.055 m wide and 4.395 m long [est], as the
+    // data's box is meant to be the car's size: on its 1 × 2.5 m the yaw inertia was 725 kg·m², a third of the 496R's
+    // on 1200 kg (a dynamic index k²/ab of 0.31; 1.0 here, as the 496R's), and the nose turned in three times faster than
+    // the body's slip could follow
+    inertia: { pitch: box(0.5, 2.5), roll: box(1, 0.5), yaw: box(2.055, 4.395) },
     // [spec HUB_MASS]
     unsprungMassFront: HUB_KG,
     unsprungMassRear: HUB_KG,
@@ -706,8 +719,8 @@ export const ZONDA_C12R_CONFIG = {
 } satisfies CarPhysicsConfig;
 
 /** The slick's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
-const PEAK_BRAKE_SLIP = 0.1988;
-const PEAK_DRIVE_SLIP = 0.33;
+const PEAK_BRAKE_SLIP = 0.1021;
+const PEAK_DRIVE_SLIP = 0.1283;
 const TC_LEVELS = tcLevelsForPeak(PEAK_DRIVE_SLIP);
 
 /**

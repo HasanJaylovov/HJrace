@@ -260,8 +260,8 @@ function checkTyre(label: string, mod: ModData, tyre: AxleTyre, c: TyreCheck): v
   }
 }
 
-/** Mass, inertia box, steering, wheelbase, tracks, hub masses, weight split */
-function checkChassis(label: string, mod: ModData, config: CarPhysicsConfig): void {
+/** Mass, inertia box (its yaw unless `ownYaw`), steering, wheelbase, tracks, hub masses, weight split */
+function checkChassis(label: string, mod: ModData, config: CarPhysicsConfig, ownYaw = false): void {
   const ch = config.chassis;
   const mass = mod.num('car.ini', 'BASIC', 'TOTALMASS');
   eq(`${label} TOTALMASS`, ch.totalMassKg, mass);
@@ -269,7 +269,7 @@ function checkChassis(label: string, mod: ModData, config: CarPhysicsConfig): vo
   const box = (a: number, b: number) => (mass / 12) * (a * a + b * b);
   eq(`${label} INERTIA pitch`, ch.inertia.pitch, box(h, l));
   eq(`${label} INERTIA roll`, ch.inertia.roll, box(w, h));
-  eq(`${label} INERTIA yaw`, ch.inertia.yaw, box(w, l));
+  if (!ownYaw) eq(`${label} INERTIA yaw`, ch.inertia.yaw, box(w, l));
   eq(`${label} STEER_LOCK / STEER_RATIO`, ch.maxRoadWheelDeg, mod.num('car.ini', 'CONTROLS', 'STEER_LOCK') / mod.num('car.ini', 'CONTROLS', 'STEER_RATIO'));
   const s = (sec: string, key: string) => mod.num('suspensions.ini', sec, key);
   eq(`${label} WHEELBASE`, ch.wheelbase, s('BASIC', 'WHEELBASE'));
@@ -1101,9 +1101,16 @@ section('F1 2007', 'cim_2007_ferrari', (mod) => {
 // drags, two wings and two diffuser elements, brakes on the rear wheels alone, no driver aids
 section('Pagani Zonda C12R', 'exzzeria_pagani_zonda_c12r', (mod) => {
   const config = ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig;
-  checkChassis('C12R', mod, config);
+  // Its own yaw inertia, the front tie rod's inner joint and the tyres' peak slip angle depart from the data (the
+  // reasons are in the config): the data's values here, as the config's notes give them
+  const inertiaBox = mod.vec('car.ini', 'BASIC', 'INERTIA');
+  eq('C12R INERTIA as noted (1 × 0.5 × 2.5 m)', [1, 0.5, 2.5].every((v, k) => v === inertiaBox[k]) ? 1 : 0, 1);
+  checkChassis('C12R', mod, config, true);
   checkProfile('C12R', mod, config, ZONDA_C12R_SIM_PROFILE);
-  checkSuspension('C12R', mod, config, { hardpoints: { front: ALL, rear: ALL }, noRide: true });
+  checkSuspension('C12R', mod, config, { hardpoints: { front: [0, 1, 2, 3, 4, 5, 7], rear: ALL }, noRide: true });
+  const steerJoint = mod.vec('suspensions.ini', 'FRONT', 'WBCAR_STEER');
+  eq('C12R front WBCAR_STEER as noted (0.5, 0.1, 0.125)', [0.5, 0.1, 0.125].every((v, k) => v === steerJoint[k]) ? 1 : 0, 1);
+  for (const AX of ['FRONT', 'REAR']) eq(`C12R ${AX} FRICTION_LIMIT_ANGLE as noted (15°)`, 15, mod.num('tyres.ini', AX, 'FRICTION_LIMIT_ANGLE'));
   checkDriveline('C12R', mod, config);
   eq('C12R ALTITUDE_SENSITIVITY', config.engine.airDensitySensitivity ?? NaN, mod.num('engine.ini', 'ENGINE_DATA', 'ALTITUDE_SENSITIVITY'));
   eq('C12R CHANGE_DN_TIME', config.gearbox.downshiftTimeS ?? NaN, mod.num('drivetrain.ini', 'GEARBOX', 'CHANGE_DN_TIME') / 1000);
@@ -1127,7 +1134,7 @@ section('Pagani Zonda C12R', 'exzzeria_pagani_zonda_c12r', (mod) => {
 
   // The one dry tyre (FRONT / REAR): the newer data's reference μ at FZ0, no load tables
   const dry = compoundData(config, config.compoundSlots.soft);
-  const keys = [...V10_SHAPE.filter((k) => k !== 'COMBINED_FACTOR'), 'WIDTH', 'RADIUS', 'RIM_RADIUS', 'RADIUS_ANGULAR_K', 'DAMP', 'XMU', 'RELAXATION_LENGTH', 'ROLLING_RESISTANCE_0', 'ROLLING_RESISTANCE_1', 'ROLLING_RESISTANCE_SLIP', 'PRESSURE_RR_GAIN', 'CAMBER_GAIN', 'DCAMBER_0', 'DCAMBER_1', 'PRESSURE_IDEAL', 'PRESSURE_STATIC', 'PRESSURE_D_GAIN', 'FZ0', 'LS_EXPY', 'LS_EXPX', 'BRAKE_DX_MOD'];
+  const keys = [...V10_SHAPE.filter((k) => k !== 'COMBINED_FACTOR' && k !== 'FRICTION_LIMIT_ANGLE'), 'WIDTH', 'RADIUS', 'RIM_RADIUS', 'RADIUS_ANGULAR_K', 'DAMP', 'XMU', 'RELAXATION_LENGTH', 'ROLLING_RESISTANCE_0', 'ROLLING_RESISTANCE_1', 'ROLLING_RESISTANCE_SLIP', 'PRESSURE_RR_GAIN', 'CAMBER_GAIN', 'DCAMBER_0', 'DCAMBER_1', 'PRESSURE_IDEAL', 'PRESSURE_STATIC', 'PRESSURE_D_GAIN', 'FZ0', 'LS_EXPY', 'LS_EXPX', 'BRAKE_DX_MOD'];
   for (const axle of ['front', 'rear'] as const) {
     const AX = axle.toUpperCase();
     const tyre = axleTyre(dry, axle);
