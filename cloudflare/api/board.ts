@@ -191,22 +191,64 @@ export async function isBanned(db: D1Database, keyHash: string, nameKeys: readon
   }
 }
 
-/** This driver's place on a board (their fastest lap of any class against everyone else's) and the board's size */
-async function placeOf(deps: BoardDeps, rec: CheckedLap, event: string, nameKey: string): Promise<{ rank: number; total: number }> {
-  const board = [rec.trackId, rec.vehicle, rec.conditions.physicsVersion, event];
-  const best = deps.db
+/**
+ * The boards' order kept per driver (migration 0017, board_best and board_counts, kept by triggers on `laps`): a board
+ * read takes its rows from it instead of ranking every lap on the board. Before the migration, and on any error, the
+ * laps are ranked as before, with the same answer.
+ */
+const KEPT_BOARD = "b.track_id = ? AND b.vehicle = ? AND b.physics = ? AND b.event = ?";
+/** A driver's row in the kept order, as `me` (t: time, c: created, i: lap id) */
+const KEPT_ME = "(SELECT lap_time_ms AS t, created_at AS c, lap_id AS i FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?)";
+/** The rows before `me` in the board's order (the time first, so the index takes the range) */
+const KEPT_BEFORE_ME = "b.lap_time_ms <= me.t AND (b.lap_time_ms, b.created_at, b.lap_id) < (me.t, me.c, me.i)";
+
+function missingKeptOrder(err: unknown): boolean {
+  return /no such table: board_(best|counts)/i.test(err instanceof Error ? err.message : String(err));
+}
+
+async function keptPlaceOf(db: D1Database, board: unknown[], nameKey: string, lapTimeMs: number): Promise<{ rank: number; total: number }> {
+  const [ahead, counted] = await db.batch([
+    db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND lap_time_ms < " +
+          "COALESCE((SELECT lap_time_ms FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?), ?)",
+      )
+      .bind(...board, ...board, nameKey, lapTimeMs),
+    db.prepare("SELECT drivers FROM board_counts WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ?").bind(...board),
+  ]);
+  return {
+    rank: 1 + ((ahead.results[0] as { n: number } | undefined)?.n ?? 0),
+    total: (counted.results[0] as { drivers: number } | undefined)?.drivers ?? 0,
+  };
+}
+
+/**
+ * A driver's place on a board (their fastest lap of any class against everyone else's) and the board's size; `lapTimeMs`
+ * stands for their best when they have no lap there. `board`: circuit, car, revision, event
+ */
+export async function boardPlace(db: D1Database, board: [string, string, number, string], nameKey: string, lapTimeMs: number): Promise<{ rank: number; total: number }> {
+  try {
+    return await keptPlaceOf(db, board, nameKey, lapTimeMs);
+  } catch (err) {
+    if (!missingKeptOrder(err)) console.error("board place from the kept order", err instanceof Error ? err.message : "error");
+  }
+  const best = db
     .prepare("SELECT MIN(lap_time_ms) AS best FROM laps WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?")
     .bind(...board, nameKey);
-  const [mine, drivers] = await deps.db.batch([
+  const [mine, drivers] = await db.batch([
     best,
-    deps.db
+    db
       .prepare("SELECT name_key, MIN(lap_time_ms) AS best FROM laps WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? GROUP BY name_key")
       .bind(...board),
   ]);
-  const myBest = (mine.results[0] as { best: number | null } | undefined)?.best ?? rec.lapTimeMs;
+  const myBest = (mine.results[0] as { best: number | null } | undefined)?.best ?? lapTimeMs;
   const all = drivers.results as { best: number }[];
   return { rank: 1 + all.filter((d) => d.best < myBest).length, total: all.length };
 }
+
+/** This driver's place on a board after their lap went up, and the board's size */
+const placeOf = (deps: BoardDeps, rec: CheckedLap, event: string, nameKey: string) =>
+  boardPlace(deps.db, [rec.trackId, rec.vehicle, rec.conditions.physicsVersion, event], nameKey, rec.lapTimeMs);
 
 /** A driver's row of one class on one board (one at most: index laps_driver_class), after the circuit, car, revision and event */
 const LAP_CLASS_WHERE = "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND assists = ? AND realism = ? AND surface = ? AND name_key = ?";
@@ -483,6 +525,72 @@ export function askedBoardBase(q: URLSearchParams, track: string): number | null
   return Number.isInteger(base) && boardChoices(track).some((c) => c.base === base) ? base : null;
 }
 
+/**
+ * One car's whole board (no class narrowing) from the order kept per driver: the same answer as ranking the laps (the
+ * rest of `listLaps`), read from the board's own rows. A page reads its places; a driver's place reads the places
+ * ahead of theirs; the size and the car's revisions are counted as laps change.
+ */
+async function keptBoard(
+  db: D1Database,
+  board: [string, string, number, string],
+  opts: { limit: number; offset: number; near: number; nameKey: string },
+): Promise<Record<string, unknown>> {
+  const [track, vehicle, , event] = board;
+  const rowsIn = (order: string) => `SELECT l.* FROM ${order} JOIN laps l ON l.id = b.lap_id`;
+  const statements = [
+    db.prepare(`${rowsIn("board_best b")} WHERE ${KEPT_BOARD} ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ? OFFSET ?`).bind(...board, opts.limit, opts.offset),
+    db.prepare("SELECT drivers FROM board_counts WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ?").bind(...board),
+    // The revisions this car has laps under, newest first
+    db.prepare("SELECT physics FROM board_counts WHERE track_id = ? AND vehicle = ? AND event = ? AND drivers > 0 ORDER BY physics DESC").bind(track, vehicle, event),
+  ];
+  const { nameKey, near } = opts;
+  if (nameKey) {
+    statements.push(
+      db.prepare(`${rowsIn("board_best b")} WHERE ${KEPT_BOARD} AND b.name_key = ?`).bind(...board, nameKey),
+      // The places before the driver's, the drivers faster than them (a tie on time shares a rank) and the slowest of
+      // those: the place just above
+      db
+        .prepare(
+          `SELECT COUNT(*) AS before, COALESCE(SUM(b.lap_time_ms < me.t), 0) AS ahead, MAX(CASE WHEN b.lap_time_ms < me.t THEN b.lap_time_ms END) AS above ` +
+            `FROM ${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND ${KEPT_BEFORE_ME}`,
+        )
+        .bind(...board, nameKey, ...board),
+    );
+    if (near > 0) {
+      statements.push(
+        // The places either side of the driver's: those before, nearest first, then theirs and those after
+        db
+          .prepare(
+            `${rowsIn(`${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND ${KEPT_BEFORE_ME}`)} ORDER BY b.lap_time_ms DESC, b.created_at DESC, b.lap_id DESC LIMIT ?`,
+          )
+          .bind(...board, nameKey, ...board, near),
+        db
+          .prepare(
+            `${rowsIn(`${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND b.lap_time_ms >= me.t AND (b.lap_time_ms, b.created_at, b.lap_id) >= (me.t, me.c, me.i)`)} ` +
+              "ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ?",
+          )
+          .bind(...board, nameKey, ...board, near + 1),
+      );
+    }
+  }
+  const results = await db.batch(statements);
+  const mine = nameKey ? (results[3].results[0] as unknown as LapRow | undefined) : undefined;
+  const place = nameKey ? (results[4].results[0] as { before: number; ahead: number; above: number | null } | undefined) : undefined;
+  const body: Record<string, unknown> = {
+    laps: (results[0].results as unknown as LapRow[]).map(entryOf),
+    offset: opts.offset,
+    total: (results[1].results[0] as { drivers: number } | undefined)?.drivers ?? 0,
+    physics: (results[2].results as { physics: number }[]).map((r) => r.physics),
+    me: mine ? { rank: 1 + (place?.ahead ?? 0), pos: 1 + (place?.before ?? 0), lap: entryOf(mine), aboveMs: place?.above ?? null } : null,
+  };
+  if (near > 0 && mine) {
+    const before = (results[5].results as unknown as LapRow[]).slice().reverse();
+    const from = (results[6].results as unknown as LapRow[]);
+    body.near = { pos: 1 + (place?.before ?? 0) - before.length, laps: [...before, ...from].map(entryOf) };
+  }
+  return body;
+}
+
 export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
   const q = url.searchParams;
   const track = q.get("track") ?? "";
@@ -515,12 +623,14 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
     where = "track_id = ? AND vehicle = ? AND physics = ? AND event = ?";
     binds.push(track, vehicle, physics, event);
   }
+  let narrowed = false;
   const narrow = (column: keyof LapConditions, allowed: readonly string[]) => {
     const value = q.get(column);
     if (value === null || value === "") return;
     if (!allowed.includes(value)) throw new Error(column);
     where += ` AND ${column} = ?`;
     binds.push(value);
+    narrowed = true;
   };
   try {
     narrow("assists", ASSIST_PRESETS);
@@ -528,6 +638,18 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
     narrow("surface", ["dry", "wet"]);
   } catch {
     return fail("Unknown filter value");
+  }
+  const name = q.get("name");
+  const nameKey = name && name.length <= 64 ? driverNameKey(name) : "";
+
+  // One car's whole board: from the order kept per driver (migration 0017)
+  if (!allCars && !narrowed) {
+    try {
+      const body = await keptBoard(deps.db, [track, vehicle, physics, event], { limit, offset, near, nameKey });
+      return { status: 200, body };
+    } catch (err) {
+      if (!missingKeptOrder(err)) console.error("board from the kept order", err instanceof Error ? err.message : "error");
+    }
   }
 
   // Each driver's fastest row; `pos` is their place in the board's order (a tie on time goes to the earlier lap)
@@ -541,8 +663,6 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
       ? deps.db.prepare("SELECT 1 AS physics WHERE 0")
       : deps.db.prepare("SELECT DISTINCT physics FROM laps WHERE track_id = ? AND vehicle = ? AND event = ? ORDER BY physics DESC").bind(track, vehicle, event),
   ];
-  const name = q.get("name");
-  const nameKey = name && name.length <= 64 ? driverNameKey(name) : "";
   if (nameKey) {
     statements.push(
       deps.db.prepare(`SELECT * FROM (${best}) WHERE rn = 1 AND name_key = ?`).bind(...binds, nameKey),
