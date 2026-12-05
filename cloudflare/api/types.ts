@@ -72,6 +72,8 @@ export interface DurableObjectState {
   acceptWebSocket(ws: ServerSocket, tags?: string[]): void;
   getWebSockets(tag?: string): ServerSocket[];
   setWebSocketAutoResponse(pair: unknown): void;
+  /** When the runtime last answered this socket's ping for the object (setWebSocketAutoResponse); null if never */
+  getWebSocketAutoResponseTimestamp?(ws: ServerSocket): Date | null;
 }
 
 /** Bindings and settings of the librecorsa.org Worker (wrangler.jsonc); every online feature is optional */
@@ -101,7 +103,7 @@ export interface Env {
   /** The anonymous usage counter (usage.ts): its switch, and how often one address may report */
   ONLINE_USAGE?: string;
   USAGE_LIMIT?: RateLimit;
-  /** The live count (presence.ts): the one object that counts the heartbeats, its switch, and how often one address may beat */
+  /** The live count (presence.ts): the one object that counts the tabs, its switch, and how often one address may connect or beat */
   PRESENCE?: DurableObjectNamespace;
   ONLINE_LIVE?: string;
   LIVE_LIMIT?: RateLimit;

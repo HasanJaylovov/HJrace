@@ -22,7 +22,8 @@
  *   GET /api/stats, GET /api/stats/circuit              tabs in view and drivers to date; a circuit's laps and drivers (stats.ts)
  *   GET /api/stats/popular, GET /api/stats/totals      the most-driven circuits and cars; hours, laps and countries to date (stats.ts)
  *   GET /api/stats/public                              public aggregate stats for /stats (stats.ts)
- *   POST /api/live                a heartbeat from a tab with the game in view, for the live count (presence.ts)
+ *   GET /api/live                 WebSocket from a tab with the game open, for the live count (presence.ts)
+ *   POST /api/live                a heartbeat from a tab with the game in view (the game before the socket)
  *   POST /api/support/webhook, POST /api/support/code, GET /api/support/progress   supporters: Buy Me a Coffee's
  *                                 webhook, a driver's code for their message, the month's total (support.ts)
  *   POST /api/support/credit, GET /api/support/credits  thanked by name in the credits, and the names (support.ts)
@@ -101,7 +102,7 @@ export function onlineConfig(env: Env): {
   };
 }
 
-/** The one object that counts the heartbeats (presence.ts) */
+/** The one object that counts the tabs (presence.ts) */
 const presenceOf = (ns: DurableObjectNamespace) => ns.get(ns.idFromName("live"));
 
 /** Tabs on /play in view now; null when the count can't be read */
@@ -539,7 +540,21 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     }
   }
 
-  // A heartbeat from a tab with the game in view (src/lib/net/live-heartbeat.ts): no body, nothing about who sent it
+  // A tab's connection for the live count (src/lib/net/live-heartbeat.ts): one request for as long as the tab is open,
+  // pinged while it is in view (presence.ts). The object reads nothing from the request but that it is a WebSocket
+  if (path === "/api/live" && request.method === "GET") {
+    if (!config.live || !env.PRESENCE) return json({ ok: false, error: "The live count is off" }, 404, origin);
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ ok: false, error: "Expected a WebSocket" }, 426, origin);
+    if (await overLimit(env.LIVE_LIMIT, request)) return json({ ok: false, error: "Too many connections" }, 429, origin);
+    try {
+      return await presenceOf(env.PRESENCE).fetch(request);
+    } catch (err) {
+      console.error("live", err);
+      return json({ ok: false, error: "Not counted" }, 500, origin);
+    }
+  }
+
+  // A heartbeat from a tab with the game in view, from the game before the connection: no body, nothing about who sent it
   if (path === "/api/live" && request.method === "POST") {
     if (!config.live || !env.PRESENCE) return json({ ok: false, error: "The live count is off" }, 404, origin);
     if (env.LIVE_LIMIT) {
