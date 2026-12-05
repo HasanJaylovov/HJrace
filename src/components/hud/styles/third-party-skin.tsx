@@ -11,6 +11,7 @@ export type SkinCut = "sm" | "md" | "lg";
 const SKIN_IDS = new Set<string>(THIRD_PARTY_HUD_LAYOUTS.map((l) => l.id));
 
 const SKIN_CLASS: Record<ThirdPartySkin, string> = {
+  tinypedal: `${skinCss.skinRoot} ${skinCss.skin_tinypedal}`,
   irdashies: `${skinCss.skinRoot} ${skinCss.skin_irdashies}`,
   racevision: `${skinCss.skinRoot} ${skinCss.skin_racevision}`,
   h2h: `${skinCss.skinRoot} ${skinCss.skin_h2h}`,

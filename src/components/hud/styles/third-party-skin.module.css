@@ -25,6 +25,40 @@
   --tp-best: var(--color-lc-best);
 }
 
+.skin_tinypedal {
+  /* TinyPedal: flat square #222222/#2A2A2A/#333333 cells at 90 %, #777777 caption strips, light-grey inverted player & selection (#DDDDDD / #000000), bold monospace */
+  --tp-bg: rgb(34 34 34 / 0.92);
+  --tp-bg-soft: rgb(51 51 51 / 0.92);
+  --tp-bg-deep: rgb(26 26 26 / 0.92);
+  --tp-bg-head: rgb(119 119 119 / 0.92);
+  --tp-row-a: rgb(34 34 34 / 0.92);
+  --tp-row-b: rgb(42 42 42 / 0.92);
+  --tp-border: rgb(119 119 119 / 0.55);
+  --tp-border-soft: rgb(85 85 85 / 0.55);
+  --tp-ink: #ffffff;
+  --tp-ink-soft: #dddddd;
+  --tp-ink-dim: #aaaaaa;
+  --tp-accent: #00ccff;
+  --tp-accent-text: #44ddff;
+  --tp-fill-ink: #000000;
+  --tp-player-bg: rgb(204 204 204 / 0.96);
+  --tp-player-ink: #000000;
+  --tp-player-box: rgb(221 221 221 / 0.96);
+  --tp-radius: 0px;
+  --tp-radius-sm: 0px;
+  --tp-btn-bg: rgb(51 51 51 / 0.92);
+  --tp-btn-bg-hover: rgb(85 85 85 / 0.95);
+  --tp-btn-edge: transparent;
+  --tp-btn-ink: #dddddd;
+  --tp-sel-bg: #dddddd;
+  --tp-sel-edge: #dddddd;
+  --tp-sel-ink: #000000;
+  --tp-soft-bg: rgb(0 136 136 / 0.9);
+  --tp-soft-edge: transparent;
+  --tp-soft-ink: #ffffff;
+  font-family: var(--font-geist-mono), ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
 .skin_irdashies {
   /* Tailwind slate: panel slate-800/90, bars and cells slate-900, rows alternating */
   --tp-bg: rgb(30 41 59 / 0.9);
@@ -245,6 +279,7 @@
 .skin_racevision:is(.panel, .banner) {
   font-weight: 800;
 }
+.skin_tinypedal:is(.panel, .banner),
 .skin_h2h:is(.panel, .banner),
 .skin_blocks:is(.panel, .banner) {
   font-weight: 700;
@@ -255,6 +290,10 @@
 :is(.skin_irdashies, .skin_blocks):is(.panel, .banner) :is(:global(.lc-data), :global(.lc-mono)) {
   font-family: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+}
+.skin_tinypedal:is(.panel, .banner) :is(:global(.lc-data), :global(.lc-mono)) {
+  font-family: var(--font-geist-mono), ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 700;
 }
 .skin_irdashies:is(.panel, .banner) :global(.lc-data) {
   font-weight: 500;
@@ -373,6 +412,11 @@
   background: color-mix(in srgb, var(--tp-tone) 12%, #0d0b09f2);
 }
 
+/* TinyPedal: flat #222222 bar with a solid 2 px top accent rule when toned */
+.skin_tinypedal.panel:not(.tone_default) {
+  box-shadow: inset 0 2px 0 var(--tp-tone);
+}
+
 /* Blocks: a flat block; toned, a solid bar of the tone along its top */
 .skin_blocks.panel:not(.tone_default) {
   box-shadow: inset 0 3px 0 var(--tp-tone);
@@ -394,6 +438,7 @@
 .pip {
   border-radius: 9999px;
 }
+.skin_tinypedal .pip,
 .skin_h2h .pip,
 .skin_retro .pip,
 .skin_blocks .pip {
@@ -503,6 +548,15 @@
   --tp-chrome-face: var(--tp-bg);
 }
 
+/* TinyPedal: flat dark bar with solid full-height tag cell and crisp 2 px top tone bar */
+.skin_tinypedal.banner > .chrome {
+  background: var(--tp-bg);
+  box-shadow: inset 0 2px 0 var(--tp-tone);
+}
+.skin_tinypedal.banner.tone_default > .chrome {
+  box-shadow: none;
+}
+
 /* Blocks: the flag row's construction, a block whose call is a solid cell of its colour from edge to edge */
 .skin_blocks.banner:has(> .tag) {
   align-items: stretch;
@@ -579,6 +633,17 @@
   border-radius: 0;
   letter-spacing: 0.06em;
   clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px);
+}
+
+/* TinyPedal: flat square monospace chips, crisp solid fill */
+.skin_tinypedal.tag {
+  border-radius: 0;
+  font-weight: 700;
+  box-shadow: none;
+}
+.skin_tinypedal.tag.tone_default {
+  background: var(--tp-bg-soft);
+  color: var(--tp-ink);
 }
 
 /* Blocks: square, black-weight caps */
@@ -671,6 +736,11 @@
   box-shadow: none;
 }
 
+/* TinyPedal: flat #333333 cells; chosen inverts to #000000 on #DDDDDD */
+.skin_tinypedal.btn {
+  font-weight: 700;
+}
+
 /* Blocks: header cells; chosen inverts to black on white */
 .skin_blocks.btn {
   font-weight: 900;
@@ -687,6 +757,12 @@
   font-weight: 600;
   color: var(--tp-ink-dim);
   white-space: nowrap;
+}
+.skin_tinypedal .label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #dddddd;
 }
 .skin_irdashies .label {
   font-size: 10px;
@@ -722,6 +798,10 @@
 }
 
 /* A big reading (lap time, a dial's value, a temperature) */
+.skin_tinypedal .readout,
+.skin_tinypedal .readout:is(:global(.lc-data), :global(.lc-mono)) {
+  font-weight: 700;
+}
 .skin_irdashies .readout,
 .skin_irdashies .readout:is(:global(.lc-data), :global(.lc-mono)) {
   font-weight: 500;
@@ -746,6 +826,14 @@
 /* A list row (relative, standings, laps) */
 .row {
   border-radius: 0;
+}
+.skin_tinypedal .row:nth-child(odd),
+.skin_tinypedal tr.row:nth-child(odd) > td {
+  background: var(--tp-row-a);
+}
+.skin_tinypedal .row:nth-child(even),
+.skin_tinypedal tr.row:nth-child(even) > td {
+  background: var(--tp-row-b);
 }
 .skin_irdashies .row:nth-child(odd),
 .skin_irdashies tr.row:nth-child(odd) > td {
@@ -780,6 +868,11 @@
 /* The player's row (also used without .row) */
 .playerRow,
 tr.playerRow > td {
+  background: var(--tp-player-bg);
+  color: var(--tp-player-ink);
+}
+.skin_tinypedal .row.playerRow,
+.skin_tinypedal tr.row.playerRow > td {
   background: var(--tp-player-bg);
   color: var(--tp-player-ink);
 }
@@ -830,6 +923,32 @@ tr.playerRow > td {
 }
 .skin_racevision tr.row.playerRow > td.pos {
   background: var(--tp-player-box);
+}
+.skin_tinypedal li.row > .pos {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  margin-left: -8px;
+  background: var(--tp-bg-soft);
+  color: var(--tp-ink);
+  font-weight: 700;
+}
+.skin_tinypedal li.row.playerRow > .pos {
+  background: var(--tp-player-box);
+  color: var(--tp-player-ink);
+}
+.skin_tinypedal tr.row > td.pos {
+  text-align: center;
+  padding-right: 0;
+  background: var(--tp-bg-soft);
+  color: var(--tp-ink);
+  font-weight: 700;
+}
+.skin_tinypedal tr.row.playerRow > td.pos {
+  background: var(--tp-player-box);
+  color: var(--tp-player-ink);
 }
 .skin_irdashies li.row > .pos {
   align-self: stretch;
@@ -902,6 +1021,9 @@ tr.playerRow > td {
 
 /* A slim bar (a live readout strip, a session bar) */
 .subBar {
+  background: var(--tp-bg-soft);
+}
+.skin_tinypedal .subBar {
   background: var(--tp-bg-soft);
 }
 .skin_irdashies .subBar {
