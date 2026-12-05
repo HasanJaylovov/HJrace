@@ -83,6 +83,7 @@ import { EnduranceHud, ENDURANCE_STYLE } from "./hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "./hud/styles/RacingLineHud";
 import { MinimalHud, MINIMAL_STYLE } from "./hud/styles/MinimalHud";
 import { PhoneHud, usePhoneLayout } from "./hud/styles/PhoneHud";
+import { TinyPedalHud, TINYPEDAL_STYLE } from "./hud/styles/TinyPedalHud";
 import { IrDashiesHud } from "./hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "./hud/styles/RaceVisionHud";
 import { HeadToHeadHud } from "./hud/styles/HeadToHeadHud";
@@ -142,6 +143,7 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   "racing-line": { component: RacingLineHud, ...RACING_LINE_STYLE },
   bare: { component: MinimalHud, ...MINIMAL_STYLE },
   // Third-party layouts (hud-layouts.ts), recreated from other open-source HUD projects
+  tinypedal: { component: TinyPedalHud, ...TINYPEDAL_STYLE },
   irdashies: { component: IrDashiesHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownRadar: true },
   racevision: { component: RaceVisionHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, topClearance: 80, ownDeltaBar: true, ownRadar: true },
   h2h: { component: HeadToHeadHud, bottomClearance: 200, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownRadar: true },

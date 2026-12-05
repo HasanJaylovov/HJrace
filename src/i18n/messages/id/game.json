@@ -450,6 +450,7 @@
     "formulaDetail": "Menara balapan, pil waktu, dial energi, status mobil",
     "gtSim": "ACC-Like",
     "gtSimDetail": "Panel waktu, relatif, radar, instrumen, ban",
+    "tinypedalDetail": "Batang telemetri, grafik jejak, relatif, dan bahan bakar",
     "irdashiesDetail": "Klasemen, penghitung lap, input, dan lampu gigi",
     "racevisionDetail": "Klasemen, relatif, kapsul input, dan grafik",
     "h2hDetail": "Mobil di depan dan belakang, gap, dan delta lap",

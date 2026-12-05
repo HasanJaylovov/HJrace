@@ -20,6 +20,7 @@ import { cleanHudLayoutParts, HUD_PART_IDS, type HudLayoutParts } from "@/lib/se
 import { useLapDeltaTracker } from "@/components/hud/useLapDelta";
 import { HudRunProvider } from "@/components/hud/styles/third-party-parts";
 import { HudSkinProvider, skinRootClass, thirdPartySkinOf } from "@/components/hud/styles/third-party-skin";
+import { TinyPedalHud, TINYPEDAL_STYLE } from "@/components/hud/styles/TinyPedalHud";
 import { IrDashiesHud } from "@/components/hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "@/components/hud/styles/RaceVisionHud";
 import { HeadToHeadHud } from "@/components/hud/styles/HeadToHeadHud";
@@ -63,6 +64,7 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
   "gt-sim": { component: GtSimHud, options: GT_SIM_STYLE },
   // The third-party layouts, as F1TelemetryHud's HUD_STYLES gives them
+  tinypedal: { component: TinyPedalHud, options: TINYPEDAL_STYLE },
   irdashies: { component: IrDashiesHud, options: { bottomClearance: 200, mfdFolded: true } },
   racevision: { component: RaceVisionHud, options: { bottomClearance: 200, mfdFolded: true, topClearance: 80 } },
   h2h: { component: HeadToHeadHud, options: { bottomClearance: 200, mfdFolded: true } },

@@ -55,6 +55,12 @@ export const BUILT_IN_HUD_LAYOUTS = [
 /** Layouts recreated from other open-source HUD projects, credited to their authors */
 export const THIRD_PARTY_HUD_LAYOUTS = [
   {
+    id: "tinypedal",
+    label: "TinyPedal",
+    get detail() { return t("game.hudLayouts.tinypedalDetail"); },
+    credit: { author: "s-victor", repoUrl: "https://github.com/TinyPedal/TinyPedal", license: "GPL-3.0" },
+  },
+  {
     id: "irdashies",
     label: "irDashies",
     get detail() { return t("game.hudLayouts.irdashiesDetail"); },

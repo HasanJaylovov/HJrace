@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { HudPreset } from "@/lib/settings/hud-layouts";
+import { draw as tinypedalDraw } from "./hud-previews/tinypedal";
 import { draw as irdashiesDraw } from "./hud-previews/irdashies";
 import { draw as racevisionDraw } from "./hud-previews/racevision";
 import { draw as h2hDraw } from "./hud-previews/h2h";
@@ -389,6 +390,7 @@ const COMMUNITY: Record<string, HudPreviewDraw> = {
 
 /** The third-party layouts' drawings (hud-previews/*.tsx) */
 const THIRD_PARTY: Record<string, HudPreviewDraw> = {
+  tinypedal: tinypedalDraw,
   irdashies: irdashiesDraw,
   racevision: racevisionDraw,
   h2h: h2hDraw,

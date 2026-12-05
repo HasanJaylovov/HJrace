@@ -450,6 +450,7 @@
     "formulaDetail": "Torre di gara, tempi, quadrante dell’energia, stato dell’auto",
     "gtSim": "ACC-Like",
     "gtSimDetail": "Tempi, relativo, radar, strumenti e gomme",
+    "tinypedalDetail": "Barre telemetria, grafico tracciato, relativo e carburante",
     "irdashiesDetail": "Classifica, cronometro, comandi e luci di cambiata",
     "racevisionDetail": "Classifica, relativo, indicatore dei comandi e grafico",
     "h2hDetail": "Le auto davanti e dietro, distacchi e delta del giro",

@@ -43,6 +43,7 @@ const LAYOUT_SLOT: Readonly<Record<HudPreset, BroadcastSlot>> = {
   formula: LEFT,
   // The timing plate and the relative list run down the left
   "gt-sim": RIGHT,
+  tinypedal: RIGHT,
   irdashies: RIGHT,
   racevision: RIGHT,
   h2h: RIGHT,

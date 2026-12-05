@@ -450,6 +450,7 @@
     "formulaDetail": "Rennturm, Zeitenfelder, Energieanzeige, Autostatus",
     "gtSim": "ACC-Like",
     "gtSimDetail": "Zeitentafel, Relativ, Radar, Instrumente, Reifen",
+    "tinypedalDetail": "Telemetrie-Balken, Spurkurve, Relativ und Kraftstoff",
     "irdashiesDetail": "Wertung, Rundentimer, Eingaben und Schaltlichter",
     "racevisionDetail": "Wertung, Relativ, Eingabeanzeige und Graph",
     "h2hDetail": "Die Autos davor und dahinter, Abstände und Rundendeltas",
