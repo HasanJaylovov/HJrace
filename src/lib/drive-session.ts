@@ -93,9 +93,9 @@ import {
   resolveLiveTunerPresetPatch,
 } from "@/lib/sim/live-tuner-presets";
 import { revRangeFor, SHIFT_BEEP_BELOW_LIMITER_RPM } from "@/lib/sim/rev-range";
-import { WingMirrors } from "@/lib/render/wing-mirrors";
+import { WING_MIRROR_FAR_M, WING_MIRROR_HALF_FAR_M, WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
-import { VirtualMirror } from "@/lib/render/virtual-mirror";
+import { VIRTUAL_MIRROR_FAR_M, VIRTUAL_MIRROR_HALF_FAR_M, VirtualMirror } from "@/lib/render/virtual-mirror";
 import { virtualMirrorWanted } from "@/lib/render/virtual-mirror-auto";
 import { mouseSteerFromPointer } from "@/lib/input/mouse-steer";
 import { TripleViewRig } from "@/lib/render/triple-views";
@@ -182,7 +182,7 @@ import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
-import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
+import { setSceneryDensityScale, setSceneryReach, SHORT_SCENERY_DENSITY, SHORT_SCENERY_REACH, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
 import { setAnisotropyQuality } from "@/lib/render/texture-anisotropy";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
@@ -2384,6 +2384,9 @@ export class DriveSession {
     // The composite is needed on any WebGPU renderer, `?bare` included: its GLSL ShaderMaterial can't draw there
     const virtualMirror = new VirtualMirror(renderer, scene, prepared?.kit.virtualMirror);
     let virtualMirrorShown = false;
+    // Live wing mirrors (created once a car's GLB attaches) and the mirror cadence clock (used by applyGraphics)
+    let wingMirrors: WingMirrors | null = null;
+    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
 
     // Three screens (Settings > Display > Screens): each screen draws its own view (TripleViewRig), turned and framed
     // for where it stands, through its own post-processing chain into its third of the canvas. The game camera stays
@@ -2579,7 +2582,7 @@ export class DriveSession {
     const crowdCars: THREE.Vector3[] = [];
     const crowdTier = (): CrowdTier => {
       const g = settings.graphics;
-      if (g.quality === "low") return "off";
+      if (g.quality === "low" || planNow?.shortScenery) return "off";
       if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
       return g.quality;
     };
@@ -3556,6 +3559,11 @@ export class DriveSession {
       floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
+      visualFx.setSimplerOpponents(Boolean(plan.farCars));
+      const halfMirrors = Boolean(plan.halfMirrors);
+      mirrorClock.setHalfRate(halfMirrors);
+      virtualMirror.setBudget(halfMirrors ? VIRTUAL_MIRROR_HALF_FAR_M : VIRTUAL_MIRROR_FAR_M, halfMirrors ? 0.75 : 1);
+      wingMirrors?.setFar(halfMirrors ? WING_MIRROR_HALF_FAR_M : WING_MIRROR_FAR_M);
       trackState.setQuality(
         touchGraphics || bareRequested() || g.quality === "low"
           ? "off"
@@ -3578,8 +3586,9 @@ export class DriveSession {
       offroadUniforms.uGrass.value = offroadWanted && plan.grass === true ? 1 : 0;
       grassWanted = offroadWanted && plan.grass === true;
       grassEdge?.setEnabled(grassWanted);
-      // Ultra's trees keep their detail further out
-      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
+      // Ultra's trees keep their detail further out; the auto-quality `scenery` rung pulls reach and density in
+      setSceneryReach(plan.shortScenery ? SHORT_SCENERY_REACH : webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
+      setSceneryDensityScale(plan.shortScenery ? SHORT_SCENERY_DENSITY : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       // Ultra's darker contact shadows under the cars (its sky fills the cars' shadows more)
@@ -5122,9 +5131,8 @@ export class DriveSession {
     // The player's tyres' wear and heat as they look, and the field's estimate from them (tyre-look.ts)
     const playerTyreLooks: TyreLook[] = [];
     const fieldLookScratch: TyreLook = { wear: 0, heat: 0, grain: 0, blister: 0, pickup: 0 };
-    // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
+    // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD (live wing mirrors hoisted above applyGraphics)
     let wheelDisplay: F1WheelScreen | null = null;
-    let wingMirrors: WingMirrors | null = null;
     /**
      * WebGPU, a car switched to mid-session: its mirrors' first drawn frame shows their live glass (as the loading's
      * warm-up frame does, showLiveForWarmUp), so the sun's shadow pass builds the live glass's pipeline then, in the
@@ -5135,6 +5143,7 @@ export class DriveSession {
     let mirrorsAfterSwitch = false;
     let liveMirrorsFrame: WingMirrors | null = null;
     const armLiveMirrorsFrame = () => {
+      wingMirrors?.setFar(planNow?.halfMirrors ? WING_MIRROR_HALF_FAR_M : WING_MIRROR_FAR_M);
       if (!mirrorsAfterSwitch || !wingMirrors) return;
       mirrorsAfterSwitch = false;
       liveMirrorsFrame = wingMirrors;
@@ -5222,8 +5231,6 @@ export class DriveSession {
       camera.layers.enable(OVERLAY_LAYER);
     });
     this.podium = podium;
-    // Which drawn frames render the live mirrors (every second one, every one at a low frame rate)
-    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
     // How the full-screen podium's aerial is filmed (set each frame)
     const podiumView: PodiumView = { fogDensity: 0.00035, still: false };
     // The career's pre-race show takes the camera while it plays; the drive's cameras start over after it
@@ -9358,7 +9365,12 @@ export class DriveSession {
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
-        const wingActive = !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared);
+        const wingActive =
+          !offscreenBare &&
+          carMirrorsInShot &&
+          !(planNow?.halfMirrors && vmOn && wingMirrors?.outside && !view.mirrorsInShot) &&
+          !podium.playing &&
+          (warmupSettled || !prepared);
         // On WebGL when the reflection probe is off (Low) or skipped, step ProbeReach once per frame so mirrors still cull
         if (!prepared && !probeStepped && mirrorReachSwitch.enabled && (vmActive || wingActive)) {
           reflectionProbe.viewReach.step();

@@ -27,6 +27,7 @@ export class MirrorClock {
   private avgMs = 1000 / 60;
   private everyFrame = false;
   private renderedLast = false;
+  private halfRate = false;
 
   constructor(private readonly allowEveryFrameWhenSlow = MIRROR_EVERY_FRAME_BELOW_42FPS) {}
 
@@ -35,10 +36,21 @@ export class MirrorClock {
     return this.everyFrame;
   }
 
+  /** Whether the auto-quality `mirrors` rung holds the clock at every second drawn frame even under ~42.5 fps */
+  get isHalfRate(): boolean {
+    return this.halfRate;
+  }
+
+  /** Hold mirrors to every second drawn frame (breaks the sub-42.5 fps mirror CPU feedback loop) */
+  setHalfRate(on: boolean): void {
+    this.halfRate = on;
+    if (on) this.everyFrame = false;
+  }
+
   /** A drawn frame, `intervalMs` after the previous drawn one (0 or less: unknown): whether the mirrors render on it */
   tick(intervalMs: number): boolean {
     if (intervalMs > 0) this.avgMs += (Math.min(intervalMs, MAX_SAMPLE_MS) - this.avgMs) * AVG_WEIGHT;
-    if (this.allowEveryFrameWhenSlow) {
+    if (this.allowEveryFrameWhenSlow && !this.halfRate) {
       if (this.everyFrame ? this.avgMs < EVERY_OTHER_BELOW_MS : this.avgMs > EVERY_FRAME_ABOVE_MS) this.everyFrame = !this.everyFrame;
     } else {
       this.everyFrame = false;
