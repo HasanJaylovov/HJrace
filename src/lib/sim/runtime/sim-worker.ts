@@ -86,8 +86,14 @@ function wake(): void {
     }
   }
   // In an AI race, align wakes to FIELD_TICKS (8 ms = 125 Hz) and compensate for busy work so player & AI stay phase-locked
-  // with half the postMessage structured-clone load; solo practice (and lockstep, waiting on the frames) keeps the 4 ms wake interval.
-  const nextMs = runtime.inRace && !runtime.inLockstep ? Math.max(1, FIELD_TICKS * SIM_TICK_S * 1000 - busy) : SIM_TICK_S * 1000;
+  // with half the postMessage structured-clone load. In lockstep while frames arrive on time, sleep until coasting would
+  // actually start instead of waking 250 times/s doing nothing (#381).
+  const nextMs =
+    runtime.inLockstep && !runtime.coastingNow
+      ? Math.min(QUIET_PAGE_MS, runtime.nextCoastMs(performance.timeOrigin + end))
+      : runtime.inRace && !runtime.inLockstep
+        ? Math.max(1, FIELD_TICKS * SIM_TICK_S * 1000 - busy)
+        : SIM_TICK_S * 1000;
   if (runtime.coastingNow && lockstepTimer !== tickTimer) {
     // The car running on through a stalled frame: wakes a tick apart on the shared memory (one that fell further
     // behind, or the first, from `setTimeout`, starts the ticks over from now)
@@ -132,17 +138,22 @@ scope.onmessage = (event) => {
   }
   if (command.type === "inputs") {
     lastInputsMs = performance.now();
+    const lockstepIdleDelay =
+      runtime.inLockstep && !runtime.coastingNow ? Math.min(QUIET_PAGE_MS, runtime.nextCoastMs(performance.timeOrigin + lastInputsMs)) : SIM_TICK_S * 1000;
     // A frame that ends a stall: the wakes go back to `setTimeout` at once, the frames coming again
     if (lockstepTimer !== tickTimer && lockstepTimer.pending && !runtime.coastingNow) {
       lockstepTimer.cancel();
-      tickTimer.after(SIM_TICK_S * 1000, wake);
+      tickTimer.after(lockstepIdleDelay, wake);
+    } else if (runtime.inLockstep && !runtime.coastingNow && runtime.running) {
+      // Push the coast watchdog out to this frame's deadline so steady lockstep frames wake zero timers
+      tickTimer.after(lockstepIdleDelay, wake);
     }
     // The clock starts with the first controls after a stop
     if (!waking() && runtime.running) {
       // `?perf=1`: the stop (a pause, a menu, a hidden tab) is no simulation time, so it is left out of the report's span
       if (perf) perf.sinceMs = Math.min(lastInputsMs, perf.sinceMs + (lastInputsMs - lastWakeMs));
       lastWakeMs = lastInputsMs;
-      tickTimer.after(SIM_TICK_S * 1000, wake);
+      tickTimer.after(lockstepIdleDelay, wake);
     }
   }
 };

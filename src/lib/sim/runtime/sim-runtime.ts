@@ -478,6 +478,16 @@ export class SimRuntime {
   }
 
   /**
+   * Lockstep: ms from `nowWallMs` until the car would start coasting (one tick when already coasting or unknown).
+   * Lets `sim-worker.ts` sleep until coasting would actually start instead of waking every 4 ms while frames arrive.
+   */
+  nextCoastMs(nowWallMs: number): number {
+    if (!this.car || !this.driving || !this.lockstep || this.frameTimeS <= 0 || this.coasting) return SIM_TICK_S * 1000;
+    const dueWallMs = this.frameWallMs + this.coastS * 1000 + this.frameTimeS * 1000 * COAST_AFTER_FRAMES + COAST_MARGIN_MS;
+    return Math.max(SIM_TICK_S * 1000, dueWallMs - nowWallMs);
+  }
+
+  /**
    * Lockstep: a frame's controls have come, `dtS` the time the page steps by (its own frame time), `wallMs` the
    * time it is drawn for. The car is stepped by it at once, less what it ran on by the worker's clock since the last
    * frame (while this one was late)
