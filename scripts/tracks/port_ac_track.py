@@ -1583,8 +1583,11 @@ AC_TRACKS = {
     },
     'sebring': {
         'folder': 'circuit_sebring2021',
-        # It drives on 3D modelled kerbs in str_seb.kn5 (1KERB*, relief p95 11 cm): kept as modelled, not the generic hump.
+        # It drives on 3D modelled kerbs in str_seb.kn5 (1KERB*), soft-capped to 7.5 cm with a 0.45 m grass-side
+        # back-ramp skirt so wheels crossing between grass and kerb never hit a 16-22 cm cliff.
         'modelledKerbs': True,
+        'kerbMaxRiseM': 0.075,
+        'kerbOuterRampM': 0.45,
         'layout_dir': '',
         'models_ini': None,
         # models.ini also lists 3D static people (pers_seb.kn5, 1.3M triangles); arbis1_seb.kn5 and panost_seb.kn5 are
@@ -1622,13 +1625,29 @@ AC_TRACKS = {
         ],
         # lgroadat1 uses astroturf2v.dds (green astroturf, not asphalt)
         'notRoadMaterials': r'^(Background|barrail2?|TyreBlack|Cement001|Cement004|ContreteBlock01|lgroadat1)$',
-        # Background2Map.dds paints the circuit area white and blends grass/sand through BackgroundMapMask.dds
+        # Background2Map.dds paints the circuit area white (carrier ~1.0, not LilSki's 0.39 grey) and blends grass/sand
+        # through BackgroundMapMask.dds; gain 0.95 keeps natural Florida grass tones, and Grass02.dds feeds ground-detail.ts
         'bakeMultilayerMasks': True,
+        'multilayerGain': 0.95,
+        'groundDetailMaterials': [
+            (r'^Background$', 'Grass02.dds', 14.0),
+        ],
+        # Sebring's road diffuse textures are near-white (mean sRGB 188-227) authored for AC ksDiffuse=0.14 + txDetail;
+        # scale into realistic weathered WWII concrete (TarmacDarkAC) and darker charcoal asphalt (TarmacLightAC)
+        'materialBaseColorFactor': [
+            (r'^TarmacDarkAC$', [0.25, 0.245, 0.235]),
+            (r'^TarmacLightAC$', [0.20, 0.20, 0.20]),
+            (r'^TarmacLightCracked$', [0.24, 0.24, 0.23]),
+            (r'^652_solid$', [0.18, 0.18, 0.18]),
+        ],
+        # Skidmarks and concrete crack overlays use ksPerPixelAT in AC; export them as soft non-depth-writing decals
+        # so they never trigger leafShading alpha-mip pop-in or Z-fight with the road surface
+        'decalMaterials': r'^(tracepneu\d*|fiss\d*)(_|$)',
         'doubleSidedMaterials': r'grillage|grillenoir|grillagerond|grilleescalier|fence|flag|drap|arbre|tree|rail',
         'autoOpaqueMasks': True,
         'splitChunksM': 500,
         'materialDepthOffset': [
-            (r'^(Line White|Line Yellow|Line Red|tracepneu\d*)$', -2),
+            (r'^(Line White|Line Yellow|Line Red|tracepneu\d*|fiss\d*)(_|$)', -2),
         ],
         'simplifyMaterials': [
             # Catch fences (1.1M tris, including grillenoir_grill_seb) and tyre stacks (570k tris)
@@ -2738,7 +2757,7 @@ def multilayer_tint(mat, tex_pool, img_cache):
     return [round(float(col[0]), 4), round(float(col[1]), 4), round(float(col[2]), 4), 1.0]
 
 
-def bake_multilayer(mat, tex_pool, img_cache):
+def bake_multilayer(mat, tex_pool, img_cache, gain=2.0):
     """For a ksMultilayer* material whose look comes from a large txMask (LilSki's terrain: a blank `null.dds` carrier,
     a 4096 px mask blending sand, sand and grass details), the colour AC draws, baked into one texture: the carrier
     times the mask-weighted mean colour of each detail texture. The details' fine grain is lost, the mask's patches of
@@ -2787,9 +2806,9 @@ def bake_multilayer(mat, tex_pool, img_cache):
     mean = base.reshape(-1, 3).mean(0)
     if (mean.max() - mean.min()) / max(mean.max(), 1e-3) > 0.15:
         return None
-    # A 2x detail blend: carrier times details times two is what AC draws, as the mods' own preview shots show
-    # (Riverside's dirt at about (190, 170, 130) from a 0.39 grey carrier and (228, 199, 168) sand)
-    out = np.clip(2.0 * base * combined * float(mat['props'].get('magicMult', 1.0)), 0.0, 1.0)
+    # A 2x detail blend by default (LilSki's 0.39 grey carrier times details times two); white-carrier terrains pass
+    # `multilayerGain` (~0.95) so grass and aerial photos keep natural exposure without clipping
+    out = np.clip(float(gain) * base * combined * float(mat['props'].get('magicMult', 1.0)), 0.0, 1.0)
     buf = io.BytesIO()
     Image.fromarray((out * 255.0 + 0.5).astype(np.uint8), 'RGB').save(buf, 'PNG')
     return buf.getvalue()
@@ -3177,6 +3196,12 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
         if auto_opaque_mats:
             log(f'  autoOpaqueMasks: {len(auto_opaque_mats)} material(s) promoted from MASK to OPAQUE')
 
+    # Optional `decalMaterials`: regex forcing alpha-tested skidmark/crack overlays to soft BLEND decals (depthWrite=false)
+    decal_mat_re = (cfg or {}).get('decalMaterials')
+    base_color_rules = (cfg or {}).get('materialBaseColorFactor') or ()
+    ground_detail_rules = (cfg or {}).get('groundDetailMaterials') or ()
+    multilayer_gain = float((cfg or {}).get('multilayerGain', 2.0))
+
     # 1. Group static visual meshes by (mat_idx, is_decal) while keeping semaphores and dynamic grooves separate
     special_nodes = []
     grouped = {}
@@ -3189,8 +3214,9 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
         mat_idx = item['mat']
         mat = materials[mat_idx]
         sh = mat['shader'].lower()
-        is_mask = ac_alpha_masked(mat, sh, cfg) and (mat_idx not in auto_opaque_mats)
-        is_decal = (mat['blend'] in (1, 2) or 'perpixelalpha' in sh) and not is_mask and (mat_idx not in auto_opaque_mats)
+        forced_decal = bool(decal_mat_re and re.search(decal_mat_re, mat['name'], re.I)) and (mat_idx not in auto_opaque_mats)
+        is_mask = (not forced_decal) and ac_alpha_masked(mat, sh, cfg) and (mat_idx not in auto_opaque_mats)
+        is_decal = forced_decal or ((mat['blend'] in (1, 2) or 'perpixelalpha' in sh) and not is_mask and (mat_idx not in auto_opaque_mats))
         # `ownNode`: drawn as its own node, unmerged (the drifting objects, which carry a vertex attribute of their own)
         if is_semaphore_node(name) or name in grooves or item.get('ownNode'):
             special_nodes.append((name, item, mat_idx, is_decal, grooves.get(name)))
@@ -3379,7 +3405,7 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             m = materials[old_mi]
             if m['name'] in (skip_bake or ()):
                 continue
-            png = bake_multilayer(m, tex_pool, bake_cache)
+            png = bake_multilayer(m, tex_pool, bake_cache, gain=multilayer_gain)
             if png is None:
                 continue
             key = f"{m['name']}__baked.png"
@@ -3388,6 +3414,25 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             m['baked'] = True
             n_baked += 1
         log(f'  multilayer masks baked into {n_baked} materials')
+
+    # Resolve optional world-tiled `groundDetailMaterials` (carried in emissiveTexture with emissiveFactor=[0,0,0] for ground-detail.ts)
+    mat_ground_detail = {}
+    if ground_detail_rules:
+        for old_mi in used_mats:
+            if old_mi in mat_emissive:
+                continue
+            m = materials[old_mi]
+            for rx, gd_tex, tile_m in ground_detail_rules:
+                if re.search(rx, m['name'], re.I) and gd_tex in tex_pool:
+                    try:
+                        im = decode_rgba(tex_pool[gd_tex]).convert('RGB').resize((64, 64), Image.BILINEAR)
+                        srgb = np.asarray(im, np.float32) / 255.0
+                        lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+                        mean_lin = [round(float(c), 4) for c in lin.mean((0, 1))]
+                        mat_ground_detail[old_mi] = {'tex': gd_tex, 'tileM': float(tile_m), 'mean': mean_lin}
+                    except Exception:
+                        pass
+                    break
 
     # Determine which textures are used and whether any user material requires alpha
     tex_alpha_need = {}
@@ -3417,6 +3462,11 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             etex = em_spec['tex']
             tex_alpha_need[etex] = tex_alpha_need.get(etex, False)
             tex_max[etex] = max(tex_max.get(etex, base_max_tex), m_max_tex)
+        gd_spec = mat_ground_detail.get(old_mi)
+        if gd_spec and gd_spec['tex'] in tex_pool:
+            gtex = gd_spec['tex']
+            tex_alpha_need[gtex] = tex_alpha_need.get(gtex, False)
+            tex_max[gtex] = max(tex_max.get(gtex, base_max_tex), 512)
 
     chunks = []
     accessors = []
@@ -3483,8 +3533,17 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
         tint = None if m.get('baked') else multilayer_tint(m, tex_pool, img_cache)
         if tint is not None:
             pbr['baseColorFactor'] = tint
-        is_mask = ac_alpha_masked(m, sh, cfg) and (old_mi not in auto_opaque_mats)
-        is_blend = (m['blend'] in (1, 2) or 'perpixelalpha' in sh) and not is_mask and (old_mi not in auto_opaque_mats)
+        for rx, rgb in base_color_rules:
+            if re.search(rx, m['name'], re.I):
+                bcf = list(pbr.get('baseColorFactor', [1.0, 1.0, 1.0, 1.0]))
+                bcf[0] = round(float(rgb[0]), 4)
+                bcf[1] = round(float(rgb[1]), 4)
+                bcf[2] = round(float(rgb[2]), 4)
+                pbr['baseColorFactor'] = bcf
+                break
+        forced_decal = bool(decal_mat_re and re.search(decal_mat_re, m['name'], re.I)) and (old_mi not in auto_opaque_mats)
+        is_mask = (not forced_decal) and ac_alpha_masked(m, sh, cfg) and (old_mi not in auto_opaque_mats)
+        is_blend = forced_decal or ((m['blend'] in (1, 2) or 'perpixelalpha' in sh) and not is_mask and (old_mi not in auto_opaque_mats))
         gmat = {'name': m['name'], 'pbrMetallicRoughness': pbr}
         if is_mask:
             gmat['alphaMode'] = 'MASK'
@@ -3494,7 +3553,7 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             bcf = list(pbr.get('baseColorFactor', [1.0, 1.0, 1.0, 1.0]))
             bcf[3] = 0.85
             pbr['baseColorFactor'] = bcf
-        if single_sided_re and re.search(single_sided_re, m['name'], re.I):
+        if forced_decal or (single_sided_re and re.search(single_sided_re, m['name'], re.I)):
             pass
         elif 'tree' in sh or 'grass' in sh or is_mask:
             gmat['doubleSided'] = True
@@ -3502,6 +3561,7 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             gmat['doubleSided'] = True
         mat_extras = {}
         em_spec = mat_emissive.get(old_mi)
+        gd_spec = mat_ground_detail.get(old_mi)
         if em_spec:
             gmat['emissiveFactor'] = [round(float(c), 4) for c in em_spec['color']]
             if em_spec['tex'] and em_spec['tex'] in tex_to_gltf_idx:
@@ -3510,6 +3570,12 @@ def write_ac_glb(visual_items, tex_pool, materials, grooves, scale, off, extra_m
             if em_spec['spill'] is False:
                 ne['spill'] = False
             mat_extras['nightEmissive'] = ne
+        elif gd_spec and gd_spec['tex'] in tex_to_gltf_idx:
+            gmat['emissiveFactor'] = [0.0, 0.0, 0.0]
+            gmat['emissiveTexture'] = {'index': tex_to_gltf_idx[gd_spec['tex']]}
+            mat_extras['groundDetail'] = {'tileM': gd_spec['tileM'], 'mean': gd_spec['mean']}
+        if forced_decal:
+            mat_extras['decal'] = True
         for rx, doff in depth_offset_rules:
             if re.search(rx, m['name'], re.I):
                 mat_extras['depthOffset'] = float(doff)
@@ -4094,7 +4160,7 @@ def apply_physics_patch(extra, path, skip=()):
     log(f'  physics patch {os.path.basename(path)}: ' + ', '.join(moved) + (f' (left out: {", ".join(skip)})' if skip else ''))
 
 
-def build_modelled_kerb_mesh(phys_kerb_tris, phys_road_tris, xz, tan2, rgt2, width, ds, off, extra, visual_items):
+def build_modelled_kerb_mesh(phys_kerb_tris, phys_road_tris, xz, tan2, rgt2, width, ds, off, extra, visual_items, cfg=None):
     """`modelledKerbs`: the mod's own kerbs, as modelled, moved with the road under them.
 
     The converted road is rebuilt from the mod's (smoothed, crests limited), so it lies a few centimetres above or
@@ -4199,16 +4265,87 @@ def build_modelled_kerb_mesh(phys_kerb_tris, phys_road_tris, xz, tan2, rgt2, wid
                 n_lifted[0] += 1
         return P
 
+    kerb_max_rise = float(cfg['kerbMaxRiseM']) if (cfg and cfg.get('kerbMaxRiseM')) else None
+    kerb_outer_ramp = float(cfg['kerbOuterRampM']) if (cfg and cfg.get('kerbOuterRampM')) else 0.0
+
+    def cap_kerb_rise(P):
+        """Soft-compress kerb heights above `soup_c` ground toward `kerb_max_rise` (keeping road lip <= 3.5 cm untouched)."""
+        if not kerb_max_rise:
+            return P
+        knee = min(0.035, kerb_max_rise * 0.5)
+        span = max(1e-4, kerb_max_rise - knee)
+        for k in range(len(P)):
+            x, y, z = P[k]
+            hs = [h for h, _, _ in soup_c.hits(x, z) if y - 0.35 < h <= y + 0.05]
+            if not hs:
+                continue
+            g_y = max(hs)
+            dy = y - g_y
+            if dy > knee:
+                P[k, 1] = g_y + knee + span * math.tanh((dy - knee) / span)
+        return P
+
     # Physics: the kept triangles as the mod has them, not split: the drawn kerb is moved vertex by vertex, and a physics
     # triangle split where the drawn one is not would bend between the same corners differently once a point is lifted
     V = Tk.reshape(-1, 3).copy()
     V[:, 1] += shift_at(V[:, [0, 2]])
     V = lift_uncovered(V)
+    V = cap_kerb_rise(V)
     n_lifted_phys = n_lifted[0]
     T_moved = V.reshape(-1, 3, 3)
     n_moved = np.cross(T_moved[:, 1] - T_moved[:, 0], T_moved[:, 2] - T_moved[:, 0])
     ny_moved = np.abs(n_moved[:, 1]) / np.maximum(np.linalg.norm(n_moved, axis=1), 1e-12)
-    V = T_moved[ny_moved > math.cos(math.radians(MODELLED_KERB_MAX_FACE_DEG))].reshape(-1, 3)
+    T_kept = T_moved[ny_moved > math.cos(math.radians(MODELLED_KERB_MAX_FACE_DEG))]
+
+    # Optional outer grass-side back-ramp skirt: turns the sheer drop off the grass edge of tall 3D kerbs into a gentle
+    # ~9 deg chamfer down to `soup_c`, so wheels climbing back from the grass onto the kerb never launch airborne.
+    n_ramp_tris = 0
+    if kerb_outer_ramp > 0.05 and len(T_kept):
+        edge_map = {}
+        for ti in range(len(T_kept)):
+            tri = T_kept[ti]
+            keys = [(int(round(p[0] * 100)), int(round(p[1] * 100)), int(round(p[2] * 100))) for p in tri]
+            for a_i, b_i, c_i in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+                ka, kb = keys[a_i], keys[b_i]
+                ek = (ka, kb) if ka <= kb else (kb, ka)
+                edge_map.setdefault(ek, []).append((tri[a_i], tri[b_i], tri[c_i]))
+        ramp_tris = []
+        for entries in edge_map.values():
+            if len(entries) != 1:
+                continue
+            p0, p1, p2 = entries[0]
+            mid = 0.5 * (p0 + p1)
+            hs = [h for h, _, _ in soup_c.hits(float(mid[0]), float(mid[2])) if mid[1] - 0.35 < h <= mid[1] + 0.05]
+            if not hs or mid[1] - max(hs) < 0.022:
+                continue
+            _, iv = tree_xz.query(mid[[0, 2]])
+            lat_mid = float(np.dot(mid[[0, 2]] - xz[iv], rgt2[iv]))
+            lat_opp = float(np.dot(p2[[0, 2]] - xz[iv], rgt2[iv]))
+            # Only outer (grass-side) boundary edges: farther from centreline than the triangle's interior vertex
+            if abs(lat_mid) <= abs(lat_opp) + 0.02:
+                continue
+            out2 = rgt2[iv] * (1.0 if lat_mid >= 0 else -1.0)
+            q0 = p0.copy()
+            q1 = p1.copy()
+            q0[0] += out2[0] * kerb_outer_ramp
+            q0[2] += out2[1] * kerb_outer_ramp
+            q1[0] += out2[0] * kerb_outer_ramp
+            q1[2] += out2[1] * kerb_outer_ramp
+            h0 = [h for h, _, _ in soup_c.hits(float(q0[0]), float(q0[2])) if p0[1] - 0.5 < h <= p0[1] + 0.1]
+            h1 = [h for h, _, _ in soup_c.hits(float(q1[0]), float(q1[2])) if p1[1] - 0.5 < h <= p1[1] + 0.1]
+            if not h0 or not h1:
+                continue
+            q0[1] = max(h0) - 0.005
+            q1[1] = max(h1) - 0.005
+            if p0[1] - q0[1] < 0.015 and p1[1] - q1[1] < 0.015:
+                continue
+            ramp_tris.append(np.array([p0, p1, q1], np.float64))
+            ramp_tris.append(np.array([p0, q1, q0], np.float64))
+        if ramp_tris:
+            n_ramp_tris = len(ramp_tris)
+            T_kept = np.concatenate([T_kept, np.asarray(ramp_tris, np.float64)], axis=0)
+
+    V = T_kept.reshape(-1, 3)
     V -= off
     F = np.arange(len(V), dtype=np.uint32).reshape(-1, 3)
     fn_sub = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
@@ -4264,13 +4401,13 @@ def build_modelled_kerb_mesh(phys_kerb_tris, phys_road_tris, xz, tan2, rgt2, wid
             continue
         p = it['pos'].astype(np.float64)
         p[:, 1] += shift_at(p[:, [0, 2]])
-        it['pos'] = lift_uncovered(p).astype(np.float32)
+        it['pos'] = cap_kerb_rise(lift_uncovered(p)).astype(np.float32)
         it['keepShape'] = True
         n_vis += 1
-    log(f'  modelled kerbs: {len(F) // 3} physics triangles, {n_vis} drawn meshes ({n_drawn} drawn apart from the physics '
-        f'kerbs); {n_lifted_phys} physics points lifted out from under the converted surfaces; road gap under them '
-        f'p10 {np.percentile(gap, 10) * 100:.1f} median {np.median(gap) * 100:.1f} p90 {np.percentile(gap, 90) * 100:.1f} cm '
-        f'({int((~ok).sum())} of {len(ok)} vertices filled from neighbours)')
+    log(f'  modelled kerbs: {len(F) // 3} physics triangles ({n_ramp_tris} outer grass-ramp tris), {n_vis} drawn meshes '
+        f'({n_drawn} drawn apart from the physics kerbs); {n_lifted_phys} physics points lifted out from under the '
+        f'converted surfaces; road gap under them p10 {np.percentile(gap, 10) * 100:.1f} median {np.median(gap) * 100:.1f} '
+        f'p90 {np.percentile(gap, 90) * 100:.1f} cm ({int((~ok).sum())} of {len(ok)} vertices filled from neighbours)')
     return True
 
 
@@ -5190,7 +5327,9 @@ def build_from_sources(tid, cfg, args, src):
         # so the rise cap (meant for block-modelled kerbs) only has to stop a wheel climbing something else: Willow's
         # stand 2.8-5.5 cm over the run-off and gravel at their outer edge, where the 2.6 cm cap sank the wheel into them
         surf_table['kerb']['bumpHeightM'] = 0.0
-        surf_table['kerb']['maxRiseM'] = MODELLED_KERB_MAX_RISE_M
+        surf_table['kerb']['maxRiseM'] = (
+            round(float(cfg['kerbMaxRiseM']) + 0.015, 3) if cfg.get('kerbMaxRiseM') else MODELLED_KERB_MAX_RISE_M
+        )
     data['metadata']['surfaceTable'] = surf_table
 
     # Ensure grid slots stay safely within narrow street/skill-course widths
@@ -5337,7 +5476,7 @@ def build_from_sources(tid, cfg, args, src):
                                 skip=('Track_Surface_Kerb',) if modelled_kerbs else ())
         if modelled_kerbs:
             if not build_modelled_kerb_mesh(phys_tris['kerb'], phys_tris['road'], xz, tan2, rgt2, width, ds, off, extra,
-                                            src.get('visual_items', ())):
+                                            src.get('visual_items', ()), cfg=cfg):
                 # No modelled kerb mesh after all: the kerb entry goes back to the one without the modelled kerbs'
                 # settings, in the written file as it is now (apply_street_hairpin_margin may have rewritten it)
                 data['metadata']['surfaceTable']['kerb'] = kerb_surface
