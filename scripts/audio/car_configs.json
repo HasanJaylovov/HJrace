@@ -867,8 +867,7 @@
       "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
       "foldStereo": true,
       "trackEffects": true,
-      "busPitch": true,
-      "levelDb": 2.5
+      "busPitch": true
     },
     "eventsFromBank": {
       "transmission": { "event": "transmission", "speedParam": "drivetrain_speed" },
