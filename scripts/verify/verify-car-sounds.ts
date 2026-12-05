@@ -182,9 +182,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         // they play at their own pitch, the layer covers idle to limiter with no rpm where nothing sounds
         const tables = gains as [number, number][][];
         const valid = tables.every((t) => t.every(([x, g], i) => Number.isFinite(x) && Number.isFinite(g) && g >= 0 && (i === 0 || x >= t[i - 1][0])));
+        // A view whose loops each carry their own throttle gain (an automatic port of the source's mix) sounds all of
+        // them at once: at this layer's end of the pedal a loop of the other layer may be what plays (the Zonda's
+        // outside idle is on its event's on-load and overrun tracks, one loop with its own throttle curve)
+        type Own = (typeof entries)[number] & { throttle?: [number, number][] };
+        const own = (entries as Own[]).every((e) => e.throttle && e.gain);
+        const pedal = layer === "on" ? 1 : 0;
         const holes: number[] = [];
         for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
-          if (tables.reduce((sum, t) => sum + lerpTable(t, r), 0) < 0.05) holes.push(r);
+          const layerSum = tables.reduce((sum, t) => sum + lerpTable(t, r), 0);
+          const viewSum = own ? (entries as Own[]).reduce((sum, e) => sum + lerpTable(e.gain!, r) * lerpTable(e.throttle!, pedal), 0) : 0;
+          if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
         }
         // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
         // the copies comb-filter
