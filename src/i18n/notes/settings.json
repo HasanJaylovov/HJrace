@@ -561,5 +561,11 @@
   "rows.touchAutoBrake.label": "Choice in Settings > Controls > Touch: the car brakes for corners by itself.",
   "rows.touchAutoBrake.hint": "Hint under the choice; Low and High are its options.",
   "controls.drivingHelp.title": "Card title in Settings > Controls > Touch holding Auto accelerate and Auto brake.",
-  "controls.drivingHelp.resetWhat": "Completes a sentence like 'Reset the driving help?'."
+  "controls.drivingHelp.resetWhat": "Completes a sentence like 'Reset the driving help?'.",
+  "display.tinyPedal.title": "Heading of the core TinyPedal widgets settings card (Settings > Display > HUD).",
+  "display.tinyPedal.description": "Short description under the TinyPedal widgets settings card heading.",
+  "display.tinyPedal.extraTitle": "Heading of the optional TinyPedal engineering & chassis widgets settings card.",
+  "display.tinyPedal.extraDescription": "Short description under the optional TinyPedal telemetry & chassis card heading.",
+  "rows.tinyPedal.list.label": "Segmented control choosing which race timing list TinyPedal shows top-left.",
+  "rows.tinyPedal.radarSize.label": "Segmented control choosing the diameter of TinyPedal's proximity radar."
 }

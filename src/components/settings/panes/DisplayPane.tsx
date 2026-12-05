@@ -9,6 +9,7 @@ import { isTouchDevice } from "@/lib/input/touch-input";
 import { keyLabel, padButtonLabel } from "@/lib/input/bindings";
 import { DEFAULT_HUD_PRESET, type HudPreset } from "@/lib/settings/hud-layouts";
 import { GtSimCard } from "../gt-sim-rows";
+import { TinyPedalCard } from "../tinypedal-rows";
 import {
   autoQuality,
   autoQualityMinScale,
@@ -212,6 +213,8 @@ export function HudTab() {
       ) : null}
       {/* The ACC-Like layout's own switches, while it is the one chosen */}
       <GtSimCard />
+      {/* TinyPedal's modular widget switches, while it is the one chosen */}
+      <TinyPedalCard />
       <SettingsCard title={tx("title")} rows={[deltaBar, lapSummary, mirror, radar, playerNames, preRaceShow, fullPodium, raceEventCards, boardWidget, engineeringTelemetry, fpsCounter, ...hudAdvanced]} />
     </>
   );

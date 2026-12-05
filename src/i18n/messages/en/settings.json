@@ -980,6 +980,135 @@
         "label": "Pit lane panel",
         "hint": "Shown in the pit lane only."
       }
+    },
+    "tinyPedal": {
+      "list": {
+        "label": "Race list",
+        "hint": "Show cars around you on track (Relative), the race order (Standings), both stacked, or neither.",
+        "options": {
+          "relative": "Relative",
+          "standings": "Standings",
+          "both": "Both",
+          "off": "Off"
+        }
+      },
+      "radarSize": {
+        "label": "Radar size",
+        "hint": "Diameter of TinyPedal's concentric proximity radar in the centre of the screen.",
+        "options": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
+      "session": {
+        "label": "Session bar",
+        "hint": "Session mode, session clock, lap counter, race position and track-limit strikes."
+      },
+      "timing": {
+        "label": "Practice timing & sectors",
+        "hint": "Prefixed S/B/L/C/E/I lap times, three-sector comparison bar and recent lap history."
+      },
+      "deltabest": {
+        "label": "Deltabest bar",
+        "hint": "Live ±2.0 s horizontal delta bar, numeric delta and estimated lap time at the top centre."
+      },
+      "flag": {
+        "label": "Flag bar",
+        "hint": "High-contrast blocks for pit speed limiter, speeding, yellow/blue flags, VSC, low fuel and finish."
+      },
+      "gear": {
+        "label": "Gear, speed & RPM bar",
+        "hint": "Gear and 3-digit speed with shift-zone flashes, horizontal RPM bar, battery bar and LIMIT tag."
+      },
+      "rpmLed": {
+        "label": "RPM shift LEDs",
+        "hint": "10-LED shift strip directly above the gear and pedal cluster."
+      },
+      "trailing": {
+        "label": "Trailing telemetry graph",
+        "hint": "Scrolling 5-second trace of throttle, brake, clutch, FFB, wheel lock (yellow) and wheel slip (magenta)."
+      },
+      "pedal": {
+        "label": "Pedal & FFB bars",
+        "hint": "Four dual-column raw/filtered vertical bars for FFB, clutch, brake and throttle with peak caps."
+      },
+      "steeringWheel": {
+        "label": "Steering wheel",
+        "hint": "Compact rotating wheel rim with red top-centre marker beside the pedals."
+      },
+      "onboard": {
+        "label": "Onboard electronics",
+        "hint": "Captioned cells for TC, ABS, brake bias, brake migration, engine map, ERS and active aero."
+      },
+      "fuel": {
+        "label": "Fuel calculator",
+        "hint": "Two-row fuel matrix (remaining, per-lap use, refuel/end margin, laps, minutes) and fuel level bar."
+      },
+      "tyreTemp": {
+        "label": "Tyre temperatures (I/M/O)",
+        "hint": "Four-corner inner/middle/outer 9-stop thermal heatmap with compound badges."
+      },
+      "tyreWear": {
+        "label": "Tyre wear",
+        "hint": "Four-corner remaining tyre tread percentages under the thermal grid."
+      },
+      "brakeTemp": {
+        "label": "Brake temperatures",
+        "hint": "Four-corner brake disc thermal heatmap strip."
+      },
+      "trackMap": {
+        "label": "Track map",
+        "hint": "Crisp white circuit outline with red start line, player marker, leader and lap-difference dots."
+      },
+      "weather": {
+        "label": "Weather strip",
+        "hint": "Track and air temperatures, rain percentage, surface wetness, clock and headlights."
+      },
+      "radar": {
+        "label": "Proximity radar",
+        "hint": "Concentric dashed distance rings with vertical gradient side-overlap warning bands."
+      },
+      "damage": {
+        "label": "Car damage diagram",
+        "hint": "Top-down bodywork and 4-wheel suspension/puncture diagram (appears automatically when damaged)."
+      },
+      "frictionCircle": {
+        "label": "Friction circle & G-force",
+        "hint": "Circular G-G diagram with concentric rings, peak-G ring and live lateral/longitudinal G readouts."
+      },
+      "tyrePressure": {
+        "label": "Tyre pressures",
+        "hint": "Four-corner live tyre pressures coloured cold/optimal/hot with deviation from target."
+      },
+      "brakePressure": {
+        "label": "Brake pressure",
+        "hint": "Four-corner live brake pressure bars highlighting per-wheel ABS pressure release."
+      },
+      "electricMotor": {
+        "label": "Electric motor & battery",
+        "hint": "Hybrid battery charge, live MGU-K deploy/regen kW, total power and ERS mode."
+      },
+      "steeringMeter": {
+        "label": "Steering angle meter",
+        "hint": "Horizontal centre-zero steering bar with live road-wheel angle in degrees."
+      },
+      "wheelTelemetry": {
+        "label": "Wheel load & slip",
+        "hint": "Four-corner vertical load distribution (%) and live slip angle."
+      },
+      "suspension": {
+        "label": "Ride height & rake",
+        "hint": "Four-corner dynamic ride height in millimetres and live aerodynamic rake."
+      },
+      "pitEstimate": {
+        "label": "Pit stop estimate",
+        "hint": "Box request status, estimated stop duration and queued next tyre compound."
+      },
+      "navigation": {
+        "label": "Corner navigation",
+        "hint": "Current sector, turn number and name, and live road gradient under the track map."
+      }
     }
   },
   "driving": {
@@ -1102,6 +1231,12 @@
     },
     "gtSim": {
       "title": "ACC-Like elements"
+    },
+    "tinyPedal": {
+      "title": "TinyPedal widgets",
+      "description": "Toggle each core TinyPedal bar independently, or pick how the race list and radar display.",
+      "extraTitle": "TinyPedal · Telemetry & chassis",
+      "extraDescription": "Optional engineering widgets for G-force, tyre pressures, wheel load, suspension, hybrid power and pit stops."
     }
   },
   "audio": {
