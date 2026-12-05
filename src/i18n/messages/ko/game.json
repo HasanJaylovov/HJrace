@@ -442,6 +442,8 @@
     "enduranceDetail": "전체 순위, 타이어 마모, 다이얼 및 차량 상태",
     "racingLine": "레이싱 라인",
     "racingLineDetail": "상대 거리, 델타 바 및 콤팩트 클러스터",
+    "minimal": "미니멀",
+    "minimalDetail": "속도, 기어, 델타, 랩 정보만 표시",
     "touring": "GT 스타일",
     "touringDetail": "중앙 랩 타이머, 쌍둥이 다이얼, 랩 목록, 타이어",
     "formula": "F1 스타일",

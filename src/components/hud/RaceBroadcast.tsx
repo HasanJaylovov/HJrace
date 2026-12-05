@@ -37,6 +37,8 @@ const LAYOUT_SLOT: Readonly<Record<HudPreset, BroadcastSlot>> = {
   "pit-wall": RIGHT,
   endurance: RIGHT,
   "racing-line": RIGHT,
+  // Minimal: nothing up top but the split gaps down the left
+  bare: RIGHT,
   touring: RIGHT,
   formula: LEFT,
   // The timing plate and the relative list run down the left

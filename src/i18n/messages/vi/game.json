@@ -442,6 +442,8 @@
     "enduranceDetail": "Thứ hạng đầy đủ, độ mòn lốp, đồng hồ tròn và tình trạng xe",
     "racingLine": "Đường chạy lý tưởng",
     "racingLineDetail": "Xe lân cận, thanh delta và cụm đồng hồ gọn",
+    "minimal": "Tối giản",
+    "minimalDetail": "Chỉ tốc độ, cấp số, delta và vòng đua",
     "touring": "GT-Like",
     "touringDetail": "Đồng hồ vòng ở giữa, hai đồng hồ tròn, danh sách vòng, lốp",
     "formula": "F1-Like",

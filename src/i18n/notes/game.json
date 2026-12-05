@@ -227,6 +227,8 @@
   "hudLayouts.racingLine": "HUD layout name: the racing line, the fastest path round a circuit.",
   "hudLayouts.pitWallDetail": "Paged = one box that shows one page of detail at a time. Gauges = round dials.",
   "hudLayouts.racingLineDetail": "Relative = the cars just ahead and behind on the road. Cluster = the speed, gear and energy readout.",
+  "hudLayouts.minimal": "HUD layout name: shows the least, one small panel at the bottom of the screen.",
+  "hudLayouts.minimalDetail": "One line under the Minimal layout's name in the layout picker. Delta = the time gained or lost against your best lap. At most about 52 characters.",
   "hudLayouts.irdashiesDetail": "Under a HUD layout's name (the name is not translated). Shift lights = the lights that tell you when to change gear.",
   "hudLayouts.racevisionDetail": "Under a HUD layout's name. Relative = the cars just ahead and behind on the road; input pill and graph = small displays of the pedals.",
   "hudLayouts.h2hDetail": "Under a HUD layout's name. Deltas = time differences.",

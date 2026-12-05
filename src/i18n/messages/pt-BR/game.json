@@ -442,6 +442,8 @@
     "enduranceDetail": "Ordem completa, desgaste dos pneus, mostrador e estado do carro",
     "racingLine": "Linha ideal",
     "racingLineDetail": "Relativo, barra de delta e um conjunto compacto",
+    "minimal": "Mínimo",
+    "minimalDetail": "Velocidade, marcha, delta e volta, nada mais",
     "touring": "GT-Like",
     "touringDetail": "Cronômetro central, dois mostradores, lista de voltas, pneus",
     "formula": "F1-Like",

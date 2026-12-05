@@ -442,6 +442,8 @@
     "enduranceDetail": "Klasemen penuh, keausan ban, dial, dan status mobil",
     "racingLine": "Racing line",
     "racingLineDetail": "Relatif, bilah delta, dan kluster ringkas",
+    "minimal": "Minimalis",
+    "minimalDetail": "Hanya kecepatan, gigi, delta, dan lap",
     "touring": "GT-Like",
     "touringDetail": "Timer lap di tengah, dua dial, daftar lap, ban",
     "formula": "F1-Like",

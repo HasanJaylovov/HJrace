@@ -442,6 +442,8 @@
     "enduranceDetail": "完整排名、輪胎磨耗、錶盤與車況",
     "racingLine": "行車線",
     "racingLineDetail": "前後車距、時間差條與緊湊儀錶組",
+    "minimal": "極簡",
+    "minimalDetail": "僅顯示車速、檔位、時間差與圈數",
     "touring": "GT-Like",
     "touringDetail": "置中單圈計時、雙錶盤、單圈列表、輪胎",
     "formula": "F1-Like",

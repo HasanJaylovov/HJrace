@@ -81,6 +81,7 @@ import { TracksideHud, TRACKSIDE_STYLE } from "./hud/styles/TracksideHud";
 import { PitWallHud, PIT_WALL_STYLE } from "./hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "./hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "./hud/styles/RacingLineHud";
+import { MinimalHud, MINIMAL_STYLE } from "./hud/styles/MinimalHud";
 import { PhoneHud, usePhoneLayout } from "./hud/styles/PhoneHud";
 import { IrDashiesHud } from "./hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "./hud/styles/RaceVisionHud";
@@ -139,6 +140,7 @@ const HUD_STYLES: Partial<Record<HudPreset, HudStyleDef>> = {
   "pit-wall": { component: PitWallHud, ...PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, ...ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, ...RACING_LINE_STYLE },
+  bare: { component: MinimalHud, ...MINIMAL_STYLE },
   // Third-party layouts (hud-layouts.ts), recreated from other open-source HUD projects
   irdashies: { component: IrDashiesHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, ownDeltaBar: true, ownRadar: true },
   racevision: { component: RaceVisionHud, bottomClearance: 200, ownTrace: true, ownsBottomLeft: true, mfdFolded: true, topClearance: 80, ownDeltaBar: true, ownRadar: true },

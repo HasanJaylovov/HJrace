@@ -442,6 +442,8 @@
     "enduranceDetail": "Classement complet, usure des pneus, cadran et état de la voiture",
     "racingLine": "Trajectoire idéale",
     "racingLineDetail": "Voitures proches, barre de delta et bloc compact",
+    "minimal": "Minimal",
+    "minimalDetail": "Vitesse, rapport, delta et tour, rien d’autre",
     "touring": "GT-Like",
     "touringDetail": "Chrono central, deux cadrans, liste des tours, pneus",
     "formula": "F1-Like",

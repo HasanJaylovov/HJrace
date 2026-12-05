@@ -442,6 +442,8 @@
     "enduranceDetail": "Classifica completa, usura gomme, quadrante e stato dell’auto",
     "racingLine": "Traiettoria ideale",
     "racingLineDetail": "Relativo, barra delta e una strumentazione compatta",
+    "minimal": "Minimale",
+    "minimalDetail": "Velocità, marcia, delta e giro, nient’altro",
     "touring": "GT-Like",
     "touringDetail": "Cronometro centrale, due quadranti, elenco giri, gomme",
     "formula": "F1-Like",

@@ -442,6 +442,8 @@
     "enduranceDetail": "Ganze Wertung, Reifenverschleiß, Rundinstrument und Autostatus",
     "racingLine": "Ideallinie",
     "racingLineDetail": "Relativ, Deltabalken und ein kompaktes Kombiinstrument",
+    "minimal": "Minimal",
+    "minimalDetail": "Tempo, Gang, Delta und Runde, sonst nichts",
     "touring": "GT-Like",
     "touringDetail": "Zentrale Rundenuhr, zwei Rundinstrumente, Rundenliste, Reifen",
     "formula": "F1-Like",
