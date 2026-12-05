@@ -24,6 +24,50 @@
     "quality": "original"
   },
   {
+    "id": "qiddiya",
+    "name": "Qiddiya Speed Park",
+    "layout": "Grand Prix layout",
+    "country": "Saudi Arabia",
+    "city": "Qiddiya, Riyadh",
+    "lengthM": 8156.71,
+    "turns": 20,
+    "direction": "anticlockwise",
+    "dataUrl": "/tracks/qiddiya/track_data.json",
+    "credit": {
+      "title": "Qiddiya Speed Park",
+      "author": "Maxim555 (circuit) & Zhenix (scenery)",
+      "authorUrl": "https://www.overtake.gg/members/maxim555king.1524527/",
+      "url": "https://www.overtake.gg/members/maxim555king.1524527/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/members/maxim555king.1524527/",
+      "note": "Circuit by Maxim555, scenery by Zhenix (Quaresma) from his F1 25 version. Both used with permission."
+    },
+    "quality": "sim",
+    "defaultTimeOfDay": "night"
+  },
+  {
+    "id": "valencia",
+    "name": "Valencia Street Circuit",
+    "layout": "Grand Prix layout",
+    "country": "Spain",
+    "city": "Valencia",
+    "lengthM": 5405.44,
+    "turns": 22,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/valencia/track_data.json",
+    "credit": {
+      "title": "Valencia Street Circuit Revival",
+      "author": "gonzaluigi",
+      "url": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/"
+    },
+    "type": "street",
+    "quality": "sim"
+  },
+  {
     "id": "chang",
     "name": "Chang International Circuit",
     "layout": "Grand Prix layout",
@@ -591,28 +635,6 @@
     "quality": "sim"
   },
   {
-    "id": "speedvegas_kart",
-    "name": "SpeedVegas",
-    "layout": "Kart track",
-    "country": "United States",
-    "city": "Las Vegas, Nevada",
-    "lengthM": 467.03,
-    "turns": 9,
-    "direction": "clockwise",
-    "dataUrl": "/tracks/speedvegas_kart/track_data.json",
-    "credit": {
-      "title": "SpeedVegas Kart",
-      "author": "Gogol",
-      "authorUrl": "https://www.overtake.gg/members/gogol-the-chaos.153450/",
-      "url": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/",
-      "short": null,
-      "license": "Used with permission",
-      "licenseUrl": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/"
-    },
-    "quality": "sim",
-    "unlisted": true
-  },
-  {
     "id": "riverside",
     "name": "Riverside International Raceway",
     "layout": "Long course",
@@ -738,29 +760,6 @@
     "quality": "sim"
   },
   {
-    "id": "qiddiya",
-    "name": "Qiddiya Speed Park",
-    "layout": "Grand Prix layout",
-    "country": "Saudi Arabia",
-    "city": "Qiddiya, Riyadh",
-    "lengthM": 8156.71,
-    "turns": 20,
-    "direction": "anticlockwise",
-    "dataUrl": "/tracks/qiddiya/track_data.json",
-    "credit": {
-      "title": "Qiddiya Speed Park",
-      "author": "Maxim555 (circuit) & Zhenix (scenery)",
-      "authorUrl": "https://www.overtake.gg/members/maxim555king.1524527/",
-      "url": "https://www.overtake.gg/members/maxim555king.1524527/",
-      "short": null,
-      "license": "Used with permission",
-      "licenseUrl": "https://www.overtake.gg/members/maxim555king.1524527/",
-      "note": "Circuit by Maxim555, scenery by Zhenix (Quaresma) from his F1 25 version. Both used with permission."
-    },
-    "quality": "sim",
-    "defaultTimeOfDay": "night"
-  },
-  {
     "id": "las_vegas",
     "name": "Las Vegas Strip Circuit",
     "layout": "Grand Prix layout",
@@ -849,24 +848,45 @@
     "quality": "sim"
   },
   {
-    "id": "valencia",
-    "name": "Valencia Street Circuit",
-    "layout": "Grand Prix layout",
-    "country": "Spain",
-    "city": "Valencia",
-    "lengthM": 5405.44,
-    "turns": 22,
+    "id": "speedvegas_kart",
+    "name": "SpeedVegas",
+    "layout": "Kart track",
+    "country": "United States",
+    "city": "Las Vegas, Nevada",
+    "lengthM": 467.03,
+    "turns": 9,
     "direction": "clockwise",
-    "dataUrl": "/tracks/valencia/track_data.json",
+    "dataUrl": "/tracks/speedvegas_kart/track_data.json",
     "credit": {
-      "title": "Valencia Street Circuit Revival",
-      "author": "gonzaluigi",
-      "url": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/",
+      "title": "SpeedVegas Kart",
+      "author": "Gogol",
+      "authorUrl": "https://www.overtake.gg/members/gogol-the-chaos.153450/",
+      "url": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/",
       "short": null,
       "license": "Used with permission",
-      "licenseUrl": "https://www.overtake.gg/downloads/valencia-street-circuit-revival.60374/"
+      "licenseUrl": "https://www.overtake.gg/downloads/speedvegas-kart-track-las-vegas.87320/"
     },
-    "type": "street",
+    "quality": "sim",
+    "unlisted": true
+  },
+  {
+    "id": "sebring",
+    "name": "Sebring International Raceway",
+    "layout": "Full circuit",
+    "country": "United States",
+    "city": "Sebring, Florida",
+    "lengthM": 5844.12,
+    "turns": 20,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/sebring/track_data.json",
+    "credit": {
+      "title": "Sebring 2021",
+      "author": "MadBrain",
+      "url": "https://www.overtake.gg/downloads/sebring-2021.51408/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/sebring-2021.51408/"
+    },
     "quality": "sim"
   }
 ]
