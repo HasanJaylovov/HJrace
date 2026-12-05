@@ -1,18 +1,5 @@
 [
   {
-    "date": "2026-12-05",
-    "title": "Donate from the home page without leaving it, supporters thanked by name, and a cleaner way out of RISE’s Grand Prix pits",
-    "items": [
-      "Donate on the home page now opens the Buy Me a Coffee form right over the page instead of sending you elsewhere. Beside it is your Supporter code with a Copy button: put it in your message and your driver names get the Supporter badge on the lap boards.",
-      "Supporters can now be thanked by name: switch on “Thank me by name in the credits” beside your code, here or on the support page, and the driver name you last drove with is listed in the game’s credits and on the support page while your names wear the badge. Switch it off and it’s gone.",
-      "The online race card says, in one line while you wait for the start, that donations help pay for the servers the races run on, and wheel players see one line about supporting the game under their pedal settings, once.",
-      "The site now counts presses of its own Donate links, per day and per place (the home page, the waiting room…), so I can tell which ones are worth keeping. Nothing else is sent, and switching off Share anonymous usage stats leaves yours out; the privacy page says so.",
-      "Leaving the pits on RISE Motordrome’s Grand Prix layout no longer counts as going off the track where the pit exit runs onto the short layout’s road (#363). Hot laps and the boards are unchanged."
-    ],
-    "commits": 18,
-    "lastSha": "da3413a6515029759e8f68d9201300c11923b9ee"
-  },
-  {
     "date": "2026-12-04",
     "title": "Physics V3 and fresh lap boards, Las Vegas, Jeddah, Road America and Valencia, the BMW M6 GT3, Ultra graphics on WebGPU, online races every 15 minutes and desktop app 0.4.0",
     "items": [
