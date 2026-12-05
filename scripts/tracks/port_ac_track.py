@@ -1581,6 +1581,94 @@ AC_TRACKS = {
             'note': 'Logo, UI and sections by Fanapryde.',
         },
     },
+    'sebring': {
+        'folder': 'circuit_sebring2021',
+        # It drives on 3D modelled kerbs in str_seb.kn5 (1KERB*, relief p95 11 cm): kept as modelled, not the generic hump.
+        'modelledKerbs': True,
+        'layout_dir': '',
+        'models_ini': None,
+        # models.ini also lists 3D static people (pers_seb.kn5, 1.3M triangles); arbis1_seb.kn5 and panost_seb.kn5 are
+        # unused alternates omitted by models.ini itself.
+        'kn5_files': [
+            'circuit_sebring2021.kn5', 'str_seb.kn5', 'objon_seb.kn5', 'arb_seb.kn5', 'arb2_seb.kn5',
+            'bat1_seb.kn5', 'potelectbat_seb.kn5', 'escal1_seb.kn5', 'abrcabtra_seb.kn5', 'grill_seb.kn5',
+            'fla_seb.kn5',
+        ],
+        # Hide the remaining static marshal/crowd stand-ins inside objon_seb.kn5 and the 479k-tri off-track Metal2
+        # cage (SOBJ274..278, 63 m off track at the Hairpin)
+        'hideMaterials': r'^(marshall3persobis|perso2dseb1|persofem1|Metal2)$',
+        'name': 'Sebring International Raceway',
+        'layout': 'Full circuit',
+        'country': 'United States',
+        'city': 'Sebring, Florida',
+        # Hendricks Field / Sebring, FL elevation: ~18 m above sea level
+        'baseAltitudeM': 18,
+        'pitboxes': 30,
+        # Keep Sebring's macro runway undulations (especially Turn 1 and Turn 17 Sunset Bend) instead of ironing them
+        # out with the default 7.5 m Gaussian smoother, and double collider row density for crisp vertical transitions.
+        'profileSmoothSamples': 0.75,
+        'crestMinRadiusM': 150,
+        'colliderRowsPerSample': 2,
+        # data/surfaces.ini marks OUT as grass (IS_VALID_TRACK=0). 1ROAD63/64 are overpass ramps beside Sunset Bend.
+        # In str_seb.kn5 and circuit_sebring2021.kn5, guardrail posts (barrail/barrail2), black tyre walls (TyreBlack),
+        # and vertical concrete walls (Cement001, ContreteBlock01) share 1ROAD* names; keep them as walls.
+        'physicsOverridesFirst': True,
+        'physicsNodeOverrides': [
+            (r'^\d+OUT', 'grass'),
+            (r'^1ROAD6[34]$', 'runoff'),
+        ],
+        'physicsMaterialOverrides': [
+            (r'^(barrail2?|TyreBlack|Cement001|ContreteBlock01)$', 'wall'),
+        ],
+        # lgroadat1 uses astroturf2v.dds (green astroturf, not asphalt)
+        'notRoadMaterials': r'^(Background|barrail2?|TyreBlack|Cement001|Cement004|ContreteBlock01|lgroadat1)$',
+        # Background2Map.dds paints the circuit area white and blends grass/sand through BackgroundMapMask.dds
+        'bakeMultilayerMasks': True,
+        'doubleSidedMaterials': r'grillage|grillenoir|grillagerond|grilleescalier|fence|flag|drap|arbre|tree|rail',
+        'autoOpaqueMasks': True,
+        'splitChunksM': 500,
+        'materialDepthOffset': [
+            (r'^(Line White|Line Yellow|Line Red|tracepneu\d*)$', -2),
+        ],
+        'simplifyMaterials': [
+            # Catch fences (1.1M tris, including grillenoir_grill_seb) and tyre stacks (570k tris)
+            (r'^(grillenoir|grillagerond)', 0.15, 0.08, True),
+            (r'^(TyreBlue|TyreWhite|TyreBlack)', 0.20, 0.06, True),
+            # Overhead power lines (118k tris) and high-poly infield campers/RVs/trucks/scaffolding
+            (r'^cableelectplat', 0.25, 0.06, True),
+            (r'^(vehicullowa\d+|caravan\d+|camplow\d+|bigtruck\w*|lowvehiculs\d+|minibus1|Vehicles|golf|struccheck|rackpneu|barfer|echafo\w*)', 0.25, 0.08, True),
+        ],
+        'turns_override': [
+            (445, 'Turn 1'),
+            (955, 'Turn 3'),
+            (1010, 'Turn 4'),
+            (1140, 'Turn 5'),
+            (2000, 'Turn 7 — Hairpin'),
+            (2050, 'Turn 8'),
+            (2245, 'Fangio Chicane'),
+            (2450, 'Turn 9'),
+            (2780, 'Turn 10 — Cunningham'),
+            (2880, 'Turn 11 — Collier'),
+            (3120, 'Turn 12'),
+            (3280, 'Turn 13 — Tower'),
+            (3695, 'Tower Exit'),
+            (3855, 'Bishop Entry'),
+            (4035, 'Turn 14 — Bishop'),
+            (4145, 'Turn 15'),
+            (4295, 'Turn 16 — Le Mans'),
+            (5240, 'Ulmann End'),
+            (5395, 'Turn 17 — Sunset Bend'),
+        ],
+        'description': 'Sebring International Raceway in Florida: a 5.8 km historic circuit laid out across the runways of former Hendricks Army Airfield, famous for its bumpy concrete slabs through Turn 1 and Sunset Bend, the Hairpin, Cunningham, Tower Turn, and Ulmann Straight. Home of the 12 Hours of Sebring.',
+        'credit': {
+            'title': 'Sebring 2021',
+            'author': 'MadBrain',
+            'url': 'https://www.overtake.gg/downloads/sebring-2021.51408/',
+            'short': None,
+            'license': 'Used with permission',
+            'licenseUrl': 'https://www.overtake.gg/downloads/sebring-2021.51408/',
+        },
+    },
 }
 
 
@@ -4551,8 +4639,11 @@ def build_ac_track(tid, cfg, args):
             nlen = np.linalg.norm(nrm_w, axis=1, keepdims=True)
             nrm_w = np.where(nlen > 1e-9, nrm_w / np.maximum(nlen, 1e-9), np.array([0.0, 1.0, 0.0], np.float32))
             tris = pos_w[m['idx'].reshape(-1, 3)]
+            mat_info = mats[m['mat']]
+            mat_name = mat_info['name']
             # `physicsNodeOverrides`: [(regex, category)] for a mod's own surface keys the shared names miss (or, with
-            # `physicsOverridesFirst`, read differently from them)
+            # `physicsOverridesFirst`, read differently from them). `physicsMaterialOverrides` overrides by material
+            # name when unrelated barriers or props share a road mesh prefix (e.g. str_seb.kn5's 1ROAD* guardrails)
             pover = next((c for rx, c in cfg.get('physicsNodeOverrides', ()) if re.match(rx, name, re.I)), None)
             if cfg.get('physicsOverridesFirst') and pover is not None:
                 pcat = pover
@@ -4560,8 +4651,10 @@ def build_ac_track(tid, cfg, args):
                 pcat = classify_physics_node(name)
                 if pcat is None:
                     pcat = pover
-            mat_info = mats[m['mat']]
-            mat_name = mat_info['name']
+            if pcat is not None:
+                mcat = next((c for rx, c in cfg.get('physicsMaterialOverrides', ()) if re.search(rx, mat_name, re.I)), None)
+                if mcat is not None:
+                    pcat = mcat
             sh_name = mat_info['shader'].lower()
             is_opaque_mat = (
                 not mat_info['alpha_tested']
