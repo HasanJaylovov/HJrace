@@ -283,6 +283,24 @@ ZONES = dict(rear_lower=dict(y_min=1.62, z_max=0.372, z_max_paint=0.44, band_y=1
 # matched cameras onto the body and laid out flat from the side, above, the front and behind. Drawn for the left side
 # (+x); the right side is the mirror image. Each: (anchors, seeds)
 # ---------------------------------------------------------------------------------------------------------------
+# The rear wheel arch's edge on the body side, ahead of the wheel: a circle about the wheel's centre. The regions that
+# run to the arch are cut just outside it, and the sliver left along the edge takes their colours (arch_edge)
+REAR_ARCH = dict(y=1.35, z=0.3525, r_cut=0.396, r_fill=0.3975)
+
+
+def arch_arc(a0, a1, n):
+    """Anchors along the cut circle from angle a0 to a1 (degrees; 180 is straight ahead of the wheel, 270 below)"""
+    A = REAR_ARCH
+    return [("x", A["y"] + A["r_cut"] * math.cos(math.radians(a)), A["z"] + A["r_cut"] * math.sin(math.radians(a)))
+            for a in np.linspace(a0, a1, n)]
+
+
+def arch_angle(z):
+    """The angle at which the cut circle is at height z, ahead of the wheel"""
+    A = REAR_ARCH
+    return 180.0 - math.degrees(math.asin((z - A["z"]) / A["r_cut"]))
+
+
 TEAL_REGIONS = dict(
     # the stripe along each edge of the bonnet: from above the headlight up the inside of the front wing's crest,
     # widest over the wheel, narrowing to the windscreen's base corner where the shoulder line takes over
@@ -306,8 +324,11 @@ TEAL_REGIONS = dict(
              ("crm", 1040, 328, "c")],
             [("crm", 980, 320), ("crm", 700, 336), ("crm", 600, 356), ("crm", 785, 300)], "side"),
     # the L low on the doors: along the sill and up the front of the rear wheel arch, its leading edge raked and kept
-    # 2 cm behind the door's shut line (lc_gt3_panels.DOOR_LOWER) so the two cuts never cross
-    door_l=([("x", -0.50, 0.10, "c"), ("x", 0.935, 0.10, "c"), ("x", 0.935, 0.52), ("x", 0.90, 0.552), ("x", 0.75, 0.552),
+    # 2 cm behind the door's shut line (lc_gt3_panels.DOOR_LOWER) so the two cuts never cross; its rear edge lies in
+    # round the arch, so the teal runs to the arch's edge with its top level
+    door_l=([("x", -0.50, 0.10, "c"), arch_arc(arch_angle(0.125), arch_angle(0.125), 1)[0] + ("c",)]
+            + arch_arc(arch_angle(0.17), arch_angle(0.53), 7) + [arch_arc(arch_angle(0.556), arch_angle(0.556), 1)[0] + ("c",),
+             ("x", 0.90, 0.556), ("x", 0.76, 0.552),
              ("x", 0.70, 0.475), ("x", 0.645, 0.40), ("x", 0.555, 0.33), ("x", 0.48, 0.288), ("x", 0.30, 0.276), ("x", -0.20, 0.262),
              ("x", -0.50, 0.255, "c")],
             [("x", 0.0, 0.22), ("x", 0.83, 0.40)], "side"),
@@ -337,15 +358,20 @@ def paint_frame(v1, R, shell, pal, panes):
 # The carbon sill under the doors' teal, from behind the gill vent to the rear wheel arch (filled before the teal, so
 # the teal stops at it)
 CARBON_REGIONS = dict(
-    sill=([("x", -0.50, 0.19, "c"), ("x", 0.935, 0.19, "c"), ("x", 0.935, 0.06, "c"), ("x", -0.50, 0.06, "c")],
+    sill=([("x", -0.50, 0.19, "c"), arch_arc(arch_angle(0.19), arch_angle(0.19), 1)[0] + ("c",)]
+          + arch_arc(arch_angle(0.16), arch_angle(0.10), 3) + [("x", 1.05, 0.06, "c"), ("x", -0.50, 0.06, "c")],
           [("x", 0.0, 0.14), ("x", 0.6, 0.13)], "side"),
 )
 
 
-def tail_band(v1, cut, band=0.04, n=40):
+def tail_band(v1, cut, band=0.04, n=40, top_extra=0.015):
     """The teal round the tail's light ring: its opening's outline (x, z) grown by `band`, seen from behind, with the
-    lip under the ring (the carbon zone below z_max takes the rest)"""
-    outer = v1.offset_poly(np.asarray(cut, float), band)
+    lip under the ring (the carbon zone below z_max takes the rest); over the ring it reaches `top_extra` further
+    up, onto the deck's edge, where the concept's band is at its widest"""
+    outer = np.asarray(v1.offset_poly(np.asarray(cut, float), band), float).copy()
+    z_lo, z_hi = outer[:, 1].min(), outer[:, 1].max(); z_c = 0.5 * (z_lo + z_hi)
+    u = np.clip((outer[:, 1] - z_c) / (z_hi - z_c), 0, 1)
+    outer[:, 1] += top_extra * u * u * (3 - 2 * u)
     q = np.vstack([outer, outer[:1]]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
     t = np.linspace(0, s[-1], n, endpoint=False)
     pts = np.stack([np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])], 1)
@@ -418,6 +444,24 @@ def geometric_zones(shell, pal, z=ZONES):
     sel = (C[:, 1] > rl["y_min"]) & np.isin(idx, over) & (C[:, 2] < rl["z_max"])
     idx[sel] = ic; me.polygons.foreach_set("material_index", idx); me.update()
     return int(sel.sum())
+
+
+def arch_edge(shell, pal, z_sill=0.19, z_top=0.548):
+    """The sliver of paint between the regions' cut and the rear arch's own edge (and the edge's return) takes the
+    colour beside it: carbon up to the sill's top, teal above to the teal's top; returns the faces changed"""
+    me = shell.data; n = len(me.polygons); A = REAR_ARCH
+    names = [m.name for m in me.materials]
+    if pal["paint"].name not in names:
+        return 0
+    C = np.zeros((n, 3)); me.polygons.foreach_get("center", C.ravel())
+    idx = np.zeros(n, np.int32); me.polygons.foreach_get("material_index", idx)
+    near = (np.hypot(C[:, 1] - A["y"], C[:, 2] - A["z"]) < A["r_fill"]) & (C[:, 1] < A["y"] - 0.2) & (np.abs(C[:, 0]) > 0.80) \
+        & (idx == names.index(pal["paint"].name))
+    low = near & (C[:, 2] < z_sill) & (C[:, 2] > 0.06)
+    mid = near & (C[:, 2] >= z_sill) & (C[:, 2] < z_top)
+    idx[low] = names.index(pal["carbon"].name); idx[mid] = names.index(pal["accent"].name)
+    me.polygons.foreach_set("material_index", idx); me.update()
+    return int(low.sum() + mid.sum())
 
 
 def absorb_slivers(shell, pal, max_area=2.5e-4):

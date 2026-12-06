@@ -158,6 +158,7 @@ def build_body(v1, S, K, V2, R, F, pal):
     counts.update(ch)
     print("teal regions", counts)
     V2.geometric_zones(shell, pal)
+    print("arch edge faces", V2.arch_edge(shell, pal))
     print("specks absorbed", V2.absorb_slivers(shell, pal))
     tidy(shell)
     # windscreen, side glass and rear window: glass under the surface in a seal, with its black band

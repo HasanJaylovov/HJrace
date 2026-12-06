@@ -1,5 +1,5 @@
-"""LC-GT3 wheels: forged ten-spoke centre-lock rims on GT3 slicks, ventilated iron discs on alloy bells and monoblock
-callipers, built from numbers like the rest of the car (bpy, mathutils and numpy only).
+"""LC-GT3 wheels: forged centre-lock rims (ten spokes at the front, closed dished discs at the rear) on GT3 slicks,
+ventilated iron discs on alloy bells and monoblock callipers, built from numbers like the rest of the car (bpy, mathutils and numpy only).
 
 `build_wheels(v1, pal, car=None)` is a drop-in for the v1 script's `place_wheels(pal, car)` (v1 is
 build_lc_gt3_body.py loaded as a module, `pal` its palette()):
@@ -551,16 +551,45 @@ class Face:
         return g
 
 
+class DishFace(Face):
+    """The rear wheels' face, as the concept draws it: a closed, gently dished disc in one piece with the rim (the
+    wheel's own flange, not a cover over spokes). Its back keeps the spoke face's line, so the bell, the disc and the
+    calliper sit where they do behind the spoked fronts."""
+
+    DISH = 0.047  # the centre sits this far inboard of the rim's edge of the face
+    GROOVE = (0.016, 0.0012, 0.004)  # a fine ring near the rim: its distance inside R_FO, depth and width
+
+    def xf(self, r):
+        r = np.asarray(r, float)
+        t = np.clip((r - self.R_FI) / (self.R_FO - self.R_FI), 0, 1)
+        x = self.x_rim - self.DISH * (1 - (0.55 * t + 0.45 * t * t))
+        d, depth, w = self.GROOVE
+        return x - depth * np.clip(1 - np.abs(r - (self.R_FO - d)) / (w / 2), 0, 1)
+
+    def xb(self, r):
+        return Face.xf(self, r) - (self.t_hub + (self.t_rim - self.t_hub) * np.clip((np.asarray(r) - self.R_FI) / (self.R_FO - self.R_FI), 0, 1))
+
+    def geo(self, n_outer, n_inner, phase_outer=0.0, phase_inner=0.0):
+        d, _depth, w = self.GROOVE
+        rg = self.R_FO - d
+        rs = sorted(set(np.r_[np.linspace(self.R_FI, self.R_FO, 13), rg - w / 2, rg, rg + w / 2].round(5)), reverse=True)
+        g = Geo()
+        revolve(g, [(float(self.xf(r)), r) for r in rs], n_outer, 0, phase=phase_outer)          # the dish, rim to hub
+        revolve(g, [(float(self.xb(r)), r) for r in (self.R_FI, 0.5 * (self.R_FI + self.R_FO), self.R_FO)], n_outer, 0,
+                phase=phase_outer)                                                                 # its back
+        return g
+
+
 def rim_geo(axle, v1):
     """The RIM object's parts for one axle: slots 0 rim_alloy_black, 1 hub_nut_alloy, 2 brake_disc_iron"""
     R, W, rim_r = v1.TYRE_R[axle], v1.TYRE_W[axle], v1.RIM_R
     h = W / 2
     hf = h - 0.010
-    F = Face(h, rim_r)
+    F = (DishFace if axle == "R" else Face)(h, rim_r)
     r_fo = F.R_FO
     stats = {}
 
-    # Spoke face, barrel and hub boss: one welded shell of alloy
+    # Spoke face (a closed dish at the rear), barrel and hub boss: one welded shell of alloy
     face = F.geo(RIM_SEGS, HUB_SEGS)
     face.weld().auto_sharp(33)
     x_fo_f, x_fo_b = float(F.xf(r_fo)), float(F.xb(r_fo))

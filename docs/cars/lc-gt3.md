@@ -39,9 +39,9 @@ Art. 257A governs how a homologated GT3 car is raced and checked; its numeric li
   The headlamps are the slit lamps at the nose's corners, with no extra lamps (Art. 503.1).
 - **Side exhausts** may have bodywork protection up to 370 mm rearward (Art. 314); the noise limit is 110 dB(A).
 - **Refuelling filler at least 300 mm behind the rearmost exhaust exit** (Art. 401): the quick-fill coupling sits in
-  the right rear quarter, 0.42 m behind the side exits.
-- **Overall width at most 2.05 m** without the mirrors: the body is 2.00 m wide over the dive planes and wings
-  (the shell's lines stop at 1.024 m a side).
+  the right rear quarter, 0.35 m behind the side exits.
+- **Overall width at most 2.05 m** without the mirrors: the body is 2.03 m wide, over the front wings' trailing
+  edges, which stand proud of the doors (the shell's own lines stop at 1.024 m a side).
 
 Source: FIA Appendix J, Art. 257A, 2026 edition (WMSC 23.06.2026),
 <https://api.fia.com/system/files/documents/257a_2026_wmsc_2026.06.23_lg-mr.pdf>.
@@ -73,13 +73,13 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX). About 259 000 triangles, a quarter of them in the cockpit.
+OptiX). About 251 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
 ![Rear three-quarter](lc-gt3/renders/rear34.jpg)
 ![Side](lc-gt3/renders/side.jpg)
-![Details: side, tail, bonnet, exhausts](lc-gt3/renders/details.jpg)
+![Details: front wing cutaway and gill, tail, bonnet, glasshouse](lc-gt3/renders/details.jpg)
 
 - **Matched cameras** (`cameras.json`): each concept image's camera solved from its wheels (wheel centres and tyre
   tops and bottoms on the 2.70 m wheelbase), so the model can be laid over the images.
@@ -87,29 +87,41 @@ OptiX). About 259 000 triangles, a quarter of them in the cockpit.
   faired across the stations, with capped ends so the low wedge nose and the tail close smoothly. The doors sit 5 cm
   inboard of the wings and the rear wings flare out ahead of the arches, as the concept's sides do.
 - **Face** (`lc_gt3_face.py`, `face_loops.json`): the slit headlights with their LED bars, the grille slot in its teal
-  bezel, louvred bonnet vents, bonnet pins, the wing slot and the gill vent behind each front wheel. The tail's light
+  bezel, louvred bonnet vents and bonnet pins. The tail's light
   ring and mesh (`lc_gt3_tail.py`, `rings.json`) are traced on the rear image and cast onto the shell.
 - **Graphics** (`lc_gt3_regions.py`): the teal (bonnet edges, the shoulder swoosh under the side glass, up the sail
   and down the haunch, the L low on the doors, the tail band) and the carbon are regions drawn on the body: closed
   loops of anchors cut into the shell and filled. An anchor is placed from the side, above, the front or behind, or as
   a pixel of a concept image cast through its camera, so a stripe can be traced straight off the concept.
-- **Glazing** (`lc_gt3_glazing.py`, `windows.json`): windscreen, door and quarter glass and rear window set under the
-  surface in a seal, with a black frit band and a black frame round the side glass.
+- **Sides** (`lc_gt3_sides.py`): behind each front wheel the wing's skin ends in a trailing edge that stands proud of
+  the door, over a dark channel; below it a carbon gill panel with two raked slots and vanes, then the flat skirt
+  blade and a slim exhaust outlet set into the sill ahead of the rear wheel.
+- **Glazing** (`lc_gt3_glazing.py`, `windows.json`): the windscreen, the teardrop side glass and the wide rear window,
+  their outlines measured off both concept images, set under the surface in a seal with a thin black frit band and
+  frame. The side glass's rear quarter is a carbon panel behind the B-pillar bar, as the concept has it.
 - **Panels** (`lc_gt3_panels.py`): the bonnet, both doors (with their mirrors) and the wiper are separate hinged nodes
   with shut lines cut round them; `CAR.extras.extFx` binds them to the game's extension animations
   (`src/lib/render/car-ext-animations.ts`). The wiper follows the rain wiper; the doors and bonnet sit on extra
   switches A and B.
 - **Parts** (`lc_gt3_v2.py`, `lc_gt3_front_aero.py`, `lc_gt3_rear_aero.py`): splitter with strakes and fences, dive
-  planes, carbon sills, the diffuser, the single-element wing on two swan necks, teal mirrors on black stalks, side
-  exhausts in recessed pockets ahead of the rear wheels, the quick-fill coupling and the rain light.
+  planes, carbon sills, the diffuser (a tunnel a side with even fins between upright end walls, under a clean carbon
+  edge below the teal band), the single-element wing on two swan necks, teal mirrors on black stalks, the quick-fill
+  coupling and the rain light, a dark lens that lights only when it is on.
 - **Wheels, materials and cockpit** (`lc_gt3_wheels.py`, `lc_gt3_materials.py` with `textures/`, `lc_gt3_cockpit.py`):
-  ten-spoke centre-lock rims, slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
+  centre-lock rims (ten-spoke at the front, closed dished discs at the rear, as the concept draws them: the disc is
+  the wheel's own face, not a cover), slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
   grille mesh, seat fabric, alcantara, discs and rubber; a left-hand-drive race cockpit (cage, seat and harness, dash,
   switch panel, pedal box, door cards, extinguisher). The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
   with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
-Still short of the concept: its wheels are dished black discs where the model's are ten-spoke, its bonnet carries a
-taller centre bulge, and its haunches a sharper crease over the swoosh.
+- **Studio** (`lc_gt3_studio.py`): the light, floor and cameras the renders here are made with, including the concept
+  images' own cameras. The overhead softbox lights the car but is kept out of its reflections, or the clearcoat
+  lays a pale veil over the teal on every upward-facing surface.
+
+Still short of the concept: its glass is clear enough to show the cabin where the model's is dark, its haunches carry
+a sharper crease over the swoosh and its arches a crisper lip, and its nose wears an emblem the model leaves off.
+The concept's two images do not agree everywhere (the far-side A-pillar in the front view, the teal ahead of the rear
+wheel); where they differ the model follows what both views show of the near side.
 
 ## Sound
 
