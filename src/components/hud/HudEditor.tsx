@@ -472,12 +472,18 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
 
   // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
   const coarse = isCoarse();
-  const frameList: [string, Box, Dir][] = [
-    ...HUD_PART_IDS.flatMap((id): [string, Box, Dir][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!, HANDLE[id]]] : [])),
-    ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchTarget?.sides[id])]),
-  ];
   const vw = typeof window === "undefined" ? 0 : window.innerWidth;
   const vh = typeof window === "undefined" ? 0 : window.innerHeight;
+  // Use the cluster's current screen half for its resize handle so swapped clusters never clip handles off-edge
+  const touchSideNow = (id: TouchPartId): "left" | "right" | undefined => {
+    const b = tBoxes[id];
+    if (b && vw > 0) return b.left + b.width / 2 < vw / 2 ? "left" : "right";
+    return touchTarget?.sides[id];
+  };
+  const frameList: [string, Box, Dir][] = [
+    ...HUD_PART_IDS.flatMap((id): [string, Box, Dir][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!, HANDLE[id]]] : [])),
+    ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchSideNow(id))]),
+  ];
   const tabs = tabPlaces(frameList.map(([k, b]) => [k, b]), vw, vh, coarse);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null);
@@ -646,7 +652,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
             scale: part?.scale ?? 1,
             changed: part !== undefined,
             caution: crowded.has(id),
-            handle: touchHandle(touchTarget?.sides[id]),
+            handle: touchHandle(touchSideNow(id)),
             onReset: () => setTouchPart(id, null),
           });
         })}

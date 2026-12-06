@@ -1446,10 +1446,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    * `Headlights` appears or disappears.
    */
   const editSlots = editing ? touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) : null;
-  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end") => {
+  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end", slotSide: "left" | "right" = align === "end" ? "right" : "left") => {
     const up = buttons.filter(Boolean);
     // In the layout editor the row is as long as it can get: the buttons up now, then a ring for each the car could add
-    const slots = editSlots ? (align === "end" ? editSlots.right : editSlots.left) : 0;
+    const slots = editSlots ? (slotSide === "right" ? editSlots.right : editSlots.left) : 0;
     for (let i = up.length; i < slots; i++) up.push(<GhostSlot key={`slot-${i}`} />);
     if (!up.length) return null;
     if (align === "end") {
@@ -1510,7 +1510,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           )}
           {placed("steer", "left", steerControl)}
           {/* Bottom-right: driving buttons above the pedals (right-to-left: shift paddles stay adjacent on the bottom row in portrait wrap, headlights last so toggling never shifts existing buttons) */}
-          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end"))}
+          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
           {placed("pedals", "right", pedalPair)}
         </>
       )}
