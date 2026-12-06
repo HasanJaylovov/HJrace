@@ -65,6 +65,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   // Hardware
   "bugesera.gpu": "device",
   "bugesera.gpuLoss": "device",
+  // Mid-load circuit crash-loop guard (gpu-health.ts): local to this device's memory limits
+  "bugesera.trackLoad": "device",
   // A WebGPU failure (the Ultra preset) is this GPU and browser's, never the account's
   "bugesera.webgpuFail": "device",
   "librecorsa.weakGpuStart": "device",
