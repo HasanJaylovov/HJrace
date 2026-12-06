@@ -276,14 +276,18 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (!t || !target) return null;
     return t.parts[target.orientation]?.[id] ?? target.partOf(id);
   };
-  /** Upgrading a pre-split orientation to independent shifts: materialize both shifts regardless of current car/layout */
+  /**
+   * Upgrading a pre-split orientation to independent shifts: materialize only the side-matched legacy fallbacks
+   * (`buttons` -> right-side shifts, `gearButtons` -> left-side tilt shiftDown) so nothing jumps across sides.
+   */
   const materializeLegacyShifts = (parts: TouchParts, target: TouchEditTarget, here: TouchLayoutParts) => {
     if (parts.split?.[target.orientation]) return;
+    const isTilt = Boolean(target.sides.brake || target.sides.throttle || target.sides.shiftDown === "left");
     if (here.buttons && !here.shiftUp) {
       here.shiftUp = target.clamp("shiftUp", here.buttons);
     }
     if (!here.shiftDown) {
-      const src = (target.sides.shiftDown === "left" ? here.gearButtons : undefined) ?? here.buttons ?? here.gearButtons;
+      const src = isTilt ? here.gearButtons : here.buttons;
       if (src) here.shiftDown = target.clamp("shiftDown", src);
     }
   };
@@ -292,10 +296,12 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
-    materializeLegacyShifts(t.parts, target, here);
+    const editingButtonCluster = id === "buttons" || id === "gearButtons" || id === "shiftUp" || id === "shiftDown";
+    const keepLegacyShifts = !t.parts.split?.[target.orientation] && !editingButtonCluster && Boolean(here.buttons || here.gearButtons);
+    if (!keepLegacyShifts) materializeLegacyShifts(t.parts, target, here);
     if (next) here[id] = target.clamp(id, next);
     else delete here[id];
-    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
+    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here, { keepLegacyShifts }));
   };
   const partNow = (target: Target): HudPart | TouchPart | null => (target.kind === "hud" ? hudPartOf(target.id) : touchPartOf(target.id));
   const setScale = (target: Target, part: HudPart | TouchPart, scale: number) => {

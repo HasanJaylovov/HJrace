@@ -99,13 +99,18 @@ export function parseTouchParts(raw: unknown): TouchParts {
 }
 
 /** `parts` with one orientation's replaced (empty: that orientation back to where the game puts everything) */
-export function withTouchLayoutParts(parts: TouchParts | undefined, orientation: TouchOrientation, next: TouchLayoutParts): TouchParts {
+export function withTouchLayoutParts(
+  parts: TouchParts | undefined,
+  orientation: TouchOrientation,
+  next: TouchLayoutParts,
+  options?: { keepLegacyShifts?: boolean },
+): TouchParts {
   const kept = cleanTouchLayoutParts(next);
   const out: TouchParts = { ...parts };
   const split: Partial<Record<TouchOrientation, true>> = { ...parts?.split };
   if (Object.keys(kept).length) {
     out[orientation] = kept;
-    split[orientation] = true;
+    if (!options?.keepLegacyShifts) split[orientation] = true;
   } else {
     delete out[orientation];
     delete split[orientation];
