@@ -36,12 +36,12 @@ Art. 257A governs how a homologated GT3 car is raced and checked; its numeric li
   the tyres' outer faces at 1.04 m a side, past the 1.02 m arches; narrowing the track to ≈ 1.70 m would clear it).
 - **Rain light within 10 cm of the centreline, at least 35 cm above the reference plane and 45 cm behind the rear wheel
   centreline** (Art. 503.3.c): on the centre line under the tail lozenge, 0.45 m up and 0.55 m behind the rear axle.
-  The headlamps sit behind the grille's mesh at the ends of its light ring, with no extra lamps (Art. 503.1).
+  The headlamps are the slit lamps at the nose's corners, with no extra lamps (Art. 503.1).
 - **Side exhausts** may have bodywork protection up to 370 mm rearward (Art. 314); the noise limit is 110 dB(A).
 - **Refuelling filler at least 300 mm behind the rearmost exhaust exit** (Art. 401): the quick-fill coupling sits in
   the right rear quarter, 0.42 m behind the side exits.
-- **Overall width at most 2.05 m** without the mirrors: 2.04 m over the arches, and the dive planes and sills stay
-  inside it.
+- **Overall width at most 2.05 m** without the mirrors: the body is 2.00 m wide over the dive planes and wings
+  (the shell's lines stop at 1.024 m a side).
 
 Source: FIA Appendix J, Art. 257A, 2026 edition (WMSC 23.06.2026),
 <https://api.fia.com/system/files/documents/257a_2026_wmsc_2026.06.23_lg-mr.pdf>.
@@ -61,9 +61,10 @@ AMG's: its rearward weight and longer wheelbase corner a little better, and it b
 
 ## Body
 
-The body is concept 03 (`docs/cars/lc-gt3/concepts/03-front.png`, `03-rear.png`) built to match the two images:
-`scripts/cars/build_lc_gt3_v2.py` makes the shell, its graphics and its aero parts from what was measured off the
-concept, and takes the wheels, cockpit, rig and export from `scripts/cars/build_lc_gt3_body.py`.
+The body is concept 03 (`docs/cars/lc-gt3/concepts/03-front.png` with the slit headlights, and `03-rear.png`) built
+to match the two images: `scripts/cars/build_lc_gt3_v2.py` makes the shell, its graphics, glazing, panels and parts
+from what was measured off the concept (modules in `scripts/cars/lc_gt3_v2/`), on the helpers, rig and export of
+`scripts/cars/build_lc_gt3_body.py`.
 
 ```
 pip install bpy        # or inside Blender (exec the file with sys.argv set), as it was built on a desktop
@@ -72,32 +73,43 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX).
+OptiX). About 259 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
 ![Rear three-quarter](lc-gt3/renders/rear34.jpg)
+![Side](lc-gt3/renders/side.jpg)
+![Details: side, tail, bonnet, exhausts](lc-gt3/renders/details.jpg)
 
-- **Matched cameras** (`lc_gt3_v2/cameras.json`): each concept image's camera solved from its wheels (wheel centres and
-  tyre tops and bottoms on the 2.70 m wheelbase), so the model can be laid over the images.
-- **Shell** (`lc_gt3_v2/lc_gt3_shell.py`, `lines.json`): sections lofted along the car from fitted side, top and plan
-  lines; the lines were fitted until the shell's silhouette through the matched cameras covered the concept's (97 % and
-  98 % overlap, front and rear), then smoothed. A few sculpt passes add the door scallop, the sill and the bonnet bulge.
-- **From the images**: the grille and tail light rings, the bonnet vents, the windows and the dark panels are traced
-  on the concept and cast through its cameras onto the shell (`rings.json`, `vent_loops.json`, `windows.json`,
-  `dark_loops.json`).
-- **Graphics** (`lc_gt3_v2/lc_gt3_regions.py`): the teal (nose and bonnet edges, the shoulder line round the quarter
-  glass and over the haunch, the L low on the doors, the tail's surround) and the carbon under the grille are regions
-  drawn on the body: closed loops of points placed from the side, above, the front or behind, traced over the concept's
-  teal cast onto the body, cut into the shell and filled.
-- **Parts** (`lc_gt3_v2/lc_gt3_v2.py`): a splitter following the bumper's plan with strakes and fences, dive planes,
-  carbon sills, the diffuser, the single-element wing on two swan necks, teal mirrors, side exhausts ahead of the rear
-  wheels, the quick-fill coupling and the rain light.
-- **Cockpit and rig** as before: left-hand drive, the game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx` with
-  `_RIM` and `_TYRE`, `HUB_xx`). About 75 000 triangles; the materials' names give the game's shaders.
+- **Matched cameras** (`cameras.json`): each concept image's camera solved from its wheels (wheel centres and tyre
+  tops and bottoms on the 2.70 m wheelbase), so the model can be laid over the images.
+- **Shell** (`lc_gt3_shell.py`, `lines.json`): sections lofted along the car from fitted side, top and plan lines,
+  faired across the stations, with capped ends so the low wedge nose and the tail close smoothly. The doors sit 5 cm
+  inboard of the wings and the rear wings flare out ahead of the arches, as the concept's sides do.
+- **Face** (`lc_gt3_face.py`, `face_loops.json`): the slit headlights with their LED bars, the grille slot in its teal
+  bezel, louvred bonnet vents, bonnet pins, the wing slot and the gill vent behind each front wheel. The tail's light
+  ring and mesh (`lc_gt3_tail.py`, `rings.json`) are traced on the rear image and cast onto the shell.
+- **Graphics** (`lc_gt3_regions.py`): the teal (bonnet edges, the shoulder swoosh under the side glass, up the sail
+  and down the haunch, the L low on the doors, the tail band) and the carbon are regions drawn on the body: closed
+  loops of anchors cut into the shell and filled. An anchor is placed from the side, above, the front or behind, or as
+  a pixel of a concept image cast through its camera, so a stripe can be traced straight off the concept.
+- **Glazing** (`lc_gt3_glazing.py`, `windows.json`): windscreen, door and quarter glass and rear window set under the
+  surface in a seal, with a black frit band and a black frame round the side glass.
+- **Panels** (`lc_gt3_panels.py`): the bonnet, both doors (with their mirrors) and the wiper are separate hinged nodes
+  with shut lines cut round them; `CAR.extras.extFx` binds them to the game's extension animations
+  (`src/lib/render/car-ext-animations.ts`). The wiper follows the rain wiper; the doors and bonnet sit on extra
+  switches A and B.
+- **Parts** (`lc_gt3_v2.py`, `lc_gt3_front_aero.py`, `lc_gt3_rear_aero.py`): splitter with strakes and fences, dive
+  planes, carbon sills, the diffuser, the single-element wing on two swan necks, teal mirrors on black stalks, side
+  exhausts in recessed pockets ahead of the rear wheels, the quick-fill coupling and the rain light.
+- **Wheels, materials and cockpit** (`lc_gt3_wheels.py`, `lc_gt3_materials.py` with `textures/`, `lc_gt3_cockpit.py`):
+  ten-spoke centre-lock rims, slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
+  grille mesh, seat fabric, alcantara, discs and rubber; a left-hand-drive race cockpit (cage, seat and harness, dash,
+  switch panel, pedal box, door cards, extinguisher). The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
+  with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
-Still short of the concept: its wheels are dished black discs (the model's are five-spoke), its grille corners carry
-separate intakes with louvres where the model has plain dark recesses, and its bonnet vents have slats.
+Still short of the concept: its wheels are dished black discs where the model's are ten-spoke, its bonnet carries a
+taller centre bulge, and its haunches a sharper crease over the swoosh.
 
 ## Sound
 
