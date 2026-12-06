@@ -1,12 +1,19 @@
 [
   {
     "date": "2026-12-06",
-    "title": "Sebring International Raceway",
+    "title": "Sebring International Raceway, the Pagani Zonda C12R, TinyPedal and Minimal HUDs, touch driving assists and landscape phone menus",
     "items": [
-      "Added Sebring International Raceway in Florida, by MadBrain, used with permission: 5.84 km across the runways of former Hendricks Army Airfield with settled WWII concrete slab bumps through Turn 1 and Sunset Bend, 3D modelled kerbs, night lamps and night-only infield garlands, and a 30-box pit lane."
+      "Added Sebring International Raceway in Florida, by MadBrain, used with permission: 5.84 km across the runways of former Hendricks Army Airfield with settled WWII concrete slab bumps through Turn 1 and Sunset Bend, 3D modelled kerbs, night lamps and night-only infield garlands, and a 30-box pit lane.",
+      "Added the Pagani Zonda C12R (2000, V12, rear-wheel drive) by Exzzeria, used with permission (#377), in the Prototypes class alongside the MTRacing 496R and the LC-LMDH: four liveries, its own physics from the mod's data with no driver aids, and its sound ported from the mod's bank.",
+      "Rebuilt the MTRacing 496R's sound from its bank's own mix (engine, barks, transmission, gear shifts and backfires), brought the BMW M6 GT3's volume in line with the other GT3s, calmed the Chaparral 2D's nose on quick steering inputs, and hid an untextured window sticker on the Mercedes-AMG GT3 Evo while keeping its interior glass clear.",
+      "Added the TinyPedal HUD layout (rewritten from TinyPedal by s-victor and contributors) first under Settings > Display > HUD > Third-party, with modular widgets you can switch and tune: session bar, relative and standings lists, timing and sector bars, deltabest bar, gear, speed, RPM and shift LEDs, live trailing input graph, vertical pedals, fuel calculator, four-corner tyre and brake temperatures, track map, weather strip and proximity radar. Also added the Minimal layout (one compact plate at the bottom centre with rev lights, speed, gear, delta, lap clock and position), and setting the HUD mirror to Always now shows it in every cockpit view too (#367).",
+      "Touch controls now include Auto accelerate, Auto brake (Off, Low or High, following the braking guide), four control styles (Tilt with auto pedals, Tilt and pedals, Sliders and Buttons) in Controls > Touch and first-run setup, and Swap sides in the touch layout editor for left-handed players (#385). On a phone held in landscape, the pause menu and Settings now fit one screen side by side so Resume, tabs and Close stay in view, and Android's system Back closes open panels or resumes driving instead of leaving the game (#386). Mouse steering also gained a Steering travel setting under Settings > Controls > Mouse (#376).",
+      "Raindrops on the windscreen now dry after the rain stops (#371), volumetric clouds stay clear through FXAA and radial blur, and leaving the pits on RISE Motordrome's Grand Prix layout no longer counts as going off the track where the pit exit crosses the short layout's road (#363).",
+      "Added CPU-friendly automatic quality steps, trimmed background work on Low graphics, stopped weak GPUs on Low from starting below the chosen Render resolution (#379), and added a one-time menu note when a battery saver or Low Power Mode holds the game at 30 fps. The home page now loads lighter (Latin font subsets first, best-lap summaries without car setups, and What's new loaded on demand), and lap boards and the live player count use lighter server reads.",
+      "Donate on the home page now opens the Buy Me a Coffee form right over the page with your Supporter code and a Copy button, and supporters can turn on \"Thank me by name in the credits\" beside their code or on the support page to be listed in the credits and on the support page while wearing the badge. The online race card notes in one line while you wait for the start that donations help pay for the race servers, wheel players see one support line under pedal settings once, and the site counts Donate presses per place (left out when Share anonymous usage stats is off; the privacy page says so)."
     ],
-    "commits": 10,
-    "lastSha": "b1bd83b672cc266a1beec6bded777f17b5b70ef2"
+    "commits": 113,
+    "lastSha": "5ccfbeba8237fbc7ee67205105d4629d5e5f7c44"
   },
   {
     "date": "2026-12-04",
