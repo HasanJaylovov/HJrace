@@ -411,18 +411,18 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
   // ring's ends and top, and the rain light on the centre line under it (measured from the body
   // scripts/cars/build_lc_gt3_v2.py builds)
   "lc-gt3": {
-    halfWidthM: 0.71,
-    heightM: 0.51,
-    frontZM: 1.95,
-    rearHalfWidthM: 0.81,
-    rearHeightM: 0.57,
-    rearZM: -1.94,
+    halfWidthM: 0.77,
+    heightM: 0.52,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.8,
+    rearHeightM: 0.56,
+    rearZM: -1.91,
     flareSizeM: 0.16,
     rearFlareSizeM: 0.14,
     rearLamps: rearPairs([
-      [0.81, 0.57, -1.94, 0.14],
-      [0.45, 0.76, -1.97, 0.12],
-      [0, 0.45, -1.98, 0.1],
+      [0.8, 0.56, -1.91, 0.14],
+      [0.45, 0.75, -1.93, 0.12],
+      [0, 0.44, -1.94, 0.1],
     ]),
     measured: true,
   },
