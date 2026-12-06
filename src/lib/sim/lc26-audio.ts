@@ -65,6 +65,44 @@ interface TransmissionEntry extends LoopEntry {
    * several recordings by speed: each at its own root and pitch, silent off its range by its `gain`)
    */
   rate?: [number, number][];
+  /** With `gain`, its own gain over the throttle, [throttle, gain] (recordings with throttle curves of their own) */
+  throttle?: [number, number][];
+  /** With `gain`, its gain over the engine's revs, [rpm, gain] (a recording gated on them, or with a curve on them) */
+  rpm?: [number, number][];
+  /**
+   * Its track's three-band EQs, run live after the pitch change as its event runs them: a recording pitched over
+   * octaves by speed moves through their bands, so its level and tone follow the speed (none baked into the file)
+   */
+  eq?: Eq3Stage[];
+}
+
+/**
+ * An FMOD three-band EQ: `db` the low, mid and high bands' gains, `hz` the two crossovers, `slope` 0, 1 or 2 for 12, 24
+ * or 48 dB per octave (Linkwitz-Riley crossovers, as port_ac_bank.py's `_effect_resp`)
+ */
+export interface Eq3Stage {
+  db: [number, number, number];
+  hz: [number, number];
+  slope: number;
+}
+
+/**
+ * A one-shot on an engine event's rpm sheet (port_ac_bank.py `rpmShots`): the source plays it once each time the revs
+ * enter `range` ([lo, hi), hi null for open), at rpm / `rpm` while it sounds, its level its `gain` over rpm times its
+ * `throttle` gain (both followed while it plays: its track's curves), starting `delayS` after the revs enter (the
+ * runtime's start delay for an instrument its rpm sheet triggers). The MTRacing 496R's outside barks at full throttle
+ * as an up-shift drops the revs through 7500, 7000, ... rpm
+ */
+export interface RpmShotEntry {
+  file: string;
+  fsbName?: string;
+  channels: number;
+  seconds: number;
+  rpm: number;
+  range: [number, number | null];
+  gain: [number, number][];
+  throttle: [number, number][];
+  delayS?: number;
 }
 /** A raw bank sample looped as is (tyre skid, traction control) */
 interface RawLoopEntry {
@@ -183,6 +221,8 @@ export interface Lc26AudioManifest {
   backfire?: BackfireSpec;
   /** The source's events this bank leaves silent (its limiter, a turbo the car has not got): nothing plays for them */
   silentEvents?: string[];
+  /** Per view, the one-shots on its engine event's rpm sheet (see `RpmShotEntry`), played on the view's bus */
+  rpmShots?: Partial<Record<Lc26View, RpmShotEntry[]>>;
   /**
    * The outside from ahead of the car (a bank ported from its FMOD events): the front microphones' loops (on the
    * outside scale, played as `engine.ext` is) with their throttle gains, and `cone`: each set's gain over the cone
@@ -554,6 +594,8 @@ export class LoopGrid {
   private readonly throttles: ([number, number][] | undefined)[] | null;
   /** Per voice (in key order): its playback rate along the axis (`EngineEntry.rate`), in place of x / key */
   private readonly rates: ([number, number][] | undefined)[] | null;
+  /** Per voice (in key order), with `gains`: its gain over the engine's revs (`TransmissionEntry.rpm`), if it has one */
+  private readonly rpms: ([number, number][] | undefined)[] | null;
   /** Where the voices' pitch glide has got to on the grid axis: a voice waking mid-sweep joins the others there, instead
    * of starting at the target up to a few semitones away from them. `glideT` < 0: no glide under way (the grid has
    * not played yet or was silent last update), so waking voices start at the target */
@@ -564,22 +606,25 @@ export class LoopGrid {
 
   /**
    * `gains`: one table per key (in the keys' order), or none for the neighbour crossfade; `own`: per key, its own gain
-   * over the throttle and playback rate over the axis (`EngineEntry.throttle`, `rate`), where it has them
+   * over the throttle and over the revs and playback rate over the axis (`EngineEntry.throttle`, `rate`,
+   * `TransmissionEntry.rpm`), where it has them, and the node it plays into in place of `destination` (a live EQ)
    */
   constructor(
     ctx: AudioContext,
     destination: AudioNode,
     keys: number[],
     gains?: ([number, number][] | undefined)[],
-    own?: ({ throttle?: [number, number][]; rate?: [number, number][] } | undefined)[]
+    own?: ({ throttle?: [number, number][]; rate?: [number, number][]; rpm?: [number, number][]; destination?: AudioNode } | undefined)[]
   ) {
     const order = keys.map((k, i) => ({ k, g: gains?.[i], o: own?.[i] })).sort((a, b) => a.k - b.k);
-    this.voices = order.map(({ k }) => new LoopVoice(ctx, destination, k));
+    this.voices = order.map(({ k, o }) => new LoopVoice(ctx, o?.destination ?? destination, k));
     this.gains = order.length > 0 && order.every(({ g }) => g && g.length > 0) ? order.map(({ g }) => g!) : null;
     const throttles = order.map(({ o }) => (o?.throttle?.length ? o.throttle : undefined));
     this.throttles = this.gains && throttles.some(Boolean) ? throttles : null;
     const rates = order.map(({ o }) => (o?.rate?.length ? o.rate : undefined));
     this.rates = rates.some(Boolean) ? rates : null;
+    const rpms = order.map(({ o }) => (o?.rpm?.length ? o.rpm : undefined));
+    this.rpms = this.gains && rpms.some(Boolean) ? rpms : null;
   }
 
   public voiceFor(key: number): LoopVoice | undefined {
@@ -592,6 +637,7 @@ export class LoopGrid {
    * @param pitched  playbackRate = x / key (pitch tracks the axis) when true, 1 otherwise
    * @param rateScale multiplies every playbackRate (the Doppler shift of a car heard from outside)
    * @param throttle  the throttle the loops' own throttle gains are read at (`EngineEntry.throttle`); none: not applied
+   * @param rpm       the revs the loops' own gains over them are read at (`TransmissionEntry.rpm`); none: not applied
    */
   public update(
     x: number,
@@ -602,7 +648,8 @@ export class LoopGrid {
     tau: number,
     pitchTau = 0.02,
     rateScale = 1,
-    throttle?: number
+    throttle?: number,
+    rpm?: number
   ): void {
     const vs = this.voices;
     if (vs.length === 0) return;
@@ -634,6 +681,8 @@ export class LoopGrid {
       else if (v === hi) w = Math.sin(f * Math.PI * 0.5);
       const own = this.throttles?.[vi];
       if (own && throttle !== undefined) w *= lerpTable(own, throttle);
+      const byRpm = this.rpms?.[vi];
+      if (byRpm && rpm !== undefined) w *= lerpTable(byRpm, rpm);
       const rt = this.rates?.[vi];
       const rate = (rt ? lerpTable(rt, x) : pitched ? Math.min(4, Math.max(0.25, x / v.key)) : 1) * rateScale;
       const wake = (rt ? lerpTable(rt, this.glideX) : pitched ? Math.min(4, Math.max(0.25, this.glideX / v.key)) : 1) * rateScale;
@@ -648,6 +697,71 @@ export class LoopGrid {
   public dispose(): void {
     for (const v of this.voices) v.dispose();
   }
+}
+
+/**
+ * One crossover half of an FMOD three-band EQ (Linkwitz-Riley: a Butterworth of half the slope's order, squared) as
+ * biquads, each Q in dB as Web Audio reads a low- or high-pass's: 12 dB a double real pole (Q 0.5), 24 dB two Butterworth
+ * 2nds, 48 dB two Butterworth 4ths. A 12 dB high-pass is inverted (an odd half-order crossover sums flat only so)
+ */
+function lrCrossover(ctx: BaseAudioContext, type: 'lowpass' | 'highpass', hz: number, slope: number, nodes: AudioNode[]): [AudioNode, AudioNode] {
+  const qs = slope <= 0 ? [0.5] : slope === 1 ? [Math.SQRT1_2, Math.SQRT1_2] : [0.5412, 1.3066, 0.5412, 1.3066];
+  const chain: AudioNode[] = qs.map((q) => {
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = Math.min(hz, ctx.sampleRate * 0.49);
+    f.Q.value = 20 * Math.log10(q);
+    return f;
+  });
+  if (type === 'highpass' && slope <= 0) {
+    const inv = ctx.createGain();
+    inv.gain.value = -1;
+    chain.push(inv);
+  }
+  for (let i = 1; i < chain.length; i++) chain[i - 1].connect(chain[i]);
+  nodes.push(...chain);
+  return [chain[0], chain[chain.length - 1]];
+}
+
+/**
+ * FMOD three-band EQs (`Eq3Stage`) in series in front of `output`, as port_ac_bank.py's `_effect_resp` models them: the
+ * low band through the upper crossover's all-pass, the mid and high bands split by it. Returns the input node and every
+ * node made (to disconnect). A band at -60 dB or under is left out
+ */
+export function connectEq3(ctx: BaseAudioContext, stages: Eq3Stage[], output: AudioNode): { input: AudioNode; nodes: AudioNode[] } {
+  const nodes: AudioNode[] = [];
+  const input = ctx.createGain();
+  nodes.push(input);
+  let head: AudioNode = input;
+  for (const st of stages) {
+    const sum = ctx.createGain();
+    nodes.push(sum);
+    const band = (from: AudioNode, db: number): void => {
+      if (db <= -60) return;
+      const g = ctx.createGain();
+      g.gain.value = Math.pow(10, db / 20);
+      from.connect(g);
+      g.connect(sum);
+      nodes.push(g);
+    };
+    const split = (src: AudioNode, lowDb: number, highDb: number): void => {
+      const [lpIn, lpOut] = lrCrossover(ctx, 'lowpass', st.hz[1], st.slope, nodes);
+      const [hpIn, hpOut] = lrCrossover(ctx, 'highpass', st.hz[1], st.slope, nodes);
+      src.connect(lpIn);
+      src.connect(hpIn);
+      band(lpOut, lowDb);
+      band(hpOut, highDb);
+    };
+    const [loIn, loOut] = lrCrossover(ctx, 'lowpass', st.hz[0], st.slope, nodes);
+    const [hiIn, hiOut] = lrCrossover(ctx, 'highpass', st.hz[0], st.slope, nodes);
+    head.connect(loIn);
+    head.connect(hiIn);
+    split(loOut, st.db[0], st.db[0]);
+    split(hiOut, st.db[1], st.db[2]);
+    head = sum;
+  }
+  head.connect(output);
+  return { input, nodes };
 }
 
 export const lerpTable = (table: [number, number][], x: number): number => {
@@ -705,6 +819,10 @@ export class Lc26SoundBank {
   /** The engine played from its recorded sweeps (a `granular` bank, where the browser can), in place of its loops */
   private granular: GranularEngineNode | null = null;
   private readonly toneNodes: AudioNode[] = [];
+  /** `rpmShots`' buffers per view (in the manifest's order) and the ones sounding; the revs they were last checked at */
+  private readonly rpmShotBuffers: Partial<Record<Lc26View, (AudioBuffer | null)[]>> = {};
+  private readonly rpmShotsPlaying: { src: AudioBufferSourceNode; gain: GainNode; entry: RpmShotEntry; key: string; endsAt: number }[] = [];
+  private rpmShotPrev = -1;
 
   private smoothThrottle = 0;
   /**
@@ -804,7 +922,14 @@ export class Lc26SoundBank {
       this.bus,
       transOn.map((e) => e.drivetrainSpeed),
       transOn.map((e) => e.gain),
-      transOn.map((e) => (e.rate ? { rate: e.rate } : undefined))
+      transOn.map((e) => {
+        // (A recording's live EQ: its own chain in front of the bank's bus)
+        const eq = e.eq?.length ? connectEq3(ctx, e.eq, this.bus) : null;
+        if (eq) this.toneNodes.push(...eq.nodes);
+        return e.rate || e.throttle || e.rpm || eq
+          ? { rate: e.rate, throttle: e.throttle, rpm: e.rpm, destination: eq?.input }
+          : undefined;
+      })
     );
     this.transOff = new LoopGrid(
       ctx,
@@ -896,6 +1021,15 @@ export class Lc26SoundBank {
           e.voice.buffer = b;
         },
       })),
+      ...(['ext', 'int'] as Lc26View[]).flatMap((view) =>
+        (manifest.rpmShots?.[view] ?? []).map((e, i, all) => ({
+          file: e.file,
+          assign: (b: AudioBuffer) => {
+            const list = (this.rpmShotBuffers[view] ??= all.map(() => null));
+            list[i] = b;
+          },
+        }))
+      ),
       ...manifest.oneshots.map((e) => ({
         file: e.file,
         assign: (b: AudioBuffer) => {
@@ -1030,6 +1164,65 @@ export class Lc26SoundBank {
   /** The view's share of a level given per view, as the engine's views cross over */
   private perView(levels: Partial<Record<Lc26View, number>>): number {
     return (levels.ext ?? 0) * Math.cos(this.viewMix * Math.PI * 0.5) + (levels.int ?? 0) * Math.sin(this.viewMix * Math.PI * 0.5);
+  }
+
+  /**
+   * `rpmShots`: a shot starts its `delayS` after the revs enter its range (from outside it, not on the first frame: the
+   * source starts its event with the revs already inside and the throttle shut, where the shots are silent) and, as one
+   * instrument, restarts if they enter again while it waits or sounds. While it sounds it follows the revs (rate rpm /
+   * its root, its gain over rpm) and the throttle (its track's curve). `rpm` < 0: the engine is off, nothing starts
+   */
+  private updateRpmShots(shots: Partial<Record<Lc26View, RpmShotEntry[]>>, rpm: number, throttle: number, now: number): void {
+    const prev = this.rpmShotPrev;
+    this.rpmShotPrev = rpm;
+    const rateOf = (e: RpmShotEntry) => Math.min(4, Math.max(0.25, rpm / e.rpm));
+    const levelOf = (e: RpmShotEntry) => lerpTable(e.gain, rpm) * lerpTable(e.throttle, throttle);
+    if (prev >= 0 && rpm >= 0) {
+      for (const view of ['ext', 'int'] as Lc26View[]) {
+        const list = shots[view];
+        const bufs = this.rpmShotBuffers[view];
+        // (A view out of earshot starts nothing; its bus carries the crossfade for the ones sounding)
+        if (!list || !bufs || (view === 'int' ? this.viewMix : 1 - this.viewMix) <= 0.002) continue;
+        list.forEach((e, i) => {
+          const inside = (x: number) => x >= e.range[0] && (e.range[1] === null || x < e.range[1]);
+          const buffer = bufs[i];
+          if (!buffer || inside(prev) || !inside(rpm)) return;
+          const key = `${view}:${i}`;
+          for (let k = this.rpmShotsPlaying.length - 1; k >= 0; k--) {
+            const p = this.rpmShotsPlaying[k];
+            if (p.key !== key) continue;
+            p.gain.gain.setTargetAtTime(0, now, 0.004);
+            try {
+              p.src.stop(now + 0.02);
+            } catch {
+              // (already ended)
+            }
+            this.rpmShotsPlaying.splice(k, 1);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buffer;
+          src.playbackRate.value = rateOf(e);
+          const gain = this.ctx.createGain();
+          gain.gain.value = levelOf(e);
+          src.connect(gain);
+          gain.connect(this.viewBus[view]);
+          src.onended = () => gain.disconnect();
+          const at = now + Math.max(0, e.delayS ?? 0);
+          src.start(at);
+          this.rpmShotsPlaying.push({ src, gain, entry: e, key, endsAt: at + buffer.duration / 0.25 + 0.05 });
+        });
+      }
+    }
+    for (let k = this.rpmShotsPlaying.length - 1; k >= 0; k--) {
+      const p = this.rpmShotsPlaying[k];
+      if (now > p.endsAt) {
+        this.rpmShotsPlaying.splice(k, 1);
+        continue;
+      }
+      if (rpm < 0) continue;
+      p.gain.gain.setTargetAtTime(levelOf(p.entry), now, 0.01);
+      p.src.playbackRate.setTargetAtTime(rateOf(p.entry), now, 0.01);
+    }
   }
 
   /** Plays an exhaust pop/crackle with subtle gain and pitch randomization */
@@ -1220,6 +1413,7 @@ export class Lc26SoundBank {
       this.engine[view].off.update(rpm, active ? wOff : 0, true, now, dt, engineTau, pitchTau, 1, effThrottle);
     }
     this.granular?.set(rpm, weights, now, pitchTau, engineTau);
+    if (m.rpmShots) this.updateRpmShots(m.rpmShots, engineAlive > 0 ? rpm : -1, effThrottle, now);
 
     // Turbo (`boost` = gauge bar; pitched subtly with boost so spool rises naturally)
     const onnessExt = lerpTable(m.throttleCurve.ext, effThrottle);
@@ -1250,7 +1444,8 @@ export class Lc26SoundBank {
       // The source's transmission recording(s): each one's gain table over road speed, its event's throttle curve and
       // its level against the view's engine; pitched by speed (or by its own `rate` table) up to the event parameter's top
       const speed = Math.min(transMix.maxSpeed ?? 350, Math.max(0, inp.speedKmh));
-      this.transOn?.update(speed, lerpTable(transMix.throttleGain, effThrottle) * this.perView(transMix.view), true, now, dt, tau);
+      // (Recordings with throttle and rpm gains of their own read them here; the others have none)
+      this.transOn?.update(speed, lerpTable(transMix.throttleGain, effThrottle) * this.perView(transMix.view), true, now, dt, tau, 0.02, 1, effThrottle, rpm);
     } else {
       this.transOn?.update(dsAxis, transLevel * Math.sin(transOnness * Math.PI * 0.5), true, now, dt, tau);
       this.transOff?.update(dsAxis, transLevel * Math.cos(transOnness * Math.PI * 0.5), true, now, dt, tau);
@@ -1385,6 +1580,17 @@ export class Lc26SoundBank {
    */
   public resync(): void {
     this.primed = false;
+    this.rpmShotPrev = -1;
+    const now = this.ctx.currentTime;
+    for (const p of this.rpmShotsPlaying) {
+      p.gain.gain.setTargetAtTime(0, now, 0.004);
+      try {
+        p.src.stop(now + 0.02);
+      } catch {
+        // (already ended)
+      }
+    }
+    this.rpmShotsPlaying.length = 0;
     this.upshiftTimer = 0;
     this.downshiftTimer = 0;
     this.liftTimer = 0;
@@ -1421,6 +1627,14 @@ export class Lc26SoundBank {
     this.granular?.dispose();
     this.granular = null;
     for (const n of this.toneNodes) n.disconnect();
+    for (const p of this.rpmShotsPlaying.splice(0)) {
+      try {
+        p.src.stop();
+      } catch {
+        // (already ended)
+      }
+      p.gain.disconnect();
+    }
     this.engineFilter.disconnect();
     this.engineShelf.disconnect();
     this.bus.disconnect();

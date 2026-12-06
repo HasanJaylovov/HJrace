@@ -11,7 +11,22 @@ import { useGamepads } from "@/components/menu/useMenuNav";
 import type { InputDevice } from "@/lib/input/device-input";
 import { isTouchDevice } from "@/lib/input/touch-input";
 import { touchPartsMoved } from "@/lib/settings/touch-parts";
-import { tiltDeadZone, tiltInvert, tiltRange, tiltSteer, touchInset, touchLayout, touchLift, touchMode, touchSize } from "../defs";
+import {
+  tiltDeadZone,
+  tiltInvert,
+  tiltLinearity,
+  tiltRange,
+  tiltSteer,
+  touchAutoBrake,
+  touchAutoThrottle,
+  touchInset,
+  touchLayout,
+  touchLift,
+  touchMode,
+  touchPreset,
+  touchSize,
+  touchSteerSensitivity,
+} from "../defs";
 import { useSettingsEnv } from "../env";
 import { SettingsCard } from "../fields";
 import { TouchPlacement } from "../TouchPlacement";
@@ -64,10 +79,14 @@ export function TouchTab() {
   const shown = touch.mode === "on" || (touch.mode === "auto" && touchScreen);
   return (
     <>
-      <SettingsCard title={tx("touch")} rows={[touchMode, touchLayout]} first />
+      {/* The control styles and the driving help only where the touch controls drive: a desktop's tab stays as it was */}
+      <SettingsCard title={tx("touch")} rows={shown ? [touchMode, touchPreset, touchLayout, touchSteerSensitivity] : [touchMode, touchLayout]} first />
+      {shown ? (
+        <SettingsCard title={tx("drivingHelp.title")} rows={[touchAutoThrottle, touchAutoBrake]} resetWhat={tx("drivingHelp.resetWhat")} />
+      ) : null}
       <SettingsCard
         title={tx("tilt.title")}
-        rows={[tiltSteer, tiltRange, tiltDeadZone, tiltInvert]}
+        rows={[tiltSteer, tiltRange, tiltLinearity, tiltDeadZone, tiltInvert]}
         resetWhat={tx("tilt.resetWhat")}
         extraReset={{
           changed: touch.tiltZeroDeg !== null,

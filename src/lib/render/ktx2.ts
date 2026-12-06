@@ -130,6 +130,16 @@ type DesktopTarget = "etc1s" | "uastc" | "any";
 type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Texture>;
 
 /**
+ * Worker count per transcoder pool, scaled to the machine's logical cores so a 4-core laptop isn't flooded with up to
+ * 8 Basis WASM threads alongside the main thread, GPU process and simulation worker (#381).
+ */
+export function ktx2WorkerLimit(target: DesktopTarget | "phone", cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4): number {
+  const n = Number.isFinite(cores) && cores > 0 ? cores : 4;
+  if (target === "etc1s" || target === "phone") return n <= 4 ? 2 : n <= 8 ? 3 : 4;
+  return n <= 8 ? 1 : 2;
+}
+
+/**
  * The desktops' KTX2 loader: sends each texture to one of up to three transcoders, each set up for one target
  * (KTX2Loader picks a texture's format from its file's set of GPU formats alone): ETC1S to BC1/BC3 (BC7 under
  * `?ktx2=bc7` or without S3TC), UASTC to BC7 (BC3 without BPTC), and a texture whose sizes BC can't take to
@@ -148,21 +158,24 @@ class DesktopKtx2Loader extends KTX2Loader {
   }
 
   private child(target: DesktopTarget): KTX2Loader {
-    let next = this.children.get(target);
-    if (next) return next;
     const d = this.device;
+    // When ETC1S and UASTC share the exact same format set (BC7 everywhere, or only one of S3TC/BPTC), reuse one pool
+    const key: DesktopTarget =
+      target === "uastc" && (this.bc7Everywhere || !d.dxtSupported || !d.bptcSupported) ? "etc1s" : target;
+    let next = this.children.get(key);
+    if (next) return next;
     const none = { ...d, astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
     const config: KTX2LoaderWorkerConfig =
-      target === "etc1s"
+      key === "etc1s"
         ? { ...none, dxtSupported: d.dxtSupported, bptcSupported: d.bptcSupported && (this.bc7Everywhere || !d.dxtSupported) }
-        : target === "uastc"
+        : key === "uastc"
           ? { ...none, dxtSupported: d.dxtSupported, bptcSupported: d.bptcSupported }
           : this.webgpu
             ? none
             : { ...none, etc2Supported: d.etc2Supported, astcSupported: d.astcSupported };
-    next = new KTX2Loader().setTranscoderPath(this.transcoderPath).setWorkerLimit(target === "etc1s" ? 4 : 2);
+    next = new KTX2Loader().setTranscoderPath(this.transcoderPath).setWorkerLimit(ktx2WorkerLimit(key));
     next.workerConfig = config;
-    this.children.set(target, next);
+    this.children.set(key, next);
     return next;
   }
 
@@ -187,7 +200,7 @@ class DesktopKtx2Loader extends KTX2Loader {
 
 /** The phones' loader: ETC2 and ASTC only (they take any texture size, which the phone builds keep) */
 function phoneLoader(mode: Ktx2Mode): KTX2Loader | null {
-  const next = new KTX2Loader().setTranscoderPath(withBasePath("/basis/")).detectSupport(renderer!);
+  const next = new KTX2Loader().setTranscoderPath(withBasePath("/basis/")).setWorkerLimit(ktx2WorkerLimit("phone")).detectSupport(renderer!);
   const config = next.workerConfig;
   config.bptcSupported = config.dxtSupported = config.etc1Supported = config.pvrtcSupported = false;
   if (mode === "etc") config.astcSupported = false;

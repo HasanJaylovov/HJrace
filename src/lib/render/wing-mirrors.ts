@@ -44,7 +44,9 @@ const RT_ASPECT = RT_WIDTH / RT_HEIGHT;
 const EYE_IN_MODEL = new THREE.Vector3(0, 0.74, 0);
 const CAMERA_FOV_DEG = 35;
 const CAMERA_NEAR = 0.3;
-const CAMERA_FAR = 250;
+export const WING_MIRROR_FAR_M = 250;
+export const WING_MIRROR_HALF_FAR_M = 140;
+const CAMERA_FAR = WING_MIRROR_FAR_M;
 
 export interface WingMirrorOptions {
   /** Material names of the mirror faces (default: the LC26's `mirror_1` / `mirror_2`) */
@@ -203,6 +205,7 @@ export class WingMirrors {
   private readonly overlays: THREE.Mesh[] = [];
   private surfaceActive = false;
   private renderOnNextUpdate = false;
+  private farM = CAMERA_FAR;
   /** After dispose(): the render target and surfaces are gone, so update() does nothing */
   private disposed = false;
 
@@ -351,6 +354,14 @@ export class WingMirrors {
       for (const s of this.slots) s.mesh.material = s.glass;
       for (const o of this.overlays) o.visible = false;
     };
+  }
+
+  /** Adjust rear-view far plane (auto-quality `mirrors` rung; preserves fitted view offset, no shader recompile) */
+  setFar(farM: number): void {
+    if (this.disposed || farM === this.farM) return;
+    this.farM = farM;
+    this.cam.far = farM;
+    this.cam.updateProjectionMatrix();
   }
 
   /**

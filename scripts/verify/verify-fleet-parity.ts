@@ -24,6 +24,7 @@ import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { LC_LMDH_CONFIG, LC_LMDH_LONG_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
+import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
 import { PORSCHE_934_RSR_CONFIG } from '../../src/lib/sim/classic/Porsche934RsrConfig';
 import { CHAPARRAL_2D_CONFIG, CHAPARRAL_2D_67_CONFIG } from '../../src/lib/sim/classic/Chaparral2dConfig';
@@ -62,6 +63,7 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'f1-2007', cfg: F12007_CONFIG as unknown as CarPhysicsConfig, carClass: 'f1', assisted: true },
   { id: 'lc-lmdh', cfg: LC_LMDH_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'mtr-496r', cfg: MTR_496R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'nissan-r32-jtcc', cfg: NISSAN_R32_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },

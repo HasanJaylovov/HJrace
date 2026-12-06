@@ -340,8 +340,9 @@ function stops(packerGapM: number, bumpStopGapM: number, rate: number) {
  * Double wishbones front and rear on the mod's wheel rates, bars, stops and two-stage dampers [spec suspensions.ini]:
  * soft springs (28 / 38–42 kN/m) on a light car, the front bar near twice the rear's (10 against 6 kN/m). The rear's
  * long radius rods reach 0.89 m forward to the tub. Hardpoints are [x inboard, y up, z forward] from the wheel centre
- * [spec]; camber gain and roll-centre heights are what the kinematic solver gives on them at static [derived]: both ends
- * gain negative camber in bump (27 °/m front, 16 rear), both roll centres about 5 cm up.
+ * [spec], but for the front tie rod's inner joint (below); camber gain and roll-centre heights are what the kinematic
+ * solver gives on them at static [derived]: both ends gain negative camber in bump (30 °/m front, 16 rear), the roll
+ * centres 6 cm up at the front and 5 at the rear.
  */
 function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): SuspensionsData {
   return {
@@ -350,7 +351,7 @@ function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): Suspensions
       actuation: 'push_rod',
       // [spec STATIC_CAMBER]
       staticCamber: -1.4,
-      camberGainKinematic: -26.6,
+      camberGainKinematic: -29.7,
       // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE 0]
       springs: { wheel_rate: 28_000, helper_rate: 0, helper_range: 0 },
       heave: NO_HEAVE,
@@ -358,7 +359,7 @@ function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): Suspensions
       bumpStop: stops(r.front.packerGapM, r.front.bumpStopGapM, 40_000),
       // [spec BUMPSTOP_DN]
       droopTravel: mm(r.front.droopM),
-      rollCentreHeight: 0.0535,
+      rollCentreHeight: 0.0641,
       // [spec ARB FRONT]
       arb: 10_000,
       camberComplianceDegPerKN: 0.07,
@@ -369,7 +370,11 @@ function suspensions(v: ChassisVariant, r: ReturnType<typeof ride>): Suspensions
         [0.329, -0.15221, -0.202],
         [0.1835, 0.1181, -0.01865],
         [0.1405, -0.15221, 0.0179],
-        [0.4238, 0.0535, 0.114],
+        // The tie rod's inner joint [est]. At the data's (0.4238, 0.0535, 0.114) [spec WBCAR_STEER] the rod's arc parts
+        // from the upright's: each front wheel toed out 0.023° per mm of bump, and the body's roll steered both fronts
+        // out of a corner as it came, so the nose darted in on a quick input, then eased back out. 3.5 mm further out and
+        // 12.5 mm lower the arcs meet: under 0.02° of toe over ±50 mm
+        [0.4203, 0.041, 0.114],
         [0.1754, 0.0675, 0.1258],
       ],
     },

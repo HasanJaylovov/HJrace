@@ -1301,6 +1301,9 @@
     "browserTitle": "在 Chrome 或 Edge 中執行效果最好",
     "browserBodyFirefox": "遊戲可以在 Firefox 中玩，但在 Chrome 或 Edge 中執行與載入效果最好。",
     "browserBodySafari": "遊戲可以在 Safari 中玩，但在 Chrome 或 Edge 中執行與載入效果最好。",
+    "held30Title": "被限制在 30 fps",
+    "held30Body": "你的瀏覽器或電腦正把遊戲限制在 30 fps，可能是為了省電。接上電源，或關閉節能模式（Mac 上是低耗電模式），幀率可能翻倍。",
+    "held30BodyTouch": "你的裝置正把遊戲限制在 30 fps，可能是為了省電。關閉低耗電模式或省電模式，幀率可能翻倍。",
     "gotIt": "知道了"
   },
   "showroom": {

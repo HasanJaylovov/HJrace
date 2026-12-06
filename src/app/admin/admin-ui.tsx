@@ -49,6 +49,24 @@ export {
   type TrendRow,
 } from "@/components/stats/stats-ui";
 
+/**
+ * The dashboard's grids, laid out by the width they are given (container queries: Dashboard.tsx makes the page's column
+ * and each of two sections side by side a container), so a 16:9 screen shows a section in a row or two instead of a
+ * long column. A section in half the width gets the narrower layouts by itself.
+ */
+export const GRID = {
+  /** Six tiles: two a row, then three, then all six */
+  tiles6: "grid grid-cols-2 gap-3 @3xl:grid-cols-3 @7xl:grid-cols-6",
+  /** Up to five cards of lists in a row */
+  cards5: "grid gap-4 @3xl:grid-cols-2 @min-[72rem]:grid-cols-3 @min-[110rem]:grid-cols-5",
+  /** Up to four cards in a row */
+  cards4: "grid gap-4 @3xl:grid-cols-2 @min-[90rem]:grid-cols-4",
+  /** Two cards side by side once there is room, each as tall as its own content */
+  cards2: "grid items-start gap-4 @4xl:grid-cols-2",
+  /** Two sections side by side on a wide screen; each is wrapped in a container of its own */
+  pair: "grid items-start gap-12 @min-[90rem]:grid-cols-2 @min-[90rem]:gap-x-8",
+} as const;
+
 export const bytes = (n: number) => {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let v = n;
@@ -241,6 +259,74 @@ export function ModeSplitList({ rows }: { rows: { id: string; name: ReactNode; m
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * Bands of one measure in order (the frame rate's, low to high), as the steps of one hue: dimmest for the lowest
+ * band, full cyan for the highest, each step checked to stay apart from the next and from the card on the dark page
+ */
+const BAND_STEPS = ["bg-lc-cyan/30", "bg-lc-cyan/44", "bg-lc-cyan/58", "bg-lc-cyan/72", "bg-lc-cyan/86", "bg-lc-cyan"] as const;
+
+export interface BandSplitRow {
+  id: string;
+  name: string;
+  /** Sessions in each band, in `bands`' order */
+  values: number[];
+}
+
+/**
+ * One 100 % bar per row (a kind of screen), split into ordered bands (the frame rate's): a legend above names the
+ * steps, each segment says its band and share under the pointer, and the table under it has the same numbers
+ */
+export function BandSplitList({ rows, bands, empty = "Nothing sent in this range." }: { rows: BandSplitRow[]; bands: { id: string; name: string }[]; empty?: string }) {
+  const shown = rows.filter((r) => r.values.some((v) => v > 0));
+  if (!shown.length) return <p className={NOTE}>{empty}</p>;
+  const step = (i: number) => BAND_STEPS[Math.min(BAND_STEPS.length - 1, Math.round((i * (BAND_STEPS.length - 1)) / Math.max(1, bands.length - 1)))];
+  return (
+    <div className="flex flex-col gap-3">
+      <ul className="lc-hint m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-[13px] text-lc-fog" aria-label="Bands">
+        {bands.map((b, i) => (
+          <li key={b.id} className="flex items-center gap-1.5">
+            <span aria-hidden className={cx("inline-block size-2.5", SWATCH_SHAPE, step(i))} />
+            {b.name}
+          </li>
+        ))}
+      </ul>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        {shown.map((r) => {
+          const total = r.values.reduce((n, v) => n + v, 0);
+          const parts = bands.map((b, i) => `${b.name} ${percent(r.values[i], total)}`).filter((_, i) => r.values[i] > 0);
+          return (
+            <li key={r.id} className="flex flex-col gap-1.5" aria-label={`${r.name}, ${count(total)} sessions: ${parts.join(", ")}`}>
+              <span aria-hidden className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate text-[14px] leading-tight font-medium text-lc-chalk">{r.name}</span>
+                <span className="lc-data shrink-0 text-[12px] text-lc-fog">{count(total)} sessions</span>
+              </span>
+              <span aria-hidden className="flex h-2.5 gap-0.5">
+                {bands.map((b, i) =>
+                  r.values[i] > 0 ? (
+                    <span
+                      key={b.id}
+                      className={cx("h-full min-w-[3px] rounded-full", step(i))}
+                      style={{ flexGrow: r.values[i], flexBasis: 0 }}
+                      title={`${b.name}: ${percent(r.values[i], total)} (${count(r.values[i])} sessions)`}
+                    />
+                  ) : null,
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <TableView
+        head={["Screen", ...bands.map((b) => b.name), "Sessions"]}
+        rows={shown.map((r) => {
+          const total = r.values.reduce((n, v) => n + v, 0);
+          return { key: r.id, cells: [r.name, ...r.values.map((v) => percent(v, total)), count(total)] };
+        })}
+      />
     </div>
   );
 }

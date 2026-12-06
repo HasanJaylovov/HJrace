@@ -60,6 +60,7 @@ const FAST_LANE: Record<string, string> = {
   riverside_nascar: 'librecorsa-src/riverside/riverside/nascar',
   road_america: 'lilski_road_america',
   road_america_moto: 'lilski_road_america/moto',
+  sebring: 'librecorsa-src/circuit_sebring2021',
   speedvegas: 'assettocorsa/content/tracks/speedvegas',
   willow_springs: 'librecorsa-src/willow_springs/assettocorsa/content/tracks/willow_springs/big_willow_real',
 };

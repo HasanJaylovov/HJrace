@@ -32,7 +32,9 @@ export function usageLapsOf(raw: unknown, minutes: number): number {
 
 /**
  * Extra fields a report may carry, each optional (older builds send none). Each one is added up on its own, per day:
- * never crossed with the circuit, the country or another extra, so together they can't single a player out.
+ * never crossed with the circuit or the country, so together they can't single a player out. One field is two extras
+ * counted together, and only that one: `fps_device`, the frame-rate band with the kind of screen (18 values, both
+ * already sent on their own). Nothing else is crossed.
  */
 export const USAGE_EXTRAS = {
   /** What the car is driven with: the input setting, or touch when the on-screen controls drive a keyboard setting */
@@ -57,6 +59,26 @@ export const USAGE_EXTRAS = {
   fps: ["lt30", "30_45", "45_60", "60_90", "90_144", "144_up"],
   /** Drawn frames over 50 ms per minute of driving (usage-render.ts hitchBucket): none, under one, one to five, more */
   hitches: ["none", "lt1", "1_5", "5_up"],
+  /**
+   * Drawn frames far longer than the stretch's own typical frame, per minute of driving (frame-stats.ts STUTTER_*,
+   * usage-render.ts hitchBucket's bands): a steady slow frame rate reads none, a fast one broken by spikes does not
+   */
+  stutter: ["none", "lt1", "1_5", "5_up"],
+  /**
+   * What held the stretch's frame rate (usage-render.ts usageHoldOf): nothing (free to run at the screen's rate), the
+   * player's own 30 fps cap, or the browser or the system holding the page near 30 fps from the start (a battery
+   * saver), most of the stretch's driving
+   */
+  hold: ["none", "own", "system30"],
+  /**
+   * The frame-rate band together with the kind of screen, `<device>_<fps>` (usage-render.ts usageFpsDeviceOf): the
+   * one crossed field. Left out when either is
+   */
+  fps_device: [
+    "desktop_lt30", "desktop_30_45", "desktop_45_60", "desktop_60_90", "desktop_90_144", "desktop_144_up",
+    "tablet_lt30", "tablet_30_45", "tablet_45_60", "tablet_60_90", "tablet_90_144", "tablet_144_up",
+    "phone_lt30", "phone_30_45", "phone_45_60", "phone_60_90", "phone_90_144", "phone_144_up",
+  ],
   /** The GPU's maker only (usage-render.ts gpuClass), never its model or the renderer string */
   gpu: ["apple", "nvidia", "amd", "intel", "qualcomm", "arm", "imagination", "software", "other"],
 } as const;
@@ -94,7 +116,7 @@ export const PAUSE_USES = [
   // Quick settings changed
   "camera_view", "free_camera", "tv_camera", "fov", "mirror", "racing_line", "hud_layout", "autopilot",
   "volume", "race_music", "skip_track", "spotter", "ffb_strength", "steering_feel", "rumble", "mouse_steer",
-  "mouse_pedals", "touch_layout", "tilt_steer", "recentre_tilt", "quality", "full_screen",
+  "mouse_pedals", "touch_layout", "tilt_steer", "recentre_tilt", "auto_accelerate", "auto_brake", "quality", "full_screen",
   // A card's button to its Settings page
   "link_camera", "link_hud", "link_ffb", "link_controls", "link_audio", "link_graphics",
 ] as const;

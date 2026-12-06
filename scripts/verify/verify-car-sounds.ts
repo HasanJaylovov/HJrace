@@ -21,6 +21,7 @@ import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
+import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -68,6 +69,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
+  // Its idle at 1000 rpm [spec engine.ini MINIMUM]
+  "zonda-c12r": { sound: ZONDA_C12R_SOUND, maxIdleRpm: 1100 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -181,9 +184,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         // they play at their own pitch, the layer covers idle to limiter with no rpm where nothing sounds
         const tables = gains as [number, number][][];
         const valid = tables.every((t) => t.every(([x, g], i) => Number.isFinite(x) && Number.isFinite(g) && g >= 0 && (i === 0 || x >= t[i - 1][0])));
+        // A view whose loops each carry their own throttle gain (an automatic port of the source's mix) sounds all of
+        // them at once: at this layer's end of the pedal a loop of the other layer may be what plays (the Zonda's
+        // outside idle is on its event's on-load and overrun tracks, one loop with its own throttle curve)
+        type Own = (typeof entries)[number] & { throttle?: [number, number][] };
+        const own = (entries as Own[]).every((e) => e.throttle && e.gain);
+        const pedal = layer === "on" ? 1 : 0;
         const holes: number[] = [];
         for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
-          if (tables.reduce((sum, t) => sum + lerpTable(t, r), 0) < 0.05) holes.push(r);
+          const layerSum = tables.reduce((sum, t) => sum + lerpTable(t, r), 0);
+          const viewSum = own ? (entries as Own[]).reduce((sum, e) => sum + lerpTable(e.gain!, r) * lerpTable(e.throttle!, pedal), 0) : 0;
+          if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
         }
         // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
         // the copies comb-filter
@@ -288,6 +299,25 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
       `${bankId} transmission (${t.file}): valid drivetrainSpeed, channels & rms`,
       t.drivetrainSpeed > 0 && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
     );
+    // (A recording whose track EQ the player runs after the pitch change: three band levels over two crossovers)
+    if (t.eq) {
+      check(
+        `${bankId} transmission (${t.file}): its live EQ stages are three bands over two rising crossovers`,
+        t.eq.length > 0 && t.eq.every((s) => s.db.length === 3 && s.hz.length === 2 && s.hz[0] > 0 && s.hz[0] < s.hz[1] && s.hz[1] < 24000 && [0, 1, 2].includes(s.slope))
+      );
+    }
+  }
+
+  // The one-shots on the engine's rpm sheet (the 496R's outside barks), started as the revs enter their ranges
+  for (const v of ["int", "ext"] as const) {
+    for (const s of m.rpmShots?.[v] ?? []) {
+      referencedFiles.add(s.file);
+      check(
+        `${bankId} rpmShots.${v} (${s.file}): a range, a root, gain tables and a start delay under 0.5 s`,
+        s.rpm > 0 && s.range[0] >= 0 && (s.range[1] === null || s.range[1] > s.range[0]) && s.gain.length > 1 && s.throttle.length > 1 &&
+          (s.channels === 1 || s.channels === 2) && s.seconds > 0.02 && s.seconds <= 4 && (s.delayS ?? 0) >= 0 && (s.delayS ?? 0) < 0.5
+      );
+    }
   }
 
   // Skid & tractionControl (optional in schema)

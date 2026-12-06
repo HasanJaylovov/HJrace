@@ -102,6 +102,8 @@ const SHADOW_MAP_SIZE = 2048;
  * cascade keeps ~6 cm texels around the car, the far one covers grandstands, trees and barriers at ~20 cm.
  */
 const SHADOW_DISTANCE_M = 250;
+/** Shorter sun-shadow cascade reach when the auto-quality `shadows` ("lighter shadows") rung is active: cuts far-cascade draw calls */
+const SHADOW_HALF_DISTANCE_M = 125;
 /**
  * Ultra's long shadows (WebGPU, the plan's `cascades`): four cascades reaching 700 m, the splits weighted towards the
  * logarithmic (0.75) so the nearest cascade is tighter than High's (about 0-44 m, 44-94 m, 94-190 m, 190-700 m).
@@ -250,6 +252,8 @@ export interface GoldenHourEnvironment {
   setLongShadows(on: boolean): void;
   /** Ultra's sharp near shadows (the plan's `nearShadows`; WebGPU); `baseSize`: the shadow's map size without them */
   setNearShadows(on: boolean, baseSize: number): void;
+  /** Sun shadow cascade reach (m): SHADOW_DISTANCE_M normally, SHADOW_HALF_DISTANCE_M on the `shadows` step-down rung (no recompile) */
+  setShadowReach(reachM: number): void;
   /** Ultra's sky extras (the plan's `moonlight`, `lightning`; WebGPU's physical sky) */
   setUltraSky(extras: UltraSky): void;
   /** Ultra's lightning in the clouds (WebGPU's physical sky; nothing elsewhere) */
@@ -482,9 +486,10 @@ export function applyGraphicsQuality(renderer: THREE.WebGLRenderer, postFx: Post
   postFx.setRenderScale?.(sizes.internalScale);
   // Toggling the light's shadow recompiles the lit materials on their own (shadow count is part of the program key)
   env.sunLight.castShadow = quality !== "low" && plan.shadows !== "off";
-  // Half the texels per side: three resizes the shadow map in place, with no shader change
+  // Half the texels per side and half the cascade reach: three resizes/refits the shadow maps in place, with no shader change
   const shadowSize = plan.shadows === "half" ? SHADOW_MAP_SIZE / 2 : SHADOW_MAP_SIZE;
   env.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  env.setShadowReach(plan.shadows === "half" ? SHADOW_HALF_DISTANCE_M : SHADOW_DISTANCE_M);
   // High's distance-softened edge (soft-sun-shadow.ts): the radius carries the mode, no shader change
   env.sunLight.shadow.radius = plan.softShadows ? SOFT_SHADOW_RADIUS : PCF_SHADOW_RADIUS;
   env.setLongShadows(Boolean(plan.cascades));
@@ -1209,6 +1214,7 @@ export function createGoldenHourEnvironment(
   let longShadows = false;
   let nearShadows = false;
   let baseShadowSize = SHADOW_MAP_SIZE;
+  let baseShadowReachM = SHADOW_DISTANCE_M;
   let cascadesDrawn = "";
   const applyCascades = () => {
     const e = current.elevationDeg;
@@ -1217,11 +1223,11 @@ export function createGoldenHourEnvironment(
     const cascaded = sunLight.shadow as unknown as { setCascades?(count: number, reachM: number, splitLambda: number): void };
     // (WebGPU's cascaded shadow only: three's on WebGL keeps its own)
     const near = nearShadows && !long && Boolean(cascaded.setCascades);
-    const key = `${count}${near ? "n" : ""}`;
+    const key = `${count}${near ? "n" : ""}:${baseShadowReachM}`;
     if (key === cascadesDrawn) return;
     cascadesDrawn = key;
     if (long) cascaded.setCascades?.(ULTRA_CASCADES.count, ULTRA_CASCADES.reachM, ULTRA_CASCADES.splitLambda);
-    else cascaded.setCascades?.(2, SHADOW_DISTANCE_M, near ? ULTRA_NEAR_SHADOWS.splitLambda : 0.5);
+    else cascaded.setCascades?.(2, baseShadowReachM, near ? ULTRA_NEAR_SHADOWS.splitLambda : 0.5);
     // (resized in place: no shader change)
     const size = near ? ULTRA_NEAR_SHADOWS.mapSize : baseShadowSize;
     sunLight.shadow.mapSize.set(size, size);
@@ -1369,6 +1375,13 @@ export function createGoldenHourEnvironment(
     setNearShadows(on: boolean, baseSize: number): void {
       nearShadows = on;
       baseShadowSize = baseSize;
+      cascadesDrawn = "";
+      applyCascades();
+    },
+    setShadowReach(reachM: number): void {
+      if (baseShadowReachM === reachM && sunLight.shadow.camera.far === reachM) return;
+      baseShadowReachM = reachM;
+      sunLight.shadow.camera.far = reachM;
       cascadesDrawn = "";
       applyCascades();
     },
@@ -1731,8 +1744,17 @@ vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
             ],
             [
               "outputColor=fxaa(inputColor,uv);",
-              "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor.a=inputColor.a;return;}" +
-                "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
+              // In cloudsPlainPass, CloudsEffect (EffectAttribute.DEPTH) sorts ahead of FXAA (attributes = 0), so
+              // inputColor already carries volumetric clouds while inputBuffer holds the cloudless scene. Skip FXAA
+              // (and preserve clouds through radial blur) wherever clouds altered this pixel vs inputBuffer.
+              "if(uAaOn<0.5&&uRadialBlur<=0.0){outputColor=inputColor;return;}" +
+                "vec3 lcRaw=max(texture2D(inputBuffer,uv).rgb,vec3(0.0));" +
+                "vec3 lcCur=max(inputColor.rgb,vec3(0.0));" +
+                "float lcDiff=length(lcCur-lcRaw)/max(0.25,length(lcCur)+length(lcRaw));" +
+                "float lcCloudSkip=smoothstep(0.004,0.025,lcDiff);" +
+                "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor=vec4(mix(outputColor.rgb,inputColor.rgb,lcCloudSkip),inputColor.a);return;}" +
+                "if(uAaOn<0.5||lcCloudSkip>=0.999){outputColor=inputColor;return;}" +
+                "outputColor=mix(fxaa(inputColor,uv),inputColor,lcCloudSkip);",
             ],
           ],
           "hdr fxaa"

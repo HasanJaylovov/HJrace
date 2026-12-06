@@ -3,17 +3,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import {
+  averageTiltDeg,
+  clearTouchInputs,
   fingerStillOn,
   currentSensorFrameAngle,
+  queueTouchShift,
   readScreenTilt,
   requestTiltPermission,
   resetTouchInput,
   screenTiltDeg,
+  smoothTiltDeg,
   tiltNeedsPermission,
   tiltSteerValue,
   touchInput,
 } from "@/lib/input/touch-input";
 import { blockLongPressMenu } from "@/lib/input/touch-context-menu";
+import {
+  TOUCH_WHEEL_MIN_RADIUS_PX,
+  TOUCH_WHEEL_VISUAL_MAX_DEG,
+  stepWheelAngleDeg,
+  wheelAngleToSteer,
+  wheelLockDeg,
+} from "@/lib/input/touch-wheel";
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
 import {
   TOUCH_CHROME,
@@ -93,6 +104,19 @@ interface SteerPadProps {
   onChange: (v: number) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
   suspended: boolean;
+  /** Sensitivity multiplier (0.5..2.0, default 1): scales thumb travel proportionally to the pad's rendered width */
+  sensitivity?: number;
+}
+
+/** Captures a pointer safely without aborting the press if WebKit rejects capture during rapid multi-touch (#372) */
+function tryCapture(el: Element | null, id: number): boolean {
+  if (!el?.setPointerCapture) return false;
+  try {
+    el.setPointerCapture(id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Releases pointer capture safely if the element still holds it (no-op if the browser already released it) */
@@ -103,6 +127,43 @@ function releaseCapture(el: Element | null, id: number): void {
   } catch {
     // ignore if the browser already released capture
   }
+}
+
+/**
+ * Window-level fallback for active pointers: if iOS Safari rejects setPointerCapture or drops capture mid-touch
+ * (#372), the finger still tracks and releases cleanly, and blur/visibilitychange/pagehide never leave a stuck hold.
+ */
+function useWindowPointerLifecycle(opts: {
+  onMove?: (e: PointerEvent) => void;
+  onEnd: (pointerId: number) => void;
+  onReset: () => void;
+}): void {
+  const ref = useRef(opts);
+  useEffect(() => {
+    ref.current = opts;
+  });
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => ref.current.onMove?.(e);
+    const onEnd = (e: PointerEvent) => ref.current.onEnd(e.pointerId);
+    const onReset = () => ref.current.onReset();
+    const onVis = () => {
+      if (document.hidden) ref.current.onReset();
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onEnd, { passive: true });
+    window.addEventListener("pointercancel", onEnd, { passive: true });
+    window.addEventListener("blur", onReset);
+    window.addEventListener("pagehide", onReset);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("blur", onReset);
+      window.removeEventListener("pagehide", onReset);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 }
 
 /** How long after a touch ends a control may still hold that finger: past this its lift was missed */
@@ -151,11 +212,17 @@ function useLostLiftGuard(
 }
 
 /** Horizontal steering slider: the finger's travel from its touch-down point maps to −1..1 */
-const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended }) => {
+const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended, sensitivity = 1 }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
   const padRef = useRef<HTMLDivElement | null>(null);
   const origin = useRef(0);
+  const spanRef = useRef(120);
+  const measureSpan = () => {
+    const r = padRef.current?.getBoundingClientRect();
+    const base = r && r.width > 40 ? Math.max(40, (r.width - KNOB * 0.6) * 0.5) : Math.max(40, window.innerWidth * STEER_SPAN_VW);
+    return Math.max(24, base / clamp(sensitivity, 0.5, 2));
+  };
   useLostLiftGuard(
     padRef,
     () => (byTouch.current ? pid.current : null),
@@ -166,14 +233,31 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
     "steering",
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(padRef.current, pid.current);
+    pid.current = null;
+    onChange(0);
+  }, [onChange]);
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      onChange(clamp((e.clientX - origin.current) / spanRef.current, -1, 1));
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(padRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(0);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
   useEffect(
     () => () => {
       if (pid.current !== null) onChange(0);
@@ -183,24 +267,30 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the slider: one whose lift never arrived must not keep it (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     origin.current = e.clientX;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    spanRef.current = measureSpan();
     onChange(0);
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
-    const span = Math.max(1, window.innerWidth * STEER_SPAN_VW);
-    onChange(clamp((e.clientX - origin.current) / span, -1, 1));
+    onChange(clamp((e.clientX - origin.current) / spanRef.current, -1, 1));
   };
   const release = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Ignore spurious lostpointercapture on touch (WebKit fires it mid-hold; window pointerup/cancel + guard release)
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   // Fill and knob move by transform only, so steering redraws without a layout every frame
@@ -222,7 +312,7 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
       <div className="pointer-events-none relative h-full">
         {/* Track */}
@@ -259,6 +349,201 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
           </span>
         </span>
       </div>
+    </div>
+  );
+};
+
+/** On-screen touch steering wheel: rotating a thumb around the rim steers −1..1 and recentres on lift (#330) */
+const SteerWheel: React.FC<{
+  label: string;
+  size: number;
+  value: number;
+  onChange: (v: number) => void;
+  suspended: boolean;
+  sensitivity?: number;
+}> = ({ label, size, value, onChange, suspended, sensitivity = 1 }) => {
+  const pid = useRef<number | null>(null);
+  const byTouch = useRef(false);
+  const wheelRef = useRef<HTMLDivElement | null>(null);
+  const center = useRef({ x: 0, y: 0 });
+  const lastRad = useRef<number | null>(null);
+  const angleDeg = useRef(0);
+  const lockDeg = useRef(wheelLockDeg(sensitivity));
+  const [engaged, setEngaged] = useState(false);
+
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(wheelRef.current, pid.current);
+    pid.current = null;
+    lastRad.current = null;
+    angleDeg.current = 0;
+    setEngaged(false);
+    onChange(0);
+  }, [onChange]);
+
+  useLostLiftGuard(
+    wheelRef,
+    () => (byTouch.current ? pid.current : null),
+    () => {
+      pid.current = null;
+      lastRad.current = null;
+      angleDeg.current = 0;
+      setEngaged(false);
+      onChange(0);
+    },
+    "steering wheel",
+  );
+
+  const updatePointer = (clientX: number, clientY: number) => {
+    const dx = clientX - center.current.x;
+    const dy = clientY - center.current.y;
+    if (Math.hypot(dx, dy) < TOUCH_WHEEL_MIN_RADIUS_PX) {
+      lastRad.current = null;
+      return;
+    }
+    const rad = Math.atan2(dy, dx);
+    if (lastRad.current !== null) {
+      angleDeg.current = stepWheelAngleDeg(angleDeg.current, lastRad.current, rad, lockDeg.current);
+      onChange(wheelAngleToSteer(angleDeg.current, lockDeg.current));
+    }
+    lastRad.current = rad;
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      updatePointer(e.clientX, e.clientY);
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      lastRad.current = null;
+      angleDeg.current = 0;
+      setEngaged(false);
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
+  useEffect(() => {
+    if (!suspended) return;
+    resetHold();
+    onChange(0);
+  }, [suspended, resetHold, onChange]);
+
+  useEffect(
+    () => () => {
+      if (pid.current !== null) onChange(0);
+    },
+    [onChange],
+  );
+
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const prev = pid.current;
+    pid.current = e.pointerId;
+    byTouch.current = e.pointerType === "touch";
+    if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
+    const r = e.currentTarget.getBoundingClientRect();
+    center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    lockDeg.current = wheelLockDeg(sensitivity);
+    angleDeg.current = 0;
+    const dx = e.clientX - center.current.x;
+    const dy = e.clientY - center.current.y;
+    lastRad.current = Math.hypot(dx, dy) >= TOUCH_WHEEL_MIN_RADIUS_PX ? Math.atan2(dy, dx) : null;
+    setEngaged(true);
+    onChange(0);
+    tryCapture(e.currentTarget, e.pointerId);
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== pid.current) return;
+    updatePointer(e.clientX, e.clientY);
+  };
+  const release = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== pid.current) return;
+    pid.current = null;
+    lastRad.current = null;
+    angleDeg.current = 0;
+    setEngaged(false);
+    onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
+  };
+
+  const visualDeg = value * TOUCH_WHEEL_VISUAL_MAX_DEG;
+  const active = engaged || value !== 0;
+
+  return (
+    <div
+      ref={wheelRef}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={-100}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)}
+      className="pointer-events-auto touch-none relative flex items-center justify-center rounded-full"
+      style={{
+        width: size,
+        height: size,
+        touchAction: "none",
+        backgroundColor: GHOST_BG,
+        boxShadow: active
+          ? `inset 0 0 0 1.5px ${tint(HUD_VOLT, 60)}, 0 0 0 1px rgb(0 0 0 / 0.18)`
+          : GHOST_RING,
+      }}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={lostCapture}
+    >
+      {/* Fixed 12-o'clock reference tick */}
+      <span className="pointer-events-none absolute top-1 left-1/2 h-2 w-0.5 -translate-x-1/2 rounded-full bg-white/45" />
+      {/* Rotating motorsport steering rim (GPU transform only; smooth snap-back on lift) */}
+      <svg
+        viewBox="0 0 100 100"
+        aria-hidden
+        className={`pointer-events-none size-full ${engaged ? "" : "transition-transform duration-150 ease-out"}`}
+        style={{ transform: `rotate(${visualDeg}deg)` }}
+      >
+        {/* Outer rim */}
+        <circle
+          cx="50"
+          cy="50"
+          r="39"
+          fill="none"
+          stroke={active ? HUD_VOLT : "rgb(255 255 255 / 0.65)"}
+          strokeWidth="7.5"
+          strokeOpacity={active ? 0.88 : 0.72}
+        />
+        {/* 9 and 3 o'clock grip bolsters */}
+        <path
+          d="M 11.5 41 A 39 39 0 0 0 11.5 59 M 88.5 41 A 39 39 0 0 1 88.5 59"
+          fill="none"
+          stroke={active ? HUD_WHITE : "rgb(255 255 255 / 0.85)"}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeOpacity={active ? 0.55 : 0.35}
+        />
+        {/* 12 o'clock centre marker */}
+        <line x1="50" y1="6.5" x2="50" y2="15.5" stroke={HUD_VOLT} strokeWidth="4" strokeLinecap="round" />
+        {/* Three spokes */}
+        <line x1="15" y1="50" x2="36" y2="50" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        <line x1="64" y1="50" x2="85" y2="50" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        <line x1="50" y1="64" x2="50" y2="85" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        {/* Centre hub */}
+        <circle
+          cx="50"
+          cy="50"
+          r="13"
+          fill={tint(HUD_VOID, 68)}
+          stroke={active ? HUD_VOLT : "rgb(255 255 255 / 0.55)"}
+          strokeWidth="2.5"
+        />
+      </svg>
     </div>
   );
 };
@@ -320,10 +605,13 @@ interface PedalProps {
   onChange: (v: number) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
   suspended: boolean;
+  /** Driving help (auto accelerate / auto brake) is driving this pedal automatically */
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /** Vertical pedal: the finger's height on the pedal (bottom 0 → top 1) is the input */
-const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended }) => {
+const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended, auto, autoLabel }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
   const pedalRef = useRef<HTMLDivElement | null>(null);
@@ -339,14 +627,37 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
     icon === "brake" ? "brake" : "throttle",
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(pedalRef.current, pid.current);
+    pid.current = null;
+    onChange(0);
+  }, [onChange]);
+
+  const measureClientY = (clientY: number, fallbackEl?: HTMLElement | null) => {
+    const r = box.current ?? fallbackEl?.getBoundingClientRect() ?? pedalRef.current?.getBoundingClientRect();
+    if (!r) return 0;
+    return clamp((r.bottom - clientY) / Math.max(1, r.height), 0, 1);
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      onChange(measureClientY(e.clientY));
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(pedalRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(0);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
 
   useEffect(
     () => () => {
@@ -355,29 +666,30 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
     [onChange],
   );
 
-  const measure = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = box.current ?? e.currentTarget.getBoundingClientRect();
-    return clamp((r.bottom - e.clientY) / Math.max(1, r.height), 0, 1);
-  };
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the pedal: one whose lift never arrived must not keep it pressed (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     box.current = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    onChange(measure(e));
+    onChange(measureClientY(e.clientY, e.currentTarget));
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
-    onChange(measure(e));
+    onChange(measureClientY(e.clientY, e.currentTarget));
   };
   const release = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   const pressed = value > 0;
@@ -396,20 +708,32 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
         width,
         height,
         touchAction: "none",
-        backgroundColor: pressed ? tint(color, 14) : GHOST_BG,
-        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+        backgroundColor: pressed ? tint(color, 14) : auto ? tint(color, 10) : GHOST_BG,
+        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
       }}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
       {/* The pedal's travel, scaled from the bottom (transform only) */}
       <div
         className="pointer-events-none absolute inset-0 origin-bottom"
         style={{ transform: `scaleY(${value})`, backgroundColor: tint(color, 62) }}
       />
+      {auto && autoLabel ? (
+        <span
+          className="pointer-events-none absolute top-2 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+          style={{
+            backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
+            boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
+            color: pressed ? HUD_WHITE : color,
+          }}
+        >
+          {autoLabel}
+        </span>
+      ) : null}
       <span className="pointer-events-none relative" style={{ color: pressed ? HUD_WHITE : color }}>
         <Icon name={icon} size="md" />
       </span>
@@ -429,6 +753,9 @@ interface HoldButtonProps {
   size: { w: number; h: number };
   /** A phone's tighter corner */
   phone: boolean;
+  /** Driving help (auto accelerate / auto brake) is driving this button automatically */
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /**
@@ -444,6 +771,8 @@ const HoldButton: React.FC<HoldButtonProps> = ({
   suspended,
   size,
   phone,
+  auto,
+  autoLabel,
 }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
@@ -458,14 +787,27 @@ const HoldButton: React.FC<HoldButtonProps> = ({
     icon,
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(btnRef.current, pid.current);
+    pid.current = null;
+    onChange(false);
+  }, [onChange]);
+
+  useWindowPointerLifecycle({
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(false);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(btnRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(false);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
 
   useEffect(
     () => () => {
@@ -476,18 +818,23 @@ const HoldButton: React.FC<HoldButtonProps> = ({
 
   const down = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the button: one whose lift never arrived must not keep it held (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
-    e.currentTarget.setPointerCapture(e.pointerId);
     onChange(true);
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const release = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(false);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   return (
@@ -496,23 +843,41 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       type="button"
       aria-label={label}
       aria-pressed={pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${pressed ? "scale-95" : ""}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center ${phone ? "rounded-lc-card" : "rounded-lc-sheet"}`}
       style={{
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: pressed ? tint(color, 55) : GHOST_BG,
-        boxShadow: pressed
-          ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(color, 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
-        color: pressed ? HUD_WHITE : color,
       }}
       onPointerDown={down}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
-      <Icon name={icon} size="lg" />
+      <span
+        className={`pointer-events-none relative flex size-full items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${pressed ? "scale-95" : ""}`}
+        style={{
+          backgroundColor: pressed ? tint(color, 55) : auto ? tint(color, 10) : GHOST_BG,
+          boxShadow: pressed
+            ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
+            : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          color: pressed ? HUD_WHITE : color,
+        }}
+      >
+        {auto && autoLabel ? (
+          <span
+            className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+            style={{
+              backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
+              boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
+              color: pressed ? HUD_WHITE : color,
+            }}
+          >
+            {autoLabel}
+          </span>
+        ) : null}
+        <Icon name={icon} size="lg" />
+      </span>
     </button>
   );
 };
@@ -523,6 +888,8 @@ interface PairButtonSpec {
   icon: "keyLeft" | "keyRight" | "brake" | "keyUp";
   pressed: boolean;
   onChange: (down: boolean) => void;
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /**
@@ -557,15 +924,42 @@ const HoldButtonPair: React.FC<{
     rightOnChange(r);
   }, [leftOnChange, rightOnChange]);
 
+  const resetAll = useCallback(() => {
+    if (pointers.current.size === 0) return;
+    for (const id of pointers.current.keys()) releaseCapture(pairRef.current, id);
+    pointers.current.clear();
+    touches.current.clear();
+    sync();
+  }, [sync]);
+
+  const sideForX = (clientX: number): "left" | "right" => {
+    const rect = pairRef.current?.getBoundingClientRect();
+    if (!rect) return "left";
+    return clientX < rect.left + rect.width * 0.5 ? "left" : "right";
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      const prev = pointers.current.get(e.pointerId);
+      if (!prev) return;
+      const next = sideForX(e.clientX);
+      if (next !== prev) {
+        pointers.current.set(e.pointerId, next);
+        sync();
+      }
+    },
+    onEnd: (id) => {
+      touches.current.delete(id);
+      if (!pointers.current.delete(id)) return;
+      sync();
+    },
+    onReset: resetAll,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pointers.current.size > 0) {
-      for (const id of pointers.current.keys()) releaseCapture(pairRef.current, id);
-      pointers.current.clear();
-      touches.current.clear();
-      sync();
-    }
-  }, [suspended, sync]);
+    resetAll();
+  }, [suspended, resetAll]);
 
   useEffect(
     () => () => {
@@ -579,18 +973,13 @@ const HoldButtonPair: React.FC<{
     [leftOnChange, rightOnChange],
   );
 
-  const sideForX = (clientX: number): "left" | "right" => {
-    const rect = pairRef.current?.getBoundingClientRect();
-    if (!rect) return "left";
-    return clientX < rect.left + rect.width * 0.5 ? "left" : "right";
-  };
-
   const onDown = (side: "left" | "right") => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     pointers.current.set(e.pointerId, side);
     if (e.pointerType === "touch") touches.current.add(e.pointerId);
-    pairRef.current?.setPointerCapture(e.pointerId);
     sync();
+    tryCapture(pairRef.current, e.pointerId);
   };
 
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -607,6 +996,11 @@ const HoldButtonPair: React.FC<{
     touches.current.delete(e.pointerId);
     if (!pointers.current.delete(e.pointerId)) return;
     sync();
+  };
+
+  const onLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    onRelease(e);
   };
 
   // With no finger left on the pair, every finger it still holds missed its lift (#287)
@@ -626,20 +1020,38 @@ const HoldButtonPair: React.FC<{
       type="button"
       aria-label={spec.label}
       aria-pressed={spec.pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${spec.pressed ? "scale-95" : ""}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center ${phone ? "rounded-lc-card" : "rounded-lc-sheet"}`}
       style={{
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: spec.pressed ? tint(spec.color, 55) : GHOST_BG,
-        boxShadow: spec.pressed
-          ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(spec.color, 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
-        color: spec.pressed ? HUD_WHITE : spec.color,
       }}
       onPointerDown={onDown(side)}
     >
-      <Icon name={spec.icon} size="lg" />
+      <span
+        className={`pointer-events-none relative flex size-full items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${spec.pressed ? "scale-95" : ""}`}
+        style={{
+          backgroundColor: spec.pressed ? tint(spec.color, 55) : spec.auto ? tint(spec.color, 10) : GHOST_BG,
+          boxShadow: spec.pressed
+            ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
+            : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          color: spec.pressed ? HUD_WHITE : spec.color,
+        }}
+      >
+        {spec.auto && spec.autoLabel ? (
+          <span
+            className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+            style={{
+              backgroundColor: tint(HUD_VOID, spec.pressed ? 55 : 72),
+              boxShadow: `inset 0 0 0 1px ${tint(spec.pressed ? HUD_WHITE : spec.color, spec.pressed ? 45 : 50)}`,
+              color: spec.pressed ? HUD_WHITE : spec.color,
+            }}
+          >
+            {spec.autoLabel}
+          </span>
+        ) : null}
+        <Icon name={spec.icon} size="lg" />
+      </span>
     </button>
   );
 
@@ -651,7 +1063,7 @@ const HoldButtonPair: React.FC<{
       onPointerMove={onMove}
       onPointerUp={onRelease}
       onPointerCancel={onRelease}
-      onLostPointerCapture={onRelease}
+      onLostPointerCapture={onLostCapture}
     >
       {renderBtn(left, "left")}
       {renderBtn(right, "right")}
@@ -690,10 +1102,11 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
     }}
     onPointerDown={(e) => {
       e.preventDefault();
+      e.stopPropagation();
       onTap();
     }}
   >
-    {children}
+    <span className="pointer-events-none flex items-center justify-center">{children}</span>
   </button>
 );
 
@@ -715,10 +1128,13 @@ const ChromeButton: React.FC<{
     style={{ touchAction: "none" }}
     onPointerDown={(e) => {
       e.preventDefault();
+      e.stopPropagation();
       onTap();
     }}
   >
-    <Icon name={icon} size="md" />
+    <span className="pointer-events-none flex items-center justify-center">
+      <Icon name={icon} size="md" />
+    </span>
   </button>
 );
 
@@ -750,16 +1166,24 @@ export interface TouchControlsProps {
   tiltSteer: boolean;
   /** Tilt angle that gives full steering lock, in degrees */
   tiltRangeDeg: number;
+  /** Tilt steering response curve (1 = linear, higher = finer micro-adjustments around straight ahead) */
+  tiltLinearity?: number;
   /** Tilt either way of level that steers nothing, in degrees (default 2) */
   tiltDeadZoneDeg?: number;
   /** Tilt steering with left and right swapped */
   tiltInvert?: boolean;
+  /** Sensitivity multiplier for on-screen analogue steering (slider and wheel, 0.5..2.0) */
+  steerSensitivity?: number;
   /** The saved straight ahead (tilt-steer.ts screenTiltDeg); null or absent takes the tilt as each drive starts */
   tiltZeroDeg?: number | null;
   /** Recentre tilt: saves the screen's tilt now as straight ahead */
   onCalibrateTilt?: (zeroDeg: number) => void;
   /** Automatic gearbox: no shift buttons, only reverse (or drive) once the car has stopped */
   autoGearbox: boolean;
+  /** Auto accelerate driving help is on: mark the throttle pedal as assisted */
+  autoThrottle?: boolean;
+  /** Auto brake driving help is on: mark the brake pedal as assisted */
+  autoBrake?: boolean;
   onPause: () => void;
   onCycleCamera: () => void;
   /** Show the headlamp toggle in the driving button cluster (dark / night / heavy rain or manually toggled) */
@@ -864,11 +1288,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   layout = "sliders",
   tiltSteer,
   tiltRangeDeg,
+  tiltLinearity = DEFAULT_TOUCH_SETTINGS.tiltLinearity,
   tiltDeadZoneDeg = DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg,
   tiltInvert = false,
+  steerSensitivity = DEFAULT_TOUCH_SETTINGS.steerSensitivity,
   tiltZeroDeg = null,
   onCalibrateTilt,
   autoGearbox,
+  autoThrottle = false,
+  autoBrake = false,
   onPause,
   onCycleCamera,
   showHeadlights,
@@ -920,6 +1348,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       tapForTilt: tx("tapForTilt"),
       tiltBlocked: tx("tiltBlocked"),
       noTiltSensor: tx("noTiltSensor"),
+      auto: tx("auto"),
     }),
     [tx],
   );
@@ -930,8 +1359,20 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   // reads the settings through refs, so changing them never takes a new zero mid-drive
   const tiltZero = useRef(tiltZeroDeg ?? 0);
   const tiltNeedsZero = useRef(true);
-  const tiltTuning = useRef({ rangeDeg: tiltRangeDeg, deadZoneDeg: tiltDeadZoneDeg, invert: tiltInvert, savedZero: tiltZeroDeg });
-  tiltTuning.current = { rangeDeg: tiltRangeDeg, deadZoneDeg: tiltDeadZoneDeg, invert: tiltInvert, savedZero: tiltZeroDeg };
+  const tiltTuning = useRef({
+    rangeDeg: tiltRangeDeg,
+    linearity: tiltLinearity,
+    deadZoneDeg: tiltDeadZoneDeg,
+    invert: tiltInvert,
+    savedZero: tiltZeroDeg,
+  });
+  tiltTuning.current = {
+    rangeDeg: tiltRangeDeg,
+    linearity: tiltLinearity,
+    deadZoneDeg: tiltDeadZoneDeg,
+    invert: tiltInvert,
+    savedZero: tiltZeroDeg,
+  };
   useEffect(() => {
     if (tiltZeroDeg !== null) tiltZero.current = tiltZeroDeg;
   }, [tiltZeroDeg]);
@@ -998,6 +1439,26 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     };
   }, [suspended, schedule]);
 
+  /** Clear live inputs if the tab loses focus or is hidden while driving (Control Center, app switch, alert) */
+  useEffect(() => {
+    const clear = () => {
+      live.current = { ...ZERO_VISUAL };
+      clearTouchInputs();
+      schedule();
+    };
+    const onVis = () => {
+      if (document.hidden) clear();
+    };
+    window.addEventListener("blur", clear);
+    window.addEventListener("pagehide", clear);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("blur", clear);
+      window.removeEventListener("pagehide", clear);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [schedule]);
+
   /** Switching between Sliders and Buttons clears any live input from the previous layout */
   useEffect(() => {
     live.current = { ...ZERO_VISUAL };
@@ -1055,20 +1516,44 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     if (!tiltSteer || tiltStatus !== "ready" || suspended) return;
     tiltNeedsZero.current = tiltTuning.current.savedZero === null;
     let heard = false;
+    let smoothedDeg: number | null = null;
+    let lastTs = 0;
+    let lastPortrait: boolean | null = null;
+    const zeroSamples: number[] = [];
     const silent = window.setTimeout(() => {
       if (!heard) setTiltStatus("unsupported");
     }, TILT_SILENT_MS);
     const onOrientation = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null && ev.gamma === null) return;
       heard = true;
-      const deg = screenTiltDeg(ev.beta, ev.gamma, currentSensorFrameAngle());
+      const frameAngle = currentSensorFrameAngle();
+      const deg = screenTiltDeg(ev.beta, ev.gamma, frameAngle);
       if (deg === null) return;
-      if (tiltNeedsZero.current) {
-        tiltZero.current = deg;
-        tiltNeedsZero.current = false;
+      // Portrait uses a different angle scale than landscape: re-zero cleanly on portrait<->landscape switch
+      const isPortrait = ((Math.round(frameAngle / 90) % 2) + 2) % 2 === 0;
+      if (lastPortrait !== null && lastPortrait !== isPortrait) {
+        smoothedDeg = null;
+        if (tiltTuning.current.savedZero === null) {
+          tiltNeedsZero.current = true;
+          zeroSamples.length = 0;
+        }
       }
-      const { rangeDeg, deadZoneDeg, invert } = tiltTuning.current;
-      setSteer(tiltSteerValue(deg, rangeDeg, { zeroDeg: tiltZero.current, invert, deadZoneDeg }));
+      lastPortrait = isPortrait;
+      if (tiltNeedsZero.current) {
+        // Average the first few readings (~65 ms) so unpause tap jolt isn't locked in as straight ahead
+        zeroSamples.push(deg);
+        tiltZero.current = averageTiltDeg(zeroSamples) ?? deg;
+        if (zeroSamples.length >= 4) {
+          tiltNeedsZero.current = false;
+          zeroSamples.length = 0;
+        }
+      }
+      const now = performance.now();
+      const dtSec = lastTs > 0 ? (now - lastTs) / 1000 : 0;
+      lastTs = now;
+      smoothedDeg = smoothTiltDeg(smoothedDeg, deg, dtSec);
+      const { rangeDeg, linearity, deadZoneDeg, invert } = tiltTuning.current;
+      setSteer(tiltSteerValue(smoothedDeg, rangeDeg, { zeroDeg: tiltZero.current, invert, deadZoneDeg, linearity }));
     };
     window.addEventListener("deviceorientation", onOrientation);
     return () => {
@@ -1129,12 +1614,12 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   ) : null;
 
   const shiftDown = autoGearbox ? null : (
-    <GhostButton key="down" label={lbl.shiftDown} onTap={() => { touchInput.shiftDown = true; }}>
+    <GhostButton key="down" label={lbl.shiftDown} onTap={() => queueTouchShift("down")}>
       <Icon name="shiftDown" size="md" />
     </GhostButton>
   );
   const shiftUp = autoGearbox ? null : (
-    <GhostButton key="up" label={lbl.shiftUp} onTap={() => { touchInput.shiftUp = true; }}>
+    <GhostButton key="up" label={lbl.shiftUp} onTap={() => queueTouchShift("up")}>
       <Icon name="shiftUp" size="md" />
     </GhostButton>
   );
@@ -1248,7 +1733,11 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   const orientation = touchOrientation(screen.width, screen.height);
   const layoutParts = parts?.[orientation];
   const partsCtx = useMemo<TouchPartsContext>(() => ({ clusters, widest, frame: fit.frame }), [clusters, widest, fit.frame]);
-  const shown = useMemo(() => placeTouchParts(fit, partsCtx, layoutParts), [fit, partsCtx, layoutParts]);
+  const legacyShifts = !parts?.split?.[orientation];
+  const shown = useMemo(
+    () => placeTouchParts(fit, partsCtx, layoutParts, { legacyShifts }),
+    [fit, partsCtx, layoutParts, legacyShifts],
+  );
 
   // While the layout editor is open it frames each cluster where it is drawn, and moves it by this screen's rules
   useEffect(() => {
@@ -1264,12 +1753,25 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         const side = touchPartSide(clusters, id);
         return side ? [[id, side]] : [];
       })),
-      partOf: (id) => layoutParts?.[id] ?? touchPartFromFit(fit, partsCtx, id),
+      partOf: (id) => {
+        const side = touchPartSide(clusters, id);
+        return (
+          layoutParts?.[id] ??
+          (legacyShifts
+            ? id === "shiftDown" && side === "left"
+              ? layoutParts?.gearButtons
+              : (id === "shiftUp" || id === "shiftDown") && side === "right"
+                ? layoutParts?.buttons
+                : undefined
+            : undefined) ??
+          touchPartFromFit(fit, partsCtx, id)
+        );
+      },
       clamp: (id, part) => clampTouchPart(partsCtx, id, part),
     };
     setTouchEditTarget(target);
     return () => setTouchEditTarget(null);
-  }, [editing, shown, screen, orientation, clusters, layoutParts, fit, partsCtx]);
+  }, [editing, shown, screen, orientation, clusters, layoutParts, legacyShifts, fit, partsCtx]);
 
   const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
   const steerSize = { w: m.holdSteerW, h: m.holdSteerH };
@@ -1295,6 +1797,16 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     );
   };
 
+  // When the player swapped or dragged pedals / driving buttons to the left half of the screen, mirror the pedal
+  // order (throttle outer-left, brake inboard) and anchor the button row to the left edge
+  const pedalsItem = shown.items.find((p) => p.id === "pedals");
+  const pedalsOnLeft = Boolean(pedalsItem && pedalsItem.box.x + pedalsItem.box.w / 2 < shown.frame.W / 2);
+  const buttonsItem = shown.items.find((p) => p.id === "buttons" && p.side === "right");
+  const buttonsOnLeft = Boolean(buttonsItem && buttonsItem.box.x + buttonsItem.box.w / 2 < shown.frame.W / 2);
+
+  const brakeSpec: PairButtonSpec = { label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn, auto: autoBrake, autoLabel: lbl.auto };
+  const throttleSpec: PairButtonSpec = { label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn, auto: autoThrottle, autoLabel: lbl.auto };
+
   const brakePedal = buttonsMode ? (
     <HoldButton
       label={lbl.brake}
@@ -1305,6 +1817,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       suspended={suspended}
       size={pedalSize}
       phone={m.phone}
+      auto={autoBrake}
+      autoLabel={lbl.auto}
     />
   ) : (
     <Pedal
@@ -1317,6 +1831,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       value={vis.brake}
       onChange={setBrake}
       suspended={suspended}
+      auto={autoBrake}
+      autoLabel={lbl.auto}
     />
   );
   const throttlePedal = buttonsMode ? (
@@ -1329,6 +1845,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       suspended={suspended}
       size={pedalSize}
       phone={m.phone}
+      auto={autoThrottle}
+      autoLabel={lbl.auto}
     />
   ) : (
     <Pedal
@@ -1341,12 +1859,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       value={vis.throttle}
       onChange={setThrottle}
       suspended={suspended}
+      auto={autoThrottle}
+      autoLabel={lbl.auto}
     />
   );
   const pedalPair = buttonsMode ? (
     <HoldButtonPair
-      left={{ label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn }}
-      right={{ label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn }}
+      left={pedalsOnLeft ? throttleSpec : brakeSpec}
+      right={pedalsOnLeft ? brakeSpec : throttleSpec}
       suspended={suspended}
       size={pedalSize}
       gap={m.holdGap}
@@ -1354,8 +1874,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     />
   ) : (
     <div className="flex" style={{ gap: m.pedalGap }}>
-      {brakePedal}
-      {throttlePedal}
+      {pedalsOnLeft ? throttlePedal : brakePedal}
+      {pedalsOnLeft ? brakePedal : throttlePedal}
     </div>
   );
   const steerControl = buttonsMode ? (
@@ -1367,8 +1887,25 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       gap={m.holdGap}
       phone={m.phone}
     />
+  ) : layout === "wheel" ? (
+    <SteerWheel
+      label={lbl.steering}
+      size={m.wheelSize}
+      value={vis.steer}
+      onChange={setSteer}
+      suspended={suspended}
+      sensitivity={steerSensitivity}
+    />
   ) : (
-    <SteerPad label={lbl.steering} width={m.padW} height={m.padH} value={vis.steer} onChange={setSteer} suspended={suspended} />
+    <SteerPad
+      label={lbl.steering}
+      width={m.padW}
+      height={m.padH}
+      value={vis.steer}
+      onChange={setSteer}
+      suspended={suspended}
+      sensitivity={steerSensitivity}
+    />
   );
   /**
    * Driving buttons over a pedal; nothing at all when the car and gearbox use none.
@@ -1378,10 +1915,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    * `Headlights` appears or disappears.
    */
   const editSlots = editing ? touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) : null;
-  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end") => {
+  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end", slotSide: "left" | "right" = align === "end" ? "right" : "left") => {
     const up = buttons.filter(Boolean);
     // In the layout editor the row is as long as it can get: the buttons up now, then a ring for each the car could add
-    const slots = editSlots ? (align === "end" ? editSlots.right : editSlots.left) : 0;
+    const slots = editSlots ? (slotSide === "right" ? editSlots.right : editSlots.left) : 0;
     for (let i = up.length; i < slots; i++) up.push(<GhostSlot key={`slot-${i}`} />);
     if (!up.length) return null;
     if (align === "end") {
@@ -1411,8 +1948,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
 
       {tilt ? (
         <>
-          {/* Bottom-left: brake under the left thumb (and the gear buttons that go down) */}
-          {placed("buttons", "left", buttonRow([shiftDown, gearButton], "start"))}
+          {/* Bottom-left: brake under the left thumb, with shift-down (manual) or reverse/drive (auto) independently movable */}
+          {placed("shiftDown", "left", shiftDown)}
+          {placed("buttons", "left", buttonRow([gearButton], "start", "left"))}
           {placed("brake", "left", brakePedal)}
           {/* Bottom-centre: the steering readout, or why tilt is not steering yet */}
           <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: 18 }}>
@@ -1422,13 +1960,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
               <TiltNote maxWidth={shown.noteMaxW.centre}>{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
             )}
           </div>
-          {/* Bottom-right: throttle under the right thumb, the other buttons over it (right-to-left so headlights never shift existing buttons) */}
-          {placed("buttons", "right", buttonRow([aero, boost, overtake, shiftUp, headlights], "end"))}
+          {/* Bottom-right: throttle under the right thumb, shift-up and auxiliary buttons above it */}
+          {placed("shiftUp", "right", shiftUp)}
+          {placed("buttons", "right", buttonRow([aero, boost, overtake, headlights], buttonsOnLeft ? "start" : "end", "right"))}
           {placed("throttle", "right", throttlePedal)}
         </>
       ) : (
         <>
-          {/* Bottom-left: steering slider (and why tilt is not steering, when it was chosen) */}
+          {/* Bottom-left: steering control (and why tilt is not steering, when it was chosen) */}
           {placed(
             "note",
             "left",
@@ -1441,8 +1980,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
             ) : null,
           )}
           {placed("steer", "left", steerControl)}
-          {/* Bottom-right: driving buttons above the pedals (right-to-left: shift paddles stay adjacent on the bottom row in portrait wrap, headlights last so toggling never shifts existing buttons) */}
-          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], "end"))}
+          {/* Bottom-right: shift paddles (independently movable) and auxiliary driving buttons above the pedals */}
+          {placed("shiftUp", "right", shiftUp)}
+          {placed("shiftDown", "right", shiftDown)}
+          {placed("buttons", "right", buttonRow([aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
           {placed("pedals", "right", pedalPair)}
         </>
       )}

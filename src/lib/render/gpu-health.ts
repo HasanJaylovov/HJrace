@@ -375,3 +375,72 @@ export function takeWebGPUFailureNotice(store: KeyValueStore | null, nowMs: numb
 export function clearWebGPUFailure(store: KeyValueStore | null): void {
   trySet(store, WEBGPU_FAIL_KEY, null);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Track load crash-loop guard (discussion #369: OOM kill on low-memory devices mid-load)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * When the OS kills the tab out of memory while a heavy circuit loads, no JS error, context-loss
+ * or pagehide event runs, and the stored circuit stays stuck on the one that crashed. Recording
+ * the in-flight circuit id before the scene mounts and clearing it once assets finish warming up
+ * (or on a clean pagehide / beforeunload) lets the next visit detect an interrupted load and
+ * recover to the lightweight default circuit instead of looping forever.
+ */
+export const TRACK_LOAD_KEY = "bugesera.trackLoad";
+/** How long an interrupted track load is remembered for recovery (ms) */
+export const TRACK_LOAD_CRASH_MS = 30 * 60 * 1000;
+
+export interface TrackLoadGuard {
+  /** Circuit id that started loading */
+  id: string;
+  /** Wall-clock timestamp when loading started (ms) */
+  atMs: number;
+}
+
+/** Marks a circuit load as in-flight so an OS OOM kill before ready can be detected next visit */
+export function beginTrackLoad(store: KeyValueStore | null, id: string, nowMs: number): void {
+  if (!id) return;
+  trySet(store, TRACK_LOAD_KEY, JSON.stringify({ id, atMs: nowMs } satisfies TrackLoadGuard));
+}
+
+/** Clears the in-flight circuit marker on successful load or clean navigation away */
+export function finishTrackLoad(store: KeyValueStore | null, id?: string): void {
+  if (id !== undefined) {
+    const raw = tryGet(store, TRACK_LOAD_KEY);
+    if (!raw) return;
+    try {
+      const v = JSON.parse(raw) as Partial<TrackLoadGuard>;
+      if (v.id !== id) return;
+    } catch {
+      // Corrupt entry: clear it anyway
+    }
+  }
+  trySet(store, TRACK_LOAD_KEY, null);
+}
+
+/**
+ * Consumes a recent interrupted track load at page start, if any, and clears the marker so a
+ * subsequent load starts fresh. Returns null when no load was interrupted or the entry expired.
+ */
+export function takeCrashedTrackLoad(store: KeyValueStore | null, nowMs: number): TrackLoadGuard | null {
+  const raw = tryGet(store, TRACK_LOAD_KEY);
+  if (!raw) return null;
+  trySet(store, TRACK_LOAD_KEY, null);
+  try {
+    const v = JSON.parse(raw) as Partial<TrackLoadGuard>;
+    if (
+      typeof v.id !== "string" ||
+      !v.id ||
+      typeof v.atMs !== "number" ||
+      !Number.isFinite(v.atMs) ||
+      nowMs - v.atMs > TRACK_LOAD_CRASH_MS ||
+      v.atMs > nowMs + 60_000
+    ) {
+      return null;
+    }
+    return { id: v.id, atMs: v.atMs };
+  } catch {
+    return null;
+  }
+}

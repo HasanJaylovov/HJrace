@@ -7,8 +7,11 @@
  *
  *   npx tsx scripts/verify/verify-ported-cars.ts
  */
+import * as THREE from "three";
 import { CAR_CLASSES, carById, CARS, carsByYear, carsInClass, carThumbUrl, resolveCarId } from "../../src/lib/cars/car-registry";
 import { carPhysics, carTakesPhysicsSwitch } from "../../src/lib/cars/f1-mod-physics";
+import { carSurfaceKind, isInteriorGlassMaterial, isWindowStickerMaterial } from "../../src/lib/render/car-surface";
+import { cleanPortedCarMaterial } from "../../src/lib/render/ported-car-materials";
 import { carListed } from "../../src/lib/hosted-content";
 import { lapGoesOnBoards } from "../../src/lib/sim/lap-types";
 
@@ -23,7 +26,7 @@ function check(name: string, cond: boolean, detail = ""): void {
 }
 
 console.log("Registry checks");
-for (const native of ["lc26", "lc25", "amg-gt3", "bmw-m4-gt3", "mtr-496r", "lc-lmdh", "nissan-r33-jgtc", "nissan-r32-jtcc", "bmw-m1-procar", "vw-scirocco-gtx", "chaparral-2d", "chaparral-2d-67", "porsche-934-rsr", "f1-2007", "bmw-m6-gt3", "ka100"] as const) {
+for (const native of ["lc26", "lc25", "amg-gt3", "bmw-m4-gt3", "mtr-496r", "zonda-c12r", "lc-lmdh", "nissan-r33-jgtc", "nissan-r32-jtcc", "bmw-m1-procar", "vw-scirocco-gtx", "chaparral-2d", "chaparral-2d-67", "porsche-934-rsr", "f1-2007", "bmw-m6-gt3", "ka100"] as const) {
   // A hosted car is only listed where hosted content is on; elsewhere carById falls back to another car
   if (!carListed(native)) {
     console.log(`  SKIP  ${native}: hosted on librecorsa.org only, not listed in this copy`);
@@ -78,5 +81,33 @@ check(
   }),
   CAR_CLASSES.map((k) => k.title).join(", ")
 );
+
+console.log("\nInterior glass and window sticker material checks (issue #371)");
+{
+  const mk = (name: string, kn5: string[], opacity: number, acFinish = true) => {
+    const m = new THREE.MeshStandardMaterial({ name, transparent: true, opacity });
+    m.userData = { kn5, ...(acFinish ? { acFinish: { roughness: 0.1 } } : {}) };
+    return m;
+  };
+  const r32GlassIn = mk("glass_008", ["Glass_IN"], 0.153);
+  cleanPortedCarMaterial(r32GlassIn);
+  check("R32 Glass_IN is interior glass, skips Fresnel, and caps opacity", isInteriorGlassMaterial(r32GlassIn) && carSurfaceKind(r32GlassIn) === null && r32GlassIn.opacity <= 0.14, `opacity=${r32GlassIn.opacity}`);
+
+  const r32StickerIn = mk("glass_062", ["window_sticker_in"], 1);
+  cleanPortedCarMaterial(r32StickerIn);
+  check("R32 window_sticker_in is classified as sticker and skips glass Fresnel", isWindowStickerMaterial(r32StickerIn) && carSurfaceKind(r32StickerIn) === null);
+
+  const r32StickerExt = mk("glass_073", ["window_sticker_ext"], 1);
+  cleanPortedCarMaterial(r32StickerExt);
+  check("R32 window_sticker_ext skips glass Fresnel so clear pixels stay transparent", isWindowStickerMaterial(r32StickerExt) && carSurfaceKind(r32StickerExt) === null);
+
+  const r32GlassOut = mk("glass_030", ["Glass_OUT"], 0.153);
+  cleanPortedCarMaterial(r32GlassOut);
+  check("R32 Glass_OUT keeps exterior glass Fresnel", !isInteriorGlassMaterial(r32GlassOut) && carSurfaceKind(r32GlassOut) === "glass" && r32GlassOut.opacity === 0.153);
+
+  const m1IntGlass = mk("glass_027", ["INT_GLASS2"], 0.25);
+  cleanPortedCarMaterial(m1IntGlass);
+  check("BMW M1 Procar INT_GLASS2 skips Fresnel and caps opacity", isInteriorGlassMaterial(m1IntGlass) && carSurfaceKind(m1IntGlass) === null && m1IntGlass.opacity <= 0.14);
+}
 
 console.log(`\nCar registry: all ${passed} checks passed.`);

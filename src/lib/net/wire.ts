@@ -625,6 +625,7 @@ export const VEHICLE_CLASS_BY_MODEL: Readonly<Record<VehicleModelId, CarClassId>
   'bmw-m6-gt3': 'gt3',
   liana: 'road',
   'mtr-496r': 'proto',
+  'zonda-c12r': 'proto',
   'lc-lmdh': 'proto',
   'nissan-r33-jgtc': 'classic',
   'nissan-r32-jtcc': 'classic',

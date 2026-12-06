@@ -1,3 +1,4 @@
+import type { UsageExtras } from "../net/usage-modes";
 import { percentile } from "./adaptive-quality";
 
 /**
@@ -18,6 +19,37 @@ const CAPACITY = 14_400;
 const MAX_INTERVAL_MS = 2000;
 /** A drawn frame this long is a long frame */
 const LONG_FRAME_MS = 50;
+
+/**
+ * A stutter, for the usage counter: a warm drawn frame over STUTTER_RATIO times the typical frame just before it and
+ * over STUTTER_FLOOR_MS. The typical frame is the median of the last TYPICAL_FRAMES drawn driving frames, so a spike
+ * does not move it and a frame rate that settles somewhere else is followed within half a second or so.
+ *
+ * Long frames (over 50 ms) say how slow a stretch was: every frame of a 19 fps stretch is one. Stutters say how uneven
+ * it was: a steady 25 fps has none, a 120 fps stretch broken by 60 ms garbage collections has one per spike.
+ *
+ * 2.4 rather than 2, so the screen's own steps never decide it: on a 60 Hz screen frames come in 16.7 ms steps, and a
+ * frame one step late (33.3 ms, under 2.4 x 16.7 = 40) is a dropped frame, not a stutter, while two steps late (50 ms)
+ * is; under the 30 fps cap (33.3 ms frames) the line falls at 80 ms, between four and five 60 Hz steps, where 2 or
+ * 2.5 would sit on a step and leave it to the jitter. A steady 25 fps on a 60 Hz screen alternates 33.3 and 50 ms:
+ * its typical frame is one of them and neither is 2.4 times the other.
+ *
+ * The 30 ms floor keeps fast screens' small slips out (at 144 Hz, 2.4 x 6.9 ms is 17 ms: two missed refreshes): only a
+ * frame that drops the moment's rate under about 33 fps counts there, and it sits between the steps of the common fast
+ * screens (90 Hz: 22.2 | 33.3 ms, 120 Hz: 25 | 33.3, 144 Hz: 27.8 | 34.7, 240 Hz: 29.2 | 33.3).
+ */
+export const STUTTER_RATIO = 2.4;
+export const STUTTER_FLOOR_MS = 30;
+/** The frames the typical frame is the median of (about half a second at 60 fps) */
+const TYPICAL_FRAMES = 31;
+/**
+ * A gap this much longer than the frame's own interval since the last driving frame: driving stopped in between (the
+ * pause menu, a replay), and the typical frame starts again (the graphics may have changed meanwhile)
+ */
+const TYPICAL_RESTART_GAP_MS = 250;
+
+/** What held the frame rate: usage-modes.ts `hold` (usage-render.ts frameHoldOf) */
+export type FrameHold = NonNullable<UsageExtras["hold"]>;
 
 export interface FrameSummary {
   /** Seconds of driving the numbers cover (at most a minute) */
@@ -42,21 +74,75 @@ let graphics: string | null = null;
 
 /**
  * The same frames summed since the usage counter's stretch began (net/use-usage-counter.ts takes them as each stretch
- * ends): how many, their ms, and how many were long
+ * ends): how many, their ms, how many were long, how many were stutters, and the ms driven under the player's own cap
+ * and under a hold of the system's
  */
-const stretch = { frames: 0, ms: 0, long: 0 };
+export interface StretchFrames {
+  frames: number;
+  ms: number;
+  long: number;
+  stutter: number;
+  ownMs: number;
+  system30Ms: number;
+}
+const stretch: StretchFrames = { frames: 0, ms: 0, long: 0, stutter: 0, ownMs: 0, system30Ms: 0 };
+
+/** The last TYPICAL_FRAMES driving frames as they came, and the same sorted (no allocation in the frame loop) */
+const typicalRing = new Float64Array(TYPICAL_FRAMES);
+const typicalSorted = new Float64Array(TYPICAL_FRAMES);
+let typicalCount = 0;
+let typicalNext = 0;
+
+function typicalAdd(ms: number): void {
+  if (typicalCount === TYPICAL_FRAMES) {
+    // The oldest leaves the sorted window
+    const old = typicalRing[typicalNext];
+    let i = 0;
+    while (i < typicalCount - 1 && typicalSorted[i] !== old) i++;
+    typicalSorted.copyWithin(i, i + 1, typicalCount);
+    typicalCount--;
+  }
+  let j = typicalCount;
+  while (j > 0 && typicalSorted[j - 1] > ms) {
+    typicalSorted[j] = typicalSorted[j - 1];
+    j--;
+  }
+  typicalSorted[j] = ms;
+  typicalCount++;
+  typicalRing[typicalNext] = ms;
+  typicalNext = (typicalNext + 1) % TYPICAL_FRAMES;
+}
+
+function typicalClear(): void {
+  typicalCount = 0;
+  typicalNext = 0;
+}
+
+/** Whether a frame of `intervalMs` is a stutter against the typical frame before it (none until the window is full) */
+function isStutter(intervalMs: number): boolean {
+  if (typicalCount < TYPICAL_FRAMES) return false;
+  const typical = typicalSorted[(TYPICAL_FRAMES - 1) >> 1];
+  return intervalMs > STUTTER_FLOOR_MS && intervalMs > STUTTER_RATIO * typical;
+}
 
 /**
  * A frame drawn while driving, `intervalMs` after the one before it. `warm`: past the session's warm-up (shaders and
- * textures still arriving in its first seconds on track), the frames the usage counter's bands count
+ * textures still arriving in its first seconds on track), the frames the usage counter's bands count. `hold`: what
+ * held the frame rate as it was drawn (usage-render.ts frameHoldOf)
  */
-export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now(), warm = true): void {
+export function noteDrivingFrame(intervalMs: number, nowMs: number = performance.now(), warm = true, hold: FrameHold = "none"): void {
   if (!(intervalMs > 0) || intervalMs > MAX_INTERVAL_MS) return;
+  // Driving stopped since the last one: the typical frame is learned again
+  if (lastAtMs >= 0 && nowMs - lastAtMs > intervalMs + TYPICAL_RESTART_GAP_MS) typicalClear();
   if (warm) {
     stretch.frames++;
     stretch.ms += intervalMs;
     if (intervalMs > LONG_FRAME_MS) stretch.long++;
+    if (isStutter(intervalMs)) stretch.stutter++;
+    if (hold === "own") stretch.ownMs += intervalMs;
+    else if (hold === "system30") stretch.system30Ms += intervalMs;
   }
+  typicalAdd(intervalMs);
   intervals[next] = intervalMs;
   next = (next + 1) % CAPACITY;
   count = Math.min(count + 1, CAPACITY);
@@ -64,11 +150,14 @@ export function noteDrivingFrame(intervalMs: number, nowMs: number = performance
 }
 
 /** The driving frames since the last call (the usage counter's stretch), and starts the next count */
-export function takeStretchFrames(): { frames: number; ms: number; long: number } {
+export function takeStretchFrames(): StretchFrames {
   const out = { ...stretch };
   stretch.frames = 0;
   stretch.ms = 0;
   stretch.long = 0;
+  stretch.stutter = 0;
+  stretch.ownMs = 0;
+  stretch.system30Ms = 0;
   return out;
 }
 
@@ -135,5 +224,6 @@ export function resetFrameStats(): void {
   graphics = null;
   inputCount = 0;
   inputNext = 0;
+  typicalClear();
   takeStretchFrames();
 }

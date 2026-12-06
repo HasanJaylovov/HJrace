@@ -29,7 +29,7 @@ const SPOT_CLASS: Record<Spot, string> = {
 
 /** Everything the player can press or read as a control: the card never sits over one */
 const CONTROLS =
-  'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="slider"], [role="switch"], [role="link"], [data-toast-avoid]';
+  'button, a[href], input, select, textarea, h1, h2, [role="button"], [role="tab"], [role="slider"], [role="switch"], [role="link"], [data-toast-avoid]';
 
 /** The in-race HUD (F1TelemetryHud's root): its plates and readouts count as things the card must not cover */
 const HUD_ROOT = "[data-hud-root]";

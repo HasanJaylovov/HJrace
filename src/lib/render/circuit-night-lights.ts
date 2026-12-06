@@ -137,6 +137,35 @@ const CIRCUIT_NIGHT_SPECS: Readonly<Record<string, CircuitNightSpec>> = {
       { materials: ["mat51"], color: COOL_WHITE, glowMaterial: true, glow: 9, pool: 1.0, glowSizeM: 4.5 },
     ],
   },
+  sebring: {
+    mode: "lamps",
+    lamps: [
+      // Tall floodlight towers around the circuit and paddock
+      { materials: ["lumpotospots"], color: COOL_WHITE, glowMaterial: true, glow: 8, pool: 1.0, glowSizeM: 4.5 },
+      // Pit straight and parking road lights
+      { materials: ["lumspoteroute"], color: WARM_WHITE, glowMaterial: true, glow: 6, pool: 0.9, glowSizeM: 3.0 },
+      // Checkpoint and pedestrian-bridge overhead spots
+      { materials: ["lumpetitspots"], color: COOL_WHITE, glowMaterial: true, glow: 5, pool: 0.65, glowSizeM: 2.0 },
+      // Pit-roof strip lights
+      { materials: ["neonhautlum"], color: SODIUM, glowMaterial: true, glow: 5, pool: 0.6, glowSizeM: 0 },
+      // Infirmary spot and red pit neon
+      { materials: ["spoti2", "neon"], color: 0xff3828, glowMaterial: true, glow: 4, pool: 0.4, glowSizeM: 0 },
+      // Green and blue pit neons and illuminated pit numbers
+      { materials: ["neonvert"], color: 0x30ff60, glowMaterial: true, glow: 4, pool: 0, glowSizeM: 0 },
+      { materials: ["neonbleu"], color: 0x3080ff, glowMaterial: true, glow: 4, pool: 0, glowSizeM: 0 },
+      { materials: ["chiffrespanostand1"], color: WARM_WHITE, glowMaterial: true, glow: 2.4, pool: 0, glowSizeM: 0 },
+      { materials: ["vpracingcolor"], color: 0x3090ff, glowMaterial: true, glow: 2.2, pool: 0, glowSizeM: 0 },
+      // Infield garlands: lit at night only (never during the day), matching MadBrain's colours
+      { materials: ["amp1"], color: 0x00ffff, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp2"], color: 0xffee20, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp4", "amp7"], color: 0x2060ff, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp5"], color: 0x20ff40, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp6"], color: 0xff2020, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp10"], color: 0x1868ff, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp11"], color: 0xff4010, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+      { materials: ["amp12"], color: 0x18ff50, glowMaterial: true, glow: 4.5, pool: 0, glowSizeM: 0 },
+    ],
+  },
 };
 
 /** The night lighting of a circuit's own lamps, or null for a circuit without any */

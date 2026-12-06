@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { HudPreset } from "@/lib/settings/hud-layouts";
+import { draw as tinypedalDraw } from "./hud-previews/tinypedal";
 import { draw as irdashiesDraw } from "./hud-previews/irdashies";
 import { draw as racevisionDraw } from "./hud-previews/racevision";
 import { draw as h2hDraw } from "./hud-previews/h2h";
@@ -121,7 +122,7 @@ const SectorStrip: React.FC<{ x: number; y: number; w: number }> = ({ x, y, w })
   );
 };
 
-/** The game's own layouts: the five hard-plate ones, Telemetry and Minimal (GT-like and F1-like are in GAME_STYLE) */
+/** The game's own layouts: the five hard-plate ones and Minimal (GT-like and F1-like are in GAME_STYLE) */
 const BUILT_IN: Record<string, HudPreviewDraw> = {
   blade: () => (
     <g>
@@ -211,6 +212,19 @@ const BUILT_IN: Record<string, HudPreviewDraw> = {
       <rect x={144} y={61.5} width={6} height={6} fill={VOLT} />
       <rect x={124} y={78.4} width={20} height={2} fill="var(--color-lc-amber)" />
       <rect x={124} y={82.4} width={14} height={2} fill="var(--color-lc-cyan)" />
+    </g>
+  ),
+  // Minimal ("bare"): one small plate at the bottom centre, the folded MFD bottom right, nothing else
+  bare: () => (
+    <g>
+      <RevRow x={58} y={76.2} w={44} n={12} lit={7} h={0.9} />
+      <Plate x={58} y={77.8} w={44} h={6.6} />
+      <rect x={75.5} y={77.8} width={9} height={6.6} fill={VOLT} />
+      <Lines x={61} y={80.3} w={11} n={1} h={1.6} ragged={false} opacity={0.85} />
+      <rect x={88} y={80.5} width={9} height={1.4} fill="var(--color-lc-gain)" />
+      <rect x={58} y={84.4} width={44} height={2.8} fill={PLATE_FILL} fillOpacity={0.96} />
+      <Lines x={61} y={85.3} w={38} n={1} h={0.9} ragged={false} opacity={0.5} />
+      <Plate x={130} y={84} w={27} h={3} />
     </g>
   ),
   "racing-line": () => (
@@ -376,6 +390,7 @@ const COMMUNITY: Record<string, HudPreviewDraw> = {
 
 /** The third-party layouts' drawings (hud-previews/*.tsx) */
 const THIRD_PARTY: Record<string, HudPreviewDraw> = {
+  tinypedal: tinypedalDraw,
   irdashies: irdashiesDraw,
   racevision: racevisionDraw,
   h2h: h2hDraw,

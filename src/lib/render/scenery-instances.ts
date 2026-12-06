@@ -47,19 +47,30 @@ let quality: Quality = "high";
  * is the furthest density goes without a new foliage file
  */
 export const ULTRA_REACH = 1.6;
+export const SHORT_SCENERY_REACH = 0.6;
+export const SHORT_SCENERY_DENSITY = 0.65;
 let reach = 1;
+let densityScale = 1;
 const meshes = new Set<THREE.InstancedMesh>();
 const tileLods = new Set<TileLod>();
 const farBatches = new Set<FarTileBatch>();
 
 function applyDensity(mesh: THREE.InstancedMesh): void {
   const full = mesh.userData.sceneryFullCount as number;
-  mesh.count = Math.max(1, Math.round(full * DENSITY[quality]));
+  mesh.count = Math.max(1, Math.round(full * DENSITY[quality] * densityScale));
 }
 
 /** Graphics quality: how many of the trees and shrubs to draw (remembered for scenery that loads later) */
 export function setSceneryDensity(q: Quality): void {
   quality = q;
+  for (const m of meshes) applyDensity(m);
+  for (const b of farBatches) b.dirty = true;
+}
+
+/** Auto-quality density multiplier on top of the preset's density (1 normally, SHORT_SCENERY_DENSITY when stepped down) */
+export function setSceneryDensityScale(scale: number): void {
+  if (scale === densityScale) return;
+  densityScale = scale;
   for (const m of meshes) applyDensity(m);
   for (const b of farBatches) b.dirty = true;
 }
@@ -199,7 +210,7 @@ class FarTileBatch {
     this.dirty = false;
     const matDst = this.mesh.instanceMatrix.array as Float32Array;
     const colDst = this.mesh.instanceColor ? (this.mesh.instanceColor.array as Float32Array) : null;
-    const density = DENSITY[quality];
+    const density = DENSITY[quality] * densityScale;
     let written = 0;
     for (const slot of this.slots) {
       if (!slot.active) continue;

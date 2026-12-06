@@ -175,12 +175,13 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  *   runs to the end of the box apron, short of the start-finish line. Istanbul's ends at its pit-exit light.
  *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
  *   gantry. Road America's runs between the wide yellow lines across its lane, 260 m before the first box and 29 m
- *   after the last. Valencia's runs between the mod's own pit-in and pit-out gates, which take in its ten stalls.
+ *   after the last. Sebring's runs between the start of its pit surface / entry chevrons and the end of its pit wall.
+ *   Valencia's runs between the mod's own pit-in and pit-out gates, which take in its ten stalls.
  * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
  *   Sachsenring, the Red Bull Ring), else the mod's own pit limit (Valencia), else the limit its main series races to
  *   there today (F1 80 at Istanbul, Las Vegas and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at
- *   Oschersleben; SRO 50 at Chang; IMSA 60 at VIR, Watkins Glen and Road America; WEC 60 at Le Mans; the clubs' 40 at
- *   Willow Springs), and 60 where there is none (a closed or private venue).
+ *   Oschersleben; SRO 50 at Chang; IMSA 60 at VIR, Watkins Glen, Road America and Sebring; WEC 60 at Le Mans; the
+ *   clubs' 40 at Willow Springs), and 60 where there is none (a closed or private venue).
  * - `fromEntryRoad`: the limit starts where the lane leaves the road (the generic zone's start), not at `start`, and
  *   still ends at `end`. Chang's and Okayama's entry lines lie 280-350 m down their entry roads, and a car ran that far
  *   into the pits with no limiter. The boxes still stand between `start` and `end`.
@@ -217,6 +218,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   rwanda_official_short: { kmh: 60, start: [616.8, 43.1], end: [226.7, -45.3] },
   sachsenring: { kmh: 80, start: [-279.7, 116], end: [-2, -64.6] },
   sachsenring_short: { kmh: 80, start: [-78.6, 110.9], end: [199.1, -69.7] },
+  sebring: { kmh: 60, start: [-343.1, 295.6], end: [217.8, 293.5] },
   speedvegas: { kmh: 60, start: [151, -351.7], end: [48, -186.7] },
   spielberg: { kmh: 80, start: [377.6, 244.1], end: [95.7, 326] },
   spielberg_south: { kmh: 80, start: [214.8, 76.8], end: [-67.1, 158.7] },

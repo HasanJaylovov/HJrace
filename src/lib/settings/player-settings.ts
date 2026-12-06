@@ -51,7 +51,13 @@ import {
   type PedalBinding,
   type WheelSettings,
 } from "@/lib/input/device-input";
-import { TILT_DEAD_ZONE_DEFAULT_DEG, TILT_DEAD_ZONE_MAX_DEG } from "@/lib/input/touch-input";
+import {
+  TILT_DEAD_ZONE_DEFAULT_DEG,
+  TILT_DEAD_ZONE_MAX_DEG,
+  TILT_LINEARITY_DEFAULT,
+  TILT_LINEARITY_MAX,
+  TILT_LINEARITY_MIN,
+} from "@/lib/input/touch-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN } from "@/lib/input/free-look";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
@@ -64,6 +70,7 @@ import {
   type MousePedalTuning,
 } from "@/lib/input/mouse-pedals";
 import { isMousePedalMode, type MousePedalMode } from "@/lib/input/mouse-buttons";
+import { MOUSE_STEER_TRAVEL_DEFAULT, MOUSE_STEER_TRAVEL_MAX, MOUSE_STEER_TRAVEL_MIN } from "@/lib/input/mouse-steer";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { isDrivingCameraMode } from "@/lib/render/camera-modes";
 import { parseCameraNudges, type CameraNudges } from "@/lib/settings/camera-nudges";
@@ -73,6 +80,7 @@ import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settin
 import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
 import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
 import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/settings/gt-sim-hud";
+import { DEFAULT_TINYPEDAL_HUD, parseTinyPedalHud, type TinyPedalHudSettings } from "@/lib/settings/tinypedal-hud";
 import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { DEFAULT_SESSION_CONDITIONS, sanitizeConditions, type SessionConditions } from "@/lib/sim/weather";
@@ -101,6 +109,8 @@ export interface PlayerSettings {
   /** Automatic clutch and anti-stall; off with manual gears = bite point, clutch slip and stalls */
   autoClutch: boolean;
   mouseSteer: boolean;
+  /** Mouse steering: how far from the middle of the window full lock is, as a share of half its width (mouse-steer.ts) */
+  mouseSteerTravel: number;
   /**
    * With mouse steering on, the pointer's height (mouse-pedals.ts) or the buttons (mouse-buttons.ts) work the throttle
    * and the brake; or the buttons shift
@@ -388,6 +398,8 @@ export interface HudSettings {
   gtLike: GtLikeSettings;
   /** The ACC-Like layout's own switches: each of its elements, and its list (relative or standings) */
   gtSim: GtSimHudSettings;
+  /** The TinyPedal layout's own modular widget switches, list mode, and radar size (tinypedal-hud.ts) */
+  tinyPedal: TinyPedalHudSettings;
 }
 
 export type BoardWidgetMode = "lapEnd" | "open" | "closed";
@@ -483,8 +495,14 @@ function parseAutoQualityMinScale(v: unknown, fallback: AutoQualityMinScale): Au
 }
 
 export type TouchMode = "auto" | "on" | "off";
-export type TouchLayout = "sliders" | "buttons";
-export const TOUCH_LAYOUTS: readonly TouchLayout[] = ["sliders", "buttons"];
+export type TouchLayout = "sliders" | "wheel" | "buttons";
+export const TOUCH_LAYOUTS: readonly TouchLayout[] = ["sliders", "wheel", "buttons"];
+/**
+ * The car brakes for the corners on its own while the touch controls drive (touch-drive-assist.ts): off, low (a light
+ * press the player adds to) or high (all the braking the corner needs)
+ */
+export type TouchAutoBrake = "off" | "low" | "high";
+export const TOUCH_AUTO_BRAKES: readonly TouchAutoBrake[] = ["off", "low", "high"];
 
 export interface TouchSettings {
   /** On-screen pedals and steering: auto shows them on touch screens */
@@ -495,10 +513,18 @@ export interface TouchSettings {
   tiltSteer: boolean;
   /** Tilt angle for full lock (degrees, 10..60) */
   tiltRangeDeg: number;
+  /** Tilt steering curve exponent (1 = linear, higher = finer micro-adjustments around straight ahead) */
+  tiltLinearity: number;
   /** Tilt either way of level that steers nothing (degrees, 0..TILT_DEAD_ZONE_MAX_DEG) */
   tiltDeadZoneDeg: number;
   /** Tilt steering with left and right swapped */
   tiltInvert: boolean;
+  /** Touch steering sensitivity multiplier for the slider and on-screen wheel (0.5..2.0, 1 = standard travel) */
+  steerSensitivity: number;
+  /** The car accelerates on its own while the touch controls drive; a brake press (or the auto brake) lifts it */
+  autoThrottle: boolean;
+  /** The car brakes for the corners on its own while the touch controls drive */
+  autoBrake: TouchAutoBrake;
   /**
    * The screen tilt that steers straight (tilt-steer.ts screenTiltDeg, degrees), saved by Recentre; null takes how
    * the screen is held as each drive starts or resumes
@@ -517,6 +543,10 @@ export interface TouchSettings {
 /** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
 export const TOUCH_SIZE_MIN = 0.7;
 export const TOUCH_SIZE_MAX = 1.5;
+/** Touch steering sensitivity range for the steering slider and on-screen wheel */
+export const TOUCH_STEER_SENSITIVITY_MIN = 0.5;
+export const TOUCH_STEER_SENSITIVITY_MAX = 2;
+export const TOUCH_STEER_SENSITIVITY_DEFAULT = 1;
 
 export interface DriverProfile {
   name: string;
@@ -644,6 +674,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   raceEventCards: true,
   gtLike: DEFAULT_GT_LIKE_SETTINGS,
   gtSim: DEFAULT_GT_SIM_HUD,
+  tinyPedal: DEFAULT_TINYPEDAL_HUD,
 };
 
 export const DEFAULT_CONTENT_LIBRARY: ContentLibrary = {
@@ -698,8 +729,12 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   layout: "sliders",
   tiltSteer: false,
   tiltRangeDeg: 30,
+  tiltLinearity: TILT_LINEARITY_DEFAULT,
   tiltDeadZoneDeg: TILT_DEAD_ZONE_DEFAULT_DEG,
   tiltInvert: false,
+  steerSensitivity: TOUCH_STEER_SENSITIVITY_DEFAULT,
+  autoThrottle: false,
+  autoBrake: "off",
   tiltZeroDeg: null,
   size: 1,
   inset: 0,
@@ -832,6 +867,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   autoOvertake: true,
   autoClutch: true,
   mouseSteer: false,
+  mouseSteerTravel: MOUSE_STEER_TRAVEL_DEFAULT,
   mousePedals: DEFAULT_MOUSE_PEDALS,
   liveryId: null,
   customLivery: { primary: "#00c8ff", secondary: "#12151e", accent: "#ff3355" },
@@ -1149,6 +1185,7 @@ function parseHud(v: unknown): HudSettings {
     raceEventCards: bool(v.raceEventCards, d.raceEventCards),
     gtLike: parseGtLikeSettings(v.gtLike),
     gtSim: parseGtSimHud(v.gtSim),
+    tinyPedal: parseTinyPedalHud(v.tinyPedal),
   };
 }
 
@@ -1206,8 +1243,12 @@ function parseTouch(v: unknown): TouchSettings {
     layout: oneOf(v.layout, TOUCH_LAYOUTS, d.layout),
     tiltSteer: bool(v.tiltSteer, d.tiltSteer),
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
+    tiltLinearity: num(v.tiltLinearity, TILT_LINEARITY_MIN, TILT_LINEARITY_MAX, d.tiltLinearity),
     tiltDeadZoneDeg: num(v.tiltDeadZoneDeg, 0, TILT_DEAD_ZONE_MAX_DEG, d.tiltDeadZoneDeg),
     tiltInvert: bool(v.tiltInvert, d.tiltInvert),
+    steerSensitivity: num(v.steerSensitivity, TOUCH_STEER_SENSITIVITY_MIN, TOUCH_STEER_SENSITIVITY_MAX, d.steerSensitivity),
+    autoThrottle: bool(v.autoThrottle, d.autoThrottle),
+    autoBrake: oneOf(v.autoBrake, TOUCH_AUTO_BRAKES, d.autoBrake),
     tiltZeroDeg: parseTiltZero(v.tiltZeroDeg),
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),
@@ -1324,6 +1365,7 @@ export function parsePlayerSettings(raw: unknown): PlayerSettings {
     autoOvertake: bool(raw.autoOvertake, d.autoOvertake),
     autoClutch: bool(raw.autoClutch, d.autoClutch),
     mouseSteer: bool(raw.mouseSteer, d.mouseSteer),
+    mouseSteerTravel: num(raw.mouseSteerTravel, MOUSE_STEER_TRAVEL_MIN, MOUSE_STEER_TRAVEL_MAX, d.mouseSteerTravel),
     mousePedals: parseMousePedals(raw.mousePedals),
     liveryId: isStr(raw.liveryId) ? raw.liveryId : null,
     customLivery: parseCustomLivery(raw.customLivery),

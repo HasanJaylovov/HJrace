@@ -104,7 +104,31 @@ const SKIP_NAME = /(?:^|[^a-z])int_|interior|cockpit|seat|belt|harness|cintur|^d
 /** Meshes of the driver (their materials have no names): never dirty */
 const SKIP_MESH = /driver|helmet|^drv_|contactshadow/i;
 const GLASS_NAME = /glass|glaaass|glss|window|windscreen|windshield|canopy/i;
-const NOT_GLASS = /light|lamp|lens|led|reverse|indicator|black_glass/i;
+const NOT_GLASS = /light|lamp|lens|led|reverse|indicator|black_glass|sticker|decal|banner/i;
+const INTERIOR_GLASS =
+  /(?:^|[_\s-])(glass_in|glass_int|int_glass\d*|int_windsh\w*|int_windscr\w*|int_windows?|internal_glass|mat_int_glass\w*|windsc\w*_in)(?:$|[_\s-])/i;
+const STICKER_NAME = /sticker|decal|banner/i;
+
+function kn5Names(mat: THREE.Material): string[] {
+  const raw = mat.userData?.kn5 as unknown;
+  return Array.isArray(raw) ? raw.filter((s): s is string => typeof s === "string") : [];
+}
+
+/** Single-sided interior glass layers (e.g. Glass_IN, INT_GLASS) face the driver with front faces and must stay clear */
+export function isInteriorGlassMaterial(mat: THREE.Material): boolean {
+  if (!mat.transparent) return false;
+  if (INTERIOR_GLASS.test(mat.name ?? "")) return true;
+  const kn5 = kn5Names(mat);
+  return kn5.length > 0 && kn5.every((n) => INTERIOR_GLASS.test(n));
+}
+
+/** Window sticker / banner / decal sheets must not receive exterior glass Fresnel opacity boost */
+export function isWindowStickerMaterial(mat: THREE.Material): boolean {
+  if (!mat.transparent) return false;
+  if (STICKER_NAME.test(mat.name ?? "")) return true;
+  const kn5 = kn5Names(mat);
+  return kn5.length > 0 && kn5.every((n) => STICKER_NAME.test(n));
+}
 
 /** Finish values `applyPaintFinish` tags on a paint (userData survives `clone()`) */
 export interface PaintDetail {
@@ -117,10 +141,15 @@ function kindOf(mat: THREE.Material): Kind | null {
   if (!std.isMeshStandardMaterial || (mat as unknown as { isShaderMaterial?: boolean }).isShaderMaterial) return null;
   const name = mat.name ?? "";
   if (mat.userData?.lcNoSurface) return null;
-  if (mat.transparent) return GLASS_NAME.test(name) && !NOT_GLASS.test(name) ? "glass" : null;
+  if (mat.transparent) {
+    return GLASS_NAME.test(name) && !NOT_GLASS.test(name) && !isWindowStickerMaterial(mat) && !isInteriorGlassMaterial(mat) ? "glass" : null;
+  }
   if (SKIP_NAME.test(name) && !mat.userData?.lcAniso) return null;
   return mat.userData?.lcPaint ? "paint" : "body";
 }
+
+/** Surface classification for tests and diagnostics */
+export const carSurfaceKind = kindOf;
 
 function uniformsFor(mat: THREE.Material): MaterialUniforms {
   let u = materialUniforms.get(mat);
@@ -363,11 +392,15 @@ const FLAKE_DIRECT_GLSL = /* glsl */ `${FLAKE_DIRECT_ANCHOR}
 		reflectedLight.directSpecular += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ) * lcGlint * lcFlakeTint;
 	}`;
 
-/** Glass: Schlick Fresnel lifts the coverage toward grazing angles */
+/** Glass: Schlick Fresnel lifts the exterior coverage toward grazing angles; looking out from inside stays clear */
 const GLASS_GLSL = /* glsl */ `{
-		float lcCos = saturate( dot( normalize( vViewPosition ), normal ) );
-		float lcF = 0.04 + 0.96 * pow( 1.0 - lcCos, 5.0 );
-		diffuseColor.a = mix( diffuseColor.a, 1.0, lcF * 0.8 );
+		if ( gl_FrontFacing && diffuseColor.a > 0.02 ) {
+			float lcCos = saturate( abs( dot( normalize( vViewPosition ), normal ) ) );
+			float lcF = 0.04 + 0.96 * pow( 1.0 - lcCos, 5.0 );
+			diffuseColor.a = mix( diffuseColor.a, 1.0, lcF * 0.8 );
+		} else if ( diffuseColor.a < 0.85 ) {
+			diffuseColor.a = min( diffuseColor.a, 0.14 );
+		}
 	}
 #include <opaque_fragment>`;
 

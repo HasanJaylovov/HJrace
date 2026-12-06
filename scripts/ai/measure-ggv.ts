@@ -2,7 +2,7 @@
  * What each car can do, measured on its own physics: steady cornering, braking and traction limits against speed
  * (a g-g-v table), on the flat test pad with the aids the AI drives with.
  *
- *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|lc-lmdh|nissan-r33-jgtc|
+ *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|lc-lmdh|nissan-r33-jgtc|
  *     nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|bmw-m6-gt3|lc-gt3|
  *     f1-2007|ka100|all] [--out public/ai/ggv.json]
  *
@@ -17,6 +17,7 @@ import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { createLcGt3Sim } from '../../src/lib/sim/gt3/LcGt3Sim';
 import { createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
 import { createMtr496rSim } from '../../src/lib/sim/proto/Mtr496rSim';
+import { createZondaC12rSim } from '../../src/lib/sim/proto/ZondaC12rSim';
 import { createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { createNissanR33Sim } from '../../src/lib/sim/classic/NissanR33Sim';
 import { createNissanR32Sim } from '../../src/lib/sim/classic/NissanR32Sim';
@@ -41,6 +42,7 @@ type CarId =
   | 'lc25'
   | 'liana'
   | 'mtr-496r'
+  | 'zonda-c12r'
   | 'lc-lmdh'
   | 'nissan-r33-jgtc'
   | 'nissan-r32-jtcc'
@@ -71,6 +73,7 @@ const makers: Record<CarId, () => SimulatorCar> = {
   lc25: () => createLc25Sim(pad),
   liana: () => createSuzukiLianaSim(pad),
   'mtr-496r': () => createMtr496rSim(pad),
+  'zonda-c12r': () => createZondaC12rSim(pad),
   'lc-lmdh': () => createLcLmdhSim(pad),
   'nissan-r33-jgtc': () => createNissanR33Sim(pad),
   'nissan-r32-jtcc': () => createNissanR32Sim(pad),

@@ -30,9 +30,9 @@ const STEADY_S = 0.05;
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 /** What the solid block in the order window's header says: the flag the player is under, from the race itself */
-type FlagState = { flag: FlagKind | null; word: string; fill: string; note?: string };
+export type FlagState = { flag: FlagKind | null; word: string; fill: string; note?: string };
 
-function flagState(t: CarTelemetry, w: Words): FlagState | null {
+export function flagState(t: CarTelemetry, w: Words): FlagState | null {
   const race = t.race;
   if (!race || race.phase === "lights") return null;
   if (raceState(race).finished) {

@@ -180,7 +180,7 @@ const Rule: React.FC = () => <i aria-hidden className="absolute top-3 bottom-3 l
 
 /** One lit rev light's colour and glow, kept per colour so a frame makes no new style */
 const ledStyles = new Map<string, React.CSSProperties>();
-function ledStyle(color: string): React.CSSProperties {
+export function ledStyle(color: string): React.CSSProperties {
   let st = ledStyles.get(color);
   if (!st) {
     st = { backgroundColor: color, boxShadow: `0 0 10px color-mix(in srgb, ${color} 65%, transparent)` };

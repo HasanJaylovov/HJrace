@@ -35,6 +35,8 @@ export const MODDER_SUPPORT: Readonly<Record<string, SupportLink>> = {
   bimbalanch: { url: "https://ko-fi.com/bimbalanch", via: "Ko-fi" },
   // From their DM granting permission for the Red Bull Ford F1 26 engine sound (Ko-fi Shop & Patreon)
   gallagheri: { url: "https://ko-fi.com/gallagheri", via: "Ko-fi" },
+  // From MadBrain's Sebring 2021 page on OverTake
+  MadBrain: { url: "https://www.paypal.com/donate?hosted_button_id=8GVWVWLED9UUL", via: "PayPal" },
 };
 
 /** The support button's words: a donation on PayPal, support on a membership site */

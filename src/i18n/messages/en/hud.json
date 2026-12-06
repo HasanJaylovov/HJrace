@@ -703,7 +703,8 @@
     "allowMotion": "Allow motion",
     "tapForTilt": "Tap for tilt",
     "tiltBlocked": "Tilt blocked · Retry",
-    "noTiltSensor": "No tilt sensor"
+    "noTiltSensor": "No tilt sensor",
+    "auto": "Auto"
   },
   "replayBar": {
     "region": "Replay controls",
@@ -1262,7 +1263,9 @@
       "buttons": "Driving buttons",
       "brake": "Brake",
       "throttle": "Throttle",
-      "gearButtons": "Gear buttons"
+      "gearButtons": "Gear buttons",
+      "shiftUp": "Shift up",
+      "shiftDown": "Shift down"
     },
     "resetPart": "Reset",
     "hidden": "Hidden",
@@ -1270,6 +1273,7 @@
     "hidePart": "Hide {part}",
     "resize": "Drag to resize",
     "resetAll": "Reset layout",
+    "swapSides": "Swap sides",
     "cancel": "Cancel",
     "done": "Done"
   },

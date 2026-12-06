@@ -18,17 +18,27 @@
  */
 import {
   TILT_DEAD_ZONE_DEG,
+  TILT_LINEARITY_DEFAULT,
+  TILT_LINEARITY_MAX,
+  TILT_LINEARITY_MIN,
   TILT_ZERO_MAX_DEG,
   averageTiltDeg,
   parseTiltZero,
   quarterTurn,
   screenTiltDeg,
   sensorFrameAngle,
+  smoothTiltDeg,
   tiltSteerValue,
   tiltToSteer,
   wrapDeg,
 } from '../../src/lib/input/tilt-steer';
-import { DEFAULT_PLAYER_SETTINGS, DEFAULT_TOUCH_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
+import {
+  DEFAULT_PLAYER_SETTINGS,
+  DEFAULT_TOUCH_SETTINGS,
+  TOUCH_STEER_SENSITIVITY_MAX,
+  TOUCH_STEER_SENSITIVITY_MIN,
+  parsePlayerSettings,
+} from '../../src/lib/settings/player-settings';
 import { SETTINGS_SPLIT } from '../../src/lib/account/save-model';
 
 const failures: string[] = [];
@@ -333,6 +343,33 @@ check('defaults: not inverted, no saved straight ahead (taken as each drive star
   check('a cleared straight ahead stays cleared', cleared.tiltZeroDeg === null);
 }
 check('tilt calibration stays on the device (each phone and tablet is held its own way)', SETTINGS_SPLIT.touch === 'device');
+
+// ---- Tilt response curve & smoothing (#345) and touch steering sensitivity (#213)
+
+{
+  const lin1 = tiltSteerValue(9, 30, { deadZoneDeg: 2, linearity: 1 });
+  const lin15 = tiltSteerValue(9, 30, { deadZoneDeg: 2, linearity: 1.5 });
+  const lin2 = tiltSteerValue(9, 30, { deadZoneDeg: 2, linearity: 2 });
+  check('tilt linearity > 1 softens small tilts near centre (#345)', lin1 > lin15 && lin15 > lin2 && lin2 > 0, `${lin1.toFixed(3)} > ${lin15.toFixed(3)} > ${lin2.toFixed(3)}`);
+  check('tilt linearity still hits full lock at rangeDeg and keeps symmetry', near(tiltSteerValue(30, 30, { linearity: 2 }), 1) && near(tiltSteerValue(-9, 30, { linearity: 2 }), -lin2));
+  check('tilt linearity clamps out-of-range exponents', near(tiltSteerValue(9, 30, { linearity: 0.2 }), lin1) && near(tiltSteerValue(9, 30, { linearity: 9 }), tiltSteerValue(9, 30, { linearity: TILT_LINEARITY_MAX })));
+
+  // Smoothing damps step noise and wraps smoothly across ±180°
+  const s1 = smoothTiltDeg(0, 10, 1 / 60);
+  check('smoothTiltDeg damps a sudden sensor jump without lagging wildly', s1 > 2 && s1 < 6, `step 0→10 in 16.7ms: ${s1.toFixed(2)}°`);
+  const wrapStep = smoothTiltDeg(178, -178, 1 / 60);
+  check('smoothTiltDeg wraps cleanly across ±180° instead of swinging through 0°', Math.abs(wrapStep) > 175, `178→-178: ${wrapStep.toFixed(2)}°`);
+  check('smoothTiltDeg initializes directly from null', smoothTiltDeg(null, 12.5, 1 / 60) === 12.5);
+
+  // Settings persistence for tiltLinearity and steerSensitivity
+  check('defaults include progressive tiltLinearity and 100 % touch steerSensitivity', DEFAULT_TOUCH_SETTINGS.tiltLinearity === TILT_LINEARITY_DEFAULT && DEFAULT_TOUCH_SETTINGS.steerSensitivity === 1);
+  const parsed = parsePlayerSettings({ touch: { tiltLinearity: 1.8, steerSensitivity: 1.35 } }).touch;
+  check('tiltLinearity and steerSensitivity survive reload', parsed.tiltLinearity === 1.8 && parsed.steerSensitivity === 1.35);
+  const clamped = parsePlayerSettings({ touch: { tiltLinearity: 9, steerSensitivity: 0.1 } }).touch;
+  check('out-of-range tiltLinearity and steerSensitivity clamp cleanly', clamped.tiltLinearity === TILT_LINEARITY_MAX && clamped.steerSensitivity === TOUCH_STEER_SENSITIVITY_MIN);
+  const clampedHi = parsePlayerSettings({ touch: { tiltLinearity: 0.1, steerSensitivity: 5 } }).touch;
+  check('low tiltLinearity and high steerSensitivity clamp cleanly', clampedHi.tiltLinearity === TILT_LINEARITY_MIN && clampedHi.steerSensitivity === TOUCH_STEER_SENSITIVITY_MAX);
+}
 
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);

@@ -81,6 +81,8 @@ export interface Lc26ModelInstance {
   setTireCompound: (compound: TireCompound) => void;
   /** Livery colours for the masked paint */
   setLivery: (livery: LiveryConfig) => void;
+  /** Install the simplified WebGL shadow twin lazily if skipped at initial attach */
+  ensureShadowTwin?: () => void;
   dispose: () => void;
 }
 
@@ -568,7 +570,8 @@ export function attachLc26Model(
   // own: the steering wheel, the driver (and its helmet or figure), the belts, the X-mode flaps, the skinned arms and
   // carbon, the mirrors' glass and the security light (as the merge leaves them), and the wheels (outside the body)
   let shadowTwin: ShadowTwin | null = null;
-  if (options.shadowTwin && !options.opponent) {
+  const ensureShadowTwin = () => {
+    if (shadowTwin || options.opponent) return;
     const twinStartMs = performance.now();
     const ownParts = new Set<THREE.Object3D | null | undefined>([steerBase, driver, helmet, harnessNode, driverFigure?.group, driverHelmet?.group]);
     shadowTwin = installShadowTwin(bodyGroup, {
@@ -587,7 +590,8 @@ export function attachLc26Model(
         )
       );
     }
-  }
+  };
+  if (options.shadowTwin) ensureShadowTwin();
 
   const cameraAnchors = {} as Lc26ModelInstance["cameraAnchors"];
   const cams = extras.cameras ?? {};
@@ -683,5 +687,5 @@ export function attachLc26Model(
     for (const c of corners) c.steer.removeFromParent();
   };
 
-  return { bodyGroup, cameraAnchors, update, setTireCompound, setLivery, dispose };
+  return { bodyGroup, cameraAnchors, update, setTireCompound, setLivery, ensureShadowTwin, dispose };
 }

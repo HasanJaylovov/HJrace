@@ -2,11 +2,13 @@
  * The anonymous usage counter: POST /api/usage adds one stretch of driving (circuit, car, mode, minutes) to the day's
  * totals (migrations/0003_usage.sql). Anyone can call it, so every field is checked and the minutes are capped; the
  * address only feeds the rate limit (USAGE_LIMIT) and is never stored, and nothing ties one report to another.
- * Optional extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, gpu;
- * USAGE_EXTRAS) are added up each on their own (migrations/0004: one table for any name, so a new extra needs no
- * migration, only a Worker that knows its values). So is each pause-menu use the stretch had (PAUSE_USES), as name
- * "pause": the stretches that used it, never how often. The laps
- * the stretch completed go with its minutes (migrations/0006), capped at six a minute (usage-modes.ts).
+ * Optional extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches,
+ * stutter, hold, gpu; USAGE_EXTRAS) are added up each on their own (migrations/0004: one table for any name, so a new
+ * extra needs no migration, only a Worker that knows its values). So is each pause-menu use the stretch had
+ * (PAUSE_USES), as name "pause": the stretches that used it, never how often. One extra is two crossed, and only that
+ * one: fps_device, the frame-rate band with the kind of screen, which the game sends as a field of its own and is
+ * counted like the rest; nothing is crossed here. The laps the stretch completed go with its minutes
+ * (migrations/0006), capped at six a minute (usage-modes.ts).
  *
  * The extras of a report go in as one row (migrations/0018) and are added into usage_extra every few minutes
  * (`rollUpUsage`: the Worker's cron, and the admin page before it reads them): one row written a report, not one per

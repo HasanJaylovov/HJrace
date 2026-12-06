@@ -260,6 +260,12 @@ export interface RenderPlan {
    * resolution saves
    */
   stretch?: boolean;
+  /** Slower mirrors: keeps every-second-frame cadence even under ~42.5 fps, shorter rear-view reach and smaller HUD mirror target */
+  halfMirrors?: boolean;
+  /** Simpler distant opponents: earlier instanced-pool and one-draw far-LOD handover, halved CPU smoke/debris budgets */
+  farCars?: boolean;
+  /** Shorter trackside scenery draw distance: tighter foliage LOD switch distances and thinner instanced trees */
+  shortScenery?: boolean;
 }
 
 export interface PlanOptions {
@@ -272,7 +278,7 @@ export interface PlanOptions {
   /**
    * A weak GPU on a desktop (gpu-health.ts classifyRenderer: an older Intel HD / UHD chip, a CPU rasteriser): its plans
    * draw below the canvas with the browser's stretch (RenderPlan.stretch), and with automatic quality on its sessions
-   * start at the ladder's floor (weakGpuStartLevel)
+   * above Low start at the ladder's floor (weakGpuStartLevel)
    */
   weakGpu?: boolean;
   /**
@@ -452,7 +458,18 @@ export type UltraExtraId =
   | "ssgi"
   | "sheen"
   | "occlusion";
-export type RungId = "res85" | "res70" | "reflections" | "msaa" | "shadows" | "sharp" | UpscaleRungId | UltraExtraId;
+export type RungId =
+  | "res85"
+  | "res70"
+  | "reflections"
+  | "mirrors"
+  | "farCars"
+  | "msaa"
+  | "shadows"
+  | "scenery"
+  | "sharp"
+  | UpscaleRungId
+  | UltraExtraId;
 /** Ultra's upscaling steps: to Quality, then to Balanced (a choice already at or past one skips it) */
 export type UpscaleRungId = "upQuality" | "upBalanced";
 export const UPSCALE_RUNGS: readonly UpscaleRungId[] = ["upQuality", "upBalanced"];
@@ -615,15 +632,18 @@ const RUNG_BY_ID: Record<RungId, Rung> = {
     apply: (p, c) => ({ ...p, renderScale: Math.min(p.renderScale, scaled(c, 0.7)) }),
   },
   reflections: { id: "reflections", label: "car reflections off", apply: (p) => (p.reflections ? { ...p, reflections: false } : p) },
+  mirrors: { id: "mirrors", label: "slower mirrors", apply: (p) => (p.halfMirrors ? p : { ...p, halfMirrors: true }) },
+  farCars: { id: "farCars", label: "simpler distant cars", apply: (p) => (p.farCars ? p : { ...p, farCars: true }) },
   msaa: {
     id: "msaa",
     label: "anti-aliasing off",
     labelFor: (p, after) => (p.msaa && !after.traa ? "anti-aliasing off" : "bloom off"),
     // Ultra's TRAA goes with MSAA (it stands in for it), unless it upscales: without it every canvas pixel is drawn
-    apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, traa: upscaling(p) } : p),
+    apply: (p) => (p.msaa || p.bloom || p.traa ? { ...p, msaa: false, bloom: false, ...(p.traa ? { traa: upscaling(p) } : {}) } : p),
   },
   // The ambient occlusion and the soft shadow edge go with the shadow map's resolution
   shadows: { id: "shadows", label: "lighter shadows", apply: (p) => (p.shadows === "full" ? { ...p, shadows: "half", ao: false, softShadows: false } : p) },
+  scenery: { id: "scenery", label: "shorter draw distance", apply: (p) => (p.shortScenery ? p : { ...p, shortScenery: true }) },
   upQuality: upscaleRung("upQuality", "quality"),
   upBalanced: upscaleRung("upBalanced", "balanced"),
   cascades: extraRung("cascades"),
@@ -675,7 +695,7 @@ export function sharpLowStepAllowed(minScale: number): boolean {
   return SHARP_LOW_OFF_SCALE >= minScale - 1e-9;
 }
 
-const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa", "shadows", "sharp"];
+const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "mirrors", "farCars", "msaa", "shadows", "scenery", "sharp"];
 /**
  * A weak GPU's (PlanOptions.weakGpu): the anti-aliasing rung first, so that from the floor it starts on
  * (weakGpuStartLevel) it is the last to come back. Its way back up links the cut-out foliage's alpha-to-coverage
@@ -683,9 +703,9 @@ const DESKTOP_ORDER: readonly RungId[] = ["res85", "res70", "reflections", "msaa
  * D3D on Windows), which the gentle start's loading doesn't build ahead; the other rungs come back with at most a
  * frame of ~100 ms
  */
-const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "shadows", "sharp"];
+const WEAK_GPU_ORDER: readonly RungId[] = ["msaa", "res85", "res70", "reflections", "mirrors", "farCars", "shadows", "scenery", "sharp"];
 // On touch screens, cut costly effects before dropping render resolution so the image stays sharp until needed
-const TOUCH_ORDER: readonly RungId[] = ["reflections", "msaa", "shadows", "res85", "res70", "sharp"];
+const TOUCH_ORDER: readonly RungId[] = ["reflections", "mirrors", "farCars", "msaa", "shadows", "scenery", "res85", "res70", "sharp"];
 
 /**
  * Ultra's extras, the first rungs Ultra's ladder takes, before any of High's: the worst cost for what it shows first.
@@ -833,7 +853,7 @@ export function stepBound(gpuMs: number | null, workMs: number | null, budgetMs:
 /** The rungs that help each side first (in the default order among themselves: 85 % before 70 %) */
 const HELPS: Record<"gpu" | "cpu", readonly RungId[]> = {
   gpu: ["upQuality", "upBalanced", "res85", "res70", "msaa"],
-  cpu: ["reflections", "shadows"],
+  cpu: ["reflections", "mirrors", "farCars", "shadows", "scenery"],
 };
 
 /**
@@ -936,7 +956,10 @@ const samePlan = (a: RenderPlan, b: RenderPlan) =>
   Boolean(a.ao) === Boolean(b.ao) &&
   Boolean(a.softShadows) === Boolean(b.softShadows) &&
   Boolean(a.sharpLow) === Boolean(b.sharpLow) &&
-  Boolean(a.sharpen) === Boolean(b.sharpen);
+  Boolean(a.sharpen) === Boolean(b.sharpen) &&
+  Boolean(a.halfMirrors) === Boolean(b.halfMirrors) &&
+  Boolean(a.farCars) === Boolean(b.farCars) &&
+  Boolean(a.shortScenery) === Boolean(b.shortScenery);
 
 /** The rungs that change something for this preset and render scale, in order: level n has the first n on */
 export function ladderFor(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): readonly Rung[] {
@@ -971,10 +994,15 @@ export function planAt(quality: GraphicsQuality, renderScale: number, level: num
  * slide-show's rate. Started there instead, it steps back up as any desktop does once the frames have room
  * (STEP_UP). Measured 1 Dec 2026 on an M4 Max drawing 18.7 MP (9x 1080p, so the per-pixel work holds the frame, as on
  * an Intel UHD at 1080p), Medium with automatic quality and a UHD 620's renderer string: 34 ms frames for the first
- * 45 s before, 14.7 ms from the start at the floor (70 %, car reflections off, lighter shadows)
+ * 45 s before, 14.7 ms from the start at the floor (70 %, car reflections off, lighter shadows).
+ *
+ * Not on Low (#379): there every rung lowers the resolution the player chose (85 %, 70 %, Sharp Low off) and nothing
+ * else, so the start drew 70 % of the Render resolution set, and any change of it by hand came back at 70 % of the new
+ * one (120 % drew 84 %). Low is already the cheap look a weak GPU's first start picks (gpu-health.ts
+ * weakGpuStartPreset); the resolution steps stay for the governor, if the frames ask for them after the start's grace.
  */
 export function weakGpuStartLevel(quality: GraphicsQuality, renderScale: number, opts?: PlanOptions): number {
-  return opts?.weakGpu ? ladderFor(quality, renderScale, opts).length : 0;
+  return opts?.weakGpu && quality !== "low" ? ladderFor(quality, renderScale, opts).length : 0;
 }
 
 /**
@@ -1121,6 +1149,11 @@ export class DisplayRate {
   /** 16.7 until two seconds of frames have been seen */
   get intervalMs(): number {
     return Number.isFinite(this.lowestMs) ? this.lowestMs : 1000 / 60;
+  }
+
+  /** Whether intervalMs is measured yet, not the 16.7 it reads before (the usage counter's hold, usage-render.ts) */
+  get measured(): boolean {
+    return Number.isFinite(this.lowestMs);
   }
 }
 

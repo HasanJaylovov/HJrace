@@ -16,6 +16,12 @@ export const TILT_DEAD_ZONE_DEFAULT_DEG = 2;
 export const TILT_DEAD_ZONE_MAX_DEG = 5;
 /** The default dead zone, by its older name */
 export const TILT_DEAD_ZONE_DEG = TILT_DEAD_ZONE_DEFAULT_DEG;
+/** Tilt steering response curve: 1.0 = linear, >1 = progressive (finer micro-adjustments near straight ahead) */
+export const TILT_LINEARITY_MIN = 1;
+export const TILT_LINEARITY_MAX = 2.5;
+export const TILT_LINEARITY_DEFAULT = 1.4;
+/** Low-pass time constant for smoothing quantized DeviceOrientation sensor noise (seconds) */
+export const TILT_SMOOTH_TAU_S = 0.032;
 /** A saved straight-ahead further than this from level is clamped (degrees) */
 export const TILT_ZERO_MAX_DEG = 90;
 
@@ -88,12 +94,15 @@ export interface TiltSteerOptions {
   invert?: boolean;
   /** Tilt either way of straight ahead that steers nothing (degrees, 0..TILT_DEAD_ZONE_MAX_DEG; default 2) */
   deadZoneDeg?: number;
+  /** Response curve exponent (TILT_LINEARITY_MIN..TILT_LINEARITY_MAX; 1 = linear, higher = finer centre) */
+  linearity?: number;
 }
 
 /**
  * Steering −1..1 from the screen's tilt (screenTiltDeg): measured from the player's straight ahead, nothing inside the
- * dead zone (2° unless set), full lock at ±rangeDeg, then inverted if asked. The straight ahead is in the screen's own
- * terms, so a zero taken in one landscape still holds exactly after the screen flips to the other.
+ * dead zone (2° unless set), full lock at ±rangeDeg, shaped by linearity (1 = linear, >1 = progressive fine centre),
+ * then inverted if asked. The straight ahead is in the screen's own terms, so a zero taken in one landscape still holds
+ * exactly after the screen flips to the other.
  */
 export function tiltSteerValue(tiltDeg: number | null, rangeDeg: number, opts: TiltSteerOptions = {}): number {
   const dead = isFiniteNum(opts.deadZoneDeg)
@@ -104,8 +113,24 @@ export function tiltSteerValue(tiltDeg: number | null, rangeDeg: number, opts: T
   const d = wrapDeg(tiltDeg - zero);
   const magnitude = Math.abs(d) - dead;
   if (magnitude <= 0) return 0;
-  const steer = Math.sign(d) * Math.min(1, magnitude / (rangeDeg - dead));
+  const norm = Math.min(1, magnitude / (rangeDeg - dead));
+  const lin = isFiniteNum(opts.linearity)
+    ? Math.min(TILT_LINEARITY_MAX, Math.max(TILT_LINEARITY_MIN, opts.linearity))
+    : 1;
+  const shaped = lin === 1 ? norm : Math.pow(norm, lin);
+  const steer = Math.sign(d) * shaped;
   return opts.invert ? -steer : steer;
+}
+
+/**
+ * Frame-rate-independent exponential smoothing of tilt readings across ±180°, cutting quantized DeviceOrientation
+ * sensor jitter without lagging real steering inputs (#345).
+ */
+export function smoothTiltDeg(prevDeg: number | null, nextDeg: number, dtSec: number, tauSec = TILT_SMOOTH_TAU_S): number {
+  if (!isFiniteNum(prevDeg) || !isFiniteNum(dtSec) || dtSec <= 0 || !isFiniteNum(tauSec) || tauSec <= 0) return nextDeg;
+  const dt = Math.min(0.2, dtSec);
+  const alpha = 1 - Math.exp(-dt / tauSec);
+  return wrapDeg(prevDeg + wrapDeg(nextDeg - prevDeg) * alpha);
 }
 
 /** Steering −1..1 straight from one sensor reading: screenTiltDeg, then tiltSteerValue (0 without a reading) */

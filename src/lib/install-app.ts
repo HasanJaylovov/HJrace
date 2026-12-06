@@ -127,9 +127,19 @@ export function isAppleTouch(): boolean {
  */
 export function enterFullscreenOnTouch(): void {
   try {
-    if (typeof document === "undefined" || !document.fullscreenEnabled || document.fullscreenElement) return;
+    if (typeof document === "undefined") return;
+    const doc = document as Document & {
+      webkitFullscreenEnabled?: boolean;
+      webkitFullscreenElement?: Element | null;
+    };
+    const enabled = doc.fullscreenEnabled === true || doc.webkitFullscreenEnabled === true;
+    if (!enabled || doc.fullscreenElement || doc.webkitFullscreenElement) return;
     if (!isTouchDevice() || isInstalledApp()) return;
-    void Promise.resolve(document.documentElement.requestFullscreen({ navigationUI: "hide" }))
+    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    const req = root.requestFullscreen
+      ? root.requestFullscreen({ navigationUI: "hide" })
+      : root.webkitRequestFullscreen?.();
+    void Promise.resolve(req)
       .then(() => {
         // Not in the DOM types: only Chrome on Android has it, and only while full screen
         const orientation = screen.orientation as (ScreenOrientation & { lock?: (o: "landscape") => Promise<void> }) | undefined;

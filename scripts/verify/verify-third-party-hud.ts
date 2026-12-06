@@ -26,6 +26,20 @@ import {
   wrapLap,
 } from '../../src/components/hud/third-party-data';
 import { revLights } from '../../src/components/hud/styles/third-party-parts';
+import {
+  tinyPedalActiveFlags,
+  tinyPedalBrakeColor,
+  tinyPedalCompoundTag,
+  tinyPedalDamageColor,
+  tinyPedalDeltaBar,
+  tinyPedalFuelSummary,
+  tinyPedalGearRpm,
+  tinyPedalPressureColor,
+  tinyPedalRakeMm,
+  tinyPedalTyreColor,
+  tinyPedalWheelLoadShare,
+  tinyPedalWheelTelemetry,
+} from '../../src/components/hud/styles/tinypedal-data';
 import { sessionWord } from '../../src/components/hud/hud-format';
 import { revLedBand, revLeds } from '../../src/lib/sim/rev-range';
 
@@ -176,6 +190,112 @@ check('radar: active traffic raises opacity to 1', near(radarTraffic.opacity, 1)
 check('session word: practice', sessionWord({}) === 'Practice');
 check('session word: the weekly challenge reads Time trial', sessionWord({ timeTrial: true }) === 'Time trial');
 check('session word: qualifying wins', sessionWord({ qualifying: { remainingS: 60, lastLap: false, lapCounts: true, bestMs: null }, timeTrial: true }) === 'Qualifying');
+
+// ---- TinyPedal pure helpers (tinypedal-data.ts)
+
+check(
+  'tinypedal tyre heatmap: cold blue, optimal green, overheated red',
+  tinyPedalTyreColor(35, [80, 100]).bg === '#4444ff' &&
+    tinyPedalTyreColor(90, [80, 100]).bg === '#44ff44' &&
+    tinyPedalTyreColor(145, [80, 100]).bg === '#ff4444',
+);
+check(
+  'tinypedal brake heatmap: cold blue, 400C green, 800C red',
+  tinyPedalBrakeColor(40).bg === '#4444ff' &&
+    tinyPedalBrakeColor(400).bg === '#44ff44' &&
+    tinyPedalBrakeColor(820).bg === '#ff4444',
+);
+check(
+  'tinypedal gear rpm zones: normal -> safe -> redline -> overrev',
+  tinyPedalGearRpm(8000, [10_000, 14_000]).zone === 'normal' &&
+    tinyPedalGearRpm(13_400, [10_000, 14_000]).zone === 'safe' &&
+    tinyPedalGearRpm(13_850, [10_000, 14_000]).zone === 'redline' &&
+    tinyPedalGearRpm(14_150, [10_000, 14_000]).zone === 'overrev',
+);
+const dbGain = tinyPedalDeltaBar(-1.0, 2.0);
+const dbLoss = tinyPedalDeltaBar(2.5, 2.0);
+check(
+  'tinypedal delta bar: gain expands left, loss clamps to right half',
+  dbGain.has && dbGain.gain && near(dbGain.leftPct, 25) && near(dbGain.widthPct, 25) &&
+    dbLoss.has && !dbLoss.gain && near(dbLoss.leftPct, 50) && near(dbLoss.widthPct, 50) &&
+    !tinyPedalDeltaBar(null).has,
+);
+const fuelShort = tinyPedalFuelSummary(
+  {
+    fuelKg: 4.0,
+    bestLapTimeMs: 90_000,
+    lastLapTimeMs: 90_000,
+    trackProgress: 0.5,
+    race: { lap: 8, totalLaps: 10 } as unknown as CarTelemetry['race'],
+  },
+  2.0,
+  20.0,
+);
+check(
+  'tinypedal fuel summary: laps, mins, refuel margin and low-fuel flag',
+  near(fuelShort.lapsLeft ?? 0, 2.0) &&
+    near(fuelShort.minutesLeft ?? 0, 3.0) &&
+    near(fuelShort.endMarginKg ?? 0, -1.0) &&
+    near(fuelShort.refuelKg ?? 0, 1.0) &&
+    fuelShort.lowFuel,
+);
+const wheelSlide = tinyPedalWheelTelemetry({
+  wheelSlipRatios: [-0.35, -0.1, 0.0, 0.0],
+  brake: 0.8,
+  throttle: 0,
+  speedKmh: 160,
+});
+const wheelSpin = tinyPedalWheelTelemetry({
+  wheelSlipRatios: [0, 0, 0.4, 0.3],
+  brake: 0,
+  throttle: 0.9,
+  speedKmh: 120,
+});
+check(
+  'tinypedal wheel lock/slip channels separate braking lock and throttle spin',
+  wheelSlide.wheelLock > 0.5 && wheelSlide.wheelSlip === 0 && wheelSpin.wheelSlip > 0.5 && wheelSpin.wheelLock === 0,
+);
+check(
+  'tinypedal compound tags: S/M/H/I/W',
+  tinyPedalCompoundTag('soft').symbol === 'S' &&
+    tinyPedalCompoundTag('medium').symbol === 'M' &&
+    tinyPedalCompoundTag('hard').symbol === 'H' &&
+    tinyPedalCompoundTag('intermediate').symbol === 'I' &&
+    tinyPedalCompoundTag('wet').symbol === 'W',
+);
+check(
+  'tinypedal damage scale: intact green -> yellow -> orange -> red -> magenta',
+  tinyPedalDamageColor(0) === '#44cc00' &&
+    tinyPedalDamageColor(0.1) === '#ffff00' &&
+    tinyPedalDamageColor(0.4) === '#ff8800' &&
+    tinyPedalDamageColor(0.7) === '#ff2200' &&
+    tinyPedalDamageColor(0.1, true) === '#ff00ff',
+);
+check(
+  'tinypedal tyre pressure colour: cold cyan, optimal white, hot orange',
+  tinyPedalPressureColor(-1.0) === '#66ccff' &&
+    tinyPedalPressureColor(0.2) === '#ffffff' &&
+    tinyPedalPressureColor(1.0) === '#ff6600',
+);
+check('tinypedal rake: rear average minus front average (mm)', near(tinyPedalRakeMm([30, 32, 46, 48]), 16));
+const loadShare = tinyPedalWheelLoadShare([3000, 3000, 2000, 2000]);
+check(
+  'tinypedal wheel load share sums to 100 %',
+  near(loadShare[0], 30) && near(loadShare[2], 20) && near(loadShare.reduce((a, b) => a + b, 0), 100),
+);
+const activeFlags = tinyPedalActiveFlags(
+  {
+    speedKmh: 92,
+    pit: { limiterOn: true, overLimit: true, phase: 'lane' } as unknown as CarTelemetry['pit'],
+    race: { yellow: true, blueFlag: 'VER', standings: [{ isPlayer: true, finished: false }] } as unknown as CarTelemetry['race'],
+  },
+  true,
+);
+check(
+  'tinypedal active flags prioritize speeding, pit lane, yellow, blue and low fuel',
+  activeFlags.map((f) => f.kind).join(',') === 'speeding,pitLane,yellow,blue,lowFuel',
+  activeFlags.map((f) => f.kind).join(','),
+);
 
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:\n  ${failures.join('\n  ')}`);

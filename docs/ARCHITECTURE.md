@@ -144,6 +144,7 @@ The active circuit is a module-level global (`src/lib/track-data.ts`). That's wh
 - **`npm run physics:report`** regenerates the physics validation page. `npm run race:headless` runs AI races.
 - **Assets**: `npm run compress-tracks` compresses circuits and checks the physics meshes stay bit-exact. `npm run upload-hosted` sends hosted files to R2.
 - **CI**: `checks.yml` runs the typecheck, the suites and the build on every pull request. `deploy-pages.yml` runs them again on `main`, then builds with the hosted content and deploys. `deploy-docs.yml` publishes these pages. `release-launcher.yml` builds the desktop app from a `launcher-v*` tag, and `release-android.yml` the Android app from an `android-v*` tag.
+- **Hosting**: the site and its online side run on Cloudflare, on startup credits until March 2027. Cloudflare's asset store takes files up to 25 MiB, so CI moves anything bigger into the `librecorsa-assets` R2 bucket beside the hosted cars and circuits, and the Worker serves both at the same URL. The old GitHub Pages address, `khazp.github.io/librecorsa/`, serves a redirect page that keeps old links working and carries a returning player's saved settings, setups and ghost laps over (`cloudflare/old-site-redirect.html`, `cloudflare/worker.js`).
 
 ## Rules that keep players' data and races working
 

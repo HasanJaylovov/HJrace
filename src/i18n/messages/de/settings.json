@@ -241,6 +241,10 @@
       "label": "Mauslenkung",
       "hint": "Taste {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Lenkweg",
+      "hint": "Abstand zur Mitte, bei dem voll eingeschlagen ist. Niedriger ist empfindlicher"
+    },
     "mousePedals": {
       "label": "Mauspedale",
       "hint": "Über der Bildschirmmitte Gas, darunter Bremse",

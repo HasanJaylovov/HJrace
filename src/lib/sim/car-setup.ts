@@ -202,6 +202,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   liana: { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
   "mtr-496r": { front: 0, rear: 1 },
+  // No wing adjusters in its setup [spec setup.ini, empty]
+  "zonda-c12r": { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in half-degree steps over its 1–9° [est]
   "lc-lmdh": { front: 0, rear: 0.5 },
   // Splitter and rear wing in 1° clicks [spec setup.ini WING_0, WING_1]
@@ -240,6 +242,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   liana: { defaultKg: 22, minKg: 4, maxKg: 37 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
   "mtr-496r": { defaultKg: 22, minKg: 4, maxKg: 67 },
+  // 50 l of a 100 l tank [spec car.ini FUEL / MAX_FUEL]
+  "zonda-c12r": { defaultKg: 37, minKg: 4, maxKg: 74 },
   // A sprint's fixed 28 kg (≈ 38 l) [est]: the regulations ask for a cell of at least 110 l (Art. 13.14) [spec], 81.4 kg
   // of race fuel, and hold the class to an energy per stint
   "lc-lmdh": { defaultKg: 28, minKg: 5, maxKg: 82 },
@@ -307,6 +311,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "bmw-m6-gt3": 15,
   liana: 15,
   "mtr-496r": 14,
+  // [spec car.ini STEER_RATIO]
+  "zonda-c12r": 15,
   // 388.5° (~390°) of rim lock for 18.5° at the road wheels (prototype butterfly wheel)
   "lc-lmdh": 10.5,
   // [spec car.ini STEER_RATIO]

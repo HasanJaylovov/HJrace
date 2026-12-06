@@ -1301,6 +1301,9 @@
     "browserTitle": "En iyi Chrome veya Edge’de çalışır",
     "browserBodyFirefox": "Oyun Firefox’ta da oynanır, ama en iyi Chrome veya Edge’de çalışır ve en hızlı orada yüklenir.",
     "browserBodySafari": "Oyun Safari’de de oynanır, ama en iyi Chrome veya Edge’de çalışır ve en hızlı orada yüklenir.",
+    "held30Title": "30 FPS’de tutuluyor",
+    "held30Body": "Tarayıcın ya da bilgisayarın oyunu muhtemelen pil tasarrufu için 30 FPS’de tutuyor. Şarja tak ya da enerji tasarrufunu kapat (Mac’te Düşük Güç Modu), kare hızın iki katına çıkabilir.",
+    "held30BodyTouch": "Cihazın oyunu muhtemelen pil tasarrufu için 30 FPS’de tutuyor. Düşük Güç Modu’nu ya da pil tasarrufunu kapat, kare hızın iki katına çıkabilir.",
     "gotIt": "Anladım"
   },
   "showroom": {

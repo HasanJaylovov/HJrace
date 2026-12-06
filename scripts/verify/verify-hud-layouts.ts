@@ -43,7 +43,8 @@ for (const retired of ['telemetry', 'minimal', 'engineer', 'dash']) {
   check(`the retired "${retired}" layout opens as Blade`, parseHudPreset(retired) === 'blade');
 }
 check('the retired Classic and Broadcast fall back to Blade', ['classic', 'broadcast'].every((id) => parseHudPreset(id) === 'blade' && parsePlayerSettings({ hud: { preset: id } }).hud.preset === 'blade'));
-check('the game\'s own layouts: the five new ones, GT-like, F1-like and ACC-Like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,touring,formula,gt-sim', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
+check('the game\'s own layouts: the five new ones, Minimal, GT-like, F1-like and ACC-Like', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join() === 'blade,trackside,pit-wall,endurance,racing-line,bare,touring,formula,gt-sim', BUILT_IN_HUD_LAYOUTS.map((l) => l.id).join());
+check('Minimal is the new "bare" layout: the retired Minimal\'s id still opens on Blade', hudLayout('bare').id === 'bare' && parseHudPreset('minimal') === 'blade');
 for (const bad of ['full', 'rennsport', 'Broadcast', 'irdashies ', '', 42, null, undefined, {}, ['dash']]) {
   check(`unknown ${JSON.stringify(bad) ?? 'undefined'} falls back to Blade`, parseHudPreset(bad) === 'blade');
 }
@@ -70,13 +71,18 @@ for (const l of HUD_LAYOUTS) {
 }
 /** Third-party layouts contributed to this repository rather than ported from one of their own */
 const CONTRIBUTED_HERE = new Set(['grand-prix']);
+/** Third-party layouts hosted under a project GitHub organization rather than the founder's personal account */
+const ORG_HOSTED = new Set(['tinypedal']);
+check('TinyPedal comes first among third-party layouts', THIRD_PARTY_HUD_LAYOUTS[0]?.id === 'tinypedal', THIRD_PARTY_HUD_LAYOUTS[0]?.id);
 for (const l of THIRD_PARTY_HUD_LAYOUTS as readonly (typeof HUD_LAYOUTS)[number][]) {
   const c = l.credit;
   check(`"${l.id}": credits its author`, Boolean(c?.author && c.author.trim() === c.author && c.author.length > 1));
   // A layout contributed straight to this repository (Grand Prix, #162) has no repository of its own: its author's profile
   const source = CONTRIBUTED_HERE.has(l.id) ? /^https:\/\/github\.com\/[^/]+$/ : /^https:\/\/github\.com\/[^/]+\/[^/]+$/;
   check(`"${l.id}": links its source repository`, Boolean(c && source.test(c.repoUrl)), c?.repoUrl);
-  check(`"${l.id}": the author is the repository's owner`, Boolean(c && c.repoUrl.split('/')[3]?.toLowerCase() === c.author.toLowerCase()));
+  const owner = c?.repoUrl.split('/')[3]?.toLowerCase();
+  const ownerOk = ORG_HOSTED.has(l.id) ? owner === l.id : owner === c?.author.toLowerCase();
+  check(`"${l.id}": the author or project org owns the repository`, Boolean(c && ownerOk), `${c?.author} / ${owner}`);
   check(`"${l.id}": names a licence the game can take in`, c?.license === 'MIT' || c?.license === 'GPL-3.0');
   check(`"${l.id}": its licence has a page to link`, Boolean(c && /^https:\/\//.test(HUD_LICENSE_URL[c.license])));
   if (c?.site) {
@@ -146,6 +152,23 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   // #21: the frame rate counter is off unless turned on, and a turned-on counter survives a reload
   check('the frame rate counter is off by default, also for a save without it', DEFAULT_PLAYER_SETTINGS.hud.showFps === false && parsePlayerSettings({}).hud.showFps === false);
   check('turning the frame rate counter on survives a save and reload', parsePlayerSettings({ hud: { showFps: true } }).hud.showFps === true && parsePlayerSettings({ hud: { showFps: 'yes' } }).hud.showFps === false);
+  // TinyPedal modular widget settings survive save/reload and reject invalid values
+  {
+    const d = parsePlayerSettings({}).hud.tinyPedal;
+    check('TinyPedal defaults: core widgets on, extras off, relative list, medium radar', d.show.gear && d.show.trailing && d.show.rpmLed && !d.show.frictionCircle && d.list === 'relative' && d.radarSize === 'medium');
+    const custom = parsePlayerSettings({
+      hud: {
+        tinyPedal: {
+          show: { frictionCircle: true, tyrePressure: true, trailing: false },
+          list: 'both',
+          radarSize: 'large',
+        },
+      },
+    }).hud.tinyPedal;
+    check('TinyPedal custom widget switches survive save/reload', custom.show.frictionCircle && custom.show.tyrePressure && !custom.show.trailing && custom.list === 'both' && custom.radarSize === 'large');
+    const bad = parsePlayerSettings({ hud: { tinyPedal: { show: { gear: 'nope' }, list: 'bogus', radarSize: 99 } } }).hud.tinyPedal;
+    check('TinyPedal invalid saved fields fall back to defaults', bad.show.gear === true && bad.list === 'relative' && bad.radarSize === 'medium');
+  }
   check('the counter reads frames over the time they took', fpsOf(30, 500) === 60 && fpsOf(72, 501) === 144 && fpsOf(0, 0) === 0);
   const hudSource = readFileSync(join(process.cwd(), 'src/components/F1TelemetryHud.tsx'), 'utf8');
   check('the HUD draws the counter only when the setting is on', hudSource.includes('{hud?.showFps ? <FpsCounter /> : null}'));

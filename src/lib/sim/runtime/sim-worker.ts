@@ -59,6 +59,17 @@ let lastInputsMs = 0;
 const PERF_REPORT_MS = 1000;
 let perf: { sinceMs: number; ticks: number; busyMs: number; maxWakeMs: number } | null = null;
 
+function recordPerf(now: number, ticks: number, busy: number): void {
+  if (!perf) return;
+  perf.ticks += ticks;
+  perf.busyMs += busy;
+  perf.maxWakeMs = Math.max(perf.maxWakeMs, busy);
+  if (now - perf.sinceMs >= PERF_REPORT_MS) {
+    scope.postMessage({ type: "perf", spanMs: now - perf.sinceMs, ticks: perf.ticks, busyMs: perf.busyMs, maxWakeMs: perf.maxWakeMs });
+    perf = { sinceMs: now, ticks: 0, busyMs: 0, maxWakeMs: 0 };
+  }
+}
+
 function wake(): void {
   const now = performance.now();
   if (now - lastInputsMs > QUIET_PAGE_MS) runtime.hold(true);
@@ -76,18 +87,16 @@ function wake(): void {
   lastWakeMs = now;
   const end = performance.now();
   const busy = end - now;
-  if (perf) {
-    perf.ticks += ticks;
-    perf.busyMs += busy;
-    perf.maxWakeMs = Math.max(perf.maxWakeMs, busy);
-    if (end - perf.sinceMs >= PERF_REPORT_MS) {
-      scope.postMessage({ type: "perf", spanMs: end - perf.sinceMs, ticks: perf.ticks, busyMs: perf.busyMs, maxWakeMs: perf.maxWakeMs });
-      perf = { sinceMs: end, ticks: 0, busyMs: 0, maxWakeMs: 0 };
-    }
-  }
+  recordPerf(end, ticks, busy);
   // In an AI race, align wakes to FIELD_TICKS (8 ms = 125 Hz) and compensate for busy work so player & AI stay phase-locked
-  // with half the postMessage structured-clone load; solo practice (and lockstep, waiting on the frames) keeps the 4 ms wake interval.
-  const nextMs = runtime.inRace && !runtime.inLockstep ? Math.max(1, FIELD_TICKS * SIM_TICK_S * 1000 - busy) : SIM_TICK_S * 1000;
+  // with half the postMessage structured-clone load. In lockstep while frames arrive on time, sleep until coasting would
+  // actually start instead of waking 250 times/s doing nothing (#381).
+  const nextMs =
+    runtime.inLockstep && !runtime.coastingNow
+      ? Math.min(QUIET_PAGE_MS, runtime.nextCoastMs(performance.timeOrigin + end))
+      : runtime.inRace && !runtime.inLockstep
+        ? Math.max(1, FIELD_TICKS * SIM_TICK_S * 1000 - busy)
+        : SIM_TICK_S * 1000;
   if (runtime.coastingNow && lockstepTimer !== tickTimer) {
     // The car running on through a stalled frame: wakes a tick apart on the shared memory (one that fell further
     // behind, or the first, from `setTimeout`, starts the ticks over from now)
@@ -121,28 +130,32 @@ scope.onmessage = (event) => {
   const startMs = framed ? performance.now() : 0;
   try {
     runtime.handle(command);
-    if (framed && perf) {
-      const busy = performance.now() - startMs;
-      perf.busyMs += busy;
-      perf.maxWakeMs = Math.max(perf.maxWakeMs, busy);
-    }
   } catch (error) {
     scope.postMessage({ type: "error", message: error instanceof Error ? error.message : String(error) });
     return;
   }
   if (command.type === "inputs") {
     lastInputsMs = performance.now();
-    // A frame that ends a stall: the wakes go back to `setTimeout` at once, the frames coming again
-    if (lockstepTimer !== tickTimer && lockstepTimer.pending && !runtime.coastingNow) {
-      lockstepTimer.cancel();
-      tickTimer.after(SIM_TICK_S * 1000, wake);
-    }
+    const lockstepIdleDelay =
+      runtime.inLockstep && !runtime.coastingNow ? Math.min(QUIET_PAGE_MS, runtime.nextCoastMs(performance.timeOrigin + lastInputsMs)) : SIM_TICK_S * 1000;
     // The clock starts with the first controls after a stop
     if (!waking() && runtime.running) {
       // `?perf=1`: the stop (a pause, a menu, a hidden tab) is no simulation time, so it is left out of the report's span
-      if (perf) perf.sinceMs = Math.min(lastInputsMs, perf.sinceMs + (lastInputsMs - lastWakeMs));
+      const refMs = framed ? startMs : lastInputsMs;
+      if (perf) perf.sinceMs = Math.min(refMs, perf.sinceMs + (refMs - lastWakeMs));
       lastWakeMs = lastInputsMs;
-      tickTimer.after(SIM_TICK_S * 1000, wake);
+      tickTimer.after(lockstepIdleDelay, wake);
+    } else if (lockstepTimer !== tickTimer && lockstepTimer.pending && !runtime.coastingNow) {
+      // A frame that ends a stall: the wakes go back to `setTimeout` at once, the frames coming again
+      lockstepTimer.cancel();
+      tickTimer.after(lockstepIdleDelay, wake);
+    } else if (runtime.inLockstep && !runtime.coastingNow && runtime.running) {
+      // Push the coast watchdog out to this frame's deadline so steady lockstep frames wake zero timers
+      tickTimer.after(lockstepIdleDelay, wake);
+    }
+    // Flush lockstep perf after excluding any preceding stop time from `perf.sinceMs`
+    if (framed && perf) {
+      recordPerf(lastInputsMs, 0, lastInputsMs - startMs);
     }
   }
 };

@@ -9,8 +9,10 @@ import { LauncherHeartbeat } from "@/components/launcher/LauncherHeartbeat";
 import { AUTHOR_PROFILES, DOCS_URL, REPO_URL, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL, SUBREDDIT_URL } from "@/lib/site";
 
 /*
- * The UI fonts ship with the app (Latin subsets, as Google Fonts serves them; SIL OFL 1.1, licences in ./fonts).
- * Their Latin Extended subsets (Turkish, Polish, Czech…) are @font-face rules in globals.css, by unicode-range.
+ * The UI fonts ship with the app (Latin subsets, as Google Fonts serves them; SIL OFL 1.1, licences in ./fonts). Geist
+ * and Geist Mono also hold the symbols the UI's own text uses (scripts/site/subset-ui-fonts.py cuts them).
+ * Their Latin Extended subsets (Turkish, Polish, Czech…) and the rest of Geist are @font-face rules in globals.css, by
+ * unicode-range.
  * next/font/google fetched them at build time, and its Turbopack loader cannot take Google's newer
  * `/l/font?kit=…&skey=…` file URLs, so a build depended on what Google happened to return that day.
  */

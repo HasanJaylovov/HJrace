@@ -137,6 +137,17 @@ export const VENUE_HERO_CAMERAS: Partial<Record<string, VenueHeroCameraOverride>
     fovDeg: 38,
     cloud: 0.28,
   },
+  // Sebring: out of Sunset Bend down the concrete pit straight toward the start/finish bridge and pit wall
+  sebring: {
+    uFrac: 0.968,
+    side: -1,
+    offsetM: 4.5,
+    heightM: 4.4,
+    lookAheadM: 135,
+    lookHeightM: 3.2,
+    fovDeg: 38,
+    cloud: 0.28,
+  },
   // Dunsfold: down the runway toward the hangars and tyre walls
   dunsfold: {
     uFrac: 0.015,

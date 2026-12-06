@@ -100,12 +100,14 @@ In Chrome and Edge, LibreCorsa can communicate directly with PlayStation control
 
 ## Touch screens
 
-- **First-launch options:** On phones and tablets, the initial setup lets you choose between **Touch** (on-screen steering and pedals) and **Tilt** (tilt-to-steer with on-screen pedals).
-- **Configuration:** Under **Controls > Touch**, configure **Touch controls** (`Auto`, `On`, or `Off`) and **Touch style** (`Sliders` or `Buttons`).
+- **First-launch options:** On phones and tablets, the initial setup lets you choose between **Tilt, auto pedals** (tilt to steer while the car accelerates and brakes for corners by itself), **Touch** (on-screen steering and pedals) and **Tilt** (tilt-to-steer with on-screen pedals).
+- **Configuration:** Under **Controls > Touch**, configure **Touch controls** (`Auto`, `On`, or `Off`), **Control style** and **Touch style** (`Sliders` or `Buttons`). The four control styles set everything at once: **Tilt, auto pedals**, **Tilt and pedals**, **Sliders** and **Buttons**. Change any one setting afterwards and none of them shows as chosen.
+- **Driving help:** On a touch screen, the **Driving help** card on the same tab has **Auto accelerate** (the car holds the throttle itself; any brake press lifts it, and in reverse the throttle pedal still drives) and **Auto brake** (`Off`, `Low` or `High`). Auto brake follows the same braking guide as the racing line and presses the brake as the car runs over the speed the next corner allows. **Low** brakes lightly and late, so you still do most of the braking; **High** brakes all the way down to the corner speed. Your own brake press always adds to it. Both are also in the pause menu's quick settings while you drive.
 - **Tilt steering:** The **Tilt steering** card on the same tab has **Tilt to steer**, **Tilt range** (how far to tilt each way for full lock, `10°`–`60°`, default `30°`), **Tilt dead zone** (`0°`–`5°`, default `2°`: how far you tilt before the car steers; lower it if small tilts do nothing) and **Invert tilt** (swaps left and right). Tilt goes straight to the steering, so the controller's steering assist settings don't change it. With tilt on, a live bar shows the steering your tilt gives. To calibrate, hold the screen the way you drive and tap **Recentre**: that hold becomes straight ahead and is saved on the device, and it stays right when you flip the screen to the other landscape. Until you recentre, straight ahead is how you hold the screen when each drive starts. The card's **Reset** clears a saved straight ahead. You can also recentre from the **Recentre tilt** button on the track or in the pause menu.
 - **Size and position:** The same tab sets **Size** (`70%`–`150%`, default `100%`) for the pedals, steering and driving buttons together, then **Distance from edge** and **Height** to bring them in from the sides and up towards your thumbs on a tablet. Distance and height are shares of the room the controls have on your screen: at `100%` they go as far as they can without covering each other or the HUD. A drawing under the sliders shows where they land on the screen you are using, and says when it cannot fit the size you asked for. These settings stay on each device, so a phone and a tablet keep their own.
-- **Move and resize:** **Edit layout** on the same tab (or **Display > HUD > Edit layout**) opens the live layout editor with a frame around the steering, the pedals and the round driving buttons, beside the HUD's panels. Drag a frame to move it; pinch it or drag its corner handle to resize it. Each cluster stays inside the screen, clear of the notch and the home indicator. Controls you place this way stay put whatever Size, Distance from edge and Height say; the rest still follow them. A phone on its side and stood up keep their own layouts, and **Reset layout** in the editor, or the card's **Reset**, puts them back.
+- **Move and resize:** **Edit layout** on the same tab (or **Display > HUD > Edit layout**) opens the live layout editor with a frame around the steering, the pedals and the round driving buttons, beside the HUD's panels. Drag a frame to move it; pinch it or drag its corner handle to resize it. **Swap sides** mirrors every touch control left to right in one tap, for left-handed players: the steering goes under the right thumb and the pedals under the left. Tap it again to put them back. Each cluster stays inside the screen, clear of the notch and the home indicator. Controls you place this way stay put whatever Size, Distance from edge and Height say; the rest still follow them. A phone on its side and stood up keep their own layouts, and **Reset layout** in the editor, or the card's **Reset**, puts them back.
 - **Tilt permission on iOS and iPadOS:** Safari prompts for motion access when you enable tilt steering (or tap **Recentre**). If you decline, steering automatically reverts to the on-screen slider. Tilt only works on a secure (`https`) page.
+- **Back gesture:** On phones and tablets, the system Back (Android's back gesture or button) closes what is open: the pause menu resumes the drive, Settings closes, and a title screen panel goes back to the title screen.
 - **On-track layout:** **Pause** and **Camera** buttons sit in the top-left corner, joined by **Recentre tilt** when tilt steering is active. **Shift up** and **Shift down** appear with a manual gearbox; with an automatic gearbox, a **Drive** / **Reverse** toggle appears when needed. **Boost**, **Overtake** (`OT`, in 2026 races), **Active aero**, and **Headlights** buttons appear only on cars equipped with them.
 
 ## Wheels and pedals
@@ -143,7 +145,12 @@ Force feedback can be driven directly by the browser (experimental), in the desk
 
 - **Browser (WebHID):** Requires Chrome or Edge over HTTPS (which `librecorsa.org` uses). Nothing to install.
 - **Desktop app:** Opens the game in Chrome, Edge, Brave or Chromium, so it uses the same WebHID engine as the browser, device picker included. On Windows it also runs the DirectInput bridge below by itself, so a wheel WebHID can't drive gets force feedback with nothing to start. See [Verifying downloads](DOWNLOADS.md).
-- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows, for the game in a browser. With the LibreCorsa desktop app running, `librecorsa.org` in your usual browser uses the app's bridge with no setup. Without the app, get the repository (`git clone`, or the ZIP from GitHub) and [Node.js](https://nodejs.org/en/download), run `npm install` once in its folder, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org`. **Settings → Force feedback** shows the lines to copy for PowerShell, `cmd` or a macOS / Linux shell (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags, or the [README](../README.md#wheels-and-force-feedback)).
+- **Local Windows bridge:** A lightweight helper that talks DirectInput to any FFB wheel on Windows, for the game in a browser. With the LibreCorsa desktop app running, `librecorsa.org` in your usual browser uses the app's bridge with no setup. Without the app, get the repository (`git clone`, or the ZIP from GitHub) and [Node.js](https://nodejs.org/en/download), run `npm install` once in its folder, and keep `npm run ffb` running in the background. When playing on `librecorsa.org`, start it with `FFB_ALLOW_ORIGIN=https://librecorsa.org`. **Settings → Force feedback** shows the lines to copy for your shell (see [UDP telemetry and the local bridge](TELEMETRY.md) for all CLI flags):
+  - PowerShell: `$env:FFB_ALLOW_ORIGIN="https://librecorsa.org"; npm run ffb`
+  - cmd: `set "FFB_ALLOW_ORIGIN=https://librecorsa.org"`, then `npm run ffb`
+  - macOS / Linux (telemetry only): `FFB_ALLOW_ORIGIN=https://librecorsa.org npm run ffb`
+
+  The bridge reads the origin the way a browser sends it, so a trailing slash, a path or upper case are fine, and it logs the origins it allows.
 
 If **Test direction** pulls left first over the bridge, enable **Invert**.
 
@@ -174,15 +181,15 @@ Two wheels are confirmed so far: the maintainer has driven the **MOZA R9 V2 with
 | :-- | :-- | :-- |
 | MOZA R9 V2 + KS | Tested | Expected |
 | Other MOZA, Simucube 2, VRS, OpenFFBoard, and other HID PID bases | Expected | Expected |
-| Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown | Expected |
-| PXN V99 | Tested (one player's report, Chrome on Windows) | Expected |
-| Logitech G25, G27, Driving Force GT, G29, G923 for PlayStation (in PC mode) | Expected | Expected |
-| Logitech G920, G923 for Xbox (in PC mode) | Expected | Expected |
-| Logitech G PRO, Driving Force Pro | No | Expected |
-| Thrustmaster T300RS, T-GT II, T248, TX, TS-XW, TS-PC | Unknown | Expected |
-| Thrustmaster T150, TMX (HID PID, where Chrome on Windows shows it) | Unknown | Expected |
-| Thrustmaster T500RS | No | Expected |
-| Fanatec CSL Elite | Unknown | Expected |
+| Simagic, Cammus, Asetek, Fanatec DD (PC mode), Thrustmaster DD | Unknown: without HID PID force feedback the page switches to the bridge | Expected |
+| PXN V99 | Tested (one player's report): works in Chrome on Windows, HID PID with Set Effect values of its own | Expected |
+| Logitech G25, G27, Driving Force GT, G29, G923 for PlayStation (in PC mode) | Expected: the classic Logitech commands, with rev LEDs on the G27, G29 and G923 for PlayStation | Expected |
+| Logitech G920, G923 for Xbox (in PC mode) | Expected: HID++ force feedback as the Linux driver hid-logitech-hidpp sends it, once G HUB has switched the wheel to PC mode | Expected |
+| Logitech G PRO, Driving Force Pro | No: there is no mainline Linux driver to follow for the G PRO, and the browser can't rescale the Driving Force Pro's steering axis | Expected |
+| Thrustmaster T300RS, T-GT II, T248, TX, TS-XW, TS-PC | Unknown: the commands of the Linux driver hid-tmff2, once a driver has switched the wheel out of its start-up mode (Thrustmaster's on Windows, hid-tminit on Linux). If it has not, or Windows refuses the commands, the page switches to the bridge | Expected |
+| Thrustmaster T150, TMX | Unknown: uses the browser's HID PID driver where Chrome or Edge exposes a PID collection, otherwise switches to the bridge | Expected |
+| Thrustmaster T500RS | No: not covered by hid-tmff2 | Expected |
+| Fanatec CSL Elite | Unknown: without HID PID force feedback the page switches to the bridge | Expected |
 
 - **Tested:** Force feedback is confirmed on the wheel, by the maintainer or a player's report.
 - **Expected:** The driver implements the wheel's protocol, but hasn't yet been confirmed on physical hardware.
@@ -201,5 +208,6 @@ Switch **Settings** to **Advanced** mode first: once a wheel is connected, the *
 - **Logitech G920 or G923 (Xbox) doesn't appear in the picker:** Switch the wheel into PC mode via Logitech G HUB first; the browser cannot see it in Xbox mode.
 - **Thrustmaster wheel is rejected:** Thrustmaster bases boot in a start-up mode that requires a system driver (such as Thrustmaster's Windows driver) to switch them over before the browser can access them.
 - **Wheel connects, but produces no force:** Verify that the centring spring is disabled in your wheel software, then click **Test**. Next, set **Damping** to `100%` and turn the rim by hand. If the wheel feels heavier, it is accepting condition effects and the issue is isolated to constant force, please file a report.
+- **The bridge says the wheel is busy:** Another program holds the wheel's force feedback: another sim, the wheel's own software, or a browser tab driving it under **Force feedback → Connection → Browser connection**. Close it and the bridge tries again by itself.
 - **"Taken over" status on the bridge:** Another browser tab claimed the wheel. Close the other tab, or toggle **Force feedback** off and back on.
 - **Submitting a wheel report:** Click **Copy diagnostics** in the **Connection** card and paste the output into a [wheel report issue](https://github.com/librecorsa/librecorsa/issues/new?template=wheel-report.yml). Confirmed reports help move wheels into the tested table.

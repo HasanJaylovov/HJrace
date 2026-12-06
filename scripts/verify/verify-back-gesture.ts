@@ -1,0 +1,136 @@
+/**
+ * Headless checks of the system Back on touch screens (src/lib/back-gesture.ts): each open layer pushes one history
+ * entry, a Back closes the top layer only, layers closed from inside the game take their entry back off without that
+ * pop being taken for a Back, a layer a Back already closed takes nothing off, and a layer opened just as another closed
+ * itself (React's development remount) takes over its entry rather than pushing one.
+ *
+ *   npx tsx scripts/verify/verify-back-gesture.ts
+ */
+export {};
+
+const failures: string[] = [];
+const check = (name: string, ok: boolean, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(64)} ${detail}`);
+  if (!ok) failures.push(name);
+};
+
+// A stand-in window: a history with real state entries whose back() pops at once and fires popstate
+const listeners: (() => void)[] = [];
+const stack: unknown[] = [null];
+let mutePopstate = false;
+const depthOf = () => stack.length - 1;
+const history = {
+  get state() {
+    return stack[stack.length - 1];
+  },
+  pushState: (state: unknown) => {
+    stack.push(state);
+  },
+  back: () => history.go(-1),
+  go: (n: number) => {
+    if (n >= 0 || stack.length <= 1) return;
+    const drop = Math.min(stack.length - 1, -n);
+    stack.splice(stack.length - drop, drop);
+    if (!mutePopstate) for (const l of listeners) l();
+  },
+};
+/** The moment after a layer closes itself, when its entry is taken off */
+const settle = () => new Promise((r) => setTimeout(r, 5));
+(globalThis as unknown as { window: unknown }).window = {
+  history,
+  addEventListener: (type: string, fn: () => void) => {
+    if (type === 'popstate') listeners.push(fn);
+  },
+  matchMedia: () => ({ matches: true }),
+};
+/** The user's Back: the browser pops an entry and fires popstate */
+const systemBack = () => history.back();
+
+async function main() {
+  const { openBackLayer, backGestureState } = await import('../../src/lib/back-gesture');
+  const closed: string[] = [];
+  let closePause: (() => void) | null = null;
+  closePause = openBackLayer(() => closed.push('pause'));
+  check('opening a layer pushes one entry', depthOf() === 1, String(depthOf()));
+  const closeSettings = openBackLayer(() => closed.push('settings'));
+  check('a second layer pushes another', depthOf() === 2);
+
+  systemBack();
+  check('Back closes the top layer only', closed.join() === 'settings', closed.join());
+  closeSettings();
+  check('a layer Back closed takes no entry off', depthOf() === 1 && backGestureState().ownPops === 0, `depth ${depthOf()}`);
+
+  closePause();
+  await settle();
+  check('a layer closed in the game takes its entry off', depthOf() === 0, String(depthOf()));
+  check('that pop is not taken for a Back', closed.join() === 'settings' && backGestureState().ownPops === 0, closed.join());
+  check('no layers left', backGestureState().layers === 0);
+
+  systemBack();
+  check('Back with nothing open closes nothing', closed.join() === 'settings');
+
+  const close = openBackLayer(() => closed.push('panel'));
+  systemBack();
+  check('a layer reopened is closed by the next Back', closed.join() === 'settings,panel', closed.join());
+  close();
+  await settle();
+  check('and leaves the history as it found it', depthOf() === 0, String(depthOf()));
+
+  // Closed and opened again at once: the entry is kept for the new layer, and a Back then closes it
+  const first = openBackLayer(() => closed.push('first'));
+  first();
+  const again = openBackLayer(() => closed.push('again'));
+  await settle();
+  check('a layer reopened at once keeps the one entry', depthOf() === 1 && backGestureState().spare === 0, `depth ${depthOf()}`);
+  systemBack();
+  check('and the next Back closes it', closed.at(-1) === 'again' && depthOf() === 0, closed.join());
+  again();
+  await settle();
+  check('two closes in a row take both entries off in one step', (() => {
+    const a = openBackLayer(() => {});
+    const b = openBackLayer(() => {});
+    b();
+    a();
+    return depthOf() === 2;
+  })() && (await settle(), depthOf() === 0), String(depthOf()));
+
+  // Another history entry pushed above an open layer: closing the layer leaves that navigation alone
+  const extLayer = openBackLayer(() => closed.push('ext'));
+  history.pushState({ route: '/other' });
+  extLayer();
+  await settle();
+  check(
+    'external history entry above a layer is not popped when the layer closes',
+    (history.state as { route?: string } | null)?.route === '/other' && backGestureState().ownPops === 0,
+    JSON.stringify(history.state),
+  );
+  // Pop back to clean baseline
+  stack.splice(1);
+
+  // If history.go() fails to fire popstate or fires it late after a main-thread stall, no layer is mistakenly closed
+  // and ownPops stays 0 so the next real Back still works
+  mutePopstate = true;
+  const stayOpen = openBackLayer(() => closed.push('stayOpen'));
+  const silent = openBackLayer(() => closed.push('silent'));
+  silent();
+  await settle();
+  // Simulate a very late popstate arriving well after a stall (history already landed on stayOpen's lcBackRun = 1)
+  for (const l of listeners) l();
+  mutePopstate = false;
+  check(
+    'delayed or missing popstate from own history.go() leaves remaining layers open and ownPops at 0',
+    !closed.includes('stayOpen') && backGestureState().layers === 1 && backGestureState().ownPops === 0,
+    `closed=${closed.join(',')} layers=${backGestureState().layers} ownPops=${backGestureState().ownPops}`,
+  );
+  systemBack();
+  check('real Back after a delayed own pop still closes the remaining layer', closed.at(-1) === 'stayOpen' && backGestureState().layers === 0);
+  stayOpen();
+  await settle();
+
+  if (failures.length) {
+    console.error(`\n${failures.length} check(s) failed`);
+    process.exit(1);
+  }
+  console.log('\nAll back gesture checks passed');
+}
+void main();

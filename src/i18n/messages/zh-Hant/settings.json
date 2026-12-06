@@ -241,6 +241,10 @@
       "label": "滑鼠轉向",
       "hint": "按鍵 {key}"
     },
+    "mouseSteerTravel": {
+      "label": "轉向行程",
+      "hint": "距離中央多遠時方向打滿。數值越低越靈敏"
+    },
     "mousePedals": {
       "label": "滑鼠踏板",
       "hint": "高於畫面中央為油門，低於中央為煞車",

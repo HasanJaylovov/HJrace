@@ -15,7 +15,7 @@ import { useGamepads } from "../useMenuNav";
 import { PadMap } from "./PadMap";
 import { padFamilyOf } from "../input-mode";
 
-type Choice = InputDevice | "touch" | "tilt";
+type Choice = InputDevice | "touch" | "tilt" | "tiltAuto";
 
 interface DeviceChoice {
   id: Choice;
@@ -45,8 +45,17 @@ export const DEVICES: readonly DeviceChoice[] = [
   },
 ];
 
-/** On a touch screen, ahead of the rest: the on-screen controls, steered with the slider or by tilting the device */
+/**
+ * On a touch screen, ahead of the rest: the on-screen controls, steered by tilting the device with the car's auto
+ * pedals (the easiest, as mobile racers start you), with the slider, or by tilting with the pedals
+ */
 const TOUCH_CHOICES: readonly DeviceChoice[] = [
+  {
+    id: "tiltAuto",
+    get title() { return t("setup.device.tiltAuto"); },
+    get detail() { return t("setup.device.tiltAutoDetail"); },
+    icon: "tilt",
+  },
   {
     id: "touch",
     get title() { return t("setup.device.touch"); },
@@ -183,16 +192,27 @@ export const DeviceStep: React.FC<{
 
   const pick = (choice: Choice) => {
     pickedRef.current = true;
-    if (choice === "touch" || choice === "tilt") {
-      const tiltSteer = choice === "tilt";
+    if (choice === "touch" || choice === "tilt" || choice === "tiltAuto") {
+      const tiltSteer = choice !== "touch";
+      // Auto accelerate and auto brake come with the easiest style only; the other two drive with the pedals
+      const autoPedals = choice === "tiltAuto";
       // iOS asks before it sends tilt, and only from inside a tap: asked here, the prompt comes with the choice
       // Refused: the choice goes back to the on-screen pads, so the drive doesn't start on a tilt it will never get
       if (tiltSteer)
         void requestTiltPermission().then((ok) => {
-          if (!ok) update((s) => ({ ...s, touch: { ...s.touch, tiltSteer: false } }));
+          if (!ok) update((s) => ({ ...s, touch: { ...s.touch, tiltSteer: false, autoThrottle: false, autoBrake: "off" } }));
         });
       touch?.onPick(true);
-      update((s) => ({ ...s, touch: { ...s.touch, mode: s.touch.mode === "off" ? "auto" : s.touch.mode, tiltSteer } }));
+      update((s) => ({
+        ...s,
+        touch: {
+          ...s.touch,
+          mode: s.touch.mode === "off" ? "auto" : s.touch.mode,
+          tiltSteer,
+          autoThrottle: autoPedals,
+          autoBrake: autoPedals ? "high" : "off",
+        },
+      }));
       return;
     }
     touch?.onPick(false);
@@ -202,8 +222,14 @@ export const DeviceStep: React.FC<{
   const [tiltAvailable] = useState(
     () => typeof window !== "undefined" && window.isSecureContext !== false && "DeviceOrientationEvent" in window,
   );
-  const activeChoice: Choice = touch?.picked ? (settings.touch.tiltSteer && tiltAvailable ? "tilt" : "touch") : settings.device;
-  const choices = touch ? [...TOUCH_CHOICES.filter((c) => c.id !== "tilt" || tiltAvailable), ...DEVICES] : DEVICES;
+  const activeChoice: Choice = touch?.picked
+    ? settings.touch.tiltSteer && tiltAvailable
+      ? settings.touch.autoThrottle
+        ? "tiltAuto"
+        : "tilt"
+      : "touch"
+    : settings.device;
+  const choices = touch ? [...TOUCH_CHOICES.filter((c) => c.id === "touch" || tiltAvailable), ...DEVICES] : DEVICES;
 
   return (
     <div className="flex flex-col gap-3">

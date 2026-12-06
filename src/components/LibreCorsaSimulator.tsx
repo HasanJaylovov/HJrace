@@ -156,6 +156,7 @@ import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import {
   browserStore,
   clearWebGPUFailure,
+  finishTrackLoad,
   lostRecently,
   probeRenderer,
   readWebGPUFailure,
@@ -2900,10 +2901,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     driveChallenge(trial, asked.race);
   }, [assetsReady, trackId, session, driveChallenge]);
 
-  // The first circuit is in: the offline copy of the game may download now, without slowing it
+  // The first circuit is in: clear the crash-loop guard and let the offline copy download
   useEffect(() => {
-    if (assetsReady) requestShellSync();
-  }, [assetsReady]);
+    if (!assetsReady) return;
+    finishTrackLoad(browserStore(), trackId);
+    requestShellSync();
+  }, [assetsReady, trackId]);
 
   // The drive asked for before the circuit was ready (whenCircuitReady): out on track now that it is
   useEffect(() => {
@@ -3658,7 +3661,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (phaseRef.current !== "loading" && !gpuNoticeKind) session?.unlockAudio();
       }}
     >
-      <div ref={containerRef} className="h-full w-full" />
+      <div ref={containerRef} className="h-full w-full touch-none" />
       <OverheadNameplates overlayRef={nameplatesRef} />
 
       {/* Everything else: the whole window (no box of its own), or the centre screen of three. There its layout
@@ -3867,8 +3870,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   layout: settings.touch.layout,
                   tiltSteer: settings.touch.tiltSteer,
                   tiltRangeDeg: settings.touch.tiltRangeDeg,
+                  tiltLinearity: settings.touch.tiltLinearity,
                   tiltDeadZoneDeg: settings.touch.tiltDeadZoneDeg,
                   tiltInvert: settings.touch.tiltInvert,
+                  steerSensitivity: settings.touch.steerSensitivity,
                   tiltZeroDeg: settings.touch.tiltZeroDeg,
                   onCalibrateTilt: calibrateTilt,
                   size: settings.touch.size,
@@ -3876,6 +3881,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   lift: settings.touch.lift,
                   parts: settings.touch.parts,
                   autoGearbox,
+                  autoThrottle: settings.touch.autoThrottle,
+                  autoBrake: settings.touch.autoBrake !== "off",
                   onPause: togglePause,
                   onCycleCamera: cycleCamera,
                   showHeadlights: Boolean(

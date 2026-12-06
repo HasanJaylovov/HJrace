@@ -8,10 +8,15 @@
  *   npx tsx scripts/verify/verify-gpu-health.ts
  */
 import {
+  beginTrackLoad,
   clearWebGPUFailure,
+  finishTrackLoad,
   readWebGPUFailure,
   recordWebGPUFailure,
+  takeCrashedTrackLoad,
   takeWebGPUFailureNotice,
+  TRACK_LOAD_CRASH_MS,
+  TRACK_LOAD_KEY,
   WEBGPU_FAIL_KEY,
   WEBGPU_FAIL_MEMORY_MS,
   classifyRenderer,
@@ -433,6 +438,33 @@ async function fenceChecks(): Promise<void> {
   check("a damaged record reads as none", readWebGPUFailure(store, T0) === null);
   recordWebGPUFailure(brokenStore, T0, "init");
   check("blocked storage: no memory, no throw", readWebGPUFailure(brokenStore, T0) === null && !takeWebGPUFailureNotice(brokenStore, T0));
+}
+
+// Track load crash-loop guard (discussion #369): OOM kill mid-load recovers on next visit
+{
+  const store = new MapStore();
+  check("track load guard: clean by default", takeCrashedTrackLoad(store, T0) === null);
+  beginTrackLoad(store, "las_vegas", T0);
+  check("track load guard: finish for another track leaves marker intact", (finishTrackLoad(store, "spielberg"), store.map.has(TRACK_LOAD_KEY)));
+  finishTrackLoad(store, "las_vegas");
+  check("track load guard: finish for matching track clears marker", !store.map.has(TRACK_LOAD_KEY) && takeCrashedTrackLoad(store, T0 + 1000) === null);
+
+  beginTrackLoad(store, "las_vegas", T0);
+  const crashed = takeCrashedTrackLoad(store, T0 + 15_000);
+  check("track load guard: interrupted load is detected once and consumed", crashed?.id === "las_vegas" && takeCrashedTrackLoad(store, T0 + 16_000) === null);
+
+  beginTrackLoad(store, "las_vegas", T0);
+  check("track load guard: expired marker is ignored", takeCrashedTrackLoad(store, T0 + TRACK_LOAD_CRASH_MS + 1) === null && !store.map.has(TRACK_LOAD_KEY));
+
+  beginTrackLoad(store, "las_vegas", T0 + 120_000);
+  check("track load guard: future timestamp (clock setback) is ignored", takeCrashedTrackLoad(store, T0) === null && !store.map.has(TRACK_LOAD_KEY));
+
+  store.map.set(TRACK_LOAD_KEY, "{bad json");
+  check("track load guard: corrupt entry reads as none and clears", takeCrashedTrackLoad(store, T0) === null && !store.map.has(TRACK_LOAD_KEY));
+
+  beginTrackLoad(brokenStore, "las_vegas", T0);
+  finishTrackLoad(brokenStore, "las_vegas");
+  check("track load guard: blocked storage never throws", takeCrashedTrackLoad(brokenStore, T0) === null);
 }
 
 // --- The browser is why it runs slowly (browser-advice.ts) ---

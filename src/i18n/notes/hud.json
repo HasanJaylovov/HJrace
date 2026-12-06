@@ -446,6 +446,7 @@
   "touchControls.tapForTilt": "Note: tap the screen to switch tilt steering on. Short.",
   "touchControls.tiltBlocked": "Tappable note: the browser refused the motion sensor; tap to ask again. Short.",
   "touchControls.noTiltSensor": "Note: this device has no motion sensor, so the steering slider is used instead. Short.",
+  "touchControls.auto": "Tiny badge at the top of a touch throttle or brake pedal while Auto accelerate or Auto brake is enabled. Keep it one short word.",
   "replayBar.region": "Screen-reader name of the replay's control bar (play, seek, speed, camera).",
   "replayBar.transport": "Screen-reader name of the play / pause and frame-step buttons, as on a video player.",
   "replayBar.previousFrameTitle": "Tooltip. {key}: the keyboard key, not translated.",
@@ -815,7 +816,9 @@
   "hudEditor.touchParts.buttons": "Name tab on the frame around the row of round on-screen buttons over the pedals (shift, Boost, Overtake, DRS, reverse, headlights).",
   "hudEditor.touchParts.brake": "Name tab on the frame around the on-screen brake pedal (tilt steering puts it on its own on the left).",
   "hudEditor.touchParts.throttle": "Name tab on the frame around the on-screen throttle pedal (tilt steering puts it on its own on the right).",
-  "hudEditor.touchParts.gearButtons": "Name tab on the frame around the round shift-down and reverse buttons over the brake when steering by tilt.",
+  "hudEditor.touchParts.gearButtons": "Name tab on the frame around the round reverse/drive button over the brake when steering by tilt with an automatic gearbox.",
+  "hudEditor.touchParts.shiftUp": "Name tab on the frame around the round Shift up button in the touch layout editor.",
+  "hudEditor.touchParts.shiftDown": "Name tab on the frame around the round Shift down button in the touch layout editor.",
   "hudEditor.resetPart": "Small button on one moved panel's frame: puts that panel back where the design puts it.",
   "hudEditor.hidden": "Tag beside a panel's name in the HUD layout editor: the player has hidden this panel, so it doesn't show while driving.",
   "hudEditor.showPart": "Tooltip and spoken name of the eye button on a hidden panel's frame; {part} is the panel's name (for example Radar).",
@@ -1135,5 +1138,6 @@
   "pauseMenu.quick.graphicsSettings": "Button opening Settings > Display > Graphics.",
   "pauseMenu.quick.keyboardMouse": "Card title in Quick settings when the car is driven with the keyboard (and the mouse).",
   "mfd.sheets.radar": "An Info page of the MFD that shows the proximity radar (cars around the player, seen from above).",
-  "racesCard.donations": "One quiet line in the online race card while the player waits for the start. Keep the <link></link> tags around the link text; the link opens the support page in a new tab. 'Donations help pay for' the servers: they don't pay for all of it."
+  "racesCard.donations": "One quiet line in the online race card while the player waits for the start. Keep the <link></link> tags around the link text; the link opens the support page in a new tab. 'Donations help pay for' the servers: they don't pay for all of it.",
+  "hudEditor.swapSides": "Button in the touch layout editor: mirrors the on-screen controls left to right (steering under the right thumb, pedals under the left), for left-handed players."
 }

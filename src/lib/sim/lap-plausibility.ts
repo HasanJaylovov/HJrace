@@ -59,6 +59,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   // No board laps yet: the GT3's limit, with its ≈ 7 % more power for its weight
   "bmw-m6-gt3": 1.2,
   "mtr-496r": 1.3,
+  // No board laps yet: about 30 % over the 1.1 g it pulls at 54 km/h (measure-ggv), as the 496R's over its 1.0
+  "zonda-c12r": 1.4,
   "nissan-r33-jgtc": 1.2,
   "nissan-r32-jtcc": 1.0,
   "bmw-m1-procar": 1.2,

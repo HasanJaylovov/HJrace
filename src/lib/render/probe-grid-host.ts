@@ -144,7 +144,7 @@ export class ProbeGrid {
           out[o++] = v.x;
           out[o++] = v.y;
           out[o++] = v.z;
-          if ((++work & 255) === 0 && due()) {
+          if ((++work & 127) === 0 && due()) {
             yield;
             mark = performance.now();
           }
@@ -158,14 +158,20 @@ export class ProbeGrid {
         for (let i = 0; i < inst.count; i++) {
           inst.getMatrixAt(i, m);
           m.premultiply(mesh.matrixWorld).toArray(matrices, i * 16);
-          if ((i & 255) === 255 && due()) {
+          if ((i & 127) === 127 && due()) {
             yield;
             mark = performance.now();
           }
         }
         shapes.push({ tris: out, matrices });
       }
+      if (due()) {
+        yield;
+        mark = performance.now();
+      }
     }
+    yield;
+    mark = performance.now();
     const tris = new Float32Array(plainCount);
     let o = 0;
     for (const chunk of plain) {
@@ -181,11 +187,12 @@ export class ProbeGrid {
     const { nx, nz, minX, minZ, cellM, inCorridor, baseY } = this.layout;
     const groundY = new Float32Array(nx * nz).fill(NaN);
     if (groundAt) {
+      let queried = 0;
       for (let k = 0; k < nx * nz; k++) {
         if (!inCorridor[k]) continue;
         const cx = k % nx, cz = (k - cx) / nx;
         groundY[k] = groundAt(minX + (cx + 0.5) * cellM, minZ + (cz + 0.5) * cellM, baseY[k]) ?? NaN;
-        if ((k & 15) === 15 && due()) {
+        if ((++queried & 3) === 0 && due()) {
           yield;
           mark = performance.now();
         }
@@ -440,13 +447,18 @@ export class ProbeGrid {
     return sampleProbeGrid(this.layout, this.data, new THREE.Vector3(x, y, z), n);
   }
 
-  dispose(): void {
+  /** Cancels any in-flight bake or bounce worker without freeing the grid's textures (e.g. player switched to Low) */
+  cancelWorker(): void {
     this.worker?.terminate();
     this.worker = null;
-    this.localBaker = null;
     this.localResun = null;
     this.resun = null;
     this.resunFade = null;
+  }
+
+  dispose(): void {
+    this.cancelWorker();
+    this.localBaker = null;
     this.uniforms.uLcProbeA.value.dispose();
     this.uniforms.uLcProbeB.value.dispose();
   }

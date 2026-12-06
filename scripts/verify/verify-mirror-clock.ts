@@ -110,6 +110,18 @@ for (const fps of [42, 43, 44, 45, 47, 49, 50]) {
 }
 // Low's old rule for reference: every fourth frame at 35 fps was under 9 Hz
 check("old Low cadence at 35 fps was under 10 Hz (the report's video: 7-10 Hz)", 35 / 4 < 10, `${(35 / 4).toFixed(1)} Hz`);
+// Auto-quality `mirrors` rung (setHalfRate(true)): stays at every second frame even below 42.5 fps, breaking the mirror CPU feedback loop
+{
+  const c = new MirrorClock();
+  c.setHalfRate(true);
+  for (const fps of [24, 30, 35, 40]) {
+    const r = run(c, fps, 10);
+    check(`halfRate at ${fps} fps: stays every second frame (${(fps / 2).toFixed(0)} Hz)`, Math.abs(r.hz - fps / 2) < 0.6 && !c.rendersEveryFrame && r.switches === 0, fmt(r));
+  }
+  c.setHalfRate(false);
+  const restored = run(c, 30, 6, 1, 1);
+  check("halfRate off: restores every-frame cadence at 30 fps", Math.abs(restored.hz - 30) < 0.6 && c.rendersEveryFrame, fmt(restored));
+}
 
 if (failed) {
   console.log(`\n${failed} check(s) failed`);

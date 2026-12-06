@@ -1,8 +1,9 @@
 /**
  * Headless checks of the anonymous usage counter (cloudflare/api/usage.ts on an in-memory SQLite): every field is
  * checked, the minutes are capped, reports add up per day, circuit, car, mode and country, and the switch turns it off.
- * The extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, gpu) are
- * kept each on its own, and a bad one never costs the report.
+ * The extras (input, device, weather, assists, build, and how the game ran: renderer, quality, fps, hitches, stutter,
+ * hold, gpu) are kept each on its own, the one crossed field (fps_device: the frame-rate band with the kind of screen)
+ * as one more, and a bad one never costs the report. The stutter rule and the hold are checked on made-up frames.
  * The owner's numbers (cloudflare/api/admin.ts) answer only to the admin key, and as an unknown path otherwise; so do
  * Cloudflare's own numbers (cloudflare/api/analytics.ts), read here from a stand-in for its GraphQL API.
  *
@@ -19,8 +20,8 @@ import { parseOnlineConfig } from '../../src/lib/net/online-config';
 import { isUsageMode, sendUsage, USAGE_EXTRAS, USAGE_MODES, UsageClock, type UsageLine } from '../../src/lib/net/usage';
 import { PAUSE_USES, pauseUsesOf, usageExtrasOf } from '../../src/lib/net/usage-modes';
 import { onChallenge, usageDevice, usageExtras, usageModeOf } from '../../src/lib/net/use-usage-counter';
-import { fpsBucket, gpuClass, hitchBucket, noteUsageQuality, noteUsageRender, usageFramesOf, usageRenderNow } from '../../src/lib/net/usage-render';
-import { noteDrivingFrame, takeStretchFrames } from '../../src/lib/render/frame-stats';
+import { fpsBucket, frameHoldOf, gpuClass, hitchBucket, holdBucket, noteUsageQuality, noteUsageRender, usageFpsDeviceOf, usageFramesOf, usageRenderNow } from '../../src/lib/net/usage-render';
+import { noteDrivingFrame, resetFrameStats, takeStretchFrames, type FrameHold, type StretchFrames } from '../../src/lib/render/frame-stats';
 import { challengeAt } from '../../src/lib/net/weekly-challenge';
 import { parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { fakeD1 } from '../lib/fake-cloudflare';
@@ -143,14 +144,18 @@ async function main() {
     check('extras: every input the game can send is allowed', ['keyboard', 'controller', 'wheel', 'touch'].every((v) => (USAGE_EXTRAS.input as readonly string[]).includes(v)));
 
     // How the game ran: the same table, one row per field and value, no migration of its own
-    const hw = { ...good, minutes: 4, renderer: 'webgl_fallback', quality: 'ultra', fps: '60_90', hitches: 'lt1', gpu: 'nvidia' };
+    const hw = { ...good, minutes: 4, renderer: 'webgl_fallback', quality: 'ultra', fps: '60_90', hitches: 'lt1', stutter: '1_5', hold: 'system30', fps_device: 'tablet_60_90', gpu: 'nvidia' };
     const hwRes = await recordUsage(deps, report(hw, 'RW'));
     const hwRows = await extraRows();
     const hwAt = (name: string, value: string) => hwRows.find((r) => r.name === name && r.value === value);
-    check('hardware: renderer, quality, fps, hitches and gpu are counted', hwRes.status === 200 && ['renderer:webgl_fallback', 'quality:ultra', 'fps:60_90', 'hitches:lt1', 'gpu:nvidia'].every((k) => hwAt(...(k.split(':') as [string, string]))?.sessions === 1), JSON.stringify(hwRows.filter((r) => ['renderer', 'quality', 'fps', 'hitches', 'gpu'].includes(r.name))));
+    const hwNames = ['renderer', 'quality', 'fps', 'hitches', 'stutter', 'hold', 'fps_device', 'gpu'];
+    check('hardware: renderer, quality, fps, hitches, stutter, hold, fps by screen and gpu are counted', hwRes.status === 200 && ['renderer:webgl_fallback', 'quality:ultra', 'fps:60_90', 'hitches:lt1', 'stutter:1_5', 'hold:system30', 'fps_device:tablet_60_90', 'gpu:nvidia'].every((k) => hwAt(...(k.split(':') as [string, string]))?.sessions === 1), JSON.stringify(hwRows.filter((r) => hwNames.includes(r.name))));
     const hwBefore = hwRows.length;
-    const hwBad = await recordUsage(deps, report({ ...good, renderer: 'ANGLE (NVIDIA GeForce RTX 4090)', quality: 'insane', fps: 59.9, hitches: 3, gpu: 'NVIDIA GeForce RTX 4090' }, 'RW'));
-    check('hardware: a raw renderer string, a number or an unknown value is never kept', hwBad.status === 200 && (await extraRows()).length === hwBefore && !(await extraRows()).some((r) => /geforce|angle|rtx/i.test(r.value)));
+    const hwBad = await recordUsage(deps, report({ ...good, renderer: 'ANGLE (NVIDIA GeForce RTX 4090)', quality: 'insane', fps: 59.9, hitches: 3, stutter: 7, hold: 33.3, fps_device: 'desktop_59.9', gpu: 'NVIDIA GeForce RTX 4090' }, 'RW'));
+    check('hardware: a raw renderer string, a number or an unknown value is never kept', hwBad.status === 200 && (await extraRows()).length === hwBefore && !(await extraRows()).some((r) => /geforce|angle|rtx|59\.9|33\.3/i.test(r.value)));
+    const crossBad = await recordUsage(deps, report({ ...good, fps_device: 'fridge_60_90', hold: 'battery', stutter: 'lots' }, 'RW'));
+    check('hardware: an fps by screen, hold or stutter outside their lists is left out', crossBad.status === 200 && (await extraRows()).length === hwBefore);
+    check('hardware: fps by screen is the 18 pairs of a band and a kind of screen, nothing else crossed', USAGE_EXTRAS.fps_device.length === 18 && USAGE_EXTRAS.device.every((d) => USAGE_EXTRAS.fps.every((f) => (USAGE_EXTRAS.fps_device as readonly string[]).includes(`${d}_${f}`))) && Object.keys(USAGE_EXTRAS).filter((k) => k.includes('_') && !['fps_device'].includes(k)).length === 0);
     // An old Worker: its check knows none of the new fields (the report minus them is what it reads)
     const oldExtrasOf = (raw: Record<string, unknown>) => Object.fromEntries(Object.entries(usageExtrasOf(raw)).filter(([k]) => ['input', 'device', 'weather', 'assists', 'build'].includes(k)));
     check('hardware: an old Worker reads a new report as before', JSON.stringify(oldExtrasOf(hw)) === '{}' && JSON.stringify(oldExtrasOf({ ...hw, input: 'wheel' })) === '{"input":"wheel"}');
@@ -161,7 +166,7 @@ async function main() {
     const pzRows = (await extraRows()).filter((r) => r.name === 'pause');
     check('pause: each use once, unknown ones left out', pzRes.status === 200 && pzRows.map((r) => r.value).sort().join() === 'link_ffb,mirror,opened,tab_garage' && pzRows.every((r) => r.sessions === 1 && r.minutes === 6), JSON.stringify(pzRows));
     check('pause: only a list of names counts', pauseUsesOf('opened').length === 0 && pauseUsesOf({ 0: 'opened' }).length === 0 && pauseUsesOf(null).length === 0);
-    const everything = { ...good, minutes: 239.9, laps: 1439, pause: [...PAUSE_USES], input: 'controller', device: 'desktop', weather: 'dry', assists: 'semi_pro', build: 'abc1234', renderer: 'webgl_fallback', quality: 'medium', fps: '90_144', hitches: 'none', gpu: 'imagination' };
+    const everything = { ...good, minutes: 239.9, laps: 1439, pause: [...PAUSE_USES], input: 'controller', device: 'desktop', weather: 'dry', assists: 'semi_pro', build: 'abc1234', renderer: 'webgl_fallback', quality: 'medium', fps: '90_144', hitches: 'none', stutter: 'lt1', hold: 'system30', fps_device: 'desktop_90_144', gpu: 'imagination' };
     // On a database of its own: its rows would be counted by the admin checks below
     const fits = await recordUsage({ db: fakeD1(schema), now: () => nowMs }, report(everything, 'RW'));
     check('pause: a report with every use and every extra fits the size limit', fits.status === 200 && JSON.stringify(everything).length < 2048, String(JSON.stringify(everything).length));
@@ -364,6 +369,7 @@ async function main() {
     check('admin: circuits split by mode', body.circuitModes.some((c) => c.trackId === 'rwanda_official_short' && c.mode === 'time_trial') && body.circuitModes.every((c, i, a) => i === 0 || a[i - 1].minutes >= c.minutes));
     check('admin: the extras, each on its own', body.extras?.input.map((g) => g.id).sort().join() === 'touch,wheel' && body.extras.weather[0]?.id === 'wet' && body.extras.weather[0]?.sessions === 2 && body.extras.build[0]?.id === 'abc1234', JSON.stringify(body.extras));
     check('admin: how the game ran, each field on its own', body.extras?.renderer?.[0]?.id === 'webgl_fallback' && body.extras.fps?.[0]?.id === '60_90' && body.extras.gpu?.[0]?.id === 'nvidia' && body.extras.quality?.length === 1 && body.extras.hitches?.length === 1, JSON.stringify({ r: body.extras?.renderer, f: body.extras?.fps }));
+    check('admin: stutter, hold and fps by screen', body.extras?.stutter?.[0]?.id === '1_5' && body.extras.hold?.[0]?.id === 'system30' && body.extras.fps_device?.[0]?.id === 'tablet_60_90' && body.extras.fps_device.length === 1, JSON.stringify({ s: body.extras?.stutter, h: body.extras?.hold, d: body.extras?.fps_device }));
     check('admin: board counts (names, active names, laps, laps in range)', body.board.drivers === 3 && body.board.driversActive === 2 && body.board.laps === 2 && body.board.lapsInRange === 1, JSON.stringify({ ...body.board, boards: undefined }));
     check('admin: new names and returning ones', body.board.driversNew === 1 && body.board.driversReturning === 1 && body.board.namesPerDay.map((d) => `${d.id}:${d.n}`).join() === '2026-11-11:1', JSON.stringify(body.board.namesPerDay));
     check('admin: times set per day, and what with', body.board.lapsPerDay.map((d) => `${d.id}:${d.n}`).join() === '2026-11-11:1' && body.board.lapsBy.assists[0]?.id === 'pro' && body.board.lapsBy.surface[0]?.id === 'dry' && body.board.lapsBy.compound[0]?.n === 1 && body.board.lapsBy.realism[0]?.id === 'full', JSON.stringify(body.board.lapsBy));
@@ -447,17 +453,27 @@ async function main() {
     const sameFields = (a: object, b: object) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
     // How the game ran, in bands: never a measured number
     check('hardware: frame-rate bands catch a cap or a screen rate in its own band', fpsBucket(29.9 * 60, 60_000) === '30_45' && fpsBucket(59.9 * 60, 60_000) === '60_90' && fpsBucket(143.8 * 60, 60_000) === '144_up' && fpsBucket(119.9 * 60, 60_000) === '90_144' && fpsBucket(89.9 * 60, 60_000) === '90_144' && fpsBucket(24 * 60, 60_000) === 'lt30' && fpsBucket(50 * 60, 60_000) === '45_60' && fpsBucket(40 * 60, 60_000) === '30_45');
-    check('hardware: no frame rate or hitches from under 20 s of driving', fpsBucket(600, 10_000) === undefined && hitchBucket(0, 10_000) === undefined && JSON.stringify(usageFramesOf({ frames: 600, ms: 10_000, long: 0 })) === '{}');
+    const frames = (f: Partial<StretchFrames>): StretchFrames => ({ frames: 0, ms: 0, long: 0, stutter: 0, ownMs: 0, system30Ms: 0, ...f });
+    check('hardware: no frame rate, hitches, stutter or hold from under 20 s of driving', fpsBucket(600, 10_000) === undefined && hitchBucket(0, 10_000) === undefined && JSON.stringify(usageFramesOf(frames({ frames: 600, ms: 10_000 }), 'desktop')) === '{}');
     check('hardware: hitches per minute, not per stretch', hitchBucket(0, 600_000) === 'none' && hitchBucket(5, 600_000) === 'lt1' && hitchBucket(30, 600_000) === '1_5' && hitchBucket(60, 600_000) === '5_up' && hitchBucket(2, 60_000) === '1_5');
-    check('hardware: the GPU\'s maker only, nothing when masked', gpuClass('ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)') === 'apple' && gpuClass('NVIDIA GeForce RTX 3060/PCIe/SSE2') === 'nvidia' && gpuClass('AMD Radeon RX 6800 XT') === 'amd' && gpuClass('Intel(R) UHD Graphics 620') === 'intel' && gpuClass('Adreno (TM) 740') === 'qualcomm' && gpuClass('Mali-G78 MC14') === 'arm' && gpuClass('PowerVR Rogue GE8320') === 'imagination' && gpuClass('Google SwiftShader') === 'software' && gpuClass('Some New GPU') === 'other' && gpuClass('WebKit WebGL') === undefined && gpuClass(null) === undefined);
+    check('hardware: the GPU\'s maker only, nothing when masked', gpuClass('ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)') === 'apple' && gpuClass('NVIDIA GeForce RTX 3060/PCIe/SSE2') === 'nvidia' && gpuClass('AMD Radeon RX 6800 XT') === 'amd' && gpuClass('Samsung Xclipse 940') === 'amd' && gpuClass('Intel(R) UHD Graphics 620') === 'intel' && gpuClass('UHD Graphics 620') === 'intel' && gpuClass('Adreno (TM) 740') === 'qualcomm' && gpuClass('Mali-G78 MC14') === 'arm' && gpuClass('PowerVR Rogue GE8320') === 'imagination' && gpuClass('Google SwiftShader') === 'software' && gpuClass('Microsoft Direct3D11 WARP') === 'software' && gpuClass('Some New GPU') === 'other' && gpuClass('WebKit WebGL') === undefined && gpuClass('WebGL 2.0 (OpenGL ES 3.0 Chromium)') === undefined && gpuClass('ANGLE (Direct3D11 vs_5_0 ps_5_0)') === undefined && gpuClass('Unknown GPU') === undefined && gpuClass(null) === undefined);
     check('hardware: nothing about the renderer before a session has drawn', JSON.stringify(usageRenderNow()) === '{}');
     noteUsageRender({ webgpu: false, quality: 'ultra', wantsWebGPU: true, gpuName: 'NVIDIA GeForce RTX 4090' });
     check('hardware: Ultra drawn on WebGL is a fallback, the GPU by maker', JSON.stringify(usageRenderNow()) === '{"renderer":"webgl_fallback","quality":"ultra","gpu":"nvidia"}', JSON.stringify(usageRenderNow()));
     noteUsageRender({ webgpu: true, quality: 'ultra', wantsWebGPU: true, gpuName: 'WebKit WebGL' });
     noteUsageQuality('high');
     check('hardware: WebGPU, a preset changed mid-session, a masked GPU left out', JSON.stringify(usageRenderNow()) === '{"renderer":"webgpu","quality":"high"}', JSON.stringify(usageRenderNow()));
-    const sentHw = { ...ex, ...usageRenderNow(), ...usageFramesOf({ frames: 3594, ms: 60_000, long: 1 }) };
-    check('hardware: what the game sends passes the server\'s check', sameFields(usageExtrasOf(sentHw as Record<string, unknown>), sentHw), JSON.stringify(sentHw));
+    const sentHw = { ...ex, ...usageRenderNow(), ...usageFramesOf(frames({ frames: 3594, ms: 60_000, long: 1, stutter: 2, system30Ms: 50_000 }), ex.device) };
+    check('hardware: what the game sends passes the server\'s check', sameFields(usageExtrasOf(sentHw as Record<string, unknown>), sentHw) && sentHw.stutter === '1_5' && sentHw.hold === 'system30' && sentHw.fps_device === 'desktop_60_90', JSON.stringify(sentHw));
+
+    // The one crossed field: the frame-rate band with the kind of screen, only when both are known
+    check('hardware: fps by screen pairs the band with the screen, nothing without either', usageFpsDeviceOf('60_90', 'phone') === 'phone_60_90' && usageFpsDeviceOf(undefined, 'phone') === undefined && usageFpsDeviceOf('lt30', undefined) === undefined && !('fps_device' in usageFramesOf(frames({ frames: 3594, ms: 60_000 }))));
+    check('hardware: every pair the game can make passes the server\'s check', USAGE_EXTRAS.device.every((d) => USAGE_EXTRAS.fps.every((f) => usageExtrasOf({ fps_device: usageFpsDeviceOf(f, d) }).fps_device === `${d}_${f}`)));
+
+    // What held the frames: the player's cap first, then the browser or the system near 30 from the loading screen on
+    check('hardware: hold: the player\'s cap, then a page held near 30, else none', frameHoldOf(30, 1000 / 60, true) === 'own' && frameHoldOf(30, 33.3, true) === 'own' && frameHoldOf(0, 33.3, true) === 'system30' && frameHoldOf(0, 32.4, true) === 'system30' && frameHoldOf(0, 1000 / 60, true) === 'none' && frameHoldOf(0, 1000 / 120, true) === 'none');
+    check('hardware: hold: not before the page\'s rate is measured, not a 48 or 50 Hz screen, not a loading screen under 25 fps', frameHoldOf(0, 33.3, false) === 'none' && frameHoldOf(0, 20, true) === 'none' && frameHoldOf(0, 20.8, true) === 'none' && frameHoldOf(0, 60, true) === 'none');
+    check('hardware: a stretch\'s hold is what held most of it', holdBucket({ ms: 60_000, ownMs: 40_000, system30Ms: 0 }) === 'own' && holdBucket({ ms: 60_000, ownMs: 0, system30Ms: 31_000 }) === 'system30' && holdBucket({ ms: 60_000, ownMs: 20_000, system30Ms: 10_000 }) === 'none' && holdBucket({ ms: 60_000, ownMs: 0, system30Ms: 0 }) === 'none' && holdBucket({ ms: 10_000, ownMs: 10_000, system30Ms: 0 }) === undefined);
     // The stretch's frames: summed from the driving frames, counted afresh for each stretch, reported or not
     takeStretchFrames();
     for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
@@ -467,6 +483,55 @@ async function main() {
     for (let i = 0; i < 1500; i++) noteDrivingFrame(i % 300 === 0 ? 80 : 16.6, i);
     const taken2 = takeStretchFrames();
     check('hardware: a stretch\'s frames, its long ones, then a fresh count', taken.frames === 1500 && taken.long === 5 && Math.abs(taken.ms - (1495 * 16.6 + 5 * 80)) < 0.5 && taken2.frames === 1500 && takeStretchFrames().frames === 0, JSON.stringify(taken));
+
+    // Stutter: frames far longer than the stretch's own typical frame. Made-up minutes of frames on a frame clock
+    const drive = (intervals: (i: number) => number, n: number, opts: { hold?: FrameHold; warm?: boolean } = {}) => {
+      for (let i = 0; i < n; i++) {
+        const ms = intervals(i);
+        clockMs += ms;
+        noteDrivingFrame(ms, clockMs, opts.warm ?? true, opts.hold ?? 'none');
+      }
+    };
+    let clockMs = 0;
+    const minuteOf = (intervals: (i: number) => number, opts?: { hold?: FrameHold }) => {
+      resetFrameStats();
+      clockMs = 100_000;
+      // The warm-up's frames teach the typical frame (and are not counted), as on track
+      drive(intervals, 60, { ...opts, warm: false });
+      let n = 0;
+      for (let ms = 0; ms < 60_000; n++) ms += intervals(n);
+      drive(intervals, n, opts);
+      return takeStretchFrames();
+    };
+    const band = (f: StretchFrames) => `${usageFramesOf(f).hitches}/${usageFramesOf(f).stutter}`;
+    const steady25 = minuteOf(() => 40);
+    const steady25At60 = minuteOf((i) => (i % 5 < 2 ? 50 : 1000 / 30));
+    const steady19 = minuteOf(() => 52.6);
+    check('stutter: a steady low frame rate is no stutter (hitches still see it)', band(steady25) === 'none/none' && band(steady25At60) === 'none/none' && band(steady19) === '5_up/none', `${band(steady25)} ${band(steady25At60)} ${band(steady19)}`);
+    const gc120 = minuteOf((i) => (i % 1200 === 600 ? 60 : 1000 / 120));
+    const slips120 = minuteOf((i) => (i % 900 === 450 ? 35 : 1000 / 120));
+    check('stutter: 120 fps broken by spikes shows them, even under 50 ms', gc120.stutter === 6 && band(gc120) === '5_up/5_up' && slips120.stutter === 8 && band(slips120) === 'none/5_up', `${gc120.stutter} ${band(gc120)} ${slips120.stutter} ${band(slips120)}`);
+    const dropped60 = minuteOf((i) => (i % 600 === 300 ? 1000 / 30 : 1000 / 60));
+    const missed60 = minuteOf((i) => (i % 600 === 300 ? 50.1 : 1000 / 60));
+    check('stutter: at 60 Hz a frame a refresh late is not one, two refreshes late is', dropped60.stutter === 0 && missed60.stutter === 6, `${dropped60.stutter} ${missed60.stutter}`);
+    const cap30 = minuteOf((i) => (i % 300 === 150 ? 50 : 1000 / 30), { hold: 'own' });
+    const cap30Spike = minuteOf((i) => (i % 300 === 150 ? 100 : i % 300 === 10 ? 66.7 : 1000 / 30), { hold: 'own' });
+    check('stutter: under the 30 fps cap a frame a refresh or a frame late is not one, three frames long is', cap30.stutter === 0 && cap30Spike.stutter === 6 && usageFramesOf(cap30).hold === 'own', `${cap30.stutter} ${cap30Spike.stutter}`);
+    const held = minuteOf(() => 1000 / 30, { hold: 'system30' });
+    check('stutter: a page held at 30 by the system reads as such, with no stutter', usageFramesOf(held, 'phone').hold === 'system30' && usageFramesOf(held, 'phone').fps_device === 'phone_30_45' && held.stutter === 0);
+    // A pause in between: the typical frame starts again, so slower graphics afterwards are not a run of stutters
+    resetFrameStats();
+    clockMs = 0;
+    drive(() => 1000 / 60, 600);
+    clockMs += 20_000;
+    drive(() => 50, 600);
+    check('stutter: after a pause the typical frame is learned again', takeStretchFrames().stutter === 0);
+    resetFrameStats();
+    clockMs = 0;
+    drive(() => 1000 / 60, 600);
+    drive(() => 1000, 1);
+    check('stutter: a stall while driving is one, and the count starts afresh', takeStretchFrames().stutter === 1 && takeStretchFrames().stutter === 0);
+    resetFrameStats();
     let endedN = 0;
     const endClock = new UsageClock(() => {}, () => t, () => endedN++);
     endClock.set(at, true);

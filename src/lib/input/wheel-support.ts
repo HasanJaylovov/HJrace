@@ -5,7 +5,7 @@
  * Windows (`npm run ffb`, any DirectInput force-feedback wheel).
  *
  * A row is marked tested once force feedback is confirmed on the wheel: driven by the maintainer, or a player's report,
- * which its note says. Reports from other wheels move rows up (README: "Wheels and force feedback", issue template
+ * which its note says. Reports from other wheels move rows up (docs/CONTROLS.md: "Supported wheels", issue template
  * "Wheel report").
  */
 import { text as t } from "@/lib/text";

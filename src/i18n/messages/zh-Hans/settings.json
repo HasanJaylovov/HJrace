@@ -241,6 +241,10 @@
       "label": "鼠标转向",
       "hint": "按键 {key}"
     },
+    "mouseSteerTravel": {
+      "label": "转向行程",
+      "hint": "距离中央多远时方向打满。数值越低越灵敏"
+    },
     "mousePedals": {
       "label": "鼠标踏板",
       "hint": "高于屏幕中央为油门，低于中央为刹车",

@@ -19,6 +19,8 @@ import { SUZUKI_LIANA_SIM_PROFILE, createSuzukiLianaSim } from "@/lib/sim/road/S
 import { SUZUKI_LIANA_CONFIG } from "@/lib/sim/road/SuzukiLianaConfig";
 import { MTR_496R_SIM_PROFILE, createMtr496rSim } from "@/lib/sim/proto/Mtr496rSim";
 import { MTR_496R_CONFIG } from "@/lib/sim/proto/Mtr496rConfig";
+import { ZONDA_C12R_SIM_PROFILE, createZondaC12rSim } from "@/lib/sim/proto/ZondaC12rSim";
+import { ZONDA_C12R_CONFIG } from "@/lib/sim/proto/ZondaC12rConfig";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -177,6 +179,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     simProfile: MTR_496R_SIM_PROFILE,
     rigConfig: MTR_496R_CONFIG,
     // Its only body is the ported GLB, which brings its own cameras
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Exzzeria's Zonda C12R: its only body is its ported GLB, which brings its own cameras
+  "zonda-c12r": {
+    id: "zonda-c12r",
+    classId: "proto",
+    createSim: (track, trackRoot) => createZondaC12rSim(track, trackRoot),
+    limiterRpm: ZONDA_C12R_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 9000,
+    tyreSetupRanges: ZONDA_C12R_SIM_PROFILE,
+    simProfile: ZONDA_C12R_SIM_PROFILE,
+    rigConfig: ZONDA_C12R_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

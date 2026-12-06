@@ -1301,6 +1301,9 @@
     "browserTitle": "Runs best in Chrome or Edge",
     "browserBodyFirefox": "The game plays in Firefox, but it runs and loads best in Chrome or Edge.",
     "browserBodySafari": "The game plays in Safari, but it runs and loads best in Chrome or Edge.",
+    "held30Title": "Held at 30 fps",
+    "held30Body": "Your browser or computer is holding the game at 30 fps, probably to save battery. Plug in or turn off the energy saver (Low Power Mode on a Mac) and your frame rate can double.",
+    "held30BodyTouch": "Your device is holding the game at 30 fps, probably to save battery. Turn off Low Power Mode or battery saver and your frame rate can double.",
     "gotIt": "Got it"
   },
   "showroom": {

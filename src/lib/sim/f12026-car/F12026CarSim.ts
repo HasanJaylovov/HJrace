@@ -56,6 +56,7 @@ import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist'
 import { OPEN_WHEEL_KEYBOARD_STEER, type KeyboardSteerProfile } from '@/lib/input/keyboard-steer';
 import { type OvertakeLines, type OvertakingRaceControl, type OvertakingRules, OvertakeGrant } from '../overtaking-rules';
 import { f1EnergyCircuit, inStretch } from '../f1-energy-circuits';
+import { circuitRoadProfile } from '../road-texture';
 import { inLapWindow, straightModeWindows } from '../straight-mode-zones';
 import { AxleSlipScratch } from '../tyre-slip';
 import type { AeroWakeState } from '../aero-wake';
@@ -1923,6 +1924,7 @@ export class F12026CarSim implements SimulatorCar {
     });
     const v = this.vehicle;
     if (opts?.aiLite) v.aiLitePhysics = true;
+    v.roadProfile = circuitRoadProfile(track.id);
     // The circuit as the 2026 energy management knows it: how far the next braking zone is, from the circuit's own
     // speed profile (one table for the car's life, the same in the simulation worker, so its choices never hang on
     // when a frame fell or which thread drives it)
@@ -2180,6 +2182,7 @@ export class F12026CarSim implements SimulatorCar {
       id === 'bmw-m6-gt3' ||
       id === 'liana' ||
       id === 'mtr-496r' ||
+      id === 'zonda-c12r' ||
       id === 'lc-lmdh' ||
       id === 'nissan-r33-jgtc' ||
       id === 'nissan-r32-jtcc' ||

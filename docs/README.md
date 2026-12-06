@@ -7,6 +7,7 @@ Everything here is maintained alongside the source code and published at [docs.l
 ## Start here
 
 - [FAQ](FAQ.md): short answers on what LibreCorsa is, playing it, the cars and circuits, and the licence.
+- [Features](FEATURES.md): everything in the game: the physics, the cars and circuits, the ways to race, and the hardware it works with.
 
 ## Playing
 

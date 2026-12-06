@@ -280,6 +280,19 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
+    // Upgrading a pre-split orientation to independent shifts: materialize any active legacy shift fallback so it stays put
+    if (!t.parts.split?.[target.orientation]) {
+      if (target.sides.shiftDown === "left" && here.gearButtons && !here.shiftDown) {
+        here.shiftDown = target.clamp("shiftDown", here.gearButtons);
+      }
+      if (here.buttons) {
+        for (const shiftId of ["shiftUp", "shiftDown"] as const) {
+          if (target.sides[shiftId] === "right" && !here[shiftId]) {
+            here[shiftId] = target.clamp(shiftId, here.buttons);
+          }
+        }
+      }
+    }
     if (next) here[id] = target.clamp(id, next);
     else delete here[id];
     t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
@@ -444,18 +457,76 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (touch && touchTarget) touch.onChange(withTouchLayoutParts(touch.parts, touchTarget.orientation, {}));
   };
 
+  /**
+   * Every touch cluster mirrored across the screen, in one change: the steering under the right thumb and the pedals
+   * under the left, for a left-handed player (as mobile racers' mirrored layouts). Each lands where its mirror image
+   * is, kept inside the screen by the overlay's rule; pressed again, they go back.
+   */
+  const swapSides = () => {
+    const { touch: t, touchTarget: target } = latest.current;
+    if (!t || !target) return;
+    const f = target.frame;
+    const W = Math.max(1, f.width - f.safe.left - f.safe.right);
+    const here = { ...t.parts[target.orientation] };
+    for (const id of TOUCH_PART_IDS) {
+      const b = target.boxes[id];
+      const part = touchPartOf(id);
+      if (!b || !part) continue;
+      const x = b.x - f.safe.left;
+      const dx = W - x - b.w - x;
+      here[id] = target.clamp(id, { ...part, x: part.x + (dx / W) * 100 });
+    }
+    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
+  };
+
   // Touch clusters on top of each other: a thumb would press both, so their frames say so
   const touchIds = TOUCH_PART_IDS.filter((id) => tBoxes[id]);
   const crowded = new Set(touchIds.filter((a) => touchIds.some((b) => b !== a && overlapArea(tBoxes[a]!, tBoxes[b]!) > 0)));
 
   // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
   const coarse = isCoarse();
+  const [viewport, setViewport] = useState(() => ({
+    vw: typeof window === "undefined" ? 0 : window.innerWidth,
+    vh: typeof window === "undefined" ? 0 : window.innerHeight,
+  }));
+  useEffect(() => {
+    const sync = () => {
+      const nextVw = window.innerWidth;
+      const nextVh = window.innerHeight;
+      setViewport((p) => (p.vw === nextVw && p.vh === nextVh ? p : { vw: nextVw, vh: nextVh }));
+    };
+    let rafId = 0;
+    const onOrient = () => {
+      sync();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        sync();
+      });
+    };
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", onOrient);
+    document.addEventListener("fullscreenchange", onOrient);
+    window.visualViewport?.addEventListener("resize", sync);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("orientationchange", onOrient);
+      document.removeEventListener("fullscreenchange", onOrient);
+      window.visualViewport?.removeEventListener("resize", sync);
+    };
+  }, []);
+  const { vw, vh } = viewport;
+  // Use the cluster's current screen half for its resize handle so swapped clusters never clip handles off-edge
+  const touchSideNow = (id: TouchPartId): "left" | "right" | undefined => {
+    const b = tBoxes[id];
+    if (b && vw > 0) return b.left + b.width / 2 < vw / 2 ? "left" : "right";
+    return touchTarget?.sides[id];
+  };
   const frameList: [string, Box, Dir][] = [
     ...HUD_PART_IDS.flatMap((id): [string, Box, Dir][] => (boxes[id] ? [[keyOf({ kind: "hud", id }), boxes[id]!, HANDLE[id]]] : [])),
-    ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchTarget?.sides[id])]),
+    ...touchIds.map((id): [string, Box, Dir] => [keyOf({ kind: "touch", id }), tBoxes[id]!, touchHandle(touchSideNow(id))]),
   ];
-  const vw = typeof window === "undefined" ? 0 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 0 : window.innerHeight;
   const tabs = tabPlaces(frameList.map(([k, b]) => [k, b]), vw, vh, coarse);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [barAt, setBarAt] = useState<{ x: number; y: number } | null>(null);
@@ -501,11 +572,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
     const reach = frameList.flatMap(([k, b, h]) => frameReach(b, tabs[k], h, coarse, window.innerWidth));
-    const next = barPlaceFor(reach, { width: r.width, height: r.height }, window.innerWidth, window.innerHeight);
+    const next = barPlaceFor(reach, { width: r.width, height: r.height }, vw, vh);
     setBarAt((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
     // frameSig stands for the frames' boxes, and the tabs follow from them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameSig, active, coarse, barMoved]);
+  }, [frameSig, active, coarse, barMoved, vw, vh]);
 
   /** One frame: the panel's or cluster's outline, its name tab with buttons, and its resize handle */
   const frame = (
@@ -624,7 +695,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
             scale: part?.scale ?? 1,
             changed: part !== undefined,
             caution: crowded.has(id),
-            handle: touchHandle(touchTarget?.sides[id]),
+            handle: touchHandle(touchSideNow(id)),
             onReset: () => setTouchPart(id, null),
           });
         })}
@@ -644,7 +715,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
       <div
         ref={barRef}
         onPointerDown={startBarDrag}
-        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] cursor-move flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(400px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
+        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] cursor-move flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(480px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
       >
         <div className="min-w-0 flex-1 sm:min-w-[200px]">
           {/* The bar moves too: drag it by anything but its buttons */}
@@ -660,6 +731,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
               {tx("resetAll")}
             </Button>
           </span>
+          {touchTarget ? (
+            <Button size="sm" variant="ghost" icon={<Icon name="moveHorizontal" />} onClick={swapSides}>
+              {tx("swapSides")}
+            </Button>
+          ) : null}
           <Button size="sm" variant="secondary" onClick={onCancel}>
             {tx("cancel")}
           </Button>

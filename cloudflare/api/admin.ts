@@ -103,13 +103,17 @@ export interface AdminStats {
     assists: UsageGroup[];
     build: UsageGroup[];
     /**
-     * How the game ran (usage-render.ts): the renderer, the preset chosen, the frame-rate and hitch bands, the GPU's
-     * maker. Absent from a Worker older than them; empty until clients that send them report
+     * How the game ran (usage-render.ts): the renderer, the preset chosen, the frame-rate, hitch and stutter bands,
+     * what held the frame rate, the frame-rate band with the kind of screen, the GPU's maker. Absent from a Worker older
+     * than them; empty until clients that send them report
      */
     renderer?: UsageGroup[];
     quality?: UsageGroup[];
     fps?: UsageGroup[];
     hitches?: UsageGroup[];
+    stutter?: UsageGroup[];
+    hold?: UsageGroup[];
+    fps_device?: UsageGroup[];
     gpu?: UsageGroup[];
   } | null;
   /**
@@ -462,6 +466,9 @@ export async function adminStats(deps: AdminDeps, url: URL): Promise<Answer> {
           quality: extra("quality"),
           fps: extra("fps"),
           hitches: extra("hitches"),
+          stutter: extra("stutter"),
+          hold: extra("hold"),
+          fps_device: extra("fps_device"),
           gpu: extra("gpu"),
         }
       : null,

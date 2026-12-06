@@ -84,7 +84,12 @@ export function TiltCalibration() {
   const { deg, first, reading } = useScreenTilt(listen);
   // With none saved, straight ahead is the first reading, as it is when a drive starts
   const zero = touch.tiltZeroDeg ?? first ?? 0;
-  const steer = tiltSteerValue(deg, touch.tiltRangeDeg, { zeroDeg: zero, invert: touch.tiltInvert, deadZoneDeg: touch.tiltDeadZoneDeg });
+  const steer = tiltSteerValue(deg, touch.tiltRangeDeg, {
+    zeroDeg: zero,
+    invert: touch.tiltInvert,
+    deadZoneDeg: touch.tiltDeadZoneDeg,
+    linearity: touch.tiltLinearity,
+  });
   const fromStraight = deg === null ? null : Math.round(wrapDeg(deg - zero) * (touch.tiltInvert ? -1 : 1));
 
   const recentre = () => {

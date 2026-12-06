@@ -17,6 +17,8 @@ import { darkenForOffscreen } from "./offscreen-lights";
 const RT_W = 640;
 const RT_H = 160;
 const ASPECT = RT_W / RT_H;
+export const VIRTUAL_MIRROR_FAR_M = 300;
+export const VIRTUAL_MIRROR_HALF_FAR_M = 150;
 /** Horizontal field of view of the mirror (deg) */
 const H_FOV_DEG = 64;
 const V_FOV_DEG = (2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(H_FOV_DEG / 2)) / ASPECT) * 180) / Math.PI;
@@ -94,6 +96,8 @@ export class VirtualMirror {
   private readonly quad: THREE.Mesh;
   private active = false;
   private renderNext = false;
+  private farM = VIRTUAL_MIRROR_FAR_M;
+  private resScale = 1;
 
   private readonly pos = new THREE.Vector3();
   private readonly quat = new THREE.Quaternion();
@@ -134,6 +138,20 @@ export class VirtualMirror {
 
   get shown(): boolean {
     return this.active;
+  }
+
+  /** Adjust rear-view far plane and render-target scale (auto-quality `mirrors` rung; no shader recompile) */
+  setBudget(farM: number, resScale = 1): void {
+    if (farM !== this.farM) {
+      this.farM = farM;
+      this.cam.far = farM;
+      this.cam.updateProjectionMatrix();
+    }
+    if (resScale !== this.resScale) {
+      this.resScale = resScale;
+      this.rt.setSize(Math.max(160, Math.round(RT_W * resScale)), Math.max(40, Math.round(RT_H * resScale)));
+      this.renderNext = true;
+    }
   }
 
   /**

@@ -241,6 +241,10 @@
       "label": "Lái bằng chuột",
       "hint": "Phím {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Hành trình lái",
+      "hint": "Khoảng cách từ giữa để đánh lái hết cỡ. Càng thấp càng nhạy"
+    },
     "mousePedals": {
       "label": "Bàn đạp bằng chuột",
       "hint": "Trên giữa màn hình là ga, dưới là phanh",

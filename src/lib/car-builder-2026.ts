@@ -50,6 +50,8 @@ export interface SimCarRig {
   getLc26Body: () => THREE.Group | null;
   /** Extension effects controller when the ported GLB carries `CAR.extras.extFx` (null until loaded or absent) */
   getExtFx?: () => CarExtFxController | null;
+  /** Install the WebGL shadow twin lazily when quality is raised off Low after the rig was built */
+  ensureShadowTwin?: () => void;
   updateFromTelemetry: (
     telemetry: CarTelemetry,
     pitchRad: number,
@@ -2965,6 +2967,11 @@ export function createF1Car2026(
     setTireCompound,
     getCameraAnchors: () => lc26?.cameraAnchors ?? null,
     getLc26Body: () => lc26?.bodyGroup ?? null,
+    ensureShadowTwin: () => {
+      if (options.opponent) return;
+      attachOpts.shadowTwin = true;
+      lc26?.ensureShadowTwin?.();
+    },
     updateFromTelemetry,
     dispose: () => {
       rigDisposed = true;

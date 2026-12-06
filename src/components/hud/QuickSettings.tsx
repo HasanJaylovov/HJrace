@@ -21,7 +21,10 @@ import {
   racingLine,
   spotterOn,
   tiltSteer,
+  touchAutoBrake,
+  touchAutoThrottle,
   touchLayout,
+  touchPreset,
   vibration,
 } from "@/components/settings/defs";
 import type { SettingsCategory } from "@/components/settings/SettingsScreen";
@@ -30,7 +33,7 @@ import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/li
 import { isNudgeView } from "@/lib/settings/camera-nudges";
 import { HUD_LAYOUTS, type HudPreset } from "@/lib/settings/hud-layouts";
 import { captureTiltZero } from "@/lib/input/touch-input";
-import { desktopFullscreenAvailable, keyboardLockSupported, toggleDesktopFullscreen, useFullscreen } from "@/lib/fullscreen";
+import { fullscreenAvailable, keyboardLockSupported, toggleFullscreen, useFullscreen } from "@/lib/fullscreen";
 import type { NowPlaying } from "@/lib/audio/bgm-controller";
 import { notePauseUse } from "@/lib/net/use-usage-counter";
 import type { PauseUse } from "@/lib/net/usage-modes";
@@ -61,8 +64,11 @@ const ROWS = {
   vibration: counted(vibration, "rumble"),
   mouseSteer: counted(mouseSteer, "mouse_steer"),
   mousePedals: counted(mousePedals, "mouse_pedals"),
+  touchPreset: counted(touchPreset, "touch_layout"),
   touchLayout: counted(touchLayout, "touch_layout"),
   tiltSteer: counted(tiltSteer, "tilt_steer"),
+  touchAutoThrottle: counted(touchAutoThrottle, "auto_accelerate"),
+  touchAutoBrake: counted(touchAutoBrake, "auto_brake"),
   // The preset as a list that changes once, on A / Enter / click (a row that changed as the cursor moved would
   // rebuild the scene at every step)
   quality: counted(asKind(quality, "select"), "quality"),
@@ -162,7 +168,7 @@ export const QuickSettings: React.FC<QuickSettingsProps> = (p) => {
       title: sx("tabs.controls.touch"),
       rows: (
         <>
-          <Fields rows={[ROWS.touchLayout, ROWS.tiltSteer]} />
+          <Fields rows={[ROWS.touchPreset, ROWS.touchLayout, ROWS.tiltSteer, ROWS.touchAutoThrottle, ROWS.touchAutoBrake]} />
           {p.onCalibrateTilt ? <RecentreTilt onCalibrate={p.onCalibrateTilt} /> : null}
         </>
       ),
@@ -245,10 +251,11 @@ const CameraCard: React.FC<QuickSettingsProps & { link: React.ReactNode }> = (p)
     toggle?.();
     p.onResume();
   };
+  const touchOnly = p.env.settings.device === "keyboard" && Boolean(p.touchInput);
   return (
     <Card title={tx("camera")} action={p.link}>
       {p.onSelectCamera ? (
-        <SettingRow label={tx("cameraView")} hint={tx("cycle", { key: p.keyNames?.camera ?? "C" })}>
+        <SettingRow label={tx("cameraView")} hint={touchOnly ? undefined : tx("cycle", { key: p.keyNames?.camera ?? "C" })}>
           <Select
             aria-label={tx("cameraView")}
             options={cameraOptions}
@@ -263,7 +270,7 @@ const CameraCard: React.FC<QuickSettingsProps & { link: React.ReactNode }> = (p)
       {p.onToggleFreeCamera || p.onToggleTvCamera ? (
         <SettingRow
           label={tx("otherCameras")}
-          hint={tx("otherCamerasHint", { free: p.keyNames?.freeCamera ?? "F7", tv: p.keyNames?.tvCamera ?? "F8" })}
+          hint={touchOnly ? undefined : tx("otherCamerasHint", { free: p.keyNames?.freeCamera ?? "F7", tv: p.keyNames?.tvCamera ?? "F8" })}
         >
           {p.onToggleFreeCamera ? (
             <Button
@@ -333,11 +340,11 @@ const ControllerRows: React.FC = () => {
   );
 };
 
-/** Full screen in a desktop browser, Esc still pausing where the browser lets the game keep it (fullscreen.ts) */
+/** Full screen in browsers supporting the Fullscreen API (desktop, Android browsers, iPad Safari; hidden in installed PWAs) */
 const FullScreenRow: React.FC<{ vrActive?: boolean }> = ({ vrActive }) => {
   const tx = useTranslations("hud.pauseMenu.quick");
   const fullscreen = useFullscreen();
-  const [available] = useState(desktopFullscreenAvailable);
+  const [available] = useState(fullscreenAvailable);
   const [escKept] = useState(keyboardLockSupported);
   if (!available || vrActive) return null;
   return (
@@ -346,7 +353,7 @@ const FullScreenRow: React.FC<{ vrActive?: boolean }> = ({ vrActive }) => {
         checked={fullscreen}
         onChange={() => {
           notePauseUse("full_screen");
-          toggleDesktopFullscreen();
+          toggleFullscreen();
         }}
       />
     </SettingRow>

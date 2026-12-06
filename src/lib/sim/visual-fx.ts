@@ -23,6 +23,7 @@ import { skipMatrixWalk } from '@/lib/render/static-scene';
 import { CAR_WHEEL_LOCKS_DEG } from '@/lib/input/device-input';
 import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
+import { ZONDA_C12R_CONFIG } from './proto/ZondaC12rConfig';
 import { LC_LMDH_CONFIG } from './proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from './classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
@@ -328,6 +329,10 @@ export class SimVisualFxManager {
   private playerPosValid = false;
   /** Active graphics quality tier: Low drops opponent LOD1 threshold and skips per-frame main-thread tyre collider probing */
   private graphicsQuality: 'low' | 'medium' | 'high' = 'high';
+  /** Auto-quality `farCars` rung: earlier instanced-pool & far-LOD handover and halved CPU puff/debris budgets */
+  private simplerOpponents = false;
+  /** Active puff particle budget (scaled by quality and halved under `simplerOpponents`) */
+  private particleBudget: number = PARTICLE_BUDGET.high;
 
   public setGraphicsQuality(quality: 'low' | 'medium' | 'high'): void {
     this.graphicsQuality = quality;
@@ -335,15 +340,32 @@ export class SimVisualFxManager {
     // The AI field's liveries at half the resolution on Low and on phones
     const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     this.carPool.setLiveryTile(quality === 'low' || phone ? 512 : 1024);
-    // The AI cars hand over to their one-draw far level (car-far-lod.ts) sooner on phones and the lighter tiers: by
-    // their length on the render target, from 110 px (about 55 m on a 1080p view) where desktops on High start at 72
-    this.carPool.setFarPixels(...farPixelsFor(quality, phone));
-    this.debrisPool.setBudget(phone ? DEBRIS_BUDGET.phone : DEBRIS_BUDGET[quality]);
-    this.debrisRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
-    this.debrisChunkRate = phone ? 0.6 : quality === 'low' ? 0.85 : this.debrisRate;
+    this.applyOpponentBudgets(phone);
+  }
+
+  /** Toggle simpler distant opponents & halved CPU puff/debris budgets (auto-quality `farCars` rung; no shader recompile) */
+  public setSimplerOpponents(on: boolean): void {
+    if (on === this.simplerOpponents) return;
+    this.simplerOpponents = on;
+    const phone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    this.applyOpponentBudgets(phone);
+  }
+
+  private applyOpponentBudgets(phone: boolean): void {
+    const quality = this.graphicsQuality;
+    const simple = this.simplerOpponents;
+    // The AI cars hand over to their one-draw far level (car-far-lod.ts) sooner on phones, lighter tiers, and under `farCars`
+    this.carPool.setFarPixels(...farPixelsFor(quality, phone, simple));
+    const baseDebris = phone ? DEBRIS_BUDGET.phone : DEBRIS_BUDGET[quality];
+    this.debrisPool.setBudget(simple ? Math.max(16, Math.round(baseDebris * 0.5)) : baseDebris);
+    const baseRate = phone || quality === 'low' ? 0.4 : quality === 'medium' ? 0.65 : 1;
+    this.debrisRate = simple ? baseRate * 0.5 : baseRate;
+    const baseChunkRate = phone ? 0.6 : quality === 'low' ? 0.85 : baseRate;
+    this.debrisChunkRate = simple ? baseChunkRate * 0.5 : baseChunkRate;
     this.debrisChunkSize = phone || quality === 'low' ? 1.5 : 1;
-    this.debrisThicken = quality === 'high' && !phone ? 2 : 1;
-    const budget = PARTICLE_BUDGET[quality];
+    this.debrisThicken = quality === 'high' && !phone && !simple ? 2 : 1;
+    const budget = simple ? Math.max(24, Math.round(PARTICLE_BUDGET[quality] * 0.5)) : PARTICLE_BUDGET[quality];
+    this.particleBudget = budget;
     if (this.activeParticles > budget) {
       for (let i = budget; i < this.activeParticles; i++) this.particles[i].active = false;
       this.activeParticles = budget;
@@ -1091,7 +1113,7 @@ export class SimVisualFxManager {
       this.spawnGpuPuff(this.gpuSink, wx, wy, wz, vel, scale0, scale1, maxAge, colorHex, alpha, kind);
       return;
     }
-    const budget = PARTICLE_BUDGET[this.graphicsQuality];
+    const budget = this.particleBudget;
     let idx: number;
     if (this.activeParticles < budget) {
       idx = this.activeParticles++;
@@ -1593,18 +1615,19 @@ export class SimVisualFxManager {
 
       let wheels: WheelSeating | undefined;
       const isLow = this.graphicsQuality === 'low';
+      const simpleOpp = isLow || this.simplerOpponents;
       if (peer.wheels) {
         wheels = entry.wheels ??= { ground: null, position: peer.position, quaternion: peer.quaternion };
         wheels.tyres = peer.wheels.tyres;
-        wheels.ground = isLow ? null : peer.wheels.ground;
+        wheels.ground = simpleOpp ? null : peer.wheels.ground;
         wheels.position = peer.position;
         wheels.quaternion = peer.quaternion;
         // Road samples under the treads, tyre shadows and opponent mesh LOD follow distance from the player's car
         if (this.playerPosValid) {
           const distM = peer.position.distanceTo(this.playerPos);
-          wheels.detail = isLow ? 0 : tyreDetailAt(distM);
-          const enterM = isLow ? OPPONENT_LOD1_LOW_ENTER_M : OPPONENT_LOD1_ENTER_M;
-          const exitM = isLow ? OPPONENT_LOD1_LOW_EXIT_M : OPPONENT_LOD1_EXIT_M;
+          wheels.detail = simpleOpp ? 0 : tyreDetailAt(distM);
+          const enterM = simpleOpp ? OPPONENT_LOD1_LOW_ENTER_M : OPPONENT_LOD1_ENTER_M;
+          const exitM = simpleOpp ? OPPONENT_LOD1_LOW_EXIT_M : OPPONENT_LOD1_EXIT_M;
           const prevLod = entry.lod ?? 0;
           const nextLod: 0 | 1 =
             prevLod === 0
@@ -1617,8 +1640,8 @@ export class SimVisualFxManager {
           entry.lod = nextLod;
           wheels.lod = nextLod;
         } else {
-          wheels.detail = isLow ? 0 : 1;
-          entry.lod = isLow ? 1 : 0;
+          wheels.detail = simpleOpp ? 0 : 1;
+          entry.lod = simpleOpp ? 1 : 0;
           wheels.lod = entry.lod;
         }
       }
@@ -1627,7 +1650,9 @@ export class SimVisualFxManager {
       const focused = entry.focusFrame !== undefined && this.frameNo - entry.focusFrame < POOL_FOCUS_FRAMES;
       const distToPlayer = this.playerPosValid ? peer.position.distanceTo(this.playerPos) : Infinity;
       const ownBody = (entry.ownBody ??= Boolean(opponentSkin(peer.vehicle, liveryCodeOf(peer))?.modelUrl));
-      const pooled = this.carPoolOn && !entry.ghost && !ownBody && !focused && distToPlayer > (entry.pooled ? POOL_EXIT_M : POOL_ENTER_M);
+      const poolEnter = this.simplerOpponents && !Number.isFinite(POOL_NEAR_PARAM) ? POOL_SIMPLE_ENTER_M : POOL_ENTER_M;
+      const poolExit = this.simplerOpponents && !Number.isFinite(POOL_NEAR_PARAM) ? POOL_SIMPLE_EXIT_M : POOL_EXIT_M;
+      const pooled = this.carPoolOn && !entry.ghost && !ownBody && !focused && distToPlayer > (entry.pooled ? poolExit : poolEnter);
       if (entry.pooled && !pooled) this.carPool.release(carRig.root);
       entry.pooled = pooled;
       carRig.updateFromTelemetry(syntheticTelemetry, pitchRad, rollRad, wheelRot, dt, wheels);
@@ -1694,9 +1719,10 @@ export class SimVisualFxManager {
  * away from the player's)
  */
 /** The far level's handover (start, full) in px of a car's length on its render target; `?carFarPx` overrides */
-function farPixelsFor(quality: 'low' | 'medium' | 'high', phone: boolean): [number, number] {
+function farPixelsFor(quality: 'low' | 'medium' | 'high', phone: boolean, simpler = false): [number, number] {
   const forced = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carFarPx') ?? NaN);
   if (Number.isFinite(forced)) return [forced, forced * 0.72];
+  if (simpler) return [220, 155];
   return phone || quality !== 'high' ? [110, 80] : [72, 52];
 }
 
@@ -1707,6 +1733,8 @@ function farPixelsFor(quality: 'low' | 'medium' | 'high', phone: boolean): [numb
 const POOL_NEAR_PARAM = typeof window === 'undefined' ? NaN : Number(new URLSearchParams(window.location.search).get('carPoolNear') ?? NaN);
 const POOL_ENTER_M = Number.isFinite(POOL_NEAR_PARAM) ? Math.max(0, POOL_NEAR_PARAM) : 18;
 const POOL_EXIT_M = Math.max(0, POOL_ENTER_M - 3);
+const POOL_SIMPLE_ENTER_M = 9;
+const POOL_SIMPLE_EXIT_M = 7;
 /** Frames a car stays on its own rig after a replay camera last asked for it */
 const POOL_FOCUS_FRAMES = 30;
 
@@ -1832,6 +1860,7 @@ const PORTED_ONLY = {
   'bmw-m6-gt3': { url: '/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb', config: BMW_M6_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['bmw-m6-gt3'] },
   liana: { url: '/cars/liana/model/liana.glb', config: SUZUKI_LIANA_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG.liana },
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
+  'zonda-c12r': { url: '/cars/zonda-c12r/model/zonda-c12r.glb', config: ZONDA_C12R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['zonda-c12r'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },
   'nissan-r33-jgtc': {
     url: '/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb',

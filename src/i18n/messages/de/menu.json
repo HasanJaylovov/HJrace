@@ -1301,6 +1301,9 @@
     "browserTitle": "Läuft am besten in Chrome oder Edge",
     "browserBodyFirefox": "Das Spiel läuft auch in Firefox, aber am besten und am schnellsten geladen in Chrome oder Edge.",
     "browserBodySafari": "Das Spiel läuft auch in Safari, aber am besten und am schnellsten geladen in Chrome oder Edge.",
+    "held30Title": "Auf 30 fps begrenzt",
+    "held30Body": "Dein Browser oder Computer hält das Spiel bei 30 fps, wahrscheinlich um den Akku zu schonen. Schließ das Ladekabel an oder schalte den Energiesparmodus aus (am Mac: Stromsparmodus), dann kann sich deine Bildrate verdoppeln.",
+    "held30BodyTouch": "Dein Gerät hält das Spiel bei 30 fps, wahrscheinlich um den Akku zu schonen. Schalte den Stromsparmodus oder Energiesparmodus aus, dann kann sich deine Bildrate verdoppeln.",
     "gotIt": "Verstanden"
   },
   "showroom": {

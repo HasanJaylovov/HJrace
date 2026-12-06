@@ -17,6 +17,8 @@ import {
 import { Icon, type IconName } from "@/components/ui/icons";
 import { KeyCap, PadGlyph, PromptBar, type Prompt } from "@/components/ui/prompts";
 import { keyLabel } from "@/lib/input/bindings";
+import { useBackGesture } from "@/lib/back-gesture";
+import { useTouchShortScreen } from "@/lib/touch-ui";
 import { useKeyLayout } from "@/lib/input/use-key-layout";
 import { focusables, scrollPast, tabStops, useFocusNav, useMoveHandler } from "@/components/menu/useFocusNav";
 import { isMenuNavSuspended } from "@/components/menu/useMenuNav";
@@ -143,6 +145,9 @@ export interface SettingsScreenProps {
 export function SettingsScreen({ env, initialCategory = "driving", initialTab, onClose }: SettingsScreenProps) {
   // The Q / E and Y caps name physical keys as printed on this keyboard
   useKeyLayout();
+  const touchShort = useTouchShortScreen();
+  // A touch screen's system Back closes Settings instead of leaving the game
+  useBackGesture(true, onClose);
   // Also what draws the screen again in a new language (the category and tab names are read from the messages)
   const tx = useTranslations("settings.screen");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -393,14 +398,19 @@ export function SettingsScreen({ env, initialCategory = "driving", initialTab, o
       role="dialog"
       aria-modal="true"
       aria-label={tx("dialogLabel")}
-      className="lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-(--z-lc-menu) flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/90 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))]"
+      className="lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-(--z-lc-menu) flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/90 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))] pointer-coarse:short:overflow-hidden pointer-coarse:short:pr-[max(1rem,env(safe-area-inset-right))] pointer-coarse:short:pl-[max(1rem,env(safe-area-inset-left))]"
     >
       <SettingsEnvProvider value={env}>
         <SettingsDetailProvider value={detail}>
           <AdvancedPresenceProvider value={reportAdvanced}>
-          <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-5 short:gap-3">
-            <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-lc-line pb-4 short:pb-2.5">
-              <h2 className="lc-h1 m-0">{tx("title")}</h2>
+          <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-5 short:gap-3 pointer-coarse:short:min-h-0">
+            <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-lc-line pb-4 short:pb-2.5 pointer-coarse:short:pb-2">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h2 className="lc-h1 m-0">{tx("title")}</h2>
+                {touchShort ? (
+                  <span className="truncate text-[14px] font-semibold text-lc-fog">· {cat.label}</span>
+                ) : null}
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex items-center gap-2.5">
                   <span aria-hidden className="inline-flex pointer-coarse:hidden">
@@ -429,9 +439,11 @@ export function SettingsScreen({ env, initialCategory = "driving", initialTab, o
               </div>
             </header>
 
-            <div className="grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)] short:gap-3">
+            {/* A phone on its side: the categories as a column of icons beside the pane, and only the pane scrolls, so
+                Close and the tabs stay in view (touch-ui.ts) */}
+            <div className="grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(220px,260px)_minmax(0,1fr)] short:gap-3 pointer-coarse:short:min-h-0 pointer-coarse:short:grid-cols-[auto_minmax(0,1fr)] pointer-coarse:short:items-stretch">
               <div
-                className="lg:sticky lg:top-0"
+                className="lg:sticky lg:top-0 pointer-coarse:short:min-h-0 pointer-coarse:short:overflow-y-auto pointer-coarse:short:overscroll-contain"
                 onClickCapture={(e) => {
                   // A or Enter on a category goes into its pane (a click with the mouse just picks the category)
                   if (e.detail === 0 && (e.target as Element).closest('[role="tab"]')) requestAnimationFrame(() => enterPane());
@@ -444,10 +456,11 @@ export function SettingsScreen({ env, initialCategory = "driving", initialTab, o
                   value={category}
                   onChange={(id) => setCategory(id)}
                   items={CATEGORIES.map((c) => ({ id: c.id, label: c.label, icon: <Icon name={c.icon} size="md" /> }))}
+                  iconRail={touchShort}
                 />
               </div>
 
-              <div className="flex min-w-0 flex-col gap-3.5">
+              <div className="flex min-w-0 flex-col gap-3.5 pointer-coarse:short:min-h-0">
                 {hasTabs ? (
                   <Tabs
                     aria-label={tx("sectionsLabel", { category: cat.label })}
@@ -465,7 +478,7 @@ export function SettingsScreen({ env, initialCategory = "driving", initialTab, o
                   role="tabpanel"
                   aria-label={hasTabs ? tx("paneLabel", { category: cat.label, tab: tab.label }) : cat.label}
                   data-nav-zone={PANE}
-                  className="flex min-w-0 flex-col gap-3"
+                  className="flex min-w-0 flex-col gap-3 pointer-coarse:short:min-h-0 pointer-coarse:short:flex-1 pointer-coarse:short:overflow-y-auto pointer-coarse:short:overscroll-contain pointer-coarse:short:pb-3"
                 >
                   <div key={`${category}/${tab.id}`} className="flex min-w-0 flex-col gap-3">
                     {advancedOnly ? <AdvancedOnly what={tab.advancedOnly!} onShowAdvanced={() => setDetail("advanced")} /> : tab.render()}

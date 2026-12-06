@@ -43,6 +43,8 @@ export const BUILT_IN_HUD_LAYOUTS = [
   { id: "pit-wall", get label() { return t("game.hudLayouts.pitWall"); }, get detail() { return t("game.hudLayouts.pitWallDetail"); } },
   { id: "endurance", get label() { return t("game.hudLayouts.endurance"); }, get detail() { return t("game.hudLayouts.enduranceDetail"); } },
   { id: "racing-line", get label() { return t("game.hudLayouts.racingLine"); }, get detail() { return t("game.hudLayouts.racingLineDetail"); } },
+  // Minimal is "bare": "minimal" was the retired Minimal's id, and saves on that one keep opening on Blade
+  { id: "bare", get label() { return t("game.hudLayouts.minimal"); }, get detail() { return t("game.hudLayouts.minimalDetail"); } },
   // Laid out the way a road-racing game and a Formula game lay out their race screens, drawn in the game's own look
   { id: "touring", get label() { return t("game.hudLayouts.touring"); }, get detail() { return t("game.hudLayouts.touringDetail"); } },
   { id: "formula", get label() { return t("game.hudLayouts.formula"); }, get detail() { return t("game.hudLayouts.formulaDetail"); } },
@@ -52,6 +54,12 @@ export const BUILT_IN_HUD_LAYOUTS = [
 
 /** Layouts recreated from other open-source HUD projects, credited to their authors */
 export const THIRD_PARTY_HUD_LAYOUTS = [
+  {
+    id: "tinypedal",
+    label: "TinyPedal",
+    get detail() { return t("game.hudLayouts.tinypedalDetail"); },
+    credit: { author: "s-victor", repoUrl: "https://github.com/TinyPedal/TinyPedal", license: "GPL-3.0" },
+  },
   {
     id: "irdashies",
     label: "irDashies",

@@ -241,6 +241,10 @@
       "label": "Direção com mouse",
       "hint": "Tecla {key}"
     },
+    "mouseSteerTravel": {
+      "label": "Curso da direção",
+      "hint": "A que distância do centro a direção chega ao batente. Menor é mais sensível"
+    },
     "mousePedals": {
       "label": "Pedais com mouse",
       "hint": "Acima do centro da tela acelera, abaixo freia",

@@ -1,6 +1,6 @@
 /**
  * The terminal lines that start the force-feedback bridge (`npm run ffb`) from a copy of the project, for the shell a
- * player has: the setup screen shows them to copy, and docs/TELEMETRY.md and the README spell out the same lines.
+ * player has: the setup screen shows them to copy, and docs/TELEMETRY.md and docs/CONTROLS.md spell out the same lines.
  * scripts/verify/verify-ffb-bridge.ts checks them.
  */
 import { REPO_URL } from "@/lib/site";

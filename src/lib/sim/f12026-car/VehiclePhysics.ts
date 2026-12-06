@@ -221,7 +221,7 @@ import {
   stepWheelHydraulicPressure,
   type BrakeHydraulicParams,
 } from './brake-hydraulics';
-import { roadTextureHeightM } from '../road-texture';
+import { roadTextureHeightM, type CircuitRoadProfile } from '../road-texture';
 import {
   FLAP_PRESS_MAX_WAIT_S,
   FLAP_PRESS_REACH_M,
@@ -1482,6 +1482,8 @@ export class VehiclePhysics {
   public aiLitePhysics = false;
   /** An AI-lite car far from the player (`setAiPlayerGap`): stepped at `AI_LITE_LEVERS.farSubsteps` */
   public aiFarDetail = false;
+  /** Optional per-circuit road roughness and concrete slab bump profile (`src/lib/sim/road-texture.ts`) */
+  public roadProfile: CircuitRoadProfile | null = null;
 
   /** An AI-lite car's distance from the player along the lap (m, the field's each tick): far or near, with hysteresis */
   public setAiPlayerGap(gapM: number): void {
@@ -4054,8 +4056,12 @@ export class VehiclePhysics {
       let fz = 0;
       let delta = 0;
       if (w.grounded) {
-        // Road micro-texture under the patch (position-based, so the tyre and through it the rack feel the same bumps)
-        const roadDz = roadTexture ? roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope) : 0;
+        // Road micro-texture (and any per-circuit concrete runway slab profile, off the pit lane) under the patch
+        const roadProfile = g.surface === 'pitlane' ? null : this.roadProfile;
+        const seamScale = this.aiFarDetail ? 0.5 : 1;
+        const roadDz = roadTexture
+          ? roadTextureHeightM(w.hardpointWorld.x, w.hardpointWorld.z, w.patchHalfLengthM, _roadSlope, roadProfile, seamScale)
+          : 0;
         const roadVy = roadTexture ? _roadSlope.dhdx * w.hardpointVel.x + _roadSlope.dhdz * w.hardpointVel.z : 0;
         delta = rEff - (w.hubY - g.height - roadDz) * g.ny;
         const vRelN =

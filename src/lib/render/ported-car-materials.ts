@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { toPhysical } from "./to-physical";
 import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT, tagPaintDetail } from "./paint-finish";
-import { prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
+import { isInteriorGlassMaterial, prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
 
 /**
  * Shading clean-up for ported Sketchfab cars (`ported-car-model.ts`).
@@ -115,6 +115,11 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   const std = mat as THREE.MeshStandardMaterial;
   if (!std.isMeshStandardMaterial) return mat;
   const name = mat.name ?? "";
+  // Separate single-sided interior glass sheets (e.g. R32 JTCC Glass_IN, M1 Procar INT_GLASS) face the driver with
+  // front faces; keep their tint light so the cockpit view stays clear on every quality preset (issue #371)
+  if (isInteriorGlassMaterial(std) && std.opacity < 0.85) {
+    std.opacity = Math.min(std.opacity, 0.14);
+  }
   if (hasAcFinish(mat)) {
     // A finish the AC porter made from the material's own shader values (scripts/cars/port_ac_car.py `apply_ac_finish`):
     // its roughness, reflection head on and at grazing angles, and coat are the source's, kept as made
@@ -136,6 +141,17 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   const ownMetal = !!std.metalnessMap;
   const ownRough = !!std.roughnessMap;
   let out: THREE.Material = mat;
+
+  if (std.transparent && !std.map && /window.*sticker|sticker.*window/i.test(name)) {
+    // An untextured window-sticker mesh (e.g. AMG GT3 Evo's MI_Vehicle_Windows_Stickers) has no artwork and otherwise
+    // sits inside every window as a 56% opaque black sheet on top of the glass itself
+    std.opacity = 0;
+    std.visible = false;
+    std.userData.lcNoSurface = true;
+    std.needsUpdate = true;
+    upgraded.set(mat, std);
+    return std;
+  }
 
   if (GLASS.test(name)) {
     // lights, screens and glass keep their look; only the metal default goes

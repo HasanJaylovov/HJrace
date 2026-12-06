@@ -425,6 +425,22 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From zonda-c12r.glb: the headlamps (lights.ini LIGHT_0) and the two stacked tail lamps a side (BRAKE_0, BRAKE_1)
+  "zonda-c12r": {
+    halfWidthM: 0.72,
+    heightM: 0.46,
+    frontZM: 1.97,
+    rearHalfWidthM: 0.69,
+    rearHeightM: 0.45,
+    rearZM: -2.2,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.687, 0.486, -2.19, 0.14],
+      [0.687, 0.411, -2.21, 0.14],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

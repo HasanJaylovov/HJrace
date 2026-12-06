@@ -5,6 +5,8 @@ import { getActiveTrackData } from "@/lib/track-data";
 import { activateTrack, DEFAULT_TRACK_ID } from "@/lib/track-registry";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { parseGtLikeSettings, type GtLikeSettings } from "@/lib/settings/gt-like-hud";
+import { DEFAULT_TINYPEDAL_HUD, parseTinyPedalHud, TINYPEDAL_PARTS, type TinyPedalHudSettings } from "@/lib/settings/tinypedal-hud";
+import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { MultiPageMfd } from "@/components/hud/MultiPageMfd";
 import { SplitGaps } from "@/components/hud/SplitGaps";
 import { ChallengeTargetPanel } from "@/components/hud/TimingPanels";
@@ -20,6 +22,7 @@ import { cleanHudLayoutParts, HUD_PART_IDS, type HudLayoutParts } from "@/lib/se
 import { useLapDeltaTracker } from "@/components/hud/useLapDelta";
 import { HudRunProvider } from "@/components/hud/styles/third-party-parts";
 import { HudSkinProvider, skinRootClass, thirdPartySkinOf } from "@/components/hud/styles/third-party-skin";
+import { TinyPedalHud, TINYPEDAL_STYLE } from "@/components/hud/styles/TinyPedalHud";
 import { IrDashiesHud } from "@/components/hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "@/components/hud/styles/RaceVisionHud";
 import { HeadToHeadHud } from "@/components/hud/styles/HeadToHeadHud";
@@ -33,6 +36,7 @@ import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/Trackside
 import { PitWallHud, PIT_WALL_STYLE } from "@/components/hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "@/components/hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "@/components/hud/styles/RacingLineHud";
+import { MinimalHud, MINIMAL_STYLE } from "@/components/hud/styles/MinimalHud";
 import { GT_LIKE_STYLE, GtLikeHud } from "@/components/hud/styles/GtLikeHud";
 import { GtCountdown } from "@/components/hud/gt-like/GtEvents";
 import { WAIT_TICKS } from "@/components/hud/gt-like/countdown";
@@ -57,10 +61,12 @@ const STYLES: Record<string, { component: React.FC<HudDesignProps>; options: Hud
   "pit-wall": { component: PitWallHud, options: PIT_WALL_STYLE },
   endurance: { component: EnduranceHud, options: ENDURANCE_STYLE },
   "racing-line": { component: RacingLineHud, options: RACING_LINE_STYLE },
+  bare: { component: MinimalHud, options: MINIMAL_STYLE },
   touring: { component: GtLikeHud, options: GT_LIKE_STYLE },
   formula: { component: F1LikeHud, options: { bottomClearance: 160, mfdFolded: true } },
   "gt-sim": { component: GtSimHud, options: GT_SIM_STYLE },
   // The third-party layouts, as F1TelemetryHud's HUD_STYLES gives them
+  tinypedal: { component: TinyPedalHud, options: TINYPEDAL_STYLE },
   irdashies: { component: IrDashiesHud, options: { bottomClearance: 200, mfdFolded: true } },
   racevision: { component: RaceVisionHud, options: { bottomClearance: 200, mfdFolded: true, topClearance: 80 } },
   h2h: { component: HeadToHeadHud, options: { bottomClearance: 200, mfdFolded: true } },
@@ -100,6 +106,8 @@ interface HarnessQuery {
   trial: TrialUploadState["state"] | "none" | null;
   /** The GT-Like layout's settings (`gt=revCounter:analog,brakeCue:1`), the rest at their defaults */
   gt: GtLikeSettings;
+  /** TinyPedal widget overrides (`tp=all` or `tp=frictionCircle:1,tyrePressure:1,list:both`) */
+  tp: TinyPedalHudSettings;
   /** `mfd=open` draws the MFD open; `mfd=radar` open on Info's Radar sheet */
   mfdOpen: boolean;
   /** A race flag up for the player (`flag=blue|blueWarn|lapped`: the blue flag, after its warning, a lapped car ahead) */
@@ -155,6 +163,8 @@ interface TouchQuery {
   layout: TouchLayout;
   tilt: boolean;
   autoGearbox: boolean;
+  autoThrottle: boolean;
+  autoBrake: boolean;
   plain: boolean;
   lamps: boolean;
   size: number;
@@ -195,6 +205,8 @@ function readTouch(q: URLSearchParams): TouchQuery | null {
     layout: layout && TOUCH_LAYOUTS.includes(layout) ? layout : "sliders",
     tilt: q.get("tilt") === "1",
     autoGearbox: q.get("gearbox") === "auto",
+    autoThrottle: q.get("autoThrottle") === "1",
+    autoBrake: q.get("autoBrake") === "1",
     plain: q.get("car") === "plain",
     lamps: q.get("lamps") !== "0",
     size: unit(q.get("tsize"), TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, 1),
@@ -276,7 +288,29 @@ function readQuery(): HarnessQuery {
     flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
     pit: q.get("pit") === "approach" ? "approach" : null,
     gt: readGtLike(q.get("gt")),
+    tp: readTinyPedal(q.get("tp")),
   };
+}
+
+/** `tp=all` or `tp=frictionCircle:1,tyrePressure:1,list:both,radarSize:large` */
+function readTinyPedal(raw: string | null): TinyPedalHudSettings {
+  if (!raw) return DEFAULT_TINYPEDAL_HUD;
+  if (raw === "all") {
+    return {
+      show: Object.fromEntries(TINYPEDAL_PARTS.map((p) => [p, true])) as TinyPedalHudSettings["show"],
+      list: "both",
+      radarSize: "medium",
+    };
+  }
+  const show: Record<string, boolean> = {};
+  const out: Record<string, unknown> = { show };
+  for (const pair of raw.split(",")) {
+    const [k, v] = pair.split(":");
+    if (!k || v === undefined) continue;
+    if (k === "list" || k === "radarSize") out[k] = v;
+    else show[k] = v === "1" || v === "true";
+  }
+  return parseTinyPedalHud(out);
 }
 
 /** `gt=revCounter:analog,brakeCue:1,damage:always`: the GT-Like layout's settings, changed from their defaults */
@@ -460,6 +494,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             cameraMode="chase"
             carId={query.scenario === "gt3" ? "amg-gt3" : "lc26"}
             gtLike={query.gt}
+            hudSettings={{ ...DEFAULT_PLAYER_SETTINGS.hud, tinyPedal: query.tp }}
             netStats={fixture.netStats}
             touch={Boolean(query.touch)}
             limiterKey="L"
@@ -512,6 +547,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           tiltSteer={query.touch.tilt}
           tiltRangeDeg={30}
           autoGearbox={query.touch.autoGearbox}
+          autoThrottle={query.touch.autoThrottle}
+          autoBrake={query.touch.autoBrake}
           onPause={() => {}}
           onCycleCamera={() => {}}
           showHeadlights={query.touch.lamps}

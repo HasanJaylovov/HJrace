@@ -93,10 +93,11 @@ import {
   resolveLiveTunerPresetPatch,
 } from "@/lib/sim/live-tuner-presets";
 import { revRangeFor, SHIFT_BEEP_BELOW_LIMITER_RPM } from "@/lib/sim/rev-range";
-import { WingMirrors } from "@/lib/render/wing-mirrors";
+import { WING_MIRROR_FAR_M, WING_MIRROR_HALF_FAR_M, WingMirrors } from "@/lib/render/wing-mirrors";
 import { portedMirrorMeshes } from "@/lib/render/mirror-reflection";
-import { VirtualMirror } from "@/lib/render/virtual-mirror";
+import { VIRTUAL_MIRROR_FAR_M, VIRTUAL_MIRROR_HALF_FAR_M, VirtualMirror } from "@/lib/render/virtual-mirror";
 import { virtualMirrorWanted } from "@/lib/render/virtual-mirror-auto";
+import { mouseSteerFromPointer } from "@/lib/input/mouse-steer";
 import { TripleViewRig } from "@/lib/render/triple-views";
 import { physicalVerticalFovDeg, screenRig, tripleFits, tripleRects, type ScreenRect } from "@/lib/display/screen-layout";
 import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror-clock";
@@ -159,7 +160,8 @@ import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf
 import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
-import { touchInput } from "@/lib/input/touch-input";
+import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
+import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assist";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
 import { restsInNeutral } from "@/lib/sim/neutral-spawn";
 import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
@@ -181,7 +183,7 @@ import { OffroadMap } from "@/lib/render/offroad-map";
 import { offroadUniforms } from "@/lib/render/offroad-uniforms";
 import { GrassEdge, type GpuReadback } from "@/lib/render/grass-edge";
 import { applyRetroreflection, retroUniforms, updateRetroBeams } from "@/lib/render/retroreflection";
-import { setSceneryReach, ULTRA_REACH } from "@/lib/render/scenery-instances";
+import { setSceneryDensityScale, setSceneryReach, SHORT_SCENERY_DENSITY, SHORT_SCENERY_REACH, ULTRA_REACH } from "@/lib/render/scenery-instances";
 import { setSurfaceDetailQuality, surfaceMotion, surfaceQuality } from "@/lib/render/surface-detail";
 import { setAnisotropyQuality } from "@/lib/render/texture-anisotropy";
 import { setTracksideWetness } from "@/lib/render/trackside-wet";
@@ -227,7 +229,7 @@ import {
   rendererName,
   safeStartPlan,
 } from "@/lib/render/gpu-health";
-import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS } from "@/lib/render/browser-advice";
+import { adviceOpen, integratedGpu, laptopFromBattery, LOW_FPS, LowFpsWatch, markAdviceSaid, onWindows, readBattery, SLOW_SHADERS_MS, type BrowserAdvice } from "@/lib/render/browser-advice";
 import { biggestFirst, nextRunBytes, partsByNewKeys, runEnd as uploadRunEnd, textureBytes, texturesOf } from "@/lib/render/gpu-pace";
 import { setLiveryAtlasCap } from "@/lib/render/livery-atlas-size";
 import { releaseLiveryTileUploader, setLiveryTileCap, setLiveryTileUploader, type LiveryTileUploader } from "@/lib/render/livery-sheet";
@@ -312,7 +314,7 @@ import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/se
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
-import { noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
+import { frameHoldOf, noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
 import { CLIP_SOUND_PREROLL_S, clipFrameCount, clipSampleCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
 import { ClipSampleWindow, mixTapAvailable, startMixTap, type MixTap } from "@/lib/replay-clip/clip-tap";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
@@ -718,9 +720,10 @@ export interface DriveSnapshot {
   /**
    * The browser is why the game runs slowly (browser-advice.ts), said once per device by the menus: "software" (a CPU
    * rasteriser: graphics acceleration off), "integrated" (Windows on its integrated GPU under 40 fps; `laptop` when the
-   * battery shows it is one)
+   * battery shows it is one), "held30" (the browser or the system holds the page near 30 fps, likely a battery saver;
+   * `touch` on a phone or tablet)
    */
-  browserAdvice: { kind: "software" | "integrated"; laptop?: boolean } | null;
+  browserAdvice: BrowserAdvice | null;
   /**
    * The browser took the WebGL context away (a GPU reset, a driver crash, or a phone reclaiming a background tab): the
    * drive is frozen and draws nothing until the component remounts it. `hidden`: it went while the page was hidden
@@ -2134,6 +2137,8 @@ export class DriveSession {
     }
     /** Windows on an integrated GPU: its frame rate after the warm-up, for the "High performance" advice (once) */
     const lowFps = !mobileClassGpu() && integratedGpu(gpuName) && onWindows() && adviceOpen(browserStore(), "integrated") ? new LowFpsWatch() : null;
+    /** The browser or the system holding the page near 30 fps is still to be said on this device (once, past the warm-up) */
+    let held30Open = adviceOpen(browserStore(), "held30");
     /**
      * The context is gone: the frame loop keeps the network and the menus going but draws nothing and moves nothing,
      * and the component offers to load the circuit again on a new context. The old one is never reused: the sky's
@@ -2158,6 +2163,7 @@ export class DriveSession {
       else recordContextLoss(browserStore(), Date.now(), hidden);
       console.warn(`[gpu] ${prepared ? "WebGPU device" : "WebGL context"} lost (${appPhaseNow}${hidden ? ", page hidden" : ""}): the drive is paused`);
       releaseHeldKeys();
+      clearTouchInputs();
       this.silenceFeedback();
       this.publish({ gpuLost: { hidden, phase: appPhaseNow, ...(prepared ? { webgpu: true } : {}) } });
     };
@@ -2380,6 +2386,9 @@ export class DriveSession {
     // The composite is needed on any WebGPU renderer, `?bare` included: its GLSL ShaderMaterial can't draw there
     const virtualMirror = new VirtualMirror(renderer, scene, prepared?.kit.virtualMirror);
     let virtualMirrorShown = false;
+    // Live wing mirrors (created once a car's GLB attaches) and the mirror cadence clock (used by applyGraphics)
+    let wingMirrors: WingMirrors | null = null;
+    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
 
     // Three screens (Settings > Display > Screens): each screen draws its own view (TripleViewRig), turned and framed
     // for where it stands, through its own post-processing chain into its third of the canvas. The game camera stays
@@ -2575,7 +2584,7 @@ export class DriveSession {
     const crowdCars: THREE.Vector3[] = [];
     const crowdTier = (): CrowdTier => {
       const g = settings.graphics;
-      if (g.quality === "low") return "off";
+      if (g.quality === "low" || planNow?.shortScenery) return "off";
       if (g.quality === "ultra") return planNow?.crowds === false ? "high" : "ultra";
       return g.quality;
     };
@@ -2584,6 +2593,10 @@ export class DriveSession {
     let probeGrid: ProbeGrid | null = null;
     /** Bakes the grid again keeping what follows the sun (once: the grid asks, takeFollowRequest), or null */
     let followProbeSun: (() => void) | null = null;
+    /** Cancels any in-flight probe prepare/bake when the player switches to Low mid-bake */
+    let probeBakeGen = 0;
+    let probeBakeState: "idle" | "baking" | "done" = "idle";
+    let restartProbeBake: (() => void) | null = null;
     /**
      * The sky has had the session's conditions (the frame loop's first setConditions): before it the sun light still
      * points where the environment was built (a golden-hour sun), and a bake started then baked the bounce for that sun,
@@ -2668,7 +2681,11 @@ export class DriveSession {
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
-      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
+      if (disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
+      if (probeGrid) {
+        if (probeBakeState === "idle") restartProbeBake?.();
+        return;
+      }
       const lines: CorridorLine[] = [];
       const xyz: number[] = [];
       const hw: number[] = [];
@@ -2704,9 +2721,13 @@ export class DriveSession {
       // the clock running, or once the sun has moved after a bake without it (takeFollowRequest; the bake runs again,
       // its bounce crossfaded in). Kept, it holds the circuit's triangles and their index (tens of MB on a big circuit)
       const bake = (follow: boolean) => {
+        const myGen = ++probeBakeGen;
+        probeBakeState = "baking";
         const prepare = grid.prepareSteps([root], groundAt);
         const started = performance.now();
         const report = () => {
+          if (disposed || myGen !== probeBakeGen) return;
+          probeBakeState = "done";
           grid.timing.bakeMs = performance.now() - started;
           const st = grid.stats;
           console.info(
@@ -2716,7 +2737,7 @@ export class DriveSession {
         };
         let fallback: Generator<"build" | "bake", unknown, void> | null = null;
         const slice = (deadline?: IdleDeadline) => {
-          if (disposed) return;
+          if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
           const driving = appPhaseNow === "driving";
           const idleMs = deadline?.timeRemaining() ?? 8;
           if (!driving || idleMs >= 3) {
@@ -2738,22 +2759,22 @@ export class DriveSession {
                 while (!r.done && performance.now() < until);
                 if (r.done) {
                   const job = r.value;
-                  // For the session's sun (skyConditionsSet), not the one the environment was built with
+                  // Spawn the worker on its own idle tick (never at the tail of an already-spent prepare slice)
                   const start = () => {
-                    if (disposed) return;
+                    if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                     if (!skyConditionsSet) {
                       scheduleIdle(start);
                       return;
                     }
                     grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
+                      if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                       // No module worker here: the whole bake on this thread, in idle slices
                       console.warn("[probes] worker bake failed, baking on the main thread", e);
-                      if (disposed) return;
                       fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
                       scheduleIdle(slice);
                     });
                   };
-                  start();
+                  scheduleIdle(start);
                   return;
                 }
               }
@@ -2768,7 +2789,8 @@ export class DriveSession {
         };
         scheduleIdle(slice);
       };
-      bake(getTrackEnv().weather.conditions.timeScale > 0);
+      restartProbeBake = () => bake(getTrackEnv().weather.conditions.timeScale > 0);
+      restartProbeBake();
       followProbeSun = () => bake(true);
       if (profiling) (window as unknown as { __lcProbes?: unknown }).__lcProbes = grid;
     };
@@ -2904,8 +2926,8 @@ export class DriveSession {
                 : (resolveGtTyreBrand(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tyres") : null) ??
                   defaultGtTyreBrand(def.id, def.classId)),
             skin: skinFor(car),
-            // WebGL: the rigid bodywork casts through one twin per face side (WebGPU has its own: car-shadow-caster.ts)
-            shadowTwin: !prepared,
+            // WebGL: the rigid bodywork casts through one twin per face side (skipped on Low where sun shadows are off)
+            shadowTwin: !prepared && settings.graphics.quality !== "low",
           })
         : model.gt3Cockpit
           ? createGt3CarRig()
@@ -2914,7 +2936,7 @@ export class DriveSession {
               physics.tireCompound,
               def.physics === "lc25" ? LC25_MODEL_URL : LC26_MODEL_URL,
               // WebGL: the model's rigid bodywork casts through a simplified twin, as a ported car's
-              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared }
+              { ...(def.physics === "lc25" ? { chassis: model.rigConfig.chassis } : {}), shadowTwin: !prepared && settings.graphics.quality !== "low" }
             );
       rig.setLivery(livery);
       rig.setTireCompound(physics.tireCompound);
@@ -3409,7 +3431,7 @@ export class DriveSession {
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
-    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU, else none taken */
+    /** Where the automatic steps start from the player's own graphics: the floor on a weak GPU (above Low), else none taken */
     const ownStartLevel = (g: PlayerSettings["graphics"]) => (g.autoQuality ? weakGpuStartLevel(g.quality, g.renderScale, planOpts(g)) : 0);
     // The CPU's pressure where the browser reports it (cpu-pressure.ts): hot lately, the session starts no higher than
     // the last one ended
@@ -3548,6 +3570,11 @@ export class DriveSession {
       floodLights?.setEnabled(drawn !== "low");
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
+      visualFx.setSimplerOpponents(Boolean(plan.farCars));
+      const halfMirrors = Boolean(plan.halfMirrors);
+      mirrorClock.setHalfRate(halfMirrors);
+      virtualMirror.setBudget(halfMirrors ? VIRTUAL_MIRROR_HALF_FAR_M : VIRTUAL_MIRROR_FAR_M, halfMirrors ? 0.75 : 1);
+      wingMirrors?.setFar(halfMirrors ? WING_MIRROR_HALF_FAR_M : WING_MIRROR_FAR_M);
       trackState.setQuality(
         touchGraphics || bareRequested() || g.quality === "low"
           ? "off"
@@ -3570,8 +3597,9 @@ export class DriveSession {
       offroadUniforms.uGrass.value = offroadWanted && plan.grass === true ? 1 : 0;
       grassWanted = offroadWanted && plan.grass === true;
       grassEdge?.setEnabled(grassWanted);
-      // Ultra's trees keep their detail further out
-      setSceneryReach(webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
+      // Ultra's trees keep their detail further out; the auto-quality `scenery` rung pulls reach and density in
+      setSceneryReach(plan.shortScenery ? SHORT_SCENERY_REACH : webgpuKit !== null && g.quality === "ultra" && plan.reach === true ? ULTRA_REACH : 1);
+      setSceneryDensityScale(plan.shortScenery ? SHORT_SCENERY_DENSITY : 1);
       // Ultra's moving water in the harbour, ponds and pools (WebGPU)
       setCircuitWater(webgpuKit !== null && plan.water === true);
       // Ultra's darker contact shadows under the cars (its sky fills the cars' shadows more)
@@ -3754,7 +3782,15 @@ export class DriveSession {
             // program), not by the frame loop's sweep up to 60 frames on, after the cover (43 circuit and car programs
             // in one frame). The cars' finishes and dirt (car-surface.ts, off on Low) patch the materials made since
             // now too, not in the frames' next scan
-            if (trackRoot) buildProbeGrid(trackRoot);
+            if (g.quality === "low") {
+              // Cancel any in-flight probe bake so switching to Low stops burning background CPU (#381)
+              probeBakeGen++;
+              probeGrid?.cancelWorker();
+              if (probeBakeState === "baking") probeBakeState = "idle";
+            } else {
+              if (trackRoot) buildProbeGrid(trackRoot);
+              if (!prepared) carRig.ensureShadowTwin?.();
+            }
             prepareCarSurfaceNow(carRig.root);
             settleCars("graphics");
             compileForRelight("graphics");
@@ -3993,12 +4029,8 @@ export class DriveSession {
       }
       mouseClientY = e.clientY;
       if (!settings.mouseSteer) return;
-      const w = Math.max(1, window.innerWidth);
-      // Center 65% of screen maps smoothly to [-1, 1] steering lock with slight precision curve
-      const rawNorm = ((e.clientX / w) * 2 - 1) / 0.65;
-      const clamped = THREE.MathUtils.clamp(rawNorm, -1, 1);
-      mouseSteerValue =
-        Math.sign(clamped) * Math.pow(Math.abs(clamped), 1.18);
+      // Full lock at the player's travel from the middle of the window (65 % unless set: mouse-steer.ts)
+      mouseSteerValue = mouseSteerFromPointer(e.clientX, window.innerWidth, settings.mouseSteerTravel);
     };
 
     // The pointer gone off the page: the game no longer sees where it is, so the mouse pedals lift until it is back
@@ -4524,22 +4556,40 @@ export class DriveSession {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
+    let resizeRaf = 0;
     const onResize = () => {
       // The middle of the window moved under the pointer: the mouse pedals wait for it again
       mousePedals.release();
       // A headset fixes the canvas while it presents; the page is sized again when it ends
       if (!container || renderer.xr.isPresenting) return;
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      renderer.setSize(w, h);
       if (screensNow) {
         layoutScreens(true);
         return;
       }
-      camera.aspect =
-        container.clientWidth / Math.max(1, container.clientHeight);
+      camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
-      postFx.setSize(container.clientWidth, container.clientHeight);
+      postFx.setSize(w, h);
     };
+    const onViewportChange = () => {
+      onResize();
+      // Mobile browsers often finish laying out 100dvh a frame after orientationchange / fullscreenchange
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        onResize();
+      });
+    };
+    const containerRo = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    containerRo?.observe(container);
     window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onViewportChange);
+    document.addEventListener("fullscreenchange", onViewportChange);
+    document.addEventListener("webkitfullscreenchange", onViewportChange);
+    window.visualViewport?.addEventListener("resize", onResize);
 
     // A hidden tab stops the frame loop: zero the wheel rather than leave it holding the last force
     const onVisibilityChange = () => {
@@ -4552,12 +4602,14 @@ export class DriveSession {
       if (clipRun?.sound) holdClipSoundNow?.(clipRun);
       wheelFfb.stop();
       releaseHeldKeys();
+      clearTouchInputs();
       physicalKeys.clear();
       // The first frames back are no measure of the frame rate
       governor.interrupt();
     };
     // Leaving the page: the WebHID wheel gets its stop commands now (emergencyStop), as no later promise may run
     const onPageHide = () => {
+      clearTouchInputs();
       wheelFfb.stop();
       webHidFfb.emergencyStop();
     };
@@ -4569,6 +4621,7 @@ export class DriveSession {
     const onWindowBlur = () => {
       setCursorHidden(false);
       releaseHeldKeys();
+      clearTouchInputs();
       physicalKeys.clear();
       // Their keyups go to another window: the keys would stay swallowed, and a held camera key would open the panel
       cameraNudgeCodes.clear();
@@ -5112,9 +5165,8 @@ export class DriveSession {
     // The player's tyres' wear and heat as they look, and the field's estimate from them (tyre-look.ts)
     const playerTyreLooks: TyreLook[] = [];
     const fieldLookScratch: TyreLook = { wear: 0, heat: 0, grain: 0, blister: 0, pickup: 0 };
-    // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD and the live wing mirrors
+    // Cockpit extras, created once the LC26 model has loaded: the wheel's LCD (live wing mirrors hoisted above applyGraphics)
     let wheelDisplay: F1WheelScreen | null = null;
-    let wingMirrors: WingMirrors | null = null;
     /**
      * WebGPU, a car switched to mid-session: its mirrors' first drawn frame shows their live glass (as the loading's
      * warm-up frame does, showLiveForWarmUp), so the sun's shadow pass builds the live glass's pipeline then, in the
@@ -5125,6 +5177,7 @@ export class DriveSession {
     let mirrorsAfterSwitch = false;
     let liveMirrorsFrame: WingMirrors | null = null;
     const armLiveMirrorsFrame = () => {
+      wingMirrors?.setFar(planNow?.halfMirrors ? WING_MIRROR_HALF_FAR_M : WING_MIRROR_FAR_M);
       if (!mirrorsAfterSwitch || !wingMirrors) return;
       mirrorsAfterSwitch = false;
       liveMirrorsFrame = wingMirrors;
@@ -5212,8 +5265,6 @@ export class DriveSession {
       camera.layers.enable(OVERLAY_LAYER);
     });
     this.podium = podium;
-    // Which drawn frames render the live mirrors (every second one, every one at a low frame rate)
-    const mirrorClock = new MirrorClock(prepared ? true : MIRROR_EVERY_FRAME_BELOW_42FPS);
     // How the full-screen podium's aerial is filmed (set each frame)
     const podiumView: PodiumView = { fogDensity: 0.00035, still: false };
     // The career's pre-race show takes the camera while it plays; the drive's cameras start over after it
@@ -6875,8 +6926,29 @@ export class DriveSession {
       // The mouse's buttons as the pedals are keys, with their ramp and their pedal help (mouse-buttons.ts)
       const mouseButtonsLive = driving && !freeCamControl && !renderer.xr.isPresenting;
       const mouseBtn = mouseButtons.frame(mouseButtonUse(settingsNow.mouseSteer, settingsNow.mousePedals), mouseButtonsLive);
+      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the braking guide the player is shown
+      // (last frame's, following the grip), auto accelerate holds the throttle as a held button would, ramp and throttle
+      // help included, and lifts for any brake
+      const touchHelp = settingsNow.touch;
+      const autoBrake = touch
+        ? autoBrakeDemand({
+            level: touchHelp.autoBrake,
+            speedMs: physics.vxMs,
+            sMeters: physics.sMeters,
+            envelope: (shownGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
+            totalLengthM: track.totalLengthM,
+          })
+        : 0;
+      const autoThrottle =
+        touch !== null &&
+        autoThrottleHeld({
+          on: touchHelp.autoThrottle,
+          gear: physics.telemetry.gear,
+          playerBraking: touch.brake > 0 || touch.brakeBtn,
+          autoBrake,
+        });
       // Half-throttle key: a fixed part throttle for wet-like traction or slow corners
-      const kbThrottleTarget = keys.up || touch?.throttleBtn || mouseBtn.throttle ? 1 : keys.half ? kbTuning.halfThrottle : 0;
+      const kbThrottleTarget = keys.up || touch?.throttleBtn || autoThrottle || mouseBtn.throttle ? 1 : keys.half ? kbTuning.halfThrottle : 0;
       kb.throttle = rampKeyPedal(kb.throttle, kbThrottleTarget, dtSeconds, kbTuning.throttleRiseS || KB_THROTTLE_RISE_S, KEY_THROTTLE_FALL_S);
       // Half-brake key: a fixed part brake, for trail braking or a light lift
       const kbBrakeTarget = keys.down || touch?.brakeBtn || mouseBtn.brake ? 1 : keys.halfBrake ? kbTuning.halfBrake : 0;
@@ -6999,15 +7071,28 @@ export class DriveSession {
       let selectGear: -1 | 1 | undefined;
       if (touchInput.active) {
         if (driving) {
-          if (touchInput.shiftUp) runAction("shiftUp");
-          if (touchInput.shiftDown) runAction("shiftDown");
+          if (touchInput.shiftUp || touchInput.shiftUpCount > 0) {
+            runAction("shiftUp");
+            touchInput.shiftUp = false;
+            if (touchInput.shiftUpCount > 0) touchInput.shiftUpCount--;
+          }
+          if (touchInput.shiftDown || touchInput.shiftDownCount > 0) {
+            runAction("shiftDown");
+            touchInput.shiftDown = false;
+            if (touchInput.shiftDownCount > 0) touchInput.shiftDownCount--;
+          }
           if (touchInput.aero) runAction("aero");
           if (touchInput.boost) runAction("boostLatch");
           if (touchInput.overtake) runAction("overtake");
           if (touchInput.reverse) selectGear = -1;
           else if (touchInput.drive) selectGear = 1;
+        } else {
+          touchInput.shiftUp = false;
+          touchInput.shiftUpCount = 0;
+          touchInput.shiftDown = false;
+          touchInput.shiftDownCount = 0;
         }
-        touchInput.shiftUp = touchInput.shiftDown = touchInput.aero = touchInput.boost = touchInput.overtake = false;
+        touchInput.aero = touchInput.boost = touchInput.overtake = false;
         touchInput.reverse = touchInput.drive = false;
       }
       if (mouseBtn.shiftUp) runAction("shiftUp");
@@ -7025,7 +7110,7 @@ export class DriveSession {
       const inputs: ControlInputs = {
         // Every device at once: the one pressing furthest wins
         throttle: Math.max(kb.throttle * kbThrottleScale, gamepadThrottle, touch?.throttle ?? 0, mousePedal.throttle),
-        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0, mousePedal.brake),
+        brake: Math.max(kb.brake * kbBrakeScale, gamepadBrake, touch?.brake ?? 0, autoBrake, mousePedal.brake),
         steerLeft: 0,
         steerRight: 0,
         analogSteer: directSteer,
@@ -9348,7 +9433,12 @@ export class DriveSession {
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
-        const wingActive = !offscreenBare && carMirrorsInShot && !podium.playing && (warmupSettled || !prepared);
+        const wingActive =
+          !offscreenBare &&
+          carMirrorsInShot &&
+          !(planNow?.halfMirrors && vmOn && wingMirrors?.outside && !view.mirrorsInShot) &&
+          !podium.playing &&
+          (warmupSettled || !prepared);
         // On WebGL when the reflection probe is off (Low) or skipped, step ProbeReach once per frame so mirrors still cull
         if (!prepared && !probeStepped && mirrorReachSwitch.enabled && (vmActive || wingActive)) {
           reflectionProbe.viewReach.step();
@@ -9506,8 +9596,18 @@ export class DriveSession {
             if (!disposed) this.publish({ browserAdvice: { kind: "integrated", laptop: laptopFromBattery(battery) === true } });
           });
         }
-        // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does
-        noteDrivingFrame(drawIntervalMs, nowMs, nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs);
+        // The usage counter's frame bands leave the session's warm-up out, as the automatic quality does; each frame
+        // goes with what held it (the player's cap, or the browser or the system near 30 fps from the loading screen on)
+        const warmFrame = nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs;
+        const hold = frameHoldOf(pacer.cap, displayRate.intervalMs, displayRate.measured);
+        noteDrivingFrame(drawIntervalMs, nowMs, warmFrame, hold);
+        // Held near 30 by the browser or the system, not the player's cap: the menus say once that a battery saver is
+        // the likely cause (never over another notice still to be shown)
+        if (held30Open && warmFrame && hold === "system30" && this.snapshot.browserAdvice === null) {
+          held30Open = false;
+          console.info(`[gpu] the page is held near 30 fps (${displayRate.intervalMs.toFixed(1)} ms): the menus suggest the battery saver`);
+          this.publish({ browserAdvice: { kind: "held30", touch: touchGraphics } });
+        }
       } else if (!driving) lowFps?.interrupt();
 
       // Paused or in menus: 4 Hz keeps remote players current without burning 30 Hz HUD commits.
@@ -9671,7 +9771,13 @@ export class DriveSession {
       setCursorHidden(false);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      containerRo?.disconnect();
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onViewportChange);
+      document.removeEventListener("fullscreenchange", onViewportChange);
+      document.removeEventListener("webkitfullscreenchange", onViewportChange);
+      window.visualViewport?.removeEventListener("resize", onResize);
       // The shared connection stays up (a circuit switch remounts this component)
       multiplayerSync.onStatusChange = undefined;
       wheelDisplay?.dispose();
