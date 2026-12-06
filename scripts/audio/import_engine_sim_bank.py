@@ -12,7 +12,8 @@ The full-load column becomes the `on` layer and the closed-throttle column the `
 records the exhaust outside the car, which is the `ext` view as it is; the `int` view is the same loop through the
 cabin's transfer function (bulkhead and tunnel modes, the bonnet air box, the cabin's high-frequency loss), applied
 circularly so each loop still closes on itself. Every loop is levelled on the repository's loudness curve. The
-transaxle whine and the shift, backfire and pop one-shots come from `synth_lc_gt3_bank.py`'s shapes, and the limiter
+gear whine and final drive come from `synth_lc_gt3_bank.py`'s transaxle model, the shift, backfire and pop one-shots from
+its shapes (`engine_sim_drive_tools.py shifts` swaps in shifts cut from an Engine Simulator drive), and the limiter
 is a 25 Hz stutter of the top interior loop.
 
 Usage:
@@ -149,8 +150,7 @@ def main() -> None:
             "ext": [[0.0, 0.0], [0.1, 0.22], [0.25, 0.52], [0.5, 0.8], [0.75, 0.94], [1.0, 1.0]],
             "int": [[0.0, 0.0], [0.1, 0.25], [0.25, 0.55], [0.5, 0.82], [0.75, 0.95], [1.0, 1.0]],
         },
-        "driveline": {"kmhPerRadS": 1.269, "torqueRefNm": 3600, "coastTorqueRefNm": 1100, "floor": 0.12, "gain": {"int": 0.7, "ext": 0.22}},
-        "loadFilter": {"coastHz": 2200, "loadHz": 14000, "tauS": 0.025},
+                "loadFilter": {"coastHz": 2200, "loadHz": 14000, "tauS": 0.025},
         "viewTone": {
             "int": {"peakHz": 200, "peakDb": 3.0, "peakQ": 1.3, "shelfHz": 4000, "shelfDb": -2.5},
             "ext": {"peakHz": 760, "peakDb": 1.8, "peakQ": 1.1, "shelfHz": 5000, "shelfDb": 1.5},
@@ -183,12 +183,7 @@ def main() -> None:
     for view in ("ext", "int"):
         manifest["engine"][view].sort(key=lambda e: (e["layer"], e["rpm"]))
 
-    for layer in ("on", "off"):
-        fn = f"trans_{layer}_160.ogg"
-        wav = F1.synth_transmission_loop(layer, 54100 + (layer == "off")) * 0.9
-        F1.encode_ogg(args.ffmpeg, wav, out / fn)
-        written.add(fn)
-        manifest["transmission"].append({"file": fn, "layer": layer, "drivetrainSpeed": 160, "channels": 1, "rms": round(rms(wav), 4)})
+    LC.add_driveline(out, args.ffmpeg, manifest, written)
 
     top_rpm = min(rows, key=lambda r: abs(r - args.limiter_rpm))
     top = loops[f"engine_int_on_{top_rpm}.ogg"]

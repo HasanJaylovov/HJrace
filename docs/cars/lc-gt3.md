@@ -69,7 +69,15 @@ added. Like every car's files the bank is hosted, not committed (`public/cars/` 
    "idleRpm": 1900, "rpms": [1900, 3000, 4000, 5000, 6000, 7000, 8000] }`, then `.\Build-Generator.ps1` and
    `.\Generate-All.ps1`.
 2. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --preview <dir>`
-3. `npm run upload-hosted`
+3. With a driving recording of the sim along `scripts/audio/engine-sim/lc-gt3-drive.csv`
+   (`scripts/physics/lc-gt3-drive-trace.ts` writes it): `python3 -P scripts/audio/engine_sim_drive_tools.py shifts
+   <drive.wav> <drive.csv> --bank public/cars/lc-gt3/audio` swaps in shift one-shots cut from it, and `... layers
+   <drive.wav> <drive.csv> --bank ... --out <mix.wav>` previews the drive with the gear whine and final drive.
+4. `npm run upload-hosted`
+
+The transaxle is its own: each straight-cut pair whines at the engine's speed times its input gear's teeth (15, 18, 21,
+23, 25, 27 for 1st to 6th: `gearWhine` in the manifest, which `src/lib/sim/lc26-audio.ts` plays), so every gear has
+its own note that saws with the revs, and the 37:10 spiral-bevel final drive hums with the driveshafts.
 
 `scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Windows tools.
 

@@ -14,7 +14,8 @@ Clean-room synthesis (no recordings, no third-party assets), in LibreCorsa's mul
   - Two side exits ahead of the rear wheels (`ext`), a bonnet air box and the transaxle tunnel in the cabin (`int`).
   - Overrun (`off`): a lean, crackling cut with the hollow 1st/2nd cycle orders brought up.
 - No turbo and no hybrid machine.
-- Straight-cut six-speed transaxle whine, pitched and levelled by driveshaft speed and torque (`driveline`).
+- Straight-cut gear whine pitched by the engine's speed and the loaded pair's teeth (`gearWhine`), and the spiral-bevel
+  final drive on the driveshafts (`transmission`, `driveline`).
 - Shift, overrun backfire and pop one-shots, and a 25 Hz limiter stutter from the top interior loop.
 
 Usage:
@@ -209,6 +210,103 @@ def synth_v8_engine_loop(rpm: int, n_cycles: int, view: str, layer: str, seed: i
     return level_loop(mix, lo + (hi - lo) * rpm_norm, peak_ceiling=0.92)
 
 
+# The six-speed transaxle's straight-cut pairs: teeth of each gear's input-shaft gear on a 52-tooth centre distance
+# (the input gear's teeth ≈ 52 / (1 + ratio) for the ratios in LcGt3Config.ts), and the spiral-bevel final drive,
+# a 10-tooth pinion on a 37-tooth ring (3.7)
+GEAR_TEETH = [15, 18, 21, 23, 25, 27]
+RING_TEETH = 37
+WHINE_BASE_HZ = 1000.0
+# Road speed per rad/s of driveshaft on the 0.3525 m rear tyre
+KMH_PER_RADS = 3.6 * 0.3525
+
+
+def synth_gear_whine_loop(seed: int) -> np.ndarray:
+    """
+    The loaded straight-cut pair's mesh at `WHINE_BASE_HZ`, which the player pitches by engine speed × the pair's input
+    teeth (`gearWhine` in the manifest): the mesh and its 2nd and 3rd harmonics, sidebands at the input shaft's turn
+    (runout, ±1/20 of the mesh), a little tooth-to-tooth roughness, and a narrow band of rattle round the mesh. Two
+    seconds hold whole cycles of every component
+    """
+    rng = np.random.default_rng(seed)
+    n = int(2.0 * RATE)
+    t = np.arange(n) / RATE
+    shaft = WHINE_BASE_HZ / 20.0
+    y = np.zeros(n)
+    for mult, gain in [(1.0, 1.0), (2.0, 0.42), (3.0, 0.16)]:
+        f0 = WHINE_BASE_HZ * mult
+        y += gain * np.sin(2.0 * math.pi * f0 * t + rng.uniform(0, 2 * math.pi))
+        for k, sb in [(1, 0.16), (2, 0.06)]:
+            for sign in (-1, 1):
+                y += gain * sb * np.sin(2.0 * math.pi * (f0 + sign * k * shaft) * t + rng.uniform(0, 2 * math.pi))
+    y /= rms(y) + 1e-12
+    rough = circular_filter(
+        rng.standard_normal(n),
+        lambda f: np.exp(-0.5 * ((f - WHINE_BASE_HZ) / 60.0) ** 2) + 0.5 * np.exp(-0.5 * ((f - 2 * WHINE_BASE_HZ) / 110.0) ** 2),
+    )
+    rough /= rms(rough) + 1e-12
+    rattle = circular_filter(
+        rng.standard_normal(n),
+        lambda f: np.exp(-0.5 * ((f - 2600.0) / 900.0) ** 2) * ((f / 600.0) ** 2 / (1.0 + (f / 600.0) ** 2)),
+    )
+    rattle /= rms(rattle) + 1e-12
+    return level_loop(0.82 * y + 0.3 * rough + 0.12 * rattle, 0.07, peak_ceiling=0.6)
+
+
+def synth_final_drive_loop(layer: str, seed: int) -> np.ndarray:
+    """
+    The spiral-bevel final drive at 160 km/h (the `transmission` loop, pitched by the driveshafts): the ring's mesh,
+    smoother than the straight-cut pairs (fewer harmonics, more broadband), the coast flank a little brighter
+    """
+    rng = np.random.default_rng(seed)
+    shaft_hz = (160.0 / KMH_PER_RADS) / (2.0 * math.pi)
+    mesh = shaft_hz * RING_TEETH
+    dur = 2.0
+    n = int(dur * RATE)
+    t = np.arange(n) / RATE
+    on = layer == "on"
+    y = np.zeros(n)
+    for mult, gain in ([(1.0, 1.0), (2.0, 0.22)] if on else [(1.0, 0.9), (2.0, 0.34), (3.0, 0.1)]):
+        f0 = round(mesh * mult * dur) / dur
+        y += gain * np.sin(2.0 * math.pi * f0 * t + rng.uniform(0, 2 * math.pi))
+        sb = round(shaft_hz * dur) / dur
+        for sign in (-1, 1):
+            y += gain * 0.1 * np.sin(2.0 * math.pi * (f0 + sign * sb) * t + rng.uniform(0, 2 * math.pi))
+    y /= rms(y) + 1e-12
+    band = circular_filter(rng.standard_normal(n), lambda f: np.exp(-0.5 * ((f - mesh) / (0.12 * mesh)) ** 2))
+    band /= rms(band) + 1e-12
+    return level_loop(0.75 * y + 0.4 * band, 0.035 if on else 0.028, peak_ceiling=0.5)
+
+
+def add_driveline(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written: set[str]) -> None:
+    """The gear whine and the final drive's loops, into a bank's folder and manifest"""
+    manifest["transmission"] = []
+    for i, layer in enumerate(("on", "off")):
+        fn = f"trans_{layer}_160.ogg"
+        wav = synth_final_drive_loop(layer, 54200 + i)
+        encode_ogg(ffmpeg, wav, out_dir / fn)
+        written.add(fn)
+        manifest["transmission"].append({"file": fn, "layer": layer, "drivetrainSpeed": 160, "channels": 1, "rms": round(rms(wav), 4)})
+    whine = synth_gear_whine_loop(54210)
+    encode_ogg(ffmpeg, whine, out_dir / "gear_whine.ogg")
+    written.add("gear_whine.ogg")
+    manifest["gearWhine"] = {
+        "file": "gear_whine.ogg",
+        "channels": 1,
+        "rms": round(rms(whine), 4),
+        "baseHz": WHINE_BASE_HZ,
+        "teeth": GEAR_TEETH,
+        "floor": 0.2,
+        "gain": {"int": 0.55, "ext": 0.12},
+    }
+    manifest["driveline"] = {
+        "kmhPerRadS": round(KMH_PER_RADS, 4),
+        "torqueRefNm": 3600,
+        "coastTorqueRefNm": 1100,
+        "floor": 0.15,
+        "gain": {"int": 0.45, "ext": 0.12},
+    }
+
+
 def build_bank(out_dir: Path, ffmpeg: str) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {
@@ -258,16 +356,8 @@ def build_bank(out_dir: Path, ffmpeg: str) -> None:
                 manifest["engine"][view].append({"file": fn, "layer": layer, "rpm": rpm, "channels": 1, "rms": r})
                 print(f"  {fn:<28} {len(wav) / RATE:5.3f}s rms={r:.4f} peak={np.max(np.abs(wav)):.3f}")
 
-    print("2. Transaxle whine")
-    for layer in ("on", "off"):
-        seed += 1
-        fn = f"trans_{layer}_160.ogg"
-        wav = F1.synth_transmission_loop(layer, seed) * 0.9
-        encode_ogg(ffmpeg, wav, out_dir / fn)
-        written.add(fn)
-        manifest["transmission"].append(
-            {"file": fn, "layer": layer, "drivetrainSpeed": 160, "channels": 1, "rms": round(rms(wav), 4)}
-        )
+    print("2. Gear whine and final drive")
+    add_driveline(out_dir, ffmpeg, manifest, written)
 
     print("3. One-shots")
     # The F1 bank's shift, backfire and pop shapes; its turbo blow-off left out and its limiter rebuilt from this
