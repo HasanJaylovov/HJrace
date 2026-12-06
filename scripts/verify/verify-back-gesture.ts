@@ -127,6 +127,29 @@ async function main() {
   stayOpen();
   await settle();
 
+  // Stale lcBack entry from a previous page load (persisted across reload): real Back landing on it still closes the live layer
+  history.pushState({ lcBack: true, lcBackPage: 'old-page', lcBackId: 1, lcBackRun: 1 });
+  const afterReload = openBackLayer(() => closed.push('afterReload'));
+  systemBack();
+  check('Back landing on a stale pre-reload lcBack entry still closes the live layer', closed.at(-1) === 'afterReload' && backGestureState().layers === 0);
+  afterReload();
+  await settle();
+  stack.splice(1);
+
+  // Stale lcBack entry left behind after flushSpare bailed under an external route: later Back landing on it still closes a new layer
+  const orphaned = openBackLayer(() => closed.push('orphaned'));
+  history.pushState({ route: '/other' });
+  orphaned();
+  await settle();
+  // User backs off /other onto the orphaned lcBack entry from this page load, then opens a fresh layer and backs again
+  systemBack();
+  const freshAfterOrphan = openBackLayer(() => closed.push('freshAfterOrphan'));
+  systemBack();
+  check('Back landing on an orphaned lcBack entry from a bailed flush still closes the new layer', closed.at(-1) === 'freshAfterOrphan' && backGestureState().layers === 0);
+  freshAfterOrphan();
+  await settle();
+  stack.splice(1);
+
   if (failures.length) {
     console.error(`\n${failures.length} check(s) failed`);
     process.exit(1);

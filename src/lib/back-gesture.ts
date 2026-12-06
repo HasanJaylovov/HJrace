@@ -22,6 +22,10 @@ interface Layer {
 }
 
 const layers: Layer[] = [];
+/** Live history entry IDs pushed by this page load (1:1 with unpopped layers plus `spare`) */
+const activeIds: number[] = [];
+const PAGE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+let nextEntryId = 0;
 /** Fallback pop counter only when `window.history` has no `state` property */
 let ownPops = 0;
 /**
@@ -36,6 +40,8 @@ let listening = false;
 
 interface BackState {
   lcBack?: boolean;
+  lcBackPage?: string;
+  lcBackId?: number;
   lcBackRun?: number;
 }
 
@@ -45,24 +51,28 @@ const currentBackState = (): { hasState: boolean; state: BackState | null } => {
   return { hasState, state: raw && typeof raw === "object" ? (raw as BackState) : null };
 };
 
+const isOwnLiveState = (state: BackState | null): boolean =>
+  Boolean(state?.lcBack && state.lcBackPage === PAGE_ID && typeof state.lcBackId === "number");
+
 const isTopOurs = (): boolean => {
   const { hasState, state } = currentBackState();
-  return !hasState || Boolean(state?.lcBack);
+  return !hasState || (isOwnLiveState(state) && activeIds.length > 0 && state!.lcBackId === activeIds[activeIds.length - 1]);
 };
 
 function onPopState(): void {
   const { hasState, state } = currentBackState();
   if (hasState) {
-    // Compare the surviving consecutive `lcBack` run against open layers instead of relying on a timed counter:
-    // our own `history.go(-n)` lands with `lcBackRun >= layers.length` even after a long main-thread stall.
-    const run = state?.lcBack && typeof state.lcBackRun === "number" ? state.lcBackRun : 0;
-    if (run >= layers.length) return;
+    // Only ignore a pop when history lands directly on the exact live entry currently backing the top layer
+    // (matching both this page load and the live entry id). Stale entries from a reload or a bailed flush never match.
+    const expectedTopId = activeIds.length > 0 ? activeIds[activeIds.length - 1] : undefined;
+    if (expectedTopId !== undefined && isOwnLiveState(state) && state!.lcBackId === expectedTopId) return;
   } else if (ownPops > 0) {
     ownPops--;
     return;
   }
   const top = layers.pop();
   if (!top) return;
+  if (activeIds.length > 0) activeIds.pop();
   top.popped = true;
   top.onBack();
 }
@@ -73,12 +83,14 @@ function flushSpare(): void {
   const n = spare;
   spare = 0;
   const { hasState, state } = currentBackState();
-  if (hasState && !state?.lcBack) {
-    // Another history entry sits on top of ours: leave navigation alone rather than undoing it
+  if (hasState && (!isOwnLiveState(state) || activeIds.length === 0 || state!.lcBackId !== activeIds[activeIds.length - 1])) {
+    // Another history entry sits on top of ours: leave navigation alone and drop the orphaned entry ids
+    activeIds.splice(Math.max(0, activeIds.length - n), n);
     return;
   }
   const pop = hasState && typeof state?.lcBackRun === "number" ? Math.min(n, state.lcBackRun) : n;
   if (pop <= 0) return;
+  activeIds.splice(Math.max(0, activeIds.length - n), n);
   if (!hasState) ownPops++;
   try {
     window.history.go(-pop);
@@ -99,11 +111,16 @@ export function openBackLayer(onBack: () => void): () => void {
     // An entry a closed layer left, not yet taken off: this layer takes it over
     spare--;
   } else {
-    if (spare > 0) spare = 0;
+    if (spare > 0) {
+      activeIds.splice(Math.max(0, activeIds.length - spare), spare);
+      spare = 0;
+    }
     try {
       const { state } = currentBackState();
-      const prevRun = state?.lcBack && typeof state.lcBackRun === "number" ? state.lcBackRun : 0;
-      window.history.pushState({ lcBack: true, lcBackRun: prevRun + 1 }, "");
+      const prevRun = isTopOurs() && typeof state?.lcBackRun === "number" ? state.lcBackRun : 0;
+      const entryId = ++nextEntryId;
+      window.history.pushState({ lcBack: true, lcBackPage: PAGE_ID, lcBackId: entryId, lcBackRun: prevRun + 1 }, "");
+      activeIds.push(entryId);
     } catch {
       // A sandboxed frame without history: Back does what the browser does
       layer.popped = true;
