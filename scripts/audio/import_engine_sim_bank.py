@@ -214,11 +214,12 @@ def main() -> None:
         for view in ("ext", "int"):
             inputs: list[str] = []
             for r in sweep:
-                inputs += ["-i", str(out / f"engine_{view}_on_{r}.ogg")]
+                # Each point held ≈ 2 s (the loops can be under 1 s) before a short crossfade to the next
+                inputs += ["-stream_loop", "2", "-i", str(out / f"engine_{view}_on_{r}.ogg")]
             chain, prev = [], "[0]"
             for i in range(1, len(sweep)):
                 tag = f"[a{i}]" if i < len(sweep) - 1 else ""
-                chain.append(f"{prev}[{i}]acrossfade=d=0.6{tag}")
+                chain.append(f"{prev}[{i}]acrossfade=d=0.25{tag}")
                 prev = tag
             subprocess.run(
                 [args.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(chain), "-b:a", "160k",
