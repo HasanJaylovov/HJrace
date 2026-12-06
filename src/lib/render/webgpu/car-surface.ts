@@ -220,9 +220,9 @@ registerNodePatch("car-surface", (material, ...args) => {
     hookStep(material, "setupDiffuseColor", {
       after: () => {
         if (!on()) return;
-        const cosT = saturate(dot(positionViewDirection, normalView));
+        const cosT = saturate(abs(dot(positionViewDirection, normalView)));
         const fres = pow(float(1.0).sub(cosT), 5.0).mul(0.96).add(0.04);
-        const outer = mix(diffuseColor.a, 1.0, fres.mul(0.8));
+        const outer = select(diffuseColor.a.greaterThan(0.02), mix(diffuseColor.a, 1.0, fres.mul(0.8)), diffuseColor.a);
         const inner = select(diffuseColor.a.lessThan(0.85), min(diffuseColor.a, 0.14), diffuseColor.a);
         diffuseColor.a.assign(select(frontFacing, outer, inner));
       },
