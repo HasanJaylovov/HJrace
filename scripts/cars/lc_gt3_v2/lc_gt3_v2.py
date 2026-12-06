@@ -104,7 +104,11 @@ def vents_from_image(v1, K, shell, pal, parts, cam, loops, depth=0.035):
 # Aero and small parts, placed to concept 03 (positions checked by overlay through the matched cameras)
 # ---------------------------------------------------------------------------------------------------------------
 P = dict(
-    mirror=dict(x=0.97, y=-0.10, z=0.90),
+    # the housing's centre, span (x), height, depth ahead of / behind its centre, and sweep (its outer end further
+    # back); the stalk's foot on the door top at (foot_y, foot_z), out to its elbow under the housing (both views'
+    # mirror triangulated: housing 0.92 to 1.12 out, top at z 0.924, stalk foot 0.79 high on the door)
+    mirror=dict(c=(1.018, -0.138, 0.880), span=0.205, h=0.090, d_front=0.060, d_rear=0.026, sweep=9.0,
+                foot_y=-0.15, foot_z=0.80, elbow=(1.040, -0.140, 0.808), chord=0.034, thick=0.011),
     # the blade: from y0 to y1, its underside at z0, `blade` thick, out to x_out with a small upturned edge `edge` high;
     # the sill riser stands `stand` proud of the body's side (probed) up to z_top, where it is chamfered back into the
     # body; the rear end's outer corner is cut back by `tail_cut` over `tail_len`
@@ -169,18 +173,116 @@ def exhaust_recess(v1, shell, pal, p=P, depth=0.05):
     return shell
 
 
+def _mesh(name, verts, faces, material):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(map(float, v)) for v in verts], [], faces)
+    me.validate(); me.update()
+    for f in me.polygons:
+        f.use_smooth = True
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(material)
+    return o
+
+
+def build_mirrors(v1, pal, probe, m, n_span=22, n_sec=24):
+    """The door mirrors as the concept draws them: a long, low teal housing, round ahead and flat behind where the
+    glass sits in a teal rim, its outer end swept back; on a thin black blade stalk that leaves the door top level,
+    runs out and turns up into the housing's underside"""
+    out = []
+    for side in (1, -1):
+        c = np.array(m["c"], float) * [side, 1, 1]
+        a = math.radians(m["sweep"])
+        U = np.array([side * math.cos(a), math.sin(a), 0.0])      # along the span, outwards
+        Wd = np.array([-side * math.sin(a), math.cos(a), 0.0])    # backwards, square to the span
+        Hd = np.array([0.0, 0.0, 1.0])
+        verts, faces = [], []
+        th = np.linspace(0, 2 * np.pi, n_sec, endpoint=False)
+        cs, sn = np.cos(th), np.sin(th)
+        # the section: rounded ahead (cos < 0), nearly flat behind; a slight droop at the front's lower edge
+        w_sec = np.where(cs < 0, -m["d_front"] * np.abs(cs) ** (2 / 2.4), m["d_rear"] * np.abs(cs) ** (2 / 9.0))
+        h_sec = np.sign(sn) * np.abs(sn) ** (2 / 3.2) * m["h"] / 2
+        ts = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n_span))      # stations bunched at the rounded ends
+        for t in ts:
+            e = (1 - abs(2 * t - 1) ** 3.0) ** (1 / 3.0)
+            e = max(e, 0.08)
+            k = (0.86 + 0.14 * t) * e                                 # the inner end a little smaller
+            u = (t - 0.5) * m["span"]
+            for w, h in zip(w_sec * k, h_sec * (0.6 + 0.4 * e) * (0.9 + 0.1 * t)):
+                verts.append(c + U * u + Wd * w + Hd * h)
+        for i in range(n_span - 1):
+            for j in range(n_sec):
+                a0, a1 = i * n_sec + j, i * n_sec + (j + 1) % n_sec
+                b0, b1 = a0 + n_sec, a1 + n_sec
+                faces.append((a0, b0, b1, a1) if side > 0 else (a0, a1, b1, b0))
+        for i, end in ((0, -1), (n_span - 1, 1)):
+            ring = [i * n_sec + j for j in range(n_sec)]
+            ctr = np.mean([verts[r] for r in ring], axis=0)
+            verts.append(ctr); ci = len(verts) - 1
+            for j in range(n_sec):
+                f = (ring[j], ring[(j + 1) % n_sec], ci)
+                faces.append(f if (end * side) > 0 else f[::-1])
+        pod = _mesh("mirror_pod", verts, faces, pal["accent"])
+        out.append(pod)
+        # the glass: a rounded rectangle on the flat back, inside a rim, 1.5 mm proud of it
+        gw, gh, r = m["span"] * 0.40, m["h"] * 0.36, 0.022
+        q = []
+        for cx, cz, a0 in ((gw - r, gh - r, 0), (-gw + r, gh - r, 90), (-gw + r, -gh + r, 180), (gw - r, -gh + r, 270)):
+            for k in range(7):
+                ang = math.radians(a0 + k * 15)
+                q.append((cx + r * math.cos(ang), cz + r * math.sin(ang)))
+        g0 = c + Wd * (m["d_rear"] + 0.0015) + U * (0.006)
+        gv = [g0 + U * u + Hd * h for u, h in q] + [g0]
+        n = len(q)
+        gf = [((i + 1) % n, i, n) if side > 0 else (i, (i + 1) % n, n) for i in range(n)]
+        out.append(_mesh("mirror_glass", gv, gf, pal["mirror"]))
+        # the stalk: a blade (chord fore and aft) from the door top out to the elbow, then up into the housing
+        loc, _n = probe.surface("x", m["foot_y"], m["foot_z"])
+        x_foot = (float(loc[0]) if loc is not None else 0.93) - 0.012
+        el = np.array(m["elbow"], float)
+        ctrl = [np.array([x_foot, m["foot_y"], m["foot_z"]]), np.array([el[0] - 0.05, el[1], el[2] - 0.002]), el,
+                np.array([el[0] + 0.006, el[1], el[2] + 0.03]), np.array([el[0] + 0.006, el[1] + 0.004, c[2] - m["h"] * 0.1])]
+        ctrl = [p_ * [side, 1, 1] for p_ in ctrl]
+        path = []
+        for i in range(len(ctrl) - 1):
+            p0, p1 = ctrl[max(i - 1, 0)], ctrl[i]
+            p2, p3 = ctrl[i + 1], ctrl[min(i + 2, len(ctrl) - 1)]
+            for t in np.linspace(0, 1, 8, endpoint=False):
+                path.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+        path.append(ctrl[-1])
+        ns = 12
+        sv, sf = [], []
+        for i, pnt in enumerate(path):
+            T = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+            T = T / max(np.linalg.norm(T), 1e-9)
+            Y = np.array([0.0, 1.0, 0.0]) - T * T[1]
+            Y = Y / max(np.linalg.norm(Y), 1e-9)
+            X = np.cross(T, Y)
+            for j in range(ns):
+                ang = 2 * math.pi * j / ns
+                # a thin aerofoil: blunt ahead, fine behind
+                yy = math.cos(ang) * m["chord"] / 2
+                tt = math.sin(ang) * m["thick"] / 2 * (1.0 - 0.45 * max(0.0, math.cos(ang)))
+                sv.append(pnt + Y * yy + X * tt)
+        for i in range(len(path) - 1):
+            for j in range(ns):
+                a0, a1 = i * ns + j, i * ns + (j + 1) % ns
+                f = (a0, a1, a1 + ns, a0 + ns)
+                sf.append(f if side > 0 else f[::-1])
+        for i, end in ((0, -1), (len(path) - 1, 1)):
+            sv.append(np.mean(sv[i * ns:(i + 1) * ns], axis=0)); ci = len(sv) - 1
+            for j in range(ns):
+                f = (i * ns + j, i * ns + (j + 1) % ns, ci)
+                sf.append(f if end * side < 0 else f[::-1])
+        out.append(_mesh("mirror_stalk", sv, sf, pal["black"]))
+    return out
+
+
 def build_parts(v1, pal, parts, probe, probe_nose=None, p=P):
     build_skirt(v1, pal, parts, probe_nose or probe, p["skirt"])
     import lc_gt3_rear_aero as RA
     RA.build_rear_aero(v1, pal, parts, probe)
-    m = p["mirror"]
-    v1_mirrors = []
-    v1.build_mirrors(pal, v1_mirrors)
-    for o in v1_mirrors:
-        o.location.x += math.copysign(m["x"] - 0.955, o.location.x)
-        o.location.y += m["y"] - (-0.43)
-        o.location.z += m["z"] - 0.945
-    parts += v1_mirrors
+    parts += build_mirrors(v1, pal, probe, p["mirror"])
     e = p["exhaust"]
     for side in (1, -1):
         for y in e["ys"]:
@@ -206,7 +308,7 @@ def build_parts(v1, pal, parts, probe, probe_nose=None, p=P):
         parts.append(cap)
 
 
-ZONES = dict(rear_lower=dict(y_min=1.70, z_max=0.372))
+ZONES = dict(rear_lower=dict(y_min=1.62, z_max=0.372, z_max_paint=0.44, band_y=1.80, band_z=0.70, z_cap=0.55))
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -221,14 +323,21 @@ TEAL_REGIONS = dict(
              ("z", 0.78, -0.93, "c"), ("z", 0.72, -0.95, "c"), ("z", 0.70, -1.15), ("z", 0.66, -1.35), ("z", 0.61, -1.55),
              ("z", 0.57, -1.75), ("z", 0.53, -1.85, "c")],
             [("z", 0.70, -1.45), ("z", 0.76, -1.10)], "side"),
-    # the shoulder line from behind the front wheel, under the side glass, up round the quarter glass, over the haunch
-    # to the tail
-    shoulder=([("x", -1.05, 0.784, "c"), ("x", -0.9, 0.768), ("x", -0.6, 0.760), ("x", -0.2, 0.766), ("x", 0.4, 0.789),
-               ("x", 0.9, 0.812), ("x", 1.15, 0.814), ("x", 1.4, 0.810), ("x", 1.65, 0.80), ("x", 1.85, 0.76),
-               ("x", 1.96, 0.69, "c"), ("x", 1.96, 0.79, "c"), ("x", 1.8, 0.85), ("x", 1.55, 0.885), ("x", 1.36, 0.905),
-               ("x", 1.26, 0.96), ("x", 1.16, 1.005, "c"), ("x", 1.10, 0.97), ("x", 1.08, 0.893, "c"), ("x", 0.95, 0.880),
-               ("x", 0.5, 0.855), ("x", 0.0, 0.835), ("x", -0.4, 0.815), ("x", -0.8, 0.800)],
-              [("x", -0.5, 0.795), ("x", 0.0, 0.81), ("x", 1.5, 0.85)], "side"),
+    # the shoulder line from behind the front wheel along under the side glass to the middle of the door, where the
+    # traced swoosh below takes over (the two overlap, their edges level there)
+    shoulder=([("x", -1.05, 0.784, "c"), ("x", -0.9, 0.768), ("x", -0.6, 0.760), ("x", -0.2, 0.764), ("x", 0.25, 0.774, "c"),
+               ("x", 0.25, 0.845, "c"), ("x", 0.0, 0.835), ("x", -0.4, 0.815), ("x", -0.8, 0.800)],
+              [("x", -0.5, 0.795), ("x", 0.0, 0.80)], "side"),
+    # the swoosh traced straight off the concept's rear view (pixels of 03-rear.png, which sees the right side; "crm"
+    # is that camera mirrored onto the left): along under the side glass, up the sail behind the quarter glass to the
+    # roof, then a narrowing stripe down the haunch into the band round the tail's light ring
+    swoosh=([("crm", 1040, 309, "c"), ("crm", 1002, 309), ("crm", 925, 311), ("crm", 873, 306), ("crm", 803, 296),
+             ("crm", 792, 286), ("crm", 797, 261, "c"), ("crm", 764, 282), ("crm", 755, 294), ("crm", 772, 310, "c"),
+             ("crm", 736, 316), ("crm", 694, 321), ("crm", 594, 346), ("crm", 563, 358), ("crm", 506, 368, "c"),
+             ("crm", 508, 384, "c"), ("crm", 560, 376), ("crm", 638, 371), ("crm", 748, 332), ("crm", 769, 326),
+             ("crm", 804, 321), ("crm", 856, 320), ("crm", 900, 327), ("crm", 944, 334), ("crm", 1000, 331),
+             ("crm", 1040, 328, "c")],
+            [("crm", 980, 320), ("crm", 700, 336), ("crm", 600, 356), ("crm", 785, 300)], "side"),
     # the L low on the doors: along the sill and up the front of the rear wheel arch, its leading edge raked and kept
     # 2 cm behind the door's shut line (lc_gt3_panels.DOOR_LOWER) so the two cuts never cross
     door_l=([("x", -0.50, 0.10, "c"), ("x", 0.935, 0.10, "c"), ("x", 0.935, 0.52), ("x", 0.90, 0.552), ("x", 0.75, 0.552),
@@ -237,6 +346,26 @@ TEAL_REGIONS = dict(
             [("x", 0.0, 0.22), ("x", 0.83, 0.40)], "side"),
 )
 
+
+
+def frame_region(panes, width=0.02, n=48):
+    """The black frame round the side glass, as the concept has it: the side pane's outline (windows.json, side
+    view) grown by `width`; filled whole, the glazing then cuts the glass out of its middle and leaves the band"""
+    import lc_gt3_glazing as G
+    side = next(p for p in panes if p["name"] == "side")
+    q = G.fair(side["outline"], side.get("round", 0.02))
+    q = q + G.normals2(q) * width
+    i = np.linspace(0, len(q), n, endpoint=False).astype(int)
+    c = q.mean(0)
+    return ([("x", float(y), float(z)) for y, z in q[i]], [("x", float(c[0]), float(c[1]))], "side")
+
+
+def paint_frame(v1, R, shell, pal, panes):
+    """The window frame in the palette's black, over the paint and the teal"""
+    anchors, seeds, _k = frame_region(panes)
+    shell, counts = R.paint_regions(v1, shell, [(anchors, seeds), (R.mirrored(anchors), R.mirrored(seeds))],
+                                    pal["black"], [pal["paint"], pal["accent"]])
+    return shell, dict(frame_l=counts[0], frame_r=counts[1])
 
 # The carbon sill under the doors' teal, from behind the gill vent to the rear wheel arch (filled before the teal, so
 # the teal stops at it)
@@ -292,7 +421,28 @@ def geometric_zones(shell, pal, z=ZONES):
     C = np.zeros((n, 3)); me.polygons.foreach_get("center", C.ravel())
     idx = np.zeros(n, np.int32); me.polygons.foreach_get("material_index", idx)
     rl = z["rear_lower"]
-    sel = np.isin(idx, over) & (C[:, 1] > rl["y_min"]) & (C[:, 2] < rl["z_max"])
+    ip = names.index(pal["paint"].name) if pal["paint"].name in names else -1
+    ia = names.index(pal["accent"].name) if pal["accent"].name in names else -1
+    # over both below z_max; over the white alone up to the foot of the teal band round the ring (per 5 cm across the
+    # car, the band's outermost foot carried on out to the wheel arch), so the carbon meets the band with no white
+    # between them, as the concept has it
+    band = (idx == ia) & (C[:, 1] > rl["band_y"]) & (C[:, 2] < rl["band_z"])
+    ax_ = np.abs(C[:, 0]); bins = np.arange(0.0, 1.2, 0.05)
+    foot = np.full(len(bins), np.nan)
+    for k, x0 in enumerate(bins):
+        b = band & (ax_ >= x0) & (ax_ < x0 + 0.05)
+        if b.any():
+            foot[k] = C[b, 2].min()
+    have = np.where(~np.isnan(foot))[0]
+    if len(have):
+        foot[have[-1]:] = foot[have[-1]]
+        foot[:have[0]] = foot[have[0]]
+        foot = np.interp(np.arange(len(bins)), have, foot[have]) if np.isnan(foot).any() else foot
+    else:
+        foot[:] = rl["z_max_paint"]
+    # a smooth line through the bins' feet (no steps), a centimetre up so the carbon tucks under the band's edge
+    lim = np.minimum(np.interp(ax_, bins + 0.025, foot) + 0.01, rl["z_cap"])
+    sel = (C[:, 1] > rl["y_min"]) & ((np.isin(idx, over) & (C[:, 2] < rl["z_max"])) | ((idx == ip) & (C[:, 2] < lim)))
     idx[sel] = ic; me.polygons.foreach_set("material_index", idx); me.update()
     return int(sel.sum())
 

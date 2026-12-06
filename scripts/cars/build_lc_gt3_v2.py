@@ -149,6 +149,8 @@ def build_body(v1, S, K, V2, R, F, pal):
     regions = dict(V2.TEAL_REGIONS, tail=V2.tail_band(v1, importlib.import_module("lc_gt3_tail").LAST["cut"]))
     shell, counts = V2.paint_teal(v1, R, shell, pal, regions)
     counts.update(lip)
+    shell, fr = V2.paint_frame(v1, R, shell, pal, win["panes"])
+    counts.update(fr)
     print("teal regions", counts)
     V2.geometric_zones(shell, pal)
     tidy(shell)
@@ -240,7 +242,7 @@ def main():
     v1.build_exterior = lambda pal_: build_body(v1, S, K, V2, R, F, pal_)
     # the race cockpit (its own cage, fitted to the shell) and the racing wheel
     # ... and, on the shell as the cabin was fitted to it: the shut lines, the panels that open and the wiper
-    v1.cockpit = lambda shell_, pal_: PN.after_cockpit(v1, shell_, pal_, trim(CK.cockpit(v1, shell_, pal_)))
+    v1.cockpit = lambda shell_, pal_: PN.after_cockpit(v1, shell_, pal_, trim(CK.cockpit(v1, shell_, pal_), ratio=0.78))
     v1.steering_wheel = lambda pal_: (lambda sc_: (trim([sc_[0]], planar=1.0, ratio=0.7)[0], sc_[1]))(CK.steering_wheel(v1, pal_))
     car, rig, steer_info = v1.build_car(pal)
     # PBR: carbon twill, grille mesh, tyre, fabric, alcantara and disc maps, and real-scale UVs for them
