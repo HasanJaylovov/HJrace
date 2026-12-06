@@ -1746,6 +1746,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     const target: TouchEditTarget = {
       frame: screen,
       orientation,
+      tilt,
       boxes: Object.fromEntries(
         Object.entries(boxes).map(([id, b]) => [id, { x: b.x + screen.safe.left, y: b.y + screen.safe.top, w: b.w, h: b.h }]),
       ),
@@ -1771,7 +1772,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     };
     setTouchEditTarget(target);
     return () => setTouchEditTarget(null);
-  }, [editing, shown, screen, orientation, clusters, layoutParts, legacyShifts, fit, partsCtx]);
+  }, [editing, shown, screen, orientation, tilt, clusters, layoutParts, legacyShifts, fit, partsCtx]);
 
   const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
   const steerSize = { w: m.holdSteerW, h: m.holdSteerH };

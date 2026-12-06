@@ -282,12 +282,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
    */
   const materializeLegacyShifts = (parts: TouchParts, target: TouchEditTarget, here: TouchLayoutParts) => {
     if (parts.split?.[target.orientation]) return;
-    const isTilt = Boolean(target.sides.brake || target.sides.throttle || target.sides.shiftDown === "left");
     if (here.buttons && !here.shiftUp) {
       here.shiftUp = target.clamp("shiftUp", here.buttons);
     }
     if (!here.shiftDown) {
-      const src = isTilt ? here.gearButtons : here.buttons;
+      const src = target.tilt ? here.gearButtons : here.buttons;
       if (src) here.shiftDown = target.clamp("shiftDown", src);
     }
   };

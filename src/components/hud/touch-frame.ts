@@ -112,6 +112,8 @@ export function rememberedHudPanels(key: string): Box[] {
 export interface TouchEditTarget {
   frame: TouchFrame;
   orientation: TouchOrientation;
+  /** Whether the active touch layout is tilt steering (left-side shiftDown / gearButtons) */
+  tilt: boolean;
   /** Each cluster's box on screen, in window px */
   boxes: Partial<Record<TouchPartId, Box>>;
   /** The side of the screen each cluster grows from (its bottom corner there stays put as it is resized) */
