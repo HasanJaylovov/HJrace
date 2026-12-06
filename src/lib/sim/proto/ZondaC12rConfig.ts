@@ -668,6 +668,8 @@ export const ZONDA_C12R_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 10.5° and meets the ground 80 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.08,
+    // Scaled to the 80 mm caster trail so parking and 150 km/h corner loads sit cleanly inside the wheel range
+    ffbReferenceNm: 850,
     // Hydraulic assist on the 15:1 rack, as the 496R's [est]
     powerSteering: { steeringRatio: 15, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from zonda-c12r.glb (`scripts/cars/measure-car-plans.ts`): 5.03 m long
