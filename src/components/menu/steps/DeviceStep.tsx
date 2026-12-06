@@ -200,7 +200,7 @@ export const DeviceStep: React.FC<{
       // Refused: the choice goes back to the on-screen pads, so the drive doesn't start on a tilt it will never get
       if (tiltSteer)
         void requestTiltPermission().then((ok) => {
-          if (!ok) update((s) => ({ ...s, touch: { ...s.touch, tiltSteer: false } }));
+          if (!ok) update((s) => ({ ...s, touch: { ...s.touch, tiltSteer: false, autoThrottle: false, autoBrake: "off" } }));
         });
       touch?.onPick(true);
       update((s) => ({

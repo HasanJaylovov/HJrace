@@ -612,9 +612,14 @@ export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: To
  */
 export function placeTouchParts(fit: TouchFit, ctx: TouchPartsContext, parts: TouchLayoutParts | undefined): TouchFit {
   if (!parts) return fit;
-  // Legacy saves moved tilt's left-side shiftDown under "gearButtons": keep honoring it if shiftDown hasn't been moved
+  // Legacy saves moved shift buttons under "gearButtons" (left) or "buttons" (right): keep honoring them until moved
   const savedPart = (id: TouchPartId, g: Group): TouchPart | undefined =>
-    parts[id] ?? (id === "shiftDown" && g.side === "left" ? parts.gearButtons : undefined);
+    parts[id] ??
+    (id === "shiftDown" && g.side === "left"
+      ? parts.gearButtons
+      : (id === "shiftUp" || id === "shiftDown") && g.side === "right"
+        ? parts.buttons
+        : undefined);
   const ids = TOUCH_PART_IDS.filter((id) => {
     const g = groupOf(ctx.clusters, id);
     return g && savedPart(id, g);

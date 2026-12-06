@@ -397,7 +397,10 @@ const SteerWheel: React.FC<{
   const updatePointer = (clientX: number, clientY: number) => {
     const dx = clientX - center.current.x;
     const dy = clientY - center.current.y;
-    if (Math.hypot(dx, dy) < TOUCH_WHEEL_MIN_RADIUS_PX) return;
+    if (Math.hypot(dx, dy) < TOUCH_WHEEL_MIN_RADIUS_PX) {
+      lastRad.current = null;
+      return;
+    }
     const rad = Math.atan2(dy, dx);
     if (lastRad.current !== null) {
       angleDeg.current = stepWheelAngleDeg(angleDeg.current, lastRad.current, rad, lockDeg.current);
@@ -1540,7 +1543,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         // Average the first few readings (~65 ms) so unpause tap jolt isn't locked in as straight ahead
         zeroSamples.push(deg);
         tiltZero.current = averageTiltDeg(zeroSamples) ?? deg;
-        if (zeroSamples.length >= 4) tiltNeedsZero.current = false;
+        if (zeroSamples.length >= 4) {
+          tiltNeedsZero.current = false;
+          zeroSamples.length = 0;
+        }
       }
       const now = performance.now();
       const dtSec = lastTs > 0 ? (now - lastTs) / 1000 : 0;
@@ -1743,10 +1749,18 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         const side = touchPartSide(clusters, id);
         return side ? [[id, side]] : [];
       })),
-      partOf: (id) =>
-        layoutParts?.[id] ??
-        (id === "shiftDown" && tilt && !autoGearbox ? layoutParts?.gearButtons : undefined) ??
-        touchPartFromFit(fit, partsCtx, id),
+      partOf: (id) => {
+        const side = touchPartSide(clusters, id);
+        return (
+          layoutParts?.[id] ??
+          (id === "shiftDown" && side === "left"
+            ? layoutParts?.gearButtons
+            : (id === "shiftUp" || id === "shiftDown") && side === "right"
+              ? layoutParts?.buttons
+              : undefined) ??
+          touchPartFromFit(fit, partsCtx, id)
+        );
+      },
       clamp: (id, part) => clampTouchPart(partsCtx, id, part),
     };
     setTouchEditTarget(target);

@@ -428,6 +428,8 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const tilt = partsCtx({ ...c, tilt: true });
   const left = placeTouchParts(tilt.f, tilt.ctx, { gearButtons: { x: 10, y: 0, scale: 1 } });
   check('tilt: legacy gearButtons placement still moves shiftDown alone, brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'shiftDown', 'left')!.x > boxOf(tilt.f, 'shiftDown', 'left')!.x + 50);
+  const legacyRight = placeTouchParts(f, ctx, { buttons: { x: -20, y: -15, scale: 1 } });
+  check('sliders: legacy buttons placement still moves right-side shiftUp and shiftDown together', boxOf(legacyRight, 'shiftUp')!.x < boxOf(f, 'shiftUp')!.x - 100 && boxOf(legacyRight, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 100 && boxOf(legacyRight, 'buttons')!.x < boxOf(f, 'buttons')!.x - 100);
   const movedDown = placeTouchParts(f, ctx, { shiftDown: { x: -40, y: -10, scale: 1 } });
   check('sliders: shiftDown moves independently of shiftUp and driving buttons (#364)', boxOf(movedDown, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 200 && round(boxOf(movedDown, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(movedDown, 'buttons')!) === round(boxOf(f, 'buttons')!));
   const boxes = touchPartBoxes(placeTouchParts(f, ctx, parts));

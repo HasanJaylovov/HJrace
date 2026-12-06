@@ -280,6 +280,15 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
+    // Moving the right-side driving buttons independently must not pull untouched shift buttons along via the legacy fallback
+    if (id === "buttons" && next) {
+      for (const shiftId of ["shiftUp", "shiftDown"] as const) {
+        if (target.sides[shiftId] === "right" && !here[shiftId]) {
+          const cur = target.partOf(shiftId);
+          if (cur) here[shiftId] = target.clamp(shiftId, cur);
+        }
+      }
+    }
     if (next) here[id] = target.clamp(id, next);
     else delete here[id];
     t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
