@@ -280,12 +280,16 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
-    // Moving the right-side driving buttons independently must not pull untouched shift buttons along via the legacy fallback
-    if (id === "buttons" && next) {
-      for (const shiftId of ["shiftUp", "shiftDown"] as const) {
-        if (target.sides[shiftId] === "right" && !here[shiftId]) {
-          const cur = target.partOf(shiftId);
-          if (cur) here[shiftId] = target.clamp(shiftId, cur);
+    // Upgrading a pre-split orientation to independent shifts: materialize any active legacy shift fallback so it stays put
+    if (!t.parts.split?.[target.orientation]) {
+      if (target.sides.shiftDown === "left" && here.gearButtons && !here.shiftDown) {
+        here.shiftDown = target.clamp("shiftDown", here.gearButtons);
+      }
+      if (here.buttons) {
+        for (const shiftId of ["shiftUp", "shiftDown"] as const) {
+          if (target.sides[shiftId] === "right" && !here[shiftId]) {
+            here[shiftId] = target.clamp(shiftId, here.buttons);
+          }
         }
       }
     }

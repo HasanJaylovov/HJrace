@@ -610,16 +610,24 @@ export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: To
  * The fit with every cluster the player placed where they put it (clamped to this screen); the others stay where the
  * fit put them. Without a part it is the fit itself, so a save from before the editor lays out exactly as it did.
  */
-export function placeTouchParts(fit: TouchFit, ctx: TouchPartsContext, parts: TouchLayoutParts | undefined): TouchFit {
+export function placeTouchParts(
+  fit: TouchFit,
+  ctx: TouchPartsContext,
+  parts: TouchLayoutParts | undefined,
+  options?: { legacyShifts?: boolean },
+): TouchFit {
   if (!parts) return fit;
-  // Legacy saves moved shift buttons under "gearButtons" (left) or "buttons" (right): keep honoring them until moved
+  const legacyShifts = options?.legacyShifts ?? true;
+  // Pre-split saves (v absent) moved shift buttons under "gearButtons" (left) or "buttons" (right)
   const savedPart = (id: TouchPartId, g: Group): TouchPart | undefined =>
     parts[id] ??
-    (id === "shiftDown" && g.side === "left"
-      ? parts.gearButtons
-      : (id === "shiftUp" || id === "shiftDown") && g.side === "right"
-        ? parts.buttons
-        : undefined);
+    (legacyShifts
+      ? id === "shiftDown" && g.side === "left"
+        ? parts.gearButtons
+        : (id === "shiftUp" || id === "shiftDown") && g.side === "right"
+          ? parts.buttons
+          : undefined
+      : undefined);
   const ids = TOUCH_PART_IDS.filter((id) => {
     const g = groupOf(ctx.clusters, id);
     return g && savedPart(id, g);

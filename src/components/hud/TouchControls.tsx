@@ -1733,7 +1733,11 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   const orientation = touchOrientation(screen.width, screen.height);
   const layoutParts = parts?.[orientation];
   const partsCtx = useMemo<TouchPartsContext>(() => ({ clusters, widest, frame: fit.frame }), [clusters, widest, fit.frame]);
-  const shown = useMemo(() => placeTouchParts(fit, partsCtx, layoutParts), [fit, partsCtx, layoutParts]);
+  const legacyShifts = !parts?.split?.[orientation];
+  const shown = useMemo(
+    () => placeTouchParts(fit, partsCtx, layoutParts, { legacyShifts }),
+    [fit, partsCtx, layoutParts, legacyShifts],
+  );
 
   // While the layout editor is open it frames each cluster where it is drawn, and moves it by this screen's rules
   useEffect(() => {
@@ -1753,11 +1757,13 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         const side = touchPartSide(clusters, id);
         return (
           layoutParts?.[id] ??
-          (id === "shiftDown" && side === "left"
-            ? layoutParts?.gearButtons
-            : (id === "shiftUp" || id === "shiftDown") && side === "right"
-              ? layoutParts?.buttons
-              : undefined) ??
+          (legacyShifts
+            ? id === "shiftDown" && side === "left"
+              ? layoutParts?.gearButtons
+              : (id === "shiftUp" || id === "shiftDown") && side === "right"
+                ? layoutParts?.buttons
+                : undefined
+            : undefined) ??
           touchPartFromFit(fit, partsCtx, id)
         );
       },
@@ -1765,7 +1771,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     };
     setTouchEditTarget(target);
     return () => setTouchEditTarget(null);
-  }, [editing, shown, screen, orientation, clusters, layoutParts, fit, partsCtx]);
+  }, [editing, shown, screen, orientation, clusters, layoutParts, legacyShifts, fit, partsCtx]);
 
   const pedalSize = { w: m.holdPedalW, h: m.holdPedalH };
   const steerSize = { w: m.holdSteerW, h: m.holdSteerH };

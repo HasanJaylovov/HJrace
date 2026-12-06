@@ -430,6 +430,8 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   check('tilt: legacy gearButtons placement still moves shiftDown alone, brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'shiftDown', 'left')!.x > boxOf(tilt.f, 'shiftDown', 'left')!.x + 50);
   const legacyRight = placeTouchParts(f, ctx, { buttons: { x: -20, y: -15, scale: 1 } });
   check('sliders: legacy buttons placement still moves right-side shiftUp and shiftDown together', boxOf(legacyRight, 'shiftUp')!.x < boxOf(f, 'shiftUp')!.x - 100 && boxOf(legacyRight, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 100 && boxOf(legacyRight, 'buttons')!.x < boxOf(f, 'buttons')!.x - 100);
+  const postSplitRight = placeTouchParts(f, ctx, { buttons: { x: -20, y: -15, scale: 1 } }, { legacyShifts: false });
+  check('sliders: post-split buttons placement leaves shiftUp and shiftDown in place', round(boxOf(postSplitRight, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(postSplitRight, 'shiftDown')!) === round(boxOf(f, 'shiftDown')!) && boxOf(postSplitRight, 'buttons')!.x < boxOf(f, 'buttons')!.x - 100);
   const movedDown = placeTouchParts(f, ctx, { shiftDown: { x: -40, y: -10, scale: 1 } });
   check('sliders: shiftDown moves independently of shiftUp and driving buttons (#364)', boxOf(movedDown, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 200 && round(boxOf(movedDown, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(movedDown, 'buttons')!) === round(boxOf(f, 'buttons')!));
   const boxes = touchPartBoxes(placeTouchParts(f, ctx, parts));
@@ -454,7 +456,10 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const bad = parseTouchParts({ landscape: { pedals: { x: 500, y: -500, scale: 9 }, wheel: { x: 1, y: 1, scale: 1 }, steer: { x: 'a', y: 0, scale: 1 } }, sideways: { pedals: { x: 1, y: 1, scale: 1 } }, portrait: {} });
   check('out of range clamped; unknown, malformed and empty dropped', bad.landscape?.pedals?.x === 100 && bad.landscape?.pedals?.y === -100 && bad.landscape?.pedals?.scale === TOUCH_PART_SCALE_MAX && Object.keys(bad.landscape ?? {}).join() === 'pedals' && Object.keys(bad).join() === 'landscape');
   check('a save from before the editor has no placements', Object.keys(parsePlayerSettings({ touch: { mode: 'on', size: 1.3 } }).touch.parts).length === 0 && Object.keys(parsePlayerSettings({}).touch.parts).length === 0);
-  check('reset: an orientation emptied is dropped', !('landscape' in withTouchLayoutParts(parts, 'landscape', {})));
+  check('reset: an orientation emptied is dropped', !('landscape' in withTouchLayoutParts(parts, 'landscape', {})) && !('split' in withTouchLayoutParts(parts, 'landscape', {})));
+  const dual = withTouchLayoutParts({ landscape: { buttons: { x: -10, y: 0, scale: 1 } }, portrait: { buttons: { x: -10, y: 0, scale: 1 } } }, 'landscape', { buttons: { x: -12, y: 0, scale: 1 } });
+  const dualSaved = parseTouchParts(JSON.parse(JSON.stringify(dual)));
+  check('split marker is tracked per orientation so untouched legacy orientations keep their fallback', dualSaved.split?.landscape === true && !dualSaved.split?.portrait);
   check('every cluster has a part id', (['steer', 'note', 'pedals', 'brake', 'throttle', 'shiftUp', 'shiftDown'] as const).every((id) => touchPartOf(id, 'left') !== null) && touchPartOf('buttons', 'left') === ('gearButtons' satisfies TouchPartId) && touchPartOf('buttons', 'right') === 'buttons' && touchPartOf('centre', 'centre') === null);
 }
 

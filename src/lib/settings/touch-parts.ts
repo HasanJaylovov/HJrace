@@ -30,7 +30,12 @@ export const TOUCH_ORIENTATIONS = ["landscape", "portrait"] as const;
 export type TouchOrientation = (typeof TOUCH_ORIENTATIONS)[number];
 const isOrientation = (v: string): v is TouchOrientation => (TOUCH_ORIENTATIONS as readonly string[]).includes(v);
 
-export type TouchParts = Partial<Record<TouchOrientation, TouchLayoutParts>>;
+export interface TouchParts {
+  landscape?: TouchLayoutParts;
+  portrait?: TouchLayoutParts;
+  /** Orientations saved after shiftUp/shiftDown became independent parts; absent for pre-split orientations */
+  split?: Partial<Record<TouchOrientation, true>>;
+}
 
 /** The orientation a window of this size keeps its parts under */
 export const touchOrientation = (width: number, height: number): TouchOrientation => (height > width ? "portrait" : "landscape");
@@ -77,10 +82,18 @@ export function cleanTouchLayoutParts(raw: unknown): TouchLayoutParts {
 export function parseTouchParts(raw: unknown): TouchParts {
   const out: TouchParts = {};
   if (!raw || typeof raw !== "object") return out;
-  for (const [key, parts] of Object.entries(raw as Record<string, unknown>)) {
+  const r = raw as Record<string, unknown>;
+  for (const [key, parts] of Object.entries(r)) {
     if (!isOrientation(key)) continue;
     const kept = cleanTouchLayoutParts(parts);
     if (Object.keys(kept).length) out[key] = kept;
+  }
+  if (r.split && typeof r.split === "object") {
+    const split: Partial<Record<TouchOrientation, true>> = {};
+    for (const o of TOUCH_ORIENTATIONS) {
+      if (out[o] && (r.split as Record<string, unknown>)[o] === true) split[o] = true;
+    }
+    if (Object.keys(split).length) out.split = split;
   }
   return out;
 }
@@ -89,8 +102,16 @@ export function parseTouchParts(raw: unknown): TouchParts {
 export function withTouchLayoutParts(parts: TouchParts | undefined, orientation: TouchOrientation, next: TouchLayoutParts): TouchParts {
   const kept = cleanTouchLayoutParts(next);
   const out: TouchParts = { ...parts };
-  if (Object.keys(kept).length) out[orientation] = kept;
-  else delete out[orientation];
+  const split: Partial<Record<TouchOrientation, true>> = { ...parts?.split };
+  if (Object.keys(kept).length) {
+    out[orientation] = kept;
+    split[orientation] = true;
+  } else {
+    delete out[orientation];
+    delete split[orientation];
+  }
+  if (Object.keys(split).length) out.split = split;
+  else delete out.split;
   return out;
 }
 
