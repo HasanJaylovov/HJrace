@@ -677,9 +677,12 @@ def build_dash(k, v1, fit):
     # demister slots along the screen's foot: recessed black grilles with slats
     for x in (-0.50, 0.0, 0.50):
         y = dash_front_y(x) + 0.045
-        while y < -0.62 and min(fit.roof_z(x + dx, y - 0.03) for dx in (-0.16, 0.0, 0.16)) < DASH_Z + 0.07:
-            y += 0.01
         yl = dash_lip_y(x)
+        # (back under the glass: a grille left under the scuttle's skin shows through it wherever the skin dips)
+        while y < yl - 0.10 and min(fit.roof_z(x + dx, y - 0.03) for dx in (-0.16, 0.0, 0.16)) < DASH_Z + 0.055:
+            y += 0.01
+        if min(fit.roof_z(x + dx, y + dy) for dx in (-0.15, 0.0, 0.15) for dy in (-0.03, 0.03)) < dash_top_z(x, y) + 0.03:
+            continue   # no room under the skin here: the grille would stand through the scuttle
         M = xf((x, y, dash_top_z(x, y) + 0.001))
         k.add("black", g_prism(rounded_rect(0.30, 0.05, 0.012), 0.0, 0.006, bevel=0.002), M)
         for j in range(6):
@@ -1226,6 +1229,8 @@ def build_cage(k, v1, fit):
         for z0, z1 in ((0.24, 0.68), (0.66, 0.26)):
             tube(np.array([(s * 0.80, -0.615, z0), (s * 0.80, 0.585, z1)]))
         tube(fit.clamp(np.array([(s * 0.62, 0.60, 1.10), (s * 0.66, 1.32, 0.79)]), clear), 0.019)
+        # the rear X the concept shows under the rear window: from the hoop's shoulder to the far side's rear foot
+        tube(fit.clamp(np.array([(s * 0.44, 0.62, 1.125), (-s * 0.40, 1.30, 0.80)]), clear), 0.019)
         # door X: plates either side of the crossing
         for dx in (-0.0225, 0.0225):
             k.add("cage", g_prism(smooth_outline([(-0.085, 0.0), (0.0, 0.034), (0.085, 0.0), (0.0, -0.034)], 3), -0.002, 0.002),

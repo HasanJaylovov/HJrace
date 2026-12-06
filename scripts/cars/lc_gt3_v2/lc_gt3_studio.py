@@ -14,6 +14,10 @@ WORLD = 0.20            # the HDRI's strength as light; the camera sees plain gr
 BACKDROP = (0.15, 0.153, 0.16, 1)
 FLOOR = (0.13, 0.133, 0.14, 1)
 EXPOSURE = -0.5
+# The glass's sheen: the concept's windows carry the studio's pale reflection, which the hidden overhead box cannot give
+# them here. Each glass material is mixed, in this scene only (the export is made before), with a pale emission that
+# grows towards grazing angles: (strength, blend of the facing weight, colour)
+GLASS_SHEEN = (0.30, 0.38, (0.52, 0.55, 0.58, 1))
 # name, position, watts, size (m), seen in reflections
 LIGHTS = (
     ("SR_top", (0, 0, 5.0), 900, (8.0, 2.4), False),
@@ -38,6 +42,27 @@ REF = (
     ("REF_front", (4.6771, -6.9356, 0.8636), (125.572, -1.387), 61.346),
     ("REF_rear", (-4.2995, 6.649, 1.3563), (-54.722, -5.949), 59.697),
 )
+
+
+def glass_sheen(sheen=GLASS_SHEEN):
+    """Gives every window-glass material the studio's reflection as a facing-weighted pale veil (idempotent)"""
+    k, blend, colour = sheen
+    for m in bpy.data.materials:
+        if not (m.use_nodes and "glass_window" in m.name):
+            continue
+        N, L = m.node_tree.nodes, m.node_tree.links
+        for n in [n for n in N if n.name.startswith("SR_")]:
+            N.remove(n)
+        out = next((n for n in N if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None)
+        bsdf = next((n for n in N if n.type == "BSDF_PRINCIPLED"), None)
+        if not out or not bsdf:
+            continue
+        lw = N.new("ShaderNodeLayerWeight"); lw.name = "SR_facing"; lw.inputs["Blend"].default_value = blend
+        mul = N.new("ShaderNodeMath"); mul.name = "SR_gain"; mul.operation = "MULTIPLY"; mul.inputs[1].default_value = k
+        em = N.new("ShaderNodeEmission"); em.name = "SR_veil"; em.inputs["Color"].default_value = colour
+        mix = N.new("ShaderNodeMixShader"); mix.name = "SR_mix"
+        L.new(lw.outputs["Facing"], mul.inputs[0]); L.new(mul.outputs[0], mix.inputs[0])
+        L.new(bsdf.outputs[0], mix.inputs[1]); L.new(em.outputs[0], mix.inputs[2]); L.new(mix.outputs[0], out.inputs["Surface"])
 
 
 def setup_studio(gpu="OPTIX", samples=160):
@@ -78,6 +103,7 @@ def setup_studio(gpu="OPTIX", samples=160):
         m = Matrix((right, up, -fwd)).transposed().to_4x4(); m.translation = Vector(pos)
         cd = bpy.data.cameras.new(name); o = bpy.data.objects.new(name, cd); sc.collection.objects.link(o)
         o.matrix_world = m; cd.sensor_fit = "HORIZONTAL"; cd.sensor_width = 36.0; cd.lens = lens
+    glass_sheen()
     sc.render.engine = "CYCLES"
     if gpu:
         prefs = bpy.context.preferences.addons["cycles"].preferences

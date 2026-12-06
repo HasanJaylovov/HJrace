@@ -73,7 +73,7 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX). About 253 000 triangles, a quarter of them in the cockpit.
+OptiX). About 254 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
@@ -115,20 +115,26 @@ OptiX). About 253 000 triangles, a quarter of them in the cockpit.
 - **Wheels, materials and cockpit** (`lc_gt3_wheels.py`, `lc_gt3_materials.py` with `textures/`, `lc_gt3_cockpit.py`):
   centre-lock rims (ten-spoke at the front, closed dished discs at the rear, as the concept draws them: the disc is
   the wheel's own face, not a cover), slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
-  grille mesh, seat fabric, alcantara, discs and rubber; a left-hand-drive race cockpit (a pale grey cage, seat and harness, dash,
+  grille mesh, seat fabric, alcantara, discs and rubber; a left-hand-drive race cockpit (a dark grey cage with a rear cross under the rear window, seat and harness, dash,
   switch panel, pedal box, door cards, extinguisher). The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
   with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
 - **Studio** (`lc_gt3_studio.py`): the light, floor and cameras the renders here are made with, including the concept
   images' own cameras. The overhead softbox lights the car but is kept out of its reflections, or the clearcoat
-  lays a pale veil over the teal on every upward-facing surface.
+  lays a pale veil over the teal on every upward-facing surface. The windows get their reflection another way: in
+  the studio scene only (the export is made first), the glass material is mixed with a pale veil that grows towards
+  grazing angles, so the glass reads as glass the way the concept's does.
 
 Still short of the concept: its wing stands higher in the front image than the rear image (which the model follows)
 allows, its splitter is a thicker plate, the teal over the tail ring is wider, and its nose wears an emblem the model
 leaves off. The model also keeps a driver's window net, which the concept does not draw.
 The concept's two images do not agree everywhere. They place the A-pillars and mirrors about 20 cm apart along the
 car (measured by triangulating each image's own left and right sides, which a symmetric car makes possible): the
-model's pillars stand 60 % of the way towards the front image's, and its windscreen is the front image's. Elsewhere
+model's pillars stand 60 % of the way towards the front image's, and its windscreen is the front image's. They also
+put the belt line 5 cm apart at the front of the cabin: the model takes the front image's there (the screen's foot
+and the door top come down to the teal shoulder, at 0.81 m) and rises to the rear image's by the rear of the side
+window, where the rear view's mirror no longer hides it. The rear window's near rear corner sits about 45 pixels
+from the rear image's; its other three corners match, so the outline stays symmetric. Elsewhere
 (the teal ahead of the rear wheel) the model follows what both views show of the near side.
 
 ## Sound
