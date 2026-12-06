@@ -156,6 +156,7 @@ import { NowPlayingToast } from "@/components/hud/NowPlayingToast";
 import {
   browserStore,
   clearWebGPUFailure,
+  finishTrackLoad,
   lostRecently,
   probeRenderer,
   readWebGPUFailure,
@@ -2900,10 +2901,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     driveChallenge(trial, asked.race);
   }, [assetsReady, trackId, session, driveChallenge]);
 
-  // The first circuit is in: the offline copy of the game may download now, without slowing it
+  // The first circuit is in: clear the crash-loop guard and let the offline copy download
   useEffect(() => {
-    if (assetsReady) requestShellSync();
-  }, [assetsReady]);
+    if (!assetsReady) return;
+    finishTrackLoad(browserStore(), trackId);
+    requestShellSync();
+  }, [assetsReady, trackId]);
 
   // The drive asked for before the circuit was ready (whenCircuitReady): out on track now that it is
   useEffect(() => {

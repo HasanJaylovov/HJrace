@@ -1043,6 +1043,8 @@
     "weakGpu": "Graphics set to Low with Automatic quality for this graphics card. You can change it in Settings.",
     "loadFailedStaying": "Track load failed. Staying on {circuit}.",
     "loadFailedDefault": "Track load failed. Loaded {circuit}.",
+    "loadCrashedDefault": "{failed} couldn't finish loading. Opened {circuit} instead.",
+    "loadCrashedLow": "Graphics set to Low after the last load stopped unexpectedly.",
     "noCircuitsTitle": "No circuits in this copy",
     "noCircuits": "The game's circuits are hosted on librecorsa.org, and this copy doesn't carry them. Play on the site instead.",
     "playOnSite": "Play on librecorsa.org",

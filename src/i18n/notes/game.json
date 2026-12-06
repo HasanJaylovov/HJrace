@@ -627,5 +627,7 @@
   "support.codePanel.supporter": "Replaces the body when this browser's names already wear the Supporter badge.",
   "support.codePanel.copy": "Button: copies the code to the clipboard.",
   "support.codePanel.copied": "The same button for two seconds after copying.",
-  "support.codePanel.credit": "Label of an on/off switch: when on, the donor's driver name is listed under Supporters in the game's credits. Written as the donor's own request ('thank me')."
+  "support.codePanel.credit": "Label of an on/off switch: when on, the donor's driver name is listed under Supporters in the game's credits. Written as the donor's own request ('thank me').",
+  "trackGate.loadCrashedDefault": "Short notice at start-up when the browser crashed (e.g. out of memory on a phone) while loading a heavy circuit on the previous visit, so the game opened the lightweight default circuit instead. {failed} is the circuit that didn't finish loading; {circuit} is the circuit opened instead.",
+  "trackGate.loadCrashedLow": "Short notice at start-up when the browser crashed while loading even the default circuit on the previous visit, so the graphics preset was lowered to Low."
 }

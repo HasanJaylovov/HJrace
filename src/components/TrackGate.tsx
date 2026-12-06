@@ -13,14 +13,18 @@ import { watchForUpdates } from "@/lib/build-update";
 import { useLiveHeartbeat } from "@/lib/net/live-heartbeat";
 import { Button, Toast } from "@/components/ui";
 import {
+  beginTrackLoad,
   browserStore,
   classifyRenderer,
+  finishTrackLoad,
   pageStartRenderer,
+  takeCrashedTrackLoad,
   takeSafeStart,
   takeWeakGpuStart,
   weakGpuStartOpen,
   weakGpuStartPreset,
   type GpuClass,
+  type TrackLoadGuard,
 } from "@/lib/render/gpu-health";
 import { adviceOpen, markAdviceSaid, preferredBrowserNote } from "@/lib/render/browser-advice";
 import { BrowserAdviceNotice, type PageStartAdvice } from "@/components/menu/BrowserAdviceNotice";
@@ -136,6 +140,18 @@ function pageStartAdvice(store: Store, gpu: GpuClass, touch: boolean): PageStart
   return browser ? { kind: "browser", browser } : null;
 }
 
+/** Checked once per page load so React StrictMode's doubled mount effect sees the same crash-guard result */
+let crashedLoadChecked = false;
+let crashedLoadResult: TrackLoadGuard | null = null;
+
+function readCrashedTrackLoadOnce(store: Store): TrackLoadGuard | null {
+  if (!crashedLoadChecked) {
+    crashedLoadChecked = true;
+    crashedLoadResult = takeCrashedTrackLoad(store, Date.now());
+  }
+  return crashedLoadResult;
+}
+
 /**
  * Activates the chosen circuit before the simulator mounts, and remounts it (fresh scene, physics and
  * menus) when the player picks another one from the title menu.
@@ -172,6 +188,7 @@ export const TrackGate: React.FC = () => {
     try {
       const info = await activateTrack(id, opts);
       if (req !== requestRef.current) return;
+      beginTrackLoad(browserStore(), info.id, Date.now());
       trackIdRef.current = info.id;
       setTrackId(info.id);
     } catch (err) {
@@ -238,11 +255,51 @@ export const TrackGate: React.FC = () => {
       .catch((err) => console.error("Mod loading failed:", err))
       .then(() => {
         // A copy of the repository without the hosted circuits and cars, and no mod package with one of its own
-        if (TRACKS.length === 0) setNoCircuit("none");
-        else if (CARS.length === 0) setNoCircuit("noCars");
-        else return select(loadStoredTrackId());
+        if (TRACKS.length === 0) {
+          setNoCircuit("none");
+          return;
+        }
+        if (CARS.length === 0) {
+          setNoCircuit("noCars");
+          return;
+        }
+        const stored = loadStoredTrackId();
+        const crashed = readCrashedTrackLoadOnce(store);
+        const fallback = startTrackId();
+        if (crashed && crashed.id === stored) {
+          if (fallback && fallback !== crashed.id) {
+            console.warn(`[track] previous load of ${crashed.id} did not finish; falling back to ${fallback}`);
+            setStartNotices((prev) => [
+              ...new Set([
+                ...prev,
+                tr("game.trackGate.loadCrashedDefault", {
+                  failed: getTrackInfo(crashed.id).name,
+                  circuit: getTrackInfo(fallback).name,
+                }),
+              ]),
+            ]);
+            return select(fallback);
+          }
+          const saved = loadPlayerSettings();
+          if (saved.graphics.quality !== "low") {
+            savePlayerSettings({ ...saved, graphics: { ...saved.graphics, quality: "low" } });
+            setStartNotices((prev) => [...new Set([...prev, tr("game.trackGate.loadCrashedLow")])]);
+          }
+        }
+        return select(stored);
       });
   }, [select]);
+
+  // Clear the in-flight load marker on clean reload / tab close so only unexpected OS kills trigger crash recovery
+  useEffect(() => {
+    const clear = () => finishTrackLoad(browserStore());
+    window.addEventListener("pagehide", clear);
+    window.addEventListener("beforeunload", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+      window.removeEventListener("beforeunload", clear);
+    };
+  }, []);
 
   useEffect(() => {
     if (!startNotices.length) return;
