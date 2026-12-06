@@ -398,14 +398,19 @@ export function SettingsScreen({ env, initialCategory = "driving", initialTab, o
       role="dialog"
       aria-modal="true"
       aria-label={tx("dialogLabel")}
-      className="lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-(--z-lc-menu) flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/90 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))] pointer-coarse:short:overflow-hidden"
+      className="lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-(--z-lc-menu) flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/90 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))] pointer-coarse:short:overflow-hidden pointer-coarse:short:pr-[max(1rem,env(safe-area-inset-right))] pointer-coarse:short:pl-[max(1rem,env(safe-area-inset-left))]"
     >
       <SettingsEnvProvider value={env}>
         <SettingsDetailProvider value={detail}>
           <AdvancedPresenceProvider value={reportAdvanced}>
           <div className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-5 short:gap-3 pointer-coarse:short:min-h-0">
             <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-lc-line pb-4 short:pb-2.5 pointer-coarse:short:pb-2">
-              <h2 className="lc-h1 m-0">{tx("title")}</h2>
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h2 className="lc-h1 m-0">{tx("title")}</h2>
+                {touchShort ? (
+                  <span className="truncate text-[14px] font-semibold text-lc-fog">· {cat.label}</span>
+                ) : null}
+              </div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex items-center gap-2.5">
                   <span aria-hidden className="inline-flex pointer-coarse:hidden">

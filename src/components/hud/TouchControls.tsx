@@ -320,10 +320,13 @@ interface PedalProps {
   onChange: (v: number) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
   suspended: boolean;
+  /** Driving help (auto accelerate / auto brake) is driving this pedal automatically */
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /** Vertical pedal: the finger's height on the pedal (bottom 0 → top 1) is the input */
-const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended }) => {
+const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon, value, onChange, suspended, auto, autoLabel }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
   const pedalRef = useRef<HTMLDivElement | null>(null);
@@ -396,8 +399,8 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
         width,
         height,
         touchAction: "none",
-        backgroundColor: pressed ? tint(color, 14) : GHOST_BG,
-        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+        backgroundColor: pressed ? tint(color, 14) : auto ? tint(color, 10) : GHOST_BG,
+        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
       }}
       onPointerDown={down}
       onPointerMove={move}
@@ -410,6 +413,17 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
         className="pointer-events-none absolute inset-0 origin-bottom"
         style={{ transform: `scaleY(${value})`, backgroundColor: tint(color, 62) }}
       />
+      {auto && autoLabel ? (
+        <span
+          className="pointer-events-none absolute top-2 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+          style={{
+            backgroundColor: tint(pressed ? HUD_VOID : color, pressed ? 45 : 22),
+            color: pressed ? HUD_WHITE : color,
+          }}
+        >
+          {autoLabel}
+        </span>
+      ) : null}
       <span className="pointer-events-none relative" style={{ color: pressed ? HUD_WHITE : color }}>
         <Icon name={icon} size="md" />
       </span>
@@ -429,6 +443,9 @@ interface HoldButtonProps {
   size: { w: number; h: number };
   /** A phone's tighter corner */
   phone: boolean;
+  /** Driving help (auto accelerate / auto brake) is driving this button automatically */
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /**
@@ -444,6 +461,8 @@ const HoldButton: React.FC<HoldButtonProps> = ({
   suspended,
   size,
   phone,
+  auto,
+  autoLabel,
 }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
@@ -501,10 +520,10 @@ const HoldButton: React.FC<HoldButtonProps> = ({
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: pressed ? tint(color, 55) : GHOST_BG,
+        backgroundColor: pressed ? tint(color, 55) : auto ? tint(color, 10) : GHOST_BG,
         boxShadow: pressed
           ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(color, 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
         color: pressed ? HUD_WHITE : color,
       }}
       onPointerDown={down}
@@ -512,6 +531,17 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       onPointerCancel={release}
       onLostPointerCapture={release}
     >
+      {auto && autoLabel ? (
+        <span
+          className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+          style={{
+            backgroundColor: tint(pressed ? HUD_VOID : color, pressed ? 45 : 22),
+            color: pressed ? HUD_WHITE : color,
+          }}
+        >
+          {autoLabel}
+        </span>
+      ) : null}
       <Icon name={icon} size="lg" />
     </button>
   );
@@ -523,6 +553,8 @@ interface PairButtonSpec {
   icon: "keyLeft" | "keyRight" | "brake" | "keyUp";
   pressed: boolean;
   onChange: (down: boolean) => void;
+  auto?: boolean;
+  autoLabel?: string;
 }
 
 /**
@@ -631,14 +663,25 @@ const HoldButtonPair: React.FC<{
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: spec.pressed ? tint(spec.color, 55) : GHOST_BG,
+        backgroundColor: spec.pressed ? tint(spec.color, 55) : spec.auto ? tint(spec.color, 10) : GHOST_BG,
         boxShadow: spec.pressed
           ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(spec.color, 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
         color: spec.pressed ? HUD_WHITE : spec.color,
       }}
       onPointerDown={onDown(side)}
     >
+      {spec.auto && spec.autoLabel ? (
+        <span
+          className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+          style={{
+            backgroundColor: tint(spec.pressed ? HUD_VOID : spec.color, spec.pressed ? 45 : 22),
+            color: spec.pressed ? HUD_WHITE : spec.color,
+          }}
+        >
+          {spec.autoLabel}
+        </span>
+      ) : null}
       <Icon name={spec.icon} size="lg" />
     </button>
   );
@@ -760,6 +803,10 @@ export interface TouchControlsProps {
   onCalibrateTilt?: (zeroDeg: number) => void;
   /** Automatic gearbox: no shift buttons, only reverse (or drive) once the car has stopped */
   autoGearbox: boolean;
+  /** Auto accelerate driving help is on: mark the throttle pedal as assisted */
+  autoThrottle?: boolean;
+  /** Auto brake driving help is on: mark the brake pedal as assisted */
+  autoBrake?: boolean;
   onPause: () => void;
   onCycleCamera: () => void;
   /** Show the headlamp toggle in the driving button cluster (dark / night / heavy rain or manually toggled) */
@@ -869,6 +916,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   tiltZeroDeg = null,
   onCalibrateTilt,
   autoGearbox,
+  autoThrottle = false,
+  autoBrake = false,
   onPause,
   onCycleCamera,
   showHeadlights,
@@ -920,6 +969,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       tapForTilt: tx("tapForTilt"),
       tiltBlocked: tx("tiltBlocked"),
       noTiltSensor: tx("noTiltSensor"),
+      auto: tx("auto"),
     }),
     [tx],
   );
@@ -1295,6 +1345,16 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     );
   };
 
+  // When the player swapped or dragged pedals / driving buttons to the left half of the screen, mirror the pedal
+  // order (throttle outer-left, brake inboard) and anchor the button row to the left edge
+  const pedalsItem = shown.items.find((p) => p.id === "pedals");
+  const pedalsOnLeft = Boolean(pedalsItem && pedalsItem.box.x + pedalsItem.box.w / 2 < shown.frame.W / 2);
+  const buttonsItem = shown.items.find((p) => p.id === "buttons" && p.side === "right");
+  const buttonsOnLeft = Boolean(buttonsItem && buttonsItem.box.x + buttonsItem.box.w / 2 < shown.frame.W / 2);
+
+  const brakeSpec: PairButtonSpec = { label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn, auto: autoBrake, autoLabel: lbl.auto };
+  const throttleSpec: PairButtonSpec = { label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn, auto: autoThrottle, autoLabel: lbl.auto };
+
   const brakePedal = buttonsMode ? (
     <HoldButton
       label={lbl.brake}
@@ -1305,6 +1365,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       suspended={suspended}
       size={pedalSize}
       phone={m.phone}
+      auto={autoBrake}
+      autoLabel={lbl.auto}
     />
   ) : (
     <Pedal
@@ -1317,6 +1379,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       value={vis.brake}
       onChange={setBrake}
       suspended={suspended}
+      auto={autoBrake}
+      autoLabel={lbl.auto}
     />
   );
   const throttlePedal = buttonsMode ? (
@@ -1329,6 +1393,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       suspended={suspended}
       size={pedalSize}
       phone={m.phone}
+      auto={autoThrottle}
+      autoLabel={lbl.auto}
     />
   ) : (
     <Pedal
@@ -1341,12 +1407,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       value={vis.throttle}
       onChange={setThrottle}
       suspended={suspended}
+      auto={autoThrottle}
+      autoLabel={lbl.auto}
     />
   );
   const pedalPair = buttonsMode ? (
     <HoldButtonPair
-      left={{ label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn }}
-      right={{ label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn }}
+      left={pedalsOnLeft ? throttleSpec : brakeSpec}
+      right={pedalsOnLeft ? brakeSpec : throttleSpec}
       suspended={suspended}
       size={pedalSize}
       gap={m.holdGap}
@@ -1354,8 +1422,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     />
   ) : (
     <div className="flex" style={{ gap: m.pedalGap }}>
-      {brakePedal}
-      {throttlePedal}
+      {pedalsOnLeft ? throttlePedal : brakePedal}
+      {pedalsOnLeft ? brakePedal : throttlePedal}
     </div>
   );
   const steerControl = buttonsMode ? (
@@ -1442,7 +1510,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           )}
           {placed("steer", "left", steerControl)}
           {/* Bottom-right: driving buttons above the pedals (right-to-left: shift paddles stay adjacent on the bottom row in portrait wrap, headlights last so toggling never shifts existing buttons) */}
-          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], "end"))}
+          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end"))}
           {placed("pedals", "right", pedalPair)}
         </>
       )}

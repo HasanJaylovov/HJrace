@@ -163,6 +163,8 @@ interface TouchQuery {
   layout: TouchLayout;
   tilt: boolean;
   autoGearbox: boolean;
+  autoThrottle: boolean;
+  autoBrake: boolean;
   plain: boolean;
   lamps: boolean;
   size: number;
@@ -203,6 +205,8 @@ function readTouch(q: URLSearchParams): TouchQuery | null {
     layout: layout && TOUCH_LAYOUTS.includes(layout) ? layout : "sliders",
     tilt: q.get("tilt") === "1",
     autoGearbox: q.get("gearbox") === "auto",
+    autoThrottle: q.get("autoThrottle") === "1",
+    autoBrake: q.get("autoBrake") === "1",
     plain: q.get("car") === "plain",
     lamps: q.get("lamps") !== "0",
     size: unit(q.get("tsize"), TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, 1),
@@ -543,6 +547,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           tiltSteer={query.touch.tilt}
           tiltRangeDeg={30}
           autoGearbox={query.touch.autoGearbox}
+          autoThrottle={query.touch.autoThrottle}
+          autoBrake={query.touch.autoBrake}
           onPause={() => {}}
           onCycleCamera={() => {}}
           showHeadlights={query.touch.lamps}

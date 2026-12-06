@@ -3876,6 +3876,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   lift: settings.touch.lift,
                   parts: settings.touch.parts,
                   autoGearbox,
+                  autoThrottle: settings.touch.autoThrottle,
+                  autoBrake: settings.touch.autoBrake !== "off",
                   onPause: togglePause,
                   onCycleCamera: cycleCamera,
                   showHeadlights: Boolean(

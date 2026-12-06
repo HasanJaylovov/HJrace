@@ -24,6 +24,7 @@ import {
   touchAutoBrake,
   touchAutoThrottle,
   touchLayout,
+  touchPreset,
   vibration,
 } from "@/components/settings/defs";
 import type { SettingsCategory } from "@/components/settings/SettingsScreen";
@@ -63,6 +64,7 @@ const ROWS = {
   vibration: counted(vibration, "rumble"),
   mouseSteer: counted(mouseSteer, "mouse_steer"),
   mousePedals: counted(mousePedals, "mouse_pedals"),
+  touchPreset: counted(touchPreset, "touch_layout"),
   touchLayout: counted(touchLayout, "touch_layout"),
   tiltSteer: counted(tiltSteer, "tilt_steer"),
   touchAutoThrottle: counted(touchAutoThrottle, "auto_accelerate"),
@@ -166,7 +168,7 @@ export const QuickSettings: React.FC<QuickSettingsProps> = (p) => {
       title: sx("tabs.controls.touch"),
       rows: (
         <>
-          <Fields rows={[ROWS.touchLayout, ROWS.tiltSteer, ROWS.touchAutoThrottle, ROWS.touchAutoBrake]} />
+          <Fields rows={[ROWS.touchPreset, ROWS.touchLayout, ROWS.tiltSteer, ROWS.touchAutoThrottle, ROWS.touchAutoBrake]} />
           {p.onCalibrateTilt ? <RecentreTilt onCalibrate={p.onCalibrateTilt} /> : null}
         </>
       ),

@@ -579,8 +579,8 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       ref={rootRef}
       className={cx(
         "lc-menu-screen lc-ui-zoom pointer-events-auto fixed inset-0 z-40 flex flex-col overflow-y-auto [scrollbar-gutter:stable_both-edges] bg-lc-void/84 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.125rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:pr-[max(2.5rem,env(safe-area-inset-right))] sm:pl-[max(2.5rem,env(safe-area-inset-left))] short:pt-[max(0.75rem,env(safe-area-inset-top))]",
-        // A phone on its side: the menu fits the screen and the rail and the panel each scroll on their own
-        "pointer-coarse:short:overflow-hidden",
+        // A phone on its side: the menu fits the screen, tighter side padding reclaims width, and each column scrolls on its own
+        "pointer-coarse:short:overflow-hidden pointer-coarse:short:pr-[max(1rem,env(safe-area-inset-right))] pointer-coarse:short:pl-[max(1rem,env(safe-area-inset-left))]",
         props.covered && "lc-menu-covered",
       )}
     >

@@ -703,7 +703,8 @@
     "allowMotion": "Allow motion",
     "tapForTilt": "Tap for tilt",
     "tiltBlocked": "Tilt blocked · Retry",
-    "noTiltSensor": "No tilt sensor"
+    "noTiltSensor": "No tilt sensor",
+    "auto": "Auto"
   },
   "replayBar": {
     "region": "Replay controls",

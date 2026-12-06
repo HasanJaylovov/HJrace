@@ -666,7 +666,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
       <div
         ref={barRef}
         onPointerDown={startBarDrag}
-        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] cursor-move flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(400px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
+        className={`lc-ui-zoom flex w-[min(560px,calc(100vw-32px))] cursor-move flex-col gap-3 rounded-lc-tile border border-lc-line bg-lc-void/90 p-4 shadow-lc-pop sm:flex-row sm:flex-wrap sm:items-center short:w-[min(480px,calc(100vw-32px))] short:gap-2 short:p-3 ${active ? "" : "pointer-events-auto"}`}
       >
         <div className="min-w-0 flex-1 sm:min-w-[200px]">
           {/* The bar moves too: drag it by anything but its buttons */}

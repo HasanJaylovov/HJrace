@@ -446,6 +446,7 @@
   "touchControls.tapForTilt": "Note: tap the screen to switch tilt steering on. Short.",
   "touchControls.tiltBlocked": "Tappable note: the browser refused the motion sensor; tap to ask again. Short.",
   "touchControls.noTiltSensor": "Note: this device has no motion sensor, so the steering slider is used instead. Short.",
+  "touchControls.auto": "Tiny badge at the top of a touch throttle or brake pedal while Auto accelerate or Auto brake is enabled. Keep it one short word.",
   "replayBar.region": "Screen-reader name of the replay's control bar (play, seek, speed, camera).",
   "replayBar.transport": "Screen-reader name of the play / pause and frame-step buttons, as on a video player.",
   "replayBar.previousFrameTitle": "Tooltip. {key}: the keyboard key, not translated.",
