@@ -251,10 +251,11 @@ const CameraCard: React.FC<QuickSettingsProps & { link: React.ReactNode }> = (p)
     toggle?.();
     p.onResume();
   };
+  const touchOnly = p.env.settings.device === "keyboard" && Boolean(p.touchInput);
   return (
     <Card title={tx("camera")} action={p.link}>
       {p.onSelectCamera ? (
-        <SettingRow label={tx("cameraView")} hint={tx("cycle", { key: p.keyNames?.camera ?? "C" })}>
+        <SettingRow label={tx("cameraView")} hint={touchOnly ? undefined : tx("cycle", { key: p.keyNames?.camera ?? "C" })}>
           <Select
             aria-label={tx("cameraView")}
             options={cameraOptions}
@@ -269,7 +270,7 @@ const CameraCard: React.FC<QuickSettingsProps & { link: React.ReactNode }> = (p)
       {p.onToggleFreeCamera || p.onToggleTvCamera ? (
         <SettingRow
           label={tx("otherCameras")}
-          hint={tx("otherCamerasHint", { free: p.keyNames?.freeCamera ?? "F7", tv: p.keyNames?.tvCamera ?? "F8" })}
+          hint={touchOnly ? undefined : tx("otherCamerasHint", { free: p.keyNames?.freeCamera ?? "F7", tv: p.keyNames?.tvCamera ?? "F8" })}
         >
           {p.onToggleFreeCamera ? (
             <Button

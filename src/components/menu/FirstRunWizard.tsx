@@ -232,10 +232,10 @@ export const FirstRunWizard: React.FC<FirstRunWizardProps> = (props) => {
                 </aside>
 
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  <span className="not-compact:hidden">
+                  <span className="not-compact:hidden pointer-coarse:short:hidden">
                     <LibreCorsaLogo variant="compact" size="sm" className="hidden sm:inline-flex" />
                   </span>
-                  <h1 className="lc-h1 mt-3 short:mt-1">{title}</h1>
+                  <h1 className="lc-h1 mt-3 short:mt-1 pointer-coarse:short:mt-0">{title}</h1>
 
                   {/* Progress (phones and short windows, where the step rail is hidden) */}
                   <div className="mt-3 flex items-center gap-1.5 not-compact:hidden short:mt-2" aria-hidden>

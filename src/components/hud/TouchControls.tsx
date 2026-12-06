@@ -417,7 +417,8 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
         <span
           className="pointer-events-none absolute top-2 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
           style={{
-            backgroundColor: tint(pressed ? HUD_VOID : color, pressed ? 45 : 22),
+            backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
+            boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
             color: pressed ? HUD_WHITE : color,
           }}
         >
@@ -535,7 +536,8 @@ const HoldButton: React.FC<HoldButtonProps> = ({
         <span
           className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
           style={{
-            backgroundColor: tint(pressed ? HUD_VOID : color, pressed ? 45 : 22),
+            backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
+            boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
             color: pressed ? HUD_WHITE : color,
           }}
         >
@@ -675,7 +677,8 @@ const HoldButtonPair: React.FC<{
         <span
           className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
           style={{
-            backgroundColor: tint(spec.pressed ? HUD_VOID : spec.color, spec.pressed ? 45 : 22),
+            backgroundColor: tint(HUD_VOID, spec.pressed ? 55 : 72),
+            boxShadow: `inset 0 0 0 1px ${tint(spec.pressed ? HUD_WHITE : spec.color, spec.pressed ? 45 : 50)}`,
             color: spec.pressed ? HUD_WHITE : spec.color,
           }}
         >
