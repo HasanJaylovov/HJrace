@@ -12,8 +12,8 @@
       "Added CPU-friendly automatic quality steps, trimmed background work on Low graphics, stopped weak GPUs on Low from starting below the chosen Render resolution (#379), added a crash-loop guard that recovers to the default circuit if a heavy circuit runs out of memory mid-load (#369), and added a one-time menu note when a battery saver or Low Power Mode holds the game at 30 fps. The home page now loads lighter (Latin font subsets first, best-lap summaries without car setups, and What's new loaded on demand), and lap boards and the live player count use lighter server reads.",
       "Donate on the home page now opens the Buy Me a Coffee form right over the page with your Supporter code and a Copy button, and supporters can turn on \"Thank me by name in the credits\" beside their code or on the support page to be listed in the credits and on the support page while wearing the badge. The online race card notes in one line while you wait for the start that donations help pay for the race servers, wheel players see one support line under pedal settings once, and the site counts Donate presses per place (left out when Share anonymous usage stats is off; the privacy page says so)."
     ],
-    "commits": 126,
-    "lastSha": "70bbbc10df64ec4508259b6d8744c1f591e922b2"
+    "commits": 129,
+    "lastSha": "f8c524237ad3c73b7d627c7d258fec9d9f90b820"
   },
   {
     "date": "2026-12-04",
