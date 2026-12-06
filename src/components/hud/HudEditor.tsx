@@ -25,6 +25,7 @@ import {
   TOUCH_PART_SCALE_MIN,
   touchPartsMoved,
   withTouchLayoutParts,
+  type TouchLayoutParts,
   type TouchPart,
   type TouchPartId,
   type TouchParts,
@@ -275,24 +276,23 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (!t || !target) return null;
     return t.parts[target.orientation]?.[id] ?? target.partOf(id);
   };
+  /** Upgrading a pre-split orientation to independent shifts: materialize both shifts regardless of current car/layout */
+  const materializeLegacyShifts = (parts: TouchParts, target: TouchEditTarget, here: TouchLayoutParts) => {
+    if (parts.split?.[target.orientation]) return;
+    if (here.buttons && !here.shiftUp) {
+      here.shiftUp = target.clamp("shiftUp", here.buttons);
+    }
+    if (!here.shiftDown) {
+      const src = (target.sides.shiftDown === "left" ? here.gearButtons : undefined) ?? here.buttons ?? here.gearButtons;
+      if (src) here.shiftDown = target.clamp("shiftDown", src);
+    }
+  };
   /** Kept inside the screen by the overlay's own rule, so what is saved is what is drawn */
   const setTouchPart = (id: TouchPartId, next: TouchPart | null) => {
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
-    // Upgrading a pre-split orientation to independent shifts: materialize any active legacy shift fallback so it stays put
-    if (!t.parts.split?.[target.orientation]) {
-      if (target.sides.shiftDown === "left" && here.gearButtons && !here.shiftDown) {
-        here.shiftDown = target.clamp("shiftDown", here.gearButtons);
-      }
-      if (here.buttons) {
-        for (const shiftId of ["shiftUp", "shiftDown"] as const) {
-          if (target.sides[shiftId] === "right" && !here[shiftId]) {
-            here[shiftId] = target.clamp(shiftId, here.buttons);
-          }
-        }
-      }
-    }
+    materializeLegacyShifts(t.parts, target, here);
     if (next) here[id] = target.clamp(id, next);
     else delete here[id];
     t.onChange(withTouchLayoutParts(t.parts, target.orientation, here));
@@ -468,6 +468,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const f = target.frame;
     const W = Math.max(1, f.width - f.safe.left - f.safe.right);
     const here = { ...t.parts[target.orientation] };
+    materializeLegacyShifts(t.parts, target, here);
     for (const id of TOUCH_PART_IDS) {
       const b = target.boxes[id];
       const part = touchPartOf(id);
