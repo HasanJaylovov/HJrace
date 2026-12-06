@@ -36,7 +36,7 @@ FACE = dict(slot_depth=0.05, intake_depth=0.16, intake_floor=0.08, lamp_depth=0.
             gill_fins=4, gill_fin_min=0.07, gill_lean=24.0, gill_fin_tilt=32.0, gill_fin_thick=0.005,
             gill_lip=[(0.008, -0.001), (0.005, 0.0025), (0.0015, 0.0035), (-0.002, 0.002)],
             gill_wall=[(-0.003, -0.004), (-0.005, -0.038)],
-            pin=dict(width=0.036, thick=0.004, lift=0.0015, y=-1.80, length=0.12))
+            pin=dict(width=0.036, thick=0.004, lift=0.0015, y=-1.88, length=0.12))
 
 
 def bvh_of(obj):

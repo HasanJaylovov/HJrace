@@ -217,21 +217,22 @@ ZONES = dict(rear_lower=dict(y_min=1.70, z_max=0.372))
 TEAL_REGIONS = dict(
     # the stripe along each edge of the bonnet: from above the headlight up the inside of the front wing's crest,
     # widest over the wheel, narrowing to the windscreen's base corner where the shoulder line takes over
-    bonnet=([("z", 0.61, -1.95, "c"), ("z", 0.69, -1.75), ("z", 0.76, -1.55), ("z", 0.80, -1.35), ("z", 0.80, -1.15),
+    bonnet=([("z", 0.61, -1.86, "c"), ("z", 0.69, -1.75), ("z", 0.76, -1.55), ("z", 0.80, -1.35), ("z", 0.80, -1.15),
              ("z", 0.78, -0.93, "c"), ("z", 0.72, -0.95, "c"), ("z", 0.70, -1.15), ("z", 0.66, -1.35), ("z", 0.61, -1.55),
-             ("z", 0.57, -1.75), ("z", 0.52, -1.93, "c")],
+             ("z", 0.57, -1.75), ("z", 0.53, -1.85, "c")],
             [("z", 0.70, -1.45), ("z", 0.76, -1.10)], "side"),
     # the shoulder line from behind the front wheel, under the side glass, up round the quarter glass, over the haunch
     # to the tail
     shoulder=([("x", -1.05, 0.784, "c"), ("x", -0.9, 0.768), ("x", -0.6, 0.760), ("x", -0.2, 0.766), ("x", 0.4, 0.789),
-               ("x", 0.9, 0.812), ("x", 1.15, 0.814), ("x", 1.4, 0.810), ("x", 1.65, 0.80), ("x", 1.85, 0.785),
-               ("x", 1.97, 0.765, "c"), ("x", 1.97, 0.845, "c"), ("x", 1.8, 0.862), ("x", 1.55, 0.885), ("x", 1.36, 0.905),
+               ("x", 0.9, 0.812), ("x", 1.15, 0.814), ("x", 1.4, 0.810), ("x", 1.65, 0.80), ("x", 1.85, 0.76),
+               ("x", 1.96, 0.69, "c"), ("x", 1.96, 0.79, "c"), ("x", 1.8, 0.85), ("x", 1.55, 0.885), ("x", 1.36, 0.905),
                ("x", 1.26, 0.96), ("x", 1.16, 1.005, "c"), ("x", 1.10, 0.97), ("x", 1.08, 0.893, "c"), ("x", 0.95, 0.880),
                ("x", 0.5, 0.855), ("x", 0.0, 0.835), ("x", -0.4, 0.815), ("x", -0.8, 0.800)],
               [("x", -0.5, 0.795), ("x", 0.0, 0.81), ("x", 1.5, 0.85)], "side"),
-    # the L low on the doors: along the sill and up the front of the rear wheel arch, its leading edge raked
-    door_l=([("x", -0.50, 0.10, "c"), ("x", 0.935, 0.10, "c"), ("x", 0.935, 0.52), ("x", 0.90, 0.552), ("x", 0.74, 0.552),
-             ("x", 0.67, 0.49), ("x", 0.60, 0.385), ("x", 0.52, 0.30), ("x", 0.30, 0.278), ("x", -0.20, 0.262),
+    # the L low on the doors: along the sill and up the front of the rear wheel arch, its leading edge raked and kept
+    # 2 cm behind the door's shut line (lc_gt3_panels.DOOR_LOWER) so the two cuts never cross
+    door_l=([("x", -0.50, 0.10, "c"), ("x", 0.935, 0.10, "c"), ("x", 0.935, 0.52), ("x", 0.90, 0.552), ("x", 0.75, 0.552),
+             ("x", 0.70, 0.475), ("x", 0.645, 0.40), ("x", 0.555, 0.33), ("x", 0.48, 0.288), ("x", 0.30, 0.276), ("x", -0.20, 0.262),
              ("x", -0.50, 0.255, "c")],
             [("x", 0.0, 0.22), ("x", 0.83, 0.40)], "side"),
 )

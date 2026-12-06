@@ -1,5 +1,7 @@
 """LC-GT3 v2 shell: a loft whose sections come from longitudinal lines (knots along y) fitted to concept 03
-through cameras matched on its wheels. Runs inside Blender; `build_shell_v2(lines)` returns the shell object."""
+through cameras matched on its wheels. Runs inside Blender; `build_shell_v2(lines)` returns the shell object.
+Where the lines give `nose_cap` / `tail_cap`, the loft stops short of that end and a faired cap closes it (end_cap):
+the nose's wedge, leading edge and wrapped corners, and the tail's face and the edge round its light ring."""
 import bpy, bmesh, math, json, os
 import numpy as np
 
@@ -32,7 +34,9 @@ HOOD = {}
 KEYS = ["zb", "W", "zW", "xs", "zs", "xp", "zp", "xv", "zv", "xc", "zc", "zt", "kD", "kE", "kF", "kG", "kH"]
 
 def station_table(lines, n):
-    y0, y1 = lines["nose_y"], lines["tail_y"]
+    # where an end is closed by a cap (end_cap), the loft stops at the cap's start and the cap carries on to the tip
+    y0 = lines["nose_cap"]["y"] if lines.get("nose_cap") else lines["nose_y"]
+    y1 = lines["tail_cap"]["y"] if lines.get("tail_cap") else lines["tail_y"]
     # denser towards both ends, where the plan closes
     u = np.linspace(0, 1, n)
     ys = y0 + (y1 - y0) * (u - 0.035 * np.sin(2 * np.pi * u))
@@ -156,6 +160,87 @@ def fair_grid(G, ys, p):
     G[:, 0, 0] = 0.0; G[:, -1, 0] = 0.0
     return G
 
+END_CAP_LOG = []   # per cap built: how far the loft's direction is carried to its corner (min, max over the ring), metres
+
+
+def end_cap(R0, R1, cap, s):
+    """Close an end of the loft (s = -1 the nose, +1 the tail) with a surface that leaves the last ring R0 along the
+    loft's own direction there (R1 is the ring before it), turns in over a radius and runs on as the end's face to a
+    spine across the car, where the upper and lower halves meet. Returns the cap's rings (each like R0) and the
+    point that closes the last of them.
+      y         where the loft stops and the cap starts (read by station_table)
+      tip       the face's y on the centre line at the spine
+      spine_z, spine_x   the spine's height and half length: the last ring is a slit `core` wide round it, which
+                the nose's grille slot and the tail's light ring cut away
+      bow       the face falls back by bow * x^2 in plan along the spine, and carries on at its slope there outboard,
+                so the corners wrap round
+      rake      ... and by rake per metre below the spine (it leans forward above it, up to the edge)
+      full      how square the turn is, for points above the spine, beside it and below it: 0.55 is an elliptical
+                quarter between the loft and the spine, towards 1 a tight radius at the corner where the loft's
+                direction meets the face
+      rings     rings in the cap
+      turn_weight   how much the rings crowd into the turn (metres of length one radian counts for)
+      ease      the curvature's jump at the junction is eased over this length (see ease_junction; 0 for none)"""
+    R0 = np.asarray(R0, float); R1 = np.asarray(R1, float)
+    zs, xs, tip = cap["spine_z"], cap["spine_x"], cap["tip"]
+    bow, rake = cap.get("bow", 0.0), cap.get("rake", 0.0)
+    ft, fs, fb = cap.get("full", [0.6, 0.7, 0.9])
+    n = int(cap.get("rings", 12)); core = cap.get("core", 0.012)
+
+    def face(x, z):
+        return tip - s * bow * x * x - s * rake * (zs - z)
+
+    t = R0 - R1; t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    t[:, 1] = s * np.maximum(s * t[:, 1], 0.5); t /= np.linalg.norm(t, axis=1, keepdims=True)
+    # each point's place on the spine: straight up or down inboard, gathering smoothly towards its end outboard
+    q = R0[:, 0] / xs
+    S = np.stack([xs * q / (1 + q ** 4) ** 0.25, np.zeros(len(R0)), np.full(len(R0), zs)], 1)
+    S[:, 1] = face(S[:, 0], zs)
+    # the corner: where the loft's direction, carried on, meets the face's tangent plane at the point's place on the
+    # spine (the plane, not the bowed face itself: outboard of the spine the corner then stands clear of the loft)
+    gx, gz = -s * 2 * bow * S[:, 0], s * rake
+    lam = (S[:, 1] + gx * (R0[:, 0] - S[:, 0]) + gz * (R0[:, 2] - zs) - R0[:, 1]) / (t[:, 1] - gx * t[:, 0] - gz * t[:, 2])
+    reach = np.linalg.norm((S - R0)[:, [0, 2]], axis=1)
+    inward = np.maximum(np.linalg.norm(t[:, [0, 2]], axis=1), 1e-9)
+    lam = np.clip(lam, 0.0, 0.7 * reach / inward)   # never carried past the spine
+    END_CAP_LOG.append(dict(end="nose" if s < 0 else "tail", carry=[round(float(lam.min()), 3), round(float(lam.max()), 3)]))
+    C = R0 + lam[:, None] * t
+    ez = (S - R0)[:, 2] / np.maximum(reach, 1e-9)
+    f = (fs + (ft - fs) * np.clip(-ez, 0, 1) ** 2 + (fb - fs) * np.clip(ez, 0, 1) ** 2)[:, None]
+    B1, B2 = R0 + f * (C - R0), S + f * (C - S)
+    u = np.linspace(0, 1, 97)[:, None, None]
+    Q = (1 - u) ** 3 * R0 + 3 * (1 - u) ** 2 * u * B1 + 3 * (1 - u) * u ** 2 * B2 + u ** 3 * S     # (u, point, xyz)
+    d = np.diff(Q, axis=0); ds = np.linalg.norm(d, axis=2)
+    # rings spaced by length and by how much the curve turns, so the radius gets its share of them
+    dn = d / np.maximum(ds[..., None], 1e-12)
+    turn = np.arccos(np.clip((dn[1:] * dn[:-1]).sum(2), -1, 1)); turn = np.vstack([turn[:1], turn]) * (ds > 1e-6)
+    left = ds[::-1].cumsum(0)[::-1]                      # length still to run to the spine
+    w = (ds + cap.get("turn_weight", 0.04) * turn) * (left > core)
+    cum = np.vstack([np.zeros((1, len(R0))), w.cumsum(0)])
+    rings = []
+    for k in range(1, n + 1):
+        ring = np.empty_like(R0)
+        for j in range(len(R0)):
+            uu = np.interp(cum[-1, j] * k / n, cum[:, j], u[:, 0, 0])
+            ring[j] = ((1 - uu) ** 3 * R0[j] + 3 * (1 - uu) ** 2 * uu * B1[j] + 3 * (1 - uu) * uu ** 2 * B2[j] + uu ** 3 * S[j])
+        rings.append(ring)
+    return rings, np.array([0.0, face(0.0, zs), zs])
+
+
+def ease_junction(rows, k, sigma):
+    """Ease the curvature's jump where a cap leaves the loft. rows: (rings, points, xyz) running along the surface
+    across the junction, rows[k] being the loft's last ring. Each point's line along the rows is smoothed over
+    `sigma` metres of its length, by a weight that is 1 at the junction and gone 3 sigma either side of it"""
+    rows = np.array(rows, float)
+    for j in range(rows.shape[1]):
+        P = rows[:, j]
+        t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        w = np.exp(-0.5 * ((t - t[k]) / (1.2 * sigma)) ** 2)[:, None]
+        w[[0, -1]] = 0.0
+        rows[:, j] = P + w * (gauss_rows(t, np.full(len(t), sigma)) @ P - P)
+    return rows
+
+
 def build_shell_v2(lines, n_stations=None, name="shell"):
     ys, c = station_table(lines, n_stations or lines.get("stations", 200))
     # the half-sections, densely; the sculpt passes; the fairing; then every OVERth point is a mesh vertex
@@ -183,12 +268,35 @@ def build_shell_v2(lines, n_stations=None, name="shell"):
         for j in range(m):
             j2 = (j + 1) % m
             faces.append((i * m + j, i * m + j2, (i + 1) * m + j2, (i + 1) * m + j))
+    END_CAP_LOG.clear()
     for idx, flip in ((0, True), (len(rings) - 1, False)):
         cen = np.mean(np.array(rings[idx]), axis=0)
         bulge = lines.get("cap_bulge", 0.03) * (-1 if idx == 0 else 1)
         base = idx * m
         r = lines.get("nose_round", 0.0) if idx == 0 else 0.0
-        if r > 0:
+        cap = lines.get("nose_cap" if idx == 0 else "tail_cap")
+        if cap:
+            # a faired end: the loft's own direction turned over a radius into the end's face (see end_cap)
+            cr, tipc = end_cap(rings[idx], rings[1 if idx == 0 else idx - 1], cap, -1 if idx == 0 else 1)
+            sg = cap.get("ease", 0.025)
+            if sg > 0:
+                # the loft's last rings and the cap's, eased together across the junction
+                k = int(np.searchsorted(np.abs(ys - ys[idx]) if idx == 0 else np.abs(ys - ys[idx])[::-1], 4.5 * sg)) + 1
+                back = list(range(k, -1, -1)) if idx == 0 else list(range(idx - k, idx + 1))
+                rows = ease_junction([rings[i] for i in back] + cr, k, sg)
+                for a, i in enumerate(back):
+                    verts[i * m:(i + 1) * m] = [tuple(v) for v in rows[a]]
+                cr = list(rows[k + 1:])
+            for ring in cr:
+                verts += [tuple(v) for v in ring]
+                b = len(verts) - m
+                for j in range(m):
+                    j2 = (j + 1) % m
+                    f = (base + j, base + j2, b + j2, b + j)
+                    faces.append(f[::-1] if flip else f)
+                base = b
+            cen = tipc; bulge = 0.0
+        elif r > 0:
             # round the nose's edge into its face: rings stepping in towards the centre and forward on a quarter circle
             ring0 = np.array(rings[idx]); d = cen - ring0; d[:, 1] = 0.0
             d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
@@ -211,6 +319,8 @@ def build_shell_v2(lines, n_stations=None, name="shell"):
             j2 = (j + 1) % m
             f = (ci, base + j, base + j2)
             faces.append(f[::-1] if flip else f)
+    if END_CAP_LOG:
+        print("end caps", json.dumps(END_CAP_LOG))
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in verts], [], faces)
     me.validate()
