@@ -517,17 +517,18 @@ const TinyPedalMap: React.FC<{ map: HudMap; t: CarTelemetry; local: boolean }> =
   const viewBox = local ? `${cx - r} ${cy - r} ${2 * r} ${2 * r}` : `${-pad} ${-pad} ${fullW} ${map.h + pad * 2}`;
   const rot = local ? -90 - (mapHeading(map, t.trackProgress) * 180) / Math.PI : 0;
 
+  const leader = t.race?.standings.find((s) => !s.retired);
   const rivals =
     t.race && me
       ? t.race.standings
           .filter((e) => !e.isPlayer && !e.retired)
-          .map((e, idx) => {
+          .map((e) => {
             const lapsUp =
               e.raceDistM !== undefined && me.raceDistM !== undefined && L > 0
                 ? Math.round((e.raceDistM - me.raceDistM) / L)
                 : 0;
             const color =
-              idx === 0
+              e === leader
                 ? "var(--tpd-car-leader)"
                 : e.inPit
                   ? "#888888"
@@ -755,21 +756,22 @@ const TrailingGraph: React.FC<{ t: CarTelemetry }> = ({ t }) => {
   const hudModeRef = useHudModeRef();
   const p = pedalLayers(t);
   const { wheelLock, wheelSlip } = tinyPedalWheelTelemetry(t);
-
-  useEffect(() => {
-    const ring = ringRef.current;
-    ring.buf[ring.head] = {
-      ts: performance.now(),
-      throttle: p.throttleOut,
-      brake: p.brakeOut,
-      clutch: p.clutch,
-      ffb: p.ffb,
-      lock: wheelLock,
-      slip: wheelSlip,
-    };
-    ring.head = (ring.head + 1) % TRAIL_CAP;
-    ring.count = Math.min(TRAIL_CAP, ring.count + 1);
-  }, [p.throttleOut, p.brakeOut, p.clutch, p.ffb, wheelLock, wheelSlip]);
+  const latestRef = useRef<Omit<TrailPoint, "ts">>({
+    throttle: p.throttleOut,
+    brake: p.brakeOut,
+    clutch: p.clutch,
+    ffb: p.ffb,
+    lock: wheelLock,
+    slip: wheelSlip,
+  });
+  latestRef.current = {
+    throttle: p.throttleOut,
+    brake: p.brakeOut,
+    clutch: p.clutch,
+    ffb: p.ffb,
+    lock: wheelLock,
+    slip: wheelSlip,
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -793,6 +795,21 @@ const TrailingGraph: React.FC<{ t: CarTelemetry }> = ({ t }) => {
       const now = performance.now();
       const cutoff = now - TRAIL_WINDOW_MS;
       const ring = ringRef.current;
+      const cur = latestRef.current;
+      const prev = ring.count > 0 ? ring.buf[(ring.head - 1 + TRAIL_CAP) % TRAIL_CAP] : undefined;
+      const changed =
+        !prev ||
+        prev.throttle !== cur.throttle ||
+        prev.brake !== cur.brake ||
+        prev.clutch !== cur.clutch ||
+        prev.ffb !== cur.ffb ||
+        prev.lock !== cur.lock ||
+        prev.slip !== cur.slip;
+      if (!prev || now - prev.ts >= 32 || (changed && now - prev.ts >= 16)) {
+        ring.buf[ring.head] = { ts: now, ...cur };
+        ring.head = (ring.head + 1) % TRAIL_CAP;
+        ring.count = Math.min(TRAIL_CAP, ring.count + 1);
+      }
 
       // Extract ordered points within window
       const pts: TrailPoint[] = [];
