@@ -672,6 +672,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
   const skinSlots: SkinSlot[] = [];
   let proceduralLivery: ProceduralLiveryController | null = null;
   let brakeGlow: BrakeGlow | null = null;
+  let wantShadowTwin = Boolean(options.shadowTwin);
+  let buildShadowTwinNow: (() => void) | null = null;
   let skin = options.skin ?? null;
   // A livery's own parts (the GLB's `partVariants`): each shown only for the liveries of its variants
   const parts: { node: THREE.Object3D; variants: readonly string[] }[] = [];
@@ -973,7 +975,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     // visibility with liveries (partVariants / PART_*) are skipped. Lamps, mirrors, the dash, shift lights and glass go
     // into the twin too: three's shadow pass draws blended glass as an opaque caster, and so does the twin
     let shadowTwin: ShadowTwin | null = null;
-    if (body && options.shadowTwin && !options.opponent) {
+    const installTwin = () => {
+      if (!body || shadowTwin || options.opponent) return;
       const variantNodes = new Set(Object.keys(extras.partVariants ?? {}));
       // The car extension effects' nodes and the nodes its animation clips move (wipers, wings, doors) cast on their own
       const extMoving = collectExtFxPreservedNodes(extras.extFx);
@@ -992,7 +995,9 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
           )
         );
       }
-    }
+    };
+    buildShadowTwinNow = installTwin;
+    if (wantShadowTwin) installTwin();
     if (options.opponent) {
       disableCarCastShadow(bodyGroup);
       for (const c of corners) disableCarCastShadow(c.steer);
@@ -1061,6 +1066,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       brakeGlow = null;
       shadowTwin?.dispose();
       shadowTwin = null;
+      buildShadowTwinNow = null;
       for (const c of corners) {
         c.tyre?.dispose();
         c.steer.removeFromParent();
@@ -1193,6 +1199,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
     getCameraAnchors: () => cameraAnchors,
     getLc26Body: () => null,
     getExtFx: () => extFxCtrl,
+    ensureShadowTwin: () => {
+      if (options.opponent || disposed) return;
+      wantShadowTwin = true;
+      buildShadowTwinNow?.();
+    },
     updateFromTelemetry,
     dispose: () => {
       disposed = true;

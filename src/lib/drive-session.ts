@@ -2595,6 +2595,8 @@ export class DriveSession {
     let followProbeSun: (() => void) | null = null;
     /** Cancels any in-flight probe prepare/bake when the player switches to Low mid-bake */
     let probeBakeGen = 0;
+    let probeBakeState: "idle" | "baking" | "done" = "idle";
+    let restartProbeBake: (() => void) | null = null;
     /**
      * The sky has had the session's conditions (the frame loop's first setConditions): before it the sun light still
      * points where the environment was built (a golden-hour sun), and a bake started then baked the bounce for that sun,
@@ -2679,7 +2681,11 @@ export class DriveSession {
     };
     const buildProbeGrid = (root: THREE.Object3D) => {
       const q = settings.graphics.quality;
-      if (probeGrid || disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
+      if (disposed || touchGraphics || bareRequested() || !lightingOn("probes") || q === "low") return;
+      if (probeGrid) {
+        if (probeBakeState === "idle") restartProbeBake?.();
+        return;
+      }
       const lines: CorridorLine[] = [];
       const xyz: number[] = [];
       const hw: number[] = [];
@@ -2716,10 +2722,12 @@ export class DriveSession {
       // its bounce crossfaded in). Kept, it holds the circuit's triangles and their index (tens of MB on a big circuit)
       const bake = (follow: boolean) => {
         const myGen = ++probeBakeGen;
+        probeBakeState = "baking";
         const prepare = grid.prepareSteps([root], groundAt);
         const started = performance.now();
         const report = () => {
           if (disposed || myGen !== probeBakeGen) return;
+          probeBakeState = "done";
           grid.timing.bakeMs = performance.now() - started;
           const st = grid.stats;
           console.info(
@@ -2759,9 +2767,9 @@ export class DriveSession {
                       return;
                     }
                     grid.bakeInWorker(job, env.sunLight.position.clone().normalize(), follow).then(report, (e) => {
+                      if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                       // No module worker here: the whole bake on this thread, in idle slices
                       console.warn("[probes] worker bake failed, baking on the main thread", e);
-                      if (disposed || myGen !== probeBakeGen || settings.graphics.quality === "low") return;
                       fallback = grid.bakeSteps([root], env.sunLight.position.clone().normalize(), groundAt, follow);
                       scheduleIdle(slice);
                     });
@@ -2781,7 +2789,8 @@ export class DriveSession {
         };
         scheduleIdle(slice);
       };
-      bake(getTrackEnv().weather.conditions.timeScale > 0);
+      restartProbeBake = () => bake(getTrackEnv().weather.conditions.timeScale > 0);
+      restartProbeBake();
       followProbeSun = () => bake(true);
       if (profiling) (window as unknown as { __lcProbes?: unknown }).__lcProbes = grid;
     };
@@ -3777,8 +3786,10 @@ export class DriveSession {
               // Cancel any in-flight probe bake so switching to Low stops burning background CPU (#381)
               probeBakeGen++;
               probeGrid?.cancelWorker();
-            } else if (trackRoot) {
-              buildProbeGrid(trackRoot);
+              if (probeBakeState === "baking") probeBakeState = "idle";
+            } else {
+              if (trackRoot) buildProbeGrid(trackRoot);
+              carRig.ensureShadowTwin?.();
             }
             prepareCarSurfaceNow(carRig.root);
             settleCars("graphics");

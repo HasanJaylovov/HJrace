@@ -150,6 +150,7 @@ export class VirtualMirror {
     if (resScale !== this.resScale) {
       this.resScale = resScale;
       this.rt.setSize(Math.max(160, Math.round(RT_W * resScale)), Math.max(40, Math.round(RT_H * resScale)));
+      this.renderNext = true;
     }
   }
 
