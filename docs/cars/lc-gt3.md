@@ -56,14 +56,22 @@ AMG's: its rearward weight and longer wheelbase corner a little better, and it b
 
 ## Sound
 
-`scripts/audio/synth_lc_gt3_bank.py` synthesizes the whole bank (no recordings): the flat-plane V8's even per-bank
-pulses give the 8th cycle order (400 Hz at 6000 rpm) its hard, high rasp, with side exits outside and the bonnet air
-box and transaxle in the cabin. Like every car's files it is hosted, not committed (`public/cars/` is ignored):
+The engine is simulated, not recorded: `scripts/audio/engine-sim/lc_gt3_v8.mr` defines the car's own 5.4 L flat-plane
+V8 for [Engine Simulator](https://github.com/ange-yaghi/engine-sim) (AngeTheGreat, MIT), and
+[engine-sim-unity-audio](https://github.com/Vangardo/engine-sim-unity-audio) (MIT, Windows) holds it on the
+dynamometer at each rpm and throttle and writes seamless loops. `scripts/audio/import_engine_sim_bank.py` turns those
+into the game's bank: the full-load loops are the `on` layer, closed throttle the `off` layer, the recording is the
+outside view and the cockpit view is it through the cabin's filter; transaxle whine and shift and pop one-shots are
+added. Like every car's files the bank is hosted, not committed (`public/cars/` is ignored).
 
-```bash
-uv run --python 3.14 --no-project --with numpy --with scipy python3 -P scripts/audio/synth_lc_gt3_bank.py
-npm run upload-hosted
-```
+1. In engine-sim-unity-audio: copy `lc_gt3_v8.mr` into `Presets/` and add to `engine-banks.json`:
+   `{ "moduleId": "lc-gt3", "displayName": "LC-GT3 5.4 V8", "preset": "Presets/lc_gt3_v8.mr", "entry": "lc_gt3_v8",
+   "idleRpm": 1900, "rpms": [1900, 3000, 4000, 5000, 6000, 7000, 8000] }`, then `.\Build-Generator.ps1` and
+   `.\Generate-All.ps1`.
+2. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --preview <dir>`
+3. `npm run upload-hosted`
+
+`scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Windows tools.
 
 ## Platform
 
