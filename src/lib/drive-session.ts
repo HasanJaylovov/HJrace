@@ -3789,7 +3789,7 @@ export class DriveSession {
               if (probeBakeState === "baking") probeBakeState = "idle";
             } else {
               if (trackRoot) buildProbeGrid(trackRoot);
-              carRig.ensureShadowTwin?.();
+              if (!prepared) carRig.ensureShadowTwin?.();
             }
             prepareCarSurfaceNow(carRig.root);
             settleCars("graphics");

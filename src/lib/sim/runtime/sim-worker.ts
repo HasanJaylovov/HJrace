@@ -130,10 +130,6 @@ scope.onmessage = (event) => {
   const startMs = framed ? performance.now() : 0;
   try {
     runtime.handle(command);
-    if (framed && perf) {
-      const endMs = performance.now();
-      recordPerf(endMs, 0, endMs - startMs);
-    }
   } catch (error) {
     scope.postMessage({ type: "error", message: error instanceof Error ? error.message : String(error) });
     return;
@@ -145,7 +141,8 @@ scope.onmessage = (event) => {
     // The clock starts with the first controls after a stop
     if (!waking() && runtime.running) {
       // `?perf=1`: the stop (a pause, a menu, a hidden tab) is no simulation time, so it is left out of the report's span
-      if (perf) perf.sinceMs = Math.min(lastInputsMs, perf.sinceMs + (lastInputsMs - lastWakeMs));
+      const refMs = framed ? startMs : lastInputsMs;
+      if (perf) perf.sinceMs = Math.min(refMs, perf.sinceMs + (refMs - lastWakeMs));
       lastWakeMs = lastInputsMs;
       tickTimer.after(lockstepIdleDelay, wake);
     } else if (lockstepTimer !== tickTimer && lockstepTimer.pending && !runtime.coastingNow) {
@@ -155,6 +152,10 @@ scope.onmessage = (event) => {
     } else if (runtime.inLockstep && !runtime.coastingNow && runtime.running) {
       // Push the coast watchdog out to this frame's deadline so steady lockstep frames wake zero timers
       tickTimer.after(lockstepIdleDelay, wake);
+    }
+    // Flush lockstep perf after excluding any preceding stop time from `perf.sinceMs`
+    if (framed && perf) {
+      recordPerf(lastInputsMs, 0, lastInputsMs - startMs);
     }
   }
 };
