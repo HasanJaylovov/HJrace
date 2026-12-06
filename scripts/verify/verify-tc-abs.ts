@@ -181,8 +181,9 @@ const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   lc25: { hiSum: 140.85358261801525, t100: 2.7666666666666595 },
   "f12026-car": { hiSum: 134.15143315843838, t100: 2.558333333333327 },
   "amg-gt3": { hiSum: 42.172100387131515, t100: 3.7583333333333226 },
-  // Recorded on the LC-GT3's own engine and gearing (the entry it was added with was the AMG's, copied)
-  "lc-gt3": { hiSum: 53.9218471638102, t100: 3.908333333333322 },
+  // Recorded on the LC-GT3's own engine and gearing, its own GT3 setup limits and its 30 kg starting load (the entry it
+  // was added with was the AMG's, copied)
+  "lc-gt3": { hiSum: 54.45734918934418, t100: 3.899999999999989 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
   "mtr-496r": { hiSum: 145.8384318843008, t100: 3.52499999999999 },
   "zonda-c12r": { hiSum: NaN, t100: 3.1833333333333247 },
