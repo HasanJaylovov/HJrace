@@ -14,24 +14,41 @@ const check = (name: string, ok: boolean, detail = '') => {
   if (!ok) failures.push(name);
 };
 
-// A stand-in window: a history with real state entries whose back() pops at once and fires popstate
+// A stand-in window: a history with real state entries, optional async traversal delay, and Forward support
 const listeners: (() => void)[] = [];
 const stack: unknown[] = [null];
+let cursor = 0;
 let mutePopstate = false;
-const depthOf = () => stack.length - 1;
+let deferGo = false;
+const deferredGos: number[] = [];
+const depthOf = () => cursor;
+const runGo = (n: number) => {
+  const next = Math.max(0, Math.min(stack.length - 1, cursor + n));
+  if (next === cursor) return;
+  cursor = next;
+  if (!mutePopstate) for (const l of listeners) l();
+};
+const flushDeferredGos = () => {
+  while (deferredGos.length) runGo(deferredGos.shift()!);
+};
 const history = {
   get state() {
-    return stack[stack.length - 1];
+    return stack[cursor];
   },
   pushState: (state: unknown) => {
+    stack.splice(cursor + 1);
     stack.push(state);
+    cursor = stack.length - 1;
   },
-  back: () => history.go(-1),
+  back: () => runGo(-1),
+  forward: () => runGo(1),
   go: (n: number) => {
-    if (n >= 0 || stack.length <= 1) return;
-    const drop = Math.min(stack.length - 1, -n);
-    stack.splice(stack.length - drop, drop);
-    if (!mutePopstate) for (const l of listeners) l();
+    if (n === 0) return;
+    if (deferGo) {
+      deferredGos.push(n);
+      return;
+    }
+    runGo(n);
   },
 };
 /** The moment after a layer closes itself, when its entry is taken off */
@@ -106,6 +123,7 @@ async function main() {
   );
   // Pop back to clean baseline
   stack.splice(1);
+  cursor = 0;
 
   // If history.go() fails to fire popstate or fires it late after a main-thread stall, no layer is mistakenly closed
   // and ownPops stays 0 so the next real Back still works
@@ -114,7 +132,7 @@ async function main() {
   const silent = openBackLayer(() => closed.push('silent'));
   silent();
   await settle();
-  // Simulate a very late popstate arriving well after a stall (history already landed on stayOpen's lcBackRun = 1)
+  // Simulate a very late popstate arriving well after a stall (history already landed on stayOpen's entry)
   for (const l of listeners) l();
   mutePopstate = false;
   check(
@@ -135,6 +153,7 @@ async function main() {
   afterReload();
   await settle();
   stack.splice(1);
+  cursor = 0;
 
   // Stale lcBack entry left behind after flushSpare bailed under an external route: later Back landing on it still closes a new layer
   const orphaned = openBackLayer(() => closed.push('orphaned'));
@@ -149,6 +168,50 @@ async function main() {
   freshAfterOrphan();
   await settle();
   stack.splice(1);
+  cursor = 0;
+
+  // Overlapping async history.go() flushes across consecutive ticks: neither bails nor closes a still-open bottom layer
+  deferGo = true;
+  const overlapA = openBackLayer(() => closed.push('overlapA'));
+  const overlapB = openBackLayer(() => closed.push('overlapB'));
+  const overlapC = openBackLayer(() => closed.push('overlapC'));
+  overlapC();
+  await settle();
+  overlapB();
+  await settle();
+  deferGo = false;
+  flushDeferredGos();
+  check(
+    'overlapping async history.go() flushes pop both closed layers and keep bottom layer open',
+    !closed.includes('overlapA') && depthOf() === 1 && backGestureState().layers === 1,
+    `depth=${depthOf()} layers=${backGestureState().layers}`,
+  );
+  systemBack();
+  check('real Back after overlapping flushes closes the bottom layer cleanly', closed.at(-1) === 'overlapA' && depthOf() === 0);
+  overlapA();
+  await settle();
+  stack.splice(1);
+  cursor = 0;
+
+  // Forward navigation onto an old own-page lcBack entry does not close the remaining live layer
+  const fwdA = openBackLayer(() => closed.push('fwdA'));
+  const fwdB = openBackLayer(() => closed.push('fwdB'));
+  systemBack(); // closes fwdB, cursor lands on fwdA
+  fwdB();
+  await settle();
+  history.forward(); // moves forward onto fwdB's old entry while fwdA is still open
+  check(
+    'Forward navigation onto an old own-page entry does not close the live layer',
+    !closed.includes('fwdA') && backGestureState().layers === 1,
+    `closed=${closed.join(',')} layers=${backGestureState().layers}`,
+  );
+  // Backing off fwdB's old entry back to fwdA's entry also leaves fwdA open, then backing off fwdA closes it
+  systemBack();
+  check('Back from forwarded old entry back onto live entry keeps live layer open', !closed.includes('fwdA') && backGestureState().layers === 1);
+  systemBack();
+  check('next Back closes the live layer', closed.at(-1) === 'fwdA' && backGestureState().layers === 0);
+  fwdA();
+  await settle();
 
   if (failures.length) {
     console.error(`\n${failures.length} check(s) failed`);

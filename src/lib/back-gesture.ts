@@ -24,6 +24,8 @@ interface Layer {
 const layers: Layer[] = [];
 /** Live history entry IDs pushed by this page load (1:1 with unpopped layers plus `spare`) */
 const activeIds: number[] = [];
+/** Own entry IDs whose `history.go(-pop)` has been dispatched and is still traversing asynchronously */
+const inFlightPopIds = new Set<number>();
 const PAGE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 let nextEntryId = 0;
 /** Fallback pop counter only when `window.history` has no `state` property */
@@ -62,10 +64,18 @@ const isTopOurs = (): boolean => {
 function onPopState(): void {
   const { hasState, state } = currentBackState();
   if (hasState) {
-    // Only ignore a pop when history lands directly on the exact live entry currently backing the top layer
-    // (matching both this page load and the live entry id). Stale entries from a reload or a bailed flush never match.
+    // Retire any in-flight pop IDs we have now traversed past
+    if (isOwnLiveState(state)) {
+      for (const id of inFlightPopIds) if (id > state!.lcBackId!) inFlightPopIds.delete(id);
+    } else {
+      inFlightPopIds.clear();
+    }
+    // Entry IDs increase monotonically within this page load:
+    // - Landing on `expectedTopId` is our own `history.go()` settling on the surviving top layer.
+    // - Landing on `id > expectedTopId` is either an intermediate in-flight own pop or Forward onto an older own entry.
+    // - Landing on `id < expectedTopId` (or a foreign / pre-reload entry) means the top layer was genuinely popped.
     const expectedTopId = activeIds.length > 0 ? activeIds[activeIds.length - 1] : undefined;
-    if (expectedTopId !== undefined && isOwnLiveState(state) && state!.lcBackId === expectedTopId) return;
+    if (expectedTopId !== undefined && isOwnLiveState(state) && state!.lcBackId! >= expectedTopId) return;
   } else if (ownPops > 0) {
     ownPops--;
     return;
@@ -83,19 +93,34 @@ function flushSpare(): void {
   const n = spare;
   spare = 0;
   const { hasState, state } = currentBackState();
-  if (hasState && (!isOwnLiveState(state) || activeIds.length === 0 || state!.lcBackId !== activeIds[activeIds.length - 1])) {
+  const topActiveId = activeIds.length > 0 ? activeIds[activeIds.length - 1] : undefined;
+  const onActiveTop = isOwnLiveState(state) && topActiveId !== undefined && state!.lcBackId === topActiveId;
+  const onInFlight = !onActiveTop && isOwnLiveState(state) && inFlightPopIds.has(state!.lcBackId!);
+  if (hasState && !onActiveTop && !onInFlight) {
     // Another history entry sits on top of ours: leave navigation alone and drop the orphaned entry ids
+    inFlightPopIds.clear();
     activeIds.splice(Math.max(0, activeIds.length - n), n);
     return;
   }
-  const pop = hasState && typeof state?.lcBackRun === "number" ? Math.min(n, state.lcBackRun) : n;
+  if (onActiveTop) inFlightPopIds.clear();
+  const remainingInRun =
+    hasState && typeof state?.lcBackRun === "number" ? Math.max(0, state.lcBackRun - (onInFlight ? inFlightPopIds.size : 0)) : n;
+  const pop = Math.min(n, remainingInRun);
+  const removed = activeIds.splice(Math.max(0, activeIds.length - n), n);
   if (pop <= 0) return;
-  activeIds.splice(Math.max(0, activeIds.length - n), n);
-  if (!hasState) ownPops++;
+  if (hasState) {
+    for (const id of removed.slice(-pop)) inFlightPopIds.add(id);
+  } else {
+    ownPops++;
+  }
   try {
     window.history.go(-pop);
   } catch {
-    if (!hasState && ownPops > 0) ownPops--;
+    if (hasState) {
+      for (const id of removed.slice(-pop)) inFlightPopIds.delete(id);
+    } else if (ownPops > 0) {
+      ownPops--;
+    }
   }
 }
 
