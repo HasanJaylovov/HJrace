@@ -161,9 +161,9 @@ public node lc_gt3_v8 {
             max_burning_efficiency: 1.0,
             turbulence_to_flame_speed_ratio: turbulence_to_flame_speed_ratio()
         ),
-        hf_gain: 0.01,
+        hf_gain: 0.02,
         noise: 1.0,
-        jitter: 0.15,
+        jitter: 0.5,
         simulation_frequency: 10000
     )
 
@@ -251,15 +251,15 @@ public node lc_gt3_v8 {
     exhaust_system exhaust0(
         es_params,
         audio_volume: 2.0 * 0.1,
-        length: 72 * units.inch,
-        impulse_response: ir_lib.mild_exhaust_0_reverb
+        length: 40 * units.inch,
+        impulse_response: ir_lib.minimal_muffling_01
 
     )
     exhaust_system exhaust1(
         es_params,
         audio_volume: 2.0 * 0.09,
-        length: 72 * units.inch,
-        impulse_response: ir_lib.mild_exhaust_0_reverb
+        length: 40 * units.inch,
+        impulse_response: ir_lib.minimal_muffling_01
     )
 
     cylinder_bank_parameters bank_params(
