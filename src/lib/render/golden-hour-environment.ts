@@ -1744,8 +1744,17 @@ vec3 lcAaExpand(const in vec3 m) { return m / max(1.0 - lcAaY(m), 1e-3); }
             ],
             [
               "outputColor=fxaa(inputColor,uv);",
-              "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor.a=inputColor.a;return;}" +
-                "if(uAaOn<0.5){outputColor=inputColor;return;}outputColor=fxaa(inputColor,uv);",
+              // In cloudsPlainPass, CloudsEffect (EffectAttribute.DEPTH) sorts ahead of FXAA (attributes = 0), so
+              // inputColor already carries volumetric clouds while inputBuffer holds the cloudless scene. Skip FXAA
+              // (and preserve clouds through radial blur) wherever clouds altered this pixel vs inputBuffer.
+              "if(uAaOn<0.5&&uRadialBlur<=0.0){outputColor=inputColor;return;}" +
+                "vec3 lcRaw=max(texture2D(inputBuffer,uv).rgb,vec3(0.0));" +
+                "vec3 lcCur=max(inputColor.rgb,vec3(0.0));" +
+                "float lcDiff=length(lcCur-lcRaw)/max(0.25,length(lcCur)+length(lcRaw));" +
+                "float lcCloudSkip=smoothstep(0.004,0.025,lcDiff);" +
+                "if(uRadialBlur>0.0&&lcRadialBlur(uv,outputColor)){outputColor=vec4(mix(outputColor.rgb,inputColor.rgb,lcCloudSkip),inputColor.a);return;}" +
+                "if(uAaOn<0.5||lcCloudSkip>=0.999){outputColor=inputColor;return;}" +
+                "outputColor=mix(fxaa(inputColor,uv),inputColor,lcCloudSkip);",
             ],
           ],
           "hdr fxaa"
