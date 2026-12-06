@@ -1,0 +1,452 @@
+{
+  "source": "Engine Simulator (AngeTheGreat, MIT) via engine-sim-unity-audio (MIT): scripts/audio/engine-sim/lc_gt3_v8.mr, scripts/audio/import_engine_sim_bank.py",
+  "sampleRate": 48000,
+  "loopSeconds": 2.2,
+  "engine": {
+    "ext": [
+      {
+        "file": "engine_ext_off_1900.ogg",
+        "layer": "off",
+        "rpm": 1900,
+        "channels": 1,
+        "rms": 0.11
+      },
+      {
+        "file": "engine_ext_off_3000.ogg",
+        "layer": "off",
+        "rpm": 3000,
+        "channels": 1,
+        "rms": 0.1205
+      },
+      {
+        "file": "engine_ext_off_4000.ogg",
+        "layer": "off",
+        "rpm": 4000,
+        "channels": 1,
+        "rms": 0.13
+      },
+      {
+        "file": "engine_ext_off_5000.ogg",
+        "layer": "off",
+        "rpm": 5000,
+        "channels": 1,
+        "rms": 0.1395
+      },
+      {
+        "file": "engine_ext_off_6000.ogg",
+        "layer": "off",
+        "rpm": 6000,
+        "channels": 1,
+        "rms": 0.149
+      },
+      {
+        "file": "engine_ext_off_7000.ogg",
+        "layer": "off",
+        "rpm": 7000,
+        "channels": 1,
+        "rms": 0.1585
+      },
+      {
+        "file": "engine_ext_off_7680.ogg",
+        "layer": "off",
+        "rpm": 7680,
+        "channels": 1,
+        "rms": 0.165
+      },
+      {
+        "file": "engine_ext_on_1900.ogg",
+        "layer": "on",
+        "rpm": 1900,
+        "channels": 1,
+        "rms": 0.15
+      },
+      {
+        "file": "engine_ext_on_3000.ogg",
+        "layer": "on",
+        "rpm": 3000,
+        "channels": 1,
+        "rms": 0.1624
+      },
+      {
+        "file": "engine_ext_on_4000.ogg",
+        "layer": "on",
+        "rpm": 4000,
+        "channels": 1,
+        "rms": 0.1736
+      },
+      {
+        "file": "engine_ext_on_5000.ogg",
+        "layer": "on",
+        "rpm": 5000,
+        "channels": 1,
+        "rms": 0.1849
+      },
+      {
+        "file": "engine_ext_on_6000.ogg",
+        "layer": "on",
+        "rpm": 6000,
+        "channels": 1,
+        "rms": 0.1961
+      },
+      {
+        "file": "engine_ext_on_7000.ogg",
+        "layer": "on",
+        "rpm": 7000,
+        "channels": 1,
+        "rms": 0.2073
+      },
+      {
+        "file": "engine_ext_on_7680.ogg",
+        "layer": "on",
+        "rpm": 7680,
+        "channels": 1,
+        "rms": 0.215
+      }
+    ],
+    "int": [
+      {
+        "file": "engine_int_off_1900.ogg",
+        "layer": "off",
+        "rpm": 1900,
+        "channels": 1,
+        "rms": 0.11
+      },
+      {
+        "file": "engine_int_off_3000.ogg",
+        "layer": "off",
+        "rpm": 3000,
+        "channels": 1,
+        "rms": 0.1205
+      },
+      {
+        "file": "engine_int_off_4000.ogg",
+        "layer": "off",
+        "rpm": 4000,
+        "channels": 1,
+        "rms": 0.13
+      },
+      {
+        "file": "engine_int_off_5000.ogg",
+        "layer": "off",
+        "rpm": 5000,
+        "channels": 1,
+        "rms": 0.1395
+      },
+      {
+        "file": "engine_int_off_6000.ogg",
+        "layer": "off",
+        "rpm": 6000,
+        "channels": 1,
+        "rms": 0.149
+      },
+      {
+        "file": "engine_int_off_7000.ogg",
+        "layer": "off",
+        "rpm": 7000,
+        "channels": 1,
+        "rms": 0.1585
+      },
+      {
+        "file": "engine_int_off_7680.ogg",
+        "layer": "off",
+        "rpm": 7680,
+        "channels": 1,
+        "rms": 0.165
+      },
+      {
+        "file": "engine_int_on_1900.ogg",
+        "layer": "on",
+        "rpm": 1900,
+        "channels": 1,
+        "rms": 0.15
+      },
+      {
+        "file": "engine_int_on_3000.ogg",
+        "layer": "on",
+        "rpm": 3000,
+        "channels": 1,
+        "rms": 0.1624
+      },
+      {
+        "file": "engine_int_on_4000.ogg",
+        "layer": "on",
+        "rpm": 4000,
+        "channels": 1,
+        "rms": 0.1736
+      },
+      {
+        "file": "engine_int_on_5000.ogg",
+        "layer": "on",
+        "rpm": 5000,
+        "channels": 1,
+        "rms": 0.1849
+      },
+      {
+        "file": "engine_int_on_6000.ogg",
+        "layer": "on",
+        "rpm": 6000,
+        "channels": 1,
+        "rms": 0.1961
+      },
+      {
+        "file": "engine_int_on_7000.ogg",
+        "layer": "on",
+        "rpm": 7000,
+        "channels": 1,
+        "rms": 0.2074
+      },
+      {
+        "file": "engine_int_on_7680.ogg",
+        "layer": "on",
+        "rpm": 7680,
+        "channels": 1,
+        "rms": 0.215
+      }
+    ]
+  },
+  "turbo": [],
+  "transmission": [
+    {
+      "file": "trans_on_160.ogg",
+      "layer": "on",
+      "drivetrainSpeed": 160,
+      "channels": 1,
+      "rms": 0.035
+    },
+    {
+      "file": "trans_off_160.ogg",
+      "layer": "off",
+      "drivetrainSpeed": 160,
+      "channels": 1,
+      "rms": 0.028
+    }
+  ],
+  "oneshots": [
+    {
+      "file": "oneshot_shift_cut.ogg",
+      "role": "shift_cut",
+      "channels": 1,
+      "seconds": 0.11,
+      "peak": 0.74
+    },
+    {
+      "file": "oneshot_backfire_int_1.ogg",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.22,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_int_2.ogg",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.27,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_int_3.ogg",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.19,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_1.ogg",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.34,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_2.ogg",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.46,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_3.ogg",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.28,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_pop_ext_1.ogg",
+      "role": "pop_ext",
+      "channels": 1,
+      "seconds": 0.17,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_pop_ext_2.ogg",
+      "role": "pop_ext",
+      "channels": 1,
+      "seconds": 0.21,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_limiter.ogg",
+      "role": "limiter",
+      "channels": 1,
+      "seconds": 0.78,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_gear_up_1.ogg",
+      "role": "gear_up",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_up_2.ogg",
+      "role": "gear_up",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_up_3.ogg",
+      "role": "gear_up",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_down_1.ogg",
+      "role": "gear_down",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_down_2.ogg",
+      "role": "gear_down",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_down_3.ogg",
+      "role": "gear_down",
+      "channels": 1,
+      "seconds": 0.36,
+      "peak": 0.76
+    }
+  ],
+  "throttleCurve": {
+    "ext": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.22
+      ],
+      [
+        0.25,
+        0.52
+      ],
+      [
+        0.5,
+        0.8
+      ],
+      [
+        0.75,
+        0.94
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ],
+    "int": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.25
+      ],
+      [
+        0.25,
+        0.55
+      ],
+      [
+        0.5,
+        0.82
+      ],
+      [
+        0.75,
+        0.95
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ]
+  },
+  "loadFilter": {
+    "coastHz": 2200,
+    "loadHz": 14000,
+    "tauS": 0.025
+  },
+  "viewTone": {
+    "int": {
+      "peakHz": 200,
+      "peakDb": 3.0,
+      "peakQ": 1.3,
+      "shelfHz": 4000,
+      "shelfDb": -2.5
+    },
+    "ext": {
+      "peakHz": 760,
+      "peakDb": 1.8,
+      "peakQ": 1.1,
+      "shelfHz": 5000,
+      "shelfDb": 1.5
+    }
+  },
+  "shift": {
+    "style": "sequential",
+    "cutS": 0.07
+  },
+  "lift": {
+    "popMinRpm": 5000,
+    "crackleMinRpm": 6200,
+    "downshiftPopChance": 0.4
+  },
+  "limiterRetriggerS": 0.8,
+  "gearWhine": {
+    "file": "gear_whine.ogg",
+    "channels": 1,
+    "rms": 0.07,
+    "baseHz": 1000.0,
+    "teeth": [
+      15,
+      18,
+      21,
+      23,
+      25,
+      27
+    ],
+    "floor": 0.2,
+    "gain": {
+      "int": 0.55,
+      "ext": 0.12
+    }
+  },
+  "driveline": {
+    "kmhPerRadS": 1.269,
+    "torqueRefNm": 3600,
+    "coastTorqueRefNm": 1100,
+    "floor": 0.15,
+    "gain": {
+      "int": 0.45,
+      "ext": 0.12
+    }
+  }
+}
