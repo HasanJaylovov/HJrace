@@ -267,10 +267,12 @@ async function main() {
     }
   });
 
-  await check("#16: the F1 2007's own wind plays at 0.3 for every team; no other car's sound scales its wind", () => {
+  await check("#16: only F1 2007 (0.3) and Zonda C12R (0.2) scale their bank's own wind", () => {
     assert.equal(F12007_WIND_GAIN, 0.3);
     for (const team of ['ferrari', 'mclaren', 'honda', 'williams'] as const) assert.equal(f12007Sound(team).windGain, 0.3, team);
-    const others = CARS.filter((c) => c.id !== 'f1-2007' && c.sound?.windGain !== undefined).map((c) => c.id);
+    const zonda = CARS.find((c) => c.id === 'zonda-c12r');
+    if (zonda) assert.equal(zonda.sound?.windGain, 0.2, 'zonda-c12r');
+    const others = CARS.filter((c) => c.id !== 'f1-2007' && c.id !== 'zonda-c12r' && c.sound?.windGain !== undefined).map((c) => c.id);
     assert.deepEqual(others, []);
     const bank = read('src/lib/sim/lc26-audio.ts');
     assert.match(bank, /ambient\(m\.wind, this\.windVoice, 0\.08, this\.windGain\)/);
