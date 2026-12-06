@@ -54,7 +54,7 @@ BONNET_REAR = dict(ahead=0.045, corner_x=0.66, pivot_clear=0.05)
 FILLER_FLAP = dict(radius=0.058)
 # The front end's seams, in the side view: the bumper's from the headlight's outer end back to the arch, the wing's
 # from under its slot (lc_gt3_face's wing_slot) down to the gill
-SEAMS = dict(bumper_dir=(1.0, 0.10), wing_slot=(-0.862, 0.500), wing_dir=(0.06, -1.0))
+SEAMS = dict(bumper_dir=(1.0, 0.10), wing_slot=None, wing_dir=(0.06, -1.0))
 
 
 # ---------------------------------------------------------------------------------------------------------------

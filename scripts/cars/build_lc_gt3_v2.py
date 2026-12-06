@@ -145,14 +145,20 @@ def build_body(v1, S, K, V2, R, F, pal):
     K.SIGMA = 5.0
     shell = K.cut_and_paint(v1, shell, {"front": (cf, cfm, layers("front")), "rear": (cr, crm, layers("rear"))}, i_paint, occ,
                             split_y=0.25, blend=0.05)
-    shell, lip = V2.paint_carbon(v1, R, shell, pal)
-    regions = dict(V2.TEAL_REGIONS, tail=V2.tail_band(v1, importlib.import_module("lc_gt3_tail").LAST["cut"]))
-    shell, counts = V2.paint_teal(v1, R, shell, pal, regions)
+    tail_cut = importlib.import_module("lc_gt3_tail").LAST["cut"]
+    shell, lip = V2.paint_carbon(v1, R, shell, pal, dict(V2.CARBON_REGIONS, tail_lower=V2.tail_lower(v1, tail_cut)))
+    shell, counts = V2.paint_teal(v1, R, shell, pal)
     counts.update(lip)
+    # the band round the light ring goes over the carbon under it, so its own cut is the edge between the two
+    shell, band = V2.paint_teal(v1, R, shell, pal, dict(tail=V2.tail_band(v1, tail_cut)), over=[pal["paint"], pal["carbon"]])
+    counts.update(band)
     shell, fr = V2.paint_frame(v1, R, shell, pal, win["panes"])
     counts.update(fr)
+    shell, ch = V2.paint_channel(v1, R, shell, pal)
+    counts.update(ch)
     print("teal regions", counts)
     V2.geometric_zones(shell, pal)
+    print("specks absorbed", V2.absorb_slivers(shell, pal))
     tidy(shell)
     # windscreen, side glass and rear window: glass under the surface in a seal, with its black band
     shell, trim = G.glaze(v1, shell, pal, win["panes"])
@@ -218,8 +224,8 @@ def main():
     v1 = load_v1()
     import lc_gt3_knife as K, lc_gt3_shell as S, lc_gt3_v2 as V2, lc_gt3_regions as R, lc_gt3_face as F
     import lc_gt3_wheels as W, lc_gt3_materials as MAT, lc_gt3_front_aero as FA, lc_gt3_rear_aero as RA, lc_gt3_cockpit as CK
-    import lc_gt3_panels as PN
-    for m in (K, S, V2, R, F, W, MAT, FA, RA, CK, PN):
+    import lc_gt3_panels as PN, lc_gt3_sides as SD
+    for m in (SD, K, S, V2, R, F, W, MAT, FA, RA, CK, PN):
         importlib.reload(m)
     # multi-spoke centre-lock wheels with grooved discs and callipers (v1 looks place_wheels up when it calls it, so
     # this covers the occluder wheels in build_body too)

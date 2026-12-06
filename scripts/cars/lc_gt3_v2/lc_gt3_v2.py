@@ -109,68 +109,46 @@ P = dict(
     # mirror triangulated: housing 0.92 to 1.12 out, top at z 0.924, stalk foot 0.79 high on the door)
     mirror=dict(c=(1.018, -0.138, 0.880), span=0.205, h=0.090, d_front=0.060, d_rear=0.026, sweep=9.0,
                 foot_y=-0.15, foot_z=0.80, elbow=(1.040, -0.140, 0.808), chord=0.034, thick=0.011),
-    # the blade: from y0 to y1, its underside at z0, `blade` thick, out to x_out with a small upturned edge `edge` high;
-    # the sill riser stands `stand` proud of the body's side (probed) up to z_top, where it is chamfered back into the
-    # body; the rear end's outer corner is cut back by `tail_cut` over `tail_len`
-    skirt=dict(y0=-0.95, y1=0.95, x_in=0.80, x_out=0.995, z0=0.058, blade=0.012, edge=0.007, stand=0.006, z_top=0.15,
-               tail_cut=0.035, tail_len=0.12, stations=17),
-    exhaust=dict(x_tip=0.995, ys=(0.74, 0.82), z=0.265),   # side exits ahead of the rear wheels (Art. 314)
-    filler=dict(y=1.24, z=0.86),                          # right rear quarter, 0.42 m behind the exits (Art. 401)
+    # the skirt (lc_gt3_sides.build_skirt). The blade: flat, from y0 (behind the front tyre, clear of it on full lock)
+    # to y1, its underside at z0, `blade` thick but `edge` at its edge (the underside cut back by `chamfer`), out to
+    # x_out, its outer corners clipped by `corner`. The riser: from riser_y0 (the foot of the gill box's rear edge,
+    # lc_gt3_sides.GILL["foot_y"]) to the blade's end, `stand` proud of the sill (probed) at z_top, where it is
+    # bevelled back into the body, and `draft` further out at its foot, but never nearer than blade_min to the
+    # blade's edge
+    skirt=dict(y0=-1.02, y1=0.955, x_in=0.80, x_out=0.995, z0=0.058, blade=0.012, edge=0.005, chamfer=0.008, corner=0.03,
+               riser_y0=-0.488, riser_short=0.0, stations=25, z_top=0.15, top_bevel=0.012, stand=0.006, draft=0.012,
+               blade_min=0.02),
+    # a side exit ahead of each rear wheel (Art. 257A), in the skirt's riser: a slim oval `length` by `height` centred
+    # at (y, z), a carbon lip `lip` wide and `proud` of the riser round a black sleeve `depth` deep, the pipe's mouth
+    # (black) pipe_back inside it; `clear`: the body's pocket round the sleeve. Its rearmost point is 0.35 m ahead of
+    # the filler
+    exhaust=dict(y=0.83, z=0.107, length=0.115, height=0.038, lip=0.005, proud=0.002, depth=0.06, clear=0.004,
+                 pipe_back=0.014, pipe_gap=0.005, pipe_wall=0.003),
+    filler=dict(y=1.24, z=0.86),                          # right rear quarter, 0.35 m behind the exits (Art. 401)
 )
 
+def _sides():
+    import importlib
+    import lc_gt3_sides as SD
+    return SD
+
+
 def build_skirt(v1, pal, parts, probe, sk):
-    """Concept 03's side skirt: a slim carbon blade standing out from the sill with a small upturned outer edge, under
-    a carbon riser that stands just proud of the body's side (probed) and is chamfered back into it"""
-    import bmesh
-    ys = np.linspace(sk["y0"], sk["y1"], sk["stations"])
-    z0, t, e, zt = sk["z0"], sk["blade"], sk["edge"], sk["z_top"]
-    def side_at(z):   # the body's side at this height, at each station (eased along the car)
-        x = np.array([loc[0] if loc is not None and loc[0] > sk["x_in"] else np.nan
-                      for loc, _n in (probe.surface("x", float(y), float(z)) for y in ys)])
-        if not np.isfinite(x).any():
-            return np.full(len(ys), sk["x_out"] - 0.07)
-        x = np.interp(ys, ys[np.isfinite(x)], x[np.isfinite(x)])
-        return np.convolve(np.r_[x[:1], x, x[-1:]], [0.25, 0.5, 0.25], "valid")
-    x_lo, x_hi = side_at(z0 + t + 0.034), side_at(zt - 0.008)
-    x_lo = np.maximum(x_lo, x_hi - 0.02)
-    rows = []
-    for y, xa, xb in zip(ys, x_lo, x_hi):
-        xo = sk["x_out"] - sk["tail_cut"] * max(0.0, 1.0 - (sk["y1"] - y) / sk["tail_len"])
-        xr = min(max(xa + sk["stand"], sk["x_in"] + 0.03), xo - 0.045)   # the riser's foot and, under the chamfer, its top
-        xt = min(max(xb + sk["stand"], sk["x_in"] + 0.03), xo - 0.02)
-        rows.append([(sk["x_in"], z0), (xo - 0.005, z0), (xo, z0 + 0.004), (xo, z0 + t + e - 0.002), (xo - 0.002, z0 + t + e),
-                     (xo - 0.006, z0 + t + e), (xo - 0.012, z0 + t), (xr + 0.03, z0 + t), (xr + 0.012, z0 + t + 0.005),
-                     (xr + 0.002, z0 + t + 0.018), (xr, z0 + t + 0.034), (xt, zt - 0.008), (xt - 0.003, zt - 0.002),
-                     (xt - 0.016, zt + 0.004), (sk["x_in"], zt + 0.004)])
-    m = len(rows[0])
-    for side in (1, -1):
-        verts = [(side * x, float(y), z) for y, row in zip(ys, rows) for x, z in row]
-        faces = [(j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i) for j in range(len(ys) - 1) for i in range(m)]
-        faces += [tuple(range(m)), tuple((len(ys) - 1) * m + i for i in range(m))]
-        o = v1.mesh_from("skirt", verts, faces, pal["carbon"])
-        bm = bmesh.new(); bm.from_mesh(o.data)
-        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4], quad_method="BEAUTY", ngon_method="EAR_CLIP")
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(o.data); bm.free()
-        parts.append(o)
-    print("skirt", json.dumps(dict(body_x=[round(float(min(x_lo.min(), x_hi.min())), 3), round(float(max(x_lo.max(), x_hi.max())), 3)], blade_z=[z0, z0 + t],
-                                   riser_top=zt, x_out=sk["x_out"])))
+    """Concept 03's side skirt: a flat, straight carbon blade with a thin edge under a plain carbon riser that follows
+    the sill (lc_gt3_sides.build_skirt)"""
+    return _sides().build_skirt(v1, pal, parts, probe, sk)
 
 
-def exhaust_recess(v1, shell, pal, p=P, depth=0.05):
-    """A dark rounded pocket in each side round the two exhaust tips, so the tips sit in it instead of half buried in
-    the body"""
-    e = p["exhaust"]
-    y0, y1 = min(e["ys"]) - 0.048, max(e["ys"]) + 0.048
-    yz = v1.rounded_poly([(y0, e["z"] - 0.045), (y1, e["z"] - 0.045), (y1, e["z"] + 0.045), (y0, e["z"] + 0.045)], 0.04)
-    probe = v1.Probe(shell)
-    xs = [h[0] for h in (probe.surface("x", float(u), float(v))[0] for u, v in yz) if h is not None]
-    if not xs:
-        return shell
-    xin = min(xs) - depth
-    shell = v1.recess(shell, yz, "x", xin, 2.0, pal["black"])
-    shell = v1.recess(shell, yz, "x", -2.0, -xin, pal["black"])
-    return shell
+def exhaust_recess(v1, shell, pal, p=P, depth=None):
+    """The body behind each exhaust outlet: a black pocket for the outlet's sleeve (lc_gt3_sides.exhaust_recess)"""
+    return _sides().exhaust_recess(v1, shell, pal, p["exhaust"], p["skirt"])
+
+
+def paint_channel(v1, R, shell, pal):
+    """The body under the front wing's skin and behind the gill box, black (lc_gt3_sides.channel_region)"""
+    anchors, seeds = _sides().channel_region()
+    shell, counts = R.paint_regions(v1, shell, [(anchors, seeds), (R.mirrored(anchors), R.mirrored(seeds))], pal["black"], [pal["paint"]])
+    return shell, dict(channel_l=counts[0], channel_r=counts[1])
 
 
 def _mesh(name, verts, faces, material):
@@ -283,22 +261,11 @@ def build_parts(v1, pal, parts, probe, probe_nose=None, p=P):
     import lc_gt3_rear_aero as RA
     RA.build_rear_aero(v1, pal, parts, probe)
     parts += build_mirrors(v1, pal, probe, p["mirror"])
-    e = p["exhaust"]
-    for side in (1, -1):
-        for y in e["ys"]:
-            # a short tip set into the body's exhaust recess (exhaust_recess), dark inside so it reads as a pipe
-            # the body's side there before the exhaust pocket was cut, the tip standing 5 mm proud of it
-            loc, _n = (probe_nose or probe).surface("x", y, e["z"])
-            x_tip = (float(loc[0]) if loc is not None else e["x_tip"]) + 0.005
-            pipe = v1.revolve("exhaust", [(0.0, 0.0), (0.0, 0.031), (0.07, 0.031), (0.074, 0.034), (0.078, 0.031), (0.078, 0.027), (0.0, 0.027)],
-                              24, pal["metal"])
-            pipe.location = (side * (x_tip - 0.078), y, e["z"])
-            pipe.rotation_euler = (0, 0, 0 if side > 0 else math.pi)
-            parts.append(pipe)
-            soot = v1.revolve("exhaust_inner", [(0.0, 0.0), (0.0, 0.027), (0.004, 0.027), (0.004, 0.0)], 24, pal["black"])
-            soot.location = (side * (x_tip - 0.06), y, e["z"])
-            soot.rotation_euler = pipe.rotation_euler
-            parts.append(soot)
+    # the exhaust outlets: a slim dark oval through each riser ahead of the rear wheel (lc_gt3_sides.build_exhaust)
+    SD = _sides()
+    SD.build_exhaust(v1, pal, parts, probe_nose or probe, p["exhaust"], p["skirt"], SD.LAST["risers"])
+    # the front wing's trailing edge, proud of the door, and the gill box under it
+    SD.build_wing_cutaway(v1, pal, parts, probe_nose or probe)
     f = p["filler"]
     loc, nor = probe.surface("x", f["y"], f["z"], from_hi=False)
     if loc is not None:
@@ -331,8 +298,8 @@ TEAL_REGIONS = dict(
     # the swoosh traced straight off the concept's rear view (pixels of 03-rear.png, which sees the right side; "crm"
     # is that camera mirrored onto the left): along under the side glass, up the sail behind the quarter glass to the
     # roof, then a narrowing stripe down the haunch into the band round the tail's light ring
-    swoosh=([("crm", 1040, 309, "c"), ("crm", 1002, 309), ("crm", 925, 311), ("crm", 873, 306), ("crm", 803, 296),
-             ("crm", 792, 286), ("crm", 797, 261, "c"), ("crm", 764, 282), ("crm", 755, 294), ("crm", 772, 310, "c"),
+    swoosh=([("crm", 1040, 309, "c"), ("crm", 1002, 309), ("crm", 925, 311), ("crm", 873, 306), ("crm", 812, 300),
+             ("crm", 803, 290), ("crm", 800, 275), ("crm", 799, 263, "c"), ("crm", 764, 282), ("crm", 755, 294), ("crm", 772, 310, "c"),
              ("crm", 736, 316), ("crm", 694, 321), ("crm", 594, 346), ("crm", 563, 358), ("crm", 506, 368, "c"),
              ("crm", 508, 384, "c"), ("crm", 560, 376), ("crm", 638, 371), ("crm", 748, 332), ("crm", 769, 326),
              ("crm", 804, 321), ("crm", 856, 320), ("crm", 900, 327), ("crm", 944, 334), ("crm", 1000, 331),
@@ -348,7 +315,7 @@ TEAL_REGIONS = dict(
 
 
 
-def frame_region(panes, width=0.02, n=48):
+def frame_region(panes, width=0.008, n=72):
     """The black frame round the side glass, as the concept has it: the side pane's outline (windows.json, side
     view) grown by `width`; filled whole, the glazing then cuts the glass out of its middle and leaves the band"""
     import lc_gt3_glazing as G
@@ -389,11 +356,35 @@ def tail_band(v1, cut, band=0.04, n=40):
     return ([("yb", float(x), float(z)) for x, z in pts], seeds, "sym")
 
 
+def tail_lower(v1, cut, band=0.04, n=12):
+    """The carbon lower tail: everything under the middle of the teal band round the light ring (which is painted
+    over it afterwards, so the band's own cut is the edge), round the corner and forward along a line that falls to
+    the rear arch; the half from the centre line round the car's left"""
+    mid = np.asarray(v1.offset_poly(np.asarray(cut, float), band * 0.5), float)
+    k_out = int(np.argmax(mid[:, 0])); k_bot = int(np.argmin(np.where(np.abs(mid[:, 0]) < 0.05, mid[:, 1], 9.0)))
+    step = 1 if mid[(k_bot + 1) % len(mid), 0] > mid[k_bot, 0] else -1
+    run = [mid[k_bot]]
+    k = k_bot
+    while k != k_out:
+        k = (k + step) % len(mid)
+        run.append(mid[k])
+    run = np.array(run)
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(run, axis=0), axis=1))]
+    t = np.linspace(0, s[-1], n)
+    pts = np.stack([np.interp(t, s, run[:, 0]), np.interp(t, s, run[:, 1])], 1)
+    z_e = float(pts[-1, 1])
+    half = [("yb", 0.0, float(pts[0, 1]))] + [("yb", float(x), float(z)) for x, z in pts[1:]]
+    half += [("x", 1.90, min(z_e - 0.02, 0.545)), ("x", 1.82, 0.505), ("x", 1.742, 0.475, "c"), ("x", 1.75, 0.40), ("x", 1.75, 0.335, "c"),
+             ("x", 1.86, 0.33), ("yb", 0.78, 0.33), ("yb", 0.4, 0.33), ("yb", 0.0, 0.33)]
+    seeds = [("yb", 0.0, 0.40), ("yb", 0.6, 0.42), ("x", 1.84, 0.42)]
+    return (half, seeds, "sym")
+
+
 def paint_carbon(v1, R, shell, pal, regions=CARBON_REGIONS):
     return paint_teal(v1, R, shell, pal, regions, material=pal["carbon"])
 
 
-def paint_teal(v1, R, shell, pal, regions=TEAL_REGIONS, material=None):
+def paint_teal(v1, R, shell, pal, regions=TEAL_REGIONS, material=None, over=None):
     """Every region on both sides, in the teal unless told otherwise; returns the shell (cut anew) and the faces
     painted per region"""
     if not regions:
@@ -406,7 +397,7 @@ def paint_teal(v1, R, shell, pal, regions=TEAL_REGIONS, material=None):
         else:
             todo += [(anchors, seeds), (R.mirrored(anchors), R.mirrored(seeds))]
             labels += [name + "_l", name + "_r"]
-    shell, counts = R.paint_regions(v1, shell, todo, material or pal["accent"], [pal["paint"]])
+    shell, counts = R.paint_regions(v1, shell, todo, material or pal["accent"], over or [pal["paint"]])
     return shell, dict(zip(labels, counts))
 
 
@@ -417,32 +408,49 @@ def geometric_zones(shell, pal, z=ZONES):
     if pal["carbon"].name not in names:
         me.materials.append(pal["carbon"]); names.append(pal["carbon"].name)
     ic = names.index(pal["carbon"].name)
-    over = [names.index(n) for n in (pal["paint"].name, pal["accent"].name) if n in names]
+    over = [names.index(n) for n in (pal["paint"].name,) if n in names]   # (the teal lip under the ring stays)
     C = np.zeros((n, 3)); me.polygons.foreach_get("center", C.ravel())
     idx = np.zeros(n, np.int32); me.polygons.foreach_get("material_index", idx)
     rl = z["rear_lower"]
     ip = names.index(pal["paint"].name) if pal["paint"].name in names else -1
     ia = names.index(pal["accent"].name) if pal["accent"].name in names else -1
-    # over both below z_max; over the white alone up to the foot of the teal band round the ring (per 5 cm across the
-    # car, the band's outermost foot carried on out to the wheel arch), so the carbon meets the band with no white
-    # between them, as the concept has it
-    band = (idx == ia) & (C[:, 1] > rl["band_y"]) & (C[:, 2] < rl["band_z"])
-    ax_ = np.abs(C[:, 0]); bins = np.arange(0.0, 1.2, 0.05)
-    foot = np.full(len(bins), np.nan)
-    for k, x0 in enumerate(bins):
-        b = band & (ax_ >= x0) & (ax_ < x0 + 0.05)
-        if b.any():
-            foot[k] = C[b, 2].min()
-    have = np.where(~np.isnan(foot))[0]
-    if len(have):
-        foot[have[-1]:] = foot[have[-1]]
-        foot[:have[0]] = foot[have[0]]
-        foot = np.interp(np.arange(len(bins)), have, foot[have]) if np.isnan(foot).any() else foot
-    else:
-        foot[:] = rl["z_max_paint"]
-    # a smooth line through the bins' feet (no steps), a centimetre up so the carbon tucks under the band's edge
-    lim = np.minimum(np.interp(ax_, bins + 0.025, foot) + 0.01, rl["z_cap"])
-    sel = (C[:, 1] > rl["y_min"]) & ((np.isin(idx, over) & (C[:, 2] < rl["z_max"])) | ((idx == ip) & (C[:, 2] < lim)))
+    # (the carbon above z_max, up to the teal band, is a region with a cut edge: tail_lower)
+    sel = (C[:, 1] > rl["y_min"]) & np.isin(idx, over) & (C[:, 2] < rl["z_max"])
     idx[sel] = ic; me.polygons.foreach_set("material_index", idx); me.update()
     return int(sel.sum())
 
+
+def absorb_slivers(shell, pal, max_area=2.5e-4):
+    """Specks of one colour left inside another by the cuts (a few faces, under max_area m2 together) take the
+    colour round them; returns how many faces changed"""
+    import bmesh
+    me = shell.data
+    names = [m.name if m else "" for m in me.materials]
+    kinds = {names.index(pal[k].name) for k in ("paint", "accent", "carbon", "black") if pal[k].name in names}
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+    seen, changed = set(), 0
+    for f0 in bm.faces:
+        if f0.index in seen or f0.material_index not in kinds:
+            continue
+        mi = f0.material_index
+        comp, stack, area, around = [], [f0], 0.0, {}
+        seen.add(f0.index)
+        while stack:                       # the whole patch, however big: only then is its area known
+            f = stack.pop(); comp.append(f); area += f.calc_area()
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g is f:
+                        continue
+                    if g.material_index == mi:
+                        if g.index not in seen:
+                            seen.add(g.index); stack.append(g)
+                    elif g.material_index in kinds:
+                        around[g.material_index] = around.get(g.material_index, 0.0) + e.calc_length()
+        if area > max_area or not around:
+            continue
+        to = max(around, key=around.get)
+        for f in comp:
+            f.material_index = to
+        changed += len(comp)
+    bm.to_mesh(me); bm.free(); me.update()
+    return changed

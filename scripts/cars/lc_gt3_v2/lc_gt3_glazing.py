@@ -209,9 +209,9 @@ def glaze(v1, shell, pal, panes):
         for sgn in ((1.0, -1.0) if spec["view"] == "side" else (1.0,)):
             view = View(spec["view"], bvh, sgn)
             outer, glass = pane_outlines(spec, view)
-            jobs.append((spec["name"] + ("_R" if sgn < 0 else ""), view, outer, glass))
+            jobs.append((spec["name"] + ("_R" if sgn < 0 else ""), view, outer, glass, set(spec.get("solid", []))))
     cutters = []
-    for nm, view, outer, glass in jobs:
+    for nm, view, outer, glass, _solid in jobs:
         for i, o in enumerate([outer] + glass):
             cutters.append(wall(view, o, f"glz_{nm}_{i}"))
     shell = v1.knife(shell, [c for c in cutters if len(c.data.polygons)])
@@ -226,6 +226,14 @@ def glaze(v1, shell, pal, panes):
         raise RuntimeError("[lc-gt3 glazing] the shell already has glass faces: the panes are told by that material")
     marker = bpy.data.materials.new("zz_glazing_band")     # the glass over the band, until the faces are sorted
     me.materials.append(marker)
+    # a pane's "solid" parts (a blanked quarter light) are set in as the glass is, in carbon
+    i_solid = i_band + 1
+    marker2 = bpy.data.materials.new("zz_glazing_solid")
+    me.materials.append(marker2)
+    if pal["carbon"].name not in names:
+        me.materials.append(pal["carbon"])
+        names += ["zz_glazing_band", "zz_glazing_solid", pal["carbon"].name]
+    i_carbon = names.index(pal["carbon"].name)
 
     bm = bmesh.new()
     bm.from_mesh(me)
@@ -245,7 +253,7 @@ def glaze(v1, shell, pal, panes):
         cen[fi] = c
     nrm = np.array([tuple(f.normal) for f in bm.faces])
     counts = {}
-    for nm, view, outer, glass in jobs:
+    for nm, view, outer, glass, solid in jobs:
         uv = view.to2(cen)
         lo, hi = outer.min(0) - 0.01, outer.max(0) + 0.01
         cand = np.where((uv[:, 0] > lo[0]) & (uv[:, 0] < hi[0]) & (uv[:, 1] > lo[1]) & (uv[:, 1] < hi[1]) & (nrm @ view.W > 0.05))[0]
@@ -257,10 +265,14 @@ def glaze(v1, shell, pal, panes):
                 keep.append(fi)
         keep = np.array(keep, int)
         is_glass = np.zeros(len(keep), bool)
-        for g in glass:
-            is_glass |= pip(uv[keep], g)
-        for fi, g in zip(keep, is_glass):
-            bm.faces[fi].material_index = i_glass if g else i_band
+        is_solid = np.zeros(len(keep), bool)
+        for k, g in enumerate(glass):
+            inside_g = pip(uv[keep], g)
+            is_glass |= inside_g
+            if k in solid:
+                is_solid |= inside_g
+        for fi, g, sd in zip(keep, is_glass, is_solid):
+            bm.faces[fi].material_index = i_solid if sd else (i_glass if g else i_band)
         counts[nm] = [int(is_glass.sum()), int(len(keep) - is_glass.sum())]
     # the cuts leave fans of coplanar slivers in each of the loft's quads: merged back, never across an outline
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
@@ -271,7 +283,7 @@ def glaze(v1, shell, pal, panes):
     bm.verts.index_update()
     bm.faces.index_update()
     bm.normal_update()
-    pane_faces = [f for f in bm.faces if f.material_index in (i_glass, i_band)]
+    pane_faces = [f for f in bm.faces if f.material_index in (i_glass, i_band, i_solid)]
     band = [f for f in pane_faces if f.material_index == i_band]
     # The glass sits under the surface: its faces are parted from the body along the outline and moved in along the
     # body's own (smooth) normals. The seal is the wall of the opening down to the glass, the band a black copy of
@@ -320,11 +332,20 @@ def glaze(v1, shell, pal, panes):
         v.co = moved[key(v.co)]
     for f in band:
         f.material_index = i_glass
+    for f in pane_faces:
+        if f.material_index == i_solid:
+            f.material_index = i_carbon
     bm.normal_update()
     bm.to_mesh(me)
     bm.free()
+    # (the markers go, last first; the carbon, if it was added after them, moves down with the faces that use it)
+    idx = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get("material_index", idx)
+    idx[idx > i_solid] -= 2
+    me.materials.pop(index=i_solid)
     me.materials.pop(index=i_band)
+    me.polygons.foreach_set("material_index", idx)
     bpy.data.materials.remove(marker)
+    bpy.data.materials.remove(marker2)
     me.update()
     trim = v1.mesh_from("glazing_trim", verts, faces, pal["black"])
     v1.shade_smooth(trim, 50)

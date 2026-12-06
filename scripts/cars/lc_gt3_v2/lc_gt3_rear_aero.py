@@ -29,11 +29,11 @@ P = dict(
         fin_thick=0.010, fin_bevel=0.0025,
         fin_front=1.74, z_low=0.084, rear_rise=0.006, corner_r=0.045, rake=0.035,
         wall_top=0.63,            # the outer wall where it meets the roof's trailing edge
-        wall_bottom=0.735,        # ... and its lower edge there: the wall leans out
-        wall_front=(0.72, 1.90),   # (x, y) of its front end: under the bumper, just ahead of its rear face
+        wall_bottom=0.66,         # ... and its foot there: the wall flares out (wall_flare_exp: how late)
+        wall_front=(0.63, 1.88),   # (x, y) of its front end: under the bumper, just ahead of its rear face (straight: no flare)
         roof_tuck=0.13,           # ahead of the wall the roof's outer edge is this much further in
-        wall_tuck=0.45,           # the wall's lower edge climbs into the body's underside over this much of its length
-        wall_thick=0.012, wall_rake=0.07, wall_low=0.088,
+        wall_tuck=0.22,           # the wall's lower edge climbs into the body's underside over this much of its length
+        wall_thick=0.012, wall_low=0.088, wall_flare_exp=2.2,
     ),
     wing=dict(
         chord=0.30, aoa=9.0, le_y=1.94, le_z=1.12, half=0.885, foil="6412",
@@ -296,14 +296,17 @@ def build_diffuser(v1, pal, parts, probe, d=P["diffuser"]):
             o = fin_outline(d["fin_front"], d["z_low"], d["rear_rise"], d["corner_r"], d["rake"], ramp)
             parts.append(plate(v1, "diffuser_fin", o, side * x, d["fin_thick"], d["fin_bevel"], carbon))
 
-    # the outer walls: from the roof's corner the wall leans out toward its lower edge and sweeps forward and outward
-    # under the bumper's corner, its upper edge following the shell's underside and its lower edge climbing to meet it
-    n = 22
+    # the outer walls: each hangs from the roof's outer edge, upright at the top and flaring out towards its foot
+    # (concept 03's curved end walls), full depth at the back with a rounded lower rear corner like the fins', and
+    # running out to nothing forward under the bumper's corner. No rake, no lean: nothing spikes out past the roof
+    n, m = 22, 9
+    r = d["corner_r"]
+    y_end = y1 - 0.003
     for side in (1, -1):
-        top, bottom = [], []
+        grid = []
         for k in range(n):
             s = k / (n - 1)
-            y = yw + (y1 - 0.003 - yw) * s ** 0.9
+            y = yw + (y_end - yw) * s ** 0.9
             xt = wall_top_x(y)
             zt = ramp(y) + 0.002
             body = _under(probe, side * (xt + 0.004), y)
@@ -311,22 +314,33 @@ def build_diffuser(v1, pal, parts, probe, d=P["diffuser"]):
                 zt = max(zt, min(body + 0.012, d["z_te"] + 0.02))
             elif y < y1 - 0.14:
                 zt = max(zt, d["z_te"] - 0.10 * (1 - s))
-            # rear: a rounded corner under a trailing edge that leans forward and out
-            rk = d["wall_rake"] * _smooth((s - 0.55) / 0.45)
-            yb = y - rk
-            # the lower edge: low at the back, climbing forward until the wall ends as a point tucked into the
-            # body's underside (nothing hangs below the bumper's corner behind the wheel)
             zb = (zt - 0.008) + (d["wall_low"] - (zt - 0.008)) * _smooth(s / d["wall_tuck"])
-            r = 0.05
-            if k >= n - 5:
-                a = (k - (n - 5)) / 4 * math.radians(78)
-                y_c = (y1 - 0.003) - d["wall_rake"] - r
-                yb = y_c + r * math.sin(a)
-                zb = d["wall_low"] + r * (1 - math.cos(a))
-            xb = wall_bottom_x(yb)
-            top.append((side * xt, y, zt))
-            bottom.append((side * xb, yb, min(zb, zt - 0.008)))
-        parts.append(skin(v1, "diffuser_wall", top, bottom, d["wall_thick"], d["fin_bevel"], carbon, rows=6, bulge=0.004))
+            if y > y_end - r:                                   # the rounded lower rear corner
+                zb = max(zb, d["wall_low"] + r - math.sqrt(max(r * r - (y - (y_end - r)) ** 2, 0.0)))
+            zb = min(zb, zt - 0.008)
+            flare = (d["wall_bottom"] - d["wall_top"]) * _smooth(s / 0.6)
+            grid.append([(side * (xt + flare * u ** d["wall_flare_exp"]), y, zt + (zb - zt) * u) for u in np.linspace(0.0, 1.0, m)])
+        parts.append(sheet(v1, "diffuser_wall", np.array(grid), d["wall_thick"], carbon))
+
+
+def sheet(v1, name, grid, thick, material, smooth=40):
+    """A curved plate from a grid of points (stations, rows, xyz), `thick` across the car, closed round its rim"""
+    n, m, _ = grid.shape
+    h = thick / 2
+    verts = [(p[0] - h, p[1], p[2]) for p in grid.reshape(-1, 3)] + [(p[0] + h, p[1], p[2]) for p in grid.reshape(-1, 3)]
+    N = n * m
+    faces = []
+    for i in range(n - 1):
+        for j in range(m - 1):
+            q = (i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1)
+            faces.append(q)
+            faces.append(tuple(N + v for v in q[::-1]))
+    ring = [i * m for i in range(n)] + [(n - 1) * m + j for j in range(1, m)] + [i * m + m - 1 for i in range(n - 2, -1, -1)] \
+        + [j for j in range(m - 2, 0, -1)]
+    for k in range(len(ring)):
+        a_, b_ = ring[k], ring[(k + 1) % len(ring)]
+        faces.append((a_, b_, N + b_, N + a_))
+    return _finish(v1, name, verts, faces, material, smooth)
 
 
 # ---------------------------------------------------------------------------------------------------------------

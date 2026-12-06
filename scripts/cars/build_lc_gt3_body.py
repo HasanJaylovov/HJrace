@@ -114,10 +114,12 @@ def palette():
         "carbon": mat("carbon_fibre", (0.007, 0.007, 0.008), rough=0.35, coat=0.25),
         "black": mat("trim_black_satin", (0.02, 0.02, 0.022), rough=0.6),
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
-        "glass": mat("glass_window_tint", (0.02, 0.025, 0.03), rough=0.05, alpha=0.55),
+        "glass": mat("glass_window_tint", (0.012, 0.015, 0.018), rough=0.03, alpha=0.7),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
+        # the tail's rain light as it looks switched off: a dark red lens (the game lights it itself in the wet)
+        "rain_lens": mat("lc_rain_light_lens", (0.10, 0.004, 0.004), rough=0.2, emission=(0.6, 0.01, 0.01), emit_strength=0.15),
         "tyre": mat("tyre_rubber", (0.016, 0.016, 0.017), rough=0.85),
         "rim": mat("rim_alloy_black", (0.012, 0.012, 0.013), metallic=0.5, rough=0.4),
         "nut": mat("hub_nut_alloy", (0.06, 0.06, 0.065), metallic=1.0, rough=0.35),

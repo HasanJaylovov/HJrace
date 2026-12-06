@@ -497,7 +497,7 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
 
     # -- front-wing slot (a slim stadium, black lipped, small louvres) and gill vent (a carbon lip, liner and floor,
     #    carbon louvres leaning with its rear edge), on both sides ---------------------------------------------------
-    for key in ("wing_slot", "gill"):
+    for key in ():   # (the wing's slot and gill are lc_gt3_sides' now: build_wing_cutaway)
         probe = v1.Probe(shell); bvh = probe.bvh
         P, _N = cast_loop(cam, K, bvh, L[key], 40)
         if len(P) < 8:

@@ -353,7 +353,7 @@ def build_tail(v1, K, shell, pal, parts, cam, ring, p=P):
     cw = (2 * r["lens_half"] - (r["cells"] - 1) * r["gap"]) / r["cells"]
     for c in range(r["cells"]):
         x = -r["lens_half"] + cw / 2 + c * (cw + r["gap"])
-        parts.append(v1.box("rain_light", (x, yf + 0.0008, zc), (cw, 0.004, r["lens_h"]), pal["light_rain"], bevel=0.0012))
+        parts.append(v1.box("rain_light", (x, yf + 0.0008, zc), (cw, 0.004, r["lens_h"]), pal.get("rain_lens", pal["light_rain"]), bevel=0.0012))
 
     px = V2.ring_centre_px(ring, 240)
     err, _uv = reprojection(cam, ring3, px)
