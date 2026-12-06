@@ -1612,6 +1612,19 @@ AC_TRACKS = {
         'profileSmoothSamples': 0.75,
         'crestMinRadiusM': 150,
         'colliderRowsPerSample': 2,
+        # Snap road edges tightly to the 3D apex kerbs through Bishop / Turn 15 / Le Mans without smearing across bends
+        'refinePasses': 3,
+        'refineMedianSamples': 3,
+        'refineSmoothSamples': 0.8,
+        'refineShiftSmoothSamples': 0.8,
+        # Turn 1 and Sunset Bend run across wide WWII airfield concrete runways bounded by barriers rather than kerbs;
+        # keep the paved runway apron valid track (stopping Sunset right before the pit-entry lane splits at s~5525).
+        'validRunoff': [
+            {'from': 320, 'to': 520, 'side': 'left'},
+            {'from': 390, 'to': 610, 'side': 'right'},
+            {'from': 5225, 'to': 5685, 'side': 'left'},
+            {'from': 5225, 'to': 5515, 'side': 'right'},
+        ],
         # data/surfaces.ini marks OUT as grass (IS_VALID_TRACK=0). 1ROAD63/64 are overpass ramps beside Sunset Bend.
         # In str_seb.kn5 and circuit_sebring2021.kn5, guardrail posts (barrail/barrail2), black tyre walls (TyreBlack),
         # and vertical concrete walls (Cement001, ContreteBlock01) share 1ROAD* names; keep them as walls.
@@ -1636,18 +1649,18 @@ AC_TRACKS = {
         # scale into realistic weathered WWII concrete (TarmacDarkAC) and darker charcoal asphalt (TarmacLightAC)
         'materialBaseColorFactor': [
             (r'^TarmacDarkAC$', [0.25, 0.245, 0.235]),
-            (r'^TarmacLightAC$', [0.20, 0.20, 0.20]),
+            (r'^Tarmac ?Light ?AC$', [0.20, 0.20, 0.20]),
             (r'^TarmacLightCracked$', [0.24, 0.24, 0.23]),
             (r'^652_solid$', [0.18, 0.18, 0.18]),
         ],
-        # Skidmarks and concrete crack overlays use ksPerPixelAT in AC; export them as soft non-depth-writing decals
-        # so they never trigger leafShading alpha-mip pop-in or Z-fight with the road surface
-        'decalMaterials': r'^(tracepneu\d*|fiss\d*)(_|$)',
+        # Skidmarks, oil stains, and concrete crack overlays use ksPerPixelAT in AC; export them as soft
+        # non-depth-writing decals so they never trigger leafShading alpha-mip pop-in or Z-fight with the road surface
+        'decalMaterials': r'^(tracepneu\d*|fiss\d*|tachd?\d*)(_|$)',
         'doubleSidedMaterials': r'grillage|grillenoir|grillagerond|grilleescalier|fence|flag|drap|arbre|tree|rail',
         'autoOpaqueMasks': True,
         'splitChunksM': 500,
         'materialDepthOffset': [
-            (r'^(Line White|Line Yellow|Line Red|tracepneu\d*|fiss\d*)(_|$)', -2),
+            (r'^(Line White|Line Yellow|Line Red|tracepneu\d*|fiss\d*|tachd?\d*)(_|$)', -2),
         ],
         'simplifyMaterials': [
             # Catch fences (1.1M tris, including grillenoir_grill_seb) and tyre stacks (570k tris)
@@ -4485,6 +4498,12 @@ def refine_ac_width(soup, road_set, kerb_mats, xz, rgt, yc, bank, width, min_w, 
                 if h is not None:
                     rd[k] = h[1] in road_set
                     kb[k] = h[1] in kerb_mats
+                # 3D modelled kerbs sitting >2 cm proud of an underlying 1ROAD sheet lose the nearest-to-pred tie;
+                # check for kerb faces within 0.45 m so refine_ac_width still snaps the road edge to the kerb.
+                if not kb[k]:
+                    hk = soup.height_near(p[0], p[1], pred, 0.45, prefer=kerb_mats)
+                    if hk is not None and hk[1] in kerb_mats:
+                        kb[k] = True
             if kb.any():
                 fk = int(np.argmax(kb))
                 eshift[i, si] = offs[fk] - 0.5 * step
@@ -5461,7 +5480,7 @@ def build_from_sources(tid, cfg, args, src):
             surface_mats=(paved_mats, grass_mats),
             edge_blend_m=(1.0, 4.0),
             wall_open=c_open,
-            valid_runoff=None,
+            valid_runoff=cfg.get('validRunoff'),
             closure=c_closure,
             skip=dead if p2p else None,
             road_twist_m=cfg.get('roadTwistM'),

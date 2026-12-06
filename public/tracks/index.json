@@ -875,8 +875,8 @@
     "layout": "Full circuit",
     "country": "United States",
     "city": "Sebring, Florida",
-    "lengthM": 5844.12,
-    "turns": 20,
+    "lengthM": 5852.49,
+    "turns": 19,
     "direction": "clockwise",
     "dataUrl": "/tracks/sebring/track_data.json",
     "credit": {
