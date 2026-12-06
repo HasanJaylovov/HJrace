@@ -1528,6 +1528,17 @@ export class Lc26SoundBank {
    */
   public resync(): void {
     this.primed = false;
+    this.rpmShotPrev = -1;
+    const now = this.ctx.currentTime;
+    for (const p of this.rpmShotsPlaying) {
+      p.gain.gain.setTargetAtTime(0, now, 0.004);
+      try {
+        p.src.stop(now + 0.02);
+      } catch {
+        // (already ended)
+      }
+    }
+    this.rpmShotsPlaying.length = 0;
     this.upshiftTimer = 0;
     this.downshiftTimer = 0;
     this.liftTimer = 0;
