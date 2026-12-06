@@ -363,11 +363,15 @@ const FLAKE_DIRECT_GLSL = /* glsl */ `${FLAKE_DIRECT_ANCHOR}
 		reflectedLight.directSpecular += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ) * lcGlint * lcFlakeTint;
 	}`;
 
-/** Glass: Schlick Fresnel lifts the coverage toward grazing angles */
+/** Glass: Schlick Fresnel lifts the exterior coverage toward grazing angles; looking out from inside stays clear */
 const GLASS_GLSL = /* glsl */ `{
-		float lcCos = saturate( dot( normalize( vViewPosition ), normal ) );
-		float lcF = 0.04 + 0.96 * pow( 1.0 - lcCos, 5.0 );
-		diffuseColor.a = mix( diffuseColor.a, 1.0, lcF * 0.8 );
+		if ( gl_FrontFacing ) {
+			float lcCos = saturate( dot( normalize( vViewPosition ), normal ) );
+			float lcF = 0.04 + 0.96 * pow( 1.0 - lcCos, 5.0 );
+			diffuseColor.a = mix( diffuseColor.a, 1.0, lcF * 0.8 );
+		} else if ( diffuseColor.a < 0.85 ) {
+			diffuseColor.a = min( diffuseColor.a, 0.14 );
+		}
 	}
 #include <opaque_fragment>`;
 

@@ -137,6 +137,17 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   const ownRough = !!std.roughnessMap;
   let out: THREE.Material = mat;
 
+  if (std.transparent && !std.map && /window.*sticker|sticker.*window/i.test(name)) {
+    // An untextured window-sticker mesh (e.g. AMG GT3 Evo's MI_Vehicle_Windows_Stickers) has no artwork and otherwise
+    // sits inside every window as a 56% opaque black sheet on top of the glass itself
+    std.opacity = 0;
+    std.visible = false;
+    std.userData.lcNoSurface = true;
+    std.needsUpdate = true;
+    upgraded.set(mat, std);
+    return std;
+  }
+
   if (GLASS.test(name)) {
     // lights, screens and glass keep their look; only the metal default goes
     if (!ownMetal && std.metalness > 0.99) std.metalness = 0;

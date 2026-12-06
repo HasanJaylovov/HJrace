@@ -18,12 +18,14 @@ import {
   float,
   floor,
   fract,
+  frontFacing,
   fwidth,
   length,
   materialClearcoat,
   materialMetalness,
   materialRoughness,
   max,
+  min,
   mix,
   normalize,
   normalView,
@@ -220,7 +222,9 @@ registerNodePatch("car-surface", (material, ...args) => {
         if (!on()) return;
         const cosT = saturate(dot(positionViewDirection, normalView));
         const fres = pow(float(1.0).sub(cosT), 5.0).mul(0.96).add(0.04);
-        diffuseColor.a.assign(mix(diffuseColor.a, 1.0, fres.mul(0.8)));
+        const outer = mix(diffuseColor.a, 1.0, fres.mul(0.8));
+        const inner = select(diffuseColor.a.lessThan(0.85), min(diffuseColor.a, 0.14), diffuseColor.a);
+        diffuseColor.a.assign(select(frontFacing, outer, inner));
       },
     });
     return a.kind;
