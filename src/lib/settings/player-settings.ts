@@ -51,7 +51,13 @@ import {
   type PedalBinding,
   type WheelSettings,
 } from "@/lib/input/device-input";
-import { TILT_DEAD_ZONE_DEFAULT_DEG, TILT_DEAD_ZONE_MAX_DEG } from "@/lib/input/touch-input";
+import {
+  TILT_DEAD_ZONE_DEFAULT_DEG,
+  TILT_DEAD_ZONE_MAX_DEG,
+  TILT_LINEARITY_DEFAULT,
+  TILT_LINEARITY_MAX,
+  TILT_LINEARITY_MIN,
+} from "@/lib/input/touch-input";
 import { KB_STEER_RETURN_S, KB_STEER_RISE_S } from "@/lib/input/keyboard-steer";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN } from "@/lib/input/free-look";
 import { HELMET_CAM_STRENGTH_MAX, HELMET_CAM_STRENGTH_MIN } from "@/lib/render/head-motion";
@@ -507,10 +513,14 @@ export interface TouchSettings {
   tiltSteer: boolean;
   /** Tilt angle for full lock (degrees, 10..60) */
   tiltRangeDeg: number;
+  /** Tilt steering curve exponent (1 = linear, higher = finer micro-adjustments around straight ahead) */
+  tiltLinearity: number;
   /** Tilt either way of level that steers nothing (degrees, 0..TILT_DEAD_ZONE_MAX_DEG) */
   tiltDeadZoneDeg: number;
   /** Tilt steering with left and right swapped */
   tiltInvert: boolean;
+  /** Touch steering sensitivity multiplier for the slider and on-screen wheel (0.5..2.0, 1 = standard travel) */
+  steerSensitivity: number;
   /** The car accelerates on its own while the touch controls drive; a brake press (or the auto brake) lifts it */
   autoThrottle: boolean;
   /** The car brakes for the corners on its own while the touch controls drive */
@@ -533,6 +543,10 @@ export interface TouchSettings {
 /** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
 export const TOUCH_SIZE_MIN = 0.7;
 export const TOUCH_SIZE_MAX = 1.5;
+/** Touch steering sensitivity range for the steering slider and on-screen wheel */
+export const TOUCH_STEER_SENSITIVITY_MIN = 0.5;
+export const TOUCH_STEER_SENSITIVITY_MAX = 2;
+export const TOUCH_STEER_SENSITIVITY_DEFAULT = 1;
 
 export interface DriverProfile {
   name: string;
@@ -715,8 +729,10 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   layout: "sliders",
   tiltSteer: false,
   tiltRangeDeg: 30,
+  tiltLinearity: TILT_LINEARITY_DEFAULT,
   tiltDeadZoneDeg: TILT_DEAD_ZONE_DEFAULT_DEG,
   tiltInvert: false,
+  steerSensitivity: TOUCH_STEER_SENSITIVITY_DEFAULT,
   autoThrottle: false,
   autoBrake: "off",
   tiltZeroDeg: null,
@@ -1227,8 +1243,10 @@ function parseTouch(v: unknown): TouchSettings {
     layout: oneOf(v.layout, TOUCH_LAYOUTS, d.layout),
     tiltSteer: bool(v.tiltSteer, d.tiltSteer),
     tiltRangeDeg: num(v.tiltRangeDeg, 10, 60, d.tiltRangeDeg),
+    tiltLinearity: num(v.tiltLinearity, TILT_LINEARITY_MIN, TILT_LINEARITY_MAX, d.tiltLinearity),
     tiltDeadZoneDeg: num(v.tiltDeadZoneDeg, 0, TILT_DEAD_ZONE_MAX_DEG, d.tiltDeadZoneDeg),
     tiltInvert: bool(v.tiltInvert, d.tiltInvert),
+    steerSensitivity: num(v.steerSensitivity, TOUCH_STEER_SENSITIVITY_MIN, TOUCH_STEER_SENSITIVITY_MAX, d.steerSensitivity),
     autoThrottle: bool(v.autoThrottle, d.autoThrottle),
     autoBrake: oneOf(v.autoBrake, TOUCH_AUTO_BRAKES, d.autoBrake),
     tiltZeroDeg: parseTiltZero(v.tiltZeroDeg),

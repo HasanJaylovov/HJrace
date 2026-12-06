@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import {
+  averageTiltDeg,
   clearTouchInputs,
   fingerStillOn,
   currentSensorFrameAngle,
@@ -11,6 +12,7 @@ import {
   requestTiltPermission,
   resetTouchInput,
   screenTiltDeg,
+  smoothTiltDeg,
   tiltNeedsPermission,
   tiltSteerValue,
   touchInput,
@@ -95,6 +97,8 @@ interface SteerPadProps {
   onChange: (v: number) => void;
   /** Hidden under the pause menu or a replay: a finger still down is let go */
   suspended: boolean;
+  /** Sensitivity multiplier (0.5..2.0, default 1): scales thumb travel proportionally to the pad's rendered width */
+  sensitivity?: number;
 }
 
 /** Captures a pointer safely without aborting the press if WebKit rejects capture during rapid multi-touch (#372) */
@@ -201,11 +205,17 @@ function useLostLiftGuard(
 }
 
 /** Horizontal steering slider: the finger's travel from its touch-down point maps to −1..1 */
-const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended }) => {
+const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChange, suspended, sensitivity = 1 }) => {
   const pid = useRef<number | null>(null);
   const byTouch = useRef(false);
   const padRef = useRef<HTMLDivElement | null>(null);
   const origin = useRef(0);
+  const spanRef = useRef(120);
+  const measureSpan = () => {
+    const r = padRef.current?.getBoundingClientRect();
+    const base = r && r.width > 40 ? Math.max(40, (r.width - KNOB * 0.6) * 0.5) : Math.max(40, window.innerWidth * STEER_SPAN_VW);
+    return Math.max(24, base / clamp(sensitivity, 0.5, 2));
+  };
   useLostLiftGuard(
     padRef,
     () => (byTouch.current ? pid.current : null),
@@ -226,8 +236,7 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
   useWindowPointerLifecycle({
     onMove: (e) => {
       if (e.pointerId !== pid.current) return;
-      const span = Math.max(1, window.innerWidth * STEER_SPAN_VW);
-      onChange(clamp((e.clientX - origin.current) / span, -1, 1));
+      onChange(clamp((e.clientX - origin.current) / spanRef.current, -1, 1));
     },
     onEnd: (id) => {
       if (id !== pid.current) return;
@@ -258,13 +267,13 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     origin.current = e.clientX;
+    spanRef.current = measureSpan();
     onChange(0);
     tryCapture(e.currentTarget, e.pointerId);
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
-    const span = Math.max(1, window.innerWidth * STEER_SPAN_VW);
-    onChange(clamp((e.clientX - origin.current) / span, -1, 1));
+    onChange(clamp((e.clientX - origin.current) / spanRef.current, -1, 1));
   };
   const release = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
@@ -955,10 +964,14 @@ export interface TouchControlsProps {
   tiltSteer: boolean;
   /** Tilt angle that gives full steering lock, in degrees */
   tiltRangeDeg: number;
+  /** Tilt steering response curve (1 = linear, higher = finer micro-adjustments around straight ahead) */
+  tiltLinearity?: number;
   /** Tilt either way of level that steers nothing, in degrees (default 2) */
   tiltDeadZoneDeg?: number;
   /** Tilt steering with left and right swapped */
   tiltInvert?: boolean;
+  /** Sensitivity multiplier for on-screen analogue steering (slider and wheel, 0.5..2.0) */
+  steerSensitivity?: number;
   /** The saved straight ahead (tilt-steer.ts screenTiltDeg); null or absent takes the tilt as each drive starts */
   tiltZeroDeg?: number | null;
   /** Recentre tilt: saves the screen's tilt now as straight ahead */
@@ -1073,8 +1086,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   layout = "sliders",
   tiltSteer,
   tiltRangeDeg,
+  tiltLinearity = DEFAULT_TOUCH_SETTINGS.tiltLinearity,
   tiltDeadZoneDeg = DEFAULT_TOUCH_SETTINGS.tiltDeadZoneDeg,
   tiltInvert = false,
+  steerSensitivity = DEFAULT_TOUCH_SETTINGS.steerSensitivity,
   tiltZeroDeg = null,
   onCalibrateTilt,
   autoGearbox,
@@ -1142,8 +1157,20 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   // reads the settings through refs, so changing them never takes a new zero mid-drive
   const tiltZero = useRef(tiltZeroDeg ?? 0);
   const tiltNeedsZero = useRef(true);
-  const tiltTuning = useRef({ rangeDeg: tiltRangeDeg, deadZoneDeg: tiltDeadZoneDeg, invert: tiltInvert, savedZero: tiltZeroDeg });
-  tiltTuning.current = { rangeDeg: tiltRangeDeg, deadZoneDeg: tiltDeadZoneDeg, invert: tiltInvert, savedZero: tiltZeroDeg };
+  const tiltTuning = useRef({
+    rangeDeg: tiltRangeDeg,
+    linearity: tiltLinearity,
+    deadZoneDeg: tiltDeadZoneDeg,
+    invert: tiltInvert,
+    savedZero: tiltZeroDeg,
+  });
+  tiltTuning.current = {
+    rangeDeg: tiltRangeDeg,
+    linearity: tiltLinearity,
+    deadZoneDeg: tiltDeadZoneDeg,
+    invert: tiltInvert,
+    savedZero: tiltZeroDeg,
+  };
   useEffect(() => {
     if (tiltZeroDeg !== null) tiltZero.current = tiltZeroDeg;
   }, [tiltZeroDeg]);
@@ -1287,20 +1314,41 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     if (!tiltSteer || tiltStatus !== "ready" || suspended) return;
     tiltNeedsZero.current = tiltTuning.current.savedZero === null;
     let heard = false;
+    let smoothedDeg: number | null = null;
+    let lastTs = 0;
+    let lastPortrait: boolean | null = null;
+    const zeroSamples: number[] = [];
     const silent = window.setTimeout(() => {
       if (!heard) setTiltStatus("unsupported");
     }, TILT_SILENT_MS);
     const onOrientation = (ev: DeviceOrientationEvent) => {
       if (ev.beta === null && ev.gamma === null) return;
       heard = true;
-      const deg = screenTiltDeg(ev.beta, ev.gamma, currentSensorFrameAngle());
+      const frameAngle = currentSensorFrameAngle();
+      const deg = screenTiltDeg(ev.beta, ev.gamma, frameAngle);
       if (deg === null) return;
-      if (tiltNeedsZero.current) {
-        tiltZero.current = deg;
-        tiltNeedsZero.current = false;
+      // Portrait uses a different angle scale than landscape: re-zero cleanly on portrait<->landscape switch
+      const isPortrait = ((Math.round(frameAngle / 90) % 2) + 2) % 2 === 0;
+      if (lastPortrait !== null && lastPortrait !== isPortrait) {
+        smoothedDeg = null;
+        if (tiltTuning.current.savedZero === null) {
+          tiltNeedsZero.current = true;
+          zeroSamples.length = 0;
+        }
       }
-      const { rangeDeg, deadZoneDeg, invert } = tiltTuning.current;
-      setSteer(tiltSteerValue(deg, rangeDeg, { zeroDeg: tiltZero.current, invert, deadZoneDeg }));
+      lastPortrait = isPortrait;
+      if (tiltNeedsZero.current) {
+        // Average the first few readings (~65 ms) so unpause tap jolt isn't locked in as straight ahead
+        zeroSamples.push(deg);
+        tiltZero.current = averageTiltDeg(zeroSamples) ?? deg;
+        if (zeroSamples.length >= 4) tiltNeedsZero.current = false;
+      }
+      const now = performance.now();
+      const dtSec = lastTs > 0 ? (now - lastTs) / 1000 : 0;
+      lastTs = now;
+      smoothedDeg = smoothTiltDeg(smoothedDeg, deg, dtSec);
+      const { rangeDeg, linearity, deadZoneDeg, invert } = tiltTuning.current;
+      setSteer(tiltSteerValue(smoothedDeg, rangeDeg, { zeroDeg: tiltZero.current, invert, deadZoneDeg, linearity }));
     };
     window.addEventListener("deviceorientation", onOrientation);
     return () => {
@@ -1621,7 +1669,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       phone={m.phone}
     />
   ) : (
-    <SteerPad label={lbl.steering} width={m.padW} height={m.padH} value={vis.steer} onChange={setSteer} suspended={suspended} />
+    <SteerPad
+      label={lbl.steering}
+      width={m.padW}
+      height={m.padH}
+      value={vis.steer}
+      onChange={setSteer}
+      suspended={suspended}
+      sensitivity={steerSensitivity}
+    />
   );
   /**
    * Driving buttons over a pedal; nothing at all when the car and gearbox use none.

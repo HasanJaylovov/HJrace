@@ -123,8 +123,14 @@ export function isTouchDevice(): boolean {
 export {
   TILT_DEAD_ZONE_DEFAULT_DEG,
   TILT_DEAD_ZONE_MAX_DEG,
+  TILT_LINEARITY_DEFAULT,
+  TILT_LINEARITY_MAX,
+  TILT_LINEARITY_MIN,
+  TILT_SMOOTH_TAU_S,
+  averageTiltDeg,
   sensorFrameAngle,
   screenTiltDeg,
+  smoothTiltDeg,
   tiltSteerValue,
   tiltToSteer,
 } from "./tilt-steer";

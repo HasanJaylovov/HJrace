@@ -400,6 +400,10 @@
       "hint": "How far to tilt the screen each way for full lock",
       "off": "Requires Tilt to steer"
     },
+    "tiltLinearity": {
+      "label": "Tilt curve",
+      "hint": "Higher values give finer steering around straight ahead while keeping full lock at your tilt range"
+    },
     "tiltDeadZoneDeg": {
       "label": "Tilt dead zone",
       "hint": "How far you tilt before the car steers. Lower it if small tilts do nothing."
@@ -407,6 +411,12 @@
     "tiltInvert": {
       "label": "Invert tilt",
       "hint": "Swaps left and right"
+    },
+    "touchSteerSensitivity": {
+      "label": "Steering sensitivity",
+      "hint": "Higher values reach full lock with less thumb travel on the slider or wheel",
+      "offTilt": "Turn off Tilt to steer to adjust touch steering",
+      "offButtons": "Applies to Sliders or Wheel style"
     },
     "touchSize": {
       "label": "Size",
