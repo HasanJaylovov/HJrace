@@ -52,8 +52,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WHEELBASE = 2.70
 FRONT_AXLE_Y = -WHEELBASE / 2
 REAR_AXLE_Y = WHEELBASE / 2
-TRACK_F = 1.76
-TRACK_R = 1.735
+TRACK_F = 1.70
+TRACK_R = 1.69
 TYRE_R = {"F": 0.340, "R": 0.3525}
 TYRE_W = {"F": 0.315, "R": 0.325}
 RIM_R = 0.2286  # 18 in
@@ -110,7 +110,7 @@ def mat(name, rgb, metallic=0.0, rough=0.5, emission=None, alpha=1.0, coat=0.0, 
 def palette():
     return {
         "paint": mat("body_paint_primary", (0.86, 0.87, 0.88), rough=0.32, coat=1.0),
-        "accent": mat("body_paint_accent", (0.0, 0.105, 0.115), rough=0.32, coat=1.0),
+        "accent": mat("body_paint_accent", (0.003, 0.15, 0.175), rough=0.32, coat=1.0),
         "carbon": mat("carbon_fibre", (0.007, 0.007, 0.008), rough=0.35, coat=0.25),
         "black": mat("trim_black_satin", (0.02, 0.02, 0.022), rough=0.6),
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
