@@ -24,6 +24,7 @@ interface Layer {
 const layers: Layer[] = [];
 /** Pops this module caused itself (a layer closed from inside the game), not to be taken for a Back */
 let ownPops = 0;
+const ownPopTimers: ReturnType<typeof setTimeout>[] = [];
 /**
  * Entries of layers closed from inside the game, about to be taken off. They go a moment later, in one step, so a
  * layer opening meanwhile takes one over instead of pushing a new one: a back still pending when a push lands is
@@ -34,9 +35,27 @@ let spare = 0;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
 
+interface BackState {
+  lcBack?: boolean;
+  lcBackRun?: number;
+}
+
+const currentBackState = (): { hasState: boolean; state: BackState | null } => {
+  const hasState = "state" in window.history;
+  const raw = hasState ? window.history.state : null;
+  return { hasState, state: raw && typeof raw === "object" ? (raw as BackState) : null };
+};
+
+const isTopOurs = (): boolean => {
+  const { hasState, state } = currentBackState();
+  return !hasState || Boolean(state?.lcBack);
+};
+
 function onPopState(): void {
   if (ownPops > 0) {
     ownPops--;
+    const timer = ownPopTimers.shift();
+    if (timer) clearTimeout(timer);
     return;
   }
   const top = layers.pop();
@@ -50,8 +69,28 @@ function flushSpare(): void {
   if (spare <= 0) return;
   const n = spare;
   spare = 0;
+  const { hasState, state } = currentBackState();
+  if (hasState && !state?.lcBack) {
+    // Another history entry sits on top of ours: leave navigation alone rather than undoing it
+    return;
+  }
+  const pop = hasState && typeof state?.lcBackRun === "number" ? Math.min(n, state.lcBackRun) : n;
+  if (pop <= 0) return;
   ownPops++;
-  window.history.go(-n);
+  const timer = setTimeout(() => {
+    const idx = ownPopTimers.indexOf(timer);
+    if (idx >= 0) ownPopTimers.splice(idx, 1);
+    if (ownPops > 0) ownPops--;
+  }, 200);
+  ownPopTimers.push(timer);
+  try {
+    window.history.go(-pop);
+  } catch {
+    const idx = ownPopTimers.indexOf(timer);
+    if (idx >= 0) ownPopTimers.splice(idx, 1);
+    clearTimeout(timer);
+    if (ownPops > 0) ownPops--;
+  }
 }
 
 /** Opens a layer that the next Back closes (calling `onBack`); the function returned takes it off when it closes itself */
@@ -62,12 +101,15 @@ export function openBackLayer(onBack: () => void): () => void {
     listening = true;
   }
   layers.push(layer);
-  if (spare > 0) {
+  if (spare > 0 && isTopOurs()) {
     // An entry a closed layer left, not yet taken off: this layer takes it over
     spare--;
   } else {
+    if (spare > 0) spare = 0;
     try {
-      window.history.pushState({ lcBack: true }, "");
+      const { state } = currentBackState();
+      const prevRun = state?.lcBack && typeof state.lcBackRun === "number" ? state.lcBackRun : 0;
+      window.history.pushState({ lcBack: true, lcBackRun: prevRun + 1 }, "");
     } catch {
       // A sandboxed frame without history: Back does what the browser does
       layer.popped = true;

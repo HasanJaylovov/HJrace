@@ -188,7 +188,7 @@ export const TrackGate: React.FC = () => {
     try {
       const info = await activateTrack(id, opts);
       if (req !== requestRef.current) return;
-      beginTrackLoad(browserStore(), info.id, Date.now());
+      if (info.id !== trackIdRef.current) beginTrackLoad(browserStore(), info.id, Date.now());
       trackIdRef.current = info.id;
       setTrackId(info.id);
     } catch (err) {
