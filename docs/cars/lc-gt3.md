@@ -54,6 +54,17 @@ Source: FIA Appendix J, Art. 257A, 2026 edition (WMSC 23.06.2026),
 Cornering, braking and traction against speed (`scripts/ai/measure-ggv.ts --car lc-gt3`) are within ≈ 2 % of the
 AMG's: its rearward weight and longer wheelbase corner a little better, and it brakes and pulls as the AMG does.
 
+## Sound
+
+`scripts/audio/synth_lc_gt3_bank.py` synthesizes the whole bank (no recordings): the flat-plane V8's even per-bank
+pulses give the 8th cycle order (400 Hz at 6000 rpm) its hard, high rasp, with side exits outside and the bonnet air
+box and transaxle in the cabin. Like every car's files it is hosted, not committed (`public/cars/` is ignored):
+
+```bash
+uv run --python 3.14 --no-project --with numpy --with scipy python3 -P scripts/audio/synth_lc_gt3_bank.py
+npm run upload-hosted
+```
+
 ## Platform
 
 Tyres, damper and kinematic calibration, aero maps and the electronics tables start from the GT3 platform calibration
