@@ -4477,7 +4477,7 @@ def sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai_mapped, ds, fa
 
 
 def refine_ac_width(soup, road_set, kerb_mats, xz, rgt, yc, bank, width, min_w, max_w, w3d=None,
-                    med_samples=7, smooth_sigma=1.8):
+                    med_samples=7, smooth_sigma=1.8, modelled_kerbs=False):
     """Find the true asphalt-to-kerb/verge boundary on each side of `xz` and return `(new_width, edge_shift)`."""
     n = len(xz)
     half = width / 2
@@ -4500,7 +4500,7 @@ def refine_ac_width(soup, road_set, kerb_mats, xz, rgt, yc, bank, width, min_w, 
                     kb[k] = h[1] in kerb_mats
                 # 3D modelled kerbs sitting >2 cm proud of an underlying 1ROAD sheet lose the nearest-to-pred tie;
                 # check for kerb faces within 0.45 m so refine_ac_width still snaps the road edge to the kerb.
-                if not kb[k]:
+                if modelled_kerbs and not kb[k]:
                     hk = soup.height_near(p[0], p[1], pred, 0.45, prefer=kerb_mats)
                     if hk is not None and hk[1] in kerb_mats:
                         kb[k] = True
@@ -5118,7 +5118,7 @@ def build_from_sources(tid, cfg, args, src):
             w3d_pass = raycast_walls_3d(T_wall, xz, rgt2, yc, bank, refine_wall_cap, min_d=1.8)
             width, eshift = refine_ac_width(
                 soup, road_set, kerb_mats, xz, rgt2, yc, bank, width, min_w, max_w, w3d_pass,
-                med_samples=r_med, smooth_sigma=r_sig,
+                med_samples=r_med, smooth_sigma=r_sig, modelled_kerbs=bool(cfg.get('modelledKerbs')),
             )
             if cfg.get('recentre', True):
                 sh = ndimage.gaussian_filter1d(0.5 * (eshift[:, 1] - eshift[:, 0]), r_sh_sig, mode='wrap')

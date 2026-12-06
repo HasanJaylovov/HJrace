@@ -2419,7 +2419,7 @@ def port_events_from_bank(
             rs = sorted(set(ss) | {round(float(v), 3) for v in _curve_grid(0.0, speed_max, [p for p in _points_on(tables, rec, speed)] or [(0.0, 0, 0), (speed_max, 0, 0)])})
             rate = [(s, (max(s, 1.0) / float(rec["root"]) if autopitch else 1.0) * 2.0 ** (_auto_pitch_st(tables, rec, {**pitch_at, speed: s}) / 12.0)) for s in rs]
             values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
-            sname, raw = bank.get(int(tables.wav_index[rec["wav"]]))
+            sname, raw = (bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[rec["wav"]]))
             used_samples.add(f"trans:{sname}")
             loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
             native = rms(raw)
