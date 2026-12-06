@@ -26,6 +26,7 @@ import { F12026CarSim, TC_BLEND_MS, ABS_MIN_SPEED_MS } from "../../src/lib/sim/f
 import { createLc26Sim } from "../../src/lib/sim/f12026-car/Lc26Sim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
@@ -55,6 +56,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   lc25: (t) => createLc25Sim(t),
   "f12026-car": (t) => new F12026CarSim(t),
   "amg-gt3": (t) => createAmgGt3Sim(t),
+  "lc-gt3": (t) => createLcGt3Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
@@ -177,6 +179,7 @@ const BASELINE: Record<VehicleModelId, { hiSum: number; t100: number }> = {
   lc25: { hiSum: 140.85358261801525, t100: 2.7666666666666595 },
   "f12026-car": { hiSum: 134.15143315843838, t100: 2.558333333333327 },
   "amg-gt3": { hiSum: 42.172100387131515, t100: 3.7583333333333226 },
+  "lc-gt3": { hiSum: 42.172100387131515, t100: 3.7583333333333226 },
   liana: { hiSum: NaN, t100: 11.866666666666633 },
   "mtr-496r": { hiSum: 145.8384318843008, t100: 3.52499999999999 },
   "lc-lmdh": { hiSum: 259.8888427453163, t100: 3.1749999999999914 },

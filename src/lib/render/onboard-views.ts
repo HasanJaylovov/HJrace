@@ -27,6 +27,8 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   "bmw-m4-gt3": { fromEye: [0, 0.02, 0.62], pitchDeg: -7, fovDeg: 58 },
   // Its wheel's rim reaches 0.54 m ahead of the eye
   "bmw-m6-gt3": { fromEye: [0, 0, 0.62], pitchDeg: -5, fovDeg: 58 },
+  // Set again from the cockpit once its body is built
+  "lc-gt3": { fromEye: [0, 0.02, 0.6], pitchDeg: -5, fovDeg: 58 },
   // Just past its wheel (whose screen and paddles reach 0.70 m ahead of the eye), 5 cm under the windscreen
   "mtr-496r": { fromEye: [0, -0.05, 0.7], pitchDeg: -4, fovDeg: 58 },
   // Framed over the wheel rim with clear sightline under the low prototype windscreen
