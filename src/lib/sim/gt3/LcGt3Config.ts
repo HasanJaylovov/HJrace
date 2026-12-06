@@ -154,17 +154,16 @@ export const LC_GT3_CONFIG = {
     cgHeight: CG_HEIGHT,
     // The AMG's box scaled to the longer wheelbase [derived]
     inertia: { pitch: 1915, roll: 500, yaw: 2265 },
-    // The body's plan at barrier height: 4.66 m long, 2.04 m wide [design]. Measured again from the model once it exists
-    // (`scripts/cars/measure-car-plans.ts`)
+    // The body's plan at barrier height, measured from the model (`scripts/cars/measure-car-plans.ts`): 4.81 m from
+    // the splitter's lip to the diffuser, 2.04 m over the arches [measured]
     bodyPlan: [
-      [0.0, 2.36],
-      [0.45, 2.34],
-      [1.0, 2.08],
-      [1.02, -1.72],
-      [0.97, -2.06],
-      [0.76, -2.22],
-      [0.45, -2.3],
-      [0.0, -2.3],
+      [0.0, 2.43],
+      [0.88, 2.41],
+      [0.99, 2.38],
+      [1.02, 2.18],
+      [0.95, -2.09],
+      [0.81, -2.38],
+      [0.0, -2.38],
     ],
   },
   engine: ENGINE,
