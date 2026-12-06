@@ -1263,7 +1263,9 @@
       "buttons": "Driving buttons",
       "brake": "Brake",
       "throttle": "Throttle",
-      "gearButtons": "Gear buttons"
+      "gearButtons": "Gear buttons",
+      "shiftUp": "Shift up",
+      "shiftDown": "Shift down"
     },
     "resetPart": "Reset",
     "hidden": "Hidden",

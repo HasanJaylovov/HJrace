@@ -1496,7 +1496,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         const side = touchPartSide(clusters, id);
         return side ? [[id, side]] : [];
       })),
-      partOf: (id) => layoutParts?.[id] ?? touchPartFromFit(fit, partsCtx, id),
+      partOf: (id) =>
+        layoutParts?.[id] ??
+        (id === "shiftDown" && tilt && !autoGearbox ? layoutParts?.gearButtons : undefined) ??
+        touchPartFromFit(fit, partsCtx, id),
       clamp: (id, part) => clampTouchPart(partsCtx, id, part),
     };
     setTouchEditTarget(target);
@@ -1661,8 +1664,9 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
 
       {tilt ? (
         <>
-          {/* Bottom-left: brake under the left thumb (and the gear buttons that go down) */}
-          {placed("buttons", "left", buttonRow([shiftDown, gearButton], "start"))}
+          {/* Bottom-left: brake under the left thumb, with shift-down (manual) or reverse/drive (auto) independently movable */}
+          {placed("shiftDown", "left", shiftDown)}
+          {placed("buttons", "left", buttonRow([gearButton], "start", "left"))}
           {placed("brake", "left", brakePedal)}
           {/* Bottom-centre: the steering readout, or why tilt is not steering yet */}
           <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: 18 }}>
@@ -1672,13 +1676,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
               <TiltNote maxWidth={shown.noteMaxW.centre}>{tiltStatus === "asking" ? lbl.allowMotion : lbl.tapForTilt}</TiltNote>
             )}
           </div>
-          {/* Bottom-right: throttle under the right thumb, the other buttons over it (right-to-left so headlights never shift existing buttons) */}
-          {placed("buttons", "right", buttonRow([aero, boost, overtake, shiftUp, headlights], "end"))}
+          {/* Bottom-right: throttle under the right thumb, shift-up and auxiliary buttons above it */}
+          {placed("shiftUp", "right", shiftUp)}
+          {placed("buttons", "right", buttonRow([aero, boost, overtake, headlights], buttonsOnLeft ? "start" : "end", "right"))}
           {placed("throttle", "right", throttlePedal)}
         </>
       ) : (
         <>
-          {/* Bottom-left: steering slider (and why tilt is not steering, when it was chosen) */}
+          {/* Bottom-left: steering control (and why tilt is not steering, when it was chosen) */}
           {placed(
             "note",
             "left",
@@ -1691,8 +1696,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
             ) : null,
           )}
           {placed("steer", "left", steerControl)}
-          {/* Bottom-right: driving buttons above the pedals (right-to-left: shift paddles stay adjacent on the bottom row in portrait wrap, headlights last so toggling never shifts existing buttons) */}
-          {placed("buttons", "right", buttonRow([shiftUp, shiftDown, aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
+          {/* Bottom-right: shift paddles (independently movable) and auxiliary driving buttons above the pedals */}
+          {placed("shiftUp", "right", shiftUp)}
+          {placed("shiftDown", "right", shiftDown)}
+          {placed("buttons", "right", buttonRow([aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
           {placed("pedals", "right", pedalPair)}
         </>
       )}

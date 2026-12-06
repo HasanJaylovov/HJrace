@@ -132,26 +132,44 @@ export interface TouchCarButtons {
   headlights: boolean;
 }
 
+export interface TouchButtonSlots {
+  /** Auxiliary buttons on the left cluster (auto-gearbox reverse/drive in tilt mode) */
+  left: number;
+  /** Auxiliary buttons on the right cluster (aero, boost, overtake, headlights, plus auto-gearbox R/D when not tilt) */
+  right: number;
+  /** Manual shift-up button (independently movable in the layout editor) */
+  shiftUp: boolean;
+  /** Manual shift-down button (independently movable in the layout editor) */
+  shiftDown: boolean;
+}
+
 /**
  * How many driving buttons each cluster may have to hold, at most. An automatic gearbox has one (reverse, or drive in
- * reverse); a manual one has two shift buttons, the one going down beside the brake when tilt splits the pedals.
- * An ERS car may have Overtake as well as Boost in a race.
+ * reverse); a manual one places Shift up and Shift down as their own movable parts so players can position them
+ * independently of the car's auxiliary buttons (aero, boost, overtake, headlights).
  */
-export function touchButtonSlots(car: TouchCarButtons, tilt: boolean): { left: number; right: number } {
+export function touchButtonSlots(car: TouchCarButtons, tilt: boolean): TouchButtonSlots {
   const extras = (car.hasAero ? 1 : 0) + (car.hasErs ? 2 : 0) + (car.headlights ? 1 : 0);
-  if (tilt) return { left: 1, right: extras + (car.autoGearbox ? 0 : 1) };
-  return { left: 0, right: extras + (car.autoGearbox ? 1 : 2) };
+  if (car.autoGearbox) {
+    return tilt
+      ? { left: 1, right: extras, shiftUp: false, shiftDown: false }
+      : { left: 0, right: extras + 1, shiftUp: false, shiftDown: false };
+  }
+  return { left: 0, right: extras, shiftUp: true, shiftDown: true };
 }
 
 /**
  * A control in its cluster at 100 %: x in from the cluster's side of the screen, y up from its bottom. It sits where
  * the cluster's scale puts it, drawn at that scale or `minScale` if more (the round buttons never under a finger's
- * 44 px, the tilt note's words never under their own size).
+ * 44 px, the tilt note's words never under their own size). Optional `xK` / `yK` offsets scale with `k = max(s, minScale)`
+ * so sibling round buttons never collide when `s < minScale`.
  */
 export interface ClusterItem {
-  id: "steer" | "pedals" | "brake" | "throttle" | "buttons" | "note";
+  id: "steer" | "pedals" | "brake" | "throttle" | "buttons" | "shiftUp" | "shiftDown" | "note";
   x: number;
   y: number;
+  xK?: number;
+  yK?: number;
   w: number;
   h: number;
   minScale?: number;
@@ -170,7 +188,7 @@ export interface TouchLayoutOptions {
   tilt: boolean;
   /** Tilt was chosen but is refused or missing: a note over the steering slider says so */
   tiltNote: boolean;
-  slots: { left: number; right: number };
+  slots: TouchButtonSlots;
 }
 
 /** The driving buttons' row as wide and tall as `n` buttons make it */
@@ -187,13 +205,38 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   const pedalW = buttons ? m.holdPedalW : m.pedalW;
   const pedalH = buttons ? m.holdPedalH : m.pedalH;
   const minScale = TOUCH_TARGET_MIN / m.button;
-  const stack = (base: ClusterItem, row: { w: number; h: number } | null): ClusterItem[] =>
-    row ? [base, { id: "buttons", x: 0, y: base.h + m.clusterGap, ...row, minScale }] : [base];
+  const step = m.button + m.buttonGap;
+  const stackRight = (base: ClusterItem, shifts: ("shiftUp" | "shiftDown")[], auxCount: number): ClusterItem[] => {
+    const out: ClusterItem[] = [base];
+    const y0 = base.h + m.clusterGap;
+    shifts.forEach((id, i) => {
+      out.push({ id, x: 0, y: y0, xK: i * step, w: m.button, h: m.button, minScale });
+    });
+    const row = buttonRow(m, auxCount, true);
+    if (row) {
+      if (shifts.length > 0 && m.narrowPortrait) {
+        out.push({ id: "buttons", x: 0, y: y0, yK: step, ...row, minScale });
+      } else {
+        out.push({ id: "buttons", x: 0, y: y0, xK: shifts.length * step, ...row, minScale });
+      }
+    }
+    return out;
+  };
 
   if (o.tilt) {
+    const brake: ClusterItem = { id: "brake", x: 0, y: 0, w: pedalW, h: pedalH };
+    const left: ClusterItem[] = [brake];
+    const y0 = brake.h + m.clusterGap;
+    if (o.slots.shiftDown) {
+      left.push({ id: "shiftDown", x: 0, y: y0, w: m.button, h: m.button, minScale });
+    } else {
+      const leftRow = buttonRow(m, o.slots.left, false);
+      if (leftRow) left.push({ id: "buttons", x: 0, y: y0, ...leftRow, minScale });
+    }
+    const rightShifts: ("shiftUp" | "shiftDown")[] = o.slots.shiftUp ? ["shiftUp"] : [];
     return {
-      left: stack({ id: "brake", x: 0, y: 0, w: pedalW, h: pedalH }, buttonRow(m, o.slots.left, false)),
-      right: stack({ id: "throttle", x: 0, y: 0, w: pedalW, h: pedalH }, buttonRow(m, o.slots.right, true)),
+      left,
+      right: stackRight({ id: "throttle", x: 0, y: 0, w: pedalW, h: pedalH }, rightShifts, o.slots.right),
       // The readout's tick reaches 4 px either side of its 4 px bar at 18 px up; the note (asking, tap for tilt) is
       // 32 px tall from the same line, and keeps a cluster's gap from the pedals at its narrowest
       centre: { w: Math.max(m.meterW, TOUCH_NOTE_MIN + 2 * (CLUSTER_GAP - KEEP_GAP)), bottom: 14, h: NOTE_H + 4 },
@@ -203,9 +246,12 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
     ? { id: "steer", x: 0, y: 0, w: 2 * m.holdSteerW + m.holdGap, h: m.holdSteerH }
     : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
   const pairGap = buttons ? m.holdGap : m.pedalGap;
+  const rightShifts: ("shiftUp" | "shiftDown")[] = [];
+  if (o.slots.shiftUp) rightShifts.push("shiftUp");
+  if (o.slots.shiftDown) rightShifts.push("shiftDown");
   return {
     left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 }] : [steer],
-    right: stack({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, buttonRow(m, o.slots.right, true)),
+    right: stackRight({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, rightShifts, o.slots.right),
     centre: null,
   };
 }
@@ -308,8 +354,10 @@ function place(clusters: TouchClusters, f: Frame, s: number, inset: number, lift
       const k = Math.max(s, it.minScale ?? 0);
       const w = k * it.w;
       const h = k * it.h;
-      const x = which === "left" ? side + s * it.x : f.W - side - s * it.x - w;
-      out.push({ id: it.id, side: which, box: { x, y: bottom - s * it.y - h, w, h }, scale: k });
+      const ox = s * it.x + k * (it.xK ?? 0);
+      const oy = s * it.y + k * (it.yK ?? 0);
+      const x = which === "left" ? side + ox : f.W - side - ox - w;
+      out.push({ id: it.id, side: which, box: { x, y: bottom - oy - h, w, h }, scale: k });
     }
   }
   return out;
@@ -435,6 +483,8 @@ export function touchPartOf(id: PlacedItem["id"], side: PlacedItem["side"]): Tou
     case "pedals":
     case "brake":
     case "throttle":
+    case "shiftUp":
+    case "shiftDown":
       return id;
     case "buttons":
       return side === "left" ? "gearButtons" : side === "right" ? "buttons" : null;
@@ -471,19 +521,24 @@ function groupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
 /** Where a group's corner (bottom, on its side) sits at 100 %, at the edges and at the bottom */
 function homeCorner(g: Group, f: Frame): { x: number; y: number } {
   const first = g.items[0];
-  return { x: g.side === "left" ? TOUCH_EDGE + first.x : f.W - TOUCH_EDGE - first.x, y: f.H - TOUCH_EDGE - first.y };
+  const ox = first.x + (first.xK ?? 0);
+  const oy = first.y + (first.yK ?? 0);
+  return { x: g.side === "left" ? TOUCH_EDGE + ox : f.W - TOUCH_EDGE - ox, y: f.H - TOUCH_EDGE - oy };
 }
 
 /** A group drawn at scale `k` from its corner, each control at that scale or its own least, as `place` draws them */
 function placeGroup(g: Group, k: number, corner: { x: number; y: number }): PlacedItem[] {
   const first = g.items[0];
+  const fOx = first.x + (first.xK ?? 0);
+  const fOy = first.y + (first.yK ?? 0);
   return g.items.map((it) => {
     const s = Math.max(k, it.minScale ?? 0);
     const w = s * it.w;
     const h = s * it.h;
-    const dx = k * (it.x - first.x);
+    const dx = k * (it.x + (it.xK ?? 0) - fOx);
+    const dy = k * (it.y + (it.yK ?? 0) - fOy);
     const x = g.side === "left" ? corner.x + dx : corner.x - dx - w;
-    return { id: it.id, side: g.side, box: { x, y: corner.y - k * (it.y - first.y) - h, w, h }, scale: s };
+    return { id: it.id, side: g.side, box: { x, y: corner.y - dy - h, w, h }, scale: s };
   });
 }
 
@@ -548,12 +603,18 @@ export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: To
  */
 export function placeTouchParts(fit: TouchFit, ctx: TouchPartsContext, parts: TouchLayoutParts | undefined): TouchFit {
   if (!parts) return fit;
-  const ids = TOUCH_PART_IDS.filter((id) => parts[id] && groupOf(ctx.clusters, id));
+  // Legacy saves moved tilt's left-side shiftDown under "gearButtons": keep honoring it if shiftDown hasn't been moved
+  const savedPart = (id: TouchPartId, g: Group): TouchPart | undefined =>
+    parts[id] ?? (id === "shiftDown" && g.side === "left" ? parts.gearButtons : undefined);
+  const ids = TOUCH_PART_IDS.filter((id) => {
+    const g = groupOf(ctx.clusters, id);
+    return g && savedPart(id, g);
+  });
   if (!ids.length) return fit;
   const items = fit.items.slice();
   for (const id of ids) {
     const g = groupOf(ctx.clusters, id)!;
-    const p = cleanTouchPart(parts[id]) ?? { x: 0, y: 0, scale: 1 };
+    const p = cleanTouchPart(savedPart(id, g)) ?? { x: 0, y: 0, scale: 1 };
     const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
     for (const placed of placeGroup(g, k, corner)) {
       const i = items.findIndex((it) => it.id === placed.id && it.side === placed.side);

@@ -144,6 +144,19 @@ export function TouchPlacement() {
               const w = m.meterW;
               return <rect key={key} x={it.box.x + (it.box.w - w) / 2} y={it.box.y + it.box.h - 8} width={w} height={4} rx={2} className="fill-lc-chalk/40" />;
             }
+            if (it.id === "shiftUp" || it.id === "shiftDown") {
+              const r = (it.box.w / 2) * 0.94;
+              return (
+                <circle
+                  key={key}
+                  cx={it.box.x + it.box.w / 2}
+                  cy={it.box.y + it.box.h / 2}
+                  r={r}
+                  className="fill-lc-chalk/10 stroke-lc-chalk/70"
+                  strokeWidth={unit * 0.25}
+                />
+              );
+            }
             if (it.id === "buttons") {
               return buttonDots(it, it.side === "left" ? slots.left : slots.right, m).map((d, j) => (
                 <circle key={`${key}-${j}`} cx={d.cx} cy={d.cy} r={d.r * 0.94} className="fill-lc-chalk/10 stroke-lc-chalk/60" strokeWidth={unit * 0.25} />

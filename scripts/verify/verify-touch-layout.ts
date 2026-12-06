@@ -100,21 +100,21 @@ const clearance = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b
   const phone = fit({ width: 844, height: 390, layout: 'sliders' });
   check('phone, sliders: steering slider where it was', round(boxOf(phone, 'steer')!) === '16,310,253.2,64', round(boxOf(phone, 'steer')!));
   check('phone, sliders: brake and throttle where they were', round(boxOf(phone, 'pedals')!) === '644,258,184,116', round(boxOf(phone, 'pedals')!));
-  check('phone, sliders: six driving buttons where they were', round(boxOf(phone, 'buttons')!) === '500,202,328,48', round(boxOf(phone, 'buttons')!));
+  check('phone, sliders: shift up, shift down and four aux buttons span the exact row', round(boxOf(phone, 'buttons')!) === '500,202,216,48' && round(boxOf(phone, 'shiftDown')!) === '724,202,48,48' && round(boxOf(phone, 'shiftUp')!) === '780,202,48,48', round(boxOf(phone, 'buttons')!));
   const tablet = fit({ width: 1366, height: 1024, layout: 'sliders' });
   check('13" tablet, sliders: steering slider where it was', round(boxOf(tablet, 'steer')!) === '16,928,400,80', round(boxOf(tablet, 'steer')!));
   check('13" tablet, sliders: pedals where they were', round(boxOf(tablet, 'pedals')!) === '1138,858,212,150', round(boxOf(tablet, 'pedals')!));
-  check('13" tablet, sliders: driving buttons where they were', round(boxOf(tablet, 'buttons')!) === '998,794,352,52', round(boxOf(tablet, 'buttons')!));
+  check('13" tablet, sliders: shift and aux driving buttons span the exact row', round(boxOf(tablet, 'buttons')!) === '998,794,232,52' && round(boxOf(tablet, 'shiftDown')!) === '1238,794,52,52' && round(boxOf(tablet, 'shiftUp')!) === '1298,794,52,52', round(boxOf(tablet, 'buttons')!));
   const buttons = fit({ width: 1180, height: 820, layout: 'buttons' });
   check('11" tablet, buttons: steering buttons where they were', round(boxOf(buttons, 'steer')!) === '16,716,204,88', round(boxOf(buttons, 'steer')!));
   check('11" tablet, buttons: pedal buttons where they were', round(boxOf(buttons, 'pedals')!) === '960,676,204,128', round(boxOf(buttons, 'pedals')!));
   const tilt = fit({ width: 844, height: 390, layout: 'sliders', tilt: true });
-  check('phone, tilt: brake bottom left, shift down over it', round(boxOf(tilt, 'brake')!) === '16,258,88,116' && round(boxOf(tilt, 'buttons', 'left')!) === '16,202,48,48');
-  check('phone, tilt: throttle bottom right, five buttons over it', round(boxOf(tilt, 'throttle')!) === '740,258,88,116' && round(boxOf(tilt, 'buttons', 'right')!) === '556,202,272,48');
+  check('phone, tilt: brake bottom left, shift down over it', round(boxOf(tilt, 'brake')!) === '16,258,88,116' && round(boxOf(tilt, 'shiftDown', 'left')!) === '16,202,48,48');
+  check('phone, tilt: throttle bottom right, shift up and four aux buttons over it', round(boxOf(tilt, 'throttle')!) === '740,258,88,116' && round(boxOf(tilt, 'shiftUp', 'right')!) === '780,202,48,48' && round(boxOf(tilt, 'buttons', 'right')!) === '556,202,216,48');
   check('phone, tilt: the note between the pedals as wide as before (100vw - 232 px)', tilt.noteMaxW.centre === 844 - 232, String(tilt.noteMaxW.centre));
   const portrait = fit({ width: 390, height: 844, layout: 'sliders' });
   check('portrait phone: slider ends short of the pedals (100vw - 216 px)', round(boxOf(portrait, 'steer')!) === '16,764,174,64', round(boxOf(portrait, 'steer')!));
-  check('portrait phone: driving buttons wrap three to a row', round(boxOf(portrait, 'buttons')!) === '214,600,160,104', round(boxOf(portrait, 'buttons')!));
+  check('portrait phone: shift buttons on bottom row, aux buttons wrapped above', round(boxOf(portrait, 'shiftUp')!) === '326,656,48,48' && round(boxOf(portrait, 'shiftDown')!) === '270,656,48,48' && round(boxOf(portrait, 'buttons')!) === '214,544,160,104', round(boxOf(portrait, 'buttons')!));
   const small = fit({ width: 360, height: 740, layout: 'sliders', tiltNote: true });
   const smallTilt = fit({ width: 360, height: 740, layout: 'sliders', tilt: true });
   check('360 px portrait phone: the tilt notes stop a gap short of the pedals, as before', small.noteMaxW.left <= 360 - 216 + 4 && smallTilt.noteMaxW.centre <= 360 - 232 + 16, `${small.noteMaxW.left}, ${smallTilt.noteMaxW.centre}`);
@@ -206,7 +206,7 @@ console.log(`      (${placements} placements)`);
         const f = fit({ ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', size: TOUCH_SIZE_MIN });
         const m = touchMetrics(screen.width, screen.height);
         for (const it of f.items) {
-          if (it.id === 'buttons' && m.button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${layout}/${mode}: driving buttons ${m.button * it.scale} px`);
+          if ((it.id === 'buttons' || it.id === 'shiftUp' || it.id === 'shiftDown') && m.button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${layout}/${mode}: ${it.id} ${m.button * it.scale} px`);
           if (it.id === 'note' && it.scale < 1) issues.push(`${screen.name} ${layout}/${mode}: tilt note at ${it.scale}`);
           if (['steer', 'pedals', 'brake', 'throttle'].includes(it.id) && Math.min(it.box.w, it.box.h) < 44 - 1e-6) issues.push(`${screen.name} ${layout}/${mode}: ${it.id} ${round(it.box)}`);
         }
@@ -294,9 +294,18 @@ for (const screen of [screenNamed('phone 844'), screenNamed('13"'), screenNamed(
 
 // ---- The driving buttons each cluster makes room for
 
-check('manual F1 car: six over the pedals', touchButtonSlots(F1, false).right === 6 && touchButtonSlots(F1, false).left === 0);
-check('manual F1 car with tilt: shift down by the brake, five by the throttle', touchButtonSlots(F1, true).left === 1 && touchButtonSlots(F1, true).right === 5);
-check('automatic, no ERS, aero or lamps: reverse alone', touchButtonSlots(PLAIN, false).right === 1);
+check('manual F1 car: shift up + shift down + four aux over the pedals', (() => {
+  const s = touchButtonSlots(F1, false);
+  return s.shiftUp && s.shiftDown && s.right === 4 && s.left === 0;
+})());
+check('manual F1 car with tilt: shift down by the brake, shift up + four aux by the throttle', (() => {
+  const s = touchButtonSlots(F1, true);
+  return s.shiftUp && s.shiftDown && s.left === 0 && s.right === 4;
+})());
+check('automatic, no ERS, aero or lamps: reverse alone', (() => {
+  const s = touchButtonSlots(PLAIN, false);
+  return !s.shiftUp && !s.shiftDown && s.right === 1 && s.left === 0;
+})());
 
 // ---- Placed in the layout editor (touch-parts.ts, #292)
 
@@ -374,7 +383,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
                       const b = it.box;
                       const M = TOUCH_PART_MARGIN - 1e-6;
                       if (b.x < M || b.y < M || b.x + b.w > f.frame.W - M || b.y + b.h > f.frame.H - M) issues.push(`${screen.name} ${layout}/${mode} ${id} at ${x},${y} ×${scale}: ${it.id} ${round(b)} off the frame ${f.frame.W}x${f.frame.H}`);
-                      if (it.id === 'buttons' && touchMetrics(screen.width, screen.height).button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${id} ×${scale}: buttons under 44 px`);
+                      if ((it.id === 'buttons' || it.id === 'shiftUp' || it.id === 'shiftDown') && touchMetrics(screen.width, screen.height).button * it.scale < 44 - 1e-6) issues.push(`${screen.name} ${id} ×${scale}: ${it.id} under 44 px`);
                       if (overlaps(b, TOUCH_CHROME)) issues.push(`${screen.name} ${layout}/${mode} ${id} at ${x},${y} ×${scale}: ${it.id} ${round(b)} over Pause / Camera`);
                       if (it.id === 'note' && it.scale < 1) issues.push(`${screen.name} ${id} ×${scale}: tilt note shrunk`);
                     }
@@ -410,9 +419,11 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   check('the tilt note goes with the steering, over it', Math.abs(note.x - pad.x) < 0.01 && note.y + note.h < pad.y && pad.y - (note.y + note.h) < 12 && steer.noteMaxW.left > 0);
   const tilt = partsCtx({ ...c, tilt: true });
   const left = placeTouchParts(tilt.f, tilt.ctx, { gearButtons: { x: 10, y: 0, scale: 1 } });
-  check('tilt: the gear buttons by the brake move alone, the brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'buttons', 'left')!.x > boxOf(tilt.f, 'buttons', 'left')!.x + 50);
+  check('tilt: legacy gearButtons placement still moves shiftDown alone, brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'shiftDown', 'left')!.x > boxOf(tilt.f, 'shiftDown', 'left')!.x + 50);
+  const movedDown = placeTouchParts(f, ctx, { shiftDown: { x: -40, y: -10, scale: 1 } });
+  check('sliders: shiftDown moves independently of shiftUp and driving buttons (#364)', boxOf(movedDown, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 200 && round(boxOf(movedDown, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(movedDown, 'buttons')!) === round(boxOf(f, 'buttons')!));
   const boxes = touchPartBoxes(placeTouchParts(f, ctx, parts));
-  check('the editor frames each cluster: steering, pedals, driving buttons', Object.keys(boxes).sort().join(',') === 'buttons,pedals,steer' && round(boxes.pedals!) === round(moved));
+  check('the editor frames each cluster: steering, pedals, shift up, shift down, driving buttons', Object.keys(boxes).sort().join(',') === 'buttons,pedals,shiftDown,shiftUp,steer' && round(boxes.pedals!) === round(moved));
   // A layout made with a one-button car keeps a six-button car's row on screen
   const plain = partsCtx({ ...c, car: PLAIN });
   const far = placeTouchParts(plain.f, plain.ctx, { buttons: { x: -100, y: 0, scale: 1 } });
@@ -434,7 +445,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   check('out of range clamped; unknown, malformed and empty dropped', bad.landscape?.pedals?.x === 100 && bad.landscape?.pedals?.y === -100 && bad.landscape?.pedals?.scale === TOUCH_PART_SCALE_MAX && Object.keys(bad.landscape ?? {}).join() === 'pedals' && Object.keys(bad).join() === 'landscape');
   check('a save from before the editor has no placements', Object.keys(parsePlayerSettings({ touch: { mode: 'on', size: 1.3 } }).touch.parts).length === 0 && Object.keys(parsePlayerSettings({}).touch.parts).length === 0);
   check('reset: an orientation emptied is dropped', !('landscape' in withTouchLayoutParts(parts, 'landscape', {})));
-  check('every cluster has a part id', (['steer', 'note', 'pedals', 'brake', 'throttle'] as const).every((id) => touchPartOf(id, 'left') !== null) && touchPartOf('buttons', 'left') === ('gearButtons' satisfies TouchPartId) && touchPartOf('buttons', 'right') === 'buttons' && touchPartOf('centre', 'centre') === null);
+  check('every cluster has a part id', (['steer', 'note', 'pedals', 'brake', 'throttle', 'shiftUp', 'shiftDown'] as const).every((id) => touchPartOf(id, 'left') !== null) && touchPartOf('buttons', 'left') === ('gearButtons' satisfies TouchPartId) && touchPartOf('buttons', 'right') === 'buttons' && touchPartOf('centre', 'centre') === null);
 }
 
 // ---- The saved settings

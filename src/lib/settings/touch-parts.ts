@@ -13,8 +13,8 @@
  * Saved with the touch settings, on this device only (save-model.ts).
  */
 
-/** The clusters the editor moves: the left thumb's and the right's, for sliders, buttons and tilt steering */
-export const TOUCH_PART_IDS = ["steer", "pedals", "buttons", "brake", "throttle", "gearButtons"] as const;
+/** The clusters the editor moves: the left thumb's and the right's, for sliders, buttons, wheel and tilt steering */
+export const TOUCH_PART_IDS = ["steer", "pedals", "buttons", "brake", "throttle", "gearButtons", "shiftUp", "shiftDown"] as const;
 export type TouchPartId = (typeof TOUCH_PART_IDS)[number];
 export const isTouchPartId = (v: unknown): v is TouchPartId => typeof v === "string" && (TOUCH_PART_IDS as readonly string[]).includes(v);
 
