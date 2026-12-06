@@ -114,7 +114,7 @@ def palette():
         "carbon": mat("carbon_fibre", (0.007, 0.007, 0.008), rough=0.35, coat=0.25),
         "black": mat("trim_black_satin", (0.02, 0.02, 0.022), rough=0.6),
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
-        "glass": mat("glass_window_tint", (0.012, 0.015, 0.018), rough=0.03, alpha=0.7),
+        "glass": mat("glass_window_tint", (0.012, 0.015, 0.018), rough=0.03, alpha=0.26),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
@@ -126,9 +126,12 @@ def palette():
         "disc": mat("brake_disc_iron", (0.32, 0.31, 0.3), metallic=1.0, rough=0.45),
         "caliper": mat("brake_caliper_teal", (0.0, 0.105, 0.115), rough=0.35),
         "metal": mat("exhaust_titanium", (0.55, 0.5, 0.45), metallic=1.0, rough=0.3),
+        # the nose badge: a polished alloy frame and bar on teal enamel (the car's own mark, no lettering)
+        "badge": mat("badge_chrome_alloy", (0.78, 0.79, 0.80), metallic=1.0, rough=0.12),
+        "enamel": mat("badge_enamel_teal", (0.003, 0.15, 0.175), rough=0.12),
         "interior": mat("interior_carbon_matte", (0.03, 0.03, 0.033), rough=0.75),
         "seat": mat("interior_seat_fabric", (0.05, 0.05, 0.055), rough=0.9),
-        "cage": mat("interior_cage_steel", (0.1, 0.1, 0.11), metallic=1.0, rough=0.4),
+        "cage": mat("interior_cage_steel", (0.50, 0.51, 0.53), metallic=0.0, rough=0.45),
         "mirror": mat("mirror_glass", (0.8, 0.8, 0.8), metallic=1.0, rough=0.02),
         "belt": mat("interior_seat_belt", (0.0, 0.105, 0.115), rough=0.8),
         "grip": mat("steer_grip_alcantara", (0.03, 0.03, 0.032), rough=0.9),
@@ -589,8 +592,8 @@ def render_turntable(out_dir, frames=48, samples=24, radius=7.4, height=1.7, len
 def cut_arches(shell, pal):
     """Wheel openings: a drum taken out of each side at each axle; its walls stay as the black wheel-well liner"""
     for axle, y in (("F", FRONT_AXLE_Y), ("R", REAR_AXLE_Y)):
-        r = TYRE_R[axle] + (0.038 if axle == "F" else 0.032)
-        zc = TYRE_R[axle] + 0.01
+        r = TYRE_R[axle] + (0.022 if axle == "F" else 0.020)
+        zc = TYRE_R[axle] + 0.004
         track = TRACK_F if axle == "F" else TRACK_R
         inner = track / 2 - TYRE_W[axle] / 2 - (0.13 if axle == "F" else 0.06)
         for side in (1, -1):

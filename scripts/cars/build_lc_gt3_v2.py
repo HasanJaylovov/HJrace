@@ -172,6 +172,9 @@ def build_body(v1, S, K, V2, R, F, pal):
     V2.build_parts(v1, pal, parts, v1.Probe(shell), probe0)
     import lc_gt3_front_aero as FA
     FA.build_front_aero(v1, pal, parts, probe0, v1.Probe(shell))
+    import lc_gt3_arches as AR
+    importlib.reload(AR)
+    print("arch lips", AR.build_arch_lips(v1, pal, parts, shell))
     # Normals last, when the shell's geometry is final: the loft's own on every face still on it. The cabin's inner
     # skin is a copy of the shell's mesh turned inside out, which must not inherit them.
     print("fair normals", NRM.apply(v1, shell, fair))

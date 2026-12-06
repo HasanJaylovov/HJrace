@@ -160,14 +160,17 @@ def symmetric(half):
 
 
 def ribbon(loop, name, half=0.07):
-    """A band standing on the loop along the surface's normal: what `knife` cuts along"""
+    """A band standing on the loop along its cut directions: what `knife` cuts along. The loop itself is a row of the
+    band's edges, so the cut follows it from point to point: in a band of two rows only, twisted where its direction
+    turns (round a corner of the body), the surface meets each quad's diagonal off the line and the cut is a saw edge"""
     n = len(loop)
-    verts = [tuple(p - nm * half) for p, nm in loop] + [tuple(p + nm * half) for p, nm in loop]
+    verts = [tuple(p - nm * half) for p, nm in loop] + [tuple(p) for p, nm in loop] + [tuple(p + nm * half) for p, nm in loop]
     # triangles, so the cut and the test for lying on it (a BVH of the same triangles) see the same surface
     faces = []
     for i in range(n):
         j = (i + 1) % n
-        faces += [(i, j, n + j), (i, n + j, n + i)]
+        for a in (0, n):
+            faces += [(a + i, a + j, a + n + j), (a + i, a + n + j, a + n + i)]
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     o = bpy.data.objects.new(name, me)

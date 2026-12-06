@@ -106,9 +106,9 @@ def vents_from_image(v1, K, shell, pal, parts, cam, loops, depth=0.035):
 P = dict(
     # the housing's centre, span (x), height, depth ahead of / behind its centre, and sweep (its outer end further
     # back); the stalk's foot on the door top at (foot_y, foot_z), out to its elbow under the housing (both views'
-    # mirror triangulated: housing 0.92 to 1.12 out, top at z 0.924, stalk foot 0.79 high on the door)
-    mirror=dict(c=(1.018, -0.138, 0.880), span=0.205, h=0.090, d_front=0.060, d_rear=0.026, sweep=9.0,
-                foot_y=-0.15, foot_z=0.80, elbow=(1.040, -0.140, 0.808), chord=0.034, thick=0.011),
+    # mirror triangulated: housing 0.86 to 1.07 out, top at z 0.924, stalk foot 0.79 high on the door)
+    mirror=dict(c=(0.965, -0.040, 0.885), span=0.205, h=0.090, d_front=0.060, d_rear=0.026, sweep=9.0,
+                foot_y=-0.05, foot_z=0.80, elbow=(0.987, -0.042, 0.813), chord=0.034, thick=0.011),
     # the skirt (lc_gt3_sides.build_skirt). The blade: flat, from y0 (behind the front tyre, clear of it on full lock)
     # to y1, its underside at z0, `blade` thick but `edge` at its edge (the underside cut back by `chamfer`), out to
     # x_out, its outer corners clipped by `corner`. The riser: from riser_y0 (the foot of the gill box's rear edge,
@@ -256,8 +256,60 @@ def build_mirrors(v1, pal, probe, m, n_span=22, n_sec=24):
     return out
 
 
+# The nose badge, the car's own mark: a long hexagon with pointed ends, an alloy frame round teal enamel, and one alloy
+# chevron across it. Abstract on purpose: no lettering, no wings, nothing borrowed from a real maker's emblem.
+BADGE = dict(z=0.533, half_w=0.048, half_h=0.0125, shoulder=0.033, frame=0.003, h_frame=0.0028, h_field=0.0012,
+             sink=0.0015, chevron=dict(half_w=0.014, rise=0.0068, bar=0.0032))
+
+
+def build_badge(v1, pal, parts, probe, b=BADGE):
+    """The badge on the nose's centre line above the grille, lying on the surface; returns its place or None"""
+    SD = _sides()
+    loc, nor = probe.hit((0.0, -3.0, b["z"]), (0.0, 1.0, 0.0), 2.5)
+    if loc is None:
+        return None
+    n = np.array(nor, float); n[0] = 0.0; n /= np.linalg.norm(n)
+    u = np.array([1.0, 0.0, 0.0]); v = np.cross(n, u)
+    v = v if v[2] > 0 else -v
+    O = np.array(loc, float) - n * b["sink"]
+
+    def at(q, h):
+        return tuple(O + u * q[0] + v * q[1] + n * (b["sink"] + h))
+
+    P = SD.Pieces()
+
+    def prism(poly, h0, h1, slot):
+        k = len(poly)
+        P.add([at(q, h1) for q in poly], [tuple(range(k))], slot, want=n)
+        for i in range(k):
+            a, c = poly[i], poly[(i + 1) % k]
+            e = np.array([c[0] - a[0], c[1] - a[1]]); out = u * e[1] - v * e[0]
+            P.add([at(a, h0), at(c, h0), at(c, h1), at(a, h1)], [(0, 1, 2, 3)], slot, want=out)
+
+    W, H, S = b["half_w"], b["half_h"], b["shoulder"]
+    outer = [(-W, 0.0), (-S, -H), (S, -H), (W, 0.0), (S, H), (-S, H)]
+    inner = [tuple(q) for q in SD.inset_convex(outer, b["frame"])]
+    # the frame: its outer wall, its top as a ring, its inner wall down to the enamel
+    k = len(outer); hf, he = b["h_frame"], b["h_field"]
+    for i in range(k):
+        j = (i + 1) % k
+        e = np.array([outer[j][0] - outer[i][0], outer[j][1] - outer[i][1]]); out = u * e[1] - v * e[0]
+        P.add([at(outer[i], -b["sink"]), at(outer[j], -b["sink"]), at(outer[j], hf), at(outer[i], hf)], [(0, 1, 2, 3)], 0, want=out)
+        P.add([at(outer[i], hf), at(outer[j], hf), at(inner[j], hf), at(inner[i], hf)], [(0, 1, 2, 3)], 0, want=n)
+        P.add([at(inner[i], he), at(inner[j], he), at(inner[j], hf), at(inner[i], hf)], [(0, 1, 2, 3)], 0, want=-out)
+    P.add([at(q, he) for q in inner], [tuple(range(k))], 1, want=n)
+    c = b["chevron"]; cw, cr, cb = c["half_w"], c["rise"], c["bar"]
+    for sgn in (-1.0, 1.0):   # the chevron's two arms, meeting at its point
+        arm = [(0.0, cr), (0.0, cr - cb * 1.25), (sgn * cw, -cr), (sgn * (cw + cb), -cr)]
+        prism(arm if sgn > 0 else arm[::-1], he, hf, 0)
+    o = P.emit("nose_badge", [pal["badge"], pal["enamel"]])
+    parts.append(o)
+    return dict(at=[round(float(x), 3) for x in O], width=round(2 * W, 3))
+
+
 def build_parts(v1, pal, parts, probe, probe_nose=None, p=P):
     build_skirt(v1, pal, parts, probe_nose or probe, p["skirt"])
+    print("nose badge", build_badge(v1, pal, parts, probe))
     import lc_gt3_rear_aero as RA
     RA.build_rear_aero(v1, pal, parts, probe)
     parts += build_mirrors(v1, pal, probe, p["mirror"])
@@ -285,7 +337,7 @@ ZONES = dict(rear_lower=dict(y_min=1.62, z_max=0.372, z_max_paint=0.44, band_y=1
 # ---------------------------------------------------------------------------------------------------------------
 # The rear wheel arch's edge on the body side, ahead of the wheel: a circle about the wheel's centre. The regions that
 # run to the arch are cut just outside it, and the sliver left along the edge takes their colours (arch_edge)
-REAR_ARCH = dict(y=1.35, z=0.3525, r_cut=0.396, r_fill=0.3975)
+REAR_ARCH = dict(y=1.35, z=0.3525, r_cut=0.378, r_fill=0.3795)
 
 
 def arch_arc(a0, a1, n):
@@ -379,13 +431,14 @@ def tail_band(v1, cut, band=0.04, n=40, top_extra=0.015):
     zt, zb = mid[:, 1].max(), mid[:, 1].min(); xe = np.abs(mid[:, 0]).max()
     zm = float(mid[np.argmax(np.abs(mid[:, 0])), 1])
     seeds = [("yb", 0.0, float(zt)), ("yb", 0.0, float(zb)), ("yb", float(xe), zm), ("yb", -float(xe), zm)]
-    return ([("yb", float(x), float(z)) for x, z in pts], seeds, "sym")
+    return ([("yb", float(x), float(z)) for x, z in pts], seeds, "whole")
 
 
 def tail_lower(v1, cut, band=0.04, n=12):
     """The carbon lower tail: everything under the middle of the teal band round the light ring (which is painted
     over it afterwards, so the band's own cut is the edge), round the corner and forward along a line that falls to
-    the rear arch; the half from the centre line round the car's left"""
+    the rear arch (the concept's: 0.52 high at the corner, 0.44 at the arch); the half from the centre line round the
+    car's left"""
     mid = np.asarray(v1.offset_poly(np.asarray(cut, float), band * 0.5), float)
     k_out = int(np.argmax(mid[:, 0])); k_bot = int(np.argmin(np.where(np.abs(mid[:, 0]) < 0.05, mid[:, 1], 9.0)))
     step = 1 if mid[(k_bot + 1) % len(mid), 0] > mid[k_bot, 0] else -1
@@ -398,11 +451,13 @@ def tail_lower(v1, cut, band=0.04, n=12):
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(run, axis=0), axis=1))]
     t = np.linspace(0, s[-1], n)
     pts = np.stack([np.interp(t, s, run[:, 0]), np.interp(t, s, run[:, 1])], 1)
-    z_e = float(pts[-1, 1])
+    # (the edge stays under the band to the ring's outer end, so it comes out from under the band's edge already
+    # falling: leaving the band lower down, it peaks outside the band and leaves a notch of paint between the two)
     half = [("yb", 0.0, float(pts[0, 1]))] + [("yb", float(x), float(z)) for x, z in pts[1:]]
-    half += [("x", 1.90, min(z_e - 0.02, 0.545)), ("x", 1.82, 0.505), ("x", 1.742, 0.475, "c"), ("x", 1.75, 0.40), ("x", 1.75, 0.335, "c"),
+    half += [("x", 1.90, 0.52), ("x", 1.82, 0.488), ("x", 1.724, 0.44, "c"), ("x", 1.732, 0.40), ("x", 1.732, 0.335, "c"),
              ("x", 1.86, 0.33), ("yb", 0.78, 0.33), ("yb", 0.4, 0.33), ("yb", 0.0, 0.33)]
-    seeds = [("yb", 0.0, 0.40), ("yb", 0.6, 0.42), ("x", 1.84, 0.42)]
+    # (seeds under the band's middle line, wherever the ring sits: one above it floods the band and the tail's side)
+    seeds = [("yb", 0.0, 0.5 * (float(pts[0, 1]) + 0.33)), ("yb", 0.6, 0.365), ("x", 1.84, 0.42)]
     return (half, seeds, "sym")
 
 
@@ -419,6 +474,9 @@ def paint_teal(v1, R, shell, pal, regions=TEAL_REGIONS, material=None, over=None
     for name, (anchors, seeds, kind) in regions.items():
         if kind == "sym":
             todo.append((R.symmetric(anchors), seeds + R.mirrored(seeds)))
+            labels.append(name)
+        elif kind == "whole":   # a closed loop across the centre line, given whole
+            todo.append((anchors, seeds))
             labels.append(name)
         else:
             todo += [(anchors, seeds), (R.mirrored(anchors), R.mirrored(seeds))]

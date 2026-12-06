@@ -178,6 +178,7 @@ def end_cap(R0, R1, cap, s):
       full      how square the turn is, for points above the spine, beside it and below it: 0.55 is an elliptical
                 quarter between the loft and the spine, towards 1 a tight radius at the corner where the loft's
                 direction meets the face
+      full_out  (optional) the fullness above the spine well outboard of it, blended in from half the spine's length
       rings     rings in the cap
       turn_weight   how much the rings crowd into the turn (metres of length one radian counts for)
       ease      the curvature's jump at the junction is eased over this length (see ease_junction; 0 for none)"""
@@ -206,6 +207,11 @@ def end_cap(R0, R1, cap, s):
     END_CAP_LOG.append(dict(end="nose" if s < 0 else "tail", carry=[round(float(lam.min()), 3), round(float(lam.max()), 3)]))
     C = R0 + lam[:, None] * t
     ez = (S - R0)[:, 2] / np.maximum(reach, 1e-9)
+    # (full_out: the fullness above the spine outboard of it, where the face's upper corners fall away sooner)
+    fo = cap.get("full_out")
+    if fo is not None:
+        w = np.clip((np.abs(R0[:, 0]) - 0.5 * xs) / (0.9 * xs), 0, 1); w = w * w * (3 - 2 * w)
+        ft = ft + (fo - ft) * w
     f = (fs + (ft - fs) * np.clip(-ez, 0, 1) ** 2 + (fb - fs) * np.clip(ez, 0, 1) ** 2)[:, None]
     B1, B2 = R0 + f * (C - R0), S + f * (C - S)
     u = np.linspace(0, 1, 97)[:, None, None]

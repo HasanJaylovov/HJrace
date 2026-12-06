@@ -109,7 +109,7 @@ def stadium_loop(cy, cz, length, height, n=10):
 # its trailing edge at te_y at z_low, raked forward by te_rake (m per m) going up; `flare`: how much wider than the
 # arch's lip it ends; `thick`: its edge. The arch is lc_gt3_body.cut_arches' (centre and radius, front axle)
 WING = dict(z_low=0.315, z_full=0.50, z_top=0.66, te_y=-0.75, te_rake=0.20, flare=0.008, thick=0.006, lip_gap=0.004,
-            x_max=1.0235, arch=(-1.35, 0.35, 0.378), rows=16, cols=10,
+            x_max=1.0235, arch=(-1.35, 0.344, 0.362), rows=16, cols=10,
             slot=dict(y=-0.885, z=(0.48, 0.60), width=0.013))
 # The gill box: its top `gap` under the blade's lower edge, its foot on the skirt's blade at z_foot, the rear edge
 # raked back to foot_y; the outer face x_foot out at its foot; slots `slot_w` wide at `slots` (m ahead of the rear edge)

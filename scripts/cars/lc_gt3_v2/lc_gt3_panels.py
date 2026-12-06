@@ -28,8 +28,9 @@ GAP = dict(width=0.003, depth=0.006, step=0.006, ribbon=0.012)
 LINER = 0.010                                       # the panels' inside faces, this far in
 OPEN = dict(door_deg=62.0, bonnet_deg=42.0, door_s=0.9, bonnet_s=1.4)
 # The game's wiper for a closed car that is not a road car (windscreen-water.ts, SINGLE_WIPER), as a driver on the left
-# has it: one blade from the foot of the screen's middle, parked towards the passenger, sweeping across the driver
-WIPER = dict(pivot=(0.5, -0.03), inner=0.18, outer=0.98, park_deg=8.0, sweep_deg=150.0, max_len=0.62, clear=0.004)
+# has it, but parked upright up the screen's centre line as the concept's is: one blade from the foot of the
+# screen's middle, sweeping from there across the driver
+WIPER = dict(pivot=(0.455, -0.03), inner=0.18, outer=0.98, park_deg=90.0, sweep_deg=68.0, max_len=0.62, clear=0.004)
 EYE = (0.362, 0.092, 0.996)                         # the cockpit camera (v1.car_extras), to find the glass as the game does
 # A windscreen node of its own must not be called "windscreen": the rain system leaves out anything with "screen" in its
 # name or its material's (windscreen-water.ts, NOT_WINDSCREEN). This name is kept apart by the template merge too
@@ -48,7 +49,8 @@ DOOR_LOWER = [(0.752, 0.80), (0.752, 0.70), (0.748, 0.62), (0.728, 0.555), (0.68
 DOOR_GLASS_MARGIN = 0.008
 # The bonnet from above (x, y), the left half from the nose's centre to the rear corner: its leading edge over the
 # badge, its side inside the teal stripe on the wing's crest. Its rear edge runs ahead of the windscreen's foot
-BONNET_HALF = [(0.0, -1.905), (0.22, -1.90), (0.40, -1.885), (0.495, -1.855), (0.535, -1.78), (0.565, -1.65), (0.60, -1.50),
+BONNET_HALF = [(0.0, -2.13), (0.12, -2.123), (0.24, -2.098), (0.36, -2.072), (0.45, -2.052), (0.505, -2.01), (0.535, -1.94),
+               (0.548, -1.84), (0.56, -1.72), (0.575, -1.60), (0.60, -1.50),
                (0.645, -1.32), (0.68, -1.15), (0.695, -1.00), (0.70, -0.92)]
 BONNET_REAR = dict(ahead=0.045, corner_x=0.66, pivot_clear=0.05)
 FILLER_FLAP = dict(radius=0.058)
@@ -677,7 +679,7 @@ def build_wiper(v1, sources, pal, spec=WIPER):
             gl.append(loc is not None and bool(SG[idx]))
         return np.array(hs), np.array(gl)
 
-    # parked 8 degrees up from the car's right, unless this screen's foot rises faster than that: then where the blade
+    # parked park_deg up from the car's right, unless this screen's foot rises faster than that: then where the blade
     # first lies on the glass. The far end likewise
     def first_on_glass(A, e1, e2, start, sgn):
         for k in range(0, 40, 2):

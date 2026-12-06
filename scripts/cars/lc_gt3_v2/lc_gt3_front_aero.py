@@ -25,7 +25,7 @@ P = dict(
     splitter=dict(
         half=0.975,            # half width (the body's widest is 0.995)
         back_y=-1.72,          # the trailing edge, just ahead of the front tyres
-        z_top=0.098,           # the top face: the intake's floor, just over the bumper's lower edge
+        z_top=0.116,           # the top face: the intake's floor, just over the bumper's lower edge
         thick=0.020,           # the blade
         lip=0.034,             # the front lip's depth (it hangs below the blade)
         lip_len=0.055,         # how far back the lip runs before it steps up to the blade
@@ -36,7 +36,7 @@ P = dict(
         wing_end=(0.66, 0.84), # |x| over which the lead falls away to the corner's
         stations=88,           # sections over the half width
     ),
-    endplate=dict(height=0.036, thick=0.010, nose=0.09),
+    endplate=dict(height=0.0, thick=0.010, nose=0.09),   # (height 0: the blade's ends are plain, as the concept's are)
     strake=dict(
         x_foot=0.345,          # the fin's foot on the splitter
         cant=0.065,            # its top stands this far outboard of its foot
@@ -48,10 +48,11 @@ P = dict(
     ),
     dive_plane=dict(
         pivot=(0.70, -1.75),   # the corner's centre in plan: the root is found along rays towards it
-        a0=22.0, a1=87.0,      # the root's sweep round the corner, degrees from straight ahead towards the side
-        z0=0.165, z1=0.315, rise=1.9,   # the root's height: flat at the front, sweeping up to the arch
-        chord=0.108,           # the blade's greatest stand-off
-        droop=23.0,            # the outer edge hangs below the root by this angle
+        a0=12.0, a1=86.0,      # the root's sweep round the corner, degrees from straight ahead towards the side
+        z0=0.185, z1=0.30, rise=1.7,    # the root's height: flat at the front, sweeping up to the arch
+        chord=0.145,           # the blade's greatest stand-off
+        full_at=0.62,          # where along the root it is fullest: (0.8 the middle, lower towards the front)
+        droop=20.0,            # the outer edge hangs below the root by this angle
         thick=0.007, sink=0.008, stations=36, max_half=0.995,
         inside=0.012,          # the blade's edge stays this far inside the splitter's in plan
     ),
@@ -273,7 +274,7 @@ def build_dive_planes(v1, pal, parts, nose, edge, p):
     for c in range(3):
         R[:, c] = _smooth(R[:, c], 1.0)
     # the blade's stand-off: a rounded tip at the front, fullest before the middle, drawn out to a slim tip at the arch
-    shape = np.sin(np.pi * np.clip(T, 0, 1) ** 1.25) ** 0.7
+    shape = np.sin(np.pi * np.clip(T, 0, 1) ** d.get("full_at", 1.25)) ** 0.7
     shape = np.maximum(shape, 0.10 * _smoothstep(0.5, 1.0, T))
     chord = d["chord"] * shape
     droop = math.radians(d["droop"])

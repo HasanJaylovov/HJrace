@@ -336,7 +336,9 @@ def build_tail(v1, K, shell, pal, parts, cam, ring, p=P):
     # its wall
     clip = outline - N * (inner + p["tunnel"] - 0.004)
     grille = v1.textured_mat("grille_mesh_insert", v1.mesh_texture())
-    parts.append(expanded_metal(v1, "grille_rear_strands", clip, y_strands, pal["black"], p))
+    # (bare steel strands: the concept's mesh reads pale against the dark behind it)
+    steel = v1.mat("grille_mesh_steel", (0.30, 0.30, 0.31), metallic=1.0, rough=0.5)
+    parts.append(expanded_metal(v1, "grille_rear_strands", clip, y_strands, steel, p))
     parts.append(screen_panel(v1, "grille_rear", clip, y_screen, grille))
 
     # the rain light: a housing standing on the tunnel's floor on the centre line, LED cells across its face

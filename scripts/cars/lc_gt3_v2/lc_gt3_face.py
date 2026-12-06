@@ -24,19 +24,19 @@ FACE = dict(slot_depth=0.05, intake_depth=0.16, intake_floor=0.08, lamp_depth=0.
             gill_depth=0.038,
             lamp_lip=[(0.0055, -0.001), (0.004, 0.0014), (0.001, 0.002), (-0.002, 0.001), (-0.003, -0.002)],
             lamp_wall=[(-0.004, -0.013), (-0.0075, -0.015), (-0.009, -0.042)],
-            lens_sink=0.002, led_half=0.0065, led_front=0.011, led_thick=0.007, led_plinth=0.0035,
-            slot_lip=[(0.007, -0.001), (0.0045, 0.002), (0.001, 0.0032), (-0.003, 0.002)],
-            slot_wall=[(-0.006, -0.004), (-0.016, -0.036)],
-            vent_lip=[(0.012, -0.001), (0.008, 0.0022), (0.004, 0.0034), (0.0005, 0.003), (-0.002, 0.0005)],
+            lens_sink=0.002, led_half=0.0045, led_front=0.011, led_thick=0.007, led_plinth=0.0035,
+            slot_lip=[(0.0045, -0.001), (0.003, 0.0012), (0.0008, 0.0018), (-0.0015, 0.0008)],
+            slot_wall=[(-0.003, -0.003), (-0.013, -0.040)], slot_wall_lift=0.82,
+            vent_lip=[(0.005, -0.0006), (0.003, 0.0012), (0.0005, 0.0012), (-0.0015, -0.0003)],
             vent_wall=[(-0.003, -0.006), (-0.004, -0.045)],
-            vent_fin_pitch=0.05, vent_fin_depth=0.03, vent_fin_tilt=40.0, vent_fin_sink=0.005, fin_thick=0.003,
+            vent_fin_pitch=0.05, vent_fin_depth=0.03, vent_fin_tilt=40.0, vent_fin_sink=0.014, fin_thick=0.003,
             wing_slot_width=0.03, wing_slot_fins=4,
             wing_lip=[(0.005, -0.001), (0.003, 0.0015), (0.0005, 0.002), (-0.0015, 0.0008)],
             wing_wall=[(-0.002, -0.003), (-0.003, -0.03)],
             gill_fins=4, gill_fin_min=0.07, gill_lean=24.0, gill_fin_tilt=32.0, gill_fin_thick=0.005,
             gill_lip=[(0.008, -0.001), (0.005, 0.0025), (0.0015, 0.0035), (-0.002, 0.002)],
             gill_wall=[(-0.003, -0.004), (-0.005, -0.038)],
-            pin=dict(width=0.036, thick=0.004, lift=0.0015, y=-1.88, length=0.12))
+            pin=dict(width=0.048, thick=0.004, lift=0.0015, y=-2.06, length=0.12))
 
 
 def bvh_of(obj):
@@ -217,7 +217,7 @@ def strip(rings, closed=True):
     return verts, faces
 
 
-def view_rings(v1, probe, poly, axis, out, profile):
+def view_rings(v1, probe, poly, axis, out, profile, inner_shift=None):
     """Rings round an opening whose outline `poly` is drawn in the view along `axis` on a surface facing `out` (+1 or
     -1) along it: one ring per (offset, height) of `profile`, the outline grown by `offset` and stood `height` off the
     surface (the surface under the outline's own point where the ring is inside it). Also the surface's depth at each
@@ -233,6 +233,8 @@ def view_rings(v1, probe, poly, axis, out, profile):
     rings = []
     for off, h in profile:
         q = v1.offset_poly(poly, off) if off else poly
+        if inner_shift is not None and off < 0:   # rings inside the outline slide this way, by their own inset
+            q = np.asarray(q, float) + np.asarray(inner_shift, float)[None, :] * (-off)
         ring = []
         for i, (u, v) in enumerate(q):
             w = base[i]
@@ -245,13 +247,17 @@ def view_rings(v1, probe, poly, axis, out, profile):
     return rings, base
 
 
-def pocket_trim(v1, probe, poly, axis, out, lip, wall, geo, slots=(0, 1, 2), floor=True):
+def pocket_trim(v1, probe, poly, axis, out, lip, wall, geo, slots=(0, 1, 2), floor=True, wall_shift=None):
     """Finish an opening: a rounded lip over its cut edge (profile `lip`), a liner down its walls (profile `wall`,
     heights negative) and a floor on the liner's last ring, all following the surface. `slots`: the material slots of
     the lip, the liner and the floor. Returns the liner's last ring"""
     axis_v = np.array(v1.to3d(axis, 0.0, 0.0, 1.0)) * out
     c2 = np.asarray(poly, float).mean(0)
-    rings, base = view_rings(v1, probe, poly, axis, out, list(lip) + list(wall))
+    rings, base = view_rings(v1, probe, poly, axis, out, list(lip), None)
+    if wall_shift is None:
+        rings += view_rings(v1, probe, poly, axis, out, list(wall))[0]
+    else:   # the liner leans: its rings slide across the opening as they go in (a ramp on one side, a straight wall opposite)
+        rings += view_rings(v1, probe, poly, axis, out, list(wall), wall_shift)[0]
     centre = np.array(v1.to3d(axis, c2[0], c2[1], float(np.mean(base))))
     nl = len(lip)
     geo.add(*strip(rings[:nl]), slots[0], want=axis_v)
@@ -295,11 +301,20 @@ def louvre_blade(geo, a, b, across, down, depth, thick, lean, slot, crown=0.0):
     geo.add(verts, faces, slot)
 
 
-def bar(geo, C, across, d, half, front, back, slot):
+def bar(geo, C, across, d, half, front, back, slot, round_ends=False):
     """A rectangular bar along the polyline C: `half` wide each way along `across` (one per point), from `front` to
-    `back` below C along -d, with square ends"""
-    C = np.asarray(C, float); n = len(C); verts = []
-    for p, ax in zip(C, across):
+    `back` below C along -d, with square ends, or (round_ends) ends rounded to a pill"""
+    C = np.asarray(C, float); across = np.asarray(across, float); hs = np.full(len(C), float(half))
+    if round_ends and len(C) > 2:
+        s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; length = float(s[-1])
+        cap = half * (1.0 - np.cos(np.radians([15.0, 40.0, 65.0, 90.0])))
+        t = np.r_[cap, s[(s > half * 1.5) & (s < length - half * 1.5)], length - cap[::-1]]
+        C = np.stack([np.interp(t, s, C[:, k]) for k in range(3)], 1)
+        across = np.stack([np.interp(t, s, across[:, k]) for k in range(3)], 1)
+        m = np.clip(np.minimum(t, length - t) / half, 0.0, 1.0)
+        hs = half * np.sqrt(1.0 - (1.0 - m) ** 2)
+    n = len(C); verts = []
+    for p, ax, half in zip(C, across, hs):
         verts += [p + ax * half - d * front, p - ax * half - d * front, p - ax * half - d * back, p + ax * half - d * back]
     faces = []
     for i in range(n - 1):
@@ -344,6 +359,21 @@ def wedge_outline(xy, tip=0.004, n=14):
     return pts, c + ax * t0, ax, nrm, length, half
 
 
+def leaf_outline(xy):
+    """A traced vent outline (top view) kept as it is, counter-clockwise, with its long axis: the outline, its front
+    (-y) end, the axis, the normal, the length and the half width"""
+    xy = np.asarray(xy, float)
+    x, y = xy[:, 0], xy[:, 1]
+    if float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum()) < 0:
+        xy = xy[::-1]
+    c = xy.mean(0); _u, _s, vt = np.linalg.svd(xy - c); ax = vt[0]
+    if ax[1] < 0:
+        ax = -ax
+    nrm = np.array([ax[1], -ax[0]])
+    t = (xy - c) @ ax; s = (xy - c) @ nrm
+    return xy, c + ax * float(t.min()), ax, nrm, float(np.ptp(t)), 0.5 * float(np.ptp(s))
+
+
 def stadium(v1, yz, max_width, n=8):
     """A clean slot from a traced one: a stadium along the trace's long axis, no wider than max_width"""
     yz = np.asarray(yz, float); c = 0.5 * (yz.min(0) + yz.max(0)); _u, _s, vt = np.linalg.svd(yz - yz.mean(0)); ax = vt[0]
@@ -367,6 +397,7 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     bvh = bvh_of(shell)
     strakes = [h for h, _n in cast(cam, K, bvh, L["strakes"]) if h is not None]
     pin_ends = [h for h, _n in cast(cam, K, bvh, L["pin"])]
+    pin_mid = cast(cam, K, bvh, [tuple(np.mean(np.array(L["pin"], float), 0))])[0][0]
     dive = [h for h, _n in cast(cam, K, bvh, L["dive_plane"])]
 
     # -- headlights: a slim slit. A gasket lip round the cut, a stepped black housing behind a lens that follows the
@@ -417,7 +448,7 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     for t0, t1 in L["led_bars"]:
         i0, i1 = int(t0 * (len(C40) - 1)), int(t1 * (len(C40) - 1)) + 1
         half = min(f["led_half"], 0.4 * float(half40[i0:i1].min()))
-        bar(lamp, C40[i0:i1], across[i0:i1], d, half, f["led_front"], f["led_front"] + f["led_thick"], 2)
+        bar(lamp, C40[i0:i1], across[i0:i1], d, half, f["led_front"], f["led_front"] + f["led_thick"], 2, round_ends=True)
         bar(lamp, C40[i0:i1], across[i0:i1], d, half + f["led_plinth"], f["led_front"] + f["led_thick"], f["lamp_depth"], 0)
     for side in (1, -1):
         Q = P if side > 0 else mirror_pts(P)
@@ -449,27 +480,30 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     report["intake"] = dict(x=round(float(np.abs(xz[:, 0]).max()), 3), z=[round(zl, 3), round(zh, 3)], back=round(float(back_i), 3),
                             strakes=[round(abs(float(s[0])), 3) for s in strakes])
 
-    # -- grille slot: a teal lip round its edge and a teal funnel in to a mesh at its throat, so the accent reads as
-    #    an outline round the dark slot from straight ahead ----------------------------------------------------------
+    # -- grille slot: a slim body-colour lip round its edge and a teal liner in to a mesh at its throat. The liner
+    #    ramps up from the slot's lower edge and goes nearly straight in under its upper one, so from the concept's
+    #    eye height the teal shows along the bottom and round the far end, as it does there -------------------------
     probe = v1.Probe(shell); bvh = probe.bvh
     P, _N = cast_loop(cam, K, bvh, L["slot"], 72)
     xz = v1.rounded_poly([tuple(p) for p in symmetric_xz_rows(P, 28)[0][::2]], 0.025)
     ys = surface_y(probe, xz)
     back = np.nanmax(ys) + f["slot_depth"]
     trim = Geo()
-    throat, _base = pocket_trim(v1, probe, xz, "y", -1, f["slot_lip"], f["slot_wall"], trim, slots=(0, 0, 0), floor=False)
+    throat, _base = pocket_trim(v1, probe, xz, "y", -1, f["slot_lip"], f["slot_wall"], trim, slots=(1, 0, 0), floor=False,
+                                wall_shift=(0.0, f["slot_wall_lift"]))
     shell = v1.recess(shell, xz, "y", np.nanmin(ys) - 0.4, back, pal["accent"])
-    parts.append(trim.emit("grille_slot_bezel", [pal["accent"]]))
+    parts.append(trim.emit("grille_slot_bezel", [pal["accent"], pal["paint"]]))
     parts.append(v1.flat_panel(v1.offset_poly(xz, -0.002), "y", back - 0.006, grille, "grille_slot", uv_scale=0.05))
     report["slot"] = dict(x=round(float(np.abs(xz[:, 0]).max()), 3), z=[round(float(xz[:, 1].min()), 3), round(float(xz[:, 1].max()), 3)],
                           y=[round(float(np.nanmin(ys)), 3), round(float(back), 3)],
                           throat_z=[round(float(throat[:, 2].min()), 3), round(float(throat[:, 2].max()), 3)])
 
     # -- bonnet vents: slanted wedges sunk into the bonnet. A rolled body-colour lip, carbon walls and a dark floor
-    #    that follow the bonnet, and carbon louvres across them leaning back ------------------------------------------
+    #    that follow the bonnet, and carbon louvres across them leaning back (the outline is the concept's own leaf:
+    #    widest near its front, drawn out to a point at the back) ------------------------------------------
     probe = v1.Probe(shell); bvh = probe.bvh
     P, _N = cast_loop(cam, K, bvh, L["vent"], 48)
-    xy, tip, ax, nrm, length, half = wedge_outline(smooth(P[:, :2], 1.5))
+    xy, tip, ax, nrm, length, half = leaf_outline(smooth(P[:, :2], 0.8))
     trim, slats = Geo(), Geo()
     _floor, zs = pocket_trim(v1, probe, xy, "z", +1, f["vent_lip"], f["vent_wall"], trim)
     inner = v1.offset_poly(xy, -0.006)
@@ -489,7 +523,7 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
         if side < 0:
             pp = pp[::-1]
         shell = v1.recess(shell, pp, "z", float(zs.min()) - f["vent_depth"] - 0.01, 2.0, pal["black"])
-        parts.append(trim.emit("bonnet_vent_trim", [pal["paint"], pal["carbon"], pal["black"]], mirror=side < 0))
+        parts.append(trim.emit("bonnet_vent_trim", [pal["paint"], pal["black"], pal["black"]], mirror=side < 0))
         parts.append(slats.emit("bonnet_vent_louvre", [pal["carbon"]], mirror=side < 0, solid=True))
     report["vent"] = dict(x=[round(float(xy[:, 0].min()), 3), round(float(xy[:, 0].max()), 3)],
                           y=[round(float(xy[:, 1].min()), 3), round(float(xy[:, 1].max()), 3)],
@@ -550,9 +584,9 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     # -- bonnet pins: an oval plate lying on the bonnet with a pin in it --------------------------------------------
     probe = v1.Probe(shell)
     if all(p is not None for p in pin_ends):
-        a, b = pin_ends; c = 0.5 * (a + b)
-        # the concept's bonnet edge sits lower than the shell's, so its pins' rays land on the nose's edge: keep their
-        # spread and direction but set them back onto the bonnet's top
+        a, b = pin_ends; c = pin_mid if pin_mid is not None else 0.5 * (a + b)
+        # (the plate's centre is the body point under the middle of its trace: on the bonnet's curved front the
+        # middle of its ends' two points is not)
         loc, nor = probe.surface("z", float(c[0]), max(float(c[1]), f["pin"]["y"]))
         if loc is not None:
             for side in (1, -1):

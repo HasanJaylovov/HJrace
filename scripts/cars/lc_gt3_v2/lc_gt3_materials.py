@@ -118,7 +118,7 @@ SPECS = {
     "hub_nut_alloy": dict(color=(0.58, 0.58, 0.60), rough=0.28, metal=1.0),
     "brake_caliper_teal": dict(color=(0.0, 0.105, 0.115), rough=0.30, metal=0.0),
     "exhaust_titanium": dict(color=(0.54, 0.50, 0.45), rough=0.32, metal=1.0),
-    "interior_cage_steel": dict(color=(0.10, 0.10, 0.11), rough=0.45, metal=1.0),
+    "interior_cage_steel": dict(color=(0.50, 0.51, 0.53), rough=0.45, metal=0.0),   # painted pale grey, as the concept's
     # the game turns a glass-named material with metalness 1 (and no map) into a dielectric: 0.98 stays a mirror
     "mirror_glass": dict(color=(0.90, 0.90, 0.90), rough=0.02, metal=0.98),
 }
