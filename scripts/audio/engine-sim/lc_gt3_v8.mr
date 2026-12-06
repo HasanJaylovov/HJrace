@@ -237,7 +237,7 @@ public node lc_gt3_v8 {
         runner_flow_rate: k_carb(100.0),
         runner_length: 10.0 * units.inch,
         idle_flow_rate: k_carb(0.0),
-        idle_throttle_plate_position: 0.995,
+        idle_throttle_plate_position: 0.985,
         velocity_decay: 0.5
     )
 
