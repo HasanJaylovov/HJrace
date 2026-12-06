@@ -160,7 +160,7 @@ import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf
 import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
-import { touchInput } from "@/lib/input/touch-input";
+import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
 import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assist";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
 import { restsInNeutral } from "@/lib/sim/neutral-spawn";
@@ -2163,6 +2163,7 @@ export class DriveSession {
       else recordContextLoss(browserStore(), Date.now(), hidden);
       console.warn(`[gpu] ${prepared ? "WebGPU device" : "WebGL context"} lost (${appPhaseNow}${hidden ? ", page hidden" : ""}): the drive is paused`);
       releaseHeldKeys();
+      clearTouchInputs();
       this.silenceFeedback();
       this.publish({ gpuLost: { hidden, phase: appPhaseNow, ...(prepared ? { webgpu: true } : {}) } });
     };
@@ -4544,22 +4545,40 @@ export class DriveSession {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
+    let resizeRaf = 0;
     const onResize = () => {
       // The middle of the window moved under the pointer: the mouse pedals wait for it again
       mousePedals.release();
       // A headset fixes the canvas while it presents; the page is sized again when it ends
       if (!container || renderer.xr.isPresenting) return;
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      renderer.setSize(w, h);
       if (screensNow) {
         layoutScreens(true);
         return;
       }
-      camera.aspect =
-        container.clientWidth / Math.max(1, container.clientHeight);
+      camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
-      postFx.setSize(container.clientWidth, container.clientHeight);
+      postFx.setSize(w, h);
     };
+    const onViewportChange = () => {
+      onResize();
+      // Mobile browsers often finish laying out 100dvh a frame after orientationchange / fullscreenchange
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        onResize();
+      });
+    };
+    const containerRo = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    containerRo?.observe(container);
     window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onViewportChange);
+    document.addEventListener("fullscreenchange", onViewportChange);
+    document.addEventListener("webkitfullscreenchange", onViewportChange);
+    window.visualViewport?.addEventListener("resize", onResize);
 
     // A hidden tab stops the frame loop: zero the wheel rather than leave it holding the last force
     const onVisibilityChange = () => {
@@ -4572,12 +4591,14 @@ export class DriveSession {
       if (clipRun?.sound) holdClipSoundNow?.(clipRun);
       wheelFfb.stop();
       releaseHeldKeys();
+      clearTouchInputs();
       physicalKeys.clear();
       // The first frames back are no measure of the frame rate
       governor.interrupt();
     };
     // Leaving the page: the WebHID wheel gets its stop commands now (emergencyStop), as no later promise may run
     const onPageHide = () => {
+      clearTouchInputs();
       wheelFfb.stop();
       webHidFfb.emergencyStop();
     };
@@ -4589,6 +4610,7 @@ export class DriveSession {
     const onWindowBlur = () => {
       setCursorHidden(false);
       releaseHeldKeys();
+      clearTouchInputs();
       physicalKeys.clear();
       // Their keyups go to another window: the keys would stay swallowed, and a held camera key would open the panel
       cameraNudgeCodes.clear();
@@ -7038,15 +7060,28 @@ export class DriveSession {
       let selectGear: -1 | 1 | undefined;
       if (touchInput.active) {
         if (driving) {
-          if (touchInput.shiftUp) runAction("shiftUp");
-          if (touchInput.shiftDown) runAction("shiftDown");
+          if (touchInput.shiftUp || touchInput.shiftUpCount > 0) {
+            runAction("shiftUp");
+            touchInput.shiftUp = false;
+            if (touchInput.shiftUpCount > 0) touchInput.shiftUpCount--;
+          }
+          if (touchInput.shiftDown || touchInput.shiftDownCount > 0) {
+            runAction("shiftDown");
+            touchInput.shiftDown = false;
+            if (touchInput.shiftDownCount > 0) touchInput.shiftDownCount--;
+          }
           if (touchInput.aero) runAction("aero");
           if (touchInput.boost) runAction("boostLatch");
           if (touchInput.overtake) runAction("overtake");
           if (touchInput.reverse) selectGear = -1;
           else if (touchInput.drive) selectGear = 1;
+        } else {
+          touchInput.shiftUp = false;
+          touchInput.shiftUpCount = 0;
+          touchInput.shiftDown = false;
+          touchInput.shiftDownCount = 0;
         }
-        touchInput.shiftUp = touchInput.shiftDown = touchInput.aero = touchInput.boost = touchInput.overtake = false;
+        touchInput.aero = touchInput.boost = touchInput.overtake = false;
         touchInput.reverse = touchInput.drive = false;
       }
       if (mouseBtn.shiftUp) runAction("shiftUp");
@@ -9725,7 +9760,13 @@ export class DriveSession {
       setCursorHidden(false);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      containerRo?.disconnect();
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onViewportChange);
+      document.removeEventListener("fullscreenchange", onViewportChange);
+      document.removeEventListener("webkitfullscreenchange", onViewportChange);
+      window.visualViewport?.removeEventListener("resize", onResize);
       // The shared connection stays up (a circuit switch remounts this component)
       multiplayerSync.onStatusChange = undefined;
       wheelDisplay?.dispose();

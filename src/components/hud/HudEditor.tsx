@@ -472,8 +472,38 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
 
   // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
   const coarse = isCoarse();
-  const vw = typeof window === "undefined" ? 0 : window.innerWidth;
-  const vh = typeof window === "undefined" ? 0 : window.innerHeight;
+  const [viewport, setViewport] = useState(() => ({
+    vw: typeof window === "undefined" ? 0 : window.innerWidth,
+    vh: typeof window === "undefined" ? 0 : window.innerHeight,
+  }));
+  useEffect(() => {
+    const sync = () => {
+      const nextVw = window.innerWidth;
+      const nextVh = window.innerHeight;
+      setViewport((p) => (p.vw === nextVw && p.vh === nextVh ? p : { vw: nextVw, vh: nextVh }));
+    };
+    let rafId = 0;
+    const onOrient = () => {
+      sync();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        sync();
+      });
+    };
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", onOrient);
+    document.addEventListener("fullscreenchange", onOrient);
+    window.visualViewport?.addEventListener("resize", sync);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("orientationchange", onOrient);
+      document.removeEventListener("fullscreenchange", onOrient);
+      window.visualViewport?.removeEventListener("resize", sync);
+    };
+  }, []);
+  const { vw, vh } = viewport;
   // Use the cluster's current screen half for its resize handle so swapped clusters never clip handles off-edge
   const touchSideNow = (id: TouchPartId): "left" | "right" | undefined => {
     const b = tBoxes[id];
@@ -529,11 +559,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
     const reach = frameList.flatMap(([k, b, h]) => frameReach(b, tabs[k], h, coarse, window.innerWidth));
-    const next = barPlaceFor(reach, { width: r.width, height: r.height }, window.innerWidth, window.innerHeight);
+    const next = barPlaceFor(reach, { width: r.width, height: r.height }, vw, vh);
     setBarAt((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
     // frameSig stands for the frames' boxes, and the tabs follow from them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameSig, active, coarse, barMoved]);
+  }, [frameSig, active, coarse, barMoved, vw, vh]);
 
   /** One frame: the panel's or cluster's outline, its name tab with buttons, and its resize handle */
   const frame = (

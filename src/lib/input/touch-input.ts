@@ -23,8 +23,12 @@ export interface TouchInputState {
   brakeBtn: boolean;
   /** set true for one frame by a button tap; the consumer clears them */
   shiftUp: boolean;
+  /** Queued rapid upshift taps so fast double-taps within one frame aren't coalesced */
+  shiftUpCount: number;
   /** set true for one frame by a button tap; the consumer clears them */
   shiftDown: boolean;
+  /** Queued rapid downshift taps so fast double-taps within one frame aren't coalesced */
+  shiftDownCount: number;
   /** One-shot: the Reverse button, straight into reverse past neutral */
   reverse: boolean;
   /** One-shot: the Drive button, straight into first out of reverse */
@@ -49,7 +53,9 @@ export const touchInput: TouchInputState = {
   throttleBtn: false,
   brakeBtn: false,
   shiftUp: false,
+  shiftUpCount: 0,
   shiftDown: false,
+  shiftDownCount: 0,
   reverse: false,
   drive: false,
   boost: false,
@@ -57,24 +63,42 @@ export const touchInput: TouchInputState = {
   aero: false,
 };
 
-/** Zero every value and clear the active flag */
-export function resetTouchInput(): void {
-  touchInput.active = false;
+/** Queue a shift tap (capped at 4 so rapid double-taps never get dropped on a stalled frame) */
+export function queueTouchShift(dir: "up" | "down"): void {
+  if (dir === "up") {
+    touchInput.shiftUp = true;
+    touchInput.shiftUpCount = Math.min(4, touchInput.shiftUpCount + 1);
+  } else {
+    touchInput.shiftDown = true;
+    touchInput.shiftDownCount = Math.min(4, touchInput.shiftDownCount + 1);
+  }
+}
+
+/** Zero all live axes, holds and one-shot flags without deactivating the overlay */
+export function clearTouchInputs(): void {
   touchInput.throttle = 0;
   touchInput.brake = 0;
   touchInput.steer = 0;
-  touchInput.analogSteerActive = false;
   touchInput.steerLeft = false;
   touchInput.steerRight = false;
   touchInput.throttleBtn = false;
   touchInput.brakeBtn = false;
   touchInput.shiftUp = false;
+  touchInput.shiftUpCount = 0;
   touchInput.shiftDown = false;
+  touchInput.shiftDownCount = 0;
   touchInput.reverse = false;
   touchInput.drive = false;
   touchInput.boost = false;
   touchInput.overtake = false;
   touchInput.aero = false;
+}
+
+/** Zero every value and clear the active flag */
+export function resetTouchInput(): void {
+  touchInput.active = false;
+  touchInput.analogSteerActive = false;
+  clearTouchInputs();
 }
 
 /**

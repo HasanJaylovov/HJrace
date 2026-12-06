@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from "react";
 import { isTouchDevice } from "@/lib/input/touch-input";
+import { isInstalledApp } from "@/lib/install-app";
 
 /** The keys the game asks the browser for while full screen: Esc only */
 export const LOCKED_KEYS: readonly string[] = ["Escape"];
@@ -20,6 +21,16 @@ export const LOCKED_KEYS: readonly string[] = ["Escape"];
 interface KeyboardLike {
   lock?: (codes?: string[]) => Promise<void>;
   unlock?: () => void;
+}
+
+interface WebkitFullscreenDocument extends Document {
+  webkitFullscreenEnabled?: boolean;
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+}
+
+interface WebkitFullscreenElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
 }
 
 const keyboardApi = (): KeyboardLike | null =>
@@ -30,16 +41,35 @@ export function keyboardLockSupported(): boolean {
   return typeof keyboardApi()?.lock === "function";
 }
 
-/** A desktop that can go full screen from the page (phones and tablets do it from the loading screen) */
-export function desktopFullscreenAvailable(): boolean {
+function docFullscreenEnabled(): boolean {
+  if (typeof document === "undefined") return false;
+  const doc = document as WebkitFullscreenDocument;
+  return doc.fullscreenEnabled === true || doc.webkitFullscreenEnabled === true;
+}
+
+/** Whether the browser supports the Fullscreen API from this page (desktop, Android browsers, iPad Safari; not installed PWAs) */
+export function fullscreenAvailable(): boolean {
   try {
-    return typeof document !== "undefined" && document.fullscreenEnabled === true && !isTouchDevice();
+    return docFullscreenEnabled() && !isInstalledApp();
   } catch {
     return false;
   }
 }
 
-export const isFullscreen = (): boolean => typeof document !== "undefined" && Boolean(document.fullscreenElement);
+/** A desktop that can go full screen from the page */
+export function desktopFullscreenAvailable(): boolean {
+  try {
+    return docFullscreenEnabled() && !isTouchDevice();
+  } catch {
+    return false;
+  }
+}
+
+export const isFullscreen = (): boolean => {
+  if (typeof document === "undefined") return false;
+  const doc = document as WebkitFullscreenDocument;
+  return Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement);
+};
 
 /** Asks for Esc while full screen, lets it go otherwise; every refusal leaves the browser's own Esc */
 function syncLock(): void {
@@ -59,23 +89,38 @@ export function watchKeyboardLock(): void {
   if (watching || typeof document === "undefined") return;
   watching = true;
   document.addEventListener("fullscreenchange", syncLock);
+  document.addEventListener("webkitfullscreenchange", syncLock);
 }
 
-/** Into full screen, or out of it; to be called inside a click (the browser refuses without one) */
-export function toggleDesktopFullscreen(): void {
+/** Into full screen, or out of it; to be called inside a click/tap (the browser refuses without one) */
+export function toggleFullscreen(): void {
   watchKeyboardLock();
   try {
+    const doc = document as WebkitFullscreenDocument;
     if (isFullscreen()) {
-      void Promise.resolve(document.exitFullscreen()).catch(() => {});
+      const exit = doc.exitFullscreen ? doc.exitFullscreen() : doc.webkitExitFullscreen?.();
+      void Promise.resolve(exit).catch(() => {});
       return;
     }
-    void Promise.resolve(document.documentElement.requestFullscreen({ navigationUI: "hide" })).catch(() => {
-      // Refused (no user activation, a frame without the permission): the window stays as it is
-    });
+    const root = document.documentElement as WebkitFullscreenElement;
+    const req = root.requestFullscreen
+      ? root.requestFullscreen({ navigationUI: "hide" })
+      : root.webkitRequestFullscreen?.();
+    void Promise.resolve(req)
+      .then(() => {
+        if (!isTouchDevice()) return;
+        const orientation = screen.orientation as (ScreenOrientation & { lock?: (o: "landscape") => Promise<void> }) | undefined;
+        return orientation?.lock?.("landscape");
+      })
+      .catch(() => {
+        // Refused (no user activation, a frame without the permission): the window stays as it is
+      });
   } catch {
     // An older browser without the promise form: the window stays as it is
   }
 }
+
+export const toggleDesktopFullscreen = toggleFullscreen;
 
 /** Whether the page is full screen now, followed */
 export function useFullscreen(): boolean {
@@ -83,8 +128,12 @@ export function useFullscreen(): boolean {
   useEffect(() => {
     const update = () => setOn(isFullscreen());
     document.addEventListener("fullscreenchange", update);
+    document.addEventListener("webkitfullscreenchange", update);
     update();
-    return () => document.removeEventListener("fullscreenchange", update);
+    return () => {
+      document.removeEventListener("fullscreenchange", update);
+      document.removeEventListener("webkitfullscreenchange", update);
+    };
   }, []);
   return on;
 }

@@ -18,8 +18,18 @@ const NO_SAFE: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The window, and the safe area's insets from the frame element's box */
 function readFrame(el: HTMLElement | null): TouchFrame {
-  const width = typeof window === "undefined" ? 0 : window.innerWidth;
-  const height = typeof window === "undefined" ? 0 : window.innerHeight;
+  const width =
+    typeof document !== "undefined" && document.documentElement.clientWidth > 0
+      ? document.documentElement.clientWidth
+      : typeof window === "undefined"
+        ? 0
+        : window.innerWidth;
+  const height =
+    typeof document !== "undefined" && document.documentElement.clientHeight > 0
+      ? document.documentElement.clientHeight
+      : typeof window === "undefined"
+        ? 0
+        : window.innerHeight;
   if (!el) return { width, height, safe: NO_SAFE };
   const r = el.getBoundingClientRect();
   const px = (v: number) => Math.max(0, Math.round(v));
@@ -38,17 +48,39 @@ const sameFrame = (a: TouchFrame, b: TouchFrame) =>
 export function useTouchFrame(ref: RefObject<HTMLElement | null>): TouchFrame {
   const [frame, setFrame] = useState<TouchFrame>(() => readFrame(null));
   useLayoutEffect(() => {
+    let rafId = 0;
     const update = () => setFrame((prev) => {
       const next = readFrame(ref.current);
       return sameFrame(prev, next) ? prev : next;
     });
+    const onOrient = () => {
+      update();
+      // Mobile browsers often settle safe-area insets and 100dvh a frame after orientationchange / fullscreenchange
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        update();
+      });
+    };
     update();
     const ro = new ResizeObserver(update);
     if (ref.current) ro.observe(ref.current);
     window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", onOrient);
+    document.addEventListener("fullscreenchange", onOrient);
+    document.addEventListener("webkitfullscreenchange", onOrient);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", onOrient);
+      document.removeEventListener("fullscreenchange", onOrient);
+      document.removeEventListener("webkitfullscreenchange", onOrient);
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
     };
   }, [ref]);
   return frame;

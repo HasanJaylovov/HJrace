@@ -3661,7 +3661,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         if (phaseRef.current !== "loading" && !gpuNoticeKind) session?.unlockAudio();
       }}
     >
-      <div ref={containerRef} className="h-full w-full" />
+      <div ref={containerRef} className="h-full w-full touch-none" />
       <OverheadNameplates overlayRef={nameplatesRef} />
 
       {/* Everything else: the whole window (no box of its own), or the centre screen of three. There its layout

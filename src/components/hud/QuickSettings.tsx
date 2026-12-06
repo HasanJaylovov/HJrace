@@ -33,7 +33,7 @@ import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/li
 import { isNudgeView } from "@/lib/settings/camera-nudges";
 import { HUD_LAYOUTS, type HudPreset } from "@/lib/settings/hud-layouts";
 import { captureTiltZero } from "@/lib/input/touch-input";
-import { desktopFullscreenAvailable, keyboardLockSupported, toggleDesktopFullscreen, useFullscreen } from "@/lib/fullscreen";
+import { fullscreenAvailable, keyboardLockSupported, toggleFullscreen, useFullscreen } from "@/lib/fullscreen";
 import type { NowPlaying } from "@/lib/audio/bgm-controller";
 import { notePauseUse } from "@/lib/net/use-usage-counter";
 import type { PauseUse } from "@/lib/net/usage-modes";
@@ -340,11 +340,11 @@ const ControllerRows: React.FC = () => {
   );
 };
 
-/** Full screen in a desktop browser, Esc still pausing where the browser lets the game keep it (fullscreen.ts) */
+/** Full screen in browsers supporting the Fullscreen API (desktop, Android browsers, iPad Safari; hidden in installed PWAs) */
 const FullScreenRow: React.FC<{ vrActive?: boolean }> = ({ vrActive }) => {
   const tx = useTranslations("hud.pauseMenu.quick");
   const fullscreen = useFullscreen();
-  const [available] = useState(desktopFullscreenAvailable);
+  const [available] = useState(fullscreenAvailable);
   const [escKept] = useState(keyboardLockSupported);
   if (!available || vrActive) return null;
   return (
@@ -353,7 +353,7 @@ const FullScreenRow: React.FC<{ vrActive?: boolean }> = ({ vrActive }) => {
         checked={fullscreen}
         onChange={() => {
           notePauseUse("full_screen");
-          toggleDesktopFullscreen();
+          toggleFullscreen();
         }}
       />
     </SettingRow>

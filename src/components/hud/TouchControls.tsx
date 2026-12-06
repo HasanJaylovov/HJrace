@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import {
+  clearTouchInputs,
   fingerStillOn,
   currentSensorFrameAngle,
+  queueTouchShift,
   readScreenTilt,
   requestTiltPermission,
   resetTouchInput,
@@ -95,6 +97,17 @@ interface SteerPadProps {
   suspended: boolean;
 }
 
+/** Captures a pointer safely without aborting the press if WebKit rejects capture during rapid multi-touch (#372) */
+function tryCapture(el: Element | null, id: number): boolean {
+  if (!el?.setPointerCapture) return false;
+  try {
+    el.setPointerCapture(id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Releases pointer capture safely if the element still holds it (no-op if the browser already released it) */
 function releaseCapture(el: Element | null, id: number): void {
   if (!el?.hasPointerCapture?.(id)) return;
@@ -103,6 +116,43 @@ function releaseCapture(el: Element | null, id: number): void {
   } catch {
     // ignore if the browser already released capture
   }
+}
+
+/**
+ * Window-level fallback for active pointers: if iOS Safari rejects setPointerCapture or drops capture mid-touch
+ * (#372), the finger still tracks and releases cleanly, and blur/visibilitychange/pagehide never leave a stuck hold.
+ */
+function useWindowPointerLifecycle(opts: {
+  onMove?: (e: PointerEvent) => void;
+  onEnd: (pointerId: number) => void;
+  onReset: () => void;
+}): void {
+  const ref = useRef(opts);
+  useEffect(() => {
+    ref.current = opts;
+  });
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => ref.current.onMove?.(e);
+    const onEnd = (e: PointerEvent) => ref.current.onEnd(e.pointerId);
+    const onReset = () => ref.current.onReset();
+    const onVis = () => {
+      if (document.hidden) ref.current.onReset();
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onEnd, { passive: true });
+    window.addEventListener("pointercancel", onEnd, { passive: true });
+    window.addEventListener("blur", onReset);
+    window.addEventListener("pagehide", onReset);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("blur", onReset);
+      window.removeEventListener("pagehide", onReset);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
 }
 
 /** How long after a touch ends a control may still hold that finger: past this its lift was missed */
@@ -166,14 +216,32 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
     "steering",
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(padRef.current, pid.current);
+    pid.current = null;
+    onChange(0);
+  }, [onChange]);
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      const span = Math.max(1, window.innerWidth * STEER_SPAN_VW);
+      onChange(clamp((e.clientX - origin.current) / span, -1, 1));
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(padRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(0);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
   useEffect(
     () => () => {
       if (pid.current !== null) onChange(0);
@@ -183,14 +251,15 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the slider: one whose lift never arrived must not keep it (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     origin.current = e.clientX;
-    e.currentTarget.setPointerCapture(e.pointerId);
     onChange(0);
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
@@ -201,6 +270,11 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Ignore spurious lostpointercapture on touch (WebKit fires it mid-hold; window pointerup/cancel + guard release)
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   // Fill and knob move by transform only, so steering redraws without a layout every frame
@@ -222,7 +296,7 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
       <div className="pointer-events-none relative h-full">
         {/* Track */}
@@ -342,14 +416,37 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
     icon === "brake" ? "brake" : "throttle",
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(pedalRef.current, pid.current);
+    pid.current = null;
+    onChange(0);
+  }, [onChange]);
+
+  const measureClientY = (clientY: number, fallbackEl?: HTMLElement | null) => {
+    const r = box.current ?? fallbackEl?.getBoundingClientRect() ?? pedalRef.current?.getBoundingClientRect();
+    if (!r) return 0;
+    return clamp((r.bottom - clientY) / Math.max(1, r.height), 0, 1);
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      onChange(measureClientY(e.clientY));
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(pedalRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(0);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
 
   useEffect(
     () => () => {
@@ -358,29 +455,30 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
     [onChange],
   );
 
-  const measure = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = box.current ?? e.currentTarget.getBoundingClientRect();
-    return clamp((r.bottom - e.clientY) / Math.max(1, r.height), 0, 1);
-  };
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the pedal: one whose lift never arrived must not keep it pressed (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
     box.current = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    onChange(measure(e));
+    onChange(measureClientY(e.clientY, e.currentTarget));
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
-    onChange(measure(e));
+    onChange(measureClientY(e.clientY, e.currentTarget));
   };
   const release = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   const pressed = value > 0;
@@ -406,7 +504,7 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
       onPointerMove={move}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
       {/* The pedal's travel, scaled from the bottom (transform only) */}
       <div
@@ -478,14 +576,27 @@ const HoldButton: React.FC<HoldButtonProps> = ({
     icon,
   );
 
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(btnRef.current, pid.current);
+    pid.current = null;
+    onChange(false);
+  }, [onChange]);
+
+  useWindowPointerLifecycle({
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      onChange(false);
+    },
+    onReset: resetHold,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pid.current !== null) {
-      releaseCapture(btnRef.current, pid.current);
-      pid.current = null;
-    }
+    resetHold();
     onChange(false);
-  }, [suspended, onChange]);
+  }, [suspended, resetHold, onChange]);
 
   useEffect(
     () => () => {
@@ -496,18 +607,23 @@ const HoldButton: React.FC<HoldButtonProps> = ({
 
   const down = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     // The newest finger takes the button: one whose lift never arrived must not keep it held (#287)
     const prev = pid.current;
     pid.current = e.pointerId;
     byTouch.current = e.pointerType === "touch";
     if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
-    e.currentTarget.setPointerCapture(e.pointerId);
     onChange(true);
+    tryCapture(e.currentTarget, e.pointerId);
   };
   const release = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerId !== pid.current) return;
     pid.current = null;
     onChange(false);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
   };
 
   return (
@@ -516,35 +632,41 @@ const HoldButton: React.FC<HoldButtonProps> = ({
       type="button"
       aria-label={label}
       aria-pressed={pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${pressed ? "scale-95" : ""}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center ${phone ? "rounded-lc-card" : "rounded-lc-sheet"}`}
       style={{
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: pressed ? tint(color, 55) : auto ? tint(color, 10) : GHOST_BG,
-        boxShadow: pressed
-          ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
-        color: pressed ? HUD_WHITE : color,
       }}
       onPointerDown={down}
       onPointerUp={release}
       onPointerCancel={release}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lostCapture}
     >
-      {auto && autoLabel ? (
-        <span
-          className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
-          style={{
-            backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
-            boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
-            color: pressed ? HUD_WHITE : color,
-          }}
-        >
-          {autoLabel}
-        </span>
-      ) : null}
-      <Icon name={icon} size="lg" />
+      <span
+        className={`pointer-events-none relative flex size-full items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${pressed ? "scale-95" : ""}`}
+        style={{
+          backgroundColor: pressed ? tint(color, 55) : auto ? tint(color, 10) : GHOST_BG,
+          boxShadow: pressed
+            ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
+            : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          color: pressed ? HUD_WHITE : color,
+        }}
+      >
+        {auto && autoLabel ? (
+          <span
+            className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+            style={{
+              backgroundColor: tint(HUD_VOID, pressed ? 55 : 72),
+              boxShadow: `inset 0 0 0 1px ${tint(pressed ? HUD_WHITE : color, pressed ? 45 : 50)}`,
+              color: pressed ? HUD_WHITE : color,
+            }}
+          >
+            {autoLabel}
+          </span>
+        ) : null}
+        <Icon name={icon} size="lg" />
+      </span>
     </button>
   );
 };
@@ -591,15 +713,42 @@ const HoldButtonPair: React.FC<{
     rightOnChange(r);
   }, [leftOnChange, rightOnChange]);
 
+  const resetAll = useCallback(() => {
+    if (pointers.current.size === 0) return;
+    for (const id of pointers.current.keys()) releaseCapture(pairRef.current, id);
+    pointers.current.clear();
+    touches.current.clear();
+    sync();
+  }, [sync]);
+
+  const sideForX = (clientX: number): "left" | "right" => {
+    const rect = pairRef.current?.getBoundingClientRect();
+    if (!rect) return "left";
+    return clientX < rect.left + rect.width * 0.5 ? "left" : "right";
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      const prev = pointers.current.get(e.pointerId);
+      if (!prev) return;
+      const next = sideForX(e.clientX);
+      if (next !== prev) {
+        pointers.current.set(e.pointerId, next);
+        sync();
+      }
+    },
+    onEnd: (id) => {
+      touches.current.delete(id);
+      if (!pointers.current.delete(id)) return;
+      sync();
+    },
+    onReset: resetAll,
+  });
+
   useEffect(() => {
     if (!suspended) return;
-    if (pointers.current.size > 0) {
-      for (const id of pointers.current.keys()) releaseCapture(pairRef.current, id);
-      pointers.current.clear();
-      touches.current.clear();
-      sync();
-    }
-  }, [suspended, sync]);
+    resetAll();
+  }, [suspended, resetAll]);
 
   useEffect(
     () => () => {
@@ -613,18 +762,13 @@ const HoldButtonPair: React.FC<{
     [leftOnChange, rightOnChange],
   );
 
-  const sideForX = (clientX: number): "left" | "right" => {
-    const rect = pairRef.current?.getBoundingClientRect();
-    if (!rect) return "left";
-    return clientX < rect.left + rect.width * 0.5 ? "left" : "right";
-  };
-
   const onDown = (side: "left" | "right") => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     pointers.current.set(e.pointerId, side);
     if (e.pointerType === "touch") touches.current.add(e.pointerId);
-    pairRef.current?.setPointerCapture(e.pointerId);
     sync();
+    tryCapture(pairRef.current, e.pointerId);
   };
 
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -641,6 +785,11 @@ const HoldButtonPair: React.FC<{
     touches.current.delete(e.pointerId);
     if (!pointers.current.delete(e.pointerId)) return;
     sync();
+  };
+
+  const onLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    onRelease(e);
   };
 
   // With no finger left on the pair, every finger it still holds missed its lift (#287)
@@ -660,32 +809,38 @@ const HoldButtonPair: React.FC<{
       type="button"
       aria-label={spec.label}
       aria-pressed={spec.pressed}
-      className={`pointer-events-auto touch-none relative flex items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${spec.pressed ? "scale-95" : ""}`}
+      className={`pointer-events-auto touch-none relative flex items-center justify-center ${phone ? "rounded-lc-card" : "rounded-lc-sheet"}`}
       style={{
         width: size.w,
         height: size.h,
         touchAction: "none",
-        backgroundColor: spec.pressed ? tint(spec.color, 55) : spec.auto ? tint(spec.color, 10) : GHOST_BG,
-        boxShadow: spec.pressed
-          ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-          : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
-        color: spec.pressed ? HUD_WHITE : spec.color,
       }}
       onPointerDown={onDown(side)}
     >
-      {spec.auto && spec.autoLabel ? (
-        <span
-          className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
-          style={{
-            backgroundColor: tint(HUD_VOID, spec.pressed ? 55 : 72),
-            boxShadow: `inset 0 0 0 1px ${tint(spec.pressed ? HUD_WHITE : spec.color, spec.pressed ? 45 : 50)}`,
-            color: spec.pressed ? HUD_WHITE : spec.color,
-          }}
-        >
-          {spec.autoLabel}
-        </span>
-      ) : null}
-      <Icon name={spec.icon} size="lg" />
+      <span
+        className={`pointer-events-none relative flex size-full items-center justify-center transition-transform duration-75 ${phone ? "rounded-lc-card" : "rounded-lc-sheet"} ${spec.pressed ? "scale-95" : ""}`}
+        style={{
+          backgroundColor: spec.pressed ? tint(spec.color, 55) : spec.auto ? tint(spec.color, 10) : GHOST_BG,
+          boxShadow: spec.pressed
+            ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
+            : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+          color: spec.pressed ? HUD_WHITE : spec.color,
+        }}
+      >
+        {spec.auto && spec.autoLabel ? (
+          <span
+            className="pointer-events-none absolute top-1.5 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase"
+            style={{
+              backgroundColor: tint(HUD_VOID, spec.pressed ? 55 : 72),
+              boxShadow: `inset 0 0 0 1px ${tint(spec.pressed ? HUD_WHITE : spec.color, spec.pressed ? 45 : 50)}`,
+              color: spec.pressed ? HUD_WHITE : spec.color,
+            }}
+          >
+            {spec.autoLabel}
+          </span>
+        ) : null}
+        <Icon name={spec.icon} size="lg" />
+      </span>
     </button>
   );
 
@@ -697,7 +852,7 @@ const HoldButtonPair: React.FC<{
       onPointerMove={onMove}
       onPointerUp={onRelease}
       onPointerCancel={onRelease}
-      onLostPointerCapture={onRelease}
+      onLostPointerCapture={onLostCapture}
     >
       {renderBtn(left, "left")}
       {renderBtn(right, "right")}
@@ -736,10 +891,11 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
     }}
     onPointerDown={(e) => {
       e.preventDefault();
+      e.stopPropagation();
       onTap();
     }}
   >
-    {children}
+    <span className="pointer-events-none flex items-center justify-center">{children}</span>
   </button>
 );
 
@@ -761,10 +917,13 @@ const ChromeButton: React.FC<{
     style={{ touchAction: "none" }}
     onPointerDown={(e) => {
       e.preventDefault();
+      e.stopPropagation();
       onTap();
     }}
   >
-    <Icon name={icon} size="md" />
+    <span className="pointer-events-none flex items-center justify-center">
+      <Icon name={icon} size="md" />
+    </span>
   </button>
 );
 
@@ -1051,6 +1210,26 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     };
   }, [suspended, schedule]);
 
+  /** Clear live inputs if the tab loses focus or is hidden while driving (Control Center, app switch, alert) */
+  useEffect(() => {
+    const clear = () => {
+      live.current = { ...ZERO_VISUAL };
+      clearTouchInputs();
+      schedule();
+    };
+    const onVis = () => {
+      if (document.hidden) clear();
+    };
+    window.addEventListener("blur", clear);
+    window.addEventListener("pagehide", clear);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("blur", clear);
+      window.removeEventListener("pagehide", clear);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [schedule]);
+
   /** Switching between Sliders and Buttons clears any live input from the previous layout */
   useEffect(() => {
     live.current = { ...ZERO_VISUAL };
@@ -1182,12 +1361,12 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   ) : null;
 
   const shiftDown = autoGearbox ? null : (
-    <GhostButton key="down" label={lbl.shiftDown} onTap={() => { touchInput.shiftDown = true; }}>
+    <GhostButton key="down" label={lbl.shiftDown} onTap={() => queueTouchShift("down")}>
       <Icon name="shiftDown" size="md" />
     </GhostButton>
   );
   const shiftUp = autoGearbox ? null : (
-    <GhostButton key="up" label={lbl.shiftUp} onTap={() => { touchInput.shiftUp = true; }}>
+    <GhostButton key="up" label={lbl.shiftUp} onTap={() => queueTouchShift("up")}>
       <Icon name="shiftUp" size="md" />
     </GhostButton>
   );
