@@ -22,9 +22,8 @@ interface Layer {
 }
 
 const layers: Layer[] = [];
-/** Pops this module caused itself (a layer closed from inside the game), not to be taken for a Back */
+/** Fallback pop counter only when `window.history` has no `state` property */
 let ownPops = 0;
-const ownPopTimers: ReturnType<typeof setTimeout>[] = [];
 /**
  * Entries of layers closed from inside the game, about to be taken off. They go a moment later, in one step, so a
  * layer opening meanwhile takes one over instead of pushing a new one: a back still pending when a push lands is
@@ -52,10 +51,14 @@ const isTopOurs = (): boolean => {
 };
 
 function onPopState(): void {
-  if (ownPops > 0) {
+  const { hasState, state } = currentBackState();
+  if (hasState) {
+    // Compare the surviving consecutive `lcBack` run against open layers instead of relying on a timed counter:
+    // our own `history.go(-n)` lands with `lcBackRun >= layers.length` even after a long main-thread stall.
+    const run = state?.lcBack && typeof state.lcBackRun === "number" ? state.lcBackRun : 0;
+    if (run >= layers.length) return;
+  } else if (ownPops > 0) {
     ownPops--;
-    const timer = ownPopTimers.shift();
-    if (timer) clearTimeout(timer);
     return;
   }
   const top = layers.pop();
@@ -76,20 +79,11 @@ function flushSpare(): void {
   }
   const pop = hasState && typeof state?.lcBackRun === "number" ? Math.min(n, state.lcBackRun) : n;
   if (pop <= 0) return;
-  ownPops++;
-  const timer = setTimeout(() => {
-    const idx = ownPopTimers.indexOf(timer);
-    if (idx >= 0) ownPopTimers.splice(idx, 1);
-    if (ownPops > 0) ownPops--;
-  }, 200);
-  ownPopTimers.push(timer);
+  if (!hasState) ownPops++;
   try {
     window.history.go(-pop);
   } catch {
-    const idx = ownPopTimers.indexOf(timer);
-    if (idx >= 0) ownPopTimers.splice(idx, 1);
-    clearTimeout(timer);
-    if (ownPops > 0) ownPops--;
+    if (!hasState && ownPops > 0) ownPops--;
   }
 }
 

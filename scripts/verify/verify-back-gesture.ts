@@ -107,13 +107,25 @@ async function main() {
   // Pop back to clean baseline
   stack.splice(1);
 
-  // If history.go() fails to fire popstate, ownPops clears itself instead of swallowing the next Back
+  // If history.go() fails to fire popstate or fires it late after a main-thread stall, no layer is mistakenly closed
+  // and ownPops stays 0 so the next real Back still works
   mutePopstate = true;
+  const stayOpen = openBackLayer(() => closed.push('stayOpen'));
   const silent = openBackLayer(() => closed.push('silent'));
   silent();
-  await new Promise((r) => setTimeout(r, 230));
+  await settle();
+  // Simulate a very late popstate arriving well after a stall (history already landed on stayOpen's lcBackRun = 1)
+  for (const l of listeners) l();
   mutePopstate = false;
-  check('ownPops recovers when history.go() fires no popstate', backGestureState().ownPops === 0, String(backGestureState().ownPops));
+  check(
+    'delayed or missing popstate from own history.go() leaves remaining layers open and ownPops at 0',
+    !closed.includes('stayOpen') && backGestureState().layers === 1 && backGestureState().ownPops === 0,
+    `closed=${closed.join(',')} layers=${backGestureState().layers} ownPops=${backGestureState().ownPops}`,
+  );
+  systemBack();
+  check('real Back after a delayed own pop still closes the remaining layer', closed.at(-1) === 'stayOpen' && backGestureState().layers === 0);
+  stayOpen();
+  await settle();
 
   if (failures.length) {
     console.error(`\n${failures.length} check(s) failed`);
