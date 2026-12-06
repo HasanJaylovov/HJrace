@@ -763,6 +763,7 @@ export const touchLayout = choice("segmented", {
   off: (env) => (env.settings.touch.mode === "off" ? rt("touchLayout.off") : null),
   options: () => [
     { id: "sliders", label: rt("touchLayout.options.sliders") },
+    { id: "wheel", label: rt("touchLayout.options.wheel") },
     { id: "buttons", label: rt("touchLayout.options.buttons") },
   ],
   ...touch("layout"),

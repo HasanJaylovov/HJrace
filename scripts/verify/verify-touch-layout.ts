@@ -31,6 +31,14 @@ import {
   type TouchFitInput,
 } from '../../src/lib/input/touch-layout';
 import {
+  TOUCH_WHEEL_LOCK_DEG,
+  deltaAngleDeg,
+  stepWheelAngleDeg,
+  wheelAngleToSteer,
+  wheelLockDeg,
+} from '../../src/lib/input/touch-wheel';
+import { touchPresetOf, withTouchPreset } from '../../src/lib/settings/touch-presets';
+import {
   DEFAULT_PLAYER_SETTINGS,
   DEFAULT_TOUCH_SETTINGS,
   TOUCH_SIZE_MAX,
@@ -142,7 +150,7 @@ const SHARES = [0, 0.5, 1];
 let placements = 0;
 for (const screen of SCREENS) {
   const issues: string[] = [];
-  for (const layout of ['sliders', 'buttons'] as const) {
+  for (const layout of ['sliders', 'wheel', 'buttons'] as const) {
     for (const mode of ['plain', 'tilt', 'note'] as const) {
       for (const car of [F1, PLAIN]) {
         for (const hudScale of [1, 1.25, null]) {
@@ -201,7 +209,7 @@ console.log(`      (${placements} placements)`);
 {
   const issues: string[] = [];
   for (const screen of SCREENS) {
-    for (const layout of ['sliders', 'buttons'] as const) {
+    for (const layout of ['sliders', 'wheel', 'buttons'] as const) {
       for (const mode of ['plain', 'tilt', 'note'] as const) {
         const f = fit({ ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', size: TOUCH_SIZE_MIN });
         const m = touchMetrics(screen.width, screen.height);
@@ -460,6 +468,24 @@ check('a save from before keeps the default layout', JSON.stringify(parsePlayerS
 }
 check('the touch layout stays on the device (a phone and a tablet want different sizes)', SETTINGS_SPLIT.touch === 'device');
 check('the defaults are the settings a new player starts on', DEFAULT_PLAYER_SETTINGS.touch.size === 1);
+
+// ---- On-screen steering wheel math and presets (discussion #330)
+
+{
+  check('wheelLockDeg scales inversely with sensitivity and clamps', wheelLockDeg(1) === TOUCH_WHEEL_LOCK_DEG && wheelLockDeg(2) === TOUCH_WHEEL_LOCK_DEG / 2 && wheelLockDeg(0.5) === TOUCH_WHEEL_LOCK_DEG * 2 && wheelLockDeg(99) === TOUCH_WHEEL_LOCK_DEG / 2);
+  // Crossing the ±π branch cut (175° → −175° is +10° clockwise, not −350°)
+  const dWrap = deltaAngleDeg((175 * Math.PI) / 180, (-175 * Math.PI) / 180);
+  check('deltaAngleDeg wraps smoothly across ±π', Math.abs(dWrap - 10) < 1e-6, `${dWrap.toFixed(4)}°`);
+  const stepped = stepWheelAngleDeg(120, 0, (45 * Math.PI) / 180, 135);
+  check('stepWheelAngleDeg clamps at ±maxLockDeg', stepped === 135 && wheelAngleToSteer(stepped, 135) === 1);
+  const back = stepWheelAngleDeg(-100, 0, (-60 * Math.PI) / 180, 135);
+  check('stepWheelAngleDeg clamps symmetrically left', back === -135 && wheelAngleToSteer(back, 135) === -1);
+  const wheelPreset = withTouchPreset(DEFAULT_TOUCH_SETTINGS, 'wheel');
+  check('wheel preset selects wheel layout with tilt off and round-trips through parsePlayerSettings', touchPresetOf(wheelPreset) === 'wheel' && !wheelPreset.tiltSteer && parsePlayerSettings({ touch: wheelPreset }).touch.layout === 'wheel');
+  const phoneWheel = fit({ width: 844, height: 390, layout: 'wheel' });
+  const wb = boxOf(phoneWheel, 'steer')!;
+  check('wheel layout renders a square wheel bottom-left without overlap', wb.w === wb.h && wb.w === 128 && wb.x === 16, round(wb));
+}
 
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);

@@ -357,10 +357,11 @@
     },
     "touchLayout": {
       "label": "Touch style",
-      "hint": "Analogue drag sliders or digital buttons",
+      "hint": "Analogue drag sliders, on-screen steering wheel, or digital buttons",
       "off": "Touch controls are off",
       "options": {
         "sliders": "Sliders",
+        "wheel": "Wheel",
         "buttons": "Buttons"
       }
     },
@@ -370,12 +371,14 @@
         "tiltAuto": "Tilt, auto pedals",
         "tilt": "Tilt and pedals",
         "sliders": "Sliders",
+        "wheel": "Wheel",
         "buttons": "Buttons"
       },
       "details": {
         "tiltAuto": "Tilt to steer. The car accelerates and brakes for corners; tap the brake to slow more",
         "tilt": "Tilt to steer, with brake and throttle pedals",
         "sliders": "Drag to steer, with brake and throttle pedals",
+        "wheel": "Turn an on-screen steering wheel, with brake and throttle pedals",
         "buttons": "Left, right, brake and throttle buttons, with steering assist"
       }
     },

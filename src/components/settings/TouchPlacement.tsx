@@ -187,6 +187,20 @@ export function TouchPlacement() {
               ));
             }
             if (it.id === "steer") {
+              if (touch.layout === "wheel") {
+                const cx = it.box.x + it.box.w / 2;
+                const cy = it.box.y + it.box.h / 2;
+                const r = Math.min(it.box.w, it.box.h) * 0.44;
+                return (
+                  <g key={key} className="stroke-lc-chalk/70" strokeWidth={unit * 0.35} fill="none">
+                    <circle cx={cx} cy={cy} r={r} className="fill-lc-chalk/10" />
+                    <circle cx={cx} cy={cy} r={r * 0.3} />
+                    <line x1={cx - r} y1={cy} x2={cx - r * 0.3} y2={cy} />
+                    <line x1={cx + r * 0.3} y1={cy} x2={cx + r} y2={cy} />
+                    <line x1={cx} y1={cy + r * 0.3} x2={cx} y2={cy + r} />
+                  </g>
+                );
+              }
               const parts = buttons ? halves(it.box, m.holdGap * it.scale) : [it.box];
               return parts.map((b, j) => (
                 <rect

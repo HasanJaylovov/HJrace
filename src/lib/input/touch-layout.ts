@@ -70,6 +70,8 @@ export interface TouchMetrics {
   /** Steering slider */
   padW: number;
   padH: number;
+  /** On-screen steering wheel diameter */
+  wheelSize: number;
   /** Buttons style: the two pedal buttons and the two steering buttons */
   holdPedalW: number;
   holdPedalH: number;
@@ -109,6 +111,11 @@ export function touchMetrics(width: number, height: number): TouchMetrics {
       ? Math.min(clamp(width * 0.3, 180, 280), width - 216)
       : Math.min(clamp(width * 0.38, 200, 400), width - 216),
     padH: phone ? 64 : 80,
+    wheelSize: narrowPortrait
+      ? Math.max(96, Math.min(136, width - 216))
+      : phone
+        ? 128
+        : 164,
     holdPedalW: holdW,
     holdPedalH: narrowPortrait || short ? 96 : 128,
     holdSteerW: holdW,
@@ -244,7 +251,9 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   }
   const steer: ClusterItem = buttons
     ? { id: "steer", x: 0, y: 0, w: 2 * m.holdSteerW + m.holdGap, h: m.holdSteerH }
-    : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
+    : o.layout === "wheel"
+      ? { id: "steer", x: 0, y: 0, w: m.wheelSize, h: m.wheelSize }
+      : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
   const pairGap = buttons ? m.holdGap : m.pedalGap;
   const rightShifts: ("shiftUp" | "shiftDown")[] = [];
   if (o.slots.shiftUp) rightShifts.push("shiftUp");

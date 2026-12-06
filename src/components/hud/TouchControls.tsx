@@ -18,6 +18,13 @@ import {
   touchInput,
 } from "@/lib/input/touch-input";
 import { blockLongPressMenu } from "@/lib/input/touch-context-menu";
+import {
+  TOUCH_WHEEL_MIN_RADIUS_PX,
+  TOUCH_WHEEL_VISUAL_MAX_DEG,
+  stepWheelAngleDeg,
+  wheelAngleToSteer,
+  wheelLockDeg,
+} from "@/lib/input/touch-wheel";
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
 import {
   TOUCH_CHROME,
@@ -342,6 +349,198 @@ const SteerPad: React.FC<SteerPadProps> = ({ label, width, height, value, onChan
           </span>
         </span>
       </div>
+    </div>
+  );
+};
+
+/** On-screen touch steering wheel: rotating a thumb around the rim steers −1..1 and recentres on lift (#330) */
+const SteerWheel: React.FC<{
+  label: string;
+  size: number;
+  value: number;
+  onChange: (v: number) => void;
+  suspended: boolean;
+  sensitivity?: number;
+}> = ({ label, size, value, onChange, suspended, sensitivity = 1 }) => {
+  const pid = useRef<number | null>(null);
+  const byTouch = useRef(false);
+  const wheelRef = useRef<HTMLDivElement | null>(null);
+  const center = useRef({ x: 0, y: 0 });
+  const lastRad = useRef<number | null>(null);
+  const angleDeg = useRef(0);
+  const lockDeg = useRef(wheelLockDeg(sensitivity));
+  const [engaged, setEngaged] = useState(false);
+
+  const resetHold = useCallback(() => {
+    if (pid.current === null) return;
+    releaseCapture(wheelRef.current, pid.current);
+    pid.current = null;
+    lastRad.current = null;
+    angleDeg.current = 0;
+    setEngaged(false);
+    onChange(0);
+  }, [onChange]);
+
+  useLostLiftGuard(
+    wheelRef,
+    () => (byTouch.current ? pid.current : null),
+    () => {
+      pid.current = null;
+      lastRad.current = null;
+      angleDeg.current = 0;
+      setEngaged(false);
+      onChange(0);
+    },
+    "steering wheel",
+  );
+
+  const updatePointer = (clientX: number, clientY: number) => {
+    const dx = clientX - center.current.x;
+    const dy = clientY - center.current.y;
+    if (Math.hypot(dx, dy) < TOUCH_WHEEL_MIN_RADIUS_PX) return;
+    const rad = Math.atan2(dy, dx);
+    if (lastRad.current !== null) {
+      angleDeg.current = stepWheelAngleDeg(angleDeg.current, lastRad.current, rad, lockDeg.current);
+      onChange(wheelAngleToSteer(angleDeg.current, lockDeg.current));
+    }
+    lastRad.current = rad;
+  };
+
+  useWindowPointerLifecycle({
+    onMove: (e) => {
+      if (e.pointerId !== pid.current) return;
+      updatePointer(e.clientX, e.clientY);
+    },
+    onEnd: (id) => {
+      if (id !== pid.current) return;
+      pid.current = null;
+      lastRad.current = null;
+      angleDeg.current = 0;
+      setEngaged(false);
+      onChange(0);
+    },
+    onReset: resetHold,
+  });
+
+  useEffect(() => {
+    if (!suspended) return;
+    resetHold();
+    onChange(0);
+  }, [suspended, resetHold, onChange]);
+
+  useEffect(
+    () => () => {
+      if (pid.current !== null) onChange(0);
+    },
+    [onChange],
+  );
+
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const prev = pid.current;
+    pid.current = e.pointerId;
+    byTouch.current = e.pointerType === "touch";
+    if (prev !== null && prev !== e.pointerId) releaseCapture(e.currentTarget, prev);
+    const r = e.currentTarget.getBoundingClientRect();
+    center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    lockDeg.current = wheelLockDeg(sensitivity);
+    angleDeg.current = 0;
+    const dx = e.clientX - center.current.x;
+    const dy = e.clientY - center.current.y;
+    lastRad.current = Math.hypot(dx, dy) >= TOUCH_WHEEL_MIN_RADIUS_PX ? Math.atan2(dy, dx) : null;
+    setEngaged(true);
+    onChange(0);
+    tryCapture(e.currentTarget, e.pointerId);
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== pid.current) return;
+    updatePointer(e.clientX, e.clientY);
+  };
+  const release = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId !== pid.current) return;
+    pid.current = null;
+    lastRad.current = null;
+    angleDeg.current = 0;
+    setEngaged(false);
+    onChange(0);
+  };
+  const lostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") return;
+    release(e);
+  };
+
+  const visualDeg = value * TOUCH_WHEEL_VISUAL_MAX_DEG;
+  const active = engaged || value !== 0;
+
+  return (
+    <div
+      ref={wheelRef}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={-100}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)}
+      className="pointer-events-auto touch-none relative flex items-center justify-center rounded-full"
+      style={{
+        width: size,
+        height: size,
+        touchAction: "none",
+        backgroundColor: GHOST_BG,
+        boxShadow: active
+          ? `inset 0 0 0 1.5px ${tint(HUD_VOLT, 60)}, 0 0 0 1px rgb(0 0 0 / 0.18)`
+          : GHOST_RING,
+      }}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={lostCapture}
+    >
+      {/* Fixed 12-o'clock reference tick */}
+      <span className="pointer-events-none absolute top-1 left-1/2 h-2 w-0.5 -translate-x-1/2 rounded-full bg-white/45" />
+      {/* Rotating motorsport steering rim (GPU transform only; smooth snap-back on lift) */}
+      <svg
+        viewBox="0 0 100 100"
+        aria-hidden
+        className={`pointer-events-none size-full ${engaged ? "" : "transition-transform duration-150 ease-out"}`}
+        style={{ transform: `rotate(${visualDeg}deg)` }}
+      >
+        {/* Outer rim */}
+        <circle
+          cx="50"
+          cy="50"
+          r="39"
+          fill="none"
+          stroke={active ? HUD_VOLT : "rgb(255 255 255 / 0.65)"}
+          strokeWidth="7.5"
+          strokeOpacity={active ? 0.88 : 0.72}
+        />
+        {/* 9 and 3 o'clock grip bolsters */}
+        <path
+          d="M 11.5 41 A 39 39 0 0 0 11.5 59 M 88.5 41 A 39 39 0 0 1 88.5 59"
+          fill="none"
+          stroke={active ? HUD_WHITE : "rgb(255 255 255 / 0.85)"}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeOpacity={active ? 0.55 : 0.35}
+        />
+        {/* 12 o'clock centre marker */}
+        <line x1="50" y1="6.5" x2="50" y2="15.5" stroke={HUD_VOLT} strokeWidth="4" strokeLinecap="round" />
+        {/* Three spokes */}
+        <line x1="15" y1="50" x2="36" y2="50" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        <line x1="64" y1="50" x2="85" y2="50" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        <line x1="50" y1="64" x2="50" y2="85" stroke="rgb(255 255 255 / 0.55)" strokeWidth="5.5" strokeLinecap="round" />
+        {/* Centre hub */}
+        <circle
+          cx="50"
+          cy="50"
+          r="13"
+          fill={tint(HUD_VOID, 68)}
+          stroke={active ? HUD_VOLT : "rgb(255 255 255 / 0.55)"}
+          strokeWidth="2.5"
+        />
+      </svg>
     </div>
   );
 };
@@ -1667,6 +1866,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
       size={steerSize}
       gap={m.holdGap}
       phone={m.phone}
+    />
+  ) : layout === "wheel" ? (
+    <SteerWheel
+      label={lbl.steering}
+      size={m.wheelSize}
+      value={vis.steer}
+      onChange={setSteer}
+      suspended={suspended}
+      sensitivity={steerSensitivity}
     />
   ) : (
     <SteerPad

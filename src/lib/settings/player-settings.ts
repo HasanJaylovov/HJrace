@@ -495,8 +495,8 @@ function parseAutoQualityMinScale(v: unknown, fallback: AutoQualityMinScale): Au
 }
 
 export type TouchMode = "auto" | "on" | "off";
-export type TouchLayout = "sliders" | "buttons";
-export const TOUCH_LAYOUTS: readonly TouchLayout[] = ["sliders", "buttons"];
+export type TouchLayout = "sliders" | "wheel" | "buttons";
+export const TOUCH_LAYOUTS: readonly TouchLayout[] = ["sliders", "wheel", "buttons"];
 /**
  * The car brakes for the corners on its own while the touch controls drive (touch-drive-assist.ts): off, low (a light
  * press the player adds to) or high (all the braking the corner needs)
