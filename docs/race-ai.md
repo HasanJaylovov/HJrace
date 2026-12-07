@@ -72,11 +72,6 @@ npx tsx scripts/verify/verify-race-contact.ts
 # Steward decisions, grid behavior, duels, and stopped-car avoidance
 npx tsx scripts/verify/verify-race-craft.ts
 
-# Drive-plan steering rate (3600 deg/s), 0.5 m plan defence reach, and plan-only aids
-npx tsx scripts/verify/verify-ai-plan-steer-rate.ts
-npx tsx scripts/verify/verify-ai-plan-defence.ts
-npx tsx scripts/verify/verify-ai-plan-aids.ts
-
 # Full headless race benchmark with results summary
 npm run race:headless -- --track rwanda_official_short --car f12026-car --laps 3 --cars 8 --grid qualifying --damage full
 
