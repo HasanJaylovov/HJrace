@@ -12,6 +12,7 @@ import { useUnits } from "@/lib/settings/ui-prefs";
 import { formatGap, formatLapTime, formatPressureDeltaPsi, formatPressurePsi, formatSectorTime, formatTemp, formatTempDelta, tyreHeatColor } from "../hud-format";
 import { cornerData, psiDeltaColor, TyreGlyph } from "../TyreBrakeWidget";
 import { carClassCode, fastestLap, TopDownCar } from "../styles/game-style-parts";
+import { isOpenWheelCode } from "@/components/ui/badges/class-colors";
 import { usePitGap } from "../pit-clock";
 import type { FuelStrategy, LapRecord, RelativeRow } from "../mfd-data";
 import type { MfdLook } from "./look";
@@ -332,7 +333,7 @@ export const TyresSheet: React.FC<{ t: CarTelemetry; fuel: FuelStrategy; look: M
         <div className="row-span-2 flex items-center justify-center">
           {/* The drawing's own 100 × 144 space, cropped to the car; the tyres are the cards round it */}
           <svg viewBox="12 4 76 134" className="h-[132px] w-11" aria-hidden="true">
-            <TopDownCar openWheel={carClassCode(t) === "openWheel"} t={t} showWheels={false} />
+            <TopDownCar openWheel={isOpenWheelCode(carClassCode(t))} t={t} showWheels={false} />
           </svg>
         </div>
         {card(1)}

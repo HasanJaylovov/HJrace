@@ -278,10 +278,14 @@
     "gt3Detail": "Rodas cobertas · ABS / TC",
     "proto": "Protótipos",
     "protoDetail": "Rodas cobertas · alto downforce · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Chassi tubular · V8 · slicks",
     "classic": "GT e Turismo clássicos",
     "classicDetail": "Protótipos esportivos, Group 4, Group A e JGTC · 1966–1998",
     "road": "Carros de rua",
-    "roadDetail": "Homologados para rua · pneus de rua"
+    "roadDetail": "Homologados para rua · pneus de rua",
+    "fs": "Formula Student",
+    "fsDetail": "Monopostos feitos por estudantes · motores de moto"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",

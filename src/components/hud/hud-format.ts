@@ -5,6 +5,8 @@ import { tokenColor, type ColorToken } from "@/components/ui/token-color";
 import { currentUnits } from "@/lib/settings/ui-prefs";
 import { t as tr } from "@/i18n/runtime";
 import { perLanguage } from "@/lib/per-language";
+import { CLASS_CODE, type CarClassCode } from "@/components/ui/badges/class-colors";
+import { vehicleClassOf } from "@/lib/cars/vehicle-class";
 import type { UnitSettings } from "@/lib/settings/player-settings";
 import {
   PRESSURE_LABEL,
@@ -33,23 +35,18 @@ export const HUD_YELLOW = "var(--color-lc-amber)";
 export const HUD_CYAN = "var(--color-lc-cyan)";
 /** The road-car class colour (`CLASS_COLORS`) */
 export const HUD_ROAD = "var(--color-lc-amber)";
-/** The road class's vehicle models (the preview kart sits in it until it has a class) */
-export const ROAD_CAR_IDS: ReadonlySet<string> = new Set(["liana", "vw-scirocco-gtx", "ka100"]);
 /** The prototype class colour (`CLASS_COLORS`) */
 export const HUD_PROTO = "var(--color-lc-purple)";
-/** The prototypes' vehicle models */
-export const PROTO_CAR_IDS: ReadonlySet<string> = new Set(["mtr-496r", "zonda-c12r", "lc-lmdh"]);
 /** The classic GT and touring class colour (`CLASS_COLORS`) */
 export const HUD_CLASSIC = "var(--color-lc-lemon)";
-/** The classic class's vehicle models */
-export const CLASSIC_CAR_IDS: ReadonlySet<string> = new Set([
-  "nissan-r33-jgtc",
-  "nissan-r32-jtcc",
-  "bmw-m1-procar",
-  "chaparral-2d",
-  "chaparral-2d-67",
-  "porsche-934-rsr",
-]);
+
+/** The class tag a car wears on the HUD, from its vehicle model's class; any other "gt3" id is a GT, the rest open-wheel */
+export function hudClassCode(carId: string | undefined): CarClassCode {
+  const cls = carId ? vehicleClassOf(carId) : null;
+  if (cls) return CLASS_CODE[cls];
+  return carId?.includes("gt3") ? "gt3" : "openWheel";
+}
+
 export const HUD_VOID = "var(--color-lc-void)";
 export const HUD_CARBON = "var(--color-lc-carbon)";
 export const HUD_TITANIUM = "var(--color-lc-titanium)";
