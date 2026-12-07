@@ -10,7 +10,7 @@
       "The Phone HUD's timing pod now shows flags, VSC, the track limits count, penalties and damage, and race notices are smaller and clear of the speed pod in both orientations (#390).",
       "Added Steer with phone tilt under Settings, Controls, Controller for a phone clamped in a controller such as a Razer Kishi or Backbone: the gamepad drives while tilting the phone steers, with Recentre in the pause menu.",
       "A stall on your own device no longer makes the other cars ghost through you online, and a low frame rate no longer reads as packet loss (#378).",
-      "Monaco's inner rails at Rascasse and Anthony Noghès are solid, so cars no longer clip through them (#404)."
+      "Monaco's inner rails at the Rascasse apex and through Anthony Noghès now stop the car instead of letting a wheel slip through (#404)."
     ],
     "commits": 20,
     "lastSha": "8b28c5092867bf11670abad7990443e569566928"
