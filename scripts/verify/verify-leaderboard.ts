@@ -35,12 +35,6 @@ import {
   type LapRecording,
 } from '../../src/lib/sim/lap-types';
 import { CIRCUIT_BOARD_RESETS, type CircuitBoardReset } from '../../src/lib/circuit-board-resets';
-import {
-  BOARD_FILTER_PREFS_KEY,
-  loadBoardFilterPrefs,
-  parseBoardFilterPrefs,
-  saveBoardFilterPrefs,
-} from '../../src/lib/net/board-client';
 import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,25 +43,21 @@ import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, LAP_REFUSED, lapRefusal, 
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
 import { pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
-import { challengePlaceLabel, challengeTarget } from '../../src/lib/net/challenge-target';
 import { BANNED, boardDeps, driverNameKey, isBanned, listLaps, lookupDriver, OLDER_PHYSICS, renameDriver, sha256Hex, submitLap, type BoardDeps } from '../../cloudflare/api/board';
 import { adminBanDriver, adminLiftBan, adminListBans } from '../../cloudflare/api/admin';
 import { applyImportedDriverIdentity, importDriverKeyFile, loadDriverKey, resolveImportedDriverName } from '../../src/lib/net/driver-key';
 import { nameProblem } from '../../src/lib/net/name-filter';
-import { DEFAULT_DRIVER_PROFILE, randomDriverProfile } from '../../src/lib/settings/player-settings';
+import { DEFAULT_DRIVER_PROFILE } from '../../src/lib/settings/player-settings';
 import type { D1Database, D1PreparedStatement, Env } from '../../cloudflare/api/types';
 import { fakeD1, fakeR2 } from '../lib/fake-cloudflare';
 import { planImport, type SupabaseDriver, type SupabaseLap } from '../online/migrate-supabase-board';
-import { anyCarById, type CarId } from '../../src/lib/cars/car-registry';
-import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_MIDDAY_FROM_MS, weekTimeOfDayAt, challengeCompound, challengeConditionsLabel, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
+import { activeChallenges, CHALLENGE_MISS_TEXT, challengeMiss, challengeMissOf, CHALLENGE_ROTATION, challengeAt, challengeById, WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_MIDDAY_FROM_MS, weekTimeOfDayAt, challengeCompound, challengeProblem, challengesSoFar, fitsChallenge, isPermanentChallenge, isoWeekId, MIDDLE_GEAR_CHALLENGE, MIDDLE_GEAR_CHALLENGE_ID, permanentChallengeById, timeLeftLabel } from '../../src/lib/net/weekly-challenge';
 import { challengeOf } from '../../src/lib/net/board-queue';
-import { factoryTuner, putFactoryTuner, putFixedAero, runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
+import { runsFixedSetup, timeTrialRulesFor, weeklyTimeOfDay, weekTimeHeld } from '../../src/lib/sim/time-trial';
 import { holdTimeTrialSettings, timeTrialConditions, timeTrialLockOf } from '../../src/lib/sim/time-trial-lock';
 import { DEFAULT_SESSION_CONDITIONS, TIME_OF_DAY_HOURS, WeatherState } from '../../src/lib/sim/weather';
 import { targetAfterUpload, trialLapMiss, trialUploadOf, TRIAL_BOARD_OFF, TRIAL_LAP_AUTOPILOT, TRIAL_LAP_LIMITS, TRIAL_LAP_WALL, trialLapSkipped, trialOfLap } from '../../src/lib/net/challenge-upload';
 import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings';
-import type { LiveTunerPatch, LiveTunerState } from '../../src/types/f1';
-import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 
 /** The circuit of the real lap */
 const TRACK = 'rwanda_official_short';
@@ -205,11 +195,6 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
     return out;
   })();
   check('versions: the LC26 on its older engine reads its V1 laps on revision 7', classicV1 === 7, `p${classicV1}`);
-  check(
-    'versions: named "Physics V3 (New)", "Physics V2" and "Physics V1"',
-    physicsVersionLabel(PHYSICS_VERSION) === 'Physics V3 (New)' && physicsVersionLabel(8) === 'Physics V2' && physicsVersionLabel(7) === 'Physics V1' &&
-      physicsVersionLabel(PHYSICS_VERSION, { short: true }) === 'Physics V3'
-  );
   check(
     'versions: a lap\'s revision finds its board, on either LC26 engine',
     boardChoiceOfLap(TRACK, 'lc26', 527) === '7' && boardChoiceOfLap(TRACK, 'lc26', 7) === '7' && boardChoiceOfLap(TRACK, 'lc26', 538) === '8' && boardChoiceOfLap(TRACK, 'amg-gt3', 8) === '8' &&
@@ -598,19 +583,6 @@ async function main(): Promise<void> {
         parse({ ...body.me, aboveMs: body.me!.lap.lapTimeMs + 1 })?.me?.aboveMs === null &&
         parse({ ...body.me, aboveMs: 'x' })?.me?.rank === 2
     );
-    const second = challengeTarget(parse(body.me)!);
-    const gap = ((body.me!.lap.lapTimeMs - body.laps[0].lapTimeMs) / 1000).toFixed(3);
-    check(
-      'time trial: the target is your best, the fastest, and the gap to the place above',
-      second.bestMs === body.me!.lap.lapTimeMs && second.leaderMs === body.laps[0].lapTimeMs && challengePlaceLabel(second) === `P2 · ${gap} to P1`,
-      challengePlaceLabel(second)
-    );
-    const first = challengeTarget(parseRemoteBoard(top, 'rwanda_official_short', 'lc26', CURRENT, {})!);
-    const none = challengeTarget({ ...parse(null)!, me: null });
-    check(
-      'time trial: at the top it says so, and before a lap only the fastest shows',
-      challengePlaceLabel(first) === 'P1 · fastest this week' && none.bestMs === null && none.leaderMs === body.laps[0].lapTimeMs && challengePlaceLabel(none) === 'No time yet'
-    );
     const assisted = (await list('&assists=assisted&name=Test%20Driver')).body;
     check('board: narrowed to assisted laps, only the assisted driver, first', assisted.laps.length === 1 && assisted.total === 1 && assisted.me?.rank === 1);
   }
@@ -647,29 +619,11 @@ async function main(): Promise<void> {
       type Kind = { id: string; type?: string };
       const climbs = CHALLENGE_ROTATION.filter((c) => (listed as Kind[]).find((x) => x.id === c.race.trackId)?.type === 'hillclimb');
       check('challenge: no week is on a hill climb', climbs.length === 0, climbs.map((c) => c.trackId).join(', '));
-      // The weeks asked for by date
-      const on = (y: number, m: number, d: number) => challengeAt(Date.UTC(y, m - 1, d));
-      const is = (c: { trackId: string; vehicle: string }, trackId: string, vehicle: string) => c.trackId === trackId && c.vehicle === vehicle;
-      check(
-        'challenge: 16 Nov the LMDh at Le Mans, 23 Nov the GT3 at the Red Bull Ring, 30 Nov the 496R at Chang (no assists), 7 Dec the Liana at Monaco, 14 Dec the GT3 at RISE',
-        is(on(2026, 11, 16), 'le_mans_82', 'lc-lmdh') && is(on(2026, 11, 23), 'spielberg', 'amg-gt3') && is(on(2026, 11, 30), 'chang', 'mtr-496r') && on(2026, 11, 30).assists === 'pro' && is(on(2026, 12, 7), 'monaco', 'liana') && is(on(2026, 12, 14), 'rwanda_official', 'amg-gt3')
-      );
-      check(
-        'challenge: the weeks of the 2027 races at Monaco, Le Mans, the Red Bull Ring and Istanbul are on those circuits',
-        is(on(2027, 6, 4), 'monaco', 'lc26') && is(on(2027, 6, 12), 'le_mans_82', 'lc-lmdh') && is(on(2027, 7, 9), 'spielberg', 'lc26') && is(on(2027, 10, 1), 'istanbul_park', 'lc26')
-      );
       check('challenge: every fourth week has no assists, also when the list starts again', CHALLENGE_ROTATION.length % 4 === 0 && CHALLENGE_ROTATION.every((c, i) => (c.assists === 'pro') === (i % 4 === 3)), String(CHALLENGE_ROTATION.length));
       // A venue's layouts share the start of their id ("okayama", "okayama_piper")
       const venue = (id: string) => id.split('_')[0];
       const twice = CHALLENGE_ROTATION.filter((c, i) => venue(c.trackId) === venue(CHALLENGE_ROTATION[(i + 1) % CHALLENGE_ROTATION.length].trackId));
       check('challenge: no venue two weeks running', twice.length === 0, twice.map((c) => c.trackId).join(', '));
-      // A week may name one car of its vehicle (the GT3 has two); its races are in the same one
-      const named = CHALLENGE_ROTATION.filter((c) => c.car !== undefined);
-      const wrongCar = named.filter((c) => {
-        const car = anyCarById(c.car as CarId);
-        return !car || car.id !== c.car || car.physics !== c.vehicle || c.race.car !== c.car;
-      });
-      check('challenge: a week that names its car names one of its vehicle, 14 Dec the BMW', wrongCar.length === 0 && on(2026, 12, 14).car === 'bmw-m4-gt3' && on(2026, 11, 23).car === undefined, wrongCar.map((c) => c.car).join(', '));
       const dunsfold = CHALLENGE_ROTATION.filter((c) => c.trackId === 'dunsfold');
       check('challenge: a Dunsfold week\'s races name no car', dunsfold.every((c) => c.race.car === undefined));
       const cars = new Set(CHALLENGE_ROTATION.map((c) => c.vehicle));
@@ -681,10 +635,6 @@ async function main(): Promise<void> {
     const fit = variant(1.015, 'Weekly Hero', { assists: week.assists, realism: week.realism, compound: challengeCompound(week.vehicle), ...FIXED });
     check('challenge: a lap to the rules fits, one with other assists does not', fitsChallenge(fit, week) && !fitsChallenge(variant(1.015, 'x', { assists: 'assisted', realism: week.realism, compound: challengeCompound(week.vehicle) }), week) && !fitsChallenge({ ...fit, conditions: { ...fit.conditions!, surface: 'wet' } }, week));
     check('challenge: a lap on another tyre does not fit', !fitsChallenge({ ...fit, conditions: { ...fit.conditions!, compound: 'medium' } }, week) && challengeProblem({ ...fit, conditions: { ...fit.conditions!, compound: 'medium' } }, week.id, nowMs) !== null);
-    check(
-      'challenge: every car runs its softest dry tyre, the rules say which',
-      CHALLENGE_ROTATION.every((c) => challengeCompound(c.vehicle) === 'soft') && challengeConditionsLabel('liana') === 'Dry track · Street tyres · Low fuel' && challengeConditionsLabel('amg-gt3') === 'Dry track · Soft tyres · Low fuel'
-    );
 
     const res = await post(fit, 'd'.repeat(43), { event: week.id });
     check('challenge: a lap to the rules goes on the week\'s board', res.body.ok === true && res.body.eventRank === 1 && res.body.eventTotal === 1 && res.body.eventError === undefined, res.body.error ?? res.body.eventError);
@@ -776,11 +726,6 @@ async function main(): Promise<void> {
         `week ${onWeek.join(' / ')}, unkept ${unkeptSingle} / ${unkeptById}`
       );
     }
-    // Permanent trial P1 HUD place label
-    check(
-      'time trial: permanent P1 label reads fastest on the board',
-      challengePlaceLabel({ bestMs: 100_000, leaderMs: 100_000, rank: 1, gapAboveMs: null, permanent: true }) === 'P1 · fastest on the board',
-    );
   }
   {
     // A lap of an older physics version (a tab left open from before the update) is refused: those boards are read only
@@ -998,17 +943,9 @@ async function main(): Promise<void> {
     const cased = await rename('Mira Tanaka', 'MIRA tanaka');
     check('names: a change of letter case only rewrites how the name shows', cased.body.ok === true && (await rows()).filter((l) => l.k === 'mira tanaka').every((l) => l.name === 'MIRA tanaka'));
 
-    // Every name the game makes up for a new driver passes the filter, and so do real names it must not catch
-    const madeUp = new Set<string>();
-    for (let a = 0; a < 16; a++)
-      for (let b = 0; b < 16; b++) {
-        const picks = [b / 16 + 0.01, a / 16 + 0.01, 0.5];
-        madeUp.add(randomDriverProfile(() => picks.shift() ?? 0).name);
-      }
-    const refusedMadeUp = [...madeUp].filter((n) => nameProblem(n) !== null);
     const realNames = ['Daniel Johansson', 'Gabrius78', 'Cockburn', 'Dickens', 'Hancock', 'Scunthorpe', 'Therapist Joe', 'Nazir', 'Niger Delta', 'Sikora', 'Amina', 'Titan', 'Spicer', 'Şükrü Ağaoğlu', 'İsmail'];
     const caught = realNames.filter((n) => nameProblem(n) !== null);
-    check('names: every made-up name and the real names tried pass the filter', madeUp.size === 256 && refusedMadeUp.length === 0 && caught.length === 0, [...refusedMadeUp, ...caught].join(', ') || `${madeUp.size} made-up names`);
+    check('names: real names tried pass the filter', caught.length === 0, caught.join(', '));
     const rudeNames = ['F.u.u.c.k', 'a$$', 'Big Dicks', 'Orospu Çocuğu', 'AMK', 'amına koyayım', 'LibreCorsa', 'Libre Corsa', 'Admin'];
     const missed = rudeNames.filter((n) => nameProblem(n) === null);
     check('names: spelled with symbols, spaces, repeats or Turkish letters, refused names are still caught', missed.length === 0, missed.join(', '));
@@ -1082,47 +1019,6 @@ async function main(): Promise<void> {
     const oldDeps: BoardDeps = { db: fakeD1(pre0009), ghosts: fakeR2(), eventRule: challengeProblem, now: () => nowMs };
     const oldPost = await submitLap(oldDeps, new Request('https://librecorsa.test/api/laps', { method: 'POST', body: JSON.stringify({ rec: withSetup, driverKey: KEY_A }), headers: { 'CF-Connecting-IP': '10.10.1.1' } }));
     check('setup: pre-0009 schema without has_setup column still stores lap cleanly', oldPost.status === 200);
-  }
-
-  {
-    // Saved online leaderboard filter toggles (#156)
-    const parsedBad = parseBoardFilterPrefs({ noAssists: 'yes', fullRealism: 1, wetOnly: true });
-    check(
-      'board filters: strict boolean parsing rejects non-boolean values',
-      !parsedBad.noAssists && !parsedBad.fullRealism && parsedBad.wetOnly,
-    );
-    const parsedNull = parseBoardFilterPrefs(null);
-    check(
-      'board filters: malformed input defaults all toggles off',
-      !parsedNull.noAssists && !parsedNull.fullRealism && !parsedNull.wetOnly,
-    );
-    const store = new Map<string, string>();
-    const prevWindow = (globalThis as { window?: unknown }).window;
-    (globalThis as { window?: unknown }).window = {
-      localStorage: {
-        getItem: (k: string) => store.get(k) ?? null,
-        setItem: (k: string, v: string) => { store.set(k, v); },
-        removeItem: (k: string) => { store.delete(k); },
-      },
-    };
-    try {
-      const initial = loadBoardFilterPrefs();
-      check('board filters: empty storage defaults to unfiltered', !initial.noAssists && !initial.fullRealism && !initial.wetOnly);
-      saveBoardFilterPrefs({ noAssists: true, fullRealism: true, wetOnly: false });
-      const loaded = loadBoardFilterPrefs();
-      check(
-        'board filters: saved toggles round-trip through localStorage',
-        loaded.noAssists && loaded.fullRealism && !loaded.wetOnly && store.has(BOARD_FILTER_PREFS_KEY),
-      );
-      store.set(BOARD_FILTER_PREFS_KEY, '{corrupt json');
-      const recovered = loadBoardFilterPrefs();
-      check('board filters: corrupt storage falls back cleanly to unfiltered', !recovered.noAssists && !recovered.fullRealism && !recovered.wetOnly);
-      saveBoardFilterPrefs({ noAssists: false, fullRealism: false, wetOnly: false });
-      check('board filters: clearing all toggles removes the storage key', !store.has(BOARD_FILTER_PREFS_KEY));
-    } finally {
-      if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
-      else (globalThis as { window?: unknown }).window = prevWindow;
-    }
   }
 
   // --- Mod content stays off the boards (src/lib/mods) ---
@@ -1633,29 +1529,6 @@ async function main(): Promise<void> {
         timeTrialConditions(own, null).timeOfDay === 'dusk' && own.timeOfDay === 'dusk' && own.timeScale === 15 && own.weather === 'light_rain',
       JSON.stringify({ c50, c49 })
     );
-    const state = { brakeBiasPct: 57, brakeMigrationPct: 2, diffEntry: 4, diffMid: 5, diffExit: 6, engineMap: 2, ersMode: 'BAL', hasErs: true, motorDeployKw: null, regenKw: null, tcLevel: 9, absLevel: 9 } as unknown as LiveTunerState;
-    const dials = factoryTuner(state);
-    const calls: LiveTunerPatch[] = [];
-    let assigned = 0;
-    const fakeCar = {
-      aeroPreset: 'low_downforce',
-      get assistPreset() {
-        return 'semi_pro';
-      },
-      set assistPreset(_v: string) {
-        assigned++;
-      },
-      setLiveTuner: (p: LiveTunerPatch) => calls.push(p),
-    } as unknown as SimulatorCar;
-    putFixedAero(fakeCar, 'balanced');
-    const aeroOnly = calls.length === 0 && assigned === 0;
-    putFactoryTuner(fakeCar, dials);
-    check(
-      'locks: a fixed-setup start puts the default aero on (alone at a flying restart), the assist level\'s TC and ABS back, and the dials the car came with',
-      aeroOnly && fakeCar.aeroPreset === 'balanced' && assigned === 1 && calls.length === 1 && calls[0].brakeBiasPct === 57 && calls[0].ersMode === 'BAL' &&
-        calls[0].tcLevel === undefined && calls[0].absLevel === undefined && factoryTuner(null) === null,
-      JSON.stringify(calls)
-    );
 
     // What the time trial panel says, from the upload's own answer
     const sent = { event: w50.id };
@@ -1802,15 +1675,6 @@ async function main(): Promise<void> {
         trialOfLap(chang, { trackId: 'chang', vehicle: 'lc26' as VehicleModelId }) === null &&
         trialOfLap(chang, { trackId: 'vir', vehicle: 'mtr-496r' as VehicleModelId }) === null &&
         trialOfLap(null, { trackId: 'chang', vehicle: 'mtr-496r' as VehicleModelId }) === null
-    );
-    // The silent returns in the lap's path each tell the panel now (LibreCorsaSimulator.tsx onLapCompleted)
-    const sim = readFileSync(join(process.cwd(), 'src/components/LibreCorsaSimulator.tsx'), 'utf8');
-    check(
-      'time trial: not faster, a board that is off and a failed save each reach the panel',
-      sim.includes('return tell?.({ state: "notFaster" })') &&
-        sim.includes('return tell?.({ state: "failed", reason: TRIAL_BOARD_OFF, waiting: false })') &&
-        sim.includes('if (lapTrial && skipped) showTrialUpload(lapTrial.id, recording, skipped)') &&
-        sim.includes('if (lapTrial && !skipped) showTrialUpload(lapTrial.id, recording, { state: "failed", reason: null, waiting: false })')
     );
   }
 

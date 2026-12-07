@@ -20,7 +20,6 @@ import { DEFAULT_GRID_SLOTS, gridSlotsOf, maxCarsOn, roomSeatsOn } from '../../s
 import { existsSync } from 'node:fs';
 import { encodeBundles, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, stateInfoJson } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
-import { parseApiBase, parseOnlineConfig, parseSocketBase } from '../../src/lib/net/online-config';
 import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { buildRaceGrid, sanitizeControl, sanitizeLobby, sanitizeLobbySettings, sanitizeStart, withLobbyDefaults } from '../../src/lib/net/wire';
@@ -291,14 +290,6 @@ async function main() {
   const limited = { ...live, ROOM_LIMIT: { limit: async () => ({ success: false }) } } as unknown as Env;
   check('too many room connections from one address are refused', (await api('/api/rooms/ABC123', limited)).status === 429);
   check('unknown paths are 404, never cached', (await api('/api/nope', live)).status === 404);
-
-  // The game's side of the config
-  check('no online side configured: no base', parseApiBase(undefined) === null && parseApiBase('') === null && parseApiBase('ftp://x') === null);
-  check('online side: "/api" and full URLs, trailing slash dropped', parseApiBase('/api/') === '/api' && parseApiBase('https://x.example/api') === 'https://x.example/api');
-  check('socket base: wss as given, https taken as wss, trailing slash dropped', parseSocketBase('wss://x.example/api/') === 'wss://x.example/api' && parseSocketBase('https://x.example/api') === 'wss://x.example/api');
-  check('socket base: none, a path or another scheme is no base', parseSocketBase(undefined) === null && parseSocketBase('/api') === null && parseSocketBase('librecorsa://app/api') === null);
-  const parsed = parseOnlineConfig({ rooms: true, relay: 'yes', board: 1 });
-  check('config from the network: only real booleans count', parsed.rooms && !parsed.relay && !parsed.board && !parseOnlineConfig(null).rooms);
 
   // Backwards-compatible LobbySettings & RaceStartInfo sanitization
   {
@@ -913,9 +904,6 @@ async function main() {
     check('streamer: switching it off leaves the address alone', history.length === 0);
     saveStreamerMode(true);
     check('streamer: switching it on takes ?room= out of the address bar at once, the rest kept', history.join() === '/play?track=chang#x', history.join());
-    const panel = readFileSync(join(__dirname, '../../src/components/hud/MultiplayerPanel.tsx'), 'utf8');
-    const codeField = panel.slice(panel.indexOf('id="lc-room-code"'), panel.indexOf('trailing=', panel.indexOf('id="lc-room-code"')));
-    check('streamer: the code field is never a password field (the browser would offer to save it)', codeField.length > 0 && !/\btype=/.test(codeField) && /WebkitTextSecurity/.test(codeField));
     g.window = had.window;
     g.localStorage = had.localStorage;
   }

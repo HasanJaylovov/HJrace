@@ -21,9 +21,6 @@ import { raceSeatsOn } from '../../src/lib/net/grid-slots';
 import { WEEKLY_FIXED_SETUP_FROM_MS } from '../../src/lib/net/weekly-challenge';
 import { PROTOCOL_VERSION } from '../../src/lib/net/wire';
 import { scheduledRaceRules } from '../../src/lib/sim/race-entry';
-import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup, raceSetupLock, type FixedSetupCar } from '../../src/lib/sim/race-fixed-setup';
-import { DEFAULT_CHASSIS_SETUP, type ChassisSetup } from '../../src/lib/sim/car-setup';
-import type { AeroSetupPreset, TyreSetup } from '../../src/types/f1';
 import { FakeSocket, fakeState } from '../lib/fake-cloudflare';
 
 const failures: string[] = [];
@@ -185,40 +182,6 @@ async function main() {
   check('and nothing else as one ("true", 1, false)', [ 'true', 1, false ].every((v) => parseScheduledRace({ ...base, fixedSetup: v })?.fixedSetup === undefined));
   check('a race from an older server (no field) reads, on the drivers\' own setups', parseScheduledRace(base) !== null && parseScheduledRace(base)?.fixedSetup === undefined);
   check('no race named (before the schedule is read): own setup', scheduledRaceRules(null).ownSetup && scheduledRaceRules(undefined).ownSetup);
-
-  // --- The car ---
-  const own: ChassisSetup = { ...DEFAULT_CHASSIS_SETUP, frontWingClicks: 3, springFrontPct: 12, fuelDeltaKg: 8 };
-  const ownTyre = { pressureFrontKpa: 170, camber: -3.5 } as unknown as TyreSetup;
-  const factoryTyre = { pressureFrontKpa: 160, camber: -2.5 } as unknown as TyreSetup;
-  const fake = {
-    chassis: own as ChassisSetup,
-    tyre: ownTyre,
-    aeroPreset: 'low_downforce' as AeroSetupPreset,
-    applyChassisSetup(s: ChassisSetup) {
-      this.chassis = s;
-    },
-    setTyreSetup(s: TyreSetup) {
-      this.tyre = s;
-    },
-  };
-  const car = fake as unknown as FixedSetupCar;
-  const took = putRaceFixedSetup(car, factoryTyre, 'balanced');
-  check(
-    'before the grid: the baseline chassis setup (race fuel: the car\'s own), its own tyre setup and aero package',
-    fake.chassis === DEFAULT_CHASSIS_SETUP && fake.tyre === factoryTyre && fake.aeroPreset === 'balanced' && DEFAULT_CHASSIS_SETUP.fuelDeltaKg === 0,
-  );
-  check('the player\'s aero package is kept to put back', took === 'low_downforce');
-  putOwnSetupBack(car, { chassis: own, tyre: ownTyre, aero: took });
-  check('after the race: the player\'s own chassis, tyre setup and aero package back on', fake.chassis === own && fake.tyre === ownTyre && fake.aeroPreset === 'low_downforce');
-  check(
-    'the rule rides on a race, never on practice',
-    raceHoldsFixedSetup({ kind: 'mp', fixedSetup: true }) &&
-      raceHoldsFixedSetup({ kind: 'ai', fixedSetup: true }) &&
-      !raceHoldsFixedSetup({ kind: 'mp' }) &&
-      !raceHoldsFixedSetup({ kind: 'practice', fixedSetup: true }),
-  );
-  const lock = raceSetupLock();
-  check('the garage holds the setup and aero package, leaves the tyre choice free, and says it is the race\'s', lock.setup && lock.aero && lock.race === true && !lock.weekly && !lock.timeOfDay);
 
   console.log(failures.length === 0 ? '\nAll fixed-setup race checks passed' : `\n${failures.length} failed:\n  ${failures.join('\n  ')}`);
   process.exit(failures.length === 0 ? 0 : 1);

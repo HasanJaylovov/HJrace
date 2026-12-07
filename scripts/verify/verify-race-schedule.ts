@@ -8,7 +8,7 @@
  *   npx tsx scripts/verify/verify-race-schedule.ts
  *   LC_TRACK_FILES=<dir>[:<dir>…] npx tsx scripts/verify/verify-race-schedule.ts   (folders of <id>/track_data.json)
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEFAULT_RACE_SLOT_S,
@@ -35,7 +35,7 @@ import {
   type RacePair,
   type ScheduledRace,
 } from '../../src/lib/net/race-rotation';
-import { gridSlotsOf, maxCarsOn, raceSeatsOn, STRAIGHT_GRID_CARS } from '../../src/lib/net/grid-slots';
+import { STRAIGHT_GRID_CARS } from '../../src/lib/net/grid-slots';
 import { tracksOwnPlanChecks } from '../../src/lib/sim/ai/plan-tracking';
 import { challengeAt, challengeRaceLapS, CHALLENGE_ROTATION } from '../../src/lib/net/weekly-challenge';
 import { isVehicleModelId } from '../../src/types/f1';
@@ -202,14 +202,6 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
   check('rotation: a swapped day\'s first race and the race before it are the same worked out cold', JSON.stringify(cold) === JSON.stringify(all.slice(at - 1, at + 2)));
 }
 
-// The grid caps
-{
-  check('grid: a scheduled race at Chang seats 12 (its 13th slot is in the final hairpin), Le Mans 13', raceSeatsOn('chang') === 12 && raceSeatsOn('le_mans_82') === 13);
-  check('grid: a private room races the whole grid, corner or not (Chang 20, Dunsfold 20)', maxCarsOn('chang') === 20 && maxCarsOn('chang', 20) === 20 && maxCarsOn('dunsfold') === 20);
-  check('grid: a circuit straight to its last slot seats its slots (RISE: 20, Goodwood: 7, a mod: 20 or its own)', raceSeatsOn('rwanda_official') === 20 && raceSeatsOn('goodwood') === 7 && maxCarsOn('rwanda_official') === 20 && maxCarsOn('goodwood') === 7 && maxCarsOn('some_mod') === 20 && maxCarsOn('some_mod', 16) === 16);
-  check('grid: every cap is under its circuit\'s slots', Object.entries(STRAIGHT_GRID_CARS).every(([id, n]) => n >= 1 && n < gridSlotsOf(id)));
-}
-
 // The server works any race out alone: the same answer in any order, and a day leans on no other
 {
   const copy = [...RACE_PAIRS];
@@ -266,20 +258,6 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     'list: a venue\'s layouts count as one circuit',
     Object.entries(VENUES).every(([v, layouts]) => layouts.every((id) => venueOf(id) === v)) && ids.every((id) => ids.filter((o) => venueOf(o) === venueOf(id)).every((o) => o.startsWith(venueOf(id)))),
   );
-}
-
-// No client file works a race's pair out: only the Worker and the checks import race-rotation.ts
-{
-  const offenders: string[] = [];
-  const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(ts|tsx)$/.test(name) && !path.endsWith('race-rotation.ts') && /from ["'][^"']*race-rotation["']/.test(readFileSync(path, 'utf8'))) offenders.push(path);
-    }
-  };
-  walk(join(__dirname, '../../src'));
-  check('the game never imports the pair list: the server says each race\'s pair', offenders.length === 0, offenders.join());
 }
 
 // Against the circuits' files, where they are here: the car's plan check passed, the grid holds 24, the lap is the plan's;

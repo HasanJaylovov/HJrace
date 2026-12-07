@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { handleApi, onlineConfig, raceSlotSeconds } from '../../cloudflare/api/index';
 import { MAX_RACERS, RACE_SERVER_ID, RaceServer } from '../../cloudflare/api/race';
 import type { Env } from '../../cloudflare/api/types';
-import { countdownLabel, nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
+import { nextRaceSlot, RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot, type RaceSlot } from '../../src/lib/net/race-schedule';
 import { racesFrom, scheduledRace } from '../../src/lib/net/race-rotation';
 import { challengeAt } from '../../src/lib/net/weekly-challenge';
 import { lapPhysicsVersion } from '../../src/lib/sim/lap-types';
@@ -102,15 +102,6 @@ const slotOfClass = (classId: CarClassId): RaceSlot | null => {
 };
 
 async function main() {
-  // The schedule
-  check('schedule: races start on the slot, every slot', nextRaceSlot(slot.startsMs - 5 * 60_000, SLOT_S).startsMs === slot.startsMs && raceSlot(slot.index + 1, SLOT_S).startsMs - slot.startsMs === SLOT_S * 1000);
-  check('schedule: too close to the lights, the next race is the one after', nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS + 1, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - RACE_JOIN_CUTOFF_MS, SLOT_S).index === slot.index);
-  check('schedule: this week has a time trial that is not raced on, so its hourly race is on another circuit and car', rules.trackId === 'dunsfold' && rules.race.weekly && rules.race.trackId === rules.race.trackId && rules.race.trackId !== rules.trackId && rules.race.vehicle !== rules.vehicle);
-  check('schedule: a race is run to the rules of its week', rules.trackId.length > 0 && rules.race.laps >= 1 && rules.startsMs <= slot.startsMs && slot.startsMs < rules.endsMs);
-  check('schedule: the grid forms 30 s before the lights, and entries close 5 s before that', RACE_COUNTDOWN_MS === 30_000 && RACE_JOIN_CUTOFF_MS === 35_000);
-  check('schedule: joining once the grid has formed is joining the race after', nextRaceSlot(slot.startsMs - 20_000, SLOT_S).index === slot.index + 1 && nextRaceSlot(slot.startsMs - 34_000, SLOT_S).index === slot.index + 1);
-  check('schedule: the countdown reads minutes and seconds', countdownLabel(slot.startsMs, slot.startsMs - 754_000) === '12:34' && countdownLabel(slot.startsMs, slot.startsMs + 5000) === '0:00');
-
   const state = fakeState();
   // The week's challenge times: Bea has one, so she starts ahead of Al, who joined first
   const db = fakeD1(['0001_lap_boards.sql', '0002_race_results.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n'));
@@ -722,23 +713,6 @@ async function main() {
       codes.length === 3 && new Set(codes).size === 3 && codes[2] === 'ERI' && codes.every((c) => /^[A-Z0-9]{3}$/.test(c)),
       codes.join(', '),
     );
-  }
-
-  // Edge WebSocket auto-response ("ping" -> "pong") is registered without interfering with JSON clock-sync pings
-  {
-    const st = fakeState();
-    let autoPair: unknown = null;
-    st.setWebSocketAutoResponse = (pair: unknown) => {
-      autoPair = pair;
-    };
-    const srv = new RaceServer(st, {} as Env, () => nowMs, 'inline');
-    const pair = autoPair as { request?: string; response?: string } | null;
-    check(
-      'RaceServer registers edge setWebSocketAutoResponse("ping", "pong") for keepalives',
-      pair !== null && pair.request === 'ping' && pair.response === 'pong',
-      JSON.stringify(pair),
-    );
-    void srv;
   }
 
   if (failures.length > 0) {

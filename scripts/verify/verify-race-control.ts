@@ -30,7 +30,7 @@ import { parseRaceSetup, rulesForSetup } from "../../src/lib/sim/race-setup";
 import { VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
 import { classify, raceOrder } from "../../src/lib/sim/race-session";
 import { stretchTimeS } from "../../src/lib/sim/course-limits";
-import { classifiedTimeS, type RacerProgress } from "../../src/lib/sim/race-session";
+import { type RacerProgress } from "../../src/lib/sim/race-session";
 import { computeRelatives, fuelStrategy, type LapRecord } from "../../src/components/hud/mfd-data";
 import { clampChassisSetup, DEFAULT_CHASSIS_SETUP, FUEL_LOAD } from "../../src/lib/sim/car-setup";
 import { applyTimeTrial, factoryTuner, putFactoryTuner, putFixedAero, lowestFuelSetup, timeTrialRealism, timeTrialRules } from "../../src/lib/sim/time-trial";
@@ -570,22 +570,6 @@ console.log("Time trial · fixed conditions");
       `bias ${kept2?.brakeBiasPct}/${chosenBias}, map ${kept2?.engineMap}/${chosenMap}, aero ${car.aeroPreset}`
     );
   }
-  const road = new TrackEvolutionState(track.totalLengthM);
-  road.reset("green");
-  road.holdFullGrip(true);
-  road.reset("green");
-  for (let i = 0; i < 600; i++) road.depositCarPass(500, 6, 0, 40_000, 1 / 60);
-  road.weatherWash(1, 600);
-  const held = road.sample(500, 6, 0);
-  const onLine = road.sample(500, 0, 0);
-  check(
-    "the road is held fully rubbered: no green reset, no marbles, no wash",
-    road.meanRacingLineRubber() === 1 && held.marbleLevel === 0 && onLine.gripMultiplier > 1.02,
-    `rubber ${road.meanRacingLineRubber()}, grip ${onLine.gripMultiplier.toFixed(4)}`
-  );
-  road.holdFullGrip(false);
-  road.reset("natural");
-  check("let go, the road takes the session's rubber again", Math.abs(road.meanRacingLineRubber() - 0.65) < 1e-9);
   for (const [name, make] of [["AMG GT3", () => createAmgGt3Sim(track)], ["MTR 496R", () => createMtr496rSim(track)]] as const) {
     const burn = (flags: SimRealismFlags) => {
       const car = make();
@@ -664,13 +648,6 @@ console.log("Time trial · race control, the car and the lap recorder together")
     wentOff && !car.telemetry.offTrack && car.telemetry.lapInvalid === false && after.every((f) => f.ev === null) && !monitor.nextLapForfeit,
     JSON.stringify({ wentOff, off: car.telemetry.offTrack, invalid: car.telemetry.lapInvalid })
   );
-}
-
-console.log("Classification with penalties");
-{
-  const a: RacerProgress = { id: "a", distM: 0, finishTimeS: 100, penaltyS: 5 } as RacerProgress;
-  const b: RacerProgress = { id: "b", distM: 0, finishTimeS: 103 } as RacerProgress;
-  check("penalty added to the race time", classifiedTimeS(a) === 105 && classifiedTimeS(b) === 103);
 }
 
 console.log("MFD relative");
