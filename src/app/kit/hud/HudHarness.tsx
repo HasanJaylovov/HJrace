@@ -29,7 +29,7 @@ import { HeadToHeadHud } from "@/components/hud/styles/HeadToHeadHud";
 import { RetroHud } from "@/components/hud/styles/RetroHud";
 import { BlocksHud } from "@/components/hud/styles/BlocksHud";
 import { GrandPrixHud } from "@/components/hud/styles/GrandPrixHud";
-import { PhoneHud, usePhoneLayout } from "@/components/hud/styles/PhoneHud";
+import { PHONE_HUD_NOTICES, PhoneHud, usePhoneLayout } from "@/components/hud/styles/PhoneHud";
 import { anchor, buildHudMap, revRangeOf, setActiveHudParts, type HudDesignProps, type HudStyleOptions } from "@/components/hud/styles/hud-style-parts";
 import { BladeHud, BLADE_STYLE } from "@/components/hud/styles/BladeHud";
 import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/TracksideHud";
@@ -118,6 +118,12 @@ interface HarnessQuery {
   limits: boolean;
   /** The pit pill boxing on the way in, the entry 250 m ahead on the left (`pit=approach`) */
   pit: "approach" | null;
+  /** The running lap cut for track limits (`invalid=1`) */
+  invalid: boolean;
+  /** No lap to compare the running one with yet (`delta=none`) */
+  noDelta: boolean;
+  /** DRS / X-mode open (`aero=open`) */
+  aeroOpen: boolean;
 }
 
 const LAP_KINDS = ["delta", "pb", "invalid", "waiting"] as const;
@@ -287,6 +293,9 @@ function readQuery(): HarnessQuery {
     limits: q.get("limits") === "1",
     flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
     pit: q.get("pit") === "approach" ? "approach" : null,
+    invalid: q.get("invalid") === "1",
+    noDelta: q.get("delta") === "none",
+    aeroOpen: q.get("aero") === "open",
     gt: readGtLike(q.get("gt")),
     tp: readTinyPedal(q.get("tp")),
   };
@@ -339,6 +348,7 @@ function readGtLike(raw: string | null): GtLikeSettings {
  * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
  * `limits=1` race control's banner calling the lap deleted, `flag=blue|blueWarn|lapped` the blue flag (large for its
  * first seconds), after its warning, or a lapped car ahead, `pit=approach` the pit pill after a Box call on the way in.
+ * `invalid=1` cuts the running lap for track limits, and `delta=none` draws the HUD before there is a lap to compare with; `aero=open` opens DRS / X-mode.
  * `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
@@ -398,7 +408,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
     return () => window.clearInterval(id);
   }, [fixture]);
   const t = useMemo(() => {
-    const now = step < before.length ? before[step] : fixture.t;
+    const frame = step < before.length ? before[step] : fixture.t;
+    const now = query.aeroOpen ? { ...frame, activeAeroMode: "X_MODE" as const } : frame;
     let withPit = now.pit && strategy ? { ...now, pit: { ...now.pit, strategy } } : now;
     if (ownCalls && query.limits && withPit.trackLimits) {
       withPit = { ...withPit, trackLimits: { ...withPit.trackLimits, message: { kind: "lap_invalid", text: "Track limits · lap deleted", detail: "Turn 4", atMs: 0 } } };
@@ -413,7 +424,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
       ...withPit,
       race: query.flag === "lapped" ? { ...race, lappedAhead: "RUB" } : { ...race, blueFlag: "MUS", blueFlagWarn: query.flag === "blueWarn" || undefined },
     };
-  }, [fixture.t, before, step, strategy, query.flag, query.limits, query.pit, ownCalls, ownPit]);
+  }, [fixture.t, before, step, strategy, query.flag, query.limits, query.pit, query.aeroOpen, ownCalls, ownPit]);
   const onChangePitStrategy = (patch: Partial<PitStrategyState>) =>
     setStrategy((s) => (fixture.t.pit ? { ...(s ?? fixture.t.pit.strategy), ...patch } : s));
   const { tracker } = useLapDeltaTracker(fixture.t, track.totalLengthM);
@@ -475,7 +486,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         <HudRunProvider t={t}>
           <Style
             t={t}
-            deltaS={fixture.deltaS}
+            deltaS={query.noDelta ? null : fixture.deltaS}
             map={map}
             compound={fixture.compound}
             revRange={revRangeOf(fixture.t)}
@@ -483,7 +494,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             trackCode="RWA"
             mfd={phone || query.touch ? undefined : mfd}
             ffb={query.ffb ? <FfbMeter force={0.34} clipping={false} peak={0.78} /> : null}
-            lapInvalid={false}
+            lapInvalid={query.invalid}
             towerGaps="interval"
             mapMode={query.map}
             weather={query.scenario === "lights" ? null : fixture.weather}
@@ -503,7 +514,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
         <div
           data-touch-ignore=""
-          className={`absolute left-1/2 w-max -translate-x-1/2 ${phone ? "landscape:top-[96px] phone:landscape:top-[72px] portrait:top-[208px] phone:portrait:top-[210px]" : ""}`}
+          className={`absolute left-1/2 w-max -translate-x-1/2 ${phone ? PHONE_HUD_NOTICES : ""}`}
           style={phone ? undefined : { top: 16 + Math.round((style.options.topClearanceFor?.(undefined) ?? style.options.topClearance ?? 0) * zoom * query.size) }}
         >
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>

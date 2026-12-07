@@ -9,7 +9,6 @@
     "raceLap": "Tur {lap}",
     "raceLapOfTotal": "Tur {lap}/{total}",
     "raceLaps": "{laps} tur",
-    "best": "En iyi",
     "tyres": "Lastikler",
     "tyre": "{corner}: {temp}, kalan diş %{tread}"
   },

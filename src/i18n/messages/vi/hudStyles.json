@@ -9,7 +9,6 @@
     "raceLap": "Vòng {lap}",
     "raceLapOfTotal": "Vòng {lap}/{total}",
     "raceLaps": "{laps} vòng",
-    "best": "Tốt nhất",
     "tyres": "Lốp",
     "tyre": "{corner}: {temp}, gai lốp còn {tread}%"
   },
