@@ -33,6 +33,8 @@ import { PORSCHE_934_RSR_SIM_PROFILE, createPorsche934RsrSim } from "@/lib/sim/c
 import { PORSCHE_934_RSR_CONFIG } from "@/lib/sim/classic/Porsche934RsrConfig";
 import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
+import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
+import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { VW_SCIROCCO_SIM_PROFILE, createVwSciroccoSim } from "@/lib/sim/road/VwSciroccoSim";
@@ -294,6 +296,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: BMW_M6_GT3_SIM_PROFILE,
     simProfile: BMW_M6_GT3_SIM_PROFILE,
     rigConfig: BMW_M6_GT3_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's MX-5 GT4: its only body is its ported GLB, which brings its own cameras
+  "mx5-gt4": {
+    id: "mx5-gt4",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createMx5Gt4Sim(track, trackRoot, bodyPlan),
+    limiterRpm: MX5_GT4_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: MX5_GT4_SIM_PROFILE,
+    simProfile: MX5_GT4_SIM_PROFILE,
+    rigConfig: MX5_GT4_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

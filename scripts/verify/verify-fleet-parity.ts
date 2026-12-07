@@ -22,6 +22,7 @@ import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
+import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
@@ -66,6 +67,7 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'nissan-r32-jtcc', cfg: NISSAN_R32_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
   { id: 'nissan-r33-jgtc', cfg: NISSAN_R33_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
   { id: 'bmw-m1-procar', cfg: BMW_M1_PROCAR_CONFIG as unknown as CarPhysicsConfig, carClass: 'classic', assisted: false },

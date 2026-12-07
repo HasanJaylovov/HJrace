@@ -5,6 +5,7 @@ import { BMW_M4_GT3_SOUND, F1_2026_SOUND, type CarSoundSource } from "@/lib/sim/
 import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
+import { MX5_GT4_SOUND } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
@@ -48,6 +49,7 @@ export type BuiltInCarId =
   | "amg-gt3"
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
+  | "mx5-gt4"
   | "mtr-496r"
   | "zonda-c12r"
   | "lc-lmdh"
@@ -140,6 +142,7 @@ type PhysicsCheckKey = "amgGt3" | "lc26" | "lc25" | "f12026" | "lmdh" | "liana" 
 const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "amg-gt3": "amgGt3",
   "bmw-m6-gt3": "modRelease",
+  "mx5-gt4": "modRelease",
   lc26: "lc26",
   lc25: "lc25",
   "f12026-car": "f12026",
@@ -334,6 +337,20 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
     swatch: ["#e8e8e8", "#d81010", "#181818"],
     files: ["lips.jpg", "mat_ext_paint_1.jpg", "mat_ext_paint_3.jpg", "mat_int_paint.jpg", "rims.jpg", "tex_ext_livery.png", "tex_ext_misc.png"],
   },
+];
+
+/**
+ * The MX-5's seven liveries, from iballobar13's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]: the
+ * GLB's own silver first, which changes nothing
+ */
+const MX5_GT4_SKINS: readonly CarSkin[] = [
+  { id: "00_silver", name: "Silver", swatch: ["#888888", "#585858"], files: [] },
+  { id: "00_soul_red_metallic", name: "Soul Red Metallic", swatch: ["#880808", "#180808"], files: ["body.jpg"] },
+  { id: "56_mazdaspeed", name: "#56 Mazdaspeed", swatch: ["#f8f8f8", "#0888f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "5_nerol", name: "#5 Nerol", swatch: ["#f8e808", "#780808"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "67_mazdaspeed", name: "#67 Mazdaspeed", swatch: ["#f8f8f8", "#080868"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "70_mazdaspeed", name: "#70 Mazdaspeed", swatch: ["#780808", "#f8f8f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "77_katayama", name: "#77 Katayama", swatch: ["#f8d808", "#08a858"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
 ];
 
 export interface CarDefinition {
@@ -544,6 +561,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb",
     skins: BMW_M6_GT3_SKINS,
     sound: BMW_M6_GT3_SOUND,
+  },
+  {
+    id: "mx5-gt4",
+    classId: "gt3",
+    title: "Mazda MX-5 NE GT4",
+    sub: "2027 · 2.0 L turbo four · GT4",
+    badge: "MX-5 GT4",
+    quality: "own",
+    // iballobar13's mod: model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Mazda MX-5 NE GT4",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/downloads/mazda-mx-5-ne-gt4-rallygt.87402/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/mazda-mx-5-ne-gt4-rallygt.87402/",
+    },
+    physics: "mx5-gt4",
+    // The mod's year [spec ui_car.json]
+    year: 2027,
+    modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
+    skins: MX5_GT4_SKINS,
+    sound: MX5_GT4_SOUND,
   },
   {
     id: "mtr-496r",

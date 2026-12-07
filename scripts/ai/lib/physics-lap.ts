@@ -24,6 +24,7 @@ import { createBmwM1ProcarSim } from '../../../src/lib/sim/classic/BmwM1ProcarSi
 import { createChaparral2d67Sim, createChaparral2dSim } from '../../../src/lib/sim/classic/Chaparral2dSim';
 import { createPorsche934RsrSim } from '../../../src/lib/sim/classic/Porsche934RsrSim';
 import { createBmwM6Gt3Sim } from '../../../src/lib/sim/gt3/BmwM6Gt3Sim';
+import { createMx5Gt4Sim } from '../../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createF12007Sim } from '../../../src/lib/sim/f1-2007/F12007Sim';
 import { createVwSciroccoSim } from '../../../src/lib/sim/road/VwSciroccoSim';
 import type { RacingLineId, VehicleModelId } from '../../../src/types/f1';
@@ -108,6 +109,8 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createPorsche934RsrSim(track, root);
     case 'bmw-m6-gt3':
       return createBmwM6Gt3Sim(track, root);
+    case 'mx5-gt4':
+      return createMx5Gt4Sim(track, root);
     case 'f1-2007':
       return createF12007Sim(track, root);
     default:

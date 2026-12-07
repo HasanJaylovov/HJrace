@@ -17,6 +17,7 @@ import { F12026_CAR_CONFIG } from "./f12026-car/F12026CarConfig";
 import { LC25_CAR_CONFIG } from "./f12025-car/Lc25Config";
 import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
 import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
+import { MX5_GT4_CONFIG } from "./gt3/Mx5Gt4Config";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
@@ -39,6 +40,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "f12026-car": "f1",
   "amg-gt3": "gt3",
   "bmw-m6-gt3": "gt3",
+  "mx5-gt4": "gt3",
   // A closed road car: the GT3 sheet (tyres, electronics, mechanical grip, dampers, fuel)
   liana: "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
@@ -180,6 +182,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   // The setup's 52-80 % is of the line pressure: on the bigger front calipers 63.3-86.4 % of the torque, here on the
   // 0.3 % clicks through the default 66.1
   "bmw-m6-gt3": { ...rigidBaseline(BMW_M6_GT3_CONFIG, "bmw-m6-gt3"), brakeBiasRangePct: [63.4, 86.2] },
+  // Bias 40–80 % [spec setup.ini FRONT_BIAS]
+  "mx5-gt4": { ...rigidBaseline(MX5_GT4_CONFIG, "mx5-gt4"), brakeBiasRangePct: [40, 80] },
   liana: rigidBaseline(SUZUKI_LIANA_CONFIG, "liana"),
   // Its 58 % sits below a GT3's bias range: the mod's adjuster runs from 52 % [spec setup.ini FRONT_BIAS] to the 78 %
   // every car stops at
@@ -215,6 +219,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "f12026-car": F12026_CAR_CONFIG as unknown as CarPhysicsConfig,
   "amg-gt3": AMG_GT3_CONFIG as unknown as CarPhysicsConfig,
   "bmw-m6-gt3": BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
+  "mx5-gt4": MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,

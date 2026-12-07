@@ -3,7 +3,7 @@
  * (a g-g-v table), on the flat test pad with the aids the AI drives with.
  *
  *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|lc-lmdh|nissan-r33-jgtc|
- *     nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|bmw-m6-gt3|
+ *     nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|bmw-m6-gt3|mx5-gt4|
  *     f1-2007|ka100|all] [--out public/ai/ggv.json]
  *
  * Cornering: an ISO 4138-style slow steer ramp at each held speed, the best 1 s mean lateral g (scripts/lib/handling-
@@ -24,6 +24,7 @@ import { createBmwM1ProcarSim } from '../../src/lib/sim/classic/BmwM1ProcarSim';
 import { createChaparral2d67Sim, createChaparral2dSim } from '../../src/lib/sim/classic/Chaparral2dSim';
 import { createPorsche934RsrSim } from '../../src/lib/sim/classic/Porsche934RsrSim';
 import { createBmwM6Gt3Sim } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
+import { createMx5Gt4Sim } from '../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createF12007Sim } from '../../src/lib/sim/f1-2007/F12007Sim';
 import { createVwSciroccoSim } from '../../src/lib/sim/road/VwSciroccoSim';
 import { createKa100KartSim } from '../../src/lib/sim/kart/Ka100Sim';
@@ -51,6 +52,7 @@ type CarId =
   | 'porsche-934-rsr'
   | 'f1-2007'
   | 'bmw-m6-gt3'
+  | 'mx5-gt4'
   | 'ka100';
 const argv = process.argv.slice(2);
 const opt = (name: string, fallback: string) => {
@@ -80,6 +82,7 @@ const makers: Record<CarId, () => SimulatorCar> = {
   'chaparral-2d-67': () => createChaparral2d67Sim(pad),
   'porsche-934-rsr': () => createPorsche934RsrSim(pad),
   'bmw-m6-gt3': () => createBmwM6Gt3Sim(pad),
+  'mx5-gt4': () => createMx5Gt4Sim(pad),
   'f1-2007': () => createF12007Sim(pad),
   ka100: () => createKa100KartSim(pad),
 };

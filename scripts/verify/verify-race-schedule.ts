@@ -314,6 +314,7 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     'vw-scirocco-gtx': 'road',
     'porsche-934-rsr': 'road',
     'bmw-m6-gt3': 'gt3',
+    'mx5-gt4': 'gt3',
   };
   /** The car's plan check here, as `racingLineFor` and `planCheckFor` (track-data.ts) read it */
   const planOf = (data: TrackFile, vehicle: string): Check | undefined => {

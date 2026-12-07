@@ -44,6 +44,8 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "f1-2007") return [17_500, 18_700];
   // The M6's eight wheel LEDs: green from 4900 rpm, 200 rpm apart, blinking from 6500 [spec extension LED_RPM_0–7]
   if (carId === "bmw-m6-gt3") return [4900, 6500];
+  // The MX-5's data has no shift lights: up to its 7250 rpm up-shift [spec drivetrain.ini AUTO_SHIFTER UP], from 1000 below [est]
+  if (carId === "mx5-gt4") return [6250, 7250];
   // A kart has no shift light and one gear: the lights climb to just under its 16 000 rpm limiter [est]
   if (carId === "ka100") return [12_500, 15_800];
   // The GT3 up to its 7250 rpm up-shift under the endurance trim's 7450 rpm limiter

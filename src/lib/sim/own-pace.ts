@@ -61,6 +61,7 @@ export const PROFILE_RACING_LINE: Readonly<Record<VehicleModelId, RacingLineId>>
   'f12026-car': 'f1',
   'amg-gt3': 'gt3',
   'bmw-m6-gt3': 'gt3',
+  'mx5-gt4': 'gt3',
   liana: 'road',
   'mtr-496r': 'gt3',
   'zonda-c12r': 'gt3',
