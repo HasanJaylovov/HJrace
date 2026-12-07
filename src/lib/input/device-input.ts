@@ -380,7 +380,10 @@ export interface DeviceFrame {
   clutch: number;
   /** True when a calibrated wheel clutch pedal is bound AND its Gamepad device is currently connected */
   wheelClutchConnected?: boolean;
-  /** Steering straight to the rack (wheel), −1..1, + = right */
+  /**
+   * Steering straight to the rack, −1..1, + = right: a wheel's, or the phone's tilt while a controller drives with
+   * Phone tilt on (padSteer is then unset: the stick doesn't steer)
+   */
   analogSteer?: number;
   /** Raw controller stick for the physics' steering assist */
   padSteer?: number;
@@ -831,14 +834,20 @@ export class DeviceInputReader {
   /**
    * `gyroSteer` gives the gyro steering (−1..1) of the DualSense or DualShock 4 with that Gamepad API id, streaming
    * over WebHID, when it is on: it is asked only for the pad that steers, so a pad lying on the desk never steers for
-   * an Xbox pad or for the other kind of Sony pad
+   * an Xbox pad or for the other kind of Sony pad.
+   *
+   * `phoneTilt` gives the steering (−1..1) of the phone's own tilt (phone-tilt.ts) when Phone tilt is on: a controller
+   * with the standard layout then steers with it straight to the rack, as touch tilt does, and its stick steers nothing
+   * (a thumb resting on it would fight the tilt). Undefined (no reading yet: no sensor, no motion access) leaves the
+   * stick steering. The pedals and buttons are the controller's either way.
    */
   read(
     pads: readonly PadLike[],
     settings: DeviceInputSettings,
     dtSeconds: number,
     vehicle?: string,
-    gyroSteer?: (padId: string) => number | undefined
+    gyroSteer?: (padId: string) => number | undefined,
+    phoneTilt?: () => number | undefined
   ): DeviceFrame {
     const held = new Set<PadAction>();
     const triggersDown = new Set<number>();
@@ -906,9 +915,13 @@ export class DeviceInputReader {
         const rawStickX = pad.axes[0] || 0;
         if (pad.mapping === "standard") {
           frame.source = "controller";
-          frame.padSteer = rawStickX;
-          const gyro = gyroSteer && isGyroPadId(pad.id) ? gyroSteer(pad.id) : undefined;
-          if (gyro !== undefined) frame.gyroSteer = gyro;
+          const tilt = phoneTilt?.();
+          if (tilt !== undefined) frame.analogSteer = tilt;
+          else {
+            frame.padSteer = rawStickX;
+            const gyro = gyroSteer && isGyroPadId(pad.id) ? gyroSteer(pad.id) : undefined;
+            if (gyro !== undefined) frame.gyroSteer = gyro;
+          }
           const pedals = padPedals(pad, settings.padTuning);
           frame.throttle = pedals.throttle;
           frame.brake = pedals.brake;
