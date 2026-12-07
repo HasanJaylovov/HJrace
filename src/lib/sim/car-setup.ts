@@ -73,7 +73,7 @@ export interface ChassisSetup {
   heaveFastReboundRearPct: number;
   /** Radiator opening in steps from the baseline (− = taped up: less drag, a hotter engine) */
   radiatorTapeSteps: number;
-  /** Which of the car's homologated gear sets (`CarPhysicsConfig.gearSets`): 0 its first, the sprint set */
+  /** Which of the car's gear sets (`CarPhysicsConfig.gearSets`): 0 its first. The car's setup sheet caps it at its own count */
   gearRatioSet: number;
   /**
    * Tyre blankets: 1 on (the tyres leave the garage warm at every start), −1 off, 0 the car's own way (on for a car
@@ -185,7 +185,8 @@ export const CHASSIS_LIMITS: Record<keyof ChassisSetup, SetupRange> = {
   heaveFastReboundFrontPct: { min: -40, max: 40, step: 5 },
   heaveFastReboundRearPct: { min: -40, max: 40, step: 5 },
   radiatorTapeSteps: { min: -2, max: 4, step: 1 },
-  gearRatioSet: { min: 0, max: 1, step: 1 },
+  // Up to sixteen sets; a car's sheet (setup-sheet.ts) and the sim cap it at the sets the car has
+  gearRatioSet: { min: 0, max: 15, step: 1 },
   tyreBlankets: { min: -1, max: 1, step: 1 },
 };
 
