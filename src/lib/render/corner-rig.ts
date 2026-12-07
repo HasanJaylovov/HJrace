@@ -64,6 +64,11 @@ export interface WheelSeating {
   hubs?: boolean;
   /** How far the drawn pose is carried forward past the tyres' state (s): the hubs move on by their own rate */
   leadS?: number;
+  /**
+   * The frame's time (s, one value for every view drawn in the frame): each tyre's patch squash is eased toward the new
+   * one over it (a 30 Hz low-pass, `TyreDeformationHandle.update`). Absent: taken as it is
+   */
+  timeS?: number;
 }
 
 /** The ground probe starts this far above the wheel's first estimate, so a road a little above it is still found */
@@ -469,7 +474,7 @@ function seatTyre(
     } else {
       setLevelProfile(road.along, PROFILE_ALONG * R);
     }
-    tyre.update(state, wheelRotationRad, d);
+    tyre.update(state, wheelRotationRad, d, wheels.timeS);
   }
 
   // The contact shadow under the patch (the rig's root is the car frame the contact is in)

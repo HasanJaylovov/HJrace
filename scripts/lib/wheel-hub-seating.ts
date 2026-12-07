@@ -227,6 +227,8 @@ export function driveKerb(rig: Lc26Rig, hubs: boolean): KerbRun {
     const s = car.sMeters;
     if (s > WINDOW_TO_S) break;
     if (s < WINDOW_FROM_S) continue;
+    // (the sim's own clock: each tyre's patch squash is eased over it, the same every run)
+    wheels.timeS = (tick + 1) * TICK_S;
     updateCorners(rig.corners, -car.telemetry.steering * car.maxSteerAngleRad, car.wheelRotationRad, wheels);
     rig.arms?.update();
     const tyres = car.tyreVisuals!;
