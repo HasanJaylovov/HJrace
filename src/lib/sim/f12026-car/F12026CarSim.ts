@@ -2824,6 +2824,8 @@ export class F12026CarSim implements SimulatorCar {
       // The driver's clutch pedal while it is pressed at all; let go, the car works its own clutch
       clutch: Number.isFinite(raw.clutch) && (raw.clutch ?? 0) > 0 ? clamp(raw.clutch ?? 0, 0, 1) : undefined,
       clutchBound: raw.clutchBound,
+      // The driver's handbrake while it is pulled at all (a car without one has no torque behind it)
+      handbrake: Number.isFinite(raw.handbrake) && (raw.handbrake ?? 0) > 0 ? clamp(raw.handbrake ?? 0, 0, 1) : undefined,
     };
     if (inputs.toggleXMode && this.profile.hasDrs) this.drsPressPending = true;
     // Whole control ticks of this frame; what is left over waits for the next (the pose is drawn carried forward by it)
@@ -3025,6 +3027,8 @@ export class F12026CarSim implements SimulatorCar {
             ? undefined
             : selectGear,
         clutch: pinned ? 1 : this.aiAutopilot ? cmd.clutch : this.vehicle.autoClutch ? inputs.clutch : (inputs.clutch ?? 0),
+        // The driver's hand only: the autopilot never pulls it
+        handbrake: this.aiAutopilot ? undefined : inputs.handbrake,
       };
       // A car whose state has blown up hands back a non-finite command: the rack must not keep it past the rescue
       this.steerCmd = Number.isFinite(vin.steer) ? vin.steer : 0;
