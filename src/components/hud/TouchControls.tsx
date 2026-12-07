@@ -29,21 +29,26 @@ import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-
 import {
   TOUCH_CHROME,
   clampTouchPart,
-  fitTouchLayout,
+  fitTouchLayouts,
   phoneHudKeepOuts,
   placeTouchParts,
+  touchButtonItems,
+  touchButtonPart,
   touchButtonSlots,
   touchClusters,
   touchMetrics,
   touchPartBoxes,
   touchPartFromFit,
+  touchPartOf,
   touchPartSide,
+  touchStackCollides,
+  touchStackKeepsTop,
   type Box,
   type PlacedItem,
-  type TouchFit,
+  type TouchFits,
   type TouchPartsContext,
 } from "@/lib/input/touch-layout";
-import { TOUCH_PART_IDS, touchOrientation, type TouchParts } from "@/lib/settings/touch-parts";
+import { TOUCH_PART_IDS, isTouchButtonId, touchOrientation, type TouchButtonId, type TouchParts } from "@/lib/settings/touch-parts";
 import { hudPanelsKey, rememberHudPanels, setTouchEditTarget, useTouchFrame, type TouchEditTarget } from "./touch-frame";
 import { Icon } from "@/components/ui/icons/Icon";
 import { HUD_BRAKE, HUD_GAIN, HUD_INFO, HUD_THROTTLE, HUD_VOID, HUD_VOLT, HUD_WHITE } from "./hud-format";
@@ -1113,9 +1118,18 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
   </button>
 );
 
-/** A driving button the car could show but has not got up now, drawn in the layout editor so the row's full width shows */
-const GhostSlot: React.FC = () => (
-  <span aria-hidden className="flex size-(--lc-touch-button) rounded-full" style={{ backgroundColor: GHOST_BG, boxShadow: GHOST_RING, opacity: 0.6 }} />
+/**
+ * A driving button the car could show but has not got up now, drawn in the layout editor (with its sign, where it has
+ * one) so the row's full width shows and the button can be moved before it ever comes up
+ */
+const GhostSlot: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+  <span
+    aria-hidden
+    className="flex size-(--lc-touch-button) items-center justify-center rounded-full"
+    style={{ backgroundColor: GHOST_BG, boxShadow: GHOST_RING, color: HUD_WHITE, opacity: 0.6 }}
+  >
+    {children}
+  </span>
 );
 
 /** Small round icon button for the top corner (pause, camera, recentre): 44 px to the touch */
@@ -1690,21 +1704,18 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   const lamps = Boolean(onToggleHeadlights);
   // The busiest this car could be (every driving button): a placed cluster is kept on screen at that width, and the
   // layout editor draws it, so a layout made in one car fits in another
-  const widest = useMemo(
-    () => touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) }),
-    [m, layout, tilt, tiltFallback, autoGearbox],
+  const widestSlots = useMemo(() => touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt), [autoGearbox, tilt]);
+  const carSlots = useMemo(
+    () => touchButtonSlots({ autoGearbox, hasErs, hasAero, headlights: lamps }, tilt),
+    [autoGearbox, hasErs, hasAero, lamps, tilt],
   );
-  const carClusters = useMemo(
-    () =>
-      touchClusters(m, {
-        layout,
-        tilt,
-        tiltNote: tiltFallback,
-        slots: touchButtonSlots({ autoGearbox, hasErs, hasAero, headlights: lamps }, tilt),
-      }),
-    [m, layout, tilt, tiltFallback, autoGearbox, hasErs, hasAero, lamps],
+  const widestRows = useMemo(
+    () => ({
+      flat: touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: widestSlots }),
+      stacked: touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: widestSlots, stack: true }),
+    }),
+    [m, layout, tilt, tiltFallback, widestSlots],
   );
-  const clusters = editing ? widest : carClusters;
   const panelsKey = hudPanelsKey(screen, hudLayout, hudScale);
   const seenPanels = useHudPanels(rootRef, !suspended, panelsKey);
   // Kept for the Settings preview, which draws the same panels while the drive is paused
@@ -1714,38 +1725,73 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     [screen, phoneHud, hudScale],
   );
   const keepOuts = useMemo(() => [TOUCH_CHROME, ...ruledPanels, ...seenPanels], [ruledPanels, seenPanels]);
+  const carRows = useMemo(
+    () => ({
+      flat: touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: carSlots }),
+      stacked: touchClusters(m, { layout, tilt, tiltNote: tiltFallback, slots: carSlots, stack: true }),
+    }),
+    [m, layout, tilt, tiltFallback, carSlots],
+  );
+  const rows = editing ? widestRows : carRows;
   // A panel first seen mid-drive moves the controls only if it would sit over them; another screen, HUD or setting
-  // fits them again from the start
-  const lastFit = useRef<{ key: unknown[]; keepOuts: Box[]; fit: TouchFit } | null>(null);
-  const fit = useMemo(() => {
-    const key = [screen, clusters, size, inset, lift, panelsKey, phoneHud];
+  // fits them again from the start. The fit says whether overtake and the headlamp stack over the other buttons, so a
+  // panel that leaves the controls be leaves the rows be too.
+  const lastFit = useRef<{ key: unknown[]; keepOuts: Box[]; fitted: { fits: TouchFits; keepOuts: Box[] } } | null>(null);
+  const fitted = useMemo(() => {
+    const key = [screen, rows, size, inset, lift, panelsKey, phoneHud];
     const prev = lastFit.current;
     if (prev && prev.key.every((v, i) => v === key[i])) {
       const added = keepOuts.filter((k) => !prev.keepOuts.includes(k));
-      const clear = added.every((k) => prev.fit.items.every((it) => !boxesTouch(it.box, k)));
+      const items = [...prev.fitted.fits.flat.items, ...(prev.fitted.fits.stacked?.items ?? [])];
+      const clear = added.every((k) => items.every((it) => !boxesTouch(it.box, k)));
       if (clear) {
         lastFit.current = { ...prev, keepOuts };
-        return prev.fit;
+        return prev.fitted;
       }
     }
-    const next = fitTouchLayout({ width: screen.width, height: screen.height, safe: screen.safe, clusters, keepOuts, size, inset, lift });
-    lastFit.current = { key, keepOuts, fit: next };
+    const input = { width: screen.width, height: screen.height, safe: screen.safe, clusters: rows.flat, keepOuts, size, inset, lift };
+    const next = { fits: fitTouchLayouts(input, rows.stacked), keepOuts };
+    lastFit.current = { key, keepOuts, fitted: next };
     return next;
-  }, [screen, clusters, keepOuts, size, inset, lift, panelsKey, phoneHud]);
-  // Then the clusters the player placed in the layout editor, for this orientation, where they put them
+  }, [screen, rows, keepOuts, size, inset, lift, panelsKey, phoneHud]);
+  // Then the clusters the player placed in the layout editor, for this orientation, where they put them; stacked
+  // unless that runs the extra row into something they placed
   const orientation = touchOrientation(screen.width, screen.height);
   const layoutParts = parts?.[orientation];
-  const partsCtx = useMemo<TouchPartsContext>(() => ({ clusters, widest, frame: fit.frame }), [clusters, widest, fit.frame]);
   const legacyShifts = !parts?.split?.[orientation];
-  const shown = useMemo(
-    () => placeTouchParts(fit, partsCtx, layoutParts, { legacyShifts }),
-    [fit, partsCtx, layoutParts, legacyShifts],
-  );
+  const placedRows = useMemo(() => {
+    const { fits } = fitted;
+    const frame = fits.flat.frame;
+    const flatCtx: TouchPartsContext = { clusters: rows.flat, widest: widestRows.flat, frame };
+    const flat = { fit: fits.flat, ctx: flatCtx, shown: placeTouchParts(fits.flat, flatCtx, layoutParts, { legacyShifts }) };
+    if (!fits.stacked || !touchStackKeepsTop(rows.stacked, layoutParts)) return { stack: false, clusters: rows.flat, widest: widestRows.flat, ...flat };
+    const stackedCtx: TouchPartsContext = { clusters: rows.stacked, widest: widestRows.stacked, frame };
+    const shownStacked = placeTouchParts(fits.stacked, stackedCtx, layoutParts, { legacyShifts });
+    if (touchStackCollides(flat.shown, shownStacked, fitted.keepOuts)) return { stack: false, clusters: rows.flat, widest: widestRows.flat, ...flat };
+    return { stack: true, clusters: rows.stacked, widest: widestRows.stacked, fit: fits.stacked, ctx: stackedCtx, shown: shownStacked };
+  }, [fitted, rows, widestRows, layoutParts, legacyShifts]);
+  const { clusters, fit, shown } = placedRows;
+  const partsCtx = placedRows.ctx;
 
-  // While the layout editor is open it frames each cluster where it is drawn, and moves it by this screen's rules
+  // The driving buttons still in the row, where they sit in it: the editor draws every one the row can hold
+  const rowButtons = (up: ReadonlySet<TouchButtonId> | null) => touchButtonItems(shown, clusters, up);
+
+  // While the layout editor is open it frames each cluster where it is drawn, and each driving button, and moves them
+  // by this screen's rules
   useEffect(() => {
     if (!editing) return;
-    const boxes = touchPartBoxes(shown);
+    const inRow = touchButtonItems(shown, clusters, null);
+    const boxes = touchPartBoxes({ ...shown, items: [...shown.items, ...inRow] });
+    // The row's frame is the buttons left in it, not all the room kept for them; with none left, it has none
+    const rowPart = touchPartOf("buttons", "right");
+    if (rowPart && clusters.right.some((it) => it.block)) {
+      const left = inRow.filter((it) => it.side === "right").map((it) => it.box);
+      if (left.length) {
+        const x = Math.min(...left.map((b) => b.x));
+        const y = Math.min(...left.map((b) => b.y));
+        boxes[rowPart] = { x, y, w: Math.max(...left.map((b) => b.x + b.w)) - x, h: Math.max(...left.map((b) => b.y + b.h)) - y };
+      } else delete boxes[rowPart];
+    }
     const target: TouchEditTarget = {
       frame: screen,
       orientation,
@@ -1757,7 +1803,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
         const side = touchPartSide(clusters, id);
         return side ? [[id, side]] : [];
       })),
+      rowOf: Object.fromEntries(inRow.flatMap((it) => {
+        const row = touchPartOf("buttons", it.side);
+        return row ? [[it.id, row]] : [];
+      })),
       partOf: (id) => {
+        if (isTouchButtonId(id)) {
+          const it = layoutParts?.[id] ? null : inRow.find((b) => b.id === id);
+          return layoutParts?.[id] ?? (it ? touchButtonPart(partsCtx, it) : null);
+        }
         const side = touchPartSide(clusters, id);
         return (
           layoutParts?.[id] ??
@@ -1801,12 +1855,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     );
   };
 
-  // When the player swapped or dragged pedals / driving buttons to the left half of the screen, mirror the pedal
-  // order (throttle outer-left, brake inboard) and anchor the button row to the left edge
+  // When the player swapped or dragged the pedals to the left half of the screen, mirror the pedal order (throttle
+  // outer-left, brake inboard); the driving buttons' row fills from that side too (touch-layout.ts `touchButtonItems`)
   const pedalsItem = shown.items.find((p) => p.id === "pedals");
   const pedalsOnLeft = Boolean(pedalsItem && pedalsItem.box.x + pedalsItem.box.w / 2 < shown.frame.W / 2);
-  const buttonsItem = shown.items.find((p) => p.id === "buttons" && p.side === "right");
-  const buttonsOnLeft = Boolean(buttonsItem && buttonsItem.box.x + buttonsItem.box.w / 2 < shown.frame.W / 2);
 
   const brakeSpec: PairButtonSpec = { label: lbl.brake, color: HUD_BRAKE, icon: "brake", pressed: vis.brakeBtn, onChange: setBrakeBtn, auto: autoBrake, autoLabel: lbl.auto };
   const throttleSpec: PairButtonSpec = { label: lbl.throttle, color: HUD_THROTTLE, icon: "keyUp", pressed: vis.throttleBtn, onChange: setThrottleBtn, auto: autoThrottle, autoLabel: lbl.auto };
@@ -1918,12 +1970,15 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    * portrait phones (three to a row) — keeping clear of `TiltNote` and never shifting existing buttons when
    * `Headlights` appears or disappears.
    */
-  const editSlots = editing ? touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt) : null;
-  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end", slotSide: "left" | "right" = align === "end" ? "right" : "left") => {
+  const editSlots = editing ? widestSlots : null;
+  // In the layout editor a row is as long as it can get: the buttons up now, then a ring for each the car could add
+  const withSlots = (buttons: React.ReactNode[], slots: number, key: string) => {
     const up = buttons.filter(Boolean);
-    // In the layout editor the row is as long as it can get: the buttons up now, then a ring for each the car could add
-    const slots = editSlots ? (slotSide === "right" ? editSlots.right : editSlots.left) : 0;
-    for (let i = up.length; i < slots; i++) up.push(<GhostSlot key={`slot-${i}`} />);
+    if (editSlots) for (let i = up.length; i < slots; i++) up.push(<GhostSlot key={`${key}-${i}`} />);
+    return up;
+  };
+  const buttonRow = (buttons: React.ReactNode[], align: "start" | "end", slotSide: "left" | "right" = align === "end" ? "right" : "left") => {
+    const up = withSlots(buttons, editSlots ? (slotSide === "right" ? editSlots.right : editSlots.left) : 0, "slot");
     if (!up.length) return null;
     if (align === "end") {
       const maxWidth = Number.isFinite(m.rowMax) ? m.rowMax * m.button + (m.rowMax - 1) * m.buttonGap : undefined;
@@ -1935,6 +1990,39 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     }
     return <div className="flex justify-start" style={{ gap: m.buttonGap }}>{up}</div>;
   };
+  /**
+   * The right cluster's driving buttons, each where the layout put it: in their row (one, or overtake and the headlamp
+   * over the rest), or where the player placed it on its own. The layout editor draws every one the row can hold, those
+   * not up now as rings with their sign.
+   */
+  const buttonNodes: Record<TouchButtonId, React.ReactNode> = { aero, boost, overtake, reverse: tilt ? null : gearButton, headlights };
+  const buttonSigns: Record<TouchButtonId, React.ReactNode> = {
+    aero: <Icon name="drsClosed" size="md" />,
+    boost: <Icon name="overtake" size="md" />,
+    overtake: <span className="text-[11px] font-semibold leading-none">{lbl.overtakeShort}</span>,
+    reverse: <span className="lc-disp text-[20px] leading-none">R</span>,
+    headlights: <Icon name="headlights" size="md" />,
+  };
+  const upButtons = new Set((Object.keys(buttonNodes) as TouchButtonId[]).filter((id) => buttonNodes[id]));
+  const drivingButtons = [...shown.items.filter((it) => isTouchButtonId(it.id)), ...rowButtons(editing ? null : upButtons)].map((it) => {
+    const id = it.id as TouchButtonId;
+    const node = buttonNodes[id] ?? (editing ? <GhostSlot>{buttonSigns[id]}</GhostSlot> : null);
+    if (!node || it.side === "centre") return null;
+    const b = it.box;
+    return (
+      <div
+        key={`button-${id}`}
+        className="absolute"
+        style={{
+          [it.side]: it.side === "left" ? b.x : shown.frame.W - b.x - b.w,
+          bottom: shown.frame.H - b.y - b.h,
+          ...(it.scale !== 1 ? { transform: `scale(${it.scale})`, transformOrigin: `bottom ${it.side}` } : null),
+        }}
+      >
+        {node}
+      </div>
+    );
+  });
 
   return (
     <div
@@ -1966,7 +2054,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           </div>
           {/* Bottom-right: throttle under the right thumb, shift-up and auxiliary buttons above it */}
           {placed("shiftUp", "right", shiftUp)}
-          {placed("buttons", "right", buttonRow([aero, boost, overtake, headlights], buttonsOnLeft ? "start" : "end", "right"))}
+          {drivingButtons}
           {placed("throttle", "right", throttlePedal)}
         </>
       ) : (
@@ -1987,7 +2075,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           {/* Bottom-right: shift paddles (independently movable) and auxiliary driving buttons above the pedals */}
           {placed("shiftUp", "right", shiftUp)}
           {placed("shiftDown", "right", shiftDown)}
-          {placed("buttons", "right", buttonRow([aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
+          {drivingButtons}
           {placed("pedals", "right", pedalPair)}
         </>
       )}
