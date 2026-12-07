@@ -1274,6 +1274,7 @@
     "showPart": "Show {part}",
     "hidePart": "Hide {part}",
     "resize": "Drag to resize",
+    "rowHint": "Tap one of these buttons to move or resize it on its own.",
     "resetAll": "Reset layout",
     "swapSides": "Swap sides",
     "cancel": "Cancel",
