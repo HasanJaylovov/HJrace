@@ -628,6 +628,14 @@ const Credits: React.FC = () => {
               {tx("dashBy", { name: "Ignacio Prieto" })}
             </CreditRow>
           ) : null}
+          {carListed("mx5-gt4") ? (
+            <CreditRow title="Mazda MX-5 NE GT4">
+              {tx("m6Work", { car: "Mazda MX-5 NE GT4", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("zonda-c12r") ? (
             <CreditRow title="Pagani Zonda C12R">
               {tx("m6Work", { car: "Pagani Zonda C12R", author: "Exzzeria" })} (
