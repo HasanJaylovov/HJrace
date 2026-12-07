@@ -648,7 +648,7 @@ export class MultiplayerSyncManager {
   private memberSeenMs = new Map<string, number>();
   /** Host: members dropped for silence, kept so their next packet puts them back (a guest only says hello once) */
   private lapsedMembers = new Map<string, LobbyPlayer>();
-  private lobbySettings: LobbySettings = withLobbyDefaults({ trackId: DEFAULT_TRACK_ID, laps: 5, collisions: 'on', carClass: 'any' });
+  private lobbySettings: LobbySettings = withLobbyDefaults({ trackId: DEFAULT_TRACK_ID, laps: 5, collisions: 'ghost_lap1', carClass: 'any' });
   /** Host: the start was picked by hand in this room, so picking a class no longer sets it (`setLobbySettings`) */
   private startTypePicked = false;
   private activeRace: RaceStartInfo | null = null;

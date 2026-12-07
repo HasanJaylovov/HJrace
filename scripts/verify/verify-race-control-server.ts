@@ -52,7 +52,7 @@ const slotOfClass = (classId: CarClassId): RaceSlot | null => {
   return null;
 };
 const migrations = (...files: string[]) => files.map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
-const SCHEMA = migrations('0001_lap_boards.sql', '0002_race_results.sql', '0011_accounts.sql', '0012_driver_bans.sql', '0013_race_control.sql');
+const SCHEMA = migrations('0001_lap_boards.sql', '0002_race_results.sql', '0011_accounts.sql', '0012_driver_bans.sql', '0013_race_control.sql', '0019_safety_ghost.sql');
 
 const controls = (ws: FakeSocket): ControlMessage[] => ws.sent.map((m) => sanitizeControl(m.ctl)).filter((c): c is ControlMessage => c !== null);
 const stewardCalls = (ws: FakeSocket): StewardCall[] => controls(ws).flatMap((c) => (c.type === 'steward' ? [c.call] : []));
@@ -77,14 +77,24 @@ const KEY_AL = 'k'.repeat(40);
 const KEY_BEA = 'b'.repeat(40);
 
 /** Al and Bea on the grid of the race at `at` (this file's F1 week unless given); `lightsOut` as the cars count it */
-async function setup(env: Record<string, string>, ratings: Record<string, number> = {}, at: RaceSlot = slot): Promise<Setup> {
+/** A stored rating: its value (three races), or the row's columns */
+type Rating = number | { sr: number; races: number; ghosted?: number; ghost_count?: number };
+
+async function setup(env: Record<string, string>, ratings: Record<string, Rating> = {}, at: RaceSlot = slot, lateRatings: Record<string, Rating> = {}): Promise<Setup> {
   const vehicle = raceRules(at).race.vehicle;
   let nowMs = at.startsMs - 10 * 60_000;
   const state = fakeState();
   const db = fakeD1(SCHEMA);
-  for (const [key, sr] of Object.entries(ratings)) {
-    await db.prepare('INSERT INTO safety_ratings (identity, sr, races, updated_ms) VALUES (?, ?, 3, 1)').bind(`key:${await sha256Hex(key)}`, sr).run();
-  }
+  const rate = async (all: Record<string, Rating>) => {
+    for (const [key, rating] of Object.entries(all)) {
+      const r = typeof rating === 'number' ? { sr: rating, races: 3 } : rating;
+      await db
+        .prepare('INSERT INTO safety_ratings (identity, sr, races, updated_ms, ghosted, ghost_count) VALUES (?, ?, ?, 1, ?, ?)')
+        .bind(`key:${await sha256Hex(key)}`, r.sr, r.races, r.ghosted ?? 0, r.ghost_count ?? 0)
+        .run();
+    }
+  };
+  await rate(ratings);
   const server = new RaceServer(state, { BOARD_DB: db, ...env } as unknown as Env, () => nowMs, 'inline');
   const join_ = async (peer: string, tok: string, name: string, key: string) => {
     const ws = new FakeSocket();
@@ -96,6 +106,8 @@ async function setup(env: Record<string, string>, ratings: Record<string, number
   const al = await join_('peer_al', token('a'), 'Al', KEY_AL);
   nowMs += 1000;
   const bea = await join_('peer_bea', token('b'), 'Bea', KEY_BEA);
+  // Ratings the sockets never saw (stored after the cars proved their keys): only the grid's own look-up finds them
+  await rate(lateRatings);
   nowMs = at.startsMs - RACE_COUNTDOWN_MS;
   // Still here when the grid is made
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: 'peer_al' }));
@@ -310,6 +322,44 @@ async function main() {
     check('ghost line off (the default): nobody is ghosted', s2.start.ghostedPeers === undefined);
     const s3 = await setup({ SAFETY_GHOSTS: 'on' }, { [KEY_AL]: 12 });
     check('ghost line on while race control only logs: nobody is ghosted', s3.start.ghostedPeers === undefined);
+  }
+  {
+    // Probation: a new driver races their first open races as a ghost
+    const s = await setup({ SAFETY_PROBATION: 'on' }, { [KEY_AL]: 60 });
+    check('probation on: the unrated driver races as a ghost on probation, the rated one doesn’t', s.start.ghostedPeers?.join() === 'peer_bea' && s.start.probationPeers?.join() === 'peer_bea', JSON.stringify([s.start.ghostedPeers, s.start.probationPeers]));
+    const s2 = await setup({ SAFETY_PROBATION: 'on' }, { [KEY_AL]: 60, [KEY_BEA]: { sr: 70, races: 2 } });
+    check('probation: two rated races are still probation, three are not', s2.start.ghostedPeers?.join() === 'peer_bea', String(s2.start.ghostedPeers));
+    const s3 = await setup({ SAFETY_PROBATION: 'on', STEWARD_MODE: 'off' });
+    check('probation with race control off: nobody is ghosted', s3.start.ghostedPeers === undefined);
+    const sLate = await setup({ SAFETY_PROBATION: 'on' }, { [KEY_AL]: 60 }, slot, { [KEY_BEA]: 70 });
+    check('probation: the grid reads the ratings when it is made, not the sockets\' copies', sLate.start.ghostedPeers === undefined, String(sLate.start.ghostedPeers));
+    const s4 = await setup({});
+    check('probation off (the default): nobody is ghosted', s4.start.ghostedPeers === undefined && s4.start.probationPeers === undefined);
+    // The safety ghost holds until the rating is back over its exit line (30 the first time), not just over 20
+    const s5 = await setup({ SAFETY_GHOSTS: 'on', SAFETY_PROBATION: 'on', STEWARD_MODE: 'enforce' }, { [KEY_AL]: { sr: 25, races: 9, ghosted: 1, ghost_count: 1 }, [KEY_BEA]: 60 });
+    check('safety ghost: on at 25 until back over 30, and not called probation', s5.start.ghostedPeers?.join() === 'peer_al' && s5.start.probationPeers === undefined, JSON.stringify([s5.start.ghostedPeers, s5.start.probationPeers]));
+  }
+  {
+    // After a race on the safety ghost's switch: a driver under the line is put on it, counted once
+    const s = await setup({ SAFETY_GHOSTS: 'on', STEWARD_MODE: 'enforce' }, { [KEY_AL]: 12, [KEY_BEA]: 60 });
+    await race(s, s.lightsOut + 1000, s.lightsOut + 25_000, []);
+    await finish(s, s.bea, 'peer_bea', 0);
+    await finish(s, s.al, 'peer_al', 5);
+    const rows = await s.db.prepare('SELECT identity, sr, races, ghosted, ghost_count FROM safety_ratings').all<{ identity: string; sr: number; races: number; ghosted: number; ghost_count: number }>();
+    const alId = `key:${await sha256Hex(KEY_AL)}`;
+    const beaId = `key:${await sha256Hex(KEY_BEA)}`;
+    const al = rows.results.find((r) => r.identity === alId);
+    const bea = rows.results.find((r) => r.identity === beaId);
+    check('safety ghost: Al (12) put on it once, still under its exit line; Bea not', al?.ghosted === 1 && al.ghost_count === 1 && al.sr < 30 && al.races === 4 && bea?.ghosted === 0 && bea.ghost_count === 0, JSON.stringify(rows.results));
+  }
+  {
+    // With the switch off, a race moves no flag
+    const s = await setup({ STEWARD_MODE: 'enforce' }, { [KEY_AL]: 12 });
+    await race(s, s.lightsOut + 1000, s.lightsOut + 25_000, []);
+    await finish(s, s.bea, 'peer_bea', 0);
+    await finish(s, s.al, 'peer_al', 5);
+    const rows = await s.db.prepare('SELECT ghosted, ghost_count FROM safety_ratings').all<{ ghosted: number; ghost_count: number }>();
+    check('safety ghost off: no driver is put on it', rows.results.length === 2 && rows.results.every((r) => r.ghosted === 0 && r.ghost_count === 0), JSON.stringify(rows.results));
   }
   {
     // Race control's counts reach storage while the race runs, calls or none, so an evicted object keeps them

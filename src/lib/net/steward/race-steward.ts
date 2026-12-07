@@ -6,7 +6,8 @@
  *  - contacts (contact-judge.ts), decided once their consequence window has passed:
  *      at fault with a consequence for the other car (spun, knocked slow, off the track, out of the race), or a punt:
  *        5 s at the flag (10 s when the other car is out), and the car at fault races as a ghost for 5 s, so it can't
- *        hit the same car again; the third such call is a disqualification;
+ *        hit the same car again; from the second such call it races as a ghost for the rest of the race, and the third
+ *        is a disqualification;
  *      at fault without one, closing at 3 m/s or more: a warning, and every third warning 5 s;
  *      anything else: a racing incident;
  *  - auto-moderation (auto-moderation.ts, after AssettoServer): the wrong way, parked on the road;
@@ -61,6 +62,10 @@ export const WARNING_PENALTY_S = 5;
 export const WARNINGS_PER_PENALTY = 3;
 export const PENALTIES_TO_DQ = 3;
 export const AT_FAULT_GHOST_S = 5;
+/** From this many at-fault collision calls in one race, the car races the rest of it as a ghost */
+export const RACE_GHOST_FROM_PENALTIES = 2;
+/** The ghost of a car ghosted for the rest of the race (s): longer than any race (wire.ts takes up to 1e6) */
+export const RACE_GHOST_S = 86_400;
 /** No auto-moderation off the start: everyone is slow and bunched for a while (s) */
 export const MODERATION_START_GRACE_S = 20;
 /** A pair called for weaving is not called again for this long (ms) */
@@ -427,7 +432,9 @@ export class RaceSteward {
     if (at && atCar && (hurt || v.punt)) {
       const seconds = vc?.out ? COLLISION_OUT_PENALTY_S : COLLISION_PENALTY_S;
       const reason: StewardReason = !hurt && v.punt ? 'punt' : 'collision';
-      incident.calls.push({ peer: at, kind: 'time_penalty', reason, seconds, ghostS: AT_FAULT_GHOST_S });
+      // The second such call ghosts the car for the rest of the race: it has shown it will hit people
+      const ghostS = atCar.collisionPenalties + 1 >= RACE_GHOST_FROM_PENALTIES ? RACE_GHOST_S : AT_FAULT_GHOST_S;
+      incident.calls.push({ peer: at, kind: 'time_penalty', reason, seconds, ghostS });
       if (atCar.collisionPenalties + 1 >= PENALTIES_TO_DQ) incident.calls.push({ peer: at, kind: 'dq', reason: 'incident_limit' });
     } else if (at && atCar && v.impactMs >= LOOK_AT_MS) {
       incident.calls.push({ peer: at, kind: 'warning', reason: 'contact' });

@@ -11,9 +11,13 @@
 import { text as tx } from '../../text';
 import type { RaceControlFeedMessage } from '../../../types/f1';
 import type { StewardCall } from '../wire';
+import { RACE_GHOST_S } from './race-steward';
+import { PROBATION_RACES } from '../safety-rating';
 
 /** A message stays on the feed this long (s); a warning with a countdown, until its time is up */
 const MESSAGE_LIFE_S = 6;
+/** A player ghosted for the whole race is told so until this long after lights out (s) */
+const RACE_GHOST_NOTICE_S = 12;
 
 interface Shown {
   call: StewardCall;
@@ -31,11 +35,16 @@ export class StewardClient {
   /** The player's own car was disqualified or taken out by race control */
   selfOut: 'dq' | 'removed' | null = null;
 
+  /** Why the player's own car is ghosted for the whole race, if it is */
+  private readonly selfGhost: 'probation' | 'safety' | null;
+
   constructor(
     private readonly localPeerId: string,
     ghostedPeers: readonly string[] = [],
+    probationPeers: readonly string[] = [],
   ) {
     this.ghostAllRace = new Set(ghostedPeers);
+    this.selfGhost = !this.ghostAllRace.has(localPeerId) ? null : probationPeers.includes(localPeerId) ? 'probation' : 'safety';
   }
 
   /** Takes a call (a repeat of one already taken changes nothing) at race time `raceTimeS` */
@@ -82,6 +91,14 @@ export class StewardClient {
   /** The messages for the race control feed now, newest first; `codeOf` names a car by its code */
   feed(raceTimeS: number, codeOf: (peerId: string) => string): RaceControlFeedMessage[] {
     const out: RaceControlFeedMessage[] = [];
+    if (this.selfGhost && raceTimeS <= RACE_GHOST_NOTICE_S) {
+      out.push({
+        id: 99_999,
+        kind: 'info',
+        text: tx('game.raceControl.ghostedRace'),
+        detail: this.selfGhost === 'probation' ? tx('game.raceControl.probationDetail', { races: PROBATION_RACES }) : tx('game.raceControl.safetyGhostDetail'),
+      });
+    }
     for (let i = this.shown.length - 1; i >= 0; i--) {
       const { call, atS } = this.shown[i];
       const life = call.inS ? Math.max(MESSAGE_LIFE_S, call.inS) : MESSAGE_LIFE_S;
@@ -137,7 +154,8 @@ export class StewardClient {
         return {
           kind: 'penalty',
           text: me ? tx('game.raceControl.yourPenalty', { seconds: call.seconds ?? 0 }) : tx('game.raceControl.carPenalty', { car, seconds: call.seconds ?? 0 }),
-          detail: reason(),
+          // A car ghosted for the rest of the race (its second collision) is told so with its penalty
+          detail: (call.ghostS ?? 0) >= RACE_GHOST_S ? `${reason()} · ${tx('game.raceControl.ghostedForRace')}` : reason(),
         };
       case 'ghost':
         return me ? { kind: 'info', text: tx('game.raceControl.ghosted', { seconds: call.ghostS ?? 0 }), detail: tx('game.raceControl.ghostedDetail') } : null;

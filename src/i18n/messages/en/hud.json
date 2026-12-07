@@ -160,7 +160,7 @@
       "on": "Full contact (ghosted on spawn, pitlane, AFK or heavy lag)",
       "ghostLap1": "No contact on the opening lap",
       "off": "Cars pass through each other",
-      "protected": "Contact on after launch; hazards, pitlane and rams pass through"
+      "protected": "No contact on the opening lap; after it hazards, pitlane and rams pass through"
     },
     "anyCar": "Any car",
     "startType": {

@@ -160,7 +160,7 @@
       "on": "Kontak penuh (mode ghost saat muncul, di pit lane, AFK, atau lag berat)",
       "ghostLap1": "Tanpa kontak pada lap pembuka",
       "off": "Mobil saling menembus",
-      "protected": "Kontak aktif setelah start; bahaya, pit lane, dan tabrakan sengaja saling menembus"
+      "protected": "Tanpa kontak di lap pertama; setelah itu bahaya, pit lane, dan tabrakan sengaja saling menembus"
     },
     "anyCar": "Mobil apa saja",
     "startType": {

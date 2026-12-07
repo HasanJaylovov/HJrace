@@ -160,7 +160,7 @@
       "on": "Contacto total (fantasma al aparecer, en el pit lane, AFK o con mucho lag)",
       "ghostLap1": "Sin contacto en la vuelta inicial",
       "off": "Los autos se atraviesan",
-      "protected": "Contacto activo tras la salida; autos peligrosos, pit lane y embestidas atraviesan"
+      "protected": "Sin contacto en la primera vuelta; después, autos peligrosos, pit lane y embestidas atraviesan"
     },
     "anyCar": "Cualquier auto",
     "startType": {

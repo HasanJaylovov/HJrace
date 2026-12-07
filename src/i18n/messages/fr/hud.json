@@ -160,7 +160,7 @@
       "on": "Contact intégral (fantôme au départ, dans les stands, si inactif ou fort lag)",
       "ghostLap1": "Pas de contact au premier tour",
       "off": "Les voitures se traversent",
-      "protected": "Contact actif après le départ ; dangers, voie des stands et chocs volontaires traversent"
+      "protected": "Pas de contact au premier tour ; ensuite, dangers, voie des stands et chocs volontaires traversent"
     },
     "anyCar": "Toute voiture",
     "startType": {

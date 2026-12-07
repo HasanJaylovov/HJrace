@@ -144,7 +144,8 @@ function defaultRoomState(kind: RoomKind): RoomSessionState {
       withLobbyDefaults({
         trackId: FALLBACK_TRACK_ID,
         laps: 5,
-        collisions: "on",
+        // The opening lap is ghosted (the first-corner pile-up), contact on after it; the host may change it
+        collisions: "ghost_lap1",
         carClass: "any",
       }),
       kind,

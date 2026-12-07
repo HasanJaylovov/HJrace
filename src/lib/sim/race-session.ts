@@ -12,8 +12,8 @@ import { rollingFormationStep, rollingStartLimitMs } from "@/lib/sim/race-start"
 import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
 import { CarDamage } from "@/lib/sim/car-damage";
 import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib/sim/player-damage";
-import { ContactGuard } from "@/lib/sim/contact-guard";
-import { MP_PROTECTED_LAUNCH_GHOST_S } from "@/lib/sim/mp-contact";
+import { ClearHold, ContactGuard } from "@/lib/sim/contact-guard";
+import { OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
 import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
 import { LappedGhosts } from "@/lib/sim/lapped-ghost";
 import { classifiedTimeS, raceOrder, type RacerProgress } from "@/lib/sim/race-order";
@@ -504,7 +504,8 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
-    this.stewards = new StewardClient(localPeerId, start.ghostedPeers);
+    this.clearHold = start.collisions === "ghost_lap1" || start.collisions === "protected" ? new ClearHold() : null;
+    this.stewards = new StewardClient(localPeerId, start.ghostedPeers, start.probationPeers);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
     this.present = new Set(roster.map((p) => p.peerId));
@@ -696,23 +697,29 @@ export class MultiplayerRace {
     return { phase: "racing", lightsOn: 0, countdownS: 0, raceTimeS: (hostNowMs - this.lightsOutHostMs) / 1000 };
   }
 
-  /** Contact with other players this frame (never on the grid; brief launch window in protected mode; lap 1 only in ghost_lap1) */
+  /** Contact with other players this frame: never on the grid, and not on the opening lap with `ghost_lap1` or `protected` */
   collisionsActive(frame: MultiplayerRaceFrame): boolean {
     if (frame.phase !== "racing" || this.start.collisions === "off") return false;
     if (this.start.collisions === "on") return true;
-    if (this.start.collisions === "protected") {
-      return frame.raceTimeS >= MP_PROTECTED_LAUNCH_GHOST_S || this.lapClock.distM >= this.lapLengthM;
-    }
-    return this.lapClock.distM >= this.lapLengthM;
+    return this.openingLapDone(this.lapClock.distM);
+  }
+
+  /**
+   * A car at race distance `distM` is past the opening lap's ghost: over the line once, or OPENING_LAP_GHOST_MAX_M into
+   * a lap longer than that (Le Mans), where a whole ghosted lap would be most of a short race
+   */
+  private openingLapDone(distM: number): boolean {
+    return distM >= Math.min(this.lapLengthM, OPENING_LAP_GHOST_MAX_M);
   }
 
   /** The fair-play rule of an open race (collision rule 'protected'), applied on top of `collisionsActiveWith` */
   readonly guard: ContactGuard | null;
+  /** Pairs still overlapping when the opening lap's ghost ends stay apart until clear (`ClearHold`); null with `on`/`off` */
+  readonly clearHold: ClearHold | null;
 
   /**
-   * Contact with one other player this frame. With `ghost_lap1` both cars must clear lap 1; with `protected` (open
-   * races) collisions turn on right after the brief launch spawn-protection window (instead of ghosting a full lap),
-   * while `ContactGuard` handles parked/wrong-way hazards and extreme rams.
+   * Contact with one other player this frame. With `ghost_lap1` and `protected` (open races) both cars must be past the
+   * opening lap (`openingLapDone`); after it `protected` keeps `ContactGuard` on parked/wrong-way hazards and rams.
    */
   collisionsActiveWith(frame: MultiplayerRaceFrame, peerId: string): boolean {
     if (frame.phase !== "racing" || this.start.collisions === "off") return false;
@@ -723,13 +730,7 @@ export class MultiplayerRace {
     if (this.lappedPair(this.localPeerId, this.lapClock.distM, peerId)) return false;
     if (this.start.collisions === "on") return true;
     const other = this.remote.get(peerId);
-    if (this.start.collisions === "protected") {
-      return (
-        other !== undefined &&
-        (frame.raceTimeS >= MP_PROTECTED_LAUNCH_GHOST_S || (this.lapClock.distM >= this.lapLengthM && other.distM >= this.lapLengthM))
-      );
-    }
-    return this.lapClock.distM >= this.lapLengthM && other !== undefined && other.distM >= this.lapLengthM;
+    return other !== undefined && this.openingLapDone(this.lapClock.distM) && this.openingLapDone(other.distM);
   }
 
   /**
@@ -745,9 +746,7 @@ export class MultiplayerRace {
     if (ra && this.lastSeenS.has(a) && this.lappedPair(a, ra.distM, b)) return false;
     if (this.start.collisions === "on") return true;
     if (!ra || !rb) return false;
-    const lapDone = ra.distM >= this.lapLengthM && rb.distM >= this.lapLengthM;
-    if (this.start.collisions === "protected") return frame.raceTimeS >= MP_PROTECTED_LAUNCH_GHOST_S || lapDone;
-    return lapDone;
+    return this.openingLapDone(ra.distM) && this.openingLapDone(rb.distM);
   }
 
   /**

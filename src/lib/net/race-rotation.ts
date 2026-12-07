@@ -22,8 +22,17 @@ export interface RacePair {
   vehicle: VehicleModelId;
   /** The car shown and driven, when its vehicle has more than one (an id of car-registry.ts) */
   car?: string;
-  /** The car's ideal lap here: its AI plan's lap from the circuit's plan check (track_data.json `aiPlans`) */
+  /**
+   * The car's ideal lap here: its AI plan's lap from the circuit's plan check (track_data.json `aiPlans`), or with
+   * `ownDriver` its own driver's lap
+   */
   lapS: number;
+  /**
+   * The AI drives this car here on its own driver: the car has no passed plan check on the circuit (withdrawn after the
+   * race-length audit of 26 Nov 2026, or never made), and its own driver's flying lap there was clean, with no barrier
+   * hit (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026)
+   */
+  ownDriver?: true;
 }
 
 /** One scheduled race: its slot, its pair and its distance */
@@ -64,43 +73,90 @@ export const MIN_RACE_LAPS = 2;
 /** The laps a race on a car's ideal lap of `lapS` is run over */
 export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Math.round(RACE_TARGET_S / (lapS * DRIVER_PACE)));
 
+/** A race's grid seats at least this many cars (`raceSeatsOn`, grid-slots.ts); a fuller race opens another split */
+export const RACE_MIN_SEATS = 12;
+
 /**
- * The pairs, chosen by hand. Only pairs where:
- * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no VIR Grand Course);
- * - the car has a passed AI plan check there (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track
- *   plans their own way, as `planCheckFor` reads them), so the race against the AI a lone entrant gets is a real one;
- * - the grid holds 24 cars: the road turns less than 20 degrees from the pole to the 12th row (16 m a row). Left out
- *   for that: Chang (the last row is in the final hairpin), the Sachsenring (both layouts), VIR Patriot (both ways),
- *   SPEEDVEGAS, Dunsfold, the Red Bull Ring's inner loop, Las Vegas and Le Mans.
- * Wheel-to-wheel cars first: the GT3s, the prototypes and the cup cars, then the touring and classic racers.
- * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec).
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (7 Dec 2026: 36 circuits, 16 cars),
+ * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day. Only pairs where:
+ * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
+ * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
+ *   passed plan check (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track plans their own way, as
+ *   `planCheckFor` reads them), else on its own driver (`ownDriver`), whose flying lap there hit no barrier;
+ * - the grid seats RACE_MIN_SEATS or more before it runs into a corner (`raceSeatsOn`: Chang and VIR Patriot backwards
+ *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
+ *   the Red Bull Ring's inner loop and Le Mans.
+ * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
+ * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
-  // GT3, the AMG and the BMW in turn
+  // GT3: the AMG and the BMW M4 in turn, and the M6
   { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
   { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
   { trackId: "oschersleben", vehicle: "amg-gt3", lapS: 86.9 },
   { trackId: "bridgehampton", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 82.6 },
   { trackId: "vir", vehicle: "amg-gt3", lapS: 104.6 },
   { trackId: "okayama", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 89.4 },
-  // The prototypes: the LMDh (its one plan so far) and the 2026 single-seater
-  { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 105.2 },
+  { trackId: "chang", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 95.8 },
+  { trackId: "vir_grand_east", vehicle: "amg-gt3", lapS: 152.1 },
+  { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
+  { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
+  { trackId: "oschersleben", vehicle: "bmw-m6-gt3", lapS: 92.8, ownDriver: true },
+  // The prototypes: the LMDh and the MTR 496R
+  { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
+  { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
+  { trackId: "sebring", vehicle: "lc-lmdh", lapS: 111.9, ownDriver: true },
+  { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
+  { trackId: "vir_patriot_reverse", vehicle: "mtr-496r", lapS: 40.1 },
+  { trackId: "jeddah", vehicle: "mtr-496r", lapS: 119.6, ownDriver: true },
+  // Single-seaters: the 2026 prototype, the 2025 car and the 2007 grid
   { trackId: "grobnik", vehicle: "lc26", lapS: 64.9 },
   { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
   { trackId: "rwanda_official_short", vehicle: "lc26", lapS: 93.3 },
   { trackId: "willow_springs", vehicle: "lc26", lapS: 57.5 },
-  // The cup cars: the Coupé Cup's Scirocco and the Liana
+  { trackId: "monaco", vehicle: "lc26", lapS: 78.4 },
+  { trackId: "qiddiya", vehicle: "lc26", lapS: 145.4, ownDriver: true },
+  { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
+  { trackId: "las_vegas", vehicle: "lc25", lapS: 98.2, ownDriver: true },
+  { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
+  { trackId: "oschersleben", vehicle: "lc25", lapS: 66.3, ownDriver: true },
+  { trackId: "jeddah", vehicle: "f1-2007", lapS: 106.1, ownDriver: true },
+  { trackId: "monaco", vehicle: "f1-2007", lapS: 83.1, ownDriver: true },
+  { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+  // The cup cars and the road cars: the Coupé Cup's Scirocco, the Liana and the Zonda
   { trackId: "norisring", vehicle: "vw-scirocco-gtx", lapS: 70.6 },
   { trackId: "spielberg_south", vehicle: "vw-scirocco-gtx", lapS: 66.7 },
   { trackId: "riverside_short", vehicle: "vw-scirocco-gtx", lapS: 103.9 },
+  { trackId: "sachsenring_short", vehicle: "vw-scirocco-gtx", lapS: 48.3, ownDriver: true },
   { trackId: "barbagallo", vehicle: "liana", lapS: 82.3 },
-  // Touring and GT racers of the 90s
+  { trackId: "okayama_piper", vehicle: "liana", lapS: 75.9 },
+  { trackId: "speedvegas", vehicle: "liana", lapS: 73.5, ownDriver: true },
+  { trackId: "vir_south", vehicle: "liana", lapS: 97.7, ownDriver: true },
+  { trackId: "speedvegas", vehicle: "zonda-c12r", lapS: 46.9, ownDriver: true },
+  { trackId: "las_vegas", vehicle: "zonda-c12r", lapS: 121.0, ownDriver: true },
+  { trackId: "monaco", vehicle: "zonda-c12r", lapS: 91.9, ownDriver: true },
+  // Touring and GT racers of the 80s and 90s
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
-  { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 101.7 },
-  { trackId: "vir_north", vehicle: "nissan-r32-jtcc", lapS: 95.5 },
-  { trackId: "watkins_glen_short", vehicle: "nissan-r32-jtcc", lapS: 83.7 },
-  // A classic
-  { trackId: "spielberg", vehicle: "porsche-934-rsr", lapS: 107.8 },
+  { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 100.8, ownDriver: true },
+  { trackId: "willow_springs", vehicle: "nissan-r33-jgtc", lapS: 78.2, ownDriver: true },
+  { trackId: "grobnik", vehicle: "nissan-r33-jgtc", lapS: 89.9, ownDriver: true },
+  { trackId: "vir_north", vehicle: "nissan-r32-jtcc", lapS: 96.1, ownDriver: true },
+  { trackId: "watkins_glen_short", vehicle: "nissan-r32-jtcc", lapS: 85.3, ownDriver: true },
+  { trackId: "okayama_piper", vehicle: "nissan-r32-jtcc", lapS: 59.6 },
+  { trackId: "rwanda_official_short", vehicle: "nissan-r32-jtcc", lapS: 126.6 },
+  { trackId: "vir_south", vehicle: "bmw-m1-procar", lapS: 72.4, ownDriver: true },
+  { trackId: "okayama", vehicle: "bmw-m1-procar", lapS: 104.1 },
+  { trackId: "norisring", vehicle: "bmw-m1-procar", lapS: 58.6, ownDriver: true },
+  // The classics: the 934 and the Chaparral 2Ds
+  { trackId: "spielberg", vehicle: "porsche-934-rsr", lapS: 108.4, ownDriver: true },
+  { trackId: "watkins_glen", vehicle: "porsche-934-rsr", lapS: 139.1, ownDriver: true },
+  { trackId: "sebring", vehicle: "porsche-934-rsr", lapS: 156.7, ownDriver: true },
+  { trackId: "riverside_nascar", vehicle: "chaparral-2d", lapS: 91.5, ownDriver: true },
+  { trackId: "bridgehampton", vehicle: "chaparral-2d", lapS: 109.6, ownDriver: true },
+  { trackId: "sachsenring", vehicle: "chaparral-2d", lapS: 105.4, ownDriver: true },
+  { trackId: "road_america", vehicle: "chaparral-2d-67", lapS: 153.8, ownDriver: true },
+  { trackId: "watkins_glen_short", vehicle: "chaparral-2d-67", lapS: 89.4, ownDriver: true },
+  { trackId: "spielberg_south", vehicle: "chaparral-2d-67", lapS: 60.6, ownDriver: true },
 ];
 
 /**
@@ -118,8 +174,9 @@ const DAY_MS = 86_400_000;
 
 /**
  * The weeks' race pairs (`trackId|vehicle`, weekly-challenge.ts `race`) whose car has no passed AI plan check on the
- * circuit, as `planCheckFor` reads the hosted track files (1 Dec 2026): a lone entrant's race against the AI would be
- * against the cars' own drivers, and the list's pairs are held to a passed check. In those weeks the hour's first race
+ * circuit, as `planCheckFor` reads the hosted track files (1 Dec 2026), and is not on the list on its own driver there
+ * (an `ownDriver` pair, whose own driver was seen to drive it cleanly): a lone entrant's race against the AI would be
+ * against cars nobody has seen drive there. In those weeks the hour's first race
  * is dealt from RACE_PAIRS like the others, and is not the weekly race. verify-race-schedule.ts checks this list against
  * the track files (LC_TRACK_FILES); a pair whose check passes later comes off it.
  */

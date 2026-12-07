@@ -160,7 +160,7 @@
       "on": "Tam temas (doğuşta, pit yolunda, AFK’da veya ağır gecikmede hayalet)",
       "ghostLap1": "İlk turda temas yok",
       "off": "Araçlar birbirinin içinden geçer",
-      "protected": "Kalkıştan sonra temas açık; tehlikeli araçlar, pit yolundakiler ve kasıtlı çarpmalar içinden geçer"
+      "protected": "İlk turda temas yok; sonrasında tehlikeli araçlar, pit yolundakiler ve kasıtlı çarpmalar içinden geçer"
     },
     "anyCar": "Herhangi bir araç",
     "startType": {

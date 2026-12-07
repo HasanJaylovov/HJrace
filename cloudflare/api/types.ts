@@ -117,8 +117,13 @@ export interface Env {
    * "off"; "off" here turns them off (default on)
    */
   BLUE_FLAGS?: string;
-  /** "on": a driver under the safety rating's ghost line races the open races as a ghost (default off) */
+  /**
+   * "on" (with STEWARD_MODE "enforce"): a driver on the safety ghost (safety-rating.ts: under the ghost line, until back
+   * over a line that rises each time) races the open races as a ghost (default off)
+   */
   SAFETY_GHOSTS?: string;
+  /** "on" (with race control not "off"): a new driver races their first three open races as a ghost (default off) */
+  SAFETY_PROBATION?: string;
   /** Key of the private admin numbers (admin.ts), a secret; without it the route does not answer */
   ADMIN_KEY?: string;
   /** How often one address may call an admin route or a path the API doesn't serve (both answer alike) */

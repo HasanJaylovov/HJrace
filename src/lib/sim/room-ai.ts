@@ -310,6 +310,8 @@ export class RoomAiDrivers {
     const f = this.frameNow;
     const car = this.cars.find((c) => c.state.sim === ai);
     if (!f || !car) return false;
+    const active = f.race.collisionsActiveWith(f.frame, car.id);
+    const host = this.setup.hostCar.worldPosition;
     return evaluatePeerContact({
       collisionMode: this.collisions,
       localSafetyGhost: f.hostSafetyGhost,
@@ -317,9 +319,9 @@ export class RoomAiDrivers {
       race: {
         sameRace: true,
         phase: f.frame.phase,
-        collisionsActiveWithPeer: f.race.collisionsActiveWith(f.frame, car.id),
+        collisionsActiveWithPeer: active,
         finished: f.race.lapClock.finishTimeS !== null || car.state.clock.finishTimeS !== null,
-        guardBlocked: false,
+        guardBlocked: active && (f.race.clearHold?.blocks(`host>${car.id}`, host.x, host.z, ai.worldPosition.x, ai.worldPosition.z) ?? false),
         guardRammed: false,
       },
     }).solid;
@@ -340,6 +342,8 @@ export class RoomAiDrivers {
     for (const p of f.players) {
       if (p.bot || p.isAiPeer || isRoomAiId(p.peerId)) continue;
       const sameRace = p.race?.id === this.start.id;
+      const active = sameRace && f.race.collisionsActiveBetween(f.frame, car.id, p.peerId);
+      const at = sim.worldPosition;
       const verdict = evaluatePeerContact({
         collisionMode: this.collisions,
         localSafetyGhost: car.ghost,
@@ -355,9 +359,9 @@ export class RoomAiDrivers {
         race: {
           sameRace,
           phase: f.frame.phase,
-          collisionsActiveWithPeer: sameRace && f.race.collisionsActiveBetween(f.frame, car.id, p.peerId),
+          collisionsActiveWithPeer: active,
           finished: finished || (sameRace && p.race?.fin !== null),
-          guardBlocked: false,
+          guardBlocked: active && (f.race.clearHold?.blocks(`${car.id}>${p.peerId}`, at.x, at.z, p.position.x, p.position.z) ?? false),
           guardRammed: false,
         },
       });

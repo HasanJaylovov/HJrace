@@ -7,9 +7,9 @@
  * Covers:
  *  1. Wire vehicle->class mapping parity with VEHICLE_MODELS and rule checks (spec LC-LMDH vs class vs any)
  *  2. Open scheduled LC-LMDH race server (cloudflare/api/race.ts): rejects F1 on connect, hello, state relay, grid
- *  3. Private/public room server (cloudflare/api/room.ts): default collisions='on', rejects F1 in proto/LC-LMDH room
+ *  3. Private/public room server (cloudflare/api/room.ts): default collisions='ghost_lap1', rejects F1 in proto/LC-LMDH room
  *  4. P2P host/guest sync (multiplayer-sync.ts): refuses wrong-class hello/ready/state/quali, fires onRoomCarRule
- *  5. Car-to-car collisions ON by default (practice + race + protected after 3s launch) + Ghost toggle + safety guards
+ *  5. Car-to-car collisions ON in practice, off on the opening lap of a race (ghost_lap1, protected) + Ghost toggle + safety guards
  *     (spawn protection with overlap latch, pitlane, paused/AFK, heavy lag/desync) + live physical OBB impulse test
  */
 import '../lib/needs-rise';
@@ -45,11 +45,12 @@ import {
   LocalContactSafety,
   MP_AFK_GHOST_S,
   MP_CLEAR_SEPARATION_M,
-  MP_PROTECTED_LAUNCH_GHOST_S,
+  OPENING_LAP_GHOST_MAX_M,
   MP_SPAWN_GHOST_MS,
 } from '../../src/lib/sim/mp-contact';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { resolvePlayerVsRemoteCar } from '../../src/lib/sim/ai-opponents';
+import { touchOtherPlayers } from '../../src/lib/sim/online-contacts';
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { getActiveTrackData } from '../../src/lib/track-data';
@@ -250,7 +251,7 @@ async function main() {
 
     await room.connect('host', token('h'), host, 'private');
     const initial = await room.getRoomState();
-    check('RoomServer defaults collisions to "on" (not ghost_lap1)', initial.settings.collisions === 'on', initial.settings.collisions);
+    check('RoomServer defaults collisions to "ghost_lap1" (the host may change it)', initial.settings.collisions === 'ghost_lap1', initial.settings.collisions);
 
     await room.webSocketMessage(host, JSON.stringify({ t: 'join', peerId: 'peer_h', vehicle: 'lc-lmdh' }));
     await room.webSocketMessage(host, JSON.stringify({ t: 'settings', settings: { carClass: 'proto', qualifyingMinutes: 3 } }));
@@ -325,7 +326,7 @@ async function main() {
     const host = new MultiplayerSyncManager();
     let frameMs = performance.now();
     host.hostLocal();
-    check('MultiplayerSyncManager defaults collisions to "on"', host.lobby?.settings.collisions === 'on', host.lobby?.settings.collisions);
+    check('MultiplayerSyncManager defaults collisions to "ghost_lap1"', host.lobby?.settings.collisions === 'ghost_lap1', host.lobby?.settings.collisions);
 
     host.setIdentity({ name: 'Host', code: 'HST', color: '#ffffff' }, 'lc-lmdh', 'le_mans_82');
     host.setLobbySettings({ trackId: 'le_mans_82', carClass: 'proto', vehicle: 'lc-lmdh' });
@@ -455,9 +456,13 @@ async function main() {
   {
     const basePeer = { isAiPeer: false, contactReady: true, stale: false, desync: false, hazard: false, ghost: false, inPitlane: false };
 
-    // Lobby practice/qualifying (race === null) with collisions ON
+    // Lobby practice/qualifying (race === null) with collisions ON, and with a room's default ghost_lap1 (a race rule)
     const practiceSolid = evaluatePeerContact({ collisionMode: 'on', localSafetyGhost: false, peer: basePeer, race: null });
-    check('lobby practice/qualifying with collisions=on is SOLID (not ghosted)', practiceSolid.solid === true && practiceSolid.passThrough === false);
+    const practiceLap1 = evaluatePeerContact({ collisionMode: 'ghost_lap1', localSafetyGhost: false, peer: basePeer, race: null });
+    check(
+      'lobby practice/qualifying with collisions=on or ghost_lap1 is SOLID (not ghosted)',
+      practiceSolid.solid === true && practiceSolid.passThrough === false && practiceLap1.solid === true,
+    );
 
     // Private room Ghost toggle (collisions === 'off')
     const ghostMode = evaluatePeerContact({ collisionMode: 'off', localSafetyGhost: false, peer: basePeer, race: null });
@@ -496,7 +501,7 @@ async function main() {
       !stGrid.ghost && stAfk.ghost && stAfk.reason === 'afk' && !stBack.ghost,
     );
 
-    // Open race (`protected`) activates collisions after brief 3s launch window even on Lap 1 of a 13.6 km circuit
+    // Open race (`protected`) ghosts the opening lap, and on a 13.6 km lap only its first OPENING_LAP_GHOST_MAX_M
     const leMansLen = 13_626;
     const startInfo: RaceStartInfo = {
       id: 'open-lmdh',
@@ -515,15 +520,25 @@ async function main() {
       { peerId: 'other', name: 'Other', code: 'OTH', color: '#ff0000' },
     ]);
     mpRace.lapClock.reset(leMansLen - 10);
-    mpRace.ingestPeers(
-      [{ peerId: 'other', driverCode: 'OTH', teamColorHex: '#ff0000', speedKmh: 200, position: new THREE.Vector3(), race: { id: 'open-lmdh', dist: 250, fin: null, best: null } } as never],
-      MP_PROTECTED_LAUNCH_GHOST_S + 0.5,
-    );
+    const peerAt = (dist: number, atS: number) =>
+      mpRace.ingestPeers(
+        [{ peerId: 'other', driverCode: 'OTH', teamColorHex: '#ff0000', speedKmh: 200, position: new THREE.Vector3(), race: { id: 'open-lmdh', dist, fin: null, best: null } } as never],
+        atS,
+      );
+    peerAt(250, 3.5);
     const earlyLaunch = mpRace.collisionsActiveWith(mpRace.frame(lightsOut + 1000), 'other');
-    const lap1Racing = mpRace.collisionsActiveWith(mpRace.frame(lightsOut + (MP_PROTECTED_LAUNCH_GHOST_S + 0.5) * 1000), 'other');
+    const lap1Racing = mpRace.collisionsActiveWith(mpRace.frame(lightsOut + 3500), 'other');
+    // Both cars past the cap (the player still on the opening lap): solid, the fair-play guard on
+    mpRace.lapClock.reset(OPENING_LAP_GHOST_MAX_M + 100);
+    peerAt(OPENING_LAP_GHOST_MAX_M + 200, 90);
+    const pastCap = mpRace.collisionsActiveWith(mpRace.frame(lightsOut + 90_000), 'other');
+    // One car past the cap, the other not: still a ghost pair
+    peerAt(OPENING_LAP_GHOST_MAX_M - 500, 91);
+    const oneBehind = mpRace.collisionsActiveWith(mpRace.frame(lightsOut + 91_000), 'other');
     check(
-      'open race (protected) ghosts only brief launch window, then collides on Lap 1 (not ghosted for 13.6 km)',
-      !earlyLaunch && lap1Racing,
+      'open race (protected) ghosts the opening lap, at Le Mans its first 6 km, and only until both cars are past it',
+      !earlyLaunch && !lap1Racing && pastCap && !oneBehind && mpRace.guard !== null,
+      `launch=${earlyLaunch} lap1=${lap1Racing} pastCap=${pastCap} oneBehind=${oneBehind}`,
     );
 
     // Heavy packet loss/jitter in MultiplayerSyncManager sets peer.desync=true & contactReady=false
@@ -609,6 +624,75 @@ async function main() {
       hitF1 === true && pushedM > 0.005 && pushedM <= 1.5 / 60 + 1e-4,
       `hit=${hitF1}, pushed=${(pushedM * 100).toFixed(2)} cm`,
     );
+
+    // A room race (ghost_lap1, no fair-play guard): two cars still inside each other when the opening lap's ghost ends
+    // stay apart until first seen clear, then touch
+    {
+      const lapLen = 1000;
+      const roomRace = new MultiplayerRace(
+        { ...startInfo, id: 'room-lap1', collisions: 'ghost_lap1', trackId: 'rise', vehicle: 'lc-lmdh' },
+        lapLen,
+        'me',
+        { name: 'Me', code: 'MEE', color: '#00ff00' },
+        [
+          { peerId: 'me', name: 'Me', code: 'MEE', color: '#00ff00' },
+          { peerId: 'other', name: 'Other', code: 'OTH', color: '#ff0000' },
+        ],
+      );
+      roomRace.lapClock.reset(50);
+      roomRace.lapClock.rewindTo(50, 55, lapLen + 50);
+      const me = createLcLmdhSim(track, null);
+      const them = createLcLmdhSim(track, null);
+      me.teleportToDistance(400, 40, 0);
+      const peerAtS = (s: number, atS: number) => {
+        them.teleportToDistance(s, 40, 0);
+        const peer = {
+          peerId: 'other',
+          driverCode: 'OTH',
+          teamColorHex: '#ff0000',
+          vehicle: 'lc-lmdh',
+          position: them.worldPosition.clone(),
+          quaternion: them.worldQuaternion.clone(),
+          linearVelocity: new THREE.Vector3(0, 0, 40).applyQuaternion(them.worldQuaternion),
+          steerAngle: 0,
+          wheelRPMs: [0, 0, 0, 0],
+          throttle: 1,
+          brake: 0,
+          trackS: s,
+          speedKmh: 144,
+          isAiPeer: false,
+          contactReady: true,
+          race: { id: 'room-lap1', dist: lapLen + 50 + (s - 400), fin: null, best: null },
+        } as never;
+        roomRace.ingestPeers([peer], atS);
+        return peer;
+      };
+      const touch = (peer: never, atS: number) =>
+        touchOtherPlayers(
+          me,
+          [peer],
+          {
+            dtS: 1 / 60,
+            driving: true,
+            collisionMode: 'ghost_lap1',
+            localSafetyGhost: false,
+            race: roomRace,
+            frame: roomRace.frame(lightsOut + atS * 1000),
+            guard: roomRace.guard,
+            guardSelf: { x: me.worldPosition.x, z: me.worldPosition.z, vx: 0, vz: 40 },
+            inPitlane: () => false,
+          },
+          { x: 0, z: 40 },
+        );
+      const overlapping = touch(peerAtS(403, 60), 60);
+      const clear = touch(peerAtS(430, 61), 61);
+      const backIn = touch(peerAtS(403.5, 62), 62);
+      check(
+        'room race (ghost_lap1): cars overlapping as the opening-lap ghost ends pass through until clear, then touch',
+        roomRace.guard === null && roomRace.clearHold !== null && overlapping === 0 && clear === 0 && backIn === 1,
+        `overlapping=${overlapping} clear=${clear} backIn=${backIn}`,
+      );
+    }
   }
 
   if (failures.length > 0) {
