@@ -501,7 +501,11 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           />
         </HudRunProvider>
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
-        <div data-touch-ignore="" className="absolute left-1/2 w-max -translate-x-1/2" style={{ top: phone ? 96 : 16 + Math.round((style.options.topClearanceFor?.(undefined) ?? style.options.topClearance ?? 0) * zoom * query.size) }}>
+        <div
+          data-touch-ignore=""
+          className={`absolute left-1/2 w-max -translate-x-1/2 ${phone ? "landscape:top-[96px] phone:landscape:top-[72px] portrait:top-[208px] phone:portrait:top-[210px]" : ""}`}
+          style={phone ? undefined : { top: 16 + Math.round((style.options.topClearanceFor?.(undefined) ?? style.options.topClearance ?? 0) * zoom * query.size) }}
+        >
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
             {/* An online race's grid phase draws the lights' countdown and the launch tip, as the in-race HUD does */}
             {query.scenario === "grid" ? <StartLights race={t.race} ownLightsS={gtRing ? WAIT_TICKS : undefined} /> : null}

@@ -6,12 +6,14 @@ import { useTranslations } from "use-intl/react";
 import type { CarTelemetry, TireCompound } from "@/types/f1";
 import { Badge } from "@/components/ui/Badge";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
+import { FlagIcon, type FlagKind } from "@/components/ui/badges/FlagIcon";
 import { Icon } from "@/components/ui/icons/Icon";
 import { DeltaBadge } from "@/components/ui/badges/DeltaBadge";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import {
   atShiftPoint,
   deltaDigits,
+  formatDeltaFit,
   formatLapClock,
   formatLapTime,
   formatSpeed,
@@ -51,6 +53,7 @@ export function usePhoneLayout(): boolean {
 /** The Phone HUD's words in the current language, resolved once per language */
 function usePhoneWords() {
   const tx = useTranslations("hudStyles.phone");
+  const tb = useTranslations("hudStyles.blade");
   return useMemo(
     () => ({
       timing: tx("timing"),
@@ -64,8 +67,18 @@ function usePhoneWords() {
       /** The race's length, on the grid */
       raceLaps: formatOnce((laps: number) => tx("raceLaps", { laps: String(laps) })),
       tyres: tx("tyres"),
+      limits: tb("limits"),
+      limitsSpoken: formatOnce((count: number, of: number) => tb("limitsSpoken", { count, of })),
+      penalty: formatOnce((seconds: number) => tb("penalty", { seconds })),
+      flags: {
+        vsc: tb("flags.vsc"),
+        vscEnding: tb("flags.vscEnding"),
+        yellow: tb("flags.yellow"),
+        doubleYellow: tb("flags.doubleYellow"),
+        blue: tb("flags.blue"),
+      },
     }),
-    [tx],
+    [tx, tb],
   );
 }
 
@@ -153,6 +166,34 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
   const w = usePhoneWords();
 
   const lap = useDisplayLap(t);
+  const limits = t.trackLimits;
+  const playerRow = race?.standings.find((s) => s.isPlayer);
+  const totalPenaltyS = Math.max(limits?.penaltyS ?? 0, playerRow?.penaltyS ?? 0);
+  const showLimits = Boolean(limits && (race || limits.warnings > 0 || limits.penaltyS > 0));
+  const limitCount = limits ? limits.warnings : 0;
+  const limitOf = limits ? Math.max(1, limits.strikesPerPenalty) : 0;
+  const damage = race?.damage ?? t.practiceDamage;
+  const hasPuncture = Boolean(damage?.punctured.some(Boolean));
+  const showDamage = Boolean(damage && (damage.terminal || hasPuncture || damage.overall >= 0.08));
+  const activeFlag: { flag: FlagKind; text: string; note?: string; tone: string } | null =
+    race && race.phase === "racing"
+      ? race.vsc
+        ? {
+            flag: "doubleYellow",
+            text: race.vsc.phase === "ending" ? w.flags.vscEnding : w.flags.vsc,
+            note: formatDeltaFit(race.vsc.deltaS, 1),
+            tone: race.vsc.deltaS < -0.5 ? "bg-lc-loss text-lc-chalk" : "bg-lc-caution text-lc-void",
+          }
+        : race.doubleYellow
+          ? { flag: "doubleYellow", text: w.flags.doubleYellow, tone: "bg-lc-caution text-lc-void" }
+          : race.yellow
+            ? { flag: "yellow", text: w.flags.yellow, tone: "bg-lc-caution text-lc-void" }
+            : race.blueFlag
+              ? { flag: "blue", text: w.flags.blue, note: race.blueFlag, tone: "bg-lc-cyan text-lc-void" }
+              : null
+      : null;
+  const showFooter = showLimits || totalPenaltyS > 0 || showDamage;
+
   return (
     <div className="pointer-events-none absolute inset-0 select-none">
       {/* Top-left: map, under the touch pause / camera buttons when they are up, on the same glass as the other
@@ -168,16 +209,17 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
           tablet, under it on a portrait phone */}
       {hudPartDrawn("center left") ? (
         <div
-          className={`absolute portrait:top-[124px] phone:portrait:top-[200px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
+          className={`absolute portrait:top-[124px] phone:portrait:top-[224px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
           style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
         >
           <PhoneTyres t={t} compound={compound} label={w.tyres} />
         </div>
       ) : null}
 
-      {/* Speed pod: top-centre in landscape, under the top row in portrait */}
+      {/* Speed pod: top-centre in landscape, under the top row in portrait (on a phone, under the timing pod at its
+          tallest, with a flag and the limits / damage line) */}
       <div
-        className="absolute left-1/2 -translate-x-1/2 portrait:top-[124px] landscape:top-3"
+        className="absolute left-1/2 -translate-x-1/2 portrait:top-[124px] phone:portrait:top-[148px] landscape:top-3"
         style={anchor(scale, "top center")}
       >
         <div className={`flex items-center gap-2.5 rounded-lc-card p-1.5 pr-3.5 phone:gap-2 phone:rounded-lc-tile phone:p-1 phone:pr-3 ${PHONE_GLASS}`}>
@@ -271,6 +313,54 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, s
                 </span>
               ) : null}
             </span>
+          ) : null}
+          {/* Persistent non-green flag / VSC status tucked cleanly inside the top-right timing pod */}
+          {activeFlag ? (
+            <div
+              role="status"
+              className={`lc-mono flex items-center justify-between gap-1.5 rounded-lc-nub px-1.5 py-0.5 text-[10px] leading-none font-extrabold tracking-[0.08em] uppercase ${activeFlag.tone}`}
+            >
+              <span className="flex items-center gap-1 truncate">
+                <FlagIcon flag={activeFlag.flag} size={12} />
+                <span className="truncate">{activeFlag.text}</span>
+              </span>
+              {activeFlag.note ? <span className="lc-data shrink-0 tracking-normal">{activeFlag.note}</span> : null}
+            </div>
+          ) : null}
+          {/* Persistent track-limits counter, time penalties, and car damage summary */}
+          {showFooter ? (
+            <div className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-1">
+              {showLimits ? (
+                <span className="inline-flex items-center gap-1" aria-label={w.limitsSpoken(limitCount, limitOf)}>
+                  <span className={HUD_LBL}>{w.limits}</span>
+                  <span className={`lc-data text-[11px] leading-none font-bold ${limitCount > 0 ? "text-lc-caution" : "text-lc-chalk"}`}>
+                    {limitCount}/{limitOf}
+                  </span>
+                  {limitOf <= 6 ? (
+                    <span aria-hidden className="flex gap-0.5">
+                      {Array.from({ length: limitOf }, (_, i) => (
+                        <i key={i} className={`block size-1.5 rounded-[1px] ${i < limitCount ? "bg-lc-caution" : "bg-white/15"}`} />
+                      ))}
+                    </span>
+                  ) : null}
+                </span>
+              ) : <span />}
+              <span className="inline-flex shrink-0 items-center gap-1.5">
+                {totalPenaltyS > 0 ? (
+                  <span className="lc-mono text-[11px] leading-none font-bold text-lc-loss">{w.penalty(totalPenaltyS)}</span>
+                ) : null}
+                {showDamage && damage ? (
+                  <span
+                    className={`lc-data inline-flex items-center gap-0.5 text-[10px] leading-none font-bold ${
+                      damage.terminal || hasPuncture || damage.overall >= 0.45 ? "text-lc-loss" : "text-lc-caution"
+                    }`}
+                  >
+                    <Icon name={hasPuncture ? "puncture" : "damage"} size="xs" className="size-3" />
+                    {Math.round(damage.overall * 100)}%
+                  </span>
+                ) : null}
+              </span>
+            </div>
           ) : null}
         </section>
       </div>

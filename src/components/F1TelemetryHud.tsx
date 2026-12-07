@@ -882,7 +882,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           notice as it comes and goes */}
       <div
         data-touch-ignore=""
-        className={`absolute left-1/2 w-max max-w-[calc(100cqw-2rem)] -translate-x-1/2 ${phone ? "top-[96px] portrait:top-[208px]" : "top-4"}`}
+        className={`absolute left-1/2 w-max max-w-[calc(100cqw-2rem)] -translate-x-1/2 ${phone ? "landscape:top-[96px] phone:landscape:top-[72px] portrait:top-[208px] phone:portrait:top-[210px]" : "top-4"}`}
         style={
           mirrorTop !== null
             ? { top: `calc(${mirrorTop + Math.round(topClearance * scale)}px - env(safe-area-inset-top, 0px))` }
@@ -891,7 +891,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
               : undefined
         }
       >
-      <div className="flex flex-col items-center gap-2" style={anchor(scale, "top center")}>
+      <div className={`flex flex-col items-center ${phone ? "gap-1" : "gap-2"}`} style={anchor(scale, "top center")}>
         {/* The touch controls carry their own pause button */}
         {style && !touch ? menuButton : null}
         <StartLights
@@ -1284,10 +1284,10 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       <div dir="ltr" className="lc-safe-frame pointer-events-none fixed z-20 select-none">
         <div
           role="status"
-          className={`lc-ui-zoom absolute top-13 left-1/2 inline-flex h-9.5 -translate-x-1/2 items-center gap-2.5 rounded-full pe-4.5 ps-3.5 text-lc-chalk sm:top-17 short:top-8 ${HUD_GLASS}`}
+          className={`lc-ui-zoom absolute top-13 left-1/2 inline-flex h-9.5 -translate-x-1/2 items-center gap-2.5 rounded-full pe-4.5 ps-3.5 text-lc-chalk sm:top-17 short:top-2 short:h-7 short:gap-1.5 short:px-3 ${HUD_GLASS}`}
         >
-          <Icon name="replay" size="sm" />
-          <span className="lc-disp text-[18px]">{words.replay}</span>
+          <Icon name="replay" size="sm" className="short:size-3.5" />
+          <span className="lc-disp text-[18px] short:text-[13px]">{words.replay}</span>
         </div>
         <div className="pointer-events-auto">
           <ReplayBar {...props.replay} freeCameraKeyLabel={props.keyNames?.freeCamera} />
