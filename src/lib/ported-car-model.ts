@@ -390,18 +390,21 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
         scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
           mesh.material = Array.isArray(mesh.material)
             ? mesh.material.map(cleanPortedCarMaterial)
             : cleanPortedCarMaterial(mesh.material);
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          let allTransparent = mats.length > 0;
           for (const m of mats) {
             const std = m as THREE.MeshStandardMaterial;
             sharpenCarMaps(m);
             if (std.transparent) std.depthWrite = false;
+            else allTransparent = false;
             singlePassTransparency(std);
           }
+          // Transparent windscreen and side-window glass must not cast opaque sun shadows into the cockpit
+          mesh.castShadow = !allTransparent;
+          mesh.receiveShadow = true;
         });
         alignWheelAxles(scene);
         // Merge static same-material meshes under BODY and STEER once on the template (e.g. bmw-m4-gt3 217 -> ~18 body draws)
@@ -972,8 +975,8 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       bodyGroup
     );
     // The player's rigid bodywork in the sun's shadow as one draw per face side; only parts that move (STEER) or swap
-    // visibility with liveries (partVariants / PART_*) are skipped. Lamps, mirrors, the dash, shift lights and glass go
-    // into the twin too: three's shadow pass draws blended glass as an opaque caster, and so does the twin
+    // visibility with liveries (partVariants / PART_*) are skipped. Transparent glass does not cast shadows, so direct
+    // sunlight enters closed cockpits naturally through windscreens and side windows.
     let shadowTwin: ShadowTwin | null = null;
     const installTwin = () => {
       if (!body || shadowTwin || options.opponent) return;

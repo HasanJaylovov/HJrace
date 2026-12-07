@@ -82,12 +82,12 @@ export function loadGt3Cockpit(): Promise<THREE.Group | null> {
         scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
           const std = mesh.material as THREE.MeshStandardMaterial;
           if (std.map) std.map.anisotropy = 8;
           if (std.transparent) std.depthWrite = false;
           singlePassTransparency(std);
+          mesh.castShadow = !std.transparent;
+          mesh.receiveShadow = true;
         });
         scene.updateMatrixWorld(true);
         return scene;
@@ -171,16 +171,18 @@ export function loadGt3Template(task: AssetTaskId = "car"): Promise<THREE.Group 
         scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          let allTransparent = mats.length > 0;
           for (const m of mats) {
             const std = m as THREE.MeshStandardMaterial;
             cleanGt3Material(m);
             sharpenCarMaps(m);
             if (std.transparent) std.depthWrite = false;
+            else allTransparent = false;
             singlePassTransparency(std);
           }
+          mesh.castShadow = !allTransparent;
+          mesh.receiveShadow = true;
         });
         scene.updateMatrixWorld(true);
         assetProgress.done(task);

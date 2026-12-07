@@ -11,6 +11,8 @@ import * as THREE from "three";
 import { CAR_CLASSES, carById, CARS, carsByYear, carsInClass, carThumbUrl, resolveCarId } from "../../src/lib/cars/car-registry";
 import { carPhysics, carTakesPhysicsSwitch } from "../../src/lib/cars/f1-mod-physics";
 import { carSurfaceKind, isInteriorGlassMaterial, isWindowStickerMaterial } from "../../src/lib/render/car-surface";
+import { installShadowTwin } from "../../src/lib/render/car-shadow-twin";
+import { AO } from "../../src/lib/render/lighting-look";
 import { cleanPortedCarMaterial } from "../../src/lib/render/ported-car-materials";
 import { carListed } from "../../src/lib/hosted-content";
 import { lapGoesOnBoards } from "../../src/lib/sim/lap-types";
@@ -108,6 +110,77 @@ console.log("\nInterior glass and window sticker material checks (issue #371)");
   const m1IntGlass = mk("glass_027", ["INT_GLASS2"], 0.25);
   cleanPortedCarMaterial(m1IntGlass);
   check("BMW M1 Procar INT_GLASS2 skips Fresnel and caps opacity", isInteriorGlassMaterial(m1IntGlass) && carSurfaceKind(m1IntGlass) === null && m1IntGlass.opacity <= 0.14);
+}
+
+console.log("\nCockpit lighting & glass shadow checks (issue #365)");
+{
+  const body = new THREE.Group();
+  const opaqueBox = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: "body_panel" }));
+  opaqueBox.castShadow = true;
+  const glassPane = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name: "glass_020", transparent: true, opacity: 0.2 }));
+  glassPane.castShadow = true;
+  body.add(opaqueBox, glassPane);
+  const twin = installShadowTwin(body, { simplify: false });
+  check(
+    "CarShadowTwin omits transparent glass meshes while keeping opaque bodywork",
+    twin !== null && twin.sources === 1 && !opaqueBox.castShadow && glassPane.castShadow,
+    `sources=${twin?.sources ?? 0}`
+  );
+  twin?.dispose();
+
+  const dummyMap = new THREE.Texture();
+  const zondaSuede = new THREE.MeshStandardMaterial({ name: "part_003", color: new THREE.Color(0.12, 0.12, 0.12), map: dummyMap });
+  zondaSuede.userData = { kn5: ["mat_int_sued"], acFinish: { ksAmbient: 0.15, ksDiffuse: 0.1 } };
+  cleanPortedCarMaterial(zondaSuede);
+  check(
+    "Crushed textured acFinish interior suede lifts baseColorFactor to readable floor",
+    Math.abs(zondaSuede.color.r - 0.45) < 1e-3,
+    `r=${zondaSuede.color.r.toFixed(3)}`
+  );
+
+  const zondaCarbon = new THREE.MeshStandardMaterial({ name: "carbon_002", color: new THREE.Color(1, 1, 1), map: dummyMap });
+  zondaCarbon.userData = { kn5: ["mat_int_carbon"], acFinish: { ksAmbient: 1.0, ksDiffuse: 0.25 } };
+  cleanPortedCarMaterial(zondaCarbon);
+  check(
+    "High-ksAmbient acFinish dark interior carbon boosts IBL envMapIntensity",
+    zondaCarbon.envMapIntensity >= 1.9 && zondaCarbon.envMapIntensity <= 2.0,
+    `env=${zondaCarbon.envMapIntensity.toFixed(2)}`
+  );
+
+  const extPaint = new THREE.MeshStandardMaterial({ name: "paint_013", color: new THREE.Color(1, 1, 1), map: dummyMap });
+  extPaint.userData = { acFinish: { ksAmbient: 1.0, ksDiffuse: 0.25 } };
+  cleanPortedCarMaterial(extPaint);
+  check(
+    "Exterior car paint keeps default envMapIntensity (not boosted by interior rule)",
+    extPaint.envMapIntensity === 1,
+    `env=${extPaint.envMapIntensity}`
+  );
+
+  const zondaDisc = new THREE.MeshStandardMaterial({ name: "part_006", color: new THREE.Color(0.36, 0.36, 0.36), map: dummyMap });
+  zondaDisc.userData = { kn5: ["mat_ext_disc"], acFinish: { ksAmbient: 0.25, ksDiffuse: 0.3 } };
+  cleanPortedCarMaterial(zondaDisc);
+  const f1Brake = new THREE.MeshStandardMaterial({ name: "part_011", color: new THREE.Color(1, 1, 1), map: dummyMap });
+  f1Brake.userData = { kn5: ["RBR3_BRAKE"], acFinish: { ksAmbient: 0.9, ksDiffuse: 0.3 } };
+  cleanPortedCarMaterial(f1Brake);
+  check(
+    "Exterior AC parts keep their colour and reflections (no cabin lift on discs or brakes)",
+    Math.abs(zondaDisc.color.r - 0.36) < 1e-3 && zondaDisc.envMapIntensity === 1 && f1Brake.envMapIntensity === 1,
+    `disc r=${zondaDisc.color.r.toFixed(3)} env=${zondaDisc.envMapIntensity}, brake env=${f1Brake.envMapIntensity}`
+  );
+
+  const bodyPaint = new THREE.MeshPhysicalMaterial({ name: "paint_primary", color: new THREE.Color(0.2, 0.2, 0.2), map: dummyMap });
+  cleanPortedCarMaterial(bodyPaint);
+  check(
+    "Body paint named paint_* gets no cabin lift",
+    Math.abs(bodyPaint.color.r - 0.2) < 1e-3 && bodyPaint.envMapIntensity < 1.35,
+    `r=${bodyPaint.color.r.toFixed(3)} env=${bodyPaint.envMapIntensity}`
+  );
+
+  check(
+    "Near-field cockpit AO attenuation ramps cleanly from cockpit floor to 1.0 outside cabin",
+    AO.nearStartM > 0 && AO.nearEndM > AO.nearStartM && AO.nearEndM <= 2.5 && AO.nearFloor > 0 && AO.nearFloor < 0.5,
+    `near=${AO.nearStartM}-${AO.nearEndM}m, floor=${AO.nearFloor}`
+  );
 }
 
 console.log(`\nCar registry: all ${passed} checks passed.`);

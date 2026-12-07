@@ -26,6 +26,8 @@ import { isInteriorGlassMaterial, prepareCarSurfaceMaterial, registerFinishLobe 
 
 const PAINT = /paint|carbody|body|livery|skin/i;
 const INTERIOR = /int_|interior|_in\b|cockpit|seat|belt|cinture/i;
+/** Cabin parts for the readability lift below (INTERIOR also takes `paint_` for interior, which body paint must not get) */
+const CABIN = /(?:^|_)int_|interior|_in\b|cockpit|seat|belt|cinture/i;
 const TYRE = /tyre|tire|tread|sidewall|rubber/i;
 const CARBON = /carbon|carb|_cf\b|cockpit_cf/i;
 const MIRROR = /mirror/i;
@@ -39,6 +41,21 @@ const BRUSHED = /brush|_alu\b|\balu\b|alumin|titan|steel|exhaust/i;
 const NOT_BRUSHED = /rim|wheel|hub|dis[ck]|brake|spoke|calip|callip|chrome|mirror/i;
 const FABRIC_SHEEN_ROUGHNESS = 0.8;
 const BRUSHED_ANISOTROPY = 0.6;
+/**
+ * Floor on the linear baseColorFactor multiplier for textured non-glass AC/ported materials: `port_ac_car.py`'s
+ * `dim ** 2.2` dimming over-crushed dark interior suede/leather/plastic textures down to ~0.12 linear multiplier
+ * (0.0015 reflectance on Zonda C12R), making cabins read as pitch black.
+ */
+const TEXTURED_COLOR_FLOOR = 0.45;
+/** Subtle IBL pickup boost for closed-cockpit interior materials so shaded cabins stay legible */
+const INTERIOR_ENV_FLOOR = 1.35;
+
+/** Whether a material is a cabin part, by its name or (an AC port's generic `part_003`) by its KN5 material names */
+function isCabinMaterial(mat: THREE.Material, name: string): boolean {
+  if (CABIN.test(name)) return true;
+  const kn5 = mat.userData?.kn5 as unknown;
+  return Array.isArray(kn5) && kn5.some((s) => typeof s === "string" && CABIN.test(s));
+}
 /** Paints with metal flake, and which pixels of their colour texture carry it */
 const METALLIC_PAINTS: readonly { name: RegExp; isMetal: (r: number, g: number, b: number) => number }[] = [
   { name: /^redbull_paint\b/i, isMetal: blueWeight },
@@ -123,8 +140,22 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   if (hasAcFinish(mat)) {
     // A finish the AC porter made from the material's own shader values (scripts/cars/port_ac_car.py `apply_ac_finish`):
     // its roughness, reflection head on and at grazing angles, and coat are the source's, kept as made
-    // Its paint still gets the flake and orange peel (the finish's own values stay as the porter made them)
-    if ((PAINT.test(name) && !INTERIOR.test(name) && !GLASS.test(name)) || isKn5CarPaint(mat)) tagPaintDetail(mat, SATIN_PAINT);
+    const isPaint = (PAINT.test(name) && !INTERIOR.test(name) && !GLASS.test(name)) || isKn5CarPaint(mat);
+    if (isPaint) tagPaintDetail(mat, SATIN_PAINT);
+    // Cabin parts only (exterior rims, suspension and engine parts keep the porter's values)
+    if (!isPaint && !std.transparent && !GLASS.test(name) && isCabinMaterial(mat, name)) {
+      // Recover an over-crushed linear baseColorFactor on textured parts (e.g. Zonda C12R suede at 0.12)
+      if (std.map) {
+        const peak = Math.max(std.color.r, std.color.g, std.color.b);
+        if (peak > 0.01 && peak < TEXTURED_COLOR_FLOOR) std.color.multiplyScalar(TEXTURED_COLOR_FLOOR / peak);
+      }
+      // Honor high authored ksAmbient (> 0.55, e.g. Zonda interior carbon ksAmbient = 1.0 over near-black weave) via IBL pickup
+      const ac = mat.userData?.acFinish as { ksAmbient?: number } | undefined;
+      const ksAmb = typeof ac?.ksAmbient === "number" && Number.isFinite(ac.ksAmbient) ? ac.ksAmbient : 0;
+      const ambBoost = ksAmb > 0.55 ? Math.min(2.0, 1 + (ksAmb - 0.5) * 2.0) : 1;
+      const minEnv = Math.max(INTERIOR_ENV_FLOOR, ambBoost);
+      if ((std.envMapIntensity ?? 1) < minEnv) std.envMapIntensity = minEnv;
+    }
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
     prepareCarSurfaceMaterial(mat);
@@ -214,6 +245,15 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
   }
   // The exports' KHR_materials_specular dims every dielectric part to a fraction of a real F0; glass keeps its own
   if ((out as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !GLASS.test(name)) fullReflectance(out as THREE.MeshPhysicalMaterial);
+  // Keep closed-cockpit interior materials readable in shaded cabins (recover crushed baseColorFactor + soft IBL floor)
+  if (CABIN.test(name) && !out.userData.lcPaint && !std.transparent && !GLASS.test(name)) {
+    const oStd = out as THREE.MeshStandardMaterial;
+    if (oStd.map) {
+      const peak = Math.max(oStd.color.r, oStd.color.g, oStd.color.b);
+      if (peak > 0.01 && peak < TEXTURED_COLOR_FLOOR) oStd.color.multiplyScalar(TEXTURED_COLOR_FLOOR / peak);
+    }
+    if ((oStd.envMapIntensity ?? 1) < INTERIOR_ENV_FLOOR) oStd.envMapIntensity = INTERIOR_ENV_FLOOR;
+  }
   // An AC port's car paint (KN5 shader EXT_CARPAINT) that the name rules above did not take for paint still gets
   // the flake (its own values stay)
   if (!out.userData.lcPaint && isKn5CarPaint(mat)) tagPaintDetail(out, SATIN_PAINT);
