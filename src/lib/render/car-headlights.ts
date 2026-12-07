@@ -116,6 +116,7 @@ export const LOW_BEAM_GAIN = 2.6;
 /** three's spot term, as WebGL's lights_pars_begin chunk has it */
 const SPOT_TERM = "float spotAttenuation = getSpotAttenuation( spotLight.coneCos, spotLight.penumbraCos, angleCos );";
 const SPOT_INFO = "\tvoid getSpotLightInfo(";
+const SPOT_BODY = "vec3 lVector = spotLight.position - geometryPosition;";
 /** ...its cone test, and the spot loop's shading call in lights_fragment_begin (after the spot shadow's lookup) */
 const SPOT_IF = "if ( spotAttenuation > 0.0 ) {";
 const SPOT_DIRECT = "spotLightShadow.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;\n\t\t#endif\n\t\tRE_Direct(";
@@ -149,16 +150,21 @@ export function shapeSpotLightsAsLowBeams(): boolean {
     THREE.ShaderChunk.lights_pars_begin = chunk.replace(SPOT_INFO, `${beam}${SPOT_INFO}`).replace(SPOT_TERM, `${SPOT_TERM}\n\t\t${beamTerm}`);
     return true;
   }
+  // Early-out immediately on a uniform-dark SpotLight (intensity 0: headlights off, F1 placeholder dark spots, or
+  // off-screen probe/mirror views) before normalize/dot/cone/distance math, so keeping the SpotLight slot(s)
+  // permanently allocated from load avoids mid-drive NUM_SPOT_LIGHTS shader recompiles (~10 s freeze) at ~0 GPU cost.
+  const darkEarlyOut =
+    "if ( dot( spotLight.color, spotLight.color ) <= 0.0 ) {\n\t\t\tlight.direction = vec3( 0.0, 1.0, 0.0 );\n\t\t\tlight.color = vec3( 0.0 );\n\t\t\tlight.visible = false;\n\t\t\treturn;\n\t\t}\n\t\t";
+  let patched = chunk.replace(SPOT_INFO, `${beam}${SPOT_INFO}`);
+  if (patched.includes(SPOT_BODY)) {
+    patched = patched.replace(SPOT_BODY, `${darkEarlyOut}${SPOT_BODY}`);
+  }
   // The beam's shape only where the light can land: inside the cone, inside its range (the range window is 0 from
-  // there on) and with the lamp on (a dark lamp, or every lamp in the mirrors' and the probe's views,
-  // offscreen-lights.ts). Elsewhere the light is black and invisible, as the cone's own test leaves it, and the
-  // lighting loop skips the invisible light's shading (it added nothing). The same products in the same order inside
-  THREE.ShaderChunk.lights_pars_begin = chunk
-    .replace(SPOT_INFO, `${beam}${SPOT_INFO}`)
-    .replace(
-      SPOT_IF,
-      `if ( spotAttenuation > 0.0 && dot( spotLight.color, spotLight.color ) > 0.0 && ( spotLight.distance <= 0.0 || length( lVector ) < spotLight.distance ) ) {\n\t\t\t${beamTerm}`
-    );
+  // there on) and with the lamp on. Elsewhere the light is black and invisible, and the lighting loop skips RE_Direct.
+  THREE.ShaderChunk.lights_pars_begin = patched.replace(
+    SPOT_IF,
+    `if ( spotAttenuation > 0.0 && dot( spotLight.color, spotLight.color ) > 0.0 && ( spotLight.distance <= 0.0 || length( lVector ) < spotLight.distance ) ) {\n\t\t\t${beamTerm}`
+  );
   if (THREE.ShaderChunk.lights_fragment_begin.includes(SPOT_DIRECT)) {
     THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(SPOT_DIRECT, SPOT_DIRECT.replace("RE_Direct(", "if ( directLight.visible ) RE_Direct("));
   }
@@ -622,17 +628,21 @@ export function canSessionRain(conditions: SessionConditions): boolean {
 }
 
 /**
- * SpotLight budget for the player's car headlights: three.js iterates every SpotLight in the scene on every lit
- * fragment even at intensity 0, so daytime-only sessions skip SpotLights entirely (keeping flares and emissive lenses
- * only). Low and Medium use 1 merged centre SpotLight, High 2 twin SpotLights. Low used to have none, and an unlit
- * circuit at night was then undrivable on it: one light is a few ALU ops a fragment.
+ * SpotLight budget for the player's car headlights: always allocated from session load by graphics tier (1 merged
+ * centre SpotLight on Low and Medium, 2 twin SpotLights on High/Ultra) and kept dark (`intensity = 0`) when off.
+ * `getSpotLightInfo` early-outs immediately on uniform-black SpotLights so dark slots cost ~0 GPU time while ensuring
+ * toggling headlights on/off or entering daytime tunnels never changes `NUM_SPOT_LIGHTS` or triggers a multi-second
+ * shader recompile freeze.
+ * Phones and tablets (`touch`) still skip them in a session that never gets dark, the manual switch included (flares
+ * and lenses only): a dark spot costs every lit pixel there, and their GPUs run hot already.
  */
 export function headlightSpotCountFor(
   conditions: SessionConditions,
   quality: GraphicsQuality,
-  manualOn = false
+  _manualOn = false,
+  touch = false
 ): HeadlightSpotCount {
-  if (!manualOn && !canSessionGetDark(conditions)) return 0;
+  if (touch && !canSessionGetDark(conditions)) return 0;
   return quality === "high" || quality === "ultra" ? 2 : 1;
 }
 

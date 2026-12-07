@@ -3009,15 +3009,15 @@ export class DriveSession {
     };
     /** The session's shaped spot while it draws a shadow, for the car precompiles' shadow passes (pass-precompile.ts) */
     const headlightShadowLights = (): THREE.Light[] => (headlightSlot?.castShadow ? [headlightSlot] : []);
-    /** Makes the session's spot now, dark, when the session can have it: before anything lit compiles */
+    /** Makes the session's spot now, dark, before anything lit compiles so manual daytime toggles never rebuild pipelines */
     const ensureHeadlightSlot = () => {
-      if (headlightSlot || !webgpuKit || !shapedBeams() || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      if (headlightSlot || !webgpuKit || !shapedBeams()) return;
       const spot = takeHeadlightSlot({ color: 0xffffff, intensity: 0, distance: 100, angle: 0.6, penumbra: 0.7, decay: HEADLIGHT_BEAM_DECAY });
       headlightHost.add(spot, spot.target);
     };
     const desiredHeadlightSpots = (): HeadlightSpotCount => {
       const n = carHasHeadlights(carRigCar)
-        ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
+        ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on", touchGraphics)
         : 0;
       return n > 0 && shapedBeams() ? 1 : n;
     };
@@ -3055,7 +3055,7 @@ export class DriveSession {
       h.dispose();
     };
     let carHeadlights = new CarHeadlights(carIdNow, {
-      spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
+      spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality, false, touchGraphics),
       spotHost: headlightHost,
       hostAllSpots: hostSpots,
       shapeSpot: webgpuKit?.shapeHeadlightSpot,
@@ -5940,7 +5940,7 @@ export class DriveSession {
       // The cars' patches in the order a raced car takes them (settleCars): its lamps' copies, the dirt, then the grid
       // and the lamps' light in the circuit's order (patchCarsInOrder). Each patch changes a material's program: taken in another order, or after the warm-up, the
       // material built again in the race
-      for (const root of warmRigs) prepareHeadlightMaterialsUnder(root);
+      for (const root of [carRig.root, ...warmRigs]) prepareHeadlightMaterialsUnder(root);
       for (const root of [carRig.root, ...warmRigs]) prepareCarSurfaceNow(root);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
