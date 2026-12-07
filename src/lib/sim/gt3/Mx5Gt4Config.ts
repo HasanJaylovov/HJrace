@@ -43,7 +43,7 @@ const DRIVELINE_EFFICIENCY = 0.92;
  * One turbo [spec TURBO_0]: it asks for MAX_BOOST 1.1 × (throttle × rpm / 2240)^2.3, never past 1.1 (its WASTEGATE,
  * 1.15, is above that), and the torque is × (1 + the boost). The boost law reads the throttle through its own curve:
  * nothing under 30 % of the plate, then linearly to all of it [spec EXT_GAS_CURVE]. Flat out the boost is full from
- * 2240 rpm and 61 % of it at the 1210 rpm idle. LAG_UP 0.994 / LAG_DN 0.9925, per step at the data's 333 Hz
+ * 2240 rpm and 24 % of it at the 1210 rpm idle. LAG_UP 0.994 / LAG_DN 0.9925, per step at the data's 333 Hz
  * (`acLagSeconds`): a 0.50 s spool-up and a 0.40 s run-down [derived]. This model spools faster with the exhaust flow,
  * so the 0.50 s is set at 5000 rpm, the middle of the power band [est]. DISPLAY_MAX_BOOST 1.1 on the gauge [spec]
  */
@@ -185,7 +185,8 @@ const mode = (performance_mode_name: PerformanceModeName): PerformanceModeData =
 /**
  * Six-speed sequential on the setup's short 3.923 final drive (the long one, 3.552, is the other choice) [spec
  * drivetrain.ini, final.rto]: ≈ 258 km/h in sixth at the 7500 rpm limiter, which it reaches on the flat. An up-shift
- * is 50 ms between gears with the ignition cut for 60 ms [spec CHANGE_UP_TIME, AUTO_CUTOFF_TIME]
+ * is 50 ms between gears with the ignition cut for 60 ms [spec CHANGE_UP_TIME, AUTO_CUTOFF_TIME], and the control
+ * unit's clutch let out from 50 ms and home at 120 ms [spec AUTOCLUTCH USE_ON_CHANGES, UPSHIFT_PROFILE]
  */
 const GEARBOX = {
   ratios: [3.571, 2.357, 1.72, 1.27, 1.0, 0.886],
@@ -198,6 +199,7 @@ const GEARBOX = {
   shiftTorqueFraction: 0.1,
   upshiftNeutralS: 0.05,
   upshiftCutS: 0.06,
+  upshiftClutch: { releaseS: 0.05, homeS: 0.12 },
   // Down: 150 ms between gears with the control unit's 30 % blip, risen in 10 ms; the clutch let out from 140 ms and
   // home at 230 [spec CHANGE_DN_TIME, DOWNSHIFT_PROFILE, AUTOBLIP (ELECTRONIC=1, LEVEL 0.3)]; the down-shift protection
   // takes a gear that lands up to 550 rpm over the limiter [spec DOWNSHIFT_PROTECTION OVERREV]

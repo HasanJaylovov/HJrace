@@ -25,9 +25,9 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * 1.06, as the GT3s' plans are: CL·A 1.21 m² (downforce 0.64 v², 55 % of it on the rear axle; 0.64-0.66 v² and 54-56 %
  * read off the running car at 160-235 km/h) and CD·A 0.87 m² (drag 0.46 v²); brake force and power at the wheels from
  * the car's data. Its grip per g of weight and downforce, warm on the flat at sea level (measure-ggv): 1.21 at 54 km/h
- * falling to 1.15 at 234 km/h. A μ of 1.2 eased by that load sensitivity (the load factor n to the power -0.13) follows
- * it to within ≈1.5 %, under it. Braking reads 1.48-1.49 per g from 90 to 200 km/h; the braking μ, 1.47 on the same
- * easing, plans under every one of them
+ * falling to 1.14 at 234 km/h. A μ of 1.2 eased by that load sensitivity (the load factor n to the power -0.25) follows
+ * it to within ≈1 %, under it. Braking reads 1.45-1.49 per g from 90 to 234 km/h; the braking μ, 1.47 on the same
+ * easing, plans 1.5-5 % under every one of them
  */
 export const MX5_GT4_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
@@ -37,7 +37,7 @@ export const MX5_GT4_PROFILE_CAR: SpeedProfileCarModel = {
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
   muLat: 1.2,
   muLong: 1.47,
-  muLoadExp: 0.13,
+  muLoadExp: 0.25,
   maxBrakeForceN:
     2 *
     C.brakes.maxTorqueNm *
