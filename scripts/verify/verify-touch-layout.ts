@@ -471,8 +471,11 @@ const box2 = (b: Box) => [b.x, b.y, b.w, b.h].map(r2).join(',');
               const up = boxOf(f, 'shiftUp', 'right');
               const pedals = boxOf(f, 'pedals', 'right')!;
               const row = boxOf(f, 'buttons', 'right');
-              // Shift down over the steering at its inner end, for the left thumb; none left on the right
-              if (!down || boxOf(f, 'shiftDown', 'right') || down.y + down.h > steer.y || down.x < steer.x - e || down.x + down.w < steer.x + steer.w - e) {
+              // Shift down over the steering at its inner end, a slider's no further in than a wheel's, for the left
+              // thumb; none left on the right
+              const reach = steer.x + Math.min(steer.w, s * m.wheelSize);
+              const over = down ? down.w - s * m.button : 0;
+              if (!down || boxOf(f, 'shiftDown', 'right') || down.y + down.h > steer.y || down.x < steer.x - e || Math.abs(down.x + down.w - over - reach) > e) {
                 issues.left.push(`${tag}: shiftDown ${down ? round(down) : 'missing'} vs steering ${round(steer)}`);
               }
               // Shift up at the row's inner end, the end nearest the middle of the screen ...
@@ -507,7 +510,7 @@ const box2 = (b: Box) => [b.x, b.y, b.w, b.h].map(r2).join(',');
     }
   }
   console.log(`      (${n} manual layouts with the slider or the wheel)`);
-  check('manual, slider or wheel: Shift down over the steering, at its inner end', issues.left.length === 0, issues.left.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: Shift down over the steering, at its inner end (a slider\'s no further in than a wheel\'s)', issues.left.length === 0, issues.left.slice(0, 3).join(' | '));
   check('manual, slider or wheel: Shift up at the inner end of the row', issues.inner.length === 0, issues.inner.slice(0, 3).join(' | '));
   check('manual, slider or wheel: Shift up never over the throttle, whatever the car\'s row', issues.throttle.length === 0, issues.throttle.slice(0, 3).join(' | '));
   check('manual, slider or wheel: a thumb\'s gap under the row and under Shift down', issues.gap.length === 0, issues.gap.slice(0, 3).join(' | '));
