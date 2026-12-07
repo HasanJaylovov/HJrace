@@ -9,7 +9,6 @@
     "raceLap": "Lap {lap}",
     "raceLapOfTotal": "Lap {lap}/{total}",
     "raceLaps": "{laps} laps",
-    "best": "Best",
     "tyres": "Tyres",
     "tyre": "{corner}: {temp}, {tread} % tread left"
   },
