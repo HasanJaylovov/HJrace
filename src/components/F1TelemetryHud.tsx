@@ -82,7 +82,7 @@ import { PitWallHud, PIT_WALL_STYLE } from "./hud/styles/PitWallHud";
 import { EnduranceHud, ENDURANCE_STYLE } from "./hud/styles/EnduranceHud";
 import { RacingLineHud, RACING_LINE_STYLE } from "./hud/styles/RacingLineHud";
 import { MinimalHud, MINIMAL_STYLE } from "./hud/styles/MinimalHud";
-import { PhoneHud, usePhoneLayout } from "./hud/styles/PhoneHud";
+import { PHONE_HUD_NOTICES, PhoneHud, usePhoneLayout } from "./hud/styles/PhoneHud";
 import { TinyPedalHud, TINYPEDAL_STYLE } from "./hud/styles/TinyPedalHud";
 import { IrDashiesHud } from "./hud/styles/IrDashiesHud";
 import { RaceVisionHud } from "./hud/styles/RaceVisionHud";
@@ -875,14 +875,14 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           style={{ left: mirrorRect.x, top: mirrorRect.y, width: mirrorRect.w, height: mirrorRect.h }}
         />
       ) : null}
-      {/* Top-centre: start lights and race-control notifications (under the Phone HUD's speed pod). As wide as its
+      {/* Top-centre: start lights and race-control notifications (under the Phone HUD's gear and speed). As wide as its
           widest notice up to the screen's width less a margin: placed at left 50 % it would otherwise get only half
           the screen, and in portrait the notices wrapped to three lines and spilled out of their pills */}
       {/* data-touch-ignore: the touch controls keep clear of a notice line here by rule (touch-layout.ts), not of each
           notice as it comes and goes */}
       <div
         data-touch-ignore=""
-        className={`absolute left-1/2 w-max max-w-[calc(100cqw-2rem)] -translate-x-1/2 ${phone ? "landscape:top-[96px] phone:landscape:top-[72px] portrait:top-[208px] phone:portrait:top-[210px]" : "top-4"}`}
+        className={`absolute left-1/2 w-max max-w-[calc(100cqw-2rem)] -translate-x-1/2 ${phone ? PHONE_HUD_NOTICES : "top-4"}`}
         style={
           mirrorTop !== null
             ? { top: `calc(${mirrorTop + Math.round(topClearance * scale)}px - env(safe-area-inset-top, 0px))` }
@@ -908,7 +908,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {startCue.clock && startNotice && !hudHidden ? <StartClock notice={startNotice} /> : null}
         {/* The grid qualifying set, while it stands before the first red light */}
         {lightsPhase && race?.qualifying && race.countdownS ? <QualifyingGrid rows={race.qualifying} /> : null}
-        {/* The ±1 s ribbon sits under every preset except the Phone HUD, whose speed pod owns this spot, and the
+        {/* The ±1 s ribbon sits under every preset except the Phone HUD, whose gear and speed own this spot, and the
             layouts that show the delta up here themselves */}
         {hud?.deltaBar && !phone && !style?.ownDeltaBar && !lightsPhase && !rollingPhase ? <DeltaBar deltaS={deltaS} runId={telemetry.runId ?? 0} /> : null}
         {/* The race's last lap, called as the leader starts it (mounted through the lights, which arm it) */}

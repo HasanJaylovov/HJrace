@@ -266,9 +266,11 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
 }
 
 /**
- * The Phone HUD's panels (styles/PhoneHud.tsx) at their tallest, which the touch controls keep clear of, with the
- * touch overlay's own pause / camera / recentre buttons. `hudScale` is the HUD's size times the big-screen zoom
- * (F1TelemetryHud's `scale`); each panel grows from its anchored corner, as `anchor()` scales it.
+ * The Phone HUD's groups (styles/PhoneHud.tsx) at their largest, which the touch controls keep clear of, with the
+ * touch overlay's own pause / camera / recentre buttons. Measured in the HUD test page at HUD size 100 % with the most
+ * each can hold: P12/20, six track limits strikes with a 15 s penalty and 100 % damage, the VSC ending, a cut lap.
+ * `hudScale` is the HUD's size times the big-screen zoom (F1TelemetryHud's `scale`); each group grows from its
+ * anchored corner, as `anchor()` scales it.
  */
 export function phoneHudKeepOuts(width: number, height: number, safe: SafeInsets, hudScale: number): Box[] {
   const m = touchMetrics(width, height);
@@ -279,22 +281,17 @@ export function phoneHudKeepOuts(width: number, height: number, safe: SafeInsets
   const frameX = (W - frameW) / 2;
   const k = hudScale;
   const centred = (w: number, top: number, h: number): Box => ({ x: frameX + (frameW - w * k) / 2, y: top, w: w * k, h: h * k });
-  const boxes: Box[] = [];
-  // Small map under the pause and camera buttons (landscape only)
-  if (!portrait) {
-    const map = m.phone ? 86 : 106;
-    boxes.push({ x: frameX + 16, y: 64, w: map * k, h: map * k });
-  }
-  // Speed pod: top centre, under the top row in portrait (on a phone, under the timing pod at its tallest)
-  boxes.push(m.phone ? centred(166, portrait ? 148 : 12, 58) : centred(200, portrait ? 124 : 12, 74));
-  // Position, lap, running lap, delta and best lap: top right (a race's flag and limits lines reach 138 px on a phone; the
-  // buttons at 150 % still clear them)
-  const timingW = m.phone ? 160 : portrait ? 176 : 196;
-  const timingH = m.phone ? 89 : 101;
-  boxes.push({ x: frameX + frameW - 12 - timingW * k, y: 12, w: timingW * k, h: timingH * k });
-  // Race control's notices under the speed pod: one line's worth, as wide as a track-limits warning
-  boxes.push(centred(320, portrait ? (m.phone ? 210 : 208) : m.phone ? 72 : 96, 48));
-  return boxes;
+  return [
+    // The position and lap, under the pause and camera buttons
+    { x: frameX + 16, y: 64, w: (m.phone ? 100 : 124) * k, h: (m.phone ? 51 : 60) * k },
+    // Gear, speed, rev lights and ERS: top centre, under the corners on a screen stood up
+    m.phone ? centred(140, portrait ? 132 : 12, 59) : centred(168, portrait ? 132 : 12, 72),
+    // The running lap, the delta (with a cut lap's tag beside it), the flag pill and the limits / penalty / damage chips
+    { x: frameX + frameW - 12 - 200 * k, y: 12, w: 200 * k, h: (m.phone ? 94 : 105) * k },
+    // Race control's notices under the gear and speed (PHONE_HUD_NOTICES): one line's worth, as wide as a track-limits
+    // warning
+    centred(m.phone ? 320 : 352, portrait ? (m.phone ? 196 : 216) : m.phone ? 72 : 92, 48),
+  ];
 }
 
 /** The touch overlay's own buttons along the top-left: pause, camera and (tilt steering) recentre */

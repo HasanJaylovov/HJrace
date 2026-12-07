@@ -46,6 +46,12 @@ export function usePhoneLayout(): boolean {
   );
 }
 
+/**
+ * Where race control's notices go under the Phone HUD: under the gear and speed. The in-race HUD and the HUD test page
+ * both place them here, and the touch controls keep clear of one notice line at these tops (touch-layout.ts)
+ */
+export const PHONE_HUD_NOTICES = "landscape:top-[92px] phone:landscape:top-[72px] portrait:top-[216px] phone:portrait:top-[196px]";
+
 /** The Phone HUD's words in the current language, resolved once per language */
 function usePhoneWords() {
   const tx = useTranslations("hudStyles.phone");

@@ -29,7 +29,7 @@ import { HeadToHeadHud } from "@/components/hud/styles/HeadToHeadHud";
 import { RetroHud } from "@/components/hud/styles/RetroHud";
 import { BlocksHud } from "@/components/hud/styles/BlocksHud";
 import { GrandPrixHud } from "@/components/hud/styles/GrandPrixHud";
-import { PhoneHud, usePhoneLayout } from "@/components/hud/styles/PhoneHud";
+import { PHONE_HUD_NOTICES, PhoneHud, usePhoneLayout } from "@/components/hud/styles/PhoneHud";
 import { anchor, buildHudMap, revRangeOf, setActiveHudParts, type HudDesignProps, type HudStyleOptions } from "@/components/hud/styles/hud-style-parts";
 import { BladeHud, BLADE_STYLE } from "@/components/hud/styles/BladeHud";
 import { TracksideHud, TRACKSIDE_STYLE } from "@/components/hud/styles/TracksideHud";
@@ -510,7 +510,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         {/* The top centre's race notices, where the in-race HUD stacks them under the layout's own group */}
         <div
           data-touch-ignore=""
-          className={`absolute left-1/2 w-max -translate-x-1/2 ${phone ? "landscape:top-[96px] phone:landscape:top-[72px] portrait:top-[208px] phone:portrait:top-[210px]" : ""}`}
+          className={`absolute left-1/2 w-max -translate-x-1/2 ${phone ? PHONE_HUD_NOTICES : ""}`}
           style={phone ? undefined : { top: 16 + Math.round((style.options.topClearanceFor?.(undefined) ?? style.options.topClearance ?? 0) * zoom * query.size) }}
         >
           <div className="flex flex-col items-center gap-2" style={anchor(zoom * query.size, "top center")}>
