@@ -3,7 +3,8 @@
  * the final classification. A multiplayer race also runs its start procedure here, on the host's clock, so every
  * client shows the same lights and has the same lights-out instant.
  */
-import type { DnfReason, RaceResultEntry, RaceSplits, RaceStandingEntry, RaceStatus, TireCompound } from "@/types/f1";
+import type { DnfReason, RaceControlFeedMessage, RaceResultEntry, RaceSplits, RaceStandingEntry, RaceStatus, TireCompound } from "@/types/f1";
+import { text as tx } from "@/lib/text";
 import type { InterpolatedPeerState, PeerRaceProgress, RaceStartInfo } from "@/lib/sim/multiplayer-sync";
 import { dedupeDriverCodes, isRoomAiId, normalizeDriverCode } from "@/lib/net/wire";
 import { ROLLING_SLOT_SPACING_M, type SimulatorCar } from "@/lib/sim/simulator-car";
@@ -975,10 +976,31 @@ export class MultiplayerRace {
     return withGridPositions(classify(ordered, this.lapLengthM, this.start.laps, official.final), ordered);
   }
 
+  /** Local Race Control penalty notices (rolling-start speeding, jump starts) surfaced immediately in MP HUD */
+  private localFeed: { expiresAtS: number; msg: RaceControlFeedMessage }[] = [];
+  private localFeedSeq = 0;
+
+  /** Records a local Race Control penalty banner shown immediately in the multiplayer HUD feed */
+  announceLocalPenalty(seconds: number, detail: string): void {
+    const nowS = this.latestFrame?.raceTimeS ?? 0;
+    this.localFeedSeq++;
+    this.localFeed.unshift({
+      expiresAtS: nowS + 8,
+      msg: {
+        id: 200_000 + this.localFeedSeq,
+        kind: "penalty",
+        text: tx("game.raceControl.yourPenalty", { seconds }),
+        detail,
+      },
+    });
+    if (this.localFeed.length > 4) this.localFeed.length = 4;
+  }
+
   /** Race control's messages for the player now, naming cars by their codes in this race */
   private raceControlFeed(raceTimeS: number, field: readonly RacerProgress[]): RaceStatus["raceControl"] {
     const codes = new Map(field.map((r) => [r.id, r.code]));
-    const feed = this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer));
+    const local = this.localFeed.filter((e) => raceTimeS <= e.expiresAtS).map((e) => e.msg);
+    const feed = [...local, ...this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer))];
     return feed.length > 0 ? feed.slice(0, 2) : undefined;
   }
 

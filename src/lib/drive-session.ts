@@ -7251,8 +7251,12 @@ export class DriveSession {
         );
         if (startCall === "jump") console.info(`[race] jump start`);
         if (startCall === "verdict") {
+          const detail = jumpWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart");
           console.info(`[race] jump start: +${jumpWatch.penaltyS} s at the flag`);
-          aiField?.penalisePlayer(jumpWatch.penaltyS, "jump_start", jumpWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart"));
+          aiField?.penalisePlayer(jumpWatch.penaltyS, "jump_start", detail);
+          if (mpRace && mpRace.start.rules?.penalties !== false) {
+            mpRace.announceLocalPenalty(jumpWatch.penaltyS, detail);
+          }
         }
         gridHeldLastFrame = gridHeld;
         startClutchIn = inputs.clutch ?? 0;
@@ -7446,8 +7450,9 @@ export class DriveSession {
           physics.speedLimiterMs = undefined;
         }
         wasRollingFormation = Boolean(rfNow);
+        const penaltiesEnabled = !mpRace || mpRace.start.rules?.penalties !== false;
         const rollingCall =
-          driving && !physics.aiAutopilot
+          driving && !physics.aiAutopilot && penaltiesEnabled
             ? rollingSpeedWatch.update(
                 dtSeconds,
                 Boolean(rfNow),
@@ -7457,12 +7462,11 @@ export class DriveSession {
               )
             : null;
         if (rollingCall === "penalty") {
-          console.info(`[race] rolling start speeding at green: +${rollingSpeedWatch.penaltyS} s at the flag`);
-          aiField?.penalisePlayer(
-            rollingSpeedWatch.penaltyS,
-            "jump_start",
-            rollingSpeedWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart")
-          );
+          const addS = rollingSpeedWatch.lastAddedS;
+          const detail = rollingSpeedWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart");
+          console.info(`[race] rolling start speeding: +${addS} s (total ${rollingSpeedWatch.penaltyS} s)`);
+          aiField?.penalisePlayer(addS, "jump_start", detail);
+          mpRace?.announceLocalPenalty(addS, detail);
         }
         // The reaction to the lights: from the frame they go out, as this frame's status has it (a rolling start has none)
         const lightsStatus = physics.telemetry.race;
