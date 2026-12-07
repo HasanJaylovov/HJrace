@@ -289,13 +289,14 @@ for (const spec of PORTED_GT3_SPEC) {
   const trackRoot = loadGlbGeometry(resolve(process.cwd(), `public${track.meshUrl}`));
   const ground = trackColliders(trackRoot).ground;
   check("Track colliders load", Boolean(ground));
-  if (ground) {
-    const contact = measurePortedWheelContact(createAmgGt3Sim(track, trackRoot), ground, wheelExtras, AMG_GT3_CONFIG.chassis, WHEEL_CONTACT_RUN_S);
+  // On the road under each corner (a replay, an opponent) and on the physics' hubs (the player's live car)
+  for (const hubs of ground ? [false, true] : []) {
+    const contact = measurePortedWheelContact(createAmgGt3Sim(track, trackRoot), ground!, wheelExtras, AMG_GT3_CONFIG.chassis, WHEEL_CONTACT_RUN_S, hubs);
     for (const spec of PORTED_GT3_SPEC) {
       if (!wheelExtras[spec.id]) continue;
       const r = contact[spec.id];
       check(
-        `${spec.id} loaded tyres sit on the road within ±${WHEEL_ON_ROAD_TOLERANCE_MM} mm`,
+        `${spec.id} loaded tyres sit on the road within ±${WHEEL_ON_ROAD_TOLERANCE_MM} mm${hubs ? " on the physics' hubs" : ""}`,
         Boolean(r) &&
           r.samples > 10_000 &&
           r.topSpeedKmh > 200 &&
