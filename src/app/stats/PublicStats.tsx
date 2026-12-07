@@ -330,26 +330,46 @@ function StatsBody({
             <Tile label="Countries" value={count(allTime.countries)} note={`${count(totals.countries)} in the last ${stats.days} days`} />
           )}
         </Tiles>
-        <Tiles>
-          <Tile label={`Hours (${stats.days} days)`} value={hours(totals.minutes)} note={`${count(totals.sessions)} driving sessions`} />
-          <Tile
-            label={totals.lapsCounted ? `Laps (${stats.days} days)` : `Sessions (${stats.days} days)`}
-            value={totals.lapsCounted ? count(totals.laps) : count(totals.sessions)}
-            note={totals.lapsCounted ? `${count(totals.sessions)} driving sessions` : "Stretches of driving"}
-          />
-          <Tile label={`Countries (${stats.days} days)`} value={count(totals.countries)} note="Where driving came from" />
+        <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 border-y border-lc-line py-4 lg:grid-cols-4">
+          <div className="flex flex-col gap-0.5">
+            <dt className="lc-hint">{`Hours (${stats.days} days)`}</dt>
+            <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">{hours(totals.minutes)}</dd>
+            <dd className="lc-hint m-0">{`${count(totals.sessions)} driving sessions`}</dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="lc-hint">{totals.lapsCounted ? `Laps (${stats.days} days)` : `Sessions (${stats.days} days)`}</dt>
+            <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">
+              {totals.lapsCounted ? count(totals.laps) : count(totals.sessions)}
+            </dd>
+            <dd className="lc-hint m-0">{totals.lapsCounted ? `${count(totals.sessions)} driving sessions` : "Stretches of driving"}</dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="lc-hint">{`Countries (${stats.days} days)`}</dt>
+            <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">{count(totals.countries)}</dd>
+            <dd className="lc-hint m-0">Where driving came from</dd>
+          </div>
           {races ? (
-            <Tile
-              label={`Open races (${stats.days} days)`}
-              value={count(races.count)}
-              note={races.count > 0 ? `${count(races.cars)} entries · peak grid ${races.fieldMax}` : "Scheduled multiplayer races"}
-            />
+            <div className="flex flex-col gap-0.5">
+              <dt className="lc-hint">{`Open races (${stats.days} days)`}</dt>
+              <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">{count(races.count)}</dd>
+              <dd className="lc-hint m-0">
+                {races.count > 0 ? `${count(races.cars)} entries · peak grid ${races.fieldMax}` : "Scheduled multiplayer races"}
+              </dd>
+            </div>
           ) : boards ? (
-            <Tile label={`Board times (${stats.days} days)`} value={count(boards.lapsInRange)} note={`${count(boards.lapsTotal)} standing all time`} />
+            <div className="flex flex-col gap-0.5">
+              <dt className="lc-hint">{`Board times (${stats.days} days)`}</dt>
+              <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">{count(boards.lapsInRange)}</dd>
+              <dd className="lc-hint m-0">{`${count(boards.lapsTotal)} standing all time`}</dd>
+            </div>
           ) : (
-            <Tile label="Drivers" value={allTime.drivers !== null ? count(allTime.drivers) : "–"} note="All time" />
+            <div className="flex flex-col gap-0.5">
+              <dt className="lc-hint">Drivers</dt>
+              <dd className="lc-data m-0 text-[22px] leading-tight text-lc-chalk">{allTime.drivers !== null ? count(allTime.drivers) : "–"}</dd>
+              <dd className="lc-hint m-0">All time</dd>
+            </div>
           )}
-        </Tiles>
+        </dl>
       </Section>
 
       <Section

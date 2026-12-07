@@ -145,12 +145,7 @@ export function Tile({ label, value, note, trend, live }: { label: string; value
   return (
     <KitCard bodyClassName="gap-1.5" className="justify-between">
       <p className="lc-data m-0 flex items-center gap-2.5 text-[30px] leading-none text-lc-chalk" aria-live={live ? "polite" : undefined}>
-        {live ? (
-          <span aria-hidden className="relative inline-flex size-2.5">
-            <span className="lc-ping absolute inset-0 rounded-full bg-lc-gain motion-reduce:hidden" />
-            <span className="relative size-2.5 rounded-full bg-lc-gain" />
-          </span>
-        ) : null}
+        {live ? <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-lc-gain" /> : null}
         {value}
       </p>
       <p className="lc-row-label m-0 pt-1 text-[14px]">{label}</p>
