@@ -24,6 +24,7 @@ import {
   sanitizeControl,
   startTypeForClass,
   stateInfoJson,
+  VEHICLE_CLASS_BY_MODEL,
   vehicleClassOf,
   type ControlMessage,
   type LobbyState,
@@ -640,18 +641,27 @@ async function main() {
     check('#295: a key on an account claims the name onto the account', (await owner('ana'))?.account_id === 'acc1' && (await credited('ana')) === 1);
   }
 
-  // The start follows the class of the week's car (#289): the GT3s and the prototypes roll, the rest stand. The
+  // The start follows the class of the week's car (#289): the GTs, the prototypes and the stock cars roll, the rest stand. The
   // lobby says it before the grid forms and the start carries it, both as the game reads them (sanitizeControl)
   {
-    const expected: Record<CarClassId, MpStartType> = { f1: 'standing', gt3: 'rolling', proto: 'rolling', classic: 'standing', road: 'standing' };
+    const expected: Record<CarClassId, MpStartType> = {
+      f1: 'standing',
+      gt3: 'rolling',
+      proto: 'rolling',
+      stock: 'rolling',
+      classic: 'standing',
+      road: 'standing',
+      fs: 'standing',
+    };
     check(
-      'the class rule: GT3 and prototypes roll; single-seaters, classics and road cars stand',
+      'the class rule: GTs, prototypes and stock cars roll; single-seaters, classics and road cars stand',
       (Object.keys(expected) as CarClassId[]).every((c) => startTypeForClass(c) === expected[c]),
     );
     for (const classId of Object.keys(expected) as CarClassId[]) {
       const at = slotOfClass(classId);
       if (!at) {
-        check(`a ${classId} week of scheduled races within two years`, false);
+        // A class with no car yet has no week; one with a car must be in the rotation
+        check(`a ${classId} week of scheduled races within two years`, !Object.values(VEHICLE_CLASS_BY_MODEL).includes(classId));
         continue;
       }
       const vehicle = raceRules(at).race.vehicle;

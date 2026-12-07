@@ -4,19 +4,19 @@
  */
 import type { VehicleModelId } from "@/types/f1";
 
-export type VehicleClassId = "f1" | "gt3" | "proto" | "classic" | "road";
+export type VehicleClassId = "f1" | "gt3" | "proto" | "stock" | "classic" | "road" | "fs";
 
-export const VEHICLE_CLASS_IDS = ["f1", "gt3", "proto", "classic", "road"] as const satisfies readonly VehicleClassId[];
+export const VEHICLE_CLASS_IDS = ["f1", "gt3", "proto", "stock", "classic", "road", "fs"] as const satisfies readonly VehicleClassId[];
 
 export const isVehicleClassId = (v: unknown): v is VehicleClassId =>
   typeof v === "string" && (VEHICLE_CLASS_IDS as readonly string[]).includes(v);
 
 /** Palette token colour for each car class (matches src/components/ui/badges/class-colors.ts) */
-export type VehicleClassColor = "pink" | "cyan" | "purple" | "lemon" | "amber";
+export type VehicleClassColor = "pink" | "cyan" | "purple" | "crimson" | "lemon" | "amber" | "green";
 
 export interface VehicleClassMeta {
   id: VehicleClassId;
-  /** Short tag for compact FL badges ("F1", "GT3", "Proto", "Classic", "Road") */
+  /** Short tag for compact FL badges ("F1", "GT", "Proto", "Stock", "Classic", "Road", "FS") */
   short: string;
   /** Readable class label for filters and section headers */
   label: string;
@@ -25,10 +25,12 @@ export interface VehicleClassMeta {
 
 export const VEHICLE_CLASS_META: Readonly<Record<VehicleClassId, VehicleClassMeta>> = {
   f1: { id: "f1", short: "F1", label: "Open-wheel", color: "pink" },
-  gt3: { id: "gt3", short: "GT3", label: "GT3", color: "cyan" },
+  gt3: { id: "gt3", short: "GT", label: "GT", color: "cyan" },
   proto: { id: "proto", short: "Proto", label: "Prototypes", color: "purple" },
+  stock: { id: "stock", short: "Stock", label: "Stock Car", color: "crimson" },
   classic: { id: "classic", short: "Classic", label: "Classic", color: "lemon" },
   road: { id: "road", short: "Road", label: "Road", color: "amber" },
+  fs: { id: "fs", short: "FS", label: "Formula Student", color: "green" },
 };
 
 /** Typed over VehicleModelId so adding a new vehicle model fails to compile until its class is assigned */

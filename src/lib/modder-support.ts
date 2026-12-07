@@ -37,6 +37,8 @@ export const MODDER_SUPPORT: Readonly<Record<string, SupportLink>> = {
   gallagheri: { url: "https://ko-fi.com/gallagheri", via: "Ko-fi" },
   // From MadBrain's Sebring 2021 page on OverTake
   MadBrain: { url: "https://www.paypal.com/donate?hosted_button_id=8GVWVWLED9UUL", via: "PayPal" },
+  // The link he gave with his permission for his MX-5 GT4, Copa Montana, Ligier JS P4 and CAT04
+  iballobar13: { url: "https://www.paypal.com/paypalme/iballobar13", via: "PayPal" },
 };
 
 /** The support button's words: a donation on PayPal, support on a membership site */
