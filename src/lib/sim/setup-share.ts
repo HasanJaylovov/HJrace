@@ -12,6 +12,7 @@ import {
   isVehicleModelId,
   TIRE_COMPOUNDS,
   type AeroSetupPreset,
+  type AssistPreset,
   type TireCompound,
   type TyreSetup,
   type VehicleModelId,
@@ -29,6 +30,7 @@ import {
 import { clampChassisToCarSheet, clampTunerToCarSheet } from "./setup-sheet";
 import { ABS_SCALE, absLevelOnScale } from "./abs-levels";
 import { TC_SCALE, tcLevelOnScale } from "./tc-levels";
+import { clampAidsForPreset } from "./effective-assists";
 
 export const SHARE_CODE_PREFIX = "LC1-";
 export const MAX_SHARED_SETUP_BYTES = 4096;
@@ -308,6 +310,7 @@ export function resolveSetupForCar(
   currentAero: AeroSetupPreset,
   currentTuner: GarageTuner,
   preserveFuelDeltaKg?: number,
+  assistPreset?: AssistPreset,
 ): {
   chassis: ChassisSetup;
   tyre: TyreSetup;
@@ -337,7 +340,8 @@ export function resolveSetupForCar(
   const sharedTuner = shared.tuner ? { ...shared.tuner } : undefined;
   if (sharedTuner?.tcLevel !== undefined) sharedTuner.tcLevel = tcLevelOnScale(shared.vehicle, sharedTuner.tcLevel, shared.tcScale);
   if (sharedTuner?.absLevel !== undefined) sharedTuner.absLevel = absLevelOnScale(shared.vehicle, sharedTuner.absLevel, shared.absScale);
-  const tuner: GarageTuner = clampTunerToCarSheet(targetVehicle, { ...currentTuner, ...(sharedTuner ?? {}) });
+  const sheetTuner: GarageTuner = clampTunerToCarSheet(targetVehicle, { ...currentTuner, ...(sharedTuner ?? {}) });
+  const tuner: GarageTuner = assistPreset ? clampAidsForPreset(targetVehicle, assistPreset, sheetTuner) : sheetTuner;
   return {
     chassis,
     tyre,

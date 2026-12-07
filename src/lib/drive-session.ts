@@ -104,6 +104,7 @@ import { MIRROR_EVERY_FRAME_BELOW_42FPS, MirrorClock } from "@/lib/render/mirror
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, loadChassisSetup } from "@/lib/sim/car-setup";
 import { clampChassisToCarSheet } from "@/lib/sim/setup-sheet";
 import { buildSharedSetup, garageTunerFrom } from "@/lib/sim/setup-share";
+import { clampAidsForPreset, effectiveLapAssists } from "@/lib/sim/effective-assists";
 import { CameraRig, type CameraRigCar } from "@/lib/render/camera-rig";
 import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel";
 import { setGamepadEvents } from "@/lib/input/gamepad-events";
@@ -3913,8 +3914,11 @@ export class DriveSession {
     this.setLiveTuner = (asked) => {
       // Every time trial leaves the electronics to the driver (a fixed-setup week only starts them at the car's own)
       if (disposed) return;
-      physics.setLiveTuner?.(asked);
-      playerAids.onPlayer(physics, asked);
+      const clamped = clampAidsForPreset(vehicleNow, physics.assistPreset, asked, {
+        absAllowed: (physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner)?.absAllowed,
+      });
+      physics.setLiveTuner?.(clamped);
+      playerAids.onPlayer(physics, clamped);
       const updated = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
       if (updated) this.publish({ telemetry: { ...this.snapshot.telemetry, liveTuner: { ...updated } } });
     };
@@ -7087,12 +7091,14 @@ export class DriveSession {
       const handbrake = driving && !freeCamControl ? Math.max(keys.handbrake ? 1 : 0, device.handbrake) : 0;
       const carAids = physics.telemetry.liveTuner;
       const tyreSlip = axleSlipFromTelemetry(physics.telemetry, kbAxleSlip);
+      const kbBrakeAssistAllowed = physics.assistPreset !== "pro" && driving && kbTuning.brakeAssist && carAids?.absLevel === 0;
+      const kbExitAssistAllowed = physics.assistPreset !== "pro" && driving && kbTuning.exitAssist && carAids?.tcLevel === 0;
       const kbBrakeScale = kbPedalAssist.brakeScale(
         kbBrakeTarget > 0,
         kb.brake,
         tyreSlip.totalNdSlip,
         dtSeconds,
-        driving && kbTuning.brakeAssist && carAids?.absLevel === 0,
+        kbBrakeAssistAllowed,
         kbTuning.pedalAssistStrength
       );
       const kbThrottleScale = kbPedalAssist.throttleScale(
@@ -7101,9 +7107,11 @@ export class DriveSession {
         tyreSlip.rearNdSlip,
         Math.max(0, physics.vxMs),
         dtSeconds,
-        driving && kbTuning.exitAssist && carAids?.tcLevel === 0,
+        kbExitAssistAllowed,
         kbTuning.pedalAssistStrength
       );
+      const kbBrakeAssistActive = kbBrakeScale < 1;
+      const kbExitAssistActive = kbThrottleScale < 1;
       const kbSteerDir = (keys.right || touch?.steerRight ? 1 : 0) - (keys.left || touch?.steerLeft ? 1 : 0);
       // On-screen controls: sliders, four hold buttons, or device tilt. Digital touch buttons steer via `kbSteer`
       // (speed-sensitive steering assist) instead of `analogSteer`, so `touchSteering` is only active when an analogue
@@ -7786,6 +7794,7 @@ export class DriveSession {
       if (driving && !aiField && !mpRace && !quali) {
         // The pose the telemetry's lap time is from, not the one drawn this frame (`telemetryPose`)
         const lapPose = physics.telemetryPose;
+        const liveTunerNow = physics.telemetry.liveTuner ?? physics.getLiveTunerState?.();
         const done = lapRecorder.update({
           telemetry: physics.telemetry,
           position: lapPose?.position ?? physics.worldPosition,
@@ -7794,7 +7803,16 @@ export class DriveSession {
           // an autopilot lap never ranks
           conditions: {
             ...lapConditionsNow({
-              assists: physics.assistPreset,
+              assists: effectiveLapAssists({
+                preset: physics.assistPreset,
+                vehicle: vehicleNow,
+                tcLevel: liveTunerNow?.tcLevel ?? 0,
+                absLevel: liveTunerNow?.absLevel ?? 0,
+                kbBrakeAssistActive,
+                kbExitAssistActive,
+                touchAutoBrake: touch !== null && touchHelp.autoBrake !== "off",
+                touchAutoThrottle: touch !== null && touchHelp.autoThrottle,
+              }),
               compound: physics.tireCompound,
               lineWaterMm: trackEnv.weather.lineWaterMm,
               realism: settingsNow.realism,

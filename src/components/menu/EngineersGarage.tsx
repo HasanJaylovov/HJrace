@@ -363,6 +363,7 @@ export const EngineersGarage: React.FC<
       p.aeroPreset,
       currentTuner,
       chassis.fuelDeltaKg,
+      p.assistPreset,
     );
     const rawLabel = (shared.name || `Imported (${carBoardTag(shared.vehicle).label})`).slice(0, 32);
     // Avoid overwriting an existing user preset on name collision when saving an imported setup
