@@ -1745,9 +1745,67 @@ export function pitLaneWallExcluder(pitLane: PitLaneWallMask | null | undefined)
 const DRAWN_BARRIER_MAX_NORMAL_Y = 0.5;
 /**
  * A drawn barrier's face shorter than this (m) is a rounded end or a cap, not a wall: a probe beside a 0.1 m face of
- * Monaco's Armco curls read as a metre past it and threw the car back along the road a metre at a step
+ * Monaco's Armco curls read as a metre past it and threw the car back along the road a metre at a step. Under 0.5 m:
+ * the rail at Rascasse's inner apex is drawn in 0.46-0.48 m faces (issue #404)
  */
-const DRAWN_BARRIER_MIN_FACE_M = 0.5;
+const DRAWN_BARRIER_MIN_FACE_M = 0.45;
+/**
+ * Shorter road-facing faces of a drawn barrier (down to DRAWN_BARRIER_MIN_RUN_FACE_M) still make a wall where they join
+ * end to end into a run at least this long (m), measured corner to corner of the run's box: a rail bent round a tight
+ * corner is drawn in 0.24-0.34 m faces (Monaco's inner rail at Anthony Noghès, issue #404)
+ */
+const DRAWN_BARRIER_MIN_RUN_M = 1;
+/** A drawn face shorter than this (m) is never a wall, in a run or not: the 0.1 m faces of an Armco's rounded end */
+const DRAWN_BARRIER_MIN_RUN_FACE_M = 0.2;
+/** Ends of short drawn faces closer than this (m) are taken as the same point when joining them into runs */
+const DRAWN_BARRIER_JOIN_M = 0.01;
+
+/**
+ * Appends to `out` the segments of `short` (WALL_SEGMENT_STRIDE each) that join end to end into a run whose box spans
+ * at least DRAWN_BARRIER_MIN_RUN_M corner to corner
+ */
+function keepLongRuns(short: readonly number[], out: number[]): void {
+  const n = short.length / WALL_SEGMENT_STRIDE;
+  if (n === 0) return;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const root = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const byEnd = new Map<string, number>();
+  const join = (i: number, x: number, z: number) => {
+    const key = `${Math.round(x / DRAWN_BARRIER_JOIN_M)},${Math.round(z / DRAWN_BARRIER_JOIN_M)}`;
+    const j = byEnd.get(key);
+    if (j === undefined) byEnd.set(key, i);
+    else parent[root(i)] = root(j);
+  };
+  for (let i = 0; i < n; i++) {
+    const o = i * WALL_SEGMENT_STRIDE;
+    join(i, short[o], short[o + 1]);
+    join(i, short[o + 2], short[o + 3]);
+  }
+  const box = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < n; i++) {
+    const o = i * WALL_SEGMENT_STRIDE;
+    const r = root(i);
+    const b = box.get(r) ?? [Infinity, Infinity, -Infinity, -Infinity];
+    b[0] = Math.min(b[0], short[o], short[o + 2]);
+    b[1] = Math.min(b[1], short[o + 1], short[o + 3]);
+    b[2] = Math.max(b[2], short[o], short[o + 2]);
+    b[3] = Math.max(b[3], short[o + 1], short[o + 3]);
+    box.set(r, b);
+  }
+  for (let i = 0; i < n; i++) {
+    const b = box.get(root(i))!;
+    if (Math.hypot(b[2] - b[0], b[3] - b[1]) < DRAWN_BARRIER_MIN_RUN_M) continue;
+    const o = i * WALL_SEGMENT_STRIDE;
+    for (let k = 0; k < WALL_SEGMENT_STRIDE; k++) out.push(short[o + k]);
+  }
+}
 
 export class TrackWallQuery implements WallQuery {
   /** The stamps only stop a segment being listed twice in one query: no answer depends on an earlier one */
@@ -1802,8 +1860,9 @@ export class TrackWallQuery implements WallQuery {
 
   /**
    * `drawn`: barriers drawn for the eye, not built as colliders. A solid one (a rail with a back, a top and end caps)
-   * keeps only its upright faces at least DRAWN_BARRIER_MIN_FACE_M long, and of those (with `facesRoad`) the ones
-   * facing the road, as a collider wall is built: one face, along the road
+   * keeps only its upright faces at least DRAWN_BARRIER_MIN_FACE_M long (or at least DRAWN_BARRIER_MIN_RUN_FACE_M in a
+   * run at least DRAWN_BARRIER_MIN_RUN_M long), and of those (with `facesRoad`) the ones facing the road, as a collider wall is
+   * built: one face, along the road
    */
   constructor(
     objects: THREE.Object3D[] | TrackWallBuffers,
@@ -1823,6 +1882,8 @@ export class TrackWallQuery implements WallQuery {
     }
     const segs: number[] = [];
     const seen = new Set<string>();
+    /** Drawn barriers' road-facing faces under DRAWN_BARRIER_MIN_FACE_M: walls only where they join into a long run */
+    const shortSegs: number[] = [];
     const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const e1 = new THREE.Vector3();
     const e2 = new THREE.Vector3();
@@ -1860,7 +1921,8 @@ export class TrackWallQuery implements WallQuery {
               ib = v;
             }
           }
-          if (best < (drawn ? DRAWN_BARRIER_MIN_FACE_M : 0.05)) continue;
+          if (best < (drawn ? DRAWN_BARRIER_MIN_RUN_FACE_M : 0.05)) continue;
+          const short = drawn && best < DRAWN_BARRIER_MIN_FACE_M;
           const a = p[ia];
           const b = p[ib];
           const yMin = Math.min(p[0].y, p[1].y, p[2].y);
@@ -1872,10 +1934,11 @@ export class TrackWallQuery implements WallQuery {
           const key = `${Math.round(s.x * 50)},${Math.round(s.z * 50)},${Math.round(e.x * 50)},${Math.round(e.z * 50)}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          segs.push(s.x, s.z, e.x, e.z, yMin, yMax);
+          (short ? shortSegs : segs).push(s.x, s.z, e.x, e.z, yMin, yMax);
         }
       });
     }
+    keepLongRuns(shortSegs, segs);
     this.segments = Float32Array.from(segs);
     this.segmentCount = segs.length / WALL_SEGMENT_STRIDE;
     this.stamp = new Uint32Array(this.segmentCount);
