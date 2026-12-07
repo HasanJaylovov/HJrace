@@ -101,6 +101,8 @@ export class FloorSparks {
   scraping = false;
   readonly contact = new THREE.Vector3();
   private scrapeHeldS = 0;
+  /** Whether the last frame had a car: the first frame it has one again only drains its window */
+  private attached = false;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -117,7 +119,11 @@ export class FloorSparks {
   update(dt: number, car: SparkingCar | null, body: DrawnPlank | null = null): void {
     let emitted = 0;
     const c = car?.telemetry.plankContact;
-    if (car) {
+    // Back from a menu, a replay or a car with no sparks, the window holds whatever the plank did meanwhile: the first
+    // frame drains it unread, so an old strike does not burst out at once
+    const returning = !!car && !this.attached;
+    this.attached = !!car;
+    if (car && !returning) {
       let window = c;
       // `?fxtest=sparks`: every plank point slides on the road whatever the car does (fx-test.ts)
       if (fxTest("sparks")) window = this.fxTestWindow(c, dt);

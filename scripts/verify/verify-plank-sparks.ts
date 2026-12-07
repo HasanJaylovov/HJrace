@@ -61,6 +61,12 @@ function live(fs: FloorSparks): { p: THREE.Vector3; v: THREE.Vector3 }[] {
   for (let i = 0; i < lives.length; i++) if (lives[i] > 0) out.push({ p: new THREE.Vector3(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]), v: vel[i].clone() });
   return out;
 }
+/** A spark pool already following a car (its first frame with one only drains the window) */
+function following(): FloorSparks {
+  const fs = new FloorSparks();
+  fs.update(1e-6, car(window(0)));
+  return fs;
+}
 
 console.log('== The sparks, from made-up contact');
 {
@@ -82,7 +88,7 @@ console.log('== The sparks, from made-up contact');
   // A strike: 400 J slid off the rear end
   const strike = window(400);
   const owed = plankSparkCounts(strike, SPEED, 0, counts);
-  const fs2 = new FloorSparks();
+  const fs2 = following();
   fs2.update(1e-6, car(strike), { frontZ: 1.6, rearZ: -1.4 });
   const sparks = live(fs2);
   check('a 400 J strike throws sparks, as many as it is worth', sparks.length >= Math.floor(owed) && sparks.length <= Math.ceil(owed) && fs2.scraping, `${sparks.length} for ${owed.toFixed(1)} owed`);
@@ -102,6 +108,18 @@ console.log('== The sparks, from made-up contact');
   fs2.update(1 / 60, car(strike));
   check('a frame with no new contact throws nothing more', live(fs2).length <= before, `${live(fs2).length} live`);
 
+  // Paused, in a menu or a replay (no car), the window fills; back on track its first frame only drains it
+  const fs5 = new FloorSparks();
+  const stale = window(400);
+  fs5.update(1e-6, car(stale));
+  check('the first frame with a car drains its window without a burst', live(fs5).length === 0 && stale.workJ[1] === 0, `${live(fs5).length} sparks`);
+  fs5.update(1e-6, null);
+  const meanwhile = window(400);
+  fs5.update(1e-6, car(meanwhile));
+  check('so does the first frame back after one without', live(fs5).length === 0 && meanwhile.workJ[1] === 0, `${live(fs5).length} sparks`);
+  fs5.update(1e-6, car(window(400)));
+  check('and the next strike sparks as usual', live(fs5).length > 0, `${live(fs5).length} sparks`);
+
   // A skid block's corner (four points): from that side of the block
   const corners = newPlankContact();
   corners.count = 4;
@@ -109,7 +127,7 @@ console.log('== The sparks, from made-up contact');
   corners.points.splice(0, 12, 0.15, 0.06, 1.68, -0.15, 0.06, 1.68, 0.15, 0.06, -1.46, -0.15, 0.06, -1.46);
   corners.workJ[1] = 300;
   corners.minClearanceM[1] = -0.001;
-  const fs3 = new FloorSparks();
+  const fs3 = following();
   fs3.update(1e-6, car(corners));
   const cx = live(fs3).map((s) => s.p.x - 10);
   check('a skid block corner sparks from its own side (front-right: x <= 0)', cx.length > 0 && cx.every((x) => x <= 1e-6 && x >= -0.15 - 1e-6), `${cx.length} sparks, x ${Math.min(...cx).toFixed(2)}..${Math.max(...cx).toFixed(2)}`);
@@ -117,7 +135,7 @@ console.log('== The sparks, from made-up contact');
   // Ultra: the GPU takes them, as trails, bouncing off the road
   const spawns: { g: GpuParticleGroup; s: GpuParticleSpawn }[] = [];
   const sink: GpuParticleSink = { spawn: (g, s) => spawns.push({ g, s: { ...s } }), thicken: { smoke: 2, spray: 2, dust: 2, sparks: 4 } };
-  const fs4 = new FloorSparks();
+  const fs4 = following();
   fs4.gpuSink = sink;
   fs4.update(1e-6, car(window(400)));
   check('on Ultra they go to the GPU as glow trails, the CPU pool dry', spawns.length > 0 && spawns.every(({ g, s }) => g === 'glow' && s.trail === 1) && live(fs4).length === 0, `${spawns.length} spawns`);
