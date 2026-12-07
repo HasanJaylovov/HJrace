@@ -416,10 +416,10 @@ CARBON_REGIONS = dict(
 )
 
 
-def tail_band(v1, cut, band=0.04, n=40, top_extra=0.015):
+def tail_band(v1, cut, band=0.04, n=40, top_extra=-0.026):
     """The teal round the tail's light ring: its opening's outline (x, z) grown by `band`, seen from behind, with the
     lip under the ring (the carbon zone below z_max takes the rest); over the ring it reaches `top_extra` further
-    up, onto the deck's edge, where the concept's band is at its widest"""
+    (less, when negative: the concept's band is a thin edge over the ring, the deck white down to it)"""
     outer = np.asarray(v1.offset_poly(np.asarray(cut, float), band), float).copy()
     z_lo, z_hi = outer[:, 1].min(), outer[:, 1].max(); z_c = 0.5 * (z_lo + z_hi)
     u = np.clip((outer[:, 1] - z_c) / (z_hi - z_c), 0, 1)
@@ -428,7 +428,8 @@ def tail_band(v1, cut, band=0.04, n=40, top_extra=0.015):
     t = np.linspace(0, s[-1], n, endpoint=False)
     pts = np.stack([np.interp(t, s, q[:, 0]), np.interp(t, s, q[:, 1])], 1)
     mid = v1.offset_poly(np.asarray(cut, float), band * 0.5)
-    zt, zb = mid[:, 1].max(), mid[:, 1].min(); xe = np.abs(mid[:, 0]).max()
+    zb, xe = mid[:, 1].min(), np.abs(mid[:, 0]).max()
+    zt = float(np.asarray(v1.offset_poly(np.asarray(cut, float), band * 0.2), float)[:, 1].max())   # inside the thin top
     zm = float(mid[np.argmax(np.abs(mid[:, 0])), 1])
     seeds = [("yb", 0.0, float(zt)), ("yb", 0.0, float(zb)), ("yb", float(xe), zm), ("yb", -float(xe), zm)]
     return ([("yb", float(x), float(z)) for x, z in pts], seeds, "whole")

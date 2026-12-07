@@ -73,7 +73,7 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX). About 257 000 triangles, a quarter of them in the cockpit.
+OptiX). About 258 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
@@ -123,8 +123,13 @@ OptiX). About 257 000 triangles, a quarter of them in the cockpit.
   any front-engined GT3: the seat against the main hoop, the eye 0.3 m behind the cage's header and 12 cm under it
   (the view ahead is clear from the dash top to the windscreen's top edge), the wheel on a long column, the console
   running back from the dash to the driver's hand. The switch panel and the wheel carry legends (`lc_gt3_legends.py`:
-  plain function names, drawn by the texture script, no brands), the dash screen shows a still page, and the wheel's
-  screen is the material `INT_DISPLAY`, which the game redraws live with gear, speed and shift lights. The layout
+  plain function names, drawn by the texture script, no brands), the wheel's screen is the material `INT_DISPLAY`, which the
+  game redraws live with gear, speed and shift lights, and the dash's 4:3 screen in its binnacle (`dash_lcd_page`)
+  runs the game's GT3 dash page live (`gt3-dash-display.ts`; the texture script draws the same page as its still).
+  The nine shift lights on the wheel and the eleven on the cowl over the column are nodes of their own
+  (`REVLED_WHEEL_n` under `STEER`, `REVLED_COWL_nn` under `BODY`), listed in the `CAR` node's `revLeds` extras: each
+  comes on at the rpm and in the colour of the game's own rule for its HUD over the car's 6 400 to 7 800 rpm rev
+  range (`rev-range.ts`), and all blink at the shift point. The layout
   was checked against other GT3 cabins as reference; every part is the script's own geometry and artwork. The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
   with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
@@ -135,8 +140,8 @@ OptiX). About 257 000 triangles, a quarter of them in the cockpit.
   grazing angles, so the glass reads as glass the way the concept's does.
 
 Still short of the concept: its wing stands higher in the front image than the rear image (which the model follows)
-allows, its splitter is a thicker plate, the teal over the tail ring is wider, and its nose wears an emblem the model
-leaves off. The model also keeps a driver's window net, which the concept does not draw.
+allows, and higher than the roof, which Art. 257A does not allow (the model's end plates stop at the roof's height);
+and its nose wears an emblem the model leaves off. The model also keeps a driver's window net, which the concept does not draw.
 The concept's two images do not agree everywhere. They place the A-pillars and mirrors about 20 cm apart along the
 car (measured by triangulating each image's own left and right sides, which a symmetric car makes possible): the
 model's pillars stand 60 % of the way towards the front image's, and its windscreen is the front image's. They also

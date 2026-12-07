@@ -86,7 +86,7 @@ def trim(objs, planar=1.5, ratio=None):
     """Keep the cabin inside the triangle budget: flat areas merged (planar, degrees), then, where asked, a collapse
     to `ratio` of what is left; sharp edges and UV seams are kept"""
     for o in objs:
-        if o.type != "MESH" or len(o.data.polygons) < 50:
+        if o.type != "MESH" or len(o.data.polygons) < 50 or o.name.startswith("REVLED"):
             continue
         m = o.modifiers.new("trim_planar", "DECIMATE"); m.decimate_type = "DISSOLVE"; m.angle_limit = math.radians(planar)
         m.delimit = {"SHARP", "MATERIAL"}
@@ -265,11 +265,14 @@ def main():
     extras, dims = v1.car_extras(dict(rig, **panels), steer_info)
     # (a windscreen node of its own, if the body has one, is named for the rain system: see lc_gt3_panels.ext_fx)
     extras["extFx"] = PN.ext_fx(panels, glass_nodes=[o.name for o in car.children_recursive if o.name == PN.WINDSCREEN_NODE])
+    # the wheel's and the dash's rev lights, lit by the game one by one (lc_gt3_cockpit.rev_led)
+    extras["revLeds"] = CK.rev_leds_table()
     extras["source"] = dict(extras["source"], note="Modelled procedurally by scripts/cars/build_lc_gt3_v2.py, matched to LibreCorsa's own concept 03 through its two views")
     v1.export_glb(opts.out, car)
     written = v1.patch_extras(opts.out, extras)
     missing = [n for n in ["CAR", "BODY", "STEER"] + [f"WHEEL_{c}{s}" for c in ("LF", "RF", "LR", "RR") for s in ("", "_RIM", "_TYRE")] if n not in written["nodes"]]
     missing += [n for n in panels if n not in written["nodes"]]
+    missing += [led["node"] for led in extras["revLeds"]["leds"] if led["node"] not in written["nodes"]]
     per = {n: v1.tri_count([o]) for n, o in dict(rig, **panels).items()}
     print(json.dumps({"out": opts.out, "dims": dims, "perObject": per, "triangles": written["triangles"], "bytes": written["bytes"],
                       "materials": written["materials"], "missing": missing, "extFx": extras["extFx"]}, indent=1))

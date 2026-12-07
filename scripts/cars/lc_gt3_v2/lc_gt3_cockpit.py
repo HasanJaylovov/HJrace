@@ -383,6 +383,58 @@ def g_bolt(r=0.006, h=0.004):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Rev lights: each LED a node of its own, listed in the CAR node's `revLeds` extras for the game to light
+# (src/lib/render/ported-wheel-dash.ts). The rpm and colour of each follow the game's own rule for its HUD and wheel
+# screen (src/lib/sim/rev-range.ts: revLeds, revLedBand) over the car's rev range, so all of them agree
+# ---------------------------------------------------------------------------------------------------------------
+REV_RANGE = (6400.0, 7800.0)        # rev-range.ts revRangeFor("lc-gt3")
+REV_BLINK_HZ = 5
+REV_SRGB = {"green": "#22ff55", "yellow": "#ffd21f", "red": "#ff2b2b", "shift": "#2f7bff"}   # steering-display.ts
+REV_OFF = {"green": (0.010, 0.040, 0.016), "yellow": (0.050, 0.036, 0.006), "red": (0.050, 0.008, 0.008), "shift": (0.008, 0.016, 0.060)}
+REV_LEDS = []                       # the table's rows, filled as the lights are built
+
+
+def rev_band(i, n):
+    """revLedBand: a third green, a third yellow, red to 13/15, then the shift lights"""
+    if i < n / 3:
+        return "green"
+    if i < 2 * n / 3:
+        return "yellow"
+    if i < 13 * n / 15:
+        return "red"
+    return "shift"
+
+
+def rev_rpm(i, n):
+    """revLeds lights round((rpm - start) / (full - start) * n) of n: LED i (from 0) comes on half a step into its own"""
+    s, f = REV_RANGE
+    return s + (i + 0.5) / n * (f - s)
+
+
+def _linear(hex_):
+    c = [int(hex_[k:k + 2], 16) / 255 for k in (1, 3, 5)]
+    return [round(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4, 4) for v in c]
+
+
+def rev_led(v1, pal, name, geo, M, i, n):
+    """LED i of a row of n as an object of its own: a dark tinted lens (the game makes it glow in its band's colour)"""
+    band = rev_band(i, n)
+    key = "rev_led_" + band
+    if key not in pal:
+        pal[key] = v1.mat("lc_rev_led_" + band, REV_OFF[band], rough=0.25)
+    V, F = geo
+    o = v1.mesh_from(name, tf(M, V), F, pal[key])
+    v1.shade_smooth(o, 35)
+    REV_LEDS.append(dict(node=name, rpm=int(round(rev_rpm(i, n))), color=_linear(REV_SRGB[band])))
+    return o
+
+
+def rev_leds_table():
+    """The CAR node's `revLeds` extras: every LED lit past its rpm, all of them blinking at the shift point"""
+    return dict(leds=list(REV_LEDS), blinkRpm=int(REV_RANGE[1]), blinkHz=REV_BLINK_HZ)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # Kit: collects geometry by material, makes one object per material at the end
 # ---------------------------------------------------------------------------------------------------------------
 class Kit:
@@ -392,6 +444,7 @@ class Kit:
         self.groups = {}       # group name -> triangles (for the budget report)
         self.group = "misc"
         self.fit = None
+        self.loose = []        # objects of their own, kept out of the joins (the rev lights the game lights one by one)
 
     def add(self, mat, geo, M=None, angle=35, fit=None):
         """mat: a palette key. fit: a clearance (m) to keep this piece inside the shell by, vertex by vertex"""
@@ -722,24 +775,25 @@ def build_dash(k, v1, fit):
     k.add("interior", g_prism(cowl, DX - 0.15, DX + 0.15, bevel=0.012, segs=2), xf(R=YZ), fit=0.02, angle=50)
     Mh = frame((DX, yl + 0.080, 0.8525), (0, 0.42, 0.91), (1, 0, 0))
     k.add("black", g_box((0.20, 0.016, 0.007), 0.002), Mh)
-    for j in range(11):
-        k.add("screen" if 2 <= j <= 8 else "light_rain", g_box((0.011, 0.008, 0.003), 0.001), Mh @ xf((-0.085 + 0.017 * j, 0, 0.004)))
+    for i in range(11):    # filling from the driver's left (local +x)
+        k.loose.append(rev_led(v1, k.pal, f"REVLED_COWL_{i:02d}", g_box((0.011, 0.008, 0.003), 0.001), Mh @ xf((0.085 - 0.017 * i, 0, 0.004)), i, 11))
     # binnacle: a hooded pod, its face square to the driver's eye
     bx = 0.105
     yl = dash_lip_y(bx)
     turn = -math.degrees(math.atan2(EYE[0] - bx, EYE[1] - (yl + 0.10)))
     Mb = xf((bx, yl + 0.02, 0)) @ xf(R=rot("z", turn)) @ xf((-bx, -(yl + 0.02), 0))
     side = [(yl + 0.100, 0.742), (yl + 0.082, 0.838), (yl + 0.132, 0.848), (yl + 0.09, 0.858), (yl - 0.06, 0.836), (yl - 0.16, 0.80), (yl - 0.05, 0.70), (yl + 0.02, 0.705)]
-    k.add("interior", g_prism(side, bx - 0.132, bx + 0.132, bevel=0.012, segs=2), Mb @ xf(R=YZ), fit=0.02, angle=50)
+    k.add("interior", g_prism(side, bx - 0.092, bx + 0.092, bevel=0.012, segs=2), Mb @ xf(R=YZ), fit=0.02, angle=50)
     a, b = np.array(side[0]), np.array(side[1])
     t = _unit(b - a)
     n = np.array([t[1], -t[0]])                       # out of the face, towards the driver
     c = (a + b) / 2 + n * 0.0125 + t * 0.003
     Mf = Mb @ frame((bx, c[0], c[1]), (0, n[0], n[1]), (1, 0, 0))
-    k.add("black", g_prism(rounded_rect(0.236, 0.080, 0.010), 0.0, 0.003, bevel=0.001), Mf)
-    c_page(k, Mf @ xf((-0.020, 0, 0.003), rot("z", 180)), LG.DASH_SCREEN["size"], "page_dash", "dash_lcd_page")
+    k.add("black", g_prism(rounded_rect(0.150, 0.090, 0.009), 0.0, 0.003, bevel=0.001), Mf)
+    # the screen, 4:3: the game runs its GT3 DDU page on it (gt3-dash-display.ts finds it by dash_lcd_page)
+    c_page(k, Mf @ xf((-0.012, 0, 0.003), rot("z", 180)), LG.DASH_SCREEN["size"], "page_dash", "dash_lcd_page")
     for j in range(4):    # the display's page keys down its side
-        c_button(k, Mf @ xf((0.095, 0.0255 - 0.017 * j, 0.003)), r=0.0050, cap=("caliper", "nut", "nut", "metal")[j])
+        c_button(k, Mf @ xf((0.061, 0.0255 - 0.017 * j, 0.003)), r=0.0050, cap=("caliper", "nut", "nut", "metal")[j])
     # the column's shroud and its bracket under the dash
     tilt = math.radians(v1.STEER_TILT_DEG)
     col = _v(0.0, -math.cos(tilt), -math.sin(tilt))
@@ -1525,6 +1579,7 @@ def cockpit(v1, shell, pal):
     """The cabin's parts for `build_car` to join into BODY (replaces v1.cockpit; call as cockpit(v1, shell, pal))"""
     fit = Fit(shell)
     sheet_palette(v1, pal)
+    REV_LEDS.clear()
     k = Kit(v1, pal, "cockpit")
     k.fit = fit
     skin = inner_skin(v1, shell, pal)
@@ -1546,7 +1601,7 @@ def cockpit(v1, shell, pal):
     if os.environ.get("LC_COCKPIT_CHECK"):
         REPORT["outside"] = check_inside(fit, parts + [skin], tol=0.0005)
     print("[lc-gt3 cockpit]", REPORT)
-    return [skin] + parts
+    return [skin] + parts + k.loose
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1602,8 +1657,9 @@ def steering_wheel(v1, pal, trim=None):
     k.add("black", g_prism(rounded_rect(0.102, 0.060, 0.007), 0.0042, 0.0068, bevel=0.001), fc(0, 0.022))
     c_page(k, fc(0, 0.022, 0.0068), LG.WHEEL_SCREEN["size"], "page_wheel", "INT_DISPLAY", space="local")
     k.add("black", g_prism(rounded_rect(0.094, 0.0095, 0.004), 0.0042, 0.0062, bevel=0.0008), fc(0, 0.0615))
-    for j in range(9):
-        k.add("screen" if 2 <= j <= 6 else "light_rain", g_box((0.0068, 0.0046, 0.0016), 0.0006), fc(-0.040 + 0.010 * j, 0.0615, 0.0066))
+    leds = []    # (geometry, place) in the wheel's frame: made objects of their own under STEER once it stands
+    for i in range(9):     # filling from the driver's left (fc's +x)
+        leds.append((g_box((0.0068, 0.0046, 0.0016), 0.0006), fc(0.040 - 0.010 * i, 0.0615, 0.0066)))
     # ---- buttons: six a side round the thumbs
     spots = ((0.071, 0.047), (0.104, 0.029), (0.129, 0.021), (0.129, -0.006), (0.101, 0.004), (0.110, -0.022))
     caps = {1: ("caliper", "nut", "black", "metal", "nut", "light_rain"), -1: ("metal", "caliper", "nut", "black", "nut", "caliper")}
@@ -1654,5 +1710,9 @@ def steering_wheel(v1, pal, trim=None):
     for r_ in range(3):
         mtx[r_][0], mtx[r_][1], mtx[r_][2], mtx[r_][3] = x_axis[r_], y_axis[r_], z_axis[r_], v1.STEER_PIVOT[r_]
     steer.matrix_world = mtx
+    for i, (geo, M) in enumerate(leds):
+        o = rev_led(v1, pal, f"REVLED_WHEEL_{i}", geo, M, i, len(leds))
+        o.parent = steer
+        o.matrix_parent_inverse = Matrix.Identity(4)
     REPORT["steering wheel"] = sum(k.groups.values())
     return steer, col

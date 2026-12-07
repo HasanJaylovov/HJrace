@@ -478,7 +478,7 @@ def legends(out):
 
 def displays(out):
     """display_wheel.png and display_dash.png: the screens' pages as stills (emissive maps). The game redraws the
-    wheel's live; the dash's stays as drawn"""
+    wheel's and the dash's live (the dash's after its GT3 DDU page)"""
     from PIL import ImageDraw
     LG = _legends()
     white, dim, teal, green, amber, red = (240, 244, 246), (128, 138, 150), (0, 200, 210), (60, 230, 110), (255, 190, 40), (255, 60, 50)
@@ -518,25 +518,51 @@ def displays(out):
         run(d, W * (0.05 + 0.235 * j), H * 0.93, lab, val, H * 0.06, teal)
     im.resize(LG.WHEEL_SCREEN["px"], Image.LANCZOS).save(os.path.join(out, LG.WHEEL_SCREEN["file"]), "PNG", optimize=True)
 
-    # ---- the dash's page: wider, with the car's temperatures and the stint's times
+    # ---- the dash's page: the game's GT3 DDU page as it shows mid-stint (gt3-dash-display.ts DDU, 800 x 600 units),
+    # so the still and the live page look alike
     W, H = (v * SS for v in LG.DASH_SCREEN["px"])
-    im = Image.new("RGB", (W, H), (2, 3, 4))
+    k = W / 800
+    im = Image.new("RGB", (W, H), (0, 0, 0))
     d = ImageDraw.Draw(im)
-    rev_bar(d, W * 0.02, H * 0.05, W * 0.98, H * 0.15, 24, 16)
-    d.rounded_rectangle([W * 0.435, H * 0.22, W * 0.565, H * 0.80], radius=H * 0.04, outline=teal, width=max(2, int(H * 0.012)))
-    _word(d, (W * 0.5, H * 0.51), "4", H * 0.40, white)
-    pair(d, W * 0.285, H * 0.27, "KM/H", "187", H * 0.13)
-    pair(d, W * 0.285, H * 0.60, "RPM", "6840", H * 0.085)
-    for j, (lab, val, c) in enumerate((("WATER C", "86", white), ("OIL C", "104", white), ("OIL BAR", "5.2", white), ("VOLT", "13.8", white))):
-        pair(d, W * (0.61 + 0.10 * (j % 2) * 1.9), H * (0.27 + 0.33 * (j // 2)), lab, val, H * 0.10, c)
-    # tyres: four boxes with their temperatures
+    edge = (70, 78, 88)
+
+    def box(x, y, w, h, label, value, size, colour=white, fill=None):
+        x, y, w, h = x * k, y * k, w * k, h * k
+        if fill:
+            d.rectangle([x, y, x + w, y + h], fill=fill)
+        d.rectangle([x, y, x + w, y + h], outline=edge, width=max(2, int(3 * k)))
+        cap = 0.72 * k        # the page's sizes are font sizes; _font takes the capitals' height
+        lw = _font(22 * cap).getlength(label) + 14 * k
+        d.rectangle([x + (w - lw) / 2, y - 12 * k, x + (w + lw) / 2, y + 12 * k], fill=(0, 0, 0))
+        _word(d, (x + w / 2, y), label, 22 * cap, white)
+        if value:
+            _word(d, (x + w / 2, y + h / 2 + 6 * k), value, size * cap, (0, 0, 0) if fill else colour)
+
+    # the rpm bar: segments to the limiter, lit to 6 000
+    n = 32
+    for j in range(n):
+        x0 = (24 + 752 * j / n) * k
+        c = green if j < n * 0.6 else amber if j < n * 0.8 else red
+        if j >= 24:
+            c = (22, 26, 30)
+        d.rectangle([x0 + 2 * k, 44 * k, x0 + 752 / n * k - 2 * k, 84 * k], fill=c)
+    box(16, 116, 112, 116, "LAP", "7", 64)
+    box(144, 116, 112, 116, "POS", "3", 64)
+    box(272, 116, 256, 116, "DELTA", "-0.214", 72, green)
+    box(544, 116, 240, 116, "SPEED", "187", 84)
+    box(16, 260, 240, 188, "TYRES °C", "", 10)
     for j, val in enumerate(("82", "84", "79", "81")):
-        x, y = W * (0.045 + 0.115 * (j % 2)), H * (0.24 + 0.30 * (j // 2))
-        d.rounded_rectangle([x, y, x + W * 0.095, y + H * 0.24], radius=H * 0.03, fill=(18, 60, 34), outline=green, width=max(2, int(H * 0.008)))
-        _word(d, (x + W * 0.0475, y + H * 0.12), val, H * 0.10, white)
-    d.line([W * 0.02, H * 0.855, W * 0.98, H * 0.855], fill=(40, 46, 52), width=max(1, int(H * 0.006)))
-    for j, (lab, val, c) in enumerate((("LAST", "1:42.904", white), ("BEST", "1:42.318", green), ("POS", "3", white), ("LAP", "7/20", white), ("FUEL L", "38.2", teal))):
-        run(d, W * (0.02, 0.25, 0.47, 0.61, 0.80)[j], H * 0.93, lab, val, H * 0.058, c)
+        x, y = (30 + 110 * (j % 2)) * k, (276 + 84 * (j // 2)) * k
+        d.rectangle([x, y, x + 102 * k, y + 76 * k], fill=(18, 92, 46))
+        _word(d, (x + 51 * k, y + 40 * k), val, 52 * 0.72 * k, white)
+    box(272, 260, 256, 188, "GEAR", "4", 180)
+    box(544, 260, 72, 100, "ABS", "3", 56)
+    box(628, 260, 72, 100, "TC", "4", 56)
+    box(712, 260, 72, 100, "MAP", "2", 56)
+    box(544, 384, 240, 64, "BIAS", "56.5", 44)
+    box(16, 476, 344, 108, "LAP TIME", "1:12.618", 64)
+    box(376, 476, 192, 108, "FUEL/LAP", "2.84", 60)
+    box(584, 476, 200, 108, "FUEL L", "38.2", 60)
     im.resize(LG.DASH_SCREEN["px"], Image.LANCZOS).save(os.path.join(out, LG.DASH_SCREEN["file"]), "PNG", optimize=True)
 
 

@@ -1470,8 +1470,12 @@ def build_car(pal):
     for p in parts + cabin:
         if p.type == "MESH" and not any(pp.use_smooth for pp in p.data.polygons):
             shade_smooth(p, 35)
-    body = join([shell] + parts + cabin, "BODY")
+    loose = [p for p in cabin if p.name.startswith("REVLED")]    # the dash's rev lights stay nodes of their own
+    body = join([shell] + parts + [p for p in cabin if p not in loose], "BODY")
     body.parent = car
+    for p in loose:
+        p.parent = body
+        p.matrix_parent_inverse = body.matrix_world.inverted()
     steer, col = steering_wheel(pal)
     steer.parent = car
     wheels = place_wheels(pal, car)

@@ -1,6 +1,6 @@
 """LC-GT3 front aero, to concept 03's front view (docs/cars/lc-gt3/concepts/03-front.png):
   - the splitter: a carbon blade standing ahead of the bumper, set back between the intake's strakes and reaching
-    further forward outboard of them, with a thick rounded front lip, its top the intake's floor, and a low end plate
+    further forward outboard of them, with a thin rounded front lip, its top the intake's floor, and a low end plate
     turned up at each outer end
   - the lower intake's strakes: one carbon fin on each side under the grille slot's end, canted outboard at its top,
     its leading edge raked forward to its foot on the splitter and its length toed out towards the intake's back, so
@@ -26,8 +26,8 @@ P = dict(
         half=0.975,            # half width (the body's widest is 0.995)
         back_y=-1.72,          # the trailing edge, just ahead of the front tyres
         z_top=0.116,           # the top face: the intake's floor, just over the bumper's lower edge
-        thick=0.020,           # the blade
-        lip=0.034,             # the front lip's depth (it hangs below the blade)
+        thick=0.014,           # the blade
+        lip=0.020,             # the front lip's depth (it hangs below the blade): a thin edge, as the concept's
         lip_len=0.055,         # how far back the lip runs before it steps up to the blade
         lead_centre=0.100,     # ahead of the bumper between the strakes
         lead_wing=0.150,       # ahead of the bumper outboard of the strakes

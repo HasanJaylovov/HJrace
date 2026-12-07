@@ -73,4 +73,5 @@ def wheel_labels():
 
 # ---- the screens' pages (still pictures; in the game the wheel's is redrawn live on the INT_DISPLAY material) ----
 WHEEL_SCREEN = dict(size=(0.0860, 0.0500), px=(512, 298), file="display_wheel.png")       # 1.72 : 1, the game's page
-DASH_SCREEN = dict(size=(0.178, 0.068), px=(1024, 392), file="display_dash.png")
+# 4:3, the game's GT3 DDU page (gt3-dash-display.ts DDU_PAGE, 800 x 600) runs on it live
+DASH_SCREEN = dict(size=(0.104, 0.078), px=(800, 600), file="display_dash.png")
