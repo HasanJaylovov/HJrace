@@ -1040,6 +1040,12 @@ export interface AeroData {
    */
   plankPhysics?: ExponentialPlankData;
   /**
+   * The plank's outline, probed against the road and its texture once a physics step for the floor sparks
+   * (`PlankContactTelemetry.outline`). Read-only: the plank's force still comes from `plank` (or the floor plane at the
+   * axles), so the physics is the same with or without it. Absent: no outline in the telemetry
+   */
+  plankOutline?: PlankOutlineData;
+  /**
    * What the garage's brake ducts and radiator opening cost in drag and downforce (`AeroCoolingCouplingData`). Absent:
    * they change the cooling alone
    */
@@ -1107,6 +1113,16 @@ export interface AeroWakeCarSensitivity {
   frontLiftWakeMult: number;
   /** On the rear's (underbody and diffuser) downforce loss: a ground-effect car loses more in dirty air */
   diffuserDraftLiftMult: number;
+}
+
+/**
+ * The plank's outline in the body frame (m: x left, z forward, from the CG), for the read-only probe of
+ * `AeroData.plankOutline`: its underside's height and the points along it, each on a metal skid or on the plank's own
+ * material. At most `PLANK_OUTLINE_MAX` (plank-contact.ts) points
+ */
+export interface PlankOutlineData {
+  y: number;
+  points: ReadonlyArray<{ x: number; z: number; skid: boolean }>;
 }
 
 /**

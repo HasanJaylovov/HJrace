@@ -128,7 +128,7 @@ import {
 import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-realism';
 import { surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
-import { PLANK_FAR_M } from '../plank-contact';
+import { newPlankOutline, PLANK_FAR_M, PLANK_OUTLINE_MAX } from '../plank-contact';
 import type { PlankContactTelemetry } from '@/types/f1';
 import {
   dryOverheatSensitivityForCompound,
@@ -153,6 +153,7 @@ import {
   type ElectricDriveMode,
   lutPeakPowerW,
   type ExponentialPlankData,
+  type PlankOutlineData,
   F12026_CAR_CONFIG,
   type PerformanceModeData,
   type PerformanceModeName,
@@ -424,6 +425,8 @@ const PLANK_DAMP = 20_000;
 const PLANK_FRICTION = 0.35;
 /** The plank looks for its ground at most this far above itself (m): deeper than this it is meeting a step face, not riding on a surface */
 const PLANK_PROBE_UP_M = 0.05;
+/** The road texture under a point of the plank's outline, as a contact this long each way feels it (m) [est: a skid's half-length] */
+const PLANK_OUTLINE_TEXTURE_HALF_LENGTH_M = 0.05;
 /** The motor's largest share of the drive the spark-first cut reckons with (the rest is always the engine's) */
 const SPARK_FIRST_MAX_MOTOR_SHARE = 0.25;
 
@@ -1400,6 +1403,9 @@ const _plankXs = new Float64Array(4);
 const _plankYs = new Float64Array(4);
 const _plankZs = new Float64Array(4);
 const _plankHits = [createGroundHit(), createGroundHit(), createGroundHit(), createGroundHit()];
+/** The plank outline's read-only probe (`probePlankOutline`): its own scratch, shared with nothing the forces use */
+const _outlineHit = createGroundHit();
+const _outlineP = new THREE.Vector3();
 const _wallHit = createWallHit();
 const _wallEndHit = createWallEndHit();
 const _pFrom = new THREE.Vector3();
@@ -1808,6 +1814,14 @@ export class VehiclePhysics {
     contactS: new Float64Array(4),
     minClearM: new Float64Array(4).fill(PLANK_FAR_M),
     spanS: 0,
+  };
+  /**
+   * The plank's outline (`AeroData.plankOutline`) against the road since `takePlankContact` last read it, per point:
+   * the least clearance and the time at or below the road. Kept for the floor sparks only; nothing reads it back
+   */
+  private readonly outlineLog = {
+    minClearM: new Float64Array(PLANK_OUTLINE_MAX).fill(PLANK_FAR_M),
+    contactS: new Float64Array(PLANK_OUTLINE_MAX),
   };
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
@@ -3692,6 +3706,9 @@ export class VehiclePhysics {
       this.substep(h, inp, doProbe, doProbe ? this.probeElapsedS : h, k === 0);
       if (doProbe) this.probeElapsedS = 0;
     }
+    // The plank's outline against the road, for the floor sparks alone (the AI's lighter cars throw none)
+    const outline = this.config.aero.plankOutline;
+    if (outline && !this.aiLitePhysics) this.probePlankOutline(outline, dt);
     this.iceMechanicalPowerW = this.stepPowerSamples > 0 ? this.stepIcePowerSumW / this.stepPowerSamples : 0;
     this.driveshaftPowerW = this.stepPowerSamples > 0 ? this.stepShaftPowerSumW / this.stepPowerSamples : 0;
     this.stepIcePowerSumW = 0;
@@ -6104,6 +6121,27 @@ export class VehiclePhysics {
     }
   }
 
+  /**
+   * The plank's outline against the road at the step's end: each point's clearance over the road and its texture (as
+   * the tyres feel it, over a skid's length), probed from just above it as the plank's own contact is. Read-only: its
+   * own scratch, a stateless ground query, and a log nothing in the physics reads
+   */
+  private probePlankOutline(o: PlankOutlineData, dt: number): void {
+    const log = this.outlineLog;
+    const n = Math.min(o.points.length, PLANK_OUTLINE_MAX);
+    for (let k = 0; k < n; k++) {
+      const pt = o.points[k];
+      _outlineP.set(pt.x, o.y, pt.z).applyQuaternion(this.quaternion).add(this.position);
+      if (!this.ground.query(_outlineP.x, _outlineP.z, _outlineP.y + PLANK_PROBE_UP_M, _outlineHit)) continue;
+      if (_outlineHit.height > _outlineP.y + PLANK_PROBE_UP_M) continue;
+      const profile = _outlineHit.surface === 'pitlane' ? null : this.roadProfile;
+      const textureM = roadTextureHeightM(_outlineP.x, _outlineP.z, PLANK_OUTLINE_TEXTURE_HALF_LENGTH_M, undefined, profile);
+      const clearM = _outlineP.y - (_outlineHit.height + textureM);
+      if (clearM < log.minClearM[k]) log.minClearM[k] = clearM;
+      if (clearM <= 0) log.contactS[k] += dt;
+    }
+  }
+
   /** The plank's log (`plankLog`): how near point `k` came to the road this substep (m) */
   private logPlankClearance(k: number, clearanceM: number): void {
     const log = this.plankLog.minClearM;
@@ -6153,6 +6191,25 @@ export class VehiclePhysics {
     }
     into.spanS += log.spanS;
     log.spanS = 0;
+    const o = this.config.aero.plankOutline;
+    if (!o) return;
+    const out = (into.outline ??= newPlankOutline());
+    const ol = this.outlineLog;
+    const m = Math.min(o.points.length, PLANK_OUTLINE_MAX);
+    out.count = m;
+    for (let k = 0; k < m; k++) {
+      const pt = o.points[k];
+      out.points[3 * k] = pt.x;
+      out.points[3 * k + 1] = o.y + rigUpM;
+      out.points[3 * k + 2] = pt.z;
+      out.skid[k] = pt.skid ? 1 : 0;
+    }
+    for (let k = 0; k < PLANK_OUTLINE_MAX; k++) {
+      out.minClearanceM[k] = Math.min(out.minClearanceM[k], ol.minClearM[k]);
+      out.contactS[k] += ol.contactS[k];
+      ol.minClearM[k] = PLANK_FAR_M;
+      ol.contactS[k] = 0;
+    }
   }
 
   /**

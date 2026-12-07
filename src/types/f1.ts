@@ -534,6 +534,29 @@ export interface PlankContactTelemetry {
   minClearanceM: number[];
   /** The physics time the window spans (s) */
   spanS: number;
+  /**
+   * The plank itself, probed along its outline over the same window (a car whose config names one:
+   * `AeroData.plankOutline`). Read-only: geometry against the road and its texture, never a force
+   */
+  outline?: PlankOutlineTelemetry;
+}
+
+/**
+ * Points along the plank's outline against the road over a window (`PlankContactTelemetry.outline`): the plank's ends
+ * and edges and the skids round its holes, each probed once a physics step against the road with its texture. Points
+ * in the rig frame, as `PlankContactTelemetry.points`. Per point arrays always hold `PLANK_OUTLINE_MAX` entries; those
+ * past `count` stay empty.
+ */
+export interface PlankOutlineTelemetry {
+  count: number;
+  /** x, y, z of each point (m), as last probed */
+  points: number[];
+  /** 1 where the point is on a metal skid (they spark), 0 on the plank's own material (it wears, it does not spark) */
+  skid: number[];
+  /** The closest each point came to the road, its texture included (m; negative: below it). PLANK_FAR_M when no road */
+  minClearanceM: number[];
+  /** Time each point was at or below the road (s) */
+  contactS: number[];
 }
 
 export interface CarTelemetry {
