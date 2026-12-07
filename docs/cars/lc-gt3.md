@@ -73,7 +73,7 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX). About 255 000 triangles, a quarter of them in the cockpit.
+OptiX). About 257 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
@@ -89,7 +89,9 @@ OptiX). About 255 000 triangles, a quarter of them in the cockpit.
   long, with a flat face 0.9 m wide across the grille and chamfered corners; the cabin sits well back, its screen
   upright between wide pillars. The doors sit 5 cm inboard of the wings and the rear wings flare out ahead of the
   arches, as the concept's sides do. The wheel arches stand 2 cm off the tyres.
-- **Face** (`lc_gt3_face.py`, `face_loops.json`): the slit headlights with their two pill-ended LED bars, the grille
+- **Face** (`lc_gt3_face.py`, `face_loops.json`): the slit headlights (traced on the concept's front view: a straight
+  top edge, a sharp outer tip, the white body rolled straight into a near-black housing behind a clear lens) with
+  their two pill-ended LED bars high in the slit, the grille
   slot with a body-colour lip over a teal throat, bonnet vents in the concept's own leaf outline (louvres sunk inside)
   and bonnet pins. The tail's light
   ring and mesh (`lc_gt3_tail.py`, `rings.json`) are traced on the rear image and cast onto the shell.

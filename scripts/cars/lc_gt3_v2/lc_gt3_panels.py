@@ -794,8 +794,8 @@ def after_cockpit(v1, shell, pal, cabin):
     # the seams a GT3's front end has: bumper to wing (from the headlight's outer end back to the arch) and wing to
     # sill (from under the wing's slot down to the gill behind the front wheel)
     hl = None
-    for o in others:   # the headlight's lens (a part of lc_gt3_face's): the seam leaves its outer end
-        if pal["glass"].name in [m.name for m in o.data.materials if m] and o.data.vertices:
+    for o in others:   # the headlight's lens (a part of lc_gt3_face's): the seam runs on from its outer tip, as in the concept
+        if pal["lamp_lens"].name in [m.name for m in o.data.materials if m] and o.data.vertices:
             LV = np.array([tuple(o.matrix_world @ v.co) for v in o.data.vertices])
             LV = LV[LV[:, 0] > 0]
             if len(LV) and LV[:, 1].max() < -1.5:
@@ -804,7 +804,7 @@ def after_cockpit(v1, shell, pal, cabin):
     for side, view in ((1, "x"), (-1, "-x")):
         tagname = "l" if side > 0 else "r"
         if hl:
-            s = arch_seam(bvh, shell, pal, (hl["y"] + 0.012, hl["z"] - 0.012), SEAMS["bumper_dir"], view=view)
+            s = arch_seam(bvh, shell, pal, (hl["y"] + 0.004, hl["z"] - 0.003), SEAMS["bumper_dir"], view=view)
             if s is not None:
                 lines.append(dict(name=f"bumper_seam_{tagname}", P=s[0], N=s[1], closed=False))
         if slot:

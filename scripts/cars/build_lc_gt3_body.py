@@ -116,6 +116,9 @@ def palette():
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
         "glass": mat("glass_window_tint", (0.04, 0.05, 0.058), rough=0.03, alpha=0.32),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
+        # the headlight's own clear lens (not the windows' tinted glass) and its deep near-black housing
+        "lamp_lens": mat("lc_headlight_lens", (0.92, 0.94, 0.96), rough=0.0, alpha=0.06),
+        "lamp_housing": mat("lc_headlight_housing", (0.004, 0.004, 0.005), rough=0.4),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
         # the tail's rain light as it looks switched off: a dark red lens (the game lights it itself in the wet)

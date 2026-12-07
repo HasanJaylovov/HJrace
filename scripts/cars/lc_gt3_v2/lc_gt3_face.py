@@ -1,8 +1,8 @@
 """LC-GT3 face: concept 03's front view (docs/cars/lc-gt3/concepts/03-front.png) built on the shell. Each feature's
 outline is traced on the image (face_loops.json), cast onto the shell along the matched camera's rays, and cut in or
 built on:
-  - slim LED slit headlights at the nose corners: a gasket lip, a stepped housing behind a lens that follows the
-    body, and two square LED bars on plinths
+  - slim LED slit headlights at the nose corners: the body's edge rolled into a deep near-black housing behind a
+    clear lens that follows the body, and two LED bars on plinths high in the slit, as the concept has them
   - the grille slot: a teal lip and funnel round a mesh at its throat
   - the lower intake: a deep opening with carbon walls, a mesh at the back and vertical carbon strakes
   - two slanted bonnet vents (rolled lip, carbon liner, louvres) and two oval bonnet pins
@@ -22,9 +22,12 @@ def J(name): return json.load(open(os.path.join(HERE, name)))
 # if negative) and stood `height` off the surface (sunk if negative).
 FACE = dict(slot_depth=0.05, intake_depth=0.16, intake_floor=0.08, lamp_depth=0.042, vent_depth=0.045, slot_side_depth=0.03,
             gill_depth=0.038,
-            lamp_lip=[(0.0055, -0.001), (0.004, 0.0014), (0.001, 0.002), (-0.002, 0.001), (-0.003, -0.002)],
-            lamp_wall=[(-0.004, -0.013), (-0.0075, -0.015), (-0.009, -0.042)],
-            lens_sink=0.002, led_half=0.0045, led_front=0.011, led_thick=0.007, led_plinth=0.0035,
+            # the headlight's edge: the first lamp_paint rings are the body's own edge rolled in (no black gasket
+            # round the slit: the concept's white runs straight to the dark), the rest the housing's mouth
+            lamp_lip=[(0.004, -0.0008), (0.0018, 0.0005), (0.0, -0.0012), (-0.002, -0.004), (-0.003, -0.007)],
+            lamp_paint=3, lamp_wall=[(-0.004, -0.013), (-0.0075, -0.015), (-0.009, -0.042)],
+            # LED bars: their centre line led_at of the way from the slit's top edge to its bottom one
+            lens_sink=0.002, led_half=0.0058, led_front=0.007, led_thick=0.007, led_plinth=0.003, led_at=0.40,
             slot_lip=[(0.0045, -0.001), (0.003, 0.0012), (0.0008, 0.0018), (-0.0015, 0.0008)],
             slot_wall=[(-0.003, -0.003), (-0.013, -0.040)], slot_wall_lift=0.82,
             vent_lip=[(0.005, -0.0006), (0.003, 0.0012), (0.0005, 0.0012), (-0.0015, -0.0003)],
@@ -400,10 +403,10 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     pin_mid = cast(cam, K, bvh, [tuple(np.mean(np.array(L["pin"], float), 0))])[0][0]
     dive = [h for h, _n in cast(cam, K, bvh, L["dive_plane"])]
 
-    # -- headlights: a slim slit. A gasket lip round the cut, a stepped black housing behind a lens that follows the
-    #    body, and two square LED bars on plinths standing off the housing's floor ------------------------------
+    # -- headlights: a slim slit. The body's edge rolled in, a stepped near-black housing behind a clear lens that
+    #    follows the body, and two LED bars on plinths standing off the housing's floor, high in the slit ----------
     probe = v1.Probe(shell)
-    P, N = cast_loop(cam, K, bvh, L["headlight"], 72)
+    P, N = cast_loop(cam, K, bvh, L["headlight"], 144)   # fine enough that the smoothing keeps the outer tip sharp
     d = N.mean(0); d /= np.linalg.norm(d)
 
     def onto(q):   # the point of the body under q, looking along the lamp's axis
@@ -416,7 +419,7 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
         return V / np.maximum(np.linalg.norm(V, axis=-1, keepdims=True), 1e-12)
 
     T = unit(np.roll(P, -1, 0) - np.roll(P, 1, 0))
-    Nn = unit(smooth(np.array([onto(p)[1] for p in P]), 2.5))   # eased over the nose corner's crease
+    Nn = unit(smooth(np.array([onto(p)[1] for p in P]), 5.0))   # eased over the nose corner's crease
     def outward(nv):
         B = unit(np.cross(T, nv))
         return -B if float(((P - P.mean(0)) * B).sum()) < 0 else B
@@ -424,14 +427,16 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     A40, C40, B40 = slit_rows(P, 40, even=True)
     # how far in a ring may go at each point of the outline: under half the slit's width there
     room = np.array([0.45 * np.linalg.norm(C40 - p, axis=1).min() for p in P])
-    lamp = Geo()   # slots: housing, lens, LED
+    lamp = Geo()   # slots: housing, lens, LED, body paint
     rings = []
     for u, v in f["lamp_lip"]:
         if u > 0:
             rings.append(list(smooth(np.array([onto(p + b * u)[0] + nn * v for p, b, nn in zip(P, Bn, Nn)]), 1.0)))
         else:
             rings.append(list(P + Bd * np.maximum(u, -room)[:, None] + d * v))
-    lamp.add(*strip(rings), 0, want=d)
+    k = f["lamp_paint"]
+    lamp.add(*strip(rings[:k]), 3, want=d)
+    lamp.add(*strip(rings[k - 1:]), 0, want=d)
     walls = [rings[-1]] + [list(P + Bd * np.maximum(u, -room)[:, None] + d * v) for u, v in f["lamp_wall"]]
     centre = P.mean(0) - d * 0.5 * f["lamp_depth"]
     lamp.add(*strip(walls), 0, want=lambda cen: centre[None, :] - cen)
@@ -444,18 +449,21 @@ def build_face(v1, K, shell, pal, parts, cam, loops=None, f=FACE):
     lamp.add(*strip(lens, closed=False), 1, want=d)
     across = A40 - B40; half40 = 0.5 * np.linalg.norm(across, axis=1)
     across = unit(smooth(across - (across @ d)[:, None] * d[None, :], 1.5, closed=False))
-    C40 = np.array([onto(q)[0] for q in C40])
+    top, bot = (A40, B40) if A40[:, 2].mean() > B40[:, 2].mean() else (B40, A40)
+    C40 = np.array([onto(q)[0] for q in top + f["led_at"] * (bot - top)])
     for t0, t1 in L["led_bars"]:
         i0, i1 = int(t0 * (len(C40) - 1)), int(t1 * (len(C40) - 1)) + 1
-        half = min(f["led_half"], 0.4 * float(half40[i0:i1].min()))
+        # clear of the top edge's mouth: the bar, its plinth and a margin inside led_at of the slit's width
+        half = min(f["led_half"], 2.0 * f["led_at"] * float(half40[i0:i1].min()) - f["led_plinth"] - 0.004)
         bar(lamp, C40[i0:i1], across[i0:i1], d, half, f["led_front"], f["led_front"] + f["led_thick"], 2, round_ends=True)
         bar(lamp, C40[i0:i1], across[i0:i1], d, half + f["led_plinth"], f["led_front"] + f["led_thick"], f["lamp_depth"], 0)
     for side in (1, -1):
         Q = P if side > 0 else mirror_pts(P)
         dd = d if side > 0 else d * np.array([-1.0, 1, 1])
-        cutter = pocket_cutter(Q, dd, f["lamp_depth"] + 0.004, 0.08, pal["black"], pal["black"], "lamp_cutter")
+        cutter = pocket_cutter(Q, dd, f["lamp_depth"] + 0.004, 0.08, pal["lamp_housing"], pal["lamp_housing"], "lamp_cutter")
         shell = v1.boolean(shell, cutter)
-        parts.append(lamp.emit("headlight", [pal["black"], pal["glass"], pal["light_front"]], mirror=side < 0))
+        parts.append(lamp.emit("headlight", [pal["lamp_housing"], pal["lamp_lens"], pal["light_front"], pal["paint"]],
+                               mirror=side < 0))
     report["headlight"] = dict(x=[round(float(P[:, 0].min()), 3), round(float(P[:, 0].max()), 3)],
                                y=[round(float(P[:, 1].min()), 3), round(float(P[:, 1].max()), 3)],
                                z=[round(float(P[:, 2].min()), 3), round(float(P[:, 2].max()), 3)])
