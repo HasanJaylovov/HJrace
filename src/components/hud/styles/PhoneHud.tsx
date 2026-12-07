@@ -113,9 +113,9 @@ interface PhoneStatus {
   damageBad: boolean;
 }
 
-/** Rev lights */
+/** Rev lights: six green, three red, three in the shift colour */
 const LEDS = 12;
-const ledColor = (i: number) => (i < 5 ? HUD_GREEN : i < 9 ? HUD_RED : HUD_SHIFT);
+const ledColor = (i: number) => (i < 6 ? HUD_GREEN : i < 9 ? HUD_RED : HUD_SHIFT);
 
 /**
  * The HUD glass without its backdrop blur, for the tyres: on a phone each blurred panel re-blurs the moving 3D view
@@ -266,7 +266,7 @@ const DELTA_BOX = "w-17 justify-center phone:w-15";
  * limits, penalties and damage as icons with a number under them. The delta always shows: a blank badge until there
  * is a lap to compare with, and the invalid tag beside it on a cut lap. It sits in the HUD's safe frame, so its offsets
  * start where a notch or the Dynamic Island ends. The tyres are there for a player who shows them in the layout
- * editor: under the position.
+ * editor: under the position (under the notices on a phone stood up).
  */
 export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
   const race = t.race;
@@ -279,9 +279,11 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
   const lap = useDisplayLap(t);
   const flag = phoneFlag(t, w);
   const status = phoneStatus(t);
+  // On the grid the race's length, as Blade gives it
+  const gridLaps = race && race.phase === "lights" && race.totalLaps ? race.totalLaps : 0;
   const lapText = race
-    ? race.phase === "lights" && race.totalLaps
-      ? w.raceLaps(race.totalLaps)
+    ? gridLaps
+      ? w.raceLaps(gridLaps)
       : w.raceLap(lap, race.totalLaps ?? 0)
     : t.outLap
       ? w.outLap
@@ -300,16 +302,17 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
         ) : null}
         <span
           className={race ? "lc-mono text-[12px] leading-none font-bold tracking-[0.1em] text-lc-chalk uppercase phone:text-[11px]" : "lc-disp text-[30px] leading-none text-lc-chalk phone:text-[24px]"}
-          dir="auto"
+          dir={gridLaps ? "auto" : undefined}
         >
           {lapText}
         </span>
       </div>
 
-      {/* Tyres (hidden until the player shows them): under the position */}
+      {/* Tyres (hidden until the player shows them): under the position; on a phone stood up with the touch controls,
+          where they would reach the gear, under the notice line */}
       {hudPartDrawn("center left") ? (
         <div
-          className={`absolute ${touch ? "top-[136px] phone:top-[124px]" : "top-[84px] phone:top-[72px]"}`}
+          className={`absolute ${touch ? "top-[136px] phone:top-[124px] phone:portrait:top-[252px]" : "top-[84px] phone:top-[72px]"}`}
           style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
         >
           <PhoneTyres t={t} compound={compound} w={w} s={status} />
