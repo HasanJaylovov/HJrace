@@ -3,8 +3,7 @@
 import { getActivePointToPoint } from "@/lib/track-data";
 import React, { useMemo, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
-import type { CarTelemetry, TireCompound } from "@/types/f1";
-import { Badge } from "@/components/ui/Badge";
+import type { CarTelemetry, PlayerDamageStatus, TireCompound } from "@/types/f1";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { FlagIcon, type FlagKind } from "@/components/ui/badges/FlagIcon";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -15,12 +14,8 @@ import {
   deltaDigits,
   formatDeltaFit,
   formatLapClock,
-  formatLapTime,
   formatSpeed,
   formatTemp,
-  HUD_BEST,
-  HUD_CAUTION,
-  HUD_GAIN,
   HUD_GREEN,
   HUD_LOSS,
   HUD_RED,
@@ -28,8 +23,7 @@ import {
   speedUnit,
   tyreHeatColor,
 } from "../hud-format";
-import { aeroReadout } from "../aero-label";
-import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, MiniMap, type HudDesignProps } from "./hud-style-parts";
+import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, type HudDesignProps } from "./hud-style-parts";
 import { useDisplayLap } from "./third-party-parts";
 
 /** A phone in either orientation: narrow, or a landscape screen this short */
@@ -54,11 +48,11 @@ export function usePhoneLayout(): boolean {
 function usePhoneWords() {
   const tx = useTranslations("hudStyles.phone");
   const tb = useTranslations("hudStyles.blade");
+  const tf = useTranslations("hudStyles.f1Like");
   return useMemo(
     () => ({
       timing: tx("timing"),
       outLap: tx("outLap"),
-      best: tx("best"),
       /** "Lap 3" on a circuit, "Run 3" on a hill climb */
       lapOrRun: formatOnce((kind: "lap" | "run", lap: number) => tx("lapOrRun", { kind, lap: String(lap) })),
       raceLap: formatOnce((lap: number, total: number) =>
@@ -66,10 +60,14 @@ function usePhoneWords() {
       ),
       /** The race's length, on the grid */
       raceLaps: formatOnce((laps: number) => tx("raceLaps", { laps: String(laps) })),
+      positionOf: formatOnce((position: number, total: number) => tb("positionOf", { position, total })),
       tyres: tx("tyres"),
-      limits: tb("limits"),
+      tyre: formatOnce((corner: string, temp: string, tread: number) => tx("tyre", { corner, temp, tread })),
+      corners: [tb("corners.fl"), tb("corners.fr"), tb("corners.rl"), tb("corners.rr")],
+      punctured: tb("punctured"),
       limitsSpoken: formatOnce((count: number, of: number) => tb("limitsSpoken", { count, of })),
       penalty: formatOnce((seconds: number) => tb("penalty", { seconds })),
+      damage: formatOnce((pct: number) => tf("damage", { pct })),
       flags: {
         vsc: tb("flags.vsc"),
         vscEnding: tb("flags.vscEnding"),
@@ -78,292 +76,286 @@ function usePhoneWords() {
         blue: tb("flags.blue"),
       },
     }),
-    [tx, tb],
+    [tx, tb, tf],
   );
 }
 
-/** Rev lights in the speed pod */
+type PhoneWords = ReturnType<typeof usePhoneWords>;
+
+/** The flag or VSC the player is under: one at a time, the VSC first */
+interface PhoneFlag {
+  flag: FlagKind;
+  text: string;
+  /** The VSC delta, or who is lapping */
+  note?: string;
+  /** Background and ink (Tailwind classes) */
+  tone: string;
+}
+
+/** What race control has on the player: track limits strikes, time penalties and damage */
+interface PhoneStatus {
+  showLimits: boolean;
+  limitCount: number;
+  limitOf: number;
+  totalPenaltyS: number;
+  damage: PlayerDamageStatus | undefined;
+  showDamage: boolean;
+  hasPuncture: boolean;
+  /** Damage bad enough to read in red */
+  damageBad: boolean;
+}
+
+/** Rev lights */
 const LEDS = 12;
 const ledColor = (i: number) => (i < 5 ? HUD_GREEN : i < 9 ? HUD_RED : HUD_SHIFT);
 
 /**
- * The HUD glass without its backdrop blur: on a phone each blurred panel re-blurs the moving 3D view every frame,
- * and at 74 % void the blur barely shows
+ * The HUD glass without its backdrop blur, for the tyres: on a phone each blurred panel re-blurs the moving 3D view
+ * every frame, and at 74 % void the blur barely shows
  */
 const PHONE_GLASS = "border border-white/7 bg-lc-void/74 shadow-lc-pop";
+
+/** Type drawn straight on the scene, without a panel: a dark edge and a soft halo keep it readable over sky or kerbs */
+const PHONE_INK = "[text-shadow:0_1px_2px_rgb(0_0_0/0.9),0_0_10px_rgb(0_0_0/0.6)]";
+
+/** The flag pill's colours: caution for a yellow or the VSC, red once the VSC delta runs out, cyan for a blue flag */
+const CAUTION = "bg-lc-caution text-lc-void";
+
+function phoneFlag(t: CarTelemetry, w: PhoneWords): PhoneFlag | null {
+  const race = t.race;
+  if (!race || race.phase !== "racing") return null;
+  if (race.vsc) {
+    return {
+      flag: "doubleYellow",
+      text: race.vsc.phase === "ending" ? w.flags.vscEnding : w.flags.vsc,
+      note: formatDeltaFit(race.vsc.deltaS, 1),
+      tone: race.vsc.deltaS < -0.5 ? "bg-lc-loss text-lc-chalk" : CAUTION,
+    };
+  }
+  if (race.doubleYellow) return { flag: "doubleYellow", text: w.flags.doubleYellow, tone: CAUTION };
+  if (race.yellow) return { flag: "yellow", text: w.flags.yellow, tone: CAUTION };
+  if (race.blueFlag) return { flag: "blue", text: w.flags.blue, note: race.blueFlag, tone: "bg-lc-cyan text-lc-void" };
+  return null;
+}
+
+function phoneStatus(t: CarTelemetry): PhoneStatus {
+  const race = t.race;
+  const limits = t.trackLimits;
+  const playerRow = race?.standings.find((s) => s.isPlayer);
+  const damage = race?.damage ?? t.practiceDamage;
+  const hasPuncture = Boolean(damage?.punctured.some(Boolean));
+  return {
+    showLimits: Boolean(limits && (race || limits.warnings > 0 || limits.penaltyS > 0)),
+    limitCount: limits ? limits.warnings : 0,
+    limitOf: limits ? Math.max(1, limits.strikesPerPenalty) : 0,
+    totalPenaltyS: Math.max(limits?.penaltyS ?? 0, playerRow?.penaltyS ?? 0),
+    damage,
+    showDamage: Boolean(damage && (damage.terminal || hasPuncture || damage.overall >= 0.08)),
+    hasPuncture,
+    damageBad: Boolean(damage && (damage.terminal || hasPuncture || damage.overall >= 0.45)),
+  };
+}
+
+/** The flag or VSC as a solid pill in the flag's colour: its icon, its name, and its note */
+const FlagPill: React.FC<{ flag: PhoneFlag }> = ({ flag }) => (
+  <div
+    role="status"
+    className={`lc-mono flex min-w-[112px] items-center justify-between gap-1.5 rounded-lc-nub px-1.5 py-1 text-[11px] leading-none font-extrabold tracking-[0.08em] uppercase ${flag.tone}`}
+  >
+    <span className="flex min-w-0 items-center gap-1">
+      <FlagIcon flag={flag.flag} size={13} />
+      <span className="truncate">{flag.text}</span>
+    </span>
+    {flag.note ? <span className="lc-data shrink-0 tracking-normal">{flag.note}</span> : null}
+  </div>
+);
+
+/** Track limits strikes (icon, count, a pip per strike), time penalties and damage, each only while there is something to say */
+const StatusChips: React.FC<{ s: PhoneStatus; w: PhoneWords }> = ({ s, w }) => {
+  if (!s.showLimits && s.totalPenaltyS <= 0 && !s.showDamage) return null;
+  const pct = Math.round((s.damage?.overall ?? 0) * 100);
+  return (
+    <div className={`flex items-center gap-2 rounded-lc-nub px-1.5 py-1 [text-shadow:none] ${PHONE_GLASS}`}>
+      {s.showLimits ? (
+        <span className="inline-flex items-center gap-1" aria-label={w.limitsSpoken(s.limitCount, s.limitOf)}>
+          <Icon name="trackLimits" size="xs" className={`size-3 ${s.limitCount > 0 ? "text-lc-caution" : "text-lc-slate"}`} />
+          <span className={`lc-data text-[11px] leading-none ${s.limitCount > 0 ? "text-lc-caution" : "text-lc-chalk"}`}>
+            {s.limitCount}/{s.limitOf}
+          </span>
+          {s.limitOf <= 6 ? (
+            <span aria-hidden className="flex gap-0.5">
+              {Array.from({ length: s.limitOf }, (_, i) => (
+                <i key={i} className={`block size-1.5 rounded-[1px] ${i < s.limitCount ? "bg-lc-caution" : "bg-white/20"}`} />
+              ))}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+      {s.totalPenaltyS > 0 ? (
+        <span className="inline-flex items-center gap-0.5 text-lc-loss">
+          <Icon name="penalty" size="xs" className="size-3" />
+          <span className="lc-data text-[11px] leading-none">{w.penalty(s.totalPenaltyS)}</span>
+        </span>
+      ) : null}
+      {s.showDamage ? (
+        <span className={`inline-flex items-center gap-0.5 ${s.damageBad ? "text-lc-loss" : "text-lc-caution"}`} aria-label={w.damage(pct)}>
+          <Icon name={s.hasPuncture ? "puncture" : "damage"} size="xs" className="size-3" />
+          <span className="lc-data text-[11px] leading-none">{pct}%</span>
+        </span>
+      ) : null}
+    </div>
+  );
+};
 
 /** The corners as the telemetry lists them: front left, front right, rear left, rear right */
 const CORNERS = [0, 1, 2, 3] as const;
 
 /**
- * The tyres, when the player shows them (#288): each one's temperature, its bar filled to the tread left in the colour
- * of its heat (the punctured one red, with the puncture mark), then the compound and the most worn tyre's tread
+ * The tyres, when the player shows them (#288): each temperature in the colour of its heat (a flat one red, with the
+ * puncture mark), then the compound and the most worn tyre's tread
  */
-const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; label: string }> = ({ t, compound, label }) => {
+const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWords; s: PhoneStatus }> = ({ t, compound, w, s }) => {
   const units = useUnits();
-  const tx = useTranslations("hudStyles.phone");
-  // The same corner names and puncture word as Blade's tyre cell
-  const tb = useTranslations("hudStyles.blade");
-  const window = t.tireOptimalTempC ?? ([85, 105] as const);
-  const punctured = (t.race?.damage ?? t.practiceDamage)?.punctured;
+  const range = t.tireOptimalTempC ?? ([85, 105] as const);
   const treads = CORNERS.map((i) => Math.max(0, Math.min(100, Math.round(100 - (t.tireWearPct[i] ?? 0)))));
   const least = Math.min(...treads);
-  const corners = [tb("corners.fl"), tb("corners.fr"), tb("corners.rl"), tb("corners.rr")];
   return (
-    <section role="group" aria-label={label} className={`flex flex-col gap-1.5 rounded-lc-row px-2 pt-2 pb-1.5 phone:gap-1 phone:px-1.5 phone:pt-1.5 phone:pb-1 ${PHONE_GLASS}`}>
-      <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 phone:gap-x-2 phone:gap-y-1">
+    <section role="group" aria-label={w.tyres} className={`flex items-center gap-2 rounded-lc-row px-2 py-1.5 ${PHONE_GLASS}`}>
+      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
         {CORNERS.map((i) => {
           // The damage lists its corners FR, FL, RR, RL; the temperatures go FL, FR, RL, RR
-          const flat = Boolean(punctured?.[i ^ 1]);
+          const flat = Boolean(s.damage?.punctured?.[i ^ 1]);
           const temp = t.tireTempsC[i] ?? 0;
-          const heat = flat ? HUD_LOSS : tyreHeatColor(temp, window);
           const text = formatTemp(temp, units);
           return (
             <span
               key={i}
-              aria-label={flat ? `${corners[i]}: ${tb("punctured")}` : tx("tyre", { corner: corners[i], temp: text, tread: treads[i] })}
-              className="flex items-center gap-1.5"
+              aria-label={flat ? `${w.corners[i]}: ${w.punctured}` : w.tyre(w.corners[i], text, treads[i])}
+              className="lc-data w-[28px] text-[11px] leading-none"
+              style={{ color: flat ? HUD_LOSS : tyreHeatColor(temp, range) }}
             >
-              <i aria-hidden className="relative block h-[22px] w-[9px] overflow-hidden rounded-[3px] border-[1.5px] phone:h-[19px] phone:w-[8px]" style={{ borderColor: heat }}>
-                <i className="absolute inset-x-0 bottom-0 block" style={{ height: `${treads[i]}%`, backgroundColor: heat }} />
-              </i>
-              {flat ? (
-                <Icon name="puncture" size="xs" className="size-4 text-lc-loss" />
-              ) : (
-                <span className="lc-data w-[34px] text-[14px] leading-none text-lc-chalk phone:w-[30px] phone:text-[12px]">{text}</span>
-              )}
+              {flat ? <Icon name="puncture" size="xs" className="size-3" /> : text}
             </span>
           );
         })}
       </div>
-      <div className="flex items-center justify-between border-t border-white/8 pt-1">
-        <CompoundGlyph compound={compound} size={14} />
-        <span className="lc-data text-[11px] leading-none" style={{ color: least < 25 ? HUD_LOSS : least < 50 ? HUD_CAUTION : "var(--color-lc-fog)" }}>
-          {least}%
-        </span>
-      </div>
+      <span className="flex flex-col items-center gap-0.5">
+        <CompoundGlyph compound={compound} size={13} />
+        <span className={`lc-data text-[10px] leading-none ${least < 25 ? "text-lc-loss" : least < 50 ? "text-lc-caution" : "text-lc-fog"}`}>{least}%</span>
+      </span>
     </section>
   );
 };
 
+/** The delta's width, whatever its digits */
+const DELTA_BOX = "w-17 justify-center phone:w-15";
+
 /**
- * Phone: one HUD for small screens, after the mobile racers. Everything lives
- * along the top edge so the thumbs on the steering pad and pedals never cover it: speed and gear
- * top-centre, position, lap and delta top-right, a small map on the same glass top-left under the touch pause / camera buttons.
- * The delta and best lap wait until there is a lap to compare with.
- * In portrait the speed pod drops under the top row and the map steps aside. It sits in the HUD's
- * safe frame, so its offsets start where a notch or the Dynamic Island ends. The tyres are there for a player who
- * shows them in the layout editor: under the map on the left (under the speed pod on a phone stood up).
+ * Phone: one HUD for small screens, after the mobile racers, in large type drawn straight on the scene with no glass.
+ * Everything lives along the top edge so the thumbs on the steering pad and pedals never cover it: the position and
+ * lap top-left under the touch pause / camera buttons, the gear, speed, rev lights and ERS top-centre (under the
+ * corners on a screen stood up), the running lap and the delta top-right, with the flag as a solid pill and track
+ * limits, penalties and damage as icons with a number under them. The delta waits until there is a lap to compare
+ * with, and a cut lap shows the invalid tag in its place. It sits in the HUD's safe frame, so its offsets start where a
+ * notch or the Dynamic Island ends. The tyres are there for a player who shows them in the layout
+ * editor: under the position.
  */
-export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, map, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
+export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
   const race = t.race;
   const [revStart, revFull] = revRange;
   const lit = Math.round(Math.min(1, Math.max(0, (t.rpm - revStart) / (revFull - revStart))) * LEDS);
   const shift = atShiftPoint(t.rpm, revFull);
   const hasErs = t.f12026?.hasErs ?? true;
   const units = useUnits();
-  const aero = aeroReadout(t);
   const w = usePhoneWords();
-
   const lap = useDisplayLap(t);
-  const limits = t.trackLimits;
-  const playerRow = race?.standings.find((s) => s.isPlayer);
-  const totalPenaltyS = Math.max(limits?.penaltyS ?? 0, playerRow?.penaltyS ?? 0);
-  const showLimits = Boolean(limits && (race || limits.warnings > 0 || limits.penaltyS > 0));
-  const limitCount = limits ? limits.warnings : 0;
-  const limitOf = limits ? Math.max(1, limits.strikesPerPenalty) : 0;
-  const damage = race?.damage ?? t.practiceDamage;
-  const hasPuncture = Boolean(damage?.punctured.some(Boolean));
-  const showDamage = Boolean(damage && (damage.terminal || hasPuncture || damage.overall >= 0.08));
-  const activeFlag: { flag: FlagKind; text: string; note?: string; tone: string } | null =
-    race && race.phase === "racing"
-      ? race.vsc
-        ? {
-            flag: "doubleYellow",
-            text: race.vsc.phase === "ending" ? w.flags.vscEnding : w.flags.vsc,
-            note: formatDeltaFit(race.vsc.deltaS, 1),
-            tone: race.vsc.deltaS < -0.5 ? "bg-lc-loss text-lc-chalk" : "bg-lc-caution text-lc-void",
-          }
-        : race.doubleYellow
-          ? { flag: "doubleYellow", text: w.flags.doubleYellow, tone: "bg-lc-caution text-lc-void" }
-          : race.yellow
-            ? { flag: "yellow", text: w.flags.yellow, tone: "bg-lc-caution text-lc-void" }
-            : race.blueFlag
-              ? { flag: "blue", text: w.flags.blue, note: race.blueFlag, tone: "bg-lc-cyan text-lc-void" }
-              : null
-      : null;
-  const showFooter = showLimits || totalPenaltyS > 0 || showDamage;
+  const flag = phoneFlag(t, w);
+  const status = phoneStatus(t);
+  const lapText = race
+    ? race.phase === "lights" && race.totalLaps
+      ? w.raceLaps(race.totalLaps)
+      : w.raceLap(lap, race.totalLaps ?? 0)
+    : t.outLap
+      ? w.outLap
+      : w.lapOrRun(getActivePointToPoint() ? "run" : "lap", lap);
 
   return (
     <div className="pointer-events-none absolute inset-0 select-none">
-      {/* Top-left: map, under the touch pause / camera buttons when they are up, on the same glass as the other
-          panels so it never floats over the scenery */}
-      <div
-        className={`absolute hidden rounded-lc-tile p-1.5 landscape:block phone:rounded-lc-row phone:p-1 ${PHONE_GLASS}`}
-        style={{ top: touch ? 64 : 12, left: touch ? 16 : 12, ...anchor(scale, "top left") }}
-      >
-        <MiniMap map={map} t={t} sectors className="block h-[92px] w-[92px] phone:h-[76px] phone:w-[76px]" stroke={34} />
+      {/* Top-left, under the touch pause / camera buttons: the position, then the lap (the lap alone outside a race).
+          The race's laps read in their language's direction ("5 لفات"), the lap of the race left to right */}
+      <div className={`absolute flex flex-col items-start gap-1.5 ${PHONE_INK}`} style={{ top: touch ? 64 : 12, left: touch ? 16 : 12, ...anchor(scale, "top left") }}>
+        {race ? (
+          <span className="lc-disp text-[52px] leading-[0.8] text-lc-chalk phone:text-[42px]" aria-label={w.positionOf(race.position, race.standings.length)}>
+            P{race.position}
+            <span className="text-[22px] text-lc-fog phone:text-[18px]">/{race.standings.length}</span>
+          </span>
+        ) : null}
+        <span
+          className={race ? "lc-mono text-[12px] leading-none font-bold tracking-[0.1em] text-lc-chalk uppercase phone:text-[11px]" : "lc-disp text-[30px] leading-none text-lc-chalk phone:text-[24px]"}
+          dir="auto"
+        >
+          {lapText}
+        </span>
       </div>
 
-      {/* Tyres (hidden until the player shows them): under the map in landscape, beside the speed pod on a portrait
-          tablet, under it on a portrait phone */}
+      {/* Tyres (hidden until the player shows them): under the position */}
       {hudPartDrawn("center left") ? (
         <div
-          className={`absolute portrait:top-[124px] phone:portrait:top-[224px] ${touch ? "landscape:top-[182px] phone:landscape:top-[162px]" : "landscape:top-[130px] phone:landscape:top-[110px]"}`}
+          className={`absolute ${touch ? "top-[136px] phone:top-[124px]" : "top-[84px] phone:top-[72px]"}`}
           style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
         >
-          <PhoneTyres t={t} compound={compound} label={w.tyres} />
+          <PhoneTyres t={t} compound={compound} w={w} s={status} />
         </div>
       ) : null}
 
-      {/* Speed pod: top-centre in landscape, under the top row in portrait (on a phone, under the timing pod at its
-          tallest, with a flag and the limits / damage line) */}
-      <div
-        className="absolute left-1/2 -translate-x-1/2 portrait:top-[124px] phone:portrait:top-[148px] landscape:top-3"
-        style={anchor(scale, "top center")}
-      >
-        <div className={`flex items-center gap-2.5 rounded-lc-card p-1.5 pr-3.5 phone:gap-2 phone:rounded-lc-tile phone:p-1 phone:pr-3 ${PHONE_GLASS}`}>
-          <span
-            className={`flex h-[60px] w-[56px] shrink-0 items-center justify-center rounded-lc-row transition-colors duration-75 phone:h-[46px] phone:w-[44px] phone:rounded-lc-row ${
-              shift ? "bg-lc-cyan text-lc-void" : "bg-lc-volt text-lc-void"
-            }`}
-          >
-            <span className="lc-disp text-[40px] leading-none phone:text-[30px]">{gearLabel(t.gear)}</span>
-          </span>
-          <div className="flex w-[112px] flex-col gap-1.5 phone:w-[96px] phone:gap-1">
-            <div className="flex gap-0.75" aria-hidden>
-              {Array.from({ length: LEDS }, (_, i) => (
-                <span
-                  key={i}
-                  className="h-1 flex-1 rounded-full"
-                  style={{ backgroundColor: shift ? HUD_SHIFT : i < lit ? ledColor(i) : "var(--color-lc-titanium)" }}
-                />
-              ))}
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="lc-data text-[30px] leading-none tracking-[-0.02em] text-lc-chalk phone:text-[23px]">{formatSpeed(t.speedKmh, units)}</span>
-              <span className={HUD_LBL}>{speedUnit(units)}</span>
-            </div>
-            {hasErs ? (
-              <div className="flex items-center gap-1.5">
-                <Icon name="ers" size="xs" className={`size-3 ${t.mgukPowerKw > 0 ? "text-lc-info" : "text-lc-slate"}`} />
-                <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-lc-info" style={{ width: `${t.ersBatteryPercent}%` }} />
-                </span>
-                {aero.open ? <Badge tone="info" variant="solid" size="hud" icon="drsOpen" aria-label={aero.label} /> : null}
-              </div>
-            ) : null}
+      {/* Top-centre (under the corners on a screen stood up): the gear, the speed, the rev lights and the ERS store */}
+      <div className="absolute left-1/2 -translate-x-1/2 portrait:top-[132px] landscape:top-3" style={anchor(scale, "top center")}>
+        <div className={`flex w-[168px] flex-col gap-1 phone:w-[140px] ${PHONE_INK}`}>
+          <div className="flex items-end justify-center gap-2.5">
+            <span className={`lc-disp text-[58px] leading-[0.8] transition-colors duration-75 phone:text-[44px] ${shift ? "text-lc-cyan" : "text-lc-volt"}`}>{gearLabel(t.gear)}</span>
+            <span className="flex items-baseline gap-1">
+              <span className="lc-data text-[32px] leading-[0.85] tracking-[-0.02em] text-lc-chalk phone:text-[26px]">{formatSpeed(t.speedKmh, units)}</span>
+              <span className={`${HUD_LBL} text-lc-fog`}>{speedUnit(units)}</span>
+            </span>
           </div>
+          <div className="flex gap-0.75" aria-hidden>
+            {Array.from({ length: LEDS }, (_, i) => (
+              <span
+                key={i}
+                className="h-1.5 flex-1 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.45)] phone:h-1"
+                style={{ backgroundColor: shift ? HUD_SHIFT : i < lit ? ledColor(i) : "var(--color-lc-titanium)" }}
+              />
+            ))}
+          </div>
+          {hasErs ? (
+            <div className="flex items-center gap-1" aria-hidden>
+              <Icon name="ers" size="xs" className={`size-3 shrink-0 ${t.mgukPowerKw > 0 ? "text-lc-info" : "text-lc-slate"}`} />
+              <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-white/15">
+                <span className="absolute inset-y-0 left-0 rounded-full bg-lc-info" style={{ width: `${t.ersBatteryPercent}%` }} />
+              </span>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* Top-right: position (race) or lap, the running lap and the delta. The lap toast tucks under it on a phone held
-          sideways (LapSummary's chip) */}
-      <div
+      {/* Top-right: the running lap and the delta, then the flag and whatever race control has on the player. As wide
+          as the lap toast's chip, which tucks under it on a phone held sideways (LapSummary) */}
+      <section
+        aria-label={w.timing}
         data-phone-timing=""
-        className="absolute w-[176px] landscape:w-[196px] phone:w-[160px]"
+        className="absolute flex w-[176px] flex-col items-end gap-1.5 landscape:w-[196px] phone:w-[160px] phone:gap-1"
         style={{ top: 12, right: 12, ...anchor(scale, "top right") }}
       >
-        <section aria-label={w.timing} className={`flex flex-col gap-1.5 rounded-lc-tile px-3 pt-2 pb-2.5 phone:gap-1 phone:rounded-lc-row phone:px-2.5 phone:pt-1.5 phone:pb-2 ${PHONE_GLASS}`}>
-          <div className="flex items-baseline justify-between gap-2">
-            {race ? (
-              <span className="lc-disp text-[26px] leading-none text-lc-chalk phone:text-[21px]">
-                P{race.position}
-                <span className="text-[16px] text-lc-slate phone:text-[13px]">/{race.standings.length}</span>
-              </span>
-            ) : (
-              <span className="lc-disp text-[22px] leading-none text-lc-chalk phone:text-[18px]">
-                {t.outLap ? w.outLap : w.lapOrRun(getActivePointToPoint() ? "run" : "lap", lap)}
-              </span>
-            )}
-            {race ? (
-              // On the grid the race's length, as Blade gives it, read in its language's direction ("5 لفات"); then the
-              // lap of the race, left to right so 4/5 never turns into 5/4
-              race.phase === "lights" && race.totalLaps ? (
-                <span className={HUD_LBL} dir="auto">
-                  {w.raceLaps(race.totalLaps)}
-                </span>
-              ) : (
-                <span className={HUD_LBL}>{w.raceLap(lap, race.totalLaps ?? 0)}</span>
-              )
-            ) : null}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className={`lc-data text-[17px] leading-none phone:text-[15px] ${lapInvalid ? "text-lc-loss" : "text-lc-chalk"}`}>
-              {formatLapClock(t)}
-            </span>
-            {deltaS === null ? null : (
-              // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
-              <DeltaBadge
-                seconds={Math.max(-999.9, Math.min(999.9, deltaS))}
-                digits={deltaDigits(deltaS)}
-                size="sm"
-                variant="solid"
-                className="w-17 justify-center phone:w-15"
-              />
-            )}
-          </div>
-          {/* The best lap once there is one; an invalid lap says so either way */}
-          {t.bestLapTimeMs || lapInvalid ? (
-            <span className="flex items-center justify-between">
-              {lapInvalid ? <InvalidTag /> : <span className={HUD_LBL}>{w.best}</span>}
-              {t.bestLapTimeMs ? (
-                <span className="lc-data text-[11px]" style={{ color: race ? HUD_GAIN : HUD_BEST }}>
-                  {formatLapTime(t.bestLapTimeMs)}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-          {/* Persistent non-green flag / VSC status tucked cleanly inside the top-right timing pod */}
-          {activeFlag ? (
-            <div
-              role="status"
-              className={`lc-mono flex items-center justify-between gap-1.5 rounded-lc-nub px-1.5 py-0.5 text-[10px] leading-none font-extrabold tracking-[0.08em] uppercase ${activeFlag.tone}`}
-            >
-              <span className="flex items-center gap-1 truncate">
-                <FlagIcon flag={activeFlag.flag} size={12} />
-                <span className="truncate">{activeFlag.text}</span>
-              </span>
-              {activeFlag.note ? <span className="lc-data shrink-0 tracking-normal">{activeFlag.note}</span> : null}
-            </div>
-          ) : null}
-          {/* Persistent track-limits counter, time penalties, and car damage summary */}
-          {showFooter ? (
-            <div className="flex items-center justify-between gap-1.5 border-t border-white/10 pt-1">
-              {showLimits ? (
-                <span className="inline-flex items-center gap-1" aria-label={w.limitsSpoken(limitCount, limitOf)}>
-                  <span className={HUD_LBL}>{w.limits}</span>
-                  <span className={`lc-data text-[11px] leading-none font-bold ${limitCount > 0 ? "text-lc-caution" : "text-lc-chalk"}`}>
-                    {limitCount}/{limitOf}
-                  </span>
-                  {limitOf <= 6 ? (
-                    <span aria-hidden className="flex gap-0.5">
-                      {Array.from({ length: limitOf }, (_, i) => (
-                        <i key={i} className={`block size-1.5 rounded-[1px] ${i < limitCount ? "bg-lc-caution" : "bg-white/15"}`} />
-                      ))}
-                    </span>
-                  ) : null}
-                </span>
-              ) : <span />}
-              <span className="inline-flex shrink-0 items-center gap-1.5">
-                {totalPenaltyS > 0 ? (
-                  <span className="lc-mono text-[11px] leading-none font-bold text-lc-loss">{w.penalty(totalPenaltyS)}</span>
-                ) : null}
-                {showDamage && damage ? (
-                  <span
-                    className={`lc-data inline-flex items-center gap-0.5 text-[10px] leading-none font-bold ${
-                      damage.terminal || hasPuncture || damage.overall >= 0.45 ? "text-lc-loss" : "text-lc-caution"
-                    }`}
-                  >
-                    <Icon name={hasPuncture ? "puncture" : "damage"} size="xs" className="size-3" />
-                    {Math.round(damage.overall * 100)}%
-                  </span>
-                ) : null}
-              </span>
-            </div>
-          ) : null}
-        </section>
-      </div>
+        <span className={`lc-data text-[24px] leading-none phone:text-[19px] ${PHONE_INK} ${lapInvalid ? "text-lc-loss" : "text-lc-chalk"}`}>{formatLapClock(t)}</span>
+        {lapInvalid ? (
+          <InvalidTag />
+        ) : deltaS === null ? null : (
+          // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
+          <DeltaBadge seconds={Math.max(-999.9, Math.min(999.9, deltaS))} digits={deltaDigits(deltaS)} size="sm" variant="solid" className={DELTA_BOX} />
+        )}
+        {flag ? <FlagPill flag={flag} /> : null}
+        <StatusChips s={status} w={w} />
+      </section>
     </div>
   );
 };
