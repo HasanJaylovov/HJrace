@@ -501,7 +501,7 @@
       "hint": "Tanpa batas mengikuti refresh rate layar. 30 fps mengurangi panas di ponsel",
       "options": {
         "full": "Tanpa batas",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

@@ -90,8 +90,8 @@ export default function PrivacyPage() {
             says what you drove with (keyboard, controller, wheel or touch screen), on what (desktop, tablet or phone),
             whether the track was wet, which assists were on and which version of the game you had, and how the game
             ran, in wide bands: WebGL or WebGPU, the graphics preset, the frame rate (for example 60 to 90 frames a
-            second), how often it hitched or stuttered, whether something held it at 30 frames a second (your own
-            frame-rate cap, or the browser or system, such as a battery saver), and who made the graphics chip (such as
+            second), how often it hitched or stuttered, whether something held the frame rate (your own
+            frame-rate cap, or the browser or system at 30 frames a second, such as a battery saver), and who made the graphics chip (such as
             Apple, NVIDIA or Intel, never the model). It also lists what the pause menu was used for in that stretch, by
             name only (for example “restart”, “garage tab” or “mirror changed”): whether each was used, not how often,
             when or what it was set to. Each of these is counted on its own, never combined with the circuit or country.

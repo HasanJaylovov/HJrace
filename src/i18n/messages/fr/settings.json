@@ -501,7 +501,7 @@
       "hint": "Sans limite suit la fréquence de votre écran. 30 fps réduit la chauffe sur mobile",
       "options": {
         "full": "Sans limite",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

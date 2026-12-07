@@ -501,7 +501,7 @@
       "hint": "Sem limite acompanha a taxa de atualização da sua tela. 30 fps reduz o aquecimento em celulares",
       "options": {
         "full": "Sem limite",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

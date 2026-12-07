@@ -501,7 +501,7 @@
       "hint": "Sınırsız, ekranının yenileme hızını izler. 30 fps mobilde ısınmayı azaltır",
       "options": {
         "full": "Sınırsız",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

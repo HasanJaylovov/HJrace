@@ -501,7 +501,7 @@
       "hint": "Unbegrenzt folgt der Bildwiederholrate deines Bildschirms. 30 fps verringert die Wärmeentwicklung am Handy",
       "options": {
         "full": "Unbegrenzt",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

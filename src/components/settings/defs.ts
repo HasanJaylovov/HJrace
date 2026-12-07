@@ -21,6 +21,7 @@ import {
   DEFAULT_PLAYER_SETTINGS,
   defaultPlayerSettings,
   DEFAULT_TOUCH_SETTINGS,
+  FPS_CAPS,
   TOUCH_AUTO_BRAKES,
   TOUCH_SIZE_MAX,
   TOUCH_SIZE_MIN,
@@ -28,6 +29,7 @@ import {
   TOUCH_STEER_SENSITIVITY_MIN,
   UI_SCALE_MAX,
   UI_SCALE_MIN,
+  type FpsCap,
   type PlayerSettings,
 } from "@/lib/settings/player-settings";
 import { TOUCH_PRESET_IDS, TOUCH_PRESETS, touchPresetOf, withTouchPreset } from "@/lib/settings/touch-presets";
@@ -1147,16 +1149,20 @@ export const sharpen = toggle({
   ...graphics("sharpen"),
 });
 
-export const frameRate = choice("segmented", {
+export const frameRate = choice("select", {
   id: "fpsCap",
   get label() { return rt("fpsCap.label"); },
   hint: () => rt("fpsCap.hint"),
-  options: () => [
-    { id: "0", label: rt("fpsCap.options.full") },
-    { id: "30", label: rt("fpsCap.options.fps30") },
-  ],
+  options: () =>
+    FPS_CAPS.map((cap) => ({
+      id: String(cap),
+      label: cap === 0 ? rt("fpsCap.options.full") : rt("fpsCap.options.fps", { fps: cap }),
+    })),
   read: (env) => String(env.settings.graphics.fpsCap),
-  write: (env, id) => env.update((s) => ({ ...s, graphics: { ...s.graphics, fpsCap: id === "30" ? 30 : 0 } })),
+  write: (env, id) => {
+    const parsed = Number(id) as FpsCap;
+    env.update((s) => ({ ...s, graphics: { ...s.graphics, fpsCap: FPS_CAPS.includes(parsed) ? parsed : 0 } }));
+  },
   initial: () => String(defaultPlayerSettings().graphics.fpsCap),
 });
 

@@ -501,7 +501,7 @@
       "hint": "제한 없음은 화면 주사율을 따릅니다. 30 fps는 모바일 발열을 줄입니다",
       "options": {
         "full": "제한 없음",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

@@ -368,7 +368,7 @@ function HardwareSection({ extras }: { extras: StatsBody["extras"] }) {
           ? "Hardware shows once the database has migration 0004."
           : reported === 0
             ? "No sessions have reported their hardware yet: it comes from newer builds, and needs the Worker that knows these fields."
-            : `What the game ran on and how well, from the ${count(reported)} sessions on builds that report it. Frame rate, hold, hitches and stutter leave out stretches with under 20 s of driving. Stutter counts frames far longer than the stretch's own typical frame, so a steady low frame rate has none; the hold says whether the player's 30 fps cap or the browser or system (a battery saver) held the frame rate.`
+            : `What the game ran on and how well, from the ${count(reported)} sessions on builds that report it. Frame rate, hold, hitches and stutter leave out stretches with under 20 s of driving. Stutter counts frames far longer than the stretch's own typical frame, so a steady low frame rate has none; the hold says whether the player's frame-rate cap or the browser or system (a battery saver) held the frame rate.`
       }
     >
       {extras ? (

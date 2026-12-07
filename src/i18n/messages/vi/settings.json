@@ -501,7 +501,7 @@
       "hint": "Không giới hạn theo tần số quét của màn hình. 30 fps giúp giảm nóng máy trên di động",
       "options": {
         "full": "Không giới hạn",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {

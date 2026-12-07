@@ -501,7 +501,7 @@
       "hint": "无上限时跟随屏幕刷新率。30 fps 可降低移动设备发热",
       "options": {
         "full": "无上限",
-        "fps30": "30 fps"
+        "fps": "{fps} fps"
       }
     },
     "autoQuality": {
