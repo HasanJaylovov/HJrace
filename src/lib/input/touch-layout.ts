@@ -187,6 +187,13 @@ export interface TouchClusters {
   right: ClusterItem[];
   /** Tilt steering's readout or note, centred along the bottom; it neither scales nor moves */
   centre: { w: number; bottom: number; h: number } | null;
+  /**
+   * Where a part the player placed in the layout editor is measured from, for a part whose default spot has moved
+   * since: its old spot and the side it grew from. A manual gearbox's shift buttons and the row beside them left the
+   * throttle (discussion #396), and a placement saved against the old spots stays exactly where it was. Without an
+   * entry a part is measured from where the control sits by default.
+   */
+  partHomes?: Partial<Record<TouchPartId, { side: "left" | "right"; item: ClusterItem }>>;
 }
 
 export interface TouchLayoutOptions {
@@ -517,12 +524,19 @@ interface Group {
   items: ClusterItem[];
 }
 
+/** The controls a part is drawn as, where the controls sit by default */
 function groupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
   for (const side of ["left", "right"] as const) {
     const items = clusters[side].filter((it) => touchPartOf(it.id, side) === id);
     if (items.length) return { side, items };
   }
   return null;
+}
+
+/** What a placed part is measured from: its old spot where it has moved since (`partHomes`), or its default one */
+function homeGroupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
+  const home = clusters.partHomes?.[id];
+  return home ? { side: home.side, items: [home.item] } : groupOf(clusters, id);
 }
 
 /** Where a group's corner (bottom, on its side) sits at 100 %, at the edges and at the bottom */
@@ -533,17 +547,22 @@ function homeCorner(g: Group, f: Frame): { x: number; y: number } {
   return { x: g.side === "left" ? TOUCH_EDGE + ox : f.W - TOUCH_EDGE - ox, y: f.H - TOUCH_EDGE - oy };
 }
 
+/** A control's offset in its cluster at scale `k`, as `place` works it out (its `xK` / `yK` at its own least) */
+function offsetAt(it: ClusterItem, k: number): { x: number; y: number } {
+  const own = Math.max(k, it.minScale ?? 0);
+  return { x: k * it.x + own * (it.xK ?? 0), y: k * it.y + own * (it.yK ?? 0) };
+}
+
 /** A group drawn at scale `k` from its corner, each control at that scale or its own least, as `place` draws them */
 function placeGroup(g: Group, k: number, corner: { x: number; y: number }): PlacedItem[] {
-  const first = g.items[0];
-  const fOx = first.x + (first.xK ?? 0);
-  const fOy = first.y + (first.yK ?? 0);
+  const first = offsetAt(g.items[0], k);
   return g.items.map((it) => {
     const s = Math.max(k, it.minScale ?? 0);
     const w = s * it.w;
     const h = s * it.h;
-    const dx = k * (it.x + (it.xK ?? 0) - fOx);
-    const dy = k * (it.y + (it.yK ?? 0) - fOy);
+    const at = offsetAt(it, k);
+    const dx = at.x - first.x;
+    const dy = at.y - first.y;
     const x = g.side === "left" ? corner.x + dx : corner.x - dx - w;
     return { id: it.id, side: g.side, box: { x, y: corner.y - dy - h, w, h }, scale: s };
   });
@@ -597,9 +616,9 @@ function fitPart(g: Group, wide: Group, f: Frame, part: TouchPart): { corner: { 
  */
 export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: TouchPart): TouchPart {
   const p = cleanTouchPart(part) ?? { x: 0, y: 0, scale: 1 };
-  const g = groupOf(ctx.clusters, id) ?? groupOf(ctx.widest, id);
+  const g = homeGroupOf(ctx.clusters, id) ?? homeGroupOf(ctx.widest, id);
   if (!g) return p;
-  const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
+  const { corner, k } = fitPart(g, homeGroupOf(ctx.widest, id) ?? g, ctx.frame, p);
   const home = homeCorner(g, ctx.frame);
   return cleanTouchPart({ x: ((corner.x - home.x) / ctx.frame.W) * 100, y: ((corner.y - home.y) / ctx.frame.H) * 100, scale: k }) ?? p;
 }
@@ -616,29 +635,32 @@ export function placeTouchParts(
 ): TouchFit {
   if (!parts) return fit;
   const legacyShifts = options?.legacyShifts ?? true;
-  // Pre-split saves (v absent) moved shift buttons under "gearButtons" (left) or "buttons" (right)
-  const savedPart = (id: TouchPartId, g: Group): TouchPart | undefined =>
+  // Pre-split saves (v absent) moved shift buttons under "gearButtons" (left) or "buttons" (right): the side they were
+  // measured from, which for a shift button that has moved since is its old one (`partHomes`)
+  const savedPart = (id: TouchPartId, home: Group): TouchPart | undefined =>
     parts[id] ??
     (legacyShifts
-      ? id === "shiftDown" && g.side === "left"
+      ? id === "shiftDown" && home.side === "left"
         ? parts.gearButtons
-        : (id === "shiftUp" || id === "shiftDown") && g.side === "right"
+        : (id === "shiftUp" || id === "shiftDown") && home.side === "right"
           ? parts.buttons
           : undefined
       : undefined);
   const ids = TOUCH_PART_IDS.filter((id) => {
-    const g = groupOf(ctx.clusters, id);
-    return g && savedPart(id, g);
+    const home = homeGroupOf(ctx.clusters, id);
+    return home && savedPart(id, home);
   });
   if (!ids.length) return fit;
   const items = fit.items.slice();
   for (const id of ids) {
-    const g = groupOf(ctx.clusters, id)!;
-    const p = cleanTouchPart(savedPart(id, g)) ?? { x: 0, y: 0, scale: 1 };
-    const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
-    for (const placed of placeGroup(g, k, corner)) {
-      const i = items.findIndex((it) => it.id === placed.id && it.side === placed.side);
-      if (i >= 0) items[i] = placed;
+    const shown = groupOf(ctx.clusters, id)!;
+    const home = homeGroupOf(ctx.clusters, id)!;
+    const p = cleanTouchPart(savedPart(id, home)) ?? { x: 0, y: 0, scale: 1 };
+    const { corner, k } = fitPart(home, homeGroupOf(ctx.widest, id) ?? home, ctx.frame, p);
+    // Drawn as the overlay finds it, on the side it sits by default, wherever the part is measured from
+    for (const placed of placeGroup(home, k, corner)) {
+      const i = items.findIndex((it) => it.id === placed.id && it.side === shown.side);
+      if (i >= 0) items[i] = { ...placed, side: shown.side };
     }
   }
   let noteMaxW = fit.noteMaxW;
@@ -655,10 +677,10 @@ export function placeTouchParts(
  * the controls do not show here.
  */
 export function touchPartFromFit(fit: TouchFit, ctx: TouchPartsContext, id: TouchPartId): TouchPart | null {
-  const g = groupOf(ctx.clusters, id);
-  if (!g) return null;
-  const first = g.items[0];
-  const it = fit.items.find((p) => p.id === first.id && p.side === g.side);
+  const shown = groupOf(ctx.clusters, id);
+  const g = homeGroupOf(ctx.clusters, id);
+  if (!shown || !g) return null;
+  const it = fit.items.find((p) => p.id === shown.items[0].id && p.side === shown.side);
   if (!it) return null;
   const home = homeCorner(g, ctx.frame);
   const corner = { x: g.side === "left" ? it.box.x : it.box.x + it.box.w, y: it.box.y + it.box.h };
@@ -681,7 +703,10 @@ export function touchPartBoxes(fit: TouchFit): Partial<Record<TouchPartId, Box>>
   return out;
 }
 
-/** Which side of the screen a part grows from: its corner is the bottom one on that side */
+/**
+ * Which side of the screen a part grows from: its corner is the bottom one on that side. A part measured from an old
+ * spot (`partHomes`) grows from that spot's side, wherever it sits by default.
+ */
 export function touchPartSide(clusters: TouchClusters, id: TouchPartId): "left" | "right" | null {
-  return groupOf(clusters, id)?.side ?? null;
+  return homeGroupOf(clusters, id)?.side ?? null;
 }
