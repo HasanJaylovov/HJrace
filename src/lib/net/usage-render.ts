@@ -61,13 +61,19 @@ export const SYSTEM_HOLD_MIN_MS = 26;
 export const SYSTEM_HOLD_MAX_MS = 40;
 
 /**
- * What holds the frames drawn now: the player's own cap (`capFps`, Settings > Display > Frame rate) before anything
- * else; else the browser or the system, when the fastest interval it has allowed the page since the loading screen
- * (`displayIntervalMs`, once `measured`) is about 30 fps; else none
+ * What holds the frames drawn now: the browser or system near 30 fps (once `measured`) when the player's own cap isn't
+ * at least as low; else the player's own cap (`capFps`, Settings > Display > Frame rate); else none
  */
 export function frameHoldOf(capFps: number, displayIntervalMs: number, measured: boolean): FrameHold {
+  if (
+    measured &&
+    displayIntervalMs >= SYSTEM_HOLD_MIN_MS &&
+    displayIntervalMs <= SYSTEM_HOLD_MAX_MS &&
+    (capFps === 0 || 1000 / capFps < displayIntervalMs - 2)
+  ) {
+    return "system30";
+  }
   if (capFps > 0) return "own";
-  if (measured && displayIntervalMs >= SYSTEM_HOLD_MIN_MS && displayIntervalMs <= SYSTEM_HOLD_MAX_MS) return "system30";
   return "none";
 }
 

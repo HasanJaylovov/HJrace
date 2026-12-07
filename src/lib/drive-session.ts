@@ -3670,7 +3670,7 @@ export class DriveSession {
         }
         sessionPerf?.note(nowMs, `still slow with every step taken (${why})`);
         // The one thing left is the player's: 30 fps
-        if (g.fpsCap === 0) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
+        if (g.fpsCap === 0 || g.fpsCap > 30) this.publish({ qualityNotice: { id: ++qualityNoticeId, kind: "floor" } });
         return;
       }
       // GPU-bound or CPU-bound (desktop: the GPU timer, else the page's own work per frame): the next rung is one that

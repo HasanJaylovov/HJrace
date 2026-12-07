@@ -421,6 +421,12 @@ check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7
   );
   check("A zero or broken reading: unclear", frameBound(0, HZ60) === null && frameBound(Number.NaN, HZ60) === null && frameBound(5, 0) === null);
   check("Under the 30 fps cap the budget is 33.3 ms: 20 ms of GPU is not GPU-bound", frameBound(20, frameBudgetMs(30, HZ60)) === null);
+  check(
+    "Caps at or above 60 fps keep the 60 fps budget (never stricter than No limit)",
+    Math.abs(frameBudgetMs(60, 1000 / 120) - HZ60) < 0.01 &&
+      Math.abs(frameBudgetMs(90, 1000 / 120) - HZ60) < 0.01 &&
+      Math.abs(frameBudgetMs(120, 1000 / 120) - HZ60) < 0.01
+  );
 
   for (const q of ["low", "medium", "high"] as GraphicsQuality[]) {
     const base = ids(q, 1);

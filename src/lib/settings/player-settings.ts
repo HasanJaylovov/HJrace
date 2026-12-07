@@ -438,7 +438,7 @@ export interface GraphicsSettings {
    * the floor the step-down always had (RENDER_SCALE_FLOOR, 60%)
    */
   autoQualityMinScale: AutoQualityMinScale;
-  /** Frames drawn per second at most: 0 = as many as the screen shows, 30 = every other frame of a 60 Hz screen */
+  /** Frames drawn per second at most: 0 = as many as the screen shows, or a cap (30, 60, 90, 120) */
   fpsCap: FpsCap;
   /** Keep the 1.5x pixel-ratio cap on Low instead of dropping to 1x ("Sharp Low") */
   sharpLow: boolean;
@@ -488,8 +488,8 @@ export interface CameraFeelSettings {
 
 export const DEFAULT_CAMERA_FEEL: CameraFeelSettings = { speedFov: 0, vignette: 0, radialBlur: 0, shake: 0, outside: false };
 
-export type FpsCap = 0 | 30;
-export const FPS_CAPS: readonly FpsCap[] = [0, 30];
+export type FpsCap = 0 | 30 | 60 | 90 | 120;
+export const FPS_CAPS: readonly FpsCap[] = [0, 30, 60, 90, 120];
 
 export type AutoQualityMinScale = 0.6 | 0.7 | 0.8 | 0.9 | 1;
 export const AUTO_QUALITY_MIN_SCALES: readonly AutoQualityMinScale[] = [0.6, 0.7, 0.8, 0.9, 1];

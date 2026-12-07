@@ -1099,10 +1099,14 @@ export function slowWindowsFor(pressure: CpuPressureState | null): number {
   return STEP_DOWN.slowWindows;
 }
 
-/** The frame budget (ms): 60 fps, or the cap, or the screen's own rate when the system holds the frames lower */
+/**
+ * The frame budget (ms): 60 fps, or a lower cap (30 fps), or the screen's own rate when the system holds the frames
+ * lower. A cap above 60 fps (90, 120) keeps the 60 fps budget, the same as No limit, so raising the cap never makes
+ * automatic quality stricter than No limit.
+ */
 export function frameBudgetMs(capFps: number, displayIntervalMs: number): number {
-  const target = capFps > 0 ? 1000 / capFps : 1000 / 60;
-  return Math.max(target, displayIntervalMs);
+  const capMs = capFps > 0 ? 1000 / capFps : 0;
+  return Math.max(1000 / 60, capMs, displayIntervalMs);
 }
 
 /** The value at fraction `q` of the sorted samples (nearest rank) */
