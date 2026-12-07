@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Replay-Steuerung",
+    "hideControls": "Replay-Steuerung ausblenden",
+    "showControls": "Replay-Steuerung einblenden",
     "transport": "Wiedergabe",
     "previousFrame": "Vorheriges Bild",
     "previousFrameTitle": "Vorheriges Bild ({key})",

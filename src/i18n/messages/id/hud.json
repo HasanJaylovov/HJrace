@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Kontrol tayangan ulang",
+    "hideControls": "Sembunyikan kontrol tayangan ulang",
+    "showControls": "Tampilkan kontrol tayangan ulang",
     "transport": "Pemutaran",
     "previousFrame": "Frame sebelumnya",
     "previousFrameTitle": "Frame sebelumnya ({key})",

@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "عناصر تحكم إعادة العرض",
+    "hideControls": "إخفاء عناصر تحكم إعادة العرض",
+    "showControls": "إظهار عناصر تحكم إعادة العرض",
     "transport": "التشغيل",
     "previousFrame": "الإطار السابق",
     "previousFrameTitle": "الإطار السابق ({key})",

@@ -708,6 +708,8 @@
   },
   "replayBar": {
     "region": "Replay controls",
+    "hideControls": "Hide replay controls",
+    "showControls": "Show replay controls",
     "transport": "Transport",
     "previousFrame": "Previous frame",
     "previousFrameTitle": "Previous frame ({key})",

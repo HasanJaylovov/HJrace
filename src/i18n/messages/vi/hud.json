@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Điều khiển phát lại",
+    "hideControls": "Ẩn điều khiển phát lại",
+    "showControls": "Hiện điều khiển phát lại",
     "transport": "Điều khiển phát",
     "previousFrame": "Khung hình trước",
     "previousFrameTitle": "Khung hình trước ({key})",

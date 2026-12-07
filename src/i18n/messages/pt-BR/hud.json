@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Controles do replay",
+    "hideControls": "Ocultar controles do replay",
+    "showControls": "Mostrar controles do replay",
     "transport": "Reprodução",
     "previousFrame": "Quadro anterior",
     "previousFrameTitle": "Quadro anterior ({key})",

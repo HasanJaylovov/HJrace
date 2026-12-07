@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "重播控制",
+    "hideControls": "隐藏重播控制",
+    "showControls": "显示重播控制",
     "transport": "播放控制",
     "previousFrame": "上一帧",
     "previousFrameTitle": "上一帧（{key}）",
