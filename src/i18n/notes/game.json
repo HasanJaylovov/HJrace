@@ -170,6 +170,8 @@
   "keyActions.mfdPage": "A keyboard key action. MFD = multi-function display, the car's settings screen in the HUD; keep MFD.",
   "keyActions.board": "A keyboard key action: the lap time board shown while driving.",
   "keyActions.neutral": "A keyboard key action: put the gearbox in neutral.",
+  "keyActions.handbrake": "A keyboard key action, held: the hand-operated parking brake on the rear wheels (road and classic cars; others have none). Use the usual word for a car's handbrake.",
+  "padActions.handbrake": "A controller or steering-wheel button action, held: the hand-operated parking brake on the rear wheels (road and classic cars; others have none). Use the usual word for a car's handbrake.",
   "keyActions.restart": "A keyboard key action: restart the session.",
   "padActions.aero": "A controller button action: switches the car's moving wings between X mode (low drag) and Z mode (high downforce). Keep X and Z.",
   "padActions.camera": "A controller button action: press to change the camera view; hold to adjust the seat and camera.",

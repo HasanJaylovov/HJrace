@@ -380,6 +380,8 @@ export interface DeviceFrame {
   clutch: number;
   /** True when a calibrated wheel clutch pedal is bound AND its Gamepad device is currently connected */
   wheelClutchConnected?: boolean;
+  /** Handbrake 0..1 (1 = pulled): its controller or wheel button held; 0 when nothing is bound or pulled */
+  handbrake: number;
   /**
    * Steering straight to the rack, −1..1, + = right: a wheel's, or the phone's tilt while a controller drives with
    * Phone tilt on (padSteer is then unset: the stick doesn't steer)
@@ -858,7 +860,7 @@ export class DeviceInputReader {
       if (down) triggersDown.add(button);
       return down;
     };
-    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, boostHeld: false, pressed: new Set(), source: null };
+    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, handbrake: 0, boostHeld: false, pressed: new Set(), source: null };
     const wheel = settings.wheel;
     const wheelPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
     // Pedals on their own USB device count too: losing the brake pedal silently is worse than losing the wheel
@@ -978,6 +980,7 @@ export class DeviceInputReader {
     this.triggersDown = triggersDown;
     frame.held = held;
     frame.boostHeld = held.has("boost");
+    if (held.has("handbrake")) frame.handbrake = 1;
     return frame;
   }
 }

@@ -827,6 +827,8 @@ export interface DriveKeys {
   /** The Half brake key */
   halfBrake: boolean;
   clutch: boolean;
+  /** The handbrake key: pulled while it is held */
+  handbrake: boolean;
   neutral: boolean;
   /** The Gear up key is down (it is one-shot, but a manual start holds it as the clutch) */
   gearUpHeld: boolean;
@@ -1218,6 +1220,7 @@ export class DriveSession {
       half: false,
       halfBrake: false,
       clutch: false,
+      handbrake: false,
       neutral: false,
       gearUpHeld: false,
       headlightFlash: false,
@@ -4350,14 +4353,15 @@ export class DriveSession {
 
       const action = keyLookup.get(code);
       if (!action) return;
-      // Prevent browser built-in shortcuts (F7 caret browsing; Space activating a focused HUD button or scrolling, and
-      // arrows scrolling while actively driving — never intercepting ReplayBar, RaceResults, or open dialogs/menus)
+      // Prevent browser built-in shortcuts (F7 caret browsing; Space activating a focused HUD button or scrolling, Tab
+      // moving the focus, and arrows scrolling while actively driving — never intercepting ReplayBar, RaceResults, or
+      // open dialogs/menus)
       const inOverlayNav =
         e.target instanceof Element && e.target.closest('[role="dialog"], [role="listbox"], [role="menu"]') !== null;
       if (
         action === "freeCamera" ||
         /^F\d+$/.test(code) ||
-        (!replay.active && !coolDown.active && !inOverlayNav && (code === "Space" || code.startsWith("Arrow")))
+        (!replay.active && !coolDown.active && !inOverlayNav && (code === "Space" || code === "Tab" || code.startsWith("Arrow")))
       ) {
         e.preventDefault();
       }
@@ -6916,8 +6920,9 @@ export class DriveSession {
             lightsPressed = true;
             continue;
           }
-          // Boost, flash and MFD dial controls act via held / repeat handlers below; the MFD and HUD toggles go to the HUD
-          if (action !== "boost" && action !== "headlightFlash" && !isMfdDialAction(action)) runAction(action);
+          // Boost, flash, the handbrake and MFD dial controls act via held / repeat handlers below; the MFD and HUD toggles
+          // go to the HUD
+          if (action !== "boost" && action !== "headlightFlash" && action !== "handbrake" && !isMfdDialAction(action)) runAction(action);
         }
 
         if (padCameraHeldSinceMs !== null) {
@@ -7078,6 +7083,8 @@ export class DriveSession {
       if (startClutch.active && !gridHeldLastFrame && !gearUpHeld && kb.padClutch === 0) startClutch.active = false;
       // The clutch pedal from the key, a controller or the wheel's pedal set; none bound leaves the car's own clutch
       const clutchPedal = driving ? Math.max(kb.clutch, buttonClutchTarget === null ? device.clutch : kb.padClutch) : 0;
+      // The handbrake from its key or a controller / wheel button (all or nothing), pulled straight away like a lever
+      const handbrake = driving && !freeCamControl ? Math.max(keys.handbrake ? 1 : 0, device.handbrake) : 0;
       const carAids = physics.telemetry.liveTuner;
       const tyreSlip = axleSlipFromTelemetry(physics.telemetry, kbAxleSlip);
       const kbBrakeScale = kbPedalAssist.brakeScale(
@@ -7170,6 +7177,7 @@ export class DriveSession {
         selectGear,
         clutchBound,
         ...(clutchPedal > 0 ? { clutch: clutchPedal } : {}),
+        ...(handbrake > 0 ? { handbrake } : {}),
       };
       heldKeys.toggleX = false;
       heldKeys.overtake = false;
