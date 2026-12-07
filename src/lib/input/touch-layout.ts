@@ -3,7 +3,9 @@
  * verify suite all place them the same way.
  *
  * The overlay has two clusters along the bottom: steering on the left and the pedals with the driving buttons over them
- * on the right. With tilt steering, the brake goes on the left and the throttle on the right. Three Settings move them
+ * on the right. With tilt steering, the brake goes on the left and the throttle on the right. A manual gearbox with the
+ * slider or the wheel splits its shift buttons between the thumbs: Shift down over the steering, Shift up at the inner
+ * end of the row over the pedals, clear of the throttle (discussion #396). Three Settings move them
  * (Controls > Touch): a size (TOUCH_SIZE_MIN..TOUCH_SIZE_MAX) that scales both clusters from their bottom corners, a
  * distance from the edge and a height. The last two are shares of the room the clusters have, so their whole range
  * is usable on any screen and never runs a cluster into the other one or into the HUD.
@@ -85,6 +87,12 @@ export interface TouchMetrics {
   rowMax: number;
   /** Gap from the pedals (or a split pedal) up to the driving buttons */
   clusterGap: number;
+  /**
+   * The same gap where a manual gearbox splits its shift buttons between the thumbs (slider or wheel steering): from the
+   * pedals up to their row, and from the steering up to Shift down. Twice a phone's cluster gap, so a thumb pressed to
+   * the top of the throttle (full travel) stays off the row; a tablet's, with its taller pedals, a little more.
+   */
+  thumbGap: number;
   /** Gap from the steering slider up to the fallback tilt note */
   steerGap: number;
   /** Tilt steering's readout along the bottom edge */
@@ -125,6 +133,7 @@ export function touchMetrics(width: number, height: number): TouchMetrics {
     buttonGap: 8,
     rowMax: narrowPortrait ? 3 : Infinity,
     clusterGap: phone ? 8 : 12,
+    thumbGap: phone ? 16 : 20,
     steerGap: 8,
     meterW: Math.min(width * 0.36, 168),
   };
@@ -262,14 +271,47 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
       ? { id: "steer", x: 0, y: 0, w: m.wheelSize, h: m.wheelSize }
       : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
   const pairGap = buttons ? m.holdGap : m.pedalGap;
+  const pedals: ClusterItem = { id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH };
+  const note = (y: number, yK = 0): ClusterItem => ({ id: "note", x: 0, y, yK, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 });
   const rightShifts: ("shiftUp" | "shiftDown")[] = [];
   if (o.slots.shiftUp) rightShifts.push("shiftUp");
   if (o.slots.shiftDown) rightShifts.push("shiftDown");
-  return {
-    left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 }] : [steer],
-    right: stackRight({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, rightShifts, o.slots.right),
-    centre: null,
-  };
+  // Both shift buttons over the pedals, Shift up over the throttle: the buttons layout's (the left thumb is busy on
+  // the steering buttons), and every layout's before discussion #396
+  const overPedals = stackRight(pedals, rightShifts, o.slots.right);
+  if (buttons || !o.slots.shiftUp || !o.slots.shiftDown) {
+    return { left: o.tiltNote ? [steer, note(steer.h + m.steerGap)] : [steer], right: overPedals, centre: null };
+  }
+  // A manual gearbox with the slider or the wheel: each shift button at the inner end of its thumb's controls, like a
+  // paddle either side of the wheel, out in the thumb's easy reach rather than tucked in by its root. Shift down over
+  // the steering for the left thumb (a downshift comes under braking, the wheel nearly straight); Shift up at the
+  // row's inner end for the right thumb (an upshift comes on the way out of a corner, still steering), never nearer
+  // the edge than the pedals' inner end, so never over the throttle whatever the car's row. Both a thumb's gap off
+  // the controls under them. A narrow portrait phone's row wraps three to a row: Shift up keeps the bottom one, the
+  // rest go up a row as before.
+  const gap = m.thumbGap;
+  const row = buttonRow(m, o.slots.right, true);
+  const right: ClusterItem[] = [pedals];
+  if (row) right.push({ id: "buttons", x: 0, y: pedals.h + gap, yK: m.narrowPortrait ? step : 0, ...row, minScale });
+  const inner = Math.max(m.narrowPortrait ? 0 : o.slots.right * step, pedals.w - m.button);
+  right.push({ id: "shiftUp", x: 0, y: pedals.h + gap, xK: inner, w: m.button, h: m.button, minScale });
+  const left: ClusterItem[] = [steer, { id: "shiftDown", x: steer.w - m.button, y: steer.h + gap, w: m.button, h: m.button, minScale }];
+  // Tilt asked for but refused or missing: its note beside the steering, on its inner side, where Shift down leaves
+  // the room over it too short for the note on a short phone; a narrow portrait phone has the height but not the width,
+  // and stacks it over Shift down's row, a gap clear of it at any size
+  if (o.tiltNote) {
+    left.push(
+      m.narrowPortrait
+        ? note(steer.h + gap, m.button + m.steerGap)
+        : { id: "note", x: steer.w, xK: m.steerGap, y: (steer.h - NOTE_H) / 2, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 },
+    );
+  }
+  const partHomes: TouchClusters["partHomes"] = {};
+  for (const item of overPedals) {
+    const id = touchPartOf(item.id, "right");
+    if (id === "shiftUp" || id === "shiftDown" || id === "buttons") partHomes[id] = { side: "right", item };
+  }
+  return { left, right, centre: null, partHomes };
 }
 
 /**
