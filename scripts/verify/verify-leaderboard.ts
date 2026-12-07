@@ -484,8 +484,8 @@ check('the server refuses a lap gaining speed past its car\'s cap', (() => {
 })());
 
 // 3. The board API -----------------------------------------------------------------------------------------------------
-// With the boards' order kept per driver (0017): the reads take it; the pre-0009 board below still ranks the laps
-const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql', '0017_board_best.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
+// With the boards' order kept per driver (0017) and per realism (0021): the reads take it; the pre-0009 board below still ranks the laps
+const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql', '0017_board_best.sql', '0021_board_best_realism.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
 const ghosts = fakeR2();
 // A Wednesday noon in a week whose challenge is the test lap's circuit and car (RISE Motordrome's short lap, the 2026 prototype)
 let nowMs = Date.UTC(2026, 10, 11, 12);
@@ -516,12 +516,12 @@ const list = async (query = '', physics = CURRENT) => {
   const res = await listLaps(deps, new URL(`https://librecorsa.test/api/laps?track=rwanda_official_short&vehicle=lc26&physics=${physics}${query}`));
   return { status: res.status, body: res.body as ListAnswer };
 };
-/** The real lap driven by someone else, a little slower or faster, under other conditions */
+/** The real lap driven by someone else, a little slower or faster, under other conditions (defaults to full realism for open-board tests) */
 const variant = (k: number, driverName: string, conditions: Partial<NonNullable<LapRecording['conditions']>> = {}): LapRecording => ({
   ...scaled(k),
   driverName,
   driverCode: driverName.slice(0, 3).toUpperCase(),
-  conditions: { ...real.conditions!, ...conditions },
+  conditions: { ...real.conditions!, realism: 'full', ...conditions },
 });
 
 async function main(): Promise<void> {
@@ -538,25 +538,35 @@ async function main(): Promise<void> {
     check('board: a lap without a driver key is refused', res.status === 400 && !res.body.ok, res.body.error);
   }
   {
+    // `real` was driven with a moment on Casual -> ranks on the Casual leaderboard, NOT the default Full leaderboard
     const res = await post(real);
-    check('board: a real lap is ranked', res.status === 200 && res.body.ok && res.body.rank === 1 && res.body.total === 1, res.body.error ?? `rank ${res.body.rank}`);
+    check('board: a real casual lap is ranked on the casual board', res.status === 200 && res.body.ok && res.body.rank === 1 && res.body.total === 1, res.body.error ?? `rank ${res.body.rank}`);
   }
   {
-    const { body } = await list('&name=test%20driver');
-    check('board: the lap is listed with what it was driven with', body.laps.length === 1 && body.laps[0].conditions.assists === 'assisted' && body.laps[0].conditions.realism === 'casual');
-    check('board: the driver finds their own place', body.me?.rank === 1 && body.total === 1);
+    const def = (await list('&name=test%20driver')).body;
+    check('board: default query is full realism only (casual lap stays off default board)', def.laps.length === 0 && def.total === 0 && def.me === null);
+    const { body } = await list('&realism=casual&name=test%20driver');
+    check('board: casual lap is listed on the casual board with what it was driven with', body.laps.length === 1 && body.laps[0].conditions.assists === 'assisted' && body.laps[0].conditions.realism === 'casual');
+    check('board: the driver finds their own place on the casual board', body.me?.rank === 1 && body.total === 1);
     const ghost = ghosts.objects.get(`laps/${body.laps[0].id}.json`);
     check('board: the ghost is kept beside the row', ghost !== undefined && validateLapRecording(JSON.parse(ghost)) !== null);
   }
   {
-    // The same driver, slower, without assists: another class, so it is kept, and the board still shows them once
+    // The same driver, slower, on Full realism (no assists): another realism class, so it goes on the default Full board
+    // while their faster Casual lap stays on the Casual board (never displacing Full!)
     const res = await post(variant(1.02, 'Test Driver', { assists: 'pro', realism: 'full' }));
-    check('board: a slower lap of another class is kept, not refused', res.status === 200 && res.body.ok && res.body.rank === 1, res.body.error);
-    const all = (await list()).body;
-    check('board: a driver appears once, with their fastest lap', all.laps.length === 1 && all.total === 1 && all.laps[0].conditions.assists === 'assisted');
+    check('board: a slower full-realism lap is kept and ranks P1 of 1 on the full board', res.status === 200 && res.body.ok && res.body.rank === 1 && res.body.total === 1, res.body.error ?? JSON.stringify(res.body));
+    const fullDef = (await list()).body;
+    check('board: default board shows only the full-realism lap, not the faster casual lap', fullDef.laps.length === 1 && fullDef.total === 1 && fullDef.laps[0].conditions.realism === 'full' && fullDef.laps[0].conditions.assists === 'pro');
+    // Same driver, slightly faster assisted lap still on Full realism -> driver still appears once on Full with their fastest Full lap
+    const assistedFull = await post(variant(1.015, 'Test Driver', { assists: 'assisted', realism: 'full' }));
+    const fullAfter = (await list()).body;
+    check('board: a driver appears once on full, with their fastest full-realism lap', assistedFull.body.ok === true && fullAfter.laps.length === 1 && fullAfter.total === 1 && fullAfter.laps[0].conditions.assists === 'assisted' && fullAfter.laps[0].conditions.realism === 'full');
     const pro = (await list('&assists=pro')).body;
-    check('board: narrowed to no assists, their no-assist lap shows', pro.laps.length === 1 && pro.laps[0].conditions.assists === 'pro' && pro.laps[0].lapTimeMs > all.laps[0].lapTimeMs);
-    check('board: an unknown filter value is refused', (await list('&assists=cheats')).status === 400);
+    check('board: narrowed to no assists on full, their no-assist full lap shows', pro.laps.length === 1 && pro.laps[0].conditions.assists === 'pro' && pro.laps[0].lapTimeMs > fullAfter.laps[0].lapTimeMs);
+    const allRealisms = (await list('&realism=all')).body;
+    check('board: realism=all combines all realisms when explicitly requested', allRealisms.laps.length === 1 && allRealisms.laps[0].conditions.realism === 'casual');
+    check('board: an unknown filter value is refused', (await list('&assists=cheats')).status === 400 && (await list('&realism=arcade')).status === 400);
   }
   {
     const res = await post(variant(1.03, 'Test Driver', { assists: 'pro', realism: 'full' }));
@@ -566,13 +576,26 @@ async function main(): Promise<void> {
     check('board: a faster lap of the same class replaces it, ghost included', faster.body.ok === true && ghosts.objects.size === before, `${ghosts.objects.size} ghosts`);
   }
   {
-    // Someone else, faster, no assists
+    // Someone else, faster, no assists, Full realism
     const res = await post(variant(0.99, 'Quick Rival', { assists: 'pro', realism: 'full' }), KEY_B);
-    check('board: a faster driver takes first', res.body.ok === true && res.body.rank === 1 && res.body.total === 2, res.body.error);
+    check('board: a faster full-realism driver takes first on the full board', res.body.ok === true && res.body.rank === 1 && res.body.total === 2, res.body.error);
+    // A faster Casual driver must NOT displace Quick Rival on the default Full board, and ranks within Casual!
+    const KEY_CASUAL = 'z'.repeat(43);
+    const casualWr = await post(variant(0.975, 'Casual Ace', { assists: 'assisted', realism: 'casual' }), KEY_CASUAL);
+    check('board: uploading a faster casual lap ranks P1 on the casual board (total 2), not full', casualWr.status === 200 && casualWr.body.ok === true && casualWr.body.rank === 1 && casualWr.body.total === 2, JSON.stringify(casualWr.body));
+    // A faster Standard realism driver also stays on the Standard board and never pollutes Full or Casual
+    const KEY_STD = 'y'.repeat(43);
+    const stdWr = await post(variant(0.98, 'Standard Ace', { assists: 'semi_pro', realism: 'standard' }), KEY_STD);
+    check('board: uploading a standard lap ranks P1 on the standard board (total 1)', stdWr.status === 200 && stdWr.body.ok === true && stdWr.body.rank === 1 && stdWr.body.total === 1, JSON.stringify(stdWr.body));
+
     const { body } = await list('&name=Test%20Driver');
-    check('board: fastest first, everyone once', body.laps.length === 2 && body.laps[0].name === 'Quick Rival' && body.laps[1].name === 'Test Driver');
-    check('board: the first driver is now second of two', body.me?.rank === 2 && body.total === 2);
+    check('board: fastest first on default full board, casual & standard excluded', body.laps.length === 2 && body.laps[0].name === 'Quick Rival' && body.laps[1].name === 'Test Driver' && body.laps.every((l) => l.conditions.realism === 'full'));
+    check('board: the first driver is now second of two on full', body.me?.rank === 2 && body.total === 2);
     check('board: their place says the time of the place above', body.me?.aboveMs === body.laps[0].lapTimeMs, String(body.me?.aboveMs));
+    const casualBoard = (await list('&realism=casual&name=Test%20Driver')).body;
+    check('board: casual leaderboard ranks only casual laps (Casual Ace P1, Test Driver P2)', casualBoard.total === 2 && casualBoard.laps.map((l) => l.name).join(',') === 'Casual Ace,Test Driver' && casualBoard.me?.rank === 2, JSON.stringify(casualBoard.laps.map((l) => l.name)));
+    const standardBoard = (await list('&realism=standard')).body;
+    check('board: standard leaderboard ranks only standard laps (Standard Ace P1)', standardBoard.total === 1 && standardBoard.laps[0]?.name === 'Standard Ace');
     const top = (await list('&name=Quick%20Rival')).body;
     check('board: at the top there is no place above', top.me?.rank === 1 && top.me.aboveMs === null);
     const parse = (me: unknown) => parseRemoteBoard({ ...body, me }, 'rwanda_official_short', 'lc26', CURRENT, {});
@@ -584,7 +607,7 @@ async function main(): Promise<void> {
         parse({ ...body.me, aboveMs: 'x' })?.me?.rank === 2
     );
     const assisted = (await list('&assists=assisted&name=Test%20Driver')).body;
-    check('board: narrowed to assisted laps, only the assisted driver, first', assisted.laps.length === 1 && assisted.total === 1 && assisted.me?.rank === 1);
+    check('board: narrowed to assisted laps on full, only the assisted full driver, first', assisted.laps.length === 1 && assisted.total === 1 && assisted.me?.rank === 1 && assisted.laps[0].conditions.realism === 'full');
   }
   {
     const res = await post(variant(0.985, '  test   DRIVER ', {}), KEY_B);
@@ -640,7 +663,7 @@ async function main(): Promise<void> {
     check('challenge: a lap to the rules goes on the week\'s board', res.body.ok === true && res.body.eventRank === 1 && res.body.eventTotal === 1 && res.body.eventError === undefined, res.body.error ?? res.body.eventError);
     const board = (await list(`&event=${week.id}&name=Weekly%20Hero`)).body;
     check('challenge: its board lists only challenge laps', board.laps.length === 1 && board.laps[0].name === 'Weekly Hero' && board.me?.rank === 1);
-    check('challenge: the lap counts on the open board too', (await list('&name=Weekly%20Hero')).body.me !== null);
+    check('challenge: the lap counts on its realism open board too', (await list(`&realism=${week.realism}&name=Weekly%20Hero`)).body.me !== null);
 
     const off = await post(variant(0.995, 'Weekly Hero', { assists: 'pro', realism: 'full' }), 'd'.repeat(43), { event: week.id });
     check('challenge: a lap not to the rules still counts on the open board, with the reason', off.body.ok === true && off.body.eventRank === undefined && typeof off.body.eventError === 'string', off.body.eventError);
@@ -778,6 +801,7 @@ async function main(): Promise<void> {
         'circuit restart: the week\'s rules go by the restarted board',
         challengeProblem(variant(1.0, 'x', { ...rules, physicsVersion: NEW }), week.id, nowMs) === null && challengeProblem(variant(1.0, 'x', { ...rules, physicsVersion: CURRENT }), week.id, nowMs) !== null
       );
+      await send(variant(1.01, 'After Fix', { assists: 'pro', realism: 'full', physicsVersion: NEW }), 'f'.repeat(43));
       const newBoard = (await read(`&vehicle=lc26&physics=${NEW}`)).body;
       const oldBoard = (await read(`&vehicle=lc26&physics=${CURRENT}`)).body;
       check(

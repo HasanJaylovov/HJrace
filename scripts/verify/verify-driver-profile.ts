@@ -50,7 +50,7 @@ const PRE_0010 = sql(
   "0008_awards.sql",
   "0009_lap_setup.sql",
 );
-const FULL = `${PRE_0010}\n${sql("0010_driver_profile_index.sql")}`;
+const FULL = `${PRE_0010}\n${sql("0010_driver_profile_index.sql", "0017_board_best.sql", "0021_board_best_realism.sql")}`;
 const NOW = Date.UTC(2026, 10, 23, 12);
 
 let seq = 0;
@@ -229,11 +229,16 @@ async function main(): Promise<void> {
     await addLap(rawDb, { name: "Bob", track: "sachsenring", vehicle: "lc26", ms: 69_000, created: NOW + 91 });
     await addLap(rawDb, { name: "Carol", track: "sachsenring", vehicle: "lc26", ms: 70_000, created: NOW + 92 });
 
-    // Rows that MUST be excluded from Alice's profile:
+    // Rows that MUST be excluded from Alice's profile (and must not displace Full-realism positions):
+    //   - Casual & Standard realism laps (faster than Full on spielberg & sachsenring)
     //   - Physics V1 lap (dunsfold, liana, physics 7)
     //   - Hidden classic LC26 engine (dunsfold, lc26, physics 8 instead of 528)
     //   - Weekly challenge row (event = '2026-W47')
     //   - Non-official circuit id ('made_up_track')
+    await addLap(rawDb, { name: "Alice", track: "spielberg", vehicle: "lc26", ms: 65_000, realism: "casual" });
+    await addLap(rawDb, { name: "CasualRival", track: "sachsenring", vehicle: "lc26", ms: 60_000, realism: "casual" });
+    await addLap(rawDb, { name: "StandardRival", track: "sachsenring", vehicle: "lc26", ms: 61_000, realism: "standard" });
+    await addLap(rawDb, { name: "Alice", track: "grobnik", vehicle: "lc26", ms: 65_000, realism: "casual" });
     const v1 = PHYSICS_VERSIONS[0].physics;
     await addLap(rawDb, { name: "Alice", track: "dunsfold", vehicle: "liana", physics: boardPhysicsVersion(v1, "liana"), ms: 79_000 });
     await addLap(rawDb, { name: "Alice", track: "dunsfold", vehicle: "lc26", physics: PHYSICS_VERSION, ms: 60_000 });
@@ -396,17 +401,17 @@ async function main(): Promise<void> {
     const { DatabaseSync } = await import("node:sqlite");
     const { sql: qSql, binds } = driverProfileQuery("alice");
 
-    const with0010 = new DatabaseSync(":memory:");
-    with0010.exec(FULL);
-    const plan0010 = (with0010.prepare(`EXPLAIN QUERY PLAN ${qSql}`).all(...(binds as (string | number)[])) as { detail: string }[])
+    const with0021 = new DatabaseSync(":memory:");
+    with0021.exec(FULL);
+    const plan0021 = (with0021.prepare(`EXPLAIN QUERY PLAN ${qSql}`).all(...(binds as (string | number)[])) as { detail: string }[])
       .map((r) => r.detail)
       .join(" | ");
     check(
-      "index (0010): seeks laps_driver then covering index laps_board_driver with no full laps scan",
-      /SEARCH laps USING INDEX laps_driver/.test(plan0010) &&
-        /SEARCH l USING COVERING INDEX laps_board_driver/.test(plan0010) &&
-        !/SCAN (?:laps|l)\b/.test(plan0010),
-      plan0010,
+      "index (0021): seeks laps_driver then covering index laps_board_realism_driver with no full laps scan",
+      /SEARCH laps USING INDEX laps_driver/.test(plan0021) &&
+        /SEARCH l USING COVERING INDEX laps_board_realism_driver/.test(plan0021) &&
+        !/SCAN (?:laps|l)\b/.test(plan0021),
+      plan0021,
     );
 
     const pre0010 = new DatabaseSync(":memory:");

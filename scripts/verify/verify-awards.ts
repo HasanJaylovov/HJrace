@@ -89,6 +89,7 @@ async function addLap(
     ms: number;
     event?: string;
     assists?: string;
+    realism?: string;
     created?: number;
   },
 ) {
@@ -105,7 +106,7 @@ async function addLap(
       o.physics,
       o.event ?? "",
       o.assists ?? "pro",
-      "full",
+      o.realism ?? "full",
       "dry",
       "soft",
       driverNameKey(o.name),
@@ -239,18 +240,23 @@ async function main(): Promise<void> {
     await addLap(db, { name: "Eve", track: "spielberg", vehicle: "amg-gt3", physics: nowGt3, ms: 88_000, event: liveWeek });
 
     // Open boards: contested track records (requires MIN_RECORD_DRIVERS unique drivers) + OG
-    // Alice holds P1 on sachsenring lc26 (current version, shipping engine) against 5 unique drivers -> earns track_record
+    // Alice holds P1 on sachsenring lc26 (current version, shipping engine) against 5 unique full-realism drivers -> earns track_record
+    // Faster casual and standard laps on the same board must NOT steal the track_record or inflate driver counts!
+    await addLap(db, { name: "CasualFast", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 58_000, realism: "casual" });
+    await addLap(db, { name: "StandardFast", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 59_000, realism: "standard" });
     await addLap(db, { name: "Alice", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 62_000 });
     await addLap(db, { name: "Dave", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 63_000 });
     await addLap(db, { name: "Rival1", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 64_000 });
     await addLap(db, { name: "Rival2", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 65_000 });
     await addLap(db, { name: "Rival3", track: "sachsenring", vehicle: "lc26", physics: nowLc26, ms: 66_000 });
-    // Under-populated board (4 unique drivers, even with duplicate assist-class laps by Alice): must NOT grant track_record
+    // Under-populated board (4 unique full drivers + 2 casual drivers): must NOT grant track_record
     await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 80_000, assists: "pro" });
     await addLap(db, { name: "Alice", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 81_000, assists: "assisted" });
     await addLap(db, { name: "Dave", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 82_000 });
     await addLap(db, { name: "Rival1", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 83_000 });
     await addLap(db, { name: "Rival2", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 84_000 });
+    await addLap(db, { name: "CasualExtra1", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 78_000, realism: "casual" });
+    await addLap(db, { name: "CasualExtra2", track: "okayama", vehicle: "amg-gt3", physics: nowGt3, ms: 79_000, realism: "casual" });
     // Legacy classic LC26 engine (base revision without rigid-body offset) with 5 drivers: must NOT grant track_record
     const legacyLc26 = currentBoardBase("sachsenring");
     for (const [idx, driver] of ["Alice", "Dave", "Rival1", "Rival2", "Rival3"].entries()) {

@@ -1736,7 +1736,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           return upload.then((res) => {
             if (forTrial && !trialMiss) noteTrialAnswer(forTrial, recording, res);
             if (res.ok) setBoardVersion((v) => v + 1);
-            if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
+            if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null, realism: recording.conditions?.realism });
             if (res.taken) refusedNameRef.current = { name: profile.name, error: res.error ?? "This name is taken" };
             if (!shown()) return;
             // The board holding a faster lap of this driver's (from another device) is no failure: nothing to show
@@ -1775,7 +1775,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const res = await upload;
     noteTrialAnswerRef.current(null, rec, res);
     if (res.ok) setBoardVersion((v) => v + 1);
-    if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
+    if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null, realism: rec.conditions?.realism });
     if (res.taken) refusedNameRef.current = { name: as.name, error: res.error ?? "This name is taken" };
     // The card was closed or replaced by another lap meanwhile: this answer is not about the one shown
     if (req !== submitReqRef.current) return;
@@ -1949,6 +1949,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         prevAero,
         prevTuner,
         prevChassis.fuelDeltaKg,
+        settingsRef.current.assistPreset,
       );
       const keepChallengeCompound = snap?.timeTrial?.vehicle === targetVehicle;
       handleChangeChassisSetup(resolved.chassis);
@@ -2780,7 +2781,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const res = await upload;
     noteTrialAnswer(trial, shown.rec, res);
     if (res.ok) setBoardVersion((v) => v + 1);
-    if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null });
+    if (res.ok && res.rank !== undefined) signalBoardLap({ kind: "result", rank: res.rank, total: res.total ?? null, realism: shown.rec.conditions?.realism });
     if (res.taken) refusedNameRef.current = { name: as.name, error: res.error ?? "This name is taken" };
   }, [postLapAs, showTrialUpload, noteTrialAnswer]);
   /**

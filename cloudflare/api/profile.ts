@@ -168,14 +168,14 @@ interface ProfileRow {
   board_size: number;
 }
 
-/** Builds the single bounded SQL statement that finds a driver's current best laps and board positions */
+/** Builds the single bounded SQL statement that finds a driver's current Full-realism best laps and board positions */
 export function driverProfileQuery(nameKey: string): { sql: string; binds: unknown[] } {
   const physics = currentProfilePhysicsWhere();
   const sql = `WITH my_laps AS (
   SELECT *,
     ROW_NUMBER() OVER (PARTITION BY track_id, vehicle, physics ORDER BY lap_time_ms, created_at, id) AS rn
   FROM laps
-  WHERE name_key = ? AND event = '' AND ${physics.sql}
+  WHERE name_key = ? AND event = '' AND realism = 'full' AND ${physics.sql}
 ),
 my_best AS MATERIALIZED (
   SELECT * FROM my_laps WHERE rn = 1 ORDER BY track_id, vehicle, physics
@@ -189,7 +189,7 @@ board_drivers AS (
     END) AS is_ahead
   FROM my_best m
   CROSS JOIN laps l
-  WHERE l.track_id = m.track_id AND l.vehicle = m.vehicle AND l.physics = m.physics AND l.event = ''
+  WHERE l.track_id = m.track_id AND l.vehicle = m.vehicle AND l.physics = m.physics AND l.event = '' AND l.realism = 'full'
   GROUP BY m.track_id, m.vehicle, m.physics, l.name_key
 ),
 board_stats AS (

@@ -113,7 +113,7 @@ export interface ContestedRecordRow {
 const CONTESTED_RECORDS_CTE = `WITH best AS (
   SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms, created_at, id,
     ROW_NUMBER() OVER (PARTITION BY track_id, vehicle, physics, name_key ORDER BY lap_time_ms, created_at, id) AS rn
-  FROM laps WHERE event = ''
+  FROM laps WHERE event = '' AND realism = 'full'
 ), ranked AS (
   SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms,
     ROW_NUMBER() OVER (PARTITION BY track_id, vehicle, physics ORDER BY lap_time_ms, created_at, id) AS place,
@@ -127,11 +127,12 @@ export const RECORDS_KEPT_MS = 5 * 60_000;
 export const PODIUMS_KEPT_MS = 2 * 60_000;
 
 /**
- * Every contested open board's P1 (at least MIN_RECORD_DRIVERS drivers). CONTESTED_RECORDS_CTE ranks every lap on the
- * open boards, so the Hall of Fame and every badge read share these rows for a few minutes (shared-answers.ts)
+ * Every contested Full-realism open board's P1 (at least MIN_RECORD_DRIVERS drivers). CONTESTED_RECORDS_CTE ranks
+ * every Full-realism lap on the open boards, so the Hall of Fame and every badge read share these rows for a few
+ * minutes (shared-answers.ts)
  */
 export function contestedRecords(db: D1Database, nowMs: number): Promise<ContestedRecordRow[]> {
-  return sharedRows(db, "contested-records:1", nowMs, RECORDS_KEPT_MS, async () =>
+  return sharedRows(db, "contested-records:2", nowMs, RECORDS_KEPT_MS, async () =>
     (
       await db
         .prepare(`${CONTESTED_RECORDS_CTE} SELECT track_id, vehicle, physics, name_key, driver_name, lap_time_ms, drivers FROM ranked WHERE place = 1 AND drivers >= ?`)

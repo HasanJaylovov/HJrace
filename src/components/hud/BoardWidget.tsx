@@ -13,6 +13,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import type { VehicleModelId } from "@/types/f1";
+import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { BoardWidgetMode } from "@/lib/settings/player-settings";
 import { HUD_TOGGLE_EVENT } from "@/lib/input/bindings";
 import { fetchBoardPage, fetchCircuitTotals, formatCount, driverNameKey, type BoardPage, type CircuitTotals } from "@/lib/net/board-client";
@@ -31,7 +32,7 @@ export { towerLines };
  * and an open-at-lap-end board opens on them
  */
 export const BOARD_LAP_EVENT = "lc:board-lap";
-export type BoardLapDetail = { kind: "lap" } | { kind: "result"; rank: number; total: number | null };
+export type BoardLapDetail = { kind: "lap" } | { kind: "result"; rank: number; total: number | null; realism?: SimRealism };
 
 /** Sends a lap's end, or its upload's answer, to the lap board */
 export function signalBoardLap(detail: BoardLapDetail): void {
@@ -69,6 +70,8 @@ export interface BoardWidgetProps {
   trackName: string;
   vehicle: VehicleModelId;
   driverName: string;
+  /** Which realism leaderboard to show ("full" by default; casual/standard show their own board) */
+  realism?: SimRealism;
   mode: BoardWidgetMode;
   onChangeMode: (mode: BoardWidgetMode) => void;
   /** The key that opens and folds it, as its cap reads ("J"); none when unbound */
@@ -81,12 +84,13 @@ const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-lc-volt";
 /** Keeps a pressed HUD control from holding the focus: Space (boost) must never press it again */
 const letGo = (e: React.SyntheticEvent<HTMLElement>) => e.currentTarget.blur();
 
-const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehicle, driverName, mode, onChangeMode, keyName }) => {
+const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehicle, driverName, realism = "full", mode, onChangeMode, keyName }) => {
   const tx = useTranslations("hud.boardWidget");
+  const tc = useTranslations("board.conditions");
   const skin = useHudSkin();
   const name = driverName.trim();
   const physics = lapPhysicsVersion(vehicle, trackId);
-  const boardKey = `${trackId}|${vehicle}|${physics}|${driverNameKey(name)}`;
+  const boardKey = `${trackId}|${vehicle}|${physics}|${realism}|${driverNameKey(name)}`;
   /** The board shown now: a read that answers after the car, circuit or name changed is cached, never shown */
   const shownKey = useRef(boardKey);
   useLayoutEffect(() => {
@@ -145,8 +149,8 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
         return;
       }
       const [page, totals] = await Promise.all([
-        fetchBoardPage(trackId, vehicle, { physics, name: name || undefined, limit: TOP, near: name ? NEAR : undefined }).catch(() => null),
-        fetchCircuitTotals(trackId, vehicle, physics).catch(() => null),
+        fetchBoardPage(trackId, vehicle, { physics, filter: { realism }, name: name || undefined, limit: TOP, near: name ? NEAR : undefined }).catch(() => null),
+        fetchCircuitTotals(trackId, vehicle, physics, undefined, realism).catch(() => null),
       ]);
       // A failed read keeps what was shown; a first failed read shows nothing (the board may be off)
       const next: Read = { at: Date.now(), page: page ?? known?.page ?? null, totals: totals ?? known?.totals ?? null };
@@ -155,7 +159,7 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
       setRead(next);
       if (page) setJustSet(null);
     },
-    [boardKey, trackId, vehicle, physics, name],
+    [boardKey, trackId, vehicle, physics, realism, name],
   );
 
   // On mount, and for another circuit, car or name: the board as last read, read again when older than a few minutes
@@ -197,8 +201,10 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
       if (resultTimer.current !== null) window.clearTimeout(resultTimer.current);
       resultTimer.current = null;
       if (detail.kind === "result") {
-        setJustSet({ rank: detail.rank, total: detail.total });
-        void load(0);
+        if (!detail.realism || detail.realism === realism) {
+          setJustSet({ rank: detail.rank, total: detail.total });
+          void load(0);
+        }
       } else {
         // No new place from an upload by the time it had to answer: read it then, if older than a few minutes
         resultTimer.current = window.setTimeout(() => void load(LAP_END_FRESH_MS), RESULT_WAIT_MS);
@@ -209,7 +215,7 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
       window.removeEventListener(BOARD_LAP_EVENT, onLap);
       if (resultTimer.current !== null) window.clearTimeout(resultTimer.current);
     };
-  }, [mode, load]);
+  }, [mode, realism, load]);
 
   // A lap's-end opening folds again after ten seconds
   useEffect(() => {
@@ -324,6 +330,11 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
               className={`flex h-11 w-full cursor-pointer items-center gap-2.5 pe-2.5 ps-3 text-start ${skinCss.headerBar} ${skinCss.ink}`}
             >
               <span className="min-w-0 flex-1 truncate text-[15px] leading-none font-bold tracking-[0.04em] uppercase">{trackName}</span>
+              {realism !== "full" ? (
+                <SkinTag className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                  {tc(realism)}
+                </SkinTag>
+              ) : null}
               {rank !== null ? (
                 <span className="inline-flex shrink-0 items-center gap-1">
                   <SkinTag tone="accent" filled className="px-1.5 py-0.5 text-[11px] font-bold">
@@ -383,6 +394,11 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
               className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-start ${skinCss.ink}`}
             >
               <span className="min-w-0 flex-1 truncate text-[13px] leading-none font-bold uppercase">{trackName}</span>
+              {realism !== "full" ? (
+                <SkinTag className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                  {tc(realism)}
+                </SkinTag>
+              ) : null}
               <span className={`lc-data shrink-0 text-[12px] ${skinCss.ink}`}>
                 {place ?? <span className={skinCss.inkDim}>{tx("noTime")}</span>}
               </span>
@@ -455,6 +471,11 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
             className={`flex h-11 w-full items-center gap-2.5 rounded-t-lc-tile rounded-b-lc-row bg-lc-chalk pe-2.5 ps-3 text-start text-lc-void ${FOCUS}`}
           >
             <span className="lc-disp min-w-0 flex-1 truncate text-[17px] leading-none">{trackName}</span>
+            {realism !== "full" ? (
+              <span className="shrink-0 rounded bg-lc-void/12 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.06em] uppercase text-lc-void/80">
+                {tc(realism)}
+              </span>
+            ) : null}
             {rank !== null ? (
               <span className="inline-flex shrink-0 items-center gap-1">
                 <PositionBadge position={rank} player size="sm" />
@@ -516,6 +537,11 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
             className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-lc-nub text-start text-lc-chalk ${FOCUS}`}
           >
             <span className="lc-disp min-w-0 flex-1 truncate text-[14px] leading-none">{trackName}</span>
+            {realism !== "full" ? (
+              <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.06em] uppercase text-lc-fog">
+                {tc(realism)}
+              </span>
+            ) : null}
             <span className="lc-data shrink-0 text-[12px] text-lc-chalk">{place ?? <span className="text-lc-slate">{tx("noTime")}</span>}</span>
             <Icon name="expand" size="xs" className="size-3.5 shrink-0 text-lc-slate" />
           </button>

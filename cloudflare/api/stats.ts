@@ -33,6 +33,7 @@
  */
 import { CIRCUIT_IDS } from "./admin";
 import { currentBoardBase, lapPhysicsVersion, MAX_LAP_REVISION } from "../../src/lib/sim/lap-types";
+import { SIM_REALISM_LEVELS, type SimRealism } from "../../src/lib/sim/sim-realism";
 import { isVehicleModelId } from "../../src/types/f1";
 import { ALL_CARS, askedBoardBase, currentPhysicsWhere } from "./board";
 import { TRACK_ID_RE } from "./lap-check";
@@ -60,21 +61,30 @@ export interface CircuitTotals {
 
 /**
  * A circuit's laps and drivers, for one car (on `physics`, else its current revision) or every car (on the board of base
- * revision `physics`, else the board laps go on now)
+ * revision `physics`, else the board laps go on now). `realism` defaults to `"full"` (matching the open board default);
+ * `"all"` counts drivers across every realism level.
  */
-export async function circuitTotals(db: D1Database, track: string, vehicle: string, physics?: number): Promise<CircuitTotals> {
+export async function circuitTotals(
+  db: D1Database,
+  track: string,
+  vehicle: string,
+  physics?: number,
+  realism: SimRealism | "all" = "full",
+): Promise<CircuitTotals> {
   const allCars = vehicle === ALL_CARS;
   const car = allCars ? "" : " AND vehicle = ?";
   const carBind = allCars ? [] : [vehicle];
+  const realismSql = realism === "all" ? "" : " AND realism = ?";
+  const realismBind = realism === "all" ? [] : [realism];
   let driversWhere: string;
   let driversBinds: unknown[];
   if (allCars) {
     const current = currentPhysicsWhere(physics ?? currentBoardBase(track));
-    driversWhere = `track_id = ? AND event = '' AND ${current.sql}`;
-    driversBinds = [track, ...current.binds];
+    driversWhere = `track_id = ? AND event = ''${realismSql} AND ${current.sql}`;
+    driversBinds = [track, ...realismBind, ...current.binds];
   } else {
-    driversWhere = "track_id = ? AND vehicle = ? AND physics = ? AND event = ''";
-    driversBinds = [track, vehicle, physics ?? lapPhysicsVersion(vehicle as never, track)];
+    driversWhere = `track_id = ? AND vehicle = ? AND physics = ? AND event = ''${realismSql}`;
+    driversBinds = [track, vehicle, physics ?? lapPhysicsVersion(vehicle as never, track), ...realismBind];
   }
   const [stored, counted, drivers] = await Promise.all([
     // A weekly challenge's lap is stored on the open board as well: the open board alone counts each once
@@ -122,7 +132,14 @@ export async function circuitStats(db: D1Database, url: URL): Promise<Answer> {
     physics = Number(q.get("physics"));
     if (!Number.isInteger(physics) || physics < 1 || physics > MAX_LAP_REVISION) return fail("Unknown physics revision");
   }
-  const totals = await circuitTotals(db, track, vehicle, physics);
+  const rawRealism = q.get("realism");
+  let realism: SimRealism | "all" = "full";
+  if (rawRealism !== null && rawRealism !== "") {
+    if (rawRealism === "all") realism = "all";
+    else if ((SIM_REALISM_LEVELS as readonly string[]).includes(rawRealism)) realism = rawRealism as SimRealism;
+    else return fail("Unknown filter value");
+  }
+  const totals = await circuitTotals(db, track, vehicle, physics, realism);
   return { status: 200, body: { ok: true, ...totals } };
 }
 

@@ -34,6 +34,7 @@
   "online.filtersOn": "The same button while filters are on. {count}: how many.",
   "online.noAssists": "Filter: only laps driven without assists.",
   "online.fullRealism": "Filter: only laps driven with Full realism.",
+  "online.realismBoard": "Screen-reader name of the switch between Full, Standard and Casual realism leaderboards.",
   "online.wetLaps": "Filter: only laps driven on a wet track.",
   "online.emptyOlderFiltered": "{version}: an older board's name such as Physics V1.",
   "online.emptyOlder": "{version}: an older board's name such as Physics V1.",

@@ -35,8 +35,8 @@
  * changes their name takes their laps and race results with them (`renameDriver`), so a board never shows them twice.
  * Names that fail the name filter (src/lib/net/name-filter.ts) are refused on upload and on rename.
  */
-import { ASSIST_PRESETS, boardChoices, currentBoardBase, isCurrentLapPhysics, MAX_LAP_REVISION, revisionOnBoard, type LapConditions } from "../../src/lib/sim/lap-types";
-import { SIM_REALISM_LEVELS } from "../../src/lib/sim/sim-realism";
+import { ASSIST_PRESETS, boardChoices, currentBoardBase, isCurrentLapPhysics, MAX_LAP_REVISION, revisionOnBoard } from "../../src/lib/sim/lap-types";
+import { SIM_REALISM_LEVELS, type SimRealism } from "../../src/lib/sim/sim-realism";
 import { isVehicleModelId, VEHICLE_MODEL_IDS, type VehicleModelId } from "../../src/types/f1";
 import { nameProblem } from "../../src/lib/net/name-filter";
 import { isPermanentChallengeId } from "../../src/lib/net/weekly-challenge";
@@ -192,29 +192,39 @@ export async function isBanned(db: D1Database, keyHash: string, nameKeys: readon
 }
 
 /**
- * The boards' order kept per driver (migration 0017, board_best and board_counts, kept by triggers on `laps`): a board
- * read takes its rows from it instead of ranking every lap on the board. Before the migration, and on any error, the
- * laps are ranked as before, with the same answer.
+ * The boards' order kept per driver (migration 0017: board_best / board_counts for all-realisms and event boards;
+ * migration 0021: board_best_realism / board_counts_realism for per-realism open boards, kept by triggers on `laps`):
+ * a board read takes its rows from it instead of ranking every lap on the board. Before the migration, and on any
+ * error, the laps are ranked as before, with the same answer.
  */
-const KEPT_BOARD = "b.track_id = ? AND b.vehicle = ? AND b.physics = ? AND b.event = ?";
-/** A driver's row in the kept order, as `me` (t: time, c: created, i: lap id) */
-const KEPT_ME = "(SELECT lap_time_ms AS t, created_at AS c, lap_id AS i FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?)";
 /** The rows before `me` in the board's order (the time first, so the index takes the range) */
 const KEPT_BEFORE_ME = "b.lap_time_ms <= me.t AND (b.lap_time_ms, b.created_at, b.lap_id) < (me.t, me.c, me.i)";
 
 function missingKeptOrder(err: unknown): boolean {
-  return /no such table: board_(best|counts)/i.test(err instanceof Error ? err.message : String(err));
+  return /no such table: board_(best|counts)(_realism)?/i.test(err instanceof Error ? err.message : String(err));
 }
 
-async function keptPlaceOf(db: D1Database, board: unknown[], nameKey: string, lapTimeMs: number): Promise<{ rank: number; total: number }> {
+async function keptPlaceOf(
+  db: D1Database,
+  board: [string, string, number, string],
+  nameKey: string,
+  lapTimeMs: number,
+  realism?: SimRealism,
+): Promise<{ rank: number; total: number }> {
+  const bestTable = realism ? "board_best_realism" : "board_best";
+  const countTable = realism ? "board_counts_realism" : "board_counts";
+  const cond = realism
+    ? "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND realism = ?"
+    : "track_id = ? AND vehicle = ? AND physics = ? AND event = ?";
+  const key = realism ? [...board, realism] : board;
   const [ahead, counted] = await db.batch([
     db
       .prepare(
-        "SELECT COUNT(*) AS n FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND lap_time_ms < " +
-          "COALESCE((SELECT lap_time_ms FROM board_best WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?), ?)",
+        `SELECT COUNT(*) AS n FROM ${bestTable} WHERE ${cond} AND lap_time_ms < ` +
+          `COALESCE((SELECT lap_time_ms FROM ${bestTable} WHERE ${cond} AND name_key = ?), ?)`,
       )
-      .bind(...board, ...board, nameKey, lapTimeMs),
-    db.prepare("SELECT drivers FROM board_counts WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ?").bind(...board),
+      .bind(...key, ...key, nameKey, lapTimeMs),
+    db.prepare(`SELECT drivers FROM ${countTable} WHERE ${cond}`).bind(...key),
   ]);
   return {
     rank: 1 + ((ahead.results[0] as { n: number } | undefined)?.n ?? 0),
@@ -223,23 +233,29 @@ async function keptPlaceOf(db: D1Database, board: unknown[], nameKey: string, la
 }
 
 /**
- * A driver's place on a board (their fastest lap of any class against everyone else's) and the board's size; `lapTimeMs`
+ * A driver's place on a board (within `realism` when given, else any class) and the board's size; `lapTimeMs`
  * stands for their best when they have no lap there. `board`: circuit, car, revision, event
  */
-export async function boardPlace(db: D1Database, board: [string, string, number, string], nameKey: string, lapTimeMs: number): Promise<{ rank: number; total: number }> {
+export async function boardPlace(
+  db: D1Database,
+  board: [string, string, number, string],
+  nameKey: string,
+  lapTimeMs: number,
+  realism?: SimRealism,
+): Promise<{ rank: number; total: number }> {
   try {
-    return await keptPlaceOf(db, board, nameKey, lapTimeMs);
+    return await keptPlaceOf(db, board, nameKey, lapTimeMs, realism);
   } catch (err) {
     if (!missingKeptOrder(err)) console.error("board place from the kept order", err instanceof Error ? err.message : "error");
   }
-  const best = db
-    .prepare("SELECT MIN(lap_time_ms) AS best FROM laps WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND name_key = ?")
-    .bind(...board, nameKey);
+  const cond = realism
+    ? "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND realism = ?"
+    : "track_id = ? AND vehicle = ? AND physics = ? AND event = ?";
+  const key = realism ? [...board, realism] : board;
+  const best = db.prepare(`SELECT MIN(lap_time_ms) AS best FROM laps WHERE ${cond} AND name_key = ?`).bind(...key, nameKey);
   const [mine, drivers] = await db.batch([
     best,
-    db
-      .prepare("SELECT name_key, MIN(lap_time_ms) AS best FROM laps WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ? GROUP BY name_key")
-      .bind(...board),
+    db.prepare(`SELECT name_key, MIN(lap_time_ms) AS best FROM laps WHERE ${cond} GROUP BY name_key`).bind(...key),
   ]);
   const myBest = (mine.results[0] as { best: number | null } | undefined)?.best ?? lapTimeMs;
   const all = drivers.results as { best: number }[];
@@ -247,8 +263,8 @@ export async function boardPlace(db: D1Database, board: [string, string, number,
 }
 
 /** This driver's place on a board after their lap went up, and the board's size */
-const placeOf = (deps: BoardDeps, rec: CheckedLap, event: string, nameKey: string) =>
-  boardPlace(deps.db, [rec.trackId, rec.vehicle, rec.conditions.physicsVersion, event], nameKey, rec.lapTimeMs);
+const placeOf = (deps: BoardDeps, rec: CheckedLap, event: string, nameKey: string, realism?: SimRealism) =>
+  boardPlace(deps.db, [rec.trackId, rec.vehicle, rec.conditions.physicsVersion, event], nameKey, rec.lapTimeMs, realism);
 
 /** A driver's row of one class on one board (one at most: index laps_driver_class), after the circuit, car, revision and event */
 const LAP_CLASS_WHERE = "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND assists = ? AND realism = ? AND surface = ? AND name_key = ?";
@@ -474,7 +490,8 @@ async function takeLap(deps: BoardDeps, request: Request, seen: LapSeen): Promis
     return { status: 409, body: { ok: false, error: "Not faster than your best lap", notFaster: true } };
   }
 
-  const place = await placeOf(deps, rec, "", nameKey);
+  // On open boards, rank the driver within their own realism leaderboard (full / standard / casual).
+  const place = await placeOf(deps, rec, "", nameKey, rec.conditions.realism);
   const answer: Record<string, unknown> = { ok: true, rank: place.rank, total: place.total };
   if (eventError) answer.eventError = eventError;
   if (event) {
@@ -526,50 +543,63 @@ export function askedBoardBase(q: URLSearchParams, track: string): number | null
 }
 
 /**
- * One car's whole board (no class narrowing) from the order kept per driver: the same answer as ranking the laps (the
- * rest of `listLaps`), read from the board's own rows. A page reads its places; a driver's place reads the places
- * ahead of theirs; the size and the car's revisions are counted as laps change.
+ * One car's board (no assists/surface narrowing) from the order kept per driver: the same answer as ranking the laps
+ * (the rest of `listLaps`), read from the board's own rows. When `realism` is given (all open boards by default, plus
+ * explicit casual/standard/full), reads `board_best_realism` / `board_counts_realism` (migration 0021); otherwise reads
+ * `board_best` / `board_counts` (migration 0017). A page reads its places; a driver's place reads the places ahead of
+ * theirs; the size and the car's revisions are counted as laps change.
  */
 async function keptBoard(
   db: D1Database,
   board: [string, string, number, string],
-  opts: { limit: number; offset: number; near: number; nameKey: string },
+  opts: { limit: number; offset: number; near: number; nameKey: string; realism?: SimRealism },
 ): Promise<Record<string, unknown>> {
   const [track, vehicle, , event] = board;
+  const { realism } = opts;
+  const bestTable = realism ? "board_best_realism" : "board_best";
+  const countTable = realism ? "board_counts_realism" : "board_counts";
+  const boardCond = realism
+    ? "b.track_id = ? AND b.vehicle = ? AND b.physics = ? AND b.event = ? AND b.realism = ?"
+    : "b.track_id = ? AND b.vehicle = ? AND b.physics = ? AND b.event = ?";
+  const plainCond = realism
+    ? "track_id = ? AND vehicle = ? AND physics = ? AND event = ? AND realism = ?"
+    : "track_id = ? AND vehicle = ? AND physics = ? AND event = ?";
+  const meSub = `(SELECT lap_time_ms AS t, created_at AS c, lap_id AS i FROM ${bestTable} WHERE ${plainCond} AND name_key = ?)`;
+  const key = realism ? [...board, realism] : board;
   const rowsIn = (order: string) => `SELECT l.* FROM ${order} JOIN laps l ON l.id = b.lap_id`;
   const statements = [
-    db.prepare(`${rowsIn("board_best b")} WHERE ${KEPT_BOARD} ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ? OFFSET ?`).bind(...board, opts.limit, opts.offset),
-    db.prepare("SELECT drivers FROM board_counts WHERE track_id = ? AND vehicle = ? AND physics = ? AND event = ?").bind(...board),
-    // The revisions this car has laps under, newest first
+    db.prepare(`${rowsIn(`${bestTable} b`)} WHERE ${boardCond} ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ? OFFSET ?`).bind(...key, opts.limit, opts.offset),
+    db.prepare(`SELECT drivers FROM ${countTable} WHERE ${plainCond}`).bind(...key),
+    // The revisions this car has laps under, newest first (across all classes, matching the fallback query)
     db.prepare("SELECT physics FROM board_counts WHERE track_id = ? AND vehicle = ? AND event = ? AND drivers > 0 ORDER BY physics DESC").bind(track, vehicle, event),
   ];
   const { nameKey, near } = opts;
   if (nameKey) {
     statements.push(
-      db.prepare(`${rowsIn("board_best b")} WHERE ${KEPT_BOARD} AND b.name_key = ?`).bind(...board, nameKey),
+      db.prepare(`${rowsIn(`${bestTable} b`)} WHERE ${boardCond} AND b.name_key = ?`).bind(...key, nameKey),
       // The places before the driver's, the drivers faster than them (a tie on time shares a rank) and the slowest of
       // those: the place just above
       db
         .prepare(
           `SELECT COUNT(*) AS before, COALESCE(SUM(b.lap_time_ms < me.t), 0) AS ahead, MAX(CASE WHEN b.lap_time_ms < me.t THEN b.lap_time_ms END) AS above ` +
-            `FROM ${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND ${KEPT_BEFORE_ME}`,
+            `FROM ${meSub} me JOIN ${bestTable} b ON ${boardCond} AND ${KEPT_BEFORE_ME}`,
         )
-        .bind(...board, nameKey, ...board),
+        .bind(...key, nameKey, ...key),
     );
     if (near > 0) {
       statements.push(
         // The places either side of the driver's: those before, nearest first, then theirs and those after
         db
           .prepare(
-            `${rowsIn(`${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND ${KEPT_BEFORE_ME}`)} ORDER BY b.lap_time_ms DESC, b.created_at DESC, b.lap_id DESC LIMIT ?`,
+            `${rowsIn(`${meSub} me JOIN ${bestTable} b ON ${boardCond} AND ${KEPT_BEFORE_ME}`)} ORDER BY b.lap_time_ms DESC, b.created_at DESC, b.lap_id DESC LIMIT ?`,
           )
-          .bind(...board, nameKey, ...board, near),
+          .bind(...key, nameKey, ...key, near),
         db
           .prepare(
-            `${rowsIn(`${KEPT_ME} me JOIN board_best b ON ${KEPT_BOARD} AND b.lap_time_ms >= me.t AND (b.lap_time_ms, b.created_at, b.lap_id) >= (me.t, me.c, me.i)`)} ` +
+            `${rowsIn(`${meSub} me JOIN ${bestTable} b ON ${boardCond} AND b.lap_time_ms >= me.t AND (b.lap_time_ms, b.created_at, b.lap_id) >= (me.t, me.c, me.i)`)} ` +
               "ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ?",
           )
-          .bind(...board, nameKey, ...board, near + 1),
+          .bind(...key, nameKey, ...key, near + 1),
       );
     }
   }
@@ -612,7 +642,8 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
   const near = Number.isFinite(nearRaw) && nearRaw > 0 ? Math.min(MAX_NEAR, Math.floor(nearRaw)) : 0;
 
   // One car on one revision, or every car on its revision under one physics version; narrowing to a class takes only
-  // known values
+  // known values. Open boards default to `full` realism so `casual` and `standard` keep their own separate boards;
+  // explicit `realism=all` combines all realisms. Event boards lock realism by rule so they stay unfiltered by default.
   let where: string;
   const binds: unknown[] = [];
   if (allCars) {
@@ -623,29 +654,43 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
     where = "track_id = ? AND vehicle = ? AND physics = ? AND event = ?";
     binds.push(track, vehicle, physics, event);
   }
-  let narrowed = false;
-  const narrow = (column: keyof LapConditions, allowed: readonly string[]) => {
+  let narrowedOther = false;
+  const narrow = (column: "assists" | "surface", allowed: readonly string[]) => {
     const value = q.get(column);
     if (value === null || value === "") return;
     if (!allowed.includes(value)) throw new Error(column);
     where += ` AND ${column} = ?`;
     binds.push(value);
-    narrowed = true;
+    narrowedOther = true;
   };
+  let realismFilter: SimRealism | undefined;
+  const rawRealism = q.get("realism");
+  if (rawRealism === null || rawRealism === "") {
+    if (event === "") realismFilter = "full";
+  } else if (rawRealism === "all") {
+    realismFilter = undefined;
+  } else if ((SIM_REALISM_LEVELS as readonly string[]).includes(rawRealism)) {
+    realismFilter = rawRealism as SimRealism;
+  } else {
+    return fail("Unknown filter value");
+  }
   try {
     narrow("assists", ASSIST_PRESETS);
-    narrow("realism", SIM_REALISM_LEVELS);
     narrow("surface", ["dry", "wet"]);
   } catch {
     return fail("Unknown filter value");
   }
+  if (realismFilter !== undefined) {
+    where += " AND realism = ?";
+    binds.push(realismFilter);
+  }
   const name = q.get("name");
   const nameKey = name && name.length <= 64 ? driverNameKey(name) : "";
 
-  // One car's whole board: from the order kept per driver (migration 0017)
-  if (!allCars && !narrowed) {
+  // One car's board (full/standard/casual via migration 0021, or all-realisms/event via migration 0017)
+  if (!allCars && !narrowedOther) {
     try {
-      const body = await keptBoard(deps.db, [track, vehicle, physics, event], { limit, offset, near, nameKey });
+      const body = await keptBoard(deps.db, [track, vehicle, physics, event], { limit, offset, near, nameKey, realism: realismFilter });
       return { status: 200, body };
     } catch (err) {
       if (!missingKeptOrder(err)) console.error("board from the kept order", err instanceof Error ? err.message : "error");
