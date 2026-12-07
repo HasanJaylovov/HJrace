@@ -407,8 +407,8 @@ const TyreWearCard: React.FC<{
     { label: "RR", wear: Math.round(tireWearPct[3]), x: 162, y: 74 },
   ];
   return (
-    <div className={`${palette.plate} w-[210px] overflow-hidden rounded-[4px] border-t-2 border-t-[#e10600]`}>
-      <svg viewBox="0 0 196 98" className="block w-full bg-[rgb(7_9_14/0.9)]" aria-hidden>
+    <div className={`${palette.plate} w-[210px] overflow-hidden rounded-lc-nub border-t-2 border-t-lc-crimson`}>
+      <svg viewBox="0 0 196 98" className="block w-full bg-lc-void/90" aria-hidden>
         {/* Top-down simplified open-wheel car silhouette */}
         <path
           d="M 86 14 L 110 14 L 112 22 L 104 24 L 106 44 L 116 54 L 114 78 L 106 86 L 90 86 L 82 78 L 80 54 L 90 44 L 92 24 L 84 22 Z"
@@ -453,8 +453,8 @@ const TyreWearCard: React.FC<{
         </text>
       </svg>
       {hasErs ? (
-        <div className="flex items-center justify-between border-t border-white/10 bg-[rgb(16_20_28/0.95)] px-2.5 py-1 text-[10px] font-extrabold tracking-[0.08em]">
-          <span className={overtakeOn || boostOn ? "text-[#facc15]" : "text-slate-400"}>
+        <div className="flex items-center justify-between border-t border-white/10 bg-lc-carbon/95 px-2.5 py-1 text-[10px] font-extrabold tracking-[0.08em]">
+          <span className={overtakeOn || boostOn ? "text-lc-caution" : "text-lc-slate"}>
             {overtakeOn ? w.ersOvertake : boostOn ? w.boost : w.ersDeploy}
           </span>
           <span className={palette.mono}>ERS {Math.round(ers)}%</span>
@@ -540,7 +540,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                   <span className={palette.tvBrandSlash} />
                   GP
                 </span>
-                <span className="text-[10px] font-bold tracking-[0.12em] text-slate-400">
+                <span className="text-[10px] font-bold tracking-[0.12em] text-lc-slate">
                   {w.towerLap(lap, totalLaps ?? 0)}
                 </span>
               </div>
@@ -586,7 +586,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                   {t.lastLapTimeMs ? (
                     <li className={palette.tvRow}>
                       <span className={palette.tvPos}>L</span>
-                      <span className="h-3.5 rounded-full bg-slate-600" />
+                      <span className="h-3.5 rounded-full bg-lc-dim" />
                       <span className={palette.tvCode}>{w.towerLast}</span>
                       <span className={palette.tvGap}>{formatLapTime(t.lastLapTimeMs)}</span>
                       <span className={palette.tvTyre} />
@@ -614,17 +614,17 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className={palette.driverCardName}>{driverName}</span>
                 {hasFastestLap ? (
-                  <span className="rounded-[2px] bg-[#a855f7] px-1 text-[9px] font-black tracking-wider text-white">
+                  <span className="rounded-lc-nub bg-lc-best px-1 text-[9px] font-black tracking-wider text-lc-chalk">
                     {w.fastestLap}
                   </span>
                 ) : null}
                 {me?.penaltyS ? (
-                  <span className="rounded-[2px] bg-[#eab308] px-1 text-[9px] font-black text-black">
+                  <span className="rounded-lc-nub bg-lc-caution px-1 text-[9px] font-black text-lc-void">
                     +{Math.round(me.penaltyS)}s
                   </span>
                 ) : null}
                 {me?.finished ? (
-                  <span className="rounded-[2px] bg-white/90 px-1 text-[9px] font-black text-black">
+                  <span className="rounded-lc-nub bg-lc-chalk/90 px-1 text-[9px] font-black text-lc-void">
                     {w.finished}
                   </span>
                 ) : null}
@@ -671,7 +671,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
         {/* Top-right: Larger track layout (always top-right) + weather/extra if present */}
         <div className="absolute flex flex-col items-end gap-2" style={{ top: EDGE, right: EDGE, ...anchor(scale, "top right") }}>
           {/* On the layout's plate, so the line reads over a bright sky or grandstand */}
-          <div className={`${palette.plate} h-[156px] w-[206px] rounded-[4px] p-2`}>
+          <div className={`${palette.plate} h-[156px] w-[206px] rounded-lc-nub p-2`}>
             <MiniMap map={map} t={t} sectors stroke={24} className="size-full" />
           </div>
           {rightExtra}
@@ -721,7 +721,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
           </div>
           <div className={palette.stdLapStrip}>
             <span>{w.stripLap(lap, totalLaps ?? 0)}</span>
-            <span className="text-slate-400">{race ? `P${myPos}` : ""}</span>
+            <span className="text-lc-slate">{race ? `P${myPos}` : ""}</span>
           </div>
           <div>
             {race?.standings.length ? (
@@ -737,7 +737,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                       : `+${formatGap(e.intervalS ?? e.gapToLeaderS - st[i - 1].gapToLeaderS, true)}`);
                 return (
                   <div key={`${i}-${e.driverCode}`} className={`${palette.stdRow} ${e.isPlayer ? palette.tvRowPlayer : ""}`}>
-                    <span className="text-slate-400">{i + 1}</span>
+                    <span className="text-lc-slate">{i + 1}</span>
                     <span className="truncate">{e.driverCode}</span>
                     <span className="font-black" style={{ color: cMeta.color }}>
                       {cMeta.letter}
@@ -749,7 +749,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
             ) : (
               <>
                 <div className={`${palette.stdRow} ${palette.tvRowPlayer}`}>
-                  <span className="text-slate-400">1</span>
+                  <span className="text-lc-slate">1</span>
                   <span className="truncate">{driverName}</span>
                   <span className="font-black" style={{ color: comp.color }}>
                     {comp.letter}
@@ -757,8 +757,8 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                   <span className={palette.mono}>{formatLapTime(t.bestLapTimeMs)}</span>
                 </div>
                 <div className={palette.stdRow}>
-                  <span className="text-slate-400">2</span>
-                  <span className="truncate text-slate-300">{w.lastLap}</span>
+                  <span className="text-lc-slate">2</span>
+                  <span className="truncate text-lc-fog">{w.lastLap}</span>
                   <span className="font-black" style={{ color: comp.color }}>
                     {comp.letter}
                   </span>
@@ -778,7 +778,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
         style={{ top: EDGE, right: EDGE, ...anchor(scale, "top right") }}
       >
         {/* On the layout's plate, so the line reads over a bright sky or grandstand */}
-        <div className={`${palette.plate} h-[156px] w-[206px] rounded-[4px] p-2`}>
+        <div className={`${palette.plate} h-[156px] w-[206px] rounded-lc-nub p-2`}>
           <MiniMap map={map} t={t} sectors stroke={24} className="size-full" />
         </div>
         {rightExtra}
@@ -820,7 +820,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                   left: 0,
                 }}
               />
-              <span className="relative z-10 text-slate-300">{w.delta}</span>
+              <span className="relative z-10 text-lc-fog">{w.delta}</span>
               <span className={`${palette.mono} relative z-10`} style={{ color: deltaColor }}>
                 {deltaS === null ? NO_TIME : formatDeltaFit(deltaS)}
               </span>
@@ -864,16 +864,16 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
           {mfd ?? (
             <div className={`${palette.plate} ${palette.stdAidCard}`}>
               <div className={palette.stdAidRow}>
-                <span className="text-slate-400">{w.brakeBias}</span>
+                <span className="text-lc-slate">{w.brakeBias}</span>
                 <span className={palette.mono}>{(t.liveTuner?.brakeBiasPct ?? 56).toFixed(1)}%</span>
               </div>
               {/* One row a dial: "TC / ABS 10 / 6" read as a fraction (#21) */}
               <div className={palette.stdAidRow}>
-                <span className="text-slate-400">TC</span>
+                <span className="text-lc-slate">TC</span>
                 <span className={palette.mono}>{t.liveTuner?.tcLevel ?? 0}</span>
               </div>
               <div className={palette.stdAidRow}>
-                <span className="text-slate-400">ABS</span>
+                <span className="text-lc-slate">ABS</span>
                 <span className={palette.mono}>{t.liveTuner?.absLevel ?? 0}</span>
               </div>
             </div>

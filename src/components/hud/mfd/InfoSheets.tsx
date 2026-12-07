@@ -5,6 +5,7 @@
  * right switch them, up / down scroll the standings. Each one ends on a line that says what matters on it.
  */
 import React, { useEffect, useRef, useState } from "react";
+import { Trend } from "@/components/ui/icons";
 import type { CarTelemetry, LiveTunerState } from "@/types/f1";
 import { standingsWindow, STANDINGS_ROWS } from "@/lib/input/mfd-tabs";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
@@ -190,11 +191,18 @@ export const StandingsSheet: React.FC<{
       <div key={`${s.driverCode}-${pos}`} className={`lc-data flex h-5.75 items-center gap-1.5 px-2 text-[11px] ${s.isPlayer ? look.player : `${look.row} ${look.ink}`}`}>
         <span className={`w-5 text-end ${s.isPlayer ? "" : look.dim}`}>{pos}</span>
         <span
-          className={`w-6 text-[10px] ${
+          className={`inline-flex w-6 items-center gap-0.5 text-[10px] ${
             s.isPlayer ? "" : gained === null || gained === 0 ? look.faint : gained > 0 ? look.gain : look.loss
           }`}
         >
-          {gained === null ? "" : gained > 0 ? `▲${gained}` : gained < 0 ? `▼${-gained}` : "–"}
+          {gained === null ? null : gained === 0 ? (
+            "–"
+          ) : (
+            <>
+              <Trend direction={gained > 0 ? "up" : "down"} />
+              {Math.abs(gained)}
+            </>
+          )}
         </span>
         <span className="h-3 w-0.75 shrink-0" style={{ backgroundColor: s.isPlayer ? "currentColor" : s.teamColorHex }} />
         <span className="w-8.5 truncate tracking-[0.04em]">{s.driverCode}</span>

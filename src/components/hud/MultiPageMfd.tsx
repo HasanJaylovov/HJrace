@@ -13,6 +13,7 @@
  *   their controller's glyphs (or the keys).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Trend } from "@/components/ui/icons";
 import type { CarTelemetry, LiveTunerPatch, LiveTunerState, PitStrategyState, TireCompound } from "@/types/f1";
 import type { LapDeltaTracker } from "@/lib/sim/lap-delta";
 import { HUD_TOGGLE_EVENT } from "@/lib/input/bindings";
@@ -546,9 +547,7 @@ const SheetPicker: React.FC<{ sheets: readonly MfdSheet[]; sheet: MfdSheet; look
   onSheet,
 }) => (
   <div className="flex h-6.5 shrink-0 items-center gap-1" role="tablist" aria-label={text.tabs.info}>
-    <span aria-hidden className={`w-3 text-[9px] ${look.dim}`}>
-      ◀
-    </span>
+    <Icon name="previous" size="xs" className={`size-3 ${look.dim}`} />
     {sheets.map((s) => (
       <button
         key={s}
@@ -563,9 +562,7 @@ const SheetPicker: React.FC<{ sheets: readonly MfdSheet[]; sheet: MfdSheet; look
         {text.sheets[s]}
       </button>
     ))}
-    <span aria-hidden className={`w-3 text-end text-[9px] ${look.dim}`}>
-      ▶
-    </span>
+    <Icon name="next" size="xs" className={`size-3 ${look.dim}`} />
   </div>
 );
 
@@ -652,8 +649,8 @@ const PillSummary: React.FC<{
     const behind = rows[i + 1];
     return (
       <span className={cls}>
-        {ahead ? <span>▲ {ahead.code} {formatGap(ahead.gapS)}</span> : null}
-        {behind ? <span>▼ {behind.code} {formatGap(behind.gapS)}</span> : null}
+        {ahead ? <span className="inline-flex items-center gap-1"><Trend direction="up" />{ahead.code} {formatGap(ahead.gapS)}</span> : null}
+        {behind ? <span className="inline-flex items-center gap-1"><Trend direction="down" />{behind.code} {formatGap(behind.gapS)}</span> : null}
         {!ahead && !behind ? <span className={look.dim}>{text.rel.clear}</span> : null}
       </span>
     );

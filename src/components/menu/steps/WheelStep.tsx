@@ -390,7 +390,7 @@ function FfbBridgeStatus({ status }: { status: FfbStatus }) {
     case "busy":
       return (
         <StatusLine tone="warn" state={tx("busy")}>
-          {tx("busyLine", { path: `${tc("ffb")} → ${tf("connection")} → ${tf("browserConnection")}` })}
+          {tx("busyLine", { path: `${tc("ffb")} › ${tf("connection")} › ${tf("browserConnection")}` })}
         </StatusLine>
       );
     case "noWheel":
