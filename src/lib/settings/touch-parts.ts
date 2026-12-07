@@ -4,7 +4,7 @@
  * room in different places, so moving the pedals in landscape leaves portrait alone.
  *
  * A part is one cluster the editor frames: the steering, the pedals (or, with tilt steering, the brake and the
- * throttle) and the round driving buttons over them. It is placed from its bottom corner on its side of the screen
+ * throttle), the shift buttons and the row of round driving buttons over them, or one of those buttons on its own. It is placed from its bottom corner on its side of the screen
  * (bottom left for the left thumb's controls, bottom right for the right's): `x` and `y` move that corner from where
  * the controls sit at 100 %, at the edges and at the bottom (% of the safe frame: x right, y down), and `scale` is its
  * size against 100 %. A placed cluster no longer follows Size, Distance from edge and Height, which still move the
@@ -13,8 +13,17 @@
  * Saved with the touch settings, on this device only (save-model.ts).
  */
 
+/**
+ * The right thumb's round driving buttons, each of which the editor can also move on its own: active aero, Boost,
+ * Overtake, an automatic gearbox's reverse / drive (with tilt steering that one is the left thumb's `gearButtons`) and
+ * the headlamp. One left in its row goes with the row (`buttons`); one placed on its own leaves it, and the rest close up.
+ */
+export const TOUCH_BUTTON_IDS = ["aero", "boost", "overtake", "reverse", "headlights"] as const;
+export type TouchButtonId = (typeof TOUCH_BUTTON_IDS)[number];
+export const isTouchButtonId = (v: unknown): v is TouchButtonId => typeof v === "string" && (TOUCH_BUTTON_IDS as readonly string[]).includes(v);
+
 /** The clusters the editor moves: the left thumb's and the right's, for sliders, buttons, wheel and tilt steering */
-export const TOUCH_PART_IDS = ["steer", "pedals", "buttons", "brake", "throttle", "gearButtons", "shiftUp", "shiftDown"] as const;
+export const TOUCH_PART_IDS = ["steer", "pedals", "buttons", "brake", "throttle", "gearButtons", "shiftUp", "shiftDown", ...TOUCH_BUTTON_IDS] as const;
 export type TouchPartId = (typeof TOUCH_PART_IDS)[number];
 export const isTouchPartId = (v: unknown): v is TouchPartId => typeof v === "string" && (TOUCH_PART_IDS as readonly string[]).includes(v);
 

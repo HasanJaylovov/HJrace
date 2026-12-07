@@ -23,8 +23,10 @@ import {
   TOUCH_PART_IDS,
   TOUCH_PART_SCALE_MAX,
   TOUCH_PART_SCALE_MIN,
+  isTouchButtonId,
   touchPartsMoved,
   withTouchLayoutParts,
+  type TouchButtonId,
   type TouchLayoutParts,
   type TouchPart,
   type TouchPartId,
@@ -486,7 +488,8 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
   };
 
   // Touch clusters on top of each other: a thumb would press both, so their frames say so
-  const touchIds = TOUCH_PART_IDS.filter((id) => tBoxes[id]);
+  // One frame per cluster; a driving button on its own gets none yet
+  const touchIds = TOUCH_PART_IDS.filter((id): id is Exclude<TouchPartId, TouchButtonId> => !isTouchButtonId(id) && Boolean(tBoxes[id]));
   const crowded = new Set(touchIds.filter((a) => touchIds.some((b) => b !== a && overlapArea(tBoxes[a]!, tBoxes[b]!) > 0)));
 
   // Each name tab where it covers no other frame; the bar where it covers no frame, tab or handle
