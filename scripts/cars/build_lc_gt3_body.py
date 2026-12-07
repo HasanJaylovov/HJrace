@@ -125,8 +125,9 @@ def palette():
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
         "glass": mat("glass_window_tint", (0.04, 0.05, 0.058), rough=0.03, alpha=0.32),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
-        # the headlight's own clear lens (not the windows' tinted glass) and its deep near-black housing
-        "lamp_lens": mat("lc_headlight_lens", (0.012, 0.013, 0.015), rough=0.0, alpha=0.3),
+        # the headlight's own smoked lens (not the windows' tinted glass; a mirror-smooth one showed the dark mouth
+        # behind it as grain in Cycles) and its deep near-black housing
+        "lamp_lens": mat("lc_headlight_lens", (0.012, 0.013, 0.015), rough=0.2, alpha=0.3),
         "lamp_housing": dim_specular(mat("lc_headlight_housing", (0.003, 0.003, 0.0035), rough=0.45), 0.3),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
