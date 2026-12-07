@@ -14,8 +14,10 @@ import { useFocusNav } from "@/components/menu/useFocusNav";
 import { ClipExportButton, type ClipExportProps } from "./ClipExport";
 import { HUD_GLASS, HUD_LBL } from "./hud-format";
 import { HUD_CHOSEN, HUD_CONTROL, HUD_IDLE } from "./styles/hud-style-parts";
+import { usePhoneLayout } from "./styles/PhoneHud";
 
 const SPEEDS = [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4] as const;
+const PHONE_SPEEDS = [-1, 0.5, 1, 2] as const;
 /** Arrow-key seek step (s) */
 const SEEK_STEP_S = 5;
 
@@ -88,6 +90,9 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 }) => {
   // The clip dialog is open: the bar's keys (play, seek, step, car) stand aside, the replay waits under it
   const [clipOpen, setClipOpen] = React.useState(false);
+  // Collapses the transport bar to a minimal corner pill so the track and car stay completely unobstructed (especially on phones)
+  const [controlsHidden, setControlsHidden] = React.useState(false);
+  const phone = usePhoneLayout();
   const shown = Math.min(endS, Math.max(startS, timeS));
   const durationS = Math.max(0, endS - startS);
   const elapsedS = Math.max(0, shown - startS);
@@ -97,6 +102,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
   const L = useMemo(
     () => ({
       region: tx("region"),
+      hideControls: tx("hideControls"),
+      showControls: tx("showControls"),
       transport: tx("transport"),
       previousFrame: tx("previousFrame"),
       previousFrameTitle: tx("previousFrameTitle", { key: "," }),
@@ -215,30 +222,64 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 
   const fill = durationS > 0 ? (elapsedS / durationS) * 100 : 100;
   const speedText = (s: number) => (s < 0 ? `\u2212${Math.abs(s)}×` : `${s}×`);
+  const visibleSpeeds = phone ? PHONE_SPEEDS : SPEEDS;
+  const btnSize = phone ? "xs" : "sm";
 
   return (
     <>
-      {/* Cinema letterbox while the replay runs */}
-      <div aria-hidden className="lc-ui-zoom pointer-events-none fixed inset-x-0 top-0 z-[-1] h-10 bg-black sm:h-14 short:h-6" />
-      <div aria-hidden className="lc-ui-zoom pointer-events-none fixed inset-x-0 bottom-0 z-[-1] h-10 bg-black sm:h-14 short:h-6" />
+      {/* Cinema letterbox while the replay runs (hidden on short phone screens so the viewport stays clear) */}
+      <div aria-hidden className="lc-ui-zoom pointer-events-none fixed inset-x-0 top-0 z-[-1] h-10 bg-black sm:h-14 short:hidden" />
+      <div aria-hidden className="lc-ui-zoom pointer-events-none fixed inset-x-0 bottom-0 z-[-1] h-10 bg-black sm:h-14 short:hidden" />
 
+      {controlsHidden ? (
+        <div
+          role="toolbar"
+          aria-label={L.region}
+          className={`lc-ui-zoom pointer-events-auto fixed bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] right-[max(0.75rem,env(safe-area-inset-right))] z-40 inline-flex items-center gap-1.5 rounded-full p-1 text-lc-chalk ${HUD_GLASS}`}
+        >
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            aria-label={playing ? L.pause : L.play}
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-lc-volt text-lc-void shadow-lc-focus"
+          >
+            <Icon name={playing ? "pause" : "play"} size="sm" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setControlsHidden(false)}
+            aria-label={L.showControls}
+            title={L.showControls}
+            className={`inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL}`}
+          >
+            <Icon name="show" size="sm" />
+          </button>
+          <Button variant="secondary" size="xs" onClick={onExit}>
+            {L.exit}
+          </Button>
+        </div>
+      ) : (
       <section
         ref={barRef}
         role="toolbar"
         aria-label={L.region}
-        className={`lc-ui-zoom pointer-events-auto fixed bottom-[calc(env(safe-area-inset-bottom,0px)+3.5rem)] left-[max(1rem,env(safe-area-inset-left))] right-[max(1rem,env(safe-area-inset-right))] mx-auto z-40 flex max-w-240 flex-col gap-2.5 rounded-lc-tile px-3.5 py-3 text-lc-chalk ${HUD_GLASS} sm:bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] short:bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] short:gap-2 short:py-2`}
+        className={`lc-ui-zoom pointer-events-auto fixed left-[max(0.75rem,env(safe-area-inset-left))] right-[max(0.75rem,env(safe-area-inset-right))] mx-auto z-40 flex max-w-240 flex-col rounded-lc-tile text-lc-chalk ${HUD_GLASS} ${
+          phone
+            ? "bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] gap-1.5 px-2.5 py-1.5"
+            : "bottom-[calc(env(safe-area-inset-bottom,0px)+3.5rem)] gap-2.5 px-3.5 py-3 sm:bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] short:bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] short:gap-1.5 short:py-1.5"
+        }`}
       >
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <div role="group" aria-label={L.transport} className="flex shrink-0 items-center gap-1.5">
+        <div className={`flex items-center ${phone ? "gap-2" : "gap-2.5 sm:gap-3"}`}>
+          <div role="group" aria-label={L.transport} className={`flex shrink-0 items-center ${phone ? "gap-1" : "gap-1.5"}`}>
             {onStepFrame ? (
               <button
                 type="button"
                 onClick={() => onStepFrame(-1)}
                 aria-label={L.previousFrame}
                 title={L.previousFrameTitle}
-                className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-lc-row border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL}`}
+                className={`inline-flex cursor-pointer items-center justify-center rounded-lc-row border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL} ${phone ? "size-7" : "size-9"}`}
               >
-                <Icon name="previous" size="sm" />
+                <Icon name="previous" size={phone ? "xs" : "sm"} />
               </button>
             ) : null}
             <button
@@ -246,9 +287,9 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
               onClick={onTogglePlay}
               aria-label={playing ? L.pause : L.play}
               title={inFreeCam ? L.playPauseTitle : L.playPauseTitleKey}
-              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lc-row bg-lc-volt text-lc-void shadow-lc-focus transition-[background-color,transform,scale] duration-150 hover:bg-lc-volt-hi active:scale-[0.97] active:bg-lc-volt-dim motion-reduce:active:scale-100 sm:size-11"
+              className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lc-row bg-lc-volt text-lc-void shadow-lc-focus transition-[background-color,transform,scale] duration-150 hover:bg-lc-volt-hi active:scale-[0.97] active:bg-lc-volt-dim motion-reduce:active:scale-100 ${phone ? "size-8" : "size-10 sm:size-11"}`}
             >
-              <Icon name={playing ? "pause" : "play"} size="md" />
+              <Icon name={playing ? "pause" : "play"} size={phone ? "sm" : "md"} />
             </button>
             {onStepFrame ? (
               <button
@@ -256,17 +297,17 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                 onClick={() => onStepFrame(1)}
                 aria-label={L.nextFrame}
                 title={L.nextFrameTitle}
-                className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-lc-row border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL}`}
+                className={`inline-flex cursor-pointer items-center justify-center rounded-lc-row border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL} ${phone ? "size-7" : "size-9"}`}
               >
-                <Icon name="next" size="sm" />
+                <Icon name="next" size={phone ? "xs" : "sm"} />
               </button>
             ) : null}
           </div>
 
-          <div className="flex min-w-30 flex-1 flex-col gap-1.5">
+          <div className={`flex min-w-30 flex-1 flex-col ${phone ? "gap-0.5" : "gap-1.5"}`}>
             <div className={`flex items-center justify-between gap-2 ${HUD_LBL}`}>
               <span>{formatReplayClock(elapsedS)}</span>
-              {lapMarkers.length > 1 ? (
+              {!phone && lapMarkers.length > 1 ? (
                 <div className="hidden items-center gap-1 sm:flex">
                   {markers.map((m) => (
                     <button
@@ -294,27 +335,39 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                 value={shown}
                 onChange={(e) => onSeek(Number(e.target.value))}
                 onPointerUp={(e) => e.currentTarget.blur()}
-                className="lc-range -my-2 h-6 w-full [--lc-track:8px]"
+                className={`lc-range w-full ${phone ? "-my-1 h-5 [--lc-track:6px]" : "-my-2 h-6 [--lc-track:8px]"}`}
                 style={{ "--lc-fill": `${fill.toFixed(2)}%` } as React.CSSProperties}
               />
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setControlsHidden(true)}
+            aria-label={L.hideControls}
+            title={L.hideControls}
+            className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lc-row border border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk ${HUD_CONTROL} ${phone ? "size-7" : "size-9"}`}
+          >
+            <Icon name="hide" size={phone ? "xs" : "sm"} />
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex items-center justify-between ${phone ? "flex-nowrap gap-1.5 overflow-x-auto" : "flex-wrap gap-2"}`}>
           <div
             role="group"
             aria-label={L.playbackSpeed}
-            className="flex rounded-lc-row border border-lc-line bg-lc-void p-1"
+            className={`flex shrink-0 rounded-lc-row border border-lc-line bg-lc-void ${phone ? "p-0.5" : "p-1"}`}
           >
-            {SPEEDS.map((s) => (
+            {visibleSpeeds.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => onSpeed(s)}
                 aria-pressed={speed === s}
-                className={`lc-data h-8 min-w-9.5 rounded-lc-nub px-2 text-[12px] ${HUD_CONTROL} ${
-                  Math.abs(s) === 4 ? "hidden sm:inline-flex items-center justify-center" : "inline-flex items-center justify-center"
+                className={`lc-data rounded-lc-nub ${HUD_CONTROL} ${
+                  phone
+                    ? "inline-flex h-7 min-w-8 items-center justify-center px-1.5 text-[11px]"
+                    : `h-8 min-w-9.5 px-2 text-[12px] ${Math.abs(s) === 4 ? "hidden sm:inline-flex items-center justify-center" : "inline-flex items-center justify-center"}`
                 } ${speed === s ? HUD_CHOSEN : HUD_IDLE}`}
               >
                 {speedText(s)}
@@ -322,19 +375,19 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex items-center ${phone ? "shrink-0 flex-nowrap gap-1.5" : "flex-wrap gap-2"}`}>
             {cars.length > 1 && focusedCar && onCycleCar ? (
               <div
                 role="group"
                 aria-label={L.focusedCar}
-                className="inline-flex items-center rounded-lc-row border border-lc-line bg-lc-void p-0.5"
+                className="inline-flex shrink-0 items-center rounded-lc-row border border-lc-line bg-lc-void p-0.5"
               >
                 <button
                   type="button"
                   onClick={() => onCycleCar(-1)}
                   aria-label={L.previousCar}
                   title={L.previousCarTitle}
-                  className={`inline-flex size-8 cursor-pointer items-center justify-center rounded-lc-nub text-lc-fog hover:text-lc-chalk ${HUD_CONTROL}`}
+                  className={`inline-flex cursor-pointer items-center justify-center rounded-lc-nub text-lc-fog hover:text-lc-chalk ${HUD_CONTROL} ${phone ? "size-7" : "size-8"}`}
                 >
                   <Icon name="previous" size="xs" />
                 </button>
@@ -342,7 +395,7 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                   type="button"
                   onClick={() => onCycleCar(1)}
                   title={L.switchCarTitle}
-                  className="inline-flex h-8 min-w-16 cursor-pointer items-center justify-center gap-1.5 px-2 text-[12px] font-semibold text-lc-chalk"
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 font-semibold text-lc-chalk ${phone ? "h-7 min-w-12 px-1.5 text-[11px]" : "h-8 min-w-16 px-2 text-[12px]"}`}
                 >
                   <span
                     aria-hidden
@@ -356,7 +409,7 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                   onClick={() => onCycleCar(1)}
                   aria-label={L.nextCar}
                   title={L.nextCarTitle}
-                  className={`inline-flex size-8 cursor-pointer items-center justify-center rounded-lc-nub text-lc-fog hover:text-lc-chalk ${HUD_CONTROL}`}
+                  className={`inline-flex cursor-pointer items-center justify-center rounded-lc-nub text-lc-fog hover:text-lc-chalk ${HUD_CONTROL} ${phone ? "size-7" : "size-8"}`}
                 >
                   <Icon name="next" size="xs" />
                 </button>
@@ -369,10 +422,11 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                 options={cameraOptions}
                 value={cameraMode}
                 onChange={onSelectCamera}
-                className="h-9 min-w-34 text-[12px]"
+                compact={phone}
+                className={phone ? "min-w-26 shrink-0" : "h-9 min-w-34 text-[12px]"}
               />
             ) : (
-              <Button variant="secondary" size="sm" icon={<Icon name="camera" />} onClick={onCycleCamera} title={L.cycleCamera}>
+              <Button variant="secondary" size={btnSize} icon={<Icon name="camera" />} onClick={onCycleCamera} title={L.cycleCamera} className="shrink-0">
                 {cameraLabel}
               </Button>
             )}
@@ -380,24 +434,26 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
             {onFlashback ? (
               <Button
                 variant="primary"
-                size="sm"
+                size={btnSize}
                 icon={<Icon name="restart" />}
                 prompt={<KeyCap tone="ink">F</KeyCap>}
                 onClick={onFlashback}
                 title={L.flashbackTitle}
+                className="shrink-0"
               >
                 {L.flashback}
               </Button>
             ) : null}
 
-            {clip ? <ClipExportButton startS={startS} timeS={shown} record={clip.record} drawHeight={clip.drawHeight} soundRate={clip.soundRate} trackId={clip.trackId} onOpenChange={setClipOpen} /> : null}
+            {clip ? <ClipExportButton startS={startS} timeS={shown} record={clip.record} drawHeight={clip.drawHeight} soundRate={clip.soundRate} trackId={clip.trackId} compact={phone} onOpenChange={setClipOpen} /> : null}
 
-            <Button variant="secondary" size="sm" prompt={<KeyCap>{exitKeyLabel}</KeyCap>} onClick={onExit}>
+            <Button variant="secondary" size={btnSize} prompt={<KeyCap>{exitKeyLabel}</KeyCap>} onClick={onExit} className="shrink-0">
               {L.exit}
             </Button>
           </div>
         </div>
       </section>
+      )}
 
       <div
         aria-hidden

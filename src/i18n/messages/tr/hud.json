@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Tekrar kontrolleri",
+    "hideControls": "Tekrar kontrollerini gizle",
+    "showControls": "Tekrar kontrollerini göster",
     "transport": "Oynatma",
     "previousFrame": "Önceki kare",
     "previousFrameTitle": "Önceki kare ({key})",

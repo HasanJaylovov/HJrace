@@ -3009,15 +3009,15 @@ export class DriveSession {
     };
     /** The session's shaped spot while it draws a shadow, for the car precompiles' shadow passes (pass-precompile.ts) */
     const headlightShadowLights = (): THREE.Light[] => (headlightSlot?.castShadow ? [headlightSlot] : []);
-    /** Makes the session's spot now, dark, when the session can have it: before anything lit compiles */
+    /** Makes the session's spot now, dark, before anything lit compiles so manual daytime toggles never rebuild pipelines */
     const ensureHeadlightSlot = () => {
-      if (headlightSlot || !webgpuKit || !shapedBeams() || !canSessionGetDark(getTrackEnv().weather.conditions)) return;
+      if (headlightSlot || !webgpuKit || !shapedBeams()) return;
       const spot = takeHeadlightSlot({ color: 0xffffff, intensity: 0, distance: 100, angle: 0.6, penumbra: 0.7, decay: HEADLIGHT_BEAM_DECAY });
       headlightHost.add(spot, spot.target);
     };
     const desiredHeadlightSpots = (): HeadlightSpotCount => {
       const n = carHasHeadlights(carRigCar)
-        ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on")
+        ? headlightSpotCountFor(getTrackEnv().weather.conditions, settings.graphics.quality, headlightMode === "on", touchGraphics)
         : 0;
       return n > 0 && shapedBeams() ? 1 : n;
     };
@@ -3055,7 +3055,7 @@ export class DriveSession {
       h.dispose();
     };
     let carHeadlights = new CarHeadlights(carIdNow, {
-      spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality),
+      spotCount: headlightSpotCountFor(initialHeadlightConditions, settings.graphics.quality, false, touchGraphics),
       spotHost: headlightHost,
       hostAllSpots: hostSpots,
       shapeSpot: webgpuKit?.shapeHeadlightSpot,
@@ -5940,7 +5940,7 @@ export class DriveSession {
       // The cars' patches in the order a raced car takes them (settleCars): its lamps' copies, the dirt, then the grid
       // and the lamps' light in the circuit's order (patchCarsInOrder). Each patch changes a material's program: taken in another order, or after the warm-up, the
       // material built again in the race
-      for (const root of warmRigs) prepareHeadlightMaterialsUnder(root);
+      for (const root of [carRig.root, ...warmRigs]) prepareHeadlightMaterialsUnder(root);
       for (const root of [carRig.root, ...warmRigs]) prepareCarSurfaceNow(root);
       // The cars compile here with the grid's patch already on (patchCarsForProbes), and the lamps' light where the
       // circuit lights them (a car switched to was otherwise patched by the next frame's walk, after this compile). On
@@ -7251,8 +7251,12 @@ export class DriveSession {
         );
         if (startCall === "jump") console.info(`[race] jump start`);
         if (startCall === "verdict") {
+          const detail = jumpWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart");
           console.info(`[race] jump start: +${jumpWatch.penaltyS} s at the flag`);
-          aiField?.penalisePlayer(jumpWatch.penaltyS, "jump_start", jumpWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart"));
+          aiField?.penalisePlayer(jumpWatch.penaltyS, "jump_start", detail);
+          if (mpRace && mpRace.start.rules?.penalties !== false) {
+            mpRace.announceLocalPenalty(jumpWatch.penaltyS, detail);
+          }
         }
         gridHeldLastFrame = gridHeld;
         startClutchIn = inputs.clutch ?? 0;
@@ -7446,8 +7450,9 @@ export class DriveSession {
           physics.speedLimiterMs = undefined;
         }
         wasRollingFormation = Boolean(rfNow);
+        const penaltiesEnabled = !mpRace || mpRace.start.rules?.penalties !== false;
         const rollingCall =
-          driving && !physics.aiAutopilot
+          driving && !physics.aiAutopilot && penaltiesEnabled
             ? rollingSpeedWatch.update(
                 dtSeconds,
                 Boolean(rfNow),
@@ -7457,12 +7462,11 @@ export class DriveSession {
               )
             : null;
         if (rollingCall === "penalty") {
-          console.info(`[race] rolling start speeding at green: +${rollingSpeedWatch.penaltyS} s at the flag`);
-          aiField?.penalisePlayer(
-            rollingSpeedWatch.penaltyS,
-            "jump_start",
-            rollingSpeedWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart")
-          );
+          const addS = rollingSpeedWatch.lastAddedS;
+          const detail = rollingSpeedWatch.big ? tx("game.session.bigJumpStart") : tx("game.session.jumpStart");
+          console.info(`[race] rolling start speeding: +${addS} s (total ${rollingSpeedWatch.penaltyS} s)`);
+          aiField?.penalisePlayer(addS, "jump_start", detail);
+          mpRace?.announceLocalPenalty(addS, detail);
         }
         // The reaction to the lights: from the frame they go out, as this frame's status has it (a rolling start has none)
         const lightsStatus = physics.telemetry.race;
@@ -8309,6 +8313,7 @@ export class DriveSession {
             });
           }
           rp.buffer.push(replayClockS, cars);
+          rp.buffer.pushPlayerDamage(replayClockS, physics.telemetry.race?.damage ?? physics.telemetry.practiceDamage);
           if (!this.snapshot.replayAvailable && rp.buffer.durationS >= 1) {
             this.publish({ replayAvailable: true });
           }
@@ -8352,6 +8357,9 @@ export class DriveSession {
               replayPlayerS = car.s ?? physics.sMeters;
               applyReplayCarTelemetry(replayPlayerTelemetry, car);
               if (car.lap !== undefined) replayPlayerTelemetry.lapCount = car.lap;
+              const replayDmg = rp.buffer.playerDamageAt(rp.timeS);
+              replayPlayerTelemetry.practiceDamage = replayDmg;
+              if (replayPlayerTelemetry.race) replayPlayerTelemetry.race.damage = replayDmg;
             } else {
               peers.push(replayPeerState(car, rp.timeS, wheelDir));
             }
@@ -8545,17 +8553,17 @@ export class DriveSession {
         }
         // The wheel is only in shot from the onboard views; the display redraws itself at 30 Hz
         if (view.wheelInShot && (wheelDisplay || gt3Dash?.found || portedDash?.found)) {
-          const delta = lapDelta.delta(physics.telemetry);
+          const delta = replaying ? null : lapDelta.delta(physics.telemetry);
           const deltaMs = delta === null ? null : delta * 1000;
           if (wheelDisplay) {
             wheelDisplay.setChoice(settings.hud.wheelScreen);
             displayExtra.deltaMs = deltaMs;
-            wheelDisplay.update(physics.telemetry, nowMs, displayExtra);
+            wheelDisplay.update(drawPlayerTelemetry, nowMs, displayExtra);
           }
-          if (gt3Dash?.found) gt3Dash.update(physics.telemetry, nowMs, { deltaMs });
+          if (gt3Dash?.found) gt3Dash.update(drawPlayerTelemetry, nowMs, { deltaMs });
           if (portedDash?.found) {
             displayExtra.deltaMs = deltaMs;
-            portedDash.update(physics.telemetry, nowMs, displayExtra);
+            portedDash.update(drawPlayerTelemetry, nowMs, displayExtra);
           }
         }
 

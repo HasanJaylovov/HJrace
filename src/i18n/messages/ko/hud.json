@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "리플레이 조작",
+    "hideControls": "리플레이 조작 숨기기",
+    "showControls": "리플레이 조작 표시",
     "transport": "재생 제어",
     "previousFrame": "이전 프레임",
     "previousFrameTitle": "이전 프레임({key})",

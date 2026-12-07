@@ -4,7 +4,7 @@
  * back smoothly interpolated at any session time inside the buffered window.
  */
 import * as THREE from "three";
-import type { CarTelemetry } from "@/types/f1";
+import type { CarTelemetry, PlayerDamageStatus } from "@/types/f1";
 import type { ReplayCarState, ReplayFrame } from "./lap-types";
 import { nlerpQuat } from "./lap-recorder";
 
@@ -99,6 +99,8 @@ export class ReplayBuffer {
   private headSeq = 0;
   /** Monotonic sequence index of the next frame to write (`count = tailSeq - headSeq`) */
   private tailSeq = 0;
+  /** Sparse change-only log of the player car's damage state across the recorded window */
+  private readonly damageLog: { tS: number; damage: PlayerDamageStatus | undefined }[] = [];
 
   constructor(opts: ReplayBufferOptions = {}) {
     const maxSeconds = opts.maxSeconds !== undefined && opts.maxSeconds > 0 ? opts.maxSeconds : DEFAULT_MAX_SECONDS;
@@ -238,6 +240,62 @@ export class ReplayBuffer {
     this.carLastSeq.length = 0;
     this.headSeq = 0;
     this.tailSeq = 0;
+    this.damageLog.length = 0;
+  }
+
+  private static sameDamage(a: PlayerDamageStatus | undefined, b: PlayerDamageStatus | undefined): boolean {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return (
+      a.terminal === b.terminal &&
+      a.overall === b.overall &&
+      a.front === b.front &&
+      a.rear === b.rear &&
+      a.left === b.left &&
+      a.right === b.right &&
+      a.steerPull === b.steerPull &&
+      a.suspension[0] === b.suspension[0] &&
+      a.suspension[1] === b.suspension[1] &&
+      a.suspension[2] === b.suspension[2] &&
+      a.suspension[3] === b.suspension[3] &&
+      a.punctured[0] === b.punctured[0] &&
+      a.punctured[1] === b.punctured[1] &&
+      a.punctured[2] === b.punctured[2] &&
+      a.punctured[3] === b.punctured[3]
+    );
+  }
+
+  private static cloneDamage(d: PlayerDamageStatus | undefined): PlayerDamageStatus | undefined {
+    if (!d) return undefined;
+    return {
+      ...d,
+      suspension: [d.suspension[0], d.suspension[1], d.suspension[2], d.suspension[3]],
+      punctured: [d.punctured[0], d.punctured[1], d.punctured[2], d.punctured[3]],
+    };
+  }
+
+  /** Records a sparse player damage state transition at session time `tS` (only stores changes) */
+  pushPlayerDamage(tS: number, damage: PlayerDamageStatus | undefined): void {
+    const last = this.damageLog.length > 0 ? this.damageLog[this.damageLog.length - 1] : undefined;
+    if (!last || !ReplayBuffer.sameDamage(last.damage, damage)) {
+      this.damageLog.push({ tS, damage: ReplayBuffer.cloneDamage(damage) });
+    }
+    const oldest = this.startS;
+    if (!Number.isNaN(oldest) && this.damageLog.length > 2) {
+      let keepFrom = 0;
+      while (keepFrom + 1 < this.damageLog.length && this.damageLog[keepFrom + 1].tS <= oldest + TIME_EPS_S) {
+        keepFrom++;
+      }
+      if (keepFrom > 0) this.damageLog.splice(0, keepFrom);
+    }
+  }
+
+  /** Player car's recorded damage state at replay time `tS` (undefined when undamaged at that instant) */
+  playerDamageAt(tS: number): PlayerDamageStatus | undefined {
+    for (let i = this.damageLog.length - 1; i >= 0; i--) {
+      if (this.damageLog[i].tS <= tS + TIME_EPS_S) return this.damageLog[i].damage;
+    }
+    return undefined;
   }
 
   /**
@@ -246,6 +304,9 @@ export class ReplayBuffer {
    */
   truncateAfter(tS: number): void {
     if (Number.isNaN(tS)) return;
+    while (this.damageLog.length > 0 && this.damageLog[this.damageLog.length - 1].tS > tS + TIME_EPS_S) {
+      this.damageLog.pop();
+    }
     while (this.count > 0 && this.timeAtIndex(this.count - 1) > tS + TIME_EPS_S) {
       this.tailSeq--;
     }
@@ -654,6 +715,7 @@ export function sanitizeReplayTelemetry(base: CarTelemetry): CarTelemetry {
     wheelSurfaces: ["asphalt", "asphalt", "asphalt", "asphalt"],
     onKerbLeft: false,
     onKerbRight: false,
+    offTrack: false,
     wheelSlipRatios: [0, 0, 0, 0],
     wheelSlipAnglesDeg: [0, 0, 0, 0],
     tireSlipRatio: [0, 0, 0, 0],
@@ -668,13 +730,35 @@ export function sanitizeReplayTelemetry(base: CarTelemetry): CarTelemetry {
     mguRpm: undefined,
     liveTuner: undefined,
     f12026: undefined,
+    practiceDamage: undefined,
+    trackLimits: undefined,
+    pit: undefined,
+    start: undefined,
+    startReactionMs: undefined,
+    race: base.race
+      ? {
+          ...base.race,
+          damage: undefined,
+          yellow: false,
+          doubleYellow: false,
+          vsc: undefined,
+          blueFlag: undefined,
+          blueFlagWarn: false,
+          lappedAhead: undefined,
+          giveBack: undefined,
+          raceControl: undefined,
+          rollingFormation: undefined,
+        }
+      : undefined,
   };
 }
 
 /** Writes one recorded replay car's audio/visual channels into a sanitized `CarTelemetry` buffer in place */
 export function applyReplayCarTelemetry(target: CarTelemetry, car: ReplayCarState): void {
   const throttle = Number.isFinite(car.throttle) ? Math.max(0, Math.min(1, car.throttle)) : 0;
-  target.speedKmh = Number.isFinite(car.speedKmh) ? Math.max(0, car.speedKmh) : 0;
+  const speedKmh = Number.isFinite(car.speedKmh) ? Math.max(0, car.speedKmh) : 0;
+  target.speedKmh = speedKmh;
+  target.speedMs = speedKmh / 3.6;
   target.steering = Number.isFinite(car.steer) ? car.steer : 0;
   target.throttle = throttle;
   target.brake = Number.isFinite(car.brake) ? Math.max(0, Math.min(1, car.brake)) : 0;

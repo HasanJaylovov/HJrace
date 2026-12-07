@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Controles de repetición",
+    "hideControls": "Ocultar controles de repetición",
+    "showControls": "Mostrar controles de repetición",
     "transport": "Reproducción",
     "previousFrame": "Fotograma anterior",
     "previousFrameTitle": "Fotograma anterior ({key})",

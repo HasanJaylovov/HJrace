@@ -936,7 +936,8 @@ export function createWebGPUPostFx(
           }
           a.assign(wsum.greaterThan(1e-4).select(sum.div(wsum), float(1)));
         } else a.assign((occ as unknown as N).r);
-        const fade = float(1).sub(smoothstep(AO.fadeStartM, AO.fadeEndM, z));
+        const nearFade = mix(float(AO.nearFloor), float(1), smoothstep(AO.nearStartM, AO.nearEndM, z));
+        const fade = float(1).sub(smoothstep(AO.fadeStartM, AO.fadeEndM, z)).mul(nearFade);
         const keep = smoothstep(AO.keepLumStart, AO.keepLumEnd, dot(out.rgb, LUMA));
         if (aoShow) out.assign(vec4(vec3(mix(float(1), a, fade)).mul(0.6), 1.0));
         else out.assign(vec4(out.rgb.mul(mix(float(1), a, fade.mul(float(1).sub(keep)))), out.a));

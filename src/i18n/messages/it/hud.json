@@ -707,6 +707,8 @@
   },
   "replayBar": {
     "region": "Comandi del replay",
+    "hideControls": "Nascondi i comandi del replay",
+    "showControls": "Mostra i comandi del replay",
     "transport": "Controlli di riproduzione",
     "previousFrame": "Fotogramma precedente",
     "previousFrameTitle": "Fotogramma precedente ({key})",

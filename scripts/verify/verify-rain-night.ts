@@ -239,12 +239,16 @@ console.log("\n== Night lighting & headlights");
 
   const dayClear = { ...DEFAULT_SESSION_CONDITIONS, timeOfDay: "noon" as const, weather: "clear" as const, timeScale: 0 };
   check(
-    "Manual headlight toggle ON allocates real SpotLights even in a clear daytime session",
-    headlightSpotCountFor(dayClear, "high", false) === 0 &&
+    "Headlight SpotLight count is invariant across daytime auto/manual toggles (no mid-drive NUM_SPOT_LIGHTS recompile)",
+    headlightSpotCountFor(dayClear, "high", false) === 2 &&
       headlightSpotCountFor(dayClear, "high", true) === 2 &&
+      headlightSpotCountFor(dayClear, "medium", false) === 1 &&
       headlightSpotCountFor(dayClear, "medium", true) === 1 &&
-      headlightSpotCountFor(dayClear, "low", true) === 1,
-    "autoDay=0, manualOn high=2/med=1/low=1"
+      headlightSpotCountFor(dayClear, "low", false) === 1 &&
+      headlightSpotCountFor(dayClear, "low", true) === 1 &&
+      headlightSpotCountFor(dayClear, "high", false, true) === 0 &&
+      headlightSpotCountFor(dayClear, "high", true, true) === 0,
+    "invariant high=2/med=1/low=1 across auto & manual; phones 0 on a day that never gets dark"
   );
 
   // HeadlightButton & FlashTimer toggle/flash flow

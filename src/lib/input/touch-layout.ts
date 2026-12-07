@@ -285,14 +285,15 @@ export function phoneHudKeepOuts(width: number, height: number, safe: SafeInsets
     const map = m.phone ? 86 : 106;
     boxes.push({ x: frameX + 16, y: 64, w: map * k, h: map * k });
   }
-  // Speed pod: top centre, under the top row in portrait
-  boxes.push(m.phone ? centred(166, portrait ? 124 : 12, 58) : centred(200, portrait ? 124 : 12, 74));
-  // Position, lap, running lap, delta and best lap: top right
+  // Speed pod: top centre, under the top row in portrait (on a phone, under the timing pod at its tallest)
+  boxes.push(m.phone ? centred(166, portrait ? 148 : 12, 58) : centred(200, portrait ? 124 : 12, 74));
+  // Position, lap, running lap, delta and best lap: top right (a race's flag and limits lines reach 138 px on a phone; the
+  // buttons at 150 % still clear them)
   const timingW = m.phone ? 160 : portrait ? 176 : 196;
   const timingH = m.phone ? 89 : 101;
   boxes.push({ x: frameX + frameW - 12 - timingW * k, y: 12, w: timingW * k, h: timingH * k });
   // Race control's notices under the speed pod: one line's worth, as wide as a track-limits warning
-  boxes.push(centred(320, portrait ? 208 : 96, 48));
+  boxes.push(centred(320, portrait ? (m.phone ? 210 : 208) : m.phone ? 72 : 96, 48));
   return boxes;
 }
 
