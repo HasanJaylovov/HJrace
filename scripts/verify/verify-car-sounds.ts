@@ -20,6 +20,7 @@ import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -68,6 +69,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1000 rpm [spec engine.ini MINIMUM]
   "zonda-c12r": { sound: ZONDA_C12R_SOUND, maxIdleRpm: 1100 },
+  // Its idle at 1430 rpm [spec engine.ini MINIMUM]
+  "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },

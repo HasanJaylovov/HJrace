@@ -464,6 +464,23 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From ligier-jsp4.glb: the headlamps (lights.ini LIGHT_1), the tall brake lamps (BRAKE_0) and the tail-light bars
+  // inboard of them (LIGHT_0)
+  "ligier-jsp4": {
+    halfWidthM: 0.73,
+    heightM: 0.48,
+    frontZM: 1.7,
+    rearHalfWidthM: 0.74,
+    rearHeightM: 0.37,
+    rearZM: -2.26,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.741, 0.37, -2.26, 0.14],
+      [0.57, 0.358, -2.18, 0.1],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

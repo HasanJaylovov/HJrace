@@ -1314,6 +1314,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       ['bm_bmw_m6_gt3', 'bmw-m6-gt3', []],
       ['mt_mtr_496r', 'mtr-496r', []],
       ['exzzeria_pagani_zonda_c12r', 'zonda-c12r', []],
+      ['ib13_ligier_jsp4', 'ligier-jsp4', []],
       ['cim_2007_ferrari', 'f1-2007', []],
     ];
     const PATHS = [

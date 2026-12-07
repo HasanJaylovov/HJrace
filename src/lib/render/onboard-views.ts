@@ -32,6 +32,9 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Past its wheel (whose rim reaches 0.59 m ahead of the eye) and 5 cm under the windscreen's top edge: its dash runs
   // 0.6 m out under the raked screen, so the lens sits over the eye to keep it to the bottom third
   "zonda-c12r": { fromEye: [0, 0.04, 0.7], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.52 m ahead of the eye), 9 cm under the windscreen, with nothing below the lens
+  // until the dash 0.15 m further on
+  "ligier-jsp4": { fromEye: [0, 0.04, 0.6], pitchDeg: -4, fovDeg: 58 },
   // Framed over the wheel rim with clear sightline under the low prototype windscreen
   "lc-lmdh": { fromEye: [0, -0.02, 0.15], pitchDeg: -5, fovDeg: 58 },
   liana: { fromEye: [0, 0, 0.61], pitchDeg: -6, fovDeg: 58 },

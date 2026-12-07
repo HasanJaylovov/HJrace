@@ -2183,6 +2183,7 @@ export class F12026CarSim implements SimulatorCar {
       id === 'liana' ||
       id === 'mtr-496r' ||
       id === 'zonda-c12r' ||
+      id === 'ligier-jsp4' ||
       id === 'lc-lmdh' ||
       id === 'nissan-r33-jgtc' ||
       id === 'nissan-r32-jtcc' ||

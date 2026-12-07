@@ -99,6 +99,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 270° of rim lock on its 15:1 rack, on a 2.8 m wheelbase
     lockKappa: Math.tan((270 / 15) * (Math.PI / 180)) / 2.8,
   },
+  // Measured 2026-12-08 on the mod's own tyre tables, at the data's 385 hp: it brakes harder than it corners (its tyres'
+  // 7 % BRAKE_DX_MOD), and power and drag stop it at 252 km/h
+  'ligier-jsp4': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.318, 1.373, 1.425, 1.534, 1.673, 1.909, 2.011, 2.07],
+    brakeG: [1.694, 1.775, 1.916, 2.009, 2.107, 2.184, 2.273, 2.389],
+    accelG: [0.899, 0.593, 0.427, 0.27, 0.145, 0.063, -0.405, -0.513],
+    // 180° of rim lock on its 15:1 rack, on a 2.86 m wheelbase
+    lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 2.86,
+  },
 
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
   // rim each way on a 10.5 : 1 rack)

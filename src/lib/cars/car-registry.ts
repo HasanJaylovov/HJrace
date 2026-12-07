@@ -8,6 +8,7 @@ import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
+import { LIGIER_JSP4_SOUND } from "@/lib/sim/proto/LigierJsp4Sim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
@@ -50,6 +51,7 @@ export type BuiltInCarId =
   | "bmw-m6-gt3"
   | "mtr-496r"
   | "zonda-c12r"
+  | "ligier-jsp4"
   | "lc-lmdh"
   | "liana"
   | "nissan-r33-jgtc"
@@ -146,6 +148,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   liana: "liana",
   "mtr-496r": "modRelease",
   "zonda-c12r": "modRelease",
+  "ligier-jsp4": "modRelease",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "modRelease",
   "nissan-r32-jtcc": "modRelease",
@@ -334,6 +337,28 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
     swatch: ["#e8e8e8", "#d81010", "#181818"],
     files: ["lips.jpg", "mat_ext_paint_1.jpg", "mat_ext_paint_3.jpg", "mat_int_paint.jpg", "rims.jpg", "tex_ext_livery.png", "tex_ext_misc.png"],
   },
+];
+
+/**
+ * The JS P4's fifteen liveries, from iballobar13's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]:
+ * the GLB's own #1 Team Virage first, which changes nothing
+ */
+const LIGIER_JSP4_SKINS: readonly CarSkin[] = [
+  { id: "1_-_team_virage", name: "#1 Team Virage", swatch: ["#f8f8f8", "#484848"], files: [] },
+  { id: "4_-_hp_racing_by_monza_garage", name: "#4 HP Racing by Monza Garage", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "7_-_lr_motorsport", name: "#7 LR Motorsport", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "11_-_monza_garage", name: "#11 Monza Garage", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "16_-_pegasus_racing", name: "#16 Pegasus Racing", swatch: ["#f8f8f8", "#0898d8"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "16_-_sylvain", name: "#16 Sylvain", swatch: ["#f8f8f8", "#386868"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "17_-_pegasus_racing", name: "#17 Pegasus Racing", swatch: ["#f8f8f8", "#0898d8"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "43_-_ettiene_moustache", name: "#43 Ettiene Moustache", swatch: ["#f8f8f8", "#78d8b8"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
+  { id: "48_-_team_virage", name: "#48 Team Virage", swatch: ["#f8f8f8", "#484848"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "50_-_les_deux_arbres", name: "#50 Les Deux Arbres", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
+  { id: "60_-_team_virage", name: "#60 Team Virage", swatch: ["#f8f8f8", "#484848"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "64_-_depielo", name: "#64 Depielo", swatch: ["#08c8f8", "#f8f8f8"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
+  { id: "75_-_rlr_motorsport", name: "#75 RLR Motorsport", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
+  { id: "94_-_lebouseuh", name: "#94 LeBouseuh", swatch: ["#f8f8f8", "#f8f808"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
+  { id: "bare_carbon", name: "Bare Carbon", swatch: ["#484848", "#f8f8f8"], files: ["body_paint.jpg", "numplate.png"] },
 ];
 
 export interface CarDefinition {
@@ -589,6 +614,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/zonda-c12r/model/zonda-c12r.glb",
     skins: ZONDA_C12R_SKINS,
     sound: ZONDA_C12R_SOUND,
+  },
+  {
+    id: "ligier-jsp4",
+    classId: "proto",
+    title: "Ligier JS P4",
+    // The data names no engine, only its 385 hp [spec ui_car.json]
+    sub: "2022 · 385 hp · rear-wheel drive",
+    badge: "JS P4",
+    quality: "own",
+    // iballobar13's car, model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Ligier JS P4",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/downloads/ligier-jsp4.75467/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/ligier-jsp4.75467/",
+    },
+    physics: "ligier-jsp4",
+    year: 2022,
+    modelUrl: "/cars/ligier-jsp4/model/ligier-jsp4.glb",
+    skins: LIGIER_JSP4_SKINS,
+    sound: LIGIER_JSP4_SOUND,
   },
   {
     id: "lc-lmdh",

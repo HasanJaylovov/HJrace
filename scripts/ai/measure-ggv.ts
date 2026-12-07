@@ -2,9 +2,9 @@
  * What each car can do, measured on its own physics: steady cornering, braking and traction limits against speed
  * (a g-g-v table), on the flat test pad with the aids the AI drives with.
  *
- *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|lc-lmdh|nissan-r33-jgtc|
- *     nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|bmw-m6-gt3|
- *     f1-2007|ka100|all] [--out public/ai/ggv.json]
+ *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|ligier-jsp4|lc-lmdh|
+ *     nissan-r33-jgtc|nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|
+ *     bmw-m6-gt3|f1-2007|ka100|all] [--out public/ai/ggv.json]
  *
  * Cornering: an ISO 4138-style slow steer ramp at each held speed, the best 1 s mean lateral g (scripts/lib/handling-
  * tests.ts). Braking: full pedal with the AI's ABS from each speed, the mean deceleration from 0.15 s to 0.5 s.
@@ -17,6 +17,7 @@ import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
 import { createMtr496rSim } from '../../src/lib/sim/proto/Mtr496rSim';
 import { createZondaC12rSim } from '../../src/lib/sim/proto/ZondaC12rSim';
+import { createLigierJsp4Sim } from '../../src/lib/sim/proto/LigierJsp4Sim';
 import { createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { createNissanR33Sim } from '../../src/lib/sim/classic/NissanR33Sim';
 import { createNissanR32Sim } from '../../src/lib/sim/classic/NissanR32Sim';
@@ -41,6 +42,7 @@ type CarId =
   | 'liana'
   | 'mtr-496r'
   | 'zonda-c12r'
+  | 'ligier-jsp4'
   | 'lc-lmdh'
   | 'nissan-r33-jgtc'
   | 'nissan-r32-jtcc'
@@ -71,6 +73,7 @@ const makers: Record<CarId, () => SimulatorCar> = {
   liana: () => createSuzukiLianaSim(pad),
   'mtr-496r': () => createMtr496rSim(pad),
   'zonda-c12r': () => createZondaC12rSim(pad),
+  'ligier-jsp4': () => createLigierJsp4Sim(pad),
   'lc-lmdh': () => createLcLmdhSim(pad),
   'nissan-r33-jgtc': () => createNissanR33Sim(pad),
   'nissan-r32-jtcc': () => createNissanR32Sim(pad),

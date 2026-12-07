@@ -212,6 +212,8 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "mtr-496r": 480,
   // 270° each way [spec car.ini STEER_LOCK]
   "zonda-c12r": 540,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "ligier-jsp4": 360,
   // 195° each way (390° lock-to-lock, prototype-authentic 360-420° range matching 10.5:1 rack × 18.5° road wheel)
   "lc-lmdh": 390,
   // Twice each car's STEER_LOCK [spec car.ini]
