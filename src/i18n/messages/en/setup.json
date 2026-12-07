@@ -239,6 +239,10 @@
       "rest": "Take your foot off the clutch, then press Continue.",
       "act": "Press the clutch all the way down, then let it go."
     },
+    "handbrake": {
+      "rest": "Let go of the handbrake, then press Continue.",
+      "act": "Pull the handbrake all the way, then let it go."
+    },
     "continue": "Continue",
     "save": "Save",
     "cancel": "Cancel"
@@ -291,6 +295,9 @@
     "clutch": "Clutch",
     "clutchMeter": "Clutch",
     "clutchOptional": "Optional clutch pedal",
+    "handbrake": "Handbrake",
+    "handbrakeMeter": "Handbrake",
+    "handbrakeOptional": "Optional handbrake on an axis. A handbrake button binds under Buttons",
     "remove": "Remove"
   },
   "wheelButtons": {

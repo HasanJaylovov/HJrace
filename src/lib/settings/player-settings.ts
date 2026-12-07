@@ -1011,6 +1011,7 @@ function parseWheel(v: unknown): WheelSettings {
     throttle: parsePedal(v.throttle),
     brake: parsePedal(v.brake),
     clutch: parsePedal(v.clutch),
+    handbrake: parsePedal(v.handbrake),
     brakeGamma: num(v.brakeGamma, 0.5, 3, d.brakeGamma),
     steerDeadzone: num(v.steerDeadzone, 0, 0.2, d.steerDeadzone),
     steerSmoothingS: num(v.steerSmoothingS, 0, 0.2, d.steerSmoothingS),
