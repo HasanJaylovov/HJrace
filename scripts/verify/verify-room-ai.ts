@@ -363,9 +363,12 @@ section('host and guest: AI cars reach the guest as cars');
   guestNow += 17;
   states = guest.update(guestNow, null);
   check('the guest drops an AI id its host doesn\'t list', !states.some((s) => s.peerId === 'bot_3'));
-  // The host stops (its tab hidden, or gone): the AI cars go as a player's car would
-  guestNow += 6000;
-  states = guest.update(guestNow, null);
+  // The host stops (its tab hidden, or gone): the AI cars go as a player's car would. The guest's page runs on meanwhile
+  // (one frame 6 s on would be the guest's own stall, which is no one's silence)
+  for (let f = 0; f < 360; f++) {
+    guestNow += 1000 / 60;
+    states = guest.update(guestNow, null);
+  }
   check('they time out when the host goes quiet', !states.some((s) => s.bot), states.map((s) => s.peerId).join());
 }
 
