@@ -14,6 +14,7 @@ import {
   TOUCH_PART_MARGIN,
   clampTouchPart,
   fitTouchLayout,
+  fitTouchLayouts,
   placeTouchParts,
   touchPartBoxes,
   touchPartFromFit,
@@ -21,9 +22,11 @@ import {
   type TouchClusters,
   type TouchPartsContext,
   phoneHudKeepOuts,
+  touchButtonRows,
   touchButtonSlots,
   touchClusters,
   touchMetrics,
+  touchStackCollides,
   type Box,
   type SafeInsets,
   type TouchCarButtons,
@@ -424,6 +427,102 @@ check('a save from before keeps the default layout', JSON.stringify(parsePlayerS
   check('size, distance and height survive a reload', p.size === 1.3 && p.inset === 0.4 && p.lift === 0.75);
   const q = parsePlayerSettings({ touch: { size: 9, inset: -1, lift: 'high' } }).touch;
   check('out of range or malformed: clamped or default', q.size === TOUCH_SIZE_MAX && q.inset === 0 && q.lift === 0);
+}
+
+// ---- Two rows of driving buttons: overtake and the headlamp over the rest, where that row fits
+
+{
+  const AUTO_F1: TouchCarButtons = { ...F1, autoGearbox: true };
+  const ERS_LAMPS: TouchCarButtons = { autoGearbox: false, hasErs: true, hasAero: false, headlights: true };
+  const LAMPS: TouchCarButtons = { autoGearbox: false, hasErs: false, hasAero: false, headlights: true };
+  const land = touchMetrics(844, 390);
+  const rows = (car: TouchCarButtons, tilt = false) => touchButtonRows(land, touchButtonSlots(car, tilt), true).join('+');
+  check('stacked rows, bottom first: F1 2+2, automatic F1 3+2, tilt 2+2', rows(F1) === '2+2' && rows(AUTO_F1) === '3+2' && rows(F1, true) === '2+2' && rows(AUTO_F1, true) === '2+2', `${rows(F1)} ${rows(AUTO_F1)} ${rows(F1, true)} ${rows(AUTO_F1, true)}`);
+  check('… boost alone under overtake and the headlamp; one or two buttons stay one row', rows(ERS_LAMPS) === '1+2' && rows(LAMPS) === '1' && rows(PLAIN) === '1', `${rows(ERS_LAMPS)} ${rows(LAMPS)} ${rows(PLAIN)}`);
+  check('one row as before when not stacked: F1 4 over the pedals, 3+1 on a narrow phone stood up', touchButtonRows(land, touchButtonSlots(F1, false), false).join('+') === '4' && touchButtonRows(touchMetrics(390, 844), touchButtonSlots(F1, false), false).join('+') === '3+1');
+
+  const pair = (c: Case) => {
+    const input = inputOf(c);
+    const m = touchMetrics(c.width, c.height);
+    const stacked = touchClusters(m, { layout: c.layout, tilt: Boolean(c.tilt), tiltNote: Boolean(c.tiltNote), slots: touchButtonSlots(c.car ?? F1, Boolean(c.tilt)), stack: true });
+    const fits = fitTouchLayouts(input, stacked);
+    return { input, stacked, fits: fits.stacked !== null, both: fits };
+  };
+  const stacks = (c: Case) => pair(c).fits;
+  check('stacked on a phone on its side at 100 %, and on a phone stood up', stacks({ width: 844, height: 390, layout: 'sliders' }) && stacks({ width: 390, height: 844, layout: 'sliders' }));
+  check('stacked on tablets at 150 %, moved fully in', stacks({ ...screenNamed('11"'), layout: 'sliders', size: TOUCH_SIZE_MAX, inset: 1 }) && stacks({ ...screenNamed('13"'), layout: 'sliders', size: TOUCH_SIZE_MAX, inset: 1 }));
+  check('… but one row at full height: the pedals still rise as high as one row lets them', !stacks({ ...screenNamed('11"'), layout: 'sliders', size: TOUCH_SIZE_MAX, lift: 1 }));
+  check('one row on a phone at 150 %, so stacking never shrinks the controls', !stacks({ width: 844, height: 390, layout: 'sliders', size: TOUCH_SIZE_MAX }));
+  check('one row with a notch at 800x360, or a 125 % HUD: the top row would sit under the lap times', !stacks({ width: 800, height: 360, safe: NOTCH_SAFE, layout: 'sliders' }) && !stacks({ width: 800, height: 360, layout: 'sliders', hudScale: 1.25 }));
+
+  // Wherever it stacks, the fit is the one row's: every other control where the one row has it, and the buttons clear
+  // of everything the one row keeps clear of
+  const issues: string[] = [];
+  let oneRow = 0;
+  let twoRows = 0;
+  const screens: [number, number, SafeInsets][] = [[844, 390, NO_SAFE], [800, 360, NO_SAFE], [800, 360, NOTCH_SAFE], [932, 430, NOTCH_SAFE], [740, 360, NO_SAFE], [667, 375, NO_SAFE], [640, 360, NO_SAFE], [390, 844, NO_SAFE], [1180, 820, NO_SAFE], [1024, 768, NO_SAFE]];
+  for (const [width, height, safe] of screens)
+    for (const car of [F1, AUTO_F1, ERS_LAMPS])
+      for (const layout of ['sliders', 'wheel', 'buttons'] as const)
+        for (const tilt of [false, true])
+          for (const hudScale of [1, 1.25])
+            for (const [size, inset, lift] of [[1, 0, 0], [TOUCH_SIZE_MAX, 0, 0], [1.2, 1, 1], [TOUCH_SIZE_MIN, 0.5, 0.5]]) {
+              const c: Case = { width, height, safe, car, layout, tilt, hudScale, size, inset, lift };
+              const { input, both } = pair(c);
+              if (!both.stacked) {
+                oneRow++;
+                continue;
+              }
+              twoRows++;
+              const flat = both.flat;
+              const two = both.stacked;
+              const name = `${width}x${height} ${layout}${tilt ? '+tilt' : ''} hud ${hudScale} size ${size} in ${inset} up ${lift}`;
+              if (round(flat.items[0].box) !== round(fitTouchLayout(input).items[0].box)) issues.push(`${name}: the one-row fit moved`);
+              if (two.scale !== flat.scale || two.inset !== flat.inset || two.lift !== flat.lift) issues.push(`${name}: ${two.scale}/${two.inset}/${two.lift} vs ${flat.scale}/${flat.inset}/${flat.lift}`);
+              for (const it of two.items) {
+                if (it.side === 'centre') continue;
+                const was = flat.items.find((o) => o.id === it.id && o.side === it.side)!;
+                if (it.id !== 'buttons' || it.side === 'left') {
+                  if (round(it.box) !== round(was.box)) issues.push(`${name}: ${it.side} ${it.id} moved`);
+                } else if (Math.abs(it.box.x + it.box.w - (was.box.x + was.box.w)) > 0.01 || Math.abs(it.box.y + it.box.h - (was.box.y + was.box.h)) > 0.01) {
+                  issues.push(`${name}: the buttons' corner moved`);
+                }
+                for (const k of input.keepOuts) if (overlaps(it.box, k, 8) && !overlaps(was.box, k, 8)) issues.push(`${name}: ${it.id} under a HUD panel`);
+                for (const o of two.items) if (o.side !== it.side && o.side !== 'centre' && overlaps(it.box, o.box)) issues.push(`${name}: ${it.id} over ${o.id}`);
+              }
+            }
+  check('stacked: the one row\'s size, distance and height, every other control in place, clear of all the one row clears', issues.length === 0, issues.slice(0, 3).join(' | '));
+  check('… over cases that stack and cases that keep one row', twoRows > 100 && oneRow > 100, `${twoRows} stacked, ${oneRow} one row`);
+
+  // The shift buttons stay where they were, over the pedals on the right
+  const phone = pair({ width: 844, height: 390, layout: 'sliders' });
+  const one = phone.both.flat;
+  const two = phone.both.stacked!;
+  check('stacked: Shift up and Shift down where the one row has them', round(boxOf(two, 'shiftUp')!) === round(boxOf(one, 'shiftUp')!) && round(boxOf(two, 'shiftDown')!) === round(boxOf(one, 'shiftDown')!));
+  const b1 = boxOf(one, 'buttons')!;
+  const b2 = boxOf(two, 'buttons')!;
+  check('stacked: half as wide, a row taller, from the same corner', b2.w < b1.w / 2 + 8 && b2.h > b1.h + 40 && Math.abs(b2.x + b2.w - (b1.x + b1.w)) < 0.01 && Math.abs(b2.y + b2.h - (b1.y + b1.h)) < 0.01, `${round(b1)} → ${round(b2)}`);
+}
+
+// ---- Stacked buttons and the player's own placements
+
+{
+  const c: Case = { width: 844, height: 390, layout: 'sliders' };
+  const m = touchMetrics(c.width, c.height);
+  const slots = touchButtonSlots(F1, false);
+  const flatClusters = touchClusters(m, { layout: 'sliders', tilt: false, tiltNote: false, slots });
+  const stackedClusters = touchClusters(m, { layout: 'sliders', tilt: false, tiltNote: false, slots, stack: true });
+  const both = fitTouchLayouts(inputOf(c), stackedClusters);
+  const placedBoth = (parts: Parameters<typeof placeTouchParts>[2]) => {
+    const flat = placeTouchParts(both.flat, { clusters: flatClusters, widest: flatClusters, frame: both.flat.frame }, parts, { legacyShifts: false });
+    const stacked = placeTouchParts(both.stacked!, { clusters: stackedClusters, widest: stackedClusters, frame: both.flat.frame }, parts, { legacyShifts: false });
+    return touchStackCollides(flat, stacked, inputOf(c).keepOuts);
+  };
+  check('placements: nothing placed, or Shift down moved far left, still stacks', both.stacked !== null && !placedBoth(undefined) && !placedBoth({ shiftDown: { x: -40, y: 0, scale: 1 } }));
+  // Shift up moved two buttons left and a row up (in % of the frame), onto where overtake goes when stacked
+  const step = m.button + m.buttonGap;
+  const ontoOvertake = { x: ((-2 * step) / both.flat.frame.W) * 100, y: (-step / both.flat.frame.H) * 100, scale: 1 };
+  check('placements: Shift up placed where the top row would go keeps one row', placedBoth({ shiftUp: ontoOvertake }));
 }
 
 // ---- On-screen steering wheel math and presets (discussion #330)

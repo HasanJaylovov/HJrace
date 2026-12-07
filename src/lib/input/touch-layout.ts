@@ -144,6 +144,11 @@ export interface TouchButtonSlots {
   left: number;
   /** Auxiliary buttons on the right cluster (aero, boost, overtake, headlights, plus auto-gearbox R/D when not tilt) */
   right: number;
+  /**
+   * Of `right`, the ones that go in a row of their own over the rest when the buttons stack (`stack`): overtake and the
+   * headlamp, over boost, active aero and R/D. 0 when the car has fewer than three, or nothing to put under them.
+   */
+  rightTop: number;
   /** Manual shift-up button (independently movable in the layout editor) */
   shiftUp: boolean;
   /** Manual shift-down button (independently movable in the layout editor) */
@@ -157,12 +162,14 @@ export interface TouchButtonSlots {
  */
 export function touchButtonSlots(car: TouchCarButtons, tilt: boolean): TouchButtonSlots {
   const extras = (car.hasAero ? 1 : 0) + (car.hasErs ? 2 : 0) + (car.headlights ? 1 : 0);
+  const top = (car.hasErs ? 1 : 0) + (car.headlights ? 1 : 0);
+  const split = (right: number) => (right >= 3 && right > top ? top : 0);
   if (car.autoGearbox) {
     return tilt
-      ? { left: 1, right: extras, shiftUp: false, shiftDown: false }
-      : { left: 0, right: extras + 1, shiftUp: false, shiftDown: false };
+      ? { left: 1, right: extras, rightTop: split(extras), shiftUp: false, shiftDown: false }
+      : { left: 0, right: extras + 1, rightTop: split(extras + 1), shiftUp: false, shiftDown: false };
   }
-  return { left: 0, right: extras, shiftUp: true, shiftDown: true };
+  return { left: 0, right: extras, rightTop: split(extras), shiftUp: true, shiftDown: true };
 }
 
 /**
@@ -196,14 +203,30 @@ export interface TouchLayoutOptions {
   /** Tilt was chosen but is refused or missing: a note over the steering slider says so */
   tiltNote: boolean;
   slots: TouchButtonSlots;
+  /**
+   * The right cluster's buttons in two rows, overtake and the headlamp over the rest, so they stay about as wide as
+   * the pedals and out of the middle of the screen. Only where they fit (fitTouchLayouts); otherwise one row.
+   */
+  stack?: boolean;
 }
 
-/** The driving buttons' row as wide and tall as `n` buttons make it */
-function buttonRow(m: TouchMetrics, n: number, wraps: boolean): { w: number; h: number } | null {
-  if (n <= 0) return null;
-  const perRow = wraps ? Math.min(n, m.rowMax) : n;
-  const rows = Math.ceil(n / perRow);
-  return { w: perRow * m.button + (perRow - 1) * m.buttonGap, h: rows * m.button + (rows - 1) * m.buttonGap };
+/**
+ * How many of the right cluster's driving buttons each row holds, bottom first: stacked, the slots' own two rows;
+ * otherwise one row, wrapping upwards at `rowMax` (a narrow phone stood up takes three to a row).
+ */
+export function touchButtonRows(m: TouchMetrics, slots: TouchButtonSlots, stack: boolean): number[] {
+  const n = slots.right;
+  if (n <= 0) return [];
+  if (stack && slots.rightTop > 0) return [n - slots.rightTop, slots.rightTop];
+  const perRow = Math.min(n, m.rowMax);
+  return Array.from({ length: Math.ceil(n / perRow) }, (_, i) => Math.min(perRow, n - i * perRow));
+}
+
+/** The driving buttons' rows (bottom first) as wide and tall as their buttons make them */
+function buttonRow(m: TouchMetrics, rows: number[]): { w: number; h: number } | null {
+  if (!rows.length) return null;
+  const perRow = Math.max(...rows);
+  return { w: perRow * m.button + (perRow - 1) * m.buttonGap, h: rows.length * m.button + (rows.length - 1) * m.buttonGap };
 }
 
 /** Every control's box in its cluster at 100 %, for the controls this layout and car show at their widest */
@@ -213,13 +236,14 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   const pedalH = buttons ? m.holdPedalH : m.pedalH;
   const minScale = TOUCH_TARGET_MIN / m.button;
   const step = m.button + m.buttonGap;
-  const stackRight = (base: ClusterItem, shifts: ("shiftUp" | "shiftDown")[], auxCount: number): ClusterItem[] => {
+  const rightRows = touchButtonRows(m, o.slots, Boolean(o.stack));
+  const stackRight = (base: ClusterItem, shifts: ("shiftUp" | "shiftDown")[]): ClusterItem[] => {
     const out: ClusterItem[] = [base];
     const y0 = base.h + m.clusterGap;
     shifts.forEach((id, i) => {
       out.push({ id, x: 0, y: y0, xK: i * step, w: m.button, h: m.button, minScale });
     });
-    const row = buttonRow(m, auxCount, true);
+    const row = buttonRow(m, rightRows);
     if (row) {
       if (shifts.length > 0 && m.narrowPortrait) {
         out.push({ id: "buttons", x: 0, y: y0, yK: step, ...row, minScale });
@@ -237,13 +261,13 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
     if (o.slots.shiftDown) {
       left.push({ id: "shiftDown", x: 0, y: y0, w: m.button, h: m.button, minScale });
     } else {
-      const leftRow = buttonRow(m, o.slots.left, false);
+      const leftRow = buttonRow(m, o.slots.left > 0 ? [o.slots.left] : []);
       if (leftRow) left.push({ id: "buttons", x: 0, y: y0, ...leftRow, minScale });
     }
     const rightShifts: ("shiftUp" | "shiftDown")[] = o.slots.shiftUp ? ["shiftUp"] : [];
     return {
       left,
-      right: stackRight({ id: "throttle", x: 0, y: 0, w: pedalW, h: pedalH }, rightShifts, o.slots.right),
+      right: stackRight({ id: "throttle", x: 0, y: 0, w: pedalW, h: pedalH }, rightShifts),
       // The readout's tick reaches 4 px either side of its 4 px bar at 18 px up; the note (asking, tap for tilt) is
       // 32 px tall from the same line, and keeps a cluster's gap from the pedals at its narrowest
       centre: { w: Math.max(m.meterW, TOUCH_NOTE_MIN + 2 * (CLUSTER_GAP - KEEP_GAP)), bottom: 14, h: NOTE_H + 4 },
@@ -260,7 +284,7 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   if (o.slots.shiftDown) rightShifts.push("shiftDown");
   return {
     left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 }] : [steer],
-    right: stackRight({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, rightShifts, o.slots.right),
+    right: stackRight({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, rightShifts),
     centre: null,
   };
 }
@@ -462,7 +486,17 @@ export function fitTouchLayout(input: TouchFitInput): TouchFit {
   const insetMax = reach((px) => fits(scale, px, lift), f.W / 2);
   const inset = Math.round(share(input.inset) * insetMax);
 
-  const items = place(clusters, f, scale, inset, lift);
+  return finishFit(clusters, f, keepOuts, { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax });
+}
+
+/** The controls placed at a fit's size, distance and height, with the room the tilt notes have there */
+function finishFit(
+  clusters: TouchClusters,
+  f: Frame,
+  keepOuts: Box[],
+  at: Pick<TouchFit, "scale" | "sizeCapped" | "inset" | "lift" | "insetMax" | "liftMax">,
+): TouchFit {
+  const items = place(clusters, f, at.scale, at.inset, at.lift);
   const centre = centreBox(clusters, f);
   if (centre) items.push({ id: "centre", side: "centre", box: centre, scale: 1 });
 
@@ -473,7 +507,49 @@ export function fitTouchLayout(input: TouchFitInput): TouchFit {
     left: note ? Math.max(0, Math.floor(freeSpan(items, keepOuts, f, note.box.y, note.box.h, { x: note.box.x }) / note.scale)) : 0,
     centre: centre ? Math.max(0, Math.floor(freeSpan(items, keepOuts, f, centre.y, centre.h, "centre"))) : 0,
   };
-  return { scale, sizeCapped: Math.abs(scale - asked) > 1e-6, inset, lift, insetMax, liftMax, items, frame: f, noteMaxW };
+  return { ...at, items, frame: f, noteMaxW };
+}
+
+export interface TouchFits {
+  /** The right cluster's driving buttons in one row */
+  flat: TouchFit;
+  /** Stacked in two rows, where they fit: at the one-row fit's size, distance and height */
+  stacked: TouchFit | null;
+}
+
+/**
+ * The fit with the right cluster's buttons in one row, and stacked (`stacked`: the same clusters with `stack`) where
+ * the extra row fits at that fit's size, distance and height and at the 100 % layout, clear of everything one row keeps
+ * clear of. The pedals, steering and shift buttons land where the one row puts them either way. A short phone on its
+ * side, a notch's insets, a big HUD, 150 % on a phone or full height keep the one row rather than shrink the controls,
+ * move them, or put a button under the lap times.
+ */
+export function fitTouchLayouts(input: TouchFitInput, stacked: TouchClusters): TouchFits {
+  const flat = fitTouchLayout(input);
+  const f: Frame = { W: input.width - input.safe.left - input.safe.right, H: input.height - input.safe.top - input.safe.bottom };
+  const base = place(input.clusters, f, 1, 0, 0);
+  // The two layouts hold the same controls in the same order, so one-row rules read the stacked boxes too
+  const kept = rules(input.clusters, f, input.keepOuts, base).filter((r) => r(base));
+  const placements = [place(stacked, f, 1, 0, 0), place(stacked, f, flat.scale, 0, 0), place(stacked, f, flat.scale, flat.inset, flat.lift)];
+  if (!placements.every((items) => kept.every((r) => r(items)))) return { flat, stacked: null };
+  return { flat, stacked: finishFit(stacked, f, input.keepOuts, flat) };
+}
+
+/**
+ * Whether the player's own placements (placeTouchParts) put the stacked buttons' extra row into something the one row
+ * keeps clear of: another control or a HUD panel. Then the one row stays, as the player laid it out.
+ */
+export function touchStackCollides(flat: TouchFit, stacked: TouchFit, keepOuts: Box[]): boolean {
+  const a = flat.items;
+  const b = stacked.items;
+  for (let i = 0; i < b.length; i++) {
+    if (b[i].side === "centre") continue;
+    for (const k of keepOuts) if (overlaps(b[i].box, k, 0) && !overlaps(a[i].box, k, 0)) return true;
+    for (let j = i + 1; j < b.length; j++) {
+      if (b[j].side !== "centre" && overlaps(b[i].box, b[j].box, 0) && !overlaps(a[i].box, a[j].box, 0)) return true;
+    }
+  }
+  return false;
 }
 
 /* ---- The player's own placements (the layout editor, touch-parts.ts) ------------------------------------------ */
