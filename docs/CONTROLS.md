@@ -29,6 +29,7 @@ Default bindings are mapped by physical key position, so an AZERTY keyboard auto
 | Active aero X / Z | `X` |
 | Half throttle, half brake (hold) | `F`, `G` |
 | Clutch (hold) | Unbound by default |
+| Handbrake (hold) | `Tab` |
 | Camera (hold: seat & camera), free camera, trackside TV camera | `C`, `F7`, `F8` |
 | Racing line, autopilot, mouse steering | `R`, `P`, `V` |
 | Restart, restart lap (flying start), instant replay (`F` inside offline replay: Flashback) | `Backspace`, `L`, `T` |
@@ -83,6 +84,7 @@ Pressing gear up and gear down simultaneously shifts into neutral. All controlle
 - **Pedal mapping:** Choose **Triggers** or **Right stick** (push up for throttle, pull down for brake).
 - **Look around:** In the in-car views the right stick turns the driver's head in any direction, and letting go brings the view back ahead. It is on by default and stays off while the pedals (or the clutch) are on the right stick. **Look range** (Advanced) sets how far a full push turns the head; **Invert look up and down** flips the vertical.
 - **Custom button bindings:** Select any action slot and press a controller button to rebind it. Buttons currently assigned as pedals cannot be bound to other actions.
+- **Handbrake:** Unbound in every layout, because every button already has a job. Bind **Handbrake (hold)** to a button of your choice; the action that had that button loses it.
 - **Fine tuning (Advanced):** Adjust **Steering speed**, **Inner dead zone**, **Outer dead zone**, **Stick linearity**, **Throttle curve**, **Brake curve**, **Pedal stick dead zone**, **Trigger rumble**, and **Trigger slip with ABS/TC on**. Trigger rumble requires pedals to be mapped to the triggers.
 - **Controller steering assist:** Located under **Driving > Assists** (visible by default when your active device is **Controller**, otherwise shown in Advanced). Enabled by default, it caps steering lock to available front-tyre grip and helps catch slides. Fine-tune it under **Driving > Steering help (Advanced)**.
 
@@ -119,6 +121,7 @@ All wheel settings live under **Controls > Wheel**:
 - **Wheel type:** Choose **Direct drive** (raw, unfiltered signal; `1080°` default rotation) or **Belt or gear** (light smoothing filter; `900°` default rotation).
 - **Calibrate all:** Walks through steering, throttle, and brake in order. For each step, hold the rim straight (or take your foot off the pedal) and click **Continue**, then turn the wheel roughly `90°` left or press the pedal all the way down and release. Inverted pedal axes are handled automatically. Press `Esc` (or `B` / `○` on a controller) to cancel.
 - **Clutch pedal:** Optional and located in the **Pedals** card. Because **Calibrate all** skips it, use its dedicated **Calibrate** button (or **Remove** to unbind it).
+- **Handbrake:** An analogue handbrake (a USB handbrake, or any lever on an axis) calibrates from the **Handbrake** row in the **Pedals** card, with its own **Calibrate** and **Remove** buttons. A handbrake on a button binds as **Handbrake (hold)** under **Buttons**. The analogue one works whatever your active device is, so you can use it with a controller too, and unplugging it never pauses the drive.
 - **Rotation:** Set to `360°`, `540°`, `900°`, `1080°`, or **Custom** (`180°`–`2520°`) to match your wheel driver's configured lock. The in-game steering wheel then tracks your physical rim 1:1 up to the real car's steering lock (`360°` for Formula cars, `390°` for the LC-LMDH, `540°` for the AMG GT3, `1080°` for the Suzuki Liana). With force feedback enabled, a soft lock pushes back past the car's physical limit.
 - **Brake curve (Advanced):** Use `1.0` for load-cell pedals, or `1.3`–`1.6` for potentiometer pedals to give finer modulation near the top of pedal travel.
 - **Steering filters (Advanced):** Override steering lock per car class if you prefer a quicker rack than the real car, and tune **Centre dead zone** and **Input filter**.
@@ -133,6 +136,7 @@ All wheel settings live under **Controls > Wheel**:
 ## Clutch, gearbox, and assists
 
 - **Clutch:** No input device binds a clutch by default, so the car operates its own clutch until you assign **Clutch (hold)** on keyboard, **Clutch** under **Controller > Buttons**, or a wheel clutch pedal.
+- **Handbrake:** Brakes the rear wheels on the cars that have one: the Suzuki Liana, the VW Scirocco, the Porsche 934, the BMW M1 Procar and the Pagani Zonda C12R. The Formula cars, the GT3s, the prototypes and the other race cars have none, so pulling it does nothing there. A key or a button pulls it all the way; an analogue handbrake pulls as far as you pull the lever. Touch controls have no handbrake button.
 - **Auto clutch:** Located under **Driving > Assists**. Can only be disabled when **Automatic gearbox** is off and your active device has a clutch bound. Touch controls do not support a manual clutch.
 - **Neutral and reverse:** Gears run `R`, `N`, `1`, `2`… like a race car's sequential gearbox. Shifting down from first selects neutral, and down again selects reverse; shifting up from reverse goes back through neutral to first. First only drops into neutral, and reverse only engages, below roughly `7 km/h`, so mashing downshifts into a hairpin leaves you in first. To select neutral while moving, press **Neutral** (`N`) or both gear buttons together. The automatic gearbox works the same way; on touch, its **Drive** / **Reverse** button jumps straight to its gear.
 - **Standing starts (Launch):** **Assisted** holds the car on the grid until lights out. **Manual** requires holding the clutch and balancing revs until the lights extinguish; moving early triggers a 5-second or 10-second jump-start penalty.
