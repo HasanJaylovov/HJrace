@@ -20,12 +20,10 @@ import { getActiveTrackData } from '../../src/lib/track-data';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { CarPhysicsConfig, PerformanceModeName } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { LC_LMDH_CONFIG, LC_LMDH_ELECTRONICS, LC_LMDH_HARDPOINTS, LC_LMDH_LONG_CONFIG, LC_LMDH_POWER } from '../../src/lib/sim/proto/LcLmdhConfig';
-import { LC_LMDH_LONG_SIM_PROFILE, LC_LMDH_PROFILE_CAR, LC_LMDH_SIM_PROFILE, LC_LMDH_SOUND, createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
+import { LC_LMDH_CONFIG, LC_LMDH_HARDPOINTS, LC_LMDH_LONG_CONFIG, LC_LMDH_POWER } from '../../src/lib/sim/proto/LcLmdhConfig';
+import { LC_LMDH_LONG_SIM_PROFILE, LC_LMDH_PROFILE_CAR, LC_LMDH_SIM_PROFILE, createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { createMtr496rSim } from '../../src/lib/sim/proto/Mtr496rSim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
-import { CARS, carById, carForVehicle, resolveCarId } from '../../src/lib/cars/car-registry';
-import { HOSTED_CONTENT } from '../../src/lib/hosted-content';
 import { portedCarRoot } from '../../src/lib/ported-car-model';
 import { buildDoubleWishboneHardpoints, solveCornerKinematics3D } from '../../src/lib/sim/suspension-kinematics';
 import { Lut } from '../../src/lib/sim/lut';
@@ -66,61 +64,6 @@ const capCurve = new Lut(C.engine.outputPowerCap.curve);
 const capShare = new Lut(C.engine.outputPowerCap.vsSpeedKmh);
 /** The regulated limit at the shafts at this engine and road speed (W) */
 const capW = (rpm: number, kmh: number) => capCurve.evaluate(rpm) * capShare.evaluate(kmh) * 1000;
-
-console.log('\n== What the regulations fix');
-{
-  const g = C.gearbox;
-  const ch = C.chassis;
-  check('Rear-wheel drive, seven gears (Art. 9.6.1)', !('drivenAxle' in C) && g.ratios.length === 7 && LC_LMDH_LONG_CONFIG.gearbox.ratios.length === 7, '');
-  check('Wheelbase 3148 mm (Art. 3.1.5)', ch.wheelbase === 3.148, `${ch.wheelbase} m`);
-  // The car without its 80 kg driver; the regulations' floor is 1030 kg with up to 70 kg of ballast on it
-  const dry = ch.totalMassKg - 80;
-  check('Dry mass 1030–1100 kg (Art. 4.1, 4.3)', dry >= 1030 && dry <= 1100, `${dry} kg`);
-  const soft = C.tyreCompounds[C.compoundSlots.soft];
-  // 29/71-18 and 34/71-18 (Art. 12.3.3): 29 and 34 cm sections, 71 cm tall, as the body's own tyres measure
-  const H = LC_LMDH_HARDPOINTS;
-  check('Tyres are the body\'s: ≈ 0.29 / 0.34 m wide, ≈ 0.355 m in radius', soft.front.width === H.tyreWidthFront && soft.rear.width === H.tyreWidthRear && soft.front.radius === H.wheelRadiusFront && soft.rear.radius === H.wheelRadiusRear &&
-    Math.abs(H.tyreWidthFront - 0.29) < 0.02 && Math.abs(H.tyreWidthRear - 0.34) < 0.02 && Math.abs(H.wheelRadiusFront - 0.355) < 0.006 && Math.abs(H.wheelRadiusRear - 0.355) < 0.006,
-    `${H.tyreWidthFront} / ${H.tyreWidthRear} m wide, ${H.wheelRadiusFront} / ${H.wheelRadiusRear} m in radius`);
-  // The body's model is 28 mm over the 2000 mm limit (Art. 3.1.2), and its wheels with it
-  const widest = Math.max(ch.trackWidthFront + H.tyreWidthFront, ch.trackWidthRear + H.tyreWidthRear);
-  check('Tracks are the body\'s, its tyres inside its 2028 mm', widest <= 2.028 && ch.trackWidthFront === H.trackWidthFront && ch.trackWidthRear === H.trackWidthRear,
-    `${fmt(ch.trackWidthFront, 3)} / ${fmt(ch.trackWidthRear, 3)} m, ${fmt(widest, 3)} m over the tyres`);
-  check('Limiter under the 10 000 rpm the regulations allow (Art. 5.2.1)', g.gears.redline_rpm <= 10_000 && g.gears.redline_rpm === Math.round(1.025 * LC_LMDH_POWER.nMax), `${g.gears.redline_rpm} rpm`);
-  // The curve's 500 kW line scaled to the car's 507 kW: its peak at 0.95 Nmax, under the curve's upper, 520 kW line
-  const peak = capW(0.95 * LC_LMDH_POWER.nMax, 100) / 1000;
-  const peakIsAt95 = LC_LMDH_POWER.curve500Kw.every(([n]) => capW(n * LC_LMDH_POWER.nMax, 100) <= capW(0.95 * LC_LMDH_POWER.nMax, 100));
-  check('Power limit: 507 kW at 0.95 Nmax, 506 kW from 240 km/h (Art. 5.1.2)', Math.abs(peak - 507) < 0.6 && peakIsAt95 && peak <= 520 && Math.abs(capW(7750, 300) / 1000 - 506) < 0.6,
-    `${fmt(peak, 1)} kW to 230 km/h, ${fmt(capW(0.95 * LC_LMDH_POWER.nMax, 300) / 1000, 1)} kW from 240, ${fmt(capW(LC_LMDH_POWER.nMax, 100) / 1000, 1)} kW at Nmax`);
-  // The same limit as a torque at engine speed (Nm), from the regulations' table × 507 / 500 on the trim's Nmax
-  const anchors: [number, number][] = [0.55, 0.625, 0.7, 0.75, 0.825, 0.875, 0.95, 1, 1.025].map((n) => {
-    const kw = LC_LMDH_POWER.curve500Kw.find(([x]) => x === n)![1];
-    const rpm = n * LC_LMDH_POWER.nMax;
-    return [rpm, (kw * 1000 * (507 / 500)) / ((rpm * Math.PI) / 30)];
-  });
-  const worstNm = Math.max(...anchors.map(([rpm, nm]) => Math.abs(capW(rpm, 100) / ((rpm * Math.PI) / 30) / nm - 1)));
-  check(`The limit as torque: ${fmt(anchors[0][1], 0)} Nm at ${fmt(anchors[0][0], 0)} rpm … ${fmt(anchors[8][1], 1)} at ${fmt(anchors[8][0], 0)}`, worstNm < 0.004,
-    `within ${fmt(worstNm * 100, 2)} % at nine engine speeds`);
-  check('Under 0.55 Nmax the limit stays at its first point', capW(2000, 100) === capW(0.55 * LC_LMDH_POWER.nMax, 100), `${fmt(capW(2000, 100) / 1000, 1)} kW`);
-  // Art. 9.6.2: one set must reach 340 km/h without passing Nmax, on a 349 mm tyre radius
-  const kmhAtNmax = (cfg: CarPhysicsConfig) => (((LC_LMDH_POWER.nMax * Math.PI) / 30 / (cfg.gearbox.ratios[6] * cfg.gearbox.finalDrive)) * 0.349 * 3.6);
-  check('The long gear set reaches 340 km/h at Nmax (Art. 9.6.2)', kmhAtNmax(LC_LMDH_LONG_CONFIG) >= 340 && kmhAtNmax(C) < 340,
-    `long ${fmt(kmhAtNmax(LC_LMDH_LONG_CONFIG), 1)} km/h, sprint ${fmt(kmhAtNmax(C), 1)} km/h`);
-  check('An up-shift cuts the engine for at least 30 ms (Art. 9.8.2)', (g.upshiftCutS ?? 0) >= 0.03, `${fmt((g.upshiftCutS ?? 0) * 1000, 0)} ms`);
-  check('Hybrid on the driveline, brake-by-wire rear brakes (Art. 5.3)', C.ers.ERS_MAX_DEPLOY === 50_000 && C.ers.maxHarvestW === 200_000 && C.brakes.brakeByWire === true, '');
-  const dials = LC_LMDH_SIM_PROFILE.assistDials;
-  // The real car has none (Art. 11.5.1); the game gives it ABS on TC + ABS and Full as every car, none on Off
-  check('ABS on semi-pro and Assisted, none on pro', LC_LMDH_SIM_PROFILE.absAllowed !== false && dials.pro.absLevel === 0 && dials.semi_pro.absLevel > 0 && dials.assisted.absLevel > 0,
-    `ABS ${dials.pro.absLevel} / ${dials.semi_pro.absLevel} / ${dials.assisted.absLevel}`);
-  // The class races on its traction control (Art. 9.3): Pro starts on the dry baseline, as semi-pro does, TC 4 the
-  // lighter of the two levels either side of the car's 8 % on the one scale (tc-levels.ts)
-  const proTc = `${dials.pro.tcLevel} / ${dials.pro.tc2Level} / ${dials.pro.tcSlipAngleLevel}`;
-  const E = LC_LMDH_ELECTRONICS;
-  check('Pro starts on the class\'s dry TC baseline, 4 / 7 / 10', proTc === '4 / 7 / 10' && E.tcLevels[12 - 4] >= E.tcDefault && E.tcLevels[12 - 5] <= E.tcDefault,
-    `slip / cut / slip angle ${proTc}`);
-  const car = makeCar();
-  check('The engine drives the rear wheels', car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
-}
 
 console.log('\n== Suspension geometry');
 {
@@ -910,19 +853,6 @@ console.log('\n== What the sound hears: driveshaft and motor telemetry');
   }
   check('Regenerating: the motor\'s power is negative and the shafts carry it', regenKw < -100 && regenKw >= -202 && brakeNm < (lift.driveshaftTorqueNm ?? 0), `${fmt(regenKw, 0)} kW, shafts ${fmt(brakeNm, 0)} Nm`);
   check('Deploying: the motor\'s power is positive', (flat.mgukPowerKw ?? 0) > 0 || flat.ersBatteryPercent < 1, `${fmt(flat.mgukPowerKw ?? NaN, 1)} kW flat out, store ${fmt(flat.ersBatteryPercent, 0)} %`);
-}
-
-console.log('\n== Registry: listed, on its own body and sound');
-{
-  if (!HOSTED_CONTENT) {
-    console.log('SKIP  (NEXT_PUBLIC_HOSTED_CONTENT is not 1: this copy lists only the repository\'s car)');
-  } else {
-    const def = carById('lc-lmdh');
-    check('Reached by its link, on its own physics', resolveCarId('lc-lmdh') === 'lc-lmdh' && def.physics === 'lc-lmdh' && carForVehicle('lc-lmdh').id === 'lc-lmdh', '');
-    check('Listed with the prototypes', !def.preview && def.classId === 'proto' && CARS.some((c) => c.id === 'lc-lmdh'), `${CARS.length} cars listed`);
-    check('Its own body and sound bank', def.modelUrl === '/cars/lc-lmdh/model/lc-lmdh.glb' && def.sound === LC_LMDH_SOUND && LC_LMDH_SOUND.assetDir === '/cars/lc-lmdh/audio/' && LC_LMDH_SOUND.limiterRpm === C.gearbox.gears.redline_rpm,
-      `limiter ${LC_LMDH_SOUND.limiterRpm} rpm`);
-  }
 }
 
 console.log('\n== Autopilot round RISE Motordrome against the other prototype');

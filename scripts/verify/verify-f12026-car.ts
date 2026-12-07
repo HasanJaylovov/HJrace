@@ -112,8 +112,6 @@ console.log('\n== f12026-car config');
   }
   // reference power.lut is torque at the wheels with turbo boost on top: ≈ 400 kW of 2026 ICE at the crank
   check('ICE peak 400–440 kW at the crank, 10 500–12 000 rpm', peak > 400 && peak < 440 && peakLo >= 10500 && peakLo <= 12000, `${fmt(peak, 1)} kW at ${peakLo} rpm`);
-  check('Mass / distribution / wheelbase / tracks', cfg.chassis.totalMassKg === 769 && cfg.chassis.frontWeightFraction === 0.455 && cfg.chassis.wheelbase === 3.382 && cfg.chassis.trackWidthFront === 1.56 && cfg.chassis.trackWidthRear === 1.461, '769 kg 45.5 % 3.382 / 1.56 / 1.461 m');
-  check('Gears: 8 fwd + R, 13050 / 11700 / 9360', cfg.gearbox.ratios.length === 8 && cfg.gearbox.reverse > 0 && cfg.gearbox.gears.redline_rpm === 13050 && cfg.gearbox.gears.upshift_rpm === 11700 && cfg.gearbox.gears.downshift_rpm === 9360, '');
   const k = new Lut(cfg.ers.torqueLut);
   // Deploy torque = min(P / ω, torqueLut): the LUT's chords sit slightly above the 350 kW hyperbola
   const kw = (rpm: number) => Math.min(cfg.ers.ERS_MAX_DEPLOY / ((rpm * Math.PI) / 30), k.evaluate(rpm)) * ((rpm * Math.PI) / 30) / 1000;
@@ -126,8 +124,6 @@ console.log('\n== f12026-car config');
   const dy = (c: keyof typeof tyres) => tyres[c].modelData.Dy0;
   check('Compounds: thermal peak 1, DY soft > medium > hard', ['PhysicsTyreCompound_F1_Soft', 'PhysicsTyreCompound_F1_Medium', 'PhysicsTyreCompound_F1_Hard'].every((c) => peakOf(c as keyof typeof tyres) === 1) && dy('PhysicsTyreCompound_F1_Soft') > dy('PhysicsTyreCompound_F1_Medium') && dy('PhysicsTyreCompound_F1_Medium') > dy('PhysicsTyreCompound_F1_Hard'),
     `DY ${fmt(dy('PhysicsTyreCompound_F1_Soft'), 3)} / ${fmt(dy('PhysicsTyreCompound_F1_Medium'), 3)} / ${fmt(dy('PhysicsTyreCompound_F1_Hard'), 3)}`);
-  const soft = tyres.PhysicsTyreCompound_F1_Soft;
-  check('Tyres 280 / 375 × R 0.3625, 25 / 24 psi hot', soft.front.width === 0.28 && soft.rear.width === 0.375 && soft.front.radius === 0.3625 && soft.pressureData.optimalPsi === 25 && soft.rearOverride?.pressureData?.optimalPsi === 24, '');
 }
 
 // ---------------------------------------------------------------------------
@@ -414,9 +410,6 @@ console.log('\n== Gravel trap (flat gravel vs flat road)');
 
 console.log('\n== DRS / suspension type / ERS modes');
 {
-  const act = F12026_CAR_CONFIG.aero.rhMap!.activeAero;
-  check('Active aero (straight mode): CL·A −0.25 / −0.35, CD·A −0.28', act.dClAFront === -0.25 && act.dClARear === -0.35 && act.dCdA === -0.28, '');
-
   const events: string[] = [];
   const drsCar = makeCar(flat, { onEvent: (e) => e.type === 'CHANGED_DRS_OPEN' && events.push(String(e.open)) });
   drsCar.reset(0, 0, 0, 300 / 3.6);

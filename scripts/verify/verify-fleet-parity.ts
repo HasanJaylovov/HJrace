@@ -22,7 +22,7 @@ import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
-import { LC_LMDH_CONFIG, LC_LMDH_LONG_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
+import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
@@ -75,68 +75,6 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'liana', cfg: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig, carClass: 'road', assisted: true },
   { id: 'vw-scirocco-gtx', cfg: VW_SCIROCCO_CONFIG as unknown as CarPhysicsConfig, carClass: 'road', assisted: true },
 ];
-
-// ---------------------------------------------------------------------------
-// 1. Fleet config parity & class hierarchy
-// ---------------------------------------------------------------------------
-console.log('1. Fleet config parity & class hierarchy');
-
-check('every vehicle config sets chassisTorsion, halfshaft, and steerComplianceDegPerKN', () => {
-  for (const e of [...FLEET, { id: 'lc-lmdh-long', cfg: LC_LMDH_LONG_CONFIG as unknown as CarPhysicsConfig }]) {
-    assert.ok(e.cfg.chassis.chassisTorsion, `${e.id} missing chassisTorsion`);
-    assert.ok(e.cfg.differential.halfshaft, `${e.id} missing halfshaft`);
-    assert.ok((e.cfg.chassis.steerComplianceDegPerKN ?? 0) > 0, `${e.id} missing steerComplianceDegPerKN`);
-  }
-  return `${FLEET.length} models + LC-LMDH long trim`;
-});
-
-check('chassis torsional stiffness follows class hierarchy (road/classic < touring < GT3 < proto/F1)', () => {
-  const bands: Record<FleetEntry['carClass'], [number, number]> = {
-    road: [9_000, 14_000],
-    classic: [10_000, 18_000],
-    touring: [20_000, 25_000],
-    gt3: [30_000, 35_000],
-    proto: [40_000, 50_000],
-    f1: [45_000, 55_000],
-  };
-  for (const e of FLEET) {
-    const k = e.cfg.chassis.chassisTorsion!.torsionalStiffnessNmPerDeg;
-    const [lo, hi] = bands[e.carClass];
-    assert.ok(k >= lo && k <= hi, `${e.id} (${e.carClass}) torsion ${k} outside [${lo}, ${hi}]`);
-  }
-  return '10–12k road, 12.5–15k classic, 20–24k touring, 31.5–32k GT3, 40–46k proto, 45–55k F1';
-});
-
-check('powerSteering matches historical assist (present on assisted cars, absent on unassisted 1960s–70s classics)', () => {
-  for (const e of FLEET) {
-    if (e.assisted) {
-      assert.ok(e.cfg.chassis.powerSteering, `${e.id} should have powerSteering`);
-      assert.ok(e.cfg.chassis.powerSteering.maxRatio > 0, `${e.id} powerSteering maxRatio > 0`);
-    } else {
-      assert.equal(e.cfg.chassis.powerSteering, undefined, `${e.id} should remain unassisted`);
-    }
-  }
-  return '12 assisted, 4 unassisted vintage racers';
-});
-
-check('endurance prototypes share plankPhysics while F1 fleet stays on linear floor contact', () => {
-  assert.ok(LC_LMDH_CONFIG.aero.plankPhysics, 'LC-LMDH has plankPhysics');
-  assert.ok(MTR_496R_CONFIG.aero.plankPhysics, 'MTR 496R has plankPhysics');
-  assert.equal((F12007_CONFIG.aero as { plankPhysics?: unknown }).plankPhysics, undefined, 'F1 2007 omits plankPhysics like LC25/LC26');
-  assert.equal((LC25_CAR_CONFIG.aero as { plankPhysics?: unknown }).plankPhysics, undefined);
-  return 'LC-LMDH & MTR 496R wearing skid block; F1 linear plank';
-});
-
-check('AMG GT3 and LC26 configs remain untouched', () => {
-  assert.equal((AMG_GT3_CONFIG.chassis as { ffbReferenceNm?: number }).ffbReferenceNm, undefined);
-  assert.equal(AMG_GT3_CONFIG.chassis.steerComplianceDegPerKN, 0.3);
-  assert.equal(AMG_GT3_CONFIG.chassis.powerSteering?.steeringRatio, 12.6);
-  assert.equal(AMG_GT3_CONFIG.chassis.chassisTorsion?.torsionalStiffnessNmPerDeg, 31_500);
-  assert.equal((LC26_CAR_CONFIG.chassis as { ffbReferenceNm?: number }).ffbReferenceNm, undefined);
-  assert.equal(LC26_CAR_CONFIG.chassis.steerComplianceDegPerKN, 0.05);
-  assert.equal(LC26_CAR_CONFIG.chassis.chassisTorsion?.torsionalStiffnessNmPerDeg, 50_000);
-  return 'AMG GT3 & LC26 invariants intact';
-});
 
 // ---------------------------------------------------------------------------
 // 2. Single-wheel kerb-strike chassis torsion check

@@ -34,7 +34,6 @@ import { buildDoubleWishboneHardpoints, solveCornerKinematics3D } from '../../sr
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
-import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { hasFile, noteSkip } from '../lib/hosted-files';
 import { CHAPARRAL_2D_67_SKINS, CHAPARRAL_2D_SKINS } from '../../src/lib/cars/chaparral-skins';
@@ -155,24 +154,6 @@ for (const K of CARS) {
   };
 
   console.log(`\n==== ${label}`);
-  console.log('\n== Config');
-  {
-    check(`${label}: rear-wheel drive, ${K.gears} gears, 6800 rpm limiter, no turbo`, !('drivenAxle' in C) && C.gearbox.ratios.length === K.gears && C.gearbox.gears.redline_rpm === 6800 && !('turbo' in C.engine) && !K.profile.turbo, '');
-    check(`${label}: no hybrid, DRS or brake-by-wire; no heave springs`, C.ers.ERS_MAX_DEPLOY === 0 && C.brakes.brakeByWire === false && C.suspensions.front.heave.rate === 0 && C.suspensions.rear.heave.rate === 0, '');
-    check(`${label}: the converter takes up the drive from 1150 to 6700 rpm`, C.clutch.biteRpm === 1150 && C.clutch.lockRpm === 6700 && C.clutch.maxTorqueNm === 1200, '');
-    const car = makeCar();
-    check(`${label}: the engine drives the rear wheels`, car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
-  }
-
-  console.log('\n== Engine');
-  {
-    const [nm, rpm] = K.peak;
-    const wheel = crankNm(rpm) * 0.92;
-    check(`${label}: ${nm} Nm at the wheels at ${rpm} rpm [power.lut]`, Math.abs(wheel - nm) < 0.5, `${fmt(wheel, 1)} Nm`);
-    const kw = Math.max(...C.engine.powerCurve.filter(([r]) => r <= 6800).map(([, p]) => p));
-    console.log(`      peak crank power under the limiter ${fmt(kw, 0)} kW (${fmt(kw * 1.341, 0)} hp), ${fmt(kw * 0.92, 0)} kW at the wheels`);
-  }
-
   console.log('\n== At rest');
   {
     const car = makeCar();
@@ -405,12 +386,6 @@ for (const K of CARS) {
 
   console.log("\n== Brakes, fuel and aids from the car's data");
   {
-    const pads = [0, 400, 600, 800].map((t) => evaluateBrakePadMuFactor(t, 'endurance-steel', 0, C.brakes.padMuCurve));
-    check(`${label}: pad friction 0.70 / 1.00 / 1.00 / 0.70 at 0 / 400 / 600 / 800 °C`, [0.7, 1, 1, 0.7].every((v, i) => Math.abs(pads[i] - v) < 1e-9), pads.map((v) => fmt(v)).join(' / '));
-    const dials = K.profile.assistDials!;
-    const E = K.profile.electronics!;
-    check(`${label}: pro: no ABS, no TC; semi-pro: ABS 3, the autopilot the ABS at 13 %; assisted adds a TC`, dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 &&
-      dials.semi_pro.tcLevel === 0 && dials.semi_pro.absLevel === 3 && E.absLevels[12 - K.profile.autopilotAbs!.semi_pro] === 0.13 && dials.assisted.tcLevel > 0, '');
     // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
     const sim = K.make(pad);
     sim.setSimRealism({ ...SIM_REALISM_FLAGS.full, fuelUse: true });

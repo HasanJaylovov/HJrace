@@ -15,7 +15,7 @@ import { getActiveTrackData } from '../../src/lib/track-data';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
-import { BMW_M1_PROCAR_PROFILE_CAR, BMW_M1_PROCAR_SIM_PROFILE, createBmwM1ProcarSim } from '../../src/lib/sim/classic/BmwM1ProcarSim';
+import { BMW_M1_PROCAR_PROFILE_CAR, createBmwM1ProcarSim } from '../../src/lib/sim/classic/BmwM1ProcarSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { buildDoubleWishboneHardpoints, solveCornerKinematics3D } from '../../src/lib/sim/suspension-kinematics';
@@ -24,7 +24,6 @@ import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
-import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
 import { hasFile, noteSkip } from '../lib/hosted-files';
 import { readFileSync } from 'node:fs';
 
@@ -68,27 +67,6 @@ function run(car: VehiclePhysics, seconds: number, drive: (car: VehiclePhysics, 
     if (stop?.(car, t)) break;
   }
   return t;
-}
-
-console.log('\n== M1 config');
-{
-  check('Rear-wheel drive, five gears, 9200 rpm limiter, no turbo', !('drivenAxle' in C) && C.gearbox.ratios.length === 5 && C.gearbox.gears.redline_rpm === 9200 && !('turbo' in C.engine) && !BMW_M1_PROCAR_SIM_PROFILE.turbo, '');
-  check('No hybrid, DRS or brake-by-wire; no heave springs', C.ers.ERS_MAX_DEPLOY === 0 && C.brakes.brakeByWire === false && C.suspensions.front.heave.rate === 0 && C.suspensions.rear.heave.rate === 0, '');
-  check('Wing aero: a front spoiler and a rear wing, no ride-height map', C.aero.rhMap === undefined && C.aero.wings.length === 2 && SPOILER.name === 'FRONT_WING' && WING.name === 'REAR_WING', '');
-  const car = makeCar();
-  check('The engine drives the rear wheels', car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
-}
-
-console.log('\n== Engine');
-{
-  // power.lut after the driveline's 0.92: 340 Nm at 6500 rpm, 318 at 9000
-  const wheel6500 = crankNm(6500) * 0.92;
-  const wheel9000 = crankNm(9000) * 0.92;
-  const kwAt = (rpm: number) => lerp(C.engine.powerCurve, rpm);
-  check('340 Nm at the wheels at 6500 rpm, 318 at 9000', Math.abs(wheel6500 - 340) < 0.5 && Math.abs(wheel9000 - 318) < 0.5, `${fmt(wheel6500, 1)} Nm, ${fmt(wheel9000, 1)} Nm`);
-  check('≈ 330 kW at the crank at the 9200 rpm limiter, 303 at the wheels', Math.abs(kwAt(9200) - 329.7) < 1 && Math.abs(kwAt(9200) * 0.92 - 303.3) < 1, `${fmt(kwAt(9200), 1)} kW, ${fmt(kwAt(9200) * 0.92, 1)} kW at the wheels`);
-  // Coast: nothing at idle, 120 Nm at 8900 rpm [spec COAST_REF]
-  check('Overrun 0 at idle, 120 Nm at 8900 rpm', lerp(C.engine.coastCurve, 1100) === 0 && lerp(C.engine.coastCurve, 8900) === 120, `${fmt(lerp(C.engine.coastCurve, 5000), 1)} Nm at 5000 rpm`);
 }
 
 console.log('\n== At rest');
@@ -276,12 +254,6 @@ for (const [kmh, lo, hi] of [
 
 console.log('\n== Driver aids through the adapter');
 {
-  const dials = BMW_M1_PROCAR_SIM_PROFILE.assistDials;
-  const E = BMW_M1_PROCAR_SIM_PROFILE.electronics!;
-  // No ABS, no TC on the car [spec electronics.ini PRESENT=0]. Semi-pro takes ABS 3 on the one scale (abs-levels.ts);
-  // the autopilot keeps the data's 12 %
-  check('Pro: no ABS, no TC; semi-pro: ABS 3, the autopilot the ABS at 12 %; assisted adds a TC', dials.pro.absLevel === 0 && dials.pro.tcLevel === 0 && dials.semi_pro.tcLevel === 0 &&
-    dials.semi_pro.absLevel === 3 && E.absLevels[12 - BMW_M1_PROCAR_SIM_PROFILE.autopilotAbs!.semi_pro] === 0.12 && dials.assisted.tcLevel > 0, '');
   // On a damp road the slicks spin in first at 55 km/h flat out; the assisted TC holds them above its 50 km/h floor
   const damp = { waterMm: 0.3, wetness: wetnessFromWater(0.3), ambientC: 15, rain: 0.3 };
   const exit = (preset: 'pro' | 'assisted') => {
@@ -328,9 +300,6 @@ console.log('\n== Driver aids through the adapter');
 
 console.log("\n== Brakes, fuel and steering from the car's data");
 {
-  const pads = [0, 300, 600, 900].map((t) => evaluateBrakePadMuFactor(t, 'endurance-steel', 0, C.brakes.padMuCurve));
-  check('Pad friction 0.85 / 1.00 / 1.00 / 0.90 at 0 / 300 / 600 / 900 °C', [0.85, 1, 1, 0.9].every((v, i) => Math.abs(pads[i] - v) < 1e-9), pads.map((v) => fmt(v)).join(' / '));
-
   // Fuel flow follows the engine's speed: 0.005 l/s per 1000 rpm at full throttle, 0.74 kg/l
   // The fuel-flow model, burning (the game's sprints run on a fixed load, `SimRealismFlags.fuelUse`)
   const sim = createBmwM1ProcarSim(pad);

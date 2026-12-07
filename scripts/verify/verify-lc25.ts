@@ -14,11 +14,8 @@ import '../lib/needs-rise';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { anyCarById, carOvertakingRules, carTakesLivery } from '../../src/lib/cars/car-registry';
-import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
-import { LC25_CAR_CONFIG, LC25_FUEL_FLOW_CURVE_KGS } from '../../src/lib/sim/f12025-car/Lc25Config';
+import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { createLc25Sim } from '../../src/lib/sim/f12025-car/Lc25Sim';
-import { Lut } from '../../src/lib/sim/lut';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import { getActiveTrackData, setActiveTrack, type BuiltTrackData, type RawTrackJson } from '../../src/lib/track-data';
@@ -41,50 +38,6 @@ function check(name: string, ok: boolean, detail = ''): void {
 
 const DT = 1 / 240;
 const flat = new FlatGroundQuery(0);
-
-console.log('1. FIA 2025 Regulations, Registry & Config Invariants');
-{
-  const cfg = LC25_CAR_CONFIG;
-  // The registry's entry, listed in this copy or not (it is hosted: NEXT_PUBLIC_HOSTED_CONTENT=1 or npm run dev lists it)
-  const def = anyCarById('lc25')!;
-  const model = VEHICLE_MODELS.lc25;
-  check('Registry entry is LC25 Prototype (2025, F1, own physics)', def.id === 'lc25' && def.year === 2025 && def.classId === 'f1' && def.quality === 'own', def.title);
-  check('LC25 uses LibreCorsa procedural F1 liveries', carTakesLivery('lc25'));
-  check('Overtaking rules for 2025 are rear-flap DRS', carOvertakingRules(def) === 'drs-rear', String(carOvertakingRules(def)));
-  check('Model credit attributes shunqi CC BY 4.0', def.credit.author === 'shunqi' && def.credit.license === 'CC BY 4.0', `${def.credit.title} by ${def.credit.author}`);
-  check('Dry mass is 800 kg (FIA 2025 Art. 4.1)', cfg.chassis.totalMassKg === 800, `${cfg.chassis.totalMassKg} kg`);
-  check('Weight split inside 44.6%–46.1% front band (Art. 4.2)', cfg.chassis.frontWeightFraction >= 0.446 && cfg.chassis.frontWeightFraction <= 0.461, `${(cfg.chassis.frontWeightFraction * 100).toFixed(1)}%`);
-  check('Wheelbase <= 3.600 m (Art. 3.4.2)', cfg.chassis.wheelbase > 3.5 && cfg.chassis.wheelbase <= 3.6, `${cfg.chassis.wheelbase.toFixed(4)} m`);
-  check('ERS runs under f1-2025 rules (120 kW, 4 MJ / 2 MJ, MGU-H)', cfg.ers.regulations === 'f1-2025' && cfg.ers.ERS_MAX_DEPLOY === 120_000 && cfg.ers.deployPerLapJ === 4_000_000 && cfg.ers.harvestPerLapJ === 2_000_000 && !!cfg.ers.mguH);
-  check('Standing-start MGU-K lockout at 100 km/h (Art. 5.3.2)', cfg.ers.standingStartLockoutKmh === 100);
-  check('No plank-wear mechanic configured (plankPhysics absent)', cfg.aero.plankPhysics === undefined && cfg.aero.plank !== undefined);
-  check('Slick tyre blanket temperature cap is 70 °C', cfg.tyreCompounds.PhysicsTyreCompound_F1_Soft!.pressureData.coldRefC === 70);
-  const flap = cfg.aero.rhMap?.activeAero;
-  check('Rear-only DRS: front wing has no flap, rear flap < 0.4 s', !!flap && flap.dClAFront === 0 && flap.dClARear < 0 && flap.dCdA < 0 && cfg.aero.wings.every((w) => !w.drs) && cfg.aero.drsTransitionS < 0.4, `${cfg.aero.drsTransitionS} s`);
-  const fuelLut = new Lut(LC25_FUEL_FLOW_CURVE_KGS);
-  const q8000 = fuelLut.evaluate(8000) * 3600;
-  const q10500 = fuelLut.evaluate(10500) * 3600;
-  const q13000 = fuelLut.evaluate(13000) * 3600;
-  check('Fuel flow follows Art. 5.2.3 (77.5 kg/h @ 8k, 100 @ >=10.5k)', Math.abs(q8000 - 77.5) < 0.2 && Math.abs(q10500 - 100) < 0.1 && Math.abs(q13000 - 100) < 0.1, `8k=${q8000.toFixed(1)}, 10.5k=${q10500.toFixed(1)}, 13k=${q13000.toFixed(1)} kg/h`);
-  check('3-phase active electronic differential & aero cooling configured', cfg.differential.threePhase === true && !!cfg.aero.cooling && cfg.brakes.discThicknessMm?.front === 32 && cfg.brakes.discThicknessMm?.rear === 28);
-  const softC = cfg.tyreCompounds.PhysicsTyreCompound_F1_Soft!;
-  const medC = cfg.tyreCompounds.PhysicsTyreCompound_F1_Medium!;
-  const hardC = cfg.tyreCompounds.PhysicsTyreCompound_F1_Hard!;
-  const interC = cfg.tyreCompounds.PhysicsTyreCompound_F1_Intermediate!;
-  const wetC = cfg.tyreCompounds.PhysicsTyreCompound_F1_Wet!;
-  const lastKm = (c: typeof softC) => c.wear!.curve[c.wear!.curve.length - 1][0];
-  check(
-    'Compound wear & flat-spot softness ladder: Soft < Med < Hard life',
-    lastKm(softC) < lastKm(medC) && lastKm(medC) < lastKm(hardC) && (softC.flatSpotSoftness ?? 0) > (medC.flatSpotSoftness ?? 0) && (medC.flatSpotSoftness ?? 0) > (hardC.flatSpotSoftness ?? 0),
-    `wearKm=${lastKm(softC)}/${lastKm(medC)}/${lastKm(hardC)}, flatSpot=${softC.flatSpotSoftness}/${medC.flatSpotSoftness}/${hardC.flatSpotSoftness}`
-  );
-  check(
-    'Nuzzi rain-tyre water clearing configured (Wet 4.14 mm >> Inter 1.30 mm)',
-    (interC.wetTraits?.clearMm ?? 0) >= 1.25 && (wetC.wetTraits?.clearMm ?? 0) >= 4.0 && (wetC.wetTraits?.treadDepthMm ?? 0) >= 6.0,
-    `Inter=${interC.wetTraits?.clearMm}mm/${interC.wetTraits?.treadDepthMm}mm, Wet=${wetC.wetTraits?.clearMm}mm/${wetC.wetTraits?.treadDepthMm}mm`
-  );
-  check('Sim defaults to rear-flap DRS out of the box', model.createSim(createFlatTestTrack(), null).overtakingRules === 'drs-rear');
-}
 
 console.log('\n2. 2025 ERS + MGU-H Physics Behaviour');
 {

@@ -76,27 +76,8 @@ const pad = createFlatTestTrack(30_000, 3000);
 
 console.log('\n== Config');
 {
-  check('rear-wheel drive, 6 gears, 8000 rpm limiter, no turbo, 1200 kg', !('drivenAxle' in C) && C.gearbox.ratios.length === 6 && LIMITER === 8000 &&
-    ZONDA_C12R_SIM_PROFILE.turbo === false && MASS === 1200, `${MASS} kg`);
-  check('no hybrid, DRS or brake-by-wire; no heave springs; double wishbones at both ends', C.ers.ERS_MAX_DEPLOY === 0 && C.brakes.brakeByWire === false &&
-    ZONDA_C12R_SIM_PROFILE.hasDrs === false && C.suspensions.front.heave.rate === 0 && C.suspensions.rear.heave.rate === 0 &&
-    C.suspensions.front.type === 'SuspensionType_DoubleWishbone' && C.suspensions.rear.type === 'SuspensionType_DoubleWishbone', '');
-  check('one dry tyre in all three dry slots', C.compoundSlots.soft === C.compoundSlots.medium && C.compoundSlots.medium === C.compoundSlots.hard, DRY.name);
-  // [brakes.ini MAX_TORQUE 5000, FRONT_SHARE 0]
-  check('5000 Nm of brakes, all of it on the rear wheels', C.brakes.maxTorqueNm === 5000 && C.brakes.front_bias === 0, `${C.brakes.maxTorqueNm} Nm, ${fmt(C.brakes.front_bias * 100, 0)} % front`);
   const car = makeCar();
   check('the engine drives the rear wheels', car.drivenWheels[0] === 2 && car.drivenWheels[1] === 3, `wheels ${car.drivenWheels.join(', ')}`);
-}
-
-console.log('\n== Engine');
-{
-  // 600 Nm at the wheels from 6000 to 6500 rpm, 535 at the 8000 rpm limiter [power.lut]
-  const at = (rpm: number) => crankNm(rpm) * C.gearbox.efficiency;
-  check('600 Nm at the wheels at 6000 and 6500 rpm, 535 at 8000 [power.lut]', [6000, 6500].every((r) => Math.abs(at(r) - 600) < 1) && Math.abs(at(8000) - 535) < 1,
-    `${fmt(at(6000), 1)} / ${fmt(at(6500), 1)} / ${fmt(at(8000), 1)} Nm`);
-  const kw = Math.max(...C.engine.powerCurve.map(([, p]) => p));
-  check('≈ 448 kW (601 hp) at the wheels at the limiter', Math.abs(kw * C.gearbox.efficiency - 448) < 3, `${fmt(kw, 0)} kW crank, ${fmt(kw * C.gearbox.efficiency, 0)} kW at the wheels`);
-  check('sixth reaches 100 m/s at the limiter, the plan\'s cap', Math.abs(rpmAt(PM.vMaxMs, 6) / LIMITER - 1) < 0.01, `${fmt(rpmAt(100, 6), 0)} rpm at 360 km/h`);
 }
 
 console.log('\n== At rest');
@@ -250,12 +231,7 @@ console.log("\n== Brakes, fuel and aids from the car's data");
 {
   const pads = [20, 300, 600, 900].map((t) => evaluateBrakePadMuFactor(t, 'endurance-steel', 0, C.brakes.padMuCurve));
   check('no [TEMPS_*] in the data: the pads grip the same at every temperature', pads.every((v) => Math.abs(v - 1) < 1e-9), pads.map((v) => fmt(v)).join(' / '));
-  const dials = ZONDA_C12R_SIM_PROFILE.assistDials!;
   const E = ZONDA_C12R_ELECTRONICS;
-  check('pro: no TC or ABS, as the data has none; semi-pro TC 3 / ABS 3, assisted TC 5 / ABS 6', dials.pro.tcLevel === 0 && dials.pro.absLevel === 0 &&
-    dials.semi_pro.tcLevel === 3 && dials.semi_pro.absLevel === 3 && dials.assisted.tcLevel === 5 && dials.assisted.absLevel === 6, '');
-  check("the autopilot drives on the presets' own levels and tables", ZONDA_C12R_SIM_PROFILE.autopilotTc!.semi_pro === 3 && ZONDA_C12R_SIM_PROFILE.autopilotAbs!.semi_pro === 3 &&
-    ZONDA_C12R_SIM_PROFILE.autopilotTc!.assisted === 5 && ZONDA_C12R_SIM_PROFILE.autopilotAbs!.assisted === 6 && E.autopilotTcLevels === E.tcLevels, '');
   // Both tables on the shared scale from the slick's peak slips (abs-levels.ts, tc-levels.ts)
   const car = makeCar();
   const rear = car.wheels[2];

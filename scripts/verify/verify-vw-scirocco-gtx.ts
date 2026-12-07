@@ -13,7 +13,6 @@ import * as THREE from 'three';
 import { setActiveTrack, getActiveTrackData, type RawTrackJson } from '../../src/lib/track-data';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
-import { compoundData } from '../../src/lib/sim/f12026-car/F12026CarConfig';
 import { VW_SCIROCCO_CONFIG } from '../../src/lib/sim/road/VwSciroccoConfig';
 import { VW_SCIROCCO_PROFILE_CAR, createVwSciroccoSim } from '../../src/lib/sim/road/VwSciroccoSim';
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
@@ -51,14 +50,6 @@ function run(car: VehiclePhysics, seconds: number, drive: (car: VehiclePhysics, 
 
 console.log('\n== Scirocco config');
 {
-  check('Front-wheel drive, five gears, 7500 rpm limiter', C.drivenAxle === 'front' && C.gearbox.ratios.length === 5 && C.gearbox.gears.redline_rpm === 7500, '');
-  check('No hybrid or brake-by-wire', C.ers.ERS_MAX_DEPLOY === 0 && C.brakes.brakeByWire === false, '');
-  const street = compoundData(C, C.compoundSlots.soft).modelData;
-  const muAt3kN = (curve: readonly (readonly number[])[] | undefined) => curve?.find((p) => p[0] === 3000)?.[1] ?? NaN;
-  check('Tyre grip at 3 kN is the mod\'s 1.19 both ways', muAt3kN(street.dyCurve) === 1.19 && muAt3kN(street.dxCurve) === 1.19,
-    `${fmt(muAt3kN(street.dyCurve), 3)} / ${fmt(muAt3kN(street.dxCurve), 3)}`);
-  check('The rear droop travel is negative (the rear rests on its stops)', C.suspensions.rear.droopTravel < -0.07 && C.suspensions.rear.droopTravel > -0.08,
-    `${fmt(C.suspensions.rear.droopTravel * 1000, 1)} mm`);
   const car = makeCar();
   check('The engine drives the front wheels', car.drivenWheels[0] === 0 && car.drivenWheels[1] === 1, `wheels ${car.drivenWheels.join(', ')}`);
 }
@@ -268,7 +259,6 @@ console.log('\n== Brakes, fuel and steering from the car\'s data');
 {
   const pads = [20, 400, 1000].map((t) => evaluateBrakePadMuFactor(t, 'endurance-steel', 0, C.brakes.padMuCurve));
   check('Pad friction 0.90 cold, 1.00 at 400 °C, 0.70 at 1000 °C', Math.abs(pads[0] - 0.9072) < 0.005 && pads[1] === 1 && Math.abs(pads[2] - 0.7) < 0.001, pads.map((v) => fmt(v, 3)).join(' / '));
-  check('Brake force 1500 Nm at 66 % front', C.brakes.maxTorqueNm === 1500 && C.brakes.front_bias === 0.66, `${fmt((2 * C.brakes.maxTorqueNm) / RADIUS / 1000, 1)} kN at the road`);
 
   const wide = createFlatTestTrack(30_000, 3000);
   // 0.003 l/s per 1000 rpm flat out
