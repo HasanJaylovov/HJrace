@@ -768,6 +768,9 @@ AUTO_EXTRAS = {
                            for i in range(8)],
                   'blinkRpm': 6500, 'blinkHz': 4},
     ),
+    # iballobar13's CAT04: the CAT01 livery recolours the flat-coloured hubs (Orange_Metal.dds) and rims
+    # (Rim_Detail.dds) as well as the bodywork
+    'etseibmotorsport_cat04': dict(skin_flats=True),
 }
 # The car folders the presets were written for
 PRESET_BY_FOLDER = {'suzuki_liana': 'liana', 'mt_mtr_496r': 'mtr-496r',
@@ -1311,6 +1314,16 @@ def auto_spec(m, stats, preset, by_name=None):
         alpha = d['alpha'] / 255.0
     else:
         tex = diff
+    # A flat map a livery replaces (`skin_flats`: a car whose liveries recolour plain parts, as the CAT04's CAT01
+    # livery turns its orange hubs black and its rims white): kept as a small texture, baked as AC shades it, so the
+    # livery's own file can swap it. Otherwise it would be one colour in the model, which no livery file reaches
+    if preset.get('skin_flats') and tex is None and d is not None and not glass:
+        skins = {n.lower() for n in preset.get('skin_textures', ())}
+        if t is not None and ((diff or '').lower() in skins or (det or '').lower() in skins):
+            tex, colour = 'bakemean:' + name, None
+            spec.pop('detail', None)
+        elif (diff or '').lower() in skins:
+            tex, colour = diff, None
 
     if glass:
         mode = 'BLEND'

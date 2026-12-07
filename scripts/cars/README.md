@@ -101,6 +101,9 @@ livery replaces (`skin_textures`); every other material comes from its AC shader
 - **Palettes**: flat-coloured opaque parts with no map share one material per class and finish, drawn from a small
   palette texture (8 px cells, unfiltered) with each part's UVs on its colour's cell.
 - **Paint atlas**: another part drawn from the paint's own atlas (a banner, a weatherstrip) takes the paint's texture.
+- **Recoloured plain parts** (`skin_flats`, in a car's `AUTO_EXTRAS`): a flat map a livery replaces stays a small
+  texture, baked as AC shades it, so the livery's file can swap it (the CAT04's CAT01 livery turns its orange hubs black
+  and its rims white). Without it such a part is one palette colour, which no livery file reaches.
 
 A damage shader's normal map (`ksPerPixelMultiMap_damage_dirt` with a `DAMAGE` texture in `txNormal`) is the car's dents,
 which AC fades in with damage: it is left out, so the paint is smooth.
