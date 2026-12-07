@@ -341,6 +341,11 @@ interface PeerSnapshotBuffer {
     graceUntilMs: number;
     primed: boolean;
     hidden: boolean;
+    /**
+     * The car was last drawn before a local stall (`LOCAL_STALL_MS`) and no fresh packet has come since: its first
+     * fresh one places it outright, as on its first appearance but with no grace, since the jump is this page's
+     */
+    overStall: boolean;
   };
 }
 
@@ -470,6 +475,14 @@ const STALE_COAST_DECAY = 0.45;
  */
 const STALE_GHOST_MS = 500;
 const STALE_HIDE_MS = 2000;
+/**
+ * A gap this long (ms) between this page's frames (`update()`) is a local stall: a long frame (a GC, a shader compile)
+ * on a slow machine, a frozen or hidden tab. The others' packets meanwhile waited in this page's queue, not on the
+ * network, so the stall is not their silence: it is left out of how long a car has not been heard from, its newest
+ * packet's age counts again only once a fresh one has had STALE_GHOST_MS to come, and that one places the car outright
+ * rather than as a jump (discussion #378). The drawn pose is carried forward at most this long between frames
+ */
+const LOCAL_STALL_MS = 250;
 /** Per-peer adaptive jitter buffer bounds (ms) for interpolated remote playback */
 const INTERP_DELAY_MIN_MS = 60;
 const INTERP_DELAY_MAX_MS = 180;
@@ -665,6 +678,11 @@ export class MultiplayerSyncManager {
   private lastLobbyMs = 0;
   /** Guest: when the host's last lobby arrived (performance.now ms) */
   private lastHostLobbyMs = 0;
+  /** The last frame's time (the clock `update()` is given), to tell a local stall (`LOCAL_STALL_MS`) */
+  private lastFrameMs = -Infinity;
+  /** The last local stall: the frame before it and the frame it ended on (the clock `update()` is given) */
+  private stallFromMs = -Infinity;
+  private stallToMs = -Infinity;
 
   // Reusable math temporaries
   private tempQuat0 = new THREE.Quaternion();
@@ -3156,6 +3174,7 @@ export class MultiplayerSyncManager {
           graceUntilMs: 0,
           primed: false,
           hidden: false,
+          overStall: false,
         },
       };
       this.peers.set(pkt.peerId, buffer);
@@ -3190,7 +3209,11 @@ export class MultiplayerSyncManager {
         w.startMs = now;
       }
     }
-    if (buffer.hasArrivalSample) {
+    // A gap between arrivals that spans a local stall (no frame for a while: the packets wait in this page's queue, or
+    // the stall just ended) is this page's, not the network's: it is no jitter sample
+    const acrossStall =
+      (this.lastFrameMs > -Infinity && now - this.lastFrameMs > LOCAL_STALL_MS) || buffer.lastArrivalMs < this.stallToMs;
+    if (buffer.hasArrivalSample && !acrossStall) {
       const arrivalDelta = now - buffer.lastArrivalMs;
       const sampleJitter =
         prevSenderTs > -Infinity && Number.isFinite(pkt.timestampMs)
@@ -3254,6 +3277,13 @@ export class MultiplayerSyncManager {
     nowMs: number,
     localPacket: Omit<NetworkVehiclePacket, 'peerId' | 'timestampMs'> | null
   ): InterpolatedPeerState[] {
+    // A local stall ends with this frame: every car drawn before it waits for a fresh packet to be placed again
+    if (this.lastFrameMs > -Infinity && nowMs - this.lastFrameMs > LOCAL_STALL_MS) {
+      this.stallFromMs = this.lastFrameMs;
+      this.stallToMs = nowMs;
+      for (const buf of this.peers.values()) if (buf.predict.primed) buf.predict.overStall = true;
+    }
+    this.lastFrameMs = nowMs;
     // A fixed schedule: the next packet is due one interval after the last was due, not after it went out, so the rate
     // holds at any frame rate. A frame up to a quarter interval early counts (display frames jitter); a frame more
     // than an interval late (a hitch, a tab in the background) starts the schedule again rather than sending a burst
@@ -3353,7 +3383,8 @@ export class MultiplayerSyncManager {
     const activeStates: InterpolatedPeerState[] = [];
 
     for (const [peerId, buf] of this.peers.entries()) {
-      if (!buf.isAiPeer && nowMs - buf.lastReceivedMs > 5000) {
+      const silentMs = this.silentMs(buf, nowMs);
+      if (!buf.isAiPeer && silentMs > 5000) {
         this.peers.delete(peerId);
         continue;
       }
@@ -3364,7 +3395,7 @@ export class MultiplayerSyncManager {
       }
       if (this.predictRemotePlayers && !buf.isAiPeer) {
         // Silent for long: no longer drawn (kept a while, so the car reappears cleanly at its true pose if it returns)
-        if (nowMs - buf.lastReceivedMs > STALE_HIDE_MS) {
+        if (silentMs > STALE_HIDE_MS) {
           buf.predict.hidden = true;
           continue;
         }
@@ -3376,6 +3407,16 @@ export class MultiplayerSyncManager {
     }
 
     return activeStates;
+  }
+
+  /**
+   * How long nothing has been heard from a car (ms), the last local stall left out: its packets waited in this page's
+   * queue meanwhile, and are taken in when the page runs again (`LOCAL_STALL_MS`)
+   */
+  private silentMs(buf: PeerSnapshotBuffer, nowMs: number): number {
+    const silent = nowMs - buf.lastReceivedMs;
+    const stalled = this.stallToMs - Math.max(this.stallFromMs, buf.lastReceivedMs);
+    return stalled > 0 ? silent - stalled : silent;
   }
 
   /**
@@ -3535,13 +3576,24 @@ export class MultiplayerSyncManager {
     }
     const rawQuat = this.tempQuat0.setFromAxisAngle(AXIS_Y, -effTurn).multiply(this.tempQuat1.set(...s1.quat));
 
-    const frameS = p.lastMs > 0 ? Math.min(0.25, Math.max(0, (nowMs - p.lastMs) / 1000)) : 0;
+    const frameS = p.lastMs > 0 ? Math.min(LOCAL_STALL_MS / 1000, Math.max(0, (nowMs - p.lastMs) / 1000)) : 0;
+    // Past a local stall, the others' packets get STALE_GHOST_MS to come in fresh before their age counts again
+    if (p.overStall && nowMs - this.stallToMs > STALE_GHOST_MS) p.overStall = false;
     if (!p.primed || p.hidden) {
       p.corrPos.set(0, 0, 0);
       p.corrQuat.identity();
       p.graceUntilMs = nowMs + PREDICT_GRACE_MS;
       p.primed = true;
       p.hidden = false;
+      p.overStall = false;
+    } else if (p.overStall) {
+      // Drawn last before a local stall: the first fresh packet places the car where it is, and it is touched at once.
+      // It never jumped: this page stood still. Until then its pose is a guess, which an old packet's age keeps untouched
+      if (s1.timestampMs !== p.newestTs && ageS <= PREDICT_MAX_S) {
+        p.corrPos.set(0, 0, 0);
+        p.corrQuat.identity();
+        p.overStall = false;
+      }
     } else if (s1.timestampMs !== p.newestTs) {
       // A new packet: carry on from where the car was shown, moved on over this frame
       const shown = this.tempVec1.copy(out.position).addScaledVector(out.linearVelocity, frameS);
@@ -3585,8 +3637,9 @@ export class MultiplayerSyncManager {
     out.brake = s1.brake;
     out.trackS = s1.trackS;
     out.speedKmh = s1.speedKmh;
-    // No news by arrival time, only old news (held up by a stall), or heavy packet loss / jitter: ghost until stable
-    out.stale = nowMs - buf.lastReceivedMs > STALE_GHOST_MS || ageS * 1000 > STALE_GHOST_MS;
+    // No news by arrival time, only old news (held up by a stall), or heavy packet loss / jitter: ghost until stable. A
+    // local stall is neither: its time is not silence, and old news just after it is what waited in this page's queue
+    out.stale = this.silentMs(buf, nowMs) > STALE_GHOST_MS || (ageS * 1000 > STALE_GHOST_MS && !p.overStall);
     out.desync = buf.lossPct >= MP_HEAVY_LOSS_PCT || buf.jitterMs >= MP_HEAVY_JITTER_MS;
     out.contactReady = s0 !== null && ageS <= PREDICT_MAX_S && !out.stale && !out.desync && nowMs >= p.graceUntilMs;
   }
