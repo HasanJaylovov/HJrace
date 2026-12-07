@@ -237,6 +237,10 @@
       "rest": "請將腳移開離合器踏板，然後按「繼續」。",
       "act": "請將離合器踩到底，然後完全放開。"
     },
+    "handbrake": {
+      "rest": "請鬆開手煞車，然後按「繼續」。",
+      "act": "請將手煞車拉到底，然後完全放開。"
+    },
     "continue": "繼續",
     "save": "儲存",
     "cancel": "取消"
@@ -289,6 +293,9 @@
     "clutch": "離合器",
     "clutchMeter": "離合器",
     "clutchOptional": "選用離合器踏板",
+    "handbrake": "手煞車",
+    "handbrakeMeter": "手煞車",
+    "handbrakeOptional": "選用的軸向手煞車。手煞車按鈕請在「按鍵」中設定",
     "remove": "移除"
   },
   "wheelButtons": {

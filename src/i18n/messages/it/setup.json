@@ -237,6 +237,10 @@
       "rest": "Togli il piede dalla frizione, poi premi Continua.",
       "act": "Premi la frizione a fondo, poi rilasciala."
     },
+    "handbrake": {
+      "rest": "Rilascia il freno a mano, poi premi Continua.",
+      "act": "Tira il freno a mano fino in fondo, poi rilascialo."
+    },
     "continue": "Continua",
     "save": "Salva",
     "cancel": "Annulla"
@@ -289,6 +293,9 @@
     "clutch": "Frizione",
     "clutchMeter": "Frizione",
     "clutchOptional": "Pedale della frizione opzionale",
+    "handbrake": "Freno a mano",
+    "handbrakeMeter": "Freno a mano",
+    "handbrakeOptional": "Freno a mano opzionale su un asse. Un pulsante del freno a mano si assegna in Pulsanti",
     "remove": "Rimuovi"
   },
   "wheelButtons": {

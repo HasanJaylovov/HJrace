@@ -237,6 +237,10 @@
       "rest": "Nhấc chân khỏi bàn đạp côn, rồi nhấn Tiếp tục.",
       "act": "Đạp hết chân côn xuống sàn, rồi thả ra."
     },
+    "handbrake": {
+      "rest": "Nhả phanh tay, rồi nhấn Tiếp tục.",
+      "act": "Kéo hết phanh tay, rồi thả ra."
+    },
     "continue": "Tiếp tục",
     "save": "Lưu",
     "cancel": "Hủy"
@@ -289,6 +293,9 @@
     "clutch": "Côn",
     "clutchMeter": "Côn",
     "clutchOptional": "Bàn đạp côn tùy chọn",
+    "handbrake": "Phanh tay",
+    "handbrakeMeter": "Phanh tay",
+    "handbrakeOptional": "Phanh tay tùy chọn trên một trục. Nút phanh tay được gán trong Nút bấm",
     "remove": "Gỡ bỏ"
   },
   "wheelButtons": {

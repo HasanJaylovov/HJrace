@@ -237,6 +237,10 @@
       "rest": "Ayağını debriyajdan çek, sonra Devam’a bas.",
       "act": "Debriyaja sonuna kadar bas, sonra bırak."
     },
+    "handbrake": {
+      "rest": "El frenini bırak, sonra Devam’a bas.",
+      "act": "El frenini sonuna kadar çek, sonra bırak."
+    },
     "continue": "Devam",
     "save": "Kaydet",
     "cancel": "İptal"
@@ -289,6 +293,9 @@
     "clutch": "Debriyaj",
     "clutchMeter": "Debriyaj",
     "clutchOptional": "İsteğe bağlı debriyaj pedalı",
+    "handbrake": "El freni",
+    "handbrakeMeter": "El freni",
+    "handbrakeOptional": "Bir eksende isteğe bağlı el freni. El freni tuşu Tuşlar bölümünde atanır",
     "remove": "Kaldır"
   },
   "wheelButtons": {

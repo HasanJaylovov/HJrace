@@ -35,6 +35,8 @@ export interface ControlInputs {
   clutch?: number; // Optional manual clutch [0..1]
   /** False when the active input device has no clutch bound; forces auto-clutch fallback so manual clutch cannot soft-lock */
   clutchBound?: boolean;
+  /** Handbrake [0..1] on the rear wheels of a car that has one (`BrakesData.handbrakeTorqueNm`); a car without one ignores it */
+  handbrake?: number;
   manualOverride: boolean;
   /** One-frame press: use the Overtake earned in a race, or stop using it (a 2026 F1 car) */
   overtake?: boolean;

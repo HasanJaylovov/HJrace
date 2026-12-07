@@ -124,6 +124,11 @@ export interface WheelSettings {
    * (DocumentedPedalBinder); 1 = pressed, the clutch open
    */
   clutch: PedalBinding | null;
+  /**
+   * An analogue handbrake (a USB handbrake, or any lever or pedal on an axis) the player calibrated; 1 = pulled. Read with
+   * any input device, and left out of the unplugged-wheel pause: a handbrake that goes missing reads let go
+   */
+  handbrake: PedalBinding | null;
   /** Brake response curve: 1 linear, > 1 finer control at light pressure */
   brakeGamma: number;
   /** Steering dead zone around centre (fraction of half the rotation) */
@@ -310,6 +315,7 @@ export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
   throttle: null,
   brake: null,
   clutch: null,
+  handbrake: null,
   // Pedal^2.4, the brake curve of Assetto Corsa's stock wheel profile: 45 % of the braking at 72 % of the travel, so the
   // lock-up point sits deep in the pedal (load-cell pedals, which measure force, may want 1.0)
   brakeGamma: 2.4,
@@ -380,6 +386,8 @@ export interface DeviceFrame {
   clutch: number;
   /** True when a calibrated wheel clutch pedal is bound AND its Gamepad device is currently connected */
   wheelClutchConnected?: boolean;
+  /** Handbrake 0..1 (1 = pulled): its calibrated axis, or 1 with its controller or wheel button held; 0 when nothing is bound */
+  handbrake: number;
   /**
    * Steering straight to the rack, −1..1, + = right: a wheel's, or the phone's tilt while a controller drives with
    * Phone tilt on (padSteer is then unset: the stick doesn't steer)
@@ -805,8 +813,8 @@ export function padTriggerDown(b: { pressed: boolean; value: number } | undefine
   return wasDown ? b.value > PAD_TRIGGER_RELEASE : b.value >= PAD_TRIGGER_PRESS - 1e-6;
 }
 
-/** A calibrated clutch pedal 0..1 (1 = pressed), 0 without one or with its device gone */
-function wheelClutch(pads: readonly PadLike[], b: PedalBinding | null): number {
+/** A calibrated clutch pedal or handbrake 0..1 (1 = pressed), 0 without one or with its device gone */
+function axisPedal(pads: readonly PadLike[], b: PedalBinding | null): number {
   if (!b) return 0;
   const p = findPad(pads, b.padId);
   return p ? pedalValue(p.axes[b.axis] ?? b.idle, b, 1) : 0;
@@ -858,7 +866,7 @@ export class DeviceInputReader {
       if (down) triggersDown.add(button);
       return down;
     };
-    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, boostHeld: false, pressed: new Set(), source: null };
+    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, handbrake: 0, boostHeld: false, pressed: new Set(), source: null };
     const wheel = settings.wheel;
     const wheelPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
     // Pedals on their own USB device count too: losing the brake pedal silently is worse than losing the wheel
@@ -901,7 +909,7 @@ export class DeviceInputReader {
       };
       frame.throttle = pedal(wheel.throttle, 1, PAD_THROTTLE_BUTTON);
       frame.brake = pedal(wheel.brake, wheel.brakeGamma, PAD_BRAKE_BUTTON);
-      frame.clutch = wheelClutch(pads, wheel.clutch);
+      frame.clutch = axisPedal(pads, wheel.clutch);
       frame.wheelClutchConnected = Boolean(wheel.clutch && findPad(pads, wheel.clutch.padId));
 
       for (const { id } of PAD_ACTIONS) {
@@ -942,7 +950,7 @@ export class DeviceInputReader {
             wheel.brake && bPad
               ? pedalValue(bPad.axes[wheel.brake.axis] ?? wheel.brake.idle, wheel.brake, wheel.brakeGamma)
               : (pad.buttons[PAD_BRAKE_BUTTON]?.value ?? 0);
-          frame.clutch = wheelClutch(pads, wheel.clutch);
+          frame.clutch = axisPedal(pads, wheel.clutch);
           frame.wheelClutchConnected = Boolean(wheel.clutch && findPad(pads, wheel.clutch.padId));
         }
         // A wheel not set up yet shifts on bumpers and leaves MFD / TC dials unbound so wheel paddles never adjust TC
@@ -978,6 +986,7 @@ export class DeviceInputReader {
     this.triggersDown = triggersDown;
     frame.held = held;
     frame.boostHeld = held.has("boost");
+    frame.handbrake = held.has("handbrake") ? 1 : axisPedal(pads, wheel.handbrake);
     return frame;
   }
 }
@@ -1132,11 +1141,11 @@ export class DocumentedPedalBinder {
   /** One look at the pads: the pedals to bind now, or null */
   step(
     pads: readonly PadLike[],
-    wheel: Pick<WheelSettings, "steer" | PedalTarget>,
+    wheel: Pick<WheelSettings, "steer" | PedalTarget | "handbrake">,
     axesByUsage: boolean,
   ): Partial<Pick<WheelSettings, PedalTarget>> | null {
     if (!wheel.steer) return null;
-    const taken = [wheel.steer, wheel.throttle, wheel.brake, wheel.clutch].filter((b) => b !== null);
+    const taken = [wheel.steer, wheel.throttle, wheel.brake, wheel.clutch, wheel.handbrake].filter((b) => b !== null);
     let patch: Partial<Pick<WheelSettings, PedalTarget>> | null = null;
     for (const pad of pads) {
       const layout = documentedPedalAxes(pad, axesByUsage);

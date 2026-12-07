@@ -1,7 +1,7 @@
 [
   {
     "date": "2026-12-07",
-    "title": "Phone tilt for controllers, solid Monaco inner rails, a phone-sized replay bar, no headlight freeze and fewer online ghosts",
+    "title": "Phone tilt for controllers, a handbrake, solid Monaco inner rails, a phone-sized replay bar, no headlight freeze and fewer online ghosts",
     "items": [
       "Speeding through a rolling start's formation now earns a penalty as it happens: +5 s for running more than 3 km/h over the pace for a second, +10 s for 15 km/h over, so pulling ahead and braking back before green no longer works (#394).",
       "Switching the headlights on in daylight no longer freezes the game for a second on desktop; on phones and tablets in a session that never gets dark, headlights show their lenses and glow without a beam (#392).",
@@ -9,11 +9,12 @@
       "Replays on a phone fit the screen: the replay bar sits in two short rows with a button to hide it, short screens drop the cinema bars, and the replay shows the damage and dash screens of the moment being replayed (#390).",
       "The Phone HUD's timing pod now shows flags, VSC, the track limits count, penalties and damage, and race notices are smaller and clear of the speed pod in both orientations (#390).",
       "Added Steer with phone tilt under Settings, Controls, Controller for a phone clamped in a controller such as a Razer Kishi or Backbone: the gamepad drives while tilting the phone steers, with Recentre in the pause menu.",
+      "Added a handbrake on the cars that have one (the Liana, Scirocco, M1 Procar, 934 RSR and Zonda): hold Tab on a keyboard, or give it a controller button, a wheel button or a USB handbrake under Settings, Controls (#402).",
       "A stall on your own device no longer makes the other cars ghost through you online, and a low frame rate no longer reads as packet loss (#378).",
       "Monaco's inner rails at the Rascasse apex and through Anthony Noghès now stop the car instead of letting a wheel slip through (#404)."
     ],
-    "commits": 20,
-    "lastSha": "8b28c5092867bf11670abad7990443e569566928"
+    "commits": 27,
+    "lastSha": "df6e467ac85cdba502f22aef5c94d26ef3b7acf7"
   },
   {
     "date": "2026-12-06",
