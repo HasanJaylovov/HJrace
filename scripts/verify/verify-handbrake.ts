@@ -266,35 +266,56 @@ async function workerPath(): Promise<void> {
     const t = f * FRAME_S;
     return { throttle: t < 5 ? 1 : 0, ...(t >= 5 && t < 6.5 ? { handbrake: 1 } : {}) };
   };
-  const loop = loopbackTransport();
-  const host = createSimHost(loop.transport, loop.wallNowMs);
-  const car = host.adopt(vehicleModelSpec('liana').createSim(rise, null), 'liana');
-  setUp(car);
-  host.endFrame(true);
-  const sim = loop.runtime.simulatedCar!;
-  const direct = vehicleModelSpec('liana').createSim(rise, null);
-  setUp(direct);
-  let acc = 0;
-  let rearAtPull = Infinity;
-  for (let f = 0; f < 60 * 7; f++) {
-    const inputs = controls(f);
-    car.step(FRAME_S, inputs);
-    loop.advance(FRAME_S);
+  // Free running (a pad's or the keyboard's car) and in lockstep with the frames (a wheel's car, and online)
+  for (const lockstep of [false, true]) {
+    const mode = lockstep ? 'in lockstep' : 'free running';
+    const loop = loopbackTransport();
+    const host = createSimHost(loop.transport, loop.wallNowMs);
+    const car = host.adopt(vehicleModelSpec('liana').createSim(rise, null), 'liana');
+    host.lockstep = lockstep;
+    setUp(car);
     host.endFrame(true);
-    for (acc += FRAME_S; acc >= SIM_TICK_S; acc -= SIM_TICK_S) direct.step(SIM_TICK_S, inputs);
-    if (f === 60 * 6) rearAtPull = Math.max(Math.abs(sim.wheels[2].spinVel), Math.abs(sim.wheels[3].spinVel));
+    const sim = loop.runtime.simulatedCar!;
+    const direct = vehicleModelSpec('liana').createSim(rise, null);
+    setUp(direct);
+    let acc = 0;
+    let rearAtPull = Infinity;
+    let rollAfter = { rear: 0, front: 0 };
+    for (let f = 0; f < 60 * 7; f++) {
+      const inputs = controls(f);
+      car.step(FRAME_S, inputs);
+      loop.advance(FRAME_S);
+      host.endFrame(true);
+      for (acc += FRAME_S; acc >= SIM_TICK_S; acc -= SIM_TICK_S) direct.step(SIM_TICK_S, inputs);
+      if (f === 60 * 6) rearAtPull = Math.max(Math.abs(sim.wheels[2].spinVel), Math.abs(sim.wheels[3].spinVel));
+      if (f === 60 * 7 - 1) {
+        rollAfter = {
+          rear: Math.min(Math.abs(sim.wheels[2].spinVel), Math.abs(sim.wheels[3].spinVel)),
+          front: Math.min(Math.abs(sim.wheels[0].spinVel), Math.abs(sim.wheels[1].spinVel)),
+        };
+      }
+    }
+    const pose = (c: Car) => [c.worldPosition.x, c.worldPosition.z, c.vxMs, ...c.wheels.map((w) => w.spinVel)];
+    const a = pose(sim);
+    const b = pose(direct);
+    const worst = a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
+    check(`liana ${mode}: the worker drives it`, host.remote);
+    check(`liana ${mode}: the handbrake reaches the worker's car (rears locked while pulled)`, rearAtPull < 1, `rears ${rearAtPull.toFixed(2)} rad/s`);
+    check(
+      `liana ${mode}: let go, the worker's rears roll again (half a second later, nothing still pulling them)`,
+      rollAfter.front > 5 && rollAfter.rear > 0.9 * rollAfter.front,
+      `rears ${rollAfter.rear.toFixed(2)}, fronts ${rollAfter.front.toFixed(2)} rad/s`,
+    );
+    // In lockstep the worker's car parts from the directly stepped one by the same few centimetres with no handbrake
+    // at all (lockstep's own stepping): compared free running only
+    if (!lockstep) {
+      check(
+        `liana ${mode}: the worker's car ends where the directly stepped car does`,
+        worst === 0,
+        worst === 0 ? `${(sim.vxMs * 3.6).toFixed(1)} km/h` : `largest difference ${worst.toExponential(2)}`,
+      );
+    }
   }
-  const pose = (c: Car) => [c.worldPosition.x, c.worldPosition.z, c.vxMs, ...c.wheels.map((w) => w.spinVel)];
-  const a = pose(sim);
-  const b = pose(direct);
-  const worst = a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
-  check('liana: the worker drives it', host.remote);
-  check("liana: the handbrake reaches the worker's car (rears locked while pulled)", rearAtPull < 1, `rears ${rearAtPull.toFixed(2)} rad/s`);
-  check(
-    "liana: the worker's car ends where the directly stepped car does",
-    worst === 0,
-    worst === 0 ? `${(sim.vxMs * 3.6).toFixed(1)} km/h` : `largest difference ${worst.toExponential(2)}`,
-  );
 }
 
 void workerPath().then(() => {
