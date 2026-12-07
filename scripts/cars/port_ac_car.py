@@ -1311,6 +1311,14 @@ def auto_spec(m, stats, preset, by_name=None):
         alpha = d['alpha'] / 255.0
     else:
         tex = diff
+    if tex is None and diff and diff.lower() in {n.lower() for n in preset.get('skin_textures', ())} \
+            and name not in preset.get('paint', ()):
+        # A map a livery replaces stays a map where the default skin's is one flat colour (iballobar13's rear wing,
+        # carbon until a livery paints it, and race numbers the default skin leaves clear): each livery's file goes in
+        # its place
+        spec.pop('detail', None)
+        tex = multimap_bake_key(m, stats) if t is not None else diff
+        colour, alpha = None, 1.0
 
     if glass:
         mode = 'BLEND'
