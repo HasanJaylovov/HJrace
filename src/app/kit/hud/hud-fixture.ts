@@ -22,12 +22,14 @@ import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
  * - pit: the race in the pit lane, the limiter on, 85 m to the box with tyres and repairs to come
  * - overtake: the race a moment after passing the car ahead (`before` is the frame before the pass)
  * - wet: the race in the rain at dusk on intermediates, the headlights on
+ * - busy: the race with everything up at once, for a layout's fullest state: the VSC out over a yellow, two track
+ *   limits strikes of three and a 5 s penalty, and the damage scenario's car
  *
  * Every race has pit stops (one required, none made, the medium tyres chosen for the stop, the car 6 % damaged), as an
  * offline race with a pit lane does: the MFD shows its Pit page.
  */
-export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid" | "countdown" | "traffic" | "damage" | "pit" | "overtake" | "wet";
-export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid", "countdown", "traffic", "damage", "pit", "overtake", "wet"];
+export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid" | "countdown" | "traffic" | "damage" | "pit" | "overtake" | "wet" | "busy";
+export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid", "countdown", "traffic", "damage", "pit", "overtake", "wet", "busy"];
 
 export interface HudFixture {
   t: CarTelemetry;
@@ -223,7 +225,7 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
       relayed: i === 4,
     }));
   }
-  if (scenario === "damage" && race) {
+  if ((scenario === "damage" || scenario === "busy") && race) {
     race.damage = {
       front: 0.62,
       rear: 0.3,
@@ -235,6 +237,12 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
       terminal: false,
     };
     t.tireTempsC = [92, 81, 104, 70];
+  }
+  if (scenario === "busy" && race) {
+    race.vsc = { phase: "deployed", deltaS: 0.4, graceS: 0, speedKmh: 120 };
+    race.yellow = true;
+    t.trackLimits = { warnings: 2, strikesPerPenalty: 3, totalStrikes: 5, penaltyS: 5, pending: null, message: null };
+    race.standings = race.standings.map((e) => (e.isPlayer ? { ...e, penaltyS: 5 } : e));
   }
   if (scenario === "pit" && race) {
     t.speedKmh = 78;
