@@ -50,6 +50,7 @@ import {
 } from '../../src/lib/sim/mp-contact';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { resolvePlayerVsRemoteCar } from '../../src/lib/sim/ai-opponents';
+import { touchOtherPlayers } from '../../src/lib/sim/online-contacts';
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { createLcLmdhSim } from '../../src/lib/sim/proto/LcLmdhSim';
 import { getActiveTrackData } from '../../src/lib/track-data';
@@ -455,9 +456,13 @@ async function main() {
   {
     const basePeer = { isAiPeer: false, contactReady: true, stale: false, desync: false, hazard: false, ghost: false, inPitlane: false };
 
-    // Lobby practice/qualifying (race === null) with collisions ON
+    // Lobby practice/qualifying (race === null) with collisions ON, and with a room's default ghost_lap1 (a race rule)
     const practiceSolid = evaluatePeerContact({ collisionMode: 'on', localSafetyGhost: false, peer: basePeer, race: null });
-    check('lobby practice/qualifying with collisions=on is SOLID (not ghosted)', practiceSolid.solid === true && practiceSolid.passThrough === false);
+    const practiceLap1 = evaluatePeerContact({ collisionMode: 'ghost_lap1', localSafetyGhost: false, peer: basePeer, race: null });
+    check(
+      'lobby practice/qualifying with collisions=on or ghost_lap1 is SOLID (not ghosted)',
+      practiceSolid.solid === true && practiceSolid.passThrough === false && practiceLap1.solid === true,
+    );
 
     // Private room Ghost toggle (collisions === 'off')
     const ghostMode = evaluatePeerContact({ collisionMode: 'off', localSafetyGhost: false, peer: basePeer, race: null });
@@ -619,6 +624,75 @@ async function main() {
       hitF1 === true && pushedM > 0.005 && pushedM <= 1.5 / 60 + 1e-4,
       `hit=${hitF1}, pushed=${(pushedM * 100).toFixed(2)} cm`,
     );
+
+    // A room race (ghost_lap1, no fair-play guard): two cars still inside each other when the opening lap's ghost ends
+    // stay apart until first seen clear, then touch
+    {
+      const lapLen = 1000;
+      const roomRace = new MultiplayerRace(
+        { ...startInfo, id: 'room-lap1', collisions: 'ghost_lap1', trackId: 'rise', vehicle: 'lc-lmdh' },
+        lapLen,
+        'me',
+        { name: 'Me', code: 'MEE', color: '#00ff00' },
+        [
+          { peerId: 'me', name: 'Me', code: 'MEE', color: '#00ff00' },
+          { peerId: 'other', name: 'Other', code: 'OTH', color: '#ff0000' },
+        ],
+      );
+      roomRace.lapClock.reset(50);
+      roomRace.lapClock.rewindTo(50, 55, lapLen + 50);
+      const me = createLcLmdhSim(track, null);
+      const them = createLcLmdhSim(track, null);
+      me.teleportToDistance(400, 40, 0);
+      const peerAtS = (s: number, atS: number) => {
+        them.teleportToDistance(s, 40, 0);
+        const peer = {
+          peerId: 'other',
+          driverCode: 'OTH',
+          teamColorHex: '#ff0000',
+          vehicle: 'lc-lmdh',
+          position: them.worldPosition.clone(),
+          quaternion: them.worldQuaternion.clone(),
+          linearVelocity: new THREE.Vector3(0, 0, 40).applyQuaternion(them.worldQuaternion),
+          steerAngle: 0,
+          wheelRPMs: [0, 0, 0, 0],
+          throttle: 1,
+          brake: 0,
+          trackS: s,
+          speedKmh: 144,
+          isAiPeer: false,
+          contactReady: true,
+          race: { id: 'room-lap1', dist: lapLen + 50 + (s - 400), fin: null, best: null },
+        } as never;
+        roomRace.ingestPeers([peer], atS);
+        return peer;
+      };
+      const touch = (peer: never, atS: number) =>
+        touchOtherPlayers(
+          me,
+          [peer],
+          {
+            dtS: 1 / 60,
+            driving: true,
+            collisionMode: 'ghost_lap1',
+            localSafetyGhost: false,
+            race: roomRace,
+            frame: roomRace.frame(lightsOut + atS * 1000),
+            guard: roomRace.guard,
+            guardSelf: { x: me.worldPosition.x, z: me.worldPosition.z, vx: 0, vz: 40 },
+            inPitlane: () => false,
+          },
+          { x: 0, z: 40 },
+        );
+      const overlapping = touch(peerAtS(403, 60), 60);
+      const clear = touch(peerAtS(430, 61), 61);
+      const backIn = touch(peerAtS(403.5, 62), 62);
+      check(
+        'room race (ghost_lap1): cars overlapping as the opening-lap ghost ends pass through until clear, then touch',
+        roomRace.guard === null && roomRace.clearHold !== null && overlapping === 0 && clear === 0 && backIn === 1,
+        `overlapping=${overlapping} clear=${clear} backIn=${backIn}`,
+      );
+    }
   }
 
   if (failures.length > 0) {

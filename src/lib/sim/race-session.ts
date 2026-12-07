@@ -11,7 +11,7 @@ import { rollingFormationStep, rollingStartLimitMs } from "@/lib/sim/race-start"
 import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
 import { CarDamage } from "@/lib/sim/car-damage";
 import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib/sim/player-damage";
-import { ContactGuard } from "@/lib/sim/contact-guard";
+import { ClearHold, ContactGuard } from "@/lib/sim/contact-guard";
 import { OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
 import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
 import { LappedGhosts } from "@/lib/sim/lapped-ghost";
@@ -503,6 +503,7 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
+    this.clearHold = start.collisions === "ghost_lap1" || start.collisions === "protected" ? new ClearHold() : null;
     this.stewards = new StewardClient(localPeerId, start.ghostedPeers, start.probationPeers);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
@@ -712,6 +713,8 @@ export class MultiplayerRace {
 
   /** The fair-play rule of an open race (collision rule 'protected'), applied on top of `collisionsActiveWith` */
   readonly guard: ContactGuard | null;
+  /** Pairs still overlapping when the opening lap's ghost ends stay apart until clear (`ClearHold`); null with `on`/`off` */
+  readonly clearHold: ClearHold | null;
 
   /**
    * Contact with one other player this frame. With `ghost_lap1` and `protected` (open races) both cars must be past the
