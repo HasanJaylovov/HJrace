@@ -612,6 +612,19 @@ check('a save from before keeps the default layout', JSON.stringify(parsePlayerS
   check('… Overtake moved on its own: the same, and Overtake where it was put', otAlone.stack && cols(otAlone) === 'aero@0,0 boost@1,0 headlights@0,1' && own(otAlone, 'overtake')!.box.x < row.x - 200, cols(otAlone));
   const aeroAlone = laid(phone, { aero: { x: -45, y: -40, scale: 1 } });
   check('… active aero moved on its own: Boost takes its place', cols(aeroAlone) === 'boost@0,0 overtake@0,1 headlights@1,1', cols(aeroAlone));
+  // A nudge: the button keeps its place in the row while it is still over it, so nothing slides under it, and the row
+  // stays stacked
+  const nudged = (id: string, dx: number) => {
+    const it = inRow(plain).find((b) => b.id === id)!;
+    const p = touchButtonPart(plain.ctx, it)!;
+    return laid(phone, { [id]: { ...p, x: p.x + (dx / plain.shown.frame.W) * 100 } });
+  };
+  const aeroNudged = nudged('aero', -10);
+  check('active aero nudged 10 px: Boost stays beside it, not under it', aeroNudged.stack && cols(aeroNudged) === 'boost@1,0 overtake@0,1 headlights@1,1' && Math.abs(own(aeroNudged, 'aero')!.box.x - (row.x + row.w - m.button - 10)) < 0.3, cols(aeroNudged));
+  const otNudged = nudged('overtake', -10);
+  check('Overtake nudged 10 px: still stacked, the headlamp where it was', otNudged.stack && cols(otNudged) === 'aero@0,0 boost@1,0 headlights@1,1', `${otNudged.stack ? 'stacked' : 'one row'} ${cols(otNudged)}`);
+  const otUp = nudged('overtake', 0);
+  check('… and put back exactly, the same as never moved', otUp.stack && cols(otUp) === 'aero@0,0 boost@1,0 headlights@1,1' && near(own(otUp, 'overtake')!.box, inRow(plain).find((b) => b.id === 'overtake')!.box));
   const bothTop = laid(phone, { overtake: { x: -45, y: -40, scale: 1 }, headlights: { x: -55, y: -40, scale: 1 } });
   check('both of the top row moved on their own: one row, nothing kept for them', !bothTop.stack && !touchStackKeepsTop(touchClusters(m, { layout: 'sliders', tilt: false, tiltNote: false, slots: touchButtonSlots(F1, false), stack: true }), { overtake: { x: 0, y: 0, scale: 1 }, headlights: { x: 0, y: 0, scale: 1 } }) && cols(bothTop) === 'aero@0,0 boost@1,0', cols(bothTop));
   const big = laid({ ...phone, size: TOUCH_SIZE_MAX });
