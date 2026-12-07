@@ -3340,6 +3340,12 @@ def plan_ksanim_clips(clip_paths: dict[str, str], nodes: list[dict[str, Any]]) -
             # Prefer transform node (kind == 1) when both dummy & mesh share a name
             cands = by_name[tname]
             chosen = next((idx for idx in cands if nodes[idx].get('kind') == 1), cands[0])
+            # A track that holds its node at its rest transform in every frame moves nothing. Some exporters write one for
+            # each ancestor of the moving part (the car's root, COCKPIT_HR): taken as animated, they made every mesh
+            # under them part of a clip, the whole car or the cockpit with its steering wheel
+            rest = nodes[chosen].get('local')
+            if rest is not None and all(np.allclose(m, rest, atol=1e-6) for m in mats):
+                continue
             animated_node_indices.add(chosen)
             matched_tracks[tname] = mats
         if matched_tracks:
