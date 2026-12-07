@@ -118,6 +118,10 @@ interface HarnessQuery {
   limits: boolean;
   /** The pit pill boxing on the way in, the entry 250 m ahead on the left (`pit=approach`) */
   pit: "approach" | null;
+  /** The running lap cut for track limits (`invalid=1`) */
+  invalid: boolean;
+  /** No lap to compare the running one with yet (`delta=none`) */
+  noDelta: boolean;
 }
 
 const LAP_KINDS = ["delta", "pb", "invalid", "waiting"] as const;
@@ -287,6 +291,8 @@ function readQuery(): HarnessQuery {
     limits: q.get("limits") === "1",
     flag: q.get("flag") === "blue" || q.get("flag") === "blueWarn" || q.get("flag") === "lapped" ? (q.get("flag") as HarnessQuery["flag"]) : null,
     pit: q.get("pit") === "approach" ? "approach" : null,
+    invalid: q.get("invalid") === "1",
+    noDelta: q.get("delta") === "none",
     gt: readGtLike(q.get("gt")),
     tp: readTinyPedal(q.get("tp")),
   };
@@ -339,6 +345,7 @@ function readGtLike(raw: string | null): GtLikeSettings {
  * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
  * `limits=1` race control's banner calling the lap deleted, `flag=blue|blueWarn|lapped` the blue flag (large for its
  * first seconds), after its warning, or a lapped car ahead, `pit=approach` the pit pill after a Box call on the way in.
+ * `invalid=1` cuts the running lap for track limits, and `delta=none` draws the HUD before there is a lap to compare with.
  * `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
@@ -475,7 +482,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
         <HudRunProvider t={t}>
           <Style
             t={t}
-            deltaS={fixture.deltaS}
+            deltaS={query.noDelta ? null : fixture.deltaS}
             map={map}
             compound={fixture.compound}
             revRange={revRangeOf(fixture.t)}
@@ -483,7 +490,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
             trackCode="RWA"
             mfd={phone || query.touch ? undefined : mfd}
             ffb={query.ffb ? <FfbMeter force={0.34} clipping={false} peak={0.78} /> : null}
-            lapInvalid={false}
+            lapInvalid={query.invalid}
             towerGaps="interval"
             mapMode={query.map}
             weather={query.scenario === "lights" ? null : fixture.weather}
