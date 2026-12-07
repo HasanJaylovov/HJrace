@@ -8,6 +8,8 @@
       "Car interiors in the cockpit view are lighter: glass no longer shadows the cabin, ambient occlusion fades close to the camera, and dark cabin trim such as the Zonda's suede and carbon reads again (#365).",
       "Replays on a phone fit the screen: the replay bar sits in two short rows with a button to hide it, short screens drop the cinema bars, and the replay shows the damage and dash screens of the moment being replayed (#390).",
       "The Phone HUD is redesigned with no panels: the position, the gear and speed, and the lap clock and delta sit in the top corners in large type, and the map and best lap are gone. Flags, VSC, the track limits count, penalties and damage show under the delta, the delta stays in view on a cut lap, and the touch buttons are plain outlines (#390).",
+      "Where the screen has room, Overtake and the headlamp now sit in a row above active aero and Boost, so the touch driving buttons reach less far into the middle of the screen. With a large touch size or the controls raised high, they stay in one row as before.",
+      "In the HUD and touch controls editor, each driving button can be moved and resized on its own: tap the row of buttons, then tap one of them. The frames no longer carry names and buttons of their own; tap a frame and its name, size, Hide and Reset show in the editor's bar (#414).",
       "Added Steer with phone tilt under Settings, Controls, Controller for a phone clamped in a controller such as a Razer Kishi or Backbone: the gamepad drives while tilting the phone steers, with Recentre in the pause menu.",
       "Added a handbrake on the cars that have one (the Liana, Scirocco, M1 Procar, 934 RSR and Zonda): hold Tab on a keyboard, or give it a controller button, a wheel button or a USB handbrake under Settings, Controls (#402).",
       "A stall on your own device no longer makes the other cars ghost through you online, and a low frame rate no longer reads as packet loss (#378).",
@@ -17,8 +19,8 @@
       "Safety ratings start again at 50 for everyone, because the old ones also took points from drivers who were hit. A driver whose rating falls under 20 races the open races as a ghost until it climbs back over 30, and that bar rises each time.",
       "The open race rotation now has every car and 36 circuits, 61 pairs in all, and every pair still comes up at least once a day."
     ],
-    "commits": 49,
-    "lastSha": "dd79b771684c46f4c8b9fe523ac4ecfb8a7cb2d6"
+    "commits": 54,
+    "lastSha": "68c9199ecb6ce184aba443e491e864946a66ea8a"
   },
   {
     "date": "2026-12-06",
