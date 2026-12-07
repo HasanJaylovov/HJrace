@@ -10,7 +10,8 @@
  * then maps back with Rx(−θ). The spin group re-applies Rx(θ), so the deformed vertices land in the wheel frame and
  * the tread texture still rolls.
  *
- * Deformation in the carrier frame, with d = δ · gain the visual deflection:
+ * Deformation in the carrier frame, with d the drawn squash (the physics' deflection δ, or how far a wheel the rig puts
+ * on its physics hub reaches into the drawn road):
  *  - road: the plane n · p = w under the hub (n its normal in the carrier frame, so body roll and pitch, crown,
  *    banking, kerb slopes and the wheel's own camber all come from the relative orientation), plus a piecewise-linear
  *    profile e(x) + e(z) above that plane through road samples across and along the tread, with a knot either side
@@ -25,8 +26,8 @@
  *    the road's, so the patch comes out flat (and follows a kerb's step across or along it) with a crisp tread edge.
  *  - sidewall bulge: shoulders are pushed outward along the axle (on the road plane) by 0.8 · d · w, off the bead.
  *
- * `gain` (default 1.4) exaggerates the squeeze and shear so they read at chase-camera distance. The same exaggerated
- * deflection is `axleDropM`: the rig puts the hub (R − d) from the road, so the flat patch lands on it.
+ * `gain` (default 1.4) exaggerates the shear so it reads at chase-camera distance. The squash is never exaggerated: it
+ * is `axleDropM`, and a wheel seated on the road has its hub (R − d) from it, so the flat patch lands on the road.
  */
 import * as THREE from 'three';
 import { markMovesVertices } from './depth-prepass';
@@ -95,14 +96,20 @@ export interface TyreDeformationHandle {
   readonly halfWidthM: number;
   /** The road under the tyre, in its carrier frame (`corner-rig.ts` writes it each frame before `update`) */
   readonly road: TyreRoad;
-  /** Visual radial deflection (m) the tyre takes under this state: what `update` sets `axleDropM` to */
+  /**
+   * The radial deflection (m) the tyre is drawn with under this state when the rig seats it on the road: the
+   * physics' own, never exaggerated (a deeper squash than the hub's drop sinks the tyre into the road)
+   */
   deflectionOf(state: TyreVisualState): number;
+  /** The drawn squash (m) for a tyre reaching `overlapM` into the road under its hub: never below 0, capped */
+  squashOf(overlapM: number): number;
   /**
    * Writes the uniforms for this frame from the tyre state and `road`. Allocation-free.
    * `spinAngleRad` is the spin group's rotation.x (= the physics wheelRotationRad for this corner). The sidewall
-   * bulge takes its side from the vertex's own x, so the corner's side is not needed.
+   * bulge takes its side from the vertex's own x, so the corner's side is not needed. `squashM`: the drawn squash
+   * (the geometric overlap of a wheel on its physics hub, `squashOf`); absent, `deflectionOf(state)`.
    */
-  update(state: TyreVisualState, spinAngleRad: number): void;
+  update(state: TyreVisualState, spinAngleRad: number, squashM?: number): void;
   /**
    * The tyre's wear and heat as it looks (tyre-look.ts), from its car's own state. Until a car sets one, the tyre
    * shows the field's estimate
@@ -120,7 +127,7 @@ export interface TyreDeformationOptions {
   unloadedRadiusM: number;
   /** Half the tread width (m): the sidewall faces sit at |x| ≈ halfWidthM */
   halfWidthM: number;
-  /** Visual exaggeration of the radial deflection and carcass shear (default 1.4) */
+  /** Visual exaggeration of the carcass shear (default 1.4); the squash is always drawn as it is */
   gain?: number;
   /** Draw the Pirelli sidewall (pirelli-sidewall.ts) over the model's own, in this compound's colours */
   pirelliSidewall?: TireCompound;
@@ -399,9 +406,9 @@ export function installTyreDeformation(
   distance.customProgramCacheKey = () => 'lc26-tyre-deform-distance';
   mesh.customDistanceMaterial = distance;
 
-  const deflectionOf = (state: TyreVisualState) =>
-    // Physical deflection exaggerated, never past half the radius (a wild load spike would fold the tyre)
-    Math.min(Math.max(0, state.verticalDeflectionM) * gain, 0.5 * unloaded);
+  // Never past half the radius (a wild load spike would fold the tyre)
+  const squashOf = (overlapM: number) => Math.min(Math.max(0, overlapM), 0.5 * unloaded);
+  const deflectionOf = (state: TyreVisualState) => squashOf(state.verticalDeflectionM);
 
   const handle: TyreDeformationHandle = {
     material,
@@ -410,8 +417,9 @@ export function installTyreDeformation(
     road,
     axleDropM: 0,
     deflectionOf,
-    update(state, spinAngleRad) {
-      const visual = deflectionOf(state);
+    squashOf,
+    update(state, spinAngleRad, squashM) {
+      const visual = squashM ?? deflectionOf(state);
       uniforms.uSpinAngle.value = spinAngleRad;
       uniforms.uDeflection.value = visual;
       // Contact-patch half-angle acos((R − d) / R): its half-length is √(2Rd − d²)
