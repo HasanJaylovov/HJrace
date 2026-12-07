@@ -1,27 +1,85 @@
 import * as THREE from "three";
 import { scalePointsWithRender } from "./point-scale";
-import type { CarTelemetry } from "@/types/f1";
+import type { CarTelemetry, PlankContactTelemetry } from "@/types/f1";
+import { drainPlankContact, newPlankContact, PLANK_FAR_M } from "@/lib/sim/plank-contact";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
 import { fxTest } from "./fx-test";
 
-const SPARK_COUNT = 48;
-const SPARKS_PER_S = 120;
-/** Where the plank scrapes: this far behind the car's centre (m) */
-const EMIT_BEHIND_M = 1.9;
+/**
+ * How near the road a plank point may come before it sparks without touching (m). At 0 only contact sparks; above
+ * it, a point within this of the road sparks too, the more the nearer.
+ */
+export const SPARK_CLEARANCE_M = 0;
 
-/** The car the sparks come from: its pose, forward speed and what it is touching */
+const SPARK_COUNT = 48;
+/** Friction work (J) the plank slides off the road for each spark it throws (a 12 ms strike at 190 km/h slides off ~500 J) */
+const SPARK_WORK_J = 20;
+/** Sparks a second off a point at the road, sparking from nearness alone (`SPARK_CLEARANCE_M`) */
+const NEAR_SPARKS_PER_S = 160;
+/** Below this speed (m/s) a near point throws fewer sparks, in proportion; none at a standstill */
+const NEAR_FULL_SPEED_MS = 25;
+/** The most time (s) one window's nearness counts for: a window that waited (a hidden page, a reset's settling) is no shower */
+const NEAR_SPAN_MAX_S = 0.1;
+/** The most sparks one frame throws (Ultra's GPU makes `thicken.sparks` of each) */
+const MAX_SPARKS_PER_FRAME = 40;
+/** `?fxtest=sparks`: the friction power (W) every plank point is taken to slide off */
+const FXTEST_POWER_W = 30_000;
+/** The road glow under the contact stays on this long (s) after the last spark, across frames with no new window */
+const SCRAPE_HOLD_S = 0.08;
+/** The sparks' speed along the car's heading, as a share of the car's: they trail it */
+const TRAIL_SHARE_MIN = 0.3;
+const TRAIL_SHARE_MAX = 0.7;
+
+/** The car the sparks come from: its pose, forward speed and its plank's contact */
 export interface SparkingCar {
   worldPosition: THREE.Vector3;
   worldQuaternion: THREE.Quaternion;
   vxMs: number;
-  telemetry: Pick<CarTelemetry, "speedKmh" | "verticalG" | "onKerbLeft" | "onKerbRight">;
-  /** Its wheels (FR, FL, RR, RL): the road's height under the rear ones (Ultra's sparks bounce off it) */
-  wheels?: readonly { readonly zRoad: number }[];
+  telemetry: Pick<CarTelemetry, "plankContact">;
 }
 
 /**
- * Titanium skid-block sparks from under a car's floor: thrown off while it bottoms out at speed (over 280 km/h
- * under more than 1.15 g of vertical load) or rides a kerb.
+ * The drawn body's plank (rig frame, m): where its front and rear ends are along the car, for a body whose plank is
+ * not where the vehicle model's probe points sit (`drawnPlankOf`, body-floor.ts)
+ */
+export interface DrawnPlank {
+  frontZ: number;
+  rearZ: number;
+}
+
+/**
+ * Sparks owed to each plank point by a window of its contact (fractional; summed into `out`): the friction work it slid
+ * off, or, within `clearanceM` of the road without touching, its nearness for the window's time at `speedMs`
+ */
+export function plankSparkCounts(c: PlankContactTelemetry, speedMs: number, clearanceM: number, out: number[]): number {
+  let total = 0;
+  for (let k = 0; k < 4; k++) {
+    let n = 0;
+    if (k < c.count) {
+      if (c.workJ[k] > 0) n = c.workJ[k] / SPARK_WORK_J;
+      else if (clearanceM > 0 && c.minClearanceM[k] < clearanceM) {
+        const nearness = 1 - Math.max(0, c.minClearanceM[k]) / clearanceM;
+        n = NEAR_SPARKS_PER_S * nearness * Math.min(c.spanS, NEAR_SPAN_MAX_S) * Math.min(1, Math.max(0, speedMs) / NEAR_FULL_SPEED_MS);
+      }
+    }
+    out[k] = n;
+    total += n;
+  }
+  return total;
+}
+
+const _counts = [0, 0, 0, 0];
+const _fake = newPlankContact();
+/** `?fxtest=sparks` on a car with no plank contact of its own: a plank's ends about where an F1 car's are */
+const FXTEST_POINTS = [0, 0.05, 1.6, 0, 0.05, -1.4, 0, 0, 0, 0, 0, 0];
+const _local = new THREE.Vector3();
+const _up = new THREE.Vector3();
+
+/**
+ * Titanium skid-block sparks from under a car's floor, thrown where the plank (or the skid block's corners) actually
+ * slides on the road, as the physics reports it (`CarTelemetry.plankContact`): as many as the friction work, at the
+ * contact on the road, spread across the plank. They leave at a share of the car's speed, so they trail it, skip off
+ * the road and cool from white to orange. Visual only: reading the contact drains its window.
  */
 export class FloorSparks {
   readonly points: THREE.Points;
@@ -29,20 +87,20 @@ export class FloorSparks {
   private readonly positions = new Float32Array(SPARK_COUNT * 3);
   private readonly velocities = Array.from({ length: SPARK_COUNT }, () => new THREE.Vector3());
   private readonly lives = new Float32Array(SPARK_COUNT);
+  private readonly grounds = new Float32Array(SPARK_COUNT);
   private next = 0;
-  /** Sparks owed to the emitter, so the rate is per second rather than per rendered frame */
-  private owed = 0;
   private readonly fwd = new THREE.Vector3();
-  private readonly right = new THREE.Vector3();
+  private readonly left = new THREE.Vector3();
   /**
    * Ultra's GPU particles (gpu-particles-gpu.ts), or null: the sparks go there instead (more of them, bouncing off the
-   * road, glowing), and this pool runs dry
+   * road, glowing as trails), and this pool runs dry
    */
   gpuSink: GpuParticleSink | null = null;
   private readonly gpuSpawn = newSpawn();
-  /** Whether the car scraped this frame, and where (the plank's contact on the road): Ultra lights the road there */
+  /** Whether the car scraped lately, and where (the heaviest contact, on the road): Ultra lights the road there */
   scraping = false;
   readonly contact = new THREE.Vector3();
+  private scrapeHeldS = 0;
 
   constructor() {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
@@ -52,45 +110,44 @@ export class FloorSparks {
     );
   }
 
-  /** Emits from `car` when it is scraping (null: nothing emits) and moves the sparks already in the air */
-  update(dt: number, car: SparkingCar | null): void {
-    const t = car?.telemetry;
-    // `?fxtest=sparks`: the plank scrapes whatever the car does (fx-test.ts)
-    const scraping = !!t && ((t.speedKmh > 280 && (t.verticalG ?? 1.0) > 1.15) || t.onKerbLeft || t.onKerbRight || fxTest("sparks"));
-    this.scraping = !!car && scraping;
-    if (car && scraping) {
-      const forward = this.fwd.set(0, 0, 1).applyQuaternion(car.worldQuaternion);
-      const right = this.right.set(-1, 0, 0).applyQuaternion(car.worldQuaternion);
-      this.contact.copy(car.worldPosition).addScaledVector(forward, -EMIT_BEHIND_M);
-      // Ultra's GPU takes them all; this pool runs dry
-      this.owed = this.gpuSink ? 0 : Math.min(SPARK_COUNT, this.owed + dt * SPARKS_PER_S);
-      for (; this.owed >= 1; this.owed--) {
-        const idx = this.next % SPARK_COUNT;
-        this.next++;
-        const side = (Math.random() - 0.5) * 0.7;
-        const p = car.worldPosition;
-        this.positions[idx * 3] = p.x - forward.x * EMIT_BEHIND_M + right.x * side;
-        this.positions[idx * 3 + 1] = p.y - forward.y * EMIT_BEHIND_M + right.y * side + 0.08;
-        this.positions[idx * 3 + 2] = p.z - forward.z * EMIT_BEHIND_M + right.z * side;
-        const v = this.velocities[idx].copy(forward).multiplyScalar(-car.vxMs * 0.35);
-        v.x += (Math.random() - 0.5) * 6;
-        v.y += 1.8 + Math.random() * 3.5;
-        v.z += (Math.random() - 0.5) * 6;
-        this.lives[idx] = 0.25 + Math.random() * 0.2;
+  /**
+   * Emits from `car` where its plank touched since the last call (null: nothing emits) and moves the sparks already in
+   * the air. `body`: the drawn body's plank ends, when its plank is not at the vehicle model's probe points
+   */
+  update(dt: number, car: SparkingCar | null, body: DrawnPlank | null = null): void {
+    let emitted = 0;
+    const c = car?.telemetry.plankContact;
+    if (car) {
+      let window = c;
+      // `?fxtest=sparks`: every plank point slides on the road whatever the car does (fx-test.ts)
+      if (fxTest("sparks")) window = this.fxTestWindow(c, dt);
+      if (window && window.count > 0) {
+        const total = plankSparkCounts(window, car.vxMs, SPARK_CLEARANCE_M, _counts);
+        if (total > 0) emitted = this.emit(car, window, body);
       }
-      const sink = this.gpuSink;
-      if (sink) this.emitGpu(sink, car, forward, right, dt);
-    } else {
-      this.owed = 0;
     }
+    // The window is read: drained, so the next frame sees only what is new
+    if (c) drainPlankContact(c);
+    this.scrapeHeldS = emitted > 0 ? SCRAPE_HOLD_S : Math.max(0, this.scrapeHeldS - dt);
+    this.scraping = !!car && this.scrapeHeldS > 0;
 
     for (let i = 0; i < SPARK_COUNT; i++) {
       if (this.lives[i] > 0) {
         this.lives[i] -= dt;
-        this.positions[i * 3] += this.velocities[i].x * dt;
-        this.positions[i * 3 + 1] += this.velocities[i].y * dt;
-        this.positions[i * 3 + 2] += this.velocities[i].z * dt;
-        this.velocities[i].y -= 9.81 * dt;
+        const v = this.velocities[i];
+        this.positions[i * 3] += v.x * dt;
+        this.positions[i * 3 + 1] += v.y * dt;
+        this.positions[i * 3 + 2] += v.z * dt;
+        v.y -= 9.81 * dt;
+        // Skipping off the road, as the GPU's do
+        if (this.positions[i * 3 + 1] < this.grounds[i]) {
+          this.positions[i * 3 + 1] = this.grounds[i];
+          if (v.y < 0) {
+            v.y *= -0.45;
+            v.x *= 0.62;
+            v.z *= 0.62;
+          }
+        }
       } else {
         this.positions[i * 3 + 1] = -999;
       }
@@ -98,49 +155,118 @@ export class FloorSparks {
     this.geometry.attributes.position.needsUpdate = true;
   }
 
-  private gpuOwed = 0;
-
-  /** Ultra: titanium sparks on the GPU, white-hot and cooling to red, skipping off the road behind the car */
-  private emitGpu(sink: GpuParticleSink, car: SparkingCar, forward: THREE.Vector3, right: THREE.Vector3, dt: number): void {
-    this.gpuOwed = Math.min(SPARK_COUNT, this.gpuOwed + dt * SPARKS_PER_S);
-    const g = this.gpuSpawn;
-    const p = car.worldPosition;
-    // The plank rides just above the road (the car's origin sits higher, inside its body)
-    const w = car.wheels;
-    const road = w && w.length >= 4 ? 0.5 * (w[2].zRoad + w[3].zRoad) : p.y;
-    for (; this.gpuOwed >= 1; this.gpuOwed--) {
-      const side = (Math.random() - 0.5) * 0.7;
-      g.x = p.x - forward.x * EMIT_BEHIND_M + right.x * side;
-      g.y = road + 0.04;
-      g.z = p.z - forward.z * EMIT_BEHIND_M + right.z * side;
-      // Dragged along the road: a fifth of the car's speed, so they stream out behind it
-      g.vx = forward.x * car.vxMs * 0.2;
-      g.vy = 1.2 + Math.random() * 3.2;
-      g.vz = forward.z * car.vxMs * 0.2;
-      g.ground = road + 0.01;
-      g.life = 0.3 + Math.random() * 0.35;
-      g.size0 = 0.022;
-      g.size1 = 0.016;
-      g.alpha = 1;
-      g.spin = 0;
-      g.spinRate = 0;
-      g.glow = 0;
-      g.glowFade = 0;
-      // White-hot titanium (linear, past 1: the bloom catches it)
-      g.r = 9;
-      g.g = 6.2;
-      g.b = 3.2;
-      g.solidLight = 0;
-      g.drag = 0.6;
-      g.gravity = 9.81;
-      g.rise = 0;
-      g.bounce = 0.45;
-      g.count = sink.thicken.sparks;
-      g.posJitter = 0.05;
-      g.velJitter = 2.6;
-      g.sizeJitter = 0.3;
-      sink.spawn("glow", g);
+  /** `?fxtest=sparks`: the car's window with every point sliding at FXTEST_POWER_W (its own points, else the body's ends) */
+  private fxTestWindow(c: PlankContactTelemetry | undefined, dt: number): PlankContactTelemetry {
+    const w = _fake;
+    const own = !!c && c.count > 0;
+    w.count = own ? c.count : 2;
+    w.halfWidthM = own ? c.halfWidthM : 0.15;
+    for (let i = 0; i < 12; i++) w.points[i] = own ? c.points[i] : FXTEST_POINTS[i];
+    for (let k = 0; k < 4; k++) {
+      w.workJ[k] = k < w.count ? FXTEST_POWER_W * dt : 0;
+      w.contactS[k] = k < w.count ? dt : 0;
+      w.minClearanceM[k] = 0;
     }
+    w.spanS = dt;
+    return w;
+  }
+
+  /** Throws the sparks owed (`_counts`) from each point of `w`, on the road under it; returns how many */
+  private emit(car: SparkingCar, w: PlankContactTelemetry, body: DrawnPlank | null): number {
+    const q = car.worldQuaternion;
+    const forward = this.fwd.set(0, 0, 1).applyQuaternion(q);
+    const left = this.left.set(1, 0, 0).applyQuaternion(q);
+    const up = _up.set(0, 1, 0).applyQuaternion(q);
+    let heaviest = -1;
+    let thrown = 0;
+    for (let k = 0; k < w.count; k++) {
+      // Whole sparks, and the fraction left over as a chance of one more
+      const owed = _counts[k];
+      let n = Math.floor(owed) + (Math.random() < owed - Math.floor(owed) ? 1 : 0);
+      n = Math.min(n, MAX_SPARKS_PER_FRAME - thrown);
+      if (n <= 0) continue;
+      const px = w.points[3 * k];
+      const py = w.points[3 * k + 1];
+      const pz = w.points[3 * k + 2];
+      const isFront = pz > 0;
+      const z = body ? (isFront ? body.frontZ : body.rearZ) : pz;
+      // The road under the point: its clearance below it (pressed in: above it), in the car's frame
+      const clear = w.minClearanceM[k] < PLANK_FAR_M ? THREE.MathUtils.clamp(w.minClearanceM[k], -0.03, 0.05) : 0;
+      const roadY = py - clear;
+      if (owed > (heaviest >= 0 ? _counts[heaviest] : 0)) heaviest = k;
+      for (let i = 0; i < n; i++) {
+        // Across the plank: its whole width from a centre point, the touching side's half from a corner
+        const x = w.count === 4 ? px * Math.random() : (Math.random() * 2 - 1) * w.halfWidthM;
+        _local.set(x, roadY, z).applyQuaternion(q).add(car.worldPosition);
+        const ground = _local.y;
+        const share = TRAIL_SHARE_MIN + (TRAIL_SHARE_MAX - TRAIL_SHARE_MIN) * Math.random();
+        const along = car.vxMs * share;
+        const rise = 0.5 + Math.random() * 2;
+        const sideways = (Math.random() - 0.5) * 2.4;
+        const vx = forward.x * along + up.x * rise + left.x * sideways;
+        const vy = forward.y * along + up.y * rise + left.y * sideways;
+        const vz = forward.z * along + up.z * rise + left.z * sideways;
+        if (this.gpuSink) this.spawnGpu(this.gpuSink, _local, vx, vy, vz, ground);
+        else this.spawnCpu(_local, vx, vy, vz, ground);
+      }
+      thrown += n;
+    }
+    if (heaviest >= 0) {
+      const k = heaviest;
+      const pz = w.points[3 * k + 2];
+      const clear = w.minClearanceM[k] < PLANK_FAR_M ? THREE.MathUtils.clamp(w.minClearanceM[k], -0.03, 0.05) : 0;
+      this.contact
+        .set(w.count === 4 ? w.points[3 * k] : 0, w.points[3 * k + 1] - clear, body ? (pz > 0 ? body.frontZ : body.rearZ) : pz)
+        .applyQuaternion(q)
+        .add(car.worldPosition);
+    }
+    return thrown;
+  }
+
+  private spawnCpu(at: THREE.Vector3, vx: number, vy: number, vz: number, ground: number): void {
+    const idx = this.next % SPARK_COUNT;
+    this.next++;
+    this.positions[idx * 3] = at.x;
+    this.positions[idx * 3 + 1] = at.y + 0.02;
+    this.positions[idx * 3 + 2] = at.z;
+    this.velocities[idx].set(vx, vy, vz);
+    this.grounds[idx] = ground;
+    this.lives[idx] = 0.25 + Math.random() * 0.2;
+  }
+
+  /** Ultra: a titanium spark on the GPU, white-hot and cooling to orange, drawn as its trail, skipping off the road */
+  private spawnGpu(sink: GpuParticleSink, at: THREE.Vector3, vx: number, vy: number, vz: number, ground: number): void {
+    const g = this.gpuSpawn;
+    g.x = at.x;
+    g.y = at.y + 0.02;
+    g.z = at.z;
+    g.vx = vx;
+    g.vy = vy;
+    g.vz = vz;
+    g.ground = ground + 0.01;
+    g.life = 0.3 + Math.random() * 0.35;
+    g.size0 = 0.022;
+    g.size1 = 0.016;
+    g.alpha = 1;
+    g.spin = 0;
+    g.spinRate = 0;
+    g.glow = 0;
+    g.glowFade = 0;
+    // White-hot titanium (linear, past 1: the bloom catches it)
+    g.r = 9;
+    g.g = 6.2;
+    g.b = 3.2;
+    g.solidLight = 0;
+    g.drag = 0.6;
+    g.gravity = 9.81;
+    g.rise = 0;
+    g.bounce = 0.45;
+    g.trail = 1;
+    g.count = sink.thicken.sparks;
+    g.posJitter = 0.03;
+    g.velJitter = 0.8;
+    g.sizeJitter = 0.3;
+    sink.spawn("glow", g);
   }
 
   dispose(): void {

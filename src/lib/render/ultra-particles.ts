@@ -158,7 +158,7 @@ export class UltraParticles {
     if (player && d > 0) {
       this.playerFlames(d, player);
       this.playerSteam(d, player);
-      this.sparkGlowFrame(d, player);
+      this.sparkGlowFrame(d);
     } else {
       this.pops.length = 0;
       this.setSparkGlow(0, null);
@@ -334,8 +334,8 @@ export class UltraParticles {
     this.gpu.setGroundGlow(0, { x: at?.x ?? 0, y: at?.y ?? 0, z: at?.z ?? 0, radius: 1.1, intensity: at ? level : 0 });
   }
 
-  /** The plank's sparks light the road under the car's tail, flickering */
-  private sparkGlowFrame(d: number, car: UltraPlayerCar): void {
+  /** The plank's sparks light the road where it slides, flickering */
+  private sparkGlowFrame(d: number): void {
     const sp = this.targets.sparks;
     const target = sp.scraping ? 1 : 0;
     this.sparkGlow += (target - this.sparkGlow) * (1 - Math.exp(-d / (target > this.sparkGlow ? 0.03 : 0.12)));
@@ -343,9 +343,8 @@ export class UltraParticles {
       this.setSparkGlow(0, null);
       return;
     }
-    const ground = 0.5 * (car.wheels[2].zRoad + car.wheels[3].zRoad);
     const flicker = 0.7 + 0.6 * Math.random();
-    this.setSparkGlow(1.8 * this.sparkGlow * flicker, { x: sp.contact.x, y: ground, z: sp.contact.z });
+    this.setSparkGlow(1.8 * this.sparkGlow * flicker, { x: sp.contact.x, y: sp.contact.y, z: sp.contact.z });
   }
 
   /**

@@ -24,7 +24,7 @@ import { setKtx2Renderer } from "@/lib/render/ktx2";
 import { Gt3DashDisplay, gt3MirrorPatches } from "@/lib/render/gt3-dash-display";
 import { createPortedCarRig, lcLmdhCameraAnchors, placeholderBody } from "@/lib/ported-car-model";
 import { defaultGtTyreBrand, resolveGtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
-import { staticFloorOf } from "@/lib/render/body-floor";
+import { drawnPlankOf, staticFloorOf } from "@/lib/render/body-floor";
 import { FloorSparks } from "@/lib/render/floor-sparks";
 import { UltraParticles } from "@/lib/render/ultra-particles";
 import { queueCompile } from "@/lib/render/compile-queue";
@@ -8633,7 +8633,11 @@ export class DriveSession {
         // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
         trackState.update(drawDtS, driving ? fxCar : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
-        floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? fxCar : null);
+        {
+          // From the drawn body's plank (the model the rig was fitted to), where the physics says it slides
+          const rig = rigModel(carRigCar);
+          floorSparks.update(drawDtS, driving && rig.floorSparks ? fxCar : null, drawnPlankOf(rig.rigConfig));
+        }
         // Ultra's particles: its extras, then the GPU's step for everything thrown this frame
         ultraParticles?.frame(renderer, drawDtS, driving ? fxCar : null, drawnPeers);
 
