@@ -8,12 +8,14 @@ import { usePhoneLayout } from "@/components/hud/styles/PhoneHud";
 import { hudPanelsKey, rememberedHudPanels, useTouchFrame } from "@/components/hud/touch-frame";
 import {
   TOUCH_CHROME,
-  fitTouchLayout,
+  fitTouchLayouts,
   phoneHudKeepOuts,
   placeTouchParts,
+  touchButtonRows,
   touchButtonSlots,
   touchClusters,
   touchMetrics,
+  touchStackCollides,
   type Box,
   type PlacedItem,
   type TouchMetrics,
@@ -35,19 +37,18 @@ function halves(b: Box, gap: number): [Box, Box] {
   ];
 }
 
-/** The driving buttons' circles in their row's box, filled from the cluster's side and wrapped upwards */
-function buttonDots(item: PlacedItem, n: number, m: TouchMetrics): { cx: number; cy: number; r: number }[] {
+/** The driving buttons' circles in their rows' box (bottom row first), each row filled from the cluster's side */
+function buttonDots(item: PlacedItem, rows: number[], m: TouchMetrics): { cx: number; cy: number; r: number }[] {
   const d = m.button * item.scale;
   const gap = m.buttonGap * item.scale;
-  const perRow = item.side === "right" ? Math.min(n, m.rowMax) : n;
   const out: { cx: number; cy: number; r: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const col = i % perRow;
-    const row = Math.floor(i / perRow);
-    const x = item.side === "right" ? item.box.x + item.box.w - d - col * (d + gap) : item.box.x + col * (d + gap);
-    const y = item.box.y + item.box.h - d - row * (d + gap);
-    out.push({ cx: x + d / 2, cy: y + d / 2, r: d / 2 });
-  }
+  rows.forEach((n, row) => {
+    for (let col = 0; col < n; col++) {
+      const x = item.side === "right" ? item.box.x + item.box.w - d - col * (d + gap) : item.box.x + col * (d + gap);
+      const y = item.box.y + item.box.h - d - row * (d + gap);
+      out.push({ cx: x + d / 2, cy: y + d / 2, r: d / 2 });
+    }
+  });
   return out;
 }
 
@@ -73,7 +74,7 @@ export function TouchPlacement() {
   const view = useMemo(() => {
     const m = touchMetrics(screen.width, screen.height);
     const slots = touchButtonSlots({ autoGearbox, hasErs: true, hasAero: true, headlights: true }, tilt);
-    const clusters = touchClusters(m, { layout: touch.layout, tilt, tiltNote: false, slots });
+    const flat = touchClusters(m, { layout: touch.layout, tilt, tiltNote: false, slots });
     // The Phone HUD is what the touch controls drive under, but a third-party layout on a tablet keeps its own: its
     // panels are the ones the overlay saw on this screen with this layout (from the pause menu), if it has
     const hudScale = hud.scale * zoom;
@@ -82,24 +83,31 @@ export function TouchPlacement() {
       ...(phoneHud ? phoneHudKeepOuts(screen.width, screen.height, screen.safe, hudScale) : []),
       ...rememberedHudPanels(hudPanelsKey(screen, hud.preset, hudScale)),
     ];
-    const fitted = fitTouchLayout({
+    const input = {
       width: screen.width,
       height: screen.height,
       safe: screen.safe,
-      clusters,
+      clusters: flat,
       keepOuts: [TOUCH_CHROME, ...panels],
       size: touch.size,
       inset: touch.inset,
       lift: touch.lift,
-    });
+    };
+    // Overtake and the headlamp over the other buttons where that row fits, as the overlay does
+    const stacked = touchClusters(m, { layout: touch.layout, tilt, tiltNote: false, slots, stack: true });
+    const fits = fitTouchLayouts(input, stacked);
     // The busiest car is already the widest it can be
     const orientation = touchOrientation(screen.width, screen.height);
-    const fit = placeTouchParts(fitted, { clusters, widest: clusters, frame: fitted.frame }, touch.parts[orientation]);
-    return { m, slots, panels, fit, placed: touchPartsMoved(touch.parts, orientation) };
+    const parts = touch.parts[orientation];
+    const flatFit = placeTouchParts(fits.flat, { clusters: flat, widest: flat, frame: fits.flat.frame }, parts);
+    const stackedFit = fits.stacked ? placeTouchParts(fits.stacked, { clusters: stacked, widest: stacked, frame: fits.flat.frame }, parts) : null;
+    const stack = Boolean(stackedFit && !touchStackCollides(flatFit, stackedFit, input.keepOuts));
+    const fit = stack && stackedFit ? stackedFit : flatFit;
+    return { m, slots, rows: touchButtonRows(m, slots, stack), panels, fit, placed: touchPartsMoved(touch.parts, orientation) };
   }, [screen, autoGearbox, tilt, touch.layout, touch.size, touch.inset, touch.lift, touch.parts, hud.preset, hud.scale, zoom, phoneSized]);
 
   if (screen.width <= 0 || screen.height <= 0) return null;
-  const { m, slots, panels, fit, placed } = view;
+  const { m, slots, rows, panels, fit, placed } = view;
   const unit = Math.max(screen.width, screen.height) / 100;
   const buttons = touch.layout === "buttons";
   const corner = (b: Box) => Math.min(b.w, b.h) * (buttons ? 0.18 : 0.2);
@@ -158,7 +166,7 @@ export function TouchPlacement() {
               );
             }
             if (it.id === "buttons") {
-              return buttonDots(it, it.side === "left" ? slots.left : slots.right, m).map((d, j) => (
+              return buttonDots(it, it.side === "left" ? [slots.left] : rows, m).map((d, j) => (
                 <circle key={`${key}-${j}`} cx={d.cx} cy={d.cy} r={d.r * 0.94} className="fill-lc-chalk/10 stroke-lc-chalk/60" strokeWidth={unit * 0.25} />
               ));
             }
