@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GAME_FACTS } from "@/components/home/home-data";
 import { LEAD, READ, SiteIntro, SitePage, SiteSection, TEXT_LINK } from "@/components/home/SitePage";
+import { PoweredByLibreCorsa } from "@/components/ui/PoweredByLibreCorsa";
 import enHome from "@/i18n/messages/en/home.json";
 import { CONTACT_EMAIL, DOCS_URL, REPO_URL, SITE_NAME } from "@/lib/site";
 
@@ -107,6 +108,7 @@ export default function AboutPage() {
             Terms of service
           </Link>
         </p>
+        <PoweredByLibreCorsa />
       </SiteSection>
     </SitePage>
   );
