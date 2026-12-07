@@ -19,8 +19,8 @@
       "Safety ratings start again at 50 for everyone, because the old ones also took points from drivers who were hit. A driver whose rating falls under 20 races the open races as a ghost until it climbs back over 30, and that bar rises each time.",
       "The open race rotation now has every car and 36 circuits, 61 pairs in all, and every pair still comes up at least once a day."
     ],
-    "commits": 54,
-    "lastSha": "68c9199ecb6ce184aba443e491e864946a66ea8a"
+    "commits": 56,
+    "lastSha": "df3350b5f7c91b97abc79681bf3191b8b16a72d1"
   },
   {
     "date": "2026-12-06",
