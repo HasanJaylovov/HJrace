@@ -122,6 +122,8 @@ interface HarnessQuery {
   invalid: boolean;
   /** No lap to compare the running one with yet (`delta=none`) */
   noDelta: boolean;
+  /** DRS / X-mode open (`aero=open`) */
+  aeroOpen: boolean;
 }
 
 const LAP_KINDS = ["delta", "pb", "invalid", "waiting"] as const;
@@ -293,6 +295,7 @@ function readQuery(): HarnessQuery {
     pit: q.get("pit") === "approach" ? "approach" : null,
     invalid: q.get("invalid") === "1",
     noDelta: q.get("delta") === "none",
+    aeroOpen: q.get("aero") === "open",
     gt: readGtLike(q.get("gt")),
     tp: readTinyPedal(q.get("tp")),
   };
@@ -345,7 +348,7 @@ function readGtLike(raw: string | null): GtLikeSettings {
  * `lap=delta|pb|invalid|waiting` draws the post-lap toast (on a phone held sideways, the chip under the timing pod) and
  * `limits=1` race control's banner calling the lap deleted, `flag=blue|blueWarn|lapped` the blue flag (large for its
  * first seconds), after its warning, or a lapped car ahead, `pit=approach` the pit pill after a Box call on the way in.
- * `invalid=1` cuts the running lap for track limits, and `delta=none` draws the HUD before there is a lap to compare with.
+ * `invalid=1` cuts the running lap for track limits, and `delta=none` draws the HUD before there is a lap to compare with; `aero=open` opens DRS / X-mode.
  * `chrome=0` drops the page's own switcher, for screenshots; `?previews=1`
  * shows every layout's picker picture instead.
  */
@@ -405,7 +408,8 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
     return () => window.clearInterval(id);
   }, [fixture]);
   const t = useMemo(() => {
-    const now = step < before.length ? before[step] : fixture.t;
+    const frame = step < before.length ? before[step] : fixture.t;
+    const now = query.aeroOpen ? { ...frame, activeAeroMode: "X_MODE" as const } : frame;
     let withPit = now.pit && strategy ? { ...now, pit: { ...now.pit, strategy } } : now;
     if (ownCalls && query.limits && withPit.trackLimits) {
       withPit = { ...withPit, trackLimits: { ...withPit.trackLimits, message: { kind: "lap_invalid", text: "Track limits · lap deleted", detail: "Turn 4", atMs: 0 } } };
@@ -420,7 +424,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
       ...withPit,
       race: query.flag === "lapped" ? { ...race, lappedAhead: "RUB" } : { ...race, blueFlag: "MUS", blueFlagWarn: query.flag === "blueWarn" || undefined },
     };
-  }, [fixture.t, before, step, strategy, query.flag, query.limits, query.pit, ownCalls, ownPit]);
+  }, [fixture.t, before, step, strategy, query.flag, query.limits, query.pit, query.aeroOpen, ownCalls, ownPit]);
   const onChangePitStrategy = (patch: Partial<PitStrategyState>) =>
     setStrategy((s) => (fixture.t.pit ? { ...(s ?? fixture.t.pit.strategy), ...patch } : s));
   const { tracker } = useLapDeltaTracker(fixture.t, track.totalLengthM);
