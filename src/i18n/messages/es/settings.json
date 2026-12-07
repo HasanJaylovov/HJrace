@@ -380,6 +380,10 @@
       "label": "Invertir inclinación",
       "hint": "Intercambia izquierda y derecha"
     },
+    "phoneTilt": {
+      "label": "Girar inclinando el teléfono",
+      "hint": "Para un teléfono sujeto en un gamepad como Razer Kishi o Backbone: inclina el gamepad para girar. Los pedales y botones siguen en el gamepad y el stick izquierdo deja de girar"
+    },
     "touchSize": {
       "label": "Tamaño",
       "hint": "Pedales, dirección y botones de conducción a la vez"

@@ -216,6 +216,10 @@
     "recentreHint": "Tombol touchpad saat mengemudi (tahan untuk menjeda kemudi)",
     "recentreButton": "Pusatkan ulang"
   },
+  "phoneTilt": {
+    "title": "Kemiringan ponsel",
+    "description": "Sensor gerak ponsel mengemudikan mobil saat kamu bermain dengan kontroler, dengan pengaturan kemiringan yang sama seperti kontrol sentuh."
+  },
   "calibration": {
     "steer": {
       "rest": "Tahan setir lurus ke depan, lalu tekan Lanjutkan.",

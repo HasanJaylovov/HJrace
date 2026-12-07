@@ -380,6 +380,10 @@
       "label": "Balik kemiringan",
       "hint": "Menukar kiri dan kanan"
     },
+    "phoneTilt": {
+      "label": "Berbelok dengan memiringkan ponsel",
+      "hint": "Untuk ponsel yang terpasang di kontroler seperti Razer Kishi atau Backbone: miringkan kontroler untuk berbelok. Pedal dan tombol tetap di kontroler, dan stik kiri tidak lagi dipakai berbelok"
+    },
     "touchSize": {
       "label": "Ukuran",
       "hint": "Pedal, kemudi, dan tombol berkendara sekaligus"

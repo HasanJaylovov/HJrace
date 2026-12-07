@@ -216,6 +216,10 @@
     "recentreHint": "Nút bàn di cảm ứng khi đang lái (giữ để tạm dừng đánh lái)",
     "recentreButton": "Căn lại tâm"
   },
+  "phoneTilt": {
+    "title": "Nghiêng điện thoại",
+    "description": "Cảm biến chuyển động của điện thoại đánh lái khi bạn chơi bằng tay cầm, với cùng thiết lập nghiêng như điều khiển cảm ứng."
+  },
   "calibration": {
     "steer": {
       "rest": "Giữ thẳng vô lăng về phía trước, rồi nhấn Tiếp tục.",

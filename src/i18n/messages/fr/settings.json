@@ -380,6 +380,10 @@
       "label": "Inverser l’inclinaison",
       "hint": "Échange la gauche et la droite"
     },
+    "phoneTilt": {
+      "label": "Braquer en inclinant le téléphone",
+      "hint": "Pour un téléphone fixé dans une manette comme la Razer Kishi ou la Backbone : inclinez la manette pour braquer. Les pédales et les boutons restent sur la manette, et le stick gauche ne dirige plus"
+    },
     "touchSize": {
       "label": "Taille",
       "hint": "Pédales, direction et boutons de conduite ensemble"

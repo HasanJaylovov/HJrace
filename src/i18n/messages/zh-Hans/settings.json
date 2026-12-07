@@ -380,6 +380,10 @@
       "label": "反转倾斜方向",
       "hint": "左右对调"
     },
+    "phoneTilt": {
+      "label": "以手机倾斜转向",
+      "hint": "适用于夹在 Razer Kishi、Backbone 等控制器中的手机：倾斜控制器即可转向。踏板与按钮仍在控制器上，左类比摇杆不再转向"
+    },
     "touchSize": {
       "label": "大小",
       "hint": "踏板、转向与驾驶按键一起调整"

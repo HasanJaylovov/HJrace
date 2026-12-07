@@ -380,6 +380,10 @@
       "label": "Inverter inclinação",
       "hint": "Troca esquerda e direita"
     },
+    "phoneTilt": {
+      "label": "Esterçar inclinando o celular",
+      "hint": "Para um celular preso em um controle como Razer Kishi ou Backbone: incline o controle para esterçar. Pedais e botões continuam no controle, e o analógico esquerdo deixa de esterçar"
+    },
     "touchSize": {
       "label": "Tamanho",
       "hint": "Pedais, direção e botões de pilotagem juntos"

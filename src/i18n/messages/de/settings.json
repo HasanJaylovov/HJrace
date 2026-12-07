@@ -380,6 +380,10 @@
       "label": "Neigung umkehren",
       "hint": "Vertauscht links und rechts"
     },
+    "phoneTilt": {
+      "label": "Mit Smartphone-Neigung lenken",
+      "hint": "Für ein Smartphone in einem Controller wie Razer Kishi oder Backbone: Neige den Controller zum Lenken. Pedale und Tasten bleiben am Controller, der linke Stick lenkt nicht mehr"
+    },
     "touchSize": {
       "label": "Größe",
       "hint": "Pedale, Lenkung und Fahrtasten zusammen"

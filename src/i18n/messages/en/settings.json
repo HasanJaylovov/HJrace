@@ -415,6 +415,10 @@
       "label": "Invert tilt",
       "hint": "Swaps left and right"
     },
+    "phoneTilt": {
+      "label": "Steer with phone tilt",
+      "hint": "For a phone clamped in a controller such as a Razer Kishi or Backbone: tilt the controller to steer. Pedals and buttons stay on the controller, and the left stick no longer steers"
+    },
     "touchSteerSensitivity": {
       "label": "Steering sensitivity",
       "hint": "Higher values reach full lock with less thumb travel on the slider or wheel",

@@ -216,6 +216,10 @@
     "recentreHint": "Sürerken dokunmatik yüzey tuşu (yönlendirmeyi duraklatmak için basılı tut)",
     "recentreButton": "Ortala"
   },
+  "phoneTilt": {
+    "title": "Telefon eğimi",
+    "description": "Kontrolcüyle sürerken telefonun hareket sensörü yönlendirir; eğim ayarları dokunmatik kontrollerle aynıdır."
+  },
   "calibration": {
     "steer": {
       "rest": "Direksiyonu düz tut, sonra Devam’a bas.",

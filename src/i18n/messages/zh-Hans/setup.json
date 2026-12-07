@@ -216,6 +216,10 @@
     "recentreHint": "驾驶时按触控板键（长按可暂停陀螺仪转向）",
     "recentreButton": "重新置中"
   },
+  "phoneTilt": {
+    "title": "手机倾斜",
+    "description": "以控制器驾驶时由手机的动态感测器转向，倾斜设置与触控操作相同。"
+  },
   "calibration": {
     "steer": {
       "rest": "请将方向盘保持正中央，然后按「继续」。",
