@@ -1,7 +1,7 @@
 [
   {
     "date": "2026-12-07",
-    "title": "Phone tilt for controllers, a handbrake, solid Monaco inner rails, a phone-sized replay bar, no headlight freeze and fewer online ghosts",
+    "title": "Race control that enforces, a ghosted first lap online, every car in the open races, phone tilt for controllers, a handbrake and solid Monaco inner rails",
     "items": [
       "Speeding through a rolling start's formation now earns a penalty as it happens: +5 s for running more than 3 km/h over the pace for a second, +10 s for 15 km/h over, so pulling ahead and braking back before green no longer works (#394).",
       "Switching the headlights on in daylight no longer freezes the game for a second on desktop; on phones and tablets in a session that never gets dark, headlights show their lenses and glow without a beam (#392).",
@@ -11,10 +11,14 @@
       "Added Steer with phone tilt under Settings, Controls, Controller for a phone clamped in a controller such as a Razer Kishi or Backbone: the gamepad drives while tilting the phone steers, with Recentre in the pause menu.",
       "Added a handbrake on the cars that have one (the Liana, Scirocco, M1 Procar, 934 RSR and Zonda): hold Tab on a keyboard, or give it a controller button, a wheel button or a USB handbrake under Settings, Controls (#402).",
       "A stall on your own device no longer makes the other cars ghost through you online, and a low frame rate no longer reads as packet loss (#378).",
-      "Monaco's inner rails at the Rascasse apex and through Anthony Noghès now stop the car instead of letting a wheel slip through (#404)."
+      "Monaco's inner rails at the Rascasse apex and through Anthony Noghès now stop the car instead of letting a wheel slip through (#404).",
+      "Online races ghost the first lap again: cars pass through each other until they reach the line (the first 6 km at Le Mans), so a crowded first corner can't take anyone out. New private rooms start on Ghost lap 1 too, and the host can set Collisions to On instead.",
+      "Race control in the open races now applies its calls instead of only logging them, and a driver penalised for a second collision in a race drives the rest of it as a ghost.",
+      "Safety ratings start again at 50 for everyone, because the old ones also took points from drivers who were hit. A driver whose rating falls under 20 races the open races as a ghost until it climbs back over 30, and that bar rises each time.",
+      "The open race rotation now has every car and 36 circuits, 61 pairs in all, and every pair still comes up at least once a day."
     ],
-    "commits": 27,
-    "lastSha": "df6e467ac85cdba502f22aef5c94d26ef3b7acf7"
+    "commits": 39,
+    "lastSha": "08dd5a4ff8ae9e866aea31d1fac524aecbeb3aeb"
   },
   {
     "date": "2026-12-06",
