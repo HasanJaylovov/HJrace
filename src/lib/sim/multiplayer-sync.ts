@@ -544,8 +544,10 @@ export class MultiplayerSyncManager {
    * Car state from a server (the race server, or a big room's) waiting for the next frame, newest per car. Its socket
    * delivers in order, so after a network stall a second of packets lands at once: ingesting them all would read the
    * first as a clock jump and throw the car's history away. Only the newest matters to a car drawn where it is now.
+   * `merged`: the car's older packets it replaced, received all the same, so that its packet loss is the network's
+   * only: a slow frame or a stall here merges many, and counted lost they made a healthy car `desync` (discussion #378)
    */
-  private serverInbox = new Map<string, { pkt: NetworkVehiclePacket; atMs: number }>();
+  private serverInbox = new Map<string, { pkt: NetworkVehiclePacket; atMs: number; merged: number }>();
   /**
    * How this room's cars reach each other, as its room server says: 'direct' (each guest to the host over WebRTC, the
    * host passing them on) or 'server' (a room past 8 cars: everyone to the room server at RACE_SERVER_STATE_SEND_HZ,
@@ -1635,7 +1637,13 @@ export class MultiplayerSyncManager {
       }
       if (decoded.info) this.stateInfo.set(pkt.peerId, decoded.info);
       const waiting = this.serverInbox.get(pkt.peerId);
-      if (!waiting || pkt.timestampMs >= waiting.pkt.timestampMs) this.serverInbox.set(pkt.peerId, { pkt, atMs: this.clock() });
+      if (!waiting) this.serverInbox.set(pkt.peerId, { pkt, atMs: this.clock(), merged: 0 });
+      else if (pkt.timestampMs >= waiting.pkt.timestampMs) {
+        // The one it replaces was received: one the car's buffer would have taken counts as such
+        const taken = this.peers.get(pkt.peerId)?.lastSenderTimestampMs ?? -Infinity;
+        const merged = pkt.timestampMs > waiting.pkt.timestampMs && waiting.pkt.timestampMs > taken ? 1 : 0;
+        this.serverInbox.set(pkt.peerId, { pkt, atMs: this.clock(), merged: waiting.merged + merged });
+      }
       if (passOn) this.p2pRelay.put('server', pkt, decoded.info !== undefined);
     }
   }
@@ -3110,9 +3118,10 @@ export class MultiplayerSyncManager {
    * Takes a car state packet into the peer's buffer, its stamp mapped to this clock (updateTiming). `receiveClockMs` is
    * the arrival time on the clock `update()` is given (default `this.clock`, performance.now(), the clock of
    * requestAnimationFrame's timestamp); pass it when driving `update()` from another clock. `pkt` must come from
-   * sanitizePacket (or be built by trusted code, like the AI field's): it is not re-checked
+   * sanitizePacket (or be built by trusted code, like the AI field's): it is not re-checked. `merged`: older packets
+   * of the car received with it but not taken in (`serverInbox`), which its packet loss counts as received
    */
-  public ingestPacket(pkt: NetworkVehiclePacket, isAiPeer = false, receiveClockMs?: number): void {
+  public ingestPacket(pkt: NetworkVehiclePacket, isAiPeer = false, receiveClockMs?: number, merged = 0): void {
     const now = receiveClockMs !== undefined && Number.isFinite(receiveClockMs) ? receiveClockMs : this.clock();
     if (!isAiPeer) {
       this.memberHeard(pkt.peerId, now);
@@ -3199,8 +3208,9 @@ export class MultiplayerSyncManager {
     // (send-rate agnostic, so 20 Hz RaceServer and 30 fps senders never register false jitter)
     if (typeof pkt.seq === 'number' && Number.isFinite(pkt.seq)) {
       const w = buffer.seqWindow;
-      w.received++;
-      w.expected += buffer.lastSeq >= 0 && pkt.seq > buffer.lastSeq ? Math.min(100, pkt.seq - buffer.lastSeq) : 1;
+      const expected = buffer.lastSeq >= 0 && pkt.seq > buffer.lastSeq ? Math.min(100, pkt.seq - buffer.lastSeq) : 1;
+      w.received += Math.min(expected, 1 + Math.max(0, Math.floor(merged)));
+      w.expected += expected;
       buffer.lastSeq = pkt.seq;
       if (now - w.startMs > 5000) {
         buffer.lossPct = w.expected > 0 ? Math.max(0, Math.round((1 - w.received / w.expected) * 1000) / 10) : 0;
@@ -3374,7 +3384,7 @@ export class MultiplayerSyncManager {
 
     // A server's cars: the newest packet of each since the last frame, at the time it arrived
     if (this.serverInbox.size > 0) {
-      for (const { pkt, atMs } of this.serverInbox.values()) this.ingestPacket(pkt, false, atMs);
+      for (const { pkt, atMs, merged } of this.serverInbox.values()) this.ingestPacket(pkt, false, atMs, merged);
       this.serverInbox.clear();
     }
 
