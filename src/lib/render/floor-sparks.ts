@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { scalePointsWithRender } from "./point-scale";
 import type { CarTelemetry, PlankContactTelemetry } from "@/types/f1";
-import { drainPlankContact, newPlankContact, PLANK_FAR_M } from "@/lib/sim/plank-contact";
+import { drainPlankContact, newPlankContact, PLANK_FAR_M, PLANK_OUTLINE_MAX } from "@/lib/sim/plank-contact";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
 import { fxTest } from "./fx-test";
 
@@ -68,7 +68,65 @@ export function plankSparkCounts(c: PlankContactTelemetry, speedMs: number, clea
   return total;
 }
 
+/**
+ * Sparks owed to each point of a plank's outline (`PlankContactTelemetry.outline`) by a window (fractional; summed into
+ * `out`, one per outline point). Only the metal skids spark, and only where the outline's own probe puts them at the
+ * road (or, above a `clearanceM` threshold, near it): the physics' plank pushes where it probes, which is not always
+ * where the plank is. Where a skid touches, the friction work the physics slid off at the same end of the plank (front
+ * or rear) is shared among that end's touching skids by their time on the road; a skid on the road with no work to
+ * share throws `NEAR_SPARKS_PER_S` for its time there. Work at an end with no skid on the road throws nothing
+ */
+export function outlineSparkCounts(c: PlankContactTelemetry, speedMs: number, clearanceM: number, out: number[]): number {
+  const o = c.outline;
+  out.fill(0);
+  if (!o || o.count === 0) return 0;
+  const speedShare = Math.min(1, Math.max(0, speedMs) / NEAR_FULL_SPEED_MS);
+  // The plank's middle along the car: points ahead of it are its front end's, the rest its rear's
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  for (let k = 0; k < o.count; k++) {
+    zMin = Math.min(zMin, o.points[3 * k + 2]);
+    zMax = Math.max(zMax, o.points[3 * k + 2]);
+  }
+  const midZ = 0.5 * (zMin + zMax);
+  // The physics' friction work at each end: its front and rear points (or the skid block's front and rear corners)
+  let workFront = 0;
+  let workRear = 0;
+  for (let k = 0; k < c.count; k++) {
+    if (c.points[3 * k + 2] > 0) workFront += c.workJ[k];
+    else workRear += c.workJ[k];
+  }
+  let onRoadFront = 0;
+  let onRoadRear = 0;
+  for (let k = 0; k < o.count; k++) {
+    if (!o.skid[k] || !(o.contactS[k] > 0)) continue;
+    if (o.points[3 * k + 2] > midZ) onRoadFront += o.contactS[k];
+    else onRoadRear += o.contactS[k];
+  }
+  let total = 0;
+  for (let k = 0; k < o.count; k++) {
+    if (!o.skid[k]) continue;
+    let n = 0;
+    if (o.contactS[k] > 0) {
+      const front = o.points[3 * k + 2] > midZ;
+      const work = front ? workFront : workRear;
+      const onRoad = front ? onRoadFront : onRoadRear;
+      n = work > 0 ? (work * o.contactS[k]) / onRoad / SPARK_WORK_J : NEAR_SPARKS_PER_S * Math.min(o.contactS[k], NEAR_SPAN_MAX_S) * speedShare;
+    } else if (clearanceM > 0 && o.minClearanceM[k] < clearanceM) {
+      const nearness = 1 - Math.max(0, o.minClearanceM[k]) / clearanceM;
+      n = NEAR_SPARKS_PER_S * nearness * Math.min(c.spanS, NEAR_SPAN_MAX_S) * speedShare;
+    }
+    out[k] = n;
+    total += n;
+  }
+  return total;
+}
+
+/** Half the width a spark leaves a skid across (m) [est: a skid's part, some 80 mm across] */
+const SKID_HALF_WIDTH_M = 0.04;
+
 const _counts = [0, 0, 0, 0];
+const _outlineCounts = new Array<number>(PLANK_OUTLINE_MAX).fill(0);
 const _fake = newPlankContact();
 /** `?fxtest=sparks` on a car with no plank contact of its own: a plank's ends about where an F1 car's are */
 const FXTEST_POINTS = [0, 0.05, 1.6, 0, 0.05, -1.4, 0, 0, 0, 0, 0, 0];
@@ -78,7 +136,8 @@ const _up = new THREE.Vector3();
 /**
  * Titanium skid-block sparks from under a car's floor, thrown where the plank (or the skid block's corners) actually
  * slides on the road, as the physics reports it (`CarTelemetry.plankContact`): as many as the friction work, at the
- * contact on the road, spread across the plank. They leave at a share of the car's speed, so they trail it, skip off
+ * contact on the road, spread across the plank. A car whose plank has an outline throws them from its metal skids, where
+ * the outline's probe puts them on the road (`outlineSparkCounts`). They leave at a share of the car's speed, so they trail it, skip off
  * the road and cool from white to orange. Visual only: reading the contact drains its window.
  */
 export class FloorSparks {
@@ -127,7 +186,11 @@ export class FloorSparks {
       let window = c;
       // `?fxtest=sparks`: every plank point slides on the road whatever the car does (fx-test.ts)
       if (fxTest("sparks")) window = this.fxTestWindow(c, dt);
-      if (window && window.count > 0) {
+      if (window?.outline && window.outline.count > 0) {
+        // The plank's outline: the skids, where they are on the road
+        const total = outlineSparkCounts(window, car.vxMs, SPARK_CLEARANCE_M, _outlineCounts);
+        if (total > 0) emitted = this.emitOutline(car, window, body);
+      } else if (window && window.count > 0) {
         const total = plankSparkCounts(window, car.vxMs, SPARK_CLEARANCE_M, _counts);
         if (total > 0) emitted = this.emit(car, window, body);
       }
@@ -223,6 +286,62 @@ export class FloorSparks {
       const clear = w.minClearanceM[k] < PLANK_FAR_M ? THREE.MathUtils.clamp(w.minClearanceM[k], -0.03, 0.05) : 0;
       this.contact
         .set(w.count === 4 ? w.points[3 * k] : 0, w.points[3 * k + 1] - clear, body ? (pz > 0 ? body.frontZ : body.rearZ) : pz)
+        .applyQuaternion(q)
+        .add(car.worldPosition);
+    }
+    return thrown;
+  }
+
+  /**
+   * Throws the sparks owed (`_outlineCounts`) from each skid of `w`'s outline, on the road under it; returns how many.
+   * `body`: the drawn plank's ends, onto which the outline's span is laid end to end
+   */
+  private emitOutline(car: SparkingCar, w: PlankContactTelemetry, body: DrawnPlank | null): number {
+    const o = w.outline!;
+    const q = car.worldQuaternion;
+    const forward = this.fwd.set(0, 0, 1).applyQuaternion(q);
+    const left = this.left.set(1, 0, 0).applyQuaternion(q);
+    const up = _up.set(0, 1, 0).applyQuaternion(q);
+    let zMin = Infinity;
+    let zMax = -Infinity;
+    for (let k = 0; k < o.count; k++) {
+      zMin = Math.min(zMin, o.points[3 * k + 2]);
+      zMax = Math.max(zMax, o.points[3 * k + 2]);
+    }
+    const toBody = (z: number) => (body && zMax > zMin ? body.rearZ + ((z - zMin) / (zMax - zMin)) * (body.frontZ - body.rearZ) : z);
+    let heaviest = -1;
+    let thrown = 0;
+    for (let k = 0; k < o.count; k++) {
+      const owed = _outlineCounts[k];
+      let n = Math.floor(owed) + (Math.random() < owed - Math.floor(owed) ? 1 : 0);
+      n = Math.min(n, MAX_SPARKS_PER_FRAME - thrown);
+      if (n <= 0) continue;
+      const px = o.points[3 * k];
+      const py = o.points[3 * k + 1];
+      const z = toBody(o.points[3 * k + 2]);
+      const clear = o.minClearanceM[k] < PLANK_FAR_M ? THREE.MathUtils.clamp(o.minClearanceM[k], -0.03, 0.05) : 0;
+      const roadY = py - clear;
+      if (owed > (heaviest >= 0 ? _outlineCounts[heaviest] : 0)) heaviest = k;
+      for (let i = 0; i < n; i++) {
+        _local.set(px + (Math.random() * 2 - 1) * SKID_HALF_WIDTH_M, roadY, z).applyQuaternion(q).add(car.worldPosition);
+        const ground = _local.y;
+        const share = TRAIL_SHARE_MIN + (TRAIL_SHARE_MAX - TRAIL_SHARE_MIN) * Math.random();
+        const along = car.vxMs * share;
+        const rise = 0.5 + Math.random() * 2;
+        const sideways = (Math.random() - 0.5) * 2.4;
+        const vx = forward.x * along + up.x * rise + left.x * sideways;
+        const vy = forward.y * along + up.y * rise + left.y * sideways;
+        const vz = forward.z * along + up.z * rise + left.z * sideways;
+        if (this.gpuSink) this.spawnGpu(this.gpuSink, _local, vx, vy, vz, ground);
+        else this.spawnCpu(_local, vx, vy, vz, ground);
+      }
+      thrown += n;
+    }
+    if (heaviest >= 0) {
+      const k = heaviest;
+      const clear = o.minClearanceM[k] < PLANK_FAR_M ? THREE.MathUtils.clamp(o.minClearanceM[k], -0.03, 0.05) : 0;
+      this.contact
+        .set(o.points[3 * k], o.points[3 * k + 1] - clear, toBody(o.points[3 * k + 2]))
         .applyQuaternion(q)
         .add(car.worldPosition);
     }
