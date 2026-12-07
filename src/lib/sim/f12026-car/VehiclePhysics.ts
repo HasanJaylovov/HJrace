@@ -942,7 +942,7 @@ export function springForce(deflection: number, s: SuspensionSettingUnits): numb
   if (deflection <= 0) return 0;
   const km = s.wheel_rate;
   const kh = s.helper_rate;
-  if (kh <= 0 || s.helper_range <= 0) return km * deflection;
+  if (kh <= 0 || s.helper_range <= 0) return km * deflection + 0.5 * (s.progressive_rate ?? 0) * deflection * deflection;
   const ks = (km * kh) / (km + kh);
   const bound = (s.helper_range * kh) / ks;
   return deflection <= bound ? ks * deflection : ks * bound + km * (deflection - bound);
@@ -953,7 +953,10 @@ export function springDeflectionFor(force: number, s: SuspensionSettingUnits): n
   if (force <= 0) return 0;
   const km = s.wheel_rate;
   const kh = s.helper_rate;
-  if (kh <= 0 || s.helper_range <= 0) return force / km;
+  if (kh <= 0 || s.helper_range <= 0) {
+    const p = s.progressive_rate ?? 0;
+    return p > 0 ? (Math.sqrt(km * km + 2 * p * force) - km) / p : force / km;
+  }
   const ks = (km * kh) / (km + kh);
   const bound = (s.helper_range * kh) / ks;
   return force <= ks * bound ? force / ks : bound + (force - ks * bound) / km;

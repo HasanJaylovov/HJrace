@@ -901,6 +901,11 @@ export interface SuspensionSettingUnits {
   helper_rate: number;
   /** Helper travel before it goes coil-bound (m) */
   helper_range: number;
+  /**
+   * With no helper: the main spring's rate grows this much per metre of its deflection (N/m²), so it pushes
+   * `wheel_rate`·x + ½·`progressive_rate`·x². Unset: linear
+   */
+  progressive_rate?: number;
 }
 
 /** Third (heave) element on the axle */

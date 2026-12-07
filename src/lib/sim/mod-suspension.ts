@@ -18,6 +18,8 @@ export interface ModCornerData {
   /** SPRING_RATE (N/m at the wheel) and ROD_LENGTH (m) */
   springRate: number;
   rodLength: number;
+  /** PROGRESSIVE_SPRING_RATE (N/m²), as `SuspensionSettingUnits.progressive_rate`; with no heave element */
+  progressiveRate?: number;
   /** PACKER_RANGE, BUMPSTOP_UP, BUMPSTOP_DN (m) */
   packerRange: number;
   bumpStopUp: number;
@@ -39,11 +41,19 @@ export interface ModCornerStops {
   heaveBumpStopGapM: number;
 }
 
-/** A corner's stops from static ride. The springs are taken as linear about static (their progressive terms are small) */
+/**
+ * A corner's stops from static ride. The springs are taken as linear about static (their progressive terms are small),
+ * unless the corner gives `progressiveRate`
+ */
 export function modCornerStops(c: ModCornerData): ModCornerStops {
-  // Static balance: load = k·(d + rod) + ½·k_heave·(d + rod_heave)
+  // Static balance: load = k·(d + rod) + ½·k_heave·(d + rod_heave); with a progressive rate p and no heave element,
+  // load = k·x + ½·p·x² on x = d + rod
   const kHeave = c.heave ? 0.5 * c.heave.springRate : 0;
-  const d = (c.staticLoadN - c.springRate * c.rodLength - kHeave * (c.heave?.rodLength ?? 0)) / (c.springRate + kHeave);
+  const p = c.heave ? 0 : (c.progressiveRate ?? 0);
+  const d =
+    p > 0
+      ? (Math.sqrt(c.springRate * c.springRate + 2 * p * c.staticLoadN) - c.springRate) / p - c.rodLength
+      : (c.staticLoadN - c.springRate * c.rodLength - kHeave * (c.heave?.rodLength ?? 0)) / (c.springRate + kHeave);
   return {
     staticOffsetM: d,
     packerGapM: c.packerRange - c.rodLength - d,
