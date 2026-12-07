@@ -380,6 +380,10 @@
       "label": "Đảo chiều nghiêng",
       "hint": "Đổi chiều trái và phải"
     },
+    "phoneTilt": {
+      "label": "Lái bằng cách nghiêng điện thoại",
+      "hint": "Dành cho điện thoại gắn vào tay cầm như Razer Kishi hoặc Backbone: nghiêng tay cầm để lái. Bàn đạp và nút vẫn ở trên tay cầm, cần gạt trái không còn đánh lái"
+    },
     "touchSize": {
       "label": "Kích thước",
       "hint": "Bàn đạp, đánh lái và nút lái xe cùng lúc"

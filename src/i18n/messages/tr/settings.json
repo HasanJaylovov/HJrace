@@ -380,6 +380,10 @@
       "label": "Eğimi ters çevir",
       "hint": "Sol ile sağı değiştirir"
     },
+    "phoneTilt": {
+      "label": "Telefonu eğerek direksiyon",
+      "hint": "Razer Kishi veya Backbone gibi bir kontrolcüye takılı telefon için: yönlendirmek için kontrolcüyü eğ. Pedallar ve tuşlar kontrolcüde kalır, sol analog artık yönlendirmez"
+    },
     "touchSize": {
       "label": "Boyut",
       "hint": "Pedallar, direksiyon ve sürüş tuşları birlikte"

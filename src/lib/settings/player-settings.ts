@@ -242,6 +242,12 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
   freeLookRange: number;
   /** Stick up looks down */
   freeLookInvertY: boolean;
+  /**
+   * The phone's own tilt steers while the controller drives (a phone clamped in a telescopic pad: Razer Kishi,
+   * Backbone, GameSir), with the touch tilt's range, curve, dead zone, invert and straight ahead (`touch.tilt*`); the
+   * stick steers only until the phone sends a tilt reading
+   */
+  phoneTilt: boolean;
 }
 
 /** What the lightbar shows while driving: the revs (green to red, flashing at the shift), the driver colour, nothing */
@@ -579,6 +585,7 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   freeLook: true,
   freeLookRange: 1,
   freeLookInvertY: false,
+  phoneTilt: false,
   ...DEFAULT_DEVICE_ASSIST_TUNING,
 };
 
@@ -1096,6 +1103,7 @@ function parsePadTuning(v: unknown): PadTuning {
     freeLook: bool(v.freeLook, d.freeLook),
     freeLookRange: num(v.freeLookRange, FREE_LOOK_RANGE_MIN, FREE_LOOK_RANGE_MAX, d.freeLookRange),
     freeLookInvertY: bool(v.freeLookInvertY, d.freeLookInvertY),
+    phoneTilt: bool(v.phoneTilt, d.phoneTilt),
     ...sanitizeAssistTuning(v),
   };
 }

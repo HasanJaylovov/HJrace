@@ -216,6 +216,10 @@
     "recentreHint": "Touchpad-Taste beim Fahren (halten, um die Lenkung zu pausieren)",
     "recentreButton": "Neu zentrieren"
   },
+  "phoneTilt": {
+    "title": "Smartphone-Neigung",
+    "description": "Der Bewegungssensor des Smartphones lenkt, während du mit dem Controller fährst, mit denselben Neigungseinstellungen wie die Touch-Steuerung."
+  },
   "calibration": {
     "steer": {
       "rest": "Halte das Lenkrad geradeaus, dann drücke Weiter.",

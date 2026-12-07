@@ -218,6 +218,10 @@
     "recentreHint": "Touchpad button while driving (hold to pause steering)",
     "recentreButton": "Re-centre"
   },
+  "phoneTilt": {
+    "title": "Phone tilt",
+    "description": "The phone's motion sensor steers while the controller drives, with the same tilt settings as the touch controls."
+  },
   "calibration": {
     "steer": {
       "rest": "Hold the wheel straight ahead, then press Continue.",

@@ -48,6 +48,7 @@ import { PadMap } from "./PadMap";
 import { Hint, StatusPill, TrackMeter } from "./setup-ui";
 import { DualSenseCard, testDualSenseRumble } from "./DualSenseCard";
 import { GyroSteeringCard, useGyroLive } from "./GyroSteeringCard";
+import { PhoneTiltCard } from "./PhoneTiltCard";
 import { combineStickAndGyro } from "@/lib/input/gyro-steer";
 import { gyroSource, isGyroPadId } from "@/lib/input/gyro-source";
 
@@ -399,6 +400,7 @@ export function ControllerSetup() {
       <InputCheckCard />
       <DualSenseCard />
       <GyroSteeringCard />
+      <PhoneTiltCard />
       <ControllerButtonsCard />
       <FreeLookCard />
       <ControllerFineTuningCard />

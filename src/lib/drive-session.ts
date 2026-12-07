@@ -176,6 +176,8 @@ import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAc
 import { shapeStick } from "@/lib/input/stick-shape";
 import { combineStickAndGyro, gyroSteerValue } from "@/lib/input/gyro-steer";
 import { gyroSource } from "@/lib/input/gyro-source";
+import { phoneTilt } from "@/lib/input/phone-tilt";
+import type { TiltTrackerTuning } from "@/lib/input/tilt-steer";
 import { advanceAsphaltRain, createRacingLineMask, setAsphaltStandingWater, setAsphaltWetness, setWetRoadProbe, standingWaterLevel, stateMapUniforms } from "@/lib/render/asphalt-sheen";
 import { PuddleWakes, WAKE_LIFE_S, wakeUniforms } from "@/lib/render/wet-wakes";
 import { MEDIUM_TRACK_STATE_QUALITY, TrackStateMap } from "@/lib/render/track-state-map";
@@ -5229,6 +5231,12 @@ export class DriveSession {
     let wheelLostPending = false;
     /** The player drove last frame: gyro steering takes its centre again when the car is handed back */
     let gyroWasDriving = false;
+    /** The same for the phone's tilt steering a controller: its straight ahead is taken again (unless one is saved) */
+    let phoneTiltWasDriving = false;
+    /** The touch tilt's settings as phone tilt reads them, rebuilt only when the touch settings change */
+    let phoneTiltTouch: PlayerSettings["touch"] | null = null;
+    let phoneTiltTuning: TiltTrackerTuning | null = null;
+    const readPhoneTilt = () => (phoneTiltTuning ? (phoneTilt.steer(phoneTiltTuning) ?? undefined) : undefined);
     /** The pause menu, the seat panel or a lost GPU context held the car last frame */
     let frozenLastFrame = false;
     const displayExtra: { deltaMs: number | null; presetNotice: { name: string; seq: number } | null } = {
@@ -6730,9 +6738,31 @@ export class DriveSession {
             return deg === null ? undefined : gyroSteerValue(deg, gyroSettings.gyroLockDeg, gyroSettings.gyroSensitivity);
           }
         : undefined;
+      // Phone tilt (phone-tilt.ts): a phone clamped in a controller steers it by its own tilt, with the touch tilt's
+      // range, curve, dead zone, invert and straight ahead; the reader asks for it only while a controller drives
+      const phoneTiltOn = settings.padTuning.phoneTilt && !renderer.xr.isPresenting;
+      phoneTilt.setWanted(phoneTiltOn);
+      if (phoneTiltOn && settings.touch !== phoneTiltTouch) {
+        const t = settings.touch;
+        phoneTiltTouch = t;
+        phoneTiltTuning = {
+          rangeDeg: t.tiltRangeDeg,
+          linearity: t.tiltLinearity,
+          deadZoneDeg: t.tiltDeadZoneDeg,
+          invert: t.tiltInvert,
+          savedZeroDeg: t.tiltZeroDeg,
+        };
+      }
       // The headset's hand controllers drive as a pad of their own, after any pad plugged in (vr/xr-pad.ts)
       const vrPad = vr.readPad();
-      const device = deviceInput.read(vrPad ? [...pads, vrPad] : pads, settings, dtSeconds, vehicleNow, gyroSteer);
+      const device = deviceInput.read(
+        vrPad ? [...pads, vrPad] : pads,
+        settings,
+        dtSeconds,
+        vehicleNow,
+        gyroSteer,
+        phoneTiltOn ? readPhoneTilt : undefined,
+      );
       const appPhase = appPhaseNow;
       const inMenu = appPhase !== "driving";
       // Only the title screen counts its idle time: back on it from anywhere else, the clock starts over
@@ -6821,6 +6851,16 @@ export class DriveSession {
       const isPad = device.source === "controller";
       const gamepadThrottle = driving && !freeCamControl ? (isPad ? Math.pow(device.throttle, padTuning.throttleGamma) : device.throttle) : 0;
       const gamepadBrake = driving && !freeCamControl ? (isPad ? Math.pow(device.brake, padTuning.brakeGamma) : device.brake) : 0;
+      // Phone tilt takes its straight ahead from how the phone is held as the car is handed back, as gyro steering does.
+      // While it steers a controller (device.analogSteer, straight to the rack like touch tilt), the touch overlay's own
+      // tilt reads the same sensor from another zero and must not take turns with it
+      const padTiltSteers = device.source === "controller" && device.analogSteer !== undefined;
+      if (driving && !phoneTiltWasDriving) {
+        phoneTilt.restart();
+        // (read again: the straight ahead taken now steers this frame too)
+        if (padTiltSteers) device.analogSteer = readPhoneTilt();
+      }
+      phoneTiltWasDriving = driving;
       const gamepadSteer = freeCamControl ? undefined : device.analogSteer;
       // The whole curve the setup screen previews (inner and outer dead zone, then linearity), here once: the assist
       // used to apply the inner dead zone after the curve, and without the assist it was never applied
@@ -6976,7 +7016,7 @@ export class DriveSession {
       const wheelClutchBound = settingsNow.wheel.clutch !== null && device.wheelClutchConnected === true;
       const legacyAsWheel = device.source === "legacy" && (settingsNow.device === "wheel" || wheelClutchBound);
       const inputNow = drivingInputOf({
-        touch,
+        touch: touch && padTiltSteers && settingsNow.touch.tiltSteer ? { ...touch, steer: 0 } : touch,
         source: device.source,
         mouseSteer: settings.mouseSteer,
         keys: keys.left || keys.right || keys.up || keys.down || keys.half || keys.halfBrake,
@@ -7066,6 +7106,7 @@ export class DriveSession {
         touch.analogSteerActive &&
         !touch.steerLeft &&
         !touch.steerRight &&
+        !(padTiltSteers && settingsNow.touch.tiltSteer) &&
         ((gamepadStick === undefined && gamepadSteer === undefined) || Math.abs(touch.steer) > 0.01);
       // The automatic gearbox's Reverse and Drive buttons go straight to their gear, past neutral
       let selectGear: -1 | 1 | undefined;

@@ -216,6 +216,10 @@
     "recentreHint": "Botão do touchpad ao dirigir (segure para pausar a direção)",
     "recentreButton": "Recentralizar"
   },
+  "phoneTilt": {
+    "title": "Inclinação do celular",
+    "description": "O sensor de movimento do celular esterça enquanto você dirige com o controle, com as mesmas configurações de inclinação dos controles de toque."
+  },
   "calibration": {
     "steer": {
       "rest": "Segure o volante reto e pressione Continuar.",

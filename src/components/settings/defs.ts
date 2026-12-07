@@ -824,7 +824,9 @@ export const tiltSteer = toggle({
   },
 });
 
-const needsTilt = (env: SettingsEnv) => noTouch() ?? (env.settings.touch.tiltSteer ? null : rt("tiltRangeDeg.off"));
+/** The tilt rows set touch tilt and the controller's phone tilt alike: either one on uses them */
+const needsTilt = (env: SettingsEnv) =>
+  noTouch() ?? (env.settings.touch.tiltSteer || env.settings.padTuning.phoneTilt ? null : rt("tiltRangeDeg.off"));
 
 export const tiltRange = slider({
   id: "tiltRangeDeg",
@@ -871,6 +873,25 @@ export const tiltInvert = toggle({
   hint: () => rt("tiltInvert.hint"),
   off: needsTilt,
   ...touch("tiltInvert"),
+});
+
+const phoneTiltLens = pad("phoneTilt");
+
+/**
+ * The phone's own tilt steers while a controller drives (phone-tilt.ts): a phone clamped in a controller like a Razer
+ * Kishi or Backbone. It steers with the tilt rows above; the controller keeps the pedals and buttons
+ */
+export const phoneTilt = toggle({
+  id: "phoneTilt",
+  get label() { return rt("phoneTilt.label"); },
+  hint: () => rt("phoneTilt.hint"),
+  off: noTouch,
+  ...phoneTiltLens,
+  // As Tilt to steer: iOS shows its motion prompt only to a request made inside a tap, and this switch's tap is one
+  write: (env, on) => {
+    if (on) void requestTiltPermission();
+    phoneTiltLens.write(env, on);
+  },
 });
 
 /** Sensitivity multiplier for on-screen analogue steering (slider and wheel, #213) */

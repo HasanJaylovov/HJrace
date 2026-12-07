@@ -216,6 +216,10 @@
     "recentreHint": "Pulsante touchpad durante la guida (tieni premuto per sospendere lo sterzo)",
     "recentreButton": "Ricentra"
   },
+  "phoneTilt": {
+    "title": "Inclinazione del telefono",
+    "description": "Il sensore di movimento del telefono sterza mentre guidi con il controller, con le stesse impostazioni di inclinazione dei comandi touch."
+  },
   "calibration": {
     "steer": {
       "rest": "Tieni il volante dritto, poi premi Continua.",

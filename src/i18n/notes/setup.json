@@ -149,6 +149,8 @@
   "gyro.noMotion": "Shown beside the live bar while the controller sends no motion.",
   "gyro.recentre": "Row: set the controller's current position as straight ahead.",
   "gyro.recentreButton": "Button: set the current position as straight ahead.",
+  "phoneTilt.title": "Card title on phones, in the controller settings: steering with the phone's own tilt sensor while a gamepad drives.",
+  "phoneTilt.description": "Under that title. The touch controls = the on-screen pedals and steering, whose tilt settings this shares.",
   "calibration.steer.rest": "Continue is the button below this text; use the same word.",
   "calibration.throttle.rest": "Continue is the button below this text; use the same word.",
   "calibration.brake.rest": "Continue is the button below this text; use the same word.",

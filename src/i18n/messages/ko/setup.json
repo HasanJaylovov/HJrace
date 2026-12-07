@@ -216,6 +216,10 @@
     "recentreHint": "주행 중 터치패드 버튼(길게 눌러 조향 일시 정지)",
     "recentreButton": "중심 재설정"
   },
+  "phoneTilt": {
+    "title": "휴대폰 기울기",
+    "description": "컨트롤러로 주행하는 동안 휴대폰의 모션 센서로 조향하며, 기울기 설정은 터치 컨트롤과 같습니다."
+  },
   "calibration": {
     "steer": {
       "rest": "휠을 정면으로 맞춘 뒤 계속을 누르십시오.",

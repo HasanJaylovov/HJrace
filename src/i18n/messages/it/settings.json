@@ -380,6 +380,10 @@
       "label": "Inverti inclinazione",
       "hint": "Scambia sinistra e destra"
     },
+    "phoneTilt": {
+      "label": "Sterza inclinando il telefono",
+      "hint": "Per un telefono agganciato a un controller come Razer Kishi o Backbone: inclina il controller per sterzare. Pedali e pulsanti restano sul controller e lo stick sinistro non sterza più"
+    },
     "touchSize": {
       "label": "Dimensione",
       "hint": "Pedali, sterzo e pulsanti di guida insieme"

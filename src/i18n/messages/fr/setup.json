@@ -216,6 +216,10 @@
     "recentreHint": "Bouton du pavé tactile en conduisant (maintenir pour suspendre la direction)",
     "recentreButton": "Recentrer"
   },
+  "phoneTilt": {
+    "title": "Inclinaison du téléphone",
+    "description": "Le capteur de mouvement du téléphone dirige pendant que vous conduisez à la manette, avec les mêmes réglages d’inclinaison que les commandes tactiles."
+  },
   "calibration": {
     "steer": {
       "rest": "Maintenez le volant droit devant, puis appuyez sur Continuer.",

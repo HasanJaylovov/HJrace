@@ -122,6 +122,8 @@
   "rows.touchPreset.options.wheel": "Touch control style tile title: on-screen steering wheel with brake and throttle pedals.",
   "rows.touchPreset.details.wheel": "Short description under the Wheel touch control style tile.",
   "rows.tiltRangeDeg.off": "'Tilt to steer' is the name of another setting; use its translated name.",
+  "rows.phoneTilt.label": "Setting on phones, in the controller settings: the phone's own tilt steers while a gamepad drives.",
+  "rows.phoneTilt.hint": "Razer Kishi and Backbone are product names of controllers a phone clips into; keep them. The left stick = the controller's left thumbstick.",
   "rows.tiltDeadZoneDeg.label": "Slider in Settings > Controls > Touch, under Tilt range: degrees of phone tilt either way of level that do not steer yet (0° to 5°).",
   "rows.tiltDeadZoneDeg.hint": "Hint under the slider: a smaller dead zone makes small tilts steer.",
   "rows.tiltRangeDeg.hint": "Hint under the Tilt range slider: how many degrees the phone or tablet is tilted each way to reach full steering lock.",

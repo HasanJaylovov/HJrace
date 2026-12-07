@@ -216,6 +216,10 @@
     "recentreHint": "Botón del touchpad al conducir (mantenlo para pausar la dirección)",
     "recentreButton": "Recentrar"
   },
+  "phoneTilt": {
+    "title": "Inclinación del teléfono",
+    "description": "El sensor de movimiento del teléfono gira mientras conduces con el gamepad, con los mismos ajustes de inclinación que los controles táctiles."
+  },
   "calibration": {
     "steer": {
       "rest": "Mantén el volante recto y pulsa Continuar.",
