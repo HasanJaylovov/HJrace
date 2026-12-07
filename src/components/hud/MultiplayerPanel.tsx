@@ -589,7 +589,7 @@ function LobbySettingsCards({
           edit: (
             <Toggle
               checked={settings.collisions === "off"}
-              onChange={(ghost) => set({ collisions: ghost ? "off" : "on" })}
+              onChange={(ghost) => set({ collisions: ghost ? "off" : "ghost_lap1" })}
             />
           ),
           hint: settings.collisions === "off" ? tx("ghostModeOnHint") : tx("ghostModeOffHint"),
