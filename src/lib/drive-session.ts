@@ -8313,6 +8313,7 @@ export class DriveSession {
             });
           }
           rp.buffer.push(replayClockS, cars);
+          rp.buffer.pushPlayerDamage(replayClockS, physics.telemetry.race?.damage ?? physics.telemetry.practiceDamage);
           if (!this.snapshot.replayAvailable && rp.buffer.durationS >= 1) {
             this.publish({ replayAvailable: true });
           }
@@ -8356,6 +8357,9 @@ export class DriveSession {
               replayPlayerS = car.s ?? physics.sMeters;
               applyReplayCarTelemetry(replayPlayerTelemetry, car);
               if (car.lap !== undefined) replayPlayerTelemetry.lapCount = car.lap;
+              const replayDmg = rp.buffer.playerDamageAt(rp.timeS);
+              replayPlayerTelemetry.practiceDamage = replayDmg;
+              if (replayPlayerTelemetry.race) replayPlayerTelemetry.race.damage = replayDmg;
             } else {
               peers.push(replayPeerState(car, rp.timeS, wheelDir));
             }
@@ -8549,17 +8553,17 @@ export class DriveSession {
         }
         // The wheel is only in shot from the onboard views; the display redraws itself at 30 Hz
         if (view.wheelInShot && (wheelDisplay || gt3Dash?.found || portedDash?.found)) {
-          const delta = lapDelta.delta(physics.telemetry);
+          const delta = replaying ? null : lapDelta.delta(physics.telemetry);
           const deltaMs = delta === null ? null : delta * 1000;
           if (wheelDisplay) {
             wheelDisplay.setChoice(settings.hud.wheelScreen);
             displayExtra.deltaMs = deltaMs;
-            wheelDisplay.update(physics.telemetry, nowMs, displayExtra);
+            wheelDisplay.update(drawPlayerTelemetry, nowMs, displayExtra);
           }
-          if (gt3Dash?.found) gt3Dash.update(physics.telemetry, nowMs, { deltaMs });
+          if (gt3Dash?.found) gt3Dash.update(drawPlayerTelemetry, nowMs, { deltaMs });
           if (portedDash?.found) {
             displayExtra.deltaMs = deltaMs;
-            portedDash.update(physics.telemetry, nowMs, displayExtra);
+            portedDash.update(drawPlayerTelemetry, nowMs, displayExtra);
           }
         }
 
