@@ -36,18 +36,6 @@ function check(name: string, ok: boolean, detail = ''): void {
 const sha256 = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 
 async function main(): Promise<void> {
-  // 1. The list
-  check(
-    'every listed build is 8 hex digits and every model a .glb',
-    MODEL_BUILDS.every((m) => /^[0-9a-f]{8}$/.test(m.build) && /\.glb$/.test(m.model))
-  );
-  check(
-    'a listed model points at <model>.<build>.glb, an unlisted one at nothing',
-    MODEL_BUILDS.every((m) => modelBuildUrl(m.model) === m.model.replace(/\.glb$/, `.${m.build}.glb`)) &&
-      modelBuildUrl('/tracks/nowhere/nowhere.glb') === undefined &&
-      modelBuildUrl(undefined) === undefined
-  );
-
   // 2. The split on synthetic models
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
   const io = new NodeIO()

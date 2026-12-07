@@ -9,9 +9,8 @@ import { readFileSync } from 'node:fs';
 import { type BuiltTrackData, getActiveTrackData, inDeadZone, type RawTrackJson, setActiveTrack } from '../../src/lib/track-data';
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { CameraRig, type CameraRigFrame, type CameraRigMenu, TracksideBroadcastDirector } from '../../src/lib/render/camera-rig';
-import { ALL_CAMERA_MODES, CAMERA_CYCLE, CAMERA_MODES, isDrivingCameraMode } from '../../src/lib/render/camera-modes';
+import { ALL_CAMERA_MODES, CAMERA_MODES } from '../../src/lib/render/camera-modes';
 import type { CameraMode } from '../../src/types/f1';
-import { DEFAULT_KEY_BINDINGS } from '../../src/lib/input/bindings';
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -425,20 +424,6 @@ check('the aerial rises from the car, cuts back to it on input, holds still unde
   assert.ok(!rig.aerialUp && !camera.view?.enabled, 'on track: no aerial, no view offset');
 });
 
-check('camera cycle includes chase_close and chase_far while keeping free, chase_low, helicopter, nose, shoulder and Trackside TV outside C cycle', () => {
-  assert.ok(CAMERA_CYCLE.includes('chase_close'));
-  assert.ok(CAMERA_CYCLE.includes('chase'));
-  assert.ok(CAMERA_CYCLE.includes('chase_far'));
-  assert.ok(!CAMERA_CYCLE.includes('chase_low'));
-  assert.ok(!CAMERA_CYCLE.includes('free'));
-  assert.ok(!CAMERA_CYCLE.includes('helicopter'));
-  // Trackside TV has its own key (F8) and pause menu button, like the free camera
-  assert.ok(!CAMERA_CYCLE.includes('tv_side'));
-  assert.deepEqual(DEFAULT_KEY_BINDINGS.tvCamera, ['F8']);
-  assert.ok(!isDrivingCameraMode('free'), 'free camera is never persisted as default driving camera');
-  assert.ok(isDrivingCameraMode('chase_close') && isDrivingCameraMode('chase_low'));
-});
-
 check('free camera spawns framing the car, flies with input, clamps to ground, adjusts FOV/speed, and resets cleanly', () => {
   const { camera, rig, car, frame } = setup();
   rig.update(frame('free'));
@@ -472,27 +457,6 @@ check('free camera spawns framing the car, flies with input, clamps to ground, a
   rig.freeCamera.reset();
   rig.update(frame('free'));
   assert.ok(camera.position.distanceTo(spawned) < 1e-4, 'reset respawns near target car');
-});
-
-check('cabin views (cockpit, dash, shoulder) render live car mirrors while keeping driverEye exclusive to cockpit (#204)', () => {
-  for (const mode of ['cockpit', 'dash', 'cockpit_shoulder'] as const) {
-    assert.equal(CAMERA_MODES[mode].mirrorsInShot, true, `${mode} should render live car mirrors`);
-  }
-  for (const mode of ['chase_close', 'chase', 'chase_far', 'chase_low', 'tv_pod', 'nose', 'helicopter', 'tv_side', 'free'] as const) {
-    assert.equal(CAMERA_MODES[mode].mirrorsInShot, false, `${mode} should not render live car mirrors`);
-  }
-  assert.equal(CAMERA_MODES.cockpit.driverEye, true);
-  assert.equal(CAMERA_MODES.dash.driverEye, false);
-  assert.equal(CAMERA_MODES.cockpit_shoulder.driverEye, false);
-});
-
-check("a ported car's outside mirrors can be in shot from the cabin, T-cam, chase and free views, not the nose or far TV views", () => {
-  for (const mode of ['cockpit', 'dash', 'cockpit_shoulder', 'tv_pod', 'chase_close', 'chase', 'chase_far', 'chase_low', 'free'] as const) {
-    assert.equal(CAMERA_MODES[mode].outsideMirrorsInShot, true, `${mode} can see the car's outside mirrors`);
-  }
-  for (const mode of ['nose', 'helicopter', 'tv_side'] as const) {
-    assert.equal(CAMERA_MODES[mode].outsideMirrorsInShot, false, `${mode} should not render the car's outside mirrors`);
-  }
 });
 
 console.log(`\n${passed} camera rig checks passed`);

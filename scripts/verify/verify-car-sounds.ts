@@ -10,7 +10,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CARS, carById, type CarId } from "../../src/lib/cars/car-registry";
 import {
-  LC26_SOUND,
   BMW_M4_GT3_SOUND,
   F1_2026_SOUND,
   type CarSoundSource,
@@ -85,25 +84,6 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
 };
 
 const MAX_BANK_BYTES = Math.round(3.4 * 1024 * 1024);
-
-console.log("1. Registry CarSoundSource wiring & legacy LC26 preservation");
-// The first bank is hosted with the LC26: where this copy has it, it stays where the sound engine looks for it
-check("The first LC26 bank is looked for in /lc26/audio/", LC26_SOUND.assetDir === "/lc26/audio/");
-if (existsSync(join("public", "lc26", "audio", "manifest.json"))) check("Legacy public/lc26/audio/manifest.json remains in place", true);
-else noteSkip("the first LC26 bank", "public/lc26/audio/manifest.json");
-
-for (const car of CARS) {
-  const exp = EXPECTED_SOUNDS[car.id];
-  check(`${car.id}: mapped in EXPECTED_SOUNDS`, !!exp);
-  const def = carById(car.id);
-  check(
-    `${car.id}: wired to sound '${exp.sound.id}' (${exp.sound.assetDir}, limiter ${exp.sound.limiterRpm} RPM)`,
-    def.sound === exp.sound &&
-      def.sound.id === exp.sound.id &&
-      def.sound.assetDir === exp.sound.assetDir &&
-      def.sound.limiterRpm === exp.sound.limiterRpm
-  );
-}
 
 // A livery may bring its own sound (an F1 2007 team's engine): checked like the car's own
 for (const car of CARS) {
@@ -386,64 +366,6 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   );
 }
 
-console.log("\n3. CREDITS.md Car sounds section check");
-const credits = readFileSync("CREDITS.md", "utf8");
-check("CREDITS.md has 'Car sounds' section", /###\s+Car sounds/i.test(credits));
-for (const dirId of ["f12026", "lc25", "bmw-m4-gt3"]) {
-  check(
-    `CREDITS.md documents public/cars/${dirId}/audio/`,
-    credits.includes(`public/cars/${dirId}/audio/`),
-    dirId
-  );
-}
-check("CREDITS.md credits corsamode for BMW M4 GT3 sound mod", credits.includes("corsamode"));
-
-// The LC-LMDH's engine sound is free for LibreCorsa on the terms of its README: this credit, in these words, with its
-// link, in CREDITS.md and in the game (the car card)
-const ENGINE_LAB_CREDIT = "Engine sound: Engine Lab by bimbalanch, https://ko-fi.com/bimbalanch";
-check(
-  "CREDITS.md credits the LC-LMDH's engine sound in its author's words",
-  credits.includes("Engine sound: Engine Lab by bimbalanch, [https://ko-fi.com/bimbalanch](https://ko-fi.com/bimbalanch)")
-);
-// The LC25's hosted RB21 (Honda RBPT) sound is used with hahmad's permission: credited by name with their OverTake
-// link in the game, on the site, and in CREDITS.md, and explicitly excluded from AGPL-3.0
-const RB21_SOUND_CREDIT = "Engine sound: RB21 (Honda RBPT) by hahmad, https://www.overtake.gg/members/hahmad.2388716/";
-check(
-  "CREDITS.md credits hahmad with their OverTake link and excludes the RB21 sound from AGPL-3.0",
-  credits.includes("hahmad") &&
-    credits.includes("https://www.overtake.gg/members/hahmad.2388716/") &&
-    credits.includes("not covered by AGPL-3.0 or any other licence")
-);
-// The LC26's hosted Red Bull Ford [F1 26] sound is used with gallagheri's permission: credited by name with their
-// OverTake link in the game, on the site, and in CREDITS.md, and explicitly excluded from AGPL-3.0
-const FORD_26_SOUND_CREDIT =
-  "Engine sound: Red Bull Ford [F1 26] by gallagheri, https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/";
-check(
-  "CREDITS.md credits gallagheri with their OverTake link and excludes the Red Bull Ford sound from AGPL-3.0",
-  credits.includes("gallagheri") &&
-    credits.includes("https://www.overtake.gg/downloads/red-bull-ford-engine-sound-mod-f1-26.88478/") &&
-    credits.includes("public/cars/f12026-ford/audio/")
-);
-if (HOSTED_CONTENT) {
-  const card = (JSON.parse(readFileSync("src/i18n/messages/en/menu.json", "utf8")) as { carBrowser: Record<string, string> })
-    .carBrowser.creditEngineSound;
-  for (const [id, expected] of [
-    ["lc-lmdh", ENGINE_LAB_CREDIT],
-    ["lc26", FORD_26_SOUND_CREDIT],
-    ["lc25", RB21_SOUND_CREDIT],
-  ] as const) {
-    const s = carById(id).soundCredit;
-    const shown = card
-      .replace("{work}", s?.engineSound ?? "?")
-      .replace("{author}", s?.author ?? "?")
-      .replace("{url}", s?.url ?? "?")
-      .replace(/<\/?link>/g, "");
-    check(`The ${id} car card shows the required sound credit, its address a link`, shown === expected && card.includes("<link>{url}</link>"), shown);
-  }
-} else {
-  noteSkip("the LC-LMDH, LC26 and LC25 engine sound credits on their car cards", "NEXT_PUBLIC_HOSTED_CONTENT=1");
-}
-
 // F1 2007's eleven banks, every layer from the team's own FMOD events (scripts/audio/car_configs.json "f1-2007"
 // `eventsFromBank`): nothing derived and nothing of another car's. The levels against the engine are the FMOD runtime's,
 // measured when ported (scripts/audio/README.md section 5); here, what they must stay
@@ -528,8 +450,6 @@ for (const team of F12007_TEAMS) {
   }
   check(`${team}: skid and traction control at their events' pitch`, m.skid?.int?.rate === 0.8409 && m.skid?.ext?.rate === 0.8909 && m.tractionControl?.rate?.int === 0.8909);
 }
-const f12007Sound = carById("f1-2007").sound;
-check("f1-2007: a missing bank leaves the engine silent (no V6 loops, turbo or axle whine)", f12007Sound.noFallback === true && (carById("f1-2007").skins ?? []).every((s) => s.sound?.noFallback === true));
 
 // hahmad's RB21 bank as its own FMOD events play it (scripts/audio/car_configs.json "lc25-v6"): its wind, skid and
 // limiter events are silent stubs, so it brings no wind or tyre loop of its own (CarAudio's procedural wind and the

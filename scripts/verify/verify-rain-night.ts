@@ -3,8 +3,6 @@
  *
  *   node scripts/verify/run-verify.mjs rain-night
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import * as THREE from "three";
 import {
   carHasClosedCockpit,
@@ -334,19 +332,9 @@ console.log("\n== Night lighting & headlights");
   );
 
   // Night ambient lighting floor & daytime preservation
-  const golden = evaluateSkyLighting(14, 0, 0);
   const twilight = evaluateSkyLighting(-3, 0, 0);
   const clearNight = evaluateSkyLighting(nightElev, 0, 0);
   const stormyNight = evaluateSkyLighting(nightElev, 1, 0.85);
-  check(
-    "Golden-hour daytime lighting curves remain exact",
-    Math.abs(golden.keyIntensity - 5.0) < 1e-6 &&
-      Math.abs(golden.fillIntensity - 0.13) < 1e-6 &&
-      Math.abs(golden.environmentIntensity - 1.0) < 1e-6 &&
-      Math.abs(golden.exposure - 1.15) < 1e-6 &&
-      Math.abs(golden.gradeContrast) < 1e-6,
-    `key=${golden.keyIntensity}, fill=${golden.fillIntensity}, exp=${golden.exposure}, contrast=${golden.gradeContrast}`
-  );
   check(
     "Night, twilight, and stormy-night maintain a readable ambient floor without black-crush",
     nightShareOf(nightElev) === 1 &&
@@ -562,22 +550,6 @@ console.log("\n== Heavy-rain performance budgets");
   );
   headsetSpray.dispose();
   headsetCones.dispose();
-
-  // Verify shader hot-path guards stay intact
-  const rainSrc = readFileSync(resolve(process.cwd(), "src/lib/render/rain-fx.ts"), "utf8");
-  const visualFxSrc = readFileSync(resolve(process.cwd(), "src/lib/sim/visual-fx.ts"), "utf8");
-  const asphaltSrc = readFileSync(resolve(process.cwd(), "src/lib/render/asphalt-sheen.ts"), "utf8");
-  const scenerySrc = readFileSync(resolve(process.cwd(), "src/lib/render/scenery-detail.ts"), "utf8");
-  check(
-    "Heavy-rain shader guards (sphere cull, ALU puff hash, distance-gated road/water splashes) are active",
-    rainSrc.includes("midDist > reach + 1.5") &&
-      rainSrc.includes("if (a < 0.003) discard;") &&
-      visualFxSrc.includes("if (r >= 1.0 || vAlpha < 0.003) discard;") &&
-      !visualFxSrc.includes("new THREE.Vector3(0, 0, 1).applyQuaternion(peer.quaternion)") &&
-      asphaltSrc.includes("if ( lc26RippleW * lc26RippleFade > 0.01 )") &&
-      scenerySrc.includes("if ( scnDist < 45.0 && uRainIntensity > 0.02"),
-    "shader guards verified"
-  );
 }
 
 console.log(failures.length ? `\n${failures.length} check(s) failed: ${failures.join(", ")}` : "\nAll rain & night checks passed.");

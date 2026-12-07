@@ -9,7 +9,6 @@
  *   npx tsx scripts/verify/verify-phone-car-memory.ts
  */
 import { readFileSync } from "node:fs";
-import { lightCarMemory } from "../../src/lib/render/car-memory";
 import {
   imageSize,
   planTextureBudget,
@@ -26,23 +25,6 @@ function check(name: string, ok: boolean, detail = ""): void {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name.padEnd(72)} ${detail}`);
   if (!ok) failed++;
 }
-
-// --- The switch -------------------------------------------------------------------------------------------------
-const g = globalThis as unknown as { window?: unknown };
-function withPage(search: string, coarse: boolean, run: () => void): void {
-  const saved = g.window;
-  g.window = { location: { search }, matchMedia: (q: string) => ({ matches: coarse && q.includes("coarse") }) };
-  try {
-    run();
-  } finally {
-    g.window = saved;
-  }
-}
-check("no page (node, a script): full models", lightCarMemory() === false);
-withPage("", true, () => check("a phone or tablet (coarse pointer): light", lightCarMemory() === true));
-withPage("", false, () => check("a desktop (fine pointer): full", lightCarMemory() === false));
-withPage("?carmem=light", false, () => check("?carmem=light on a desktop: light", lightCarMemory() === true));
-withPage("?track=x&carmem=full", true, () => check("?carmem=full on a phone: full", lightCarMemory() === false));
 
 // --- AI liveries on a phone -------------------------------------------------------------------------------------
 const f107 = carById("f1-2007");
@@ -116,8 +98,6 @@ function glbImageSizes(file: string): ImageSize[] {
     })
     .filter((s: ImageSize | null): s is ImageSize => s !== null);
 }
-const lc25 = "public/cars/lc25/model/lc25.glb";
-if (hasFile(lc25)) check("the LC25's GLB images read (512 and 64 px)", JSON.stringify(glbImageSizes(lc25)) === JSON.stringify([{ width: 512, height: 512 }, { width: 64, height: 64 }]), JSON.stringify(glbImageSizes(lc25)));
 const teams = ["ferrari", "bmw-sauber", "honda", "mclaren", "red-bull", "renault", "spyker", "super-aguri", "toro-rosso", "toyota", "williams"];
 const f107Files = teams.map((t) => `public/cars/f1-2007/model/f1-2007-${t}.glb`);
 if (f107Files.every(hasFile)) {

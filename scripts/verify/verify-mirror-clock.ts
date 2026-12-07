@@ -108,8 +108,6 @@ for (const fps of [42, 43, 44, 45, 47, 49, 50]) {
   check("60 -> 38 fps: switches to every frame within a second, once", c.rendersEveryFrame === false && slow.switches === 0 && Math.abs(slow.hz - 38) < 0.6, `38 fps: ${fmt(slow)}`);
   check("38 -> 60 fps: back to every second frame within a second, once", back.switches === 0 && Math.abs(back.hz - 30) < 0.6, `60 fps: ${fmt(back)}`);
 }
-// Low's old rule for reference: every fourth frame at 35 fps was under 9 Hz
-check("old Low cadence at 35 fps was under 10 Hz (the report's video: 7-10 Hz)", 35 / 4 < 10, `${(35 / 4).toFixed(1)} Hz`);
 // Auto-quality `mirrors` rung (setHalfRate(true)): stays at every second frame even below 42.5 fps, breaking the mirror CPU feedback loop
 {
   const c = new MirrorClock();

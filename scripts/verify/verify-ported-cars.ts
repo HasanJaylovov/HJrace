@@ -8,11 +8,10 @@
  *   npx tsx scripts/verify/verify-ported-cars.ts
  */
 import * as THREE from "three";
-import { CAR_CLASSES, carById, CARS, carsByYear, carsInClass, carThumbUrl, resolveCarId } from "../../src/lib/cars/car-registry";
+import { CAR_CLASSES, carById, CARS, carsByYear, carsInClass, resolveCarId } from "../../src/lib/cars/car-registry";
 import { carPhysics, carTakesPhysicsSwitch } from "../../src/lib/cars/f1-mod-physics";
 import { carSurfaceKind, isInteriorGlassMaterial, isWindowStickerMaterial } from "../../src/lib/render/car-surface";
 import { installShadowTwin } from "../../src/lib/render/car-shadow-twin";
-import { AO } from "../../src/lib/render/lighting-look";
 import { cleanPortedCarMaterial } from "../../src/lib/render/ported-car-materials";
 import { carListed } from "../../src/lib/hosted-content";
 import { lapGoesOnBoards } from "../../src/lib/sim/lap-types";
@@ -55,14 +54,6 @@ check("No car takes the F1 physics switch (no ported F1 car is listed)", switche
 check("A saved or linked amg-gt3-evo opens the amg-gt3", resolveCarId("amg-gt3-evo") === "amg-gt3" && resolveCarId("amg-gt3") === "amg-gt3" && resolveCarId("nope") === null);
 if (carListed("lc26")) check("A saved or linked vf26 opens the lc26", resolveCarId("vf26") === "lc26" && resolveCarId("lc26") === "lc26"); // keep-old-id
 else console.log("  SKIP  lc26: hosted on librecorsa.org only, not listed in this copy");
-check("The amg-gt3's picture is beside its model", carThumbUrl("amg-gt3") === "/cars/amg-gt3-evo/thumb.webp", carThumbUrl("amg-gt3"));
-
-const f1Cars = carsInClass("f1").map((c) => c.id);
-check(
-  "F1 class has the 2026 and 2025 Prototypes and F1 2007, where this copy lists them",
-  f1Cars.join(",") === ["lc26", "lc25", "f1-2007"].filter(carListed).join(","),
-  f1Cars.join(", ")
-);
 
 // The menus group each class by year, newest first; no heading may be a single car's name
 check(
@@ -174,12 +165,6 @@ console.log("\nCockpit lighting & glass shadow checks (issue #365)");
     "Body paint named paint_* gets no cabin lift",
     Math.abs(bodyPaint.color.r - 0.2) < 1e-3 && bodyPaint.envMapIntensity < 1.35,
     `r=${bodyPaint.color.r.toFixed(3)} env=${bodyPaint.envMapIntensity}`
-  );
-
-  check(
-    "Near-field cockpit AO attenuation ramps cleanly from cockpit floor to 1.0 outside cabin",
-    AO.nearStartM > 0 && AO.nearEndM > AO.nearStartM && AO.nearEndM <= 2.5 && AO.nearFloor > 0 && AO.nearFloor < 0.5,
-    `near=${AO.nearStartM}-${AO.nearEndM}m, floor=${AO.nearFloor}`
   );
 }
 

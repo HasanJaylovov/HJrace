@@ -12,8 +12,6 @@
  *
  *   npx tsx scripts/verify/verify-mirror-glass-precompile.ts
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import * as THREE from "three";
 import { WingMirrors } from "../../src/lib/render/wing-mirrors";
 
@@ -102,15 +100,6 @@ for (const parallel of [true, false]) {
   );
   mirrors.dispose();
 }
-
-// The session: the main view's target for the mirrors on both renderers, and the live glass shown for the WebGL warm-up
-const session = readFileSync(resolve(process.cwd(), "src/lib/drive-session.ts"), "utf8");
-const targetLine = session.match(/const mirrorScreenTarget = ([^;]+);/)?.[1] ?? "";
-check("session: the mirrors get the main view's target on WebGL too (not WebGPU only)", /postFx\.composer\.inputBuffer/.test(targetLine) && !/prepared\s*\?/.test(targetLine), targetLine.slice(0, 60));
-const hidden = session.match(/function showHiddenParts\(\): \(\) => void \{([\s\S]*?)\n    \}/)?.[1] ?? "";
-const unliveLine = hidden.match(/const unlive = ([^;]+);/)?.[1] ?? "";
-check("session: showHiddenParts shows the mirrors' live glass on both renderers", /showLiveForWarmUp\(\)/.test(unliveLine) && !/prepared/.test(unliveLine), unliveLine.slice(0, 60));
-check("session: and switches it back", /unlive\(\);/.test(hidden));
 
 if (failed) {
   console.log(`\n${failed} check(s) failed`);

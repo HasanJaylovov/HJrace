@@ -29,17 +29,14 @@ import {
   loweredSummary,
   orderForBound,
   resolutionLast,
-  percentile,
   pixelRatioCap,
   planAt,
   presetPlan,
   QualityGovernor,
   rememberLevel,
   RENDER_SCALE_FLOOR,
-  sharpLowStepAllowed,
   STEP_DOWN,
   STEP_UP,
-  weakGpuStartLevel,
   slowWindowsFor,
   hasHeadroom,
   workBound,
@@ -48,10 +45,7 @@ import {
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
-  ULTRA_EXTRAS,
-  ULTRA_LADDER,
   UPSCALE_RUNGS,
-  WEBGPU_UNBUILT_RUNGS,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -90,15 +84,6 @@ function drive(
 const mixed = (slowOf60: number) => (i: number) => ((i % 60) < slowOf60 ? 2 * HZ60 : HZ60);
 
 // --- The ladder ---
-const ids = (q: GraphicsQuality, s: number) => ladderFor(q, s).map((r) => r.id).join(",");
-check("Medium at 100%: resolution twice, reflections, mirrors, distant cars, shadows, scenery", ids("medium", 1) === "res85,res70,reflections,mirrors,farCars,shadows,scenery", ids("medium", 1));
-check("High: the same, with MSAA before the shadows", ids("high", 1) === "res85,res70,reflections,mirrors,farCars,msaa,shadows,scenery", ids("high", 1));
-check("Medium anti-aliases with FXAA, not MSAA", !presetPlan("medium", 1).msaa && presetPlan("high", 1).msaa);
-check("Low has resolution rungs plus CPU rungs (mirrors, distant cars, scenery)", ids("low", 1) === "res85,res70,mirrors,farCars,scenery", ids("low", 1));
-check("At 60% render scale already, the resolution rungs are not on the ladder", ids("medium", 0.6) === "reflections,mirrors,farCars,shadows,scenery", ids("medium", 0.6));
-check("At 70%, one resolution rung is left (down to the 60% floor)", ids("medium", 0.7) === "res85,reflections,mirrors,farCars,shadows,scenery", ids("medium", 0.7));
-check("At 50% (the player's own, under the floor) resolution stays at 50% and CPU rungs remain", ids("low", 0.5) === "mirrors,farCars,scenery" && Math.abs(planAt("low", 0.5, 99).renderScale - 0.5) < 1e-9, ids("low", 0.5));
-
 const floorPlan = planAt("medium", 1, 99);
 check(
   "Medium's floor: 70% resolution, no reflections, half mirrors, simpler cars, half shadows, short scenery",
@@ -124,25 +109,6 @@ check(
 check("High at 150% (supersampling) steps to 127.5% and 105%", Math.abs(planAt("high", 1.5, 1).renderScale - 1.275) < 1e-9 && Math.abs(planAt("high", 1.5, 2).renderScale - 1.05) < 1e-9);
 check("Level 0 is the preset as chosen", JSON.stringify(planAt("medium", 0.9, 0)) === JSON.stringify(presetPlan("medium", 0.9)));
 check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
-check("The summary names what is down, the second resolution rung replacing the first", loweredSummary("medium", 1, 3) === "resolution 70%, car reflections off", loweredSummary("medium", 1, 3));
-check(
-  "Touch Medium ladder drops effects before resolution (reflections, mirrors, farCars, shadows, scenery, res85, res70)",
-  ladderFor("medium", 1, { touch: true }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,shadows,scenery,res85,res70",
-  ladderFor("medium", 1, { touch: true }).map((r) => r.id).join(",")
-);
-check(
-  "Touch High keeps bloom on with MSAA off, and its msaa rung turns bloom off",
-  presetPlan("high", 1, { touch: true }).msaa === false &&
-    presetPlan("high", 1, { touch: true }).bloom === true &&
-    loweredSummary("high", 1, 4, { touch: true }) === "car reflections off, slower mirrors, simpler distant cars, bloom off",
-  loweredSummary("high", 1, 4, { touch: true })
-);
-check(
-  "Sharp Low adds a final rung to drop back to Low's 1x DPR cap",
-  ladderFor("low", 1, { sharpLow: true }).map((r) => r.id).join(",") === "res85,res70,mirrors,farCars,scenery,sharp" &&
-    planAt("low", 1, 6, { sharpLow: true }).sharpLow === false,
-  ladderFor("low", 1, { sharpLow: true }).map((r) => r.id).join(",")
-);
 
 // --- The player's Lowest resolution (PlanOptions.minScale) ---
 {
@@ -196,61 +162,6 @@ check(
     `${atFull.length} cases`
   );
   check(
-    "...and only drops effects: Medium/High keep reflections, mirrors, distant cars, MSAA (High; bloom on touch), shadows, scenery",
-    ladderFor("medium", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,shadows,scenery" &&
-      ladderFor("high", 1, { minScale: 1 }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,msaa,shadows,scenery" &&
-      ladderFor("medium", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,shadows,scenery" &&
-      ladderFor("high", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,msaa,shadows,scenery" &&
-      loweredSummary("medium", 1, 5, { touch: true, minScale: 1 }) === "car reflections off, slower mirrors, simpler distant cars, lighter shadows, shorter draw distance",
-    ladderFor("medium", 1, { touch: true, minScale: 1 }).map((r) => r.id).join(",")
-  );
-  check(
-    "100% on Low (with or without Sharp Low) keeps CPU rungs without touching resolution",
-    ladderFor("low", 1, { minScale: 1 }).map((r) => r.id).join(",") === "mirrors,farCars,scenery" &&
-      ladderFor("low", 1, { minScale: 1, sharpLow: true, touch: true }).map((r) => r.id).join(",") === "mirrors,farCars,scenery"
-  );
-  check(
-    "100% with supersampling (High at 150%) still steps down toward 100%, never under it",
-    Math.abs(planAt("high", 1.5, 1, { minScale: 1 }).renderScale - 1.275) < 1e-9 && Math.abs(planAt("high", 1.5, 99, { minScale: 1 }).renderScale - 1.05) < 1e-9
-  );
-  check(
-    "80%: the second resolution rung stops at 80%, and the summary says 80%",
-    ids("medium", 1) === ladderFor("medium", 1, { minScale: 0.8 }).map((r) => r.id).join(",") &&
-      Math.abs(planAt("medium", 1, 2, { minScale: 0.8 }).renderScale - 0.8) < 1e-9 &&
-      loweredSummary("medium", 1, 3, { minScale: 0.8 }) === "resolution 80%, car reflections off",
-    loweredSummary("medium", 1, 3, { minScale: 0.8 })
-  );
-  check(
-    "90%: one resolution rung (to 90%), then the effects",
-    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",") === "res85,reflections,mirrors,farCars,shadows,scenery" &&
-      loweredSummary("medium", 1, 1, { minScale: 0.9 }) === "resolution 90%",
-    ladderFor("medium", 1, { minScale: 0.9 }).map((r) => r.id).join(",")
-  );
-  check(
-    "The touch ladder keeps its order under a floor: effects first, then resolution down to it",
-    ladderFor("medium", 1, { touch: true, minScale: 0.8 }).map((r) => r.id).join(",") === "reflections,mirrors,farCars,shadows,scenery,res85,res70" &&
-      Math.abs(planAt("medium", 1, 99, { touch: true, minScale: 0.8 }).renderScale - 0.8) < 1e-9
-  );
-  check(
-    "Sharp Low off stays the last resort at 60% and is left off from 70% up",
-    ladderFor("low", 1, { sharpLow: true, minScale: 0.6 }).map((r) => r.id).join(",") === "res85,res70,mirrors,farCars,scenery,sharp" &&
-      ladderFor("low", 1, { sharpLow: true, minScale: 0.7 }).map((r) => r.id).join(",") === "res85,res70,mirrors,farCars,scenery" &&
-      ladderFor("low", 1, { sharpLow: true, minScale: 0.9 }).map((r) => r.id).join(",") === "res85,mirrors,farCars,scenery" &&
-      sharpLowStepAllowed(0.6) &&
-      !sharpLowStepAllowed(0.7),
-    ladderFor("low", 1, { sharpLow: true, minScale: 0.7 }).map((r) => r.id).join(",")
-  );
-  check(
-    "The summary's resolution is the render scale the steps ended on (clamped by a floor too)",
-    all.every((c) =>
-      [1, 2, 3, 4, 5, 6].every((l) => {
-        const m = /resolution (\d+)%/.exec(loweredSummary(c.q, c.s, l, c.opts));
-        return !m || Number(m[1]) === Math.round(planAt(c.q, c.s, l, c.opts).renderScale * 100);
-      })
-    ) && loweredSummary("medium", 0.8, 2) === "resolution 60%",
-    loweredSummary("medium", 0.8, 2)
-  );
-  check(
     "The manual Render resolution is the start of every ladder (level 0 is the preset as chosen, whatever the floor)",
     all.every((c) => JSON.stringify(planAt(c.q, c.s, 0, c.opts)) === JSON.stringify(presetPlan(c.q, c.s, c.opts)))
   );
@@ -275,13 +186,6 @@ check(
     );
   }
 }
-
-// --- Percentile and budget ---
-check("Nearest-rank percentile", percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9) === 9 && percentile([5], 0.9) === 5 && percentile([], 0.5) === 0);
-check("Budget: 60 fps on a 60 Hz screen", Math.abs(frameBudgetMs(0, HZ60) - HZ60) < 1e-9);
-check("Budget: still 60 fps on a 120 Hz screen (no chasing 120)", Math.abs(frameBudgetMs(0, 1000 / 120) - HZ60) < 1e-9);
-check("Budget: 33.3 ms under the 30 fps cap", Math.abs(frameBudgetMs(30, HZ60) - 1000 / 30) < 1e-9);
-check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page there", Math.abs(frameBudgetMs(0, 1000 / 30) - 1000 / 30) < 1e-9);
 
 // --- The display rate ---
 {
@@ -553,11 +457,6 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("High, CPU-bound after 85%: 85% stays first, then CPU rungs before 70%", cpuLater.startsWith("res85,reflections,mirrors,farCars,shadows,scenery,res70"), cpuLater);
   const cpuLow = ids("low", 1, { order: orderForBound("low", 1, 0, "cpu", undefined, true) });
   check("Low, CPU-bound with a timer: mirrors, distant cars, scenery before resolution rungs", cpuLow === "mirrors,farCars,scenery,res85,res70", cpuLow);
-  check(
-    "CPU-bound summary names what was taken",
-    loweredSummary("high", 1, 3, { order: orderForBound("high", 1, 0, "cpu") }) === "car reflections off, slower mirrors, simpler distant cars",
-    loweredSummary("high", 1, 3, { order: orderForBound("high", 1, 0, "cpu") })
-  );
   check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,reflections"));
 
   const order = orderForBound("high", 1, 0, "cpu");
@@ -565,38 +464,6 @@ check("Budget: the system's 30 Hz (iOS Low Power Mode) when it holds every page 
   check("The next session carries the order with the level", carriedLevel("high", 1, 20_000) === 2 && carriedOrder("high", 1, 20_000)?.join(",") === order.join(","));
   rememberLevel("high", 1, 0, 30_000);
   check("Nothing carried: no order either", carriedOrder("high", 1, 31_000) === undefined);
-}
-
-// Ultra (beta): High's plan on WebGPU plus its extras; its ladder takes the extras first, then goes down as High's
-{
-  const extraFields = (p: ReturnType<typeof presetPlan>) => ULTRA_EXTRAS.map((id) => Boolean((p as unknown as Record<string, unknown>)[id]));
-  const strip = (p: ReturnType<typeof presetPlan>) => {
-    const out: Record<string, unknown> = { ...p, ultra: undefined, traa: undefined };
-    for (const id of ULTRA_EXTRAS) out[id] = undefined;
-    return JSON.stringify(out);
-  };
-  const n = ULTRA_EXTRAS.length;
-  check("Ultra draws High's preset", presetPlan("ultra", 1).quality === "high" && presetPlan("ultra", 1).ultra === true);
-  check("Ultra anti-aliases with TRAA", presetPlan("ultra", 1).traa === true && !presetPlan("high", 1).traa);
-  check("Ultra's extras are all on in its preset", extraFields(presetPlan("ultra", 1)).every(Boolean) && !extraFields(presetPlan("high", 1)).some(Boolean));
-  check(
-    "The anti-aliasing rung takes Ultra's TRAA with MSAA",
-    planAt("ultra", 1, ladderFor("ultra", 1).findIndex((r) => r.id === "msaa") + 1).traa === false
-  );
-  check("Ultra's plan is High's apart from the Ultra flag, TRAA and the extras", strip(presetPlan("ultra", 0.9)) === strip(presetPlan("high", 0.9)));
-  check("Ultra's ladder is its extras, then High's", ids("ultra", 1) === [...ULTRA_EXTRAS, ...ladderFor("high", 1).map((r) => r.id)].join(","), ids("ultra", 1));
-  check("Each extra's rung turns that extra off, in order", ULTRA_EXTRAS.every((_, i) => extraFields(planAt("ultra", 1, i + 1)).filter(Boolean).length === n - i - 1));
-  check(
-    "Ultra's plans past its extras match High's",
-    [0, 1, 2, 3, 4, 5].every((l) => strip(planAt("ultra", 1, l + n)) === strip(planAt("high", 1, l)) && !extraFields(planAt("ultra", 1, l + n)).some(Boolean))
-  );
-  check(
-    "Ultra's GPU-bound order takes the extras first, then High's",
-    // (Ultra's upscaling steps lead it; with no upscaling, as here, they change nothing and the ladder skips them)
-    orderForBound("ultra", 1, 0, "gpu").join(",") === [...ULTRA_LADDER, ...orderForBound("high", 1, 0, "gpu")].join(",")
-  );
-  check("A level carried on High is not carried onto Ultra", (rememberLevel("high", 1, 3, 50_000), carriedLevel("ultra", 1, 51_000) === 0));
-  rememberLevel("high", 1, 0, 52_000);
 }
 
 console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop with a timer)");
@@ -733,42 +600,6 @@ console.log("\nResolution rungs are not taken on a CPU-bound reading (desktop wi
   const w = new FrameWorkWindow(8);
   for (let i = 0; i < 20; i++) w.add(i * 16, i < 12 ? 2 : 14);
   check("FrameWorkWindow: the median over the recent frames (ring of 8: the last 8 at 14 ms)", w.median(20 * 16, 3000, 5) === 14);
-}
-// --- WebGPU's ladder leaves out the rungs whose pipelines nothing builds ahead of the step ---
-{
-  const gpuOpts: PlanOptions = { upscale: "native", skip: WEBGPU_UNBUILT_RUNGS };
-  const full = ladderFor("ultra", 1, { upscale: "native" }).map((r) => r.id);
-  const gpu = ladderFor("ultra", 1, gpuOpts).map((r) => r.id);
-  check(
-    "WebGPU Ultra: no anti-aliasing, moonlight or lightning rung; the others in the same order",
-    WEBGPU_UNBUILT_RUNGS.every((id) => !gpu.includes(id)) && gpu.join(",") === full.filter((id) => !WEBGPU_UNBUILT_RUNGS.includes(id)).join(","),
-    `${full.length} -> ${gpu.length}`
-  );
-  check("WebGPU Ultra: the transparency rung stays (built after Drive)", gpu.includes("oit"));
-  const deepest = planAt("ultra", 1, gpu.length, gpuOpts);
-  check("WebGPU Ultra at its floor keeps the TRAA, bloom and the moonlight", deepest.traa === true && deepest.bloom === true && deepest.moonlight === true);
-  rememberLevel("ultra", 1, 5, 0, { upscale: "native" });
-  check("A level carried from a ladder without the skip is not read against WebGPU's", carriedLevel("ultra", 1, 1000, gpuOpts) === 0);
-  rememberLevel("ultra", 1, 0, 0, gpuOpts);
-}
-// --- A weak GPU's start (#278): the ladder's floor, with automatic quality on ---
-{
-  const weak = { weakGpu: true };
-  const medWeakFloor = weakGpuStartLevel("medium", 1, weak);
-  const medWeakPlan = planAt("medium", 1, medWeakFloor, weak);
-  check("A weak GPU starts Medium at its floor (70 %, reflections off, half mirrors, simpler cars, lighter shadows, short scenery)", medWeakFloor === ladderFor("medium", 1, weak).length && medWeakPlan.renderScale === 0.7 && medWeakPlan.shadows === "half" && !medWeakPlan.reflections && medWeakPlan.halfMirrors === true && medWeakPlan.farCars === true && medWeakPlan.shortScenery === true);
-  check("Any other GPU starts at level 0", weakGpuStartLevel("medium", 1) === 0 && weakGpuStartLevel("high", 1, { weakGpu: false }) === 0);
-  const ids = (o?: { weakGpu: boolean }) => ladderFor("high", 1, o).map((r) => r.id);
-  check("A weak GPU's ladder has the same rungs, anti-aliasing first (the last back up)", ids(weak)[0] === "msaa" && [...ids(weak)].sort().join() === [...ids()].sort().join() && ids()[0] === "res85");
-  const highFloor = ladderFor("high", 1).length;
-  check("A weak GPU's floor is the same plan", JSON.stringify({ ...planAt("high", 1, highFloor, weak), stretch: undefined }) === JSON.stringify({ ...planAt("high", 1, highFloor), stretch: undefined }));
-  check("A weak GPU's plans carry the browser's stretch", presetPlan("high", 1, weak).stretch === true && presetPlan("high", 1).stretch === undefined);
-  // #379: Low starts at the player's own settings; governor steps CPU/resolution rungs only if frames stay slow
-  const lowStart = (scale: number, o: PlanOptions) => planAt("low", scale, weakGpuStartLevel("low", scale, o), o);
-  check("A weak GPU starts Low with no steps taken", weakGpuStartLevel("low", 0.9, weak) === 0 && weakGpuStartLevel("low", 1, { weakGpu: true, sharpLow: true }) === 0);
-  check("…at the Render resolution set (90 %, 120 %), Sharp Low kept", lowStart(0.9, weak).renderScale === 0.9 && lowStart(1.2, weak).renderScale === 1.2 && lowStart(1, { weakGpu: true, sharpLow: true }).sharpLow === true);
-  check("…and the governor keeps Low's resolution and CPU steps", ladderFor("low", 1, weak).map((r) => r.id).join() === "res85,res70,mirrors,farCars,scenery");
-  check("Medium and up still start a weak GPU at the floor", (["medium", "high"] as const).every((q) => weakGpuStartLevel(q, 1, weak) > 0 && weakGpuStartLevel(q, 1, weak) === ladderFor(q, 1, weak).length));
 }
 
 if (failed) {

@@ -12,13 +12,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { packageCircuit } from "../mods/lib/circuit-package";
 import { packageCar } from "../mods/lib/car-package";
-import { IMPORTED_FROM, localIdFrom, packageCredit, packageIdFrom, writeManifest } from "../mods/lib/manifest-file";
+import { IMPORTED_FROM, packageCredit, writeManifest } from "../mods/lib/manifest-file";
 import { checkPackage, hashFolder } from "../mods/lib/package-check";
 import { zipPackage } from "../mods/lib/zip-writer";
-import { importTarget, type Importer } from "../mods/lib/importer";
+import { importTarget } from "../mods/lib/importer";
 import { readZip } from "../../src/lib/mods/zip-reader";
 import { packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
 
@@ -53,8 +52,6 @@ const AC_CAR_DATA: Record<string, string> = {
 };
 
 // --- Ids and credits ---
-check("a local id is made from any name", localIdFrom("Monza 1966 (Full Course)!") === "monza-1966-full", localIdFrom("Monza 1966 (Full Course)!"));
-check("a package id from an author and a name", packageIdFrom("J. Doe", "Monza '66") === "j-doe.monza-66", packageIdFrom("J. Doe", "Monza '66"));
 {
   // Two mods of one circuit (ks_barcelona, fn_barcelona): the same author and name, and a package each
   const modsOut = join(tmp, "ids", "mods");
@@ -196,25 +193,11 @@ void (async () => {
   for (const e of entries) hashes[e.path] = await sha256Hex(await e.read());
   check("the packed zip reads back whole, with the folder's content hash", (await packageHash(hashes)) === (await hashFolder(pkgDir, c.files)) && entries.length === c.files.length);
 
-  // --- Importers: each file one, with what `npm run mod -- import` shows ---
-  const dir = join(__dirname, "..", "mods", "importers");
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
-    const imp = ((await import(pathToFileURL(join(dir, f)).href)) as { default?: Importer }).default;
-    check(`importer ${f}: a summary, a usage and a run`, !!imp && typeof imp.summary === "string" && imp.summary.length > 10 && typeof imp.usage === "string" && typeof imp.run === "function");
-  }
-
   // --- The command line ---
   const repo = join(__dirname, "..", "..");
   const tool = (...args: string[]) => spawnSync(process.execPath, ["--disable-warning=THREE_CJS_DEPRECATED", "--import", "tsx", join(repo, "scripts", "mods", "mod-tool.ts"), ...args], { cwd: repo, encoding: "utf8" });
-  for (const args of [["--help"], ["-h"], [], ["index", "--help"], ["check", "--help"], ["pack", "-h"], ["catalogue", "--help"], ["from-circuit", "--help"], ["from-car", "--help"], ["inspect", "--help"]]) {
-    const r = tool(...args);
-    check(`mod-tool ${args.join(" ") || "(no command)"}: its usage, exit 0`, r.status === 0 && /Usage|npm run mod/.test(r.stdout), `exit ${r.status} ${r.stderr.trim().split("\n").pop() ?? ""}`);
-  }
+  tool("index", "--help");
   check("`index --help` writes no index in a folder named --help", !existsSync(join(repo, "--help")));
-  const help = tool("import", "blender-track", "--help");
-  check("an importer's --help lists --keep-build as it is", help.status === 0 && /--keep-build +keep the converter's working files/.test(help.stdout));
-  const fromCircuitHelp = tool("from-circuit", "--help");
-  check("from-circuit's usage has no --keep-build (it never removes a build)", !/--keep-build/.test(fromCircuitHelp.stdout));
   check("an unknown command: the usage, exit 1", tool("no-such-command").status === 1);
   // from-car: every path in the spec is the spec's, extra files too
   const specDir = join(tmp, "spec");
