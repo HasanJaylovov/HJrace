@@ -512,6 +512,30 @@ export interface TyreSetup {
 /** The control a manual start's cue names as the clutch */
 export type StartClutchControl = { pad: number } | { key: string } | { name: string };
 
+/**
+ * The plank's probe points against the road over a window of physics time (`CarTelemetry.plankContact`). Points are
+ * in the rig frame (origin on the road under the CG, +X left, +Y up, +Z forward, pitching and rolling with the body):
+ * two (the plank's front and rear) or four (the skid block's corners: front-left, front-right, rear-left, rear-right).
+ * Per point arrays always hold four entries; those past `count` stay empty.
+ */
+export interface PlankContactTelemetry {
+  count: number;
+  /** x, y, z of each point (m), as last probed */
+  points: number[];
+  /** Half the skid's width (m), across which a contact at a point spreads */
+  halfWidthM: number;
+  /** The highest normal force the road put on each point (N) */
+  peakN: number[];
+  /** Friction work done sliding each point over the road (J: friction force × slide speed × time) */
+  workJ: number[];
+  /** Time each point was pressed into the road (s) */
+  contactS: number[];
+  /** The closest each point came to the road (m; negative: pressed into it). PLANK_FAR_M when no road was found */
+  minClearanceM: number[];
+  /** The physics time the window spans (s) */
+  spanS: number;
+}
+
 export interface CarTelemetry {
   /** The last car-to-car contact this car took in a race: its closing speed (m/s), counted up per contact */
   carContact?: { speedMs: number; seq: number };
@@ -617,6 +641,12 @@ export interface CarTelemetry {
    */
   wheelKerbHit?: [number, number, number, number];
   kerbHitHz?: [number, number];
+  /**
+   * The plank (or the skid block's corners) against the road since it was last drained (plank-contact.ts): a window
+   * that adds up across steps and across the worker's sends, drained by its one reader, the floor sparks. From the
+   * physics, read-only
+   */
+  plankContact?: PlankContactTelemetry;
   wheelRideHeightsMm: [number, number, number, number]; // FL, FR, RL, RR dynamic ride height (mm)
   suspensionTravelMm: [number, number, number, number]; // FL, FR, RL, RR suspension compression (mm)
   suspensionVelocityMs: [number, number, number, number]; // FL, FR, RL, RR shock velocity (m/s, + = compressing), from the last physics step

@@ -12,6 +12,7 @@
  * was within 1 s at that zone's detection point.
  */
 import { PitLaneTracker } from '../pit/pit-lane';
+import { newPlankContact } from '../plank-contact';
 import {
   BRAKE_DUCT_STEP,
   type ChassisSetup,
@@ -4598,6 +4599,8 @@ export class F12026CarSim implements SimulatorCar {
     const hits = (t.wheelKerbHit ??= [0, 0, 0, 0]);
     const hitHz = (t.kerbHitHz ??= [0, 0]);
     v.readKerbHits(hits, hitHz);
+    // The plank's contact since the last step, added to what the reader has not drained yet (plank-contact.ts)
+    v.takePlankContact((t.plankContact ??= newPlankContact()), this.config.chassis.cgHeight);
     const frontRhMm = Math.round(vt.aeroHeightFront * 1000);
     const rearRhMm = Math.round(vt.aeroHeightRear * 1000);
     const flatSpots = (t.tireFlatSpotSeverity ??= [0, 0, 0, 0]);

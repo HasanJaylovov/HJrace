@@ -128,6 +128,8 @@ import {
 import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-realism';
 import { surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
+import { PLANK_FAR_M } from '../plank-contact';
+import type { PlankContactTelemetry } from '@/types/f1';
 import {
   dryOverheatSensitivityForCompound,
   evaluateDryOverheatGrip,
@@ -1796,6 +1798,17 @@ export class VehiclePhysics {
    * substeps: [found (0/1), x, z, height, nx, ny, nz] per end
    */
   private readonly plankGroundRef = new Float64Array(14);
+  /**
+   * The plank's contact since `takePlankContact` last read it, per probe point (the plank's front and rear, or the
+   * skid block's four corners): kept for the floor sparks only. The physics never reads any of it back
+   */
+  private readonly plankLog = {
+    peakN: new Float64Array(4),
+    workJ: new Float64Array(4),
+    contactS: new Float64Array(4),
+    minClearM: new Float64Array(4).fill(PLANK_FAR_M),
+    spanS: 0,
+  };
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
   private readonly tyreByCompound = new Map<PhysicsTyreCompound, [TyreRuntime, TyreRuntime]>();
@@ -6038,6 +6051,7 @@ export class VehiclePhysics {
 
   /** Skid-block contact at the front and rear of the plank (floor reference plane) */
   private applyPlankContact(h: number, firstOfStep = true): void {
+    this.plankLog.spanS += h;
     if (this.config.aero.plankPhysics) {
       this.applyWearingPlank(h, this.config.aero.plankPhysics);
       return;
@@ -6074,6 +6088,7 @@ export class VehiclePhysics {
         if (!found) continue;
       }
       const pen = _plankHit.height - _p.y;
+      this.logPlankClearance(axle, -pen);
       if (pen <= 0) continue;
       _n.set(_plankHit.nx, _plankHit.ny, _plankHit.nz);
       _r.subVectors(_p, this.position);
@@ -6085,7 +6100,59 @@ export class VehiclePhysics {
       const vt = _v.length();
       if (vt > 1e-3) _f.addScaledVector(_v, (-PLANK_FRICTION * fn * Math.min(1, vt / 0.5)) / vt);
       this.addForceAt(_f, _p);
+      this.logPlankContact(axle, fn, vt > 1e-3 ? PLANK_FRICTION * fn * Math.min(1, vt / 0.5) * vt * h : 0, h);
     }
+  }
+
+  /** The plank's log (`plankLog`): how near point `k` came to the road this substep (m) */
+  private logPlankClearance(k: number, clearanceM: number): void {
+    const log = this.plankLog.minClearM;
+    if (clearanceM < log[k]) log[k] = clearanceM;
+  }
+
+  /** The plank's log (`plankLog`): point `k` pressed into the road with `fn` (N) for `h` (s), sliding `workJ` (J) off */
+  private logPlankContact(k: number, fn: number, workJ: number, h: number): void {
+    if (!(fn > 0)) return;
+    const log = this.plankLog;
+    if (fn > log.peakN[k]) log.peakN[k] = fn;
+    log.workJ[k] += workJ;
+    log.contactS[k] += h;
+  }
+
+  /**
+   * Adds the plank's contact since the last call into `into` (plank-contact.ts) and starts the next window. Its points
+   * go in the rig frame, `rigUpM` (the CG's height over the rig's origin) above the body frame. Read-only: the physics
+   * never reads any of it back
+   */
+  public takePlankContact(into: PlankContactTelemetry, rigUpM: number): void {
+    const pl = this.config.aero.plank;
+    const y = (pl ? pl.y : this.floorOffsetY) + rigUpM;
+    const frontZ = pl ? pl.frontZ : this.cgToFrontM;
+    const rearZ = pl ? pl.rearZ : -this.cgToRearM;
+    // The skid block's corners (applyWearingPlank: front-left, front-right, rear-left, rear-right), else the plank's ends
+    const corners = !!this.config.aero.plankPhysics;
+    const n = corners ? 4 : 2;
+    const pts = into.points;
+    for (let k = 0; k < n; k++) {
+      pts[3 * k] = corners ? (k % 2 === 0 ? PLANK_HALF_WIDTH_M : -PLANK_HALF_WIDTH_M) : 0;
+      pts[3 * k + 1] = corners ? y + 0.001 * this.plankWearMm[k] : y;
+      pts[3 * k + 2] = (corners ? k < 2 : k === 0) ? frontZ : rearZ;
+    }
+    into.count = n;
+    into.halfWidthM = PLANK_HALF_WIDTH_M;
+    const log = this.plankLog;
+    for (let k = 0; k < 4; k++) {
+      into.peakN[k] = Math.max(into.peakN[k], log.peakN[k]);
+      into.workJ[k] += log.workJ[k];
+      into.contactS[k] += log.contactS[k];
+      into.minClearanceM[k] = Math.min(into.minClearanceM[k], log.minClearM[k]);
+      log.peakN[k] = 0;
+      log.workJ[k] = 0;
+      log.contactS[k] = 0;
+      log.minClearM[k] = PLANK_FAR_M;
+    }
+    into.spanS += log.spanS;
+    log.spanS = 0;
   }
 
   /**
@@ -6129,6 +6196,7 @@ export class VehiclePhysics {
       const py = _plankYs[k];
       if (hit.height > py + PLANK_PROBE_UP_M) continue;
       const pen = hit.height - py;
+      this.logPlankClearance(k, -pen);
       if (pen <= 0) continue;
       _p.set(_plankXs[k], py, _plankZs[k]);
       _n.set(hit.nx, hit.ny, hit.nz);
@@ -6147,6 +6215,7 @@ export class VehiclePhysics {
         this.plankWearMm[k] = Math.min(pp.initialWearMarginMm, this.plankWearMm[k] + pp.wearMmPerMJ * pp.frictionMu * fn * vt * h * 1e-6);
       }
       this.addForceAt(_f, _p);
+      this.logPlankContact(k, fn, vt > 1e-3 ? pp.frictionMu * fn * Math.min(1, vt / 0.5) * vt * h : 0, h);
     }
   }
 
