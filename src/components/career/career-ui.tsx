@@ -191,7 +191,7 @@ export const StatTile: React.FC<{
   className?: string;
 }> = ({ label, value, sub, className }) => (
   <Well className={cx("flex min-w-0 flex-col gap-1 px-3 py-2.5 short:gap-0.5 short:px-2.5 short:py-1.5", className)}>
-    <span className="lc-lbl truncate">{label}</span>
+    <span className="lc-hint truncate">{label}</span>
     <span className="lc-data truncate text-[18px] leading-tight text-lc-chalk phone:text-[15px] short:text-[15px]">
       {/* Isolated by its own first letter: "+8,096", "23×" and "P3" read left to right in Arabic too, a word in its own way */}
       <bdi>{value}</bdi>

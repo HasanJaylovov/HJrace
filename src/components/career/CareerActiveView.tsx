@@ -664,7 +664,7 @@ const ActiveSeasonView: React.FC<{
             </div>
             <div className="text-end">
               <span className="lc-data text-[20px] text-lc-chalk">{format.number(myRow?.points ?? 0)}</span>
-              <span className="lc-lbl block">{tx("colPoints")}</span>
+              <span className="lc-hint block">{tx("colPoints")}</span>
             </div>
           </div>
 
@@ -673,7 +673,7 @@ const ActiveSeasonView: React.FC<{
             <StatTile label={tx("statPodiums")} value={myRow?.podiums ?? 0} />
           </div>
 
-          <Well className="flex flex-col gap-2 px-3.5 py-2.5">
+          <div className="flex flex-col gap-2 border-t border-lc-line pt-3">
             <Meter
               stacked
               label={tx("promotionProgress", { raced: racedCount, total: totalRounds })}
@@ -681,9 +681,9 @@ const ActiveSeasonView: React.FC<{
               detail={`${racedCount}/${totalRounds}`}
               tone={!anyRaced ? "info" : onPace ? "good" : "warn"}
             />
-          </Well>
+          </div>
 
-          <Well className="flex flex-col gap-2 px-3.5 py-2.5">
+          <div className="flex flex-col gap-1.5 border-t border-lc-line pt-3">
             <div className="flex items-center justify-between gap-2">
               <span className="lc-field-label">{tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}</span>
               <div className="flex items-center gap-1.5" aria-hidden>
@@ -708,7 +708,7 @@ const ActiveSeasonView: React.FC<{
               </div>
             </div>
             <span className="lc-hint">{tx("promotionAttemptsHint", { max: MAX_ATTEMPTS })}</span>
-          </Well>
+          </div>
         </Card>
       </div>
 
@@ -952,7 +952,7 @@ const CareerEndView: React.FC<{
         </div>
 
         <Well className="flex flex-col items-end gap-0.5 px-5 py-3">
-          <span className="lc-lbl">{tx("careerScore")}</span>
+          <span className="lc-hint">{tx("careerScore")}</span>
           <span className="lc-data text-[28px] leading-none text-lc-volt">{format.number(run.score)}</span>
         </Well>
       </div>

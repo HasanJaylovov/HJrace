@@ -368,7 +368,7 @@ export const CareerLadderView: React.FC<{
                     let overlay: React.ReactNode;
                     if (isCurrent) {
                       overlay = (
-                        <Badge tone="info" variant="solid" size="sm" dot="live">
+                        <Badge tone="info" variant="solid" size="sm">
                           {tx("ladderCurrent")}
                         </Badge>
                       );

@@ -242,9 +242,9 @@ export const RaceSummaryModal: React.FC<{
       {podiumLines.length > 0 ? (
         <Well className="flex flex-col gap-2 px-3.5 py-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="lc-lbl">{tx("raceSummaryPodiumTitle")}</span>
+            <span className="lc-field-label">{tx("raceSummaryPodiumTitle")}</span>
             {playerOutsidePodium ? (
-              <span className="lc-lbl">{tx("raceSummaryYourFinish")}</span>
+              <span className="lc-field-label">{tx("raceSummaryYourFinish")}</span>
             ) : null}
           </div>
           <div
@@ -580,7 +580,7 @@ const SeasonDebriefModal: React.FC<{
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
-          <span className="lc-lbl">{tx("seasonScoreTotal")}</span>
+          <span className="lc-hint">{tx("seasonScoreTotal")}</span>
           <span className="lc-data text-[26px] leading-none text-lc-volt">{format.number(record.score)}</span>
         </div>
       </Well>
@@ -850,37 +850,44 @@ export const StartSeasonConfirmModal: React.FC<{
     >
       <p className="lc-body m-0">{tx("startSeasonLocksTitle")}</p>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <Well className="flex items-center gap-3 p-3 sm:col-span-2">
-          <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lc-nub bg-lc-carbon p-1">
-            <SeriesCarThumb carId={season.settings.car} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="lc-lbl">{tx("car")}</span>
-            <span className="lc-row-label truncate">{carTitle(season.settings.car)}</span>
-          </div>
-        </Well>
-
-        <Well className="flex min-w-0 flex-col gap-1 px-3 py-2.5 sm:col-span-2">
-          <span className="lc-lbl">{tx("statRounds")}</span>
-          <span className="lc-data text-[18px] leading-tight text-lc-chalk">
-            {tx("roundsCount", { count: season.settings.circuits.length })}
-          </span>
-          <span className="lc-hint">
-            {season.settings.circuits.map((id) => trackLabel(id).name).join(", ")}
-          </span>
-        </Well>
-        <StatTile
-          label={tx("statPromotion")}
-          value={tx("topN", { place: promo })}
-          sub={tx("carsCount", { count: season.race.gridSize })}
-        />
-        <StatTile
-          label={tx("mulligans")}
-          value={season.settings.mulligans}
-          sub={bonus > 0 ? tx("mulliganBonusBadge", { bonus: format.number(bonus) }) : tx("mulliganBonusNone")}
-        />
+      <div className="flex items-center gap-3">
+        <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lc-nub border border-lc-line bg-lc-well p-1">
+          <SeriesCarThumb carId={season.settings.car} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="lc-hint">{tx("car")}</span>
+          <span className="lc-row-label truncate">{carTitle(season.settings.car)}</span>
+        </div>
       </div>
+
+      <dl className="m-0 flex flex-col divide-y divide-lc-line border-y border-lc-line">
+        <div className="flex flex-col gap-0.5 py-2.5">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="lc-field-label">{tx("statRounds")}</dt>
+            <dd className="lc-data m-0 text-[15px] text-lc-chalk">
+              {tx("roundsCount", { count: season.settings.circuits.length })}
+            </dd>
+          </div>
+          <dd className="lc-hint m-0">
+            {season.settings.circuits.map((id) => trackLabel(id).name).join(", ")}
+          </dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 py-2.5">
+          <dt className="lc-field-label">{tx("statPromotion")}</dt>
+          <dd className="lc-data m-0 text-[15px] text-lc-chalk">
+            {tx("topN", { place: promo })} · <span className="lc-hint font-normal">{tx("carsCount", { count: season.race.gridSize })}</span>
+          </dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 py-2.5">
+          <dt className="lc-field-label">{tx("mulligans")}</dt>
+          <dd className="lc-data m-0 text-[15px] text-lc-chalk">
+            {season.settings.mulligans} ·{" "}
+            <span className="lc-hint font-normal">
+              {bonus > 0 ? tx("mulliganBonusBadge", { bonus: format.number(bonus) }) : tx("mulliganBonusNone")}
+            </span>
+          </dd>
+        </div>
+      </dl>
 
       <p className="lc-hint m-0">{tx("startSeasonNote")}</p>
     </Modal>
@@ -924,31 +931,27 @@ export const ObjectivesRevealModal: React.FC<{
     >
       <p className="lc-body m-0">{tx("objectivesRevealDesc")}</p>
 
-      <Well className="flex items-center justify-between gap-3 border-lc-gain/40 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <Icon name="race" size="md" className="text-lc-gain" />
-          <div className="flex flex-col gap-0.5">
-            <span className="lc-lbl">{tx("statPromotion")}</span>
-            <span className="lc-row-label">{tx("promotionTarget", { place: promo })}</span>
+      <ul className="m-0 flex list-none flex-col divide-y divide-lc-line border-y border-lc-line p-0">
+        <li className="flex items-center justify-between gap-3 py-3">
+          <div className="flex items-center gap-2.5">
+            <Icon name="race" size="md" className="text-lc-gain" />
+            <div className="flex flex-col gap-0.5">
+              <span className="lc-hint">{tx("statPromotion")}</span>
+              <span className="lc-row-label">{tx("promotionTarget", { place: promo })}</span>
+            </div>
           </div>
-        </div>
-        <Badge tone="good" size="md">
-          {tx("topN", { place: promo })}
-        </Badge>
-      </Well>
-
-      <div className="flex flex-col gap-2">
+        </li>
         {season.objectives.map((obj) => (
-          <Well key={obj.kind} className="flex items-center justify-between gap-3 px-4 py-3">
+          <li key={obj.kind} className="flex items-center justify-between gap-3 py-3">
             <span className="text-[14px] font-medium text-lc-chalk">
               {tx(`objective.${obj.kind}`, { target: obj.target })}
             </span>
-            <Badge tone="info" size="sm">
+            <span className="lc-data shrink-0 text-[13px] text-lc-info">
               {tx("objectivesRevealBonus", { points: format.number(2000) })}
-            </Badge>
-          </Well>
+            </span>
+          </li>
         ))}
-      </div>
+      </ul>
     </Modal>
   );
 };
