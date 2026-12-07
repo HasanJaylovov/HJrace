@@ -27,6 +27,7 @@ import {
 } from "../hud-format";
 import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, type HudDesignProps } from "./hud-style-parts";
 import { useDisplayLap } from "./third-party-parts";
+import { aeroReadout } from "../aero-label";
 
 /** A phone in either orientation: narrow, or a landscape screen this short */
 const PHONE_QUERY = "(max-width: 639px), (max-height: 479px)";
@@ -274,6 +275,8 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
   const lit = Math.round(Math.min(1, Math.max(0, (t.rpm - revStart) / (revFull - revStart))) * LEDS);
   const shift = atShiftPoint(t.rpm, revFull);
   const hasErs = t.f12026?.hasErs ?? true;
+  // DRS or X-mode open: the touch Aero button rings it too, but a controller hides the touch controls
+  const aero = aeroReadout(t);
   const units = useUnits();
   const w = usePhoneWords();
   const lap = useDisplayLap(t);
@@ -321,7 +324,11 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
 
       {/* Top-centre (under the corners on a screen stood up): the gear, the speed, the rev lights and the ERS store */}
       <div className="absolute left-1/2 -translate-x-1/2 portrait:top-[132px] landscape:top-3" style={anchor(scale, "top center")}>
-        <div className={`flex w-[168px] flex-col gap-1 phone:w-[140px] ${PHONE_INK}`}>
+        <div className={`relative flex w-[168px] flex-col gap-1 phone:w-[140px] ${PHONE_INK}`}>
+          {/* Beside the speed, outside the block, so the block keeps its size for the touch keep-outs */}
+          {aero.open ? (
+            <Badge tone="info" variant="solid" size="hud" icon="drsOpen" aria-label={aero.label} className="absolute top-1 left-full ms-1.5 [text-shadow:none]" />
+          ) : null}
           <div className="flex items-end justify-center gap-2.5">
             <span className={`lc-disp text-[58px] leading-[0.8] transition-colors duration-75 phone:text-[44px] ${shift ? "text-lc-cyan" : "text-lc-volt"}`}>{gearLabel(t.gear)}</span>
             <span className="flex items-baseline gap-1">
