@@ -912,6 +912,30 @@ export class RaceServer {
   }
 
   /**
+   * The grid's standings when it is made, from the keys its cars proved (`keys`), in one look-up: a socket's own copy
+   * (`identify`) is missing on a socket opened again, or when its look-up had not come back. A car without a key or a
+   * rating has none (a new driver). Null without race control or when the look-up fails: the sockets' copies then
+   */
+  private async gridStandings(peers: readonly string[]): Promise<Map<string, SafetyStanding> | null> {
+    const db: D1Database | undefined = this.env.BOARD_DB;
+    if (!db || !this.stewardConfig()) return null;
+    try {
+      const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+      const proven = peers.filter((p) => keys[p] !== undefined);
+      const ids = await this.safetyIdentities(db, proven.map((p) => keys[p]));
+      const standings = await this.standingsOf(db, [...new Set(ids.values())]);
+      const out = new Map<string, SafetyStanding>();
+      for (const p of proven) {
+        const standing = standings.get(ids.get(keys[p])!);
+        if (standing) out.set(p, standing);
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * The standings of these identities, and whether the table has the ghost's columns (0019): without them (the
    * migration not applied yet) the flags read as off and are not written
    */
@@ -1186,10 +1210,13 @@ export class RaceServer {
       startType,
     };
     // The ghosts (safety-rating.ts, each behind its switch): a driver on the safety ghost, a new driver on probation (a
-    // driver whose key never came, or whose rating had not come back yet, counts as new). A lone entrant races nobody
+    // driver whose key never came counts as new). A lone entrant races nobody
     const on = this.ghostSwitches();
     if ((on.safety || on.probation) && entrants.length > 1) {
-      const reasons = entrants.map((e) => [e.peer, safetyGhostReason(e.standing, on)] as const).filter(([, why]) => why !== null);
+      const standings = await this.gridStandings(entrants.map((e) => e.peer));
+      const reasons = entrants
+        .map((e) => [e.peer, safetyGhostReason(standings ? standings.get(e.peer) : e.standing, on)] as const)
+        .filter(([, why]) => why !== null);
       if (reasons.length > 0) race.ghostedPeers = reasons.map(([peer]) => peer);
       const probation = reasons.filter(([, why]) => why === "probation").map(([peer]) => peer);
       if (probation.length > 0) race.probationPeers = probation;

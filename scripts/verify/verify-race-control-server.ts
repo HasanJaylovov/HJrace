@@ -80,18 +80,21 @@ const KEY_BEA = 'b'.repeat(40);
 /** A stored rating: its value (three races), or the row's columns */
 type Rating = number | { sr: number; races: number; ghosted?: number; ghost_count?: number };
 
-async function setup(env: Record<string, string>, ratings: Record<string, Rating> = {}, at: RaceSlot = slot): Promise<Setup> {
+async function setup(env: Record<string, string>, ratings: Record<string, Rating> = {}, at: RaceSlot = slot, lateRatings: Record<string, Rating> = {}): Promise<Setup> {
   const vehicle = raceRules(at).race.vehicle;
   let nowMs = at.startsMs - 10 * 60_000;
   const state = fakeState();
   const db = fakeD1(SCHEMA);
-  for (const [key, rating] of Object.entries(ratings)) {
-    const r = typeof rating === 'number' ? { sr: rating, races: 3 } : rating;
-    await db
-      .prepare('INSERT INTO safety_ratings (identity, sr, races, updated_ms, ghosted, ghost_count) VALUES (?, ?, ?, 1, ?, ?)')
-      .bind(`key:${await sha256Hex(key)}`, r.sr, r.races, r.ghosted ?? 0, r.ghost_count ?? 0)
-      .run();
-  }
+  const rate = async (all: Record<string, Rating>) => {
+    for (const [key, rating] of Object.entries(all)) {
+      const r = typeof rating === 'number' ? { sr: rating, races: 3 } : rating;
+      await db
+        .prepare('INSERT INTO safety_ratings (identity, sr, races, updated_ms, ghosted, ghost_count) VALUES (?, ?, ?, 1, ?, ?)')
+        .bind(`key:${await sha256Hex(key)}`, r.sr, r.races, r.ghosted ?? 0, r.ghost_count ?? 0)
+        .run();
+    }
+  };
+  await rate(ratings);
   const server = new RaceServer(state, { BOARD_DB: db, ...env } as unknown as Env, () => nowMs, 'inline');
   const join_ = async (peer: string, tok: string, name: string, key: string) => {
     const ws = new FakeSocket();
@@ -103,6 +106,8 @@ async function setup(env: Record<string, string>, ratings: Record<string, Rating
   const al = await join_('peer_al', token('a'), 'Al', KEY_AL);
   nowMs += 1000;
   const bea = await join_('peer_bea', token('b'), 'Bea', KEY_BEA);
+  // Ratings the sockets never saw (stored after the cars proved their keys): only the grid's own look-up finds them
+  await rate(lateRatings);
   nowMs = at.startsMs - RACE_COUNTDOWN_MS;
   // Still here when the grid is made
   await server.webSocketMessage(al, JSON.stringify({ ctl: { type: 'ping', t0: 1 }, from: 'peer_al' }));
@@ -326,6 +331,8 @@ async function main() {
     check('probation: two rated races are still probation, three are not', s2.start.ghostedPeers?.join() === 'peer_bea', String(s2.start.ghostedPeers));
     const s3 = await setup({ SAFETY_PROBATION: 'on', STEWARD_MODE: 'off' });
     check('probation with race control off: nobody is ghosted', s3.start.ghostedPeers === undefined);
+    const sLate = await setup({ SAFETY_PROBATION: 'on' }, { [KEY_AL]: 60 }, slot, { [KEY_BEA]: 70 });
+    check('probation: the grid reads the ratings when it is made, not the sockets\' copies', sLate.start.ghostedPeers === undefined, String(sLate.start.ghostedPeers));
     const s4 = await setup({});
     check('probation off (the default): nobody is ghosted', s4.start.ghostedPeers === undefined && s4.start.probationPeers === undefined);
     // The safety ghost holds until the rating is back over its exit line (30 the first time), not just over 20
