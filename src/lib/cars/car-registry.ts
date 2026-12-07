@@ -66,7 +66,7 @@ export type BuiltInCarId =
  * The kinds of car, one menu category each; a car's year groups it within its class. Class ids live only in code
  * and the menus' state (saved choices are `CarId`s, an online room's rule is `CarClassRule`), so they can be renamed.
  */
-export type CarClassId = "f1" | "gt3" | "proto" | "classic" | "road";
+export type CarClassId = "f1" | "gt3" | "proto" | "stock" | "classic" | "road" | "fs";
 
 export interface CarClass {
   id: CarClassId;
@@ -394,11 +394,17 @@ export interface CarDefinition {
 
 export const CAR_CLASSES: readonly CarClass[] = [
   { id: "f1", get title() { return t("game.carClass.f1"); }, get sub() { return t("game.carClass.f1Detail"); }, color: "#CCFF00" },
-  { id: "gt3", title: "GT3", get sub() { return t("game.carClass.gt3Detail"); }, color: "#00E5FF" },
+  // GT: the GT3s and the GT4s race in one class, under the id `gt3` (saved choices and online rooms keep it)
+  { id: "gt3", title: "GT", get sub() { return t("game.carClass.gt3Detail"); }, color: "#00E5FF" },
   { id: "proto", get title() { return t("game.carClass.proto"); }, get sub() { return t("game.carClass.protoDetail"); }, color: "#B388FF" },
+  { id: "stock", get title() { return t("game.carClass.stock"); }, get sub() { return t("game.carClass.stockDetail"); }, color: "#FF2A3C" },
   { id: "classic", get title() { return t("game.carClass.classic"); }, get sub() { return t("game.carClass.classicDetail"); }, color: "#FFD23F" },
   { id: "road", get title() { return t("game.carClass.road"); }, get sub() { return t("game.carClass.roadDetail"); }, color: "#FF8A3D" },
+  { id: "fs", get title() { return t("game.carClass.fs"); }, get sub() { return t("game.carClass.fsDetail"); }, color: "#00E676" },
 ];
+
+/** The classes whose cars are open-cockpit single-seaters: no cabin, no windscreen, wings and a floor */
+export const OPEN_WHEEL_CLASSES: ReadonlySet<CarClassId> = new Set<CarClassId>(["f1", "fs"]);
 
 /** GT, prototype and classic racing tyre sidewall packs (gt-tyre-sidewall.ts, CREDITS.md) */
 const SAGATRON_GT_TYRES = { author: "sagatron918", url: "https://www.paypal.me/SagarNaikB" };

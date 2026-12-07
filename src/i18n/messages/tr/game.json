@@ -278,10 +278,14 @@
     "gt3Detail": "Kapalı tekerlekli · ABS / TC",
     "proto": "Prototipler",
     "protoDetail": "Kapalı tekerlekli · yüksek yere basma · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Boru şasi · V8 · slick",
     "classic": "Klasik GT ve Touring",
     "classicDetail": "Spor prototipler, Group 4, Group A ve JGTC · 1966–1998",
     "road": "Yol araçları",
-    "roadDetail": "Trafiğe uygun · sokak lastikleri"
+    "roadDetail": "Trafiğe uygun · sokak lastikleri",
+    "fs": "Formula Student",
+    "fsDetail": "Öğrenci yapımı tek kişilik araçlar · motosiklet motorları"
   },
   "circuitQuality": {
     "originalBadge": "Özgün",

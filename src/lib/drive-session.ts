@@ -2924,9 +2924,9 @@ export class DriveSession {
             cameraAnchors: model.gt3Cockpit ? gt3RigCameraAnchors : car === "lc-lmdh" ? lcLmdhCameraAnchors : undefined,
             // F1 cars from 2018 on wear the 2026 Pirelli sidewall (the SF71H on its 13" tyres too; the models' own are poor)
             pirelliSidewall: def.classId === "f1" && def.year >= 2018,
-            // Non-F1 racing cars wear sagatron918's GT sidewall packs (optional `?tyres=<brand>` override for testing)
+            // Closed-wheel racing cars wear sagatron918's GT sidewall packs (optional `?tyres=<brand>` override for testing)
             gtSidewall:
-              def.classId === "f1" || def.classId === "road"
+              def.classId === "f1" || def.classId === "fs" || def.classId === "road"
                 ? null
                 : (resolveGtTyreBrand(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tyres") : null) ??
                   defaultGtTyreBrand(def.id, def.classId)),
