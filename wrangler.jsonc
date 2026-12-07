@@ -67,8 +67,8 @@
     // until they climb back over a line that rises each time (needs D1 0019). SAFETY_PROBATION "on" races a new driver's
     // first three open races (or a driver who never proved a key) as a ghost.
     // BLUE_FLAGS "on": race control warns, then gives 5 s to, a lapped car holding up the car lapping it, in "log" too
-    "STEWARD_MODE": "log",
-    "SAFETY_GHOSTS": "off",
+    "STEWARD_MODE": "enforce",
+    "SAFETY_GHOSTS": "on",
     "SAFETY_PROBATION": "off",
     "BLUE_FLAGS": "off",
     "ANALYTICS_ACCOUNT_ID": "e8e4c67fe1996448b0e6ab6238f31867",
