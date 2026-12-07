@@ -1441,17 +1441,25 @@ def build_mirror(k, v1, fit):
     k.group = "mirror"
     c = _v(0.04, -0.30, 0.0)
     c[2] = min(1.06, fit.roof_z(c[0], c[1]) - 0.065)
-    M = xf(c, rot("z", 13) @ rot("x", 96))       # +Z out of the glass: rearwards, turned to the driver, tipped down
+    M = xf(c, rot("z", -13) @ rot("x", -96))     # +Z out of the glass: rearwards, turned to the driver, tipped down
     k.add("black", g_prism(rounded_rect(0.28, 0.070, 0.022, n=5), -0.020, 0.0, bevel=0.007, segs=2), M, fit=0.01, angle=50)
     k.add("black", g_prism(rounded_rect(0.28, 0.070, 0.022, n=5), 0.0, 0.004, bevel=0.0015), M, fit=0.01)
-    k.add("mirror", g_prism(rounded_rect(0.264, 0.054, 0.015, n=5), 0.003, 0.0048), M)
-    # the stalk: a ball joint on the housing's back, an arm to a plate on the roof
+    # the glass: a node of its own (MIRROR_0, its extras say so), which the game shows the live rear view on
+    V, F = g_prism(rounded_rect(0.264, 0.054, 0.015, n=5), 0.003, 0.0048)
+    k.loose.append(v1.mesh_from("MIRROR_0", tf(M, V), F, k.pal["mirror"]))
+    # the stalk: a ball joint on the housing's back, an arm straight up from it to a plate on the roof, all of it
+    # behind the housing from the driver's eye (an arm reaching back towards the driver crossed the glass)
     back = tf(M, [(0, 0.0, -0.022)])[0]
-    foot = _v(c[0], c[1] + 0.07, 0.0)
-    foot[2] = fit.roof_z(foot[0], foot[1]) - 0.016
-    k.add("nut", g_rev([(-0.012, 0.0), (-0.009, 0.009), (0.0, 0.0125), (0.009, 0.009), (0.012, 0.0)], 12), xf(back + _v(0, 0.004, 0.004)))
-    k.add("black", g_tube(fillet_path([back + _v(0, 0.004, 0.004), back + _v(0, 0.03, 0.03), foot + _v(0, 0, -0.012), foot], 0.02, 3), 0.007, 8), fit=0.006)
-    k.add("black", g_prism(rounded_rect(0.07, 0.05, 0.012), -0.006, 0.0, bevel=0.002), xf(foot), fit=0.002)
+    # (what is over it is the windscreen: the plate is bonded to the glass, square to it)
+    loc, i = fit.cast((c[0], back[1] - 0.004, 0.62), (0, 0, 1))
+    if loc is None:
+        loc, i = fit.cast((c[0], c[1], 0.62), (0, 0, 1))
+    nrm = np.array(fit.normals[i], float)
+    up = _unit(-nrm if nrm[2] < 0 else nrm)
+    foot = np.asarray(loc, float) - up * 0.0005
+    k.add("nut", g_rev([(-0.012, 0.0), (-0.009, 0.009), (0.0, 0.0125), (0.009, 0.009), (0.012, 0.0)], 12), xf(back + _v(0, -0.004, 0.004)))
+    k.add("black", g_tube(fillet_path([back + _v(0, -0.004, 0.004), back + _v(0, -0.004, 0.02), foot - up * 0.014, foot - up * 0.004], 0.008, 3), 0.007, 8))
+    k.add("black", g_prism(rounded_rect(0.07, 0.05, 0.012), -0.006, 0.0, bevel=0.002), frame(foot, up, (1, 0, 0)))
 
 
 def build_equipment(k, v1, seat, fit):

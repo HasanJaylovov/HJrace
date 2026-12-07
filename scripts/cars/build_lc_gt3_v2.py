@@ -86,7 +86,7 @@ def trim(objs, planar=1.5, ratio=None):
     """Keep the cabin inside the triangle budget: flat areas merged (planar, degrees), then, where asked, a collapse
     to `ratio` of what is left; sharp edges and UV seams are kept"""
     for o in objs:
-        if o.type != "MESH" or len(o.data.polygons) < 50 or o.name.startswith("REVLED"):
+        if o.type != "MESH" or len(o.data.polygons) < 50 or o.name.startswith(("REVLED", "MIRROR_")):
             continue
         m = o.modifiers.new("trim_planar", "DECIMATE"); m.decimate_type = "DISSOLVE"; m.angle_limit = math.radians(planar)
         m.delimit = {"SHARP", "MATERIAL"}
@@ -268,11 +268,14 @@ def main():
     # the wheel's and the dash's rev lights, lit by the game one by one (lc_gt3_cockpit.rev_led)
     extras["revLeds"] = CK.rev_leds_table()
     extras["source"] = dict(extras["source"], note="Modelled procedurally by scripts/cars/build_lc_gt3_v2.py, matched to LibreCorsa's own concept 03 through its two views")
+    mirrors = v1.mirror_extras(car)
+    extras["mirrors"] = [m["mirror"] for m in mirrors.values()]
     v1.export_glb(opts.out, car)
-    written = v1.patch_extras(opts.out, extras)
+    written = v1.patch_extras(opts.out, extras, mirrors)
     missing = [n for n in ["CAR", "BODY", "STEER"] + [f"WHEEL_{c}{s}" for c in ("LF", "RF", "LR", "RR") for s in ("", "_RIM", "_TYRE")] if n not in written["nodes"]]
     missing += [n for n in panels if n not in written["nodes"]]
     missing += [led["node"] for led in extras["revLeds"]["leds"] if led["node"] not in written["nodes"]]
+    missing += [n for n in ("MIRROR_0", "MIRROR_1", "MIRROR_2") if n not in mirrors]
     per = {n: v1.tri_count([o]) for n, o in dict(rig, **panels).items()}
     print(json.dumps({"out": opts.out, "dims": dims, "perObject": per, "triangles": written["triangles"], "bytes": written["bytes"],
                       "materials": written["materials"], "missing": missing, "extFx": extras["extFx"]}, indent=1))

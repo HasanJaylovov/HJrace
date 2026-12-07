@@ -213,7 +213,7 @@ def build_mirrors(v1, pal, probe, m, n_span=22, n_sec=24):
         gv = [g0 + U * u + Hd * h for u, h in q] + [g0]
         n = len(q)
         gf = [((i + 1) % n, i, n) if side > 0 else (i, (i + 1) % n, n) for i in range(n)]
-        out.append(_mesh("mirror_glass", gv, gf, pal["mirror"]))
+        out.append(_mesh(f"MIRROR_{1 if side > 0 else 2}", gv, gf, pal["mirror"]))   # (a node of its own: the live mirror's glass)
         # the stalk: a blade (chord fore and aft) from the door top out to the elbow, then up into the housing
         loc, _n = probe.surface("x", m["foot_y"], m["foot_z"])
         x_foot = (float(loc[0]) if loc is not None else 0.93) - 0.012

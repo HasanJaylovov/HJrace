@@ -1460,6 +1460,16 @@ def purge_unused_materials(objs):
         me.update()
 
 
+LOOSE_NODES = ("REVLED", "MIRROR_")
+
+
+def mirror_extras(car):
+    """The mirrors' glass nodes, as the porter writes an Assetto Corsa car's (port_ac_car.py: MIRROR_n, `mirror`
+    extras on each, `mirrors` on CAR), which the game's live mirrors look for"""
+    names = sorted(o.name for o in car.children_recursive if o.name.startswith("MIRROR_"))
+    return {n: {"mirror": {"node": n, "kn5": []}} for n in names}
+
+
 def build_car(pal):
     """The whole car under a CAR empty; returns (car, rig objects by name, steer info)"""
     car = bpy.data.objects.new("CAR", None)
@@ -1470,8 +1480,10 @@ def build_car(pal):
     for p in parts + cabin:
         if p.type == "MESH" and not any(pp.use_smooth for pp in p.data.polygons):
             shade_smooth(p, 35)
-    loose = [p for p in cabin if p.name.startswith("REVLED")]    # the dash's rev lights stay nodes of their own
-    body = join([shell] + parts + [p for p in cabin if p not in loose], "BODY")
+    # the dash's rev lights and the mirrors' glass stay nodes of their own, for the game to light and to show the
+    # live rear view on
+    loose = [p for p in parts + cabin if p.name.startswith(LOOSE_NODES)]
+    body = join([shell] + [p for p in parts + cabin if p not in loose], "BODY")
     body.parent = car
     for p in loose:
         p.parent = body
@@ -1562,8 +1574,9 @@ def export_glb(path, car):
     bpy.ops.export_scene.gltf(**{k: v for k, v in want.items() if k in props})
 
 
-def patch_extras(path, extras):
-    """Write the CAR node's extras and the asset's source into the GLB's JSON chunk"""
+def patch_extras(path, extras, node_extras=None):
+    """Write the CAR node's extras (and `node_extras`: other nodes' by name) and the asset's source into the GLB's
+    JSON chunk"""
     with open(path, "rb") as f:
         data = f.read()
     magic, version, _ = struct.unpack_from("<4sII", data, 0)
@@ -1578,6 +1591,9 @@ def patch_extras(path, extras):
     for n in j["nodes"]:
         n.pop("extras", None)
     j["nodes"][names.index("CAR")]["extras"] = extras
+    for name, ex in (node_extras or {}).items():
+        if name in names:
+            j["nodes"][names.index(name)]["extras"] = ex
     j.setdefault("asset", {})["extras"] = extras["source"]
     body = json.dumps(j, separators=(",", ":"), default=float).encode("utf-8")
     body += b" " * (-len(body) % 4)

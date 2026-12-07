@@ -129,7 +129,10 @@ OptiX). About 258 000 triangles, a quarter of them in the cockpit.
   The nine shift lights on the wheel and the eleven on the cowl over the column are nodes of their own
   (`REVLED_WHEEL_n` under `STEER`, `REVLED_COWL_nn` under `BODY`), listed in the `CAR` node's `revLeds` extras: each
   comes on at the rpm and in the colour of the game's own rule for its HUD over the car's 6 400 to 7 800 rpm rev
-  range (`rev-range.ts`), and all blink at the shift point. The layout
+  range (`rev-range.ts`), and all blink at the shift point. The glass of the
+  rear-view mirror (bonded to the windscreen, turned to the driver) and of the two door mirrors are nodes of their own,
+  `MIRROR_0` to `MIRROR_2`, with the same `mirror` extras the Assetto Corsa porter writes, so the game draws its live
+  rear view on them. The layout
   was checked against other GT3 cabins as reference; every part is the script's own geometry and artwork. The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
   with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
