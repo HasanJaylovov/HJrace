@@ -64,7 +64,7 @@ import { CAPTURE_TIMEOUT_S, useButtonCapture } from "./button-capture";
 import { Hint, StatusPill, TrackMeter } from "./setup-ui";
 import { WheelSupportLine } from "@/components/support/WheelSupportLine";
 
-type CalTarget = "steer" | "throttle" | "brake" | "clutch";
+type CalTarget = "steer" | "throttle" | "brake" | "clutch" | "handbrake";
 type PedalTarget = Exclude<CalTarget, "steer">;
 
 const STEER_DETECT = 0.12;
@@ -716,8 +716,8 @@ export function WheelSetup({ first }: { first?: boolean }) {
         setMode(m.all ? { kind: "calibrating", target: "brake", all: true } : IDLE);
         return;
       }
-      // The clutch is not part of Calibrate all: a pedal set may have none
-      bindWheel(target === "clutch" ? { clutch: b } : { brake: b });
+      // The clutch and the handbrake are not part of Calibrate all: a pedal set may have neither
+      bindWheel(target === "clutch" ? { clutch: b } : target === "handbrake" ? { handbrake: b } : { brake: b });
       setMode(IDLE);
     },
     [bindWheel, setMode],
@@ -751,8 +751,8 @@ export function WheelSetup({ first }: { first?: boolean }) {
   }, [setMode]);
   // A button box's D-pad or joystick the browser reports as an axis binds too; the steering and the pedals never do
   const boundAxes = useMemo(
-    () => [w.steer, w.throttle, w.brake, w.clutch].filter((b): b is AxisBinding | PedalBinding => Boolean(b)),
-    [w.steer, w.throttle, w.brake, w.clutch],
+    () => [w.steer, w.throttle, w.brake, w.clutch, w.handbrake].filter((b): b is AxisBinding | PedalBinding => Boolean(b)),
+    [w.steer, w.throttle, w.brake, w.clutch, w.handbrake],
   );
   const captureAxes = useMemo(
     () => ({ exclude: (padId: string, axis: number) => boundAxes.some((b) => b.padId === padId && b.axis === axis) }),
@@ -768,10 +768,11 @@ export function WheelSetup({ first }: { first?: boolean }) {
         target !== "throttle" ? w.throttle : null,
         target !== "brake" ? w.brake : null,
         target !== "clutch" ? w.clutch : null,
+        target !== "handbrake" ? w.handbrake : null,
       ]
         .filter((b): b is AxisBinding | PedalBinding => Boolean(b))
         .map((b) => ({ padId: b.padId, axis: b.axis })),
-    [w.steer, w.throttle, w.brake, w.clutch],
+    [w.steer, w.throttle, w.brake, w.clutch, w.handbrake],
   );
   const exclude = React.useMemo(() => (calibrating ? excludeFor(calibrating) : []), [calibrating, excludeFor]);
 
@@ -779,6 +780,7 @@ export function WheelSetup({ first }: { first?: boolean }) {
   const throttle = livePedal(pads, w.throttle);
   const brake = livePedal(pads, w.brake, w.brakeGamma);
   const clutch = livePedal(pads, w.clutch);
+  const handbrake = livePedal(pads, w.handbrake);
 
   const calRow = (
     target: CalTarget,
@@ -905,6 +907,22 @@ export function WheelSetup({ first }: { first?: boolean }) {
             unboundHint: tp("clutchOptional"),
             extra: w.clutch ? (
               <Button size="sm" variant="ghost" disabled={calibrating !== null || capturing !== null} onClick={() => setWheel({ clutch: null })}>
+                {tp("remove")}
+              </Button>
+            ) : null,
+          },
+        )}
+        {/* A handbrake on an axis (a USB handbrake); one on a button binds under Buttons */}
+        {calRow(
+          "handbrake",
+          tp("handbrake"),
+          w.handbrake,
+          handbrake !== null ? <TrackMeter compact label={tp("handbrakeMeter")} value={handbrake} color="var(--lc-sem-brake)" /> : null,
+          false,
+          {
+            unboundHint: tp("handbrakeOptional"),
+            extra: w.handbrake ? (
+              <Button size="sm" variant="ghost" disabled={calibrating !== null || capturing !== null} onClick={() => setWheel({ handbrake: null })}>
                 {tp("remove")}
               </Button>
             ) : null,

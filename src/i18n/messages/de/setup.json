@@ -237,6 +237,10 @@
       "rest": "Nimm den Fuß von der Kupplung, dann drücke Weiter.",
       "act": "Tritt die Kupplung ganz durch, dann lass sie los."
     },
+    "handbrake": {
+      "rest": "Lass die Handbremse los, dann drücke Weiter.",
+      "act": "Zieh die Handbremse ganz an, dann lass sie los."
+    },
     "continue": "Weiter",
     "save": "Speichern",
     "cancel": "Abbrechen"
@@ -289,6 +293,9 @@
     "clutch": "Kupplung",
     "clutchMeter": "Kupplung",
     "clutchOptional": "Optionales Kupplungspedal",
+    "handbrake": "Handbremse",
+    "handbrakeMeter": "Handbremse",
+    "handbrakeOptional": "Optionale Handbremse auf einer Achse. Eine Handbremsen-Taste legst du unter Tasten fest",
     "remove": "Entfernen"
   },
   "wheelButtons": {
