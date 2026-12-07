@@ -4,6 +4,7 @@ import { getActivePointToPoint } from "@/lib/track-data";
 import React, { useMemo, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import type { CarTelemetry, PlayerDamageStatus, TireCompound } from "@/types/f1";
+import { Badge } from "@/components/ui/Badge";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { FlagIcon, type FlagKind } from "@/components/ui/badges/FlagIcon";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -20,6 +21,7 @@ import {
   HUD_LOSS,
   HUD_RED,
   HUD_SHIFT,
+  NO_TIME,
   speedUnit,
   tyreHeatColor,
 } from "../hud-format";
@@ -247,7 +249,7 @@ const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWo
   );
 };
 
-/** The delta's width, whatever its digits */
+/** As wide as a delta, in its place, before there is a lap to compare with: the column never jumps when one comes */
 const DELTA_BOX = "w-17 justify-center phone:w-15";
 
 /**
@@ -255,9 +257,9 @@ const DELTA_BOX = "w-17 justify-center phone:w-15";
  * Everything lives along the top edge so the thumbs on the steering pad and pedals never cover it: the position and
  * lap top-left under the touch pause / camera buttons, the gear, speed, rev lights and ERS top-centre (under the
  * corners on a screen stood up), the running lap and the delta top-right, with the flag as a solid pill and track
- * limits, penalties and damage as icons with a number under them. The delta waits until there is a lap to compare
- * with, and a cut lap shows the invalid tag in its place. It sits in the HUD's safe frame, so its offsets start where a
- * notch or the Dynamic Island ends. The tyres are there for a player who shows them in the layout
+ * limits, penalties and damage as icons with a number under them. The delta always shows: a blank badge until there
+ * is a lap to compare with, and the invalid tag beside it on a cut lap. It sits in the HUD's safe frame, so its offsets
+ * start where a notch or the Dynamic Island ends. The tyres are there for a player who shows them in the layout
  * editor: under the position.
  */
 export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
@@ -347,12 +349,20 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
         style={{ top: 12, right: 12, ...anchor(scale, "top right") }}
       >
         <span className={`lc-data text-[24px] leading-none phone:text-[19px] ${PHONE_INK} ${lapInvalid ? "text-lc-loss" : "text-lc-chalk"}`}>{formatLapClock(t)}</span>
-        {lapInvalid ? (
-          <InvalidTag />
-        ) : deltaS === null ? null : (
-          // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
-          <DeltaBadge seconds={Math.max(-999.9, Math.min(999.9, deltaS))} digits={deltaDigits(deltaS)} size="sm" variant="solid" className={DELTA_BOX} />
-        )}
+        <span className="flex items-center gap-1.5">
+          {lapInvalid ? <InvalidTag /> : null}
+          {deltaS === null ? (
+            // The other layouts' blank time, in a level delta's neutral badge; nothing to say aloud yet
+            <span aria-hidden className="inline-flex">
+              <Badge tone="neutral" variant="solid" size="sm" className={`lc-mono tabular-nums ${DELTA_BOX}`}>
+                {NO_TIME}
+              </Badge>
+            </span>
+          ) : (
+            // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
+            <DeltaBadge seconds={Math.max(-999.9, Math.min(999.9, deltaS))} digits={deltaDigits(deltaS)} size="sm" variant="solid" className={DELTA_BOX} />
+          )}
+        </span>
         {flag ? <FlagPill flag={flag} /> : null}
         <StatusChips s={status} w={w} />
       </section>
