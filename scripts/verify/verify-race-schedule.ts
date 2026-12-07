@@ -23,6 +23,7 @@ import {
   isWeeklySlot,
   pairsClash,
   planKeyOf,
+  RACE_MIN_SEATS,
   RACE_PAIRS,
   RACE_TARGET_S,
   raceLapsFor,
@@ -94,13 +95,13 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
   check(
     'swap: in W50 (the Liana at Monaco, no AI plan) every :00 race is a list pair, not called the weekly race',
     w50.length === 7 * 24 && !weeklyRaceRuns(Date.UTC(2026, 11, 7)) &&
-      w50.every((r) => !r.weekly && r.trackId !== 'monaco' && RACE_PAIRS.some((p) => pairKey(p) === pairKey(r)) && r.week === '2026-W50'),
+      w50.every((r) => !r.weekly && !(r.trackId === 'monaco' && r.vehicle === 'liana') && RACE_PAIRS.some((p) => pairKey(p) === pairKey(r)) && r.week === '2026-W50'),
     `${new Set(w50.map(pairKey)).size} different pairs at :00`,
   );
   check(
     'swap: and the weeks either side of it race their own pair (W51 at RISE) or a list pair (W49, the MTR at Chang, no plan)',
     weekly.filter((r) => r.week === '2026-W51').every((r) => r.weekly && r.trackId === 'rwanda_official') &&
-      weekly.filter((r) => r.week === '2026-W49').every((r) => !r.weekly && r.trackId !== 'chang'),
+      weekly.filter((r) => r.week === '2026-W49').every((r) => !r.weekly && !(r.trackId === 'chang' && r.vehicle === 'mtr-496r')),
   );
   check(
     'shuffle: and no other race is on it (it runs once an hour)',
@@ -110,9 +111,9 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     }),
   );
 
-  // Every pair, every day (but the week's own pair, if listed)
+  // Every pair, every day (but the week's own pair, if listed), a swapped week's :00 races included
   const days = new Map<number, Set<string>>();
-  for (const r of notWeekly) {
+  for (const r of races.filter((x) => !x.weekly)) {
     const d = Math.floor(r.startsMs / DAY_MS);
     if (!days.has(d)) days.set(d, new Set());
     days.get(d)!.add(pairKey(r));
@@ -135,8 +136,12 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
   }
   const fewest = Math.min(...[...byTime.values()].map((s) => s.size));
   check('shuffle: over four weeks each clock time sees at least 10 different pairs', byTime.size === 72 && fewest >= 10, `fewest ${fewest} at one of ${byTime.size} times`);
-  const narrowest = Math.min(...[...timesOfPair.values()].map((s) => s.size));
-  check('shuffle: and each pair runs at 40 or more different clock times', timesOfPair.size === RACE_PAIRS.length && narrowest >= 40, `narrowest ${narrowest} of 72`);
+  // Most of a pair's races are at a clock time it hadn't had yet (a pair runs about 72 / pairs times a day)
+  const runsOf = new Map<string, number>();
+  for (const r of notWeekly.slice(0, 28 * 72)) runsOf.set(pairKey(r), (runsOf.get(pairKey(r)) ?? 0) + 1);
+  const spread = [...timesOfPair].map(([k, s]) => s.size / (runsOf.get(k) ?? 1));
+  const narrowest = Math.min(...spread);
+  check('shuffle: and each pair runs at a different clock time in three of five of its races or more', timesOfPair.size === RACE_PAIRS.length && narrowest >= 3 / 5, `narrowest ${(narrowest * 100).toFixed(0)} %`);
   const dayOrder = (d: number) => notWeekly.filter((r) => Math.floor(r.startsMs / DAY_MS) === d).map(pairKey).join();
   const d0 = Math.floor(FROM / DAY_MS);
   check('shuffle: two days never run in the same order', new Set(Array.from({ length: 28 }, (_, i) => dayOrder(d0 + i))).size === 28);
@@ -241,9 +246,21 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
 
 // The list itself
 {
-  check('list: 20 pairs, each a known circuit id and car', RACE_PAIRS.length === 20 && RACE_PAIRS.every((p) => isVehicleModelId(p.vehicle) && /^[a-z0-9_]+$/.test(p.trackId)));
   // (The car list is the hosted build's: NEXT_PUBLIC_HOSTED_CONTENT=1)
   const hosted = CARS.some((c) => c.physics === 'amg-gt3');
+  // Few enough that a day deals each at least once: a day has 96 slots, 24 of them the week's race
+  check(
+    `list: ${RACE_PAIRS.length} pairs, at most a day's dealt races (72), each a known circuit id and car`,
+    RACE_PAIRS.length >= 20 && RACE_PAIRS.length <= 72 && RACE_PAIRS.every((p) => isVehicleModelId(p.vehicle) && /^[a-z0-9_]+$/.test(p.trackId)),
+  );
+  check(
+    `list: every car is on it${hosted ? '' : ' (skipped: no hosted car list)'}`,
+    !hosted || CARS.every((c) => RACE_PAIRS.some((p) => p.vehicle === c.physics)),
+    CARS.filter((c) => !RACE_PAIRS.some((p) => p.vehicle === c.physics)).map((c) => c.id).join(),
+  );
+  const perCircuit = new Map<string, number>();
+  for (const p of RACE_PAIRS) perCircuit.set(p.trackId, (perCircuit.get(p.trackId) ?? 0) + 1);
+  check('list: at most three pairs a circuit', [...perCircuit.values()].every((n) => n <= 3), JSON.stringify([...perCircuit].filter(([, n]) => n > 3)));
   check(
     `list: a named car is one of its vehicle's${hosted ? '' : ' (skipped: no hosted car list)'}`,
     !hosted || RACE_PAIRS.every((p) => p.car === undefined || CARS.some((c) => c.id === p.car && c.physics === p.vehicle)),
@@ -304,6 +321,11 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
   /** The line each car's profile drives (its sim's `racingLine`): a road car drives the road line only where it passed */
   const PROFILE_LINE: Record<string, string> = {
     lc26: 'f1',
+    lc25: 'f1',
+    'f1-2007': 'f1',
+    'bmw-m1-procar': 'road',
+    'chaparral-2d': 'road',
+    'chaparral-2d-67': 'road',
     'amg-gt3': 'gt3',
     'lc-lmdh': 'gt3',
     'mtr-496r': 'gt3',
@@ -338,17 +360,21 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     if (!data) continue;
     looked++;
     const plan = planOf(data, p.vehicle);
-    if (!plan?.ok) bad.push(`${pairKey(p)}: no passed plan check`);
+    // On its own driver only where it has no passed plan (with one, the field drives the plan, at the plan's lap)
+    if (p.ownDriver) {
+      if (plan?.ok) bad.push(`${pairKey(p)}: has a passed plan check, listed as on its own driver`);
+    } else if (!plan?.ok) bad.push(`${pairKey(p)}: no passed plan check`);
     else if (Math.abs(plan.planLapS - p.lapS) > 1) bad.push(`${pairKey(p)}: lap ${p.lapS} vs plan ${plan.planLapS.toFixed(1)}`);
-    // The road's heading over 24 grid slots (12 rows of 16 m) behind the pole
-    const pole = data.spawnGrid[0].s;
-    let turn = 0;
-    for (let k = 0; k < 24; k++) turn = Math.max(turn, turnDeg(data, pole, pole - k * 8));
-    if (turn > 20) bad.push(`${p.trackId}: the grid turns ${turn.toFixed(0)} degrees`);
+    if (raceSeatsOn(p.trackId) < RACE_MIN_SEATS) bad.push(`${p.trackId}: the race seats ${raceSeatsOn(p.trackId)}`);
   }
-  check(`track files: plan check passed, lap within 1 s of the plan's, 24-car grid straight (${looked} of ${RACE_PAIRS.length} pairs here)`, bad.length === 0, bad.join('; '));
+  check(
+    `track files: a plan pair's check passed and its lap is the plan's, an own-driver pair has no passed plan, every grid seats ${RACE_MIN_SEATS} (${looked} of ${RACE_PAIRS.length} pairs here)`,
+    bad.length === 0,
+    bad.join('; '),
+  );
 
-  // The weeks' pairs: listed as without a plan exactly where the car has no passed check on the circuit
+  // The weeks' pairs: listed as without a plan exactly where the car has no passed check on the circuit and is not on the
+  // list on its own driver there
   const weekKeys = [...new Set(CHALLENGE_ROTATION.map((c) => planKeyOf(c.race)))];
   const weekBad: string[] = [];
   let weeksLooked = 0;
@@ -357,8 +383,8 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     const data = load(trackId);
     if (!data) continue;
     weeksLooked++;
-    const passed = planOf(data, vehicle)?.ok === true;
-    if (passed === WEEKLY_PAIRS_WITHOUT_PLAN.has(key)) weekBad.push(`${key}: ${passed ? 'has a passed plan, listed as without' : 'no passed plan, not listed'}`);
+    const passed = planOf(data, vehicle)?.ok === true || RACE_PAIRS.some((p) => p.ownDriver === true && planKeyOf(p) === key);
+    if (passed === WEEKLY_PAIRS_WITHOUT_PLAN.has(key)) weekBad.push(`${key}: ${passed ? 'races (a passed plan, or its own driver on the list), listed as without' : 'no passed plan, not listed'}`);
   }
   check(`track files: the weeks' pairs without a passed plan check are the ones listed (${weeksLooked} of ${weekKeys.length} pairs here)`, weekBad.length === 0, weekBad.join('; '));
 
@@ -389,6 +415,12 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     if (capped ? listed !== want : listed !== undefined) gridBad.push(`${id}: holds ${want} of ${data.spawnGrid.length}, listed ${listed ?? 'none'}`);
   }
   check(`track files: every grid's cap where it runs into a corner is the one listed (${ids.length} circuits here)`, gridBad.length === 0, gridBad.join('; ') || measured.join(', '));
+
+  // Every circuit that races is on the list: all but the hill climbs, the kart track, the drift layout and the circuits
+  // whose grid or lap doesn't fit a race
+  const LEFT_OUT = new Set(['borgloh', 'goodwood', 'speedvegas_kart', 'okayama_drift', 'dunsfold', 'vir_patriot', 'spielberg_inner', 'le_mans_82']);
+  const offList = ids.filter((id) => !LEFT_OUT.has(id) && !RACE_PAIRS.some((p) => p.trackId === id));
+  check(`track files: every circuit that races is on the list (${ids.length} circuits here)`, offList.length === 0, offList.join());
 }
 
 if (failures.length > 0) {
