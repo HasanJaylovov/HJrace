@@ -218,6 +218,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "chaparral-2d-67": { front: 0, rear: 0 },
   // A fixed spoiler and wing (setup.ini has no wing entry)
   "porsche-934-rsr": { front: 0, rear: 0 },
+  // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
+  "copa-montana": { front: 0, rear: 1 },
   // Its wings in the setup's own positions, front 0–100 in steps of 5, rear in steps of 10 [spec setup.ini WING_1/2]
   "f1-2007": { front: 5, rear: 10 },
   // No wings
@@ -258,6 +260,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "chaparral-2d-67": { defaultKg: 22, minKg: 4, maxKg: 102 },
   // 30 l of a 120 l tank [spec car.ini FUEL / MAX_FUEL], filled as far as the garage's +80 kg goes (138 l)
   "porsche-934-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
+  // 20 l of an 88 l tank at 0.75 kg/l [spec car.ini FUEL / MAX_FUEL, FUEL_EXT KG_PER_LITER]
+  "copa-montana": { defaultKg: 15, minKg: 4, maxKg: 66 },
   // A 2007 race stint's start, as the LC25's [est]; 10 l to the 130 l tank at 0.74 kg/l [spec car.ini FUEL / MAX_FUEL]
   "f1-2007": { defaultKg: 35, minKg: 7, maxKg: 96 },
   // 3 l of an 8 l tank [spec car.ini FUEL / MAX_FUEL, both marked guesses], down to 1 l
@@ -320,6 +324,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "chaparral-2d": 14.1,
   "chaparral-2d-67": 14.1,
   "porsche-934-rsr": 16.9,
+  // [spec car.ini STEER_RATIO]
+  "copa-montana": 14.4,
   "f1-2007": 12,
   // 70° of rim lock for 29° at the wheels [spec car.ini STEER_LOCK, STEER_RATIO]
   ka100: 2.41,

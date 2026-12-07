@@ -47,6 +47,9 @@ export const LAUNCH_RPM: Readonly<Partial<Record<VehicleModelId, readonly [numbe
   'vw-scirocco-gtx': [3000, 5000],
   // The turbo needs revs to make boost, and from 5500 the cold slicks spin (TC off, as on semi-pro) [est]
   'porsche-934-rsr': [3500, 4500],
+  // With the TC in, any revs from 1800 rpm reach 100 m within 0.01 s of each other; with it off, a full-throttle
+  // release spins it from 2200 rpm, so the throttle has to come in with the clutch [est, flat-pad launches 8 Dec 2026]
+  'copa-montana': [2000, 4500],
   // Above about 7000 rpm its rears spin up off the line, traction control on or off [est, flat-pad launches 26 Nov 2026]
   'f1-2007': [6500, 7500],
   liana: [4500, 6500],

@@ -31,6 +31,8 @@ import { CHAPARRAL_2D_67_SIM_PROFILE, CHAPARRAL_2D_SIM_PROFILE, createChaparral2
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from "@/lib/sim/classic/Chaparral2dConfig";
 import { PORSCHE_934_RSR_SIM_PROFILE, createPorsche934RsrSim } from "@/lib/sim/classic/Porsche934RsrSim";
 import { PORSCHE_934_RSR_CONFIG } from "@/lib/sim/classic/Porsche934RsrConfig";
+import { COPA_MONTANA_SIM_PROFILE, createCopaMontanaSim } from "@/lib/sim/stock/CopaMontanaSim";
+import { COPA_MONTANA_CONFIG } from "@/lib/sim/stock/CopaMontanaConfig";
 import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
@@ -281,6 +283,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: PORSCHE_934_RSR_SIM_PROFILE,
     simProfile: PORSCHE_934_RSR_SIM_PROFILE,
     rigConfig: PORSCHE_934_RSR_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's Copa Montana: its only body is its ported GLB, which brings its own cameras
+  "copa-montana": {
+    id: "copa-montana",
+    classId: "stock",
+    createSim: (track, trackRoot) => createCopaMontanaSim(track, trackRoot),
+    limiterRpm: COPA_MONTANA_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 7000,
+    tyreSetupRanges: COPA_MONTANA_SIM_PROFILE,
+    simProfile: COPA_MONTANA_SIM_PROFILE,
+    rigConfig: COPA_MONTANA_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

@@ -598,6 +598,18 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // Its brake and tail lamps measured from the GLB; its headlamps are painted on the livery, so the front keeps the
+  // Stock Car class's placement
+  "copa-montana": {
+    rearHalfWidthM: 0.64,
+    rearHeightM: 0.71,
+    rearZM: -2.19,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.64, 0.71, -2.18, 0.14],
+      [0.64, 0.52, -2.19, 0.12],
+    ]),
+  },
 };
 
 /** Headlight beam and visual placement profile for any car in the registry */

@@ -170,6 +170,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.47, 0.45, 0.44, 0.36, 0.28, 0.17, 0.13, -0.02],
     lockKappa: Math.tan((540 / 16.9) * (Math.PI / 180)) / 2.296,
   },
+  // Measured 2026-12-08 on the slicks from their 30 °C start (the data's tyres have no blankets): its grip climbs with
+  // speed as they warm through the faster ramps. Past its ≈ 240 km/h top speed (67 m/s) the traction is the drag it
+  // can't beat
+  'copa-montana': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.08, 1.1, 1.17, 1.24, 1.32, 1.4, 1.47, 1.77],
+    brakeG: [1.2, 1.31, 1.37, 1.43, 1.5, 1.57, 1.7, 1.85],
+    accelG: [0.68, 0.49, 0.33, 0.21, 0.13, 0.02, -0.34, -0.41],
+    lockKappa: Math.tan((230 / 14.4) * (Math.PI / 180)) / 2.669,
+  },
   // Measured 2026-11-27 on warm default supersofts, 35 kg of fuel, wings 45 / 60: past its ≈ 299 km/h top speed (83 m/s) the 85 m/s
   // column is the drag it can't beat
   'f1-2007': {

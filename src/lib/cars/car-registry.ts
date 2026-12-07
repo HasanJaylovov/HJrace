@@ -13,6 +13,7 @@ import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
 import { BMW_M1_PROCAR_SOUND } from "@/lib/sim/classic/BmwM1ProcarSim";
 import { PORSCHE_934_RSR_SOUND } from "@/lib/sim/classic/Porsche934RsrSim";
+import { COPA_MONTANA_SOUND } from "@/lib/sim/stock/CopaMontanaSim";
 import { VW_SCIROCCO_SOUND } from "@/lib/sim/road/VwSciroccoSim";
 import { CHAPARRAL_2D_67_SOUND, CHAPARRAL_2D_SOUND } from "@/lib/sim/classic/Chaparral2dSim";
 import { F12007_SOUND } from "@/lib/sim/f1-2007/F12007Sim";
@@ -59,6 +60,7 @@ export type BuiltInCarId =
   | "chaparral-2d"
   | "chaparral-2d-67"
   | "porsche-934-rsr"
+  | "copa-montana"
   | "f1-2007"
   | "ka100";
 
@@ -154,6 +156,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "chaparral-2d": "modRelease",
   "chaparral-2d-67": "modRelease",
   "porsche-934-rsr": "modRelease",
+  "copa-montana": "modRelease",
   "f1-2007": "modReleaseTeams",
   ka100: "kart",
 };
@@ -334,6 +337,36 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
     swatch: ["#e8e8e8", "#d81010", "#181818"],
     files: ["lips.jpg", "mat_ext_paint_1.jpg", "mat_ext_paint_3.jpg", "mat_int_paint.jpg", "rims.jpg", "tex_ext_livery.png", "tex_ext_misc.png"],
   },
+];
+
+/**
+ * The Copa Montana's 23 liveries, from iballobar13's mod's own skins in race-number order [scripts/cars/port_ac_car.py
+ * --skins-out skins.json]: the GLB's own #01 first, which changes nothing. Each is named by its number and its team
+ */
+const COPA_MONTANA_SKINS: readonly CarSkin[] = [
+  { id: "01", name: "#01 Gramacho Costa", swatch: ["#f8f8f8", "#f87808"], files: [] },
+  { id: "4", name: "#4 AMD Racing", swatch: ["#e81828", "#380808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "6", name: "#6 Nascar Motorsport", swatch: ["#f8f8f8", "#3888e8"], files: ["banner.png", "body_paint.jpg"] },
+  { id: "07", name: "#07 Max Power Racing", swatch: ["#f8f808", "#1868a8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "08", name: "#08 Gramacho Costa", swatch: ["#f8f8f8", "#f87808"], files: ["banner.png", "body_paint.jpg"] },
+  { id: "9", name: "#9 Hot Car Racing", swatch: ["#f8f8f8", "#2878e8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "11", name: "#11 Petropolis Motorsport", swatch: ["#f8f8f8", "#58b888"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "14", name: "#14 Motortech Competições", swatch: ["#f8f8f8", "#181818"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "18", name: "#18 M4t Motorsport", swatch: ["#0808f8", "#f8f8f8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "21", name: "#21 A.M.G. Motorsport", swatch: ["#f8f808", "#081838"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "22", name: "#22 Scuderia 111", swatch: ["#f8f8f8", "#f80808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "28", name: "#28 Carlos Alves Competições", swatch: ["#f8f8f8", "#181818"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "29", name: "#29 A.M.G. Motorsport", swatch: ["#2868c8", "#f8f808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "33", name: "#33 M4t Motorsport", swatch: ["#f8f8f8", "#181818"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "38", name: "#38 M4t Motorsport", swatch: ["#0808f8", "#f8f8f8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "43", name: "#43 Petrópolis Motor", swatch: ["#f8f8f8", "#48f808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "54", name: "#54 Max Power Racing", swatch: ["#1868a8", "#f8f808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "60", name: "#60 Bazzo Racing", swatch: ["#f8f8f8", "#e84818"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "72", name: "#72 A Jardim Motorsport", swatch: ["#f8f8f8", "#b8b8b8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "73", name: "#73 Scuderia 111", swatch: ["#f8f8f8", "#f80808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "89", name: "#89 Max Power Racing", swatch: ["#1868a8", "#f8f808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "90", name: "#90 W2 Racing", swatch: ["#f8f8f8", "#484848"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "98", name: "#98 Carlos Alves Competições", swatch: ["#f8f8f8", "#a8a8a8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
 ];
 
 export interface CarDefinition {
@@ -744,6 +777,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/porsche-934-rsr/model/porsche-934-rsr.glb",
     skins: PORSCHE_934_RSR_SKINS,
     sound: PORSCHE_934_RSR_SOUND,
+  },
+  {
+    id: "copa-montana",
+    classId: "stock",
+    title: "Chevrolet Copa Montana",
+    // The data names no displacement [spec ui_car.json, engine.ini], so the card doesn't either
+    sub: "2010 · V8 · rear-wheel drive",
+    badge: "Montana",
+    quality: "own",
+    // iballobar13's Assetto Corsa car, model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Chevrolet Copa Montana",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/downloads/chevrolet-copa-montana.79018/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/chevrolet-copa-montana.79018/",
+    },
+    physics: "copa-montana",
+    year: 2010,
+    modelUrl: "/cars/copa-montana/model/copa-montana.glb",
+    skins: COPA_MONTANA_SKINS,
+    sound: COPA_MONTANA_SOUND,
   },
   // A preview, reached only by its link (`?car=ka100`): no class of its own yet, no online board (lap-types.ts
   // OFF_BOARD_VEHICLES), no liveries (its body's licence allows no changes to it), and the Liana's engine sound as a
