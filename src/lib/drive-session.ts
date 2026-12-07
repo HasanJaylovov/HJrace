@@ -8509,6 +8509,10 @@ export class DriveSession {
           playerWheels.tyres = physics.tyreVisuals;
           playerWheels.ground = physics.groundQuery ?? null;
           playerWheels.quaternion = physics.worldQuaternion;
+          // The wheels on the physics' hubs while the car is drawn at its physics pose (carried forward by the same
+          // lead); a replay draws a recorded pose the tyres' hubs are not from, and seats them on the road instead
+          playerWheels.hubs = !replaying;
+          playerWheels.leadS = replaying ? 0 : (physics.renderLeadS ?? 0) + displayLead;
         }
         const drawPlayerTelemetry = replaying ? replayPlayerTelemetry : physics.telemetry;
         playerWheels.look = tyreLooksFromTelemetry(drawPlayerTelemetry, playerTyreLooks);
