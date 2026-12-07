@@ -139,6 +139,7 @@
     "classField": "Plateau",
     "classRoad": "Route",
     "classProto": "Proto",
+    "classStock": "Stock",
     "classClassic": "Classique",
     "classFormula": "Formule",
     "standings": "Classement",

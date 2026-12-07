@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Pass } from "postprocessing";
-import { anyCarById, OPEN_CAR_IDS, type CarId } from "@/lib/cars/car-registry";
+import { anyCarById, OPEN_CAR_IDS, OPEN_WHEEL_CLASSES, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
 import type { FxUniforms, WindscreenGpu } from "@/lib/render/effects-gpu";
@@ -193,7 +193,7 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
 /** The car's wipers (null: none, as an open car has none) */
 export function wiperSpecFor(carId: CarId): WiperSpec | null {
   const def = anyCarById(carId);
-  if (!def || def.classId === "f1" || OPEN_CAR_IDS.has(carId)) return null;
+  if (!def || OPEN_WHEEL_CLASSES.has(def.classId) || OPEN_CAR_IDS.has(carId)) return null;
   return WIPER_OVERRIDES[carId] ?? (def.classId === "road" ? TWIN_WIPERS : SINGLE_WIPER);
 }
 
