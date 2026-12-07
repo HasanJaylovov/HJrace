@@ -288,14 +288,20 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   // inner end, and over a slider no further in than that, so a tablet's long slider keeps it in the thumb's reach
   // rather than out at the middle of the screen. Shift up at the row's inner end for the right thumb (an upshift comes
   // on the way out of a corner, still steering), never nearer the edge than the pedals' inner end, so never over the
-  // throttle whatever the car's row. Both a thumb's gap off the controls under them. A narrow portrait phone's row
-  // wraps three to a row: Shift up keeps the bottom one, the rest go up a row as before.
+  // throttle or the brake whatever the car's row. Both a thumb's gap off the controls under them. A narrow portrait
+  // phone's row wraps three to a row, a row up as before, and Shift up joins it at its inner end.
   const gap = m.thumbGap;
   const row = buttonRow(m, o.slots.right, true);
   const right: ClusterItem[] = [pedals];
   if (row) right.push({ id: "buttons", x: 0, y: pedals.h + gap, yK: m.narrowPortrait ? step : 0, ...row, minScale });
-  const inner = Math.max(m.narrowPortrait ? 0 : o.slots.right * step, pedals.w - m.button);
-  right.push({ id: "shiftUp", x: 0, y: pedals.h + gap, xK: inner, w: m.button, h: m.button, minScale });
+  // The pedals read the finger's height, so a thumb pressing either one fully rests at its top edge: Shift up is never
+  // over either pedal there. Beside the row it starts a button gap in from the brake's inner edge however short the
+  // row; a narrow portrait phone has no room beside the pedals, so there it goes up to the row's bottom line, at its
+  // inner end, a whole button clear of the pedals
+  const inner = m.narrowPortrait
+    ? Math.max(Math.min(o.slots.right, m.rowMax) * step, pedals.w - m.button)
+    : Math.max(o.slots.right * step, pedals.w + m.buttonGap);
+  right.push({ id: "shiftUp", x: 0, y: pedals.h + gap, xK: inner, yK: m.narrowPortrait ? step : 0, w: m.button, h: m.button, minScale });
   const downX = Math.min(steer.w, m.wheelSize) - m.button;
   const left: ClusterItem[] = [steer, { id: "shiftDown", x: downX, y: steer.h + gap, w: m.button, h: m.button, minScale }];
   // Tilt asked for but refused or missing: its note beside the steering, on its inner side, where Shift down leaves
