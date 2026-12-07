@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/verify/verify-online-steward.ts
  */
-import { RaceSteward, RESTORE_NUMBER_GAP, type StewardConfig } from '../../src/lib/net/steward/race-steward';
+import { AT_FAULT_GHOST_S, RACE_GHOST_S, RaceSteward, RESTORE_NUMBER_GAP, type StewardConfig } from '../../src/lib/net/steward/race-steward';
 import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/steward/car-history';
 import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
 import { BlueFlagRule } from '../../src/lib/net/steward/blue-flag-rule';
@@ -270,6 +270,11 @@ function puntRace(enforce: boolean, exempt: string[] = []) {
   }
   const pens = allCalls.filter((c) => c.kind === 'time_penalty' && c.peer === 'A');
   check('three penalised collisions: 3 penalties, then disqualified', pens.length === 3 && allCalls.some((c) => c.kind === 'dq' && c.peer === 'A' && c.reason === 'incident_limit') && steward.disqualified('A') && steward.isOut('A'), `${pens.length} penalties`);
+  check(
+    'the first penalised collision ghosts the car for 5 s, the second for the rest of the race',
+    pens[0]?.ghostS === AT_FAULT_GHOST_S && pens[1]?.ghostS === RACE_GHOST_S && (pens[1]?.ghostUntilS ?? 0) > 3600 && steward.ghostUntilMs('A') > LIGHTS_OUT + 3_600_000,
+    JSON.stringify(pens.map((c) => c.ghostS)),
+  );
   const before = steward.drainIncidents().length;
   steward.report('B', 'A', LIGHTS_OUT + 95_000, 10, LIGHTS_OUT + 95_030);
   steward.flush();

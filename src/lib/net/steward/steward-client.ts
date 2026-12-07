@@ -11,6 +11,7 @@
 import { text as tx } from '../../text';
 import type { RaceControlFeedMessage } from '../../../types/f1';
 import type { StewardCall } from '../wire';
+import { RACE_GHOST_S } from './race-steward';
 
 /** A message stays on the feed this long (s); a warning with a countdown, until its time is up */
 const MESSAGE_LIFE_S = 6;
@@ -137,7 +138,8 @@ export class StewardClient {
         return {
           kind: 'penalty',
           text: me ? tx('game.raceControl.yourPenalty', { seconds: call.seconds ?? 0 }) : tx('game.raceControl.carPenalty', { car, seconds: call.seconds ?? 0 }),
-          detail: reason(),
+          // A car ghosted for the rest of the race (its second collision) is told so with its penalty
+          detail: (call.ghostS ?? 0) >= RACE_GHOST_S ? `${reason()} · ${tx('game.raceControl.ghostedForRace')}` : reason(),
         };
       case 'ghost':
         return me ? { kind: 'info', text: tx('game.raceControl.ghosted', { seconds: call.ghostS ?? 0 }), detail: tx('game.raceControl.ghostedDetail') } : null;
