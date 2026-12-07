@@ -12,12 +12,15 @@
  *    and a strike's peak force is seen once.
  * 3. The export against the forces the physics applies: the LC26 at its lowest ride height at the Red Bull Ring logs
  *    exactly the substeps the plank pushed on the car, and its peak force within the pushes'.
+ * 4. The plank's outline (`AeroData.plankOutline`): only its skids spark, where its own probe puts them on the road;
+ *    the physics' work at an end goes to that end's skids on the road and nowhere else; it crosses the worker whole.
+ *    The LC26's outline is the 2026 rules' plank, and probing it changes nothing the car does.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { FloorSparks, plankSparkCounts, SPARK_CLEARANCE_M } from '../../src/lib/render/floor-sparks';
+import { FloorSparks, outlineSparkCounts, plankSparkCounts, SPARK_CLEARANCE_M } from '../../src/lib/render/floor-sparks';
 import type { GpuParticleGroup, GpuParticleSink, GpuParticleSpawn } from '../../src/lib/render/gpu-particles-gpu';
-import { drainPlankContact, mergePlankContact, newPlankContact } from '../../src/lib/sim/plank-contact';
+import { copyPlankContact, drainPlankContact, mergePlankContact, newPlankContact, newPlankOutline, PLANK_FAR_M, PLANK_OUTLINE_MAX } from '../../src/lib/sim/plank-contact';
 import type { PlankContactTelemetry } from '../../src/types/f1';
 
 const failures: string[] = [];
@@ -142,6 +145,78 @@ console.log('== The sparks, from made-up contact');
   check('bouncing off the road under the contact', spawns.every(({ s }) => s.bounce > 0 && s.ground < s.y && s.y - s.ground < 0.05));
 }
 
+console.log('\n== The plank\'s outline, from made-up contact');
+{
+  /**
+   * The two-point window with an outline: the plank's leading corner (plank material), the front skid, the middle skid
+   * and the rear skid (z 1.43, 1.36, 0.71, -0.94), all clear unless set
+   */
+  const outlined = (workFrontJ: number, workRearJ: number) => {
+    const w = window(workRearJ);
+    w.workJ[0] = workFrontJ;
+    const o = (w.outline = newPlankOutline());
+    o.count = 4;
+    o.points.splice(0, 12, 0.075, 0.054, 1.426, 0, 0.054, 1.356, 0, 0.054, 0.706, 0, 0.054, -0.944);
+    o.skid.splice(0, 4, 0, 1, 1, 1);
+    for (let k = 0; k < 4; k++) o.minClearanceM[k] = 0.02;
+    return w;
+  };
+  const on = (w: PlankContactTelemetry, k: number, s = 0.012) => {
+    w.outline!.contactS[k] = s;
+    w.outline!.minClearanceM[k] = -0.002;
+  };
+  const counts = new Array<number>(PLANK_OUTLINE_MAX).fill(0);
+
+  const corner = outlined(400, 0);
+  on(corner, 0);
+  check('the plank\'s own material on the road throws no sparks, whatever the work', outlineSparkCounts(corner, SPEED, 0, counts) === 0);
+  const front = outlined(400, 0);
+  on(front, 1);
+  const owed = outlineSparkCounts(front, SPEED, 0, counts);
+  check('the front skid on the road throws the front end\'s work', Math.abs(owed - 400 / 20) < 1e-9 && counts[1] === owed, `${owed.toFixed(1)} owed`);
+  const two = outlined(400, 0);
+  on(two, 1, 0.012);
+  on(two, 2, 0.004);
+  outlineSparkCounts(two, SPEED, 0, counts);
+  check('shared among that end\'s skids on the road by their time there', Math.abs(counts[1] / counts[2] - 3) < 1e-9, `${counts[1].toFixed(1)} / ${counts[2].toFixed(1)}`);
+  const rearWork = outlined(0, 400);
+  on(rearWork, 1);
+  outlineSparkCounts(rearWork, SPEED, 0, counts);
+  check('work at the rear with no rear skid on the road throws no rear sparks', counts[3] === 0 && counts[1] > 0 && counts[1] < 2, `rear ${counts[3]}, front ${counts[1].toFixed(2)}`);
+  const noWork = outlined(0, 0);
+  on(noWork, 3, 0.02);
+  outlineSparkCounts(noWork, SPEED, 0, counts);
+  check('a skid on the road with no work to share throws 160 a second of it', Math.abs(counts[3] - 160 * 0.02) < 1e-9, counts[3].toFixed(2));
+  const clear = outlined(400, 400);
+  check('no skid on the road: nothing, though the physics\' points slid', outlineSparkCounts(clear, SPEED, 0, counts) === 0);
+  const near = outlined(0, 0);
+  near.outline!.minClearanceM[3] = 0.002;
+  near.spanS = 0.05;
+  outlineSparkCounts(near, SPEED, 0.006, counts);
+  check('above a clearance threshold a skid near the road sparks, the plank never', counts[3] > 0 && counts[0] === 0, counts[3].toFixed(2));
+
+  // Thrown: from the skid, laid onto the drawn plank end to end, on the road under it
+  const fs = following();
+  const strike = outlined(0, 400);
+  on(strike, 3);
+  strike.outline!.minClearanceM[3] = -0.003;
+  fs.update(1e-6, car(strike), { frontZ: 1.6, rearZ: -1.4 });
+  const sparks = live(fs);
+  // The outline's span (1.426 to -0.944) onto the drawn one (1.6 to -1.4): the rear skid is its rear end
+  check('the rear skid\'s sparks leave its place on the drawn plank', sparks.length > 0 && sparks.every((p) => Math.abs(p.p.z - 50 + 1.4) < 0.01), `${sparks.length} sparks at z ${(sparks[0]?.p.z - 50).toFixed(3)}`);
+  check('across the skid, on the road under it', sparks.every((p) => Math.abs(p.p.x - 10) <= 0.04 + 1e-3 && Math.abs(p.p.y - 2 - (0.054 + 0.003 + 0.02)) < 1e-3));
+  check('the outline is drained once read', strike.outline!.contactS[3] === 0 && strike.outline!.minClearanceM[3] === PLANK_FAR_M);
+
+  // Across the worker: copied, then added into the page's window
+  const a = outlined(0, 0);
+  on(a, 2, 0.004);
+  const b = copyPlankContact(a);
+  on(a, 2, 0.006);
+  a.outline!.minClearanceM[2] = -0.001;
+  mergePlankContact(b, a);
+  check('two outlines merge: time on the road added, least clearance kept', Math.abs(b.outline!.contactS[2] - 0.01) < 1e-12 && b.outline!.minClearanceM[2] === -0.002 && b.outline!.count === 4);
+}
+
 async function main(): Promise<void> {
   console.log('\n== Across the worker');
   const RISE = ['public/tracks/rwanda_official/track_data.json', 'public/tracks/rwanda_official/rwanda_official.glb'];
@@ -232,7 +307,8 @@ async function main(): Promise<void> {
     const { loadTrackGeometry } = await import('../lib/glb-geometry');
     setActiveTrack('spielberg', JSON.parse(readFileSync('public/tracks/spielberg/track_data.json', 'utf8')));
     const track = getActiveTrackData(1200);
-    const car = vehicleModelSpec('lc26').createSim(track, loadTrackGeometry(track)) as ReturnType<ReturnType<typeof vehicleModelSpec>['createSim']> & {
+    const root = loadTrackGeometry(track);
+    const car = vehicleModelSpec('lc26').createSim(track, root) as ReturnType<ReturnType<typeof vehicleModelSpec>['createSim']> & {
       setOvertakingRules(r: unknown): void;
       applyChassisSetup(s: unknown): void;
     };
@@ -240,6 +316,16 @@ async function main(): Promise<void> {
     car.applyChassisSetup({ ...DEFAULT_CHASSIS_SETUP, rideHeightFrontMm: -15, rideHeightRearMm: -15 });
     car.resetToStartGrid(true);
     car.aiAutopilot = true;
+    // The same car with no outline to probe, stepped alongside: probing it must change nothing it does
+    const bare = vehicleModelSpec('lc26').createSim(track, root) as typeof car & {
+      vehicle: { config: { aero: { plankOutline?: unknown }; chassis: { wheelbase: number; frontWeightFraction: number } } };
+    };
+    // (each car's config is its own copy)
+    delete bare.vehicle.config.aero.plankOutline;
+    bare.setOvertakingRules(overtakingRulesForSeason(2026));
+    bare.applyChassisSetup({ ...DEFAULT_CHASSIS_SETUP, rideHeightFrontMm: -15, rideHeightRearMm: -15 });
+    bare.resetToStartGrid(true);
+    bare.aiAutopilot = true;
     // The plank's pushes on the car, as the physics applies them
     const proto = VehiclePhysics.prototype as unknown as {
       applyPlankContact(...a: unknown[]): unknown;
@@ -253,8 +339,9 @@ async function main(): Promise<void> {
     /** Each push held for its substep (s): the contact time the export should log */
     let pushedS = 0;
     let substepS = 0;
+    const own = (car as unknown as { vehicle: unknown }).vehicle;
     proto.addForceAt = function (this: unknown, f: THREE.Vector3, p: unknown) {
-      if (inPlank && f.lengthSq() > 0) {
+      if (inPlank && this === own && f.lengthSq() > 0) {
         pushes++;
         pushedS += substepS;
         maxPush = Math.max(maxPush, f.length());
@@ -274,9 +361,16 @@ async function main(): Promise<void> {
     let peak = 0;
     let work = 0;
     let minClear = Infinity;
+    let outlineOnS = 0;
+    let skidOnS = 0;
+    let apart = 0;
     // From the flying start past the T1 kerb and on to s ≈ 2800 m, where the front of the floor strikes
     for (let t = 0; t < 70; t += 1 / 120) {
       car.step(1 / 120, {});
+      bare.step(1 / 120, {});
+      apart = Math.max(apart, car.worldPosition.distanceTo(bare.worldPosition), Math.abs(car.vxMs - bare.vxMs));
+      const o = car.telemetry.plankContact!.outline;
+      if (o) for (let k = 0; k < o.count; k++) (o.skid[k] ? (skidOnS += o.contactS[k]) : (outlineOnS += o.contactS[k]));
       const w = car.telemetry.plankContact!;
       contactS += w.contactS[0] + w.contactS[1];
       peak = Math.max(peak, w.peakN[0], w.peakN[1]);
@@ -290,6 +384,22 @@ async function main(): Promise<void> {
     check('the export logs the contact time of exactly the substeps the plank pushed', Math.abs(contactS - pushedS) < 1e-12, `${(contactS * 1000).toFixed(2)} ms logged, ${(pushedS * 1000).toFixed(2)} ms pushed`);
     check('its peak normal force within the pushes (friction on top: ≤ √(1 + 0.35²))', peak > 0 && peak <= maxPush + 1e-6 && peak >= maxPush / Math.hypot(1, 0.35) - 1e-6, `${peak.toFixed(0)} N, push ${maxPush.toFixed(0)} N`);
     check('and friction work slid off', work > 0, `${work.toFixed(0)} J`);
+    check('probing the plank\'s outline changes nothing the car does', apart === 0 && bare.vehicle.config.aero.plankOutline === undefined, `${apart} m (or m/s) apart`);
+    check('the outline meets the road where the floor strikes, its skids too', outlineOnS + skidOnS > 0 && skidOnS > 0, `skids ${(skidOnS * 1000).toFixed(0)} ms, plank ${(outlineOnS * 1000).toFixed(0)} ms`);
+    // The rules' plank (Section C, C3.6 and RV-PLANK) from the axles: XF = 430 to XR = -350, the front skid at XF = 500
+    const o = car.telemetry.plankContact!.outline!;
+    const zs = Array.from({ length: o.count }, (_, k) => o.points[3 * k + 2]);
+    const cfg = bare.vehicle.config;
+    const cgToFront = cfg.chassis.wheelbase * (1 - cfg.chassis.frontWeightFraction);
+    const cgToRear = cfg.chassis.wheelbase * cfg.chassis.frontWeightFraction;
+    const front = Math.max(...zs);
+    const rear = Math.min(...zs);
+    const frontSkid = Math.max(...zs.filter((_, k) => o.skid[k]));
+    check(
+      'the LC26\'s outline is the 2026 plank: XF 430 to XR -350, the front skid at XF 500',
+      Math.abs(cgToFront - front - 0.43) < 1e-9 && Math.abs(rear + cgToRear - 0.35) < 1e-9 && Math.abs(cgToFront - frontSkid - 0.5) < 1e-9,
+      `z ${front.toFixed(3)} to ${rear.toFixed(3)} m, front skid ${frontSkid.toFixed(3)} m`
+    );
   }
 }
 

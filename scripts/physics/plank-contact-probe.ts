@@ -4,10 +4,14 @@
  * contact (`telemetry.plankContact`) read and drained every 4 ms tick, as the page would. Physics only: no browser.
  *
  *   npx tsx scripts/physics/plank-contact-probe.ts [--track spielberg] [--car lc26] [--rh 0,0] [--laps 2] [--mm 0,3,6,10]
+ *     [--pace 0.8]
  *
  * `--rh`: the garage's ride-height offsets (mm, front,rear). Emission time is the time a tick would throw sparks at
  * that threshold (contact, or a point within it of the road); "where" lists the stretches of the lap (s, m) with the
- * car's top speed in each. Drives the local track files (public/tracks), which may lag the hosted ones.
+ * car's top speed in each. `--pace`: the autopilot's pace (`aiPaceScale`; the car's own when absent). A car whose plank
+ * has an outline (`AeroData.plankOutline`, the LC26) also gets each outline point's clearance over the road and its
+ * texture and its time on the road, and the sparks are counted from the outline's skids, as the page throws them. Drives
+ * the local track files (public/tracks), which may lag the hosted ones.
  */
 import { readFileSync } from 'node:fs';
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
@@ -15,7 +19,7 @@ import { vehicleModelSpec } from '../../src/lib/cars/vehicle-models';
 import { overtakingRulesForSeason } from '../../src/lib/sim/overtaking-rules';
 import { DEFAULT_CHASSIS_SETUP } from '../../src/lib/sim/car-setup';
 import { drainPlankContact, PLANK_FAR_M } from '../../src/lib/sim/plank-contact';
-import { plankSparkCounts } from '../../src/lib/render/floor-sparks';
+import { outlineSparkCounts, plankSparkCounts } from '../../src/lib/render/floor-sparks';
 import type { VehicleModelId } from '../../src/types/f1';
 import { loadTrackGeometry } from '../lib/glb-geometry';
 
@@ -29,6 +33,7 @@ const carId = opt('car', 'lc26') as VehicleModelId;
 const [rhF, rhR] = opt('rh', '0,0').split(',').map(Number);
 const laps = Number(opt('laps', '2'));
 const thresholdsMm = opt('mm', '0,3,6,10').split(',').map(Number);
+const pace = opt('pace', '');
 
 setActiveTrack(trackId, JSON.parse(readFileSync(`public/tracks/${trackId}/track_data.json`, 'utf8')) as RawTrackJson);
 const track = getActiveTrackData(1200);
@@ -41,6 +46,7 @@ car.setOvertakingRules?.(overtakingRulesForSeason(2026));
 if (rhF || rhR) car.applyChassisSetup?.({ ...DEFAULT_CHASSIS_SETUP, rideHeightFrontMm: rhF, rideHeightRearMm: rhR });
 car.resetToStartGrid(true);
 car.aiAutopilot = true;
+if (pace) car.aiPaceScale = Number(pace);
 
 const DT = 0.004;
 const counts = [0, 0, 0, 0];
@@ -52,12 +58,18 @@ interface Tick {
   workJ: number[];
   peakN: number[];
   sparks: number[];
+  /** The outline's points: least clearance and time on the road this tick */
+  outlineClear: number[];
+  outlineOnS: number[];
 }
 const ticks: Tick[] = [];
 let lap = 1;
 let prevS = car.sMeters;
 let points: number[] = [];
 let count = 0;
+let outlinePoints: number[] = [];
+let outlineSkid: number[] = [];
+const outlineCounts: number[] = [];
 for (let t = 0; t < 400 && lap <= laps; t += DT) {
   car.step(DT, {});
   const s = car.sMeters;
@@ -67,8 +79,25 @@ for (let t = 0; t < 400 && lap <= laps; t += DT) {
   if (!c) throw new Error(`${carId} exports no plank contact`);
   count = c.count;
   points = c.points.slice(0, 3 * c.count);
-  const sparks = thresholdsMm.map((mm) => plankSparkCounts(c, car.vxMs, mm / 1000, counts));
-  ticks.push({ lap, s, kmh: car.vxMs * 3.6, minClear: c.minClearanceM.slice(0, count), workJ: c.workJ.slice(0, count), peakN: c.peakN.slice(0, count), sparks });
+  const o = c.outline;
+  const sparks = thresholdsMm.map((mm) =>
+    o && o.count > 0 ? outlineSparkCounts(c, car.vxMs, mm / 1000, outlineCounts) : plankSparkCounts(c, car.vxMs, mm / 1000, counts)
+  );
+  if (o) {
+    outlinePoints = o.points.slice(0, 3 * o.count);
+    outlineSkid = o.skid.slice(0, o.count);
+  }
+  ticks.push({
+    lap,
+    s,
+    kmh: car.vxMs * 3.6,
+    minClear: c.minClearanceM.slice(0, count),
+    workJ: c.workJ.slice(0, count),
+    peakN: c.peakN.slice(0, count),
+    sparks,
+    outlineClear: o ? o.minClearanceM.slice(0, o.count) : [],
+    outlineOnS: o ? o.contactS.slice(0, o.count) : [],
+  });
   drainPlankContact(c);
 }
 
@@ -114,6 +143,21 @@ for (let l = 1; l <= laps; l++) {
     for (const st of strikes.slice(0, 8)) {
       console.log(`        s ${st.s.toFixed(0)} m at ${st.kmh.toFixed(0)} km/h: ${(st.ticks * DT * 1000).toFixed(0)} ms, peak ${st.peak.toFixed(0)} N, ${st.work.toFixed(0)} J`);
     }
+  }
+  if (outlineSkid.length) {
+    console.log(`  the plank's outline (rig frame x,z; against the road and its texture):`);
+    outlineSkid.forEach((skid, k) => {
+      const on = w.filter((r) => r.outlineOnS[k] > 0);
+      let runs = 0;
+      w.forEach((r, i) => {
+        if (r.outlineOnS[k] > 0 && !(i > 0 && w[i - 1].outlineOnS[k] > 0)) runs++;
+      });
+      const at = outlinePoints.slice(3 * k, 3 * k + 3);
+      console.log(
+        `    ${(skid ? 'skid' : 'plank').padEnd(5)} ${at[0].toFixed(3)},${at[2].toFixed(3)}  min clearance ${mm(Math.min(...w.map((r) => r.outlineClear[k])))} mm; ` +
+          `on the road ${on.reduce((a, r) => a + r.outlineOnS[k], 0).toFixed(3)} s in ${runs} strike(s) at ${stretches(on)}`
+      );
+    });
   }
   thresholdsMm.forEach((t, i) => {
     const on = w.filter((r) => r.sparks[i] > 0);
