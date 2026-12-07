@@ -10,6 +10,7 @@ import type { ActiveAeroMode, CarTelemetry, SurfaceType } from "@/types/f1";
 import type { SimulatorCar, SimulatorWheel, TyreVisualState } from "../simulator-car";
 import type { SteeringSource } from "../steering-assist";
 import type { TrackSurfaceKind } from "../track-surfaces";
+import { mergePlankContact } from "../plank-contact";
 
 export interface WheelState {
   x: number;
@@ -267,7 +268,13 @@ export class CarStateView {
     this.telemetryPose.quaternion.copy(this.stateQuaternion);
     const mine = this.telemetry as unknown as Record<string, unknown>;
     const kept = PAGE_OWNED_TELEMETRY.map((key) => mine[key]);
+    const plank = this.telemetry.plankContact;
     Object.assign(this.telemetry, telemetry);
     PAGE_OWNED_TELEMETRY.forEach((key, i) => (mine[key] = kept[i]));
+    // The plank's contact adds to what the page has not read yet, rather than replacing it (plank-contact.ts)
+    if (plank && telemetry.plankContact) {
+      mergePlankContact(plank, telemetry.plankContact);
+      this.telemetry.plankContact = plank;
+    }
   }
 }
