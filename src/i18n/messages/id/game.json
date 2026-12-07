@@ -278,10 +278,14 @@
     "gt3Detail": "Roda tertutup · ABS / TC",
     "proto": "Prototipe",
     "protoDetail": "Roda tertutup · downforce tinggi · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Rangka pipa · V8 · ban slick",
     "classic": "GT & Touring Klasik",
     "classicDetail": "Prototipe sport, Group 4, Group A, dan JGTC · 1966–1998",
     "road": "Mobil jalan raya",
-    "roadDetail": "Legal di jalan raya · ban jalan raya"
+    "roadDetail": "Legal di jalan raya · ban jalan raya",
+    "fs": "Formula Student",
+    "fsDetail": "Mobil kursi tunggal buatan mahasiswa · mesin motor"
   },
   "circuitQuality": {
     "originalBadge": "Orisinal",

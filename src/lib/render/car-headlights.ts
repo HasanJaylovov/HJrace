@@ -285,6 +285,23 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.32,
     rearFlareSizeM: 0.20,
   },
+  // A pickup-bodied stock car: halogen lamps in a road car's grille, a long tail [est; each car's own lamps override]
+  stock: {
+    halfWidthM: 0.66,
+    heightM: 0.62,
+    frontZM: 2.22,
+    rearZM: -2.30,
+    rearHalfWidthM: 0.70,
+    rearHeightM: 0.80,
+    color: 0xfff4dc,
+    intensity: 300,
+    distanceM: 240,
+    angleRad: 0.58,
+    penumbra: 0.64,
+    aimSpreadM: 3.4,
+    flareSizeM: 0.30,
+    rearFlareSizeM: 0.22,
+  },
   classic: {
     halfWidthM: 0.58,
     heightM: 0.54,
@@ -316,6 +333,24 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     aimSpreadM: 3.0,
     flareSizeM: 0.28,
     rearFlareSizeM: 0.22,
+  },
+  // A Formula Student car has no headlights, only the rain light its rules ask for, low on the rear [est]
+  fs: {
+    frontLamps: false,
+    halfWidthM: 0.14,
+    heightM: 0.45,
+    frontZM: 1.45,
+    rearZM: -1.40,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.35,
+    color: 0xf4f8ff,
+    intensity: 175,
+    distanceM: 175,
+    angleRad: 0.54,
+    penumbra: 0.62,
+    aimSpreadM: 2.8,
+    flareSizeM: 0.14,
+    rearFlareSizeM: 0.14,
   },
 };
 
