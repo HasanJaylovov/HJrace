@@ -1984,7 +1984,10 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
             ) : null,
           )}
           {placed("steer", "left", steerControl)}
-          {/* Bottom-right: shift paddles (independently movable) and auxiliary driving buttons above the pedals */}
+          {/* Over the steering: shift-down for the left thumb (a manual gearbox with the slider or the wheel, #396) */}
+          {placed("shiftDown", "left", shiftDown)}
+          {/* Bottom-right: shift-up at the row's inner end (both shifts over the pedals with the buttons layout),
+              each independently movable, and the auxiliary driving buttons above the pedals */}
           {placed("shiftUp", "right", shiftUp)}
           {placed("shiftDown", "right", shiftDown)}
           {placed("buttons", "right", buttonRow([aero, boost, overtake, gearButton, headlights], buttonsOnLeft ? "start" : "end", "right"))}
