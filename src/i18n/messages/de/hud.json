@@ -160,7 +160,7 @@
       "on": "Voller Kontakt (Ghost beim Spawn, in der Boxengasse, bei AFK oder starkem Lag)",
       "ghostLap1": "Kein Kontakt in der Eröffnungsrunde",
       "off": "Autos fahren durcheinander hindurch",
-      "protected": "Kontakt nach dem Start an; Gefahren, Boxengasse und Rammstöße gehen durch"
+      "protected": "Kein Kontakt in der ersten Runde; danach gehen Gefahren, Boxengasse und Rammstöße durch"
     },
     "anyCar": "Jedes Auto",
     "startType": {

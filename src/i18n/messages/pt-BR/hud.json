@@ -160,7 +160,7 @@
       "on": "Contato total (ghost ao entrar na pista, no pit lane, AFK ou com muito lag)",
       "ghostLap1": "Sem contato na volta de abertura",
       "off": "Os carros se atravessam",
-      "protected": "Contato ativo após a largada; perigos, pit lane e abalroamentos passam direto"
+      "protected": "Sem contato na primeira volta; depois, perigos, pit lane e abalroamentos passam direto"
     },
     "anyCar": "Qualquer carro",
     "startType": {
