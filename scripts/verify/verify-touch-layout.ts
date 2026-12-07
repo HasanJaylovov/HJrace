@@ -483,6 +483,11 @@ const box2 = (b: Box) => [b.x, b.y, b.w, b.h].map(r2).join(',');
               // ... and never over the throttle, the pedal pair's outer half, however short the car's row
               const throttleX = pedals.x + pedals.w - s * m.pedalW;
               if (up && up.x + up.w > throttleX - e) issues.throttle.push(`${tag}: shiftUp ${round(up)} over the throttle from x ${throttleX.toFixed(1)}`);
+              // ... nor over the brake's top edge, where a thumb braking fully rests: over either pedal only a whole
+              // button clear of it (a narrow portrait phone's row line)
+              if (up && up.x + up.w > pedals.x + e && up.x < pedals.x + pedals.w - e && pedals.y - (up.y + up.h) < s * (m.button + m.thumbGap) - e) {
+                issues.throttle.push(`${tag}: shiftUp ${round(up)} over the pedals ${round(pedals)}, ${(pedals.y - up.y - up.h).toFixed(1)} px off`);
+              }
               // A thumb's gap from the pedals up to the row, and from the steering up to Shift down
               for (const b of [up, row]) {
                 if (b && pedals.y - (b.y + b.h) < m.thumbGap * s - e) issues.gap.push(`${tag}: ${round(b)} ${(pedals.y - b.y - b.h).toFixed(1)} px off the pedals`);
@@ -512,7 +517,7 @@ const box2 = (b: Box) => [b.x, b.y, b.w, b.h].map(r2).join(',');
   console.log(`      (${n} manual layouts with the slider or the wheel)`);
   check('manual, slider or wheel: Shift down over the steering, at its inner end (a slider\'s no further in than a wheel\'s)', issues.left.length === 0, issues.left.slice(0, 3).join(' | '));
   check('manual, slider or wheel: Shift up at the inner end of the row', issues.inner.length === 0, issues.inner.slice(0, 3).join(' | '));
-  check('manual, slider or wheel: Shift up never over the throttle, whatever the car\'s row', issues.throttle.length === 0, issues.throttle.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: Shift up never over the throttle or the brake, whatever the car\'s row', issues.throttle.length === 0, issues.throttle.slice(0, 3).join(' | '));
   check('manual, slider or wheel: a thumb\'s gap under the row and under Shift down', issues.gap.length === 0, issues.gap.slice(0, 3).join(' | '));
   check('manual, slider or wheel: nothing in a cluster on anything else in it (tilt note too)', issues.same.length === 0, issues.same.slice(0, 3).join(' | '));
   check('manual, slider or wheel, 100 % and 150 %: clear of the Phone HUD and Pause / Camera', issues.hud.length === 0, issues.hud.slice(0, 3).join(' | '));
