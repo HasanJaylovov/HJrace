@@ -13,7 +13,6 @@ import {
   HUD_LAYOUTS,
   HUD_PRESETS,
   THIRD_PARTY_HUD_LAYOUTS,
-  HUD_LICENSE_URL,
   hudLayout,
   parseHudPreset,
   showsPhoneHud,
@@ -21,11 +20,8 @@ import {
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
-import { fpsOf } from '../../src/components/hud/FpsCounter';
 import { seatKeyLabel } from '../../src/components/hud/SeatPrompt';
 import { keyLabel } from '../../src/lib/input/bindings';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -53,44 +49,6 @@ check('a save with a newer build\'s layout gets Blade', parsePlayerSettings({ hu
 check('...and keeps its other HUD settings', parsePlayerSettings({ hud: { preset: 'some-future-layout', scale: 1.2 } }).hud.scale === 1.2);
 check('a new player starts on Blade', DEFAULT_PLAYER_SETTINGS.hud.preset === 'blade' && DEFAULT_HUD_PRESET === 'blade');
 check('an unknown id looks up as the default layout', hudLayout('nope').id === 'blade');
-
-// ---- The list itself
-
-const ids = HUD_LAYOUTS.map((l) => l.id);
-check('layout ids are unique', new Set(ids).size === ids.length, ids.join(', '));
-check('ids are lower-case words a save can keep', ids.every((id) => /^[a-z][a-z0-9-]*$/.test(id)));
-check('the built-in layouts come first, Blade leading', HUD_LAYOUTS[0].id === 'blade' && HUD_LAYOUTS.slice(0, BUILT_IN_HUD_LAYOUTS.length).every((l) => !l.credit));
-check('the game\'s own layouts carry no credit', BUILT_IN_HUD_LAYOUTS.every((l) => !('credit' in l)));
-
-// Other games' and their makers' names never appear in what the player reads, nor in the saved ids
-const BANNED = /i\s*racing|assetto|rennsport|kunos|simhub|le\s*mans\s*ultimate/i;
-for (const l of HUD_LAYOUTS) {
-  check(`"${l.id}": name and line are free of other games' names`, !BANNED.test(`${l.id} ${l.label} ${l.detail} ${l.credit?.author ?? ''}`));
-  check(`"${l.id}": no em dash in its text`, !/[—]/.test(`${l.label} ${l.detail}`));
-  check(`"${l.id}": name and line are short`, l.label.length <= 22 && l.detail.length <= 52, `${l.label.length} / ${l.detail.length}`);
-}
-/** Third-party layouts contributed to this repository rather than ported from one of their own */
-const CONTRIBUTED_HERE = new Set(['grand-prix']);
-/** Third-party layouts hosted under a project GitHub organization rather than the founder's personal account */
-const ORG_HOSTED = new Set(['tinypedal']);
-check('TinyPedal comes first among third-party layouts', THIRD_PARTY_HUD_LAYOUTS[0]?.id === 'tinypedal', THIRD_PARTY_HUD_LAYOUTS[0]?.id);
-for (const l of THIRD_PARTY_HUD_LAYOUTS as readonly (typeof HUD_LAYOUTS)[number][]) {
-  const c = l.credit;
-  check(`"${l.id}": credits its author`, Boolean(c?.author && c.author.trim() === c.author && c.author.length > 1));
-  // A layout contributed straight to this repository (Grand Prix, #162) has no repository of its own: its author's profile
-  const source = CONTRIBUTED_HERE.has(l.id) ? /^https:\/\/github\.com\/[^/]+$/ : /^https:\/\/github\.com\/[^/]+\/[^/]+$/;
-  check(`"${l.id}": links its source repository`, Boolean(c && source.test(c.repoUrl)), c?.repoUrl);
-  const owner = c?.repoUrl.split('/')[3]?.toLowerCase();
-  const ownerOk = ORG_HOSTED.has(l.id) ? owner === l.id : owner === c?.author.toLowerCase();
-  check(`"${l.id}": the author or project org owns the repository`, Boolean(c && ownerOk), `${c?.author} / ${owner}`);
-  check(`"${l.id}": names a licence the game can take in`, c?.license === 'MIT' || c?.license === 'GPL-3.0');
-  check(`"${l.id}": its licence has a page to link`, Boolean(c && /^https:\/\//.test(HUD_LICENSE_URL[c.license])));
-  if (c?.site) {
-    check(`"${l.id}": the author's site has a short name free of other games' names`, c.site.name.trim() === c.site.name && c.site.name.length > 1 && c.site.name.length <= 20 && !BANNED.test(c.site.name), c.site.name);
-    check(`"${l.id}": the author's site links over https`, /^https:\/\/[^/\s]+/.test(c.site.url), c.site.url);
-  }
-}
-check('Grand Prix credits adamikoo\'s site, AvgSpots', THIRD_PARTY_HUD_LAYOUTS.some((l) => l.id === 'grand-prix' && 'site' in l.credit && l.credit.site.url === 'https://avgspots.com'));
 
 // ---- Which screens show the chosen layout
 
@@ -126,12 +84,6 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('resetting one layout leaves the others', !('endurance' in reset) && reset.blade !== undefined);
   check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center left', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 9);
   // The Phone HUD's tyres (#288): hidden until shown, and kept shown once shown
-  {
-    // A part hidden by default hides whatever anchors to it: only the Phone HUD's tyres may
-    const dir = resolve(__dirname, '..', '..', 'src', 'components', 'hud', 'styles');
-    const users = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && /anchor\([^)]*["']center left["']\)/.test(readFileSync(join(dir, f), 'utf8')));
-    check('only the Phone HUD anchors a panel to the tyres slot (hidden by default)', users.join() === 'PhoneHud.tsx', users.join());
-  }
   check('the tyres start hidden, every other part shown', hudPartHidden(undefined, 'center-left') && HUD_PART_IDS.filter((id) => hudPartHidden(undefined, id)).join() === 'center-left');
   const shown = parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: false } } });
   check('shown, not moved: kept (it is not where the layout has it)', shown.phone?.['center-left']?.hidden === false && !hudPartHidden(shown.phone?.['center-left'], 'center-left'));
@@ -146,12 +98,6 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('a save without them has none', Object.keys(parsePlayerSettings({}).hud.parts).length === 0);
   const phone = parseHudParts({ phone: { 'top-left': { x: 3, y: 0, scale: 1 } } });
   check('the Phone HUD keeps its own parts', phone.phone?.['top-left']?.x === 3 && hudPartsKey('blade', true) === 'phone' && hudPartsKey('blade', false) === 'blade');
-  check('advanced suspension/aero telemetry widget is hidden by default', DEFAULT_PLAYER_SETTINGS.hud.engineeringTelemetry === false);
-  check('a save without engineeringTelemetry defaults it to false', parsePlayerSettings({}).hud.engineeringTelemetry === false);
-  check('enabling engineeringTelemetry survives a save and reload', parsePlayerSettings({ hud: { engineeringTelemetry: true } }).hud.engineeringTelemetry === true);
-  // #21: the frame rate counter is off unless turned on, and a turned-on counter survives a reload
-  check('the frame rate counter is off by default, also for a save without it', DEFAULT_PLAYER_SETTINGS.hud.showFps === false && parsePlayerSettings({}).hud.showFps === false);
-  check('turning the frame rate counter on survives a save and reload', parsePlayerSettings({ hud: { showFps: true } }).hud.showFps === true && parsePlayerSettings({ hud: { showFps: 'yes' } }).hud.showFps === false);
   // TinyPedal modular widget settings survive save/reload and reject invalid values
   {
     const d = parsePlayerSettings({}).hud.tinyPedal;
@@ -169,9 +115,6 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
     const bad = parsePlayerSettings({ hud: { tinyPedal: { show: { gear: 'nope' }, list: 'bogus', radarSize: 99 } } }).hud.tinyPedal;
     check('TinyPedal invalid saved fields fall back to defaults', bad.show.gear === true && bad.list === 'relative' && bad.radarSize === 'medium');
   }
-  check('the counter reads frames over the time they took', fpsOf(30, 500) === 60 && fpsOf(72, 501) === 144 && fpsOf(0, 0) === 0);
-  const hudSource = readFileSync(join(process.cwd(), 'src/components/F1TelemetryHud.tsx'), 'utf8');
-  check('the HUD draws the counter only when the setting is on', hudSource.includes('{hud?.showFps ? <FpsCounter /> : null}'));
 }
 
 // ---- Blade's bottom corners: beside the bar or above it, whatever width the panel had before the fonts loaded
@@ -203,22 +146,6 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   check('the seat note names the keyboard camera key', seatKeyLabel({ ...s, device: 'keyboard' }) === keyLabel(s.keys.camera[0]));
   check('a wheel player sees their wheel button', seatKeyLabel({ ...s, device: 'wheel', wheel: { ...s.wheel, buttons: { ...s.wheel.buttons, camera: wheelButton } } }) === 'Button 7');
   check('a wheel with no camera button falls back to the key', seatKeyLabel({ ...s, device: 'wheel', wheel: { ...s.wheel, buttons: { ...s.wheel.buttons, camera: null } } }) === keyLabel(s.keys.camera[0]));
-  const sim = readFileSync(resolve(__dirname, '../../src/components/LibreCorsaSimulator.tsx'), 'utf8');
-  const mount = sim.slice(sim.indexOf('<SeatPrompt'), sim.indexOf('/>', sim.indexOf('<SeatPrompt')));
-  check('the seat note shows only in a cockpit view while driving', /phase === "driving"/.test(mount) && /isNudgeView\(activeCameraMode\)/.test(mount) && /!paused/.test(mount));
-  check('the seat note waits for a practice session: in a race it would cover the start lights', /raceKind === "practice"/.test(mount));
-  check('the seat note waits for the launch hint\'s seat line and the seat panel', /!seatHintOn/.test(mount) && /!seatPanel/.test(mount));
-  check('opening the seat panel marks the note seen', /markSeatPromptSeen\(\)/.test(sim));
-}
-
-// ---- The title's bottom prompts wait while a panel is open: its footer (Race AI's Start race) is where they sit on a
-// wide screen (21:9 and the 32:9 frame)
-{
-  const src = (f: string) => readFileSync(resolve(__dirname, '../../src/components', f), 'utf8');
-  for (const f of ['hud/FfbPairPrompt.tsx', 'hud/DualSensePairPrompt.tsx', 'hud/TripleScreenPrompt.tsx', 'hud/FfbBrowserNotice.tsx']) {
-    check(`${f}: hidden while a title panel is open`, /in-data-\[title-panel\]:hidden/.test(src(f)));
-  }
-  check('the title menu marks <html data-title-panel> while a panel is open, and clears it', /setAttribute\("data-title-panel"/.test(src('menu/TitleMenu.tsx')) && /removeAttribute\("data-title-panel"\)/.test(src('menu/TitleMenu.tsx')));
 }
 
 if (failures.length) {

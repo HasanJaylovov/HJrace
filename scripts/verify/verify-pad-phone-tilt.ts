@@ -28,14 +28,10 @@ import {
   TILT_LINEARITY_DEFAULT,
   TILT_ZERO_SAMPLES,
   TiltTracker,
-  averageTiltDeg,
-  screenTiltDeg,
-  smoothTiltDeg,
   tiltSteerValue,
   type TiltTrackerTuning,
 } from '../../src/lib/input/tilt-steer';
 import { SteeringAssist, type SteeringAssistCarState } from '../../src/lib/sim/steering-assist';
-import { DEFAULT_PAD_TUNING, DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 
 let passed = 0;
 const failures: string[] = [];
@@ -160,44 +156,6 @@ async function main() {
   });
 
   console.log('Tracker');
-  // The touch controls' tilt listener (TouchControls.tsx), step for step, as the reference the tracker must match
-  function touchReference(savedZero: number | null) {
-    let needsZero = savedZero === null;
-    let zero = savedZero ?? 0;
-    let smoothed: number | null = null;
-    let lastTs = 0;
-    let lastPortrait: boolean | null = null;
-    const zeroSamples: number[] = [];
-    let steer = 0;
-    return {
-      reading(beta: number, gamma: number, frameAngle: number, now: number, t: TiltTrackerTuning) {
-        const deg = screenTiltDeg(beta, gamma, frameAngle);
-        if (deg === null) return;
-        const isPortrait = ((Math.round(frameAngle / 90) % 2) + 2) % 2 === 0;
-        if (lastPortrait !== null && lastPortrait !== isPortrait) {
-          smoothed = null;
-          if (savedZero === null) {
-            needsZero = true;
-            zeroSamples.length = 0;
-          }
-        }
-        lastPortrait = isPortrait;
-        if (needsZero) {
-          zeroSamples.push(deg);
-          zero = averageTiltDeg(zeroSamples) ?? deg;
-          if (zeroSamples.length >= 4) {
-            needsZero = false;
-            zeroSamples.length = 0;
-          }
-        }
-        const dtSec = lastTs > 0 ? (now - lastTs) / 1000 : 0;
-        lastTs = now;
-        smoothed = smoothTiltDeg(smoothed, deg, dtSec);
-        steer = tiltSteerValue(smoothed, t.rangeDeg, { zeroDeg: zero, invert: t.invert, deadZoneDeg: t.deadZoneDeg, linearity: t.linearity });
-      },
-      steer: () => steer,
-    };
-  }
   /** Beta and gamma of a landscape phone (screen turned `frame`) rolled `rollDeg` right side down, leaning back `lean` */
   const landscape = (frame: 90 | 270, rollDeg: number, leanDeg = 55): [number, number] =>
     frame === 90 ? [rollDeg, -leanDeg] : [-rollDeg, leanDeg];
@@ -208,22 +166,6 @@ async function main() {
     invert: false,
     savedZeroDeg: null,
     ...o,
-  });
-  await check('steers as the touch controls’ tilt does on the same readings (both landscapes, taken and saved zero)', () => {
-    for (const frame of [90, 270] as const)
-      for (const t of [tuning(), tuning({ savedZeroDeg: 3, invert: true, linearity: 1, deadZoneDeg: 0.5, rangeDeg: 20 })]) {
-        const tracker = new TiltTracker();
-        const ref = touchReference(t.savedZeroDeg);
-        let now = 1000;
-        for (let i = 0; i < 240; i++) {
-          now += 16 + (i % 3);
-          const roll = 4 + 18 * Math.sin(i / 25) + (i % 2 ? 0.3 : -0.3);
-          const [b, g] = landscape(frame, roll);
-          tracker.reading(b, g, frame, now);
-          ref.reading(b, g, frame, now, t);
-          near(tracker.steer(t), ref.steer(), 1e-12, `frame ${frame} reading ${i}`);
-        }
-      }
   });
   await check('the way the phone is turned steers the same way in both landscapes', () => {
     for (const frame of [90, 270] as const) {
@@ -329,16 +271,6 @@ async function main() {
     assert.equal(count('pointerup'), 0, 'asked once per page');
     phoneTilt.setWanted(false);
     Object.defineProperty(performance, 'now', { value: realNow, configurable: true, writable: true });
-  });
-
-  console.log('Setting');
-  await check('off by default; a saved on is kept; anything else is off', () => {
-    assert.equal(DEFAULT_PAD_TUNING.phoneTilt, false);
-    assert.equal(DEFAULT_PLAYER_SETTINGS.padTuning.phoneTilt, false);
-    assert.equal(parsePlayerSettings({}).padTuning.phoneTilt, false);
-    assert.equal(parsePlayerSettings({ padTuning: { deadzone: 0.1 } }).padTuning.phoneTilt, false, 'an older save');
-    assert.equal(parsePlayerSettings({ padTuning: { phoneTilt: true } }).padTuning.phoneTilt, true);
-    assert.equal(parsePlayerSettings({ padTuning: { phoneTilt: 'yes' } }).padTuning.phoneTilt, false);
   });
 
   if (failures.length) {

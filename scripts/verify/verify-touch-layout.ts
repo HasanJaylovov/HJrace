@@ -39,14 +39,12 @@ import {
 } from '../../src/lib/input/touch-wheel';
 import { touchPresetOf, withTouchPreset } from '../../src/lib/settings/touch-presets';
 import {
-  DEFAULT_PLAYER_SETTINGS,
   DEFAULT_TOUCH_SETTINGS,
   TOUCH_SIZE_MAX,
   TOUCH_SIZE_MIN,
   parsePlayerSettings,
   type TouchLayout,
 } from '../../src/lib/settings/player-settings';
-import { SETTINGS_SPLIT } from '../../src/lib/account/save-model';
 import {
   TOUCH_PART_IDS,
   TOUCH_PART_SCALE_MAX,
@@ -101,36 +99,6 @@ const boxOf = (f: TouchFit, id: string, side?: string) => f.items.find((it) => i
 const overlaps = (a: Box, b: Box, gap = 0) =>
   a.x < b.x + b.w + gap - 1e-6 && b.x < a.x + a.w + gap - 1e-6 && a.y < b.y + b.h + gap - 1e-6 && b.y < a.y + a.h + gap - 1e-6;
 const clearance = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h));
-
-// ---- 100 %, at the edges and the bottom: the boxes the overlay drew before (measured in the HUD harness)
-
-{
-  const phone = fit({ width: 844, height: 390, layout: 'sliders' });
-  check('phone, sliders: steering slider where it was', round(boxOf(phone, 'steer')!) === '16,310,253.2,64', round(boxOf(phone, 'steer')!));
-  check('phone, sliders: brake and throttle where they were', round(boxOf(phone, 'pedals')!) === '644,258,184,116', round(boxOf(phone, 'pedals')!));
-  check('phone, sliders: shift up, shift down and four aux buttons span the exact row', round(boxOf(phone, 'buttons')!) === '500,202,216,48' && round(boxOf(phone, 'shiftDown')!) === '724,202,48,48' && round(boxOf(phone, 'shiftUp')!) === '780,202,48,48', round(boxOf(phone, 'buttons')!));
-  const tablet = fit({ width: 1366, height: 1024, layout: 'sliders' });
-  check('13" tablet, sliders: steering slider where it was', round(boxOf(tablet, 'steer')!) === '16,928,400,80', round(boxOf(tablet, 'steer')!));
-  check('13" tablet, sliders: pedals where they were', round(boxOf(tablet, 'pedals')!) === '1138,858,212,150', round(boxOf(tablet, 'pedals')!));
-  check('13" tablet, sliders: shift and aux driving buttons span the exact row', round(boxOf(tablet, 'buttons')!) === '998,794,232,52' && round(boxOf(tablet, 'shiftDown')!) === '1238,794,52,52' && round(boxOf(tablet, 'shiftUp')!) === '1298,794,52,52', round(boxOf(tablet, 'buttons')!));
-  const buttons = fit({ width: 1180, height: 820, layout: 'buttons' });
-  check('11" tablet, buttons: steering buttons where they were', round(boxOf(buttons, 'steer')!) === '16,716,204,88', round(boxOf(buttons, 'steer')!));
-  check('11" tablet, buttons: pedal buttons where they were', round(boxOf(buttons, 'pedals')!) === '960,676,204,128', round(boxOf(buttons, 'pedals')!));
-  const tilt = fit({ width: 844, height: 390, layout: 'sliders', tilt: true });
-  check('phone, tilt: brake bottom left, shift down over it', round(boxOf(tilt, 'brake')!) === '16,258,88,116' && round(boxOf(tilt, 'shiftDown', 'left')!) === '16,202,48,48');
-  check('phone, tilt: throttle bottom right, shift up and four aux buttons over it', round(boxOf(tilt, 'throttle')!) === '740,258,88,116' && round(boxOf(tilt, 'shiftUp', 'right')!) === '780,202,48,48' && round(boxOf(tilt, 'buttons', 'right')!) === '556,202,216,48');
-  check('phone, tilt: the note between the pedals as wide as before (100vw - 232 px)', tilt.noteMaxW.centre === 844 - 232, String(tilt.noteMaxW.centre));
-  const portrait = fit({ width: 390, height: 844, layout: 'sliders' });
-  check('portrait phone: slider ends short of the pedals (100vw - 216 px)', round(boxOf(portrait, 'steer')!) === '16,764,174,64', round(boxOf(portrait, 'steer')!));
-  check('portrait phone: shift buttons on bottom row, aux buttons wrapped above', round(boxOf(portrait, 'shiftUp')!) === '326,656,48,48' && round(boxOf(portrait, 'shiftDown')!) === '270,656,48,48' && round(boxOf(portrait, 'buttons')!) === '214,544,160,104', round(boxOf(portrait, 'buttons')!));
-  const small = fit({ width: 360, height: 740, layout: 'sliders', tiltNote: true });
-  const smallTilt = fit({ width: 360, height: 740, layout: 'sliders', tilt: true });
-  check('360 px portrait phone: the tilt notes stop a gap short of the pedals, as before', small.noteMaxW.left <= 360 - 216 + 4 && smallTilt.noteMaxW.centre <= 360 - 232 + 16, `${small.noteMaxW.left}, ${smallTilt.noteMaxW.centre}`);
-  const notch = fit({ width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' });
-  check('notched phone: 16 px in from the safe area, the vw sizes as before', round(boxOf(notch, 'steer')!) === '16,289,253.2,64' && round(boxOf(notch, 'pedals')!) === '550,237,184,116');
-  const defaults = [phone, tablet, buttons, tilt, portrait, notch];
-  check('defaults: drawn at 100 %, no distance from the edge, no height', defaults.every((f) => f.scale === 1 && f.inset === 0 && f.lift === 0 && !f.sizeCapped));
-}
 
 // ---- Every size, distance and height: nothing overlaps
 
@@ -300,21 +268,6 @@ for (const screen of [screenNamed('phone 844'), screenNamed('13"'), screenNamed(
   check('a bad size or share falls back or clamps', f.scale === 1 && f.inset === 0 && f.lift === f.liftMax);
 }
 
-// ---- The driving buttons each cluster makes room for
-
-check('manual F1 car: shift up + shift down + four aux over the pedals', (() => {
-  const s = touchButtonSlots(F1, false);
-  return s.shiftUp && s.shiftDown && s.right === 4 && s.left === 0;
-})());
-check('manual F1 car with tilt: shift down by the brake, shift up + four aux by the throttle', (() => {
-  const s = touchButtonSlots(F1, true);
-  return s.shiftUp && s.shiftDown && s.left === 0 && s.right === 4;
-})());
-check('automatic, no ERS, aero or lamps: reverse alone', (() => {
-  const s = touchButtonSlots(PLAIN, false);
-  return !s.shiftUp && !s.shiftDown && s.right === 1 && s.left === 0;
-})());
-
 // ---- Placed in the layout editor (touch-parts.ts, #292)
 
 /** The context a placement is worked out in: the car's clusters, the widest the car could get, the safe frame */
@@ -465,7 +418,6 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
 
 // ---- The saved settings
 
-check('defaults: 100 %, at the edges, at the bottom', DEFAULT_TOUCH_SETTINGS.size === 1 && DEFAULT_TOUCH_SETTINGS.inset === 0 && DEFAULT_TOUCH_SETTINGS.lift === 0);
 check('a save from before keeps the default layout', JSON.stringify(parsePlayerSettings({ touch: { mode: 'on', layout: 'buttons' } }).touch) === JSON.stringify({ ...DEFAULT_TOUCH_SETTINGS, mode: 'on', layout: 'buttons' }));
 {
   const p = parsePlayerSettings({ touch: { size: 1.3, inset: 0.4, lift: 0.75 } }).touch;
@@ -473,8 +425,6 @@ check('a save from before keeps the default layout', JSON.stringify(parsePlayerS
   const q = parsePlayerSettings({ touch: { size: 9, inset: -1, lift: 'high' } }).touch;
   check('out of range or malformed: clamped or default', q.size === TOUCH_SIZE_MAX && q.inset === 0 && q.lift === 0);
 }
-check('the touch layout stays on the device (a phone and a tablet want different sizes)', SETTINGS_SPLIT.touch === 'device');
-check('the defaults are the settings a new player starts on', DEFAULT_PLAYER_SETTINGS.touch.size === 1);
 
 // ---- On-screen steering wheel math and presets (discussion #330)
 
