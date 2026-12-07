@@ -41,6 +41,7 @@ import {
   type PerformanceModeData,
   type PerformanceModeName,
   type PhysicsTyreCompound,
+  type PlankOutlineData,
   type SuspensionsData,
   type TurboData,
   type TyresCompoundData,
@@ -338,6 +339,37 @@ const flap = (w: Lc26WingSpec) => ({
   cdMult: Number((at(w.aoaCd, w.xModeAngleDeg) / at(w.aoaCd, w.angleDeg)).toFixed(4)),
 });
 
+/**
+ * The plank of the 2026 rules (Section C, Art. C3.6 and RV-PLANK) under this car, for the floor sparks' read-only probe
+ * (`AeroData.plankOutline`). Its X planes run back from the front axle (XF) and forward from the rear one (XR, negative):
+ * the plank runs from XF = 430, 150 mm wide, widening to 250 mm by XF = 690 and narrowing to 100 mm at XR = −350. A metal
+ * skid is mandatory round the hole at XF = 500 (in three parts across it); the middle hole (XC −600 to −800) and the rear
+ * one (on or ahead of XR = −500) may carry one too, and this car has both. Their X from this car's cockpit and power unit
+ * positions [rules; est: XC = −700 at XF = 1150, the rear hole at XR = −600]
+ */
+function regulationPlankOutline(cgToFront: number, cgToRear: number, y: number): PlankOutlineData {
+  const xf = (mm: number) => cgToFront - mm / 1000;
+  const xr = (mm: number) => -cgToRear - mm / 1000;
+  return {
+    y,
+    points: [
+      // The plank's leading corners, then the front skid's three parts
+      { x: 0.075, z: xf(430), skid: false },
+      { x: -0.075, z: xf(430), skid: false },
+      { x: 0.08, z: xf(500), skid: true },
+      { x: 0, z: xf(500), skid: true },
+      { x: -0.08, z: xf(500), skid: true },
+      // Where it reaches its full width
+      { x: 0.125, z: xf(690), skid: false },
+      { x: -0.125, z: xf(690), skid: false },
+      // The middle and rear skids, and the plank's trailing edge
+      { x: 0, z: xf(1150), skid: true },
+      { x: 0, z: xr(-600), skid: true },
+      { x: 0, z: xr(-350), skid: false },
+    ],
+  };
+}
+
 /** The aero elements of the data with their ground-height tables laid on this engine's reference heights */
 function aeroData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, dragAtElements = false): AeroData {
   /** The floor's reference plane below the CG: the floor elements' own height [data] */
@@ -458,6 +490,8 @@ function aeroData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, dragAtElements =
     front_target_height: F.staticRideHeight,
     rear_target_height: R.staticRideHeight,
     floorOffsetY: FLOOR_Y,
+    // Probed for the floor sparks only: the plank's force still acts on the floor plane at the axles
+    plankOutline: regulationPlankOutline(CG_TO_FRONT, CG_TO_REAR, FLOOR_Y),
     drsTransitionS: 0.2,
     drsCloseThrottle: 0.5,
     airDensity: 1.225,
