@@ -456,11 +456,11 @@
     },
     "ffbSlip": {
       "label": "Slip vibration",
-      "hint": "WebHID only"
+      "hint": "Browser connection only"
     },
     "ffbShift": {
       "label": "Shift warning",
-      "hint": "WebHID only"
+      "hint": "Browser connection only"
     },
     "ffbCurve": {
       "label": "Force curve",
@@ -844,13 +844,13 @@
       "hint": "Draws the cars where they will be when the frame reaches the screen. Drawing only: driving and lap times don't change."
     },
     "lowLatencyCanvas": {
-      "label": "Low-latency canvas",
+      "label": "Low-latency display",
       "hint": "Sends frames to the screen sooner in Chrome. May tear. Takes effect when the next circuit loads.",
       "offUltra": "Not available on Ultra"
     },
     "gamepadEvents": {
       "label": "Controller input events",
-      "hint": "Reads controllers from Chrome's input events where it has them (behind a flag or trial). Same values, sometimes fresher."
+      "hint": "Uses newer Chrome controller events when available. Same values, sometimes lower latency."
     },
     "showFps": {
       "label": "Frame rate counter",
@@ -1020,111 +1020,111 @@
       },
       "session": {
         "label": "Session bar",
-        "hint": "Session mode, session clock, lap counter, race position and track-limit strikes."
+        "hint": "Session mode, clock, lap count, position and track-limit strikes."
       },
       "timing": {
         "label": "Practice timing & sectors",
-        "hint": "Prefixed S/B/L/C/E/I lap times, three-sector comparison bar and recent lap history."
+        "hint": "Session, best, last and current lap times, sector splits and lap history."
       },
       "deltabest": {
         "label": "Deltabest bar",
-        "hint": "Live ±2.0 s horizontal delta bar, numeric delta and estimated lap time at the top centre."
+        "hint": "Live delta bar and estimated lap time."
       },
       "flag": {
         "label": "Flag bar",
-        "hint": "High-contrast blocks for pit speed limiter, speeding, yellow/blue flags, VSC, low fuel and finish."
+        "hint": "Pit limiter, flags, VSC, low fuel and finish alerts."
       },
       "gear": {
         "label": "Gear, speed & RPM bar",
-        "hint": "Gear and 3-digit speed with shift-zone flashes, horizontal RPM bar, battery bar and LIMIT tag."
+        "hint": "Gear, speed, shift warning, RPM and battery bar."
       },
       "rpmLed": {
         "label": "RPM shift LEDs",
-        "hint": "10-LED shift strip directly above the gear and pedal cluster."
+        "hint": "Shift light strip above the gear and pedals."
       },
       "trailing": {
         "label": "Trailing telemetry graph",
-        "hint": "Scrolling 5-second trace of throttle, brake, clutch, FFB, wheel lock (yellow) and wheel slip (magenta)."
+        "hint": "Live 5-second trace of pedals, FFB, wheel lock and slip."
       },
       "pedal": {
         "label": "Pedal & FFB bars",
-        "hint": "Four dual-column raw/filtered vertical bars for FFB, clutch, brake and throttle with peak caps."
+        "hint": "FFB, clutch, brake and throttle bars with raw and filtered levels."
       },
       "steeringWheel": {
         "label": "Steering wheel",
-        "hint": "Compact rotating wheel rim with red top-centre marker beside the pedals."
+        "hint": "Rotating steering wheel beside the pedals."
       },
       "onboard": {
         "label": "Onboard electronics",
-        "hint": "Captioned cells for TC, ABS, brake bias, brake migration, engine map, ERS and active aero."
+        "hint": "TC, ABS, brake bias, migration, engine map, ERS and active aero."
       },
       "fuel": {
         "label": "Fuel calculator",
-        "hint": "Two-row fuel matrix (remaining, per-lap use, refuel/end margin, laps, minutes) and fuel level bar."
+        "hint": "Fuel remaining, use per lap, estimated laps and pit margin."
       },
       "tyreTemp": {
         "label": "Tyre temperatures (I/M/O)",
-        "hint": "Four-corner inner/middle/outer 9-stop thermal heatmap with compound badges."
+        "hint": "Inner, middle and outer tyre temperatures with compound."
       },
       "tyreWear": {
         "label": "Tyre wear",
-        "hint": "Four-corner remaining tyre tread percentages under the thermal grid."
+        "hint": "Remaining tyre tread for each corner."
       },
       "brakeTemp": {
         "label": "Brake temperatures",
-        "hint": "Four-corner brake disc thermal heatmap strip."
+        "hint": "Brake disc temperatures for each corner."
       },
       "trackMap": {
         "label": "Track map",
-        "hint": "Crisp white circuit outline with red start line, player marker, leader and lap-difference dots."
+        "hint": "Circuit map with start line, your car, the leader and lapped cars."
       },
       "weather": {
         "label": "Weather strip",
-        "hint": "Track and air temperatures, rain percentage, surface wetness, clock and headlights."
+        "hint": "Air and track temperatures, rain, wetness, clock and headlights."
       },
       "radar": {
         "label": "Proximity radar",
-        "hint": "Concentric dashed distance rings with vertical gradient side-overlap warning bands."
+        "hint": "Nearby cars and side-by-side overlap warnings."
       },
       "damage": {
         "label": "Car damage diagram",
-        "hint": "Top-down bodywork and 4-wheel suspension/puncture diagram (appears automatically when damaged)."
+        "hint": "Bodywork, suspension and puncture state (shown when damaged)."
       },
       "frictionCircle": {
         "label": "Friction circle & G-force",
-        "hint": "Circular G-G diagram with concentric rings, peak-G ring and live lateral/longitudinal G readouts."
+        "hint": "G-force plot with peak grip and live lateral and longitudinal G."
       },
       "tyrePressure": {
         "label": "Tyre pressures",
-        "hint": "Four-corner live tyre pressures coloured cold/optimal/hot with deviation from target."
+        "hint": "Live tyre pressures and how far each is from target."
       },
       "brakePressure": {
         "label": "Brake pressure",
-        "hint": "Four-corner live brake pressure bars highlighting per-wheel ABS pressure release."
+        "hint": "Per-wheel brake pressure with ABS release."
       },
       "electricMotor": {
         "label": "Electric motor & battery",
-        "hint": "Hybrid battery charge, live MGU-K deploy/regen kW, total power and ERS mode."
+        "hint": "Battery charge, motor deploy and regen, total power and ERS mode."
       },
       "steeringMeter": {
         "label": "Steering angle meter",
-        "hint": "Horizontal centre-zero steering bar with live road-wheel angle in degrees."
+        "hint": "Steering bar with front-wheel angle in degrees."
       },
       "wheelTelemetry": {
         "label": "Wheel load & slip",
-        "hint": "Four-corner vertical load distribution (%) and live slip angle."
+        "hint": "Vertical load share and slip angle for each wheel."
       },
       "suspension": {
         "label": "Ride height & rake",
-        "hint": "Four-corner dynamic ride height in millimetres and live aerodynamic rake."
+        "hint": "Ride height in millimetres and aerodynamic rake."
       },
       "pitEstimate": {
         "label": "Pit stop estimate",
-        "hint": "Box request status, estimated stop duration and queued next tyre compound."
+        "hint": "Box call, estimated pit stop time and next tyre compound."
       },
       "navigation": {
         "label": "Corner navigation",
-        "hint": "Current sector, turn number and name, and live road gradient under the track map."
+        "hint": "Current sector, corner number and name, and road gradient."
       }
     }
   },
@@ -1151,7 +1151,7 @@
       "hintAuto": "Hold the screen as you drive, then tap. Until then, straight is how you hold it when a drive starts",
       "hintSaved": "Saved on this device. Hold the screen as you drive, then tap to change it",
       "recentre": "Re-centre",
-      "allowMotion": "Tap Recentre to allow motion",
+      "allowMotion": "Tap Re-centre to allow motion",
       "blocked": "Motion access is off. Allow it for this site in your browser settings",
       "noSensor": "No tilt sensor"
     },
@@ -1191,20 +1191,20 @@
       "enterVr": "Enter VR",
       "vrUltra": "VR runs on High or lower, not on Ultra",
       "ultraWaiting": "Ultra is waiting to switch on",
-      "ultraWaitingHint": "The game still draws with WebGL. Switch now restarts this drive on Ultra.",
-      "ultraWaitingLater": "The game still draws with WebGL. Ultra starts once you leave the car.",
+      "ultraWaitingHint": "Still using the standard renderer. Switch now restarts this drive on Ultra.",
+      "ultraWaitingLater": "Still using the standard renderer. Ultra starts once you leave the car.",
       "ultraLeaving": "Still drawing on Ultra",
-      "ultraLeavingHint": "Switch now restarts this drive on WebGL.",
-      "ultraLeavingLater": "The new preset starts on WebGL once you leave the car.",
+      "ultraLeavingHint": "Switch now restarts this drive on the standard renderer.",
+      "ultraLeavingLater": "The new preset starts once you leave the car.",
       "switchNow": "Switch now",
       "ultraOnWebGL": "Ultra is running as High",
-      "ultraOnWebGLHint": "WebGPU failed in this browser recently, so the game draws with WebGL.",
+      "ultraOnWebGLHint": "WebGPU failed in this browser recently, so the game is using the standard renderer.",
       "tryAgain": "Try again"
     },
     "hud": {
       "title": "What the HUD shows",
       "gtLikeTitle": "GT-Like layout",
-      "gtLikeDescription": "What the GT-Like layout shows. Each part switched off is left out."
+      "gtLikeDescription": "Choose which parts of the GT-Like layout appear on track."
     },
     "camera": {
       "title": "Camera",

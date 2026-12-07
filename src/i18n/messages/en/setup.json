@@ -381,7 +381,7 @@
     "copyCommands": "Copy commands",
     "failed": "Browser force feedback failed",
     "notPaired": "Not paired",
-    "notPairedLine": "No wheel paired yet: press Connect wheel to pick it.",
+    "notPairedLine": "No wheel paired yet.",
     "noneSelected": "No wheel picked: press Connect wheel, then choose your wheel in the browser's list.",
     "disconnected": "Wheel disconnected: plug it back in, or press Connect wheel.",
     "connect": "Connect wheel",
