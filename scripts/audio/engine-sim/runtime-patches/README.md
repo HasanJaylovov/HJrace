@@ -17,6 +17,9 @@ cp drive_recorder.cpp src/
   repeats `#include <cstdlib>` several times; harmless.
 - `src/engine_generator.cpp`: `ENGINE_AUDIO_SYNTH_VOLUME` overrides the
   synthesizer's output volume. The LC-GT3 bank used 0.42.
+  It also lets an explicit `--rpms` list (`rpms` in `engine-banks.json`) reach
+  the preset's redline: stock, every target is clamped to 0.96 x redline, so the
+  LC-GT3's 8000 rpm top row was recorded at 7680, under the game's 8000 limiter.
 - `engine-banks.json`: adds the `lc-gt3` engine (preset `Presets/lc_gt3_v8.mr`,
   entry `lc_gt3_v8`, idle 1900, rpm points 1900-8000) and raises
   `captureSeconds` from 2.2 to 4.0.

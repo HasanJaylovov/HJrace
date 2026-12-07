@@ -158,8 +158,10 @@ added. Like every car's files the bank is hosted, not committed (`public/cars/` 
 
 1. In engine-sim-unity-audio: copy `lc_gt3_v8.mr` into `Presets/` and add to `engine-banks.json`:
    `{ "moduleId": "lc-gt3", "displayName": "LC-GT3 5.4 V8", "preset": "Presets/lc_gt3_v8.mr", "entry": "lc_gt3_v8",
-   "idleRpm": 1900, "rpms": [1900, 3000, 4000, 5000, 6000, 7000, 8000] }`, then `.\Build-Generator.ps1` and
-   `.\Generate-All.ps1`.
+   "idleRpm": 1900, "rpms": [1900, 3000, 4000, 5000, 6000, 7000, 8000] }`, apply
+   `scripts/audio/engine-sim/runtime-patches/` (the stock generator clamps every rpm to 0.96 x redline, so the top
+   row would come out at 7680 rpm, under the 8000 limiter), then `.\Build-Generator.ps1` and, with
+   `ENGINE_AUDIO_SYNTH_VOLUME=0.42` and `ENGINE_AUDIO_LOOP_SECONDS=2.5`, `.\Generate-All.ps1 -ModuleId lc-gt3`.
 2. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --preview <dir>`
 3. With a driving recording of the sim along `scripts/audio/engine-sim/lc-gt3-drive.csv`
    (`scripts/physics/lc-gt3-drive-trace.ts` writes it): `python3 -P scripts/audio/engine_sim_drive_tools.py shifts

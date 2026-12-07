@@ -42,7 +42,7 @@ index 2904623..61b40c9 100644
        "moduleId": "engine_l1",
        "displayName": "Compact L1 MK1 Diesel",
 diff --git a/src/engine_generator.cpp b/src/engine_generator.cpp
-index 05a8b9e..f13560d 100644
+index 05a8b9e..9dd1d41 100644
 --- a/src/engine_generator.cpp
 +++ b/src/engine_generator.cpp
 @@ -108,6 +108,10 @@ public:
@@ -56,6 +56,17 @@ index 05a8b9e..f13560d 100644
          m_simulator.synthesizer().setAudioParameters(audio);
  
          for (int i = 0; i < engine->getExhaustSystemCount(); ++i) {
+@@ -407,7 +411,9 @@ int runGenerator(const GeneratorOptions &sourceOptions) {
+         : options.explicitRpms;
+     std::sort(rpms.begin(), rpms.end());
+     rpms.erase(std::unique(rpms.begin(), rpms.end()), rpms.end());
+-    for (int &rpm : rpms) rpm = std::clamp(rpm, idleRpm, static_cast<int>(redline * 0.96));
++    // An explicit list may reach the redline itself; the generated grid stays a little under it.
++    const int rpmCeiling = options.explicitRpms.empty() ? static_cast<int>(redline * 0.96) : redline;
++    for (int &rpm : rpms) rpm = std::clamp(rpm, idleRpm, rpmCeiling);
+ 
+     std::vector<GeneratedState> states;
+     for (const int rpm : rpms) {
 diff --git a/src/loop_builder.cpp b/src/loop_builder.cpp
 index e235a55..1bff130 100644
 --- a/src/loop_builder.cpp
