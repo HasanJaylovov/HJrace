@@ -881,6 +881,12 @@ export interface SuspensionSettingUnits {
   helper_rate: number;
   /** Helper travel before it goes coil-bound (m) */
   helper_range: number;
+  /**
+   * Extra rate per metre of the spring's own compression (N/m², at the wheel), as the heave element's: force =
+   * (wheel_rate + this · x) · x, x its compression from free length (its static preload plus the travel from static
+   * ride). A garage spring change scales `wheel_rate` only. Absent: linear. Not read with a helper spring
+   */
+  progressiveRate?: number;
 }
 
 /** Third (heave) element on the axle */
