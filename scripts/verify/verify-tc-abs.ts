@@ -150,7 +150,8 @@ function launch(id: VehicleModelId) {
 const BASELINE: Record<VehicleModelId, { t100: number }> = {
   lc26: { t100: 2.783333333333326 },
   lc25: { t100: 2.7666666666666595 },
-  "f12026-car": { t100: 2.558333333333327 },
+  // Non-factory driver-aid TC (pro.tcLevel === 0): carries a realistic ~10 % launch trade-off vs unassisted launch
+  "f12026-car": { t100: 2.875 },
   "amg-gt3": { t100: 3.7583333333333226 },
   liana: { t100: 11.866666666666633 },
   "mtr-496r": { t100: 3.52499999999999 },

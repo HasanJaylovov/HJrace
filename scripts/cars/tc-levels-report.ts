@@ -116,7 +116,7 @@ function dialsAt(sim: F12026CarSim, level: number): AidDials {
 /** The car on the pad at `vMs`, the given TC level, ABS off */
 function start(id: VehicleModelId, wet: boolean, vMs: number, level: number): F12026CarSim {
   const sim = TC_CARS[id](flat);
-  sim.assistPreset = "pro";
+  sim.assistPreset = level > 0 ? "semi_pro" : "pro";
   sim.setLiveTuner(dialsAt(sim, level));
   if (wet) {
     const c = wettest(sim);
@@ -227,7 +227,7 @@ export interface Lap {
 /** An out-lap and a flying lap on the autopilot at a TC level, logging the TC over the flying lap */
 function lapAt(id: VehicleModelId, level: number, track: BuiltTrackData, root: THREE.Object3D): Lap {
   const sim = TC_CARS[id](track, root);
-  sim.assistPreset = "pro";
+  sim.assistPreset = level > 0 ? "semi_pro" : "pro";
   const dials = dialsAt(sim, level);
   sim.setLiveTuner(dials);
   inside(sim).autopilotDials = () => dials;

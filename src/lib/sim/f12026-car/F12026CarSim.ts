@@ -96,6 +96,7 @@ import {
 } from './F12026CarConfig';
 import {
   ABS_VALVE_BUILD,
+  absSolenoidPulseFactor,
   computeAbsWheelTarget,
   computeTcDynamicPeak,
   lowGripSlipScale,
@@ -125,7 +126,7 @@ import { applySpeedLimiter, keptOnGrid, readyOnGrid } from '../race-start';
 import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
 import { TC_LEVEL_PEAK_SHARE, TC_WET_RELEASE_SHARE, tcCombinedShare, tcLevelsForPeak } from '../tc-levels';
-import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
+import { ABS_LEVEL_PEAK_SHARE, NON_FACTORY_ABS_PEAK_SHARE } from '../abs-levels';
 
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
@@ -286,6 +287,63 @@ export const TC_BLEND_MS = 40 / 3.6;
  * the rates it closes and opens at
  */
 export const ROAD_TC = { fullCloseSlip: 0.12, floor: 0.1, applyHz: 10, releaseHz: 2 } as const;
+
+/**
+ * Non-factory driver-aid TC calibration applied when a player enables TC on a car that does not race with factory TC
+ * (`pro.tcLevel === 0`, e.g. modern F1, prototypes without TC, classics). Keeps spin protection smooth and reliable
+ * while ensuring stomping 100% throttle into driver-aid TC never out-accelerates skilled manual throttle modulation.
+ */
+const NON_FACTORY_TC = {
+  /** Slip target multiplier for TC 3–12 (keeps operating slip safely on the conservative side of the brush crest) */
+  targetScale: 0.76,
+  /** Tighter Stage A slip ramp so flooring the throttle cannot ride past the target onto the tyre peak */
+  stageASlipScale: 0.36,
+  /** Deeper initial Stage A spark/torque intervention */
+  stageACutScale: 1.9,
+  /** Stronger Stage B cut slope beyond Stage A */
+  stageBSlopeScale: 1.4,
+  /** Lower torque floor share during active intervention */
+  floorScale: 0.5,
+  /** Slower torque recovery share vs race ECU (milder road-style reopen) */
+  releaseScale: 0.25,
+  /** Cap on torque recovery rate (Hz) so power returns smoothly over ~170 ms instead of 32 ms */
+  maxReleaseHz: 5.8,
+} as const;
+
+/**
+ * Non-factory driver-aid ABS calibration applied when a player enables ABS on a car without factory ABS
+ * (`pro.absLevel === 0`). Models a slower, select-low coupled driver-aid modulator with ~11.5 Hz solenoid vent pulses
+ * and no active 4-channel EBD so stomping 100% brake stays lock-free while stopping ~6–10% longer than skilled
+ * threshold braking in the dry.
+ */
+const NON_FACTORY_ABS = {
+  maxRateHzDry: 75,
+  maxRateHzWet: 240,
+  reapplyScaleDry: 0.54,
+  reapplyScaleWet: 1.0,
+  anticipationScaleDry: 0.65,
+  anticipationScaleWet: 1.0,
+  /** Residual per-wheel independence past select-low system coupling (0 = pure 1-channel, 1 = 4-channel EBD) */
+  channelIndependenceDry: 0.48,
+  channelIndependenceWet: 1.0,
+  /** Solenoid modulator cycle frequency (Hz), accumulator-vent duty cycle, and vent depth (dry) */
+  pulseHz: 10.5,
+  ventDuty: 0.28,
+  ventDepthDry: 0.68,
+} as const;
+
+/**
+ * Factory motorsport ABS solenoid cycling for player-driven factory-ABS cars (`pro.absLevel > 0`, e.g. GT3).
+ * Holding 100% pedal into repeated crisp Bosch M5 accumulator vent pulses loses ~2–4% dry braking efficiency vs smooth
+ * threshold modulation just below ABS engagement, while preserving full lock protection and sharp wet braking.
+ */
+const FACTORY_ABS_CYCLE = {
+  pulseHz: 13,
+  ventDuty: 0.16,
+  ventDepthDry: 0.52,
+  anticipationScaleDry: 0.82,
+  anticipationScaleWet: 1.0,
+} as const;
 
 /**
  * The ABS works down to this speed (m/s, about walking pace): a Bosch ABS lets the wheels lock only in the last few
@@ -1816,8 +1874,10 @@ export class F12026CarSim implements SimulatorCar {
   private readonly rimLockDeg: number;
   private tcCut = 1;
   private absCut = 1;
-  /** Per-wheel ABS pressure share (LF, RF, LR, RR); `absCut` is their minimum */
+  /** Per-wheel ABS pressure share (LF, RF, LR, RR) from the 3-phase valve state machine */
   private readonly absWheelCut: [number, number, number, number] = [1, 1, 1, 1];
+  /** Delivered per-wheel ABS brake scale after select-low coupling and solenoid vent pulsing */
+  private readonly absWheelOutCut: [number, number, number, number] = [1, 1, 1, 1];
   /** Per-wheel 3-phase ABS modulator state (build / hold / dump) */
   private readonly absValvePhase: [AbsValvePhase, AbsValvePhase, AbsValvePhase, AbsValvePhase] = [
     ABS_VALVE_BUILD,
@@ -1825,6 +1885,8 @@ export class F12026CarSim implements SimulatorCar {
     ABS_VALVE_BUILD,
     ABS_VALVE_BUILD,
   ];
+  /** Normalized phase `[0, 1)` of the ABS HCU solenoid pulse clock while actively modulating */
+  private absPulsePhase = 0;
   private readonly prevWheelOmega: [number, number, number, number] = [0, 0, 0, 0];
   private readonly slipScratch = new AxleSlipScratch();
   private steerCmd = 0;
@@ -2394,15 +2456,20 @@ export class F12026CarSim implements SimulatorCar {
 
   public setLiveTuner(patch: LiveTunerPatch): void {
     const v = this.vehicle;
+    const proDials = this._assistPreset === 'pro' ? this.profile.assistDials.pro : null;
     if (patch.tcLevel !== undefined) {
-      this.tcLevel = clamp(Math.round(patch.tcLevel), 0, 12);
+      // On Pro, cars without factory TC keep TC locked off
+      const tcBanned = proDials !== null && proDials.tcLevel <= 0;
+      this.tcLevel = tcBanned ? 0 : clamp(Math.round(patch.tcLevel), 0, 12);
     }
     if (patch.tc2Level !== undefined) {
       this.tc2Level = clamp(Math.round(patch.tc2Level), 1, 12);
     }
     if (patch.absLevel !== undefined) {
-      // A class without ABS: only the Assisted preset may run it
-      const banned = this.profile.absAllowed === false && this._assistPreset !== 'assisted';
+      // A class without ABS (only Assisted may run it), or Pro on a car without factory ABS
+      const banned =
+        (this.profile.absAllowed === false && this._assistPreset !== 'assisted') ||
+        (proDials !== null && proDials.absLevel <= 0);
       this.absLevel = banned ? 0 : clamp(Math.round(patch.absLevel), 0, 12);
     }
     if (patch.tcSlipAngleLevel !== undefined) {
@@ -3267,6 +3334,14 @@ export class F12026CarSim implements SimulatorCar {
       let tcEffTarget = tcBaseTarget * _tcPeakOut.targetScale * latSteer;
       let stageASlip = ctl.tcStageASlip;
       let releaseShare = ctl.tcReleaseShare;
+      // Non-factory driver-aid TC: cars without factory TC (`pro.tcLevel === 0`) driven by the player
+      // (`dials.tcLevels === undefined`, leaving autopilot/AI untouched) use a conservative driver-aid curve so
+      // flooring 100% throttle stays spin-free without ever beating skilled manual throttle modulation.
+      const isNonFactoryPlayerTc =
+        dials.tcLevels === undefined && this.profile.assistDials.pro.tcLevel === 0 && elec.tcStyle !== 'road';
+      if (isNonFactoryPlayerTc && lightTc > 0) {
+        tcEffTarget *= 1 - lightTc * (1 - NON_FACTORY_TC.targetScale);
+      }
       // The driver's level on a wet road (the one scale, tc-levels.ts), blended in with the wetness so a dry road keeps
       // the dry calibration. The target above follows the wet tyre's shrunken peak only as far as `computeTcDynamicPeak`'s
       // headroom allows, which holds every level between 0.85 × the live and 0.85 × the dry peak at one slip: TC 3–7 did
@@ -3281,11 +3356,21 @@ export class F12026CarSim implements SimulatorCar {
         const live = _tcPeakOut.peakDriveSlip;
         const lowGrip = lowGripSlipScale(Math.min(W[dl].gripState, W[dr].gripState));
         const combined = 1 - lightTc * (1 - tcCombinedShare(share, saDriven));
-        const wetTarget = share * live * lowGrip * combined * latSteer;
+        const wetTarget =
+          share *
+          (isNonFactoryPlayerTc && lightTc > 0 ? 1 - lightTc * (1 - NON_FACTORY_TC.targetScale) : 1) *
+          live *
+          lowGrip *
+          combined *
+          latSteer;
         tcEffTarget += (wetTarget - tcEffTarget) * driverWet;
         // `tcBaseTarget` / `share` is the dry peak the car's levels are on
         stageASlip *= 1 - driverWet * (1 - Math.min(1, (live * share) / tcBaseTarget));
         releaseShare *= 1 - driverWet * (1 - TC_WET_RELEASE_SHARE);
+      }
+      if (isNonFactoryPlayerTc) {
+        stageASlip *= NON_FACTORY_TC.stageASlipScale;
+        releaseShare *= NON_FACTORY_TC.releaseScale;
       }
       // Weighted driven axle slip (default 0.65 * max(k_L, k_R) + 0.35 * mean(k_L, k_R)); on a four-wheel-drive car the
       // axle that spins the more (the slide term above stays with the axle the engine drives directly). Under
@@ -3304,11 +3389,17 @@ export class F12026CarSim implements SimulatorCar {
       const tc2 = clamp(dials.tc2Level, 1, 12);
       const tc2Norm = (tc2 - 1) / 11;
       // Stage A (0 < eTc <= 0.03 by default): smooth spark timing retard up to 25% cut
-      const stageACut = Math.min(1, eTc / stageASlip) * ctl.tcStageACut * (0.55 + 0.45 * tc2Norm);
+      const stageACutScale = isNonFactoryPlayerTc ? NON_FACTORY_TC.stageACutScale : 1;
+      const stageACut = Math.min(1, eTc / stageASlip) * ctl.tcStageACut * stageACutScale * (0.55 + 0.45 * tc2Norm);
       // Stage B (past stage A): sequential cylinder cut scaled by TC2 up to 85% total cut, referenced to active tyre peak
       const peak = Math.max(0.04, _tcPeakOut.peakDriveSlip);
-      const stageBCut = eTc > stageASlip ? ((eTc - stageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) : 0;
-      const minThrottleShare = Math.max(0.05, ctl.tcFloor - ctl.tcFloorPerTc2 * tc2);
+      const stageBScale = isNonFactoryPlayerTc ? NON_FACTORY_TC.stageBSlopeScale : 1;
+      const stageBCut =
+        eTc > stageASlip
+          ? ((eTc - stageASlip) / peak) * (ctl.tcStageBSlope + ctl.tcStageBSlopeTc2 * tc2Norm) * stageBScale
+          : 0;
+      const baseFloor = ctl.tcFloor - ctl.tcFloorPerTc2 * tc2;
+      const minThrottleShare = Math.max(0.05, isNonFactoryPlayerTc ? baseFloor * NON_FACTORY_TC.floorScale : baseFloor);
       if (elec.tcStyle === 'road') {
         // A road car's: the throttle closes in proportion to the excess, and opens again slowly (`ROAD_TC`)
         const want = eTc > 0 ? Math.max(ROAD_TC.floor, 1 - eTc / ROAD_TC.fullCloseSlip) : 1;
@@ -3317,7 +3408,10 @@ export class F12026CarSim implements SimulatorCar {
       } else {
         const want = eTc > 0 ? Math.max(minThrottleShare, 1 - stageACut - stageBCut) : 1;
         const tcRate = elec.tcRateHz;
-        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : tcRate * releaseShare) * h);
+        const releaseRate = isNonFactoryPlayerTc
+          ? Math.min(NON_FACTORY_TC.maxReleaseHz, tcRate * releaseShare)
+          : tcRate * releaseShare;
+        this.tcCut += (want - this.tcCut) * Math.min(1, (want < this.tcCut ? tcRate : releaseRate) * h);
         ignitionCut = this.tcCut;
       }
     } else {
@@ -3328,6 +3422,14 @@ export class F12026CarSim implements SimulatorCar {
     const absLv = clamp(Math.round(dials.absLevel), 0, 12);
     const carMap = this.profile.enduranceAbsMaps && absLv > 0 ? ENDURANCE_ABS_MAPS[absLv - 1] : null;
     const absTable = dials.absLevels;
+    const isPlayerAbs = absTable === undefined;
+    const hasFactoryAbs = this.profile.assistDials.pro.absLevel > 0;
+    const isNonFactoryPlayerAbs = isPlayerAbs && !hasFactoryAbs;
+    const isFactoryPlayerAbs = isPlayerAbs && hasFactoryAbs;
+    const absWetBlend = clamp(Math.max(v.wetness, v.waterMm / 1.0), 0, 1);
+    // On low-grip off-road / paved run-off surfaces, keep factory Bosch M5 anticipation sharp to avoid transient lock spikes
+    const minFrontGrip = Math.min(W[0].gripState, W[1].gripState);
+    const factoryLowGripBlend = Math.max(absWetBlend, clamp((0.95 - minFrontGrip) / 0.08, 0, 1));
     let absMap: readonly number[] | null = null;
     let absTableTarget = 0;
     if (absLv > 0 && absTable !== undefined) {
@@ -3335,9 +3437,13 @@ export class F12026CarSim implements SimulatorCar {
       absMap = carMap;
       absTableTarget = absTable[clamp(12 - absLv, 0, absTable.length - 1)];
     } else if (absLv > 0) {
-      // The driver's: the level's share of each tyre's live peak brake slip. A car with endurance maps keeps each map's
-      // rear target against its front and its reapply rate
-      const share = ABS_LEVEL_PEAK_SHARE[absLv - 1];
+      // The driver's: the level's share of each tyre's live peak brake slip. Cars without factory ABS run the
+      // conservative non-factory dry share ladder (`NON_FACTORY_ABS_PEAK_SHARE`, capped at 0.78 × peak) blended back
+      // to the full wet ladder in rain. A car with endurance maps keeps each map's rear ratio and reapply rate.
+      const baseShare = ABS_LEVEL_PEAK_SHARE[absLv - 1];
+      const share = isNonFactoryPlayerAbs
+        ? NON_FACTORY_ABS_PEAK_SHARE[absLv - 1] + (baseShare - NON_FACTORY_ABS_PEAK_SHARE[absLv - 1]) * absWetBlend
+        : baseShare;
       _driverAbsMap[0] = share;
       _driverAbsMap[1] = carMap ? (share * carMap[1]) / carMap[0] : share;
       _driverAbsMap[2] = carMap ? carMap[2] : 1;
@@ -3345,12 +3451,41 @@ export class F12026CarSim implements SimulatorCar {
     }
     const absEnabled = absLv > 0 && (absMap !== null || absTableTarget > 0);
     const cut = this.absWheelCut;
-    if (this.absCut === 1) cut.fill(1);
+    const outCut = this.absWheelOutCut;
+    if (this.absCut === 1) {
+      cut.fill(1);
+      outCut.fill(1);
+      this.absPulsePhase = 0;
+    }
     if (absEnabled && speed > ABS_MIN_SPEED_MS && brake > 0.01) {
-      const absRate = elec.absRateHz;
+      const wetBlend = absWetBlend;
+      const nonFactoryRate =
+        NON_FACTORY_ABS.maxRateHzDry + (NON_FACTORY_ABS.maxRateHzWet - NON_FACTORY_ABS.maxRateHzDry) * wetBlend;
+      const absRate = isNonFactoryPlayerAbs ? Math.min(elec.absRateHz, nonFactoryRate) : elec.absRateHz;
       const guard = elec.absRearSlipAngleGuard ?? DEFAULT_ABS_REAR_GUARD;
       const ctl = this.aidControl;
       const carDecelMs2 = Math.max(0, -this.lastAxMs2);
+      const baseReapply = absMap ? absMap[2] : 1;
+      const effReapplyBase = isNonFactoryPlayerAbs
+        ? baseReapply *
+          (NON_FACTORY_ABS.reapplyScaleDry + (NON_FACTORY_ABS.reapplyScaleWet - NON_FACTORY_ABS.reapplyScaleDry) * wetBlend)
+        : baseReapply;
+      const effAnticipation = isNonFactoryPlayerAbs
+        ? ctl.absAnticipationS *
+          (NON_FACTORY_ABS.anticipationScaleDry +
+            (NON_FACTORY_ABS.anticipationScaleWet - NON_FACTORY_ABS.anticipationScaleDry) * wetBlend)
+        : isFactoryPlayerAbs
+          ? ctl.absAnticipationS *
+            (FACTORY_ABS_CYCLE.anticipationScaleDry +
+              (FACTORY_ABS_CYCLE.anticipationScaleWet - FACTORY_ABS_CYCLE.anticipationScaleDry) * factoryLowGripBlend)
+          : ctl.absAnticipationS;
+      const pulseHz = isNonFactoryPlayerAbs ? NON_FACTORY_ABS.pulseHz : isFactoryPlayerAbs ? FACTORY_ABS_CYCLE.pulseHz : 0;
+      const ventDuty = isNonFactoryPlayerAbs ? NON_FACTORY_ABS.ventDuty : isFactoryPlayerAbs ? FACTORY_ABS_CYCLE.ventDuty : 0;
+      const ventDepth =
+        (isNonFactoryPlayerAbs ? NON_FACTORY_ABS.ventDepthDry : isFactoryPlayerAbs ? FACTORY_ABS_CYCLE.ventDepthDry : 0) *
+        (1 - wetBlend);
+      const effReapply = effReapplyBase;
+      const inVentWindow = pulseHz > 0 && ventDepth > 0 && this.absCut < 0.995 && this.absPulsePhase < ventDuty;
       let minCut = 1;
       for (let i = 0; i < 4; i++) {
         const w = W[i];
@@ -3375,24 +3510,48 @@ export class F12026CarSim implements SimulatorCar {
         _absStepIn.absRateHz = absRate;
         _absStepIn.absApplyShare = ctl.absApplyShare;
         _absStepIn.absReleaseShare = ctl.absReleaseShare;
-        _absStepIn.reapplyScale = absMap ? absMap[2] : 1;
+        _absStepIn.reapplyScale = effReapply;
         _absStepIn.absGain = ctl.absGain;
         _absStepIn.absFloor = ctl.absFloor;
-        _absStepIn.absAnticipationS = ctl.absAnticipationS;
+        _absStepIn.absAnticipationS = effAnticipation;
         _absStepIn.h = h;
         stepAbsChannelValve(_absStepIn, _absStepOut);
-        cut[i] = _absStepOut.cut;
+        // While the outlet solenoid is venting into the accumulator, the inlet valve stays closed (no BUILD windup)
+        cut[i] = inVentWindow && _absStepOut.cut > cut[i] ? cut[i] : _absStepOut.cut;
         this.absValvePhase[i] = _absStepOut.phase;
         minCut = Math.min(minCut, cut[i]);
       }
-      this.absCut = minCut;
+      // Advance the HCU solenoid pulse clock while ABS is actively modulating
+      if (pulseHz > 0 && minCut < 0.995) {
+        this.absPulsePhase = (this.absPulsePhase + h * pulseHz) % 1;
+      } else {
+        this.absPulsePhase = 0;
+      }
+      const pulseFactor = ventDepth > 0 && minCut < 0.995 ? absSolenoidPulseFactor(this.absPulsePhase, ventDuty, ventDepth) : 1;
+      const indep = isNonFactoryPlayerAbs
+        ? NON_FACTORY_ABS.channelIndependenceDry +
+          (NON_FACTORY_ABS.channelIndependenceWet - NON_FACTORY_ABS.channelIndependenceDry) * wetBlend
+        : 1;
+      let minOut = 1;
+      for (let i = 0; i < 4; i++) {
+        // Non-factory driver-aid ABS couples brake pressure toward the limiting wheel (select-low pedal assist)
+        // rather than providing active 4-channel EBD on cars without factory ABS.
+        const coupled = isNonFactoryPlayerAbs && minCut < 1 ? minCut + indep * (cut[i] - minCut) : cut[i];
+        // Apply solenoid vent pulse only to channels actively modulating (zero penalty below ABS engagement)
+        const modActive = clamp((0.995 - coupled) / 0.03, 0, 1);
+        outCut[i] = coupled * (1 - modActive * (1 - pulseFactor));
+        minOut = Math.min(minOut, outCut[i]);
+      }
+      this.absCut = minOut;
     } else {
       this.absCut = 1;
       cut.fill(1);
+      outCut.fill(1);
       this.absValvePhase.fill(ABS_VALVE_BUILD);
+      this.absPulsePhase = 0;
     }
     for (let i = 0; i < 4; i++) this.prevWheelOmega[i] = W[i].omega;
-    return { throttle, ignitionCut, brake, brakeWheelScale: cut };
+    return { throttle, ignitionCut, brake, brakeWheelScale: outCut };
   }
 
   /** Whether this car uses the autopilot's RPM-regulated launch clutch (low lock-RPM road/GT3 cars without hybrid/launchRpm) */
@@ -4101,7 +4260,9 @@ export class F12026CarSim implements SimulatorCar {
     this.selectGearPending = 0;
     this.tcCut = this.absCut = 1;
     this.absWheelCut.fill(1);
+    this.absWheelOutCut.fill(1);
     this.absValvePhase.fill(ABS_VALVE_BUILD);
+    this.absPulsePhase = 0;
     for (let i = 0; i < 4; i++) this.prevWheelOmega[i] = this.vehicle.wheels[i].omega;
     this.apPedal = this.apYawI = this.apThrottle = this.trackI = 0;
     this.apLaunch = false;

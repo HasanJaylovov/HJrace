@@ -21,6 +21,16 @@ import type { VehicleModelId } from "@/types/f1";
 export const ABS_LEVEL_PEAK_SHARE: readonly number[] = [1.6, 1.2, 0.98, 0.93, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
 
 /**
+ * Dry slip-target peak shares for non-factory driver-aid ABS (cars whose `pro` preset has `absLevel === 0`).
+ * Capped well below peak (`0.84 ×` at ABS 1 down to `0.42 ×` at ABS 12) and strictly falling across levels 1–12 so
+ * holding 100% brake into a driver aid stays lock-free and monotonic without ever matching skilled threshold braking
+ * at the brush tyre crest.
+ */
+export const NON_FACTORY_ABS_PEAK_SHARE: readonly number[] = [
+  0.84, 0.79, 0.74, 0.7, 0.66, 0.62, 0.58, 0.55, 0.52, 0.48, 0.45, 0.42,
+];
+
+/**
  * The ABS scale a saved level is on. 2: this one. A level saved without it (a garage preset, a setup code or a lap's
  * setup from before the scale) is on its car's own old switch positions, which `absLevelOnScale` converts
  */

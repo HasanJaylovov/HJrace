@@ -81,7 +81,7 @@ function wettest(sim: F12026CarSim): TireCompound | null {
 /** The car on a pad at `vMs`, the given ABS level, TC off */
 function start(id: VehicleModelId, track: BuiltTrackData, wet: boolean, vMs: number, level: number): F12026CarSim {
   const sim = TC_CARS[id](track);
-  sim.assistPreset = "pro";
+  sim.assistPreset = level > 0 ? "semi_pro" : "pro";
   sim.setLiveTuner({ tcLevel: 0, absLevel: level });
   if (wet) {
     const c = wettest(sim);
