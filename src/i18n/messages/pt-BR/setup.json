@@ -237,6 +237,10 @@
       "rest": "Tire o pé da embreagem e pressione Continuar.",
       "act": "Pise fundo na embreagem e depois solte."
     },
+    "handbrake": {
+      "rest": "Solte o freio de mão e pressione Continuar.",
+      "act": "Puxe o freio de mão até o fim e depois solte."
+    },
     "continue": "Continuar",
     "save": "Salvar",
     "cancel": "Cancelar"
@@ -289,6 +293,9 @@
     "clutch": "Embreagem",
     "clutchMeter": "Embreagem",
     "clutchOptional": "Pedal de embreagem opcional",
+    "handbrake": "Freio de mão",
+    "handbrakeMeter": "Freio de mão",
+    "handbrakeOptional": "Freio de mão opcional em um eixo. Um botão de freio de mão se define em Botões",
     "remove": "Remover"
   },
   "wheelButtons": {

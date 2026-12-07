@@ -237,6 +237,10 @@
       "rest": "Angkat kakimu dari pedal kopling, lalu tekan Lanjutkan.",
       "act": "Injak kopling penuh sampai mentok, lalu lepaskan."
     },
+    "handbrake": {
+      "rest": "Lepaskan rem tangan, lalu tekan Lanjutkan.",
+      "act": "Tarik rem tangan sampai penuh, lalu lepaskan."
+    },
     "continue": "Lanjutkan",
     "save": "Simpan",
     "cancel": "Batal"
@@ -289,6 +293,9 @@
     "clutch": "Kopling",
     "clutchMeter": "Kopling",
     "clutchOptional": "Pedal kopling opsional",
+    "handbrake": "Rem tangan",
+    "handbrakeMeter": "Rem tangan",
+    "handbrakeOptional": "Rem tangan opsional pada sumbu. Tombol rem tangan diatur di Tombol",
     "remove": "Hapus"
   },
   "wheelButtons": {

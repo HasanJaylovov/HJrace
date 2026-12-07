@@ -237,6 +237,10 @@
       "rest": "클러치에서 발을 뗀 뒤 계속을 누르십시오.",
       "act": "클러치를 끝까지 밟았다가 놓으십시오."
     },
+    "handbrake": {
+      "rest": "핸드브레이크를 놓은 뒤 계속을 누르십시오.",
+      "act": "핸드브레이크를 끝까지 당겼다가 놓으십시오."
+    },
     "continue": "계속",
     "save": "저장",
     "cancel": "취소"
@@ -289,6 +293,9 @@
     "clutch": "클러치",
     "clutchMeter": "클러치",
     "clutchOptional": "선택형 클러치 페달",
+    "handbrake": "핸드브레이크",
+    "handbrakeMeter": "핸드브레이크",
+    "handbrakeOptional": "축에 연결하는 선택형 핸드브레이크. 핸드브레이크 버튼은 버튼에서 지정합니다",
     "remove": "제거"
   },
   "wheelButtons": {

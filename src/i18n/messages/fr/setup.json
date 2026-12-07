@@ -237,6 +237,10 @@
       "rest": "Levez le pied de l’embrayage, puis appuyez sur Continuer.",
       "act": "Enfoncez l’embrayage à fond, puis relâchez-le."
     },
+    "handbrake": {
+      "rest": "Relâchez le frein à main, puis appuyez sur Continuer.",
+      "act": "Tirez le frein à main à fond, puis relâchez-le."
+    },
     "continue": "Continuer",
     "save": "Enregistrer",
     "cancel": "Annuler"
@@ -289,6 +293,9 @@
     "clutch": "Embrayage",
     "clutchMeter": "Embray.",
     "clutchOptional": "Pédale d’embrayage facultative",
+    "handbrake": "Frein à main",
+    "handbrakeMeter": "Frein à main",
+    "handbrakeOptional": "Frein à main facultatif sur un axe. Un bouton de frein à main s’assigne dans Boutons",
     "remove": "Retirer"
   },
   "wheelButtons": {

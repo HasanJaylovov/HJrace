@@ -237,6 +237,10 @@
       "rest": "Quita el pie del embrague y pulsa Continuar.",
       "act": "Pisa el embrague a fondo y suéltalo."
     },
+    "handbrake": {
+      "rest": "Suelta el freno de mano y pulsa Continuar.",
+      "act": "Tira del freno de mano a fondo y suéltalo."
+    },
     "continue": "Continuar",
     "save": "Guardar",
     "cancel": "Cancelar"
@@ -289,6 +293,9 @@
     "clutch": "Embrague",
     "clutchMeter": "Embrague",
     "clutchOptional": "Pedal de embrague opcional",
+    "handbrake": "Freno de mano",
+    "handbrakeMeter": "Freno de mano",
+    "handbrakeOptional": "Freno de mano opcional en un eje. Un botón de freno de mano se asigna en Botones",
     "remove": "Quitar"
   },
   "wheelButtons": {
