@@ -944,6 +944,9 @@ export const MX5_GT4_CONFIG = {
     ffbMechanicalTrailM: 0.028,
     // Speed-sensitive power steering on the 15.3:1 rack, as the GT3s' [est]
     powerSteering: { steeringRatio: 15.3, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
+    // At 1195 kg on 245 mm fronts the rack peaks around 300 Nm at 150 km/h (lap p98 0.39 on 600 Nm); a 400 Nm full-force
+    // scale lifts the RISE lap's p98 to about 0.59 with its most at 0.87, so it never clips [est]
+    ffbReferenceNm: 400,
     // The body's plan at barrier height, measured from mx5-gt4.glb (`scripts/cars/measure-car-plans.ts`)
     bodyPlan: [[0.00, 1.98], [0.43, 1.94], [0.82, 1.62], [0.95, -0.01], [0.80, -1.65], [0.52, -1.98], [0.00, -2.08]],
     // Torsional stiffness between the axle structures: a small open steel unibody with a welded GT4 cage [est]
