@@ -10,12 +10,17 @@ build_lc_gt3_v2.py `main`, beside the other assignments (this folder is on sys.p
 
 `cockpit` returns the parts `build_car` joins into BODY (the inner skin, floor, tunnel, firewall, dash and binnacle,
 console and switch panel, seat with its harness and mounts, pedal box, door cards, cage with gussets and padding,
-window net, mirror, extinguisher, rear bulkhead and fuel-cell cover). It builds its own cage, read off the shell it is
+window net, mirror, extinguisher, data logger, drink bottle, rear bulkhead and fuel-cell cover). It builds its own cage, read off the shell it is
 given, so `v1.cage` is not called. `steering_wheel` returns (STEER, column axis): the object's origin is
 v1.STEER_PIVOT and its local -Y the column, as in v1.
 
-Everything is original procedural geometry, without text or logos, in the v1 palette's materials only (never the two
-body paints: a livery may repaint those). All of it is kept inside the shell by measuring the shell itself (`Fit`):
+Everything is original procedural geometry, without logos, in the v1 palette's materials (never the two body paints:
+a livery may repaint those) and four of its own (`sheet_palette`): the switch panel's engraved plate, the wheel's
+labels and the two screens' pages, each one picture laid on by planar projection (lc_gt3_legends.py says where every
+word stands; textures/make_lc_gt3_textures.py draws them; plain function names only). The wheel's screen is a slab of
+the material INT_DISPLAY, which the game finds under STEER and redraws live (src/lib/render/steering-display.ts).
+The layout (how far back the driver sits, the long column, the console to hand) follows what front-engined GT3 cabins
+have in common; no part is copied from any car or game. All of it is kept inside the shell by measuring the shell itself (`Fit`):
 parts that reach the glass, the roof or the body sides are pushed back in, and `check_inside` reports anything left
 outside (set LC_COCKPIT_CHECK=1 to have `cockpit` run it; the result is in REPORT and printed).
 
@@ -31,16 +36,27 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+import lc_gt3_legends as LG
+
 # ---------------------------------------------------------------------------------------------------------------
-# Layout (cabin frame). The seat, wheel and eye point follow v1's STEER_PIVOT and cockpit camera.
+# Layout (cabin frame). The wheel is at v1's STEER_PIVOT and the eye at its cockpit camera (EYE below). The driver sits
+# well back, as in a front-engined GT3: the seat against the main hoop, the eye 0.3 m behind the cage's header tube
+# and 12 cm under it, so the view ahead is clear from the dash top to the windscreen's top edge; a deep dash top, a
+# long column and a console running back to the driver's hand fill the room ahead.
 # ---------------------------------------------------------------------------------------------------------------
 FLOOR_Z = 0.105          # the floor tray's top
 FIREWALL_Y = -0.935
-BULKHEAD_Y = 0.75
+BULKHEAD_Y = 0.85
+HOOP_Y = 0.80            # the cage's main hoop, behind the seat's back
+HEADER_Y = 0.03          # the cage's header tube joins the A-legs at their bend nearest this, behind the screen's top edge
 TUNNEL_Z = 0.30          # the centre tunnel's top
 DASH_Z = 0.815           # the dash top at its rear lip
-DASH_LIP_Y = -0.50
+DASH_LIP_Y = -0.36
 TUBE_R = 0.021           # cage tube radius (42 mm)
+EYE = (0.362, 0.39, 0.965)    # the driver's eye (v1.VIEWS["cockpit"], the game's cockpit camera)
+SEAT_AT = (0.30, -0.02)       # where SEAT_STATIONS' origin stands in the cabin (y, z)
+PEDAL_Y = -0.425              # the pedals' pivot line
+CONSOLE_DY = 0.34             # how far back of the dash the console's switch face stands
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -525,25 +541,28 @@ def c_rotary(k, M, r=0.0115, turn=0.0, ticks=True, pointer="caliper"):
             k.add("nut", g_box((0.0011, 0.0034, 0.0006)), M @ xf((math.sin(a) * r * 1.62, math.cos(a) * r * 1.62, 0.0003), rot("z", -math.degrees(a))))
 
 
-def c_display(k, M, w, h, mirror=False):
-    """A data display, lit: a black glass with blocks of light where its pages put a rev bar, a gear box and read-outs
-    (shapes only: no characters). Local +X to the viewer's right, +Y up, +Z out"""
-    sx = -1.0 if mirror else 1.0
-    k.add("black", g_prism(rounded_rect(w, h, min(w, h) * 0.08), 0.0, 0.0006), M)
-    z = 0.0006
+def sheet_palette(v1, pal):
+    """The palette's entries for the printed legends and the screens' pages (lc_gt3_materials.py gives each its
+    picture). INT_DISPLAY is the name the game looks for under STEER to draw the wheel's screen live"""
+    pal.setdefault("legend_console", v1.mat("interior_legend_console", (0.02, 0.02, 0.022), rough=0.42))
+    pal.setdefault("label_wheel", v1.mat("steer_label_print", (0.02, 0.02, 0.022), rough=0.5))
+    pal.setdefault("page_wheel", v1.mat("INT_DISPLAY", (0.004, 0.004, 0.005), rough=0.2, emission=(0.1, 0.35, 0.4), emit_strength=1.2))
+    pal.setdefault("page_dash", v1.mat("dash_lcd_page", (0.004, 0.004, 0.005), rough=0.2, emission=(0.1, 0.35, 0.4), emit_strength=1.2))
 
-    def lit(x, y, bw, bh, mat="screen"):
-        k.add(mat, g_prism(rounded_rect(bw, bh, min(bw, bh) * 0.2, n=2), z, z + 0.0004), M @ xf((sx * x * w, y * h, 0)))
 
-    n = 14
-    for j in range(n):                                  # rev bar, its last segments red
-        lit(-0.44 + 0.88 * j / (n - 1), 0.37, w * 0.052, h * 0.10, "screen" if j < n - 3 else "light_rain")
-    lit(0.0, -0.04, h * 0.44, h * 0.52)                 # gear
-    for side in (-1, 1):
-        for r_ in range(3):                             # read-outs
-            lit(side * 0.33, 0.14 - 0.21 * r_, w * 0.24, h * 0.13)
-            lit(side * 0.33, 0.045 - 0.21 * r_, w * (0.10 + 0.05 * ((r_ + side) % 3)), h * 0.022)
-    lit(0.0, -0.42, w * 0.90, h * 0.045)                # the lap delta's bar
+def lay_sheet(name, M, size, space="world"):
+    """Tells lc_gt3_materials where a sheet material's picture lies: centred on M's origin, M's +X to its right and
+    +Y up, `size` metres"""
+    import lc_gt3_materials as MAT
+    M = np.asarray(M, dtype=float)
+    MAT.SHEETS[name] = (M[:3, 3].copy(), M[:3, 0].copy(), M[:3, 1].copy(), float(size[0]), float(size[1]), space)
+
+
+def c_page(k, M, size, mat, name, space="world"):
+    """A screen showing its page: a thin slab of the page's material (nothing else, so that its bounds are the screen's:
+    the game maps its live page across them). Local +X to the viewer's right, +Y up, +Z out"""
+    k.add(mat, g_box((size[0], size[1], 0.0004)), M @ xf((0, 0, 0.0002)))
+    lay_sheet(name, M, size, space)
 
 
 def c_pull(k, M, colour="caliper"):
@@ -571,7 +590,7 @@ def build_structure(k, v1, fit):
     # centre tunnel
     tun = [(-0.11, FLOOR_Z - 0.005), (0.11, FLOOR_Z - 0.005), (0.085, TUNNEL_Z), (-0.085, TUNNEL_Z)]
     k.add("interior", g_prism(tun, -BULKHEAD_Y, -FIREWALL_Y, bevel=0.014, segs=2), xf(R=XZ), angle=50)
-    for y in (-0.05, 0.28, 0.56):   # access panels on the tunnel top, bolted down
+    for y in (0.64,):   # the access panel on the tunnel top behind the levers, bolted down
         k.add("carbon", g_prism(rounded_rect(0.125, 0.20, 0.014), 0.0, 0.003, bevel=0.001), xf((0, y, TUNNEL_Z)))
         for sx in (-1, 1):
             for sy in (-1, 0, 1):
@@ -609,7 +628,7 @@ def build_rear(k, fit):
     k.add("interior", (fit.clamp(V, 0.012), F))
     # fuel cell cover: a raised lid on the deck, ribbed, bolted round its rim, with the filler and vent necks
     k.group = "rear bulkhead + fuel cell"
-    cx, cy, w, d, h = -0.02, 1.02, 0.80, 0.40, 0.035
+    cx, cy, w, d, h = -0.02, BULKHEAD_Y + 0.27, 0.80, 0.40, 0.035
     lid = xf((cx, cy, deck_z))
     k.add("interior", g_prism(rounded_rect(w + 0.07, d + 0.07, 0.035, n=5), 0.0, 0.006, bevel=0.002), lid)
     k.add("carbon", g_prism(rounded_rect(w, d, 0.05, n=6), 0.004, h, bevel=0.010, segs=2), lid, angle=50)
@@ -628,8 +647,9 @@ def build_rear(k, fit):
         neck = g_rev([(0.0, r * 1.5), (0.006, r * 1.5), (0.008, r * 1.12), (0.03, r * 1.12), (0.032, r * 1.3), (0.045, r * 1.3), (0.047, r), (0.06, r)], 20)
         k.add("nut", neck, xf(base))
         hose = fillet_path([(base[0], base[1], base[2] + 0.05), (base[0], base[1], base[2] + 0.115), (base[0] + sgn * 0.20, base[1] + 0.10, base[2] + 0.125),
-                            (sgn * 0.72, cy + 0.20, deck_z + 0.10), (sgn * 0.80, cy + 0.26, deck_z + 0.02)], 0.06, 5)
-        k.add("black", g_tube(hose, r * 0.92, 12), fit=r + 0.01)
+                            (sgn * 0.64, cy + 0.16, deck_z + 0.07), (sgn * 0.70, cy + 0.20, deck_z + 0.015)], 0.06, 5)
+        hose = fit.clamp(hose, r + 0.012)
+        k.add("black", g_tube(hose, r * 0.92, 12))
         for q in (hose[1], hose[-2]):
             k.add("nut", g_cyl(r * 1.08, 0.022, 14, bevel=0.002, z0=-0.011), frame(q, (0, 0, 1) if q is hose[1] else _unit(hose[-1] - hose[-2])))
     # the cell's electrical plug (pump and level sender)
@@ -707,7 +727,8 @@ def build_dash(k, v1, fit):
     # binnacle: a hooded pod, its face square to the driver's eye
     bx = 0.105
     yl = dash_lip_y(bx)
-    Mb = xf((bx, yl + 0.02, 0)) @ xf(R=rot("z", -24)) @ xf((-bx, -(yl + 0.02), 0))
+    turn = -math.degrees(math.atan2(EYE[0] - bx, EYE[1] - (yl + 0.10)))
+    Mb = xf((bx, yl + 0.02, 0)) @ xf(R=rot("z", turn)) @ xf((-bx, -(yl + 0.02), 0))
     side = [(yl + 0.100, 0.742), (yl + 0.082, 0.838), (yl + 0.132, 0.848), (yl + 0.09, 0.858), (yl - 0.06, 0.836), (yl - 0.16, 0.80), (yl - 0.05, 0.70), (yl + 0.02, 0.705)]
     k.add("interior", g_prism(side, bx - 0.132, bx + 0.132, bevel=0.012, segs=2), Mb @ xf(R=YZ), fit=0.02, angle=50)
     a, b = np.array(side[0]), np.array(side[1])
@@ -716,7 +737,7 @@ def build_dash(k, v1, fit):
     c = (a + b) / 2 + n * 0.0125 + t * 0.003
     Mf = Mb @ frame((bx, c[0], c[1]), (0, n[0], n[1]), (1, 0, 0))
     k.add("black", g_prism(rounded_rect(0.236, 0.080, 0.010), 0.0, 0.003, bevel=0.001), Mf)
-    c_display(k, Mf @ xf((-0.020, 0, 0.003), rot("z", 180)), 0.178, 0.068)
+    c_page(k, Mf @ xf((-0.020, 0, 0.003), rot("z", 180)), LG.DASH_SCREEN["size"], "page_dash", "dash_lcd_page")
     for j in range(4):    # the display's page keys down its side
         c_button(k, Mf @ xf((0.095, 0.0255 - 0.017 * j, 0.003)), r=0.0050, cap=("caliper", "nut", "nut", "metal")[j])
     # the column's shroud and its bracket under the dash
@@ -724,8 +745,11 @@ def build_dash(k, v1, fit):
     col = _v(0.0, -math.cos(tilt), -math.sin(tilt))
     piv = np.array(v1.STEER_PIVOT[:])
     Mc = frame(piv + col * 0.36, -col, (1, 0, 0))
-    k.add("interior", g_rev([(0.0, 0.058), (0.10, 0.052), (0.215, 0.040), (0.222, 0.034), (0.222, 0.0)], 20), Mc)
+    k.add("interior", g_rev([(0.0, 0.0), (0.0, 0.058), (0.10, 0.052), (0.215, 0.040), (0.222, 0.034), (0.222, 0.0)], 20), Mc)
     k.add("nut", g_cyl(0.043, 0.012, 20, bevel=0.002, z0=0.19), Mc)
+    # ahead of the shroud the column's outer tube runs on under the dash, through a clamp collar
+    k.add("nut", g_rev([(-0.20, 0.0), (-0.20, 0.027), (0.0, 0.027)], 16), Mc)
+    k.add("black", g_rev([(-0.075, 0.027), (-0.075, 0.036), (-0.045, 0.036), (-0.045, 0.027)], 16), Mc)
     for sgn in (-1, 1):   # the two stalks' stubs: wiper/flash and pit lane limiter levers
         st = fillet_path([(sgn * 0.03, 0, 0.16), (sgn * 0.085, 0.0, 0.165), (sgn * 0.112, 0.0, 0.205)], 0.02, 3)
         k.add("black", g_tube(st, 0.0052, 8), Mc)
@@ -736,7 +760,8 @@ def build_console(k, v1):
     k.group = "console + switch panel"
     x0, x1 = -0.105, 0.165
     xc = (x0 + x1) / 2
-    A, B, C, D, E, Fp = (-0.64, TUNNEL_Z - 0.01), (-0.10, TUNNEL_Z - 0.01), (-0.215, 0.405), (-0.385, 0.705), (-0.47, 0.735), (-0.64, 0.735)
+    dy = CONSOLE_DY
+    A, B, C, D, E, Fp = (-0.64, TUNNEL_Z - 0.01), (-0.10 + dy, TUNNEL_Z - 0.01), (-0.215 + dy, 0.405), (-0.385 + dy, 0.705), (-0.47 + dy, 0.735), (-0.64, 0.735)
     k.add("interior", g_prism([A, B, C, D, E, Fp], x0, x1, bevel=0.016, segs=2), xf(R=YZ), angle=50)
     c, d = np.array(C), np.array(D)
     t = _unit(d - c)
@@ -745,36 +770,40 @@ def build_console(k, v1):
         n = -n
     mid = (c + d) / 2
     Mp = frame((xc, mid[0], mid[1]), (0, n[0], n[1]), (-1, 0, 0))   # local +X the driver's right, +Y up the face
-    pw, ph = 0.232, 0.318
+    pw, ph = LG.CONSOLE_PANEL
     k.add("black", g_prism(rounded_rect(pw, ph, 0.014), 0.0, 0.004, bevel=0.0012), Mp)
-    k.add("carbon", g_prism(rounded_rect(pw - 0.016, ph - 0.016, 0.009), 0.004, 0.0052), Mp)
+    # the plate: black anodised, its legends engraved (lc_gt3_legends.py has each switch's place and word)
+    k.add("legend_console", g_prism(rounded_rect(*LG.CONSOLE["size"], 0.009), 0.004, 0.0052), Mp)
+    lay_sheet("interior_legend_console", Mp, LG.CONSOLE["size"])
     z = 0.0052
     for sx in (-1, 1):
         for sy in (-1, 0, 1):
             k.add("nut", g_bolt(0.003, 0.002), Mp @ xf((sx * (pw / 2 - 0.006), sy * (ph / 2 - 0.008), 0.004)))
     # top row: four guarded toggles (ignition, pumps, fans, lights) and the starter button
-    for j in range(4):
-        x = -0.084 + 0.036 * j
-        c_toggle(k, Mp @ xf((x, 0.118, z)), lean=(18, -18, 18, 18)[j])
-        c_guard(k, Mp @ xf((x - 0.018, 0.118, z)))
-    c_guard(k, Mp @ xf((-0.084 + 0.036 * 3 + 0.018, 0.118, z)))
-    k.add("nut", g_rev([(0.0, 0.019), (0.006, 0.019), (0.009, 0.0165), (0.009, 0.0135), (0.003, 0.0135)], 24), Mp @ xf((0.078, 0.116, z)))
-    k.add("caliper", g_rev([(0.002, 0.0125), (0.0075, 0.0125), (0.0095, 0.010), (0.0100, 0.0)], 20), Mp @ xf((0.078, 0.116, z)))
+    ty = LG.TOGGLE_Y
+    for j, x in enumerate(LG.TOGGLE_X):
+        c_toggle(k, Mp @ xf((x, ty, z)), lean=(18, -18, 18, 18)[j])
+        c_guard(k, Mp @ xf((x - 0.018, ty, z)))
+    c_guard(k, Mp @ xf((LG.TOGGLE_X[-1] + 0.018, ty, z)))
+    k.add("nut", g_rev([(0.0, 0.019), (0.006, 0.019), (0.009, 0.0165), (0.009, 0.0135), (0.003, 0.0135)], 24), Mp @ xf((*LG.STARTER, z)))
+    k.add("caliper", g_rev([(0.002, 0.0125), (0.0075, 0.0125), (0.0095, 0.010), (0.0100, 0.0)], 20), Mp @ xf((*LG.STARTER, z)))
     # two rows of push buttons
     caps = ("caliper", "nut", "nut", "metal", "black", "nut", "caliper", "nut", "light_rain", "metal")
-    for row in range(2):
-        for j in range(5):
-            c_button(k, Mp @ xf((-0.084 + 0.042 * j, 0.066 - 0.040 * row, z)), r=0.0088, cap=caps[row * 5 + j])
+    for row, y in enumerate(LG.BUTTON_Y):
+        for j, x in enumerate(LG.BUTTON_X):
+            c_button(k, Mp @ xf((x, y, z)), r=0.0088, cap=caps[row * 5 + j])
     # three rotaries (maps): fluted knobs over tick rings
-    for j, turn in enumerate((-60, 30, 90)):
-        c_rotary(k, Mp @ xf((-0.070 + 0.070 * j, -0.030, z)), r=0.0145, turn=turn)
+    for x, turn in zip(LG.ROTARY_X, (-60, 30, 90)):
+        c_rotary(k, Mp @ xf((x, LG.ROTARY_Y, z)), r=0.0145, turn=turn)
     # the extinguisher's and the master switch's pull handles, in a recessed plate
-    k.add("nut", g_prism(rounded_rect(0.19, 0.062, 0.010), 0.0, 0.002, bevel=0.0008), Mp @ xf((0, -0.105, z)))
-    for j, x in enumerate((-0.052, 0.052)):
-        c_pull(k, Mp @ xf((x, -0.105, z + 0.002)), colour=("caliper", "nut")[j])
-    k.add("screen", g_box((0.012, 0.012, 0.002), 0.002), Mp @ xf((0, -0.105, z + 0.002)))   # the system's armed lamp
+    k.add("nut", g_prism(rounded_rect(0.19, 0.062, 0.010), 0.0, 0.002, bevel=0.0008), Mp @ xf((0, LG.PULL_Y, z)))
+    for j, x in enumerate(LG.PULL_X):
+        c_pull(k, Mp @ xf((x, LG.PULL_Y, z + 0.002)), colour=("caliper", "nut")[j])
+    k.add("screen", g_box((0.012, 0.012, 0.002), 0.002), Mp @ xf((0, LG.PULL_Y, z + 0.002)))   # the system's armed lamp
     # on the tunnel behind the console: brake-bias wheel on its stalk, and two anti-roll bar levers in a gate
-    Mb = xf((0.035, 0.04, TUNNEL_Z))
+    # a foam pad for the driver's knee on the console's flank
+    k.add("black", g_box((0.022, 0.19, 0.13), 0.009), xf((x1 + 0.008, dy - 0.445, 0.565)), angle=50)
+    Mb = xf((0.035, 0.04 + dy, TUNNEL_Z))
     k.add("nut", g_prism(rounded_rect(0.11, 0.17, 0.012), 0.0, 0.004, bevel=0.001), Mb)
     for j, x in enumerate((-0.028, 0.028)):
         k.add("black", g_box((0.008, 0.11, 0.002)), Mb @ xf((x, 0.0, 0.0042)))
@@ -782,7 +811,7 @@ def build_console(k, v1):
         Ml = Mb @ xf((x, 0.0, 0.0)) @ xf(R=rot("x", lean))
         k.add("nut", g_box((0.005, 0.011, 0.105), 0.0015), Ml @ xf((0, 0, 0.052)))
         k.add(("caliper", "black")[j], g_rev([(0.0, 0.0), (0.002, 0.008), (0.012, 0.0105), (0.028, 0.0105), (0.034, 0.007), (0.035, 0.0)], 14), Ml @ xf((0, 0, 0.10)))
-    Mw = frame((0.035, -0.115, TUNNEL_Z + 0.055), (0, 0.5, 0.86), (1, 0, 0))
+    Mw = frame((0.035, -0.115 + dy, TUNNEL_Z + 0.055), (0, 0.5, 0.86), (1, 0, 0))
     k.add("nut", g_cyl(0.006, 0.06, 10, z0=-0.058), Mw)
     k.add("black", g_rev([(0.0, 0.0), (0.0, 0.026), (0.003, 0.030), (0.017, 0.030), (0.020, 0.026), (0.020, 0.0)], 40, flute=(14, 0.0035, 0.002, 0.018)), Mw, angle=50)
     k.add("caliper", g_cyl(0.011, 0.003, 14, bevel=0.001, z0=0.020), Mw)
@@ -793,6 +822,7 @@ def build_console(k, v1):
 # ---------------------------------------------------------------------------------------------------------------
 # Stations along the spine, from the pan's front lip to the head rest's top: (y, z) of the centre line, a the flat
 # half-width, w the half-width at the turn-up, d how far the side wings stand off the surface, flare their lean out
+# (drawn from an origin of their own: SEAT_AT places them in the cabin)
 SEAT_STATIONS = [
     (-0.240, 0.178, 0.150, 0.205, 0.015, 0.000),
     (-0.195, 0.222, 0.155, 0.212, 0.045, 0.004),
@@ -827,6 +857,8 @@ def _cr(P, t):
 class Seat:
     def __init__(self, x):
         st = np.array(SEAT_STATIONS)
+        st[:, 0] += SEAT_AT[0]
+        st[:, 1] += SEAT_AT[1]
         spine = st[:, :2]
         k = len(st)
         net = np.zeros((k, 9, 3))
@@ -939,24 +971,25 @@ def build_seat(k, v1, fit):
         k.add("seat", s.pad(u0, u1, v0, v1_, h, nu, nv), angle=60)
     # ---- seat mounts: floor rails, side brackets bolted to the shell, cross tubes
     k.group = "seat mounts"
+    sy, sz = SEAT_AT
     for sgn in (-1, 1):
         xr = DX + sgn * 0.205
-        k.add("nut", g_box((0.040, 0.54, 0.020), 0.003), xf((xr, 0.08, FLOOR_Z + 0.010)))
-        k.add("black", g_box((0.018, 0.50, 0.004)), xf((xr, 0.08, FLOOR_Z + 0.0205)))
+        k.add("nut", g_box((0.040, 0.54, 0.020), 0.003), xf((xr, sy + 0.08, FLOOR_Z + 0.010)))
+        k.add("black", g_box((0.018, 0.50, 0.004)), xf((xr, sy + 0.08, FLOOR_Z + 0.0205)))
         for y in (-0.16, 0.0, 0.16, 0.32):
-            k.add("nut", g_bolt(0.0045, 0.003), xf((xr + sgn * 0.013, y, FLOOR_Z + 0.020)))
+            k.add("nut", g_bolt(0.0045, 0.003), xf((xr + sgn * 0.013, sy + y, FLOOR_Z + 0.020)))
         xb = DX + sgn * 0.250
-        plate = [(-0.11, FLOOR_Z + 0.020), (0.33, FLOOR_Z + 0.020), (0.33, 0.275), (0.27, 0.335), (0.19, 0.335), (0.10, 0.262), (-0.02, 0.232), (-0.11, 0.165)]
-        k.add("nut", g_prism(plate, xb - 0.003, xb + 0.003, bevel=0.001), xf(R=YZ))
-        k.add("nut", g_box((0.050, 0.44, 0.006), 0.001), xf((xb - sgn * 0.022, 0.11, FLOOR_Z + 0.023)))   # the bracket's foot
-        Mo = xf((xb + sgn * 0.003, 0, 0), rot("y", sgn * 90))
+        plate = [(-0.11, FLOOR_Z + 0.020 - sz), (0.33, FLOOR_Z + 0.020 - sz), (0.33, 0.275), (0.27, 0.335), (0.19, 0.335), (0.10, 0.262), (-0.02, 0.232), (-0.11, 0.165)]
+        k.add("nut", g_prism([(y + sy, z + sz) for y, z in plate], xb - 0.003, xb + 0.003, bevel=0.001), xf(R=YZ))
+        k.add("nut", g_box((0.050, 0.44, 0.006), 0.001), xf((xb - sgn * 0.022, sy + 0.11, FLOOR_Z + 0.023)))   # the bracket's foot
+        Mo = xf((xb + sgn * 0.003, sy, sz), rot("y", sgn * 90))
         for (y, z) in ((0.01, 0.208), (0.13, 0.238), (0.25, 0.300)):
             k.add("nut", g_bolt(0.006, 0.004), Mo @ xf((-sgn * z, y, 0.0)))
         for (y, z, r) in ((0.06, 0.168, 0.016), (0.20, 0.190, 0.020), (0.285, 0.215, 0.014)):   # lightening holes, flanged
             k.add("black", g_rev([(0.0, r), (0.0008, r), (0.0008, 0.0)], 14), Mo @ xf((-sgn * z, y, 0.0)))
             k.add("nut", g_rev([(0.0, r + 0.004), (0.0016, r + 0.003), (0.0016, r), (0.0, r)], 14), Mo @ xf((-sgn * z, y, 0.0)))
-    for y in (-0.08, 0.26):
-        k.add("nut", g_tube([(DX - 0.25, y, FLOOR_Z + 0.040), (DX + 0.25, y, FLOOR_Z + 0.040)], 0.011, 10))
+    for y in (-0.08, 0.305):
+        k.add("nut", g_tube([(DX - 0.25, sy + y, FLOOR_Z + 0.040), (DX + 0.25, sy + y, FLOOR_Z + 0.040)], 0.011, 10))
     # ---- harness: six points on a cam-lock buckle lying on the cushion
     k.group = "harness"
     bu, bv = 3.05, 4.0
@@ -969,7 +1002,7 @@ def build_seat(k, v1, fit):
         c_slot(k, s.frame(8.72, v_top, lift=0.0), w=0.082)
         c_adjuster(k, frame(*[(P[14] + N[14] * 0.002), N[14], np.cross(P[15] - P[13], N[14])]), w=0.068)
         back = s.S(8.72, v_top) - s.normal(8.72, v_top) * 0.02
-        bar = _v(back[0], 0.598, 0.745)
+        bar = _v(back[0], HOOP_Y - 0.002, 0.745)
         tail = [back + s.normal(8.72, v_top) * 0.03, back, (back + bar) / 2 + _v(0, 0, 0.004), bar + _v(0, -0.018, 0.016), bar + _v(0, 0.0, 0.026), bar + _v(0, 0.026, 0.004),
                 bar + _v(0, 0.004, -0.026), bar + _v(0, -0.03, -0.012)]
         k.add("belt", g_ribbon(catmull(tail, 5), np.cross(np.gradient(catmull(tail, 5), axis=0), _v(1, 0, 0)), 0.068, 0.003))
@@ -980,7 +1013,7 @@ def build_seat(k, v1, fit):
         c_slot(k, s.frame(bu + 0.32, v_slot) @ xf(R=rot("z", 90)), w=0.088)
         c_adjuster(k, frame(*[(P[10] + N[10] * 0.002), N[10], np.cross(P[11] - P[9], N[10])]), w=0.074)
         out = s.S(bu + 0.32, v_slot) - s.normal(bu + 0.32, v_slot) * (SEAT_SHELL_T + 0.004)
-        anchor = _v(DX + sgn * 0.292, 0.345, FLOOR_Z + 0.03)
+        anchor = _v(DX + sgn * 0.292, sy + 0.345, FLOOR_Z + 0.03)
         run = [out + s.normal(bu + 0.32, v_slot) * 0.02, out, out + _v(sgn * 0.012, 0.03, -0.03), anchor + _v(0, -0.02, 0.05), anchor]
         pts = catmull(run, 4)
         k.add("belt", g_ribbon(pts, np.cross(np.gradient(pts, axis=0), _v(0, 1, 0.4)), 0.074, 0.003))
@@ -1016,17 +1049,17 @@ def build_pedals(k, v1):
     DX = v1.DRIVER_X
     k.group = "pedal box + footwell"
     z0 = FLOOR_Z
-    py = -0.705          # the pedals' pivot line
+    py = PEDAL_Y
     # footwell plate: gloss carbon with grip strips and a heel bar
-    k.add("carbon", g_prism(rounded_rect(0.50, 0.74, 0.03), 0.0, 0.005, bevel=0.0015), xf((DX + 0.01, -0.555, z0)))
+    k.add("carbon", g_prism(rounded_rect(0.50, 0.74, 0.03), 0.0, 0.005, bevel=0.0015), xf((DX + 0.01, py + 0.15, z0)))
     for j in range(7):
-        k.add("black", g_box((0.36, 0.022, 0.0016)), xf((DX + 0.01, -0.50 + 0.05 * j, z0 + 0.0056)))
+        k.add("black", g_box((0.36, 0.022, 0.0016)), xf((DX + 0.01, py + 0.205 + 0.05 * j, z0 + 0.0056)))
     for sx in (-1, 1):
-        for y in (-0.90, -0.67, -0.44, -0.21):
-            k.add("nut", g_bolt(0.004, 0.0025), xf((DX + 0.01 + sx * 0.235, y, z0 + 0.005)))
-    k.add("nut", g_tube([(DX - 0.19, -0.545, z0 + 0.024), (DX + 0.21, -0.545, z0 + 0.024)], 0.010, 10))
+        for y in (-0.195, 0.035, 0.265, 0.495):
+            k.add("nut", g_bolt(0.004, 0.0025), xf((DX + 0.01 + sx * 0.235, py + y, z0 + 0.005)))
+    k.add("nut", g_tube([(DX - 0.19, py + 0.16, z0 + 0.024), (DX + 0.21, py + 0.16, z0 + 0.024)], 0.010, 10))
     for x in (DX - 0.19, DX + 0.21):
-        k.add("nut", g_box((0.012, 0.03, 0.03), 0.003), xf((x, -0.545, z0 + 0.018)))
+        k.add("nut", g_box((0.012, 0.03, 0.03), 0.003), xf((x, py + 0.16, z0 + 0.018)))
     # pedal box base: a machined tray with side rails
     k.add("nut", g_prism(rounded_rect(0.36, 0.30, 0.012), 0.005, 0.013, bevel=0.002), xf((DX - 0.035, py - 0.045, z0)))
     for x in (DX - 0.205, DX + 0.135):
@@ -1090,7 +1123,7 @@ def build_pedals(k, v1):
 # ---------------------------------------------------------------------------------------------------------------
 def build_doors(k, fit):
     k.group = "door cards"
-    ys = np.linspace(-0.93, 0.74, 20)
+    ys = np.linspace(-0.93, BULKHEAD_Y - 0.01, 22)
     for sgn in (1, -1):
         sill = []
         for y in ys:   # the window's foot: where the glass starts up the side
@@ -1131,11 +1164,11 @@ def build_doors(k, fit):
 
         # a pressed swage along the card and a gloss kick panel low down
         for z, h in ((0.56, 0.05),):
-            pts = [on_card(y, z, 0.0) for y in np.linspace(-0.60, 0.50, 12)]
+            pts = [on_card(y, z, 0.0) for y in np.linspace(-0.60, 0.62, 13)]
             k.add("interior", g_ribbon(pts, _v(-sgn, 0, 0), h, 0.014), angle=50)
-        k.add("carbon", g_prism(rounded_rect(0.95, 0.13, 0.02), -0.004, 0.003, bevel=0.001), card_frame(-0.06, 0.30) @ xf(R=rot("z", 0)))
+        k.add("carbon", g_prism(rounded_rect(1.05, 0.13, 0.02), -0.004, 0.003, bevel=0.001), card_frame(0.0, 0.30) @ xf(R=rot("z", 0)))
         # the pull strap: webbing bowed off the card between two bolted plates
-        ya, yb, zs = -0.16, 0.10, 0.70
+        ya, yb, zs = 0.10, 0.36, 0.70
         a, b = on_card(ya, zs, 0.004), on_card(yb, zs, 0.004)
         bow = [a + _v(0, -0.03, 0), a, a + (b - a) * 0.2 + _v(-sgn * 0.026, 0, 0), (a + b) / 2 + _v(-sgn * 0.040, 0, 0), a + (b - a) * 0.8 + _v(-sgn * 0.026, 0, 0), b, b + _v(0, 0.03, 0)]
         pts = catmull(bow, 5)
@@ -1145,13 +1178,16 @@ def build_doors(k, fit):
             k.add("nut", g_prism(rounded_rect(0.046, 0.046, 0.008), 0.0, 0.004, bevel=0.001), Mq)
             for q in (-0.012, 0.012):
                 k.add("nut", g_bolt(0.004, 0.003), Mq @ xf((q, 0, 0.004)))
+        if sgn > 0:   # a foam pad for the driver's knee
+            k.add("black", g_prism(rounded_rect(0.20, 0.13, 0.03), 0.0, 0.020, bevel=0.008, segs=2), card_frame(-0.07, 0.565), angle=50)
         # the door release: a cable loop in a guide by the front edge
-        Mr = card_frame(-0.44, 0.66)
+        Mr = card_frame(-0.16, 0.66)
         k.add("nut", g_prism(rounded_rect(0.07, 0.035, 0.008), 0.0, 0.006, bevel=0.0015), Mr)
         loop = [(0.028 * math.cos(t) + 0.05, 0.0, 0.016 + 0.014 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 16, endpoint=False)]
         k.add("caliper", g_tube(loop, 0.0038, 8, closed=True), Mr)
         # quarter-turn fasteners round the card
-        for (y, z) in ((-0.64, 0.24), (-0.30, 0.215), (0.10, 0.215), (0.52, 0.24), (-0.64, 0.50), (0.53, 0.50), (-0.62, 0.76), (-0.25, 0.80), (0.15, 0.80), (0.52, 0.78)):
+        for (y, z) in ((-0.64, 0.24), (-0.30, 0.215), (0.10, 0.215), (0.48, 0.215), (0.74, 0.24), (-0.64, 0.50), (0.74, 0.50), (-0.62, 0.76), (-0.25, 0.80), (0.15, 0.80), (0.50, 0.80),
+                       (0.74, 0.78)):
             z = min(z, float(np.interp(y, ys, sill)) - 0.03)
             k.add("nut", g_rev([(0.0, 0.0085), (0.0015, 0.0085), (0.003, 0.006), (0.003, 0.0)], 12), card_frame(y, z))
             k.add("black", g_box((0.009, 0.0016, 0.001)), card_frame(y, z) @ xf((0, 0, 0.0032), rot("z", 37.0 * (y + z) * 20)))
@@ -1214,7 +1250,11 @@ def build_cage(k, v1, fit):
     segs = 12
 
     def bent(pts, fillet=0.085):
+        """A tube through pts, brought inside the shell and faired: the shell's inside steps at each pane's edge, and a
+        tube that followed every step would wander"""
         P = fit.clamp(_densify(pts, 0.09), clear)
+        for _ in range(3):
+            P[1:-1] = 0.25 * P[:-2] + 0.5 * P[1:-1] + 0.25 * P[2:]
         return fillet_path(_simplify(P, 0.003), fillet, 5)
 
     def tube(P, rr=r):
@@ -1223,31 +1263,44 @@ def build_cage(k, v1, fit):
     paths = {}
     for sgn in (1, -1):
         s = sgn
-        a = bent([(s * 0.80, -0.66, 0.185), (s * 0.775, -0.62, 0.74), (s * 0.64, -0.42, 0.93), (s * 0.55, -0.16, 1.085), (s * 0.50, -0.06, 1.125), (s * 0.50, 0.60, 1.135)])
+        # up the door's hinge post, along the A-pillar and back under the roof's edge (drawn just outside the shell
+        # there, for `bent` to bring in against it)
+        a = bent([(s * 0.80, -0.66, 0.185), (s * 0.775, -0.62, 0.74), (s * 0.73, -0.38, 0.90), (s * 0.67, -0.18, 1.03), (s * 0.62, -0.03, 1.115), (s * 0.60, 0.12, 1.15),
+                  (s * 0.60, HOOP_Y, 1.14)])
         paths[("a", s)] = a
         tube(a)
         for z0, z1 in ((0.24, 0.68), (0.66, 0.26)):
-            tube(np.array([(s * 0.80, -0.615, z0), (s * 0.80, 0.585, z1)]))
-        tube(fit.clamp(np.array([(s * 0.62, 0.60, 1.10), (s * 0.66, 1.32, 0.79)]), clear), 0.019)
+            tube(np.array([(s * 0.80, -0.615, z0), (s * 0.80, HOOP_Y - 0.015, z1)]))
+        tube(fit.clamp(np.array([(s * 0.66, HOOP_Y, 1.06), (s * 0.66, 1.40, 0.80)]), clear), 0.019)
         # the rear X the concept shows under the rear window: from the hoop's shoulder to the far side's rear foot
-        tube(fit.clamp(np.array([(s * 0.44, 0.62, 1.125), (-s * 0.40, 1.30, 0.80)]), clear), 0.019)
+        tube(fit.clamp(np.array([(s * 0.44, HOOP_Y + 0.02, 1.125), (-s * 0.47, 1.42, 0.81)]), clear), 0.019)
         # door X: plates either side of the crossing
         for dx in (-0.0225, 0.0225):
             k.add("cage", g_prism(smooth_outline([(-0.085, 0.0), (0.0, 0.034), (0.085, 0.0), (0.0, -0.034)], 3), -0.002, 0.002),
-                  xf((s * 0.80 + dx, -0.015, 0.46), YZ))
-    hoop = bent([(0.80, 0.60, 0.185), (0.745, 0.60, 0.70), (0.67, 0.60, 1.07), (0.50, 0.60, 1.135), (-0.50, 0.60, 1.135), (-0.67, 0.60, 1.07), (-0.745, 0.60, 0.70),
-                 (-0.80, 0.60, 0.185)], 0.10)
+                  xf((s * 0.80 + dx, (HOOP_Y - 0.015 - 0.615) / 2, 0.46), YZ))
+    hy = HOOP_Y
+    hoop = bent([(0.80, hy, 0.185), (0.76, hy, 0.70), (0.70, hy, 1.02), (0.60, hy, 1.14), (-0.60, hy, 1.14), (-0.70, hy, 1.02), (-0.76, hy, 0.70),
+                 (-0.80, hy, 0.185)], 0.10)
     tube(hoop)
     top_l, top_r = paths[("a", 1)][-1], paths[("a", -1)][-1]
-    hdr_l, hdr_r = (min(paths[("a", s)], key=lambda p: abs(p[1] + 0.06) + (0 if p[2] > 1.0 else 9)) for s in (1, -1))
-    tube(np.array([hdr_l, hdr_r]))
-    tube(np.array([hdr_l, top_r]), 0.019)                                   # roof diagonal
+    hdr_l, hdr_r = (min(paths[("a", s)], key=lambda p: abs(p[1] - HEADER_Y) + (0 if p[2] > 1.0 else 9)) for s in (1, -1))
+
+    def under_roof(a, b, n=9):
+        """From a to b close under the roof: a straight tube between the roof's edges would hang a hand's width
+        under its crown, at the driver's eye level"""
+        P = [a + (b - a) * t for t in np.linspace(0, 1, n)]
+        for p in P[1:-1]:
+            p[2] = max(p[2], fit.roof_z(p[0], p[1]) - clear - 0.006)
+        return catmull(np.array(P), 4)
+
+    tube(under_roof(hdr_l, hdr_r))                                          # header
+    tube(under_roof(hdr_l, top_r), 0.019)                                   # roof diagonal
     tube(np.array([(0.775, -0.62, 0.70), (-0.775, -0.62, 0.70)]), 0.019)    # dash bar (inside the dash)
     hb_l, hb_r = _at_z(hoop[:len(hoop) // 2], 0.745), _at_z(hoop[len(hoop) // 2:], 0.745)
     tube(np.array([hb_l, hb_r]))                                            # harness bar
     tube(np.array([top_l, _at_z(hoop[len(hoop) // 2:], 0.22)]), 0.019)      # main hoop diagonal
     # foot plates on the sills
-    for (x, y) in ((0.80, -0.66), (-0.80, -0.66), (0.80, 0.60), (-0.80, 0.60)):
+    for (x, y) in ((0.80, -0.66), (-0.80, -0.66), (0.80, HOOP_Y), (-0.80, HOOP_Y)):
         k.add("cage", g_box((0.11, 0.13, 0.006), 0.0015), xf((x, y, 0.193)))
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -1265,8 +1318,8 @@ def build_cage(k, v1, fit):
     # padding by the driver's head: sleeves on the roof rail, the A-pillar's top, the header and the hoop's top
     k.group = "cage padding"
     a = paths[("a", 1)]
-    runs = [np.array([p for p in a if p[1] > -0.02 and p[2] > 1.0 and p[1] < 0.50]),
-            np.array([top_l + _v(-0.07, 0, 0), top_l + _v(-0.42, 0, 0)]),
+    runs = [np.array([p for p in a if p[1] > EYE[1] - 0.26 and p[2] > 1.0 and p[1] < HOOP_Y - 0.09]),
+            np.array([p for p in hoop if 0.06 < p[0] < top_l[0] - 0.06 and p[2] > 1.0]),
             np.array([p for p in hoop[: len(hoop) // 2] if 0.80 < p[2] < top_l[2] - 0.07])]
     for run in runs:
         if len(run) < 2:
@@ -1285,9 +1338,10 @@ def build_net(k, fit, paths, hoop):
     top. Black, with dark rods, so that through the tinted door glass it reads as a net and not as a pale grid"""
     k.group = "window net"
     a = paths[("a", 1)]
-    rail = np.array([p for p in a if p[2] > 1.0 and p[1] > -0.10])
-    tf_, tr_ = rail[0] + _v(0.022, 0.03, -0.034), rail[-1] + _v(0.022, -0.045, -0.034)
-    bf_ = _at_z(a[: len(a) // 2 + 2], 0.885) + _v(0.0, 0.035, 0)
+    yf = EYE[1] - 0.30     # the net's front edge: by the wheel, ahead of the driver's helmet
+    rail = np.array([p for p in a if p[2] > 1.0 and p[1] > yf])
+    tf_, tr_ = rail[0] + _v(0.022, 0.0, -0.034), rail[-1] + _v(0.022, -0.045, -0.034)
+    bf_ = _v(fit.side_x(yf, 0.885) - 0.05, yf, 0.885)
     br_ = _at_z(hoop[: len(hoop) // 2], 0.885) + _v(-0.004, -0.03, 0)
     C = fit.clamp(np.array([tf_, tr_, br_, bf_]), 0.022)
     tf_, tr_, br_, bf_ = C
@@ -1397,13 +1451,42 @@ def build_equipment(k, v1, seat, fit):
         loom = fillet_path([(bx + 0.182, by - 0.055 + 0.055 * j, bz + 0.036), (bx + 0.24, by - 0.055 + 0.055 * j, bz + 0.036), (-0.135, by + 0.10 + 0.05 * j, bz + 0.016 + 0.014 * j),
                             (-0.128, -0.30 + 0.03 * j, bz + 0.016 + 0.014 * j), (-0.112, -0.26 + 0.03 * j, 0.25)], 0.03, 3)
         k.add("black", g_tube(loom, 0.0075, 8))
+    # ---- data logger behind the extinguisher: a flat case on four mounts, two plugs, its loom to the tunnel
+    lx, ly = -0.50, 0.46
+    k.add("black", g_box((0.22, 0.16, 0.036), 0.005), xf((lx, ly, bz + 0.034)), angle=50)
+    k.add("nut", g_box((0.20, 0.14, 0.003), 0.001), xf((lx, ly, bz + 0.0535)))
+    for sx in (-1, 1):
+        for sy_ in (-1, 1):
+            k.add("nut", g_cyl(0.011, 0.016, 10, bevel=0.002), xf((lx + sx * 0.095, ly + sy_ * 0.065, bz)))
+            k.add("nut", g_bolt(0.004, 0.003), xf((lx + sx * 0.088, ly + sy_ * 0.058, bz + 0.055)))
+    for j in range(2):
+        Mc = frame((lx + 0.11, ly - 0.03 + 0.06 * j, bz + 0.034), (1, 0, 0), (0, 1, 0))
+        k.add("nut", g_rev([(0.0, 0.014), (0.005, 0.014), (0.006, 0.011), (0.016, 0.011)], 12), Mc)
+        k.add("black", g_rev([(0.016, 0.012), (0.036, 0.012), (0.042, 0.007), (0.042, 0.0)], 12), Mc)
+        loom = fillet_path([(lx + 0.152, ly - 0.03 + 0.06 * j, bz + 0.034), (lx + 0.21, ly - 0.03 + 0.06 * j, bz + 0.034), (-0.14, ly + 0.02 + 0.04 * j, bz + 0.014),
+                            (-0.118, ly + 0.02 + 0.04 * j, TUNNEL_Z - 0.03)], 0.03, 3)
+        k.add("black", g_tube(loom, 0.006, 8))
+    # ---- drink: a bottle in a cradle on the tunnel's side, its tube up to the seat's shoulder
+    dx_, dy_ = -0.165, 0.30
+    k.add("nut", g_box((0.012, 0.10, 0.20), 0.003), xf((dx_ + 0.052, dy_, FLOOR_Z + 0.115)))
+    for z in (0.06, 0.17):
+        k.add("nut", g_rev([(-0.008, 0.0415), (-0.008, 0.044), (0.008, 0.044), (0.008, 0.0415), (-0.008, 0.0415)], 20), xf((dx_, dy_, FLOOR_Z + z)))
+    k.add("caliper", g_rev([(0.0, 0.0), (0.0, 0.036), (0.006, 0.040), (0.165, 0.040), (0.195, 0.030), (0.205, 0.018)], 20), xf((dx_, dy_, FLOOR_Z + 0.012)))
+    k.add("black", g_rev([(0.205, 0.020), (0.225, 0.020), (0.229, 0.016), (0.229, 0.0)], 14, flute=(10, 0.0012, 0.207, 0.224)), xf((dx_, dy_, FLOOR_Z + 0.012)))
+    sip = seat.S(9.2, 0.0) + _v(-0.025, -0.03, 0.0)
+    # (back along the tunnel and up behind the seat's shoulder, clear of the driver's arm)
+    tube_ = fillet_path([(dx_, dy_, FLOOR_Z + 0.241), (dx_, dy_, FLOOR_Z + 0.30), (-0.02, BULKHEAD_Y - 0.12, TUNNEL_Z + 0.08), (0.10, BULKHEAD_Y - 0.09, 0.72),
+                         sip + _v(-0.03, 0.13, -0.06), sip], 0.04, 5)
+    k.add("black", g_tube(tube_, 0.0038, 7))
+    k.add("caliper", g_rev([(0.0, 0.0055), (0.02, 0.0055), (0.024, 0.0035), (0.024, 0.0)], 8), frame(tube_[-1], tube_[-1] - tube_[-2]))
     # ---- the driver's air: a blower by the bulkhead and a ribbed hose over the tunnel to the seat's shoulder
-    blow = _v(-0.24, 0.60, FLOOR_Z + 0.07)
+    blow = _v(-0.24, BULKHEAD_Y - 0.15, FLOOR_Z + 0.07)
     k.add("black", g_rev([(-0.05, 0.0), (-0.05, 0.058), (-0.04, 0.064), (0.04, 0.064), (0.05, 0.058), (0.05, 0.0)], 20), frame(blow, (1, 0, 0)))
     k.add("nut", g_box((0.11, 0.15, 0.008), 0.002), xf(blow + _v(0, 0, -0.066)))
     k.add("black", g_cyl(0.045, 0.003, 20, z0=0.05), frame(blow, (-1, 0, 0)))
     end = seat.S(8.2, 0.0) + _v(-0.03, 0.0, 0.02)
-    hp = fillet_path([blow + _v(0.05, 0, 0), blow + _v(0.12, 0, 0.0), (-0.05, 0.62, TUNNEL_Z + 0.07), (0.06, 0.60, 0.50), (end[0] - 0.02, 0.56, end[2] - 0.04), end], 0.07, 6)
+    yh = BULKHEAD_Y - 0.055      # between the seat's back and the bulkhead
+    hp = fillet_path([blow + _v(0.05, 0, 0), blow + _v(0.12, 0, 0.0), (-0.05, yh, TUNNEL_Z + 0.07), (0.06, yh, 0.50), (end[0] - 0.02, yh - 0.02, end[2] - 0.04), end], 0.07, 6)
     hp = catmull(hp[:: max(1, len(hp) // 14)].tolist() + [hp[-1].tolist()], 5)
     rr = 0.024 + 0.0028 * np.cos(np.arange(len(hp)) * math.pi)
     k.add("black", g_tube(hp, rr, 12), angle=80)
@@ -1422,7 +1505,7 @@ def inner_skin(v1, shell, pal):
     dead = []
     for f in bm.faces:
         c = f.calc_center_median()
-        if (c.z < 0.17 or (abs(c.x) > 0.80 and c.z < 0.76 and -0.97 < c.y < 0.76) or (c.y > 0.77 and c.z < 0.76)
+        if (c.z < 0.17 or (abs(c.x) > 0.80 and c.z < 0.76 and -0.97 < c.y < BULKHEAD_Y + 0.01) or (c.y > BULKHEAD_Y + 0.02 and c.z < 0.76)
                 or (c.y < FIREWALL_Y + 0.005 and c.z < 0.80)):
             dead.append(f)
     bmesh.ops.delete(bm, geom=dead, context="FACES")
@@ -1441,6 +1524,7 @@ REPORT = {}     # the last build's triangles per part group, and anything left o
 def cockpit(v1, shell, pal):
     """The cabin's parts for `build_car` to join into BODY (replaces v1.cockpit; call as cockpit(v1, shell, pal))"""
     fit = Fit(shell)
+    sheet_palette(v1, pal)
     k = Kit(v1, pal, "cockpit")
     k.fit = fit
     skin = inner_skin(v1, shell, pal)
@@ -1475,9 +1559,12 @@ def _mirror_outline(half):
     return np.array(half + left)[::-1]
 
 
-def steering_wheel(v1, pal):
+def steering_wheel(v1, pal, trim=None):
     """An open-topped GT wheel: alcantara grips on a carbon plate with a display, shift lights, twelve buttons, five
-    rotaries, shift and clutch paddles and a quick-release hub. Returns (STEER, column axis) as v1's does"""
+    rotaries, shift and clutch paddles and a quick-release hub, a label by each control. Returns (STEER, column axis)
+    as v1's does. trim: the driver's triangle saver, called on the wheel's parts but for its screen and labels (a
+    collapsed screen would no longer be the rectangle the game maps its page onto)"""
+    sheet_palette(v1, pal)
     k = Kit(v1, pal, "steer")
     k.group = "steering wheel"
     F0 = frame((0, 0, 0), (0, 1, 0), (-1, 0, 0))     # outlines drawn in (x, z) of the wheel's face, +Z of it to the driver
@@ -1513,7 +1600,7 @@ def steering_wheel(v1, pal):
         k.add("nut", g_bolt(0.0026, 0.0018), fc(x, z, 0.0042))
     # ---- display and shift lights
     k.add("black", g_prism(rounded_rect(0.102, 0.060, 0.007), 0.0042, 0.0068, bevel=0.001), fc(0, 0.022))
-    c_display(k, fc(0, 0.022, 0.0068) @ xf(R=rot("z", 0)), 0.090, 0.048, mirror=True)
+    c_page(k, fc(0, 0.022, 0.0068), LG.WHEEL_SCREEN["size"], "page_wheel", "INT_DISPLAY", space="local")
     k.add("black", g_prism(rounded_rect(0.094, 0.0095, 0.004), 0.0042, 0.0062, bevel=0.0008), fc(0, 0.0615))
     for j in range(9):
         k.add("screen" if 2 <= j <= 6 else "light_rain", g_box((0.0068, 0.0046, 0.0016), 0.0006), fc(-0.040 + 0.010 * j, 0.0615, 0.0066))
@@ -1528,6 +1615,11 @@ def steering_wheel(v1, pal):
         c_rotary(k, fc(x, z, 0.0042, turn=0), r=0.0118, turn=turn)
     for sgn in (1, -1):
         c_rotary(k, fc(sgn * 0.072, -0.014, 0.0042), r=0.0088, turn=sgn * 50, ticks=False, pointer="nut")
+    # ---- a label by each control, as a team sticks them on: thin plates carrying their place on one printed sheet
+    for (x, z, _word, _tone) in LG.wheel_labels():
+        k.add("label_wheel", g_box((*LG.LABEL, 0.0004)), fc(x, z, 0.0044))
+    cx, cz = LG.WHEEL["centre"]
+    lay_sheet("steer_label_print", fc(cx, cz), LG.WHEEL["size"], space="local")
     # ---- paddles behind the plate: shift (upper) and clutch (lower), gloss carbon on alloy arms
     shift = [(0.040, 0.060), (0.105, 0.068), (0.150, 0.052), (0.160, 0.014), (0.142, -0.012), (0.102, -0.002), (0.064, 0.012), (0.040, 0.024)]
     clutch = [(0.034, -0.022), (0.090, -0.016), (0.134, -0.034), (0.130, -0.064), (0.086, -0.060), (0.040, -0.050)]
@@ -1549,6 +1641,8 @@ def steering_wheel(v1, pal):
     k.add("caliper", g_rev([(0.056, 0.0335), (0.066, 0.0335), (0.068, 0.030), (0.068, 0.0)], 24), Mh)
     k.add("black", g_rev([(0.066, 0.030), (0.080, 0.030), (0.084, 0.0195), (0.37, 0.0195), (0.37, 0.0)], 16), Mh)
     parts = k.objects()
+    if trim:
+        trim([o for o in parts if not any(m and m.name in ("INT_DISPLAY", "steer_label_print") for m in o.data.materials)])
     steer = v1.join(parts, "STEER")
     t = math.radians(v1.STEER_TILT_DEG)
     col = Vector((0.0, -math.cos(t), -math.sin(t)))     # towards the nose and down

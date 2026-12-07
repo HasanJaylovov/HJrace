@@ -7,7 +7,7 @@ disc's, which is laid out round the disc's centre. Colour maps are sRGB modulato
 base colour factor tints, so one map serves several colours and a far LOD's "factor x map mean" stays right. Data
 maps: normal (OpenGL / glTF: +G up), ORM-style packs (R occlusion, G roughness, B metalness: glTF's channels, so the
 exporter embeds the file as it is) and the carbon's anisotropy (glTF KHR_materials_anisotropy: RG direction, B
-strength). No text or logos.
+strength). No logos; the only text is the cabin's own legends (below).
 
 Sizes (the real-world tile each covers, as lc_gt3_materials.py maps them):
     carbon_twill_*     512 px, 64 mm: 2x2 twill, 16 tows of 4 mm a side
@@ -16,6 +16,11 @@ Sizes (the real-world tile each covers, as lc_gt3_materials.py maps them):
     fabric_weave_*     512 px, 40 mm: seat cloth, 1 mm twill yarns
     alcantara_*        512 px, 48 mm: suede nap
     brake_disc_*       512 px, the disc's 0.4 m square: friction ring, curved slots, vent edge strip in a corner
+    legend_console.png 1024 x 1432, the switch panel's 216 x 302 mm plate: plain function names engraved white
+    legend_wheel.png   2048 x 1152, the wheel's face (320 x 180 mm): the label by each of its controls
+    display_*.png      the wheel's and the dash's screen pages (emissive stills; the game redraws the wheel's live)
+The legends and pages are laid out by ../lc_gt3_legends.py and set in Inter (SIL Open Font License) where it is
+installed, else DejaVu Sans Bold; they are drawn, not random, so --only legends,displays repeats them exactly.
 """
 import argparse
 import os
@@ -402,6 +407,139 @@ def brake_disc(out, size=512, slots=0):
     save_orm(os.path.join(out, "brake_disc_orm.jpg"), np.ones((size, size)), np.clip(down2(rough), 0, 1), np.clip(down2(metal), 0, 1))
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# The cabin's legends and screen pages (lc_gt3_legends.py says where each stands)
+# ---------------------------------------------------------------------------------------------------------------
+FONTS = ("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+SS = 3      # drawn this many times larger, then reduced
+
+
+def _font(cap_px):
+    """A font whose capitals stand cap_px high: Inter (SIL OFL) where installed, else DejaVu, else Pillow's own"""
+    from PIL import ImageFont
+    for path in FONTS:
+        if os.path.isfile(path):
+            f = ImageFont.truetype(path, 100)
+            b = f.getbbox("H")
+            return ImageFont.truetype(path, max(4, int(round(100 * cap_px / (b[3] - b[1])))))
+    return ImageFont.load_default(max(4, int(round(cap_px * 1.4))))
+
+
+def _word(d, xy, word, cap_px, fill, anchor="mm"):
+    d.text(xy, word, font=_font(cap_px), fill=fill, anchor=anchor)
+
+
+def _legends():
+    import sys
+    sys.path.insert(0, os.path.dirname(HERE))
+    import lc_gt3_legends as LG
+    return LG
+
+
+def legends(out):
+    """legend_console.png: the switch panel's plate, black anodised with white engraving. legend_wheel.png: the
+    wheel's labels, each where its plate stands on the wheel's face (the rest is never seen)"""
+    from PIL import ImageDraw
+    LG = _legends()
+    tone = {"w": (226, 226, 220), "r": (222, 52, 44), "a": (238, 172, 36)}
+    (w, h), (W, H) = LG.CONSOLE["size"], LG.CONSOLE["px"]
+    im = Image.new("RGB", (W * SS, H * SS), (17, 17, 19))
+    d = ImageDraw.Draw(im)
+    k = W * SS / w
+
+    def at(x, y):
+        return ((x / w + 0.5) * W * SS, (0.5 - y / h) * H * SS)
+
+    for x0, y0, x1, y1 in LG.console_rules():
+        (ax, ay), (bx, by) = at(x0, y1), at(x1, y0)
+        d.rounded_rectangle([ax, ay, bx, by], radius=0.004 * k, outline=(96, 98, 102), width=max(1, int(0.00035 * k)))
+    for x, y, word, cap, t in LG.console_items():
+        _word(d, at(x, y), word, cap * k, tone[t])
+    for x, y, word, cap in LG.rotary_ticks():
+        _word(d, at(x, y), word, cap * k, (170, 172, 176))
+    im.resize((W, H), Image.LANCZOS).save(os.path.join(out, LG.CONSOLE["file"]), "PNG", optimize=True)
+
+    (w, h), (W, H), (cx, cz) = LG.WHEEL["size"], LG.WHEEL["px"], LG.WHEEL["centre"]
+    im = Image.new("RGB", (W * SS, H * SS), (10, 10, 11))
+    d = ImageDraw.Draw(im)
+    k = W * SS / w
+    plate = {"k": ((14, 14, 15), (236, 236, 230)), "y": ((244, 200, 20), (12, 12, 12)), "r": ((206, 38, 34), (245, 245, 240)),
+             "t": ((0, 150, 160), (8, 10, 10))}
+    lw, lh = LG.LABEL
+    for x, z, word, t in LG.wheel_labels():
+        px, py = (0.5 - (x - cx) / w) * W * SS, (0.5 - (z - cz) / h) * H * SS      # +x is the driver's left
+        bg, fg = plate[t]
+        d.rectangle([px - (lw / 2 + 0.001) * k, py - (lh / 2 + 0.001) * k, px + (lw / 2 + 0.001) * k, py + (lh / 2 + 0.001) * k], fill=bg)
+        if t == "k":
+            d.rounded_rectangle([px - lw / 2 * k + 3, py - lh / 2 * k + 3, px + lw / 2 * k - 3, py + lh / 2 * k - 3], radius=0.0008 * k, outline=(120, 122, 126), width=2)
+        _word(d, (px, py), word, 0.0023 * k, fg)
+    im.resize((W, H), Image.LANCZOS).save(os.path.join(out, LG.WHEEL["file"]), "PNG", optimize=True)
+
+
+def displays(out):
+    """display_wheel.png and display_dash.png: the screens' pages as stills (emissive maps). The game redraws the
+    wheel's live; the dash's stays as drawn"""
+    from PIL import ImageDraw
+    LG = _legends()
+    white, dim, teal, green, amber, red = (240, 244, 246), (128, 138, 150), (0, 200, 210), (60, 230, 110), (255, 190, 40), (255, 60, 50)
+
+    def rev_bar(d, x0, y0, x1, y1, n, lit):
+        g = (x1 - x0) / n
+        for j in range(n):
+            c = green if j < n * 0.6 else amber if j < n * 0.8 else red
+            if j >= lit:
+                c = (26, 30, 34)
+            d.rounded_rectangle([x0 + j * g + g * 0.08, y0, x0 + (j + 1) * g - g * 0.08, y1], radius=(y1 - y0) * 0.25, fill=c)
+
+    def run(d, x, y, label, value, cap, colour):
+        """A small label and its value after it on one line; returns where the line ends"""
+        _word(d, (x, y), label, cap * 0.72, dim, "lm")
+        x += _font(cap * 0.72).getlength(label) + cap * 0.9
+        _word(d, (x, y), value, cap, colour, "lm")
+        return x + _font(cap).getlength(value)
+
+    def pair(d, x, y, label, value, cap, colour=white, anchor="lm"):
+        _word(d, (x, y), label, cap * 0.42, dim, anchor)
+        _word(d, (x, y + cap * 1.05), value, cap, colour, anchor)
+
+    # ---- the wheel's page
+    W, H = (v * SS for v in LG.WHEEL_SCREEN["px"])
+    im = Image.new("RGB", (W, H), (2, 3, 4))
+    d = ImageDraw.Draw(im)
+    rev_bar(d, W * 0.03, H * 0.04, W * 0.97, H * 0.13, 15, 10)
+    d.rounded_rectangle([W * 0.385, H * 0.20, W * 0.615, H * 0.80], radius=H * 0.04, outline=teal, width=max(2, int(H * 0.012)))
+    _word(d, (W * 0.5, H * 0.50), "4", H * 0.42, white)
+    pair(d, W * 0.04, H * 0.25, "KM/H", "187", H * 0.15)
+    pair(d, W * 0.04, H * 0.58, "LAP 7", "1:42.318", H * 0.085)
+    pair(d, W * 0.96, H * 0.25, "DELTA", "-0.214", H * 0.11, green, "rm")
+    pair(d, W * 0.96, H * 0.58, "FUEL L", "38.2", H * 0.11, white, "rm")
+    d.line([W * 0.03, H * 0.855, W * 0.97, H * 0.855], fill=(40, 46, 52), width=max(1, int(H * 0.006)))
+    for j, (lab, val) in enumerate((("TC", "4"), ("ABS", "3"), ("MAP", "2"), ("BB", "56.5"))):
+        run(d, W * (0.05 + 0.235 * j), H * 0.93, lab, val, H * 0.06, teal)
+    im.resize(LG.WHEEL_SCREEN["px"], Image.LANCZOS).save(os.path.join(out, LG.WHEEL_SCREEN["file"]), "PNG", optimize=True)
+
+    # ---- the dash's page: wider, with the car's temperatures and the stint's times
+    W, H = (v * SS for v in LG.DASH_SCREEN["px"])
+    im = Image.new("RGB", (W, H), (2, 3, 4))
+    d = ImageDraw.Draw(im)
+    rev_bar(d, W * 0.02, H * 0.05, W * 0.98, H * 0.15, 24, 16)
+    d.rounded_rectangle([W * 0.435, H * 0.22, W * 0.565, H * 0.80], radius=H * 0.04, outline=teal, width=max(2, int(H * 0.012)))
+    _word(d, (W * 0.5, H * 0.51), "4", H * 0.40, white)
+    pair(d, W * 0.285, H * 0.27, "KM/H", "187", H * 0.13)
+    pair(d, W * 0.285, H * 0.60, "RPM", "6840", H * 0.085)
+    for j, (lab, val, c) in enumerate((("WATER C", "86", white), ("OIL C", "104", white), ("OIL BAR", "5.2", white), ("VOLT", "13.8", white))):
+        pair(d, W * (0.61 + 0.10 * (j % 2) * 1.9), H * (0.27 + 0.33 * (j // 2)), lab, val, H * 0.10, c)
+    # tyres: four boxes with their temperatures
+    for j, val in enumerate(("82", "84", "79", "81")):
+        x, y = W * (0.045 + 0.115 * (j % 2)), H * (0.24 + 0.30 * (j // 2))
+        d.rounded_rectangle([x, y, x + W * 0.095, y + H * 0.24], radius=H * 0.03, fill=(18, 60, 34), outline=green, width=max(2, int(H * 0.008)))
+        _word(d, (x + W * 0.0475, y + H * 0.12), val, H * 0.10, white)
+    d.line([W * 0.02, H * 0.855, W * 0.98, H * 0.855], fill=(40, 46, 52), width=max(1, int(H * 0.006)))
+    for j, (lab, val, c) in enumerate((("LAST", "1:42.904", white), ("BEST", "1:42.318", green), ("POS", "3", white), ("LAP", "7/20", white), ("FUEL L", "38.2", teal))):
+        run(d, W * (0.02, 0.25, 0.47, 0.61, 0.80)[j], H * 0.93, lab, val, H * 0.058, c)
+    im.resize(LG.DASH_SCREEN["px"], Image.LANCZOS).save(os.path.join(out, LG.DASH_SCREEN["file"]), "PNG", optimize=True)
+
+
 def preview(out, sheet):
     names = sorted(f for f in os.listdir(out) if f.endswith((".jpg", ".png")))
     ims = [Image.open(os.path.join(out, f)).convert("RGB").resize((256, 256)) for f in names]
@@ -423,7 +561,8 @@ def main():
                     help="paint this many curved slots (and edge vanes) on the brake disc, for an unslotted disc mesh")
     o = ap.parse_args()
     os.makedirs(o.out, exist_ok=True)
-    makers = dict(carbon=carbon, grille=grille, tyre=tyre, fabric=fabric, alcantara=alcantara, brake_disc=brake_disc)
+    makers = dict(carbon=carbon, grille=grille, tyre=tyre, fabric=fabric, alcantara=alcantara, brake_disc=brake_disc, legends=legends,
+                  displays=displays)
     for k, f in makers.items():
         if o.only and k not in o.only.split(","):
             continue

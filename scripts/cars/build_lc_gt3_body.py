@@ -506,8 +506,8 @@ VIEWS = {
     "front": ((0.0, -8.0, 0.75), (0, 0, 0.55), 26),
     "rear": ((0.0, 8.0, 0.85), (0, 0, 0.55), 26),
     "top": ((0.0, 0.0, 9.0), (0, -0.0001, 0), 34),
-    # the cockpit camera's eye (car_extras: 0.262 m behind and 0.161 m above the steering wheel's centre)
-    "cockpit": ((0.362, 0.092, 0.996), (0.362, -2.0, 0.85), 16),
+    # the cockpit camera's eye (car_extras: 0.36 m behind and 0.20 m above the steering wheel's centre)
+    "cockpit": ((0.362, 0.39, 0.965), (0.362, -2.0, 0.85), 16),
     "wheel": ((2.2, -2.6, 0.55), (0.88, -1.35, 0.34), 50),
 }
 
@@ -1281,8 +1281,10 @@ def build_exterior(pal):
 # Cockpit: left-hand drive (the driver on +x), seat, dash, cage, inner skin; the steering wheel is the rig's STEER
 # ---------------------------------------------------------------------------------------------------------------
 DRIVER_X = 0.37
-STEER_PIVOT = Vector((DRIVER_X, -0.17, 0.835))
-STEER_TILT_DEG = 20.0  # the column's drop towards the nose
+# The driver sits well back, as in a front-engined GT3: the eye 0.45 m behind the windscreen's header and clear under
+# it, the wheel on a long column (lc_gt3_v2/lc_gt3_cockpit.py builds the cabin round these)
+STEER_PIVOT = Vector((DRIVER_X, 0.03, 0.765))
+STEER_TILT_DEG = 15.0  # the column's drop towards the nose
 
 
 def inner_skin(shell, pal, y0=-0.78, y1=1.50):
@@ -1495,7 +1497,7 @@ def car_extras(rig, steer_info):
     front_axle_z = -FRONT_AXLE_Y
     height = float(hi[2])
     cameras = {
-        "cockpit": {"pos": [round(sx - 0.008, 3), round(sy + 0.161, 3), round(sz - 0.262, 3)], "pitchDeg": -4, "fov": 58},
+        "cockpit": {"pos": [round(sx - 0.008, 3), round(sy + 0.200, 3), round(sz - 0.360, 3)], "pitchDeg": -4, "fov": 58},
         "tcam": {"pos": [0.0, round(height + 0.10, 3), round(sz - 0.55, 3)], "pitchDeg": -7, "fov": 58},
         "dash": {"pos": [round(sx, 3), round(sy + 0.125, 3), round(sz + 0.045, 3)], "pitchDeg": -3, "fov": 58},
         "bumper": {"pos": [0.0, 0.55, round(front_axle_z + 0.35, 3)], "pitchDeg": -3, "fov": 60},

@@ -24,7 +24,7 @@ checked by running it on this GLB):
   - a glass-named material with metalness 1 and no map is made a dielectric: mirror_glass is 0.98 for that reason.
 No game code changes are needed for anything here.
 
-Textures: textures/ beside this file, made by textures/make_lc_gt3_textures.py (numpy + Pillow), about 0.65 MB. They
+Textures: textures/ beside this file, made by textures/make_lc_gt3_textures.py (numpy + Pillow), about 0.9 MB with the cabin's legends and screen pages. They
 are embedded byte for byte (each data map's channels already sit where glTF wants them, so the exporter does not
 re-encode them; `check_glb` reports any it did).
 
@@ -65,6 +65,10 @@ TILE = {
 DISC_SPAN_M = 0.40       # the brake disc map's square
 DISC_CORNER = 0.125      # its corner holding the rims seen edge on
 DISC_R_OUT = 0.19        # the map's ring outer radius: each disc's own outer radius is mapped onto it
+# Sheets: where each "sheet" material's picture lies, {material name: (origin, ex, ey, width, height, space)}: the
+# picture's centre, its unit axes to the right and up, its size in metres; space "world" (the car's frame) or "local"
+# (the mesh's own, for the wheel). lc_gt3_cockpit.py fills it as it places the parts
+SHEETS = {}
 
 # Texture sets: files in TEX_DIR. ref: the colour map's linear value the material's colour stands for (its mean,
 # measured; the grille's strands, its holes being near black), so factor = colour / ref
@@ -110,6 +114,12 @@ SPECS = {
                                  metal=1.0, normal=0.7, sheen=(0.8, 0.45)),
     # brake disc: grey iron, lathe-finished pad track, darker unswept edges, faint heat tint
     "brake_disc_iron": dict(set="disc", uv="disc", color=None, rough=1.0, metal=1.0, normal=1.0),
+    # the cabin's printed legends and its screens' pages: one picture each, laid on by planar projection (SHEETS).
+    # map: a colour picture as it is; emit: an emissive one. The game redraws INT_DISPLAY (the wheel's screen) live
+    "interior_legend_console": dict(map="legend_console.png", uv="sheet", color=(0.02, 0.02, 0.022), rough=0.42, metal=0.0),
+    "steer_label_print": dict(map="legend_wheel.png", uv="sheet", color=(0.02, 0.02, 0.022), rough=0.5, metal=0.0),
+    "INT_DISPLAY": dict(emit="display_wheel.png", uv="sheet", color=(0.004, 0.004, 0.005), rough=0.2, metal=0.0, emit_strength=1.6),
+    "dash_lcd_page": dict(emit="display_dash.png", uv="sheet", color=(0.004, 0.004, 0.005), rough=0.2, metal=0.0, emit_strength=1.6),
     # plain values
     "trim_black_satin": dict(color=(0.022, 0.022, 0.024), rough=0.55, metal=0.0),
     # (no coat on the rims and callipers: the game takes any coated material for paint and gives it its satin
@@ -227,6 +237,13 @@ def build_material(m, spec):
         _set(b, "Base Color", (*color, 1.0))
         _set(b, "Roughness", rough)
         _set(b, "Metallic", metal)
+    if spec.get("map"):
+        tc = _tex(nt, spec["map"], False, (-500, 300), "EXTEND")
+        nt.links.new(tc.outputs["Color"], b.inputs["Base Color"])
+    if spec.get("emit"):
+        te = _tex(nt, spec["emit"], False, (-500, -300), "EXTEND")
+        nt.links.new(te.outputs["Color"], b.inputs["Emission Color"])
+        _set(b, "Emission Strength", spec.get("emit_strength", 1.0))
     if spec.get("coat"):
         _set(b, "Coat Weight", spec["coat"])
         _set(b, "Coat Roughness", spec.get("coat_rough", 0.03))
@@ -295,6 +312,8 @@ CAP_DOT = 0.7        # faces this square to a patch's axis are laid flat on thei
 
 def uv_spec(name, specs=None):
     s = (specs or SPECS).get(name)
+    if s and s.get("uv") == "sheet":
+        return "sheet", name
     if not s or not s.get("set"):
         return None
     return s.get("uv", "auto"), TILE.get(s.get("tile")) if s.get("tile") else None
@@ -340,6 +359,8 @@ def add_uvs(objects, specs=None):
                 _uv_tyre(faces, P, uvl, tile)
             elif mode == "disc":
                 _uv_disc(faces, P, uvl)
+            elif mode == "sheet":
+                _uv_sheet(faces, bm, o.matrix_world, P, uvl, SHEETS.get(tile))
             n += len(faces)
         bm.to_mesh(me)
         bm.free()
@@ -364,6 +385,19 @@ def _box_uv(p, nrm):
     if k == 1:
         return -s * p[..., 0], p[..., 2]
     return s * p[..., 0], p[..., 1]
+
+
+def _uv_sheet(faces, bm, world, P, uvl, sheet):
+    """The sheet's picture over the faces, by planar projection (faces of a sheet nobody placed keep (0, 0))"""
+    if not sheet:
+        return
+    o, ex, ey, w, h, space = sheet
+    o, ex, ey = (np.asarray(v, dtype=float) for v in (o, ex, ey))
+    for f in faces:
+        for lp in f.loops:
+            p = np.array((world @ lp.vert.co)[:]) if space == "world" else P[lp.vert.index]
+            d = p - o
+            lp[uvl].uv = (0.5 + float(d.dot(ex)) / w, 0.5 + float(d.dot(ey)) / h)
 
 
 def _uv_box(faces, P, uvl, tile):

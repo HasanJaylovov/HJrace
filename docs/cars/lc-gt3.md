@@ -73,13 +73,14 @@ python3 scripts/cars/build_lc_gt3_v2.py --compare artifacts/lc-gt3/compare.png -
 
 writes `public/cars/lc-gt3/model/lc-gt3.glb` (hosted like every car's files: `npm run upload-hosted`); `--compare`
 puts the concept beside renders through its matched cameras, `--renders` adds studio stills (`--gpu` renders with
-OptiX). About 254 000 triangles, a quarter of them in the cockpit.
+OptiX). About 255 000 triangles, a quarter of them in the cockpit.
 
 ![The concept (left) beside the model through the same cameras (right)](lc-gt3/renders/v2-compare.jpg)
 ![Front three-quarter](lc-gt3/renders/front34.jpg)
 ![Rear three-quarter](lc-gt3/renders/rear34.jpg)
 ![Side](lc-gt3/renders/side.jpg)
 ![Details: front wing cutaway and gill, tail, bonnet, glasshouse](lc-gt3/renders/details.jpg)
+![Cockpit: the driver's view, the cabin from the passenger's side, the wheel and the switch panel](lc-gt3/renders/cockpit.jpg)
 
 - **Matched cameras** (`cameras.json`): each concept image's camera solved from its wheels (wheel centres and tyre
   tops and bottoms on the 2.70 m wheelbase), so the model can be laid over the images.
@@ -116,7 +117,13 @@ OptiX). About 254 000 triangles, a quarter of them in the cockpit.
   centre-lock rims (ten-spoke at the front, closed dished discs at the rear, as the concept draws them: the disc is
   the wheel's own face, not a cover), slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
   grille mesh, seat fabric, alcantara, discs and rubber; a left-hand-drive race cockpit (a dark grey cage with a rear cross under the rear window, seat and harness, dash,
-  switch panel, pedal box, door cards, extinguisher). The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
+  switch panel, pedal box, door cards, extinguisher, data logger, drink bottle). The driver sits well back, as in
+  any front-engined GT3: the seat against the main hoop, the eye 0.3 m behind the cage's header and 12 cm under it
+  (the view ahead is clear from the dash top to the windscreen's top edge), the wheel on a long column, the console
+  running back from the dash to the driver's hand. The switch panel and the wheel carry legends (`lc_gt3_legends.py`:
+  plain function names, drawn by the texture script, no brands), the dash screen shows a still page, and the wheel's
+  screen is the material `INT_DISPLAY`, which the game redraws live with gear, speed and shift lights. The layout
+  was checked against other GT3 cabins as reference; every part is the script's own geometry and artwork. The game's ported-car layout (`CAR`, `BODY`, `STEER`, `WHEEL_xx`
   with `_RIM` and `_TYRE`, `HUB_xx`); the materials' names give the game's shaders.
 
 - **Studio** (`lc_gt3_studio.py`): the light, floor and cameras the renders here are made with, including the concept

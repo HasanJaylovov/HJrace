@@ -228,8 +228,8 @@ def main():
     v1 = load_v1()
     import lc_gt3_knife as K, lc_gt3_shell as S, lc_gt3_v2 as V2, lc_gt3_regions as R, lc_gt3_face as F
     import lc_gt3_wheels as W, lc_gt3_materials as MAT, lc_gt3_front_aero as FA, lc_gt3_rear_aero as RA, lc_gt3_cockpit as CK
-    import lc_gt3_panels as PN, lc_gt3_sides as SD
-    for m in (SD, K, S, V2, R, F, W, MAT, FA, RA, CK, PN):
+    import lc_gt3_panels as PN, lc_gt3_sides as SD, lc_gt3_legends as LG
+    for m in (SD, K, S, V2, R, F, W, MAT, FA, RA, LG, CK, PN):
         importlib.reload(m)
     # multi-spoke centre-lock wheels with grooved discs and callipers (v1 looks place_wheels up when it calls it, so
     # this covers the occluder wheels in build_body too)
@@ -253,7 +253,7 @@ def main():
     # the race cockpit (its own cage, fitted to the shell) and the racing wheel
     # ... and, on the shell as the cabin was fitted to it: the shut lines, the panels that open and the wiper
     v1.cockpit = lambda shell_, pal_: PN.after_cockpit(v1, shell_, pal_, trim(CK.cockpit(v1, shell_, pal_), ratio=0.78))
-    v1.steering_wheel = lambda pal_: (lambda sc_: (trim([sc_[0]], planar=1.0, ratio=0.7)[0], sc_[1]))(CK.steering_wheel(v1, pal_))
+    v1.steering_wheel = lambda pal_: CK.steering_wheel(v1, pal_, trim=lambda objs: trim(objs, planar=1.0, ratio=0.7))
     car, rig, steer_info = v1.build_car(pal)
     # PBR: carbon twill, grille mesh, tyre, fabric, alcantara and disc maps, and real-scale UVs for them
     MAT.upgrade_materials(v1, pal)
