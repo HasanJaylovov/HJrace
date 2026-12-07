@@ -3340,6 +3340,12 @@ def plan_ksanim_clips(clip_paths: dict[str, str], nodes: list[dict[str, Any]]) -
             # Prefer transform node (kind == 1) when both dummy & mesh share a name
             cands = by_name[tname]
             chosen = next((idx for idx in cands if nodes[idx].get('kind') == 1), cands[0])
+            # A track that holds the node still at its own rest transform is the clip's path down to the part that
+            # moves, not motion: a pedal clip that keys the car's root and its chassis would otherwise animate the
+            # whole car and leave no body
+            rest = nodes[chosen].get('local')
+            if rest is not None and all(np.allclose(m, mats[0], atol=1e-6) for m in mats) and np.allclose(mats[0], rest, atol=1e-5):
+                continue
             animated_node_indices.add(chosen)
             matched_tracks[tname] = mats
         if matched_tracks:
