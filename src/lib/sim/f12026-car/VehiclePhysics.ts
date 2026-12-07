@@ -4842,6 +4842,11 @@ export class VehiclePhysics {
       if (gb.upshiftNeutralS !== undefined && this.sinceUpshiftS < gb.upshiftNeutralS) engage = 0;
       // Running electric the motor turns with the gearbox, no clutch between them to slip
       else if (this.electricOnly) engage = 1;
+      // The control unit's clutch on an up-shift: let out over its release, slipping the engine's excess away
+      const uc = gb.upshiftClutch;
+      if (uc && !this.electricOnly && this.sinceUpshiftS < uc.homeS) {
+        engage = Math.min(engage, clamp((this.sinceUpshiftS - uc.releaseS) / Math.max(1e-6, uc.homeS - uc.releaseS), 0, 1));
+      }
     }
 
     // ---- manual-clutch stall & starter / bump-start recovery

@@ -436,6 +436,12 @@ export interface GearBoxData {
    */
   upshiftNeutralS?: number;
   /**
+   * The control unit works the clutch on an up-shift, as it does on a down-shift (`downshift`): out from the paddle,
+   * starting home at `releaseS` and fully home at `homeS` (s from the paddle), its capacity rising linearly between, so
+   * the engine's excess over the new gear slips away instead of shoving the driven wheels. Unset: the clutch stays home
+   */
+  upshiftClutch?: { releaseS: number; homeS: number };
+  /**
    * The up-shift cut (`upshiftCutS`) is the driver's foot off the pedal, a road car's: the throttle shuts as well as the
    * spark, so the engine slows on its overrun drag through the change. Without it, a race car's ignition cut: the
    * throttle stays open and only the spark goes
