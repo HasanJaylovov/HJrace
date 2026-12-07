@@ -107,6 +107,15 @@ def mat(name, rgb, metallic=0.0, rough=0.5, emission=None, alpha=1.0, coat=0.0, 
     return m
 
 
+def dim_specular(m, level):
+    """A material whose dielectric reflection is `level` of the usual 4 % (KHR_materials_specular): deep black
+    plastic that stays dark in a bright studio"""
+    b = m.node_tree.nodes["Principled BSDF"]
+    if "Specular IOR Level" in b.inputs:
+        b.inputs["Specular IOR Level"].default_value = 0.5 * level
+    return m
+
+
 def palette():
     return {
         "paint": mat("body_paint_primary", (0.86, 0.87, 0.88), rough=0.32, coat=1.0),
@@ -117,8 +126,8 @@ def palette():
         "glass": mat("glass_window_tint", (0.04, 0.05, 0.058), rough=0.03, alpha=0.32),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
         # the headlight's own clear lens (not the windows' tinted glass) and its deep near-black housing
-        "lamp_lens": mat("lc_headlight_lens", (0.92, 0.94, 0.96), rough=0.0, alpha=0.06),
-        "lamp_housing": mat("lc_headlight_housing", (0.004, 0.004, 0.005), rough=0.4),
+        "lamp_lens": mat("lc_headlight_lens", (0.012, 0.013, 0.015), rough=0.0, alpha=0.3),
+        "lamp_housing": dim_specular(mat("lc_headlight_housing", (0.003, 0.003, 0.0035), rough=0.45), 0.3),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
         # the tail's rain light as it looks switched off: a dark red lens (the game lights it itself in the wet)

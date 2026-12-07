@@ -27,7 +27,7 @@ FACE = dict(slot_depth=0.05, intake_depth=0.16, intake_floor=0.08, lamp_depth=0.
             lamp_lip=[(0.004, -0.0008), (0.0018, 0.0005), (0.0, -0.0012), (-0.002, -0.004), (-0.003, -0.007)],
             lamp_paint=3, lamp_wall=[(-0.004, -0.013), (-0.0075, -0.015), (-0.009, -0.042)],
             # LED bars: their centre line led_at of the way from the slit's top edge to its bottom one
-            lens_sink=0.002, led_half=0.0058, led_front=0.007, led_thick=0.007, led_plinth=0.003, led_at=0.40,
+            lens_sink=0.002, led_half=0.0042, led_front=0.007, led_thick=0.007, led_plinth=0.003, led_at=0.34,
             slot_lip=[(0.0045, -0.001), (0.003, 0.0012), (0.0008, 0.0018), (-0.0015, 0.0008)],
             slot_wall=[(-0.003, -0.003), (-0.013, -0.040)], slot_wall_lift=0.82,
             vent_lip=[(0.005, -0.0006), (0.003, 0.0012), (0.0005, 0.0012), (-0.0015, -0.0003)],
