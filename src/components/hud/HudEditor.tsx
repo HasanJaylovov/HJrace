@@ -741,11 +741,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
             />
           );
         })}
-        {/* Driving buttons moved on their own, over the rest; a picked button still in its row, over the row */}
-        {touchIds
-          .filter(isTouchButtonId)
+        {/* Driving buttons moved on their own, over the rest, and a picked button still in its row, over the row: one
+            list, so the frame under the finger is the same element when its first move takes it out of the row */}
+        {TOUCH_PART_IDS.filter(isTouchButtonId)
+          .filter((id) => tBoxes[id] && (!inRow(id) || pickedInRow?.id === id))
           .map((id) => frame({ kind: "touch", id }, tBoxes[id]!, { changed: touchParts?.[id] !== undefined, caution: crowded.has(id) }))}
-        {pickedInRow ? frame(pickedInRow, tBoxes[pickedInRow.id as TouchPartId]!, { changed: false }) : null}
       </div>
 
       {/* The bar sits where no frame is (centred a third of the way down if it can, the middle of a short screen), and

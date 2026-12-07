@@ -568,6 +568,10 @@ export function fitTouchLayouts(input: TouchFitInput, stacked: TouchClusters): T
   return { flat, stacked: finishFit(stacked, f, input.keepOuts, flat) };
 }
 
+/** The driving buttons' row and one of its own buttons placed alone: over the row it keeps its place there, so no clash */
+const ownButton = (p: PlacedItem, q: PlacedItem) =>
+  p.side === q.side && ((p.id === "buttons" && isTouchButtonId(q.id)) || (q.id === "buttons" && isTouchButtonId(p.id)));
+
 /**
  * Whether the player's own placements (placeTouchParts) put the stacked buttons' extra row into something the one row
  * keeps clear of: another control or a HUD panel. Then the one row stays, as the player laid it out.
@@ -579,7 +583,8 @@ export function touchStackCollides(flat: TouchFit, stacked: TouchFit, keepOuts: 
     if (b[i].side === "centre") continue;
     for (const k of keepOuts) if (overlaps(b[i].box, k, 0) && !overlaps(a[i].box, k, 0)) return true;
     for (let j = i + 1; j < b.length; j++) {
-      if (b[j].side !== "centre" && overlaps(b[i].box, b[j].box, 0) && !overlaps(a[i].box, a[j].box, 0)) return true;
+      if (b[j].side === "centre" || ownButton(b[i], b[j])) continue;
+      if (overlaps(b[i].box, b[j].box, 0) && !overlaps(a[i].box, a[j].box, 0)) return true;
     }
   }
   return false;
@@ -800,12 +805,12 @@ export function touchPartFromFit(fit: TouchFit, ctx: TouchPartsContext, id: Touc
 /**
  * The driving buttons still in the right cluster's row, where they sit in it: each row from the bottom, filled from the
  * side of the screen the row is on, with no gap for a button that is not up or that the player placed on its own (an
- * item of the fit's, from `placeTouchParts`). `up`: the buttons up now; null for every one the row holds, as the layout
- * editor draws it.
+ * item of the fit's, from `placeTouchParts`). A button placed on its own but still over the row keeps its place in it,
+ * so a nudge never slides its neighbour under it; once clear of the row, the rest close up. `up`: the buttons up now;
+ * null for every one the row holds, as the layout editor draws it.
  */
 export function touchButtonItems(shown: TouchFit, clusters: TouchClusters, up: ReadonlySet<TouchButtonId> | null): PlacedItem[] {
   const out: PlacedItem[] = [];
-  const own = new Set(shown.items.map((it) => it.id));
   for (const side of ["left", "right"] as const) {
     const row = clusters[side].find((it) => it.block);
     const block = row?.block;
@@ -815,10 +820,12 @@ export function touchButtonItems(shown: TouchFit, clusters: TouchClusters, up: R
     const size = block.size * at.scale;
     const step = (block.size + block.gap) * at.scale;
     const fromLeft = b.x + b.w / 2 < shown.frame.W / 2;
+    const own = new Map(shown.items.filter((it) => it.side === side && isTouchButtonId(it.id)).map((it) => [it.id, it.box]));
     block.rows.forEach((ids, r) => {
       ids
-        .filter((id) => (!up || up.has(id)) && !own.has(id))
+        .filter((id) => (!up || up.has(id)) && (!own.has(id) || overlaps(own.get(id)!, b, -0.5)))
         .forEach((id, i) => {
+          if (own.has(id)) return;
           const col = i % block.wrap;
           const y = b.y + b.h - (r + Math.floor(i / block.wrap)) * step - size;
           out.push({ id, side, box: { x: fromLeft ? b.x + col * step : b.x + b.w - col * step - size, y, w: size, h: size }, scale: at.scale });
