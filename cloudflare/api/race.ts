@@ -32,8 +32,10 @@
  * car lapping it is warned, then given 5 s) are applied in "log" as in "enforce"; BLUE_FLAGS "off" turns them off. A
  * game from before them drops their calls, and still gets their penalty in the result. Incidents go to the log in batches (INCIDENT_WRITE_MS).
  * The safety rating (src/lib/net/safety-rating.ts) is counted at the final result, once per race and driver, for the
- * drivers who proved their key (`identify`); with SAFETY_GHOSTS "on" and race control enforcing, a driver under the
- * ghost line races as a ghost.
+ * drivers who proved their key (`identify`). The ghosts (safety-rating.ts), each behind a switch: with SAFETY_GHOSTS
+ * "on" and race control enforcing, a driver on the safety ghost (under the ghost line, until back over a line that
+ * rises each time) races as a ghost; with SAFETY_PROBATION "on", so does a driver with fewer than three rated races or
+ * no proven key. A lone entrant races nobody, so is never ghosted.
  *
  * Sockets come through the Worker (GET /api/races/next, or /api/races/<n> to get back into a race under way), which
  * works out the slot from its own clock and passes it on in the query; nobody reaches this object directly.
@@ -57,7 +59,7 @@ import { raceSeatsOn, MAX_CARS } from "../../src/lib/net/grid-slots";
 import { SERVER_RELAY_INTERVAL_MS, StateRelay } from "../../src/lib/net/state-relay";
 import { RaceSteward, type StewardConfig, type StewardIncident, type StewardSnapshot } from "../../src/lib/net/steward/race-steward";
 import type { StewardCall, StewardCallKind } from "../../src/lib/net/wire";
-import { nextSafetyRating, SR_GHOST_LINE, SR_START } from "../../src/lib/net/safety-rating";
+import { nextSafetyStanding, safetyGhostReason, SR_START, type GhostSwitches, type SafetyStanding } from "../../src/lib/net/safety-rating";
 import { accountsOfKeys } from "./name-proof";
 import { PAIR_HEADER, SPILL_HEADER, SPILL_STATUS, splitOf, splitRaceId, storedSplitRaceId } from "../../src/lib/net/race-splits";
 import {
@@ -128,6 +130,8 @@ interface Entrant {
   vehicleMismatch?: boolean;
   /** Its safety rating, once its driver key is known (identify) */
   sr?: number;
+  /** Its standing for the ghosts (safety-rating.ts), with the rating */
+  standing?: SafetyStanding;
 }
 
 function asRequestedVehicle(raw: string | null): VehicleModelId | undefined {
@@ -738,10 +742,10 @@ export class RaceServer {
     keys[who.peer] = keyHash;
     await this.state.storage.put("keys", keys);
     // The lobby shows the driver's safety rating once it is known
-    const sr = await this.safetyRatingOf(keyHash);
-    if (sr !== undefined) {
+    const standing = await this.safetyStandingOf(keyHash);
+    if (standing !== undefined) {
       const now = entrantOf(ws);
-      if (now) ws.serializeAttachment({ ...now, identified: true, sr } satisfies Entrant);
+      if (now) ws.serializeAttachment({ ...now, identified: true, sr: Math.round(standing.sr * 10) / 10, standing } satisfies Entrant);
       await this.broadcastLobby();
     }
   }
@@ -895,17 +899,43 @@ export class RaceServer {
     return new Map(keyHashes.map((k) => [k, accounts?.get(k) ? `account:${accounts.get(k)}` : `key:${k}`]));
   }
 
-  /** A driver key's safety rating; undefined for a driver race control has not rated yet, or without the table */
-  private async safetyRatingOf(keyHash: string): Promise<number | undefined> {
+  /** A driver key's standing; undefined for a driver race control has not rated yet, or without the table */
+  private async safetyStandingOf(keyHash: string): Promise<SafetyStanding | undefined> {
     const db: D1Database | undefined = this.env.BOARD_DB;
     if (!db || !this.stewardConfig()) return undefined;
     try {
       const identity = (await this.safetyIdentities(db, [keyHash])).get(keyHash)!;
-      const row = await db.prepare("SELECT sr FROM safety_ratings WHERE identity = ?").bind(identity).first<{ sr: number }>();
-      return row ? Math.round(row.sr * 10) / 10 : undefined;
+      return (await this.standingsOf(db, [identity])).get(identity);
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * The standings of these identities, and whether the table has the ghost's columns (0019): without them (the
+   * migration not applied yet) the flags read as off and are not written
+   */
+  private async standingsOf(db: D1Database, identities: string[]): Promise<Map<string, SafetyStanding> & { ghostColumns?: boolean }> {
+    const out: Map<string, SafetyStanding> & { ghostColumns?: boolean } = new Map();
+    if (identities.length === 0) return out;
+    const marks = identities.map(() => "?").join(",");
+    type Row = { identity: string; sr: number; races: number; ghosted?: number; ghost_count?: number };
+    let rows: Row[];
+    try {
+      rows = (await db.prepare(`SELECT identity, sr, races, ghosted, ghost_count FROM safety_ratings WHERE identity IN (${marks})`).bind(...identities).all<Row>()).results;
+      out.ghostColumns = true;
+    } catch {
+      rows = (await db.prepare(`SELECT identity, sr, races FROM safety_ratings WHERE identity IN (${marks})`).bind(...identities).all<Row>()).results;
+      out.ghostColumns = false;
+    }
+    for (const r of rows) out.set(r.identity, { sr: r.sr, races: r.races, ghosted: r.ghosted === 1, ghostCount: r.ghost_count ?? 0 });
+    return out;
+  }
+
+  /** Which ghosts are on: the safety ghost needs race control enforcing, probation race control running */
+  private ghostSwitches(): GhostSwitches {
+    const config = this.stewardConfig();
+    return { safety: this.env.SAFETY_GHOSTS === "on" && config?.enforce === true, probation: this.env.SAFETY_PROBATION === "on" && config !== null };
   }
 
   /** The race's safety ratings, once: each proven driver's new rating from what race control counted */
@@ -923,11 +953,8 @@ export class RaceServer {
       const seen = new Set(done.results.map((r) => r.identity));
       const identities = [...new Set(peers.map((p) => ids.get(keys[p])!))].filter((i) => !seen.has(i));
       if (identities.length === 0) return;
-      const rows = await db
-        .prepare(`SELECT identity, sr FROM safety_ratings WHERE identity IN (${identities.map(() => "?").join(",")})`)
-        .bind(...identities)
-        .all<{ identity: string; sr: number }>();
-      const current = new Map(rows.results.map((r) => [r.identity, r.sr]));
+      const current = await this.standingsOf(db, identities);
+      const on = this.ghostSwitches();
       const writes: D1PreparedStatement[] = [];
       const counted = new Set<string>();
       for (const peer of peers) {
@@ -937,17 +964,25 @@ export class RaceServer {
         // A car that hardly raced (left on the first lap's opening metres) says nothing either way
         if (!race || race.km < 0.2) continue;
         counted.add(identity);
-        const before = current.get(identity) ?? SR_START;
-        const after = nextSafetyRating(before, race);
+        const before = current.get(identity);
+        // The safety ghost's flags move only where the table has them
+        const next = nextSafetyStanding(before, race, { ...on, safety: on.safety && current.ghostColumns === true });
+        const srBefore = before?.sr ?? SR_START;
         writes.push(
           db
             .prepare("INSERT OR IGNORE INTO safety_races (race_id, identity, sr_before, sr_after, km, close_km, points, finished_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(raceId, identity, before, after, race.km, race.closeKm, race.points, nowMs),
-          db
-            .prepare(
-              "INSERT INTO safety_ratings (identity, sr, races, km, close_km, points, updated_ms) VALUES (?, ?, 1, ?, ?, ?, ?) ON CONFLICT(identity) DO UPDATE SET sr = excluded.sr, races = races + 1, km = km + excluded.km, close_km = close_km + excluded.close_km, points = points + excluded.points, updated_ms = excluded.updated_ms",
-            )
-            .bind(identity, after, race.km, race.closeKm, race.points, nowMs),
+            .bind(raceId, identity, srBefore, next.sr, race.km, race.closeKm, race.points, nowMs),
+          current.ghostColumns
+            ? db
+                .prepare(
+                  "INSERT INTO safety_ratings (identity, sr, races, km, close_km, points, updated_ms, ghosted, ghost_count) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?) ON CONFLICT(identity) DO UPDATE SET sr = excluded.sr, races = races + 1, km = km + excluded.km, close_km = close_km + excluded.close_km, points = points + excluded.points, updated_ms = excluded.updated_ms, ghosted = excluded.ghosted, ghost_count = excluded.ghost_count",
+                )
+                .bind(identity, next.sr, race.km, race.closeKm, race.points, nowMs, next.ghosted ? 1 : 0, next.ghostCount)
+            : db
+                .prepare(
+                  "INSERT INTO safety_ratings (identity, sr, races, km, close_km, points, updated_ms) VALUES (?, ?, 1, ?, ?, ?, ?) ON CONFLICT(identity) DO UPDATE SET sr = excluded.sr, races = races + 1, km = km + excluded.km, close_km = close_km + excluded.close_km, points = points + excluded.points, updated_ms = excluded.updated_ms",
+                )
+                .bind(identity, next.sr, race.km, race.closeKm, race.points, nowMs),
         );
       }
       if (writes.length > 0) await db.batch(writes);
@@ -1150,10 +1185,14 @@ export class RaceServer {
       vehicle: pair.vehicle,
       startType,
     };
-    // A driver under the safety rating's ghost line races as a ghost (behind its switch)
-    if (this.env.SAFETY_GHOSTS === "on" && this.env.STEWARD_MODE === "enforce") {
-      const ghosts = entrants.filter((e) => e.sr !== undefined && e.sr < SR_GHOST_LINE).map((e) => e.peer);
-      if (ghosts.length > 0) race.ghostedPeers = ghosts;
+    // The ghosts (safety-rating.ts, each behind its switch): a driver on the safety ghost, a new driver on probation (a
+    // driver whose key never came, or whose rating had not come back yet, counts as new). A lone entrant races nobody
+    const on = this.ghostSwitches();
+    if ((on.safety || on.probation) && entrants.length > 1) {
+      const reasons = entrants.map((e) => [e.peer, safetyGhostReason(e.standing, on)] as const).filter(([, why]) => why !== null);
+      if (reasons.length > 0) race.ghostedPeers = reasons.map(([peer]) => peer);
+      const probation = reasons.filter(([, why]) => why === "probation").map(([peer]) => peer);
+      if (probation.length > 0) race.probationPeers = probation;
     }
     this.race = race;
     this.steward = undefined;

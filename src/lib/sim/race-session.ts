@@ -503,7 +503,7 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
-    this.stewards = new StewardClient(localPeerId, start.ghostedPeers);
+    this.stewards = new StewardClient(localPeerId, start.ghostedPeers, start.probationPeers);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
     this.present = new Set(roster.map((p) => p.peerId));

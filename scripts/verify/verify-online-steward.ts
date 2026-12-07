@@ -9,7 +9,7 @@ import { CarHistory, yawOf, type StatePacketLike } from '../../src/lib/net/stewa
 import { CarModeration } from '../../src/lib/net/steward/auto-moderation';
 import { BlueFlagRule } from '../../src/lib/net/steward/blue-flag-rule';
 import { StewardClient } from '../../src/lib/net/steward/steward-client';
-import { nextSafetyRating, safetyGrade, contactPoints, SR_START } from '../../src/lib/net/safety-rating';
+import { nextSafetyRating, nextSafetyStanding, safetyGhostReason, safetyGrade, contactPoints, ghostExitLine, SR_START, type SafetyStanding } from '../../src/lib/net/safety-rating';
 import { decodeState, encodeState, sanitizeControl, sanitizePacket, StateInfoMemory, stateInfoJson, PROTOCOL_VERSION } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 
@@ -453,6 +453,40 @@ function sideBySide(p: (t: number, tc: number) => Pose, k: (t: number, tc: numbe
   check('rating: the climb slows toward the top', nextSafetyRating(90, { km: 20, closeKm: 5, points: 0 }) - 90 < clean - SR_START);
   check('rating: grades', safetyGrade(85) === 'A' && safetyGrade(70) === 'B' && safetyGrade(50) === 'C' && safetyGrade(31) === 'D' && safetyGrade(10) === 'E');
   check('rating: contact points by closing speed', contactPoints(1) === 0 && contactPoints(2) === 1 && contactPoints(5) === 2 && contactPoints(12) === 4);
+}
+{
+  // The safety ghost and probation (safety-rating.ts)
+  const on = { safety: true, probation: true };
+  const st = (sr: number, races = 10, ghosted = false, ghostCount = 0): SafetyStanding => ({ sr, races, ghosted, ghostCount });
+  const clean = { km: 20, closeKm: 10, points: 0 };
+  const crash = { km: 20, closeKm: 10, points: 30 };
+  check('ghosts: unrated or under 3 races is probation; rated, not', safetyGhostReason(undefined, on) === 'probation' && safetyGhostReason(st(70, 2), on) === 'probation' && safetyGhostReason(st(70, 3), on) === null);
+  check('ghosts: under the line, or kept on, is the safety ghost (before probation)', safetyGhostReason(st(15, 1), on) === 'safety' && safetyGhostReason(st(25, 9, true, 1), on) === 'safety' && safetyGhostReason(st(25, 9), on) === null);
+  check('ghosts: each switch alone', safetyGhostReason(st(15), { safety: false, probation: true }) === null && safetyGhostReason(undefined, { safety: true, probation: false }) === null);
+  check('ghosts: the exit line rises 10 a time, to 60', ghostExitLine(1) === 30 && ghostExitLine(2) === 40 && ghostExitLine(9) === 60);
+  const dropped = nextSafetyStanding(st(30), crash, on);
+  check('ghosts: falling under the line puts a driver on it, counted once', dropped.ghosted && dropped.ghostCount === 1 && dropped.sr < 20, JSON.stringify(dropped));
+  const kept = nextSafetyStanding(st(25, 10, true, 1), clean, on);
+  check('ghosts: on it, a clean race over 20 but under 30 keeps it on', kept.ghosted && kept.ghostCount === 1 && kept.sr > 25 && kept.sr < 30, JSON.stringify(kept));
+  check('ghosts: on it, a race earns half the climb from distance alone', kept.sr - 25 < (nextSafetyRating(25, clean) - 25) / 2, `${kept.sr}`);
+  const off = nextSafetyStanding(st(29.9, 10, true, 1), { km: 200, closeKm: 0, points: 0 }, on);
+  check('ghosts: back over the exit line comes off it, the count kept', !off.ghosted && off.ghostCount === 1 && off.sr >= 30, JSON.stringify(off));
+  const again = nextSafetyStanding(st(22, 10, false, 1), crash, on);
+  check('ghosts: put on it again, the count goes up (exit line 40)', again.ghosted && again.ghostCount === 2 && ghostExitLine(again.ghostCount) === 40, JSON.stringify(again));
+  const legacy = nextSafetyStanding(st(15, 10, false, 0), clean, on);
+  check('ghosts: under the line without the flag (a report, the switch just turned on) counts as put on it', legacy.ghosted && legacy.ghostCount === 1, JSON.stringify(legacy));
+  const switchedOff = nextSafetyStanding(st(30), crash, { safety: false, probation: true });
+  check('ghosts: switched off, no flag moves and the race counts in full', !switchedOff.ghosted && switchedOff.ghostCount === 0 && switchedOff.races === 11 && switchedOff.sr === nextSafetyRating(30, crash));
+}
+{
+  // A player ghosted for the race is told why at the start
+  const fresh = new StewardClient('me', ['me', 'x'], ['me']);
+  const low = new StewardClient('me', ['me'], []);
+  const fine = new StewardClient('me', ['x'], ['x']);
+  const at0 = fresh.feed(0, (p) => p)[0];
+  check('notice: a player on probation is told at the start', at0?.kind === 'info' && /ghost/i.test(at0.text) && /3/.test(at0.detail ?? ''), JSON.stringify(at0));
+  check('notice: on the safety ghost the reason is the rating', /rating/i.test(low.feed(1, (p) => p)[0]?.detail ?? ''));
+  check('notice: gone after the start, and never for a player not ghosted', fresh.feed(30, (p) => p).length === 0 && fine.feed(0, (p) => p).length === 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

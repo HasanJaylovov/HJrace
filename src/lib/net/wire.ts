@@ -372,8 +372,10 @@ export interface RaceStartInfo {
   rules?: MpRaceRules;
   /** The qualifying classification the grid was drawn from, quickest first */
   qualifying?: QualifyingTime[];
-  /** Cars every other car passes through for the whole race (a safety rating under the ghost line) */
+  /** Cars every other car passes through for the whole race (on the safety ghost, or on probation) */
   ghostedPeers?: string[];
+  /** Of `ghostedPeers`, the new drivers on probation (safety-rating.ts); the others are on the safety ghost */
+  probationPeers?: string[];
 }
 
 /** One car in the official result (src/lib/net/official-result.ts) */
@@ -963,6 +965,8 @@ export function sanitizeStart(v: unknown): RaceStartInfo | null {
   if (qualifying !== undefined) out.qualifying = qualifying;
   const ghostedPeers = sanitizePeerIdList(s.ghostedPeers);
   if (ghostedPeers !== undefined) out.ghostedPeers = ghostedPeers;
+  const probationPeers = sanitizePeerIdList(s.probationPeers)?.filter((p) => ghostedPeers?.includes(p));
+  if (probationPeers !== undefined && probationPeers.length > 0) out.probationPeers = probationPeers;
   return out;
 }
 
