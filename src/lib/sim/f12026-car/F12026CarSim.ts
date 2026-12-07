@@ -4215,9 +4215,17 @@ export class F12026CarSim implements SimulatorCar {
       // on the sprung body, so this is where the rigs put the unsprung wheel
       _v.set(w.hardpoint.x, 0, w.hardpoint.z).applyQuaternion(q).add(this.worldPosition);
       const c = vis.contactInCar!;
+      const upY = Math.max(0.5, _ey.y);
       c.x = w.hardpoint.x;
-      c.y = (v.tyreBottomY(w) - _v.y) / Math.max(0.5, _ey.y);
+      c.y = (v.tyreBottomY(w) - _v.y) / upY;
       c.z = w.hardpoint.z;
+      // The unsprung hub on the same terms, and its rate against the car frame as it is drawn carried forward (by the
+      // body's velocity): read only, for the rigs to seat the drawn wheel where the physics has it
+      const hub = (vis.hubInCar ??= { x: 0, y: 0, z: 0 });
+      hub.x = w.hardpoint.x;
+      hub.y = (w.hubY - _v.y) / upY;
+      hub.z = w.hardpoint.z;
+      vis.hubRateInCarMs = (w.hubVy - v.velocity.y) / upY;
     }
   }
 
