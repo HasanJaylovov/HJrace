@@ -86,11 +86,14 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** Steering knob diameter (px) */
 const KNOB = 52;
 /**
- * The touch pads are drawn as ghosts over the driving view: a faint wash and a thin ring, no card, no blur, lighting
- * up only under a finger. The dark hairline keeps them visible over a bright sky or a white kerb.
+ * The touch pads are drawn as bare outlines over the driving view, as bare as the Phone HUD's type: no wash, no card,
+ * no blur, a bright ring with a dark edge that keeps it visible over a bright sky or a white kerb, lighting up only
+ * under a finger
  */
-const GHOST_BG = "rgb(0 0 0 / 0.2)";
-const GHOST_RING = "inset 0 0 0 1.5px rgb(255 255 255 / 0.26), 0 0 0 1px rgb(0 0 0 / 0.16)";
+const GHOST_BG = "transparent";
+const GHOST_RING = "inset 0 0 0 2px rgb(255 255 255 / 0.72), 0 0 0 1px rgb(0 0 0 / 0.4)";
+/** How much of its colour an idle pedal's ring carries (%): near full, with no wash behind it */
+const PEDAL_RING = 90;
 /** Mixes a CSS colour with transparency (the pedal colours are theme variables) */
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
@@ -709,7 +712,7 @@ const Pedal: React.FC<PedalProps> = ({ label, width, height, phone, color, icon,
         height,
         touchAction: "none",
         backgroundColor: pressed ? tint(color, 14) : auto ? tint(color, 10) : GHOST_BG,
-        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+        boxShadow: `inset 0 0 0 1.5px ${tint(color, pressed ? 95 : auto ? 75 : PEDAL_RING)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
       }}
       onPointerDown={down}
       onPointerMove={move}
@@ -860,7 +863,7 @@ const HoldButton: React.FC<HoldButtonProps> = ({
           backgroundColor: pressed ? tint(color, 55) : auto ? tint(color, 10) : GHOST_BG,
           boxShadow: pressed
             ? `inset 0 0 0 2px ${color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-            : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+            : `inset 0 0 0 1.5px ${tint(color, auto ? 75 : PEDAL_RING)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
           color: pressed ? HUD_WHITE : color,
         }}
       >
@@ -1034,7 +1037,7 @@ const HoldButtonPair: React.FC<{
           backgroundColor: spec.pressed ? tint(spec.color, 55) : spec.auto ? tint(spec.color, 10) : GHOST_BG,
           boxShadow: spec.pressed
             ? `inset 0 0 0 2px ${spec.color}, 0 0 0 1px rgb(0 0 0 / 0.16)`
-            : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : 55)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
+            : `inset 0 0 0 1.5px ${tint(spec.color, spec.auto ? 75 : PEDAL_RING)}, 0 0 0 1px rgb(0 0 0 / 0.16)`,
           color: spec.pressed ? HUD_WHITE : spec.color,
         }}
       >
@@ -1093,7 +1096,7 @@ const GhostButton: React.FC<GhostButtonProps> = ({ label, children, onTap, on, a
     type="button"
     aria-label={label}
     aria-pressed={on === undefined ? undefined : on}
-    className={`pointer-events-auto touch-none flex size-(--lc-touch-button) items-center justify-center rounded-full active:scale-95 ${dim ? "opacity-45" : ""}`}
+    className={`pointer-events-auto touch-none flex size-(--lc-touch-button) items-center justify-center rounded-full [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.7))] active:scale-95 ${dim ? "opacity-45" : ""}`}
     style={{
       touchAction: "none",
       color: on ? HUD_VOID : HUD_WHITE,
@@ -1124,7 +1127,7 @@ const ChromeButton: React.FC<{
   <button
     type="button"
     aria-label={label}
-    className="pointer-events-auto touch-none flex size-11 items-center justify-center rounded-full bg-lc-void/45 text-lc-chalk shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] active:scale-95"
+    className="pointer-events-auto touch-none flex size-11 items-center justify-center rounded-full text-lc-chalk shadow-[inset_0_0_0_2px_rgb(255_255_255/0.72),0_0_0_1px_rgb(0_0_0/0.4)] active:scale-95"
     style={{ touchAction: "none" }}
     onPointerDown={(e) => {
       e.preventDefault();
