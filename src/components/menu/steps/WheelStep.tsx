@@ -244,6 +244,7 @@ const STEER_LOCK_CLASSES = [
   // The two road cars turn through different locks
   { name: "Suzuki Liana", models: ["liana"] },
   { name: "VW Scirocco", models: ["vw-scirocco-gtx"] },
+  { name: "CAT04", models: ["cat04"] },
 ] as const;
 
 

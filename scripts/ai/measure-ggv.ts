@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|lc-lmdh|nissan-r33-jgtc|
  *     nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|bmw-m6-gt3|
- *     f1-2007|ka100|all] [--out public/ai/ggv.json]
+ *     f1-2007|ka100|cat04|all] [--out public/ai/ggv.json]
  *
  * Cornering: an ISO 4138-style slow steer ramp at each held speed, the best 1 s mean lateral g (scripts/lib/handling-
  * tests.ts). Braking: full pedal with the AI's ABS from each speed, the mean deceleration from 0.15 s to 0.5 s.
@@ -27,6 +27,7 @@ import { createBmwM6Gt3Sim } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { createF12007Sim } from '../../src/lib/sim/f1-2007/F12007Sim';
 import { createVwSciroccoSim } from '../../src/lib/sim/road/VwSciroccoSim';
 import { createKa100KartSim } from '../../src/lib/sim/kart/Ka100Sim';
+import { createCat04Sim } from '../../src/lib/sim/fs/Cat04Sim';
 import { createLc26Sim } from '../../src/lib/sim/f12026-car/Lc26Sim';
 import { createLc25Sim } from '../../src/lib/sim/f12025-car/Lc25Sim';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
@@ -51,7 +52,8 @@ type CarId =
   | 'porsche-934-rsr'
   | 'f1-2007'
   | 'bmw-m6-gt3'
-  | 'ka100';
+  | 'ka100'
+  | 'cat04';
 const argv = process.argv.slice(2);
 const opt = (name: string, fallback: string) => {
   const i = argv.indexOf(`--${name}`);
@@ -82,6 +84,7 @@ const makers: Record<CarId, () => SimulatorCar> = {
   'bmw-m6-gt3': () => createBmwM6Gt3Sim(pad),
   'f1-2007': () => createF12007Sim(pad),
   ka100: () => createKa100KartSim(pad),
+  cat04: () => createCat04Sim(pad),
 };
 
 function straightLine(make: () => SimulatorCar, vMs: number, mode: 'brake' | 'throttle', windowS: number): number {
@@ -106,9 +109,15 @@ function straightLine(make: () => SimulatorCar, vMs: number, mode: 'brake' | 'th
 const result: Record<string, { speedsMs: number[]; latG: number[]; brakeG: number[]; accelG: number[] }> = {};
 for (const id of (which === 'all' ? Object.keys(makers) : [which]) as CarId[]) {
   const make = makers[id];
-  // The road car tops out near 52 m/s, the kart near 27.5
+  // The road car tops out near 52 m/s, the kart near 27.5, the Formula Student car near 30 on its default sprockets
   const speeds =
-    id === 'liana' ? [10, 15, 20, 25, 30, 35, 40, 45, 50] : id === 'ka100' ? [5, 8, 11, 14, 17, 20, 23, 26] : [15, 25, 35, 45, 55, 65, 75, 85];
+    id === 'liana'
+      ? [10, 15, 20, 25, 30, 35, 40, 45, 50]
+      : id === 'ka100'
+        ? [5, 8, 11, 14, 17, 20, 23, 26]
+        : id === 'cat04'
+          ? [6, 9, 12, 15, 18, 21, 24, 27, 30]
+          : [15, 25, 35, 45, 55, 65, 75, 85];
   const row = { speedsMs: speeds, latG: [] as number[], brakeG: [] as number[], accelG: [] as number[] };
   for (const v of speeds) {
     row.latG.push(steadyRamp(make, v, 10).maxG);

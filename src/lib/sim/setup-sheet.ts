@@ -29,6 +29,7 @@ import { PORSCHE_934_RSR_CONFIG } from "./classic/Porsche934RsrConfig";
 import { F12007_CONFIG } from "./f1-2007/F12007Config";
 import { VW_SCIROCCO_CONFIG } from "./road/VwSciroccoConfig";
 import { KA100_KART_CONFIG } from "./kart/Ka100Config";
+import { CAT04_CONFIG } from "./fs/Cat04Config";
 import { type CarPhysicsConfig, racesOnBlankets } from "./f12026-car/F12026CarConfig";
 
 export type SetupClassId = "f1" | "gt3";
@@ -55,6 +56,8 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "chaparral-2d-67": "gt3",
   "porsche-934-rsr": "gt3",
   "f1-2007": "f1",
+  // No wings, no ERS: the GT3 sheet
+  cat04: "gt3",
   // No wings, no ERS: the GT3 sheet, without the brake bias it doesn't have
   ka100: "gt3",
 };
@@ -202,6 +205,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "porsche-934-rsr": { ...rigidBaseline(PORSCHE_934_RSR_CONFIG, "porsche-934-rsr"), brakeBiasRangePct: [52, 80] },
   // Its adjuster [spec setup.ini FRONT_BIAS]
   "f1-2007": { ...rigidBaseline(F12007_CONFIG, "f1-2007"), brakeBiasRangePct: [53, 62] },
+  // Its adjuster [spec setup.ini FRONT_BIAS]
+  cat04: { ...rigidBaseline(CAT04_CONFIG, "cat04"), brakeBiasRangePct: [55, 71] },
   // Brakes on the rear axle alone: the sheet shows no bias
   ka100: rigidBaseline(KA100_KART_CONFIG as unknown as CarPhysicsConfig, "ka100"),
 };
@@ -227,6 +232,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "chaparral-2d-67": CHAPARRAL_2D_67_CONFIG as unknown as CarPhysicsConfig,
   "porsche-934-rsr": PORSCHE_934_RSR_CONFIG as unknown as CarPhysicsConfig,
   "f1-2007": F12007_CONFIG as unknown as CarPhysicsConfig,
+  cat04: CAT04_CONFIG as unknown as CarPhysicsConfig,
   ka100: KA100_KART_CONFIG as unknown as CarPhysicsConfig,
 };
 

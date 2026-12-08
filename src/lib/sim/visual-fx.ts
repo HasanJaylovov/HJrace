@@ -32,6 +32,7 @@ import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from './classic/Chaparral
 import { PORSCHE_934_RSR_CONFIG } from './classic/Porsche934RsrConfig';
 import { F12007_CONFIG } from './f1-2007/F12007Config';
 import { KA100_KART_CONFIG } from './kart/Ka100Config';
+import { CAT04_CONFIG } from './fs/Cat04Config';
 import { f12007BodyUrl } from '@/lib/cars/f1-2007-skins';
 import { VW_SCIROCCO_CONFIG } from './road/VwSciroccoConfig';
 import { AMG_GT3_CONFIG } from './gt3/AmgGt3Config';
@@ -1907,6 +1908,11 @@ const PORTED_ONLY = {
     url: '/cars/ka100/model/ka100.glb',
     config: KA100_KART_CONFIG,
     lockDeg: CAR_WHEEL_LOCKS_DEG.ka100,
+  },
+  cat04: {
+    url: '/cars/cat04/model/cat04.glb',
+    config: CAT04_CONFIG,
+    lockDeg: CAR_WHEEL_LOCKS_DEG.cat04,
   },
 } as const satisfies Partial<Record<VehicleModelId, { url: string; config: unknown; lockDeg: number }>>;
 type PortedKind = keyof typeof PORTED_ONLY;

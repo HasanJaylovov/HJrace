@@ -371,6 +371,14 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     flareSizeM: 0.12,
     rearFlareSizeM: 0.12,
   },
+  // The CAT04's one rain light (GEO_BrakeLight, 9 cm wide), on the centreline under its rear impact structure
+  cat04: {
+    rearZM: -0.91,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.23,
+    rearFlareSizeM: 0.12,
+    measured: true,
+  },
   // No front lamps (an F1 car, see the class); the front values sit on the nose top of the Qvist body all the same
   lc26: {
     halfWidthM: 0.16,

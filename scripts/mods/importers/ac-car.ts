@@ -75,6 +75,7 @@ const BASE_SOUND: Record<VehicleModelId, string> = {
   'porsche-934-rsr': 'porsche-934-rsr',
   // The bank the kart itself plays until it has its own
   ka100: 'liana',
+  cat04: 'cat04',
 };
 
 export function soundCarFor(base: VehicleModelId, limiterRpm: number, turbo: boolean): string {

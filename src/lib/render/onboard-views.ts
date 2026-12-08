@@ -50,6 +50,8 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Just past a kart's wheel, which sits low and about 0.45 m ahead of the upright driver's eye, over the nose [est:
   // to be placed on the body once it is in]
   ka100: { fromEye: [0, -0.1, 0.55], pitchDeg: -8, fovDeg: 58 },
+  // Just past its small wheel, over the short nose [est: placed on the body]
+  cat04: { fromEye: [0, -0.04, 0.3], pitchDeg: -8, fovDeg: 58 },
 };
 
 /** A car not in the table: a little ahead of and below the eye */

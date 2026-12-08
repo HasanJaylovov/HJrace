@@ -189,6 +189,19 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 70° of rim lock on a 2.41:1 steering, 1.05 m between the axles
     lockKappa: Math.tan((70 / 2.41) * (Math.PI / 180)) / 1.05,
   },
+  // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car cat04` (warm tyres, 3.7 l of fuel, semi-pro aids). It
+  // tops out near 108 km/h on its default sprockets, so its columns stop at 30 m/s. At 22 km/h it turns on full lock.
+  // Braking from a flat-out run-up, the way a braking zone starts (the steady-speed runs at 76 and 86 km/h catch a
+  // shift): in first, under 48 km/h, the engine's inertia through the 24.7:1 gearing holds the rears up and it stops at
+  // under 1 g; with the clutch pulled it pulls 1.3 g there
+  cat04: {
+    speedsMs: [6, 9, 12, 15, 18, 21, 24, 27, 30],
+    latG: [0.69, 1.16, 1.27, 1.27, 1.29, 1.31, 1.32, 1.33, 1.35],
+    brakeG: [0.72, 0.85, 0.97, 1.42, 1.36, 1.49, 1.56, 1.6, 1.61],
+    accelG: [0.66, 0.59, 0.64, 0.54, 0.38, 0.62, 0.43, 0.31, -0.01],
+    // 100° of rim lock on a 5.04:1 rack, 1.525 m between the axles
+    lockKappa: Math.tan((100 / 5.04) * (Math.PI / 180)) / 1.525,
+  },
 };
 
 export const G = 9.81;

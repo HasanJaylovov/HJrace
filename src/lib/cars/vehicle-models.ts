@@ -35,6 +35,8 @@ import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
+import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
+import { CAT04_CONFIG } from "@/lib/sim/fs/Cat04Config";
 import { VW_SCIROCCO_SIM_PROFILE, createVwSciroccoSim } from "@/lib/sim/road/VwSciroccoSim";
 import { VW_SCIROCCO_CONFIG } from "@/lib/sim/road/VwSciroccoConfig";
 import { KA100_KART_SIM_PROFILE, createKa100KartSim } from "@/lib/sim/kart/Ka100Sim";
@@ -310,6 +312,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     rigConfig: F12007_CONFIG,
     gt3Cockpit: false,
     floorSparks: true,
+  },
+  // iballobar13's CAT04: its only body is its ported GLB, which brings its own cameras
+  cat04: {
+    id: "cat04",
+    classId: "fs",
+    createSim: (track, trackRoot) => createCat04Sim(track, trackRoot),
+    limiterRpm: CAT04_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 14000,
+    tyreSetupRanges: CAT04_SIM_PROFILE,
+    simProfile: CAT04_SIM_PROFILE,
+    rigConfig: CAT04_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
   },
   // A KA100 Senior sprint kart on ohyeah2389's kart physics: one gear, a centrifugal clutch, rear brakes only. Its only
   // body is its ported GLB, which brings its own cameras

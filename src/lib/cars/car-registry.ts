@@ -16,6 +16,7 @@ import { PORSCHE_934_RSR_SOUND } from "@/lib/sim/classic/Porsche934RsrSim";
 import { VW_SCIROCCO_SOUND } from "@/lib/sim/road/VwSciroccoSim";
 import { CHAPARRAL_2D_67_SOUND, CHAPARRAL_2D_SOUND } from "@/lib/sim/classic/Chaparral2dSim";
 import { F12007_SOUND } from "@/lib/sim/f1-2007/F12007Sim";
+import { CAT04_SOUND } from "@/lib/sim/fs/Cat04Sim";
 import { KA100_KART_SOUND } from "@/lib/sim/kart/Ka100Sim";
 import { NISSAN_R32_SKINS, NISSAN_R33_SKINS } from "./classic-skins";
 import { BMW_M1_PROCAR_SKINS, PORSCHE_934_RSR_SKINS, VW_SCIROCCO_SKINS } from "./pfalzdriver-skins";
@@ -60,6 +61,7 @@ export type BuiltInCarId =
   | "chaparral-2d-67"
   | "porsche-934-rsr"
   | "f1-2007"
+  | "cat04"
   | "ka100";
 
 /**
@@ -155,6 +157,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "chaparral-2d-67": "modRelease",
   "porsche-934-rsr": "modRelease",
   "f1-2007": "modReleaseTeams",
+  cat04: "modRelease",
   ka100: "kart",
 };
 
@@ -336,6 +339,22 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
   },
 ];
 
+/**
+ * The CAT04's three liveries, from iballobar13's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]:
+ * the GLB's own black #00 first, which changes nothing. The mod's two other folders repeat these two with another
+ * driver's suit and are left out
+ */
+const CAT04_SKINS: readonly CarSkin[] = [
+  { id: "54_black_cat04_etseibmotorsport", name: "#00 Black", swatch: ["#f8f8f8", "#181818"], files: [] },
+  { id: "54_racing_cat04_etseibmotorsport", name: "#54 Racing", swatch: ["#f8f8f8", "#f88808"], files: ["bodywork.jpg"] },
+  {
+    id: "57_cat01_etseibmotorsport",
+    name: "#57 CAT01 Hommage",
+    swatch: ["#f88808", "#f8f8f8"],
+    files: ["bodywork.jpg", "cockpit_belt.jpg", "orange_metal.jpg", "rim.jpg"],
+  },
+];
+
 export interface CarDefinition {
   id: CarId;
   classId: CarClassId;
@@ -475,6 +494,32 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: f12007BodyUrl("ferrari"),
     skins: F1_2007_SKINS,
     sound: F12007_SOUND,
+  },
+  {
+    id: "cat04",
+    classId: "fs",
+    title: "ETSEIB Motorsport CAT04",
+    // The data names no engine [spec ui_car.json, engine.ini]: its power and its motorcycle's gearbox
+    sub: "2011 · 82 bhp · motorcycle gearbox",
+    badge: "CAT04",
+    quality: "own",
+    // iballobar13's car, model, liveries, sound, physics and gearbox, used with the author's permission (CREDITS.md).
+    // The author has no page for it: the credit links their profile
+    credit: {
+      title: "ETSEIB Motorsport CAT04",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/members/iballobar13.1550202/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      note: "Its motorcycle gearbox, neutral between first and second, is iballobar13's Motorcycle Sequential Gearbox.",
+    },
+    physics: "cat04",
+    // Its last season [spec ui_car.json: restored in 2026, 15 years after its last competition]
+    year: 2011,
+    modelUrl: "/cars/cat04/model/cat04.glb",
+    skins: CAT04_SKINS,
+    sound: CAT04_SOUND,
   },
   {
     id: "amg-gt3",
