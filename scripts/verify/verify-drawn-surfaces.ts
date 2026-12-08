@@ -146,13 +146,16 @@ function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.Buffe
   const colliderGeo = collider.geometry;
   const RULES: DrawnSurfaceRule[] = [
     { materials: ['road2'], surface: 'road', from: ['grass'], within: { bands: [[20, 60, -1, 5, 8]] }, note: 'band' },
+    { materials: ['road2'], surface: 'road', from: ['grass'], within: { profiles: [{ side: -1, stations: [[70, 5, 7], [90, 5, 11]] }] }, note: 'profile' },
     { materials: null, surface: 'runoff', from: ['road'], overRoadCollider: true, within: { bands: [[100, 140, 1, 8, 14]] }, note: 'over the road collider' },
   ];
   const hit = createGroundHit();
   const at = (q: TrackColliderQuery, s: number, lat: number) => (q.query(-lat, s, 1, hit) ? hit.surface : 'none');
   const q = TrackColliderQuery.fromTrackRoot(root, DEFAULT_SURFACE_TABLE, { conformSurfaces: true, prepare: (r) => applyDrawnSurfaceRules(r, track, [], RULES) });
-  check('a band: drawn street over grass is road between its offsets, on its side, along its stretch', at(q, 40, -6.5) === 'road' && at(q, 40, -9) === 'grass' && at(q, 80, -6.5) === 'grass',
-    [at(q, 40, -6.5), at(q, 40, -9), at(q, 80, -6.5)].join(' '));
+  check('a band: drawn street over grass is road between its offsets, on its side, along its stretch', at(q, 40, -6.5) === 'road' && at(q, 40, -9) === 'grass' && at(q, 80, -10.5) === 'grass',
+    [at(q, 40, -6.5), at(q, 40, -9), at(q, 80, -10.5)].join(' '));
+  check('a profile: interpolates its offsets between stations', at(q, 72, -6.5) === 'road' && at(q, 72, -8.5) === 'grass' && at(q, 88, -9.8) === 'road' && at(q, 88, -11.5) === 'grass',
+    [at(q, 72, -6.5), at(q, 72, -8.5), at(q, 88, -9.8), at(q, 88, -11.5)].join(' '));
   const off = at(q, 120, 10);
   check("over the road collider: run-off within the band, off the track, at the collider's height", off === 'runoff' && !hit.props.validTrack && Math.abs(hit.height) < 1e-3, `${off} ${hit.height}`);
   check('the road collider is left as it is, and road past the band', collider.geometry === colliderGeo && [at(q, 120, 6), at(q, 120, 15), at(q, 160, 10)].every((s) => s === 'road'),
