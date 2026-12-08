@@ -30,10 +30,14 @@ import {
   PAD_PEDALS,
   samePedalSource,
   RESERVED_CODES,
+  DEFAULT_PAD_STEER_STICK,
+  PAD_STEER_STICKS,
+  pedalsOffSteerStick,
   type KeyBindings,
   type PadButtonBindings,
   type PadPedalSource,
   type PadPedalSources,
+  type PadSteerStick,
 } from "@/lib/input/bindings";
 import {
   DEFAULT_WHEEL_SETTINGS,
@@ -248,6 +252,11 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
    * stick steers only until the phone sends a tilt reading
    */
   phoneTilt: boolean;
+  /**
+   * The stick that steers (#342): the left, or the right. The stick pedals sit on the other one (`pedalsOffSteerStick`),
+   * and looking around is off while the right stick steers
+   */
+  steerStick: PadSteerStick;
 }
 
 /** What the lightbar shows while driving: the revs (green to red, flashing at the shift), the driver colour, nothing */
@@ -586,6 +595,7 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   freeLookRange: 1,
   freeLookInvertY: false,
   phoneTilt: false,
+  steerStick: DEFAULT_PAD_STEER_STICK,
   ...DEFAULT_DEVICE_ASSIST_TUNING,
 };
 
@@ -1089,6 +1099,7 @@ function parsePedalSources(v: unknown): PadPedalSources {
 function parsePadTuning(v: unknown): PadTuning {
   const d = DEFAULT_PAD_TUNING;
   if (!isObj(v)) return structuredClone(d);
+  const steerStick = oneOf(v.steerStick, PAD_STEER_STICKS, d.steerStick);
   return {
     steeringRate: num(v.steeringRate, 0.1, 1.5, d.steeringRate),
     deadzone: num(v.deadzone, 0, 0.3, d.deadzone),
@@ -1096,8 +1107,8 @@ function parsePadTuning(v: unknown): PadTuning {
     linearity: num(v.linearity, 0.5, 3, d.linearity),
     throttleGamma: num(v.throttleGamma, 0.5, 3, d.throttleGamma),
     brakeGamma: num(v.brakeGamma, 0.5, 3, d.brakeGamma),
-    // Saves from before pedal sources have none: the triggers, as they drove
-    pedalSources: parsePedalSources(v.pedalSources),
+    // Saves from before pedal sources have none: the triggers, as they drove. No pedal on the stick that steers
+    pedalSources: pedalsOffSteerStick(parsePedalSources(v.pedalSources), steerStick),
     stickPedalDeadzone: num(v.stickPedalDeadzone, 0, 0.3, d.stickPedalDeadzone),
     triggerRumble: bool(v.triggerRumble, d.triggerRumble),
     triggerSlipAlwaysOn: bool(v.triggerSlipAlwaysOn, d.triggerSlipAlwaysOn),
@@ -1105,6 +1116,7 @@ function parsePadTuning(v: unknown): PadTuning {
     freeLookRange: num(v.freeLookRange, FREE_LOOK_RANGE_MIN, FREE_LOOK_RANGE_MAX, d.freeLookRange),
     freeLookInvertY: bool(v.freeLookInvertY, d.freeLookInvertY),
     phoneTilt: bool(v.phoneTilt, d.phoneTilt),
+    steerStick,
     ...sanitizeAssistTuning(v),
   };
 }

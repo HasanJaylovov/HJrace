@@ -1267,7 +1267,7 @@ export class DriveSession {
     const freeLookTuning: FreeLookTuning = { range: 1, invertY: false };
     const helmetCamFrame: CameraRigHelmetCam = { strength: 1, openCockpit: false };
     /** Whether the right stick is busy, worked out again only when the pedals, the wheel or the pad change */
-    const freeLookBusy = { sources: null as unknown, wheel: null as unknown, padId: "", busy: false };
+    const freeLookBusy = { sources: null as unknown, wheel: null as unknown, padId: "", steer: "", busy: false };
     // ControlLeft/ControlRight intentionally omitted: Ctrl+W closes browser/Electron tabs and Ctrl+Arrows switches macOS desktops
     const FREE_CAM_MOVE_CODES = new Set([
       "KeyW", "KeyS", "KeyA", "KeyD",
@@ -8773,18 +8773,21 @@ export class DriveSession {
         }
         rainCockpitCarId = camCarId;
         rainCockpitChassis = camChassis;
-        // Looking around with the right stick while driving, when it is on and no pedal sits on the stick; the camera
+        // Looking around with the right stick while driving, when it is on and no pedal (nor the steering) sits on the stick; the camera
         // keeps it to the onboard views (CameraModeSpec.freeLook)
         let freeLook: LookAngles | null = null;
         if (settingsNow.padTuning.freeLook && driving && !freeCamControl && !inVr) {
           const pad = lookPad(pads, settingsNow.device);
           if (pad) {
             const b = freeLookBusy;
-            if (b.sources !== settingsNow.padTuning.pedalSources || b.wheel !== settingsNow.wheel || b.padId !== pad.id) {
+            const steer = settingsNow.padTuning.steerStick;
+            if (b.sources !== settingsNow.padTuning.pedalSources || b.wheel !== settingsNow.wheel || b.padId !== pad.id || b.steer !== steer) {
               b.sources = settingsNow.padTuning.pedalSources;
               b.wheel = settingsNow.wheel;
               b.padId = pad.id;
-              b.busy = rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id);
+              b.steer = steer;
+              // The right stick steering (#342) is busy too
+              b.busy = steer === "right" || rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id);
             }
             if (!b.busy) {
               freeLookTuning.range = settingsNow.padTuning.freeLookRange;
