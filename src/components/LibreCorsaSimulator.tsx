@@ -555,10 +555,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const toggleTvCamera = useCallback(() => {
     sessionRef.current?.toggleTvCamera();
   }, []);
-  // The session takes the settings on whenever they change, and once it exists (whichever comes first)
-  useEffect(() => {
-    session?.applySettings(settings);
-  }, [session, settings]);
+  /** Whether applying `next` to `s` would cross a renderer boundary (a swap is pending or about to start) */
+  const holdQualityForSwapRef = useRef<(s: DriveSession, next: PlayerSettings) => boolean>(() => false);
   /** Saved settings have been read and applied (saving before that would overwrite them with defaults) */
   const [settingsHydrated, setSettingsHydrated] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
@@ -1432,7 +1430,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const enterRaceNow = useCallback(
     (next: PlayerSettings) => {
-      session?.applySettings(next);
+      session?.applySettings(next, { holdQuality: holdQualityForSwapRef.current(session, next) });
       enterRaceConditions(
         {
           env: getTrackEnv(),
@@ -2403,6 +2401,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     pickedQualityRef.current = quality;
     if (before !== null && before !== "ultra" && quality === "ultra") clearWebGPUFailure(browserStore());
   }, [settingsHydrated, quality]);
+  holdQualityForSwapRef.current = (s, next) =>
+    rendererWanted(next.graphics.quality) !== (s.onWebGPU ? "webgpu" : "webgl");
+  // The session takes the settings on whenever they change, and once it exists (whichever comes first). Runs after the
+  // failure-memory clear above so picking Ultra holds the outgoing WebGL session's quality instead of recompiling High
+  // right before the renderer swap.
+  useEffect(() => {
+    if (!session) return;
+    session.applySettings(settings, { holdQuality: holdQualityForSwapRef.current(session, settings) });
+    // rendererWanted reads the address and the failure memory; webgpuRetry re-checks after "Try again"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, settings, webgpuRetry]);
   const ultraAvailable = webgpuAdapter && (quality === "ultra" || readWebGPUFailure(browserStore(), Date.now()) === null);
   /**
    * A renderer swap (Ultra picked or left in the menus, a switch that waited for the player to leave the car, a WebGPU

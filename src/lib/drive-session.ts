@@ -1054,8 +1054,12 @@ export class DriveSession {
    * Resolves true once the race has lined up, false when there was no qualifying to end (or another session took over)
    */
   readonly finishQualifyingNow: () => Promise<boolean>;
-  /** The player's preferences: kept for the frame loop, and the ones that act on the car or the scene applied */
-  readonly applySettings: (settings: PlayerSettings) => void;
+  /**
+   * The player's preferences: kept for the frame loop, and the ones that act on the car or the scene applied.
+   * `holdQuality`: a renderer swap to or from Ultra is pending or starting, so this outgoing session keeps its
+   * current graphics preset rather than recompiling shaders for a preset it is about to leave.
+   */
+  readonly applySettings: (settings: PlayerSettings, opts?: { holdQuality?: boolean }) => void;
   /** Puts the tyre compound on the car and its model */
   readonly setTireCompound: (compound: TireCompound) => void;
   /** The player's own tyre pick: kept through restarts until other conditions are picked (`fitRecommendedTyre`) */
@@ -3806,9 +3810,12 @@ export class DriveSession {
       }
     };
     setDriverBodyShown(settings.graphics.driverBody);
-    this.applySettings = (raw) => {
+    this.applySettings = (raw, opts) => {
       const prev = settings;
-      const next = forSession(raw);
+      const effectiveRaw = opts?.holdQuality && raw.graphics.quality !== prev.graphics.quality
+        ? { ...raw, graphics: { ...raw.graphics, quality: prev.graphics.quality } }
+        : raw;
+      const next = forSession(effectiveRaw);
       if (disposed || next === prev) return;
       settings = next;
       if (next.gamepadEvents !== prev.gamepadEvents) setGamepadEvents(next.gamepadEvents);
@@ -3871,12 +3878,13 @@ export class DriveSession {
         if (g.quality !== pg.quality) {
           syncHeadlightSpots();
           noteUsageQuality(g.quality);
-          // WebGL, High / Medium / Low: the sun's shadows, the car surfaces' detail and the post chain the preset changes
-          // put every lit material in for a new program. Linked by the next frame, that was one frame of seconds (the
-          // owner's 4080: 2.2 s High to Medium, 5.7 s Medium to Low; 5 s at 4x CPU throttle here, most of it waiting on
-          // the links). Compiled first instead, with the picture held behind a cover and the page answering (Ultra's
-          // switches build another session)
-          if (!prepared && g.quality !== "ultra" && pg.quality !== "ultra") {
+          // WebGL, High / Medium / Low (and Ultra when WebGL is drawing it as High without a swap): the sun's shadows,
+          // the car surfaces' detail and the post chain the preset changes put every lit material in for a new program.
+          // Linked by the next frame, that was one frame of seconds (the owner's 4080: 2.2 s High to Medium, 5.7 s
+          // Medium to Low; 5 s at 4x CPU throttle here, most of it waiting on the links). Compiled first instead, with
+          // the picture held behind a cover and the page answering (pending swaps to or from Ultra hold `quality` above
+          // so the outgoing session skips this compile)
+          if (!prepared) {
             // Low to Medium or High: the covered places' grid is made now (its patch is in every lit material's
             // program), not by the frame loop's sweep up to 60 frames on, after the cover (43 circuit and car programs
             // in one frame). The cars' finishes and dirt (car-surface.ts, off on Low) patch the materials made since
@@ -6220,10 +6228,11 @@ export class DriveSession {
           .then(() => compileTrackMaps());
       }
       const prevTarget = renderer.getRenderTarget();
-      // The loading's compile (not a gentle start's, which draws the camera's view only): every view's programs made
-      // and their links started at once, then the linked ones' materials drawn ahead while the rest link
+      // The circuit loading's compile (not `startMenuWarmup` while the circuit still downloads, where `showroomGarage`
+      // is already hidden again before async draws run, and not a gentle start's): every view's programs made and their
+      // links started at once, then the linked ones' materials drawn ahead while the rest link
       // (compile-slices.ts pipelinesBesideLinks)
-      if (!scope && !gentle && !warmupSettled && leverOn("ahead")) {
+      if (!scope && !gentle && warmupStarted && !warmupSettled && leverOn("ahead")) {
         const before = new Set(programList());
         const stop = () => disposed || gpuLost;
         renderer.setRenderTarget(postFx.composer.inputBuffer);
@@ -6725,11 +6734,14 @@ export class DriveSession {
         }
         await gpuDone();
         if (stop()) return;
-        // WebGPU: the probe's map is on the cars now (their materials' keys moved): built ahead of the frame below
-        if (prepared) {
+        // WebGPU: the probe's map is on the tracked cars now (their materials' keys moved, not the circuit's):
+        // precompile only those tracked roots ahead of the frame below instead of re-walking the entire scene
+        if (prepared && reflectionProbe.texture) {
           enter("probe's map");
-          await precompileSceneViews("the probe's map");
-          if (stop()) return;
+          for (const root of reflectionProbe.trackedRoots()) {
+            await precompileSceneViews("the probe's map", root);
+            if (stop()) return;
+          }
         }
         // A gentle start draws the camera's view in parts first, each finished before the next: an object's first draw
         // with a material is the costly one (its shader specialised, its textures bound), so each part holds a few
@@ -6769,6 +6781,10 @@ export class DriveSession {
         enter("frame");
         await compilesDone();
         if (stop()) return;
+        // Reflect whether the physical sky is already ready before the warm-up frame draws (and toggle its mesh on
+        // for that frame so WebGPU doesn't need a second full-scene pass in the sky step below)
+        const skyReadyBeforeFrame = env.physicalSky?.ready === true;
+        if (skyReadyBeforeFrame) env.update(physics.worldPosition, camera);
         await linkedFirst(() => {
           const restore = showHiddenParts();
           try {
@@ -6849,17 +6865,20 @@ export class DriveSession {
           await gpuDone();
           console.info(`[gpu] automatic quality's levels ${levels.join(",")} of ${governor.floor} drawn in ${(performance.now() - startedMs).toFixed(0)} ms`);
         }
-        // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): given a moment more if it is still
-        // going, then one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
+        // The physical sky's precompute ran beside the warm-up (startSkyForWarmUp): if it was already ready before the
+        // warm-up frame above, that frame already drew with its mesh and sky stage active; otherwise give it a moment
+        // more, then draw one more frame with it up (its clouds, the bake's sky, the post chain's sky stage)
         const sky = env.physicalSky;
-        if (sky) {
+        if (sky && !skyReadyBeforeFrame) {
           enter("sky");
           const until = performance.now() + (!prepared && !hasParallelCompile(renderer) ? SKY_WARMUP_WAIT_SLOW_MS : SKY_WARMUP_WAIT_MS);
           while (!sky.ready && performance.now() < until && !stop()) await new Promise((r) => setTimeout(r, 50));
           if (stop()) return;
           if (sky.ready) {
-            // WebGPU: the sky's environment is every lit material's (their keys moved): built ahead of its frame
-            await precompileSceneViews("the sky's environment");
+            env.update(physics.worldPosition, camera);
+            // WebGPU: `scene.environment` is baked in place into the same texture and `renderer.contextNode` was set
+            // by `startSkyForWarmUp` before `precompileSceneViews("scene")`, so only `sky.mesh` needs precompiling here
+            await precompileSceneViews("the sky's environment", sky.mesh);
             await compilesDone();
             if (stop()) return;
             // WebGL: the sky, its clouds and the post chain's sky stage linked before their frame
@@ -6904,13 +6923,16 @@ export class DriveSession {
       if (warmupStarted && assetProgress.get().tasks.some((t) => t.id === "shaders" && t.status === "failed")) settleWarmup();
     }, 2000);
     checkAssets();
-    // WebGL with parallel compile: the physical sky's precompute starts with the session, beside the downloads, not at
-    // the shaders' step. Its programs then link before the circuit's queue in ANGLE's workers, and its passes (the
-    // atmosphere's tables) run while the GPU waits on the downloads: started with the circuit's compile, they ran
-    // behind its links and then held the warm-up's texture runs, whose fences waited on them (perf/webgl-perf-8, M4 Max,
-    // High night race: Ready 0.7-1.4 s sooner from a cold shader cache, ~0.1 s warm). A gentle start keeps the classic
-    // sky; Firefox compiles on the main thread and keeps the order it had
-    if (parallelLinks && !gentle) requestAnimationFrame(() => startSkyForWarmUp());
+    // WebGL with parallel compile and WebGPU: the physical sky's precompute starts with the session, beside the
+    // downloads, not at the shaders' step. On WebGL its programs link before the circuit's queue in ANGLE's workers and
+    // its atmosphere tables run while the GPU waits on downloads; on WebGPU it sets `renderer.contextNode` and computes
+    // its LUTs during the download so the sky is already ready before `precompileSceneViews` runs (skipped if a
+    // precompile is already running; `compileForComposer` calls `startSkyForWarmUp` again after `compileIdle`).
+    if ((parallelLinks || prepared) && !gentle) {
+      requestAnimationFrame(() => {
+        if (!prepared || !compileRunning(renderer)) startSkyForWarmUp();
+      });
+    }
 
     const animate = (nowMs: number) => {
       // Dev: a frame that took far longer than a frame is a stall worth knowing about (shader compiles, uploads, builds)
