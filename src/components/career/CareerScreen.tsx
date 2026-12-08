@@ -27,7 +27,8 @@ import { useKeyLayout } from "@/lib/input/use-key-layout";
 import { focusables, tabStops, useFocusNav } from "@/components/menu/useFocusNav";
 import { isMenuNavSuspended } from "@/components/menu/useMenuNav";
 import { useInputMode } from "@/components/menu/input-mode";
-import { CareerHomeView } from "./CareerHomeView";
+import { CareerHub } from "./CareerHub";
+import { careerHubTabs, type CareerHubTabId } from "./career-view";
 import { CareerActiveView, type CareerTab } from "./CareerActiveView";
 import { SeasonSummaryModal, UnfinishedRoundDialog } from "./CareerModals";
 import type { SeasonView } from "./CareerSeasonTab";
@@ -75,6 +76,8 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(initialRunId);
   const [tab, setTab] = useState<CareerTab>(initialView?.tab ?? "season");
   const [seasonView, setSeasonView] = useState<SeasonView>(initialView?.season ?? "next");
+  const [hubTab, setHubTab] = useState<CareerHubTabId>(initialView?.hub ?? "careers");
+  const hubTabs = useMemo(() => careerHubTabs({ pastCount: save.runs.filter((r) => r.status !== "active").length }), [save.runs]);
   const [revealRunId, setRevealRunId] = useState<string | null>(null);
 
   const activeRun = useMemo(
@@ -139,10 +142,13 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
 
   const switchTab = useCallback(
     (dir: 1 | -1) => {
-      if (!activeRun) return;
+      if (!activeRun) {
+        flushSync(() => setHubTab((cur) => adjacentTab(hubTabs, cur, dir)));
+        return;
+      }
       flushSync(() => setTab((cur) => adjacentTab(CAREER_TABS.map((id) => ({ id })), cur, dir)));
     },
-    [activeRun],
+    [activeRun, hubTabs],
   );
 
   const canRaceNow = Boolean(
@@ -262,7 +268,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   const prompts: Prompt[] = [
     { action: "move", label: tx("prompts.move") },
     { action: "select", label: tx("prompts.select") },
-    ...(activeRun ? [{ action: "tabs" as const, label: tx("prompts.tabs") }] : []),
+    { action: "tabs" as const, label: tx("prompts.tabs") },
     ...(canRaceNow && pad ? [{ action: "start" as const, label: tx("prompts.race") }] : []),
     ...(raceDone && tab === "season" && pad ? [{ action: "start" as const, label: tx("advance") }] : []),
     { action: "back", label: tx("prompts.back") },
@@ -326,6 +332,27 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-3 short:gap-1.5">
+            {!activeRun ? (
+              <Tabs
+                aria-label={tx("hubTabsLabel")}
+                navZone="career-tabs"
+                panelId={panelId}
+                size="sm"
+                tabs={hubTabs.map((t) => ({ id: t.id, label: tx(t.label) }))}
+                value={hubTab}
+                onChange={setHubTab}
+                prevPrompt={
+                  <span className="inline-flex short:hidden">
+                    {pad ? <PadGlyph button="lb" family={family} /> : <KeyCap>{keyLabel("KeyQ")}</KeyCap>}
+                  </span>
+                }
+                nextPrompt={
+                  <span className="inline-flex short:hidden">
+                    {pad ? <PadGlyph button="rb" family={family} /> : <KeyCap>{keyLabel("KeyE")}</KeyCap>}
+                  </span>
+                }
+              />
+            ) : null}
             {activeRun ? (
               <Tabs
                 aria-label={tx("tabsLabel")}
@@ -401,12 +428,17 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               onBackToHome={() => setSelectedId(null)}
             />
           ) : (
-            <CareerHomeView
+            <CareerHub
+              tab={hubTab}
               runs={save.runs}
               content={content}
+              playerName={playerName}
+              playerCode={playerCode}
               onOpenRun={handleOpenRun}
               onStartCareer={handleStartCareer}
               onDeleteRun={handleDeleteRun}
+              onShowPast={() => setHubTab("past")}
+              onKeepRacing={onKeepRacing}
             />
           )}
         </main>

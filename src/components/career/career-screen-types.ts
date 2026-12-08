@@ -71,5 +71,10 @@ export interface CareerScreenProps {
   /** Keep racing links (optional: without it the links are not shown) */
   onKeepRacing?: (target: CareerKeepRacing) => void;
   /** Opening view (the kit page's fixtures): a career, its tab and its season view */
-  initialView?: { runId?: string | null; tab?: "season" | "ladder" | "history"; season?: "next" | "schedule" | "standings" | "scoring" };
+  initialView?: {
+    runId?: string | null;
+    hub?: "careers" | "past";
+    tab?: "season" | "ladder" | "history";
+    season?: "next" | "schedule" | "standings" | "scoring";
+  };
 }

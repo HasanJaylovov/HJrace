@@ -16,7 +16,7 @@ import {
   type CareerRun,
   type SeasonRecord,
 } from "@/lib/career/career-state";
-import { Button, Card, IconButton, MediaTile, cx } from "@/components/ui";
+import { Button, Card, IconButton, MediaTile } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/icons";
 import { uiZoomOf } from "@/components/ui/styles";
@@ -281,6 +281,7 @@ export const CareerLadderView: React.FC<{
 
   const canChooseInspecting = Boolean(
     inspecting &&
+      seriesAvailable(inspecting, content) &&
       (!run.season || !run.season.started) &&
       run.choices.includes(inspecting.id) &&
       run.season?.seriesId !== inspecting.id,
@@ -363,8 +364,9 @@ export const CareerLadderView: React.FC<{
                   {list.map((series) => {
                     const doneRec = promotedRecord.get(series.id);
                     const isCurrent = run.season?.seriesId === series.id;
-                    const isOpen = (!run.season || !run.season.started) && run.choices.includes(series.id) && !isCurrent;
                     const available = seriesAvailable(series, content);
+                    // A series this build cannot race is shown (its place on the ladder) but never opened to choose
+                    const isOpen = available && (!run.season || !run.season.started) && run.choices.includes(series.id) && !isCurrent;
                     const isLocked = !isCurrent && !isOpen && !doneRec;
                     const isSelected = inspecting?.id === series.id;
 
@@ -395,10 +397,16 @@ export const CareerLadderView: React.FC<{
                           {tx("ladderOpen")}
                         </Badge>
                       );
+                    } else if (!available) {
+                      overlay = (
+                        <Badge tone="neutral" variant="solid" size="sm" icon="time">
+                          {tx("notInThisVersion")}
+                        </Badge>
+                      );
                     } else {
                       overlay = (
                         <Badge tone="neutral" variant="solid" size="sm" icon="locked">
-                          {available ? tx("ladderLocked") : tx("ladderUnavailable")}
+                          {tx("ladderLocked")}
                         </Badge>
                       );
                     }
@@ -413,10 +421,10 @@ export const CareerLadderView: React.FC<{
                         <MediaTile
                           chosen={isCurrent || isSelected}
                           navDefault={isCurrent || isOpen}
-                          className={isLocked ? "opacity-65" : undefined}
+                          className={!available && !doneRec && !isCurrent ? "opacity-50 [&_img]:grayscale" : isLocked ? "opacity-65" : undefined}
                           media={<SeriesCarThumb carId={carId} />}
                           title={tx(`series.${series.family}`)}
-                          meta={metaParts.join(" · ")}
+                          meta={!available && !doneRec && !isCurrent ? tx("ladderCarsToCome") : metaParts.join(" · ")}
                           overlay={overlay}
                           badges={
                             isCurrent && currentLiveBadge ? (

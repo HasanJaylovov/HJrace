@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "use-intl/react";
 import {
   RACE_LENGTHS,
+  seriesAvailable,
   seriesById,
   seriesContent,
   type CareerContent,
@@ -625,12 +626,14 @@ export const SwitchSeriesModal: React.FC<{
           const sc = seriesContent(series, content);
           const carId = sc.cars[0] ?? series.cars[0];
           const isCurrent = series.id === currentSeriesId;
+          const available = seriesAvailable(series, content);
           const leadTrackId = sc.calendar[0] ?? series.calendar[0];
           return (
             <MediaTile
               key={series.id}
               chosen={isCurrent}
-              navDefault={!isCurrent}
+              disabled={!available && !isCurrent}
+              navDefault={!isCurrent && available}
               media={
                 <span className="relative block size-full">
                   <SeriesCarThumb carId={carId} />
@@ -655,6 +658,10 @@ export const SwitchSeriesModal: React.FC<{
                   <Badge tone="info" variant="solid" size="sm">
                     {tx("ladderCurrent")}
                   </Badge>
+                ) : !available ? (
+                  <Badge tone="neutral" variant="solid" size="sm" icon="time">
+                    {tx("notInThisVersion")}
+                  </Badge>
                 ) : (
                   <Badge tone="neutral" variant="solid" size="sm">
                     {tx("ladderOpen")}
@@ -662,6 +669,7 @@ export const SwitchSeriesModal: React.FC<{
                 )
               }
               onSelect={() => {
+                if (!available) return;
                 if (!isCurrent) onSelect(series.id);
                 onClose();
               }}
@@ -989,8 +997,19 @@ export const SeriesDetailContent: React.FC<{
     .filter((s): s is CareerSeries => Boolean(s))
     .map((s) => seriesName(s, tx));
 
+  const unavailable = !seriesAvailable(series, content);
+
   return (
     <div className="flex min-w-0 flex-col gap-3.5">
+      {unavailable ? (
+        <Well role="note" className="flex items-start gap-2.5 px-3.5 py-3">
+          <Icon name="time" size="sm" className="mt-0.5 shrink-0 text-lc-slate" />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[14px] font-semibold text-lc-chalk">{tx("notInThisVersion")}</span>
+            <span className="lc-hint">{tx("seriesUnavailableBody")}</span>
+          </span>
+        </Well>
+      ) : null}
       {/* Live season status when inspecting current series */}
       {liveSeason && liveStats ? (
         <Card
