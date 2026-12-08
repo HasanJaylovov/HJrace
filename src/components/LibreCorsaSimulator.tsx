@@ -110,7 +110,7 @@ import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
-import { takeCareerLink, takeDriveLink } from "@/lib/home/drive-link";
+import { hasDriveLink, takeCareerLink, takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
 import { garageTunerFrom, resolveSetupForCar, summarizeSharedSetup } from "@/lib/sim/setup-share";
@@ -443,6 +443,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       pendingDriveRef.current = run;
       setDrivePending(true);
       setLoadingVisible(true);
+      session.setPreferMenu(false);
       setPhase("loading");
     },
     [session, setPhase]
@@ -467,6 +468,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * (the outgoing one's `assetsReady` is still true in the commit that raises it, and let it go at once)
    */
   const [swapCover, setSwapCover] = useState<{ from: DriveSession | null } | null>(null);
+  /**
+   * Heading for the menus/showroom rather than straight onto the track: prioritize the car download and hand over to
+   * the garage once it is ready without letting a fast/cached circuit hijack the loading screen with circuitWarming
+   */
+  const preferMenu = nothingWaiting && swapCover === null;
+  const preferMenuRef = useRef(preferMenu);
+  preferMenuRef.current = preferMenu;
+  useEffect(() => {
+    session?.setPreferMenu(preferMenu);
+  }, [session, preferMenu]);
   /**
    * The player's own settings: the only ones saved, and the ones every edit changes (`setSettings`). A drive on rules of
    * its own (a scheduled race, a time trial, a career round) lays them over these for the drive only (`rulesOverlay`,
@@ -1526,6 +1537,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         pendingRaceStart = start;
         // The loading screen may be offering the menus: it waits for the circuit instead
         setStartWaiting((n) => n + 1);
+        session?.setPreferMenu(false);
         if (session && phaseRef.current !== "loading") {
           setLoadingVisible(true);
           setPhase("loading");
@@ -1551,6 +1563,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (!session?.getSnapshot().assetsReady) {
         pendingQualifying = { id: quali.id, trackId: expectedTrackId };
         setStartWaiting((n) => n + 1);
+        session?.setPreferMenu(false);
         if (session && phaseRef.current !== "loading") {
           setLoadingVisible(true);
           setPhase("loading");
@@ -2495,6 +2508,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     let session: DriveSession | null = null;
     let cancelled = false;
     const start = (prepared: PreparedRenderer | null) => {
+      const preferMenuAtStart = preferMenuRef.current && !hasDriveLink();
       try {
         session = new DriveSession(container, {
           prepared,
@@ -2510,6 +2524,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           // The save itself, read here as well as below: the state still holds the prerendered defaults at this point
           settings: loadPlayerSettings(),
           nameplatesRef,
+          deferTrackModel: preferMenuAtStart,
+          preferMenu: preferMenuAtStart,
         });
       } catch (err) {
         // No WebGL for this page (switched off, or refused after a GPU reset): say so rather than the error screen
