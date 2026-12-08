@@ -7,6 +7,8 @@
  *   2. What drive-session.ts records with: the same car objects filled every frame (`ReplayFramePool`), and the
  *      moments noticed between recorded frames (`ReplayMomentWatch`: a touch paired with the nearest car, the player's
  *      contact counter, wall hits, new best laps, none taken from before the recording).
+ *   3. The replay HUD (#384): the followed car's place from the recorded race distances, its gear hidden where it is a
+ *      guess, its inputs, and the HUD switch kept with the player's settings.
  *
  * Run: npx tsx scripts/verify/verify-replay-highlights.ts
  */
@@ -19,6 +21,8 @@ import {
   ReplayBuffer,
 } from '../../src/lib/sim/replay-buffer';
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from '../../src/lib/sim/replay-record';
+import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView } from '../../src/lib/sim/replay-view';
+import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import type { ReplayCarState } from '../../src/lib/sim/lap-types';
 
 let passed = 0;
@@ -113,20 +117,23 @@ console.log('\n1. The recording');
       const t = f / HZ;
       b.push(t, [carAt('a', t, 0), carAt('b', t, 3)]);
     }
-    const out = new Float32Array(3 * 200);
+    const out = new Float32Array(4 * 200);
     const n = b.inputTrace('a', 30, 3, out);
     assert.ok(n >= 3 * HZ - 1 && n <= 3 * HZ + 1, `about 3 s of samples, got ${n}`);
-    // The last sample is the frame at 30 s
+    // The last sample is the frame at 30 s, the first about 3 s before it
     const ref = carAt('a', 30, 0);
-    near(out[(n - 1) * 3], ref.throttle, 1e-5, 'throttle');
-    near(out[(n - 1) * 3 + 1], ref.brake, 1e-6, 'brake');
-    near(out[(n - 1) * 3 + 2], ref.steer, 1e-6, 'steer');
+    near(out[(n - 1) * 4], 0, 1e-6, 'age of the newest');
+    near(out[(n - 1) * 4 + 1], ref.throttle, 1e-5, 'throttle');
+    near(out[(n - 1) * 4 + 2], ref.brake, 1e-6, 'brake');
+    near(out[(n - 1) * 4 + 3], ref.steer, 1e-6, 'steer');
+    assert.ok(out[0] < 3 && out[0] > 3 - 2 / HZ, `age of the oldest ${out[0]}`);
     // A short out keeps the newest samples
-    const small = new Float32Array(3 * 10);
+    const small = new Float32Array(4 * 10);
     const m = b.inputTrace('a', 30, 3, small);
     assert.equal(m, 10);
-    near(small[(m - 1) * 3 + 2], ref.steer, 1e-6, 'newest kept');
-    near(small[0 * 3 + 2], carAt('a', 30 - 9 / HZ, 0).steer, 1e-5, 'oldest of the ten');
+    near(small[(m - 1) * 4 + 3], ref.steer, 1e-6, 'newest kept');
+    near(small[0 * 4 + 3], carAt('a', 30 - 9 / HZ, 0).steer, 1e-5, 'oldest of the ten');
+    near(small[0], 9 / HZ, 1e-4, 'its age');
     assert.equal(b.inputTrace('nobody', 30, 3, out), 0);
   });
 
@@ -230,6 +237,43 @@ console.log('\n2. What drive-session records with');
     assert.equal(buf.events().length, 1, 'touches are cleared once written');
     assert.equal(nearestCarId(cars, cars.length, cars[2]), 'b');
     assert.equal(nearestCarId(cars, 1, cars[0]), undefined, 'only the frame’s cars count');
+  });
+}
+
+console.log('\n3. The replay HUD');
+{
+  check('the followed car’s place counts the frame’s cars with a race distance; none outside a race', () => {
+    const cars = [
+      carAt('player', 10, 0, { distM: 500 }),
+      carAt('p1', 10, 3, { distM: 900 }),
+      carAt('p2', 10, 6, { distM: 300 }),
+      carAt('p3', 10, 9, { distM: 700, pit: true }),
+    ];
+    const trace = new Float32Array(4 * REPLAY_TRACE_MAX);
+    const v = replayCarView({ t: 10, cars }, 'player', trace, 0)!;
+    assert.deepEqual([v.position, v.of], [3, 4]);
+    assert.deepEqual([replayCarView({ t: 10, cars }, 'p1', trace, 0)!.position, replayCarView({ t: 10, cars }, 'p3', trace, 0)!.pit], [1, true]);
+    const practice = replayCarView({ t: 10, cars: [carAt('player', 10, 0), carAt('ai', 10, 3)] }, 'player', trace, 0)!;
+    assert.equal(practice.position, null);
+    assert.equal(replayCarView({ t: 10, cars }, 'nobody', trace, 0), null);
+  });
+
+  check('a guessed gear (a remote player’s) is not shown; the inputs are, clamped', () => {
+    const trace = new Float32Array(4 * REPLAY_TRACE_MAX);
+    const remote = replayCarView({ t: 1, cars: [carAt('r', 1, 0, { gearEstimated: true, throttle: 1.4, brake: -0.2, steer: -3 })] }, 'r', trace, 0)!;
+    assert.deepEqual([remote.gear, remote.rpm], [null, null]);
+    assert.deepEqual([remote.throttle, remote.brake, remote.steer], [1, 0, -1]);
+    const own = replayCarView({ t: 1, cars: [carAt('player', 1, 0, { gear: -1 })] }, 'player', trace, 0)!;
+    assert.deepEqual([own.gear, own.rpm], [-1, 9000]);
+  });
+
+  check('the HUD’s trace holds the recording’s rate over its seconds, and its switch is kept with the settings', () => {
+    assert.ok(REPLAY_TRACE_MAX >= REPLAY_TRACE_S * HZ, 'room for every frame of the trace');
+    assert.equal(DEFAULT_PLAYER_SETTINGS.hud.replayHud, true, 'on by default');
+    const off = parsePlayerSettings({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, replayHud: false } });
+    assert.equal(off.hud.replayHud, false);
+    const older = parsePlayerSettings({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, replayHud: undefined } });
+    assert.equal(older.hud.replayHud, true, 'a save from before the switch gets the default');
   });
 }
 
