@@ -15,10 +15,11 @@
 /**
  * Speed into the wall (m/s) from which an impact is a hard hit: about the car's speed times the sine of the angle it
  * meets the wall at (scripts/verify/verify-wall-hit.ts measures it on the flat test pad), so 4° at 300 km/h, 7° at 180
- * km/h, 14° at 90 km/h. Set above every brush that should count, from scripts/ai/wall-hit-scan.ts on every circuit this
- * copy has: the cars' clean laps touch no barrier at all, and run out to the road's edge at every corner exit they brush
- * the walls at up to 4.2 m/s (the F1 at Monaco); a shallow brush down a straight (3° at 306 km/h) is 4.4 m/s. With
- * Practice damage on Full, a hit this hard bends the suspension at the corner it lands on.
+ * km/h, 14° at 90 km/h. A shallow brush down a straight (3° at 306 km/h) is 4.4 m/s. On the circuits
+ * (scripts/ai/wall-hit-scan.ts), the cars' clean laps touch no barrier at all; with the line pushed out to 0.6 m inside
+ * the road's edge at every corner exit, the hardest brush is 4.2 m/s (the F1 at Monaco's first corner, 12° at 70 km/h).
+ * Pushed to 0.3 m, the car's side is steered into Monaco's barrier there and meets it at up to 21° at 72 km/h (7.2 m/s):
+ * a hit, and it counts. With Practice damage on Full, a hit this hard bends the suspension at the corner it lands on.
  */
 export const HARD_WALL_HIT_MS = 6;
 
