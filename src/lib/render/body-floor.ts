@@ -28,8 +28,8 @@ export function staticFloorOf(config: Pick<CarPhysicsConfig, "chassis" | "aero">
 /**
  * Where a body fitted to `config` (a car's `rigConfig`) has its plank's ends along the car (rig frame, m): the vehicle
  * model's own plank where it names one, else its axles. The floor sparks come from there, so they leave the drawn
- * floor even on a car whose physics probes its plank elsewhere (the LC26 probes at its axles, on a body fitted to the
- * f12026-car's plank)
+ * floor even on a car whose physics probes its plank elsewhere (the LC26 probes at the 2026 rules' plank ends, on a
+ * body fitted to the f12026-car's plank)
  */
 export function drawnPlankOf(config: Pick<CarPhysicsConfig, "chassis" | "aero">): { frontZ: number; rearZ: number } {
   const pl = config.aero.plank;

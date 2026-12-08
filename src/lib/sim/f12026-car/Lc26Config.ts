@@ -91,6 +91,12 @@ export interface Lc26Overrides {
    * data's set angle; absent: the data's table, and no rake in it
    */
   floor?: Lc26FloorGroundEffect;
+  /**
+   * The plank pressed into the road at its own ends, where the 2026 rules put them (XF = 430 and XR = −350, the ends of
+   * `plankOutline`), not at the axles: on a raked car the axle line's floor sits below the plank's leading edge and
+   * above its trailing one. Absent: at the axles
+   */
+  plankAtRulesSpan?: boolean;
 }
 
 export interface Lc26FloorGroundEffect {
@@ -381,12 +387,19 @@ function regulationPlankOutline(cgToFront: number, cgToRear: number, y: number):
   };
 }
 
+/** The ends of that plank on the car's centre line, its leading edge (XF = 430) and its trailing one (XR = −350) [rules] */
+function regulationPlankEnds(cgToFront: number, cgToRear: number, y: number): { y: number; frontZ: number; rearZ: number } {
+  const { points } = regulationPlankOutline(cgToFront, cgToRear, y);
+  return { y, frontZ: points[0].z, rearZ: points[points.length - 1].z };
+}
+
 /** The aero elements of the data with their ground-height tables laid on this engine's reference heights */
 function aeroData(
   F: Lc26AxleSuspension,
   R: Lc26AxleSuspension,
   dragAtElements = false,
-  floor?: Lc26FloorGroundEffect
+  floor?: Lc26FloorGroundEffect,
+  plankAtRulesSpan = false
 ): AeroData {
   /** The floor's reference plane below the CG: the floor elements' own height [data] */
   const FLOOR_Y = wing('FLOOR_FL').position[1];
@@ -509,8 +522,9 @@ function aeroData(
     front_target_height: F.staticRideHeight,
     rear_target_height: R.staticRideHeight,
     floorOffsetY: FLOOR_Y,
-    // Probed for the floor sparks only: the plank's force still acts on the floor plane at the axles
+    // Probed for the floor sparks only: the plank's force acts on the floor plane at the axles, or at the plank's ends
     plankOutline: regulationPlankOutline(CG_TO_FRONT, CG_TO_REAR, FLOOR_Y),
+    ...(plankAtRulesSpan ? { plank: regulationPlankEnds(CG_TO_FRONT, CG_TO_REAR, FLOOR_Y) } : {}),
     drsTransitionS: 0.2,
     drsCloseThrottle: 0.5,
     airDensity: 1.225,
@@ -797,7 +811,7 @@ export function buildLc26Config(overrides: Lc26Overrides = {}) {
       ...overrides.brakes,
     },
     suspensions: suspensionData(F, R, softFront.radius, softRear.radius),
-    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor),
+    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor, overrides.plankAtRulesSpan),
     tyreCompounds: tyreCompounds(tyreOf, overrides.tyreHeat),
     compoundSlots: {
       soft: 'PhysicsTyreCompound_F1_Soft',
