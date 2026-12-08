@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "الوقت المتبقي"
+  },
   "racesCard": {
     "region": "السباقات",
     "description": "{car} · {laps, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}} · كل {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "أنت: {starts, plural, zero {0 سباقات} one {سباق واحد} two {سباقان} few {{starts} سباقات} many {{starts} سباقًا} other {{starts} سباق}} · {wins, plural, zero {0 انتصارات} one {فوز واحد} two {فوزان} few {{wins} انتصارات} many {{wins} فوزًا} other {{wins} فوز}} · {podiums, plural, zero {0 منصات} one {منصة واحدة} two {منصتان} few {{podiums} منصات} many {{podiums} منصة} other {{podiums} منصة}} · الأفضل P{best}",
     "nextRaces": "السباقات التالية",
     "raceCar": "{car} · {laps, plural, zero {0 لفات} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}",
+    "descriptionTimed": "{car} · {minutes} د · كل ساعة",
+    "raceCarTimed": "{car} · {minutes} د",
+    "long": "سباق طويل",
+    "longRaceTyres": "لا توجد توقفات صيانة ضد اللاعبين الآخرين: اختر من المرآب إطارات تدوم {minutes} دقيقة.",
     "weekly": "أسبوعي",
     "seatsTaken": "<b>{count} / {seats}</b> مقاعد محجوزة",
     "inSplit": "<b>المجموعة {split}</b> · {count} / {seats} مقاعد محجوزة",
@@ -195,6 +202,12 @@
       "weather": "الطقس",
       "timeOfDay": "وقت اليوم",
       "timeSpeed": "سرعة الوقت",
+      "length": "طول السباق",
+      "lengthLaps": "اللفات",
+      "lengthTime": "الوقت",
+      "lengthTimeHint": "عند انتهاء الوقت، يُكمل المتصدر اللفة التي هو فيها، ثم يُكمل كل سائق لفته.",
+      "raceTime": "الوقت",
+      "raceMinutes": "{minutes} د",
       "laps": "اللفات",
       "qualifying": "التصفيات",
       "qualifyingHint": "أفضل لفة نظيفة تحدد شبكة الانطلاق",
@@ -202,6 +215,8 @@
       "setByQualifying": "تُحدد بالتصفيات",
       "aiDrivers": "سائقو AI",
       "aiDriversNone": "لا يوجد",
+      "aiDriversHintMax": "في السباق فقط، وليس في التدريب أو التصفيات أبدًا. يعملون على جهازك: {max} كحد أقصى.",
+      "aiDriversHintPhoneMax": "في السباق فقط، وليس في التدريب أو التصفيات أبدًا. يعملون على جهازك: {max} كحد أقصى على الهاتف أو الجهاز اللوحي.",
       "start": "الانطلاق",
       "launch": "أسلوب الانطلاق",
       "rulePreset": "القوانين",
@@ -339,6 +354,13 @@
       "clear": "مسح",
       "turnPrefix": "يجب أن يبدأ العنوان بـ turn: أو turns:",
       "ownRelay": "يُستخدم خادم الترحيل الخاص بك"
+    },
+    "lastRace": {
+      "title": "آخر سباق",
+      "kept": "تُحفظ {minutes, plural, zero {0 دقائق} one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}} من آخر سباق لك عبر الإنترنت حتى يبدأ سباقك التالي.",
+      "keptLast": "تُحفظ آخر {minutes, plural, zero {0 دقائق} one {دقيقة واحدة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}} من آخر سباق لك عبر الإنترنت حتى يبدأ سباقك التالي.",
+      "watch": "مشاهدة الإعادة",
+      "otherCar": "عُد إلى السيارة التي تسابقت بها لمشاهدتها."
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "إنهاء التصفيات",
       "endingQualifying": "جارٍ تحديد شبكة الانطلاق…",
       "watchReplay": "مشاهدة الإعادة",
+      "watchLastRace": "مشاهدة آخر سباق",
       "enterVr": "دخول VR",
       "settings": "الإعدادات",
       "mainMenu": "القائمة الرئيسية",
@@ -701,7 +724,8 @@
     "allowMotion": "اسمح بالحركة",
     "tapForTilt": "اضغط للإمالة",
     "tiltBlocked": "الإمالة محظورة · أعد المحاولة",
-    "noTiltSensor": "لا يوجد مستشعر إمالة"
+    "noTiltSensor": "لا يوجد مستشعر إمالة",
+    "auto": "تلقائي"
   },
   "replayBar": {
     "region": "عناصر تحكم إعادة العرض",
@@ -732,6 +756,17 @@
     "flashbackTitle": "Flashback: استأنف القيادة من هذه اللحظة ({key}، يُلغي اللفة الحالية)",
     "flashback": "Flashback",
     "exit": "خروج",
+    "lastRace": "آخر سباق",
+    "lastMinutes": "آخر {minutes} د",
+    "showHud": "إظهار HUD الإعادة",
+    "hideHud": "إخفاء HUD الإعادة",
+    "highlights": "أبرز اللحظات",
+    "highlightsTitle": "تشغيل {count, plural, zero {0 لحظات بارزة} one {لحظة بارزة واحدة} two {لحظتين بارزتين} few {# لحظات بارزة} many {# لحظة بارزة} other {# لحظة بارزة}} بالتتابع",
+    "skipHighlight": "تخطي",
+    "skipHighlightTitle": "اللحظة البارزة التالية ({key})",
+    "stopHighlights": "إيقاف",
+    "stopHighlightsTitle": "إيقاف أبرز اللحظات ومواصلة المشاهدة من هنا",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "كاميرا حرة · اسحب للنظر · WASD للطيران · Q/E للارتفاع · التمرير للسرعة · R إعادة تعيين",
       "playPause": "تشغيل / إيقاف",
@@ -770,7 +805,23 @@
       "failed": "تعذّر على هذا المتصفح تسجيل المقطع. لم يُحفظ شيء.",
       "cancel": "إلغاء",
       "close": "إغلاق"
+    },
+    "highlightKind": {
+      "contact": "احتكاك بين {car} و{other}",
+      "contactAlone": "{car} يحتك بسيارة",
+      "wall": "{car} يصطدم بالجدار",
+      "overtake": "{car} يتجاوز {other}",
+      "offTrack": "{car} يخرج عن المسار",
+      "slide": "{car} ينزلق",
+      "fastestLap": "أسرع لفة: {car}"
     }
+  },
+  "replayHud": {
+    "region": "السيارة المتابَعة",
+    "position": "P{position}/{of}",
+    "pit": "صيانة",
+    "offTrack": "خارج المسار",
+    "trace": "التسارع والمكابح والتوجيه خلال آخر {seconds} ثوانٍ"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "أزرار القيادة",
       "brake": "المكابح",
       "throttle": "التسارع",
-      "gearButtons": "أزرار التروس"
+      "gearButtons": "أزرار التروس",
+      "shiftUp": "رفع الترس",
+      "shiftDown": "خفض الترس"
     },
     "resetPart": "إعادة تعيين",
     "hidden": "مخفي",
     "showPart": "إظهار {part}",
     "hidePart": "إخفاء {part}",
     "resize": "اسحب لتغيير الحجم",
+    "rowHint": "انقر على أحد هذه الأزرار لنقله أو تغيير حجمه بمفرده.",
     "resetAll": "إعادة تعيين التخطيط",
+    "swapSides": "تبديل الجانبين",
     "cancel": "إلغاء",
     "done": "تم"
   },
