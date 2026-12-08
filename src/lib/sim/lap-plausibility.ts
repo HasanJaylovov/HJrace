@@ -67,6 +67,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   "zonda-c12r": 1.4,
   // No board laps yet: about 30 % over the 0.9 g it pulls at 54 km/h (measure-ggv)
   "ligier-jsp4": 1.2,
+  // No board laps yet: about 30 % over the 1.17 g it pulls at 90 km/h (measure-ggv)
+  "audi-r8-hit": 1.5,
   "nissan-r33-jgtc": 1.2,
   "nissan-r32-jtcc": 1.0,
   "bmw-m1-procar": 1.2,

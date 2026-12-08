@@ -2,7 +2,7 @@
  * Headless AI race for tuning: the full-physics AI field on a circuit, faster than real time and without rendering,
  * then a results table (laps, gaps, incidents, position changes) and what each car learnt.
  *
- *   npx tsx scripts/physics/race-headless.ts [--track rwanda_official_short] [--car lc26|f12026-car|amg-gt3|liana|mtr-496r|zonda-c12r|ligier-jsp4|
+ *   npx tsx scripts/physics/race-headless.ts [--track rwanda_official_short] [--car lc26|f12026-car|amg-gt3|liana|mtr-496r|zonda-c12r|ligier-jsp4|audi-r8-hit|
  *     lc-lmdh|nissan-r33-jgtc|nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|copa-montana|f1-2007|
  *     bmw-m6-gt3|lc-gt3|mx5-gt4|cat04] [--laps 5] [--cars 5]
  *       [--skill 70] [--seed 1] [--no-learn] [--laps-table] [--sweep skill | learn | <param>=v1,v2,...]
@@ -25,6 +25,7 @@ import { createSuzukiLianaSim } from '../../src/lib/sim/road/SuzukiLianaSim';
 import { createMtr496rSim } from '../../src/lib/sim/proto/Mtr496rSim';
 import { createZondaC12rSim } from '../../src/lib/sim/proto/ZondaC12rSim';
 import { createLigierJsp4Sim } from '../../src/lib/sim/proto/LigierJsp4Sim';
+import { createAudiR8HitSim } from '../../src/lib/sim/proto/AudiR8HitSim';
 import { AI_DRIVERS, AiOpponentField, type AiDriverDef, type AiFieldReport } from '../../src/lib/sim/ai-opponents';
 import { AI_PARAM_RANGES, AI_SKILL_LEVELS, aiSkillLabel, type AiTuningLibrary, type AiTuningParams } from '../../src/lib/sim/ai-tuning';
 import { AI_TUNING_LIBRARY } from '../../src/lib/sim/ai-tuning-data';
@@ -44,6 +45,7 @@ const CAR_KINDS = [
   'mtr-496r',
   'zonda-c12r',
   'ligier-jsp4',
+  'audi-r8-hit',
   'lc-lmdh',
   'nissan-r33-jgtc',
   'nissan-r32-jtcc',
@@ -105,6 +107,7 @@ function makeTemplate(): SimulatorCar {
   if (carKind === 'mtr-496r') return createMtr496rSim(track, root);
   if (carKind === 'zonda-c12r') return createZondaC12rSim(track, root);
   if (carKind === 'ligier-jsp4') return createLigierJsp4Sim(track, root);
+  if (carKind === 'audi-r8-hit') return createAudiR8HitSim(track, root);
   if (carKind === 'f12026-car') return new F12026CarSim(track, root);
   if (carKind !== 'lc26') return vehicleModelSpec(carKind).createSim(track, root);
   return vehicleModelSpec('lc26').createSim(track, root);

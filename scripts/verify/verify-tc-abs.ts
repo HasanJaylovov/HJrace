@@ -31,6 +31,7 @@ import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -65,6 +66,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),
   "ligier-jsp4": (t) => createLigierJsp4Sim(t),
+  "audi-r8-hit": (t) => createAudiR8HitSim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),
@@ -170,6 +172,7 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "mtr-496r": { t100: 3.52499999999999 },
   "zonda-c12r": { t100: 3.1833333333333247 },
   "ligier-jsp4": { t100: 3.7583333333333226 },
+  "audi-r8-hit": { t100: 3.11 },
   "lc-lmdh": { t100: 3.1749999999999914 },
   "nissan-r33-jgtc": { t100: 3.5666666666666567 },
   "nissan-r32-jtcc": { t100: 5.116666666666711 },

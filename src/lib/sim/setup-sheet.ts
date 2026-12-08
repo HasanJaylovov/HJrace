@@ -23,6 +23,7 @@ import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
 import { LIGIER_JSP4_CONFIG } from "./proto/LigierJsp4Config";
+import { AUDI_R8_HIT_CONFIG } from "./proto/AudiR8HitConfig";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
 import { NISSAN_R33_CONFIG } from "./classic/NissanR33Config";
 import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
@@ -52,6 +53,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
   "ligier-jsp4": "gt3",
+  "audi-r8-hit": "gt3",
   "lc-lmdh": "gt3",
   // The classic cars: closed-wheel race cars, the GT3 sheet
   "nissan-r33-jgtc": "gt3",
@@ -203,6 +205,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "zonda-c12r": rigidBaseline(ZONDA_C12R_CONFIG, "zonda-c12r"),
   // Its adjuster, 40–80 % in 0.2 % clicks [spec setup.ini FRONT_BIAS]
   "ligier-jsp4": { ...rigidBaseline(LIGIER_JSP4_CONFIG, "ligier-jsp4"), brakeBiasRangePct: [40, 80] },
+  // Its adjuster, 40–80 % in 0.2 % clicks [spec setup.ini FRONT_BIAS]; its static toe (AUDI_R8_HIT_SIM_PROFILE)
+  "audi-r8-hit": { ...rigidBaseline(AUDI_R8_HIT_CONFIG, "audi-r8-hit"), brakeBiasRangePct: [40, 80], toeFrontDeg: -0.04, toeRearDeg: 0.06 },
   // Its 56 % sits below a GT3's bias range [est]
   "lc-lmdh": { ...rigidBaseline(LC_LMDH_CONFIG, "lc-lmdh"), brakeBiasRangePct: [48, 68], toeFrontDeg: -0.12, toeRearDeg: 0.12 },
   // The classic Nissans' adjusters [spec setup.ini FRONT_BIAS]
@@ -243,6 +247,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   "ligier-jsp4": LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
+  "audi-r8-hit": AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r33-jgtc": NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r32-jtcc": NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,

@@ -39,6 +39,7 @@ import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -66,6 +67,7 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
   "mtr-496r": (t, r) => createMtr496rSim(t, r),
   "zonda-c12r": (t, r) => createZondaC12rSim(t, r),
   "ligier-jsp4": (t, r) => createLigierJsp4Sim(t, r),
+  "audi-r8-hit": (t, r) => createAudiR8HitSim(t, r),
   "f1-2007": (t, r) => createF12007Sim(t, r),
   cat04: (t, r) => createCat04Sim(t, r),
   "bmw-m1-procar": (t, r) => createBmwM1ProcarSim(t, r),

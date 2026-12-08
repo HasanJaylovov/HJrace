@@ -11,6 +11,7 @@ import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "@/lib/sim/proto/LigierJsp4Sim";
+import { AUDI_R8_HIT_SOUND } from "@/lib/sim/proto/AudiR8HitSim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
@@ -59,6 +60,7 @@ export type BuiltInCarId =
   | "mtr-496r"
   | "zonda-c12r"
   | "ligier-jsp4"
+  | "audi-r8-hit"
   | "lc-lmdh"
   | "liana"
   | "nissan-r33-jgtc"
@@ -160,6 +162,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "mtr-496r": "modRelease",
   "zonda-c12r": "modRelease",
   "ligier-jsp4": "modRelease",
+  "audi-r8-hit": "modRelease",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "modRelease",
   "nissan-r32-jtcc": "modRelease",
@@ -416,6 +419,17 @@ const LIGIER_JSP4_SKINS: readonly CarSkin[] = [
   { id: "75_-_rlr_motorsport", name: "#75 RLR Motorsport", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
   { id: "94_-_lebouseuh", name: "#94 LeBouseuh", swatch: ["#f8f8f8", "#f8f808"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
   { id: "bare_carbon", name: "Bare Carbon", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "numplate.png"] },
+];
+
+/**
+ * The R8's four liveries, from iballobar13's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]:
+ * the GLB's own #2 first, which changes nothing. The mod names none of them; these name each by its folder
+ */
+const AUDI_R8_HIT_SKINS: readonly CarSkin[] = [
+  { id: "02", name: "#2", swatch: ["#f8f8f8", "#383838"], files: [] },
+  { id: "05", name: "#5", swatch: ["#f8f8f8", "#f80808"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
+  { id: "test_black", name: "Black", swatch: ["#101010", "#101010"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
+  { id: "test_white", name: "White", swatch: ["#f8f8f8", "#f8f8f8"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
 ];
 
 /**
@@ -782,6 +796,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/ligier-jsp4/model/ligier-jsp4.glb",
     skins: LIGIER_JSP4_SKINS,
     sound: LIGIER_JSP4_SOUND,
+  },
+  {
+    id: "audi-r8-hit",
+    classId: "proto",
+    title: "Audi R8 Hypercar",
+    // A 2.1 L single-turbo five with a hybrid motor on its gearbox [spec ui_car.json, engine.ini, ers.ini]
+    sub: "2025 · 2.1 L turbo five · hybrid · rear-wheel drive",
+    badge: "R8 HIT",
+    quality: "own",
+    // iballobar13's car, model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Audi R8 Hypercar",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/downloads/audi-r8-hypercar.72950/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/audi-r8-hypercar.72950/",
+    },
+    physics: "audi-r8-hit",
+    year: 2025,
+    modelUrl: "/cars/audi-r8-hit/model/audi-r8-hit.glb",
+    skins: AUDI_R8_HIT_SKINS,
+    sound: AUDI_R8_HIT_SOUND,
   },
   {
     id: "lc-lmdh",

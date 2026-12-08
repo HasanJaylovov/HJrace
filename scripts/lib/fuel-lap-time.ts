@@ -25,6 +25,7 @@ export const FUEL_LAP_GROUP: Record<VehicleModelId, FuelLapGroup> = {
   "mtr-496r": "modern",
   "zonda-c12r": "modern",
   "ligier-jsp4": "modern",
+  "audi-r8-hit": "modern",
   "lc-lmdh": "modern",
   "nissan-r33-jgtc": "classic",
   "nissan-r32-jtcc": "classic",

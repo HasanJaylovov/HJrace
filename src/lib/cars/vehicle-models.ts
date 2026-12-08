@@ -23,6 +23,8 @@ import { ZONDA_C12R_SIM_PROFILE, createZondaC12rSim } from "@/lib/sim/proto/Zond
 import { ZONDA_C12R_CONFIG } from "@/lib/sim/proto/ZondaC12rConfig";
 import { LIGIER_JSP4_SIM_PROFILE, createLigierJsp4Sim } from "@/lib/sim/proto/LigierJsp4Sim";
 import { LIGIER_JSP4_CONFIG } from "@/lib/sim/proto/LigierJsp4Config";
+import { AUDI_R8_HIT_SIM_PROFILE, createAudiR8HitSim } from "@/lib/sim/proto/AudiR8HitSim";
+import { AUDI_R8_HIT_CONFIG } from "@/lib/sim/proto/AudiR8HitConfig";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -213,6 +215,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: LIGIER_JSP4_SIM_PROFILE,
     simProfile: LIGIER_JSP4_SIM_PROFILE,
     rigConfig: LIGIER_JSP4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's R8: its only body is its ported GLB, which brings its own cameras
+  "audi-r8-hit": {
+    id: "audi-r8-hit",
+    classId: "proto",
+    createSim: (track, trackRoot) => createAudiR8HitSim(track, trackRoot),
+    limiterRpm: AUDI_R8_HIT_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: AUDI_R8_HIT_SIM_PROFILE,
+    simProfile: AUDI_R8_HIT_SIM_PROFILE,
+    rigConfig: AUDI_R8_HIT_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

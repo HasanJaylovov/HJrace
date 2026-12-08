@@ -20,6 +20,7 @@ export const BODY_KIND: Readonly<Record<VehicleModelId, BodyKind>> = {
   "mtr-496r": "proto",
   "zonda-c12r": "proto",
   "ligier-jsp4": "proto",
+  "audi-r8-hit": "proto",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "classic",
   "nissan-r32-jtcc": "classic",

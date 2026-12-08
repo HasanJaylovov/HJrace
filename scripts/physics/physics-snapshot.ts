@@ -22,6 +22,7 @@ import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from '../../src/lib/sim/proto/AudiR8HitConfig';
 import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '../../src/lib/sim/classic/NissanR32Config';
@@ -42,6 +43,7 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'mtr-496r': MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   'zonda-c12r': ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   'ligier-jsp4': LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
+  'audi-r8-hit': AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,

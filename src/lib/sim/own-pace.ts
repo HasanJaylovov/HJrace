@@ -67,6 +67,7 @@ export const PROFILE_RACING_LINE: Readonly<Record<VehicleModelId, RacingLineId>>
   'mtr-496r': 'gt3',
   'zonda-c12r': 'gt3',
   'ligier-jsp4': 'gt3',
+  'audi-r8-hit': 'gt3',
   'lc-lmdh': 'gt3',
   'nissan-r33-jgtc': 'gt3',
   'nissan-r32-jtcc': 'road',

@@ -128,6 +128,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 180° of rim lock on its 15:1 rack, on a 2.86 m wheelbase
     lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 2.86,
   },
+  // Measured 2026-12-08 on the mod's own tyre tables, on the hybrid's default Medium map: under about 57 km/h its 10° of
+  // road-wheel lock, not the tyres, sets the corner (1.30 g at 54 km/h, where the tyres hold 1.44 g)
+  'audi-r8-hit': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.303, 1.603, 1.811, 2.038, 2.289, 2.573, 2.864, 3.079],
+    brakeG: [1.639, 1.86, 2.071, 2.374, 2.57, 2.706, 2.821, 2.907],
+    accelG: [1.105, 1.171, 0.936, 0.851, 0.637, 0.49, 0.311, 0.056],
+    // 180° of rim lock on its 18:1 rack, on a 2.65 m wheelbase
+    lockKappa: Math.tan((180 / 18) * (Math.PI / 180)) / 2.65,
+  },
 
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
   // rim each way on a 10.5 : 1 rack)
