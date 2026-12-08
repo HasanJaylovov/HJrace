@@ -407,10 +407,11 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
           {tag.label}
         </Badge>
       ) : undefined,
-      // A challenge's laps were all driven to its rules: show condition pills on open boards, date on all. The assists
-      // are the icon beside the name
+      // A challenge's laps were all driven to its rules: show condition pills on open boards, date on all
       meta:
-        e.conditions && !event ? <LapConditionBadges realism={e.conditions.realism} surface={e.conditions.surface} /> : undefined,
+        e.conditions && !event ? (
+          <LapConditionBadges assists={e.conditions.assists} realism={e.conditions.realism} surface={e.conditions.surface} />
+        ) : undefined,
       detail: new Date(e.recordedAt).toLocaleDateString(),
       detailTitle: `${e.conditions && !event ? `${boardLabel(e.conditions)} · ` : ""}${new Date(e.recordedAt).toLocaleString()}`,
       lapMs: e.lapTimeMs,
