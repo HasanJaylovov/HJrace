@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Kalan süre"
+  },
   "racesCard": {
     "region": "Yarışlar",
     "description": "{car} · {laps, plural, one {# tur} other {# tur}} · her {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "Sen: {starts, plural, one {{starts} yarış} other {{starts} yarış}} · {wins, plural, one {{wins} galibiyet} other {{wins} galibiyet}} · {podiums, plural, one {{podiums} podyum} other {{podiums} podyum}} · en iyi P{best}",
     "nextRaces": "Sonraki yarışlar",
     "raceCar": "{car} · {laps, plural, one {# tur} other {# tur}}",
+    "descriptionTimed": "{car} · {minutes} dk · her saat",
+    "raceCarTimed": "{car} · {minutes} dk",
+    "long": "Uzun yarış",
+    "longRaceTyres": "Diğer oyunculara karşı pit stop yok: garajda {minutes} dakika dayanacak lastikler seç.",
     "weekly": "Haftalık",
     "seatsTaken": "<b>{count} / {seats}</b> yer dolu",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} yer dolu",
@@ -195,6 +202,12 @@
       "weather": "Hava durumu",
       "timeOfDay": "Günün saati",
       "timeSpeed": "Zaman hızı",
+      "length": "Yarış uzunluğu",
+      "lengthLaps": "Tur",
+      "lengthTime": "Süre",
+      "lengthTimeHint": "Süre dolduğunda lider içinde bulunduğu turu tamamlar, ardından herkes kendi turunu bitirir.",
+      "raceTime": "Süre",
+      "raceMinutes": "{minutes} dk",
       "laps": "Tur sayısı",
       "qualifying": "Sıralama turları",
       "qualifyingHint": "Grid sırasını en iyi temiz tur belirler",
@@ -202,6 +215,8 @@
       "setByQualifying": "Sıralama turlarıyla belirlenir",
       "aiDrivers": "Yapay zeka pilotları",
       "aiDriversNone": "Yok",
+      "aiDriversHintMax": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: en fazla {max}.",
+      "aiDriversHintPhoneMax": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: telefon veya tablette en fazla {max}.",
       "start": "Kalkış",
       "launch": "Kalkış yöntemi",
       "rulePreset": "Kurallar",
@@ -339,6 +354,13 @@
       "clear": "Temizle",
       "turnPrefix": "Adres turn: veya turns: ile başlamalı",
       "ownRelay": "Kendi aktarıcı sunucun kullanılıyor"
+    },
+    "lastRace": {
+      "title": "Son yarış",
+      "kept": "Son çevrimiçi yarışının {minutes, plural, one {# dakikalık} other {# dakikalık}} kaydı, sonraki yarış başlayana kadar saklanır.",
+      "keptLast": "Son çevrimiçi yarışının son {minutes, plural, one {# dakikası} other {# dakikası}}, sonraki yarış başlayana kadar saklanır.",
+      "watch": "Tekrarı izle",
+      "otherCar": "İzlemek için yarıştığın araca geri dön."
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "Sıralamayı bitir",
       "endingQualifying": "Grid belirleniyor…",
       "watchReplay": "Tekrarı izle",
+      "watchLastRace": "Son yarışı izle",
       "enterVr": "VR’a gir",
       "settings": "Ayarlar",
       "mainMenu": "Ana menü",
@@ -701,7 +724,8 @@
     "allowMotion": "Harekete izin ver",
     "tapForTilt": "Eğim için dokun",
     "tiltBlocked": "Eğim engellendi · Tekrar dene",
-    "noTiltSensor": "Eğim sensörü yok"
+    "noTiltSensor": "Eğim sensörü yok",
+    "auto": "Oto"
   },
   "replayBar": {
     "region": "Tekrar kontrolleri",
@@ -732,6 +756,17 @@
     "flashbackTitle": "Flashback: bu andan sürmeye devam et ({key}, mevcut turu geçersiz kılar)",
     "flashback": "Flashback",
     "exit": "Çık",
+    "lastRace": "Son yarış",
+    "lastMinutes": "Son {minutes} dk",
+    "showHud": "Tekrar HUD’unu göster",
+    "hideHud": "Tekrar HUD’unu gizle",
+    "highlights": "Öne çıkanlar",
+    "highlightsTitle": "{count, plural, one {# öne çıkan anı} other {# öne çıkan anı}} art arda oynat",
+    "skipHighlight": "Atla",
+    "skipHighlightTitle": "Sonraki öne çıkan an ({key})",
+    "stopHighlights": "Durdur",
+    "stopHighlightsTitle": "Öne çıkanları durdur ve buradan izlemeye devam et",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Serbest kamera · Sürükle bak · WASD uç · Q/E yükseklik · Tekerlek hız · R sıfırla",
       "playPause": "Oynat / duraklat",
@@ -770,7 +805,23 @@
       "failed": "Bu tarayıcı klibi kaydedemedi. Hiçbir şey kaydedilmedi.",
       "cancel": "İptal",
       "close": "Kapat"
+    },
+    "highlightKind": {
+      "contact": "{car} ve {other} temas etti",
+      "contactAlone": "{car} temas etti",
+      "wall": "{car} duvara çarptı",
+      "overtake": "{car}, {other} aracını geçti",
+      "offTrack": "{car} pist dışına çıktı",
+      "slide": "{car} kaydı",
+      "fastestLap": "En hızlı tur: {car}"
     }
+  },
+  "replayHud": {
+    "region": "Takip edilen araç",
+    "position": "P{position}/{of}",
+    "pit": "Pit",
+    "offTrack": "Pist dışı",
+    "trace": "Son {seconds} saniyedeki gaz, fren ve direksiyon girişleri"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "Sürüş tuşları",
       "brake": "Fren",
       "throttle": "Gaz",
-      "gearButtons": "Vites tuşları"
+      "gearButtons": "Vites tuşları",
+      "shiftUp": "Vites yükselt",
+      "shiftDown": "Vites düşür"
     },
     "resetPart": "Sıfırla",
     "hidden": "Gizli",
     "showPart": "{part} göster",
     "hidePart": "{part} gizle",
     "resize": "Boyutlandırmak için sürükle",
+    "rowHint": "Tek başına taşımak veya boyutlandırmak için bu tuşlardan birine dokun.",
     "resetAll": "Düzeni sıfırla",
+    "swapSides": "Tarafları değiştir",
     "cancel": "İptal",
     "done": "Tamam"
   },

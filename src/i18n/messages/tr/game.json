@@ -178,6 +178,7 @@
       "refused": "Çevrimiçi tablo bu turu reddetti",
       "trialLimits": "Bu tur pist sınırlarını aştı",
       "trialWall": "Bu tur duvara çarptığı için silindi",
+      "wallHit": "Bu turda duvara sert çarpıldı, bu yüzden çevrimiçi tablolara girmez",
       "trialAutopilot": "Bu turun bir kısmını otopilot sürdü"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Bu ekran kartı için grafikler Düşük olarak ayarlandı ve Otomatik kalite açıldı. Ayarlar'dan değiştirebilirsin.",
     "loadFailedStaying": "Pist yüklenemedi. {circuit} pistinde kalınıyor.",
     "loadFailedDefault": "Pist yüklenemedi. {circuit} yüklendi.",
+    "loadCrashedDefault": "{failed} yüklenmesi tamamlanamadı. Bunun yerine {circuit} açıldı.",
+    "loadCrashedLow": "Son yükleme beklenmedik biçimde durduğu için grafikler Düşük olarak ayarlandı.",
     "noCircuitsTitle": "Bu kopyada pist yok",
     "noCircuits": "Oyunun pistleri librecorsa.org'da barındırılıyor ve bu kopya onları içermiyor. Bunun yerine sitede oyna.",
     "playOnSite": "librecorsa.org'da oyna",
