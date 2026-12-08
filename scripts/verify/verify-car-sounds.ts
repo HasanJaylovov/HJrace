@@ -269,9 +269,11 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const transOff = (m.transmission ?? []).filter((t) => t.layer === "off");
   // A bank ported from its FMOD events plays its one transmission recording with its event's throttle curve
   const ownTransmission = !!m.transmissionMix && transOn.length >= 1 && transOn.every((t) => (t.gain?.length ?? 0) > 1);
+  // (A bank whose source leaves its transmission event silent at every speed lists it in `silentEvents` and has none)
+  const silentTransmission = !!m.silentEvents?.includes("transmission");
   check(
-    `${bankId} transmission: ${ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
-    transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
+    `${bankId} transmission: ${silentTransmission ? "none, as its source's silent event" : ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
+    silentTransmission ? (m.transmission ?? []).length === 0 : transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
     `on=${transOn.length}, off=${transOff.length}`
   );
   for (const t of m.transmission ?? []) {
@@ -333,11 +335,12 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const grind = (m.oneshots ?? []).filter((o) => /missgear/i.test(o.fsbName ?? ""));
   check(`${bankId} no one-shot is cut from the missed-gear grind`, grind.length === 0, grind.map((o) => o.role).join(", "));
   // A bank ported from its FMOD events has a gear one-shot per view (`gear_up_int` ...), and nothing for an event
-  // its source leaves silent (`silentEvents`: a muted limiter)
+  // its source leaves silent (`silentEvents`: a muted limiter, an empty outside gear event)
   const requiredRoles = ["gear_up", "gear_down", "backfire_int", "backfire_ext"];
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
-  const hasRole = (r: string) => roles.has(r) || (roles.has(`${r}_int`) && roles.has(`${r}_ext`));
+  const viewHas = (r: string, view: "int" | "ext") => roles.has(`${r}_${view}`) || (r.startsWith("gear_") && !!m.silentEvents?.includes(`gear_${view}`));
+  const hasRole = (r: string) => roles.has(r) || (viewHas(r, "int") && viewHas(r, "ext") && (roles.has(`${r}_int`) || roles.has(`${r}_ext`)));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),
