@@ -106,7 +106,9 @@ livery replaces (`skin_textures`); every other material comes from its AC shader
   and its rims white). Without it such a part is one palette colour, which no livery file reaches.
 - **Coverage masks** (`maps_alpha_coverage`, in a car's `AUTO_EXTRAS`): the car's txMaps alpha is 1 on the UV islands and
   0 between them, which marks no chrome. Read as chrome (`metal_mask`), a small bake smears the edges onto the body as
-  white streaks (the CAT04's black livery) and turns dark rims silver.
+  white streaks (the CAT04's black livery) and turns dark rims silver, and a 16 px paint is baked at the map's full size
+  (the MX-5's body at 1292x2048). On for iballobar13's four cars, whose txMaps alphas are 0 or 1 and nothing between,
+  but for the Copa Montana's grille badge: a graded alpha still marks chrome (the badge's txMaps is its icon).
 
 A damage shader's normal map (`ksPerPixelMultiMap_damage_dirt` with a `DAMAGE` texture in `txNormal`) is the car's dents,
 which AC fades in with damage: it is left out, so the paint is smooth.
@@ -155,7 +157,8 @@ uv run ... port_ac_car.py <...>/bm_bmw_m6_gt3 public/cars/bmw-m6-gt3/model/bmw-m
 ```
 
 ```bash
-# the MX-5 GT4: no preset; its kn5 is named after its folder
+# the MX-5 GT4: the automatic preset with part_poses (its rear wing) and maps_alpha_coverage; its kn5 is named after
+# its folder
 uv run ... port_ac_car.py <...>/ib13_mazda_mx5_ne_gt4 public/cars/mx5-gt4/model/mx5-gt4.glb \
   --skins-out public/cars/mx5-gt4/skins
 ```
@@ -167,10 +170,10 @@ uv run ... port_ac_car.py <...>/exzzeria_pagani_zonda_c12r public/cars/zonda-c12
 ```
 
 ```bash
-# the Copa Montana: no preset; its kn5 is named after its folder
+# the Copa Montana: the automatic preset with maps_alpha_coverage; its kn5 is named after its folder
 uv run ... port_ac_car.py <...>/ib13_copa_montana public/cars/copa-montana/model/copa-montana.glb \
   --skins-out public/cars/copa-montana/skins
-# the Ligier JS P4: no preset
+# the Ligier JS P4: the automatic preset with maps_alpha_coverage
 uv run ... port_ac_car.py <...>/ib13_ligier_jsp4 public/cars/ligier-jsp4/model/ligier-jsp4.glb \
   --skins-out public/cars/ligier-jsp4/skins
 # the CAT04: the automatic preset with skin_flats (its CAT01 livery recolours plain parts) and maps_alpha_coverage; its

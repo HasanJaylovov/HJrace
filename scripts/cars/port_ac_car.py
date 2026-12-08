@@ -769,10 +769,15 @@ AUTO_EXTRAS = {
                   'blinkRpm': 6500, 'blinkHz': 4},
     ),
     # iballobar13's Mazda MX-5 NE GT4: the rear wing (and its moving bolts) at the setup's default angle, 40 of 0-70,
-    # where the kn5 has it at 0 (setup.ini WING_2, aero.ini WING_2 ANGLE, wing_animations.ini ANIMATION_0)
+    # where the kn5 has it at 0 (setup.ini WING_2, aero.ini WING_2 ANGLE, wing_animations.ini ANIMATION_0). Its txMaps
+    # alphas are UV coverage, 0 or 1 and nothing between, as on the Copa Montana and the JS P4: read as chrome they
+    # baked the body's 16 px paint at 1292x2048 and turned parts of the seat, belts and interior trim to chrome
     'ib13_mazda_mx5_ne_gt4': dict(
         part_poses={'REAR_WING': ('Rear_Wing.ksanim', 57), 'GEO_Bolts_RW_Move': ('Rear_Wing.ksanim', 57)},
+        maps_alpha_coverage=True,
     ),
+    'ib13_copa_montana': dict(maps_alpha_coverage=True),
+    'ib13_ligier_jsp4': dict(maps_alpha_coverage=True),
     # iballobar13's CAT04: the CAT01 livery recolours the flat-coloured hubs (Orange_Metal.dds) and rims
     # (Rim_Detail.dds) as well as the bodywork. Its Skin_MAP's alpha is 1 on the UV islands and 0 off them, which
     # marks no chrome
@@ -1080,6 +1085,9 @@ def diffuse_dimming(props):
 METAL_MASK_STD = 0.05
 # A diffuse under this many pixels across is a placeholder (`baked_image`)
 PLACEHOLDER_PX = 64
+# A coverage mask is 0 or 1: past this share of its pixels between 0.05 and 0.95 (island edges come to a few %), an
+# alpha is graded and still marks chrome under `maps_alpha_coverage`
+COVERAGE_GRADED_SHARE = 0.10
 
 
 def metal_mask(m, src, size=None):
@@ -1088,11 +1096,17 @@ def metal_mask(m, src, size=None):
     chrome silver, 0.95 on the red and black) marks chrome with its low values: in the mod's renders those pixels
     mirror their surroundings tinted by their own colour, as a metal does (inferred from the renders). A flat alpha,
     1, or a 0 the exporter never wrote, marks nothing. Nor does one a car's `maps_alpha_coverage` names a coverage mask
-    (mark_maps_alpha_coverage): 1 on the UV islands and 0 between them, which a small bake would smear onto the body"""
+    (mark_maps_alpha_coverage): 1 on the UV islands and 0 between them, which a small bake would smear onto the body. A
+    graded alpha on such a car is still read as chrome (the Copa Montana's grille badge, whose txMaps is its icon at
+    0.55: its gold)"""
     t = m['maps'].get('txMaps')
-    if 'MultiMap' not in m['shader'] or t not in src or m.get('maps_alpha_coverage'):
+    if 'MultiMap' not in m['shader'] or t not in src:
         return None
     a = decode(src[t]).getchannel('A')
+    if m.get('maps_alpha_coverage'):
+        full = np.asarray(a, np.float32) / 255.0
+        if np.mean((full > 0.05) & (full < 0.95)) < COVERAGE_GRADED_SHARE:
+            return None
     if size is not None and a.size != tuple(size):
         a = a.resize(tuple(size), Image.BILINEAR)
     a = np.asarray(a, np.float32) / 255.0
@@ -1102,8 +1116,8 @@ def metal_mask(m, src, size=None):
 
 
 def mark_maps_alpha_coverage(materials, preset):
-    """With `maps_alpha_coverage` (a car's AUTO_EXTRAS), every material's txMaps alpha is read as where the exporter
-    drew the UV islands, not as chrome (metal_mask)"""
+    """With `maps_alpha_coverage` (a car's AUTO_EXTRAS), every material's txMaps alpha that is 0 or 1 is read as where
+    the exporter drew the UV islands, not as chrome (metal_mask)"""
     if preset.get('maps_alpha_coverage'):
         for m in materials:
             m['maps_alpha_coverage'] = True
