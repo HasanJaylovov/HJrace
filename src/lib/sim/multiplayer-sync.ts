@@ -85,6 +85,7 @@ import { RACE_SCHEDULE_VERSION, START_GRID_MS } from '@/lib/net/race-schedule';
 import { parseScheduledRace, type ScheduledRaceInfo } from '@/lib/net/race-results';
 import { StateRelay } from '@/lib/net/state-relay';
 import { maxCarsOn } from '@/lib/net/grid-slots';
+import { timedRaceLapEstimate } from './race-length';
 
 // What goes over the wire, and the checks on it, live in a module of their own (the race server reads them too)
 export { isVehicleAllowed, isVehicleRestricted, MP_QUALIFYING_MINUTES, sanitizePacket, vehicleClassOf, withLobbyDefaults };
@@ -425,6 +426,8 @@ const raceRefusal = (code: string): string =>
   tx(Object.prototype.hasOwnProperty.call(RACE_REFUSALS, code) ? RACE_REFUSALS[code as keyof typeof RACE_REFUSALS] : RACE_REFUSALS.bad);
 /** A guest refused for its version is disconnected this long after being told (ms), so the refusal reaches it first */
 const REFUSED_CLOSE_MS = 1500;
+/** A lap (s) for a timed room race's lap estimate: a typical circuit's; only a build's stints read it (race-length.ts) */
+const ROOM_TIMED_LAP_GUESS_S = 100;
 /** A room whose host and guest run different versions of the game (protocol or physics) */
 const VERSION_MISMATCH = () => tx('game.connection.versionMismatch');
 /** A car's name, colour, car and race progress go with its state this often (ms), and with every change */
@@ -634,6 +637,8 @@ export class MultiplayerSyncManager {
   private raceAi: RoomAiDriver[] | null = null;
   /** Host: members whose game knows a room's AI drivers (their hello said so) */
   private aiAware = new Set<string>();
+  /** Host: members whose game knows timed races (their hello said so): a timed race takes no other */
+  private timedAware = new Set<string>();
   /** Host: each AI car's state stream (its own packet counter and slow-field schedule) */
   private botSends = new Map<string, { seq: number; infoJson: string; infoMs: number; repeats: number }>();
   /** Host: when the AI cars' next state packets are due (ms, the clock `publishBots` is given) */
@@ -1757,6 +1762,7 @@ export class MultiplayerSyncManager {
       proto: PROTOCOL_VERSION,
       sim: this.simVersion(),
       ai: true,
+      timed: true,
     };
   }
 
@@ -1988,6 +1994,7 @@ export class MultiplayerSyncManager {
     this.lapsedMembers.clear();
     this.raceAi = null;
     this.aiAware.clear();
+    this.timedAware.clear();
     this.botSends.clear();
     this.clockOffsetMs = 0;
     this.bestClockRttMs = Infinity;
@@ -2038,9 +2045,10 @@ export class MultiplayerSyncManager {
     // AI drivers: never more than this device runs
     if ((this.lobbySettings.aiDrivers ?? 0) > this.roomAiCap) this.lobbySettings.aiDrivers = this.roomAiCap;
     // A guest whose build doesn't know AI drivers can't race them: told to update, as for another version
-    if (this.roomAiCount() > 0) {
+    // So is one whose build doesn't know timed races, once the room runs one
+    if (this.roomAiCount() > 0 || this.lobbySettings.raceMinutes !== undefined) {
       for (const peerId of [...this.members.keys()]) {
-        if (this.aiAware.has(peerId)) continue;
+        if ((this.roomAiCount() === 0 || this.aiAware.has(peerId)) && (this.lobbySettings.raceMinutes === undefined || this.timedAware.has(peerId))) continue;
         let via: WebRtcPeerEntry | null = null;
         for (const e of this.rtcPeers.values()) if (e.gamePeerId === peerId) via = e;
         this.refuseVersion(peerId, via);
@@ -2231,11 +2239,15 @@ export class MultiplayerSyncManager {
       this.sendRoomServer({ t: 'start_race', peers: players });
     }
     const rolling = this.lobbySettings.startType === 'rolling';
+    const raceMinutes = this.inScheduledRace ? undefined : this.lobbySettings.raceMinutes;
     const start: RaceStartInfo = {
       id: Math.random().toString(36).slice(2, 10),
       lightsStartHostMs: this.hostNowMs() + (countdownMs ?? roomStartCountdownMs(this.lobbySettings.startType)),
       holdMs: rolling ? 0 : 200 + Math.random() * 2800,
-      laps: this.lobbySettings.laps,
+      // A timed race: its time, and an estimate of its laps (race-length.ts; the room's AI cars work their own out)
+      ...(raceMinutes !== undefined
+        ? { laps: timedRaceLapEstimate(raceMinutes, ROOM_TIMED_LAP_GUESS_S), raceMinutes }
+        : { laps: this.lobbySettings.laps }),
       collisions: this.lobbySettings.collisions,
       carClass: this.lobbySettings.carClass,
       trackId: this.lobbySettings.trackId,
@@ -2490,6 +2502,13 @@ export class MultiplayerSyncManager {
           if (msg.ai) this.aiAware.add(from);
           else this.aiAware.delete(from);
           if (!msg.ai && this.roomAiCount() > 0) {
+            this.refuseVersion(from, via);
+            break;
+          }
+          // (and a build from before timed races while this room runs one: it would race to the estimate's laps)
+          if (msg.timed) this.timedAware.add(from);
+          else this.timedAware.delete(from);
+          if (!msg.timed && this.lobbySettings.raceMinutes !== undefined) {
             this.refuseVersion(from, via);
             break;
           }
