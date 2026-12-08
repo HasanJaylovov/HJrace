@@ -307,6 +307,129 @@ def add_driveline(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written:
     }
 
 
+# The transaxle as `add_transaxle` builds it: each forward pair recorded with the input shaft at 100 rev/s (6000 rpm)
+MESH_SHAFT_HZ = 100.0
+# The final drive's loops along the road: the ring's mesh changes its colour with speed (more of its 2nd harmonic and
+# the case ringing as it climbs), so it is recorded at five speeds instead of one stretched over all of them
+FINAL_DRIVE_KMH = (60, 120, 180, 240, 300)
+# The case, the chassis and the cabin the transaxle is heard through: fixed peaks after the mesh voices (the case's
+# first shell modes and the tunnel's panel) [design]
+MESH_RESONANCES = [{"hz": 1250.0, "db": 5.0, "q": 3.0}, {"hz": 2350.0, "db": 4.0, "q": 4.0}, {"hz": 420.0, "db": 3.0, "q": 2.0}]
+
+
+def synth_gear_mesh_loop(z_in: int, z_out: int, flank: str, seed: int) -> np.ndarray:
+    """
+    One straight-cut pair's mesh, built tooth by tooth: every tooth contact a stiffness pulse (the contact ratio's
+    load sharing, a smooth pulse a third of the mesh period wide), each tooth of either gear with its own small spacing
+    and profile error, and either shaft's runout (once a turn), so the whine carries sidebands at the input shaft's
+    and the output shaft's turn (mesh / z_in and mesh / z_out) and repeats only every lcm(z_in, z_out) teeth (the
+    hunting tooth). The drive and the coast flanks are different faces of the same teeth: their errors differ, and
+    the lightly loaded coast flank is rougher (more upper harmonics, more rattle). Plus the impacts' broadband noise
+    under the pulses. Recorded with the input shaft at `MESH_SHAFT_HZ`; whole hunting periods, so it loops
+    """
+    rng = np.random.default_rng(seed)
+    fm = MESH_SHAFT_HZ * z_in
+    hunt = math.lcm(z_in, z_out)
+    periods = max(1, round(1.8 * fm / hunt))
+    teeth = hunt * periods
+    n = int(round(teeth / fm * RATE))
+    coast = flank == "coast"
+    amp_in, amp_out = rng.normal(0, 0.12, z_in), rng.normal(0, 0.12, z_out)
+    pitch_in, pitch_out = rng.normal(0, 0.015, z_in), rng.normal(0, 0.015, z_out)
+    run_in, run_out = rng.uniform(0.08, 0.16), rng.uniform(0.06, 0.12)
+    ph_in, ph_out = rng.uniform(0, 2 * math.pi, 2)
+    k = np.arange(teeth)
+    i, j = k % z_in, k % z_out
+    amp = (1 + amp_in[i] + amp_out[j]) * (1 + run_in * np.cos(2 * math.pi * i / z_in + ph_in) + run_out * np.cos(2 * math.pi * j / z_out + ph_out))
+    at = (k + pitch_in[i] + pitch_out[j]) / fm * RATE
+    # The pulse: a raised cosine a third of the mesh period wide (narrower on the coast flank: a harder, brighter tick)
+    width = (0.26 if coast else 0.34) * RATE / fm
+    span = int(math.ceil(width)) + 2
+    y = np.zeros(n + span + 2)
+    for a, t0 in zip(amp, at):
+        s = int(math.floor(t0 - width / 2))
+        u = (np.arange(s, s + span) - t0) / (width / 2)
+        y[s % n + np.arange(span)] += a * np.where(np.abs(u) < 1, 0.5 + 0.5 * np.cos(math.pi * u), 0.0)
+    y[: span + 2] += y[n: n + span + 2]
+    y = y[:n]
+    y -= np.mean(y)
+    y /= rms(y) + 1e-12
+    # The impacts' noise: broadband, gated by the pulses (more of it on the coast flank)
+    gate = circular_filter(np.maximum(y, 0.0), lambda f: np.exp(-0.5 * (f / (2.5 * fm)) ** 2))
+    noise = circular_filter(rng.standard_normal(n), lambda f: (f / 800.0) ** 2 / (1 + (f / 800.0) ** 2) * np.exp(-0.5 * (f / 9000.0) ** 2))
+    noise *= gate
+    noise /= rms(noise) + 1e-12
+    # The pair's own tilt: the drive flank's mesh falls off above its 3rd harmonic, the coast flank's less
+    tilt = lambda f: 1.0 / (1.0 + (f / ((3.2 if coast else 2.4) * fm)) ** 2)
+    out = circular_filter(y, tilt) + (0.32 if coast else 0.2) * noise
+    # What the case radiates is the mesh's vibration: nothing of the pulses' mean or the shafts' own turn below it
+    out = circular_filter(out, lambda f: (f / (0.5 * fm)) ** 4 / (1 + (f / (0.5 * fm)) ** 4))
+    return level_loop(out, 0.07, peak_ceiling=0.6)
+
+
+def synth_final_drive_at(kmh: float, layer: str, seed: int) -> np.ndarray:
+    """
+    The spiral-bevel final drive at `kmh` (a `transmission` loop at that speed): the ring's mesh, smoother than the
+    straight-cut pairs, with sidebands at the pinion's turn; its 2nd harmonic and the band round the mesh grow with
+    speed, and the coast flank is brighter. Whole periods in about two seconds
+    """
+    rng = np.random.default_rng(seed)
+    shaft_hz = (kmh / KMH_PER_RADS) / (2.0 * math.pi)
+    pinion_hz = shaft_hz * RING_TEETH / 10.0
+    mesh = shaft_hz * RING_TEETH
+    dur = 2.0
+    n = int(dur * RATE)
+    t = np.arange(n) / RATE
+    on = layer == "on"
+    hi = min(1.0, kmh / 300.0)
+    y = np.zeros(n)
+    harmonics = [(1.0, 1.0), (2.0, 0.16 + 0.22 * hi)] if on else [(1.0, 0.9), (2.0, 0.3 + 0.2 * hi), (3.0, 0.08 + 0.1 * hi)]
+    for mult, gain in harmonics:
+        f0 = round(mesh * mult * dur) / dur
+        y += gain * np.sin(2.0 * math.pi * f0 * t + rng.uniform(0, 2 * math.pi))
+        for side, sg in ((round(shaft_hz * dur) / dur, 0.08), (round(pinion_hz * dur) / dur, 0.12)):
+            for sign in (-1, 1):
+                y += gain * sg * np.sin(2.0 * math.pi * (f0 + sign * side) * t + rng.uniform(0, 2 * math.pi))
+    y /= rms(y) + 1e-12
+    band = circular_filter(rng.standard_normal(n), lambda f: np.exp(-0.5 * ((f - mesh) / (0.12 * mesh)) ** 2))
+    band /= rms(band) + 1e-12
+    return level_loop(0.75 * y + (0.3 + 0.2 * hi) * band, 0.035 if on else 0.028, peak_ceiling=0.5)
+
+
+def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written: set[str]) -> None:
+    """The transaxle as layers of its own, in place of `add_driveline`'s one whine: each forward pair's mesh on its
+    drive and coast flanks (`gearMesh`, locked to the engine's speed and the gear, the flanks blended by the
+    driveshafts' torque), the final drive at five road speeds (`transmission`, on the driveshafts), and the fixed
+    resonances of the case and the cabin they are heard through"""
+    manifest["transmission"] = []
+    for i, kmh in enumerate(FINAL_DRIVE_KMH):
+        for j, layer in enumerate(("on", "off")):
+            fn = f"trans_{layer}_{kmh}.ogg"
+            wav = synth_final_drive_at(kmh, layer, 54300 + 10 * i + j)
+            encode_ogg(ffmpeg, wav, out_dir / fn)
+            written.add(fn)
+            manifest["transmission"].append({"file": fn, "layer": layer, "drivetrainSpeed": kmh, "channels": 1, "rms": round(rms(wav), 4)})
+    gears = []
+    for g, z_in in enumerate(GEAR_TEETH, 1):
+        pair = {"shaftHz": MESH_SHAFT_HZ}
+        for f, flank in enumerate(("drive", "coast")):
+            fn = f"mesh_{g}_{flank}.ogg"
+            wav = synth_gear_mesh_loop(z_in, 52 - z_in, flank, 54400 + 10 * g + f)
+            encode_ogg(ffmpeg, wav, out_dir / fn)
+            written.add(fn)
+            pair[flank] = fn
+        gears.append(pair)
+    manifest.pop("gearWhine", None)
+    manifest["gearMesh"] = {"gears": gears, "floor": 0.2, "gain": {"int": 0.55, "ext": 0.12}, "resonances": MESH_RESONANCES}
+    manifest["driveline"] = {
+        "kmhPerRadS": round(KMH_PER_RADS, 4),
+        "torqueRefNm": 3600,
+        "coastTorqueRefNm": 1100,
+        "floor": 0.15,
+        "gain": {"int": 0.45, "ext": 0.12},
+    }
+
+
 def build_bank(out_dir: Path, ffmpeg: str) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {
