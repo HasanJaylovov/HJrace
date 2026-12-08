@@ -5,8 +5,8 @@
  * - **Laps led and the running position**: the player's place as each lap ends (at each new lap, and at the flag for
  *   the last one). Laps led are counted as the career always has.
  * - **Clean laps**: a lap completed with no track-limit strike, no off-track excursion, no contact race control charged
- *   to the player (a collision penalty or a warning for contact) and no pit-lane speeding. A lap not completed is not
- *   clean.
+ *   to the player (a collision penalty or a warning for contact), no pit-lane speeding, and none of it on the autopilot
+ *   (the player's own driving, as a test day's best lap is). A lap not completed is not clean.
  * - **Incidents** (the multiplier's incidents part, and the clean-race bonus at none): each track-limit strike, each
  *   contact charged to the player (a collision penalty or a contact warning), and each other call race control makes on
  *   the player's driving (pit-lane speeding, a pass under yellow, ignoring blue flags, the Virtual Safety Car delta, a
@@ -27,11 +27,16 @@ import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
 import { medianOf } from "./adaptive-ai";
 import type { RacePace } from "./career-state";
 
-/** The page's track-limits verdicts on the player by race lap: each strike, and each excursion judged */
+/** The page's track-limits verdicts on the player by race lap (each strike, and each excursion judged), and the laps the autopilot drove some of */
 export interface LapMarks {
   strikes: readonly number[];
   offs: readonly number[];
+  autopilot?: readonly number[];
 }
+
+/** The laps that are not clean: a strike, an excursion, the autopilot, or a call race control made that spoils one */
+const uncleanLaps = (marks: LapMarks, calls: readonly { lap: number; reason: string }[]): Set<number> =>
+  new Set<number>([...marks.strikes, ...marks.offs, ...(marks.autopilot ?? []), ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
 
 /** Race control's calls that are not incidents: time added at the flag for stops or tyre rules not met (and track limits, counted by the page) */
 const NOT_INCIDENTS: ReadonlySet<string> = new Set(["pit_stop_missed", "compound_rule_missed", "track_limits"]);
@@ -137,7 +142,7 @@ export class RoundTally {
     const me = race?.results?.find((r) => r.isPlayer);
     const lapsCompleted = Math.max(0, me?.lapsCompleted ?? this.endPlaces.length);
     const calls = race?.playerCalls ?? [];
-    const unclean = new Set<number>([...marks.strikes, ...marks.offs, ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
+    const unclean = uncleanLaps(marks, calls);
     let cleanLaps = 0;
     for (let lap = 1; lap <= lapsCompleted; lap++) if (!unclean.has(lap)) cleanLaps++;
     const incidents = marks.strikes.length + calls.filter((c) => !NOT_INCIDENTS.has(c.reason)).length;
@@ -175,7 +180,7 @@ export class RoundTally {
   live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; lapsLed: number } {
     const lapsDone = this.endPlaces.length;
     const calls = race.playerCalls ?? [];
-    const unclean = new Set<number>([...marks.strikes, ...marks.offs, ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
+    const unclean = uncleanLaps(marks, calls);
     let cleanLaps = 0;
     for (let lap = 1; lap <= lapsDone; lap++) if (!unclean.has(lap)) cleanLaps++;
     return { lapsDone, cleanLaps, lapsLed: this.lapsLedCount };
