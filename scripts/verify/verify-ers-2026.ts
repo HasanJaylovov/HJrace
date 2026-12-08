@@ -402,8 +402,9 @@ function flatOut(opts: { mode: string; racing: boolean; fromKmh: number; toKmh: 
   const near = p.samples.filter((s) => s.kmh > 200 && s.kmh < 330);
   const held = near.filter((s) => s.dc >= 0.97 * s.cap).length / Math.max(1, near.length);
   check('... and held at it, 200 to 330 km/h in Attack', held > 0.9, `${f(held * 100, 0)} % of the time`);
-  // A race without Overtake earned: the normal curve
-  const r = flatOut({ mode: 'PSH', racing: true, fromKmh: 250, toKmh: 345 });
+  // A race without Overtake earned: the normal curve. From 320 km/h, as out of a tow: with its flaps shut the car tops
+  // out near 300 km/h on its own, and the curve over 300 is what is under test
+  const r = flatOut({ mode: 'PSH', racing: true, fromKmh: 320, toKmh: 345 });
   const over300 = r.samples.filter((s) => s.kmh > 300);
   check('A race, Overtake not earned: the normal curve (300 kW at 300 km/h)', !r.overtake && r.worstOver <= 100 && over300.length > 0 && over300.every((s) => s.dc <= ersKDeployLimitW(s.kmh, false) + 100), `${f(r.worstOver / 1000, 2)} kW over at worst, top ${f(r.topKmh, 0)} km/h`);
 }
