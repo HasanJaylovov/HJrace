@@ -102,6 +102,24 @@ synthesizer output to WAV, with a `.rpm.csv` trace beside it.
   (`dyno_nm`): during a cut it swings to -230..-270 Nm, which is how the cut was
   checked. `import_engine_sim_bank.py --drive` cuts the gear one-shots from this
   take.
+- `--csv drive.csv --free [--cut-s 0.07] [--blip 0.73,0.01] [--down-clutch
+  0.122,0.168] [--dt 0.002]` drives the car through the trace's gears with the
+  crank free through every shift: an up-shift cuts the ignition and opens the
+  clutch for `--cut-s`; a down-shift opens the clutch, blips the throttle to
+  the blip's level (reached in its rise) until the crank will turn as fast as
+  the trace has it once the clutch is home, and brings the clutch home over
+  `--down-clutch` (release, home: s after the paddle), as the game's physics
+  does. Engine Simulator has no brakes, so the car's wheels are set to the
+  trace's driveshaft speed (its sixth column) on every step, through a member
+  pointer to `Vehicle`'s protected rotating body (no change to the runtime).
+- `--free-idle SECONDS [--idle-throttle X]` records the engine in neutral with
+  nothing holding it, at X over the preset's idle opening. The LC-GT3's idle
+  take uses `--free-idle 14 --idle-throttle 0.0155` (2049 rpm on average, the
+  physics idles at 2047); `import_engine_sim_bank.py --idle-take` makes it the
+  idle row.
+- `--blip-test RPM,LEVEL,SECONDS[,GEAR]` holds the engine at RPM with the
+  throttle shut (in neutral, or GEAR with the clutch open), lets it go and opens
+  the throttle to LEVEL for SECONDS: how fast the free crank flares.
 - `--pull-gear N --pull-from RPM` spins the car up to the start rpm on the
   dyno, releases it and floors the throttle.
 - `--volume` sets the synth volume (0.0015 with the leveler fix).
