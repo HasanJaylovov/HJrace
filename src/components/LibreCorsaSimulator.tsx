@@ -103,7 +103,7 @@ import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type RoomConditionsOverride, type SessionConditions } from "@/lib/sim/weather";
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
-import { isRoomAiId, MAX_ROOM_AI } from "@/lib/net/wire";
+import { isRoomAiId, roomAiCapFor } from "@/lib/net/wire";
 import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
 import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
@@ -2573,8 +2573,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const mp = getMultiplayerManager();
     setLocalPeerId(mp.localPeerId);
     setLobby(mp.lobby);
-    // A room's AI drivers run on its host's device: one at most on a phone-class one; none in the host's own livery
-    mp.roomAiCap = mobileClassGpu() ? 1 : MAX_ROOM_AI;
+    // A room's AI drivers run on its host's device: fewer on a phone-class one; none in the host's own livery
+    mp.roomAiCap = roomAiCapFor(mobileClassGpu());
     mp.roomAiHostLivery = () => settingsRef.current.liveryId ?? null;
     /**
      * Enforces the room's car class/spec lock immediately on join (in menus or while driving) with a clear toast,
