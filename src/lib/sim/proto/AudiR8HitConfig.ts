@@ -404,7 +404,7 @@ const SUSPENSIONS: SuspensionsData = {
     actuation: 'push_rod',
     // [spec STATIC_CAMBER]
     staticCamber: -3.1,
-    camberGainKinematic: -12.2,
+    camberGainKinematic: -21.3,
     // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE 0]
     springs: { wheel_rate: 92_000, helper_rate: 0, helper_range: 0 },
     // In contact from static ride; its bump stop at the corners' [spec HEAVE_FRONT SPRING_RATE, BUMPSTOP_UP,
@@ -414,7 +414,7 @@ const SUSPENSIONS: SuspensionsData = {
     bumpStop: { range: mm(FRONT_STOPS.packerGapM), rate: 80_000, progression: 0, hardStop: { range: mm(FRONT_STOPS.bumpStopGapM), rate: 80_000 } },
     // [spec BUMPSTOP_DN]
     droopTravel: mm(FRONT_STOPS.droopM),
-    rollCentreHeight: 0.04,
+    rollCentreHeight: 0.126,
     // [spec ARB FRONT]
     arb: 52_000,
     // As the JS P4's [est]
@@ -435,7 +435,7 @@ const SUSPENSIONS: SuspensionsData = {
     actuation: 'push_rod',
     // [spec STATIC_CAMBER]
     staticCamber: -2.6,
-    camberGainKinematic: -10,
+    camberGainKinematic: -16.7,
     // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE 0]
     springs: { wheel_rate: 210_000, helper_rate: 0, helper_range: 0 },
     // In contact from static ride, stiffening 15 kN/m per metre [spec HEAVE_REAR SPRING_RATE, PROGRESSIVE_SPRING_RATE];
@@ -451,7 +451,7 @@ const SUSPENSIONS: SuspensionsData = {
     bumpStop: { range: mm(REAR_STOPS.packerGapM), rate: 250_000, progression: 0, hardStop: { range: mm(REAR_STOPS.bumpStopGapM), rate: 250_000 } },
     // [spec BUMPSTOP_DN]
     droopTravel: mm(REAR_STOPS.droopM),
-    rollCentreHeight: 0.06,
+    rollCentreHeight: 0.0565,
     // [spec ARB REAR]
     arb: 68_000,
     // As the JS P4's [est]
@@ -1246,8 +1246,9 @@ export const AUDI_R8_HIT_CONFIG = {
     ffbReferenceNm: 400,
     // Hydraulic assist on the 18:1 rack, as the JS P4's [est]
     powerSteering: { steeringRatio: 18, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
-    // The body's plan at barrier height, measured from audi-r8-hit.glb (`scripts/cars/measure-car-plans.ts`)
-    bodyPlan: [[0, 2.69], [0.55, 2.61], [0.92, 2.45], [1, 2], [1, 0.72], [0.96, -2.4], [0, -2.41]],
+    // The body's plan at barrier height, measured from audi-r8-hit.glb (`scripts/cars/measure-car-plans.ts`): 4.48 m
+    // long, from 1.89 m behind the CG to 2.59 m ahead of it
+    bodyPlan: [[0, 2.38], [0.4, 2.38], [1, 1.99], [1, -0.96], [0.96, -1.9], [0.62, -2.1], [0, -2.1]],
     // A carbon tub with the engine behind it, as the JS P4's [est]
     chassisTorsion: { torsionalStiffnessNmPerDeg: 40_000, torsionalDampingNmsPerDeg: 320, frontRollInertiaShare: 0.45 },
   },
@@ -1258,8 +1259,10 @@ export const AUDI_R8_HIT_CONFIG = {
   gearbox: GEARBOX,
   gearSets: GEAR_SETS,
   // 850 Nm clutch; the auto clutch closes by 1800 rpm [spec CLUTCH, AUTOCLUTCH MAX_RPM]. Its MIN_RPM is 0, under the
-  // engine's idle: it bites from 1400 rpm here, 400 rpm under the closing point, as the road cars' [est]
-  clutch: { maxTorqueNm: 850, biteRpm: 1400, lockRpm: 1800, antiStall: true },
+  // engine's idle: it bites from 1400 rpm here, 400 rpm under the closing point, as the road cars' [est]. On the
+  // throttle in first it slips at 4000 instead: closed at 1500 rpm the engine has no boost and 0-100 took 4.83 s; from
+  // 4000 it is 3.11 s with the rears at 16 % slip, from 4500 3.04 s at 19 % [est, flat-pad launches 8 Dec 2026]
+  clutch: { maxTorqueNm: 850, biteRpm: 1400, lockRpm: 1800, launchRpm: 4000, antiStall: true },
   // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
   differential: {
     type: 'LSD_Ramp',

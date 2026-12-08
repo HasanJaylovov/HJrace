@@ -25,18 +25,20 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
 
 /**
  * The R8's planning model for its lap-time line, braking zones, braking urgency and HUD target speed. Its aero at ρ
- * 1.06, as the other closed-wheel cars' plans are: CL·A 3.7 m² (downforce 1.96 v², 60 % of it on the rear axle) and
- * CD·A 1.25 m² (drag 0.66 v²), as the car makes at rest; brake force and power at the wheels from the car's data.
+ * 1.06, as the other closed-wheel cars' plans are: CL·A 3.85 m² (downforce 2.04 v², 60 % of it on the rear axle) and
+ * CD·A 1.2 m² (drag 0.64 v²), the mean of what the car makes held at 120-300 km/h (3.72-3.96 and 1.14-1.28 m²); brake
+ * force and power at the wheels from the car's data. Its grip, eased by load, is fitted to the measured g-g-v table: at
+ * sea level it corners on 92-99 % of the car's grip from 90 km/h up, and brakes on 93-103 % of it.
  */
 export const AUDI_R8_HIT_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
-  downforceCoef: 1.96,
-  dragCoef: 0.66,
+  downforceCoef: 2.04,
+  dragCoef: 0.64,
   rearDownforceShare: 0.6,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
-  muLat: 1.3,
+  muLat: 1.37,
   muLong: 1.5,
-  muLoadExp: 0.44,
+  muLoadExp: 0.2,
   maxBrakeForceN:
     2 *
     C.brakes.maxTorqueNm *
@@ -44,7 +46,7 @@ export const AUDI_R8_HIT_PROFILE_CAR: SpeedProfileCarModel = {
   // Peak crank power (the curve is kW) through the driveline, ≈ 471 kW at the wheels, and the hybrid's Medium map: 70 %
   // of its ≈ 200 kW from 140 to 280 km/h
   maxDrivePowerW: Math.max(...C.engine.powerCurve.map(([, kw]) => kw)) * 1000 * C.gearbox.efficiency + 0.7 * C.ers.ERS_MAX_DEPLOY,
-  // Seventh reaches 98 m/s at the 9500 rpm limiter; power and drag stop it near 88 m/s
+  // Seventh reaches 98 m/s at the 9500 rpm limiter; power and drag stop it at 87 m/s (312 km/h at sea level)
   vMaxMs: 92,
 };
 
@@ -58,16 +60,22 @@ export const AUDI_R8_HIT_SIM_PROFILE: CarSimProfile = {
   coldPsiRange: [16, 26],
   frontCamberRange: [-4, -1],
   rearCamberRange: [-4, 0],
-  // −0.12° (toe-out) front, +0.12° rear [spec suspensions.ini TOE_OUT]
-  staticToeDeg: { front: -0.12, rear: 0.12 },
+  // −0.04° (toe-out) front, +0.06° (toe-in) rear [derived suspensions.ini TOE_OUT]: each tie rod that much longer, 0.06 mm
+  // on a 96 mm steering arm ahead of the front hub's kingpin axis, 0.2 mm on a 186 mm one behind the rear's
+  staticToeDeg: { front: -0.04, rear: 0.06 },
   tcMinSpeedMs: E.tcMinSpeedKmh / 3.6,
   electronics: E,
   // The rear element goes 20–50° in 2° clicks (set 42) [spec setup.ini WING_5]; the front elements are fixed
   aeroPackagesDeg: { low_downforce: [0, -10], balanced: [0, 0], high_downforce: [0, 8] },
+  // Its grip on the flat per g of weight and downforce, warm, from 54 to 126 km/h: 1.37-1.41 (measure-ggv; at 54 km/h
+  // the tyres', 1.44 g, as its lock holds the table to 1.30 g there)
   padLateralMu: 1.4,
   // 180° of rim lock on an 18:1 rack [spec car.ini STEER_RATIO]
   steerRatio: 18,
-  braking: { lowG: 1.4, aeroG: 1.9, refMs: 85 },
+  // The autopilot brakes on 85 % of this and corners on 1.1 × that. Sized for the corners, as the JS P4's: 1.1 × 0.85 ×
+  // it is 97 % of the measured 1.30 g at 54 km/h, 2.04 g at 162 and 2.57 g at 234 (the brakes' own 1.64 / 2.37 /
+  // 2.71 g)
+  braking: { lowG: 1.26, aeroG: 1.41, refMs: 58 },
   // The steer the autopilot puts in ahead of its yaw loop: the LMDh's [est]
   understeerRadPerMs2: 0.003,
   speedProfile: AUDI_R8_HIT_PROFILE_CAR,
