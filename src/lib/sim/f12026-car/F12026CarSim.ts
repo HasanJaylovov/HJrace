@@ -1574,6 +1574,8 @@ export class F12026CarSim implements SimulatorCar {
   /** Simulated time of the last telemetry update (ms) */
   private telemetryAtMs = 0;
   public wheelRotationRad = 0;
+  /** Per-wheel integrated spin angles (rad) in physics wheel order (FR, FL, RR, RL) */
+  private readonly wheelSpinRad: [number, number, number, number] = [0, 0, 0, 0];
   public vyMs = 0;
   public yawRateRadS = 0;
   public steerAngleNorm = 0;
@@ -3089,6 +3091,9 @@ export class F12026CarSim implements SimulatorCar {
     if (this.aiAutopilot && this.aiSelfRecovery && !held && this.aiSpeedCapMs >= 2) this.recoverIfStuck(steppedS);
     else this.stuckS = 0;
     this.wheelRotationRad = (this.wheelRotationRad + 0.5 * (v.wheels[2].omega + v.wheels[3].omega) * steppedS) % (Math.PI * 2);
+    for (let k = 0; k < 4; k++) {
+      this.wheelSpinRad[k] = (this.wheelSpinRad[k] + v.wheels[VF_ORDER[k]].omega * steppedS) % (Math.PI * 2);
+    }
     this.syncPose();
     this.updateTiming(steppedS);
     this.updateTelemetry(inputs);
@@ -4211,6 +4216,8 @@ export class F12026CarSim implements SimulatorCar {
       vis.carcassDeflectionXM = w.slipRatio * (w.isFront ? relaxFx : relaxRx) * elastic;
       vis.carcassDeflectionYM = w.tanSlipAngle * (w.isFront ? relaxFy : relaxRy) * elastic;
       vis.onRoad = w.deflection > 0;
+      vis.spinRad = this.wheelSpinRad[k];
+      vis.spinVelRadS = w.omega;
       // The bottom of the tyre in the car frame, under the corner's hardpoint at the current pose: the car frame rides
       // on the sprung body, so this is where the rigs put the unsprung wheel
       _v.set(w.hardpoint.x, 0, w.hardpoint.z).applyQuaternion(q).add(this.worldPosition);
