@@ -206,6 +206,10 @@ func run() int {
 	} else if choice.Pending != nil {
 		dataRoot = changeDataFolder(cfg, dataRoot, choice, owned, asApp)
 		choice, _ = readDataChoice(cfg)
+		dataFrom = sourceDefault
+		if choice.Dir != "" {
+			dataFrom = sourceSaved
+		}
 	}
 	if toolchainDir == "" {
 		toolchainDir = filepath.Join(dataRoot, partToolchain)
@@ -456,6 +460,8 @@ func changeDataFolder(cfg, from string, choice dataChoice, owned []string, asApp
 	root, notes, err := applyDataChange(cfg, cfg, from, choice, owned, profileInUse)
 	var message string
 	switch {
+	case errors.Is(err, errMoveLocked):
+		message = "Another LibreCorsa is changing the data folder. Its change goes first."
 	case errors.Is(err, errProfileInUse):
 		message = "LibreCorsa couldn't move its data yet: the game's browser is still open.\n" +
 			"Close the game's window, then start LibreCorsa again to finish the move."
