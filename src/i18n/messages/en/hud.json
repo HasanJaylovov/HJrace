@@ -745,6 +745,8 @@
     "exit": "Exit",
     "lastRace": "Last race",
     "lastMinutes": "Last {minutes} min",
+    "showHud": "Show the replay HUD",
+    "hideHud": "Hide the replay HUD",
     "hints": {
       "freeCam": "Free cam · Drag look · WASD fly · Q/E height · Scroll speed · R reset",
       "playPause": "Play / pause",
@@ -784,6 +786,13 @@
       "cancel": "Cancel",
       "close": "Close"
     }
+  },
+  "replayHud": {
+    "region": "Followed car",
+    "position": "P{position}/{of}",
+    "pit": "Pit",
+    "offTrack": "Off track",
+    "trace": "Throttle, brake and steering over the last {seconds} seconds"
   },
   "timingPanels": {
     "tower": {

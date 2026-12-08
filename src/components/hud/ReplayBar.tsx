@@ -63,6 +63,9 @@ export interface ReplayBarProps {
   kept?: boolean;
   /** The run outlasted the replay's window: it holds the last this many minutes */
   windowMinutes?: number;
+  /** The replay HUD (the followed car's speed, gear, place and inputs) is shown; with `onToggleHud`, its switch shows */
+  hudShown?: boolean;
+  onToggleHud?: () => void;
 }
 
 /**
@@ -95,6 +98,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
   clip,
   kept = false,
   windowMinutes,
+  hudShown = false,
+  onToggleHud,
 }) => {
   // The clip dialog is open: the bar's keys (play, seek, step, car) stand aside, the replay waits under it
   const [clipOpen, setClipOpen] = React.useState(false);
@@ -142,6 +147,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
       hintFreeCamKey: tx("hints.freeCamKey"),
       hintFlashback: tx("hints.flashback"),
       lastRace: tx("lastRace"),
+      showHud: tx("showHud"),
+      hideHud: tx("hideHud"),
     }),
     [tx]
   );
@@ -355,6 +362,20 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
             </div>
           </div>
 
+          {onToggleHud ? (
+            <button
+              type="button"
+              onClick={onToggleHud}
+              aria-pressed={hudShown}
+              aria-label={hudShown ? L.hideHud : L.showHud}
+              title={hudShown ? L.hideHud : L.showHud}
+              className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lc-row border ${HUD_CONTROL} ${
+                hudShown ? "border-lc-volt/60 bg-lc-volt/15 text-lc-chalk" : "border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk"
+              } ${phone ? "size-7" : "size-9"}`}
+            >
+              <Icon name="hud" size={phone ? "xs" : "sm"} />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setControlsHidden(true)}

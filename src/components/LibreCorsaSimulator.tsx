@@ -3146,6 +3146,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       pitLimiter: first(k.pitLimiter),
     };
   }, [settings.keys]);
+  /** The replay bar's HUD switch: the followed car's readout, kept with the HUD settings */
+  const handleToggleReplayHud = useCallback(
+    () => handleChangeSettings((prev) => ({ ...prev, hud: { ...prev.hud, replayHud: !prev.hud.replayHud } })),
+    [handleChangeSettings]
+  );
   /** The lap board's gear sets when it opens: the same HUD setting as in Settings */
   const handleChangeBoardWidget = useCallback(
     (mode: BoardWidgetMode) => handleChangeSettings((prev) => ({ ...prev, hud: { ...prev.hud, boardWidget: mode } })),
@@ -3873,6 +3878,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
               : undefined
           }
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}
+          replayView={replayUi.active ? (replayUi.view ?? null) : null}
           replay={
             replayUi.active
               ? {
@@ -3888,6 +3894,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   lapMarkers: replayUi.lapMarkers,
                   kept: replayUi.kept,
                   windowMinutes: replayUi.windowMinutes,
+                  hudShown: settings.hud.replayHud,
+                  onToggleHud: handleToggleReplayHud,
                   onTogglePlay: () => session?.replayTogglePlay(),
                   onSeek: (timeS: number) => session?.replaySeek(timeS),
                   onSpeed: (speed: number) => session?.replaySpeed(speed),

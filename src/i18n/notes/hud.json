@@ -1147,5 +1147,12 @@
   "multiplayerPanel.lastRace.watch": "Button on the Last race card: opens the race's replay on track.",
   "multiplayerPanel.lastRace.otherCar": "Line on the Last race card when the player has since changed car: the replay shows the player's car as the one on track, so it opens only in the car raced.",
   "replayBar.lastRace": "Small tag on the replay bar while watching the kept replay of the last online race (not the session on track now).",
-  "replayBar.lastMinutes": "Small tag on the replay bar when the session was longer than the replay holds: it shows only the last minutes. {minutes}: a number, e.g. 20."
+  "replayBar.lastMinutes": "Small tag on the replay bar when the session was longer than the replay holds: it shows only the last minutes. {minutes}: a number, e.g. 20.",
+  "replayBar.showHud": "Replay bar button (icon only, this is its label and tooltip): shows a small panel with the followed car's speed, gear, race place and pedal and steering inputs.",
+  "replayBar.hideHud": "Replay bar button (icon only, this is its label and tooltip) that hides the replay HUD panel.",
+  "replayHud.region": "Screen reader label of the replay HUD: the panel showing the car the replay camera follows.",
+  "replayHud.position": "Race place of the followed car in a replay, e.g. P3/12 (third of twelve). Keep it very short; P stands for position.",
+  "replayHud.pit": "Small tag in the replay HUD: the followed car is in the pit lane at this moment.",
+  "replayHud.offTrack": "Small tag in the replay HUD: the followed car has every wheel off the track at this moment.",
+  "replayHud.trace": "Screen reader label of the small chart in the replay HUD that draws the followed car's pedals and steering."
 }
