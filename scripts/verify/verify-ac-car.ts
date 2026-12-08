@@ -1306,7 +1306,8 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
   // ---------------------------------------------------------------------------------------------------------------------
   console.log("\n== Real cars' data onto their own models (REALISM_REF)");
   {
-    // What the patch takes from a car's own data must be what the parity-checked config took from it
+    // What the patch takes from a car's own data must be what the parity-checked config took from it, but for the values
+    // its config notes it departs from (the third)
     const own: [string, VehicleModelId, string[]][] = [
       ['pddw_bmw_procar_m1', 'bmw-m1-procar', []],
       ['pfa_vw_scirocco_53b', 'vw-scirocco-gtx', []],
@@ -1323,7 +1324,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       'config.engine.inertia', 'config.suspensions.front.springs.wheel_rate', 'config.suspensions.rear.springs.wheel_rate',
       'config.suspensions.front.arb', 'config.suspensions.rear.arb', 'config.suspensions.front.droopTravel', 'config.brakes.maxTorqueNm',
     ];
-    for (const [folder, model] of own) {
+    for (const [folder, model, departs] of own) {
       const dir = modDir(folder);
       if (!existsSync(dir)) {
         console.log(`SKIP  ${folder}: its data isn't on this machine`);
@@ -1331,14 +1332,14 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       }
       const p = acPhysicsPatch(dir, { base: model });
       const base = VEHICLE_MODELS[model].simProfile!;
-      const off = PATHS.filter((path) => !near(valueAt(p.file.profile, path), valueAt(base, path) as number, 2e-3));
+      const off = PATHS.filter((path) => !departs.includes(path) && !near(valueAt(p.file.profile, path), valueAt(base, path) as number, 2e-3));
       // The patch writes the ratios to 5 places; a config may keep the data's 6
       const patched = valueAt(p.file.profile, 'config.gearbox.ratios') as number[];
       const ratios = patched.length === base.config.gearbox.ratios.length && patched.every((r, i) => Math.abs(r - base.config.gearbox.ratios[i]) < 1e-5);
       // At the data's own points, where both curves are exact (a config may add points between them)
       const curve = p.profile.config.engine.powerCurve.filter(([rpm]) => rpm > 0 && rpm <= base.config.gearbox.gears.redline_rpm);
       const worst = Math.max(...curve.map(([rpm, kw]) => Math.abs(kw / lutAt(base.config.engine.powerCurve, rpm) - 1)));
-      check(`${model} from its own data: ${PATHS.length} values, the gears and the power curve as its config's`, !off.length && ratios && worst < 5e-3, off.map((path) => `${path} ${valueAt(p.file.profile, path)} vs ${valueAt(base, path)}`).join('; ') + ` power ±${(worst * 100).toFixed(2)} %`);
+      check(`${model} from its own data: ${PATHS.length - departs.length} values, the gears and the power curve as its config's`, !off.length && ratios && worst < 5e-3, off.map((path) => `${path} ${valueAt(p.file.profile, path)} vs ${valueAt(base, path)}`).join('; ') + ` power ±${(worst * 100).toFixed(2)} %`);
     }
   }
 
