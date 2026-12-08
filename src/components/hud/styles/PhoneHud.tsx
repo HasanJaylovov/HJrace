@@ -256,6 +256,12 @@ const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWo
   );
 };
 
+/**
+ * How far the tyres go down per 100 % of HUD size over 100 % (px): the position's height (60 px on a tablet, 51 on a
+ * phone) and half the tyres' own (39 px), each grown by that much
+ */
+const TYRES_DROP = 80;
+
 /** As wide as a delta, in its place, before there is a lap to compare with: the column never jumps when one comes */
 const DELTA_BOX = "w-17 justify-center phone:w-15";
 
@@ -312,11 +318,12 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
       </div>
 
       {/* Tyres (shown unless the player hides them, #288): under the position; on a phone stood up with the touch controls,
-          where they would reach the gear, under the notice line */}
+          where they would reach the gear, under the notice line. Above HUD size 100 % they go down as the position grows
+          down over them (it grows from its top, they from their middle) */}
       {hudPartDrawn("center left") ? (
         <div
           className={`absolute ${touch ? "top-[136px] phone:top-[124px] phone:portrait:top-[252px]" : "top-[84px] phone:top-[72px]"}`}
-          style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
+          style={{ left: touch ? 16 : 12, marginTop: Math.max(0, (scale ?? 1) - 1) * TYRES_DROP, ...anchor(scale, "center left") }}
         >
           <PhoneTyres t={t} compound={compound} w={w} s={status} />
         </div>
