@@ -337,7 +337,10 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const requiredRoles = ["gear_up", "gear_down", "backfire_int", "backfire_ext"];
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
-  const hasRole = (r: string) => roles.has(r) || (roles.has(`${r}_int`) && roles.has(`${r}_ext`));
+  // (a view's gear change may be one its source leaves silent, listed in `silentEvents`, as long as the other view has it)
+  const viewHas = (r: string, v: string) => roles.has(`${r}_${v}`) || (m.silentEvents ?? []).includes(`${r}_${v}`);
+  const hasRole = (r: string) =>
+    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),
