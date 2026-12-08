@@ -875,15 +875,15 @@ const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 /**
  * The brakes' torque from the line pressure, as the data's advanced brakes work it out [spec brakes.ini
  * USE_ADVANCED_SYSTEM 1]: MAX_PRESSURE_SUM psi split between the axles by FRONT_SHARE, on the listed pistons at the
- * discs' effective radius, both pads, at the pads' best (PERF_CURVE 1.0), as the M6's [derived]
+ * discs' effective radius, at the pads' best (PERF_CURVE 1.0), as the M6's [derived]
  */
 const PSI_PA = 6894.757;
 const LINE_PSI = 795.06;
 const PRESSURE_FRONT_SHARE = 0.61;
 const DISC_RADIUS = 0.1445;
 const pistons = (n: number, d: number) => (n * Math.PI * d * d) / 4;
-const FRONT_BRAKE_NM = 2 * LINE_PSI * PSI_PA * PRESSURE_FRONT_SHARE * pistons(4, 0.034) * DISC_RADIUS;
-const REAR_BRAKE_NM = 2 * LINE_PSI * PSI_PA * (1 - PRESSURE_FRONT_SHARE) * pistons(2, 0.031) * DISC_RADIUS;
+const FRONT_BRAKE_NM = LINE_PSI * PSI_PA * PRESSURE_FRONT_SHARE * pistons(4, 0.034) * DISC_RADIUS;
+const REAR_BRAKE_NM = LINE_PSI * PSI_PA * (1 - PRESSURE_FRONT_SHARE) * pistons(2, 0.031) * DISC_RADIUS;
 
 export const COPA_MONTANA_CONFIG = {
   screenName: 'Chevrolet Copa Montana',
@@ -942,9 +942,9 @@ export const COPA_MONTANA_CONFIG = {
   },
   // The data's brakes work from the line pressure (an extension's advanced brakes): 795 psi between the axles, 61 % of
   // it to the front [spec MAX_PRESSURE_SUM, FRONT_SHARE], on four 34 mm pistons at the front and two 31 mm at the rear,
-  // at a 144.5 mm disc radius [spec PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS], both pads at their best: 3510 Nm at the
-  // front and 933 at the rear, 4443 Nm with 79 % of it on the front [derived]. Its MAX_TORQUE of 2915 at 61 % is the
-  // copy players without the extension brake with. Bias adjustable in 0.2 % steps of the pressure, no handbrake [spec].
+  // at a 144.5 mm disc radius [spec PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS], times the pads' best μ of 1.0: 1755 Nm
+  // at the front and 466 at the rear, 2221 Nm with 79 % of it on the front [derived]. Its MAX_TORQUE of 2915 at 61 %
+  // is the copy players without the extension brake with, 31 % more torque than the line pressure gives. Bias adjustable in 0.2 % steps of the pressure, no handbrake [spec].
   // The pads grip 57 % cold, 94 % at 200 °C and fully from 350 to 450 °C, falling to 85 % at 700 and 36 % at 1000
   // [spec PERF_CURVE brake_temp.lut, front and rear the same]. Iron discs [est]; 35 °C out of the garage, as the M6's
   brakes: {

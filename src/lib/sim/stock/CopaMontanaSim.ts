@@ -26,9 +26,9 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * axle) and CD·A 1.19 m² (drag 0.63 v²), as the car measures on the flat; brake force and power at the wheels from the
  * car's data. Its grip per g of weight and downforce on the flat at sea level (measure-ggv), on slicks that start at
  * 30 °C with no blankets and warm as they work: 1.06 at 54 km/h, 1.07 at 126 and 1.05 at 234 km/h. A μ of 1.03 eased
- * by the load factor n to the power -0.09 stays at 93-98 % of it up to the car's top speed. On the brakes a μ of 1.15
- * on the same easing never plans a stop shorter than the car makes on its ABS from 100 or 200 km/h
- * (scripts/verify/verify-copa-montana.ts).
+ * by the load factor n to the power -0.09 stays at 93-98 % of it up to the car's top speed. On the brakes 79 % of the
+ * torque is on the fronts, so they lock while the rears still have grip to give: a μ of 0.96 on the same easing never
+ * plans a stop shorter than the car makes on its ABS from 100 or 200 km/h (scripts/verify/verify-copa-montana.ts).
  */
 export const COPA_MONTANA_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
@@ -37,7 +37,7 @@ export const COPA_MONTANA_PROFILE_CAR: SpeedProfileCarModel = {
   rearDownforceShare: 0.55,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
   muLat: 1.03,
-  muLong: 1.15,
+  muLong: 0.96,
   muLoadExp: 0.09,
   maxBrakeForceN:
     2 *
@@ -67,9 +67,10 @@ export const COPA_MONTANA_SIM_PROFILE: CarSimProfile = {
   aeroPackagesDeg: { low_downforce: [0, -4], balanced: [0, 0], high_downforce: [0, 3] },
   // Its grip on the flat per g of weight and downforce from 54 to 126 km/h: 1.05-1.07 (measure-ggv)
   padLateralMu: 1.06,
-  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 1.20 g from 54 km/h to 1.57 g from
-  // 234 km/h at sea level (measure-ggv); this meets both ends and stays under it between, its aero part at ρ 1.06
-  braking: { lowG: 1.18, aeroG: 0.39, refMs: 70 },
+  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 0.99 g from 54 km/h to 1.28 g from
+  // 234 km/h at sea level (measure-ggv), the fronts at their grip and the rears at their torque; this meets both ends
+  // and stays under it between, its aero part at ρ 1.06
+  braking: { lowG: 0.97, aeroG: 0.31, refMs: 70 },
   // The steer the autopilot puts in ahead of its yaw loop: from the steer ramp's understeer, 1.38 °/g at 110 km/h [est]
   understeerRadPerMs2: 0.0025,
   speedProfile: COPA_MONTANA_PROFILE_CAR,

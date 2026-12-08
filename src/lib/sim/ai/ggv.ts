@@ -176,7 +176,7 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
   'copa-montana': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
     latG: [1.08, 1.1, 1.17, 1.24, 1.32, 1.4, 1.47, 1.77],
-    brakeG: [1.2, 1.31, 1.37, 1.43, 1.5, 1.57, 1.7, 1.85],
+    brakeG: [0.99, 1.09, 1.15, 1.19, 1.24, 1.28, 1.34, 1.43],
     accelG: [0.68, 0.49, 0.33, 0.21, 0.13, 0.02, -0.34, -0.41],
     lockKappa: Math.tan((230 / 14.4) * (Math.PI / 180)) / 2.669,
   },
