@@ -48,11 +48,22 @@ import {
   type TouchFits,
   type TouchPartsContext,
 } from "@/lib/input/touch-layout";
-import { TOUCH_PART_IDS, isTouchButtonId, touchOrientation, type TouchButtonId, type TouchParts } from "@/lib/settings/touch-parts";
+import {
+  TOUCH_PART_IDS,
+  isTouchButtonId,
+  touchHiddenButtons,
+  touchHideIdOf,
+  touchOrientation,
+  type TouchButtonId,
+  type TouchParts,
+} from "@/lib/settings/touch-parts";
 import { hudPanelsKey, rememberHudPanels, setTouchEditTarget, useTouchFrame, type TouchEditTarget } from "./touch-frame";
 import { Icon } from "@/components/ui/icons/Icon";
 import { HUD_BRAKE, HUD_GAIN, HUD_INFO, HUD_THROTTLE, HUD_VOID, HUD_VOLT, HUD_WHITE } from "./hud-format";
 import { useHudMode } from "./hud-mode";
+
+/** A driving button hidden by the player, drawn in the layout editor so it can be shown again (as a hidden HUD panel) */
+const HIDDEN_IN_EDITOR = 0.28;
 
 /** Finger travel from the touch-down point that gives full steering lock, as a fraction of window width */
 const STEER_SPAN_VW = 0.18;
@@ -1220,6 +1231,11 @@ export interface TouchControlsProps {
   phoneHud?: boolean;
   /** Clusters the player placed in the layout editor, per orientation (touch-parts.ts): a stable object, as saved */
   parts?: TouchParts;
+  /**
+   * How solid the steering, pedals, shift and driving buttons are drawn (Settings > Controls > Touch, 0.2..1); Pause,
+   * Camera, Recentre and tilt's note stay solid. A press lands the same at any opacity.
+   */
+  opacity?: number;
   /** The layout editor is open: every driving button the car could show takes its place, and the editor is told where */
   editing?: boolean;
 }
@@ -1326,6 +1342,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   hudScale = 1,
   phoneHud = false,
   parts,
+  opacity = DEFAULT_TOUCH_SETTINGS.opacity,
   editing = false,
   car,
 }) => {
@@ -1772,6 +1789,17 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   }, [fitted, rows, widestRows, layoutParts, legacyShifts]);
   const { clusters, fit, shown } = placedRows;
   const partsCtx = placedRows.ctx;
+  // The driving buttons the player hid here: not drawn (the rest of the row closes up), and in the layout editor drawn
+  // faint so they can be picked and shown again
+  const hiddenButtons = useMemo(() => touchHiddenButtons(parts, orientation), [parts, orientation]);
+  /** How solid a control is drawn: the player's opacity, faint for one hidden in the editor; null for one not drawn */
+  const controlOpacity = (id: PlacedItem["id"], side: PlacedItem["side"]): number | null => {
+    if (id === "note" || id === "centre") return 1;
+    const part = touchPartOf(id, side);
+    const hideId = part ? touchHideIdOf(part) : null;
+    if (hideId && hiddenButtons.has(hideId)) return editing ? HIDDEN_IN_EDITOR : null;
+    return opacity;
+  };
 
   // The driving buttons still in the row, where they sit in it: the editor draws every one the row can hold
   const rowButtons = (up: ReadonlySet<TouchButtonId> | null) => touchButtonItems(shown, clusters, up);
@@ -1839,7 +1867,8 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
    */
   const placed = (id: PlacedItem["id"], side: "left" | "right", node: React.ReactNode) => {
     const it = shown.items.find((p) => p.id === id && p.side === side);
-    if (!it || !node) return null;
+    const alpha = controlOpacity(id, side);
+    if (!it || !node || alpha === null) return null;
     const b = it.box;
     return (
       <div
@@ -1848,6 +1877,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           [side]: side === "left" ? b.x : shown.frame.W - b.x - b.w,
           bottom: shown.frame.H - b.y - b.h,
           ...(it.scale !== 1 ? { transform: `scale(${it.scale})`, transformOrigin: `bottom ${side}` } : null),
+          ...(alpha < 1 ? { opacity: alpha } : null),
         }}
       >
         {node}
@@ -2003,11 +2033,13 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
     reverse: <span className="lc-disp text-[20px] leading-none">R</span>,
     headlights: <Icon name="headlights" size="md" />,
   };
-  const upButtons = new Set((Object.keys(buttonNodes) as TouchButtonId[]).filter((id) => buttonNodes[id]));
+  // A hidden button is as one not up: the rest of its row closes up
+  const upButtons = new Set((Object.keys(buttonNodes) as TouchButtonId[]).filter((id) => buttonNodes[id] && !hiddenButtons.has(id)));
   const drivingButtons = [...shown.items.filter((it) => isTouchButtonId(it.id)), ...rowButtons(editing ? null : upButtons)].map((it) => {
     const id = it.id as TouchButtonId;
     const node = buttonNodes[id] ?? (editing ? <GhostSlot>{buttonSigns[id]}</GhostSlot> : null);
-    if (!node || it.side === "centre") return null;
+    const alpha = it.side === "centre" ? null : controlOpacity(id, it.side);
+    if (!node || it.side === "centre" || alpha === null) return null;
     const b = it.box;
     return (
       <div
@@ -2017,6 +2049,7 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
           [it.side]: it.side === "left" ? b.x : shown.frame.W - b.x - b.w,
           bottom: shown.frame.H - b.y - b.h,
           ...(it.scale !== 1 ? { transform: `scale(${it.scale})`, transformOrigin: `bottom ${it.side}` } : null),
+          ...(alpha < 1 ? { opacity: alpha } : null),
         }}
       >
         {node}

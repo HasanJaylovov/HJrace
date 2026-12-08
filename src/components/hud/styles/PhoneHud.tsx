@@ -220,7 +220,7 @@ const StatusChips: React.FC<{ s: PhoneStatus; w: PhoneWords }> = ({ s, w }) => {
 const CORNERS = [0, 1, 2, 3] as const;
 
 /**
- * The tyres, when the player shows them (#288): each temperature in the colour of its heat (a flat one red, with the
+ * The tyres (#288): each temperature in the colour of its heat (a flat one red, with the
  * puncture mark), then the compound and the most worn tyre's tread
  */
 const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWords; s: PhoneStatus }> = ({ t, compound, w, s }) => {
@@ -256,6 +256,12 @@ const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWo
   );
 };
 
+/**
+ * How far the tyres go down per 100 % of HUD size over 100 % (px): the position's height (60 px on a tablet, 51 on a
+ * phone) and half the tyres' own (39 px), each grown by that much
+ */
+const TYRES_DROP = 80;
+
 /** As wide as a delta, in its place, before there is a lap to compare with: the column never jumps when one comes */
 const DELTA_BOX = "w-17 justify-center phone:w-15";
 
@@ -266,8 +272,8 @@ const DELTA_BOX = "w-17 justify-center phone:w-15";
  * corners on a screen stood up), the running lap and the delta top-right, with the flag as a solid pill and track
  * limits, penalties and damage as icons with a number under them. The delta always shows: a blank badge until there
  * is a lap to compare with, and the invalid tag beside it on a cut lap. It sits in the HUD's safe frame, so its offsets
- * start where a notch or the Dynamic Island ends. The tyres are there for a player who shows them in the layout
- * editor: under the position (under the notices on a phone stood up).
+ * start where a notch or the Dynamic Island ends. The tyres sit under the position (under the notices on a phone
+ * stood up), clear of the touch controls at any size and height; a player can hide them in the layout editor.
  */
 export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
   const race = t.race;
@@ -311,12 +317,13 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
         </span>
       </div>
 
-      {/* Tyres (hidden until the player shows them): under the position; on a phone stood up with the touch controls,
-          where they would reach the gear, under the notice line */}
+      {/* Tyres (shown unless the player hides them, #288): under the position; on a phone stood up with the touch controls,
+          where they would reach the gear, under the notice line. Above HUD size 100 % they go down as the position grows
+          down over them (it grows from its top, they from their middle) */}
       {hudPartDrawn("center left") ? (
         <div
           className={`absolute ${touch ? "top-[136px] phone:top-[124px] phone:portrait:top-[252px]" : "top-[84px] phone:top-[72px]"}`}
-          style={{ left: touch ? 16 : 12, ...anchor(scale, "center left") }}
+          style={{ left: touch ? 16 : 12, marginTop: Math.max(0, (scale ?? 1) - 1) * TYRES_DROP, ...anchor(scale, "center left") }}
         >
           <PhoneTyres t={t} compound={compound} w={w} s={status} />
         </div>

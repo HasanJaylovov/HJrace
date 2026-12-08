@@ -437,6 +437,10 @@
       "label": "Height",
       "hint": "Raises the controls up the screen"
     },
+    "touchOpacity": {
+      "label": "Opacity",
+      "hint": "Lower shows more of the track through the controls. They still work the same"
+    },
     "ffbEnabled": {
       "label": "Force feedback"
     },

@@ -24,7 +24,11 @@ import {
   TOUCH_PART_SCALE_MAX,
   TOUCH_PART_SCALE_MIN,
   isTouchButtonId,
+  touchHiddenButtons,
+  touchHideIdOf,
   touchPartsMoved,
+  withTouchButtonHidden,
+  withTouchHidden,
   withTouchLayoutParts,
   type TouchButtonId,
   type TouchLayoutParts,
@@ -267,8 +271,11 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
       if (src) here.shiftDown = target.clamp("shiftDown", src);
     }
   };
-  /** Kept inside the screen by the overlay's own rule, so what is saved is what is drawn */
-  const setTouchPart = (id: TouchPartId, next: TouchPart | null) => {
+  /**
+   * Kept inside the screen by the overlay's own rule, so what is saved is what is drawn. `show`: a driving button
+   * shown again in the same change (Reset puts a hidden one back as well as where it was)
+   */
+  const setTouchPart = (id: TouchPartId, next: TouchPart | null, show?: TouchButtonId) => {
     const { touch: t, touchTarget: target } = latest.current;
     if (!t || !target) return;
     const here = { ...t.parts[target.orientation] };
@@ -277,7 +284,8 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     if (!keepLegacyShifts) materializeLegacyShifts(t.parts, target, here);
     if (next) here[id] = target.clamp(id, next);
     else delete here[id];
-    t.onChange(withTouchLayoutParts(t.parts, target.orientation, here, { keepLegacyShifts }));
+    const placed = withTouchLayoutParts(t.parts, target.orientation, here, { keepLegacyShifts });
+    t.onChange(show ? withTouchButtonHidden(placed, target.orientation, show, false) : placed);
   };
   const partNow = (target: Target): HudPart | TouchPart | null => (target.kind === "hud" ? hudPartOf(target.id) : touchPartOf(target.id));
   const setScale = (target: Target, part: HudPart | TouchPart, scale: number) => {
@@ -478,10 +486,19 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
   };
 
   const touchParts = touchTarget ? touch?.parts[touchTarget.orientation] : undefined;
+  // The driving buttons hidden in this orientation: drawn faint by the overlay, framed as a hidden panel is
+  const touchHidden = touchTarget ? touchHiddenButtons(touch?.parts, touchTarget.orientation) : new Set<TouchButtonId>();
+  const touchPartHidden = (id: TouchPartId) => {
+    const hideId = touchHideIdOf(id);
+    return hideId !== null && touchHidden.has(hideId);
+  };
   const moved = Object.keys(parts).length > 0 || Boolean(touchTarget && touchPartsMoved(touch?.parts, touchTarget.orientation));
   const resetAll = () => {
     onChange({});
-    if (touch && touchTarget) touch.onChange(withTouchLayoutParts(touch.parts, touchTarget.orientation, {}));
+    if (touch && touchTarget) {
+      const o = touchTarget.orientation;
+      touch.onChange(withTouchHidden(withTouchLayoutParts(touch.parts, o, {}), o, []));
+    }
   };
 
   /**
@@ -627,16 +644,26 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
     }
     const part = touchParts?.[t.id];
     const name = isTouchButtonId(t.id) ? tb(BUTTON_LABEL[t.id]) : tx(`touchParts.${t.id as Exclude<TouchPartId, TouchButtonId>}`);
-    return { name, scale: part?.scale ?? touchPartOf(t.id)?.scale ?? 1, changed: part !== undefined, hidden: false };
+    const hidden = touchPartHidden(t.id);
+    return { name, scale: part?.scale ?? touchPartOf(t.id)?.scale ?? 1, changed: part !== undefined || hidden, hidden };
   };
+  /** Whether the bar offers Hide: every HUD panel, and of the touch controls only the driving buttons (touch-parts.ts) */
+  const canHide = (t: Target) => t.kind === "hud" || touchHideIdOf(t.id) !== null;
   const resetPart = (t: Target) => {
     if (t.kind === "hud") setHudPart(t.id, NO_HUD_PART);
-    else setTouchPart(t.id, null);
+    else setTouchPart(t.id, null, touchHideIdOf(t.id) ?? undefined);
   };
   const toggleHidden = (t: Target) => {
-    if (t.kind !== "hud") return;
-    const part = hudPartOf(t.id);
-    setHudPart(t.id, { ...part, hidden: !hudPartHidden(parts[t.id], t.id) });
+    if (t.kind === "hud") {
+      const part = hudPartOf(t.id);
+      setHudPart(t.id, { ...part, hidden: !hudPartHidden(parts[t.id], t.id) });
+      return;
+    }
+    // Hiding leaves the placements alone: a button in its row stays in it, and one placed on its own keeps its spot
+    const { touch: tc, touchTarget: target } = latest.current;
+    const hideId = touchHideIdOf(t.id);
+    if (!tc || !target || !hideId) return;
+    tc.onChange(withTouchButtonHidden(tc.parts, target.orientation, hideId, !touchHiddenButtons(tc.parts, target.orientation).has(hideId)));
   };
 
   /** One frame: an outline on the panel or control; picked, its resize handle too */
@@ -729,14 +756,21 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
         })}
         {touchIds
           .filter((id) => !isTouchButtonId(id))
-          .map((id) => frame({ kind: "touch", id }, tBoxes[id]!, { changed: touchParts?.[id] !== undefined, caution: crowded.has(id), row: rows.has(id) }))}
+          .map((id) =>
+            frame({ kind: "touch", id }, tBoxes[id]!, {
+              changed: touchParts?.[id] !== undefined,
+              hidden: touchPartHidden(id),
+              caution: crowded.has(id),
+              row: rows.has(id),
+            }),
+          )}
         {rowRings.map((id) => {
           const b = tBoxes[id]!;
           return (
             <span
               key={`ring-${id}`}
               aria-hidden
-              className="pointer-events-none fixed rounded-full border border-dashed border-lc-chalk/70"
+              className={`pointer-events-none fixed rounded-full border border-dashed ${touchPartHidden(id) ? "border-lc-caution/75" : "border-lc-chalk/70"}`}
               style={{ left: b.left - 2, top: b.top - 2, width: b.width + 4, height: b.height + 4 }}
             />
           );
@@ -745,7 +779,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
             list, so the frame under the finger is the same element when its first move takes it out of the row */}
         {TOUCH_PART_IDS.filter(isTouchButtonId)
           .filter((id) => tBoxes[id] && (!inRow(id) || pickedInRow?.id === id))
-          .map((id) => frame({ kind: "touch", id }, tBoxes[id]!, { changed: touchParts?.[id] !== undefined, caution: crowded.has(id) }))}
+          .map((id) => frame({ kind: "touch", id }, tBoxes[id]!, { changed: touchParts?.[id] !== undefined, hidden: touchPartHidden(id), caution: crowded.has(id) }))}
       </div>
 
       {/* The bar sits where no frame is (centred a third of the way down if it can, the middle of a short screen), and
@@ -773,7 +807,7 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
               {info ? <span className="lc-data shrink-0 text-[13px] text-lc-fog">{Math.round(info.scale * 100)}%</span> : null}
               {info?.hidden ? <span className="shrink-0 text-[13px] text-lc-caution">{tx("hidden")}</span> : null}
             </h2>
-            {pick && pick.kind === "hud" ? (
+            {pick && canHide(pick) ? (
               <button
                 type="button"
                 title={tx(info?.hidden ? "showPart" : "hidePart", { part: info?.name ?? "" })}

@@ -51,7 +51,7 @@ import { RaceIncidentFeed } from "@/components/hud/RaceIncidentFeed";
 import { PitStopOverlay } from "@/components/hud/PitStopOverlay";
 import type { LapSummaryData } from "@/lib/sim/lap-types";
 import { TouchControls, type TouchCarState } from "@/components/hud/TouchControls";
-import { TOUCH_LAYOUTS, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
+import { TOUCH_LAYOUTS, TOUCH_OPACITY_MIN, TOUCH_SIZE_MAX, TOUCH_SIZE_MIN, type TouchLayout } from "@/lib/settings/player-settings";
 import { parseTouchParts, type TouchLayoutParts, type TouchParts } from "@/lib/settings/touch-parts";
 
 /** The layouts this page draws, with the options the in-race HUD gives each */
@@ -162,8 +162,9 @@ const TRIAL_UPLOADS: Record<TrialUploadState["state"], TrialUploadState> = {
  * `touch=1` puts the touch controls over the layout with every driving button a car can show: `car=plain` drops the
  * ERS and active-aero buttons, `gearbox=auto` the shift buttons, `lamps=0` the headlamp. `touchLayout=buttons` and
  * `tilt=1` pick the style; `tsize`, `tinset` and `tlift` are Settings > Controls > Touch's size, distance from edge and
- * height. `tparts=` takes the layout editor's touch placements as saved (touch-parts.ts), or `moved` for a quick
- * check (the pedals and steering bigger and higher, the driving buttons further in).
+ * height, `topacity` their opacity. `tparts=` takes the layout editor's touch placements (and hidden driving buttons) as
+ * saved (touch-parts.ts), or `moved` for a quick check (the pedals and steering bigger and higher, the driving buttons
+ * further in).
  */
 interface TouchQuery {
   layout: TouchLayout;
@@ -176,6 +177,7 @@ interface TouchQuery {
   size: number;
   inset: number;
   lift: number;
+  opacity: number;
   parts: TouchParts;
 }
 
@@ -218,6 +220,7 @@ function readTouch(q: URLSearchParams): TouchQuery | null {
     size: unit(q.get("tsize"), TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, 1),
     inset: unit(q.get("tinset"), 0, 1, 0),
     lift: unit(q.get("tlift"), 0, 1, 0),
+    opacity: unit(q.get("topacity"), TOUCH_OPACITY_MIN, 1, 1),
     parts: readTouchParts(q.get("tparts")),
   };
 }
@@ -572,6 +575,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
           size={query.touch.size}
           inset={query.touch.inset}
           lift={query.touch.lift}
+          opacity={query.touch.opacity}
           hudLayout={query.style}
           hudScale={zoom * query.size}
           phoneHud={phone}

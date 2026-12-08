@@ -141,6 +141,8 @@
   "rows.touchInset.hint": "Hint under the slider.",
   "rows.touchLift.label": "Slider: how far the on-screen pedals and steering move up from the bottom edge of the screen.",
   "rows.touchLift.hint": "Hint under the slider.",
+  "rows.touchOpacity.label": "Slider in Settings > Controls > Touch: how solid the on-screen steering, pedals and driving buttons are drawn (20 % to 100 %). Opacity as in see-through: lower is more transparent.",
+  "rows.touchOpacity.hint": "Hint under the Opacity slider: a lower value lets the player see more of the track through the controls, and the controls still respond to touches the same way.",
   "rows.ffbEnabled.label": "Switch for the steering wheel's force feedback.",
   "rows.ffbGain.label": "Overall force feedback strength.",
   "rows.ffbGain.hintPerCar": "{gain}: a percentage such as 85%. The car's own setting further down the page wins.",

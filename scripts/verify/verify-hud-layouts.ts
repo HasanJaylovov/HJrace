@@ -17,8 +17,25 @@ import {
   parseHudPreset,
   showsPhoneHud,
 } from '../../src/lib/settings/hud-layouts';
-import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
-import { HUD_PART_IDS, hudPartHidden, hudPartOfOrigin, hudPartsKey, layoutMoved, parseHudParts, withLayoutParts } from '../../src/lib/settings/hud-parts';
+import {
+  DEFAULT_PLAYER_SETTINGS,
+  PHONE_TYRES_SHOWN_V1_KEY,
+  SETTINGS_STORAGE_KEY,
+  loadPlayerSettings,
+  parsePlayerSettings,
+  savePlayerSettings,
+} from '../../src/lib/settings/player-settings';
+import {
+  HUD_PART_IDS,
+  cleanHudPart,
+  hudPartHidden,
+  hudPartOfOrigin,
+  hudPartsKey,
+  keepHiddenPhoneTyres,
+  layoutMoved,
+  parseHudParts,
+  withLayoutParts,
+} from '../../src/lib/settings/hud-parts';
 import { cornerBeside } from '../../src/components/hud/styles/corner-beside';
 import { seatKeyLabel } from '../../src/components/hud/SeatPrompt';
 import { keyLabel } from '../../src/lib/input/bindings';
@@ -83,14 +100,57 @@ console.log(`\n${HUD_LAYOUTS.length} layouts (${THIRD_PARTY_HUD_LAYOUTS.length} 
   const reset = withLayoutParts(parts, 'endurance', {});
   check('resetting one layout leaves the others', !('endurance' in reset) && reset.blade !== undefined);
   check('every anchor origin names a part', ['top left', 'top center', 'top right', 'center right', 'center left', 'center', 'bottom left', 'bottom center', 'bottom right'].every((o) => hudPartOfOrigin(o) !== null) && HUD_PART_IDS.length === 9);
-  // The Phone HUD's tyres (#288): hidden until shown, and kept shown once shown
-  check('the tyres start hidden, every other part shown', hudPartHidden(undefined, 'center-left') && HUD_PART_IDS.filter((id) => hudPartHidden(undefined, id)).join() === 'center-left');
+  // The Phone HUD's tyres (#288): shown by default since 8 Dec 2026; hidden by the player, kept hidden
+  check('every part starts shown, the tyres too', HUD_PART_IDS.every((id) => !hudPartHidden(undefined, id)));
+  const hid = parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: true } } });
+  check('tyres hidden, not moved: kept as hidden', hid.phone?.['center-left']?.hidden === true && hudPartHidden(hid.phone?.['center-left'], 'center-left'));
+  const hidReloaded = parsePlayerSettings(JSON.parse(JSON.stringify({ hud: { parts: hid } }))).hud.parts;
+  check('… and still hidden after a save and reload', hudPartHidden(hidReloaded.phone?.['center-left'], 'center-left'));
   const shown = parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: false } } });
-  check('shown, not moved: kept (it is not where the layout has it)', shown.phone?.['center-left']?.hidden === false && !hudPartHidden(shown.phone?.['center-left'], 'center-left'));
-  const reloaded = parsePlayerSettings(JSON.parse(JSON.stringify({ hud: { parts: shown } }))).hud.parts;
-  check('… and still shown after a save and reload', reloaded.phone?.['center-left']?.hidden === false);
-  check('hidden as it comes: nothing saved', parseHudParts({ phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: true } } }).phone === undefined);
-  check('Reset (back to no part) hides it again', hudPartHidden(withLayoutParts(shown, 'phone', {}).phone?.['center-left'], 'center-left'));
+  check('shown as it comes: nothing saved', shown.phone === undefined && !hudPartHidden(undefined, 'center-left'));
+  check('Reset (back to no part) shows them again', !hudPartHidden(withLayoutParts(hid, 'phone', {}).phone?.['center-left'], 'center-left'));
+  check('hiding them in the editor saves hidden: true', cleanHudPart({ x: 2, y: 1, scale: 1, hidden: true }, 'center-left')?.hidden === true);
+  // Saves from before: never touched (no record), shown (hidden: false) or shown and moved show; moved and then hidden
+  // again (kept with no `hidden`, as hiding was the default) is marked hidden once
+  const oldUntouched: Record<string, unknown> = { blade: { 'top-left': { x: 2, y: 0, scale: 1 } } };
+  check('old save, tyres never touched: nothing to keep hidden, they show', !keepHiddenPhoneTyres(oldUntouched) && !hudPartHidden(parseHudParts(oldUntouched).phone?.['center-left'], 'center-left'));
+  const oldShown = { phone: { 'center-left': { x: 0, y: 0, scale: 1, hidden: false } } };
+  check('old save, tyres shown: left as they are, they show', !keepHiddenPhoneTyres(oldShown) && !hudPartHidden(parseHudParts(oldShown).phone?.['center-left'], 'center-left'));
+  const oldShownMoved = { phone: { 'center-left': { x: 4, y: 3, scale: 1.2, hidden: false } } };
+  check('old save, tyres shown and moved: they show where they were put', !keepHiddenPhoneTyres(oldShownMoved) && parseHudParts(oldShownMoved).phone?.['center-left']?.x === 4 && !hudPartHidden(parseHudParts(oldShownMoved).phone?.['center-left'], 'center-left'));
+  const oldMovedHidden = { phone: { 'center-left': { x: 4, y: 3, scale: 1.2 } } };
+  check('old save, tyres moved then hidden again: kept hidden, and where they were put', keepHiddenPhoneTyres(oldMovedHidden) && hudPartHidden(parseHudParts(oldMovedHidden).phone?.['center-left'], 'center-left') && parseHudParts(oldMovedHidden).phone?.['center-left']?.x === 4);
+  check('… and only once: marked, it is not changed again', !keepHiddenPhoneTyres(oldMovedHidden));
+  // The same through the device's load: the migration runs once, and a later choice is the player's own
+  {
+    const store = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: Storage };
+    const prev = g.localStorage;
+    g.localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: () => null,
+      length: 0,
+    };
+    try {
+      const old = { ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, parts: { phone: { 'center-left': { x: 4, y: 3, scale: 1 } } } } };
+      store.set(SETTINGS_STORAGE_KEY, JSON.stringify(old));
+      const loaded = loadPlayerSettings();
+      check('load: an old save\'s moved-then-hidden tyres stay hidden', hudPartHidden(loaded.hud.parts.phone?.['center-left'], 'center-left') && store.get(PHONE_TYRES_SHOWN_V1_KEY) === '1');
+      check('load: the stored save now says hidden', JSON.parse(store.get(SETTINGS_STORAGE_KEY) ?? '{}').hud?.parts?.phone?.['center-left']?.hidden === true);
+      // Shown and moved after the change: kept with no `hidden`, and not hidden by a second load
+      savePlayerSettings({ ...loaded, hud: { ...loaded.hud, parts: { phone: { 'center-left': { x: 4, y: 3, scale: 1 } } } } });
+      check('load: tyres moved and shown after the change stay shown', !hudPartHidden(loadPlayerSettings().hud.parts.phone?.['center-left'], 'center-left'));
+      store.clear();
+      store.set(SETTINGS_STORAGE_KEY, JSON.stringify(DEFAULT_PLAYER_SETTINGS));
+      check('load: an old save that never touched them shows them', !hudPartHidden(loadPlayerSettings().hud.parts.phone?.['center-left'], 'center-left'));
+    } finally {
+      if (prev === undefined) delete g.localStorage;
+      else g.localStorage = prev;
+    }
+  }
   check('another part hidden by the player is still saved as hidden', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: true } } }).phone?.['top-left']?.hidden === true);
   check('a shown part with hidden: false saves nothing extra', parseHudParts({ phone: { 'top-left': { x: 0, y: 0, scale: 1, hidden: false } } }).phone === undefined);
   const saved = parsePlayerSettings(JSON.parse(JSON.stringify({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, parts: { endurance: { center: { x: -4, y: 2, scale: 0.8 } } } } })));
