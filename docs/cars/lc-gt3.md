@@ -216,7 +216,8 @@ V8 for [Engine Simulator](https://github.com/ange-yaghi/engine-sim) (AngeTheGrea
 [engine-sim-unity-audio](https://github.com/Vangardo/engine-sim-unity-audio) (MIT) holds it on the dynamometer at each
 rpm and throttle and writes seamless loops. `scripts/audio/import_engine_sim_bank.py` turns those into the game's
 bank: the full-load loops are the `on` layer, closed throttle the `off` layer, the recording is the outside view and
-the cockpit view is it through the cabin's filter; transaxle whine and the gear one-shots are added. Like every car's
+the cockpit view is it through the cabin's filter; the transaxle's layers, the coast's exhaust-flow noise and the
+gear one-shots are added. Like every car's
 files the bank is hosted, not committed (`public/cars/` is ignored).
 
 1. Build engine-sim-unity-audio with `scripts/audio/engine-sim/runtime-patches/` (its README has the macOS build).
@@ -232,7 +233,8 @@ files the bank is hosted, not committed (`public/cars/` is ignored).
    physics' 70 ms ignition cut on each up-shift. `DriveRecorder --free-idle 14 --idle-throttle 0.0155 --volume
    0.0015` records the idle running free (2057 rpm on average).
 4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav --idle-take
-   <the idle>.wav` (with numpy and scipy) writes the bank to `public/cars/lc-gt3/audio`.
+   <the idle>.wav --coast-air -6 --transaxle --thud -4 4` (with numpy and scipy) writes the bank to
+   `public/cars/lc-gt3/audio`.
 5. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
    scripts/audio/engine-sim/lc-gt3-drive.csv --view int --out <wav>` plays the bank along the drive through the game's
    own player, to listen before uploading; `--car amg-gt3` or `bmw-m6-gt3` with their banks and traces compares.
@@ -304,13 +306,17 @@ order (68 Hz) is nearly as strong, 29 dB, and the next line 24.
 ### Shifts
 
 The up-shift one-shots are cut from the DriveRecorder take: the 70 ms cut, the dip and the re-firing crack, one per
-gear change and view, over my own synthesised dog-ring clack (a thud in the cockpit, faint outside). The manifest's
+gear change and view, over my own synthesised dog engagement as the cut ends: the dog faces meeting (a metal knock at
+1.6-6 kHz, a few ms), the case and shafts taking the torque (a clunk at 250-600 Hz, about 25 ms) and the body rocking
+on the step in torque (30-55 Hz, and the cabin's boom at 90-140 Hz, 60-90 ms). The cockpit, on the same tub as the
+transaxle, hears mostly the body and the clunk (+4 dB over the full-load loops at the top); outside, mostly the knock
+(-4 dB). The manifest's
 shift is `throttleCut`, so the player shuts the throttle through the cut and plays the recording as it is, with no dip
 of its own.
 
 The down-shift one-shots hold no engine. The loops play the blip, at the physics' revs: the manifest's blip lifts them
 onto the on-load layer, half open over 40 ms, held to 90 ms and shut by 130 ms (published blips run 80-250 ms at 20-70 %
-opening, a drive-by-wire throttle needs about 50 ms to open that far). The one-shots carry the dog rings going in as
+opening, a drive-by-wire throttle needs about 50 ms to open that far). The one-shots carry the same dog engagement as
 the clutch comes home (115-160 ms after the paddle, where the physics' clutch is back) and, on half of them, one to
 three exhaust pops on the blip's trailing edge. Until 8 Dec 2026 they also held the blip's bark from the take, which
 the loops played as well: the blip sounded twice, at two pitches whenever the shift came at other revs than the take's,
@@ -327,9 +333,29 @@ The cockpit view is the loop through a cabin filter (bulkhead and tunnel modes, 
 up on 8 Dec 2026: with the throttle shut it tilted the sound 39 dB down at 4 kHz against 125 Hz, now 18 dB. The cockpit
 idle is still darker than the outside one, which is the trade for a cabin that doesn't sound like the exhaust itself.
 
-The transaxle is its own: each straight-cut pair whines at the engine's speed times its input gear's teeth (15, 18, 21,
-23, 25, 27 for 1st to 6th: `gearWhine` in the manifest, which `src/lib/sim/lc26-audio.ts` plays), so every gear has
-its own note that saws with the revs, and the 37:10 spiral-bevel final drive hums with the driveshafts.
+The transaxle is its own, one layer per gear pair (`gearMesh` in the manifest, which `src/lib/sim/lc26-audio.ts`
+plays; the round-3 bank had one whine loop pitched per gear). Each straight-cut pair's mesh is built tooth by tooth at
+an input shaft speed of 100 rev/s: every tooth contact is a stiffness pulse, every tooth of either gear has its own
+small spacing and profile error, and either shaft runs out once a turn, so the whine carries sidebands at both shafts'
+turn and repeats only once per hunting-tooth period. The drive and coast flanks are different faces of the same
+teeth, with different errors and a rougher coast flank; the player blends them by the driveshafts' torque. The input
+gears have 15, 18, 21, 23, 25 and 27 teeth for 1st to 6th, so every gear has its own note that saws with the revs.
+The 37:10 spiral-bevel final drive is recorded at five road speeds (60-300 km/h), since its colour changes with speed,
+and plays on the driveshafts. The whole transaxle is heard through fixed peaks for the case and the tunnel's panel
+(420 Hz, 1.25 and 2.35 kHz). In the blind tests on 8 Dec 2026 (round 12) this beat the single whine in five of six
+sets in both runs, the cockpit pull and braking included.
+
+### Overrun
+
+Off throttle, Engine Simulator's closed-throttle loops are clean: every firing of the overrun burns alike, and with
+the throttles shut there is almost no flow noise, so a lift was one steady note (the user's word after driving the
+round-3 bank: "off throttle is a single note"). The importer now adds my own exhaust-flow noise to every overrun loop
+(`--coast-air -6`): white noise coloured like the loop's own spectrum (smoothed over a third of an octave, tilted 3 dB
+per octave brighter, 80 Hz to 10 kHz), gated by the loop's firing pulses (its envelope above 120 Hz), 6 dB under the
+loop. Each pulse carries a burst that no two cycles share, and it is circular, so the loop still closes. Blind-tested
+on 8 Dec 2026 (round 10, against three other treatments) it was the only one to beat the round-3 coast in three of
+four sets in both runs; 3 dB louder, or with each firing also varied in level and timing, it did no better (round
+11).
 
 ### Rev sweeps, tried and not used
 
@@ -342,6 +368,37 @@ tests on 8 Dec 2026 (three rounds, two runs each) it won the outside idle in fiv
 cockpit idle, the outside braking, the outside pull and the outside lift-off in both runs of the last round, so the
 bank ships without it. The sweeps would also hold the idle's pitch at the physics' flat 2047 rpm (about 7 rpm of
 wander left, against 19 in the loop).
+
+### Round 4, tried and not used
+
+Each was blind-tested on 8 Dec 2026 against the bank as it stood, by two independent judges, against the AMG GT3 and
+BMW M6 GT3 banks, with the bar for adoption written down before any clip was cut (above the bank in three quarters of
+the sets it touches, in both runs, and below it in no set in both runs). The importer keeps each as an opt-in option.
+
+- **Backfires of my own** (`--backfires`): 16 variants a view, bursts through Engine Simulator's silencer responses,
+  gated as the player's backfire block gates them (a lift from 75 % pedal or more to 35 % or less, from 4500 rpm, the
+  level falling as the pedal comes back, a random pitch and level per shot). Below the bank in every set of both runs:
+  63 % of a burst's energy sat at 3-8 kHz, heard as "detached firecracker snaps" apart from the engine, and the
+  variants were too alike.
+- **A part-load layer**: the 0.45 column as a third layer between the overrun and full load (an opt-in in the
+  player, not on this branch). Above the bank in three and two sets of four, and below it on the cockpit braking in
+  both runs.
+- **A softer blip** (0.3 of full throttle in place of 0.5): heard as a weaker, flatter down-shift, below the bank in
+  every set.
+- **A lopier cam**: more overlap, recalibrated so the full-load torque stays within 4 % of the physics, but the idle's
+  lope rose only to 0.83 dB against the 2 dB set as its gate before listening, so it was not judged.
+- **Other coast treatments**: the overrun's diluted burns left uneven, two more closed-throttle takes layered under
+  each loop, the part-load column low-passed under the coast, the exhaust-flow noise 3 dB louder, and each overrun
+  firing at its own level and timing (`--coast`, `--coast-layers`, `--coast-mid`, `--coast-vary`). None beat the
+  noise above.
+- **A cockpit rendered on its own** (`--cockpit`, `--cockpit-takes`, with `runtime-patches/audio-source-taps.patch`):
+  the intake runners' and the cylinders' own pressure as takes of the same runs, cut at the exhaust loops' windows, the
+  intake through the firewall (over 1.6 kHz gone, a panel mode at 300 Hz) and the block's low end (under 320 Hz, the
+  tub's modes at 45 and 115 Hz) added to the cabin's exhaust. Above the bank only on the cockpit lift-off; elsewhere
+  heard as "muffled, narrow-band, filtered exhaust" with a boomy 90-150 Hz hum.
+- **The valvetrain** (`--valvetrain`, `--ridge-cut`): sixteen valves seating every cycle (2.4-6 kHz rings), and the
+  full-load loops' 1.15 kHz ridge taken down at the top. It helped a little under load but was heard at idle as
+  "detached ticking" and lost both idle sets in both runs.
 
 `scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Engine Simulator build.
 
