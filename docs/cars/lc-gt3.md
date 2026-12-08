@@ -462,10 +462,12 @@ Blind-tested on 9 Dec 2026 the same way (round 15, two runs, the bar written fir
   and the high whine stands out more, so it fails the bar by that set.
 - **My own exhaust responses** (`scripts/audio/exhaust_response.py`, `scripts/audio/engine-sim/lc-gt3-exhaust.json`):
   each bank's down-pipe, straight-through silencer and tail pipe as a chain of one-dimensional acoustic elements,
-  in place of Engine Simulator's two library responses. They move the peaks (at 3000 rpm the 500 Hz peak goes to
-  400 Hz), but the 400-1600 Hz shape the judges call nasal stays as it was (its spread is 4.5 dB outside and 6.3 in
-  the cockpit, against 4.5 and 6.2): it is the engine's own order comb in the exhaust before any silencer, not the
-  silencer. Not judged.
+  in place of Engine Simulator's two library responses. Outside, the 400-1600 Hz third-octave spread is already the
+  AMG's and the M6's (4.5 dB against 3.8 and 4.8); what is off is how much of the sound sits in 350-2000 Hz at high
+  revs on load, 75 % at 7000 rpm against 31-37 %. My responses take that to 53 % but raise the 3000 rpm share from 14
+  to 34 % (the references 1-9 %), and the spread stays at 4.5 dB outside and 6.3 in the cockpit (6.2 before): the
+  comb is the engine's own, in the exhaust before any silencer, so a response can tilt it but not reshape it. Not
+  judged.
 - **A stereo cockpit** (`--stereo-int`, through `engine_sim_dry_mix.py --stereo`): the near bank to one ear and the far
   bank to the other above 250 Hz. On load the two banks' sound is the same periodic note, so the channels stay
   coherent (0.86-0.96 above 250 Hz; under 0.8 was the gate) and only the idle separates (0.60). Not judged.
