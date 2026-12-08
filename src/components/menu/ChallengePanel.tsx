@@ -312,13 +312,15 @@ const TrialColumn: React.FC<{
                 code: e.code,
                 title: e.name,
                 input: e.conditions?.input,
+                // The week's rules fix the assists; damage is the driver's own choice
+                damage: e.conditions?.damage,
                 lapMs: e.lapTimeMs,
                 fastest: i === 0,
                 mine: myKey !== "" && driverNameKey(e.name) === myKey,
               })),
               // Below the top 20: the player's own place and best, pinned at the bottom (#9)
               me
-                ? { key: "me", rank: me.pos ?? me.rank, code: me.entry.code, title: me.entry.name, input: me.entry.conditions?.input, lapMs: me.entry.lapTimeMs }
+                ? { key: "me", rank: me.pos ?? me.rank, code: me.entry.code, title: me.entry.name, input: me.entry.conditions?.input, damage: me.entry.conditions?.damage, lapMs: me.entry.lapTimeMs }
                 : null
             )}
           />

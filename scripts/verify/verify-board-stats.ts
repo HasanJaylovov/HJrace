@@ -217,9 +217,9 @@ async function main(): Promise<void> {
       `full=${tFull.drivers}, casual=${tCasual.drivers}, std=${tStd.drivers}, all=${tAll.drivers}, bad=${tBad.status}`,
     );
     check(
-      'client: parseBoardFilterPrefs keeps noAssists/wetOnly and ignores legacy fullRealism cleanly',
-      JSON.stringify(parseBoardFilterPrefs({ noAssists: true, fullRealism: true, wetOnly: false })) === JSON.stringify({ noAssists: true, wetOnly: false }) &&
-        JSON.stringify(parseBoardFilterPrefs(null)) === JSON.stringify({ noAssists: false, wetOnly: false }),
+      'client: parseBoardFilterPrefs keeps noAssists/wetOnly/damageOnly and ignores legacy fullRealism cleanly',
+      JSON.stringify(parseBoardFilterPrefs({ noAssists: true, fullRealism: true, wetOnly: false })) === JSON.stringify({ noAssists: true, wetOnly: false, damageOnly: false }) &&
+        JSON.stringify(parseBoardFilterPrefs(null)) === JSON.stringify({ noAssists: false, wetOnly: false, damageOnly: false }),
     );
   }
 

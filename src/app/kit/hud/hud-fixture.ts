@@ -99,7 +99,7 @@ const GT3_CHANNELS: F12026Channels = {
   drsDetection: null, straightModeAhead: null, overtakeDetection: null,
   circleFraction: [0.4, 0.5, 0.3, 0.6], performanceMode: "race",
   carId: "amg-gt3", hasErs: false, hasDrs: false, tcActive: false, absActive: false,
-  wallContact: false, wallContactS: 0, wallImpact: null,
+  wallContact: false, wallContactS: 0, wallImpact: null, wallHardHits: 0,
 };
 
 export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFixture {

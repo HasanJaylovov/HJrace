@@ -37,6 +37,8 @@ export interface BoardFilter {
   assists?: AssistPreset;
   realism?: SimRealism;
   surface?: "dry" | "wet";
+  /** Only laps driven with car damage on the whole lap: a lap that does not say (older laps, older games) is left out */
+  damage?: true;
 }
 
 /** One page of a board as fetched */
@@ -112,6 +114,7 @@ export function parseBoardEntry(
   if (filter.assists && conditions.assists !== filter.assists) return null;
   if (filter.realism && conditions.realism !== filter.realism) return null;
   if (filter.surface && conditions.surface !== filter.surface) return null;
+  if (filter.damage && conditions.damage !== true) return null;
 
   const entry: LeaderboardEntry = {
     name,
@@ -245,6 +248,7 @@ export async function fetchBoardPage(
   if (effectiveFilter.assists) query.set("assists", effectiveFilter.assists);
   if (effectiveFilter.realism) query.set("realism", effectiveFilter.realism);
   if (effectiveFilter.surface) query.set("surface", effectiveFilter.surface);
+  if (effectiveFilter.damage) query.set("damage", "1");
   if (opts.event) query.set("event", opts.event);
   const name = opts.name?.trim().slice(0, MAX_NAME_LENGTH);
   if (name) query.set("name", name);
@@ -638,11 +642,14 @@ export const BOARD_FILTER_PREFS_KEY = "librecorsa.boardFilters";
 export interface BoardFilterPrefs {
   noAssists: boolean;
   wetOnly: boolean;
+  /** Only laps driven with car damage on */
+  damageOnly: boolean;
 }
 
 export const DEFAULT_BOARD_FILTER_PREFS: Readonly<BoardFilterPrefs> = {
   noAssists: false,
   wetOnly: false,
+  damageOnly: false,
 };
 
 /** Validates a raw stored filter object; malformed, missing, or legacy fields fall back cleanly */
@@ -651,6 +658,7 @@ export function parseBoardFilterPrefs(raw: unknown): BoardFilterPrefs {
   return {
     noAssists: raw.noAssists === true,
     wetOnly: raw.wetOnly === true,
+    damageOnly: raw.damageOnly === true,
   };
 }
 
@@ -670,7 +678,7 @@ export function loadBoardFilterPrefs(): BoardFilterPrefs {
 export function saveBoardFilterPrefs(prefs: BoardFilterPrefs): void {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
-    if (!prefs.noAssists && !prefs.wetOnly) {
+    if (!prefs.noAssists && !prefs.wetOnly && !prefs.damageOnly) {
       window.localStorage.removeItem(BOARD_FILTER_PREFS_KEY);
     } else {
       window.localStorage.setItem(
@@ -678,6 +686,7 @@ export function saveBoardFilterPrefs(prefs: BoardFilterPrefs): void {
         JSON.stringify({
           noAssists: prefs.noAssists,
           wetOnly: prefs.wetOnly,
+          damageOnly: prefs.damageOnly,
         }),
       );
     }

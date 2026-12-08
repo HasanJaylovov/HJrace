@@ -341,6 +341,19 @@ for (const [name, vehicle] of [['f12026-car', 'f12026-car'], ['LC26 as it ships'
     r.car.teleportToDistance(400, 20, 0);
     const after = judge(30);
     check(`${name}: after a restart the game's contact sum starts again, and no touch is judged`, after.ev === null && Math.max(...after.seen) < 1e-9, `${after.seen.slice(0, 6).map((v) => v.toFixed(3)).join(' ')} …`);
+    // A hard barrier hit, counted in the simulation, reaches the game with the lap count (the lap recorder keeps a lap
+    // with one off the online boards, wall-hit.ts); a restart zeroes the count on both cars
+    r.car.teleportToDistance(225, 40, -6);
+    const hardHits = () => sim.telemetry.f12026?.wallHardHits ?? 0;
+    for (let f = 0; f < 120 && hardHits() === 0; f++) frame(r, { throttle: 1, analogSteer: -1 });
+    // Braked to a stop, so the count settles and its last telemetry has crossed
+    for (let f = 0; f < 90; f++) frame(r, { throttle: 0, brake: 1 });
+    const hitThere = hardHits();
+    const hitHere = r.car.telemetry.f12026?.wallHardHits ?? 0;
+    check(`${name}: a hard barrier hit, counted in the simulation, reaches the game`, hitThere >= 1 && hitHere === hitThere && r.car.telemetry.lapCount === sim.telemetry.lapCount, `${hitThere} there, ${hitHere} here`);
+    r.car.teleportToDistance(400, 20, 0);
+    for (let f = 0; f < 6; f++) frame(r, { throttle: 0.4 });
+    check(`${name}: and a restart zeroes the count on both cars`, hardHits() === 0 && (r.car.telemetry.f12026?.wallHardHits ?? -1) === 0, `${hardHits()} there, ${r.car.telemetry.f12026?.wallHardHits} here`);
   }
 
   if (vehicle === 'lc26') {

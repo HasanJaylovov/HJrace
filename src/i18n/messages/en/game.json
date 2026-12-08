@@ -178,6 +178,7 @@
       "refused": "The online board refused this lap",
       "trialLimits": "This lap broke the track limits",
       "trialWall": "This lap was deleted for hitting the wall",
+      "wallHit": "This lap hit a wall hard, so it stays off the online boards",
       "trialAutopilot": "The autopilot drove part of this lap"
     }
   },

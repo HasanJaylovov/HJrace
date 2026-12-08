@@ -59,6 +59,9 @@ export const BOARD_SENTENCES: Readonly<Record<string, MessageKey>> = {
   "This lap broke the track limits": "game.board.errors.trialLimits",
   "This lap was deleted for hitting the wall": "game.board.errors.trialWall",
   "The autopilot drove part of this lap": "game.board.errors.trialAutopilot",
+  // A lap with a hard barrier hit (wall-hit.ts): the lap card, the time trial panel and Your best laps say why it stays
+  // off the boards, and the Worker refuses one that says so
+  "This lap hit a wall hard, so it stays off the online boards": "game.board.errors.wallHit",
   // Any other refusal of a lap (a check the game's own should have caught): leaderboard.ts LAP_REFUSED
   "The online board refused this lap": "game.board.errors.refused",
 };

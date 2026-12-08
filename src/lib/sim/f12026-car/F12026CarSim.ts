@@ -127,6 +127,7 @@ import { heldGridGear, spawnsInNeutral } from '../neutral-spawn';
 import { Lut, type LutPoints } from '../lut';
 import { TC_LEVEL_PEAK_SHARE, TC_WET_RELEASE_SHARE, tcCombinedShare, tcLevelsForPeak } from '../tc-levels';
 import { ABS_LEVEL_PEAK_SHARE, NON_FACTORY_ABS_PEAK_SHARE } from '../abs-levels';
+import { isHardWallHit } from '../wall-hit';
 
 const G = 9.81;
 const DEG2RAD = Math.PI / 180;
@@ -1812,6 +1813,7 @@ export class F12026CarSim implements SimulatorCar {
     wallContact: false,
     wallContactS: 0,
     wallImpact: null,
+    wallHardHits: 0,
   };
   private aero: AeroSetupPreset = 'balanced';
   private compound: TireCompound = 'soft';
@@ -1909,6 +1911,8 @@ export class F12026CarSim implements SimulatorCar {
   private lastAxMs2 = 0;
   /** Seconds the body has touched a barrier while moving, since the car was last placed (channel `wallContactS`) */
   private wallContactS = 0;
+  /** Hard barrier hits since the car was last placed (channel `wallHardHits`, wall-hit.ts) */
+  private wallHardHits = 0;
   private lastAyMs2 = 0;
   /** Measured vertical acceleration of the chassis (g), low-passed tick by tick (`chassis-g.ts`) */
   private chassisG = 1;
@@ -4212,6 +4216,7 @@ export class F12026CarSim implements SimulatorCar {
         break;
       case 'WALL_IMPACT':
         c.wallImpact = { speedMs: e.speedMs, atMs: this.simTimeMs, localX: e.localX, localZ: e.localZ };
+        if (isHardWallHit(e.speedMs)) c.wallHardHits = ++this.wallHardHits;
         break;
       case 'CHANGED_PERFORMANCE_MODE':
         c.performanceMode = e.mode;
@@ -4313,8 +4318,10 @@ export class F12026CarSim implements SimulatorCar {
     this.pitRejoin = pitRejoin;
     // So does the barrier contact: zeroed, on the page's car and the sim worker's alike (race control reads a drop as none)
     this.wallContactS = 0;
+    this.wallHardHits = 0;
     const c = this.channels;
     c.wallContactS = 0;
+    c.wallHardHits = 0;
     c.CHANGED_DRS_OPEN = false;
     c.drsOpenEvents = 0;
     c.drsDetection = null;
@@ -4938,6 +4945,7 @@ export class F12026CarSim implements SimulatorCar {
     c.absActive = this.absCut < 0.98;
     c.wallContact = vt.wallContact;
     c.wallContactS = this.wallContactS;
+    c.wallHardHits = this.wallHardHits;
     t.liveTuner = this.getLiveTunerState();
   }
 

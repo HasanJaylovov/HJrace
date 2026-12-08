@@ -289,6 +289,12 @@ export interface LapConditions {
    * week's board takes only laps with it. Absent on any other lap
    */
   fixedSetup?: true;
+  /**
+   * Car damage was judged for the whole lap (Practice damage on Reduced or Full, where it applies: practice and time
+   * trials driven alone): true; off at any point of it: false. Shown with the lap on the boards, which can be narrowed to
+   * laps with damage on. Not part of the board class. Absent on laps recorded before it was kept: unknown, never "on"
+   */
+  damage?: boolean;
 }
 
 /** Mean water on the racing line (mm) from which a lap counts as wet */
@@ -305,6 +311,8 @@ export function lapConditionsNow(c: {
   trackId: string;
   /** A fixed-setup week's terms hold right now: its setup, aero package and time of day (`LapConditions.fixedSetup`) */
   fixedSetup?: boolean;
+  /** Car damage is judged right now (`LapConditions.damage`); absent: not known */
+  damage?: boolean;
 }): LapConditions {
   return {
     assists: c.assists,
@@ -313,6 +321,7 @@ export function lapConditionsNow(c: {
     realism: c.realism,
     physicsVersion: lapPhysicsVersion(c.vehicle, c.trackId),
     ...(c.fixedSetup ? { fixedSetup: true as const } : {}),
+    ...(c.damage !== undefined ? { damage: c.damage } : {}),
   };
 }
 
@@ -343,6 +352,8 @@ export function parseLapConditions(raw: unknown): LapConditions | null {
   // Optional: a lap without it (or with a kind this build doesn't know) is still a lap, only without the icon
   if (isLapInput(r.input)) out.input = r.input;
   if (r.fixedSetup === true) out.fixedSetup = true;
+  // Optional too: anything but a plain true or false reads as not known
+  if (typeof r.damage === "boolean") out.damage = r.damage;
   return out;
 }
 
@@ -413,6 +424,12 @@ export interface LapRecording {
    * sent to a board (`lapGoesOnBoards`). The wire form leaves it out
    */
   mod?: true;
+  /**
+   * The car hit a barrier hard during the lap (wall-hit.ts): kept as a local best and ghost like any lap, never sent to a
+   * board (`lapGoesOnBoards`), whatever the damage setting. The wire form leaves it out, and the boards refuse a lap
+   * that says it (cloudflare/api/lap-check.ts)
+   */
+  wallHit?: true;
 }
 
 /**
@@ -427,10 +444,10 @@ export const lapHasModContent = (rec: Pick<LapRecording, "trackId" | "mod">): bo
 
 /**
  * Whether a lap may go on the online boards and the weekly challenge: never one with mod content in it, nor one in a car
- * with no board (`OFF_BOARD_VEHICLES`)
+ * with no board (`OFF_BOARD_VEHICLES`), nor one with a hard barrier hit (`LapRecording.wallHit`)
  */
-export const lapGoesOnBoards = (rec: Pick<LapRecording, "trackId" | "mod" | "vehicle">): boolean =>
-  !lapHasModContent(rec) && !OFF_BOARD_VEHICLES.has(rec.vehicle);
+export const lapGoesOnBoards = (rec: Pick<LapRecording, "trackId" | "mod" | "vehicle" | "wallHit">): boolean =>
+  !lapHasModContent(rec) && !OFF_BOARD_VEHICLES.has(rec.vehicle) && rec.wallHit !== true;
 
 /** A corner of the lap: the lowest speed through it, and the best seen on earlier laps */
 export interface CornerStat {
@@ -449,6 +466,11 @@ export interface LapSummaryData {
   valid: boolean;
   /** The lap was deleted for barrier contact (riding the wall; on a hill climb, any touch): the card says so */
   wallContact?: boolean;
+  /**
+   * The car hit a barrier hard during the lap (`LapRecording.wallHit`): still valid here (a best, a ghost), never sent
+   * to a board; the card says so
+   */
+  wallHit?: boolean;
   /** The racing-line autopilot drove at some point: the card shows it, but it is never a best, a ghost or uploaded */
   autopilot: boolean;
   /** Against the personal best before this lap (ms, negative = faster); null without one */
@@ -483,6 +505,8 @@ export interface LeaderboardEntry {
   hasSetup?: boolean;
   /** Inline setup on locally loaded entries (remote entries load theirs on demand via `/api/laps/<id>`) */
   setup?: SharedCarSetup;
+  /** A local best with a hard barrier hit (`LapRecording.wallHit`): it never goes on a board */
+  wallHit?: true;
 }
 
 /** One car's pose in a replay frame */

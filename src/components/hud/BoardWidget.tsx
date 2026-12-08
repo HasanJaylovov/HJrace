@@ -21,6 +21,7 @@ import { lapPhysicsVersion } from "@/lib/sim/lap-types";
 import { Icon } from "@/components/ui/icons/Icon";
 import { PositionBadge } from "@/components/ui/badges/PositionBadge";
 import { InputIcon } from "@/components/board/InputIcon";
+import { LapFlagIcons } from "@/components/board/LapFlagIcons";
 import { HUD_GLASS, HUD_LBL, formatLapTime } from "./hud-format";
 import { CHROME_PX, NEAR, ROW_PX, TOP, towerLines } from "./board-data";
 import { SkinButton, skinCss, SkinPanel, skinRootClass, SkinTag, useHudSkin } from "./styles/third-party-skin";
@@ -509,6 +510,7 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
                     <span className="flex min-w-0 items-center gap-1">
                       <span dir="auto" className={`truncate font-sans text-[12px] ${l.mine ? "" : "text-lc-fog"}`}>{l.entry.name}</span>
                       <InputIcon input={l.entry.conditions?.input} className={l.mine ? "" : "text-lc-slate"} />
+                      <LapFlagIcons damage={l.entry.conditions?.damage} assists={l.entry.conditions?.assists} className={l.mine ? "" : "text-lc-slate"} />
                     </span>
                     <span className="text-end text-[12px]">{formatLapTime(l.entry.lapTimeMs)}</span>
                   </li>
