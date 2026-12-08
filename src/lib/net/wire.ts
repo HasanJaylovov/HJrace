@@ -628,6 +628,7 @@ export const VEHICLE_CLASS_BY_MODEL: Readonly<Record<VehicleModelId, CarClassId>
   liana: 'road',
   'mtr-496r': 'proto',
   'zonda-c12r': 'proto',
+  'ligier-jsp4': 'proto',
   'lc-lmdh': 'proto',
   'nissan-r33-jgtc': 'classic',
   'nissan-r32-jtcc': 'classic',

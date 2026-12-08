@@ -21,6 +21,7 @@ import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -75,6 +76,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1000 rpm [spec engine.ini MINIMUM]
   "zonda-c12r": { sound: ZONDA_C12R_SOUND, maxIdleRpm: 1100 },
+  // Its idle at 1430 rpm [spec engine.ini MINIMUM]
+  "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -275,6 +278,8 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels, noTransmission }] of seen
   const transOff = (m.transmission ?? []).filter((t) => t.layer === "off");
   // A bank ported from its FMOD events plays its one transmission recording with its event's throttle curve
   const ownTransmission = !!m.transmissionMix && transOn.length >= 1 && transOn.every((t) => (t.gain?.length ?? 0) > 1);
+  // (A bank whose source leaves its transmission event silent at every speed lists it in `silentEvents` and has none)
+  const silentTransmission = !!m.silentEvents?.includes("transmission");
   if (noTransmission) {
     check(
       `${bankId} transmission: none, as its bank has no transmission event`,
@@ -283,8 +288,8 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels, noTransmission }] of seen
     );
   } else {
     check(
-      `${bankId} transmission: ${ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
-      transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
+      `${bankId} transmission: ${silentTransmission ? "none, as its source's silent event" : ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
+      silentTransmission ? (m.transmission ?? []).length === 0 : transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
       `on=${transOn.length}, off=${transOff.length}`
     );
   }
@@ -347,12 +352,15 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels, noTransmission }] of seen
   const grind = (m.oneshots ?? []).filter((o) => /missgear/i.test(o.fsbName ?? ""));
   check(`${bankId} no one-shot is cut from the missed-gear grind`, grind.length === 0, grind.map((o) => o.role).join(", "));
   // A bank ported from its FMOD events has a gear one-shot per view (`gear_up_int` ...), and nothing for an event
-  // its source leaves silent (`silentEvents`: a muted limiter)
+  // its source leaves silent (`silentEvents`: a muted limiter, an empty outside gear event)
   const requiredRoles = ["gear_up", "gear_down", "backfire_int", "backfire_ext"];
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
-  // (a view's gear change may be one its source leaves silent, listed in `silentEvents`, as long as the other view has it)
-  const viewHas = (r: string, v: string) => roles.has(`${r}_${v}`) || (m.silentEvents ?? []).includes(`${r}_${v}`);
+  // (a view's gear change may be one its source leaves silent, listed in `silentEvents` by itself (`gear_down_ext`) or with
+  // the view's whole gear event (`gear_ext`), as long as the other view has it)
+  const silentEvents = m.silentEvents ?? [];
+  const viewHas = (r: string, v: string) =>
+    roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
   const hasRole = (r: string) =>
     roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(

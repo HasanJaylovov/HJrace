@@ -19,6 +19,8 @@ import { MTR_496R_SIM_PROFILE, createMtr496rSim } from "@/lib/sim/proto/Mtr496rS
 import { MTR_496R_CONFIG } from "@/lib/sim/proto/Mtr496rConfig";
 import { ZONDA_C12R_SIM_PROFILE, createZondaC12rSim } from "@/lib/sim/proto/ZondaC12rSim";
 import { ZONDA_C12R_CONFIG } from "@/lib/sim/proto/ZondaC12rConfig";
+import { LIGIER_JSP4_SIM_PROFILE, createLigierJsp4Sim } from "@/lib/sim/proto/LigierJsp4Sim";
+import { LIGIER_JSP4_CONFIG } from "@/lib/sim/proto/LigierJsp4Config";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -181,6 +183,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: ZONDA_C12R_SIM_PROFILE,
     simProfile: ZONDA_C12R_SIM_PROFILE,
     rigConfig: ZONDA_C12R_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's JS P4: its only body is its ported GLB, which brings its own cameras
+  "ligier-jsp4": {
+    id: "ligier-jsp4",
+    classId: "proto",
+    createSim: (track, trackRoot) => createLigierJsp4Sim(track, trackRoot),
+    limiterRpm: LIGIER_JSP4_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: LIGIER_JSP4_SIM_PROFILE,
+    simProfile: LIGIER_JSP4_SIM_PROFILE,
+    rigConfig: LIGIER_JSP4_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

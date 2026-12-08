@@ -3361,6 +3361,7 @@ def plan_ksanim_clips(clip_paths: dict[str, str], nodes: list[dict[str, Any]]) -
             rest = nodes[chosen].get('local')
             if rest is not None and all(np.allclose(m, rest, atol=1e-6) for m in tracks[tname]):
                 continue
+
             animated_node_indices.add(chosen)
             matched_tracks[tname] = tracks[tname]
         if matched_tracks:

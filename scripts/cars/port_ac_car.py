@@ -1074,6 +1074,8 @@ def diffuse_dimming(props):
 
 # A txMaps alpha varying this much carries a mask (`metal_mask`)
 METAL_MASK_STD = 0.05
+# A diffuse under this many pixels across is a placeholder (`baked_image`)
+PLACEHOLDER_PX = 64
 
 
 def metal_mask(m, src, size=None):
@@ -1108,6 +1110,12 @@ def baked_image(key, src, mats, limit):
     if mean and max(diffuse.size) > limit:
         k = limit / max(diffuse.size)
         diffuse = resize_straight(diffuse, (round(diffuse.width * k), round(diffuse.height * k)))
+    elif mean and max(diffuse.size) < PLACEHOLDER_PX and m['maps'].get('txMaps') in src:
+        # A placeholder diffuse (a skin that shows the detail alone: a bare carbon skin's 16 px of white with no alpha)
+        # is baked at its txMaps' size, up to `limit`: at its own size the metal mask's edges smear over all of it
+        size = decode(src[m['maps']['txMaps']]).size
+        k = min(1.0, limit / max(size))
+        diffuse = resize_straight(diffuse, (round(size[0] * k), round(size[1] * k)), Image.BICUBIC)
     im = bake_multimap(diffuse, detail, m['props'].get('detailUVMultiplier', 1.0), flat=mean)
     metal = metal_mask(m, src, im.size)
     if metal is None:

@@ -1314,7 +1314,9 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       ['pfa_porsche_934t_rsr_rr', 'porsche-934-rsr', []],
       ['bm_bmw_m6_gt3', 'bmw-m6-gt3', []],
       ['mt_mtr_496r', 'mtr-496r', []],
-      ['exzzeria_pagani_zonda_c12r', 'zonda-c12r', []],
+      // Their yaw inertia from the car's own outer box (the configs' notes): the data's box is too small for it
+      ['exzzeria_pagani_zonda_c12r', 'zonda-c12r', ['config.chassis.inertia.yaw']],
+      ['ib13_ligier_jsp4', 'ligier-jsp4', ['config.chassis.inertia.yaw']],
       // Its yaw inertia from the outer box (the data's box gave a dynamic index of 0.48), and the static ride from its
       // progressive springs, which the patch reads as a rocker's rising leverage: the CG 6 mm higher, the front droop
       // 9 mm shorter

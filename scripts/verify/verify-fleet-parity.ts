@@ -26,6 +26,7 @@ import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
+import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
 import { PORSCHE_934_RSR_CONFIG } from '../../src/lib/sim/classic/Porsche934RsrConfig';
 import { COPA_MONTANA_CONFIG } from '../../src/lib/sim/stock/CopaMontanaConfig';
@@ -66,6 +67,7 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'lc-lmdh', cfg: LC_LMDH_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'mtr-496r', cfg: MTR_496R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'ligier-jsp4', cfg: LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },

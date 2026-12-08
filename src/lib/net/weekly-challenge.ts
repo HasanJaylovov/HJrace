@@ -325,6 +325,8 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "mtr-496r": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "zonda-c12r": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "ligier-jsp4": { compound: "soft", tyres: "slicks" },
   "lc-lmdh": { compound: "soft", tyres: "soft" },
   liana: { compound: "soft", tyres: "street" },
   "nissan-r33-jgtc": { compound: "soft", tyres: "soft" },

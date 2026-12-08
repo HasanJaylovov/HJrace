@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -1816,7 +1817,7 @@ def port_engine_from_bank(
             tables = FmodEventTables(bank.bank_path)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
-                                                          track_db=vs.get("trackDb")))
+                                                          track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs)))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -1929,7 +1930,8 @@ def port_engine_from_bank(
         shot_notes: list[str] = []
         if spec.get("rpmShots") and vs.get("auto"):
             shots, shot_notes = engine_rpm_shots(tables, tables.event(vs["event"]), vs.get("fixed", {}),
-                                                 bus_pitch=bool(spec.get("busPitch")), track_db=vs.get("trackDb"))
+                                                 bus_pitch=bool(spec.get("busPitch")), track_db=vs.get("trackDb"),
+                                                 pitch_st=view_pitch_st(vs))
             for n, sh in enumerate(sorted(shots, key=lambda s: s["range"][1]), start=1):
                 sname, raw = bank.get(int(sh["sample"]))
                 if "stereoBleed" in vs:
@@ -2222,7 +2224,8 @@ def port_events_from_bank(
       speed (each on its own range of the speed sheet), or one ported with `trackEffects`: a loop per recording, each
       with its `gain` table over speed (silent off its range) and its playback `rate` over speed (speed / root)
     - gear: per view an up-shift and a down-shift one-shot (the event's `state` parameter: 1 up, 0 down) at their own
-      pitch (`rate`) and level (`gain`); a multi instrument's recordings each a one-shot of the role
+      pitch (`rate`) and level (`gain`); a multi instrument's recordings each a one-shot of the role. A view the section
+      leaves out has none (a bank whose outside gear event is empty: list it under `silent`)
     - trackEffects: the transmission's, gears' and backfires' recordings through their tracks' effect chains (EQ, reverb;
       apply_track_effects) as the recordings are, unpitched: the runtime's level through a transmission's chains does not
       follow the rate it plays the recording at (measured on the BMW M6 GT3's five, at every speed)
@@ -2520,7 +2523,7 @@ def port_events_from_bank(
     # Gear changes: the `state` sheet's upper half is an up-shift, its lower half a down-shift
     gear = spec.get("gear")
     if gear:
-        for view in ("int", "ext"):
+        for view in (v for v in ("int", "ext") if v in gear):
             insts = event_instruments(tables, gear[view])
             for role, state in (("gear_up", 1.0), ("gear_down", 0.0)):
                 # (the listener behind the car, as the engine's `fixed` cone and the backfires hold it: some banks fade
@@ -2566,6 +2569,7 @@ def port_events_from_bank(
             if len(insts) != 1:
                 raise ValueError(f"{bf[view]}: not one multi instrument")
             mu = insts[0]
+
             values = {"throttle": 0.0, "Event Cone Angle": 0.0, "Distance": float(spec.get("distanceM", 1.0))}
             db0 = instrument_level_db(tables, mu, values)
             ts = _curve_grid(0.0, 1.0, _curve_points(tables, mu, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
@@ -3675,11 +3679,18 @@ def _auto_level_db(tables: FmodEventTables, rec: dict[str, Any], values: dict[st
     return max(-80.0, db)
 
 
-def _auto_pitch_st(tables: FmodEventTables, rec: dict[str, Any], values: dict[str, float], bus_pitch: bool = False) -> float:
+def view_pitch_st(view_spec: dict[str, Any]) -> float:
+    """An engine view's `pitch` (a multiplier the game sets on the event instance: a mod's ext_config.ini
+    [AUDIO_PITCH] ENGINE_INT / ENGINE_EXT, which the extension applies) in semitones; 0 when it has none"""
+    return 12.0 * math.log2(float(view_spec.get("pitch", 1.0)))
+
+
+def _auto_pitch_st(tables: FmodEventTables, rec: dict[str, Any], values: dict[str, float], bus_pitch: bool = False,
+                   extra_st: float = 0.0) -> float:
     """An instrument's pitch offset (semitones): its own and the pitch curves (prop 1) on it and its buses; `bus_pitch`
     (`engineFromBank.busPitch`): with its buses' own pitches (an event's master transposing the event), where no curve
-    on that bus replaces it"""
-    st = rec["pitch"]
+    on that bus replaces it. `extra_st`: the pitch the game sets on the whole event instance (a view's `pitch`)"""
+    st = rec["pitch"] + extra_st
     if bus_pitch:
         st += sum(bus.get("pitchSt", 0.0) for bus in rec["chain"] if not any(pr["prop"] == 1 and pr["ctrls"] for pr in bus["props"]))
     for obj in [rec] + rec["chain"]:
@@ -3706,7 +3717,8 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
-                     effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None) -> dict[str, Any]:
+                     effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None,
+                     pitch_st: float = 0.0) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
@@ -3714,7 +3726,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     its instances' energy, for a recording on several tracks), and an instrument's silence is judged with its chain's
     gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
-    level, which this port does not read, measured against the runtime"""
+    level, which this port does not read, measured against the runtime. `pitch_st`: the event instance's own pitch
+    (semitones, a view's `pitch`), which transposes every recording on it"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:
@@ -3780,8 +3793,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
         s_db = s_db - peak
         pitched = bool(re.search(r"rpm", tables.param_name(rec["autopitchParam"]), re.I)) and rec["root"] > 0
         at = {**values0, "throttle": t_ref}
-        st = _auto_pitch_st(tables, rec, {**at, rpm: x_ref}, bus_pitch)
-        sts = [_auto_pitch_st(tables, rec, {**at, rpm: x}, bus_pitch) for x in xs]
+        st = _auto_pitch_st(tables, rec, {**at, rpm: x_ref}, bus_pitch, pitch_st)
+        sts = [_auto_pitch_st(tables, rec, {**at, rpm: x}, bus_pitch, pitch_st) for x in xs]
         bent = max(sts) - min(sts) > 0.3
         if bent:
             notes["pitchCurve"].append(f"{tag}: {sts[0]:+.1f} to {sts[-1]:+.1f} st over {lo:.0f}-{top:.0f} rpm")
@@ -3868,7 +3881,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
 
 
 def engine_rpm_shots(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
-                     bus_pitch: bool = False, track_db: dict[str, float] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+                     bus_pitch: bool = False, track_db: dict[str, float] | None = None,
+                     pitch_st: float = 0.0) -> tuple[list[dict[str, Any]], list[str]]:
     """The one-shots on an engine event's rpm sheet (`engineFromBank.rpmShots`): non-looping instruments the runtime plays
     once each time the revs enter their range, which auto_engine_view leaves out. Each autopitched one, with the
     parameters held as auto_engine_view holds them: its recording, its range, its root (its pitch counted in), its gain
@@ -3917,7 +3931,7 @@ def engine_rpm_shots(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             notes.append(f"{idx}: silent")
             continue
         at = {**values0, rpm: x_ref, "throttle": t_ref}
-        root = float(rec["root"]) * 2.0 ** (-_auto_pitch_st(tables, rec, at, bus_pitch) / 12.0)
+        root = float(rec["root"]) * 2.0 ** (-_auto_pitch_st(tables, rec, at, bus_pitch, pitch_st) / 12.0)
         shots.append({
             "sample": idx, "range": (float(lo), float(hi)), "root": root,
             "gain": [(x, _db_to_gain(v)) for x, v in zip(xs, g_db)],

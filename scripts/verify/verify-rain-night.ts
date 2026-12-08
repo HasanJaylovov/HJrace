@@ -53,6 +53,7 @@ const CLOSED_CARS: readonly CarId[] = [
   "mtr-496r",
   "zonda-c12r",
   "copa-montana",
+  "ligier-jsp4",
   "liana",
   "nissan-r33-jgtc",
   "nissan-r32-jtcc",

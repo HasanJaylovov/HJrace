@@ -222,6 +222,7 @@ console.log("Fuel load");
     liana: 22,
     "mtr-496r": 22,
     "zonda-c12r": 37,
+    "ligier-jsp4": 15,
     "lc-lmdh": 28,
     "nissan-r33-jgtc": 30,
     "nissan-r32-jtcc": 22,

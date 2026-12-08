@@ -940,8 +940,8 @@ export type LiveTunerPatch = Partial<
 
 /**
  * Player car: the LC26 model (F1Physics2026), the 6-DOF f12026-car, or the Mercedes-AMG GT3, the Suzuki Liana, the
- * MTRacing 496R, the LC-LMDH, the Pagani Zonda C12R, the classic Nissans, the BMW M1 Procar, the VW Scirocco, the two
- * Chaparral 2Ds, the Mazda MX-5 NE GT4 and the others on the same vehicle model
+ * MTRacing 496R, the LC-LMDH, the Pagani Zonda C12R, the Ligier JS P4, the classic Nissans, the BMW M1 Procar, the VW
+ * Scirocco, the two Chaparral 2Ds, the Mazda MX-5 NE GT4 and the others on the same vehicle model
  */
 export type VehicleModelId =
   | "lc26"
@@ -963,6 +963,7 @@ export type VehicleModelId =
   | "bmw-m6-gt3"
   | "mx5-gt4"
   | "zonda-c12r"
+  | "ligier-jsp4"
   | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
@@ -986,6 +987,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "bmw-m6-gt3": true,
   "mx5-gt4": true,
   "zonda-c12r": true,
+  "ligier-jsp4": true,
   ka100: true,
 };
 
