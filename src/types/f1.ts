@@ -1064,6 +1064,12 @@ export interface F12026Channels {
   wallContactS: number;
   /** Last barrier impact: into-wall speed, when, and where on the car (m, + left / + forward) */
   wallImpact: { speedMs: number; atMs: number; localX?: number; localZ?: number } | null;
+  /**
+   * Hard barrier hits (an impact at or over `HARD_WALL_HIT_MS` into the wall, wall-hit.ts) since the car was last placed
+   * (a placement zeroes it, otherwise it only grows): the lap recorder keeps a lap with one off the online boards, from
+   * its rise between frames, however few of them it sees
+   */
+  wallHardHits: number;
 }
 
 export type TelemetryData = CarTelemetry;
