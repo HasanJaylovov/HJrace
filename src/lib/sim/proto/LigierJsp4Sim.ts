@@ -16,6 +16,8 @@ export const LIGIER_JSP4_SOUND: CarSoundSource = {
   id: 'ligier-jsp4',
   assetDir: '/cars/ligier-jsp4/audio/',
   limiterRpm: LIGIER_JSP4_CONFIG.gearbox.gears.redline_rpm,
+  // Its traction control's sound only where the real car's TC works, from 40 km/h [spec electronics.ini MIN_SPEED_KMH]
+  tcSoundMinKmh: E.tcMinSpeedKmh,
 };
 
 const C = LIGIER_JSP4_CONFIG;
