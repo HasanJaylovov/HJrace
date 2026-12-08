@@ -1088,6 +1088,9 @@ async function main(): Promise<void> {
     check('damage: the board says on, off, and nothing for unknown', all.total === 3 && said['Damage On'] === true && said['Damage Off'] === false && !('damage' in (all.laps.find((l) => l.name === 'Old Game')?.conditions ?? {})), JSON.stringify(said));
     const onOnly = (await dmgList(d, '&damage=1&name=old%20game')).body;
     check('damage: damage=1 keeps only laps with damage on (unknown is not on)', onOnly.total === 1 && onOnly.laps.length === 1 && onOnly.laps[0].name === 'Damage On' && onOnly.me === null, onOnly.laps.map((l) => l.name).join(','));
+    // The menu's default board, every car's: the filter holds there too
+    const everyCar = (await listLaps(d, new URL('https://librecorsa.test/api/laps?track=rwanda_official_short&vehicle=all&damage=1'))).body as ListAnswer;
+    check('damage: damage=1 on every car\'s board too', everyCar.total === 1 && everyCar.laps.map((l) => l.name).join(',') === 'Damage On', everyCar.laps.map((l) => l.name).join(','));
     for (const bad of ['0', 'yes', 'true']) {
       const r = await dmgList(d, `&damage=${bad}`);
       check(`damage: damage=${bad} is refused`, r.status === 400 && r.body.error === 'Unknown filter value', `${r.status} ${r.body.error ?? ''}`);
