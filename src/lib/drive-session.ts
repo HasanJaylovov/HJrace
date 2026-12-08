@@ -1844,13 +1844,22 @@ export class DriveSession {
     let heldSaid = 0;
     let heldSaidAtMs = -Infinity;
     /**
-     * A wheel whose force WebHID plays: the page plays it in the frame, from the car it has just stepped, which a car in
-     * the worker could give it only once the frame is drawn. That car stays on the page, as with `?sim=main`
+     * A wheel whose force WebHID plays on the page (only when worker-side WebHID is unavailable / fell back): the page
+     * plays it in the frame from the car it has just stepped. When WebHID is handed off to `sim-worker.ts`, `hidOnPage`
+     * is false so WebHID wheel users stay in the worker for practice, AI races, and online.
      */
-    const hidPlaysForce = (s: PlayerSettings) => s.device === "wheel" && s.wheel.ffbEnabled && s.wheel.hidFfb && wheelFfb.hidSink !== null;
-    // The wheel's force feedback reaches the bridge through the worker, once the page has reached it
+    const hidPlaysForce = (s: PlayerSettings) => s.device === "wheel" && s.wheel.ffbEnabled && s.wheel.hidFfb && wheelFfb.hidOnPage;
+    // The wheel's force feedback reaches the bridge or WebHID wheel through the worker, once the page has paired/reached it
     const ffbWorker = simWorker;
-    wheelFfb.attachWorker(ffbWorker ? { post: (command) => ffbWorker.post(command), listen: (listener) => ffbWorker.listen(listener) } : null);
+    wheelFfb.attachWorker(
+      ffbWorker
+        ? {
+            post: (command) => ffbWorker.post(command),
+            listen: (listener) => ffbWorker.listen(listener),
+            sharedMemory: ffbWorker.sharedMemory ?? null,
+          }
+        : null
+    );
     simWorker?.ping().then(
       (ms) => console.info(`[sim] worker round trip ${ms.toFixed(1)} ms`),
       (reason) => console.warn("[sim] worker unavailable, simulating on the page:", reason)
@@ -4061,8 +4070,8 @@ export class DriveSession {
     };
 
     // The headset (vr/vr-presenter.ts): its session, the seat on the driver's eye point, the HUD panel, the hand
-    // controllers as a pad, and its frame. Off the headset nothing of it runs
-    renderer.xr.enabled = true;
+    // controllers as a pad, and its frame. Off the headset nothing of it runs; gated off on WebGPU to avoid XR hooks.
+    renderer.xr.enabled = !onWebGPU;
     const vr = new VrPresenter(renderer, {
       standalone: isStandaloneHeadset(),
       viewLayers: [OVERLAY_LAYER, DETAIL_LAYER],
@@ -4736,10 +4745,12 @@ export class DriveSession {
       // The first frames back are no measure of the frame rate
       governor.interrupt();
     };
-    // Leaving the page: the WebHID wheel gets its stop commands now (emergencyStop), as no later promise may run
+    // Leaving the page: zero worker-side FFB (`{ type: "ffb", op: "stop" }` via `wheelFfb.stop()`) and send immediate
+    // page-side WebHID stop commands (`emergencyStop`), as no later promise may run
     const onPageHide = () => {
       clearTouchInputs();
       wheelFfb.stop();
+      simWorker?.post({ type: "ffb", op: "stop" });
       webHidFfb.emergencyStop();
     };
     // Back from the back/forward cache: the wheel was stopped on the way out
@@ -7171,6 +7182,8 @@ export class DriveSession {
       const dtSeconds = Math.min((nowMs - lastTimeMs) / 1000, MAX_FRAME_CATCH_UP_S);
       displayRate.add(nowMs - lastTimeMs);
       lastTimeMs = nowMs;
+      // Pull the latest zero-copy SAB snapshot before `onlineTail` runs so high-Hz displays don't wait for `onmessage`
+      simHost?.syncShared();
       // Online, the last frame's work on its car after the step, now the worker's state of it is here (`onlineTail`)
       runOnlineTail();
       frameWallMs = performance.timeOrigin + nowMs;
@@ -7850,7 +7863,13 @@ export class DriveSession {
           simHost.raceControl =
             mpRace && physics.overtakingRules ? { racing, earned: racing && mpRace.detectionEarnedFor(physics), aidsLocked: false } : null;
         }
-        wheelFfb.beforeStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel", vehicleNow);
+        if (simHost && simHost.remote && (raceInWorker || carStepped)) {
+          // Coalesce FFB frame metadata onto the `inputs` command so wheel driving posts 1 message per frame instead of 2
+          simHost.ffbFrame = wheelFfb.prepareStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel", vehicleNow);
+        } else {
+          if (simHost) simHost.ffbFrame = null;
+          wheelFfb.beforeStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel", vehicleNow);
+        }
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
         if (raceInWorker || carStepped) physics.step(dtSeconds, coolDown.active ? coolDown.inputs() : inputs);
