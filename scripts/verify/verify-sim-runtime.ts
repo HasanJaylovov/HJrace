@@ -117,6 +117,7 @@ const MODELS: [string, VehicleModelId, boolean][] = [
   ['Chaparral 2D', 'chaparral-2d', false],
   ['Chaparral 2D 1967', 'chaparral-2d-67', false],
   ['Porsche 934 Turbo RSR', 'porsche-934-rsr', false],
+  ['Chevrolet Copa Montana', 'copa-montana', false],
   ['F1 2007', 'f1-2007', false],
   ['BMW M6 GT3', 'bmw-m6-gt3', false],
   ['KA100 Kart', 'ka100', false],
