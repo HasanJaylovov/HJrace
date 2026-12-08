@@ -178,6 +178,7 @@
       "refused": "La classifica online ha rifiutato questo giro",
       "trialLimits": "Questo giro ha superato i limiti della pista",
       "trialWall": "Questo giro è stato cancellato per un contatto con il muro",
+      "wallHit": "Questo giro ha colpito forte un muro, quindi resta fuori dalle classifiche online",
       "trialAutopilot": "Il pilota automatico ha guidato parte di questo giro"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Grafica impostata su Bassa con Qualità automatica per questa scheda grafica. Puoi cambiarla nelle Impostazioni.",
     "loadFailedStaying": "Caricamento della pista non riuscito. Resti su {circuit}.",
     "loadFailedDefault": "Caricamento della pista non riuscito. Caricato {circuit}.",
+    "loadCrashedDefault": "Impossibile completare il caricamento di {failed}. Aperto {circuit} al suo posto.",
+    "loadCrashedLow": "Grafica impostata su Bassa dopo l’interruzione imprevista dell’ultimo caricamento.",
     "noCircuitsTitle": "Nessuna pista in questa copia",
     "noCircuits": "Le piste del gioco sono ospitate su librecorsa.org e questa copia non le contiene. Gioca sul sito.",
     "playOnSite": "Gioca su librecorsa.org",
