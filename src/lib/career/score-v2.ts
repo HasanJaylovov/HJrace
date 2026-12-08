@@ -12,6 +12,8 @@
  *   standard 1, full 2). A career round runs on the player's own realism level (the round's rules overlay sets only its
  *   weather and time of day: session-rules.ts `careerOverlay`), so realism scores. Each mulligan spent on the round
  *   then takes the multiplier x0.85, down to 0.55 of it at most. The multiplier is kept to two decimals.
+ * - Rounding: each line, then the multiplier to two decimals (`Math.round` on doubles, an exact .5 settled by its
+ *   floating-point value), then the score. A recompute elsewhere (the career board's server) must do the same steps.
  * - A field a build did not record (an older round, a retirement) scores nothing: no clean laps, no running position,
  *   no incidents part and no clean-race bonus without an incident count, no realism part without a level.
  *
@@ -20,7 +22,7 @@
  */
 import type { DamageLevel } from "@/lib/sim/car-damage";
 import type { SimRealism } from "@/lib/sim/sim-realism";
-import { raceScore, type RaceScoreParts, type RaceSettings, type RoundResult } from "./career-state";
+import { raceMultiplierParts, raceScore, type RaceScoreParts, type RaceSettings, type RoundResult } from "./career-state";
 import type { AiLevel, CareerSeries, RaceLength } from "./ladder";
 import { adaptiveAiMultiplier } from "./adaptive-ai";
 
@@ -122,9 +124,8 @@ export interface RaceScoreBreakdown {
 
 // ---- Multiplier
 
-const AI_MULT: Record<AiLevel, number> = { low: 8, medium: 14, high: 20, expert: 26 };
-const DAMAGE_MULT: Record<DamageLevel, number> = { off: 0, reduced: 1, full: 3 };
-const LENGTH_MULT: Record<RaceLength, number> = { short: 0, medium: 2, long: 4, full: 6 };
+/** The fixed AI level, race length and damage parts: version 1's own (`raceMultiplierParts`), the same in both */
+const fixedParts = (race: { aiLevel: AiLevel; damage: DamageLevel; raceLength: RaceLength }) => raceMultiplierParts(race as RaceSettings);
 const REALISM_MULT: Record<SimRealism, number> = { casual: 0, standard: 1, full: 2 };
 
 export const RETRY_FACTOR = 0.85;
@@ -165,9 +166,9 @@ export function raceMultiplierPartsV2(
   round: Partial<Pick<RoundResultV2Fields, "incidents" | "realism" | "retries">> = {}
 ): MultiplierPartsV2 {
   const adaptive = Boolean(ctx.race.adaptive) && typeof ctx.adaptiveSkill === "number" && Number.isFinite(ctx.adaptiveSkill);
-  const ai = adaptive ? adaptiveAiMultiplier(ctx.series, ctx.adaptiveSkill as number) : AI_MULT[ctx.race.aiLevel];
-  const length = LENGTH_MULT[ctx.race.raceLength];
-  const damage = DAMAGE_MULT[ctx.race.damage];
+  const fixed = fixedParts(ctx.race);
+  const ai = adaptive ? adaptiveAiMultiplier(ctx.series, ctx.adaptiveSkill as number) : fixed.ai;
+  const { length, damage } = fixed;
   const incidents = incidentsMult(round.incidents);
   const realism = round.realism ? (REALISM_MULT[round.realism] ?? 0) : 0;
   const base = round2(ai + length + damage + incidents + realism);
@@ -250,6 +251,7 @@ export function v1Breakdown(p: RaceScoreParts, race: Pick<RaceSettings, "aiLevel
     { id: "podium", kind: "bonus", points: p.podium, max: 60 },
   ];
   const performance = p.finish + p.grid + p.led + p.completed;
+  const fixed = fixedParts(race);
   return {
     version: 1,
     lines,
@@ -257,9 +259,9 @@ export function v1Breakdown(p: RaceScoreParts, race: Pick<RaceSettings, "aiLevel
     bonuses: p.clean + p.podium,
     total: p.total,
     multParts: [
-      { id: "ai", value: AI_MULT[race.aiLevel] },
-      { id: "length", value: LENGTH_MULT[race.raceLength] },
-      { id: "damage", value: DAMAGE_MULT[race.damage] },
+      { id: "ai", value: fixed.ai },
+      { id: "length", value: fixed.length },
+      { id: "damage", value: fixed.damage },
     ],
     multBase: p.mult,
     retries: 0,
