@@ -101,8 +101,41 @@ for (const parallel of [true, false]) {
   mirrors.dispose();
 }
 
-if (failed) {
-  console.log(`\n${failed} check(s) failed`);
-  process.exit(1);
+// WebGPU: VirtualMirror.prewarm covers the identical half-float off-screen target format once lights/patches/sky are
+// ready, so WingMirrors.prewarm must NOT compile `scene` into its own RT; it compiles only the mirror glass proxy
+// lit and fogged by `scene`.
+async function verifyWebgpu(): Promise<void> {
+  const scene = new THREE.Scene();
+  const body = lc26LikeBody();
+  scene.add(body);
+  const mainView = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType });
+  let bound: THREE.RenderTarget | null = null;
+  const asyncCalls: CompileCall[] = [];
+  const gpuRenderer = {
+    isWebGPURenderer: true,
+    depth: true,
+    stencil: false,
+    getRenderTarget: () => bound,
+    setRenderTarget: (t: THREE.RenderTarget | null) => void (bound = t),
+    getMRT: () => null,
+    setMRT: () => {},
+    compileAsync: async (root: THREE.Object3D, _camera: THREE.Camera, targetScene: THREE.Object3D | null = null) => {
+      asyncCalls.push({ root, targetScene, boundTarget: bound });
+    },
+  };
+  const mirrors = new WingMirrors(gpuRenderer as unknown as THREE.WebGLRenderer, scene, body, { screenTarget: () => mainView });
+  // Drain the microtask queue used by compile-queue's async job wrapper
+  await new Promise((r) => setTimeout(r, 10));
+  check("webgpu: WingMirrors skips redundant full-scene rear-view precompile", !asyncCalls.some((c) => c.root === scene), `${asyncCalls.length} compileAsync call(s)`);
+  check("webgpu: WingMirrors precompiles only the mirror glass proxy", asyncCalls.length === 1 && asyncCalls[0].root !== scene, `${asyncCalls.length} compileAsync call(s)`);
+  check("webgpu: ... lit and fogged by the real scene into the main view target", asyncCalls[0]?.targetScene === scene && asyncCalls[0]?.boundTarget === mainView);
+  mirrors.dispose();
 }
-console.log("\nall mirror glass precompile checks passed");
+
+void verifyWebgpu().then(() => {
+  if (failed) {
+    console.log(`\n${failed} check(s) failed`);
+    process.exit(1);
+  }
+  console.log("\nall mirror glass precompile checks passed");
+});
