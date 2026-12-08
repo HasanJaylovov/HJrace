@@ -285,6 +285,9 @@ export const LC26_TUNE: Lc26Overrides = {
   // less, 45.4 % of the load on the front (was 44.8 %) [measured on flat ground]
   dragAtElements: true,
   floor: { heightCl: FLOOR_HEIGHT_CL, rakeCl: FLOOR_RAKE_CL },
+  // The plank pressed into the road at its own ends, where the floor sparks see it: on this raked car the axle line's
+  // floor sits 5 mm under the plank's leading edge at speed, and held the car up where the plank itself was clear
+  plankAtRulesSpan: true,
 };
 
 export const LC26_TUNED_CONFIG = buildLc26Config(LC26_TUNE);
