@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Time left"
+  },
   "racesCard": {
     "region": "Races",
     "description": "{car} · {laps, plural, one {# lap} other {# laps}} · every {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · best P{best}",
     "nextRaces": "Next races",
     "raceCar": "{car} · {laps, plural, one {# lap} other {# laps}}",
+    "descriptionTimed": "{car} · {minutes} min · every hour",
+    "raceCarTimed": "{car} · {minutes} min",
+    "long": "Long race",
+    "longRaceTyres": "No pit stops against other players: pick tyres in the garage that last {minutes} minutes.",
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
@@ -195,6 +202,12 @@
       "weather": "Weather",
       "timeOfDay": "Time of day",
       "timeSpeed": "Time speed",
+      "length": "Race length",
+      "lengthLaps": "Laps",
+      "lengthTime": "Time",
+      "lengthTimeHint": "When the time is up, the leader finishes the lap they're on, then everyone finishes theirs.",
+      "raceTime": "Time",
+      "raceMinutes": "{minutes} min",
       "laps": "Laps",
       "qualifying": "Qualifying",
       "qualifyingHint": "Best clean lap sets the grid",

@@ -117,7 +117,7 @@ The active circuit is a module-level global (`src/lib/track-data.ts`). That's wh
 - **`src/lib/sim/multiplayer-sync.ts`** connects players three ways: a room code over WebRTC (paired by the site's room server, or the public PeerJS broker without it), a manual offer/answer copy-paste, or `BroadcastChannel` between tabs on one machine.
 - **Car states** go out 60 times a second as a binary packet (`src/lib/net/state-codec.ts`). Byte 0 is `PROTOCOL_VERSION`, and hosts and the race server refuse any other.
 - **Messages** (lobby, start, results) and their sanitisers are in `net/wire.ts`, which the Worker imports too.
-- **Open races** follow a schedule worked out from the clock alone (`net/race-schedule.ts`) on the week's circuit and car (`net/weekly-challenge.ts`).
+- **Open races** follow a schedule worked out from the clock alone (`net/race-schedule.ts`), with each race's circuit and car from `net/race-rotation.ts`: the hourly long race (a timed race, `sim/race-length.ts`) on the hour, the week's circuit and car (`net/weekly-challenge.ts`) at half past, and a daily shuffle of a list of pairs in between.
 
 ## The online side
 

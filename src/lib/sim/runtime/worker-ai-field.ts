@@ -35,6 +35,7 @@ let raceNumber = 0;
 
 export class WorkerAiField implements AiRace, WorkerRaceView {
   raceLaps = 5;
+  raceMinutes: number | undefined = undefined;
   pitStopsRequired = 0;
   gridOrder: AiGridOrder = "pace";
   playerGrid: PlayerGridSlot = "back";
@@ -149,6 +150,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
       skill: this.skillLevel,
       setup: {
         laps: this.raceLaps,
+        ...(this.raceMinutes !== undefined ? { raceMinutes: this.raceMinutes } : {}),
         pitStops: this.pitStopsRequired,
         gridOrder: this.gridOrder,
         playerGrid: this.playerGrid,
@@ -263,7 +265,7 @@ export class WorkerAiField implements AiRace, WorkerRaceView {
         position: this.opponents + 1,
         fieldSize: this.opponents + 1,
         lap: 1,
-        totalLaps: this.raceLaps,
+        ...(this.raceMinutes !== undefined ? { timeLimitS: this.raceMinutes * 60, timeLeftS: this.raceMinutes * 60 } : { totalLaps: this.raceLaps }),
         standings: [],
       }
     );

@@ -21,6 +21,8 @@ import { GapTrendTracker, gapBarFraction, type GapTrend } from "./gap-trend";
 import { NET_STEPS, netStatsFor, netSteps } from "./net-meter";
 import type { GtWords } from "./words";
 
+import { raceClockText } from "@/components/hud/race-clock";
+import { useTranslations } from "use-intl/react";
 /** The longest list shown whole; past it the top three, a break and a window round the player */
 const ORDER_ROWS = 8;
 const TOP = 3;
@@ -48,6 +50,9 @@ export const GtPositionPlate: React.FC<{ t: CarTelemetry; w: GtWords; lapInvalid
   const lap = useDisplayLap(t);
   const final = onFinalLap(t);
   const gained = usePositionGain(race?.phase === "racing" ? race.position : undefined);
+  // A timed race: its time left in place of the lap of the race, until the time is up
+  const tc = useTranslations("hud.raceClock");
+  const clock = raceClockText(race);
 
   if (!race) {
     const kind = getActivePointToPoint() ? "run" : "lap";
@@ -72,9 +77,9 @@ export const GtPositionPlate: React.FC<{ t: CarTelemetry; w: GtWords; lapInvalid
       <span className={`${MONO} flex items-center pr-3 pl-2 text-[17px] text-lc-fog`}>/{race.fieldSize}</span>
       <i aria-hidden className="my-3 w-px -skew-x-12 bg-white/14" />
       <span className="flex min-w-0 flex-1 flex-col justify-center gap-[7px] px-4">
-        <span className={final ? `${LBL_TYPE} text-lc-loss` : LBL}>{final ? w.finalLap : w.lap}</span>
+        <span className={final ? `${LBL_TYPE} text-lc-loss` : LBL}>{final ? w.finalLap : clock !== null ? tc("timeLeft") : w.lap}</span>
         <span className={`${MONO} text-[20px]`}>
-          {lap}
+          {clock ?? lap}
           {race.totalLaps ? <span className="text-lc-slate">/{race.totalLaps}</span> : null}
         </span>
       </span>

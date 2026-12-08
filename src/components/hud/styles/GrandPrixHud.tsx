@@ -45,6 +45,7 @@ import { HaloCluster } from "./grand-prix-halo";
 import { useDisplayLap } from "./third-party-parts";
 import { usePitGap } from "../pit-clock";
 
+import { raceClockText } from "@/components/hud/race-clock";
 const EDGE = "clamp(14px,2.2cqw,24px)";
 const TOUCH_TOP = 68;
 
@@ -494,6 +495,8 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
 
   const lap = useDisplayLap(t);
   const totalLaps = race?.totalLaps;
+  // A timed race's time left, where the lap of the race goes
+  const clock = raceClockText(race);
   const me = race?.standings.find((e) => e.isPlayer);
   const myPos = race?.position ?? 1;
   const driverCode = me?.driverCode ?? w.youCode;
@@ -541,7 +544,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
                   GP
                 </span>
                 <span className="text-[10px] font-bold tracking-[0.12em] text-lc-slate">
-                  {w.towerLap(lap, totalLaps ?? 0)}
+                  {clock ?? w.towerLap(lap, totalLaps ?? 0)}
                 </span>
               </div>
               <div className={palette.tvSessionBar}>{sess}</div>
@@ -720,7 +723,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
             <span className={palette.stdSessionTitle}>{sess}</span>
           </div>
           <div className={palette.stdLapStrip}>
-            <span>{w.stripLap(lap, totalLaps ?? 0)}</span>
+            <span>{clock ?? w.stripLap(lap, totalLaps ?? 0)}</span>
             <span className="text-lc-slate">{race ? `P${myPos}` : ""}</span>
           </div>
           <div>
@@ -806,7 +809,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
               ))}
             </div>
             <div className={palette.stdTimeRow}>
-              <span className={palette.stdPosCounter}>{totalLaps ? `${lap}/${totalLaps}` : `L${lap}`}</span>
+              <span className={palette.stdPosCounter}>{clock ?? (totalLaps ? `${lap}/${totalLaps}` : `L${lap}`)}</span>
               <span className={palette.stdLapClock} style={{ color: lapInvalid ? HUD_LOSS : "#f8fafc" }}>
                 {formatLapClock(t)}
               </span>

@@ -7925,7 +7925,8 @@ export class DriveSession {
           // yet: its lap clock at the time of its state, where a state already counted moves nothing)
           const aheadMs = tailStateAheadMs();
           const raceTimeS = Number.isFinite(aheadMs) ? mpFrame.raceTimeS + aheadMs / 1000 : mpFrame.raceTimeS;
-          mpRace.lapClock.update(physics.sMeters, raceTimeS, mpRace.start.laps, mpRace.flagOut);
+          // (a timed race runs to no lap count until its time is up, race-length.ts)
+          mpRace.lapClock.update(physics.sMeters, raceTimeS, mpRace.lapsToRun(raceTimeS), mpRace.flagOut);
         });
       }
       // With the pedals off the triggers (stick pedals) they shift gears: no ABS or wheelspin in them, no brake-pedal

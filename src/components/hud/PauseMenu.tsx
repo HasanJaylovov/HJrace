@@ -65,6 +65,7 @@ import { QuickSettings } from "./QuickSettings";
 import { notePauseUse } from "@/lib/net/use-usage-counter";
 import type { PauseUse } from "@/lib/net/usage-modes";
 
+import { raceClockText } from "@/components/hud/race-clock";
 /**
  * What the HUD and the menus pass along as the player's settings (the old Display panel's props, whose rows now live
  * in the Settings screen): the title menu reads them for the profile button and the feedback form.
@@ -612,7 +613,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
               <span className="lc-mono text-[12px] font-semibold tracking-[0.04em] text-lc-fog">
                 {place}
                 <span aria-hidden className="mx-2 text-lc-dim">·</span>
-                {race?.totalLaps
+                {raceClockText(race) !== null
+                  ? `${tx("header.lap", { lap: displayLap })} · ${raceClockText(race)}`
+                  : race?.totalLaps
                   ? tx("header.lapOf", { lap: displayLap, total: race.totalLaps })
                   : !race && getActivePointToPoint()
                     ? tx("header.run", { lap: displayLap })

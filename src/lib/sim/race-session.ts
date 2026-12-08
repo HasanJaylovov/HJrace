@@ -33,6 +33,7 @@ import { StewardClient } from "@/lib/net/steward/steward-client";
 import { RaceSteward } from "@/lib/net/steward/race-steward";
 import type { StatePacketLike } from "@/lib/net/steward/car-history";
 import type { StewardCall } from "@/lib/net/wire";
+import { finalLapsAt, lapsToRun, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedCloseS } from "@/lib/sim/race-length";
 
 // The running order lives in a module of its own (the race server classifies with it too)
 export { classifiedTimeS, raceOrder, type RacerProgress };
@@ -265,12 +266,18 @@ export function classify(
   });
 }
 
-/** True once everyone has finished or retired, or the winner finished long enough ago */
-export function classificationClosed(ordered: readonly RacerProgress[], raceTimeS: number): boolean {
+/**
+ * True once everyone has finished or retired, or the winner finished long enough ago (`closeS`: CLASSIFICATION_CLOSE_S,
+ * or a timed race's `timedCloseS`)
+ */
+export function classificationClosed(ordered: readonly RacerProgress[], raceTimeS: number, closeS = CLASSIFICATION_CLOSE_S): boolean {
   const winner = ordered[0];
   if (!winner || winner.finishTimeS === null || winner.dnf) return false;
-  return ordered.every((r) => r.finishTimeS !== null || r.dnf) || raceTimeS - winner.finishTimeS > CLASSIFICATION_CLOSE_S;
+  return ordered.every((r) => r.finishTimeS !== null || r.dnf) || raceTimeS - winner.finishTimeS > closeS;
 }
+
+/** A timed race's classification close (race-length.ts `timedCloseS`), here for the AI field's import */
+export { timedCloseS };
 
 /** Lap counting from the race distance of one car (the player's own) */
 export class LapClock {
@@ -351,6 +358,27 @@ export class LapClock {
       this.lapStartS = keptCount > 0 ? this.completedLaps[keptCount - 1].endS : 0;
     }
     if (this.lapStartS > raceTimeS) this.lapStartS = raceTimeS;
+  }
+
+  /** Laps completed by race time `raceTimeS` (s): a timed race's count when its time ran out (race-length.ts) */
+  lapsDoneAt(raceTimeS: number): number {
+    let n = 0;
+    for (const lap of this.completedLaps) if (lap.endS <= raceTimeS && lap.lap > n) n = lap.lap;
+    return n;
+  }
+
+  /**
+   * A timed race's lap count turned out lower than the one this car ran on (another car's own count of its laps came
+   * in after this car had crossed the line): it took the flag at the crossing that completed `laps`, then. True when
+   * that finished it
+   */
+  finishAtLap(laps: number): boolean {
+    if (this.finishTimeS !== null || this.lapsDone < laps) return false;
+    const crossing = this.completedLaps.find((l) => l.lap === laps);
+    if (!crossing) return false;
+    this.finishTimeS = crossing.endS;
+    this.finishLaps = laps;
+    return true;
   }
 
   /**
@@ -479,6 +507,16 @@ export class MultiplayerRace {
   /** A room's host keeps the result book and sends the result (collectResults) */
   private book: ResultBook | null = null;
   private sendResult: ((result: ResultMessage) => void) | null = null;
+  /** A timed race's time (s from lights out, race-length.ts); null in a race over laps */
+  readonly timeLimitS: number | null;
+  /**
+   * A timed race once its time is up: each other car's laps then, as its distance said on this screen's first frame
+   * after it (each car's own count, `tu` in its progress, takes over when it comes)
+   */
+  private lapsAtTimeUpSeen: Map<string, number> | null = null;
+  private lapsAtTimeUpSaid = new Map<string, number>();
+  /** A timed race's lap count once its time is up (race-length.ts `finalLapsAt`); null before */
+  finalLaps: number | null = null;
 
   /** The player's damage model for this multiplayer race (null when damage is 'off') */
   readonly damage: CarDamage | null;
@@ -499,6 +537,7 @@ export class MultiplayerRace {
     roster: readonly { peerId: string; name: string; code: string; color: string }[]
   ) {
     this.lapClock = new LapClock(lapLengthM);
+    this.timeLimitS = raceTimeLimitS(start);
     this.lightsOutHostMs =
       start.startType === "rolling"
         ? start.lightsStartHostMs
@@ -651,6 +690,41 @@ export class MultiplayerRace {
   /** Forced speed limiter (m/s): always undefined so the driver controls speed manually or via the pit speed limiter */
   get rollingLimiterMs(): number | undefined {
     return undefined;
+  }
+
+  /**
+   * The laps the player's clock runs to at race time `raceTimeS` (call before its update): the race's laps, or in a
+   * timed race none it could reach before the time is up, then one more than the most laps any car still running had
+   * done when it ran out. Each car's own count of that comes with its progress (`tu`); until it does, this screen's
+   * look at its distance on the first frame after the time stands for it. A count that comes in lower than the one the
+   * player's car ran on finishes it where it should have finished (`LapClock.finishAtLap`)
+   */
+  lapsToRun(raceTimeS: number): number {
+    const limitS = this.timeLimitS;
+    if (limitS === null || raceTimeS < limitS) return lapsToRun(this.start, null);
+    const L = this.lapLengthM;
+    if (!this.lapsAtTimeUpSeen) {
+      this.lapsAtTimeUpSeen = new Map();
+      for (const r of this.remote.values()) {
+        if (r.dnf || !this.lastSeenS.has(r.id)) continue;
+        this.lapsAtTimeUpSeen.set(r.id, Math.max(0, Math.floor(r.distM / L)));
+      }
+    }
+    const counts = [this.lapClock.lapsDoneAt(limitS)];
+    for (const id of new Set([...this.lapsAtTimeUpSeen.keys(), ...this.lapsAtTimeUpSaid.keys()])) {
+      if (this.remote.get(id)?.dnf) continue;
+      const n = this.lapsAtTimeUpSaid.get(id) ?? this.lapsAtTimeUpSeen.get(id);
+      if (n !== undefined) counts.push(n);
+    }
+    const laps = finalLapsAt(counts);
+    this.finalLaps = laps;
+    this.lapClock.finishAtLap(laps);
+    return laps;
+  }
+
+  /** The most laps a car of this race runs: the race's, a timed race's own count once fixed, the cap before */
+  private get lapCap(): number {
+    return this.timeLimitS === null ? this.start.laps : (this.finalLaps ?? TIMED_RACE_MAX_LAPS);
   }
 
   /** Someone has taken the chequered flag: every car still running finishes on its next line crossing */
@@ -811,7 +885,7 @@ export class MultiplayerRace {
       id: this.start.id,
       timeS: clock.finishTimeS,
       penaltyS: this.penaltyS,
-      laps: clock.finishLaps ?? this.start.laps,
+      laps: clock.finishLaps ?? this.lapCap,
       bestLapMs: clock.bestLapMs,
       ...(this.selfDisqualified ? { dq: true } : {}),
       ...(this.trackLimitStrikes > 0 ? { tl: Math.min(99, this.trackLimitStrikes) } : {}),
@@ -972,7 +1046,7 @@ export class MultiplayerRace {
         grid: row.grid - 1,
       };
     });
-    return withGridPositions(classify(ordered, this.lapLengthM, this.start.laps, official.final), ordered);
+    return withGridPositions(classify(ordered, this.lapLengthM, this.lapCap, official.final), ordered);
   }
 
   /** Local Race Control penalty notices (rolling-start speeding, jump starts) surfaced immediately in MP HUD */
@@ -1014,6 +1088,7 @@ export class MultiplayerRace {
       last: this.lapClock.lastLapMs,
       pen: this.penaltyS || undefined,
       cmp: this.compound,
+      ...(this.timeLimitS !== null && (this.latestFrame?.raceTimeS ?? 0) >= this.timeLimitS ? { tu: this.lapClock.lapsDoneAt(this.timeLimitS) } : {}),
     };
   }
 
@@ -1045,6 +1120,7 @@ export class MultiplayerRace {
         dnf: existing?.dnf,
         dnfReason: existing?.dnfReason,
       });
+      if (p.race.tu !== undefined) this.lapsAtTimeUpSaid.set(p.peerId, p.race.tu);
       this.flagState.set(p.peerId, {
         hazard: p.hazard === true,
         pit: p.inPit === true,
@@ -1076,6 +1152,8 @@ export class MultiplayerRace {
 
   status(frame: MultiplayerRaceFrame, playerSpeedMs: number): RaceStatus {
     this.playerSpeedMs = playerSpeedMs;
+    // A timed race's lap count once its time is up, also while the player's car stands (paused, frozen, or out)
+    if (this.timeLimitS !== null && frame.phase === "racing") this.lapsToRun(frame.raceTimeS);
     const me: RacerProgress = {
       id: this.localPeerId,
       code: this.identity.code,
@@ -1141,7 +1219,7 @@ export class MultiplayerRace {
         driverCode: r.code,
         teamColorHex: r.color,
         isPlayer: r.isPlayer,
-        lap: Math.max(1, Math.min(this.start.laps, Math.floor(r.distM / L) + 1)),
+        lap: Math.max(1, Math.min(this.lapCap, Math.floor(r.distM / L) + 1)),
         gapToLeaderS: gapFloor,
         intervalS,
         name: r.name,
@@ -1160,7 +1238,8 @@ export class MultiplayerRace {
     const playerFinished = me.finishTimeS !== null;
     this.judgeBlueFlags(frame, field, playerFinished);
     const codeOf = (id: string | null) => (id === null ? undefined : field.find((r) => r.id === id)?.code);
-    if (!this.finalResults && playerFinished && classificationClosed(ordered, frame.raceTimeS)) {
+    const closeS = this.timeLimitS !== null ? timedCloseS(winner?.bestLapMs) : undefined;
+    if (!this.finalResults && playerFinished && classificationClosed(ordered, frame.raceTimeS, closeS)) {
       // The classification closes: the cars out now stay out, and the result is kept as it stands
       for (const r of remote) {
         const kept = this.remote.get(r.id);
@@ -1169,7 +1248,7 @@ export class MultiplayerRace {
           kept.dnfReason ??= r.dnfReason;
         }
       }
-      this.finalResults = withGridPositions(classify(ordered, L, this.start.laps, true), ordered);
+      this.finalResults = withGridPositions(classify(ordered, L, this.lapCap, true), ordered);
     }
     if (playerFinished) this.reportFinish(frame.raceTimeS);
     // A room's host: the result turns final when everyone is in, or 90 s after the first finish
@@ -1211,11 +1290,15 @@ export class MultiplayerRace {
       qualifying: this.qualifyingRows,
       position: officialPlace >= 0 && playerFinished ? officialPlace + 1 : ordered.indexOf(meResolved) + 1,
       fieldSize: ordered.length,
-      lap: Math.max(1, Math.min(this.start.laps, Math.floor(me.distM / L) + 1)),
-      totalLaps: this.start.laps,
+      lap: Math.max(1, Math.min(this.lapCap, Math.floor(me.distM / L) + 1)),
+      // A timed race: its lap count once the time is up, and the time left until then
+      totalLaps: this.timeLimitS === null ? this.start.laps : (this.finalLaps ?? undefined),
+      ...(this.timeLimitS !== null
+        ? { timeLimitS: this.timeLimitS, timeLeftS: frame.phase === "racing" ? Math.max(0, this.timeLimitS - frame.raceTimeS) : this.timeLimitS }
+        : {}),
       standings,
       results: tagAi(
-        officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.start.laps, false), ordered) : undefined),
+        officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.lapCap, false), ordered) : undefined),
       ),
       resultsFinal: officialResults ? official?.final === true : this.finalResults !== null,
       resultsOfficial: officialResults !== null,

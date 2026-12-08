@@ -143,7 +143,8 @@ async function main() {
     // The week of 5 Apr 2027 races at Istanbul Park in the LC-LMDH (it has an AI plan there; the Le Mans weeks don't):
     // its hourly race at 12:00 on the 7th
     const SLOT_S = 900;
-    const lmdhSlot = raceSlot(Math.ceil(Date.UTC(2027, 3, 7, 12) / (SLOT_S * 1000)), SLOT_S);
+    // (the race at half past: the week's)
+    const lmdhSlot = raceSlot(Math.ceil(Date.UTC(2027, 3, 7, 12, 30) / (SLOT_S * 1000)), SLOT_S);
     const rules = { race: scheduledRace(lmdhSlot.index, SLOT_S) };
     check('selected open race slot is the weekly LC-LMDH race', rules.race.trackId === 'istanbul_park' && rules.race.vehicle === 'lc-lmdh' && rules.race.weekly);
 

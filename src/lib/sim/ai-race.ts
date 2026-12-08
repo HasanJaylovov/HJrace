@@ -39,6 +39,11 @@ export interface FieldCarRestorePose {
 export interface AiRace {
   /** Race setup, read at the next `startRace` (race-setup.ts `startAiRace` writes them) */
   raceLaps: number;
+  /**
+   * A timed race's time (min, race-length.ts): the race runs until it is up, then the leader finishes the lap it is on;
+   * `raceLaps` is then only the field's estimate of the laps. Undefined: a race over `raceLaps`
+   */
+  raceMinutes: number | undefined;
   gridOrder: AiGridOrder;
   playerGrid: PlayerGridSlot;
   damageLevel: DamageLevel;

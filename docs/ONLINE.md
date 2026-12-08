@@ -42,7 +42,7 @@ A few ground rules for rooms:
 | Event | **Circuit** | Selected via **Change** from the main menu |
 | Event | **Cars** | **Any car** (multi-class) or a single car class |
 | Event | **Weather**, **Time of day**, **Time speed** | Weather/time presets; time speed set to **Fixed** or a multiplier |
-| Race | **Laps** | 1 to 50 |
+| Race | **Race length** | **Laps** (1 to 50) or **Time** (10, 15, 20, 30, 45 or 60 min). When the time is up, the leader finishes the lap they're on, then everyone finishes theirs. A timed room takes only players on a version that knows timed races |
 | Race | **Qualifying** | **Off**, 3, 5, or 10 min (best clean lap sets the grid) |
 | Race | **Grid order** | **Qualifying**, **Reverse**, or **Random** (overridden by qualifying when enabled) |
 | Race | **Start** | **Standing** or **Rolling**. Picking a car class sets the start that class races with (**Rolling** for GT3 and prototypes, **Standing** for the rest) until you pick a start yourself; **Any car** keeps the current one |
@@ -75,10 +75,11 @@ How the track-limits rule sets score off-track strikes:
 
 ### Joining a scheduled race
 
-- Under **Multiplayer** on the main menu, the Races card counts down to the next open race and shows its circuit, car, lap count, interval, and start, then lists the next three races with their start times, so you can pick one and practise for it.
-- Races start every **15 minutes**. The race at the top of every hour is on the weekly challenge's circuit and car, unless the AI has no racing line for that car there (then it comes from the list like the rest, so a lone entrant still races a proper AI field). The others come from a list of circuit and car pairs I picked (mostly GT3s, prototypes and cup cars), shuffled into a new order every day, never the same circuit or car twice in a row. The server picks each race, so the card always shows the race you will get.
-- Lap counts aim at about 8 minutes of racing at a good pace, so a slower driver still finishes in time for the next race.
-- When the weekly challenge visits Dunsfold (a time-trial-only venue), its hourly race runs at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
+- Under **Multiplayer** on the main menu, the Races card counts down to the next open race and shows its circuit, car, lap count (or minutes, for the long race), interval, and start, then lists the next three races with their start times, so you can pick one and practise for it.
+- Races start every **15 minutes**. The race on the hour is the **hourly long race**: a timed race of 30, 35, 40 or 45 minutes (each hour has its own length) on a GT3, prototype, touring car or single-seater, on a real circuit with a pit lane, from a shorter list I picked for it. When the time is up, the leader finishes the lap they're on, then everyone finishes theirs. It runs on each driver's own setup. Online races have no pit stops, so the long race runs on one set of tyres: pick a compound in the garage that lasts the distance (the LC26's and the LMDh's soft tyres don't last 45 minutes; every car in the long race lasts it on its hardest). The long race burns no fuel. If you end up racing the AI alone, it's an AI race, with pit stops.
+- The race at half past is on the weekly challenge's circuit and car, unless the AI has no racing line for that car there (then it comes from the list like the rest, so a lone entrant still races a proper AI field). The others come from a list of circuit and car pairs I picked (mostly GT3s, prototypes and cup cars), shuffled into a new order every day, never the same circuit or car twice in a row. The server picks each race, so the card always shows the race you will get.
+- The other races' lap counts aim at about 8 minutes of racing at a good pace, so a slower driver still finishes in time for the next race.
+- When the weekly challenge visits Dunsfold (a time-trial-only venue), its race at half past runs at **RISE Motordrome (Grand Prix layout)** in the **LC26 Prototype** instead.
 - Click **Join next race** to register; the card previews the number of waiting drivers and a sample of their names. Click **Leave race** to withdraw at any time before entry closes.
 - Registration locks **35 seconds before the start lights** (joining later places you in the following race), with a grid cap of 24 cars, or the circuit's grid places if it has fewer (20 on every circuit today). A race also stops before a grid runs into a corner: at Chang, for instance, the 13th place is already in the final hairpin, so its races seat 12. Private rooms still line up on every grid place.
 - Once you have joined, a **Race start** clock at the top of the screen counts down to the lights while you drive.
@@ -91,7 +92,7 @@ How the track-limits rule sets score off-track strikes:
 - The start follows the car's class. GT3 and prototype weeks start rolling, as their series do: the grid is placed in formation behind the line and held through the grid phase, then the field runs to the green flag under the rolling-start pace limiter. Every other week starts standing: five red lights illuminate one second apart and extinguish after a random hold.
 - Open races enforce **Protected** collisions: all cars are ghosted on lap 1, and from lap 2 onward any car that is stopped, crawling, driving the wrong way, off-track, or attempting to ram passes harmlessly through other cars. Across all online modes, cars that have crossed the finish line also become ghosts.
 - If you disconnect mid-race, the client automatically attempts to reconnect; only drivers who started on the grid can rejoin an active race.
-- Each car submits its finish time. Official results finalize once every car finishes or 90 seconds after the winner crosses the line.
+- Each car submits its finish time. Official results finalize once every car finishes or 90 seconds after the winner crosses the line (after the long race, one and a half of the winner's best laps, at least 90 seconds, since everyone finishes the lap they're on).
 - The open-races card tracks **This week's top drivers** (top five ranked by wins, then podiums) alongside your personal record (races, wins, podiums, and best finish).
 - Results only count toward your standings if your client proves ownership of your driver name with its driver key. Finishing an open race under a name nobody holds claims it for your key, the same as posting your first lap. A race under a name someone else holds doesn't count for you.
 

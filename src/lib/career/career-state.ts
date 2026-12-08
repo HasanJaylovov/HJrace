@@ -23,6 +23,7 @@
 import type { CarId } from "@/lib/cars/car-registry";
 import type { DamageLevel } from "@/lib/sim/car-damage";
 import type { QualifyingMinutes } from "@/lib/sim/qualifying";
+import type { RaceSetup } from "@/lib/sim/race-setup";
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { aiSkillModifiers } from "@/lib/sim/ai-tuning";
 import { aiQualifyingMs } from "@/lib/sim/qualifying";
@@ -701,6 +702,29 @@ export function racePlan(run: CareerRun, lapLengthM: (trackId: string) => number
       const r = run.rivals.find((x) => x.id === id)!;
       return { id, code: rivalCode(r, playerCode) };
     }),
+  };
+}
+
+/**
+ * The race setup a round runs on: the player's own (`base`) for what the career leaves to them (the launch, the AI
+ * grid's look), with the round's distance, field, grid, damage, start, rules, qualifying and stops over it. A round is
+ * always run over its laps: a timed race picked for AI races (#316) never reaches it
+ */
+export function careerRoundSetup(base: RaceSetup, plan: Pick<CareerRacePlan, "laps" | "drivers" | "damage" | "qualifying" | "pitStops">): RaceSetup {
+  return {
+    ...base,
+    laps: plan.laps,
+    length: "laps",
+    opponents: plan.drivers.length,
+    grid: "back",
+    aiGrid: "qualifying",
+    damage: plan.damage,
+    startMode: "standing",
+    aggression: "normal",
+    rulePreset: "auto",
+    trackLimits: "auto",
+    qualifying: plan.qualifying,
+    pitStops: plan.pitStops,
   };
 }
 

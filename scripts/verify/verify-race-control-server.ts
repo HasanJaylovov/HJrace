@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { RaceServer } from '../../cloudflare/api/race';
 import type { D1Database, Env } from '../../cloudflare/api/types';
 import { raceSlot, RACE_COUNTDOWN_MS, type RaceSlot } from '../../src/lib/net/race-schedule';
-import { scheduledRace } from '../../src/lib/net/race-rotation';
+import { isLongRaceSlot, scheduledRace } from '../../src/lib/net/race-rotation';
 import { encodeState, PROTOCOL_VERSION, sanitizeControl, stateInfoJson, vehicleClassOf, type ControlMessage, type LobbyState, type RaceStartInfo, type StewardCall } from '../../src/lib/net/wire';
 import type { CarClassId } from '../../src/lib/cars/car-registry';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
@@ -38,8 +38,8 @@ const quiet = console.error;
 const SLOT_S = 900;
 /** A scheduled race's rules as the server sets them: its pair */
 const raceRules = (at: RaceSlot) => ({ race: scheduledRace(at.index, SLOT_S) });
-// 12:00 on 11 Nov 2026: the hour's race, the week's (RISE in the 2026 prototype, an F1-class car)
-const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12) / (SLOT_S * 1000)), SLOT_S);
+// 12:30 on 11 Nov 2026: the race at half past, the week's (RISE in the 2026 prototype, an F1-class car)
+const slot = raceSlot(Math.ceil(Date.UTC(2026, 10, 11, 12, 30) / (SLOT_S * 1000)), SLOT_S);
 const rules = raceRules(slot);
 const V = String(PROTOCOL_VERSION);
 const token = (c: string) => c.repeat(16);
@@ -47,7 +47,8 @@ const token = (c: string) => c.repeat(16);
 const slotOfClass = (classId: CarClassId): RaceSlot | null => {
   for (let w = 0; w < 7 * 96; w++) {
     const at = raceSlot(slot.index + w, SLOT_S);
-    if (vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
+    // (a race over laps: the hourly long race is timed)
+    if (!isLongRaceSlot(at.index, SLOT_S) && vehicleClassOf(raceRules(at).race.vehicle) === classId) return at;
   }
   return null;
 };

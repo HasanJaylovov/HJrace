@@ -21,6 +21,7 @@ import {
 } from "../../src/lib/career/ladder";
 import { makeRivals } from "../../src/lib/career/rivals";
 import {
+  careerRoundSetup,
   chooseSeries,
   endSeason,
   newCareer,
@@ -42,6 +43,7 @@ import {
   type SeasonState,
 } from "../../src/lib/career/career-state";
 import { combineCareers } from "../../src/lib/account/save-model";
+import { DEFAULT_RACE_SETUP, raceMinutesOf } from "../../src/lib/sim/race-setup";
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -302,6 +304,14 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
   check("...and that win completes it, not failed", six.done && !six.failed, JSON.stringify(six));
   const out = objectiveProgress({ kind: "consistent", target: 4.8 }, finishes([6, 6, 6, 6, 6]));
   check("an average out of reach is failed before the last round", out.failed && !out.done, JSON.stringify(out));
+}
+
+// ---- A round runs over its laps, whatever the player picked for AI races (#316: a timed race saved in the race setup)
+{
+  const timed = { ...DEFAULT_RACE_SETUP, length: "time" as const, minutes: 30, laps: 3 };
+  const setup = careerRoundSetup(timed, { laps: 12, drivers: [{ id: "a", code: "AAA" }, { id: "b", code: "BBB" }], damage: "off", qualifying: 0, pitStops: 1 });
+  check("a saved timed race never reaches a career round: over the round's laps", setup.length === "laps" && setup.laps === 12 && raceMinutesOf(setup) === undefined, JSON.stringify({ length: setup.length, laps: setup.laps }));
+  check("…with the round's field and stops", setup.opponents === 2 && setup.pitStops === 1 && setup.grid === "back");
 }
 
 if (failures) {

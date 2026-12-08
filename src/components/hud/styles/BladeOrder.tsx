@@ -18,6 +18,7 @@ import { useDisplayLap } from "./third-party-parts";
 import { onFinalLap } from "./game-style-parts";
 import { DEEP, HARD, LBL, LBL_TYPE, PLATE, type Words } from "./BladeParts";
 
+import { raceClockText } from "@/components/hud/race-clock";
 /** The Blade layout's top left: the order window and, under it, the circuit as bare numbered dots */
 
 /** Rows in the order window: the leader and four cars round the player */
@@ -63,12 +64,14 @@ const OrderHeader: React.FC<{ t: CarTelemetry; w: Words; lapInvalid: boolean }> 
   const race = t.race;
   const flag = flagState(t, w);
   const displayLap = useDisplayLap(t);
+  // A timed race: its time left instead, on the grid too
   const counter = race
-    ? race.phase === "lights"
-      ? race.totalLaps
-        ? w.raceLaps(race.totalLaps)
-        : null
-      : w.lap(displayLap)
+    ? (raceClockText(race) ??
+      (race.phase === "lights"
+        ? race.totalLaps
+          ? w.raceLaps(race.totalLaps)
+          : null
+        : w.lap(displayLap)))
     : t.outLap
       ? w.outLap
       : (getActivePointToPoint() ? w.run : w.lap)(displayLap);
