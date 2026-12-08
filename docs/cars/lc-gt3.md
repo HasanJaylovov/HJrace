@@ -110,11 +110,18 @@ OptiX). About 258 000 triangles, a quarter of them in the cockpit.
 - **Panels** (`lc_gt3_panels.py`): the bonnet, both doors (with their mirrors) and the wiper are separate hinged nodes
   with shut lines cut round them; `CAR.extras.extFx` binds them to the game's extension animations
   (`src/lib/render/car-ext-animations.ts`). The wiper parks upright up the screen's centre line, as the concept's
-  does, and sweeps the driver's side with the rain wiper; the doors and bonnet sit on extra switches A and B.
+  does, and sweeps the driver's side with the rain wiper; the doors and bonnet sit on extra switches A and B. The
+  controls Extra switch A and B (keys 1 and 2 by default, bindable for pads and wheels; `src/lib/input/extra-switches.ts`)
+  open and shut them with the car at rest, and they shut by themselves once it pulls away; the showroom's car viewer
+  has a button that opens them.
 - **Parts** (`lc_gt3_v2.py`, `lc_gt3_front_aero.py`, `lc_gt3_rear_aero.py`): splitter with strakes and fences, dive
   planes, carbon sills, the diffuser (a tunnel a side with even fins between upright end walls, under a clean carbon
   edge below the teal band), the single-element wing on two swan necks, teal mirrors on black stalks, the quick-fill
-  coupling and the rain light, a dark lens that lights only when it is on.
+  coupling and the rain light, a dark lens that lights only when it is on. The nose badge is LibreCorsa's own mark
+  (`build_badge`): the badge's outline from `public/branding/librecorsa-mark.svg`, 5.2 cm square, bent to the nose
+  (which curves 5 mm across it) under a 1 mm alloy bezel, its field carrying the mark's picture, which the texture
+  script makes from the brand's own icon. It sits where the concept wears its emblem, on the centre line 0.526 m up,
+  between the grille and the bonnet's shut line.
 - **Wheels, materials and cockpit** (`lc_gt3_wheels.py`, `lc_gt3_materials.py` with `textures/`, `lc_gt3_cockpit.py`):
   centre-lock rims (ten-spoke at the front, closed dished discs at the rear, as the concept draws them: the disc is
   the wheel's own face, not a cover), slicks with sidewall detail, ventilated discs and teal calipers; PBR sets for carbon twill,
@@ -144,7 +151,8 @@ OptiX). About 258 000 triangles, a quarter of them in the cockpit.
 
 Still short of the concept: its wing stands higher in the front image than the rear image (which the model follows)
 allows, and higher than the roof, which Art. 257A does not allow (the model's end plates stop at the roof's height);
-and its nose wears an emblem the model leaves off. The model also keeps a driver's window net, which the concept does not draw.
+and where its nose wears a winged emblem (≈ 14 by 2 cm), the model wears LibreCorsa's square mark on the same spot,
+sized to sit between the grille and the bonnet's shut line. The model also keeps a driver's window net, which the concept does not draw.
 The concept's two images do not agree everywhere. They place the A-pillars and mirrors about 20 cm apart along the
 car (measured by triangulating each image's own left and right sides, which a symmetric car makes possible): the
 model's pillars stand 60 % of the way towards the front image's, and its windscreen is the front image's. They also
@@ -153,6 +161,29 @@ and the door top come down to the teal shoulder, at 0.81 m) and rises to the rea
 window, where the rear view's mirror no longer hides it. The rear window's near rear corner sits about 45 pixels
 from the rear image's; its other three corners match, so the outline stays symmetric. Elsewhere
 (the teal ahead of the rear wheel) the model follows what both views show of the near side.
+
+### Wheels against the concept
+
+Seen through the matched cameras, the model's tyres stand 10 to 30 px from the concept's, and the arches with them,
+while the body at the door line and sills matches. The table gives each near wheel's tyre outline along rows of the
+compare sheet (positive: the concept's edge to the image's right of the model's):
+
+| Image | Wheel | Leading edge | Trailing edge |
+|---|---|---|---|
+| front | left front | +17 px | +14 px |
+| front | left rear | +10 px | +12 px |
+| rear | right rear | +25 px | +30 px |
+| rear | right front | +10 px | +17 px |
+
+Solved per axle, the concept's front wheels stand about 5 cm further out than the model's and its rear wheels about
+6 cm (and 4 cm further forward, a figure that rests on the right rear alone, where the two images disagree by 5 to
+20 cm on the body). The model's tracks, 1.70 m and 1.69 m, are the physics' narrowed ones, which keep the wheel
+covered in plan (Art. 1102.1); at the earlier 1.76 m and 1.735 m, 5 to 9 px of each offset would go (left front 9,
+right front 8, left rear 5, right rear 7). What remains is the concept drawing a car wider at the wheels than a GT3
+may be: its tyres' outer faces at about 1.06 m a side, against the arches' 1.00 m and the 2.05 m overall width
+(Art. 257A). So the wheels, the wheelbase, the cameras and the physics are left as they are. Closing the gap would
+mean wider arches and tracks: to the 2.05 m limit, tracks of about 1.72 to 1.74 m close 5 to 9 px of it; matching
+the concept takes the car past a GT3's width.
 
 ## Sound
 
