@@ -4775,6 +4775,8 @@ export class DriveSession {
     /** The frame the replay last drew, and the followed car's last seconds of inputs, for the replay HUD */
     let replayFrameNow: ReplayFrame | null = null;
     const replayTrace = new Float32Array(4 * REPLAY_TRACE_MAX);
+    /** Frames are being recorded (last frame's call): a contact between frames is one of the recording's moments */
+    let replayRecordingNow = false;
     /** The highlights reel: where each highlight plays, and the one on (null: not playing them) */
     let replayReel: { windows: { fromS: number; toS: number }[]; index: number } | null = null;
     const replayCamCar: { -readonly [K in keyof CameraRigCar]: CameraRigCar[K] } = {
@@ -8300,7 +8302,7 @@ export class DriveSession {
           vel,
           (p, closingMs) => {
             // A moment of the race's replay (its recording, never while a replay is open)
-            if (mpRace && !replay.active) replay.buffer.pushEvent(replayS, "contact", "player", p.peerId, closingMs);
+            if (mpRace && replayRecordingNow && !replay.active) replay.buffer.pushEvent(replayS, "contact", "player", p.peerId, closingMs);
             if (!mpRace || mpFrame?.phase !== "racing") return;
             if (mpRace.damage && closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
             if (!contactsJudged || p.race?.id !== mpRace.start.id) return;
@@ -8528,6 +8530,7 @@ export class DriveSession {
             }
           : undefined,
       });
+      replayRecordingNow = recordReplay;
       if (recordReplay) {
         replayClockS += dtSeconds;
         // The AI field's touch flag lasts a step: latched every frame for the next recorded one
