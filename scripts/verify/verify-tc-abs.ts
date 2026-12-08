@@ -26,6 +26,7 @@ import { F12026CarSim, TC_BLEND_MS, ABS_MIN_SPEED_MS } from "../../src/lib/sim/f
 import { createLc26Sim } from "../../src/lib/sim/f12026-car/Lc26Sim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
@@ -59,6 +60,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   lc25: (t) => createLc25Sim(t),
   "f12026-car": (t) => new F12026CarSim(t),
   "amg-gt3": (t) => createAmgGt3Sim(t),
+  "lc-gt3": (t) => createLcGt3Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),
@@ -161,6 +163,9 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   // Non-factory driver-aid TC (pro.tcLevel === 0): carries a realistic ~10 % launch trade-off vs unassisted launch
   "f12026-car": { t100: 2.875 },
   "amg-gt3": { t100: 3.7583333333333226 },
+  // Recorded on the LC-GT3's own engine and gearing, its own GT3 setup limits, its 30 kg starting load and its
+  // 1.70/1.69 m tracks (the entry it was added with was the AMG's, copied)
+  "lc-gt3": { t100: 3.899999999999989 },
   liana: { t100: 11.866666666666633 },
   "mtr-496r": { t100: 3.52499999999999 },
   "zonda-c12r": { t100: 3.1833333333333247 },

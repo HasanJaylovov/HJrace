@@ -1308,6 +1308,8 @@
     "gotIt": "فهمت"
   },
   "showroom": {
+    "openPanels": "فتح الأبواب",
+    "closePanels": "إغلاق الأبواب",
     "back": "رجوع",
     "done": "تم",
     "actions": "إجراءات صالة العرض",

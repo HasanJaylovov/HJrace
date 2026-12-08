@@ -1308,6 +1308,8 @@
     "gotIt": "Anladım"
   },
   "showroom": {
+    "openPanels": "Kapıları aç",
+    "closePanels": "Kapıları kapat",
     "back": "Geri",
     "done": "Tamam",
     "actions": "Showroom eylemleri",

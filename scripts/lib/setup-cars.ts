@@ -8,6 +8,7 @@ import type { VehicleModelId } from "../../src/types/f1";
 import { F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -39,6 +40,7 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   lc25: (t) => createLc25Sim(t),
   "f12026-car": (t) => new F12026CarSim(t),
   "amg-gt3": (t) => createAmgGt3Sim(t),
+  "lc-gt3": (t) => createLcGt3Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
   "mx5-gt4": (t) => createMx5Gt4Sim(t),
   liana: (t) => createSuzukiLianaSim(t),

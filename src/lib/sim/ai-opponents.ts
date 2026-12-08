@@ -97,6 +97,7 @@ import type { AiGridOrder, PlayerGridSlot } from '@/lib/sim/race-setup';
 import type { AiRace, FieldCarRestorePose, RaceDriverLabel } from '@/lib/sim/ai-race';
 import { F12026_CAR_CONFIG } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
+import { LC_GT3_CONFIG } from '@/lib/sim/gt3/LcGt3Config';
 import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '@/lib/sim/gt3/Mx5Gt4Config';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
@@ -1064,6 +1065,7 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   lc26: LC26_TUNED_CONFIG,
   'f12026-car': F12026_CAR_CONFIG,
   'amg-gt3': AMG_GT3_CONFIG,
+  'lc-gt3': LC_GT3_CONFIG,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
   'mx5-gt4': MX5_GT4_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,

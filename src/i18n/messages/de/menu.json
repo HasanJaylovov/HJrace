@@ -1308,6 +1308,8 @@
     "gotIt": "Verstanden"
   },
   "showroom": {
+    "openPanels": "Türen öffnen",
+    "closePanels": "Türen schließen",
     "back": "Zurück",
     "done": "Fertig",
     "actions": "Showroom-Aktionen",

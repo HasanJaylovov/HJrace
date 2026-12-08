@@ -47,6 +47,9 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   // The F2007's four wheel LEDs: 17,500, 18,000, 18,500 and 18,700 rpm, under its 18,800 rpm up-shift and 19,000 rpm
   // limiter [spec digital_instruments.ini LED_0–3, drivetrain.ini AUTO_SHIFTER UP]
   if (carId === "f1-2007") return [17_500, 18_700];
+  // The LC-GT3's lights from 6400 rpm, where its regulated power plateau starts, all lit at its 7800 rpm up-shift
+  // under the 8000 rpm limiter [design]
+  if (carId === "lc-gt3") return [6400, 7800];
   // The M6's eight wheel LEDs: green from 4900 rpm, 200 rpm apart, blinking from 6500 [spec extension LED_RPM_0–7]
   if (carId === "bmw-m6-gt3") return [4900, 6500];
   // The MX-5's data has no shift lights: up to its 7250 rpm up-shift [spec drivetrain.ini AUTO_SHIFTER UP], from 1000 below [est]
