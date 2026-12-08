@@ -120,7 +120,8 @@ the config folder.
 - **Picking.** The system's own folder dialog: `osascript` on macOS, zenity or kdialog on Linux (else the game asks for
   a path), the Common Item Dialog on Windows, shown by a copy of the launcher started for it alone
   (`--pick-folder-dialog`), so a dialog that fails can't take the running launcher with it. The data goes in a
-  `LibreCorsa` folder inside the one picked.
+  `LibreCorsa` folder inside the one picked, or `LibreCorsa Data` when that is the launcher's own folder (a portable
+  install unzipped in `D:\LibreCorsa`, and `D:\` picked).
 - **Checks.** Writable, a folder, not the one in use nor inside it (or around it), not inside the launcher's own
   folder, the config folder or the system's temporary folder. Moving needs an empty or new folder and room on its
   drive for the profile and the site's files; a folder with files can still be used to start fresh, and one with
@@ -130,8 +131,11 @@ the config folder.
   anything opens it, then opens the game: each part is renamed on one drive, else copied under a staging name,
   checked (file count and bytes), renamed into place, and the old one removed only once the new folder is saved as the
   choice. A failed copy leaves the old data as it was, says why, and goes on with it. A browser still running on the
-  profile (its `SingletonLock`, or `lockfile` on Windows) leaves the move for the next start. The toolchain is never
-  moved: Python's environments in it hold their own paths, so it is downloaded again there and the old one removed.
+  profile (its `SingletonLock`, or `lockfile` on Windows) leaves the move for the next start, as does another
+  launcher (on another `--port`) moving it already (`data-move.lock` in the config folder). A move cut short leaves a
+  `.librecorsa-moving` marker in the new folder until the choice is saved: the next try keeps what was renamed there
+  (the only copy) and clears the rest. The toolchain is never moved, on the assumption that uv's cache and Python
+  installs in it hold their own absolute paths: it is downloaded again there and the old one removed.
 - **A folder that isn't there.** A saved folder that is missing (a drive not connected) stops the launcher with a
   message, never a quiet start on the default folder, whose empty profile would look like lost saves.
 
