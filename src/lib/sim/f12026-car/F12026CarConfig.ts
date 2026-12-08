@@ -1025,6 +1025,13 @@ export interface AeroData {
    */
   dragCentreY?: number;
   wings: WingData[];
+  /**
+   * The wings' and the body's lift act square to the air's flow past the car, in the plane of the flow and the body's
+   * up axis, as a wind tunnel's lift does. Absent: along the body's up axis, so a car pitched nose-down at speed tips
+   * part of its downforce back against its travel, drag its CD·A does not hold (`applyAero`'s path; a ride-height map
+   * acts at the axles as before)
+   */
+  liftNormalToAir?: boolean;
   /** `AeroSettingsUnits.front_target_height` / `rear_target_height`: static floor heights (m) */
   front_target_height: number;
   rear_target_height: number;

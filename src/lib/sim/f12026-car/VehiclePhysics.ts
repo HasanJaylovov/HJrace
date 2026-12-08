@@ -1422,6 +1422,8 @@ const _qi = new THREE.Quaternion();
 const _w2 = new THREE.Vector3();
 const _rxd = new THREE.Vector3();
 const _air = new THREE.Vector3();
+/** The direction the aero lift acts against (`AeroData.liftNormalToAir`): the body's up axis, or square to the air */
+const _liftUp = new THREE.Vector3();
 const _nFront = new THREE.Vector3();
 const _nRear = new THREE.Vector3();
 
@@ -5907,6 +5909,14 @@ export class VehiclePhysics {
     const q = 0.5 * this.airDensity * vF * vF;
     const speed = air.length();
     const alpha = convectiveAeroLagAlpha(h, L, speed);
+    // Lift square to the flow (`liftNormalToAir`): the body's up axis less its part along the air's direction
+    _liftUp.copy(_ey);
+    if (aero.liftNormalToAir && speed > 1) {
+      _liftUp.addScaledVector(air, -_ey.dot(air) / (speed * speed));
+      const len = _liftUp.length();
+      if (len > 1e-6) _liftUp.multiplyScalar(1 / len);
+      else _liftUp.copy(_ey);
+    }
     const floorRollMult = evaluateRollAeroFactor(roadRelativeRollRad(_ex, _nFront, _nRear));
     // Air slip angle in the body frame, as the map-aero path reads it
     const yawDeg = Math.abs(vF) > 1 ? Math.abs(Math.atan2(air.dot(_ex), Math.abs(vF))) * RAD2DEG : 0;
@@ -5952,7 +5962,7 @@ export class VehiclePhysics {
       if (perElement) dragMoment += dragArea * (s.dragY ?? bodyY);
       down += fd;
       front += fd * ((s.positionZ + b) / L);
-      _f.copy(_ey).multiplyScalar(-fd);
+      _f.copy(_liftUp).multiplyScalar(-fd);
       _p.set(0, this.floorOffsetY, s.positionZ).applyQuaternion(this.quaternion).add(this.position);
       this.addForceAt(_f, _p);
     }
@@ -5968,7 +5978,7 @@ export class VehiclePhysics {
       const z = axle === 0 ? a : -b;
       down += fd;
       if (axle === 0) front += fd;
-      _f.copy(_ey).multiplyScalar(-fd);
+      _f.copy(_liftUp).multiplyScalar(-fd);
       _p.set(0, this.floorOffsetY, z).applyQuaternion(this.quaternion).add(this.position);
       this.addForceAt(_f, _p);
     }
