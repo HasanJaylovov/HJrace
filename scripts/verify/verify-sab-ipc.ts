@@ -273,7 +273,7 @@ async function testDoubleBufferedFieldPoses(): Promise<void> {
     assert.equal(slot0, 0);
     const readA = mem.readLatestField()!;
     assert.equal(readA.slot, 0);
-    assert.equal(readA.seq, 1);
+    assert.equal(readA.seq, 2);
     assert.equal(readA.count, 24);
     assert.equal(readA.poses.length, 24 * FIELD_POSE_STRIDE);
     assert.deepEqual(Array.from(readA.poses), Array.from(packFieldPoses(slotsA, null)));
@@ -283,7 +283,7 @@ async function testDoubleBufferedFieldPoses(): Promise<void> {
     assert.equal(slot1, 1);
     const readB = mem.readLatestField()!;
     assert.equal(readB.slot, 1);
-    assert.equal(readB.seq, 2);
+    assert.equal(readB.seq, 4);
     assert.deepEqual(Array.from(readB.poses), Array.from(packFieldPoses(slotsB, null)));
     // Slot 0 still holds A while slot 1 holds B (double-buffered!)
     assert.deepEqual(Array.from(mem.fieldSlotView(0, 24)), Array.from(packFieldPoses(slotsA, null)));
@@ -776,10 +776,37 @@ async function testWorkerWebHidHandoff(): Promise<void> {
     const meter = workerFfb.takeMeter();
     assert.ok(meter !== null && Math.abs(meter.force - 0.8) < 1e-3);
 
-    // Stop zeroes wheel torque immediately (urgent write -> 0)
+    // Stop zeroes wheel torque immediately (urgent write -> 0) and is edge-triggered on repeated inactive steps
     client.stop();
     await clock.flushMicrotasks();
     assert.equal(workerDev.forces[workerDev.forces.length - 1], 0, "stop immediately zeroes worker WebHID torque");
+    const writesAfterStop = workerDev.forces.length;
+    workerFfb.afterStep(fakeTelemetry([0.5]), 0.016, false, true);
+    workerFfb.afterStep(fakeTelemetry([0.5]), 0.016, false, true);
+    await clock.flushMicrotasks();
+    assert.equal(workerDev.forces.length, writesAfterStop, "repeated inactive steps do not spam WebHID stop writes");
+
+    // Toggling friction/inertia triggers internal PID re-setup ("connecting" -> "ready") without falsely firing hidFallback
+    const fallbackBefore = workerEvents.filter((e) => e.type === "ffb" && "hidFallback" in e).length;
+    workerFfb.handle({
+      type: "ffb",
+      op: "config",
+      settings: wheelCfg,
+      vehicle: "f12026-car",
+      carLockDeg: 360,
+      drive: true,
+      hidOpts: { ffbFriction: 0.25, ffbInertia: 0.15 },
+    });
+    await clock.flushMicrotasks();
+    const fallbackAfter = workerEvents.filter((e) => e.type === "ffb" && "hidFallback" in e).length;
+    assert.equal(fallbackAfter, fallbackBefore, "worker-initiated condition re-setup must not emit hidFallback");
+    assert.equal(workerFfb.hidActive, true, "worker retains WebHID ownership across condition re-setup");
+    assert.equal(pageDev.opened, false, "page does not reopen device during worker condition re-setup");
+
+    // Emergency stop sends immediate Stop All / zero force on pagehide
+    workerFfb.handle({ type: "ffb", op: "emergencyStop" });
+    await clock.flushMicrotasks();
+    assert.equal(workerDev.forces[workerDev.forces.length - 1], 0, "emergencyStop zeroes worker WebHID torque");
 
     // Detach worker cleanly closes worker device and reopens on page
     client.attachWorker(null);
@@ -791,6 +818,44 @@ async function testWorkerWebHidHandoff(): Promise<void> {
     unlink();
     await pageHid.dispose();
     workerFfb.dispose();
+  });
+
+  await check("seqlock field reader rejects stale/overwritten slots and syncShared keeps lap counters atomic + discards stale-epoch FFB", () => {
+    const mem = createSharedSimMemory(true)!;
+    const dummySlots = makeMockSlots(1, 1);
+
+    const slot0 = mem.writeFieldPoses(dummySlots);
+    const seq0 = mem.fieldSeq();
+    const scratch = new Float64Array(FIELD_POSE_STRIDE);
+    assert.equal(mem.readFieldPosesChecked(slot0, seq0, 1, scratch), true, "fresh slot0 read succeeds");
+    // One write later (slot1 written): slot0 is still untouched -> read still succeeds
+    mem.writeFieldPoses(makeMockSlots(1, 2));
+    assert.equal(mem.readFieldPosesChecked(slot0, seq0, 1, scratch), true, "slot0 stays readable while slot1 is active");
+    // Second write later (slot0 overwritten): stale seq0 MUST be rejected
+    mem.writeFieldPoses(makeMockSlots(1, 3));
+    assert.equal(mem.readFieldPosesChecked(slot0, seq0, 1, scratch), false, "stale slot0 rejected once worker overwrites it");
+
+    // Lap-critical telemetry round-trips atomically inside CarState seqlock
+    const s = blankCarState();
+    const out = blankCarState();
+    const meta = createSharedStateMeta();
+    mem.writeCarState(1, 2, 500, 0.002, 10, s, null, null, {
+      lapCount: 3,
+      currentLapMs: 41234,
+      lastLapMs: 69123,
+      bestLapMs: 68500,
+      lapInvalid: true,
+      pitLane: false,
+      outLap: false,
+    });
+    assert.equal(mem.readCarState(out, meta), true);
+    assert.equal(meta.hasLapTelemetry, true);
+    assert.equal(meta.lapCount, 3);
+    assert.equal(meta.currentLapMs, 41234);
+    assert.equal(meta.lastLapMs, 69123);
+    assert.equal(meta.bestLapMs, 68500);
+    assert.equal(meta.lapInvalid, true);
+    assert.equal(meta.outLap, false);
   });
 
   await check("falls back cleanly to page WebHID (hidFallback -> hidOnPage=true) when worker navigator.hid is missing", async () => {

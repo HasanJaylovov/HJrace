@@ -372,9 +372,8 @@ async function checkNextConfig(): Promise<void> {
 function checkModCatalogue(): void {
   const src = readFileSync(path.join(ROOT, "src/components/menu/ModCatalogue.tsx"), "utf8");
   check(
-    'ModCatalogue preview <img> sets crossOrigin="anonymous"',
-    /<img\b[^>]*src=\{e\.preview\}[^>]*crossOrigin="anonymous"/.test(src) ||
-      /<img\b[^>]*crossOrigin="anonymous"[^>]*src=\{e\.preview\}/.test(src),
+    'ModCatalogue preview <img> sets crossOrigin="anonymous" when crossOriginIsolated',
+    /<img[\s\S]*?src=\{e\.preview\}[\s\S]*?crossOrigin=\{[^}]*crossOriginIsolated[^}]*"anonymous"/.test(src),
   );
 }
 

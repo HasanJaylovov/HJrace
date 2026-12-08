@@ -155,10 +155,31 @@ func chromiumArgs(goos, url, profile string, fullscreen bool, extra ...string) [
 	// The game is in the player's language already (src/i18n): Chrome's offer to translate it covers the menus and
 	// translates names and numbers that mustn't change. On Windows, also turn off native Win32 occlusion tracking in
 	// the same switch (Chromium ignores earlier duplicate --disable-features= switches) so an overlay or second monitor
-	// cannot stall frames.
+	// cannot stall frames. Any --disable-features= / --enable-features= in extra are merged into a single switch.
 	disabledFeatures := []string{"Translate"}
 	if goos == "windows" {
 		disabledFeatures = append(disabledFeatures, "CalculateNativeWinOcclusion")
+	}
+	var enabledFeatures []string
+	var passthrough []string
+	for _, a := range extra {
+		if v, ok := strings.CutPrefix(a, "--disable-features="); ok {
+			for _, f := range strings.Split(v, ",") {
+				if f != "" {
+					disabledFeatures = append(disabledFeatures, f)
+				}
+			}
+			continue
+		}
+		if v, ok := strings.CutPrefix(a, "--enable-features="); ok {
+			for _, f := range strings.Split(v, ",") {
+				if f != "" {
+					enabledFeatures = append(enabledFeatures, f)
+				}
+			}
+			continue
+		}
+		passthrough = append(passthrough, a)
 	}
 	args := []string{
 		"--app=" + url,
@@ -167,11 +188,14 @@ func chromiumArgs(goos, url, profile string, fullscreen bool, extra ...string) [
 		"--no-default-browser-check",
 		"--disable-features=" + strings.Join(disabledFeatures, ","),
 	}
+	if len(enabledFeatures) > 0 {
+		args = append(args, "--enable-features="+strings.Join(enabledFeatures, ","))
+	}
 	args = append(args, fullRateArgs(goos)...)
 	if fullscreen {
 		args = append(args, "--start-fullscreen")
 	}
-	return append(args, extra...)
+	return append(args, passthrough...)
 }
 
 // fullRateArgs keep the game at full rate whatever else is on screen. Chromium slows a page it takes to be in the

@@ -2397,19 +2397,26 @@ export class AiOpponentField implements AiRace {
         car.learner?.interrupt();
         this.incidents.push({ kind: 'spin', code: car.code, isPlayer: false, s: sim.sMeters });
       }
-      // Deterministic 3-tier AI physics LOD (never reads wall clock, camera frustum, or FPS -> bit-exact worker/page parity)
+      // Deterministic 3-tier AI physics LOD (never reads wall clock, camera frustum, or FPS -> bit-exact worker/page parity).
+      // Human guests in private rooms (`other.remote`) count the same as the host player so an AI car battling a guest
+      // never drops to Tier 3 just because the host is > 600 m away.
       const dsPlayer = (((sim.sMeters - this.player.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
-      const playerGapM = Math.abs(dsPlayer);
+      let humanGapM = Math.abs(dsPlayer);
       if (this.spectate) {
         car.lodTier = 1;
         car.lodDwellS = 0;
       } else {
         let nearestAiGapM = Infinity;
         for (const other of this.cars) {
-          if (other === car || !other.ai || other.removed || other.retired || other.pitRun) continue;
+          if (other === car || other.removed || other.retired || other.pitRun) continue;
+          if (!other.ai && !other.remote) continue;
           const dsOther = (((sim.sMeters - other.sim.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
           const gap = Math.abs(dsOther);
-          if (gap < nearestAiGapM) nearestAiGapM = gap;
+          if (other.remote) {
+            if (gap < humanGapM) humanGapM = gap;
+          } else if (gap < nearestAiGapM) {
+            nearestAiGapM = gap;
+          }
         }
         let nearPitEntry = false;
         if (car.pitWant !== null && this.pitLane) {
@@ -2434,17 +2441,17 @@ export class AiOpponentField implements AiRace {
           car.damage.overall > 0.25 ||
           this.environment.weather.lineWaterMm > 0.8 ||
           !sim.aiPlan;
-        if (mustTier1 || playerGapM < farExit || (car.lodTier === 1 && playerGapM <= farEnter)) {
+        if (mustTier1 || humanGapM < farExit || (car.lodTier === 1 && humanGapM <= farEnter)) {
           car.lodTier = 1;
           car.lodDwellS = 0;
         } else if (car.lodTier === 3) {
-          if (!AI_LITE_LEVERS.tier3Kinematic || playerGapM < railExit || nearestAiGapM < battleEnter) {
+          if (!AI_LITE_LEVERS.tier3Kinematic || humanGapM < railExit || nearestAiGapM < battleEnter) {
             car.lodTier = 2;
             car.lodDwellS = 0;
           }
         } else {
           car.lodTier = 2;
-          if (AI_LITE_LEVERS.tier3Kinematic && playerGapM > railEnter && nearestAiGapM > battleExit) {
+          if (AI_LITE_LEVERS.tier3Kinematic && humanGapM > railEnter && nearestAiGapM > battleExit) {
             car.lodDwellS += dt;
             if (car.lodDwellS >= AI_LITE_LEVERS.railDwellS) car.lodTier = 3;
           } else {
@@ -2455,7 +2462,7 @@ export class AiOpponentField implements AiRace {
       if (sim.aiPhysicsLod) {
         sim.aiPhysicsLod(car.lodTier);
       } else if (sim.aiPlayerGap) {
-        sim.aiPlayerGap(this.spectate ? 0 : playerGapM);
+        sim.aiPlayerGap(this.spectate ? 0 : humanGapM);
       }
       if (out.autopilot) {
         sim.aiAutopilot = true;

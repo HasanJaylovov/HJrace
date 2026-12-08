@@ -273,3 +273,33 @@ func TestUncappedFPSArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestChromiumArgsMergesExtraFeatureFlags(t *testing.T) {
+	args := chromiumArgs(
+		"windows",
+		"http://127.0.0.1:47826/play",
+		"/tmp/p",
+		false,
+		"--disable-features=MediaRouter,Autofill",
+		"--enable-features=FooBar",
+		"--custom-flag",
+	)
+	var disableFlags, enableFlags []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "--disable-features=") {
+			disableFlags = append(disableFlags, a)
+		}
+		if strings.HasPrefix(a, "--enable-features=") {
+			enableFlags = append(enableFlags, a)
+		}
+	}
+	if len(disableFlags) != 1 || disableFlags[0] != "--disable-features=Translate,CalculateNativeWinOcclusion,MediaRouter,Autofill" {
+		t.Errorf("disableFlags = %v, want single merged switch", disableFlags)
+	}
+	if len(enableFlags) != 1 || enableFlags[0] != "--enable-features=FooBar" {
+		t.Errorf("enableFlags = %v, want [--enable-features=FooBar]", enableFlags)
+	}
+	if !slices.Contains(args, "--custom-flag") {
+		t.Errorf("passthrough flag missing: %v", args)
+	}
+}

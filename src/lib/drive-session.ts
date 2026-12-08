@@ -4750,7 +4750,7 @@ export class DriveSession {
     const onPageHide = () => {
       clearTouchInputs();
       wheelFfb.stop();
-      simWorker?.post({ type: "ffb", op: "stop" });
+      simWorker?.post({ type: "ffb", op: "emergencyStop" });
       webHidFfb.emergencyStop();
     };
     // Back from the back/forward cache: the wheel was stopped on the way out

@@ -14,6 +14,7 @@ import type { CarSimProfile } from "../f12026-car/F12026CarSim";
 import { linearRackTrailOn } from "../f12026-car/steering-torque";
 import { trackColliderData } from "../track-colliders";
 import { blankCarState } from "./car-state";
+import { FIELD_POSE_STRIDE } from "./field-frame";
 import { createRemoteCar, type RemoteCar } from "./remote-car";
 import {
   commandTransfer,
@@ -159,6 +160,8 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
   let framesAnswered = 0;
   /** Frames held back by the cars replaced so far */
   let heldBefore = 0;
+  /** Reusable scratch copy for seqlock-checked SAB AI field poses (zero steady-state allocs, tear-free) */
+  let sabFieldScratch: Float64Array | null = null;
   const answered = () => (shared ? Math.max(framesAnswered, Atomics.load(shared, SHARED_FRAMES)) : framesAnswered);
   const recyclePose = (poses: Float64Array) => {
     readPoses.push(poses);
@@ -181,10 +184,20 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
     if (event.type === "sabState") {
       current?.receive(event);
       if (event.field) {
-        const sabPoses = event.field.slot >= 0 && sharedMemory ? sharedMemory.fieldSlotView(event.field.slot, event.field.count) : null;
-        const poses = sabPoses ?? event.field.poses ?? null;
+        let poses: Float64Array | null = null;
+        if (event.field.slot >= 0 && sharedMemory) {
+          const need = event.field.count * FIELD_POSE_STRIDE;
+          if (!sabFieldScratch || sabFieldScratch.length !== need) {
+            sabFieldScratch = new Float64Array(need);
+          }
+          // Seqlock-checked copy: skip if worker already moved 2+ writes ahead and began overwriting this slot
+          if (sharedMemory.readFieldPosesChecked(event.field.slot, event.field.seq, event.field.count, sabFieldScratch)) {
+            poses = sabFieldScratch;
+          }
+        } else {
+          poses = event.field.poses ?? null;
+        }
         if (poses && raceListeners.size > 0) {
-          // Deliver zero-copy SAB subarray view (or fallback Transferable) to `WorkerAiField`
           const forwarded: Extract<SimEvent, { type: "state" }> = {
             type: "state",
             car: event.car,
@@ -198,7 +211,7 @@ export function createSimHost(transport: SimTransport, wallNowMs: () => number =
           };
           for (const listener of raceListeners) listener(forwarded);
         }
-        // Only recycle Transferable fallback buffers (> MAX_SAB_AI_CARS); never recycle SAB views
+        // Only recycle Transferable fallback buffers (> MAX_SAB_AI_CARS); never recycle SAB scratch/views
         if (event.field.slot < 0 && event.field.poses) recyclePose(event.field.poses);
       }
       return;

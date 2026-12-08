@@ -173,6 +173,8 @@ export type FfbCommand =
   | { type: "ffb"; op: "frame"; active: boolean; rimDeg: number | null; dtS: number }
   /** Zero the wheel now and forget the driving state (a pause, a hidden tab, a reset) */
   | { type: "ffb"; op: "stop" }
+  /** Page unload / emergency kill: send immediate zero force + Stop All / disable motors on the worker's WebHID wheel */
+  | { type: "ffb"; op: "emergencyStop" }
   /** Take the bridge over on the worker's own socket (on), or let go of it */
   | { type: "ffb"; op: "connect"; on: boolean }
   /** A message of the page's for the bridge, on the worker's socket */
@@ -320,7 +322,7 @@ export type SimEvent =
       leadS: number;
       frames: number;
       telemetry?: Partial<CarTelemetry>;
-      field?: { race: number; epoch?: number; ageS: number; slot: number; count: number; poses?: Float64Array };
+      field?: { race: number; epoch?: number; ageS: number; slot: number; seq: number; count: number; poses?: Float64Array };
       hasMeter?: boolean;
     }
   /**
