@@ -1123,9 +1123,11 @@ def baked_image(key, src, mats, limit):
     if mean and max(diffuse.size) > limit:
         k = limit / max(diffuse.size)
         diffuse = resize_straight(diffuse, (round(diffuse.width * k), round(diffuse.height * k)))
-    elif mean and max(diffuse.size) < PLACEHOLDER_PX and m['maps'].get('txMaps') in src:
+    elif mean and max(diffuse.size) < PLACEHOLDER_PX and m['maps'].get('txMaps') in src \
+            and metal_mask(m, src) is not None:
         # A placeholder diffuse (a skin that shows the detail alone: a bare carbon skin's 16 px of white with no alpha)
-        # is baked at its txMaps' size, up to `limit`: at its own size the metal mask's edges smear over all of it
+        # is baked at its txMaps' size, up to `limit`: at its own size the metal mask's edges smear over all of it. With
+        # no mask (a flat alpha, or a car's `maps_alpha_coverage`) the bake is one colour, and stays small
         size = decode(src[m['maps']['txMaps']]).size
         k = min(1.0, limit / max(size))
         diffuse = resize_straight(diffuse, (round(size[0] * k), round(size[1] * k)), Image.BICUBIC)
