@@ -305,8 +305,10 @@ at 4000 rpm, the half order to 36 dB under at idle) and the 2nd and 4th stay whe
 is the low end the judges kept asking for: 80-200 Hz went from 2.9 to 14.4 % of the cockpit pull's energy, and from
 1.1 to 5.4 % outside. In the blind tests on 8 Dec 2026 (round 13, on its own) it beat the round-3 bank in all eight
 sets of both runs, and the round-4 bank with it (round 14, with the coast noise and the transaxle) beat the round-3
-bank in nine sets of ten in one run and all ten in the other. Without it, the coast noise and the transaxle alone lost
-the outside idle in both runs.
+bank in nine sets of ten in one run and all ten in the other. At idle the bank without it is the round-3 bank until
+the car moves off, so what the idle gained is this alone. The price is a fixed pattern: the same cylinder is always
+the loud one, so the idle's level now beats at the half and 1st orders (17 and 34 Hz), 5-9 dB more than before, which
+one judge heard as "a steady ~34 Hz flutter".
 
 ### Idle
 
@@ -314,8 +316,9 @@ The physics idles at 2047 rpm in every mode, so the bank has a row there. Its on
 its overrun loop, the one heard at idle, is a 10 s loop of the engine running free (DriveRecorder `--free-idle`): it
 hunts by about 50 rpm either way and no two combustions burn alike, with the wider burn spread above. Held on the
 dynamometer, the same engine repeats one cycle, and the first bank's idle was three harmonics standing 35-37 dB above
-everything else. Now the firing note (137 Hz) stands 30 dB above the floor outside, and with the banks apart the 2nd
-order (68 Hz) is nearly as strong, 29 dB, and the next line 24.
+everything else. On the round-3 bank the firing note (137 Hz) stood 30 dB above the floor outside, and with the banks
+apart the 2nd order (68 Hz) was nearly as strong, 29 dB, and the next line 24 (measured before the cylinders' own
+levels, see "Banks").
 
 ### Shifts
 
@@ -334,7 +337,8 @@ opening, a drive-by-wire throttle needs about 50 ms to open that far). The one-s
 the clutch comes home (115-160 ms after the paddle, where the physics' clutch is back) and, on half of them, one to
 three exhaust pops on the blip's trailing edge. Until 8 Dec 2026 they also held the blip's bark from the take, which
 the loops played as well: the blip sounded twice, at two pitches whenever the shift came at other revs than the take's,
-and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. Now it is 2-9 dB.
+and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. On the round-3 bank it was 2-9 dB
+(measured before the dog engagement and the cylinders' own levels).
 
 A blip recorded with the crank free (`DriveRecorder --free`) is no use as a one-shot: Engine Simulator's engine, light
 and with an instant throttle, gains 28,000 rpm/s in the blip against the physics' 5,000-16,000 (10,500-16,300 on the
