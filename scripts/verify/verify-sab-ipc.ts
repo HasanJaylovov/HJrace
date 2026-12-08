@@ -67,7 +67,7 @@ async function check(name: string, fn: () => void | Promise<void>): Promise<void
 async function testSeqlockCarState(): Promise<void> {
   console.log("== 1. Seqlock CarState bit-exact round-trip");
 
-  await check("writes and reads every CarState scalar, 4 wheels, 4 tyres, ffbMeter, and metadata bit-exactly", () => {
+  await check("writes and reads every CarState scalar, 4 wheels, 4 tyres (hubs included), ffbMeter, and metadata bit-exactly", () => {
     const mem = createSharedSimMemory(true)!;
     assert.ok(mem !== null, "SharedSimMemory created");
     const reader = attachSharedSimMemory(mem.buffer)!;
@@ -98,10 +98,10 @@ async function testSeqlockCarState(): Promise<void> {
         { x: -1.2, y: 0.34, z: -2.2, zRoad: -0.01, fzN: 4800.125, combinedSlipNorm: 1.15, slideSpeedMs: 7.8, lockShare: 0.9, surfaceType: "grass", surfaceKind: undefined, spinVel: 198.0 },
       ],
       tyres: [
-        { loadedRadiusM: 0.352, verticalDeflectionM: 0.018, lateralForceN: 4210.5, camberRad: -0.052, carcassDeflectionXM: 0.0041, carcassDeflectionYM: -0.0092, contactInCar: { x: 0.8, y: -0.35, z: 1.75 }, onRoad: true },
-        { loadedRadiusM: 0.355, verticalDeflectionM: 0.015, lateralForceN: -3100.25, camberRad: 0.048, carcassDeflectionXM: undefined, carcassDeflectionYM: 0.0033, contactInCar: undefined, onRoad: false },
-        { loadedRadiusM: 0.361, verticalDeflectionM: 0.021, lateralForceN: 5120.75, camberRad: -0.031, carcassDeflectionXM: -0.0012, carcassDeflectionYM: undefined, contactInCar: { x: 0.85, y: -0.36, z: -1.65 }, onRoad: true },
-        { loadedRadiusM: 0.360, verticalDeflectionM: 0.020, lateralForceN: -4980.0, camberRad: 0.029, carcassDeflectionXM: undefined, carcassDeflectionYM: undefined, contactInCar: undefined, onRoad: false },
+        { loadedRadiusM: 0.352, verticalDeflectionM: 0.018, lateralForceN: 4210.5, camberRad: -0.052, carcassDeflectionXM: 0.0041, carcassDeflectionYM: -0.0092, contactInCar: { x: 0.8, y: -0.35, z: 1.75 }, hubInCar: { x: 0.79, y: 0.0012, z: 1.74 }, hubRateInCarMs: -0.0375, onRoad: true },
+        { loadedRadiusM: 0.355, verticalDeflectionM: 0.015, lateralForceN: -3100.25, camberRad: 0.048, carcassDeflectionXM: undefined, carcassDeflectionYM: 0.0033, contactInCar: undefined, hubInCar: { x: -0.79, y: -0.0021, z: 1.74 }, hubRateInCarMs: undefined, onRoad: false },
+        { loadedRadiusM: 0.361, verticalDeflectionM: 0.021, lateralForceN: 5120.75, camberRad: -0.031, carcassDeflectionXM: -0.0012, carcassDeflectionYM: undefined, contactInCar: { x: 0.85, y: -0.36, z: -1.65 }, hubInCar: undefined, hubRateInCarMs: 0.125, onRoad: true },
+        { loadedRadiusM: 0.360, verticalDeflectionM: 0.020, lateralForceN: -4980.0, camberRad: 0.029, carcassDeflectionXM: undefined, carcassDeflectionYM: undefined, contactInCar: undefined, hubInCar: undefined, hubRateInCarMs: undefined, onRoad: false },
       ],
     };
     const meterIn: WorkerFfbMeter = { force: -0.7321, shaped: -0.6845, downforceMult: 0.8123, collisionGuard: 0.25 };
