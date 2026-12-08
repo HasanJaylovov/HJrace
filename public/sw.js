@@ -502,6 +502,7 @@ const anonymous = (res) => {
 
 async function serveStatic(req) {
   const worker = req.destination === "worker" || req.destination === "sharedworker";
+  let staleWorkerHit = null;
   try {
     const name = await completeShell();
     if (name) {
@@ -509,13 +510,23 @@ async function serveStatic(req) {
       // alone, as the sync stored it (a header the request carries and a Vary names would miss it)
       const url = new URL(req.url);
       const hit = await (await caches.open(name)).match(url.origin + url.pathname, { ignoreSearch: true, ignoreVary: true });
-      if (hit) return worker || url.search ? anonymous(hit) : hit;
+      if (hit) {
+        // Under cross-origin isolation (/play), a worker chunk kept from before COEP was enabled would be blocked if
+        // served without COEP; fetch a fresh copy when online and fall back to the kept copy offline.
+        if (worker && !hit.headers.get("cross-origin-embedder-policy")) staleWorkerHit = hit;
+        else return worker || url.search ? anonymous(hit) : hit;
+      }
     }
   } catch {
     // No Cache Storage to read: the server's copy
   }
-  const res = await fetch(req);
-  return worker && res.ok ? anonymous(res) : res;
+  try {
+    const res = await (staleWorkerHit ? fetch(req.url, { cache: "reload", credentials: "same-origin" }) : fetch(req));
+    return worker && res.ok ? anonymous(res) : res;
+  } catch (err) {
+    if (staleWorkerHit) return anonymous(staleWorkerHit);
+    throw err;
+  }
 }
 
 let syncing = null;
@@ -560,19 +571,31 @@ async function runSync() {
 async function fillShell(name, current, manifest) {
   const cache = await caches.open(name);
   const previous = current ? await caches.open(current) : null;
+  // Once a page in this shell (such as /play) carries Cross-Origin-Embedder-Policy, reused /_next/static/* chunks
+  // must carry it too so upgrading from a pre-COI shell never carries forward headerless worker chunks.
+  let isolatedShell = false;
   for (const file of manifest.files) {
     if (typeof file !== "string" || !file.startsWith("/")) continue;
     const url = self.location.origin + BASE + file.slice(1);
-    if (await cache.match(url)) continue;
+    const existing = await cache.match(url);
+    if (existing) {
+      if (!file.startsWith("/_next/static/") && existing.headers.get("cross-origin-embedder-policy")) isolatedShell = true;
+      continue;
+    }
     // Hashed files are the same file under the same name; pages change with every build
     const reuse = previous && file.startsWith("/_next/static/") ? await previous.match(url) : null;
-    if (reuse) {
+    if (reuse && (!isolatedShell || reuse.headers.get("cross-origin-embedder-policy"))) {
       await cache.put(url, reuse);
       continue;
     }
-    // A script may come from the browser's own cache (the page just loaded it); a page is checked with the server
-    const got = await fetch(url, { cache: file.startsWith("/_next/static/") ? "default" : "no-cache", credentials: "same-origin" });
+    // A script may come from the browser's own cache (the page just loaded it); a page is checked with the server,
+    // and a cached chunk skipped because it lacked COEP bypasses the browser's immutable cache too
+    const got = await fetch(url, {
+      cache: file.startsWith("/_next/static/") ? (reuse ? "reload" : "default") : "no-cache",
+      credentials: "same-origin",
+    });
     if (!got.ok || got.type !== "basic") throw new Error(`${file}: HTTP ${got.status}`);
+    if (!file.startsWith("/_next/static/") && got.headers.get("cross-origin-embedder-policy")) isolatedShell = true;
     // A page the server redirected to can't answer a navigation as it is: kept as a response of its own
     await cache.put(url, got.redirected ? anonymous(got) : got);
   }

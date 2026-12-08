@@ -12,7 +12,8 @@
  *
  * The rest it does without, in a lesser way (each said in one line): Web Workers (the physics run on the page; the
  * model and texture decoders on the page too), Web Audio (no sound), storage (nothing kept past the visit) and the
- * Gamepad API (keyboard, mouse or touch only). SharedArrayBuffer and cross-origin isolation are not used anywhere.
+ * Gamepad API (keyboard, mouse or touch only). SharedArrayBuffer / cross-origin isolation is optional: enabled on
+ * /play (Cloudflare, the offline launcher, and next dev) when supported, with postMessage fallbacks where absent.
  *
  * The user agent only picks the words: on an Xbox the controller drives Edge's cursor until the page is given it, and
  * an Edge tab on a console has less memory than a PC's, so the first start there is on Medium graphics.

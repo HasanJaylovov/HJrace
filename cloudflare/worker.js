@@ -87,6 +87,8 @@ async function fromBucket(request, env, url) {
   // A compression rule sends the GLBs brotli-encoded with no Content-Length, and the bytes the game counts are the
   // decoded ones, which add up to this
   headers.set("X-File-Size", String(object.size));
+  // Matches launcher/server.go: R2 assets are same-origin only and safe under /play's COEP: require-corp
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
 
   if (request.method === "HEAD") {
     headers.set("Content-Length", String(object.size));
