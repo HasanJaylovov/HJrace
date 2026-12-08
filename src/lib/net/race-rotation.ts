@@ -184,7 +184,7 @@ const DAY_MS = 86_400_000;
  * The weeks' race pairs (`trackId|vehicle`, weekly-challenge.ts `race`) whose car has no passed AI plan check on the
  * circuit, as `planCheckFor` reads the hosted track files (1 Dec 2026), and is not on the list on its own driver there
  * (an `ownDriver` pair, whose own driver was seen to drive it cleanly): a lone entrant's race against the AI would be
- * against cars nobody has seen drive there. In those weeks the hour's first race
+ * against cars nobody has seen drive there. In those weeks the race at half past
  * is dealt from RACE_PAIRS like the others, and is not the weekly race. verify-race-schedule.ts checks this list against
  * the track files (LC_TRACK_FILES); a pair whose check passes later comes off it.
  */

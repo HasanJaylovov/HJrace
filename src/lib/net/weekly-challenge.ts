@@ -1,8 +1,8 @@
 /**
  * The weekly challenge: one circuit and car for everyone, with the assists and realism fixed, a dry track at full
- * grip, one tyre per car and the lowest fuel load, from Monday 00:00 UTC to the next. It has its own online board (the lap also counts on the open one). Every
- * hour's first scheduled race is on the week's circuit and car (race-rotation.ts), except in a week whose circuit is for
- * time trials only: its `race` says where.
+ * grip, one tyre per car and the lowest fuel load, from Monday 00:00 UTC to the next. It has its own online board (the lap also counts on the open one). The
+ * scheduled race at half past every hour is on the week's circuit and car (race-rotation.ts; the race on the hour is the
+ * hourly long race), except in a week whose circuit is for time trials only: its `race` says where.
  *
  * Everything here follows from the clock alone, so the game and the server (cloudflare/api) agree on the week
  * without asking each other. No three.js, no DOM: the Worker imports this file.
@@ -23,7 +23,7 @@ export interface ChallengeRules {
   car?: string;
   assists: AssistPreset;
   realism: SimRealism;
-  /** The week's own scheduled race (every hour's first, race-rotation.ts): its circuit and car (the schedule sets its laps) */
+  /** The week's own scheduled race (half past every hour, race-rotation.ts): its circuit and car (the schedule sets its laps) */
   race: { trackId: string; vehicle: VehicleModelId; car?: string; laps: number };
 }
 
