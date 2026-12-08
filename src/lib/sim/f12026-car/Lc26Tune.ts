@@ -62,10 +62,11 @@ const BAR = { front: 58_000, rear: 25_000 };
  * about 30 and 80 mm). At 300 km/h on flat ground the plank's leading edge runs within 1 mm of the road, its tail 34 mm
  * off it; on a lap it touches at speed, over bumps and dips and into the stops from top speed, a strike at a time, and
  * the car runs on its tyres. The garage's ride heights trade the floor's last few per cent of lift against the plank on
- * the road: over a lap of the Red Bull Ring, 0.2 s on it at these heights, 4.5 s 5 mm lower and 42 s at the lowest,
- * where it costs 0.9 s with the battery held level; held so, the lap is quickest at these heights there and at Sebring
+ * the road: over a lap of the Red Bull Ring, 0.05 s on it at these heights, 2.5 s 5 mm lower and 43 s at the lowest,
+ * where it costs 0.8 s. With the battery held level the lap is quickest at these heights there and at Sebring (5 mm
+ * lower: 0.04 and 0.13 s slower); with it as run, 5 mm lower is 0.08 to 0.28 s quicker at all five circuits measured
  * [ref; tuned: the plank's contact over laps of the Red Bull Ring, Sebring and Rwanda, and the lap time against the
- * garage's heights there]
+ * garage's heights there; measured again with the 2026 drag at the Red Bull Ring, Sebring, Las Vegas, Monaco and Rwanda]
  */
 const RIDE_HEIGHT = { front: 0.024, rear: 0.073 };
 
