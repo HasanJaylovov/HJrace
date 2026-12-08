@@ -47,6 +47,14 @@ const LIGHT_INTERVAL_MS = 1000;
 const CLASSIFICATION_CLOSE_S = 90;
 /** A multiplayer car that has sent nothing for this race for this long is no car ahead for the overtaking aids */
 const NO_SHOW_DNF_S = 30;
+/** Race director calls are numbered from here, clear of race control's own (race-steward.ts numbers from 1) */
+export const DIRECTOR_CALL_BASE = 100_000;
+/** The longest time penalty the race director gives in one call (s) */
+export const DIRECTOR_MAX_PENALTY_S = 300;
+
+/** What a private room's host can call by hand as race director */
+export type DirectorAction = { kind: "warning" } | { kind: "time_penalty"; seconds: number } | { kind: "pits" } | { kind: "dq" };
+
 /** The player's finish is sent again this often (race s) until the official result has it, this many times at most */
 const FINISH_RESEND_S = 5;
 const FINISH_SENDS = 6;
@@ -514,6 +522,11 @@ export class MultiplayerRace {
   private readonly callLog = new Map<number, StewardCall>();
   /** A room's host running race control: everything it looked at (for the results file) */
   private readonly incidentLog: IncidentRecord[] = [];
+  /** A private room's host as race director: its calls go to everyone with this (runDirector) */
+  private sendDirector: ((call: StewardCall) => void) | null = null;
+  private directorCount = 0;
+  /** The race director's time penalties and disqualifications, by car, added to race control's in the result book */
+  private readonly directorTally = new Map<string, { penaltyS: number; dq: boolean }>();
   /** The classification as last shown, for the results file; null before the player's flag */
   private lastResults: { results: RaceResultEntry[]; final: boolean; official: boolean; totalLaps: number | null } | null = null;
   /** The player's finish report, and the race time it was last sent: sent again until the result has it */
@@ -1017,14 +1030,76 @@ export class MultiplayerRace {
       this.applyStewardCall(call);
       this.sendCall?.(call);
     }
+    this.updateTally();
+  }
+
+  /** Race control's and the race director's calls for each car into the result book, the result sent again if it changed */
+  private updateTally(): void {
     const book = this.book;
     if (!book || book.final) return;
+    const steward = this.steward;
     let changed = false;
     for (const peer of book.grid) {
-      changed = setStewardTally(book, peer, { penaltyS: steward.penaltyS(peer), dq: steward.disqualified(peer), out: steward.removed(peer) }) || changed;
+      const d = this.directorTally.get(peer);
+      changed =
+        setStewardTally(book, peer, {
+          penaltyS: (steward?.penaltyS(peer) ?? 0) + (d?.penaltyS ?? 0),
+          dq: (steward?.disqualified(peer) ?? false) || (d?.dq ?? false),
+          out: steward?.removed(peer) ?? false,
+        }) || changed;
     }
     if (changed && book.firstFinishMs !== null) this.publishResult(this.latestFrame?.raceTimeS ?? 0);
   }
+
+  /**
+   * A private room's host as race director, race control on or off: its calls (directorCall) are applied here and
+   * sent to everyone with `send`; its penalties go into this host's result book
+   */
+  runDirector(send: (call: StewardCall) => void): void {
+    if (!this.book) return;
+    this.sendDirector = send;
+  }
+
+  /** This client is the race director (a private room's host keeping the book) */
+  get directorHost(): boolean {
+    return this.sendDirector !== null;
+  }
+
+  /**
+   * The race director calls a car by hand: a warning, a time penalty (added at the flag), back to the pits, or a
+   * disqualification. Null when this client isn't the race director, the car isn't on the grid, or the result is final
+   */
+  directorCall(peer: string, action: DirectorAction): StewardCall | null {
+    const book = this.book;
+    if (!book || !this.sendDirector || book.final || !book.grid.includes(peer)) return null;
+    const seconds = action.kind === "time_penalty" ? Math.round(Math.min(DIRECTOR_MAX_PENALTY_S, Math.max(0, action.seconds))) : undefined;
+    if (seconds === 0) return null;
+    this.directorCount++;
+    const call: StewardCall = {
+      n: DIRECTOR_CALL_BASE + this.directorCount,
+      kind: action.kind,
+      reason: "race_director",
+      peer,
+      ...(seconds !== undefined ? { seconds } : {}),
+      atS: this.latestFrame?.raceTimeS ?? 0,
+    };
+    this.applyStewardCall(call);
+    this.sendDirector(call);
+    if (action.kind === "time_penalty" || action.kind === "dq") {
+      const tally = this.directorTally.get(peer) ?? { penaltyS: 0, dq: false };
+      if (seconds) tally.penaltyS += seconds;
+      if (action.kind === "dq") tally.dq = true;
+      this.directorTally.set(peer, tally);
+      this.updateTally();
+    }
+    return call;
+  }
+
+  /** The race director's calls this race, first first */
+  directorCalls(): StewardCall[] {
+    return [...this.callLog.values()].filter((c) => c.reason === "race_director").sort((a, b) => a.n - b.n);
+  }
+
 
   /**
    * A room's host who stepped out after its own flag while others still race (endMpRace): the book, race control and

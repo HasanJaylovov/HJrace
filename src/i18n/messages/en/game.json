@@ -958,7 +958,8 @@
     "reasonWeaving": "More than one change of direction",
     "blueFlagWarning": "Blue flag warning",
     "letThrough": "Let {car} through",
-    "reasonBlueFlag": "Ignoring the blue flag"
+    "reasonBlueFlag": "Ignoring the blue flag",
+    "reasonRaceDirector": "Race director's decision"
   },
   "connection": {
     "raceClosed": "That race is about to start. You are in time for the next one.",
