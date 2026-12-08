@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Yarış",
     "engineMapSmooth": "3 · Yumuşak",
     "engineMapLean": "4 · Ekonomik",
-    "engineMapSave": "5 · Tasarruf"
+    "engineMapSave": "5 · Tasarruf",
+    "frontCaster": "Ön kaster",
+    "frontSplitter": "Ön splitter",
+    "diffMidCorner": "Dif. viraj ortası",
+    "diffPower": "Dif. güç",
+    "diffCoast": "Dif. gaz kesme",
+    "finalDrive": "Son dişli",
+    "rearSprocket": "Arka dişli",
+    "turboBoost": "Turbo basıncı",
+    "awdCentreLock": "AWD tork dağılımı",
+    "frontTorsionBar": "Ön burulma çubuğu",
+    "frontTrackWidth": "Ön iz genişliği",
+    "rearTrackWidth": "Arka iz genişliği"
   },
   "setupGroups": {
     "fuel": "Yakıt",
@@ -601,7 +613,13 @@
     "dampersShort": "Amort.",
     "brakesShort": "Fren",
     "tyresShort": "Lastik",
-    "aeroShort": "Aero"
+    "aeroShort": "Aero",
+    "chassis": "Şasi",
+    "chassisShort": "Şasi",
+    "drivetrain": "Aktarma",
+    "drivetrainShort": "Akt.",
+    "brakesAero": "Fren ve Aero",
+    "brakesAeroShort": "Fren"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Daha uzun stint, daha ağır ve yavaş",
       "less": "Daha hafif ve hızlı, daha kısa stint"
+    },
+    "casterFront": {
+      "more": "Daha güçlü direksiyon toplama, virajda ek kamber",
+      "less": "Daha hafif direksiyon, sakin giriş"
+    },
+    "diffMid": {
+      "more": "Viraj ortasında daha dengeli, daha az dönüş",
+      "less": "Apekste daha istekli döner"
+    },
+    "diffPower": {
+      "more": "Gazda güçlü kilit, çıkışta itebilir veya kaydırabilir",
+      "less": "Yumuşak çıkış, iç tekerlek patinaj yapabilir"
+    },
+    "diffCoast": {
+      "more": "Fren ve gaz kesmede dengeli, girişte direnir",
+      "less": "Girişte keskin döner, arka daha serbest"
+    },
+    "finalDrive": {
+      "more": "Kısa vitesler: hızlı ivmelenme, düşük son hız",
+      "less": "Uzun vitesler: yüksek son hız, ağır kalkış"
+    },
+    "rearSprocket": {
+      "more": "Daha fazla diş: güçlü viraj çıkışı, erken kesici",
+      "less": "Daha az diş: yüksek son hız, yumuşak çekiş"
+    },
+    "turboBoost": {
+      "more": "Daha fazla basınç ve güç, sert turbo patlaması",
+      "less": "Daha az basınç, daha yumuşak güç aktarımı"
+    },
+    "awdCentreLock": {
+      "more": "Gazda ön aksa daha fazla tork, düz çeker",
+      "less": "Daha arkadan itişli karakter, çıkışta rahat döner"
+    },
+    "frontTorsionBar": {
+      "more": "Sert şasi: iç arka daha çabuk kalkar, keskin giriş",
+      "less": "Daha esnek şasi, yüksek tutuşlu pistte sakin"
+    },
+    "frontTrackWidth": {
+      "more": "Geniş ön iz: daha güçlü kaldırma ve giriş tutuşu",
+      "less": "Dar ön iz: daha yumuşak ve sakin giriş"
+    },
+    "rearTrackWidth": {
+      "more": "Geniş arka iz: iç arkayı rahatlatır, daha iyi dönüş",
+      "less": "Dar arka iz: daha fazla arka tutuş ve çekiş"
     }
   },
   "padFeel": {

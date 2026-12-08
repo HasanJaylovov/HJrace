@@ -440,7 +440,11 @@
     "trialFixedAll": "Everyone drives this car's own setup and aero package on the challenge's tyre, at the week's time of day. You start on the car's own electronics and can change them from the car. The livery is yours, and your own setup comes back when you leave.",
     "trialFixedSetup": "Everyone drives this car's own chassis setup and tyre pressures, on the challenge's tyre. The livery, aero package and electronics are yours.",
     "trialFixedTyre": "The tyre, assists and realism are the challenge's. The setup and the livery are yours.",
-    "raceFixedSetup": "Every car in this race runs the car's own setup and aero package, so setup changes are locked until it ends. Your own setup comes back after the race. The tyre, the electronics and the livery are yours."
+    "raceFixedSetup": "Every car in this race runs the car's own setup and aero package, so setup changes are locked until it ends. Your own setup comes back after the race. The tyre, the electronics and the livery are yours.",
+    "dialDiffMid": "Diff mid",
+    "tabChassis": "Chassis",
+    "tabDrivetrain": "Drive",
+    "tabBrakesAero": "Brakes"
   },
   "wizard": {
     "keyboard": "Keyboard",

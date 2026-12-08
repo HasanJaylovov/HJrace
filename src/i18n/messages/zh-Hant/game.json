@@ -575,7 +575,19 @@
     "engineMapRace": "2 · 正賽",
     "engineMapSmooth": "3 · 平順",
     "engineMapLean": "4 · 稀薄燃燒",
-    "engineMapSave": "5 · 省油"
+    "engineMapSave": "5 · 省油",
+    "frontCaster": "前主銷後傾角",
+    "frontSplitter": "前分流器",
+    "diffMidCorner": "彎中差速器",
+    "diffPower": "加速差速鎖定",
+    "diffCoast": "減速差速鎖定",
+    "finalDrive": "終傳比",
+    "rearSprocket": "後鏈輪齒數",
+    "turboBoost": "渦輪增壓值",
+    "awdCentreLock": "四驅扭力分配",
+    "frontTorsionBar": "前扭力桿",
+    "frontTrackWidth": "前輪距",
+    "rearTrackWidth": "後輪距"
   },
   "setupGroups": {
     "fuel": "燃油",
@@ -601,7 +613,13 @@
     "dampersShort": "避震",
     "brakesShort": "煞車",
     "tyresShort": "輪胎",
-    "aeroShort": "空力"
+    "aeroShort": "空力",
+    "chassis": "底盤",
+    "chassisShort": "底盤",
+    "drivetrain": "傳動系統",
+    "drivetrainShort": "傳動",
+    "brakesAero": "煞車與空力",
+    "brakesAeroShort": "煞車"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "單段續航更長，車身較重且較慢",
       "less": "車身更輕更快，單段續航較短"
+    },
+    "casterFront": {
+      "more": "回正力更強，轉向傾角與頂升更明顯",
+      "less": "轉向更輕，入彎更平順"
+    },
+    "diffMid": {
+      "more": "彎中更穩定，轉向較保守",
+      "less": "彎心旋轉更積極"
+    },
+    "diffPower": {
+      "more": "加速鎖定更強，可能推頭或甩尾",
+      "less": "出彎更平順，內側輪易打滑"
+    },
+    "diffCoast": {
+      "more": "煞車與收油更穩，入彎阻力增加",
+      "less": "入彎更犀利，車尾更靈活"
+    },
+    "finalDrive": {
+      "more": "齒比更密：加速更快，極速較低",
+      "less": "齒比更疏：極速更高，起步較慢"
+    },
+    "rearSprocket": {
+      "more": "齒數更多：出彎更快，更早斷油",
+      "less": "齒數更少：極速更高，低轉拉扯柔和"
+    },
+    "turboBoost": {
+      "more": "增壓與馬力更高，渦輪爆發更猛",
+      "less": "增壓較低，動力輸出更線性"
+    },
+    "awdCentreLock": {
+      "more": "給油時前軸扭力更多，直線牽引強",
+      "less": "更偏後驅特性，出彎旋轉更自由"
+    },
+    "frontTorsionBar": {
+      "more": "車架更硬：內側後輪抬起更快，入彎犀利",
+      "less": "車架更柔，高抓地賽道更安定"
+    },
+    "frontTrackWidth": {
+      "more": "前輪距更寬：頂升與入彎咬地更強",
+      "less": "前輪距更窄：入彎更平順柔和"
+    },
+    "rearTrackWidth": {
+      "more": "後輪距更寬：釋放內側後輪，更易旋轉",
+      "less": "後輪距更窄：後輪抓地與出彎牽引更強"
     }
   },
   "padFeel": {

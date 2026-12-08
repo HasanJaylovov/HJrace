@@ -575,7 +575,19 @@
     "engineMapRace": "2 · 레이스",
     "engineMapSmooth": "3 · 부드러움",
     "engineMapLean": "4 · 희박",
-    "engineMapSave": "5 · 절약"
+    "engineMapSave": "5 · 절약",
+    "frontCaster": "전륜 캐스터",
+    "frontSplitter": "프런트 스플리터",
+    "diffMidCorner": "코너 중간 디프",
+    "diffPower": "가속 디프",
+    "diffCoast": "감속 디프",
+    "finalDrive": "최종 감속비",
+    "rearSprocket": "리어 스프로킷",
+    "turboBoost": "터보 부스트",
+    "awdCentreLock": "AWD 토크 배분",
+    "frontTorsionBar": "전면 토션 바",
+    "frontTrackWidth": "전륜 트랙 폭",
+    "rearTrackWidth": "후륜 트랙 폭"
   },
   "setupGroups": {
     "fuel": "연료",
@@ -601,7 +613,13 @@
     "dampersShort": "댐퍼",
     "brakesShort": "브레이크",
     "tyresShort": "타이어",
-    "aeroShort": "에어로"
+    "aeroShort": "에어로",
+    "chassis": "섀시",
+    "chassisShort": "섀시",
+    "drivetrain": "구동계",
+    "drivetrainShort": "구동",
+    "brakesAero": "브레이크 & 에어로",
+    "brakesAeroShort": "브레이크"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "긴 스틴트, 무겁고 느림",
       "less": "가볍고 빠름, 짧은 스틴트"
+    },
+    "casterFront": {
+      "more": "조향 복원력 증가, 조향 캠버 및 잭킹 증가",
+      "less": "가벼운 조향, 차분한 코너 진입"
+    },
+    "diffMid": {
+      "more": "코너 중간 안정성 증가, 회전 감소",
+      "less": "에이펙스에서 더 민첩하게 회전"
+    },
+    "diffPower": {
+      "more": "가속 시 강한 잠금, 언더/오버스티어 유발 가능",
+      "less": "부드러운 탈출, 안쪽 바퀴 헛돌 수 있음"
+    },
+    "diffCoast": {
+      "more": "제동·코스팅 안정성 증가, 진입 둔화",
+      "less": "날카로운 코너 진입, 후미가 가벼워짐"
+    },
+    "finalDrive": {
+      "more": "짧은 기어: 빠른 가속, 낮은 최고속",
+      "less": "긴 기어: 높은 최고속, 느린 가속"
+    },
+    "rearSprocket": {
+      "more": "이빨 수 증가: 빠른 탈출, 빠른 리미터 도달",
+      "less": "이빨 수 감소: 높은 최고속, 완만한 가속"
+    },
+    "turboBoost": {
+      "more": "높은 부스트와 출력, 날카로운 터보 응답",
+      "less": "낮은 부스트, 부드러운 출력 전개"
+    },
+    "awdCentreLock": {
+      "more": "가속 시 전륜 토크 증가, 직진 견인력 상승",
+      "less": "후륜 성향 강화, 탈출 시 자유로운 회전"
+    },
+    "frontTorsionBar": {
+      "more": "강한 프레임: 안쪽 후륜 빠른 리프트, 날카로운 진입",
+      "less": "부드러운 프레임, 고그립 노면에서 안정적"
+    },
+    "frontTrackWidth": {
+      "more": "넓은 전륜: 강한 잭킹과 진입 그립",
+      "less": "좁은 전륜: 부드럽고 차분한 진입"
+    },
+    "rearTrackWidth": {
+      "more": "넓은 후륜: 안쪽 후륜 해제, 회전력 증가",
+      "less": "좁은 후륜: 후륜 그립과 탈출 트랙션 증가"
     }
   },
   "padFeel": {

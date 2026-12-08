@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Balap",
     "engineMapSmooth": "3 · Halus",
     "engineMapLean": "4 · Irit",
-    "engineMapSave": "5 · Hemat"
+    "engineMapSave": "5 · Hemat",
+    "frontCaster": "Kaster depan",
+    "frontSplitter": "Splitter depan",
+    "diffMidCorner": "Diff tengah tikungan",
+    "diffPower": "Diff akselerasi",
+    "diffCoast": "Diff deselerasi",
+    "finalDrive": "Final gear",
+    "rearSprocket": "Gir belakang",
+    "turboBoost": "Tekanan turbo",
+    "awdCentreLock": "Distribusi torsi AWD",
+    "frontTorsionBar": "Torsion bar depan",
+    "frontTrackWidth": "Lebar trek depan",
+    "rearTrackWidth": "Lebar trek belakang"
   },
   "setupGroups": {
     "fuel": "Bahan bakar",
@@ -601,7 +613,13 @@
     "dampersShort": "Damper",
     "brakesShort": "Rem",
     "tyresShort": "Ban",
-    "aeroShort": "Aero"
+    "aeroShort": "Aero",
+    "chassis": "Sasis",
+    "chassisShort": "Sasis",
+    "drivetrain": "Penggerak",
+    "drivetrainShort": "Gigi",
+    "brakesAero": "Rem & Aero",
+    "brakesAeroShort": "Rem"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Stint lebih panjang, lebih berat dan lambat",
       "less": "Lebih ringan dan cepat, stint lebih pendek"
+    },
+    "casterFront": {
+      "more": "Setir lebih mantap kembali, camber belok lebih besar",
+      "less": "Setir lebih ringan, masuk tikungan tenang"
+    },
+    "diffMid": {
+      "more": "Lebih stabil di tengah tikungan, rotasi berkurang",
+      "less": "Mobil lebih mudah berotasi di apeks"
+    },
+    "diffPower": {
+      "more": "Kunci lebih kuat saat gas, bisa understeer atau liar",
+      "less": "Keluar lebih halus, roda dalam bisa selip"
+    },
+    "diffCoast": {
+      "more": "Stabil saat mengerem, agak berat masuk tikungan",
+      "less": "Masuk tikungan lebih tajam, belakang lebih bebas"
+    },
+    "finalDrive": {
+      "more": "Gigi pendek: akselerasi cepat, top speed turun",
+      "less": "Gigi panjang: top speed tinggi, tarikan lambat"
+    },
+    "rearSprocket": {
+      "more": "Lebih banyak gigi: keluar tikungan cepat, limiter cepat",
+      "less": "Lebih sedikit gigi: top speed tinggi, tarikan lembut"
+    },
+    "turboBoost": {
+      "more": "Boost dan tenaga lebih besar, lonjakan turbo tajam",
+      "less": "Boost lebih rendah, tenaga lebih halus"
+    },
+    "awdCentreLock": {
+      "more": "Lebih banyak torsi ke depan saat gas, menarik lurus",
+      "less": "Lebih dominan belakang, rotasi keluar lebih bebas"
+    },
+    "frontTorsionBar": {
+      "more": "Rangka kaku: roda belakang dalam cepat terangkat",
+      "less": "Rangka lebih lentur, tenang di trek lengket"
+    },
+    "frontTrackWidth": {
+      "more": "Depan lebar: jacking dan gigitan masuk lebih kuat",
+      "less": "Depan sempit: masuk tikungan lebih halus"
+    },
+    "rearTrackWidth": {
+      "more": "Belakang lebar: melepas roda dalam, rotasi lebih besar",
+      "less": "Belakang sempit: grip belakang dan traksi lebih besar"
     }
   },
   "padFeel": {

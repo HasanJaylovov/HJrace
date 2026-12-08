@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Course",
     "engineMapSmooth": "3 · Souple",
     "engineMapLean": "4 · Pauvre",
-    "engineMapSave": "5 · Économie"
+    "engineMapSave": "5 · Économie",
+    "frontCaster": "Chasse avant",
+    "frontSplitter": "Lame avant",
+    "diffMidCorner": "Diff. mi-virage",
+    "diffPower": "Diff. accélération",
+    "diffCoast": "Diff. décélération",
+    "finalDrive": "Rapport final",
+    "rearSprocket": "Couronne arrière",
+    "turboBoost": "Pression turbo",
+    "awdCentreLock": "Répartition 4x4",
+    "frontTorsionBar": "Barre torsion AV",
+    "frontTrackWidth": "Voie avant",
+    "rearTrackWidth": "Voie arrière"
   },
   "setupGroups": {
     "fuel": "Carburant",
@@ -601,7 +613,13 @@
     "dampersShort": "Amort.",
     "brakesShort": "Freins",
     "tyresShort": "Pneus",
-    "aeroShort": "Aéro"
+    "aeroShort": "Aéro",
+    "chassis": "Châssis",
+    "chassisShort": "Châs.",
+    "drivetrain": "Transmission",
+    "drivetrainShort": "Trans.",
+    "brakesAero": "Freins & Aéro",
+    "brakesAeroShort": "Freins"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Relais plus long, plus lourd et plus lent",
       "less": "Plus léger et plus rapide, relais plus court"
+    },
+    "casterFront": {
+      "more": "Rappel plus ferme, plus de carrossage braqué",
+      "less": "Direction plus légère, entrée plus calme"
+    },
+    "diffMid": {
+      "more": "Plus stable en milieu de virage, moins de rotation",
+      "less": "Pivote mieux au point de corde"
+    },
+    "diffPower": {
+      "more": "Blocage plus fort en charge, peut survirer",
+      "less": "Sorties douces, la roue intérieure patine"
+    },
+    "diffCoast": {
+      "more": "Stable au freinage et lever, moins incisif",
+      "less": "Inscrit plus vite, arrière plus mobile"
+    },
+    "finalDrive": {
+      "more": "Rapports courts : meilleures relances, pointe réduite",
+      "less": "Rapports longs : meilleure pointe, relances douces"
+    },
+    "rearSprocket": {
+      "more": "Plus de dents : meilleures sorties, rupteur plus tôt",
+      "less": "Moins de dents : meilleure pointe, moins de reprise"
+    },
+    "turboBoost": {
+      "more": "Plus de pression et puissance, arrivée brutale",
+      "less": "Moins de pression, puissance plus douce"
+    },
+    "awdCentreLock": {
+      "more": "Plus de couple à l'avant en charge, tire droit",
+      "less": "Propulsion plus marquée, pivote mieux en sortie"
+    },
+    "frontTorsionBar": {
+      "more": "Châssis rigide : délestage arrière interne plus vif",
+      "less": "Plus de souplesse, calme sur piste adhérente"
+    },
+    "frontTrackWidth": {
+      "more": "Avant large : meilleur appui et mordant en entrée",
+      "less": "Avant étroit : entrée plus douce et calme"
+    },
+    "rearTrackWidth": {
+      "more": "Arrière large : libère l'intérieur, plus de rotation",
+      "less": "Arrière étroit : plus de grip et motricité"
     }
   },
   "padFeel": {

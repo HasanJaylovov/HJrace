@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Đua",
     "engineMapSmooth": "3 · Êm ái",
     "engineMapLean": "4 · Tiết kiệm nhẹ",
-    "engineMapSave": "5 · Tiết kiệm"
+    "engineMapSave": "5 · Tiết kiệm",
+    "frontCaster": "Góc caster trước",
+    "frontSplitter": "Cánh chia gió trước",
+    "diffMidCorner": "Vi sai giữa cua",
+    "diffPower": "Vi sai tăng tốc",
+    "diffCoast": "Vi sai giảm tốc",
+    "finalDrive": "Tỷ số truyền cuối",
+    "rearSprocket": "Đĩa xích sau",
+    "turboBoost": "Áp suất tăng áp",
+    "awdCentreLock": "Phân bổ lực AWD",
+    "frontTorsionBar": "Thanh xoắn trước",
+    "frontTrackWidth": "Bề rộng vệt bánh trước",
+    "rearTrackWidth": "Bề rộng vệt bánh sau"
   },
   "setupGroups": {
     "fuel": "Nhiên liệu",
@@ -601,7 +613,13 @@
     "dampersShort": "Giảm chấn",
     "brakesShort": "Phanh",
     "tyresShort": "Lốp",
-    "aeroShort": "Khí động"
+    "aeroShort": "Khí động",
+    "chassis": "Khung gầm",
+    "chassisShort": "Khung",
+    "drivetrain": "Truyền động",
+    "drivetrainShort": "Truyền",
+    "brakesAero": "Phanh & Khí động",
+    "brakesAeroShort": "Phanh"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Chạy được chặng dài hơn, xe nặng và chậm hơn",
       "less": "Xe nhẹ và nhanh hơn, chặng chạy ngắn hơn"
+    },
+    "casterFront": {
+      "more": "Trả lái mạnh hơn, tăng camber khi đánh lái",
+      "less": "Lái nhẹ hơn, vào cua êm hơn"
+    },
+    "diffMid": {
+      "more": "Ổn định giữa cua hơn, ít xoay hơn",
+      "less": "Xe xoay tốt hơn ở đỉnh cua"
+    },
+    "diffPower": {
+      "more": "Khóa mạnh khi tăng tốc, dễ văng hoặc đẩy mũi",
+      "less": "Thoát cua mượt hơn, bánh trong dễ trượt"
+    },
+    "diffCoast": {
+      "more": "Ổn định khi phanh và nhả ga, vào cua chậm hơn",
+      "less": "Vào cua sắc hơn, đuôi xe linh hoạt hơn"
+    },
+    "finalDrive": {
+      "more": "Số ngắn hơn: tăng tốc nhanh, tốc độ tối đa thấp hơn",
+      "less": "Số dài hơn: tốc độ tối đa cao, đề-pa chậm hơn"
+    },
+    "rearSprocket": {
+      "more": "Nhiều răng hơn: thoát cua nhanh, chạm tua sớm hơn",
+      "less": "Ít răng hơn: tốc độ tối đa cao, kéo nhẹ hơn"
+    },
+    "turboBoost": {
+      "more": "Tăng áp và công suất lớn hơn, lực turbo gắt hơn",
+      "less": "Áp suất thấp hơn, công suất mượt hơn"
+    },
+    "awdCentreLock": {
+      "more": "Nhiều lực hơn ra cầu trước khi tăng tốc, kéo thẳng",
+      "less": "Thiên về cầu sau hơn, xoay tự do khi thoát cua"
+    },
+    "frontTorsionBar": {
+      "more": "Khung cứng hơn: nhấc bánh sau trong nhanh hơn",
+      "less": "Khung mềm hơn, ổn định trên đường bám cao"
+    },
+    "frontTrackWidth": {
+      "more": "Đầu rộng hơn: tăng lực nâng và độ bám khi vào cua",
+      "less": "Đầu hẹp hơn: vào cua êm và nhẹ hơn"
+    },
+    "rearTrackWidth": {
+      "more": "Đuôi rộng hơn: nhả bánh trong, xoay tốt hơn",
+      "less": "Đuôi hẹp hơn: tăng bám sau và lực kéo thoát cua"
     }
   },
   "padFeel": {

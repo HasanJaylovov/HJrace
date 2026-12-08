@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Race",
     "engineMapSmooth": "3 · Smooth",
     "engineMapLean": "4 · Lean",
-    "engineMapSave": "5 · Save"
+    "engineMapSave": "5 · Save",
+    "frontCaster": "Front caster",
+    "frontSplitter": "Front splitter",
+    "diffMidCorner": "Diff mid-corner",
+    "diffPower": "Diff power",
+    "diffCoast": "Diff coast",
+    "finalDrive": "Final drive",
+    "rearSprocket": "Rear sprocket",
+    "turboBoost": "Turbo boost",
+    "awdCentreLock": "AWD torque split",
+    "frontTorsionBar": "Front torsion bar",
+    "frontTrackWidth": "Front track width",
+    "rearTrackWidth": "Rear track width"
   },
   "setupGroups": {
     "fuel": "Fuel",
@@ -601,7 +613,13 @@
     "dampersShort": "Dampers",
     "brakesShort": "Brakes",
     "tyresShort": "Tyres",
-    "aeroShort": "Aero"
+    "aeroShort": "Aero",
+    "chassis": "Chassis",
+    "chassisShort": "Chassis",
+    "drivetrain": "Drivetrain",
+    "drivetrainShort": "Drive",
+    "brakesAero": "Brakes & Aero",
+    "brakesAeroShort": "Brakes"
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Longer stint, heavier and slower",
       "less": "Lighter and quicker, shorter stint"
+    },
+    "casterFront": {
+      "more": "Heavier self-centering, more steer camber and jacking",
+      "less": "Lighter steering, calmer entry"
+    },
+    "diffMid": {
+      "more": "Steadier mid-corner, less rotation",
+      "less": "Car rotates more at the apex"
+    },
+    "diffPower": {
+      "more": "Stronger drive lock on power, can push or snap",
+      "less": "Smoother exits, inside wheel can spin"
+    },
+    "diffCoast": {
+      "more": "Stable under braking and lift, resists turn-in",
+      "less": "Turns in sharper on entry, looser rear"
+    },
+    "finalDrive": {
+      "more": "Shorter gears: quicker acceleration, lower top speed",
+      "less": "Longer gears: higher top speed, slower launch"
+    },
+    "rearSprocket": {
+      "more": "More teeth: quicker out of corners, hits limiter sooner",
+      "less": "Fewer teeth: higher top speed, softer pull"
+    },
+    "turboBoost": {
+      "more": "More boost and power, sharper turbo surge",
+      "less": "Less boost, calmer power delivery"
+    },
+    "awdCentreLock": {
+      "more": "More torque to the front axle on power, pulls straight",
+      "less": "More rear-biased drive, rotates freer on exit"
+    },
+    "frontTorsionBar": {
+      "more": "Stiffer frame: faster inside-rear lift, sharper turn-in",
+      "less": "More frame flex, calmer on high-grip tracks"
+    },
+    "frontTrackWidth": {
+      "more": "Wider front: stronger jacking and turn-in bite",
+      "less": "Narrower front: smoother, calmer entry"
+    },
+    "rearTrackWidth": {
+      "more": "Wider rear: frees up inside rear, more rotation",
+      "less": "Narrower rear: more rear grip and exit traction"
     }
   },
   "padFeel": {

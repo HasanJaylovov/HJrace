@@ -747,5 +747,9 @@
   "credits.lianaWork": "Credits, Suzuki Liana: the car's physics come from {title} (a mod's own title, in English) on {site}, by {author}. Names in {braces} and inside <tags> (people, mods, models, cars, sites) stay exactly as written; translate only the words around them, and keep every tag around its {name}.",
   "carBrowser.leaveRace": "Car picker button, for a car the scheduled online race the player entered doesn't allow: leaves that race and drives this car instead (the line above it, carBrowser.leaveRaceForCar, says why). Keep it short: one button line beside a key prompt.",
   "credits.supporters": "Heading in the Credits: the people who donated and asked to be listed by name.",
-  "credits.supportersBody": "Line above the list of supporters' driver names. Ends with a colon because the names follow."
+  "credits.supportersBody": "Line above the list of supporters' driver names. Ends with a colon because the names follow.",
+  "garage.dialDiffMid": "Garage setting: mid-corner differential dial, short label matching the MFD.",
+  "garage.tabChassis": "Short tab name for the Chassis setup page.",
+  "garage.tabDrivetrain": "Short tab name for the Drivetrain setup page.",
+  "garage.tabBrakesAero": "Short tab name for the Brakes & Aero setup page."
 }

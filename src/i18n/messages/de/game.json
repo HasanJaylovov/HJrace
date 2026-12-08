@@ -575,7 +575,19 @@
     "engineMapRace": "2 · Rennen",
     "engineMapSmooth": "3 · Sanft",
     "engineMapLean": "4 · Mager",
-    "engineMapSave": "5 · Sparen"
+    "engineMapSave": "5 · Sparen",
+    "frontCaster": "Nachlauf vorne",
+    "frontSplitter": "Frontsplitter",
+    "diffMidCorner": "Diff Kurvenmitte",
+    "diffPower": "Diff Zugstufe",
+    "diffCoast": "Diff Schub",
+    "finalDrive": "Achsübersetzung",
+    "rearSprocket": "Kettenrad hinten",
+    "turboBoost": "Ladedruck",
+    "awdCentreLock": "Allrad-Sperre",
+    "frontTorsionBar": "Drehstab vorne",
+    "frontTrackWidth": "Spurweite vorne",
+    "rearTrackWidth": "Spurweite hinten"
   },
   "setupGroups": {
     "fuel": "Kraftstoff",
@@ -601,7 +613,13 @@
     "dampersShort": "Dämpfer",
     "brakesShort": "Bremsen",
     "tyresShort": "Reifen",
-    "aeroShort": "Aero"
+    "aeroShort": "Aero",
+    "chassis": "Chassis",
+    "chassisShort": "Chassis",
+    "drivetrain": "Antrieb",
+    "drivetrainShort": "Antr.",
+    "brakesAero": "Bremsen & Aero",
+    "brakesAeroShort": "Brems."
   },
   "setupFx": {
     "frontWing": {
@@ -783,6 +801,50 @@
     "fuel": {
       "more": "Längerer Stint, schwerer und langsamer",
       "less": "Leichter und schneller, kürzerer Stint"
+    },
+    "casterFront": {
+      "more": "Stärkere Rückstellung, mehr Lenksturz und Jacking",
+      "less": "Leichtere Lenkung, ruhigerer Einlenkpunkt"
+    },
+    "diffMid": {
+      "more": "Stabiler in der Kurvenmitte, weniger Rotation",
+      "less": "Dreht am Scheitelpunkt agiler ein"
+    },
+    "diffPower": {
+      "more": "Stärkere Sperre unter Last, kann schieben oder ausbrechen",
+      "less": "Sanfterer Ausgang, Innenrad kann durchdrehen"
+    },
+    "diffCoast": {
+      "more": "Stabil beim Bremsen und Lupfen, lenkt träger ein",
+      "less": "Lenkt spitzer ein, nervöseres Heck"
+    },
+    "finalDrive": {
+      "more": "Kürzer übersetzt: schnellerer Antritt, weniger Spitze",
+      "less": "Länger übersetzt: höhere Spitze, trägerer Antritt"
+    },
+    "rearSprocket": {
+      "more": "Mehr Zähne: besserer Kurvenausgang, früher im Begrenzer",
+      "less": "Weniger Zähne: höhere Spitze, weniger Durchzug"
+    },
+    "turboBoost": {
+      "more": "Mehr Ladedruck und Leistung, spitzerer Turbo-Schub",
+      "less": "Weniger Ladedruck, ruhigere Leistungsabgabe"
+    },
+    "awdCentreLock": {
+      "more": "Mehr Moment auf die Vorderachse unter Last, zieht gerade",
+      "less": "Heckbetonter Antrieb, dreht am Ausgang freier"
+    },
+    "frontTorsionBar": {
+      "more": "Steiferer Rahmen: schnelleres Innenrad-Anheben, direkter",
+      "less": "Mehr Rahmenflex, ruhiger bei viel Grip"
+    },
+    "frontTrackWidth": {
+      "more": "Breiter vorne: stärkeres Jacking und Einlenk-Grip",
+      "less": "Schmaler vorne: sanfteres, ruhigeres Einlenken"
+    },
+    "rearTrackWidth": {
+      "more": "Breiter hinten: entlastet Innenrad, mehr Rotation",
+      "less": "Schmaler hinten: mehr Heckgrip und Traktion"
     }
   },
   "padFeel": {
