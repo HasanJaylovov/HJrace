@@ -2289,7 +2289,11 @@ def port_events_from_bank(
       speed for the bodywork)
     - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
       `turboMix` (the view's scale, the parameter's top); its blow-off multi instrument on the boost sheet as
-      `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow` (`bovDb`: dB on them alone)
+      `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow` (`bovDb`: dB on them alone).
+      `timelineLoop`: the event loops its one recording on its timeline (the instrument itself plays once), so it is
+      ported as a loop. `bovFrom`: a bank whose blow-off is a one-shot on each engine event's `bov` sheet instead (per
+      view the event, and `below`: the boost the player fires it under, as the bank's `bov` parameter is not the
+      player's boost)
     - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
       change its gear event leaves silent, e.g. `gear_down_ext`, and `transmission` when the bank has no such event)
     """
@@ -2749,7 +2753,7 @@ def port_events_from_bank(
         held = {"throttle": 1.0, "bov": 0.0, "bov_decay": 0.0, "Event Cone Angle": 0.0, "Distance": float(spec.get("distanceM", 1.0)),
                 **tb.get("fixed", {})}
         insts = event_instruments(tables, tb["event"])
-        loops = [i for i in insts if i["wav"] is not None and i["loop"] != 0]
+        loops = [i for i in insts if i["wav"] is not None and (i["loop"] != 0 or tb.get("timelineLoop"))]
         if not loops:
             raise ValueError(f"{tb['event']}: no looping recording")
         entries = []
@@ -2799,6 +2803,33 @@ def port_events_from_bank(
                     manifest["oneshots"].append(oneshot(f"blowoff_{view}", int(tables.wav_index[sub["wav"]]),
                                                         at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"] + bov_db), rate, n,
                                                         stages=fx_of(mu, values)))
+        bov_from = tb.get("bovFrom")
+        if bov_from:
+            if bovs:
+                raise ValueError(f"{tb['event']}: a blow-off of its own and `bovFrom`")
+            # The blow-off a one-shot on each engine event's `bov` sheet: at its level there, on the engine's scale
+            # (the same event), the throttle's curve on it kept
+            bov_db = float(tb.get("bovDb", 0.0))
+            for view in ("int", "ext"):
+                ev = bov_from[view]
+                fixed = cfg.get("engineFromBank", {}).get(view, {}).get("fixed", {})
+                shots = [i for i in event_instruments(tables, ev)
+                         if i["wav"] is not None and i["loop"] == 0 and i["sheet"] and i["sheet"][0] == "bov"]
+                if len(shots) != 1:
+                    raise ValueError(f"{ev}: {len(shots)} one-shots on the 'bov' sheet")
+                sh = shots[0]
+                values = {**held, **fixed, "bov": max(0.0, sh["sheet"][1]), "throttle": 0.0}
+                db0 = instrument_level_db(tables, sh, values)
+                rate = 2.0 ** (instrument_pitch_st(tables, sh, values) / 12.0)
+                ts = _curve_grid(0.0, 1.0, _curve_points(tables, sh, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
+                curve = [[round(t, 4), round(lin(instrument_level_db(tables, sh, {**values, "throttle": t}) - db0), 5)] for t in ts]
+                # (The player takes one throttle curve for both views' blow-offs)
+                if mix.get("bovThrottle", curve) != curve:
+                    raise ValueError(f"{ev}: its blow-off's throttle curve differs from the other view's")
+                mix["bovThrottle"] = curve
+                manifest["oneshots"].append(oneshot(f"blowoff_{view}", wav_of(sh), at_view(view, ev, db0 + bov_db), rate,
+                                                    stages=fx_of(sh, values)))
+            mix["bovBelow"] = round(float(bov_from["below"]), 4)
         manifest["turboMix"] = mix
 
     # Wind, tyres rolling, bodywork: the recordings that sound at the held parameters, mixed into one loop (they share
