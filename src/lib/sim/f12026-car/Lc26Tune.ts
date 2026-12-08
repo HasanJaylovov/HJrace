@@ -60,11 +60,12 @@ const BAR = { front: 58_000, rear: 25_000 };
 /**
  * Static heights at the axles, on the floor's plane: low at the front and raked, as 2026 cars run (a reference's:
  * about 30 and 80 mm). At 300 km/h on flat ground the plank's leading edge runs within 1 mm of the road, its tail 34 mm
- * off it; it touches over kerbs, bumps and dips and under heavy braking, a strike at a time, and the car runs on its
- * tyres. The garage's ride heights trade the floor's last few per cent of lift against the plank on the road: over a
- * lap of the Red Bull Ring, 0.2 s on it at these heights, 4.5 s 5 mm lower and 42 s at the lowest, where it costs
- * 0.9 s; the lap is quickest at these heights there and at Sebring [ref; tuned: the plank's contact over laps of the
- * Red Bull Ring, Sebring and Rwanda, and the lap time against the garage's heights there]
+ * off it; on a lap it touches at speed, over bumps and dips and into the stops from top speed, a strike at a time, and
+ * the car runs on its tyres. The garage's ride heights trade the floor's last few per cent of lift against the plank on
+ * the road: over a lap of the Red Bull Ring, 0.2 s on it at these heights, 4.5 s 5 mm lower and 42 s at the lowest,
+ * where it costs 0.9 s with the battery held level; held so, the lap is quickest at these heights there and at Sebring
+ * [ref; tuned: the plank's contact over laps of the Red Bull Ring, Sebring and Rwanda, and the lap time against the
+ * garage's heights there]
  */
 const RIDE_HEIGHT = { front: 0.024, rear: 0.073 };
 
