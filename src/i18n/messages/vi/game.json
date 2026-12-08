@@ -178,6 +178,7 @@
       "refused": "Bảng xếp hạng trực tuyến đã từ chối vòng này",
       "trialLimits": "Vòng này đã vượt giới hạn đường đua",
       "trialWall": "Vòng này đã bị hủy vì va vào tường",
+      "wallHit": "Vòng này đã đâm mạnh vào tường nên không được đưa lên bảng xếp hạng trực tuyến",
       "trialAutopilot": "Chế độ tự lái đã lái một phần vòng này"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Đồ họa đã chuyển về Thấp và bật Chất lượng tự động cho card đồ họa này. Bạn có thể đổi lại trong Cài đặt.",
     "loadFailedStaying": "Tải đường đua thất bại. Tiếp tục ở {circuit}.",
     "loadFailedDefault": "Tải đường đua thất bại. Đã tải {circuit}.",
+    "loadCrashedDefault": "Không thể tải xong {failed}. Đã mở {circuit} thay thế.",
+    "loadCrashedLow": "Đồ họa đã chuyển về Thấp sau khi lần tải trước bị dừng đột ngột.",
     "noCircuitsTitle": "Bản này không có đường đua",
     "noCircuits": "Các đường đua của trò chơi được lưu trữ trên librecorsa.org và bản này không kèm theo. Hãy chơi trên trang web.",
     "playOnSite": "Chơi trên librecorsa.org",
