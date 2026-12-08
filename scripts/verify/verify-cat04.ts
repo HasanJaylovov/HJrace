@@ -29,6 +29,7 @@ import { ABS_LEVEL_PEAK_SHARE } from '../../src/lib/sim/abs-levels';
 import { tcLevelsForPeak } from '../../src/lib/sim/tc-levels';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { steadyRamp } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
@@ -174,15 +175,17 @@ console.log('\n== Launch and straight line through the adapter');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'semi_pro', kmh: number, toKmh = 1) => {
+  /** A full pedal on Pro, or the AI's stop (the autopilot on its own semi-pro ABS) */
+  const stop = (driver: 'pro' | 'ai', kmh: number, toKmh = 1) => {
     const sim = createCat04Sim(pad);
-    sim.assistPreset = preset;
+    sim.assistPreset = driver === 'ai' ? 'semi_pro' : 'pro';
     sim.teleportToDistance(1000, kmh / 3.6);
+    if (driver === 'ai') brakeAsTheAi(sim);
     const s0 = sim.sMeters;
     let lock = 0;
     let slip = 0;
     for (let t = 0; t < 12 && sim.telemetry.speedKmh > toKmh; t += DT) {
-      sim.step(DT, { brake: 1 });
+      sim.step(DT, driver === 'ai' ? {} : { brake: 1 });
       if (sim.telemetry.speedKmh > 20) {
         lock = Math.max(lock, -Math.min(...sim.telemetry.wheelSlipRatios));
         slip = Math.max(slip, (Math.abs(Math.atan2(sim.vyMs, Math.max(1, Math.abs(sim.vxMs)))) * 180) / Math.PI);
@@ -200,25 +203,33 @@ console.log('\n== Braking through the adapter');
     }
     return d;
   };
-  const abs100 = stop('semi_pro', 100);
+  // The car's ABS stops are the AI's (its table at the semi-pro preset's level), the stops the braking line is
+  // planned for: the player's semi-pro ABS is a driver aid on a car without factory ABS, checked below
+  const abs100 = stop('ai', 100);
   const raw = stop('pro', 100);
   // Off its straights into its slowest corners, the hairpins it takes on full lock at ≈ 25 km/h (the table's first
   // column), and into a 50 km/h corner
-  const to25From100 = stop('semi_pro', 100, 25);
-  const to50From100 = stop('semi_pro', 100, 50);
-  const to25From60 = stop('semi_pro', 60, 25);
+  const to25From100 = stop('ai', 100, 25);
+  const to50From100 = stop('ai', 100, 50);
+  const to25From60 = stop('ai', 60, 25);
   // 710 Nm on 0.26 m tyres pulls ≈ 1.5 g on the slicks' grip; the drag adds a little at speed. In first, under 48
   // km/h, the engine's inertia through the 24.7:1 gearing holds the rears up (no clutch pulled): the last metres
   // come at under 1 g. The data has no ABS: on pro a full pedal locks the rears (62 % front bias)
-  check('100→0 km/h with the ABS: 27–36 m, straight (body slip under 3°)', abs100.dist > 27 && abs100.dist < 36 && abs100.slip < 3,
+  check("100→0 km/h with the ABS (the AI's): 27–36 m, straight (body slip under 3°)", abs100.dist > 27 && abs100.dist < 36 && abs100.slip < 3,
     `${fmt(abs100.dist, 1)} m, ${fmt(abs100.slip, 1)}° (pro, no ABS: ${fmt(raw.dist, 1)} m, wheels lock to ${fmt(raw.lock)}, ${fmt(raw.slip, 0)}° of slip)`);
+  // The aid as verify-assist-pace.ts measures it (warm tyres, off a straight into its hairpins): lock-free and straight
+  // on a full pedal, never shorter than a skilled threshold braker and at most the design's 10 % longer (the ABS's
+  // pressure rebuild, CAT04_ELECTRONICS)
+  const aid = absAgainstThreshold(() => createCat04Sim(pad), 'semi_pro', 100, 25);
+  check("the player's semi-pro ABS: lock-free, straight, 0–10 % longer than threshold braking", aid.ratio > 0.995 && aid.ratio <= 1.1 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `100→25 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
   // The line plans on a braking μ of 1.1, the car's from 54 km/h up. Below that, in first, the engine's inertia holds
   // the rears up and it stops at under 1 g (measure-ggv; the autopilot brakes on that table): a short zone from 60 km/h
   // into a hairpin comes out about a metre longer than planned, shown here, not checked
   const p100 = planned(100, 25);
   const p100to50 = planned(100, 50);
   const p60 = planned(60, 25);
-  check('the braking line never plans shorter than the car stops off a straight (100 → 25 and 50 km/h)', p100 >= to25From100.dist * 0.97 && p100to50 >= to50From100.dist * 0.97,
+  check('the braking line never plans shorter than the car stops off a straight as the AI brakes (100 → 25 and 50 km/h)', p100 >= to25From100.dist * 0.97 && p100to50 >= to50From100.dist * 0.97,
     `${fmt(p100, 1)} m planned vs ${fmt(to25From100.dist, 1)} m to 25, ${fmt(p100to50, 1)} vs ${fmt(to50From100.dist, 1)} m to 50 (60 → 25 km/h: ${fmt(p60, 1)} vs ${fmt(to25From60.dist, 1)} m)`);
 }
 
