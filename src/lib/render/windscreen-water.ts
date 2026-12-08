@@ -77,9 +77,9 @@ const MAX_STEPS_PER_FRAME = 4;
  */
 const FELT_ACC_GAIN = 1;
 const FELT_ACC_MAX = 40;
-/** Ultra's GPU drops: how many, and how many more land than the CPU's (finer: they are the beads the CPU leaves to its grid) */
+/** Ultra's GPU drops: how many, and the landing multiplier (coalesced into plump liquid beads, not fine static) */
 const ULTRA_DROPS = 32768;
-const ULTRA_RATE_SCALE = 14;
+const ULTRA_RATE_SCALE = 4.5;
 /** Dirt on the glass a second of spray adds, dust a dry second at speed adds; bugs per km driven dry at speed */
 const GLASS_DIRT_SPRAY = 0.02;
 const GLASS_DIRT_DUST = 0.0004;
@@ -107,14 +107,14 @@ const VISOR_HEIGHT = 0.1;
 const VISOR_R_MAX = 0.006;
 
 /** Largest drop radius the map encodes (m); merged drops are capped here and the rest runs off */
-const R_MAX = 0.0055;
-/** The largest drop as drawn: the water map's heights are shares of it */
-const R_MAX_DRAWN = R_MAX * 1.5;
+const R_MAX = 0.0068;
 /**
- * Drops are drawn this much larger than they are simulated: at a cockpit's field of view a windscreen spans about a
- * pixel and a half per millimetre, where true-to-size beads would be specks of two or three pixels
+ * Drops are drawn this much larger than they are simulated: at a cockpit's field of view, plump beads need a generous
+ * optical diameter so their inverted refraction and meniscus highlights read cleanly instead of aliasing into noise
  */
-const DRAW_SCALE = 1.5;
+const DRAW_SCALE = 1.9;
+/** The largest drop as drawn: the water map's heights are shares of it */
+const R_MAX_DRAWN = R_MAX * DRAW_SCALE;
 /** Trail beads smaller than this (m) are not simulated, and simulated drops this small dry off within seconds */
 const R_TRAIL_MIN = 0.0006;
 /** Smallest drop kept (m); residue below it has dried */
@@ -146,10 +146,10 @@ export function glassDrying(drySeconds: number): { dropMs: number; filmPerS: num
  */
 const PIN = 40;
 /** The air's push on a drop at speed v (m/s), per mm of radius: AIR × v² / r (1.5 mm drops start up the glass at ~100 km/h) */
-const AIR = 0.045;
+const AIR = 0.05;
 /** Drop speed (m/s) per m/s² of acceleration past the pinning, per mm of radius */
 const MOBILITY = 0.04;
-const MAX_DROP_SPEED = 1.4;
+const MAX_DROP_SPEED = 1.6;
 
 export type WaterMode = "off" | "windscreen" | "visor";
 
@@ -594,7 +594,7 @@ export class DropletField {
   readonly vx: Float32Array;
   readonly vy: Float32Array;
   /** Per-drop pinning strength (stick-slip: re-drawn as a drop runs, so drops stop and go) */
-  private readonly pin: Float32Array;
+  readonly pin: Float32Array;
   /** Distance run since the drop last left a bead behind (m) */
   private readonly run: Float32Array;
   count = 0;
@@ -638,7 +638,7 @@ export class DropletField {
     this.width = Math.max(0.05, width);
     this.height = Math.max(0.05, height);
     // Cells as wide as the largest merge reach (two drops' radii), so a 3 × 3 block finds every neighbour
-    this.cellSize = this.kind === "visor" ? 0.05 : 0.012;
+    this.cellSize = this.kind === "visor" ? 0.05 : 0.014;
     this.cols = Math.max(1, Math.ceil(this.width / this.cellSize));
     this.rows = Math.max(1, Math.ceil(this.height / this.cellSize));
     this.cellStart = new Int32Array(this.cols * this.rows + 1);
@@ -797,23 +797,26 @@ export class DropletField {
           ax += push * (dx / d) * 0.8;
           ay += push * ((dy / d) * 0.8 + 0.35);
         } else {
-          // Up the glass, spreading out towards the pillars the higher it gets
+          // Up the glass, fanning radially outward towards the A-pillars at speed
           const side = (xs[i] / W - 0.5) * 2;
           const up = ys[i] / H;
-          ax += push * side * (0.15 + 0.55 * up);
+          ax += push * side * (0.22 + 0.65 * up);
           ay += push;
         }
       }
       const a2 = ax * ax + ay * ay;
-      const hold = (PIN * pins[i]) / (rMm * rMm);
+      const moving = this.vx[i] !== 0 || this.vy[i] !== 0;
+      const hold = (PIN * pins[i] * (moving ? 0.76 : 1)) / (rMm * rMm);
       if (a2 > hold * hold) {
         const a = Math.sqrt(a2);
         let speed = Math.min(MAX_DROP_SPEED, MOBILITY * (a - hold) * rMm);
         if (visor) speed = Math.min(MAX_DROP_SPEED * 2, speed * 3);
         const ux = ax / a;
         const uy = ay / a;
-        // A little wander across the direction of travel, as a drop finds its way down dry glass
-        const wander = (this.rand() - 0.5) * 0.35;
+        // Fast smooth spatial meander along the drop's track (zero trig overhead in the CPU hot loop)
+        const ph = ys[i] * 4.2 + i * 0.17;
+        const fph = ph - Math.floor(ph);
+        const wander = (Math.abs(fph * 2 - 1) - 0.5) * 0.28;
         const vx = (ux - uy * wander) * speed;
         const vy = (uy + ux * wander) * speed;
         this.vx[i] = vx;
@@ -826,8 +829,8 @@ export class DropletField {
         this.run[i] += moved;
         // A bead left behind every few radii run: the trail; it costs the running drop its volume. Beads too small to
         // see are left to the fine-bead layer
-        const rb = r * (0.3 + 0.18 * this.rand());
-        if (!visor && this.run[i] > 2.6 * r && rb > R_TRAIL_MIN && this.count < this.capacity) {
+        const rb = r * (0.28 + 0.16 * this.rand());
+        if (!visor && this.run[i] > 3.2 * r && rb > R_TRAIL_MIN && this.count < this.capacity) {
           this.run[i] = 0;
           const j = this.count++;
           this.x[j] = px;
@@ -1159,13 +1162,13 @@ export class WetnessGrid {
 
 /*
  * The water map: per texel the height of the water there (R, a share of the largest drop) and its slope across and up
- * the glass (G, B; -1.2..1.2 mapped to 0..1). Drops and beads are drawn with a depth test that keeps the highest water
+ * the glass (G, B; -1.8..1.8 mapped to 0..1). Drops and beads are drawn with a depth test that keeps the highest water
  * per texel, so overlapping drops keep the slope of the one on top and the glass reads one texel for its shading.
  */
-const SLOPE_RANGE = 2.4;
+const SLOPE_RANGE = 3.6;
 
 const DROP_VERT = /* glsl */ `
-attribute vec4 aDrop;   // x, y (m), radius (m), unused
+attribute vec4 aDrop;   // x, y (m), radius (m), wobble seed
 attribute vec2 aStretch; // run direction × elongation (0: a resting bead)
 uniform vec2 uExtent;   // field width, height (m)
 uniform float uRMax;
@@ -1173,19 +1176,21 @@ varying vec2 vLocal;
 varying float vHeight;
 varying float vTail;
 varying vec2 vDir;
+varying float vSeed;
 void main() {
   vec2 dir = length(aStretch) > 1e-4 ? normalize(aStretch) : vec2(0.0, 1.0);
   float k = length(aStretch);
   // Right of the run direction: keeps the quad's winding (a mirrored quad is culled as a back face)
   vec2 side = vec2(dir.y, -dir.x);
-  // The quad covers the bead and, for a running drop, a tail behind it
+  // The quad covers the bead and, for a running drop, a sleek rivulet tail behind it
   vec2 q = position.xy; // -1..1
-  float along = q.y > 0.0 ? q.y : q.y * (1.0 + 1.6 * k);
-  vec2 p = aDrop.xy + (side * q.x + dir * along) * aDrop.z * 1.05;
-  vLocal = vec2(q.x, along) * 1.05;
-  vTail = 1.0 + 1.6 * k;
+  float along = q.y > 0.0 ? q.y : q.y * (1.0 + 1.85 * k);
+  vec2 p = aDrop.xy + (side * q.x + dir * along) * aDrop.z * 1.12;
+  vLocal = vec2(q.x, along) * 1.12;
+  vTail = 1.0 + 1.85 * k;
   vHeight = aDrop.z / uRMax;
   vDir = dir;
+  vSeed = aDrop.w * 12.566;
   gl_Position = vec4(p / uExtent * 2.0 - 1.0, 0.0, 1.0);
 }
 `;
@@ -1206,29 +1211,35 @@ varying vec2 vLocal;
 varying float vHeight;
 varying float vTail;
 varying vec2 vDir;
+varying float vSeed;
 void main() {
-  // A round cap in front, drawn out into a tapering tail behind a running drop
+  // A plump organic cap in front, drawn out into a sleek tapering tail behind a running drop
   bool tail = vLocal.y < 0.0;
   float sa = tail ? vTail : 1.0;
-  float sb = tail ? 1.0 / (1.0 + 0.6 * (-vLocal.y / vTail)) : 1.0;
+  float sb = tail ? 1.0 / (1.0 + 0.72 * (-vLocal.y / vTail)) : 1.0;
   float a = vLocal.y / sa;
   float b = vLocal.x / sb;
-  float d2 = a * a + b * b;
+  float ang = atan(b, a);
+  float wobbleAmt = 1.0 / vTail;
+  float lobe = 1.0 + (0.065 * cos(2.0 * ang + vSeed) + 0.045 * sin(3.0 * ang - 1.7 * vSeed)) * wobbleAmt;
+  float d2 = (a * a + b * b) / (lobe * lobe);
   if (d2 >= 1.0) discard;
-  // A drop sitting on glass is a shallow cap (contact angle about 50°: its peak about 0.6 of its radius); out of
-  // focus (the visor), a softer bump. Slopes are per metre of glass, along the run and across it
+  // Spherical-cap meniscus dome: smooth crown, steep refracting rim, soft edge AA
   float hard = 1.0 - d2;
-  float g = mix(1.0, 2.0 * hard, uSoft);
-  float h = vHeight * 0.6 * mix(hard, hard * hard, uSoft);
-  vec2 local = -1.2 * g * vec2(b / sb, a / sa);
+  float dome = sqrt(max(0.0, hard));
+  float edgeAA = smoothstep(1.0, 0.86, d2);
+  float h = vHeight * 0.76 * mix(dome * edgeAA, hard * hard, uSoft);
+  float invDome = 1.0 / sqrt(max(0.16, hard));
+  float slopeGain = mix(-0.78 * invDome, -2.4 * hard, uSoft);
+  vec2 local = slopeGain * vec2(b / sb, a / sa);
   vec2 side = vec2(vDir.y, -vDir.x);
   writeWater(h, side * local.x + vDir * local.y);
 }
 `;
 
 /**
- * The fine beads (drawn at the drops' scale): three jittered grids of cells (10.5, 14 and 22 mm), each with one bead
- * of its own size and place that has formed once the wetness where it sits passes the bead's own threshold
+ * Sparse, crisp fine beads (drawn at the drops' scale): two well-spaced pearl grids so clear glass shows between beads
+ * instead of sandy static
  */
 const MICRO_FRAG = /* glsl */ `
 ${WATER_OUT}
@@ -1245,30 +1256,26 @@ float hash12(vec2 p) {
 // Height (x) and slope (yz) of the cell's bead at p, or zero
 vec3 bead(vec2 p, float cellM, float salt, float share) {
   vec2 cell = floor(p / cellM);
-  // The generation and the bead's size from the wetness texel holding the cell's middle (read at the texel's own
-  // middle: the texture is filtered)
   vec2 at = floor((cell + 0.5) * cellM / uExtent * uWetSize) + 0.5;
   vec2 wg = texture2D(uWet, at / uWetSize).rg;
   float gen = floor(wg.g * 255.0 + 0.5);
   vec2 seed = cell + vec2(gen * 17.13 + salt, gen * 31.71 - salt);
-  float r = cellM * (0.13 + 0.22 * hash12(seed + 7.7)) * (0.75 + 0.25 * wg.r);
+  float r = cellM * (0.16 + 0.22 * hash12(seed + 7.7)) * (0.7 + 0.3 * wg.r);
   vec2 jitter = vec2(hash12(seed + 3.1), hash12(seed + 11.3)) - 0.5;
   vec2 c = (cell + 0.5 + jitter * (1.0 - 2.0 * r / cellM)) * cellM;
-  // Formed or not by the wetness where it sits, filtered between cells: a wiped arc's edge thins out bead by bead
   if (hash12(seed) > texture2D(uWet, c / uExtent).r * share) return vec3(0.0);
   vec2 d = (p - c) / r;
   float d2 = dot(d, d);
   if (d2 >= 1.0) return vec3(0.0);
-  return vec3(r / uRMax * 0.6 * (1.0 - d2), -1.2 * d);
+  float dome = sqrt(max(0.0, 1.0 - d2));
+  float invDome = 1.0 / sqrt(max(0.18, 1.0 - d2));
+  return vec3(r / uRMax * 0.72 * dome * smoothstep(1.0, 0.84, d2), -0.76 * invDome * d);
 }
 void main() {
   vec2 p = vUv * uExtent;
-  // Three grids of different pitch, none filling every cell even when soaked, so no regular pattern shows
-  vec3 a = bead(p, 0.014, 0.0, 0.7);
-  vec3 b = bead(p, 0.022, 51.7, 0.45);
-  vec3 c = bead(p + 0.0047, 0.0105, 23.3, 0.4);
+  vec3 a = bead(p, 0.016, 0.0, 0.36);
+  vec3 b = bead(p + 0.0063, 0.028, 51.7, 0.28);
   vec3 w = a.x >= b.x ? a : b;
-  w = w.x >= c.x ? w : c;
   if (w.x <= 0.0) discard;
   writeWater(w.x, w.yz);
 }
@@ -1315,26 +1322,24 @@ vec2 keepOnGlass(vec2 off, vec2 mapAt) {
   vec2 m = clamp(mapAt + mat2(uScreenToMap.xy, uScreenToMap.zw) * off, vec2(0.04, 0.0), vec2(0.96, 0.85));
   return mat2(uMapToScreen.xy, uMapToScreen.zw) * (m - mapAt);
 }
-// The scene through a drop: an inverted, shrunken view (rays through the rim bend most), darker at the rim where the
-// light inside reflects back, and the sky's light gathered at its lower edge
+// The scene through a drop: convex-lens inverted refraction, thin crisp meniscus, luminous lower-rim caustic, and glossy specular catchlight
 vec4 shadeDrop(vec3 w, vec2 dirU, vec2 dirV, float edge0, float edge1, float lookDown, vec2 mapAt) {
   vec3 nT = normalize(vec3(-w.y, -w.z, 1.0));
   vec2 screenUv = gl_FragCoord.xy / uViewport;
-  // A small bead bends the view less far than a big drop (whose peak is higher): no speckle of far-off pixels
-  vec2 off = (dirU * -nT.x + dirV * -nT.y) * uRefract * clamp(w.x * 4.0, 0.35, 1.0);
-  // The frame copy holds the cabin too: low on the glass, looking far down the view would find the dash, not the road
+  vec2 off = (dirU * -nT.x + dirV * -nT.y) * uRefract * clamp(w.x * 2.8, 0.45, 1.0);
   off.y = off.y < 0.0 ? off.y * lookDown : off.y;
   vec3 seen = texture2D(uScene, clamp(screenUv + keepOnGlass(off, mapAt), vec2(0.001), vec2(0.999))).rgb;
-  // The light from higher up the view (the sky by day, the lamps at night), which a drop gathers low inside it
-  vec3 above = texture2D(uScene, clamp(screenUv + keepOnGlass(dirV * uRefract * 1.4, mapAt), vec2(0.001), vec2(0.999))).rgb;
+  vec3 above = texture2D(uScene, clamp(screenUv + keepOnGlass(dirV * uRefract * 1.6, mapAt), vec2(0.001), vec2(0.999))).rgb;
   float slope = clamp(length(nT.xy), 0.0, 1.0);
-  // Through the steep rim the light reflects inside the drop instead of passing: a darker ring
-  vec3 col = seen * (0.96 - 0.58 * smoothstep(0.42, 0.74, slope));
-  // That gathered light low in the drop (in place of what it refracts there, not on top: a drop is no brighter than
-  // what it sees, and dense drops on bright sky had turned the glass milky), and a glint off its upper side
-  vec3 L = normalize(vec3(0.25, 0.6, 0.76));
-  vec3 lit = max(above, uSky);
-  col = mix(col, lit, 0.35 * pow(clamp(-nT.y * 1.2, 0.0, 1.0), 2.0)) + lit * 0.7 * pow(clamp(dot(nT, L), 0.0, 1.0), 22.0);
+  float rimDark = 0.98 - 0.34 * smoothstep(0.62, 0.92, slope);
+  vec3 col = seen * rimDark;
+  vec3 lit = max(above, uSky * 1.35);
+  float caustic = pow(clamp(-nT.y * 1.18 + 0.12, 0.0, 1.0), 2.4) * smoothstep(0.18, 0.65, slope);
+  float fresnel = pow(1.0 - clamp(nT.z, 0.0, 1.0), 3.0);
+  vec3 L1 = normalize(vec3(0.22, 0.64, 0.74));
+  vec3 L2 = normalize(vec3(-0.35, 0.55, 0.76));
+  float spec = 1.35 * pow(clamp(dot(nT, L1), 0.0, 1.0), 64.0) + 0.2 * pow(clamp(dot(nT, L2), 0.0, 1.0), 18.0);
+  col = mix(col, lit, 0.54 * caustic) + lit * (0.32 * fresnel + spec);
   float cover = smoothstep(edge0, edge1, w.x);
   return vec4(col, cover);
 }
@@ -1428,7 +1433,7 @@ void main() {
     return;
   }
   if (w.x < 0.004 && blade < 0.01) discard;
-  vec4 drop = shadeDrop(w, uDirU, uDirV, 0.004, 0.03, mix(0.25, 1.0, smoothstep(0.3, 0.6, vMap.y)), vMap);
+  vec4 drop = shadeDrop(w, uDirU, uDirV, 0.008, 0.045, mix(0.25, 1.0, smoothstep(0.3, 0.6, vMap.y)), vMap);
   float a = max(drop.a, blade);
   if (a < 0.12) discard;
   gl_FragColor = vec4(mix(drop.rgb, uBladeColor, blade), a);
@@ -1497,27 +1502,45 @@ float sideHash(vec2 p) {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
-vec3 sideDrops(vec2 p, float cell, float salt, float cover) {
-  float row = floor(p.y / cell);
-  p.x -= uSideSlide * (0.5 + sideHash(vec2(row, salt)));
+vec3 sideDrops(vec2 pIn, float cell, float salt, float cover, float slideGain, float stretchGain, float heightScale) {
+  float row = floor(pIn.y / cell);
+  float speedVar = 0.55 + 0.9 * sideHash(vec2(row, salt));
+  float sag = 0.12 / (1.0 + 0.9 * uSideStretch);
+  float adv = uSideSlide * slideGain * speedVar;
+  vec2 p = vec2(pIn.x - adv, pIn.y + adv * sag);
   vec2 id = floor(p / cell);
   if (sideHash(id + salt) > cover) return vec3(0.0);
   vec2 jitter = vec2(sideHash(id + salt + 3.1), sideHash(id + salt + 11.3)) - 0.5;
-  float r = mix(0.16, 0.34, sideHash(id + salt + 7.7));
-  vec2 d = (p / cell - id - 0.5 - jitter * (0.9 - 2.0 * r)) / r;
-  d.x /= d.x < 0.0 ? 1.0 + uSideStretch : 1.0;
-  float d2 = dot(d, d);
+  float r = mix(0.14, 0.32, sideHash(id + salt + 7.7));
+  vec2 d0 = (p / cell - id - 0.5 - jitter * (0.92 - 2.0 * r)) / r;
+  float stretch = 1.0 + uSideStretch * stretchGain;
+  bool tail = d0.x < 0.0;
+  float dx = d0.x / (tail ? stretch : 1.0);
+  float taper = tail ? 1.0 / (1.0 + 0.65 * (-d0.x / stretch)) : 1.0;
+  float dy = d0.y / taper;
+  float ang = atan(dy, dx);
+  float seed = sideHash(id + salt + 19.7) * 6.283;
+  float lobe = 1.0 + 0.07 * cos(2.0 * ang + seed) / stretch;
+  float d2 = (dx * dx + dy * dy) / (lobe * lobe);
   if (d2 >= 1.0) return vec3(0.0);
-  return vec3(0.6 * (1.0 - d2) * r, -1.2 * d);
+  float dome = sqrt(max(0.0, 1.0 - d2));
+  float invDome = 1.0 / sqrt(max(0.16, 1.0 - d2));
+  float edgeAA = smoothstep(1.0, 0.84, d2);
+  return vec3(dome * edgeAA * r * heightScale, -0.82 * invDome * vec2(dx, dy));
 }
 void main() {
   if (uSideWet <= 0.0 || abs(normalize(vNc).x) < ${SIDE_FACING.toFixed(2)}) discard;
   vec2 p = vec2(-vPc.z, vPc.y);
-  vec3 w = sideDrops(p, 0.02, 0.0, 0.75 * uSideWet);
-  if (uSideDetail > 0.5 && w.x <= 0.0) w = sideDrops(p + 0.0071, 0.012, 37.3, 0.5 * uSideWet);
+  vec3 w1 = sideDrops(p, 0.044, 0.0, 0.38 * uSideWet, 1.25, 1.35, 1.4);
+  vec3 w2 = sideDrops(p + vec2(0.017, 0.011), 0.025, 37.3, 0.32 * uSideWet, 0.72, 0.9, 1.0);
+  vec3 w = w1.x >= w2.x ? w1 : w2;
+  if (uSideDetail > 0.5) {
+    vec3 w3 = sideDrops(p + vec2(0.007, 0.005), 0.014, 83.1, 0.18 * uSideWet, 0.35, 0.45, 0.65);
+    if (w3.x > w.x) w = w3;
+  }
   if (w.x <= 0.0) discard;
-  vec4 drop = shadeDrop(vec3(w.x * 4.0, w.yz), uDirU, uDirV, 0.0, 0.1, 1.0, vec2(0.5));
-  if (drop.a < 0.12) discard;
+  vec4 drop = shadeDrop(vec3(w.x * 2.4, w.yz), uDirU, uDirV, 0.01, 0.1, 1.0, vec2(0.5));
+  if (drop.a < 0.1) discard;
   gl_FragColor = drop;
 }
 `;
@@ -1922,7 +1945,7 @@ export class WindscreenWaterPass extends Pass {
     if (!g) return;
     for (const source of g.meshes) {
       const glassUniforms: FxUniforms = {
-          ...this.waterUniforms(this.waterTarget, 0.16),
+          ...this.waterUniforms(this.waterTarget, 0.2),
           uMeshToChassis: { value: new THREE.Matrix4() },
           uOrigin: { value: new THREE.Vector3() },
           uAxisU: { value: new THREE.Vector3() },
@@ -1990,7 +2013,7 @@ export class WindscreenWaterPass extends Pass {
     }
     for (const { mesh: source, side } of this.sideGlass) {
       const sideUniforms: FxUniforms = {
-          ...this.waterUniforms(this.waterTarget, 0.12),
+          ...this.waterUniforms(this.waterTarget, 0.15),
           uMeshToChassis: { value: new THREE.Matrix4() },
           uDirU: { value: new THREE.Vector2(1, 0) },
           uDirV: { value: new THREE.Vector2(0, 1) },
@@ -2319,9 +2342,10 @@ export class WindscreenWaterPass extends Pass {
     const area = field.width * field.height;
     const fwd = Math.max(0, this.chassisVel.z);
     // Felt along the glass: gravity (world down in the chassis' frame) and the car's acceleration, reversed
+    // Slightly amplified lateral G response so cornering noticeably sloshes running droplets across the windscreen
     _q.setFromRotationMatrix(f.chassis.matrixWorld).invert();
     const felt = _v1.set(0, -9.81, 0).applyQuaternion(_q).sub(this.chassisAcc);
-    const forces: DropForces = { ax: felt.dot(g.axisU), ay: felt.dot(g.axisV), airMs: fwd };
+    const forces: DropForces = { ax: felt.dot(g.axisU) * 1.65, ay: felt.dot(g.axisV), airMs: fwd };
     // The glass sweeps through the rain as the car drives: more lands at speed. The simulated drops are the larger
     // ones; the fine beads between them are the wetness grid's
     const rate = area * (f.rain * 60 * (1 + fwd / 14) + f.spray * 120);
@@ -2414,11 +2438,11 @@ export class WindscreenWaterPass extends Pass {
       d[i * 4] = field.x[i];
       d[i * 4 + 1] = field.y[i];
       d[i * 4 + 2] = Math.min(field.r[i] * scale, rMax);
-      d[i * 4 + 3] = 0;
+      d[i * 4 + 3] = field.pin[i];
       const vx = field.vx[i];
       const vy = field.vy[i];
       const sp = Math.sqrt(vx * vx + vy * vy);
-      const k = Math.min(1.6, sp * 4);
+      const k = Math.min(2.5, sp * 5);
       s[i * 2] = sp > 1e-4 ? (vx / sp) * k : 0;
       s[i * 2 + 1] = sp > 1e-4 ? (vy / sp) * k : 0;
     }
@@ -2488,7 +2512,7 @@ export class WindscreenWaterPass extends Pass {
       };
       setBlade(u.uBladeA.value as THREE.Vector4, 0);
       setBlade(u.uBladeB.value as THREE.Vector4, 1);
-      if (spec) (u.uBladeShape.value as THREE.Vector4).set(spec.inner * field.height, spec.outer * field.height, 0.009, 0.006);
+      if (spec) (u.uBladeShape.value as THREE.Vector4).set(spec.inner * field.height, spec.outer * field.height, 0.011, 0.008);
       (u.uWipe.value as THREE.Vector4).copy(this.wipe);
     }
     if (this.sideProxies.length === 0) return;
