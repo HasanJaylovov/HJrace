@@ -85,6 +85,17 @@ export interface Lc26Overrides {
    * heights and the yaw; absent: all of it at the one height the elements give at rest with the flaps shut
    */
   dragAtElements?: boolean;
+  /**
+   * The floor's ground effect in place of the data's: the floor element's lift against the mean of the axles' heights
+   * (m) as the data's table is, and against the body's rake (degrees, the rear up) as a multiplier of its lift at the
+   * data's set angle; absent: the data's table, and no rake in it
+   */
+  floor?: Lc26FloorGroundEffect;
+}
+
+export interface Lc26FloorGroundEffect {
+  heightCl: LutPoints;
+  rakeCl: LutPoints;
 }
 
 export interface Lc26TyreHeat {
@@ -371,7 +382,12 @@ function regulationPlankOutline(cgToFront: number, cgToRear: number, y: number):
 }
 
 /** The aero elements of the data with their ground-height tables laid on this engine's reference heights */
-function aeroData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, dragAtElements = false): AeroData {
+function aeroData(
+  F: Lc26AxleSuspension,
+  R: Lc26AxleSuspension,
+  dragAtElements = false,
+  floor?: Lc26FloorGroundEffect
+): AeroData {
   /** The floor's reference plane below the CG: the floor elements' own height [data] */
   const FLOOR_Y = wing('FLOOR_FL').position[1];
   /** Static ride heights [data]; the body's static nose-down pitch they give */
@@ -419,9 +435,12 @@ function aeroData(F: Lc26AxleSuspension, R: Lc26AxleSuspension, dragAtElements =
       positionZ: FLOORS[0].position[2],
       angleDeg: FLOORS[0].angleDeg,
       heightRef: 'mean',
-      lutAOA_CL: flat(at(FLOORS[0].aoaCl, FLOORS[0].angleDeg) * floorClGain),
+      // ... or with the floor's own ground effect, which this engine reads against the rake
+      lutAOA_CL: floor
+        ? scale(floor.rakeCl, at(FLOORS[0].aoaCl, FLOORS[0].angleDeg) * floorClGain)
+        : flat(at(FLOORS[0].aoaCl, FLOORS[0].angleDeg) * floorClGain),
       lutAOA_CD: flat(at(FLOORS[0].aoaCd, FLOORS[0].angleDeg) * FLOORS[0].cdGain),
-      lutGH_CL_mult: FLOORS[0].ghCl ?? [[0, 1]],
+      lutGH_CL_mult: floor?.heightCl ?? FLOORS[0].ghCl ?? [[0, 1]],
       lutGH_CD_mult: FLOORS[0].ghCd ?? [[0, 1]],
       lutYaw_CL_mult: yawTable(FLOORS[0].yawClGain),
     },
@@ -778,7 +797,7 @@ export function buildLc26Config(overrides: Lc26Overrides = {}) {
       ...overrides.brakes,
     },
     suspensions: suspensionData(F, R, softFront.radius, softRear.radius),
-    aero: aeroData(F, R, overrides.dragAtElements),
+    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor),
     tyreCompounds: tyreCompounds(tyreOf, overrides.tyreHeat),
     compoundSlots: {
       soft: 'PhysicsTyreCompound_F1_Soft',
