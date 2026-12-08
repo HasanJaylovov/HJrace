@@ -2236,7 +2236,7 @@ def port_events_from_bank(
       speed for the bodywork)
     - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
       `turboMix` (the view's scale, the parameter's top); its blow-off multi instrument on the boost sheet as
-      `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow`
+      `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow` (`bovDb`: dB on them alone)
     - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
       change its gear event leaves silent, e.g. `gear_down_ext`)
     """
@@ -2675,6 +2675,9 @@ def port_events_from_bank(
             raise ValueError(f"{tb['event']}: {len(bovs)} multi instruments on the {boost!r} sheet")
         if bovs:
             mu = bovs[0]
+            # `bovDb`: the blow-off's own offset from the loop, measured against the runtime (the event's spatialDb and
+            # outsideDb are fitted to its loop)
+            bov_db = float(tb.get("bovDb", 0.0))
             values = {**held, boost: max(0.0, mu["sheet"][1]), "throttle": 0.0}
             db0 = instrument_level_db(tables, mu, values)
             ts = _curve_grid(0.0, 1.0, _curve_points(tables, mu, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
@@ -2685,7 +2688,7 @@ def port_events_from_bank(
                     sub = tables.insts[g]
                     rate = 2.0 ** ((instrument_pitch_st(tables, mu, values) + sub["pitch"]) / 12.0)
                     manifest["oneshots"].append(oneshot(f"blowoff_{view}", int(tables.wav_index[sub["wav"]]),
-                                                        at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"]), rate, n,
+                                                        at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"] + bov_db), rate, n,
                                                         stages=fx_of(mu, values)))
         manifest["turboMix"] = mix
 
