@@ -348,6 +348,14 @@ export interface ERSData {
    * - Absent: the mode tables as they stand.
    */
   regulations?: 'f1-2026' | 'f1-2025';
+  /**
+   * Under `regulations: 'f1-2026'`, a hot lap's run-up (`F12026CarSim.resetToStartGrid`) as the out-lap's end. 'idle':
+   * the motor idle and the management released to the line, so the lap starts with the store as full as the out-lap
+   * left it. 'fill': the run-up deploys as any lap does and the store is full at the step that crosses the line, as the
+   * out-lap's charge leaves it; the top-up counts against no lap's recharge. Absent: the run-up deploys as any lap does
+   * and the lap starts with what it left
+   */
+  runUp?: 'idle' | 'fill';
   /** Coaxial exhaust-turbine Motor Generator Unit – Heat (`regulations: 'f1-2025'`) */
   mguH?: MguHData;
   /** Standing-start MGU-K deploy lockout speed (km/h, FIA 2025 Art. 5.3.2: 100 km/h); absent: no lockout */
@@ -1025,6 +1033,13 @@ export interface AeroData {
    */
   dragCentreY?: number;
   wings: WingData[];
+  /**
+   * The wings' and the body's lift act square to the air's flow past the car, in the plane of the flow and the body's
+   * up axis, as a wind tunnel's lift does. Absent: along the body's up axis, so a car pitched nose-down at speed tips
+   * part of its downforce back against its travel, drag its CD·A does not hold (`applyAero`'s path; a ride-height map
+   * acts at the axles as before)
+   */
+  liftNormalToAir?: boolean;
   /** `AeroSettingsUnits.front_target_height` / `rear_target_height`: static floor heights (m) */
   front_target_height: number;
   rear_target_height: number;
@@ -1039,6 +1054,12 @@ export interface AeroData {
    * The skid block's contact and wear (`ExponentialPlankData`). Absent: a stiff linear contact that never wears
    */
   plankPhysics?: ExponentialPlankData;
+  /**
+   * The plank's outline, probed against the road and its texture once a physics step for the floor sparks
+   * (`PlankContactTelemetry.outline`). Read-only: the plank's force still comes from `plank` (or the floor plane at the
+   * axles), so the physics is the same with or without it. Absent: no outline in the telemetry
+   */
+  plankOutline?: PlankOutlineData;
   /**
    * What the garage's brake ducts and radiator opening cost in drag and downforce (`AeroCoolingCouplingData`). Absent:
    * they change the cooling alone
@@ -1107,6 +1128,16 @@ export interface AeroWakeCarSensitivity {
   frontLiftWakeMult: number;
   /** On the rear's (underbody and diffuser) downforce loss: a ground-effect car loses more in dirty air */
   diffuserDraftLiftMult: number;
+}
+
+/**
+ * The plank's outline in the body frame (m: x left, z forward, from the CG), for the read-only probe of
+ * `AeroData.plankOutline`: its underside's height and the points along it, each on a metal skid or on the plank's own
+ * material. At most `PLANK_OUTLINE_MAX` (plank-contact.ts) points
+ */
+export interface PlankOutlineData {
+  y: number;
+  points: ReadonlyArray<{ x: number; z: number; skid: boolean }>;
 }
 
 /**

@@ -779,9 +779,22 @@ function brakeBiasParam(vehicle: VehicleModelId, b: CarBaseline, defaultRange: r
   });
 }
 
+/**
+ * How far below its baseline a formula car's garage lowers each axle (mm): 8 at the front and 10 at the rear, unless
+ * the car's floor says less. The LC26 runs its plank a few mm off the road at its baseline (Lc26Tune.ts RIDE_HEIGHT):
+ * over a lap after the first at five circuits, 5 mm lower puts it on the road for 0.5 to 12 s and wears it some 0.005
+ * to 0.09 mm, 8 mm lower for 6 to 31 s and up to 0.3 mm, a plank worn through its allowance well inside a race. Real
+ * teams set their heights by that wear, so its garage stops at 5 mm [tuned: the plank's time on the road and its work
+ * over laps of the Red Bull Ring, Sebring, Las Vegas, Monaco and Rwanda against the garage's heights]
+ */
+const RIDE_LOWEST_MM: Partial<Record<VehicleModelId, { front: number; rear: number }>> = {
+  lc26: { front: 5, rear: 5 },
+};
+
 /** The F1 sheet: modern 2025/2026 F1 and 2007 V8 F1 */
 function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
   const cfg = CONFIGS[vehicle];
+  const lowest = RIDE_LOWEST_MM[vehicle] ?? { front: 8, rear: 10 };
   const susp = cfg.suspensions;
   const hasThird = susp.front.heave.rate > 0 || susp.rear.heave.rate > 0;
   const hasBbw = cfg.brakes.brakeByWire !== false;
@@ -838,8 +851,8 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
         chassisParam("springRearPct", { label: "rearSuspension", base: 21, perUnit: 1 / 1.5, min: 1, max: 41, step: 1, format: int, fx: FX.springRear }),
         chassisParam("arbFrontPct", { label: "frontAntiRollBar", base: 11, perUnit: 1 / 5, min: 1, max: 21, step: 1, format: int, fx: FX.arbFront }),
         chassisParam("arbRearPct", { label: "rearAntiRollBar", base: 11, perUnit: 1 / 5, min: 1, max: 21, step: 1, format: int, fx: FX.arbRear }),
-        chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 8, max: Math.round(b.rideFrontMm) + 10, step: 1, format: mm, fx: FX.rideFront }),
-        chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 10, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),
+        chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - lowest.front, max: Math.round(b.rideFrontMm) + 10, step: 1, format: mm, fx: FX.rideFront }),
+        chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - lowest.rear, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),
         ...(hasThird
           ? [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),

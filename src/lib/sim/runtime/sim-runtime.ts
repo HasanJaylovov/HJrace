@@ -24,6 +24,7 @@ import { trackRootFromColliderData } from "../track-colliders";
 import { AiOpponentField, aiDriversFor, type AiDriverDef } from "../ai-opponents";
 import type { OvertakingRaceControl } from "../overtaking-rules";
 import { TrackEnvironment } from "../track-environment";
+import { copyPlankContact, drainPlankContact } from "../plank-contact";
 import { blankCarState, captureCarState, PAGE_OWNED_TELEMETRY } from "./car-state";
 import { FIELD_POSE_STRIDE, packFieldPoses } from "./field-frame";
 import { CAR_CALLABLE, CAR_SETTABLE, SIM_TICK_S, type PageRaceControl, type RaceCommand, type SimCommand, type SimEvent } from "./sim-protocol";
@@ -709,6 +710,12 @@ export class SimRuntime {
     if (withTelemetry || this.statesSent++ % TELEMETRY_EVERY_STATES === 0) {
       const copy: Record<string, unknown> = { ...car.telemetry };
       for (const key of PAGE_OWNED_TELEMETRY) delete copy[key];
+      // The plank's contact goes as a copy and the car's window starts over: every step since the last send is in it
+      const plank = car.telemetry.plankContact;
+      if (plank) {
+        copy.plankContact = copyPlankContact(plank);
+        drainPlankContact(plank);
+      }
       telemetry = copy;
     }
 

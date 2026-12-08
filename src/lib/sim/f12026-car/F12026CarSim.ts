@@ -12,6 +12,7 @@
  * was within 1 s at that zone's detection point.
  */
 import { PitLaneTracker } from '../pit/pit-lane';
+import { newPlankContact } from '../plank-contact';
 import {
   BRAKE_DUCT_STEP,
   type ChassisSetup,
@@ -1802,6 +1803,8 @@ export class F12026CarSim implements SimulatorCar {
   private overtakeLines: OvertakeLines | null = null;
   /** A time trial (the weekly challenge) is driven: the energy rules' qualifying allowances (`setEnergySession`) */
   private energyTimeTrial = false;
+  /** A hot lap's run-up as the out-lap's end (`ERSData.runUp`): from here (m) to the line; null: none */
+  private runUpFromS: number | null = null;
 
   private readonly track: BuiltTrackData;
   private readonly fuelFlowCurveLut: Lut | null;
@@ -2788,6 +2791,7 @@ export class F12026CarSim implements SimulatorCar {
     // A point-to-point course is driven from a standing start: its road ends behind the start line
     const pointToPoint = !!this.track.pointToPoint;
     if (pointToPoint) flyingStart = false;
+    this.runUpFromS = null;
     // Out of the garage at the full realism level: tyres raced without blankets and their brakes cold, for an out-lap
     // to warm. A race's grid and a rolling start come after a formation lap, a hill climb's start line after the
     // driver's own warm-up (it has no out-lap), and the autopilot's cars plan on warm brakes
@@ -2851,6 +2855,7 @@ export class F12026CarSim implements SimulatorCar {
         );
         this.progressHintS = this.poseHintS = s;
         this.resetVehicle(pose.x, pose.z, pose.yawRad, speed);
+        if (this.config.ers.runUp) this.runUpFromS = s;
       }
     } else {
       const grid = this.track.spawnGrid;
@@ -3052,6 +3057,8 @@ export class F12026CarSim implements SimulatorCar {
     }
     v.extraRechargeJ = straight2026 && !lowGrip ? this.overtake.extraRechargeJ(this.raceControl) : 0;
     v.ersSession = racing ? 'race' : this.energyTimeTrial ? 'timeTrial' : 'practice';
+    // A hot lap's run-up, to the line (`ERSData.runUp`): the physics ends it at the step that crosses the line
+    v.ersRunUpFromM = this.lineCrossingStartsLap ? this.runUpFromS : null;
     // A hybrid's or an electric car's own drive: the push button, held, asks its motors for all where its data lets the
     // button override their controllers (`ElectricDriveAccounting.buttonOverride`); the AI only a KERS's, as the game's
     // AI does (`aiButton`): where the next braking is over 100 m away, below the top two gears
@@ -5157,6 +5164,8 @@ export class F12026CarSim implements SimulatorCar {
     const hits = (t.wheelKerbHit ??= [0, 0, 0, 0]);
     const hitHz = (t.kerbHitHz ??= [0, 0]);
     v.readKerbHits(hits, hitHz);
+    // The plank's contact since the last step, added to what the reader has not drained yet (plank-contact.ts)
+    v.takePlankContact((t.plankContact ??= newPlankContact()), this.config.chassis.cgHeight);
     const frontRhMm = Math.round(vt.aeroHeightFront * 1000);
     const rearRhMm = Math.round(vt.aeroHeightRear * 1000);
     const flatSpots = (t.tireFlatSpotSeverity ??= [0, 0, 0, 0]);
