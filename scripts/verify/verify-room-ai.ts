@@ -425,7 +425,10 @@ if (!circuit) {
     /**
      * The guest's autopilot drives blind to traffic and the AI cars give it room, so a touch between them was left to
      * chance (and stopped coming as the cars changed): the guest leans on the first AI car it draws alongside, aiming its
-     * line (`aiLineBiasM`) at that car until each side has resolved its own half of the contact, then drives its line
+     * line (`aiLineBiasM`) at that car until each side has resolved its own half of the contact, then drives its line.
+     * An AI car following it never draws alongside on its own (on the 2026 floor it sat 10 to 110 m back all race), so
+     * the guest lets the nearest one within 40 m behind catch it, held a little under that car's speed
+     * (`aiSpeedCapMs`) until it is alongside
      */
     const leanOnAlongsideAiCar = (raceTimeS: number) => {
       if (touchedAtS !== null) return;
@@ -433,16 +436,20 @@ if (!circuit) {
       if (aiSide > 0 && guestSide > 0) {
         touchedAtS = raceTimeS;
         g.car.aiLineBiasM = 0;
+        g.car.aiSpeedCapMs = Infinity;
         return;
       }
       const lat = g.car.lateralOffsetM;
       let aimLat: number | null = null;
+      let behind: { gapM: number; speedMs: number } | null = null;
       for (const p of g.peers) {
         if (!p.bot) continue;
         const at = track.projectWorldToTrack(p.position.x, p.position.z, g.car.sMeters);
         const aheadM = ((at.s - g.car.sMeters + 1.5 * lapM) % lapM) - lapM / 2;
         if (Math.abs(aheadM) < 4 && (aimLat === null || Math.abs(at.lateralOffset - lat) < Math.abs(aimLat - lat))) aimLat = at.lateralOffset;
+        if (aheadM <= -4 && aheadM > -40 && (behind === null || aheadM > -behind.gapM)) behind = { gapM: -aheadM, speedMs: p.speedKmh / 3.6 };
       }
+      g.car.aiSpeedCapMs = aimLat === null && behind !== null ? Math.max(15, behind.speedMs - 3) : Infinity;
       const bias = g.car.aiLineBiasM ?? 0;
       g.car.aiLineBiasM = aimLat === null ? bias * 0.95 : Math.max(-7, Math.min(7, bias + 0.1 * (aimLat - lat)));
     };
