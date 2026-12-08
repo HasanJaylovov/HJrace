@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "剩餘時間"
+  },
   "racesCard": {
     "region": "排程賽事",
     "description": "{car} · {laps, plural, other {# 圈}} · 每 {interval} 一場",
@@ -22,6 +25,10 @@
     "recordBest": "你的戰績：{starts, plural, other {{starts} 場}} · {wins, plural, other {{wins} 勝}} · {podiums, plural, other {{podiums} 次頒獎台}} · 最佳 P{best}",
     "nextRaces": "接下來的賽事",
     "raceCar": "{car} · {laps, plural, other {# 圈}}",
+    "descriptionTimed": "{car} · {minutes} 分鐘 · 每小時一場",
+    "raceCarTimed": "{car} · {minutes} 分鐘",
+    "long": "長距離賽",
+    "longRaceTyres": "與其他玩家比賽時不設進站：請在車庫選擇能撐過 {minutes} 分鐘的輪胎。",
     "weekly": "每週",
     "seatsTaken": "已報名 <b>{count} / {seats}</b>",
     "inSplit": "<b>分組 {split}</b> · 已報名 {count} / {seats}",
@@ -195,6 +202,12 @@
       "weather": "天氣",
       "timeOfDay": "時段",
       "timeSpeed": "時間流速",
+      "length": "賽事長度",
+      "lengthLaps": "圈數",
+      "lengthTime": "時間",
+      "lengthTimeHint": "時間到後，領先者完成目前這一圈，接著所有車手各自跑完當圈即結束比賽。",
+      "raceTime": "時間",
+      "raceMinutes": "{minutes} 分鐘",
       "laps": "圈數",
       "qualifying": "排位賽",
       "qualifyingHint": "以最佳有效單圈決定起跑排位",
@@ -202,6 +215,8 @@
       "setByQualifying": "由排位賽決定",
       "aiDrivers": "AI 車手",
       "aiDriversNone": "無",
+      "aiDriversHintMax": "僅參與正賽，不參與練習賽或排位賽。AI 在你的裝置上執行，最多 {max} 輛。",
+      "aiDriversHintPhoneMax": "僅參與正賽，不參與練習賽或排位賽。AI 在你的裝置上執行，手機或平板上最多 {max} 輛。",
       "start": "起跑方式",
       "launch": "起步控制",
       "rulePreset": "規則",
@@ -339,6 +354,13 @@
       "clear": "清除",
       "turnPrefix": "位址必須以 turn: 或 turns: 開頭",
       "ownRelay": "正在使用你的自訂中繼伺服器"
+    },
+    "lastRace": {
+      "title": "上一場賽事",
+      "kept": "上一場線上賽事共 {minutes, plural, other {# 分鐘}}，將保留至下一場開始。",
+      "keptLast": "上一場線上賽事的最後 {minutes, plural, other {# 分鐘}}，將保留至下一場開始。",
+      "watch": "觀看重播",
+      "otherCar": "請切換回當時參賽的車款才能觀看。"
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "結束排位賽",
       "endingQualifying": "正在決定起跑排位……",
       "watchReplay": "觀看重播",
+      "watchLastRace": "觀看上一場賽事",
       "enterVr": "進入 VR",
       "settings": "設定",
       "mainMenu": "主選單",
@@ -701,7 +724,8 @@
     "allowMotion": "允許動態感測",
     "tapForTilt": "點擊啟用傾斜轉向",
     "tiltBlocked": "傾斜感測已封鎖 · 重試",
-    "noTiltSensor": "無傾斜感測器"
+    "noTiltSensor": "無傾斜感測器",
+    "auto": "自動"
   },
   "replayBar": {
     "region": "重播控制",
@@ -732,6 +756,17 @@
     "flashbackTitle": "回溯：從此刻繼續駕駛（{key}，本圈成績將無效）",
     "flashback": "回溯",
     "exit": "離開",
+    "lastRace": "上一場賽事",
+    "lastMinutes": "最後 {minutes} 分鐘",
+    "showHud": "顯示重播 HUD",
+    "hideHud": "隱藏重播 HUD",
+    "highlights": "精彩片段",
+    "highlightsTitle": "連續播放 {count, plural, other {# 個精彩片段}}",
+    "skipHighlight": "略過",
+    "skipHighlightTitle": "下一個精彩片段（{key}）",
+    "stopHighlights": "停止",
+    "stopHighlightsTitle": "停止精彩片段並從此處繼續觀看",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "自由視角 · 拖曳轉向 · WASD 移動 · Q/E 升降 · 滾輪調速 · R 重設",
       "playPause": "播放／暫停",
@@ -770,7 +805,23 @@
       "failed": "此瀏覽器無法錄製片段。沒有儲存任何內容。",
       "cancel": "取消",
       "close": "關閉"
+    },
+    "highlightKind": {
+      "contact": "{car} 與 {other} 發生擦碰",
+      "contactAlone": "{car} 發生擦碰",
+      "wall": "{car} 撞牆",
+      "overtake": "{car} 超越 {other}",
+      "offTrack": "{car} 衝出賽道",
+      "slide": "{car} 打滑",
+      "fastestLap": "最快單圈：{car}"
     }
+  },
+  "replayHud": {
+    "region": "跟隨車輛",
+    "position": "P{position}/{of}",
+    "pit": "維修區",
+    "offTrack": "駛離賽道",
+    "trace": "過去 {seconds} 秒的油門、煞車與轉向輸入"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "駕駛按鍵",
       "brake": "煞車",
       "throttle": "油門",
-      "gearButtons": "換檔按鍵"
+      "gearButtons": "換檔按鍵",
+      "shiftUp": "升檔",
+      "shiftDown": "降檔"
     },
     "resetPart": "重設",
     "hidden": "已隱藏",
     "showPart": "顯示 {part}",
     "hidePart": "隱藏 {part}",
     "resize": "拖曳以調整大小",
+    "rowHint": "點一下其中任一按鍵即可單獨移動或調整大小。",
     "resetAll": "重設配置",
+    "swapSides": "左右互換",
     "cancel": "取消",
     "done": "完成"
   },

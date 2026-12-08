@@ -178,6 +178,7 @@
       "refused": "線上圈速榜拒絕了這一圈",
       "trialLimits": "這一圈超出了賽道邊界",
       "trialWall": "這一圈因撞牆而被刪除",
+      "wallHit": "這一圈猛烈撞牆，因此不會計入線上圈速榜",
       "trialAutopilot": "這一圈有一部分由自動駕駛完成"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "已依這張顯示卡將畫質設為「低」並開啟自動畫質，可在設定中更改。",
     "loadFailedStaying": "賽道載入失敗，維持在 {circuit}。",
     "loadFailedDefault": "賽道載入失敗，已載入預設賽道 {circuit}。",
+    "loadCrashedDefault": "{failed} 未能完成載入，已改為開啟 {circuit}。",
+    "loadCrashedLow": "上次載入意外中斷，畫質已設為「低」。",
     "noCircuitsTitle": "此副本中沒有賽道",
     "noCircuits": "遊戲的賽道託管在 librecorsa.org 上，此副本並未包含。請在網站上遊玩。",
     "playOnSite": "在 librecorsa.org 上遊玩",
