@@ -164,6 +164,7 @@ import {
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from "@/lib/sim/replay-record";
 import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView, type ReplayCarView } from "@/lib/sim/replay-view";
+import { findHighlights, highlightWindows, MAX_HIGHLIGHTS, MAX_HIGHLIGHTS_PHONE, type ReplayHighlight } from "@/lib/sim/replay-highlights";
 import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState, type ReplayFrame } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
@@ -766,7 +767,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
   const car = new F1Physics2026(track);
   return {
     telemetry: { ...car.telemetry },
-    replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [] },
+    replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
     steerLockDeg: undefined,
     carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
     virtualMirror: false,
@@ -894,6 +895,8 @@ export interface ReplayState {
   wheelRotRad: number;
   cars: ReplayCarOption[];
   lapMarkers: ReplayLapMarker[];
+  /** The recording's highlights, found when the replay opens */
+  highlights: ReplayHighlight[];
 }
 
 /** The replay bar's view of the replay */
@@ -918,6 +921,10 @@ export interface ReplayUi {
   windowMinutes?: number;
   /** The followed car at the replay's time, for the replay HUD (null: not in this frame) */
   view?: ReplayCarView | null;
+  /** The recording's highlights (contacts, passes, trips off, slides, the fastest lap), for the timeline */
+  highlights?: readonly ReplayHighlight[];
+  /** The highlights reel playing: which of them is on */
+  reel?: { index: number; count: number } | null;
 }
 
 /**
@@ -1092,6 +1099,10 @@ export class DriveSession {
   readonly replayStepFrame: (dir: 1 | -1) => void;
   readonly replayFocusCar: (carId: string) => void;
   readonly replayCycleCar: (dir: 1 | -1) => void;
+  /** The highlights reel: plays the replay's highlights back to back from the first; skips to the next; stops it */
+  readonly replayPlayHighlights: () => void;
+  readonly replaySkipHighlight: () => void;
+  readonly replayStopHighlights: () => void;
   /** Opens the replay (optionally from the start of the race, playing immediately) */
   readonly openReplay: (opts?: { fromStart?: boolean; play?: boolean }) => boolean;
   /** Opens the last online race's kept replay (from its start, playing, unless told otherwise) */
@@ -1473,6 +1484,7 @@ export class DriveSession {
       wheelRotRad: 0,
       cars: [],
       lapMarkers: [],
+      highlights: [],
     };
     /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
     let replayNames = new Map<string, ReplayCarLook>();
@@ -1890,7 +1902,7 @@ export class DriveSession {
     this.telemetryStructKey = telemetryStructKeyOf(initialTelemetry);
     this.snapshot = {
       telemetry: initialTelemetry,
-      replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [] },
+      replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
       steerLockDeg: undefined,
       carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
       virtualMirror: false,
@@ -4763,6 +4775,8 @@ export class DriveSession {
     /** The frame the replay last drew, and the followed car's last seconds of inputs, for the replay HUD */
     let replayFrameNow: ReplayFrame | null = null;
     const replayTrace = new Float32Array(4 * REPLAY_TRACE_MAX);
+    /** The highlights reel: where each highlight plays, and the one on (null: not playing them) */
+    let replayReel: { windows: { fromS: number; toS: number }[]; index: number } | null = null;
     const replayCamCar: { -readonly [K in keyof CameraRigCar]: CameraRigCar[K] } = {
       telemetry: replayFocusTelemetry,
       worldPosition: new THREE.Vector3(),
@@ -4861,7 +4875,29 @@ export class DriveSession {
         kept: keptAside !== null,
         ...(rp.buffer.windowFull ? { windowMinutes: Math.round(rp.buffer.maxSeconds / 60) } : {}),
         view: replayViewNow(),
+        highlights: rp.highlights,
+        reel: replayReel ? { index: replayReel.index, count: replayReel.windows.length } : null,
       });
+    };
+    /** Plays highlight `index` of the reel (its car followed, from a few seconds before); false past the last one */
+    const reelGo = (index: number): boolean => {
+      const rp = replay;
+      const reel = replayReel;
+      if (!reel || index >= reel.windows.length) {
+        replayReel = null;
+        return false;
+      }
+      reel.index = index;
+      rp.timeS = reel.windows[index].fromS;
+      rp.prevTimeS = rp.timeS;
+      rp.speed = 1;
+      rp.playing = true;
+      const h = rp.highlights[index];
+      if (h && rp.focusedCarId !== h.carId && rp.cars.some((c) => c.id === h.carId)) rp.focusedCarId = h.carId;
+      // A cut to another moment: the camera starts afresh there
+      cameraRig.reset();
+      audio?.resync();
+      return true;
     };
     const canFlashbackNow = (): boolean => {
       // The kept replay is a race already over: nothing to drive on from
@@ -4898,6 +4934,7 @@ export class DriveSession {
       rp.focusedCarId = "player";
       replayLastFocusId = null;
       replayFrameNow = null;
+      replayReel = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
@@ -4956,6 +4993,8 @@ export class DriveSession {
       replayAudioSoundId = soundFor(carIdNow).id;
       rp.cars = buildReplayCarOptions();
       rp.lapMarkers = rp.buffer.lapMarkers();
+      rp.highlights = findHighlights(rp.buffer, replayPhoneClass ? MAX_HIGHLIGHTS_PHONE : MAX_HIGHLIGHTS);
+      replayReel = null;
       // Neutralise live G-forces, surface/kerb/slip and stall flags so replay cameras and audio start clean
       replayPlayerTelemetry = sanitizeReplayTelemetry(physics.telemetry);
       replayFocusTelemetry = sanitizeReplayTelemetry(physics.telemetry);
@@ -5047,6 +5086,7 @@ export class DriveSession {
       rp.focusedCarId = "player";
       replayLastFocusId = null;
       replayFrameNow = null;
+      replayReel = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
@@ -5186,6 +5226,7 @@ export class DriveSession {
         saved: { timeS: rp.timeS, speed: rp.speed },
       };
       clipRun = run;
+      replayReel = null;
       if (sink.sound) startClipSound(run, 0);
       else startClipPicture(run);
       publishReplayUi();
@@ -5279,12 +5320,14 @@ export class DriveSession {
     };
     this.replaySeek = (tS) => {
       if (clipRun) return;
+      replayReel = null;
       replay.timeS = THREE.MathUtils.clamp(tS, replay.buffer.startS, replay.buffer.endS);
       audio?.resync();
       publishReplayUi();
     };
     this.replaySpeed = (speed) => {
       if (clipRun) return;
+      replayReel = null;
       replay.speed = speed;
       // Shuttle behavior: picking a playback speed while paused starts playing unless already pinned at that boundary
       if (!replay.playing && ((speed < 0 && replay.timeS > replay.buffer.startS + 0.05) || (speed > 0 && replay.timeS < replay.buffer.endS - 0.05))) {
@@ -5297,6 +5340,7 @@ export class DriveSession {
     this.replayStepFrame = (dir) => {
       if (clipRun) return;
       if (!replay.active) return;
+      replayReel = null;
       replay.playing = false;
       replay.timeS = THREE.MathUtils.clamp(replay.timeS + dir / REPLAY_HZ, replay.buffer.startS, replay.buffer.endS);
       audio?.resync();
@@ -5308,6 +5352,24 @@ export class DriveSession {
       replay.focusedCarId = carId;
       audio?.resync();
       cameraRig.reset();
+      publishReplayUi();
+    };
+    this.replayPlayHighlights = () => {
+      if (clipRun || !replay.active || replay.highlights.length === 0) return;
+      replayReel = { windows: highlightWindows(replay.highlights, replay.buffer.startS, replay.buffer.endS), index: 0 };
+      this.unlockAudio();
+      reelGo(0);
+      publishReplayUi();
+    };
+    this.replaySkipHighlight = () => {
+      if (clipRun || !replayReel) return;
+      // Past the last one the reel ends where it is, paused
+      if (!reelGo(replayReel.index + 1)) replay.playing = false;
+      publishReplayUi();
+    };
+    this.replayStopHighlights = () => {
+      if (!replayReel) return;
+      replayReel = null;
       publishReplayUi();
     };
     this.replayCycleCar = (dir) => {
@@ -8588,7 +8650,11 @@ export class DriveSession {
           }
         } else if (rp.playing && !frozen) {
           rp.timeS = THREE.MathUtils.clamp(rp.timeS + (clipStepS ?? dtSeconds) * rp.speed, rp.buffer.startS, rp.buffer.endS);
-          if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
+          if (replayReel && rp.timeS >= replayReel.windows[replayReel.index].toS) {
+            // The highlight is over: on to the next, or (the last one) stop there
+            if (!reelGo(replayReel.index + 1)) rp.playing = false;
+            publishReplayUi();
+          } else if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
             rp.playing = false;
           }
         }
