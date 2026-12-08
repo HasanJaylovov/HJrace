@@ -70,7 +70,7 @@ export function ResultsExportDialog({ open, onClose, exporter }: { open: boolean
   const saveCsv = () => {
     const f = fresh();
     // A byte-order mark so spreadsheet apps read names in any script as UTF-8
-    if (f && !download(`﻿${resultsCsv(f)}`, "text/csv;charset=utf-8", resultsFileName(f, "csv"))) setStatus({ kind: "failed", what: "download" });
+    if (f && !download(`\uFEFF${resultsCsv(f)}`, "text/csv;charset=utf-8", resultsFileName(f, "csv"))) setStatus({ kind: "failed", what: "download" });
   };
   const copyDiscord = () => {
     const f = fresh();
