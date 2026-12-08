@@ -964,8 +964,6 @@
   "multiplayerPanel.settings.racingLineHint": "Explains the room's Racing line setting: it applies while players are in the room, and their own setting returns when they leave.",
   "multiplayerPanel.settings.aiDrivers": "Setting of a private room: how many computer-driven cars (0, 1 or 2) join the race. Row label.",
   "multiplayerPanel.settings.aiDriversNone": "Value shown for the AI drivers setting when the room has none. Short.",
-  "multiplayerPanel.settings.aiDriversHint": "Hint under the AI drivers setting: the AI cars only take part in the race itself, and they are simulated on the host's own computer, so at most two.",
-  "multiplayerPanel.settings.aiDriversHintPhone": "The same hint when the host plays on a phone or tablet, where at most one AI car is allowed.",
   "multiplayerPanel.settings.aiDriversHintMax": "Hint under the AI drivers setting: the AI cars only take part in the race itself, and they are simulated on the host's own computer. {max}: the most AI cars allowed (a number, 6 today).",
   "multiplayerPanel.settings.aiDriversHintPhoneMax": "The same hint when the host plays on a phone or tablet. {max}: the most AI cars allowed there (a number, 2 today).",
   "raceResults.report.open": "Button on an online race's results: report another driver for unfair driving.",

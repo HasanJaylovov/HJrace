@@ -202,8 +202,6 @@
       "setByQualifying": "Défini par les qualifications",
       "aiDrivers": "Pilotes IA",
       "aiDriversNone": "Aucun",
-      "aiDriversHint": "En course uniquement, jamais en essais libres ni en qualifications. Ils tournent sur votre appareil : deux au maximum.",
-      "aiDriversHintPhone": "En course uniquement, jamais en essais libres ni en qualifications. Ils tournent sur votre appareil : un au maximum sur téléphone ou tablette.",
       "start": "Départ",
       "launch": "Lancement",
       "rulePreset": "Règles",

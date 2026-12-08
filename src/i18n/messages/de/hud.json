@@ -202,8 +202,6 @@
       "setByQualifying": "Per Qualifying festgelegt",
       "aiDrivers": "KI-Fahrer",
       "aiDriversNone": "Keine",
-      "aiDriversHint": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: höchstens zwei.",
-      "aiDriversHintPhone": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: auf Handy oder Tablet höchstens einer.",
       "start": "Start",
       "launch": "Startmethode",
       "rulePreset": "Regeln",

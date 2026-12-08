@@ -215,8 +215,6 @@
       "setByQualifying": "Set by qualifying",
       "aiDrivers": "AI drivers",
       "aiDriversNone": "None",
-      "aiDriversHint": "In the race only, never in practice or qualifying. They run on your device: two at most.",
-      "aiDriversHintPhone": "In the race only, never in practice or qualifying. They run on your device: one at most on a phone or tablet.",
       "aiDriversHintMax": "In the race only, never in practice or qualifying. They run on your device: {max} at most.",
       "aiDriversHintPhoneMax": "In the race only, never in practice or qualifying. They run on your device: {max} at most on a phone or tablet.",
       "start": "Start",

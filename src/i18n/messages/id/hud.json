@@ -202,8 +202,6 @@
       "setByQualifying": "Ditentukan kualifikasi",
       "aiDrivers": "Pembalap AI",
       "aiDriversNone": "Tidak ada",
-      "aiDriversHint": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal dua.",
-      "aiDriversHintPhone": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal satu di ponsel atau tablet.",
       "start": "Start",
       "launch": "Peluncuran",
       "rulePreset": "Aturan",

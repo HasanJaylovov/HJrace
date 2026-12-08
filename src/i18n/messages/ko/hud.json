@@ -202,8 +202,6 @@
       "setByQualifying": "예선 결과로 결정",
       "aiDrivers": "AI 드라이버",
       "aiDriversNone": "없음",
-      "aiDriversHint": "레이스에만 참가하며 연습이나 예선에는 참가하지 않습니다. 이 기기에서 실행되며 최대 2명까지입니다.",
-      "aiDriversHintPhone": "레이스에만 참가하며 연습이나 예선에는 참가하지 않습니다. 이 기기에서 실행되며 스마트폰이나 태블릿에서는 최대 1명까지입니다.",
       "start": "스타트",
       "launch": "출발 방식",
       "rulePreset": "규정",

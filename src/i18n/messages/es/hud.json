@@ -202,8 +202,6 @@
       "setByQualifying": "Según la clasificación",
       "aiDrivers": "Pilotos de IA",
       "aiDriversNone": "Ninguno",
-      "aiDriversHint": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: dos como máximo.",
-      "aiDriversHintPhone": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: uno como máximo en un teléfono o tablet.",
       "start": "Salida",
       "launch": "Arranque",
       "rulePreset": "Reglas",

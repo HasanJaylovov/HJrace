@@ -202,8 +202,6 @@
       "setByQualifying": "Theo kết quả phân hạng",
       "aiDrivers": "Tay đua AI",
       "aiDriversNone": "Không có",
-      "aiDriversHint": "Chỉ tham gia đua chính, không tham gia luyện tập hay phân hạng. Chúng chạy trên thiết bị của bạn: tối đa hai xe.",
-      "aiDriversHintPhone": "Chỉ tham gia đua chính, không tham gia luyện tập hay phân hạng. Chúng chạy trên thiết bị của bạn: tối đa một xe trên điện thoại hoặc máy tính bảng.",
       "start": "Kiểu xuất phát",
       "launch": "Đề-pa",
       "rulePreset": "Luật đua",

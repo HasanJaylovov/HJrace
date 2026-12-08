@@ -202,8 +202,6 @@
       "setByQualifying": "Definida pela classificação",
       "aiDrivers": "Pilotos de IA",
       "aiDriversNone": "Nenhum",
-      "aiDriversHint": "Só na corrida, nunca no treino livre ou na classificação. Eles rodam no seu dispositivo: dois no máximo.",
-      "aiDriversHintPhone": "Só na corrida, nunca no treino livre ou na classificação. Eles rodam no seu dispositivo: no máximo um no celular ou tablet.",
       "start": "Largada",
       "launch": "Arrancada",
       "rulePreset": "Regras",

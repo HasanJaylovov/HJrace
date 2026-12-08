@@ -202,8 +202,6 @@
       "setByQualifying": "由排位赛决定",
       "aiDrivers": "AI 车手",
       "aiDriversNone": "无",
-      "aiDriversHint": "仅参与正赛，不参与练习赛或排位赛。AI 在你的设备上运行，最多 2 辆。",
-      "aiDriversHintPhone": "仅参与正赛，不参与练习赛或排位赛。AI 在你的设备上运行，手机或平板上最多 1 辆。",
       "start": "起跑方式",
       "launch": "起步控制",
       "rulePreset": "规则",

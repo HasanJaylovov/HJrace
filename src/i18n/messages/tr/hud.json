@@ -202,8 +202,6 @@
       "setByQualifying": "Sıralama turlarıyla belirlenir",
       "aiDrivers": "Yapay zeka pilotları",
       "aiDriversNone": "Yok",
-      "aiDriversHint": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: en fazla iki.",
-      "aiDriversHintPhone": "Yalnızca yarışta; antrenmanda veya sıralamada asla. Senin cihazında çalışırlar: telefon veya tablette en fazla bir.",
       "start": "Kalkış",
       "launch": "Kalkış yöntemi",
       "rulePreset": "Kurallar",
