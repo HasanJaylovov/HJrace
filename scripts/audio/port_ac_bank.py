@@ -2278,7 +2278,7 @@ def port_events_from_bank(
       `turboMix` (the view's scale, the parameter's top); its blow-off multi instrument on the boost sheet as
       `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow` (`bovDb`: dB on them alone)
     - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
-      change its gear event leaves silent, e.g. `gear_down_ext`)
+      change its gear event leaves silent, e.g. `gear_down_ext`, and `transmission` when the bank has no such event)
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
@@ -2820,6 +2820,11 @@ def port_events_from_bank(
         if loud:
             raise ValueError(f"{name}: {len(loud)} instruments sound at {values}")
         silent.append(name)
+    # A bank with no transmission event at all plays none either (iballobar13's Copa Montana): listed as its source's
+    # silent transmission, as a bank whose transmission event plays nothing lists it under `silent`
+    if "transmission" not in spec and "transmission" not in silent \
+            and not any(path.rsplit("/", 1)[-1] == "transmission" and g in tables.events for g, path in tables.event_paths.items()):
+        silent.append("transmission")
     # (after any view's gear change the source leaves silent, `gear_down_ext`)
     manifest["silentEvents"] = manifest.get("silentEvents", []) + silent
 

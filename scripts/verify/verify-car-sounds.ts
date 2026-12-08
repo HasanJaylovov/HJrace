@@ -54,14 +54,11 @@ function check(name: string, cond: boolean, detail = ""): void {
  * keeps its recordings' own rise and fall with the revs, its overrun far under its on-load sweep at low revs
  * (port_ego_bdl.py). Its loops and one-shots are only checked to be within full scale; the files themselves are left
  * as their author made them
- *
- * `noTransmission`: a bank with no transmission event, which plays none: its manifest must list no transmission
  */
 interface ExpectedSound {
   sound: CarSoundSource;
   maxIdleRpm: number;
   authorLevels?: true;
-  noTransmission?: true;
 }
 
 const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
@@ -88,8 +85,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "chaparral-2d": { sound: CHAPARRAL_2D_SOUND, maxIdleRpm: 1400 },
   "chaparral-2d-67": { sound: CHAPARRAL_2D_67_SOUND, maxIdleRpm: 1400 },
   "porsche-934-rsr": { sound: PORSCHE_934_RSR_SOUND, maxIdleRpm: 1400 },
-  // Its idle at 1730 rpm [spec engine.ini MINIMUM]; its bank has no transmission event
-  "copa-montana": { sound: COPA_MONTANA_SOUND, maxIdleRpm: 1900, noTransmission: true },
+  // Its idle at 1730 rpm [spec engine.ini MINIMUM]
+  "copa-montana": { sound: COPA_MONTANA_SOUND, maxIdleRpm: 1900 },
   // A 2007 V8 idles at 4000 rpm [spec engine.ini MINIMUM]
   "f1-2007": { sound: F12007_SOUND, maxIdleRpm: 4500 },
   // Its idle at 3400 rpm [spec engine.ini MINIMUM]
@@ -138,7 +135,7 @@ const repoBanks = new Set(
   [...REPO_CAR_IDS].flatMap((id) => [carById(id as CarId).sound.id, ...(carById(id as CarId).skins ?? []).flatMap((s) => (s.sound ? [s.sound.id] : []))])
 );
 const gitIgnored = (path: string): boolean => spawnSync("git", ["check-ignore", "-q", path]).status === 0;
-for (const [bankId, { sound, maxIdleRpm, authorLevels, noTransmission }] of seenBanks) {
+for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const relDir = join("public", sound.assetDir.replace(/^\/+|\/+$/g, ""));
   const manifestPath = join(relDir, "manifest.json");
   if (!existsSync(manifestPath) && (!repoBanks.has(bankId) || gitIgnored(manifestPath))) {
@@ -281,21 +278,14 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels, noTransmission }] of seen
   const transOff = (m.transmission ?? []).filter((t) => t.layer === "off");
   // A bank ported from its FMOD events plays its one transmission recording with its event's throttle curve
   const ownTransmission = !!m.transmissionMix && transOn.length >= 1 && transOn.every((t) => (t.gain?.length ?? 0) > 1);
-  // (A bank whose source leaves its transmission event silent at every speed lists it in `silentEvents` and has none)
+  // (A bank whose source plays no transmission, its event silent at every speed or not in the bank at all, lists it in
+  // `silentEvents` and has none)
   const silentTransmission = !!m.silentEvents?.includes("transmission");
-  if (noTransmission) {
-    check(
-      `${bankId} transmission: none, as its bank has no transmission event`,
-      (m.transmission ?? []).length === 0 && !m.transmissionMix,
-      `on=${transOn.length}, off=${transOff.length}`
-    );
-  } else {
-    check(
-      `${bankId} transmission: ${silentTransmission ? "none, as its source's silent event" : ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
-      silentTransmission ? (m.transmission ?? []).length === 0 : transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
-      `on=${transOn.length}, off=${transOff.length}`
-    );
-  }
+  check(
+    `${bankId} transmission: ${silentTransmission ? "none, as its source plays none" : ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
+    silentTransmission ? (m.transmission ?? []).length === 0 && !m.transmissionMix : transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
+    `on=${transOn.length}, off=${transOff.length}`
+  );
   for (const t of m.transmission ?? []) {
     referencedFiles.add(t.file);
     check(
