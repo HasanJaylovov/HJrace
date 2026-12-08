@@ -263,6 +263,7 @@ dynamometer torque and the free idle match the physics (`LcGt3Config.ts`), [desi
 | Primaries | 760 mm, about 50 mm, equal length, four-into-one per bank | [sourced] 660-810 mm and 44.5-50.8 mm for an 8000 rpm flat-plane V8 (Blair's wave formula) |
 | Silencer | Engine Simulator's own race-silencer responses: the near bank's 1500 mm pipe into one, the far bank's 1900 mm, 4.4 dB quieter, into another | [design] the class's 110 dB(A) static limit means a real silencer, not open pipes; the two banks apart, see "Banks" |
 | Air noise, timing jitter | 0.2, 0.05 (were 1.0, 0.5) | [calibrated] by ear and spectrum: at the old values the loops were a tone under a flat 2-8 kHz hiss |
+| Each cylinder's exhaust level | 1.0, 0.68, 1.3, 0.8 on the near bank, 1.25, 0.72, 0.6, 1.1 on the far (were all within 4 % of 1) | [design] the sound only, the torque the same to the newton-metre; see "Banks" |
 
 Full-load torque at the crank against the physics (N m; the physics' shaft power cap holds the top end lower in the
 car):
@@ -293,6 +294,19 @@ BMW M6 GT3 banks): this split was the most convincing LC-GT3 in every set. Over 
 down-shift, a pull and a lift-off, both views) it then beat the round-two bank in every set of both runs. It still
 trails the AMG in every set, and the M6 in all but the idle, where it came above the M6 in three runs of six outside and
 one of four in the cockpit.
+
+Even with the banks apart, the cylinders within each bank sounded alike, so the half orders a flat-plane V8 has when
+its cylinders differ (0.5 and 1.5 times the crank speed, under the 2nd and 4th) were all but missing: at 4000 rpm on
+full load the 1.5 order sat 19 dB under the 4th, at idle the half order 47 dB under. A real engine's cylinders never
+sound alike (their runners join the collector at different places, and no two burn the same), so each cylinder's
+exhaust pulse now has its own level, from 0.6 to 1.3 (`sound_attenuation`, which only the sound reads: the
+dynamometer torque is the same on all 48 rows). The half orders come up 8-18 dB (the 1.5 order to 1 dB under the 4th
+at 4000 rpm, the half order to 36 dB under at idle) and the 2nd and 4th stay where they were. Through the player that
+is the low end the judges kept asking for: 80-200 Hz went from 2.9 to 14.4 % of the cockpit pull's energy, and from
+1.1 to 5.4 % outside. In the blind tests on 8 Dec 2026 (round 13, on its own) it beat the round-3 bank in all eight
+sets of both runs, and the round-4 bank with it (round 14, with the coast noise and the transaxle) beat the round-3
+bank in nine sets of ten in one run and all ten in the other. Without it, the coast noise and the transaxle alone lost
+the outside idle in both runs.
 
 ### Idle
 
