@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Restzeit"
+  },
   "racesCard": {
     "region": "Rennen",
     "description": "{car} · {laps, plural, one {# Runde} other {# Runden}} · alle {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "Du: {starts, plural, one {{starts} Rennen} other {{starts} Rennen}} · {wins, plural, one {{wins} Sieg} other {{wins} Siege}} · {podiums, plural, one {{podiums} Podium} other {{podiums} Podien}} · Bestplatzierung P{best}",
     "nextRaces": "Nächste Rennen",
     "raceCar": "{car} · {laps, plural, one {# Runde} other {# Runden}}",
+    "descriptionTimed": "{car} · {minutes} min · jede Stunde",
+    "raceCarTimed": "{car} · {minutes} min",
+    "long": "Langes Rennen",
+    "longRaceTyres": "Keine Boxenstopps gegen andere Spieler: Wähle in der Garage Reifen, die {minutes} Minuten halten.",
     "weekly": "Wochenchallenge",
     "seatsTaken": "<b>{count} / {seats}</b> Plätze belegt",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} Plätze belegt",
@@ -195,6 +202,12 @@
       "weather": "Wetter",
       "timeOfDay": "Tageszeit",
       "timeSpeed": "Zeitablauf",
+      "length": "Rennlänge",
+      "lengthLaps": "Runden",
+      "lengthTime": "Zeit",
+      "lengthTimeHint": "Ist die Zeit abgelaufen, beendet der Führende seine angefangene Runde, danach beenden alle ihre.",
+      "raceTime": "Zeit",
+      "raceMinutes": "{minutes} min",
       "laps": "Runden",
       "qualifying": "Qualifying",
       "qualifyingHint": "Beste saubere Runde bestimmt die Startaufstellung",
@@ -202,6 +215,8 @@
       "setByQualifying": "Per Qualifying festgelegt",
       "aiDrivers": "KI-Fahrer",
       "aiDriversNone": "Keine",
+      "aiDriversHintMax": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: höchstens {max}.",
+      "aiDriversHintPhoneMax": "Nur im Rennen, nie im Training oder Qualifying. Sie laufen auf deinem Gerät: auf Handy oder Tablet höchstens {max}.",
       "start": "Start",
       "launch": "Startmethode",
       "rulePreset": "Regeln",
@@ -339,6 +354,13 @@
       "clear": "Löschen",
       "turnPrefix": "Die Adresse muss mit turn: oder turns: beginnen",
       "ownRelay": "Eigener Relay-Server wird verwendet"
+    },
+    "lastRace": {
+      "title": "Letztes Rennen",
+      "kept": "{minutes, plural, one {# Minute} other {# Minuten}} deines letzten Online-Rennens, gespeichert bis dein nächstes startet.",
+      "keptLast": "{minutes, plural, one {Die letzte # Minute} other {Die letzten # Minuten}} deines letzten Online-Rennens, gespeichert bis dein nächstes startet.",
+      "watch": "Replay ansehen",
+      "otherCar": "Wechsle zurück zu dem Auto, mit dem du gefahren bist, um es anzusehen."
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "Qualifying beenden",
       "endingQualifying": "Startaufstellung wird festgelegt…",
       "watchReplay": "Replay ansehen",
+      "watchLastRace": "Letztes Rennen ansehen",
       "enterVr": "VR starten",
       "settings": "Einstellungen",
       "mainMenu": "Hauptmenü",
@@ -701,7 +724,8 @@
     "allowMotion": "Bewegung erlauben",
     "tapForTilt": "Tippen für Neigung",
     "tiltBlocked": "Neigung blockiert · Erneut",
-    "noTiltSensor": "Kein Neigungssensor"
+    "noTiltSensor": "Kein Neigungssensor",
+    "auto": "Auto"
   },
   "replayBar": {
     "region": "Replay-Steuerung",
@@ -732,6 +756,17 @@
     "flashbackTitle": "Flashback: ab diesem Moment weiterfahren ({key}, aktuelle Runde wird ungültig)",
     "flashback": "Flashback",
     "exit": "Beenden",
+    "lastRace": "Letztes Rennen",
+    "lastMinutes": "Letzte {minutes} min",
+    "showHud": "Replay-HUD einblenden",
+    "hideHud": "Replay-HUD ausblenden",
+    "highlights": "Highlights",
+    "highlightsTitle": "{count, plural, one {# Highlight} other {Alle # Highlights}} hintereinander abspielen",
+    "skipHighlight": "Überspringen",
+    "skipHighlightTitle": "Nächstes Highlight ({key})",
+    "stopHighlights": "Stoppen",
+    "stopHighlightsTitle": "Highlights stoppen und ab hier weitersehen",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Freie Kamera · Ziehen: umschauen · WASD: fliegen · Q/E: Höhe · Scrollen: Tempo · R: zurücksetzen",
       "playPause": "Abspielen / Pause",
@@ -770,7 +805,23 @@
       "failed": "Dieser Browser konnte den Clip nicht aufnehmen. Nichts wurde gespeichert.",
       "cancel": "Abbrechen",
       "close": "Schließen"
+    },
+    "highlightKind": {
+      "contact": "{car} und {other} berühren sich",
+      "contactAlone": "{car} hat Kontakt",
+      "wall": "{car} trifft die Mauer",
+      "overtake": "{car} überholt {other}",
+      "offTrack": "{car} kommt von der Strecke ab",
+      "slide": "{car} rutscht",
+      "fastestLap": "Schnellste Runde: {car}"
     }
+  },
+  "replayHud": {
+    "region": "Verfolgtes Auto",
+    "position": "P{position}/{of}",
+    "pit": "Box",
+    "offTrack": "Neben der Strecke",
+    "trace": "Gas, Bremse und Lenkung der letzten {seconds} Sekunden"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "Fahrtasten",
       "brake": "Bremse",
       "throttle": "Gas",
-      "gearButtons": "Gangtasten"
+      "gearButtons": "Gangtasten",
+      "shiftUp": "Hochschalten",
+      "shiftDown": "Runterschalten"
     },
     "resetPart": "Zurücksetzen",
     "hidden": "Ausgeblendet",
     "showPart": "{part} einblenden",
     "hidePart": "{part} ausblenden",
     "resize": "Ziehen zum Skalieren",
+    "rowHint": "Tippe auf eine dieser Tasten, um sie einzeln zu verschieben oder ihre Größe zu ändern.",
     "resetAll": "Layout zurücksetzen",
+    "swapSides": "Seiten tauschen",
     "cancel": "Abbrechen",
     "done": "Fertig"
   },

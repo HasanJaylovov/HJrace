@@ -178,6 +178,7 @@
       "refused": "Die Online-Bestenliste hat diese Runde abgelehnt",
       "trialLimits": "Diese Runde hat die Streckenlimits verletzt",
       "trialWall": "Diese Runde wurde wegen Mauerkontakt gestrichen",
+      "wallHit": "Diese Runde hatte einen harten Mauerkontakt und bleibt außerhalb der Online-Bestenlisten",
       "trialAutopilot": "Der Autopilot ist einen Teil dieser Runde gefahren"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Grafik für diese Grafikkarte auf Niedrig mit Automatischer Qualität gesetzt. Du kannst das in den Einstellungen ändern.",
     "loadFailedStaying": "Laden der Strecke fehlgeschlagen. {circuit} bleibt geladen.",
     "loadFailedDefault": "Laden der Strecke fehlgeschlagen. {circuit} geladen.",
+    "loadCrashedDefault": "{failed} konnte nicht fertig geladen werden. Stattdessen wurde {circuit} geöffnet.",
+    "loadCrashedLow": "Grafik auf Niedrig gesetzt, nachdem das letzte Laden unerwartet abgebrochen wurde.",
     "noCircuitsTitle": "Keine Strecken in dieser Kopie",
     "noCircuits": "Die Strecken des Spiels liegen auf librecorsa.org, und diese Kopie enthält sie nicht. Spiel stattdessen auf der Website.",
     "playOnSite": "Auf librecorsa.org spielen",
