@@ -227,6 +227,30 @@ check(
   JSON.stringify(rCustomParenLicense.comment?.split("\n")[2]),
 );
 
+for (const [license, shown] of [
+  ["Все права защищены", "Все права защищены"],
+  ["保留所有权利", "保留所有权利"],
+  ["Licence personnalisée", "Licence personnalisée"],
+  ["Tüm hakları saklıdır ＠someone", "Tüm hakları saklıdır someone"],
+] as const) {
+  const r = triageIssue({
+    title: "[Car request] Non-English license test",
+    labels: ["content-request"],
+    authorAssociation: "NONE",
+    body: [
+      "### Model link", "", "https://example.invalid/model", "",
+      "### Creator / modder", "", "IndependentModder", "",
+      "### License", "", license, "",
+      "### Permission to use it", "", "The license allows it",
+    ].join("\n"),
+  });
+  check(
+    `Non-English License "${license}" stays readable`,
+    r.action === "close" && r.reason === "needs-permission" && Boolean(r.comment?.includes(`(\`${shown}\`)`)),
+    JSON.stringify(r.comment?.split("\n")[2]),
+  );
+}
+
 const rLongLicense = triageIssue({
   title: "[Car request] Long license test",
   labels: ["content-request"],

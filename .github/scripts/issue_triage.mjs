@@ -40,14 +40,18 @@ const LOW_EFFORT_SET = new Set(rules.lowEffortExact.map(normalizePhrase));
 
 // User-supplied issue fields reach bot comments (which attachment_guard exempts), so strip
 // newlines, URL schemes, and non-plain characters before wrapping in an inline code span.
+// Letters, marks and digits of any script stay, so a licence written in Russian or Chinese reads as written.
 const plainField = (value, fallback = "empty") =>
-  String(value ?? "")
-    .replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ")
-    .replace(/:\/\//g, " ")
-    .replace(/[^\w ./+-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80)
+  [
+    ...String(value ?? "")
+      .replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ")
+      .replace(/:\/\//g, " ")
+      .replace(/[^\p{L}\p{M}\p{N}_ ./+-]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  ]
+    .slice(0, 80) // by code point, so a letter outside the BMP is never cut in half
+    .join("")
     .trim() || fallback;
 
 const codeField = (value, fallback = "empty") => `\`${plainField(value, fallback)}\``;
