@@ -919,6 +919,18 @@ export function testTarget(run: CareerRun, refLapMs: number, refBase: number): {
   return { ms: aiQualifyingMs(refLapMs, refBase, paces[Math.min(paces.length - 1, Math.max(0, places - 1))]), skill };
 }
 
+/** Why a career can't be driven on this build (a round or a test day); null when it can */
+export type DriveBlock = { reason: "carMissing"; car: string };
+
+/**
+ * A season saved by a build with a car this one lacks (a newer build, or one with more cars) is never driven: another car
+ * would stand in for it. The screens say why from this
+ */
+export function driveBlockOf(run: CareerRun, content: CareerContent): DriveBlock | null {
+  const car = run.season?.settings.car;
+  return car && !content.cars.has(car) ? { reason: "carMissing", car } : null;
+}
+
 /** What the race of the next round is: its circuit, laps, stops, the field's skill and drivers */
 export interface CareerRacePlan {
   roundIndex: number;

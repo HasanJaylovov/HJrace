@@ -1,0 +1,183 @@
+/**
+ * What a career round's race tells scoring version 2 and adaptive AI about the player, read from the race as it runs:
+ * nothing here changes the race, the car, its laps or what the lap boards keep.
+ *
+ * - **Laps led and the running position**: the player's place as each lap ends (at each new lap, and at the flag for
+ *   the last one). Laps led are counted as the career always has.
+ * - **Clean laps**: a lap completed with no track-limit strike, no off-track excursion, no contact race control charged
+ *   to the player (a collision penalty or a warning for contact) and no pit-lane speeding. A lap not completed is not
+ *   clean.
+ * - **Incidents** (the multiplier's incidents part, and the clean-race bonus at none): each track-limit strike, each
+ *   contact charged to the player (a collision penalty or a contact warning), and each other call race control makes on
+ *   the player's driving (pit-lane speeding, a pass under yellow, ignoring blue flags, the Virtual Safety Car delta, a
+ *   jump start, a formation or overtaking call). Not incidents: an excursion that was no strike (no advantage, or
+ *   cleared), a contact judged a racing incident or the other driver's fault, and the stops or tyre rules missed at the
+ *   flag (time added for strategy, not driving).
+ * - **Realism**: the lowest level in force at any point from the lights out to the flag.
+ * - **Pace** (adaptive AI): the medians of the player's clean race laps and of the AI field's laps, each left out on
+ *   lap 1 (the start), on a lap in or out of the pits, and on a lap under the Virtual Safety Car; a car out of the race
+ *   is left out of the field's. Qualifying's laps beside them.
+ *
+ * Its sources: the race status the page gets a few times a second (positions, laps, lap times, race control's calls on
+ * the player by lap: `RaceStatus.playerCalls`), and the page's own track-limits verdicts by lap
+ * (`DriveSession.raceLapMarks`). Pure: no React, no DOM.
+ */
+import type { RaceStatus } from "@/types/f1";
+import { SIM_REALISM_LEVELS, type SimRealism } from "@/lib/sim/sim-realism";
+import { medianOf } from "./adaptive-ai";
+import type { RacePace } from "./career-state";
+
+/** The page's track-limits verdicts on the player by race lap: each strike, and each excursion judged */
+export interface LapMarks {
+  strikes: readonly number[];
+  offs: readonly number[];
+}
+
+/** Race control's calls that are not incidents: time added at the flag for stops or tyre rules not met (and track limits, counted by the page) */
+const NOT_INCIDENTS: ReadonlySet<string> = new Set(["pit_stop_missed", "compound_rule_missed", "track_limits"]);
+/** Race control's calls that spoil a lap's clean mark (with a strike and an excursion, judged by the page) */
+const UNCLEAN: ReadonlySet<string> = new Set(["collision", "contact_warning", "pit_speeding"]);
+
+interface CarLaps {
+  /** The lap the car was last seen on */
+  lap: number;
+  /** Lap times of the laps completed (lap → ms) */
+  times: Map<number, number>;
+  /** Laps it was in the pit lane on, or under the Virtual Safety Car */
+  spoiled: Set<number>;
+  retired: boolean;
+  finished: boolean;
+}
+
+export interface RoundTallyResult {
+  lapsLed: number;
+  /** Mean place at the end of each lap completed; null without one */
+  avgPos: number | null;
+  cleanLaps: number;
+  incidents: number;
+  /** The lowest realism level in force during the race; null when the race was never seen running */
+  realism: SimRealism | null;
+  /** Laps completed, as the classification has them */
+  lapsCompleted: number;
+  pace: RacePace;
+}
+
+export class RoundTally {
+  /** The player's lap last seen (0 before the lights) */
+  private lastLap = 0;
+  private lapsLedCount = 0;
+  /** The player's place at the end of each lap (index = lap - 1) */
+  private readonly endPlaces: number[] = [];
+  private flagSeen = false;
+  private lowest: SimRealism | null = null;
+  private readonly cars = new Map<string, CarLaps>();
+
+  /** Laps led so far */
+  get lapsLed(): number {
+    return this.lapsLedCount;
+  }
+
+  /** The player's laps completed so far (as the tally has seen them end) */
+  get lapsDone(): number {
+    return this.endPlaces.length;
+  }
+
+  /** One race status as the page has it, and the realism level in force now */
+  observe(race: RaceStatus, realism: SimRealism, totalLaps: number): void {
+    if (race.phase === "lights") return;
+    if (!this.flagSeen) this.noteRealism(realism);
+    // A lap is led when the player is in front as it ends: at each new lap, and at the flag for the last one
+    if (race.phase === "racing" && race.lap > this.lastLap) {
+      if (this.lastLap > 0) {
+        if (race.position === 1) this.lapsLedCount++;
+        // Laps passed between two looks (a stall of the page) end at the place seen
+        for (let k = this.endPlaces.length; k < race.lap - 1; k++) this.endPlaces.push(race.position);
+      }
+      this.lastLap = race.lap;
+    }
+    const total = race.totalLaps ?? totalLaps;
+    if (race.phase === "finished" && !this.flagSeen && this.lastLap > 0 && this.lastLap <= total && race.results?.some((r) => r.isPlayer)) {
+      this.flagSeen = true;
+      if (race.position === 1) this.lapsLedCount++;
+      const me = race.results.find((r) => r.isPlayer);
+      if (me && !me.dnf && !me.dq) for (let k = this.endPlaces.length; k < Math.max(this.lastLap, me.lapsCompleted ?? 0); k++) this.endPlaces.push(race.position);
+      this.lastLap = total + 1;
+    }
+    this.observeLaps(race);
+  }
+
+  /** The realism level in force now (also from outside a status: a change of settings) */
+  noteRealism(level: SimRealism): void {
+    if (this.lowest === null || SIM_REALISM_LEVELS.indexOf(level) < SIM_REALISM_LEVELS.indexOf(this.lowest)) this.lowest = level;
+  }
+
+  private observeLaps(race: RaceStatus): void {
+    const vsc = Boolean(race.vsc);
+    for (const row of race.standings) {
+      const key = row.isPlayer ? "" : row.driverCode;
+      let car = this.cars.get(key);
+      if (!car) this.cars.set(key, (car = { lap: row.lap, times: new Map(), spoiled: new Set(), retired: false, finished: false }));
+      if (row.retired || row.dq) car.retired = true;
+      if (car.finished) continue;
+      if (row.lap > car.lap) {
+        // The lap just ended (the time the race gives it is its last lap's)
+        if (row.lastLapMs && row.lastLapMs > 0 && row.lap === car.lap + 1) car.times.set(car.lap, row.lastLapMs);
+        car.lap = row.lap;
+      } else if (row.finished) {
+        // The flag: the last lap ends without a new one starting
+        if (row.lastLapMs && row.lastLapMs > 0) car.times.set(car.lap, row.lastLapMs);
+        car.finished = true;
+      }
+      if (row.inPit || vsc) car.spoiled.add(row.lap);
+    }
+  }
+
+  /** The race's numbers, with the page's verdicts and qualifying's reference base (absent: 1) */
+  result(race: RaceStatus | undefined, marks: LapMarks, qualifyingRefBase?: number): RoundTallyResult {
+    const me = race?.results?.find((r) => r.isPlayer);
+    const lapsCompleted = Math.max(0, me?.lapsCompleted ?? this.endPlaces.length);
+    const calls = race?.playerCalls ?? [];
+    const unclean = new Set<number>([...marks.strikes, ...marks.offs, ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
+    let cleanLaps = 0;
+    for (let lap = 1; lap <= lapsCompleted; lap++) if (!unclean.has(lap)) cleanLaps++;
+    const incidents = marks.strikes.length + calls.filter((c) => !NOT_INCIDENTS.has(c.reason)).length;
+    const places = this.endPlaces.slice(0, lapsCompleted);
+    const avgPos = places.length ? places.reduce((a, b) => a + b, 0) / places.length : null;
+    // Pace: from lap 2, laps in or out of the pits and under the Virtual Safety Car left out; the player's clean ones only
+    const lapsOf = (car: CarLaps | undefined, keep: (lap: number) => boolean) =>
+      car ? [...car.times].filter(([lap]) => lap >= 2 && !car.spoiled.has(lap) && keep(lap)).map(([, ms]) => ms) : [];
+    const playerLaps = lapsOf(this.cars.get(""), (lap) => !unclean.has(lap));
+    const fieldLaps = [...this.cars].filter(([k, car]) => k !== "" && !car.retired).flatMap(([, car]) => lapsOf(car, () => true));
+    const quali = race?.qualifying;
+    const playerQ = quali?.find((q) => q.isPlayer)?.lapMs ?? null;
+    const fieldQ = medianOf((quali ?? []).filter((q) => !q.isPlayer && q.lapMs !== null && q.lapMs > 0).map((q) => q.lapMs as number));
+    return {
+      lapsLed: this.lapsLedCount,
+      avgPos,
+      cleanLaps,
+      incidents,
+      realism: this.lowest,
+      lapsCompleted,
+      pace: {
+        playerMedianMs: medianOf(playerLaps),
+        fieldMedianMs: medianOf(fieldLaps),
+        playerQualifyingMs: playerQ,
+        fieldQualifyingMedianMs: fieldQ,
+        ...(qualifyingRefBase !== undefined ? { qualifyingRefBase } : {}),
+      },
+    };
+  }
+
+  /**
+   * The race so far, for the pause menu: clean laps among the laps completed, laps led, the player's place now (the
+   * lap under way is not judged yet)
+   */
+  live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; lapsLed: number } {
+    const lapsDone = this.endPlaces.length;
+    const calls = race.playerCalls ?? [];
+    const unclean = new Set<number>([...marks.strikes, ...marks.offs, ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
+    let cleanLaps = 0;
+    for (let lap = 1; lap <= lapsDone; lap++) if (!unclean.has(lap)) cleanLaps++;
+    return { lapsDone, cleanLaps, lapsLed: this.lapsLedCount };
+  }
+}
