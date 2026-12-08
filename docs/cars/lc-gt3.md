@@ -33,8 +33,7 @@ Art. 257A governs how a homologated GT3 car is raced and checked; its numeric li
 - **Ground clearance at least 50 mm** at any time (Art. 1200.1): static ride heights 55 mm front, 70 mm rear.
 - **The wheel above the hub centreline must not be visible in plan or front view** (Art. 1102.1): the 1.70 m front
   and 1.69 m rear tracks put the tyres' outer faces at 1.0075 m a side on both axles, inside the body's 1.024 m
-  half-width. The model is still built on the old 1.76/1.735 m tracks (`TRACK_F`, `TRACK_R` in
-  `scripts/cars/build_lc_gt3_body.py`), where the tyres stood up to 3 cm proud of the arches: rebuild it on the new ones.
+  half-width. The model is built on the same tracks (`TRACK_F`, `TRACK_R` in `scripts/cars/build_lc_gt3_body.py`).
 - **Rain light within 10 cm of the centreline, at least 35 cm above the reference plane and 45 cm behind the rear wheel
   centreline** (Art. 503.3.c): on the centre line under the tail lozenge, 0.44 m up and 0.59 m behind the rear axle.
   The headlamps are the slit lamps at the nose's corners, with no extra lamps (Art. 503.1).
