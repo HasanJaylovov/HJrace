@@ -349,11 +349,13 @@ export interface ERSData {
    */
   regulations?: 'f1-2026' | 'f1-2025';
   /**
-   * Under `regulations: 'f1-2026'`, a hot lap's run-up (`F12026CarSim.resetToStartGrid`) is the out-lap's end: the motor
-   * idle and the management released to the line, so the lap starts with the store as full as the out-lap left it.
-   * Absent: the run-up deploys as any lap does
+   * Under `regulations: 'f1-2026'`, a hot lap's run-up (`F12026CarSim.resetToStartGrid`) as the out-lap's end. 'idle':
+   * the motor idle and the management released to the line, so the lap starts with the store as full as the out-lap
+   * left it. 'fill': the run-up deploys as any lap does and the store is full at the step that crosses the line, as the
+   * out-lap's charge leaves it; the top-up counts against no lap's recharge. Absent: the run-up deploys as any lap does
+   * and the lap starts with what it left
    */
-  runUpIdle?: boolean;
+  runUp?: 'idle' | 'fill';
   /** Coaxial exhaust-turbine Motor Generator Unit – Heat (`regulations: 'f1-2025'`) */
   mguH?: MguHData;
   /** Standing-start MGU-K deploy lockout speed (km/h, FIA 2025 Art. 5.3.2: 100 km/h); absent: no lockout */

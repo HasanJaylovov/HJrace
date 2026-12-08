@@ -1764,10 +1764,13 @@ export class VehiclePhysics {
    */
   public ersBrakeAheadAt: ((s: number) => number) | null = null;
   /**
-   * A hot lap's run-up as the out-lap's end (the adapter's, `ERSData.runUpIdle`): from this lap distance (m) to the line
-   * the motor idles and the control is released, ending at the very step that crosses the line; null: no run-up
+   * A hot lap's run-up as the out-lap's end (the adapter's, `ERSData.runUp`): from this lap distance (m) to the line,
+   * ending at the very step that crosses the line, the motor idles and the control is released ('idle'), or the store
+   * is filled at that step ('fill'); null: no run-up
    */
-  public ersRunUpIdleFromM: number | null = null;
+  public ersRunUpFromM: number | null = null;
+  /** A run-up that ends with the store full ('fill'): armed on it, spent at the line, dropped by a placement */
+  private ersRunUpFillArmed = false;
   /** Lap progress from `locateProgress` (NaN without it) */
   public trackProgress = Number.NaN;
   /** The wake of the cars around and the aero damage together (car-damage.ts `withDamage`) */
@@ -2792,6 +2795,7 @@ export class VehiclePhysics {
     this.drsArmedZones.clear();
     this.lastDrsZoneId = null;
     this.trackProgress = Number.NaN;
+    this.ersRunUpFillArmed = false;
     this.wallContactNow = false;
     this.mapAeroFrontN = 0;
     this.mapAeroRearN = 0;
@@ -3584,7 +3588,18 @@ export class VehiclePhysics {
       p = this.locateProgress(this.position.x, this.position.z);
       const prev = this.trackProgress;
       if (Number.isFinite(prev) && Number.isFinite(p)) {
-        if (prev > 0.9 && p < 0.1) this.resetLapEnergy(true);
+        const wrapped = prev > 0.9 && p < 0.1;
+        // A hot lap's run-up that ends with the store full (`ERSData.runUp` 'fill'): the out-lap's charge, outside any
+        // lap's recharge, at this lap wrap. Armed on the run-up, so it holds when the adapter's line, a frame-timed
+        // one, lands a step before this one and ends the run-up (`ersRunUpFromM` null): the same step at any frame rate
+        if (this.ers2026 && this.config.ers.runUp === 'fill') {
+          if (this.ersRunUpFromM !== null) this.ersRunUpFillArmed = true;
+          if (wrapped && this.ersRunUpFillArmed) {
+            this.ersEnergyJ = this.config.ers.ERS_MAX_CHARGE;
+            this.ersRunUpFillArmed = false;
+          }
+        }
+        if (wrapped) this.resetLapEnergy(true);
         // Detection points crossed going forward this step (a jump of more than 5 % of a lap is a teleport)
         let d = p - prev;
         if (d > 0.5) d -= 1;
@@ -5102,11 +5117,12 @@ export class VehiclePhysics {
         pK = -mode.partThrottleHarvestW;
       } else if (
         this.ers2026 &&
-        this.ersRunUpIdleFromM !== null &&
+        this.config.ers.runUp === 'idle' &&
+        this.ersRunUpFromM !== null &&
         Number.isFinite(this.trackProgress) &&
-        this.trackProgress * this.lapLengthM >= this.ersRunUpIdleFromM
+        this.trackProgress * this.lapLengthM >= this.ersRunUpFromM
       ) {
-        // A hot lap's run-up (`ersRunUpIdleFromM`): nothing deployed or superclipped, the control released
+        // A hot lap's run-up (`ersRunUpFromM`): nothing deployed or superclipped, the control released
       } else if (this.ers2026 && inp.throttle > 0.05) {
         // The 2026 F1 rules (ers-2026.ts): the ERS-K's power against road speed, the control unit's cuts flat out at
         // the rules' rates, and superclipping. The traction maps (the mode's low-speed delivery, the gear's) under it
