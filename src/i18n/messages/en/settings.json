@@ -852,6 +852,16 @@
       "hint": "Sends frames to the screen sooner in Chrome. May tear. Takes effect when the next circuit loads.",
       "offUltra": "Not available on Ultra"
     },
+    "maxVisibleCars": {
+      "label": "Max visible cars",
+      "hint": "Only the cars nearest the camera are drawn. The others keep racing, and the cars around you are always drawn. Fewer helps slower devices in big races.",
+      "options": {
+        "autoAll": "Auto (all)",
+        "autoCount": "Auto ({count})",
+        "all": "All",
+        "count": "{count} cars"
+      }
+    },
     "gamepadEvents": {
       "label": "Controller input events",
       "hint": "Uses newer Chrome controller events when available. Same values, sometimes lower latency."

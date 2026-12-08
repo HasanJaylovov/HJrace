@@ -12,6 +12,7 @@ import { TILT_DEAD_ZONE_MAX_DEG, TILT_LINEARITY_MAX, TILT_LINEARITY_MIN, isTouch
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, DRIVING_CAMERA_MODES } from "@/lib/render/camera-modes";
 import { RENDER_SCALE_FLOOR, UPSCALE_MODES, sharpLowStepAllowed } from "@/lib/render/adaptive-quality";
+import { MAX_VISIBLE_CARS_CHOICES, autoMaxVisibleCars, parseMaxVisibleCars } from "@/lib/render/visible-cars";
 import { CAMERA_FEEL_FOV_MAX_DEG } from "@/lib/render/camera-feel";
 import { deviceGpuClass } from "@/lib/render/gpu-health";
 import {
@@ -1243,6 +1244,30 @@ export const lowLatencyCanvas = toggle({
   // WebGPU's canvas has no such option
   off: (env) => (env.settings.graphics.quality === "ultra" && env.ultraAvailable ? rt("lowLatencyCanvas.offUltra") : null),
   ...graphics("lowLatencyCanvas"),
+});
+
+/**
+ * Max visible cars (render/visible-cars.ts): only the cars nearest the camera drawn in a big field. Auto follows the
+ * preset (and says what it stands for on this one); a number is the player's own and stays through preset changes
+ */
+export const maxVisibleCars = choice("select", {
+  id: "maxVisibleCars",
+  get label() { return rt("maxVisibleCars.label"); },
+  hint: () => rt("maxVisibleCars.hint"),
+  options: (env) => {
+    const auto = autoMaxVisibleCars(env.settings.graphics.quality, mobileClassGpu());
+    return [
+      { id: "auto", label: auto === 0 ? rt("maxVisibleCars.options.autoAll") : rt("maxVisibleCars.options.autoCount", { count: auto }) },
+      ...MAX_VISIBLE_CARS_CHOICES.map((n) => ({
+        id: String(n),
+        label: n === 0 ? rt("maxVisibleCars.options.all") : rt("maxVisibleCars.options.count", { count: n }),
+      })),
+    ];
+  },
+  read: (env) => String(env.settings.graphics.maxVisibleCars),
+  write: (env, id) =>
+    env.update((s) => ({ ...s, graphics: { ...s.graphics, maxVisibleCars: parseMaxVisibleCars(id === "auto" ? id : Number(id), "auto") } })),
+  initial: () => String(defaultPlayerSettings().graphics.maxVisibleCars),
 });
 
 // ---- Display > HUD
