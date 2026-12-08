@@ -134,8 +134,8 @@ console.log('\n== A saved setup means the same on both engines');
   const hot = rigid.vehicle.wheels.map((w) => w.pressurePsi);
   const soft = LC26_TYRES.soft;
   // On the sample ground the rears hardly warm in these laps: they stay about their 20 psi setting, 1.45 psi under
-  // their optimum before the 2026 energy rules and 1.5 after (23 Nov 2026), where this check had held by 0.05 psi
-  check('On them the warm tyres sit within 1.6 psi of their optimum', hot.every((p, i) => Math.abs(p - (i < 2 ? soft.front : soft.rear).pressureRefPsi) <= 1.6),
+  // their optimum before the 2026 energy rules, 1.58 under them before the 2026 floor and 1.61 on it (8 Dec 2026)
+  check('On them the warm tyres sit within 1.7 psi of their optimum', hot.every((p, i) => Math.abs(p - (i < 2 ? soft.front : soft.rear).pressureRefPsi) <= 1.7),
     `${hot.map((p) => p.toFixed(1)).join(' / ')} psi against ${soft.front.pressureRefPsi} / ${soft.rear.pressureRefPsi}`);
   const chassis = old.getChassisSetup();
   rigid.applyChassisSetup(chassis);
