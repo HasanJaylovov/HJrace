@@ -3590,10 +3590,11 @@ export class VehiclePhysics {
       if (Number.isFinite(prev) && Number.isFinite(p)) {
         const wrapped = prev > 0.9 && p < 0.1;
         // A hot lap's run-up that ends with the store full (`ERSData.runUp` 'fill'): the out-lap's charge, outside any
-        // lap's recharge, at this lap wrap. Armed on the run-up, so it holds when the adapter's line, a frame-timed
-        // one, lands a step before this one and ends the run-up (`ersRunUpFromM` null): the same step at any frame rate
+        // lap's recharge, at this lap wrap. Armed on the run-up's stretch, so it holds when the adapter's line, a
+        // frame-timed one, lands a step before this one and ends the run-up (`ersRunUpFromM` null): the same step at
+        // any frame rate. Past the line the stretch is behind the car, so the next wrap finds it spent
         if (this.ers2026 && this.config.ers.runUp === 'fill') {
-          if (this.ersRunUpFromM !== null) this.ersRunUpFillArmed = true;
+          if (this.ersRunUpFromM !== null && p * this.lapLengthM >= this.ersRunUpFromM) this.ersRunUpFillArmed = true;
           if (wrapped && this.ersRunUpFillArmed) {
             this.ersEnergyJ = this.config.ers.ERS_MAX_CHARGE;
             this.ersRunUpFillArmed = false;

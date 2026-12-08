@@ -531,6 +531,55 @@ console.log('\n== Where the drag acts');
   check('Flaps open: the drag acts lower, and the front axle carries 100 to 200 N more', own.flaps > 0.99 && between(open, 100, 200), `${f(open, 0)} N`);
 }
 
+console.log('\n== The run-up\'s top-up at the line');
+{
+  // Straight down a flat lap of 2 km from 1.5 km out, the run-up marked as the adapter marks it (`ersRunUpFromM`) until
+  // its own line: a frame-timed one, which can land a few steps after the physics' lap wrap or a step before it. Either
+  // way the store must be full past the first line and left alone at the second. The physics finds its wrap a step
+  // after the car crosses (it reads the lap's progress before it moves), so each crossing's store is the most in the
+  // four steps after it
+  const L = 2000;
+  const run = (adapterLagSteps: number) => {
+    const car = new VehiclePhysics({
+      ground: new FlatGroundQuery(0),
+      config: C,
+      airDensity: 1.225,
+      locateProgress: (_x, z) => (((z % L) + L) % L) / L,
+      lapLengthM: L,
+    });
+    car.reset(0, 1500, 0, 250 / 3.6);
+    car.ersEnergyJ = 0.5 * C.ers.ERS_MAX_CHARGE;
+    const dt = VehiclePhysics.FIXED_DT;
+    const pct = () => (100 * car.ersEnergyJ) / C.ers.ERS_MAX_CHARGE;
+    let crossStep = -1;
+    let adapterSawLine = false;
+    const cross: { before: number; after: number }[] = [];
+    for (let i = 0; i < 40 / dt && (cross.length < 2 || i - crossStep <= 4); i++) {
+      // The adapter's line: `adapterLagSteps` after the car crosses, or (negative) within two steps before it
+      const lineAhead = Math.floor((car.position.z + 2 * car.speedMs * dt) / L) > Math.floor(car.position.z / L);
+      if (adapterLagSteps < 0 && cross.length === 0 && lineAhead) adapterSawLine = true;
+      if (adapterLagSteps > 0 && cross.length > 0 && i - crossStep >= adapterLagSteps) adapterSawLine = true;
+      car.ersRunUpFromM = adapterSawLine ? null : 1500;
+      const before = pct();
+      const z0 = car.position.z;
+      car.step(dt, { throttle: 1, brake: 0, steer: 0 });
+      if (Math.floor(car.position.z / L) > Math.floor(z0 / L)) {
+        crossStep = i;
+        cross.push({ before, after: pct() });
+      } else if (cross.length > 0 && i - crossStep <= 4) cross[cross.length - 1].after = Math.max(cross[cross.length - 1].after, pct());
+    }
+    return cross;
+  };
+  for (const lag of [4, -1]) {
+    const cross = run(lag);
+    check(
+      `The adapter's line ${lag > 0 ? `${lag} steps after` : 'a step before'} the car crosses: full past the first line, the second left alone`,
+      cross.length === 2 && cross[0].after >= 99.9 && cross[1].before < 90 && cross[1].after - cross[1].before < 1,
+      cross.map((x) => `${f(x.before, 1)} → ${f(x.after, 1)} %`).join(', ')
+    );
+  }
+}
+
 console.log('\n== Laps of Rwanda (autopilot)');
 {
   const track = getActiveTrackData();
@@ -559,9 +608,26 @@ console.log('\n== Laps of Rwanda (autopilot)');
   // The discs each time the pedal goes down on the last lap: the coolest and hottest front and rear (°C)
   const discC = { front: [Infinity, 0], rear: [Infinity, 0] };
   let offPedalS = 9;
+  // The store (%) across each crossing of the line, the frame before and the most in the three after (the run-up's
+  // top-up lands at the physics' own lap wrap, within a step of the timer's line). Found by the lap distance's wrap:
+  // the hot lap is lap 1 from its placement, so the lap count moves first at the end of the timed lap
+  const lineSoc: { before: number; after: number }[] = [];
+  let socBefore = sim.telemetry.ersBatteryPercent;
+  let prevS = sim.sMeters;
+  let sinceLine = Infinity;
   const LAPS = 4;
   for (let t = 0; t < 600 && sim.telemetry.lapCount < lap0 + LAPS + 1; t += 1 / 60) {
     sim.step(1 / 60, {});
+    const soc = sim.telemetry.ersBatteryPercent;
+    if (sim.sMeters < prevS - track.totalLengthM / 2) {
+      lineSoc.push({ before: socBefore, after: soc });
+      sinceLine = 0;
+    } else if (sinceLine < 3) {
+      lineSoc[lineSoc.length - 1].after = Math.max(lineSoc[lineSoc.length - 1].after, soc);
+      sinceLine++;
+    }
+    socBefore = soc;
+    prevS = sim.sMeters;
     const onPedal = sim.vehicle.telemetry.brake > 0.3;
     if (onPedal && offPedalS > 1 && sim.telemetry.lapCount === lap0 + LAPS) {
       const W = sim.vehicle.wheels;
@@ -616,6 +682,14 @@ console.log('\n== Laps of Rwanda (autopilot)');
   }
   const done = sim.telemetry.lapCount >= lap0 + LAPS + 1;
   console.log(`INFO  flying lap ${f(lapS)} s`);
+  // A hot lap's run-up is the out-lap's end (`ERSData.runUp` 'fill'): the timed lap starts with the store full, and only
+  // that lap; a crossing after it leaves the store as the lap left it
+  const later = lineSoc.slice(1);
+  check(
+    'The hot lap starts with the store full, and no later crossing of the line tops it up',
+    lineSoc.length > 1 && lineSoc[0].after >= 99.5 && later.every((x) => x.after - x.before < 2),
+    `${f(lineSoc[0]?.before ?? NaN, 1)} → ${f(lineSoc[0]?.after ?? NaN, 1)} % at the first, then ${later.map((x) => `${f(x.before, 1)} → ${f(x.after, 1)}`).join(', ')} %`
+  );
   check('Four flying laps on the road, under 8° of body slip', done && pastEdgeM < 0.2 && maxSlipDeg < 8, `CG ${f(Math.max(0, pastEdgeM))} m past the edge, ${f(maxSlipDeg, 1)}° of slip`);
   // The plank close to the road: it touches over the kerbs, the bumps and under the brakes, a strike at a time, and
   // the car never runs on it on level road. Since the 2026 drag of 8 Dec 2026 the car takes the compression before
