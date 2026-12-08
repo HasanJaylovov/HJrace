@@ -1478,8 +1478,9 @@ export const SeriesDetailContent: React.FC<{
       </div>
 
       <Card title={tx("seriesDetailCars")}>
-        <div className={cx("grid grid-cols-1 gap-2.5", !compact && series.cars.length > 1 ? "sm:grid-cols-2" : undefined)}>
-          {series.cars.map((carId) => (
+        {resolved.cars.length === 0 ? <p className="lc-hint m-0">{tx("unavailableSeries")}</p> : null}
+        <div className={cx("grid grid-cols-1 gap-2.5", !compact && resolved.cars.length > 1 ? "sm:grid-cols-2" : undefined)}>
+          {resolved.cars.map((carId) => (
             <Well key={carId} className="flex items-center gap-3 p-2.5">
               <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lc-nub bg-lc-carbon">
                 <SeriesCarThumb carId={carId} />

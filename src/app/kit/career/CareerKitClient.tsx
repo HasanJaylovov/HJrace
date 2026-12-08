@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CAREER_SERIES, seriesById, type CareerContent } from "@/lib/career/ladder";
+import { anyCarById, type CarId } from "@/lib/cars/car-registry";
+import { CAREER_SERIES, seriesById, startingSeries, type CareerContent } from "@/lib/career/ladder";
 import {
   EMPTY_SAVE,
   chooseSeries,
@@ -30,13 +31,16 @@ import type { CareerSummary } from "@/components/career/career-screen-types";
 const PLAYER_CODE = "YAL";
 const PLAYER_NAME = "Alex Yalcin";
 
-/** All tracks and cars referenced by the ladder so every series is inspectable in the dev kit. */
+/**
+ * All tracks and cars referenced by the ladder so every series is inspectable in the dev kit: the cars only where this
+ * build has them, as in the game (a series' upcoming car stays out, so its ladder starts where the game's does)
+ */
 function makeKitContent(): CareerContent {
   const tracks = new Set<string>();
   const cars = new Set<string>();
   for (const s of CAREER_SERIES) {
     for (const t of s.calendar) tracks.add(t);
-    for (const c of s.cars) cars.add(c);
+    for (const c of s.cars) if (anyCarById(c as CarId)) cars.add(c);
   }
   return { tracks, cars };
 }
@@ -204,7 +208,19 @@ function buildSampleData() {
   complete = startSeason(complete);
   complete = finishSeason(complete, content, [1, 2, 1]).run;
 
+  // 4. Formula, in pre-season where it starts in this build (Formula Classic while the Formula Student car is still to
+  // come)
+  const formula = newCareer("formula", startingSeries("formula", content)[0].id, content, 418879)!;
+
+  // 5. Sports Car, its first season won (from the GT Challenge while the tier-0 cars are still to come), choosing next
+  let sportsCar = newCareer("sportsCar", startingSeries("sportsCar", content)[0].id, content, 524287)!;
+  sportsCar = updateSeasonSettings(sportsCar, { length: "short", mulligans: 2 }, content);
+  sportsCar = startSeason(sportsCar);
+  sportsCar = finishSeason(sportsCar, content, [1, 2, 1]).run;
+
   let save: CareerSave = EMPTY_SAVE;
+  save = withRun(save, formula);
+  save = withRun(save, sportsCar);
   save = withRun(save, preSeason);
   save = withRun(save, complete);
   save = withRun(save, roadMid); // activeId = mid-season career
@@ -215,6 +231,8 @@ function buildSampleData() {
     midId: roadMid.id,
     preSeasonId: preSeason.id,
     completeId: complete.id,
+    formulaId: formula.id,
+    sportsCarId: sportsCar.id,
     summaries: [raceSummary, seasonSummary] as CareerSummary[],
   };
 }
@@ -229,6 +247,8 @@ export const CareerKitClient: React.FC = () => {
     if (viewParam === "home") return { ...initial.save, activeId: null };
     if (viewParam === "preseason") return { ...initial.save, activeId: initial.preSeasonId };
     if (viewParam === "complete") return { ...initial.save, activeId: initial.completeId };
+    if (viewParam === "formula") return { ...initial.save, activeId: initial.formulaId };
+    if (viewParam === "sportscar") return { ...initial.save, activeId: initial.sportsCarId };
     return initial.save;
   });
 

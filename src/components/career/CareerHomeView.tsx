@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl/react";
 import {
-  CAREER_DISCIPLINES,
+  careerDisciplines,
   seriesAvailable,
   seriesById,
   seriesContent,
@@ -26,12 +26,16 @@ export const CareerHomeView: React.FC<{
 }> = ({ runs, content, onOpenRun, onStartCareer, onDeleteRun }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
-  const [discipline, setDiscipline] = useState<CareerDisciplineId>("road");
+  // Only the disciplines this build can race (a ladder whose every series lacks its car is left out)
+  const disciplines = careerDisciplines(content);
+  const [picked, setDiscipline] = useState<CareerDisciplineId>("road");
+  const discipline = disciplines.includes(picked) ? picked : (disciplines[0] ?? picked);
   const [confirmDelete, setConfirmDelete] = useState<CareerRun | null>(null);
 
   const activeRuns = runs.filter((r) => r.status === "active");
   const finishedRuns = runs.filter((r) => r.status !== "active");
-  const starters = startingSeries(discipline);
+  // Where a career in it starts in this build: the lowest tier that has a series it can race
+  const starters = startingSeries(discipline, content);
 
   const runSeriesTitle = (run: CareerRun): string => {
     if (run.season) {
@@ -113,7 +117,7 @@ export const CareerHomeView: React.FC<{
 
       <Card title={tx("startCareer")} description={tx("startCareerDesc")} bodyClassName="flex flex-col gap-4">
         <OptionTileGroup columns={2} aria-label={tx("chooseDiscipline")}>
-          {CAREER_DISCIPLINES.map((d) => (
+          {disciplines.map((d) => (
             <OptionTile
               key={d}
               checked={discipline === d}
@@ -133,7 +137,7 @@ export const CareerHomeView: React.FC<{
           {starters.map((series) => {
             const available = seriesAvailable(series, content);
             const sc = seriesContent(series, content);
-            const carId = sc.cars[0] ?? series.cars[0];
+            const carId = sc.cars[0];
             const leadTrackId = sc.calendar[0] ?? series.calendar[0];
             const leadCircuitNames = Array.from(
               new Set(sc.calendar.slice(0, 4).map((id) => trackLabel(id).name)),

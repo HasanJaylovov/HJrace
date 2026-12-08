@@ -4,21 +4,31 @@
  * branch where two series lead on. A season in a series is won through by finishing inside its promotion places; the
  * series it leads to then open (`next`).
  *
- * Road: Club Cup (Suzuki Liana) or Coupé Cup (VW Scirocco GTX) → Touring Cup (Nissan R32) → Classic GT (Nissan R33) or
- * Prototype Cup (MTRacing 496R) → GT3 (BMW M4 / Mercedes-AMG) → Endurance Prototypes (LC-LMDH) → Grand Prix (2026
- * Prototype).
- * Historic: Procar Series (BMW M1 Procar) → Group 4 Classic (Porsche 934 RSR) → Can-Am Legends (Chaparral 2D).
+ * Four ladders:
+ * - Road: Club Cup (Suzuki Liana) or Coupé Cup (VW Scirocco GTX) → Touring Cup (Nissan R32) or Stock Cup (Chevrolet Copa
+ *   Montana) → Classic GT (Nissan R33) or Prototype Cup (MTRacing 496R) → GT3 (BMW M4 / Mercedes-AMG / BMW M6) →
+ *   Endurance Prototypes (LC-LMDH) → Grand Prix (2026 Prototype).
+ * - Historic: Procar Series (BMW M1 Procar) → Group 4 Classic (Porsche 934 RSR) → Can-Am Legends (Chaparral 2D).
+ * - Formula: Formula Student (ETSEIB CAT04) → Formula Classic (2007 F1) → Formula 25 (LC25) → Formula 26 (LC26).
+ * - Sports Car: GT4 Cup (Mazda MX-5 GT4) or Prototype Sprint (Ligier JS P4) → GT Challenge (GT3 cars, by region) →
+ *   GT1 Legends (Pagani Zonda C12R) or Prototype Challenge (MTRacing 496R) → Hypercar (LC-LMDH / Audi R8 Hypercar).
  *
  * The AI field drives the player's own car (ai-opponents.ts), so a series with two cars is raced in the one the player
  * picks, by the whole grid. Calendars use circuits with a pit lane only (pit/pit-lane.ts); a circuit or car this build
  * does not list is left out (`seriesAvailable`).
+ *
+ * A series may list cars this build does not have yet (`UpcomingCarId`): they are left out like a missing circuit, and
+ * only `seriesContent`'s cars (the ones the build has) ever leave the career. A ladder starts at its lowest tier with an
+ * available series (`startingSeries`), and a promotion whose next series are all unavailable walks on to theirs
+ * (`promotionChoices`), so a missing car never dead-ends a career. Tier numbers of the newer ladders are not permanent: a
+ * series may come in between two of them.
  *
  * Pure data and arithmetic, no React.
  */
 import type { CarId } from "@/lib/cars/car-registry";
 import type { DamageLevel } from "@/lib/sim/car-damage";
 
-export type CareerDisciplineId = "road" | "historic";
+export type CareerDisciplineId = "road" | "historic" | "formula" | "sportsCar";
 export type CareerRegion = "americas" | "europe" | "asiaPacific";
 /** Series family: the name of a series in every region */
 export type CareerSeriesFamily =
@@ -32,7 +42,27 @@ export type CareerSeriesFamily =
   | "grandPrix"
   | "procar"
   | "group4"
-  | "canAm";
+  | "canAm"
+  | "stockCup"
+  | "formulaStudent"
+  | "formulaClassic"
+  | "formula25"
+  | "formula26"
+  | "gt4Cup"
+  | "protoSprint"
+  | "gtChallenge"
+  | "gt1Legends"
+  | "protoChallenge"
+  | "hypercar";
+
+/**
+ * Cars a series is raced in that are not in every build yet (each on its own branch, or not ported): typed here so the
+ * ladder can list them without widening `CarId` for the rest of the game. `seriesContent` keeps only the cars a build
+ * has, and nothing outside the career ever receives one of these ids
+ */
+export type UpcomingCarId = "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "cat04" | "lc-gt3" | "audi-r8-hit";
+/** A car a series lists: one this build may have (`CarId`) or one still to come */
+export type CareerSeriesCarId = CarId | UpcomingCarId;
 
 export type SeasonLength = "short" | "medium" | "long" | "full";
 export type RaceLength = "short" | "medium" | "long" | "full";
@@ -49,8 +79,8 @@ export interface CareerSeries {
   /** Column on the ladder (0 = where a career starts) */
   tier: number;
   region?: CareerRegion;
-  /** The cars it is raced in (the player picks one; the grid races the same) */
-  cars: readonly CarId[];
+  /** The cars it is raced in (the player picks one; the grid races the same), some perhaps not in this build */
+  cars: readonly CareerSeriesCarId[];
   /** Its circuits, the best first: a shorter season races the first ones (or the player's own pick) */
   calendar: readonly string[];
   /** A race's full distance (km); shorter race lengths are a share of it */
@@ -99,7 +129,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     grid: 8,
     skill: 78,
     promoteTop: 3,
-    next: [`touringCup_${region}`],
+    next: [`touringCup_${region}`, "stockCup"],
   })),
   ...(["americas", "europe", "asiaPacific"] as const).map<CareerSeries>((region) => ({
     id: `coupeCup_${region}`,
@@ -113,7 +143,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     grid: 8,
     skill: 78,
     promoteTop: 3,
-    next: [`touringCup_${region}`],
+    next: [`touringCup_${region}`, "stockCup"],
   })),
   ...(["americas", "europe", "asiaPacific"] as const).map<CareerSeries>((region) => ({
     id: `touringCup_${region}`,
@@ -135,6 +165,21 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     promoteTop: 3,
     next: ["classicGt", "protoCup"],
   })),
+  {
+    // The other way up from club racing: a stock car on road courses, the Touring Cup's alternative
+    id: "stockCup",
+    family: "stockCup",
+    discipline: "road",
+    tier: 1,
+    cars: ["copa-montana"],
+    calendar: ["riverside_nascar", "watkins_glen_short", "willow_springs", "sebring", "road_america", "vir", "bridgehampton", "riverside"],
+    raceKm: 70,
+    grid: 10,
+    skill: 80,
+    promoteTop: 4,
+    stops: { long: 1, full: 1 },
+    next: ["classicGt", "protoCup"],
+  },
   {
     id: "classicGt",
     family: "classicGt",
@@ -169,12 +214,12 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "road",
     tier: 3,
     region,
-    cars: ["bmw-m4-gt3", "amg-gt3"],
+    cars: ["bmw-m4-gt3", "amg-gt3", "bmw-m6-gt3", "lc-gt3"],
     calendar:
       region === "americas"
-        ? ["vir", "watkins_glen", "riverside", "vir_grand_east", "bridgehampton", "vir_grand_west"]
+        ? ["vir", "watkins_glen", "riverside", "vir_grand_east", "bridgehampton", "vir_grand_west", "sebring", "road_america"]
         : region === "europe"
-          ? ["spielberg", "sachsenring", "istanbul_park", "norisring", "grobnik", "le_mans_82", "oschersleben"]
+          ? ["spielberg", "sachsenring", "istanbul_park", "norisring", "grobnik", "le_mans_82", "oschersleben", "valencia"]
           : ["chang", "okayama", "rwanda_official", "barbagallo", "qiddiya"],
     raceKm: 120,
     grid: 10,
@@ -192,7 +237,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "road",
     tier: 4,
     cars: ["lc-lmdh"],
-    calendar: ["le_mans_82", "spielberg", "watkins_glen", "chang", "istanbul_park", "vir_grand_west", "rwanda_official", "qiddiya"],
+    calendar: ["le_mans_82", "spielberg", "watkins_glen", "chang", "istanbul_park", "vir_grand_west", "rwanda_official", "qiddiya", "sebring", "road_america"],
     raceKm: 240,
     grid: 10,
     // Not below the GT3 series it follows (88). 90 against 86 over 69 headless races (Spielberg, Chang, Istanbul): fewer
@@ -209,7 +254,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "road",
     tier: 5,
     cars: ["lc26"],
-    calendar: ["rwanda_official", "spielberg", "istanbul_park", "monaco", "chang", "qiddiya", "watkins_glen", "sachsenring", "vir_grand_east", "okayama"],
+    calendar: ["rwanda_official", "spielberg", "istanbul_park", "monaco", "chang", "qiddiya", "watkins_glen", "sachsenring", "vir_grand_east", "okayama", "jeddah", "valencia", "las_vegas"],
     raceKm: 305,
     grid: 12,
     skill: 90,
@@ -225,7 +270,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "historic",
     tier: 0,
     cars: ["bmw-m1-procar"],
-    calendar: ["norisring", "spielberg", "watkins_glen", "riverside", "oschersleben", "okayama", "le_mans_82"],
+    calendar: ["norisring", "spielberg", "watkins_glen", "riverside", "oschersleben", "okayama", "le_mans_82", "road_america"],
     raceKm: 60,
     grid: 8,
     skill: 74,
@@ -238,7 +283,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "historic",
     tier: 1,
     cars: ["porsche-934-rsr"],
-    calendar: ["le_mans_82", "watkins_glen", "riverside", "norisring", "spielberg", "sachsenring", "bridgehampton"],
+    calendar: ["le_mans_82", "watkins_glen", "riverside", "norisring", "spielberg", "sachsenring", "bridgehampton", "sebring", "road_america"],
     raceKm: 100,
     grid: 10,
     skill: 80,
@@ -252,7 +297,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "historic",
     tier: 2,
     cars: ["chaparral-2d", "chaparral-2d-67"],
-    calendar: ["riverside", "bridgehampton", "watkins_glen", "vir", "willow_springs", "riverside_short"],
+    calendar: ["riverside", "bridgehampton", "watkins_glen", "vir", "willow_springs", "riverside_short", "road_america", "sebring", "riverside_nascar"],
     raceKm: 150,
     grid: 10,
     skill: 86,
@@ -261,9 +306,148 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     next: [],
     final: true,
   },
+  // ---- Formula: single-seaters, from a student car to the 2026 rules
+  {
+    id: "formulaStudent",
+    family: "formulaStudent",
+    discipline: "formula",
+    tier: 0,
+    cars: ["cat04"],
+    calendar: ["sachsenring_short", "vir_patriot", "speedvegas", "okayama_piper", "spielberg_south", "barbagallo", "vir_south"],
+    raceKm: 22,
+    grid: 8,
+    skill: 76,
+    promoteTop: 3,
+    next: ["formulaClassic"],
+  },
+  {
+    id: "formulaClassic",
+    family: "formulaClassic",
+    discipline: "formula",
+    tier: 1,
+    cars: ["f1-2007"],
+    calendar: ["istanbul_park", "spielberg", "valencia", "monaco", "okayama", "chang", "watkins_glen", "road_america"],
+    raceKm: 200,
+    grid: 10,
+    skill: 84,
+    promoteTop: 4,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: ["formula25"],
+  },
+  {
+    id: "formula25",
+    family: "formula25",
+    discipline: "formula",
+    tier: 2,
+    cars: ["lc25"],
+    calendar: ["jeddah", "spielberg", "monaco", "istanbul_park", "qiddiya", "chang", "rwanda_official", "valencia", "las_vegas"],
+    raceKm: 260,
+    grid: 12,
+    skill: 88,
+    promoteTop: 4,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: ["formula26"],
+  },
+  {
+    id: "formula26",
+    family: "formula26",
+    discipline: "formula",
+    tier: 3,
+    cars: ["lc26"],
+    calendar: ["rwanda_official", "jeddah", "monaco", "qiddiya", "spielberg", "istanbul_park", "valencia", "chang", "watkins_glen", "las_vegas"],
+    raceKm: 305,
+    grid: 12,
+    skill: 90,
+    promoteTop: 3,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: [],
+    final: true,
+  },
+  // ---- Sports Car: GT4 or an entry prototype, GT3 by region, then GT1 or a prototype, to the hypercars
+  ...(
+    [
+      ["gt4Cup", "mx5-gt4", ["okayama", "oschersleben", "watkins_glen_short", "willow_springs", "grobnik", "chang", "vir_north", "barbagallo"]],
+      ["protoSprint", "ligier-jsp4", ["okayama", "grobnik", "vir_north", "watkins_glen_short", "barbagallo", "oschersleben", "rwanda_official_short", "sachsenring"]],
+    ] as const
+  ).map<CareerSeries>(([id, car, calendar]) => ({
+    id,
+    family: id,
+    discipline: "sportsCar",
+    tier: 0,
+    cars: [car],
+    calendar,
+    raceKm: 60,
+    grid: 10,
+    skill: 80,
+    promoteTop: 4,
+    next: ["gtChallenge_americas", "gtChallenge_europe", "gtChallenge_asiaPacific"],
+  })),
+  ...(["americas", "europe", "asiaPacific"] as const).map<CareerSeries>((region) => ({
+    id: `gtChallenge_${region}`,
+    family: "gtChallenge",
+    discipline: "sportsCar",
+    tier: 1,
+    region,
+    cars: ["amg-gt3", "bmw-m4-gt3", "bmw-m6-gt3", "lc-gt3"],
+    calendar:
+      region === "americas"
+        ? ["sebring", "road_america", "watkins_glen", "vir_grand_west", "riverside", "vir"]
+        : region === "europe"
+          ? ["spielberg", "istanbul_park", "le_mans_82", "sachsenring", "grobnik", "oschersleben", "valencia"]
+          : ["chang", "okayama", "qiddiya", "rwanda_official", "barbagallo"],
+    raceKm: 100,
+    grid: 10,
+    skill: 88,
+    promoteTop: 4,
+    stops: { long: 1, full: 1 },
+    next: ["gt1Legends", "protoChallenge"],
+  })),
+  {
+    id: "gt1Legends",
+    family: "gt1Legends",
+    discipline: "sportsCar",
+    tier: 2,
+    cars: ["zonda-c12r"],
+    calendar: ["le_mans_82", "sebring", "road_america", "watkins_glen", "spielberg", "istanbul_park", "okayama", "qiddiya"],
+    raceKm: 160,
+    grid: 10,
+    skill: 88,
+    promoteTop: 4,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: ["hypercar"],
+  },
+  {
+    id: "protoChallenge",
+    family: "protoChallenge",
+    discipline: "sportsCar",
+    tier: 2,
+    cars: ["mtr-496r"],
+    calendar: ["sebring", "road_america", "vir_grand_west", "spielberg", "istanbul_park", "chang", "rwanda_official", "watkins_glen"],
+    raceKm: 150,
+    grid: 10,
+    skill: 88,
+    promoteTop: 4,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: ["hypercar"],
+  },
+  {
+    id: "hypercar",
+    family: "hypercar",
+    discipline: "sportsCar",
+    tier: 3,
+    cars: ["lc-lmdh", "audi-r8-hit"],
+    calendar: ["le_mans_82", "sebring", "road_america", "watkins_glen", "spielberg", "istanbul_park", "qiddiya", "chang", "rwanda_official"],
+    raceKm: 300,
+    grid: 10,
+    skill: 90,
+    promoteTop: 4,
+    stops: { short: 1, medium: 1, long: 2, full: 2 },
+    next: [],
+    final: true,
+  },
 ];
 
-export const CAREER_DISCIPLINES: readonly CareerDisciplineId[] = ["road", "historic"];
+export const CAREER_DISCIPLINES: readonly CareerDisciplineId[] = ["road", "historic", "formula", "sportsCar"];
 
 export function seriesById(id: string): CareerSeries | undefined {
   return CAREER_SERIES.find((s) => s.id === id);
@@ -273,22 +457,17 @@ export function seriesOf(discipline: CareerDisciplineId): CareerSeries[] {
   return CAREER_SERIES.filter((s) => s.discipline === discipline);
 }
 
-/** Where a career in a discipline starts: its first column */
-export function startingSeries(discipline: CareerDisciplineId): CareerSeries[] {
-  return CAREER_SERIES.filter((s) => s.discipline === discipline && s.tier === 0);
-}
-
-/** What this build can race: the circuits it lists and the cars it has */
+/** What this build can race: the circuits it lists and the cars it has (only ids of cars it really has) */
 export interface CareerContent {
   tracks: ReadonlySet<string>;
   cars: ReadonlySet<string>;
 }
 
-/** A series' calendar and cars this build has */
+/** A series' calendar and cars this build has: the only car ids the career hands to the rest of the game */
 export function seriesContent(series: CareerSeries, content: CareerContent): { calendar: string[]; cars: CarId[] } {
   return {
     calendar: series.calendar.filter((id) => content.tracks.has(id)),
-    cars: series.cars.filter((id) => content.cars.has(id)),
+    cars: series.cars.filter((id): id is CarId => content.cars.has(id)),
   };
 }
 
@@ -296,6 +475,46 @@ export function seriesContent(series: CareerSeries, content: CareerContent): { c
 export function seriesAvailable(series: CareerSeries, content: CareerContent): boolean {
   const c = seriesContent(series, content);
   return c.cars.length > 0 && c.calendar.length >= 3;
+}
+
+/**
+ * Where a career in a discipline starts: the available series of its lowest tier that has any (the first column when
+ * the build has every car; a later one when the first column's cars are still to come). Empty: the discipline cannot
+ * be raced in this build and is not offered
+ */
+export function startingSeries(discipline: CareerDisciplineId, content: CareerContent): CareerSeries[] {
+  const open = seriesOf(discipline).filter((s) => seriesAvailable(s, content));
+  const tier = Math.min(...open.map((s) => s.tier));
+  return open.filter((s) => s.tier === tier);
+}
+
+/** The disciplines a career can be started in with this build */
+export function careerDisciplines(content: CareerContent): CareerDisciplineId[] {
+  return CAREER_DISCIPLINES.filter((d) => startingSeries(d, content).length > 0);
+}
+
+/**
+ * The series a promotion out of `from` opens: its `next` this build can race. Only when none of them can be raced are
+ * their own `next` offered instead, tier by tier (the lowest tier that has an available one), so a missing car never
+ * ends a career early and a missing optional branch never lets one skip a tier. Empty: nothing to go on to, the career
+ * completes as at the top of its ladder
+ */
+export function promotionChoices(from: CareerSeries, content: CareerContent): CareerSeries[] {
+  const seen = new Set<string>([from.id]);
+  const resolve = (ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => !seen.has(id)).map(seriesById).filter((s): s is CareerSeries => Boolean(s));
+  let level = resolve(from.next);
+  for (let walked = false; level.length; walked = true) {
+    for (const s of level) seen.add(s.id);
+    const open = level.filter((s) => seriesAvailable(s, content));
+    if (open.length) {
+      if (!walked) return open;
+      const tier = Math.min(...open.map((s) => s.tier));
+      return open.filter((s) => s.tier === tier);
+    }
+    level = resolve(level.flatMap((s) => s.next));
+  }
+  return [];
 }
 
 /** Rounds in a season of this length out of a calendar of `circuits` */
