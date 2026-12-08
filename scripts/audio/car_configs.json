@@ -993,6 +993,47 @@
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
     }
   },
+  "audi-r8-hit": {
+    "outDir": "public/cars/audi-r8-hit/audio",
+    "limiterRpm": 9500,
+    "idleRpm": 1230,
+    "sourceDescription": "iballobar13's Audi R8 Hypercar (its sfx/audi_r8_hit.bank), used with permission",
+    "intBank": "librecorsa-src/audi_r8_hit_src/audi_r8_hit/sfx/audi_r8_hit.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "turbo": { "event": "turbo", "timelineLoop": true, "bovFrom": { "int": "engine_int", "ext": "engine_ext", "below": 0.5 }, "bovDb": 0.27 },
+      "spatialDb": { "transmission": 10.99, "gear_int": -0.52, "gear_ext": -6.02, "backfire_int": 7.03, "backfire_ext": -0.85, "skid_int": -0.52, "skid_ext": -10.87, "tractioncontrol_int": 4.46, "tractioncontrol_ext": -2.64, "wind": 3.82, "wheel": -2.83, "bodywork": 4.26, "turbo": 3.66 },
+      "outsideDb": { "transmission": -8.51, "wind": -7.25, "wheel": -11.17, "bodywork": -10.12, "turbo": -9.38 },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "silent": { "limiter": { "decay": 0.0 } }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7,
+      "backfire": { "maxGas": 0.4, "minRpm": 4800, "maxRpm": 15000, "triggerGas": 0.65, "volumeIn": 1.0, "volumeOut": 1.0 },
+      "wind": { "speedGain0": 0.0, "speedGain1": 0.0002, "volumeGain": 0.7 },
+      "tyreRolling": { "speedGain0": 0.0015, "speedGain1": 0.0001, "volumeGain": 0.8 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.04, "throttleCut": true, "blip": { "level": 0.2, "riseS": 0.005, "holdS": 0.02, "endS": 0.065 } }
+    }
+  },
   "zonda-c12r": {
     "outDir": "public/cars/zonda-c12r/audio",
     "limiterRpm": 8000,
