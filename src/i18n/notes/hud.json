@@ -20,7 +20,7 @@
   "racesCard.recordBest": "As the record line, plus your best finishing position. P{best} is racing notation for a position, e.g. P2 = second place.",
   "racesCard.nextRaces": "Heading of the list of the next scheduled races, each with its start time, circuit and car.",
   "racesCard.raceCar": "Line under a circuit name in the next races list. {car}: car name, not translated. {laps}: the race's lap count; give your language's plural forms.",
-  "racesCard.descriptionTimed": "Line under the circuit name of the scheduled races card, for the hourly long race, which runs for a time instead of laps. {car}: car name, not translated. {minutes}: the race's length in minutes, a number (30 to 45). {interval}: time between races, already formatted, e.g. '15 min'.",
+  "racesCard.descriptionTimed": "Line under the circuit name of the scheduled races card, for the hourly long race, which runs for a time instead of laps. {car}: car name, not translated. {minutes}: the race's length in minutes, a number (30 to 45). 'every hour': the long race runs once an hour, on the hour.",
   "racesCard.raceCarTimed": "One line of the list of next scheduled races, for the hourly long race, which runs for a time instead of laps. {car}: car name, not translated. {minutes}: the race's length in minutes, a number (30 to 45).",
   "racesCard.longRaceTyres": "Hint on the scheduled races card when the next race is the hourly long race (30 to 45 minutes). Online races have no pit stops, so the driver should choose a tyre compound in the garage that lasts the whole race. {minutes} is a number (30, 35, 40 or 45).",
   "racesCard.long": "Small tag on the hourly long race in the list of next scheduled races: a race of 30 to 45 minutes, longer than the others. Keep it short.",

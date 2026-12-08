@@ -25,7 +25,7 @@
     "recordBest": "You: {starts, plural, one {{starts} race} other {{starts} races}} · {wins, plural, one {{wins} win} other {{wins} wins}} · {podiums, plural, one {{podiums} podium} other {{podiums} podiums}} · best P{best}",
     "nextRaces": "Next races",
     "raceCar": "{car} · {laps, plural, one {# lap} other {# laps}}",
-    "descriptionTimed": "{car} · {minutes} min · every {interval}",
+    "descriptionTimed": "{car} · {minutes} min · every hour",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Long race",
     "longRaceTyres": "No pit stops against other players: pick tyres in the garage that last {minutes} minutes.",

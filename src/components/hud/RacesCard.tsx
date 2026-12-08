@@ -151,7 +151,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({
       title={shown ? trackName(shown.trackId) : tx("region")}
       description={
         shown
-          ? `${shown.raceMinutes !== undefined ? tx("descriptionTimed", { car: carTitle(shown), minutes: shown.raceMinutes, interval: every }) : tx("description", { car: carTitle(shown), laps: shown.laps, interval: every })}${raceStartSuffix(startTypeForClass(vehicleClassOf(shown.vehicle)), " · ")}`
+          ? `${shown.raceMinutes !== undefined ? tx("descriptionTimed", { car: carTitle(shown), minutes: shown.raceMinutes }) : tx("description", { car: carTitle(shown), laps: shown.laps, interval: every })}${raceStartSuffix(startTypeForClass(vehicleClassOf(shown.vehicle)), " · ")}`
           : undefined
       }
       bodyClassName="gap-4"
