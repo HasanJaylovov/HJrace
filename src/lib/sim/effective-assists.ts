@@ -35,6 +35,8 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   lc25: { tcLevel: 0, absLevel: 0 },
   "f12026-car": { tcLevel: 0, absLevel: 0 },
   "amg-gt3": { tcLevel: 3, absLevel: 3 },
+  // The LC-GT3 races the GT3 platform's electronics, the AMG's profile
+  "lc-gt3": { tcLevel: 3, absLevel: 3 },
   liana: { tcLevel: 0, absLevel: 10 },
   "mtr-496r": { tcLevel: 3, absLevel: 0 },
   "lc-lmdh": { tcLevel: 4, absLevel: 0 },

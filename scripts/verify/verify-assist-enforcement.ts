@@ -62,8 +62,8 @@ check("factoryProAids matches presetAidLevels(v, 'pro') and sim startup dials fo
 });
 
 check("factory TC and ABS classification matches real-car regulations", () => {
-  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "mx5-gt4", "lc-lmdh", "mtr-496r", "ligier-jsp4", "f1-2007"]);
-  const withAbs = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "mx5-gt4", "liana", "nissan-r33-jgtc"]);
+  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-gt3", "mx5-gt4", "lc-lmdh", "mtr-496r", "ligier-jsp4", "f1-2007"]);
+  const withAbs = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-gt3", "mx5-gt4", "liana", "nissan-r33-jgtc"]);
   for (const id of VEHICLE_MODEL_IDS) {
     const f = factoryProAids(id);
     assert.equal(f.tc, withTc.has(id), `${id}: factory TC should be ${withTc.has(id)}`);
