@@ -747,6 +747,13 @@
     "lastMinutes": "Last {minutes} min",
     "showHud": "Show the replay HUD",
     "hideHud": "Hide the replay HUD",
+    "highlights": "Highlights",
+    "highlightsTitle": "Play the {count, plural, one {# highlight} other {# highlights}} back to back",
+    "skipHighlight": "Skip",
+    "skipHighlightTitle": "Next highlight ({key})",
+    "stopHighlights": "Stop",
+    "stopHighlightsTitle": "Stop the highlights and keep watching from here",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Free cam · Drag look · WASD fly · Q/E height · Scroll speed · R reset",
       "playPause": "Play / pause",
@@ -785,6 +792,15 @@
       "failed": "This browser could not record the clip. Nothing was saved.",
       "cancel": "Cancel",
       "close": "Close"
+    },
+    "highlightKind": {
+      "contact": "{car} and {other} touch",
+      "contactAlone": "{car} makes contact",
+      "wall": "{car} hits the wall",
+      "overtake": "{car} passes {other}",
+      "offTrack": "{car} runs off the track",
+      "slide": "{car} slides",
+      "fastestLap": "Fastest lap: {car}"
     }
   },
   "replayHud": {
