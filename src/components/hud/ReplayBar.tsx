@@ -432,8 +432,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
               aria-pressed={hudShown}
               aria-label={hudShown ? L.hideHud : L.showHud}
               title={hudShown ? L.hideHud : L.showHud}
-              className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lc-row border ${HUD_CONTROL} ${
-                hudShown ? "border-lc-volt/60 bg-lc-volt/15 text-lc-chalk" : "border-lc-line bg-lc-void text-lc-fog hover:text-lc-chalk"
+              className={`inline-flex shrink-0 items-center justify-center rounded-lc-row border border-lc-line bg-lc-void ${HUD_CONTROL} ${
+                hudShown ? HUD_CHOSEN : HUD_IDLE
               } ${phone ? "size-7" : "size-9"}`}
             >
               <Icon name="hud" size={phone ? "xs" : "sm"} />
