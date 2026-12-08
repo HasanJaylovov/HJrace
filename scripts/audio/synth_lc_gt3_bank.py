@@ -215,6 +215,9 @@ def synth_v8_engine_loop(rpm: int, n_cycles: int, view: str, layer: str, seed: i
 # a 10-tooth pinion on a 37-tooth ring (3.7)
 GEAR_TEETH = [15, 18, 21, 23, 25, 27]
 RING_TEETH = 37
+# The sprint gear set's ratios and final drive (LcGt3Config.ts): the input shaft's turns per driveshaft turn in each gear
+GEAR_RATIOS = [2.49, 1.94, 1.515, 1.238, 1.08, 0.955]
+FINAL_DRIVE = RING_TEETH / 10
 WHINE_BASE_HZ = 1000.0
 # Road speed per rad/s of driveshaft on the 0.3525 m rear tyre
 KMH_PER_RADS = 3.6 * 0.3525
@@ -396,11 +399,16 @@ def synth_final_drive_at(kmh: float, layer: str, seed: int) -> np.ndarray:
     return level_loop(0.75 * y + (0.3 + 0.2 * hi) * band, 0.035 if on else 0.028, peak_ceiling=0.5)
 
 
-def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written: set[str]) -> None:
+def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written: set[str],
+                  mesh_speed_db: float | None = None) -> None:
     """The transaxle as layers of its own, in place of `add_driveline`'s one whine: each forward pair's mesh on its
     drive and coast flanks (`gearMesh`, locked to the engine's speed and the gear, the flanks blended by the
     driveshafts' torque), the final drive at five road speeds (`transmission`, on the driveshafts), and the fixed
-    resonances of the case and the cabin they are heard through"""
+    resonances of the case and the cabin they are heard through.
+
+    `mesh_speed_db`: each pair's mesh also follows its input shaft's speed, that many dB per doubling up to the
+    recorded 100 rev/s (6000 rpm), and the shaft turns with the driveshafts while the clutch slips (each pair's
+    `ratio` and the manifest's `speedLevel`, which the player reads only when they are there)"""
     manifest["transmission"] = []
     for i, kmh in enumerate(FINAL_DRIVE_KMH):
         for j, layer in enumerate(("on", "off")):
@@ -411,7 +419,9 @@ def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written:
             manifest["transmission"].append({"file": fn, "layer": layer, "drivetrainSpeed": kmh, "channels": 1, "rms": round(rms(wav), 4)})
     gears = []
     for g, z_in in enumerate(GEAR_TEETH, 1):
-        pair = {"shaftHz": MESH_SHAFT_HZ}
+        pair: dict[str, Any] = {"shaftHz": MESH_SHAFT_HZ}
+        if mesh_speed_db is not None:
+            pair["ratio"] = round(GEAR_RATIOS[g - 1] * FINAL_DRIVE, 4)
         for f, flank in enumerate(("drive", "coast")):
             fn = f"mesh_{g}_{flank}.ogg"
             wav = synth_gear_mesh_loop(z_in, 52 - z_in, flank, 54400 + 10 * g + f)
@@ -421,6 +431,8 @@ def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written:
         gears.append(pair)
     manifest.pop("gearWhine", None)
     manifest["gearMesh"] = {"gears": gears, "floor": 0.2, "gain": {"int": 0.55, "ext": 0.12}, "resonances": MESH_RESONANCES}
+    if mesh_speed_db is not None:
+        manifest["gearMesh"]["speedLevel"] = {"dbPerDoubling": mesh_speed_db}
     manifest["driveline"] = {
         "kmhPerRadS": round(KMH_PER_RADS, 4),
         "torqueRefNm": 3600,

@@ -328,8 +328,18 @@ export interface GearWhineSpec extends RawLoopEntry {
 }
 
 export interface GearMeshSpec {
-  /** Per forward gear, 1st first: the pair's mesh on each flank, recorded with the input shaft at `shaftHz` (rev/s) */
-  gears: { drive: string; coast: string; shaftHz: number }[];
+  /**
+   * Per forward gear, 1st first: the pair's mesh on each flank, recorded with the input shaft at `shaftHz` (rev/s).
+   * `ratio` (optional): the gearbox input shaft's turns per driveshaft turn in that gear (the pair's ratio times the
+   * final drive). With it, the input shaft is never taken faster than the driveshafts allow, with a margin for other
+   * gear sets: while the clutch slips on a launch the pair turns with the road speed, not the engine
+   */
+  gears: { drive: string; coast: string; shaftHz: number; ratio?: number }[];
+  /**
+   * Optional: the mesh's level by the input shaft's speed, `dbPerDoubling` dB per doubling up to `refHz` (rev/s;
+   * default the pair's `shaftHz`), never above the recorded level. Without it the level does not depend on speed
+   */
+  speedLevel?: { dbPerDoubling: number; refHz?: number };
   /** Level with no load on the gears, 0..1 (default 0.2), where the physics gives no driveshaft torque */
   floor?: number;
   /** Level per view (default 1) */
@@ -343,21 +353,34 @@ export interface GearMeshSpec {
  * (0..1), the flanks crossed over by `onness`; silent in neutral and reverse, and in a gear the spec has no pair for
  */
 export function gearMeshMix(
-  spec: Pick<GearMeshSpec, 'gears' | 'gain'>,
+  spec: Pick<GearMeshSpec, 'gears' | 'gain' | 'speedLevel'>,
   rpm: number,
   gear: number,
   load: number,
   onness: number,
-  viewMix: number
+  viewMix: number,
+  driveshaftRadS?: number
 ): { pair: number; rate: number; drive: number; coast: number } {
   const pair = Number.isInteger(gear) && gear >= 1 && gear <= spec.gears.length ? gear - 1 : -1;
   if (pair < 0 || !Number.isFinite(rpm) || rpm <= 0) return { pair: -1, rate: 1, drive: 0, coast: 0 };
   const viewGain = (spec.gain?.ext ?? 1) * (1 - viewMix) + (spec.gain?.int ?? 1) * viewMix;
-  const level = viewGain * clamp01(Number.isFinite(load) ? load : 0);
+  let level = viewGain * clamp01(Number.isFinite(load) ? load : 0);
   const on = clamp01(Number.isFinite(onness) ? onness : 0);
+  const recHz = Math.max(1, spec.gears[pair].shaftHz);
+  // The input shaft: the engine's speed with the clutch home, the driveshafts' (with a 15 % margin) while it slips
+  let shaftHz = rpm / 60;
+  const ratio = spec.gears[pair].ratio;
+  if (ratio !== undefined && ratio > 0 && driveshaftRadS !== undefined && Number.isFinite(driveshaftRadS)) {
+    shaftHz = Math.min(shaftHz, (Math.abs(driveshaftRadS) * ratio * 1.15) / (2 * Math.PI));
+  }
+  const sl = spec.speedLevel;
+  if (sl && Number.isFinite(sl.dbPerDoubling)) {
+    const ref = Math.max(1, sl.refHz ?? recHz);
+    level *= Math.min(1, Math.pow(Math.max(1e-6, shaftHz) / ref, sl.dbPerDoubling / (20 * Math.log10(2))));
+  }
   return {
     pair,
-    rate: Math.min(4, Math.max(0.25, rpm / 60 / Math.max(1, spec.gears[pair].shaftHz))),
+    rate: Math.min(4, Math.max(0.25, shaftHz / recHz)),
     drive: level * Math.sin(on * Math.PI * 0.5),
     coast: level * Math.cos(on * Math.PI * 0.5),
   };
@@ -1531,7 +1554,15 @@ export class Lc26SoundBank {
     if (this.meshVoices.length && m.gearMesh) {
       const floor = clamp01(m.gearMesh.floor ?? 0.2);
       const load = drive ? drive.level : floor + (1 - floor) * effThrottle;
-      const mesh = gearMeshMix(m.gearMesh, inp.rpm, inp.gear, load * dsFade, drive ? drive.onness : onnessExt, this.viewMix);
+      const mesh = gearMeshMix(
+        m.gearMesh,
+        inp.rpm,
+        inp.gear,
+        load * dsFade,
+        drive ? drive.onness : onnessExt,
+        this.viewMix,
+        inp.driveshaftRadS
+      );
       for (let i = 0; i < this.meshVoices.length; i++) {
         const on = i === mesh.pair;
         this.meshVoices[i].drive.set(on ? mesh.drive : 0, mesh.rate, now, dt, 0.03, 0.015);
