@@ -8544,7 +8544,8 @@ export class DriveSession {
           if (rows) {
             for (let i = 0; i < rows.length; i++) {
               if (rows[i].isPlayer) playerRow = rows[i];
-              else replayRowByCode.set(rows[i].driverCode, rows[i]);
+              // (the first row of a code, as a search of the rows would find)
+              else if (!replayRowByCode.has(rows[i].driverCode)) replayRowByCode.set(rows[i].driverCode, rows[i]);
             }
           }
           const pool = replayFramePool;
