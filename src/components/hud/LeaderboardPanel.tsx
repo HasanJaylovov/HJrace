@@ -69,7 +69,7 @@ export interface LeaderboardPanelProps {
   setupNotice?: { text: string; undo?: () => void } | null;
   onDismissSetupNotice?: () => void;
   /** Whether a saved best is on its online board (leaderboard.ts `boardStatusOf`); null for a lap that can't go on one */
-  boardStatus?: (entry: LeaderboardEntry) => { posted: true } | { posted: false; error: string | null } | null;
+  boardStatus?: (entry: LeaderboardEntry) => { posted: true } | { posted: false; error: string | null; offBoards?: true } | null;
   /** Posts a saved best that isn't on its online board; resolves with the board's answer */
   onPostLap?: (entry: LeaderboardEntry) => Promise<{ ok: boolean; error?: string }>;
   onImportGhost?: (file: File) => void;
@@ -265,7 +265,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
     // A best that never made its online board says so, and why its last upload failed, with a button to send it
     const status = remoteEnabled && boardStatus ? boardStatus(e) : null;
     const id = `${e.trackId}|${e.vehicle}|${e.recordedAt}`;
-    const unposted = status && !status.posted ? { error: status.error ?? postErrors[id] ?? null } : null;
+    const unposted = status && !status.posted ? { error: status.error ?? postErrors[id] ?? null, offBoards: status.offBoards === true } : null;
     const sending = posting.has(id);
     const ghost =
       Boolean(onRaceGhost) && e.trackId === here ? (
@@ -283,8 +283,9 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
         />
       ) : null;
     // Worded where the list has room, an icon in a narrow one (a phone), where the ghost button must still fit
+    // A lap that can never go up (a hard barrier hit) only says why
     const post =
-      unposted && onPostLap ? (
+      unposted && !unposted.offBoards && onPostLap ? (
         <>
           <span className="hidden @lg:inline-flex">
             <Button size="sm" variant="secondary" loading={sending} disabled={sending} onClick={() => postLap(e, id)}>

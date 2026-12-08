@@ -51,6 +51,7 @@ import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
 import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, lapHasModContent, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
+import { WALL_HIT_OFF_BOARDS } from "@/lib/sim/wall-hit";
 import { exportLapFile, importLapFile, listBestLaps, loadBestLap, loadLatestLap, saveBestLapIfFaster, saveLatestLap } from "@/lib/sim/ghost-store";
 import { recordDrivingTime, recordLapDistance } from "@/lib/sim/driver-stats";
 import { sectorSplitsFromSamples, selectCarBestLap, type SessionLapEntry } from "@/lib/sim/lap-analysis";
@@ -3783,11 +3784,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   submitRank,
                   // The boards answer in English: shown in the player's language
                   submitError: boardWords(submitError),
-                  // A lap with a mod car or on a mod circuit never goes up: the card says so where Post would be. A preview
-                  // car's (no board yet) has no Post and no note
+                  // A lap with a mod car or on a mod circuit, or with a hard barrier hit, never goes up: the card says so
+                  // where Post would be. A preview car's (no board yet) has no Post and no note
                   offBoards:
-                    (boardState === "on" || boardState === "unreachable") && lapHasModContent(lapSummary.recording)
-                      ? boardWords(MOD_LAP)
+                    boardState === "on" || boardState === "unreachable"
+                      ? lapHasModContent(lapSummary.recording)
+                        ? boardWords(MOD_LAP)
+                        : lapSummary.recording.wallHit && lapSummary.summary.valid && !lapSummary.summary.autopilot
+                          ? boardWords(WALL_HIT_OFF_BOARDS)
+                          : undefined
                       : undefined,
                   driverName: settings.profile.name,
                   // A name changed from the card: the lap the card couldn't post goes up again under it
