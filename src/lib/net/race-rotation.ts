@@ -87,7 +87,8 @@ export const RACE_MIN_SEATS = 12;
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
- * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5's on 8 Dec).
+ * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5's on 8 Dec on a local copy of
+ * them that may lag the hosted ones: measure its three again on the hosted files).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
