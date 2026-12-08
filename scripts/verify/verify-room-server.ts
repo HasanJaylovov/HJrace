@@ -24,6 +24,7 @@ import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, saniti
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
 import { buildRaceGrid, sanitizeControl, sanitizeLobby, sanitizeLobbySettings, sanitizeStart, withLobbyDefaults } from '../../src/lib/net/wire';
 import { vehicleModelSpec, vehicleModelsFor } from '../../src/lib/cars/vehicle-models';
+import { CUSTOM_ROOM_CODE_RE, normalizeRoomCode, ROOM_KEY_RE, roomKeyFor } from '../../src/lib/net/room-key';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -116,6 +117,32 @@ async function main() {
   const next = new FakeSocket();
   await room.connect('host', TOKEN_B, next);
   check('a code whose host left can be hosted by another device', next.last()?.t === 'welcome');
+
+  // A room with a password (room-key.ts): the host's key, and only guests with the same key get in
+  {
+    const KEY = await roomKeyFor('LEAGUE', 'hunter2');
+    const OTHER = await roomKeyFor('LEAGUE', 'wrong');
+    check('a room key is 64 hex digits, tied to the code and the password', KEY !== null && ROOM_KEY_RE.test(KEY) && KEY !== OTHER && KEY !== (await roomKeyFor('OTHER1', 'hunter2')));
+    check('no password: no key', (await roomKeyFor('LEAGUE', '')) === null);
+    check('a typed code is upper case letters and digits, six at most', normalizeRoomCode('le-ague 9x') === 'LEAGUE' && CUSTOM_ROOM_CODE_RE.test('GT3') && !CUSTOM_ROOM_CODE_RE.test('AB'));
+    const locked = new RoomServer(fakeState(), env, async () => []);
+    await locked.connect('host', TOKEN_A, new FakeSocket(), 'private', PROTOCOL_VERSION, KEY ?? undefined);
+    const none = new FakeSocket();
+    await locked.connect('guest', '', none);
+    check('a guest with no password is told the room has one, and closed', none.last()?.t === 'password' && none.last()?.wrong === false && none.closed !== null);
+    const wrong = new FakeSocket();
+    await locked.connect('guest', '', wrong, 'private', PROTOCOL_VERSION, OTHER ?? undefined);
+    check('a wrong password is told so', wrong.last()?.t === 'password' && wrong.last()?.wrong === true && wrong.closed !== null);
+    const right = new FakeSocket();
+    await locked.connect('guest', '', right, 'private', PROTOCOL_VERSION, KEY ?? undefined);
+    check('the right password gets in', right.last()?.t === 'welcome' && right.closed === null);
+    // The host opens it again without a password: open to anyone
+    const reopened = new FakeSocket();
+    await locked.connect('host', TOKEN_A, reopened, 'private', PROTOCOL_VERSION);
+    const anyone = new FakeSocket();
+    await locked.connect('guest', '', anyone);
+    check('a host back without a password opens the room to anyone', anyone.last()?.t === 'welcome');
+  }
 
   // Full
   const full = fakeState();

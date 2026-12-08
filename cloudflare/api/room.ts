@@ -3,13 +3,16 @@
  * coordinates room-level settings and private-room qualifying (server-enforced private only), while the race itself
  * runs directly between their browsers (src/lib/sim/multiplayer-sync.ts).
  *
- * Sockets (GET /api/rooms/<CODE>?role=host&token=<secret>[&kind=private|public] or ?role=guest), JSON text messages:
+ * Sockets (GET /api/rooms/<CODE>?role=host&token=<secret>[&kind=private|public] or ?role=guest), JSON text messages. Either
+ * may add `&key=<64 hex>`, a room password's key (src/lib/net/room-key.ts): the host's sets the room's password (none
+ * without), and a guest gets in only with the same key.
  *   server -> host   { t: "welcome", iceServers }            the room is open under this code
  *                    { t: "taken" }                           another device already hosts this code (then closed)
  *                    { t: "signal", from: <guest>, data }     a guest's offer or candidate
  *                    { t: "left", id: <guest> }               a guest's socket closed
  *   server -> guest  { t: "welcome", id, iceServers }         the host is here: send the offer
  *                    { t: "nohost" } | { t: "full" }          nobody hosts this code / the room is full (then closed)
+ *                    { t: "password", wrong }                 the room has a password: none given, or `wrong` (then closed)
  *                    { t: "kicked", reason }                  the host took this guest out of the room (then closed); a
  *                                                             guest whose token was kicked is told so if it comes back
  *                    { t: "signal", data }                    the host's answer or candidate
@@ -135,6 +138,9 @@ const GUEST_TOKENS_KEY = "guestTokens";
 const MAX_GUEST_TOKENS = 128;
 const guestTag = (id: string) => `g:${id}`;
 const STATE_KEY = "roomState";
+/** The room password's key as its host sent it (absent: no password) */
+const ROOM_KEY = "roomKey";
+const ROOM_KEY_RE = /^[0-9a-f]{64}$/;
 
 function defaultRoomState(kind: RoomKind): RoomSessionState {
   return {
@@ -246,8 +252,9 @@ export class RoomServer {
     if (role !== "host" && role !== "guest") return new Response("Bad role", { status: 400 });
     if (role === "host" && !TOKEN_RE.test(token)) return new Response("Bad token", { status: 400 });
     const v = Number(url.searchParams.get("v"));
+    const key = url.searchParams.get("key") ?? "";
     const pair = new workers.WebSocketPair();
-    await this.connect(role, token, pair[1], kind, Number.isInteger(v) && v > 0 && v < 256 ? v : undefined);
+    await this.connect(role, token, pair[1], kind, Number.isInteger(v) && v > 0 && v < 256 ? v : undefined, ROOM_KEY_RE.test(key) ? key : undefined);
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
 
@@ -337,7 +344,7 @@ export class RoomServer {
   }
 
   /** Takes a new socket into the room as its host or a guest, or tells it why not and closes it */
-  async connect(role: "host" | "guest", token: string, server: ServerSocket, kind: RoomKind = "private", proto?: number): Promise<void> {
+  async connect(role: "host" | "guest", token: string, server: ServerSocket, kind: RoomKind = "private", proto?: number, key?: string): Promise<void> {
     const refuse = (message: unknown) => {
       this.state.acceptWebSocket(server, ["refused"]);
       server.serializeAttachment({ role: "refused" } satisfies Attachment);
@@ -371,6 +378,9 @@ export class RoomServer {
         fresh.participants = ["host"];
         await this.saveRoomState(fresh);
       }
+      // The host's password for the room, as it opens it (again): none without a key
+      if (key) await this.state.storage.put(ROOM_KEY, key);
+      else await this.state.storage.delete(ROOM_KEY);
       this.state.acceptWebSocket(server, [HOST_TAG]);
       server.serializeAttachment({ role: "host", ...(proto !== undefined ? { proto } : {}) } satisfies Attachment);
       if (freshHost) await this.setRelayMode("direct", false);
@@ -381,6 +391,8 @@ export class RoomServer {
 
     const activeHostCount = this.state.getWebSockets(HOST_TAG).filter((ws) => attachmentOf(ws)?.role === "host").length;
     if (activeHostCount === 0) return refuse({ t: "nohost" });
+    const roomKey = await this.state.storage.get<string>(ROOM_KEY);
+    if (roomKey && key !== roomKey) return refuse({ t: "password", wrong: key !== undefined });
     const guestToken = TOKEN_RE.test(token) ? token : undefined;
     // A guest the host kicked stays out while the room lasts
     if (guestToken && ((await this.state.storage.get<string[]>(BARRED_KEY)) ?? []).includes(guestToken)) return refuse({ t: "kicked", reason: "host_kicked" });
