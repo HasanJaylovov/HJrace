@@ -3,9 +3,11 @@ bonnet's centre bulge and the front wings' crown. Each pass moves vertices along
 import numpy as np
 
 def win(t, a, b, soft):
-    """1 inside [a, b], easing to 0 over `soft` outside it (smoothstep)"""
-    def ss(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
-    return ss((t - (a - soft)) / soft) * ss(((b + soft) - t) / soft)
+    """1 inside [a, b], easing to 0 over `soft` outside it (`soft` may be a pair: below a, above b). The ease is a
+    quintic, so the window joins the untouched surface with no jump in curvature"""
+    def ss(x): x = np.clip(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 10)
+    s0, s1 = soft if isinstance(soft, (tuple, list)) else (soft, soft)
+    return ss((t - (a - s0)) / s0) * ss(((b + s1) - t) / s1)
 
 def sculpt(V, ops):
     V = V.copy()
@@ -23,9 +25,10 @@ def sculpt(V, ops):
     return V
 
 DEFAULT_OPS = [
-    dict(kind="side", y=(-0.62, 0.90), ys=0.22, z=(0.34, 0.66), zs=0.10, depth=0.05),
+    # the door scallop: its front edge stays short (the step behind the front wheel), its other edges fade out
+    dict(kind="side", y=(-0.62, 0.79), ys=(0.22, 0.45), z=(0.365, 0.635), zs=0.15, depth=0.05),
     dict(kind="side", y=(-0.70, 0.95), ys=0.15, z=(0.20, 0.28), zs=0.06, depth=-0.015),
-    dict(kind="top", x=(0.0, 0.16), xs=0.10, y=(-1.95, -0.85), ys=0.20, dz=0.02),
+    dict(kind="top", x=(0.0, 0.06), xs=0.26, y=(-1.95, -0.95), ys=(0.20, 0.30), dz=0.02),
 ]
 
 def apply_to_object(obj, ops=None):

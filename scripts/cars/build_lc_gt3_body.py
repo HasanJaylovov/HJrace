@@ -52,8 +52,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WHEELBASE = 2.70
 FRONT_AXLE_Y = -WHEELBASE / 2
 REAR_AXLE_Y = WHEELBASE / 2
-TRACK_F = 1.76
-TRACK_R = 1.735
+TRACK_F = 1.70
+TRACK_R = 1.69
 TYRE_R = {"F": 0.340, "R": 0.3525}
 TYRE_W = {"F": 0.315, "R": 0.325}
 RIM_R = 0.2286  # 18 in
@@ -107,26 +107,44 @@ def mat(name, rgb, metallic=0.0, rough=0.5, emission=None, alpha=1.0, coat=0.0, 
     return m
 
 
+def dim_specular(m, level):
+    """A material whose dielectric reflection is `level` of the usual 4 % (KHR_materials_specular): deep black
+    plastic that stays dark in a bright studio"""
+    b = m.node_tree.nodes["Principled BSDF"]
+    if "Specular IOR Level" in b.inputs:
+        b.inputs["Specular IOR Level"].default_value = 0.5 * level
+    return m
+
+
 def palette():
     return {
         "paint": mat("body_paint_primary", (0.86, 0.87, 0.88), rough=0.32, coat=1.0),
-        "accent": mat("body_paint_accent", (0.0, 0.105, 0.115), rough=0.32, coat=1.0),
+        "accent": mat("body_paint_accent", (0.003, 0.15, 0.175), rough=0.32, coat=1.0),
         "carbon": mat("carbon_fibre", (0.007, 0.007, 0.008), rough=0.35, coat=0.25),
         "black": mat("trim_black_satin", (0.02, 0.02, 0.022), rough=0.6),
         "grille": mat("grille_mesh_black", (0.012, 0.012, 0.014), rough=0.7),
-        "glass": mat("glass_window_tint", (0.02, 0.025, 0.03), rough=0.05, alpha=0.55),
+        "glass": mat("glass_window_tint", (0.04, 0.05, 0.058), rough=0.03, alpha=0.32),
         "light_front": mat("lc_headlight_ring", (0.9, 0.95, 1.0), emission=(0.85, 0.93, 1.0), emit_strength=8.0),
+        # the headlight's own smoked lens (not the windows' tinted glass; a mirror-smooth one showed the dark mouth
+        # behind it as grain in Cycles) and its deep near-black housing
+        "lamp_lens": mat("lc_headlight_lens", (0.012, 0.013, 0.015), rough=0.2, alpha=0.3),
+        "lamp_housing": dim_specular(mat("lc_headlight_housing", (0.003, 0.003, 0.0035), rough=0.45), 0.3),
         "light_rear": mat("lc_taillight_ring", (0.6, 0.02, 0.02), emission=(1.0, 0.03, 0.02), emit_strength=8.0),
         "light_rain": mat("lc_rain_light_led", (0.6, 0.02, 0.02), emission=(1.0, 0.02, 0.02), emit_strength=3.0),
+        # the tail's rain light as it looks switched off: a dark red lens (the game lights it itself in the wet)
+        "rain_lens": mat("lc_rain_light_lens", (0.10, 0.004, 0.004), rough=0.2, emission=(0.6, 0.01, 0.01), emit_strength=0.15),
         "tyre": mat("tyre_rubber", (0.016, 0.016, 0.017), rough=0.85),
         "rim": mat("rim_alloy_black", (0.012, 0.012, 0.013), metallic=0.5, rough=0.4),
         "nut": mat("hub_nut_alloy", (0.06, 0.06, 0.065), metallic=1.0, rough=0.35),
         "disc": mat("brake_disc_iron", (0.32, 0.31, 0.3), metallic=1.0, rough=0.45),
         "caliper": mat("brake_caliper_teal", (0.0, 0.105, 0.115), rough=0.35),
         "metal": mat("exhaust_titanium", (0.55, 0.5, 0.45), metallic=1.0, rough=0.3),
+        # the nose badge: a polished alloy frame and bar on teal enamel (the car's own mark, no lettering)
+        "badge": mat("badge_chrome_alloy", (0.78, 0.79, 0.80), metallic=1.0, rough=0.12),
+        "enamel": mat("badge_enamel_teal", (0.003, 0.15, 0.175), rough=0.12),
         "interior": mat("interior_carbon_matte", (0.03, 0.03, 0.033), rough=0.75),
         "seat": mat("interior_seat_fabric", (0.05, 0.05, 0.055), rough=0.9),
-        "cage": mat("interior_cage_steel", (0.1, 0.1, 0.11), metallic=1.0, rough=0.4),
+        "cage": mat("interior_cage_steel", (0.17, 0.175, 0.185), metallic=0.0, rough=0.45),
         "mirror": mat("mirror_glass", (0.8, 0.8, 0.8), metallic=1.0, rough=0.02),
         "belt": mat("interior_seat_belt", (0.0, 0.105, 0.115), rough=0.8),
         "grip": mat("steer_grip_alcantara", (0.03, 0.03, 0.032), rough=0.9),
@@ -501,8 +519,8 @@ VIEWS = {
     "front": ((0.0, -8.0, 0.75), (0, 0, 0.55), 26),
     "rear": ((0.0, 8.0, 0.85), (0, 0, 0.55), 26),
     "top": ((0.0, 0.0, 9.0), (0, -0.0001, 0), 34),
-    # the cockpit camera's eye (car_extras: 0.262 m behind and 0.161 m above the steering wheel's centre)
-    "cockpit": ((0.362, 0.092, 0.996), (0.362, -2.0, 0.85), 16),
+    # the cockpit camera's eye (car_extras: 0.36 m behind and 0.20 m above the steering wheel's centre)
+    "cockpit": ((0.362, 0.39, 0.965), (0.362, -2.0, 0.85), 16),
     "wheel": ((2.2, -2.6, 0.55), (0.88, -1.35, 0.34), 50),
 }
 
@@ -587,8 +605,8 @@ def render_turntable(out_dir, frames=48, samples=24, radius=7.4, height=1.7, len
 def cut_arches(shell, pal):
     """Wheel openings: a drum taken out of each side at each axle; its walls stay as the black wheel-well liner"""
     for axle, y in (("F", FRONT_AXLE_Y), ("R", REAR_AXLE_Y)):
-        r = TYRE_R[axle] + (0.038 if axle == "F" else 0.032)
-        zc = TYRE_R[axle] + 0.01
+        r = TYRE_R[axle] + (0.022 if axle == "F" else 0.020)
+        zc = TYRE_R[axle] + 0.004
         track = TRACK_F if axle == "F" else TRACK_R
         inner = track / 2 - TYRE_W[axle] / 2 - (0.13 if axle == "F" else 0.06)
         for side in (1, -1):
@@ -1276,8 +1294,10 @@ def build_exterior(pal):
 # Cockpit: left-hand drive (the driver on +x), seat, dash, cage, inner skin; the steering wheel is the rig's STEER
 # ---------------------------------------------------------------------------------------------------------------
 DRIVER_X = 0.37
-STEER_PIVOT = Vector((DRIVER_X, -0.17, 0.835))
-STEER_TILT_DEG = 20.0  # the column's drop towards the nose
+# The driver sits well back, as in a front-engined GT3: the eye 0.45 m behind the windscreen's header and clear under
+# it, the wheel on a long column (lc_gt3_v2/lc_gt3_cockpit.py builds the cabin round these)
+STEER_PIVOT = Vector((DRIVER_X, 0.03, 0.765))
+STEER_TILT_DEG = 15.0  # the column's drop towards the nose
 
 
 def inner_skin(shell, pal, y0=-0.78, y1=1.50):
@@ -1440,6 +1460,16 @@ def purge_unused_materials(objs):
         me.update()
 
 
+LOOSE_NODES = ("REVLED", "MIRROR_")
+
+
+def mirror_extras(car):
+    """The mirrors' glass nodes, as the porter writes an Assetto Corsa car's (port_ac_car.py: MIRROR_n, `mirror`
+    extras on each, `mirrors` on CAR), which the game's live mirrors look for"""
+    names = sorted(o.name for o in car.children_recursive if o.name.startswith("MIRROR_"))
+    return {n: {"mirror": {"node": n, "kn5": []}} for n in names}
+
+
 def build_car(pal):
     """The whole car under a CAR empty; returns (car, rig objects by name, steer info)"""
     car = bpy.data.objects.new("CAR", None)
@@ -1450,8 +1480,14 @@ def build_car(pal):
     for p in parts + cabin:
         if p.type == "MESH" and not any(pp.use_smooth for pp in p.data.polygons):
             shade_smooth(p, 35)
-    body = join([shell] + parts + cabin, "BODY")
+    # the dash's rev lights and the mirrors' glass stay nodes of their own, for the game to light and to show the
+    # live rear view on
+    loose = [p for p in parts + cabin if p.name.startswith(LOOSE_NODES)]
+    body = join([shell] + [p for p in parts + cabin if p not in loose], "BODY")
     body.parent = car
+    for p in loose:
+        p.parent = body
+        p.matrix_parent_inverse = body.matrix_world.inverted()
     steer, col = steering_wheel(pal)
     steer.parent = car
     wheels = place_wheels(pal, car)
@@ -1490,7 +1526,7 @@ def car_extras(rig, steer_info):
     front_axle_z = -FRONT_AXLE_Y
     height = float(hi[2])
     cameras = {
-        "cockpit": {"pos": [round(sx - 0.008, 3), round(sy + 0.161, 3), round(sz - 0.262, 3)], "pitchDeg": -4, "fov": 58},
+        "cockpit": {"pos": [round(sx - 0.008, 3), round(sy + 0.200, 3), round(sz - 0.360, 3)], "pitchDeg": -4, "fov": 58},
         "tcam": {"pos": [0.0, round(height + 0.10, 3), round(sz - 0.55, 3)], "pitchDeg": -7, "fov": 58},
         "dash": {"pos": [round(sx, 3), round(sy + 0.125, 3), round(sz + 0.045, 3)], "pitchDeg": -3, "fov": 58},
         "bumper": {"pos": [0.0, 0.55, round(front_axle_z + 0.35, 3)], "pitchDeg": -3, "fov": 60},
@@ -1538,8 +1574,9 @@ def export_glb(path, car):
     bpy.ops.export_scene.gltf(**{k: v for k, v in want.items() if k in props})
 
 
-def patch_extras(path, extras):
-    """Write the CAR node's extras and the asset's source into the GLB's JSON chunk"""
+def patch_extras(path, extras, node_extras=None):
+    """Write the CAR node's extras (and `node_extras`: other nodes' by name) and the asset's source into the GLB's
+    JSON chunk"""
     with open(path, "rb") as f:
         data = f.read()
     magic, version, _ = struct.unpack_from("<4sII", data, 0)
@@ -1554,6 +1591,9 @@ def patch_extras(path, extras):
     for n in j["nodes"]:
         n.pop("extras", None)
     j["nodes"][names.index("CAR")]["extras"] = extras
+    for name, ex in (node_extras or {}).items():
+        if name in names:
+            j["nodes"][names.index(name)]["extras"] = ex
     j.setdefault("asset", {})["extras"] = extras["source"]
     body = json.dumps(j, separators=(",", ":"), default=float).encode("utf-8")
     body += b" " * (-len(body) % 4)

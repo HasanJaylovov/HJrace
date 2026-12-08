@@ -25,6 +25,7 @@ import { F1_2007_SKINS, f12007BodyUrl } from "./f1-2007-skins";
 import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS, BMW_M6_GT3_SKINS } from "./gt3-skins";
 import { LC_LMDH_SKINS } from "./lmdh-skins";
 import { LIANA_SKINS } from "./liana-skins";
+import { LC_GT3_SKINS } from "./lc-gt3-skins";
 import type { PortedSkin } from "@/lib/car-builder-2026";
 import { overtakingRulesForSeason, type OvertakingRules } from "@/lib/sim/overtaking-rules";
 import { carListed, HOSTED_CONTENT } from "@/lib/hosted-content";
@@ -560,6 +561,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     physics: "lc-gt3",
     year: 2026,
     modelUrl: "/cars/lc-gt3/model/lc-gt3.glb",
+    skins: LC_GT3_SKINS,
     sound: LC_GT3_SOUND,
     // Until its body, sound and liveries are in: reached only by ?car=lc-gt3
     preview: true,

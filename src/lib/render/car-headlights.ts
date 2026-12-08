@@ -407,21 +407,22 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
-  // LC-GT3: the lamps behind the grille's mesh at the ends of its light ring; at the back the ring's ends and top,
-  // and the rain light on the centre line under it (measured from the body scripts/cars/build_lc_gt3_v2.py builds)
+  // LC-GT3: the slit headlights at the nose's corners (the middle of each one's two LED bars); at the back the tail
+  // ring's ends and top, and the rain light on the centre line under it (measured from the body
+  // scripts/cars/build_lc_gt3_v2.py builds)
   "lc-gt3": {
-    halfWidthM: 0.74,
-    heightM: 0.37,
-    frontZM: 2.04,
-    rearHalfWidthM: 0.76,
-    rearHeightM: 0.59,
-    rearZM: -1.99,
-    flareSizeM: 0.24,
+    halfWidthM: 0.77,
+    heightM: 0.52,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.8,
+    rearHeightM: 0.56,
+    rearZM: -1.91,
+    flareSizeM: 0.16,
     rearFlareSizeM: 0.14,
     rearLamps: rearPairs([
-      [0.76, 0.59, -1.99, 0.14],
-      [0.45, 0.76, -1.99, 0.12],
-      [0, 0.45, -1.91, 0.1],
+      [0.8, 0.56, -1.91, 0.14],
+      [0.45, 0.75, -1.93, 0.12],
+      [0, 0.44, -1.94, 0.1],
     ]),
     measured: true,
   },

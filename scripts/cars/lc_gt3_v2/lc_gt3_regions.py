@@ -7,9 +7,12 @@ An anchor is (view, u, v) or (view, u, v, "c") for a corner:
   "y"  (x, z) seen from the front,           "yb" from behind
   "z"  (x, y) seen from above
   "p"  (x, y, z) a point as it is (off the body, under its lower edge for instance)
+  "cf" / "cr"  (u, v) a pixel of the concept's front / rear image (cameras.json, 1376 x 768): the body where that
+       camera sees it, so a region can be traced straight off the concept; "cfm" / "crm" are the same cameras
+       mirrored across the centre line (the front camera sees the left side, the rear camera the right)
 Regions are drawn on the left (+x) side; `mirrored` gives the right side's copy.
 """
-import bpy, bmesh
+import bpy, bmesh, json, math, os
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -29,6 +32,33 @@ RAY = {"x": ((3.0, None, None), (-1, 0, 0)), "-x": ((-3.0, None, None), (1, 0, 0
        "yb": ((None, 4.0, None), (0, -1, 0)), "z": ((None, None, 3.0), (0, 0, -1))}
 UV = {"x": (1, 2), "-x": (1, 2), "y": (0, 2), "yb": (0, 2), "z": (0, 1)}
 
+CAM_VIEWS = {"cf": ("front", 1), "cr": ("rear", 1), "cfm": ("front", -1), "crm": ("rear", -1)}
+CAM_W, CAM_H = 1376, 768
+_CAMS = {}
+
+
+def cam_ray(view, u, v):
+    """The concept camera's ray through pixel (u, v): (origin, unit direction), mirrored across x = 0 for "cfm"/"crm"
+    (the same pinhole model as the look renders: 36 mm sensor across the width, square pixels)"""
+    name, sx = CAM_VIEWS[view]
+    if name not in _CAMS:
+        cams = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cameras.json")))
+        pose = cams[name]
+        yaw, pitch = (math.radians(a) for a in pose["ypr"][:2])
+        fwd = Vector((math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
+        right = fwd.cross(Vector((0, 0, 1))).normalized()
+        _CAMS[name] = (Vector(pose["pos"]), fwd, right, right.cross(fwd), pose["lens"] / 36.0 * CAM_W)
+    pos, fwd, right, up, f = _CAMS[name]
+    d = (right * ((u + 0.5 - CAM_W / 2) / f) + up * (-(v + 0.5 - CAM_H / 2) / f) + fwd).normalized()
+    return Vector((pos.x * sx, pos.y, pos.z)), Vector((d.x * sx, d.y, d.z))
+
+
+def view_dir(a):
+    """The direction an anchor is seen along (toward the viewer), for the cut"""
+    if a[0] in CAM_VIEWS:
+        return -cam_ray(a[0], a[1], a[2])[1]
+    return -Vector(RAY[a[0]][1])
+
 
 def place(bvh, a):
     """The anchor's point on the body (or as given when its ray misses), and whether it is a corner"""
@@ -36,6 +66,19 @@ def place(bvh, a):
     corner = len(a) > (4 if view == "p" else 3) and a[-1] == "c"
     if view == "p":
         return Vector(a[1:4]), corner
+    if view in CAM_VIEWS:
+        o, d = cam_ray(view, a[1], a[2])
+        loc, _n, _i, _d = bvh.ray_cast(o, d, 30.0)
+        if loc is None:
+            # past the silhouette: the point of the ray nearest the body, moved onto it
+            best = None
+            for k in range(400):
+                q = o + d * (2.0 + k * 0.025)
+                near, _n, _i, dist = bvh.find_nearest(q)
+                if near is not None and (best is None or dist < best[1]):
+                    best = (near, dist)
+            return (best[0] if best else o + d * 6.0), corner
+        return loc, corner
     o, d = RAY[view]
     iu, iv = UV[view]
     p = [c if c is not None else 0.0 for c in o]
@@ -62,6 +105,8 @@ def mirrored(anchors):
             out.append(("x",) + tuple(a[1:]))
         elif v in ("y", "yb", "z"):
             out.append((v, -a[1]) + tuple(a[2:]))
+        elif v in CAM_VIEWS:
+            out.append(({"cf": "cfm", "cfm": "cf", "cr": "crm", "crm": "cr"}[v],) + tuple(a[1:]))
         else:
             out.append(("p", -a[1]) + tuple(a[2:]))
     return out[::-1]
@@ -72,19 +117,20 @@ def surface_loop(bvh, anchors, step=0.008, snap=0.05):
     sample moved onto the nearest surface when one is near; returns [(point, cut direction)], the cut direction being
     the anchors' view direction (blended between anchors of different views) square to the loop"""
     P = [place(bvh, a) for a in anchors]
-    views = [a[0] for a in anchors]
-    VD = {k: -Vector(v[1]) for k, v in RAY.items()}
-    for i, v in enumerate(views):
-        if v == "p":
-            views[i] = next((views[(i + k) % len(views)] for k in range(1, len(views)) if views[(i + k) % len(views)] != "p"), "x")
-    n = len(P)
+    n = len(anchors)
+    real = [i for i in range(n) if anchors[i][0] != "p"]
+    VDS = []
+    for i in range(n):
+        # a free point takes the view of the next anchor that has one
+        j = i if anchors[i][0] != "p" else next((k for k in real if k > i), real[0] if real else None)
+        VDS.append(view_dir(anchors[j]) if j is not None else Vector((1, 0, 0)))
     pts, dirs = [], []
     for i in range(n):
         (p1, c1), (p2, c2) = P[i], P[(i + 1) % n]
         p0, p3 = P[(i - 1) % n][0], P[(i + 2) % n][0]
         m1 = Vector((0, 0, 0)) if c1 else (p2 - p0) * 0.5
         m2 = Vector((0, 0, 0)) if c2 else (p3 - p1) * 0.5
-        d1, d2 = VD[views[i]], VD[views[(i + 1) % n]]
+        d1, d2 = VDS[i], VDS[(i + 1) % n]
         k = max(2, int((p2 - p1).length / step))
         for j in range(k):
             t = j / k
@@ -114,14 +160,17 @@ def symmetric(half):
 
 
 def ribbon(loop, name, half=0.07):
-    """A band standing on the loop along the surface's normal: what `knife` cuts along"""
+    """A band standing on the loop along its cut directions: what `knife` cuts along. The loop itself is a row of the
+    band's edges, so the cut follows it from point to point: in a band of two rows only, twisted where its direction
+    turns (round a corner of the body), the surface meets each quad's diagonal off the line and the cut is a saw edge"""
     n = len(loop)
-    verts = [tuple(p - nm * half) for p, nm in loop] + [tuple(p + nm * half) for p, nm in loop]
+    verts = [tuple(p - nm * half) for p, nm in loop] + [tuple(p) for p, nm in loop] + [tuple(p + nm * half) for p, nm in loop]
     # triangles, so the cut and the test for lying on it (a BVH of the same triangles) see the same surface
     faces = []
     for i in range(n):
         j = (i + 1) % n
-        faces += [(i, j, n + j), (i, n + j, n + i)]
+        for a in (0, n):
+            faces += [(a + i, a + j, a + n + j), (a + i, a + n + j, a + n + i)]
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     o = bpy.data.objects.new(name, me)

@@ -5,8 +5,10 @@ The concept's two images (docs/cars/lc-gt3/concepts/03-front.png, 03-rear.png) w
 wheels' centres and heights (lc_gt3_v2/cameras.json). Through those cameras:
   - the shell's longitudinal lines (lc_gt3_v2/lines.json) were fitted to the car's outline in both images, kept smooth
     and inside the GT3 width (scripts/cars/lc_gt3_v2/lc_gt3_shell.py builds the loft from them);
-  - the grille and tail light rings, the windows, the dark panels and the bonnet vents are outlines traced on the
-    images (lc_gt3_v2/*.json), cast back onto the shell along the cameras' rays and cut in;
+  - the grille and tail light rings, the dark panels and the bonnet vents are outlines traced on the images
+    (lc_gt3_v2/*.json), cast back onto the shell along the cameras' rays and cut in;
+  - the glazing (lc_gt3_v2/lc_gt3_glazing.py) is drawn on the shell from the windows' traces as smooth panes
+    (windows.json "panes"): glass set under the surface in a seal, with its black band;
   - the teal and the carbon under the grille are regions drawn on the body (lc_gt3_v2/lc_gt3_regions.py), traced over
     the concept's teal cast onto the shell, so their edges are clean curves.
 The aero, mirrors and small parts are placed against the same views (lc_gt3_v2/lc_gt3_v2.py). The wheels, cockpit, rig,
@@ -80,23 +82,46 @@ def tidy(shell, angle_deg=0.4):
     bm.free()
 
 
-def build_body(v1, S, K, V2, R, pal):
+def trim(objs, planar=1.5, ratio=None):
+    """Keep the cabin inside the triangle budget: flat areas merged (planar, degrees), then, where asked, a collapse
+    to `ratio` of what is left; sharp edges and UV seams are kept"""
+    for o in objs:
+        if o.type != "MESH" or len(o.data.polygons) < 50 or o.name.startswith(("REVLED", "MIRROR_")):
+            continue
+        m = o.modifiers.new("trim_planar", "DECIMATE"); m.decimate_type = "DISSOLVE"; m.angle_limit = math.radians(planar)
+        m.delimit = {"SHARP", "MATERIAL"}
+        if ratio:
+            c = o.modifiers.new("trim_collapse", "DECIMATE"); c.decimate_type = "COLLAPSE"; c.ratio = ratio
+            c.use_symmetry = False
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+        o.modifiers.clear()
+        old = o.data; o.data = me
+        if old.users == 0:
+            bpy.data.meshes.remove(old)
+    return objs
+
+
+def build_body(v1, S, K, V2, R, F, pal):
     """The v2 shell with every cut and zone, and its parts; returns (shell, parts)"""
+    import lc_gt3_glazing as G
+    importlib.reload(G)
     L = J("lines.json")
     shell, _ys, _c = S.build_shell_v2(L, name="shell")
     shell.data.materials.append(pal["paint"])
+    import lc_gt3_normals as NRM
+    importlib.reload(NRM)
+    fair = NRM.snapshot(shell)   # the uncut loft: the cut shell's outer faces are shaded by it (the last step below)
     v1.NOSE_Y, v1.TAIL_Y = L["nose_y"], L["tail_y"]
     v1.cut_arches(shell, pal)
     parts = []
     cams = J("cameras.json")
     cf, cr = bpy.data.objects.get("REF_front") or concept_camera("front", cams["front"]), bpy.data.objects.get("REF_rear") or concept_camera("rear", cams["rear"])
-    rings = J("rings.json")
-    shell, _fo, _fr = V2.lozenge(v1, K, shell, pal, parts, cf, rings["front"], -1, light="light_front", name="front")
-    shell, _to, _tr = V2.lozenge(v1, K, shell, pal, parts, cr, rings["rear"], +1, light="light_rear", name="rear")
-    shell = V2.vents_from_image(v1, K, shell, pal, parts, cf, J("vent_loops.json")["front"])
-    # Rain light (Art. 257A, 503.3.c): on the centre line under the tail ring, 0.45 m up
-    loc, _n = v1.Probe(shell).surface("y", 0.0, 0.45, from_hi=True)
-    parts.append(v1.box("rain_light", (0.0, float(loc[1]) + 0.004, 0.45), (0.07, 0.012, 0.035), pal["light_rain"], bevel=0.004))
+    probe0 = v1.Probe(shell)   # the uncut nose, for the splitter's plan
+    shell = F.build_face(v1, K, shell, pal, parts, cf)
+    # the tail: light ring, bezel, grille and the rain light (Art. 257A, 503.3.c) in it (lc_gt3_tail.py)
+    shell, _to, _tr = importlib.import_module("lc_gt3_tail").build_tail(v1, K, shell, pal, parts, cr, J("rings.json")["rear"])
+    shell = V2.exhaust_recess(v1, shell, pal)
     names = [m.name for m in shell.data.materials]
 
     def mi(m):
@@ -113,23 +138,48 @@ def build_body(v1, S, K, V2, R, pal):
     occ = [o for o in bpy.data.objects if o.name.startswith("WHEEL_") and o.type == "MESH"]
 
     def layers(v):
-        return [(dark[v], i_carbon), (win[v], i_glass)]
+        # (the glazing is cut in after the paint, by lc_gt3_glazing from windows.json's "panes"; that file's
+        # "front" and "rear" traces of the concept's windows are what the panes were drawn from, kept for reference)
+        return [(dark[v], i_carbon)]
 
     K.SIGMA = 5.0
     shell = K.cut_and_paint(v1, shell, {"front": (cf, cfm, layers("front")), "rear": (cr, crm, layers("rear"))}, i_paint, occ,
-                            split_y=0.25, blend=10.0)
-    shell, lip = V2.paint_carbon(v1, R, shell, pal)
+                            split_y=0.25, blend=0.05)
+    tail_cut = importlib.import_module("lc_gt3_tail").LAST["cut"]
+    shell, lip = V2.paint_carbon(v1, R, shell, pal, dict(V2.CARBON_REGIONS, tail_lower=V2.tail_lower(v1, tail_cut)))
     shell, counts = V2.paint_teal(v1, R, shell, pal)
     counts.update(lip)
+    # the band round the light ring goes over the carbon under it, so its own cut is the edge between the two
+    shell, band = V2.paint_teal(v1, R, shell, pal, dict(tail=V2.tail_band(v1, tail_cut)), over=[pal["paint"], pal["carbon"]])
+    counts.update(band)
+    shell, fr = V2.paint_frame(v1, R, shell, pal, win["panes"])
+    counts.update(fr)
+    shell, ch = V2.paint_channel(v1, R, shell, pal)
+    counts.update(ch)
     print("teal regions", counts)
     V2.geometric_zones(shell, pal)
+    print("arch edge faces", V2.arch_edge(shell, pal))
+    print("specks absorbed", V2.absorb_slivers(shell, pal))
     tidy(shell)
+    # windscreen, side glass and rear window: glass under the surface in a seal, with its black band
+    shell, trim = G.glaze(v1, shell, pal, win["panes"])
+    parts.append(trim)
     for o in [o for o in bpy.data.objects if o.name.startswith(("WHEEL_", "HUB_"))]:
         bpy.data.objects.remove(o, do_unlink=True)
     for cam in (cfm, crm):
         bpy.data.objects.remove(cam, do_unlink=True)
     shell.name = "shell"
-    V2.build_parts(v1, pal, parts, v1.Probe(shell))
+    V2.build_parts(v1, pal, parts, v1.Probe(shell), probe0)
+    import lc_gt3_front_aero as FA
+    FA.build_front_aero(v1, pal, parts, probe0, v1.Probe(shell))
+    import lc_gt3_arches as AR
+    importlib.reload(AR)
+    print("arch lips", AR.build_arch_lips(v1, pal, parts, shell))
+    # Normals last, when the shell's geometry is final: the loft's own on every face still on it. The cabin's inner
+    # skin is a copy of the shell's mesh turned inside out, which must not inherit them.
+    print("fair normals", NRM.apply(v1, shell, fair))
+    if not getattr(v1.inner_skin, "_plain_copy", False):
+        v1.inner_skin = NRM.plain_copy(v1.inner_skin)
     return shell, parts
 
 
@@ -176,9 +226,14 @@ def main():
     opts = ap.parse_args(argv)
 
     v1 = load_v1()
-    import lc_gt3_knife as K, lc_gt3_shell as S, lc_gt3_v2 as V2, lc_gt3_regions as R
-    for m in (K, S, V2, R):
+    import lc_gt3_knife as K, lc_gt3_shell as S, lc_gt3_v2 as V2, lc_gt3_regions as R, lc_gt3_face as F
+    import lc_gt3_wheels as W, lc_gt3_materials as MAT, lc_gt3_front_aero as FA, lc_gt3_rear_aero as RA, lc_gt3_cockpit as CK
+    import lc_gt3_panels as PN, lc_gt3_sides as SD, lc_gt3_legends as LG
+    for m in (SD, K, S, V2, R, F, W, MAT, FA, RA, LG, CK, PN):
         importlib.reload(m)
+    # multi-spoke centre-lock wheels with grooved discs and callipers (v1 looks place_wheels up when it calls it, so
+    # this covers the occluder wheels in build_body too)
+    v1.place_wheels = lambda pal_, car_=None: W.build_wheels(v1, pal_, car_)
     if bpy.app.background:
         v1.reset()
     else:
@@ -194,18 +249,39 @@ def main():
     for name in ("front", "rear"):
         concept_camera(name, cams[name])
     pal = v1.palette()
-    v1.build_exterior = lambda pal_: build_body(v1, S, K, V2, R, pal_)
+    v1.build_exterior = lambda pal_: build_body(v1, S, K, V2, R, F, pal_)
+    # the race cockpit (its own cage, fitted to the shell) and the racing wheel
+    # ... and, on the shell as the cabin was fitted to it: the shut lines, the panels that open and the wiper
+    v1.cockpit = lambda shell_, pal_: PN.after_cockpit(v1, shell_, pal_, trim(CK.cockpit(v1, shell_, pal_), ratio=0.78))
+    v1.steering_wheel = lambda pal_: CK.steering_wheel(v1, pal_, trim=lambda objs: trim(objs, planar=1.0, ratio=0.7))
     car, rig, steer_info = v1.build_car(pal)
-    extras, dims = v1.car_extras(rig, steer_info)
+    # PBR: carbon twill, grille mesh, tyre, fabric, alcantara and disc maps, and real-scale UVs for them
+    MAT.upgrade_materials(v1, pal)
+    MAT.add_uvs([car] + list(car.children_recursive))
+    # the bonnet, doors and wiper leave BODY as nodes of their own (children of BODY, origins on their hinge axes), and
+    # CAR.extras.extFx binds them to the game's extension animations (src/lib/render/car-ext-animations.ts)
+    panels = PN.split_panels(v1, car, rig["BODY"])
+    bpy.context.view_layer.update()
+    extras, dims = v1.car_extras(dict(rig, **panels), steer_info)
+    # (a windscreen node of its own, if the body has one, is named for the rain system: see lc_gt3_panels.ext_fx)
+    extras["extFx"] = PN.ext_fx(panels, glass_nodes=[o.name for o in car.children_recursive if o.name == PN.WINDSCREEN_NODE])
+    # the wheel's and the dash's rev lights, lit by the game one by one (lc_gt3_cockpit.rev_led)
+    extras["revLeds"] = CK.rev_leds_table()
     extras["source"] = dict(extras["source"], note="Modelled procedurally by scripts/cars/build_lc_gt3_v2.py, matched to LibreCorsa's own concept 03 through its two views")
+    mirrors = v1.mirror_extras(car)
+    extras["mirrors"] = [m["mirror"] for m in mirrors.values()]
     v1.export_glb(opts.out, car)
-    written = v1.patch_extras(opts.out, extras)
+    written = v1.patch_extras(opts.out, extras, mirrors)
     missing = [n for n in ["CAR", "BODY", "STEER"] + [f"WHEEL_{c}{s}" for c in ("LF", "RF", "LR", "RR") for s in ("", "_RIM", "_TYRE")] if n not in written["nodes"]]
-    per = {n: v1.tri_count([o]) for n, o in rig.items()}
+    missing += [n for n in panels if n not in written["nodes"]]
+    missing += [led["node"] for led in extras["revLeds"]["leds"] if led["node"] not in written["nodes"]]
+    missing += [n for n in ("MIRROR_0", "MIRROR_1", "MIRROR_2") if n not in mirrors]
+    per = {n: v1.tri_count([o]) for n, o in dict(rig, **panels).items()}
     print(json.dumps({"out": opts.out, "dims": dims, "perObject": per, "triangles": written["triangles"], "bytes": written["bytes"],
-                      "materials": written["materials"], "missing": missing}, indent=1))
+                      "materials": written["materials"], "missing": missing, "extFx": extras["extFx"]}, indent=1))
     if missing:
         raise SystemExit(f"[lc-gt3] missing nodes: {missing}")
+    print("[lc-gt3] glb check", json.dumps(MAT.check_glb(opts.out), default=str)[:4000])
     if opts.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opts.blend))
     if opts.compare or opts.renders:
