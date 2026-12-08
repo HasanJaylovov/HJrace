@@ -81,8 +81,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "chaparral-2d": { sound: CHAPARRAL_2D_SOUND, maxIdleRpm: 1400 },
   "chaparral-2d-67": { sound: CHAPARRAL_2D_67_SOUND, maxIdleRpm: 1400 },
   "porsche-934-rsr": { sound: PORSCHE_934_RSR_SOUND, maxIdleRpm: 1400 },
-  // Its idle at 1730 rpm [spec engine.ini MINIMUM]
-  "copa-montana": { sound: COPA_MONTANA_SOUND, maxIdleRpm: 1900 },
+  // Its idle at 1730 rpm [spec engine.ini MINIMUM]; its bank has no transmission event
+  "copa-montana": { sound: COPA_MONTANA_SOUND, maxIdleRpm: 1900, noTransmission: true },
   // A 2007 V8 idles at 4000 rpm [spec engine.ini MINIMUM]
   "f1-2007": { sound: F12007_SOUND, maxIdleRpm: 4500 },
   // Alpadev's Sodi RT10 bank, its stand-in; the engine idles at 1600 rpm [spec THROTTLE_LUA IDLE_RPM]
