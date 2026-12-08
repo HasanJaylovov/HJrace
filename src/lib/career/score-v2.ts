@@ -288,3 +288,58 @@ export function raceScoreFor(
 
 /** One line's points in a breakdown (0 when it has no such line) */
 export const linePoints = (b: RaceScoreBreakdown, id: ScoreLineId): number => b.lines.find((l) => l.id === id)?.points ?? 0;
+
+// ---- A round already scored
+
+/**
+ * The breakdown of a round already raced, from what it stored, never worked out again from the season's settings of
+ * today (they may have changed since, and adaptive AI moves after each round): its `score` and `mult` exactly as
+ * stored. A version 2 round reads its multiplier's parts and mulligans from the round; a round from before them (version
+ * 1, or none stored) takes its parts from `race`, the season's settings (the archive's for a past season): the best
+ * there is for a round that kept only its multiplier
+ */
+export function roundBreakdown(
+  round: RoundResult,
+  ctx: { version: ScoringVersion | number | undefined; gridSize: number; series: Pick<CareerSeries, "skill">; race: RaceSettings }
+): RaceScoreBreakdown {
+  const stored = round.multParts;
+  if (ctx.version === 2 && stored) {
+    // The grid line: 0 without qualifying, where the grid is the back of it anyway (careerRoundSetup: grid "back")
+    const qualifying = ctx.race.qualifying > 0 || round.grid < ctx.gridSize ? 1 : 0;
+    const b = raceScoreV2(round, { gridSize: ctx.gridSize, race: { ...ctx.race, qualifying, adaptive: undefined }, series: ctx.series });
+    const ids: MultPartId[] = ["ai", "length", "damage", "incidents", "realism"];
+    const multParts = ids.map((id) => ({ id, value: num(stored[id]) }));
+    return {
+      ...b,
+      multParts,
+      multBase: round2(multParts.reduce((a, p) => a + p.value, 0)),
+      retryFactor: retryFactor(round.retries),
+      mult: round.mult,
+      score: round.score,
+      adaptive: typeof round.aiSkill === "number",
+    };
+  }
+  const b = raceScoreFor(ctx.version === 2 ? 2 : 1, round, { gridSize: ctx.gridSize, race: ctx.race, series: ctx.series });
+  return { ...b, mult: round.mult, score: round.score };
+}
+
+/**
+ * A breakdown in version 1's shape (the race summary's `parts`, for screens that show those lines): version 1's own
+ * parts, or version 2's lines folded into them (the finish with the running position, the clean race with the clean
+ * laps, the podium with the win and the fastest lap), its total, multiplier and score as they are
+ */
+export function partsOfBreakdown(b: RaceScoreBreakdown): RaceScoreParts {
+  if (b.v1) return { ...b.v1, mult: b.mult, score: b.score };
+  const p = (id: ScoreLineId) => linePoints(b, id);
+  return {
+    finish: p("finish") + p("avgPos"),
+    grid: p("grid"),
+    led: p("led"),
+    completed: p("completed"),
+    clean: p("cleanLaps") + p("cleanRace"),
+    podium: p("win") + p("podium") + p("fastestLap"),
+    total: b.total,
+    mult: b.mult,
+    score: b.score,
+  };
+}
