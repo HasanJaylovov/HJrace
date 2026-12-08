@@ -2,7 +2,7 @@
  * The online lap boards, on D1 (rows) and R2 (ghost samples):
  *   POST /api/laps        { rec: LapRecording, driverKey, event? }
  *                         -> { ok: true, rank, total, eventRank?, eventTotal?, eventError? } | { ok: false, error }
- *   GET  /api/laps?track=&vehicle=&physics=&assists=&realism=&surface=&event=&name=&limit=&offset=&near=
+ *   GET  /api/laps?track=&vehicle=&physics=&assists=&realism=&surface=&damage=&event=&name=&limit=&offset=&near=
  *                         -> { laps: [...], offset, total, me: { rank, pos, lap, aboveMs } | null, physics: [revisions with laps],
  *                              near?: { pos, laps: [...] }, current?: { <car>: revision } }
  *                            (limit 1 to 100, 20 by default; offset: places skipped, for the pages after the first.
@@ -13,7 +13,9 @@
  *                            on one of the circuit's boards (`current`, worked out here; `physics` is not needed and
  *                            is ignored). version=: that board's base revision, its PHYSICS_VERSION plus 1000 for each
  *                            restart of the circuit's boards (lap-types.ts `boardChoices`: 7 for Physics V1 on a
- *                            circuit never restarted; any other is refused); absent, the board laps go on now
+ *                            circuit never restarted; any other is refused); absent, the board laps go on now.
+ *                            damage=1: only laps driven with car damage on for the whole lap (a lap from before it
+ *                            was kept, damage unknown, is not one)
  *   GET  /api/laps/<id>   -> the lap's LapRecording (its ghost), or 404
  *   POST /api/drivers/rename  { from, to, code?, driverKey }
  *                         -> { ok: true, moved } | { ok: false, error, taken? }
@@ -44,7 +46,7 @@ import { checkLap, TRACK_ID_RE, type CheckedLap } from "./lap-check";
 import { invalidateAutoWeeklyAwards, invalidateAutoWeeklyAwardsForDriver, moveDriverAwards } from "./awards";
 import { accountOfKey, KEY_USE_REFRESH_MS, keyProvesName, type KeyAccount, type NameOwner } from "./name-proof";
 import { forgetSharedRows } from "./shared-answers";
-import type { D1Database, Env, R2Bucket } from "./types";
+import type { D1Database, D1Result, Env, R2Bucket } from "./types";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024 + 4096;
 /** A session on a new circuit sets a personal best every few laps, and each one is uploaded */
@@ -94,6 +96,8 @@ interface LapRow {
   recorded_at: number;
   /** 1 when the lap's R2 JSON carries a car setup; absent/0 on older laps and pre-0009 schemas */
   has_setup?: number | null;
+  /** Car damage on for the whole lap: 1, off at some point: 0; null (or absent before migration 0022) when not known */
+  damage?: number | null;
 }
 
 /** Board row for the game: a lap without its samples */
@@ -114,8 +118,16 @@ const entryOf = (r: LapRow) => ({
     compound: r.compound,
     physicsVersion: r.physics,
     ...(r.input ? { input: r.input } : {}),
+    // Unknown (a lap sent before it was kept) says nothing: never "on"
+    ...(r.damage === 1 ? { damage: true } : r.damage === 0 ? { damage: false } : {}),
   },
 });
+
+/** The `damage` column for a lap's conditions: 1 on for the whole lap, 0 off at some point, null when not said */
+export const damageColumn = (c: { damage?: boolean }): 0 | 1 | null => (c.damage === true ? 1 : c.damage === false ? 0 : null);
+
+/** A database without migration 0022 (a rolling deploy): no `damage` column yet */
+const missingDamageColumn = (err: unknown): boolean => /no such column: damage|has no column named damage/i.test(String(err));
 
 /**
  * The claim key of a driver name: outer spaces off, runs of whitespace as one space, lower case. The same rule as the
@@ -312,13 +324,13 @@ async function storeLap(deps: BoardDeps, rec: CheckedLap, event: string, nameKey
    * (one sent at the same moment may have gone in since the look above). The ids of the lap it replaced, and whether it
    * went in
    */
-  const runInsert = async (withSetup: boolean): Promise<{ replaced: string[]; stored: boolean }> => {
-    const values = withSetup ? [...baseValues, rec.setup ? 1 : 0] : baseValues;
+  const runInsert = async (withSetup: boolean, withDamage: boolean): Promise<{ replaced: string[]; stored: boolean }> => {
+    const values = [...baseValues, ...(withSetup ? [rec.setup ? 1 : 0] : []), ...(withDamage ? [damageColumn(c)] : [])];
     const [gone, added] = await deps.db.batch([
       deps.db.prepare(`DELETE FROM laps WHERE ${LAP_CLASS_WHERE} AND lap_time_ms > ? RETURNING id`).bind(...cls, rec.lapTimeMs),
       deps.db
         .prepare(
-          `INSERT INTO laps (${columns}${withSetup ? ", has_setup" : ""}) SELECT ${values.map(() => "?").join(", ")} ` +
+          `INSERT INTO laps (${columns}${withSetup ? ", has_setup" : ""}${withDamage ? ", damage" : ""}) SELECT ${values.map(() => "?").join(", ")} ` +
             `WHERE NOT EXISTS (SELECT 1 FROM laps WHERE ${LAP_CLASS_WHERE}) RETURNING id`,
         )
         .bind(...values, ...cls),
@@ -326,12 +338,18 @@ async function storeLap(deps: BoardDeps, rec: CheckedLap, event: string, nameKey
     return { replaced: (gone.results as { id: string }[]).map((r) => r.id), stored: added.results.length > 0 };
   };
   let written: { replaced: string[]; stored: boolean };
-  try {
-    written = await runInsert(true);
-  } catch (err) {
-    // Rolling-deploy / pre-0009 schema compatibility: fall back cleanly if `has_setup` column is not migrated yet
-    if (String(err).includes("has_setup")) written = await runInsert(false);
-    else throw err;
+  // Rolling-deploy compatibility: a schema without `has_setup` (pre-0009) or `damage` (pre-0022) takes the lap without them
+  let withSetup = true;
+  let withDamage = true;
+  for (;;) {
+    try {
+      written = await runInsert(withSetup, withDamage);
+      break;
+    } catch (err) {
+      if (withDamage && missingDamageColumn(err)) withDamage = false;
+      else if (withSetup && String(err).includes("has_setup")) withSetup = false;
+      else throw err;
+    }
   }
   // The ghost of the lap that is no longer on the board: the one it replaced, or its own when a faster one beat it there
   const stale = written.stored ? written.replaced : [id];
@@ -680,6 +698,15 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
   } catch {
     return fail("Unknown filter value");
   }
+  // Damage on for the whole lap only (migration 0022): ranked from the laps, as the other narrowings are, so each driver
+  // shows with their fastest lap of that kind still stored
+  const rawDamage = q.get("damage");
+  const damageOnly = rawDamage === "1";
+  if (rawDamage !== null && rawDamage !== "" && !damageOnly) return fail("Unknown filter value");
+  if (damageOnly) {
+    where += " AND damage = 1";
+    narrowedOther = true;
+  }
   if (realismFilter !== undefined) {
     where += " AND realism = ?";
     binds.push(realismFilter);
@@ -721,7 +748,14 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
         .bind(...binds, nameKey, near, near),
     );
   }
-  const results = await deps.db.batch(statements);
+  let results: D1Result[];
+  try {
+    results = await deps.db.batch(statements);
+  } catch (err) {
+    // A database without migration 0022 holds no lap known to have had damage on
+    if (damageOnly && missingDamageColumn(err)) return { status: 200, body: { laps: [], offset, total: 0, physics: [], me: null } };
+    throw err;
+  }
   const mine = nameKey ? (results[3].results[0] as unknown as LapRow | undefined) : undefined;
   const ahead = nameKey ? (results[4].results[0] as { ahead: number; above: number | null } | undefined) : undefined;
   const around = nameKey ? (results[5].results as unknown as (LapRow & { pos: number })[]) : [];

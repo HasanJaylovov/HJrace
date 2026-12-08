@@ -156,6 +156,8 @@ interface ProfileRow {
   surface: string;
   compound: string;
   input?: string | null;
+  /** 1 on, 0 off, NULL (or no column before migration 0022) unknown */
+  damage?: number | null;
   driver_name: string;
   driver_code: string;
   lap_time_ms: number;
@@ -247,6 +249,7 @@ export async function driverProfile(db: D1Database, url: URL): Promise<Answer> {
         compound: r.compound as LapConditions["compound"],
         physicsVersion: r.physics,
         ...(r.input ? { input: r.input as LapConditions["input"] } : {}),
+        ...(r.damage === 1 ? { damage: true } : r.damage === 0 ? { damage: false } : {}),
       },
     });
   }
