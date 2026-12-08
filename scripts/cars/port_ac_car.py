@@ -778,6 +778,18 @@ AUTO_EXTRAS = {
     ),
     'ib13_copa_montana': dict(maps_alpha_coverage=True),
     'ib13_ligier_jsp4': dict(maps_alpha_coverage=True),
+    # iballobar13's Audi R8 Hypercar in the High Downforce kit its physics runs (setup.ini WING_0 at 0, aero.ini
+    # MAP_0): the rear element at its default 42 of 0-60 (aero.ini WING_5 ANGLE, wing_animations.ini ANIMATION_2),
+    # where the kn5 has it at 0. The Low Drag kit's wing and the brake-duct blanks its kit and duct animations show only
+    # away from their defaults (scale 0 at frame 0) are left out; the kn5 has them all in place. The front element has no
+    # animation bound and stays as the kn5 has it
+    'audi_r8_hit': dict(
+        part_poses={'GEO_REGULAR_REAR_WING_ADJ': ('rear_element.ksanim', 69),
+                    'GEO_REGULAR_DRS_MECH_MOVILE': ('rear_element.ksanim', 69)},
+        skip_nodes=('COCKPIT_LR', 'CINTURE_ON', 'GEO_LM_REAR_WING',
+                    'GEO_DUCTS_B_FL', 'GEO_DUCTS_B_RF', 'GEO_DUCTS_B_LR', 'GEO_DUCTS_B_RR'),
+        maps_alpha_coverage=True,
+    ),
     # iballobar13's CAT04: the CAT01 livery recolours the flat-coloured hubs (Orange_Metal.dds) and rims
     # (Rim_Detail.dds) as well as the bodywork. Its Skin_MAP's alpha is 1 on the UV islands and 0 off them, which
     # marks no chrome
