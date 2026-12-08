@@ -43,7 +43,7 @@
   <a href="https://librecorsa.org/media/librecorsa-trailer.mp4"><img src="docs/media/trailer-poster.jpg" alt="Watch the 40-second LibreCorsa trailer" width="100%" /></a>
 </p>
 
-**LibreCorsa** is an open-source racing simulator that runs entirely in the browser. It has 500 Hz vehicle dynamics, a thermal tyre model, 2026-, 2025- and 2007-regulation open-wheelers, two GT3 cars, two prototypes, six classic racing cars and two road cars. There are twenty-four circuits (40 layouts) and two hill climbs, career mode, time trials, AI races with pit stops, ghosts, lap telemetry and replays, peer-to-peer multiplayer, an open online race every 20 minutes, and 12 languages. It works with a keyboard, gamepad, touch screen or a force-feedback wheel, with optional triple-monitor and WebXR VR support. Nothing to install: the game is a static site, and an optional Cloudflare Worker runs the online side.
+**LibreCorsa** is an open-source racing simulator that runs entirely in the browser. It has 500 Hz vehicle dynamics, a thermal tyre model, 2026-, 2025- and 2007-regulation open-wheelers, two GT3 cars, two prototypes, six classic racing cars and two road cars. There are twenty-four circuits (40 layouts) and two hill climbs, career mode, time trials, AI races with pit stops, ghosts, lap telemetry and replays, peer-to-peer multiplayer, open online races every 15 minutes (a 30 to 45 minute race on the hour), and 12 languages. It works with a keyboard, gamepad, touch screen or a force-feedback wheel, with optional triple-monitor and WebXR VR support. Nothing to install: the game is a static site, and an optional Cloudflare Worker runs the online side.
 
 <p align="center">
   <img src="docs/media/race-grid-rise.jpg" alt="Lined up on the grid at RISE Motordrome against five AI cars" width="100%" />
@@ -157,7 +157,7 @@ Twenty-four circuits (40 layouts) and two hill climbs. **RISE Motordrome**, the 
 - **Career mode**: regional and historic ladders from the Club Cup to Grand Prix, with seasons, rivals, promotions, test days and a TV-style pre-race show.
 - **Race the AI**: up to 11 AI cars from Rookie to Alien, qualifying, standing or rolling starts, pit stops in each circuit's real pit lane, flags and a Virtual Safety Car, wet-weather tyre calls, and an optional voice spotter.
 - **Time trials and lap boards**: a Weekly Trial, the Middle Gear Lap Board, and an online board for every circuit and car, where any lap can be raced as a ghost.
-- **Multiplayer**: private peer-to-peer rooms with full race rules and collisions, and an open race every 20 minutes on the week's circuit and car.
+- **Multiplayer**: private peer-to-peer rooms with full race rules and collisions, and open races every 15 minutes: a timed race of 30 to 45 minutes on the hour, and the week's circuit and car at half past.
 - **Practice tools**: a live delta, lap telemetry analysis, ghosts, flashback rewind, an instant replay of up to 20 minutes, and shareable setups.
 - **HUD, cameras and languages**: 15 HUD layouts with a live editor and colour-blind palettes, cockpit, chase and trackside TV cameras, and 12 languages.
 - **Optional accounts** (Discord, Google, Steam or a passkey) sync your names, settings, setups and best laps. The game counts anonymous daily totals for the public [stats page](https://librecorsa.org/stats); the [privacy page](https://librecorsa.org/privacy) says what is kept.
