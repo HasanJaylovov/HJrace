@@ -9572,6 +9572,8 @@ export class DriveSession {
           // the cascades its shadow reaches (a trackside camera can see it far off)
           staticShadowFrame.armedFor = screensNow ? null : camera;
           staticShadowFrame.mover = carRig.root;
+          // Max visible cars ranks the next frame's cars by their distance to this view
+          visualFx.noteMainView(camera);
           trackState.render(renderer, drawDtS);
           offroadMap?.render(renderer, drawDtS);
           const liveMirrors = liveMirrorsFrame === wingMirrors ? liveMirrorsFrame : null;

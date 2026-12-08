@@ -236,6 +236,8 @@ export class SimVisualFxManager {
   private readonly visSlots: VisibleCarSlot[] = [];
   private readonly visOrder: number[] = [];
   private drawnOpponents = 0;
+  private readonly mainViewPos = new THREE.Vector3();
+  private mainViewValid = false;
 
   /** The track's state map draws the skid marks on the asphalt: the ribbon lays them only off it */
   public pavedMarksOnMap = false;
@@ -487,6 +489,15 @@ export class SimVisualFxManager {
    */
   public setMaxVisibleCars(limit: number): void {
     this.maxVisibleCars = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  }
+
+  /**
+   * The main view's camera after it drew (the screen's, not a mirror's or the probe's): Max visible cars ranks the next
+   * frame's cars by their distance to it. Without it (a headset) the first render's camera stands in
+   */
+  public noteMainView(camera: THREE.Camera): void {
+    camera.getWorldPosition(this.mainViewPos);
+    this.mainViewValid = true;
   }
 
   /** Whether an opponent is drawn this frame (false for a car Max visible cars hides, and for one not seen yet) */
@@ -1576,7 +1587,7 @@ export class SimVisualFxManager {
     // Max visible cars: each car's distances, then which are drawn (render/visible-cars.ts), before any is posed
     const slots = this.visSlots;
     slots.length = 0;
-    const cam = this.viewPosValid ? this.viewPos : this.playerPosValid ? this.playerPos : null;
+    const cam = this.mainViewValid ? this.mainViewPos : this.viewPosValid ? this.viewPos : this.playerPosValid ? this.playerPos : null;
 
     for (const peer of peers) {
       activeIds.add(peer.peerId);

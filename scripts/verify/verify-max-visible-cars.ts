@@ -146,6 +146,7 @@ const drawnOf = (cars: VisibleCarSlot[]) => cars.map((c, i) => (c.drawn ? i : -1
   }
   interface Inside {
     opponentCars: Map<string, Entry>;
+    /** The first render's camera this frame (a mirror's, the probe's) */
     viewPos: THREE.Vector3;
     viewPosValid: boolean;
   }
@@ -232,12 +233,17 @@ const drawnOf = (cars: VisibleCarSlot[]) => cars.map((c, i) => (c.drawn ? i : -1
   for (let i = 0; i < 5; i++) step();
   check('... and stays drawn while the replay follows it', target[1].vis.drawn);
 
-  // The camera away from the player's car (a trackside camera at the far end): the cars by it are drawn
-  inside.viewPos.set(0, 5, 500);
+  // The camera away from the player's car (a trackside camera at the far end): the cars by it are drawn. The mirrors
+  // and the probe render first each frame, near the player's car: the main view's camera is the one that counts
+  inside.viewPos.set(0, 1, -2);
   inside.viewPosValid = true;
+  const tv = new THREE.PerspectiveCamera();
+  tv.position.set(0, 5, 500);
+  tv.updateMatrixWorld();
+  fx.noteMainView(tv);
   for (let i = 0; i < 60; i++) step();
   const byCam = peers.filter((q) => Math.abs(q.position.z - 500) < ALWAYS_NEAR_CAMERA_M).every((q) => fx.isOpponentDrawn(q.peerId));
-  check('with a trackside camera: the cars next to it drawn', byCam);
+  check("with a trackside camera: the cars next to it drawn (the main view's camera, not a mirror's)", byCam);
   check('... and still the ones near the player', fx.isOpponentDrawn('ai-19'));
 
   fx.setMaxVisibleCars(0);
