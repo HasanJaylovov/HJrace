@@ -16,7 +16,9 @@ import * as THREE from "three";
 import { toReversedDepth } from "../../src/lib/vr/reversed-depth";
 import { HeadsetButtons, PAUSE_HOLD_MS, XR_PAD_ID, XrPadMapper, headsetTookPress, type XrHandSource } from "../../src/lib/vr/xr-pad";
 import { compileOrder, HEADSET_SHADERS_MAX_WAIT_MS, HeadsetShaderPrep, IN_FLIGHT, type PendingProgram } from "../../src/lib/vr/headset-shaders";
+import { isStandaloneHeadset, mobileClassGpu } from "../../src/lib/vr/headset";
 import { withoutProjectionLayers } from "../../src/lib/vr/vr-presenter";
+import { prepareWebGPURenderer, rendererFor } from "../../src/lib/render/webgpu-renderer";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -245,10 +247,98 @@ const maxDiff = (a: THREE.Matrix4, b: THREE.Matrix4) => Math.max(...a.elements.m
   check("a program that never finishes: still waited for under the longest wait", !stuck.step(cam, clock + HEADSET_SHADERS_MAX_WAIT_MS - 1, 0));
   check("and drawn anyway after it", stuck.step(cam, clock + HEADSET_SHADERS_MAX_WAIT_MS, 0));
   check("nothing to compile: ready at once", new HeadsetShaderPrep(fakeRenderer, new THREE.Scene()).step(cam, 0, 0));
+
+  // Renderer without `.properties` (e.g. a non-WebGL renderer): safely no-ops without throwing
+  const noPropsScene = new THREE.Scene();
+  noPropsScene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+  const noPropsRenderer = {
+    compile: (root: THREE.Object3D) => {
+      const set = new Set<THREE.Material>();
+      root.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const x of Array.isArray(m) ? m : m ? [m] : []) set.add(x);
+      });
+      return set;
+    },
+  } as unknown as THREE.WebGLRenderer;
+  let noPropsThrew = false;
+  let noPropsDone = false;
+  try {
+    noPropsDone = new HeadsetShaderPrep(noPropsRenderer, noPropsScene).step(cam, 0, 1000);
+  } catch {
+    noPropsThrew = true;
+  }
+  check("HeadsetShaderPrep safely no-ops when renderer.properties is absent", !noPropsThrew && noPropsDone);
+}
+
+// --- Standalone headset detection, phone-class GPU, and WebGL renderer guard --------------------------------------
+{
+  const UA = {
+    quest3:
+      "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/34.0.0.0.123 SamsungBrowser/4.0 Chrome/126.0.6478.188 VR Safari/537.36",
+    pico: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) PicoBrowser/2.0 Chrome/120.0.0.0 VR Safari/537.36",
+    wolvic: "Mozilla/5.0 (Android 12; Mobile VR; rv:128.0) Gecko/128.0 Firefox/128.0 Wolvic/1.7",
+    chrome: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    safari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+  };
+  check("isStandaloneHeadset detects Quest 3 / OculusBrowser", isStandaloneHeadset(UA.quest3));
+  check("isStandaloneHeadset detects PicoBrowser", isStandaloneHeadset(UA.pico));
+  check("isStandaloneHeadset detects Wolvic", isStandaloneHeadset(UA.wolvic));
+  check("isStandaloneHeadset excludes desktop Chrome and Safari", !isStandaloneHeadset(UA.chrome) && !isStandaloneHeadset(UA.safari));
+  check("isStandaloneHeadset handles empty/undefined UA", !isStandaloneHeadset("") && !isStandaloneHeadset(undefined));
+
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const withUserAgent = (ua: string, fn: () => void) => {
+    Object.defineProperty(globalThis, "navigator", { value: { userAgent: ua }, configurable: true });
+    try {
+      fn();
+    } finally {
+      if (prevNav) Object.defineProperty(globalThis, "navigator", prevNav);
+      else delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  };
+  withUserAgent(UA.quest3, () => {
+    check("mobileClassGpu is true on Quest 3 standalone headset", mobileClassGpu() === true);
+  });
+  withUserAgent(UA.chrome, () => {
+    check("mobileClassGpu is false on desktop Chrome (non-touch)", mobileClassGpu() === false);
+  });
+
+  check(
+    "rendererFor keeps Ultra on WebGL for standalone headsets / touch devices",
+    rendererFor("ultra", { override: null, touch: true, webgpuFailedRecently: false }) === "webgl"
+  );
+  check(
+    "rendererFor picks WebGPU for desktop Ultra when healthy",
+    rendererFor("ultra", { override: null, touch: false, webgpuFailedRecently: false }) === "webgpu"
+  );
+  check(
+    "rendererFor honours explicit ?renderer=webgpu developer override",
+    rendererFor("ultra", { override: "webgpu", touch: true, webgpuFailedRecently: false }) === "webgpu"
+  );
 }
 
 // --- Eye buffers on a PC: three kept off the projection layer (async: the last section, which ends the run) ----------
 void (async () => {
+  // prepareWebGPURenderer refuses WebGPU on a standalone headset even when navigator.gpu exists (unless forced)
+  {
+    const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", {
+      value: {
+        userAgent:
+          "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/34.0.0.0.123 Chrome/126.0.0.0 VR Safari/537.36",
+        gpu: {},
+      },
+      configurable: true,
+    });
+    try {
+      const prepared = await prepareWebGPURenderer("webgpu", { reversedDepthBuffer: true });
+      check("prepareWebGPURenderer returns null on Quest 3 headset without explicit override", prepared === null);
+    } finally {
+      if (prevNav) Object.defineProperty(globalThis, "navigator", prevNav);
+      else delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
   const g = globalThis as { XRWebGLBinding?: unknown };
   const had = g.XRWebGLBinding;
   class FakeBinding {
