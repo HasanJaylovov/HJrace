@@ -20,6 +20,7 @@ import type {
 } from "@/types/f1";
 import type { MultiplayerPanelProps } from "./hud/MultiplayerPanel";
 import type { ReportProps } from "./hud/ReportDriverDialog";
+import type { ResultsExporter } from "./hud/ResultsExportDialog";
 import type { HudSettings } from "@/lib/settings/player-settings";
 import type { DisplayPanelProps } from "./hud/PauseMenu";
 import type { SettingsEnv } from "./settings/env";
@@ -316,6 +317,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
     nextRace?: NextRaceProps;
     /** An online race: report another driver */
     report?: ReportProps;
+    /** An online race: its results as a file for a league (results-export.ts) */
+    exportResults?: ResultsExporter;
     /** The support card on the results (support-card.ts) */
     support?: SupportCardOffer | null;
   };
@@ -1248,6 +1251,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             history={props.raceEnd?.history}
             nextRace={props.raceEnd?.nextRace}
             report={props.raceEnd?.report}
+            exportResults={props.raceEnd?.exportResults}
             support={props.raceEnd?.support}
           />
         </div>

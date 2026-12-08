@@ -1179,5 +1179,19 @@
   "replayHud.position": "Race place of the followed car in a replay, e.g. P3/12 (third of twelve). Keep it very short; P stands for position.",
   "replayHud.pit": "Small tag in the replay HUD: the followed car is in the pit lane at this moment.",
   "replayHud.offTrack": "Small tag in the replay HUD: the followed car has every wheel off the track at this moment.",
-  "replayHud.trace": "Screen reader label of the small chart in the replay HUD that draws the followed car's pedals and steering."
+  "replayHud.trace": "Screen reader label of the small chart in the replay HUD that draws the followed car's pedals and steering.",
+  "raceResults.export.open": "Button on an online race's results screen that opens the export dialog. Short: it sits in a row of buttons.",
+  "raceResults.export.title": "Title of the dialog that saves an online race's results as files for a racing league.",
+  "raceResults.export.body": "Text in the results export dialog. JSON and CSV are file formats, Discord is the chat app: don't translate those names.",
+  "raceResults.export.provisional": "Note in the export dialog when the race isn't over for everyone yet, so the results may still change.",
+  "raceResults.export.json": "Button: save the results as a JSON file (a file format, not translated).",
+  "raceResults.export.csv": "Button: save the results as a CSV file for spreadsheets (a file format, not translated).",
+  "raceResults.export.discord": "Button: copy the results as a text table to paste into Discord (the chat app, not translated).",
+  "raceResults.export.copied": "The Copy for Discord button's label right after the copy worked.",
+  "raceResults.export.copyFailed": "Error when the browser refused to put the text on the clipboard.",
+  "raceResults.export.downloadFailed": "Error when the browser refused to save the file.",
+  "raceResults.export.done": "Button that closes the export dialog.",
+  "raceResults.export.discordTitle": "Heading of the results post pasted into Discord, followed by ': <circuit name>'.",
+  "raceResults.export.discordMinutes": "Race length in a Discord results post for a race run for a time, e.g. '30 min'. {count}: minutes.",
+  "raceResults.export.discordPenalty": "A time penalty beside a driver in a Discord results post, e.g. '+5 s penalty'. {seconds}: seconds."
 }

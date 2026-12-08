@@ -608,6 +608,22 @@
         "wrong_way": "Drove the wrong way",
         "other": "Something else"
       }
+    },
+    "export": {
+      "open": "Export",
+      "title": "Export results",
+      "body": "Save the results for your league: a JSON file with every lap and race control call, a CSV for spreadsheets, or a table to paste into Discord. Nothing is uploaded.",
+      "provisional": "Cars are still running. Export again once the results are final.",
+      "json": "Download JSON",
+      "csv": "Download CSV",
+      "discord": "Copy for Discord",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy. The browser blocked the clipboard.",
+      "downloadFailed": "Couldn't save the file. The browser blocked the download.",
+      "done": "Done",
+      "discordTitle": "Race results",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "+{seconds} s penalty"
     }
   },
   "supportCard": {

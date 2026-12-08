@@ -49,6 +49,10 @@ import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule"
 import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
+import { buildResultsFile } from "@/lib/net/results-export";
+import type { ResultsExporter } from "@/components/hud/ResultsExportDialog";
+import { pageBuild } from "@/lib/build-id";
+import { PHYSICS_VERSION } from "@/lib/sim/lap-types";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
 import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, lapHasModContent, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { WALL_HIT_OFF_BOARDS } from "@/lib/sim/wall-hit";
@@ -1457,6 +1461,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session, getTrackEnv, trackTimeOfDay]
   );
 
+  /** The drivers of the multiplayer race under way and their cars, for its results file */
+  const raceDriversRef = useRef<{ raceId: string; drivers: Map<string, { code: string; name: string; car?: string; ai?: boolean }> } | null>(null);
+
   /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
   const startMpRace = useCallback(
     (start: RaceStartInfo) => {
@@ -1465,6 +1472,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const roster = raceRosterOf(mp.lobby);
       const profile = settingsRef.current.profile;
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
+      // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
+      const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
+      raceDriversRef.current = {
+        raceId: start.id,
+        drivers: new Map(roster.map((p) => [p.peerId, { code: p.code, name: p.name, car: carOf.get(p.peerId) ?? start.vehicle, ai: isRoomAiId(p.peerId) }])),
+      };
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
       race.onFinish = (finish) => mp.sendRaceFinish(finish);
       if (mp.isHost && !mp.inScheduledRace) {
@@ -3273,6 +3286,34 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
   }, [raceKind, session]);
 
+  /** An online race's results as a file for a league (results-export.ts): JSON, CSV or a Discord post */
+  const exportResults = useMemo<ResultsExporter | undefined>(() => {
+    if (raceKind !== "mp" || !session) return undefined;
+    return () => {
+      const race = mpRaceOf(session.race);
+      if (!race) return null;
+      const log = race.exportLog();
+      if (!log.results) return null;
+      const known = raceDriversRef.current?.raceId === race.start.id ? raceDriversRef.current.drivers : new Map();
+      return buildResultsFile({
+        generatedAt: new Date(),
+        build: pageBuild() || undefined,
+        physics: PHYSICS_VERSION,
+        kind: getMultiplayerManager().inScheduledRace ? "open" : "room",
+        start: race.start,
+        track: { id: trackId, name: getTrackInfo(trackId).name, lengthM: track.totalLengthM },
+        totalLaps: log.results.totalLaps,
+        official: log.results.official,
+        final: log.results.final,
+        results: log.results.results,
+        drivers: known,
+        laps: log.laps,
+        calls: log.calls,
+        incidents: log.incidents,
+      });
+    };
+  }, [raceKind, session, trackId, track]);
+
   const handleJoinNextRace = useCallback(() => {
     handleBackToLobby();
     handleJoinRace(null);
@@ -3902,6 +3943,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             history: raceHistory,
             nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
             report: reportProps,
+            exportResults,
             support: supportCard?.where === "results" ? supportCardOffer : null,
           }}
           // An online race's replay from its results card only (the card is up once the race is over for the player);
