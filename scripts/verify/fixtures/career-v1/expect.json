@@ -1,4 +1,25 @@
 {
+ "_content": {
+  "cars": [
+   "amg-gt3",
+   "bmw-m1-procar",
+   "bmw-m4-gt3",
+   "bmw-m6-gt3",
+   "chaparral-2d",
+   "chaparral-2d-67",
+   "f1-2007",
+   "lc-lmdh",
+   "lc25",
+   "lc26",
+   "liana",
+   "mtr-496r",
+   "nissan-r32-jtcc",
+   "nissan-r33-jgtc",
+   "porsche-934-rsr",
+   "vw-scirocco-gtx",
+   "zonda-c12r"
+  ]
+ },
  "preseason": {
   "status": "active",
   "score": 0,
@@ -1720,5 +1741,552 @@
   "nextRound": null,
   "standings": null,
   "plan": null
+ },
+ "scirocco-club-cup": {
+  "status": "active",
+  "score": 291924,
+  "choices": [],
+  "nextRound": 1,
+  "standings": [
+   {
+    "who": "r2",
+    "points": 25,
+    "wins": 1,
+    "podiums": 1,
+    "starts": 1,
+    "best": 1
+   },
+   {
+    "who": "me",
+    "points": 18,
+    "wins": 0,
+    "podiums": 1,
+    "starts": 1,
+    "best": 2
+   },
+   {
+    "who": "r4",
+    "points": 15,
+    "wins": 0,
+    "podiums": 1,
+    "starts": 1,
+    "best": 3
+   },
+   {
+    "who": "r18",
+    "points": 12,
+    "wins": 0,
+    "podiums": 0,
+    "starts": 1,
+    "best": 4
+   },
+   {
+    "who": "r42",
+    "points": 10,
+    "wins": 0,
+    "podiums": 0,
+    "starts": 1,
+    "best": 5
+   },
+   {
+    "who": "r5",
+    "points": 8,
+    "wins": 0,
+    "podiums": 0,
+    "starts": 1,
+    "best": 6
+   },
+   {
+    "who": "r47",
+    "points": 6,
+    "wins": 0,
+    "podiums": 0,
+    "starts": 1,
+    "best": 7
+   },
+   {
+    "who": "r37",
+    "points": 4,
+    "wins": 0,
+    "podiums": 0,
+    "starts": 1,
+    "best": 8
+   }
+  ],
+  "plan": {
+   "roundIndex": 1,
+   "trackId": "spielberg_south",
+   "laps": 4,
+   "pitStops": 0,
+   "aiSkill": 87,
+   "damage": "reduced",
+   "qualifying": 5,
+   "car": "nissan-r32-jtcc",
+   "drivers": [
+    {
+     "id": "r2",
+     "code": "LUN"
+    },
+    {
+     "id": "r4",
+     "code": "KAN"
+    },
+    {
+     "id": "r18",
+     "code": "IYE"
+    },
+    {
+     "id": "r42",
+     "code": "KUR"
+    },
+    {
+     "id": "r5",
+     "code": "QUI"
+    },
+    {
+     "id": "r47",
+     "code": "CAL"
+    },
+    {
+     "id": "r37",
+     "code": "BRE"
+    }
+   ]
+  },
+  "racedOn": {
+   "rounds": [
+    {
+     "trackId": "spielberg_south",
+     "position": 1,
+     "grid": 2,
+     "lapsLed": 3,
+     "lapsCompleted": 4,
+     "laps": 4,
+     "penaltyS": 0,
+     "dnf": false,
+     "points": 25,
+     "fastestLap": true,
+     "score": 9153,
+     "mult": 27,
+     "lines": [
+      {
+       "who": "me",
+       "position": 1,
+       "points": 25
+      },
+      {
+       "who": "r4",
+       "position": 2,
+       "points": 18
+      },
+      {
+       "who": "r18",
+       "position": 3,
+       "points": 15
+      },
+      {
+       "who": "r42",
+       "position": 4,
+       "points": 12
+      },
+      {
+       "who": "r5",
+       "position": 5,
+       "points": 10
+      },
+      {
+       "who": "r47",
+       "position": 6,
+       "points": 8
+      },
+      {
+       "who": "r37",
+       "position": 7,
+       "points": 6
+      },
+      {
+       "who": "r2",
+       "position": 8,
+       "points": 4
+      }
+     ]
+    },
+    {
+     "trackId": "oschersleben",
+     "position": 2,
+     "grid": 3,
+     "lapsLed": 0,
+     "lapsCompleted": 4,
+     "laps": 4,
+     "penaltyS": 2,
+     "dnf": false,
+     "points": 18,
+     "fastestLap": true,
+     "score": 6696,
+     "mult": 27,
+     "lines": [
+      {
+       "who": "r18",
+       "position": 1,
+       "points": 25
+      },
+      {
+       "who": "me",
+       "position": 2,
+       "points": 18
+      },
+      {
+       "who": "r42",
+       "position": 3,
+       "points": 15
+      },
+      {
+       "who": "r5",
+       "position": 4,
+       "points": 12
+      },
+      {
+       "who": "r47",
+       "position": 5,
+       "points": 10
+      },
+      {
+       "who": "r37",
+       "position": 6,
+       "points": 8
+      },
+      {
+       "who": "r2",
+       "position": 7,
+       "points": 6
+      },
+      {
+       "who": "r4",
+       "position": 8,
+       "points": 4
+      }
+     ]
+    }
+   ],
+   "outcome": "promoted",
+   "record": {
+    "seriesId": "touringCup_europe",
+    "attempt": 1,
+    "car": "nissan-r32-jtcc",
+    "position": 1,
+    "points": 61,
+    "promoted": true,
+    "objectivesDone": 3,
+    "objectivesTotal": 3,
+    "mulligansUsed": 0,
+    "rounds": 3,
+    "wins": 1,
+    "podiums": 3,
+    "score": 263190,
+    "archive": {
+     "circuits": [
+      "sachsenring",
+      "spielberg_south",
+      "oschersleben"
+     ],
+     "rounds": [
+      {
+       "trackId": "sachsenring",
+       "position": 2,
+       "grid": 3,
+       "lapsLed": 0,
+       "lapsCompleted": 4,
+       "laps": 4,
+       "penaltyS": 2,
+       "dnf": false,
+       "points": 18,
+       "fastestLap": true,
+       "score": 6696,
+       "mult": 27,
+       "lines": [
+        {
+         "who": "r2",
+         "position": 1,
+         "points": 25
+        },
+        {
+         "who": "me",
+         "position": 2,
+         "points": 18
+        },
+        {
+         "who": "r4",
+         "position": 3,
+         "points": 15
+        },
+        {
+         "who": "r18",
+         "position": 4,
+         "points": 12
+        },
+        {
+         "who": "r42",
+         "position": 5,
+         "points": 10
+        },
+        {
+         "who": "r5",
+         "position": 6,
+         "points": 8
+        },
+        {
+         "who": "r47",
+         "position": 7,
+         "points": 6
+        },
+        {
+         "who": "r37",
+         "position": 8,
+         "points": 4
+        }
+       ]
+      },
+      {
+       "trackId": "spielberg_south",
+       "position": 1,
+       "grid": 2,
+       "lapsLed": 3,
+       "lapsCompleted": 4,
+       "laps": 4,
+       "penaltyS": 0,
+       "dnf": false,
+       "points": 25,
+       "fastestLap": true,
+       "score": 9153,
+       "mult": 27,
+       "lines": [
+        {
+         "who": "me",
+         "position": 1,
+         "points": 25
+        },
+        {
+         "who": "r4",
+         "position": 2,
+         "points": 18
+        },
+        {
+         "who": "r18",
+         "position": 3,
+         "points": 15
+        },
+        {
+         "who": "r42",
+         "position": 4,
+         "points": 12
+        },
+        {
+         "who": "r5",
+         "position": 5,
+         "points": 10
+        },
+        {
+         "who": "r47",
+         "position": 6,
+         "points": 8
+        },
+        {
+         "who": "r37",
+         "position": 7,
+         "points": 6
+        },
+        {
+         "who": "r2",
+         "position": 8,
+         "points": 4
+        }
+       ]
+      },
+      {
+       "trackId": "oschersleben",
+       "position": 2,
+       "grid": 3,
+       "lapsLed": 0,
+       "lapsCompleted": 4,
+       "laps": 4,
+       "penaltyS": 2,
+       "dnf": false,
+       "points": 18,
+       "fastestLap": true,
+       "score": 6696,
+       "mult": 27,
+       "lines": [
+        {
+         "who": "r18",
+         "position": 1,
+         "points": 25
+        },
+        {
+         "who": "me",
+         "position": 2,
+         "points": 18
+        },
+        {
+         "who": "r42",
+         "position": 3,
+         "points": 15
+        },
+        {
+         "who": "r5",
+         "position": 4,
+         "points": 12
+        },
+        {
+         "who": "r47",
+         "position": 5,
+         "points": 10
+        },
+        {
+         "who": "r37",
+         "position": 6,
+         "points": 8
+        },
+        {
+         "who": "r2",
+         "position": 7,
+         "points": 6
+        },
+        {
+         "who": "r4",
+         "position": 8,
+         "points": 4
+        }
+       ]
+      }
+     ],
+     "standings": [
+      {
+       "who": "me",
+       "points": 61,
+       "wins": 1,
+       "podiums": 3,
+       "starts": 3,
+       "best": 1
+      },
+      {
+       "who": "r18",
+       "points": 52,
+       "wins": 1,
+       "podiums": 2,
+       "starts": 3,
+       "best": 1
+      },
+      {
+       "who": "r4",
+       "points": 37,
+       "wins": 0,
+       "podiums": 2,
+       "starts": 3,
+       "best": 2
+      },
+      {
+       "who": "r42",
+       "points": 37,
+       "wins": 0,
+       "podiums": 1,
+       "starts": 3,
+       "best": 3
+      },
+      {
+       "who": "r2",
+       "points": 35,
+       "wins": 1,
+       "podiums": 1,
+       "starts": 3,
+       "best": 1
+      },
+      {
+       "who": "r5",
+       "points": 30,
+       "wins": 0,
+       "podiums": 0,
+       "starts": 3,
+       "best": 4
+      },
+      {
+       "who": "r47",
+       "points": 24,
+       "wins": 0,
+       "podiums": 0,
+       "starts": 3,
+       "best": 5
+      },
+      {
+       "who": "r37",
+       "points": 18,
+       "wins": 0,
+       "podiums": 0,
+       "starts": 3,
+       "best": 6
+      }
+     ],
+     "objectives": [
+      {
+       "kind": "qualifyPro",
+       "target": 3.6,
+       "done": true
+      },
+      {
+       "kind": "consistent",
+       "target": 3.2,
+       "done": true
+      },
+      {
+       "kind": "putInTheWork",
+       "target": 90,
+       "done": true
+      }
+     ],
+     "parts": {
+      "races": 22545,
+      "championship": 3200,
+      "points": 1220,
+      "objectives": 6000,
+      "firstClear": 10000,
+      "mulligans": 900,
+      "mult": 6,
+      "score": 263190
+     },
+     "alongside": [
+      "r18",
+      "r4",
+      "r42"
+     ],
+     "race": {
+      "raceLength": "short",
+      "aiLevel": "expert",
+      "damage": "reduced",
+      "qualifying": 5,
+      "gridSize": 8
+     }
+    }
+   },
+   "parts": {
+    "races": 22545,
+    "championship": 3200,
+    "points": 1220,
+    "objectives": 6000,
+    "firstClear": 10000,
+    "mulligans": 900,
+    "mult": 6,
+    "score": 263190
+   },
+   "alongside": [
+    "r18",
+    "r4",
+    "r42"
+   ],
+   "choices": [
+    "classicGt",
+    "protoCup"
+   ],
+   "status": "active",
+   "score": 555114
+  }
  }
 }
