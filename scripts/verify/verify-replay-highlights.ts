@@ -26,7 +26,7 @@ import {
 } from '../../src/lib/sim/replay-buffer';
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from '../../src/lib/sim/replay-record';
 import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView } from '../../src/lib/sim/replay-view';
-import { findHighlights, HIGHLIGHT_POST_S, HIGHLIGHT_PRE_S, highlightWindows, type ReplayHighlight } from '../../src/lib/sim/replay-highlights';
+import { findHighlights, HIGHLIGHT_POST_S, HIGHLIGHT_PRE_S, highlightWindows, nextReelIndex, type ReplayHighlight } from '../../src/lib/sim/replay-highlights';
 import { MAX_CARS } from '../../src/lib/net/grid-slots';
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import type { ReplayCarState } from '../../src/lib/sim/lap-types';
@@ -384,6 +384,18 @@ console.log('\n4. The highlights');
     assert.deepEqual(w[1], { fromS: 20 - HIGHLIGHT_PRE_S, toS: 20 + HIGHLIGHT_POST_S });
     assert.deepEqual(w[2], { fromS: 20 + HIGHLIGHT_POST_S, toS: 24 + HIGHLIGHT_POST_S }, 'picks up where the last one stopped');
     assert.deepEqual(w[3], { fromS: 59 - HIGHLIGHT_PRE_S, toS: 60 });
+    // A highlight whose moment the last window already showed (its own window a sliver after it) is passed by
+    const close = highlightWindows(
+      [
+        { tS: 13.9, kind: 'contact', carId: 'a', score: 9 },
+        { tS: 14.2, kind: 'overtake', carId: 'b', score: 6 },
+        { tS: 30, kind: 'wall', carId: 'a', score: 5 },
+      ],
+      0,
+      60,
+    );
+    assert.ok(close[1].toS - close[1].fromS < 1, 'a sliver');
+    assert.deepEqual([nextReelIndex(close, 0), nextReelIndex(close, 1), nextReelIndex(close, 3)], [0, 2, -1]);
   });
 
   check('an hour of a full online grid is scanned in a fraction of a second (once, as the replay opens)', () => {
