@@ -891,6 +891,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const race = session.car.telemetry.race;
       const othersStillRacing = race?.phase === "finished" && !race.resultsFinal;
       const leaveForAll = tellManager && !(isMpHostRef.current && othersStillRacing);
+      // A host stepping out while others race keeps the result book going until the result is final
+      const kept = mpRaceOf(session.race);
+      if (!leaveForAll && isMpHostRef.current && kept) session.keepRaceBook(kept);
       // Off the race before the manager hears: a host's leave comes back as an abort, which must find nothing to end
       session.setRace({ kind: "practice" });
       if (leaveForAll) getMultiplayerManager().leaveRace();
@@ -1471,6 +1474,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // The lobby's players, and a room's AI drivers
       const roster = raceRosterOf(mp.lobby);
       const profile = settingsRef.current.profile;
+      // A race this host stepped out of earlier is over for it now
+      session?.keepRaceBook(null);
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
       const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
@@ -2681,6 +2686,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (l && session) {
         const { present, retired } = racePresenceOf(l);
         mpRaceOf(session.race)?.setPresent(present, retired);
+        session.keptRaceBook()?.setPresent(present, retired);
       }
       if (!l) {
         setRoomConditions(null);
@@ -2746,28 +2752,36 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       takeRaceStart(start);
     };
+    /** The race a message is for: the one on track, or one this host stepped out of and still keeps the book for */
+    const raceFor = (id: string | undefined) => {
+      if (!session) return null;
+      const onTrack = mpRaceOf(session.race);
+      if (onTrack && (id === undefined || onTrack.start.id === id)) return onTrack;
+      const kept = session.keptRaceBook();
+      return kept && (id === undefined || kept.start.id === id) ? kept : null;
+    };
     mp.onRaceAbort = (id) => {
       // Aborted before it could start here (this circuit still loading): it never starts
       if (pendingRaceStart?.id === id) pendingRaceStart = null;
+      if (session?.keptRaceBook()?.start.id === id) session.keepRaceBook(null);
       if (session && mpRaceOf(session.race)?.start.id === id) endMpRace(false);
     };
     mp.onRaceFinish = (peerId, finish) => {
-      if (session) mpRaceOf(session.race)?.takeFinish(peerId, finish);
+      raceFor(finish.id)?.takeFinish(peerId, finish);
     };
     mp.onRaceResult = (result) => {
       if (session) mpRaceOf(session.race)?.applyResult(result);
     };
     mp.onSteward = (msg) => {
-      const race = session ? mpRaceOf(session.race) : null;
-      if (race && msg.id === race.start.id) race.applyStewardCall(msg.call);
+      raceFor(msg.id)?.applyStewardCall(msg.call);
     };
     mp.onContactReport = (peerId, msg) => {
-      const race = session ? mpRaceOf(session.race) : null;
-      if (race?.stewardHost && msg.id === race.start.id) race.stewardContact(peerId, msg.other, msg.t, msg.closing, mp.hostNowMs());
+      const race = raceFor(msg.id);
+      if (race?.stewardHost) race.stewardContact(peerId, msg.other, msg.t, msg.closing, mp.hostNowMs());
     };
     mp.onPeerState = (pkt, hostMs) => {
-      const race = session ? mpRaceOf(session.race) : null;
-      if (race?.stewardHost && pkt.race?.id === race.start.id) race.stewardIngest(pkt.peerId, pkt, hostMs);
+      const race = pkt.race ? raceFor(pkt.race.id) : null;
+      if (race?.stewardHost) race.stewardIngest(pkt.peerId, pkt, hostMs);
     };
     const timer = window.setInterval(() => setPeerStats(mp.getPeerStats()), 1000);
     return () => {

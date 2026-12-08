@@ -998,6 +998,14 @@ export class DriveSession {
   readonly resetRun: (reason: RunResetReason) => void;
   /** Puts a race on track with the player (or none): the AI field and a multiplayer race never run together */
   readonly setRace: (next: SessionRace) => void;
+  /**
+   * A room's host who stepped out of its race after its own flag while others still race: the race keeps its result
+   * book, race control and the result going from the frame loop until the result is final (MultiplayerRace.keepBook).
+   * null lets it go
+   */
+  readonly keepRaceBook: (race: MultiplayerRace | null) => void;
+  /** The race whose book is kept (keepRaceBook), until its result is final */
+  readonly keptRaceBook: () => MultiplayerRace | null;
   /** The autopilot takes or hands back the player's car; never in a multiplayer race */
   readonly toggleAutopilot: () => void;
   /** The player's car: the LC26 (F1Physics2026) or the f12026-car (F12026CarSim); a car swap replaces it */
@@ -2137,6 +2145,12 @@ export class DriveSession {
     const nameplateProjector = new OverheadNameplateProjector();
     const nameplateBadges = new NameplateBadgeCache();
     let latestRemotePeers: readonly InterpolatedPeerState[] = [];
+    /** A room race the host stepped out of, whose result it still keeps (keepRaceBook) */
+    let keptBook: MultiplayerRace | null = null;
+    this.keepRaceBook = (race) => {
+      keptBook = race;
+    };
+    this.keptRaceBook = () => keptBook;
 
     let renderer: THREE.WebGLRenderer;
     const prepared = host.prepared ?? null;
@@ -8491,6 +8505,11 @@ export class DriveSession {
       peerWakeEmitters(track, samePeers, remoteWake);
       /** The host's clock for the frame: race control's stamps, the room's AI cars and the contact reports */
       const hostMs = multiplayerSync.hostNowMs();
+      // A race this host stepped out of: its book, race control and result go on until the result is final
+      if (keptBook && keptBook !== mpRace) {
+        const id = keptBook.start.id;
+        if (!keptBook.keepBook(hostMs, interpolatedPeers.filter((p) => p.race?.id === id))) keptBook = null;
+      }
       const activeCollisionMode = mpRace
         ? mpRace.start.collisions
         : (multiplayerSync.lobby?.settings.collisions ?? "on");

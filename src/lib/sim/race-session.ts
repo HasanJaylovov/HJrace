@@ -1026,6 +1026,22 @@ export class MultiplayerRace {
     if (changed && book.firstFinishMs !== null) this.publishResult(this.latestFrame?.raceTimeS ?? 0);
   }
 
+  /**
+   * A room's host who stepped out after its own flag while others still race (endMpRace): the book, race control and
+   * the result go on without the host's car, from the frame loop with the race's cars as they arrive. False once the
+   * result is final, or when this client keeps no book
+   */
+  keepBook(hostMs: number, peers: readonly InterpolatedPeerState[]): boolean {
+    const book = this.book;
+    if (!book || book.final) return false;
+    const frame = this.frame(hostMs);
+    if (frame.phase !== "racing") return true;
+    this.ingestPeers(peers, frame.raceTimeS);
+    this.stewardTick(hostMs);
+    if (resultDue(book, frame.raceTimeS * 1000)) this.publishResult(frame.raceTimeS);
+    return !book.final;
+  }
+
   /** A room's host: makes the result final when it is due, and sends it */
   private publishResult(raceTimeS: number): void {
     const book = this.book;
