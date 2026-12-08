@@ -14,6 +14,7 @@ import {
 import { MUSIC_TRACK_IDS } from "@/lib/audio/music-catalog";
 import { DEFAULT_GT_LIKE_SETTINGS, parseGtLikeSettings, type GtLikeSettings } from "./gt-like-hud";
 import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
+import { parseMaxVisibleCars, type MaxVisibleCarsSetting } from "@/lib/render/visible-cars";
 import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
@@ -466,6 +467,12 @@ export interface GraphicsSettings {
    * (WebGPU's canvas has no such option). Off by default
    */
   lowLatencyCanvas: boolean;
+  /**
+   * Max visible cars: only this many other cars drawn, the nearest the camera, the rest still racing (render/visible-cars.ts).
+   * "auto" follows the preset (`autoMaxVisibleCars`: every car on High and Ultra, fewer on Medium and Low, fewer still
+   * on phones), so a preset change moves it; a number is the player's own and stays through preset changes
+   */
+  maxVisibleCars: MaxVisibleCarsSetting;
 }
 
 /**
@@ -707,6 +714,7 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   roadDetailBlur: false,
   displayTimePose: false,
   lowLatencyCanvas: false,
+  maxVisibleCars: "auto",
 };
 
 /**
@@ -1216,6 +1224,7 @@ function parseGraphics(v: unknown): GraphicsSettings {
     roadDetailBlur: bool(v.roadDetailBlur, d.roadDetailBlur),
     displayTimePose: bool(v.displayTimePose, d.displayTimePose),
     lowLatencyCanvas: bool(v.lowLatencyCanvas, d.lowLatencyCanvas),
+    maxVisibleCars: parseMaxVisibleCars(v.maxVisibleCars, d.maxVisibleCars),
   };
 }
 
