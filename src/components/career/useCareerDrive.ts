@@ -21,6 +21,7 @@ import { CARS } from "@/lib/cars/car-registry";
 import { carPhysics } from "@/lib/cars/f1-mod-physics";
 import { vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import {
+  careerRoundSetup,
   EMPTY_SAVE,
   endSeason,
   loadCareerSave,
@@ -50,7 +51,7 @@ import type { ShowContext, ShowDriver, ShowTestDay } from "@/lib/show/show-conte
 import { ReferenceLap } from "@/lib/sim/reference-lap";
 import { SHOW_CUE_MARKERS } from "@/lib/audio/music-catalog";
 import type { DriveSession, SessionRace } from "@/lib/drive-session";
-import { startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
+import { startAiRace } from "@/lib/sim/race-setup";
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay } from "@/lib/track-registry";
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { accountActions } from "@/lib/account/account-store";
@@ -281,20 +282,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
         d.setLaunchHint(true);
         return;
       }
-      const setup: RaceSetup = {
-        ...d.settingsRef.current.race,
-        laps: plan.laps,
-        opponents: plan.drivers.length,
-        grid: "back",
-        aiGrid: "qualifying",
-        damage: plan.damage,
-        startMode: "standing",
-        aggression: "normal",
-        rulePreset: "auto",
-        trackLimits: "auto",
-        qualifying: plan.qualifying,
-        pitStops: plan.pitStops,
-      };
+      const setup = careerRoundSetup(d.settingsRef.current.race, plan);
       const drivers = plan.drivers.map((x) => rivalAsDriver(run.rivals.find((r) => r.id === x.id)!, profile.code));
       session.setRaceOverride({
         setup,
