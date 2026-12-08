@@ -16,6 +16,8 @@ import { CAMERA_FEEL_FOV_MAX_DEG } from "@/lib/render/camera-feel";
 import { deviceGpuClass } from "@/lib/render/gpu-health";
 import {
   AUTO_QUALITY_MIN_SCALES,
+  carMirrorsByPreset,
+  carMirrorsOn,
   COCKPIT_FOV_MAX_DEG,
   COCKPIT_FOV_MIN_DEG,
   DEFAULT_PLAYER_SETTINGS,
@@ -31,6 +33,7 @@ import {
   UI_SCALE_MIN,
   type FpsCap,
   type PlayerSettings,
+  withCarMirrors,
 } from "@/lib/settings/player-settings";
 import { TOUCH_PRESET_IDS, TOUCH_PRESETS, touchPresetOf, withTouchPreset } from "@/lib/settings/touch-presets";
 import {
@@ -1228,6 +1231,19 @@ export const driverBody = toggle({
   get label() { return rt("driverBody.label"); },
   hint: () => rt("driverBody.hint"),
   ...graphics("driverBody"),
+});
+
+/**
+ * The car's own 3D mirrors (#323): off skips their rear-view pass. Off on Low by default, on above; the switch stores a
+ * choice only where it differs from the preset's (`withCarMirrors`), so Reset goes back to following the preset
+ */
+export const carMirrors = toggle({
+  id: "carMirrors",
+  get label() { return rt("carMirrors.label"); },
+  hint: () => rt("carMirrors.hint"),
+  read: (env) => carMirrorsOn(env.settings.graphics),
+  write: (env, on) => env.update((s) => ({ ...s, graphics: withCarMirrors(s.graphics, on) })),
+  initial: (env) => carMirrorsByPreset(env.settings.graphics.quality),
 });
 
 export const roadDetailBlur = toggle({

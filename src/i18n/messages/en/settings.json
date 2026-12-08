@@ -571,6 +571,10 @@
       "label": "Driver body",
       "hint": "In the views from inside the car. From outside, in replays and on Trackside TV the driver always shows."
     },
+    "carMirrors": {
+      "label": "Mirrors",
+      "hint": "The car's own mirrors. Off draws them as plain glass and saves a render pass, which helps on phones. The HUD mirror has its own setting"
+    },
     "hudScale": {
       "label": "Size"
     },

@@ -195,6 +195,8 @@
   "rows.autoQualityMinScale.hintLow": "'Low' is a quality level; it has no effects to turn off.",
   "rows.autoQualityMinScale.off": "'Automatic quality' is the name of another setting.",
   "rows.driverBody.label": "Whether the driver's body and arms are drawn in the views from inside the car (the helmet always shows).",
+  "rows.carMirrors.label": "Graphics switch: the car's own 3D rear-view mirrors (wing mirrors, the interior mirror, a dash rear-view screen) show a live picture or not.",
+  "rows.carMirrors.hint": "Under the Mirrors switch. Render pass = an extra drawing of the scene each frame. The HUD mirror = the rear-view strip at the top of the screen, set under HUD.",
   "rows.hudScale.label": "Size of the HUD (the driving overlay).",
   "rows.deltaBar.label": "Bar showing time gained or lost against the best lap.",
   "rows.lapSummary.label": "Card shown at the end of each lap.",
