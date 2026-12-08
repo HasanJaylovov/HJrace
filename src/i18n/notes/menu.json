@@ -891,5 +891,6 @@
   "career.openCareer": "Button: open a past career's page (season, ladder, history).",
   "career.ladderCarsToCome": "Line on a ladder series that cannot be raced in this version yet.",
   "career.seriesUnavailableBody": "Note in a series' details when it cannot be raced in this version.",
-  "career.disciplineRegions": "On a discipline card: a series run in several regions, e.g. 'Club Cup or Coupé Cup (3 regions)'."
+  "career.disciplineRegions": "On a discipline card: a series run in several regions, e.g. 'Club Cup or Coupé Cup (3 regions)'.",
+  "career.carMissingTitleSeries": "Career race week note title when the season's car is not in this build and has no name here yet. {series} is a championship name such as GT4 Cup."
 }

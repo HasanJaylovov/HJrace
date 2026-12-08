@@ -96,8 +96,22 @@ export const SeriesCarThumb: React.FC<{ carId: string | undefined; className?: s
 };
 
 /** A car's name; a car this build does not have reads as its id */
+/** Whether this build knows a car's name (a car still to come has only its id) */
+export function hasCarName(carId: string): boolean {
+  return Boolean(knownCar(carId));
+}
+
 export function carTitle(carId: string): string {
-  return knownCar(carId)?.title ?? carId;
+  return knownCar(carId)?.title ?? readableId(carId);
+}
+
+/** A car this build does not have, named from its id ("ligier-jsp4" reads "Ligier JSP4") */
+function readableId(id: string): string {
+  return id
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => (/\d/.test(w) || w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
+    .join(" ");
 }
 
 export function trackLabel(trackId: string): { name: string; layout: string; full: string; lengthM: number; country: string } {

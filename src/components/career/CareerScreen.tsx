@@ -292,10 +292,10 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
       <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-5 short:gap-2">
         {/* One row once the screen is at its widest (1536 px up) in every language: a long discipline name takes a smaller size or a second line. Narrower, the row wraps */}
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-lc-line pb-4 2xl:flex-nowrap short:flex-nowrap short:gap-2 short:pb-2">
-          <div className="flex min-w-0 items-center gap-3 short:gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 short:flex-nowrap short:gap-2">
             {activeRun ? (
               <>
-                <span className="inline-flex short:hidden">
+                <span className="inline-flex max-sm:hidden short:hidden">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -305,7 +305,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
                     {tx("backToCareers")}
                   </Button>
                 </span>
-                <span className="hidden short:inline-flex">
+                <span className="hidden max-sm:inline-flex short:inline-flex">
                   <IconButton
                     size="sm"
                     variant="ghost"
@@ -318,7 +318,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
             ) : null}
             <h1
               className={cx(
-                "lc-h1 m-0 min-w-0 break-words short:truncate short:text-[20px] short:leading-none",
+                "lc-h1 m-0 min-w-0 break-words max-sm:text-[30px] short:truncate short:text-[20px] short:leading-none",
                 heading.length > 16 ? "text-[34px] 2xl:line-clamp-2" : "truncate",
               )}
             >
@@ -379,7 +379,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               />
             ) : null}
 
-            <span className="inline-flex short:hidden">
+            <span className="inline-flex max-sm:hidden short:hidden">
               <Button
                 size="sm"
                 variant="ghost"
@@ -390,7 +390,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
                 {tx("close")}
               </Button>
             </span>
-            <span className="hidden short:inline-flex">
+            <span className="hidden max-sm:inline-flex short:inline-flex">
               <IconButton
                 size="sm"
                 variant="ghost"

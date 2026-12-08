@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl/react";
 import {
   SEASON_LENGTHS,
@@ -60,6 +60,7 @@ import {
   StatTile,
   aiLevelLabel,
   carTitle,
+  hasCarName,
   damageLevelLabel,
   driverDisplay,
   raceLengthLabel,
@@ -121,6 +122,19 @@ function useConditionLabels() {
  * Schedule, Standings, Scoring); between seasons the next series' choice; at a career's end its result. The career's
  * rules stay in src/lib/career/: every change goes through the handlers, which call them
  */
+/** Phone width (under Tailwind's `sm`) */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639.98px)");
+    const update = () => setNarrow(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
+
 export const CareerSeasonTab: React.FC<{
   run: CareerRun;
   content: CareerContent;
@@ -148,6 +162,7 @@ export const CareerSeasonTab: React.FC<{
 }> = (props) => {
   const { run, content, view, onView, raceDone } = props;
   const tx = useTranslations("menu.career");
+  const narrow = useNarrow();
 
   if (raceDone) {
     return <RaceDoneView {...props} summary={raceDone} />;
@@ -159,14 +174,19 @@ export const CareerSeasonTab: React.FC<{
     return (
       <div className="flex min-w-0 flex-col gap-4 short:gap-2">
         <CareerPathStrip run={run} currentSeries={series} content={content} onOpenLadder={props.onOpenLadder} />
-        <Tabs
-          aria-label={tx("seasonViewsLabel")}
-          navZone="career-season-views"
-          size="sm"
-          tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
-          value={view}
-          onChange={onView}
-        />
+        {/* Phone width: the four views wrap onto a second row instead of one sitting out of sight */}
+        <div className="w-full sm:w-fit">
+          <Tabs
+            aria-label={tx("seasonViewsLabel")}
+            navZone="career-season-views"
+            size="sm"
+            wrap={narrow}
+            fill={narrow}
+            tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
+            value={view}
+            onChange={onView}
+          />
+        </div>
         {view === "next" ? (
           season.started ? (
             <RaceWeekView {...props} season={season} series={series} />
@@ -327,7 +347,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
             </div>
 
             {missingCar ? (
-              <CarMissingNote car={missingCar} canPick={avail.cars.length > 0} />
+              <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} canPick={avail.cars.length > 0} />
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1 short:pt-0">
@@ -455,13 +475,13 @@ const PreSeasonView: React.FC<SeasonProps> = ({
 };
 
 /** The season's car is not in this build: racing it is blocked (a save from a build with more cars) */
-const CarMissingNote: React.FC<{ car: string; canPick?: boolean }> = ({ car, canPick }) => {
+const CarMissingNote: React.FC<{ car: string; seriesTitle: string; canPick?: boolean }> = ({ car, seriesTitle, canPick }) => {
   const tx = useTranslations("menu.career");
   return (
     <Well role="note" className="flex items-start gap-2.5 border-lc-warn/50 px-3.5 py-3">
       <Icon name="warning" size="sm" className="mt-0.5 shrink-0 text-lc-warn" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[14px] font-semibold text-lc-chalk">{tx("carMissingTitle", { car: carTitle(car) })}</span>
+        <span className="text-[14px] font-semibold text-lc-chalk">{hasCarName(car) ? tx("carMissingTitle", { car: carTitle(car) }) : tx("carMissingTitleSeries", { series: seriesTitle })}</span>
         <span className="lc-hint">{canPick ? tx("carMissingPick") : tx("carMissingBody")}</span>
       </div>
     </Well>
@@ -524,7 +544,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
           : tx("promotionPointsNeeded", { points: status.gap, place: status.cut });
 
   const actions = missingCar ? (
-    <CarMissingNote car={missingCar} />
+    <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} />
   ) : (
     <div className="flex flex-wrap items-center gap-3 short:gap-2">
       <Button variant="primary" size="lg" icon={<Icon name="race" />} onClick={onRaceNext} data-nav-default="">
