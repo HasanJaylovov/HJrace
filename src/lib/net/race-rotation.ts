@@ -77,7 +77,7 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (8 Dec 2026: 36 circuits, 17 cars),
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (7 Dec 2026: 36 circuits, 16 cars),
  * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day. Only pairs where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
@@ -87,11 +87,10 @@ export const RACE_MIN_SEATS = 12;
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
- * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5's on 8 Dec on a local copy of
- * them that may lag the hosted ones: measure its three again on the hosted files).
+ * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
-  // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
+  // GT3: the AMG and the BMW M4 in turn, and the M6
   { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
   { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
   { trackId: "oschersleben", vehicle: "amg-gt3", lapS: 86.9 },
@@ -103,9 +102,6 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
   { trackId: "oschersleben", vehicle: "bmw-m6-gt3", lapS: 92.8, ownDriver: true },
-  { trackId: "chang", vehicle: "mx5-gt4", lapS: 111.9, ownDriver: true },
-  { trackId: "barbagallo", vehicle: "mx5-gt4", lapS: 62.8, ownDriver: true },
-  { trackId: "vir_north", vehicle: "mx5-gt4", lapS: 95.5, ownDriver: true },
   // The prototypes: the LMDh and the MTR 496R
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
