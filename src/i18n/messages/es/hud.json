@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Restante"
+  },
   "racesCard": {
     "region": "Carreras",
     "description": "{car} · {laps, plural, one {# vuelta} other {# vueltas}} · cada {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "Tú: {starts, plural, one {{starts} carrera} other {{starts} carreras}} · {wins, plural, one {{wins} victoria} other {{wins} victorias}} · {podiums, plural, one {{podiums} podio} other {{podiums} podios}} · mejor P{best}",
     "nextRaces": "Próximas carreras",
     "raceCar": "{car} · {laps, plural, one {# vuelta} other {# vueltas}}",
+    "descriptionTimed": "{car} · {minutes} min · cada hora",
+    "raceCarTimed": "{car} · {minutes} min",
+    "long": "Carrera larga",
+    "longRaceTyres": "Sin pit stops contra otros jugadores: elige en el garaje neumáticos que duren {minutes} minutos.",
     "weekly": "Semanal",
     "seatsTaken": "<b>{count} / {seats}</b> plazas ocupadas",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} plazas ocupadas",
@@ -195,6 +202,12 @@
       "weather": "Clima",
       "timeOfDay": "Hora del día",
       "timeSpeed": "Velocidad del tiempo",
+      "length": "Duración de la carrera",
+      "lengthLaps": "Vueltas",
+      "lengthTime": "Tiempo",
+      "lengthTimeHint": "Al acabarse el tiempo, el líder completa la vuelta en curso y luego todos completan la suya.",
+      "raceTime": "Tiempo",
+      "raceMinutes": "{minutes} min",
       "laps": "Vueltas",
       "qualifying": "Clasificación",
       "qualifyingHint": "La mejor vuelta limpia define la parrilla",
@@ -202,6 +215,8 @@
       "setByQualifying": "Según la clasificación",
       "aiDrivers": "Pilotos de IA",
       "aiDriversNone": "Ninguno",
+      "aiDriversHintMax": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: {max} como máximo.",
+      "aiDriversHintPhoneMax": "Solo en la carrera, nunca en práctica libre ni en clasificación. Funcionan en tu dispositivo: {max} como máximo en un teléfono o tablet.",
       "start": "Salida",
       "launch": "Arranque",
       "rulePreset": "Reglas",
@@ -339,6 +354,13 @@
       "clear": "Borrar",
       "turnPrefix": "La dirección debe empezar con turn: o turns:",
       "ownRelay": "Usando tu propio servidor relay"
+    },
+    "lastRace": {
+      "title": "Última carrera",
+      "kept": "{minutes, plural, one {# minuto de tu última carrera en línea, guardado} other {# minutos de tu última carrera en línea, guardados}} hasta que empiece la siguiente.",
+      "keptLast": "{minutes, plural, one {El último # minuto de tu última carrera en línea, guardado} other {Los últimos # minutos de tu última carrera en línea, guardados}} hasta que empiece la siguiente.",
+      "watch": "Ver repetición",
+      "otherCar": "Vuelve al auto con el que corriste para verla."
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "Terminar clasificación",
       "endingQualifying": "Definiendo la parrilla…",
       "watchReplay": "Ver repetición",
+      "watchLastRace": "Ver última carrera",
       "enterVr": "Entrar en VR",
       "settings": "Ajustes",
       "mainMenu": "Menú principal",
@@ -701,7 +724,8 @@
     "allowMotion": "Permitir movimiento",
     "tapForTilt": "Toca para inclinar",
     "tiltBlocked": "Inclinación bloqueada · Reintentar",
-    "noTiltSensor": "Sin sensor de inclinación"
+    "noTiltSensor": "Sin sensor de inclinación",
+    "auto": "Auto"
   },
   "replayBar": {
     "region": "Controles de repetición",
@@ -732,6 +756,17 @@
     "flashbackTitle": "Flashback: seguir conduciendo desde este momento ({key}, invalida la vuelta actual)",
     "flashback": "Flashback",
     "exit": "Salir",
+    "lastRace": "Última carrera",
+    "lastMinutes": "Últimos {minutes} min",
+    "showHud": "Mostrar el HUD de repetición",
+    "hideHud": "Ocultar el HUD de repetición",
+    "highlights": "Destacados",
+    "highlightsTitle": "Reproducir {count, plural, one {# momento destacado} other {los # momentos destacados seguidos}}",
+    "skipHighlight": "Saltar",
+    "skipHighlightTitle": "Siguiente destacado ({key})",
+    "stopHighlights": "Detener",
+    "stopHighlightsTitle": "Detener los destacados y seguir viendo desde aquí",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Cámara libre · Arrastrar: mirar · WASD: volar · Q/E: altura · Rueda: velocidad · R: restablecer",
       "playPause": "Reproducir / pausar",
@@ -770,7 +805,23 @@
       "failed": "Este navegador no pudo grabar el clip. No se guardó nada.",
       "cancel": "Cancelar",
       "close": "Cerrar"
+    },
+    "highlightKind": {
+      "contact": "{car} y {other} se tocan",
+      "contactAlone": "{car} tiene un contacto",
+      "wall": "{car} golpea el muro",
+      "overtake": "{car} adelanta a {other}",
+      "offTrack": "{car} se sale de pista",
+      "slide": "{car} derrapa",
+      "fastestLap": "Vuelta más rápida: {car}"
     }
+  },
+  "replayHud": {
+    "region": "Auto seguido",
+    "position": "P{position}/{of}",
+    "pit": "Pit",
+    "offTrack": "Fuera de pista",
+    "trace": "Acelerador, freno y dirección en los últimos {seconds} segundos"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "Botones de conducción",
       "brake": "Freno",
       "throttle": "Acelerador",
-      "gearButtons": "Botones de marcha"
+      "gearButtons": "Botones de marcha",
+      "shiftUp": "Subir marcha",
+      "shiftDown": "Bajar marcha"
     },
     "resetPart": "Restablecer",
     "hidden": "Oculto",
     "showPart": "Mostrar {part}",
     "hidePart": "Ocultar {part}",
     "resize": "Arrastra para cambiar el tamaño",
+    "rowHint": "Toca uno de estos botones para moverlo o cambiar su tamaño por separado.",
     "resetAll": "Restablecer diseño",
+    "swapSides": "Invertir lados",
     "cancel": "Cancelar",
     "done": "Listo"
   },

@@ -178,6 +178,7 @@
       "refused": "La clasificación en línea rechazó esta vuelta",
       "trialLimits": "Esta vuelta excedió los límites de pista",
       "trialWall": "Esta vuelta se eliminó por tocar el muro",
+      "wallHit": "En esta vuelta golpeaste fuerte un muro, así que no entra en las clasificaciones en línea",
       "trialAutopilot": "El piloto automático condujo parte de esta vuelta"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Gráficos en Baja con Calidad automática para esta tarjeta gráfica. Puedes cambiarlo en Ajustes.",
     "loadFailedStaying": "Falló la carga de la pista. Se mantiene {circuit}.",
     "loadFailedDefault": "Falló la carga de la pista. Se cargó {circuit}.",
+    "loadCrashedDefault": "{failed} no pudo terminar de cargarse. Se abrió {circuit} en su lugar.",
+    "loadCrashedLow": "Gráficos en Baja tras detenerse de forma inesperada la última carga.",
     "noCircuitsTitle": "No hay pistas en esta copia",
     "noCircuits": "Las pistas del juego están alojadas en librecorsa.org y esta copia no las incluye. Juega en el sitio.",
     "playOnSite": "Jugar en librecorsa.org",
