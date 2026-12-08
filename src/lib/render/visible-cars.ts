@@ -38,9 +38,15 @@ export const HOLD_S = 0.6;
 export type GraphicsPresetName = "low" | "medium" | "high" | "ultra";
 
 /**
- * The limit "auto" stands for on a preset (0: every car), from the measurements in the branch's report
- * (feat/max-visible-cars): High and Ultra draw every car; Medium and Low on a desktop 12 and 8; a phone or tablet
- * (a mobile-class GPU and CPU) 8 on Medium and 4 on Low
+ * The limit "auto" stands for on a preset (0: every car): High and Ultra draw every car; Medium and Low on a desktop 12
+ * and 8; a phone or tablet (a mobile-class GPU and CPU) 8 on Medium and 4 on Low.
+ *
+ * Measured 8 Dec 2026 (Monaco, 23 AI cars, headless Chromium on an M4 Max, the page's CPU per frame): Medium 12.0 ms
+ * with every car, 10.2 ms at 8 and 10.1 ms at 4; at a 4x CPU slowdown (a phone's CPU) Medium about 56 ms against 48 and
+ * 46 ms, Low 38.5 ms against 32.9 and 32.7 ms; the bunched pack right after the start 17.2 ms against 15.4 and 15.3 ms.
+ * Draw calls barely move (the far cars were already one instanced draw a model): the gain is the hidden cars' per-frame
+ * work, about 0.12 ms a car on the desktop. 8 and 4 come out alike once the nearest cars are drawn, so phones take 4 only
+ * on Low
  */
 export function autoMaxVisibleCars(quality: GraphicsPresetName, touch: boolean): MaxVisibleCarsChoice {
   if (quality === "high" || quality === "ultra") return 0;
