@@ -25,11 +25,17 @@ import type { CarSoundSource } from '../../src/lib/sim/CarAudio';
 import { AMG_GT3_SOUND } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { BMW_M6_GT3_SOUND } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { LC_GT3_SOUND } from '../../src/lib/sim/gt3/LcGt3Sim';
+import { LC26_ENGINE } from '../../src/lib/sim/lc26-data';
+import { ZONDA_C12R_SOUND } from '../../src/lib/sim/proto/ZondaC12rSim';
 
 const SOUNDS: Record<string, CarSoundSource> = {
   'lc-gt3': LC_GT3_SOUND,
   'amg-gt3': AMG_GT3_SOUND,
   'bmw-m6-gt3': BMW_M6_GT3_SOUND,
+  // Other banks, so a change to the player can be rendered against them (the trace's revs as they are)
+  lc26: { id: 'lc26', assetDir: '', limiterRpm: LC26_ENGINE.limiterRpm },
+  'f12026-ford': { id: 'f12026', assetDir: '', limiterRpm: 12500 },
+  'zonda-c12r': ZONDA_C12R_SOUND,
 };
 
 const RATE = 48000;
