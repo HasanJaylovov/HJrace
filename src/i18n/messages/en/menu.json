@@ -136,6 +136,7 @@
     "m6Work": "Model, liveries, sound and physics of the {car} by {author}",
     "madeWith": "Made with {name}",
     "dashBy": "Dash screen by {name}",
+    "gearboxBy": "Motorcycle gearbox by {name}",
     "lianaWork": "Physics from “<t>{title}</t>” (<s>{site}</s>) by <a>{author}</a>",
     "sceneryTitle": "Trackside scenery (RISE Motordrome)",
     "sceneryNote": "Simplified, textures re-encoded, placed at the circuit's tree, bush and helicopter spots. The stands and other props are the project's own.",
