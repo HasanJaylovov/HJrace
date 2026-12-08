@@ -636,6 +636,14 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
+          {carListed("ligier-jsp4") ? (
+            <CreditRow title="Ligier JS P4">
+              {tx("m6Work", { car: "Ligier JS P4", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("liana") ? (
             <CreditRow title="Suzuki Liana">
               {tx.rich("lianaWork", {
