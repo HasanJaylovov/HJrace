@@ -16,6 +16,11 @@
 // clutch home over --down-clutch (release, home: s after the paddle), as the game's physics does. The car's wheels
 // turn at the trace's driveshaft speed (its sixth column) all the way: Engine Simulator has no brakes.
 // --free-idle: the engine in neutral, nothing holding it, for that long at --idle-throttle over the preset's idle.
+//   DriveRecorder --preset X.mr --runtime-root DIR --out file.wav --sweep 1900,8100,20,1 [--dt 0.001]
+// --sweep FROM,TO,SECONDS,THROTTLE: the dynamometer takes the crank from FROM to TO rpm in a straight line over SECONDS
+// at THROTTLE, in neutral: a rev sweep for a granular bank. With --free-idle and --sweep the trace also gives the crank's
+// angle (degrees, cumulative) and the WAV's length in samples after each step (crank_deg, audio_n), which is where
+// each engine cycle starts in the recording.
 // CSV columns: t,rpm,throttle,gear,kmh (gear 1 = first). Writes a .rpm.csv trace beside the WAV.
 
 #include "compiler.h"
@@ -138,6 +143,7 @@ public:
     double rpm() const { return m_engine->getRpm(); }
     double dynoNm() { return m_sim.getFilteredDynoTorque(); }
     double kmh() const { return m_vehicle->getSpeed() * 3.6; }
+    double crankDeg() const { return m_engine->getOutputCrankshaft()->getAngle() * 180.0 / 3.14159265358979323846; }
     // Sets the car rolling with its driven wheels at radS (in gear only: the body's inertia is the gear's)
     void wheels(double radS) {
         atg_scs::RigidBody *body = m_vehicle->*VehicleBody::member();
@@ -165,6 +171,7 @@ int main(int argc, char **argv) {
         double blipLevel = 0.73, blipRise = 0.01, blipHold = 0.1, blipEnd = 0.13;
         double clutchRelease = 0.122, clutchHome = 0.168, freeIdleS = 0.0, idleThrottle = 0.0;
         double testRpm = 0.0, testLevel = 0.0, testS = 0.0; int testGear = -1;
+        double sweepFrom = 0.0, sweepTo = 0.0, sweepS = 0.0, sweepThrottle = 0.0;
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             auto next = [&]() { if (i + 1 >= argc) throw std::runtime_error("missing value"); return std::string(argv[++i]); };
@@ -185,6 +192,11 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("--blip-test rpm,level,seconds[,gear]");
             }
             else if (a == "--free-idle") freeIdleS = std::atof(next().c_str());
+            else if (a == "--sweep") {
+                const std::string v = next();
+                if (std::sscanf(v.c_str(), "%lf,%lf,%lf,%lf", &sweepFrom, &sweepTo, &sweepS, &sweepThrottle) != 4)
+                    throw std::runtime_error("--sweep from,to,seconds,throttle");
+            }
             else if (a == "--idle-throttle") idleThrottle = std::atof(next().c_str());
             else if (a == "--down-clutch") {
                 const std::string v = next();
@@ -233,8 +245,10 @@ int main(int argc, char **argv) {
         std::cout << "IDLE_RPM=" << rig.rpm() << "\n";
 
         std::ofstream trace(fs::path(out).replace_extension(".rpm.csv"));
-        // In --hold the car stands still on the dynamometer: the fifth column is the dynamometer's torque instead
-        trace << (hold ? "t,csv_rpm,sim_rpm,csv_kmh,dyno_nm,gear,throttle\n" : "t,csv_rpm,sim_rpm,csv_kmh,sim_kmh,gear,throttle\n");
+        // In --hold and --sweep the car stands still on the dynamometer: the fifth column is the dynamometer's torque
+        const bool crankCols = freeIdleS > 0.0 || sweepS > 0.0;
+        trace << (hold || sweepS > 0.0 ? "t,csv_rpm,sim_rpm,csv_kmh,dyno_nm,gear,throttle" : "t,csv_rpm,sim_rpm,csv_kmh,sim_kmh,gear,throttle")
+              << (crankCols ? ",crank_deg,audio_n\n" : "\n");
 
         if (testRpm > 0.0) {
             // Overrun held at testRpm in neutral, then the crank let go with the throttle at testLevel for testS
@@ -256,9 +270,21 @@ int main(int argc, char **argv) {
                 rig.step(fdt, true);
                 const double r = rig.rpm();
                 sum += r; lo = std::min(lo, r); hi = std::max(hi, r); ++n;
-                trace << t << ",," << r << ",,,0," << idleThrottle << "\n";
+                trace << t << ",," << r << ",,,0," << idleThrottle << "," << rig.crankDeg() << "," << rig.audio.size() << "\n";
             }
             std::cout << "FREE_IDLE mean=" << sum / std::max(1, n) << " min=" << lo << " max=" << hi << "\n";
+        } else if (sweepS > 0.0) {
+            rig.gear(-1); rig.clutch(0.0); rig.throttle(sweepThrottle);
+            const double fdt = stepDt > 0.0 ? stepDt : 0.001;
+            for (double t = 0.0; t < 1.0; t += fdt) { rig.dyno(true, sweepFrom); rig.step(fdt, false); }
+            for (double t = 0.0; t < sweepS; t += fdt) {
+                const double target = sweepFrom + (sweepTo - sweepFrom) * std::min(1.0, t / sweepS);
+                rig.dyno(true, target);
+                rig.step(fdt, true);
+                trace << t << "," << target << "," << rig.rpm() << ",," << rig.dynoNm() << ",0," << sweepThrottle << ","
+                      << rig.crankDeg() << "," << rig.audio.size() << "\n";
+            }
+            std::cout << "SWEEP from=" << sweepFrom << " to=" << sweepTo << " end_rpm=" << rig.rpm() << "\n";
         } else if (!csv.empty() && freeShifts) {
             const std::vector<Row> rows = readCsv(csv);
             const double fdt = stepDt > 0.0 ? stepDt : 0.002;
