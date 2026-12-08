@@ -963,6 +963,12 @@ export class MultiplayerSyncManager {
         const msg = JSON.parse(ev.data);
         if (this.takeRoomServerRelay(msg)) return;
         if (msg.t === 'welcome') {
+          // A room server from before room passwords ignores the key and would let anyone in: no room at all instead
+          if (this.roomKey && msg.locked !== true) {
+            this.closeSignaling();
+            this.emitStatus({ state: 'error', roomCode: '', statusText: tx('game.connection.passwordNeedsServer') });
+            return;
+          }
           opened = true;
           attempt = 0;
           joinRetried = false;

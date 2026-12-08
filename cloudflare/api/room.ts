@@ -7,6 +7,7 @@
  * may add `&key=<64 hex>`, a room password's key (src/lib/net/room-key.ts): the host's sets the room's password (none
  * without), and a guest gets in only with the same key.
  *   server -> host   { t: "welcome", iceServers }            the room is open under this code
+ *                                                             (`locked: true` when it took the host's password key)
  *                    { t: "taken" }                           another device already hosts this code (then closed)
  *                    { t: "signal", from: <guest>, data }     a guest's offer or candidate
  *                    { t: "left", id: <guest> }               a guest's socket closed
@@ -385,7 +386,7 @@ export class RoomServer {
       server.serializeAttachment({ role: "host", ...(proto !== undefined ? { proto } : {}) } satisfies Attachment);
       if (freshHost) await this.setRelayMode("direct", false);
       const relay = await this.updateRelayMode();
-      send(server, { t: "welcome", iceServers: await this.iceServers(this.env), relay });
+      send(server, { t: "welcome", iceServers: await this.iceServers(this.env), relay, ...(key ? { locked: true } : {}) });
       return;
     }
 

@@ -126,7 +126,10 @@ async function main() {
     check('no password: no key', (await roomKeyFor('LEAGUE', '')) === null);
     check('a typed code is upper case letters and digits, six at most', normalizeRoomCode('le-ague 9x') === 'LEAGUE' && CUSTOM_ROOM_CODE_RE.test('GT3') && !CUSTOM_ROOM_CODE_RE.test('AB'));
     const locked = new RoomServer(fakeState(), env, async () => []);
-    await locked.connect('host', TOKEN_A, new FakeSocket(), 'private', PROTOCOL_VERSION, KEY ?? undefined);
+    const lockedHost = new FakeSocket();
+    await locked.connect('host', TOKEN_A, lockedHost, 'private', PROTOCOL_VERSION, KEY ?? undefined);
+    // The host's game opens no room on a welcome without it (a room server from before passwords would let anyone in)
+    check("the host's welcome says the room took its password", lockedHost.last()?.t === 'welcome' && lockedHost.last()?.locked === true);
     const none = new FakeSocket();
     await locked.connect('guest', '', none);
     check('a guest with no password is told the room has one, and closed', none.last()?.t === 'password' && none.last()?.wrong === false && none.closed !== null);
@@ -141,7 +144,7 @@ async function main() {
     await locked.connect('host', TOKEN_A, reopened, 'private', PROTOCOL_VERSION);
     const anyone = new FakeSocket();
     await locked.connect('guest', '', anyone);
-    check('a host back without a password opens the room to anyone', anyone.last()?.t === 'welcome');
+    check('a host back without a password opens the room to anyone', anyone.last()?.t === 'welcome' && reopened.sent.find((m) => m.t === 'welcome')?.locked === undefined);
   }
 
   // Full
