@@ -31,6 +31,7 @@ import { ABS_LEVEL_PEAK_SHARE } from '../../src/lib/sim/abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../../src/lib/sim/tc-levels';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { steadyRamp } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
@@ -181,15 +182,17 @@ console.log('\n== Launch and straight line through the adapter');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'semi_pro', kmh: number) => {
+  /** A full pedal on Pro, or the AI's stop (the autopilot on its own semi-pro ABS) */
+  const stop = (driver: 'pro' | 'ai', kmh: number) => {
     const sim = createLigierJsp4Sim(pad);
-    sim.assistPreset = preset;
+    sim.assistPreset = driver === 'ai' ? 'semi_pro' : 'pro';
     sim.teleportToDistance(1000, kmh / 3.6);
+    if (driver === 'ai') brakeAsTheAi(sim);
     const s0 = sim.sMeters;
     let lock = 0;
     let slip = 0;
     for (let t = 0; t < 12 && sim.telemetry.speedKmh > 1; t += DT) {
-      sim.step(DT, { brake: 1 });
+      sim.step(DT, driver === 'ai' ? {} : { brake: 1 });
       if (sim.telemetry.speedKmh > 30) {
         lock = Math.max(lock, -Math.min(...sim.telemetry.wheelSlipRatios));
         slip = Math.max(slip, (Math.abs(Math.atan2(sim.vyMs, Math.max(1, Math.abs(sim.vxMs)))) * 180) / Math.PI);
@@ -207,16 +210,23 @@ console.log('\n== Braking through the adapter');
     }
     return d;
   };
-  const abs200 = stop('semi_pro', 200);
-  const abs100 = stop('semi_pro', 100);
+  // The car's ABS stops are the AI's (its table at the semi-pro preset's level), the stops the braking line is
+  // planned for: the player's semi-pro ABS is a driver aid on a car without factory ABS, checked below
+  const abs200 = stop('ai', 200);
+  const abs100 = stop('ai', 100);
   const raw = stop('pro', 200);
-  // 3045 Nm from the line pressure on 995 kg, 57 % of it on the front: semi-pro's light ABS (the AI's) stops it
-  // straight. The car has no ABS: on pro a full pedal locks the wheels it puts too much torque on
-  check('200→0 km/h with the ABS: 65–95 m, straight (body slip under 3°)', abs200.dist > 65 && abs200.dist < 95 && abs200.slip < 3,
+  // 3045 Nm from the line pressure on 995 kg, 57 % of it on the front: the light ABS stops it straight. The car has
+  // no ABS: on pro a full pedal locks the wheels it puts too much torque on
+  check("200→0 km/h with the ABS (the AI's): 65–95 m, straight (body slip under 3°)", abs200.dist > 65 && abs200.dist < 95 && abs200.slip < 3,
     `${fmt(abs200.dist, 1)} m, ${fmt(abs200.slip, 1)}° (pro, no ABS: ${fmt(raw.dist, 1)} m, slip ratio ${fmt(raw.lock)}, ${fmt(raw.slip, 1)}° of body slip)`);
+  // The aid as verify-assist-pace.ts measures it (warm tyres, a stop off a straight into a 60 km/h corner): lock-free and
+  // straight on a full pedal, never shorter than a skilled threshold braker and at most the design's 10 % longer
+  const aid = absAgainstThreshold(() => createLigierJsp4Sim(pad), 'semi_pro', 200, 60);
+  check("the player's semi-pro ABS: lock-free, straight, 0–10 % longer than threshold braking", aid.ratio > 0.995 && aid.ratio <= 1.1 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `200→60 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
   const p200 = planned(200);
   const p100 = planned(100);
-  check('the braking line never plans shorter than the car stops (100 and 200 km/h)', p200 >= abs200.dist * 0.97 && p100 >= abs100.dist * 0.97,
+  check('the braking line never plans shorter than the car stops as the AI brakes (100 and 200 km/h)', p200 >= abs200.dist * 0.97 && p100 >= abs100.dist * 0.97,
     `${fmt(p100, 1)} m planned vs ${fmt(abs100.dist, 1)} m from 100, ${fmt(p200, 1)} vs ${fmt(abs200.dist, 1)} m from 200`);
 }
 
