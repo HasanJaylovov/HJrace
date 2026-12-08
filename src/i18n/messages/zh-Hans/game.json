@@ -958,7 +958,8 @@
     "reasonWeaving": "变换路线超过一次",
     "blueFlagWarning": "蓝旗警告",
     "letThrough": "让 {car} 通过",
-    "reasonBlueFlag": "无视蓝旗"
+    "reasonBlueFlag": "无视蓝旗",
+    "reasonRaceDirector": "赛事总监裁定"
   },
   "connection": {
     "raceClosed": "该场赛事即将开始，你可以参加下一场。",
@@ -997,7 +998,11 @@
     "racesOff": "排程赛事目前暂停举办。",
     "raceLost": "与赛事的连接已中断。",
     "ready": "已就绪。此浏览器中的其他分页会自动配对；其他设备请以房间代码加入。",
-    "kickedByHost": "房主已将你移出房间。"
+    "kickedByHost": "房主已将你移出房间。",
+    "passwordUnsupported": "房间密码需要通过游戏的安全（https）地址使用。请从该地址打开游戏，或不设密码游玩。",
+    "passwordNeedsServer": "房间密码需要房间服务器，但服务器目前不可用。请稍后再试，或不设密码游玩。",
+    "roomPasswordNeeded": "房间 {code} 设有密码。请输入密码后按「加入」。",
+    "roomPasswordWrong": "房间 {code} 的密码不正确。"
   },
   "downloads": {
     "windowsZipNote": "解压缩至任何可写入的位置（请勿放在 Program Files），并执行 LibreCorsa 文件夹内的 LibreCorsa.exe。在通过 SignPath Foundation 申请的程序码签章核准前，SmartScreen 可能会跳出警告：请点选「其他信息」，再按「仍要执行」。",

@@ -321,7 +321,15 @@
       "shareTitle": "Carrera de LibreCorsa",
       "shareText": "Únete a mi carrera",
       "racingAs": "Corriendo como {name}",
-      "edit": "Editar"
+      "edit": "Editar",
+      "roomOptions": "Código de sala y contraseña",
+      "customCode": "Código de sala (opcional)",
+      "customCodeHint": "De 3 a 6 letras o números. Mantén el mismo código cada semana y el enlace de tu liga no cambiará.",
+      "customCodeInvalid": "Usa de 3 a 6 letras o números.",
+      "password": "Contraseña (opcional)",
+      "passwordHint": "Los pilotos la escriben para unirse. No va en el enlace de invitación.",
+      "joinPassword": "Contraseña de la sala",
+      "passwordSet": "Esta sala tiene contraseña. Los pilotos la necesitan para unirse; no va en el enlace de invitación."
     },
     "connect": {
       "more": "Más formas de conectar",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, one {El último # minuto de tu última carrera en línea, guardado} other {Los últimos # minutos de tu última carrera en línea, guardados}} hasta que empiece la siguiente.",
       "watch": "Ver repetición",
       "otherCar": "Vuelve al auto con el que corriste para verla."
+    },
+    "raceDirector": {
+      "open": "Director de carrera",
+      "openTitle": "Decisiones del director de carrera para {name}: sanciones, avisos, vuelta a boxes",
+      "title": "Director de carrera: {name}",
+      "body": "Tus decisiones llegan a todos los pilotos en los avisos de dirección de carrera y las sanciones cuentan en el resultado oficial.",
+      "timePenalty": "Sanción de tiempo, sumada en meta",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Duración de la sanción",
+      "seconds": "{seconds} s",
+      "give": "Aplicar sanción",
+      "other": "Otras decisiones",
+      "warning": "Aviso",
+      "pits": "Enviar a boxes",
+      "dq": "Descalificar",
+      "refused": "Esa decisión no puede aplicarse ahora: el resultado es final o el piloto no está en esta carrera.",
+      "log": "Decisiones en esta carrera: {seconds} s en sanciones",
+      "logEmpty": "Aún no hay decisiones para este piloto",
+      "logPenalty": "+{seconds} s de sanción",
+      "logDq": "Descalificado",
+      "logPits": "Enviado a boxes",
+      "logWarning": "Aviso",
+      "confirmDq": "¿Descalificar a {name}?",
+      "confirmDqButton": "Descalificar",
+      "keepRacing": "Dejar en carrera",
+      "confirmDqBody": "Su auto sale de la pista para todos y queda clasificado último. Esto no se puede deshacer en esta carrera.",
+      "done": "Listo"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Condujo en sentido contrario",
         "other": "Otra cosa"
       }
+    },
+    "export": {
+      "open": "Exportar",
+      "title": "Exportar resultados",
+      "body": "Guarda los resultados para tu liga: un archivo JSON con cada vuelta y decisión de dirección de carrera, un CSV para hojas de cálculo o una tabla para pegar en Discord. No se sube nada.",
+      "provisional": "Todavía hay autos en pista. Exporta de nuevo cuando los resultados sean finales.",
+      "json": "Descargar JSON",
+      "csv": "Descargar CSV",
+      "discord": "Copiar para Discord",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. El navegador bloqueó el portapapeles.",
+      "downloadFailed": "No se pudo guardar el archivo. El navegador bloqueó la descarga.",
+      "done": "Listo",
+      "discordTitle": "Resultados de la carrera",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "+{seconds} s de sanción"
     }
   },
   "supportCard": {

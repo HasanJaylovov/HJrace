@@ -321,7 +321,15 @@
       "shareTitle": "Cuộc đua LibreCorsa",
       "shareText": "Tham gia cuộc đua cùng tôi",
       "racingAs": "Đang đua với tên {name}",
-      "edit": "Sửa"
+      "edit": "Sửa",
+      "roomOptions": "Mã phòng và mật khẩu",
+      "customCode": "Mã phòng (tùy chọn)",
+      "customCodeHint": "3 đến 6 chữ cái hoặc chữ số. Dùng cùng một mã mỗi tuần để liên kết giải đấu của bạn không bao giờ thay đổi.",
+      "customCodeInvalid": "Hãy dùng 3 đến 6 chữ cái hoặc chữ số.",
+      "password": "Mật khẩu (tùy chọn)",
+      "passwordHint": "Tay đua cần nhập mật khẩu này để tham gia. Mật khẩu không nằm trong liên kết mời.",
+      "joinPassword": "Mật khẩu phòng",
+      "passwordSet": "Phòng này có mật khẩu. Tay đua cần mật khẩu để tham gia; mật khẩu không nằm trong liên kết mời."
     },
     "connect": {
       "more": "Cách kết nối khác",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, other {# phút}} cuối từ cuộc đua trực tuyến gần nhất của bạn, được giữ đến khi cuộc đua tiếp theo bắt đầu.",
       "watch": "Xem phát lại",
       "otherCar": "Chuyển lại chiếc xe bạn đã đua để xem."
+    },
+    "raceDirector": {
+      "open": "Giám đốc cuộc đua",
+      "openTitle": "Quyết định của giám đốc cuộc đua cho {name}: án phạt, cảnh cáo, đưa về làn pit",
+      "title": "Giám đốc cuộc đua: {name}",
+      "body": "Quyết định của bạn sẽ được gửi đến mọi tay đua qua bảng tin ban điều hành, và án phạt sẽ được tính vào kết quả chính thức.",
+      "timePenalty": "Phạt thời gian, cộng khi về đích",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Thời lượng phạt",
+      "seconds": "{seconds} s",
+      "give": "Áp dụng phạt",
+      "other": "Quyết định khác",
+      "warning": "Cảnh cáo",
+      "pits": "Đưa về làn pit",
+      "dq": "Truất quyền thi đấu",
+      "refused": "Hiện không thể đưa ra quyết định này: kết quả đã chính thức hoặc tay đua không ở trong cuộc đua này.",
+      "log": "Quyết định trong cuộc đua này: tổng phạt {seconds} s",
+      "logEmpty": "Chưa có quyết định nào cho tay đua này",
+      "logPenalty": "Phạt +{seconds} s",
+      "logDq": "Bị truất quyền thi đấu",
+      "logPits": "Đã đưa về làn pit",
+      "logWarning": "Cảnh cáo",
+      "confirmDq": "Truất quyền thi đấu của {name}?",
+      "confirmDqButton": "Truất quyền thi đấu",
+      "keepRacing": "Cho tiếp tục đua",
+      "confirmDqBody": "Xe của họ sẽ rời khỏi đường đua với mọi người và bị xếp hạng cuối cùng. Không thể hoàn tác trong cuộc đua này.",
+      "done": "Xong"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Chạy ngược chiều",
         "other": "Lý do khác"
       }
+    },
+    "export": {
+      "open": "Xuất",
+      "title": "Xuất kết quả",
+      "body": "Lưu kết quả cho giải đấu của bạn: tệp JSON gồm mọi vòng đua và quyết định của ban điều hành, tệp CSV cho bảng tính, hoặc bảng văn bản để dán vào Discord. Không có dữ liệu nào được tải lên.",
+      "provisional": "Vẫn còn xe đang chạy. Hãy xuất lại khi có kết quả chính thức.",
+      "json": "Tải xuống JSON",
+      "csv": "Tải xuống CSV",
+      "discord": "Sao chép cho Discord",
+      "copied": "Đã sao chép",
+      "copyFailed": "Không thể sao chép. Trình duyệt đã chặn bộ nhớ tạm.",
+      "downloadFailed": "Không thể lưu tệp. Trình duyệt đã chặn tải xuống.",
+      "done": "Xong",
+      "discordTitle": "Kết quả cuộc đua",
+      "discordMinutes": "{count} phút",
+      "discordPenalty": "phạt +{seconds} s"
     }
   },
   "supportCard": {

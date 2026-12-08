@@ -958,7 +958,8 @@
     "reasonWeaving": "Lebih dari satu kali berpindah arah",
     "blueFlagWarning": "Peringatan bendera biru",
     "letThrough": "Biarkan {car} lewat",
-    "reasonBlueFlag": "Mengabaikan bendera biru"
+    "reasonBlueFlag": "Mengabaikan bendera biru",
+    "reasonRaceDirector": "Keputusan direktur balap"
   },
   "connection": {
     "raceClosed": "Balapan itu segera dimulai. Kamu tepat waktu untuk balapan berikutnya.",
@@ -997,7 +998,11 @@
     "racesOff": "Balapan terjadwal sedang tidak berlangsung saat ini.",
     "raceLost": "Koneksi ke balapan terputus.",
     "ready": "Siap. Tab di browser ini saling menemukan otomatis; perangkat lain bergabung dengan kode ruang.",
-    "kickedByHost": "Host mengeluarkanmu dari ruang."
+    "kickedByHost": "Host mengeluarkanmu dari ruang.",
+    "passwordUnsupported": "Kata sandi ruang memerlukan alamat aman (https) game ini. Buka dari sana, atau main tanpa kata sandi.",
+    "passwordNeedsServer": "Kata sandi ruang memerlukan server ruang, yang sedang tidak tersedia saat ini. Coba lagi nanti, atau main tanpa kata sandi.",
+    "roomPasswordNeeded": "Ruang {code} memakai kata sandi. Masukkan lalu tekan Gabung.",
+    "roomPasswordWrong": "Kata sandi untuk ruang {code} salah."
   },
   "downloads": {
     "windowsZipNote": "Ekstrak di mana saja yang bisa ditulis (bukan Program Files), lalu jalankan LibreCorsa.exe di dalam folder LibreCorsa. Sebelum penandatanganan kode lewat SignPath Foundation disetujui, SmartScreen mungkin menghentikannya: klik Info selengkapnya, lalu Tetap jalankan.",

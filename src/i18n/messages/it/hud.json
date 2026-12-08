@@ -321,7 +321,15 @@
       "shareTitle": "Gara su LibreCorsa",
       "shareText": "Unisciti alla mia gara",
       "racingAs": "In gara come {name}",
-      "edit": "Modifica"
+      "edit": "Modifica",
+      "roomOptions": "Codice stanza e password",
+      "customCode": "Codice stanza (facoltativo)",
+      "customCodeHint": "Da 3 a 6 lettere o numeri. Usa lo stesso codice ogni settimana e il link della tua lega non cambierà mai.",
+      "customCodeInvalid": "Usa da 3 a 6 lettere o numeri.",
+      "password": "Password (facoltativa)",
+      "passwordHint": "I piloti la inseriscono per unirsi. Non è inclusa nel link d’invito.",
+      "joinPassword": "Password stanza",
+      "passwordSet": "Questa stanza ha una password. I piloti ne hanno bisogno per unirsi; non è inclusa nel link d’invito."
     },
     "connect": {
       "more": "Altri modi per connettersi",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, one {L’ultimo # minuto della tua ultima gara online, conservato} other {Gli ultimi # minuti della tua ultima gara online, conservati}} finché non parte la prossima.",
       "watch": "Guarda il replay",
       "otherCar": "Torna sull’auto con cui hai corso per guardarlo."
+    },
+    "raceDirector": {
+      "open": "Direttore di gara",
+      "openTitle": "Decisioni del direttore di gara per {name}: penalità, avvisi, ritorno ai box",
+      "title": "Direttore di gara: {name}",
+      "body": "Le tue decisioni arrivano a tutti i piloti tramite le comunicazioni della direzione gara e le penalità entrano nel risultato ufficiale.",
+      "timePenalty": "Penalità di tempo, aggiunta al traguardo",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Durata penalità",
+      "seconds": "{seconds} s",
+      "give": "Assegna penalità",
+      "other": "Altre decisioni",
+      "warning": "Avviso",
+      "pits": "Rimanda ai box",
+      "dq": "Squalifica",
+      "refused": "Impossibile emettere questa decisione ora: il risultato è finale o il pilota non è in questa gara.",
+      "log": "Decisioni in questa gara: {seconds} s di penalità",
+      "logEmpty": "Ancora nessuna decisione per questo pilota",
+      "logPenalty": "Penalità +{seconds} s",
+      "logDq": "Squalificato",
+      "logPits": "Rimandato ai box",
+      "logWarning": "Avviso",
+      "confirmDq": "Squalificare {name}?",
+      "confirmDqButton": "Squalifica",
+      "keepRacing": "Lascia in gara",
+      "confirmDqBody": "La sua auto viene rimossa dalla pista per tutti e il pilota viene classificato ultimo. Questa azione non può essere annullata in questa gara.",
+      "done": "Fatto"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Ha guidato contromano",
         "other": "Altro"
       }
+    },
+    "export": {
+      "open": "Esporta",
+      "title": "Esporta risultati",
+      "body": "Salva i risultati per la tua lega: un file JSON con tutti i giri e le decisioni della direzione gara, un CSV per i fogli di calcolo o una tabella da incollare su Discord. Non viene caricato nulla.",
+      "provisional": "Ci sono ancora auto in pista. Esporta di nuovo quando i risultati saranno finali.",
+      "json": "Scarica JSON",
+      "csv": "Scarica CSV",
+      "discord": "Copia per Discord",
+      "copied": "Copiato",
+      "copyFailed": "Impossibile copiare. Il browser ha bloccato gli appunti.",
+      "downloadFailed": "Impossibile salvare il file. Il browser ha bloccato il download.",
+      "done": "Fatto",
+      "discordTitle": "Risultati della gara",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "Penalità +{seconds} s"
     }
   },
   "supportCard": {

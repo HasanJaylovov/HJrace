@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa 赛事",
       "shareText": "一起来加入我的比赛",
       "racingAs": "目前参赛身分：{name}",
-      "edit": "编辑"
+      "edit": "编辑",
+      "roomOptions": "房间代码与密码",
+      "customCode": "房间代码（选填）",
+      "customCodeHint": "3 至 6 位字母或数字。每周使用相同代码，联赛的加入链接就不会改变。",
+      "customCodeInvalid": "请使用 3 至 6 位字母或数字。",
+      "password": "密码（选填）",
+      "passwordHint": "车手需输入密码才能加入，邀请链接中不包含密码。",
+      "joinPassword": "房间密码",
+      "passwordSet": "此房间设有密码。车手需要输入密码才能加入；密码不包含在邀请链接中。"
     },
     "connect": {
       "more": "更多连接方式",
@@ -361,6 +369,33 @@
       "keptLast": "上一场线上赛事的最后 {minutes, plural, other {# 分钟}}，将保留至下一场开始。",
       "watch": "观看重播",
       "otherCar": "请切换回当时参赛的车款才能观看。"
+    },
+    "raceDirector": {
+      "open": "赛事总监",
+      "openTitle": "对 {name} 的赛事总监裁定：处罚、警告、送回维修区",
+      "title": "赛事总监：{name}",
+      "body": "你的裁定会通过赛事管制消息传达给每位车手，处罚也会计入正式成绩。",
+      "timePenalty": "加时处罚，完赛时计入",
+      "plusSeconds": "+{seconds} 秒",
+      "customSeconds": "处罚时长",
+      "seconds": "{seconds} 秒",
+      "give": "给予处罚",
+      "other": "其他裁定",
+      "warning": "警告",
+      "pits": "送回维修区",
+      "dq": "取消资格",
+      "refused": "目前无法作出此裁定：成绩已最终确定，或该车手未参与本场赛事。",
+      "log": "本场裁定：累计加时 {seconds} 秒",
+      "logEmpty": "尚未对该车手作出任何裁定",
+      "logPenalty": "+{seconds} 秒处罚",
+      "logDq": "已取消资格",
+      "logPits": "已送回维修区",
+      "logWarning": "警告",
+      "confirmDq": "要取消 {name} 的资格吗？",
+      "confirmDqButton": "取消资格",
+      "keepRacing": "让其继续比赛",
+      "confirmDqBody": "在所有人的画面中，其车辆都会移出赛道，并排在最后一名。本场赛事中无法撤销。",
+      "done": "完成"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "逆向行驶",
         "other": "其他原因"
       }
+    },
+    "export": {
+      "open": "导出",
+      "title": "导出结果",
+      "body": "为你的联赛保存赛事结果：包含每一圈与每条赛事管制裁定的 JSON 文件、适用于电子表格的 CSV 文件，或可直接粘贴到 Discord 的表格。所有内容均不会上传。",
+      "provisional": "仍有车辆在赛道上比赛。待最终成绩确定后再重新导出。",
+      "json": "下载 JSON",
+      "csv": "下载 CSV",
+      "discord": "复制 Discord 表格",
+      "copied": "已复制",
+      "copyFailed": "无法复制。浏览器阻止了剪贴板访问。",
+      "downloadFailed": "无法保存文件。浏览器阻止了下载。",
+      "done": "完成",
+      "discordTitle": "赛事结果",
+      "discordMinutes": "{count} 分钟",
+      "discordPenalty": "+{seconds} 秒处罚"
     }
   },
   "supportCard": {

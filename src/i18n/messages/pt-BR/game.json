@@ -958,7 +958,8 @@
     "reasonWeaving": "Mais de uma mudança de direção",
     "blueFlagWarning": "Aviso de bandeira azul",
     "letThrough": "Deixe {car} passar",
-    "reasonBlueFlag": "Ignorar a bandeira azul"
+    "reasonBlueFlag": "Ignorar a bandeira azul",
+    "reasonRaceDirector": "Decisão do diretor de prova"
   },
   "connection": {
     "raceClosed": "Essa corrida está prestes a começar. Dá tempo de entrar na próxima.",
@@ -997,7 +998,11 @@
     "racesOff": "As corridas agendadas não estão acontecendo agora.",
     "raceLost": "A conexão com a corrida foi perdida.",
     "ready": "Pronto. As abas deste navegador se encontram sozinhas; outros dispositivos entram com um código de sala.",
-    "kickedByHost": "O anfitrião removeu você da sala."
+    "kickedByHost": "O anfitrião removeu você da sala.",
+    "passwordUnsupported": "Senhas de sala exigem o endereço seguro (https) do jogo. Abra por lá ou jogue sem senha.",
+    "passwordNeedsServer": "Senhas de sala exigem o servidor de salas, que não está disponível agora. Tente de novo mais tarde ou jogue sem senha.",
+    "roomPasswordNeeded": "A sala {code} tem senha. Digite-a e toque em Entrar.",
+    "roomPasswordWrong": "Essa senha está incorreta para a sala {code}."
   },
   "downloads": {
     "windowsZipNote": "Descompacte em qualquer pasta em que você possa gravar (não em Program Files) e execute LibreCorsa.exe na pasta LibreCorsa. Até a assinatura de código pela SignPath Foundation ser aprovada, o SmartScreen pode bloqueá-lo: clique em Mais informações e depois em Executar assim mesmo.",

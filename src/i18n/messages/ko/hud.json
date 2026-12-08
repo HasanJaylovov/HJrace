@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa 레이스",
       "shareText": "내 레이스에 참가하세요",
       "racingAs": "{name}(으)로 참가 중",
-      "edit": "편집"
+      "edit": "편집",
+      "roomOptions": "방 코드 및 비밀번호",
+      "customCode": "방 코드 (선택)",
+      "customCodeHint": "영문 또는 숫자 3~6자. 매주 같은 코드를 사용하면 리그 링크가 바뀌지 않습니다.",
+      "customCodeInvalid": "영문 또는 숫자 3~6자를 입력하십시오.",
+      "password": "비밀번호 (선택)",
+      "passwordHint": "드라이버가 참가할 때 입력합니다. 초대 링크에는 포함되지 않습니다.",
+      "joinPassword": "방 비밀번호",
+      "passwordSet": "이 방에는 비밀번호가 설정되어 있습니다. 드라이버가 참가할 때 필요하며 초대 링크에는 포함되지 않습니다."
     },
     "connect": {
       "more": "추가 연결 방법",
@@ -361,6 +369,33 @@
       "keptLast": "지난 온라인 레이스의 마지막 {minutes, plural, other {#분}} 분량이 다음 레이스가 시작될 때까지 보관됩니다.",
       "watch": "리플레이 보기",
       "otherCar": "보려면 레이스에 사용했던 차량으로 다시 전환하십시오."
+    },
+    "raceDirector": {
+      "open": "레이스 디렉터",
+      "openTitle": "{name}에 대한 레이스 디렉터 판정: 페널티, 경고, 피트로 이동",
+      "title": "레이스 디렉터: {name}",
+      "body": "내린 판정은 레이스 컨트롤 알림으로 모든 드라이버에게 전달되며, 페널티는 공식 결과에 반영됩니다.",
+      "timePenalty": "시간 페널티 (완주 시 합산)",
+      "plusSeconds": "+{seconds}초",
+      "customSeconds": "페널티 시간",
+      "seconds": "{seconds}초",
+      "give": "페널티 부여",
+      "other": "기타 판정",
+      "warning": "경고",
+      "pits": "피트로 이동",
+      "dq": "실격 처리",
+      "refused": "지금은 해당 판정을 내릴 수 없습니다. 결과가 확정되었거나 드라이버가 이 레이스에 참가 중이 아닙니다.",
+      "log": "이번 레이스 판정: 누적 페널티 {seconds}초",
+      "logEmpty": "이 드라이버에 대한 판정이 아직 없습니다",
+      "logPenalty": "+{seconds}초 페널티",
+      "logDq": "실격",
+      "logPits": "피트로 이동됨",
+      "logWarning": "경고",
+      "confirmDq": "{name}을(를) 실격 처리하시겠습니까?",
+      "confirmDqButton": "실격 처리",
+      "keepRacing": "레이스 유지",
+      "confirmDqBody": "해당 차량은 모든 참가자의 화면에서 트랙을 떠나며 최하위로 기록됩니다. 이 레이스에서는 되돌릴 수 없습니다.",
+      "done": "완료"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "역주행함",
         "other": "기타"
       }
+    },
+    "export": {
+      "open": "내보내기",
+      "title": "결과 내보내기",
+      "body": "리그용 결과를 저장합니다. 모든 랩과 레이스 컨트롤 판정이 담긴 JSON 파일, 스프레드시트용 CSV, 또는 Discord에 붙여넣을 표를 저장할 수 있습니다. 외부로 업로드되지 않습니다.",
+      "provisional": "아직 주행 중인 차량이 있습니다. 결과가 확정되면 다시 내보내십시오.",
+      "json": "JSON 다운로드",
+      "csv": "CSV 다운로드",
+      "discord": "Discord용 복사",
+      "copied": "복사됨",
+      "copyFailed": "복사할 수 없습니다. 브라우저가 클립보드를 차단했습니다.",
+      "downloadFailed": "파일을 저장할 수 없습니다. 브라우저가 다운로드를 차단했습니다.",
+      "done": "완료",
+      "discordTitle": "레이스 결과",
+      "discordMinutes": "{count}분",
+      "discordPenalty": "+{seconds}초 페널티"
     }
   },
   "supportCard": {

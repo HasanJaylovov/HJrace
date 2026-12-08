@@ -321,7 +321,15 @@
       "shareTitle": "Balapan LibreCorsa",
       "shareText": "Gabung ke balapanku",
       "racingAs": "Membalap sebagai {name}",
-      "edit": "Ubah"
+      "edit": "Ubah",
+      "roomOptions": "Kode ruang dan kata sandi",
+      "customCode": "Kode ruang (opsional)",
+      "customCodeHint": "3 sampai 6 huruf atau angka. Pakai kode yang sama setiap minggu agar tautan ligamu tidak pernah berubah.",
+      "customCodeInvalid": "Gunakan 3 sampai 6 huruf atau angka.",
+      "password": "Kata sandi (opsional)",
+      "passwordHint": "Pembalap mengetiknya untuk bergabung. Tidak disertakan di tautan undangan.",
+      "joinPassword": "Kata sandi ruang",
+      "passwordSet": "Ruang ini memakai kata sandi. Pembalap memerlukannya untuk bergabung; tidak disertakan di tautan undangan."
     },
     "connect": {
       "more": "Cara terhubung lainnya",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, other {# menit}} terakhir dari balapan daring terakhirmu, disimpan sampai balapan berikutnya dimulai.",
       "watch": "Tonton tayangan ulang",
       "otherCar": "Ganti kembali ke mobil yang kamu pakai balapan untuk menontonnya."
+    },
+    "raceDirector": {
+      "open": "Direktur balap",
+      "openTitle": "Keputusan direktur balap untuk {name}: penalti, peringatan, kirim ke pit",
+      "title": "Direktur balap: {name}",
+      "body": "Keputusanmu tampil ke semua pembalap lewat pesan pengawas balap, dan penaltinya masuk ke hasil resmi.",
+      "timePenalty": "Penalti waktu, ditambahkan saat finis",
+      "plusSeconds": "+{seconds} dtk",
+      "customSeconds": "Durasi penalti",
+      "seconds": "{seconds} dtk",
+      "give": "Beri penalti",
+      "other": "Keputusan lain",
+      "warning": "Peringatan",
+      "pits": "Kirim ke pit",
+      "dq": "Diskualifikasi",
+      "refused": "Keputusan itu tidak bisa diberikan sekarang: hasil sudah final atau pembalap tidak berada di balapan ini.",
+      "log": "Keputusan di balapan ini: total penalti {seconds} dtk",
+      "logEmpty": "Belum ada keputusan untuk pembalap ini",
+      "logPenalty": "Penalti +{seconds} dtk",
+      "logDq": "Didiskualifikasi",
+      "logPits": "Dikirim kembali ke pit",
+      "logWarning": "Peringatan",
+      "confirmDq": "Diskualifikasi {name}?",
+      "confirmDqButton": "Diskualifikasi",
+      "keepRacing": "Biarkan tetap balap",
+      "confirmDqBody": "Mobilnya keluar dari trek bagi semua pemain dan ia diklasifikasikan di posisi terakhir. Ini tidak bisa dibatalkan di balapan ini.",
+      "done": "Selesai"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Mengemudi melawan arah",
         "other": "Hal lain"
       }
+    },
+    "export": {
+      "open": "Ekspor",
+      "title": "Ekspor hasil",
+      "body": "Simpan hasil untuk ligamu: file JSON berisi setiap lap dan keputusan pengawas balap, CSV untuk spreadsheet, atau tabel untuk ditempel ke Discord. Tidak ada yang diunggah.",
+      "provisional": "Masih ada mobil yang balapan. Ekspor lagi setelah hasilnya final.",
+      "json": "Unduh JSON",
+      "csv": "Unduh CSV",
+      "discord": "Salin untuk Discord",
+      "copied": "Disalin",
+      "copyFailed": "Tidak bisa menyalin. Browser memblokir papan klip.",
+      "downloadFailed": "Tidak bisa menyimpan file. Browser memblokir unduhan.",
+      "done": "Selesai",
+      "discordTitle": "Hasil balapan",
+      "discordMinutes": "{count} mnt",
+      "discordPenalty": "Penalti +{seconds} dtk"
     }
   },
   "supportCard": {

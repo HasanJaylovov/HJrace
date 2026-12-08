@@ -958,7 +958,8 @@
     "reasonWeaving": "Đổi hướng nhiều hơn một lần",
     "blueFlagWarning": "Cảnh cáo cờ xanh dương",
     "letThrough": "Cho {car} vượt qua",
-    "reasonBlueFlag": "Phớt lờ cờ xanh dương"
+    "reasonBlueFlag": "Phớt lờ cờ xanh dương",
+    "reasonRaceDirector": "Quyết định của giám đốc cuộc đua"
   },
   "connection": {
     "raceClosed": "Cuộc đua đó sắp bắt đầu. Bạn vẫn kịp tham gia lượt tiếp theo.",
@@ -997,7 +998,11 @@
     "racesOff": "Các cuộc đua theo lịch hiện không hoạt động.",
     "raceLost": "Mất kết nối tới cuộc đua.",
     "ready": "Sẵn sàng. Các thẻ trong trình duyệt này sẽ tự tìm thấy nhau; thiết bị khác tham gia bằng mã phòng.",
-    "kickedByHost": "Chủ phòng đã mời bạn ra khỏi phòng."
+    "kickedByHost": "Chủ phòng đã mời bạn ra khỏi phòng.",
+    "passwordUnsupported": "Mật khẩu phòng cần địa chỉ bảo mật (https) của trò chơi. Hãy mở từ đó, hoặc chơi không cần mật khẩu.",
+    "passwordNeedsServer": "Mật khẩu phòng cần máy chủ phòng, nhưng hiện máy chủ không khả dụng. Hãy thử lại sau, hoặc chơi không cần mật khẩu.",
+    "roomPasswordNeeded": "Phòng {code} có mật khẩu. Hãy nhập mật khẩu rồi nhấn Tham gia.",
+    "roomPasswordWrong": "Mật khẩu phòng {code} không đúng."
   },
   "downloads": {
     "windowsZipNote": "Giải nén vào bất kỳ thư mục nào có quyền ghi (không phải Program Files) rồi chạy LibreCorsa.exe trong thư mục LibreCorsa. Cho đến khi việc ký mã qua SignPath Foundation được duyệt, SmartScreen có thể chặn tệp: nhấp Thông tin thêm, rồi chọn Vẫn chạy.",

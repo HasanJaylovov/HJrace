@@ -321,7 +321,15 @@
       "shareTitle": "Corrida no LibreCorsa",
       "shareText": "Entre na minha corrida",
       "racingAs": "Correndo como {name}",
-      "edit": "Editar"
+      "edit": "Editar",
+      "roomOptions": "Código e senha da sala",
+      "customCode": "Código da sala (opcional)",
+      "customCodeHint": "3 a 6 letras ou números. Mantendo o mesmo código toda semana, o link da sua liga nunca muda.",
+      "customCodeInvalid": "Use de 3 a 6 letras ou números.",
+      "password": "Senha (opcional)",
+      "passwordHint": "Os pilotos digitam para entrar. Ela não está no link de convite.",
+      "joinPassword": "Senha da sala",
+      "passwordSet": "Esta sala tem senha. Os pilotos precisam dela para entrar; ela não está no link de convite."
     },
     "connect": {
       "more": "Mais formas de conectar",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, one {O último # minuto da sua última corrida online, guardado} other {Os últimos # minutos da sua última corrida online, guardados}} até a próxima começar.",
       "watch": "Ver replay",
       "otherCar": "Volte para o carro com que você correu para assistir."
+    },
+    "raceDirector": {
+      "open": "Diretor de prova",
+      "openTitle": "Decisões do diretor de prova para {name}: punições, avisos, volta aos boxes",
+      "title": "Diretor de prova: {name}",
+      "body": "Suas decisões chegam a todos os pilotos pelo feed da direção de prova, e as punições entram no resultado oficial.",
+      "timePenalty": "Punição de tempo, somada na bandeirada",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Duração da punição",
+      "seconds": "{seconds} s",
+      "give": "Aplicar punição",
+      "other": "Outras decisões",
+      "warning": "Aviso",
+      "pits": "Enviar aos boxes",
+      "dq": "Desqualificar",
+      "refused": "Essa decisão não pode ser aplicada agora: o resultado já é final ou o piloto não está nesta corrida.",
+      "log": "Decisões nesta corrida: {seconds} s em punições",
+      "logEmpty": "Nenhuma decisão para este piloto ainda",
+      "logPenalty": "+{seconds} s de punição",
+      "logDq": "Desqualificado",
+      "logPits": "Enviado de volta aos boxes",
+      "logWarning": "Aviso",
+      "confirmDq": "Desqualificar {name}?",
+      "confirmDqButton": "Desqualificar",
+      "keepRacing": "Manter na corrida",
+      "confirmDqBody": "O carro sai da pista para todos e o piloto fica classificado em último. Não é possível desfazer nesta corrida.",
+      "done": "Concluído"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Andou na contramão",
         "other": "Outra coisa"
       }
+    },
+    "export": {
+      "open": "Exportar",
+      "title": "Exportar resultados",
+      "body": "Salve os resultados para a sua liga: um arquivo JSON com todas as voltas e decisões da direção de prova, um CSV para planilhas ou uma tabela para colar no Discord. Nada é enviado online.",
+      "provisional": "Ainda há carros na pista. Exporte de novo quando os resultados forem finais.",
+      "json": "Baixar JSON",
+      "csv": "Baixar CSV",
+      "discord": "Copiar para Discord",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar. O navegador bloqueou a área de transferência.",
+      "downloadFailed": "Não foi possível salvar o arquivo. O navegador bloqueou o download.",
+      "done": "Concluído",
+      "discordTitle": "Resultados da corrida",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "+{seconds} s de punição"
     }
   },
   "supportCard": {

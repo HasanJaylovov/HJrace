@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa 賽事",
       "shareText": "一起來加入我的比賽",
       "racingAs": "目前參賽身分：{name}",
-      "edit": "編輯"
+      "edit": "編輯",
+      "roomOptions": "房間代碼與密碼",
+      "customCode": "房間代碼（選填）",
+      "customCodeHint": "3 至 6 位字母或數字。每週使用相同代碼，聯賽的加入連結就不會改變。",
+      "customCodeInvalid": "請使用 3 至 6 位字母或數字。",
+      "password": "密碼（選填）",
+      "passwordHint": "車手需輸入密碼才能加入，邀請連結中不包含密碼。",
+      "joinPassword": "房間密碼",
+      "passwordSet": "此房間設有密碼。車手需要輸入密碼才能加入；密碼不包含在邀請連結中。"
     },
     "connect": {
       "more": "更多連線方式",
@@ -361,6 +369,33 @@
       "keptLast": "上一場線上賽事的最後 {minutes, plural, other {# 分鐘}}，將保留至下一場開始。",
       "watch": "觀看重播",
       "otherCar": "請切換回當時參賽的車款才能觀看。"
+    },
+    "raceDirector": {
+      "open": "賽事總監",
+      "openTitle": "對 {name} 的賽事總監裁定：處罰、警告、送回維修區",
+      "title": "賽事總監：{name}",
+      "body": "你的裁定會透過賽事管制訊息傳達給每位車手，處罰也會計入正式成績。",
+      "timePenalty": "加時處罰，完賽時計入",
+      "plusSeconds": "+{seconds} 秒",
+      "customSeconds": "處罰時長",
+      "seconds": "{seconds} 秒",
+      "give": "給予處罰",
+      "other": "其他裁定",
+      "warning": "警告",
+      "pits": "送回維修區",
+      "dq": "取消資格",
+      "refused": "目前無法作出此裁定：成績已最終確定，或該車手未參與本場賽事。",
+      "log": "本場裁定：累計加時 {seconds} 秒",
+      "logEmpty": "尚未對該車手作出任何裁定",
+      "logPenalty": "+{seconds} 秒處罰",
+      "logDq": "已取消資格",
+      "logPits": "已送回維修區",
+      "logWarning": "警告",
+      "confirmDq": "要取消 {name} 的資格嗎？",
+      "confirmDqButton": "取消資格",
+      "keepRacing": "讓其繼續比賽",
+      "confirmDqBody": "在所有人的畫面中，其車輛都會移出賽道，並排在最後一名。本場賽事中無法撤銷。",
+      "done": "完成"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "逆向行駛",
         "other": "其他原因"
       }
+    },
+    "export": {
+      "open": "匯出",
+      "title": "匯出結果",
+      "body": "為你的聯賽儲存賽事結果：包含每一圈與每條賽事管制裁定的 JSON 檔案、適用於試算表的 CSV 檔案，或可直接貼上到 Discord 的表格。所有內容均不會上傳。",
+      "provisional": "仍有車輛在賽道上比賽。待最終成績確定後再重新匯出。",
+      "json": "下載 JSON",
+      "csv": "下載 CSV",
+      "discord": "複製 Discord 表格",
+      "copied": "已複製",
+      "copyFailed": "無法複製。瀏覽器封鎖了剪貼簿存取。",
+      "downloadFailed": "無法儲存檔案。瀏覽器封鎖了下載。",
+      "done": "完成",
+      "discordTitle": "賽事結果",
+      "discordMinutes": "{count} 分鐘",
+      "discordPenalty": "+{seconds} 秒處罰"
     }
   },
   "supportCard": {

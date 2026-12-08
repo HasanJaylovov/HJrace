@@ -321,7 +321,15 @@
       "shareTitle": "Course LibreCorsa",
       "shareText": "Rejoignez ma course",
       "racingAs": "Vous courez sous le nom {name}",
-      "edit": "Modifier"
+      "edit": "Modifier",
+      "roomOptions": "Code du salon et mot de passe",
+      "customCode": "Code du salon (facultatif)",
+      "customCodeHint": "3 à 6 lettres ou chiffres. Gardez le même code chaque semaine et le lien de votre ligue ne changera jamais.",
+      "customCodeInvalid": "Utilisez 3 à 6 lettres ou chiffres.",
+      "password": "Mot de passe (facultatif)",
+      "passwordHint": "Les pilotes le saisissent pour rejoindre. Il ne figure pas dans le lien d’invitation.",
+      "joinPassword": "Mot de passe du salon",
+      "passwordSet": "Ce salon a un mot de passe. Les pilotes doivent le saisir pour rejoindre ; il ne figure pas dans le lien d’invitation."
     },
     "connect": {
       "more": "Autres moyens de connexion",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, one {# dernière minute de votre dernière course en ligne, conservée} other {Les # dernières minutes de votre dernière course en ligne, conservées}} jusqu’au début de la suivante.",
       "watch": "Voir le replay",
       "otherCar": "Reprenez la voiture de cette course pour le regarder."
+    },
+    "raceDirector": {
+      "open": "Directeur de course",
+      "openTitle": "Décisions du directeur de course pour {name} : pénalités, avertissements, retour aux stands",
+      "title": "Directeur de course : {name}",
+      "body": "Vos décisions s’affichent chez tous les pilotes via le fil de la direction de course, et les pénalités comptent dans le résultat officiel.",
+      "timePenalty": "Pénalité de temps, ajoutée à l’arrivée",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Durée de la pénalité",
+      "seconds": "{seconds} s",
+      "give": "Infliger la pénalité",
+      "other": "Autres décisions",
+      "warning": "Avertissement",
+      "pits": "Retour aux stands",
+      "dq": "Disqualifier",
+      "refused": "Impossible de prendre cette décision maintenant : le résultat est final ou le pilote ne participe pas à cette course.",
+      "log": "Décisions dans cette course : {seconds} s de pénalités",
+      "logEmpty": "Aucune décision pour ce pilote pour l’instant",
+      "logPenalty": "+{seconds} s de pénalité",
+      "logDq": "Disqualifié",
+      "logPits": "Renvoyé aux stands",
+      "logWarning": "Avertissement",
+      "confirmDq": "Disqualifier {name} ?",
+      "confirmDqButton": "Disqualifier",
+      "keepRacing": "Laisser en course",
+      "confirmDqBody": "Sa voiture quitte la piste pour tout le monde et le pilote est classé dernier. Cette décision est irréversible pour cette course.",
+      "done": "Terminé"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "A roulé à contresens",
         "other": "Autre chose"
       }
+    },
+    "export": {
+      "open": "Exporter",
+      "title": "Exporter les résultats",
+      "body": "Enregistrez les résultats pour votre ligue : un fichier JSON avec chaque tour et chaque décision de la direction de course, un CSV pour tableur ou un tableau à coller dans Discord. Rien n’est envoyé en ligne.",
+      "provisional": "Des voitures sont encore en piste. Exportez à nouveau une fois les résultats définitifs.",
+      "json": "Télécharger en JSON",
+      "csv": "Télécharger en CSV",
+      "discord": "Copier pour Discord",
+      "copied": "Copié",
+      "copyFailed": "Copie impossible. Le navigateur a bloqué le presse-papiers.",
+      "downloadFailed": "Enregistrement impossible. Le navigateur a bloqué le téléchargement.",
+      "done": "Terminé",
+      "discordTitle": "Résultats de la course",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "+{seconds} s de pénalité"
     }
   },
   "supportCard": {

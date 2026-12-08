@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa-Rennen",
       "shareText": "Tritt meinem Rennen bei",
       "racingAs": "Fährt als {name}",
-      "edit": "Bearbeiten"
+      "edit": "Bearbeiten",
+      "roomOptions": "Raumcode und Passwort",
+      "customCode": "Raumcode (optional)",
+      "customCodeHint": "3 bis 6 Buchstaben oder Zahlen. Mit demselben Code bleibt der Link deiner Liga jede Woche gleich.",
+      "customCodeInvalid": "Verwende 3 bis 6 Buchstaben oder Zahlen.",
+      "password": "Passwort (optional)",
+      "passwordHint": "Fahrer geben es beim Beitreten ein. Es steht nicht im Einladungslink.",
+      "joinPassword": "Raumpasswort",
+      "passwordSet": "Dieser Raum hat ein Passwort. Fahrer brauchen es zum Beitreten; es steht nicht im Einladungslink."
     },
     "connect": {
       "more": "Weitere Verbindungsarten",
@@ -361,6 +369,33 @@
       "keptLast": "{minutes, plural, one {Die letzte # Minute} other {Die letzten # Minuten}} deines letzten Online-Rennens, gespeichert bis dein nächstes startet.",
       "watch": "Replay ansehen",
       "otherCar": "Wechsle zurück zu dem Auto, mit dem du gefahren bist, um es anzusehen."
+    },
+    "raceDirector": {
+      "open": "Rennleiter",
+      "openTitle": "Entscheidungen des Rennleiters für {name}: Strafen, Verwarnungen, zurück in die Box",
+      "title": "Rennleiter: {name}",
+      "body": "Deine Entscheidungen erreichen alle Fahrer über die Meldungen der Rennleitung, und Strafen fließen in das offizielle Ergebnis ein.",
+      "timePenalty": "Zeitstrafe, wird im Ziel addiert",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Strafdauer",
+      "seconds": "{seconds} s",
+      "give": "Strafe verhängen",
+      "other": "Weitere Entscheidungen",
+      "warning": "Verwarnung",
+      "pits": "Zurück in die Box",
+      "dq": "Disqualifizieren",
+      "refused": "Diese Entscheidung ist jetzt nicht möglich: Das Ergebnis ist endgültig oder der Fahrer nimmt nicht an diesem Rennen teil.",
+      "log": "Entscheidungen in diesem Rennen: {seconds} s Strafen",
+      "logEmpty": "Noch keine Entscheidungen für diesen Fahrer",
+      "logPenalty": "+{seconds} s Strafe",
+      "logDq": "Disqualifiziert",
+      "logPits": "In die Box geschickt",
+      "logWarning": "Verwarnung",
+      "confirmDq": "{name} disqualifizieren?",
+      "confirmDqButton": "Disqualifizieren",
+      "keepRacing": "Weiterfahren lassen",
+      "confirmDqBody": "Das Auto verschwindet für alle von der Strecke und der Fahrer wird als Letzter gewertet. Das lässt sich in diesem Rennen nicht rückgängig machen.",
+      "done": "Fertig"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Ist in falscher Richtung gefahren",
         "other": "Etwas anderes"
       }
+    },
+    "export": {
+      "open": "Exportieren",
+      "title": "Ergebnisse exportieren",
+      "body": "Speichere die Ergebnisse für deine Liga: eine JSON-Datei mit jeder Runde und jeder Entscheidung der Rennleitung, eine CSV-Datei für Tabellenkalkulationen oder eine Tabelle zum Einfügen in Discord. Es wird nichts hochgeladen.",
+      "provisional": "Es fahren noch Autos. Exportiere erneut, sobald die Ergebnisse endgültig sind.",
+      "json": "JSON herunterladen",
+      "csv": "CSV herunterladen",
+      "discord": "Für Discord kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen. Der Browser hat die Zwischenablage blockiert.",
+      "downloadFailed": "Datei konnte nicht gespeichert werden. Der Browser hat den Download blockiert.",
+      "done": "Fertig",
+      "discordTitle": "Rennergebnis",
+      "discordMinutes": "{count} min",
+      "discordPenalty": "+{seconds} s Strafe"
     }
   },
   "supportCard": {

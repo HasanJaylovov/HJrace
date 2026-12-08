@@ -958,7 +958,8 @@
     "reasonWeaving": "Más de un cambio de dirección",
     "blueFlagWarning": "Aviso de bandera azul",
     "letThrough": "Deja pasar a {car}",
-    "reasonBlueFlag": "Ignorar la bandera azul"
+    "reasonBlueFlag": "Ignorar la bandera azul",
+    "reasonRaceDirector": "Decisión del director de carrera"
   },
   "connection": {
     "raceClosed": "Esa carrera está por empezar. Llegas a tiempo para la siguiente.",
@@ -997,7 +998,11 @@
     "racesOff": "Las carreras programadas no están activas ahora.",
     "raceLost": "Se perdió la conexión con la carrera.",
     "ready": "Listo. Las pestañas de este navegador se encuentran solas; otros dispositivos se unen con un código de sala.",
-    "kickedByHost": "El anfitrión te quitó de la sala."
+    "kickedByHost": "El anfitrión te quitó de la sala.",
+    "passwordUnsupported": "Las contraseñas de sala requieren la dirección segura (https) del juego. Ábrelo desde ahí o juega sin contraseña.",
+    "passwordNeedsServer": "Las contraseñas de sala requieren el servidor de salas, que no está disponible ahora. Inténtalo más tarde o juega sin contraseña.",
+    "roomPasswordNeeded": "La sala {code} tiene contraseña. Escríbela y pulsa Unirse.",
+    "roomPasswordWrong": "Esa contraseña no es correcta para la sala {code}."
   },
   "downloads": {
     "windowsZipNote": "Descomprímelo en cualquier carpeta donde puedas escribir (no en Program Files) y ejecuta LibreCorsa.exe en la carpeta LibreCorsa. Hasta que se apruebe su firma de código a través de SignPath Foundation, SmartScreen puede detenerlo: haz clic en Más información y luego en Ejecutar de todas formas.",

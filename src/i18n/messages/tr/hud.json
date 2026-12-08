@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa yarışı",
       "shareText": "Yarışıma katıl",
       "racingAs": "{name} olarak yarışıyorsun",
-      "edit": "Düzenle"
+      "edit": "Düzenle",
+      "roomOptions": "Oda kodu ve parola",
+      "customCode": "Oda kodu (isteğe bağlı)",
+      "customCodeHint": "3 ila 6 harf veya rakam. Her hafta aynı kodu kullanırsan liginin bağlantısı hiç değişmez.",
+      "customCodeInvalid": "3 ila 6 harf veya rakam kullan.",
+      "password": "Parola (isteğe bağlı)",
+      "passwordHint": "Pilotlar katılmak için bunu yazar. Davet bağlantısında yer almaz.",
+      "joinPassword": "Oda parolası",
+      "passwordSet": "Bu oda parolalı. Pilotların katılmak için parolayı girmesi gerekir; davet bağlantısında yer almaz."
     },
     "connect": {
       "more": "Diğer bağlantı yolları",
@@ -361,6 +369,33 @@
       "keptLast": "Son çevrimiçi yarışının son {minutes, plural, one {# dakikası} other {# dakikası}}, sonraki yarış başlayana kadar saklanır.",
       "watch": "Tekrarı izle",
       "otherCar": "İzlemek için yarıştığın araca geri dön."
+    },
+    "raceDirector": {
+      "open": "Yarış direktörü",
+      "openTitle": "{name} için yarış direktörü kararları: ceza, uyarı, pite gönderme",
+      "title": "Yarış direktörü: {name}",
+      "body": "Kararların yarış yönetimi akışından tüm pilotlara ulaşır, cezalar da resmi sonuca işlenir.",
+      "timePenalty": "Zaman cezası, finişte eklenir",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Ceza süresi",
+      "seconds": "{seconds} s",
+      "give": "Ceza ver",
+      "other": "Diğer kararlar",
+      "warning": "Uyarı",
+      "pits": "Pite gönder",
+      "dq": "Diskalifiye et",
+      "refused": "Bu karar şimdi verilemez: sonuç kesinleşti ya da pilot bu yarışta değil.",
+      "log": "Bu yarıştaki kararlar: toplam {seconds} s ceza",
+      "logEmpty": "Bu pilot için henüz karar yok",
+      "logPenalty": "+{seconds} s ceza",
+      "logDq": "Diskalifiye",
+      "logPits": "Pite gönderildi",
+      "logWarning": "Uyarı",
+      "confirmDq": "{name} diskalifiye edilsin mi?",
+      "confirmDqButton": "Diskalifiye et",
+      "keepRacing": "Yarışta kalsın",
+      "confirmDqBody": "Aracı herkes için pistten çıkarılır ve son sırada sınıflandırılır. Bu yarışta geri alınamaz.",
+      "done": "Tamam"
     }
   },
   "pauseMenu": {
@@ -608,6 +643,22 @@
         "wrong_way": "Ters yönde sürdü",
         "other": "Başka bir şey"
       }
+    },
+    "export": {
+      "open": "Dışa aktar",
+      "title": "Sonuçları dışa aktar",
+      "body": "Sonuçları ligin için kaydet: her turu ve yarış yönetimi kararını içeren bir JSON dosyası, hesap tabloları için bir CSV ya da Discord’a yapıştırılacak bir tablo. Hiçbir veri yüklenmez.",
+      "provisional": "Pistte hâlâ yarışan araçlar var. Sonuçlar kesinleşince tekrar dışa aktar.",
+      "json": "JSON indir",
+      "csv": "CSV indir",
+      "discord": "Discord için kopyala",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı. Tarayıcı panoyu engelledi.",
+      "downloadFailed": "Dosya kaydedilemedi. Tarayıcı indirmeyi engelledi.",
+      "done": "Tamam",
+      "discordTitle": "Yarış sonuçları",
+      "discordMinutes": "{count} dk",
+      "discordPenalty": "+{seconds} s ceza"
     }
   },
   "supportCard": {

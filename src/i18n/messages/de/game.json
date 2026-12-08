@@ -958,7 +958,8 @@
     "reasonWeaving": "Mehr als ein Richtungswechsel",
     "blueFlagWarning": "Blaue-Flagge-Verwarnung",
     "letThrough": "{car} durchlassen",
-    "reasonBlueFlag": "Blaue Flagge ignoriert"
+    "reasonBlueFlag": "Blaue Flagge ignoriert",
+    "reasonRaceDirector": "Entscheidung des Rennleiters"
   },
   "connection": {
     "raceClosed": "Das Rennen startet gleich. Du bist rechtzeitig für das nächste.",
@@ -997,7 +998,11 @@
     "racesOff": "Geplante Rennen laufen gerade nicht.",
     "raceLost": "Verbindung zum Rennen verloren.",
     "ready": "Bereit. Tabs in diesem Browser finden sich selbst; andere Geräte treten mit einem Raumcode bei.",
-    "kickedByHost": "Der Host hat dich aus dem Raum entfernt."
+    "kickedByHost": "Der Host hat dich aus dem Raum entfernt.",
+    "passwordUnsupported": "Für Raumpasswörter wird die sichere Adresse (https) des Spiels benötigt. Öffne es dort oder spiele ohne Passwort.",
+    "passwordNeedsServer": "Für Raumpasswörter wird der Raumserver benötigt, der gerade nicht erreichbar ist. Versuche es später erneut oder spiele ohne Passwort.",
+    "roomPasswordNeeded": "Raum {code} hat ein Passwort. Gib es ein und drücke Beitreten.",
+    "roomPasswordWrong": "Das Passwort für Raum {code} ist falsch."
   },
   "downloads": {
     "windowsZipNote": "Entpacke es an einem Ort, an dem du schreiben darfst (nicht Program Files), und starte LibreCorsa.exe im Ordner LibreCorsa. Bis die Codesignierung über SignPath Foundation genehmigt ist, kann SmartScreen es anhalten: Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.",

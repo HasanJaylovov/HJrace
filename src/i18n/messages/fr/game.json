@@ -958,7 +958,8 @@
     "reasonWeaving": "Plus d’un changement de direction",
     "blueFlagWarning": "Avertissement drapeau bleu",
     "letThrough": "Laissez passer {car}",
-    "reasonBlueFlag": "Drapeau bleu ignoré"
+    "reasonBlueFlag": "Drapeau bleu ignoré",
+    "reasonRaceDirector": "Décision du directeur de course"
   },
   "connection": {
     "raceClosed": "Cette course va bientôt démarrer. Vous êtes à temps pour la suivante.",
@@ -997,7 +998,11 @@
     "racesOff": "Les courses programmées ne sont pas disponibles pour le moment.",
     "raceLost": "Connexion à la course perdue.",
     "ready": "Prêt. Les onglets de ce navigateur se trouvent entre eux ; les autres appareils rejoignent avec un code de salon.",
-    "kickedByHost": "L’hôte vous a retiré du salon."
+    "kickedByHost": "L’hôte vous a retiré du salon.",
+    "passwordUnsupported": "Les mots de passe de salon nécessitent l’adresse sécurisée (https) du jeu. Ouvrez-le depuis celle-ci, ou jouez sans mot de passe.",
+    "passwordNeedsServer": "Les mots de passe de salon nécessitent le serveur du salon, indisponible pour le moment. Réessayez plus tard, ou jouez sans mot de passe.",
+    "roomPasswordNeeded": "Le salon {code} est protégé par un mot de passe. Saisissez-le puis appuyez sur Rejoindre.",
+    "roomPasswordWrong": "Ce mot de passe est incorrect pour le salon {code}."
   },
   "downloads": {
     "windowsZipNote": "Décompressez-le dans un dossier où vous avez les droits d’écriture (pas dans Program Files) et lancez LibreCorsa.exe dans le dossier LibreCorsa. Tant que sa signature de code via SignPath Foundation n’est pas approuvée, SmartScreen peut le bloquer : cliquez sur Informations complémentaires, puis sur Exécuter quand même.",
