@@ -22,7 +22,7 @@ import {
   type TouchMetrics,
 } from "@/lib/input/touch-layout";
 import { showsPhoneHud } from "@/lib/settings/hud-layouts";
-import { isTouchButtonId, touchOrientation, touchPartsMoved } from "@/lib/settings/touch-parts";
+import { TOUCH_BUTTON_IDS, isTouchButtonId, touchHiddenButtons, touchOrientation, touchPartsMoved } from "@/lib/settings/touch-parts";
 import { useUiZoom } from "@/lib/ui-zoom";
 import { useSettingsEnv } from "./env";
 import { pct } from "./fields";
@@ -101,9 +101,12 @@ export function TouchPlacement() {
     const stackedFit = fits.stacked ? placeTouchParts(fits.stacked, { clusters: stacked, widest: stacked, frame: fits.flat.frame }, parts) : null;
     const stack = Boolean(stackedFit && touchStackKeepsTop(stacked, parts) && !touchStackCollides(flatFit, stackedFit, input.keepOuts));
     const fit = stack && stackedFit ? stackedFit : flatFit;
-    // Each driving button: in its row, or where the player placed it on its own
-    const rowButtons = touchButtonItems(fit, stack ? stacked : flat, null);
-    return { m, slots, panels, fit, items: [...fit.items, ...rowButtons], placed: touchPartsMoved(touch.parts, orientation) };
+    // Each driving button: in its row, or where the player placed it on its own; one they hid is not drawn, and the
+    // rest of its row closes up, as the overlay draws it (with tilt, reverse / drive is the left thumb's row)
+    const hidden = touchHiddenButtons(touch.parts, orientation);
+    const rowButtons = touchButtonItems(fit, stack ? stacked : flat, new Set(TOUCH_BUTTON_IDS.filter((id) => !hidden.has(id))));
+    const shownItems = fit.items.filter((it) => !(isTouchButtonId(it.id) && hidden.has(it.id)) && !(it.id === "buttons" && it.side === "left" && hidden.has("reverse")));
+    return { m, slots, panels, fit, items: [...shownItems, ...rowButtons], placed: touchPartsMoved(touch.parts, orientation) };
   }, [screen, autoGearbox, tilt, touch.layout, touch.size, touch.inset, touch.lift, touch.parts, hud.preset, hud.scale, zoom, phoneSized]);
 
   if (screen.width <= 0 || screen.height <= 0) return null;
@@ -145,6 +148,8 @@ export function TouchPlacement() {
             rx={TOUCH_CHROME.h / 2}
             className="fill-lc-titanium"
           />
+          {/* The controls at the player's opacity, over the panels and the overlay's own buttons */}
+          <g opacity={touch.opacity < 1 ? touch.opacity : undefined}>
           {items.map((it, i) => {
             const key = `${it.side}-${it.id}-${i}`;
             if (it.id === "centre") {
@@ -226,6 +231,7 @@ export function TouchPlacement() {
             }
             return null;
           })}
+          </g>
         </g>
       </svg>
       {fit.sizeCapped ? <p className="text-[13px] text-lc-slate tabular-nums">{tx("fits", { size: pct(fit.scale) })}</p> : null}
