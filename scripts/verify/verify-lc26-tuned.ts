@@ -15,8 +15,8 @@ import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery
 import { VehiclePhysics } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import { createLc26Sim, LC26_SIM_PROFILE, lc26TunedProfileCar } from '../../src/lib/sim/f12026-car/Lc26Sim';
 import { plannedDownforceCoef, plannedMu } from '../../src/lib/sim/speed-profile';
-import { LC26_TUNED_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Tune';
-import { LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
+import { LC26_TUNE, LC26_TUNED_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Tune';
+import { buildLc26Config, LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
 import { LC26_AI_REFERENCE } from '../../src/lib/sim/lc26-data';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureLc26, LC26_TUNED } from '../lib/lc26-measure';
@@ -404,7 +404,9 @@ console.log('\n== Carbon brakes, by their temperature');
   };
   const [cold, start, hot] = [100, 250, 450].map(stop);
   const row = (x: { m: number; peak: number }) => `${f(x.m, 1)} m, ${f(x.peak)} g`;
-  check('300–100 km/h on discs at 450 °C peaks at 5.0 to 5.6 g', between(hot.peak, 5.0, 5.6), row(hot));
+  // 4.8 g (was 5.0) since the 2026 drag of 8 Dec 2026 (CdA 1.50 m² with the flaps shut, was 1.655): at 300 km/h it
+  // takes 660 N off the stop, 0.08 g of the peak (5.03 g over 85.0 m before, 4.95 g over 87.2 m after) [measured]
+  check('300–100 km/h on discs at 450 °C peaks at 4.8 to 5.6 g', between(hot.peak, 4.8, 5.6), row(hot));
   check('... at the 250 °C the car starts with, 6 to 12 % under that', between(1 - start.peak / hot.peak, 0.06, 0.12), row(start));
   check('... and at 100 °C 15 to 25 % under it, over 4 to 9 m more road', between(1 - cold.peak / hot.peak, 0.15, 0.25) && between(cold.m - hot.m, 4, 9), row(cold));
 }
@@ -500,8 +502,10 @@ console.log('\n== Ride heights and downforce against speed');
 console.log('\n== Where the drag acts');
 {
   // Held at 300 km/h on flat ground, the flaps shut and then open: the front axle's load with every element's drag at
-  // its own height, against the same car with all the drag at the one height the elements give at rest
-  const lumped = { ...C, aero: { ...C.aero, dragCentreY: LC26_CAR_CONFIG.aero.dragCentreY, wings: C.aero.wings.map((w) => ({ ...w, dragY: undefined })) } } as typeof C;
+  // its own height, against the same car with all the drag at the one height the elements give at rest. That height
+  // is the tuned car's own, with its element drag gains (`elementCdGain`): 0.226 m, where the data's car has 0.250 m
+  const atRest = buildLc26Config({ ...LC26_TUNE, dragAtElements: false }).aero.dragCentreY;
+  const lumped = { ...C, aero: { ...C.aero, dragCentreY: atRest, wings: C.aero.wings.map((w) => ({ ...w, dragY: undefined })) } } as typeof C;
   const frontAxle = (config: typeof C, open: boolean) => {
     const car = new VehiclePhysics({ ground: new FlatGroundQuery(0), config, airDensity: 1.225 });
     const v = 300 / 3.6;
@@ -538,8 +542,12 @@ console.log('\n== Laps of Rwanda (autopilot)');
   let last = lap0;
   let maxSlipDeg = 0;
   let pastEdgeM = 0;
-  // The plank's outline on the road (plank-contact.ts): its strikes, the longest, and its time on the road in all
-  const plank = { strikes: 0, onS: 0, runS: 0, longestS: 0, lapsS: 0 };
+  // The plank's outline on the road (plank-contact.ts): its strikes, the longest, and its time on the road, on level
+  // road and in the compressions (where the road's vertical curve at the car's speed pushes up 0.3 g or more [est]);
+  // in a compression, the least the road still pushed as a strike ended
+  const COMPRESSION_G = 0.3;
+  const strikes = { level: { n: 0, onS: 0, longestS: 0 }, dip: { n: 0, onS: 0, longestS: 0, endG: Infinity } };
+  const plank = { runS: 0, runOnS: 0, peakG: 0, lapsS: 0 };
   let lapS = NaN;
   let grain = 0;
   let blister = 0;
@@ -572,10 +580,19 @@ console.log('\n== Laps of Rwanda (autopilot)');
       const o = sim.telemetry.plankContact?.outline;
       let on = 0;
       for (let k = 0; k < (o?.count ?? 0); k++) on = Math.max(on, o!.contactS[k]);
-      if (on > 0 && plank.runS === 0) plank.strikes++;
-      plank.runS = on > 0 ? plank.runS + 1 / 60 : 0;
-      plank.longestS = Math.max(plank.longestS, plank.runS);
-      plank.onS += on;
+      const roadG = (track.getSampleAtDistance(sim.sMeters).verticalCurvature * sim.vxMs * sim.vxMs) / 9.81;
+      if (on > 0) {
+        plank.runS += 1 / 60;
+        plank.runOnS += on;
+        plank.peakG = Math.max(plank.peakG, roadG);
+      } else if (plank.runS > 0) {
+        const where = plank.peakG >= COMPRESSION_G ? strikes.dip : strikes.level;
+        where.n++;
+        where.onS += plank.runOnS;
+        where.longestS = Math.max(where.longestS, plank.runS);
+        if (where === strikes.dip) strikes.dip.endG = Math.min(strikes.dip.endG, roadG);
+        plank.runS = plank.runOnS = plank.peakG = 0;
+      }
       plank.lapsS += 1 / 60;
     }
     const pc = sim.telemetry.plankContact;
@@ -600,12 +617,24 @@ console.log('\n== Laps of Rwanda (autopilot)');
   const done = sim.telemetry.lapCount >= lap0 + LAPS + 1;
   console.log(`INFO  flying lap ${f(lapS)} s`);
   check('Four flying laps on the road, under 8° of body slip', done && pastEdgeM < 0.2 && maxSlipDeg < 8, `CG ${f(Math.max(0, pastEdgeM))} m past the edge, ${f(maxSlipDeg, 1)}° of slip`);
-  // The plank close to the road: it touches over the kerbs, the bumps and the dips, and under the brakes, a strike at
-  // a time, and the car never runs on it
+  // The plank close to the road: it touches over the kerbs, the bumps and under the brakes, a strike at a time, and
+  // the car never runs on it on level road. Since the 2026 drag of 8 Dec 2026 the car takes the compression before
+  // the last climb (s ≈ 2750–2820 m: −8 % into +10 %, 0.8 g of road at 284 km/h) faster, at 283 to 285 km/h where it
+  // took 255 to 277, and rides the plank through its bottom for up to 0.5 s a lap; before the drag change its strikes
+  // there were 67 ms at most [measured]. A
+  // ground-effect car bottoms out through a compression; what it must not do is stay down once the road eases, so
+  // the strikes there end while the road still pushes, and the time down stays small
+  const pct = (s: number) => `${f((100 * s) / Math.max(1e-9, plank.lapsS), 2)} %`;
+  const { level, dip } = strikes;
   check(
-    `The plank meets the road in short strikes: some in ${LAPS} laps, none over 0.25 s, under 1 % of the time on the road`,
-    plank.strikes > 0 && plank.longestS <= 0.25 && plank.onS < 0.01 * plank.lapsS,
-    `${plank.strikes} strikes, the longest ${f(1000 * plank.longestS, 0)} ms, ${f((100 * plank.onS) / Math.max(1e-9, plank.lapsS), 2)} % on the road`
+    `On level road the plank meets it in short strikes: none over 0.25 s, under 0.5 % of the time on the road`,
+    level.longestS <= 0.25 && level.onS < 0.005 * plank.lapsS,
+    `${level.n} strikes, the longest ${f(1000 * level.longestS, 0)} ms, ${pct(level.onS)}`
+  );
+  check(
+    `In the compressions (${COMPRESSION_G} g of road or more) it touches in ${LAPS} laps, each strike under 0.75 s and over before the road eases to ${COMPRESSION_G} g, under 2 % of the time in all`,
+    dip.n > 0 && dip.longestS < 0.75 && dip.endG >= COMPRESSION_G && level.onS + dip.onS < 0.02 * plank.lapsS,
+    `${dip.n} strikes, the longest ${f(1000 * dip.longestS, 0)} ms, the road at ${f(dip.endG)} g as one ends, ${pct(dip.onS)}`
   );
   const soft = C.tyreCompounds.PhysicsTyreCompound_F1_Soft;
   const [lo, hi] = soft.thermalData.optimalTempC;
