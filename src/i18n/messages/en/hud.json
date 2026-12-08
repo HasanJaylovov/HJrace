@@ -371,10 +371,10 @@
       "otherCar": "Switch back to the car you raced to watch it."
     },
     "raceDirector": {
-      "open": "Race control",
-      "openTitle": "Race control for {name}: penalties, warnings, back to the pits",
-      "title": "Race control: {name}",
-      "body": "Your calls reach every driver as race control's do, and their penalties go into the official result.",
+      "open": "Race director",
+      "openTitle": "Race director's calls for {name}: penalties, warnings, back to the pits",
+      "title": "Race director: {name}",
+      "body": "Your calls reach every driver through the race control feed, and their penalties go into the official result.",
       "timePenalty": "Time penalty, added at the flag",
       "plusSeconds": "+{seconds} s",
       "customSeconds": "Penalty length",
