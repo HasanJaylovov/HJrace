@@ -70,9 +70,23 @@ export interface TyreVisualState {
    */
   contactInCar?: { x: number; y: number; z: number };
   /**
+   * The wheel's hub (axle centre) in the car frame (m), from the physics' own unsprung hub: x and z at the corner's
+   * mounting point, y the hub's height over that point (its world height difference over the car's up, as
+   * `contactInCar`). The hub rides on the tyre's spring and damper, so it moves as the physics moves it: the player's
+   * rig seats the drawn wheel here (`corner-rig.ts`) instead of on a road probe under the drawn corner. Absent (the
+   * classic engine, a replayed, remote or online car): the rigs seat the wheel on the road under it.
+   */
+  hubInCar?: { x: number; y: number; z: number };
+  /**
+   * How fast `hubInCar.y` changes as the car is drawn carried forward by its velocity (m/s): the hub's vertical
+   * velocity less the car's. A pose carried `t` seconds on from the state draws the hub `hubRateInCarMs · t` higher.
+   */
+  hubRateInCarMs?: number;
+  /**
    * The tyre stands on the road: its contact is the road under it, and the rigs seat it on the car's ground under
    * the model's own corner (`seatCorner`). False for a rigid-body tyre off the ground, which hangs at `contactInCar`.
-   * The LC26 draws no wheel travel (its body moves on the rig, its wheels stay on the road), so its tyres always do.
+   * The classic engine draws no wheel travel (its body moves on the rig, its wheels stay on the road), so its tyres
+   * always do.
    */
   onRoad: boolean;
 }

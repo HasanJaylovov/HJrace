@@ -56,6 +56,19 @@ export interface WheelSeating {
   lod?: 0 | 1;
   /** Each corner's wear and heat as it looks (tyre-look.ts), in rig order; absent: the field's estimate */
   look?: readonly TyreLook[];
+  /**
+   * The car is drawn at its physics' own pose (carried forward by `leadS`), so the hubs the tyres give in the car frame
+   * (`TyreVisualState.hubInCar`) are where its drawn wheels go (`physicsHubHeight`). Absent or false (a replay, an
+   * opponent drawn at a smoothed pose): each wheel is seated on the road under it.
+   */
+  hubs?: boolean;
+  /** How far the drawn pose is carried forward past the tyres' state (s): the hubs move on by their own rate */
+  leadS?: number;
+  /**
+   * The frame's time (s, one value for every view drawn in the frame): each tyre's patch squash is eased toward the new
+   * one over it (a 30 Hz low-pass, `TyreDeformationHandle.update`). Absent: taken as it is
+   */
+  timeS?: number;
 }
 
 /** The ground probe starts this far above the wheel's first estimate, so a road a little above it is still found */
@@ -171,7 +184,13 @@ export function seatCorner(
  * width on cambered, crowned and kerbed road. Without tyre state the wheel rests on the ground under the corner; 0
  * (the car frame's origin plane) when the vehicle model's tyres give no contacts. `normalInCar` as `seatCorner`'s.
  */
-export function cornerRoadHeight(corner: RigCorner, wheels?: WheelSeating, normalInCar?: THREE.Vector3): number {
+export function cornerRoadHeight(
+  corner: RigCorner,
+  wheels?: WheelSeating,
+  normalInCar?: THREE.Vector3,
+  /** Probe the ground under a tyre off the road too (a wheel seated on its physics hub: the road only shapes it) */
+  probeOffRoad = false
+): number {
   normalInCar?.set(0, 0, 0);
   if (!wheels) return 0;
   const { x, z } = corner.steer.position;
@@ -186,7 +205,39 @@ export function cornerRoadHeight(corner: RigCorner, wheels?: WheelSeating, norma
   const own = tyres[corner.isFront ? (corner.isLeft ? 1 : 0) : corner.isLeft ? 3 : 2];
   // On WebGL, distant opponents (detail === 0, >= 150 m) already have physics tyre contacts and are ~3 px tall
   if (WEBGL_FAR_OPPONENT_CONTACT_SHORTCUT && !cornerRigWebGPU && wheels.detail === 0) return contactY;
-  return seatCorner(wheels.ground, wheels.position, wheels.quaternion, x, z, contactY, own.onRoad, normalInCar);
+  return seatCorner(wheels.ground, wheels.position, wheels.quaternion, x, z, contactY, own.onRoad || probeOffRoad, normalInCar);
+}
+
+/**
+ * Car-frame height (m) of a rig corner's hub from the physics' own (`TyreVisualState.hubInCar`), or NaN when its tyre
+ * gives none. The hub rides on the tyre's spring and damper in the physics, so the drawn wheel moves as it does, never
+ * by a road probe sliding across a kerb's edge. Carried forward by `leadS` at the hub's rate, then to the model's own
+ * corner (a few mm, or a few cm on a ported car, off the physics' mounting point) along the road's slope between the
+ * physics' contacts: along the side (its front and rear) and across the axle (its left and right). Last, the drawn
+ * tyre's radius against the physics tyre's: the hub sits that much higher, so the drawn tyre meets the road as the
+ * physics tyre does (squashed by the physics' deflection) instead of sinking by the difference.
+ */
+export function physicsHubHeight(
+  corner: RigCorner,
+  tyres: readonly TyreVisualState[],
+  own: TyreVisualState,
+  radiusM: number,
+  leadS: number
+): number {
+  const hub = own.hubInCar;
+  if (!hub) return Number.NaN;
+  let y = hub.y + (own.hubRateInCarMs ?? 0) * leadS;
+  const { x, z } = corner.steer.position;
+  const front = tyres[corner.isLeft ? 1 : 0]?.contactInCar;
+  const rear = tyres[corner.isLeft ? 3 : 2]?.contactInCar;
+  if (front && rear && Math.abs(front.z - rear.z) > 0.5) y += ((front.y - rear.y) / (front.z - rear.z)) * (z - hub.z);
+  const left = tyres[corner.isFront ? 1 : 3]?.contactInCar;
+  const right = tyres[corner.isFront ? 0 : 2]?.contactInCar;
+  if (left && right && Math.abs(left.x - right.x) > 0.5) y += ((left.y - right.y) / (left.x - right.x)) * (x - hub.x);
+  // The physics tyre's contact radius: its loaded radius and deflection back together
+  const physicsRadiusM = own.loadedRadiusM + Math.max(0, own.verticalDeflectionM);
+  if (physicsRadiusM > 0.1) y += radiusM - physicsRadiusM;
+  return y;
 }
 
 /**
@@ -349,11 +400,14 @@ function sampleProfile(
 }
 
 /**
- * Seats a corner that has a deforming tyre and its state on the road at `roadY` (car frame) with the road normal
- * `normal` (car frame, unit): the hub (R − d) from the road plane along its normal (d the tyre's visual deflection; a
- * tyre in the air hangs its unloaded radius over the physics' contact), then the road in the tyre's carrier frame for
- * the shader (`TyreRoad`): the plane, its profile across and along the tread from road samples (`detail`), and the
- * wheel's left / forward along it. Places the tyre's contact shadow.
+ * Seats a corner that has a deforming tyre and its state, over the road at `roadY` (car frame) with the road normal
+ * `normal` (car frame, unit). With the physics' hub (`hubY`, from `physicsHubHeight`; NaN without one) the wheel goes
+ * there, and the drawn squash d is how far the drawn tyre reaches into the road under it (`roadFound`: a road was
+ * found there): the road only shapes the tyre, never moves the wheel. Without one the hub goes (R − d) from the road
+ * plane along its normal (d the tyre's physical deflection; a tyre in the air hangs its unloaded radius over the
+ * physics' contact). Then the road in the tyre's carrier frame for the shader (`TyreRoad`): the plane, its profile
+ * across and along the tread from road samples (`detail`), and the wheel's left / forward along it. Places the tyre's
+ * contact shadow.
  */
 function seatTyre(
   c: RigCorner,
@@ -363,13 +417,25 @@ function seatTyre(
   roadY: number,
   normal: THREE.Vector3,
   detail: number,
-  wheelRotationRad: number
+  wheelRotationRad: number,
+  hubY: number,
+  roadFound: boolean
 ): void {
   const R = tyre.unloadedRadiusM;
-  const d = tyre.deflectionOf(state);
-  const onRoad = state.onRoad;
+  const ny = Math.max(0.5, normal.y);
   const steer = c.steer;
-  steer.position.y = onRoad ? roadY + (R - d) / Math.max(0.5, normal.y) : roadY + R;
+  let d: number;
+  let onRoad: boolean;
+  if (!Number.isNaN(hubY)) {
+    steer.position.y = hubY;
+    // Flattened against whatever road it reaches: a tyre clear of it keeps its shape
+    onRoad = roadFound;
+    d = onRoad ? tyre.squashOf(R - (hubY - roadY) * ny) : 0;
+  } else {
+    d = tyre.deflectionOf(state);
+    onRoad = state.onRoad;
+    steer.position.y = onRoad ? roadY + (R - d) / ny : roadY + R;
+  }
 
   _contact.set(steer.position.x, roadY, steer.position.z);
   // The wheel's left (the steer pivot's +X: never mirrored, unlike some wheel nodes) and forward, along the road
@@ -408,13 +474,14 @@ function seatTyre(
     } else {
       setLevelProfile(road.along, PROFILE_ALONG * R);
     }
-    tyre.update(state, wheelRotationRad);
+    tyre.update(state, wheelRotationRad, d, wheels.timeS);
   }
 
   // The contact shadow under the patch (the rig's root is the car frame the contact is in)
   if (c.shadow === undefined && steer.parent) c.shadow = createTyreContactShadow(steer.parent);
   if (c.shadow) {
-    if (onRoad && detail >= 2) {
+    // (a wheel on its physics hub just clear of the road casts none, as one in the air)
+    if (onRoad && (d > 0 || state.onRoad) && detail >= 2) {
       const halfLength = Math.sqrt(Math.max(0, 2 * R * d - d * d));
       const deflection = state.verticalDeflectionM;
       placeTyreContactShadow(c.shadow, _contact, normal, _left, _forward, halfLength, tyre.halfWidthM, deflection);
@@ -513,7 +580,12 @@ export function updateCorners(
     c.spin.rotation.x = wheelRotationRad;
     if (!wheels) continue;
     const state = wheels.tyres?.[i];
-    const roadY = cornerRoadHeight(c, wheels, _normal);
+    // The physics' hub, on a car drawn at its physics pose
+    const hubY =
+      wheels.hubs && state && c.tyre && wheels.tyres
+        ? physicsHubHeight(c, wheels.tyres, state, c.tyre.unloadedRadiusM, wheels.leadS ?? 0)
+        : Number.NaN;
+    const roadY = cornerRoadHeight(c, wheels, _normal, !Number.isNaN(hubY));
     if (!state || !c.tyre) {
       c.steer.position.y = c.restY + roadY;
       if (c.shadow) c.shadow.visible = false;
@@ -521,7 +593,9 @@ export function updateCorners(
     }
     const look = wheels.look?.[i];
     if (look) c.tyre.setLook(look);
+    // The ground under the corner, or else the physics' own contact on the road there
+    const roadFound = _normal.lengthSq() > 0 || state.onRoad;
     if (_normal.lengthSq() === 0) contactsNormal(c, wheels.tyres, _normal);
-    seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad);
+    seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad, hubY, roadFound);
   }
 }
