@@ -121,6 +121,8 @@ function chromiumPath(): string | undefined {
   return existsSync(p) ? p : undefined;
 }
 
+const PAGE_ORIGIN = 'http://localhost:4719';
+
 const MIME: Record<string, string> = { '.json': 'application/json', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 
 async function main(): Promise<void> {
@@ -145,7 +147,9 @@ async function main(): Promise<void> {
     });
     // (tsx compiles the evaluated function with esbuild's name helper, which the page must have)
     const html = `<!doctype html><meta charset="utf-8"><script>var __name = (f) => f;</script><script>${bundlePlayer().replace(/<\/script/g, '<\\/script')}</script>`;
-    await page.route('http://bank.local/**', async (route) => {
+    // Served from localhost, a secure origin, so the page has an AudioWorklet (a `granular` bank's engine runs in one;
+    // on another host it falls back to the loops without a word). Nothing is listening there: the route answers
+    await page.route(`${PAGE_ORIGIN}/**`, async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/' || url.pathname === '/index.html') {
         await route.fulfill({ status: 200, contentType: 'text/html', body: html });
@@ -158,7 +162,7 @@ async function main(): Promise<void> {
       }
       await route.fulfill({ status: 200, contentType: MIME[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) });
     });
-    await page.goto('http://bank.local/index.html');
+    await page.goto(`${PAGE_ORIGIN}/index.html`);
 
     const rpmScale = sound.physicsLimiterRpm ? sound.limiterRpm / sound.physicsLimiterRpm : 1;
     const frames = Math.floor((to - from) * fps);
