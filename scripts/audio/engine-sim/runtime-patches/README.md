@@ -9,6 +9,7 @@ Apply from the root of an `engine-sim-unity-audio` checkout (tested at upstream 
 git apply engine-sim-unity-audio.patch
 git apply macos-build.patch        # macOS / Linux, and the leveler fix every platform needs
 git apply audio-source-taps.patch  # optional: the intake and block takes (round 4's cockpit render)
+git apply dry-takes.patch          # on audio-source-taps.patch: repeatable renders, one bank or cylinder at a time
 cp drive_recorder.cpp src/
 ```
 
@@ -105,6 +106,52 @@ unchanged (checked: the LC-GT3's 48 loops re-render bit for bit).
 `import_engine_sim_bank.py --cockpit INTAKE BLOCK --cockpit-takes ...` builds
 the cockpit loops from these takes. Blind-tested in round 4 (docs/cars/lc-gt3.md)
 and not used: the bank's cockpit is still the exhaust through the cabin.
+
+## dry-takes.patch
+
+On top of `audio-source-taps.patch`. Two switches, both off unless set, for rendering Engine Simulator's exhaust
+before its silencer response, one exhaust system or one cylinder at a time, and mixing it outside the simulator
+(`scripts/audio/engine_sim_dry_mix.py`).
+
+- `ENGINE_AUDIO_OWN_NOISE=1` (`synthesizer.cpp`): the synthesizer's noise (its air noise and one unused draw per
+  channel) comes from a generator of its own, seeded per audio thread, instead of the C library's `rand()`. The
+  combustion model draws each burn's spread from `rand()` on the simulation thread at the same time, so which
+  thread got which number depended on timing: no two renders of the same preset matched, burns included. With the
+  switch set, two renders are the same to the sample (two dry takes of the 1900 rpm row: identical; the nine idle
+  takes and the two drive takes below: identical revs, sample for sample).
+- `ENGINE_AUDIO_CYLINDERS=0,1,2,3` (`piston_engine_simulator.cpp`): the synthesizer hears only those cylinders. The
+  simulation runs as before (the dynamometer's torque and the take's revs are the same under every mask), and the
+  synthesizer is linear in its input, so with `ENGINE_AUDIO_OWN_NOISE=1` the eight one-cylinder takes sum to the
+  whole engine: the idle's sum is 50 dB under it, the 1900 rpm row's 55 dB, which is the 16-bit output's rounding.
+
+The dry preset is the car's preset with both silencer responses replaced by a one-sample response at the same
+volume, so the synthesizer passes each exhaust system's pressure straight through:
+
+```
+sed 's|impulse_response: ir_lib.minimal_muffling_0[12]|impulse_response: impulse_response(filename: "dirac.wav", volume: 0.01)|' \
+  Presets/lc_gt3_v8.mr > Presets/lc_gt3_v8_dry.mr
+python3 -c "import wave; w = wave.open('Presets/dirac.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); \
+  w.setframerate(44100); w.writeframes(b'\xff\x7f' + bytes(126))"
+```
+
+The LC-GT3's dry takes (a bank per exhaust system at synth volume 0.05, the drive take per system at 0.05, the free
+idle per cylinder at 0.2; nothing clips, the loudest loop peaks at -0.7 dBFS):
+
+```
+export ENGINE_AUDIO_OWN_NOISE=1
+for m in "0,1,2,3 near" "4,5,6,7 far"; do set -- $m
+  ENGINE_AUDIO_CYLINDERS=$1 ENGINE_AUDIO_SYNTH_VOLUME=0.05 ENGINE_AUDIO_LOOP_SECONDS=2.6 ./bin/EngineAudioGenerator \
+    --preset Presets/lc_gt3_v8_dry.mr --module-id lc-gt3-dry-$2 <the bank's other arguments> --output GeneratedBanks/lc-gt3-dry-$2
+  ENGINE_AUDIO_CYLINDERS=$1 ./bin/DriveRecorder --preset Presets/lc_gt3_v8_dry.mr --runtime-root ThirdParty/engine-sim-runtime \
+    --csv lc-gt3-drive.csv --hold --cut-s 0.07 --blip 0.73,0.01,0.1,0.13 --volume 0.05 --out Drives/race-hold-dry-$2.wav
+done
+for c in 0 1 2 3 4 5 6 7; do
+  ENGINE_AUDIO_CYLINDERS=$c ./bin/DriveRecorder --preset Presets/lc_gt3_v8_dry.mr --runtime-root ThirdParty/engine-sim-runtime \
+    --free-idle 14 --idle-throttle 0.0155 --volume 0.2 --out Drives/free-idle-c$c.wav
+done
+```
+
+Each process renders on its own; six at a time take about 25 minutes on a 14-core Mac.
 
 ## drive_recorder.cpp
 
