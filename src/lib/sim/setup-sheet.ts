@@ -1,19 +1,42 @@
 /**
- * Setup sheets per car class, laid out the way drivers expect: the F1 cars share one sheet (aerodynamics,
- * transmission, suspension geometry, suspension, dampers, brakes, tyres, fuel) and the GT3 cars another (tyres,
- * electronics, mechanical grip, dampers, aero, fuel). One sheet serves every car of its class; each car only brings its own baseline
- * (ride heights, wheel rates, bump stops, preload, steering ratio, tyre ranges).
+ * Authentic setup sheets per vehicle class and car:
+ *  - `f1`      (LC26, LC25, f12026-car, F1 2007): Aero, Transmission, Geometry, Suspension (with third/heave elements),
+ *              Dampers, Brakes (mechanical-only on F1 2007, BBW + migration on modern F1), Tyres, Electronics, Fuel.
+ *  - `gt3`     (AMG GT3 / M4 GT3, BMW M6 GT3, LC-LMDH, MTR 496R, Zonda C12R): Tyres (with front caster), Electronics,
+ *              Mechanical Grip (homologated diff preload on GT3; full LSD power/coast on prototypes), Third Elements
+ *              (on heave-equipped prototypes), Dampers, Aero (with each car's real wing range), Fuel.
+ *  - `classic` (R33 JGTC, R32 JTCC, BMW M1 Procar, Porsche 934 RSR, Chaparral 2D '66/'67): Tyres (with front caster),
+ *              Chassis (no modern corner packers or steering-rack swaps), Dampers, Drivetrain (mechanical LSD power/coast/
+ *              preload, ATTESA AWD split on R32, wastegate turbo boost on 934/R32/R33, final drive, engine braking on
+ *              Chaparrals), Brakes & Aero (front splitter + rear wing on R33, rear wing on M1, aero kit on Chaparrals),
+ *              Electronics (R33 factory ABS/ECU or non-Pro assists), Fuel.
+ *  - `road`    (Suzuki Liana 1.6, VW Scirocco GTX 16V): Tyres & Alignment (street tyres, pressures, factory alignment),
+ *              Electronics (Liana factory ABS or non-Pro assists), Fuel.
+ *  - `kart`    (KA100 Senior sprint kart): Tyres & Alignment (pressures, front camber/toe/caster pills; fixed solid rear
+ *              axle), Chassis (front torsion bar, front & rear track width, spindle/cassette ride height, rear brake
+ *              pressure), Drivetrain (rear sprocket 74T–94T on 10T driver), Electronics (non-Pro assists only), Fuel.
  *
- * A sheet is a view over the setup the cars already take: the chassis offsets (`ChassisSetup`), the tyre setup and
- * the electronics' starting dials. Each parameter reads its game-style value from that state and writes it back.
+ * Every sheet is a view over the setup channels the cars take (`ChassisSetup`, `TyreSetup`, `GarageTuner`).
  */
 
 import { text as tx } from "@/lib/text";
 import type { Messages } from "@/i18n/types";
-import type { TyreSetup, VehicleModelId } from "@/types/f1";
-import { ARB_DETACHED_PCT, type ChassisSetup, CHASSIS_LIMITS, DEFAULT_CHASSIS_SETUP, FUEL_KG_PER_L, FUEL_LOAD, type GarageTuner, STEER_RATIO_BASE, WING_CLICK_DEG } from "./car-setup";
-import { LC26_CHASSIS } from "./lc26-data";
-import { F12026_CAR_CONFIG } from "./f12026-car/F12026CarConfig";
+import type { AssistPreset, TyreSetup, VehicleModelId } from "@/types/f1";
+import {
+  ARB_DETACHED_PCT,
+  type ChassisSetup,
+  CHASSIS_LIMITS,
+  DEFAULT_CHASSIS_SETUP,
+  FUEL_KG_PER_L,
+  FUEL_LOAD,
+  type GarageTuner,
+  STEER_RATIO_BASE,
+  WING_CLICK_DEG,
+} from "./car-setup";
+import { factoryProAids } from "./effective-assists";
+import { buildDoubleWishboneHardpoints, solveCornerKinematics3D } from "./suspension-kinematics";
+import { F12026_CAR_CONFIG, type CarPhysicsConfig, racesOnBlankets } from "./f12026-car/F12026CarConfig";
+import { LC26_TUNED_CONFIG } from "./f12026-car/Lc26Tune";
 import { LC25_CAR_CONFIG } from "./f12025-car/Lc25Config";
 import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
 import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
@@ -29,34 +52,28 @@ import { PORSCHE_934_RSR_CONFIG } from "./classic/Porsche934RsrConfig";
 import { F12007_CONFIG } from "./f1-2007/F12007Config";
 import { VW_SCIROCCO_CONFIG } from "./road/VwSciroccoConfig";
 import { KA100_KART_CONFIG } from "./kart/Ka100Config";
-import { type CarPhysicsConfig, racesOnBlankets } from "./f12026-car/F12026CarConfig";
 
-export type SetupClassId = "f1" | "gt3";
+export type SetupClassId = "f1" | "gt3" | "classic" | "road" | "kart";
 
 export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   lc26: "f1",
   lc25: "f1",
   "f12026-car": "f1",
+  "f1-2007": "f1",
   "amg-gt3": "gt3",
   "bmw-m6-gt3": "gt3",
-  // A closed road car: the GT3 sheet (tyres, electronics, mechanical grip, dampers, fuel)
-  liana: "gt3",
-  // A closed-wheel car on a rear wing: the GT3 sheet
+  "lc-lmdh": "gt3",
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
-  "lc-lmdh": "gt3",
-  // The classic cars: closed-wheel race cars, the GT3 sheet
-  "nissan-r33-jgtc": "gt3",
-  "nissan-r32-jtcc": "gt3",
-  "bmw-m1-procar": "gt3",
-  // A closed road car, as the Liana
-  "vw-scirocco-gtx": "gt3",
-  "chaparral-2d": "gt3",
-  "chaparral-2d-67": "gt3",
-  "porsche-934-rsr": "gt3",
-  "f1-2007": "f1",
-  // No wings, no ERS: the GT3 sheet, without the brake bias it doesn't have
-  ka100: "gt3",
+  "nissan-r33-jgtc": "classic",
+  "nissan-r32-jtcc": "classic",
+  "bmw-m1-procar": "classic",
+  "chaparral-2d": "classic",
+  "chaparral-2d-67": "classic",
+  "porsche-934-rsr": "classic",
+  liana: "road",
+  "vw-scirocco-gtx": "road",
+  ka100: "kart",
 };
 
 export interface SetupState {
@@ -117,12 +134,25 @@ export interface SetupGroup {
   extras?: SetupExtra[];
 }
 
+/** Per-car wing adjuster definition (display scale + step per `frontWingClicks` / `rearWingClicks` integer click) */
+interface WingScale {
+  label?: SetupLabel;
+  base: number;
+  min: number;
+  max: number;
+  step: number;
+  /** Display delta per 1 click of `frontWingClicks` / `rearWingClicks` (default: `step`) */
+  perClick?: number;
+  unit: "click" | "deg";
+}
+
 /** A car's own baseline, in the units the sheets show */
 interface CarBaseline {
   rideFrontMm: number;
   rideRearMm: number;
   toeFrontDeg: number;
   toeRearDeg: number;
+  casterFrontDeg: number;
   wheelRateFrontNmm: number;
   wheelRateRearNmm: number;
   bumpStopRateFrontNmm: number;
@@ -130,23 +160,45 @@ interface CarBaseline {
   bumpStopRangeFrontMm: number;
   bumpStopRangeRearMm: number;
   diffPreloadNm: number;
+  diffPowerPct: number;
+  diffCoastPct: number;
+  finalDrive: number;
+  trackWidthFrontMm: number;
+  trackWidthRearMm: number;
   steerRatio: number;
   /** Front brake share (%) a reset puts back; absent: the class's default */
   brakeBiasPct?: number;
-  /** The brake-bias adjuster's range (%); absent: the GT3 sheet's 60–78 */
+  /** The brake-bias adjuster's range (%); absent: the class's default */
   brakeBiasRangePct?: readonly [number, number];
-  /** The default tune's engine braking (% of the engine's overrun); present: the GT3 sheet shows the slider */
+  /** The default tune's engine braking (% of the engine's overrun); present: shown on non-F1 sheets */
   engineBrakingPct?: number;
+  /** Per-car wing adjusters matching each car's actual aero range */
+  frontWing?: WingScale;
+  rearWing?: WingScale;
+}
+
+/** Measures the baseline static front kingpin caster angle (deg, rounded to 0.1°) from the car's 3D hardpoints */
+function baselineFrontCasterDeg(cfg: CarPhysicsConfig): number {
+  const f = cfg.suspensions.front;
+  const hp = buildDoubleWishboneHardpoints(f.hardpoints, true, f.actuation, {
+    geometry: f.actuation === "pull_rod" ? "f1" : "gt3",
+    isStrut: f.type === "SuspensionType_Strut",
+    rockerProgressivityPerM: f.rockerProgressivityPerM,
+  });
+  const r = cfg.tyreCompounds[cfg.compoundSlots.soft]!.front.radius;
+  const deg = (solveCornerKinematics3D(hp, 0, 0, true, r).casterRad * 180) / Math.PI;
+  return Number(deg.toFixed(1));
 }
 
 const rigidBaseline = (
-  cfg: typeof F12026_CAR_CONFIG | typeof AMG_GT3_CONFIG | typeof SUZUKI_LIANA_CONFIG | typeof MTR_496R_CONFIG | CarPhysicsConfig,
+  cfg: CarPhysicsConfig,
   vehicle: VehicleModelId
 ): CarBaseline => ({
   rideFrontMm: cfg.aero.front_target_height * 1000,
   rideRearMm: cfg.aero.rear_target_height * 1000,
   toeFrontDeg: 0,
   toeRearDeg: 0,
+  casterFrontDeg: baselineFrontCasterDeg(cfg),
   wheelRateFrontNmm: cfg.suspensions.front.springs.wheel_rate / 1000,
   wheelRateRearNmm: cfg.suspensions.rear.springs.wheel_rate / 1000,
   bumpStopRateFrontNmm: cfg.suspensions.front.bumpStop.rate / 1000,
@@ -154,63 +206,18 @@ const rigidBaseline = (
   bumpStopRangeFrontMm: cfg.suspensions.front.bumpStop.range * 1000,
   bumpStopRangeRearMm: cfg.suspensions.rear.bumpStop.range * 1000,
   diffPreloadNm: cfg.differential.settings.preload,
+  diffPowerPct: Math.round(cfg.differential.settings.power * 100),
+  diffCoastPct: Math.round(cfg.differential.settings.coast * 100),
+  finalDrive: cfg.gearbox.finalDrive,
+  trackWidthFrontMm: Math.round(cfg.chassis.trackWidthFront * 1000),
+  trackWidthRearMm: Math.round(cfg.chassis.trackWidthRear * 1000),
   steerRatio: STEER_RATIO_BASE[vehicle],
   brakeBiasPct: Number((cfg.brakes.front_bias * 100).toFixed(1)),
 });
 
-const BASELINES: Record<VehicleModelId, CarBaseline> = {
-  lc26: {
-    rideFrontMm: LC26_CHASSIS.front.staticRideHeight * 1000,
-    rideRearMm: LC26_CHASSIS.rear.staticRideHeight * 1000,
-    toeFrontDeg: LC26_CHASSIS.front.staticToeDeg,
-    toeRearDeg: LC26_CHASSIS.rear.staticToeDeg,
-    wheelRateFrontNmm: LC26_CHASSIS.front.springRate / 1000,
-    wheelRateRearNmm: LC26_CHASSIS.rear.springRate / 1000,
-    bumpStopRateFrontNmm: 0,
-    bumpStopRateRearNmm: 0,
-    bumpStopRangeFrontMm: 0,
-    bumpStopRangeRearMm: 0,
-    diffPreloadNm: 0,
-    steerRatio: STEER_RATIO_BASE.lc26,
-  },
-  "f12026-car": rigidBaseline(F12026_CAR_CONFIG, "f12026-car"),
-  lc25: rigidBaseline(LC25_CAR_CONFIG, "lc25"),
-  "amg-gt3": { ...rigidBaseline(AMG_GT3_CONFIG, "amg-gt3"), brakeBiasRangePct: [56, 70] },
-  // Its adjuster [spec setup.ini FRONT_BIAS]
-  // The setup's 52-80 % is of the line pressure: on the bigger front calipers 63.3-86.4 % of the torque, here on the
-  // 0.3 % clicks through the default 66.1
-  "bmw-m6-gt3": { ...rigidBaseline(BMW_M6_GT3_CONFIG, "bmw-m6-gt3"), brakeBiasRangePct: [63.4, 86.2] },
-  liana: rigidBaseline(SUZUKI_LIANA_CONFIG, "liana"),
-  // Its 58 % sits below a GT3's bias range: the mod's adjuster runs from 52 % [spec setup.ini FRONT_BIAS] to the 78 %
-  // every car stops at
-  "mtr-496r": { ...rigidBaseline(MTR_496R_CONFIG, "mtr-496r"), brakeBiasRangePct: [52, 78] },
-  // Brakes on the rear axle alone [spec brakes.ini FRONT_SHARE 0], with no adjuster: the sheet shows no bias
-  "zonda-c12r": rigidBaseline(ZONDA_C12R_CONFIG, "zonda-c12r"),
-  // Its 56 % sits below a GT3's bias range [est]
-  "lc-lmdh": { ...rigidBaseline(LC_LMDH_CONFIG, "lc-lmdh"), brakeBiasRangePct: [48, 68], toeFrontDeg: -0.12, toeRearDeg: 0.12 },
-  // The classic Nissans' adjusters [spec setup.ini FRONT_BIAS]
-  "nissan-r33-jgtc": { ...rigidBaseline(NISSAN_R33_CONFIG, "nissan-r33-jgtc"), brakeBiasRangePct: [50, 80] },
-  "nissan-r32-jtcc": { ...rigidBaseline(NISSAN_R32_CONFIG, "nissan-r32-jtcc"), brakeBiasRangePct: [52, 80] },
-  // Its adjuster [spec setup.ini FRONT_BIAS]
-  "bmw-m1-procar": { ...rigidBaseline(BMW_M1_PROCAR_CONFIG, "bmw-m1-procar"), brakeBiasRangePct: [48, 80] },
-  // No bias adjuster in the cockpit [spec brakes.ini COCKPIT_ADJUSTABLE 0]
-  "vw-scirocco-gtx": rigidBaseline(VW_SCIROCCO_CONFIG, "vw-scirocco-gtx"),
-  // Their adjuster [spec setup.ini FRONT_BIAS]
-  "chaparral-2d": { ...rigidBaseline(CHAPARRAL_2D_CONFIG, "chaparral-2d"), brakeBiasRangePct: [48, 80], engineBrakingPct: 100 * CHAPARRAL_ENGINE_BRAKING },
-  "chaparral-2d-67": { ...rigidBaseline(CHAPARRAL_2D_67_CONFIG, "chaparral-2d-67"), brakeBiasRangePct: [48, 80], engineBrakingPct: 100 * CHAPARRAL_ENGINE_BRAKING },
-  // Its adjuster [spec setup.ini FRONT_BIAS]
-  "porsche-934-rsr": { ...rigidBaseline(PORSCHE_934_RSR_CONFIG, "porsche-934-rsr"), brakeBiasRangePct: [52, 80] },
-  // Its adjuster [spec setup.ini FRONT_BIAS]
-  "f1-2007": { ...rigidBaseline(F12007_CONFIG, "f1-2007"), brakeBiasRangePct: [53, 62] },
-  // Brakes on the rear axle alone: the sheet shows no bias
-  ka100: rigidBaseline(KA100_KART_CONFIG as unknown as CarPhysicsConfig, "ka100"),
-};
-
-const clampTo = (v: number, r: { min: number; max: number }) => Math.max(r.min, Math.min(r.max, v));
-
 /** Each car's physics data, for the parts of a sheet that depend on what the car has */
-const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
-  lc26: null,
+const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
+  lc26: LC26_TUNED_CONFIG as unknown as CarPhysicsConfig,
   lc25: LC25_CAR_CONFIG as unknown as CarPhysicsConfig,
   "f12026-car": F12026_CAR_CONFIG as unknown as CarPhysicsConfig,
   "amg-gt3": AMG_GT3_CONFIG as unknown as CarPhysicsConfig,
@@ -230,6 +237,84 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   ka100: KA100_KART_CONFIG as unknown as CarPhysicsConfig,
 };
 
+const F1_MODERN_WING: WingScale = { base: 25, min: 0, max: 50, step: 1, unit: "click" };
+
+const BASELINES: Record<VehicleModelId, CarBaseline> = {
+  lc26: { ...rigidBaseline(CONFIGS.lc26, "lc26"), brakeBiasRangePct: [50, 70], frontWing: F1_MODERN_WING, rearWing: F1_MODERN_WING },
+  "f12026-car": { ...rigidBaseline(CONFIGS["f12026-car"], "f12026-car"), brakeBiasRangePct: [50, 70], frontWing: F1_MODERN_WING, rearWing: F1_MODERN_WING },
+  lc25: { ...rigidBaseline(CONFIGS.lc25, "lc25"), brakeBiasRangePct: [50, 70], frontWing: F1_MODERN_WING, rearWing: F1_MODERN_WING },
+  // 2007 F1 wings: front 0–100 in steps of 5 (base 45), rear 0–100 in steps of 10 (base 60) [spec setup.ini WING_1/2]
+  "f1-2007": {
+    ...rigidBaseline(CONFIGS["f1-2007"], "f1-2007"),
+    brakeBiasRangePct: [53, 62],
+    frontWing: { base: 45, min: 0, max: 100, step: 5, perClick: 5, unit: "click" },
+    rearWing: { base: 60, min: 0, max: 100, step: 10, perClick: 10, unit: "click" },
+  },
+  // AMG GT3 Evo (shared by M4 GT3 Evo): 0–10 wing clicks (base 5, 0.6° per click)
+  "amg-gt3": {
+    ...rigidBaseline(CONFIGS["amg-gt3"], "amg-gt3"),
+    brakeBiasRangePct: [56, 70],
+    rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" },
+  },
+  // BMW M6 GT3: rear wing 0–10° (base 7°) [spec setup.ini WING_3]; torque bias 63.4–86.2% in 0.3% steps (base 66.1%)
+  "bmw-m6-gt3": {
+    ...rigidBaseline(CONFIGS["bmw-m6-gt3"], "bmw-m6-gt3"),
+    brakeBiasRangePct: [63.4, 86.2],
+    rearWing: { base: 7, min: 0, max: 10, step: 1, unit: "deg" },
+  },
+  // LC-LMDH: rear wing 1.0–9.0° in 0.5° clicks (base 5.5°), BBW bias 48–68% (0.2% steps)
+  "lc-lmdh": {
+    ...rigidBaseline(CONFIGS["lc-lmdh"], "lc-lmdh"),
+    brakeBiasRangePct: [48, 68],
+    toeFrontDeg: -0.12,
+    toeRearDeg: 0.12,
+    rearWing: { base: 5.5, min: 1.0, max: 9.0, step: 0.5, perClick: 0.5, unit: "deg" },
+  },
+  // MTRacing 496R: rear wing 1–15° (base 8°) [spec setup.ini WING_2]; bias 52–78%
+  "mtr-496r": {
+    ...rigidBaseline(CONFIGS["mtr-496r"], "mtr-496r"),
+    brakeBiasRangePct: [52, 78],
+    rearWing: { base: 8, min: 1, max: 15, step: 1, unit: "deg" },
+  },
+  // Pagani Zonda C12R: rear brakes only (no bias), fixed aero [spec setup.ini]
+  "zonda-c12r": rigidBaseline(CONFIGS["zonda-c12r"], "zonda-c12r"),
+  // Nissan Skyline R33 JGTC GT500: front splitter 0–6° (base 2°), rear wing 0–10° (base 4°) [spec setup.ini WING_0/1]
+  "nissan-r33-jgtc": {
+    ...rigidBaseline(CONFIGS["nissan-r33-jgtc"], "nissan-r33-jgtc"),
+    brakeBiasRangePct: [50, 80],
+    frontWing: { label: "frontSplitter", base: 2, min: 0, max: 6, step: 1, unit: "deg" },
+    rearWing: { base: 4, min: 0, max: 10, step: 1, unit: "deg" },
+  },
+  // Nissan Skyline R32 JTCC Group A: fixed homologated bodywork, bias 52–80%
+  "nissan-r32-jtcc": { ...rigidBaseline(CONFIGS["nissan-r32-jtcc"], "nissan-r32-jtcc"), brakeBiasRangePct: [52, 80] },
+  // BMW M1 Procar: fixed front spoiler, rear wing 1–6° (base 3°) [spec setup.ini WING_2], bias 48–80%
+  "bmw-m1-procar": {
+    ...rigidBaseline(CONFIGS["bmw-m1-procar"], "bmw-m1-procar"),
+    brakeBiasRangePct: [48, 80],
+    rearWing: { base: 3, min: 1, max: 6, step: 1, unit: "deg" },
+  },
+  // Chaparral 2D 1966 & 1967: aero kits are switches (Aero Package), mechanical bias 48–80%, overrun engine braking
+  "chaparral-2d": {
+    ...rigidBaseline(CONFIGS["chaparral-2d"], "chaparral-2d"),
+    brakeBiasRangePct: [48, 80],
+    engineBrakingPct: 100 * CHAPARRAL_ENGINE_BRAKING,
+  },
+  "chaparral-2d-67": {
+    ...rigidBaseline(CONFIGS["chaparral-2d-67"], "chaparral-2d-67"),
+    brakeBiasRangePct: [48, 80],
+    engineBrakingPct: 100 * CHAPARRAL_ENGINE_BRAKING,
+  },
+  // Porsche 934 Turbo RSR: fixed spoiler & whale-tail wing, mechanical bias 52–80%, wastegate boost adjuster
+  "porsche-934-rsr": { ...rigidBaseline(CONFIGS["porsche-934-rsr"], "porsche-934-rsr"), brakeBiasRangePct: [52, 80] },
+  // Production road cars: no cockpit brake bias, no wings
+  liana: rigidBaseline(CONFIGS.liana, "liana"),
+  "vw-scirocco-gtx": rigidBaseline(CONFIGS["vw-scirocco-gtx"], "vw-scirocco-gtx"),
+  // KA100 Senior sprint kart: no wings, rear brake only, solid live axle
+  ka100: rigidBaseline(CONFIGS.ka100, "ka100"),
+};
+
+const clampTo = (v: number, r: { min: number; max: number }) => Math.max(r.min, Math.min(r.max, v));
+
 /** Cars with no dampers to set: a kart's corners are its frame, damped by its own flex (kart/Ka100Config.ts) */
 export const NO_DAMPERS: ReadonlySet<VehicleModelId> = new Set(["ka100"]);
 
@@ -237,7 +322,33 @@ export const NO_DAMPERS: ReadonlySet<VehicleModelId> = new Set(["ka100"]);
 const TC_SLIP_ANGLE_CARS: ReadonlySet<VehicleModelId> = new Set(["amg-gt3", "lc-lmdh"]);
 
 /**
- * An anti-roll bar on the games' 1–21 scale (11 the baseline, 5 % a step), with 0 "Detached" (the bar off, −100 %) on
+ * Cars that actually have cockpit/ECU multi-map engine selection IRL:
+ * modern F1, 2007 F1, GT3s, LMDh, modern track prototype (496R), and 1998 GT500 (Motec/Nismo ECU).
+ * Analog/carbureted/mechanical-injection classics, production road cars, Zonda C12R, and the KA100 kart do not.
+ */
+const ENGINE_MAP_CARS: ReadonlySet<VehicleModelId> = new Set([
+  "lc26",
+  "lc25",
+  "f12026-car",
+  "f1-2007",
+  "amg-gt3",
+  "bmw-m6-gt3",
+  "lc-lmdh",
+  "mtr-496r",
+  "nissan-r33-jgtc",
+]);
+
+/** Homologated FIA GT3 cars whose differential ramps are fixed by regulations (only preload is adjusted in the garage) */
+const HOMOLOGATED_PRELOAD_ONLY_DIFF: ReadonlySet<VehicleModelId> = new Set(["amg-gt3", "bmw-m6-gt3"]);
+
+/** Modern race cars that use damper-shaft corner packers in the garage */
+const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set(["amg-gt3", "bmw-m6-gt3", "lc-lmdh", "mtr-496r"]);
+
+/** Classic turbocharged race cars with adjustable wastegate boost pressure */
+const TURBO_BOOST_CARS: ReadonlySet<VehicleModelId> = new Set(["porsche-934-rsr", "nissan-r32-jtcc", "nissan-r33-jgtc"]);
+
+/**
+ * An anti-roll bar on the 1–21 scale (11 the baseline, 5 % a step), with 0 "Detached" (the bar off, −100 %) on
  * a car whose data allows it
  */
 function arbParam(key: "arbFrontPct" | "arbRearPct", label: SetupLabel, detachable: boolean, fx: SetupEffect): SetupParam {
@@ -261,8 +372,8 @@ function arbParam(key: "arbFrontPct" | "arbRearPct", label: SetupLabel, detachab
 }
 
 /**
- * A chassis offset shown on a game-style scale: display = base + offset × perUnit. The slider runs over the
- * display range [min, max] (clipped to what the offset allows).
+ * A chassis offset shown on a display scale: display = base + offset × perUnit. The slider runs over the
+ * display range [min, max] (clipped to what the offset allows, snapped to whole steps from the baseline).
  */
 function chassisParam(
   key: keyof ChassisSetup,
@@ -270,7 +381,6 @@ function chassisParam(
 ): SetupParam {
   const k = o.perUnit ?? 1;
   const lim = CHASSIS_LIMITS[key];
-  // Range in whole steps from the baseline, so the slider (which snaps to min + n·step) lands on the baseline
   const lo = Math.max(o.min, o.base + Math.min(lim.min * k, lim.max * k));
   const hi = Math.min(o.max, o.base + Math.max(lim.min * k, lim.max * k));
   const eps = 1e-6;
@@ -334,11 +444,13 @@ function tyreParam(
 }
 
 const psi = (v: number) => `${v.toFixed(1)} psi`;
-const deg2 = (v: number) => `${v.toFixed(2)}°`;
+const deg1 = (v: number) => `${v.toFixed(1)}°`;
+const degInt = (v: number) => `${Math.round(v)}°`;
 const camber = (v: number) => `${v.toFixed(1)}°`;
 const toe = (v: number) =>
   Math.abs(v) < 0.005 ? "0.00°" : tx(v > 0 ? "game.setupSheet.toeIn" : "game.setupSheet.toeOut", { angle: `${Math.abs(v).toFixed(2)}°` });
 const pct = (v: number) => `${Math.round(v)}%`;
+const signedPct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v)}%`;
 const mm = (v: number) => `${Math.round(v)} mm`;
 const int = (v: number) => String(Math.round(v));
 /** Diff levels 1–12 on F1's 10–100 % scale */
@@ -354,10 +466,14 @@ const FX = {
   frontWing: effect("frontWing"),
   rearWing: effect("rearWing"),
   diffOn: effect("diffOn"),
+  diffMid: effect("diffMid"),
   diffOff: effect("diffOff"),
+  diffPower: effect("diffPower"),
+  diffCoast: effect("diffCoast"),
   engineBraking: effect("engineBraking"),
   camberFront: effect("camberFront"),
   camberRear: effect("camberRear"),
+  casterFront: effect("casterFront"),
   toeFront: effect("toeFront"),
   toeRear: effect("toeRear"),
   springFront: effect("springFront"),
@@ -389,6 +505,13 @@ const FX = {
   ductRear: effect("ductRear"),
   radiator: effect("radiator"),
   gearSet: effect("gearSet"),
+  finalDrive: effect("finalDrive"),
+  rearSprocket: effect("rearSprocket"),
+  turboBoost: effect("turboBoost"),
+  awdCentreLock: effect("awdCentreLock"),
+  frontTorsionBar: effect("frontTorsionBar"),
+  frontTrackWidth: effect("frontTrackWidth"),
+  rearTrackWidth: effect("rearTrackWidth"),
   heaveSpring: effect("heaveSpring"),
   heavePacker: effect("heavePacker"),
   cornerPacker: effect("cornerPacker"),
@@ -406,9 +529,90 @@ export const ENGINE_MAP_LABELS: readonly string[] = Object.defineProperties(["",
   5: { get: () => tx("game.setupSheet.engineMapSave"), enumerable: true },
 });
 
+/** Wing parameter using each car's true click/angle range */
+function wingParam(key: "frontWingClicks" | "rearWingClicks", w: WingScale, fallbackLabel: SetupLabel, fx: SetupEffect): SetupParam {
+  const format = w.unit === "deg" ? (w.step < 1 ? deg1 : degInt) : int;
+  return chassisParam(key, {
+    label: w.label ?? fallbackLabel,
+    base: w.base,
+    perUnit: w.perClick ?? 1,
+    min: w.min,
+    max: w.max,
+    step: w.step,
+    format,
+    fx,
+  });
+}
+
+/** Front kingpin caster angle (deg), anchored on the car's true 3D hardpoint caster */
+function casterParam(b: CarBaseline, step = 0.2, minusMax = 3, plusMax = 4): SetupParam {
+  return chassisParam("casterFrontDeg", {
+    label: "frontCaster",
+    base: b.casterFrontDeg,
+    min: Math.max(0, Number((b.casterFrontDeg - minusMax).toFixed(1))),
+    max: Number((b.casterFrontDeg + plusMax).toFixed(1)),
+    step,
+    format: deg1,
+    fx: FX.casterFront,
+  });
+}
+
+/** Mechanical LSD power & coast lock (%) for cars with adjustable mechanical diff ramps */
+function lsdRampParams(b: CarBaseline): SetupParam[] {
+  const step = b.diffPowerPct < 15 || b.diffCoastPct < 15 ? 2 : 5;
+  return [
+    chassisParam("diffPowerPct", {
+      label: "diffPower",
+      base: b.diffPowerPct,
+      min: Math.max(4, b.diffPowerPct - 40),
+      max: Math.min(95, b.diffPowerPct + 40),
+      step,
+      format: pct,
+      fx: FX.diffPower,
+    }),
+    chassisParam("diffCoastPct", {
+      label: "diffCoast",
+      base: b.diffCoastPct,
+      min: Math.max(4, b.diffCoastPct - 40),
+      max: Math.min(95, b.diffCoastPct + 40),
+      step,
+      format: pct,
+      fx: FX.diffCoast,
+    }),
+  ];
+}
+
+/** Final drive ratio adjuster for race cars without homologated gear sets */
+function finalDriveParam(b: CarBaseline): SetupParam {
+  return chassisParam("finalDrivePct", {
+    label: "finalDrive",
+    base: 0,
+    min: -12,
+    max: 12,
+    step: 1,
+    format: (v) => (b.finalDrive * (1 + v / 100)).toFixed(2),
+    fx: FX.finalDrive,
+  });
+}
+
+/** Wastegate boost pressure adjuster (bar) for classic turbo race cars */
+function turboBoostParam(cfg: CarPhysicsConfig): SetupParam | null {
+  const bar = cfg.engine.turbo?.displayMaxBoostBar ?? 0;
+  if (bar <= 0) return null;
+  return chassisParam("turboBoostPct", {
+    label: "turboBoost",
+    base: 0,
+    min: -35,
+    max: 0,
+    step: 5,
+    format: (v) => `${(bar * (1 + v / 100)).toFixed(2)} bar`,
+    fx: FX.turboBoost,
+  });
+}
+
 /**
  * Bump and rebound, slow and fast, front and rear: clicks 0–16 with the baseline at 8, each click 5 % of the
- * car's own baseline damping. Every car shares the page; the physics scales each car's damper curves.
+ * car's own baseline damping.
  */
 const dampers = (): SetupParam[] => {
   const damper = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
@@ -425,46 +629,82 @@ const dampers = (): SetupParam[] => {
   ];
 };
 
+const pctOf = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
+  chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: signedPct, fx });
+
+const rateParam = (key: keyof ChassisSetup, label: SetupLabel, baseNmm: number, fx: SetupEffect) =>
+  chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: (v) => `${Math.round(baseNmm * (1 + v / 100))} N/mm`, fx });
+
 /**
- * The parameters every car shares on its electronics page, with a car's own: the slip-angle traction dial, a
- * prototype's hybrid dials
+ * Electronics page parameters:
+ * - When `assistPreset === "pro"`, only shows the electronics the real car actually has (factory TC, factory ABS,
+ *   real ECU engine maps, hybrid deploy/regen dials). Cars with none omit the Electronics tab completely on Pro.
+ * - When `assistPreset` is `"semi_pro"`, `"assisted"`, or omitted (for clamping/sharing setups across presets),
+ *   assist-permitted TC/ABS dials remain available alongside the car's own electronics.
  */
-const electronics = (vehicle?: VehicleModelId): SetupParam[] => {
-  const cfg = vehicle ? CONFIGS[vehicle] : null;
-  const dials = cfg?.hybridDials;
+function electronicsParams(vehicle: VehicleModelId, assistPreset?: AssistPreset): SetupParam[] {
+  const cfg = CONFIGS[vehicle];
+  const dials = cfg.hybridDials;
+  const factory = factoryProAids(vehicle);
+  const pro = assistPreset === "pro";
+  const showTc = !pro || factory.tc;
+  const showAbs = !pro || factory.abs;
+  const showMap = ENGINE_MAP_CARS.has(vehicle);
   const off = (v: number) => (v === 0 ? tx("game.setupSheet.dialOff") : int(v));
+  const params: SetupParam[] = [];
+  if (showTc) {
+    params.push(
+      tunerParam("tcLevel", { label: TC_SLIP_ANGLE_CARS.has(vehicle) ? "tcSlip" : "tc1", base: factory.tc ? factory.tcLevel : 5, min: 0, max: 12, step: 1, format: off, fx: FX.tc }),
+      tunerParam("tc2Level", { label: TC_SLIP_ANGLE_CARS.has(vehicle) ? "tcCut" : "tc2", base: 6, min: 1, max: 12, step: 1, format: int, fx: FX.tc2 })
+    );
+    if (TC_SLIP_ANGLE_CARS.has(vehicle)) {
+      params.push(tunerParam("tcSlipAngleLevel", { label: "tcSlipAngle", base: 10, min: 0, max: 12, step: 1, format: off, fx: FX.tcSlipAngle }));
+    }
+  }
+  if (showAbs) {
+    params.push(tunerParam("absLevel", { label: "abs", base: factory.abs ? factory.absLevel : 5, min: 0, max: 12, step: 1, format: off, fx: FX.abs }));
+  }
+  if (showMap) {
+    params.push(tunerParam("engineMap", { label: "engineMap", base: 2, min: 1, max: 5, step: 1, format: (v) => ENGINE_MAP_LABELS[v] ?? int(v), fx: FX.map }));
+  }
+  if (dials) {
+    params.push(
+      tunerParam("motorDeployKw", {
+        label: "motorDeployment",
+        base: dials.deployStepsKw[dials.defaultDeployIndex],
+        min: Math.min(...dials.deployStepsKw),
+        max: Math.max(...dials.deployStepsKw),
+        step: 10,
+        format: (v) => `${Math.round(v)} kW`,
+        fx: FX.motorDeploy,
+      }),
+      tunerParam("regenKw", {
+        label: "regeneration",
+        base: dials.regenStepsKw[dials.defaultRegenIndex],
+        min: Math.min(...dials.regenStepsKw),
+        max: Math.max(...dials.regenStepsKw),
+        step: 10,
+        format: (v) => `${Math.round(v)} kW`,
+        fx: FX.regen,
+      })
+    );
+  }
+  return params;
+}
+
+function electronicsGroup(vehicle: VehicleModelId, assistPreset?: AssistPreset): SetupGroup[] {
+  const params = electronicsParams(vehicle, assistPreset);
+  if (assistPreset === "pro" && params.length === 0) return [];
   return [
-    tunerParam("tcLevel", { label: vehicle && TC_SLIP_ANGLE_CARS.has(vehicle) ? "tcSlip" : "tc1", base: 5, min: 0, max: 12, step: 1, format: off, fx: FX.tc }),
-    tunerParam("tc2Level", { label: vehicle && TC_SLIP_ANGLE_CARS.has(vehicle) ? "tcCut" : "tc2", base: 6, min: 1, max: 12, step: 1, format: int, fx: FX.tc2 }),
-    ...(vehicle && TC_SLIP_ANGLE_CARS.has(vehicle)
-      ? [tunerParam("tcSlipAngleLevel", { label: "tcSlipAngle", base: 5, min: 0, max: 12, step: 1, format: off, fx: FX.tcSlipAngle })]
-      : []),
-    tunerParam("absLevel", { label: "abs", base: 5, min: 0, max: 12, step: 1, format: off, fx: FX.abs }),
-    tunerParam("engineMap", { label: "engineMap", base: 2, min: 1, max: 5, step: 1, format: (v) => ENGINE_MAP_LABELS[v] ?? int(v), fx: FX.map }),
-    ...(dials
-      ? [
-          tunerParam("motorDeployKw", {
-            label: "motorDeployment",
-            base: dials.deployStepsKw[dials.defaultDeployIndex],
-            min: Math.min(...dials.deployStepsKw),
-            max: Math.max(...dials.deployStepsKw),
-            step: 10,
-            format: (v) => `${Math.round(v)} kW`,
-            fx: FX.motorDeploy,
-          }),
-          tunerParam("regenKw", {
-            label: "regeneration",
-            base: dials.regenStepsKw[dials.defaultRegenIndex],
-            min: Math.min(...dials.regenStepsKw),
-            max: Math.max(...dials.regenStepsKw),
-            step: 10,
-            format: (v) => `${Math.round(v)} kW`,
-            fx: FX.regen,
-          }),
-        ]
-      : []),
+    {
+      id: "electronics",
+      get label() { return tx("game.setupGroups.electronics"); },
+      get short() { return tx("game.setupGroups.electronicsShort"); },
+      extras: ["assists"],
+      params,
+    },
   ];
-};
+}
 
 /** One cold pressure per tyre (a real car's pressures are set wheel by wheel) */
 const tyrePressures = (r: TyreRanges, d: TyreSetup): SetupParam[] =>
@@ -479,19 +719,21 @@ const tyrePressures = (r: TyreRanges, d: TyreSetup): SetupParam[] =>
     tyreParam(key, label, r.pressurePsi, d.coldPressurePsi[k], (t) => t.coldPressurePsi[k], (t, v) => ({ ...t, coldPressurePsi: { ...t.coldPressurePsi, [k]: v } }), psi, FX.coldPsi)
   );
 
-const cambers = (r: TyreRanges, d: TyreSetup): SetupParam[] => [
-  tyreParam("camberFront", "frontCamber", r.camberFrontDeg, d.camberDeg.front, (t) => t.camberDeg.front, (t, v) => ({ ...t, camberDeg: { ...t.camberDeg, front: v } }), camber, FX.camberFront, true),
-  tyreParam("camberRear", "rearCamber", r.camberRearDeg, d.camberDeg.rear, (t) => t.camberDeg.rear, (t, v) => ({ ...t, camberDeg: { ...t.camberDeg, rear: v } }), camber, FX.camberRear, true),
+const cambers = (r: TyreRanges, d: TyreSetup, includeRear = true): SetupParam[] => [
+  ...(r.camberFrontDeg.max > r.camberFrontDeg.min
+    ? [tyreParam("camberFront", "frontCamber", r.camberFrontDeg, d.camberDeg.front, (t) => t.camberDeg.front, (t, v) => ({ ...t, camberDeg: { ...t.camberDeg, front: v } }), camber, FX.camberFront, true)]
+    : []),
+  ...(includeRear && r.camberRearDeg.max > r.camberRearDeg.min
+    ? [tyreParam("camberRear", "rearCamber", r.camberRearDeg, d.camberDeg.rear, (t) => t.camberDeg.rear, (t, v) => ({ ...t, camberDeg: { ...t.camberDeg, rear: v } }), camber, FX.camberRear, true)]
+    : []),
 ];
 
 /**
- * Tyre blankets, on or off: the car's own way unless the player picks (a car raced on blankets has them on; the LC26,
- * with no config here, is one). On, the tyres leave the garage at the blankets' warmth at every start; off, a car
- * raced on blankets leaves on cold tyres too when its start is a cold one
+ * Tyre blankets, on or off: the car's own way unless the player picks (a car raced on blankets has them on; others off).
  */
 const blanketParam = (vehicle: VehicleModelId): SetupParam => {
   const cfg = CONFIGS[vehicle];
-  const base = !cfg || racesOnBlankets(cfg.tyreCompounds[cfg.compoundSlots.soft]!.pressureData) ? 1 : 0;
+  const base = vehicle === "lc26" || racesOnBlankets(cfg.tyreCompounds[cfg.compoundSlots.soft]!.pressureData) ? 1 : 0;
   return {
     id: "tyreBlankets",
     get label() { return tx("game.setupSheet.tyreBlankets"); },
@@ -508,21 +750,44 @@ const blanketParam = (vehicle: VehicleModelId): SetupParam => {
   };
 };
 
-/** Starting fuel (kg on the F1 cars, litres beside it on the GT3s, which are fuelled by the litre) */
+/** Starting fuel (kg on F1 cars, litres + kg on closed-wheel cars and kart) */
 const fuelGroup = (vehicle: VehicleModelId): SetupGroup => {
   const f = FUEL_LOAD[vehicle];
-  const litres = SETUP_CLASS[vehicle] === "gt3";
-  const format = (v: number) => (litres ? `${Math.round(v / FUEL_KG_PER_L)} L · ${Math.round(v)} kg` : `${Math.round(v)} kg`);
+  const litres = SETUP_CLASS[vehicle] !== "f1";
+  const format = (v: number) => (litres ? `${Math.round(v / FUEL_KG_PER_L)} L · ${v < 10 ? v.toFixed(1) : Math.round(v)} kg` : `${Math.round(v)} kg`);
+  const step = vehicle === "ka100" ? 0.5 : 1;
   return {
     id: "fuel",
     get label() { return tx("game.setupGroups.fuel"); },
     get short() { return tx("game.setupGroups.fuelShort"); },
-    params: [chassisParam("fuelDeltaKg", { label: "startingFuel", base: f.defaultKg, min: f.minKg, max: f.maxKg, step: 1, format, fx: FX.fuel })],
+    params: [chassisParam("fuelDeltaKg", { label: "startingFuel", base: f.defaultKg, min: f.minKg, max: f.maxKg, step, format, fx: FX.fuel })],
   };
 };
 
-/** The F1 sheet: shared by every F1 car */
-function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup): SetupGroup[] {
+/** Brake bias parameter using each car's own baseline, range and adjuster step */
+function brakeBiasParam(vehicle: VehicleModelId, b: CarBaseline, defaultRange: readonly [number, number]): SetupParam {
+  const cfg = CONFIGS[vehicle];
+  const step = cfg.brakes.ebbStep && cfg.brakes.ebbStep < 0.005 ? Number((cfg.brakes.ebbStep * 100).toFixed(2)) : 0.5;
+  return tunerParam("brakeBiasPct", {
+    label: SETUP_CLASS[vehicle] === "f1" ? "frontBrakeBias" : "brakeBias",
+    base: b.brakeBiasPct ?? 60,
+    min: b.brakeBiasRangePct?.[0] ?? defaultRange[0],
+    max: b.brakeBiasRangePct?.[1] ?? defaultRange[1],
+    step,
+    format: (v) => `${v.toFixed(1)}%`,
+    fx: FX.bias,
+  });
+}
+
+/** The F1 sheet: modern 2025/2026 F1 and 2007 V8 F1 */
+function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
+  const cfg = CONFIGS[vehicle];
+  const susp = cfg.suspensions;
+  const hasThird = susp.front.heave.rate > 0 || susp.rear.heave.rate > 0;
+  const hasBbw = cfg.brakes.brakeByWire !== false;
+  const hasThreePhaseDiff = cfg.differential.threePhase === true;
+  const fw = b.frontWing ?? F1_MODERN_WING;
+  const rw = b.rearWing ?? F1_MODERN_WING;
   return [
     {
       id: "aero",
@@ -530,8 +795,11 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
       get short() { return tx("game.setupGroups.aerodynamicsShort"); },
       extras: ["aeroPackage"],
       params: [
-        chassisParam("frontWingClicks", { label: "frontWing", base: 25, min: 0, max: 50, step: 1, format: int, fx: FX.frontWing }),
-        chassisParam("rearWingClicks", { label: "rearWing", base: 25, min: 0, max: 50, step: 1, format: int, fx: FX.rearWing }),
+        wingParam("frontWingClicks", fw, "frontWing", FX.frontWing),
+        wingParam("rearWingClicks", rw, "rearWing", FX.rearWing),
+        ...(cfg.aero.cooling
+          ? [chassisParam("radiatorTapeSteps", { label: "radiatorOpening", base: 3, min: 1, max: 7, step: 1, format: int, fx: FX.radiator })]
+          : []),
       ],
     },
     {
@@ -540,7 +808,13 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
       get short() { return tx("game.setupGroups.transmissionShort"); },
       params: [
         tunerParam("diffExit", { label: "diffOnThrottle", base: 5, min: 1, max: 12, step: 1, format: diffPct, fx: FX.diffOn }),
+        ...(hasThreePhaseDiff
+          ? [tunerParam("diffMid", { label: "diffMidCorner", base: 5, min: 1, max: 12, step: 1, format: diffPct, fx: FX.diffMid })]
+          : []),
         tunerParam("diffEntry", { label: "diffOffThrottle", base: 3, min: 1, max: 12, step: 1, format: diffPct, fx: FX.diffOff }),
+        ...(vehicle === "f1-2007"
+          ? [chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: 5, max: 120, step: 5, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload })]
+          : []),
         chassisParam("engineBrakingPct", { label: "engineBraking", base: 100, min: 50, max: 100, step: 5, format: pct, fx: FX.engineBraking }),
       ],
     },
@@ -552,6 +826,7 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
         ...cambers(r, d),
         chassisParam("toeFrontDeg", { label: "frontToe", base: b.toeFrontDeg, min: -0.5, max: 0.3, step: 0.01, format: toe, fx: FX.toeFront }),
         chassisParam("toeRearDeg", { label: "rearToe", base: b.toeRearDeg, min: -0.1, max: 0.5, step: 0.01, format: toe, fx: FX.toeRear }),
+        casterParam(b, 0.2, 2, 3),
       ],
     },
     {
@@ -559,13 +834,20 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
       get label() { return tx("game.setupGroups.suspension"); },
       get short() { return tx("game.setupGroups.suspensionShort"); },
       params: [
-        // 1–41 as in the games: each step 1.5 % of the baseline rate, 21 the baseline
         chassisParam("springFrontPct", { label: "frontSuspension", base: 21, perUnit: 1 / 1.5, min: 1, max: 41, step: 1, format: int, fx: FX.springFront }),
         chassisParam("springRearPct", { label: "rearSuspension", base: 21, perUnit: 1 / 1.5, min: 1, max: 41, step: 1, format: int, fx: FX.springRear }),
         chassisParam("arbFrontPct", { label: "frontAntiRollBar", base: 11, perUnit: 1 / 5, min: 1, max: 21, step: 1, format: int, fx: FX.arbFront }),
         chassisParam("arbRearPct", { label: "rearAntiRollBar", base: 11, perUnit: 1 / 5, min: 1, max: 21, step: 1, format: int, fx: FX.arbRear }),
         chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 8, max: Math.round(b.rideFrontMm) + 10, step: 1, format: mm, fx: FX.rideFront }),
         chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 10, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),
+        ...(hasThird
+          ? [
+              pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
+              pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
+              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+            ]
+          : []),
       ],
     },
     {
@@ -580,8 +862,13 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
       get short() { return tx("game.setupGroups.brakesShort"); },
       params: [
         chassisParam("brakePowerPct", { label: "brakePressure", base: 100, min: 80, max: 100, step: 1, format: pct, fx: FX.brakePressure }),
-        tunerParam("brakeBiasPct", { label: "frontBrakeBias", base: 56, min: 50, max: 70, step: 0.5, format: (v) => `${v.toFixed(1)}%`, fx: FX.bias }),
-        tunerParam("brakeMigrationPct", { label: "brakeMigration", base: 2.5, min: 0, max: 6, step: 0.5, format: (v) => `${v.toFixed(1)}%`, fx: FX.migration }),
+        brakeBiasParam(vehicle, b, [50, 70]),
+        // Electronic brake migration only on BBW modern F1 cars (never mechanical-balance F1 2007)
+        ...(hasBbw
+          ? [tunerParam("brakeMigrationPct", { label: "brakeMigration", base: Number(((cfg.brakes.migration?.amount ?? 0.025) * 100).toFixed(1)), min: 0, max: 6, step: 0.5, format: (v) => `${v.toFixed(1)}%`, fx: FX.migration })]
+          : []),
+        chassisParam("brakeDuctFront", { label: "frontBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductFront }),
+        chassisParam("brakeDuctRear", { label: "rearBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductRear }),
       ],
     },
     {
@@ -591,35 +878,35 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
       extras: ["compound", "liveTyres"],
       params: [blanketParam(vehicle), ...tyrePressures(r, d)],
     },
-    {
-      id: "electronics",
-      get label() { return tx("game.setupGroups.electronics"); },
-      get short() { return tx("game.setupGroups.electronicsShort"); },
-      extras: ["assists"],
-      params: electronics(vehicle),
-    },
+    ...electronicsGroup(vehicle, assistPreset),
     fuelGroup(vehicle),
   ];
 }
 
-/**
- * The GT3 sheet: shared by every GT3 car, and by the road cars (closed-wheel cars with ABS / TC). The brake bias,
- * bump-stop and preload ranges reach each car's own baseline; the rear wing and aero packages only show on a car
- * that has a wing.
- */
-function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup): SetupGroup[] {
-  const hasWing = WING_CLICK_DEG[vehicle].rear > 0;
+/** Safe corner packer slider (allows reducing factory packers to 0 mm while never exceeding bump stop range minus 4 mm) */
+function cornerPackerParam(key: "cornerPackerFrontMm" | "cornerPackerRearMm", label: SetupLabel, baseMm: number, bumpStopRangeMm: number): SetupParam {
+  const maxSafe = Math.max(baseMm, Math.min(60, Math.round(bumpStopRangeMm) - 4));
+  return chassisParam(key, {
+    label,
+    base: baseMm,
+    min: 0,
+    max: maxSafe,
+    step: 1,
+    format: mm,
+    fx: FX.cornerPacker,
+  });
+}
+
+/** The GT3 & Modern Prototype sheet (AMG GT3 / M4 GT3, BMW M6 GT3, LC-LMDH, MTR 496R, Zonda C12R) */
+function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
   const cfg = CONFIGS[vehicle];
-  const susp = cfg?.suspensions;
-  const hasThird = (susp?.front.heave.rate ?? 0) > 0 || (susp?.rear.heave.rate ?? 0) > 0;
-  const rearBrakesOnly = (cfg?.brakes.front_bias ?? 1) < 0.05;
-  const pctOf = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
-    chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: (v) => `${v > 0 ? "+" : ""}${Math.round(v)}%`, fx });
-  const packerMm = (key: keyof ChassisSetup, label: SetupLabel, baseMm: number, fx: SetupEffect) =>
-    chassisParam(key, { label, base: Math.round(baseMm), min: 0, max: 60, step: 1, format: mm, fx });
-  const rate = (key: keyof ChassisSetup, label: SetupLabel, baseNmm: number, fx: SetupEffect) =>
-    // The slider runs in % of the baseline; the readout is the rate itself
-    chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: (v) => `${Math.round(baseNmm * (1 + v / 100))} N/mm`, fx });
+  const susp = cfg.suspensions;
+  const hasThird = susp.front.heave.rate > 0 || susp.rear.heave.rate > 0;
+  const rearBrakesOnly = cfg.brakes.front_bias < 0.05;
+  const hasCornerPackers = CORNER_PACKER_CARS.has(vehicle);
+  const preloadOnlyDiff = HOMOLOGATED_PRELOAD_ONLY_DIFF.has(vehicle);
+  const frontPackerBase = Math.round(1000 * (susp.front.bumpStop.packerGap ?? 0));
+  const rearPackerBase = Math.round(1000 * (susp.rear.bumpStop.packerGap ?? 0));
   return [
     {
       id: "tyres",
@@ -632,61 +919,39 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
         chassisParam("toeFrontDeg", { label: "frontToe", base: b.toeFrontDeg, min: -0.4, max: 0.4, step: 0.01, format: toe, fx: FX.toeFront }),
         chassisParam("toeRearDeg", { label: "rearToe", base: b.toeRearDeg, min: -0.4, max: 0.4, step: 0.01, format: toe, fx: FX.toeRear }),
         ...cambers(r, d),
+        casterParam(b, 0.2, 3, 4),
       ],
     },
-    {
-      id: "electronics",
-      get label() { return tx("game.setupGroups.electronics"); },
-      get short() { return tx("game.setupGroups.electronicsShort"); },
-      extras: ["assists"],
-      params: electronics(vehicle),
-    },
+    ...electronicsGroup(vehicle, assistPreset),
     {
       id: "mechanical",
       get label() { return tx("game.setupGroups.mechanicalGrip"); },
       get short() { return tx("game.setupGroups.mechanicalGripShort"); },
       params: [
-        arbParam("arbFrontPct", "frontAntiRollBar", susp?.front.allowNoArb === true, FX.arbFront),
-        arbParam("arbRearPct", "rearAntiRollBar", susp?.rear.allowNoArb === true, FX.arbRear),
+        arbParam("arbFrontPct", "frontAntiRollBar", susp.front.allowNoArb === true, FX.arbFront),
+        arbParam("arbRearPct", "rearAntiRollBar", susp.rear.allowNoArb === true, FX.arbRear),
         chassisParam("brakePowerPct", { label: "brakePower", base: 100, min: 80, max: 100, step: 1, format: pct, fx: FX.brakePressure }),
-        // No bias on a car braking on its rear axle alone (a kart)
-        ...(rearBrakesOnly
-          ? []
-          : [
-              tunerParam("brakeBiasPct", {
-                label: "brakeBias",
-                base: b.brakeBiasPct ?? 71,
-                min: b.brakeBiasRangePct?.[0] ?? 60,
-                max: b.brakeBiasRangePct?.[1] ?? 78,
-                // The adjuster's own click (0.2 % on the prototype's brake-by-wire)
-                step: cfg?.brakes.ebbStep && cfg.brakes.ebbStep < 0.005 ? Number((cfg.brakes.ebbStep * 100).toFixed(2)) : 0.5,
-                format: (v) => `${v.toFixed(1)}%`,
-                fx: FX.bias,
-              }),
-            ]),
-        ...(cfg?.brakes.brakeByWire !== false && cfg?.brakes.migration
-          ? [tunerParam("brakeMigrationPct", { label: "brakeMigration", base: cfg.brakes.migration.amount * 100, min: 0, max: 3, step: 0.1, format: (v) => `${v.toFixed(1)}%`, fx: FX.migration })]
+        ...(rearBrakesOnly ? [] : [brakeBiasParam(vehicle, b, [56, 78])]),
+        ...(cfg.brakes.brakeByWire !== false && cfg.brakes.migration
+          ? [tunerParam("brakeMigrationPct", { label: "brakeMigration", base: Number((cfg.brakes.migration.amount * 100).toFixed(1)), min: 0, max: 3, step: 0.1, format: (v) => `${v.toFixed(1)}%`, fx: FX.migration })]
           : []),
-        // The readout in % of the engine's overrun; the setup keeps the change from the default tune, in % of it
-        ...(b.engineBrakingPct !== undefined
-          ? [chassisParam("engineBrakingPct", { label: "engineBraking", base: b.engineBrakingPct, perUnit: b.engineBrakingPct / 100, min: 25, max: 100, step: 5, format: pct, fx: FX.engineBraking })]
-          : []),
-        // A rack slower than 16:1 (the 934's 16.9) keeps its own ratio as the slowest, and one quicker than 10:1 (a kart's
-        // 2.41) its own as the quickest
         chassisParam("steerRatioDelta", { label: "steeringRatio", base: b.steerRatio, min: Math.min(10, b.steerRatio), max: Math.max(16, b.steerRatio), step: 0.2, format: (v) => v.toFixed(1), fx: FX.steerRatio }),
-        rate("springFrontPct", "frontWheelRate", b.wheelRateFrontNmm, FX.wheelRateFront),
-        rate("springRearPct", "rearWheelRate", b.wheelRateRearNmm, FX.wheelRateRear),
-        rate("bumpStopRateFrontPct", "frontBumpStopRate", b.bumpStopRateFrontNmm, FX.bumpStopRate),
-        rate("bumpStopRateRearPct", "rearBumpStopRate", b.bumpStopRateRearNmm, FX.bumpStopRate),
+        rateParam("springFrontPct", "frontWheelRate", b.wheelRateFrontNmm, FX.wheelRateFront),
+        rateParam("springRearPct", "rearWheelRate", b.wheelRateRearNmm, FX.wheelRateRear),
+        rateParam("bumpStopRateFrontPct", "frontBumpStopRate", b.bumpStopRateFrontNmm, FX.bumpStopRate),
+        rateParam("bumpStopRateRearPct", "rearBumpStopRate", b.bumpStopRateRearNmm, FX.bumpStopRate),
         chassisParam("bumpStopRangeFrontMm", { label: "frontBumpStopRange", base: Math.round(b.bumpStopRangeFrontMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeFrontMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
         chassisParam("bumpStopRangeRearMm", { label: "rearBumpStopRange", base: Math.round(b.bumpStopRangeRearMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeRearMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
-        // No preload on a solid axle (a kart's, a locked differential far past the slider's 300 Nm)
-        ...(b.diffPreloadNm > 300
-          ? []
-          : [chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: Math.min(20, b.diffPreloadNm), max: 300, step: 10, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload })]),
-        packerMm("cornerPackerFrontMm", "frontCornerPackers", 1000 * (susp?.front.bumpStop.packerGap ?? 0), FX.cornerPacker),
-        packerMm("cornerPackerRearMm", "rearCornerPackers", 1000 * (susp?.rear.bumpStop.packerGap ?? 0), FX.cornerPacker),
-        ...(cfg?.gearSets && cfg.gearSets.length > 1
+        chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: Math.min(20, b.diffPreloadNm), max: 300, step: 10, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload }),
+        // Prototypes tune LSD power/coast ramps; FIA GT3 homologates ramp angles and only adjusts preload
+        ...(preloadOnlyDiff ? [] : lsdRampParams(b)),
+        ...(hasCornerPackers
+          ? [
+              cornerPackerParam("cornerPackerFrontMm", "frontCornerPackers", frontPackerBase, b.bumpStopRangeFrontMm),
+              cornerPackerParam("cornerPackerRearMm", "rearCornerPackers", rearPackerBase, b.bumpStopRangeRearMm),
+            ]
+          : []),
+        ...(cfg.gearSets && cfg.gearSets.length > 1
           ? [
               chassisParam("gearRatioSet", {
                 label: "gearSet",
@@ -698,7 +963,9 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
                 fx: FX.gearSet,
               }),
             ]
-          : []),
+          : !preloadOnlyDiff
+            ? [finalDriveParam(b)]
+            : []),
       ],
     },
     ...(hasThird
@@ -710,8 +977,8 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
             params: [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
               pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
-              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * (susp?.front.heave.packerGap ?? 0)), min: 0, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
-              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * (susp?.rear.heave.packerGap ?? 0)), min: 0, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
               pctOf("heaveBumpFrontPct", "frontThirdBump", FX.bump),
               pctOf("heaveBumpRearPct", "rearThirdBump", FX.bump),
               pctOf("heaveFastBumpFrontPct", "frontThirdFastBump", FX.fastBump),
@@ -724,30 +991,25 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
           } satisfies SetupGroup,
         ]
       : []),
-    ...(NO_DAMPERS.has(vehicle)
-      ? []
-      : [
-          {
-            id: "dampers",
-            get label() { return tx("game.setupGroups.dampers"); },
-            get short() { return tx("game.setupGroups.dampersShort"); },
-            params: dampers(),
-          } satisfies SetupGroup,
-        ]),
+    {
+      id: "dampers",
+      get label() { return tx("game.setupGroups.dampers"); },
+      get short() { return tx("game.setupGroups.dampersShort"); },
+      params: dampers(),
+    },
     {
       id: "aero",
       get label() { return tx("game.setupGroups.aero"); },
       get short() { return tx("game.setupGroups.aeroShort"); },
-      // The garage hides the package choice on a car whose packages are all one (`hasOneAeroPackage`): a car with no
-      // wing step can still have a kit to bolt on
       extras: ["aeroPackage"],
       params: [
         chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 15, max: Math.round(b.rideFrontMm) + 15, step: 1, format: mm, fx: FX.rideFront }),
         chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 15, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),
-        ...(hasWing ? [chassisParam("rearWingClicks", { label: "rearWing", base: 5, min: 0, max: 10, step: 1, format: int, fx: FX.rearWing })] : []),
+        ...(b.frontWing && WING_CLICK_DEG[vehicle].front > 0 ? [wingParam("frontWingClicks", b.frontWing, "frontWing", FX.frontWing)] : []),
+        ...(b.rearWing && WING_CLICK_DEG[vehicle].rear > 0 ? [wingParam("rearWingClicks", b.rearWing, "rearWing", FX.rearWing)] : []),
         chassisParam("brakeDuctFront", { label: "frontBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductFront }),
         chassisParam("brakeDuctRear", { label: "rearBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductRear }),
-        ...(cfg?.aero.cooling
+        ...(cfg.aero.cooling
           ? [chassisParam("radiatorTapeSteps", { label: "radiatorOpening", base: 3, min: 1, max: 7, step: 1, format: int, fx: FX.radiator })]
           : []),
       ],
@@ -756,10 +1018,180 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
   ];
 }
 
-/** The setup sheet of a car: its class's parameters on that car's baseline */
-export function setupSheet(vehicle: VehicleModelId, tyreRanges: TyreRanges, tyreDefaults: TyreSetup): SetupGroup[] {
+/** Classic race cars (1966–1998): mechanical suspension, LSD ramps, final drive, classic turbo boost & AWD split */
+function classicSheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
+  const cfg = CONFIGS[vehicle];
+  const susp = cfg.suspensions;
+  const boost = TURBO_BOOST_CARS.has(vehicle) ? turboBoostParam(cfg) : null;
+  return [
+    {
+      id: "tyres",
+      get label() { return tx("game.setupGroups.tyres"); },
+      get short() { return tx("game.setupGroups.tyresShort"); },
+      extras: ["compound", "liveTyres"],
+      params: [
+        blanketParam(vehicle),
+        ...tyrePressures(r, d),
+        ...cambers(r, d),
+        chassisParam("toeFrontDeg", { label: "frontToe", base: b.toeFrontDeg, min: -0.4, max: 0.4, step: 0.01, format: toe, fx: FX.toeFront }),
+        chassisParam("toeRearDeg", { label: "rearToe", base: b.toeRearDeg, min: -0.4, max: 0.4, step: 0.01, format: toe, fx: FX.toeRear }),
+        casterParam(b, 0.2, 3, 4),
+      ],
+    },
+    {
+      id: "chassis",
+      get label() { return tx("game.setupGroups.chassis"); },
+      get short() { return tx("game.setupGroups.chassisShort"); },
+      params: [
+        rateParam("springFrontPct", "frontWheelRate", b.wheelRateFrontNmm, FX.wheelRateFront),
+        rateParam("springRearPct", "rearWheelRate", b.wheelRateRearNmm, FX.wheelRateRear),
+        arbParam("arbFrontPct", "frontAntiRollBar", susp.front.allowNoArb === true, FX.arbFront),
+        arbParam("arbRearPct", "rearAntiRollBar", susp.rear.allowNoArb === true, FX.arbRear),
+        chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 15, max: Math.round(b.rideFrontMm) + 15, step: 1, format: mm, fx: FX.rideFront }),
+        chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 15, max: Math.round(b.rideRearMm) + 15, step: 1, format: mm, fx: FX.rideRear }),
+        rateParam("bumpStopRateFrontPct", "frontBumpStopRate", b.bumpStopRateFrontNmm, FX.bumpStopRate),
+        rateParam("bumpStopRateRearPct", "rearBumpStopRate", b.bumpStopRateRearNmm, FX.bumpStopRate),
+        chassisParam("bumpStopRangeFrontMm", { label: "frontBumpStopRange", base: Math.round(b.bumpStopRangeFrontMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeFrontMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
+        chassisParam("bumpStopRangeRearMm", { label: "rearBumpStopRange", base: Math.round(b.bumpStopRangeRearMm), min: 5, max: Math.max(70, Math.round(b.bumpStopRangeRearMm) + 10), step: 1, format: mm, fx: FX.bumpStopRange }),
+      ],
+    },
+    {
+      id: "dampers",
+      get label() { return tx("game.setupGroups.dampers"); },
+      get short() { return tx("game.setupGroups.dampersShort"); },
+      params: dampers(),
+    },
+    {
+      id: "drivetrain",
+      get label() { return tx("game.setupGroups.drivetrain"); },
+      get short() { return tx("game.setupGroups.drivetrainShort"); },
+      params: [
+        ...lsdRampParams(b),
+        chassisParam("diffPreloadNm", { label: "diffPreload", base: b.diffPreloadNm, min: Math.min(5, b.diffPreloadNm), max: 250, step: 5, format: (v) => `${Math.round(v)} Nm`, fx: FX.preload }),
+        ...(cfg.awd
+          ? [pctOf("awdCentreLockPct", "awdCentreLock", FX.awdCentreLock)]
+          : []),
+        ...(boost ? [boost] : []),
+        finalDriveParam(b),
+        ...(b.engineBrakingPct !== undefined
+          ? [chassisParam("engineBrakingPct", { label: "engineBraking", base: b.engineBrakingPct, perUnit: b.engineBrakingPct / 100, min: 25, max: 100, step: 5, format: pct, fx: FX.engineBraking })]
+          : []),
+      ],
+    },
+    {
+      id: "brakesAero",
+      get label() { return tx("game.setupGroups.brakesAero"); },
+      get short() { return tx("game.setupGroups.brakesAeroShort"); },
+      extras: ["aeroPackage"],
+      params: [
+        chassisParam("brakePowerPct", { label: "brakePower", base: 100, min: 80, max: 100, step: 1, format: pct, fx: FX.brakePressure }),
+        brakeBiasParam(vehicle, b, [48, 80]),
+        chassisParam("brakeDuctFront", { label: "frontBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductFront }),
+        chassisParam("brakeDuctRear", { label: "rearBrakeDucts", base: 3, min: 0, max: 6, step: 1, format: int, fx: FX.ductRear }),
+        ...(b.frontWing && WING_CLICK_DEG[vehicle].front > 0 ? [wingParam("frontWingClicks", b.frontWing, "frontWing", FX.frontWing)] : []),
+        ...(b.rearWing && WING_CLICK_DEG[vehicle].rear > 0 ? [wingParam("rearWingClicks", b.rearWing, "rearWing", FX.rearWing)] : []),
+      ],
+    },
+    ...electronicsGroup(vehicle, assistPreset),
+    fuelGroup(vehicle),
+  ];
+}
+
+/** Production road cars (Suzuki Liana 1.6, VW Scirocco GTX 16V): pressures, factory alignment, fuel (and Liana factory ABS) */
+function roadSheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
+  return [
+    {
+      id: "tyres",
+      get label() { return tx("game.setupGroups.tyres"); },
+      get short() { return tx("game.setupGroups.tyresShort"); },
+      extras: ["compound", "liveTyres"],
+      params: [
+        blanketParam(vehicle),
+        ...tyrePressures(r, d),
+        ...cambers(r, d),
+        chassisParam("toeFrontDeg", { label: "frontToe", base: b.toeFrontDeg, min: -0.3, max: 0.3, step: 0.01, format: toe, fx: FX.toeFront }),
+        chassisParam("toeRearDeg", { label: "rearToe", base: b.toeRearDeg, min: -0.2, max: 0.4, step: 0.01, format: toe, fx: FX.toeRear }),
+      ],
+    },
+    ...electronicsGroup(vehicle, assistPreset),
+    fuelGroup(vehicle),
+  ];
+}
+
+/** KA100 Senior sprint kart: tyre pressures, front camber/toe/caster pills, torsion bar, track widths, spindle/cassette ride height, rear sprocket */
+function kartSheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: TyreSetup, assistPreset?: AssistPreset): SetupGroup[] {
+  const baseTeeth = Math.round(b.finalDrive * 10); // 84T on a 10T engine sprocket
+  return [
+    {
+      id: "tyres",
+      get label() { return tx("game.setupGroups.tyres"); },
+      get short() { return tx("game.setupGroups.tyresShort"); },
+      extras: ["compound", "liveTyres"],
+      params: [
+        blanketParam(vehicle),
+        ...tyrePressures(r, d),
+        // Front eccentric kingpin pills only (solid live rear axle has fixed 0° camber and 0° toe)
+        ...cambers(r, d, false),
+        chassisParam("toeFrontDeg", { label: "frontToe", base: b.toeFrontDeg, min: -0.5, max: 0.5, step: 0.05, format: toe, fx: FX.toeFront }),
+        casterParam(b, 0.5, 4, 4),
+      ],
+    },
+    {
+      id: "chassis",
+      get label() { return tx("game.setupGroups.chassis"); },
+      get short() { return tx("game.setupGroups.chassisShort"); },
+      params: [
+        pctOf("chassisTorsionPct", "frontTorsionBar", FX.frontTorsionBar),
+        chassisParam("trackWidthFrontMm", { label: "frontTrackWidth", base: b.trackWidthFrontMm, min: b.trackWidthFrontMm - 20, max: b.trackWidthFrontMm + 20, step: 2, format: mm, fx: FX.frontTrackWidth }),
+        chassisParam("trackWidthRearMm", { label: "rearTrackWidth", base: b.trackWidthRearMm, min: b.trackWidthRearMm - 30, max: b.trackWidthRearMm + 30, step: 5, format: mm, fx: FX.rearTrackWidth }),
+        chassisParam("rideHeightFrontMm", { label: "frontRideHeight", base: Math.round(b.rideFrontMm), min: Math.round(b.rideFrontMm) - 6, max: Math.round(b.rideFrontMm) + 6, step: 2, format: mm, fx: FX.rideFront }),
+        chassisParam("rideHeightRearMm", { label: "rearRideHeight", base: Math.round(b.rideRearMm), min: Math.round(b.rideRearMm) - 6, max: Math.round(b.rideRearMm) + 6, step: 2, format: mm, fx: FX.rideRear }),
+        chassisParam("brakePowerPct", { label: "brakePressure", base: 100, min: 80, max: 100, step: 1, format: pct, fx: FX.brakePressure }),
+      ],
+    },
+    {
+      id: "drivetrain",
+      get label() { return tx("game.setupGroups.drivetrain"); },
+      get short() { return tx("game.setupGroups.drivetrainShort"); },
+      params: [
+        // 1 tooth on an 84T sprocket ≈ 1.2 % of final drive (exact 0.2 % step multiple on CHASSIS_LIMITS.finalDrivePct)
+        chassisParam("finalDrivePct", {
+          label: "rearSprocket",
+          base: baseTeeth,
+          perUnit: 1 / 1.2,
+          min: baseTeeth - 10,
+          max: baseTeeth + 10,
+          step: 1,
+          format: (t) => `${Math.round(t)}T (${(Math.round(t) / 10).toFixed(1)}:1)`,
+          fx: FX.rearSprocket,
+        }),
+      ],
+    },
+    ...electronicsGroup(vehicle, assistPreset),
+    fuelGroup(vehicle),
+  ];
+}
+
+/** The setup sheet of a car: its authentic class parameters on that car's baseline */
+export function setupSheet(
+  vehicle: VehicleModelId,
+  tyreRanges: TyreRanges,
+  tyreDefaults: TyreSetup,
+  assistPreset?: AssistPreset
+): SetupGroup[] {
   const b = BASELINES[vehicle];
-  return SETUP_CLASS[vehicle] === "gt3" ? gt3Sheet(vehicle, b, tyreRanges, tyreDefaults) : f1Sheet(vehicle, b, tyreRanges, tyreDefaults);
+  switch (SETUP_CLASS[vehicle]) {
+    case "f1":
+      return f1Sheet(vehicle, b, tyreRanges, tyreDefaults, assistPreset);
+    case "gt3":
+      return gt3Sheet(vehicle, b, tyreRanges, tyreDefaults, assistPreset);
+    case "classic":
+      return classicSheet(vehicle, b, tyreRanges, tyreDefaults, assistPreset);
+    case "road":
+      return roadSheet(vehicle, b, tyreRanges, tyreDefaults, assistPreset);
+    case "kart":
+      return kartSheet(vehicle, b, tyreRanges, tyreDefaults, assistPreset);
+  }
 }
 
 const DUMMY_TYRE_RANGES: TyreRanges = {
@@ -809,7 +1241,7 @@ export function clampSetupToSheet(
       }
       const v = param.get(input);
       const clamped = Number.isFinite(v) ? Math.min(param.max, Math.max(param.min, v)) : param.base;
-      // Snap chassis parameters to real slider steps so between-step values (e.g. 2.37 clicks or 0.5 gear set) cannot pass through
+      // Snap chassis parameters to real slider steps so between-step values cannot pass through
       const safe =
         param.writes === "chassis" && param.step > 0
           ? Math.min(param.max, Math.max(param.min, Number((param.min + Math.round((clamped - param.min) / param.step) * param.step).toFixed(4))))

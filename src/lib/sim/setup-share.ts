@@ -45,7 +45,7 @@ const TUNER_BOUNDS: Readonly<Record<keyof GarageTuner, { min: number; max: numbe
   tc2Level: { min: 1, max: 12, step: 1 },
   tcSlipAngleLevel: { min: 0, max: 12, step: 1 },
   absLevel: { min: 0, max: 12, step: 1 },
-  brakeBiasPct: { min: 45, max: 80, step: 0.1 },
+  brakeBiasPct: { min: 45, max: 88, step: 0.1 },
   brakeMigrationPct: { min: 0, max: 6, step: 0.1 },
   diffEntry: { min: 1, max: 12, step: 1 },
   diffMid: { min: 1, max: 12, step: 1 },
