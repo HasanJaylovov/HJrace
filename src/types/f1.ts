@@ -350,6 +350,8 @@ export type DnfReason =
 /** One line of the final classification */
 export interface RaceResultEntry {
   position: number;
+  /** The racer's id: a multiplayer peer id (results-export.ts ties its laps and race control calls to it) */
+  id?: string;
   driverCode: string;
   name: string;
   teamColorHex: string;
