@@ -172,6 +172,11 @@ export interface SimulatorCar {
    */
   aiPlayerGap?(gapM: number): void;
   /**
+   * Explicit 3-tier AI physics LOD set by the race field each tick (`1`: near 2-substep rigid-body, `2`: mid
+   * 1-substep rigid-body + decimated autopilot, `3`: far plan-guided kinematic rail with zero collider queries).
+   */
+  aiPhysicsLod?(tier: 1 | 2 | 3): void;
+  /**
    * A plan's level-ground top speed is no limit to this car: in a tow it runs past it, held by its own drag (the race
    * field sets it unless the driver is told to lift, under a yellow or a blue flag)
    */

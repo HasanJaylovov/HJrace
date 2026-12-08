@@ -142,6 +142,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   aiTyreGrip: "localCall",
   tyreWearToCliff: "localCall",
   aiPlayerGap: "localCall",
+  aiPhysicsLod: "localCall",
   towBrakeLossMs2: "localCall",
   aiBaseSpeedProfile: "localCall",
   createAiPeerCar: "localCall",

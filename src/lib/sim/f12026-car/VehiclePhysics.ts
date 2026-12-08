@@ -1394,6 +1394,7 @@ const _kpGeo = { kpiRad: 0, casterRad: 0, scrubRadiusM: 0, casterTrailM: 0 };
 const _flatSpot = createFlatSpotSample();
 const _p = new THREE.Vector3();
 const _plankHit = createGroundHit();
+const _railRoadHit = createGroundHit();
 const _plankXs = new Float64Array(4);
 const _plankYs = new Float64Array(4);
 const _plankZs = new Float64Array(4);
@@ -1460,12 +1461,24 @@ export const AI_LITE_LEVERS = {
    */
   plankProbeOncePerStep: true,
   /**
-   * Substeps per outer step of an AI car the field marks far from the player (`aiFarDetail`), against the near AI
-   * car's 2 (2 keeps every AI car at the near detail)
+   * Substeps per outer step of an AI car the field marks far from the player (`aiFarDetail` / Tier 2), against the near
+   * AI car's 2 (2 keeps every AI car at the near detail)
    */
   farSubsteps: 1,
-  /** How far (m along the lap) from the player an AI car turns far (`setAiPlayerGap`), turning near again 50 m closer */
+  /** How far (m along the lap) from the player an AI car turns Tier 2 (`setAiPlayerGap`), turning Tier 1 again 50 m closer */
   farDistanceM: 300,
+  /** Distance from the player (m along the lap) beyond which an eligible isolated AI car may demote to Tier 3 rail */
+  railDistanceM: 600,
+  /** Distance from the player (m along the lap) inside which a Tier 3 AI car immediately promotes back to <= Tier 2 */
+  railExitDistanceM: 500,
+  /** Continuous seconds an AI car must stay eligible before demoting into Tier 3 kinematic rail */
+  railDwellS: 1.5,
+  /** Nearest active on-road AI car distance (m along the lap) inside which a car immediately promotes to <= Tier 2 */
+  battlePromoteM: 60,
+  /** Outer-step autopilot decimation divisor in Tier 2 (2 = 250 Hz autopilot on 500 Hz outer steps) */
+  tier2AutopilotDiv: 2,
+  /** Enables Tier 3 plan-guided kinematic rail simulation for distant isolated AI cars */
+  tier3Kinematic: true,
 };
 /** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
 const REAR_KIN_CACHE_M = 0.0005;
@@ -1480,16 +1493,30 @@ export class VehiclePhysics {
    * - 2 substeps (1 kHz) instead of 4 (2 kHz), skipping unused FFB subframe buffering
    */
   public aiLitePhysics = false;
-  /** An AI-lite car far from the player (`setAiPlayerGap`): stepped at `AI_LITE_LEVERS.farSubsteps` */
+  /** Explicit 3-tier AI physics LOD: 1 = near (2 substeps), 2 = mid (1 substep), 3 = far kinematic rail */
+  public aiLodTier: 1 | 2 | 3 = 1;
+  /** An AI-lite car far from the player (`setAiPlayerGap` / Tier >= 2): stepped at `AI_LITE_LEVERS.farSubsteps` */
   public aiFarDetail = false;
   /** Optional per-circuit road roughness and concrete slab bump profile (`src/lib/sim/road-texture.ts`) */
   public roadProfile: CircuitRoadProfile | null = null;
+
+  /** Sets the explicit 3-tier AI physics LOD (`1`: near, `2`: mid, `3`: far rail); player cars always stay Tier 1 */
+  public setAiLodTier(tier: 1 | 2 | 3): void {
+    if (!this.aiLitePhysics) {
+      this.aiLodTier = 1;
+      this.aiFarDetail = false;
+      return;
+    }
+    this.aiLodTier = tier;
+    this.aiFarDetail = tier >= 2;
+  }
 
   /** An AI-lite car's distance from the player along the lap (m, the field's each tick): far or near, with hysteresis */
   public setAiPlayerGap(gapM: number): void {
     if (!this.aiLitePhysics) return;
     const far = AI_LITE_LEVERS.farDistanceM;
     this.aiFarDetail = this.aiFarDetail ? gapM > far - 50 : gapM > far;
+    this.aiLodTier = this.aiFarDetail ? 2 : 1;
   }
   /** Counter for decimating slow-varying AI physics work (thermal 125 Hz, collider ground re-probe 250 Hz) */
   private aiStepTick = 0;
@@ -1798,10 +1825,10 @@ export class VehiclePhysics {
   /** The rear compressions and loaded radii (L, R) `rearKin` was solved at, for the AI-lite rear cache */
   private readonly rearKinKey = new Float64Array([NaN, NaN, NaN, NaN]);
   /**
-   * The plank's ground at each end (front, rear) from the outer step's first substep, for the AI-lite plank's later
-   * substeps: [found (0/1), x, z, height, nx, ny, nz] per end
+   * The plank's ground at each end (front, rear) or four corners (`applyWearingPlank`) from the outer step's first
+   * substep, for the AI-lite plank's later substeps: [found (0/1), x, z, height, nx, ny, nz] per point
    */
-  private readonly plankGroundRef = new Float64Array(14);
+  private readonly plankGroundRef = new Float64Array(28);
   private readonly wings: WingRuntime[];
   private tyres: [TyreRuntime, TyreRuntime];
   private readonly tyreByCompound = new Map<PhysicsTyreCompound, [TyreRuntime, TyreRuntime]>();
@@ -2727,6 +2754,297 @@ export class VehiclePhysics {
   /** The kinematic drive is over (the car goes back to the road through a placement) */
   public endKinematic(): void {
     this.kinLift = null;
+  }
+
+  /**
+   * Zero-collider Tier 3 kinematic rail step: updates chassis pose, velocity, yaw rate, wheel omegas, gear, engine
+   * speed, telemetry, and calibrated lightweight tyre wear / thermal equilibrium / ERS energy without calling
+   * `ground.query` or `roadAttitude`.
+   */
+  public driveTrackRail(
+    x: number,
+    y: number,
+    z: number,
+    yawRad: number,
+    gradeRad: number,
+    bankRad: number,
+    speedMs: number,
+    yawRateRadS: number,
+    steerRad: number,
+    throttle: number,
+    brake: number,
+    dt: number
+  ): void {
+    const stepDt = Math.max(0, dt);
+    const v = Math.max(0, speedMs);
+    const prevSpeed = this.velocity.length();
+    const clampedGrade = clamp(gradeRad, -ROAD_ATTITUDE_MAX_RAD, ROAD_ATTITUDE_MAX_RAD);
+    const clampedBank = clamp(bankRad, -ROAD_ATTITUDE_MAX_RAD, ROAD_ATTITUDE_MAX_RAD);
+    const pitch = Math.asin(this.staticPitchSin());
+    this.quaternion.setFromEuler(_kinEuler.set(pitch - clampedGrade, yawRad, clampedBank, 'YXZ'));
+    const cgLift = this.config.chassis.cgHeight + this.rideHeightOffsetM;
+    this.position.set(x, y + cgLift, z);
+    this.updateBasis();
+
+    this.prevVelocity.copy(this.velocity);
+    const cg = Math.cos(clampedGrade);
+    const sg = Math.sin(clampedGrade);
+    this.velocity.set(Math.sin(yawRad) * v * cg, v * sg, Math.cos(yawRad) * v * cg);
+    this.angularVelocity.set(0, yawRateRadS, 0);
+    this.wallPrevCg.copy(this.position);
+    this.wallPrevQuat.copy(this.quaternion);
+    this.wallContactStep = false;
+    this.wallImpactStep = 0;
+    this.wallContactNow = false;
+    this.timeAccumulator = 0;
+    this.lastStepTimeS = stepDt;
+    this.lastInputs = {
+      throttle: clamp(throttle, 0, 1),
+      brake: clamp(brake, 0, 1),
+      steer: clamp(-steerRad / Math.max(1e-3, this.maxSteerRad), -1, 1),
+    };
+
+    // Approximate aerodynamic vertical load & lateral/longitudinal work for realistic tyre wear & load telemetry
+    const qDyn = 0.5 * this.airDensity * v * v;
+    let aeroCl = 0;
+    let aeroFrontCl = 0;
+    let aeroCd = 0;
+    for (const wing of this.wings) {
+      const a = wing.spec.area;
+      const cl = wing.aoaCl.evaluate(wing.spec.angleDeg) * a;
+      aeroCl += cl;
+      if (wing.spec.positionZ > 0) aeroFrontCl += cl;
+      aeroCd += wing.aoaCd.evaluate(wing.spec.angleDeg) * a;
+    }
+    this.aeroDownN = Math.max(0, qDyn * aeroCl);
+    this.aeroFrontN = Math.max(0, qDyn * aeroFrontCl);
+    this.aeroDragN = Math.max(0, qDyn * aeroCd);
+    const frontAeroCornerN = 0.5 * this.aeroFrontN;
+    const rearAeroCornerN = 0.5 * Math.max(0, this.aeroDownN - this.aeroFrontN);
+
+    const sinGrade = Math.sin(clampedGrade);
+    const sinBank = Math.sin(clampedBank);
+    const axMs2 = stepDt > 1e-5 ? (v - prevSpeed) / stepDt : 0;
+    const ayMs2 = Math.abs(v * yawRateRadS);
+    const gWork = Math.hypot(axMs2, ayMs2);
+
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
+      const ai = w.isFront ? 0 : 1;
+      const rt = this.tyres[ai];
+      const td = rt.data;
+      const R0 = (w.isFront ? td.front : td.rear).radius;
+      const fz = this.staticCornerLoad(w.isFront) + (w.isFront ? frontAeroCornerN : rearAeroCornerN);
+      const defl = clamp(fz / Math.max(1e4, this.tyreVerticalRate(w)), 0, 0.045);
+      const wheelGroundY = y + w.hardpoint.z * sinGrade + w.hardpoint.x * sinBank;
+
+      w.hardpointWorld.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
+      w.hardpointVel.copy(this.velocity);
+      w.grounded = true;
+      w.ground.height = wheelGroundY;
+      w.ground.nx = _ey.x;
+      w.ground.ny = Math.max(0.2, _ey.y);
+      w.ground.nz = _ey.z;
+      w.ground.surface = 'road';
+      w.ground.grip = 1;
+      w.ground.props = _railRoadHit.props;
+      w.contactY = wheelGroundY;
+      w.loadedRadius = Math.max(MIN_ROLLING_RADIUS_M, R0 - defl);
+      w.rollingRadius = Math.max(MIN_ROLLING_RADIUS_M, R0 - defl / 3);
+      w.deflection = defl;
+      w.hubY = wheelGroundY + w.loadedRadius;
+      w.hubVy = 0;
+      w.compression = 0;
+      w.compressionVel = 0;
+      w.fz = fz;
+      w.omega = v / w.rollingRadius;
+      w.rotationRad = (w.rotationRad + w.omega * stepDt) % (Math.PI * 2);
+      w.steerRad = w.isFront ? steerRad : 0;
+      w.vx = v;
+      w.vy = 0;
+      w.slipRatio = 0;
+      w.slipAngleRad = 0;
+      w.tanSlipAngle = 0;
+      w.combinedSlip = 0;
+      w.slipVelX = 0;
+      w.circleFraction = clamp(gWork / Math.max(12, G * 2.5), 0, 1);
+      w.fx = 0;
+      w.fy = 0;
+      w.mz = 0;
+      w.driveTorqueNm = 0;
+      w.brakeFrictionTorqueNm = 0;
+      w.brakeTorqueNm = 0;
+
+      // Calibrated lightweight tyre wear & thermal equilibrium (no 6-node PDE, no collider)
+      if (stepDt > 0) {
+        const traits = td.wetTraits ?? SLICK_TRAITS;
+        const wWetness = this.wheelWetness(i);
+        const [peakLo, peakHi] = rt.peakWindowC;
+        const midPeakC = 0.5 * (peakLo + peakHi);
+        const workShare = clamp(gWork / Math.max(12, G * 3.0), 0, 1.2);
+        const targetCoreC = clamp(midPeakC - 4 + 10 * workShare - 22 * wWetness, this.trackTempC, peakHi + 10);
+        const targetSurfC = clamp(targetCoreC + 5 * workShare - 6 * wWetness, this.trackTempC, peakHi + 16);
+        const alphaCore = Math.min(1, stepDt / 16);
+        const alphaSurf = Math.min(1, stepDt / 5);
+        for (let b = 0; b < 3; b++) {
+          w.bandTempsC[b] += (targetSurfC - w.bandTempsC[b]) * alphaSurf;
+          w.bandCarcassTempsC[b] += (targetCoreC - w.bandCarcassTempsC[b]) * alphaCore;
+          w.bandCoreTempsC[b] += (targetCoreC - 3 - w.bandCoreTempsC[b]) * alphaCore;
+          w.bandFlashC[b] *= Math.max(0, 1 - stepDt * 6);
+        }
+        w.surfaceTempC = (w.bandTempsC[0] + w.bandTempsC[1] + w.bandTempsC[2]) / 3;
+        w.coreTempC = (w.bandCarcassTempsC[0] + w.bandCarcassTempsC[1] + w.bandCarcassTempsC[2]) / 3;
+        w.flashTempC = 0;
+        w.gasTempC += (w.coreTempC - 6 - w.gasTempC) * alphaCore;
+        w.rimTempC += (w.coreTempC - 10 - w.rimTempC) * alphaCore;
+        w.pressurePsi = tyreGaugePressureOfGas(w.coldPressurePsi, td.pressureData.coldRefC, w.gasTempC, rt.rimGas.carcassVolumeStretchPerPsi);
+
+        // Wear calibrated to Archard sliding work along the driven curvature & longitudinal accel
+        const approxSlipSpeed = v * (0.014 + 0.084 * workShare * workShare);
+        const loadRatio = td.wear?.loadScaled ? fz / Math.max(100, td.wear.loadRefN ?? rt.fz0) : 1;
+        const wearRate = rt.wearCurve
+          ? (approxSlipSpeed * loadRatio) / (1000 * rt.wearOutKm)
+          : fz * approxSlipSpeed * 1.1e-8 + fz * v * 2.5e-10;
+        const wearScaled = wearRate * stepDt * this.realism.tyreWearScale * wetWearScale(traits, wWetness);
+        const gripSurfShare = rt.brush ? GRIP_TEMP_SURFACE_SHARE : 1;
+        let wearDelta = 0;
+        for (let b = 0; b < 3; b++) {
+          const tStarC = w.bandCarcassTempsC[b] + gripSurfShare * (w.bandTempsC[b] - w.bandCarcassTempsC[b]);
+          const d = wearScaled * wearTemperatureFactor(tStarC, midPeakC);
+          const bw = Math.min(1, w.bandWear[b] + d);
+          w.bandWear[b] = bw;
+          w.bandWearGrip[b] = rt.wearCurve ? rt.wearCurve.evaluate(bw * rt.wearOutKm) : wearGripMultiplier(bw);
+          wearDelta += d / 3;
+        }
+        w.wear = (w.bandWear[0] + w.bandWear[1] + w.bandWear[2]) / 3;
+        for (let sIdx = 0; sIdx < w.circumferentialWear.length; sIdx++) {
+          w.circumferentialWear[sIdx] = Math.min(1, w.circumferentialWear[sIdx] + wearDelta);
+          w.circumferentialTempsC[sIdx] += (w.surfaceTempC - w.circumferentialTempsC[sIdx]) * Math.min(1, stepDt * 3.5);
+        }
+
+        // Smooth brake disc equilibrium
+        const discTargetC = this.ambientC + 260 + 380 * clamp(brake, 0, 1) * clamp(v / 55, 0, 1);
+        const alphaDisc = Math.min(1, stepDt / (brake > 0.1 ? 1.8 : 8));
+        w.brakeDisc.surfaceTempC += (discTargetC - w.brakeDisc.surfaceTempC) * alphaDisc;
+        w.brakeDisc.coreTempC += (discTargetC - 30 - w.brakeDisc.coreTempC) * Math.min(1, stepDt / 6);
+      }
+    }
+
+    // Gear, engine speed, and power estimate for fuel burn
+    this.gear = this.gearForSpeed(Math.max(1, v));
+    const idleOmega = this.config.engine.idleRpm * RPM2RADS;
+    const redlineRpm = Math.max(this.config.engine.idleRpm + 500, this.config.gearbox.gears.redline_rpm);
+    const maxOmega = redlineRpm * RPM2RADS;
+    this.engineOmega = clamp(Math.max(idleOmega, this.drivenOmega() * this.totalRatio()), idleOmega, maxOmega);
+    const rpmFrac = clamp(this.rpm / redlineRpm, 0, 1);
+    this.iceMechanicalPowerW = clamp(throttle, 0, 1) * this.peakEnginePowerW * (0.35 + 0.65 * rpmFrac);
+    this.driveshaftPowerW = this.iceMechanicalPowerW;
+
+    // Calibrated lightweight ERS energy cycle
+    const ers = this.config.ers;
+    this.mgukTorque = 0;
+    if (stepDt > 0 && ers.ERS_MAX_CHARGE > 0) {
+      const mode = this.config.performanceModes[this.performanceMode];
+      const rules2026 = ers.regulations === 'f1-2026';
+      if (throttle > 0.45 && v > 15 && this.ersEnergyJ > 0) {
+        const deployFrac = Math.max(0.25, mode?.deployFraction ?? 0.6);
+        const pDeployW = ers.ERS_MAX_DEPLOY * deployFrac * clamp(throttle, 0, 1);
+        const capLapJ = !rules2026 && ers.deployPerLapJ > 0 && Number.isFinite(ers.deployPerLapJ)
+          ? Math.max(0, ers.deployPerLapJ - this.lapDeployJ)
+          : Infinity;
+        const dJ = Math.min(this.ersEnergyJ, capLapJ, (pDeployW * stepDt) / Math.max(0.5, ers.deployEfficiency));
+        if (dJ > 0) {
+          this.ersEnergyJ -= dJ;
+          this.lapDeployJ += dJ;
+          this.mgukTorque = pDeployW / Math.max(100, this.engineOmega);
+        }
+      } else if (brake > 0.15 && v > 10 && this.ersEnergyJ < ers.ERS_MAX_CHARGE) {
+        const pHarvestW = ers.maxHarvestW * clamp(brake, 0, 1);
+        const capLapJ = Math.max(0, this.ersRechargeLimitJ() - this.lapHarvestJ);
+        const hJ = Math.min(ers.ERS_MAX_CHARGE - this.ersEnergyJ, capLapJ, pHarvestW * stepDt * Math.max(0.5, ers.harvestEfficiency));
+        if (hJ > 0) {
+          this.ersEnergyJ += hJ;
+          this.lapHarvestJ += hJ;
+          this.mgukTorque = -pHarvestW / Math.max(100, this.engineOmega);
+        }
+      }
+      this.ersEnergyJ = clamp(this.ersEnergyJ, 0, ers.ERS_MAX_CHARGE);
+    }
+
+    this.updateOutputs(stepDt);
+  }
+
+  /**
+   * Seamless handover from Tier 3 kinematic rail back to rigid-body physics without calling `reset()` or
+   * `settleSuspension()` or invalidating the lap: seats hubs at static loaded radius over current ground/height,
+   * syncs wheel omegas and yaw rate, and clears stale ground refs / probe elapsed time so the very next substep
+   * probes fresh ground (`doProbe = true`).
+   */
+  public resumeRigidFromRail(yawRateRadS: number): void {
+    this.updateBasis();
+    const speed = this.velocity.length();
+    const upY = Math.max(0.3, _ey.y);
+    let dy = 0;
+    for (const w of this.wheels) {
+      w.hardpointWorld.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
+      const found = this.queryContactPatch(w);
+      w.grounded = found;
+      const gy = found ? w.ground.height : Number.isFinite(w.contactY) ? w.contactY : this.position.y - this.config.chassis.cgHeight;
+      const tyre = this.tyres[w.isFront ? 0 : 1];
+      const R0 = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
+      const fz0 = this.staticCornerLoad(w.isFront);
+      const defl = clamp(fz0 / Math.max(1e4, this.tyreVerticalRate(w)), 0, 0.045);
+      const ny = found ? Math.max(0.3, w.ground.ny) : 1;
+      w.contactY = gy;
+      w.loadedRadius = Math.max(MIN_ROLLING_RADIUS_M, R0 - defl);
+      w.rollingRadius = Math.max(MIN_ROLLING_RADIUS_M, R0 - defl / 3);
+      w.deflection = defl;
+      w.fz = fz0;
+      w.hubY = gy + w.loadedRadius / ny;
+      w.hubVy = 0;
+      w.omega = speed / w.rollingRadius;
+      w.compression = 0;
+      w.compressionVel = 0;
+      w.slipRatio = 0;
+      w.slipAngleRad = 0;
+      w.tanSlipAngle = 0;
+      w.combinedSlip = 0;
+      w.complianceRad = 0;
+      w.camberComplianceRad = 0;
+      w.rearToeComplianceRad = 0;
+      w.twistRad = 0;
+      w.twistSteerRad = Number.NaN;
+      // Clear stale tangent-plane references so the very next substep probes fresh ground
+      w.groundRefX = 0;
+      w.groundRefY = 0;
+      w.groundRefZ = 0;
+      const strutScale = roadNormalStrutScale(found, w.ground, _ey, upY);
+      dy += w.hubY + w.staticHubDist / strutScale - w.hardpointWorld.y;
+    }
+    this.position.y += dy / 4;
+    for (const w of this.wheels) {
+      w.hardpointWorld.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
+    }
+
+    this.angularVelocity.set(0, Number.isFinite(yawRateRadS) ? yawRateRadS : 0, 0);
+    this.force.set(0, 0, 0);
+    this.torque.set(0, 0, 0);
+    this.prevVelocity.copy(this.velocity);
+    this.wallPrevCg.copy(this.position);
+    this.wallPrevQuat.copy(this.quaternion);
+    this.wallContactStep = false;
+    this.wallImpactStep = 0;
+    this.wallContactNow = false;
+    this.hubPrevAngVelSet = false;
+    this.rearKinKey.fill(NaN);
+    this.plankGroundRef.fill(0);
+    this.probeElapsedS = 0;
+    // Force even tick so `(tick & 1) === 0` -> `doProbe = true` on the very next rigid-body substep
+    this.aiStepTick &= ~1;
+    this.timeAccumulator = 0;
+    this.lastCmdSteerRad = Number.NaN;
+    this.cmdSteerRateRadS = 0;
+    this.updateOutputs(0);
   }
 
   public reset(x: number, z: number, yawRad: number, speedMs = 0, keepTyres = false): void {
@@ -6109,7 +6427,7 @@ export class VehiclePhysics {
   /** Skid-block contact at the front and rear of the plank (floor reference plane) */
   private applyPlankContact(h: number, firstOfStep = true): void {
     if (this.config.aero.plankPhysics) {
-      this.applyWearingPlank(h, this.config.aero.plankPhysics);
+      this.applyWearingPlank(h, this.config.aero.plankPhysics, firstOfStep);
       return;
     }
     const pl = this.config.aero.plank;
@@ -6162,7 +6480,7 @@ export class VehiclePhysics {
    * A skid block at the four corners of the plank (`ExponentialPlankData`): stiffening exponentially as it is pressed in,
    * its sliding work wearing it down, so a car that bottoms lap after lap rides on a thinner skid
    */
-  private applyWearingPlank(h: number, pp: ExponentialPlankData): void {
+  private applyWearingPlank(h: number, pp: ExponentialPlankData, firstOfStep = true): void {
     const pl = this.config.aero.plank;
     const y = pl ? pl.y : this.floorOffsetY;
     const halfW = PLANK_HALF_WIDTH_M;
@@ -6182,13 +6500,45 @@ export class VehiclePhysics {
       if (_p.y > maxPy) maxPy = _p.y;
     }
 
+    const lite = this.aiLitePhysics && AI_LITE_LEVERS.plankProbeOncePerStep;
+    const ref = this.plankGroundRef;
     let foundMask = 0;
-    if (this.ground.queryMany) {
-      foundMask = this.ground.queryMany(_plankXs, _plankZs, 4, maxPy + PLANK_PROBE_UP_M, _plankHits, 4);
-    } else {
+    if (lite && !firstOfStep) {
       for (let k = 0; k < 4; k++) {
-        if (this.ground.query(_plankXs[k], _plankZs[k], _plankYs[k] + PLANK_PROBE_UP_M, _plankHits[k])) {
-          foundMask |= 1 << k;
+        const r = k * 7;
+        if (ref[r] === 0) continue;
+        foundMask |= 1 << k;
+        const ny = Math.max(0.2, ref[r + 5]);
+        const hit = _plankHits[k];
+        hit.height = ref[r + 3] - (ref[r + 4] * (_plankXs[k] - ref[r + 1]) + ref[r + 6] * (_plankZs[k] - ref[r + 2])) / ny;
+        hit.nx = ref[r + 4];
+        hit.ny = ref[r + 5];
+        hit.nz = ref[r + 6];
+      }
+    } else {
+      if (this.ground.queryMany) {
+        foundMask = this.ground.queryMany(_plankXs, _plankZs, 4, maxPy + PLANK_PROBE_UP_M, _plankHits, 4);
+      } else {
+        for (let k = 0; k < 4; k++) {
+          if (this.ground.query(_plankXs[k], _plankZs[k], _plankYs[k] + PLANK_PROBE_UP_M, _plankHits[k])) {
+            foundMask |= 1 << k;
+          }
+        }
+      }
+      if (lite) {
+        for (let k = 0; k < 4; k++) {
+          const r = k * 7;
+          const found = ((foundMask >> k) & 1) !== 0;
+          ref[r] = found ? 1 : 0;
+          if (found) {
+            const hit = _plankHits[k];
+            ref[r + 1] = _plankXs[k];
+            ref[r + 2] = _plankZs[k];
+            ref[r + 3] = hit.height;
+            ref[r + 4] = hit.nx;
+            ref[r + 5] = hit.ny;
+            ref[r + 6] = hit.nz;
+          }
         }
       }
     }

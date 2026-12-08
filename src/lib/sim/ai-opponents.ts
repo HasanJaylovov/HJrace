@@ -114,6 +114,7 @@ import { VW_SCIROCCO_CONFIG } from '@/lib/sim/road/VwSciroccoConfig';
 import { LC26_TUNED_CONFIG } from '@/lib/sim/f12026-car/Lc26Tune';
 import type { CarPhysicsConfig } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { contactBoxOfConfig } from '@/lib/sim/f12026-car/body-outline';
+import { AI_LITE_LEVERS } from '@/lib/sim/f12026-car/VehiclePhysics';
 import { DEFAULT_CONTACT_BOX, type ContactBox } from '@/lib/sim/contact-box';
 import {
   classificationClosed,
@@ -805,6 +806,9 @@ interface FieldCar {
    * Another player's car in a private room's race (room mode, `setRoomRemotes`): its pose set each frame from where that
    * player is drawn, never stepped, touched or classified here. The AI cars race it as they race the player's
    */
+  /** Active 3-tier AI physics LOD and continuous Tier 3 eligibility dwell timer (s) */
+  lodTier: 1 | 2 | 3;
+  lodDwellS: number;
   remote: boolean;
 }
 
@@ -1686,6 +1690,9 @@ export class AiOpponentField implements AiRace {
       const sim = car.ai;
       if (car.pitRun) sim.endPitDrive?.();
       car.pitRun = null;
+      car.lodTier = 1;
+      car.lodDwellS = 0;
+      sim.aiPhysicsLod?.(1);
       sim.resetToStartGrid(!opts.standing, car.gridSlot, opts.standing ? undefined : opts.fieldSize, true);
       sim.aiLineBiasM = 0;
       sim.aiSpeedCapMs = Infinity;
@@ -1982,6 +1989,8 @@ export class AiOpponentField implements AiRace {
       label: code,
       teamColorHex,
       isPlayer: ai === null && !remote,
+      lodTier: 1,
+      lodDwellS: 0,
       remote,
       sim,
       ai,
@@ -2126,6 +2135,9 @@ export class AiOpponentField implements AiRace {
       // A car mid-stop is out of the lane first: the grid places it
       if (car.pitRun) car.ai?.endPitDrive?.();
       car.pitRun = null;
+      car.lodTier = 1;
+      car.lodDwellS = 0;
+      car.ai?.aiPhysicsLod?.(1);
       car.sim.resetToStartGrid(!standing, car.gridSlot, standing ? undefined : this.cars.length, true);
       if (car.ai) {
         car.ai.aiLineBiasM = 0;
@@ -2353,19 +2365,20 @@ export class AiOpponentField implements AiRace {
     } finally {
       this.hazardMemoPass = 0;
     }
+    const L = this.track.totalLengthM;
     for (const car of this.cars) {
+      const hadContact = car.contact;
       car.contact = false;
       const sim = car.ai;
       if (!sim || car.removed) continue;
       if (car.pitRun || this.turnIntoPits(car)) {
+        if (car.lodTier !== 1) {
+          car.lodTier = 1;
+          car.lodDwellS = 0;
+          sim.aiPhysicsLod?.(1);
+        }
         this.stepPit(car, dt);
         continue;
-      }
-      // The physics' detail by the distance from the player (a spectated field, with no player to watch, keeps all near)
-      if (sim.aiPlayerGap) {
-        const L = this.track.totalLengthM;
-        const ds = (((sim.sMeters - this.player.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
-        sim.aiPlayerGap(this.spectate ? 0 : Math.abs(ds));
       }
       const ctl = car.control as AiCarControl;
       const wasSpinning = ctl.mode === 'spinning';
@@ -2383,6 +2396,66 @@ export class AiOpponentField implements AiRace {
         car.stats.spins++;
         car.learner?.interrupt();
         this.incidents.push({ kind: 'spin', code: car.code, isPlayer: false, s: sim.sMeters });
+      }
+      // Deterministic 3-tier AI physics LOD (never reads wall clock, camera frustum, or FPS -> bit-exact worker/page parity)
+      const dsPlayer = (((sim.sMeters - this.player.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
+      const playerGapM = Math.abs(dsPlayer);
+      if (this.spectate) {
+        car.lodTier = 1;
+        car.lodDwellS = 0;
+      } else {
+        let nearestAiGapM = Infinity;
+        for (const other of this.cars) {
+          if (other === car || !other.ai || other.removed || other.retired || other.pitRun) continue;
+          const dsOther = (((sim.sMeters - other.sim.sMeters) % L) + 1.5 * L) % L - 0.5 * L;
+          const gap = Math.abs(dsOther);
+          if (gap < nearestAiGapM) nearestAiGapM = gap;
+        }
+        let nearPitEntry = false;
+        if (car.pitWant !== null && this.pitLane) {
+          const toTurn = ((((this.pitLane.entryTrackS(AI_PIT_TAKEOVER_BEFORE_M) - sim.sMeters) % L) + L) % L);
+          if (toTurn <= AI_PIT_MOVE_OVER_M + 100) nearPitEntry = true;
+        }
+        const farEnter = AI_LITE_LEVERS.farDistanceM;
+        const farExit = farEnter - 50;
+        const railEnter = AI_LITE_LEVERS.railDistanceM;
+        const railExit = AI_LITE_LEVERS.railExitDistanceM;
+        const battleEnter = AI_LITE_LEVERS.battlePromoteM;
+        const battleExit = battleEnter + 15;
+        const launchWindow = this.raceTimeS < 12 || (car.clock.lapsDone === 0 && car.distM < 400);
+        const mustTier1 =
+          ctl.mode !== 'racing' ||
+          !out.autopilot ||
+          hadContact ||
+          car.pitRun !== null ||
+          this.rollingFormation ||
+          launchWindow ||
+          nearPitEntry ||
+          car.damage.overall > 0.25 ||
+          this.environment.weather.lineWaterMm > 0.8 ||
+          !sim.aiPlan;
+        if (mustTier1 || playerGapM < farExit || (car.lodTier === 1 && playerGapM <= farEnter)) {
+          car.lodTier = 1;
+          car.lodDwellS = 0;
+        } else if (car.lodTier === 3) {
+          if (!AI_LITE_LEVERS.tier3Kinematic || playerGapM < railExit || nearestAiGapM < battleEnter) {
+            car.lodTier = 2;
+            car.lodDwellS = 0;
+          }
+        } else {
+          car.lodTier = 2;
+          if (AI_LITE_LEVERS.tier3Kinematic && playerGapM > railEnter && nearestAiGapM > battleExit) {
+            car.lodDwellS += dt;
+            if (car.lodDwellS >= AI_LITE_LEVERS.railDwellS) car.lodTier = 3;
+          } else {
+            car.lodDwellS = 0;
+          }
+        }
+      }
+      if (sim.aiPhysicsLod) {
+        sim.aiPhysicsLod(car.lodTier);
+      } else if (sim.aiPlayerGap) {
+        sim.aiPlayerGap(this.spectate ? 0 : playerGapM);
       }
       if (out.autopilot) {
         sim.aiAutopilot = true;
@@ -4986,6 +5059,9 @@ export class AiOpponentField implements AiRace {
         car.pitRun = null;
         car.ai?.endPitDrive?.();
       }
+      car.lodTier = 1;
+      car.lodDwellS = 0;
+      car.ai?.aiPhysicsLod?.(1);
       if (car.ai && !car.removed && p) {
         const target = { x: p.x, z: p.z, yawRad: p.yawRad, speedMs: Math.max(0, p.speedMs), s: p.s, pitLane: p.pitLane === true };
         if (car.ai.restorePose) car.ai.restorePose(target);

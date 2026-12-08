@@ -109,7 +109,7 @@ import {
 } from './brake-hydraulics';
 import { createGroundHit, type GroundHit, type GroundQuery, PIT_MARGIN_SOURCE, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
-import { defaultColdPressurePsi, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
+import { AI_LITE_LEVERS, defaultColdPressurePsi, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
 import type { ContactBox } from '../contact-box';
 import { contactBoxOfBody } from './body-outline';
 import { KERB_PROFILE_L, kerbProfileM, surfaceRippleM } from '../track-surfaces';
@@ -1660,8 +1660,55 @@ export class F12026CarSim implements SimulatorCar {
   /** Speed cap for AI traffic when following another car (m/s) */
   public aiSpeedCapMs = Infinity;
 
+  /** Active 3-tier AI physics LOD (1 = near rigid-body, 2 = mid 1-substep + decimated autopilot, 3 = far kinematic rail) */
+  private aiLodTier: 1 | 2 | 3 = 1;
+  /** Tier 2 outer-step autopilot decimation counter & cached command */
+  private tier2ApTick = 0;
+  private lastApCmd: {
+    throttle: number;
+    ignitionCut: number;
+    brake: number;
+    brakeWheelScale?: readonly [number, number, number, number];
+    steer: number;
+    drs: boolean;
+    clutch?: number;
+  } | null = null;
+  /** Tier 3 kinematic rail runtime state */
+  private railActive = false;
+  private railSpeedMs = 0;
+  private railYawRateRadS = 0;
+  private railSteerRad = 0;
+  private railThrottle = 0;
+  private railBrake = 0;
+
   aiPlayerGap(gapM: number): void {
     this.vehicle.setAiPlayerGap(gapM);
+    const nextTier = this.vehicle.aiLodTier;
+    const wasRail = this.railActive;
+    this.aiLodTier = nextTier;
+    if (wasRail && nextTier < 3) this.resumeFromRail();
+    if (nextTier !== 2) {
+      this.tier2ApTick = 0;
+      this.lastApCmd = null;
+    }
+  }
+
+  aiPhysicsLod(tier: 1 | 2 | 3): void {
+    if (!this.vehicle.aiLitePhysics) {
+      this.aiLodTier = 1;
+      this.vehicle.setAiLodTier(1);
+      return;
+    }
+    const prev = this.aiLodTier;
+    this.aiLodTier = tier;
+    this.vehicle.setAiLodTier(tier);
+    if ((prev === 3 || this.railActive) && tier < 3) {
+      this.resumeFromRail();
+    }
+    if (tier !== 2) {
+      this.tier2ApTick = 0;
+      this.lastApCmd = null;
+    }
   }
   /** The plan's top speed is no limit (`SimulatorCar.aiTopSpeedOpen`) */
   public aiTopSpeedOpen = false;
@@ -2934,6 +2981,14 @@ export class F12026CarSim implements SimulatorCar {
     const steppedS = ticks * CONTROL_DT_S;
     this.steppedTicks += ticks;
 
+    if (this.aiLodTier === 3 && this.aiAutopilot && this.aiPlan && !this.gridHold) {
+      if (steppedS > 0) this.stepTrackRail(steppedS);
+      return this.telemetry;
+    }
+    if (this.railActive) {
+      this.resumeFromRail();
+    }
+
     if (this.aiAutopilot) {
       // The autopilot takes the car after a stint off: its pedal and steer integrators start from zero, not from its
       // last drive. A brief hand-back (an AI driver's reaction to a knock) carries on from where it was.
@@ -3088,9 +3143,10 @@ export class F12026CarSim implements SimulatorCar {
     // autopilot stays pinned on the grid through the red lights so it cannot jump the start
     const pinned =
       held && (this.aiAutopilot || !this.gridReady || keptOnGrid(v.velocity.length(), v.gear !== 0, inputs.clutch ?? 0, inputs.throttle ?? 0));
+    const apDiv = this.aiLodTier === 2 ? Math.max(1, Math.round(AI_LITE_LEVERS.tier2AutopilotDiv)) : 1;
     for (let k = 0; k < ticks; k++) {
       if (rim !== null && rimFrom !== null) inputs.analogSteer = rimFrom + ((rim - rimFrom) * (k + 1)) / ticks;
-      const cmd: {
+      let cmd: {
         throttle: number;
         ignitionCut: number;
         brake: number;
@@ -3098,7 +3154,23 @@ export class F12026CarSim implements SimulatorCar {
         steer: number;
         drs: boolean;
         clutch?: number;
-      } = this.aiAutopilot ? this.autopilot(CONTROL_DT_S) : this.driverCommand(inputs, CONTROL_DT_S);
+      };
+      if (this.aiAutopilot) {
+        if (apDiv > 1) {
+          const tickIdx = this.tier2ApTick++;
+          if (this.lastApCmd !== null && tickIdx % apDiv !== 0) {
+            cmd = this.lastApCmd;
+          } else {
+            cmd = this.autopilot(CONTROL_DT_S * apDiv);
+            this.lastApCmd = cmd;
+          }
+        } else {
+          cmd = this.autopilot(CONTROL_DT_S);
+        }
+      } else {
+        this.lastApCmd = null;
+        cmd = this.driverCommand(inputs, CONTROL_DT_S);
+      }
       const lim = !this.aiAutopilot && !held ? applySpeedLimiter(v.speedMs, this.speedLimiterMs, cmd.throttle, cmd.brake) : null;
       const limited = lim?.active === true;
       v.electricDrivePitLimited = limited;
@@ -4297,6 +4369,9 @@ export class F12026CarSim implements SimulatorCar {
     this.absPulsePhase = 0;
     for (let i = 0; i < 4; i++) this.prevWheelOmega[i] = this.vehicle.wheels[i].omega;
     this.apPedal = this.apYawI = this.apThrottle = this.trackI = 0;
+    this.tier2ApTick = 0;
+    this.lastApCmd = null;
+    this.railActive = false;
     this.apLaunch = false;
     this.apLaunchEngage = 0;
     this.apLaunchTcHome = false;
@@ -4350,6 +4425,295 @@ export class F12026CarSim implements SimulatorCar {
       const vf = this.wheels[VF_ORDER.indexOf(i as 0 | 1 | 2 | 3)];
       vf.brakeTempC = w.brakeDisc.surfaceTempC;
     }
+  }
+
+  /** Seamless Tier 3 -> Tier 1/2 rigid-body handover: preserves lap validity, overtake, wallContactS & cutWatch */
+  private resumeFromRail(): void {
+    this.railActive = false;
+    const v = this.vehicle;
+    v.resumeRigidFromRail(this.railYawRateRadS);
+    this.apPedal = clamp(this.railThrottle - this.railBrake, -1, 1);
+    this.apThrottle = clamp(this.railThrottle, 0, 1);
+    this.apYawI = 0;
+    this.trackI = 0;
+    this.steerCmd = clamp(-this.railSteerRad / Math.max(1e-3, v.maxSteerRad), -1, 1);
+    this.tier2ApTick = 0;
+    this.lastApCmd = null;
+    this.syncPose();
+  }
+
+  /**
+   * Tier 3 plan-guided kinematic rail step (runs once per `step()` call: 0 rigid-body substeps, 0 collider queries,
+   * 0 wall sweeps, 0 autopilot calls). Advances along `aiPlan` respecting pace/target/cap/bias/weather, burns fuel,
+   * updates calibrated tyre wear/temp & ERS, and refreshes pose, timing, and lightweight telemetry.
+   */
+  private stepTrackRail(steppedS: number): void {
+    const v = this.vehicle;
+    const plan = this.aiPlan!;
+    const t = plan.track;
+    const L = this.track.totalLengthM;
+
+    if (!this.railActive) {
+      this.railActive = true;
+      this.railSpeedMs = Math.max(0, v.speedMs);
+      this.railYawRateRadS = v.angularVelocity.y;
+      this.railSteerRad = -this.steerCmd * v.maxSteerRad;
+      this.railThrottle = this.telemetry.throttle;
+      this.railBrake = this.telemetry.brake;
+    }
+
+    this.autopilotIdleS = 0;
+    this.boostCooldownS = Math.max(0, this.boostCooldownS - steppedS);
+    if (this.boostRemainingS > 0) {
+      this.boostRemainingS = Math.max(0, this.boostRemainingS - steppedS);
+      if (this.boostRemainingS === 0) this.boostCooldownS = BOOST_COOLDOWN_S;
+    }
+
+    // Desired speed from the active drive plan, respecting aiPaceScale, aiTargetSpeedMs, aiSpeedCapMs, and wet grip
+    let vExpected = sampleGrid(plan.vExpected, this.s, t.ds);
+    const tab = this.aiTargetSpeedMs;
+    if (tab) {
+      const prof = autopilotProfile(this.track, this.profile, this.autopilotEdges());
+      const sw = wrap(this.s, L);
+      const kTab = Math.floor((sw / L) * tab.length) % tab.length;
+      const base = prof[Math.floor((sw / L) * prof.length) % prof.length];
+      if (base > 1) vExpected *= clamp(tab[kTab] / base, 0.8, 1.05);
+    }
+    let wetFallback = 1;
+    if (v.waterMm > 0 && plan.limits.gripScale > 0.92) {
+      const traits = this.compoundData.wetTraits ?? SLICK_TRAITS;
+      const wg = (traits.dryGrip ?? 1) * wetGripFactor(traits, v.waterMm, Math.max(25, this.railSpeedMs), v.realism.wetSeverity, 0);
+      wetFallback = Math.sqrt(clamp(wg, 0.35, 1));
+    }
+    const vDesired = Math.max(0, Math.min(this.aiSpeedCapMs, vExpected * this.aiPaceScale * wetFallback));
+
+    const prevSpeed = this.railSpeedMs;
+    if (vDesired > prevSpeed) {
+      const aMax = Math.max(1.5, plan.limits.traction(prevSpeed)) * 1.15;
+      this.railSpeedMs = Math.min(vDesired, prevSpeed + aMax * steppedS);
+    } else {
+      const dMax = Math.max(3.0, plan.limits.braking(prevSpeed)) * 1.15;
+      this.railSpeedMs = Math.max(vDesired, prevSpeed - dMax * steppedS);
+    }
+    const accelMs2 = (this.railSpeedMs - prevSpeed) / steppedS;
+
+    let throttle = 0;
+    let brake = 0;
+    if (accelMs2 < -1.0) {
+      brake = clamp(-accelMs2 / Math.max(4, plan.limits.braking(prevSpeed)), 0, 1);
+    } else if (this.railSpeedMs < 0.5 && vDesired < 0.5) {
+      brake = 1;
+    } else {
+      const aTract = Math.max(1.5, plan.limits.traction(prevSpeed));
+      const dragThrottle = clamp(0.18 + 0.72 * Math.pow(clamp(this.railSpeedMs / 85, 0, 1), 2), 0.15, 0.95);
+      throttle = clamp(dragThrottle + (accelMs2 / aTract) * 0.65, 0, 1);
+    }
+    this.railThrottle = throttle;
+    this.railBrake = brake;
+
+    // Advance arc-length s and lateral offset along the plan
+    const vAvg = 0.5 * (prevSpeed + this.railSpeedMs);
+    const kc = sampleGrid(t.kappa, this.s, t.ds);
+    const dndsPlan = sampleGrid(plan.dnds, this.s, t.ds);
+    const pathScale = Math.hypot(Math.max(0.4, 1 - kc * this.lateral), dndsPlan);
+    const ds = (vAvg * steppedS) / pathScale;
+    const nextS = wrap(this.s + ds, L);
+
+    const samplePrev = this.track.getSampleAtDistanceInto
+      ? this.track.getSampleAtDistanceInto(this.s, _apSample)
+      : this.track.getSampleAtDistance(this.s);
+    const prevTargetLat = this.planTargetAt(plan, this.s, samplePrev, this.lateral);
+    const sample = this.track.getSampleAtDistanceInto
+      ? this.track.getSampleAtDistanceInto(nextS, _simSample)
+      : this.track.getSampleAtDistance(nextS);
+    const targetLat = this.planTargetAt(plan, nextS, sample, this.lateral);
+    const prevLat = this.lateral;
+    // Follow the plan's own lateral progression without lag, while smoothly closing any residual lateral error
+    const planLatDelta = targetLat - prevTargetLat;
+    const predictedLat = prevLat + planLatDelta;
+    const maxErrStep = Math.max(1.5, Math.min(6.0, vAvg * 0.14)) * steppedS;
+    const latLimit = sample.width * 0.65;
+    this.lateral = clamp(predictedLat + clamp(targetLat - predictedLat, -maxErrStep, maxErrStep), -latLimit, latLimit);
+    const dndsEff = ds > 1e-4 ? (this.lateral - prevLat) / ds : dndsPlan;
+
+    // Zero-collider 3D surface pose & road attitude from track samples
+    const bl = Math.hypot(sample.binormal.x, sample.binormal.z) || 1;
+    const rx = sample.binormal.x / bl;
+    const rz = sample.binormal.z / bl;
+    const tl = Math.hypot(sample.tangent.x, sample.tangent.z) || 1;
+    const tx = sample.tangent.x / tl;
+    const tz = sample.tangent.z / tl;
+    const x = sample.position.x + rx * this.lateral;
+    const z = sample.position.z + rz * this.lateral;
+    const y = evaluateSampleLateralHeightM(sample, this.lateral);
+    const gradeRad = Math.asin(clamp(sample.slopeSin, -0.4, 0.4));
+    const yL = evaluateSampleLateralHeightM(sample, this.lateral - 0.8);
+    const yR = evaluateSampleLateralHeightM(sample, this.lateral + 0.8);
+    const bankRad = Math.atan2(yL - yR, 1.6);
+
+    const pathScaleEff = Math.max(0.4, 1 - kc * this.lateral);
+    const yawRad = Math.atan2(tx * pathScaleEff + rx * dndsEff, tz * pathScaleEff + rz * dndsEff);
+    const pathKappaRight = sampleGrid(plan.kappa, nextS, t.ds);
+    const yawRateRadS = -this.railSpeedMs * pathKappaRight;
+    const steerRad = clamp(Math.atan(-v.wheelbaseM * pathKappaRight), -v.maxSteerRad, v.maxSteerRad);
+    this.railYawRateRadS = yawRateRadS;
+    this.railSteerRad = steerRad;
+
+    v.driveTrackRail(x, y, z, yawRad, gradeRad, bankRad, this.railSpeedMs, yawRateRadS, steerRad, throttle, brake, steppedS);
+
+    // Fuel consumption matching the rigid-body tick formula
+    const p = this.profile;
+    const byWork = p.fuelLPerS1000Rpm === undefined && p.fuelFlowCurveKgS === undefined && p.fuelFlowKgS === undefined ? p.fuelFromEngineWork : undefined;
+    if (byWork && this.fuelKg > 0 && this.realism.fuelUse) {
+      const fuelJPerKg = byWork.brakeThermalEfficiency * byWork.lowerHeatingValueMJPerKg * 1e6;
+      const burnKgS = fuelJPerKg > 0 ? Math.max(byWork.idleKgS, v.iceMechanicalPowerW / fuelJPerKg) : 0;
+      if (burnKgS > 0) {
+        this.fuelKg = Math.max(0, this.fuelKg - burnKgS * steppedS);
+        v.setFuelMass(this.fuelKg);
+      }
+    } else if (throttle > 0.01 && this.fuelKg > 0 && this.realism.fuelUse) {
+      const mapFlowMult = v.engineMap === 1 ? 1.04 : v.engineMap === 2 ? 1.0 : v.engineMap === 3 ? 0.96 : v.engineMap === 4 ? 0.90 : 0.85;
+      const perRpm = this.profile.fuelLPerS1000Rpm;
+      const flowLut = this.fuelFlowCurveLut;
+      const baseFlowKgS =
+        perRpm !== undefined
+          ? (v.rpm / 1000) * perRpm * FUEL_KG_PER_L
+          : flowLut
+            ? flowLut.evaluate(v.rpm)
+            : (this.profile.fuelFlowKgS ?? 0.0278);
+      this.fuelKg = Math.max(0, this.fuelKg - baseFlowKgS * mapFlowMult * throttle * steppedS);
+      v.setFuelMass(this.fuelKg);
+    }
+
+    // Lap-wrap ERS allowance reset & overtake detection observation
+    const progressBefore = v.trackProgress;
+    const progressNow = nextS / L;
+    v.trackProgress = progressNow;
+    if (Number.isFinite(progressBefore) && progressBefore > 0.9 && progressNow < 0.1) {
+      v.resetLapEnergy(true);
+    }
+    if (this.rules === 'straight-mode-2026' && this.profile.hasDrs) {
+      const judged = this.overtakeLines
+        ? this.overtake.observeLines(progressBefore, progressNow, this.overtakeLines, this.raceControl)
+        : this.overtake.observe(progressBefore, progressNow, RWANDA_DRS_ZONES, this.raceControl);
+      if (judged) {
+        this.channels.overtakeDetection = { earned: this.overtake.earned, atMs: this.simTimeMs };
+      }
+    }
+
+    this.s = nextS;
+    this.poseHintS = nextS;
+    this.progressHintS = nextS;
+    this.simTimeMs += steppedS * 1000;
+    this.stuckS = 0;
+    this.lastAxMs2 = accelMs2;
+    this.lastAyMs2 = this.railSpeedMs * yawRateRadS;
+    this.chassisG = 1;
+    this.wheelRotationRad = (this.wheelRotationRad + 0.5 * (v.wheels[2].omega + v.wheels[3].omega) * steppedS) % (Math.PI * 2);
+
+    this.syncPoseFromRail(yawRateRadS, steerRad);
+    this.updateTiming(steppedS);
+    this.updateTelemetryFromRail(sample);
+  }
+
+  /** Lightweight pose & wheel sync from Tier 3 rail (zero `projectWorldToTrack`, zero slide/skid FX) */
+  private syncPoseFromRail(yawRateRadS: number, steerRad: number): void {
+    const v = this.vehicle;
+    this.worldPosition.copy(v.modelPosition);
+    this.worldQuaternion.copy(v.quaternion);
+    this.worldVelocity.copy(v.velocity);
+    this.vyMs = 0;
+    this.yawRateRadS = yawRateRadS;
+    this.steerAngleNorm = clamp(-steerRad / Math.max(1e-3, v.maxSteerRad), -1, 1);
+    this.steerCmd = this.steerAngleNorm;
+    const cgH = this.config.chassis.cgHeight;
+    for (let k = 0; k < 4; k++) {
+      const w = v.wheels[VF_ORDER[k]];
+      const out = this.wheels[k];
+      out.worldPos.x = w.hardpointWorld.x;
+      out.worldPos.y = w.ground.height;
+      out.worldPos.z = w.hardpointWorld.z;
+      out.zRoad = w.ground.height;
+      out.fzN = w.fz;
+      out.combinedSlipNorm = 0;
+      out.slideSpeedMs = 0;
+      out.lockShare = 0;
+      out.surfaceType = 'asphalt';
+      out.surfaceKind = 'road';
+      out.spinVel = w.omega;
+      out.brakeTempC = w.brakeDisc.surfaceTempC;
+      const vis = this.tyreVisuals[k];
+      if (w.loadedRadius > 0) vis.loadedRadiusM = w.loadedRadius;
+      vis.verticalDeflectionM = w.deflection;
+      vis.lateralForceN = 0;
+      vis.camberRad = 0;
+      vis.carcassDeflectionXM = 0;
+      vis.carcassDeflectionYM = 0;
+      vis.onRoad = true;
+      const c = vis.contactInCar!;
+      c.x = w.hardpoint.x;
+      c.y = -cgH;
+      c.z = w.hardpoint.z;
+    }
+  }
+
+  /** Lightweight telemetry refresh for Tier 3 rail (zero collider queries) */
+  private updateTelemetryFromRail(sample: TrackSamplePoint): void {
+    const v = this.vehicle;
+    const vt = v.telemetry;
+    const t = this.telemetry;
+    const W = v.wheels;
+    const vx = this.railSpeedMs;
+    const speedKmh = Math.max(0, vx * 3.6);
+    if (speedKmh > t.topSpeedThisLapKmh) t.topSpeedThisLapKmh = speedKmh;
+    if (speedKmh > t.allTimeTopSpeedKmh) t.allTimeTopSpeedKmh = speedKmh;
+
+    this.wasOffSurface = false;
+    this.telemetryAtMs = this.simTimeMs;
+    t.lapInvalid = !this.lapValid;
+    t.outLap = this.lineCrossingStartsLap;
+    t.offTrack = false;
+    t.onKerbLeft = false;
+    t.onKerbRight = false;
+    t.surface = 'asphalt';
+    for (let i = 0; i < 4; i++) {
+      const w = W[i];
+      t.wheelSurfaces[i] = 'asphalt';
+      t.tireSlipRatio[i] = 0;
+      t.wheelLoadsN[i] = Math.round(w.fz);
+      t.tireTempsC[i] = Math.round(0.6 * w.surfaceTempC + 0.4 * w.coreTempC);
+      t.tireWearPct[i] = Math.round(Math.max(w.bandWear[0], w.bandWear[1], w.bandWear[2]) * 100);
+      t.brakeTempsC[i] = Math.round(w.brakeDisc.surfaceTempC);
+      t.tireGripFactor[i] = Math.round(w.thermalGrip * 100) / 100;
+    }
+    t.speedMs = vx;
+    t.speedKmh = speedKmh;
+    t.rpm = vt.electricOnly ? 0 : Math.round(vt.rpm);
+    t.gear = vt.gear;
+    t.throttle = vt.throttle;
+    t.brake = vt.brake;
+    t.steering = this.steerCmd;
+    t.longitudinalG = this.lastAxMs2 / G;
+    t.lateralG = -this.lastAyMs2 / G;
+    t.verticalG = 1 + vt.downforceN / (v.totalMassKg * G);
+    t.chassisVerticalG = 1;
+    t.downforceN = vt.downforceN;
+    t.dragN = vt.dragN;
+    t.ersBatteryPercent = vt.ERS_CHARGE * 100;
+    t.fuelKg = Math.round(this.fuelKg * 100) / 100;
+    t.trackDistanceM = this.s;
+    t.trackProgress = this.s / this.track.totalLengthM;
+    t.lateralOffsetM = this.lateral;
+    t.gapToRacingLineM = this.lateral - aiLineOffsetM(sample, this.line);
+    t.currentSector = sample.sector;
+    t.currentTurnNumber = sample.turnNumber;
+    t.currentTurnName = sample.turnName;
+    t.bankingDeg = sample.bankingRad * RAD2DEG;
+    t.slopePercent = sample.slopeSin * 100;
+    t.currentLapTimeMs = Math.max(0, this.simTimeMs - this.lapStartMs);
+    t.aiAutopilot = this.aiAutopilot;
+    this.channels.wallContact = false;
+    this.channels.wallContactS = this.wallContactS;
   }
 
   /** Render pose, track coordinates and the VF-order wheels from the rigid body */
