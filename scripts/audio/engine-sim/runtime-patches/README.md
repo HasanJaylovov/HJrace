@@ -8,6 +8,7 @@ Apply from the root of an `engine-sim-unity-audio` checkout (tested at upstream 
 ```
 git apply engine-sim-unity-audio.patch
 git apply macos-build.patch        # macOS / Linux, and the leveler fix every platform needs
+git apply audio-source-taps.patch  # optional: the intake and block takes (round 4's cockpit render)
 cp drive_recorder.cpp src/
 ```
 
@@ -83,6 +84,27 @@ ENGINE_AUDIO_SYNTH_VOLUME=0.0015 ENGINE_AUDIO_LOOP_SECONDS=2.6 ./bin/EngineAudio
   --rpms 1900,2047,2150,2400,2700,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000 \
   --output GeneratedBanks/lc-gt3
 ```
+
+## audio-source-taps.patch
+
+On top of the other two. Without its environment variables the output is
+unchanged (checked: the LC-GT3's 48 loops re-render bit for bit).
+
+- `ThirdParty/engine-sim-runtime/src/piston_engine_simulator.cpp`:
+  `ENGINE_AUDIO_SOURCE` picks what the synthesizer hears. Unset or `exhaust`
+  is stock (each cylinder's exhaust runner); `intake` is each cylinder's intake
+  runner and manifold; `block` is each cylinder's own pressure, scaled by
+  0.002. The simulation is the same whichever it is, and it is deterministic,
+  so takes of each source line up sample for sample.
+- `src/loop_builder.cpp`: `ENGINE_AUDIO_LOOP_LOG=<file>` appends each loop's
+  window (`start end`, one line a loop, in render order);
+  `ENGINE_AUDIO_LOOP_REPLAY=<file>` cuts each loop at the window on the same
+  line instead of searching, so a bank of another source is cut where the
+  exhaust's was.
+
+`import_engine_sim_bank.py --cockpit INTAKE BLOCK --cockpit-takes ...` builds
+the cockpit loops from these takes. Blind-tested in round 4 (docs/cars/lc-gt3.md)
+and not used: the bank's cockpit is still the exhaust through the cabin.
 
 ## drive_recorder.cpp
 

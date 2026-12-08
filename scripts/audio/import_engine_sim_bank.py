@@ -34,11 +34,19 @@ manifest's `granular` section: where the browser can, the player reads them cycl
 (`granular-engine.ts`) with both layers turning in step, so a blip or a lift is one engine changing load, not two
 recordings crossfading. The loops stay as the fallback.
 
+Round 4 (docs/cars/lc-gt3.md) added, and the bank uses: `--coast-air DB`, our own exhaust-flow noise on the overrun
+loops, gated by their firing pulses, so the coast is not one clean note; `--transaxle`, the transaxle as one mesh layer
+per gear pair and the final drive (`synth_lc_gt3_bank.add_transaxle`, the manifest's `gearMesh`) in place of the one
+gear-whine loop; `--thud EXT INT`, the dogs engaging under every shift. The other round-4 options (other coast
+treatments, backfires, the valvetrain, a cockpit rendered from the intake and the block) were blind-tested and not
+used; their help says so. Without these options the bank is built as before, file for file.
+
 Usage:
   uv run --python 3.14 --no-project --with numpy --with scipy \
     python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks/lc-gt3> [--out public/cars/lc-gt3/audio]
     [--ffmpeg ffmpeg] [--limiter-rpm 8000] [--preview <dir>] [--drive <Drives/hold.wav> [--cut-s 0.07]]
     [--loop-seconds 2.6] [--idle-take <Drives/free-idle.wav> [--idle-rpm 2047]] [--granular <on.wav> <off.wav>]
+    [--coast-air -6] [--transaxle] [--thud -4 4]
 """
 
 from __future__ import annotations
@@ -86,6 +94,25 @@ SHIFT = {
     "cutS": 0.07,
     "throttleCut": True,
     "blip": {"level": 0.5, "riseS": 0.04, "holdS": 0.09, "endS": 0.13},
+}
+
+
+# The backfire's gate, as a race car's overrun is heard: one burst per lift from 75 % pedal or more down to 35 % or
+# less, from 4500 rpm up; its level falls as the pedal comes back in (it is the unburnt fuel of the closed throttle),
+# with four in five lifts heard, a random pitch of up to 2.5 semitones outside (1.5 in the cockpit: the bursts there
+# are mostly the cabin's resonance); each variant has its own level (`backfire_shots`) [design]. Tried in round 4 and
+# rejected in blind tests (docs/cars/lc-gt3.md, "Round 4"): the bank ships without it
+BACKFIRE = {
+    "triggerGas": 0.75,
+    "maxGas": 0.35,
+    "minRpm": 4500,
+    "maxRpm": 9000,
+    "throttleGain": {
+        "ext": [[0.0, 1.0], [0.15, 0.95], [0.3, 0.7], [0.45, 0.35], [0.6, 0.1], [0.75, 0.0], [1.0, 0.0]],
+        "int": [[0.0, 1.0], [0.15, 0.9], [0.3, 0.6], [0.45, 0.25], [0.6, 0.05], [0.75, 0.0], [1.0, 0.0]],
+    },
+    "chance": {"ext": 0.8, "int": 0.8},
+    "pitchJitterSt": {"ext": 2.5, "int": 1.5},
 }
 
 
@@ -346,6 +373,278 @@ def granular_tracks(on_take: Path, off_take: Path, idle_take: Path, lo_rpm: floa
     return out
 
 
+def onto_length(y: np.ndarray, n: int) -> np.ndarray:
+    """Another loop of the same row (the same whole number of cycles) onto this one's length, resampled as one period"""
+    return y if len(y) == n else signal.resample(y, n)
+
+
+def circular_smooth(x: np.ndarray, k: int) -> np.ndarray:
+    """A moving average over `k` samples that wraps round the loop"""
+    if k <= 1:
+        return x
+    c = np.cumsum(np.concatenate([x[-(k // 2):], x, x[: k - k // 2]]))
+    return (c[k:] - c[:-k])[: len(x)] / k
+
+
+def coast_air(x: np.ndarray, db: float, seed: int) -> np.ndarray:
+    """Our own exhaust-flow noise over an overrun loop: the gas leaving each cylinder is turbulent, so every pulse
+    carries a burst of broadband noise that no two cycles share. White noise coloured like the loop's own spectrum
+    (smoothed over a third of an octave, tilted 3 dB per octave brighter, 80 Hz to 10 kHz), gated by the loop's pulses
+    (its envelope above 120 Hz, smoothed over 0.6 ms, to the power 1.5), `db` under the loop's RMS. All circular, so
+    the loop still closes"""
+    rng = np.random.default_rng(seed)
+    n = len(x)
+    f = np.fft.rfftfreq(n, 1.0 / RATE)
+    hp = F1.circular_filter(x, lambda fr: (fr / 120.0) ** 4 / (1.0 + (fr / 120.0) ** 4))
+    env = circular_smooth(np.abs(signal.hilbert(hp)), int(0.0006 * RATE))
+    gate = (env / (np.mean(env) + 1e-12)) ** 1.5
+    mag = np.abs(np.fft.rfft(x))
+    lf = np.log2(np.maximum(f, 1.0))
+    order = np.argsort(lf)
+    shape = np.empty_like(mag)
+    # A third-octave running mean of the power, on the log-frequency axis
+    p = np.cumsum(np.concatenate([[0.0], mag[order] ** 2]))
+    lo = np.searchsorted(lf[order], lf[order] - 1 / 6)
+    hi = np.searchsorted(lf[order], lf[order] + 1 / 6, side="right")
+    shape[order] = np.sqrt((p[hi] - p[lo]) / np.maximum(1, hi - lo))
+    shape *= np.sqrt(np.maximum(f, 1.0) / 1000.0) * ((f >= 80) & (f <= 10000))
+    noise = np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * shape, n)
+    air = noise * gate
+    return x + air * (rms(x) * 10 ** (db / 20.0) / (rms(air) + 1e-12))
+
+
+def coast_vary(x: np.ndarray, rpm: float, db: float, jitter: float, seed: int) -> np.ndarray:
+    """No two overrun firings alike: each of the loop's firings (four a turn) at its own level, drawn with a spread of
+    `db` (dB, one sigma), and its own timing, `jitter` (a fraction of the firing interval, one sigma), the values
+    joined smoothly from one firing to the next. All circular, so the loop still closes"""
+    rng = np.random.default_rng(seed)
+    n = len(x)
+    firings = max(1, int(round(n / RATE * rpm / 15.0)))
+    at = np.arange(firings + 1) * (n / firings)
+    def curve(v: np.ndarray) -> np.ndarray:
+        v = np.concatenate([v, v[:1]])
+        return circular_smooth(np.interp(np.arange(n), at, v), max(1, int(n / firings / 2)))
+    gain = 10 ** (curve(rng.normal(0.0, db, firings)) / 20.0)
+    shift = curve(rng.normal(0.0, jitter * n / firings, firings))
+    y = np.interp((np.arange(n) - shift) % n, np.arange(n + 1), np.concatenate([x, x[:1]]))
+    return y * gain
+
+
+def coast_layers(x: np.ndarray, takes: list[np.ndarray], db: float) -> np.ndarray:
+    """Several engines' worth of overrun in one loop: the row's own loop twice over (2N cycles), with other takes of
+    the same closed throttle under it, each recorded a half cycle per loop off the row's revs (2N + 1 or 2N - 1
+    cycles in the same time), `db` under it. The takes drift through each other once per loop, so the overrun is no
+    longer one fixed waveform repeating; every take is whole cycles, so the doubled loop still closes"""
+    base = np.concatenate([x, x])
+    out = base.copy()
+    for t in takes:
+        t = onto_length(t, len(base))
+        out += t * (rms(base) * 10 ** (db / 20.0) / (rms(t) + 1e-12))
+    return out
+
+
+def coast_mid(x: np.ndarray, mid: np.ndarray, db: float, hz: float) -> np.ndarray:
+    """Some of the part-load loop under an overrun loop, through a low-pass at `hz` (12 dB per octave), `db` under the
+    overrun loop's RMS: the throttles are never quite shut on the overrun, so some cylinders still burn a little"""
+    m = F1.circular_filter(onto_length(mid, len(x)), lambda fr: 1.0 / (1.0 + (fr / hz) ** 2))
+    return x + m * (rms(x) * 10 ** (db / 20.0) / (rms(m) + 1e-12))
+
+
+def exhaust_irs(ir_dir: Path) -> list[tuple[np.ndarray, float, float]]:
+    """The two banks' exhaust paths as the engine script has them: Engine Simulator's own race-silencer responses (MIT,
+    its `sound-library/new/`), the near bank's 1500 mm pipe into minimal_muffling_01, the far bank's 1900 mm, 4.4 dB
+    quieter, into minimal_muffling_02: (response, gain, pipe length m)"""
+    out = []
+    for name, gain, length in (("minimal_muffling_01.wav", 1.0, 1.5), ("minimal_muffling_02.wav", 10 ** (-4.4 / 20), 1.9)):
+        ir = read_wav(ir_dir / name)
+        out.append((ir / (np.max(np.abs(ir)) + 1e-12), gain, length))
+    return out
+
+
+def tailpipe(x: np.ndarray, length_m: float, c: float = 560.0, refl: float = -0.55, echoes: int = 10) -> np.ndarray:
+    """A pressure pulse down a hot pipe of `length_m` with an open end: the pulse and its echoes every 2L/c (c of the
+    hot gas), each inverted and weaker, so a bang rings at the pipe's quarter-wave note"""
+    d = int(round(2 * length_m / c * RATE))
+    y = x.copy()
+    for k in range(1, echoes):
+        if k * d >= len(x):
+            break
+        y[k * d:] += x[: len(x) - k * d] * refl ** k
+    return y
+
+
+def exhaust_bang(rng: np.random.Generator, m: int) -> np.ndarray:
+    """One afterfire: unburnt mixture lighting in the hot pipe, a pressure pulse that rises in 0.2-0.6 ms and dies in
+    1.5-6 ms, roughened by the burn's own turbulence"""
+    t = np.arange(m) / RATE
+    tau_r, tau_d = rng.uniform(0.0002, 0.0006), rng.uniform(0.0015, 0.006)
+    env = (1 - np.exp(-t / tau_r)) * np.exp(-t / tau_d)
+    return env * (1 + rng.uniform(0.2, 0.6) * rng.standard_normal(m))
+
+
+def backfire_shots(irs: list[tuple[np.ndarray, float, float]], variants: int = 16, seed: int = 23) -> dict[str, list[np.ndarray]]:
+    """Our own overrun backfires, one per lift (the manifest's `backfire`), per view: each a burst from one bang to a
+    run of eight pops thinning out over 0.3-1.3 s, at random from either bank, through that bank's pipe and silencer
+    (`exhaust_irs`), radiated as the outflow's rate of change, with a little low burble under the run. The cockpit's
+    are the same bursts through the cabin. Peak-normalised; the caller sets their level"""
+    rng = np.random.default_rng(seed)
+    shots: dict[str, list[np.ndarray]] = {"backfire_ext": [], "backfire_int": []}
+    for i in range(variants):
+        # A quarter of them a single bang or two; the rest runs of three to eight
+        count = int(rng.integers(1, 3)) if i % 4 == 0 else int(rng.integers(3, 9))
+        span = rng.uniform(0.3, 1.3)
+        n = int((span + 0.5) * RATE)
+        exc = [np.zeros(n), np.zeros(n)]
+        t, amp = rng.uniform(0.0, 0.04), 1.0
+        for j in range(count):
+            d = int(t * RATE)
+            if d >= n - int(0.05 * RATE):
+                break
+            m = int(0.04 * RATE)
+            bank = int(rng.random() < 0.4)
+            exc[bank][d:d + m] += amp * 10 ** (rng.normal(0.0, 3.0) / 20.0) * exhaust_bang(rng, m)
+            t += rng.uniform(0.02, 0.1) * (1 + 1.5 * j / max(1, count)) * (span / 0.8)
+            amp *= rng.uniform(0.55, 0.92)
+        flow = np.zeros(n)
+        for (ir, gain, length), e in zip(irs, exc):
+            flow += gain * signal.fftconvolve(tailpipe(e, length), ir)[:n]
+        y = np.diff(flow, prepend=0.0)
+        # The run's burble: low noise through the near bank's pipe, dying over the run
+        tt = np.arange(n) / RATE
+        burble = signal.fftconvolve(tailpipe(rng.standard_normal(n) * np.exp(-tt / (0.35 * span)), 1.5), irs[0][0])[:n]
+        burble = F1.circular_filter(burble, lambda f: 1.0 / (1.0 + (f / 400.0) ** 2))
+        y += burble * (0.08 * rms(y) / (rms(burble) + 1e-12))
+        end = int(np.max(np.nonzero(np.abs(y) > 1e-3 * np.max(np.abs(y)))[0])) + int(0.02 * RATE)
+        y = y[: min(n, end)]
+        for view in ("ext", "int"):
+            v = y if view == "ext" else cabin(np.concatenate([y, np.zeros(int(0.1 * RATE))]), 0.6, False)[: len(y)]
+            v = F1.prepare_oneshot(v, 0.9, 0.001, 0.03)
+            shots[f"backfire_{view}"].append(v)
+    return shots
+
+
+def peak_tf(f: np.ndarray, hz: float, db: float, q: float) -> np.ndarray:
+    """A zero-phase peaking filter's gain (a resonance of `db` at `hz`, bandwidth hz / q)"""
+    g = 10 ** (db / 20.0) - 1.0
+    return 1.0 + g / (1.0 + ((f - hz) / (hz / q / 2.0)) ** 2)
+
+
+def intake_tf(f: np.ndarray) -> np.ndarray:
+    """The induction as the cockpit hears it: the airbox and the throttle bodies sit on the engine, ahead of the
+    bulkhead the driver's back is against, so the roar comes through the firewall: its top gone over 1.6 kHz, the
+    firewall panel's own mode at 300 Hz [design]"""
+    hp = (f / 40.0) ** 2 / (1.0 + (f / 40.0) ** 2)
+    return hp / np.sqrt(1.0 + (f / 1600.0) ** 4) * peak_tf(f, 300.0, 3.0, 1.2)
+
+
+def block_tf(f: np.ndarray) -> np.ndarray:
+    """The cylinders' pressure as the structure carries it to the seat: through the block, the mounts and the tub,
+    only the low end survives (over 320 Hz falling at 24 dB an octave), with the body's own modes at 45 Hz (the tub
+    rocking on its mounts) and 115 Hz (the floor and the roof panel) [design]"""
+    hp = (f / 25.0) ** 2 / (1.0 + (f / 25.0) ** 2)
+    return hp / (1.0 + (f / 320.0) ** 4) * peak_tf(f, 45.0, 6.0, 1.5) * peak_tf(f, 115.0, 4.0, 2.0)
+
+
+# With `--cockpit`: the cockpit's own render. Its engine sources (`GeneratedBanks`-style folders and takes, all cut at
+# the exhaust's windows) and their levels against the cabin's exhaust on full load at the same row (dB)
+COCKPIT: dict = {}
+
+
+def cockpit_add(y_int: np.ndarray, src: dict[str, np.ndarray], k: dict[str, float]) -> np.ndarray:
+    """The cockpit loop: the exhaust through the cabin (`y_int`) with the intake through the firewall and the block's
+    structure-borne low end under it, each at its weight `k`, filtered circularly so the loop still closes"""
+    out = y_int.copy()
+    for name, tf in (("intake", intake_tf), ("block", block_tf)):
+        if name in src:
+            out = out + k[name] * F1.circular_filter(src[name], tf)
+    return out
+
+
+def cockpit_weights(y_int: np.ndarray, src: dict[str, np.ndarray], layer: str = "on") -> dict[str, float]:
+    """Each source's gain on a loop, so it sits its layer's `COCKPIT` dB against the cabin's exhaust. The overrun has
+    levels of its own: Engine Simulator's intake source is the runners' pressure, which swings hardest with the
+    throttle shut (the manifold's vacuum), but what reaches the driver is the airbox's mouth, upstream of a shut
+    throttle, so on the overrun it is set far lower"""
+    k = {}
+    for name, tf in (("intake", intake_tf), ("block", block_tf)):
+        if name in src:
+            db = COCKPIT["db" if layer == "on" else "db_off"][name]
+            k[name] = rms(y_int) * 10 ** (db / 20.0) / (rms(F1.circular_filter(src[name], tf)) + 1e-12)
+    return k
+
+
+def valvetrain(n: int, rpm: float, seed: int) -> np.ndarray:
+    """The valvetrain, our own synthesis: sixteen valves seat in each engine cycle (every cylinder's intake and
+    exhaust), each a short ring of its valve and seat at 2.4-6 kHz, the same valve alike from one cycle to the next
+    and every seating a little different in level (1.5 dB) and time (0.15 ms). Locked to the loop's cycles (a whole
+    number of them), so the loop still closes. Unit RMS"""
+    rng = np.random.default_rng(seed)
+    period = 120.0 / rpm * RATE
+    cycles = max(1, int(round(n / period)))
+    period = n / cycles
+    ring_n = int(0.004 * RATE)
+    t = np.arange(ring_n) / RATE
+    valves = []
+    for v in range(16):
+        f1, f2 = rng.uniform(2400, 4200), rng.uniform(4200, 6000)
+        tau = rng.uniform(0.0006, 0.0012)
+        ring = (np.sin(2 * np.pi * f1 * t) + 0.6 * np.sin(2 * np.pi * f2 * t + rng.uniform(0, 2 * np.pi))) * np.exp(-t / tau)
+        # Intake valves close about 60 degrees after bottom centre, exhausts about 20 after top: two families, a
+        # cylinder every 90 degrees of the 720
+        phase = ((v // 2) * 90.0 + (240.0 if v % 2 == 0 else 380.0) + rng.uniform(-3, 3)) / 720.0 % 1.0
+        valves.append((ring, phase, rng.uniform(0.7, 1.0)))
+    out = np.zeros(n + ring_n)
+    for c in range(cycles):
+        for ring, phase, g in valves:
+            at = int(round((c + phase) * period + rng.normal(0.0, 0.00015 * RATE))) % n
+            out[at:at + ring_n] += ring * g * 10 ** (rng.normal(0.0, 1.5) / 20.0)
+    out[:ring_n] += out[n:n + ring_n]
+    out = out[:n]
+    return out / (rms(out) + 1e-12)
+
+
+# With `--valvetrain`: its level per view against each loop (dB at the top of the range; 6 dB less at the bottom, the
+# valves seating faster with the revs). With `--ridge-cut`: the full-load loops' 1.15 kHz ridge taken down (dB at 8000
+# rpm, nothing at 5000 and under)
+VALVES: dict[str, float] = {}
+RIDGE: dict[str, float] = {}
+
+
+def dog_engagement(view: str, rng: np.random.Generator) -> np.ndarray:
+    """The dog rings going in and the drive taking up again (our own synthesis): the dog faces meeting (a metal knock,
+    1.6-6 kHz, a few ms), the case and the shafts taking the torque (a clunk, 250-600 Hz, about 25 ms), and the car's
+    body rocking on the step in torque (the chassis at 30-55 Hz, the cabin's boom at 90-140 Hz, 60-90 ms). The cockpit,
+    bolted to the same tub as the transaxle, hears mostly the body and the clunk; outside, mostly the knock"""
+    n = int(0.3 * RATE)
+    t = np.arange(n) / RATE
+    metal = np.zeros(n)
+    for f, tau in ((1650.0, 0.008), (2870.0, 0.006), (4120.0, 0.005), (5900.0, 0.004)):
+        metal += rng.uniform(0.6, 1.0) * np.sin(2 * np.pi * f * rng.uniform(0.96, 1.04) * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / tau)
+    click = rng.standard_normal(n) * np.exp(-t / 0.001)
+    clunk = np.zeros(n)
+    for f in (rng.uniform(250, 320), rng.uniform(380, 460), rng.uniform(520, 600)):
+        clunk += rng.uniform(0.5, 1.0) * np.sin(2 * np.pi * f * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t / rng.uniform(0.018, 0.03))
+    body = np.sin(2 * np.pi * rng.uniform(30, 55) * t) * np.exp(-t / 0.09) + 0.7 * np.sin(2 * np.pi * rng.uniform(90, 140) * t) * np.exp(-t / 0.06)
+    onset = 1 - np.exp(-t / 0.0015)
+    if view == "int":
+        y = 1.0 * body + 0.5 * clunk / (np.max(np.abs(clunk)) + 1e-9) + 0.25 * metal / (np.max(np.abs(metal)) + 1e-9) + 0.15 * click
+    else:
+        y = 0.25 * body + 0.35 * clunk / (np.max(np.abs(clunk)) + 1e-9) + 0.4 * metal / (np.max(np.abs(metal)) + 1e-9) + 0.15 * click
+    y *= onset
+    return y / (np.max(np.abs(y)) + 1e-9)
+
+
+# With `--thud`: the dog engagement's peak per view against the full-load loops' RMS at the top (`thud_shot`)
+THUD: dict[str, float] = {}
+
+
+def thud_shot(view: str, rng: np.random.Generator, on_rms: float) -> np.ndarray:
+    """The gear's sound under a shift: the dog engagement at `THUD`'s level when set, else the round-3 clack"""
+    if THUD:
+        return dog_engagement(view, rng) * on_rms * 10 ** (THUD[view] / 20.0)
+    return gear_clack(view, rng) * (0.35 if view == "int" else 0.12) * on_rms * 4
+
+
 def gear_clack(view: str, rng: np.random.Generator) -> np.ndarray:
     """The sequential box's dog rings going in: a short metal knock over a driveline thud (our own synthesis). The
     cockpit sits ahead of the transaxle and hears the thud; outside, the knock is faint under the exhaust"""
@@ -363,7 +662,8 @@ def gear_clack(view: str, rng: np.random.Generator) -> np.ndarray:
     return y / (np.max(np.abs(y)) + 1e-9)
 
 
-def idle_loop(take: Path, rpm: float, seconds: float = 10.0, xfade_s: float = 0.25, skip_s: float = 1.0) -> np.ndarray:
+def idle_loop(take: Path, rpm: float, seconds: float = 10.0, xfade_s: float = 0.25, skip_s: float = 1.0,
+              cut: dict | None = None) -> np.ndarray:
     """The idle as one long loop from a free-running take (DriveRecorder --free-idle: nothing holds the crank, so it
     hunts about its idle and no two cycles burn alike), stretched from the take's mean revs onto `rpm`. Its end is put
     where the recording best matches its start, and the last `xfade_s` crossfades into the start, so the loop closes
@@ -376,8 +676,14 @@ def idle_loop(take: Path, rpm: float, seconds: float = 10.0, xfade_s: float = 0.
         raise SystemExit(f"{take}: {len(x) / RATE:.1f} s is too short for a {seconds} s idle loop")
     head = x[s:s + xf]
     ends = np.arange(s + n - int(0.06 * RATE), s + n + int(0.06 * RATE))
-    score = [float(np.dot(x[e:e + xf], head)) / (float(np.linalg.norm(x[e:e + xf])) + 1e-12) for e in ends]
-    end = int(ends[int(np.argmax(score))])
+    if cut is not None and "end" in cut:
+        # Another source's take of the same run (Engine Simulator is deterministic): cut where the first one was
+        end = int(cut["end"])
+    else:
+        score = [float(np.dot(x[e:e + xf], head)) / (float(np.linalg.norm(x[e:e + xf])) + 1e-12) for e in ends]
+        end = int(ends[int(np.argmax(score))])
+        if cut is not None:
+            cut["end"] = end
     loop = x[s:end].copy()
     w = np.linspace(0.0, 1.0, xf)
     loop[:xf] = head * w + x[end:end + xf] * (1.0 - w)
@@ -404,7 +710,7 @@ def downshift_shots(on_rms: float, pops: list[np.ndarray], variants: int = 6, se
         clack_seed = int(rng.integers(1 << 30))
         for view in ("ext", "int"):
             y = np.zeros(int(0.5 * RATE))
-            clack = gear_clack(view, np.random.default_rng(clack_seed)) * (0.35 if view == "int" else 0.12) * on_rms * 4
+            clack = thud_shot(view, np.random.default_rng(clack_seed), on_rms)
             d = int(engage * RATE)
             y[d:d + len(clack)] += clack[: len(y) - d]
             for at_s, g, k in crackle:
@@ -420,7 +726,8 @@ def downshift_shots(on_rms: float, pops: list[np.ndarray], variants: int = 6, se
     return shots
 
 
-def drive_shots(take: Path, cut_s: float, on_rms: float, lo_rpm: float, hi_rpm: float, seed: int = 7):
+def drive_shots(take: Path, cut_s: float, on_rms: float, lo_rpm: float, hi_rpm: float, seed: int = 7,
+                cockpit_takes: dict[str, Path] | None = None):
     """Up-shift one-shots per view from an Engine Simulator drive held on the physics' revs (DriveRecorder --hold): the
     re-fire after the ignition cut as Engine Simulator plays it. Each starts at the gear change, as the player fires
     it, without the steady engine sound before the event (the loops play that); the take's level is scaled so its
@@ -442,6 +749,16 @@ def drive_shots(take: Path, cut_s: float, on_rms: float, lo_rpm: float, hi_rpm: 
     t0 = next(t for t, up, _, _ in events if up)
     ref = x[at(t0 - 0.25):at(t0 - 0.01)]
     cabin_gain = rms(cabin(ref, float(np.clip((7800 - lo_rpm) / max(1.0, hi_rpm - lo_rpm), 0, 1)), True)) / rms(ref)
+    # The cockpit's own sources from the same run (sample for sample), weighted on the same stretch as the loops are
+    srcs: dict[str, np.ndarray] = {}
+    src_k: dict[str, float] = {}
+    if cockpit_takes:
+        ref_int = cabin(ref, float(np.clip((7800 - lo_rpm) / max(1.0, hi_rpm - lo_rpm), 0, 1)), True)
+        for name, path in cockpit_takes.items():
+            srcs[name] = read_wav(path)
+            if len(srcs[name]) != len(x):
+                raise SystemExit(f"--cockpit-takes: {path.name} is not the same run as {take.name}")
+        src_k = cockpit_weights(ref_int, {n: v[at(t0 - 0.25):at(t0 - 0.01)] for n, v in srcs.items()})
     shots: dict[str, list[np.ndarray]] = {"gear_up_ext": [], "gear_up_int": []}
     seen: set[int] = set()
     for t, up, rpm, gear in events:
@@ -463,7 +780,14 @@ def drive_shots(take: Path, cut_s: float, on_rms: float, lo_rpm: float, hi_rpm: 
             if view == "int":
                 pad = np.concatenate([y, np.zeros(int(0.1 * RATE))])
                 y = cabin(pad, float(np.clip(rpm_norm, 0, 1)), True)[: len(y)] / cabin_gain
-            clack = gear_clack(view, rng) * (0.35 if view == "int" else 0.12) * on_rms * 4
+                for name, tf in (("intake", intake_tf), ("block", block_tf)):
+                    if name in srcs:
+                        sp = np.concatenate([srcs[name][at(t):at(t) + len(bark)] * env, np.zeros(int(0.1 * RATE))])
+                        y = y + src_k[name] * F1.circular_filter(sp, tf)[: len(y)] * k / cabin_gain
+            clack = thud_shot(view, rng, on_rms)
+            # The dogs take the drive as the cut ends (the round-3 clack sat at the paddle)
+            lead = np.zeros(int(cut_s * RATE)) if THUD else np.zeros(0)
+            clack = np.concatenate([lead, clack])
             m = max(len(y), len(clack))
             y = np.pad(y, (0, m - len(y))) + np.pad(clack, (0, m - len(clack)))
             fade = int(0.01 * RATE)
@@ -486,7 +810,41 @@ def main() -> None:
     ap.add_argument("--idle-rpm", type=float, default=2047.0, help="The physics' idle: the row the idle take plays at")
     ap.add_argument("--granular", type=Path, nargs=2, metavar=("ON", "OFF"),
                     help="DriveRecorder --sweep takes (on load, overrun): the engine as rev sweeps (needs --idle-take with crank angles)")
+    ap.add_argument("--coast", type=Path, help="Tried in round 4, not used (docs/cars/lc-gt3.md). A bank of overrun rows (one column each) for the off layer, in place of the closed-throttle column")
+    ap.add_argument("--coast-air", type=float, metavar="DB", help="Pulse-gated exhaust-flow noise on the off loops, DB re their RMS (the bank uses -6)")
+    ap.add_argument("--coast-mid", type=float, nargs=2, metavar=("DB", "HZ"),
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). The part-load column under the off loops, DB re their RMS, low-passed at HZ (e.g. -6 1200)")
+    ap.add_argument("--transaxle", action="store_true",
+                    help="The transaxle as layers of its own (synth_lc_gt3_bank.add_transaxle: each pair's mesh, the final drive at five speeds)")
+    ap.add_argument("--thud", type=float, nargs=2, metavar=("EXT", "INT"),
+                    help="The dog engagement under every shift, its peak per view over the full-load loops' RMS at the top (dB)")
+    ap.add_argument("--cockpit", type=Path, nargs=2, metavar=("INTAKE", "BLOCK"),
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). The cockpit's own render: banks of Engine Simulator's intake and block sources (ENGINE_AUDIO_SOURCE, runtime-patches/audio-source-taps.patch), cut at the exhaust's windows")
+    ap.add_argument("--cockpit-takes", type=Path, nargs=4, metavar=("IDLE_INTAKE", "IDLE_BLOCK", "HOLD_INTAKE", "HOLD_BLOCK"),
+                    help="The same sources' free-idle and hold takes (same runs as --idle-take and --drive)")
+    ap.add_argument("--cockpit-db", type=float, nargs=2, default=(-6.0, -3.0), metavar=("INTAKE", "BLOCK"),
+                    help="The sources' levels against the cabin's exhaust on full load (dB)")
+    ap.add_argument("--cockpit-db-off", type=float, nargs=2, default=(-22.0, -10.0), metavar=("INTAKE", "BLOCK"),
+                    help="The same on the overrun loops (dB)")
+    ap.add_argument("--valvetrain", type=float, nargs=2, metavar=("EXT", "INT"),
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). Our own valvetrain under every engine loop, dB against the loop at 8000 rpm (6 dB less at the bottom)")
+    ap.add_argument("--ridge-cut", type=float, metavar="DB", help="Tried in round 4, not used (docs/cars/lc-gt3.md). Take the full-load loops' 1.15 kHz ridge down by DB at 8000 rpm")
+    ap.add_argument("--backfires", type=Path, metavar="IR_DIR",
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). Our own backfires through the exhaust's silencer responses (Engine Simulator's es/sound-library/new)")
+    ap.add_argument("--backfire-count", type=int, default=16, help="Backfires per view")
+    ap.add_argument("--backfire-db", type=float, nargs=2, default=(12.0, 9.0), metavar=("EXT", "INT"),
+                    help="Their peak over the full-load loops' RMS at the top, per view (dB)")
+    ap.add_argument("--coast-layers", nargs="+", metavar="BANK... DB",
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). Banks of closed-throttle rows rendered a half cycle per loop off each row's revs, layered under the doubled off loops, DB re them")
+    ap.add_argument("--coast-vary", type=float, nargs=2, metavar=("DB", "JITTER"),
+                    help="Tried in round 4, not used (docs/cars/lc-gt3.md). Each off-loop firing at its own level (DB, one sigma) and timing (JITTER of the interval, one sigma)")
     args = ap.parse_args()
+    if args.thud:
+        THUD.update(ext=args.thud[0], int=args.thud[1])
+    if args.valvetrain:
+        VALVES.update(ext=args.valvetrain[0], int=args.valvetrain[1])
+    if args.ridge_cut:
+        RIDGE["db"] = args.ridge_cut
 
     points = loop_points(args.bank)
     rows = sorted(r for r, loads in points.items() if loads)
@@ -525,30 +883,81 @@ def main() -> None:
     idle_row = min(rows, key=lambda r: abs(r - args.idle_rpm)) if args.idle_take else None
     if idle_row is not None and abs(idle_row - args.idle_rpm) > 25:
         raise SystemExit(f"--idle-take: no row within 25 rpm of {args.idle_rpm:.0f} (render one with --rpms)")
-    idle = idle_loop(args.idle_take, idle_row) if args.idle_take else None
+    idle_cut: dict = {}
+    idle = idle_loop(args.idle_take, idle_row, cut=idle_cut) if args.idle_take else None
+    if args.cockpit:
+        COCKPIT["banks"] = {"intake": loop_points(args.cockpit[0]), "block": loop_points(args.cockpit[1])}
+        COCKPIT["db"] = {"intake": args.cockpit_db[0], "block": args.cockpit_db[1]}
+        COCKPIT["db_off"] = {"intake": args.cockpit_db_off[0], "block": args.cockpit_db_off[1]}
+        if idle is not None:
+            if not args.cockpit_takes:
+                raise SystemExit("--cockpit with --idle-take needs --cockpit-takes")
+            COCKPIT["idle"] = {n: idle_loop(t, idle_row, cut=idle_cut) for n, t in zip(("intake", "block"), args.cockpit_takes[:2])}
+    coast = loop_points(args.coast) if args.coast else {}
     for rpm in rows:
         loads = points[rpm]
         on_src = loads[max(loads)]
         off_src = loads[min(loads)]
+        if args.coast:
+            # The overrun row from the coast bank: its one column, at the engine-brake throttle
+            near = min(coast, key=lambda r: abs(r - rpm))
+            if abs(near - rpm) > 25:
+                raise SystemExit(f"--coast: no row within 25 rpm of {rpm}")
+            off_src = next(iter(coast[near].values()))
         rpm_norm = (rpm - lo_rpm) / max(1, hi_rpm - lo_rpm)
         for layer, src in (("on", on_src), ("off", off_src)):
             free = idle is not None and layer == "off" and rpm == idle_row
             x = idle if free else read_wav(src)
+            csrc: dict[str, np.ndarray] = {}
+            if COCKPIT:
+                col = max(loads) if layer == "on" else min(loads)
+                csrc = COCKPIT["idle"] if free else {n: read_wav(COCKPIT["banks"][n][rpm][col]) for n in ("intake", "block")}
+                if any(len(v) != len(x) for v in csrc.values()):
+                    raise SystemExit(f"--cockpit: the {rpm} rpm {layer} sources are not cut at the exhaust's window")
+            if RIDGE and layer == "on":
+                cut = RIDGE["db"] * float(np.clip((rpm - 5000.0) / 3000.0, 0.0, 1.0))
+                if cut:
+                    x = F1.circular_filter(x, lambda f: peak_tf(f, 1150.0, -cut, 1.2))
+            if layer == "off" and not free:
+                if args.coast_mid:
+                    db, hz = args.coast_mid
+                    x = coast_mid(x, read_wav(loads[sorted(loads)[len(loads) // 2]]), db, hz)
+                if args.coast_layers:
+                    takes = []
+                    for b in args.coast_layers[:-1]:
+                        pts = loop_points(Path(b))
+                        near = min(pts, key=lambda r: abs(r - rpm))
+                        if abs(near - rpm) > 25:
+                            raise SystemExit(f"--coast-layers {b}: no row within 25 rpm of {rpm}")
+                        takes.append(read_wav(next(iter(pts[near].values()))))
+                    x = coast_layers(x, takes, float(args.coast_layers[-1]))
+                if args.coast_vary:
+                    x = coast_vary(x, rpm, *args.coast_vary, 9300 + rpm)
+                if args.coast_air is not None:
+                    x = coast_air(x, args.coast_air, 9100 + rpm)
             lo, hi = ON_RMS if layer == "on" else OFF_RMS
             target = lo + (hi - lo) * rpm_norm
             for view in ("ext", "int"):
                 y = x if view == "ext" else cabin(x, rpm_norm, layer == "on")
+                if view == "int" and csrc:
+                    y = cockpit_add(y, csrc, cockpit_weights(y, csrc, layer))
+                if VALVES:
+                    db = VALVES[view] - 6.0 * (1.0 - float(np.clip(rpm_norm, 0, 1)))
+                    y = y + valvetrain(len(y), rpm, 7700 + rpm) * rms(y) * 10 ** (db / 20.0)
                 y = F1.level_loop(y, target, peak_ceiling=0.92)
                 fn = f"engine_{view}_{layer}_{rpm}.ogg"
                 loops[fn] = y
                 F1.encode_ogg(args.ffmpeg, y, out / fn)
                 written.add(fn)
                 manifest["engine"][view].append({"file": fn, "layer": layer, "rpm": rpm, "channels": 1, "rms": round(rms(y), 4)})
-                print(f"  {fn:<28} {len(y) / RATE:5.3f}s from {args.idle_take.name if free else src.relative_to(args.bank)}")
+                print(f"  {fn:<28} {len(y) / RATE:5.3f}s from {args.idle_take.name if free else src.relative_to(src.parent.parent.parent)}")
     for view in ("ext", "int"):
         manifest["engine"][view].sort(key=lambda e: (e["layer"], e["rpm"]))
 
-    LC.add_driveline(out, args.ffmpeg, manifest, written)
+    if args.transaxle:
+        LC.add_transaxle(out, args.ffmpeg, manifest, written)
+    else:
+        LC.add_driveline(out, args.ffmpeg, manifest, written)
 
     top_rpm = min(rows, key=lambda r: abs(r - args.limiter_rpm))
     top = loops[f"engine_int_on_{top_rpm}.ogg"]
@@ -559,7 +968,8 @@ def main() -> None:
         # gear click, cut bark and blip are off), in place of the synthesised ones
         pops = [w for role, _, w in shots if role == "pop_ext"]
         top_on = ON_RMS[0] + (ON_RMS[1] - ON_RMS[0]) * (min(top_rpm, 7800) - lo_rpm) / max(1, hi_rpm - lo_rpm)
-        drive = drive_shots(args.drive, args.cut_s, top_on, lo_rpm, hi_rpm)
+        ctakes = {"intake": args.cockpit_takes[2], "block": args.cockpit_takes[3]} if args.cockpit and args.cockpit_takes else None
+        drive = drive_shots(args.drive, args.cut_s, top_on, lo_rpm, hi_rpm, cockpit_takes=ctakes)
         drive.update(downshift_shots(top_on, pops))
         shots = [s for s in shots if s[0] not in ("gear_up", "gear_down", "shift_cut")]
         for role, waves in drive.items():
@@ -569,6 +979,18 @@ def main() -> None:
                 fn = f"oneshot_{role}_{i}.ogg"
                 shots.append((role, fn, w / peak * 0.9))
                 gains[fn] = round(peak / 0.9, 4)
+    if args.backfires:
+        # Our own backfires in place of the synthesised pops: one per lift through the manifest's `backfire` gate
+        shots = [s for s in shots if s[0] not in ("backfire_ext", "backfire_int", "pop_ext")]
+        top_on = ON_RMS[0] + (ON_RMS[1] - ON_RMS[0]) * (min(top_rpm, 7800) - lo_rpm) / max(1, hi_rpm - lo_rpm)
+        for role, waves in backfire_shots(exhaust_irs(args.backfires), args.backfire_count).items():
+            db = args.backfire_db[0 if role.endswith("ext") else 1]
+            for i, w in enumerate(waves, 1):
+                fn = f"oneshot_{role}_{i}.ogg"
+                shots.append((role, fn, w))
+                # Its peak `db` over the full-load loops' RMS at the top, before the gate's throttle curve
+                gains[fn] = round(top_on * 10 ** (db / 20.0) / float(np.max(np.abs(w))), 4)
+        manifest["backfire"] = BACKFIRE
     n = int(0.78 * RATE)
     t = np.arange(n) / RATE
     gate = 0.12 + 0.88 * np.power(0.5 + 0.5 * np.cos(2.0 * math.pi * 25.0 * t), 2.0)
