@@ -236,6 +236,7 @@ const STEER_LOCK_CLASSES = [
   { group: "prototypes", models: ["mtr-496r"] },
   { name: "Pagani Zonda C12R", models: ["zonda-c12r"] },
   { name: "Ligier JS P4", models: ["ligier-jsp4"] },
+  { name: "Audi R8 Hypercar", models: ["audi-r8-hit"] },
   { group: "lmdh", models: ["lc-lmdh"] },
   // The classic class's cars turn through different locks
   { name: "JGTC GT500", models: ["nissan-r33-jgtc"] },

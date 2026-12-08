@@ -27,6 +27,8 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "zonda-c12r") return [6300, 7500];
   // The JS P4's steering-wheel LEDs, the first at 6300 rpm, all lit at 6830 [spec digital_instruments.ini]
   if (carId === "ligier-jsp4") return [6300, 6830];
+  // The R8's wheel and dash LEDs, the first at 8100 rpm, all lit at 9300 [spec digital_instruments.ini]
+  if (carId === "audi-r8-hit") return [8100, 9300];
   // The LC-LMDH's lights come on late, as the 963's do, the first at 89 % of the limiter [963], up to the engine speed
   // its regulated power curve is set on (the lights' last stage) [claim]
   if (carId === "lc-lmdh") return [7350, 8100];

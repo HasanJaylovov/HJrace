@@ -103,6 +103,7 @@ import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '@/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '@/lib/sim/proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from '@/lib/sim/proto/AudiR8HitConfig';
 import { LC_LMDH_CONFIG } from '@/lib/sim/proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from '@/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '@/lib/sim/classic/NissanR32Config';
@@ -1042,6 +1043,7 @@ function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'zonda-c12r') return [ZONDA_C12R_CONFIG.chassis.totalMassKg, ZONDA_C12R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'ligier-jsp4') return [LIGIER_JSP4_CONFIG.chassis.totalMassKg, LIGIER_JSP4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'audi-r8-hit') return [AUDI_R8_HIT_CONFIG.chassis.totalMassKg, AUDI_R8_HIT_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc-lmdh') return [LC_LMDH_CONFIG.chassis.totalMassKg, LC_LMDH_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r33-jgtc') return [NISSAN_R33_CONFIG.chassis.totalMassKg, NISSAN_R33_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r32-jtcc') return [NISSAN_R32_CONFIG.chassis.totalMassKg, NISSAN_R32_CONFIG.chassis.inertia.yaw];
@@ -1070,6 +1072,7 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   'mtr-496r': MTR_496R_CONFIG,
   'zonda-c12r': ZONDA_C12R_CONFIG,
   'ligier-jsp4': LIGIER_JSP4_CONFIG,
+  'audi-r8-hit': AUDI_R8_HIT_CONFIG,
   'lc-lmdh': LC_LMDH_CONFIG,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG,

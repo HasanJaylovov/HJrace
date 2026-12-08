@@ -223,6 +223,7 @@ console.log("Fuel load");
     "mtr-496r": 22,
     "zonda-c12r": 37,
     "ligier-jsp4": 15,
+    "audi-r8-hit": 15,
     "lc-lmdh": 28,
     "nissan-r33-jgtc": 30,
     "nissan-r32-jtcc": 22,

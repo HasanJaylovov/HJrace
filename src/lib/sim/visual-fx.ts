@@ -25,6 +25,7 @@ import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from './proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from './proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from './proto/AudiR8HitConfig';
 import { LC_LMDH_CONFIG } from './proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from './classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
@@ -1867,6 +1868,7 @@ const PORTED_ONLY = {
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
   'zonda-c12r': { url: '/cars/zonda-c12r/model/zonda-c12r.glb', config: ZONDA_C12R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['zonda-c12r'] },
   'ligier-jsp4': { url: '/cars/ligier-jsp4/model/ligier-jsp4.glb', config: LIGIER_JSP4_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['ligier-jsp4'] },
+  'audi-r8-hit': { url: '/cars/audi-r8-hit/model/audi-r8-hit.glb', config: AUDI_R8_HIT_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['audi-r8-hit'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },
   'nissan-r33-jgtc': {
     url: '/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb',

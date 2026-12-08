@@ -489,6 +489,24 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From audi-r8-hit.glb: the main beams (lights.ini LIGHT_2, the low-beam strips LIGHT_1 run 11 cm inboard of them),
+  // the tail-light bars, which are also the brake lamps (LIGHT_0, BRAKE_0), and the rain light on the centre line
+  // (LIGHT_3)
+  "audi-r8-hit": {
+    halfWidthM: 0.78,
+    heightM: 0.53,
+    frontZM: 1.71,
+    rearHalfWidthM: 0.6,
+    rearHeightM: 0.68,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.6, 0.677, -1.99, 0.14],
+      [0, 0.568, -2.19, 0.08],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,
