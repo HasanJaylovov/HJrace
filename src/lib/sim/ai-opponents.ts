@@ -83,6 +83,7 @@ import { YellowPassJudge, type PassCar, type YellowLevel } from '@/lib/sim/yello
 import { BlueFlagJudge, blueFlagYieldTarget, type BlueFlagCar } from '@/lib/sim/blue-flags';
 import { VSC_PACE_SHARE, VscController, vscReferenceSpeedMs } from '@/lib/sim/vsc';
 import { ownPaceFor, ownSpeedAt, type OwnPace } from '@/lib/sim/own-pace';
+import { finalLapsAt, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedRaceLapEstimate } from '@/lib/sim/race-length';
 import type { PenaltyReason } from '@/lib/sim/penalty-ledger';
 import { aiQualifyingMs, qualifyingOrder, type QualifyingGridInput, type QualifyingResult } from '@/lib/sim/qualifying';
 import { aiTrackFor, gridIndex, sampleGrid, type AiTrack } from '@/lib/sim/ai/ai-track';
@@ -118,6 +119,7 @@ import {
   classificationClosed,
   classifiedTimeS,
   classify,
+  timedCloseS,
   GapTimer,
   LapClock,
   lapPositionM,
@@ -1172,8 +1174,18 @@ export class AiOpponentField implements AiRace {
    * (its `phase` only says where a started race would be)
    */
   private started = false;
-  /** Race length; the player's flag ends their race (the AI cars finish their own lap and keep circulating) */
+  /**
+   * Race length; the player's flag ends their race (the AI cars finish their own lap and keep circulating). In a timed
+   * race (`raceMinutes`) an estimate, worked out at the start from the field's own pace: the pit plans and stints read
+   * it, no lap clock runs to it (race-length.ts)
+   */
   public raceLaps = 5;
+  /** A timed race's time (min, race-length.ts), read at the next `startRace`; undefined: a race over `raceLaps` */
+  public raceMinutes: number | undefined = undefined;
+  /** A timed race's lap count once its time is up (null before, and in a race over laps) */
+  private finalLaps: number | null = null;
+  /** The laps every lap clock runs to this frame (`lapsToRunNow`) */
+  private lapsNow = 5;
   /** Pit stops every car has to make this race (RaceSetup.pitStops); each one missed is +30 s at the flag */
   public pitStopsRequired = 0;
   /** Open-wheel mandatory two-dry-compound rule (race-rules.ts); active when `pitStopsRequired >= 1` */
@@ -1297,7 +1309,7 @@ export class AiOpponentField implements AiRace {
    * control and classification are off (the room race has its own), and it never touches the host's car beyond the
    * contact the room's rules allow. Null in an AI race
    */
-  private room: (RoomFieldOptions & { raceTimeS: number; flagOut: boolean }) | null = null;
+  private room: (RoomFieldOptions & { raceTimeS: number; flagOut: boolean; finalLaps: number | null }) | null = null;
 
   constructor(
     private readonly track: BuiltTrackData,
@@ -1652,7 +1664,10 @@ export class AiOpponentField implements AiRace {
    * room race put it, the road's state and weather as they are. The cars hold there until `roomGo`
    */
   public startRoomRace(opts: RoomFieldOptions): void {
-    this.room = { ...opts, raceTimeS: 0, flagOut: false };
+    this.room = { ...opts, raceTimeS: 0, flagOut: false, finalLaps: null };
+    // A timed room race: its laps estimated from the field's own pace, for the stints (the room race fixes the count)
+    if (this.raceMinutes !== undefined && this.timeLimitS !== null) this.raceLaps = timedRaceLapEstimate(this.raceMinutes, this.estimatedLapS());
+    this.finalLaps = null;
     const L = this.track.totalLengthM;
     this.raceCount++;
     for (const car of this.planQueue) car.planJob = null;
@@ -1788,11 +1803,64 @@ export class AiOpponentField implements AiRace {
     if (this.room) this.releaseRollingStart();
   }
 
-  /** The room race's clock before each update: its race time (s) and whether anyone took the flag */
-  public setRoomClock(raceTimeS: number, flagOut: boolean): void {
+  /**
+   * The room race's clock before each update: its race time (s), whether anyone took the flag, and a timed race's lap
+   * count once its time is up (the room race's own, race-session.ts `lapsToRun`; null before and in a race over laps)
+   */
+  public setRoomClock(raceTimeS: number, flagOut: boolean, finalLaps: number | null = null): void {
     if (!this.room) return;
     this.room.raceTimeS = raceTimeS;
     this.room.flagOut = flagOut;
+    this.room.finalLaps = finalLaps;
+    // (a count that came in lower than the laps an AI car ran on: it took the flag at that crossing)
+    if (finalLaps !== null) for (const car of this.cars) if (car.ai) car.clock.finishAtLap(finalLaps);
+  }
+
+  /** A timed race's time (s from the lights); null in a race over laps */
+  private get timeLimitS(): number | null {
+    return raceTimeLimitS({ raceMinutes: this.raceMinutes });
+  }
+
+  /**
+   * The laps every lap clock runs to now: the race's laps, or in a timed race none a car could reach before the time is
+   * up, then one more than the most laps any car still running had done when it ran out (exact here: every car's
+   * clock is this field's). A rewind to before the time un-fixes it; a room's race takes the room race's count
+   */
+  private lapsToRunNow(): number {
+    const limitS = this.timeLimitS;
+    if (limitS === null) return this.raceLaps;
+    if (this.room) return this.room.finalLaps ?? TIMED_RACE_MAX_LAPS;
+    if (this.phase === 'lights' || this.raceTimeS < limitS) {
+      this.finalLaps = null;
+      return TIMED_RACE_MAX_LAPS;
+    }
+    if (this.finalLaps === null) {
+      const running = this.cars.filter((c) => !c.removed && !(c.retired && (c.retiredAtS ?? 0) < limitS));
+      this.finalLaps = finalLapsAt(running.map((c) => c.clock.lapsDoneAt(limitS)));
+    }
+    return this.finalLaps;
+  }
+
+  /** The most laps a car of this race runs: the race's, a timed race's count once fixed, the cap before */
+  private get lapCap(): number {
+    return this.timeLimitS === null ? this.raceLaps : (this.finalLaps ?? this.room?.finalLaps ?? TIMED_RACE_MAX_LAPS);
+  }
+
+  /**
+   * A lap at the field's own pace (s), for a timed race's lap estimate: an AI car's own speeds round the lap (or the
+   * circuit's ideal ones), a few per cent off for a race lap
+   */
+  private estimatedLapS(): number {
+    const L = this.track.totalLengthM;
+    const car = this.cars.find((c) => c.ai) ?? this.cars[0];
+    const pace = car ? this.ownPace(car.sim) : null;
+    const step = 10;
+    let t = 0;
+    for (let s = 0; s < L; s += step) {
+      const v = pace ? ownSpeedAt(pace, s, false) : this.track.getSampleAtDistance(s).optimalSpeedKmh / 3.6;
+      t += Math.min(step, L - s) / Math.max(5, v);
+    }
+    return t * 1.04;
   }
 
   /**
@@ -2040,6 +2108,13 @@ export class AiOpponentField implements AiRace {
   public startRace(standing: boolean): void {
     const L = this.track.totalLengthM;
     this.raceCount++;
+    // A timed race: its laps estimated from the field's pace, for the pit plans and the stints (never a finish line)
+    this.finalLaps = null;
+    if (this.raceMinutes !== undefined && this.timeLimitS !== null && !this.room) {
+      this.raceLaps = timedRaceLapEstimate(this.raceMinutes, this.estimatedLapS());
+      this.pitStopsRequired = Math.min(this.pitStopsRequired, Math.max(0, this.raceLaps - 2));
+    }
+    this.lapsNow = this.lapsToRunNow();
     this.wetDrsLockout.reset();
     this.applyLabels();
     this.environment.reset();
@@ -2326,6 +2401,7 @@ export class AiOpponentField implements AiRace {
     }
     this.resolveContacts();
     this.recoverStuckCars(dt);
+    this.lapsNow = this.lapsToRunNow();
     for (const car of this.cars) {
       // (a room's host's car takes its damage in the room race; another player's car is theirs)
       if (!this.room || car.ai) this.observeDamage(car);
@@ -4093,7 +4169,8 @@ export class AiOpponentField implements AiRace {
       if (this.yellowDouble[i]) hasDoubleYellow = true;
     }
     const leaderDistM = this.cars.reduce((m, c) => (c.removed ? m : Math.max(m, c.distM)), 0);
-    const raceTotalM = this.raceLaps * L;
+    // (a timed race's last lap only once its time is up and its count fixed)
+    const raceTotalM = (this.timeLimitS === null ? this.raceLaps : (this.finalLaps ?? 0)) * L;
     const finalLapClosing = raceTotalM > 0 && leaderDistM >= raceTotalM - 0.4 * L;
     const me = this.cars.find((c) => c.isPlayer);
     // The VSC pace is a share of the car's own (a road car at full pace kept a positive delta against the circuit's)
@@ -4451,7 +4528,7 @@ export class AiOpponentField implements AiRace {
 
   /** Laps still to run for a car (the one under way included) */
   private lapsLeft(car: FieldCar): number {
-    return this.raceLaps - car.clock.lapsDone;
+    return (this.finalLaps ?? this.raceLaps) - car.clock.lapsDone;
   }
 
   /**
@@ -4685,7 +4762,7 @@ export class AiOpponentField implements AiRace {
     // The last lap done, or the winner already in: the flag is out, and every car finishes at its next crossing (in a
     // room's race the room race says, with the AI cars' own finishes)
     const flagOut = running && (this.room ? this.room.flagOut || this.cars.some((c) => c.ai !== null && c.finishTimeS !== null) : this.cars.some((c) => c.finishTimeS !== null));
-    const finished = clock.update(s, this.raceTimeS, this.raceLaps, flagOut);
+    const finished = clock.update(s, this.raceTimeS, this.lapsNow, flagOut);
     if (running && clock.lapsDone > lapsBefore) {
       if (car.ai) {
         car.stats.lapTimesMs.push(Math.round(clock.lastCrossingLapMs ?? 0));
@@ -5158,7 +5235,8 @@ export class AiOpponentField implements AiRace {
     const player = order[playerIdx] ?? leader;
     // Out of the race counts as done: the classification shows the retirement
     const playerFinished = player.finishTimeS !== null || player.retired;
-    const final = playerFinished && classificationClosed(orderedProgress, this.raceTimeS);
+    const timeLimitS = this.timeLimitS;
+    const final = playerFinished && classificationClosed(orderedProgress, this.raceTimeS, timeLimitS !== null ? timedCloseS(leader?.bestLapMs) : undefined);
     return {
       phase: this.phase,
       lightsOn: this.lightsOn,
@@ -5167,8 +5245,12 @@ export class AiOpponentField implements AiRace {
       qualifying: this.qualiResults ?? undefined,
       position: playerIdx + 1,
       fieldSize: order.length,
-      lap: Math.max(1, Math.min(this.raceLaps, Math.floor(player.distM / L) + 1)),
-      totalLaps: this.raceLaps,
+      lap: Math.max(1, Math.min(this.lapCap, Math.floor(player.distM / L) + 1)),
+      // A timed race: its lap count once the time is up, and the time left until then
+      totalLaps: timeLimitS === null ? this.raceLaps : (this.finalLaps ?? undefined),
+      ...(timeLimitS !== null
+        ? { timeLimitS, timeLeftS: this.phase === 'lights' ? timeLimitS : Math.max(0, timeLimitS - this.raceTimeS) }
+        : {}),
       standings: order.map((c, i) => {
         const p = progress.get(c) as RacerProgress;
         // Keep the gaps ordered like the positions (bucket timing is coarse at launch speeds)
@@ -5185,7 +5267,7 @@ export class AiOpponentField implements AiRace {
           teamColorHex: c.teamColorHex,
           isPlayer: c.isPlayer,
           vehicle: c.sim.vehicleId ?? this.player.vehicleId,
-          lap: Math.max(1, Math.min(this.raceLaps, Math.floor(c.distM / L) + 1)),
+          lap: Math.max(1, Math.min(this.lapCap, Math.floor(c.distM / L) + 1)),
           gapToLeaderS: gapFloor,
           intervalS,
           finished: c.finishTimeS !== null,
@@ -5210,7 +5292,7 @@ export class AiOpponentField implements AiRace {
       }),
       // polish:B each row's place on the grid (classify keeps the order it is given)
       results: playerFinished
-        ? classify(orderedProgress, L, this.raceLaps, final).map((r, i) => ({ ...r, gridPosition: (orderedProgress[i].grid ?? 0) + 1 }))
+        ? classify(orderedProgress, L, this.lapCap, final).map((r, i) => ({ ...r, gridPosition: (orderedProgress[i].grid ?? 0) + 1 }))
         : undefined,
       resultsFinal: final,
       splits: this.phase === 'racing' ? this.playerSplits.compute(this.splitTimer, this.raceTimeS, orderedProgress) : undefined,

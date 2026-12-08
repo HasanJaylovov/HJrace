@@ -28,6 +28,7 @@ import { evaluatePeerContact } from './mp-contact';
 import { steerAngleOf, wheelRpmOf } from './car-pose';
 import { isRoomAiId } from '@/lib/net/wire';
 import { roomAiSkillOf } from './room-ai-roster';
+import { raceTimeLimitS } from './race-length';
 
 /** The longest step the AI cars take in one frame (s): a host back from a hidden tab doesn't leap its cars */
 export const ROOM_AI_MAX_STEP_S = 0.1;
@@ -112,7 +113,9 @@ export class RoomAiDrivers {
       trackId: setup.trackId,
       ...(setup.seed !== undefined ? { seed: setup.seed } : {}),
     });
+    // (a timed race's laps are the room's estimate: the stints read it, the room race says when its time is up)
     this.field.raceLaps = start.laps;
+    this.field.raceMinutes = start.raceMinutes;
     this.field.pitStopsRequired = 0;
     this.field.startRoomRace({
       standing: start.startType !== 'rolling',
@@ -166,7 +169,9 @@ export class RoomAiDrivers {
       this.formation = false;
       field.roomGreen();
     }
-    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut);
+    // (a timed race's lap count from the room race once its time is up, race-session.ts `lapsToRun`)
+    if (f.frame.phase === 'racing') f.race.lapsToRun(f.frame.raceTimeS);
+    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut, f.race.finalLaps);
     field.setRoomHostOff(f.hostPaused);
     field.setRoomRemotes(this.remotesOf(f.players));
     field.update(dt);
@@ -265,7 +270,14 @@ export class RoomAiDrivers {
       best: clock.bestLapMs,
       last: clock.lastLapMs,
       cmp: car.state.sim.tireCompound,
+      // A timed race once its time is up: the laps this car had done then (every screen's lap count reads it)
+      ...(this.timeLimitS !== null && (this.frameNow?.frame.raceTimeS ?? 0) >= this.timeLimitS ? { tu: clock.lapsDoneAt(this.timeLimitS) } : {}),
     };
+  }
+
+  /** A timed room race's time (s from the lights); null in a race over laps */
+  private get timeLimitS(): number | null {
+    return raceTimeLimitS(this.start);
   }
 
   private inPit(sim: SimulatorCar): boolean {
@@ -408,7 +420,7 @@ export class RoomAiDrivers {
         id: this.start.id,
         timeS: clock.finishTimeS,
         penaltyS: 0,
-        laps: clock.finishLaps ?? this.start.laps,
+        laps: clock.finishLaps ?? f.race.finalLaps ?? this.start.laps,
         bestLapMs: clock.bestLapMs,
       });
     }

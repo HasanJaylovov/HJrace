@@ -79,6 +79,8 @@ export type CarCallable = (typeof CAR_CALLABLE)[number];
 /** An AI race's setup, as `startAiRace` gives it to the field */
 export interface RaceStartSetup {
   laps: number;
+  /** A timed race's time (min, `AiRace.raceMinutes`); absent: a race over `laps` */
+  raceMinutes?: number;
   gridOrder: AiGridOrder;
   playerGrid: PlayerGridSlot;
   damage: DamageLevel;
