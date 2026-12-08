@@ -201,6 +201,8 @@ export interface GranularSpec {
   trigger?: number;
   /** How near (fraction) a cycle crossed into must have been recorded to the revs */
   window?: number;
+  /** Every head turns with the crank, silent layers' too (`GranularOptions.lockstep`); off when absent */
+  lockstep?: boolean;
 }
 
 export interface Lc26AudioManifest {
@@ -1110,7 +1112,11 @@ export class Lc26SoundBank {
         })
       );
       if (this.disposed) return false;
-      const options = { trigger: spec.trigger ?? DEFAULT_GRANULAR_OPTIONS.trigger, window: spec.window ?? DEFAULT_GRANULAR_OPTIONS.window };
+      const options = {
+        trigger: spec.trigger ?? DEFAULT_GRANULAR_OPTIONS.trigger,
+        window: spec.window ?? DEFAULT_GRANULAR_OPTIONS.window,
+        ...(spec.lockstep ? { lockstep: true } : {}),
+      };
       this.granular = await GranularEngineNode.create(ctx, tracks, options, this.viewBus.ext, this.viewBus.int);
       return true;
     } catch (e) {
