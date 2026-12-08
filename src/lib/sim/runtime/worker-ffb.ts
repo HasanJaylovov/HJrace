@@ -171,6 +171,8 @@ export class WorkerFfb {
   private hidTimer: PacedTimer;
   private hidDriver: WebHidFfb | null = null;
   private hidReady = false;
+  private hidReconfiguring = false;
+  private hidStopped = false;
   private hidGen = 0;
   private hidQueue: number[] = [];
   private hidHold = 0;
@@ -239,14 +241,18 @@ export class WorkerFfb {
             const wantFric = this.hidOpts.ffbFriction > 0;
             const wantInert = this.hidOpts.ffbInertia > 0;
             if (wantFric !== prevFric || wantInert !== prevInert) {
+              // Setting wanted conditions on a PID wheel triggers an internal reconnect ("connecting" -> "ready");
+              // mark reconfiguring so onStatus does not hand the same open device back to the page mid-setup.
+              this.hidReconfiguring = true;
               this.hidDriver.setWantedConditions({ friction: wantFric, inertia: wantInert });
+              if (this.hidDriver.status.state === "ready") this.hidReconfiguring = false;
             }
           }
         }
         if (this.drive && !command.drive) {
           if (this.hidActive) {
             this.hidStopPlayer();
-            this.hidDriver?.stop();
+            this.stopHidOnce();
           } else {
             this.output(ZERO_FORCE_PACKET);
           }
@@ -270,7 +276,16 @@ export class WorkerFfb {
         this.resetShaping();
         this.cancelHidTest();
         this.hidStopPlayer();
-        if (this.hidDriver) this.hidDriver.stop();
+        this.stopHidOnce();
+        if (this.drive && !this.hidActive) this.output(ZERO_FORCE_PACKET);
+        return;
+      case "emergencyStop":
+        this.stopped = true;
+        this.resetShaping();
+        this.cancelHidTest();
+        this.hidStopPlayer();
+        this.hidStopped = true;
+        this.hidDriver?.emergencyStop();
         if (this.drive && !this.hidActive) this.output(ZERO_FORCE_PACKET);
         return;
       case "connect":
@@ -305,7 +320,7 @@ export class WorkerFfb {
       if (useHid) {
         if (!this.hidTest) {
           this.hidStopPlayer();
-          this.hidDriver!.stop();
+          this.stopHidOnce();
         }
       } else {
         this.output(ZERO_FORCE_PACKET);
@@ -371,7 +386,7 @@ export class WorkerFfb {
     this.resetShaping();
     if (this.hidActive && !this.hidTest) {
       this.hidStopPlayer();
-      this.hidDriver?.stop();
+      this.stopHidOnce();
     }
   }
 
@@ -421,14 +436,22 @@ export class WorkerFfb {
     }
     this.hidDriver = driver;
     this.hidReady = true;
+    this.hidReconfiguring = false;
+    this.hidStopped = false;
     driver.onStatus = (s) => {
       if (this.hidDriver !== driver) return;
-      if (s.state !== "ready" && this.hidReady) {
-        this.hidReady = false;
-        this.cancelHidTest();
-        this.hidStopPlayer();
-        this.emit({ type: "ffb", hidFallback: true, reason: s.message ?? "WebHID device disconnected" });
+      if (s.state === "ready") {
+        this.hidReconfiguring = false;
+        this.hidReady = true;
+        return;
       }
+      // Worker-initiated condition re-setup briefly reports "connecting"; stay owned here until it finishes or fails.
+      if (s.state === "connecting" && this.hidReconfiguring) return;
+      // Release & dispose the worker's driver BEFORE emitting hidFallback so the page and worker can never both
+      // hold/reset or listen for replugs on the same HIDDevice.
+      this.hidGen++;
+      this.releaseHidDriver();
+      this.emit({ type: "ffb", hidFallback: true, reason: s.message ?? "WebHID device disconnected" });
     };
     this.emit({
       type: "ffb",
@@ -447,6 +470,8 @@ export class WorkerFfb {
 
   private releaseHidDriver(): void {
     this.hidReady = false;
+    this.hidReconfiguring = false;
+    this.hidStopped = false;
     this.cancelHidTest();
     this.hidStopPlayer();
     const old = this.hidDriver;
@@ -455,6 +480,13 @@ export class WorkerFfb {
       old.onStatus = undefined;
       void old.dispose();
     }
+  }
+
+  /** Edge-triggered `stop()` on the worker WebHID driver so inactive steps do not spam USB reports every frame */
+  private stopHidOnce(): void {
+    if (this.hidStopped || !this.hidDriver) return;
+    this.hidStopped = true;
+    this.hidDriver.stop();
   }
 
   private hidPlay(
@@ -469,6 +501,7 @@ export class WorkerFfb {
     shift: number
   ): void {
     const now = this.now();
+    this.hidStopped = false;
     this.hidQueue = samples && samples.length > 0 ? samples.slice() : [];
     this.hidHold = this.hidQueue.length > 0 ? this.hidQueue[this.hidQueue.length - 1] : force;
     this.hidActiveDriving = activeDriving;
@@ -500,7 +533,7 @@ export class WorkerFfb {
     const now = this.now();
     if (now - this.hidPushMs > HID_WATCHDOG_MS) {
       this.hidStopPlayer();
-      this.hidDriver?.stop();
+      this.stopHidOnce();
       return;
     }
     const slots = Math.floor((now - this.hidSlotMs) / PHYSICS_SAMPLE_MS);
@@ -551,6 +584,7 @@ export class WorkerFfb {
     if (!this.hidActive) return;
     this.cancelHidTest();
     this.hidStopPlayer();
+    this.hidStopped = false;
     const startMs = this.now();
     this.hidTest = { startMs, invert };
     this.hidDriver!.setForce(-directionTestForce(0, invert));

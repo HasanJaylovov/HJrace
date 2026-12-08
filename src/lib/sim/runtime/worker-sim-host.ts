@@ -114,6 +114,15 @@ export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTr
     dispose: () => {
       if (startTimer !== null) clearTimeout(startTimer);
       startTimer = null;
+      if (failed === null) {
+        try {
+          worker.postMessage({ type: "ffb", op: "emergencyStop" } satisfies SimCommand);
+          worker.postMessage({ type: "ffb", op: "hidDisconnect" } satisfies SimCommand);
+          if (shared) wakeWorker(shared);
+        } catch {
+          // Best-effort flush before termination
+        }
+      }
       worker.terminate();
       listeners.clear();
       waiting.clear();

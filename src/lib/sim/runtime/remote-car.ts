@@ -313,22 +313,48 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
   const syncShared = (): boolean => {
     const mem = link.sharedMemory;
     if (!mem) return false;
+    const curSeq = mem.stateSeq();
+    if (curSeq === 0 || (curSeq & 1) !== 0) {
+      if (!remote) mem.discardFfbSamples();
+      return false;
+    }
+    if (curSeq === lastSabSeq) {
+      // Same committed epoch & car: drain any newly pushed FFB subframes while driving
+      if (remote && stateEpoch === epoch) {
+        mem.drainFfbSamples(pendingFfb);
+        if (pendingFfb.length > MAX_PENDING_FFB) pendingFfb.splice(0, pendingFfb.length - MAX_PENDING_FFB);
+      } else {
+        mem.discardFfbSamples();
+      }
+      return false;
+    }
+    if (!mem.readCarState(sabState, sabMeta)) return false;
+    if ((link.carNumber !== undefined && sabMeta.car !== link.carNumber) || sabMeta.epoch !== epoch) {
+      // Stale car or pre-reset epoch: discard any leftover FFB samples from the old epoch instead of draining them
+      mem.discardFfbSamples();
+      return false;
+    }
+    lastSabSeq = sabMeta.seq;
+    view.apply(sabState);
+    if (sabMeta.hasLapTelemetry) {
+      // Keep lap-critical counters in lockstep with pose so crossing S/F never wraps sMeters ahead of lapCount
+      const t = view.telemetry;
+      t.lapCount = sabMeta.lapCount;
+      t.currentLapTimeMs = sabMeta.currentLapMs;
+      t.lastLapTimeMs = sabMeta.lastLapMs;
+      t.bestLapTimeMs = sabMeta.bestLapMs;
+      t.lapInvalid = sabMeta.lapInvalid;
+      if (sabMeta.outLap !== undefined) t.outLap = sabMeta.outLap;
+    }
+    stateEpoch = sabMeta.epoch;
+    stateWallMs = sabMeta.wallMs;
+    stateLeadS = sabMeta.leadS;
     if (remote) {
       mem.drainFfbSamples(pendingFfb);
       if (pendingFfb.length > MAX_PENDING_FFB) pendingFfb.splice(0, pendingFfb.length - MAX_PENDING_FFB);
     } else {
       mem.discardFfbSamples();
     }
-    const curSeq = mem.stateSeq();
-    if (curSeq === 0 || (curSeq & 1) !== 0 || curSeq === lastSabSeq) return false;
-    if (!mem.readCarState(sabState, sabMeta)) return false;
-    if (link.carNumber !== undefined && sabMeta.car !== link.carNumber) return false;
-    if (sabMeta.epoch !== epoch) return false;
-    lastSabSeq = sabMeta.seq;
-    view.apply(sabState);
-    stateEpoch = sabMeta.epoch;
-    stateWallMs = sabMeta.wallMs;
-    stateLeadS = sabMeta.leadS;
     return true;
   };
 
@@ -577,6 +603,8 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
       place(twin);
       twinFresh = true;
       awaitingWorker = true;
+      pendingFfb = [];
+      link.sharedMemory?.discardFfbSamples();
       return ++epoch;
     },
     setRemote(on) {

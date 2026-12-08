@@ -14,8 +14,9 @@
  * 4. Double-buffered AI field pose slots (`Float64Array`, 2 × MAX_SAB_AI_CARS × FIELD_POSE_STRIDE): zero Transferable
  *    detach/recycle churn for grids up to 32 AI cars (larger grids fall back transparently to Transferable arrays).
  *
- * Where the page is not cross-origin isolated (the website, Safari/iOS), there is no shared memory and the protocol
- * falls back seamlessly to structured-cloned messages (`SimEvent` `state` and `frames`), stepping identically to the bit.
+ * Where the page is cross-origin isolated (`/play` on librecorsa.org and the desktop app, including Safari/WebKit),
+ * hot-path state rides through shared memory; on non-isolated hosts, the protocol falls back seamlessly to
+ * structured-cloned messages (`SimEvent` `state` and `frames`), stepping identically to the bit.
  */
 import type { ActiveAeroMode, SurfaceType } from "@/types/f1";
 import type { TyreVisualState } from "../simulator-car";
@@ -44,8 +45,8 @@ export const SHARED_FIELD_COUNT = 7;
 /** Control words at byte offset 0 (64 bytes, 8-byte aligned) */
 export const SHARED_WORDS = 16;
 
-/** Seqlock CarState + metadata flat Float64 count (1024 bytes) */
-export const SHARED_STATE_FLOATS = 128;
+/** Seqlock CarState + metadata + lap-telemetry flat Float64 count (1088 bytes) */
+export const SHARED_STATE_FLOATS = 136;
 /** SPSC FFB subframe ring capacity (power of two; 512 ms at 500 Hz) */
 export const FFB_RING_SIZE = 256;
 const FFB_RING_MASK = FFB_RING_SIZE - 1;
@@ -113,6 +114,17 @@ const WHEEL_STRIDE = 11;
 const OFF_WHEELS = 42; // 4 * 11 = 44 floats -> 42..85
 const TYRE_STRIDE = 10;
 const OFF_TYRES = OFF_WHEELS + 4 * WHEEL_STRIDE; // 86..125
+// Lap-critical telemetry counters packed atomically alongside pose so syncShared() never wraps sMeters ahead of lapCount
+const OFF_HAS_LAP_TELEM = 126;
+const OFF_LAP_COUNT = 127;
+const OFF_CURRENT_LAP_MS = 128;
+const OFF_LAST_LAP_MS = 129;
+const OFF_BEST_LAP_MS = 130;
+const OFF_LAP_FLAGS = 131;
+const LAP_FLAG_INVALID = 1;
+const LAP_FLAG_PIT_LANE = 2;
+const LAP_FLAG_HAS_OUT_LAP = 4;
+const LAP_FLAG_OUT_LAP = 8;
 
 const TYRE_FLAG_ON_ROAD = 1;
 const TYRE_FLAG_CARCASS_X = 2;
@@ -171,6 +183,16 @@ const blankTyre = (): TyreVisualState => ({
   onRoad: true,
 });
 
+export interface SharedLapTelemetry {
+  lapCount: number;
+  currentLapMs: number;
+  lastLapMs: number | null;
+  bestLapMs: number | null;
+  lapInvalid: boolean;
+  pitLane: boolean;
+  outLap?: boolean;
+}
+
 /** Metadata captured alongside a `CarState` inside the seqlock snapshot */
 export interface SharedStateMeta {
   seq: number;
@@ -186,6 +208,14 @@ export interface SharedStateMeta {
   fieldAgeS: number;
   fieldSlot: number;
   fieldCount: number;
+  hasLapTelemetry: boolean;
+  lapCount: number;
+  currentLapMs: number;
+  lastLapMs: number | null;
+  bestLapMs: number | null;
+  lapInvalid: boolean;
+  pitLane: boolean;
+  outLap: boolean | undefined;
 }
 
 export function createSharedStateMeta(): SharedStateMeta {
@@ -203,6 +233,14 @@ export function createSharedStateMeta(): SharedStateMeta {
     fieldAgeS: 0,
     fieldSlot: -1,
     fieldCount: 0,
+    hasLapTelemetry: false,
+    lapCount: 0,
+    currentLapMs: 0,
+    lastLapMs: null,
+    bestLapMs: null,
+    lapInvalid: false,
+    pitLane: false,
+    outLap: undefined,
   };
 }
 
@@ -256,7 +294,8 @@ export class SharedSimMemory {
     frames: number,
     state: CarState,
     ffbMeter: WorkerFfbMeter | null = null,
-    fieldMeta: SharedFieldMeta | null = null
+    fieldMeta: SharedFieldMeta | null = null,
+    lapTelem: SharedLapTelemetry | null = null
   ): number {
     const w = this.words;
     const b = this.stateBuf;
@@ -379,6 +418,24 @@ export class SharedSimMemory {
       b[OFF_HAS_TYRES] = 0;
     }
 
+    if (lapTelem) {
+      b[OFF_HAS_LAP_TELEM] = 1;
+      b[OFF_LAP_COUNT] = lapTelem.lapCount;
+      b[OFF_CURRENT_LAP_MS] = lapTelem.currentLapMs;
+      b[OFF_LAST_LAP_MS] = lapTelem.lastLapMs ?? -1;
+      b[OFF_BEST_LAP_MS] = lapTelem.bestLapMs ?? -1;
+      let lf = 0;
+      if (lapTelem.lapInvalid) lf |= LAP_FLAG_INVALID;
+      if (lapTelem.pitLane) lf |= LAP_FLAG_PIT_LANE;
+      if (lapTelem.outLap !== undefined) {
+        lf |= LAP_FLAG_HAS_OUT_LAP;
+        if (lapTelem.outLap) lf |= LAP_FLAG_OUT_LAP;
+      }
+      b[OFF_LAP_FLAGS] = lf;
+    } else {
+      b[OFF_HAS_LAP_TELEM] = 0;
+    }
+
     // Commit write (even) — Atomics.add acts as release barrier
     return (Atomics.add(w, SHARED_STATE_SEQ, 1) + 1) | 0;
   }
@@ -491,6 +548,22 @@ export class SharedSimMemory {
         outState.tyres = null;
       }
 
+      if (b[OFF_HAS_LAP_TELEM] === 1) {
+        outMeta.hasLapTelemetry = true;
+        outMeta.lapCount = b[OFF_LAP_COUNT];
+        outMeta.currentLapMs = b[OFF_CURRENT_LAP_MS];
+        const lastMs = b[OFF_LAST_LAP_MS];
+        const bestMs = b[OFF_BEST_LAP_MS];
+        outMeta.lastLapMs = lastMs >= 0 ? lastMs : null;
+        outMeta.bestLapMs = bestMs >= 0 ? bestMs : null;
+        const lf = b[OFF_LAP_FLAGS] | 0;
+        outMeta.lapInvalid = (lf & LAP_FLAG_INVALID) !== 0;
+        outMeta.pitLane = (lf & LAP_FLAG_PIT_LANE) !== 0;
+        outMeta.outLap = (lf & LAP_FLAG_HAS_OUT_LAP) !== 0 ? (lf & LAP_FLAG_OUT_LAP) !== 0 : undefined;
+      } else {
+        outMeta.hasLapTelemetry = false;
+      }
+
       const seq2 = Atomics.load(w, SHARED_STATE_SEQ);
       if (seq1 === seq2) {
         outMeta.seq = seq1;
@@ -598,20 +671,45 @@ export class SharedSimMemory {
     return view;
   }
 
+  /** Current field seqlock counter (odd while worker packs poses, even when published) */
+  fieldSeq(): number {
+    return Atomics.load(this.words, SHARED_FIELD_SEQ);
+  }
+
   /**
-   * Worker side: packs AI field poses into the inactive double-buffer slot and flips the atomic slot index.
+   * Worker side: packs AI field poses into the inactive double-buffer slot under a seqlock (`SHARED_FIELD_SEQ` odd
+   * while packing, even when committed) and flips the atomic slot index.
    * Returns the published slot index (0 or 1), or `-1` if `slots.length > MAX_SAB_AI_CARS` (caller falls back to Transferable).
    */
   writeFieldPoses(slots: readonly FieldSlot[]): number {
     if (slots.length > MAX_SAB_AI_CARS) return -1;
     const cur = Atomics.load(this.words, SHARED_FIELD_SLOT);
     const nextSlot = cur === 0 ? 1 : 0;
+    // Mark write in progress (odd): any page reader checking expectedSeq sees seq - expectedSeq >= 3 once this slot is reused
+    Atomics.add(this.words, SHARED_FIELD_SEQ, 1);
     const target = this.fieldSlotView(nextSlot, slots.length);
     packFieldPoses(slots, target);
     Atomics.store(this.words, SHARED_FIELD_COUNT, slots.length);
     Atomics.store(this.words, SHARED_FIELD_SLOT, nextSlot);
+    // Commit write (even)
     Atomics.add(this.words, SHARED_FIELD_SEQ, 1);
     return nextSlot;
+  }
+
+  /**
+   * Main thread side: copies `expectedSlot` into reusable scratch `out` if and only if the worker has not yet started
+   * overwriting that slot (`seq - expectedSeq < 3` both before and after copying). Prevents torn or timestamp-mismatched
+   * poses when a queued `sabState` event is processed after a main-thread stall.
+   */
+  readFieldPosesChecked(expectedSlot: number, expectedSeq: number, count: number, out: Float64Array): boolean {
+    if ((expectedSlot !== 0 && expectedSlot !== 1) || expectedSeq <= 0 || (expectedSeq & 1) !== 0) return false;
+    const need = count * FIELD_POSE_STRIDE;
+    if (out.length < need) return false;
+    const seq1 = Atomics.load(this.words, SHARED_FIELD_SEQ);
+    if (seq1 < expectedSeq || seq1 - expectedSeq >= 3) return false;
+    out.set(this.fieldSlotView(expectedSlot, count), 0);
+    const seq2 = Atomics.load(this.words, SHARED_FIELD_SEQ);
+    return seq2 >= expectedSeq && seq2 - expectedSeq < 3;
   }
 
   /** Main thread side: reads the latest published AI field slot view without copying, or null before the first write */

@@ -224,6 +224,8 @@ export class SimRuntime {
         this.accumulatorS = 0;
         this.coastS = 0;
         this.coasting = false;
+        this.ffb = [];
+        this.sharedMem?.discardFfbSamples();
         this.emit({ type: "ready", car: command.car });
         return;
       }
@@ -244,10 +246,12 @@ export class SimRuntime {
         method?.apply(this.car, command.args);
         if (command.epoch !== undefined) {
           this.epoch = command.epoch;
-          // The car stands where it was put: the page sees it there before the next tick
+          // The car stands where it was put: drop any pre-reset FFB samples so they cannot blip after Flashback/reset
           this.accumulatorS = 0;
           this.coastS = 0;
           this.coasting = false;
+          this.ffb = [];
+          this.sharedMem?.discardFfbSamples();
           this.report(true);
         }
         return;
@@ -721,8 +725,9 @@ export class SimRuntime {
         const ageS = race.tick * SIM_TICK_S;
         const sabSlot = this.sharedMem.writeFieldPoses(slots);
         if (sabSlot >= 0) {
+          const fieldSeq = this.sharedMem.fieldSeq();
           fieldMeta = { race: race.id, epoch: race.epoch, ageS, slot: sabSlot, count: slots.length };
-          fieldEvent = { race: race.id, epoch: race.epoch, ageS, slot: sabSlot, count: slots.length };
+          fieldEvent = { race: race.id, epoch: race.epoch, ageS, slot: sabSlot, seq: fieldSeq, count: slots.length };
         } else {
           // Fallback for > MAX_SAB_AI_CARS: Transferable Float64Array
           const need = slots.length * FIELD_POSE_STRIDE;
@@ -731,10 +736,19 @@ export class SimRuntime {
             const a = this.posePool.pop()!;
             if (a.length === need) into = a;
           }
-          fieldEvent = { race: race.id, epoch: race.epoch, ageS, slot: -1, count: slots.length, poses: packFieldPoses(slots, into) };
+          fieldEvent = { race: race.id, epoch: race.epoch, ageS, slot: -1, seq: 0, count: slots.length, poses: packFieldPoses(slots, into) };
         }
       }
-      this.sharedMem.writeCarState(this.carNumber, this.epoch, stampMs, leadS, this.framesHandled, captured, meter, fieldMeta);
+      const ct = car.telemetry;
+      this.sharedMem.writeCarState(this.carNumber, this.epoch, stampMs, leadS, this.framesHandled, captured, meter, fieldMeta, {
+        lapCount: ct.lapCount,
+        currentLapMs: ct.currentLapTimeMs,
+        lastLapMs: ct.lastLapTimeMs,
+        bestLapMs: ct.bestLapTimeMs,
+        lapInvalid: Boolean(ct.lapInvalid),
+        pitLane: Boolean(ct.pitLane),
+        outLap: ct.outLap,
+      });
       const event: Extract<SimEvent, { type: "sabState" }> = {
         type: "sabState",
         car: this.carNumber,
