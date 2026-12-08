@@ -259,7 +259,7 @@ dynamometer torque and the free idle match the physics (`LcGt3Config.ts`), [desi
 | Intake | individual throttles, 120 mm runners onto the airbox | [sourced] the class's own layout; Engine Simulator has no volume ahead of a throttle, so the airbox is open air |
 | Idle throttle opening | 0.9957 | [calibrated] free idle 1990 rpm, against the physics' 1900 and 2000 +/- 100 rpm in published GT3 manuals; the idle take opens it a little more (`--idle-throttle 0.0155`) for the physics' 2047 |
 | Primaries | 760 mm, about 50 mm, equal length, four-into-one per bank | [sourced] 660-810 mm and 44.5-50.8 mm for an 8000 rpm flat-plane V8 (Blair's wave formula) |
-| Silencer | Engine Simulator's own race-silencer response, far bank 2 dB quieter | [design] the class's 110 dB(A) static limit means a real silencer, not open pipes |
+| Silencer | Engine Simulator's own race-silencer responses: the near bank's 1500 mm pipe into one, the far bank's 1900 mm, 4.4 dB quieter, into another | [design] the class's 110 dB(A) static limit means a real silencer, not open pipes; the two banks apart, see "Banks" |
 | Air noise, timing jitter | 0.2, 0.05 (were 1.0, 0.5) | [calibrated] by ear and spectrum: at the old values the loops were a tone under a flat 2-8 kHz hiss |
 
 Full-load torque at the crank against the physics (N m; the physics' shaft power cap holds the top end lower in the
@@ -274,6 +274,21 @@ The part-load column (0.45) is rendered too, though the player blends only the o
 shut, Engine Simulator's engine brakes with 250 N m at 8000 rpm against the physics' 95 N m: its pumping loss across
 eight closed throttles is larger than the physics assumes. The overrun loops come from that state; their level is set
 by the importer (`OFF_RMS`), 4.5-5.5 dB under the on loops.
+
+### Banks
+
+A flat-plane V8 is two four-cylinder engines a quarter turn apart: each bank fires every 180 degrees, so each bank's
+exhaust beats at the 2nd order and the two together at the 4th. When the banks' pipes are alike, their 2nd and 6th
+orders arrive in opposition and cancel, and what is left is the 4th order's family alone: one narrow, clean note. That
+was the first banks: the 4th order held 60 % of the sound and the 2nd sat 19 dB under it on a full-load pull, 28 dB at
+idle. Real cars' banks are never alike (one pipe runs further round the gearbox, the silencers differ, you hear one side
+of the car), so the far bank's pipe is now 400 mm longer, 4.4 dB quieter and through Engine Simulator's second silencer
+response. The 2nd order is back to 4 dB under the 4th on the pull and 12 at idle, with the 6th to match, and the full-load
+torque is unchanged.
+
+Blind tests on 8 Dec 2026 (two independent runs, against the round-two bank, two other pipe splits and the AMG GT3 and
+BMW M6 GT3 banks): this split was the most convincing LC-GT3 in every set. It also came top or second of all six outside
+at idle, above both reference cars, and second on the outside pull, behind the AMG and ahead of the M6.
 
 ### Idle
 
@@ -299,8 +314,9 @@ the loops played as well: the blip sounded twice, at two pitches whenever the sh
 and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. Now it is 2-8 dB.
 
 A blip recorded with the crank free (`DriveRecorder --free`) is no use as a one-shot: Engine Simulator's engine, light
-and with an instant throttle, gains 28,000 rpm/s in the blip against the physics' 6,000, so its flare is over before the
-game's has begun.
+and with an instant throttle, gains 28,000 rpm/s in the blip against the physics' 5,000-16,000 (10,500-16,300 on the
+hairpin's braking down-shifts, at the 10,000-25,000 rpm/s a 1000-2000 rpm step in 60-120 ms needs), so its flare is
+over before the game's has begun.
 
 ### Cockpit and transaxle
 
