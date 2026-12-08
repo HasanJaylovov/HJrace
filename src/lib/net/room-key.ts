@@ -13,10 +13,12 @@ export const ROOM_KEY_RE = /^[0-9a-f]{64}$/;
 /** The longest password the room settings take (characters) */
 export const ROOM_PASSWORD_MAX = 64;
 
-/** A typed room code as the rooms use it: upper case, letters and digits only, six at most */
+/** A typed room code as the rooms use it: without the invite's LC- (or old RWA-) prefix, upper case, letters and digits only, six at most */
 export const normalizeRoomCode = (raw: string): string =>
   raw
+    .trim()
     .toUpperCase()
+    .replace(/^(RWA|LC)-/, '')
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6);
 

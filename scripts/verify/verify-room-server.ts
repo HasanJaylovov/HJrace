@@ -125,6 +125,11 @@ async function main() {
     check('a room key is 64 hex digits, tied to the code and the password', KEY !== null && ROOM_KEY_RE.test(KEY) && KEY !== OTHER && KEY !== (await roomKeyFor('OTHER1', 'hunter2')));
     check('no password: no key', (await roomKeyFor('LEAGUE', '')) === null);
     check('a typed code is upper case letters and digits, six at most', normalizeRoomCode('le-ague 9x') === 'LEAGUE' && CUSTOM_ROOM_CODE_RE.test('GT3') && !CUSTOM_ROOM_CODE_RE.test('AB'));
+    check(
+      "the invite's LC- form is the same code, and the same key",
+      normalizeRoomCode(' lc-gt3cup ') === 'GT3CUP' && normalizeRoomCode('RWA-ABC123') === 'ABC123' && normalizeRoomCode('LC-') === '' &&
+        (await roomKeyFor('LC-LEAGUE', 'hunter2')) === KEY && (await roomKeyFor('league', 'hunter2')) === KEY
+    );
     const locked = new RoomServer(fakeState(), env, async () => []);
     const lockedHost = new FakeSocket();
     await locked.connect('host', TOKEN_A, lockedHost, 'private', PROTOCOL_VERSION, KEY ?? undefined);

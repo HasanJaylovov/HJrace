@@ -744,7 +744,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   const [kickTarget, setKickTarget] = useState<{ peerId: string; name: string } | null>(null);
   /** The driver the race director is calling (RaceDirectorDialog) */
   const [directing, setDirecting] = useState<{ peerId: string; code: string; name: string } | null>(null);
-  const joinReady = roomCodeInput.trim().length >= 3;
+  const joinReady = normalizeRoomCode(roomCodeInput).length >= 3;
   /** The host's own room code and password (room-key.ts), and the password typed to join a room that asks for one */
   const [customCode, setCustomCode] = useState("");
   const [roomPassword, setRoomPassword] = useState("");
@@ -841,8 +841,17 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
 
   // Once in a room, its own code leaves the join field (an invite link put it there)
   useEffect(() => {
-    if (activeCode) setRoomCodeInput((typed) => (typed.trim().toUpperCase() === activeCode ? "" : typed));
+    if (activeCode) setRoomCodeInput((typed) => (normalizeRoomCode(typed) === activeCode ? "" : typed));
   }, [activeCode]);
+
+  // A room that asked for its password: its code goes back in the join field, the refusal under it, so typing the
+  // password and pressing Join tries again (an invite link's join never typed the code)
+  const passwordRoom = p2pStatus?.passwordRoom;
+  useEffect(() => {
+    if (!passwordRoom) return;
+    setRoomCodeInput((typed) => (normalizeRoomCode(typed) ? typed : passwordRoom));
+    setLastAction("join");
+  }, [passwordRoom, p2pStatus?.passwordRefused]);
 
   const getInviteUrl = (): string | null => {
     if (!activeCode || typeof window === "undefined") return null;
@@ -1358,7 +1367,8 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                 if (lastAction === "join") setLastAction(null);
               }}
               placeholder={tx("room.codePlaceholder")}
-              maxLength={6}
+              // Room for the invite's LC- form, pasted (joinRoom takes it off)
+              maxLength={10}
               // Streamer mode: dots as it is typed, in a plain text field (a password field would have the browser
               // offer to save the code)
               style={streamer ? ({ WebkitTextSecurity: "disc" } as React.CSSProperties) : undefined}

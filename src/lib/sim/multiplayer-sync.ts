@@ -295,6 +295,8 @@ export interface P2PConnectionStatus {
   statusText: string;
   /** A join was refused for the room's password: none given, or a wrong one (room-key.ts) */
   passwordRefused?: 'needed' | 'wrong';
+  /** The room that asked for the password, to join again with it */
+  passwordRoom?: string;
 }
 
 /** Where this player stands with the scheduled races (the race server, cloudflare/api/race.ts) */
@@ -830,6 +832,7 @@ export class MultiplayerSyncManager {
       state: 'signaling',
       statusText: tx('game.connection.openingRoom', { code: roomCode }),
       passwordRefused: undefined,
+      passwordRoom: undefined,
     });
     this.withRoomKey(roomCode, password, (server) => (server ? this.connectHostServer(roomCode, 0) : this.connectHostBroker(roomCode, 0)));
     return roomCode;
@@ -1124,7 +1127,8 @@ export class MultiplayerSyncManager {
     if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
       return;
     }
-    const roomCode = rawCode.trim().toUpperCase().slice(0, 6);
+    // A bare code or the invite's LC- form: the same code, and the same password key, as the host's
+    const roomCode = normalizeRoomCode(rawCode);
     if (!roomCode) return;
 
     this.closeSignaling();
@@ -1135,6 +1139,7 @@ export class MultiplayerSyncManager {
       state: 'signaling',
       statusText: tx('game.connection.joiningRoom', { code: roomCode }),
       passwordRefused: undefined,
+      passwordRoom: undefined,
     });
     this.withRoomKey(roomCode, password, (server) => (server ? this.joinRoomServer(roomCode) : this.joinRoomBroker(roomCode)));
   }
@@ -1272,6 +1277,7 @@ export class MultiplayerSyncManager {
             roomCode: '',
             statusText: tx(wrong ? 'game.connection.roomPasswordWrong' : 'game.connection.roomPasswordNeeded', { code: roomCode }),
             passwordRefused: wrong ? 'wrong' : 'needed',
+            passwordRoom: roomCode,
           });
         } else if (msg.t === 'signal' && msg.data?.sdp) {
           const entry = this.rtcPeers.get(ROOM_HOST_ID);
