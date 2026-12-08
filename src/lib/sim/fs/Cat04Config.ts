@@ -765,11 +765,19 @@ const TC_LEVELS = tcLevelsForPeak(PEAK_DRIVE_SLIP);
  * tables only feed the assisted presets and the autopilot, both on the one scale every car shares (abs-levels.ts,
  * tc-levels.ts) from the tyre's peak slips [derived]. The data's 10 Hz belongs to systems the car doesn't have: the
  * assisted presets cycle at the Zonda's rates [est]. TC from 10 km/h [spec MIN_SPEED_KMH]
+ *
+ * The ABS gives the pressure back at 0.75 of its rate, not the F1 calibration's 0.16 [est]: the wheels are 0.42 kg·m²
+ * (a GT's are 1.6–2.1) and the calipers small, so a wheel the ABS lets go spins back up in a fraction of a GT wheel's
+ * time and refills fast. At 0.16 the 710 Nm brakes, far over what the slicks hold, kept the ABS working the whole stop
+ * and the wheels sat under-braked after every pulse: the semi-pro driver aid stopped 17 % longer than a skilled
+ * threshold braker (warm, 100 → 25 km/h, `verify-cat04`), against the 6–10 % the aid is made to cost. At 0.75 it stops
+ * 8.6 % longer; anywhere from 0.65 to 1.0 lands 7–9 %. The autopilot's stop barely moves (100 → 0 cold: 30.7 m → 29.9 m)
  */
 export const CAT04_ELECTRONICS = {
   absLevels: [...ABS_LEVEL_PEAK_SHARE].reverse().map((share) => share * PEAK_BRAKE_SLIP),
   absDefault: 0.1,
   absRateHz: 200,
+  control: { absReleaseShare: 0.75 },
   tcLevels: TC_LEVELS,
   autopilotTcLevels: TC_LEVELS,
   tcDefault: 0.1,
