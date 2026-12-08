@@ -1242,8 +1242,10 @@ export const AUDI_R8_HIT_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 4.1° and meets the ground 35 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.035,
-    // As the JS P4's [est]
-    ffbReferenceNm: 400,
+    // Its downforce and 35 mm trail load the rack well past the JS P4's: at that car's 400 Nm the force clips parked at
+    // 30 % lock and in a 150 km/h corner. Full force at 550 Nm puts a RISE lap's p98 at 0.59, with the class's other cars
+    // (0.57-0.62), that corner at 0.90 and parked at 0.89 [est]
+    ffbReferenceNm: 550,
     // Hydraulic assist on the 18:1 rack, as the JS P4's [est]
     powerSteering: { steeringRatio: 18, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from audi-r8-hit.glb (`scripts/cars/measure-car-plans.ts`): 4.48 m
