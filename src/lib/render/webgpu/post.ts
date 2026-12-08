@@ -518,6 +518,8 @@ function sceneMrt(useTraa: boolean, useSsr: boolean, useGi: boolean): ReturnType
 const sceneVelocity = Fn((builder: THREE.NodeBuilder) => {
   const m = builder.material as THREE.Material | null;
   const blended = m !== null && m.blending !== THREE.NoBlending && (m.blending !== THREE.NormalBlending || m.transparent);
+  const writeVel = m !== null && m.userData?.writeVelocity === true;
+  if (writeVel) return vec4(velocity as unknown as THREE.Node<"vec2">, 0, (output as unknown as N).a);
   return blended ? vec4(0) : vec4(velocity as unknown as THREE.Node<"vec2">, 0, 1);
 })();
 const VELOCITY_BLEND = new THREE.BlendMode(THREE.MaterialBlending);

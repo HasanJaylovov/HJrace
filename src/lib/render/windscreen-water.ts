@@ -1951,6 +1951,8 @@ export class WindscreenWaterPass extends Pass {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -4,
       });
+      // Depth-writing drops and blade must also write the windscreen's own velocity so TAAU does not reproject them with the rushing road behind the glass
+      mat.userData.writeVelocity = true;
       this.syncGlassUniforms(glassUniforms);
       const mesh = new THREE.Mesh(source.geometry, mat);
       mesh.name = "windscreen-water-glass";
@@ -2007,6 +2009,7 @@ export class WindscreenWaterPass extends Pass {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -4,
       });
+      mat.userData.writeVelocity = true;
       const mesh = new THREE.Mesh(source.geometry, mat);
       mesh.name = "windscreen-water-side";
       mesh.matrixAutoUpdate = false;
@@ -2069,6 +2072,10 @@ export class WindscreenWaterPass extends Pass {
   update(f: WindscreenWaterFrame): void {
     const nowMs = performance.now();
     const dt = Math.min(0.1, Math.max(0, f.dt));
+    // Bring the car and camera world matrices up to the current frame before measuring motion or syncing proxies,
+    // otherwise proxy uniforms and VelocityNode see last frame's car pose against this frame's camera
+    f.chassis.updateWorldMatrix(true, true);
+    f.camera.updateMatrixWorld();
     this.trackChassis(f.chassis, dt);
     const wet = f.rain > 0.01 || f.spray > 0.02;
     let mode = f.mode;
