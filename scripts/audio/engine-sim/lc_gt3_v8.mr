@@ -172,6 +172,12 @@ public node lc_gt3_v8 {
             // [calibrated] with the spark curve: the dynamometer torque on the physics' crank curve (the
             // balance of performance's air restrictors are in it), within 5 % from 1900 to 8000 rpm
             max_burning_efficiency: 0.76,
+            // [calibrated] each combustion's efficiency drawn from 0..0.9 of its best where the charge is slow and
+            // diluted (idle, low revs, the overrun), up from the default 0.3..0.6: the same mean, so the same torque,
+            // but the uneven burns of long race cams at idle (cycle-to-cycle energy spread 6 -> 15 %, the idle
+            // wandering about +-60 rpm free) instead of one steady note (docs/cars/lc-gt3.md, "Idle")
+            burning_efficiency_randomness: 1.0,
+            low_efficiency_attenuation: 0.9,
             turbulence_to_flame_speed_ratio: turbulence_to_flame_speed_ratio()
         ),
         // [calibrated] the synthesizer's air noise and timing jitter, down from 1.0 and 0.5: at those the loops were a
@@ -264,8 +270,12 @@ public node lc_gt3_v8 {
         velocity_decay: 0.5
     )
 
-    // Engine Simulator's own race-silencer impulse response (MIT); the far bank's pipe 2 dB quieter, as heard from
-    // one side of the car (the flat-plane's second order) [design]
+    // Engine Simulator's own race-silencer impulse responses (MIT). The two banks' pipes differ, as a car's do (one
+    // routed further round the gearbox, its silencer a different can, heard from one side): the far bank 4.4 dB
+    // quieter through 400 mm more pipe. A flat-plane's banks each fire every 180 degrees, so their 2nd and 6th orders
+    // cancel when the two are alike and only the 4th's family is left, one narrow note; with the banks apart the 2nd
+    // comes back to 4 dB under the 4th on full load and 12 at idle (it was 19 and 28) [design; preferred in blind
+    // tests, docs/cars/lc-gt3.md "Banks"]
     exhaust_system exhaust0(
         es_params,
         audio_volume: 0.2,
@@ -275,9 +285,9 @@ public node lc_gt3_v8 {
     )
     exhaust_system exhaust1(
         es_params,
-        audio_volume: 0.16,
-        length: 1500 * units.mm,
-        impulse_response: ir_lib.minimal_muffling_01
+        audio_volume: 0.12,
+        length: 1900 * units.mm,
+        impulse_response: ir_lib.minimal_muffling_02
     )
 
     cylinder_bank_parameters bank_params(

@@ -80,7 +80,7 @@ ENGINE_AUDIO_SYNTH_VOLUME=0.0015 ENGINE_AUDIO_LOOP_SECONDS=2.6 ./bin/EngineAudio
   --preset Presets/lc_gt3_v8.mr --runtime-root ThirdParty/engine-sim-runtime --entry lc_gt3_v8 \
   --module-id lc-gt3 --sample-rate 48000 --idle-rpm 1900 --loads 0,0.45,1 --stabilize 0.75 --capture 4.0 \
   --start-crank 0.55 --start-catch 1.45 --start-settle 4.5 --force-idle-rpm 1900 \
-  --rpms 1900,2150,2400,2700,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000 \
+  --rpms 1900,2047,2150,2400,2700,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000 \
   --output GeneratedBanks/lc-gt3
 ```
 
@@ -102,6 +102,32 @@ synthesizer output to WAV, with a `.rpm.csv` trace beside it.
   (`dyno_nm`): during a cut it swings to -230..-270 Nm, which is how the cut was
   checked. `import_engine_sim_bank.py --drive` cuts the gear one-shots from this
   take.
+- `--csv drive.csv --free [--cut-s 0.07] [--blip 0.73,0.01] [--down-clutch
+  0.122,0.168] [--dt 0.002]` drives the car through the trace's gears with the
+  crank free through every shift: an up-shift cuts the ignition and opens the
+  clutch for `--cut-s`; a down-shift opens the clutch, blips the throttle to
+  the blip's level (reached in its rise) until the crank will turn as fast as
+  the trace has it once the clutch is home, and brings the clutch home over
+  `--down-clutch` (release, home: s after the paddle), as the game's physics
+  does. Engine Simulator has no brakes, so the car's wheels are set to the
+  trace's driveshaft speed (its sixth column) on every step, through a member
+  pointer to `Vehicle`'s protected rotating body (no change to the runtime).
+- `--free-idle SECONDS [--idle-throttle X]` records the engine in neutral with
+  nothing holding it, at X over the preset's idle opening. The LC-GT3's idle
+  take uses `--free-idle 14 --idle-throttle 0.0155` (2049 rpm on average, the
+  physics idles at 2047); `import_engine_sim_bank.py --idle-take` makes it the
+  idle row.
+- `--sweep FROM,TO,SECONDS,THROTTLE` takes the crank from FROM to TO rpm in a
+  straight line over SECONDS on the dynamometer, in neutral, at THROTTLE: a rev
+  sweep for a granular bank (`import_engine_sim_bank.py --granular`). The
+  LC-GT3's are `--sweep 1900,8150,20,1` (on load) and `--sweep 8150,1900,20,0`
+  (overrun), at the default 1 ms step. With `--sweep` and `--free-idle` the
+  trace gains `crank_deg` (the crank's angle in degrees; it turns the negative
+  way and wraps every 720, the engine cycle, so unwrap it) and `audio_n` (the WAV's length in samples after the
+  step): where each engine cycle starts in the recording.
+- `--blip-test RPM,LEVEL,SECONDS[,GEAR]` holds the engine at RPM with the
+  throttle shut (in neutral, or GEAR with the clutch open), lets it go and opens
+  the throttle to LEVEL for SECONDS: how fast the free crank flares.
 - `--pull-gear N --pull-from RPM` spins the car up to the start rpm on the
   dyno, releases it and floors the throttle.
 - `--volume` sets the synth volume (0.0015 with the leveler fix).
