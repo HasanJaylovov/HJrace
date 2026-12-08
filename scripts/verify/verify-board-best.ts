@@ -124,6 +124,13 @@ function keptMatchesLaps(db: DatabaseSync): string | null {
   if (JSON.stringify(counts) !== JSON.stringify(keptCounts)) return 'board_counts differ from the drivers on board_best';
   const negative = db.prepare('SELECT COUNT(*) AS n FROM board_counts WHERE drivers < 0').get() as { n: number };
   if (negative.n > 0) return 'a board count below zero';
+  // Migration 0023: the laps stored on each board, kept through the uploads' delete-then-insert, renames and deletions
+  const keepsLaps = (db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('board_counts') WHERE name = 'laps'").get() as { n: number }).n > 0;
+  if (keepsLaps) {
+    const lapCounts = db.prepare('SELECT track_id, vehicle, physics, event, COUNT(*) AS laps FROM laps GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4').all();
+    const keptLaps = db.prepare('SELECT track_id, vehicle, physics, event, laps FROM board_counts WHERE laps != 0 ORDER BY 1, 2, 3, 4').all();
+    if (JSON.stringify(lapCounts) !== JSON.stringify(keptLaps)) return 'board_counts.laps differ from the laps stored on each board';
+  }
 
   const rankedR = db
     .prepare(
