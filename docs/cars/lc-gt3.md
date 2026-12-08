@@ -230,7 +230,7 @@ files the bank is hosted, not committed (`public/cars/` is ignored).
    drive (the car's own gearbox and shift points); `DriveRecorder --csv <it> --hold --cut-s 0.07
    --blip 0.73,0.01,0.1,0.13 --volume 0.0015` records Engine Simulator along it at the physics' revs, with the
    physics' 70 ms ignition cut on each up-shift. `DriveRecorder --free-idle 14 --idle-throttle 0.0155 --volume
-   0.0015` records the idle running free (2049 rpm on average).
+   0.0015` records the idle running free (2057 rpm on average).
 4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav --idle-take
    <the idle>.wav` (with numpy and scipy) writes the bank to `public/cars/lc-gt3/audio`.
 5. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
@@ -287,16 +287,18 @@ response. The 2nd order is back to 4 dB under the 4th on the pull and 12 at idle
 torque is unchanged.
 
 Blind tests on 8 Dec 2026 (two independent runs, against the round-two bank, two other pipe splits and the AMG GT3 and
-BMW M6 GT3 banks): this split was the most convincing LC-GT3 in every set. It also came top or second of all six outside
-at idle, above both reference cars, and second on the outside pull, behind the AMG and ahead of the M6.
+BMW M6 GT3 banks): this split was the most convincing LC-GT3 in every set. Over all ten clips (idle, braking, a single
+down-shift, a pull and a lift-off, both views) it then beat the round-two bank in every set of both runs. It still
+trails the AMG in every set, and the M6 in all but the outside idle, where it came above the M6 in three runs of six.
 
 ### Idle
 
 The physics idles at 2047 rpm in every mode, so the bank has a row there. Its on-load loop is the dynamometer's, but
 its overrun loop, the one heard at idle, is a 10 s loop of the engine running free (DriveRecorder `--free-idle`): it
-hunts by about 60 rpm either way and no two combustions burn alike, with the wider burn spread above. Held on the
+hunts by about 50 rpm either way and no two combustions burn alike, with the wider burn spread above. Held on the
 dynamometer, the same engine repeats one cycle, and the first bank's idle was three harmonics standing 35-37 dB above
-everything else. Now the firing note stands 29 dB above the floor outside and its overtones 17-22 dB.
+everything else. Now the firing note (137 Hz) stands 30 dB above the floor outside, and with the banks apart the 2nd
+order (68 Hz) is nearly as strong, 29 dB, and the next line 24.
 
 ### Shifts
 
@@ -327,6 +329,18 @@ idle is still darker than the outside one, which is the trade for a cabin that d
 The transaxle is its own: each straight-cut pair whines at the engine's speed times its input gear's teeth (15, 18, 21,
 23, 25, 27 for 1st to 6th: `gearWhine` in the manifest, which `src/lib/sim/lc26-audio.ts` plays), so every gear has
 its own note that saws with the revs, and the 37:10 spiral-bevel final drive hums with the driveshafts.
+
+### Rev sweeps, tried and not used
+
+The importer can also carry the engine as rev sweeps for the player's granular engine (`granular-engine.ts`, which the
+LC26 uses): `--granular on.wav off.wav` takes two DriveRecorder `--sweep` takes (1900 to 8150 rpm over 20 s at full
+load, and back down with the throttle shut) and the free idle, cuts them into engine cycles at the crank angle the
+recorder logs, moves the overrun's and the idle's cycles to line up with the on-load ones, and writes a `granular`
+section with `lockstep` on, so a blip or a lift is one engine changing load rather than two loops crossfading. In blind
+tests on 8 Dec 2026 (three rounds, two runs each) it won the outside idle in five runs of six, but the loops won the
+cockpit idle, the outside braking, the outside pull and the outside lift-off in both runs of the last round, so the
+bank ships without it. The sweeps would also hold the idle's pitch at the physics' flat 2047 rpm (about 7 rpm of
+wander left, against 19 in the loop).
 
 `scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Engine Simulator build.
 
