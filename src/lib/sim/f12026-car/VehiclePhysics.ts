@@ -266,6 +266,17 @@ const AI_KICKDOWN_AFTER_DOWNSHIFT_S = 0.5;
  * paddle puts in the gear that fits the road speed
  */
 const STANDSTILL_MS = 2;
+/**
+ * A motorcycle's gearbox (`GearBoxData.pattern` 'motorcycle'): under this road speed (m/s, 5 km/h) a press finds
+ * neutral without the clutch, and the brake takes a down press from neutral to reverse
+ */
+const MOTO_WALKING_MS = 5 / 3.6;
+/** ...the brake pedal past this, at walking pace, takes a down press from neutral to reverse */
+const MOTO_REVERSE_BRAKE = 0.1;
+/** ...the clutch pedal past this counts as pulled: up from first or down from second finds neutral at any speed */
+const MOTO_CLUTCH_PULLED = 0.5;
+/** ...after a shift among reverse, neutral, first and second, a press waits this long (s) before it is made */
+const MOTO_LOCKOUT_S = 0.25;
 /** Probe start above the suspension hardpoint (m) */
 const GROUND_PROBE_UP_M = 0.6;
 /**
@@ -1891,6 +1902,8 @@ export class VehiclePhysics {
   private shiftTimer = 0;
   /** A paddle press that came while a shift was still under way: it is made once that shift is done */
   private pendingShift: -1 | 0 | 1 = 0;
+  /** A motorcycle gearbox's wait after a shift among R, N, 1 and 2 (s, `MOTO_LOCKOUT_S`): a press in it is kept */
+  private patternLockS = 0;
   /** The driver's last paddle shift with the auto box on, the auto box's schedule and its reading of the car */
   private readonly manualShift = new ManualShiftOverride();
   private readonly autoShiftSchedule: AutoShiftSchedule;
@@ -2736,6 +2749,7 @@ export class VehiclePhysics {
     this.gear = 1;
     this.shiftTimer = 0;
     this.pendingShift = 0;
+    this.patternLockS = 0;
     this.manualShift.clear();
     this.sinceUpshiftS = Infinity;
     this.sinceDownshiftS = Infinity;
@@ -3352,8 +3366,8 @@ export class VehiclePhysics {
   }
 
   private handleEdges(inp: VehicleInputs): void {
-    if (inp.shiftUp && !this.prevInputs.shiftUp) this.paddleShift(1);
-    if (inp.shiftDown && !this.prevInputs.shiftDown) this.paddleShift(-1);
+    if (inp.shiftUp && !this.prevInputs.shiftUp) this.paddleShift(1, inp);
+    if (inp.shiftDown && !this.prevInputs.shiftDown) this.paddleShift(-1, inp);
     // After the paddles: both pressed at once (the usual way to ask for neutral) end in neutral, whatever they did first
     if (inp.neutral && !this.prevInputs.neutral) this.selectNeutral();
     if (inp.selectGear && inp.selectGear !== this.prevInputs.selectGear) this.selectGear(inp.selectGear);
@@ -3375,12 +3389,32 @@ export class VehiclePhysics {
   }
 
   /** The driver's paddle: shifts now, or once the shift under way is done (one press is kept), as the auto box waits */
-  private paddleShift(dir: -1 | 1): void {
-    if (this.shiftTimer > 0) {
+  private paddleShift(dir: -1 | 1, inp: VehicleInputs): void {
+    if (this.shiftTimer > 0 || this.patternLockS > 0) {
       this.pendingShift = dir;
       return;
     }
+    // A motorcycle's drum by hand; with the auto box on, the paddles nudge it through the gears as on every car
+    if (this.config.gearbox.pattern === 'motorcycle' && !this.autoShift) {
+      this.motorcycleShift(dir, inp);
+      return;
+    }
     if (this.requestShift(this.gear + dir)) this.manualShift.shifted(dir, this.gear);
+  }
+
+  /** A press on a motorcycle's drum (`GearBoxData.pattern` 'motorcycle'): neutral sits between first and second */
+  private motorcycleShift(dir: -1 | 1, inp: VehicleInputs): void {
+    const from = this.gear;
+    const walking = this.velocity.length() < MOTO_WALKING_MS;
+    const clutchPulled = (inp.clutch ?? 0) > MOTO_CLUTCH_PULLED;
+    let target: number;
+    if (from === 0) target = dir > 0 ? 2 : walking && inp.brake > MOTO_REVERSE_BRAKE ? -1 : 1;
+    else if (from < 0) target = dir > 0 ? 0 : from;
+    else if (from === 1) target = dir > 0 ? (clutchPulled || walking ? 0 : 2) : 1;
+    else if (from === 2 && dir < 0) target = clutchPulled || walking ? 0 : 1;
+    else target = from + dir;
+    if (target === from) return;
+    if (this.requestShift(target, true) && Math.max(from, this.gear) <= 2) this.patternLockS = MOTO_LOCKOUT_S;
   }
 
   /** Takes the gear out at any speed: a shift waiting behind the one under way is dropped */
@@ -3400,7 +3434,12 @@ export class VehiclePhysics {
     this.requestShift(gear);
   }
 
-  private requestShift(target: number): boolean {
+  /**
+   * `drum`: the gear a motorcycle's drum steps to (`motorcycleShift`), taken as it is: neutral may come out of first or
+   * second on the move, and a gear out of neutral on the move is the one pressed for, refused if it would over-rev as a
+   * downshift is
+   */
+  private requestShift(target: number, drum = false): boolean {
     const gb = this.config.gearbox;
     // Out of neutral on the move, either paddle (or the auto box) puts in the gear that fits the road speed, the ECU
     // matching the revs to it: first gear at speed would throw the engine far past its limit. At a standstill, up is
@@ -3408,15 +3447,15 @@ export class VehiclePhysics {
     if (this.gear === 0) this.updateBasis();
     const forwardMs = this.gear === 0 ? this.velocity.dot(_ez) : 0;
     const fromNeutralMoving = forwardMs > STANDSTILL_MS;
-    if (fromNeutralMoving) target = this.gearForSpeed(forwardMs);
+    if (fromNeutralMoving && !drum) target = this.gearForSpeed(forwardMs);
     const g = clamp(target, -1, gb.ratios.length);
     if (g === this.gear) return false;
     // R, N, 1, 2…: neutral sits between first and reverse, as on a race car's sequential box (and in the sims). Down
     // from first is neutral and down again reverse, up from reverse neutral and up again first. First comes out only
     // near a standstill: on the move the N key, or both paddles at once, is the way to neutral
-    if (g === 0 && this.gear > 0 && this.velocity.length() > STANDSTILL_MS) return false;
-    // Over-rev protection on downshifts (seamless boxes refuse the shift)
-    if (g > 0 && g < this.gear) {
+    if (g === 0 && this.gear > 0 && !drum && this.velocity.length() > STANDSTILL_MS) return false;
+    // Over-rev protection on downshifts (seamless boxes refuse the shift), and on a drum's gear out of neutral on the move
+    if (g > 0 && (g < this.gear || (drum && fromNeutralMoving))) {
       this.updateBasis();
       const margin = gb.downshift?.overRevRpm ?? -200;
       if (this.roadRpm(g) > gb.gears.redline_rpm + margin) return false;
@@ -3659,10 +3698,10 @@ export class VehiclePhysics {
     this.wallContactStep = false;
     this.wallImpactStep = 0;
     this.updateDrs(inp, dt);
-    if (this.pendingShift !== 0 && this.shiftTimer <= 0) {
+    if (this.pendingShift !== 0 && this.shiftTimer <= 0 && this.patternLockS <= 0) {
       const dir = this.pendingShift;
       this.pendingShift = 0;
-      this.paddleShift(dir);
+      this.paddleShift(dir, inp);
     }
     this.autoShiftFor(inp.throttle, inp.brake);
     this.prevVelocity.copy(this.velocity);
@@ -3687,6 +3726,7 @@ export class VehiclePhysics {
     this.stepPowerSamples = 0;
     if (this.coolantModel) this.stepCoolant(dt);
     this.shiftTimer = Math.max(0, this.shiftTimer - dt);
+    this.patternLockS = Math.max(0, this.patternLockS - dt);
     this.manualShift.tick(dt);
     this.sinceUpshiftS += dt;
     this.sinceDownshiftS += dt;

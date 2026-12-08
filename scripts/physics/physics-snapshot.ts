@@ -31,6 +31,7 @@ import { CHAPARRAL_2D_CONFIG, CHAPARRAL_2D_67_CONFIG } from '../../src/lib/sim/c
 import { PORSCHE_934_RSR_CONFIG } from '../../src/lib/sim/classic/Porsche934RsrConfig';
 import { COPA_MONTANA_CONFIG } from '../../src/lib/sim/stock/CopaMontanaConfig';
 import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
+import { CAT04_CONFIG } from '../../src/lib/sim/fs/Cat04Config';
 
 const CARS: Record<string, CarPhysicsConfig> = {
   'f12026-car': F12026_CAR_CONFIG as unknown as CarPhysicsConfig,
@@ -53,6 +54,7 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   'mx5-gt4': MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
   'f1-2007': F12007_CONFIG as unknown as CarPhysicsConfig,
+  cat04: CAT04_CONFIG as unknown as CarPhysicsConfig,
 };
 
 /** Flat road with a strip of 25 mm sine kerbs across the run (x 2..6 m, every 0.9 m along z) and a 40 mm ramp */

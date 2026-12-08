@@ -28,6 +28,7 @@ import { createCopaMontanaSim } from '../../../src/lib/sim/stock/CopaMontanaSim'
 import { createBmwM6Gt3Sim } from '../../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { createMx5Gt4Sim } from '../../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createF12007Sim } from '../../../src/lib/sim/f1-2007/F12007Sim';
+import { createCat04Sim } from '../../../src/lib/sim/fs/Cat04Sim';
 import { createVwSciroccoSim } from '../../../src/lib/sim/road/VwSciroccoSim';
 import type { RacingLineId, VehicleModelId } from '../../../src/types/f1';
 import { VEHICLE_MODELS } from '../../../src/lib/cars/vehicle-models';
@@ -119,6 +120,8 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createMx5Gt4Sim(track, root);
     case 'f1-2007':
       return createF12007Sim(track, root);
+    case 'cat04':
+      return createCat04Sim(track, root);
     default:
       return new F12026CarSim(track, root);
   }

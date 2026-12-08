@@ -32,6 +32,7 @@ import { COPA_MONTANA_CONFIG } from "./stock/CopaMontanaConfig";
 import { F12007_CONFIG } from "./f1-2007/F12007Config";
 import { VW_SCIROCCO_CONFIG } from "./road/VwSciroccoConfig";
 import { KA100_KART_CONFIG } from "./kart/Ka100Config";
+import { CAT04_CONFIG } from "./fs/Cat04Config";
 import { type CarPhysicsConfig, racesOnBlankets } from "./f12026-car/F12026CarConfig";
 
 export type SetupClassId = "f1" | "gt3";
@@ -62,6 +63,8 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   // A closed-wheel car on a rear wing: the GT3 sheet
   "copa-montana": "gt3",
   "f1-2007": "f1",
+  // No wings, no ERS: the GT3 sheet
+  cat04: "gt3",
   // No wings, no ERS: the GT3 sheet, without the brake bias it doesn't have
   ka100: "gt3",
 };
@@ -216,6 +219,8 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "copa-montana": { ...rigidBaseline(COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig, "copa-montana"), brakeBiasRangePct: [61.6, 90.6] },
   // Its adjuster [spec setup.ini FRONT_BIAS]
   "f1-2007": { ...rigidBaseline(F12007_CONFIG, "f1-2007"), brakeBiasRangePct: [53, 62] },
+  // Its adjuster [spec setup.ini FRONT_BIAS]
+  cat04: { ...rigidBaseline(CAT04_CONFIG, "cat04"), brakeBiasRangePct: [55, 71] },
   // Brakes on the rear axle alone: the sheet shows no bias
   ka100: rigidBaseline(KA100_KART_CONFIG as unknown as CarPhysicsConfig, "ka100"),
 };
@@ -244,6 +249,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "porsche-934-rsr": PORSCHE_934_RSR_CONFIG as unknown as CarPhysicsConfig,
   "copa-montana": COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig,
   "f1-2007": F12007_CONFIG as unknown as CarPhysicsConfig,
+  cat04: CAT04_CONFIG as unknown as CarPhysicsConfig,
   ka100: KA100_KART_CONFIG as unknown as CarPhysicsConfig,
 };
 

@@ -1070,5 +1070,45 @@
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
     }
+  },
+  "cat04": {
+    "outDir": "public/cars/cat04/audio",
+    "limiterRpm": 12000,
+    "idleRpm": 3400,
+    "limiterRetriggerS": 0.37,
+    "sourceDescription": "iballobar13's ETSEIB Motorsport CAT04 (content/cars/etseibmotorsport_cat04/sfx/etseibmotorsport_cat04.bank), used with permission",
+    "intBank": "librecorsa-src/etseibmotorsport_cat04_src/etseibmotorsport_cat04/sfx/etseibmotorsport_cat04.bank",
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 }, "pitch": 0.93 },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 }, "pitch": 0.93 },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "limiter": { "int": "limiter", "ext": "limiter" },
+      "skid": { "int": "skid_int", "ext": "skid_ext", "distanceM": { "int": 1.5, "ext": 3.25 }, "trackEffects": true },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0, "Distance": 1.5 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0, "Distance": 1.5 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "trackEffects": true,
+      "silent": { "turbo": { "boost": 0.0 } },
+      "spatialDb": { "transmission": 5.89, "gear_int": -6.93, "gear_ext": -2.99, "backfire_int": 3.88, "backfire_ext": 4.8, "limiter": 1.09, "skid_int": -8.16, "skid_ext": -4.84, "tractioncontrol_int": -1.61, "tractioncontrol_ext": -1.46, "wind": -1.75, "wheel": -7.53, "bodywork": -1.24 },
+      "outsideDb": { "transmission": 0.45, "limiter": 1.16, "wind": -4.64, "wheel": 0.08, "bodywork": 0.33 }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7,
+      "backfire": { "maxGas": 0.85, "minRpm": 3500, "maxRpm": 12000, "triggerGas": 0.75, "volumeIn": 1.0, "volumeOut": 0.5 },
+      "wind": { "speedGain0": 0.0005, "speedGain1": 0.0002, "volumeGain": 0.95 },
+      "tyreRolling": { "speedGain0": 0.0, "speedGain1": 0.0002, "volumeGain": 0.6 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.115, "throttleCut": true, "blip": { "level": 0.6, "riseS": 0.02, "holdS": 0.12, "endS": 0.14 } }
+    }
   }
 }

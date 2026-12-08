@@ -53,6 +53,7 @@ export const VEHICLE_CLASS_OF: Readonly<Record<VehicleModelId, VehicleClassId>> 
   "porsche-934-rsr": "classic",
   "copa-montana": "stock",
   "f1-2007": "f1",
+  cat04: "fs",
   liana: "road",
   "vw-scirocco-gtx": "road",
   // A preview with no class of its own yet: the road class keeps GT sidewall branding off it. It is in no picker and
@@ -80,6 +81,7 @@ export const VEHICLE_DISPLAY_NAME: Readonly<Record<VehicleModelId, string>> = {
   "porsche-934-rsr": "Porsche 934 RSR",
   "copa-montana": "Chevrolet Copa Montana",
   "f1-2007": "F1 2007",
+  cat04: "CAT04",
   liana: "Suzuki Liana",
   "vw-scirocco-gtx": "VW Scirocco GTX",
   ka100: "KA100 Kart",

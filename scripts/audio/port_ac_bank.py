@@ -1543,9 +1543,9 @@ def _rate_at(rec: dict[str, Any], x: float) -> float:
 # ---------------------------------------------------------------------------------------------------------------------
 # The tracks' and masters' effects (`engineFromBank.trackEffects`). An engine event's tracks and its master carry their
 # own DSP after the instruments, at fixed frequencies: three-band EQs (FMOD's 3-EQ, its bands split by Linkwitz-Riley
-# crossovers), SFX reverbs (with their own dry level) and low-passes. A loop is baked through the chains of the tracks
-# it plays on, each reverb's wet sound added by circular convolution (a loop is periodic, so this is the reverb's steady
-# state). Copies of one recording that start together on several tracks add as amplitudes through their chains, with
+# crossovers), SFX reverbs (with their own dry level), low-passes and parametric EQs (one peaking band). A loop is baked
+# through the chains of the tracks it plays on, each reverb's wet sound added by circular convolution (a loop is
+# periodic, so this is the reverb's steady state). Copies of one recording that start together on several tracks add as amplitudes through their chains, with
 # the crossovers' phase: tracks with different crossovers put them out of step, and they partly cancel (measured with
 # the FMOD runtime: the M6's two outside copies of one recording sum 1 dB under the louder alone, as this model has it).
 # Voices that start apart add as powers. The player pitches a loop by rpm / root, so each is baked as heard at its
@@ -1553,7 +1553,7 @@ def _rate_at(rec: dict[str, Any], x: float) -> float:
 # followed
 # ---------------------------------------------------------------------------------------------------------------------
 
-FX_LOWPASS, FX_SFX_REVERB, FX_THREE_EQ = 3, 19, 28
+FX_LOWPASS, FX_PARAM_EQ, FX_SFX_REVERB, FX_THREE_EQ = 3, 12, 19, 28
 # An SFX reverb's wet power against its input, for white noise in: its wet level plus this rule on its decay time (s).
 # Measured with the FMOD runtime on the BMW M6 GT3's engine tracks: 1.5 s reverbs at -6 dB wet play 1.4 to 2.2 dB under
 # their dry, the cockpit master's 150 ms one 9.5 dB under, a 1.5 s one with its dry at +7 dB 8.5 dB under
@@ -1562,7 +1562,8 @@ REVERB_WET_DB_1S, REVERB_WET_DB_PER_DECADE = 2.84, 7.7
 
 def chain_effects(tables: FmodEventTables, chain: list[dict[str, Any]], values: dict[str, float]) -> list[dict[str, Any]]:
     """The effects this port follows on a track's chain (track first, master last), their parameters at these values
-    (an automated one at its curve's value): `eq3`, `reverb` and `lowpass` (only where it closes below 20 kHz)"""
+    (an automated one at its curve's value): `eq3`, `reverb`, `lowpass` (only where it closes below 20 kHz) and `peq` (a
+    parametric EQ's one band: its centre, its width in octaves and its gain parameter in dB, left out at 0 dB)"""
     out: list[dict[str, Any]] = []
     for bus in chain:
         for guid in bus["effects"]:
@@ -1585,6 +1586,8 @@ def chain_effects(tables: FmodEventTables, chain: list[dict[str, Any]], values: 
                 out.append({"kind": "reverb", **dict(zip(keys, vals[:13])), "id": guid.hex()})
             elif fx["dsp"] == FX_LOWPASS and vals and vals[0] < 20000.0:
                 out.append({"kind": "lowpass", "hz": vals[0], "resonance": vals[1] if len(vals) > 1 else 1.0, "id": guid.hex()})
+            elif fx["dsp"] == FX_PARAM_EQ and len(vals) >= 3 and abs(vals[2]) > 1e-3:
+                out.append({"kind": "peq", "hz": vals[0], "octaves": vals[1], "db": vals[2], "id": guid.hex()})
     return out
 
 
@@ -1599,10 +1602,15 @@ def _butter_s(f: np.ndarray, hz: float, order: int, high: bool) -> np.ndarray:
     return (s ** order if high else 1.0) / den
 
 
-def _effect_resp(stage: dict[str, Any], f: np.ndarray) -> np.ndarray:
+def _effect_resp(stage: dict[str, Any], f: np.ndarray, sr: int = RATE) -> np.ndarray:
     """One effect's complex response at these frequencies (Hz, as heard): a 3-EQ's bands over Linkwitz-Riley crossovers
     (each a Butterworth squared, of half its slope's order: 12, 24 or 48 dB per octave; the low band through the upper
-    crossover's all-pass, so the bands stay in phase), a low-pass's 2-pole response, a reverb's dry level. A 12 dB
+    crossover's all-pass, so the bands stay in phase), a low-pass's 2-pole response, a parametric EQ's peaking biquad at
+    the mixer's rate, a reverb's dry level. The runtime's parametric band is twice as deep as its gain parameter (the
+    cookbook filter's A = 10^(dB / 20), not dB / 40), its width the octaves it is given: measured on the CAT04's masters'
+    400 Hz, 5-octave band that the throttle takes from -1.5 to +1.5 dB, a loop soloed at eight throttle steps moved 5.9 dB
+    at 500 Hz shut to open, and this response matched its octave bands within 0.2 dB rms (the textbook depth, 1.5 dB
+    rms). A 12 dB
     crossover's high band is inverted, as a Linkwitz-Riley crossover of odd half-order sums flat only so: in phase, its
     two bands cancel at the crossover (measured on the MTRacing 496R's cockpit overrun, a +5 dB low band crossing at
     400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0)"""
@@ -1613,6 +1621,13 @@ def _effect_resp(stage: dict[str, Any], f: np.ndarray) -> np.ndarray:
         lp2, hp2 = (_butter_s(f, stage["hz"][1], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
         g = [10.0 ** (d / 20.0) for d in stage["db"]]
         return g[0] * lp1 * (lp2 + hp2) + g[1] * hp1 * lp2 + g[2] * hp1 * hp2
+    if stage["kind"] == "peq":
+        a = 10.0 ** (stage["db"] / 20.0)
+        w0 = 2.0 * np.pi * min(stage["hz"], 0.49 * sr) / sr
+        alpha = np.sin(w0) * np.sinh(np.log(2.0) / 2.0 * stage["octaves"] * w0 / np.sin(w0))
+        z1 = np.exp(-1j * 2.0 * np.pi * np.minimum(f, 0.5 * sr) / sr)
+        num = (1.0 + alpha * a) - 2.0 * np.cos(w0) * z1 + (1.0 - alpha * a) * z1 * z1
+        return num / ((1.0 + alpha / a) - 2.0 * np.cos(w0) * z1 + (1.0 - alpha / a) * z1 * z1)
     if stage["kind"] == "lowpass":
         w = f / stage["hz"]
         q = max(0.5, stage["resonance"]) / np.sqrt(2.0)
@@ -1822,6 +1837,7 @@ def port_engine_from_bank(
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         fx_notes: list[str] = []
+        moved = False
         for layer in ("on", "off"):
             made[layer] = []
             for rec in mix["layers"][layer]["recordings"]:
@@ -1846,6 +1862,7 @@ def port_engine_from_bank(
                     part = part if len(part) >= int((LOOP_S + XFADE_S + 0.05) * RATE) else raw_x
                     loop = make_seamless_loop(part, LOOP_S, XFADE_S, RATE)
                 native = rms(raw_x)
+                to_layer = layer
                 if rec.get("fx"):
                     # `trackEffects`: the loop through its tracks' chains as heard at its typical rate; the recording's
                     # level taken through them too, so the mix keeps what the chains add
@@ -1853,11 +1870,29 @@ def port_engine_from_bank(
                     r_b = bake_rate(rec, lo_x, limiter)
                     baked = apply_track_effects(loop, rec["fx"], r_b)
                     native *= rms(baked) / max(1e-9, rms(loop))
+                    if rec.get("fxThrottle") and "throttle" in rec:
+                        # The chains the throttle changes: the loop's level through each step's against the held one's,
+                        # in its throttle gain
+                        steps = [(t, rms(apply_track_effects(loop, groups, r_b)) / max(1e-9, rms(baked))) for t, groups in rec["fxThrottle"]]
+                        ts_fx = sorted({t for t, _g in rec["throttle"]} | {t for t, _r in steps})
+                        rec = {**rec, "throttle": _thin([(t, _table_at(rec["throttle"], t) * _table_at(steps, t)) for t in ts_fx], 1e-4)}
+                        fx_notes.append(f"{sname[:24]}#{rec['sample']} ({layer}): its chain over the throttle "
+                                        f"{20 * np.log10(steps[0][1]):+.1f} to {20 * np.log10(steps[-1][1]):+.1f} dB")
+                        # (A loop the chain now makes louder at the other end of the pedal plays in that end's layer:
+                        # the CAT04's outside idle recording, 65 dB down on an overrun track, comes out +5.3 dB open)
+                        t0, t1 = _table_at(rec["throttle"], 0.0), _table_at(rec["throttle"], 1.0)
+                        if (layer == "on" and t1 < t0) or (layer == "off" and t0 < t1):
+                            to_layer, moved = ("off" if layer == "on" else "on"), True
+                            fx_notes.append(f"{sname[:24]}#{rec['sample']}: moved to the {to_layer} layer")
                     n_tracks = sum(len(copies) for _e, copies in rec["fx"])
                     fx_notes.append(f"{sname[:24]}#{rec['sample']} ({layer}, {n_tracks} track{'s' if n_tracks > 1 else ''}) "
                                     f"at rate {r_b:.2f}: {20 * np.log10(rms(baked) / max(1e-9, rms(loop))):+.1f} dB")
                     loop = baked
-                made[layer].append((rec, sname, loop, native))
+                made[to_layer].append((rec, sname, loop, native))
+        if moved:
+            # (Each layer's loops in the order of their roots, a moved one among them)
+            for layer in made:
+                made[layer].sort(key=lambda m: float(m[0]["root"]))
         # The on-load mix at full throttle, its power averaged from idle to the limiter (the recordings are unrelated
         # sounds: their powers add)
         own = any("throttle" in rec for layer in made.values() for rec, *_ in layer)
@@ -2231,10 +2266,12 @@ def port_events_from_bank(
       follow the rate it plays the recording at (measured on the BMW M6 GT3's five, at every speed)
     - deriveLimiter: the limiter one-shot is still derived from the engine (the source's game fires its limiter event
       once per cut, not as an event this port plays)
+    - limiter: per view the limiter event's one recording, a `limiter_<view>` one-shot at its level and pitch at the
+      cut's start (`decay` 0), from its start offset; the player plays it each time the revs reach the limiter
     - backfire: the multi instruments' recordings per view, with `backfire` (the sounds.ini trigger, the throttle's gain
       on the event, the chance it plays, the random pitch)
     - skid, tractionControl: loops per view at their pitch and level (sounds.ini MIX_VOLUME on the skid), the cut's
-      release from the event's `decay` curve
+      release from the event's `decay` curve; a skid with its own `trackEffects` through its tracks' chains
     - wind, tyreRolling, bodywork: one loop each, with `gain` and `rate` tables over road speed (the suspension's travel
       speed for the bodywork)
     - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
@@ -2297,12 +2334,15 @@ def port_events_from_bank(
         return chain_effects(tables, inst["chain"], values) if track_fx else []
 
     def oneshot(role: str, idx: int, gain_at_raw: float, rate: float, n: int | None = None, attack: tuple[float, float] | None = None,
-                stages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                stages: list[dict[str, Any]] | None = None, start_pct: float = 0.0) -> dict[str, Any]:
         """A one-shot cut from recording `idx`, its `gain` what plays the recording at `gain_at_raw` of its own level;
         `attack` (instrument_attack) shapes its start as the event does, from the recording's first sample; `stages`:
-        its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail)"""
+        its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail);
+        `start_pct`: the instrument's start offset, the share of the recording it skips"""
         sname, raw = bank.get(idx)
         used_samples.add(f"oneshot:{sname}")
+        if start_pct > 0.0:
+            raw = raw[int(len(raw) * start_pct / 100.0):]
         if attack:
             start_db, attack_s = attack
             t = np.arange(len(raw), dtype=np.float32) / RATE
@@ -2554,6 +2594,22 @@ def port_events_from_bank(
                 rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
                 manifest["oneshots"].append(oneshot(f"{role}_{view}", wav_of(inst), at_view(view, gear[view], db), rate, stages=fx_of(inst, values)))
 
+    # Limiter: the event's one recording as a one-shot per view (`limiter_int`, `limiter_ext`), at its level and pitch
+    # with `decay` at 0 (on the limiter; the CAT04's falls silent 0.137 s after `decay` starts to run), from its start
+    # offset. A bank whose limiter event plays nothing lists it as `silent` instead
+    lim = spec.get("limiter")
+    if lim:
+        for view in ("int", "ext"):
+            values = {"decay": 0.0, "Distance": float(spec.get("distanceM", 1.0)), **lim.get("fixed", {})}
+            active = [i for i in sounding(event_instruments(tables, lim[view]), values) if i["wav"] is not None]
+            if len(active) != 1:
+                raise ValueError(f"{lim[view]}: {len(active)} recordings sound at {values}")
+            inst = active[0]
+            db = instrument_level_db(tables, inst, values)
+            rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
+            manifest["oneshots"].append(oneshot(f"limiter_{view}", wav_of(inst), at_view(view, lim[view], db), rate,
+                                                stages=fx_of(inst, values), start_pct=float(inst["startOffsetPct"])))
+
     # Backfires: one multi instrument per view, played on a lift (sounds.ini [BACKFIRE]); its level at a shut throttle,
     # the throttle's curve on it kept for while it plays
     bf = spec.get("backfire")
@@ -2586,17 +2642,35 @@ def port_events_from_bank(
                                                     instrument_attack(tables, mu), stages=fx_of(mu, values)))
         manifest["backfire"] = section
 
-    # Skids: a recording per view on the event's timeline, at the sounds.ini mix volume
+    # Skids: a recording per view on the event's timeline, at the sounds.ini mix volume. A looping multi instrument (the
+    # CAT04's three recordings a view) plays its recordings one after another: one loop of them in turn, each at its own
+    # volume. Read at the view's listener distance (`distanceM`, per view, 1 m unless given) where a curve on the
+    # built-in `Distance` sets the level. The section's own `trackEffects`: each view's loop through its tracks' chains
+    # at that distance (the CAT04's cockpit skid is cut 25 dB above 400 Hz there, a rumble; outside it is flat)
     sk = spec.get("skid")
     if sk:
         manifest["skid"] = {}
         for view in ("int", "ext"):
-            insts = [i for i in event_instruments(tables, sk[view]) if i["wav"] is not None]
+            insts = [i for i in event_instruments(tables, sk[view]) if i["wav"] is not None or i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{sk[view]}: not one recording")
             inst = insts[0]
-            db = instrument_level_db(tables, inst, {})
-            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
+            db = instrument_level_db(tables, inst, {"Distance": float((sk.get("distanceM") or {}).get(view, 1.0))})
+            if inst["playlist"]:
+                subs = [tables.insts[g] for g in inst["playlist"]]
+                if any(abs(sub["pitch"]) > 1e-6 for sub in subs):
+                    raise ValueError(f"{sk[view]}: a multi instrument's entries at their own pitches")
+                got = [(bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[sub["wav"]])) for sub in subs]
+                parts = [ensure_2d(x) * lin(FMOD_INST_VOLUME_TIMES * sub["volumeDb"]) for sub, (_, x) in zip(subs, got)]
+                ch = max(x.shape[1] for x in parts)
+                raw = np.concatenate([np.repeat(x, ch, axis=1) if x.shape[1] < ch else x for x in parts]).astype(np.float32)
+                sname = " + ".join(n for n, _ in got)
+            else:
+                sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
+            if sk.get("trackEffects"):
+                stages = chain_effects(tables, inst["chain"], {"Distance": float((sk.get("distanceM") or {}).get(view, 1.0))})
+                rate = 2.0 ** (instrument_pitch_st(tables, inst, {}) / 12.0)
+                raw = apply_track_effects(raw, [(1.0, [(1.0, stages)])], rate) if stages else raw
             used_samples.add(f"skid:{sname}")
             fn = f"skid_{view}.ogg"
             loop, ch = loop_file(fn, raw, whole)
@@ -3591,6 +3665,9 @@ def event_engine_loops(bank_path: Path, samples: list[dict[str, Any]], limiter_r
 # where the rear microphones' tracks are full) at the chase camera's distance (m). Any other parameter (an
 # extension's "Elevation", a "boost" on the engine) is held at its lowest value
 AUTO_HELD = {"Event Cone Angle": 0.0, "Distance": 3.25}
+# The throttle steps a chain's throttle-automated effect is followed at (`fxThrottle`), the loop's level through it
+# interpolated between them
+FX_THROTTLE_STEPS = tuple(round(float(t), 4) for t in np.linspace(0.0, 1.0, 21))
 # An instrument whose loudest is below this (dB, as its event mixes it) is no part of the sound
 AUTO_SILENT_DB = -50.0
 # A layer's copy of an instrument below this share of its own level (amplitude) is left out
@@ -3723,8 +3800,9 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
     `effects` (`trackEffects`): each recording also carries `fx`, the effect chains of the tracks it plays on (each with
-    its instances' energy, for a recording on several tracks), and an instrument's silence is judged with its chain's
-    gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
+    its instances' energy, for a recording on several tracks), held where the other parameters are held, and where the
+    throttle automates an effect on them, `fxThrottle`: the chains at each of FX_THROTTLE_STEPS. An instrument's silence
+    is judged with its chain's gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
     level, which this port does not read, measured against the runtime. `pitch_st`: the event instance's own pitch
     (semitones, a view's `pitch`), which transposes every recording on it"""
@@ -3787,6 +3865,10 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
         peak = float(max(g_db.max(), s_db.max()))
         # (`effects`: its tracks' EQ and reverb dry gains count, a track's +10 dB EQ bringing a quiet one in)
         fx = chain_effects(tables, rec["chain"], values0) if effects else None
+        # A chain effect the throttle automates (the CAT04's masters' parametric EQ) is baked at the held throttle; its
+        # chains over the pedal (`fxThrottle`) let the bake carry what it does to the loop's level in the throttle gain
+        fx_t = [(float(t), chain_effects(tables, rec["chain"], {**values0, "throttle": float(t)})) for t in FX_THROTTLE_STEPS] if effects else []
+        fx_t = fx_t if any(st != fx for _t, st in fx_t) else []
         if peak + (effects_gain_db(fx) if fx else 0.0) < AUTO_SILENT_DB:
             notes["silent"].append(tag)
             continue
@@ -3803,6 +3885,7 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             "sample": int(tables.wav_index[rec["wav"]]), "start": lo, "end": hi, "offset": rec["startOffsetPct"],
             "xs": xs, "g": g, "s": np.array([10.0 ** (v / 20.0) if v > -79.9 else 0.0 for v in s_db]), "pitched": pitched,
             **({"fx": fx} if effects else {}),
+            **({"fxT": fx_t} if fx_t else {}),
         }
         # The playback rate FMOD gives it over rpm (autopitch: rpm / root from 0 at the parameter's 0, times its pitch);
         # as a table where the player's rpm / key would not give it
@@ -3855,6 +3938,10 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             "energy": float(np.sum(gx ** 2)),
             # One voice: its copies' track chains, each with its energy over rpm and throttle
             **({"fx": [(float(np.sum(gx ** 2)), [(float(np.sum(part ** 2)), inst["fx"]) for part, inst in zip(parts, insts)])]} if effects else {}),
+            # (and its copies' chains at each throttle step, where the throttle automates an effect on one)
+            **({"fxThrottle": [(t, [(float(np.sum(gx ** 2)), [(float(np.sum(part ** 2)), dict(inst["fxT"])[t] if "fxT" in inst else inst["fx"])
+                                                             for part, inst in zip(parts, insts)])]) for t in FX_THROTTLE_STEPS]}
+               if any("fxT" in inst for inst in insts) else {}),
         })
     out: dict[str, Any] = {"masterDb": 0.0, "silent": notes["silent"], "layers": {}, "effectsNotApplied": [], "notes": notes,
                            "held": {k: v for k, v in values0.items() if k not in (rpm, "throttle")}}

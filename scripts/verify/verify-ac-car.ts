@@ -1322,6 +1322,10 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       // 9 mm shorter
       ['ib13_copa_montana', 'copa-montana', ['config.chassis.inertia.yaw', 'config.chassis.cgHeight', 'config.suspensions.front.droopTravel']],
       ['cim_2007_ferrari', 'f1-2007', []],
+      // The data's progressive springs, which the patch reads as linear on a plain double wishbone (it reads them on a
+      // COSMIC suspension alone): the config's wheel rates, the static ride they set, and so its CG height and front
+      // droop, follow them
+      ['etseibmotorsport_cat04', 'cat04', ['config.chassis.cgHeight', 'config.suspensions.front.springs.wheel_rate', 'config.suspensions.rear.springs.wheel_rate', 'config.suspensions.front.droopTravel']],
     ];
     const PATHS = [
       'config.chassis.totalMassKg', 'config.chassis.wheelbase', 'config.chassis.frontWeightFraction', 'config.chassis.trackWidthFront',
@@ -1344,7 +1348,11 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       const ratios = patched.length === base.config.gearbox.ratios.length && patched.every((r, i) => Math.abs(r - base.config.gearbox.ratios[i]) < 1e-5);
       // At the data's own points, where both curves are exact (a config may add points between them)
       const curve = p.profile.config.engine.powerCurve.filter(([rpm]) => rpm > 0 && rpm <= base.config.gearbox.gears.redline_rpm);
-      const worst = Math.max(...curve.map(([rpm, kw]) => Math.abs(kw / lutAt(base.config.engine.powerCurve, rpm) - 1)));
+      // (A point with no power in both, as the CAT04's at 500 rpm, is a match)
+      const worst = Math.max(...curve.map(([rpm, kw]) => {
+        const want = lutAt(base.config.engine.powerCurve, rpm);
+        return want === 0 ? (kw === 0 ? 0 : Infinity) : Math.abs(kw / want - 1);
+      }));
       check(`${model} from its own data: ${PATHS.length - departs.length} values, the gears and the power curve as its config's`, !off.length && ratios && worst < 5e-3, off.map((path) => `${path} ${valueAt(p.file.profile, path)} vs ${valueAt(base, path)}`).join('; ') + ` power ±${(worst * 100).toFixed(2)} %`);
     }
   }

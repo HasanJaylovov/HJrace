@@ -469,6 +469,15 @@ export interface GearBoxData {
     /** A down-shift may land this far above the limiter (rpm); unset, it is refused from 200 rpm under it */
     overRevRpm?: number;
   };
+  /**
+   * The order the driver's paddles step through the gears by hand. Absent: a race car's sequential box, R-N-1-2…, first
+   * out to neutral only near a standstill. 'motorcycle': a motorcycle's drum, neutral between first and second. From
+   * neutral up is second and down first (down with the brake on at a standstill: reverse); from first up is second, or
+   * neutral with the clutch pulled or at walking pace, and down stays in first; from second down is first, or neutral
+   * with the clutch pulled or at walking pace; from reverse up is neutral. The automatic box, the AI and the touch
+   * Drive / Reverse buttons go between first and second directly, as on every other car
+   */
+  pattern?: 'motorcycle';
   efficiency: number;
   gears: {
     redline_rpm: number;

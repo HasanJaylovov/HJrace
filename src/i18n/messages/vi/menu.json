@@ -136,6 +136,7 @@
     "m6Work": "Mô hình, màu sơn, âm thanh và vật lý của {car} do {author} thực hiện",
     "madeWith": "Thực hiện cùng {name}",
     "dashBy": "Màn hình táp-lô của {name}",
+    "gearboxBy": "Hộp số mô tô của {name}",
     "lianaWork": "Vật lý từ “<t>{title}</t>” (<s>{site}</s>) của <a>{author}</a>",
     "sceneryTitle": "Cảnh quan ven đường đua (RISE Motordrome)",
     "sceneryNote": "Đã tối giản, mã hóa lại vân bề mặt và đặt tại các vị trí cây cối, bụi rậm và trực thăng của đường đua. Khán đài và các đạo cụ khác là tài nguyên riêng của dự án.",

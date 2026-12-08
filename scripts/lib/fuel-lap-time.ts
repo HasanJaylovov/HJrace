@@ -35,6 +35,7 @@ export const FUEL_LAP_GROUP: Record<VehicleModelId, FuelLapGroup> = {
   "chaparral-2d": "road",
   "chaparral-2d-67": "road",
   ka100: "road",
+  cat04: "road",
 };
 
 type Massy = SimulatorCar & { setSimRealism?: (f: (typeof SIM_REALISM_FLAGS)["full"]) => void };

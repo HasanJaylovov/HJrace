@@ -38,6 +38,7 @@ import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
 import { createCopaMontanaSim } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
@@ -72,6 +73,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "porsche-934-rsr": (t) => createPorsche934RsrSim(t),
   "copa-montana": (t) => createCopaMontanaSim(t),
   "f1-2007": (t) => createF12007Sim(t),
+  cat04: (t) => createCat04Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
   "mx5-gt4": (t) => createMx5Gt4Sim(t),
   ka100: (t) => createKa100KartSim(t),
@@ -177,6 +179,7 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "mx5-gt4": { t100: 4.516666666666681 },
   // The kart tops out at 99 km/h: no 0–100
   ka100: { t100: NaN },
+  cat04: { t100: NaN },
 };
 
 console.log("== TC from 15 km/h, floored on full lock (the car's TC dial)");

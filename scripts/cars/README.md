@@ -62,7 +62,7 @@ node --max-old-space-size=12288 scripts/cars/port_qvist_f1.mjs path/to/f1_2026_c
 
 # Assetto Corsa Car Porter (`port_ac_car.py`)
 
-`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below); vityaz's BMW M6 GT3 (`bmw-m6-gt3`) has no preset at all and takes the automatic one the porter works out from the car (`auto_preset`), plus its `AUTO_EXTRAS` (shift lights a script drives, which `digital_instruments.ini` doesn't list); iballobar13's Mazda MX-5 NE GT4 (`mx5-gt4`) takes the automatic one too, plus its `AUTO_EXTRAS` (the rear wing posed at its setup default, which no clip sets); Exzzeria's Pagani Zonda C12R (`zonda-c12r`) and iballobar13's Chevrolet Copa Montana (`copa-montana`) and Ligier JS P4 (`ligier-jsp4`) take the automatic one alone. The kn5 reader, the hierarchy split and the paint bake are generic AC.
+`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below); vityaz's BMW M6 GT3 (`bmw-m6-gt3`) has no preset at all and takes the automatic one the porter works out from the car (`auto_preset`), plus its `AUTO_EXTRAS` (shift lights a script drives, which `digital_instruments.ini` doesn't list); iballobar13's Mazda MX-5 NE GT4 (`mx5-gt4`) takes the automatic one too, plus its `AUTO_EXTRAS` (the rear wing posed at its setup default, which no clip sets); Exzzeria's Pagani Zonda C12R (`zonda-c12r`) and iballobar13's Chevrolet Copa Montana (`copa-montana`) and Ligier JS P4 (`ligier-jsp4`) take the automatic one alone, and iballobar13's ETSEIB Motorsport CAT04 (`cat04`) the automatic one with `skin_flats`. The kn5 reader, the hierarchy split and the paint bake are generic AC.
 
 ```bash
 uv run --python 3.14 --no-project --with numpy --with pillow \
@@ -101,6 +101,12 @@ livery replaces (`skin_textures`); every other material comes from its AC shader
 - **Palettes**: flat-coloured opaque parts with no map share one material per class and finish, drawn from a small
   palette texture (8 px cells, unfiltered) with each part's UVs on its colour's cell.
 - **Paint atlas**: another part drawn from the paint's own atlas (a banner, a weatherstrip) takes the paint's texture.
+- **Recoloured plain parts** (`skin_flats`, in a car's `AUTO_EXTRAS`): a flat map a livery replaces stays a small
+  texture, baked as AC shades it, so the livery's file can swap it (the CAT04's CAT01 livery turns its orange hubs black
+  and its rims white). Without it such a part is one palette colour, which no livery file reaches.
+- **Coverage masks** (`maps_alpha_coverage`, in a car's `AUTO_EXTRAS`): the car's txMaps alpha is 1 on the UV islands and
+  0 between them, which marks no chrome. Read as chrome (`metal_mask`), a small bake smears the edges onto the body as
+  white streaks (the CAT04's black livery) and turns dark rims silver.
 
 A damage shader's normal map (`ksPerPixelMultiMap_damage_dirt` with a `DAMAGE` texture in `txNormal`) is the car's dents,
 which AC fades in with damage: it is left out, so the paint is smooth.
@@ -167,6 +173,11 @@ uv run ... port_ac_car.py <...>/ib13_copa_montana public/cars/copa-montana/model
 # the Ligier JS P4: no preset
 uv run ... port_ac_car.py <...>/ib13_ligier_jsp4 public/cars/ligier-jsp4/model/ligier-jsp4.glb \
   --skins-out public/cars/ligier-jsp4/skins
+# the CAT04: the automatic preset with skin_flats (its CAT01 livery recolours plain parts) and maps_alpha_coverage; its
+# spare _BKP kn5 is left alone, and so are the two skin folders that repeat these liveries with another driver's suit
+uv run ... port_ac_car.py <...>/etseibmotorsport_cat04 public/cars/cat04/model/cat04.glb \
+  --skins-out public/cars/cat04/skins \
+  --skins-only 54_black_cat04_etseibmotorsport,54_racing_cat04_etseibmotorsport,57_cat01_etseibmotorsport
 ```
 
 ```bash

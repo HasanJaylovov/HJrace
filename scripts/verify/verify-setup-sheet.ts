@@ -233,8 +233,9 @@ console.log("Fuel load");
     "porsche-934-rsr": 22,
     "copa-montana": 15,
     "f1-2007": 35,
-    // Its own garage began with the fuel setting
+    // Their own garages began with the fuel setting
     ka100: 2.2,
+    cat04: 3.7,
   };
   // A setup saved before the fuel setting: no fuel field at all
   const { fuelDeltaKg: _drop, ...modern } = DEFAULT_CHASSIS_SETUP;
