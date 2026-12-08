@@ -1103,6 +1103,11 @@ export class DriveSession {
    * (`hotLapStartPoint`, simulator-car.ts), so this changes nothing; kept for its callers
    */
   readonly setFairFlyingStart: (on: boolean) => void;
+  /**
+   * The AI race's track-limits verdicts on the player so far, by the race's lap (its status's `lap`): each strike, and
+   * each excursion judged (a strike or not). The career's clean laps and incidents read them (career/round-tally.ts)
+   */
+  readonly raceLapMarks: () => { strikes: readonly number[]; offs: readonly number[] };
   /** The replay bar's play / pause (from the start again once at the end), seek, speed, frame step, and car focus */
   readonly replayTogglePlay: () => void;
   readonly replaySeek: (timeS: number) => void;
@@ -1798,6 +1803,8 @@ export class DriveSession {
       fitReplayWindow();
       trackLimits.reset(limitsSessionOf(next), limitsRulesOf(next));
       wallDeletedLaps.clear();
+      lapMarks.strikes.length = 0;
+      lapMarks.offs.length = 0;
       if (next.kind === "practice" && physics.telemetry.race !== undefined) {
         physics.telemetry.race = undefined;
         setTelemetry({ ...physics.telemetry });
@@ -5334,6 +5341,8 @@ export class DriveSession {
       practiceWreckS = 0;
       trackLimits.reset(limitsSessionOf(raceNow()), limitsRulesOf(raceNow()));
       wallDeletedLaps.clear();
+      lapMarks.strikes.length = 0;
+      lapMarks.offs.length = 0;
       cameraRig.reset();
       lapRecorder.reset();
       physics.aiAutopilot = false;
@@ -5493,6 +5502,13 @@ export class DriveSession {
     const trackLimits = new TrackLimitsMonitor();
     /** Laps race control deleted for barrier contact: the lap card says so */
     const wallDeletedLaps = new Set<number>();
+    /**
+     * The race's track-limits verdicts by lap, for the career's clean laps and incidents (`raceLapMarks`): every
+     * excursion judged, and every strike among them, on the race's own lap count (the race status's `lap`). Kept beside
+     * the judging, never read by it
+     */
+    const lapMarks: { strikes: number[]; offs: number[] } = { strikes: [], offs: [] };
+    this.raceLapMarks = () => ({ strikes: [...lapMarks.strikes], offs: [...lapMarks.offs] });
     /** The wheel went while it could not pause the game (menus, loading): it pauses once the car is driven again */
     let wheelLostPending = false;
     /** The player drove last frame: gyro steering takes its centre again when the car is handed back */
@@ -8208,6 +8224,13 @@ export class DriveSession {
                   ? undefined
                   : "touch",
             });
+            // In an AI race, the verdict on the race's lap count (the car's own counts from its first crossing of the line,
+            // the race's from the lights: the two move together, so the difference now carries the excursion's lap over)
+            if (tlEvent && aiField && raceNow && raceNow.phase === "racing") {
+              const lap = Math.max(1, tlEvent.lap + (raceNow.lap - t.lapCount));
+              lapMarks.offs.push(lap);
+              if (tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage") lapMarks.strikes.push(lap);
+            }
             // A strike also deletes the lap time (it never counts as a best lap)
             if (tlEvent && tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage" && tlEvent.lap === t.lapCount) {
               physics.invalidateLap?.();

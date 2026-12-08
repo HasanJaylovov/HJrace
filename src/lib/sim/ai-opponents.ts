@@ -2497,6 +2497,8 @@ export class AiOpponentField implements AiRace {
     if (!this.room) {
       // Check again right after trackDistance so an AI leader crossing S/F drops green on the exact same frame
       if (this.rollingFormation) this.updateRollingFormation(0);
+      const me = this.cars.find((c) => c.isPlayer);
+      if (me) this.raceControl.playerLap = Math.max(1, Math.min(this.lapCap, Math.floor(me.distM / this.track.totalLengthM) + 1));
       this.raceControl.update(this.raceTimeS, this.incidents, this.playerYellowLevel());
       this.judgeYellowPasses(dt);
       this.judgeBlueFlags(dt);
@@ -5380,6 +5382,8 @@ export class AiOpponentField implements AiRace {
       resultsFinal: final,
       splits: this.phase === 'racing' ? this.playerSplits.compute(this.splitTimer, this.raceTimeS, orderedProgress) : undefined,
       raceControl: this.raceControlFeed(),
+      // Race control's calls on the player by lap (career scoring reads them); absent while there are none
+      playerCalls: this.raceControl.playerCalls.length ? this.raceControl.playerCalls.map(({ lap, reason }) => ({ lap, reason })) : undefined,
       yellow: this.playerUnderYellow() || undefined,
       doubleYellow: this.playerYellowLevel() === 2 || undefined,
       blueFlag: (this.blueFlags.active ? this.labelOf(this.blueFlags.active.code) : this.playerBlueFlag()) ?? undefined,
