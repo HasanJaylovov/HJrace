@@ -405,6 +405,44 @@ if (dunsfold) {
     for (let l = -half(s); l <= half(s); l += 0.25) if (pointOn(dunsfold.before, s, l) !== pointOn(dunsfold.after, s, l)) elsewhere.push(`${s}/${l.toFixed(2)}`);
   check('Dunsfold: the rest of the lap is as it was', elsewhere.length === 0, elsewhere.slice(0, 12).join(' '));
 }
+const vegas = load('las_vegas');
+if (vegas) {
+  // Turn 1 (Harbor Island) inside: gap before apex kerb (235), inside exit before neon chevron apron (250, 265),
+  // and along the white track-edge line (285, 300, 315) were off-track runoff before
+  const t1Inside: [number, number][] = [[235, -7.7], [250, -7.8], [265, -7.2], [285, -7.0], [300, -7.0], [315, -6.8]];
+  check('Las Vegas: Turn 1 inside asphalt within the kerb and white line was off-track before',
+    t1Inside.every(([s, l]) => !pointOn(vegas.before, s, l)), t1Inside.filter(([s, l]) => pointOn(vegas.before, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  check('and is on-track now',
+    t1Inside.every(([s, l]) => pointOn(vegas.after, s, l)) && !carOff(vegas.after, 295, -6.8),
+    t1Inside.filter(([s, l]) => !pointOn(vegas.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  // Past the Turn 1 inside white line / neon chevron apron (pit exit lane) stays off-track
+  check('Las Vegas: past the Turn 1 inside white line and neon chevron apron is still off-track',
+    carOff(vegas.after, 255, -11.0) && carOff(vegas.after, 295, -9.8));
+  // Turn 10 (Sands Sweep) inside walled asphalt (s 2735..2800 R)
+  const t10Sands: [number, number][] = [[2745, 8.2], [2765, 8.0], [2790, 8.2]];
+  check('Las Vegas: Turn 10 (Sands Sweep) inside walled asphalt is on-track now (off before)',
+    t10Sands.every(([s, l]) => !pointOn(vegas.before, s, l) && pointOn(vegas.after, s, l)),
+    t10Sands.filter(([s, l]) => !pointOn(vegas.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  // Turn 14 (HUD Turn 10, City Center): entry inside the white line (s 5082 L), apex kerb (5100 L), and outside
+  // within the curved white line (5090..5115 R) are on-track; the intersection apron behind the inside kerb/line and
+  // the outside escape road past the white line are off-track
+  const t14On: [number, number][] = [[5082, -6.0], [5088, -4.5], [5100, -2.2], [5118, -4.5], [5090, 10.2], [5100, 11.8], [5110, 9.8]];
+  check('Las Vegas: Turn 14 (HUD Turn 10) inside entry/apex and outside within the white lines are on-track',
+    t14On.every(([s, l]) => pointOn(vegas.after, s, l)) && !carOff(vegas.after, 5082, -5.5) && !carOff(vegas.after, 5100, 11.0),
+    t14On.filter(([s, l]) => !pointOn(vegas.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  check('Las Vegas: Turn 14 (HUD Turn 10) apron behind the inside apex kerb and outside escape road are off-track',
+    carOff(vegas.after, 5100, -5.5) && carOff(vegas.after, 5105, -6.0) && carOff(vegas.after, 5100, 15.0));
+  // Turn 5 (Caesars Forum): entry straight within walls is on-track, apron behind the inside apex kerb is off-track
+  check('Las Vegas: Turn 5 entry is on-track and the apron behind its inside apex kerb is off-track',
+    pointOn(vegas.after, 1475, -5.5) && pointOn(vegas.after, 1475, 5.5) && pointOn(vegas.after, 1510, 2.0) && carOff(vegas.after, 1510, 5.0));
+  // Turn 4 inside wall, Sands Ave kink, Turn 12 white lines, and Turn 17 outside wall
+  const moreOn: [number, number][] = [[635, 8.5], [2485, -7.5], [2485, 7.5], [3142, 9.5], [3170, -7.5], [5990, 9.5]];
+  check('Las Vegas: Turn 4 inside, Sands kink, Turn 12 within white lines, and Turn 17 outside wall are on-track now (off before)',
+    moreOn.every(([s, l]) => !pointOn(vegas.before, s, l) && pointOn(vegas.after, s, l)),
+    moreOn.filter(([s, l]) => !pointOn(vegas.after, s, l)).map(([s, l]) => `${s}/${l}`).join(' '));
+  check('Las Vegas: Turn 12 outside escape road and inside apron past the white lines stay off-track',
+    carOff(vegas.after, 3145, 13.5) && carOff(vegas.after, 3145, -8.5));
+}
 
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed`);
