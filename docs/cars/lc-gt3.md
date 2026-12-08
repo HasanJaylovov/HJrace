@@ -276,10 +276,15 @@ by the importer (`OFF_RMS`), 4.5-5.5 dB under the on loops.
 The gear one-shots are cut from the DriveRecorder take: on an up-shift the 70 ms cut, the dip and the re-firing crack,
 on a down-shift the blip's bark, five of each per view, over my own synthesised dog-ring clack (a thud in the cockpit,
 faint outside). Two of the five down-shifts carry an overrun pop. The manifest's shift is `throttleCut`, so the
-player shuts the throttle through the cut and plays the recording as it is, with no dip or pop of its own.
+player shuts the throttle through the cut and plays the recording as it is, with no dip or pop of its own. The take's
+blip holds for 0.10 s and ends at 0.13 s, the longest the physics' blip lasts (neutral 0.1 s, clutch release 0.122 s);
+the manifest's blip (0.08 / 0.11 s) only moves the loops under it.
+
+### Cockpit and transaxle
 
 The cockpit view is the loop through a cabin filter (bulkhead and tunnel modes, a high-frequency loss). It was opened
-up on 8 Dec 2026: at idle it had tilted the sound 39 dB down at 4 kHz, so the cockpit idle was a hum.
+up on 8 Dec 2026: with the throttle shut it tilted the sound 39 dB down at 4 kHz against 125 Hz, now 18 dB. The cockpit
+idle is still darker than the outside one, which is the trade for a cabin that doesn't sound like the exhaust itself.
 
 The transaxle is its own: each straight-cut pair whines at the engine's speed times its input gear's teeth (15, 18, 21,
 23, 25, 27 for 1st to 6th: `gearWhine` in the manifest, which `src/lib/sim/lc26-audio.ts` plays), so every gear has
