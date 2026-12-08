@@ -2,6 +2,11 @@
 // Usage:
 //   DriveRecorder --preset X.mr --runtime-root DIR --out file.wav --csv drive.csv [--volume 0.42]
 //   DriveRecorder --preset X.mr --runtime-root DIR --out file.wav --pull-gear 2 --pull-from 3000 [--volume 0.42]
+//   DriveRecorder --preset X.mr --runtime-root DIR --out file.wav --csv drive.csv --hold [--cut-s 0.07]
+//       [--blip 0.73,0.01,0.1,0.13] [--dt 0.005]
+// --hold: the dynamometer holds the crank at the trace's rpm the whole way (both ways), out of gear: the engine is
+// heard at exactly the game physics' revs, with the trace's pedal, an ignition cut of --cut-s on each up-shift (the
+// pedal stays as it is) and on each down-shift the control unit's blip (level, rise, hold, end in s) over the pedal.
 // CSV columns: t,rpm,throttle,gear,kmh (gear 1 = first). Writes a .rpm.csv trace beside the WAV.
 
 #include "compiler.h"
@@ -15,7 +20,11 @@
 #include "wav_io.h"
 
 #include <algorithm>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +35,16 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+
+// One wrapper script per process, so several renders can run side by side in one runtime folder
+static std::string wrapperName() {
+#ifdef _WIN32
+    return "engine_audio_main.mr";
+#else
+    return "engine_audio_main_" + std::to_string(getpid()) + ".mr";
+#endif
+}
+
 
 struct Row { double t, rpm, throttle; int gear; double kmh; };
 
@@ -101,6 +120,7 @@ public:
     int gear() const { return m_tx->getGear(); }
     void clutch(double p) { m_tx->setClutchPressure(std::clamp(p, 0.0, 1.0)); }
     double rpm() const { return m_engine->getRpm(); }
+    double dynoNm() { return m_sim.getFilteredDynoTorque(); }
     double kmh() const { return m_vehicle->getSpeed() * 3.6; }
 
     std::vector<int16_t> audio;
@@ -118,6 +138,8 @@ int main(int argc, char **argv) {
     try {
         fs::path preset, runtime, out, csv;
         double volume = 0.42; int pullGear = 0; double pullFrom = 3000;
+        bool hold = false; double cutS = 0.07, holdDt = 0.005;
+        double blipLevel = 0.73, blipRise = 0.01, blipHold = 0.1, blipEnd = 0.13;
         for (int i = 1; i < argc; ++i) {
             const std::string a = argv[i];
             auto next = [&]() { if (i + 1 >= argc) throw std::runtime_error("missing value"); return std::string(argv[++i]); };
@@ -128,11 +150,19 @@ int main(int argc, char **argv) {
             else if (a == "--volume") volume = std::atof(next().c_str());
             else if (a == "--pull-gear") pullGear = std::atoi(next().c_str());
             else if (a == "--pull-from") pullFrom = std::atof(next().c_str());
+            else if (a == "--hold") hold = true;
+            else if (a == "--cut-s") cutS = std::atof(next().c_str());
+            else if (a == "--dt") holdDt = std::atof(next().c_str());
+            else if (a == "--blip") {
+                const std::string v = next();
+                if (std::sscanf(v.c_str(), "%lf,%lf,%lf,%lf", &blipLevel, &blipRise, &blipHold, &blipEnd) != 4)
+                    throw std::runtime_error("--blip level,rise,hold,end");
+            }
         }
         preset = fs::absolute(preset); runtime = fs::absolute(runtime); out = fs::absolute(out);
         if (!csv.empty()) csv = fs::absolute(csv);
         fs::current_path(runtime);
-        const fs::path wrapper = runtime / "engine_audio_main.mr";
+        const fs::path wrapper = runtime / wrapperName();
         {
             std::ofstream w(wrapper, std::ios::trunc);
             w << "import \"engine_sim.mr\"\nimport \"" << preset.generic_string() << "\"\nmain()\n";
@@ -142,6 +172,8 @@ int main(int argc, char **argv) {
         if (!compiler.compile(wrapper.string())) throw std::runtime_error("preset compile failed");
         const es_script::Compiler::Output o = compiler.execute();
         compiler.destroy();
+        std::error_code removeError;
+        fs::remove(wrapper, removeError);
         if (!o.engine || !o.vehicle || !o.transmission) throw std::runtime_error("preset must set engine, vehicle and transmission");
         o.engine->calculateDisplacement();
         Rig rig(o.engine, o.vehicle, o.transmission, 48000, volume);
@@ -162,9 +194,46 @@ int main(int argc, char **argv) {
         std::cout << "IDLE_RPM=" << rig.rpm() << "\n";
 
         std::ofstream trace(fs::path(out).replace_extension(".rpm.csv"));
-        trace << "t,csv_rpm,sim_rpm,csv_kmh,sim_kmh,gear,throttle\n";
+        // In --hold the car stands still on the dynamometer: the fifth column is the dynamometer's torque instead
+        trace << (hold ? "t,csv_rpm,sim_rpm,csv_kmh,dyno_nm,gear,throttle\n" : "t,csv_rpm,sim_rpm,csv_kmh,sim_kmh,gear,throttle\n");
 
-        if (!csv.empty()) {
+        if (!csv.empty() && hold) {
+            const std::vector<Row> rows = readCsv(csv);
+            const double dt = holdDt;
+            rig.gear(-1); rig.clutch(0.0);
+            // Onto the trace's first rpm before recording
+            for (int i = 0; i < 100; ++i) { rig.dyno(true, rows.front().rpm); rig.throttle(rows.front().throttle); rig.step(0.01, false); }
+            const double total = rows.back().t;
+            double cutEnd = -1.0, blipStart = -1.0;
+            int prevGear = rows.front().gear;
+            size_t k = 0;
+            for (double t = 0.0; t <= total; t += dt) {
+                while (k + 1 < rows.size() && rows[k + 1].t <= t) ++k;
+                const Row &a = rows[k];
+                const Row &b = rows[std::min(k + 1, rows.size() - 1)];
+                const double f = b.t > a.t ? std::clamp((t - a.t) / (b.t - a.t), 0.0, 1.0) : 0.0;
+                const double rpm = a.rpm + (b.rpm - a.rpm) * f;
+                if (a.gear != prevGear && prevGear >= 1 && a.gear >= 1) {
+                    if (a.gear > prevGear) cutEnd = t + cutS;
+                    else blipStart = t;
+                }
+                prevGear = a.gear;
+                double blip = 0.0;
+                if (blipStart >= 0.0) {
+                    const double u = t - blipStart;
+                    if (u < blipRise) blip = blipLevel * u / std::max(1e-6, blipRise);
+                    else if (u < blipHold) blip = blipLevel;
+                    else if (u < blipEnd) blip = blipLevel * (1.0 - (u - blipHold) / std::max(1e-6, blipEnd - blipHold));
+                    else blipStart = -1.0;
+                }
+                rig.ignition(!(t < cutEnd));
+                rig.throttle(std::max(a.throttle, blip));
+                rig.dyno(true, rpm);
+                rig.step(dt, true);
+                trace << t << "," << rpm << "," << rig.rpm() << "," << a.kmh << "," << rig.dynoNm() << "," << a.gear << "," << std::max(a.throttle, blip) << "\n";
+            }
+            rig.dyno(false);
+        } else if (!csv.empty()) {
             const std::vector<Row> rows = readCsv(csv);
             int simGear = -1;            // engine-sim index; -1 neutral
             bool launched = false;
