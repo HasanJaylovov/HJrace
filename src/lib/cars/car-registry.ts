@@ -368,8 +368,8 @@ const MX5_GT4_SKINS: readonly CarSkin[] = [
  */
 const COPA_MONTANA_SKINS: readonly CarSkin[] = [
   { id: "01", name: "#01 Gramacho Costa", swatch: ["#f8f8f8", "#f87808"], files: [] },
-  { id: "4", name: "#4 AMD Racing", swatch: ["#e81828", "#380808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
-  { id: "6", name: "#6 Nascar Motorsport", swatch: ["#f8f8f8", "#3888e8"], files: ["banner.png", "body_paint.jpg"] },
+  { id: "4", name: "#4 AMD Racing", swatch: ["#e81828", "#380808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg", "rims.jpg"] },
+  { id: "6", name: "#6 Nascar Motorsport", swatch: ["#f8f8f8", "#3888e8"], files: ["banner.png", "body_paint.jpg", "rims.jpg"] },
   { id: "07", name: "#07 Max Power Racing", swatch: ["#f8f808", "#1868a8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
   { id: "08", name: "#08 Gramacho Costa", swatch: ["#f8f8f8", "#f87808"], files: ["banner.png", "body_paint.jpg"] },
   { id: "9", name: "#9 Hot Car Racing", swatch: ["#f8f8f8", "#2878e8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
@@ -389,7 +389,7 @@ const COPA_MONTANA_SKINS: readonly CarSkin[] = [
   { id: "73", name: "#73 Scuderia 111", swatch: ["#f8f8f8", "#f80808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
   { id: "89", name: "#89 Max Power Racing", swatch: ["#1868a8", "#f8f808"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
   { id: "90", name: "#90 W2 Racing", swatch: ["#f8f8f8", "#484848"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
-  { id: "98", name: "#98 Carlos Alves Competições", swatch: ["#f8f8f8", "#a8a8a8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg"] },
+  { id: "98", name: "#98 Carlos Alves Competições", swatch: ["#f8f8f8", "#a8a8a8"], files: ["banner.png", "body_paint.jpg", "carbon.jpg", "rims.jpg"] },
 ];
 
 /**
