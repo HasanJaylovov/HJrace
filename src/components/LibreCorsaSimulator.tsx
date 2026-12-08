@@ -51,6 +51,7 @@ import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { buildResultsFile } from "@/lib/net/results-export";
 import type { ResultsExporter } from "@/components/hud/ResultsExportDialog";
+import type { RaceDirectorProps } from "@/components/hud/RaceDirectorDialog";
 import { pageBuild } from "@/lib/build-id";
 import { PHYSICS_VERSION } from "@/lib/sim/lap-types";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
@@ -108,7 +109,7 @@ import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { applyConditionsChoice, effectiveConditions, resolveTimeOfDay, type RoomConditionsOverride, type SessionConditions } from "@/lib/sim/weather";
 import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay, TRACKS } from "@/lib/track-registry";
 import { roomTrackStatus } from "@/lib/mods/room-content";
-import { isRoomAiId, roomAiCapFor } from "@/lib/net/wire";
+import { isRoomAiId, roomAiCapFor, type StewardCall } from "@/lib/net/wire";
 import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
 import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
@@ -1464,6 +1465,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session, getTrackEnv, trackTimeOfDay]
   );
 
+  /** The race director's calls in the room race under way (RaceDirectorDialog) */
+  const [directorCalls, setDirectorCalls] = useState<StewardCall[]>([]);
+
   /** The drivers of the multiplayer race under way and their cars, for its results file */
   const raceDriversRef = useRef<{ raceId: string; drivers: Map<string, { code: string; name: string; car?: string; ai?: boolean }> } | null>(null);
 
@@ -1476,6 +1480,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const profile = settingsRef.current.profile;
       // A race this host stepped out of earlier is over for it now
       session?.keepRaceBook(null);
+      setDirectorCalls([]);
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
       // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
       const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
@@ -1490,6 +1495,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         // The room's race control, when its host switched it on: run here, its calls to every guest
         // (its AI cars judged but never called: their ids from this host's own start)
         if (start.rules?.stewards) race.runStewards((call) => mp.sendSteward({ type: "steward", id: start.id, call }), start.grid.filter(isRoomAiId));
+        // The host is race director too, race control on or off: its calls by hand go to everyone the same way
+        race.runDirector((call) => mp.sendSteward({ type: "steward", id: start.id, call }));
       }
       // A scheduled race the server runs on the car's own setup: on before the car switch and the grid, the player's
       // own back when the session leaves the race (race-fixed-setup.ts)
@@ -3328,6 +3335,21 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
   }, [raceKind, session, trackId, track]);
 
+  /** A private room's host during its race: race control by hand (race-session.ts directorCall) */
+  const raceDirector = useMemo<RaceDirectorProps | undefined>(() => {
+    if (raceKind !== "mp" || !session || !isMpHost) return undefined;
+    return {
+      call: (peerId, action) => {
+        const race = mpRaceOf(session.race) ?? session.keptRaceBook();
+        if (!race?.directorHost) return false;
+        const made = race.directorCall(peerId, action);
+        if (made) setDirectorCalls(race.directorCalls());
+        return made !== null;
+      },
+      calls: directorCalls,
+    };
+  }, [raceKind, session, isMpHost, directorCalls]);
+
   const handleJoinNextRace = useCallback(() => {
     handleBackToLobby();
     handleJoinRace(null);
@@ -3670,6 +3692,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onStartRace: handleStartMpRace,
     onAbortRace: handleAbortMpRace,
     onKickPlayer: handleKickPlayer,
+    raceDirector,
     onSwitchTrack: onSelectTrack,
     onSwitchCar: (id: string) => handleChangeCar(id as CarId),
     displayPanel: {

@@ -50,6 +50,7 @@ import { fetchBadges, roomNameBadges, type BadgeContext, type DriverBadge } from
 import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
+import { RaceDirectorDialog, type RaceDirectorProps } from "./RaceDirectorDialog";
 import { MAX_ROOM_AI, roomAiCapFor } from "@/lib/net/wire";
 import { RACE_MINUTE_OPTIONS } from "@/lib/sim/race-length";
 import { aiSkillLabel } from "@/lib/sim/ai-tuning";
@@ -100,6 +101,8 @@ export interface MultiplayerPanelProps {
   races?: RacesCardProps;
   /** The last online race's kept replay and its Watch button (absent: none kept) */
   lastRaceReplay?: (KeptReplayInfo & { onWatch: () => void }) | null;
+  /** A private room's host during its race: race control by hand, one driver at a time (RaceDirectorDialog) */
+  raceDirector?: RaceDirectorProps;
 }
 
 const MIN_LAPS = 1;
@@ -722,6 +725,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   onOpenProfile,
   races,
   lastRaceReplay,
+  raceDirector,
 }) => {
   const tx = useTranslations("hud.multiplayerPanel");
   // Connect box
@@ -736,6 +740,8 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   const [confirmEnd, setConfirmEnd] = useState(false);
   /** The player the host asked to take out of the room, waiting on the confirmation */
   const [kickTarget, setKickTarget] = useState<{ peerId: string; name: string } | null>(null);
+  /** The driver the race director is calling (RaceDirectorDialog) */
+  const [directing, setDirecting] = useState<{ peerId: string; code: string; name: string } | null>(null);
   const joinReady = roomCodeInput.trim().length >= 3;
   const [copiedLink, flashCopiedLink] = useFlash(2000);
   const [canShare, setCanShare] = useState(false);
@@ -1025,6 +1031,11 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     </Badge>
                   ) : null}
                   {!isMe ? <NetBadge stats={peerStats?.find((s) => s.peerId === p.peerId)} /> : null}
+                  {isHost && isPrivate && raceRunning && raceDirector ? (
+                    <Button size="sm" variant="ghost" title={tx("raceDirector.openTitle", { name: p.name })} onClick={() => setDirecting({ peerId: p.peerId, code: p.code, name: p.name })}>
+                      {tx("raceDirector.open")}
+                    </Button>
+                  ) : null}
                   {isHost && isPrivate && !isMe && !isHostPlayer(p) && onKickPlayer ? (
                     <Button size="sm" variant="ghost" title={tx("drivers.kickTitle", { name: p.name })} onClick={() => setKickTarget({ peerId: p.peerId, name: p.name })}>
                       {tx("drivers.kick")}
@@ -1195,6 +1206,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
         >
           {tx("drivers.confirmKickBody")}
         </ConfirmDialog>
+        {raceDirector ? <RaceDirectorDialog driver={raceRunning ? directing : null} onClose={() => setDirecting(null)} director={raceDirector} /> : null}
       </Card>
     );
   };

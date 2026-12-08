@@ -361,6 +361,33 @@
       "keptLast": "The last {minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
       "watch": "Watch replay",
       "otherCar": "Switch back to the car you raced to watch it."
+    },
+    "raceDirector": {
+      "open": "Race control",
+      "openTitle": "Race control for {name}: penalties, warnings, back to the pits",
+      "title": "Race control: {name}",
+      "body": "Your calls reach every driver as race control's do, and their penalties go into the official result.",
+      "timePenalty": "Time penalty, added at the flag",
+      "plusSeconds": "+{seconds} s",
+      "customSeconds": "Penalty length",
+      "seconds": "{seconds} s",
+      "give": "Give penalty",
+      "other": "Other calls",
+      "warning": "Warning",
+      "pits": "Back to the pits",
+      "dq": "Disqualify",
+      "refused": "That call can't be made now: the result is final or the driver isn't in this race.",
+      "log": "Calls this race: {seconds} s in penalties",
+      "logEmpty": "No calls for this driver yet",
+      "logPenalty": "+{seconds} s penalty",
+      "logDq": "Disqualified",
+      "logPits": "Sent back to the pits",
+      "logWarning": "Warning",
+      "confirmDq": "Disqualify {name}?",
+      "confirmDqButton": "Disqualify",
+      "keepRacing": "Keep them racing",
+      "confirmDqBody": "Their car leaves the road for everyone and they're classified last. This can't be undone in this race.",
+      "done": "Done"
     }
   },
   "pauseMenu": {
