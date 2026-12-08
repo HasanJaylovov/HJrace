@@ -122,8 +122,8 @@ synthesizer output to WAV, with a `.rpm.csv` trace beside it.
   sweep for a granular bank (`import_engine_sim_bank.py --granular`). The
   LC-GT3's are `--sweep 1900,8150,20,1` (on load) and `--sweep 8150,1900,20,0`
   (overrun), at the default 1 ms step. With `--sweep` and `--free-idle` the
-  trace gains `crank_deg` (the crank's cycle angle, 0-720 degrees, wrapping; it
-  turns the negative way) and `audio_n` (the WAV's length in samples after the
+  trace gains `crank_deg` (the crank's angle in degrees; it turns the negative
+  way and wraps every 720, the engine cycle, so unwrap it) and `audio_n` (the WAV's length in samples after the
   step): where each engine cycle starts in the recording.
 - `--blip-test RPM,LEVEL,SECONDS[,GEAR]` holds the engine at RPM with the
   throttle shut (in neutral, or GEAR with the clutch open), lets it go and opens
