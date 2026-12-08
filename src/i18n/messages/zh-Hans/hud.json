@@ -393,7 +393,7 @@
       "logWarning": "警告",
       "confirmDq": "要取消 {name} 的资格吗？",
       "confirmDqButton": "取消资格",
-      "keepRacing": "让其继续比赛",
+      "keepRacing": "继续比赛",
       "confirmDqBody": "在所有人的画面中，其车辆都会移出赛道，并排在最后一名。本场赛事中无法撤销。",
       "done": "完成"
     }

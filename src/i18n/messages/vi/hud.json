@@ -394,7 +394,7 @@
       "confirmDq": "Truất quyền thi đấu của {name}?",
       "confirmDqButton": "Truất quyền thi đấu",
       "keepRacing": "Cho tiếp tục đua",
-      "confirmDqBody": "Xe của họ sẽ rời khỏi đường đua với mọi người và bị xếp hạng cuối cùng. Không thể hoàn tác trong cuộc đua này.",
+      "confirmDqBody": "Xe của họ sẽ rời khỏi đường đua đối với mọi người và bị xếp hạng cuối cùng. Không thể hoàn tác trong cuộc đua này.",
       "done": "Xong"
     }
   },

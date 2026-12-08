@@ -393,7 +393,7 @@
       "logWarning": "警告",
       "confirmDq": "要取消 {name} 的資格嗎？",
       "confirmDqButton": "取消資格",
-      "keepRacing": "讓其繼續比賽",
+      "keepRacing": "繼續比賽",
       "confirmDqBody": "在所有人的畫面中，其車輛都會移出賽道，並排在最後一名。本場賽事中無法撤銷。",
       "done": "完成"
     }
