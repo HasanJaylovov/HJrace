@@ -804,7 +804,7 @@
   "hudEditor.parts.top-center": "Name tab on the frame around the HUD's top-centre group (start lights, delta bar).",
   "hudEditor.parts.top-right": "Name tab on the frame around the HUD's top-right group (usually the circuit map).",
   "hudEditor.parts.center-right": "Name tab on the frame around the manual start's checklist on the right edge (hold the clutch, revs).",
-  "hudEditor.parts.center-left": "Name tab on the frame around the phone HUD's optional tyre panel (temperature and wear of each tyre), hidden until the player shows it.",
+  "hudEditor.parts.center-left": "Name tab on the frame around the phone HUD's tyre panel (temperature and wear of each tyre), which the player can hide.",
   "hudEditor.parts.center": "Name tab on the frame around the proximity radar in the middle of the screen.",
   "hudEditor.parts.bottom-left": "Name tab on the frame around the HUD's bottom-left group (usually tyres).",
   "hudEditor.parts.bottom-center": "Name tab on the frame around the HUD's bottom-centre group (speed, gear, revs).",

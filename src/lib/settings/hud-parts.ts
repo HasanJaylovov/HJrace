@@ -32,10 +32,11 @@ export const hudPartOfOrigin = (origin: string): HudPartId | null => {
 };
 
 /**
- * Parts a layout draws only once the player shows them in the editor: the Phone HUD's tyres (#288), which a phone has
- * no room for beside the touch controls until they move something
+ * Parts a layout draws only once the player shows them in the editor: none now. The Phone HUD's tyres (#288) were, until
+ * the redrawn Phone HUD left them room clear of the touch controls (8 Dec 2026): a moved panel hidden again from then
+ * is kept hidden once (`keepHiddenPhoneTyres`)
  */
-export const HUD_PARTS_HIDDEN_BY_DEFAULT: readonly HudPartId[] = ["center-left"];
+export const HUD_PARTS_HIDDEN_BY_DEFAULT: readonly HudPartId[] = [];
 export const hiddenByDefault = (id: HudPartId | null | undefined): boolean => Boolean(id && HUD_PARTS_HIDDEN_BY_DEFAULT.includes(id));
 
 /**
@@ -121,6 +122,23 @@ export function withLayoutParts(parts: HudParts, layout: HudPartsKey, next: HudL
   if (Object.keys(kept).length) out[layout] = kept;
   else delete out[layout];
   return out;
+}
+
+/**
+ * A save's HUD parts from when the Phone HUD's tyres started hidden: there hiding them was the default, so a tyres panel
+ * the player moved and then hid again was kept with no `hidden`, and would show now that showing is the default. It is
+ * marked hidden in `rawParts` (the save's `hud.parts`, as stored); a tyres panel never touched (no record) or shown
+ * (`hidden: false`) is left as it is, and shows. Whether anything changed. Run once per device, on the save as loaded
+ * (player-settings.ts PHONE_TYRES_SHOWN_V1_KEY): after that a hidden tyres panel is saved with `hidden: true`.
+ */
+export function keepHiddenPhoneTyres(rawParts: unknown): boolean {
+  if (!rawParts || typeof rawParts !== "object") return false;
+  const phone = (rawParts as Record<string, unknown>)[PHONE_HUD_PARTS];
+  if (!phone || typeof phone !== "object") return false;
+  const tyres = (phone as Record<string, unknown>)["center-left"];
+  if (!tyres || typeof tyres !== "object" || typeof (tyres as Record<string, unknown>).hidden === "boolean") return false;
+  (tyres as Record<string, unknown>).hidden = true;
+  return true;
 }
 
 export const layoutMoved = (parts: HudParts | undefined, layout: HudPartsKey): boolean => Object.keys(parts?.[layout] ?? {}).length > 0;

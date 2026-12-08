@@ -77,7 +77,7 @@ import { parseCameraNudges, type CameraNudges } from "@/lib/settings/camera-nudg
 import { AI_SKILL_DEFAULT } from "@/lib/sim/ai-tuning";
 import { DEFAULT_DEVICE_ASSIST_TUNING, sanitizeAssistTuning, type DeviceAssistTuning } from "@/lib/sim/steering-assist";
 import { DEFAULT_HUD_PRESET, parseHudPreset, type HudPreset } from "@/lib/settings/hud-layouts";
-import { parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
+import { keepHiddenPhoneTyres, parseHudParts, type HudParts } from "@/lib/settings/hud-parts";
 import { parseTouchParts, type TouchParts } from "@/lib/settings/touch-parts";
 import { DEFAULT_GT_SIM_HUD, parseGtSimHud, type GtSimHudSettings } from "@/lib/settings/gt-sim-hud";
 import { DEFAULT_TINYPEDAL_HUD, parseTinyPedalHud, type TinyPedalHudSettings } from "@/lib/settings/tinypedal-hud";
@@ -860,6 +860,12 @@ export const FFB_BELT_MIN_FORCE_V1_KEY = "bugesera.ffb_belt_min_v1";
  * except a save with the helmet cam on, which needs Natural and so was the player's own choice
  */
 export const HEAD_LOCKED_V1_KEY = "bugesera.head_locked_v1";
+/**
+ * Set once the Phone HUD's tyres started shown (8 Dec 2026, #288): an older save's tyres panel that was moved and then
+ * hidden again (kept with no `hidden`, as hidden was the default) is marked hidden once, so it stays hidden
+ * (hud-parts.ts `keepHiddenPhoneTyres`). One never touched shows.
+ */
+export const PHONE_TYRES_SHOWN_V1_KEY = "bugesera.phone_tyres_shown_v1";
 
 /** Driver's-eye vertical FOV range (a calculated single-screen FOV is often near 30°) */
 export const COCKPIT_FOV_MIN_DEG = 25;
@@ -1434,6 +1440,7 @@ export function loadPlayerSettings(): PlayerSettings {
     const autoQualityV2 = localStorage.getItem(AUTO_QUALITY_ON_V2_KEY) === "1";
     const beltMinV1 = localStorage.getItem(FFB_BELT_MIN_FORCE_V1_KEY) === "1";
     const headLockedV1 = localStorage.getItem(HEAD_LOCKED_V1_KEY) === "1";
+    const tyresShownV1 = localStorage.getItem(PHONE_TYRES_SHOWN_V1_KEY) === "1";
     if (raw) {
       const json: unknown = JSON.parse(raw);
       rawProfile = isObj(json) ? json.profile : undefined;
@@ -1475,6 +1482,10 @@ export function loadPlayerSettings(): PlayerSettings {
           migrated = true;
         }
       }
+      if (!tyresShownV1 && isObj(json) && isObj(json.hud) && keepHiddenPhoneTyres(json.hud.parts)) {
+        settings = { ...settings, hud: { ...settings.hud, parts: parseHudParts(json.hud.parts) } };
+        migrated = true;
+      }
       // The reset is stored before the flag that says it was done (just the migrated field(s), the rest of the save as
       // it was): a load that no save follows must not stamp the flag over a save that still says true
       if (migrated) {
@@ -1487,6 +1498,7 @@ export function loadPlayerSettings(): PlayerSettings {
     if (!autoQualityV2) localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
     if (!beltMinV1) localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
     if (!headLockedV1) localStorage.setItem(HEAD_LOCKED_V1_KEY, "1");
+    if (!tyresShownV1) localStorage.setItem(PHONE_TYRES_SHOWN_V1_KEY, "1");
   } catch {
     // Storage unavailable or corrupt JSON: defaults
   }
@@ -1528,6 +1540,7 @@ export function savePlayerSettings(settings: PlayerSettings) {
     localStorage.setItem(AUTO_QUALITY_ON_V2_KEY, "1");
     localStorage.setItem(FFB_BELT_MIN_FORCE_V1_KEY, "1");
     localStorage.setItem(HEAD_LOCKED_V1_KEY, "1");
+    localStorage.setItem(PHONE_TYRES_SHOWN_V1_KEY, "1");
   } catch {
     // Storage unavailable: the settings last for this session only
   }
