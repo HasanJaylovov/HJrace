@@ -31,6 +31,7 @@ import { wetnessFromWater } from '../../src/lib/sim/wet-tyres';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { downshiftTakenAt, measureDownshift, measureUpshift } from '../lib/upshift-test';
 
 const failures: string[] = [];
@@ -522,11 +523,13 @@ console.log('\n== Hybrid: deployment, regeneration and the store');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'assisted', pedal = 1) => {
+  /** A stop on a pedal, or as the AI brakes (`pedal` 'ai': the autopilot on its own assisted-preset ABS) */
+  const stop = (preset: 'pro' | 'assisted', pedal: number | 'ai' = 1) => {
     const sim = createLcLmdhSim(pad);
     sim.assistPreset = preset;
     sim.teleportToDistance(1000, 300 / 3.6);
     for (let t = 0; t < 0.5; t += DT) sim.step(DT, { throttle: 0.9 });
+    if (pedal === 'ai') brakeAsTheAi(sim, true);
     const s0 = sim.sMeters;
     const v0 = sim.telemetry.speedKmh;
     const gs: number[] = [];
@@ -534,7 +537,7 @@ console.log('\n== Braking through the adapter');
     let lockRear = 0;
     let time = 0;
     for (; time < 12 && sim.telemetry.speedKmh > 100; time += DT) {
-      sim.step(DT, { brake: pedal });
+      sim.step(DT, pedal === 'ai' ? {} : { brake: pedal });
       gs.push(-sim.telemetry.longitudinalG);
       const slip = sim.telemetry.wheelSlipRatios;
       lockFront = Math.max(lockFront, -Math.min(slip[0], slip[1]));
@@ -543,13 +546,20 @@ console.log('\n== Braking through the adapter');
     gs.sort((a, b) => a - b);
     return { dist: sim.sMeters - s0, v0, time, peakG: gs[Math.floor(gs.length * 0.98)], meanG: (v0 - sim.telemetry.speedKmh) / 3.6 / time / 9.81, lockFront, lockRear };
   };
-  const abs = stop('assisted');
+  // The car's braking on threshold ABS, the AI's: the player's Assisted ABS is a driver aid on a car without factory
+  // ABS and stops longer by design (checked below)
+  const abs = stop('assisted', 'ai');
   const raw = stop('pro');
   const light = stop('pro', 0.6);
   // ≈ 1.5 g of downforce and 0.35 g of drag at 300 km/h, ≈ 1.7 g on the tyres alone at 100
-  check('300–100 km/h in 105–130 m with the Assisted preset\'s ABS', abs.dist > 105 && abs.dist < 130, `${fmt(abs.dist, 1)} m in ${fmt(abs.time)} s from ${fmt(abs.v0, 0)} km/h`);
+  check('300–100 km/h in 105–130 m with the Assisted preset\'s ABS (the AI\'s)', abs.dist > 105 && abs.dist < 130, `${fmt(abs.dist, 1)} m in ${fmt(abs.time)} s from ${fmt(abs.v0, 0)} km/h`);
   check('Peak 3.2–3.8 g, 2.3–2.8 g over the stop', abs.peakG > 3.2 && abs.peakG < 3.8 && abs.meanG > 2.3 && abs.meanG < 2.8, `peak ${fmt(abs.peakG)} g, mean ${fmt(abs.meanG)} g`);
   check('A stamp locks the wheels without ABS, and stops later', raw.lockFront > 0.5 && raw.dist > abs.dist, `max lock ${fmt(raw.lockFront)}, ${fmt(raw.dist, 1)} m`);
+  // The player's Assisted ABS: lock-free and straight on a full pedal, never shorter than a skilled threshold braker
+  // (verify-assist-pace.ts)
+  const aid = absAgainstThreshold(() => createLcLmdhSim(pad), 'assisted', 300, 100);
+  check("The player's Assisted ABS: lock-free, straight, never shorter than threshold braking", aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
   // 60 % front: as the downforce bleeds off the fronts give first, which keeps the car straight
   check('The fronts give before the rears', light.lockFront > light.lockRear && light.lockRear < 0.3, `at 60 % pedal: front ${fmt(light.lockFront)}, rear ${fmt(light.lockRear)}`);
   // The rears keep a margin past the fronts' lock where they have least grip, slow and loaded off by the braking: at 80
