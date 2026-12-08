@@ -162,6 +162,7 @@ import {
   type ReplayLapMarker,
 } from "@/lib/sim/replay-buffer";
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
+import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from "@/lib/sim/replay-record";
 import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
@@ -341,6 +342,7 @@ import type {
   CarTelemetry,
   LiveTunerPatch,
   PitStrategyState,
+  RaceStandingEntry,
   RaceStatus,
   RadarBlip,
   StartClutchControl,
@@ -4741,6 +4743,11 @@ export class DriveSession {
     let replayOpenedOnline = false;
     /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
     const replayEstGear = new Map<string, number>();
+    /** Each recorded frame's cars, filled into the same objects every time; the AI race's rows by code, for them */
+    const replayFramePool = new ReplayFramePool();
+    const replayRowByCode = new Map<string, RaceStandingEntry>();
+    /** Contacts, wall hits and best laps seen between recorded frames, written as the replay's events */
+    const replayMoments = new ReplayMomentWatch();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
     /** What the others are sent while the replay plays: the car parked where it was left */
     const replayParkedVel = new THREE.Vector3();
@@ -5015,6 +5022,8 @@ export class DriveSession {
       if (raceNow().kind === "practice") damageFeed.rewind(practiceDamage, rp.timeS);
       // Truncate the replay buffer from the flashback point forward so future replays stay coherent
       rp.buffer.truncateAfter(rp.timeS);
+      // (the best laps and contacts seen since are gone with it: seen afresh from here)
+      replayMoments.reset();
       replayClockS = rp.timeS;
       lastReplayPushS = rp.timeS;
       rp.active = false;
@@ -5193,6 +5202,7 @@ export class DriveSession {
       fitReplayWindow();
       publishKeptReplay();
       replayEstGear.clear();
+      replayMoments.reset();
       replayFlagClockS = null;
       replayOpenedOnline = false;
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
@@ -8205,6 +8215,8 @@ export class DriveSession {
           },
           vel,
           (p, closingMs) => {
+            // A moment of the race's replay (its recording, never while a replay is open)
+            if (mpRace && !replay.active) replay.buffer.pushEvent(replayS, "contact", "player", p.peerId, closingMs);
             if (!mpRace || mpFrame?.phase !== "racing") return;
             if (mpRace.damage && closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
             if (!contactsJudged || p.race?.id !== mpRace.start.id) return;
@@ -8434,77 +8446,108 @@ export class DriveSession {
       });
       if (recordReplay) {
         replayClockS += dtSeconds;
+        // The AI field's touch flag lasts a step: latched every frame for the next recorded one
+        for (let i = 0; i < renderPeers.length; i++) if (renderPeers[i].contact) replayMoments.noteTouch(renderPeers[i].peerId);
         if (replayClockS - lastReplayPushS >= 1 / REPLAY_HZ) {
           lastReplayPushS = replayClockS;
-          const standings = aiField ? physics.telemetry.race?.standings : undefined;
-          const playerDistM = standings?.find((st) => st.isPlayer)?.raceDistM;
-          const cars: ReplayCarState[] = [
-            {
-              id: "player",
-              x: physics.worldPosition.x,
-              y: physics.worldPosition.y,
-              z: physics.worldPosition.z,
-              qx: physics.worldQuaternion.x,
-              qy: physics.worldQuaternion.y,
-              qz: physics.worldQuaternion.z,
-              qw: physics.worldQuaternion.w,
-              speedKmh: physics.telemetry.speedKmh,
-              steer: physics.steerAngleNorm,
-              throttle: physics.telemetry.throttle,
-              brake: physics.telemetry.brake,
-              gear: physics.telemetry.gear,
-              rpm: physics.telemetry.rpm,
-              s: physics.sMeters,
-              lap: physics.telemetry.lapCount,
-              ...(physics.telemetry.outLap ? { outLap: true } : {}),
-              ...(playerDistM !== undefined ? { distM: playerDistM } : {}),
-              ...(physics.telemetry.pitLane ? { pit: true } : {}),
-            },
-          ];
-          for (const p of renderPeers) {
+          const rows = aiField ? physics.telemetry.race?.standings : undefined;
+          // The AI race's rows by driver code, the player's apart (looked up once per car below)
+          replayRowByCode.clear();
+          let playerRow: RaceStandingEntry | undefined;
+          if (rows) {
+            for (let i = 0; i < rows.length; i++) {
+              if (rows[i].isPlayer) playerRow = rows[i];
+              else replayRowByCode.set(rows[i].driverCode, rows[i]);
+            }
+          }
+          const pool = replayFramePool;
+          pool.begin();
+          const t = physics.telemetry;
+          const me = pool.next("player");
+          me.x = physics.worldPosition.x;
+          me.y = physics.worldPosition.y;
+          me.z = physics.worldPosition.z;
+          me.qx = physics.worldQuaternion.x;
+          me.qy = physics.worldQuaternion.y;
+          me.qz = physics.worldQuaternion.z;
+          me.qw = physics.worldQuaternion.w;
+          me.speedKmh = t.speedKmh;
+          me.steer = physics.steerAngleNorm;
+          me.throttle = t.throttle;
+          me.brake = t.brake;
+          me.gear = t.gear;
+          me.rpm = t.rpm;
+          me.s = physics.sMeters;
+          me.lap = t.lapCount;
+          if (t.outLap) me.outLap = true;
+          // The race distance: the AI race's row, or an online race's own lap clock
+          me.distM = mpRace ? mpRace.lapClock.distM : playerRow?.raceDistM;
+          if (t.pitLane) me.pit = true;
+          if (t.offTrack) me.offTrack = true;
+          for (let i = 0; i < renderPeers.length; i++) {
+            const p = renderPeers[i];
             if (p.ghost) continue;
-            replayNames.set(p.peerId, {
-              code: p.driverCode,
-              color: p.teamColorHex,
-              vehicle: p.vehicle,
-              liveryId: p.liveryId,
-              customLivery: p.customLivery,
-              name: p.name,
-              isAiPeer: p.isAiPeer,
-            });
-            const peerRow = standings?.find((st) => !st.isPlayer && st.driverCode === p.driverCode);
-            const peerDistM = peerRow?.raceDistM;
+            let look = replayNames.get(p.peerId);
+            if (!look) {
+              look = { code: p.driverCode, color: p.teamColorHex, isAiPeer: p.isAiPeer };
+              replayNames.set(p.peerId, look);
+            }
+            look.code = p.driverCode;
+            look.color = p.teamColorHex;
+            look.vehicle = p.vehicle;
+            look.liveryId = p.liveryId;
+            look.customLivery = p.customLivery;
+            look.name = p.name;
+            look.isAiPeer = p.isAiPeer;
+            const row = rows ? replayRowByCode.get(p.driverCode) : undefined;
+            // An online race's car: its own reported distance, carried to where it is drawn
+            const race = mpRace && p.race && p.race.id === mpRace.start.id ? p.race : undefined;
+            const c = pool.next(p.peerId);
+            c.x = p.position.x;
+            c.y = p.position.y;
+            c.z = p.position.z;
+            c.qx = p.quaternion.x;
+            c.qy = p.quaternion.y;
+            c.qz = p.quaternion.z;
+            c.qw = p.quaternion.w;
+            c.speedKmh = p.speedKmh;
+            c.steer = steerNormOf(p.steerAngle);
+            c.throttle = p.throttle;
+            c.brake = p.brake;
+            c.s = p.trackS;
             // A remote player's packets carry no gear or rpm: estimated from its speed (the AI field reports its own)
-            let gear = p.gear ?? 0;
-            let rpm = p.rpm ?? 0;
             if (p.rpm === undefined) {
               const est = nominalGearRpm(p.speedKmh / 3.6, limiterRpmOf(p.vehicle), replayEstGear.get(p.peerId) ?? 1);
               replayEstGear.set(p.peerId, est.gear);
-              gear = est.gear;
-              rpm = est.rpm;
+              c.gear = est.gear;
+              c.rpm = est.rpm;
+              c.gearEstimated = true;
+            } else {
+              c.gear = p.gear ?? 0;
+              c.rpm = p.rpm;
             }
-            cars.push({
-              id: p.peerId,
-              x: p.position.x,
-              y: p.position.y,
-              z: p.position.z,
-              qx: p.quaternion.x,
-              qy: p.quaternion.y,
-              qz: p.quaternion.z,
-              qw: p.quaternion.w,
-              speedKmh: p.speedKmh,
-              steer: steerNormOf(p.steerAngle),
-              throttle: p.throttle,
-              brake: p.brake,
-              gear,
-              rpm,
-              s: p.trackS,
-              ...(peerDistM !== undefined ? { distM: peerDistM } : {}),
-              ...(peerRow?.inPit ? { pit: true } : {}),
-            });
+            if (row) {
+              c.distM = row.raceDistM;
+              if (row.inPit) c.pit = true;
+              if (replayMoments.bestLap(p.peerId, row.bestLapMs)) rp.buffer.pushEvent(replayClockS, "best", p.peerId, undefined, row.bestLapMs ?? 0);
+            } else if (race) {
+              c.distM = race.dist + (p.aheadM ?? 0);
+              if (p.inPit) c.pit = true;
+              if (replayMoments.bestLap(p.peerId, race.best)) rp.buffer.pushEvent(replayClockS, "best", p.peerId, undefined, race.best ?? 0);
+            }
+            if (p.offTrack) c.offTrack = true;
           }
-          rp.buffer.push(replayClockS, cars);
+          rp.buffer.push(replayClockS, pool.cars, pool.count);
           if (mpRace) replayHoldsOnlineRace = true;
+          // The moments since the last frame: the AI field's touches, the player's contacts and wall hits, best laps
+          replayMoments.flushTouches(pool.cars, pool.count, rp.buffer, replayClockS);
+          if (replayMoments.playerContact(t.carContact?.seq)) {
+            rp.buffer.pushEvent(replayClockS, "contact", "player", nearestCarId(pool.cars, pool.count, me), t.carContact?.speedMs ?? 0);
+          }
+          const wall = t.f12026?.wallImpact;
+          if (replayMoments.wallHit(wall?.atMs, wall?.speedMs ?? 0)) rp.buffer.pushEvent(replayClockS, "wall", "player", undefined, wall?.speedMs ?? 0);
+          const ownBest = mpRace ? mpRace.lapClock.bestLapMs : (playerRow?.bestLapMs ?? t.bestLapTimeMs);
+          if (replayMoments.bestLap("player", ownBest)) rp.buffer.pushEvent(replayClockS, "best", "player", undefined, ownBest ?? 0);
           rp.buffer.pushPlayerDamage(replayClockS, physics.telemetry.race?.damage ?? physics.telemetry.practiceDamage);
           if (!this.snapshot.replayAvailable && rp.buffer.durationS >= 1) {
             this.publish({ replayAvailable: true });
