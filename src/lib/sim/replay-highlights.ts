@@ -238,6 +238,15 @@ function pick(found: ReplayHighlight[], max: number): ReplayHighlight[] {
     .sort((a, b) => a.tS - b.tS);
 }
 
+/** A highlight's window shorter than this (s) is one the last window already showed: the reel passes it by */
+const REEL_MIN_S = 1;
+
+/** The reel's next highlight from `index` on worth a cut: past those the last one already showed; −1 past the end */
+export function nextReelIndex(windows: readonly { fromS: number; toS: number }[], index: number): number {
+  for (let i = Math.max(0, index); i < windows.length; i++) if (windows[i].toS - windows[i].fromS >= REEL_MIN_S) return i;
+  return -1;
+}
+
 /**
  * Where each highlight plays: `HIGHLIGHT_PRE_S` before its moment to `HIGHLIGHT_POST_S` after, inside the recording.
  * A highlight starting before the last one ends picks up where that one stops, so none is shown twice

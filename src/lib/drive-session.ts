@@ -164,7 +164,7 @@ import {
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from "@/lib/sim/replay-record";
 import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView, type ReplayCarView } from "@/lib/sim/replay-view";
-import { findHighlights, highlightWindows, MAX_HIGHLIGHTS, MAX_HIGHLIGHTS_PHONE, type ReplayHighlight } from "@/lib/sim/replay-highlights";
+import { findHighlights, highlightWindows, MAX_HIGHLIGHTS, MAX_HIGHLIGHTS_PHONE, nextReelIndex, type ReplayHighlight } from "@/lib/sim/replay-highlights";
 import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState, type ReplayFrame } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
@@ -4879,11 +4879,15 @@ export class DriveSession {
         reel: replayReel ? { index: replayReel.index, count: replayReel.windows.length } : null,
       });
     };
-    /** Plays highlight `index` of the reel (its car followed, from a few seconds before); false past the last one */
-    const reelGo = (index: number): boolean => {
+    /**
+     * Plays highlight `index` of the reel (its car followed, from a few seconds before), or the next one the last didn't
+     * already show; false past the last one
+     */
+    const reelGo = (from: number): boolean => {
       const rp = replay;
       const reel = replayReel;
-      if (!reel || index >= reel.windows.length) {
+      const index = reel ? nextReelIndex(reel.windows, from) : -1;
+      if (!reel || index < 0) {
         replayReel = null;
         return false;
       }
