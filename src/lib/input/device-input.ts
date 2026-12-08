@@ -21,6 +21,7 @@ import {
   type PadPedal,
   type PadPedalSource,
   type PadPedalSources,
+  type PadSteerStick,
 } from "./bindings";
 import { shapeStick } from "./stick-shape";
 import {
@@ -356,6 +357,8 @@ export interface PadPedalTuning {
   pedalSources: PadPedalSources;
   /** Stick travel ignored around centre for a pedal on a stick axis (0..0.3), so a resting stick is no throttle */
   stickPedalDeadzone: number;
+  /** The stick that steers a standard-mapping controller (#342); absent: the left */
+  steerStick?: PadSteerStick;
 }
 
 /** A pedal on a stick: travel past 1 − this reads as a full pedal, so a push a little off straight up still reaches 100 % */
@@ -926,7 +929,8 @@ export class DeviceInputReader {
           const tilt = phoneTilt?.();
           if (tilt !== undefined) frame.analogSteer = tilt;
           else {
-            frame.padSteer = rawStickX;
+            // The stick the player steers with (#342): the left by default, the right when chosen
+            frame.padSteer = settings.padTuning?.steerStick === "right" ? pad.axes[2] || 0 : rawStickX;
             const gyro = gyroSteer && isGyroPadId(pad.id) ? gyroSteer(pad.id) : undefined;
             if (gyro !== undefined) frame.gyroSteer = gyro;
           }

@@ -50,7 +50,7 @@ import { fetchBadges, roomNameBadges, type BadgeContext, type DriverBadge } from
 import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
-import { MAX_ROOM_AI } from "@/lib/net/wire";
+import { MAX_ROOM_AI, roomAiCapFor } from "@/lib/net/wire";
 import { aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -361,7 +361,7 @@ function LobbySettingsCards({
   const aiSkill = Math.round(roomAiSkillOf(settings));
   // This device's cap for the AI cars it would run as host (the same phone-class check the host's lobby holds to)
   const [aiCap, setAiCap] = useState<number>(MAX_ROOM_AI);
-  useEffect(() => setAiCap(mobileClassGpu() ? 1 : MAX_ROOM_AI), []);
+  useEffect(() => setAiCap(roomAiCapFor(mobileClassGpu())), []);
 
   const cars = settings.vehicle ? (vehicleLabel?.(settings.vehicle) ?? settings.vehicle) : classRuleLabel(settings.carClass);
   const carsHint = settings.vehicle
@@ -472,20 +472,24 @@ function LobbySettingsCards({
           ),
           hint: gridOrderHint(settings.gridOrder),
         },
-    // AI drivers: a private room's, run on the host's device (one at most on a phone or tablet)
+    // AI drivers: a private room's, run on the host's device (fewer on a phone or tablet)
     isPrivate
       ? {
           id: "aiDrivers",
           label: tx("aiDrivers"),
           read: aiDrivers > 0 ? String(aiDrivers) : tx("aiDriversNone"),
-          edit: (
-            <Segmented<string>
-              value={String(Math.min(aiDrivers, aiCap))}
-              options={AI_DRIVER_OPTIONS.filter((n) => n <= aiCap).map((n) => ({ id: String(n), label: n === 0 ? tx("aiDriversNone") : String(n) }))}
-              onChange={(v) => set({ aiDrivers: Number(v) })}
-            />
-          ),
-          hint: aiCap < MAX_ROOM_AI ? tx("aiDriversHintPhone") : tx("aiDriversHint"),
+          // A list for a desktop's seven choices (as the time scale's), the segments for a phone's three
+          edit: (() => {
+            const options = AI_DRIVER_OPTIONS.filter((n) => n <= aiCap).map((n) => ({ id: String(n), label: n === 0 ? tx("aiDriversNone") : String(n) }));
+            const value = String(Math.min(aiDrivers, aiCap));
+            const onChange = (v: string) => set({ aiDrivers: Number(v) });
+            return options.length > 4 ? (
+              <Select<string> value={value} options={options} onChange={onChange} />
+            ) : (
+              <Segmented<string> value={value} options={options} onChange={onChange} />
+            );
+          })(),
+          hint: aiCap < MAX_ROOM_AI ? tx("aiDriversHintPhoneMax", { max: aiCap }) : tx("aiDriversHintMax", { max: aiCap }),
         }
       : null,
     isPrivate && aiDrivers > 0

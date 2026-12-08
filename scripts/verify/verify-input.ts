@@ -34,6 +34,9 @@ import {
   PAD_LAYOUTS,
   PAD_PEDAL_SETS,
   PAD_RIGHT_STICK_BUTTON,
+  padSteerAxis,
+  pedalSetSources,
+  pedalsOffSteerStick,
   pedalOnButton,
   pedalsOnTriggers,
   pedalStickClicks,
@@ -565,6 +568,74 @@ check('stick pedals: right stick up throttle, down brake, dead zone at rest, ful
   const m = padPedals(pad('Xbox', 'standard', [0, 1, 0, 0], [], { 7: 0.4, 6: 0.9 }), mixed);
   near(m.throttle, 0.4);
   near(m.brake, 1);
+});
+check('steer with (#342): the left stick unless the right is chosen; the rest of the frame as it was', () => {
+  const axes = [0.31, -0.42, -0.77, 0.58];
+  const settings = (padTuning?: Parameters<DeviceInputReader['read']>[1]['padTuning']) => ({ wheel: DEFAULT_WHEEL_SETTINGS, padButtons: DEFAULT_PAD_BUTTONS, padTuning });
+  const tuning = (steerStick?: 'left' | 'right') => ({ pedalSources: DEFAULT_PAD_PEDAL_SOURCES, stickPedalDeadzone: 0.1, ...(steerStick ? { steerStick } : {}) });
+  const frame = (p: PadLike, padTuning: ReturnType<typeof tuning> | undefined, gyro?: (id: string) => number | undefined, tilt?: () => number | undefined) => {
+    const f = new DeviceInputReader().read([p], settings(padTuning), 1 / 60, undefined, gyro, tilt);
+    return { ...f, pressed: [...f.pressed], held: [...(f.held ?? [])] };
+  };
+  const xbox = pad('Xbox Wireless Controller', 'standard', axes, [0, 5], { 7: 0.3, 6: 0.2 });
+  // The default reads exactly as before: no setting, or left, is the left stick's x
+  assert.deepEqual(frame(xbox, tuning('left')), frame(xbox, tuning()), 'left = no setting');
+  assert.deepEqual(frame(xbox, tuning()), frame(xbox, undefined), 'no tuning at all');
+  assert.equal(frame(xbox, tuning()).padSteer, 0.31);
+  assert.equal(padSteerAxis(undefined), 0);
+  assert.equal(padSteerAxis('left'), 0);
+  // Right: the right stick's x; pedals and buttons unchanged
+  const right = frame(xbox, tuning('right'));
+  assert.equal(right.padSteer, -0.77);
+  assert.equal(padSteerAxis('right'), 2);
+  assert.deepEqual({ ...right, padSteer: 0.31 }, frame(xbox, tuning()), 'only the steering moves');
+  // A non-standard device (often an uncalibrated wheel) still steers on axis 0
+  const legacy = pad('Some Wheel', '', axes);
+  assert.deepEqual(frame(legacy, tuning('right')), frame(legacy, tuning()));
+  // Phone tilt steers instead of either stick, as before
+  const tilted = frame(xbox, tuning('right'), undefined, () => 0.12);
+  assert.equal(tilted.analogSteer, 0.12);
+  assert.equal(tilted.padSteer, undefined);
+  // Gyro steering still adds to the stick that steers
+  const ds = pad('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'standard', axes);
+  const gyro = frame(ds, tuning('right'), () => 0.2);
+  assert.equal(gyro.gyroSteer, 0.2);
+  assert.equal(gyro.padSteer, -0.77);
+});
+check('steer with the right stick: the stick pedals go to the left stick, and back', () => {
+  const leftStick = { throttle: { kind: 'axis' as const, axis: 1, sign: -1 as const }, brake: { kind: 'axis' as const, axis: 1, sign: 1 as const } };
+  assert.deepEqual(pedalSetSources('stick'), PAD_PEDAL_SETS.stick, 'the right stick by default');
+  assert.deepEqual(pedalSetSources('stick', 'right'), leftStick);
+  assert.deepEqual(pedalSetSources('triggers', 'right'), PAD_PEDAL_SETS.triggers, 'the triggers stay');
+  const moved = pedalsOffSteerStick(STICK_SOURCES, 'right');
+  assert.deepEqual({ throttle: moved.throttle, brake: moved.brake }, leftStick);
+  assert.equal(matchPedalSet(moved, 'right'), 'stick', 'still the stick pedals');
+  assert.equal(matchPedalSet(STICK_SOURCES, 'right'), null, 'the right stick can\'t be the pedals while it steers');
+  assert.deepEqual(withPedalSet(DEFAULT_PAD_PEDAL_SOURCES, 'stick', 'right'), moved);
+  assert.deepEqual(pedalsOffSteerStick(moved, 'left'), STICK_SOURCES, 'back on the right stick with the left steering');
+  assert.equal(pedalsOffSteerStick(DEFAULT_PAD_PEDAL_SOURCES, 'right'), DEFAULT_PAD_PEDAL_SOURCES, 'trigger pedals untouched');
+  const stickLayout = PAD_LAYOUT_IDS.find((id) => PAD_LAYOUTS[id].pedals === 'stick')!;
+  assert.equal(matchPadLayout(PAD_LAYOUTS[stickLayout].buttons, moved, 'right'), stickLayout, 'its layout still reads as itself');
+  // Read from the left stick's vertical axis, the right stick's free for steering
+  const p = padPedals(pad('Xbox', 'standard', [0, -1, 0.9, 1]), { pedalSources: moved, stickPedalDeadzone: 0.1 });
+  near(p.throttle, 1);
+  assert.equal(p.brake, 0);
+  // Saves: left by default, a bad value is left, and right never keeps a pedal on the right stick
+  assert.equal(parsePlayerSettings({}).padTuning.steerStick, 'left');
+  assert.equal(parsePlayerSettings({ padTuning: { steerStick: 'up' } }).padTuning.steerStick, 'left');
+  assert.deepEqual(parsePlayerSettings({ padTuning: { pedalSources: STICK_SOURCES } }).padTuning.pedalSources, STICK_SOURCES, 'left keeps them');
+  // With the left stick steering a save loads as it was, even a pedal on the left stick (a custom brake there)
+  const leftBrake = { ...DEFAULT_PAD_PEDAL_SOURCES, brake: { kind: 'axis' as const, axis: 1, sign: 1 as const } };
+  assert.deepEqual(parsePlayerSettings({ padTuning: { pedalSources: leftBrake } }).padTuning.pedalSources, leftBrake, 'left-steering saves are untouched');
+  assert.deepEqual(parsePlayerSettings({ padTuning: { steerStick: 'left', pedalSources: moved } }).padTuning.pedalSources, moved);
+  // A clutch the move would put on the throttle's source is dropped, as any clutch on a pedal's own source is
+  const clutchClash = { ...STICK_SOURCES, clutch: { kind: 'axis' as const, axis: 1, sign: -1 as const } };
+  const clashed = parsePlayerSettings({ padTuning: { steerStick: 'right', pedalSources: clutchClash } }).padTuning.pedalSources;
+  assert.equal(clashed.clutch, null, 'no clutch on the moved throttle');
+  assert.deepEqual(clashed.throttle, moved.throttle);
+  const saved = parsePlayerSettings({ padTuning: { steerStick: 'right', pedalSources: STICK_SOURCES } }).padTuning;
+  assert.equal(saved.steerStick, 'right');
+  assert.deepEqual(saved.pedalSources, moved);
 });
 const LB_CLUTCH: PadPedalSources = { ...DEFAULT_PAD_PEDAL_SOURCES, clutch: { kind: 'button', button: 4 } };
 check('clutch on a controller: none by default, its own button when given one, kept by a layout, never on a pedal', () => {

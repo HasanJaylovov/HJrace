@@ -314,7 +314,7 @@ import { neutralControl, neutralWords } from "@/lib/input/neutral-control";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
-import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
+import { carMirrorsOn, clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
@@ -1268,7 +1268,7 @@ export class DriveSession {
     const freeLookTuning: FreeLookTuning = { range: 1, invertY: false };
     const helmetCamFrame: CameraRigHelmetCam = { strength: 1, openCockpit: false };
     /** Whether the right stick is busy, worked out again only when the pedals, the wheel or the pad change */
-    const freeLookBusy = { sources: null as unknown, wheel: null as unknown, padId: "", busy: false };
+    const freeLookBusy = { sources: null as unknown, wheel: null as unknown, padId: "", steer: "", busy: false };
     // ControlLeft/ControlRight intentionally omitted: Ctrl+W closes browser/Electron tabs and Ctrl+Arrows switches macOS desktops
     const FREE_CAM_MOVE_CODES = new Set([
       "KeyW", "KeyS", "KeyA", "KeyD",
@@ -8780,18 +8780,21 @@ export class DriveSession {
         }
         rainCockpitCarId = camCarId;
         rainCockpitChassis = camChassis;
-        // Looking around with the right stick while driving, when it is on and no pedal sits on the stick; the camera
+        // Looking around with the right stick while driving, when it is on and no pedal (nor the steering) sits on the stick; the camera
         // keeps it to the onboard views (CameraModeSpec.freeLook)
         let freeLook: LookAngles | null = null;
         if (settingsNow.padTuning.freeLook && driving && !freeCamControl && !inVr) {
           const pad = lookPad(pads, settingsNow.device);
           if (pad) {
             const b = freeLookBusy;
-            if (b.sources !== settingsNow.padTuning.pedalSources || b.wheel !== settingsNow.wheel || b.padId !== pad.id) {
+            const steer = settingsNow.padTuning.steerStick;
+            if (b.sources !== settingsNow.padTuning.pedalSources || b.wheel !== settingsNow.wheel || b.padId !== pad.id || b.steer !== steer) {
               b.sources = settingsNow.padTuning.pedalSources;
               b.wheel = settingsNow.wheel;
               b.padId = pad.id;
-              b.busy = rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id);
+              b.steer = steer;
+              // The right stick steering (#342) is busy too
+              b.busy = steer === "right" || rightStickBusy(settingsNow.padTuning.pedalSources, settingsNow.wheel, pad.id);
             }
             if (!b.busy) {
               freeLookTuning.range = settingsNow.padTuning.freeLookRange;
@@ -9515,7 +9518,11 @@ export class DriveSession {
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
+        // Graphics > Mirrors off (#323, Low's default; never in a headset unless the player chose it): no rear-view pass
+        // for the car's own mirrors, their glass plain and dark. The HUD mirror's auto mode still takes the car's mirrors
+        // as there (wingMirrorsActive above), so turning them off doesn't bring its pass in instead; Always shows it
         const wingActive =
+          carMirrorsOn(settingsNow.graphics, inVr) &&
           !offscreenBare &&
           carMirrorsInShot &&
           !(planNow?.halfMirrors && vmOn && wingMirrors?.outside && !view.mirrorsInShot) &&

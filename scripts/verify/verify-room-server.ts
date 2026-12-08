@@ -18,7 +18,7 @@ import { loadStreamerMode, MASKED_ROOM_CODE, maskRoomCode, maskRoomCodesInText, 
 import { classifyKey } from '../../src/lib/account/save-model';
 import { DEFAULT_GRID_SLOTS, gridSlotsOf, maxCarsOn, roomSeatsOn } from '../../src/lib/net/grid-slots';
 import { existsSync } from 'node:fs';
-import { encodeBundles, encodeState, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, stateInfoJson } from '../../src/lib/net/wire';
+import { encodeBundles, encodeState, MAX_ROOM_AI, MAX_STATE_PACKETS_PER_S, PROTOCOL_VERSION, stateInfoJson } from '../../src/lib/net/wire';
 import type { StatePacketFields } from '../../src/lib/net/state-codec';
 import { MultiplayerSyncManager, ROOM_GRID_MS, ROOM_ROLLING_COUNTDOWN_MS, sanitizeIceServers, type RaceStartInfo } from '../../src/lib/sim/multiplayer-sync';
 import { MultiplayerRace } from '../../src/lib/sim/race-session';
@@ -244,6 +244,50 @@ async function main() {
       await old.connect('guest', '', g, 'private', V);
     }
     check('relay: an older game\'s host (no version said) keeps its room direct', guests.every((g) => g.sent.every((m) => m.t !== 'relay' && (m.t !== 'welcome' || m.relay === 'direct'))));
+  }
+
+  // A host with six AI cars (#328): the room takes the setting, counts them as cars, and lets the host send them all
+  {
+    const st = fakeState();
+    const ticks: (() => void)[] = [];
+    const room = new RoomServer(st, env, async () => [], Date.now, Math.random, (run) => ticks.push(run));
+    const V = PROTOCOL_VERSION;
+    const host = new FakeSocket();
+    await room.connect('host', TOKEN_A, host, 'private', V);
+    await room.webSocketMessage(host, JSON.stringify({ t: 'join', peerId: 'peer_host' }));
+    const guest = new FakeSocket();
+    await room.connect('guest', 'guesttoken1abcdef', guest, 'private', V);
+    await room.webSocketMessage(guest, JSON.stringify({ t: 'join', peerId: 'peer_g1' }));
+    const told = (ws: FakeSocket) => ws.sent.filter((m) => m.t === 'relay').map((m) => m.mode);
+    await room.webSocketMessage(host, JSON.stringify({ t: 'settings', settings: { aiDrivers: 12 } }));
+    check('AI cars: host, guest and the full six (8 cars) stay direct', told(guest).length === 0 && told(host).length === 0);
+    const late = new FakeSocket();
+    await room.connect('guest', 'guesttoken2abcdef', late, 'private', V);
+    const welcome = late.sent.find((m) => m.t === 'welcome') as { settings?: { aiDrivers?: number } } | undefined;
+    check('AI cars: the room keeps the setting, held to MAX_ROOM_AI', welcome?.settings?.aiDrivers === MAX_ROOM_AI && MAX_ROOM_AI === 6, JSON.stringify(welcome?.settings?.aiDrivers));
+    await room.webSocketMessage(late, JSON.stringify({ t: 'join', peerId: 'peer_g2' }));
+    check('AI cars: a third player (9 cars) takes the room to the server', told(guest).join() === 'server' && told(host).join() === 'server', told(guest).join());
+    for (const p of [host, guest, late]) p.sent.length = 0;
+    const carPacket = (id: string, seq: number) => ({
+      peerId: id, driverCode: 'ABC', teamColorHex: '#112233', timestampMs: 1000 + seq, pos: [1, 2, 3], quat: [0, 0, 0, 1], linVel: [10, 0, 0],
+      angVel: [0, 0, 0], steerAngle: 0, wheelRPMs: [100, 100, 100, 100], throttle: 1, brake: 0, trackS: 50, speedKmh: 36, seq,
+    }) as unknown as StatePacketFields;
+    const ids = ['peer_host', ...Array.from({ length: MAX_ROOM_AI }, (_, i) => `bot_${i + 1}`)];
+    let sentByHost = 0;
+    let got = 0;
+    // A second of the host's sends at the direct rate, its own car and six AI cars at 60 Hz each (a server-relayed
+    // room's host sends 20 Hz: well inside)
+    for (let k = 0; k < 60; k++) {
+      for (const id of ids) {
+        await room.webSocketMessage(host, encodeState(carPacket(id, k), stateInfoJson(carPacket(id, k))));
+        sentByHost++;
+      }
+      while (ticks.length > 0) ticks.shift()!();
+    }
+    got = guest.sent.filter((m) => m.binary).length;
+    check('AI cars: a second of the host\'s seven cars at 60 Hz all get through (none cut as a flood)', got === sentByHost, `${got} of ${sentByHost}`);
+    const toLate = late.sent.filter((m) => m.binary).map((m) => m.peerId as string);
+    check('AI cars: the other guest gets every AI car in the bundles', ids.every((id) => toLate.includes(id)), [...new Set(toLate)].join());
   }
 
   // Connection servers

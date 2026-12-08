@@ -1,4 +1,4 @@
-import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
+import { keyLabel, PAD_PEDALS, PAD_STEER_STICKS, pedalsOffSteerStick, pedalsOnTriggers, type PadSteerStick } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
@@ -17,6 +17,8 @@ import { CAMERA_FEEL_FOV_MAX_DEG } from "@/lib/render/camera-feel";
 import { deviceGpuClass } from "@/lib/render/gpu-health";
 import {
   AUTO_QUALITY_MIN_SCALES,
+  carMirrorsByPreset,
+  carMirrorsOn,
   COCKPIT_FOV_MAX_DEG,
   COCKPIT_FOV_MIN_DEG,
   DEFAULT_PLAYER_SETTINGS,
@@ -33,6 +35,7 @@ import {
   UI_SCALE_MIN,
   type FpsCap,
   type PlayerSettings,
+  withCarMirrors,
 } from "@/lib/settings/player-settings";
 import { TOUCH_PRESET_IDS, TOUCH_PRESETS, touchPresetOf, withTouchPreset } from "@/lib/settings/touch-presets";
 import {
@@ -577,6 +580,27 @@ export const needsTriggerPedals = (env: SettingsEnv) =>
   pedalsOnTriggers(env.settings.padTuning.pedalSources) ? null : t("settings.off.triggerPedals");
 const onStick = (env: SettingsEnv) => PAD_PEDALS.some((p) => env.settings.padTuning.pedalSources[p]?.kind === "axis");
 
+/**
+ * The stick that steers (#342). The stick pedals never share it: moving the steering onto the stick they are on takes
+ * them to the other stick (`pedalsOffSteerStick`), so "Stick pedals" always means the stick that doesn't steer
+ */
+export const steerStick = choice("segmented", {
+  id: "steerStick",
+  get label() { return rt("steerStick.label"); },
+  hint: (env) =>
+    env.settings.padTuning.steerStick === "right"
+      ? rt(onStick(env) ? "steerStick.hintRightPedals" : "steerStick.hintRight")
+      : undefined,
+  options: () => PAD_STEER_STICKS.map((id) => ({ id, label: rt(`steerStick.options.${id}`) })),
+  read: (env) => env.settings.padTuning.steerStick,
+  write: (env, id) =>
+    env.update((s) => {
+      const stick = id as PadSteerStick;
+      return { ...s, padTuning: { ...s.padTuning, steerStick: stick, pedalSources: pedalsOffSteerStick(s.padTuning.pedalSources, stick) } };
+    }),
+  initial: () => DEFAULT_PLAYER_SETTINGS.padTuning.steerStick,
+});
+
 export const controllerFineTuning: RowDef[] = [
   slider({
     id: "steeringRate",
@@ -666,9 +690,13 @@ export const triggerSlip = toggle({
 
 // ---- Controls > Controller > Look around
 
-/** A pedal on the right stick (the stick pedals, a clutch on it): the stick can't also turn the head */
+/** The right stick steers, or a pedal is on it (the stick pedals, a clutch on it): the stick can't also turn the head */
 const rightStickTaken = (env: SettingsEnv) =>
-  rightStickBusy(env.settings.padTuning.pedalSources) ? rt("freeLook.offStickPedals") : null;
+  env.settings.padTuning.steerStick === "right"
+    ? rt("freeLook.offSteerStick")
+    : rightStickBusy(env.settings.padTuning.pedalSources)
+      ? rt("freeLook.offStickPedals")
+      : null;
 const lookOff = (env: SettingsEnv) => rightStickTaken(env) ?? (env.settings.padTuning.freeLook ? null : rt("freeLookRange.off"));
 
 export const freeLookRows: RowDef[] = [
@@ -1218,6 +1246,19 @@ export const driverBody = toggle({
   get label() { return rt("driverBody.label"); },
   hint: () => rt("driverBody.hint"),
   ...graphics("driverBody"),
+});
+
+/**
+ * The car's own 3D mirrors (#323): off skips their rear-view pass. Off on Low by default, on above; the switch stores a
+ * choice only where it differs from the preset's (`withCarMirrors`), so Reset goes back to following the preset
+ */
+export const carMirrors = toggle({
+  id: "carMirrors",
+  get label() { return rt("carMirrors.label"); },
+  hint: () => rt("carMirrors.hint"),
+  read: (env) => carMirrorsOn(env.settings.graphics),
+  write: (env, on) => env.update((s) => ({ ...s, graphics: withCarMirrors(s.graphics, on) })),
+  initial: (env) => carMirrorsByPreset(env.settings.graphics.quality),
 });
 
 export const roadDetailBlur = toggle({

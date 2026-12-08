@@ -388,6 +388,48 @@ export const PAD_PEDAL_SETS: Record<PadPedalSet, Pick<PadPedalSources, "throttle
 export const PAD_PEDAL_SET_IDS = Object.keys(PAD_PEDAL_SETS) as PadPedalSet[];
 export const DEFAULT_PAD_PEDAL_SOURCES: PadPedalSources = { ...PAD_PEDAL_SETS.triggers, clutch: null };
 
+/**
+ * The stick that steers a standard-mapping controller (#342): the left by default, or the right. Gyro and phone tilt
+ * steer on their own; this only says which stick steers when a stick does
+ */
+export type PadSteerStick = "left" | "right";
+export const PAD_STEER_STICKS: readonly PadSteerStick[] = ["left", "right"];
+export const DEFAULT_PAD_STEER_STICK: PadSteerStick = "left";
+/** The x axis of the stick that steers (standard mapping: 0 the left stick's, 2 the right's) */
+export const padSteerAxis = (stick: PadSteerStick | undefined): number => (stick === "right" ? 2 : 0);
+/** Whether a standard-mapping axis is on the stick that steers */
+export const onSteerStick = (axis: number, stick: PadSteerStick | undefined): boolean =>
+  stick === "right" ? axis === 2 || axis === 3 : axis === 0 || axis === 1;
+/** The same axis on the other stick (0 ↔ 2, 1 ↔ 3) */
+const otherStickAxis = (axis: number) => (axis < 2 ? axis + 2 : axis - 2);
+
+/**
+ * A ready-made set's throttle and brake with `steer` steering: the stick pedals go on the stick that doesn't steer
+ * (the right stick's vertical axis by default, the left's while the right stick steers)
+ */
+export function pedalSetSources(set: PadPedalSet, steer: PadSteerStick = DEFAULT_PAD_STEER_STICK): Pick<PadPedalSources, "throttle" | "brake"> {
+  const s = PAD_PEDAL_SETS[set];
+  if (steer !== "right") return s;
+  const move = (src: PadPedalSource | null) =>
+    src?.kind === "axis" && onSteerStick(src.axis, steer) ? { ...src, axis: otherStickAxis(src.axis) } : src;
+  return { throttle: move(s.throttle), brake: move(s.brake) };
+}
+
+/**
+ * `sources` with no pedal on the stick that steers: a pedal on a stick axis there moves to the same axis of the other
+ * stick. A stick can't steer and work a pedal, so moving the steering to the right stick takes the stick pedals to the
+ * left one (and back)
+ */
+export function pedalsOffSteerStick(sources: PadPedalSources, steer: PadSteerStick | undefined): PadPedalSources {
+  if (!PAD_PEDALS.some((p) => sources[p]?.kind === "axis" && onSteerStick((sources[p] as { axis: number }).axis, steer))) return sources;
+  const out = { ...sources };
+  for (const p of PAD_PEDALS) {
+    const s = out[p];
+    if (s?.kind === "axis" && onSteerStick(s.axis, steer)) out[p] = { ...s, axis: otherStickAxis(s.axis) };
+  }
+  return out;
+}
+
 export const samePedalSource = (a: PadPedalSource | null, b: PadPedalSource | null): boolean =>
   a === null || b === null
     ? a === b
@@ -395,19 +437,21 @@ export const samePedalSource = (a: PadPedalSource | null, b: PadPedalSource | nu
       ? b.kind === "button" && a.button === b.button
       : b.kind === "axis" && a.axis === b.axis && a.sign === b.sign;
 
-/** The ready-made set the throttle and brake are on (other pedals are not part of a set), or null */
-export function matchPedalSet(sources: PadPedalSources): PadPedalSet | null {
+/** The ready-made set the throttle and brake are on (other pedals are not part of a set), or null; `steer`: the stick that steers */
+export function matchPedalSet(sources: PadPedalSources, steer: PadSteerStick = DEFAULT_PAD_STEER_STICK): PadPedalSet | null {
   return (
-    PAD_PEDAL_SET_IDS.find((id) =>
-      (Object.keys(PAD_PEDAL_SETS[id]) as (keyof (typeof PAD_PEDAL_SETS)[PadPedalSet])[]).every((p) =>
-        samePedalSource(sources[p], PAD_PEDAL_SETS[id][p]),
-      ),
-    ) ?? null
+    PAD_PEDAL_SET_IDS.find((id) => {
+      const set = pedalSetSources(id, steer);
+      return samePedalSource(sources.throttle, set.throttle) && samePedalSource(sources.brake, set.brake);
+    }) ?? null
   );
 }
 
-/** `sources` with a ready-made set's throttle and brake; any other pedal keeps its own */
-export const withPedalSet = (sources: PadPedalSources, set: PadPedalSet): PadPedalSources => ({ ...sources, ...PAD_PEDAL_SETS[set] });
+/** `sources` with a ready-made set's throttle and brake (its stick pedals off the stick that steers); any other pedal keeps its own */
+export const withPedalSet = (sources: PadPedalSources, set: PadPedalSet, steer: PadSteerStick = DEFAULT_PAD_STEER_STICK): PadPedalSources => ({
+  ...sources,
+  ...pedalSetSources(set, steer),
+});
 
 /** The pedal a button drives, if any: a button that is a pedal can do nothing else */
 export const pedalOnButton = (sources: PadPedalSources, button: number): PadPedal | null =>
@@ -629,8 +673,12 @@ export const RETIRED_FORMULA_STYLE_BUTTONS: PadButtonBindings = {
 };
 
 /** The ready-made layout these bindings and pedals are, or null once the player has rebound a button or moved the pedals */
-export function matchPadLayout(bindings: PadButtonBindings, sources: PadPedalSources = DEFAULT_PAD_PEDAL_SOURCES): PadLayout | null {
-  const set = matchPedalSet(sources);
+export function matchPadLayout(
+  bindings: PadButtonBindings,
+  sources: PadPedalSources = DEFAULT_PAD_PEDAL_SOURCES,
+  steer: PadSteerStick = DEFAULT_PAD_STEER_STICK,
+): PadLayout | null {
+  const set = matchPedalSet(sources, steer);
   return (
     PAD_LAYOUT_IDS.find(
       (id) =>
