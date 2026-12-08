@@ -207,9 +207,37 @@ async function main(): Promise<void> {
         const ctx = new OfflineAudioContext(2, length, RATE);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const Bank = (window as any).LC26.Lc26SoundBank;
+        // load() returns once the first view's loops are in; the one-shots, transmission and the other view decode in
+        // the background and would land at a different point of the render each run. Count the decodes and wait for
+        // all of them (none pending and none started for 1 s) before rendering
+        let pending = 0;
+        let done = 0;
+        const decode = ctx.decodeAudioData.bind(ctx);
+        ctx.decodeAudioData = ((data: ArrayBuffer) => {
+          pending++;
+          return decode(data).finally(() => {
+            pending--;
+            done++;
+          });
+        }) as typeof ctx.decodeAudioData;
         const bank = new Bank(ctx, ctx.destination, '/audio/', popTuning, rng);
         const ok = await bank.load(view);
         if (!ok) return { error: 'the bank did not load' };
+        for (let last = -1, still = 0, waited = 0; still < 10 && waited < 600; waited++) {
+          await new Promise((r) => setTimeout(r, 100));
+          still = pending === 0 && done === last ? still + 1 : 0;
+          last = done;
+        }
+        // The player lists each role's one-shots in the order their decodes finish, which varies from run to run, so
+        // the seeded pick would land on a different file: put each list in a fixed order (by content) first
+        const key = (b: AudioBuffer) => {
+          const x = b.getChannelData(0);
+          let h = b.length;
+          for (let i = 0; i < x.length; i += 7) h = (h * 31 + Math.round(x[i] * 1e6)) % 2147483647;
+          return h;
+        };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const list of (bank as any).oneshots.values() as Iterable<AudioBuffer[]>) list.sort((a, b) => key(a) - key(b));
         const dt = 1 / fps;
         bank.update(inputs[0], dt);
         for (let i = 1; i < inputs.length; i++) {
