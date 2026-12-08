@@ -132,6 +132,11 @@ interface TractionLoopEntry extends RawLoopEntry {
   rate?: Partial<Record<Lc26View, number>>;
   /** Gain over the time since the cut ended (s), from its event's `decay` curve */
   release?: [number, number][];
+  /**
+   * A loop per view, the recording through that view's tracks' effects (their EQ and reverb), each at the view's
+   * `gain` and `rate`, in place of `file` (which is then the outside's, for a player without them)
+   */
+  views?: Partial<Record<Lc26View, RawLoopEntry>>;
 }
 /**
  * An ambient loop (wind, tyres rolling, bodywork). With `gain`, its event's own curves: the gain and playback rate over
@@ -779,6 +784,8 @@ export class Lc26SoundBank {
   private readonly popTuning: SoundBankPopTuning;
   private skidVoices: Partial<Record<Lc26View, LoopVoice>> = {};
   private tcVoice: LoopVoice | null = null;
+  /** The traction control's loop per view (`TractionLoopEntry.views`) */
+  private tcViewVoices: Partial<Record<Lc26View, LoopVoice>> = {};
   private windVoice: LoopVoice | null = null;
   /** The car's scale on the bank's own wind (`setWindGain`) */
   private windGain = 1;
@@ -933,7 +940,14 @@ export class Lc26SoundBank {
       this.skidVoices[view] = voice;
       rawLoops.push({ file: entry.file, voice });
     }
-    if (manifest.tractionControl) {
+    const tcViews = manifest.tractionControl?.views;
+    if (tcViews?.int && tcViews.ext) {
+      for (const view of ['ext', 'int'] as Lc26View[]) {
+        const voice = new LoopVoice(ctx, this.bus, 0);
+        this.tcViewVoices[view] = voice;
+        rawLoops.push({ file: tcViews[view]!.file, voice });
+      }
+    } else if (manifest.tractionControl) {
       this.tcVoice = new LoopVoice(ctx, this.bus, 0);
       rawLoops.push({ file: manifest.tractionControl.file, voice: this.tcVoice });
     }
@@ -1519,7 +1533,14 @@ export class Lc26SoundBank {
       // The events' level and pitch per view, and their release after the cut (their `decay` curve)
       this.tcOffS = inp.tcActive ? 0 : this.tcOffS + dt;
       this.tcLevel = inp.tcActive ? this.tcLevel + (1 - this.tcLevel) * Math.min(1, dt / 0.03) : Math.min(this.tcLevel, lerpTable(tcBank.release, this.tcOffS));
-      this.tcVoice?.set(this.tcLevel * this.perView(tcBank.gain), this.perView(tcBank.rate ?? { ext: 1, int: 1 }), now, dt, 0.01);
+      if (this.tcViewVoices.ext) {
+        // Each view's own loop at its level, crossfaded as the views are
+        for (const view of ['ext', 'int'] as Lc26View[]) {
+          this.tcViewVoices[view]?.set(this.tcLevel * this.perView({ [view]: tcBank.gain[view] ?? 0 }), tcBank.rate?.[view] ?? 1, now, dt, 0.01);
+        }
+      } else {
+        this.tcVoice?.set(this.tcLevel * this.perView(tcBank.gain), this.perView(tcBank.rate ?? { ext: 1, int: 1 }), now, dt, 0.01);
+      }
     } else {
       this.tcLevel += ((inp.tcActive ? 1 : 0) - this.tcLevel) * Math.min(1, dt / (inp.tcActive ? 0.03 : 0.12));
       this.tcVoice?.set(this.tcLevel * 0.35, 1, now, dt, 0.03);
@@ -1608,6 +1629,7 @@ export class Lc26SoundBank {
     this.transOff?.stopAll();
     for (const v of Object.values(this.skidVoices)) v?.stop();
     this.tcVoice?.stop();
+    for (const v of Object.values(this.tcViewVoices)) v?.stop();
     this.windVoice?.stop();
     this.rollingVoice?.stop();
     this.bodyworkVoice?.stop();
@@ -1689,7 +1711,7 @@ export function prefetchSoundBank(assetDir: string): void {
         ...(m.turbo ?? []).map((e) => e.file),
         ...(m.oneshots ?? []).map((e) => e.file),
         ...Object.values(m.skid ?? {}).filter(Boolean).map((e) => (e as { file: string }).file),
-        ...(m.tractionControl ? [m.tractionControl.file] : []),
+        ...(m.tractionControl ? [m.tractionControl.file, ...Object.values(m.tractionControl.views ?? {}).map((e) => e!.file)] : []),
         ...[m.wind, m.tyreRolling, m.bodywork].filter((e): e is RawLoopEntry => !!e).map((e) => e.file),
         ...(m.mgu?.file ? [m.mgu.file] : []),
         ...(m.granular?.tracks ?? []).map((t) => t.file),
