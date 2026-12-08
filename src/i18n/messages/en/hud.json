@@ -28,6 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · every {interval}",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Long race",
+    "longRaceTyres": "No pit stops against other players: pick tyres in the garage that last {minutes} minutes.",
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",

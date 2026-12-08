@@ -163,6 +163,8 @@ export const RacesCard: React.FC<RacesCardProps> = ({
           : tx.rich(entered ? "toStart" : "toNextRace", { ...countdown, time: countdownLabel(startsMs, now) })}
       </div>
       {rules ? <RaceRulesBadges rules={rules} /> : null}
+      {/* The long race runs on one set of tyres: an online race has no pit stops (a lone entrant's race against the AI has) */}
+      {shown?.raceMinutes !== undefined ? <p className="lc-hint m-0">{tx("longRaceTyres", { minutes: shown.raceMinutes })}</p> : null}
 
       {entered ? (
         <>
