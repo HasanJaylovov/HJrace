@@ -45,8 +45,8 @@ export const SHARED_FIELD_COUNT = 7;
 /** Control words at byte offset 0 (64 bytes, 8-byte aligned) */
 export const SHARED_WORDS = 16;
 
-/** Seqlock CarState + metadata + lap-telemetry flat Float64 count (1216 bytes) */
-export const SHARED_STATE_FLOATS = 152;
+/** Seqlock CarState + metadata + lap-telemetry flat Float64 count (1280 bytes) */
+export const SHARED_STATE_FLOATS = 160;
 /** SPSC FFB subframe ring capacity (power of two; 512 ms at 500 Hz) */
 export const FFB_RING_SIZE = 256;
 const FFB_RING_MASK = FFB_RING_SIZE - 1;
@@ -57,10 +57,10 @@ const FIELD_SLOT_FLOATS = MAX_SAB_AI_CARS * FIELD_POSE_STRIDE;
 const WORDS_BYTE_OFFSET = 0;
 const WORDS_BYTE_LENGTH = SHARED_WORDS * Int32Array.BYTES_PER_ELEMENT; // 64
 const STATE_BYTE_OFFSET = WORDS_BYTE_OFFSET + WORDS_BYTE_LENGTH; // 64
-const STATE_BYTE_LENGTH = SHARED_STATE_FLOATS * Float64Array.BYTES_PER_ELEMENT; // 1216
-const FFB_BYTE_OFFSET = STATE_BYTE_OFFSET + STATE_BYTE_LENGTH; // 1280
+const STATE_BYTE_LENGTH = SHARED_STATE_FLOATS * Float64Array.BYTES_PER_ELEMENT; // 1280
+const FFB_BYTE_OFFSET = STATE_BYTE_OFFSET + STATE_BYTE_LENGTH; // 1344
 const FFB_BYTE_LENGTH = FFB_RING_SIZE * Float32Array.BYTES_PER_ELEMENT; // 1024
-const FIELD_BYTE_OFFSET = FFB_BYTE_OFFSET + FFB_BYTE_LENGTH; // 2304 (multiple of 8)
+const FIELD_BYTE_OFFSET = FFB_BYTE_OFFSET + FFB_BYTE_LENGTH; // 2368 (multiple of 8)
 const FIELD_BYTE_LENGTH = 2 * FIELD_SLOT_FLOATS * Float64Array.BYTES_PER_ELEMENT;
 /** Total bytes in a full `SharedSimMemory` buffer */
 export const SHARED_SIM_BYTES = FIELD_BYTE_OFFSET + FIELD_BYTE_LENGTH;
@@ -112,15 +112,15 @@ const OFF_HAS_TYRES = 41;
 
 const WHEEL_STRIDE = 11;
 const OFF_WHEELS = 42; // 4 * 11 = 44 floats -> 42..85
-const TYRE_STRIDE = 14;
-const OFF_TYRES = OFF_WHEELS + 4 * WHEEL_STRIDE; // 4 * 14 = 56 floats -> 86..141
+const TYRE_STRIDE = 16;
+const OFF_TYRES = OFF_WHEELS + 4 * WHEEL_STRIDE; // 4 * 16 = 64 floats -> 86..149
 // Lap-critical telemetry counters packed atomically alongside pose so syncShared() never wraps sMeters ahead of lapCount
-const OFF_HAS_LAP_TELEM = OFF_TYRES + 4 * TYRE_STRIDE; // 142
+const OFF_HAS_LAP_TELEM = OFF_TYRES + 4 * TYRE_STRIDE; // 150
 const OFF_LAP_COUNT = OFF_HAS_LAP_TELEM + 1;
 const OFF_CURRENT_LAP_MS = OFF_HAS_LAP_TELEM + 2;
 const OFF_LAST_LAP_MS = OFF_HAS_LAP_TELEM + 3;
 const OFF_BEST_LAP_MS = OFF_HAS_LAP_TELEM + 4;
-const OFF_LAP_FLAGS = OFF_HAS_LAP_TELEM + 5; // 147, within SHARED_STATE_FLOATS
+const OFF_LAP_FLAGS = OFF_HAS_LAP_TELEM + 5; // 155, within SHARED_STATE_FLOATS
 const LAP_FLAG_INVALID = 1;
 const LAP_FLAG_PIT_LANE = 2;
 const LAP_FLAG_HAS_OUT_LAP = 4;
@@ -133,6 +133,9 @@ const TYRE_FLAG_CONTACT = 8;
 /** The physics hub in the car frame (`hubInCar`) and its rate (`hubRateInCarMs`): the drawn wheel rides on them */
 const TYRE_FLAG_HUB = 16;
 const TYRE_FLAG_HUB_RATE = 32;
+/** The wheel's own spin angle (`spinRad`) and rate (`spinVelRadS`): a locked wheel stands still while the rest turn */
+const TYRE_FLAG_SPIN = 64;
+const TYRE_FLAG_SPIN_VEL = 128;
 
 const SURFACE_TYPES: readonly SurfaceType[] = ["asphalt", "kerb", "runoff", "grass"];
 const SURFACE_KINDS: readonly TrackSurfaceKind[] = ["road", "kerb", "sausage", "runoff", "pitlane", "grass", "gravel"];
@@ -432,6 +435,18 @@ export class SharedSimMemory {
         } else {
           b[o + 13] = 0;
         }
+        if (t.spinRad !== undefined) {
+          flags |= TYRE_FLAG_SPIN;
+          b[o + 14] = t.spinRad;
+        } else {
+          b[o + 14] = 0;
+        }
+        if (t.spinVelRadS !== undefined) {
+          flags |= TYRE_FLAG_SPIN_VEL;
+          b[o + 15] = t.spinVelRadS;
+        } else {
+          b[o + 15] = 0;
+        }
         b[o + 9] = flags;
       }
     } else {
@@ -575,6 +590,8 @@ export class SharedSimMemory {
             t.hubInCar = undefined;
           }
           t.hubRateInCarMs = (flags & TYRE_FLAG_HUB_RATE) !== 0 ? b[o + 13] : undefined;
+          t.spinRad = (flags & TYRE_FLAG_SPIN) !== 0 ? b[o + 14] : undefined;
+          t.spinVelRadS = (flags & TYRE_FLAG_SPIN_VEL) !== 0 ? b[o + 15] : undefined;
         }
       } else {
         outState.tyres = null;
