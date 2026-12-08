@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { scalePointsWithRender } from "./point-scale";
 import type { CarTelemetry, PlankContactTelemetry } from "@/types/f1";
 import { drainPlankContact, newPlankContact, PLANK_FAR_M, PLANK_OUTLINE_MAX } from "@/lib/sim/plank-contact";
 import { newSpawn, type GpuParticleSink } from "./gpu-particles-gpu";
@@ -11,7 +10,8 @@ import { fxTest } from "./fx-test";
  */
 export const SPARK_CLEARANCE_M = 0;
 
-const SPARK_COUNT = 48;
+/** WebGL's spark pool (High and below; Ultra's are the GPU's) */
+const SPARK_COUNT = 96;
 /** Friction work (J) the plank slides off the road for each spark it throws (a 12 ms strike at 190 km/h slides off ~500 J) */
 const SPARK_WORK_J = 20;
 /** Sparks a second off a point at the road, sparking from nearness alone (`SPARK_CLEARANCE_M`) */
@@ -26,6 +26,19 @@ const MAX_SPARKS_PER_FRAME = 40;
 const FXTEST_POWER_W = 30_000;
 /** The road glow under the contact stays on this long (s) after the last spark, across frames with no new window */
 const SCRAPE_HOLD_S = 0.08;
+/** How long a WebGL spark's streak shows it travelling (s), as Ultra's trails (webgpu/gpu-particles.ts STREAK_S) */
+const STREAK_S = 0.022;
+/** The camera's speed past which a frame's step is a cut to another view, not motion (m/s), and its smoothing (s) */
+const CAMERA_CUT_MS = 120;
+const CAMERA_VEL_TAU_S = 0.05;
+/** A WebGL spark's colour at its head, white-hot as it leaves the plank and orange as it cools, and its tail's share */
+const HOT = new THREE.Color(1, 0.86, 0.6);
+const COOL = new THREE.Color(1, 0.42, 0.08);
+const TAIL_SHARE = 0.12;
+const _camAt = new THREE.Vector3();
+const _camStep = new THREE.Vector3();
+const _heat = new THREE.Color();
+
 /** The sparks' speed along the car's heading, as a share of the car's: they trail it */
 const TRAIL_SHARE_MIN = 0.3;
 const TRAIL_SHARE_MAX = 0.7;
@@ -141,9 +154,18 @@ const _up = new THREE.Vector3();
  * the road and cool from white to orange. Visual only: reading the contact drains its window.
  */
 export class FloorSparks {
-  readonly points: THREE.Points;
+  /**
+   * WebGL's sparks (High and below): each a short glowing line from where it was STREAK_S ago, as the moving camera
+   * saw it, to where it is now
+   */
+  readonly streaks: THREE.LineSegments;
   private readonly geometry = new THREE.BufferGeometry();
   private readonly positions = new Float32Array(SPARK_COUNT * 3);
+  private readonly ends = new Float32Array(SPARK_COUNT * 6);
+  private readonly colours = new Float32Array(SPARK_COUNT * 6);
+  /** The camera's world position last frame (null: not yet seen), and its velocity (m/s) */
+  private cameraLast: THREE.Vector3 | null = null;
+  private readonly cameraVel = new THREE.Vector3();
   private readonly velocities = Array.from({ length: SPARK_COUNT }, () => new THREE.Vector3());
   private readonly lives = new Float32Array(SPARK_COUNT);
   private readonly grounds = new Float32Array(SPARK_COUNT);
@@ -163,12 +185,16 @@ export class FloorSparks {
   /** Whether the last frame had a car: the first frame it has one again only drains its window */
   private attached = false;
 
-  constructor() {
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
-    this.points = new THREE.Points(
+  /** `camera`: the view the scene is drawn from, whose own motion the streaks are seen against */
+  constructor(private readonly camera: THREE.Camera | null = null) {
+    this.geometry.setAttribute("position", new THREE.BufferAttribute(this.ends, 3));
+    this.geometry.setAttribute("color", new THREE.BufferAttribute(this.colours, 3));
+    this.streaks = new THREE.LineSegments(
       this.geometry,
-      scalePointsWithRender(new THREE.PointsMaterial({ color: 0xfbbf24, size: 0.22, transparent: true, opacity: 0.9 }))
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
     );
+    // The sparks fly wherever the car is: the bounds three.js takes once, of the pool at rest, would cull them
+    this.streaks.frustumCulled = false;
   }
 
   /**
@@ -217,11 +243,54 @@ export class FloorSparks {
             v.z *= 0.62;
           }
         }
+      }
+    }
+    this.drawStreaks(dt);
+  }
+
+  /** Each live spark's streak (from where it was STREAK_S ago, against the camera's own motion) and its heat */
+  private drawStreaks(dt: number): void {
+    if (this.camera && dt > 0) {
+      this.camera.getWorldPosition(_camAt);
+      const last = this.cameraLast;
+      if (last) {
+        _camStep.subVectors(_camAt, last).divideScalar(dt);
+        if (_camStep.lengthSq() < CAMERA_CUT_MS * CAMERA_CUT_MS) this.cameraVel.lerp(_camStep, 1 - Math.exp(-dt / CAMERA_VEL_TAU_S));
+      }
+      (this.cameraLast ??= new THREE.Vector3()).copy(_camAt);
+    }
+    const e = this.ends;
+    const col = this.colours;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      const o = i * 6;
+      const x = this.positions[i * 3];
+      const y = this.positions[i * 3 + 1];
+      const z = this.positions[i * 3 + 2];
+      e[o] = x;
+      e[o + 1] = y;
+      e[o + 2] = z;
+      if (this.lives[i] > 0) {
+        const v = this.velocities[i];
+        e[o + 3] = x - (v.x - this.cameraVel.x) * STREAK_S;
+        e[o + 4] = y - (v.y - this.cameraVel.y) * STREAK_S;
+        e[o + 5] = z - (v.z - this.cameraVel.z) * STREAK_S;
+        _heat.lerpColors(COOL, HOT, Math.min(1, this.lives[i] / 0.45));
+        col[o] = _heat.r;
+        col[o + 1] = _heat.g;
+        col[o + 2] = _heat.b;
+        col[o + 3] = _heat.r * TAIL_SHARE;
+        col[o + 4] = _heat.g * TAIL_SHARE;
+        col[o + 5] = _heat.b * TAIL_SHARE;
       } else {
-        this.positions[i * 3 + 1] = -999;
+        // Spent: no length and no light (the lines add their colour)
+        e[o + 3] = x;
+        e[o + 4] = y;
+        e[o + 5] = z;
+        col.fill(0, o, o + 6);
       }
     }
     this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.color.needsUpdate = true;
   }
 
   /** `?fxtest=sparks`: the car's window with every point sliding at FXTEST_POWER_W (its own points, else the body's ends) */
@@ -356,7 +425,8 @@ export class FloorSparks {
     this.positions[idx * 3 + 2] = at.z;
     this.velocities[idx].set(vx, vy, vz);
     this.grounds[idx] = ground;
-    this.lives[idx] = 0.25 + Math.random() * 0.2;
+    // As long as Ultra's (spawnGpu), so both show a strike for as long
+    this.lives[idx] = 0.3 + Math.random() * 0.35;
   }
 
   /** Ultra: a titanium spark on the GPU, white-hot and cooling to orange, drawn as its trail, skipping off the road */
@@ -396,6 +466,6 @@ export class FloorSparks {
 
   dispose(): void {
     this.geometry.dispose();
-    (this.points.material as THREE.Material).dispose();
+    (this.streaks.material as THREE.Material).dispose();
   }
 }

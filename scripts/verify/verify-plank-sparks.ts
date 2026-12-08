@@ -110,6 +110,31 @@ console.log('== The sparks, from made-up contact');
   const before = live(fs2).length;
   fs2.update(1 / 60, car(strike));
   check('a frame with no new contact throws nothing more', live(fs2).length <= before, `${live(fs2).length} live`);
+  // WebGL's sparks (High and below) are drawn: never culled by bounds taken of the pool at rest, each live one a lit
+  // streak from where it is now, each spent one dark and no length
+  {
+    const ends = fs2.streaks.geometry.getAttribute('position').array as Float32Array;
+    const colours = fs2.streaks.geometry.getAttribute('color').array as Float32Array;
+    const lives2 = (fs2 as unknown as { lives: Float32Array }).lives;
+    const pos2 = (fs2 as unknown as { positions: Float32Array }).positions;
+    let lit = 0;
+    let bad = 0;
+    for (let i = 0; i < lives2.length; i++) {
+      const o = i * 6;
+      const len = Math.hypot(ends[o + 3] - ends[o], ends[o + 4] - ends[o + 1], ends[o + 5] - ends[o + 2]);
+      const glow = colours[o] + colours[o + 1] + colours[o + 2];
+      const atSpark = ends[o] === pos2[3 * i] && ends[o + 1] === pos2[3 * i + 1] && ends[o + 2] === pos2[3 * i + 2];
+      if (lives2[i] > 0) {
+        if (len > 0.05 && glow > 1 && atSpark) lit++;
+        else bad++;
+      } else if (len !== 0 || glow !== 0) bad++;
+    }
+    check(
+      "WebGL's sparks are never culled, and each live one is a lit streak from where it is (spent ones dark)",
+      fs2.streaks.frustumCulled === false && lit === live(fs2).length && lit > 0 && bad === 0,
+      `${lit} lit streaks, ${bad} wrong`
+    );
+  }
 
   // Paused, in a menu or a replay (no car), the window fills; back on track its first frame only drains it
   const fs5 = new FloorSparks();

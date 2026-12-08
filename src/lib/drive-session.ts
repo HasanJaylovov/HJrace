@@ -3979,8 +3979,8 @@ export class DriveSession {
     this.recenterVr = () => vr.recenter();
 
     // Sparks from under the floor of the cars that throw them
-    const floorSparks = new FloorSparks();
-    scene.add(floorSparks.points);
+    const floorSparks = new FloorSparks(camera);
+    scene.add(floorSparks.streaks);
     syncUltraParticles = () => {
       if (particlesWanted && !ultraParticles && webgpuKit) {
         const gpu = webgpuKit.createGpuParticles(renderer, { light: visualFx.spray.lightUniforms, daylight: visualFx.smokeDaylight, softEdges: new URLSearchParams(window.location.search).get("gpusoft") !== "off" });
