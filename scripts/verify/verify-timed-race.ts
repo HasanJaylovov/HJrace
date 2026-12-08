@@ -27,6 +27,8 @@ import { F1Physics2026 } from "../../src/lib/f1-physics-2026";
 import { getActiveTrackData } from "../../src/lib/track-data";
 import { FinalLapCue, finalLapState } from "../../src/lib/broadcast/final-lap";
 import { carPhysicsVersion } from "../../src/lib/sim/lap-types";
+import { DEFAULT_RACE_SETUP, raceMinutesOf } from "../../src/lib/sim/race-setup";
+import { raceSetupFor, weeklyRaceTerms } from "../../src/lib/sim/session-race-setup";
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = "") => {
@@ -48,6 +50,17 @@ section("the rule's helpers");
   );
   check("the clock reads minutes and seconds, rounded up", raceClockLabel(2700) === "45:00" && raceClockLabel(599.2) === "10:00" && raceClockLabel(0.4) === "0:01" && raceClockLabel(-3) === "0:00");
   check("the close: 1.5 winner's best laps, at least 90 s", timedCloseS(90_000) === 135 && timedCloseS(40_000) === 90 && timedCloseS(null, 120) === 180 && timedCloseS(null) === 90);
+}
+
+section("the setup a race runs on, with Time picked for AI races");
+{
+  const timed = { ...DEFAULT_RACE_SETUP, length: "time" as const, minutes: 30 };
+  check("the player's own AI race runs the time picked", raceMinutesOf(raceSetupFor(timed, { kind: "ai" })) === 30);
+  check("…and over laps when Laps is picked (the saved minutes ignored)", raceMinutesOf({ ...timed, length: "laps" }) === undefined);
+  const lapsRace = raceSetupFor(timed, { kind: "ai", setup: weeklyRaceTerms({ laps: 7, vehicle: "amg-gt3" }) });
+  check("a scheduled race over laps against the AI (nobody else entered) runs its laps, not the saved time", lapsRace.length === "laps" && lapsRace.laps === 7 && raceMinutesOf(lapsRace) === undefined, JSON.stringify({ length: lapsRace.length, laps: lapsRace.laps }));
+  const longRace = raceSetupFor({ ...DEFAULT_RACE_SETUP }, { kind: "ai", setup: weeklyRaceTerms({ laps: 27, raceMinutes: 45, vehicle: "lc25" }) });
+  check("the long race against the AI runs its own time, whatever the player saved", raceMinutesOf(longRace) === 45 && longRace.laps === 27);
 }
 
 section("a car's lap clock");
