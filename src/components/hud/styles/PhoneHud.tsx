@@ -29,6 +29,7 @@ import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, type 
 import { useDisplayLap } from "./third-party-parts";
 import { aeroReadout } from "../aero-label";
 
+import { raceClockText } from "@/components/hud/race-clock";
 /** A phone in either orientation: narrow, or a landscape screen this short */
 const PHONE_QUERY = "(max-width: 639px), (max-height: 479px)";
 
@@ -284,10 +285,12 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
   const status = phoneStatus(t);
   // On the grid the race's length, as Blade gives it
   const gridLaps = race && race.phase === "lights" && race.totalLaps ? race.totalLaps : 0;
+  // A timed race: its time left instead, on the grid too
   const lapText = race
-    ? gridLaps
-      ? w.raceLaps(gridLaps)
-      : w.raceLap(lap, race.totalLaps ?? 0)
+    ? (raceClockText(race) ??
+      (gridLaps
+        ? w.raceLaps(gridLaps)
+        : w.raceLap(lap, race.totalLaps ?? 0)))
     : t.outLap
       ? w.outLap
       : w.lapOrRun(getActivePointToPoint() ? "run" : "lap", lap);

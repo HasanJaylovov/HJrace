@@ -1,4 +1,5 @@
 {
+  "raceClock.timeLeft": "Label over the clock of a race run for a time instead of laps (e.g. 30 minutes): the time left until the last lap starts, shown as '38:12' under it. Short: it sits in a small HUD box.",
   "racesCard.region": "Screen-reader name of the card for the scheduled online races (they start every few minutes).",
   "racesCard.description": "Line under the circuit name of the scheduled races card. {car}: car name, not translated. {laps}: the race's lap count; the English always says 'laps', give your language's plural forms. {interval}: time between races, already formatted, e.g. '10 min' or '90 s'.",
   "racesCard.racing": "Big countdown spot while a race is running: 'Go' shown large, 'in progress' small beside it. Keep the <big></big> and <small></small> tags; they style each part.",

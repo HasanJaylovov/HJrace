@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Time left"
+  },
   "racesCard": {
     "region": "Races",
     "description": "{car} · {laps, plural, one {# lap} other {# laps}} · every {interval}",

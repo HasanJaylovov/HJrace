@@ -52,6 +52,7 @@ import { anchor, formatOnce, gearLabel, type HudDesignProps } from "./hud-style-
 import palette from "./racevision.module.css";
 import { usePitGap } from "../pit-clock";
 
+import { raceClockText } from "@/components/hud/race-clock";
 /** A lap time as the source prints it: minutes padded to two digits ("01:23.312"), dashes without one */
 const lapTime = (ms: number | null | undefined) => {
   const s = formatLapTime(ms);
@@ -225,9 +226,10 @@ const Standings: React.FC<{
           <span className="ps-2">{race?.totalLaps ? w.lapShortOfTotal(lap, race.totalLaps) : w.lapShort(lap)}</span>
         </span>
         {/* The session's running time, where the source shows its clock */}
-        <span className="inline-flex shrink-0 items-center gap-1" aria-label={w.sessionTime(formatClock(clock))}>
+        {/* (a timed race: the time left) */}
+        <span className="inline-flex shrink-0 items-center gap-1" aria-label={w.sessionTime(raceClockText(race) ?? formatClock(clock))}>
           <Icon name="time" size="xs" />
-          {formatClock(clock)}
+          {raceClockText(race) ?? formatClock(clock)}
         </span>
       </div>
       <div className="flex items-center justify-between">
@@ -291,7 +293,7 @@ const Relative: React.FC<{ t: CarTelemetry; lengthM: number }> = ({ t, lengthM }
   return (
     <section aria-label={w.relative} className={`${PANEL} flex w-[340px] flex-col gap-1.5 py-2`}>
       <div className="flex items-center justify-between px-2.5 font-black">
-        <span>{race.totalLaps ? w.lapShortOfTotal(race.lap, race.totalLaps) : w.lapShort(race.lap)}</span>
+        <span>{raceClockText(race) ?? (race.totalLaps ? w.lapShortOfTotal(race.lap, race.totalLaps) : w.lapShort(race.lap))}</span>
         <span>
           P{race.position}/{race.standings.length}
         </span>

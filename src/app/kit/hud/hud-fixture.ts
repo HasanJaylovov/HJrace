@@ -22,14 +22,15 @@ import type { PeerNetStats } from "@/lib/sim/multiplayer-sync";
  * - pit: the race in the pit lane, the limiter on, 85 m to the box with tyres and repairs to come
  * - overtake: the race a moment after passing the car ahead (`before` is the frame before the pass)
  * - wet: the race in the rain at dusk on intermediates, the headlights on
+ * - timed: the race run for a time (#316), 38:12 left: the clock in place of the lap of the race
  * - busy: the race with everything up at once, for a layout's fullest state: the VSC out over a yellow, two track
  *   limits strikes of three and a 5 s penalty, and the damage scenario's car
  *
  * Every race has pit stops (one required, none made, the medium tyres chosen for the stop, the car 6 % damaged), as an
  * offline race with a pit lane does: the MFD shows its Pit page.
  */
-export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid" | "countdown" | "traffic" | "damage" | "pit" | "overtake" | "wet" | "busy";
-export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid", "countdown", "traffic", "damage", "pit", "overtake", "wet", "busy"];
+export type HudScenario = "race" | "practice" | "gt3" | "lights" | "final" | "start" | "grid" | "countdown" | "traffic" | "damage" | "pit" | "overtake" | "wet" | "timed" | "busy";
+export const HUD_SCENARIOS: readonly HudScenario[] = ["race", "practice", "gt3", "lights", "final", "start", "grid", "countdown", "traffic", "damage", "pit", "overtake", "wet", "timed", "busy"];
 
 export interface HudFixture {
   t: CarTelemetry;
@@ -265,6 +266,12 @@ export function hudFixture(track: BuiltTrackData, scenario: HudScenario): HudFix
     race.standings = after;
     race.position = 2;
     fixture.before = [before];
+  }
+  if (scenario === "timed" && race) {
+    // A 45-minute race 6:48 in: no lap count until the time is up
+    race.totalLaps = undefined;
+    race.timeLimitS = 45 * 60;
+    race.timeLeftS = 38 * 60 + 12;
   }
   if (scenario === "wet") {
     fixture.weather = { ...WEATHER, rain: 0.45, waterMm: 0.7, airC: 17, trackC: 19, clockH: 19.9, headlightsOn: true, headlightsAutoOn: true };
