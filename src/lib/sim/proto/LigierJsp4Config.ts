@@ -15,9 +15,8 @@
  * Its last four elements (throttle, brake, clutch, number plate) carry no gain: they drive the pedal and plate
  * animations and are left out.
  *
- * Not carried: the extension's brake system (brakes.ini USE_ADVANCED_SYSTEM: the data's MAX_TORQUE is used), the
- * tyres' heat flow and their camber stiffness table (this sim's own models), the fuel-flow limit and the AI's hints
- * (ai.ini).
+ * Not carried: the tyres' heat flow and their camber stiffness table (this sim's own models), the fuel-flow limit and
+ * the AI's hints (ai.ini).
  */
 import type { LutPoints } from '../lut';
 import type {
@@ -909,11 +908,15 @@ export const LIGIER_JSP4_CONFIG = {
     // Steel transaxle halfshafts with CV joints, as the 496R's [est]
     halfshaft: { stiffnessNmPerRad: 12_500, dampingNmsPerRad: 65 },
   },
-  // 3397 Nm at full pedal, 57 % front, bias adjustable in 0.2 % steps; the pads' grip peaks from 500 to 700 °C and is
-  // 37 % of it at 0 °C, 78 % at 100, 93 % at 300, falling past 850 to 64 % at 1000 (the same curve front and rear)
-  // [spec brakes.ini MAX_TORQUE, FRONT_SHARE, ADJUST_STEP, PERF_CURVE brake_temp.lut]. Steel discs [est]
+  // The data's brakes work from the line pressure (an extension's advanced brakes, USE_ADVANCED_SYSTEM 1): 532.4 psi
+  // between the axles, 57 % of it to the front [spec MAX_PRESSURE_SUM, FRONT_SHARE], on six 34 mm pistons a side at
+  // both ends at a 152.3 mm disc radius [spec PISTON_DIAMETER_n, DISC_EFFECTIVE_RADIUS], times the pads' best μ of 1.0:
+  // 1736 Nm at the front and 1310 at the rear, 3045 Nm with 57 % of it on the front [derived]. Its MAX_TORQUE of 3397
+  // is the copy the game's AI brakes with. Bias adjustable in 0.2 % steps [spec ADJUST_STEP]; the pads' grip peaks from
+  // 500 to 700 °C and is 37 % of it at 0 °C, 78 % at 100, 93 % at 300, falling past 850 to 64 % at 1000 (the same
+  // curve front and rear) [spec PERF_CURVE brake_temp.lut]. Steel discs [est]
   brakes: {
-    maxTorqueNm: 3397,
+    maxTorqueNm: 3045.48,
     front_bias: 0.57,
     ebbStep: 0.002,
     brakeByWire: false,

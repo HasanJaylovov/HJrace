@@ -27,10 +27,11 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * CD·A 1.08 m² (drag 0.57 v²), as the car measures on the flat between 160 and 230 km/h (2.5 m² of CL·A to 130 km/h,
  * 3.2 at 234 as the splitter nears the ground, 2.9 at 250); brake force and power at the wheels from the car's data.
  * Its grip per g of weight and downforce, warm on the flat at sea level (measure-ggv): 1.28 at 54 km/h, 1.20 at 126,
- * 1.08 at 198 and 1.03 at 234, as its tyres lose μ with load. A μ of 1.3 eased by the load factor n to the power -0.5
- * stays at 94-100 % of it. On the brakes it pulls 1.63 g per g at 54 km/h (its tyres' 7 % BRAKE_DX_MOD): a braking μ of
- * 1.6 on the same easing never plans a stop shorter than the car makes on its ABS from 100 or 200 km/h
- * (scripts/verify/verify-ligier-jsp4.ts).
+ * 1.10 at 198 and 1.03 at 234, as its tyres lose μ with load. A μ of 1.3 eased by the load factor n to the power -0.44
+ * corners on 92-101 % of what it holds at every speed: the plan's one CL·A can't follow the splitter's climb to 3.3 m²
+ * at 234 km/h, where it is lowest. On the brakes it pulls 1.58 g per g at 54 km/h (its tyres' 7 % BRAKE_DX_MOD), and
+ * its brakes' torque stops it at 1.87 g at most: a braking μ of 1.5 on the same easing never plans a stop shorter than
+ * the car makes on its ABS from 100 or 200 km/h (scripts/verify/verify-ligier-jsp4.ts).
  */
 export const LIGIER_JSP4_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
@@ -39,8 +40,8 @@ export const LIGIER_JSP4_PROFILE_CAR: SpeedProfileCarModel = {
   rearDownforceShare: 0.65,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
   muLat: 1.3,
-  muLong: 1.6,
-  muLoadExp: 0.5,
+  muLong: 1.5,
+  muLoadExp: 0.44,
   maxBrakeForceN:
     2 *
     C.brakes.maxTorqueNm *
@@ -70,8 +71,8 @@ export const LIGIER_JSP4_SIM_PROFILE: CarSimProfile = {
   // 180° of rim lock on a 15:1 rack [spec car.ini STEER_RATIO]
   steerRatio: 15,
   // The autopilot brakes on 85 % of this and corners on 1.1 × that. This car brakes harder than it corners (its tyres'
-  // 7 % BRAKE_DX_MOD), so the envelope is sized for the corners: 1.1 × 0.85 × it is 96-101 % of the measured 1.32 g at
-  // 54 km/h, 1.53 g at 162 and 1.91 g at 234 (the brakes' own 1.69 / 2.01 / 2.18 g)
+  // 7 % BRAKE_DX_MOD), so the envelope is sized for the corners: 1.1 × 0.85 × it is 95-99 % of the measured 1.33 g at
+  // 54 km/h, 1.55 g at 162 and 1.94 g at 234 (the brakes' own 1.64 / 1.89 / 2.02 g)
   braking: { lowG: 1.34, aeroG: 0.735, refMs: 70 },
   // The steer the autopilot puts in ahead of its yaw loop: the 496R's [est]
   understeerRadPerMs2: 0.0035,

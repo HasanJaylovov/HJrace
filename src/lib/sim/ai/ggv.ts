@@ -103,9 +103,9 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
   // 7 % BRAKE_DX_MOD), and power and drag stop it at 252 km/h
   'ligier-jsp4': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.318, 1.373, 1.425, 1.534, 1.673, 1.909, 2.011, 2.07],
-    brakeG: [1.694, 1.775, 1.916, 2.009, 2.107, 2.184, 2.273, 2.389],
-    accelG: [0.899, 0.593, 0.427, 0.27, 0.145, 0.063, -0.405, -0.513],
+    latG: [1.328, 1.384, 1.44, 1.551, 1.694, 1.936, 2.03, 2.092],
+    brakeG: [1.64, 1.728, 1.828, 1.891, 1.958, 2.021, 2.121, 2.228],
+    accelG: [0.914, 0.604, 0.433, 0.275, 0.148, 0.064, -0.412, -0.521],
     // 180° of rim lock on its 15:1 rack, on a 2.86 m wheelbase
     lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 2.86,
   },
