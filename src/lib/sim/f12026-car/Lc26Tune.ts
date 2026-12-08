@@ -7,7 +7,9 @@
  * 15 kg and dampers a tenth of critical in bump. A 2026 car carries its downforce on the third springs and their
  * packers and rolls on soft corner springs and the bars, on wheels of some 30 kg. What that changes on the road:
  *
- *  - the floor stays in its working height to 300 km/h (CL·A 4.7 there, was 4.2; 5.2 at 250, was 4.7)
+ *  - the floor holds the car's CL·A at 5.0 to 5.5 from 150 to 300 km/h (was 5.2 at 250 and 4.7 at 300, the data's
+ *    floor stalling under 33 mm) and runs its plank within a few mm of the road at speed (`FLOOR_HEIGHT_CL`,
+ *    `RIDE_HEIGHT`)
  *  - the body rolls 0.28°/g (was 0.18) and a single wheel meets a kerb on half the spring
  *  - the wheels hop at 20 Hz (was 33), where the dampers can hold them
  *  - grip falls away with load above 4 kN, so the bars, the springs and the wing level move the balance
@@ -43,8 +45,9 @@ const WHEEL_RATE = { front: 110_000, rear: 75_000 };
 const HEAVE_RATE = { front: 200_000, rear: 230_000 };
 /**
  * The third springs' packers: 3 and 4 mm away at rest, so from about 150 km/h the axles ride on them and only the
- * tyres give. The floor then sinks 12 mm between 150 and 300 km/h, not 19, and stays on the flat of its curve
- * [tuned: CL·A at 250 and 300 km/h; a lap of Rwanda never under 15 mm at the front axle, was 10]
+ * tyres give, two thirds of the floor's sink from 150 to 300 km/h. Their gaps and rates set the platform, the springs
+ * under them barely: third springs at a 2026 reference's 293 / 360 kN/m, or soft enough for the axles to total it,
+ * move the floor at 250 and 300 km/h by 1 mm or less [tuned: ride heights against speed, on flat ground]
  */
 const PACKER = { gap: { front: 0.003, rear: 0.004 }, rate: 800_000 };
 /**
@@ -54,8 +57,16 @@ const PACKER = { gap: { front: 0.003, rear: 0.004 }, rate: 800_000 };
  * the data's car's 8.5°]
  */
 const BAR = { front: 58_000, rear: 25_000 };
-/** The rear rides 2 mm higher at rest, which centres the floor's height band on 150 to 300 km/h [tuned] */
-const RIDE_HEIGHT = { front: LC26_CHASSIS.front.staticRideHeight, rear: LC26_CHASSIS.rear.staticRideHeight + 0.002 };
+/**
+ * Static heights at the axles, on the floor's plane: low at the front and raked, as 2026 cars run (a reference's:
+ * about 30 and 80 mm). At 300 km/h on flat ground the plank's leading edge runs within 1 mm of the road, its tail 34 mm
+ * off it; it touches over kerbs, bumps and dips and under heavy braking, a strike at a time, and the car runs on its
+ * tyres. The garage's ride heights trade the floor's last few per cent of lift against the plank on the road: over a
+ * lap of the Red Bull Ring, 0.2 s on it at these heights, 4.5 s 5 mm lower and 42 s at the lowest, where it costs
+ * 0.9 s; the lap is quickest at these heights there and at Sebring [ref; tuned: the plank's contact over laps of the
+ * Red Bull Ring, Sebring and Rwanda, and the lap time against the garage's heights there]
+ */
+const RIDE_HEIGHT = { front: 0.024, rear: 0.073 };
 
 /**
  * Corner dampers from damping ratios: against a wheel's rate in roll (its spring and the bar), `zeta` of critical in
@@ -82,6 +93,55 @@ const axle = (a: 'front' | 'rear'): Partial<Lc26AxleSuspension> => ({
   damper: cornerDamper(a, 0.4),
   staticRideHeight: RIDE_HEIGHT[a],
 });
+
+// ---------------------------------------------------------------------------
+// Floor
+// ---------------------------------------------------------------------------
+
+/**
+ * The floor's lift against the mean of the axles' heights (m), in place of the data's, which peaks at 33 mm and stalls
+ * under it: half its lift gone at 20 mm, all of it at the road. A 2026 floor keeps its lift down to the plank. With the
+ * front wing and the diffuser as the data has them, the car's CL·A against its front and rear heights follows a 2026
+ * car's ride-height map, re-derived here: within 1.3 % rms and 3.1 % at worst over 0 to 32 mm at the front and 9 to
+ * 90 mm at the rear, highest with the front 4 to 8 mm off the road, 94 % of that with both axles on it [ref; tuned:
+ * the map's shape at 1.02 times its level, for CL·A 5.0 or more from 150 to 250 km/h]
+ */
+const FLOOR_HEIGHT_CL: LutPoints = [
+  [0, 0.901],
+  [0.005, 0.875],
+  [0.01, 0.87],
+  [0.015, 0.845],
+  [0.02, 0.826],
+  [0.025, 0.799],
+  [0.03, 0.77],
+  [0.035, 0.747],
+  [0.04, 0.722],
+  [0.045, 0.693],
+  [0.05, 0.655],
+  [0.055, 0.601],
+  [0.06, 0.526],
+  [0.07, 0.336],
+  [0.1, 0.3],
+];
+/**
+ * ... and against the rake (degrees, the rear up), 1 at 0.5°: a nose-up car loses its floor, a raked one gains [ref, as
+ * above]
+ */
+const FLOOR_RAKE_CL: LutPoints = [
+  [-0.7, 0.212],
+  [-0.5, 0.476],
+  [-0.3, 0.678],
+  [-0.1, 0.807],
+  [0.1, 0.892],
+  [0.3, 0.949],
+  [0.5, 1],
+  [0.7, 1.044],
+  [0.9, 1.089],
+  [1.1, 1.129],
+  [1.3, 1.157],
+  [1.5, 1.176],
+  [1.7, 1.211],
+];
 
 // ---------------------------------------------------------------------------
 // Tyres
@@ -224,6 +284,7 @@ export const LC26_TUNE: Lc26Overrides = {
   // drag and the line of action drops to 0.15 m: at 300 km/h the front axle carries 144 N more and the rear as much
   // less, 45.4 % of the load on the front (was 44.8 %) [measured on flat ground]
   dragAtElements: true,
+  floor: { heightCl: FLOOR_HEIGHT_CL, rakeCl: FLOOR_RAKE_CL },
 };
 
 export const LC26_TUNED_CONFIG = buildLc26Config(LC26_TUNE);
