@@ -5605,8 +5605,8 @@ export class DriveSession {
     /** The beams lighting the rain (the player's first) and the order the others' are taken in */
     const rainBeams: HeadlightBeam[] = Array.from({ length: RAIN_BEAMS }, () => ({ pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 }));
     const rainBeamOrder: number[] = [];
-    /** Ultra's beams in the air: the player's own beam, and the list handed to the post chain */
-    const volumePlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
+    /** Ultra's beams in the air: each lit lamp's own beam (the player's and the others'), and the list handed to the post chain */
+    const volumeLampBeams: HeadlightBeam[] = [];
     const volumeBeams: HeadlightBeam[] = [];
     /** The beams whose pools shine on the wet road (wet-road-lamps.ts pickWetRoadBeams): the player's and the others' */
     const wetPlayerBeam: HeadlightBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 };
@@ -9840,9 +9840,16 @@ export class DriveSession {
         nightLights?.update(nightShareOf(skyConditions.elevationDeg), beamScratch, beamCount, rainCamPos, realLamps);
         // Ultra's beams in the air: the player's headlights, every other car's, the circuit's lamps
         if (postFx.setVolumeLights && planNow?.volumetric === true) {
+          // each lamp's own beam from its lens (the merged beams start half a metre above the lamps, between them:
+          // right for the light on the road, wrong for a shaft in the air seen from the front)
+          let lampBeams = 0;
+          for (const side of [1, -1] as const) {
+            const slot = (volumeLampBeams[lampBeams] ??= { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 });
+            if (carHeadlights.lampBeam(slot, side)) lampBeams++;
+          }
+          lampBeams = visualFx.collectLampBeams(volumeLampBeams, lampBeams);
           volumeBeams.length = 0;
-          if (carHeadlights.beam(volumePlayerBeam)) volumeBeams.push(volumePlayerBeam);
-          for (let i = 0; i < beamCount; i++) volumeBeams.push(beamScratch[i]);
+          for (let i = 0; i < lampBeams; i++) volumeBeams.push(volumeLampBeams[i]);
           postFx.setVolumeLights({
             lamps: venueNight?.lampLights ?? null,
             night: nightShareOf(skyConditions.elevationDeg),

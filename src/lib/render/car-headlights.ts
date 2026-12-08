@@ -20,6 +20,8 @@ export interface HeadlightBeam {
   /** Intensity as a SpotLight's with decay 1 (cd-scaled), and its reach (m) */
   intensity: number;
   range: number;
+  /** A dipped lamp's own beam (`lampBeam`): the air shows it flat, cut off just above its axis */
+  lowBeam?: boolean;
 }
 
 /** A headlight spot light's values (three's SpotLight constructor's) */
@@ -1529,6 +1531,30 @@ export class CarHeadlights {
       .normalize();
     out.intensity = p.intensity * MERGED_SPOT_INTENSITY_MULT * (high ? HIGH_BEAM_GAIN : 1);
     out.range = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
+    return true;
+  }
+
+  /**
+   * One lamp's beam as the air shows it (the beams' scattering, webgpu/atmosphere.ts): from the lens itself (`side` 1
+   * left, -1 right), not the merged light's raised stand-in between the lamps (`beam`: that one is placed for the light
+   * it puts on the road, half a metre above the lenses, and from the front its shaft came out of the bonnet's middle),
+   * aimed as the lamp is, at half the pair's strength. False while the front lamps are dark
+   */
+  lampBeam(out: HeadlightBeam, side: 1 | -1): boolean {
+    if (this.frontLevel === 0) return false;
+    const p = this.profile;
+    const high = this.frontLevel === 2;
+    const m = this.group.matrixWorld;
+    out.pos.set(side * p.halfWidthM, p.heightM, p.frontZM).applyMatrix4(m);
+    // the low beam's axis from the lens: level less the dip that puts its cut-off on the road at the aim's distance
+    out.dir
+      .set(side * p.halfWidthM, high ? p.heightM + 0.4 : p.heightM - (p.heightM - LOW_BEAM_AIM_Y_M) * 0.5, p.frontZM + (high ? HIGH_BEAM_AIM_M : LOW_BEAM_AIM_M))
+      .applyMatrix4(m)
+      .sub(out.pos)
+      .normalize();
+    out.intensity = p.intensity * MERGED_SPOT_INTENSITY_MULT * (high ? HIGH_BEAM_GAIN : 1) * 0.5;
+    out.range = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
+    out.lowBeam = !high;
     return true;
   }
 
