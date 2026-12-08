@@ -177,8 +177,8 @@ compare sheet (positive: the concept's edge to the image's right of the model's)
 
 Solved per axle, the concept's front wheels stand about 5 cm further out than the model's and its rear wheels about
 6 cm (and 4 cm further forward, a figure that rests on the right rear alone, where the two images disagree by 5 to
-20 cm on the body). The model's tracks, 1.70 m and 1.69 m, are the physics' narrowed ones, which keep the wheel
-covered in plan (Art. 1102.1); at the earlier 1.76 m and 1.735 m, 5 to 9 px of each offset would go (left front 9,
+20 cm on the body). The model's tracks, 1.70 m and 1.69 m, keep the wheel covered in plan (Art. 1102.1), and the
+physics takes the same tracks (PR 391); at the earlier 1.76 m and 1.735 m, 5 to 9 px of each offset would go (left front 9,
 right front 8, left rear 5, right rear 7). What remains is the concept drawing a car wider at the wheels than a GT3
 may be: its tyres' outer faces at about 1.06 m a side, against the arches' 1.00 m and the 2.05 m overall width
 (Art. 257A). So the wheels, the wheelbase, the cameras and the physics are left as they are. Closing the gap would
