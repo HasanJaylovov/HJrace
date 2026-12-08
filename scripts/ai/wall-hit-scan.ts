@@ -4,9 +4,10 @@
  * flying AI lap on the full physics (lib/physics-lap.ts) on the line the game gives it, and the hardest impact of the
  * timed lap is its speed into the wall. `--edge` drives the same cars on the line pushed out to the road's edge at every
  * corner exit (the outer wheels on or past the line, where a street circuit's walls stand), the brushes the rule must
- * leave alone; `--margin` sets how far inside the road's edge the car's centre then runs (0.6 m by default).
+ * leave alone; `--margin` sets how far inside the road's edge the car's centre then runs (0.6 m by default). `--own`
+ * drives a car with no passing plan check on its own driver instead of leaving it out (circuits where no plan passed).
  *
- *   npx tsx scripts/ai/wall-hit-scan.ts [--tracks monaco,norisring] [--cars f12026-car,amg-gt3] [--edge [--margin 0.3]] [--json out.json]
+ *   npx tsx scripts/ai/wall-hit-scan.ts [--tracks monaco,norisring] [--cars f12026-car,amg-gt3] [--edge [--margin 0.3]] [--own] [--json out.json]
  *
  * Without `--tracks`, every circuit this copy has the files for. Prints one line per lap and a summary.
  */
@@ -26,6 +27,7 @@ const opt = (name: string, fallback: string) => {
 };
 const edge = argv.includes('--edge');
 const margin = Number(opt('margin', '0.6'));
+const own = argv.includes('--own');
 const asked = opt('tracks', '').split(',').filter(Boolean);
 const tracks = asked.length
   ? asked
@@ -36,6 +38,8 @@ interface Row {
   track: string;
   car: string;
   line: string;
+  /** Driven on its own driver (`--own`, no passing plan check here) */
+  ownDriver?: boolean;
   lapS: number;
   wallHits: number;
   maxWallImpactMs: number;
@@ -54,8 +58,9 @@ for (const trackId of tracks) {
   const root = loadGlbGeometry(`public${track.meshUrl}`);
   for (const car of cars) {
     const line = physicsLapLine(car, track);
-    // Only a car the game puts on plans here: its plan's lap is the clean lap the field drives
-    if (!planCheckFor(car, line)?.ok) continue;
+    // Only a car the game puts on plans here: its plan's lap is the clean lap the field drives (or its own driver's)
+    const onPlan = planCheckFor(car, line)?.ok === true;
+    if (!onPlan && !own) continue;
     const offsets = new Float64Array(t.n);
     for (let i = 0; i < t.n; i++) {
       const sample = track.getSampleAtDistance(i * t.ds);
@@ -68,11 +73,11 @@ for (const trackId of tracks) {
       const half = sample.width / 2;
       offsets[i] = Math.abs(n) > half - 2 ? Math.sign(n) * (half - margin) : n;
     }
-    const lap = physicsLap(track, root, car, offsets, 0.95, undefined, { line });
-    const row: Row = { track: trackId, car, line, lapS: lap.lapS, wallHits: lap.wallHits, maxWallImpactMs: lap.maxWallImpactMs, offTrackFrames: lap.offTrackFrames };
+    const lap = physicsLap(track, root, car, offsets, 0.95, undefined, { line, plan: onPlan });
+    const row: Row = { track: trackId, car, line, ...(onPlan ? {} : { ownDriver: true }), lapS: lap.lapS, wallHits: lap.wallHits, maxWallImpactMs: lap.maxWallImpactMs, offTrackFrames: lap.offTrackFrames };
     rows.push(row);
     console.log(
-      `${trackId} · ${car} (${line}${edge ? `, edge ${margin} m` : ''}): ${Number.isFinite(lap.lapS) ? `${lap.lapS.toFixed(2)} s` : 'did not finish'}, ` +
+      `${trackId} · ${car} (${line}${edge ? `, edge ${margin} m` : ''}${onPlan ? '' : ', own driver'}): ${Number.isFinite(lap.lapS) ? `${lap.lapS.toFixed(2)} s` : 'did not finish'}, ` +
         `${lap.wallHits} impacts, hardest ${lap.maxWallImpactMs.toFixed(2)} m/s${lap.maxWallImpactMs >= HARD_WALL_HIT_MS ? '  HARD' : ''}, ${lap.offTrackFrames} off-track frames`
     );
   }
