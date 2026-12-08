@@ -41,12 +41,19 @@ gear-whine loop; `--thud EXT INT`, the dogs engaging under every shift. The othe
 treatments, backfires, the valvetrain, a cockpit rendered from the intake and the block) were blind-tested and not
 used; their help says so. Without these options the bank is built as before, file for file.
 
+Round 5 added: `--mesh-speed DB` (with `--transaxle`), each gear pair's mesh following its input shaft's speed and
+turning with the driveshafts while the clutch slips (the manifest's `gearMesh.speedLevel` and each pair's `ratio`);
+`--load-air DB`, the `--coast-air` flow noise on the full-load loops too; `--stereo-int BANK IDLE_TAKE`, the cockpit's
+engine loops in two channels from `engine_sim_dry_mix.py --stereo` outputs of the same takes. The bank and takes
+themselves can come from `engine_sim_dry_mix.py` (Engine Simulator's exhaust mixed outside the simulator from dry
+takes), which writes them in the layout read here.
+
 Usage:
   uv run --python 3.14 --no-project --with numpy --with scipy \
     python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks/lc-gt3> [--out public/cars/lc-gt3/audio]
     [--ffmpeg ffmpeg] [--limiter-rpm 8000] [--preview <dir>] [--drive <Drives/hold.wav> [--cut-s 0.07]]
     [--loop-seconds 2.6] [--idle-take <Drives/free-idle.wav> [--idle-rpm 2047]] [--granular <on.wav> <off.wav>]
-    [--coast-air -6] [--transaxle] [--thud -4 4]
+    [--coast-air -6] [--transaxle [--mesh-speed 6]] [--thud -4 4] [--load-air -6] [--stereo-int <bank> <idle.wav>]
 """
 
 from __future__ import annotations
@@ -58,6 +65,7 @@ import math
 import os
 import re
 import subprocess
+import tempfile
 import wave
 from pathlib import Path
 
@@ -116,7 +124,8 @@ BACKFIRE = {
 }
 
 
-def read_wav(path: Path) -> np.ndarray:
+def read_wav(path: Path, channel: int | None = None) -> np.ndarray:
+    """Mono (channels averaged), or one `channel` of a multi-channel WAV"""
     with wave.open(str(path), "rb") as w:
         sr, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
         raw = w.readframes(n)
@@ -126,7 +135,11 @@ def read_wav(path: Path) -> np.ndarray:
         x = np.frombuffer(raw, "<i4").astype(np.float64) / 2147483648.0
     else:
         raise SystemExit(f"{path}: {sw * 8}-bit WAV is not supported")
-    if ch > 1:
+    if channel is not None:
+        if channel >= ch:
+            raise SystemExit(f"{path}: has no channel {channel}")
+        x = x.reshape(-1, ch)[:, channel]
+    elif ch > 1:
         x = x.reshape(-1, ch).mean(axis=1)
     if sr != RATE:
         # Resample the whole loop as one period so it still closes
@@ -193,9 +206,9 @@ def cabin(x: np.ndarray, rpm_norm: float, on: bool) -> np.ndarray:
     return F1.circular_filter(x, cabin_tf(rpm_norm, on))
 
 
-def read_take(path: Path) -> tuple[np.ndarray, list[dict[str, float]]]:
+def read_take(path: Path, channel: int | None = None) -> tuple[np.ndarray, list[dict[str, float]]]:
     """A DriveRecorder take and its `.rpm.csv` trace (t, csv_rpm, sim_rpm, csv_kmh, dyno torque, gear, throttle)"""
-    x = read_wav(path)
+    x = read_wav(path, channel)
     trace = path.with_suffix(".rpm.csv")
     lines = trace.read_text().strip().splitlines()
     cols = lines[0].split(",")
@@ -663,12 +676,12 @@ def gear_clack(view: str, rng: np.random.Generator) -> np.ndarray:
 
 
 def idle_loop(take: Path, rpm: float, seconds: float = 10.0, xfade_s: float = 0.25, skip_s: float = 1.0,
-              cut: dict | None = None) -> np.ndarray:
+              cut: dict | None = None, channel: int | None = None) -> np.ndarray:
     """The idle as one long loop from a free-running take (DriveRecorder --free-idle: nothing holds the crank, so it
     hunts about its idle and no two cycles burn alike), stretched from the take's mean revs onto `rpm`. Its end is put
     where the recording best matches its start, and the last `xfade_s` crossfades into the start, so the loop closes
     in phase without a click; at `seconds` long the wander does not repeat at a rate the ear can follow"""
-    x, rows = read_take(take)
+    x, rows = read_take(take, channel)
     mean = float(np.mean([r["sim_rpm"] for r in rows if r["sim_rpm"] > 0]))
     x = signal.resample(x, int(round(len(x) * mean / rpm)))
     s, n, xf = int(skip_s * RATE), int(seconds * RATE), int(xfade_s * RATE)
@@ -796,6 +809,49 @@ def drive_shots(take: Path, cut_s: float, on_rms: float, lo_rpm: float, hi_rpm: 
     return shots
 
 
+# --stereo-int: the cockpit's engine loops in two channels, from engine_sim_dry_mix.py --stereo (the near bank's exhaust
+# to the left, the far bank's to the right above 250 Hz, the low end in the middle)
+STEREO: dict = {}
+
+
+def encode_ogg_stereo(ffmpeg: str, x: np.ndarray, out_path: Path) -> None:
+    """F1.encode_ogg for an (n, 2) loop"""
+    pcm = (np.clip(x, -1.0, 1.0) * 32767.0).astype("<i2")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+        tmp = tf.name
+    try:
+        with wave.open(tmp, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(pcm.tobytes())
+        subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", tmp, "-c:a", "libvorbis", "-q:a",
+                        str(F1.OGG_QUALITY), str(out_path)], check=True)
+    finally:
+        os.unlink(tmp)
+
+
+def stereo_cockpit(chans: list[np.ndarray], rpm_norm: float, on: bool, mono: np.ndarray, air: tuple[float, int] | None) -> np.ndarray:
+    """The cockpit loop in two channels: each through the cabin, with the layer's own flow noise drawn apart per
+    channel, at the mono cockpit loop's level (`mono`, already levelled) and rotated to start on a quiet sample as it
+    does"""
+    ys = []
+    for c, v in enumerate(chans):
+        if air is not None:
+            v = coast_air(v, air[0], air[1] + 7919 * c)
+        ys.append(cabin(v, rpm_norm, on))
+    y = np.stack(ys, axis=1)
+    y -= y.mean(axis=0)
+    y *= rms(mono) / max(1e-12, float(np.sqrt(np.mean(y ** 2))))
+    pk = float(np.max(np.abs(y)))
+    if pk > 0.98:
+        y *= 0.98 / pk
+    m = y.mean(axis=1)
+    score = np.abs(m) + 2.0 * np.abs(m - np.roll(m, 1)) + 2.0 * np.abs(np.roll(m, -1) - m)
+    return np.roll(y, -int(np.argmin(score)), axis=0).astype(np.float32)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("bank", type=Path)
@@ -812,10 +868,16 @@ def main() -> None:
                     help="DriveRecorder --sweep takes (on load, overrun): the engine as rev sweeps (needs --idle-take with crank angles)")
     ap.add_argument("--coast", type=Path, help="Tried in round 4, not used (docs/cars/lc-gt3.md). A bank of overrun rows (one column each) for the off layer, in place of the closed-throttle column")
     ap.add_argument("--coast-air", type=float, metavar="DB", help="Pulse-gated exhaust-flow noise on the off loops, DB re their RMS (the bank uses -6)")
+    ap.add_argument("--stereo-int", type=Path, nargs=2, metavar=("BANK", "IDLE_TAKE"),
+                    help="The cockpit's engine loops in stereo, from engine_sim_dry_mix.py --stereo outputs of the same takes (its bank folder and idle take)")
+    ap.add_argument("--load-air", type=float, metavar="DB",
+                    help="The --coast-air exhaust-flow noise on the full-load loops too, DB re their RMS")
     ap.add_argument("--coast-mid", type=float, nargs=2, metavar=("DB", "HZ"),
                     help="Tried in round 4, not used (docs/cars/lc-gt3.md). The part-load column under the off loops, DB re their RMS, low-passed at HZ (e.g. -6 1200)")
     ap.add_argument("--transaxle", action="store_true",
                     help="The transaxle as layers of its own (synth_lc_gt3_bank.add_transaxle: each pair's mesh, the final drive at five speeds)")
+    ap.add_argument("--mesh-speed", type=float, metavar="DB",
+                    help="With --transaxle: each pair's mesh follows its input shaft's speed, DB per doubling up to 6000 rpm, and turns with the driveshafts while the clutch slips")
     ap.add_argument("--thud", type=float, nargs=2, metavar=("EXT", "INT"),
                     help="The dog engagement under every shift, its peak per view over the full-load loops' RMS at the top (dB)")
     ap.add_argument("--cockpit", type=Path, nargs=2, metavar=("INTAKE", "BLOCK"),
@@ -893,6 +955,9 @@ def main() -> None:
             if not args.cockpit_takes:
                 raise SystemExit("--cockpit with --idle-take needs --cockpit-takes")
             COCKPIT["idle"] = {n: idle_loop(t, idle_row, cut=idle_cut) for n, t in zip(("intake", "block"), args.cockpit_takes[:2])}
+    if args.stereo_int:
+        STEREO["bank"] = args.stereo_int[0]
+        STEREO["idle"] = [idle_loop(args.stereo_int[1], idle_row, cut=dict(idle_cut), channel=c) for c in (0, 1)] if idle is not None else None
     coast = loop_points(args.coast) if args.coast else {}
     for rpm in rows:
         loads = points[rpm]
@@ -918,6 +983,22 @@ def main() -> None:
                 cut = RIDGE["db"] * float(np.clip((rpm - 5000.0) / 3000.0, 0.0, 1.0))
                 if cut:
                     x = F1.circular_filter(x, lambda f: peak_tf(f, 1150.0, -cut, 1.2))
+            air: tuple[float, int] | None = None
+            if layer == "on" and args.load_air is not None:
+                # The same exhaust-flow noise on full load, where far more gas flows (its own seeds)
+                air = (args.load_air, 9500 + rpm)
+                x = coast_air(x, *air)
+            if layer == "off" and not free and args.coast_air is not None:
+                air = (args.coast_air, 9100 + rpm)
+            schans: list[np.ndarray] | None = None
+            if STEREO:
+                if free:
+                    schans = STEREO["idle"]
+                else:
+                    rel = src.relative_to(src.parent.parent)
+                    schans = [read_wav(STEREO["bank"] / rel, c) for c in (0, 1)]
+                if any(len(v) != len(x) for v in schans):
+                    raise SystemExit(f"--stereo-int: the {rpm} rpm {layer} loop is not the mono one's length")
             if layer == "off" and not free:
                 if args.coast_mid:
                     db, hz = args.coast_mid
@@ -947,15 +1028,21 @@ def main() -> None:
                 y = F1.level_loop(y, target, peak_ceiling=0.92)
                 fn = f"engine_{view}_{layer}_{rpm}.ogg"
                 loops[fn] = y
-                F1.encode_ogg(args.ffmpeg, y, out / fn)
+                if view == "int" and schans is not None:
+                    ys = stereo_cockpit(schans, rpm_norm, layer == "on", y, air)
+                    encode_ogg_stereo(args.ffmpeg, ys, out / fn)
+                    entry = {"file": fn, "layer": layer, "rpm": rpm, "channels": 2, "rms": round(float(np.sqrt(np.mean(ys.astype(np.float64) ** 2))), 4)}
+                else:
+                    F1.encode_ogg(args.ffmpeg, y, out / fn)
+                    entry = {"file": fn, "layer": layer, "rpm": rpm, "channels": 1, "rms": round(rms(y), 4)}
                 written.add(fn)
-                manifest["engine"][view].append({"file": fn, "layer": layer, "rpm": rpm, "channels": 1, "rms": round(rms(y), 4)})
+                manifest["engine"][view].append(entry)
                 print(f"  {fn:<28} {len(y) / RATE:5.3f}s from {args.idle_take.name if free else src.relative_to(src.parent.parent.parent)}")
     for view in ("ext", "int"):
         manifest["engine"][view].sort(key=lambda e: (e["layer"], e["rpm"]))
 
     if args.transaxle:
-        LC.add_transaxle(out, args.ffmpeg, manifest, written)
+        LC.add_transaxle(out, args.ffmpeg, manifest, written, args.mesh_speed)
     else:
         LC.add_driveline(out, args.ffmpeg, manifest, written)
 
