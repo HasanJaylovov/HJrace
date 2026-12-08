@@ -414,6 +414,21 @@ export class SimVisualFxManager {
     return n;
   }
 
+  /** The solid opponents' beams as the air shows them: one per lamp, from the lenses (CarHeadlights.lampBeam). Returns the count */
+  public collectLampBeams(out: HeadlightBeam[], start = 0): number {
+    let n = start;
+    for (const entry of this.opponentCars.values()) {
+      if (entry.ghost || !entry.rig.root.visible) continue;
+      const hl = this.rigHeadlights.get(entry.rig);
+      if (!hl) continue;
+      for (const side of [1, -1] as const) {
+        const slot = (out[n] ??= { pos: new THREE.Vector3(), dir: new THREE.Vector3(), intensity: 0, range: 1 });
+        if (hl.lampBeam(slot, side)) n++;
+      }
+    }
+    return n;
+  }
+
   /**
    * The solid opponents' lit lamps for the wet road to mirror (wet-road-lamps.ts), into `out` from `start`: their rear
    * lamps, and the headlight beams in `beams[0..beamCount)` (this frame's collectBeams) as lamps lighting their cone.
