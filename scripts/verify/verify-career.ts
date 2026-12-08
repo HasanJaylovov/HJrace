@@ -71,16 +71,20 @@ const NO_PIT = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "o
 const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "audi-r8-hit"];
 /** Upcoming cars that are never a series' only car (not ported yet) */
 const EXTRA_ONLY = ["lc-gt3", "audi-r8-hit"];
-const allCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))].filter((id) => anyCarById(id as CarId));
-/** This build: the circuits and the cars it has */
+/**
+ * A build without the upcoming cars (main's, when the new ladders came in): pinned, so these checks keep their meaning
+ * as the cars land
+ */
+const allCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))].filter((id) => !UPCOMING.includes(id));
 const allContent: CareerContent = { tracks: new Set(index.map((t) => t.id)), cars: new Set(allCars) };
+/** This build as it is: the cars its registry has */
+const liveContent: CareerContent = { tracks: allContent.tracks, cars: new Set([...new Set(CAREER_SERIES.flatMap((s) => s.cars))].filter((id) => anyCarById(id as CarId))) };
 /** A build with every car the ladders list */
 const fullContent: CareerContent = { tracks: allContent.tracks, cars: new Set([...allCars, ...UPCOMING]) };
 const without = (content: CareerContent, ...cars: string[]): CareerContent => ({ tracks: content.tracks, cars: new Set([...content.cars].filter((c) => !cars.includes(c))) });
 const ids = (list: { id: string }[]) => list.map((s) => s.id).join();
 
 // ---- Ladders
-check("the upcoming cars are not in this build (the starts below assume so)", UPCOMING.every((c) => !anyCarById(c as CarId)));
 for (const s of CAREER_SERIES) {
   const badCars = s.cars.filter((c) => !anyCarById(c as CarId) && !UPCOMING.includes(c));
   const badTracks = s.calendar.filter((t) => !allContent.tracks.has(t) || NO_PIT.has(t) || index.find((x) => x.id === t)?.type === "hillclimb");
@@ -334,7 +338,7 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
 // ---- The four ladders: where a career starts, where a promotion leads, what is offered
 {
   check("four disciplines", CAREER_DISCIPLINES.join() === "road,historic,formula,sportsCar");
-  // This build (no upcoming car): Formula from Formula Classic, Sports Car from the GT Challenge
+  // Without the upcoming cars (this build when they came in): Formula from Formula Classic, Sports Car from the GT Challenge
   check("this build: Formula starts at Formula Classic", ids(startingSeries("formula", allContent)) === "formulaClassic", ids(startingSeries("formula", allContent)));
   check("this build: Sports Car starts at the GT Challenge, in three regions", ids(startingSeries("sportsCar", allContent)) === "gtChallenge_americas,gtChallenge_europe,gtChallenge_asiaPacific", ids(startingSeries("sportsCar", allContent)));
   check("this build: road and historic start where they did", startingSeries("road", allContent).length === 6 && ids(startingSeries("historic", allContent)) === "procar");
@@ -367,7 +371,7 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
   check("with every car, a Formula career starts in Formula Student", full?.season?.seriesId === "formulaStudent" && (full.season.settings.car as string) === "cat04");
   // No car the build lacks leaves the career
   let leaks = 0;
-  for (const s of CAREER_SERIES) for (const c of seriesContent(s, allContent).cars) if (!anyCarById(c)) leaks++;
+  for (const s of CAREER_SERIES) for (const c of seriesContent(s, liveContent).cars) if (!anyCarById(c)) leaks++;
   check("a series' cars in this build are only cars it has", leaks === 0);
   check("the GT Challenge in this build: its GT3 cars without the one still to come", seriesContent(seriesById("gtChallenge_americas")!, allContent).cars.join() === "amg-gt3,bmw-m4-gt3,bmw-m6-gt3");
   check("new careers race on settings an old build understands", [f, sc].every((r) => AI_LEVELS.includes(r.season!.race.aiLevel) && RACE_LENGTHS.includes(r.season!.race.raceLength) && ["off", "reduced", "full"].includes(r.season!.race.damage)));

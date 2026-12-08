@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { anyCarById, type CarId } from "@/lib/cars/car-registry";
-import { CAREER_SERIES, seriesById, type CareerContent } from "@/lib/career/ladder";
+import { CAREER_SERIES, seriesById, startingSeries, type CareerContent } from "@/lib/career/ladder";
 import {
   EMPTY_SAVE,
   chooseSeries,
@@ -208,11 +208,12 @@ function buildSampleData() {
   complete = startSeason(complete);
   complete = finishSeason(complete, content, [1, 2, 1]).run;
 
-  // 4. Formula: this build has no Formula Student car, so the ladder starts at Formula Classic (pre-season)
-  const formula = newCareer("formula", "formulaClassic", content, 418879)!;
+  // 4. Formula, in pre-season where it starts in this build (Formula Classic while the Formula Student car is still to
+  // come)
+  const formula = newCareer("formula", startingSeries("formula", content)[0].id, content, 418879)!;
 
-  // 5. Sports Car: up from the GT Challenge (its tier-0 cars are still to come), choosing GT1 Legends or Prototype Challenge
-  let sportsCar = newCareer("sportsCar", "gtChallenge_europe", content, 524287)!;
+  // 5. Sports Car, its first season won (from the GT Challenge while the tier-0 cars are still to come), choosing next
+  let sportsCar = newCareer("sportsCar", startingSeries("sportsCar", content)[0].id, content, 524287)!;
   sportsCar = updateSeasonSettings(sportsCar, { length: "short", mulligans: 2 }, content);
   sportsCar = startSeason(sportsCar);
   sportsCar = finishSeason(sportsCar, content, [1, 2, 1]).run;
