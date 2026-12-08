@@ -1514,10 +1514,11 @@ export class Lc26SoundBank {
       this.bodyworkVoice?.set(0.5 * clamp01(inp.bodywork ?? 0) * this.viewMix, 1, now, dt, 0.05);
     }
 
-    // Rev limiter bounce (interior limiter recording), retriggered while held on the limiter
+    // Rev limiter bounce, retriggered while held on the limiter: a bank's own limiter event per view at its level
+    // (`limiter_<view>`), else the interior limiter recording
     this.limiterCooldown = Math.max(0, this.limiterCooldown - dt);
     if (rpm >= inp.limiterRpm - 60 && thr > 0.9 && this.limiterCooldown === 0) {
-      this.playOneshot('limiter', inp.view === 'int' ? 0.3 : 0.18);
+      if (!this.playOneshot(`limiter_${inp.view}`, 1)) this.playOneshot('limiter', inp.view === 'int' ? 0.3 : 0.18);
       this.limiterCooldown = m.limiterRetriggerS ?? 0.9;
     }
   }

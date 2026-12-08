@@ -2214,6 +2214,8 @@ def port_events_from_bank(
       follow the rate it plays the recording at (measured on the BMW M6 GT3's five, at every speed)
     - deriveLimiter: the limiter one-shot is still derived from the engine (the source's game fires its limiter event
       once per cut, not as an event this port plays)
+    - limiter: per view the limiter event's one recording, a `limiter_<view>` one-shot at its level and pitch at the
+      cut's start (`decay` 0), from its start offset; the player plays it each time the revs reach the limiter
     - backfire: the multi instruments' recordings per view, with `backfire` (the sounds.ini trigger, the throttle's gain
       on the event, the chance it plays, the random pitch)
     - skid, tractionControl: loops per view at their pitch and level (sounds.ini MIX_VOLUME on the skid), the cut's
@@ -2276,12 +2278,15 @@ def port_events_from_bank(
         return chain_effects(tables, inst["chain"], values) if track_fx else []
 
     def oneshot(role: str, idx: int, gain_at_raw: float, rate: float, n: int | None = None, attack: tuple[float, float] | None = None,
-                stages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                stages: list[dict[str, Any]] | None = None, start_pct: float = 0.0) -> dict[str, Any]:
         """A one-shot cut from recording `idx`, its `gain` what plays the recording at `gain_at_raw` of its own level;
         `attack` (instrument_attack) shapes its start as the event does, from the recording's first sample; `stages`:
-        its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail)"""
+        its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail);
+        `start_pct`: the instrument's start offset, the share of the recording it skips"""
         sname, raw = bank.get(idx)
         used_samples.add(f"oneshot:{sname}")
+        if start_pct > 0.0:
+            raw = raw[int(len(raw) * start_pct / 100.0):]
         if attack:
             start_db, attack_s = attack
             t = np.arange(len(raw), dtype=np.float32) / RATE
@@ -2525,6 +2530,22 @@ def port_events_from_bank(
                 db = instrument_level_db(tables, inst, values)
                 rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
                 manifest["oneshots"].append(oneshot(f"{role}_{view}", wav_of(inst), at_view(view, gear[view], db), rate, stages=fx_of(inst, values)))
+
+    # Limiter: the event's one recording as a one-shot per view (`limiter_int`, `limiter_ext`), at its level and pitch
+    # with `decay` at 0 (the cut's start; the CAT04's fades out by 0.25), from its start offset. A bank whose limiter
+    # event plays nothing lists it as `silent` instead
+    lim = spec.get("limiter")
+    if lim:
+        for view in ("int", "ext"):
+            values = {"decay": 0.0, "Distance": float(spec.get("distanceM", 1.0)), **lim.get("fixed", {})}
+            active = [i for i in sounding(event_instruments(tables, lim[view]), values) if i["wav"] is not None]
+            if len(active) != 1:
+                raise ValueError(f"{lim[view]}: {len(active)} recordings sound at {values}")
+            inst = active[0]
+            db = instrument_level_db(tables, inst, values)
+            rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
+            manifest["oneshots"].append(oneshot(f"limiter_{view}", wav_of(inst), at_view(view, lim[view], db), rate,
+                                                stages=fx_of(inst, values), start_pct=float(inst["startOffsetPct"])))
 
     # Backfires: one multi instrument per view, played on a lift (sounds.ini [BACKFIRE]); its level at a shut throttle,
     # the throttle's curve on it kept for while it plays
