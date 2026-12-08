@@ -65,7 +65,6 @@ export const TestDayCard: React.FC<{
         {compact ? null : (
           <Well className="relative flex aspect-video items-center justify-center overflow-hidden p-3 short:hidden">
             <CareerCircuitOutline trackId={at.trackId} className="max-h-full max-w-full" strokeClassName="stroke-lc-chalk" label={track.name} />
-            <span className="lc-mono absolute bottom-1.5 end-2 text-[11px] font-bold text-lc-slate">{track.name}</span>
           </Well>
         )}
         <div className="flex min-w-0 flex-col justify-between gap-3 short:gap-2">

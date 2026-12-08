@@ -516,15 +516,29 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
     );
   const gapNote =
     status.gap === null
-      ? tx("promotionTarget", { place: status.cut })
+      ? tx("promotionProgress", { raced: status.raced, total: status.rounds })
       : status.gap === 0
         ? tx("promotionTied", { place: status.cut })
         : status.state === "onPace"
           ? tx("promotionSafeMargin", { points: status.gap })
           : tx("promotionPointsNeeded", { points: status.gap, place: status.cut });
 
+  const actions = missingCar ? (
+    <CarMissingNote car={missingCar} />
+  ) : (
+    <div className="flex flex-wrap items-center gap-3 short:gap-2">
+      <Button variant="primary" size="lg" icon={<Icon name="race" />} onClick={onRaceNext} data-nav-default="">
+        {tx("raceRound", { round: brief.roundIndex + 1 })}
+      </Button>
+      <Button variant="secondary" size="md" icon={<Icon name="options" />} onClick={() => setSettingsOpen(true)}>
+        {tx("raceSettings")}
+      </Button>
+      <MultiplierBadge season={season} series={series} />
+    </div>
+  );
+
   const briefRow = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
-    <div className="grid grid-cols-[minmax(7rem,0.6fr)_minmax(0,1fr)] items-baseline gap-3 py-1.5 phone:grid-cols-1 phone:gap-0.5">
+    <div className="grid grid-cols-[minmax(7rem,0.6fr)_minmax(0,1fr)] items-baseline gap-3 py-1 phone:grid-cols-1 phone:gap-0.5">
       <dt className="text-[13px] text-lc-slate">{label}</dt>
       <dd className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-[14px] text-lc-chalk">
         {value}
@@ -558,17 +572,19 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] short:hidden">
-            <Well className="relative flex aspect-video items-center justify-center overflow-hidden p-4">
+          <div className="grid h-36 grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] phone:h-28 short:hidden">
+            <Well className="relative flex items-center justify-center overflow-hidden p-3">
               <CareerCircuitOutline trackId={brief.trackId} className="max-h-full max-w-full" strokeClassName="stroke-lc-chalk" label={track.name} />
               <span className="lc-mono absolute bottom-2 end-2.5 text-[11px] font-bold text-lc-slate">
                 <bdi>{tx("kmValue", { km: format.number(track.lengthM / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</bdi>
               </span>
             </Well>
-            <Well className="relative aspect-video overflow-hidden p-3">
+            <Well className="relative overflow-hidden p-2">
               <SeriesCarThumb carId={season.settings.car} />
             </Well>
           </div>
+
+          {actions}
 
           <dl className="m-0 flex flex-col divide-y divide-lc-line/60" aria-label={tx("briefingLabel")}>
             {briefRow(tx("briefStart"), tx("briefStandingStart"))}
@@ -590,19 +606,6 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
             {briefRow(tx("briefRules"), version === 2 ? tx("briefRulesV2") : tx("briefRulesV1"))}
           </dl>
 
-          {missingCar ? (
-            <CarMissingNote car={missingCar} />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 short:gap-2">
-              <Button variant="primary" size="lg" icon={<Icon name="race" />} onClick={onRaceNext} data-nav-default="">
-                {tx("raceRound", { round: brief.roundIndex + 1 })}
-              </Button>
-              <Button variant="secondary" size="md" icon={<Icon name="options" />} onClick={() => setSettingsOpen(true)}>
-                {tx("raceSettings")}
-              </Button>
-              <MultiplierBadge season={season} series={series} />
-            </div>
-          )}
         </section>
 
         <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">

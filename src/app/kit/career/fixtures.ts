@@ -82,8 +82,8 @@ interface Finish {
   fastest?: boolean;
   penaltyS?: number;
   dnf?: boolean;
-  /** Version 2 fields (the round becomes a version 2 round with them) */
-  v2?: { cleanLaps?: number; avgPos?: number; incidents?: number; realism?: "casual" | "standard" | "full"; retries?: number };
+  /** Version 2 fields (the round becomes a version 2 round with them); `clean`: the share of laps completed clean */
+  v2?: { clean?: number; avgPos?: number; incidents?: number; realism?: "casual" | "standard" | "full"; retries?: number };
 }
 
 function outcomeFor(plan: NonNullable<ReturnType<typeof racePlan>>, f: Finish): RaceOutcome {
@@ -94,7 +94,7 @@ function outcomeFor(plan: NonNullable<ReturnType<typeof racePlan>>, f: Finish): 
   for (let p = 1; p <= others.length + 1; p++) order.push(p === pos ? { code: PLAYER_CODE, isPlayer: true } : { code: others[ai++], isPlayer: false });
   return {
     laps: plan.laps,
-    lapsLed: f.led ?? 0,
+    lapsLed: Math.min(plan.laps, f.led ?? 0),
     results: order.map((e, i) => ({
       code: e.code,
       isPlayer: e.isPlayer,
@@ -121,7 +121,7 @@ function race(run: CareerRun, f: Finish): CareerRun {
   const skill = adaptive ? (season.adaptiveSkill ?? aiSkillFor(series, "medium")) : undefined;
   const v2: RoundResult = {
     ...r,
-    cleanLaps: f.v2.cleanLaps ?? r.lapsCompleted,
+    cleanLaps: Math.round((f.v2.clean ?? 1) * r.lapsCompleted),
     avgPos: f.v2.avgPos ?? r.position,
     incidents: f.v2.incidents ?? 0,
     realism: f.v2.realism ?? "standard",
@@ -205,9 +205,9 @@ function roadCareer(content = BUILD, v1 = false): CareerRun {
   r = finish(r, content, [3, 2, 1]).run;
   r = chooseSeries(r, "gt3_europe", content);
   r = begin(r, content, { v1, adaptive: v1 ? false : 64, mulligans: 3, length: "medium" });
-  r = race(r, { pos: 4, grid: 6, v2: { cleanLaps: 14, avgPos: 4.6, incidents: 1, realism: "standard" } });
-  r = race(r, { pos: 2, grid: 3, led: 4, fastest: true, v2: { cleanLaps: 17, avgPos: 2.4, incidents: 0, realism: "full" } });
-  r = race(r, { pos: 6, grid: 2, v2: { cleanLaps: 9, avgPos: 4.9, incidents: 4, realism: "standard", retries: 1 } });
+  r = race(r, { pos: 4, grid: 6, v2: { clean: 0.9, avgPos: 4.6, incidents: 1, realism: "standard" } });
+  r = race(r, { pos: 2, grid: 3, led: 4, fastest: true, v2: { clean: 1, avgPos: 2.4, incidents: 0, realism: "full" } });
+  r = race(r, { pos: 6, grid: 2, v2: { clean: 0.55, avgPos: 4.9, incidents: 4, realism: "standard", retries: 1 } });
   return r;
 }
 
@@ -296,18 +296,18 @@ function raceWeekAdaptive(cal: "start" | "almost" | "ready"): KitState {
 function raceWeekFixed(level: AiLevel): KitState {
   let run = starter("road", BUILD, 710_000 + AI_LEVELS.indexOf(level));
   run = begin(run, BUILD, { aiLevel: level, adaptive: false });
-  run = race(run, { pos: 3, grid: 4, v2: { cleanLaps: 10, avgPos: 3.4, incidents: 1 } });
+  run = race(run, { pos: 3, grid: 4, v2: { clean: 0.85, avgPos: 3.4, incidents: 1 } });
   return state(saveOf([run], run.id), { runId: run.id }, `race week, fixed AI ${level}, one round raced`);
 }
 
 function raceDone(kind: "v1" | "win" | "messy" | "dnf"): KitState {
   let run = starter("road", BUILD, 720_000 + kind.length);
   run = begin(run, BUILD, { v1: kind === "v1", adaptive: kind === "v1" ? false : 62, mulligans: 4 });
-  run = race(run, { pos: 5, grid: 7, v2: { cleanLaps: 11, avgPos: 5.8, incidents: 1 } });
+  run = race(run, { pos: 5, grid: 7, v2: { clean: 0.8, avgPos: 5.8, incidents: 1 } });
   if (kind === "v1") run = race(run, { pos: 2, grid: 3, led: 3, fastest: true, penaltyS: 2 });
-  if (kind === "win") run = race(run, { pos: 1, grid: 1, led: 12, fastest: true, v2: { cleanLaps: 14, avgPos: 1.2, incidents: 0, realism: "full" } });
-  if (kind === "messy") run = race(run, { pos: 7, grid: 3, v2: { cleanLaps: 5, avgPos: 6.1, incidents: 6, realism: "casual", retries: 2 } });
-  if (kind === "dnf") run = race(run, { pos: 12, grid: 5, dnf: true, v2: { cleanLaps: 3, avgPos: 6.5, incidents: 3 } });
+  if (kind === "win") run = race(run, { pos: 1, grid: 1, led: 12, fastest: true, v2: { clean: 0.9, avgPos: 1.2, incidents: 0, realism: "full" } });
+  if (kind === "messy") run = race(run, { pos: 7, grid: 3, v2: { clean: 0.35, avgPos: 6.1, incidents: 6, realism: "casual", retries: 2 } });
+  if (kind === "dnf") run = race(run, { pos: 12, grid: 5, dnf: true, v2: { clean: 0.4, avgPos: 6.5, incidents: 3 } });
   if (kind === "messy") run = { ...run, season: { ...run.season!, mulligansUsed: 2 } };
   return state(saveOf([run], run.id), { runId: run.id }, `race done, ${kind === "v1" ? "version 1 scoring" : kind}`, { summaries: [raceSummary(run)] });
 }
@@ -329,7 +329,7 @@ function missingCar(preseason: boolean): KitState {
   let run = starter("sportsCar", FULL, 900_001);
   if (!preseason) {
     run = begin(run, FULL, { adaptive: 55 });
-    run = race(run, { pos: 4, grid: 4, v2: { cleanLaps: 12 } });
+    run = race(run, { pos: 4, grid: 4, v2: { clean: 0.9 } });
   }
   return state(saveOf([run], run.id), { runId: run.id }, `the season's car (${run.season?.settings.car}) is not in this build${preseason ? ", pre-season" : ""}`);
 }

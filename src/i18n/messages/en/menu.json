@@ -1270,7 +1270,8 @@
     "seasonTag": "S{season}",
     "openCareer": "Open career",
     "ladderCarsToCome": "Its cars are still to come",
-    "seriesUnavailableBody": "Its cars are not in this version of the game yet, so it can't be chosen. Careers go on to the series above it."
+    "seriesUnavailableBody": "Its cars are not in this version of the game yet, so it can't be chosen. Careers go on to the series above it.",
+    "disciplineRegions": "{series} ({count} regions)"
   },
   "modCatalogue": {
     "title": "Packages to download",

@@ -207,6 +207,13 @@ const DisciplineCard: React.FC<{
 }> = ({ discipline, outline, navDefault, onPick }) => {
   const tx = useTranslations("menu.career");
   const names = (list: readonly CareerSeries[]) => format_or(list.map((s) => seriesName(s, tx)), tx);
+  // Several regions of the same series read as the series once, with how many regions it runs in
+  const familyNames = (list: readonly CareerSeries[]) => {
+    const families = [...new Set(list.map((s) => s.family))];
+    const regions = new Set(list.map((s) => s.region).filter(Boolean)).size;
+    const text = format_or(families.map((f) => tx(`series.${f}`)), tx);
+    return regions > 1 ? tx("disciplineRegions", { series: text, count: regions }) : names(list);
+  };
   const disabled = !outline;
   return (
     <button
@@ -240,13 +247,13 @@ const DisciplineCard: React.FC<{
         <span className="mt-auto flex flex-col gap-1.5 border-t border-lc-line pt-2.5">
           <span className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-[13px]">
             <span className="text-lc-slate">{tx("disciplineStarts")}</span>
-            <span className="min-w-0 font-medium text-lc-chalk">{names(outline.starters)}</span>
+            <span className="min-w-0 font-medium text-lc-chalk">{familyNames(outline.starters)}</span>
             <span className="text-lc-slate">{tx("disciplineTops")}</span>
             <span className="min-w-0 font-medium text-lc-chalk">{names(outline.top)}</span>
           </span>
           <span className="lc-hint">{tx("disciplineSteps", { count: outline.steps })}</span>
           {outline.lowerMissing.length ? (
-            <span className="lc-hint">{tx("disciplineLowerMissing", { series: names(outline.lowerMissing) })}</span>
+            <span className="lc-hint">{tx("disciplineLowerMissing", { series: familyNames(outline.lowerMissing) })}</span>
           ) : null}
         </span>
       ) : (
