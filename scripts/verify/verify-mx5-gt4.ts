@@ -145,7 +145,8 @@ console.log("\n== Against the mod's data");
     for (const [axle, sec] of [['front', 'FRONT'], ['rear', 'REAR']] as const) {
       const s = C.suspensions[axle];
       eq(`${sec} SPRING_RATE`, s.springs.wheel_rate, num('suspensions.ini', sec, 'SPRING_RATE'));
-      eq(`${sec} PROGRESSIVE_SPRING_RATE`, s.springs.progressive_rate ?? NaN, num('suspensions.ini', sec, 'PROGRESSIVE_SPRING_RATE'));
+      // The data's corrected form (FIX_PROGRESSIVE_RATE=1): the shared spring takes half its rate rise
+      eq(`${sec} PROGRESSIVE_SPRING_RATE`, 2 * (s.springs.progressiveRate ?? NaN), num('suspensions.ini', sec, 'PROGRESSIVE_SPRING_RATE'));
       eq(`${sec} STATIC_CAMBER`, s.staticCamber, num('suspensions.ini', sec, 'STATIC_CAMBER'));
     }
     eq('ARB FRONT', C.suspensions.front.arb, num('suspensions.ini', 'ARB', 'FRONT'));

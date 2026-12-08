@@ -18,7 +18,7 @@ export interface ModCornerData {
   /** SPRING_RATE (N/m at the wheel) and ROD_LENGTH (m) */
   springRate: number;
   rodLength: number;
-  /** PROGRESSIVE_SPRING_RATE (N/m²), as `SuspensionSettingUnits.progressive_rate`; with no heave element */
+  /** PROGRESSIVE_SPRING_RATE (N/m², `SuspensionSettingUnits.progressiveRate`): the spring's force (k + p·x)·x on x = d + rod */
   progressiveRate?: number;
   /** PACKER_RANGE, BUMPSTOP_UP, BUMPSTOP_DN (m) */
   packerRange: number;
@@ -42,18 +42,20 @@ export interface ModCornerStops {
 }
 
 /**
- * A corner's stops from static ride. The springs are taken as linear about static (their progressive terms are small),
- * unless the corner gives `progressiveRate`
+ * A corner's stops from static ride. The heave element is taken as linear about static (its progressive term is small);
+ * the corner spring's progressive rate counts where the data gives one
  */
 export function modCornerStops(c: ModCornerData): ModCornerStops {
-  // Static balance: load = k·(d + rod) + ½·k_heave·(d + rod_heave); with a progressive rate p and no heave element,
-  // load = k·x + ½·p·x² on x = d + rod
+  // Static balance: load = k·(d + rod) + p·(d + rod)² + ½·k_heave·(d + rod_heave)
   const kHeave = c.heave ? 0.5 * c.heave.springRate : 0;
-  const p = c.heave ? 0 : (c.progressiveRate ?? 0);
-  const d =
-    p > 0
-      ? (Math.sqrt(c.springRate * c.springRate + 2 * p * c.staticLoadN) - c.springRate) / p - c.rodLength
-      : (c.staticLoadN - c.springRate * c.rodLength - kHeave * (c.heave?.rodLength ?? 0)) / (c.springRate + kHeave);
+  const p = c.progressiveRate ?? 0;
+  let d = (c.staticLoadN - c.springRate * c.rodLength - kHeave * (c.heave?.rodLength ?? 0)) / (c.springRate + kHeave);
+  if (p > 0) {
+    // On u = d + rod: p·u² + (k + k_heave)·u = load − k_heave·(rod_heave − rod), the positive root
+    const rest = c.staticLoadN - kHeave * ((c.heave?.rodLength ?? 0) - c.rodLength);
+    const kLin = c.springRate + kHeave;
+    d = (2 * rest) / (kLin + Math.sqrt(kLin * kLin + 4 * p * rest)) - c.rodLength;
+  }
   return {
     staticOffsetM: d,
     packerGapM: c.packerRange - c.rodLength - d,

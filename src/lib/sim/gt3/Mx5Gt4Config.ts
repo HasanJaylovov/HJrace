@@ -248,6 +248,12 @@ const FRONT_PROGRESSIVE = 123_000;
 const REAR_SPRING = 92_600;
 const REAR_PROGRESSIVE = 168_000;
 /**
+ * The data takes PROGRESSIVE_SPRING_RATE in the extension's corrected form (FIX_PROGRESSIVE_RATE=1): the rate rises that
+ * much per metre, so the force is k·x + ½·P·x². The shared spring (`SuspensionSettingUnits.progressiveRate`) pushes
+ * (k + p·x)·x, the same at p = P / 2 [spec suspensions.ini _EXTENSION FIX_PROGRESSIVE_RATE; derived]
+ */
+const progressiveForce = (rateRise: number) => rateRise / 2;
+/**
  * The mod measures its stops from the suspension's design position, with the springs working on their rod lengths
  * (`mod-suspension.ts`): at static ride the fronts hang 33 mm below it and the rears 28 mm, so the stops are these far
  * from static [spec ROD_LENGTH, PACKER_RANGE, BUMPSTOP_UP / DN, PROGRESSIVE_SPRING_RATE; derived]. The fronts are 1.9
@@ -256,7 +262,7 @@ const REAR_PROGRESSIVE = 168_000;
 const FRONT_STOPS = modCornerStops({
   staticLoadN: FRONT_STATIC_LOAD_N,
   springRate: FRONT_SPRING,
-  progressiveRate: FRONT_PROGRESSIVE,
+  progressiveRate: progressiveForce(FRONT_PROGRESSIVE),
   rodLength: 0.07,
   packerRange: 0.108,
   bumpStopUp: 0.055,
@@ -265,7 +271,7 @@ const FRONT_STOPS = modCornerStops({
 const REAR_STOPS = modCornerStops({
   staticLoadN: REAR_STATIC_LOAD_N,
   springRate: REAR_SPRING,
-  progressiveRate: REAR_PROGRESSIVE,
+  progressiveRate: progressiveForce(REAR_PROGRESSIVE),
   rodLength: 0.055,
   packerRange: 0.09,
   bumpStopUp: 0.06,
@@ -295,7 +301,7 @@ const SUSPENSIONS: SuspensionsData = {
     staticCamber: -2.5,
     camberGainKinematic: -7.5,
     // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE]
-    springs: { wheel_rate: FRONT_SPRING, helper_rate: 0, helper_range: 0, progressive_rate: FRONT_PROGRESSIVE },
+    springs: { wheel_rate: FRONT_SPRING, helper_rate: 0, helper_range: 0, progressiveRate: progressiveForce(FRONT_PROGRESSIVE) },
     heave: NO_HEAVE,
     // The bump rubber, then the bump stop, both at BUMP_STOP_RATE [spec PACKER_RANGE, BUMPSTOP_UP, BUMP_STOP_RATE]
     bumpStop: { range: mm(FRONT_STOPS.packerGapM), rate: 230_800, progression: 0, hardStop: { range: mm(FRONT_STOPS.bumpStopGapM), rate: 230_800 } },
@@ -325,7 +331,7 @@ const SUSPENSIONS: SuspensionsData = {
     staticCamber: -3.0,
     camberGainKinematic: -37.9,
     // [spec SPRING_RATE, PROGRESSIVE_SPRING_RATE]
-    springs: { wheel_rate: REAR_SPRING, helper_rate: 0, helper_range: 0, progressive_rate: REAR_PROGRESSIVE },
+    springs: { wheel_rate: REAR_SPRING, helper_rate: 0, helper_range: 0, progressiveRate: progressiveForce(REAR_PROGRESSIVE) },
     heave: NO_HEAVE,
     // [spec PACKER_RANGE, BUMPSTOP_UP, BUMP_STOP_RATE]
     bumpStop: { range: mm(REAR_STOPS.packerGapM), rate: 301_700, progression: 0, hardStop: { range: mm(REAR_STOPS.bumpStopGapM), rate: 301_700 } },
