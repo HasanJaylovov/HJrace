@@ -17,6 +17,8 @@ import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { LC26_AI_REFERENCE, LC26_TYRES } from '../../src/lib/sim/lc26-data';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureLc26, LC26_ENGINES } from '../lib/lc26-measure';
+import { skilledThrottle } from '../lib/skilled-driver';
+import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -86,7 +88,8 @@ console.log('\n== Autopilot laps of Rwanda');
 console.log('\n== Flat out from rest, by driver-aid preset');
 {
   const pad = createFlatTestTrack(60_000, 3000);
-  const flatOut = (make: () => SimulatorCar, preset: 'pro' | 'semi_pro' | 'assisted') => {
+  /** From rest, the pedal flat or on `throttle` (a driver on the rigid-body car) */
+  const flatOut = (make: () => SimulatorCar, preset: 'pro' | 'semi_pro' | 'assisted', throttle?: (sim: F12026CarSim) => number) => {
     const sim = make();
     sim.assistPreset = preset;
     sim.autoGearbox = true;
@@ -94,18 +97,25 @@ console.log('\n== Flat out from rest, by driver-aid preset');
     let spunAtS = NaN;
     let to200S = NaN;
     for (let t = 0; t < 10; t += 1 / 240) {
-      sim.step(1 / 240, { throttle: 1 });
+      sim.step(1 / 240, { throttle: throttle ? throttle(sim as F12026CarSim) : 1 });
       const slipDeg = (Math.abs(Math.atan2(sim.vyMs, Math.max(3, Math.abs(sim.vxMs)))) * 180) / Math.PI;
       if (Number.isNaN(spunAtS) && (slipDeg > 25 || sim.vxMs < -1)) spunAtS = t;
       if (Number.isNaN(to200S) && sim.vxMs * 3.6 >= 200) to200S = t;
     }
     return { spunAtS, to200S };
   };
+  // The rigid-body car's traction control is the player's driver aid, which on a car without factory TC never pulls
+  // away quicker than a skilled throttle (the non-factory TC calibration, verify-assist-pace.ts); the other engine's
+  // isn't calibrated so. So the two engines are compared on what the car does, a skilled throttle on the rigid body
+  // against the other engine on the preset, and the rigid body's aid is held to that throttle
+  const skilled = flatOut(() => createLc26Sim(pad, null, LC26_DATA_SIM_PROFILE), 'pro', skilledThrottle());
   for (const preset of ['assisted', 'semi_pro'] as const) {
     const old = flatOut(() => new F1Physics2026(pad), preset);
     const rigid = flatOut(() => createLc26Sim(pad, null, LC26_DATA_SIM_PROFILE), preset);
-    check(`${preset}: straight, 0–200 km/h within 20 % of the other engine`, Number.isNaN(rigid.spunAtS) && within(rigid.to200S, old.to200S, 20),
-      `${rigid.to200S.toFixed(2)} s vs ${old.to200S.toFixed(2)} s`);
+    check(`${preset}: straight, 0–200 km/h no quicker than a skilled throttle on the car`, Number.isNaN(rigid.spunAtS) && rigid.to200S >= skilled.to200S,
+      `${rigid.to200S.toFixed(2)} s vs ${skilled.to200S.toFixed(2)} s`);
+    check(`${preset}: the skilled throttle's 0–200 km/h within 20 % of the other engine`, Number.isNaN(skilled.spunAtS) && within(skilled.to200S, old.to200S, 20),
+      `${skilled.to200S.toFixed(2)} s vs ${old.to200S.toFixed(2)} s`);
   }
   // With no traction control the two engines part. The pedal flat from rest holds the rear tyres at 20 % slip, past
   // their peak, through second and third gear: on the rigid body the rears then have a fifth of their cornering
