@@ -271,7 +271,7 @@ const MadeBy: React.FC<{ trackSource: ReturnType<typeof trackModelSource>; carId
  * from anywhere.
  */
 export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
-  const { telemetry, onTogglePause, onResetCar, onOpenReplay, aiOpponents, onOpenControls, onExitToTitle, leaderboardPanel, conditionsPanel, displayPanel } = props;
+  const { telemetry, onTogglePause, onResetCar, onOpenReplay, lastRaceReplay, aiOpponents, onOpenControls, onExitToTitle, leaderboardPanel, conditionsPanel, displayPanel } = props;
   const phoneScreen = usePhoneLayout();
   // A touch screen's system Back resumes (Settings over the menu closes first: it took the Back after this)
   useBackGesture(true, onTogglePause);
@@ -438,6 +438,18 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
             },
           ]
         : []),
+      // The last online race's replay, kept until the next one (the lobby's Last race card has it too)
+      ...(!mpRace && lastRaceReplay && !lastRaceReplay.otherCar
+        ? [
+            {
+              id: "lastRace",
+              use: "replay" as const,
+              label: tx("actions.watchLastRace"),
+              icon: "replay" as const,
+              run: lastRaceReplay.onWatch,
+            },
+          ]
+        : []),
       ...(!mpRace && onOpenReplay
         ? [
             {
@@ -479,6 +491,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       raceLabel,
       openRace,
       onOpenReplay,
+      lastRaceReplay,
       onTogglePause,
       onOpenControls,
       onExitToTitle,

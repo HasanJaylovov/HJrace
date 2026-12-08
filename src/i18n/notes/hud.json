@@ -241,6 +241,7 @@
   "pauseMenu.quick.skipTrack": "Button: skip to the next music track.",
   "pauseMenu.quick.track": "Line under Now playing: the music playing. {title}: track title; {composer}: its composer. Neither is translated.",
   "pauseMenu.actions.mainMenu": "Pause menu: leave the session for the title screen.",
+  "pauseMenu.actions.watchLastRace": "Pause menu, after an online race: watch the replay of that race. It is kept until the player's next online race starts.",
   "pauseMenu.quick.fullScreen": "Switch on a desktop browser: makes the game fill the whole screen (the browser's full screen mode).",
   "pauseMenu.quick.fullScreenEsc": "Small line under the full screen action while full screen: a short press of the Esc key still opens and closes the pause menu; holding Esc down leaves full screen (the browser does that).",
   "pauseMenu.actions.enterVr": "Pause menu action shown on a device with a VR headset: starts VR. Same words as Settings > Display > Graphics > Enter VR.",
@@ -1139,5 +1140,12 @@
   "pauseMenu.quick.keyboardMouse": "Card title in Quick settings when the car is driven with the keyboard (and the mouse).",
   "mfd.sheets.radar": "An Info page of the MFD that shows the proximity radar (cars around the player, seen from above).",
   "racesCard.donations": "One quiet line in the online race card while the player waits for the start. Keep the <link></link> tags around the link text; the link opens the support page in a new tab. 'Donations help pay for' the servers: they don't pay for all of it.",
-  "hudEditor.swapSides": "Button in the touch layout editor: mirrors the on-screen controls left to right (steering under the right thumb, pedals under the left), for left-handed players."
+  "hudEditor.swapSides": "Button in the touch layout editor: mirrors the on-screen controls left to right (steering under the right thumb, pedals under the left), for left-handed players.",
+  "multiplayerPanel.lastRace.title": "Title of a card in the online lobby after an online race: the replay of that race can be watched from here.",
+  "multiplayerPanel.lastRace.kept": "Line on the Last race card. {minutes}: how long the recording is; give your language's plural forms.",
+  "multiplayerPanel.lastRace.keptLast": "Line on the Last race card when the race was longer than the replay can hold: only its last minutes are kept. {minutes}: give your language's plural forms.",
+  "multiplayerPanel.lastRace.watch": "Button on the Last race card: opens the race's replay on track.",
+  "multiplayerPanel.lastRace.otherCar": "Line on the Last race card when the player has since changed car: the replay shows the player's car as the one on track, so it opens only in the car raced.",
+  "replayBar.lastRace": "Small tag on the replay bar while watching the kept replay of the last online race (not the session on track now).",
+  "replayBar.lastMinutes": "Small tag on the replay bar when the session was longer than the replay holds: it shows only the last minutes. {minutes}: a number, e.g. 20."
 }

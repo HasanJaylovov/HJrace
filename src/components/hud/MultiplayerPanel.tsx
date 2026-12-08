@@ -52,6 +52,7 @@ import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
 import { MAX_ROOM_AI } from "@/lib/net/wire";
 import { aiSkillLabel } from "@/lib/sim/ai-tuning";
+import type { KeptReplayInfo } from "@/lib/drive-session";
 import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { RacesCard, type RacesCardProps } from "./RacesCard";
@@ -96,6 +97,8 @@ export interface MultiplayerPanelProps {
   onOpenProfile?: () => void;
   /** The open scheduled races (only where they run, and only from the title menu) */
   races?: RacesCardProps;
+  /** The last online race's kept replay and its Watch button (absent: none kept) */
+  lastRaceReplay?: (KeptReplayInfo & { onWatch: () => void }) | null;
 }
 
 const MIN_LAPS = 1;
@@ -678,6 +681,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   onPickCircuit,
   onOpenProfile,
   races,
+  lastRaceReplay,
 }) => {
   const tx = useTranslations("hud.multiplayerPanel");
   // Connect box
@@ -1177,7 +1181,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   return (
     <div
       className={`grid items-start gap-3 text-lc-chalk ${
-        lobby || races ? "grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))]" : "max-w-xl grid-cols-1"
+        lobby || races || lastRaceReplay ? "grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))]" : "max-w-xl grid-cols-1"
       }`}
     >
       {/* The connection the player waits on, read out as it changes (the badge on the room card says it on screen;
@@ -1185,6 +1189,18 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
       <span className="sr-only" aria-live="polite">
         {p2pState === "connected" ? tx("room.connected", { count: connected }) : p2pState === "signaling" ? tx("room.connecting") : ""}
       </span>
+      {/* The last online race's replay, until the next race starts */}
+      {lastRaceReplay ? (
+        <Card title={tx("lastRace.title")} bodyClassName="gap-3">
+          <p className="lc-hint">
+            {tx(lastRaceReplay.windowFull ? "lastRace.keptLast" : "lastRace.kept", { minutes: lastRaceReplay.minutes })}
+          </p>
+          {lastRaceReplay.otherCar ? <p className="lc-hint">{tx("lastRace.otherCar")}</p> : null}
+          <Button variant="secondary" icon={<Icon name="replay" />} disabled={lastRaceReplay.otherCar} onClick={lastRaceReplay.onWatch}>
+            {tx("lastRace.watch")}
+          </Button>
+        </Card>
+      ) : null}
       {/* Open races: not while in a friend's room, whose lobby takes this place */}
       {races && !lobby ? <RacesCard {...races} /> : null}
 

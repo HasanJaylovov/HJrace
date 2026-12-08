@@ -20,6 +20,8 @@ const SPEEDS = [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4] as const;
 const PHONE_SPEEDS = [-1, 0.5, 1, 2] as const;
 /** Arrow-key seek step (s) */
 const SEEK_STEP_S = 5;
+/** A small tag beside the replay clock (the kept race, the window's last minutes) */
+const REPLAY_TAG = "lc-mono shrink-0 rounded-lc-nub border border-white/10 bg-lc-void/70 px-1.5 py-px text-[10px] font-semibold whitespace-nowrap text-lc-fog";
 
 function formatReplayClock(sec: number): string {
   const s = Math.max(0, sec);
@@ -57,6 +59,10 @@ export interface ReplayBarProps {
   freeCameraKeyLabel?: string;
   /** Exporting a clip of the replay (ClipExport.tsx); the button shows only where the browser encodes video */
   clip?: Pick<ClipExportProps, "record" | "drawHeight" | "soundRate" | "trackId">;
+  /** Watching the kept replay of the last online race */
+  kept?: boolean;
+  /** The run outlasted the replay's window: it holds the last this many minutes */
+  windowMinutes?: number;
 }
 
 /**
@@ -87,6 +93,8 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
   exitKeyLabel = "T",
   freeCameraKeyLabel = "F7",
   clip,
+  kept = false,
+  windowMinutes,
 }) => {
   // The clip dialog is open: the bar's keys (play, seek, step, car) stand aside, the replay waits under it
   const [clipOpen, setClipOpen] = React.useState(false);
@@ -133,9 +141,11 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
       hintSwitchCar: tx("hints.switchCar"),
       hintFreeCamKey: tx("hints.freeCamKey"),
       hintFlashback: tx("hints.flashback"),
+      lastRace: tx("lastRace"),
     }),
     [tx]
   );
+  const windowText = windowMinutes !== undefined ? tx("lastMinutes", { minutes: windowMinutes }) : null;
   const markers = useMemo(
     () => lapMarkers.slice(0, 8).map((m) => ({ ...m, title: tx("jumpToLap", { lap: m.lap }), text: tx("lapMarker", { lap: m.lap }) })),
     [lapMarkers, tx]
@@ -306,7 +316,11 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 
           <div className={`flex min-w-30 flex-1 flex-col ${phone ? "gap-0.5" : "gap-1.5"}`}>
             <div className={`flex items-center justify-between gap-2 ${HUD_LBL}`}>
-              <span>{formatReplayClock(elapsedS)}</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <span>{formatReplayClock(elapsedS)}</span>
+                {kept ? <span className={REPLAY_TAG}>{L.lastRace}</span> : null}
+                {windowText ? <span className={REPLAY_TAG}>{windowText}</span> : null}
+              </span>
               {!phone && lapMarkers.length > 1 ? (
                 <div className="hidden items-center gap-1 sm:flex">
                   {markers.map((m) => (

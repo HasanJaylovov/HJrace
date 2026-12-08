@@ -341,6 +341,13 @@
       "clear": "Clear",
       "turnPrefix": "The address must start with turn: or turns:",
       "ownRelay": "Using your own relay server"
+    },
+    "lastRace": {
+      "title": "Last race",
+      "kept": "{minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
+      "keptLast": "The last {minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
+      "watch": "Watch replay",
+      "otherCar": "Switch back to the car you raced to watch it."
     }
   },
   "pauseMenu": {
@@ -368,6 +375,7 @@
       "endQualifying": "End qualifying",
       "endingQualifying": "Setting the grid…",
       "watchReplay": "Watch replay",
+      "watchLastRace": "Watch last race",
       "enterVr": "Enter VR",
       "settings": "Settings",
       "mainMenu": "Main menu",
@@ -735,6 +743,8 @@
     "flashbackTitle": "Flashback: resume driving from this moment ({key}, invalidates current lap)",
     "flashback": "Flashback",
     "exit": "Exit",
+    "lastRace": "Last race",
+    "lastMinutes": "Last {minutes} min",
     "hints": {
       "freeCam": "Free cam · Drag look · WASD fly · Q/E height · Scroll speed · R reset",
       "playPause": "Play / pause",
