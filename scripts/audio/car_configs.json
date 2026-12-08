@@ -874,7 +874,8 @@
       "foldStereo": true,
       "trackEffects": true,
       "busPitch": true,
-      "wholeLoops": true
+      "wholeLoops": true,
+      "voicesInStep": true
     },
     "eventsFromBank": {
       "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },

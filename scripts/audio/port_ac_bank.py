@@ -1732,10 +1732,13 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
     starts them as voices of their own where their sheet ranges differ, so in FMOD their phases fall where they may and
     their powers add; here every loop plays from the start together, and copies of one recording at one pitch would add
     as amplitudes (or comb-filter, from different offsets). One loop at their powers' sum (as gain over rpm times gain
-    over throttle, the sum's first singular pair) gives FMOD's level without the copies. The loudest voice keeps its
-    offset; the group's pace (one voice whose rate every other voice keeps wherever it sounds, the loudest when it
-    does) gives the loop its root and rate. A voice's rate is only its own over its instrument's range: past it, held
-    at its end, where it no longer sounds"""
+    over throttle, the sum's first singular pair) gives FMOD's level without the copies. Voices that start together
+    (one range, one offset, one pitch: copies whose tables were sampled at their own curves' points; each carries a
+    `startKey` with `voicesInStep`, else each is its own) are in step in FMOD, so their amplitudes add before the powers do (measured on the Mazda MX-5 NE GT4's outside idle recording, nine
+    copies on [0, 2400): 3.6 to 5.3 dB over their power sum, 0.2 to 0.5 dB under their amplitude sum, from the event's
+    start and on re-entry from above). The loudest voice keeps its offset; the group's pace (one voice whose rate every
+    other voice keeps wherever it sounds, the loudest when it does) gives the loop its root and rate. A voice's rate is
+    only its own over its instrument's range: past it, held at its end, where it no longer sounds"""
 
     def heard_at(rec: dict[str, Any]) -> list[float]:
         return [x for x, g in rec["gain"] if g > 1e-6 and x >= 100.0]
@@ -1769,7 +1772,12 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
                 continue
             xs = sorted({float(x) for r in group for x, _g in r["gain"]})
             ts = sorted({float(t) for r in group for t, _v in r["throttle"]})
-            power = sum(np.outer([_table_at(r["gain"], x) for x in xs], [_table_at(r["throttle"], t) for t in ts]) ** 2 for r in group)
+            # (Voices that start together, over one range from one offset, are in step: their amplitudes add)
+            steps: dict[Any, list[dict[str, Any]]] = {}
+            for r in group:
+                steps.setdefault(r.get("startKey") or id(r), []).append(r)
+            power = sum(sum(np.outer([_table_at(r["gain"], x) for x in xs], [_table_at(r["throttle"], t) for t in ts]) for r in rs) ** 2
+                        for rs in steps.values())
             u, sv, vt = np.linalg.svd(np.sqrt(power))
             gp, sp = np.abs(u[:, 0]) * sv[0], np.abs(vt[0])
             gx, st = gp * sp.max(), sp / max(1e-12, sp.max())
@@ -1778,7 +1786,10 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
             recordings.append({
                 **lead, **paced, "gain": [(x, float(v)) for x, v in zip(xs, gx)], "throttle": _thin([(t, float(v)) for t, v in zip(ts, st)]),
                 "instances": sum(r["instances"] for r in group), "energy": float(np.sum(gx ** 2)),
-                **({"fx": [part for r in group for part in r.get("fx", [])]} if any("fx" in r for r in group) else {}),
+                # (in-step voices' copies as one voice of the chains, so their responses add as amplitudes)
+                **({"fx": [part for rs in steps.values() for part in (rs[0].get("fx", []) if len(rs) == 1 else
+                           [(float(sum(np.sqrt(e) for r in rs for e, _c in r.get("fx", [])) ** 2), [c for r in rs for _e, cs in r.get("fx", []) for c in cs])])]}
+                   if any("fx" in r for r in group) else {}),
             })
         layer["recordings"] = sorted(recordings, key=lambda r: (r["root"], r["sample"]))
         total = sum(r["energy"] for r in recordings)
@@ -1832,7 +1843,8 @@ def port_engine_from_bank(
             tables = FmodEventTables(bank.bank_path)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
-                                                          track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs)))
+                                                          track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
+                                                          in_step=bool(spec.get("voicesInStep"))))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -3800,7 +3812,7 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
                      effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None,
-                     pitch_st: float = 0.0) -> dict[str, Any]:
+                     pitch_st: float = 0.0, in_step: bool = False) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
@@ -3810,7 +3822,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     is judged with its chain's gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
     level, which this port does not read, measured against the runtime. `pitch_st`: the event instance's own pitch
-    (semitones, a view's `pitch`), which transposes every recording on it"""
+    (semitones, a view's `pitch`), which transposes every recording on it. `in_step` (`voicesInStep`): each voice carries
+    its `startKey`, so merge_one_pitch_voices adds the copies of a recording that start together as amplitudes"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:
@@ -3887,7 +3900,7 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             notes["pitchCurve"].append(f"{tag}: {sts[0]:+.1f} to {sts[-1]:+.1f} st over {lo:.0f}-{top:.0f} rpm")
         g = [10.0 ** (v / 20.0) if v > -79.9 else 0.0 for v in g_db]
         item = {
-            "sample": int(tables.wav_index[rec["wav"]]), "start": lo, "end": hi, "offset": rec["startOffsetPct"],
+            "sample": int(tables.wav_index[rec["wav"]]), "start": lo, "end": hi, "offset": rec["startOffsetPct"], "rootRaw": round(float(rec["root"]), 3),
             "xs": xs, "g": g, "s": np.array([10.0 ** (v / 20.0) if v > -79.9 else 0.0 for v in s_db]), "pitched": pitched,
             **({"fx": fx} if effects else {}),
             **({"fxT": fx_t} if fx_t else {}),
@@ -3904,6 +3917,11 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             item["root"] = x_ref
             item["rate"] = [(x, 2.0 ** (s / 12.0)) for x, s in zip(xs, sts)]
             notes["fixedRate"].append(f"{tag}: {lo:.0f}-{top:.0f} rpm at rate {2.0 ** (st / 12.0):.3f}")
+        if in_step and "rate" in item:
+            # (Its pitch at fixed points across its range, at both ends of the pedal: what its rate follows, whatever points
+            # its table was sampled at)
+            item["pitchSig"] = tuple(round(_auto_pitch_st(tables, rec, {**values0, rpm: float(x), "throttle": t}, bus_pitch, pitch_st), 3)
+                                     for x in np.linspace(lo, top, 17) for t in (0.0, 1.0))
         items.append(item)
     if not any(it["pitched"] for it in items):
         raise ValueError("no instrument on it loops pitched by rpm")
@@ -3939,6 +3957,10 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
         layers["on" if rises(st_) >= 0 else "off"].append({
             "sample": sample, "root": float(first["root"]), "gain": kept, "throttle": _thin([(float(t), float(v)) for t, v in zip(ts, st_)]),
             "instances": len(insts), "offsetPct": min(inst["offset"] for inst in insts), "pitched": bool(first["pitched"]),
+            # (`in_step`: when it starts and at what pitch, its instrument's own root with it: voices of one recording alike
+            # in these are in step, merge_one_pitch_voices)
+            **({"startKey": (first["start"], first["end"], first["offset"], first.get("pitchSig") or round(float(first["root"]), 1),
+                             first["rootRaw"])} if in_step else {}),
             **({"rate": _thin(first["rate"], 1e-4)} if "rate" in first else {}),
             "energy": float(np.sum(gx ** 2)),
             # One voice: its copies' track chains, each with its energy over rpm and throttle
