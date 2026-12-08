@@ -345,6 +345,8 @@ export interface HudSettings {
   parts: HudParts;
   /** Rolling throttle / brake / steering trace */
   inputTrace: boolean;
+  /** In a replay: the followed car's speed, gear, place and inputs (the replay bar's HUD switch) */
+  replayHud: boolean;
   /** Live delta bar against the best lap */
   deltaBar: boolean;
   /** Card with sectors, corner speeds and the theoretical best after every lap */
@@ -656,6 +658,7 @@ export const DEFAULT_HUD_SETTINGS: HudSettings = {
   scale: 1,
   parts: {},
   inputTrace: false,
+  replayHud: true,
   deltaBar: true,
   lapSummary: true,
   virtualMirror: "auto",
@@ -1168,6 +1171,7 @@ function parseHud(v: unknown): HudSettings {
     preset: parseHudPreset(v.preset),
     scale: num(v.scale, 0.75, 1.5, d.scale),
     inputTrace: bool(v.inputTrace, d.inputTrace),
+    replayHud: bool(v.replayHud, d.replayHud),
     deltaBar: bool(v.deltaBar, d.deltaBar),
     lapSummary: bool(v.lapSummary, d.lapSummary),
     virtualMirror: oneOf(v.virtualMirror, ["auto", "always", "off"] as const, d.virtualMirror),
