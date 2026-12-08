@@ -26,8 +26,8 @@ export const CareerPausePanel: React.FC<{ panel: CareerLivePanel; className?: st
       <dl className="m-0 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-3">
           <dt className="lc-hint">{tx("championship")}</dt>
-          <dd className="m-0 flex items-center gap-2">
-            <span className="lc-data text-[13px]">{tx("standing", { standing: panel.promotion.standing })}</span>
+          <dd className="m-0 flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+            <span className="lc-data text-[13px] whitespace-nowrap">{tx("standing", { standing: panel.promotion.standing })}</span>
             <Badge tone={inPlaces ? "good" : "warn"} size="sm">
               {inPlaces ? tx("inPlaces", { places: panel.promotion.places }) : tx("outOfPlaces", { places: panel.promotion.places })}
             </Badge>
