@@ -233,7 +233,7 @@ on `PATH`, and opens the first with `--app` (a window without tabs or address ba
 the player's own. One that won't start, or quits with an error at once, leaves the next. With none that opens it opens
 the default browser and says that controllers need one of those; the game still runs.
 
-The window opens with `--disable-features=Translate`: the game is in the player's language already, and Chrome's offer
+The window opens with `--disable-features=Translate` (on Windows, `--disable-features=Translate,CalculateNativeWinOcclusion`): the game is in the player's language already, and Chrome's offer
 to translate it would also change names and numbers that mustn't change.
 
 It also opens at full rate whatever else is on screen (`fullRateArgs` in `browser.go`). Chromium slows a page it takes
@@ -246,6 +246,7 @@ simulation's worker would run at a low priority.
 | `--disable-background-timer-throttling` | The page's timers keep their rate when it is out of view |
 | `--disable-renderer-backgrounding` | The game's process (the page, the simulation's worker) keeps its priority when its window isn't shown |
 | `--disable-backgrounding-occluded-windows` | A covered window still counts as shown, so it keeps drawing (a minimised one stops) |
+| `--disable-features=Translate,CalculateNativeWinOcclusion` | Windows: turns off Chromium's native Win32 occlusion tracking alongside `Translate` in one `--disable-features=` switch (Chromium ignores earlier duplicates), so an overlay or another monitor does not stall frames |
 | `--force_high_performance_gpu` | Windows and macOS: all of Chrome's drawing on a laptop's faster GPU. The game asks for it already, but Chrome only gives it the game's 3D and composites the window on the GPU that saves power, handing every frame across. One GPU (most desktops, Apple silicon): no change |
 
 Each is Chromium's own (`content/`, `gpu/`), which Edge and Brave build unchanged. They take hold when the browser

@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -89,5 +91,185 @@ func TestWatchPID(t *testing.T) {
 	}
 	if watchPID(cmd.Process.Pid) != nil {
 		t.Error("a process that ended is watched")
+	}
+}
+
+func TestChromiumArgs(t *testing.T) {
+	cases := []struct {
+		name           string
+		goos           string
+		fullscreen     bool
+		webgpu         bool
+		uncapped       bool
+		wantDisable    string
+		wantHighPerf   bool
+		wantVulkan     bool
+		wantUncapped   bool
+		wantFullscreen bool
+	}{
+		{
+			name:         "windows default",
+			goos:         "windows",
+			wantDisable:  "--disable-features=Translate,CalculateNativeWinOcclusion",
+			wantHighPerf: true,
+		},
+		{
+			name:           "windows fullscreen webgpu ignored uncapped",
+			goos:           "windows",
+			fullscreen:     true,
+			webgpu:         true,
+			uncapped:       true,
+			wantDisable:    "--disable-features=Translate,CalculateNativeWinOcclusion",
+			wantHighPerf:   true,
+			wantVulkan:     false,
+			wantUncapped:   true,
+			wantFullscreen: true,
+		},
+		{
+			name:         "darwin default",
+			goos:         "darwin",
+			wantDisable:  "--disable-features=Translate",
+			wantHighPerf: true,
+		},
+		{
+			name:           "darwin fullscreen webgpu ignored",
+			goos:           "darwin",
+			fullscreen:     true,
+			webgpu:         true,
+			wantDisable:    "--disable-features=Translate",
+			wantHighPerf:   true,
+			wantVulkan:     false,
+			wantFullscreen: true,
+		},
+		{
+			name:         "linux default",
+			goos:         "linux",
+			wantDisable:  "--disable-features=Translate",
+			wantHighPerf: false,
+			wantVulkan:   false,
+		},
+		{
+			name:         "linux webgpu enabled",
+			goos:         "linux",
+			webgpu:       true,
+			wantDisable:  "--disable-features=Translate",
+			wantHighPerf: false,
+			wantVulkan:   true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := append(webgpuArgs(tc.goos, tc.webgpu), uncappedFPSArgs(tc.uncapped)...)
+			args := chromiumArgs(tc.goos, "http://127.0.0.1:47826/play", "/tmp/profile", tc.fullscreen, extra...)
+
+			// Chromium ignores earlier duplicate --disable-features= / --enable-features= switches.
+			var disableFlags, enableFlags []string
+			for _, a := range args {
+				if strings.HasPrefix(a, "--disable-features=") {
+					disableFlags = append(disableFlags, a)
+				}
+				if strings.HasPrefix(a, "--enable-features=") {
+					enableFlags = append(enableFlags, a)
+				}
+			}
+			if len(disableFlags) != 1 {
+				t.Fatalf("got %d --disable-features= flags (%v), want exactly 1", len(disableFlags), disableFlags)
+			}
+			if disableFlags[0] != tc.wantDisable {
+				t.Errorf("disable-features flag = %q, want %q", disableFlags[0], tc.wantDisable)
+			}
+			if len(enableFlags) > 1 {
+				t.Fatalf("got %d --enable-features= flags (%v), want at most 1", len(enableFlags), enableFlags)
+			}
+
+			hasHighPerf := slices.Contains(args, "--force_high_performance_gpu")
+			if hasHighPerf != tc.wantHighPerf {
+				t.Errorf("--force_high_performance_gpu present = %v, want %v (args: %v)", hasHighPerf, tc.wantHighPerf, args)
+			}
+
+			hasUnsafeWebGPU := slices.Contains(args, "--enable-unsafe-webgpu")
+			hasVulkan := slices.Contains(args, "--enable-features=Vulkan")
+			if hasUnsafeWebGPU != tc.wantVulkan || hasVulkan != tc.wantVulkan {
+				t.Errorf("linux webgpu flags unsafe=%v vulkan=%v, want %v (args: %v)", hasUnsafeWebGPU, hasVulkan, tc.wantVulkan, args)
+			}
+
+			hasVsync := slices.Contains(args, "--disable-gpu-vsync")
+			hasFrameLimit := slices.Contains(args, "--disable-frame-rate-limit")
+			if hasVsync != tc.wantUncapped || hasFrameLimit != tc.wantUncapped {
+				t.Errorf("uncapped fps flags vsync=%v frameLimit=%v, want %v (args: %v)", hasVsync, hasFrameLimit, tc.wantUncapped, args)
+			}
+
+			hasFullscreen := slices.Contains(args, "--start-fullscreen")
+			if hasFullscreen != tc.wantFullscreen {
+				t.Errorf("--start-fullscreen present = %v, want %v", hasFullscreen, tc.wantFullscreen)
+			}
+		})
+	}
+}
+
+func TestFullRateArgs(t *testing.T) {
+	cases := []struct {
+		goos         string
+		wantHighPerf bool
+	}{
+		{goos: "windows", wantHighPerf: true},
+		{goos: "darwin", wantHighPerf: true},
+		{goos: "linux", wantHighPerf: false},
+	}
+	base := []string{
+		"--disable-background-timer-throttling",
+		"--disable-renderer-backgrounding",
+		"--disable-backgrounding-occluded-windows",
+	}
+	for _, tc := range cases {
+		t.Run(tc.goos, func(t *testing.T) {
+			got := fullRateArgs(tc.goos)
+			for _, flag := range base {
+				if !slices.Contains(got, flag) {
+					t.Errorf("fullRateArgs(%q) missing %q: %v", tc.goos, flag, got)
+				}
+			}
+			if has := slices.Contains(got, "--force_high_performance_gpu"); has != tc.wantHighPerf {
+				t.Errorf("fullRateArgs(%q) --force_high_performance_gpu = %v, want %v", tc.goos, has, tc.wantHighPerf)
+			}
+		})
+	}
+}
+
+func TestWebGPUArgs(t *testing.T) {
+	cases := []struct {
+		goos string
+		on   bool
+		want []string
+	}{
+		{goos: "windows", on: false, want: nil},
+		{goos: "windows", on: true, want: nil},
+		{goos: "darwin", on: false, want: nil},
+		{goos: "darwin", on: true, want: nil},
+		{goos: "linux", on: false, want: nil},
+		{goos: "linux", on: true, want: []string{"--enable-unsafe-webgpu", "--enable-features=Vulkan"}},
+	}
+	for _, tc := range cases {
+		got := webgpuArgs(tc.goos, tc.on)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("webgpuArgs(%q, %v) = %v, want %v", tc.goos, tc.on, got, tc.want)
+		}
+	}
+}
+
+func TestUncappedFPSArgs(t *testing.T) {
+	cases := []struct {
+		on   bool
+		want []string
+	}{
+		{on: false, want: nil},
+		{on: true, want: []string{"--disable-gpu-vsync", "--disable-frame-rate-limit"}},
+	}
+	for _, tc := range cases {
+		got := uncappedFPSArgs(tc.on)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("uncappedFPSArgs(%v) = %v, want %v", tc.on, got, tc.want)
+		}
 	}
 }

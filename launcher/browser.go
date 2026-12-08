@@ -152,14 +152,20 @@ func browserProfileDir(browser, home, dataRoot string) string {
 // (fullRateArgs), with any extra switches; fullscreen opens it full screen (--fullscreen: Playnite's full-screen mode,
 // Steam Big Picture), which F11 (⌃⌘F on a Mac) leaves
 func chromiumArgs(goos, url, profile string, fullscreen bool, extra ...string) []string {
+	// The game is in the player's language already (src/i18n): Chrome's offer to translate it covers the menus and
+	// translates names and numbers that mustn't change. On Windows, also turn off native Win32 occlusion tracking in
+	// the same switch (Chromium ignores earlier duplicate --disable-features= switches) so an overlay or second monitor
+	// cannot stall frames.
+	disabledFeatures := []string{"Translate"}
+	if goos == "windows" {
+		disabledFeatures = append(disabledFeatures, "CalculateNativeWinOcclusion")
+	}
 	args := []string{
 		"--app=" + url,
 		"--user-data-dir=" + profile,
 		"--no-first-run",
 		"--no-default-browser-check",
-		// The game is in the player's language already (src/i18n): Chrome's offer to translate it covers the menus and
-		// translates names and numbers that mustn't change
-		"--disable-features=Translate",
+		"--disable-features=" + strings.Join(disabledFeatures, ","),
 	}
 	args = append(args, fullRateArgs(goos)...)
 	if fullscreen {
