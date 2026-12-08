@@ -58,8 +58,9 @@ export interface WheelSeating {
   look?: readonly TyreLook[];
   /**
    * The car is drawn at its physics' own pose (carried forward by `leadS`), so the hubs the tyres give in the car frame
-   * (`TyreVisualState.hubInCar`) are where its drawn wheels go (`physicsHubHeight`). Absent or false (a replay, an
-   * opponent drawn at a smoothed pose): each wheel is seated on the road under it.
+   * (`TyreVisualState.hubInCar`) are where its drawn wheels go (`physicsHubHeight`), and each wheel turns by its tyre's
+   * own spin (`spinRad`). Absent or false (a replay, an opponent drawn at a smoothed pose): each wheel is seated on the
+   * road under it and turns by the car's spin.
    */
   hubs?: boolean;
   /** How far the drawn pose is carried forward past the tyres' state (s): the hubs move on by their own rate */
@@ -491,13 +492,13 @@ function seatTyre(
   }
 }
 
-/** A car's drawn spin: the physics' angle last frame, the angle drawn, and when */
+/** A wheel's drawn spin: the physics' angle last frame, the angle drawn, and when */
 interface SpinState {
   physRad: number;
   drawnRad: number;
   atMs: number;
 }
-const spinStates = new WeakMap<readonly RigCorner[], SpinState>();
+const spinStates = new WeakMap<RigCorner, SpinState>();
 const capSpin = wheelBlurRequested();
 
 /** `a` wrapped into (-π, π] */
@@ -507,16 +508,16 @@ function wrapPi(a: number): number {
 
 /**
  * The spin to draw this frame (wheel-blur.ts). The physics' angle changes by more than half a turn a frame at speed,
- * which its change alone can't tell from turning backwards, so the car's speed says how far the wheels went: past
- * SPIN_CAP_RAD a frame the drawn spin moves forward by the cap, below it by the physics' own change (a wheel
- * locking or spinning up shows as it is at low speed)
+ * which its change alone can't tell from turning backwards, so the wheel's own rim speed says how far it went: past
+ * SPIN_CAP_RAD a frame the drawn spin moves forward by the cap, below it by the physics' own change (a locked wheel
+ * drops to zero speed and freezes dead still while the other wheels keep turning)
  */
-function drawnSpin(corners: readonly RigCorner[], wheelRotationRad: number, speedMs: number, radiusM: number): number {
+function drawnSpin(corner: RigCorner, wheelRotationRad: number, speedMs: number, radiusM: number): number {
   const now = performance.now();
-  let st = spinStates.get(corners);
+  let st = spinStates.get(corner);
   if (!st) {
     st = { physRad: wheelRotationRad, drawnRad: wheelRotationRad, atMs: now };
-    spinStates.set(corners, st);
+    spinStates.set(corner, st);
     return st.drawnRad;
   }
   const dtS = Math.min((now - st.atMs) / 1000, 0.1);
@@ -553,12 +554,6 @@ export function updateCorners(
   wheels?: WheelSeating,
   speedMs?: number
 ): void {
-  if (capSpin && speedMs !== undefined && Number.isFinite(speedMs) && Number.isFinite(wheelRotationRad)) {
-    const radius = corners[0]?.tyre?.unloadedRadiusM ?? 0.33;
-    wheelRotationRad = drawnSpin(corners, wheelRotationRad, speedMs, radius);
-    const amount = THREE.MathUtils.smoothstep(Math.abs(speedMs), BLUR_ON_MS, BLUR_FULL_MS);
-    for (const c of corners) if (c.blur) updateWheelBlur(c.blur, amount);
-  }
   if (wheels) _carQInv.copy(wheels.quaternion).invert();
   let detail = wheels?.detail ?? 2;
   if (
@@ -577,9 +572,20 @@ export function updateCorners(
       const inside = (roadWheelRad > 0) === c.isLeft;
       c.steer.rotation.y = roadWheelRad * (inside ? ACKERMANN_INSIDE : ACKERMANN_OUTSIDE);
     }
-    c.spin.rotation.x = wheelRotationRad;
+    const state = wheels?.tyres?.[i];
+    const radius = c.tyre?.unloadedRadiusM ?? 0.33;
+    // Each wheel by its own tyre's spin on a car drawn at its physics' pose (`hubs`); a replay hands over the live car's
+    // tyres, held, so it (and a car without them) turns every wheel by the car's spin
+    const own = wheels?.hubs ? state : undefined;
+    let cornerSpin = own?.spinRad !== undefined && Number.isFinite(own.spinRad) ? own.spinRad : wheelRotationRad;
+    const cornerSpeedMs = own?.spinVelRadS !== undefined && Number.isFinite(own.spinVelRadS) ? own.spinVelRadS * radius : speedMs;
+    if (capSpin && cornerSpeedMs !== undefined && Number.isFinite(cornerSpeedMs) && Number.isFinite(cornerSpin)) {
+      cornerSpin = drawnSpin(c, cornerSpin, cornerSpeedMs, radius);
+      const amount = THREE.MathUtils.smoothstep(Math.abs(cornerSpeedMs), BLUR_ON_MS, BLUR_FULL_MS);
+      if (c.blur) updateWheelBlur(c.blur, amount);
+    }
+    c.spin.rotation.x = cornerSpin;
     if (!wheels) continue;
-    const state = wheels.tyres?.[i];
     // The physics' hub, on a car drawn at its physics pose
     const hubY =
       wheels.hubs && state && c.tyre && wheels.tyres
@@ -596,6 +602,6 @@ export function updateCorners(
     // The ground under the corner, or else the physics' own contact on the road there
     const roadFound = _normal.lengthSq() > 0 || state.onRoad;
     if (_normal.lengthSq() === 0) contactsNormal(c, wheels.tyres, _normal);
-    seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, wheelRotationRad, hubY, roadFound);
+    seatTyre(c, c.tyre, state, wheels, roadY, _normal, detail, cornerSpin, hubY, roadFound);
   }
 }

@@ -83,6 +83,12 @@ export interface TyreVisualState {
    */
   hubRateInCarMs?: number;
   /**
+   * The wheel's own integrated spin angle (rad) and angular velocity (rad/s) from its physics wheel `omega`.
+   * Allows a locked front wheel under braking to freeze dead still (both spin and rim blur) while the rear axle keeps turning.
+   */
+  spinRad?: number;
+  spinVelRadS?: number;
+  /**
    * The tyre stands on the road: its contact is the road under it, and the rigs seat it on the car's ground under
    * the model's own corner (`seatCorner`). False for a rigid-body tyre off the ground, which hangs at `contactInCar`.
    * The classic engine draws no wheel travel (its body moves on the rig, its wheels stay on the road), so its tyres
