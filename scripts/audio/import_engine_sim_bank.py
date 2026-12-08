@@ -28,11 +28,17 @@ With `--idle-take` the overrun layer's row at the physics' idle (`--idle-rpm`, 2
 idle (DriveRecorder `--free-idle`) instead of the dynamometer's held one: the engine hunts about its idle and no two
 combustions burn alike, where the held loop repeats one steady note.
 
+With `--granular ON OFF` (DriveRecorder `--sweep` takes on load and on the overrun, and an `--idle-take`, all
+recorded with the crank's angle) the bank also carries the engine as rev sweeps cut into engine cycles, the
+manifest's `granular` section: where the browser can, the player reads them cycle by cycle at the revs
+(`granular-engine.ts`) with both layers turning in step, so a blip or a lift is one engine changing load, not two
+recordings crossfading. The loops stay as the fallback.
+
 Usage:
   uv run --python 3.14 --no-project --with numpy --with scipy \
     python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks/lc-gt3> [--out public/cars/lc-gt3/audio]
     [--ffmpeg ffmpeg] [--limiter-rpm 8000] [--preview <dir>] [--drive <Drives/hold.wav> [--cut-s 0.07]]
-    [--loop-seconds 2.6] [--idle-take <Drives/free-idle.wav> [--idle-rpm 2047]]
+    [--loop-seconds 2.6] [--idle-take <Drives/free-idle.wav> [--idle-rpm 2047]] [--granular <on.wav> <off.wav>]
 """
 
 from __future__ import annotations
@@ -132,7 +138,8 @@ def loop_points(bank: Path) -> dict[int, dict[float, Path]]:
     return points
 
 
-def cabin(x: np.ndarray, rpm_norm: float, on: bool) -> np.ndarray:
+def cabin_tf(rpm_norm: float, on: bool):
+    """The cabin's transfer function (zero phase) at a point of the rev range, on load or not (see `cabin`)"""
     # Opened up on 8 Dec 2026: the old shell (a 1.5 kHz corner on the closed throttle, the upper modes at 0.4-0.8 over a
     # 0.35 floor) tilted the cockpit 39 dB down at 4 kHz against 125 Hz, which left the idle a hum 40 dB under the AMG
     # and M6 cockpits above 1 kHz. Now the tilt is 16-18 dB at 4 kHz with the closed throttle and a little more on load
@@ -151,7 +158,12 @@ def cabin(x: np.ndarray, rpm_norm: float, on: bool) -> np.ndarray:
         hp = (f / 30.0) ** 2 / (1.0 + (f / 30.0) ** 2)
         return F1.resonant_formants(f, formants, base=floor) * hp / (1.0 + (f / lp) ** slope)
 
-    return F1.circular_filter(x, tf)
+    return tf
+
+
+def cabin(x: np.ndarray, rpm_norm: float, on: bool) -> np.ndarray:
+    """A loop as heard in the cockpit, filtered circularly so it still closes on itself"""
+    return F1.circular_filter(x, cabin_tf(rpm_norm, on))
 
 
 def read_take(path: Path) -> tuple[np.ndarray, list[dict[str, float]]]:
@@ -165,6 +177,173 @@ def read_take(path: Path) -> tuple[np.ndarray, list[dict[str, float]]]:
         v = line.split(",")
         rows.append({c: float(v[i]) if i < len(v) and v[i] else 0.0 for i, c in enumerate(cols)})
     return x, rows
+
+
+def take_crank(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A DriveRecorder --sweep or --free-idle take, the crank's forward angle (degrees, rising) after each step and
+    the take's length in samples then: where in the recording the crank was at each angle"""
+    x, rows = read_take(path)
+    if not rows or "crank_deg" not in rows[0]:
+        raise SystemExit(f"{path}: its .rpm.csv has no crank_deg/audio_n (record it with DriveRecorder --sweep or --free-idle)")
+    ang = np.array([r["crank_deg"] for r in rows])
+    n = np.array([r["audio_n"] for r in rows])
+    # The cycle angle wraps every 720 degrees and the crank turns the negative way
+    fwd = np.unwrap(ang, period=720.0)
+    fwd = fwd[0] - fwd if fwd[-1] < fwd[0] else fwd - fwd[0]
+    return x, fwd, n
+
+
+def cycle_starts(fwd: np.ndarray, n: np.ndarray, offset=lambda rpm: 0.0 * rpm) -> np.ndarray:
+    """Where each engine cycle starts (samples, fractional): every 720 degrees of the crank, moved on by `offset(rpm)`
+    degrees at the cycle's revs (a smooth function, so a cycle's length changes by a hair at most)"""
+    ks = np.arange(np.ceil(fwd[0] / 720.0) + 1, np.floor(fwd[-1] / 720.0) - 1) * 720.0
+    g = np.interp(ks, fwd, n)
+    rpm = 120.0 * RATE / np.maximum(1.0, np.gradient(g))
+    return np.interp(ks + offset(rpm), fwd, n)
+
+
+def cycle_shapes(x: np.ndarray, g: np.ndarray, points: int = 256) -> np.ndarray:
+    """Each cycle read at `points` even points of the crank's turn"""
+    idx = np.arange(len(x))
+    return np.array([np.interp(np.linspace(g[k], g[k + 1], points, endpoint=False), idx, x) for k in range(len(g) - 1)])
+
+
+def cycle_rpm(g: np.ndarray) -> np.ndarray:
+    return 120.0 * RATE / np.maximum(1.0, np.diff(g))
+
+
+def align_offset(ref_shapes: np.ndarray, ref_rpm: np.ndarray, shapes: np.ndarray, rpm: np.ndarray, centers: np.ndarray, half: float = 110.0):
+    """How far (crank degrees, by rpm) a take's cycles must start later to line up with the reference's.
+
+    Cut at the same crank angle, the overrun is out of step with the on-load sweep: its exhaust pulses reach the
+    microphone at another point of the turn (85-145 degrees of the crank earlier here), so a blend of the two half
+    cancels the firing order. Around each of `centers` (+-`half` rpm) the two takes' averaged cycles are compared at
+    every lag, folded onto 180 degrees (a bank fires every 180, so a lag of 180 or 360 is near enough the same). From
+    the clearest stretch outwards, each stretch takes the near-best lag closest to its neighbour's, and the lags,
+    smoothed over five stretches, are read between the centres: the offset follows the revs without jumping a whole
+    pulse. A take of one rpm (the idle) gets one lag."""
+    points = ref_shapes.shape[1]
+    fold = 4
+    q = points // fold
+    found, folded = [], []
+    for c0 in centers:
+        a = ref_shapes[np.abs(ref_rpm - c0) < half]
+        b = shapes[np.abs(rpm - c0) < half]
+        if len(a) < 4 or len(b) < 4:
+            continue
+        a = a.mean(0) - a.mean()
+        b = b.mean(0) - b.mean()
+        # c[k]: the reference k points on matches this take's cycle start
+        c = np.fft.irfft(np.fft.rfft(a) * np.conj(np.fft.rfft(b)), points) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12)
+        found.append(float(c0))
+        folded.append(c.reshape(fold, q).mean(0))
+    if not found:
+        return lambda r: 0.0 * r
+    folded = np.array(folded)
+    start = int(np.argmax(folded.max(1)))
+    lag = np.zeros(len(found))
+    lag[start] = float(np.argmax(folded[start]))
+    for order in (range(start + 1, len(found)), range(start - 1, -1, -1)):
+        prev = lag[start]
+        for i in order:
+            c = folded[i]
+            peaks = [k for k in range(q) if c[k] >= c[k - 1] and c[k] >= c[(k + 1) % q] and c[k] >= 0.8 * c.max()]
+            prev = min((k + q * np.round((prev - k) / q) for k in peaks), key=lambda v: abs(v - prev))
+            lag[i] = prev
+    deg = -np.convolve(np.pad(lag, 2, mode="edge"), np.ones(5) / 5, mode="valid") * 720.0 / points
+    if len(found) == 1:
+        return lambda r: 0.0 * r + float(deg[0])
+    return lambda r: np.interp(r, np.array(found), deg)
+
+
+def level_sweep(x: np.ndarray, g: np.ndarray, rms_ramp: tuple[float, float], lo_rpm: float, hi_rpm: float) -> np.ndarray:
+    """A sweep levelled as the loops are (`level_loop`): its RMS over each stretch of cycles on the ramp at their revs"""
+    sos = signal.butter(2, 12.0, "highpass", fs=RATE, output="sos")
+    y = signal.sosfiltfilt(sos, x)
+    r = cycle_rpm(g)
+    e = np.array([np.sqrt(np.mean(y[int(g[k]):int(g[k + 1])] ** 2)) + 1e-9 for k in range(len(g) - 1)])
+    # A running mean of 15 cycles in dB: the level follows the revs, the cycle-to-cycle burn stays
+    db = np.convolve(np.pad(20 * np.log10(e), 7, mode="edge"), np.ones(15) / 15, mode="valid")
+    target = rms_ramp[0] + (rms_ramp[1] - rms_ramp[0]) * np.clip((r - lo_rpm) / max(1.0, hi_rpm - lo_rpm), 0.0, 1.0)
+    gain = target / 10 ** (db / 20)
+    mid = 0.5 * (g[:-1] + g[1:])
+    y = y * np.interp(np.arange(len(y)), mid, gain)
+    knee, ceil = 0.72, 0.92
+    above = np.maximum(0.0, np.abs(y) - knee)
+    return np.sign(y) * np.minimum(np.abs(y), knee + (ceil - knee) * np.tanh(above / (ceil - knee)))
+
+
+def cabin_sweep(x: np.ndarray, g: np.ndarray, on: bool, lo_rpm: float, hi_rpm: float) -> np.ndarray:
+    """A sweep as heard in the cockpit: `cabin`'s transfer function at each moment's revs, applied frame by frame (zero
+    phase, so the cycle starts still hold)"""
+    N, H = 4096, 2048
+    win = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N) / N)  # periodic Hann: at half-frame hops the frames sum to 1
+    freqs = np.fft.rfftfreq(2 * N, 1.0 / RATE)
+    mid = 0.5 * (g[:-1] + g[1:])
+    r = cycle_rpm(g)
+    pad = np.concatenate([np.zeros(N), x, np.zeros(2 * N)])
+    out = np.zeros(len(pad) + N)
+    for start in range(0, len(x) + N, H):
+        # The frame holds the take's samples start - N .. start
+        frame = pad[start:start + N] * win
+        rpm = float(np.interp(start - N / 2, mid, r))
+        tf = cabin_tf(float(np.clip((rpm - lo_rpm) / max(1.0, hi_rpm - lo_rpm), 0.0, 1.0)), on)(freqs)
+        # Zero-padded to twice its length and centred, so the two-sided response does not wrap
+        y = np.fft.irfft(np.fft.rfft(np.concatenate([np.zeros(N // 2), frame, np.zeros(N // 2)])) * tf, 2 * N)
+        out[start:start + 2 * N] += y
+    return out[N + N // 2:N + N // 2 + len(x)]
+
+
+def granular_tracks(on_take: Path, off_take: Path, idle_take: Path, lo_rpm: float, hi_rpm: float, skip_s: float = 1.0):
+    """The engine as rev sweeps for `granular-engine.ts`: (microphone, layer) -> (samples, cycle starts).
+
+    The on-load sweep is the reference; the overrun sweep's and the free idle's cycles are moved to line up with it
+    (`align_offset`), so the player's blend of the two adds up. The overrun track is the overrun sweep and then the
+    idle take after its first `skip_s` (the engine still settling), joined at a cycle start: below the sweep's revs,
+    or at the physics' idle, the player reads the free-running idle. Each piece is levelled on the loops' ramps, and
+    the cockpit's tracks go through `cabin_sweep` first."""
+    on, on_fwd, on_n = take_crank(on_take)
+    off, off_fwd, off_n = take_crank(off_take)
+    idle, idle_fwd, idle_n = take_crank(idle_take)
+    keep = idle_n >= skip_s * RATE
+    idle_fwd, idle_n = idle_fwd[keep], idle_n[keep]
+    g_on = cycle_starts(on_fwd, on_n)
+    on_shapes, on_rpm = cycle_shapes(on, g_on), cycle_rpm(g_on)
+    g = cycle_starts(off_fwd, off_n)
+    off_shift = align_offset(on_shapes, on_rpm, cycle_shapes(off, g), cycle_rpm(g), np.arange(1975.0, 8126.0, 75.0))
+    g_off = cycle_starts(off_fwd, off_n, off_shift)
+    g = cycle_starts(idle_fwd, idle_n)
+    r = cycle_rpm(g)
+    idle_shift = align_offset(on_shapes, on_rpm, cycle_shapes(idle, g), r, np.array([float(np.median(r))]), half=60.0)
+    g_idle = cycle_starts(idle_fwd, idle_n, idle_shift)
+    print(
+        f"  sweeps: {len(g_on) - 1} on-load cycles, {len(g_off) - 1} overrun moved {float(off_shift(np.array([3000.0]))[0]):.0f}"
+        f"..{float(off_shift(np.array([7000.0]))[0]):.0f} degrees (3000..7000 rpm), {len(g_idle) - 1} idle moved {float(idle_shift(np.array([2050.0]))[0]):.0f}"
+    )
+
+    def piece(x: np.ndarray, gr: np.ndarray, on_load: bool, cockpit: bool, lead: int = 0) -> tuple[np.ndarray, np.ndarray]:
+        y = cabin_sweep(x, gr, on_load, lo_rpm, hi_rpm) if cockpit else x
+        y = level_sweep(y, gr, ON_RMS if on_load else OFF_RMS, lo_rpm, hi_rpm)
+        a, b = max(0, int(np.floor(gr[0])) - lead), int(np.ceil(gr[-1])) + 1
+        return y[a:b], gr - a
+
+    # The join: the overrun's last 3 ms crossfade into the idle take's 3 ms before its first cycle (the slowest overrun
+    # cycles and the idle's are within the player's 3 % trigger, so it may play straight on across it)
+    xf = int(0.003 * RATE)
+    w = 0.5 - 0.5 * np.cos(np.pi * np.arange(xf) / xf)
+
+    out: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
+    for mic, cockpit in (("exhaust", False), ("cabin", True)):
+        out[(mic, "on")] = piece(on, g_on, True, cockpit)
+        a, ga = piece(off, g_off, False, cockpit)
+        b, gb = piece(idle, g_idle, False, cockpit, lead=xf)
+        # Joined at the overrun's last cycle end and the idle's first cycle start (each moved by under half a sample)
+        cut_a, cut_b = int(round(ga[-1])), int(round(gb[0]))
+        a = a[:cut_a].copy()
+        a[-xf:] = a[-xf:] * (1.0 - w) + b[cut_b - xf:cut_b] * w
+        b = b[cut_b:]
+        out[(mic, "off")] = (np.concatenate([a, b]), np.concatenate([ga[:-1], [float(cut_a)], gb[1:] - cut_b + cut_a]))
+    return out
 
 
 def gear_clack(view: str, rng: np.random.Generator) -> np.ndarray:
@@ -305,6 +484,8 @@ def main() -> None:
     ap.add_argument("--loop-seconds", type=float, default=2.6, help="The loops' length, for the manifest")
     ap.add_argument("--idle-take", type=Path, help="DriveRecorder --free-idle take (its .rpm.csv beside it) for the idle row")
     ap.add_argument("--idle-rpm", type=float, default=2047.0, help="The physics' idle: the row the idle take plays at")
+    ap.add_argument("--granular", type=Path, nargs=2, metavar=("ON", "OFF"),
+                    help="DriveRecorder --sweep takes (on load, overrun): the engine as rev sweeps (needs --idle-take with crank angles)")
     args = ap.parse_args()
 
     points = loop_points(args.bank)
@@ -399,6 +580,25 @@ def main() -> None:
         if fn in gains:
             entry["gain"] = gains[fn]
         manifest["oneshots"].append(entry)
+
+    if args.granular:
+        if not args.idle_take:
+            raise SystemExit("--granular needs --idle-take (recorded with crank angles)")
+        tracks = []
+        for (mic, layer), (y, gr) in granular_tracks(*args.granular, args.idle_take, lo_rpm, hi_rpm).items():
+            fn = f"sweep_{mic}_{layer}.ogg"
+            F1.encode_ogg(args.ffmpeg, y, out / fn, quality=6)
+            written.add(fn)
+            tracks.append({"file": fn, "layer": layer, "source": mic, "samples": int(len(y)), "grains": [round(float(v), 3) for v in gr]})
+            r = cycle_rpm(gr)
+            print(f"  {fn:<28} {len(y) / RATE:5.2f}s, {len(gr) - 1} cycles, {r.min():.0f}-{r.max():.0f} rpm, rms {rms(y):.3f}")
+        # The cockpit's sweeps went through the cabin, so each view hears one microphone; every head turns with the
+        # crank, so a blend of the layers (a blip, a lift) is one engine
+        manifest["granular"] = {
+            "tracks": tracks,
+            "mix": {"ext": {"exhaust": 1.0, "cabin": 0.0}, "int": {"exhaust": 0.0, "cabin": 1.0}},
+            "lockstep": True,
+        }
 
     for p in out.glob("*.ogg"):
         if p.name not in written:
