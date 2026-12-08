@@ -33,6 +33,11 @@ const USED = "librecorsa-files-v1-used";
 const LEGACY_PREFIX = "librecorsa-assets-";
 /** Folders (under the site's base path) of hosted files: models, textures, sounds, track data */
 const ASSET_PATH = /\/(tracks|cars|lc26|gt3|audio)\/[^?#]+\.(glb|gltf|bin|webp|png|jpg|jpeg|ktx2|ogg|wav|mp3|json)$/i;
+/**
+ * Content-hashed circuit GLBs (ktx2-models.ts, model-builds.ts, venue-models.ts): their 8+ hex build hash in the
+ * filename changes whenever the file is rebuilt, so a kept copy is served cache-first with zero network round-trip.
+ */
+const IMMUTABLE_ASSET = /\/tracks\/[^?#]+\.[0-9a-f]{8,}\.glb$/i;
 /** The KTX2 texture transcoder (src/lib/render/ktx2.ts), which a phone fetches with every circuit: kept and checked the same way */
 const TRANSCODER_PATH = /\/basis\/basis_transcoder\.(js|wasm)$/;
 /** The site's base path, where this file is served (`/` or `/<base>/`) */
@@ -136,13 +141,14 @@ async function serve(event, key, later) {
     later.push(sweep(0, "", { ifDue: true }));
   }
   const seen = event.clientId ? `${event.clientId} ${key}` : "";
+  const immutable = IMMUTABLE_ASSET.test(key);
   const files = await caches.open(FILES);
   const kept = await files.match(key);
   // Downloaded past the browser's own cache: a copy from there would keep the headers of when it was stored (an older
   // server's, without X-File-Size for the loading bar), and the file would sit on disk twice
-  if (!kept || !validator(kept)) return keep(later, files, key, await fetch(event.request, { cache: "no-store" }), !!kept, seen);
+  if (!kept || (!immutable && !validator(kept))) return keep(later, files, key, await fetch(event.request, { cache: "no-store" }), !!kept, seen, immutable);
 
-  if (seen && checked.has(seen)) {
+  if (immutable || (seen && checked.has(seen))) {
     later.push(touch(key));
     return kept;
   }
@@ -193,8 +199,8 @@ async function check(key, kept) {
 }
 
 /** Serves a download and keeps it as it arrives (`replacing`: the copy kept under this name is out of date) */
-function keep(later, files, key, res, replacing, seen) {
-  const keepIt = keepable(res);
+function keep(later, files, key, res, replacing, seen, immutable = false) {
+  const keepIt = keepable(res, immutable);
   const copy = keepIt ? res.clone() : null;
   const tally = keepIt ? res.clone() : null;
   later.push(
@@ -230,9 +236,9 @@ function roomFor(need) {
   return keptBytes !== null && keptBytes + need <= keptLimit;
 }
 
-/** A whole, successful same-origin response that can be checked later (an ETag or Last-Modified) */
-function keepable(res) {
-  if (res.status !== 200 || res.type !== "basic" || !validator(res)) return false;
+/** A whole, successful same-origin response (mutable files also need an ETag or Last-Modified so they can be checked later) */
+function keepable(res, immutable = false) {
+  if (res.status !== 200 || res.type !== "basic" || (!immutable && !validator(res))) return false;
   return !/no-store/i.test(res.headers.get("cache-control") || "");
 }
 
