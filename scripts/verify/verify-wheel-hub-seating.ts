@@ -9,7 +9,7 @@
  *   slides off the kerb's face; the hub seating moves it within 1 mm of what the physics' hub moves in every tick.
  * - The drawn hub keeps a steady height over the physics' (the drawn tyre's radius over the physics tyre's).
  * - A loaded tyre never floats over the road under its tread, either way.
- * - The arms' outer ends stay on the wheel.
+ * - The arms' outer ends stay on the wheel, the wishbones' too where their hinge is tilted and the hub rises straight.
  * - The worker path (states captured, cloned, applied and carried forward to 60 fps frames) draws the hub where the
  *   physics has it at the frame's time, carried by the hub's own rate.
  */
@@ -80,8 +80,8 @@ check(
 );
 const armMiss = Math.max(...run.ticks.map((t) => t.armMissMm));
 check(
-  "The suspension arms' outer ends stay on the wheel (the wishbones swing as one piece: a few mm)",
-  probeRig.armTips.length === 18 && armMiss <= 5,
+  "The suspension arms' outer ends stay on the wheel (the wishbones swing, shear along their hinge and stretch), within 1 mm",
+  probeRig.armTips.length === 18 && armMiss <= 1,
   `${rig.armTips.length} arms, worst ${armMiss.toFixed(2)} mm`
 );
 
