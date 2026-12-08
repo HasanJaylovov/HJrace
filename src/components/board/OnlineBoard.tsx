@@ -237,6 +237,7 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
   }, [filtersOpen]);
   const noAssists = !event && filterPrefs.noAssists;
   const wetOnly = !event && filterPrefs.wetOnly;
+  const damageOnly = !event && filterPrefs.damageOnly;
 
   // The board read: the caller's pick, else the one picked here, else the one laps go on now; a pick is held by its id
   // and found again on each circuit. A challenge week that ended with no laps on the current board but laps on an older
@@ -258,10 +259,10 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
   };
   /** The car's revision on that board */
   const physics = car === ALL_CARS ? 0 : revisionOnBoard(version, car);
-  const filtersOn = [noAssists, wetOnly].filter(Boolean).length;
+  const filtersOn = [noAssists, wetOnly, damageOnly].filter(Boolean).length;
 
   // The board shown: another circuit, car, week, realism board, filter or physics board starts on its first page again
-  const base = `${circuit}|${car}|${physics}|${version}|${eventId}|${event ? "" : realism}|${noAssists}|${wetOnly}`;
+  const base = `${circuit}|${car}|${physics}|${version}|${eventId}|${event ? "" : realism}|${noAssists}|${wetOnly}|${damageOnly}`;
   const [paging, setPaging] = useState({ base, page: 1 });
   const page = paging.base === base ? paging.page : 1;
   const [reload, setReload] = useState(0);
@@ -279,6 +280,7 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
     if (!event) filter.realism = realism;
     if (noAssists) filter.assists = "pro";
     if (wetOnly) filter.surface = "wet";
+    if (damageOnly) filter.damage = true;
     void fetchBoardPage(circuit, car, {
       filter,
       physics: car === ALL_CARS ? undefined : physics,
@@ -369,7 +371,7 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
   });
 
   const clearFilters = () => {
-    updateFilterPref({ noAssists: false, wetOnly: false });
+    updateFilterPref({ noAssists: false, wetOnly: false, damageOnly: false });
   };
 
   const ghostsHere = Boolean(onRaceGhost) && circuit === ghostCircuit;
@@ -396,17 +398,19 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
       code: e.code,
       title: e.name,
       input: e.conditions?.input,
+      damage: e.conditions?.damage,
+      // A challenge's laps were all driven to its assists
+      assists: event ? undefined : e.conditions?.assists,
       badges: badgesFor(fetchedBadges, e.name),
       tag: tag ? (
         <Badge tone={{ color: tag.color }} size="sm" className="max-w-[9rem] truncate">
           {tag.label}
         </Badge>
       ) : undefined,
-      // A challenge's laps were all driven to its rules: show condition pills on open boards, date on all
+      // A challenge's laps were all driven to its rules: show condition pills on open boards, date on all. The assists
+      // are the icon beside the name
       meta:
-        e.conditions && !event ? (
-          <LapConditionBadges assists={e.conditions.assists} realism={e.conditions.realism} surface={e.conditions.surface} />
-        ) : undefined,
+        e.conditions && !event ? <LapConditionBadges realism={e.conditions.realism} surface={e.conditions.surface} /> : undefined,
       detail: new Date(e.recordedAt).toLocaleDateString(),
       detailTitle: `${e.conditions && !event ? `${boardLabel(e.conditions)} · ` : ""}${new Date(e.recordedAt).toLocaleString()}`,
       lapMs: e.lapTimeMs,
@@ -561,6 +565,9 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
           <SettingRow label={tx("wetLaps")}>
             <Toggle checked={wetOnly} onChange={(v) => updateFilterPref({ wetOnly: v })} />
           </SettingRow>
+          <SettingRow label={tx("damageLaps")}>
+            <Toggle checked={damageOnly} onChange={(v) => updateFilterPref({ damageOnly: v })} />
+          </SettingRow>
         </div>
       ) : null}
 
@@ -622,6 +629,8 @@ export const OnlineBoard: React.FC<OnlineBoardProps> = ({
                     code: me.entry.code,
                     title: me.entry.name,
                     input: me.entry.conditions?.input,
+                    damage: me.entry.conditions?.damage,
+                    assists: event ? undefined : me.entry.conditions?.assists,
                     badges: badgesFor(fetchedBadges, me.entry.name),
                     detail: new Date(me.entry.recordedAt).toLocaleDateString(),
                     lapMs: me.entry.lapTimeMs,

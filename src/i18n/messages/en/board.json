@@ -15,6 +15,9 @@
   "input": {
     "drivenWith": "Driven with: {input, select, keyboard {Keyboard} controller {Controller} wheel {Wheel} other {Touch screen}}"
   },
+  "flags": {
+    "damage": "Driven with car damage on"
+  },
   "conditions": {
     "full": "Full",
     "fullTitle": "Full realism: complete tyre wear, thermal grip and wet-weather model",
@@ -55,6 +58,7 @@
     "fullRealism": "Full realism",
     "realismBoard": "Realism leaderboard",
     "wetLaps": "Wet laps",
+    "damageLaps": "Damage on",
     "fastestOnBoard": "Fastest on this board",
     "loading": "Loading online times…",
     "loadFailed": "Couldn''t load online times.",

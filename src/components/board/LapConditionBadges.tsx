@@ -8,7 +8,8 @@ import type { SimRealism } from "@/lib/sim/sim-realism";
 import { Badge, type BadgeToneProp, type BadgeVariant } from "@/components/ui/Badge";
 
 export interface LapConditionBadgesProps {
-  assists: AssistPreset;
+  /** Left out where the assists show another way (the icon beside a board row's name) */
+  assists?: AssistPreset;
   realism: SimRealism;
   surface?: "dry" | "wet";
   className?: string;
@@ -65,15 +66,17 @@ const ASSIST_PILL: Record<AssistPreset, { label: MessageKey; tone: BadgeToneProp
 export const LapConditionBadges: React.FC<LapConditionBadgesProps> = ({ assists, realism, surface, className = "" }) => {
   useI18nState();
   const r = REALISM_PILL[realism];
-  const a = ASSIST_PILL[assists];
+  const a = assists ? ASSIST_PILL[assists] : null;
   return (
     <span className={`inline-flex shrink-0 flex-wrap items-center gap-1 ${className}`}>
       <Badge size="sm" tone={r.tone} variant={r.variant} title={t(r.title)} className="px-1.5">
         {t(r.label)}
       </Badge>
-      <Badge size="sm" tone={a.tone} variant={a.variant} title={t(a.title)} className="px-1.5">
-        {t(a.label)}
-      </Badge>
+      {a ? (
+        <Badge size="sm" tone={a.tone} variant={a.variant} title={t(a.title)} className="px-1.5">
+          {t(a.label)}
+        </Badge>
+      ) : null}
       {surface === "wet" ? (
         <Badge size="sm" tone="info" variant="outline" icon="weatherRain" title={t("board.conditions.wetTitle")} className="px-1.5">
           {t("board.conditions.wet")}
