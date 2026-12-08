@@ -24,6 +24,7 @@ import type { CarId } from "@/lib/cars/car-registry";
 import type { DamageLevel } from "@/lib/sim/car-damage";
 import type { QualifyingMinutes } from "@/lib/sim/qualifying";
 import type { RaceSetup } from "@/lib/sim/race-setup";
+import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { aiSkillModifiers } from "@/lib/sim/ai-tuning";
 import { aiQualifyingMs } from "@/lib/sim/qualifying";
@@ -67,6 +68,11 @@ export interface RaceSettings {
   /** Cars on the grid, the player's included */
   gridSize: number;
   qualifying: QualifyingMinutes;
+  /**
+   * Adaptive AI: the field's skill follows the player's pace (adaptive-ai.ts). Absent: the fixed `aiLevel`. While set,
+   * `aiLevel` still holds the fixed level nearest below the field's skill, so an older build reads a level it knows
+   */
+  adaptive?: true;
 }
 
 export interface SeasonSettings {
@@ -102,6 +108,19 @@ export interface RoundResult {
   mult: number;
   /** The whole field's places */
   lines: RoundLine[];
+  // ---- Scoring version 2 (score-v2.ts): absent in rounds raced before it, and in seasons on version 1
+  /** Laps completed clean: no track-limit strike, no contact charged to the player, no off-track, no pit-lane speeding */
+  cleanLaps?: number;
+  /** The player's mean position at the end of each completed lap */
+  avgPos?: number;
+  /** Incidents charged to the player in the race */
+  incidents?: number;
+  /** The lowest realism level in force at any point of the race */
+  realism?: SimRealism;
+  /** Mulligans spent on this round before the run that counted */
+  retries?: number;
+  /** The field's AI skill the race was run at, while adaptive */
+  aiSkill?: number;
 }
 
 export interface SeasonState {
@@ -126,6 +145,15 @@ export interface SeasonState {
   racing?: number;
   /** The season's test days, one per circuit and car (absent before the first, and in saves from before they were kept) */
   tests?: TestDayResult[];
+  /**
+   * The race scoring the season is on, set when it starts: 2 is score-v2.ts; absent is version 1 (`raceScore` here).
+   * A season finishes on the version it started with, and a round's stored score is never worked out again
+   */
+  scoring?: 2;
+  /** The field's AI skill (0-100) while the race settings are adaptive (adaptive-ai.ts) */
+  adaptiveSkill?: number;
+  /** Mulligans spent on the round under way, cleared when the round is recorded */
+  roundRetries?: number;
 }
 
 /** A season's test day on one circuit in one car: its laps, the player's best, the lap aimed at */
@@ -147,6 +175,8 @@ export interface SeasonRecord {
   position: number;
   points: number;
   promoted: boolean;
+  /** The race scoring the season was on (`SeasonState.scoring`); absent: version 1 */
+  scoring?: 2;
   objectivesDone: number;
   objectivesTotal: number;
   mulligansUsed: number;
