@@ -151,7 +151,7 @@ export const RacesCard: React.FC<RacesCardProps> = ({
       title={shown ? trackName(shown.trackId) : tx("region")}
       description={
         shown
-          ? `${tx("description", { car: carTitle(shown), laps: shown.laps, interval: every })}${raceStartSuffix(startTypeForClass(vehicleClassOf(shown.vehicle)), " · ")}`
+          ? `${shown.raceMinutes !== undefined ? tx("descriptionTimed", { car: carTitle(shown), minutes: shown.raceMinutes, interval: every }) : tx("description", { car: carTitle(shown), laps: shown.laps, interval: every })}${raceStartSuffix(startTypeForClass(vehicleClassOf(shown.vehicle)), " · ")}`
           : undefined
       }
       bodyClassName="gap-4"
@@ -246,8 +246,15 @@ export const RacesCard: React.FC<RacesCardProps> = ({
                   <span className="truncate text-[14px] font-semibold" title={trackName(r.trackId)}>
                     {trackName(r.trackId)}
                   </span>
-                  <span className="truncate text-[12px] text-lc-fog">{tx("raceCar", { car: carTitle(r), laps: r.laps })}</span>
+                  <span className="truncate text-[12px] text-lc-fog">
+                    {r.raceMinutes !== undefined ? tx("raceCarTimed", { car: carTitle(r), minutes: r.raceMinutes }) : tx("raceCar", { car: carTitle(r), laps: r.laps })}
+                  </span>
                 </span>
+                {r.raceMinutes !== undefined ? (
+                  <Badge tone="neutral" variant="soft">
+                    {tx("long")}
+                  </Badge>
+                ) : null}
                 {r.fixedSetup ? (
                   <Badge tone="neutral" variant="soft">
                     {rx("fixedSetup")}

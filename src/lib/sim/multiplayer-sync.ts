@@ -2840,7 +2840,8 @@ export class MultiplayerSyncManager {
         return;
       }
       const url = config.races
-        ? onlineSocketUrl(`/races/${which}?peer=${encodeURIComponent(this.localPeerId)}&token=${token}&v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}`)
+        ? // (`timed=1`: this build runs timed races, so the hourly long race takes it)
+          onlineSocketUrl(`/races/${which}?peer=${encodeURIComponent(this.localPeerId)}&token=${token}&v=${PROTOCOL_VERSION}&sched=${RACE_SCHEDULE_VERSION}&timed=1`)
         : null;
       if (!url) {
         this.failRace(tx('game.connection.racesOff'));

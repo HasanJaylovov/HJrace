@@ -4,15 +4,18 @@
  * the App Store app or a clock a minute off still shows and loads the race the server will run. Only the Worker and
  * the checks import this file (scripts/verify/verify-race-schedule.ts holds every other file to that).
  *
- * Every hour's first race is the weekly challenge's race pair (weekly-challenge.ts `race`), unless its car has no passed
- * AI plan check on its circuit (WEEKLY_PAIRS_WITHOUT_PLAN): then that week every race is dealt from the list. The other
- * races take the pairs of RACE_PAIRS in a shuffled order, a new order every UTC day, with no circuit (venue) and no car
- * twice in a row, around the weekly races too. A day's order depends on that day alone (its first race is a weekly one,
- * or in a week without one a pair drawn for the day), so the server works out any race without looking back further.
+ * Every hour's first race (at :00) is the hourly long race (#413): a timed race of 30 to 45 minutes on a pair of
+ * LONG_RACE_PAIRS, its pair and its time worked out from its slot alone (`longRaceOf`). The race at half past (:30) is
+ * the weekly challenge's race pair (weekly-challenge.ts `race`), unless its car has no passed AI plan check on its
+ * circuit (WEEKLY_PAIRS_WITHOUT_PLAN): then that week it is dealt from the list like the others. The other races take
+ * the pairs of RACE_PAIRS in a shuffled order, a new order every UTC day, with no circuit (venue) and no car twice in a
+ * row, around the long and weekly races too. A day's order depends on that day alone (its first race is a long one), so
+ * the server works out any race without looking back further.
  *
  * No three.js, no DOM: the Worker imports this file.
  */
 import { DEFAULT_RACE_SLOT_S, raceSlot } from "./race-schedule";
+import { timedRaceLapEstimate } from "../sim/race-length";
 import { challengeAt, challengeRaceLapS, WEEKLY_FIXED_SETUP_FROM_MS } from "./weekly-challenge";
 import type { VehicleModelId } from "@/types/f1";
 
@@ -47,10 +50,15 @@ export interface ScheduledRace {
   laps: number;
   /** The car's ideal lap there (s): what the laps were worked out from */
   lapS: number;
-  /** The weekly challenge's race (the hour's first race, in a week whose pair has a passed plan check) */
+  /** The weekly challenge's race (the race at half past the hour, in a week whose pair has a passed plan check) */
   weekly: boolean;
   /** The id of the challenge week the race is in ("2026-W49"): its assists and realism are the race's */
   week: string;
+  /**
+   * The hourly long race's time (min, race-length.ts): a timed race, `laps` an estimate of it for a build from before
+   * timed races (the race server takes no such build into it). Absent: a race over `laps`
+   */
+  raceMinutes?: number;
   /**
    * Every car races the car's own setup (`fixedSetupSlot`): its chassis setup, tyre pressures and aero package, put on
    * before the grid, each driver's garage setup back after the race. Absent: each car on its driver's setup (and in a
@@ -207,16 +215,51 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
 /** The key of a pair in WEEKLY_PAIRS_WITHOUT_PLAN */
 export const planKeyOf = (p: Pick<RacePair, "trackId" | "vehicle">): string => `${p.trackId}|${p.vehicle}`;
 
-/** The hour's first race: the previous slot started in an earlier hour (at :00 with 15-minute slots) */
-export const isWeeklySlot = (index: number, slotS: number): boolean =>
+/** The long races' times (min): one per hour, drawn from its slot (`longRaceOf`) */
+export const LONG_RACE_MINUTES = [30, 35, 40, 45] as const;
+
+/** The laps a long race of `minutes` takes at a good pace (DRIVER_PACE on its ideal lap of `lapS`): its estimate */
+export const longRaceLapsFor = (minutes: number, lapS: number): number => timedRaceLapEstimate(minutes, lapS * DRIVER_PACE);
+
+/**
+ * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the LMDh
+ * prototype, the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb, no kart track, no drift
+ * layout). Each was run as a 45-minute race against five AI cars (scratchpad probe on the AI race, 8 Dec 2026): the AI
+ * finished it with no car out, and its tyres stayed off their cliff (race-length.ts; online there is no pit stop, so a
+ * race has to be run on one set)
+ */
+export const LONG_RACE_PAIRS: readonly RacePair[] = [
+  { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
+  { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
+  { trackId: "okayama", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 89.4 },
+  { trackId: "vir", vehicle: "amg-gt3", lapS: 104.6 },
+  { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
+  { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
+  { trackId: "sebring", vehicle: "lc-lmdh", lapS: 111.9, ownDriver: true },
+  { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
+  { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
+  { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+];
+
+/** The hour's first race: the previous slot started in an earlier hour (at :00 with 15-minute slots). The long race */
+export const isLongRaceSlot = (index: number, slotS: number): boolean =>
   Math.floor((index * slotS * 1000) / HOUR_MS) !== Math.floor(((index - 1) * slotS * 1000) / HOUR_MS);
 
 /**
- * The races run on the car's own setup: the hour's first race (at :00, one race in four with 15-minute slots), from the
+ * The weekly race's slot: the first race from half past the hour on (at :30 with 15-minute slots), unless that is the
+ * hour's first race too (slots of half an hour or more: the long race comes first)
+ */
+export const isWeeklySlot = (index: number, slotS: number): boolean =>
+  !isLongRaceSlot(index, slotS) &&
+  Math.floor((index * slotS * 1000 - HOUR_MS / 2) / HOUR_MS) !== Math.floor(((index - 1) * slotS * 1000 - HOUR_MS / 2) / HOUR_MS);
+
+/**
+ * The races run on the car's own setup: the weekly race's slot (at :30, one race in four with 15-minute slots), from the
  * week the weekly challenge itself went to the fixed setup (2026-W50, `WEEKLY_FIXED_SETUP_FROM_MS`). In a week whose
  * pair races, that is the weekly race: the same car and circuit as the week's time trial, on the same setup. In a week
- * without one it is the list's pair dealt for the slot, so the rule stays "the top of every hour" either way. The rule
- * goes by the slot alone, so every split of a race and the server's look ahead agree
+ * without one it is the list's pair dealt for the slot, so the rule stays "half past every hour" either way. The long
+ * race at :00 runs each driver's own setup. The rule goes by the slot alone, so every split of a race and the server's
+ * look ahead agree
  */
 export const fixedSetupSlot = (index: number, slotS: number): boolean =>
   index * slotS * 1000 >= WEEKLY_FIXED_SETUP_FROM_MS && isWeeklySlot(index, slotS);
@@ -230,7 +273,7 @@ export function weeklyPair(startsMs: number): RacePair {
   return { trackId, vehicle, ...(car !== undefined ? { car } : {}), lapS };
 }
 
-/** The week's pair races at the top of every hour in the week of `startsMs`: its car has a passed plan check there */
+/** The week's pair races at half past every hour in the week of `startsMs`: its car has a passed plan check there */
 export function weeklyRaceRuns(startsMs: number): boolean {
   const { trackId, vehicle } = challengeAt(startsMs).race;
   return !WEEKLY_PAIRS_WITHOUT_PLAN.has(planKeyOf({ trackId, vehicle }));
@@ -265,16 +308,69 @@ function dealtPairs(day: number, pairs: readonly RacePair[]): RacePair[] {
   return pairs.filter((p) => !(p.trackId === week.trackId && p.vehicle === week.vehicle));
 }
 
-/** The first race of a day in a week without a weekly race: a pair drawn for that day alone */
-function dayOpener(day: number, pairs: readonly RacePair[]): RacePair {
-  return deckOf(dealtPairs(day, pairs), day, -1)[0];
+/** The long races' deck `deck`: the pool shuffled (a Fisher-Yates shuffle on the deck's own seed) */
+function longDeckRaw(pool: readonly RacePair[], deck: number): RacePair[] {
+  const next = rng(Math.imul(deck + 1, 0x27d4eb2f) ^ 0x165667b1);
+  const out = [...pool];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
-/** The pair of a day's first race, worked out without dealing the day: its weekly race or the day's opener */
-function firstPairOf(day: number, slotS: number, pairs: readonly RacePair[]): RacePair {
-  const index = Math.ceil((day * DAY_MS) / (slotS * 1000));
-  const weekly = weeklyRaceRuns(day * DAY_MS) && isWeeklySlot(index, slotS);
-  return dealtPairs(day, pairs).length === 0 || weekly ? weeklyPair(index * slotS * 1000) : dayOpener(day, pairs);
+/** The long races' deck `deck`, never opening on the pair the deck before ended on (so no pair runs two hours running) */
+function longDeck(pool: readonly RacePair[], deck: number): RacePair[] {
+  const out = longDeckRaw(pool, deck);
+  // (a swap of the first two never moves the last pair of a deck of three or more: the deck before's last is its raw one)
+  if (out.length >= 3) {
+    const before = longDeckRaw(pool, deck - 1);
+    if (out[0] === before[before.length - 1]) [out[0], out[1]] = [out[1], out[0]];
+  }
+  return out;
+}
+
+/** The long races' pair of hour `hour` (since the epoch) as the decks deal it, every pair once a deck */
+function longDealt(hour: number, pool: readonly RacePair[]): RacePair {
+  const deck = Math.floor(hour / pool.length);
+  return longDeck(pool, deck)[hour - deck * pool.length];
+}
+
+/**
+ * The long race of slot `index` (an hour's first, `isLongRaceSlot`): its pair, the hours taking LONG_RACE_PAIRS in
+ * shuffled decks one after another (every pair once a deck, none two hours running), and its time, drawn from
+ * LONG_RACE_MINUTES for the hour. The week's own pair races at half past the hour: an hour dealt it takes the next
+ * pair of its deck that is neither that nor the hour before's or after's. Worked out from the slot alone, so every
+ * split and the look ahead agree
+ */
+export function longRaceOf(index: number, slotS: number = DEFAULT_RACE_SLOT_S, pool: readonly RacePair[] = LONG_RACE_PAIRS): { pair: RacePair; minutes: number } {
+  const startsMs = index * slotS * 1000;
+  const hour = Math.floor(startsMs / HOUR_MS);
+  const week = weeklyPair(startsMs);
+  const isWeek = (p: RacePair) => p.trackId === week.trackId && p.vehicle === week.vehicle;
+  let pair = longDealt(hour, pool);
+  if (isWeek(pair) && pool.length >= 4) {
+    const deck = Math.floor(hour / pool.length);
+    const cards = longDeck(pool, deck);
+    const at = hour - deck * pool.length;
+    const before = longDealt(hour - 1, pool);
+    const after = longDealt(hour + 1, pool);
+    for (let k = 1; k < cards.length; k++) {
+      const c = cards[(at + k) % cards.length];
+      if (!isWeek(c) && c !== before && c !== after) {
+        pair = c;
+        break;
+      }
+    }
+  }
+  const minutes = LONG_RACE_MINUTES[Math.floor(rng(Math.imul(hour, 0x9e3779b1) ^ 0x7f4a7c15)() * LONG_RACE_MINUTES.length)];
+  return { pair, minutes };
+}
+
+/** The pair of a race fixed by its slot (a long race, or in a week with one the weekly race); null for a dealt one */
+function fixedPairOf(index: number, slotS: number, weekly: boolean): RacePair | null {
+  if (isLongRaceSlot(index, slotS)) return longRaceOf(index, slotS).pair;
+  return weekly && isWeeklySlot(index, slotS) ? weeklyPair(index * slotS * 1000) : null;
 }
 
 /** The pairs of a day's races, by slot index; the last few days are kept, per list of pairs */
@@ -284,11 +380,12 @@ const DAY_CACHE_SIZE = 6;
 const RECENT_RACES = 6;
 
 /**
- * The pairs of every race starting on UTC day `day`, in order. The first is a weekly race (the previous slot started in
- * the day before), or in a week without one the day's opener (`dayOpener`), so nothing here depends on another day but
- * for the first race of the next one, which is one of those too. The other races deal from shuffled decks of the pairs:
- * each takes the first pair left in the deck that clashes with neither the race before nor, before a weekly race or the
- * next day's first, the race after; a deck that runs out of such pairs is topped up with the next.
+ * The pairs of every race starting on UTC day `day`, in order. The first is a long race (the previous slot started in
+ * the day before, so in an earlier hour), so nothing here depends on another day but for the first race of the next
+ * one, which is a long race too. The long races and the weekly races are fixed by their slots (`fixedPairOf`). The other
+ * races deal from shuffled decks of the pairs: each takes the first pair left in the deck that clashes with neither the
+ * race before nor, before a long or a weekly race, the race after; a deck that runs out of such pairs is topped up with
+ * the next.
  */
 function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<number, RacePair> {
   let dayCache = dayCaches.get(pairs);
@@ -308,20 +405,16 @@ function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<n
   let prev: RacePair | null = null;
   const recent: RacePair[] = [];
   for (let index = first; index < end; index++) {
-    if (dealt.length === 0 || (weekly && isWeeklySlot(index, slotS))) {
-      prev = weeklyPair(index * slotMs);
+    const fixed = fixedPairOf(index, slotS, weekly);
+    if (fixed || dealt.length === 0) {
+      // (nothing to deal: the week's own pair stands in)
+      prev = fixed ?? weeklyPair(index * slotMs);
       out.set(index, prev);
       continue;
     }
-    if (index === first) {
-      // A week without a weekly race: the day opens on a pair drawn for it
-      prev = firstPairOf(day, slotS, pairs);
-      recent.push(prev);
-      out.set(index, prev);
-      continue;
-    }
-    // The race after, where it is fixed: a weekly race, or the next day's first
-    const after = index + 1 === end ? firstPairOf(day + 1, slotS, pairs) : weekly && isWeeklySlot(index + 1, slotS) ? weeklyPair((index + 1) * slotMs) : null;
+    // The race after, where it is fixed: a long race (the next day's first among them) or a weekly race. (The next
+    // day's week may differ, but its first race is always a long one)
+    const after = fixedPairOf(index + 1, slotS, weekly && index + 1 < end);
     // A pair dealt in the last few races is taken again only when nothing else fits (a fresh deck's first pairs may
     // be the last deck's last)
     const fits = (p: RacePair, ahead: boolean, fresh: boolean) =>
@@ -353,7 +446,8 @@ function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<n
 export function scheduledRace(index: number, slotS: number = DEFAULT_RACE_SLOT_S, pairs: readonly RacePair[] = RACE_PAIRS): ScheduledRace {
   const slot = raceSlot(index, slotS);
   const day = Math.floor(slot.startsMs / DAY_MS);
-  const pair = dayPairs(day, slotS, pairs).get(index) ?? weeklyPair(slot.startsMs);
+  const long = isLongRaceSlot(index, slotS) ? longRaceOf(index, slotS) : null;
+  const pair = long?.pair ?? dayPairs(day, slotS, pairs).get(index) ?? weeklyPair(slot.startsMs);
   const week = challengeAt(slot.startsMs).id;
   return {
     index,
@@ -361,7 +455,9 @@ export function scheduledRace(index: number, slotS: number = DEFAULT_RACE_SLOT_S
     trackId: pair.trackId,
     vehicle: pair.vehicle,
     ...(pair.car !== undefined ? { car: pair.car } : {}),
-    laps: raceLapsFor(pair.lapS),
+    // A long race: its time, and the laps it takes at a good pace (for a build from before timed races)
+    laps: long ? longRaceLapsFor(long.minutes, pair.lapS) : raceLapsFor(pair.lapS),
+    ...(long ? { raceMinutes: long.minutes } : {}),
     lapS: pair.lapS,
     weekly: isWeeklySlot(index, slotS) && weeklyRaceRuns(slot.startsMs),
     week,

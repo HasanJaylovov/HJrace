@@ -199,7 +199,7 @@ const placeOf = (res: SubmitResult): { rank: number; total: number | null; chall
 /** The car a week's challenge or its races are driven in: the one it names when this copy lists it, else the vehicle's */
 const weekCar = (rules: { vehicle: VehicleModelId; car?: string }) => CARS.find((c) => c.id === rules.car && c.physics === rules.vehicle) ?? carForVehicle(rules.vehicle);
 /** A race's circuit, car and laps: a scheduled race's as its server said them (race-results.ts ScheduledRaceInfo) */
-type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "fixedSetup">;
+type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "raceMinutes" | "fixedSetup">;
 /** The scheduled race being joined, as the Races card had it from the server, until its own welcome says it */
 let joiningRace: Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "week" | "fixedSetup"> | null = null;
 /** A scheduled race's rules (race-entry.ts), at its circuit's own time of day where it has one (a night race) */
@@ -2653,7 +2653,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (mp.inScheduledRace && start.grid.length <= 1) {
         // The race as its server said it (the welcome), else as its start does
         const said = mp.scheduledRace;
-        const race = said ?? (start.trackId && start.vehicle ? { trackId: start.trackId, vehicle: start.vehicle, laps: start.laps, week: challengeAt(Date.now()).id } : null);
+        const race =
+          said ??
+          (start.trackId && start.vehicle
+            ? { trackId: start.trackId, vehicle: start.vehicle, laps: start.laps, ...(start.raceMinutes !== undefined ? { raceMinutes: start.raceMinutes } : {}), week: challengeAt(Date.now()).id }
+            : null);
         mp.leaveScheduledRace();
         if (race) soloRaceRef.current(race);
         return;

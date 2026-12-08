@@ -11,12 +11,13 @@
  *                     and their pings and pongs (each car measures its delay to each other)
  *                     { t: "closed" | "full" | "started" | "taken" | "bad" | "update" } when it won't take the socket,
  *                     { t: "banned" } when the car's name, driver key or player account is barred (driver_bans)
- *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`)
+ *                     ("update": the game is another version than this server's, PROTOCOL_VERSION, which it says in `v`,
+ *                     or a timed race, the hourly long race, has a game whose socket doesn't say `timed=1`)
  * Only the server ever sends a lobby, a start or a result. A socket speaks for one car: the id it connected with.
  *
  * The official result (src/lib/net/official-result.ts): each car reports its finish once; the server keeps the reports
  * in its storage (it can be evicted mid-race), sends the result as they come in, and makes it final when the whole grid
- * is in or 90 s after the first finish, then stores it on D1 (results.ts). A name counts there only when the car proved
+ * is in or 90 s after the first finish (a timed race: up to a lap and a half after), then stores it on D1 (results.ts). A name counts there only when the car proved
  * it with its driver key (`identify`, kept as its SHA-256 only); a finisher under a name nobody holds claims it then.
  *
  * Race control (src/lib/net/steward, #251): every car's state and contact report goes to the race's steward, whose
@@ -52,6 +53,7 @@
  * A race kept by a server from before that (no pair stored: the 20-minute slots) takes nobody and closes at its alarm.
  */
 import { RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot } from "../../src/lib/net/race-schedule";
+import { isRaceMinutes } from "../../src/lib/sim/race-length";
 import { DRIVER_PACE, scheduledRace, type ScheduledRace } from "../../src/lib/net/race-rotation";
 import { lapPhysicsVersion } from "../../src/lib/sim/lap-types";
 import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, setStewardTally, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
@@ -104,8 +106,12 @@ const STEWARD_CALL_WRITE_MS = 250;
 const INCIDENT_WRITE_MS = 2_000;
 /** The calls that change a car's race or the result: stored before any car hears them */
 const BINDING_CALLS: ReadonlySet<StewardCallKind> = new Set<StewardCallKind>(["time_penalty", "dq", "pits", "removed", "ghost"]);
-/** The room closes this long after the lights: a lap is never more than a few minutes, plus time to read the results */
-const roomLifeMs = (laps: number) => (laps * 4 + 10) * 60_000;
+/**
+ * The room closes this long after the lights: a lap is never more than a few minutes, plus time to read the results. A
+ * timed race (the hourly long race): its time, the leader's last lap and a lapped car's after it, and the results
+ */
+const roomLifeMs = (race: Pick<RaceStartInfo, "laps" | "raceMinutes">) =>
+  (isRaceMinutes(race.raceMinutes) ? race.raceMinutes + 20 : race.laps * 4 + 10) * 60_000;
 /** A lap under 60 % of the race's planned lap (the car's ideal lap there, at a good pace) is not believable */
 const minLapS = (pair: Pick<ScheduledRace, "lapS">) => 0.6 * pair.lapS * DRIVER_PACE;
 /**
@@ -157,6 +163,7 @@ export function publicPair(pair: ScheduledRace): {
   vehicle: VehicleModelId;
   car?: string;
   laps: number;
+  raceMinutes?: number;
   weekly: boolean;
   week: string;
   fixedSetup?: true;
@@ -165,7 +172,9 @@ export function publicPair(pair: ScheduledRace): {
     trackId: pair.trackId,
     vehicle: pair.vehicle,
     ...(pair.car !== undefined ? { car: pair.car } : {}),
+    // (a timed race: its time, the laps an estimate a build from before timed races shows)
     laps: pair.laps,
+    ...(pair.raceMinutes !== undefined ? { raceMinutes: pair.raceMinutes } : {}),
     weekly: pair.weekly,
     week: pair.week,
     ...(pair.fixedSetup === true ? { fixedSetup: true as const } : {}),
@@ -216,6 +225,7 @@ function pairFromHeader(raw: string | null, index: number): ScheduledRace | unde
       typeof p.weekly === "boolean" &&
       typeof p.week === "string" &&
       (p.car === undefined || typeof p.car === "string") &&
+      (p.raceMinutes === undefined || isRaceMinutes(p.raceMinutes)) &&
       (p.fixedSetup === undefined || p.fixedSetup === true)
     ) {
       return p as ScheduledRace;
@@ -320,7 +330,7 @@ export class RaceServer {
     const outcome = await this.connect(pair[1], q.get("peer") ?? "", q.get("token") ?? "", slot, q.get("v"), q.get("vehicle"), q.get("sched"), {
       split,
       spill: q.get("spill") === "1",
-    });
+    }, q.get("timed") === "1");
     if (outcome === "next") {
       // Not here: the Worker asks the next split, with this race's pair
       const meta = await this.getMeta();
@@ -379,7 +389,8 @@ export class RaceServer {
   /**
    * Takes a new socket into the race, or tells it why not (the game closes it then). `proto`: the game's
    * PROTOCOL_VERSION. `place.spill`: a full split (or a spilled one that doesn't know a car back in a race under way)
-   * takes no socket and answers "next", for the Worker to ask the next split
+   * takes no socket and answers "next", for the Worker to ask the next split. `timed`: the game knows timed races (its
+   * socket says `timed=1`); a timed race (the hourly long race) tells a game without it to reload, as another version
    */
   async connect(
     ws: ServerSocket,
@@ -390,6 +401,7 @@ export class RaceServer {
     requestedVehicleRaw: string | null = null,
     schedule: string | null = String(RACE_SCHEDULE_VERSION),
     place: SplitPlace = {},
+    timed = true,
   ): Promise<ConnectOutcome> {
     const refuse = (t: string, extra?: Record<string, unknown>): ConnectOutcome => {
       this.state.acceptWebSocket(ws, ["refused"]);
@@ -405,7 +417,11 @@ export class RaceServer {
     const stored = await this.getMeta();
     if (stored && !stored.pair) return refuse("update");
     const requestedVehicle = asRequestedVehicle(requestedVehicleRaw);
-    const slotRule = ruleForPair(stored?.pair ?? slot.pair ?? scheduledRace(slot.index, slotSecondsOf(slot)));
+    const slotPair = stored?.pair ?? slot.pair ?? scheduledRace(slot.index, slotSecondsOf(slot));
+    // A build from before timed races would race the long race to its lap estimate: told to reload, on the way in and
+    // back into one under way alike. The races over laps still take it
+    if (slotPair.raceMinutes !== undefined && !timed) return refuse("update");
+    const slotRule = ruleForPair(slotPair);
     if (requestedVehicle !== undefined && !isVehicleAllowed(requestedVehicle, slotRule)) {
       return refuse("car_class_mismatch", {
         requiredVehicle: slotRule.vehicle,
@@ -1101,7 +1117,7 @@ export class RaceServer {
     const meta = await this.getMeta();
     const race = await this.getRace();
     if (!meta || !race) return;
-    const roomClose = meta.startsMs + roomLifeMs(race.laps);
+    const roomClose = meta.startsMs + roomLifeMs(race);
     const resultClose = book ? resultCloseMs(book) : null;
     await this.state.storage.setAlarm(resultClose !== null ? Math.min(resultClose, roomClose) : roomClose);
   }
@@ -1152,7 +1168,7 @@ export class RaceServer {
     const book = await this.getBook();
     // An alarm may come a moment early
     if (book && resultDue(book, nowMs + 1000)) await this.finalize(book, nowMs);
-    if (nowMs < meta.startsMs + roomLifeMs(race.laps) - 1000) {
+    if (nowMs < meta.startsMs + roomLifeMs(race) - 1000) {
       await this.armAlarm(book);
       return;
     }
@@ -1202,6 +1218,7 @@ export class RaceServer {
       lightsStartHostMs: meta.startsMs,
       holdMs: startType === "rolling" ? 0 : 200 + Math.random() * 2800,
       laps: pair.laps,
+      ...(pair.raceMinutes !== undefined ? { raceMinutes: pair.raceMinutes } : {}),
       collisions: "protected",
       carClass: rule.carClass,
       trackId: pair.trackId,
@@ -1241,7 +1258,7 @@ export class RaceServer {
     );
     this.book = newResultBook(race);
     await this.state.storage.put("book", this.book);
-    await this.state.storage.setAlarm(meta.startsMs + roomLifeMs(race.laps));
+    await this.state.storage.setAlarm(meta.startsMs + roomLifeMs(race));
     const start = JSON.stringify({ ctl: { type: "start", start: race }, from: RACE_SERVER_ID });
     for (const ws of this.sockets()) send(ws, start);
     await this.broadcastLobby();
