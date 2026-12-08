@@ -1788,6 +1788,9 @@ def port_engine_from_bank(
     max_jump = 0.0
     # (An automatic port's: the lowest rpm a loop sounds at)
     floor: float | None = None
+    # `pitch`: what the game multiplies both engine events' pitch by (an automatic view's), as a mod's own settings may
+    # (the CAT04's 0.93): every loop and rpm one-shot heard that much lower at the same revs
+    pitch_st = 12.0 * float(np.log2(float(spec.get("pitch", 1.0))))
     for view, bank in (("int", int_bank), ("ext", ext_bank)):
         vs = spec[view]
         # `mix`: the view's mix made already (an automatic port's, auto_engine_view); `auto`: made here as the automatic
@@ -1799,7 +1802,7 @@ def port_engine_from_bank(
             tables = FmodEventTables(bank.bank_path)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
-                                                          track_db=vs.get("trackDb")))
+                                                          track_db=vs.get("trackDb"), pitch_st=pitch_st))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -1912,7 +1915,7 @@ def port_engine_from_bank(
         shot_notes: list[str] = []
         if spec.get("rpmShots") and vs.get("auto"):
             shots, shot_notes = engine_rpm_shots(tables, tables.event(vs["event"]), vs.get("fixed", {}),
-                                                 bus_pitch=bool(spec.get("busPitch")), track_db=vs.get("trackDb"))
+                                                 bus_pitch=bool(spec.get("busPitch")), track_db=vs.get("trackDb"), pitch_st=pitch_st)
             for n, sh in enumerate(sorted(shots, key=lambda s: s["range"][1]), start=1):
                 sname, raw = bank.get(int(sh["sample"]))
                 if "stereoBleed" in vs:
@@ -2554,17 +2557,30 @@ def port_events_from_bank(
                                                     instrument_attack(tables, mu), stages=fx_of(mu, values)))
         manifest["backfire"] = section
 
-    # Skids: a recording per view on the event's timeline, at the sounds.ini mix volume
+    # Skids: a recording per view on the event's timeline, at the sounds.ini mix volume. A looping multi instrument (the
+    # CAT04's three recordings a view) plays its recordings one after another: one loop of them in turn, each at its own
+    # volume. Read at the view's listener distance (`distanceM`, per view, 1 m unless given) where a curve on the
+    # built-in `Distance` sets the level
     sk = spec.get("skid")
     if sk:
         manifest["skid"] = {}
         for view in ("int", "ext"):
-            insts = [i for i in event_instruments(tables, sk[view]) if i["wav"] is not None]
+            insts = [i for i in event_instruments(tables, sk[view]) if i["wav"] is not None or i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{sk[view]}: not one recording")
             inst = insts[0]
-            db = instrument_level_db(tables, inst, {})
-            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
+            db = instrument_level_db(tables, inst, {"Distance": float((sk.get("distanceM") or {}).get(view, 1.0))})
+            if inst["playlist"]:
+                subs = [tables.insts[g] for g in inst["playlist"]]
+                if any(abs(sub["pitch"]) > 1e-6 for sub in subs):
+                    raise ValueError(f"{sk[view]}: a multi instrument's entries at their own pitches")
+                got = [(bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[sub["wav"]])) for sub in subs]
+                parts = [ensure_2d(x) * lin(FMOD_INST_VOLUME_TIMES * sub["volumeDb"]) for sub, (_, x) in zip(subs, got)]
+                ch = max(x.shape[1] for x in parts)
+                raw = np.concatenate([np.repeat(x, ch, axis=1) if x.shape[1] < ch else x for x in parts]).astype(np.float32)
+                sname = " + ".join(n for n, _ in got)
+            else:
+                sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
             used_samples.add(f"skid:{sname}")
             fn = f"skid_{view}.ogg"
             loop, ch = loop_file(fn, raw, whole)
@@ -3610,7 +3626,8 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
-                     effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None) -> dict[str, Any]:
+                     effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None,
+                     pitch_st: float = 0.0) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
@@ -3618,7 +3635,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     its instances' energy, for a recording on several tracks), and an instrument's silence is judged with its chain's
     gain. `bus_pitch`: the buses' own pitches count (_auto_pitch_st). `track_db`: dB added to every instrument routed
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
-    level, which this port does not read, measured against the runtime"""
+    level, which this port does not read, measured against the runtime. `pitch_st`: semitones the game adds to the whole
+    event (`engineFromBank.pitch`)"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:
@@ -3684,8 +3702,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
         s_db = s_db - peak
         pitched = bool(re.search(r"rpm", tables.param_name(rec["autopitchParam"]), re.I)) and rec["root"] > 0
         at = {**values0, "throttle": t_ref}
-        st = _auto_pitch_st(tables, rec, {**at, rpm: x_ref}, bus_pitch)
-        sts = [_auto_pitch_st(tables, rec, {**at, rpm: x}, bus_pitch) for x in xs]
+        st = _auto_pitch_st(tables, rec, {**at, rpm: x_ref}, bus_pitch) + pitch_st
+        sts = [_auto_pitch_st(tables, rec, {**at, rpm: x}, bus_pitch) + pitch_st for x in xs]
         bent = max(sts) - min(sts) > 0.3
         if bent:
             notes["pitchCurve"].append(f"{tag}: {sts[0]:+.1f} to {sts[-1]:+.1f} st over {lo:.0f}-{top:.0f} rpm")
@@ -3772,7 +3790,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
 
 
 def engine_rpm_shots(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
-                     bus_pitch: bool = False, track_db: dict[str, float] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+                     bus_pitch: bool = False, track_db: dict[str, float] | None = None,
+                     pitch_st: float = 0.0) -> tuple[list[dict[str, Any]], list[str]]:
     """The one-shots on an engine event's rpm sheet (`engineFromBank.rpmShots`): non-looping instruments the runtime plays
     once each time the revs enter their range, which auto_engine_view leaves out. Each autopitched one, with the
     parameters held as auto_engine_view holds them: its recording, its range, its root (its pitch counted in), its gain
@@ -3821,7 +3840,7 @@ def engine_rpm_shots(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
             notes.append(f"{idx}: silent")
             continue
         at = {**values0, rpm: x_ref, "throttle": t_ref}
-        root = float(rec["root"]) * 2.0 ** (-_auto_pitch_st(tables, rec, at, bus_pitch) / 12.0)
+        root = float(rec["root"]) * 2.0 ** (-(_auto_pitch_st(tables, rec, at, bus_pitch) + pitch_st) / 12.0)
         shots.append({
             "sample": idx, "range": (float(lo), float(hi)), "root": root,
             "gain": [(x, _db_to_gain(v)) for x, v in zip(xs, g_db)],
