@@ -269,13 +269,14 @@ export const LC26_TUNE: Lc26Overrides = {
   // back by more than the data's 900 Nm, which is 0.33 g under 125 km/h [ref: recovery on a lift in every gear, easing
   // off with the pedal; data: the axle's ceiling; tuned: lift-off deceleration at 60 to 280 km/h in each gear]
   //
-  // A hot lap's run-up is the out-lap's end: the motor idle to the line, so the lap starts with the store full. It ran
-  // the management as any lap does from 925 m out at the Red Bull Ring and spent 2.5 MJ of the 4 on it, the lap
-  // starting at 48 % [ref: a qualifying lap begins with the store charged on the out-lap; measured, the hot lap with
-  // the store full at the line against 40 to 75 %, crossing it 34 to 52 km/h slower: Red Bull Ring -0.23 s in practice
-  // and -0.02 s in a time trial, Sebring -0.56 and -0.62 s, Rwanda -0.28 s, Monaco +0.07 and +0.03 s, Las Vegas +0.32
-  // and +0.08 s, its run-up a long straight that ends at the line]
-  ers: { liftThrottle: 0.05, liftHarvestEveryGear: { maxAxleTorqueNm: LC26_ERS.coastHarvestMaxAxleTorqueNm }, runUp: 'idle' },
+  // A hot lap's run-up is the out-lap's end: it deploys as any lap does and the lap starts with the store full. Left to
+  // itself it spent 2.5 MJ of the 4 from 925 m out at the Red Bull Ring, the lap starting at 43 to 48 % [ref: a
+  // qualifying lap begins with the store charged on the out-lap; measured, hot lap 1 at grip 1 with the store filled at
+  // the line, against the motor idled to it: Red Bull Ring 69.08 s against 69.23 in practice and 69.18 against 69.41 in
+  // a time trial, Sebring 93.71 against 94.11, Las Vegas 105.85 against 106.03, Monaco 77.83 against 77.95, Rwanda
+  // 105.82 against 106.23; it crosses at its own pace (298 km/h at the Red Bull Ring, idled 259), where idled it was 34
+  // to 52 km/h under it]
+  ers: { liftThrottle: 0.05, liftHarvestEveryGear: { maxAxleTorqueNm: LC26_ERS.coastHarvestMaxAxleTorqueNm }, runUp: 'fill' },
   // The fuel cell is behind the driver: 0.15 m behind the centre of gravity of the car without fuel and 0.2 m above
   // it [ref]. With the fuel at that centre the weight split never moved with the load; from here a full 110 kg tank
   // takes 0.6 point off the front axle's share (45.65 % empty, 45.42 % with 40 kg, 45.07 % full) and the car gets it
