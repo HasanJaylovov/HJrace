@@ -24,6 +24,7 @@ import {
   FPS_CAPS,
   TOUCH_AUTO_BRAKES,
   TOUCH_SIZE_MAX,
+  TOUCH_OPACITY_MIN,
   TOUCH_SIZE_MIN,
   TOUCH_STEER_SENSITIVITY_MAX,
   TOUCH_STEER_SENSITIVITY_MIN,
@@ -954,6 +955,19 @@ export const touchLift = slider({
   step: 0.05,
   format: pct,
   ...touch("lift"),
+});
+
+/** How solid the touch controls are drawn: fainter shows more of the track, and a press lands the same */
+export const touchOpacity = slider({
+  id: "touchOpacity",
+  get label() { return rt("touchOpacity.label"); },
+  hint: () => rt("touchOpacity.hint"),
+  off: touchOff,
+  min: TOUCH_OPACITY_MIN,
+  max: 1,
+  step: 0.05,
+  format: pct,
+  ...touch("opacity"),
 });
 
 // ---- Force feedback

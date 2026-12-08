@@ -23,6 +23,7 @@ import {
   touchLayout,
   touchLift,
   touchMode,
+  touchOpacity,
   touchPreset,
   touchSize,
   touchSteerSensitivity,
@@ -97,7 +98,7 @@ export function TouchTab() {
       </SettingsCard>
       <SettingsCard
         title={tx("touchPlacement.title")}
-        rows={[touchSize, touchInset, touchLift]}
+        rows={[touchSize, touchInset, touchLift, touchOpacity]}
         extraReset={{
           changed: touchPartsMoved(touch.parts),
           reset: () => env.update((s) => ({ ...s, touch: { ...s.touch, parts: {} } })),

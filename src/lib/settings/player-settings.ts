@@ -542,6 +542,11 @@ export interface TouchSettings {
   inset: number;
   /** How far the two clusters move up from the bottom, as a share of the room under the HUD (0..1) */
   lift: number;
+  /**
+   * How solid the steering, pedals and driving buttons are drawn (TOUCH_OPACITY_MIN..1, 1 = as drawn): fainter shows
+   * more of the track through them. They take a press the same at any opacity.
+   */
+  opacity: number;
   /** Clusters the player moved and resized in the layout editor, per orientation (touch-parts.ts): these stay put */
   parts: TouchParts;
 }
@@ -549,6 +554,8 @@ export interface TouchSettings {
 /** The touch controls' size range: small enough for a phone held close, big enough for a 13-inch tablet's thumbs */
 export const TOUCH_SIZE_MIN = 0.7;
 export const TOUCH_SIZE_MAX = 1.5;
+/** The faintest the touch controls go: still there to aim a thumb at */
+export const TOUCH_OPACITY_MIN = 0.2;
 /** Touch steering sensitivity range for the steering slider and on-screen wheel */
 export const TOUCH_STEER_SENSITIVITY_MIN = 0.5;
 export const TOUCH_STEER_SENSITIVITY_MAX = 2;
@@ -746,6 +753,7 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   size: 1,
   inset: 0,
   lift: 0,
+  opacity: 1,
   parts: {},
 };
 
@@ -1262,6 +1270,7 @@ function parseTouch(v: unknown): TouchSettings {
     size: num(v.size, TOUCH_SIZE_MIN, TOUCH_SIZE_MAX, d.size),
     inset: num(v.inset, 0, 1, d.inset),
     lift: num(v.lift, 0, 1, d.lift),
+    opacity: num(v.opacity, TOUCH_OPACITY_MIN, 1, d.opacity),
     parts: parseTouchParts(v.parts),
   };
 }
