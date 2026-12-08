@@ -1226,12 +1226,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     const c = ownConditionsNow();
     getMultiplayerManager().setLobbySettings({ weather: c.weather, timeOfDay: c.timeOfDay, timeScale: c.timeScale });
   }, [restoreOwnConditionsNow, ownConditionsNow]);
-  const handleHostP2PRoom = useCallback(() => {
-    const code = getMultiplayerManager().hostRoom();
-    syncHostConditionsToLobby();
-    return code;
-  }, [syncHostConditionsToLobby]);
-  const handleJoinP2PRoom = useCallback((roomCode: string) => getMultiplayerManager().joinRoom(roomCode), []);
+  const handleHostP2PRoom = useCallback(
+    (options?: { code?: string; password?: string }) => {
+      const code = getMultiplayerManager().hostRoom(options?.code, options?.password);
+      syncHostConditionsToLobby();
+      return code;
+    },
+    [syncHostConditionsToLobby]
+  );
+  const handleJoinP2PRoom = useCallback((roomCode: string, password?: string) => getMultiplayerManager().joinRoom(roomCode, password), []);
   const handleCreateManualOffer = useCallback(() => {
     const offer = getMultiplayerManager().createManualOffer();
     syncHostConditionsToLobby();

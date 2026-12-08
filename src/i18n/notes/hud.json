@@ -1218,5 +1218,13 @@
   "multiplayerPanel.raceDirector.confirmDqButton": "Confirmation button that disqualifies the driver.",
   "multiplayerPanel.raceDirector.keepRacing": "Cancel button of the disqualification confirmation: the driver stays in the race.",
   "multiplayerPanel.raceDirector.confirmDqBody": "Explanation in the disqualification confirmation.",
-  "multiplayerPanel.raceDirector.done": "Button that closes the race control dialog."
+  "multiplayerPanel.raceDirector.done": "Button that closes the race control dialog.",
+  "multiplayerPanel.room.roomOptions": "Label of a 'more options' row under the Host a room button, opening the room code and password fields.",
+  "multiplayerPanel.room.customCode": "Field label: a room code the host picks instead of a random one. Optional.",
+  "multiplayerPanel.room.customCodeHint": "Hint under the room code field. A racing league can post the same join link every week.",
+  "multiplayerPanel.room.customCodeInvalid": "Error under the room code field when the code isn't 3 to 6 letters or numbers.",
+  "multiplayerPanel.room.password": "Field label: an optional password for the private room.",
+  "multiplayerPanel.room.passwordHint": "Hint under the room password field: drivers must type the password; the invite link doesn't contain it.",
+  "multiplayerPanel.room.joinPassword": "Field label when joining a private room that asks for a password.",
+  "multiplayerPanel.room.passwordSet": "Line under the room code while hosting a room with a password."
 }

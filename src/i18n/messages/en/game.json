@@ -998,7 +998,11 @@
     "racesOff": "Scheduled races are not running right now.",
     "raceLost": "Lost the connection to the race.",
     "ready": "Ready. Tabs in this browser find each other; other devices join with a room code.",
-    "kickedByHost": "The host removed you from the room."
+    "kickedByHost": "The host removed you from the room.",
+    "passwordUnsupported": "Room passwords need the game's secure (https) address. Open it from there, or play without a password.",
+    "passwordNeedsServer": "Room passwords need the room server, which isn't available right now. Try again later, or play without a password.",
+    "roomPasswordNeeded": "Room {code} has a password. Enter it and press Join.",
+    "roomPasswordWrong": "That password is wrong for room {code}."
   },
   "downloads": {
     "windowsZipNote": "Unzip it anywhere you can write to (not Program Files) and run LibreCorsa.exe in the LibreCorsa folder. Until its code signing through SignPath Foundation is approved, SmartScreen may stop it: click More info, then Run anyway.",

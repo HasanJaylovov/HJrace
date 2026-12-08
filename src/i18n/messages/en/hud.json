@@ -321,7 +321,15 @@
       "shareTitle": "LibreCorsa race",
       "shareText": "Join my race",
       "racingAs": "Racing as {name}",
-      "edit": "Edit"
+      "edit": "Edit",
+      "roomOptions": "Room code and password",
+      "customCode": "Room code (optional)",
+      "customCodeHint": "3 to 6 letters or numbers. Keep the same code every week and your league's link never changes.",
+      "customCodeInvalid": "Use 3 to 6 letters or numbers.",
+      "password": "Password (optional)",
+      "passwordHint": "Drivers type it to join. It isn't in the invite link.",
+      "joinPassword": "Room password",
+      "passwordSet": "This room has a password. Drivers need it to join; it isn't in the invite link."
     },
     "connect": {
       "more": "More ways to connect",

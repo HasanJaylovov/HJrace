@@ -262,8 +262,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   onToggleMouseSteer?: () => void;
   onResetCar: (flyingStart: boolean) => void;
   onSelectTurn: (turnNumber: number) => void;
-  onHostP2PRoom?: (customCode?: string) => string;
-  onJoinP2PRoom?: (roomCode: string) => void;
+  onHostP2PRoom?: (options?: { code?: string; password?: string }) => string;
+  onJoinP2PRoom?: (roomCode: string, password?: string) => void;
   onCreateManualOffer?: () => Promise<string>;
   onAcceptManualOffer?: (offerToken: string) => Promise<string>;
   onAcceptManualAnswer?: (answerToken: string) => Promise<boolean>;

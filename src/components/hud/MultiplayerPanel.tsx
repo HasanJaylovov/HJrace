@@ -51,6 +51,7 @@ import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
 import { RaceDirectorDialog, type RaceDirectorProps } from "./RaceDirectorDialog";
+import { CUSTOM_ROOM_CODE_RE, normalizeRoomCode, ROOM_PASSWORD_MAX } from "@/lib/net/room-key";
 import { MAX_ROOM_AI, roomAiCapFor } from "@/lib/net/wire";
 import { RACE_MINUTE_OPTIONS } from "@/lib/sim/race-length";
 import { aiSkillLabel } from "@/lib/sim/ai-tuning";
@@ -63,8 +64,9 @@ import { loadStreamerMode, maskRoomCode, maskRoomCodesInText, saveStreamerMode, 
 export interface MultiplayerPanelProps {
   p2pStatus?: P2PConnectionStatus;
   initialRoomCode?: string;
-  onHostP2PRoom?: () => string;
-  onJoinP2PRoom?: (roomCode: string) => void;
+  /** Hosts a room: under the code the host picked (room-key.ts), else a random one, with an optional password */
+  onHostP2PRoom?: (options?: { code?: string; password?: string }) => string;
+  onJoinP2PRoom?: (roomCode: string, password?: string) => void;
   onCreateManualOffer?: () => Promise<string>;
   onAcceptManualOffer?: (offerToken: string) => Promise<string>;
   onAcceptManualAnswer?: (answerToken: string) => Promise<boolean>;
@@ -743,6 +745,13 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   /** The driver the race director is calling (RaceDirectorDialog) */
   const [directing, setDirecting] = useState<{ peerId: string; code: string; name: string } | null>(null);
   const joinReady = roomCodeInput.trim().length >= 3;
+  /** The host's own room code and password (room-key.ts), and the password typed to join a room that asks for one */
+  const [customCode, setCustomCode] = useState("");
+  const [roomPassword, setRoomPassword] = useState("");
+  const [joinPassword, setJoinPassword] = useState("");
+  /** The room hosted last was given a password */
+  const [hostedWithPassword, setHostedWithPassword] = useState(false);
+  const customCodeBad = customCode.length > 0 && !CUSTOM_ROOM_CODE_RE.test(customCode);
   const [copiedLink, flashCopiedLink] = useFlash(2000);
   const [canShare, setCanShare] = useState(false);
 
@@ -889,9 +898,13 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
     setTurnConfigured(hasTurnServer());
   };
 
-  // A new room always gets a fresh code: the field below is only for joining a friend's
-  const hostRoom = () => {
-    onHostP2PRoom?.();
+  // A room under the code and password picked in the room options (or a fresh code); the field below is only for
+  // joining a friend's. "New room" always takes a fresh code and no password
+  const hostRoom = (fresh = false) => {
+    if (!fresh && customCodeBad) return;
+    const password = fresh ? "" : roomPassword;
+    onHostP2PRoom?.(fresh ? undefined : { code: customCode || undefined, password: password || undefined });
+    setHostedWithPassword(password.length > 0);
     setRoomCodeInput("");
     setJoinHint(null);
     setLastAction("host");
@@ -903,7 +916,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
     }
     setJoinHint(null);
     setLastAction("join");
-    onJoinP2PRoom?.(roomCodeInput.trim());
+    onJoinP2PRoom?.(roomCodeInput.trim(), joinPassword || undefined);
   };
 
   const connected = p2pStatus?.connectedWebRtcPeers ?? 0;
@@ -1269,6 +1282,12 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                   {maskRoomCode(hostedCode, streamer)}
                 </span>
                 <span className="lc-hint">{streamer ? tx("room.codeHiddenCaption") : tx("room.codeCaption")}</span>
+                {hostedWithPassword ? (
+                  <span className="lc-hint flex items-start gap-1.5">
+                    <Icon name="locked" size="xs" className="mt-0.5 shrink-0" />
+                    {tx("room.passwordSet")}
+                  </span>
+                ) : null}
               </Well>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -1288,9 +1307,39 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               </div>
             </>
           ) : (
-            <Button variant={races || lobby || joinReady ? "secondary" : "primary"} block onClick={hostRoom}>
-              {tx("room.host")}
-            </Button>
+            <>
+              <Button variant={races || lobby || joinReady ? "secondary" : "primary"} block disabled={customCodeBad} onClick={() => hostRoom()}>
+                {tx("room.host")}
+              </Button>
+              <Disclosure moreLabel={tx("room.roomOptions")} lessLabel={tx("room.roomOptions")}>
+                <div className="flex flex-col gap-3">
+                  <TextField
+                    id="lc-room-custom-code"
+                    label={tx("room.customCode")}
+                    value={customCode}
+                    onChange={(v) => setCustomCode(normalizeRoomCode(v))}
+                    placeholder={tx("room.codePlaceholder")}
+                    maxLength={6}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    hint={customCodeBad ? undefined : tx("room.customCodeHint")}
+                    error={customCodeBad ? tx("room.customCodeInvalid") : undefined}
+                  />
+                  <TextField
+                    id="lc-room-password"
+                    type="password"
+                    label={tx("room.password")}
+                    value={roomPassword}
+                    onChange={(v) => setRoomPassword(v.slice(0, ROOM_PASSWORD_MAX))}
+                    maxLength={ROOM_PASSWORD_MAX}
+                    autoComplete="new-password"
+                    hint={tx("room.passwordHint")}
+                  />
+                </div>
+              </Disclosure>
+            </>
           )}
           <form
             noValidate
@@ -1326,9 +1375,23 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                 </Button>
               }
             />
+            {/* Asked for once a room refused a join for its password, and kept while one is typed */}
+            {p2pStatus?.passwordRefused || joinPassword ? (
+              <TextField
+                id="lc-room-join-password"
+                className="mt-3"
+                type="password"
+                label={tx("room.joinPassword")}
+                value={joinPassword}
+                onChange={(v) => setJoinPassword(v.slice(0, ROOM_PASSWORD_MAX))}
+                maxLength={ROOM_PASSWORD_MAX}
+                autoComplete="current-password"
+                enterKeyHint="go"
+              />
+            ) : null}
           </form>
           {hostedCode ? (
-            <Button size="sm" variant="ghost" className="self-start" onClick={hostRoom}>
+            <Button size="sm" variant="ghost" className="self-start" onClick={() => hostRoom(true)}>
               {tx("room.newRoom")}
             </Button>
           ) : null}

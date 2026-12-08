@@ -85,6 +85,7 @@ import type { FinishMessage, ResultMessage } from '@/lib/net/official-result';
 import { RACE_SCHEDULE_VERSION, START_GRID_MS } from '@/lib/net/race-schedule';
 import { parseScheduledRace, type ScheduledRaceInfo } from '@/lib/net/race-results';
 import { StateRelay } from '@/lib/net/state-relay';
+import { CUSTOM_ROOM_CODE_RE, normalizeRoomCode, roomKeyFor } from '@/lib/net/room-key';
 import { maxCarsOn } from '@/lib/net/grid-slots';
 import { timedRaceLapEstimate } from './race-length';
 
@@ -292,6 +293,8 @@ export interface P2PConnectionStatus {
   state: 'idle' | 'signaling' | 'connected' | 'error';
   connectedWebRtcPeers: number;
   statusText: string;
+  /** A join was refused for the room's password: none given, or a wrong one (room-key.ts) */
+  passwordRefused?: 'needed' | 'wrong';
 }
 
 /** Where this player stands with the scheduled races (the race server, cloudflare/api/race.ts) */
@@ -539,6 +542,8 @@ export class MultiplayerSyncManager {
   private raceToken = '';
   /** Per-instance secret sent when joining a room as a guest so reconnecting replaces our own stale socket */
   private guestToken = '';
+  /** The room password's key (room-key.ts) for the room hosted or joined; null: none */
+  private roomKey: string | null = null;
   private raceRetry: ReturnType<typeof setTimeout> | null = null;
   /** The wait for an opened race socket's welcome (`RACE_WELCOME_TIMEOUT_MS`) */
   private raceWelcomeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -809,26 +814,59 @@ export class MultiplayerSyncManager {
    * Hosts a serverless WebRTC P2P Room using the public PeerJS Cloud Broker (`0.peerjs.com`)
    * and Google Public STUN (`stun:stun.l.google.com:19302`).
    */
-  public hostRoom(customCode?: string): string {
+  public hostRoom(customCode?: string, password = ''): string {
     if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
       return '';
     }
     this.closeSignaling();
     this.setRoomRelay('direct');
     this.becomeHost();
-    const roomCode = (customCode || MultiplayerSyncManager.generateRoomCode())
-      .trim()
-      .toUpperCase()
-      .slice(0, 6);
+    const picked = customCode ? normalizeRoomCode(customCode) : '';
+    const roomCode = CUSTOM_ROOM_CODE_RE.test(picked) ? picked : MultiplayerSyncManager.generateRoomCode();
 
     this.emitStatus({
       mode: 'room_host',
       roomCode,
       state: 'signaling',
       statusText: tx('game.connection.openingRoom', { code: roomCode }),
+      passwordRefused: undefined,
     });
-    this.viaRoomServer((server) => (server ? this.connectHostServer(roomCode, 0) : this.connectHostBroker(roomCode, 0)));
+    this.withRoomKey(roomCode, password, (server) => (server ? this.connectHostServer(roomCode, 0) : this.connectHostBroker(roomCode, 0)));
     return roomCode;
+  }
+
+  /**
+   * Hashes the room's password (room-key.ts), then opens the room with `open` as viaRoomServer does. A password this
+   * browser can't hash, or one on a room the public broker pairs (no room server to check it), is an error, not a room
+   * open to anyone
+   */
+  private withRoomKey(roomCode: string, password: string, open: (server: boolean) => void): void {
+    this.roomKey = null;
+    if (!password) {
+      this.viaRoomServer(open);
+      return;
+    }
+    const gen = this.signalGen;
+    void roomKeyFor(roomCode, password).then((key) => {
+      if (gen !== this.signalGen) return;
+      if (!key) {
+        this.emitStatus({ state: 'error', roomCode: '', statusText: tx('game.connection.passwordUnsupported') });
+        return;
+      }
+      this.roomKey = key;
+      this.viaRoomServer((server) => {
+        if (!server) {
+          this.emitStatus({ state: 'error', roomCode: '', statusText: tx('game.connection.passwordNeedsServer') });
+          return;
+        }
+        open(server);
+      });
+    });
+  }
+
+  /** `&key=…` for a room socket's address when the room has a password */
+  private roomKeyParam(): string {
+    return this.roomKey ? `&key=${this.roomKey}` : '';
   }
 
   /**
@@ -905,7 +943,7 @@ export class MultiplayerSyncManager {
   private connectHostServer(roomCode: string, attempt: number): void {
     let ws: WebSocket;
     try {
-      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=host&token=${this.hostToken()}&v=${PROTOCOL_VERSION}`);
+      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=host&token=${this.hostToken()}&v=${PROTOCOL_VERSION}${this.roomKeyParam()}`);
     } catch {
       this.emitStatus({ state: 'error', roomCode: '', statusText: BROKER_UNREACHABLE() });
       return;
@@ -1076,7 +1114,7 @@ export class MultiplayerSyncManager {
   /**
    * Joins an existing 6-character WebRTC P2P Room via the public PeerJS Cloud Broker.
    */
-  public joinRoom(rawCode: string): void {
+  public joinRoom(rawCode: string, password = ''): void {
     if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
       return;
     }
@@ -1090,8 +1128,9 @@ export class MultiplayerSyncManager {
       roomCode,
       state: 'signaling',
       statusText: tx('game.connection.joiningRoom', { code: roomCode }),
+      passwordRefused: undefined,
     });
-    this.viaRoomServer((server) => (server ? this.joinRoomServer(roomCode) : this.joinRoomBroker(roomCode)));
+    this.withRoomKey(roomCode, password, (server) => (server ? this.joinRoomServer(roomCode) : this.joinRoomBroker(roomCode)));
   }
 
   /** Guest: makes the connection to the host with both channels and returns the offer to send it */
@@ -1138,7 +1177,7 @@ export class MultiplayerSyncManager {
     }
     let ws: WebSocket;
     try {
-      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}&v=${PROTOCOL_VERSION}`);
+      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}&v=${PROTOCOL_VERSION}${this.roomKeyParam()}`);
     } catch {
       this.emitStatus({ state: 'error', roomCode: '', statusText: BROKER_UNREACHABLE() });
       return;
@@ -1218,6 +1257,16 @@ export class MultiplayerSyncManager {
           notFound();
         } else if (msg.t === 'full') {
           fail(tx('game.connection.roomFull', { code: roomCode }));
+        } else if (msg.t === 'password') {
+          const wrong = msg.wrong === true;
+          this.closeSignaling();
+          this.dropUnansweredPeer(ROOM_HOST_ID);
+          this.emitStatus({
+            state: 'error',
+            roomCode: '',
+            statusText: tx(wrong ? 'game.connection.roomPasswordWrong' : 'game.connection.roomPasswordNeeded', { code: roomCode }),
+            passwordRefused: wrong ? 'wrong' : 'needed',
+          });
         } else if (msg.t === 'signal' && msg.data?.sdp) {
           const entry = this.rtcPeers.get(ROOM_HOST_ID);
           if (entry) {
