@@ -340,8 +340,8 @@ simulation, so the torque cannot move. Through the player, the 200-2000 Hz envel
 +2.1 dB outside and from +5.5 to +1.2 in the cockpit, and the 34 Hz line from +10.6 to +6.2 and from +7.2 to +6.1
 (with every cylinder at one level the take gives +0.5 and -0.9 at 17 Hz). In the blind tests on 9 Dec
 2026 it won both idle sets in both runs, alone (round 15) and on the shipped bank (round 16), where one judge heard the
-old idle as "a stiff, fixed rhythmic chugging pattern ... strong ~34 Hz amplitude pulsing" and the new one as
-wandering "more naturally ... avoiding an obvious short loop".
+old idle as "a stiff, fixed rhythmic chugging pattern ... strong ~34 Hz amplitude pulsing" and the new one as "less
+rigidly looped".
 
 The rest of the bank stays on the first take. Rebuilt whole from the dry takes, it lost the braking in both views in
 both runs of round 16: in the cockpit its down-shift blips stand 2-3 dB lower over the braking than the first take's
@@ -465,7 +465,7 @@ Blind-tested on 9 Dec 2026 the same way (round 15, two runs, the bar written fir
   in place of Engine Simulator's two library responses. Outside, the 400-1600 Hz third-octave spread is already the
   AMG's and the M6's (4.5 dB against 3.8 and 4.8); what is off is how much of the sound sits in 350-2000 Hz at high
   revs on load, 75 % at 7000 rpm against 31-37 %. My responses take that to 53 % but raise the 3000 rpm share from 14
-  to 34 % (the references 1-9 %), and the spread stays at 4.5 dB outside and 6.3 in the cockpit (6.2 before): the
+  to 34 % (the references 1-5 %), and the spread stays at 4.5 dB outside and 6.3 in the cockpit (6.2 before): the
   comb is the engine's own, in the exhaust before any silencer, so a response can tilt it but not reshape it. Not
   judged.
 - **A stereo cockpit** (`--stereo-int`, through `engine_sim_dry_mix.py --stereo`): the near bank to one ear and the far
