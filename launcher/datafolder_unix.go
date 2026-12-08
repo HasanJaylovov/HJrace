@@ -51,3 +51,9 @@ func profileInUse(profile string) bool {
 
 // askBrowserToEnd asks the game's browser to end as when it is quit from its menu (it closes its windows and saves)
 func askBrowserToEnd(pid int) error { return endBrowser(pid) }
+
+// processAlive reports whether a process with that number runs
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}

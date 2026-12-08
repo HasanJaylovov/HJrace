@@ -71,3 +71,15 @@ func askBrowserToEnd(pid int) error {
 	}
 	return nil
 }
+
+// processAlive reports whether a process with that number runs
+func processAlive(pid int) bool {
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		// One another user runs can't be opened: taken as running
+		return errors.Is(err, syscall.ERROR_ACCESS_DENIED)
+	}
+	defer syscall.CloseHandle(h)
+	ev, err := syscall.WaitForSingleObject(h, 0)
+	return err == nil && ev == uint32(syscall.WAIT_TIMEOUT)
+}

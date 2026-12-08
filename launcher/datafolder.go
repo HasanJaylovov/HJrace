@@ -48,13 +48,14 @@ const (
 	partToolchain = "toolchain"
 )
 
-// dataParts are the data folder's parts. The toolchain never moves: Python's environments in it hold their own
-// absolute paths, so it is downloaded again in the new folder (the next conversion asks) and the old one removed.
+// dataParts are the data folder's parts. The toolchain never moves: uv's cache and Python installs in it may hold
+// their own absolute paths (assumed, not tried: a moved copy could break in ways only a conversion shows), so it is
+// downloaded again in the new folder (the next conversion asks) and the old one removed.
 var dataParts = []string{partBrowser, partSite, partToolchain}
 
 // launcherOwnFiles are what the launcher itself keeps in the default config folder, beside the data: they never move,
 // and don't make that folder count as holding anything when the data goes back there
-var launcherOwnFiles = []string{logFileName, logFileName + ".1", "update", "converter", dataChoiceFile}
+var launcherOwnFiles = []string{logFileName, logFileName + ".1", "update", "converter", dataChoiceFile, moveLockFile}
 
 // dataChoice is the saved choice (data-folder.json)
 type dataChoice struct {
@@ -209,11 +210,15 @@ func samePath(a, b string) bool {
 // is one already, so the data never mixes with what the picked folder holds (D:\ becomes D:\LibreCorsa)
 func dataTargetFor(dir string) string {
 	dir = filepath.Clean(dir)
-	if strings.EqualFold(filepath.Base(dir), appFolderName) {
+	if base := filepath.Base(dir); strings.EqualFold(base, appFolderName) || strings.EqualFold(base, dataFolderAltName) {
 		return dir
 	}
 	return filepath.Join(dir, appFolderName)
 }
+
+// dataFolderAltName is the folder the data goes in when a LibreCorsa folder in the one picked is the launcher's own (a
+// portable install in D:\LibreCorsa, and D:\ picked)
+const dataFolderAltName = "LibreCorsa Data"
 
 // dataPlace is what checking a new data folder needs to know
 type dataPlace struct {
@@ -247,12 +252,35 @@ type dataCheck struct {
 	MoveMessage string `json:"moveMessage,omitempty"`
 }
 
+// isForbidden reports whether dir is one of the forbidden folders, or inside or around one
+func (pl dataPlace) isForbidden(dir string) bool {
+	for _, f := range pl.forbidden {
+		if f != "" && (isWithin(dir, f) || isWithin(f, dir)) {
+			return true
+		}
+	}
+	return false
+}
+
+// inForbidden reports whether dir is one of the forbidden folders or inside one
+func (pl dataPlace) inForbidden(dir string) bool {
+	for _, f := range pl.forbidden {
+		if f != "" && isWithin(dir, f) {
+			return true
+		}
+	}
+	return false
+}
+
 // check looks at picked as the new data folder
 func (pl dataPlace) check(picked string) dataCheck {
 	if picked == "" || !filepath.IsAbs(picked) {
 		return dataCheck{Dir: picked, Free: -1, Problem: "not-absolute", Message: "Give the folder's full path, such as D:\\Games."}
 	}
 	dir := dataTargetFor(picked)
+	if dir != filepath.Clean(picked) && pl.isForbidden(dir) && !pl.inForbidden(picked) {
+		dir = filepath.Join(filepath.Clean(picked), dataFolderAltName)
+	}
 	c := dataCheck{Dir: dir, Default: samePath(dir, pl.defaultRoot), Free: -1}
 	fail := func(code, format string, args ...any) dataCheck {
 		c.Problem, c.Message = code, fmt.Sprintf(format, args...)
@@ -269,7 +297,7 @@ func (pl dataPlace) check(picked string) dataCheck {
 	}
 	for _, f := range pl.forbidden {
 		if f != "" && (isWithin(dir, f) || isWithin(f, dir)) {
-			return fail("launcher", "%s is a folder LibreCorsa or the system clears or replaces. Pick another.", f)
+			return fail("launcher", "%s is a folder LibreCorsa or the system clears or replaces. Pick a folder outside it.", f)
 		}
 	}
 	info, err := os.Stat(dir)
@@ -497,11 +525,14 @@ type placedData struct {
 // to holds nothing of the move.
 func placeData(from, to string, owned []string, isDefault bool) (*placedData, error) {
 	st := folderState(to, isDefault)
+	// Parts an unfinished move renamed into to already: they are the only copy, and count as placed
+	var already []string
 	if st.ours {
-		clearUnfinished(to)
-		st = folderState(to, isDefault)
-	}
-	if !st.empty {
+		var err error
+		if already, err = recoverUnfinished(from, to, isDefault); err != nil {
+			return nil, err
+		}
+	} else if !st.empty {
 		return nil, fmt.Errorf("%s isn't empty", to)
 	}
 	created := !isDir(to)
@@ -512,7 +543,8 @@ func placeData(from, to string, owned []string, isDefault bool) (*placedData, er
 	if err := os.WriteFile(marker, []byte("LibreCorsa is moving its data here.\n"), 0o644); err != nil {
 		return nil, err
 	}
-	var renamed, copied, dropped []string
+	renamed := already
+	var copied, dropped []string
 	undo := func() error {
 		var errs []error
 		for i := len(renamed) - 1; i >= 0; i-- {
@@ -568,13 +600,14 @@ func placeData(from, to string, owned []string, isDefault bool) (*placedData, er
 		}
 		copied = append(copied, part)
 	}
-	if err := os.Remove(marker); err != nil {
-		return fail(err)
-	}
+	// The marker stays until the choice is saved (finish): a move cut short before then is still known as one
 	return &placedData{
 		undo: undo,
 		finish: func() []error {
 			var errs []error
+			if err := os.Remove(marker); err != nil {
+				errs = append(errs, err)
+			}
 			for _, p := range append(copied, dropped...) {
 				if err := os.RemoveAll(filepath.Join(from, p)); err != nil {
 					errs = append(errs, err)
@@ -588,13 +621,68 @@ func placeData(from, to string, owned []string, isDefault bool) (*placedData, er
 // renameDir moves a part on one drive (a variable so the tests can make it fail, as across drives)
 var renameDir = os.Rename
 
-// clearUnfinished removes what an unfinished move left in dir: only the parts, their staging copies and the marker
-func clearUnfinished(dir string) {
+// recoverUnfinished picks up a move into to that was cut short. Staging copies go. A part in to whose original is
+// still in from is a copy left over, and goes too; one whose original is gone was renamed there, is the only copy,
+// and stays (returned as placed). Anything else in to means it isn't the launcher's to touch.
+func recoverUnfinished(from, to string, isDefault bool) (placed []string, err error) {
 	for _, p := range dataParts {
-		os.RemoveAll(filepath.Join(dir, p))
-		os.RemoveAll(filepath.Join(dir, stagingPrefix+p))
+		if err := os.RemoveAll(filepath.Join(to, stagingPrefix+p)); err != nil {
+			return nil, err
+		}
+		if !isDir(filepath.Join(to, p)) {
+			continue
+		}
+		if isDir(filepath.Join(from, p)) {
+			if err := os.RemoveAll(filepath.Join(to, p)); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		placed = append(placed, p)
 	}
-	os.Remove(filepath.Join(dir, movingMarker))
+	entries, err := os.ReadDir(to)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if name == movingMarker || slices.Contains(placed, name) || (isDefault && slices.Contains(launcherOwnFiles, name)) {
+			continue
+		}
+		return nil, fmt.Errorf("%s has %s in it, which an earlier move didn't leave", to, name)
+	}
+	return placed, nil
+}
+
+// moveLockFile, in the config folder, holds the number of the launcher changing the data folder: a launcher on
+// another port, which the port held doesn't keep out, leaves the change to it
+const moveLockFile = "data-move.lock"
+
+// errMoveLocked: another launcher is changing the data folder
+var errMoveLocked = errors.New("another LibreCorsa is changing the data folder")
+
+// lockDataMove takes the move's lock in cfg, unless a launcher that is still running has it; unlock lets it go
+func lockDataMove(cfg string) (unlock func(), err error) {
+	p := filepath.Join(cfg, moveLockFile)
+	for range 2 {
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "%d\n", os.Getpid())
+			f.Close()
+			return func() { os.Remove(p) }, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		b, _ := os.ReadFile(p)
+		var pid int
+		if _, perr := fmt.Sscan(string(b), &pid); perr == nil && pid > 0 && pid != os.Getpid() && processAlive(pid) {
+			return nil, errMoveLocked
+		}
+		// Left by a launcher that ended
+		os.Remove(p)
+	}
+	return nil, errMoveLocked
 }
 
 // errProfileInUse: the browser still runs on the profile, which can't move under it
@@ -635,6 +723,11 @@ func applyDataChange(cfg, defaultRoot, from string, choice dataChoice, owned []s
 	if slices.Contains(owned, partBrowser) && inUse(filepath.Join(from, partBrowser)) {
 		return from, nil, errProfileInUse
 	}
+	unlock, err := lockDataMove(cfg)
+	if err != nil {
+		return from, nil, err
+	}
+	defer unlock()
 	placed, err := placeData(from, to, owned, isDefault)
 	if err != nil {
 		return failed(err)

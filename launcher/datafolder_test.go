@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -404,5 +405,98 @@ func TestOwnedParts(t *testing.T) {
 	}
 	if got := strings.Join(ownedParts(true, true), ","); got != "browser" {
 		t.Error(got)
+	}
+}
+
+func TestMoveKeepsAPartAnUnfinishedMoveRenamed(t *testing.T) {
+	// A move cut short after the profile was renamed in: the only copy is in the new folder
+	f := newDataFixture(t)
+	to := filepath.Join(f.base, "D", "LibreCorsa")
+	os.MkdirAll(to, 0o755)
+	if err := os.Rename(filepath.Join(f.cfg, "browser"), filepath.Join(to, "browser")); err != nil {
+		t.Fatal(err)
+	}
+	writeTree(t, to, map[string]string{movingMarker: "", stagingPrefix + "site/half": "x"})
+	renameDir = func(string, string) error { return errors.New("another drive") }
+	defer func() { renameDir = os.Rename }()
+	if root, _, err := moveCase(t, f, to, true, false); err != nil || root != to {
+		t.Fatalf("%q %v", root, err)
+	}
+	if readFile(t, filepath.Join(to, "browser", "Default", "Preferences")) != `{"x":1}` {
+		t.Error("the profile renamed in by the unfinished move was lost")
+	}
+	if readFile(t, filepath.Join(to, "site", "files", "play.html")) != "<html>" {
+		t.Error("the site's files didn't arrive")
+	}
+	for _, p := range []string{movingMarker, stagingPrefix + "site"} {
+		if _, err := os.Lstat(filepath.Join(to, p)); err == nil {
+			t.Errorf("%s stayed", p)
+		}
+	}
+}
+
+func TestUnfinishedMoveFailingPutsItBack(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("makes a file unreadable with its permissions")
+	}
+	// The profile renamed in by an unfinished move goes back when the retry fails
+	f := newDataFixture(t)
+	to := filepath.Join(f.base, "D", "LibreCorsa")
+	os.MkdirAll(to, 0o755)
+	os.Rename(filepath.Join(f.cfg, "browser"), filepath.Join(to, "browser"))
+	writeTree(t, to, map[string]string{movingMarker: ""})
+	renameDir = func(string, string) error { return errors.New("another drive") }
+	defer func() { renameDir = os.Rename }()
+	bad := filepath.Join(f.cfg, "site", "meta", "play.html.json")
+	os.Chmod(bad, 0)
+	defer os.Chmod(bad, 0o644)
+	if root, _, err := moveCase(t, f, to, true, false); err == nil || root != f.cfg {
+		t.Fatalf("%q %v", root, err)
+	}
+	if readFile(t, filepath.Join(f.cfg, "browser", "Default", "Preferences")) != `{"x":1}` {
+		t.Error("the profile isn't back where the data stays")
+	}
+}
+
+func TestMoveLock(t *testing.T) {
+	f := newDataFixture(t)
+	to := filepath.Join(f.base, "D", "LibreCorsa")
+	// Another launcher, still running, is changing the folder: the change waits
+	os.WriteFile(filepath.Join(f.cfg, moveLockFile), []byte(fmt.Sprintf("%d\n", os.Getppid())), 0o644)
+	if root, _, err := moveCase(t, f, to, true, false); !errors.Is(err, errMoveLocked) || root != f.cfg || isDir(to) {
+		t.Fatalf("locked: %q %v", root, err)
+	}
+	if c, _ := readDataChoice(f.cfg); c.Pending == nil {
+		t.Error("the change was dropped")
+	}
+	// One left by a launcher that ended is taken, and let go after
+	os.WriteFile(filepath.Join(f.cfg, moveLockFile), []byte("999999999\n"), 0o644)
+	if root, _, err := moveCase(t, f, to, true, false); err != nil || root != to {
+		t.Fatalf("stale lock: %q %v", root, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.cfg, moveLockFile)); !os.IsNotExist(err) {
+		t.Errorf("the lock stayed: %v", err)
+	}
+}
+
+func TestPortableInstallPick(t *testing.T) {
+	// The launcher unzipped in D:\LibreCorsa, and D:\ picked: the data goes beside it, not in it
+	f := newDataFixture(t)
+	drive := filepath.Join(f.base, "D")
+	app := filepath.Join(drive, "LibreCorsa")
+	os.MkdirAll(app, 0o755)
+	pl := f.place
+	pl.forbidden = []string{app}
+	if c := pl.check(drive); c.Problem != "" || c.Dir != filepath.Join(drive, dataFolderAltName) || !c.CanMove {
+		t.Errorf("D:\\ with the launcher in D:\\LibreCorsa: %+v", c)
+	}
+	// The launcher's own folder itself, or one inside it, is still refused
+	for _, in := range []string{app, filepath.Join(app, "game")} {
+		if c := pl.check(in); c.Problem != "launcher" {
+			t.Errorf("check(%q): %+v", in, c)
+		}
+	}
+	if got := dataTargetFor(filepath.Join(drive, dataFolderAltName)); got != filepath.Join(drive, dataFolderAltName) {
+		t.Errorf("the other name picked again: %q", got)
 	}
 }
