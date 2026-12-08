@@ -10,6 +10,7 @@
  */
 import type { CarId } from "@/lib/cars/car-registry";
 import {
+  AI_LEVELS,
   lapsFor,
   promotionChoices,
   seriesAvailable,
@@ -539,4 +540,58 @@ export function runProgress(run: CareerRun): RunProgress {
   const series = last ? (seriesById(last.seriesId) ?? null) : null;
   if (run.status === "active" && run.choices.length) return { season: n, phase: "choosing", raced: 0, rounds: 0, series };
   return { season: run.history.length, phase: "finished", raced: last?.rounds ?? 0, rounds: last?.rounds ?? 0, series };
+}
+
+// ---- A raced round's season
+
+/**
+ * The season a round was raced in, as far as the save still has it: the season under way when it is the round's
+ * series, else the latest archived season of that series (the round that ended a season is reported after the season
+ * is filed). Null when neither is there (a save from before seasons were archived)
+ */
+export function seasonOfRound(run: Pick<CareerRun, "season" | "history"> | undefined, seriesId: string): SeasonState | null {
+  if (!run) return null;
+  if (run.season && run.season.seriesId === seriesId && run.season.started) return run.season;
+  for (let i = run.history.length - 1; i >= 0; i--) {
+    const rec = run.history[i];
+    if (rec.seriesId !== seriesId || !rec.archive) continue;
+    return seasonFromRecord(rec);
+  }
+  return null;
+}
+
+/** An archived season as a season state (for its standings, objectives and rounds); null without an archive */
+export function seasonFromRecord(rec: SeasonRecord): SeasonState | null {
+  if (!rec.archive) return null;
+  return {
+    seriesId: rec.seriesId,
+    attempt: rec.attempt,
+    started: true,
+    settings: { length: "medium", circuits: rec.archive.circuits, mulligans: 0, car: rec.car },
+    race: rec.archive.race,
+    grid: rec.archive.standings.filter((r) => r.who !== "me").map((r) => r.who),
+    rounds: rec.archive.rounds,
+    mulligansUsed: rec.mulligansUsed,
+    objectives: rec.archive.objectives.map((o) => ({ kind: o.kind, target: o.target })),
+    carried: [],
+    scoring: rec.scoring,
+  };
+}
+
+/** The season with only its rounds up to `upTo` (inclusive) raced: the championship and objectives at that point */
+export function seasonUpTo(season: SeasonState, upTo: number): SeasonState {
+  return { ...season, rounds: season.rounds.map((r, i) => (i <= upTo ? r : null)) };
+}
+
+/**
+ * Who the AI part of a round's multiplier was: adaptive AI's skill when the round carries it, else the fixed level
+ * whose multiplier the part is (only when the parts are known). Null when it cannot be told
+ */
+export function roundAiOf(round: RoundResult, view: RoundScoreView): { skill: number } | { level: AiLevel } | null {
+  if (typeof round.aiSkill === "number" && Number.isFinite(round.aiSkill)) return { skill: Math.round(round.aiSkill) };
+  if (!view.partsKnown) return null;
+  const ai = view.breakdown.multParts.find((p) => p.id === "ai");
+  if (!ai) return null;
+  const level = AI_LEVELS.find((l) => raceMultiplierParts({ aiLevel: l, damage: "off", raceLength: "short", gridSize: 4, qualifying: 0 }).ai === ai.value);
+  return level ? { level } : null;
 }

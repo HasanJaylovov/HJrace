@@ -5,6 +5,7 @@
  * and hands the new save to `onSave`.
  */
 import type { CareerContent } from "@/lib/career/ladder";
+import type { CarId } from "@/lib/cars/car-registry";
 import type { CareerSave, RaceScoreParts, RoundResult, SeasonEnd, StandingRow } from "@/lib/career/career-state";
 
 /** What the screen shows first, over everything: the race just run, then (after the last round) its season's end */
@@ -30,6 +31,13 @@ export type CareerSummary =
       end: Omit<SeasonEnd, "run">;
     };
 
+/** Keep racing after a finished season or career: the same car and circuit's lap board, or an open AI race there */
+export interface CareerKeepRacing {
+  kind: "board" | "aiRace";
+  trackId: string;
+  car: CarId;
+}
+
 export interface CareerScreenProps {
   /** Every career the player has, and the one to show */
   save: CareerSave;
@@ -54,4 +62,14 @@ export interface CareerScreenProps {
    */
   unfinished: { runId: string } | null;
   onResolveUnfinished: (useMulligan: boolean) => void;
+  /**
+   * Race the round just run again on a mulligan, its result set aside (optional: without it the race-done card offers
+   * Advance only). Wanted from the career's rules: a function that un-records the season's last round and counts the
+   * retry, and the season's end held back until Advance
+   */
+  onRetryRound?: (runId: string) => void;
+  /** Keep racing links (optional: without it the links are not shown) */
+  onKeepRacing?: (target: CareerKeepRacing) => void;
+  /** Opening view (the kit page's fixtures): a career, its tab and its season view */
+  initialView?: { runId?: string | null; tab?: "season" | "ladder" | "history"; season?: "next" | "schedule" | "standings" | "scoring" };
 }

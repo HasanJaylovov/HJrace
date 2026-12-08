@@ -1,0 +1,1032 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { useFormatter, useTranslations } from "use-intl/react";
+import {
+  SEASON_LENGTHS,
+  roundsFor,
+  seriesById,
+  seriesContent,
+  type CareerContent,
+  type CareerSeries,
+  type SeasonLength,
+} from "@/lib/career/ladder";
+import {
+  MAX_ATTEMPTS,
+  MAX_MULLIGANS,
+  mulliganBonus,
+  nextRound,
+  objectiveProgress,
+  roundConditions,
+  seasonStandings,
+  type CareerRun,
+  type RaceSettings,
+  type SeasonSettings,
+  type SeasonState,
+} from "@/lib/career/career-state";
+import { trackDefaultTimeOfDay } from "@/lib/track-registry";
+import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
+import type { CareerKeepRacing, CareerSummary } from "./career-screen-types";
+import { focusOnHover } from "@/components/menu/useFocusNav";
+import {
+  Button,
+  Card,
+  EmptyState,
+  MediaTile,
+  Meter,
+  Modal,
+  OptionTile,
+  OptionTileGroup,
+  Segmented,
+  SettingRow,
+  Stepper,
+  Tabs,
+  Well,
+  cx,
+} from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { PositionBadge } from "@/components/ui/badges";
+import { Icon, type IconName } from "@/components/ui/icons";
+import { CURSOR_TILE, IDLE_TILE, MOTION } from "@/components/ui/styles";
+import {
+  CalibrationBadge,
+  CareerCircuitOutline,
+  CareerPathStrip,
+  MultiplierBadge,
+  ObjectiveRow,
+  RaceSettingsFields,
+  SeriesCarThumb,
+  StandingsTable,
+  StatTile,
+  aiLevelLabel,
+  carTitle,
+  damageLevelLabel,
+  driverDisplay,
+  raceLengthLabel,
+  seriesName,
+  trackLabel,
+} from "./career-ui";
+import {
+  CircuitPickerModal,
+  ObjectivesRevealModal,
+  RaceSettingsModal,
+  StartSeasonConfirmModal,
+  SwitchSeriesModal,
+} from "./CareerModals";
+import { TestDayCard } from "./TestDayCard";
+import { RoundDebrief } from "./RoundDebrief";
+import { KeepRacingLinks } from "./KeepRacingLinks";
+import {
+  adaptiveInfo,
+  keepRacingTarget,
+  playerSeasonStats,
+  promotionStatus,
+  raceBriefing,
+  retryInfo,
+  roundScoreView,
+  seasonCarMissing,
+  seasonOfRound,
+  seasonScoreSoFar,
+  seasonUpTo,
+} from "./career-view";
+
+export type SeasonView = "next" | "schedule" | "standings" | "scoring";
+export const SEASON_VIEWS: readonly SeasonView[] = ["next", "schedule", "standings", "scoring"];
+
+type RaceSummary = Extract<CareerSummary, { kind: "race" }>;
+
+const lapLengthM = (trackId: string) => trackLabel(trackId).lengthM;
+const nightCircuit = (trackId: string) => trackDefaultTimeOfDay(trackId) === "night";
+const camel = (id: string) => id.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+const WEATHER_ICON: Record<WeatherPresetId, IconName> = {
+  clear: "weatherClear",
+  overcast: "weatherCloud",
+  light_rain: "weatherDrizzle",
+  heavy_rain: "weatherRain",
+  drying: "weatherDrying",
+  dynamic: "weatherStorm",
+};
+
+/** Weather and time of day as the game names them elsewhere (game.json) */
+function useConditionLabels() {
+  const tg = useTranslations("game");
+  return {
+    weather: (w: WeatherPresetId) => tg(`weather.${camel(w)}` as "weather.clear"),
+    time: (t: TimeOfDayId) => tg(`timeOfDay.${camel(t)}` as "timeOfDay.noon"),
+  };
+}
+
+/**
+ * The Season tab: the race just run (Advance or Retry) while one waits; otherwise the season's four views (Next race,
+ * Schedule, Standings, Scoring); between seasons the next series' choice; at a career's end its result. The career's
+ * rules stay in src/lib/career/: every change goes through the handlers, which call them
+ */
+export const CareerSeasonTab: React.FC<{
+  run: CareerRun;
+  content: CareerContent;
+  playerName: string;
+  playerCode: string;
+  view: SeasonView;
+  onView: (view: SeasonView) => void;
+  /** The race just run in this career, waiting for Advance */
+  raceDone: RaceSummary | null;
+  objectivesReveal?: boolean;
+  onDismissObjectivesReveal?: () => void;
+  onUpdateSeasonSettings: (patch: Partial<SeasonSettings>) => void;
+  onUpdateRaceSettings: (patch: Partial<RaceSettings>) => void;
+  onStartSeason: () => void;
+  onChooseSeries: (seriesId: string) => void;
+  onRaceNext: () => void;
+  onTestDay: () => void;
+  onOpenLadder: () => void;
+  onOpenHistory: () => void;
+  onBackToHome: () => void;
+  onAdvance: () => void;
+  /** Race the round just run again on a mulligan (absent: the game cannot yet, so Retry is not offered) */
+  onRetryRound?: () => void;
+  onKeepRacing?: (target: CareerKeepRacing) => void;
+}> = (props) => {
+  const { run, content, view, onView, raceDone } = props;
+  const tx = useTranslations("menu.career");
+
+  if (raceDone) {
+    return <RaceDoneView {...props} summary={raceDone} />;
+  }
+
+  const season = run.season;
+  const series = season ? seriesById(season.seriesId) : undefined;
+  if (season && series) {
+    return (
+      <div className="flex min-w-0 flex-col gap-4 short:gap-2">
+        <CareerPathStrip run={run} currentSeries={series} content={content} onOpenLadder={props.onOpenLadder} />
+        <Tabs
+          aria-label={tx("seasonViewsLabel")}
+          navZone="career-season-views"
+          size="sm"
+          tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
+          value={view}
+          onChange={onView}
+        />
+        {view === "next" ? (
+          season.started ? (
+            <RaceWeekView {...props} season={season} series={series} />
+          ) : (
+            <PreSeasonView {...props} season={season} series={series} />
+          )
+        ) : view === "schedule" ? (
+          <ScheduleView {...props} season={season} series={series} />
+        ) : view === "standings" ? (
+          <StandingsView {...props} season={season} series={series} />
+        ) : (
+          <ScoringView {...props} season={season} series={series} />
+        )}
+        <ObjectivesRevealModal
+          open={Boolean(props.objectivesReveal && season.started && season.objectives.length > 0)}
+          series={series}
+          season={season}
+          onContinue={() => props.onDismissObjectivesReveal?.()}
+        />
+      </div>
+    );
+  }
+
+  if (run.choices.length > 0) return <ChooseNextSeriesView {...props} />;
+  return <CareerEndView {...props} />;
+};
+
+type TabProps = React.ComponentProps<typeof CareerSeasonTab>;
+type SeasonProps = TabProps & { season: SeasonState; series: CareerSeries };
+
+// ---- Race done
+
+const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
+  run,
+  summary,
+  playerName,
+  playerCode,
+  onAdvance,
+  onRetryRound,
+}) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const series = seriesById(summary.seriesId);
+  const season = useMemo(() => seasonOfRound(run, summary.seriesId), [run, summary.seriesId]);
+  // Retry while the round is still the season's last raced one (the season's last round files the season at once)
+  const open =
+    run.season?.seriesId === summary.seriesId &&
+    run.season.rounds[summary.roundIndex] != null &&
+    nextRound(run.season) === (summary.roundIndex + 1 < summary.rounds ? summary.roundIndex + 1 : null);
+  const retry = open && run.season ? retryInfo(run.season, summary.result.retries ?? 0) : null;
+  const canRetry = Boolean(onRetryRound && retry && retry.left > 0);
+
+  const actions = (
+    <>
+      <Button variant="primary" size="lg" icon={<Icon name="next" className="rtl:-scale-x-100" />} onClick={onAdvance} data-nav-default="">
+        {tx("advance")}
+      </Button>
+      {onRetryRound && retry ? (
+        <div className="flex flex-col gap-0.5">
+          <Button variant="secondary" size="md" icon={<Icon name="restart" />} disabled={!canRetry} onClick={onRetryRound}>
+            {tx("retryRound")}
+          </Button>
+          <span className="lc-hint">
+            {retry.left === 0
+              ? tx("retryNone")
+              : retry.factorAfter !== null
+                ? tx("retryCostV2", { left: retry.left, factor: format.number(retry.factorAfter, { maximumFractionDigits: 2 }) })
+                : tx("retryCostV1", { left: retry.left })}
+          </span>
+        </div>
+      ) : null}
+    </>
+  );
+
+  return (
+    <section className="lc-glass rounded-lc-card p-5 phone:p-4 short:p-3">
+      <RoundDebrief
+        run={run}
+        series={series}
+        roundIndex={summary.roundIndex}
+        rounds={summary.rounds}
+        result={summary.result}
+        before={summary.before}
+        after={summary.after}
+        promotion={summary.promotion}
+        season={season}
+        playerName={playerName}
+        playerCode={playerCode}
+        actions={actions}
+      />
+    </section>
+  );
+};
+
+// ---- Pre-season
+
+const PreSeasonView: React.FC<SeasonProps> = ({
+  run,
+  season,
+  series,
+  content,
+  onUpdateSeasonSettings,
+  onUpdateRaceSettings,
+  onStartSeason,
+  onChooseSeries,
+  onTestDay,
+}) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const [confirmStart, setConfirmStart] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+
+  const avail = useMemo(() => seriesContent(series, content), [series, content]);
+  const status = promotionStatus(season, series);
+  const requiredStops = series.stops?.[season.race.raceLength] ?? 0;
+  const seasonNum = run.history.length + 1;
+  const neededRounds = roundsFor(season.settings.length, avail.calendar.length);
+  const liveMulliganBonus = mulliganBonus(season.settings.mulligans);
+  const canSwitchSeries = run.choices.filter((id) => id !== season.seriesId).length > 0;
+  const missingCar = seasonCarMissing(season, content);
+  const adaptive = adaptiveInfo(season, series);
+
+  const lengthLabel = (len: SeasonLength) => {
+    const label = len === "short" ? tx("lengthShort") : len === "medium" ? tx("lengthMedium") : len === "long" ? tx("lengthLong") : tx("lengthFull");
+    return tx("lengthWithRounds", { label, rounds: roundsFor(len, avail.calendar.length) });
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
+      <section className="lc-glass relative overflow-hidden rounded-lc-card p-5 phone:p-4 short:p-3">
+        <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.95fr)] short:gap-3">
+          <div className="flex min-w-0 flex-col gap-3.5 short:gap-2">
+            <div className="flex flex-col gap-1.5 short:gap-1">
+              <h2 className="lc-h2 m-0 text-lc-chalk short:text-[22px]">{seriesName(series, tx)}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="lc-body">{carTitle(season.settings.car)}</span>
+                <Badge tone="warn" size="sm">
+                  {tx("preseasonBadge")}
+                </Badge>
+                <Badge tone="neutral" size="sm">
+                  {tx("seasonNumber", { season: seasonNum })}
+                </Badge>
+                {season.attempt > 1 ? (
+                  <Badge tone="bad" size="sm">
+                    {tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}
+                  </Badge>
+                ) : null}
+                {adaptive.on ? <CalibrationBadge state={adaptive.state} /> : null}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 short:gap-2">
+              <StatTile label={tx("statRounds")} value={season.settings.circuits.length} />
+              <StatTile label={tx("statPromotion")} value={tx("topN", { place: status.cut })} />
+              <StatTile label={tx("statPitStops")} value={tx("stopsCount", { count: requiredStops })} />
+              <StatTile label={tx("statGrid")} value={tx("carsCount", { count: season.race.gridSize })} />
+            </div>
+
+            {missingCar ? (
+              <CarMissingNote car={missingCar} canPick={avail.cars.length > 0} />
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 short:pt-0">
+              <Button
+                variant="primary"
+                size="lg"
+                icon={<Icon name="race" />}
+                onClick={() => setConfirmStart(true)}
+                disabled={Boolean(missingCar)}
+                data-nav-default=""
+              >
+                {tx("startSeason")}
+              </Button>
+              {canSwitchSeries ? (
+                <Button variant="ghost" size="md" icon={<Icon name="browse" />} onClick={() => setSwitchOpen(true)}>
+                  {tx("switchSeries")}
+                </Button>
+              ) : null}
+            </div>
+            <p className="lc-hint m-0">{tx("startSeasonLockHint")}</p>
+          </div>
+
+          <div className="relative aspect-video w-full overflow-hidden rounded-lc-tile border border-lc-line bg-lc-well p-3 short:hidden">
+            <SeriesCarThumb carId={season.settings.car} />
+          </div>
+        </div>
+      </section>
+
+      {missingCar ? null : <TestDayCard season={season} onTestDay={onTestDay} calibration={adaptive.on ? adaptive.state : undefined} />}
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 short:gap-3">
+        <Card title={tx("seasonSettings")}>
+          {avail.cars.length > 1 || (missingCar && avail.cars.length > 0) ? (
+            <SettingRow label={tx("car")} hint={tx("carHint")} stacked>
+              <OptionTileGroup columns={2} aria-label={tx("car")} className="w-full">
+                {avail.cars.map((carId) => (
+                  <OptionTile
+                    key={carId}
+                    checked={season.settings.car === carId}
+                    title={carTitle(carId)}
+                    media={
+                      <span className="relative block aspect-video w-full overflow-hidden rounded-lc-nub bg-lc-well p-2">
+                        <SeriesCarThumb carId={carId} />
+                      </span>
+                    }
+                    onSelect={() => onUpdateSeasonSettings({ car: carId })}
+                  />
+                ))}
+              </OptionTileGroup>
+            </SettingRow>
+          ) : null}
+
+          <SettingRow label={tx("seasonLength")} hint={tx("seasonLengthHint")} stacked>
+            <Segmented
+              size="sm"
+              fill
+              options={SEASON_LENGTHS.map((id) => ({ id, label: lengthLabel(id) }))}
+              value={season.settings.length}
+              onChange={(length) => onUpdateSeasonSettings({ length })}
+            />
+          </SettingRow>
+
+          <SettingRow label={tx("circuits")} hint={tx("circuitsHint", { count: season.settings.circuits.length })} stacked>
+            <div className="flex w-full flex-col gap-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {season.settings.circuits.map((trackId, idx) => (
+                  <Badge key={trackId} tone="neutral" size="md">
+                    {tx("roundTag", { round: idx + 1 })} · {trackLabel(trackId).name}
+                  </Badge>
+                ))}
+              </div>
+              <div>
+                <Button variant="secondary" size="sm" icon={<Icon name="circuit" />} onClick={() => setPickerOpen(true)}>
+                  {tx("pickCircuits")}
+                </Button>
+              </div>
+            </div>
+          </SettingRow>
+
+          <SettingRow label={tx("mulligans")} hint={tx("mulligansHint")}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Badge tone={liveMulliganBonus > 0 ? "good" : "neutral"} size="sm">
+                {liveMulliganBonus > 0 ? tx("mulliganBonusBadge", { bonus: format.number(liveMulliganBonus) }) : tx("mulliganBonusNone")}
+              </Badge>
+              <Stepper min={0} max={MAX_MULLIGANS} value={season.settings.mulligans} onChange={(mulligans) => onUpdateSeasonSettings({ mulligans })} />
+            </div>
+          </SettingRow>
+        </Card>
+
+        <Card title={tx("raceSettings")} action={<MultiplierBadge season={season} series={series} />}>
+          <RaceSettingsFields series={series} season={season} started={false} onChange={onUpdateRaceSettings} />
+        </Card>
+      </div>
+
+      <CircuitPickerModal
+        open={pickerOpen}
+        available={avail.calendar}
+        initial={season.settings.circuits}
+        needed={neededRounds}
+        onApply={(circuits) => onUpdateSeasonSettings({ circuits })}
+        onClose={() => setPickerOpen(false)}
+      />
+      <StartSeasonConfirmModal
+        open={confirmStart}
+        series={series}
+        season={season}
+        onCancel={() => setConfirmStart(false)}
+        onConfirm={() => {
+          setConfirmStart(false);
+          onStartSeason();
+        }}
+      />
+      {canSwitchSeries ? (
+        <SwitchSeriesModal
+          open={switchOpen}
+          choices={run.choices}
+          currentSeriesId={season.seriesId}
+          content={content}
+          onSelect={onChooseSeries}
+          onClose={() => setSwitchOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+};
+
+/** The season's car is not in this build: racing it is blocked (a save from a build with more cars) */
+const CarMissingNote: React.FC<{ car: string; canPick?: boolean }> = ({ car, canPick }) => {
+  const tx = useTranslations("menu.career");
+  return (
+    <Well role="note" className="flex items-start gap-2.5 border-lc-warn/50 px-3.5 py-3">
+      <Icon name="warning" size="sm" className="mt-0.5 shrink-0 text-lc-warn" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[14px] font-semibold text-lc-chalk">{tx("carMissingTitle", { car: carTitle(car) })}</span>
+        <span className="lc-hint">{canPick ? tx("carMissingPick") : tx("carMissingBody")}</span>
+      </div>
+    </Well>
+  );
+};
+
+// ---- Race week
+
+const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onUpdateRaceSettings, onRaceNext, onTestDay }) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const cond = useConditionLabels();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const rows = useMemo(() => seasonStandings(season), [season]);
+  const status = promotionStatus(season, series, rows);
+  const brief = useMemo(() => raceBriefing(season, run, lapLengthM, nightCircuit), [season, run]);
+  const adaptive = adaptiveInfo(season, series);
+  const missingCar = seasonCarMissing(season, content);
+  const mulligansLeft = Math.max(0, season.settings.mulligans - season.mulligansUsed);
+  const myRow = rows.find((r) => r.who === "me");
+  const version = season.scoring === 2 ? 2 : 1;
+
+  const warnQualifyingOff = useMemo(
+    () =>
+      season.race.qualifying === 0 &&
+      season.objectives.some((o) => {
+        if (o.kind !== "poleThreat" && o.kind !== "qualifyPro") return false;
+        const p = objectiveProgress(o, season);
+        return !p.done && !p.failed;
+      }),
+    [season],
+  );
+
+  if (!brief) return null;
+  const track = trackLabel(brief.trackId);
+  const km = format.number((brief.laps * track.lengthM) / 1000, { maximumFractionDigits: 0 });
+
+  const statusBadge =
+    status.state === "notStarted" ? (
+      <Badge tone="info" size="md">
+        {tx("promotionBeforeStart")}
+      </Badge>
+    ) : status.state === "onPace" ? (
+      <Badge tone="good" size="md" icon="success">
+        {tx("promotionOnPace")}
+      </Badge>
+    ) : (
+      <Badge tone="warn" size="md" icon="warning">
+        {tx("promotionBehind")}
+      </Badge>
+    );
+  const gapNote =
+    status.gap === null
+      ? tx("promotionTarget", { place: status.cut })
+      : status.gap === 0
+        ? tx("promotionTied", { place: status.cut })
+        : status.state === "onPace"
+          ? tx("promotionSafeMargin", { points: status.gap })
+          : tx("promotionPointsNeeded", { points: status.gap, place: status.cut });
+
+  const briefRow = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
+    <div className="grid grid-cols-[minmax(7rem,0.6fr)_minmax(0,1fr)] items-baseline gap-3 py-1.5 phone:grid-cols-1 phone:gap-0.5">
+      <dt className="text-[13px] text-lc-slate">{label}</dt>
+      <dd className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-[14px] text-lc-chalk">
+        {value}
+        {extra}
+      </dd>
+    </div>
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.9fr)] short:gap-2.5">
+        <section className="lc-glass relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-lc-card p-5 phone:p-4 short:gap-2 short:p-3">
+          <div className="flex flex-col gap-1.5 short:gap-1">
+            <h2 className="lc-h2 m-0 text-lc-chalk short:text-[22px]">{track.name}</h2>
+            <div className="flex flex-wrap items-center gap-2 short:gap-1.5">
+              <Badge tone="info" size="sm">
+                {tx("roundOf", { round: brief.roundIndex + 1, total: brief.rounds })}
+              </Badge>
+              {track.layout ? <span className="lc-body short:text-[13px]">{track.layout}</span> : null}
+              <Badge tone="neutral" size="sm" icon={WEATHER_ICON[brief.weather]}>
+                {cond.weather(brief.weather)}
+              </Badge>
+              <Badge tone="neutral" size="sm" icon={brief.timeOfDay === "night" ? "night" : "time"}>
+                {cond.time(brief.timeOfDay)}
+              </Badge>
+              {season.settings.mulligans > 0 ? (
+                <Badge tone={mulligansLeft > 0 ? "neutral" : "warn"} size="sm">
+                  {tx("mulligansLeft", { left: mulligansLeft, total: season.settings.mulligans })}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] short:hidden">
+            <Well className="relative flex aspect-video items-center justify-center overflow-hidden p-4">
+              <CareerCircuitOutline trackId={brief.trackId} className="max-h-full max-w-full" strokeClassName="stroke-lc-chalk" label={track.name} />
+              <span className="lc-mono absolute bottom-2 end-2.5 text-[11px] font-bold text-lc-slate">
+                <bdi>{tx("kmValue", { km: format.number(track.lengthM / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</bdi>
+              </span>
+            </Well>
+            <Well className="relative aspect-video overflow-hidden p-3">
+              <SeriesCarThumb carId={season.settings.car} />
+            </Well>
+          </div>
+
+          <dl className="m-0 flex flex-col divide-y divide-lc-line/60" aria-label={tx("briefingLabel")}>
+            {briefRow(tx("briefStart"), tx("briefStandingStart"))}
+            {briefRow(tx("briefRace"), tx("briefRaceValue", { laps: brief.laps, km, length: raceLengthLabel(brief.raceLength, tx) }))}
+            {briefRow(
+              tx("statQualifying"),
+              brief.qualifying === 0 ? tx("briefQualifyingOff") : tx("qualifyingMinutes", { minutes: brief.qualifying }),
+            )}
+            {briefRow(
+              tx("statPitStops"),
+              brief.stops > 0 ? tx("briefStops", { count: brief.stops, seconds: brief.missedStopS }) : tx("briefNoStops"),
+            )}
+            {briefRow(
+              tx("aiField"),
+              adaptive.on && version === 2 ? tx("briefAdaptive", { skill: brief.skill }) : tx("briefFixed", { level: aiLevelLabel(season.race.aiLevel, tx), skill: brief.skill }),
+              adaptive.on && version === 2 ? <CalibrationBadge state={adaptive.state} /> : null,
+            )}
+            {briefRow(tx("damage"), damageLevelLabel(brief.damage, tx))}
+            {briefRow(tx("briefRules"), version === 2 ? tx("briefRulesV2") : tx("briefRulesV1"))}
+          </dl>
+
+          {missingCar ? (
+            <CarMissingNote car={missingCar} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 short:gap-2">
+              <Button variant="primary" size="lg" icon={<Icon name="race" />} onClick={onRaceNext} data-nav-default="">
+                {tx("raceRound", { round: brief.roundIndex + 1 })}
+              </Button>
+              <Button variant="secondary" size="md" icon={<Icon name="options" />} onClick={() => setSettingsOpen(true)}>
+                {tx("raceSettings")}
+              </Button>
+              <MultiplierBadge season={season} series={series} />
+            </div>
+          )}
+        </section>
+
+        <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
+          <Card title={tx("promotionTitle")} action={statusBadge} bodyClassName="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {status.place !== null ? (
+                  <PositionBadge position={status.place} player size="lg" />
+                ) : (
+                  <Badge tone="neutral" size="lg" className="lc-mono">
+                    {tx("unranked")}
+                  </Badge>
+                )}
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="lc-row-label">{tx("promotionTarget", { place: status.cut })}</span>
+                  <span className="lc-hint">{gapNote}</span>
+                </div>
+              </div>
+              <div className="text-end">
+                <span className="lc-data block text-[20px] text-lc-chalk">{format.number(myRow?.points ?? 0)}</span>
+                <span className="lc-hint">{tx("colPoints")}</span>
+              </div>
+            </div>
+            <Meter
+              stacked
+              label={tx("promotionProgress", { raced: status.raced, total: status.rounds })}
+              value={status.rounds > 0 ? status.raced / status.rounds : 0}
+              detail=""
+              tone={status.state === "notStarted" ? "info" : status.state === "onPace" ? "good" : "warn"}
+            />
+            <div className="flex items-center justify-between gap-2 border-t border-lc-line pt-2.5">
+              <span className="text-[13px] text-lc-fog">{tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}</span>
+              <AttemptPips attempt={season.attempt} />
+            </div>
+          </Card>
+
+          <Card title={tx("objectivesTitle")} bodyClassName="flex flex-col gap-2">
+            {season.objectives.map((o) => (
+              <ObjectiveRow key={o.kind} objective={o} season={season} />
+            ))}
+          </Card>
+        </div>
+      </div>
+
+      {missingCar ? null : (
+        <TestDayCard season={season} onTestDay={onTestDay} compact calibration={adaptive.on && version === 2 ? adaptive.state : undefined} />
+      )}
+
+      <RaceSettingsModal
+        open={settingsOpen}
+        series={series}
+        season={season}
+        warnQualifyingOff={warnQualifyingOff}
+        onChange={onUpdateRaceSettings}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+};
+
+const AttemptPips: React.FC<{ attempt: number }> = ({ attempt }) => (
+  <div className="flex items-center gap-1.5" aria-hidden>
+    {Array.from({ length: MAX_ATTEMPTS }, (_, i) => (
+      <span
+        key={i}
+        className={cx(
+          "h-2.5 w-6 rounded-full border",
+          i + 1 < attempt ? "border-lc-loss/60 bg-lc-loss" : i + 1 === attempt ? "border-lc-chalk bg-lc-chalk" : "border-lc-keyline bg-lc-titanium",
+        )}
+      />
+    ))}
+  </div>
+);
+
+// ---- A past round, opened from the Schedule or Scoring view
+
+const RoundModal: React.FC<{
+  run: CareerRun;
+  season: SeasonState;
+  series: CareerSeries;
+  roundIndex: number;
+  playerName: string;
+  playerCode: string;
+  onClose: () => void;
+}> = ({ run, season, series, roundIndex, playerName, playerCode, onClose }) => {
+  const tx = useTranslations("menu.career");
+  const result = season.rounds[roundIndex];
+  const before = useMemo(() => (roundIndex > 0 ? seasonStandings(seasonUpTo(season, roundIndex - 1)) : []), [season, roundIndex]);
+  const after = useMemo(() => seasonStandings(seasonUpTo(season, roundIndex)), [season, roundIndex]);
+  if (!result) return null;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={trackLabel(result.trackId).name}
+      footer={
+        <div className="flex items-center justify-end">
+          <Button variant="primary" size="md" onClick={onClose} data-nav-default="">
+            {tx("close")}
+          </Button>
+        </div>
+      }
+    >
+      <RoundDebrief
+        run={run}
+        series={series}
+        roundIndex={roundIndex}
+        rounds={season.rounds.length}
+        result={result}
+        before={before}
+        after={after}
+        promotion={promotionStatus(season, series).cut}
+        season={season}
+        playerName={playerName}
+        playerCode={playerCode}
+        hideTitle
+      />
+    </Modal>
+  );
+};
+
+// ---- Schedule
+
+const ScheduleView: React.FC<SeasonProps> = ({ run, season, series, playerName, playerCode }) => {
+  const tx = useTranslations("menu.career");
+  const cond = useConditionLabels();
+  const [open, setOpen] = useState<number | null>(null);
+  const next = season.started ? nextRound(season) : 0;
+
+  return (
+    <Card title={tx("scheduleTitle")} bodyClassName="flex flex-col gap-1.5">
+      {season.settings.circuits.map((trackId, idx) => {
+        const res = season.started ? season.rounds[idx] : null;
+        const info = trackLabel(trackId);
+        const isNext = idx === next;
+        const c = roundConditions(run, season.seriesId, idx, nightCircuit(trackId));
+        const winner = res?.lines.find((l) => l.position === 1);
+        const winnerCode = winner ? driverDisplay(run.rivals, winner.who, playerName, playerCode).code : null;
+        const head = (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="lc-mono w-7 shrink-0 text-[12px] font-bold text-lc-slate">{tx("roundTag", { round: idx + 1 })}</span>
+            <CareerCircuitOutline trackId={trackId} className="h-6 w-10 shrink-0 phone:hidden" strokeClassName={isNext ? "stroke-lc-chalk" : "stroke-lc-slate"} />
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-[14px] font-semibold text-lc-chalk">{info.name}</span>
+              <span className="lc-hint truncate">
+                {res ? (winnerCode ? tx("scheduleWinner", { code: winnerCode }) : info.layout) : tx("scheduleConditions", { weather: cond.weather(c.weather), time: cond.time(c.timeOfDay) })}
+              </span>
+            </div>
+          </div>
+        );
+        if (res) {
+          return (
+            <button
+              key={`${trackId}-${idx}`}
+              type="button"
+              data-own-ring=""
+              onPointerEnter={focusOnHover}
+              onClick={() => setOpen(idx)}
+              className={cx("group flex min-h-11 w-full cursor-pointer items-center justify-between gap-2.5 rounded-lc-row border-[1.5px] px-3 py-2 text-start", MOTION, IDLE_TILE, CURSOR_TILE)}
+            >
+              {head}
+              <div className="flex shrink-0 items-center gap-2">
+                {res.dnf ? (
+                  <Badge tone="bad" size="sm">
+                    {tx("scheduleDnf")}
+                  </Badge>
+                ) : (
+                  <PositionBadge position={res.position} size="sm" />
+                )}
+                <span className="lc-data text-[13px] text-lc-fog">{tx("schedulePoints", { points: res.points })}</span>
+                <Icon name="next" size="xs" className="text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-chalk rtl:-scale-x-100" />
+              </div>
+            </button>
+          );
+        }
+        return (
+          <div
+            key={`${trackId}-${idx}`}
+            className={cx(
+              "flex min-h-11 items-center justify-between gap-2.5 rounded-lc-row border px-3 py-2",
+              isNext ? "border-lc-chalk/40 bg-lc-titanium/80" : "border-lc-line/70 bg-lc-well/70",
+            )}
+          >
+            {head}
+            {isNext ? (
+              <Badge tone="info" size="sm">
+                {tx("scheduleNext")}
+              </Badge>
+            ) : (
+              <span className="lc-hint shrink-0">{tx("scheduleUpcoming")}</span>
+            )}
+          </div>
+        );
+      })}
+      {open !== null ? (
+        <RoundModal run={run} season={season} series={series} roundIndex={open} playerName={playerName} playerCode={playerCode} onClose={() => setOpen(null)} />
+      ) : null}
+    </Card>
+  );
+};
+
+// ---- Standings
+
+const StandingsView: React.FC<SeasonProps> = ({ run, season, series, playerName, playerCode }) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const rows = useMemo(() => seasonStandings(season), [season]);
+  const status = promotionStatus(season, series, rows);
+  const stats = useMemo(() => playerSeasonStats(season.rounds, season.race.gridSize), [season]);
+  const dash = tx("unranked");
+  const tenth = (n: number | null) => (n === null ? dash : format.number(n, { maximumFractionDigits: 1 }));
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] short:gap-3">
+      <Card title={tx("standingsTitle")}>
+        <StandingsTable rows={rows} promotion={status.cut} rivals={run.rivals} playerName={playerName} playerCode={playerCode} showPodiums />
+      </Card>
+      <Card title={tx("yourSeasonTitle")} bodyClassName="grid grid-cols-2 gap-2.5">
+        <StatTile label={tx("statAvgStart")} value={stats.avgStart === null ? dash : `P${tenth(stats.avgStart)}`} />
+        <StatTile label={tx("statAvgFinish")} value={stats.avgFinish === null ? dash : `P${tenth(stats.avgFinish)}`} />
+        <StatTile label={tx("statIncidents")} value={stats.incidents === null ? dash : format.number(stats.incidents)} sub={stats.incidents !== null && stats.incidentRounds < stats.raced ? tx("statCountedRounds", { count: stats.incidentRounds }) : undefined} />
+        <StatTile label={tx("statLapsLed")} value={stats.raced ? format.number(stats.lapsLed) : dash} />
+        <StatTile label={tx("statCleanLaps")} value={stats.cleanLaps === null ? dash : `${format.number(stats.cleanLaps.clean)}/${format.number(stats.cleanLaps.of)}`} />
+        <StatTile label={tx("statDnfs")} value={stats.raced ? format.number(stats.dnfs) : dash} />
+      </Card>
+    </div>
+  );
+};
+
+// ---- Scoring
+
+const ScoringView: React.FC<SeasonProps> = ({ run, season, series, playerName, playerCode }) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const [open, setOpen] = useState<number | null>(null);
+  const parts = useMemo(() => seasonScoreSoFar(season, series), [season, series]);
+  const raced = season.started ? season.rounds.filter(Boolean).length : 0;
+  const mult = (n: number) => format.number(n, { maximumFractionDigits: 2 });
+  const dash = tx("unranked");
+
+  const partRows: { label: string; value: number }[] = [
+    { label: tx("seasonScoreRaces"), value: parts.races },
+    { label: tx("seasonScoreChampionship"), value: parts.championship },
+    { label: tx("seasonScorePoints"), value: parts.points },
+    { label: tx("seasonScoreObjectives"), value: parts.objectives },
+    { label: tx("seasonScoreFirstClear"), value: parts.firstClear },
+    { label: tx("seasonScoreMulligans"), value: parts.mulligans },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] short:gap-3">
+      <Card title={tx("scoringRoundsTitle")} bodyClassName="flex flex-col gap-1">
+        {raced === 0 ? (
+          <EmptyState icon={<Icon name="chequered" />}>{tx("scoringEmpty")}</EmptyState>
+        ) : (
+          <>
+            <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_4rem_4.5rem] items-center gap-2 px-3 pb-1 text-lc-slate phone:grid-cols-[2.25rem_minmax(0,1fr)_3.5rem_4.25rem]">
+              <span className="lc-lbl">{tx("seasonColRound")}</span>
+              <span className="lc-lbl">{tx("seasonColCircuit")}</span>
+              <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("seasonColGridFinish")}</span>
+              <span className="lc-lbl justify-self-end whitespace-nowrap phone:hidden">{tx("colCleanLaps")}</span>
+              <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("seasonColScore")}</span>
+            </div>
+            {season.rounds.map((res, idx) => {
+              if (!res) return null;
+              const v = roundScoreView(res, { scoring: season.scoring, gridSize: season.race.gridSize, race: season.race, series });
+              const b = v.breakdown;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  data-own-ring=""
+                  onPointerEnter={focusOnHover}
+                  onClick={() => setOpen(idx)}
+                  className={cx("group grid min-h-11 w-full cursor-pointer grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_4rem_4.5rem] items-center gap-2 rounded-lc-row border-[1.5px] px-3 py-2 text-start phone:grid-cols-[2.25rem_minmax(0,1fr)_3.5rem_4.25rem]", MOTION, IDLE_TILE, CURSOR_TILE)}
+                >
+                  <span className="lc-mono text-[12px] font-bold text-lc-slate">{tx("roundTag", { round: idx + 1 })}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-[14px] font-semibold text-lc-chalk">{trackLabel(res.trackId).name}</span>
+                    <span className="lc-hint truncate">
+                      <bdi>
+                        ×{mult(b.mult)}
+                        {v.partsKnown && b.multParts.length ? ` = ${b.multParts.map((p) => `${tx(`multPart.${p.id}`)} ${mult(p.value)}`).join(" + ")}` : ""}
+                        {b.version === 2 && b.retries > 0 ? ` · ${tx("scoreRetries", { count: b.retries })}` : ""}
+                      </bdi>
+                    </span>
+                  </span>
+                  <span className="lc-data justify-self-end text-[13px] text-lc-fog">
+                    <bdi>
+                      P{res.grid} → {res.dnf ? tx("scheduleDnf") : `P${res.position}`}
+                    </bdi>
+                  </span>
+                  <span className="lc-data justify-self-end text-[13px] text-lc-fog phone:hidden">
+                    <bdi>{typeof res.cleanLaps === "number" ? `${res.cleanLaps}/${res.laps}` : dash}</bdi>
+                  </span>
+                  <span className="lc-data justify-self-end text-[14px] text-lc-chalk">{format.number(res.score)}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
+      </Card>
+
+      <Card title={tx("scoringSeasonTitle")} description={tx("scoringSeasonDesc")} bodyClassName="flex flex-col">
+        {partRows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-b border-lc-line/60 py-1.5">
+            <span className={cx("text-[14px]", r.value > 0 ? "text-lc-fog" : "text-lc-slate")}>{r.label}</span>
+            <span className={cx("lc-data text-end text-[14px]", r.value > 0 ? "text-lc-chalk" : "text-lc-slate")}>{format.number(r.value)}</span>
+          </div>
+        ))}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1.5">
+          <span className="text-[14px] text-lc-fog">{tx("seasonScoreMult")}</span>
+          <span className="lc-data text-end text-[14px] text-lc-chalk">×{parts.mult}</span>
+        </div>
+        <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-t border-lc-line pt-2.5">
+          <span className="lc-row-label">{tx("seasonScoreTotal")}</span>
+          <span className="lc-data text-end text-[22px] leading-none text-lc-chalk">{format.number(parts.score)}</span>
+        </div>
+      </Card>
+
+      {open !== null ? (
+        <RoundModal run={run} season={season} series={series} roundIndex={open} playerName={playerName} playerCode={playerCode} onClose={() => setOpen(null)} />
+      ) : null}
+    </div>
+  );
+};
+
+// ---- Between seasons: the next series
+
+const ChooseNextSeriesView: React.FC<TabProps> = ({ run, content, onChooseSeries, onKeepRacing }) => {
+  const tx = useTranslations("menu.career");
+  const choices = run.choices.map((id) => seriesById(id)).filter((s): s is CareerSeries => Boolean(s));
+  const last = run.history[run.history.length - 1];
+  const target = useMemo(() => keepRacingTarget(run, content, last), [run, content, last]);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5 short:gap-3">
+      <Card title={tx("chooseNextTitle")} description={tx("chooseNextDesc")} bodyClassName="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {choices.map((series, idx) => {
+          const sc = seriesContent(series, content);
+          const available = sc.cars.length > 0 && sc.calendar.length > 0;
+          return (
+            <MediaTile
+              key={series.id}
+              navDefault={idx === 0}
+              media={<SeriesCarThumb carId={sc.cars[0] ?? series.cars[0]} />}
+              title={seriesName(series, tx)}
+              meta={tx("seriesPreviewMeta", { rounds: sc.calendar.length, promote: series.promoteTop, grid: series.grid })}
+              overlay={
+                <Badge tone="info" variant="solid" size="sm">
+                  {tx("tierHeading", { tier: series.tier + 1 })}
+                </Badge>
+              }
+              badges={
+                <Badge tone="good" size="sm" icon="race">
+                  {tx("topN", { place: series.promoteTop })}
+                </Badge>
+              }
+              onSelect={() => onChooseSeries(series.id)}
+              disabled={!available}
+            />
+          );
+        })}
+      </Card>
+      <KeepRacingLinks target={target} onKeepRacing={onKeepRacing} />
+    </div>
+  );
+};
+
+// ---- A career's end
+
+const CareerEndView: React.FC<TabProps> = ({ run, content, onOpenHistory, onOpenLadder, onBackToHome, onKeepRacing }) => {
+  const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const complete = run.status === "complete";
+  const wins = run.history.reduce((a, h) => a + h.wins, 0);
+  const podiums = run.history.reduce((a, h) => a + h.podiums, 0);
+  const promotions = run.history.filter((h) => h.promoted).length;
+  const target = useMemo(() => keepRacingTarget(run, content), [run, content]);
+
+  return (
+    <section className="lc-glass flex flex-col gap-5 rounded-lc-card p-6 phone:p-4 short:gap-3 short:p-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="lc-h2 m-0 text-lc-chalk">{complete ? tx("careerCompleteTitle") : tx("careerOverTitle")}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={complete ? "best" : "bad"} variant="solid" size="md" icon={complete ? "challenge" : "error"}>
+              {complete ? tx("statusComplete") : tx("statusOver")}
+            </Badge>
+            <Badge tone="neutral" size="md">
+              {tx(`discipline.${run.discipline}`)}
+            </Badge>
+          </div>
+          <p className="lc-body m-0 max-w-[58ch]">
+            {complete ? tx("careerCompleteBody", { discipline: tx(`discipline.${run.discipline}`) }) : tx("careerOverBody", { max: MAX_ATTEMPTS })}
+          </p>
+        </div>
+        <Well className="flex flex-col items-end gap-0.5 px-5 py-3">
+          <span className="lc-hint">{tx("careerScore")}</span>
+          <span className="lc-data text-[28px] leading-none text-lc-chalk">{format.number(run.score)}</span>
+        </Well>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <StatTile label={tx("statSeasons")} value={run.history.length} />
+        <StatTile label={tx("statPromotions")} value={promotions} />
+        <StatTile label={tx("statWins")} value={wins} />
+        <StatTile label={tx("statPodiums")} value={podiums} />
+      </div>
+
+      <KeepRacingLinks target={target} onKeepRacing={onKeepRacing} />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="primary" size="md" icon={<Icon name="back" className="rtl:-scale-x-100" />} onClick={onBackToHome} data-nav-default="">
+          {tx("backToCareers")}
+        </Button>
+        <Button variant="secondary" size="md" onClick={onOpenHistory}>
+          {tx("tabHistory")}
+        </Button>
+        <Button variant="ghost" size="md" onClick={onOpenLadder}>
+          {tx("tabLadder")}
+        </Button>
+      </div>
+    </section>
+  );
+};

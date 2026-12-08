@@ -29,7 +29,8 @@ import { isMenuNavSuspended } from "@/components/menu/useMenuNav";
 import { useInputMode } from "@/components/menu/input-mode";
 import { CareerHomeView } from "./CareerHomeView";
 import { CareerActiveView, type CareerTab } from "./CareerActiveView";
-import { RaceSummaryModal, SeasonSummaryModal, UnfinishedRoundDialog } from "./CareerModals";
+import { SeasonSummaryModal, UnfinishedRoundDialog } from "./CareerModals";
+import type { SeasonView } from "./CareerSeasonTab";
 
 const CAREER_TABS: readonly CareerTab[] = ["season", "ladder", "history"];
 
@@ -50,6 +51,9 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   onCloseSummary,
   unfinished,
   onResolveUnfinished,
+  onRetryRound,
+  onKeepRacing,
+  initialView,
 }) => {
   useKeyLayout();
   const tx = useTranslations("menu.career");
@@ -61,6 +65,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
 
   // Open on the active career if save.activeId resolves, otherwise Careers home
   const initialRunId = useMemo(() => {
+    if (initialView?.runId !== undefined) return initialView.runId && save.runs.some((r) => r.id === initialView.runId) ? initialView.runId : null;
     if (unfinished && save.runs.some((r) => r.id === unfinished.runId)) return unfinished.runId;
     if (summaries[0] && save.runs.some((r) => r.id === summaries[0].runId)) return summaries[0].runId;
     if (save.activeId && save.runs.some((r) => r.id === save.activeId)) return save.activeId;
@@ -68,7 +73,8 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedId, setSelectedId] = useState<string | null>(initialRunId);
-  const [tab, setTab] = useState<CareerTab>("season");
+  const [tab, setTab] = useState<CareerTab>(initialView?.tab ?? "season");
+  const [seasonView, setSeasonView] = useState<SeasonView>(initialView?.season ?? "next");
   const [revealRunId, setRevealRunId] = useState<string | null>(null);
 
   const activeRun = useMemo(
@@ -88,11 +94,15 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
     if (priorityRunId && save.runs.some((r) => r.id === priorityRunId)) {
       setSelectedId(priorityRunId);
       setTab("season");
+      setSeasonView("next");
     }
   }, [priorityRunId, save.runs]);
 
   const topSummary = summaries[0] ?? null;
-  const hasOverlayModal = Boolean(unfinished || topSummary);
+  // The race just run is the Next race card's race-done state (not a dialog); a season's end is a dialog over the screen
+  const raceDone = topSummary?.kind === "race" && activeRun && topSummary.runId === activeRun.id ? topSummary : null;
+  const seasonEnd = topSummary?.kind === "season" ? topSummary : null;
+  const hasOverlayModal = Boolean(unfinished || seasonEnd);
 
   // Set <html data-career-open> while mounted and restore prior focus on unmount
   useLayoutEffect(() => {
@@ -137,6 +147,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
 
   const canRaceNow = Boolean(
     activeRun &&
+      !raceDone &&
       tab === "season" &&
       activeRun.season &&
       activeRun.season.started &&
@@ -148,7 +159,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
     onBack: handleBack,
     onPrevTab: () => switchTab(-1),
     onNextTab: () => switchTab(1),
-    onStart: canRaceNow && activeRun ? () => onRaceNext(activeRun.id) : undefined,
+    onStart: raceDone && tab === "season" ? onCloseSummary : canRaceNow && activeRun ? () => onRaceNext(activeRun.id) : undefined,
     keyboardBack: false,
     autoFocus: false,
   });
@@ -192,6 +203,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
     (run: CareerRun) => {
       setSelectedId(run.id);
       setTab("season");
+      setSeasonView("next");
       onSave(withRun(save, run));
     },
     [onSave, save],
@@ -203,6 +215,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
       if (!created) return;
       setSelectedId(created.id);
       setTab("season");
+      setSeasonView("next");
       onSave(withRun(save, created));
     },
     [content, onSave, save],
@@ -251,6 +264,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
     { action: "select", label: tx("prompts.select") },
     ...(activeRun ? [{ action: "tabs" as const, label: tx("prompts.tabs") }] : []),
     ...(canRaceNow && pad ? [{ action: "start" as const, label: tx("prompts.race") }] : []),
+    ...(raceDone && tab === "season" && pad ? [{ action: "start" as const, label: tx("advance") }] : []),
     { action: "back", label: tx("prompts.back") },
   ];
 
@@ -366,6 +380,12 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
             <CareerActiveView
               run={activeRun}
               tab={tab}
+              view={seasonView}
+              onView={setSeasonView}
+              raceDone={raceDone}
+              onAdvance={onCloseSummary}
+              onRetryRound={onRetryRound ? () => onRetryRound(activeRun.id) : undefined}
+              onKeepRacing={onKeepRacing}
               content={content}
               playerName={playerName}
               playerCode={playerCode}
@@ -400,24 +420,16 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
           mulligansLeft={unfinishedMulligansLeft}
           onResolve={onResolveUnfinished}
         />
-      ) : topSummary ? (
-        topSummary.kind === "race" ? (
-          <RaceSummaryModal
-            summary={topSummary}
-            run={summaryRun}
-            playerName={playerName}
-            playerCode={playerCode}
-            onContinue={onCloseSummary}
-          />
-        ) : (
-          <SeasonSummaryModal
-            summary={topSummary}
-            run={summaryRun}
-            playerName={playerName}
-            playerCode={playerCode}
-            onContinue={onCloseSummary}
-          />
-        )
+      ) : seasonEnd ? (
+        <SeasonSummaryModal
+          summary={seasonEnd}
+          run={summaryRun}
+          content={content}
+          playerName={playerName}
+          playerCode={playerCode}
+          onContinue={onCloseSummary}
+          onKeepRacing={onKeepRacing}
+        />
       ) : null}
     </div>
   );
