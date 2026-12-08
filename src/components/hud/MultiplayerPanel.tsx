@@ -51,6 +51,7 @@ import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
 import { MAX_ROOM_AI } from "@/lib/net/wire";
+import { RACE_MINUTE_OPTIONS } from "@/lib/sim/race-length";
 import { aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
 import { mobileClassGpu } from "@/lib/vr/headset";
@@ -157,6 +158,8 @@ const TIME_SCALE_OPTIONS = TIME_SCALES.map((s) => ({
 
 /** AI drivers a room's host can add (MAX_ROOM_AI at most) */
 const AI_DRIVER_OPTIONS = Array.from({ length: MAX_ROOM_AI + 1 }, (_, n) => n);
+/** The time a room's race takes when the host switches it from laps to a time */
+const ROOM_RACE_MINUTES_DEFAULT = 30;
 const QUALIFYING_OPTIONS = MP_QUALIFYING_MINUTES.map((m) => ({
   id: String(m),
   get label() {
@@ -434,14 +437,47 @@ function LobbySettingsCards({
     },
   ];
 
+  // A private room's race runs laps or a time (race-length.ts); an open race's length is its server's
+  const raceMinutes = isPrivate ? settings.raceMinutes : undefined;
   const race: (LobbyRow | null)[] = [
-    {
-      id: "laps",
-      label: tx("laps"),
-      read: distance ? `${settings.laps} · ${distance}` : settings.laps,
-      edit: <Stepper value={settings.laps} min={MIN_LAPS} max={MAX_LAPS} onChange={(laps) => set({ laps: Math.min(MAX_LAPS, Math.max(MIN_LAPS, laps)) })} />,
-      hint: distance ?? undefined,
-    },
+    isPrivate
+      ? {
+          id: "length",
+          label: tx("length"),
+          read: raceMinutes !== undefined ? tx("lengthTime") : tx("lengthLaps"),
+          edit: (
+            <Segmented<"laps" | "time">
+              value={raceMinutes !== undefined ? "time" : "laps"}
+              options={[
+                { id: "laps", label: tx("lengthLaps") },
+                { id: "time", label: tx("lengthTime") },
+              ]}
+              onChange={(mode) => set({ raceMinutes: mode === "time" ? (raceMinutes ?? ROOM_RACE_MINUTES_DEFAULT) : undefined })}
+            />
+          ),
+          hint: raceMinutes !== undefined ? tx("lengthTimeHint") : undefined,
+        }
+      : null,
+    raceMinutes !== undefined
+      ? {
+          id: "raceTime",
+          label: tx("raceTime"),
+          read: tx("raceMinutes", { minutes: String(raceMinutes) }),
+          edit: (
+            <Segmented<string>
+              value={String(raceMinutes)}
+              options={RACE_MINUTE_OPTIONS.map((m) => ({ id: String(m), label: tx("raceMinutes", { minutes: String(m) }) }))}
+              onChange={(v) => set({ raceMinutes: Number(v) })}
+            />
+          ),
+        }
+      : {
+          id: "laps",
+          label: tx("laps"),
+          read: distance ? `${settings.laps} · ${distance}` : settings.laps,
+          edit: <Stepper value={settings.laps} min={MIN_LAPS} max={MAX_LAPS} onChange={(laps) => set({ laps: Math.min(MAX_LAPS, Math.max(MIN_LAPS, laps)) })} />,
+          hint: distance ?? undefined,
+        },
     isPrivate
       ? {
           id: "qualifying",
