@@ -47,6 +47,7 @@ import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/onli
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
 import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
 import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
+import { CalibrationChip } from "@/components/hud/CalibrationChip";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
@@ -3581,7 +3582,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       : null,
     // A round is raced from the lights; a test day is practice, round the circuit as the player likes
     onSelectTurn: career.racing ? noTurnJump : handleSelectTurn,
-    careerRound: career.racing ? { restartNote: career.canRestart ? tx("restartMulligan", { count: career.mulligansLeft }) : null } : undefined,
+    careerRound: career.racing
+      ? { restartNote: career.canRestart ? tx("restartMulligan", { count: career.mulligansLeft }) : null, live: career.livePanel }
+      : undefined,
     careerDrive: career.driving,
     onHostP2PRoom: handleHostP2PRoom,
     onJoinP2PRoom: handleJoinP2PRoom,
@@ -3821,6 +3824,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           hud={settings.hud}
           virtualMirror={virtualMirrorOn}
           gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : raceQueue.gridSoonBanner}
+          careerChip={career.testChip ? <CalibrationChip state={career.testChip} /> : null}
           ffbMeter={
             ffbMeterOn
               ? {
