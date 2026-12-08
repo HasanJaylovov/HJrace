@@ -2904,9 +2904,8 @@ export class F12026CarSim implements SimulatorCar {
     }
     v.extraRechargeJ = straight2026 && !lowGrip ? this.overtake.extraRechargeJ(this.raceControl) : 0;
     v.ersSession = racing ? 'race' : this.energyTimeTrial ? 'timeTrial' : 'practice';
-    // A hot lap's run-up, to the line (`ERSData.runUpIdle`)
-    const idleFrom = this.runUpIdleFromS;
-    v.ersRunUpIdle = idleFrom !== null && this.lineCrossingStartsLap && this.s >= idleFrom;
+    // A hot lap's run-up, to the line (`ERSData.runUpIdle`): the physics ends it at the step that crosses the line
+    v.ersRunUpIdleFromM = this.lineCrossingStartsLap ? this.runUpIdleFromS : null;
     // A hybrid's or an electric car's own drive: the push button, held, asks its motors for all where its data lets the
     // button override their controllers (`ElectricDriveAccounting.buttonOverride`); the AI only a KERS's, as the game's
     // AI does (`aiButton`): where the next braking is over 100 m away, below the top two gears
