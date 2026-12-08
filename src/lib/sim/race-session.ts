@@ -33,6 +33,8 @@ import { StewardClient } from "@/lib/net/steward/steward-client";
 import { RaceSteward } from "@/lib/net/steward/race-steward";
 import type { StatePacketLike } from "@/lib/net/steward/car-history";
 import type { StewardCall } from "@/lib/net/wire";
+import { LapLog, type LoggedLap } from "@/lib/net/lap-log";
+import type { IncidentRecord } from "@/lib/net/results-export";
 import { finalLapsAt, lapsToRun, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedCloseS } from "@/lib/sim/race-length";
 
 // The running order lives in a module of its own (the race server classifies with it too)
@@ -249,6 +251,7 @@ export function classify(
       : r.dnfReason ?? (r.dq ? "track_limits" : final && !finished ? "time_limit" : undefined);
     return {
       position: i + 1,
+      id: r.id,
       driverCode: r.code,
       name: r.name,
       teamColorHex: r.color,
@@ -316,6 +319,11 @@ export class LapClock {
     this.lapStartS = 0;
     this.currentLapInvalid = false;
     this.completedLaps.length = 0;
+  }
+
+  /** The laps completed so far, first lap first: number, time (ms), valid for the lap boards */
+  completed(): { lap: number; ms: number; valid: boolean }[] {
+    return this.completedLaps.map((l) => ({ lap: l.lap, ms: Math.round(l.lapMs), valid: l.valid }));
   }
 
   /** Marks the lap under way invalid (e.g. Flashback) so it never counts as this race's best lap */
@@ -500,6 +508,14 @@ export class MultiplayerRace {
   onFinish?: (finish: FinishMessage) => void;
   /** The official result as last received (or, on a room's host, as last made); null before one */
   private official: ResultMessage | null = null;
+  /** Every other car's laps, from its progress (lap-log.ts), for the results file */
+  private readonly lapLog = new LapLog();
+  /** Race control's calls in this race by number, the latest of each (for the results file) */
+  private readonly callLog = new Map<number, StewardCall>();
+  /** A room's host running race control: everything it looked at (for the results file) */
+  private readonly incidentLog: IncidentRecord[] = [];
+  /** The classification as last shown, for the results file; null before the player's flag */
+  private lastResults: { results: RaceResultEntry[]; final: boolean; official: boolean; totalLaps: number | null } | null = null;
   /** The player's finish report, and the race time it was last sent: sent again until the result has it */
   private finishReport: FinishMessage | null = null;
   private finishSentS = -Infinity;
@@ -936,6 +952,7 @@ export class MultiplayerRace {
 
   /** A race control call from the race server or the room's host (or this host's own steward) */
   applyStewardCall(call: StewardCall): void {
+    this.callLog.set(call.n, call);
     this.stewards.apply(call, this.latestFrame?.raceTimeS ?? 0);
   }
 
@@ -982,7 +999,19 @@ export class MultiplayerRace {
     for (const peer of this.present) if (!this.stewardPresent.has(peer) && this.start.grid.includes(peer)) steward.back(peer);
     this.stewardPresent = new Set([...this.present, this.localPeerId]);
     const calls = steward.tick(hostMs);
-    steward.drainIncidents();
+    // Kept for the results file, without the cars' samples around each one
+    for (const inc of steward.drainIncidents()) {
+      this.incidentLog.push({
+        n: inc.n,
+        atS: inc.atS,
+        kind: inc.kind,
+        a: inc.a,
+        ...(inc.b ? { b: inc.b } : {}),
+        points: { ...inc.points },
+        calls: inc.calls.map((c) => ({ peer: c.peer, kind: c.kind, reason: c.reason, ...(c.seconds !== undefined ? { seconds: c.seconds } : {}) })),
+        applied: inc.applied,
+      });
+    }
     if (calls.length === 0) return;
     for (const call of calls) {
       this.applyStewardCall(call);
@@ -1010,6 +1039,19 @@ export class MultiplayerRace {
     });
     this.official = result;
     this.sendResult?.(result);
+  }
+
+  /** What the results file needs besides the classification: every car's laps, race control's calls and incidents */
+  exportLog(): {
+    results: { results: RaceResultEntry[]; final: boolean; official: boolean; totalLaps: number | null } | null;
+    laps: Map<string, LoggedLap[]>;
+    calls: StewardCall[];
+    incidents: IncidentRecord[];
+  } {
+    const laps = new Map<string, LoggedLap[]>();
+    for (const peer of this.lapLog.peers()) laps.set(peer, this.lapLog.laps(peer));
+    laps.set(this.localPeerId, this.lapClock.completed().map((l) => ({ lap: l.lap, ms: l.ms, valid: l.valid })));
+    return { results: this.lastResults, laps, calls: [...this.callLog.values()], incidents: [...this.incidentLog] };
   }
 
   /** The official result from the race server or the room's host; a final one is never replaced by a provisional one */
@@ -1098,6 +1140,9 @@ export class MultiplayerRace {
       if (!p.race || p.race.id !== this.start.id) continue;
       const existing = this.remote.get(p.peerId);
       this.lastSeenS.set(p.peerId, raceTimeS);
+      // Its laps: at the flag no more than its laps then, so the cool-down lap is not booked
+      const lapsRun = Math.floor(p.race.dist / this.lapLengthM);
+      this.lapLog.note(p.peerId, p.race.fin !== null && p.race.laps !== undefined ? Math.min(lapsRun, p.race.laps) : lapsRun, p.race.last, raceTimeS);
       const name = p.name ?? existing?.name ?? normalizeDriverCode(p.driverCode, undefined, p.peerId);
       const code = normalizeDriverCode(p.driverCode, name, p.peerId);
       this.remote.set(p.peerId, {
@@ -1282,6 +1327,12 @@ export class MultiplayerRace {
     // A room's AI drivers carry their tag in the results, by the codes they race under here
     const aiCodes = new Set(field.filter((r) => isRoomAiId(r.id)).map((r) => r.code));
     const tagAi = (rows: RaceResultEntry[] | undefined) => (rows && aiCodes.size > 0 ? rows.map((r) => (aiCodes.has(r.driverCode) ? { ...r, ai: true } : r)) : rows);
+    const results = tagAi(
+      officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.lapCap, false), ordered) : undefined),
+    );
+    const resultsFinal = officialResults ? official?.final === true : this.finalResults !== null;
+    const totalLaps = this.timeLimitS === null ? this.start.laps : (this.finalLaps ?? undefined);
+    this.lastResults = results ? { results, final: resultsFinal, official: officialResults !== null, totalLaps: totalLaps ?? null } : null;
     return {
       phase: frame.phase === "racing" ? (playerFinished ? "finished" : "racing") : "lights",
       lightsOn: frame.lightsOn,
@@ -1292,15 +1343,13 @@ export class MultiplayerRace {
       fieldSize: ordered.length,
       lap: Math.max(1, Math.min(this.lapCap, Math.floor(me.distM / L) + 1)),
       // A timed race: its lap count once the time is up, and the time left until then
-      totalLaps: this.timeLimitS === null ? this.start.laps : (this.finalLaps ?? undefined),
+      totalLaps,
       ...(this.timeLimitS !== null
         ? { timeLimitS: this.timeLimitS, timeLeftS: frame.phase === "racing" ? Math.max(0, this.timeLimitS - frame.raceTimeS) : this.timeLimitS }
         : {}),
       standings,
-      results: tagAi(
-        officialResults ?? this.finalResults ?? (playerFinished ? withGridPositions(classify(ordered, L, this.lapCap, false), ordered) : undefined),
-      ),
-      resultsFinal: officialResults ? official?.final === true : this.finalResults !== null,
+      results,
+      resultsFinal,
       resultsOfficial: officialResults !== null,
       multiplayer: true,
       ...(this.aiRivalsOnly ? { aiRivalsOnly: true } : {}),
