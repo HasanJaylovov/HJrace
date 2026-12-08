@@ -9,6 +9,10 @@
  *      contact counter, wall hits, new best laps, none taken from before the recording).
  *   3. The replay HUD (#384): the followed car's place from the recorded race distances, its gear hidden where it is a
  *      guess, its inputs, and the HUD switch kept with the player's settings.
+ *   4. The highlights (#351): passes (and the swaps that aren't: side by side, a pit stop, cars far apart), contacts
+ *      with the player's side first, wall hits, trips off the track, slides, the fastest lap; moments close together
+ *      as one, the player's kept when there are too many, where each plays in the reel, and the scan's time over an
+ *      hour of a full grid.
  *
  * Run: npx tsx scripts/verify/verify-replay-highlights.ts
  */
@@ -22,6 +26,8 @@ import {
 } from '../../src/lib/sim/replay-buffer';
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from '../../src/lib/sim/replay-record';
 import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView } from '../../src/lib/sim/replay-view';
+import { findHighlights, HIGHLIGHT_POST_S, HIGHLIGHT_PRE_S, highlightWindows, type ReplayHighlight } from '../../src/lib/sim/replay-highlights';
+import { MAX_CARS } from '../../src/lib/net/grid-slots';
 import { DEFAULT_PLAYER_SETTINGS, parsePlayerSettings } from '../../src/lib/settings/player-settings';
 import type { ReplayCarState } from '../../src/lib/sim/lap-types';
 
@@ -274,6 +280,133 @@ console.log('\n3. The replay HUD');
     assert.equal(off.hud.replayHud, false);
     const older = parsePlayerSettings({ ...DEFAULT_PLAYER_SETTINGS, hud: { ...DEFAULT_PLAYER_SETTINGS.hud, replayHud: undefined } });
     assert.equal(older.hud.replayHud, true, 'a save from before the switch gets the default');
+  });
+}
+
+console.log('\n4. The highlights');
+{
+  /** A car on a straight along z at `distM` (m of race distance), pointing `yawRad` off its travel */
+  const raceCar = (id: string, distM: number, lane: number, extra: Partial<ReplayCarState> = {}, yawRad = 0): ReplayCarState => ({
+    ...carAt(id, 0, lane),
+    z: distM,
+    s: distM,
+    distM,
+    qy: Math.sin(yawRad / 2),
+    qw: Math.cos(yawRad / 2),
+    ...extra,
+  });
+  /** Records `seconds` of `frame(t)` at 20 Hz */
+  const record = (seconds: number, frame: (t: number) => ReplayCarState[], maxSeconds = 600): ReplayBuffer => {
+    const b = new ReplayBuffer({ maxSeconds, hz: HZ });
+    for (let f = 0; f <= seconds * HZ; f++) b.push(f / HZ, frame(f / HZ));
+    return b;
+  };
+  const kinds = (list: readonly ReplayHighlight[]) => list.map((h) => `${h.kind}:${h.carId}${h.otherId ? '>' + h.otherId : ''}`);
+  const V = 50; // m/s
+
+  check('a pass that holds is one overtake, at the swap, the passer first', () => {
+    // a starts 10 m behind b at 52 m/s against b's 50: level at 5 s
+    const b = record(20, (t) => [raceCar('a', 100 + 52 * t, 0), raceCar('b', 110 + V * t, 3)]);
+    const list = findHighlights(b);
+    assert.deepEqual(kinds(list), ['overtake:a>b']);
+    near(list[0].tS, 5, 0.3, 'pass time');
+  });
+
+  check('side by side through a corner (the order back within 2 s), a pit stop, or cars far apart: no pass', () => {
+    // a noses ahead for a second, then b is back in front
+    const sideBySide = record(20, (t) => [raceCar('a', 100 + V * t + (t > 5 && t < 6 ? 2 : -2), 0), raceCar('b', 100 + V * t, 3)]);
+    assert.deepEqual(kinds(findHighlights(sideBySide)), []);
+    // b stops in the pit lane and a goes by
+    const pit = record(20, (t) => [raceCar('a', 100 + V * t, 0), raceCar('b', t < 4 ? 120 + V * t : 320 + (t - 4) * 5, 30, t >= 4 ? { pit: true } : {})]);
+    assert.deepEqual(kinds(findHighlights(pit)).filter((k) => k.startsWith('overtake')), []);
+    // the order turns over with the two 100 m apart (b reset to the track behind)
+    const far = record(20, (t) => [raceCar('a', 100 + V * t, 0), raceCar('b', t < 8 ? 160 + V * t : V * t, 3)]);
+    assert.deepEqual(kinds(findHighlights(far)).filter((k) => k.startsWith('overtake')), []);
+  });
+
+  check('contacts (the player’s side first), wall hits and the fastest lap come from the moments log', () => {
+    const b = record(60, (t) => [raceCar('player', 100 + V * t, 0), raceCar('ai1', 300 + V * t, 3), raceCar('ai2', 500 + V * t, 6)]);
+    b.pushEvent(10, 'contact', 'ai1', 'player', 6);
+    b.pushEvent(20, 'wall', 'ai2', undefined, 9);
+    b.pushEvent(30, 'best', 'ai1', undefined, 91000);
+    b.pushEvent(40, 'best', 'player', undefined, 90500);
+    b.pushEvent(50, 'best', 'ai2', undefined, 90900);
+    const list = findHighlights(b);
+    assert.deepEqual(kinds(list), ['contact:player>ai1', 'wall:ai2', 'fastestLap:player']);
+    near(list[2].tS, 40, 1e-6, 'the fastest lap’s moment');
+  });
+
+  check('a trip off the track of half a second or more is a moment; a shorter one isn’t', () => {
+    const b = record(30, (t) => [raceCar('player', 100 + V * t, 0, (t > 5 && t < 5.3) || (t > 15 && t < 17) ? { offTrack: true } : {})]);
+    const list = findHighlights(b);
+    assert.deepEqual(kinds(list), ['offTrack:player']);
+    near(list[0].tS, 15, 0.3, 'where it began');
+  });
+
+  check('a car pointing 30° off its travel at speed is a slide; straight, or slow, isn’t', () => {
+    const slide = record(20, (t) => [raceCar('player', 100 + V * t, 0, {}, t > 8 && t < 9.5 ? 0.52 : 0)]);
+    const list = findHighlights(slide);
+    assert.deepEqual(kinds(list), ['slide:player']);
+    near(list[0].tS, 8, 0.3, 'where it began');
+    const slow = record(20, (t) => [raceCar('player', 100 + 8 * t, 0, {}, t > 8 && t < 9.5 ? 0.52 : 0)]);
+    assert.deepEqual(kinds(findHighlights(slow)), []);
+    const straight = record(20, (t) => [raceCar('player', 100 + V * t, 0)]);
+    assert.deepEqual(kinds(findHighlights(straight)), []);
+  });
+
+  check('moments within 4 s are one highlight (its best); over the cap the player’s are kept', () => {
+    const b = record(300, (t) => [raceCar('player', 100 + V * t, 0), raceCar('ai1', 300 + V * t, 3), raceCar('ai2', 500 + V * t, 6)]);
+    b.pushEvent(10, 'wall', 'ai2', undefined, 3);
+    b.pushEvent(12, 'contact', 'ai1', 'ai2', 10);
+    // Twelve more, apart: the AI's at 30..140 s, then the player's two
+    for (let k = 0; k < 12; k++) b.pushEvent(30 + k * 10, 'wall', 'ai1', undefined, 12);
+    b.pushEvent(200, 'wall', 'player', undefined, 6); // gentler than the AI's 12 m/s, kept for being the player's
+    b.pushEvent(250, 'contact', 'player', 'ai1', 2);
+    const all = findHighlights(b);
+    assert.equal(all.length, 15);
+    assert.deepEqual(kinds(all.slice(0, 1)), ['contact:ai1>ai2'], 'the harder of the two close ones');
+    const few = findHighlights(b, 4);
+    assert.equal(few.length, 4);
+    assert.ok(few.some((h) => h.carId === 'player' && h.kind === 'wall'), 'the player’s wall hit kept');
+    assert.ok(few.some((h) => h.carId === 'player' && h.kind === 'contact'), 'the player’s contact kept');
+    assert.deepEqual(few.map((h) => h.tS), few.map((h) => h.tS).slice().sort((x, y) => x - y), 'in time order');
+  });
+
+  check('each highlight plays from a few seconds before to a few after, inside the recording, none twice', () => {
+    const list: ReplayHighlight[] = [
+      { tS: 2, kind: 'wall', carId: 'a', score: 1 },
+      { tS: 20, kind: 'wall', carId: 'a', score: 1 },
+      { tS: 24, kind: 'slide', carId: 'a', score: 1 },
+      { tS: 59, kind: 'slide', carId: 'a', score: 1 },
+    ];
+    const w = highlightWindows(list, 0, 60);
+    assert.deepEqual(w[0], { fromS: 0, toS: 2 + HIGHLIGHT_POST_S });
+    assert.deepEqual(w[1], { fromS: 20 - HIGHLIGHT_PRE_S, toS: 20 + HIGHLIGHT_POST_S });
+    assert.deepEqual(w[2], { fromS: 20 + HIGHLIGHT_POST_S, toS: 24 + HIGHLIGHT_POST_S }, 'picks up where the last one stopped');
+    assert.deepEqual(w[3], { fromS: 59 - HIGHLIGHT_PRE_S, toS: 60 });
+  });
+
+  check('an hour of a full online grid is scanned in a fraction of a second (once, as the replay opens)', () => {
+    const cars = MAX_CARS;
+    const b = new ReplayBuffer({ maxSeconds: 3600, hz: HZ });
+    const frame: ReplayCarState[] = Array.from({ length: cars }, (_, k) => raceCar(`c${k}`, 0, k * 3));
+    for (let f = 0; f <= 3600 * HZ; f++) {
+      const t = f / HZ;
+      for (let k = 0; k < cars; k++) {
+        // Each car at its own pace around 50 m/s, so the order turns over now and then
+        const d = 1000 - k * 20 + (V + Math.sin(t / 30 + k) * 1.5) * t;
+        frame[k].z = d;
+        frame[k].s = d;
+        frame[k].distM = d;
+      }
+      b.push(t, frame);
+    }
+    const t0 = performance.now();
+    const list = findHighlights(b);
+    const ms = performance.now() - t0;
+    console.log(`      ${cars} cars, 60 min: ${list.length} highlights in ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 1000, `${ms} ms`);
+    assert.ok(list.length > 0 && list.length <= 30);
   });
 }
 
