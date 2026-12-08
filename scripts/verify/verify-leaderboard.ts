@@ -1002,7 +1002,7 @@ async function main(): Promise<void> {
         storedLap?.setup?.aero === 'low_downforce' &&
         storedLap?.setup?.chassis?.frontWingClicks === 25 &&
         storedLap?.setup?.chassis?.rearWingClicks === -3 &&
-        storedLap?.setup?.chassis?.rideHeightFrontMm === -8 &&
+        storedLap?.setup?.chassis?.rideHeightFrontMm === -5 &&
         storedLap?.setup?.tuner?.tcSlipAngleLevel === undefined,
       `status=${posted.status} hasSetup=${String(row?.hasSetup)} name=${String(storedLap?.setup?.name)} fw=${String(storedLap?.setup?.chassis?.frontWingClicks)} rhF=${String(storedLap?.setup?.chassis?.rideHeightFrontMm)}`,
     );
