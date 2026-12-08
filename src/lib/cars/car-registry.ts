@@ -358,7 +358,7 @@ const LIGIER_JSP4_SKINS: readonly CarSkin[] = [
   { id: "64_-_depielo", name: "#64 Depielo", swatch: ["#08c8f8", "#f8f8f8"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
   { id: "75_-_rlr_motorsport", name: "#75 RLR Motorsport", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
   { id: "94_-_lebouseuh", name: "#94 LeBouseuh", swatch: ["#f8f8f8", "#f8f808"], files: ["body_paint.jpg", "ext_carbon.jpg", "numplate.png"] },
-  { id: "bare_carbon", name: "Bare Carbon", swatch: ["#484848", "#f8f8f8"], files: ["body_paint.jpg", "numplate.png"] },
+  { id: "bare_carbon", name: "Bare Carbon", swatch: ["#f8f8f8", "#181818"], files: ["body_paint.jpg", "numplate.png"] },
 ];
 
 export interface CarDefinition {
