@@ -44,11 +44,22 @@ export class ShowroomGarage {
 
   constructor(
     private readonly scene: THREE.Scene,
-    private readonly renderer: THREE.WebGLRenderer
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly createPmrem?: (renderer: THREE.WebGLRenderer) => THREE.PMREMGenerator
   ) {
     this.group.name = "showroom-garage";
     this.group.visible = false;
     scene.add(this.group);
+  }
+
+  /** The hall's root group (for compiling only the showroom + car during menus-first warm-up) */
+  get root(): THREE.Group {
+    return this.group;
+  }
+
+  /** Builds the hall geometry and studio environment map once, outside any active precompile job */
+  ensureBuilt(): void {
+    if (!this.built) this.build();
   }
 
   /**
@@ -120,7 +131,7 @@ export class ShowroomGarage {
     const chalk = tokenColor("chalk");
 
     // Studio light for the hall's own surfaces (the car takes the probe's film of the hall)
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const pmrem = this.createPmrem ? this.createPmrem(this.renderer) : new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.env = pmrem.fromScene(room, 0.04).texture;
     room.dispose();
