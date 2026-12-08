@@ -208,7 +208,18 @@ function buildSampleData() {
   complete = startSeason(complete);
   complete = finishSeason(complete, content, [1, 2, 1]).run;
 
+  // 4. Formula: this build has no Formula Student car, so the ladder starts at Formula Classic (pre-season)
+  const formula = newCareer("formula", "formulaClassic", content, 418879)!;
+
+  // 5. Sports Car: up from the GT Challenge (its tier-0 cars are still to come), choosing GT1 Legends or Prototype Challenge
+  let sportsCar = newCareer("sportsCar", "gtChallenge_europe", content, 524287)!;
+  sportsCar = updateSeasonSettings(sportsCar, { length: "short", mulligans: 2 }, content);
+  sportsCar = startSeason(sportsCar);
+  sportsCar = finishSeason(sportsCar, content, [1, 2, 1]).run;
+
   let save: CareerSave = EMPTY_SAVE;
+  save = withRun(save, formula);
+  save = withRun(save, sportsCar);
   save = withRun(save, preSeason);
   save = withRun(save, complete);
   save = withRun(save, roadMid); // activeId = mid-season career
@@ -219,6 +230,8 @@ function buildSampleData() {
     midId: roadMid.id,
     preSeasonId: preSeason.id,
     completeId: complete.id,
+    formulaId: formula.id,
+    sportsCarId: sportsCar.id,
     summaries: [raceSummary, seasonSummary] as CareerSummary[],
   };
 }
@@ -233,6 +246,8 @@ export const CareerKitClient: React.FC = () => {
     if (viewParam === "home") return { ...initial.save, activeId: null };
     if (viewParam === "preseason") return { ...initial.save, activeId: initial.preSeasonId };
     if (viewParam === "complete") return { ...initial.save, activeId: initial.completeId };
+    if (viewParam === "formula") return { ...initial.save, activeId: initial.formulaId };
+    if (viewParam === "sportscar") return { ...initial.save, activeId: initial.sportsCarId };
     return initial.save;
   });
 
