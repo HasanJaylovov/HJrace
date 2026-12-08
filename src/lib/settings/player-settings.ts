@@ -1082,15 +1082,18 @@ function parsePedalSource(v: unknown): PadPedalSource | null | undefined {
 
 /**
  * Each pedal's saved source; a missing or broken one takes its default. A pedal with a source by default (the throttle,
- * the brake) cannot be saved off the controller: null there takes the default too
+ * the brake) cannot be saved off the controller: null there takes the default too. With the right stick steering
+ * (#342) no pedal stays on it: one there moves to the left stick (`pedalsOffSteerStick`); with the left steering the
+ * sources load as saved
  */
-function parsePedalSources(v: unknown): PadPedalSources {
-  const out = { ...DEFAULT_PAD_PEDAL_SOURCES };
+function parsePedalSources(v: unknown, steerStick: PadSteerStick): PadPedalSources {
+  let out = { ...DEFAULT_PAD_PEDAL_SOURCES };
   if (!isObj(v)) return out;
   for (const p of PAD_PEDALS) {
     const source = parsePedalSource(v[p]);
     if (source !== undefined && (source !== null || DEFAULT_PAD_PEDAL_SOURCES[p] === null)) out[p] = source;
   }
+  if (steerStick === "right") out = pedalsOffSteerStick(out, steerStick);
   // A clutch on the throttle's or the brake's own source would open the clutch with every press of that pedal
   if (out.clutch && (samePedalSource(out.clutch, out.throttle) || samePedalSource(out.clutch, out.brake))) out.clutch = null;
   return out;
@@ -1107,8 +1110,8 @@ function parsePadTuning(v: unknown): PadTuning {
     linearity: num(v.linearity, 0.5, 3, d.linearity),
     throttleGamma: num(v.throttleGamma, 0.5, 3, d.throttleGamma),
     brakeGamma: num(v.brakeGamma, 0.5, 3, d.brakeGamma),
-    // Saves from before pedal sources have none: the triggers, as they drove. No pedal on the stick that steers
-    pedalSources: pedalsOffSteerStick(parsePedalSources(v.pedalSources), steerStick),
+    // Saves from before pedal sources have none: the triggers, as they drove
+    pedalSources: parsePedalSources(v.pedalSources, steerStick),
     stickPedalDeadzone: num(v.stickPedalDeadzone, 0, 0.3, d.stickPedalDeadzone),
     triggerRumble: bool(v.triggerRumble, d.triggerRumble),
     triggerSlipAlwaysOn: bool(v.triggerSlipAlwaysOn, d.triggerSlipAlwaysOn),

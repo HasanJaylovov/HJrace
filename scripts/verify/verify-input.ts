@@ -624,6 +624,15 @@ check('steer with the right stick: the stick pedals go to the left stick, and ba
   assert.equal(parsePlayerSettings({}).padTuning.steerStick, 'left');
   assert.equal(parsePlayerSettings({ padTuning: { steerStick: 'up' } }).padTuning.steerStick, 'left');
   assert.deepEqual(parsePlayerSettings({ padTuning: { pedalSources: STICK_SOURCES } }).padTuning.pedalSources, STICK_SOURCES, 'left keeps them');
+  // With the left stick steering a save loads as it was, even a pedal on the left stick (a custom brake there)
+  const leftBrake = { ...DEFAULT_PAD_PEDAL_SOURCES, brake: { kind: 'axis' as const, axis: 1, sign: 1 as const } };
+  assert.deepEqual(parsePlayerSettings({ padTuning: { pedalSources: leftBrake } }).padTuning.pedalSources, leftBrake, 'left-steering saves are untouched');
+  assert.deepEqual(parsePlayerSettings({ padTuning: { steerStick: 'left', pedalSources: moved } }).padTuning.pedalSources, moved);
+  // A clutch the move would put on the throttle's source is dropped, as any clutch on a pedal's own source is
+  const clutchClash = { ...STICK_SOURCES, clutch: { kind: 'axis' as const, axis: 1, sign: -1 as const } };
+  const clashed = parsePlayerSettings({ padTuning: { steerStick: 'right', pedalSources: clutchClash } }).padTuning.pedalSources;
+  assert.equal(clashed.clutch, null, 'no clutch on the moved throttle');
+  assert.deepEqual(clashed.throttle, moved.throttle);
   const saved = parsePlayerSettings({ padTuning: { steerStick: 'right', pedalSources: STICK_SOURCES } }).padTuning;
   assert.equal(saved.steerStick, 'right');
   assert.deepEqual(saved.pedalSources, moved);
