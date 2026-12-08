@@ -3356,6 +3356,11 @@ def plan_ksanim_clips(clip_paths: dict[str, str], nodes: list[dict[str, Any]]) -
             # node and COCKPIT_HR), and taking those as animated would move every mesh under them out of the static body
             if tname in held and above_moving(chosen):
                 continue
+            # A track that holds its node at its rest transform in every frame moves nothing either (the same ancestors,
+            # written by other exporters at rest)
+            rest = nodes[chosen].get('local')
+            if rest is not None and all(np.allclose(m, rest, atol=1e-6) for m in tracks[tname]):
+                continue
             animated_node_indices.add(chosen)
             matched_tracks[tname] = tracks[tname]
         if matched_tracks:

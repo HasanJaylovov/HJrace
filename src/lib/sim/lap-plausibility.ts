@@ -66,6 +66,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   "nissan-r32-jtcc": 1.0,
   "bmw-m1-procar": 1.2,
   "porsche-934-rsr": 1.0,
+  // No board laps yet: about 30 % over the 0.68 g it pulls at 54 km/h (measure-ggv), as the Zonda's
+  "copa-montana": 0.9,
   "chaparral-2d": 0.9,
   "chaparral-2d-67": 1.1,
   liana: 0.6,

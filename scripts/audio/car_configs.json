@@ -993,5 +993,38 @@
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.025, "throttleCut": true, "blip": { "level": 0.8, "riseS": 0.01, "holdS": 0.04, "endS": 0.06 } }
     }
+  },
+  "copa-montana": {
+    "outDir": "public/cars/copa-montana/audio",
+    "limiterRpm": 6000,
+    "idleRpm": 1730,
+    "sourceDescription": "iballobar13's Chevrolet Copa Montana mod (sfx/ib13_copa_montana.bank), used with permission",
+    "intBank": "librecorsa-src/ib13_copa_montana_src/ib13_copa_montana/sfx/ib13_copa_montana.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true,
+      "rpmShots": true,
+      "rpmShotDelayS": 0.168
+    },
+    "eventsFromBank": {
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "deriveLimiter": true,
+      "trackEffects": true,
+      "spatialDb": { "gear_int": -5.99, "gear_ext": -3.01, "backfire_int": -0.51, "backfire_ext": -1.25, "skid_int": -2.68, "skid_ext": -4.19, "wind": -1.18, "wheel": -6.5, "bodywork": -1.75 },
+      "outsideDb": { "wind": 0.15, "wheel": -4.93, "bodywork": -4.59 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
+    }
   }
 }

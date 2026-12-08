@@ -27,6 +27,7 @@ import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
 import { BMW_M1_PROCAR_CONFIG } from "./classic/BmwM1ProcarConfig";
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG, CHAPARRAL_ENGINE_BRAKING } from "./classic/Chaparral2dConfig";
 import { PORSCHE_934_RSR_CONFIG } from "./classic/Porsche934RsrConfig";
+import { COPA_MONTANA_CONFIG } from "./stock/CopaMontanaConfig";
 import { F12007_CONFIG } from "./f1-2007/F12007Config";
 import { VW_SCIROCCO_CONFIG } from "./road/VwSciroccoConfig";
 import { KA100_KART_CONFIG } from "./kart/Ka100Config";
@@ -56,6 +57,8 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "chaparral-2d": "gt3",
   "chaparral-2d-67": "gt3",
   "porsche-934-rsr": "gt3",
+  // A closed-wheel car on a rear wing: the GT3 sheet
+  "copa-montana": "gt3",
   "f1-2007": "f1",
   // No wings, no ERS: the GT3 sheet, without the brake bias it doesn't have
   ka100: "gt3",
@@ -204,6 +207,9 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   "chaparral-2d-67": { ...rigidBaseline(CHAPARRAL_2D_67_CONFIG, "chaparral-2d-67"), brakeBiasRangePct: [48, 80], engineBrakingPct: 100 * CHAPARRAL_ENGINE_BRAKING },
   // Its adjuster [spec setup.ini FRONT_BIAS]
   "porsche-934-rsr": { ...rigidBaseline(PORSCHE_934_RSR_CONFIG, "porsche-934-rsr"), brakeBiasRangePct: [52, 80] },
+  // Its adjuster [spec setup.ini FRONT_BIAS]: the setup's 40-80 % is of the line pressure, on the bigger front pistons
+  // 61.6-90.6 % of the torque, here on the 0.2 % clicks through the default 79.0
+  "copa-montana": { ...rigidBaseline(COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig, "copa-montana"), brakeBiasRangePct: [61.6, 90.6] },
   // Its adjuster [spec setup.ini FRONT_BIAS]
   "f1-2007": { ...rigidBaseline(F12007_CONFIG, "f1-2007"), brakeBiasRangePct: [53, 62] },
   // Brakes on the rear axle alone: the sheet shows no bias
@@ -231,6 +237,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig | null> = {
   "chaparral-2d": CHAPARRAL_2D_CONFIG as unknown as CarPhysicsConfig,
   "chaparral-2d-67": CHAPARRAL_2D_67_CONFIG as unknown as CarPhysicsConfig,
   "porsche-934-rsr": PORSCHE_934_RSR_CONFIG as unknown as CarPhysicsConfig,
+  "copa-montana": COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig,
   "f1-2007": F12007_CONFIG as unknown as CarPhysicsConfig,
   ka100: KA100_KART_CONFIG as unknown as CarPhysicsConfig,
 };

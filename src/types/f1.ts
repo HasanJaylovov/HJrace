@@ -958,6 +958,7 @@ export type VehicleModelId =
   | "chaparral-2d"
   | "chaparral-2d-67"
   | "porsche-934-rsr"
+  | "copa-montana"
   | "f1-2007"
   | "bmw-m6-gt3"
   | "mx5-gt4"
@@ -980,6 +981,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "chaparral-2d": true,
   "chaparral-2d-67": true,
   "porsche-934-rsr": true,
+  "copa-montana": true,
   "f1-2007": true,
   "bmw-m6-gt3": true,
   "mx5-gt4": true,

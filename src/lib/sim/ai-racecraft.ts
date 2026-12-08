@@ -449,7 +449,7 @@ export interface RacecraftClassStyle {
 
 const PROTOTYPE_IDS = new Set(['lc-lmdh', 'mtr-496r', 'zonda-c12r', 'chaparral-2d', 'chaparral-2d-67']);
 const OPEN_WHEEL_IDS = new Set(['lc26', 'lc25', 'f12026-car', 'f1-2007']);
-const GT_TOURING_IDS = new Set(['amg-gt3', 'bmw-m6-gt3', 'mx5-gt4', 'nissan-r33-jgtc', 'nissan-r32-jtcc', 'bmw-m1-procar', 'porsche-934-rsr']);
+const GT_TOURING_IDS = new Set(['amg-gt3', 'bmw-m6-gt3', 'mx5-gt4', 'nissan-r33-jgtc', 'nissan-r32-jtcc', 'bmw-m1-procar', 'porsche-934-rsr', 'copa-montana']);
 
 /** Returns class-appropriate racecraft style for a vehicle/class pair */
 export function racecraftStyleFor(classId: string, vehicleId?: string): RacecraftClassStyle {

@@ -186,6 +186,9 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
   // The Mk2 Scirocco's one long blade
   "vw-scirocco-gtx": { pivots: [[0.42, -0.04]], inner: 0.15, outer: 1.02, parkDeg: 6, sweepDeg: 140 },
   "porsche-934-rsr": TWIN_WIPERS,
+  // One blade from the foot of the screen's outer edge on the driver's side, parked standing by the pillar and sweeping
+  // down across the driver's view, as the model's own (its wiper animation); written for a driver on the right
+  "copa-montana": { pivots: [[0.02, 0.1]], inner: 0.15, outer: 0.58, parkDeg: 65, sweepDeg: -75, modelWiper: true },
   // The model's own blade lies along the foot of the screen where this one parks
   "lc-lmdh": { ...SINGLE_WIPER, modelWiper: true },
 };

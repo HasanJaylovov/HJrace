@@ -30,6 +30,7 @@ import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
 import { BMW_M1_PROCAR_CONFIG } from './classic/BmwM1ProcarConfig';
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from './classic/Chaparral2dConfig';
 import { PORSCHE_934_RSR_CONFIG } from './classic/Porsche934RsrConfig';
+import { COPA_MONTANA_CONFIG } from './stock/CopaMontanaConfig';
 import { F12007_CONFIG } from './f1-2007/F12007Config';
 import { KA100_KART_CONFIG } from './kart/Ka100Config';
 import { f12007BodyUrl } from '@/lib/cars/f1-2007-skins';
@@ -1898,6 +1899,11 @@ const PORTED_ONLY = {
     url: '/cars/porsche-934-rsr/model/porsche-934-rsr.glb',
     config: PORSCHE_934_RSR_CONFIG,
     lockDeg: CAR_WHEEL_LOCKS_DEG['porsche-934-rsr'],
+  },
+  'copa-montana': {
+    url: '/cars/copa-montana/model/copa-montana.glb',
+    config: COPA_MONTANA_CONFIG,
+    lockDeg: CAR_WHEEL_LOCKS_DEG['copa-montana'],
   },
   // The Ferrari; each driver's livery brings their team's car (`opponentSkin`)
   'f1-2007': {

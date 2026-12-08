@@ -43,6 +43,7 @@ import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
 import { createBmwM1ProcarSim } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
+import { createCopaMontanaSim } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
@@ -67,6 +68,7 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
   "nissan-r32-jtcc": (t, r) => createNissanR32Sim(t, r),
   "nissan-r33-jgtc": (t, r) => createNissanR33Sim(t, r),
   "porsche-934-rsr": (t, r) => createPorsche934RsrSim(t, r),
+  "copa-montana": (t, r) => createCopaMontanaSim(t, r),
   liana: (t, r) => createSuzukiLianaSim(t, r),
   "vw-scirocco-gtx": (t, r) => createVwSciroccoSim(t, r),
   ka100: (t, r) => createKa100KartSim(t, r),
