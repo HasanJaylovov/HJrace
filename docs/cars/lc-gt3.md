@@ -235,11 +235,21 @@ files the bank is hosted, not committed (`public/cars/` is ignored).
 4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav --idle-take
    <the idle>.wav --coast-air -6 --transaxle --thud -4 4` (with numpy and scipy) writes the bank to
    `public/cars/lc-gt3/audio`.
-5. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
+5. The idle's two loops (`engine_ext_off_2047.ogg`, `engine_int_off_2047.ogg`) come from a second take, with each
+   cylinder's level wandering (see "Idle"). Apply `runtime-patches/dry-takes.patch` and render the dry takes as its
+   README says, then mix them outside the simulator through Engine Simulator's own responses and run the importer on
+   the mix with step 4's flags:
+   `python3 -P scripts/audio/engine_sim_dry_mix.py --out <mix> --dry-volume 0.05 --es-irs
+   <engine-sim-runtime>/es/sound-library/new --bank <near bank> <far bank> --take race-hold <near>.wav <far>.wav
+   --cylinder-take free-idle 0.2 <free-idle-c0>.wav ... <free-idle-c7>.wav --wander 4 0.06 1 --wander-about
+   1.0,0.68,1.3,0.8,1.25,0.72,0.6,1.1`, then `import_engine_sim_bank.py <mix>/bank --drive <mix>/race-hold.wav
+   --idle-take <mix>/free-idle.wav --coast-air -6 --transaxle --thud -4 4 --out <dir>`, and copy only those two
+   files from `<dir>` into the bank.
+6. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
    scripts/audio/engine-sim/lc-gt3-drive.csv --view int --out <wav>` plays the bank along the drive through the game's
    own player, to listen before uploading; `--car amg-gt3` or `bmw-m6-gt3` with their banks and traces compares.
    `--scenario hairpin` on the trace script is a second drive on the paddles, with down-shifts from 3750 to 6550 rpm.
-6. `npm run upload-hosted`
+7. `npm run upload-hosted`
 
 ### Engine script
 
@@ -308,7 +318,7 @@ sets of both runs, and the round-4 bank with it (round 14, with the coast noise 
 bank in nine sets of ten in one run and all ten in the other. At idle the bank without it is the round-3 bank until
 the car moves off, so what the idle gained is this alone. The price is a fixed pattern: the same cylinder is always
 the loud one, so the idle's level now beats at the half and 1st orders (17 and 34 Hz), 5-9 dB more than before, which
-one judge heard as "a steady ~34 Hz flutter".
+one judge heard as "a steady ~34 Hz flutter". At idle that pattern now wanders (see "Idle").
 
 ### Idle
 
@@ -319,6 +329,23 @@ dynamometer, the same engine repeats one cycle, and the first bank's idle was th
 everything else. On the round-3 bank the firing note (137 Hz) stood 30 dB above the floor outside, and with the banks
 apart the 2nd order (68 Hz) was nearly as strong, 29 dB, and the next line 24 (measured before the cylinders' own
 levels, see "Banks").
+
+With each cylinder at its own fixed level, the same cylinder was always the loud one, and the idle's level beat at
+17 and 34 Hz. The idle loops therefore come from a take in which every cylinder was rendered on its own
+(`runtime-patches/dry-takes.patch`) and mixed outside the simulator (`engine_sim_dry_mix.py --wander`): each
+cylinder's level drifts by up to 4 dB about the cylinders' mean, changing about once an engine cycle (0.06 s; a cycle
+at 2047 rpm is 0.059 s), so no two cycles have the same loud cylinder. A slower drift (0.15 s or more) left the beat
+where it was, since any pattern that holds for several cycles beats at the cycle's rate. The gains come after the
+simulation, so the torque cannot move. Through the player, the 200-2000 Hz envelope's 17 Hz line fell from +9.9 to
++2.1 dB outside and from +5.5 to +1.2 in the cockpit, and the 34 Hz line from +10.6 to +6.2 and from +7.2 to +6.1
+(with every cylinder at one level the take gives +0.5 and -0.9 at 17 Hz). In the blind tests on 9 Dec
+2026 it won both idle sets in both runs, alone (round 15) and on the shipped bank (round 16), where one judge heard the
+old idle as "a stiff, fixed rhythmic chugging pattern ... strong ~34 Hz amplitude pulsing" and the new one as
+wandering "more naturally ... avoiding an obvious short loop".
+
+The rest of the bank stays on the first take. Rebuilt whole from the dry takes, it lost the braking in both views in
+both runs of round 16: in the cockpit its down-shift blips stand 2-3 dB lower over the braking than the first take's
+(4.2 against 7.3 dB on the single down-shift, 50 ms windows), heard as "softer blip peaks".
 
 ### Shifts
 
@@ -417,6 +444,31 @@ the sets it touches, in both runs, and below it in no set in both runs). The imp
 - **The valvetrain** (`--valvetrain`, `--ridge-cut`): sixteen valves seating every cycle (2.4-6 kHz rings), and the
   full-load loops' 1.15 kHz ridge taken down at the top. It helped a little under load but was heard at idle as
   "detached ticking" and lost both idle sets in both runs.
+
+### Round 5, tried and not used
+
+Blind-tested on 9 Dec 2026 the same way (round 15, two runs, the bar written first). Each stays an opt-in option.
+
+- **Gear meshes by the gearbox's input speed** (`--mesh-speed 6`, the manifest's `gearMesh.speedLevel` and each
+  pair's `ratio`, opt-in in the player): a mesh's level falls 6 dB per halving of the input shaft's speed under 6000
+  rpm, and while the clutch slips the shaft turns with the driveshafts, not the engine. The pull-away's 2.5-8 kHz came
+  down 7 dB, to the round-3 bank's level, and that won all four idle sets, but the rest was heard as the bank itself:
+  above it in 4 and 5 sets of 10. With the option off, the player renders the six cars of round 4 and both LC-GT3
+  banks to within 4e-6 of the old player.
+- **Exhaust-flow noise on the full-load loops** (`--load-air -6`, the coast's noise by the same rule): the full-load
+  loops are one periodic note, their strongest line 43-52 dB over the floor against the AMG's 25-35 and the M6's
+  22-33. With the noise it is 35-36 dB, and the level's 50 ms spread rises from 0.2-0.5 to 0.7-1.4 dB. Above the bank
+  in 8 and 9 sets of 10, but below it on the cockpit down-shift in both runs, where its blip is fuller at 250-600 Hz
+  and the high whine stands out more, so it fails the bar by that set.
+- **My own exhaust responses** (`scripts/audio/exhaust_response.py`, `scripts/audio/engine-sim/lc-gt3-exhaust.json`):
+  each bank's down-pipe, straight-through silencer and tail pipe as a chain of one-dimensional acoustic elements,
+  in place of Engine Simulator's two library responses. They move the peaks (at 3000 rpm the 500 Hz peak goes to
+  400 Hz), but the 400-1600 Hz shape the judges call nasal stays as it was (its spread is 4.5 dB outside and 6.3 in
+  the cockpit, against 4.5 and 6.2): it is the engine's own order comb in the exhaust before any silencer, not the
+  silencer. Not judged.
+- **A stereo cockpit** (`--stereo-int`, through `engine_sim_dry_mix.py --stereo`): the near bank to one ear and the far
+  bank to the other above 250 Hz. On load the two banks' sound is the same periodic note, so the channels stay
+  coherent (0.86-0.96 above 250 Hz; under 0.8 was the gate) and only the idle separates (0.60). Not judged.
 
 `scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Engine Simulator build.
 
