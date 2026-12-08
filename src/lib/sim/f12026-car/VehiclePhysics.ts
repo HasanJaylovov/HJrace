@@ -1479,6 +1479,8 @@ export const AI_LITE_LEVERS = {
   tier2AutopilotDiv: 2,
   /** Enables Tier 3 plan-guided kinematic rail simulation for distant isolated AI cars */
   tier3Kinematic: true,
+  /** Pace calibration factor applied to ideal `plan.vExpected` on Tier 3 rail to match real rigid-body lap times */
+  railPaceFactor: 0.992,
 };
 /** How far (m) a rear wheel's compression or loaded radius may move before an AI car's cached rear solve is redone */
 const REAR_KIN_CACHE_M = 0.0005;
@@ -2900,7 +2902,7 @@ export class VehiclePhysics {
         w.pressurePsi = tyreGaugePressureOfGas(w.coldPressurePsi, td.pressureData.coldRefC, w.gasTempC, rt.rimGas.carcassVolumeStretchPerPsi);
 
         // Wear calibrated to Archard sliding work along the driven curvature & longitudinal accel
-        const approxSlipSpeed = v * (0.014 + 0.084 * workShare * workShare);
+        const approxSlipSpeed = v * (0.018 + 0.11 * workShare * workShare);
         const loadRatio = td.wear?.loadScaled ? fz / Math.max(100, td.wear.loadRefN ?? rt.fz0) : 1;
         const wearRate = rt.wearCurve
           ? (approxSlipSpeed * loadRatio) / (1000 * rt.wearOutKm)

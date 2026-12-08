@@ -4485,7 +4485,7 @@ export class F12026CarSim implements SimulatorCar {
       const wg = (traits.dryGrip ?? 1) * wetGripFactor(traits, v.waterMm, Math.max(25, this.railSpeedMs), v.realism.wetSeverity, 0);
       wetFallback = Math.sqrt(clamp(wg, 0.35, 1));
     }
-    const vDesired = Math.max(0, Math.min(this.aiSpeedCapMs, vExpected * this.aiPaceScale * wetFallback));
+    const vDesired = Math.max(0, Math.min(this.aiSpeedCapMs, vExpected * AI_LITE_LEVERS.railPaceFactor * this.aiPaceScale * wetFallback));
 
     const prevSpeed = this.railSpeedMs;
     if (vDesired > prevSpeed) {

@@ -347,20 +347,75 @@ function buildPlanFor(sim: F12026CarSim) {
   const wearRatio = wearT1 > 0 ? wearT3 / wearT1 : 0;
 
   check(
-    'Tier 3 lap pace stays realistic/fair vs Tier 1 (within 5%)',
-    lapT1Ms > 0 && lapT3Ms > 0 && Math.abs(paceRatio - 1) < 0.05,
+    'Tier 3 lap pace stays tightly matched vs Tier 1 (within 1.5%)',
+    lapT1Ms > 0 && lapT3Ms > 0 && Math.abs(paceRatio - 1) < 0.015,
     `T1=${(lapT1Ms / 1000).toFixed(2)}s T3=${(lapT3Ms / 1000).toFixed(2)}s ratio=${paceRatio.toFixed(3)}`
   );
   check(
-    'Tier 3 burns realistic fuel vs Tier 1 (0.6x..1.5x)',
-    fuelBurnT3 > 0 && fuelRatio > 0.6 && fuelRatio < 1.5,
+    'Tier 3 burns realistic fuel vs Tier 1 (within 15%)',
+    fuelBurnT3 > 0 && fuelRatio > 0.85 && fuelRatio < 1.15,
     `T1=${fuelBurnT1.toFixed(2)}kg T3=${fuelBurnT3.toFixed(2)}kg ratio=${fuelRatio.toFixed(2)}`
   );
   check(
-    'Tier 3 wears tyres realistically vs Tier 1 (0.4x..2.0x)',
-    wearT3 > 0 && wearRatio > 0.4 && wearRatio < 2.0,
+    'Tier 3 wears tyres realistically vs Tier 1 (within 20%)',
+    wearT3 > 0 && wearRatio > 0.8 && wearRatio < 1.2,
     `T1=${(wearT1 * 100).toFixed(2)}% T3=${(wearT3 * 100).toFixed(2)}% ratio=${wearRatio.toFixed(2)}`
   );
+
+  // Human guest (`other.remote`) in a private room keeps nearby AI at Tier 1 even when host is > 600 m away
+  {
+    const guestHost = new F12026CarSim(track, root);
+    guestHost.resetToStartGrid(false);
+    const guestEnv = new TrackEnvironment(track, { ...DEFAULT_SESSION_CONDITIONS, weather: 'clear' });
+    const guestField = new AiOpponentField(track, guestHost, aiDriversFor(2), guestEnv, { skill: 80, seed: 202 });
+    guestField.raceLaps = 5;
+    guestField.startRace(false);
+    for (let i = 0; i < 600 && guestField.status().phase === 'lights'; i++) guestField.update(0.05);
+    const gSims = guestField.aiSims() as F12026CarSim[];
+    const gPlan = buildPlanFor(gSims[0]);
+    for (const s of gSims) s.aiPlan = gPlan;
+    (guestField as unknown as { raceTimeS: number }).raceTimeS = 30;
+    const gCars = (guestField as unknown as { cars: Array<Record<string, unknown>> }).cars;
+    // Mark second car slot as a remote human guest (`ai: null, remote: {}`)
+    const guestSlot = gCars.find((c) => c.ai === gSims[1])!;
+    guestSlot.ai = null;
+    guestSlot.remote = {};
+    const aiCar = gCars.find((c) => c.ai === gSims[0])!;
+    (aiCar.clock as { lapsDone: number }).lapsDone = 1;
+    // Host is 900 m away, but remote human guest is 40 m away from AI car 0
+    guestHost.teleportToDistance(100, 45, 0);
+    gSims[0].teleportToDistance(1000, 45, 0);
+    (guestSlot.sim as F12026CarSim).teleportToDistance(1040, 45, 0);
+    for (let i = 0; i < 250; i++) guestField.update(0.008);
+    check(
+      'Human guest (other.remote) keeps nearby AI at Tier 1 when host is > 600 m away',
+      gSims[0].vehicle.aiLodTier === 1,
+      `tier=${gSims[0].vehicle.aiLodTier}`
+    );
+  }
+
+  // Non-LC26 cars (GT3, kart, classic) survive Tier 3 rail + seamless handover to Tier 1 with zero NaN
+  for (const vid of ['amg-gt3', 'ka100', 'f1-2007'] as const) {
+    const pCar = vehicleModelSpec(vid).createSim(track, root) as F12026CarSim;
+    const aiPeer = pCar.createAiPeerCar() as F12026CarSim;
+    aiPeer.aiAutopilot = true;
+    aiPeer.aiPlan = buildPlanFor(aiPeer);
+    aiPeer.teleportToDistance(500, 25, 0);
+    aiPeer.aiPhysicsLod(3);
+    for (let i = 0; i < 200; i++) aiPeer.step(0.008, {});
+    const pBefore = aiPeer.worldPosition.clone();
+    aiPeer.aiPhysicsLod(1);
+    aiPeer.step(0.008, {});
+    const jumpM = aiPeer.worldPosition.distanceTo(pBefore);
+    for (let i = 0; i < 100; i++) aiPeer.step(0.008, {});
+    const finite =
+      Number.isFinite(aiPeer.worldPosition.x) &&
+      Number.isFinite(aiPeer.worldPosition.y) &&
+      Number.isFinite(aiPeer.worldPosition.z) &&
+      Number.isFinite(aiPeer.vxMs) &&
+      aiPeer.vxMs > 5;
+    check(`Non-LC26 (${vid}) Tier 3 rail + handover stays finite & smooth`, finite && jumpM < 2.0, `v=${aiPeer.vxMs.toFixed(1)} m/s jump=${jumpM.toFixed(2)} m`);
+  }
 
   // Verify applyWearingPlank obeys AI_LITE_LEVERS.plankProbeOncePerStep
   const savedPlankLever = AI_LITE_LEVERS.plankProbeOncePerStep;
