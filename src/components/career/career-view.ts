@@ -1,0 +1,542 @@
+/**
+ * What the career screens show, worked out from the save and the career's own functions (src/lib/career/): the hub's
+ * tabs, a discipline's start and top in this build, the path ahead of a series, the promotion fight, the player's
+ * season numbers, a round's score as it was stored, the next race's briefing, adaptive AI's state and the multiplier a
+ * race would score at. Pure: no React, no DOM, no translations (the components word it).
+ *
+ * A round's score is never worked out again from the season's settings as they are now: its multiplier and score are
+ * the stored ones, and the multiplier's parts are shown only where they add up to the stored multiplier
+ * (`roundScoreView`).
+ */
+import type { CarId } from "@/lib/cars/car-registry";
+import {
+  lapsFor,
+  promotionChoices,
+  seriesAvailable,
+  seriesById,
+  seriesOf,
+  startingSeries,
+  stopsFor,
+  type AiLevel,
+  type CareerContent,
+  type CareerDisciplineId,
+  type CareerSeries,
+  type RaceLength,
+} from "@/lib/career/ladder";
+import {
+  MAX_ATTEMPTS,
+  nextRound,
+  promotionPlaces,
+  raceMultiplierParts,
+  raceScore,
+  roundConditions,
+  seasonScore,
+  seasonStandings,
+  type CareerRun,
+  type RaceSettings,
+  type RoundResult,
+  type SeasonRecord,
+  type SeasonScoreParts,
+  type SeasonState,
+  type StandingRow,
+} from "@/lib/career/career-state";
+import {
+  raceScoreV2,
+  retryFactor,
+  scoringVersionOf,
+  v1Breakdown,
+  type MultPart,
+  type MultPartId,
+  type RaceScoreBreakdown,
+  type ScoringVersion,
+} from "@/lib/career/score-v2";
+import {
+  ADAPTIVE_MULT_CAP,
+  adaptiveAiMultiplier,
+  calibrationState,
+  fieldSkillOf,
+  fixedLevelFor,
+  startingAdaptiveSkill,
+  type CalibrationState,
+} from "@/lib/career/adaptive-ai";
+import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
+import type { DamageLevel } from "@/lib/sim/car-damage";
+
+// ---- The hub's tabs
+
+/**
+ * The hub's tabs, in order. Data-driven so a tab can be added without touching the screen's layout: its id joins
+ * `CareerHubTabId`, its entry goes in `CAREER_HUB_TABS`, and the hub (CareerHub.tsx) must then give it a panel (its
+ * `panels` record is typed by this id, so the compiler asks for one).
+ */
+export type CareerHubTabId = "careers" | "past";
+
+export interface CareerHubTabContext {
+  /** Careers complete or over */
+  pastCount: number;
+}
+
+export interface CareerHubTabDef {
+  id: CareerHubTabId;
+  /** Its label's key under `menu.career` */
+  label: "hubTabCareers" | "hubTabPast";
+  shown: (ctx: CareerHubTabContext) => boolean;
+}
+
+export const CAREER_HUB_TABS: readonly CareerHubTabDef[] = [
+  { id: "careers", label: "hubTabCareers", shown: () => true },
+  // EXTENSION POINT: the career leaderboard (SPEC 5.1 and 7), behind NEXT_PUBLIC_CAREER_BOARD. Add "leaderboard" to
+  // `CareerHubTabId`, an entry here such as
+  //   { id: "leaderboard", label: "hubTabLeaderboard", shown: (ctx) => ctx.careerBoard }
+  // (with `careerBoard` added to `CareerHubTabContext` and set by the hub from the flag), its message, and its panel
+  // in CareerHub's `panels`. Nothing else in the hub needs to change.
+  { id: "past", label: "hubTabPast", shown: () => true },
+];
+
+export function careerHubTabs(ctx: CareerHubTabContext): CareerHubTabDef[] {
+  return CAREER_HUB_TABS.filter((t) => t.shown(ctx));
+}
+
+// ---- Disciplines
+
+export interface DisciplineOutline {
+  discipline: CareerDisciplineId;
+  /** The series a career starts in with this build (its lowest tier that can be raced) */
+  starters: CareerSeries[];
+  /** Where it tops out in this build: its final series that can be raced (else its highest that can) */
+  top: CareerSeries[];
+  /** Series below the start that this build cannot race (their cars are still to come): a career starts there later */
+  lowerMissing: CareerSeries[];
+  /** Steps from the start to the top (1 when it starts at the top) */
+  steps: number;
+}
+
+/** A discipline as its start card tells it; null when this build cannot race it */
+export function disciplineOutline(discipline: CareerDisciplineId, content: CareerContent): DisciplineOutline | null {
+  const starters = startingSeries(discipline, content);
+  if (!starters.length) return null;
+  const all = seriesOf(discipline);
+  const open = all.filter((s) => seriesAvailable(s, content));
+  const finals = open.filter((s) => s.final);
+  const topTier = Math.max(...open.map((s) => s.tier));
+  const top = finals.length ? finals : open.filter((s) => s.tier === topTier);
+  const startTier = starters[0].tier;
+  const lowerMissing = all.filter((s) => s.tier < startTier);
+  const tiers = new Set(open.filter((s) => s.tier >= startTier && s.tier <= top[0].tier).map((s) => s.tier));
+  return { discipline, starters, top, lowerMissing, steps: tiers.size };
+}
+
+// ---- The path ahead
+
+export interface PathAhead {
+  /** Series won through before this one, in order (one per tier) */
+  done: CareerSeries[];
+  current: CareerSeries;
+  /** What a promotion out of the current series opens in this build (empty at the top) */
+  next: CareerSeries[];
+  /** The top of the ladder in this build, when it is further than `next` */
+  top: CareerSeries[];
+  /** Tiers between `next` and `top` not shown (0 when `top` follows `next` or there is no `top`) */
+  between: number;
+}
+
+export function pathAhead(run: Pick<CareerRun, "history" | "discipline">, current: CareerSeries, content: CareerContent): PathAhead {
+  const seen = new Set<string>();
+  const done: CareerSeries[] = [];
+  for (const h of run.history) {
+    if (!h.promoted || h.seriesId === current.id || seen.has(h.seriesId)) continue;
+    const s = seriesById(h.seriesId);
+    if (!s) continue;
+    seen.add(s.id);
+    done.push(s);
+  }
+  const next = current.final ? [] : promotionChoices(current, content);
+  const outline = disciplineOutline(run.discipline, content);
+  const nextTier = next.length ? Math.max(...next.map((s) => s.tier)) : current.tier;
+  const top = outline && !next.some((s) => s.final) && outline.top[0].tier > nextTier ? outline.top : [];
+  const tiersBetween = top.length
+    ? new Set(seriesOf(run.discipline).filter((s) => seriesAvailable(s, content) && s.tier > nextTier && s.tier < top[0].tier).map((s) => s.tier)).size
+    : 0;
+  return { done, current, next, top, between: tiersBetween };
+}
+
+// ---- The promotion fight
+
+export interface PromotionStatus {
+  /** The player's championship place, null before any round */
+  place: number | null;
+  /** Promotion places this season */
+  cut: number;
+  state: "notStarted" | "onPace" | "behind";
+  /**
+   * Points: on pace, the lead over the first driver outside the places; behind, what the last driver inside has more.
+   * Null before any round or with no one on the other side of the cut
+   */
+  gap: number | null;
+  rounds: number;
+  raced: number;
+}
+
+export function promotionStatus(season: SeasonState, series: CareerSeries, rows: readonly StandingRow[] = seasonStandings(season)): PromotionStatus {
+  const cut = promotionPlaces(series, season.race.gridSize);
+  const raced = season.rounds.filter(Boolean).length;
+  const rounds = season.started ? season.rounds.length : season.settings.circuits.length;
+  if (!raced) return { place: null, cut, state: "notStarted", gap: null, rounds, raced };
+  const i = rows.findIndex((r) => r.who === "me");
+  const place = i + 1;
+  const me = rows[i];
+  if (place <= cut) {
+    const out = rows[cut];
+    return { place, cut, state: "onPace", gap: out ? me.points - out.points : null, rounds, raced };
+  }
+  const last = rows[cut - 1];
+  return { place, cut, state: "behind", gap: last ? last.points - me.points : null, rounds, raced };
+}
+
+// ---- The player's season
+
+export interface PlayerSeasonStats {
+  raced: number;
+  /** Mean grid place, null before any round */
+  avgStart: number | null;
+  /** Mean finishing place (a DNF counts as last, as the objectives count it), null before any round */
+  avgFinish: number | null;
+  dnfs: number;
+  /** Incidents charged to the player, summed over the rounds that recorded them; null when none did */
+  incidents: number | null;
+  /** Rounds that recorded incidents (older rounds did not) */
+  incidentRounds: number;
+  lapsLed: number;
+  /** Clean laps out of laps completed, over the rounds that recorded them; null when none did */
+  cleanLaps: { clean: number; of: number } | null;
+}
+
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
+export function playerSeasonStats(rounds: readonly (RoundResult | null)[], gridSize: number): PlayerSeasonStats {
+  const raced = rounds.filter((r): r is RoundResult => r !== null);
+  const n = raced.length;
+  const mean = (xs: number[]) => (xs.length ? tenth(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+  const withIncidents = raced.filter((r) => typeof r.incidents === "number" && Number.isFinite(r.incidents));
+  const withClean = raced.filter((r) => typeof r.cleanLaps === "number" && Number.isFinite(r.cleanLaps));
+  return {
+    raced: n,
+    avgStart: mean(raced.map((r) => r.grid)),
+    avgFinish: mean(raced.map((r) => (r.dnf ? gridSize : r.position))),
+    dnfs: raced.filter((r) => r.dnf).length,
+    incidents: withIncidents.length ? withIncidents.reduce((a, r) => a + (r.incidents as number), 0) : null,
+    incidentRounds: withIncidents.length,
+    lapsLed: raced.reduce((a, r) => a + r.lapsLed, 0),
+    cleanLaps: withClean.length
+      ? { clean: withClean.reduce((a, r) => a + (r.cleanLaps as number), 0), of: withClean.reduce((a, r) => a + r.lapsCompleted, 0) }
+      : null,
+  };
+}
+
+// ---- A round's score, as stored
+
+export interface RoundScoreView {
+  /** The breakdown to show: its `mult` and `score` are always the round's stored ones */
+  breakdown: RaceScoreBreakdown;
+  /** The multiplier's parts add up to the stored multiplier (else only the parts the round itself carries are listed) */
+  partsKnown: boolean;
+  version: ScoringVersion;
+}
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const MULT_PART_IDS: readonly MultPartId[] = ["ai", "length", "damage", "incidents", "realism"];
+
+/** Multiplier parts a round may carry itself (a build that stores them); null when it carries none or they are malformed */
+function storedParts(round: RoundResult): MultPart[] | null {
+  const raw: unknown = (round as { multParts?: unknown }).multParts;
+  if (!Array.isArray(raw)) return null;
+  const parts = raw.filter(
+    (p): p is MultPart =>
+      Boolean(p) && typeof p === "object" && MULT_PART_IDS.includes((p as MultPart).id) && typeof (p as MultPart).value === "number" && Number.isFinite((p as MultPart).value)
+  );
+  return parts.length === raw.length && parts.length ? parts : null;
+}
+
+export interface RoundScoreContext {
+  /** The season's scoring version (`SeasonState.scoring` / `SeasonRecord.scoring`) */
+  scoring?: number;
+  gridSize: number;
+  /** The season's race settings as they are now (or as archived): used only where they reconcile with the round */
+  race: RaceSettings;
+  series: Pick<CareerSeries, "skill">;
+}
+
+/**
+ * A raced round's itemized score from what the round stored. The lines come from the round's own fields (none of
+ * them depends on the race settings: the grid line counts the round's grid place, the back of the grid without
+ * qualifying); the multiplier and the score are the stored ones; the multiplier's parts are the season's settings'
+ * only where they add up to the stored multiplier, else the parts the round carries itself (its incidents, realism,
+ * retries and adaptive skill)
+ */
+export function roundScoreView(round: RoundResult, ctx: RoundScoreContext): RoundScoreView {
+  const version = scoringVersionOf({ scoring: ctx.scoring });
+  const own = storedParts(round);
+  if (version === 1) {
+    const p = raceScore(round, ctx.gridSize, ctx.race);
+    const b = v1Breakdown(p, ctx.race);
+    const fixed = raceMultiplierParts(ctx.race);
+    const known = own ? own.reduce((a, x) => a + x.value, 0) === round.mult : fixed.total === round.mult;
+    return {
+      version,
+      partsKnown: known,
+      breakdown: { ...b, multParts: known ? (own ?? b.multParts) : [], multBase: round.mult, mult: round.mult, score: round.score },
+    };
+  }
+  const adaptive = typeof round.aiSkill === "number" && Number.isFinite(round.aiSkill);
+  const b = raceScoreV2(round, {
+    gridSize: ctx.gridSize,
+    // The grid line from the round's own grid place: without qualifying it is the back of the grid, which scores 0
+    race: { ...ctx.race, qualifying: 1, adaptive: adaptive ? true : undefined },
+    series: ctx.series,
+    adaptiveSkill: adaptive ? round.aiSkill : undefined,
+  });
+  if (own) {
+    const base = round2(own.reduce((a, x) => a + x.value, 0));
+    const known = round2(base * b.retryFactor) === round.mult;
+    return { version, partsKnown: known, breakdown: { ...b, multParts: known ? own : [], multBase: known ? base : b.multBase, mult: round.mult, score: round.score } };
+  }
+  const known = b.mult === round.mult;
+  if (known) return { version, partsKnown: true, breakdown: { ...b, score: round.score } };
+  // Only what the round carries itself: its incidents and realism parts, and the AI part when it was adaptive
+  const carried = b.multParts.filter(
+    (p) => (p.id === "incidents" && typeof round.incidents === "number") || (p.id === "realism" && Boolean(round.realism)) || (p.id === "ai" && adaptive)
+  );
+  return { version, partsKnown: false, breakdown: { ...b, multParts: carried, mult: round.mult, score: round.score } };
+}
+
+// ---- The multiplier a race would score at
+
+export interface MultiplierPreview {
+  version: ScoringVersion;
+  adaptive: boolean;
+  /** The AI part: the fixed level's, or adaptive AI's at the field's skill now (at most 23) */
+  ai: number;
+  length: number;
+  damage: number;
+  /** Version 2: what a race can add on top (no incidents 3, full realism 2) */
+  upTo: number;
+  /** The settings' own parts added up */
+  base: number;
+  /** Fixed Expert's AI part, the highest */
+  expertAi: number;
+  adaptiveCap: number;
+}
+
+/**
+ * The multiplier the season's settings give a race. A season on version 1 scores by the fixed level whatever the
+ * adaptive switch says; pre-season and version 2 seasons score adaptive AI by its skill
+ */
+export function multiplierPreview(season: SeasonState, series: CareerSeries): MultiplierPreview {
+  const version: ScoringVersion = season.started ? scoringVersionOf(season) : 2;
+  const fixed = raceMultiplierParts(season.race);
+  const adaptive = version === 2 && Boolean(season.race.adaptive);
+  const ai = adaptive ? adaptiveAiMultiplier(series, fieldSkillOf(series, season.race, season.adaptiveSkill ?? startingAdaptiveSkill(series))) : fixed.ai;
+  const base = round2(ai + fixed.length + fixed.damage);
+  return {
+    version,
+    adaptive,
+    ai,
+    length: fixed.length,
+    damage: fixed.damage,
+    upTo: version === 2 ? 5 : 0,
+    base,
+    expertAi: raceMultiplierParts({ ...season.race, aiLevel: "expert" }).ai,
+    adaptiveCap: ADAPTIVE_MULT_CAP,
+  };
+}
+
+// ---- Adaptive AI
+
+export interface AdaptiveInfo {
+  on: boolean;
+  /** The field's skill now (0-100) */
+  skill: number;
+  /** The fixed level nearest below it */
+  level: AiLevel;
+  state: CalibrationState;
+  /** Clean laps the calibration has (test days of the season in its car) */
+  cleanLaps: number;
+  racesRun: number;
+}
+
+/** Clean laps of a test day: its count where the build keeps one, else one for a best lap of the player's own */
+const testCleanLaps = (t: { bestMs: number | null }): number => {
+  const n = (t as { cleanLaps?: unknown }).cleanLaps;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : t.bestMs !== null ? 1 : 0;
+};
+
+export function adaptiveInfo(season: SeasonState, series: CareerSeries): AdaptiveInfo {
+  const skill = fieldSkillOf(series, { ...season.race, adaptive: true }, season.adaptiveSkill ?? startingAdaptiveSkill(series));
+  const cleanLaps = (season.tests ?? []).filter((t) => t.car === season.settings.car).reduce((a, t) => a + testCleanLaps(t), 0);
+  const racesRun = season.rounds.filter(Boolean).length;
+  return { on: Boolean(season.race.adaptive), skill, level: fixedLevelFor(series, skill), state: calibrationState(cleanLaps, racesRun), cleanLaps, racesRun };
+}
+
+// ---- The next race
+
+export interface RaceBriefing {
+  roundIndex: number;
+  rounds: number;
+  trackId: string;
+  laps: number;
+  stops: number;
+  raceLength: RaceLength;
+  /** Qualifying minutes (0: none, the player starts at the back) */
+  qualifying: number;
+  weather: WeatherPresetId;
+  timeOfDay: TimeOfDayId;
+  /** Career rounds start from the grid */
+  start: "standing";
+  damage: DamageLevel;
+  /** The field's skill (0-100) */
+  skill: number;
+  adaptive: boolean;
+  /** A required stop not made costs this at the flag */
+  missedStopS: number;
+}
+
+/**
+ * The next round as it will be raced: its circuit, laps and stops (by the circuit's length, as the race plan has
+ * them), its weather and time of day (the same every time it is raced), the field's skill. `night`: the circuit is
+ * raced under lights by default (track-registry `trackDefaultTimeOfDay`)
+ */
+export function raceBriefing(season: SeasonState, run: Pick<CareerRun, "seed" | "history">, lapLengthM: (trackId: string) => number, night: (trackId: string) => boolean): RaceBriefing | null {
+  const i = nextRound(season);
+  const series = seriesById(season.seriesId);
+  if (i === null || !series) return null;
+  const trackId = season.settings.circuits[i];
+  const laps = lapsFor(series, season.race.raceLength, lapLengthM(trackId));
+  const c = roundConditions(run, season.seriesId, i, night(trackId));
+  return {
+    roundIndex: i,
+    rounds: season.rounds.length,
+    trackId,
+    laps,
+    stops: stopsFor(series, season.race.raceLength, laps),
+    raceLength: season.race.raceLength,
+    qualifying: season.race.qualifying,
+    weather: c.weather,
+    timeOfDay: c.timeOfDay,
+    start: "standing",
+    damage: season.race.damage,
+    skill: fieldSkillOf(series, season.race, season.adaptiveSkill),
+    adaptive: Boolean(season.race.adaptive),
+    missedStopS: 30,
+  };
+}
+
+// ---- Cars this build lacks
+
+/** The season's car when this build does not have it (a save from a build with more cars): racing it is blocked */
+export function seasonCarMissing(season: SeasonState | null | undefined, content: CareerContent): CarId | null {
+  if (!season) return null;
+  return content.cars.has(season.settings.car) ? null : season.settings.car;
+}
+
+// ---- Retries
+
+export interface RetryInfo {
+  /** Mulligans the season has left */
+  left: number;
+  version: ScoringVersion;
+  /** Version 2: the round's multiplier share after one more retry (x0.85 a retry, at least 0.55); null on version 1 */
+  factorAfter: number | null;
+}
+
+export function retryInfo(season: Pick<SeasonState, "settings" | "mulligansUsed" | "scoring">, retriesSoFar = 0): RetryInfo {
+  const version = scoringVersionOf(season);
+  return {
+    left: Math.max(0, season.settings.mulligans - season.mulligansUsed),
+    version,
+    factorAfter: version === 2 ? retryFactor(retriesSoFar + 1) : null,
+  };
+}
+
+// ---- Season score so far
+
+/** The season's score if it ended now (promoted when inside the places) */
+export function seasonScoreSoFar(season: SeasonState, series: CareerSeries): SeasonScoreParts {
+  const status = promotionStatus(season, series);
+  return seasonScore(season, series, status.state === "onPace");
+}
+
+// ---- History
+
+export interface LedgerRow {
+  /** 1-based */
+  season: number;
+  record: SeasonRecord;
+  /** The career score after it */
+  running: number;
+}
+
+export function careerLedger(history: readonly SeasonRecord[]): LedgerRow[] {
+  let running = 0;
+  return history.map((record, i) => {
+    running += record.score;
+    return { season: i + 1, record, running };
+  });
+}
+
+/** How a finished season ended */
+export function recordOutcome(record: SeasonRecord): "promoted" | "complete" | "retry" | "over" {
+  if (record.promoted) return seriesById(record.seriesId)?.final ? "complete" : "promoted";
+  return record.attempt >= MAX_ATTEMPTS ? "over" : "retry";
+}
+
+// ---- Keep racing
+
+export interface KeepRacingTarget {
+  trackId: string;
+  car: CarId;
+}
+
+/**
+ * The car and circuit to carry on with after a season: the season's car on the last circuit raced in it. Null when
+ * this build lacks either (no id it lacks leaves the career)
+ */
+export function keepRacingTarget(run: CareerRun, content: CareerContent, record?: SeasonRecord): KeepRacingTarget | null {
+  const fromSeason = (car: CarId, circuits: readonly string[], rounds: readonly (RoundResult | null)[]) => {
+    for (let i = rounds.length - 1; i >= 0; i--) {
+      const r = rounds[i];
+      if (r) return { car, trackId: r.trackId };
+    }
+    return circuits.length ? { car, trackId: circuits[circuits.length - 1] } : null;
+  };
+  const rec = record ?? run.history[run.history.length - 1];
+  const t = rec?.archive ? fromSeason(rec.car, rec.archive.circuits, rec.archive.rounds) : run.season?.started ? fromSeason(run.season.settings.car, run.season.settings.circuits, run.season.rounds) : null;
+  if (!t || !content.cars.has(t.car) || !content.tracks.has(t.trackId)) return null;
+  return t;
+}
+
+// ---- Hub cards
+
+export interface RunProgress {
+  /** 1-based season number */
+  season: number;
+  phase: "preseason" | "racing" | "seasonDone" | "choosing" | "finished";
+  /** Rounds raced and the season's rounds */
+  raced: number;
+  rounds: number;
+  series: CareerSeries | null;
+}
+
+export function runProgress(run: CareerRun): RunProgress {
+  const season = run.season;
+  const n = run.history.length + 1;
+  if (season) {
+    const series = seriesById(season.seriesId) ?? null;
+    if (!season.started) return { season: n, phase: "preseason", raced: 0, rounds: season.settings.circuits.length, series };
+    const raced = season.rounds.filter(Boolean).length;
+    return { season: n, phase: nextRound(season) === null ? "seasonDone" : "racing", raced, rounds: season.rounds.length, series };
+  }
+  const last = run.history[run.history.length - 1];
+  const series = last ? (seriesById(last.seriesId) ?? null) : null;
+  if (run.status === "active" && run.choices.length) return { season: n, phase: "choosing", raced: 0, rounds: 0, series };
+  return { season: run.history.length, phase: "finished", raced: last?.rounds ?? 0, rounds: last?.rounds ?? 0, series };
+}
