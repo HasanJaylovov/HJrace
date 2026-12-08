@@ -886,6 +886,9 @@ export const LIGIER_JSP4_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 6.8° and meets the ground 27 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.027,
+    // The short trail and the assist leave about 280 Nm at the rack in a 150 km/h corner: full force at 400 Nm puts that
+    // corner at 0.70 and a RISE lap's p98 at 0.60, with the class's other cars (0.57-0.62) [est]
+    ffbReferenceNm: 400,
     // Hydraulic assist on the 15:1 rack, as the 496R's [est]
     powerSteering: { steeringRatio: 15, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from ligier-jsp4.glb (`scripts/cars/measure-car-plans.ts`): 4.36 m long,
