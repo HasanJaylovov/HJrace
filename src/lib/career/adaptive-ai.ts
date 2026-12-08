@@ -10,6 +10,9 @@
  *   field's last promotion place in qualifying trim); after each race it is the field's median lap.
  * - **Limits**: at most +3 and -2 a round after a race, always within `series.skill - 16 .. series.skill + 7` (the Low
  *   and Expert levels' skills). Qualifying pace can only raise it (no sandbagging a qualifying lap to soften the field).
+ * - **Deadband**: a lap within 0.3 % of the reference moves nothing (the race's step, or the test day's start stays at
+ *   the skill the target was set at). The skill moves about a point per 0.1 % of lap time, so without it every round
+ *   would swing the full step on a median's noise.
  * - **Old builds** read `race.aiLevel` only: while adaptive it holds the fixed level nearest below the skill.
  * - **The multiplier** follows the fixed levels' over the skill's offset from the series' own (-16: 8, -8: 14, 0: 20,
  *   +7: 26), capped at 23, so fixed Expert keeps the highest one.
@@ -42,6 +45,14 @@ const MULT_ANCHORS: readonly (readonly [offset: number, mult: number])[] = [
   [0, 20],
   [7, 26],
 ];
+
+/** A lap this close to the reference (a share of its time) moves the skill by nothing */
+export const ADAPTIVE_DEADBAND = 0.003;
+
+/** The lap is within the deadband of the reference: as quick as the field there, for calibration */
+export function withinDeadband(lapMs: number, refMs: number): boolean {
+  return Math.abs(lapMs - refMs) <= ADAPTIVE_DEADBAND * refMs;
+}
 
 /** Clean laps a calibration is `ready` with (before any race of the season) */
 export const ADAPTIVE_READY_LAPS = 3;
@@ -213,6 +224,8 @@ export interface TestDayCalibrationInput {
  */
 export function calibrateFromTestDay(series: SeriesSkill, t: TestDayCalibrationInput, limit: StepLimit | null = null): Calibration {
   if (!(t.bestMs !== null && t.bestMs > 0) || !(t.targetMs !== null && t.targetMs > 0)) return stepTo(series, t.skill, null, limit);
+  // On the target (within the deadband): the field the target was set for
+  if (withinDeadband(t.bestMs, t.targetMs)) return stepTo(series, t.skill, t.targetSkill, limit);
   return stepTo(series, t.skill, skillMatchingLap(t.bestMs, t.targetMs, t.targetSkill, t.targetOwnPace, t.refBase ?? 1), limit);
 }
 
@@ -233,14 +246,21 @@ export interface RaceCalibrationInput {
 }
 
 /**
- * After a race: the player's median clean lap against the field's median, at most +3 / -2. A qualifying lap counts
+ * After a race: the player's median clean lap against the field's median, at most +3 / -2, nothing within the deadband
+ * (0.3 %). A qualifying lap counts
  * only when it would put the skill higher than the race does (or than it is, without a clean race lap)
  */
 export function calibrateFromRace(series: SeriesSkill, r: RaceCalibrationInput, limit: StepLimit = RACE_STEP): Calibration {
   const ok = (x: number | null | undefined): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
-  const race = ok(r.playerMedianMs) && ok(r.fieldMedianMs) ? skillMatchingLap(r.playerMedianMs, r.fieldMedianMs, r.skill, r.fieldOwnPace) : null;
+  // Within the deadband of the field: the race says the skill is right as it is
+  const race =
+    ok(r.playerMedianMs) && ok(r.fieldMedianMs)
+      ? withinDeadband(r.playerMedianMs, r.fieldMedianMs)
+        ? r.skill
+        : skillMatchingLap(r.playerMedianMs, r.fieldMedianMs, r.skill, r.fieldOwnPace)
+      : null;
   const quali =
-    ok(r.playerQualifyingMs) && ok(r.fieldQualifyingMedianMs)
+    ok(r.playerQualifyingMs) && ok(r.fieldQualifyingMedianMs) && !withinDeadband(r.playerQualifyingMs, r.fieldQualifyingMedianMs)
       ? skillMatchingLap(r.playerQualifyingMs, r.fieldQualifyingMedianMs, r.skill, r.fieldOwnPace, r.qualifyingRefBase ?? 1)
       : null;
   let target = race;
