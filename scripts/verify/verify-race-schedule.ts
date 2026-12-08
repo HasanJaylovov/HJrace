@@ -341,18 +341,25 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     !hosted || RACE_PAIRS.every((p) => p.car === undefined || CARS.some((c) => c.id === p.car && c.physics === p.vehicle)),
   );
   check('list: no pair twice', new Set(RACE_PAIRS.map((p) => `${p.trackId}|${p.vehicle}`)).size === RACE_PAIRS.length);
-  // The long races' pool: pairs of the list (its AI checks, its lap), GT3s, the LMDh, the JGTC and JTCC touring cars and
-  // the single-seaters, no hill climb, kart track or drift layout; one pair a car at a circuit, several cars and circuits
-  const LONG_CARS = (v: string) => vehicleClassOf(v as RacePair['vehicle']) === 'gt3' || vehicleClassOf(v as RacePair['vehicle']) === 'f1' || ['lc-lmdh', 'nissan-r33-jgtc', 'nissan-r32-jtcc'].includes(v);
+  // The long races' pool: pairs of the list (its AI checks, its lap), GT3s, the prototypes (the LMDh and the MTR), the
+  // JGTC and JTCC touring cars and the single-seaters, no hill climb, kart track or drift layout; one pair a car at a
+  // circuit, several cars and circuits
+  const LONG_CARS = (v: string) =>
+    vehicleClassOf(v as RacePair['vehicle']) === 'gt3' || vehicleClassOf(v as RacePair['vehicle']) === 'f1' || ['lc-lmdh', 'mtr-496r', 'nissan-r33-jgtc', 'nissan-r32-jtcc'].includes(v);
   const NOT_RACE_CIRCUITS = ['borgloh', 'goodwood', 'speedvegas_kart', 'okayama_drift'];
   const poolBad = LONG_RACE_PAIRS.filter(
     (p) => !RACE_PAIRS.some((l) => pairKey(l) === pairKey(p) && l.lapS === p.lapS && l.ownDriver === p.ownDriver) || !LONG_CARS(p.vehicle) || NOT_RACE_CIRCUITS.includes(p.trackId),
   );
   check(
-    `long pool: ${LONG_RACE_PAIRS.length} pairs, each a list pair (same lap, same AI) of a GT3, the LMDh, a touring car or a single-seater`,
+    `long pool: ${LONG_RACE_PAIRS.length} pairs, each a list pair (same lap, same AI) of a GT3, a prototype, a touring car or a single-seater`,
     LONG_RACE_PAIRS.length >= 6 && poolBad.length === 0 && new Set(LONG_RACE_PAIRS.map(pairKey)).size === LONG_RACE_PAIRS.length,
     poolBad.map(pairKey).join(),
   );
+  // A circuit opened by its link only (index.json `unlisted`) is not one players can find to practise on
+  const indexed = JSON.parse(readFileSync('public/tracks/index.json', 'utf8')) as { tracks?: { id: string; unlisted?: boolean }[] } | { id: string; unlisted?: boolean }[];
+  const listedIds = new Set((Array.isArray(indexed) ? indexed : (indexed.tracks ?? [])).filter((t) => !t.unlisted).map((t) => t.id));
+  const unlistedPool = LONG_RACE_PAIRS.filter((p) => !listedIds.has(p.trackId));
+  check('long pool: every circuit is in the circuit list (none opened by its link only)', unlistedPool.length === 0, unlistedPool.map(pairKey).join());
   check(
     'long pool: at least three cars and five circuits, no car on more than a third of it',
     new Set(LONG_RACE_PAIRS.map((p) => p.vehicle)).size >= 3 &&

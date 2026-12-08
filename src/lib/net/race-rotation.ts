@@ -222,23 +222,31 @@ export const LONG_RACE_MINUTES = [30, 35, 40, 45] as const;
 export const longRaceLapsFor = (minutes: number, lapS: number): number => timedRaceLapEstimate(minutes, lapS * DRIVER_PACE);
 
 /**
- * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the LMDh
- * prototype, the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb, no kart track, no drift
- * layout). Each was run as a 45-minute race against five AI cars (scratchpad probe on the AI race, 8 Dec 2026): the AI
- * finished it with no car out, and its tyres stayed off their cliff (race-length.ts; online there is no pit stop, so a
- * race has to be run on one set)
+ * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the
+ * prototypes (the LMDh and the MTR), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
+ * no kart track, no drift layout). An online race has no pit stops (drive-session.ts: the pit stop is off in one), so
+ * a long race runs on one set of tyres, the one each driver picks (it runs on their own setups). Each pair here was run
+ * as a 45-minute race of five AI cars with no stops on the car's hardest dry tyre (a scratchpad probe of the AI race,
+ * 8 Dec 2026): no car out or a lap down, and the most worn tyre of the field at most 0.76 of the way to its grip cliff
+ * at 45 minutes. A softer tyre may not last (the LC26's and the LMDh's softs reach the cliff past half distance), so
+ * the Races card tells the driver to pick one that does. A lone entrant races the AI instead, as an AI race with pit
+ * stops on the default tyres; that race was run too (the timed race, 45 minutes, five AI cars, on the same probe, for
+ * all but the VIR and Sachsenring pairs, which were clean with stops on an earlier run): every car finished, on the lap
+ * after the time. Left out: a car whose hardest tyre reaches the cliff, or nearly, by 45 minutes (Riverside in the LC26
+ * and the R33, Grobnik in the R33, VIR North in the R32, the Porsche 934), and AI races with cars out or laps down, or
+ * off the road all race (Monaco, Oschersleben, Istanbul in the F1 2007, Sebring and Road America in the LMDh, VIR and
+ * Watkins Glen in the AMG; Okayama and Spielberg in the AMG once the AI pits)
  */
 export const LONG_RACE_PAIRS: readonly RacePair[] = [
-  { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
-  { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
-  { trackId: "okayama", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 89.4 },
-  { trackId: "vir", vehicle: "amg-gt3", lapS: 104.6 },
+  { trackId: "chang", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 95.8 },
+  { trackId: "vir_grand_east", vehicle: "amg-gt3", lapS: 152.1 },
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
+  { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
-  { trackId: "sebring", vehicle: "lc-lmdh", lapS: 111.9, ownDriver: true },
+  { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
   { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
-  { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+  { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
 ];
 
 /** The hour's first race: the previous slot started in an earlier hour (at :00 with 15-minute slots). The long race */
