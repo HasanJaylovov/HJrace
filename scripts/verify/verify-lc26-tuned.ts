@@ -20,6 +20,7 @@ import { LC26_CAR_CONFIG } from '../../src/lib/sim/f12026-car/Lc26Config';
 import { LC26_AI_REFERENCE } from '../../src/lib/sim/lc26-data';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureLc26, LC26_TUNED } from '../lib/lc26-measure';
+import { drainPlankContact } from '../../src/lib/sim/plank-contact';
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -459,26 +460,41 @@ console.log('\n== Ride heights and downforce against speed');
   const at = (kmh: number) => {
     const sim = fresh(kmh);
     const v = kmh / 3.6;
-    const acc = { front: 0, rear: 0, cla: 0 };
+    const acc = { front: 0, rear: 0, cla: 0, load: 0, plankN: 0 };
     let n = 0;
+    // The plank's closest point to the road (its outline, the road's texture under it) and the force it takes
+    let plankClearMm = Infinity;
     for (let t = 0; t < 5; t += H) {
       sim.step(H, { throttle: THREE.MathUtils.clamp(0.5 + 0.6 * (v - sim.vxMs), 0, 1) });
+      const pc = sim.telemetry.plankContact;
       if (t > 3) {
         const tl = sim.telemetry;
         acc.front += (tl.wheelRideHeightsMm[0] + tl.wheelRideHeightsMm[1]) / 2;
         acc.rear += (tl.wheelRideHeightsMm[2] + tl.wheelRideHeightsMm[3]) / 2;
         acc.cla += tl.downforceN / (0.5 * tl.airDensityKgM3 * sim.vxMs * sim.vxMs);
+        acc.load += tl.downforceN + sim.vehicle.totalMassKg * 9.81;
+        if (pc) {
+          for (let k = 0; k < (pc.outline?.count ?? 0); k++) plankClearMm = Math.min(plankClearMm, 1000 * pc.outline!.minClearanceM[k]);
+          for (let k = 0; k < pc.count; k++) acc.plankN += pc.peakN[k];
+        }
         n++;
       }
+      if (pc) drainPlankContact(pc);
     }
-    return { front: acc.front / n, rear: acc.rear / n, cla: acc.cla / n };
+    return { front: acc.front / n, rear: acc.rear / n, cla: acc.cla / n, plankClearMm, plankShare: acc.plankN / acc.load };
   };
   const p = [150, 200, 250, 300].map((kmh) => ({ kmh, ...at(kmh) }));
   const row = p.map((x) => `${x.kmh}: ${f(x.front, 0)} / ${f(x.rear, 0)} mm, CL·A ${f(x.cla)}`).join('   ');
   console.log(`INFO  ${row}`);
   check('CL·A 5.0 or more from 150 to 250 km/h', p.slice(0, 3).every((x) => x.cla >= 5.0), p.slice(0, 3).map((x) => f(x.cla)).join(' / '));
   check('... and at 300 km/h still 88 % of its value at 200', p[3].cla >= 0.88 * p[1].cla, `${f(p[3].cla)} against ${f(p[1].cla)}`);
-  check('At 300 km/h the front axle rides 18 mm or more off the road', p[3].front >= 18, `${f(p[3].front, 1)} mm`);
+  // A 2026 floor works down to the plank, and the car runs it close to the road at speed: there it rides on its tyres,
+  // the plank within a few mm of the road and touching it only where the road or the car's pitch brings it down
+  check(
+    'At 300 km/h the plank runs within 8 mm of the road, the car on its tyres (under 2 % of the load on the plank)',
+    p[3].plankClearMm <= 8 && p[3].plankShare < 0.02,
+    `${f(p[3].plankClearMm, 1)} mm, ${f(100 * p[3].plankShare, 1)} %`
+  );
 }
 
 console.log('\n== Where the drag acts');
@@ -522,7 +538,8 @@ console.log('\n== Laps of Rwanda (autopilot)');
   let last = lap0;
   let maxSlipDeg = 0;
   let pastEdgeM = 0;
-  let minFront = Infinity;
+  // The plank's outline on the road (plank-contact.ts): its strikes, the longest, and its time on the road in all
+  const plank = { strikes: 0, onS: 0, runS: 0, longestS: 0, lapsS: 0 };
   let lapS = NaN;
   let grain = 0;
   let blister = 0;
@@ -552,8 +569,17 @@ console.log('\n== Laps of Rwanda (autopilot)');
     if (sim.telemetry.lapCount >= lap0 + 1) {
       maxSlipDeg = Math.max(maxSlipDeg, (Math.abs(Math.atan2(sim.vyMs, Math.max(5, Math.abs(sim.vxMs)))) * 180) / Math.PI);
       pastEdgeM = Math.max(pastEdgeM, Math.abs(sim.lateralOffsetM) - track.getSampleAtDistance(sim.sMeters).width / 2);
-      minFront = Math.min(minFront, sim.telemetry.wheelRideHeightsMm[0], sim.telemetry.wheelRideHeightsMm[1]);
+      const o = sim.telemetry.plankContact?.outline;
+      let on = 0;
+      for (let k = 0; k < (o?.count ?? 0); k++) on = Math.max(on, o!.contactS[k]);
+      if (on > 0 && plank.runS === 0) plank.strikes++;
+      plank.runS = on > 0 ? plank.runS + 1 / 60 : 0;
+      plank.longestS = Math.max(plank.longestS, plank.runS);
+      plank.onS += on;
+      plank.lapsS += 1 / 60;
     }
+    const pc = sim.telemetry.plankContact;
+    if (pc) drainPlankContact(pc);
     sim.vehicle.wheels.forEach((w, i) => {
       grain = Math.max(grain, w.grainLevel);
       blister = Math.max(blister, w.blisterLevel);
@@ -574,7 +600,13 @@ console.log('\n== Laps of Rwanda (autopilot)');
   const done = sim.telemetry.lapCount >= lap0 + LAPS + 1;
   console.log(`INFO  flying lap ${f(lapS)} s`);
   check('Four flying laps on the road, under 8° of body slip', done && pastEdgeM < 0.2 && maxSlipDeg < 8, `CG ${f(Math.max(0, pastEdgeM))} m past the edge, ${f(maxSlipDeg, 1)}° of slip`);
-  check('The front axle never under 10 mm off the road', minFront >= 10, `${f(minFront, 1)} mm`);
+  // The plank close to the road: it touches over the kerbs, the bumps and the dips, and under the brakes, a strike at
+  // a time, and the car never runs on it
+  check(
+    `The plank meets the road in short strikes: some in ${LAPS} laps, none over 0.25 s, under 1 % of the time on the road`,
+    plank.strikes > 0 && plank.longestS <= 0.25 && plank.onS < 0.01 * plank.lapsS,
+    `${plank.strikes} strikes, the longest ${f(1000 * plank.longestS, 0)} ms, ${f((100 * plank.onS) / Math.max(1e-9, plank.lapsS), 2)} % on the road`
+  );
   const soft = C.tyreCompounds.PhysicsTyreCompound_F1_Soft;
   const [lo, hi] = soft.thermalData.optimalTempC;
   const optF = soft.pressureData.optimalPsi;
