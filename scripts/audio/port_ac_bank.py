@@ -2283,7 +2283,8 @@ def port_events_from_bank(
     - backfire: the multi instruments' recordings per view, with `backfire` (the sounds.ini trigger, the throttle's gain
       on the event, the chance it plays, the random pitch)
     - skid, tractionControl: loops per view at their pitch and level (sounds.ini MIX_VOLUME on the skid), the cut's
-      release from the event's `decay` curve; a skid with its own `trackEffects` through its tracks' chains
+      release from the event's `decay` curve; a skid or a cut with its own `trackEffects` through its tracks' chains
+      (the cut then a loop per view, `views`)
     - wind, tyreRolling, bodywork: one loop each, with `gain` and `rate` tables over road speed (the suspension's travel
       speed for the bodywork)
     - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
@@ -2693,9 +2694,13 @@ def port_events_from_bank(
             }
 
     # Traction control: its recording looped while the cut is on, per view at its level and pitch; its `decay` curve
-    # (the time since the cut, s) is the release
+    # (the time since the cut, s) is the release. The section's own `trackEffects`: a loop per view (`views`), the
+    # recording through that view's tracks' chains at the instrument's pitch. The Ligier JS P4's cut plays through
+    # three-band EQs that lift its lows (+7 dB in the cockpit, +16 dB outside) over its mids and highs: one file for both
+    # views without them, fitted to the runtime's level, played its 1 to 16 kHz octaves 7 to 9 dB over the runtime's
     tc = spec.get("tractionControl")
     if tc:
+        tc_fx = bool(tc.get("trackEffects"))
         entry: dict[str, Any] = {"gain": {}, "rate": {}}
         for view in ("int", "ext"):
             insts = [i for i in event_instruments(tables, tc[view]) if i["wav"] is not None or i["playlist"]]
@@ -2708,15 +2713,29 @@ def port_events_from_bank(
             if rec is not inst:
                 db += FMOD_INST_VOLUME_TIMES * rec["volumeDb"]
             sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(rec))
-            if "file" not in entry:
+            rate = 2.0 ** (instrument_pitch_st(tables, inst, {"decay": 0.0}) / 12.0)
+            if tc_fx:
+                stages = chain_effects(tables, inst["chain"], {"decay": 0.0})
+                baked = apply_track_effects(raw, [(1.0, [(1.0, stages)])], rate) if stages else raw
+                fn = f"tc_{view}.ogg"
+                used_samples.add(f"tc:{sname}")
+                loop, ch = loop_file(fn, baked, whole)
+                one = {"file": fn, "fsbName": sname, "channels": ch, "rms": round(rms(loop), 4)}
+                native = rms(baked) / rms(loop)
+                if view == "ext":
+                    # (the outside's loop as the entry's own `file`: a player that reads no `views` plays it in both)
+                    entry.update(file=fn, fsbName=sname, channels=ch, rms=one["rms"])
+                entry.setdefault("views", {})[view] = one
+            elif "file" not in entry:
                 used_samples.add(f"tc:{sname}")
                 loop, ch = loop_file("tc.ogg", raw, whole)
                 entry.update(file="tc.ogg", fsbName=sname, channels=ch, rms=round(rms(loop), 4))
                 native = rms(raw) / rms(loop)
+            if "release" not in entry:
                 ds = _curve_grid(0.0, 1.0, _curve_points(tables, inst, "decay"))
                 entry["release"] = [[round(d, 4), round(lin(instrument_level_db(tables, inst, {"decay": d}) - db), 5)] for d in ds if d <= 0.5]
             entry["gain"][view] = round(at_view(view, tc[view], db) * native, 6)
-            entry["rate"][view] = round(2.0 ** (instrument_pitch_st(tables, inst, {"decay": 0.0}) / 12.0), 5)
+            entry["rate"][view] = round(rate, 5)
         manifest["tractionControl"] = entry
 
     # Turbo: its looping recordings, each a loop with its gain and playback rate over the event's boost parameter (as
@@ -3242,6 +3261,8 @@ def port_car(
             referenced_files.add(e["file"])
     if "tractionControl" in manifest:
         referenced_files.add(manifest["tractionControl"]["file"])
+        for e in manifest["tractionControl"].get("views", {}).values():
+            referenced_files.add(e["file"])
     for key in ("wind", "tyreRolling", "bodywork", "mgu"):
         if isinstance(manifest.get(key), dict) and "file" in manifest[key]:
             referenced_files.add(manifest[key]["file"])

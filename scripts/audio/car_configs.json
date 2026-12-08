@@ -204,13 +204,13 @@
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
       "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
       "silent": { "limiter": { "decay": 0.0, "Event Cone Angle": 0.0 } },
       "trackEffects": true,
-      "spatialDb": { "transmission": -5.56, "gear_int": -1.71, "gear_ext": -1.26, "backfire_int": 6.26, "backfire_ext": -0.91, "skid_int": -1.24, "skid_ext": -3.83, "tractioncontrol_int": 0.76, "tractioncontrol_ext": -1.16, "wind": 0.26, "wheel": -5.06, "bodywork": 1.13 },
+      "spatialDb": { "transmission": -5.56, "gear_int": -1.71, "gear_ext": -1.26, "backfire_int": 6.26, "backfire_ext": -0.91, "skid_int": -1.24, "skid_ext": -3.83, "tractioncontrol_int": 0.59, "tractioncontrol_ext": -1.16, "wind": 0.26, "wheel": -5.06, "bodywork": 1.13 },
       "outsideDb": { "transmission": -1.62, "wind": -0.96, "wheel": -6.05, "bodywork": -1.74 }
     },
     "soundsIni": {
@@ -882,14 +882,14 @@
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
       "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
       "turbo": { "event": "turbo", "bovDb": 1.03 },
       "trackEffects": true,
       "deriveLimiter": true,
-      "spatialDb": { "transmission": -4.26, "gear_int": -6.18, "gear_ext": -11.91, "backfire_int": 7.49, "backfire_ext": 1.71, "skid_int": -3.32, "skid_ext": -4.32, "tractioncontrol_int": 3.59, "tractioncontrol_ext": 1.7, "wheel": -7.13, "bodywork": 1.26, "turbo": -4.0 },
+      "spatialDb": { "transmission": -4.26, "gear_int": -6.18, "gear_ext": -11.91, "backfire_int": 7.49, "backfire_ext": 1.71, "skid_int": -3.32, "skid_ext": -4.32, "tractioncontrol_int": -3.31, "tractioncontrol_ext": -4.14, "wheel": -7.13, "bodywork": 1.26, "turbo": -4.0 },
       "outsideDb": { "transmission": -0.33, "wheel": -4.46, "bodywork": -0.34, "turbo": -6.68 }
     },
     "soundsIni": {
@@ -969,13 +969,13 @@
     "eventsFromBank": {
       "spatialDb": {
         "gear_int": -5.14, "backfire_int": 0.63, "backfire_ext": -1.79, "skid_int": -2.62, "skid_ext": -4.36,
-        "tractioncontrol_int": 3.97, "tractioncontrol_ext": 11.9, "wind": -1.11, "wheel": -6.44, "bodywork": 3.95
+        "tractioncontrol_int": -1.6, "tractioncontrol_ext": -1.65, "wind": -1.11, "wheel": -6.44, "bodywork": 3.95
       },
       "outsideDb": { "wind": -0.12, "wheel": -5.19, "bodywork": -1.08 },
       "gear": { "int": "gear_int" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
       "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
@@ -1014,7 +1014,7 @@
     "eventsFromBank": {
       "spatialDb": {
         "transmission": 5.53, "gear_int": -5.91, "gear_ext": -6.1, "backfire_int": 1.29, "backfire_ext": 0.23,
-        "skid_int": -3.38, "skid_ext": -7.16, "tractioncontrol_int": -1.54, "tractioncontrol_ext": -4.63,
+        "skid_int": -3.38, "skid_ext": -7.16, "tractioncontrol_int": -1.71, "tractioncontrol_ext": -4.63,
         "wind": -1.88, "wheel": -7.2, "bodywork": -0.5
       },
       "outsideDb": { "transmission": -2.8, "wind": -2.15, "wheel": -7.25, "bodywork": -2.91 },
@@ -1022,7 +1022,7 @@
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
       "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },

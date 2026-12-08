@@ -331,6 +331,18 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
       `${bankId} tractionControl (${m.tractionControl.file}): valid channels & rms`,
       (m.tractionControl.channels === 1 || m.tractionControl.channels === 2) && m.tractionControl.rms > 0.02
     );
+    // A cut baked through each view's tracks: a loop per view, both views, each with its own gain
+    const tcViews = m.tractionControl.views;
+    if (tcViews) {
+      for (const v of ["int", "ext"] as const) {
+        const e = tcViews[v];
+        if (e) referencedFiles.add(e.file);
+        check(
+          `${bankId} tractionControl.views.${v} (${e?.file}): valid channels & rms, at its own gain`,
+          !!e && (e.channels === 1 || e.channels === 2) && e.rms > 0.02 && (m.tractionControl.gain?.[v] ?? 0) > 0
+        );
+      }
+    }
   }
 
   // Oneshots
