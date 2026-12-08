@@ -51,15 +51,18 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 283° of rim lock on its 15:1 rack, on a 2.9 m wheelbase
     lockKappa: Math.tan((283 / 15) * (Math.PI / 180)) / 2.9,
   },
-  // Measured 2026-11-12 on the rigid-body engine the LC26 ships on (`lc26-engine.ts`); traction again 2026-11-23 under
-  // the 2026 F1 rules' energy (`ers-2026.ts`: the FIA's power curve, Overtake's in practice)
+  // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
+  // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
+  // from 200 km/h, brakes 3 to 5 % softer from 200 (less drag) and pulls 0.08 g more at 306; from 54 km/h it pulls
+  // 0.88 g where the old traction row had 1.12
   lc26: {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.789, 2.072, 2.412, 2.913, 3.455, 4.036, 4.499, 4.655],
-    brakeG: [1.977, 2.133, 2.447, 2.898, 3.481, 3.946, 4.397, 4.819],
-    accelG: [1.12, 1.22, 1.35, 1.16, 0.86, 0.58, 0.3, 0.03],
+    latG: [1.799, 2.11, 2.456, 2.931, 3.482, 4.069, 4.676, 5.118],
+    brakeG: [2.027, 2.201, 2.482, 2.941, 3.318, 3.755, 4.252, 4.645],
+    accelG: [0.875, 1.107, 1.365, 1.211, 0.92, 0.647, 0.375, 0.109],
     // Rwanda's banked dip at s ≈ 640 m (g̃ ≈ 2.1 g at 262 km/h): front tyres saturated at ~4.5 g, barely above the
-    // flat-road limit; the ride height lost to the load costs the floor most of what the load adds
+    // flat-road limit; the ride height lost to the load costs the floor most of what the load adds. The flat pad's own
+    // estimate is 0.42; with it the AI driver touched Monaco's wall at 200 km/h at full grip, so this stays
     compressionGain: 0.15,
     lockKappa: Math.tan((270 / 14) * (Math.PI / 180)) / 3.4,
   },
