@@ -102,9 +102,15 @@ export class ReplayBuffer {
   /** Sparse change-only log of the player car's damage state across the recorded window */
   private readonly damageLog: { tS: number; damage: PlayerDamageStatus | undefined }[] = [];
 
+  /** Seconds of history this ring keeps (its constructor's `maxSeconds`) */
+  readonly maxSeconds: number;
+  /** True once a frame has scrolled out of the window: the replay is the last `maxSeconds`, not the whole run */
+  private scrolled = false;
+
   constructor(opts: ReplayBufferOptions = {}) {
     const maxSeconds = opts.maxSeconds !== undefined && opts.maxSeconds > 0 ? opts.maxSeconds : DEFAULT_MAX_SECONDS;
     const hz = opts.hz !== undefined && opts.hz > 0 ? opts.hz : DEFAULT_HZ;
+    this.maxSeconds = maxSeconds;
     this.capacity = Math.ceil(maxSeconds * hz) + 1;
     this.minIntervalS = 1 / hz;
     this.maxCars = opts.maxCars !== undefined && opts.maxCars >= 1 ? Math.floor(opts.maxCars) : DEFAULT_MAX_CARS;
@@ -190,6 +196,7 @@ export class ReplayBuffer {
     if (this.count > this.capacity) {
       const oldHeadKey = this.headSeq >>> CHUNK_SHIFT;
       this.headSeq++;
+      this.scrolled = true;
       const newHeadKey = this.headSeq >>> CHUNK_SHIFT;
       if (newHeadKey !== oldHeadKey) this.chunks.delete(oldHeadKey);
     }
@@ -240,7 +247,13 @@ export class ReplayBuffer {
     this.carLastSeq.length = 0;
     this.headSeq = 0;
     this.tailSeq = 0;
+    this.scrolled = false;
     this.damageLog.length = 0;
+  }
+
+  /** True when the oldest frames have scrolled out: the replay holds only the last `maxSeconds` of the run */
+  get windowFull(): boolean {
+    return this.scrolled && this.count > 0;
   }
 
   private static sameDamage(a: PlayerDamageStatus | undefined, b: PlayerDamageStatus | undefined): boolean {
@@ -598,6 +611,63 @@ export function canOpenReplay(gate: ReplayOpenGate): boolean {
 
 /** How long an online race goes on being recorded after the player's flag, for the others' finishes (s) */
 export const ONLINE_REPLAY_TAIL_S = 120;
+
+/** The replay's window everywhere but an online race on a desktop (s): 20 minutes */
+export const REPLAY_WINDOW_S = 1200;
+/**
+ * An online race's window on a desktop (s): the longest race planned (45 minutes, the hourly ones) with its grid, its
+ * last lap and the tail after the flag (`ONLINE_REPLAY_TAIL_S`) fit in an hour. A full grid of 24 cars costs about
+ * 2 MB a minute at 20 frames a second (1,640 bytes a frame), 118 MB for the hour; with players leaving and coming
+ * back under new ids up to the 32 columns (`maxCars`), 2.6 MB a minute and 157 MB
+ */
+export const ONLINE_REPLAY_WINDOW_S = 3600;
+
+/** Seconds the replay keeps: an online race's whole length on a desktop, 20 minutes on a phone and offline */
+export function replayWindowS(opts: { online: boolean; phoneClass: boolean }): number {
+  return opts.online && !opts.phoneClass ? ONLINE_REPLAY_WINDOW_S : REPLAY_WINDOW_S;
+}
+
+/**
+ * The last online race's replay is kept when the run that recorded it ends (back to the lobby, a new session): the
+ * recording holds an online race (scheduled or a room's) and at least a second of it
+ */
+export function keepsOnlineReplay(gate: { onlineRace: boolean; recordedS: number }): boolean {
+  return gate.onlineRace && gate.recordedS >= 1;
+}
+
+/** What decides whether the kept online race's replay can be opened now */
+export interface KeptReplayOpenGate {
+  /** On track (not in the menus) */
+  onTrack: boolean;
+  /** An online race on track: the car is driven live for the others until the next lobby */
+  inOnlineRace: boolean;
+  /** The car on track is the one it was raced in (the replay draws the player's car as the car on track) */
+  sameCar: boolean;
+  /** Seconds kept */
+  recordedS: number;
+}
+
+/**
+ * The kept replay opens on track outside an online race (the lobby, a room's practice, the wait for the next race,
+ * practice alone), in the car it was raced in. Watching it parks the car as a pause does: the others pass through it
+ */
+export function canOpenKeptReplay(gate: KeptReplayOpenGate): boolean {
+  return gate.onTrack && !gate.inOnlineRace && gate.sameCar && gate.recordedS >= 1;
+}
+
+/** The kept replay goes once the next online race starts (or the page reloads, or the circuit changes) */
+export function dropsKeptReplay(nextRaceKind: "practice" | "ai" | "mp"): boolean {
+  return nextRaceKind === "mp";
+}
+
+/**
+ * Leaving a kept replay watched from the lobby (the title's Multiplayer panel put the car on track for it) goes back
+ * to the lobby, but only from the practice it was opened in: a race that started meanwhile closed the replay itself
+ * and must not be left
+ */
+export function backToLobbyAfterKeptReplay(gate: { openedFromLobby: boolean; raceKind: "practice" | "ai" | "mp" }): boolean {
+  return gate.openedFromLobby && gate.raceKind === "practice";
+}
 
 /** What decides whether this frame goes into the replay */
 export interface ReplayRecordGate {
