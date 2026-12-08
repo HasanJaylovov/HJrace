@@ -240,7 +240,8 @@ export function useCareerDrive(d: CareerDriveDeps) {
       const session = d.session;
       const run = runOf(runId);
       const season = run?.season;
-      if (!session || !run || !season) return;
+      // A season saved by a build with a car this one lacks is never driven (another car would stand in for it)
+      if (!session || !run || !season || !content.cars.has(season.settings.car)) return;
       const profile = d.settingsRef.current.profile;
       const plan = mode === "race" ? racePlan(run, lapLength, profile.code) : null;
       if (mode === "race" && (!plan || plan.trackId !== d.trackId)) return;
@@ -312,7 +313,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
       d.setLaunchHint(true);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d.session, d.trackId, d.startSession, d.changeCar, commit]
+    [d.session, d.trackId, d.startSession, d.changeCar, commit, content]
   );
 
   /** Race the next round: on its circuit (loaded first when it is another) */
