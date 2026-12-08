@@ -163,7 +163,8 @@ import {
 } from "@/lib/sim/replay-buffer";
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
 import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from "@/lib/sim/replay-record";
-import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
+import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView, type ReplayCarView } from "@/lib/sim/replay-view";
+import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState, type ReplayFrame } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
@@ -915,6 +916,8 @@ export interface ReplayUi {
   kept?: boolean;
   /** The run outlasted the window: the replay is its last this many minutes (absent: the whole run) */
   windowMinutes?: number;
+  /** The followed car at the replay's time, for the replay HUD (null: not in this frame) */
+  view?: ReplayCarView | null;
 }
 
 /**
@@ -4757,6 +4760,9 @@ export class DriveSession {
     let replayPlayerTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusCarFrame: ReplayCarState | null = null;
+    /** The frame the replay last drew, and the followed car's last seconds of inputs, for the replay HUD */
+    let replayFrameNow: ReplayFrame | null = null;
+    const replayTrace = new Float32Array(4 * REPLAY_TRACE_MAX);
     const replayCamCar: { -readonly [K in keyof CameraRigCar]: CameraRigCar[K] } = {
       telemetry: replayFocusTelemetry,
       worldPosition: new THREE.Vector3(),
@@ -4830,6 +4836,15 @@ export class DriveSession {
       // The player first, then by driver code (an online player's id is random)
       return cars.sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : a.label.localeCompare(b.label)));
     };
+    /** The followed car for the replay HUD: from the frame drawn, or (just opened, or moved while paused) the time's own */
+    const replayViewNow = (): ReplayCarView | null => {
+      const rp = replay;
+      if (!rp.active) return null;
+      const frame = replayFrameNow && replayFrameNow.t === rp.timeS ? replayFrameNow : rp.buffer.frameAt(rp.timeS);
+      if (!frame) return null;
+      const traceCount = rp.buffer.inputTrace(rp.focusedCarId, rp.timeS, REPLAY_TRACE_S, replayTrace);
+      return replayCarView(frame, rp.focusedCarId, replayTrace, traceCount);
+    };
     const publishReplayUi = () => {
       const rp = replay;
       setReplayUi({
@@ -4845,6 +4860,7 @@ export class DriveSession {
         lapMarkers: rp.lapMarkers,
         kept: keptAside !== null,
         ...(rp.buffer.windowFull ? { windowMinutes: Math.round(rp.buffer.maxSeconds / 60) } : {}),
+        view: replayViewNow(),
       });
     };
     const canFlashbackNow = (): boolean => {
@@ -4881,6 +4897,7 @@ export class DriveSession {
       rp.active = false;
       rp.focusedCarId = "player";
       replayLastFocusId = null;
+      replayFrameNow = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
@@ -5029,6 +5046,7 @@ export class DriveSession {
       rp.active = false;
       rp.focusedCarId = "player";
       replayLastFocusId = null;
+      replayFrameNow = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
@@ -8578,6 +8596,7 @@ export class DriveSession {
         rp.prevTimeS = rp.timeS;
         const wheelDir = rp.playing && !frozen ? Math.sign(rp.speed) * Math.min(Math.abs(rp.speed), 4) : 0;
         const frame = rp.buffer.frameAt(rp.timeS);
+        replayFrameNow = frame;
         replayFocusCarFrame = null;
         if (frame) {
           const peers: InterpolatedPeerState[] = [];

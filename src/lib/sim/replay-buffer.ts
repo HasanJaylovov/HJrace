@@ -561,23 +561,24 @@ export class ReplayBuffer {
 
   /**
    * A car's throttle, brake and steering for the `seconds` up to `endS`, oldest first, as stored (one sample per
-   * frame): written into `out` as [throttle, brake, steer] triples, at most `out.length / 3` of them, the newest kept.
-   * Returns how many were written; nothing is allocated
+   * frame): written into `out` as [age (s before endS), throttle, brake, steer] fours, at most `out.length / 4` of
+   * them, the newest kept. Returns how many were written; nothing is allocated
    */
   inputTrace(carId: string, endS: number, seconds: number, out: Float32Array): number {
     const col = this.columnOf(carId);
     if (col < 0 || this.count === 0 || Number.isNaN(endS)) return 0;
     const last = this.indexAt(endS);
-    const cap = Math.floor(out.length / 3);
+    const cap = Math.floor(out.length / 4);
     let first = last;
     while (first > 0 && last - first + 1 < cap && this.timeAtIndex(first - 1) > endS - seconds) first--;
     let n = 0;
     for (let i = first; i <= last; i++) {
       const th = this.field(i, col, REPLAY_FIELD.throttle);
       if (Number.isNaN(th)) continue;
-      out[n * 3] = th;
-      out[n * 3 + 1] = this.field(i, col, REPLAY_FIELD.brake);
-      out[n * 3 + 2] = this.field(i, col, REPLAY_FIELD.steer);
+      out[n * 4] = Math.max(0, endS - this.timeAtIndex(i));
+      out[n * 4 + 1] = th;
+      out[n * 4 + 2] = this.field(i, col, REPLAY_FIELD.brake);
+      out[n * 4 + 3] = this.field(i, col, REPLAY_FIELD.steer);
       n++;
     }
     return n;
