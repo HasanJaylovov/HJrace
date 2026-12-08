@@ -80,7 +80,7 @@ ENGINE_AUDIO_SYNTH_VOLUME=0.0015 ENGINE_AUDIO_LOOP_SECONDS=2.6 ./bin/EngineAudio
   --preset Presets/lc_gt3_v8.mr --runtime-root ThirdParty/engine-sim-runtime --entry lc_gt3_v8 \
   --module-id lc-gt3 --sample-rate 48000 --idle-rpm 1900 --loads 0,0.45,1 --stabilize 0.75 --capture 4.0 \
   --start-crank 0.55 --start-catch 1.45 --start-settle 4.5 --force-idle-rpm 1900 \
-  --rpms 1900,2150,2400,2700,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000 \
+  --rpms 1900,2047,2150,2400,2700,3000,3500,4000,4500,5000,5500,6000,6500,7000,7500,8000 \
   --output GeneratedBanks/lc-gt3
 ```
 

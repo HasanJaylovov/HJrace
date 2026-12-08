@@ -223,17 +223,20 @@ files the bank is hosted, not committed (`public/cars/` is ignored).
    The patches matter on Windows too: stock, the generator clamps every rpm to 0.96 x redline (the top row would
    come out at 7680 rpm, under the 8000 limiter), and Engine Simulator's output leveler stays on whatever the tools
    ask, which flattens the loops to within 2 dB of each other from idle to full load and fills in the ignition cut.
-2. Copy `lc_gt3_v8.mr` into `Presets/` and render the bank with the README's generator command: rows at 1900, 2150,
-   2400, 2700, 3000, then every 500 rpm to 8000, loads 0, 0.45 and 1, 2.6 s loops, synth volume 0.0015.
+2. Copy `lc_gt3_v8.mr` into `Presets/` and render the bank with the README's generator command: rows at 1900, 2047
+   (the physics' idle), 2150, 2400, 2700, 3000, then every 500 rpm to 8000, loads 0, 0.45 and 1, 2.6 s loops, synth
+   volume 0.0015.
 3. `npx tsx scripts/physics/lc-gt3-drive-trace.ts scripts/audio/engine-sim/lc-gt3-drive.csv --idle 10` writes the
    drive (the car's own gearbox and shift points); `DriveRecorder --csv <it> --hold --cut-s 0.07
    --blip 0.73,0.01,0.1,0.13 --volume 0.0015` records Engine Simulator along it at the physics' revs, with the
-   physics' 70 ms ignition cut on each up-shift and its down-shift blip.
-4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav` (with numpy
-   and scipy) writes the bank to `public/cars/lc-gt3/audio`.
+   physics' 70 ms ignition cut on each up-shift. `DriveRecorder --free-idle 14 --idle-throttle 0.0155 --volume
+   0.0015` records the idle running free (2049 rpm on average).
+4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav --idle-take
+   <the idle>.wav` (with numpy and scipy) writes the bank to `public/cars/lc-gt3/audio`.
 5. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
    scripts/audio/engine-sim/lc-gt3-drive.csv --view int --out <wav>` plays the bank along the drive through the game's
    own player, to listen before uploading; `--car amg-gt3` or `bmw-m6-gt3` with their banks and traces compares.
+   `--scenario hairpin` on the trace script is a second drive on the paddles, with down-shifts from 3750 to 6550 rpm.
 6. `npm run upload-hosted`
 
 ### Engine script
@@ -252,8 +255,9 @@ dynamometer torque and the free idle match the physics (`LcGt3Config.ts`), [desi
 | Cams | 276 / 268 deg at 0.050 in, 14.0 / 13.2 mm lift, centres 110 / 112 deg | [sourced range] lift and centres; duration [calibrated] to put peak torque at 6500 rpm |
 | Spark advance | 14 deg to 3000 rpm, 24 at 5000, 30 from 7000 | [sourced range] knock-limited low down, 28-35 deg at high revs on high-compression engines (Heywood, ch. 9); [calibrated] |
 | Burn efficiency | 0.76 | [calibrated] with the spark curve: the full-load torque within 5 % of the physics |
+| Burn spread | each slow, diluted burn (idle, low revs, overrun) at 0-0.9 of its best, was 0.3-0.6 | [calibrated] same mean, so the torque moves under 3 %; [sourced] 10-20 % and more cycle-to-cycle IMEP variation at idle with high cam overlap |
 | Intake | individual throttles, 120 mm runners onto the airbox | [sourced] the class's own layout; Engine Simulator has no volume ahead of a throttle, so the airbox is open air |
-| Idle throttle opening | 0.9957 | [calibrated] free idle 1990 rpm, against the physics' 1900 and 2000 +/- 100 rpm in published GT3 manuals |
+| Idle throttle opening | 0.9957 | [calibrated] free idle 1990 rpm, against the physics' 1900 and 2000 +/- 100 rpm in published GT3 manuals; the idle take opens it a little more (`--idle-throttle 0.0155`) for the physics' 2047 |
 | Primaries | 760 mm, about 50 mm, equal length, four-into-one per bank | [sourced] 660-810 mm and 44.5-50.8 mm for an 8000 rpm flat-plane V8 (Blair's wave formula) |
 | Silencer | Engine Simulator's own race-silencer response, far bank 2 dB quieter | [design] the class's 110 dB(A) static limit means a real silencer, not open pipes |
 | Air noise, timing jitter | 0.2, 0.05 (were 1.0, 0.5) | [calibrated] by ear and spectrum: at the old values the loops were a tone under a flat 2-8 kHz hiss |
@@ -271,14 +275,32 @@ shut, Engine Simulator's engine brakes with 250 N m at 8000 rpm against the phys
 eight closed throttles is larger than the physics assumes. The overrun loops come from that state; their level is set
 by the importer (`OFF_RMS`), 4.5-5.5 dB under the on loops.
 
+### Idle
+
+The physics idles at 2047 rpm in every mode, so the bank has a row there. Its on-load loop is the dynamometer's, but
+its overrun loop, the one heard at idle, is a 10 s loop of the engine running free (DriveRecorder `--free-idle`): it
+hunts by about 60 rpm either way and no two combustions burn alike, with the wider burn spread above. Held on the
+dynamometer, the same engine repeats one cycle, and the first bank's idle was three harmonics standing 35-37 dB above
+everything else. Now the firing note stands 29 dB above the floor outside and its overtones 17-22 dB.
+
 ### Shifts
 
-The gear one-shots are cut from the DriveRecorder take: on an up-shift the 70 ms cut, the dip and the re-firing crack,
-on a down-shift the blip's bark, five of each per view, over my own synthesised dog-ring clack (a thud in the cockpit,
-faint outside). Two of the five down-shifts carry an overrun pop. The manifest's shift is `throttleCut`, so the
-player shuts the throttle through the cut and plays the recording as it is, with no dip or pop of its own. The take's
-blip holds for 0.10 s and ends at 0.13 s, the longest the physics' blip lasts (neutral 0.1 s, clutch release 0.122 s);
-the manifest's blip (0.08 / 0.11 s) only moves the loops under it.
+The up-shift one-shots are cut from the DriveRecorder take: the 70 ms cut, the dip and the re-firing crack, one per
+gear change and view, over my own synthesised dog-ring clack (a thud in the cockpit, faint outside). The manifest's
+shift is `throttleCut`, so the player shuts the throttle through the cut and plays the recording as it is, with no dip
+of its own.
+
+The down-shift one-shots hold no engine. The loops play the blip, at the physics' revs: the manifest's blip lifts them
+onto the on-load layer, half open over 40 ms, held to 90 ms and shut by 130 ms (published blips run 80-250 ms at 20-70 %
+opening, a drive-by-wire throttle needs about 50 ms to open that far). The one-shots carry the dog rings going in as
+the clutch comes home (115-160 ms after the paddle, where the physics' clutch is back) and, on half of them, one to
+three exhaust pops on the blip's trailing edge. Until 8 Dec 2026 they also held the blip's bark from the take, which
+the loops played as well: the blip sounded twice, at two pitches whenever the shift came at other revs than the take's,
+and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. Now it is 2-8 dB.
+
+A blip recorded with the crank free (`DriveRecorder --free`) is no use as a one-shot: Engine Simulator's engine, light
+and with an instant throttle, gains 28,000 rpm/s in the blip against the physics' 6,000, so its flare is over before the
+game's has begun.
 
 ### Cockpit and transaxle
 
