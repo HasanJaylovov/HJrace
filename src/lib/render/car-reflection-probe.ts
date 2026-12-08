@@ -245,6 +245,11 @@ export class CarReflectionProbe {
     this.roots.delete(root);
   }
 
+  /** The tracked roots whose materials receive the probe's reflection map (the player car and opponents/FX) */
+  trackedRoots(): readonly THREE.Object3D[] {
+    return [...this.roots];
+  }
+
   /**
    * Per frame, before the main render: moves the probe over `carPos`, draws the next face (with `hide` hidden) and,
    * after a full turn, re-filters the map. `envIntensity` matches the sky's environment intensity. `nowMs` (the frame's
