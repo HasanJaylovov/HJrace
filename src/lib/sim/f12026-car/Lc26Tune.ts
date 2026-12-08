@@ -293,6 +293,11 @@ export const LC26_TUNE: Lc26Overrides = {
   // nose-down pitch at 300 km/h tipped 285 N of the downforce back against the car's travel (66 N at the old heights),
   // drag its CD·A never held: 0.067 m² more, 2 to 4 km/h off the top speed [measured on flat ground at 300 km/h]
   liftNormalToAir: true,
+  // Less drag from the bodywork (0.5 in the data) and from the rear wing's flap (1.7), the flap's lift kept: at 300 km/h
+  // on flat ground CD·A 1.50 m² with the flaps shut and 1.09 open (were 1.655 and 1.141), in the range a 2026 car's
+  // reference aero gives, 1.46 to 1.52 and 1.05 to 1.12. The bodywork alone could not meet both: its cut is the same
+  // shut and open, and the flap shed 0.40 m² where a reference sheds about 0.30 [ref; tuned: CD·A shut and open]
+  elementCdGain: { BODY: 0.44, DRS: 1.27 },
 };
 
 export const LC26_TUNED_CONFIG = buildLc26Config(LC26_TUNE);

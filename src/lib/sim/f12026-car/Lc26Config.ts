@@ -102,6 +102,11 @@ export interface Lc26Overrides {
    * axis; absent: along it
    */
   liftNormalToAir?: boolean;
+  /**
+   * Drag gains in place of the data's (`Lc26WingSpec.cdGain`), by the data's element name: the bodywork's, or the rear
+   * wing flap's, which it sheds in the straight-line mode. Lift is untouched
+   */
+  elementCdGain?: Partial<Record<'BODY' | 'DRS', number>>;
 }
 
 export interface Lc26FloorGroundEffect {
@@ -405,7 +410,8 @@ function aeroData(
   dragAtElements = false,
   floor?: Lc26FloorGroundEffect,
   plankAtRulesSpan = false,
-  liftNormalToAir = false
+  liftNormalToAir = false,
+  cdGain: Lc26Overrides['elementCdGain'] = {}
 ): AeroData {
   /** The floor's reference plane below the CG: the floor elements' own height [data] */
   const FLOOR_Y = wing('FLOOR_FL').position[1];
@@ -423,10 +429,10 @@ function aeroData(
 
   const FRONT = wing('FRONT_L');
   const REAR = wing('REAR');
-  const DRS = wing('DRS');
+  const DRS = { ...wing('DRS'), cdGain: cdGain.DRS ?? wing('DRS').cdGain };
   const DIFFUSER = wing('DIFFUSER_RL');
   const FLOORS = LC26_WINGS.filter((w) => w.name.startsWith('FLOOR'));
-  const BODY = wing('BODY');
+  const BODY = { ...wing('BODY'), cdGain: cdGain.BODY ?? wing('BODY').cdGain };
   const area = (w: Lc26WingSpec) => w.chord * w.span;
   const floorArea = FLOORS.reduce((a, w) => a + area(w), 0);
   /** The four floor strips as one element: their areas, each with its own gain [derived] */
@@ -818,7 +824,7 @@ export function buildLc26Config(overrides: Lc26Overrides = {}) {
       ...overrides.brakes,
     },
     suspensions: suspensionData(F, R, softFront.radius, softRear.radius),
-    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor, overrides.plankAtRulesSpan, overrides.liftNormalToAir),
+    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor, overrides.plankAtRulesSpan, overrides.liftNormalToAir, overrides.elementCdGain),
     tyreCompounds: tyreCompounds(tyreOf, overrides.tyreHeat),
     compoundSlots: {
       soft: 'PhysicsTyreCompound_F1_Soft',
