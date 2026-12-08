@@ -42,6 +42,8 @@ export interface PhysicsLap {
   meanErrM: number;
   /** Barrier impacts over the timed lap (above 2 m/s; on the LC26, decelerations no brake can give) */
   wallHits: number;
+  /** The hardest barrier impact over the timed lap: its speed into the wall (m/s; 0 without one, or on a car that reports none) */
+  maxWallImpactMs: number;
   plan: AiDrivePlan;
   /** The lap was cut short (past its wall-clock `deadline`, or a hill climb's car that never left the grid): its time is Infinity */
   timedOut?: boolean;
@@ -188,7 +190,7 @@ function driveLap(
   const n = new Float64Array(t.n).fill(NaN), v = new Float64Array(t.n).fill(NaN), tAt = new Float64Array(t.n).fill(NaN);
   const gear = new Float64Array(t.n).fill(NaN);
   let laps = 0, prev = car.sMeters, lapStart = 0, time = 0, off = 0, maxErr = 0, sumErr = 0, cnt = 0;
-  let walls = 0, lastWallMs = 0, prevVx = car.vxMs, inHit = false;
+  let walls = 0, lastWallMs = 0, prevVx = car.vxMs, inHit = false, maxImpact = 0;
   let runS = Infinity;
   const dt = 1 / 120;
   // Progress for a caller reporting it (a long circuit's lap takes a while): the distance driven of the run in and
@@ -233,10 +235,12 @@ function driveLap(
     // Impacts: the rigid-body cars report theirs; on the LC26 one is a deceleration no brake can give, counted once
     const wall = car.telemetry.f12026?.wallImpact;
     const rigidHit = !!wall && wall.atMs !== lastWallMs && wall.speedMs > 2;
+    const lastSeenWallMs = lastWallMs;
     lastWallMs = wall?.atMs ?? lastWallMs;
     const decelHit = !car.telemetry.f12026 && (car.vxMs - prevVx) / dt < -75;
     prevVx = car.vxMs;
     if (laps === 1) {
+      if (wall && wall.atMs !== lastSeenWallMs) maxImpact = Math.max(maxImpact, wall.speedMs);
       const i = ((Math.round(s / t.ds) % t.n) + t.n) % t.n;
       n[i] = car.lateralOffsetM;
       v[i] = car.vxMs;
@@ -251,7 +255,7 @@ function driveLap(
     }
     inHit = decelHit;
   }
-  const lap: PhysicsLap = { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, plan, n, v, t: tAt, gear };
+  const lap: PhysicsLap = { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, maxWallImpactMs: maxImpact, plan, n, v, t: tAt, gear };
   if (timedOut) {
     lap.lapS = Infinity;
     lap.timedOut = true;
