@@ -345,7 +345,7 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
  * driver's suit and are left out
  */
 const CAT04_SKINS: readonly CarSkin[] = [
-  { id: "54_black_cat04_etseibmotorsport", name: "#00 Black", swatch: ["#f8f8f8", "#181818"], files: [] },
+  { id: "54_black_cat04_etseibmotorsport", name: "#00 Black", swatch: ["#181818", "#181818"], files: [] },
   { id: "54_racing_cat04_etseibmotorsport", name: "#54 Racing", swatch: ["#f8f8f8", "#f88808"], files: ["bodywork.jpg"] },
   {
     id: "57_cat01_etseibmotorsport",

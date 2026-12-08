@@ -263,8 +263,9 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "porsche-934-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // A 2007 race stint's start, as the LC25's [est]; 10 l to the 130 l tank at 0.74 kg/l [spec car.ini FUEL / MAX_FUEL]
   "f1-2007": { defaultKg: 35, minKg: 7, maxKg: 96 },
-  // 5 l of an 8 l tank at 0.74 kg/l [spec car.ini FUEL / MAX_FUEL], down to 1 l
-  cat04: { defaultKg: 3.7, minKg: 0.7, maxKg: 5.9 },
+  // 5 l of an 8 l tank at 0.74 kg/l [spec car.ini FUEL / MAX_FUEL], down to 1 l; the garage's 1 kg steps from 3.7 kg
+  // stop at 5.7 kg, 0.2 kg short of a full tank
+  cat04: { defaultKg: 3.7, minKg: 0.7, maxKg: 5.7 },
   // 3 l of an 8 l tank [spec car.ini FUEL / MAX_FUEL, both marked guesses], down to 1 l
   ka100: { defaultKg: 2.2, minKg: 0.7, maxKg: 5.9 },
 };
