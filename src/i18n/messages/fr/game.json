@@ -178,6 +178,7 @@
       "refused": "Le classement en ligne a refusé ce tour",
       "trialLimits": "Ce tour a dépassé les limites de piste",
       "trialWall": "Ce tour a été supprimé après un contact avec le mur",
+      "wallHit": "Ce tour a heurté un mur violemment, il ne figure donc pas dans les classements en ligne",
       "trialAutopilot": "Le pilote automatique a conduit une partie de ce tour"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Qualité graphique réglée sur Basse avec la Qualité automatique pour cette carte graphique. Vous pouvez la changer dans les Paramètres.",
     "loadFailedStaying": "Échec du chargement du circuit. Reste sur {circuit}.",
     "loadFailedDefault": "Échec du chargement du circuit. {circuit} chargé.",
+    "loadCrashedDefault": "{failed} n’a pas pu finir de charger. {circuit} a été ouvert à la place.",
+    "loadCrashedLow": "Qualité graphique réglée sur Basse après l’arrêt inattendu du dernier chargement.",
     "noCircuitsTitle": "Aucun circuit dans cette copie",
     "noCircuits": "Les circuits du jeu sont hébergés sur librecorsa.org et cette copie ne les contient pas. Jouez plutôt sur le site.",
     "playOnSite": "Jouer sur librecorsa.org",
