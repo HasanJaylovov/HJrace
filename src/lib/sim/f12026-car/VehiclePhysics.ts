@@ -1763,6 +1763,8 @@ export class VehiclePhysics {
    * tick from the lap progress, so the car is the same whatever the frame rate. Null: no braking zone known
    */
   public ersBrakeAheadAt: ((s: number) => number) | null = null;
+  /** A hot lap's run-up as the out-lap's end (the adapter's, `ERSData.runUpIdle`): the motor idle, the control released */
+  public ersRunUpIdle = false;
   /** Lap progress from `locateProgress` (NaN without it) */
   public trackProgress = Number.NaN;
   /** The wake of the cars around and the aero damage together (car-damage.ts `withDamage`) */
@@ -5095,6 +5097,8 @@ export class VehiclePhysics {
         pK = -mode.topGearClipHarvestW;
       } else if (inp.throttle > 0.05 && inp.throttle < 0.9 && mode.partThrottleHarvestW > 0 && !(this.ers2026 && this.ersBoost && !this.ersLowGrip)) {
         pK = -mode.partThrottleHarvestW;
+      } else if (this.ers2026 && this.ersRunUpIdle) {
+        // A hot lap's run-up (`ersRunUpIdle`): nothing deployed or superclipped, the control released
       } else if (this.ers2026 && inp.throttle > 0.05) {
         // The 2026 F1 rules (ers-2026.ts): the ERS-K's power against road speed, the control unit's cuts flat out at
         // the rules' rates, and superclipping. The traction maps (the mode's low-speed delivery, the gear's) under it

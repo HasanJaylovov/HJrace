@@ -1697,6 +1697,8 @@ export class F12026CarSim implements SimulatorCar {
   private overtakeLines: OvertakeLines | null = null;
   /** A time trial (the weekly challenge) is driven: the energy rules' qualifying allowances (`setEnergySession`) */
   private energyTimeTrial = false;
+  /** A hot lap's run-up as the out-lap's end (`ERSData.runUpIdle`): the motor idles from here (m) to the line; null: none */
+  private runUpIdleFromS: number | null = null;
 
   private readonly track: BuiltTrackData;
   private readonly fuelFlowCurveLut: Lut | null;
@@ -2644,6 +2646,7 @@ export class F12026CarSim implements SimulatorCar {
     // A point-to-point course is driven from a standing start: its road ends behind the start line
     const pointToPoint = !!this.track.pointToPoint;
     if (pointToPoint) flyingStart = false;
+    this.runUpIdleFromS = null;
     // Out of the garage at the full realism level: tyres raced without blankets and their brakes cold, for an out-lap
     // to warm. A race's grid and a rolling start come after a formation lap, a hill climb's start line after the
     // driver's own warm-up (it has no out-lap), and the autopilot's cars plan on warm brakes
@@ -2707,6 +2710,7 @@ export class F12026CarSim implements SimulatorCar {
         );
         this.progressHintS = this.poseHintS = s;
         this.resetVehicle(pose.x, pose.z, pose.yawRad, speed);
+        if (this.config.ers.runUpIdle) this.runUpIdleFromS = s;
       }
     } else {
       const grid = this.track.spawnGrid;
@@ -2900,6 +2904,9 @@ export class F12026CarSim implements SimulatorCar {
     }
     v.extraRechargeJ = straight2026 && !lowGrip ? this.overtake.extraRechargeJ(this.raceControl) : 0;
     v.ersSession = racing ? 'race' : this.energyTimeTrial ? 'timeTrial' : 'practice';
+    // A hot lap's run-up, to the line (`ERSData.runUpIdle`)
+    const idleFrom = this.runUpIdleFromS;
+    v.ersRunUpIdle = idleFrom !== null && this.lineCrossingStartsLap && this.s >= idleFrom;
     // A hybrid's or an electric car's own drive: the push button, held, asks its motors for all where its data lets the
     // button override their controllers (`ElectricDriveAccounting.buttonOverride`); the AI only a KERS's, as the game's
     // AI does (`aiButton`): where the next braking is over 100 m away, below the top two gears
