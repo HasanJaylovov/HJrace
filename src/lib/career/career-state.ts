@@ -28,12 +28,15 @@ import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { aiSkillModifiers } from "@/lib/sim/ai-tuning";
 import { aiQualifyingMs } from "@/lib/sim/qualifying";
 import {
+  CAREER_DISCIPLINES,
   CAREER_SERIES,
   aiSkillFor,
   lapsFor,
   pointsFor,
+  promotionChoices,
   roundsFor,
   seriesById,
+  startingSeries,
   stopsFor,
   type AiLevel,
   type CareerContent,
@@ -491,8 +494,13 @@ export function newSeason(run: CareerRun, seriesId: string, content: CareerConte
   };
 }
 
-/** A new career in a discipline, starting in `seriesId` */
+/**
+ * A new career in a discipline, starting in `seriesId`: one of the series it starts in with this build
+ * (`startingSeries`, its lowest tier that can be raced); null for any other
+ */
 export function newCareer(discipline: CareerDisciplineId, seriesId: string, content: CareerContent, seed = Math.floor(Math.random() * 2 ** 31)): CareerRun | null {
+  const starters = startingSeries(discipline, content);
+  if (!starters.some((s) => s.id === seriesId)) return null;
   const run: CareerRun = {
     id: `c${seed.toString(36)}${now().toString(36)}`,
     discipline,
@@ -511,7 +519,7 @@ export function newCareer(discipline: CareerDisciplineId, seriesId: string, cont
   if (!season) return null;
   run.season = season;
   // The other starting series (regions) stay open until the first season starts
-  run.choices = CAREER_SERIES.filter((s) => s.discipline === discipline && s.tier === 0 && seriesContent(s, content).cars.length && seriesContent(s, content).calendar.length >= 3).map((s) => s.id);
+  run.choices = starters.map((s) => s.id);
   return run;
 }
 
@@ -868,10 +876,8 @@ export function endSeason(run: CareerRun, content: CareerContent): SeasonEnd | n
     next = { ...run, history, score, season: null, choices: [], status: "complete", lastSeason: { ...season, carried: alongside } };
   } else if (promoted) {
     outcome = "promoted";
-    const choices = series.next.filter((id) => {
-      const s = seriesById(id);
-      return s && seriesContent(s, content).cars.length > 0 && seriesContent(s, content).calendar.length >= 3;
-    });
+    // The next series this build can race (walking on past a step it cannot: promotionChoices)
+    const choices = promotionChoices(series, content).map((s) => s.id);
     next = { ...run, history, score, season: null, choices, lastSeason: { ...season, carried: alongside } };
     if (!choices.length) {
       outcome = "complete";
@@ -925,7 +931,7 @@ export function parseCareerSave(raw: unknown): CareerSave {
         Boolean(c) &&
         typeof c === "object" &&
         typeof c.id === "string" &&
-        (c.discipline === "road" || c.discipline === "historic") &&
+        CAREER_DISCIPLINES.includes(c.discipline) &&
         Array.isArray(c.rivals) &&
         Array.isArray(c.history) &&
         (c.season === null || (typeof c.season === "object" && Boolean(seriesById(movedSeriesId(c.season)))))

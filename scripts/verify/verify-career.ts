@@ -11,7 +11,7 @@
  *   npx tsx scripts/verify/verify-career.ts
  */
 import { readFileSync } from "node:fs";
-import { anyCarById } from "../../src/lib/cars/car-registry";
+import { anyCarById, type CarId } from "../../src/lib/cars/car-registry";
 import {
   CAREER_SERIES,
   roundsFor,
@@ -53,19 +53,21 @@ const check = (name: string, ok: boolean, detail = "") => {
 
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; type?: string; lengthM: number }[];
 const NO_PIT = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "okayama_drift"]);
-const allCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))].filter((id) => anyCarById(id));
+/** Cars the ladders list that are not in this build yet (ladder.ts `UpcomingCarId`) */
+const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "audi-r8-hit"];
+const allCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))].filter((id) => anyCarById(id as CarId));
 const allContent: CareerContent = { tracks: new Set(index.map((t) => t.id)), cars: new Set(allCars) };
 
 // ---- Ladders
 for (const s of CAREER_SERIES) {
-  const badCars = s.cars.filter((c) => !anyCarById(c));
+  const badCars = s.cars.filter((c) => !anyCarById(c as CarId) && !UPCOMING.includes(c));
   const badTracks = s.calendar.filter((t) => !allContent.tracks.has(t) || NO_PIT.has(t) || index.find((x) => x.id === t)?.type === "hillclimb");
   const badNext = s.next.filter((n) => !seriesById(n) || seriesById(n)!.discipline !== s.discipline || seriesById(n)!.tier <= s.tier);
   check(`${s.id}: cars, circuits with a pit lane, next series up the ladder`, !badCars.length && !badTracks.length && !badNext.length, [...badCars, ...badTracks, ...badNext].join(","));
   check(`${s.id}: ends the ladder or leads on`, Boolean(s.final) !== s.next.length > 0);
 }
 for (const d of ["road", "historic"] as const) {
-  const reach = new Set<string>(startingSeries(d).map((s) => s.id));
+  const reach = new Set<string>(startingSeries(d, allContent).map((s) => s.id));
   for (let pass = 0; pass < 10; pass++) for (const id of [...reach]) seriesById(id)!.next.forEach((n) => reach.add(n));
   const missing = CAREER_SERIES.filter((s) => s.discipline === d && !reach.has(s.id)).map((s) => s.id);
   check(`${d}: every series reachable from the start`, !missing.length, missing.join(","));
@@ -75,11 +77,11 @@ check("season lengths: 3 rounds at least, never more than the calendar", [3, 5, 
 
 // ---- The road ladder's start: a one-make series per car, per region
 {
-  const starts = startingSeries("road");
+  const starts = startingSeries("road", allContent);
   const club = starts.filter((s) => s.family === "clubCup");
   const coupe = starts.filter((s) => s.family === "coupeCup");
   check("road starts: Club Cup in the Liana alone, Coupé Cup in the Scirocco alone", starts.length === 6 && club.every((s) => s.cars.join() === "liana") && coupe.every((s) => s.cars.join() === "vw-scirocco-gtx"));
-  check("each region has both, and both lead to its Touring Cup", (["americas", "europe", "asiaPacific"] as const).every((r) => [club, coupe].every((f) => f.some((s) => s.region === r && s.next.join() === `touringCup_${r}`))));
+  check("each region has both, and both lead to its Touring Cup", (["americas", "europe", "asiaPacific"] as const).every((r) => [club, coupe].every((f) => f.some((s) => s.region === r && s.next[0] === `touringCup_${r}`))));
   const r = newCareer("road", "coupeCup_americas", allContent, 77)!;
   check("a career can start in the Coupé Cup, in the Scirocco", r.season?.seriesId === "coupeCup_americas" && r.season.settings.car === "vw-scirocco-gtx" && r.choices.length === 6);
 }
@@ -283,7 +285,7 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
   const preOld = { ...asOld(pre), choices: ["clubCup_americas", "clubCup_europe", "clubCup_asiaPacific"] };
   const preMoved = parsed(preOld);
   check("an old pre-season in the Scirocco is the Coupé Cup's, on its calendar", preMoved?.season?.seriesId === "coupeCup_asiaPacific" && preMoved.season.settings.circuits.every((c) => seriesById("coupeCup_asiaPacific")!.calendar.includes(c)));
-  check("...with every starting series open", preMoved?.choices.join() === startingSeries("road").map((s) => s.id).join(), preMoved?.choices.join());
+  check("...with every starting series open", preMoved?.choices.join() === startingSeries("road", allContent).map((s) => s.id).join(), preMoved?.choices.join());
   // The Liana's careers are untouched, and moving is done once
   const liana = raceRound(startSeason(newCareer("road", "clubCup_europe", allContent, 407)!), 1);
   check("a Liana career reads back as it was", JSON.stringify(parsed(liana)) === JSON.stringify(liana));

@@ -3,7 +3,7 @@
 import React from "react";
 import { useFormatter, useTranslations } from "use-intl/react";
 import circuitOutlinesJson from "@/lib/home/circuit-outlines.json";
-import { anyCarById, carById, type CarId } from "@/lib/cars/car-registry";
+import { anyCarById, type CarDefinition, type CarId } from "@/lib/cars/car-registry";
 import { getTrackInfo } from "@/lib/track-registry";
 import { DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
 import { QUALIFYING_MINUTES, type QualifyingMinutes } from "@/lib/sim/qualifying";
@@ -79,13 +79,25 @@ export const CareerCircuitOutline: React.FC<{
 };
 
 /** Car render thumbnail resolved safely from either active or full registry. */
-export const SeriesCarThumb: React.FC<{ carId: CarId; className?: string }> = ({ carId, className = "" }) => {
-  const car = anyCarById(carId) ?? carById(carId);
+/** The car of an id, only when this build has it (a series' car still to come, or one saved by a newer build, has none) */
+const knownCar = (carId: string | undefined): CarDefinition | undefined => (carId ? anyCarById(carId as CarId) : undefined);
+
+/** A car's picture; a car this build does not have shows a plain car icon instead of another car */
+export const SeriesCarThumb: React.FC<{ carId: string | undefined; className?: string }> = ({ carId, className = "" }) => {
+  const car = knownCar(carId);
+  if (!car) {
+    return (
+      <span aria-hidden className={cx("flex size-full items-center justify-center text-lc-dim", className)}>
+        <Icon name="car" size="lg" />
+      </span>
+    );
+  }
   return <CarThumb car={car} className={cx("size-full object-contain", className)} />;
 };
 
-export function carTitle(carId: CarId): string {
-  return (anyCarById(carId) ?? carById(carId)).title;
+/** A car's name; a car this build does not have reads as its id */
+export function carTitle(carId: string): string {
+  return knownCar(carId)?.title ?? carId;
 }
 
 export function trackLabel(trackId: string): { name: string; layout: string; full: string; lengthM: number; country: string } {
@@ -701,5 +713,5 @@ export const MultiplierBadge: React.FC<{ race: RaceSettings }> = ({ race }) => {
 export function coverCarForRun(run: CareerRun, fallbackSeries?: CareerSeries): CarId {
   if (run.season) return run.season.settings.car;
   if (run.history.length > 0) return run.history[run.history.length - 1].car;
-  return fallbackSeries?.cars[0] ?? "liana";
+  return fallbackSeries?.cars.find((id): id is CarId => Boolean(knownCar(id))) ?? "liana";
 }

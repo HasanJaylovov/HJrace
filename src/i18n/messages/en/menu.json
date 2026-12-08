@@ -824,11 +824,15 @@
     },
     "discipline": {
       "road": "Road racing",
-      "historic": "Historic racing"
+      "historic": "Historic racing",
+      "formula": "Formula",
+      "sportsCar": "Sports Car"
     },
     "disciplineDesc": {
       "road": "Climb from club racing through touring cars, GT3 and endurance prototypes to Grand Prix.",
-      "historic": "Race classic machinery from BMW M1 Procar through Group 4 to Can-Am Legends."
+      "historic": "Race classic machinery from BMW M1 Procar through Group 4 to Can-Am Legends.",
+      "formula": "Climb the single-seater ladder to the 2025 and 2026 Grand Prix cars.",
+      "sportsCar": "Climb through GT racing and prototypes to the hypercars."
     },
     "series": {
       "clubCup": "Club Cup",
@@ -841,7 +845,18 @@
       "grandPrix": "Grand Prix",
       "procar": "Procar Series",
       "group4": "Group 4 Classic",
-      "canAm": "Can-Am Legends"
+      "canAm": "Can-Am Legends",
+      "stockCup": "Stock Cup",
+      "formulaStudent": "Formula Student",
+      "formulaClassic": "Formula Classic",
+      "formula25": "Formula 25",
+      "formula26": "Formula 26",
+      "gt4Cup": "GT4 Cup",
+      "protoSprint": "Prototype Sprint",
+      "gtChallenge": "GT Challenge",
+      "gt1Legends": "GT1 Legends",
+      "protoChallenge": "Prototype Challenge",
+      "hypercar": "Hypercar"
     },
     "region": {
       "americas": "Americas",

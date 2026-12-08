@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { anyCarById, type CarId } from "@/lib/cars/car-registry";
 import { CAREER_SERIES, seriesById, type CareerContent } from "@/lib/career/ladder";
 import {
   EMPTY_SAVE,
@@ -30,13 +31,16 @@ import type { CareerSummary } from "@/components/career/career-screen-types";
 const PLAYER_CODE = "YAL";
 const PLAYER_NAME = "Alex Yalcin";
 
-/** All tracks and cars referenced by the ladder so every series is inspectable in the dev kit. */
+/**
+ * All tracks and cars referenced by the ladder so every series is inspectable in the dev kit: the cars only where this
+ * build has them, as in the game (a series' upcoming car stays out, so its ladder starts where the game's does)
+ */
 function makeKitContent(): CareerContent {
   const tracks = new Set<string>();
   const cars = new Set<string>();
   for (const s of CAREER_SERIES) {
     for (const t of s.calendar) tracks.add(t);
-    for (const c of s.cars) cars.add(c);
+    for (const c of s.cars) if (anyCarById(c as CarId)) cars.add(c);
   }
   return { tracks, cars };
 }
