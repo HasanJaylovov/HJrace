@@ -328,7 +328,8 @@
     "freeLook": {
       "label": "Look with right stick",
       "hint": "Turns your head in the in-car views; let go to look ahead",
-      "offStickPedals": "The right stick works the pedals"
+      "offStickPedals": "The right stick works the pedals",
+      "offSteerStick": "The right stick steers"
     },
     "freeLookRange": {
       "label": "Look range",
@@ -336,6 +337,15 @@
     },
     "freeLookInvertY": {
       "label": "Invert look up and down"
+    },
+    "steerStick": {
+      "label": "Steer with",
+      "hintRight": "Looking around with the right stick is off while it steers",
+      "hintRightPedals": "The stick pedals moved to the left stick. Looking around with the right stick is off while it steers",
+      "options": {
+        "left": "Left stick",
+        "right": "Right stick"
+      }
     },
     "steerDeadzone": {
       "label": "Centre dead zone"

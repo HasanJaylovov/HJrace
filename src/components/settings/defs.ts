@@ -1,4 +1,4 @@
-import { keyLabel, PAD_PEDALS, pedalsOnTriggers } from "@/lib/input/bindings";
+import { keyLabel, PAD_PEDALS, PAD_STEER_STICKS, pedalsOffSteerStick, pedalsOnTriggers, type PadSteerStick } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
@@ -575,6 +575,27 @@ export const needsTriggerPedals = (env: SettingsEnv) =>
   pedalsOnTriggers(env.settings.padTuning.pedalSources) ? null : t("settings.off.triggerPedals");
 const onStick = (env: SettingsEnv) => PAD_PEDALS.some((p) => env.settings.padTuning.pedalSources[p]?.kind === "axis");
 
+/**
+ * The stick that steers (#342). The stick pedals never share it: moving the steering onto the stick they are on takes
+ * them to the other stick (`pedalsOffSteerStick`), so "Stick pedals" always means the stick that doesn't steer
+ */
+export const steerStick = choice("segmented", {
+  id: "steerStick",
+  get label() { return rt("steerStick.label"); },
+  hint: (env) =>
+    env.settings.padTuning.steerStick === "right"
+      ? rt(onStick(env) ? "steerStick.hintRightPedals" : "steerStick.hintRight")
+      : undefined,
+  options: () => PAD_STEER_STICKS.map((id) => ({ id, label: rt(`steerStick.options.${id}`) })),
+  read: (env) => env.settings.padTuning.steerStick,
+  write: (env, id) =>
+    env.update((s) => {
+      const stick = id as PadSteerStick;
+      return { ...s, padTuning: { ...s.padTuning, steerStick: stick, pedalSources: pedalsOffSteerStick(s.padTuning.pedalSources, stick) } };
+    }),
+  initial: () => DEFAULT_PLAYER_SETTINGS.padTuning.steerStick,
+});
+
 export const controllerFineTuning: RowDef[] = [
   slider({
     id: "steeringRate",
@@ -664,9 +685,13 @@ export const triggerSlip = toggle({
 
 // ---- Controls > Controller > Look around
 
-/** A pedal on the right stick (the stick pedals, a clutch on it): the stick can't also turn the head */
+/** The right stick steers, or a pedal is on it (the stick pedals, a clutch on it): the stick can't also turn the head */
 const rightStickTaken = (env: SettingsEnv) =>
-  rightStickBusy(env.settings.padTuning.pedalSources) ? rt("freeLook.offStickPedals") : null;
+  env.settings.padTuning.steerStick === "right"
+    ? rt("freeLook.offSteerStick")
+    : rightStickBusy(env.settings.padTuning.pedalSources)
+      ? rt("freeLook.offStickPedals")
+      : null;
 const lookOff = (env: SettingsEnv) => rightStickTaken(env) ?? (env.settings.padTuning.freeLook ? null : rt("freeLookRange.off"));
 
 export const freeLookRows: RowDef[] = [
