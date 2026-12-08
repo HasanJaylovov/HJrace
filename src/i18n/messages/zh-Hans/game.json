@@ -178,6 +178,7 @@
       "refused": "在线圈速榜拒绝了这一圈",
       "trialLimits": "这一圈超出了赛道边界",
       "trialWall": "这一圈因撞墙而被删除",
+      "wallHit": "这一圈猛烈撞墙，因此不会计入在线圈速榜",
       "trialAutopilot": "这一圈有一部分由自动驾驶完成"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "已根据这张显卡将画质设为「低」并开启自动画质，可在设置中更改。",
     "loadFailedStaying": "赛道加载失败，维持在 {circuit}。",
     "loadFailedDefault": "赛道加载失败，已加载默认赛道 {circuit}。",
+    "loadCrashedDefault": "{failed} 未能完成加载，已改用 {circuit}。",
+    "loadCrashedLow": "上次加载意外中断，画质已设为「低」。",
     "noCircuitsTitle": "此副本中没有赛道",
     "noCircuits": "游戏的赛道托管在 librecorsa.org 上，此副本不包含它们。请在网站上游玩。",
     "playOnSite": "在 librecorsa.org 上游玩",
