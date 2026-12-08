@@ -215,6 +215,7 @@ import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-render
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiting, frameDrawsBeside, precompile, setCompilePaused, targetMrt } from "@/lib/render/compile-queue";
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
+import { resolveMaxVisibleCars } from "@/lib/render/visible-cars";
 import { perCarCopiesMade } from "@/lib/render/car-pool-source";
 import { carFxPoolsUnder } from "@/lib/render/car-fx-pool";
 import { afterPaint, compileDrawn, compileShadowCasters, compileView, compilingDrawn, firstUsesAhead, hasParallelCompile, pipelinesBesideLinks, standInTarget, type LinkingProgram } from "@/lib/render/compile-slices";
@@ -3545,6 +3546,7 @@ export class DriveSession {
         `sharpen ${g.sharpen ? "on" : "off"}`,
         autoQualityText(g),
         g.fpsCap ? `${g.fpsCap} fps cap` : "no fps cap",
+        `max visible cars ${g.maxVisibleCars}${g.maxVisibleCars === "auto" ? ` (${resolveMaxVisibleCars("auto", g.quality, touchGraphics) || "all"})` : ""}`,
         `lowered: ${lowered ?? "nothing"}`,
         `pixel ratio ${renderer.getPixelRatio().toFixed(2)}`,
         simWorker ? "sim worker" : "sim on the page",
@@ -3577,6 +3579,7 @@ export class DriveSession {
       crowds?.setTier(crowdTier());
       visualFx.setGraphicsQuality(drawn);
       visualFx.setSimplerOpponents(Boolean(plan.farCars));
+      visualFx.setMaxVisibleCars(resolveMaxVisibleCars(g.maxVisibleCars, g.quality, touchGraphics));
       const halfMirrors = Boolean(plan.halfMirrors);
       mirrorClock.setHalfRate(halfMirrors);
       virtualMirror.setBudget(halfMirrors ? VIRTUAL_MIRROR_HALF_FAR_M : VIRTUAL_MIRROR_FAR_M, halfMirrors ? 0.75 : 1);
@@ -5268,6 +5271,7 @@ export class DriveSession {
     const camFeel: CameraFeelFrame = { fovAddDeg: 0, shake: 0, vignette: 0, radialBlur: 0 };
     /** Predict display time (display-lead.ts): the other cars' led positions, the player's effects' led view of the car */
     const leadPeerScratch: THREE.Vector3[] = [];
+    const fxPeerScratch: InterpolatedPeerState[] = [];
     const ledPlayer = new LedPlayer();
     const leadOffset = new THREE.Vector3();
     /** Refreshes from the animation frame to the screen (one fewer with a low-latency canvas) */
@@ -8504,6 +8508,8 @@ export class DriveSession {
       // (carried forward to the predicted display time when that is on: copies, display-lead.ts)
       const shownPeers = podium.drawPeers(renderPeers);
       const drawnPeers = leadPeers(shownPeers, displayLead, leadPeerScratch);
+      // ... and of them the ones Max visible cars draws, for what is drawn at a car (set once the cars are posed)
+      let fxPeers: readonly InterpolatedPeerState[] = drawnPeers;
 
       // Everything from here to the cameras only moves what is drawn: a frame the cap skips leaves it for the next
       // drawn one, which moves it on by the time since the last (drawDtS)
@@ -8648,12 +8654,13 @@ export class DriveSession {
           drawnPeers,
           driving
         );
+        fxPeers = visualFx.drawnOnly(drawnPeers, fxPeerScratch);
         // The same wheels' marks on the road itself, and every other car's (not while replaying: they were laid live)
         trackState.update(drawDtS, driving ? fxCar : null, drawnPeers, !replaying && !frozen && !podium.playing);
 
         floorSparks.update(drawDtS, driving && rigModel(carRigCar).floorSparks ? fxCar : null);
         // Ultra's particles: its extras, then the GPU's step for everything thrown this frame
-        ultraParticles?.frame(renderer, drawDtS, driving ? fxCar : null, drawnPeers);
+        ultraParticles?.frame(renderer, drawDtS, driving ? fxCar : null, fxPeers);
 
         let freeMinY: number | undefined;
         if (mode === "free") {
@@ -9607,10 +9614,10 @@ export class DriveSession {
         }
         const nameplates = host.nameplatesRef?.current;
         if (nameplates) {
-          if (!inMenu && !inVr && !podium.playing && !preRaceShow.playing && settingsNow.hud.showPlayerNames && drawnPeers.length > 0) {
+          if (!inMenu && !inVr && !podium.playing && !preRaceShow.playing && settingsNow.hud.showPlayerNames && fxPeers.length > 0) {
             const localBestLapMs = physics.telemetry.qualifying ? physics.telemetry.qualifying.bestMs : physics.telemetry.bestLapTimeMs;
             nameplates.update(
-              nameplateProjector.project(drawnPeers, camera, container.clientWidth, container.clientHeight, {
+              nameplateProjector.project(fxPeers, camera, container.clientWidth, container.clientHeight, {
                 race: physics.telemetry.race,
                 localBestLapMs,
                 badgesByNameKey: nameplateBadges.map,
