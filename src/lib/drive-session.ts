@@ -313,7 +313,7 @@ import { neutralControl, neutralWords } from "@/lib/input/neutral-control";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
-import { clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
+import { carMirrorsOn, clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
@@ -9511,7 +9511,11 @@ export class DriveSession {
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
+        // Graphics > Mirrors off (#323, Low's default; never in a headset unless the player chose it): no rear-view pass
+        // for the car's own mirrors, their glass plain and dark. The HUD mirror's auto mode still takes the car's mirrors
+        // as there (wingMirrorsActive above), so turning them off doesn't bring its pass in instead; Always shows it
         const wingActive =
+          carMirrorsOn(settingsNow.graphics, inVr) &&
           !offscreenBare &&
           carMirrorsInShot &&
           !(planNow?.halfMirrors && vmOn && wingMirrors?.outside && !view.mirrorsInShot) &&

@@ -475,6 +475,33 @@ export interface GraphicsSettings {
    * (WebGPU's canvas has no such option). Off by default
    */
   lowLatencyCanvas: boolean;
+  /**
+   * The car's own 3D mirrors (#323): its wing and interior mirrors and a dash's rear-view screen, live or plain dark
+   * glass. Off skips their rear-view render pass. null follows the preset (`carMirrorsOn`: off on Low, on above); the
+   * Mirrors switch stores a choice only where it differs from the preset's, so it stays put when the preset changes.
+   * The HUD's virtual mirror is its own setting (`hud.virtualMirror`)
+   */
+  carMirrors: boolean | null;
+}
+
+/** The car mirrors' default on a graphics preset: off on Low (a phone's frame time), on above */
+export const carMirrorsByPreset = (quality: GraphicsQuality): boolean => quality !== "low";
+
+/**
+ * Whether the car's own mirrors are live: the player's choice, else the preset's. In a headset they are the only rear
+ * view, so the Low default doesn't take them away there (a player's own Off still does)
+ */
+export function carMirrorsOn(graphics: Pick<GraphicsSettings, "quality" | "carMirrors">, inHeadset = false): boolean {
+  if (graphics.carMirrors !== null) return graphics.carMirrors;
+  return inHeadset || carMirrorsByPreset(graphics.quality);
+}
+
+/**
+ * `graphics` with the Mirrors switch at `on`: stored only where it differs from the preset's default (null follows
+ * the preset), so a Reset, or the preset's own value, goes back to following it
+ */
+export function withCarMirrors<G extends Pick<GraphicsSettings, "quality" | "carMirrors">>(graphics: G, on: boolean): G {
+  return { ...graphics, carMirrors: on === carMirrorsByPreset(graphics.quality) ? null : on };
 }
 
 /**
@@ -717,6 +744,7 @@ export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
   roadDetailBlur: false,
   displayTimePose: false,
   lowLatencyCanvas: false,
+  carMirrors: null,
 };
 
 /**
@@ -1231,6 +1259,8 @@ function parseGraphics(v: unknown): GraphicsSettings {
     roadDetailBlur: bool(v.roadDetailBlur, d.roadDetailBlur),
     displayTimePose: bool(v.displayTimePose, d.displayTimePose),
     lowLatencyCanvas: bool(v.lowLatencyCanvas, d.lowLatencyCanvas),
+    // Saves from before the switch follow the preset
+    carMirrors: typeof v.carMirrors === "boolean" ? v.carMirrors : null,
   };
 }
 
