@@ -66,7 +66,7 @@ let passed = 0;
 const check = (name: string, ok: boolean, detail = "") => {
   if (ok) passed++;
   else failures++;
-  console.log(`${ok ? "  ok " : "FAIL "} ${name}${!ok && detail ? ` — ${detail}` : ""}`);
+  console.log(`${ok ? "  ok " : "FAIL "} ${name}${!ok && detail ? `: ${detail}` : ""}`);
 };
 
 // A seeded source for the sweeps (the same cases every run)
@@ -389,7 +389,15 @@ console.log("adaptive AI");
   const club = seriesById("clubCup_europe")!;
   const content: CareerContent = { tracks: new Set(club.calendar), cars: new Set(club.cars) };
   const run0 = newCareer("road", club.id, content, 4242) as CareerRun;
-  const at = (level: AiLevel) => updateRaceSettings(run0, { aiLevel: level });
+  // The fixed-level path, whatever a new career defaults to (adaptive AI, once wired, sets the field's skill otherwise)
+  const at = (level: AiLevel): CareerRun => {
+    const r = updateRaceSettings(run0, { aiLevel: level });
+    const { adaptiveSkill: _skill, ...season } = r.season as unknown as Record<string, unknown>;
+    const { adaptive: _adaptive, ...race } = season.race as Record<string, unknown>;
+    void _skill;
+    void _adaptive;
+    return { ...r, season: { ...season, race } } as unknown as CareerRun;
+  };
   const refLap = 100000;
   const target = (level: AiLevel) => testTargetMs(at(level), refLap, LINE_CHECK_REF_BASE)!;
   const season = run0.season!;
