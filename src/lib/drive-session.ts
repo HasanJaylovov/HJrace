@@ -148,12 +148,16 @@ import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
 import {
   applyReplayCarTelemetry,
   canFlashback,
+  canOpenKeptReplay,
   canOpenReplay,
+  dropsKeptReplay,
+  keepsOnlineReplay,
   isInOnlineRoom,
   poseFromReplayCar,
   replayAudioState,
   recordsReplayFrame,
   ReplayBuffer,
+  replayWindowS,
   sanitizeReplayTelemetry,
   type ReplayLapMarker,
 } from "@/lib/sim/replay-buffer";
@@ -738,6 +742,8 @@ export interface DriveSnapshot {
   cameraOverride: CameraMode | null;
   /** True once at least 1 s of driving has been recorded in the replay buffer */
   replayAvailable: boolean;
+  /** The last online race's replay, kept after it until the next online race starts (null: none kept) */
+  keptReplay: KeptReplayInfo | null;
   /** An AI race's qualifying is under way (the pause menu offers to end it: `finishQualifyingNow`) */
   qualifying: boolean;
   /** The mouse pedals are on and wait for the pointer to come back to the middle of the window (mouse-pedals.ts) */
@@ -796,6 +802,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     nowPlaying: null,
     cameraOverride: null,
     replayAvailable: false,
+    keptReplay: null,
     qualifying: false,
     mousePedalsWaiting: false,
   };
@@ -854,6 +861,16 @@ const limiterRpmOf = (vehicle: VehicleModelId | undefined): number =>
   (vehicle ? (vehicleModelSpec(vehicle) as ReturnType<typeof vehicleModelSpec> | undefined)?.limiterRpm : undefined) ??
   REMOTE_FALLBACK_LIMITER_RPM;
 
+/** The kept online race's replay, for the lobby and the pause menu */
+export interface KeptReplayInfo {
+  /** Minutes kept (rounded up) */
+  minutes: number;
+  /** The race ran longer than the window: the replay is its last `minutes` */
+  windowFull: boolean;
+  /** The car on track is another than the one raced: the replay opens back in that one */
+  otherCar: boolean;
+}
+
 /** A car the replay camera can focus on */
 export interface ReplayCarOption {
   id: string;
@@ -892,6 +909,10 @@ export interface ReplayUi {
   cars: readonly ReplayCarOption[];
   /** Lap transition timestamps for timeline markers */
   lapMarkers: readonly ReplayLapMarker[];
+  /** Watching the kept replay of the last online race (not the run on track) */
+  kept?: boolean;
+  /** The run outlasted the window: the replay is its last this many minutes (absent: the whole run) */
+  windowMinutes?: number;
 }
 
 /**
@@ -1068,6 +1089,8 @@ export class DriveSession {
   readonly replayCycleCar: (dir: 1 | -1) => void;
   /** Opens the replay (optionally from the start of the race, playing immediately) */
   readonly openReplay: (opts?: { fromStart?: boolean; play?: boolean }) => boolean;
+  /** Opens the last online race's kept replay (from its start, playing, unless told otherwise) */
+  readonly openKeptReplay: (opts?: { fromStart?: boolean; play?: boolean }) => boolean;
   /** Swaps the player's car in the running scene (the run starts over with it) */
   readonly setCar: (car: CarId) => void;
   /** Applies the player's graphics to the running renderer, with what the automatic quality has lowered on top */
@@ -1431,10 +1454,11 @@ export class DriveSession {
      * anything holding lap- or run-scoped state (race control's track limits) starts over with it.
      */
     let runId = 0;
-    /** The instant / full-race replay: compact typed-array buffer up to 20 min @ 20 Hz */
+    /** The instant / full-race replay: compact typed-array buffer, 20 min @ 20 Hz (an online race's whole length on a desktop) */
     const REPLAY_HZ = 20;
+    const replayPhoneClass = mobileClassGpu();
     const replay: ReplayState = {
-      buffer: new ReplayBuffer({ maxSeconds: 1200, hz: REPLAY_HZ }),
+      buffer: new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ }),
       active: false,
       playing: true,
       timeS: 0,
@@ -1444,6 +1468,49 @@ export class DriveSession {
       wheelRotRad: 0,
       cars: [],
       lapMarkers: [],
+    };
+    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
+    let replayNames = new Map<string, ReplayCarLook>();
+    /** The recording on track holds an online race (scheduled or a room's): kept when its run ends */
+    let replayHoldsOnlineRace = false;
+    /**
+     * The last online race's replay, kept until the next online race starts (dropsKeptReplay), the page reloads or the
+     * circuit changes (a new session): its recording, its cars' looks and the car it was raced in
+     */
+    let keptReplay: { buffer: ReplayBuffer; names: Map<string, ReplayCarLook>; carId: CarId } | null = null;
+    /** Watching the kept replay: the run's own recording and looks, put back when it closes */
+    let keptAside: { buffer: ReplayBuffer; names: Map<string, ReplayCarLook> } | null = null;
+    /** A new empty recording with the window the race on track wants (an online race's whole length on a desktop) */
+    const fitReplayWindow = () => {
+      if (keptAside || replay.buffer.frameCount > 0) return;
+      const wanted = replayWindowS({ online: raceNow().kind === "mp", phoneClass: replayPhoneClass });
+      if (replay.buffer.maxSeconds !== wanted) replay.buffer = new ReplayBuffer({ maxSeconds: wanted, hz: REPLAY_HZ });
+    };
+    const keptReplayInfo = (): KeptReplayInfo | null =>
+      keptReplay
+        ? {
+            minutes: Math.max(1, Math.ceil(keptReplay.buffer.durationS / 60)),
+            windowFull: keptReplay.buffer.windowFull,
+            otherCar: keptReplay.carId !== carIdNow,
+          }
+        : null;
+    const publishKeptReplay = () => {
+      const next = keptReplayInfo();
+      const prev = this.snapshot.keptReplay;
+      if (next === prev || (next && prev && next.minutes === prev.minutes && next.windowFull === prev.windowFull && next.otherCar === prev.otherCar)) return;
+      this.publish({ keptReplay: next });
+    };
+    /** The run's online race recording becomes the kept replay; the run records on into a new one */
+    const keepOnlineReplay = () => {
+      keptReplay = { buffer: replay.buffer, names: replayNames, carId: carIdNow };
+      replay.buffer = new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ });
+      replayNames = new Map();
+    };
+    const dropKeptReplay = () => {
+      if (!keptReplay) return;
+      if (keptAside) exitReplay();
+      keptReplay = null;
+      publishKeptReplay();
     };
     /** The time trial being driven, and the tyre the player had on before it */
     let timeTrial: TimeTrialRules | null = null;
@@ -1686,6 +1753,9 @@ export class DriveSession {
       }
       if (fixed !== wasFixed) this.publish({ raceFixedSetup: fixed });
       setRaceKind(next.kind);
+      // The next online race starts: the last one's replay goes (its window is the new race's)
+      if (dropsKeptReplay(next.kind)) dropKeptReplay();
+      fitReplayWindow();
       trackLimits.reset(limitsSessionOf(next), limitsRulesOf(next));
       wallDeletedLaps.clear();
       if (next.kind === "practice" && physics.telemetry.race !== undefined) {
@@ -1843,6 +1913,7 @@ export class DriveSession {
       nowPlaying: sharedMusic().current,
       cameraOverride: null,
       replayAvailable: false,
+      keptReplay: null,
       qualifying: false,
       mousePedalsWaiting: false,
     };
@@ -1962,6 +2033,8 @@ export class DriveSession {
       this.resetRun("car");
       const vehicle = carPhysics(car);
       carIdNow = car;
+      // The kept replay opens only in the car it was raced in
+      publishKeptReplay();
       vehicleNow = vehicle;
       physics = createCar(vehicle, physics, car);
       this.publish(carSetup);
@@ -4721,8 +4794,6 @@ export class DriveSession {
         wheels: { ground: physics.groundQuery ?? null },
       };
     };
-    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
-    const replayNames = new Map<string, ReplayCarLook>();
     /** The moments this car touched another online (for a report), newest last */
     const reportMoments: ReportMoment[] = [];
     this.reportMoments = () => {
@@ -4765,9 +4836,13 @@ export class DriveSession {
         focusedCarId: rp.focusedCarId,
         cars: rp.cars,
         lapMarkers: rp.lapMarkers,
+        kept: keptAside !== null,
+        ...(rp.buffer.windowFull ? { windowMinutes: Math.round(rp.buffer.maxSeconds / 60) } : {}),
       });
     };
     const canFlashbackNow = (): boolean => {
+      // The kept replay is a race already over: nothing to drive on from
+      if (keptAside) return false;
       const race = raceNow();
       return canFlashback({
         raceKind: race.kind,
@@ -4805,6 +4880,12 @@ export class DriveSession {
       // The replay only moved the drawn car (the physics never left the live pose): put the drawing back
       physics.worldPosition.copy(replaySaved.pos);
       physics.worldQuaternion.copy(replaySaved.quat);
+      // The kept replay closes: the run's own recording is the replay again
+      if (keptAside) {
+        replay.buffer = keptAside.buffer;
+        replayNames = keptAside.names;
+        keptAside = null;
+      }
       cameraRig.reset();
       publishReplayUi();
     };
@@ -4819,13 +4900,21 @@ export class DriveSession {
           raceKind: race.kind,
           inOnlineRoom: isInOnlineRoom(multiplayerSync.status, peersOnTrack),
           classified: race.kind === "mp" && physics.telemetry.runId === runId && physics.telemetry.race?.results !== undefined,
-          recordedS: rp.buffer.durationS,
+          // (the run's own recording, wherever the kept replay put it)
+          recordedS: (keptAside?.buffer ?? rp.buffer).durationS,
           onTrack: appPhaseNow === "driving",
         })
       ) {
         return false;
       }
       if (race.kind === "mp") replayOpenedOnline = true;
+      // The run's own replay over the kept one: the kept one closes first (its recording goes back aside)
+      if (keptAside) exitReplay();
+      return beginReplay(opts);
+    };
+    /** Opens the replay on `replay.buffer` as it is now (the run's, or the kept race's) */
+    const beginReplay = (opts: { fromStart?: boolean; play?: boolean }): boolean => {
+      const rp = replay;
       if (!rp.active) {
         replaySaved.pos.copy(physics.worldPosition);
         replaySaved.quat.copy(physics.worldQuaternion);
@@ -4851,6 +4940,31 @@ export class DriveSession {
       cameraRig.reset();
       publishReplayUi();
       return true;
+    };
+    /**
+     * Opens the last online race's kept replay (canOpenKeptReplay: on track outside an online race, in the car raced):
+     * the run's own recording waits aside, unrecorded to, until it closes. The car stays parked as for any replay
+     */
+    const openKeptReplay = (opts: { fromStart?: boolean; play?: boolean } = {}): boolean => {
+      if (disposed || !keptReplay) return false;
+      if (
+        !canOpenKeptReplay({
+          onTrack: appPhaseNow === "driving",
+          inOnlineRace: raceNow().kind === "mp",
+          sameCar: keptReplay.carId === carIdNow,
+          recordedS: keptReplay.buffer.durationS,
+        })
+      ) {
+        return false;
+      }
+      if (replay.active) {
+        if (keptAside) return true;
+        exitReplay();
+      }
+      keptAside = { buffer: replay.buffer, names: replayNames };
+      replay.buffer = keptReplay.buffer;
+      replayNames = keptReplay.names;
+      return beginReplay({ fromStart: opts.fromStart ?? true, play: opts.play ?? true });
     };
     const flashbackReplay = (): boolean => {
       const rp = replay;
@@ -4920,6 +5034,7 @@ export class DriveSession {
       if (!disposed) exitReplay();
     };
     this.openReplay = (opts) => openReplay(opts);
+    this.openKeptReplay = (opts) => openKeptReplay(opts);
     this.flashbackReplay = () => (disposed ? false : flashbackReplay());
     this.toggleReplay = () => {
       if (disposed) return;
@@ -5068,8 +5183,15 @@ export class DriveSession {
       exitReplay();
       clearCameraOverride();
       resetCarSurface(carRig.root);
-      replay.buffer.clear();
-      replayNames.clear();
+      // An online race's recording is kept for the lobby (until the next online race); any other run's goes
+      if (keepsOnlineReplay({ onlineRace: replayHoldsOnlineRace, recordedS: replay.buffer.durationS })) keepOnlineReplay();
+      else {
+        replay.buffer.clear();
+        replayNames.clear();
+      }
+      replayHoldsOnlineRace = false;
+      fitReplayWindow();
+      publishKeptReplay();
       replayEstGear.clear();
       replayFlagClockS = null;
       replayOpenedOnline = false;
@@ -8295,7 +8417,9 @@ export class DriveSession {
       // player's flag; an online race through pauses and on after the flag for the others' finishes: recordsReplayFrame),
       // and reconstruct full vehicle telemetry, wheel spin, velocities, and focused-car targeting during playback
       if (mpRace && coolDown.active && replayFlagClockS === null) replayFlagClockS = replayClockS;
-      const recordReplay = recordsReplayFrame({
+      // A room's practice beside a kept race replay is not recorded: it can't be watched in the room, and would hold a
+      // second recording in memory next to the kept one
+      const recordReplay = !(keptReplay !== null && mpRace === null && online) && recordsReplayFrame({
         driving,
         onTrack: !inMenu && !replaying,
         podium: podium.playing,
@@ -8380,6 +8504,7 @@ export class DriveSession {
             });
           }
           rp.buffer.push(replayClockS, cars);
+          if (mpRace) replayHoldsOnlineRace = true;
           rp.buffer.pushPlayerDamage(replayClockS, physics.telemetry.race?.damage ?? physics.telemetry.practiceDamage);
           if (!this.snapshot.replayAvailable && rp.buffer.durationS >= 1) {
             this.publish({ replayAvailable: true });
