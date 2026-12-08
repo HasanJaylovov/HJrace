@@ -884,11 +884,12 @@ const ScoringView: React.FC<SeasonProps> = ({ run, season, series, playerName, p
         ) : (
           <>
             <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_4rem_4.5rem] items-center gap-2 px-3 pb-1 text-lc-slate phone:grid-cols-[2.25rem_minmax(0,1fr)_3.5rem_4.25rem]">
-              <span className="lc-lbl">{tx("seasonColRound")}</span>
-              <span className="lc-lbl">{tx("seasonColCircuit")}</span>
-              <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("seasonColGridFinish")}</span>
-              <span className="lc-lbl justify-self-end whitespace-nowrap phone:hidden">{tx("colCleanLaps")}</span>
-              <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("seasonColScore")}</span>
+              <span className="lc-lbl whitespace-nowrap">{tx("seasonColRound")}</span>
+              <span className="lc-lbl truncate">{tx("seasonColCircuit")}</span>
+              {/* A long heading wraps onto a second line inside its column rather than running into the next one */}
+              <span className="lc-lbl justify-self-end text-end leading-tight">{tx("seasonColGridFinish")}</span>
+              <span className="lc-lbl justify-self-end text-end leading-tight phone:hidden">{tx("colCleanLaps")}</span>
+              <span className="lc-lbl justify-self-end text-end leading-tight">{tx("seasonColScore")}</span>
             </div>
             {season.rounds.map((res, idx) => {
               if (!res) return null;
@@ -914,10 +915,10 @@ const ScoringView: React.FC<SeasonProps> = ({ run, season, series, playerName, p
                       </bdi>
                     </span>
                   </span>
-                  <span className="lc-data justify-self-end text-[13px] text-lc-fog">
-                    <bdi>
-                      P{res.grid} → {res.dnf ? tx("scheduleDnf") : `P${res.position}`}
-                    </bdi>
+                  <span className="lc-data inline-flex items-center gap-1 justify-self-end text-[13px] text-lc-fog">
+                    <bdi>P{res.grid}</bdi>
+                    <Icon name="next" size="xs" className="text-lc-dim rtl:-scale-x-100" />
+                    <bdi>{res.dnf ? tx("scheduleDnf") : `P${res.position}`}</bdi>
                   </span>
                   <span className="lc-data justify-self-end text-[13px] text-lc-fog phone:hidden">
                     <bdi>{typeof res.cleanLaps === "number" ? `${res.cleanLaps}/${res.laps}` : dash}</bdi>

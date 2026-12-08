@@ -472,7 +472,7 @@ export const StandingsTable: React.FC<{
       <div className="grid items-center gap-2 px-2.5 pb-1 text-lc-slate" style={gridStyle}>
         {/* The number columns are narrow: a longer heading ("Victoires") sits against the column's end and runs back
             over the driver column's free space, never into the next heading */}
-        <span className="lc-lbl">{tx("colPos")}</span>
+        <span className="lc-lbl whitespace-nowrap">{tx("colPos")}</span>
         {hasMove ? <span className="lc-lbl justify-self-center whitespace-nowrap">{tx("colChange")}</span> : null}
         <span className="lc-lbl">{tx("colDriver")}</span>
         {hasWins ? <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("colWins")}</span> : null}
