@@ -30,7 +30,7 @@ Every call reaches the drivers through the race control feed, marked as the race
 
 ### If the host finishes first
 
-The host keeps the official result for the room. A host who takes the flag and leaves the results screen while others are still racing steps out of the race, and the result keeps going: the other finishes, race control and the final classification all still arrive. A host who leaves the race before their own flag ends it for everyone, so a race director who doesn't want to drive should still start from the grid and park in the pits.
+The host keeps the official result for the room. A host who takes the flag and leaves the results screen while others are still racing steps out of the race, and the result keeps going: the other finishes, race control and the final classification all still arrive. The room's AI cars are driven by the host's game, though, so they stop once the host steps out: with AI cars in the race, stay on the results screen until they're in. A host who leaves the race before their own flag ends it for everyone, so a race director who doesn't want to drive should still start from the grid and park in the pits.
 
 ## After the race
 
