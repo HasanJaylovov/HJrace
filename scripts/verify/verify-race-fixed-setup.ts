@@ -1,7 +1,7 @@
 /**
  * Headless checks of the scheduled races run on the car's own setup (playtest 2 Dec 2026 follow-up):
- * - the rule (race-rotation.ts `fixedSetupSlot`): from 2026-W50 the hour's first race, one in four, the weekly race
- *   where one runs; none before;
+ * - the rule (race-rotation.ts `fixedSetupSlot`): from 2026-W50 the race at half past the hour, one in four, the
+ *   weekly race where one runs (the hourly long race at :00 runs each driver's own setup); none before;
  * - what the server says (cloudflare/api/race.ts `publicPair`, the welcome, the split hand-on, /api/races/waiting):
  *   `fixedSetup: true` on those races only, the other races' words unchanged, and the welcome a live-build game reads
  *   (it ignores the rule and races on its own setup: nothing refuses it);
@@ -92,12 +92,15 @@ async function main() {
   const fixedFirstDay = firstDay.filter((r) => r.fixedSetup === true);
   check('from 2026-W50 one race in four runs the car\'s own setup (24 a day)', fixedFirstDay.length === 24 && firstDay.length === 96, `${fixedFirstDay.length} / ${firstDay.length}`);
   check(
-    'those are the hour\'s first races, at :00',
-    fixedFirstDay.every((r) => new Date(r.startsMs).getUTCMinutes() === 0) && firstDay.filter((r) => r.fixedSetup !== true).every((r) => new Date(r.startsMs).getUTCMinutes() !== 0),
+    'those are the races at half past, :30 (the long race at :00 is on the drivers\' own setups)',
+    fixedFirstDay.every((r) => new Date(r.startsMs).getUTCMinutes() === 30) && firstDay.filter((r) => r.fixedSetup !== true).every((r) => new Date(r.startsMs).getUTCMinutes() !== 30),
   );
-  const boundary = scheduledRace(slotAt(WEEKLY_FIXED_SETUP_FROM_MS), SLOT_S);
-  const lastBefore = scheduledRace(slotAt(WEEKLY_FIXED_SETUP_FROM_MS - HOUR_MS), SLOT_S);
-  check('the first is the race at Monday 7 December 2026 00:00 UTC; the :00 race an hour before is not', boundary.fixedSetup === true && boundary.startsMs === WEEKLY_FIXED_SETUP_FROM_MS && lastBefore.fixedSetup === undefined);
+  const boundary = scheduledRace(slotAt(WEEKLY_FIXED_SETUP_FROM_MS + HOUR_MS / 2), SLOT_S);
+  const lastBefore = scheduledRace(slotAt(WEEKLY_FIXED_SETUP_FROM_MS - HOUR_MS / 2), SLOT_S);
+  check(
+    'the first is the race at Monday 7 December 2026 00:30 UTC; the :30 race an hour before is not',
+    boundary.fixedSetup === true && boundary.startsMs === WEEKLY_FIXED_SETUP_FROM_MS + HOUR_MS / 2 && lastBefore.fixedSetup === undefined,
+  );
   // Four weeks on: where the week's pair races, the fixed race is the weekly race (the week's time trial's car and circuit)
   const month = racesOn(WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_FIXED_SETUP_FROM_MS + 28 * DAY_MS);
   const weeksWithRace = month.filter((r) => weeklyRaceRuns(r.startsMs));
@@ -108,15 +111,18 @@ async function main() {
   );
   const weeksWithout = month.filter((r) => !weeklyRaceRuns(r.startsMs));
   check(
-    'in a week without one, still the :00 race (a list pair): "the top of every hour" either way',
+    'in a week without one, still the :30 race (a list pair): "half past every hour" either way',
     weeksWithout.every((r) => (r.fixedSetup === true) === isWeeklySlot(r.index, SLOT_S) && !r.weekly),
     `${weeksWithout.length} races in weeks without a weekly race`,
   );
   const allSlots = month.every((r) => (r.fixedSetup === true) === fixedSetupSlot(r.index, SLOT_S));
   check('every race says what fixedSetupSlot says of its slot (splits and the look ahead agree)', allSlots);
-  // The old 20-minute schedule: the hour's first race still
+  // 20-minute slots: the first race from half past on (:40)
   const old = racesOn(WEEKLY_FIXED_SETUP_FROM_MS, WEEKLY_FIXED_SETUP_FROM_MS + DAY_MS, 1200);
-  check('on 20-minute slots, the hour\'s first race too (one in three)', old.filter((r) => r.fixedSetup).length === 24 && old.length === 72);
+  check(
+    'on 20-minute slots, the first race from half past on, at :40 (one in three)',
+    old.filter((r) => r.fixedSetup).length === 24 && old.length === 72 && old.filter((r) => r.fixedSetup).every((r) => new Date(r.startsMs).getUTCMinutes() === 40),
+  );
 
   // --- What the server says ---
   const fixedRace = boundary;
@@ -173,7 +179,7 @@ async function main() {
     const ahead = await raceWaiting(r.ns, SLOT_S, new URL('https://librecorsa.org/api/races/waiting'), fixedRace.startsMs - 10 * 60_000);
     const read = parseRaceWaiting({ ...ahead, now: Date.now() });
     const flags = (read?.races ?? []).map((x) => x.fixedSetup === true);
-    check('the Races card\'s list says it of each race (the :00 race only)', flags.length >= 2 && flags[0] === true && flags.slice(1, 4).every((f) => !f), flags.join(','));
+    check('the Races card\'s list says it of each race (the :30 race only)', flags.length >= 2 && flags[0] === true && flags.slice(1, 4).every((f) => !f), flags.join(','));
   }
 
   // --- What the game reads ---
