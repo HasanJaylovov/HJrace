@@ -46,6 +46,13 @@ Inside that folder:
 - **`toolchain/`**: Isolated `uv`, Node.js, and Python 3.14 tools downloaded on first use of the mod converter (about `770 MB` unpacked on macOS). Deleting this folder removes the converter toolchain cleanly.
 - **`update/`**: Staged self-updates waiting to be installed on restart.
 - **`launcher.log`**: Diagnostic log written by the desktop app (rotates to `launcher.log.1` past `1 MB`).
+- **`data-folder.json`**: Where `browser/`, `site/` and `toolchain/` live when you moved them to another folder.
+
+### Keeping the data on another drive
+
+`browser/`, `site/` and `toolchain/` grow as you play (every circuit and car you load is kept). To put them on another drive, open **Settings > Profile and data > Data** in the desktop app and press **Change** under **Data folder**. Pick a folder: a `LibreCorsa` folder is made inside it. Then choose **Move my data** (it needs an empty or new folder, and copies everything before removing the old copy) or **Start fresh there**. The game closes, the data moves, and the game opens again. The converter's tools are downloaded again the next time you convert, rather than moved. The update, the log and `data-folder.json` stay in the app data folder above.
+
+The `--data <folder>` command-line flag does the same for one start, and wins over the folder picked in Settings. If the picked folder's drive isn't connected, the launcher says so and doesn't start, so it never opens an empty profile that would look like lost saves.
 
 ## Playing offline
 
@@ -78,7 +85,7 @@ You can convert circuits and cars from other games directly inside the desktop a
 - **No Chromium browser found:** If none of Chrome, Edge, Brave, or Chromium is installed, the launcher falls back to your system's default browser. The game runs normally, but WebHID steering wheel force feedback and DualSense adaptive triggers require a Chromium-based browser.
 - **Self-update shows a download link instead of updating:** The app can only replace itself in a writable folder (such as `/Applications` as an administrator on macOS, or an extracted user folder on Windows/Linux). Running `LibreCorsa.app` straight from a mounted `.dmg` or quarantine location disables in-place updates and shows a release link instead.
 - **Windows force-feedback bridge:** Wheels that need the local Windows FFB bridge (`scripts/ffb-bridge`) still run the bridge separately alongside the desktop app (see [Controls, controllers, and wheels](CONTROLS.md)).
-- **Inspecting logs and CLI flags:** Check `launcher.log` in your app data folder if the launcher fails to start. Useful command-line flags include `--offline`, `--no-browser` (serve only and print a one-time session URL), `--no-update`, `--port <n>`, and `--version`.
+- **Inspecting logs and CLI flags:** Check `launcher.log` in your app data folder if the launcher fails to start. Useful command-line flags include `--offline`, `--no-browser` (serve only and print a one-time session URL), `--no-update`, `--port <n>`, `--data <folder>` (keep the saves, the downloaded circuits and cars and the converter's tools there), and `--version`.
 
 ## Official sources
 

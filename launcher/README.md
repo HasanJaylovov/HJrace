@@ -49,9 +49,10 @@ command prompt it prints there, started from Explorer only to the log.
 | `--import <dir>` | `Documents/LibreCorsa/import` (created if missing, with a README); in a clone, `launcher/import` | Circuits and cars to convert |
 | `--converter <dir>` | `converter/` beside the launcher (in the macOS app, `Contents/Resources/converter`); in a clone, `launcher/dist/converter` | The converter bundle |
 | `--art <dir>` | `art/` beside the launcher (in the macOS app, `Contents/Resources/art`); in a clone, `public/press/launcher` | The launcher art: cover, wide cover, background, logo, icons |
-| `--toolchain <dir>` | `<config dir>/LibreCorsa/toolchain` | Where the converter's tools are downloaded |
+| `--data <dir>` | the folder picked in the game ([below](#the-data-folder)), else `<config dir>/LibreCorsa` | The data folder: the browser profile with the saves, the site's files, the converter's tools. Wins over the folder picked in the game, which it can't change then |
+| `--toolchain <dir>` | `<data folder>/toolchain` | Where the converter's tools are downloaded |
 | `--site <origin>` | `https://librecorsa.org`; none in a clone       | The live site to mirror ([below](#the-live-site-online-and-offline)); `--site ""` for none |
-| `--cache <dir>` | `<config dir>/LibreCorsa/site`                 | Where the site's files are kept                    |
+| `--cache <dir>` | `<data folder>/site`                           | Where the site's files are kept                    |
 | `--offline`    | off                                             | Never contact the site: what is kept, else the export |
 | `--port <n>`   | `47826`                                         | Port on 127.0.0.1                                  |
 | `--no-browser` | off                                             | Don't open a browser, and serve until stopped     |
@@ -99,11 +100,44 @@ The rest is in the per-user config folder, `<config dir>/LibreCorsa`: `~/Library
 
 - `browser/`: the browser profile the game runs in, and with it the saves (laps, settings, imported mods). A Snap or
   Flatpak browser can only write inside its own folder, so with one of those it is `~/snap/<name>/common/LibreCorsa`
-  or `~/.var/app/<id>/config/LibreCorsa`.
+  or `~/.var/app/<id>/config/LibreCorsa`, wherever the data folder is.
 - `toolchain/`: the converter's downloaded tools.
 - `site/`: the site's pages, cars and circuits the launcher fetched ([The live site](#the-live-site-online-and-offline)).
 - `update/`: an update downloaded and waiting to be installed.
 - `launcher.log`: what the launcher says (it has no terminal as an app), moved to `launcher.log.1` past 1 MB.
+- `data-folder.json`: the data folder picked in the game, when it isn't this one.
+
+### The data folder
+
+`browser/`, `site/` and `toolchain/` are the data folder, and grow as the player plays. They can live on another drive
+(`datafolder.go`): `--data <dir>` for one start, else the folder picked in the game (Settings > Profile and data >
+Data, which calls `/__launcher/data-folder`, `dataapi.go`), else the config folder. `--cache` and `--toolchain` still
+put their part elsewhere. The choice is saved in `data-folder.json` in the config folder, not beside the launcher: that
+folder is found the same way on every start, is always writable, and outlives updates, which swap the launcher's own
+folder (and the macOS app is signed and may be read-only). `update/`, the log and the macOS converter copy stay in
+the config folder.
+
+- **Picking.** The system's own folder dialog: `osascript` on macOS, zenity or kdialog on Linux (else the game asks for
+  a path), the Common Item Dialog on Windows, shown by a copy of the launcher started for it alone
+  (`--pick-folder-dialog`), so a dialog that fails can't take the running launcher with it. The data goes in a
+  `LibreCorsa` folder inside the one picked, or `LibreCorsa Data` when that is the launcher's own folder (a portable
+  install unzipped in `D:\LibreCorsa`, and `D:\` picked).
+- **Checks.** Writable, a folder, not the one in use nor inside it (or around it), not inside the launcher's own
+  folder, the config folder or the system's temporary folder. Moving needs an empty or new folder and room on its
+  drive for the profile and the site's files; a folder with files can still be used to start fresh, and one with
+  LibreCorsa data in it is used as it is.
+- **Putting it in place.** The launcher that took the change ends the browser (SIGTERM; on Windows a close to each of
+  its windows), waits up to 20 s for it, and starts a new launcher. That one holds the port, moves the data before
+  anything opens it, then opens the game: each part is renamed on one drive, else copied under a staging name,
+  checked (file count and bytes), renamed into place, and the old one removed only once the new folder is saved as the
+  choice. A failed copy leaves the old data as it was, says why, and goes on with it. A browser still running on the
+  profile (its `SingletonLock`, or `lockfile` on Windows) leaves the move for the next start, as does another
+  launcher (on another `--port`) moving it already (`data-move.lock` in the config folder). A move cut short leaves a
+  `.librecorsa-moving` marker in the new folder until the choice is saved: the next try keeps what was renamed there
+  (the only copy) and clears the rest. The toolchain is never moved, on the assumption that uv's cache and Python
+  installs in it hold their own absolute paths: it is downloaded again there and the old one removed.
+- **A folder that isn't there.** A saved folder that is missing (a drive not connected) stops the launcher with a
+  message, never a quiet start on the default folder, whose empty profile would look like lost saves.
 
 ## Quitting with the window
 
@@ -221,8 +255,8 @@ starts: a game window that opens in the profile's browser already running keeps 
 of one per screen refresh, for a screen faster than the browser runs or the least input lag. It is off by default,
 because frames out of step with the screen tear and the GPU works flat out (heat, fans, a laptop's battery). The
 game's own Frame rate setting still caps the drawing. macOS composites the window once per refresh anyway, so it gains
-less there. The launcher has no settings of its own (its options are its flags): add `--uncapped-fps` where it is
-started, such as Steam's Launch options, and an update keeps it.
+less there. The launcher's options are its flags (the data folder aside, which the game can change): add `--uncapped-fps`
+where it is started, such as Steam's Launch options, and an update keeps it.
 
 Raising the browser's process priority on Windows wouldn't help: Chrome sets the priority of each of its processes
 itself (`base/process/process_win.cc`; its audio threads time-critical), and a process started above normal doesn't
