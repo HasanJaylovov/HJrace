@@ -357,6 +357,9 @@ async function main(): Promise<void> {
         inPlank = false;
       }
     };
+    // The flying start's settle puts the laden car down from its static height and may set its plank on the road before
+    // the counting above began: that window is the settle's, not the lap's
+    drainPlankContact(car.telemetry.plankContact!);
     let contactS = 0;
     let peak = 0;
     let work = 0;
@@ -381,7 +384,8 @@ async function main(): Promise<void> {
     proto.addForceAt = add;
     proto.applyPlankContact = plank;
     check('the plank touches at the lowest ride height (else this proves nothing)', pushes > 0, `${pushes} pushes, ${(minClear * 1000).toFixed(1)} mm least clearance`);
-    check('the export logs the contact time of exactly the substeps the plank pushed', Math.abs(contactS - pushedS) < 1e-12, `${(contactS * 1000).toFixed(2)} ms logged, ${(pushedS * 1000).toFixed(2)} ms pushed`);
+    // (to the rounding of tens of thousands of substeps summed in two orders)
+    check('the export logs the contact time of exactly the substeps the plank pushed', Math.abs(contactS - pushedS) <= 1e-9 * Math.max(pushedS, 1e-3),`${(contactS * 1000).toFixed(2)} ms logged, ${(pushedS * 1000).toFixed(2)} ms pushed`);
     check('its peak normal force within the pushes (friction on top: ≤ √(1 + 0.35²))', peak > 0 && peak <= maxPush + 1e-6 && peak >= maxPush / Math.hypot(1, 0.35) - 1e-6, `${peak.toFixed(0)} N, push ${maxPush.toFixed(0)} N`);
     check('and friction work slid off', work > 0, `${work.toFixed(0)} J`);
     check('probing the plank\'s outline changes nothing the car does', apart === 0 && bare.vehicle.config.aero.plankOutline === undefined, `${apart} m (or m/s) apart`);
