@@ -4,9 +4,9 @@
  * flying AI lap on the full physics (lib/physics-lap.ts) on the line the game gives it, and the hardest impact of the
  * timed lap is its speed into the wall. `--edge` drives the same cars on the line pushed out to the road's edge at every
  * corner exit (the outer wheels on or past the line, where a street circuit's walls stand), the brushes the rule must
- * leave alone.
+ * leave alone; `--margin` sets how far inside the road's edge the car's centre then runs (0.6 m by default).
  *
- *   npx tsx scripts/ai/wall-hit-scan.ts [--tracks monaco,norisring] [--cars f12026-car,amg-gt3] [--edge] [--json out.json]
+ *   npx tsx scripts/ai/wall-hit-scan.ts [--tracks monaco,norisring] [--cars f12026-car,amg-gt3] [--edge [--margin 0.3]] [--json out.json]
  *
  * Without `--tracks`, every circuit this copy has the files for. Prints one line per lap and a summary.
  */
@@ -25,6 +25,7 @@ const opt = (name: string, fallback: string) => {
   return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback;
 };
 const edge = argv.includes('--edge');
+const margin = Number(opt('margin', '0.6'));
 const asked = opt('tracks', '').split(',').filter(Boolean);
 const tracks = asked.length
   ? asked
@@ -65,13 +66,13 @@ for (const trackId of tracks) {
       }
       // At the edge where the line already runs wide (a corner exit, an entry), the outer wheels to the line or past it
       const half = sample.width / 2;
-      offsets[i] = Math.abs(n) > half - 2 ? Math.sign(n) * (half - 0.6) : n;
+      offsets[i] = Math.abs(n) > half - 2 ? Math.sign(n) * (half - margin) : n;
     }
     const lap = physicsLap(track, root, car, offsets, 0.95, undefined, { line });
     const row: Row = { track: trackId, car, line, lapS: lap.lapS, wallHits: lap.wallHits, maxWallImpactMs: lap.maxWallImpactMs, offTrackFrames: lap.offTrackFrames };
     rows.push(row);
     console.log(
-      `${trackId} · ${car} (${line}${edge ? ', edge' : ''}): ${Number.isFinite(lap.lapS) ? `${lap.lapS.toFixed(2)} s` : 'did not finish'}, ` +
+      `${trackId} · ${car} (${line}${edge ? `, edge ${margin} m` : ''}): ${Number.isFinite(lap.lapS) ? `${lap.lapS.toFixed(2)} s` : 'did not finish'}, ` +
         `${lap.wallHits} impacts, hardest ${lap.maxWallImpactMs.toFixed(2)} m/s${lap.maxWallImpactMs >= HARD_WALL_HIT_MS ? '  HARD' : ''}, ${lap.offTrackFrames} off-track frames`
     );
   }
@@ -83,5 +84,5 @@ console.log(
   `\n${finished.length} finished laps (${rows.length - finished.length} not finished), ${finished.filter((r) => r.wallHits > 0).length} with any impact, ` +
     `hardest ${worst.toFixed(2)} m/s; ${hard.length} at or over ${HARD_WALL_HIT_MS} m/s${hard.length ? `: ${hard.map((r) => `${r.track}/${r.car}`).join(', ')}` : ''}`
 );
-if (opt('json', '')) writeFileSync(opt('json', ''), JSON.stringify({ edge, threshold: HARD_WALL_HIT_MS, rows }, null, 1));
+if (opt('json', '')) writeFileSync(opt('json', ''), JSON.stringify({ edge, margin: edge ? margin : undefined, threshold: HARD_WALL_HIT_MS, rows }, null, 1));
 process.exit(0);
