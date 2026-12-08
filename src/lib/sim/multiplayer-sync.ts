@@ -27,6 +27,7 @@ import type { GroundQuery } from './f12026-car/TrackColliderQuery';
 import { getOnlineConfig, onlineApiBase, onlineSocketUrl, readOnlineConfig } from '@/lib/net/online-config';
 import {
   buildRaceGrid,
+  helloRoomAiLimit,
   isRoomAiId,
   isVehicleAllowed,
   isVehicleRestricted,
@@ -624,16 +625,19 @@ export class MultiplayerSyncManager {
   /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
   public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
   /**
-   * Host: the most AI drivers this device runs (MAX_ROOM_AI; the game lowers it on a phone-class device). The lobby's
-   * setting is held to it, and so is a race's field
+   * Host: the most AI drivers this device runs (MAX_ROOM_AI; the game lowers it to ROOM_AI_PHONE_CAP on a phone-class
+   * device, `roomAiCapFor`). The lobby's setting is held to it, and so is a race's field
    */
   public roomAiCap = MAX_ROOM_AI;
   /** Host: the livery the host's car wears, kept off the AI cars */
   public roomAiHostLivery: (() => string | null) | null = null;
   /** Host: the AI drivers of the race in progress (its grid's), as they started it; null between races */
   private raceAi: RoomAiDriver[] | null = null;
-  /** Host: members whose game knows a room's AI drivers (their hello said so) */
-  private aiAware = new Set<string>();
+  /**
+   * Host: the most AI drivers each member's game races, from its hello (`helloRoomAiLimit`: 0 for a build from before
+   * them, LEGACY_ROOM_AI for one from before #328)
+   */
+  private aiLimits = new Map<string, number>();
   /** Host: each AI car's state stream (its own packet counter and slow-field schedule) */
   private botSends = new Map<string, { seq: number; infoJson: string; infoMs: number; repeats: number }>();
   /** Host: when the AI cars' next state packets are due (ms, the clock `publishBots` is given) */
@@ -1757,6 +1761,7 @@ export class MultiplayerSyncManager {
       proto: PROTOCOL_VERSION,
       sim: this.simVersion(),
       ai: true,
+      aiMax: MAX_ROOM_AI,
     };
   }
 
@@ -1782,6 +1787,11 @@ export class MultiplayerSyncManager {
     // The players take the grid's places first: AI cars only fill what is left
     const free = maxCarsOn(this.lobbySettings.trackId) - 1 - this.members.size;
     return Math.max(0, Math.min(this.lobbySettings.aiDrivers ?? 0, this.roomAiCap, MAX_ROOM_AI, free));
+  }
+
+  /** Host: the AI drivers the room runs: the setting's, or the race's in progress when that has more */
+  private aiInRoom(): number {
+    return Math.max(this.roomAiCount(), this.activeRace && this.raceAi ? this.raceAi.length : 0);
   }
 
   /**
@@ -1987,7 +1997,7 @@ export class MultiplayerSyncManager {
     this.memberSeenMs.clear();
     this.lapsedMembers.clear();
     this.raceAi = null;
-    this.aiAware.clear();
+    this.aiLimits.clear();
     this.botSends.clear();
     this.clockOffsetMs = 0;
     this.bestClockRttMs = Infinity;
@@ -2037,10 +2047,12 @@ export class MultiplayerSyncManager {
     }
     // AI drivers: never more than this device runs
     if ((this.lobbySettings.aiDrivers ?? 0) > this.roomAiCap) this.lobbySettings.aiDrivers = this.roomAiCap;
-    // A guest whose build doesn't know AI drivers can't race them: told to update, as for another version
-    if (this.roomAiCount() > 0) {
+    // A guest whose build doesn't know AI drivers, or knows fewer than the room now runs (a build from before #328
+    // takes two), can't race them: told to update, as for another version
+    const ai = this.aiInRoom();
+    if (ai > 0) {
       for (const peerId of [...this.members.keys()]) {
-        if (this.aiAware.has(peerId)) continue;
+        if ((this.aiLimits.get(peerId) ?? 0) >= ai) continue;
         let via: WebRtcPeerEntry | null = null;
         for (const e of this.rtcPeers.values()) if (e.gamePeerId === peerId) via = e;
         this.refuseVersion(peerId, via);
@@ -2482,14 +2494,15 @@ export class MultiplayerSyncManager {
       case 'hello':
         if (this.isHost) {
           // Another version of the game (an older one says none): told so, and nothing more taken from it. So is a
-          // build from before a room's AI drivers while this room runs them: it would race them as players gone
+          // build from before a room's AI drivers while this room runs them (it would race them as players gone), and one
+          // that takes fewer than the room runs (a build from before #328 drops all but two of them from its grid)
           if (msg.proto !== PROTOCOL_VERSION || msg.sim !== this.simVersion()) {
             this.refuseVersion(from, via);
             break;
           }
-          if (msg.ai) this.aiAware.add(from);
-          else this.aiAware.delete(from);
-          if (!msg.ai && this.roomAiCount() > 0) {
+          const aiLimit = helloRoomAiLimit(msg);
+          this.aiLimits.set(from, aiLimit);
+          if (this.aiInRoom() > aiLimit) {
             this.refuseVersion(from, via);
             break;
           }

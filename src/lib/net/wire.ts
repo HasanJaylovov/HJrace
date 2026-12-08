@@ -43,8 +43,26 @@ export const MIN_QUALIFYING_LAP_MS = 10_000;
  * ids it lists in its lobby (`LobbyState.ai`). No guest may speak or send state under one
  */
 export const ROOM_AI_ID_PREFIX = 'bot_';
-/** AI cars a room may run at most (each one is simulated on its host's machine) */
-export const MAX_ROOM_AI = 2;
+/**
+ * AI cars a room may run at most (#328). Each one is simulated on its host's page, on the thread that also draws and
+ * runs the netcode: about 0.5 ms a car a frame on a desktop, so six is about 3 ms of a 60 fps frame. The room server
+ * counts them as cars (cloudflare/api/room.ts): six with the host and one guest make DIRECT_MAX_CARS (8), so the
+ * commonest room, two friends and the AI, stays on direct links at 60 Hz; a third player takes it through the server
+ * (20 Hz bundles). The players take the grid's places first: the AI cars only fill the seats left (`roomAiCount`)
+ */
+export const MAX_ROOM_AI = 6;
+/** AI cars a phone-class host runs at most (a phone's frame time and heat; a car costs it two or three times a desktop's) */
+export const ROOM_AI_PHONE_CAP = 2;
+/** The most AI cars this device runs as a room's host */
+export const roomAiCapFor = (phoneClass: boolean): number => (phoneClass ? ROOM_AI_PHONE_CAP : MAX_ROOM_AI);
+/**
+ * The AI cars a build from before #328 takes in a lobby and a grid: one whose hello says `ai` without `aiMax` drops
+ * any past these, so a host never runs more while such a build is in its room
+ */
+export const LEGACY_ROOM_AI = 2;
+/** The most AI cars a member's build races, from its hello: `aiMax`, else 2 for `ai` alone, else none */
+export const helloRoomAiLimit = (hello: { ai?: true; aiMax?: number }): number =>
+  hello.aiMax !== undefined ? hello.aiMax : hello.ai ? LEGACY_ROOM_AI : 0;
 const ROOM_AI_ID_RE = /^bot_[A-Za-z0-9]{1,8}$/;
 /** A reserved AI driver id (the host's word that a car is AI is its lobby's list: `roomAiIds`) */
 export const isRoomAiId = (id: unknown): boolean => typeof id === 'string' && id.startsWith(ROOM_AI_ID_PREFIX);
@@ -443,9 +461,21 @@ export interface StewardCall {
 export type ControlMessage =
   /**
    * `proto`, `sim`: the sender's protocol version and physics revision (absent from older clients). `ai`: the sender
-   * knows a room's AI drivers (`LobbyState.ai`); absent from builds before them
+   * knows a room's AI drivers (`LobbyState.ai`); absent from builds before them. `aiMax`: the most AI drivers its build
+   * takes (MAX_ROOM_AI); absent from builds before #328, which take LEGACY_ROOM_AI (`helloRoomAiLimit`)
    */
-  | { type: 'hello'; name: string; code: string; color: string; vehicle?: VehicleModelId; trackId?: string; proto?: number; sim?: number; ai?: true }
+  | {
+      type: 'hello';
+      name: string;
+      code: string;
+      color: string;
+      vehicle?: VehicleModelId;
+      trackId?: string;
+      proto?: number;
+      sim?: number;
+      ai?: true;
+      aiMax?: number;
+    }
   /** A room's host to a guest on another version of the game, or in a disallowed car class */
   | { type: 'refuse'; reason: 'version' }
   | { type: 'refuse'; reason: 'car_class'; carClass?: CarClassRule; vehicle?: VehicleModelId }
@@ -908,7 +938,7 @@ function sanitizeGrid(v: unknown[]): string[] {
 function sanitizeRoomAi(v: unknown): RoomAiDriver[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: RoomAiDriver[] = [];
-  for (const item of v.slice(0, 8)) {
+  for (const item of v.slice(0, MAX_ROOM_AI + 6)) {
     if (out.length >= MAX_ROOM_AI) break;
     if (!item || typeof item !== 'object') continue;
     const a = item as Record<string, unknown>;
@@ -1191,6 +1221,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
         proto: version(m.proto),
         sim: version(m.sim),
         ...(m.ai === true ? { ai: true as const } : {}),
+        ...(typeof m.aiMax === 'number' && Number.isFinite(m.aiMax) ? { aiMax: Math.max(0, Math.min(64, Math.floor(m.aiMax))) } : {}),
       };
     }
     case 'refuse':
