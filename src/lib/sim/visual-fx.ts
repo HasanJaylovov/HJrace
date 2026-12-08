@@ -236,6 +236,8 @@ export class SimVisualFxManager {
   private readonly visSlots: VisibleCarSlot[] = [];
   private readonly visOrder: number[] = [];
   private drawnOpponents = 0;
+  /** The player's car has been driven: `playerPos` is where it last was, valid or not this frame */
+  private playerPosSeen = false;
   private readonly mainViewPos = new THREE.Vector3();
   private mainViewValid = false;
 
@@ -492,8 +494,9 @@ export class SimVisualFxManager {
   }
 
   /**
-   * The main view's camera after it drew (the screen's, not a mirror's or the probe's): Max visible cars ranks the next
-   * frame's cars by their distance to it. Without it (a headset) the first render's camera stands in
+   * The main view's camera, once a frame (the screen's or the headset's eye point, not a mirror's or the probe's): Max
+   * visible cars ranks the next frame's cars by their distance to it. Until it is first noted the first render's camera
+   * stands in
    */
   public noteMainView(camera: THREE.Camera): void {
     camera.getWorldPosition(this.mainViewPos);
@@ -793,6 +796,7 @@ export class SimVisualFxManager {
     this.frameNo++;
     this.playerPosValid = emit;
     if (emit) {
+      this.playerPosSeen = true;
       this.playerPos.set(0, 0, 0);
       for (const w of wheels) this.playerPos.add(w.worldPos);
       this.playerPos.multiplyScalar(0.25);
@@ -1635,7 +1639,8 @@ export class SimVisualFxManager {
       entry.peer = peer;
       const vis = entry.vis;
       vis.followed = entry.focusFrame !== undefined && this.frameNo - entry.focusFrame < POOL_FOCUS_FRAMES;
-      vis.playerDistM = this.playerPosValid ? peer.position.distanceTo(this.playerPos) : Infinity;
+      // Paused, the player's car stands where it was last driven: the cars around it stay drawn (no pop on pause)
+      vis.playerDistM = this.playerPosSeen ? peer.position.distanceTo(this.playerPos) : Infinity;
       vis.camDistM = cam ? peer.position.distanceTo(cam) : 0;
       slots.push(vis);
     }

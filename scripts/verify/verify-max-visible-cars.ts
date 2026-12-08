@@ -183,7 +183,13 @@ const drawnOf = (cars: VisibleCarSlot[]) => cars.map((c, i) => (c.drawn ? i : -1
     speedKmh: 120,
     isAiPeer: true,
   }));
-  const step = () => fx.update(1 / 60, quat, 30, wheels as never, peers, true);
+  // The manager's clock (the hold) runs on performance.now: a frame here is 1/60 s of it, however fast the suite runs
+  let clockMs = 0;
+  performance.now = () => clockMs;
+  const step = (driven = true) => {
+    clockMs += 1000 / 60;
+    fx.update(1 / 60, quat, driven ? 30 : 0, wheels as never, peers, driven);
+  };
   fx.setMaxVisibleCars(6);
   step();
   const calls = new Map<string, number>();
@@ -232,6 +238,18 @@ const drawnOf = (cars: VisibleCarSlot[]) => cars.map((c, i) => (c.drawn ? i : -1
   check('... posed where its peer is now, before the camera takes it', target[1].rig.root.position.distanceTo(tPeer.position) < 1e-6 && (calls.get(target[0]) ?? 0) === callsBefore + 1);
   for (let i = 0; i < 5; i++) step();
   check('... and stays drawn while the replay follows it', target[1].vis.drawn);
+
+  // Paused (the player's car not driven this frame): the cars around it stay drawn, nothing pops on pause or resume
+  peers[5].position.set(-2, 0, ALWAYS_NEAR_PLAYER_M - 3);
+  inside.viewPos.set(0, 5, 2000);
+  inside.viewPosValid = true;
+  step();
+  const pausedNear = inside.opponentCars.get('ai-5')!;
+  const drawnBefore = pausedNear.vis.drawn;
+  fx.setMaxVisibleCars(2);
+  for (let i = 0; i < 90; i++) step(false);
+  check('paused: a car beside the player stays drawn (the 35 m rule holds)', drawnBefore && pausedNear.vis.drawn && pausedNear.rig.root.visible);
+  fx.setMaxVisibleCars(6);
 
   // The camera away from the player's car (a trackside camera at the far end): the cars by it are drawn. The mirrors
   // and the probe render first each frame, near the player's car: the main view's camera is the one that counts

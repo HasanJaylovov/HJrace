@@ -9543,6 +9543,8 @@ export class DriveSession {
         } finally {
           setPassScope(null);
         }
+        // Max visible cars ranks the next frame's cars by their distance to this frame's view (in a headset, the eye point)
+        visualFx.noteMainView(camera);
         if (inVr) {
           // The head's pose on top of the driver's eye point; the HUD panel shows what the page's HUD would
           const panel = headsetPanel({ inMenu, paused: this.snapshot.paused, seatPanel: this.snapshot.seatPanel });
@@ -9572,8 +9574,6 @@ export class DriveSession {
           // the cascades its shadow reaches (a trackside camera can see it far off)
           staticShadowFrame.armedFor = screensNow ? null : camera;
           staticShadowFrame.mover = carRig.root;
-          // Max visible cars ranks the next frame's cars by their distance to this view
-          visualFx.noteMainView(camera);
           trackState.render(renderer, drawDtS);
           offroadMap?.render(renderer, drawDtS);
           const liveMirrors = liveMirrorsFrame === wingMirrors ? liveMirrorsFrame : null;
