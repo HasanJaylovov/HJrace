@@ -7,7 +7,7 @@ import type { CarClassRule } from "@/lib/sim/multiplayer-sync";
 import { F1Physics2026 } from "@/lib/f1-physics-2026";
 import { F12026CarSim, F12026_SIM_PROFILE, type CarSimProfile } from "@/lib/sim/f12026-car/F12026CarSim";
 import { F12026_CAR_CONFIG, carCompoundSlots, type CarPhysicsConfig } from "@/lib/sim/f12026-car/F12026CarConfig";
-import { createLc26Sim } from "@/lib/sim/f12026-car/Lc26Sim";
+import { createLc26Sim, LC26_SIM_PROFILE } from "@/lib/sim/f12026-car/Lc26Sim";
 import { LC25_SIM_PROFILE, createLc25Sim } from "@/lib/sim/f12025-car/Lc25Sim";
 import { LC25_CAR_CONFIG } from "@/lib/sim/f12025-car/Lc25Config";
 import { lc26OnRigidBody } from "./lc26-engine";
@@ -98,6 +98,7 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     limiterRpm: LC26_ENGINE.limiterRpm,
     telemetryMaxRpm: LC26_ENGINE.maxRpm,
     tyreSetupRanges: LC26_TYRE_SETUP_RANGES,
+    simProfile: LC26_SIM_PROFILE,
     // No ported body runs on the LC26 model today; one would be fitted like the other F1 cars
     rigConfig: F12026_CAR_CONFIG,
     gt3Cockpit: false,
@@ -110,6 +111,7 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     limiterRpm: LC25_CAR_CONFIG.gearbox.gears.redline_rpm,
     telemetryMaxRpm: 15000,
     tyreSetupRanges: LC25_SIM_PROFILE,
+    simProfile: LC25_SIM_PROFILE,
     rigConfig: LC25_CAR_CONFIG,
     gt3Cockpit: false,
     floorSparks: true,

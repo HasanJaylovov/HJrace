@@ -1766,6 +1766,11 @@ export class F12026CarSim implements SimulatorCar {
     maxSteerRad: number;
     brakeTorqueNm: number;
     diffPreloadNm: number;
+    diffPower: number;
+    diffCoast: number;
+    finalDrive: number;
+    awdCentreMaxTorqueNm: number;
+    awdCentreRampNmPerRadS: number;
     frontDamper: { slow_bump: number; fast_bump: number; slow_rebound: number; fast_rebound: number };
     rearDamper: { slow_bump: number; fast_bump: number; slow_rebound: number; fast_rebound: number };
     frontHeight: number;
@@ -1950,6 +1955,11 @@ export class F12026CarSim implements SimulatorCar {
       maxSteerRad: this.config.chassis.maxRoadWheelDeg * (Math.PI / 180),
       brakeTorqueNm: this.config.brakes.maxTorqueNm,
       diffPreloadNm: this.config.differential.settings.preload,
+      diffPower: this.config.differential.settings.power,
+      diffCoast: this.config.differential.settings.coast,
+      finalDrive: this.config.gearbox.finalDrive,
+      awdCentreMaxTorqueNm: this.config.awd?.centre.maxTorqueNm ?? 0,
+      awdCentreRampNmPerRadS: this.config.awd?.centre.rampNmPerRadS ?? 0,
       frontDamper: { ...sp.dampers_controller.front.base },
       rearDamper: { ...sp.dampers_controller.rear.base },
       frontHeight: this.config.aero.front_target_height,
@@ -2237,9 +2247,10 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   /** The vehicle model whose setup limits, wing steps and fuel this car takes */
-  private get setupCar(): Exclude<VehicleModelId, 'lc26'> {
+  private get setupCar(): VehicleModelId {
     const id = this.vehicleId;
-    return id === 'lc25' ||
+    return id === 'lc26' ||
+      id === 'lc25' ||
       id === 'amg-gt3' ||
       id === 'bmw-m6-gt3' ||
       id === 'liana' ||
@@ -2300,8 +2311,8 @@ export class F12026CarSim implements SimulatorCar {
     axle(susp.front, base.front, s.springFrontPct, s.arbFrontPct, s.bumpStopRateFrontPct, s.bumpStopRangeFrontMm);
     axle(susp.rear, base.rear, s.springRearPct, s.arbRearPct, s.bumpStopRateRearPct, s.bumpStopRangeRearMm);
     // Corner packers, and on a car with third elements their springs, packers and dampers
-    susp.front.bumpStop.packerGap = base.cornerPacker.front + s.cornerPackerFrontMm / 1000;
-    susp.rear.bumpStop.packerGap = base.cornerPacker.rear + s.cornerPackerRearMm / 1000;
+    susp.front.bumpStop.packerGap = Math.max(0, base.cornerPacker.front + s.cornerPackerFrontMm / 1000);
+    susp.rear.bumpStop.packerGap = Math.max(0, base.cornerPacker.rear + s.cornerPackerRearMm / 1000);
     const third = (
       spec: typeof susp.front,
       d: typeof susp.dampers_controller.front,
@@ -2319,7 +2330,7 @@ export class F12026CarSim implements SimulatorCar {
     };
     third(susp.front, susp.dampers_controller.front, base.heave.front, base.heaveDamper.front, true);
     third(susp.rear, susp.dampers_controller.rear, base.heave.rear, base.heaveDamper.rear, false);
-    // A homologated gear set, on a car with more than one
+    // Homologated gear set on cars with gearSets, otherwise final drive / kart sprocket scaling
     const sets = this.config.gearSets;
     if (sets && sets.length > 0) {
       const set = sets[clamp(Math.round(s.gearRatioSet), 0, sets.length - 1)];
@@ -2327,6 +2338,8 @@ export class F12026CarSim implements SimulatorCar {
       gb.ratios = [...set.ratios];
       gb.reverse = set.reverse;
       gb.finalDrive = set.finalDrive;
+    } else if (base.finalDrive > 0) {
+      this.config.gearbox.finalDrive = base.finalDrive * pctScale(s.finalDrivePct);
     }
     const damp = (d: typeof susp.dampers_controller.front.base, b: typeof base.frontDamper, front: boolean) => {
       d.slow_bump = b.slow_bump * pctScale(front ? s.bumpFrontPct : s.bumpRearPct);
@@ -2340,12 +2353,25 @@ export class F12026CarSim implements SimulatorCar {
     const DEG = Math.PI / 180;
     const toe0 = this.profile.staticToeDeg;
     v.staticToeRad = { front: ((toe0?.front ?? 0) + s.toeFrontDeg) * DEG, rear: ((toe0?.rear ?? 0) + s.toeRearDeg) * DEG };
+    v.setFrontCasterDeltaDeg(s.casterFrontDeg);
+    v.setTrackWidthDeltaM(s.trackWidthFrontMm / 1000, s.trackWidthRearMm / 1000);
+    v.setChassisTorsionScale(pctScale(s.chassisTorsionPct));
+    v.turboWastegateScale = this.config.engine.turbo ? clamp(pctScale(s.turboBoostPct), 0.4, 1) : 1;
     // Never past the engine's whole overrun: only a car whose default tune passes part of it can turn it up
     v.engineBrakingScale = Math.min(pctScale(s.engineBrakingPct), 1 / Math.min(1, this.config.performanceModes.RAC.coastTorqueScale));
     v.brakeDuctScale = { front: Math.max(0.3, 1 + s.brakeDuctFront * BRAKE_DUCT_STEP), rear: Math.max(0.3, 1 + s.brakeDuctRear * BRAKE_DUCT_STEP) };
     v.coolingSteps = { brakeDuctFront: s.brakeDuctFront, brakeDuctRear: s.brakeDuctRear, radiator: s.radiatorTapeSteps };
     this.config.brakes.maxTorqueNm = base.brakeTorqueNm * pctScale(s.brakePowerPct);
     this.config.differential.settings.preload = Math.max(0, base.diffPreloadNm + s.diffPreloadNm);
+    if (!this.profile.cockpitDiff) {
+      this.config.differential.settings.power = clamp(base.diffPower + s.diffPowerPct / 100, 0.04, 1);
+      this.config.differential.settings.coast = clamp(base.diffCoast + s.diffCoastPct / 100, 0.04, 1);
+    }
+    if (this.config.awd && base.awdCentreMaxTorqueNm > 0) {
+      const awdScale = clamp(pctScale(s.awdCentreLockPct), 0.2, 2);
+      this.config.awd.centre.maxTorqueNm = base.awdCentreMaxTorqueNm * awdScale;
+      this.config.awd.centre.rampNmPerRadS = base.awdCentreRampNmPerRadS * awdScale;
+    }
     const ratio = STEER_RATIO_BASE[car];
     v.maxSteerRad = (base.maxSteerRad * ratio) / (ratio + s.steerRatioDelta);
     const aero = this.config.aero;
@@ -2491,11 +2517,12 @@ export class F12026CarSim implements SimulatorCar {
         v.setPerformanceMode(m);
       }
     }
-    // A car braking on its rear axle alone (a kart) has no bias to dial: its own stays
+    // A car braking on its rear axle alone (a kart / C12R) has no bias to dial: its own stays
     if (patch.brakeBiasPct !== undefined && this.config.brakes.front_bias >= 0.05) {
-      v.brakeBias = clamp(patch.brakeBiasPct / 100, 0.45, 0.78);
+      v.brakeBias = clamp(patch.brakeBiasPct / 100, 0.45, 0.88);
     }
-    if (patch.brakeMigrationPct !== undefined) {
+    // Electronic brake migration exists only on brake-by-wire cars (modern F1, LMDh), never mechanical-balance cars
+    if (patch.brakeMigrationPct !== undefined && this.config.brakes.brakeByWire !== false) {
       v.liveBrakeMigrationAmount = clamp(patch.brakeMigrationPct / 100, 0, 0.06);
     }
     // Only a car with the dials in the cockpit: any other keeps its own, whatever a saved setup or preset holds

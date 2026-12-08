@@ -80,6 +80,24 @@ export interface ChassisSetup {
    * raced on blankets, `racesOnBlankets`)
    */
   tyreBlankets: number;
+  /** Front kingpin caster angle offset from baseline (deg, + = more caster: stronger self-centering, more steering camber & jacking) */
+  casterFrontDeg: number;
+  /** Mechanical LSD power (acceleration) lock offset from baseline (percentage points, e.g. +10 = +0.10) */
+  diffPowerPct: number;
+  /** Mechanical LSD coast (deceleration) lock offset from baseline (percentage points, e.g. +10 = +0.10) */
+  diffCoastPct: number;
+  /** Final drive ratio / kart rear sprocket offset from baseline (% of baseline final drive, + = shorter gearing / larger rear sprocket) */
+  finalDrivePct: number;
+  /** Wastegate turbo boost cap offset from baseline (% of max boost, 0 = 100%, −30 = 70% boost) */
+  turboBoostPct: number;
+  /** AWD centre coupling (ATTESA) torque capacity offset from baseline (% of baseline) */
+  awdCentreLockPct: number;
+  /** Frame torsional stiffness / kart front torsion bar offset from baseline (% of baseline chassis torsion) */
+  chassisTorsionPct: number;
+  /** Total front track width offset from baseline (mm, + = wider via hub spacers) */
+  trackWidthFrontMm: number;
+  /** Total rear track width offset from baseline (mm, + = wider via axle hub position) */
+  trackWidthRearMm: number;
 }
 
 export const DEFAULT_CHASSIS_SETUP: ChassisSetup = {
@@ -129,6 +147,15 @@ export const DEFAULT_CHASSIS_SETUP: ChassisSetup = {
   radiatorTapeSteps: 0,
   gearRatioSet: 0,
   tyreBlankets: 0,
+  casterFrontDeg: 0,
+  diffPowerPct: 0,
+  diffCoastPct: 0,
+  finalDrivePct: 0,
+  turboBoostPct: 0,
+  awdCentreLockPct: 0,
+  chassisTorsionPct: 0,
+  trackWidthFrontMm: 0,
+  trackWidthRearMm: 0,
 };
 
 export interface SetupRange {
@@ -174,8 +201,8 @@ export const CHASSIS_LIMITS: Record<keyof ChassisSetup, SetupRange> = {
   heaveSpringRearPct: { min: -40, max: 60, step: 2 },
   heavePackerFrontMm: { min: -15, max: 25, step: 1 },
   heavePackerRearMm: { min: -15, max: 25, step: 1 },
-  cornerPackerFrontMm: { min: 0, max: 25, step: 1 },
-  cornerPackerRearMm: { min: 0, max: 25, step: 1 },
+  cornerPackerFrontMm: { min: -15, max: 25, step: 1 },
+  cornerPackerRearMm: { min: -15, max: 25, step: 1 },
   heaveBumpFrontPct: { min: -40, max: 40, step: 5 },
   heaveBumpRearPct: { min: -40, max: 40, step: 5 },
   heaveFastBumpFrontPct: { min: -40, max: 40, step: 5 },
@@ -187,6 +214,15 @@ export const CHASSIS_LIMITS: Record<keyof ChassisSetup, SetupRange> = {
   radiatorTapeSteps: { min: -2, max: 4, step: 1 },
   gearRatioSet: { min: 0, max: 1, step: 1 },
   tyreBlankets: { min: -1, max: 1, step: 1 },
+  casterFrontDeg: { min: -4, max: 6, step: 0.1 },
+  diffPowerPct: { min: -40, max: 40, step: 1 },
+  diffCoastPct: { min: -40, max: 40, step: 1 },
+  finalDrivePct: { min: -12, max: 12, step: 0.2 },
+  turboBoostPct: { min: -35, max: 0, step: 5 },
+  awdCentreLockPct: { min: -50, max: 50, step: 5 },
+  chassisTorsionPct: { min: -35, max: 35, step: 5 },
+  trackWidthFrontMm: { min: -20, max: 20, step: 2 },
+  trackWidthRearMm: { min: -30, max: 30, step: 5 },
 };
 
 /** Element angle one wing step adds (deg): F1 cars on a 0–50 scale, the GT3 rear wing in its own clicks */

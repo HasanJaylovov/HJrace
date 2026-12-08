@@ -1552,6 +1552,8 @@ export class VehiclePhysics {
   /** Garage: static toe per axle (rad, + = toe-in), engine braking and brake duct cooling relative to the baseline */
   public staticToeRad = { front: 0, rear: 0 };
   public engineBrakingScale = 1;
+  /** Wastegate boost pressure cap multiplier (1 = baseline maxBoost, e.g. 0.7 = 70% wastegate pressure) */
+  public turboWastegateScale = 1;
   public brakeDuctScale = { front: 1, rear: 1 };
   /**
    * The garage's cooling openings in steps from their baseline (brake ducts at step 3, the radiator's tape), for their
@@ -1784,7 +1786,11 @@ export class VehiclePhysics {
 
   private ground: GroundQuery;
   private readonly axles: [AxleRuntime, AxleRuntime];
-  private readonly frontSuspHardpoints: DoubleWishboneHardpoints;
+  private frontSuspHardpoints: DoubleWishboneHardpoints;
+  private readonly frontSuspHardpointsBase: DoubleWishboneHardpoints;
+  private readonly frontKinOptions: { geometry: 'f1' | 'gt3'; staticCasterTrailM: number; rockerProgressivityPerM?: number; isStrut: boolean };
+  private readonly baseTrackWidthFrontM: number;
+  private readonly baseTrackWidthRearM: number;
   private readonly rearSuspHardpoints: DoubleWishboneHardpoints;
   /** Wishbone kinematics solved in place each sub-step */
   private readonly frontKin = createAxleKinematicsState();
@@ -1932,8 +1938,10 @@ export class VehiclePhysics {
   /** The front axle's steering lifts the body (`AxleSuspensionData.steerJacking`) */
   private readonly frontSteerJacking: boolean;
   /** Torsion stiffness (Nm/rad), damping (Nms/rad), front roll-inertia share and twist limit (rad); stiffness 0 = rigid */
-  private readonly torsionK: number;
-  private readonly torsionC: number;
+  private torsionK: number;
+  private torsionC: number;
+  private readonly baseTorsionK: number;
+  private readonly baseTorsionC: number;
   private readonly torsionFrontShare: number;
   private readonly torsionMaxRad: number;
   /** Roll moments about the CG (body +Z) the front and rear corners put on the body this sub-step (Nm) */
@@ -2038,8 +2046,10 @@ export class VehiclePhysics {
     this.inertiaBody = this.dryInertiaBody.clone();
     this.frontSteerJacking = cfg.suspensions.front.steerJacking === true;
     const tor = ch.chassisTorsion;
-    this.torsionK = tor ? tor.torsionalStiffnessNmPerDeg * RAD2DEG : 0;
-    this.torsionC = tor ? tor.torsionalDampingNmsPerDeg * RAD2DEG : 0;
+    this.baseTorsionK = tor ? tor.torsionalStiffnessNmPerDeg * RAD2DEG : 0;
+    this.baseTorsionC = tor ? tor.torsionalDampingNmsPerDeg * RAD2DEG : 0;
+    this.torsionK = this.baseTorsionK;
+    this.torsionC = this.baseTorsionC;
     this.torsionFrontShare = clamp(tor?.frontRollInertiaShare ?? 0.46, 0.2, 0.8);
     this.torsionMaxRad = (tor?.maxTwistDeg ?? 2.5) * DEG2RAD;
     // A car with its own drive modes runs them, not a prototype base's dials
@@ -2130,11 +2140,15 @@ export class VehiclePhysics {
       geometry: susp.front.actuation === 'pull_rod' ? ('f1' as const) : ('gt3' as const),
       staticCasterTrailM: this.ffbMechanicalTrailM,
     };
-    this.frontSuspHardpoints = buildDoubleWishboneHardpoints(susp.front.hardpoints, true, susp.front.actuation, {
+    this.frontKinOptions = {
       ...kinOptions,
       rockerProgressivityPerM: susp.front.rockerProgressivityPerM,
       isStrut: susp.front.type === 'SuspensionType_Strut',
-    });
+    };
+    this.frontSuspHardpointsBase = buildDoubleWishboneHardpoints(susp.front.hardpoints, true, susp.front.actuation, this.frontKinOptions);
+    this.frontSuspHardpoints = this.frontSuspHardpointsBase;
+    this.baseTrackWidthFrontM = ch.trackWidthFront;
+    this.baseTrackWidthRearM = ch.trackWidthRear;
     this.rearSuspHardpoints = buildDoubleWishboneHardpoints(susp.rear.hardpoints, false, susp.rear.actuation, {
       ...kinOptions,
       rockerProgressivityPerM: susp.rear.rockerProgressivityPerM,
@@ -2640,13 +2654,13 @@ export class VehiclePhysics {
   }
 
   /**
-   * Front brake bias including the performance mode's and the driver's EBB offsets, within 30–80 % front or the car's
+   * Front brake bias including the performance mode's and the driver's EBB offsets, within 30–88 % front or the car's
    * own bias where that lies outside it (a kart's brake is on its rear axle alone)
    */
   public get brakeBias(): number {
     const br = this.config.brakes;
     const steps = this.config.performanceModes[this.performanceMode].ebbOffset + this.ebbUser;
-    return clamp(br.front_bias + br.ebbStep * steps, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
+    return clamp(br.front_bias + br.ebbStep * steps, Math.min(0.3, br.front_bias), Math.max(0.88, br.front_bias));
   }
 
   /**
@@ -2655,7 +2669,7 @@ export class VehiclePhysics {
    */
   public set brakeBias(val: number) {
     const br = this.config.brakes;
-    const want = clamp(val, Math.min(0.3, br.front_bias), Math.max(0.8, br.front_bias));
+    const want = clamp(val, Math.min(0.3, br.front_bias), Math.max(0.88, br.front_bias));
     this.ebbUser = (want - br.front_bias) / br.ebbStep - this.config.performanceModes[this.performanceMode].ebbOffset;
   }
 
@@ -2877,9 +2891,9 @@ export class VehiclePhysics {
         w.slipRatio = 0;
         w.tanSlipAngle = 0;
       }
-      // A rolling start is a car already driving: its turbo spooled for the road rpm, as on the throttle
+      // A rolling start is a car already driving: its turbo spooled for the road rpm, capped by the wastegate setting
       const turbo = this.config.engine.turbo;
-      this.turboBoost = turbo ? turboSteadyBoost(turbo, this.rpm) : 0;
+      this.turboBoost = turbo ? Math.min(turbo.maxBoost * clamp(this.turboWastegateScale, 0.4, 1), turboSteadyBoost(turbo, this.rpm)) : 0;
     }
     this.prevVelocity.copy(this.velocity);
     this.rearKinKey.fill(NaN);
@@ -3249,6 +3263,58 @@ export class VehiclePhysics {
   /** Re-derives the static geometry after a garage change to the spring rates or ride heights */
   public refreshStaticGeometry(): void {
     this.computeStaticGeometry();
+  }
+
+  /**
+   * Adjusts front kingpin caster angle by `deltaDeg` from the car's baseline hardpoints: shifts the upper ball joint
+   * (and upper wishbone pivots so arm length and anti-dive stay intact) along Z, updating dynamic camber gain under
+   * steer, mechanical caster trail (FFB self-centering), and kart steer jacking (`steerHubDropM`).
+   */
+  public setFrontCasterDeltaDeg(deltaDeg: number): void {
+    if (!Number.isFinite(deltaDeg) || Math.abs(deltaDeg) < 1e-6) {
+      this.frontSuspHardpoints = this.frontSuspHardpointsBase;
+      return;
+    }
+    const b = this.frontSuspHardpointsBase;
+    const dy = Math.max(0.05, b.tyreTop[1] - b.tyreBottom[1]);
+    const kz0 = b.tyreTop[2] - b.tyreBottom[2];
+    const caster0 = Math.atan2(-kz0, dy);
+    const caster1 = clamp(caster0 + deltaDeg * DEG2RAD, -10 * DEG2RAD, 30 * DEG2RAD);
+    const dz = -dy * Math.tan(caster1) - kz0;
+    const raw: readonly (readonly [number, number, number])[] = [
+      [b.carTopFront[0], b.carTopFront[1], b.carTopFront[2] + dz],
+      [b.carTopRear[0], b.carTopRear[1], b.carTopRear[2] + dz],
+      b.carBottomFront,
+      b.carBottomRear,
+      [b.tyreTop[0], b.tyreTop[1], b.tyreTop[2] + dz],
+      b.tyreBottom,
+      b.carSteer,
+      b.tyreSteer,
+    ];
+    this.frontSuspHardpoints = buildDoubleWishboneHardpoints(raw, true, b.actuation, this.frontKinOptions);
+  }
+
+  /**
+   * Adjusts total front and rear track width from baseline (m, + = wider via hub spacers / axle hub position).
+   * Moves the wheel contact/hardpoint lateral moment arm, changing lateral load transfer and kart inside-rear lift.
+   */
+  public setTrackWidthDeltaM(frontDeltaM: number, rearDeltaM: number): void {
+    const tf = Math.max(0.4, this.baseTrackWidthFrontM + (Number.isFinite(frontDeltaM) ? frontDeltaM : 0));
+    const tr = Math.max(0.4, this.baseTrackWidthRearM + (Number.isFinite(rearDeltaM) ? rearDeltaM : 0));
+    this.config.chassis.trackWidthFront = tf;
+    this.config.chassis.trackWidthRear = tr;
+    this.wheels[0].hardpoint.x = tf * 0.5;
+    this.wheels[1].hardpoint.x = -tf * 0.5;
+    this.wheels[2].hardpoint.x = tr * 0.5;
+    this.wheels[3].hardpoint.x = -tr * 0.5;
+  }
+
+  /** Scales chassis torsional stiffness (Nm/rad) and keeps its damping ratio constant (e.g. kart front torsion bar) */
+  public setChassisTorsionScale(scale: number): void {
+    if (this.baseTorsionK <= 0) return;
+    const s = clamp(Number.isFinite(scale) ? scale : 1, 0.25, 2.5);
+    this.torsionK = this.baseTorsionK * s;
+    this.torsionC = this.baseTorsionC * Math.sqrt(s);
   }
 
   /**
@@ -3697,8 +3763,9 @@ export class VehiclePhysics {
     if (turbo && this.turbocharged) {
       const mguH = this.config.ers.mguH;
       const mode = this.config.performanceModes[this.performanceMode];
-      // No exhaust while the engine is off: the rotor runs down
-      const baseTarget = this.electricOnly ? 0 : turboBoostAsked(turbo, this.rpm, Math.max(this.icePlate, this.iceArbPlate));
+      // No exhaust while the engine is off: the rotor runs down; wastegate cap scales the max boost ceiling
+      const wgCap = turbo.maxBoost * clamp(this.turboWastegateScale, 0.4, 1);
+      const baseTarget = this.electricOnly ? 0 : Math.min(wgCap, turboBoostAsked(turbo, this.rpm, Math.max(this.icePlate, this.iceArbPlate)));
       if (mguH && !this.electricDrive && this.ersEnergyJ > 0 && mode.deployFraction > 0) {
         const rpmReady = smoothstep(this.rpm, this.config.engine.idleRpm + 500, 7500);
         const liftFloor = turboSteadyBoost(turbo, this.rpm) * mguH.liftFloorBoostFraction * rpmReady;
@@ -3980,7 +4047,7 @@ export class VehiclePhysics {
       const R = this.wheels[ai * 2 + 1];
       const kinAxle = ai === 0 ? frontKin : rearKin;
       const bs = s.bumpStop;
-      const freeTravel = bs.range - (bs.packerGap ?? 0);
+      const freeTravel = Math.max(0.002, bs.range - (bs.packerGap ?? 0));
       // The bump rubber's damping is held to what the hub's explicit step follows (1 − c·h / m ≥ 0.65)
       const rubberDampMax = (0.35 * axle.unsprungMass) / h;
       for (let side = 0; side < 2; side++) {
@@ -4936,14 +5003,17 @@ export class VehiclePhysics {
     // Share of the curve's torque the lag costs
     let lagShare = 0;
     if (turbo && this.turbocharged) {
+      const wgCap = turbo.maxBoost * clamp(this.turboWastegateScale, 0.4, 1);
       if (turbo.throttleInBoostLaw) {
         const full = 1 + turboSteadyBoost(turbo, rpm);
-        const asked = turboBoostAsked(turbo, rpm, plate);
+        const asked = Math.min(wgCap, turboBoostAsked(turbo, rpm, plate));
         boostShare = (1 + Math.min(this.turboBoost, asked)) / full;
         lagShare = Math.max(0, asked - this.turboBoost) / full;
       } else {
-        boostShare = Math.min(1, (1 + this.turboBoost) / (1 + turboSteadyBoost(turbo, rpm) * plate));
-        lagShare = 1 - boostShare;
+        const fullSteady = turboSteadyBoost(turbo, rpm);
+        const target = Math.min(wgCap, fullSteady * plate);
+        boostShare = Math.min(1, (1 + Math.min(this.turboBoost, target)) / (1 + fullSteady * plate));
+        lagShare = Math.max(0, target - this.turboBoost) / (1 + fullSteady * plate);
       }
     }
     // Thin air (altitude, heat) costs the engine a share of what it costs the wings
