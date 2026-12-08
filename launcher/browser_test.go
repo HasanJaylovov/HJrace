@@ -9,7 +9,7 @@ import (
 )
 
 func TestBrowserProfileDir(t *testing.T) {
-	root := "/home/p/.config"
+	root := "/home/p/.config/LibreCorsa"
 	cases := map[string]string{
 		"/opt/google/chrome/chrome":                                      "/home/p/.config/LibreCorsa/browser",
 		"/var/lib/snapd/snap/bin/chromium":                               "/home/p/snap/chromium/common/LibreCorsa",
@@ -21,6 +21,13 @@ func TestBrowserProfileDir(t *testing.T) {
 		if got := filepath.ToSlash(browserProfileDir(browser, "/home/p", root)); got != want {
 			t.Errorf("browserProfileDir(%q) = %q, want %q", browser, got, want)
 		}
+	}
+	// Another data folder takes the profile along; a sandboxed browser's stays in its sandbox
+	if got := filepath.ToSlash(browserProfileDir("/opt/google/chrome/chrome", "/home/p", "/mnt/games/LibreCorsa")); got != "/mnt/games/LibreCorsa/browser" {
+		t.Errorf("profile in another data folder = %q", got)
+	}
+	if got := filepath.ToSlash(browserProfileDir("/snap/bin/chromium", "/home/p", "/mnt/games/LibreCorsa")); got != "/home/p/snap/chromium/common/LibreCorsa" {
+		t.Errorf("a Snap's profile with another data folder = %q", got)
 	}
 }
 
