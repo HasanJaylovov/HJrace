@@ -25,6 +25,7 @@ import { addFinish, finishProblem, newResultBook, RESULT_CLOSE_MS, resultCloseMs
 import { AiOpponentField, AI_DRIVERS } from "../../src/lib/sim/ai-opponents";
 import { F1Physics2026 } from "../../src/lib/f1-physics-2026";
 import { getActiveTrackData } from "../../src/lib/track-data";
+import { FinalLapCue, finalLapState } from "../../src/lib/broadcast/final-lap";
 import { carPhysicsVersion } from "../../src/lib/sim/lap-types";
 
 const failures: string[] = [];
@@ -127,6 +128,10 @@ section("an online race: each car's own count at the time");
   // lap 4 then, and finish it at 400.5 s
   const race3 = new MultiplayerRace(start, L, "me", { name: "Me", code: "MEE", color: "#00ff00" }, roster);
   let hostFin: number | null = null;
+  // The final-lap notice, fed the HUD's status each frame as FinalLapNotice does, and the player's own last lap
+  const cue3 = new FinalLapCue();
+  let noticeAt3: number | null = null;
+  let playerFinalAt3: number | null = null;
   race3.lapClock.reset(L - 5);
   {
     let s = L - 5;
@@ -144,8 +149,14 @@ section("an online race: each car's own count at the time");
         f.raceTimeS,
       );
       race3.lapClock.update(s, f.raceTimeS, race3.lapsToRun(f.raceTimeS), race3.flagOut);
+      const st = race3.status(f, 50);
+      if (noticeAt3 === null && cue3.update(st, f.raceTimeS * 1000)) noticeAt3 = f.raceTimeS;
+      if (playerFinalAt3 === null && race3.lapClock.finishTimeS === null && finalLapState(st).player) playerFinalAt3 = f.raceTimeS;
     }
   }
+  check("the final-lap notice comes up as the time runs out (the leader is on the last lap then)", noticeAt3 !== null && noticeAt3 >= 300 && noticeAt3 < 300.2, String(noticeAt3));
+  // I was on lap 3 at the time (2 done), the host on its 4th: the race is 4 laps, and my last one starts as I cross the line
+  check("my lap counter says my last lap as I cross into it after the time (lap 4 of 4 from 300.5 s)", playerFinalAt3 !== null && Math.abs(playerFinalAt3 - 300.5) < 0.15, String(playerFinalAt3));
   check("the leader finishes the lap it was on at the time", hostFin !== null && hostFin > 300 && hostFin < 400, String(hostFin));
   check("then I finish the lap I was on when the leader took the flag", race3.lapClock.finishLaps === 4 && Math.abs((race3.lapClock.finishTimeS ?? 0) - 400.5) < 0.2, JSON.stringify({ laps: race3.lapClock.finishLaps, at: race3.lapClock.finishTimeS }));
 
@@ -191,8 +202,11 @@ section("an AI race of 5 minutes, run to its end");
   let totalAtUp: number | undefined;
   let leftBefore: number | undefined;
   let estimate = 0;
+  const cue = new FinalLapCue();
+  let noticeAt: number | null = null;
   for (let i = 0; i < 120 * 900 && field.phase !== "finished"; i++) {
     field.update(DT);
+    if (noticeAt === null && cue.update(field.status(), (racing ? raceS + DT : 0) * 1000) && racing) noticeAt = raceS + DT;
     if (field.phase === "racing" && !racing) {
       racing = true;
       estimate = field.raceLaps;
@@ -224,6 +238,7 @@ section("an AI race of 5 minutes, run to its end");
   check("the time left counts down", leftBefore !== undefined && Math.abs(leftBefore - 100) < 1, String(leftBefore));
   check("nobody takes the flag before the time is up", !finishedEarly && winS > LIMIT_S);
   check("the lap count is fixed when the time is up", totalAtUp === expected, `${totalAtUp} vs ${expected}`);
+  check("the final-lap notice comes up as the time runs out, not before", noticeAt !== null && noticeAt >= LIMIT_S && noticeAt < LIMIT_S + 0.1, String(noticeAt));
   check("the leader finishes the lap it was on: its first crossing after the time", winCross.length === expected && winCross[expected - 2] <= LIMIT_S && Math.abs(winCross[expected - 1] - winS) < 0.1, JSON.stringify(winCross.map((x) => Math.round(x))));
   const others = order.slice(1);
   check(
