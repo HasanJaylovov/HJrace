@@ -478,13 +478,17 @@ function LobbySettingsCards({
           id: "aiDrivers",
           label: tx("aiDrivers"),
           read: aiDrivers > 0 ? String(aiDrivers) : tx("aiDriversNone"),
-          edit: (
-            <Segmented<string>
-              value={String(Math.min(aiDrivers, aiCap))}
-              options={AI_DRIVER_OPTIONS.filter((n) => n <= aiCap).map((n) => ({ id: String(n), label: n === 0 ? tx("aiDriversNone") : String(n) }))}
-              onChange={(v) => set({ aiDrivers: Number(v) })}
-            />
-          ),
+          // A list for a desktop's seven choices (as the time scale's), the segments for a phone's three
+          edit: (() => {
+            const options = AI_DRIVER_OPTIONS.filter((n) => n <= aiCap).map((n) => ({ id: String(n), label: n === 0 ? tx("aiDriversNone") : String(n) }));
+            const value = String(Math.min(aiDrivers, aiCap));
+            const onChange = (v: string) => set({ aiDrivers: Number(v) });
+            return options.length > 4 ? (
+              <Select<string> value={value} options={options} onChange={onChange} />
+            ) : (
+              <Segmented<string> value={value} options={options} onChange={onChange} />
+            );
+          })(),
           hint: aiCap < MAX_ROOM_AI ? tx("aiDriversHintPhoneMax", { max: aiCap }) : tx("aiDriversHintMax", { max: aiCap }),
         }
       : null,
