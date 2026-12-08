@@ -172,6 +172,12 @@ public node lc_gt3_v8 {
             // [calibrated] with the spark curve: the dynamometer torque on the physics' crank curve (the
             // balance of performance's air restrictors are in it), within 5 % from 1900 to 8000 rpm
             max_burning_efficiency: 0.76,
+            // [calibrated] each combustion's efficiency drawn from 0..0.9 of its best where the charge is slow and
+            // diluted (idle, low revs, the overrun), up from the default 0.3..0.6: the same mean, so the same torque,
+            // but the uneven burns of long race cams at idle (cycle-to-cycle energy spread 6 -> 15 %, the idle
+            // wandering about +-60 rpm free) instead of one steady note (docs/cars/lc-gt3.md, "Idle")
+            burning_efficiency_randomness: 1.0,
+            low_efficiency_attenuation: 0.9,
             turbulence_to_flame_speed_ratio: turbulence_to_flame_speed_ratio()
         ),
         // [calibrated] the synthesizer's air noise and timing jitter, down from 1.0 and 0.5: at those the loops were a
