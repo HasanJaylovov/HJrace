@@ -52,6 +52,15 @@ interface EngineEntry extends LoopEntry {
 }
 interface TurboEntry extends LoopEntry {
   boost: number;
+  /**
+   * The loop's gain over the boost (bar, on `Lc26AudioManifest.turboMix`'s axis; a bank ported from its FMOD events): its
+   * event's own curve, every such loop sounding at once, with `turboMix` for the view
+   */
+  gain?: [number, number][];
+  /** With `gain`, its playback rate over the boost, [bar, rate] */
+  rate?: [number, number][];
+  /** With `gain`, its own gain over the throttle, [throttle, gain] */
+  throttle?: [number, number][];
 }
 interface TransmissionEntry extends LoopEntry {
   drivetrainSpeed: number;
@@ -216,10 +225,19 @@ export interface Lc26AudioManifest {
    * engine scale), and the highest road speed the event's parameter reaches (km/h)
    */
   transmissionMix?: { throttleGain: [number, number][]; view: Record<Lc26View, number>; maxSpeed?: number };
+  /**
+   * With turbo loops that carry a `gain` table: their level per view (the view's engine scale), the top of the event's
+   * boost parameter (the boost gauge, bar, is clamped to it) and its blow-off: the view's `blowoff_<view>` one-shot when
+   * the boost falls under `bovBelow`, at the throttle's gain on it (`bovThrottle`)
+   */
+  turboMix?: { view: Record<Lc26View, number>; maxBoost: number; bovBelow?: number; bovThrottle?: [number, number][] };
   oneshots: OneshotEntry[];
   /** The source's backfire (see `BackfireSpec`); a bank with one has no `lift` pops */
   backfire?: BackfireSpec;
-  /** The source's events this bank leaves silent (its limiter, a turbo the car has not got): nothing plays for them */
+  /**
+   * The source's events this bank leaves silent (its limiter, a turbo the car has not got), and a view's gear change its
+   * gear event plays nothing for (`gear_down_ext`): nothing plays for them
+   */
   silentEvents?: string[];
   /** Per view, the one-shots on its engine event's rpm sheet (see `RpmShotEntry`), played on the view's bus */
   rpmShots?: Partial<Record<Lc26View, RpmShotEntry[]>>;
@@ -752,6 +770,8 @@ export class Lc26SoundBank {
   };
   private turboOn: LoopGrid | null = null;
   private turboOff: LoopGrid | null = null;
+  /** The boost (on `turboMix`'s axis) the last update heard: its blow-off fires as the boost falls through `bovBelow` */
+  private prevTurboBoost = 0;
   private transOn: LoopGrid | null = null;
   private transOff: LoopGrid | null = null;
   private readonly oneshots = new Map<string, AudioBuffer[]>();
@@ -875,7 +895,14 @@ export class Lc26SoundBank {
       };
       this.engine[view] = { on: grid('on'), off: grid('off') };
     }
-    this.turboOn = new LoopGrid(ctx, this.bus, manifest.turbo.filter((e) => e.layer === 'on').map((e) => e.boost));
+    const turboOn = manifest.turbo.filter((e) => e.layer === 'on');
+    this.turboOn = new LoopGrid(
+      ctx,
+      this.bus,
+      turboOn.map((e) => e.boost),
+      turboOn.map((e) => e.gain),
+      turboOn.map((e) => (e.throttle || e.rate ? { throttle: e.throttle, rate: e.rate } : undefined))
+    );
     this.turboOff = new LoopGrid(ctx, this.bus, manifest.turbo.filter((e) => e.layer === 'off').map((e) => e.boost));
     const transOn = manifest.transmission.filter((e) => e.layer === 'on');
     this.transOn = new LoopGrid(
@@ -1375,9 +1402,22 @@ export class Lc26SoundBank {
     // Turbo (`boost` = gauge bar; pitched subtly with boost so spool rises naturally)
     const onnessExt = lerpTable(m.throttleCurve.ext, effThrottle);
     const boost = Math.max(0, inp.boostBarGauge);
-    const boostFade = engineAlive * Math.min(1, boost / 0.25) * (0.35 + 0.65 * Math.min(1, boost / 2.2));
-    this.turboOn?.update(boost, boostFade * Math.sin(onnessExt * Math.PI * 0.5), false, now, dt, tau);
-    this.turboOff?.update(boost, boostFade * Math.cos(onnessExt * Math.PI * 0.5), false, now, dt, tau);
+    const turboMix = m.turboMix;
+    if (turboMix && m.turbo.some((e) => e.gain)) {
+      // The source's turbo recording(s): each one's gain and rate over its event's boost parameter, at the view's level
+      const x = Math.min(turboMix.maxBoost, boost);
+      this.turboOn?.update(x, engineAlive * this.perView(turboMix.view), false, now, dt, tau, 0.02, 1, effThrottle);
+      // Its blow-off: as the boost falls into the low end of the event's boost sheet
+      if (turboMix.bovBelow !== undefined && this.prevTurboBoost >= turboMix.bovBelow && x < turboMix.bovBelow && engineAlive > 0) {
+        const g = turboMix.bovThrottle ? lerpTable(turboMix.bovThrottle, effThrottle) : 1;
+        if (g > 1e-3) this.playOneshot(`blowoff_${inp.view}`, g);
+      }
+      this.prevTurboBoost = x;
+    } else {
+      const boostFade = engineAlive * Math.min(1, boost / 0.25) * (0.35 + 0.65 * Math.min(1, boost / 2.2));
+      this.turboOn?.update(boost, boostFade * Math.sin(onnessExt * Math.PI * 0.5), false, now, dt, tau);
+      this.turboOff?.update(boost, boostFade * Math.cos(onnessExt * Math.PI * 0.5), false, now, dt, tau);
+    }
 
     // Transmission whine (`drivetrain_speed`; taken as road speed in km/h, clamped to its 0..300 range). A bank with
     // a `driveline` section, on physics that gives the driveshafts, takes the speed, the on/off blend and the level

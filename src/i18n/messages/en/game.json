@@ -278,10 +278,14 @@
     "gt3Detail": "Closed-wheel · ABS / TC",
     "proto": "Prototypes",
     "protoDetail": "Closed-wheel · high downforce · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Tube frame · V8 · slicks",
     "classic": "Classic GT & Touring",
     "classicDetail": "Sports prototypes, Group 4, Group A and JGTC · 1966–1998",
     "road": "Road cars",
-    "roadDetail": "Road-legal · street tyres"
+    "roadDetail": "Road-legal · street tyres",
+    "fs": "Formula Student",
+    "fsDetail": "Student-built single-seaters · bike engines"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",

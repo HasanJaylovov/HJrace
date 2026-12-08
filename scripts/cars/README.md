@@ -62,7 +62,7 @@ node --max-old-space-size=12288 scripts/cars/port_qvist_f1.mjs path/to/f1_2026_c
 
 # Assetto Corsa Car Porter (`port_ac_car.py`)
 
-`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below); vityaz's BMW M6 GT3 (`bmw-m6-gt3`) has no preset at all and takes the automatic one the porter works out from the car (`auto_preset`), plus its `AUTO_EXTRAS` (shift lights a script drives, which `digital_instruments.ini` doesn't list); Exzzeria's Pagani Zonda C12R (`zonda-c12r`) takes the automatic one alone. The kn5 reader, the hierarchy split and the paint bake are generic AC.
+`scripts/cars/port_ac_car.py` converts an Assetto Corsa car (its main `.kn5` plus one skin) into the same `CAR` / `BODY` / `STEER` / `WHEEL_xx` layout. Each car has a preset in `PRESETS`: its material table, the nodes and materials it leaves out, the skin files that override the kn5's, how its tyre meshes and spinning parts are named, and its windscreen. The Suzuki Liana 1.6 (`liana`) and the MTRacing 496R (`mtr-496r`) have hand-written material tables; gregsediting's Nissans (`nissan-r33-jgtc`, `nissan-r32-jtcc`) and Pfalzdriver's BMW M1 Procar (`bmw-m1-procar`), Volkswagen Scirocco GTX 16V (`vw-scirocco-gtx`) and Porsche 934 Turbo RSR (`porsche-934-rsr`) are `auto` presets (below); vityaz's BMW M6 GT3 (`bmw-m6-gt3`) has no preset at all and takes the automatic one the porter works out from the car (`auto_preset`), plus its `AUTO_EXTRAS` (shift lights a script drives, which `digital_instruments.ini` doesn't list); iballobar13's Mazda MX-5 NE GT4 (`mx5-gt4`) takes the automatic one too, plus its `AUTO_EXTRAS` (the rear wing posed at its setup default, which no clip sets); Exzzeria's Pagani Zonda C12R (`zonda-c12r`) takes the automatic one alone. The kn5 reader, the hierarchy split and the paint bake are generic AC.
 
 ```bash
 uv run --python 3.14 --no-project --with numpy --with pillow \
@@ -146,6 +146,12 @@ uv run ... port_ac_car.py <...>/wsc_legends_chaparral_2d_67 public/cars/chaparra
 # the M6 GT3: no preset; its kn5 isn't named after its folder
 uv run ... port_ac_car.py <...>/bm_bmw_m6_gt3 public/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb \
   --kn5 m6_gt3.kn5 --skins-out public/cars/bmw-m6-gt3/skins
+```
+
+```bash
+# the MX-5 GT4: no preset; its kn5 is named after its folder
+uv run ... port_ac_car.py <...>/ib13_mazda_mx5_ne_gt4 public/cars/mx5-gt4/model/mx5-gt4.glb \
+  --skins-out public/cars/mx5-gt4/skins
 ```
 
 ```bash

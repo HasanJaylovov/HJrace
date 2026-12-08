@@ -16,7 +16,7 @@ import {
   type CarQuality,
 } from "@/lib/cars/car-registry";
 import { ClassTag } from "@/components/ui/badges/ClassTag";
-import type { CarClassCode } from "@/components/ui/badges/class-colors";
+import { CLASS_CODE } from "@/components/ui/badges/class-colors";
 import { setCarSkin, useCarSkinId } from "@/lib/cars/car-skins";
 import { carPhysics, useF1ModPhysics } from "@/lib/cars/f1-mod-physics";
 import type { CustomLiveryColors, LiveryCategory, LiveryConfig } from "@/types/f1";
@@ -439,7 +439,6 @@ export const CarSkinPicker: React.FC<{
 };
 
 /** The registry's class ids on the kit's class codes (one colour table, in class-colors.ts) */
-const CLASS_CODE: Record<CarClassId, CarClassCode> = { f1: "openWheel", gt3: "gt3", proto: "proto", classic: "classic", road: "road" };
 
 /** A car on the online board of every car (src/lib/cars/board-tag.ts, shared with the home page) */
 export { carBoardTag } from "@/lib/cars/board-tag";

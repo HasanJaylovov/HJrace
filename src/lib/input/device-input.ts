@@ -208,6 +208,8 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "amg-gt3": 540,
   // 283° each way [spec car.ini STEER_LOCK]
   "bmw-m6-gt3": 566,
+  // 450° each way [spec car.ini STEER_LOCK]
+  "mx5-gt4": 900,
   liana: 1080,
   "mtr-496r": 480,
   // 270° each way [spec car.ini STEER_LOCK]

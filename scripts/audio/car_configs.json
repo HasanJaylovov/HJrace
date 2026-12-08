@@ -862,6 +862,45 @@
       "shift": { "style": "sequential", "cutS": 0.063, "throttleCut": true, "blip": { "level": 0.6, "riseS": 0.02, "holdS": 0.035, "endS": 0.09 } }
     }
   },
+  "mx5-gt4": {
+    "outDir": "public/cars/mx5-gt4/audio",
+    "limiterRpm": 7500,
+    "idleRpm": 1210,
+    "sourceDescription": "iballobar13's Mazda MX-5 NE GT4 mod (sfx/ib13_mazda_mx5_ne_gt4.bank), used with permission",
+    "intBank": "librecorsa-src/ib13_mazda_mx5_ne_src/ib13_mazda_mx5_ne_gt4/sfx/ib13_mazda_mx5_ne_gt4.bank",
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 }, "trackDb": { "a2658c8e": -3.0, "31785da1": -2.0, "5a11e9d5": 4.0, "4fd43d4e": -5.5, "51ad9cdb": 2.0, "b76e18ea": 0.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 }, "trackDb": { "f7e85c98": 0.5, "4b3d7144": -2.0, "3bc61f95": 3.0, "7600ac24": -2.0 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext" },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "turbo": { "event": "turbo", "bovDb": 1.03 },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "spatialDb": { "transmission": -4.26, "gear_int": -6.18, "gear_ext": -11.91, "backfire_int": 7.49, "backfire_ext": 1.71, "skid_int": -3.32, "skid_ext": -4.32, "tractioncontrol_int": 3.59, "tractioncontrol_ext": 1.7, "wheel": -7.13, "bodywork": 1.26, "turbo": -4.0 },
+      "outsideDb": { "transmission": -0.33, "wheel": -4.46, "bodywork": -0.34, "turbo": -6.68 }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.62,
+      "backfire": { "maxGas": 0.35, "minRpm": 5000, "maxRpm": 7500, "triggerGas": 0.8, "volumeIn": 0.85, "volumeOut": 1.0 },
+      "wind": { "speedGain0": 0.0, "speedGain1": 0.0, "volumeGain": 0.51 },
+      "tyreRolling": { "speedGain0": 0.0015, "speedGain1": 0.0001, "volumeGain": 0.6 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
+    }
+  },
   "ka100": {
     "outDir": "public/cars/ka100/audio",
     "limiterRpm": 16000,

@@ -3334,14 +3334,30 @@ def plan_ksanim_clips(clip_paths: dict[str, str], nodes: list[dict[str, Any]]) -
         except Exception:
             continue
         matched_tracks: dict[str, list[np.ndarray]] = {}
-        for tname, mats in tracks.items():
-            if not mats or tname not in by_name:
+        # Prefer transform node (kind == 1) when both dummy & mesh share a name
+        node_of = {tname: next((idx for idx in by_name[tname] if nodes[idx].get('kind') == 1), by_name[tname][0])
+                   for tname, mats in tracks.items() if mats and tname in by_name}
+        held = {tname for tname in node_of
+                if all(np.abs(np.asarray(m) - np.asarray(tracks[tname][0])).max() < 1e-6 for m in tracks[tname][1:])}
+        moving = {node_of[t] for t in node_of if t not in held}
+
+        def above_moving(idx: int) -> bool:
+            for m in moving:
+                cur = nodes[m].get('parent')
+                while cur is not None:
+                    if cur == idx:
+                        return True
+                    cur = nodes[cur].get('parent')
+            return False
+
+        for tname, chosen in node_of.items():
+            # A parent of a node the clip moves, held in one transform through the whole clip, isn't animated: exporters
+            # write the moving node's parents along with it (iballobar13's pedal and wing clips carry the car's root
+            # node and COCKPIT_HR), and taking those as animated would move every mesh under them out of the static body
+            if tname in held and above_moving(chosen):
                 continue
-            # Prefer transform node (kind == 1) when both dummy & mesh share a name
-            cands = by_name[tname]
-            chosen = next((idx for idx in cands if nodes[idx].get('kind') == 1), cands[0])
             animated_node_indices.add(chosen)
-            matched_tracks[tname] = mats
+            matched_tracks[tname] = tracks[tname]
         if matched_tracks:
             clips[cname] = matched_tracks
 

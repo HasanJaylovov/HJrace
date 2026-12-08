@@ -768,6 +768,11 @@ AUTO_EXTRAS = {
                            for i in range(8)],
                   'blinkRpm': 6500, 'blinkHz': 4},
     ),
+    # iballobar13's Mazda MX-5 NE GT4: the rear wing (and its moving bolts) at the setup's default angle, 40 of 0-70,
+    # where the kn5 has it at 0 (setup.ini WING_2, aero.ini WING_2 ANGLE, wing_animations.ini ANIMATION_0)
+    'ib13_mazda_mx5_ne_gt4': dict(
+        part_poses={'REAR_WING': ('Rear_Wing.ksanim', 57), 'GEO_Bolts_RW_Move': ('Rear_Wing.ksanim', 57)},
+    ),
 }
 # The car folders the presets were written for
 PRESET_BY_FOLDER = {'suzuki_liana': 'liana', 'mt_mtr_496r': 'mtr-496r',
@@ -1311,6 +1316,14 @@ def auto_spec(m, stats, preset, by_name=None):
         alpha = d['alpha'] / 255.0
     else:
         tex = diff
+    if tex is None and diff and diff.lower() in {n.lower() for n in preset.get('skin_textures', ())} \
+            and name not in preset.get('paint', ()):
+        # A map a livery replaces stays a map where the default skin's is one flat colour (iballobar13's rear wing,
+        # carbon until a livery paints it, and race numbers the default skin leaves clear): each livery's file goes in
+        # its place
+        spec.pop('detail', None)
+        tex = multimap_bake_key(m, stats) if t is not None else diff
+        colour, alpha = None, 1.0
 
     if glass:
         mode = 'BLEND'

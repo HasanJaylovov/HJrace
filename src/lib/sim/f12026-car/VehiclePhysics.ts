@@ -942,7 +942,7 @@ export function springForce(deflection: number, s: SuspensionSettingUnits): numb
   if (deflection <= 0) return 0;
   const km = s.wheel_rate;
   const kh = s.helper_rate;
-  if (kh <= 0 || s.helper_range <= 0) return km * deflection;
+  if (kh <= 0 || s.helper_range <= 0) return km * deflection + 0.5 * (s.progressive_rate ?? 0) * deflection * deflection;
   const ks = (km * kh) / (km + kh);
   const bound = (s.helper_range * kh) / ks;
   return deflection <= bound ? ks * deflection : ks * bound + km * (deflection - bound);
@@ -953,7 +953,10 @@ export function springDeflectionFor(force: number, s: SuspensionSettingUnits): n
   if (force <= 0) return 0;
   const km = s.wheel_rate;
   const kh = s.helper_rate;
-  if (kh <= 0 || s.helper_range <= 0) return force / km;
+  if (kh <= 0 || s.helper_range <= 0) {
+    const p = s.progressive_rate ?? 0;
+    return p > 0 ? (Math.sqrt(km * km + 2 * p * force) - km) / p : force / km;
+  }
   const ks = (km * kh) / (km + kh);
   const bound = (s.helper_range * kh) / ks;
   return force <= ks * bound ? force / ks : bound + (force - ks * bound) / km;
@@ -4839,6 +4842,11 @@ export class VehiclePhysics {
       if (gb.upshiftNeutralS !== undefined && this.sinceUpshiftS < gb.upshiftNeutralS) engage = 0;
       // Running electric the motor turns with the gearbox, no clutch between them to slip
       else if (this.electricOnly) engage = 1;
+      // The control unit's clutch on an up-shift: let out over its release, slipping the engine's excess away
+      const uc = gb.upshiftClutch;
+      if (uc && !this.electricOnly && this.sinceUpshiftS < uc.homeS) {
+        engage = Math.min(engage, clamp((this.sinceUpshiftS - uc.releaseS) / Math.max(1e-6, uc.homeS - uc.releaseS), 0, 1));
+      }
     }
 
     // ---- manual-clutch stall & starter / bump-start recovery

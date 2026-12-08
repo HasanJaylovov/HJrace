@@ -278,10 +278,14 @@
     "gt3Detail": "封閉輪賽車 · ABS／TC",
     "proto": "原型賽車",
     "protoDetail": "封閉輪賽車 · 高下壓力 · TC",
+    "stock": "Stock Car 賽車",
+    "stockDetail": "管架車身 · V8 · 光頭胎",
     "classic": "經典 GT 與房車",
     "classicDetail": "運動原型車、Group 4、Group A 與 JGTC · 1966–1998",
     "road": "市售車",
-    "roadDetail": "合法上路 · 街道胎"
+    "roadDetail": "合法上路 · 街道胎",
+    "fs": "大學生方程式",
+    "fsDetail": "學生自製單座賽車 · 機車引擎"
   },
   "circuitQuality": {
     "originalBadge": "原創",

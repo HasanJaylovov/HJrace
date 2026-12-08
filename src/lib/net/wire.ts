@@ -611,7 +611,7 @@ const COLLISION_MODES: readonly CollisionMode[] = ['on', 'ghost_lap1', 'off', 'p
 const version = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 1e6 ? v : undefined);
 // Every class id, kept by the compiler: a class added to the registry fails here until it is listed (no value import:
 // the Worker loads this file without the car registry)
-const CAR_CLASS_RULE_IDS: Record<CarClassRule, true> = { any: true, f1: true, gt3: true, proto: true, classic: true, road: true };
+const CAR_CLASS_RULE_IDS: Record<CarClassRule, true> = { any: true, f1: true, gt3: true, proto: true, stock: true, classic: true, road: true, fs: true };
 const CAR_CLASSES = Object.keys(CAR_CLASS_RULE_IDS) as readonly CarClassRule[];
 
 /**
@@ -624,6 +624,7 @@ export const VEHICLE_CLASS_BY_MODEL: Readonly<Record<VehicleModelId, CarClassId>
   'f12026-car': 'f1',
   'amg-gt3': 'gt3',
   'bmw-m6-gt3': 'gt3',
+  'mx5-gt4': 'gt3',
   liana: 'road',
   'mtr-496r': 'proto',
   'zonda-c12r': 'proto',
@@ -645,10 +646,10 @@ export function vehicleClassOf(vehicle: VehicleModelId): CarClassId {
 }
 
 /**
- * Which classes start rolling online, as their series do: the GT3s and the sports prototypes. The single-seaters, the
- * classics and the road cars stand. Kept by the compiler: a class added to the registry fails here until it is listed
+ * Which classes start rolling online, as their series do: the GTs, the sports prototypes and the stock cars. The
+ * single-seaters, the classics and the road cars stand. Kept by the compiler: a class added to the registry fails here until it is listed
  */
-const ROLLING_START_BY_CLASS: Readonly<Record<CarClassId, boolean>> = { f1: false, gt3: true, proto: true, classic: false, road: false };
+const ROLLING_START_BY_CLASS: Readonly<Record<CarClassId, boolean>> = { f1: false, gt3: true, proto: true, stock: true, classic: false, road: false, fs: false };
 
 /**
  * How a car class's online races start. A scheduled race starts this way for its car (cloudflare/api/race.ts), and a

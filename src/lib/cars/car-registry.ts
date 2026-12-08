@@ -5,6 +5,7 @@ import { BMW_M4_GT3_SOUND, F1_2026_SOUND, type CarSoundSource } from "@/lib/sim/
 import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
+import { MX5_GT4_SOUND } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
@@ -48,6 +49,7 @@ export type BuiltInCarId =
   | "amg-gt3"
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
+  | "mx5-gt4"
   | "mtr-496r"
   | "zonda-c12r"
   | "lc-lmdh"
@@ -66,7 +68,7 @@ export type BuiltInCarId =
  * The kinds of car, one menu category each; a car's year groups it within its class. Class ids live only in code
  * and the menus' state (saved choices are `CarId`s, an online room's rule is `CarClassRule`), so they can be renamed.
  */
-export type CarClassId = "f1" | "gt3" | "proto" | "classic" | "road";
+export type CarClassId = "f1" | "gt3" | "proto" | "stock" | "classic" | "road" | "fs";
 
 export interface CarClass {
   id: CarClassId;
@@ -140,6 +142,7 @@ type PhysicsCheckKey = "amgGt3" | "lc26" | "lc25" | "f12026" | "lmdh" | "liana" 
 const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "amg-gt3": "amgGt3",
   "bmw-m6-gt3": "modRelease",
+  "mx5-gt4": "modRelease",
   lc26: "lc26",
   lc25: "lc25",
   "f12026-car": "f12026",
@@ -336,6 +339,20 @@ const ZONDA_C12R_SKINS: readonly CarSkin[] = [
   },
 ];
 
+/**
+ * The MX-5's seven liveries, from iballobar13's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]: the
+ * GLB's own silver first, which changes nothing
+ */
+const MX5_GT4_SKINS: readonly CarSkin[] = [
+  { id: "00_silver", name: "Silver", swatch: ["#888888", "#585858"], files: [] },
+  { id: "00_soul_red_metallic", name: "Soul Red Metallic", swatch: ["#880808", "#180808"], files: ["body.jpg"] },
+  { id: "56_mazdaspeed", name: "#56 Mazdaspeed", swatch: ["#f8f8f8", "#0888f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "5_nerol", name: "#5 Nerol", swatch: ["#f8e808", "#780808"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "67_mazdaspeed", name: "#67 Mazdaspeed", swatch: ["#f8f8f8", "#080868"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "70_mazdaspeed", name: "#70 Mazdaspeed", swatch: ["#780808", "#f8f8f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+  { id: "77_katayama", name: "#77 Katayama", swatch: ["#f8d808", "#08a858"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+];
+
 export interface CarDefinition {
   id: CarId;
   classId: CarClassId;
@@ -394,11 +411,17 @@ export interface CarDefinition {
 
 export const CAR_CLASSES: readonly CarClass[] = [
   { id: "f1", get title() { return t("game.carClass.f1"); }, get sub() { return t("game.carClass.f1Detail"); }, color: "#CCFF00" },
-  { id: "gt3", title: "GT3", get sub() { return t("game.carClass.gt3Detail"); }, color: "#00E5FF" },
+  // GT: the GT3s and the GT4s race in one class, under the id `gt3` (saved choices and online rooms keep it)
+  { id: "gt3", title: "GT", get sub() { return t("game.carClass.gt3Detail"); }, color: "#00E5FF" },
   { id: "proto", get title() { return t("game.carClass.proto"); }, get sub() { return t("game.carClass.protoDetail"); }, color: "#B388FF" },
+  { id: "stock", get title() { return t("game.carClass.stock"); }, get sub() { return t("game.carClass.stockDetail"); }, color: "#FF2A3C" },
   { id: "classic", get title() { return t("game.carClass.classic"); }, get sub() { return t("game.carClass.classicDetail"); }, color: "#FFD23F" },
   { id: "road", get title() { return t("game.carClass.road"); }, get sub() { return t("game.carClass.roadDetail"); }, color: "#FF8A3D" },
+  { id: "fs", get title() { return t("game.carClass.fs"); }, get sub() { return t("game.carClass.fsDetail"); }, color: "#00E676" },
 ];
+
+/** The classes whose cars are open-cockpit single-seaters: no cabin, no windscreen, wings and a floor */
+export const OPEN_WHEEL_CLASSES: ReadonlySet<CarClassId> = new Set<CarClassId>(["f1", "fs"]);
 
 /** GT, prototype and classic racing tyre sidewall packs (gt-tyre-sidewall.ts, CREDITS.md) */
 const SAGATRON_GT_TYRES = { author: "sagatron918", url: "https://www.paypal.me/SagarNaikB" };
@@ -538,6 +561,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb",
     skins: BMW_M6_GT3_SKINS,
     sound: BMW_M6_GT3_SOUND,
+  },
+  {
+    id: "mx5-gt4",
+    classId: "gt3",
+    title: "Mazda MX-5 NE GT4",
+    sub: "2027 · 2.0 L turbo four · GT4",
+    badge: "MX-5 GT4",
+    quality: "own",
+    // iballobar13's mod: model, liveries, sound and physics, used with the author's permission (CREDITS.md)
+    credit: {
+      title: "Mazda MX-5 NE GT4",
+      author: "iballobar13",
+      url: "https://www.overtake.gg/downloads/mazda-mx-5-ne-gt4-rallygt.87402/",
+      authorUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.overtake.gg/downloads/mazda-mx-5-ne-gt4-rallygt.87402/",
+    },
+    physics: "mx5-gt4",
+    // The mod's year [spec ui_car.json]
+    year: 2027,
+    modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
+    skins: MX5_GT4_SKINS,
+    sound: MX5_GT4_SOUND,
   },
   {
     id: "mtr-496r",

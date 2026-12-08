@@ -51,6 +51,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 283° of rim lock on its 15:1 rack, on a 2.9 m wheelbase
     lockKappa: Math.tan((283 / 15) * (Math.PI / 180)) / 2.9,
   },
+  // Measured 2026-12-08 on the mod's own tyre tables: a GT4, it corners 10-20 % under the M6 and 25-36 % under the AMG
+  // up to 234 km/h. It tops out at its 7500 rpm limiter near 258 km/h, so it slows at 75 and 85 m/s
+  'mx5-gt4': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.228, 1.24, 1.272, 1.32, 1.381, 1.446, 1.538, 1.798],
+    brakeG: [1.407, 1.538, 1.609, 1.683, 1.768, 1.833, 1.896, 1.98],
+    accelG: [0.677, 0.561, 0.378, 0.281, 0.169, 0.077, -0.297, -0.378],
+    // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
+    lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
+  },
   // Measured 2026-11-12 on the rigid-body engine the LC26 ships on (`lc26-engine.ts`); traction again 2026-11-23 under
   // the 2026 F1 rules' energy (`ers-2026.ts`: the FIA's power curve, Overtake's in practice)
   lc26: {

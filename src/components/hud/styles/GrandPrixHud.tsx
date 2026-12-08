@@ -16,17 +16,15 @@ import type { CarTelemetry, TireCompound } from "@/types/f1";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import { TEMPERATURE_LABEL, temperatureIn } from "@/lib/settings/units";
 import {
-  CLASSIC_CAR_IDS,
   HUD_GAIN,
   HUD_LOSS,
   HUD_SHIFT,
   HUD_SLATE,
   NO_TIME,
-  PROTO_CAR_IDS,
-  ROAD_CAR_IDS,
   formatDeltaFit,
   formatGap,
   formatLapClock,
+  hudClassCode,
   formatLapTime,
   lapClockMs,
   formatSpeed,
@@ -37,6 +35,7 @@ import {
   playerOutWord,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
+import { isOpenWheelCode } from "@/components/ui/badges/class-colors";
 import { ersButtons } from "../ers-buttons";
 import { ProximityRadar } from "../ProximityRadar";
 import { anchor, formatOnce, gearLabel, MiniMap, type HudDesignProps } from "./hud-style-parts";
@@ -110,15 +109,6 @@ function tyreWearColor(wearPct: number): string {
   if (wearPct < 35) return "#22c55e";
   if (wearPct < 65) return "#eab308";
   return "#ef4444";
-}
-
-function carClassOf(carId: string | undefined): "openWheel" | "gt3" | "road" | "proto" | "classic" {
-  if (!carId) return "openWheel";
-  if (carId.includes("gt3")) return "gt3";
-  if (ROAD_CAR_IDS.has(carId)) return "road";
-  if (PROTO_CAR_IDS.has(carId)) return "proto";
-  if (CLASSIC_CAR_IDS.has(carId)) return "classic";
-  return "openWheel";
 }
 
 function sessionLabel(t: CarTelemetry, w: GrandPrixWords): string {
@@ -489,7 +479,7 @@ export const GrandPrixHud: React.FC<HudDesignProps> = ({
   const pitGap = usePitGap();
   const race = t.race;
   const channels = t.f12026;
-  const isFormulaCar = carClassOf(channels?.carId) === "openWheel";
+  const isFormulaCar = isOpenWheelCode(hudClassCode(channels?.carId));
   const isHaloMode = cameraMode === "tv_pod" && isFormulaCar;
 
   const lap = useDisplayLap(t);

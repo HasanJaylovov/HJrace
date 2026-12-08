@@ -267,11 +267,30 @@ export interface TurboData {
    */
   throttleInBoostLaw?: boolean;
   /**
+   * With `throttleInBoostLaw`: the throttle plate as the boost law reads it, [plate, share] (a turbo that makes no
+   * boost under part of its travel, Assetto Corsa's EXT_GAS_CURVE). The torque still follows the plate itself. Unset:
+   * the plate
+   */
+  gasCurve?: LutPoints;
+  /**
    * Anti-lag: with a forward gear in, the engine over `minRpm` and the throttle plate under `belowPlate`, the rotor is held
    * at no less than `boost` (in `maxBoost`'s units), so it has that much made when the throttle opens again. It adds no
    * torque while the throttle stays shut (the torque follows the boost the plate asks for). Unset: no anti-lag
    */
   antiLag?: { boost: number; belowPlate: number; minRpm: number };
+}
+
+/** A table read at `x`, linear between its points and held at its ends */
+function lerpPoints(t: LutPoints, x: number): number {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (x <= t[i][0]) {
+      const [x0, y0] = t[i - 1];
+      const [x1, y1] = t[i];
+      return x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    }
+  }
+  return t[t.length - 1][1];
 }
 
 /** Full-load steady-state boost of `turbo` at `rpm` */
@@ -282,7 +301,8 @@ export function turboSteadyBoost(turbo: TurboData, rpm: number): number {
 /** The steady-state boost `turbo` asks for at `rpm` with the throttle plate at `plate` (0..1) */
 export function turboBoostAsked(turbo: TurboData, rpm: number, plate: number): number {
   if (!turbo.throttleInBoostLaw) return turboSteadyBoost(turbo, rpm) * plate;
-  return turbo.maxBoost * Math.min(1, Math.max(0, (plate * rpm) / turbo.referenceRpm)) ** turbo.gamma;
+  const gas = turbo.gasCurve ? lerpPoints(turbo.gasCurve, plate) : plate;
+  return turbo.maxBoost * Math.min(1, Math.max(0, (gas * rpm) / turbo.referenceRpm)) ** turbo.gamma;
 }
 
 /**
@@ -415,6 +435,12 @@ export interface GearBoxData {
    * shove of a flat shift. With it the engine is not re-aligned
    */
   upshiftNeutralS?: number;
+  /**
+   * The control unit works the clutch on an up-shift, as it does on a down-shift (`downshift`): out from the paddle,
+   * starting home at `releaseS` and fully home at `homeS` (s from the paddle), its capacity rising linearly between, so
+   * the engine's excess over the new gear slips away instead of shoving the driven wheels. Unset: the clutch stays home
+   */
+  upshiftClutch?: { releaseS: number; homeS: number };
   /**
    * The up-shift cut (`upshiftCutS`) is the driver's foot off the pedal, a road car's: the throttle shuts as well as the
    * spark, so the engine slows on its overrun drag through the change. Without it, a race car's ignition cut: the
@@ -881,6 +907,11 @@ export interface SuspensionSettingUnits {
   helper_rate: number;
   /** Helper travel before it goes coil-bound (m) */
   helper_range: number;
+  /**
+   * With no helper: the main spring's rate grows this much per metre of its deflection (N/m²), so it pushes
+   * `wheel_rate`·x + ½·`progressive_rate`·x². Unset: linear
+   */
+  progressive_rate?: number;
 }
 
 /** Third (heave) element on the axle */

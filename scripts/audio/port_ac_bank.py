@@ -1717,22 +1717,37 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
     their powers add; here every loop plays from the start together, and copies of one recording at one pitch would add
     as amplitudes (or comb-filter, from different offsets). One loop at their powers' sum (as gain over rpm times gain
     over throttle, the sum's first singular pair) gives FMOD's level without the copies. The loudest voice keeps its
-    root, rate and offset"""
+    offset; the group's pace (one voice whose rate every other voice keeps wherever it sounds, the loudest when it
+    does) gives the loop its root and rate. A voice's rate is only its own over its instrument's range: past it, held
+    at its end, where it no longer sounds"""
+
+    def heard_at(rec: dict[str, Any]) -> list[float]:
+        return [x for x, g in rec["gain"] if g > 1e-6 and x >= 100.0]
+
+    def keeps_pace(rec: dict[str, Any], pace: dict[str, Any]) -> bool:
+        heard = heard_at(rec)
+        return bool(heard) and all(abs(_rate_at(rec, x) / max(1e-9, _rate_at(pace, x)) - 1.0) < 0.005 for x in heard)
+
     for layer in mix["layers"].values():
         groups: list[list[dict[str, Any]]] = []
+        paces: list[dict[str, Any]] = []
         for rec in sorted(layer["recordings"], key=lambda r: -r["energy"]):
-            heard = [x for x, g in rec["gain"] if g > 1e-6 and x >= 100.0]
-            for group in groups:
-                lead = group[0]
-                if lead["sample"] == rec["sample"] and heard and all(
-                    abs(_rate_at(rec, x) / max(1e-9, _rate_at(lead, x)) - 1.0) < 0.005 for x in heard
-                ):
+            for k, group in enumerate(groups):
+                if group[0]["sample"] != rec["sample"]:
+                    continue
+                if keeps_pace(rec, paces[k]):
                     group.append(rec)
+                    break
+                # (this voice's rate is the one the group's voices keep where they sound, and it sounds past them)
+                if heard_at(rec) and all(keeps_pace(r, rec) for r in group):
+                    group.append(rec)
+                    paces[k] = rec
                     break
             else:
                 groups.append([rec])
+                paces.append(rec)
         recordings = []
-        for group in groups:
+        for group, pace in zip(groups, paces):
             if len(group) == 1:
                 recordings.append(group[0])
                 continue
@@ -1742,8 +1757,10 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
             u, sv, vt = np.linalg.svd(np.sqrt(power))
             gp, sp = np.abs(u[:, 0]) * sv[0], np.abs(vt[0])
             gx, st = gp * sp.max(), sp / max(1e-12, sp.max())
+            lead = {k: v for k, v in group[0].items() if k != "rate"} if pace is not group[0] else group[0]
+            paced = {"root": pace["root"], **({"rate": pace["rate"]} if "rate" in pace else {})} if pace is not group[0] else {}
             recordings.append({
-                **group[0], "gain": [(x, float(v)) for x, v in zip(xs, gx)], "throttle": _thin([(t, float(v)) for t, v in zip(ts, st)]),
+                **lead, **paced, "gain": [(x, float(v)) for x, v in zip(xs, gx)], "throttle": _thin([(t, float(v)) for t, v in zip(ts, st)]),
                 "instances": sum(r["instances"] for r in group), "energy": float(np.sum(gx ** 2)),
                 **({"fx": [part for r in group for part in r.get("fx", [])]} if any("fx" in r for r in group) else {}),
             })
@@ -2217,7 +2234,11 @@ def port_events_from_bank(
       release from the event's `decay` curve
     - wind, tyreRolling, bodywork: one loop each, with `gain` and `rate` tables over road speed (the suspension's travel
       speed for the bodywork)
-    - silent: events that must play nothing (the port stops if one does), listed as `silentEvents`
+    - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
+      `turboMix` (the view's scale, the parameter's top); its blow-off multi instrument on the boost sheet as
+      `blowoff_<view>` one-shots, played as the boost falls under `turboMix.bovBelow` (`bovDb`: dB on them alone)
+    - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
+      change its gear event leaves silent, e.g. `gear_down_ext`)
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
@@ -2502,10 +2523,17 @@ def port_events_from_bank(
         for view in ("int", "ext"):
             insts = event_instruments(tables, gear[view])
             for role, state in (("gear_up", 1.0), ("gear_down", 0.0)):
-                values = {"state": state, "Distance": float(spec.get("distanceM", 1.0))}
+                # (the listener behind the car, as the engine's `fixed` cone and the backfires hold it: some banks fade
+                # their gear changes over the cone angle)
+                values = {"state": state, "Distance": float(spec.get("distanceM", 1.0)), "Event Cone Angle": 0.0}
                 active = [i for i in sounding(insts, values) if i["wav"] is not None]
                 # (A multi instrument: its recordings, one picked per change)
                 multis = [i for i in sounding(insts, values) if i["wav"] is None and i["playlist"]]
+                if not active and not multis:
+                    # (nothing on that half of the sheet: the source plays no sound for that change in that view)
+                    print(f"[port_ac_bank] {gear[view]}: nothing sounds at state {state}, no {role}_{view}")
+                    manifest.setdefault("silentEvents", []).append(f"{role}_{view}")
+                    continue
                 if len(active) + len(multis) != 1:
                     raise ValueError(f"{gear[view]}: {len(active)} recordings and {len(multis)} multi instruments at state {state}")
                 if multis:
@@ -2538,7 +2566,7 @@ def port_events_from_bank(
             if len(insts) != 1:
                 raise ValueError(f"{bf[view]}: not one multi instrument")
             mu = insts[0]
-            values = {"throttle": 0.0, "Event Cone Angle": 0.0}
+            values = {"throttle": 0.0, "Event Cone Angle": 0.0, "Distance": float(spec.get("distanceM", 1.0))}
             db0 = instrument_level_db(tables, mu, values)
             ts = _curve_grid(0.0, 1.0, _curve_points(tables, mu, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
             section["throttleGain"][view] = [[round(t, 4), round(lin(instrument_level_db(tables, mu, {**values, "throttle": t}) - db0), 5)] for t in ts]
@@ -2580,12 +2608,16 @@ def port_events_from_bank(
     if tc:
         entry: dict[str, Any] = {"gain": {}, "rate": {}}
         for view in ("int", "ext"):
-            insts = [i for i in event_instruments(tables, tc[view]) if i["wav"] is not None]
+            insts = [i for i in event_instruments(tables, tc[view]) if i["wav"] is not None or i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{tc[view]}: not one recording")
             inst = insts[0]
             db = instrument_level_db(tables, inst, {"decay": 0.0})
-            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
+            # (a multi instrument, which picks one of its recordings per cut: its first, at its own level within it)
+            rec = inst if inst["wav"] is not None else tables.insts[inst["playlist"][0]]
+            if rec is not inst:
+                db += FMOD_INST_VOLUME_TIMES * rec["volumeDb"]
+            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(rec))
             if "file" not in entry:
                 used_samples.add(f"tc:{sname}")
                 loop, ch = loop_file("tc.ogg", raw, whole)
@@ -2596,6 +2628,69 @@ def port_events_from_bank(
             entry["gain"][view] = round(at_view(view, tc[view], db) * native, 6)
             entry["rate"][view] = round(2.0 ** (instrument_pitch_st(tables, inst, {"decay": 0.0}) / 12.0), 5)
         manifest["tractionControl"] = entry
+
+    # Turbo: its looping recordings, each a loop with its gain and playback rate over the event's boost parameter (as
+    # the player's boost axis; `turboMix.maxBoost` its top) and its throttle curve; its blow-off, a multi instrument on
+    # the low end of the boost sheet, as `blowoff_<view>` one-shots at their level at a shut throttle, played as the
+    # boost falls into that range (`turboMix.bovBelow`) with the throttle's curve on it (`turboMix.bovThrottle`)
+    tb = spec.get("turbo")
+    if tb:
+        boost = tb.get("boostParam", "boost")
+        bmax = float(next(p["max"] for p in tables.params.values() if p["name"] == boost))
+        held = {"throttle": 1.0, "bov": 0.0, "bov_decay": 0.0, "Event Cone Angle": 0.0, "Distance": float(spec.get("distanceM", 1.0)),
+                **tb.get("fixed", {})}
+        insts = event_instruments(tables, tb["event"])
+        loops = [i for i in insts if i["wav"] is not None and i["loop"] != 0]
+        if not loops:
+            raise ValueError(f"{tb['event']}: no looping recording")
+        entries = []
+        for n, inst in enumerate(loops, start=1):
+            xs = sorted({round(float(x), 4) for x in np.linspace(0.0, bmax, 41)} | {round(p[0], 4) for p in _curve_points(tables, inst, boost) if 0.0 <= p[0] <= bmax})
+            ts = sorted({round(float(t), 4) for t in np.linspace(0.0, 1.0, 21)} | {round(p[0], 4) for p in _curve_points(tables, inst, "throttle") if 0.0 <= p[0] <= 1.0})
+            top = instrument_level_db(tables, inst, {**held, boost: bmax})
+            sname, raw = (bank.get_whole_loop if whole else bank.get)(wav_of(inst))
+            used_samples.add(f"turbo:{sname}")
+            loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            native = rms(raw)
+            stages = fx_of(inst, {**held, boost: bmax})
+            if stages:
+                baked = apply_track_effects(loop, [(1.0, [(1.0, stages)])], 1.0)
+                native *= rms(baked) / max(1e-9, rms(loop))
+                loop = baked
+            loop = scale_under_peak(loop, BANK_MIX_FILE_RMS) if whole else level_signal(loop, BANK_MIX_FILE_RMS)
+            fn = f"turbo_{n}.ogg"
+            ch = encode_ogg(ffmpeg, loop, out_dir / fn, quality=4)
+            k = native / max(1e-9, rms(loop))
+            thr = _thin([(t, lin(instrument_level_db(tables, inst, {**held, boost: bmax, "throttle": t}) - top)) for t in ts])
+            entries.append({
+                "file": fn, "fsbName": sname, "layer": "on", "boost": round(bmax + 0.01 * (n - 1), 2), "channels": ch, "rms": round(rms(loop), 4),
+                "gain": [[x, round(lin(instrument_level_db(tables, inst, {**held, boost: x})) * k, 6)] for x in xs],
+                "rate": [[x, round(2.0 ** (instrument_pitch_st(tables, inst, {**held, boost: x}) / 12.0), 5)] for x in xs],
+                **({"throttle": [[round(t, 4), round(g, 5)] for t, g in thr]} if any(abs(g - 1.0) > 1e-3 for _t, g in thr) else {}),
+            })
+        manifest["turbo"] = entries
+        mix: dict[str, Any] = {"view": {v: round(at_view(v, tb["event"], 0.0), 6) for v in ("int", "ext")}, "maxBoost": bmax}
+        bovs = [i for i in insts if i["playlist"] and i["sheet"] and i["sheet"][0] == boost]
+        if len(bovs) > 1:
+            raise ValueError(f"{tb['event']}: {len(bovs)} multi instruments on the {boost!r} sheet")
+        if bovs:
+            mu = bovs[0]
+            # `bovDb`: the blow-off's own offset from the loop, measured against the runtime (the event's spatialDb and
+            # outsideDb are fitted to its loop)
+            bov_db = float(tb.get("bovDb", 0.0))
+            values = {**held, boost: max(0.0, mu["sheet"][1]), "throttle": 0.0}
+            db0 = instrument_level_db(tables, mu, values)
+            ts = _curve_grid(0.0, 1.0, _curve_points(tables, mu, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
+            mix["bovBelow"] = round(min(mu["sheet"][2], bmax), 4)
+            mix["bovThrottle"] = [[round(t, 4), round(lin(instrument_level_db(tables, mu, {**values, "throttle": t}) - db0), 5)] for t in ts]
+            for view in ("int", "ext"):
+                for n, g in enumerate(mu["playlist"], start=1):
+                    sub = tables.insts[g]
+                    rate = 2.0 ** ((instrument_pitch_st(tables, mu, values) + sub["pitch"]) / 12.0)
+                    manifest["oneshots"].append(oneshot(f"blowoff_{view}", int(tables.wav_index[sub["wav"]]),
+                                                        at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"] + bov_db), rate, n,
+                                                        stages=fx_of(mu, values)))
+        manifest["turboMix"] = mix
 
     # Wind, tyres rolling, bodywork: the recordings that sound at the held parameters, mixed into one loop (they share
     # their track's curves), with gain and rate tables over the driving parameter and, from sounds.ini, the volume AC's
@@ -2647,7 +2742,8 @@ def port_events_from_bank(
         if loud:
             raise ValueError(f"{name}: {len(loud)} instruments sound at {values}")
         silent.append(name)
-    manifest["silentEvents"] = silent
+    # (after any view's gear change the source leaves silent, `gear_down_ext`)
+    manifest["silentEvents"] = manifest.get("silentEvents", []) + silent
 
 
 def port_car(
