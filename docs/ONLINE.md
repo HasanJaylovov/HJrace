@@ -16,7 +16,8 @@ In rooms and open races, other drivers see your **Name**, three-letter **Code**,
 1. Open **Multiplayer** from the main menu or the pause menu.
 2. Click **Host a room** to generate a 6-character room code (letters and digits, omitting `I`, `O`, `0`, and `1` to prevent typos). Use **Copy invite link** or **Share** (on devices with a native share sheet) to invite friends, or click **New room** to open a fresh lobby with a new code.
 3. Guests can enter the code under **Join a friend's room** and click **Join**, or open the invite link directly to join automatically once the circuit finishes loading.
-4. Streaming or recording? Turn on **Streamer mode** in the Private room card. It hides the room code on screen (the code, the connection lines and the join field) and takes `?room=` out of the address bar once you have joined. **Copy invite link** still copies the real link, so you can send it off stream. The choice stays on this device.
+4. Running a league? **Room code and password** under **Host a room** keeps one code every week and adds a password. [Running a league](LEAGUES.md) covers that, the race director's calls and exporting results.
+5. Streaming or recording? Turn on **Streamer mode** in the Private room card. It hides the room code on screen (the code, the connection lines and the join field) and takes `?room=` out of the address bar once you have joined. **Copy invite link** still copies the real link, so you can send it off stream. The choice stays on this device.
 
 A few ground rules for rooms:
 
