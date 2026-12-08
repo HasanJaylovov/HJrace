@@ -13,7 +13,7 @@ import { Icon } from "@/components/ui/icons/Icon";
 import { ArrowKeys, KeyCap } from "@/components/ui/prompts";
 import { useFocusNav } from "@/components/menu/useFocusNav";
 import { ClipExportButton, type ClipExportProps } from "./ClipExport";
-import { HUD_BEST, HUD_CAUTION, HUD_GAIN, HUD_GLASS, HUD_INFO, HUD_LBL, HUD_LOSS, HUD_YELLOW } from "./hud-format";
+import { HUD_BEST, HUD_CAUTION, HUD_CYAN, HUD_GAIN, HUD_GLASS, HUD_LBL, HUD_LOSS, HUD_WHITE } from "./hud-format";
 import { HUD_CHOSEN, HUD_CONTROL, HUD_IDLE } from "./styles/hud-style-parts";
 import { usePhoneLayout } from "./styles/PhoneHud";
 
@@ -21,13 +21,16 @@ const SPEEDS = [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4] as const;
 const PHONE_SPEEDS = [-1, 0.5, 1, 2] as const;
 /** Arrow-key seek step (s) */
 const SEEK_STEP_S = 5;
-/** Each kind of highlight's mark on the timeline */
+/**
+ * Each kind of highlight's mark on the timeline, six apart in either palette (the colour-blind one moves the semantic
+ * colours: chalk and cyan stay put)
+ */
 const HIGHLIGHT_COLOR: Record<ReplayHighlightKind, string> = {
   contact: HUD_LOSS,
   wall: HUD_CAUTION,
   overtake: HUD_GAIN,
-  offTrack: HUD_YELLOW,
-  slide: HUD_INFO,
+  offTrack: HUD_WHITE,
+  slide: HUD_CYAN,
   fastestLap: HUD_BEST,
 };
 /** A small tag beside the replay clock (the kept race, the window's last minutes) */
