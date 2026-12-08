@@ -59,6 +59,7 @@ const check = (name: string, ok: boolean, detail = '') => {
     check(`auto on Medium and Low draws fewer, Low no more than Medium (${tag})`, med > 0 && low > 0 && low <= med, `medium ${med}, low ${low}`);
     check(`auto stands for one of the choices (${tag})`, MAX_VISIBLE_CARS_CHOICES.includes(med) && MAX_VISIBLE_CARS_CHOICES.includes(low));
   }
+  check('auto never goes below 8 (4 measured no better than 8)', (['low', 'medium'] as const).every((q) => autoMaxVisibleCars(q, true) >= 8 && autoMaxVisibleCars(q, false) >= 8));
   check('a phone draws no more than a desktop on auto', (['low', 'medium'] as const).every((q) => autoMaxVisibleCars(q, true) <= autoMaxVisibleCars(q, false)));
   const own = (['low', 'medium', 'high', 'ultra'] as const).every((q) => resolveMaxVisibleCars(8, q, true) === 8 && resolveMaxVisibleCars(0, q, true) === 0);
   check("the player's own number stays through a preset change", own);

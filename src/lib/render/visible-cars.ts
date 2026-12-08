@@ -38,23 +38,23 @@ export const HOLD_S = 0.6;
 export type GraphicsPresetName = "low" | "medium" | "high" | "ultra";
 
 /**
- * The limit "auto" stands for on a preset (0: every car): High and Ultra draw every car; Medium and Low on a desktop 12
- * and 8; a phone or tablet (a mobile-class GPU and CPU) 8 on Medium and 4 on Low.
+ * The limit "auto" stands for on a preset (0: every car): High and Ultra draw every car; Medium and Low 12 on a desktop
+ * and 8 on a phone or tablet (a mobile-class GPU and CPU).
  *
- * Measured 8 Dec 2026 (Monaco, 23 AI cars, headless Chromium on an M4 Max, the page's CPU per frame): Medium 12.0 ms
- * with every car, 10.2 ms at 8 and 10.1 ms at 4; at a 4x CPU slowdown (a phone's CPU) Medium about 56 ms against 48 and
- * 46 ms, Low 38.5 ms against 32.9 and 32.7 ms; the bunched pack right after the start 17.2 ms against 15.4 and 15.3 ms.
- * Draw calls barely move (the far cars were already one instanced draw a model): the gain is the hidden cars' per-frame
- * work, about 0.12 ms a car on the desktop. 8 and 4 come out alike once the nearest cars are drawn, so phones take 4 only
- * on Low
+ * Measured 8 Dec 2026 (Monaco, headless Chromium on an M4 Max, the page's CPU per frame). With 23 AI cars: Medium
+ * 12.0 ms with every car, 10.2 ms at 8 and 10.1 ms at 4; at a 4x CPU slowdown (a phone's CPU, the page's thread only)
+ * Medium about 56 ms against 48 and 46 ms, Low 38.5 ms against 32.9 and 32.7 ms; the bunched pack right after the start
+ * 17.2 ms against 15.4 and 15.3 ms. Draw calls barely move (the far cars were already one instanced draw a model): the
+ * gain is the hidden cars' per-frame work, about 0.12 ms a car on the desktop. With the offline race's 11 AI cars, Low
+ * at 4x: 33.3 ms against 32.9 ms at 8, within the noise. So the limit pays in big fields (online races of up to 24
+ * cars), 4 buys nothing over 8, and auto never goes below 8; on a desktop it keeps 12, which an offline race never
+ * reaches
  */
 export function autoMaxVisibleCars(quality: GraphicsPresetName, touch: boolean): MaxVisibleCarsChoice {
   if (quality === "high" || quality === "ultra") return 0;
-  if (quality === "medium") return touch ? 8 : 12;
-  return touch ? 4 : 8;
+  return touch ? 8 : 12;
 }
 
-/** The limit in force: the player's own choice, or the preset's for "auto" (0: every car) */
 export function resolveMaxVisibleCars(setting: MaxVisibleCarsSetting, quality: GraphicsPresetName, touch: boolean): MaxVisibleCarsChoice {
   return setting === "auto" ? autoMaxVisibleCars(quality, touch) : setting;
 }
