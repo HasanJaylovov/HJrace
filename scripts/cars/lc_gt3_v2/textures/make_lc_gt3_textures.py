@@ -7,7 +7,8 @@ disc's, which is laid out round the disc's centre. Colour maps are sRGB modulato
 base colour factor tints, so one map serves several colours and a far LOD's "factor x map mean" stays right. Data
 maps: normal (OpenGL / glTF: +G up), ORM-style packs (R occlusion, G roughness, B metalness: glTF's channels, so the
 exporter embeds the file as it is) and the carbon's anisotropy (glTF KHR_materials_anisotropy: RG direction, B
-strength). No logos; the only text is the cabin's own legends (below).
+strength). The only logo is LibreCorsa's own mark on the nose badge, made from the brand's icon; the only text is the
+cabin's own legends (below).
 
 Sizes (the real-world tile each covers, as lc_gt3_materials.py maps them):
     carbon_twill_*     512 px, 64 mm: 2x2 twill, 16 tows of 4 mm a side
@@ -19,6 +20,8 @@ Sizes (the real-world tile each covers, as lc_gt3_materials.py maps them):
     legend_console.png 1024 x 1432, the switch panel's 216 x 302 mm plate: plain function names engraved white
     legend_wheel.png   2048 x 1152, the wheel's face (320 x 180 mm): the label by each of its controls
     display_*.png      the wheel's and the dash's screen pages (emissive stills; the game redraws the wheel's live)
+    nose_emblem.png    512 px, the nose badge's field: public/branding/icon-512.png (the LibreCorsa mark, which
+                       `npm run brand` draws from src/components/ui/logo/geometry.ts), its clear corners filled
 The legends and pages are laid out by ../lc_gt3_legends.py and set in Inter (SIL Open Font License) where it is
 installed, else DejaVu Sans Bold; they are drawn, not random, so --only legends,displays repeats them exactly.
 """
@@ -566,6 +569,16 @@ def displays(out):
     im.resize(LG.DASH_SCREEN["px"], Image.LANCZOS).save(os.path.join(out, LG.DASH_SCREEN["file"]), "PNG", optimize=True)
 
 
+def emblem(out):
+    """nose_emblem.png: the LibreCorsa mark as the brand draws it, its clear corners filled with the badge's darkest
+    colour (they fall outside the badge's outline, so only the texture's filtering ever reaches them)"""
+    src = os.path.join(HERE, "..", "..", "..", "..", "public", "branding", "icon-512.png")
+    im = Image.open(src).convert("RGBA")
+    base = Image.new("RGBA", im.size, (0x07, 0x08, 0x0C, 255))
+    base.alpha_composite(im)
+    base.convert("RGB").save(os.path.join(out, "nose_emblem.png"), optimize=True)
+
+
 def preview(out, sheet):
     names = sorted(f for f in os.listdir(out) if f.endswith((".jpg", ".png")))
     ims = [Image.open(os.path.join(out, f)).convert("RGB").resize((256, 256)) for f in names]
@@ -588,7 +601,7 @@ def main():
     o = ap.parse_args()
     os.makedirs(o.out, exist_ok=True)
     makers = dict(carbon=carbon, grille=grille, tyre=tyre, fabric=fabric, alcantara=alcantara, brake_disc=brake_disc, legends=legends,
-                  displays=displays)
+                  displays=displays, emblem=emblem)
     for k, f in makers.items():
         if o.only and k not in o.only.split(","):
             continue

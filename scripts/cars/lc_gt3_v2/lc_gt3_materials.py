@@ -120,6 +120,8 @@ SPECS = {
     "steer_label_print": dict(map="legend_wheel.png", uv="sheet", color=(0.02, 0.02, 0.022), rough=0.5, metal=0.0),
     "INT_DISPLAY": dict(emit="display_wheel.png", uv="sheet", color=(0.004, 0.004, 0.005), rough=0.2, metal=0.0, emit_strength=1.6),
     "dash_lcd_page": dict(emit="display_dash.png", uv="sheet", color=(0.004, 0.004, 0.005), rough=0.2, metal=0.0, emit_strength=1.6),
+    # the nose badge's field: LibreCorsa's mark (lc_gt3_v2.build_badge lays it; the picture is the brand's own icon)
+    "nose_emblem": dict(map="nose_emblem.png", uv="sheet", color=(0.03, 0.035, 0.05), rough=0.18, metal=0.0),
     # plain values
     "trim_black_satin": dict(color=(0.022, 0.022, 0.024), rough=0.55, metal=0.0),
     # (no coat on the rims and callipers: the game takes any coated material for paint and gives it its satin

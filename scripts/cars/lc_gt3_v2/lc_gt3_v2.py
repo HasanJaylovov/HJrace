@@ -256,55 +256,130 @@ def build_mirrors(v1, pal, probe, m, n_span=22, n_sec=24):
     return out
 
 
-# The nose badge, the car's own mark: a long hexagon with pointed ends, an alloy frame round teal enamel, and one alloy
-# chevron across it. Abstract on purpose: no lettering, no wings, nothing borrowed from a real maker's emblem.
-BADGE = dict(z=0.533, half_w=0.048, half_h=0.0125, shoulder=0.033, frame=0.003, h_frame=0.0028, h_field=0.0012,
-             sink=0.0015, chevron=dict(half_w=0.014, rise=0.0068, bar=0.0032))
+# The nose badge: LibreCorsa's own mark (public/branding/librecorsa-mark.svg, drawn from src/components/ui/logo/geometry.ts)
+# where the concept wears its emblem, on the centre line between the grille and the bonnet's shut line. The badge's
+# outline (two corners chamfered, two rounded) is a thin plate bent to the nose: a slim alloy bezel round a field that
+# carries the mark's picture (textures/nose_emblem.png, which make_lc_gt3_textures.py makes from the brand's own icon).
+# z: its centre's height (the concept's emblem, cast back through the front camera); size: the badge's side (m);
+# h_*: heights over the paint; sink: how far its walls reach into the paint; grid: the field's mesh spacing
+BADGE = dict(z=0.526, size=0.052, bezel=0.0010, h_bezel=0.0020, h_field=0.0013, sink=0.0008, grid=0.0045)
+# The badge's outline in the mark's own units (its 128 square, y down): M28 6 H110 Q122 6 122 18 V98 L98 122 H18
+# Q6 122 6 110 V28 Z. It spans 6..122 each way; the icon its picture is made from covers 5..123 (the tight view box)
+MARK_PATH = [("L", 28, 6), ("L", 110, 6), ("Q", 122, 6, 122, 18), ("L", 122, 98), ("L", 98, 122), ("L", 18, 122),
+             ("Q", 6, 122, 6, 110), ("L", 6, 28)]
+MARK_SPAN, MARK_PICTURE = 116.0, 118.0
+
+
+def mark_outline(size, step, curve=6):
+    """The badge's outline, `size` metres across, centred, y up, anticlockwise; no edge longer than `step`"""
+    k = size / MARK_SPAN
+    to = lambda x, y: np.array([(x - 64.0) * k, (64.0 - y) * k])
+    pts, last = [], to(*MARK_PATH[-1][-2:])
+    for seg in MARK_PATH:
+        end = to(*seg[-2:])
+        if seg[0] == "Q":
+            c = to(seg[1], seg[2])
+            pts += [(1 - t) ** 2 * last + 2 * (1 - t) * t * c + t * t * end for t in np.linspace(0, 1, curve + 1)[1:]]
+        else:
+            m = max(1, int(math.ceil(np.linalg.norm(end - last) / step)))
+            pts += [last + (end - last) * t for t in np.linspace(0, 1, m + 1)[1:]]
+        last = end
+    P = np.array(pts)
+    area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+    return P if area > 0 else P[::-1]
+
+
+def inset_loop(P, d):
+    """An anticlockwise outline moved in by d, each point along its corner's mitre (straight runs stay straight)"""
+    out = []
+    for i in range(len(P)):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % len(P)]
+        t0, t1 = (b - a) / np.linalg.norm(b - a), (c - b) / np.linalg.norm(c - b)
+        n0, n1 = np.array([-t0[1], t0[0]]), np.array([-t1[1], t1[0]])
+        out.append(b + (n0 + n1) * d / (1.0 + float(n0 @ n1)))
+    return np.array(out)
+
+
+def _inside(q, P):
+    """Whether q is inside the outline P"""
+    x, y, ins = q[0], q[1], False
+    for i in range(len(P)):
+        (x0, y0), (x1, y1) = P[i - 1], P[i]
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            ins = not ins
+    return ins
+
+
+def _triangulate(poly, loose=(), hole=None):
+    """Triangles filling `poly` (through any `loose` points inside it), less those inside `hole`: (points, triangles)"""
+    from mathutils.geometry import delaunay_2d_cdt
+    k = len(poly)
+    pts = [Vector((float(p[0]), float(p[1]))) for p in poly]
+    edges = []
+    if hole is not None:
+        edges = [(k + i, k + (i + 1) % len(hole)) for i in range(len(hole))]
+        pts += [Vector((float(p[0]), float(p[1]))) for p in hole]
+    pts += [Vector((float(p[0]), float(p[1]))) for p in loose]
+    out = delaunay_2d_cdt(pts, edges, [list(range(k))], 1, 1e-7)
+    V = [np.array(c[:2]) for c in out[0]]
+    tris = []
+    for f in out[2]:
+        for j in range(1, len(f) - 1):
+            t = (f[0], f[j], f[j + 1])
+            if hole is not None and _inside(sum(V[i] for i in t) / 3.0, hole):
+                continue
+            tris.append(t)
+    return V, tris
 
 
 def build_badge(v1, pal, parts, probe, b=BADGE):
-    """The badge on the nose's centre line above the grille, lying on the surface; returns its place or None"""
-    SD = _sides()
+    """The nose badge (see BADGE) on the nose's centre line, bent to the surface; returns its place or None"""
+    import lc_gt3_materials as MAT
     loc, nor = probe.hit((0.0, -3.0, b["z"]), (0.0, 1.0, 0.0), 2.5)
     if loc is None:
         return None
     n = np.array(nor, float); n[0] = 0.0; n /= np.linalg.norm(n)
     u = np.array([1.0, 0.0, 0.0]); v = np.cross(n, u)
     v = v if v[2] > 0 else -v
-    O = np.array(loc, float) - n * b["sink"]
+    O = np.array(loc, float)
+    under = {}
 
     def at(q, h):
-        return tuple(O + u * q[0] + v * q[1] + n * (b["sink"] + h))
+        """The nose under q (the badge's plane coordinates), lifted h along the badge's normal"""
+        key = (round(float(q[0]), 6), round(float(q[1]), 6))
+        if key not in under:
+            p = O + u * key[0] + v * key[1]
+            hit, _n = probe.hit(tuple(p + n * 0.03), tuple(-n), 0.08)
+            under[key] = p if hit is None else np.array(hit, float)
+        return tuple(under[key] + n * h)
 
-    P = SD.Pieces()
-
-    def prism(poly, h0, h1, slot):
-        k = len(poly)
-        P.add([at(q, h1) for q in poly], [tuple(range(k))], slot, want=n)
-        for i in range(k):
-            a, c = poly[i], poly[(i + 1) % k]
-            e = np.array([c[0] - a[0], c[1] - a[1]]); out = u * e[1] - v * e[0]
-            P.add([at(a, h0), at(c, h0), at(c, h1), at(a, h1)], [(0, 1, 2, 3)], slot, want=out)
-
-    W, H, S = b["half_w"], b["half_h"], b["shoulder"]
-    outer = [(-W, 0.0), (-S, -H), (S, -H), (W, 0.0), (S, H), (-S, H)]
-    inner = [tuple(q) for q in SD.inset_convex(outer, b["frame"])]
-    # the frame: its outer wall, its top as a ring, its inner wall down to the enamel
-    k = len(outer); hf, he = b["h_frame"], b["h_field"]
-    for i in range(k):
-        j = (i + 1) % k
-        e = np.array([outer[j][0] - outer[i][0], outer[j][1] - outer[i][1]]); out = u * e[1] - v * e[0]
-        P.add([at(outer[i], -b["sink"]), at(outer[j], -b["sink"]), at(outer[j], hf), at(outer[i], hf)], [(0, 1, 2, 3)], 0, want=out)
-        P.add([at(outer[i], hf), at(outer[j], hf), at(inner[j], hf), at(inner[i], hf)], [(0, 1, 2, 3)], 0, want=n)
-        P.add([at(inner[i], he), at(inner[j], he), at(inner[j], hf), at(inner[i], hf)], [(0, 1, 2, 3)], 0, want=-out)
-    P.add([at(q, he) for q in inner], [tuple(range(k))], 1, want=n)
-    c = b["chevron"]; cw, cr, cb = c["half_w"], c["rise"], c["bar"]
-    for sgn in (-1.0, 1.0):   # the chevron's two arms, meeting at its point
-        arm = [(0.0, cr), (0.0, cr - cb * 1.25), (sgn * cw, -cr), (sgn * (cw + cb), -cr)]
-        prism(arm if sgn > 0 else arm[::-1], he, hf, 0)
-    o = P.emit("nose_badge", [pal["badge"], pal["enamel"]])
+    outer = mark_outline(b["size"], b["grid"])
+    inner = inset_loop(outer, b["bezel"])
+    half, g = 0.5 * b["size"], b["grid"]
+    grid = [np.array([x, y]) for x in np.arange(-half, half + 1e-9, g) for y in np.arange(-half, half + 1e-9, g)]
+    clear = inset_loop(inner, 0.4 * g)
+    grid = [q for q in grid if _inside(q, clear)]
+    P = _sides().Pieces()
+    hb, hf, hs = b["h_bezel"], b["h_field"], -b["sink"]
+    V, T = _triangulate(inner, grid)                       # the field, with the mark's picture
+    for t in T:
+        P.add([at(V[i], hf) for i in t], [(0, 1, 2)], 1, want=n)
+    V, T = _triangulate(outer, hole=inner)                 # the bezel's face
+    for t in T:
+        P.add([at(V[i], hb) for i in t], [(0, 1, 2)], 0, want=n)
+    for loop, h0, h1, sgn in ((outer, hs, hb, 1.0), (inner, hf, hb, -1.0)):   # its outer wall, and its inner one
+        for i in range(len(loop)):
+            a, c = loop[i], loop[(i + 1) % len(loop)]
+            e = c - a; out = (u * e[1] - v * e[0]) * sgn
+            P.add([at(a, h0), at(c, h0), at(c, h1), at(a, h1)], [(0, 1, 2, 3)], 0, want=out)
+    o = P.emit("nose_badge", [pal["badge"], v1.mat("nose_emblem", (0.03, 0.035, 0.05), rough=0.18)])
     parts.append(o)
-    return dict(at=[round(float(x), 3) for x in O], width=round(2 * W, 3))
+    # where its picture lies: the mark's tight view box over the badge's plane (lc_gt3_materials, UV mode "sheet")
+    w = b["size"] * MARK_PICTURE / MARK_SPAN
+    MAT.SHEETS["nose_emblem"] = (O.copy(), u.copy(), v.copy(), w, w, "world")
+    lift = [float((p - (O + u * k[0] + v * k[1])) @ n) for k, p in under.items()]
+    return dict(at=[round(float(x), 4) for x in O], size=b["size"], tris=len(P.f) + sum(len(f) == 4 for f in P.f),
+                bend_mm=round(1000 * (max(lift) - min(lift)), 2))
 
 
 def build_parts(v1, pal, parts, probe, probe_nose=None, p=P):
