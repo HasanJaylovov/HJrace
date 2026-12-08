@@ -226,11 +226,11 @@ export const longRaceLapsFor = (minutes: number, lapS: number): number => timedR
  * prototypes (the LMDh and the MTR), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
  * no kart track, no drift layout). An online race has no pit stops (drive-session.ts: the pit stop is off in one), so
  * a long race runs on one set of tyres, the one each driver picks (it runs on their own setups). Each pair here was run
- * as a 45-minute race of five AI cars with no stops on the car's hardest dry tyre (a scratchpad probe of the AI race,
- * 8 Dec 2026): no car out or a lap down, and the most worn tyre of the field at most 0.76 of the way to its grip cliff
+ * as a 45-minute race of five AI cars with no stops on the car's hardest dry tyre (scripts/ai/lib/stand-in-race.ts with
+ * the field's pit lane taken away, 8 Dec 2026): no car out or a lap down, and the most worn tyre of the field at most 0.76 of the way to its grip cliff
  * at 45 minutes. A softer tyre may not last (the LC26's and the LMDh's softs reach the cliff past half distance), so
  * the Races card tells the driver to pick one that does. A lone entrant races the AI instead, as an AI race with pit
- * stops on the default tyres; that race was run too (the timed race, 45 minutes, five AI cars, on the same probe, for
+ * stops on the default tyres; that race was run too (the timed race, 45 minutes, five AI cars, on the same harness, for
  * all but the VIR and Sachsenring pairs, which were clean with stops on an earlier run): every car finished, on the lap
  * after the time. Left out: a car whose hardest tyre reaches the cliff, or nearly, by 45 minutes (Riverside in the LC26
  * and the R33, Grobnik in the R33, VIR North in the R32, the Porsche 934), and AI races with cars out or laps down, or
