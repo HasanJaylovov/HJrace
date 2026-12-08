@@ -50,7 +50,7 @@ const PRE_0010 = sql(
   "0008_awards.sql",
   "0009_lap_setup.sql",
 );
-const FULL = `${PRE_0010}\n${sql("0010_driver_profile_index.sql", "0017_board_best.sql", "0021_board_best_realism.sql")}`;
+const FULL = `${PRE_0010}\n${sql("0010_driver_profile_index.sql", "0017_board_best.sql", "0021_board_best_realism.sql", "0022_lap_damage.sql")}`;
 const NOW = Date.UTC(2026, 10, 23, 12);
 
 let seq = 0;
@@ -244,6 +244,9 @@ async function main(): Promise<void> {
     await addLap(rawDb, { name: "Alice", track: "dunsfold", vehicle: "lc26", physics: PHYSICS_VERSION, ms: 60_000 });
     await addLap(rawDb, { name: "Alice", track: "okayama", vehicle: "lc26", event: "2026-W47", ms: 70_000 });
     await addLap(rawDb, { name: "Alice", track: "made_up_track", vehicle: "lc26", ms: 50_000 });
+    // Car damage (0022): on for Alice's Spielberg LC26 lap, off for her Sachsenring one, unknown for the GT3's
+    await rawDb.prepare("UPDATE laps SET damage = 1 WHERE name_key = 'alice' AND track_id = 'spielberg' AND vehicle = 'lc26' AND lap_time_ms = 71000").run();
+    await rawDb.prepare("UPDATE laps SET damage = 0 WHERE name_key = 'alice' AND track_id = 'sachsenring'").run();
     // Store a private driver key hash in `drivers` to verify nothing private ever leaks
     await rawDb
       .prepare("INSERT INTO drivers (name_key, key_hash, claimed_at, last_seen) VALUES (?, ?, ?, ?)")
@@ -288,6 +291,11 @@ async function main(): Promise<void> {
         spLc.position === 3 &&
         spLc.boardSize === 4,
       JSON.stringify(spLc && { ms: spLc.lapTimeMs, pos: spLc.position, size: spLc.boardSize, assists: spLc.conditions.assists }),
+    );
+    check(
+      "api: each lap says its damage: on, off, and nothing when unknown",
+      spLc?.conditions.damage === true && saLc?.conditions.damage === false && spGt !== undefined && !("damage" in spGt.conditions),
+      JSON.stringify([spLc?.conditions.damage, saLc?.conditions.damage, spGt?.conditions.damage]),
     );
     check(
       "api: spielberg gt3 is P1 of 2 and sachsenring lc26 is P1 of 3",

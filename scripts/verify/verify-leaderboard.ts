@@ -41,7 +41,7 @@ import { join } from 'node:path';
 import { handleApi } from '../../cloudflare/api/index';
 import { BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, LAP_REFUSED, lapRefusal, boardKeyOf, loadBoardBest, loadChallengeBest, MOD_LAP, OLDER_PHYSICS_LAP, parseRemoteBoard, saveBoardBest, saveChallengeBest } from '../../src/lib/net/leaderboard';
 import { BOARD_SENTENCES, boardWords } from '../../src/lib/net/board-words';
-import { pinOwnRow } from '../../src/lib/net/board-client';
+import { DEFAULT_BOARD_FILTER_PREFS, parseBoardEntry, parseBoardFilterPrefs, pinOwnRow } from '../../src/lib/net/board-client';
 import { bindText } from '../../src/lib/text';
 import { BANNED, boardDeps, driverNameKey, isBanned, listLaps, lookupDriver, OLDER_PHYSICS, renameDriver, sha256Hex, submitLap, type BoardDeps } from '../../cloudflare/api/board';
 import { adminBanDriver, adminLiftBan, adminListBans } from '../../cloudflare/api/admin';
@@ -484,8 +484,9 @@ check('the server refuses a lap gaining speed past its car\'s cap', (() => {
 })());
 
 // 3. The board API -----------------------------------------------------------------------------------------------------
-// With the boards' order kept per driver (0017) and per realism (0021): the reads take it; the pre-0009 board below still ranks the laps
-const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql', '0017_board_best.sql', '0021_board_best_realism.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
+// With the boards' order kept per driver (0017) and per realism (0021): the reads take it; the pre-0009 board below still ranks the laps.
+// With each lap's damage (0022); the pre-0022 board in the damage checks takes laps without it
+const schema = ['0001_lap_boards.sql', '0007_lap_input.sql', '0009_lap_setup.sql', '0017_board_best.sql', '0021_board_best_realism.sql', '0022_lap_damage.sql'].map((f) => readFileSync(join(__dirname, '../../cloudflare/migrations', f), 'utf8')).join('\n');
 const ghosts = fakeR2();
 // A Wednesday noon in a week whose challenge is the test lap's circuit and car (RISE Motordrome's short lap, the 2026 prototype)
 let nowMs = Date.UTC(2026, 10, 11, 12);
@@ -1059,6 +1060,68 @@ async function main(): Promise<void> {
     check('mods: a lap on a shipped circuit still passes the server check', checkLap(rec).ok);
   }
 
+  // --- Damage on each lap (migration 0022): on, off or unknown; unknown never reads as on ---
+  {
+    const dmgPost = async (d: BoardDeps, rec: LapRecording, key: string, ip: string) =>
+      submitLap(d, new Request('https://librecorsa.test/api/laps', { method: 'POST', body: JSON.stringify({ rec, driverKey: key }), headers: { 'CF-Connecting-IP': ip } }));
+    const dmgList = async (d: BoardDeps, query = '') => {
+      const res = await listLaps(d, new URL(`https://librecorsa.test/api/laps?track=rwanda_official_short&vehicle=lc26&physics=${CURRENT}${query}`));
+      return { status: res.status, body: res.body as ListAnswer & { error?: string } };
+    };
+    const full = { assists: 'pro' as const, realism: 'full' as const };
+    const on = variant(1.02, 'Damage On', { ...full, damage: true });
+    const off = variant(1.01, 'Damage Off', { ...full, damage: false });
+    const { damage: _unsaid, ...unsaidConditions } = { ...real.conditions!, ...full };
+    const unsaid: LapRecording = { ...variant(1.0, 'Old Game'), conditions: unsaidConditions };
+    const db = fakeD1(schema);
+    const d: BoardDeps = { db, ghosts: fakeR2(), eventRule: challengeProblem, now: () => nowMs };
+    const stored = [
+      await dmgPost(d, on, 'c'.repeat(43), '10.20.0.1'),
+      await dmgPost(d, off, 'd'.repeat(43), '10.20.0.2'),
+      await dmgPost(d, unsaid, 'e'.repeat(43), '10.20.0.3'),
+    ];
+    check('damage: laps with damage on, off and unsaid all go on the board', stored.every((r) => r.status === 200), stored.map((r) => r.status).join('/'));
+    const cols = (await db.prepare('SELECT name_key, damage FROM laps ORDER BY name_key').all<{ name_key: string; damage: number | null }>()).results;
+    check('damage: stored as 1, 0 and NULL', cols.map((r) => `${r.name_key}=${r.damage}`).join(',') === 'damage off=0,damage on=1,old game=null', cols.map((r) => `${r.name_key}=${r.damage}`).join(','));
+    const all = (await dmgList(d)).body;
+    const said = Object.fromEntries(all.laps.map((l) => [l.name, (l.conditions as { damage?: boolean }).damage]));
+    check('damage: the board says on, off, and nothing for unknown', all.total === 3 && said['Damage On'] === true && said['Damage Off'] === false && !('damage' in (all.laps.find((l) => l.name === 'Old Game')?.conditions ?? {})), JSON.stringify(said));
+    const onOnly = (await dmgList(d, '&damage=1&name=old%20game')).body;
+    check('damage: damage=1 keeps only laps with damage on (unknown is not on)', onOnly.total === 1 && onOnly.laps.length === 1 && onOnly.laps[0].name === 'Damage On' && onOnly.me === null, onOnly.laps.map((l) => l.name).join(','));
+    for (const bad of ['0', 'yes', 'true']) {
+      const r = await dmgList(d, `&damage=${bad}`);
+      check(`damage: damage=${bad} is refused`, r.status === 400 && r.body.error === 'Unknown filter value', `${r.status} ${r.body.error ?? ''}`);
+    }
+    check('damage: an empty damage= is no filter', (await dmgList(d, '&damage=')).body.total === 3);
+    // Damage is not part of a lap's class: a faster lap with damage off takes the place of a slower one with it on
+    const faster = await dmgPost(d, variant(1.005, 'Damage On', { ...full, damage: false }), 'c'.repeat(43), '10.20.0.4');
+    const after = (await dmgList(d, '&damage=1')).body;
+    check('damage: one lap per driver and class, the fastest, whatever its damage', faster.status === 200 && after.total === 0, `${faster.status}, ${after.total} on the damage board`);
+
+    // A board before migration 0022 (a rolling deploy): it takes laps and answers the filter with an empty board
+    const pre0022 = schema.replace(readFileSync(join(__dirname, '../../cloudflare/migrations/0022_lap_damage.sql'), 'utf8'), '');
+    const oldDb = fakeD1(pre0022);
+    const old: BoardDeps = { db: oldDb, ghosts: fakeR2(), eventRule: challengeProblem, now: () => nowMs };
+    const oldStored = await dmgPost(old, on, 'c'.repeat(43), '10.20.1.1');
+    check('damage: a board without the column still takes a lap with damage on', oldStored.status === 200, String(oldStored.status));
+    const oldFilter = await dmgList(old, '&damage=1');
+    check('damage: and answers the damage filter with an empty board', oldFilter.status === 200 && oldFilter.body.total === 0 && oldFilter.body.laps.length === 0, `${oldFilter.status} ${oldFilter.body.total}`);
+    // Then migrated: the lap stored before reads as unknown, never as on
+    await oldDb.prepare(readFileSync(join(__dirname, '../../cloudflare/migrations/0022_lap_damage.sql'), 'utf8').replace(/^--.*$/gm, '').trim()).run();
+    const migrated = (await dmgList(old)).body;
+    check('damage: after the migration an older lap reads as unknown', migrated.total === 1 && !('damage' in migrated.laps[0].conditions), JSON.stringify(migrated.laps[0]?.conditions));
+    check('damage: and the damage filter leaves it out', (await dmgList(old, '&damage=1')).body.total === 0);
+
+    // The game's side: the filter and the saved toggles
+    const row = (damage?: boolean) => ({ ...all.laps[0], trackId: 'rwanda_official_short', vehicle: 'lc26', code: 'DMG', sectorTimesMs: [1, 1, 1], recordedAt: nowMs, conditions: { ...all.laps[0].conditions, damage } });
+    const fits = () => true;
+    check('damage: the game keeps a lap with damage on under the filter', parseBoardEntry(row(true), 'rwanda_official_short', fits, { damage: true })?.conditions?.damage === true);
+    check('damage: and leaves out laps with damage off or unknown', parseBoardEntry(row(false), 'rwanda_official_short', fits, { damage: true }) === null && parseBoardEntry(row(undefined), 'rwanda_official_short', fits, { damage: true }) === null);
+    check('damage: without the filter every lap stays', parseBoardEntry(row(undefined), 'rwanda_official_short', fits, {}) !== null);
+    check('damage: the toggle is saved and read back', parseBoardFilterPrefs({ damageOnly: true }).damageOnly && !parseBoardFilterPrefs({ noAssists: true, wetOnly: true }).damageOnly);
+    check('damage: off by default', DEFAULT_BOARD_FILTER_PREFS.damageOnly === false && parseBoardFilterPrefs(null).damageOnly === false && parseBoardFilterPrefs({ damageOnly: 'yes' }).damageOnly === false);
+  }
+
   // Driver key import & POST /api/drivers/lookup (#227) ------------------------------------------------------------
   {
     const raceSchema = readFileSync(join(__dirname, '../../cloudflare/migrations/0002_race_results.sql'), 'utf8');
@@ -1286,7 +1349,8 @@ async function main(): Promise<void> {
     const rec = lap as LapRecording;
     const unknown = checkLap({ ...rec, trackId: 'made_up_circuit' });
     const marked = checkLap({ ...rec, mod: true });
-    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, LAP_REFUSED, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error];
+    const hitWall = checkLap({ ...rec, wallHit: true });
+    const sent = [BOARD_UNREACHABLE, BOARD_UNREACHABLE_GAVE_UP, OLDER_PHYSICS_LAP, MOD_LAP, LAP_REFUSED, OLDER_PHYSICS, BANNED, unknown.ok ? '' : unknown.error, marked.ok ? '' : marked.error, hitWall.ok ? '' : hitWall.error];
     const missing = sent.filter((s) => !Object.hasOwn(BOARD_SENTENCES, s));
     check('board words: the game\'s and the Worker\'s lap answers each have a message', missing.length === 0, missing.join(' | '));
     // A recording whose samples don't agree: every reason the game gives before uploading (lap-plausibility.ts, read from
@@ -1300,7 +1364,7 @@ async function main(): Promise<void> {
       plausibility.length >= 5 && untranslated.length === 0,
       `${plausibility.length} reasons; ${untranslated.join(' | ')}`,
     );
-    const sources = ['src/lib/net/leaderboard.ts', 'src/lib/net/challenge-upload.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts']
+    const sources = ['src/lib/net/leaderboard.ts', 'src/lib/net/challenge-upload.ts', 'cloudflare/api/board.ts', 'cloudflare/api/index.ts', 'cloudflare/api/lap-check.ts', 'src/lib/net/name-filter.ts', 'src/lib/net/weekly-challenge.ts', 'src/lib/sim/lap-plausibility.ts', 'src/lib/sim/wall-hit.ts']
       .map((f) => readFileSync(join(process.cwd(), f), 'utf8'))
       .join('\n');
     const stale = Object.keys(BOARD_SENTENCES).filter((s) => !sources.includes(s));
