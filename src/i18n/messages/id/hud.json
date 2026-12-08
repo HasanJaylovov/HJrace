@@ -1,4 +1,7 @@
 {
+  "raceClock": {
+    "timeLeft": "Sisa waktu"
+  },
   "racesCard": {
     "region": "Balapan",
     "description": "{car} · {laps, plural, other {# lap}} · setiap {interval}",
@@ -22,6 +25,10 @@
     "recordBest": "Kamu: {starts, plural, other {{starts} balapan}} · {wins, plural, other {{wins} kemenangan}} · {podiums, plural, other {{podiums} podium}} · terbaik P{best}",
     "nextRaces": "Balapan berikutnya",
     "raceCar": "{car} · {laps, plural, other {# lap}}",
+    "descriptionTimed": "{car} · {minutes} mnt · setiap jam",
+    "raceCarTimed": "{car} · {minutes} mnt",
+    "long": "Balapan panjang",
+    "longRaceTyres": "Tanpa pit stop melawan pemain lain: pilih ban di garasi yang tahan {minutes} menit.",
     "weekly": "Mingguan",
     "seatsTaken": "<b>{count} / {seats}</b> tempat terisi",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} tempat terisi",
@@ -195,6 +202,12 @@
       "weather": "Cuaca",
       "timeOfDay": "Waktu hari",
       "timeSpeed": "Kecepatan waktu",
+      "length": "Durasi balapan",
+      "lengthLaps": "Lap",
+      "lengthTime": "Waktu",
+      "lengthTimeHint": "Saat waktu habis, pemimpin menyelesaikan lap yang sedang dijalani, lalu semua pembalap menyelesaikan lapnya masing-masing.",
+      "raceTime": "Waktu",
+      "raceMinutes": "{minutes} mnt",
       "laps": "Lap",
       "qualifying": "Kualifikasi",
       "qualifyingHint": "Lap bersih terbaik menentukan grid",
@@ -202,6 +215,8 @@
       "setByQualifying": "Ditentukan kualifikasi",
       "aiDrivers": "Pembalap AI",
       "aiDriversNone": "Tidak ada",
+      "aiDriversHintMax": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal {max}.",
+      "aiDriversHintPhoneMax": "Hanya di balapan, tidak pernah di latihan atau kualifikasi. Mereka berjalan di perangkatmu: maksimal {max} di ponsel atau tablet.",
       "start": "Start",
       "launch": "Peluncuran",
       "rulePreset": "Aturan",
@@ -339,6 +354,13 @@
       "clear": "Hapus",
       "turnPrefix": "Alamat harus diawali dengan turn: atau turns:",
       "ownRelay": "Menggunakan server relay milikmu sendiri"
+    },
+    "lastRace": {
+      "title": "Balapan terakhir",
+      "kept": "{minutes, plural, other {# menit}} dari balapan daring terakhirmu, disimpan sampai balapan berikutnya dimulai.",
+      "keptLast": "{minutes, plural, other {# menit}} terakhir dari balapan daring terakhirmu, disimpan sampai balapan berikutnya dimulai.",
+      "watch": "Tonton tayangan ulang",
+      "otherCar": "Ganti kembali ke mobil yang kamu pakai balapan untuk menontonnya."
     }
   },
   "pauseMenu": {
@@ -366,6 +388,7 @@
       "endQualifying": "Akhiri kualifikasi",
       "endingQualifying": "Menyusun grid…",
       "watchReplay": "Tonton tayangan ulang",
+      "watchLastRace": "Tonton balapan terakhir",
       "enterVr": "Masuk VR",
       "settings": "Pengaturan",
       "mainMenu": "Menu utama",
@@ -701,7 +724,8 @@
     "allowMotion": "Izinkan gerak",
     "tapForTilt": "Ketuk untuk miring",
     "tiltBlocked": "Miring diblokir · Coba lagi",
-    "noTiltSensor": "Tanpa sensor miring"
+    "noTiltSensor": "Tanpa sensor miring",
+    "auto": "Auto"
   },
   "replayBar": {
     "region": "Kontrol tayangan ulang",
@@ -732,6 +756,17 @@
     "flashbackTitle": "Flashback: lanjutkan mengemudi dari momen ini ({key}, membatalkan lap saat ini)",
     "flashback": "Flashback",
     "exit": "Keluar",
+    "lastRace": "Balapan terakhir",
+    "lastMinutes": "{minutes} mnt terakhir",
+    "showHud": "Tampilkan HUD tayangan ulang",
+    "hideHud": "Sembunyikan HUD tayangan ulang",
+    "highlights": "Sorotan",
+    "highlightsTitle": "Putar {count, plural, other {# sorotan}} secara berurutan",
+    "skipHighlight": "Lewati",
+    "skipHighlightTitle": "Sorotan berikutnya ({key})",
+    "stopHighlights": "Berhenti",
+    "stopHighlightsTitle": "Hentikan sorotan dan lanjut menonton dari sini",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Kamera bebas · Seret: lihat · WASD: terbang · Q/E: tinggi · Gulir: kecepatan · R: reset",
       "playPause": "Putar / jeda",
@@ -770,7 +805,23 @@
       "failed": "Browser ini tidak bisa merekam klip. Tidak ada yang disimpan.",
       "cancel": "Batal",
       "close": "Tutup"
+    },
+    "highlightKind": {
+      "contact": "{car} dan {other} bersenggolan",
+      "contactAlone": "{car} mengalami kontak",
+      "wall": "{car} menabrak dinding",
+      "overtake": "{car} menyalip {other}",
+      "offTrack": "{car} keluar trek",
+      "slide": "{car} melintir",
+      "fastestLap": "Lap tercepat: {car}"
     }
+  },
+  "replayHud": {
+    "region": "Mobil fokus",
+    "position": "P{position}/{of}",
+    "pit": "Pit",
+    "offTrack": "Di luar trek",
+    "trace": "Gas, rem, dan kemudi dalam {seconds} detik terakhir"
   },
   "timingPanels": {
     "tower": {
@@ -1262,14 +1313,18 @@
       "buttons": "Tombol berkendara",
       "brake": "Rem",
       "throttle": "Gas",
-      "gearButtons": "Tombol gigi"
+      "gearButtons": "Tombol gigi",
+      "shiftUp": "Naik gigi",
+      "shiftDown": "Turun gigi"
     },
     "resetPart": "Reset",
     "hidden": "Tersembunyi",
     "showPart": "Tampilkan {part}",
     "hidePart": "Sembunyikan {part}",
     "resize": "Seret untuk mengubah ukuran",
+    "rowHint": "Ketuk salah satu tombol ini untuk memindahkan atau mengubah ukurannya sendiri.",
     "resetAll": "Reset tata letak",
+    "swapSides": "Tukar sisi",
     "cancel": "Batal",
     "done": "Selesai"
   },

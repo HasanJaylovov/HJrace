@@ -178,6 +178,7 @@
       "refused": "Papan daring menolak lap ini",
       "trialLimits": "Lap ini melanggar batas trek",
       "trialWall": "Lap ini dihapus karena menabrak dinding",
+      "wallHit": "Lap ini menabrak dinding dengan keras, jadi tidak masuk ke papan waktu daring",
       "trialAutopilot": "Autopilot mengemudikan sebagian lap ini"
     }
   },
@@ -1111,6 +1112,8 @@
     "weakGpu": "Grafis diatur ke Rendah dengan Kualitas otomatis untuk kartu grafis ini. Kamu bisa mengubahnya di Pengaturan.",
     "loadFailedStaying": "Gagal memuat sirkuit. Tetap di {circuit}.",
     "loadFailedDefault": "Gagal memuat sirkuit. Memuat {circuit}.",
+    "loadCrashedDefault": "{failed} gagal selesai dimuat. Membuka {circuit} sebagai gantinya.",
+    "loadCrashedLow": "Grafis diatur ke Rendah setelah pemuatan terakhir berhenti mendadak.",
     "noCircuitsTitle": "Tidak ada sirkuit di salinan ini",
     "noCircuits": "Sirkuit game ini di-hosting di librecorsa.org, dan salinan ini tidak menyertakannya. Mainkan di situsnya saja.",
     "playOnSite": "Main di librecorsa.org",
