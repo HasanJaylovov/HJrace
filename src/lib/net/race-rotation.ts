@@ -123,6 +123,11 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "jeddah", vehicle: "f1-2007", lapS: 106.1, ownDriver: true },
   { trackId: "monaco", vehicle: "f1-2007", lapS: 83.1, ownDriver: true },
   { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+  // The Formula Student CAT04 on short, tight layouts, as its author recommends (own driver, check-lines --own on this
+  // worktree's track files, 8 Dec 2026)
+  { trackId: "sachsenring_short", vehicle: "cat04", lapS: 52.5, ownDriver: true },
+  { trackId: "okayama_piper", vehicle: "cat04", lapS: 69.7, ownDriver: true },
+  { trackId: "speedvegas", vehicle: "cat04", lapS: 65.1, ownDriver: true },
   // The cup cars and the road cars: the Coupé Cup's Scirocco, the Liana and the Zonda
   { trackId: "norisring", vehicle: "vw-scirocco-gtx", lapS: 70.6 },
   { trackId: "spielberg_south", vehicle: "vw-scirocco-gtx", lapS: 66.7 },
