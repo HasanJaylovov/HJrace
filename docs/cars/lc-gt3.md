@@ -289,7 +289,8 @@ torque is unchanged.
 Blind tests on 8 Dec 2026 (two independent runs, against the round-two bank, two other pipe splits and the AMG GT3 and
 BMW M6 GT3 banks): this split was the most convincing LC-GT3 in every set. Over all ten clips (idle, braking, a single
 down-shift, a pull and a lift-off, both views) it then beat the round-two bank in every set of both runs. It still
-trails the AMG in every set, and the M6 in all but the outside idle, where it came above the M6 in three runs of six.
+trails the AMG in every set, and the M6 in all but the idle, where it came above the M6 in three runs of six outside and
+one of four in the cockpit.
 
 ### Idle
 
@@ -313,7 +314,7 @@ opening, a drive-by-wire throttle needs about 50 ms to open that far). The one-s
 the clutch comes home (115-160 ms after the paddle, where the physics' clutch is back) and, on half of them, one to
 three exhaust pops on the blip's trailing edge. Until 8 Dec 2026 they also held the blip's bark from the take, which
 the loops played as well: the blip sounded twice, at two pitches whenever the shift came at other revs than the take's,
-and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. Now it is 2-8 dB.
+and stood 8-13 dB over the braking sound against 2-6 dB in the AMG and the M6. Now it is 2-9 dB.
 
 A blip recorded with the crank free (`DriveRecorder --free`) is no use as a one-shot: Engine Simulator's engine, light
 and with an instant throttle, gains 28,000 rpm/s in the blip against the physics' 5,000-16,000 (10,500-16,300 on the
