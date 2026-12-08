@@ -213,30 +213,84 @@ the concept takes the car past a GT3's width.
 
 The engine is simulated, not recorded: `scripts/audio/engine-sim/lc_gt3_v8.mr` defines the car's own 5.4 L flat-plane
 V8 for [Engine Simulator](https://github.com/ange-yaghi/engine-sim) (AngeTheGreat, MIT), and
-[engine-sim-unity-audio](https://github.com/Vangardo/engine-sim-unity-audio) (MIT, Windows) holds it on the
-dynamometer at each rpm and throttle and writes seamless loops. `scripts/audio/import_engine_sim_bank.py` turns those
-into the game's bank: the full-load loops are the `on` layer, closed throttle the `off` layer, the recording is the
-outside view and the cockpit view is it through the cabin's filter; transaxle whine and shift and pop one-shots are
-added. Like every car's files the bank is hosted, not committed (`public/cars/` is ignored).
+[engine-sim-unity-audio](https://github.com/Vangardo/engine-sim-unity-audio) (MIT) holds it on the dynamometer at each
+rpm and throttle and writes seamless loops. `scripts/audio/import_engine_sim_bank.py` turns those into the game's
+bank: the full-load loops are the `on` layer, closed throttle the `off` layer, the recording is the outside view and
+the cockpit view is it through the cabin's filter; transaxle whine and the gear one-shots are added. Like every car's
+files the bank is hosted, not committed (`public/cars/` is ignored).
 
-1. In engine-sim-unity-audio: copy `lc_gt3_v8.mr` into `Presets/` and add to `engine-banks.json`:
-   `{ "moduleId": "lc-gt3", "displayName": "LC-GT3 5.4 V8", "preset": "Presets/lc_gt3_v8.mr", "entry": "lc_gt3_v8",
-   "idleRpm": 1900, "rpms": [1900, 3000, 4000, 5000, 6000, 7000, 8000] }`, apply
-   `scripts/audio/engine-sim/runtime-patches/` (the stock generator clamps every rpm to 0.96 x redline, so the top
-   row would come out at 7680 rpm, under the 8000 limiter), then `.\Build-Generator.ps1` and, with
-   `ENGINE_AUDIO_SYNTH_VOLUME=0.42` and `ENGINE_AUDIO_LOOP_SECONDS=2.5`, `.\Generate-All.ps1 -ModuleId lc-gt3`.
-2. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --preview <dir>`
-3. With a driving recording of the sim along `scripts/audio/engine-sim/lc-gt3-drive.csv`
-   (`scripts/physics/lc-gt3-drive-trace.ts` writes it): `python3 -P scripts/audio/engine_sim_drive_tools.py shifts
-   <drive.wav> <drive.csv> --bank public/cars/lc-gt3/audio` swaps in shift one-shots cut from it, and `... layers
-   <drive.wav> <drive.csv> --bank ... --out <mix.wav>` previews the drive with the gear whine and final drive.
-4. `npm run upload-hosted`
+1. Build engine-sim-unity-audio with `scripts/audio/engine-sim/runtime-patches/` (its README has the macOS build).
+   The patches matter on Windows too: stock, the generator clamps every rpm to 0.96 x redline (the top row would
+   come out at 7680 rpm, under the 8000 limiter), and Engine Simulator's output leveler stays on whatever the tools
+   ask, which flattens the loops to within 2 dB of each other from idle to full load and fills in the ignition cut.
+2. Copy `lc_gt3_v8.mr` into `Presets/` and render the bank with the README's generator command: rows at 1900, 2150,
+   2400, 2700, 3000, then every 500 rpm to 8000, loads 0, 0.45 and 1, 2.6 s loops, synth volume 0.0015.
+3. `npx tsx scripts/physics/lc-gt3-drive-trace.ts scripts/audio/engine-sim/lc-gt3-drive.csv --idle 10` writes the
+   drive (the car's own gearbox and shift points); `DriveRecorder --csv <it> --hold --cut-s 0.07
+   --blip 0.73,0.01,0.1,0.13 --volume 0.0015` records Engine Simulator along it at the physics' revs, with the
+   physics' 70 ms ignition cut on each up-shift and its down-shift blip.
+4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav` (with numpy
+   and scipy) writes the bank to `public/cars/lc-gt3/audio`.
+5. `npx tsx scripts/audio/render-bank-drive.ts --car lc-gt3 --bank public/cars/lc-gt3/audio --csv
+   scripts/audio/engine-sim/lc-gt3-drive.csv --view int --out <wav>` plays the bank along the drive through the game's
+   own player, to listen before uploading; `--car amg-gt3` or `bmw-m6-gt3` with their banks and traces compares.
+6. `npm run upload-hosted`
+
+### Engine script
+
+Every number is tagged: [sourced] from published engine data or engineering texts, [calibrated] set so the
+dynamometer torque and the free idle match the physics (`LcGt3Config.ts`), [design] my own choice.
+
+| | Value | Basis |
+|---|---|---|
+| Bore x stroke, firing order | 94 x 97.3 mm, 1-5-3-7-4-8-2-6 | [design] the car's engine |
+| Compression | 12.5:1 (59 cc chamber) | [sourced] 12.0-12.5:1 on production flat-plane V8s of this bore |
+| Piston with pin and rings | 500 g | [sourced] 94 mm forged race pistons, about 380 g bare plus 100-135 g pin and rings |
+| Rod | 156 mm, 480 g, rod/stroke 1.60 | [sourced range] 145-151 mm and 1.54-1.81 on this class of V8; titanium 364 g to steel H-beam 605 g |
+| Crank, clutch | 16.5 kg flat-plane crank, 2.3 kg 140 mm multi-plate carbon clutch | [sourced] 14.5-16.8 kg flat-plane cranks; race clutch catalogue |
+| Rotating inertia | 0.105 kg m2 crank, flywheel and gear train, about 0.118 with the pistons and rods | [calibrated] the physics' engine inertia (0.118) |
+| Cams | 276 / 268 deg at 0.050 in, 14.0 / 13.2 mm lift, centres 110 / 112 deg | [sourced range] lift and centres; duration [calibrated] to put peak torque at 6500 rpm |
+| Spark advance | 14 deg to 3000 rpm, 24 at 5000, 30 from 7000 | [sourced range] knock-limited low down, 28-35 deg at high revs on high-compression engines (Heywood, ch. 9); [calibrated] |
+| Burn efficiency | 0.76 | [calibrated] with the spark curve: the full-load torque within 5 % of the physics |
+| Intake | individual throttles, 120 mm runners onto the airbox | [sourced] the class's own layout; Engine Simulator has no volume ahead of a throttle, so the airbox is open air |
+| Idle throttle opening | 0.9957 | [calibrated] free idle 1990 rpm, against the physics' 1900 and 2000 +/- 100 rpm in published GT3 manuals |
+| Primaries | 760 mm, about 50 mm, equal length, four-into-one per bank | [sourced] 660-810 mm and 44.5-50.8 mm for an 8000 rpm flat-plane V8 (Blair's wave formula) |
+| Silencer | Engine Simulator's own race-silencer response, far bank 2 dB quieter | [design] the class's 110 dB(A) static limit means a real silencer, not open pipes |
+| Air noise, timing jitter | 0.2, 0.05 (were 1.0, 0.5) | [calibrated] by ear and spectrum: at the old values the loops were a tone under a flat 2-8 kHz hiss |
+
+Full-load torque at the crank against the physics (N m; the physics' shaft power cap holds the top end lower in the
+car):
+
+| rpm | 1900 | 4000 | 5000 | 6000 | 6500 | 7000 | 7500 | 8000 |
+|---|---|---|---|---|---|---|---|---|
+| Engine Simulator | 336 | 488 | 538 | 558 | 566 | 555 | 516 | 490 |
+| Physics | 334 | 490 | 527 | 550 | 557 | 548 | 527 | 496 |
+
+The part-load column (0.45) is rendered too, though the player blends only the on and off layers. With the throttles
+shut, Engine Simulator's engine brakes with 250 N m at 8000 rpm against the physics' 95 N m: its pumping loss across
+eight closed throttles is larger than the physics assumes. The overrun loops come from that state; their level is set
+by the importer (`OFF_RMS`), 4.5-5.5 dB under the on loops.
+
+### Shifts
+
+The gear one-shots are cut from the DriveRecorder take: on an up-shift the 70 ms cut, the dip and the re-firing crack,
+on a down-shift the blip's bark, five of each per view, over my own synthesised dog-ring clack (a thud in the cockpit,
+faint outside). Two of the five down-shifts carry an overrun pop. The manifest's shift is `throttleCut`, so the
+player shuts the throttle through the cut and plays the recording as it is, with no dip or pop of its own. The take's
+blip holds for 0.10 s and ends at 0.13 s, the longest the physics' blip lasts (neutral 0.1 s, clutch release 0.122 s);
+the manifest's blip (0.08 / 0.11 s) only moves the loops under it.
+
+### Cockpit and transaxle
+
+The cockpit view is the loop through a cabin filter (bulkhead and tunnel modes, a high-frequency loss). It was opened
+up on 8 Dec 2026: with the throttle shut it tilted the sound 39 dB down at 4 kHz against 125 Hz, now 18 dB. The cockpit
+idle is still darker than the outside one, which is the trade for a cabin that doesn't sound like the exhaust itself.
 
 The transaxle is its own: each straight-cut pair whines at the engine's speed times its input gear's teeth (15, 18, 21,
 23, 25, 27 for 1st to 6th: `gearWhine` in the manifest, which `src/lib/sim/lc26-audio.ts` plays), so every gear has
 its own note that saws with the revs, and the 37:10 spiral-bevel final drive hums with the driveshafts.
 
-`scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Windows tools.
+`scripts/audio/synth_lc_gt3_bank.py` is a fully procedural fallback that needs no Engine Simulator build.
 
 ## Platform
 
