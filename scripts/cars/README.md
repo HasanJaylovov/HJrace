@@ -104,6 +104,9 @@ livery replaces (`skin_textures`); every other material comes from its AC shader
 - **Recoloured plain parts** (`skin_flats`, in a car's `AUTO_EXTRAS`): a flat map a livery replaces stays a small
   texture, baked as AC shades it, so the livery's file can swap it (the CAT04's CAT01 livery turns its orange hubs black
   and its rims white). Without it such a part is one palette colour, which no livery file reaches.
+- **Coverage masks** (`maps_alpha_coverage`, in a car's `AUTO_EXTRAS`): the car's txMaps alpha is 1 on the UV islands and
+  0 between them, which marks no chrome. Read as chrome (`metal_mask`), a small bake smears the edges onto the body as
+  white streaks (the CAT04's black livery) and turns dark rims silver.
 
 A damage shader's normal map (`ksPerPixelMultiMap_damage_dirt` with a `DAMAGE` texture in `txNormal`) is the car's dents,
 which AC fades in with damage: it is left out, so the paint is smooth.
@@ -158,9 +161,11 @@ uv run ... port_ac_car.py <...>/exzzeria_pagani_zonda_c12r public/cars/zonda-c12
 ```
 
 ```bash
-# the CAT04: the automatic preset with skin_flats (its CAT01 livery recolours plain parts); its spare _BKP kn5 is left alone
+# the CAT04: the automatic preset with skin_flats (its CAT01 livery recolours plain parts) and maps_alpha_coverage; its
+# spare _BKP kn5 is left alone, and so are the two skin folders that repeat these liveries with another driver's suit
 uv run ... port_ac_car.py <...>/etseibmotorsport_cat04 public/cars/cat04/model/cat04.glb \
-  --skins-out public/cars/cat04/skins
+  --skins-out public/cars/cat04/skins \
+  --skins-only 54_black_cat04_etseibmotorsport,54_racing_cat04_etseibmotorsport,57_cat01_etseibmotorsport
 ```
 
 ```bash
