@@ -19,6 +19,7 @@ import {
 import type { RulePresetId, TrackLimitsChoice } from '../sim/race-rules';
 import type { DamageLevel } from '../sim/car-damage';
 import type { CarClassId } from '../cars/car-registry';
+import { isRaceMinutes, TIMED_RACE_MAX_LAPS } from '../sim/race-length';
 
 // The car state packet travels in binary (state-codec.ts); everything else is JSON
 export {
@@ -147,6 +148,12 @@ export interface PeerRaceProgress {
   pen?: number;
   /** Tyre compound: super soft (on a car that has one) / soft / medium / hard / intermediate / wet */
   cmp?: TireCompound;
+  /**
+   * A timed race (race-length.ts): the laps this car had completed when the time ran out, by its own clock, sent once
+   * the time is up. Every screen takes the race's lap count from the most of these (absent from older clients, and in
+   * a race over laps)
+   */
+  tu?: number;
 }
 
 /**
@@ -202,7 +209,13 @@ const ROOM_PHASES: readonly RoomPhase[] = ['lobby', 'qualifying', 'racing'];
 
 export interface LobbySettings {
   trackId: string;
+  /** The race's laps; with `raceMinutes`, an estimate of them (what a build from before timed races runs) */
   laps: number;
+  /**
+   * A timed race's time (min, race-length.ts): private rooms only, and only once every member's build knows timed
+   * races (hello `timed`). Absent: a race over `laps`
+   */
+  raceMinutes?: number;
   collisions: CollisionMode;
   carClass: CarClassRule;
   /** Everyone drives this car (a scheduled race's); absent: any car the class allows */
@@ -354,7 +367,10 @@ export interface RaceStartInfo {
   lightsStartHostMs: number;
   /** Hold after the fifth light before lights out (ms) */
   holdMs: number;
+  /** The race's laps; with `raceMinutes`, an estimate of them (never a finish line, race-length.ts `lapsToRun`) */
   laps: number;
+  /** A timed race's time (min) from lights out; absent: a race over `laps` */
+  raceMinutes?: number;
   collisions: CollisionMode;
   carClass: CarClassRule;
   trackId: string;
@@ -443,9 +459,10 @@ export interface StewardCall {
 export type ControlMessage =
   /**
    * `proto`, `sim`: the sender's protocol version and physics revision (absent from older clients). `ai`: the sender
-   * knows a room's AI drivers (`LobbyState.ai`); absent from builds before them
+   * knows a room's AI drivers (`LobbyState.ai`); absent from builds before them. `timed`: the sender knows timed races
+   * (`LobbySettings.raceMinutes`, race-length.ts); absent from builds before them
    */
-  | { type: 'hello'; name: string; code: string; color: string; vehicle?: VehicleModelId; trackId?: string; proto?: number; sim?: number; ai?: true }
+  | { type: 'hello'; name: string; code: string; color: string; vehicle?: VehicleModelId; trackId?: string; proto?: number; sim?: number; ai?: true; timed?: true }
   /** A room's host to a guest on another version of the game, or in a disallowed car class */
   | { type: 'refuse'; reason: 'version' }
   | { type: 'refuse'; reason: 'car_class'; carClass?: CarClassRule; vehicle?: VehicleModelId }
@@ -701,6 +718,7 @@ export function sanitizeRace(v: unknown): PeerRaceProgress | undefined {
     last: finite(r.last, 0, 1e7),
     pen: finite(r.pen, 0, 600) ?? undefined,
     cmp: PEER_COMPOUNDS.includes(r.cmp as TireCompound) ? (r.cmp as TireCompound) : undefined,
+    ...(typeof r.tu === 'number' && Number.isInteger(r.tu) && r.tu >= 0 && r.tu <= TIMED_RACE_MAX_LAPS ? { tu: r.tu } : {}),
   };
 }
 
@@ -770,6 +788,8 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   if (qualifyingMinutes !== undefined) out.qualifyingMinutes = qualifyingMinutes;
   if (aiDrivers !== undefined) out.aiDrivers = aiDrivers;
   if (aiSkill !== undefined) out.aiSkill = aiSkill;
+  // A timed race is a private room's choice: an open race's length is its server's (the start says it)
+  if (roomKind !== 'public' && isRaceMinutes(st.raceMinutes)) out.raceMinutes = st.raceMinutes;
   // Only the package the circuit comes from: a reference left from the room's last mod circuit (settings are merged
   // over the old ones) or one naming another package says nothing about this circuit
   const trackMod = asModRef(st.trackMod);
@@ -963,6 +983,7 @@ export function sanitizeStart(v: unknown): RaceStartInfo | null {
   if (gridOrder !== undefined) out.gridOrder = gridOrder;
   if (rules !== undefined) out.rules = rules;
   if (qualifying !== undefined) out.qualifying = qualifying;
+  if (isRaceMinutes(s.raceMinutes)) out.raceMinutes = s.raceMinutes;
   const ghostedPeers = sanitizePeerIdList(s.ghostedPeers);
   if (ghostedPeers !== undefined) out.ghostedPeers = ghostedPeers;
   const probationPeers = sanitizePeerIdList(s.probationPeers)?.filter((p) => ghostedPeers?.includes(p));
@@ -1191,6 +1212,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
         proto: version(m.proto),
         sim: version(m.sim),
         ...(m.ai === true ? { ai: true as const } : {}),
+        ...(m.timed === true ? { timed: true as const } : {}),
       };
     }
     case 'refuse':

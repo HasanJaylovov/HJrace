@@ -407,8 +407,12 @@ export interface RaceStatus {
   rollingFormation?: RollingFormationStatus;
   /** The qualifying classification the race lined up in (AI race with qualifying): code, player, best clean lap (ms) */
   qualifying?: { code: string; isPlayer: boolean; lapMs: number | null }[];
-  /** Race length (laps) */
+  /** Race length (laps). A timed race (`timeLimitS`): absent until its time is up, then its lap count */
   totalLaps?: number;
+  /** A race run for a time (s from lights out, race-length.ts); absent: a race over laps */
+  timeLimitS?: number;
+  /** A timed race's time left (s): the whole time before the lights, 0 once it is up (`totalLaps` says the laps then) */
+  timeLeftS?: number;
   /** Final classification once the player has finished */
   results?: RaceResultEntry[];
   /** True once the classification no longer changes */
