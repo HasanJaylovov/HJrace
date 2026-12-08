@@ -917,6 +917,9 @@ export const COPA_MONTANA_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 5.6° and meets the ground 31 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.031,
+    // The short trail puts little through the rack (a RISE lap's p98 0.46 and parked 0.33 on 600 Nm); a 540 Nm
+    // full-force scale brings steady-corner and lap use into line with the rest of the fleet without clipping [est]
+    ffbReferenceNm: 540,
     // Hydraulic power steering on the 14.4:1 rack, as the M6's [est]
     powerSteering: { steeringRatio: 14.4, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from copa-montana.glb (`scripts/cars/measure-car-plans.ts`)
