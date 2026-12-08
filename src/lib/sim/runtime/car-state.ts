@@ -88,6 +88,8 @@ function copyTyre(from: TyreVisualState, to: TyreVisualState): void {
   to.contactInCar = copyPoint(from.contactInCar, to.contactInCar);
   to.hubInCar = copyPoint(from.hubInCar, to.hubInCar);
   to.hubRateInCarMs = from.hubRateInCarMs;
+  to.spinRad = from.spinRad;
+  to.spinVelRadS = from.spinVelRadS;
 }
 
 /** `from` into `to` (made once, then reused); absent when `from` is */
