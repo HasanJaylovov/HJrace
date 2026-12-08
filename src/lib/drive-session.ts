@@ -7790,6 +7790,14 @@ export class DriveSession {
             : null
       );
 
+      // Practice damage (the player's setting) is judged in practice and time trials driven alone, not qualifying for an
+      // AI race nor anything in an online room, where restarts are not the player's alone (as for Flashback)
+      const soloDamageOn = (): boolean =>
+        raceNow().kind === "practice" &&
+        !quali &&
+        !mpQuali &&
+        !isInOnlineRoom(multiplayerSync.status, peersOnTrack) &&
+        settingsNow.practiceDamage !== "off";
       // Laps: summary card, personal best (saved, and raced as the ghost) — practice only
       if (driving && !aiField && !mpRace && !quali) {
         // The pose the telemetry's lap time is from, not the one drawn this frame (`telemetryPose`)
@@ -7818,10 +7826,15 @@ export class DriveSession {
               realism: settingsNow.realism,
               trackId,
               fixedSetup: timeTrialOn() && runsFixedSetup(timeTrial, trackEnv.weather),
+              // Shown with the lap on the boards: damage the car actually took, not the setting alone
+              damage: soloDamageOn(),
             }),
             autopilot: physics.aiAutopilot,
           },
           input: inputNow,
+          // A hard barrier hit keeps the lap off the online boards (wall-hit.ts), whatever the damage setting; the
+          // autopilot's laps never go up anyway
+          wallHardHits: physics.telemetry.f12026?.wallHardHits,
         });
         if (done) {
           if (!done.summary.valid && wallDeletedLaps.has(done.summary.lapNumber)) done.summary.wallContact = true;
@@ -8107,16 +8120,8 @@ export class DriveSession {
       });
       // A tail that waits has this frame's room AI cars: they are drawn as the last one left them
       if (tailLater && roomAi && mpRace && mpFrame) samePeers.push(...roomAiDrawn);
-      // Practice damage (the player's setting): practice and time trials driven alone, not qualifying for an AI race nor
-      // anything in an online room, where restarts are not the player's alone (as for Flashback)
-      const soloDamage =
-        raceNow().kind === "practice" &&
-        !quali &&
-        !mpQuali &&
-        !isInOnlineRoom(multiplayerSync.status, peersOnTrack) &&
-        settingsNow.practiceDamage !== "off"
-          ? practiceDamage
-          : null;
+      // Practice damage (the player's setting): where `soloDamageOn` says it is judged
+      const soloDamage = soloDamageOn() ? practiceDamage : null;
       if (soloDamage) {
         if (driving) {
           damageFeed.update(soloDamage, physics);
