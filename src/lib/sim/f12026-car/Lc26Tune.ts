@@ -289,6 +289,10 @@ export const LC26_TUNE: Lc26Overrides = {
   // The plank pressed into the road at its own ends, where the floor sparks see it: on this raked car the axle line's
   // floor sits 5 mm under the plank's leading edge at speed, and held the car up where the plank itself was clear
   plankAtRulesSpan: true,
+  // Lift square to the airflow, as the drag is along it. Along the body's up axis, the low raked platform's 0.7°
+  // nose-down pitch at 300 km/h tipped 285 N of the downforce back against the car's travel (66 N at the old heights),
+  // drag its CD·A never held: 0.067 m² more, 2 to 4 km/h off the top speed [measured on flat ground at 300 km/h]
+  liftNormalToAir: true,
 };
 
 export const LC26_TUNED_CONFIG = buildLc26Config(LC26_TUNE);

@@ -97,6 +97,11 @@ export interface Lc26Overrides {
    * above its trailing one. Absent: at the axles
    */
   plankAtRulesSpan?: boolean;
+  /**
+   * The aero elements' lift square to the air's flow past the car (`AeroData.liftNormalToAir`), not along the body's up
+   * axis; absent: along it
+   */
+  liftNormalToAir?: boolean;
 }
 
 export interface Lc26FloorGroundEffect {
@@ -399,7 +404,8 @@ function aeroData(
   R: Lc26AxleSuspension,
   dragAtElements = false,
   floor?: Lc26FloorGroundEffect,
-  plankAtRulesSpan = false
+  plankAtRulesSpan = false,
+  liftNormalToAir = false
 ): AeroData {
   /** The floor's reference plane below the CG: the floor elements' own height [data] */
   const FLOOR_Y = wing('FLOOR_FL').position[1];
@@ -525,6 +531,7 @@ function aeroData(
     // Probed for the floor sparks only: the plank's force acts on the floor plane at the axles, or at the plank's ends
     plankOutline: regulationPlankOutline(CG_TO_FRONT, CG_TO_REAR, FLOOR_Y),
     ...(plankAtRulesSpan ? { plank: regulationPlankEnds(CG_TO_FRONT, CG_TO_REAR, FLOOR_Y) } : {}),
+    ...(liftNormalToAir ? { liftNormalToAir } : {}),
     drsTransitionS: 0.2,
     drsCloseThrottle: 0.5,
     airDensity: 1.225,
@@ -811,7 +818,7 @@ export function buildLc26Config(overrides: Lc26Overrides = {}) {
       ...overrides.brakes,
     },
     suspensions: suspensionData(F, R, softFront.radius, softRear.radius),
-    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor, overrides.plankAtRulesSpan),
+    aero: aeroData(F, R, overrides.dragAtElements, overrides.floor, overrides.plankAtRulesSpan, overrides.liftNormalToAir),
     tyreCompounds: tyreCompounds(tyreOf, overrides.tyreHeat),
     compoundSlots: {
       soft: 'PhysicsTyreCompound_F1_Soft',
