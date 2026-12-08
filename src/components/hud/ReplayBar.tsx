@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl/react";
 import type { CameraMode } from "@/types/f1";
 import type { ReplayCarOption } from "@/lib/drive-session";
 import type { ReplayLapMarker } from "@/lib/sim/replay-buffer";
+import type { ReplayHighlight, ReplayHighlightKind } from "@/lib/sim/replay-highlights";
 import { ALL_CAMERA_MODES, CAMERA_MODES } from "@/lib/render/camera-modes";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
@@ -12,7 +13,7 @@ import { Icon } from "@/components/ui/icons/Icon";
 import { ArrowKeys, KeyCap } from "@/components/ui/prompts";
 import { useFocusNav } from "@/components/menu/useFocusNav";
 import { ClipExportButton, type ClipExportProps } from "./ClipExport";
-import { HUD_GLASS, HUD_LBL } from "./hud-format";
+import { HUD_BEST, HUD_CAUTION, HUD_CYAN, HUD_GAIN, HUD_GLASS, HUD_LBL, HUD_LOSS, HUD_WHITE } from "./hud-format";
 import { HUD_CHOSEN, HUD_CONTROL, HUD_IDLE } from "./styles/hud-style-parts";
 import { usePhoneLayout } from "./styles/PhoneHud";
 
@@ -20,6 +21,20 @@ const SPEEDS = [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4] as const;
 const PHONE_SPEEDS = [-1, 0.5, 1, 2] as const;
 /** Arrow-key seek step (s) */
 const SEEK_STEP_S = 5;
+/**
+ * Each kind of highlight's mark on the timeline, six apart in either palette (the colour-blind one moves the semantic
+ * colours: chalk and cyan stay put)
+ */
+const HIGHLIGHT_COLOR: Record<ReplayHighlightKind, string> = {
+  contact: HUD_LOSS,
+  wall: HUD_CAUTION,
+  overtake: HUD_GAIN,
+  offTrack: HUD_WHITE,
+  slide: HUD_CYAN,
+  fastestLap: HUD_BEST,
+};
+/** A small tag beside the replay clock (the kept race, the window's last minutes) */
+const REPLAY_TAG = "lc-mono shrink-0 rounded-lc-nub border border-white/10 bg-lc-void/70 px-1.5 py-px text-[10px] font-semibold whitespace-nowrap text-lc-fog";
 
 function formatReplayClock(sec: number): string {
   const s = Math.max(0, sec);
@@ -57,6 +72,20 @@ export interface ReplayBarProps {
   freeCameraKeyLabel?: string;
   /** Exporting a clip of the replay (ClipExport.tsx); the button shows only where the browser encodes video */
   clip?: Pick<ClipExportProps, "record" | "drawHeight" | "soundRate" | "trackId">;
+  /** Watching the kept replay of the last online race */
+  kept?: boolean;
+  /** The run outlasted the replay's window: it holds the last this many minutes */
+  windowMinutes?: number;
+  /** The replay HUD (the followed car's speed, gear, place and inputs) is shown; with `onToggleHud`, its switch shows */
+  hudShown?: boolean;
+  onToggleHud?: () => void;
+  /** The replay's highlights, marked on the timeline; with `onPlayHighlights`, the reel's button shows */
+  highlights?: readonly ReplayHighlight[];
+  /** The highlights reel playing: which one is on */
+  reel?: { index: number; count: number } | null;
+  onPlayHighlights?: () => void;
+  onSkipHighlight?: () => void;
+  onStopHighlights?: () => void;
 }
 
 /**
@@ -87,6 +116,15 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
   exitKeyLabel = "T",
   freeCameraKeyLabel = "F7",
   clip,
+  kept = false,
+  windowMinutes,
+  hudShown = false,
+  onToggleHud,
+  highlights = [],
+  reel = null,
+  onPlayHighlights,
+  onSkipHighlight,
+  onStopHighlights,
 }) => {
   // The clip dialog is open: the bar's keys (play, seek, step, car) stand aside, the replay waits under it
   const [clipOpen, setClipOpen] = React.useState(false);
@@ -133,13 +171,33 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
       hintSwitchCar: tx("hints.switchCar"),
       hintFreeCamKey: tx("hints.freeCamKey"),
       hintFlashback: tx("hints.flashback"),
+      lastRace: tx("lastRace"),
+      showHud: tx("showHud"),
+      hideHud: tx("hideHud"),
+      highlights: tx("highlights"),
+      skipHighlight: tx("skipHighlight"),
+      skipHighlightTitle: tx("skipHighlightTitle", { key: "N" }),
+      stopHighlights: tx("stopHighlights"),
+      stopHighlightsTitle: tx("stopHighlightsTitle"),
     }),
     [tx]
   );
+  const windowText = windowMinutes !== undefined ? tx("lastMinutes", { minutes: windowMinutes }) : null;
   const markers = useMemo(
     () => lapMarkers.slice(0, 8).map((m) => ({ ...m, title: tx("jumpToLap", { lap: m.lap }), text: tx("lapMarker", { lap: m.lap }) })),
     [lapMarkers, tx]
   );
+
+  const highlightsTitle = useMemo(() => tx("highlightsTitle", { count: highlights.length }), [tx, highlights.length]);
+  // The highlight on in the reel, in words: who did what
+  const reelCaption = useMemo(() => {
+    if (!reel) return null;
+    const h = highlights[reel.index];
+    if (!h) return null;
+    const name = (id: string | undefined) => cars.find((c) => c.id === id)?.label ?? "";
+    const what = h.kind === "contact" && !h.otherId ? "contactAlone" : h.kind;
+    return `${tx("highlightCount", { index: reel.index + 1, count: reel.count })} · ${tx(`highlightKind.${what}`, { car: name(h.carId), other: name(h.otherId) })}`;
+  }, [reel, highlights, cars, tx]);
 
   const cameraOptions = useMemo(
     () => ALL_CAMERA_MODES.map((id) => ({ id, label: CAMERA_MODES[id].label, detail: CAMERA_MODES[id].blurb })),
@@ -157,15 +215,16 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 
   // The key listeners read the latest clock and callbacks from here, so they are added once
   const canCycleCar = Boolean(onCycleCar && cars.length > 1);
-  const latest = useRef({ timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen });
-  latest.current = { timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen };
+  const onSkip = reel ? onSkipHighlight : undefined;
+  const latest = useRef({ timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen, onSkip });
+  latest.current = { timeS, startS, endS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, clipOpen, onSkip };
 
   useEffect(() => {
     const clamp = (t: number) => Math.min(latest.current.endS, Math.max(latest.current.startS, t));
     let spaceHandled = false;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || latest.current.clipOpen) return;
-      const { timeS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback } = latest.current;
+      const { timeS, inFreeCam, canCycleCar, onTogglePlay, onSeek, onStepFrame, onCycleCar, onFlashback, onSkip } = latest.current;
       const target = e.target as HTMLElement | null;
       const isRangeInput = target instanceof HTMLInputElement && target.type === "range";
       const inMenuPopup = Boolean(target?.closest('[role="listbox"], [role="menu"]'));
@@ -204,6 +263,9 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
       } else if (onFlashback && (e.code === "KeyF" || e.key === "f" || e.key === "F")) {
         e.preventDefault();
         onFlashback();
+      } else if (onSkip && !inFreeCam && e.code === "KeyN") {
+        e.preventDefault();
+        onSkip();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -306,8 +368,17 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
 
           <div className={`flex min-w-30 flex-1 flex-col ${phone ? "gap-0.5" : "gap-1.5"}`}>
             <div className={`flex items-center justify-between gap-2 ${HUD_LBL}`}>
-              <span>{formatReplayClock(elapsedS)}</span>
-              {!phone && lapMarkers.length > 1 ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <span>{formatReplayClock(elapsedS)}</span>
+                {kept ? <span className={REPLAY_TAG}>{L.lastRace}</span> : null}
+                {windowText && !reelCaption ? <span className={REPLAY_TAG}>{windowText}</span> : null}
+                {reelCaption ? (
+                  <span role="status" className={`${REPLAY_TAG} min-w-0 truncate`}>
+                    {reelCaption}
+                  </span>
+                ) : null}
+              </span>
+              {!phone && !reelCaption && lapMarkers.length > 1 ? (
                 <div className="hidden items-center gap-1 sm:flex">
                   {markers.map((m) => (
                     <button
@@ -325,6 +396,22 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
               <span>{formatReplayClock(durationS)}</span>
             </div>
             <div className="relative flex items-center">
+              {durationS > 0 && highlights.length > 0 ? (
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2">
+                  {highlights.map((h, i) => {
+                    const at = ((h.tS - startS) / durationS) * 100;
+                    if (at < 0 || at > 100) return null;
+                    const on = reel !== null && reel.index === i;
+                    return (
+                      <span
+                        key={`${h.kind}-${h.tS}`}
+                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-lc-void/80 ${phone ? "h-3.5 w-1" : "h-4 w-1"} ${on ? "scale-y-150" : ""}`}
+                        style={{ left: `${at.toFixed(2)}%`, backgroundColor: HIGHLIGHT_COLOR[h.kind] }}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
               <input
                 type="range"
                 aria-label={L.timeline}
@@ -341,6 +428,20 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
             </div>
           </div>
 
+          {onToggleHud ? (
+            <button
+              type="button"
+              onClick={onToggleHud}
+              aria-pressed={hudShown}
+              aria-label={hudShown ? L.hideHud : L.showHud}
+              title={hudShown ? L.hideHud : L.showHud}
+              className={`inline-flex shrink-0 items-center justify-center rounded-lc-row border border-lc-line bg-lc-void ${HUD_CONTROL} ${
+                hudShown ? HUD_CHOSEN : HUD_IDLE
+              } ${phone ? "size-7" : "size-9"}`}
+            >
+              <Icon name="hud" size={phone ? "xs" : "sm"} />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setControlsHidden(true)}
@@ -430,6 +531,23 @@ export const ReplayBar: React.FC<ReplayBarProps> = ({
                 {cameraLabel}
               </Button>
             )}
+
+            {reel && onSkipHighlight ? (
+              <>
+                <Button variant="primary" size={btnSize} icon={<Icon name="skip" />} prompt={phone ? undefined : <KeyCap tone="ink">N</KeyCap>} onClick={onSkipHighlight} title={L.skipHighlightTitle} className="shrink-0">
+                  {L.skipHighlight}
+                </Button>
+                {onStopHighlights ? (
+                  <Button variant="secondary" size={btnSize} icon={<Icon name="close" />} onClick={onStopHighlights} title={L.stopHighlightsTitle} className="shrink-0">
+                    {L.stopHighlights}
+                  </Button>
+                ) : null}
+              </>
+            ) : onPlayHighlights && highlights.length > 0 ? (
+              <Button variant="secondary" size={btnSize} icon={<Icon name="flyingLap" />} onClick={onPlayHighlights} title={highlightsTitle} className="shrink-0">
+                {L.highlights}
+              </Button>
+            ) : null}
 
             {onFlashback ? (
               <Button

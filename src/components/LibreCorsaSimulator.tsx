@@ -144,6 +144,7 @@ import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
 import { signalBoardLap } from "@/components/hud/BoardWidget";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
+import { backToLobbyAfterKeptReplay } from "@/lib/sim/replay-buffer";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type RunResetReason, type SessionRace } from "@/lib/drive-session";
 import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, webgpuHeldBackInFirefox, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
 import { probeWebGPU } from "@/lib/render/webgpu-support";
@@ -378,6 +379,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     nowPlaying,
     cameraOverride,
     replayAvailable,
+    keptReplay,
     qualifying,
   } = useSyncExternalStore(session?.subscribe ?? noSubscribe, session?.getSnapshot ?? (() => idleSnapshot), () => idleSnapshot);
 
@@ -774,6 +776,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // ---- Session and run: the one place that starts, restarts and leaves what is on track (the session resets the run)
   /** When replay was launched from RaceResults, exiting replay restores the results overlay */
   const returnToResultsRef = useRef(false);
+  /** The last race's kept replay was watched from the lobby (the title's Multiplayer panel): leaving it goes back there */
+  const keptFromLobbyRef = useRef(false);
+  /** Back to the lobby after the kept replay (set below, once leaving the session can be done) */
+  const backToLobbyRef = useRef<(() => void) | null>(null);
   const prevReplayActiveRef = useRef(false);
   useEffect(() => {
     const wasActive = prevReplayActiveRef.current;
@@ -781,6 +787,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (wasActive && !replayUi.active && returnToResultsRef.current) {
       returnToResultsRef.current = false;
       setResultsClosed(false);
+    }
+    if (wasActive && !replayUi.active && keptFromLobbyRef.current) {
+      keptFromLobbyRef.current = false;
+      // Not when a race started meanwhile (its start closed the replay): that race is not to be left
+      const raceKind = sessionRef.current?.race.kind ?? "practice";
+      if (backToLobbyAfterKeptReplay({ openedFromLobby: true, raceKind })) backToLobbyRef.current?.();
     }
   }, [replayUi.active]);
   const handleWatchRaceReplay = useCallback(() => {
@@ -839,6 +851,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    */
   const startSession = useCallback(
     (race: SessionRace) => {
+      // A race starting is never left for the lobby when the kept replay it closes was watched from there
+      if (race.kind === "mp") keptFromLobbyRef.current = false;
       session?.resetRun("session");
       session?.setRace(race);
       // A fresh session on a fresh track: baseline rubber, no marbles, the weather from its start (an AI race's start
@@ -2104,6 +2118,26 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setTitleInitialPanel("multiplayer");
     leaveSession();
   }, [leaveSession]);
+  backToLobbyRef.current = handleBackToLobby;
+  /**
+   * The last online race's kept replay: from the lobby (the title's Multiplayer panel) the car goes on track for it,
+   * parked on the grid, and comes back to the lobby when it closes; on track (the pause menu) it opens at once
+   */
+  const handleWatchLastRace = useCallback(() => {
+    const sess = sessionRef.current;
+    if (!sess) return;
+    if (phaseRef.current === "title") {
+      whenCircuitReady(() => {
+        startSession({ kind: "practice" });
+        sess.car.resetToStartGrid(false);
+        if (sess.openKeptReplay({ fromStart: true, play: true })) keptFromLobbyRef.current = true;
+        else handleBackToLobby();
+      });
+      return;
+    }
+    sess.endPause();
+    sess.openKeptReplay({ fromStart: true, play: true });
+  }, [whenCircuitReady, startSession, handleBackToLobby]);
 
   /** The Settings screen, over the title menu or the pause menu, and where it opens */
   const [settingsOpen, setSettingsOpen] = useState<{ from: "title" | "pause"; category?: SettingsCategory; tab?: string } | null>(null);
@@ -3112,6 +3146,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       pitLimiter: first(k.pitLimiter),
     };
   }, [settings.keys]);
+  /** The replay bar's HUD switch: the followed car's readout, kept with the HUD settings */
+  const handleToggleReplayHud = useCallback(
+    () => handleChangeSettings((prev) => ({ ...prev, hud: { ...prev.hud, replayHud: !prev.hud.replayHud } })),
+    [handleChangeSettings]
+  );
   /** The lap board's gear sets when it opens: the same HUD setting as in Settings */
   const handleChangeBoardWidget = useCallback(
     (mode: BoardWidgetMode) => handleChangeSettings((prev) => ({ ...prev, hud: { ...prev.hud, boardWidget: mode } })),
@@ -3435,6 +3474,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   const menuProps = {
     telemetry,
+    lastRaceReplay: keptReplay ? { ...keptReplay, onWatch: handleWatchLastRace } : null,
     settings,
     onChangeSettings: handleChangeSettings,
     steerLockDeg,
@@ -3838,6 +3878,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
               : undefined
           }
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}
+          replayView={replayUi.active ? (replayUi.view ?? null) : null}
           replay={
             replayUi.active
               ? {
@@ -3851,6 +3892,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   focusedCarId: replayUi.focusedCarId,
                   cars: replayUi.cars,
                   lapMarkers: replayUi.lapMarkers,
+                  kept: replayUi.kept,
+                  windowMinutes: replayUi.windowMinutes,
+                  hudShown: settings.hud.replayHud,
+                  onToggleHud: handleToggleReplayHud,
+                  highlights: replayUi.highlights,
+                  reel: replayUi.reel,
+                  onPlayHighlights: () => session?.replayPlayHighlights(),
+                  onSkipHighlight: () => session?.replaySkipHighlight(),
+                  onStopHighlights: () => session?.replayStopHighlights(),
                   onTogglePlay: () => session?.replayTogglePlay(),
                   onSeek: (timeS: number) => session?.replaySeek(timeS),
                   onSpeed: (speed: number) => session?.replaySpeed(speed),

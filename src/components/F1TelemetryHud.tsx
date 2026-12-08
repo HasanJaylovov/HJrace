@@ -72,6 +72,9 @@ import { DamageWidget } from "./hud/DamageWidget";
 import { carClassCode } from "./hud/styles/game-style-parts";
 import { DamageAlert, useDamageAlert } from "./hud/DamageAlert";
 import { ReplayBar } from "./hud/ReplayBar";
+import { ReplayHud } from "./hud/ReplayHud";
+import type { ReplayCarView } from "@/lib/sim/replay-view";
+import type { ReplayCarOption } from "@/lib/drive-session";
 import { TouchControls, type TouchCarState, type TouchControlsProps } from "./hud/TouchControls";
 import { getTrackInfo } from "@/lib/track-registry";
 import { useInputMode } from "./menu/input-mode";
@@ -320,6 +323,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   preRaceShow?: { ui: PreRaceShowUi; timeS: () => number; onNext: () => void; onSkip: () => void; onStart: () => void };
   /** Instant replay in progress: only the transport bar shows */
   replay?: React.ComponentProps<typeof ReplayBar> | null;
+  /** The followed car in the replay, for the replay HUD (shown while the replay bar's HUD switch is on) */
+  replayView?: ReplayCarView | null;
   /** On-screen pedals and steering (touch screens) */
   touchControls?: TouchControlsProps | null;
   displayPanel?: DisplayPanelProps;
@@ -357,6 +362,12 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
  * The HUD's buttons sit over the driving view, where the mouse may be steering: hovering one must not give it the
  * focus (the kit's buttons take it on hover, for menus), or Space, a driving key, would press it
  */
+/** The replay HUD for the followed car, named and coloured as the replay bar shows it */
+const ReplayHudFor: React.FC<{ view: ReplayCarView; cars: readonly ReplayCarOption[] }> = ({ view, cars }) => {
+  const car = cars.find((c) => c.id === view.id);
+  return car ? <ReplayHud view={view} label={car.label} color={car.color} /> : null;
+};
+
 const keepFocusOffHover = (e: React.PointerEvent<HTMLElement>) => {
   if (document.activeElement === e.currentTarget) e.currentTarget.blur();
 };
@@ -1290,6 +1301,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           <Icon name="replay" size="sm" className="short:size-3.5" />
           <span className="lc-disp text-[18px] short:text-[13px]">{words.replay}</span>
         </div>
+        {props.replay.hudShown && props.replayView ? <ReplayHudFor view={props.replayView} cars={props.replay.cars} /> : null}
         <div className="pointer-events-auto">
           <ReplayBar {...props.replay} freeCameraKeyLabel={props.keyNames?.freeCamera} />
         </div>

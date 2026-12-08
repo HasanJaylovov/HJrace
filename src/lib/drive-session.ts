@@ -148,17 +148,24 @@ import { GhostPlayer, LapRecorder } from "@/lib/sim/lap-recorder";
 import {
   applyReplayCarTelemetry,
   canFlashback,
+  canOpenKeptReplay,
   canOpenReplay,
+  dropsKeptReplay,
+  keepsOnlineReplay,
   isInOnlineRoom,
   poseFromReplayCar,
   replayAudioState,
   recordsReplayFrame,
   ReplayBuffer,
+  replayWindowS,
   sanitizeReplayTelemetry,
   type ReplayLapMarker,
 } from "@/lib/sim/replay-buffer";
 import { GHOST_CAR_COLOR, steerAngleOf, steerNormOf, wheelRpmAtSpeed, wheelRpmOf } from "@/lib/sim/car-pose";
-import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState } from "@/lib/sim/lap-types";
+import { nearestCarId, ReplayFramePool, ReplayMomentWatch } from "@/lib/sim/replay-record";
+import { REPLAY_TRACE_MAX, REPLAY_TRACE_S, replayCarView, type ReplayCarView } from "@/lib/sim/replay-view";
+import { findHighlights, highlightWindows, MAX_HIGHLIGHTS, MAX_HIGHLIGHTS_PHONE, nextReelIndex, type ReplayHighlight } from "@/lib/sim/replay-highlights";
+import { drivingInputOf, LAP_SAMPLE_STRIDE, lapConditionsNow, type LapInput, type LapRecording, type LapSummaryData, type ReplayCarState, type ReplayFrame } from "@/lib/sim/lap-types";
 import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildTelemetryPacket } from "@/lib/input/telemetry-out";
 import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
@@ -338,6 +345,7 @@ import type {
   CarTelemetry,
   LiveTunerPatch,
   PitStrategyState,
+  RaceStandingEntry,
   RaceStatus,
   RadarBlip,
   StartClutchControl,
@@ -739,6 +747,8 @@ export interface DriveSnapshot {
   cameraOverride: CameraMode | null;
   /** True once at least 1 s of driving has been recorded in the replay buffer */
   replayAvailable: boolean;
+  /** The last online race's replay, kept after it until the next online race starts (null: none kept) */
+  keptReplay: KeptReplayInfo | null;
   /** An AI race's qualifying is under way (the pause menu offers to end it: `finishQualifyingNow`) */
   qualifying: boolean;
   /** The mouse pedals are on and wait for the pointer to come back to the middle of the window (mouse-pedals.ts) */
@@ -758,7 +768,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
   const car = new F1Physics2026(track);
   return {
     telemetry: { ...car.telemetry },
-    replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [] },
+    replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
     steerLockDeg: undefined,
     carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
     virtualMirror: false,
@@ -797,6 +807,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     nowPlaying: null,
     cameraOverride: null,
     replayAvailable: false,
+    keptReplay: null,
     qualifying: false,
     mousePedalsWaiting: false,
   };
@@ -855,6 +866,16 @@ const limiterRpmOf = (vehicle: VehicleModelId | undefined): number =>
   (vehicle ? (vehicleModelSpec(vehicle) as ReturnType<typeof vehicleModelSpec> | undefined)?.limiterRpm : undefined) ??
   REMOTE_FALLBACK_LIMITER_RPM;
 
+/** The kept online race's replay, for the lobby and the pause menu */
+export interface KeptReplayInfo {
+  /** Minutes kept (rounded up) */
+  minutes: number;
+  /** The race ran longer than the window: the replay is its last `minutes` */
+  windowFull: boolean;
+  /** The car on track is another than the one raced: the replay opens back in that one */
+  otherCar: boolean;
+}
+
 /** A car the replay camera can focus on */
 export interface ReplayCarOption {
   id: string;
@@ -875,6 +896,8 @@ export interface ReplayState {
   wheelRotRad: number;
   cars: ReplayCarOption[];
   lapMarkers: ReplayLapMarker[];
+  /** The recording's highlights, found when the replay opens */
+  highlights: ReplayHighlight[];
 }
 
 /** The replay bar's view of the replay */
@@ -893,6 +916,16 @@ export interface ReplayUi {
   cars: readonly ReplayCarOption[];
   /** Lap transition timestamps for timeline markers */
   lapMarkers: readonly ReplayLapMarker[];
+  /** Watching the kept replay of the last online race (not the run on track) */
+  kept?: boolean;
+  /** The run outlasted the window: the replay is its last this many minutes (absent: the whole run) */
+  windowMinutes?: number;
+  /** The followed car at the replay's time, for the replay HUD (null: not in this frame) */
+  view?: ReplayCarView | null;
+  /** The recording's highlights (contacts, passes, trips off, slides, the fastest lap), for the timeline */
+  highlights?: readonly ReplayHighlight[];
+  /** The highlights reel playing: which of them is on */
+  reel?: { index: number; count: number } | null;
 }
 
 /**
@@ -1067,8 +1100,14 @@ export class DriveSession {
   readonly replayStepFrame: (dir: 1 | -1) => void;
   readonly replayFocusCar: (carId: string) => void;
   readonly replayCycleCar: (dir: 1 | -1) => void;
+  /** The highlights reel: plays the replay's highlights back to back from the first; skips to the next; stops it */
+  readonly replayPlayHighlights: () => void;
+  readonly replaySkipHighlight: () => void;
+  readonly replayStopHighlights: () => void;
   /** Opens the replay (optionally from the start of the race, playing immediately) */
   readonly openReplay: (opts?: { fromStart?: boolean; play?: boolean }) => boolean;
+  /** Opens the last online race's kept replay (from its start, playing, unless told otherwise) */
+  readonly openKeptReplay: (opts?: { fromStart?: boolean; play?: boolean }) => boolean;
   /** Swaps the player's car in the running scene (the run starts over with it) */
   readonly setCar: (car: CarId) => void;
   /** Applies the player's graphics to the running renderer, with what the automatic quality has lowered on top */
@@ -1432,10 +1471,11 @@ export class DriveSession {
      * anything holding lap- or run-scoped state (race control's track limits) starts over with it.
      */
     let runId = 0;
-    /** The instant / full-race replay: compact typed-array buffer up to 20 min @ 20 Hz */
+    /** The instant / full-race replay: compact typed-array buffer, 20 min @ 20 Hz (an online race's whole length on a desktop) */
     const REPLAY_HZ = 20;
+    const replayPhoneClass = mobileClassGpu();
     const replay: ReplayState = {
-      buffer: new ReplayBuffer({ maxSeconds: 1200, hz: REPLAY_HZ }),
+      buffer: new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ }),
       active: false,
       playing: true,
       timeS: 0,
@@ -1445,6 +1485,50 @@ export class DriveSession {
       wheelRotRad: 0,
       cars: [],
       lapMarkers: [],
+      highlights: [],
+    };
+    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
+    let replayNames = new Map<string, ReplayCarLook>();
+    /** The recording on track holds an online race (scheduled or a room's): kept when its run ends */
+    let replayHoldsOnlineRace = false;
+    /**
+     * The last online race's replay, kept until the next online race starts (dropsKeptReplay), the page reloads or the
+     * circuit changes (a new session): its recording, its cars' looks and the car it was raced in
+     */
+    let keptReplay: { buffer: ReplayBuffer; names: Map<string, ReplayCarLook>; carId: CarId } | null = null;
+    /** Watching the kept replay: the run's own recording and looks, put back when it closes */
+    let keptAside: { buffer: ReplayBuffer; names: Map<string, ReplayCarLook> } | null = null;
+    /** A new empty recording with the window the race on track wants (an online race's whole length on a desktop) */
+    const fitReplayWindow = () => {
+      if (keptAside || replay.buffer.frameCount > 0) return;
+      const wanted = replayWindowS({ online: raceNow().kind === "mp", phoneClass: replayPhoneClass });
+      if (replay.buffer.maxSeconds !== wanted) replay.buffer = new ReplayBuffer({ maxSeconds: wanted, hz: REPLAY_HZ });
+    };
+    const keptReplayInfo = (): KeptReplayInfo | null =>
+      keptReplay
+        ? {
+            minutes: Math.max(1, Math.ceil(keptReplay.buffer.durationS / 60)),
+            windowFull: keptReplay.buffer.windowFull,
+            otherCar: keptReplay.carId !== carIdNow,
+          }
+        : null;
+    const publishKeptReplay = () => {
+      const next = keptReplayInfo();
+      const prev = this.snapshot.keptReplay;
+      if (next === prev || (next && prev && next.minutes === prev.minutes && next.windowFull === prev.windowFull && next.otherCar === prev.otherCar)) return;
+      this.publish({ keptReplay: next });
+    };
+    /** The run's online race recording becomes the kept replay; the run records on into a new one */
+    const keepOnlineReplay = () => {
+      keptReplay = { buffer: replay.buffer, names: replayNames, carId: carIdNow };
+      replay.buffer = new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ });
+      replayNames = new Map();
+    };
+    const dropKeptReplay = () => {
+      if (!keptReplay) return;
+      if (keptAside) exitReplay();
+      keptReplay = null;
+      publishKeptReplay();
     };
     /** The time trial being driven, and the tyre the player had on before it */
     let timeTrial: TimeTrialRules | null = null;
@@ -1687,6 +1771,9 @@ export class DriveSession {
       }
       if (fixed !== wasFixed) this.publish({ raceFixedSetup: fixed });
       setRaceKind(next.kind);
+      // The next online race starts: the last one's replay goes (its window is the new race's)
+      if (dropsKeptReplay(next.kind)) dropKeptReplay();
+      fitReplayWindow();
       trackLimits.reset(limitsSessionOf(next), limitsRulesOf(next));
       wallDeletedLaps.clear();
       if (next.kind === "practice" && physics.telemetry.race !== undefined) {
@@ -1816,7 +1903,7 @@ export class DriveSession {
     this.telemetryStructKey = telemetryStructKeyOf(initialTelemetry);
     this.snapshot = {
       telemetry: initialTelemetry,
-      replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [] },
+      replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
       steerLockDeg: undefined,
       carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
       virtualMirror: false,
@@ -1844,6 +1931,7 @@ export class DriveSession {
       nowPlaying: sharedMusic().current,
       cameraOverride: null,
       replayAvailable: false,
+      keptReplay: null,
       qualifying: false,
       mousePedalsWaiting: false,
     };
@@ -1963,6 +2051,8 @@ export class DriveSession {
       this.resetRun("car");
       const vehicle = carPhysics(car);
       carIdNow = car;
+      // The kept replay opens only in the car it was raced in
+      publishKeptReplay();
       vehicleNow = vehicle;
       physics = createCar(vehicle, physics, car);
       this.publish(carSetup);
@@ -4671,6 +4761,11 @@ export class DriveSession {
     let replayOpenedOnline = false;
     /** A remote player's last estimated gear, so the recorded gear holds at a steady speed (their packets carry none) */
     const replayEstGear = new Map<string, number>();
+    /** Each recorded frame's cars, filled into the same objects every time; the AI race's rows by code, for them */
+    const replayFramePool = new ReplayFramePool();
+    const replayRowByCode = new Map<string, RaceStandingEntry>();
+    /** Contacts, wall hits and best laps seen between recorded frames, written as the replay's events */
+    const replayMoments = new ReplayMomentWatch();
     const replaySaved = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
     /** What the others are sent while the replay plays: the car parked where it was left */
     const replayParkedVel = new THREE.Vector3();
@@ -4680,6 +4775,13 @@ export class DriveSession {
     let replayPlayerTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusCarFrame: ReplayCarState | null = null;
+    /** The frame the replay last drew, and the followed car's last seconds of inputs, for the replay HUD */
+    let replayFrameNow: ReplayFrame | null = null;
+    const replayTrace = new Float32Array(4 * REPLAY_TRACE_MAX);
+    /** Frames are being recorded (last frame's call): a contact between frames is one of the recording's moments */
+    let replayRecordingNow = false;
+    /** The highlights reel: where each highlight plays, and the one on (null: not playing them) */
+    let replayReel: { windows: { fromS: number; toS: number }[]; index: number } | null = null;
     const replayCamCar: { -readonly [K in keyof CameraRigCar]: CameraRigCar[K] } = {
       telemetry: replayFocusTelemetry,
       worldPosition: new THREE.Vector3(),
@@ -4724,8 +4826,6 @@ export class DriveSession {
         wheels: { ground: physics.groundQuery ?? null },
       };
     };
-    /** Look of every car seen in the replay window (the frames only hold poses); a player who left keeps theirs */
-    const replayNames = new Map<string, ReplayCarLook>();
     /** The moments this car touched another online (for a report), newest last */
     const reportMoments: ReportMoment[] = [];
     this.reportMoments = () => {
@@ -4755,6 +4855,15 @@ export class DriveSession {
       // The player first, then by driver code (an online player's id is random)
       return cars.sort((a, b) => (a.isPlayer ? -1 : b.isPlayer ? 1 : a.label.localeCompare(b.label)));
     };
+    /** The followed car for the replay HUD: from the frame drawn, or (just opened, or moved while paused) the time's own */
+    const replayViewNow = (): ReplayCarView | null => {
+      const rp = replay;
+      if (!rp.active) return null;
+      const frame = replayFrameNow && replayFrameNow.t === rp.timeS ? replayFrameNow : rp.buffer.frameAt(rp.timeS);
+      if (!frame) return null;
+      const traceCount = rp.buffer.inputTrace(rp.focusedCarId, rp.timeS, REPLAY_TRACE_S, replayTrace);
+      return replayCarView(frame, rp.focusedCarId, replayTrace, traceCount);
+    };
     const publishReplayUi = () => {
       const rp = replay;
       setReplayUi({
@@ -4768,9 +4877,40 @@ export class DriveSession {
         focusedCarId: rp.focusedCarId,
         cars: rp.cars,
         lapMarkers: rp.lapMarkers,
+        kept: keptAside !== null,
+        ...(rp.buffer.windowFull ? { windowMinutes: Math.round(rp.buffer.maxSeconds / 60) } : {}),
+        view: replayViewNow(),
+        highlights: rp.highlights,
+        reel: replayReel ? { index: replayReel.index, count: replayReel.windows.length } : null,
       });
     };
+    /**
+     * Plays highlight `index` of the reel (its car followed, from a few seconds before), or the next one the last didn't
+     * already show; false past the last one
+     */
+    const reelGo = (from: number): boolean => {
+      const rp = replay;
+      const reel = replayReel;
+      const index = reel ? nextReelIndex(reel.windows, from) : -1;
+      if (!reel || index < 0) {
+        replayReel = null;
+        return false;
+      }
+      reel.index = index;
+      rp.timeS = reel.windows[index].fromS;
+      rp.prevTimeS = rp.timeS;
+      rp.speed = 1;
+      rp.playing = true;
+      const h = rp.highlights[index];
+      if (h && rp.focusedCarId !== h.carId && rp.cars.some((c) => c.id === h.carId)) rp.focusedCarId = h.carId;
+      // A cut to another moment: the camera starts afresh there
+      cameraRig.reset();
+      audio?.resync();
+      return true;
+    };
     const canFlashbackNow = (): boolean => {
+      // The kept replay is a race already over: nothing to drive on from
+      if (keptAside) return false;
       const race = raceNow();
       return canFlashback({
         raceKind: race.kind,
@@ -4802,12 +4942,20 @@ export class DriveSession {
       rp.active = false;
       rp.focusedCarId = "player";
       replayLastFocusId = null;
+      replayFrameNow = null;
+      replayReel = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
       // The replay only moved the drawn car (the physics never left the live pose): put the drawing back
       physics.worldPosition.copy(replaySaved.pos);
       physics.worldQuaternion.copy(replaySaved.quat);
+      // The kept replay closes: the run's own recording is the replay again
+      if (keptAside) {
+        replay.buffer = keptAside.buffer;
+        replayNames = keptAside.names;
+        keptAside = null;
+      }
       cameraRig.reset();
       publishReplayUi();
     };
@@ -4822,13 +4970,21 @@ export class DriveSession {
           raceKind: race.kind,
           inOnlineRoom: isInOnlineRoom(multiplayerSync.status, peersOnTrack),
           classified: race.kind === "mp" && physics.telemetry.runId === runId && physics.telemetry.race?.results !== undefined,
-          recordedS: rp.buffer.durationS,
+          // (the run's own recording, wherever the kept replay put it)
+          recordedS: (keptAside?.buffer ?? rp.buffer).durationS,
           onTrack: appPhaseNow === "driving",
         })
       ) {
         return false;
       }
       if (race.kind === "mp") replayOpenedOnline = true;
+      // The run's own replay over the kept one: the kept one closes first (its recording goes back aside)
+      if (keptAside) exitReplay();
+      return beginReplay(opts);
+    };
+    /** Opens the replay on `replay.buffer` as it is now (the run's, or the kept race's) */
+    const beginReplay = (opts: { fromStart?: boolean; play?: boolean }): boolean => {
+      const rp = replay;
       if (!rp.active) {
         replaySaved.pos.copy(physics.worldPosition);
         replaySaved.quat.copy(physics.worldQuaternion);
@@ -4846,6 +5002,8 @@ export class DriveSession {
       replayAudioSoundId = soundFor(carIdNow).id;
       rp.cars = buildReplayCarOptions();
       rp.lapMarkers = rp.buffer.lapMarkers();
+      rp.highlights = findHighlights(rp.buffer, replayPhoneClass ? MAX_HIGHLIGHTS_PHONE : MAX_HIGHLIGHTS);
+      replayReel = null;
       // Neutralise live G-forces, surface/kerb/slip and stall flags so replay cameras and audio start clean
       replayPlayerTelemetry = sanitizeReplayTelemetry(physics.telemetry);
       replayFocusTelemetry = sanitizeReplayTelemetry(physics.telemetry);
@@ -4854,6 +5012,31 @@ export class DriveSession {
       cameraRig.reset();
       publishReplayUi();
       return true;
+    };
+    /**
+     * Opens the last online race's kept replay (canOpenKeptReplay: on track outside an online race, in the car raced):
+     * the run's own recording waits aside, unrecorded to, until it closes. The car stays parked as for any replay
+     */
+    const openKeptReplay = (opts: { fromStart?: boolean; play?: boolean } = {}): boolean => {
+      if (disposed || !keptReplay) return false;
+      if (
+        !canOpenKeptReplay({
+          onTrack: appPhaseNow === "driving",
+          inOnlineRace: raceNow().kind === "mp",
+          sameCar: keptReplay.carId === carIdNow,
+          recordedS: keptReplay.buffer.durationS,
+        })
+      ) {
+        return false;
+      }
+      if (replay.active) {
+        if (keptAside) return true;
+        exitReplay();
+      }
+      keptAside = { buffer: replay.buffer, names: replayNames };
+      replay.buffer = keptReplay.buffer;
+      replayNames = keptReplay.names;
+      return beginReplay({ fromStart: opts.fromStart ?? true, play: opts.play ?? true });
     };
     const flashbackReplay = (): boolean => {
       const rp = replay;
@@ -4904,11 +5087,15 @@ export class DriveSession {
       if (raceNow().kind === "practice") damageFeed.rewind(practiceDamage, rp.timeS);
       // Truncate the replay buffer from the flashback point forward so future replays stay coherent
       rp.buffer.truncateAfter(rp.timeS);
+      // (the best laps and contacts seen since are gone with it: seen afresh from here)
+      replayMoments.reset();
       replayClockS = rp.timeS;
       lastReplayPushS = rp.timeS;
       rp.active = false;
       rp.focusedCarId = "player";
       replayLastFocusId = null;
+      replayFrameNow = null;
+      replayReel = null;
       restorePlayerAudioSound();
       audio?.resync();
       clearCameraOverride();
@@ -4923,6 +5110,7 @@ export class DriveSession {
       if (!disposed) exitReplay();
     };
     this.openReplay = (opts) => openReplay(opts);
+    this.openKeptReplay = (opts) => openKeptReplay(opts);
     this.flashbackReplay = () => (disposed ? false : flashbackReplay());
     this.toggleReplay = () => {
       if (disposed) return;
@@ -5047,6 +5235,7 @@ export class DriveSession {
         saved: { timeS: rp.timeS, speed: rp.speed },
       };
       clipRun = run;
+      replayReel = null;
       if (sink.sound) startClipSound(run, 0);
       else startClipPicture(run);
       publishReplayUi();
@@ -5071,9 +5260,17 @@ export class DriveSession {
       exitReplay();
       clearCameraOverride();
       resetCarSurface(carRig.root);
-      replay.buffer.clear();
-      replayNames.clear();
+      // An online race's recording is kept for the lobby (until the next online race); any other run's goes
+      if (keepsOnlineReplay({ onlineRace: replayHoldsOnlineRace, recordedS: replay.buffer.durationS })) keepOnlineReplay();
+      else {
+        replay.buffer.clear();
+        replayNames.clear();
+      }
+      replayHoldsOnlineRace = false;
+      fitReplayWindow();
+      publishKeptReplay();
       replayEstGear.clear();
+      replayMoments.reset();
       replayFlagClockS = null;
       replayOpenedOnline = false;
       if (this.snapshot.replayAvailable) this.publish({ replayAvailable: false });
@@ -5132,12 +5329,14 @@ export class DriveSession {
     };
     this.replaySeek = (tS) => {
       if (clipRun) return;
+      replayReel = null;
       replay.timeS = THREE.MathUtils.clamp(tS, replay.buffer.startS, replay.buffer.endS);
       audio?.resync();
       publishReplayUi();
     };
     this.replaySpeed = (speed) => {
       if (clipRun) return;
+      replayReel = null;
       replay.speed = speed;
       // Shuttle behavior: picking a playback speed while paused starts playing unless already pinned at that boundary
       if (!replay.playing && ((speed < 0 && replay.timeS > replay.buffer.startS + 0.05) || (speed > 0 && replay.timeS < replay.buffer.endS - 0.05))) {
@@ -5150,6 +5349,7 @@ export class DriveSession {
     this.replayStepFrame = (dir) => {
       if (clipRun) return;
       if (!replay.active) return;
+      replayReel = null;
       replay.playing = false;
       replay.timeS = THREE.MathUtils.clamp(replay.timeS + dir / REPLAY_HZ, replay.buffer.startS, replay.buffer.endS);
       audio?.resync();
@@ -5161,6 +5361,24 @@ export class DriveSession {
       replay.focusedCarId = carId;
       audio?.resync();
       cameraRig.reset();
+      publishReplayUi();
+    };
+    this.replayPlayHighlights = () => {
+      if (clipRun || !replay.active || replay.highlights.length === 0) return;
+      replayReel = { windows: highlightWindows(replay.highlights, replay.buffer.startS, replay.buffer.endS), index: 0 };
+      this.unlockAudio();
+      reelGo(0);
+      publishReplayUi();
+    };
+    this.replaySkipHighlight = () => {
+      if (clipRun || !replayReel) return;
+      // Past the last one the reel ends where it is, paused
+      if (!reelGo(replayReel.index + 1)) replay.playing = false;
+      publishReplayUi();
+    };
+    this.replayStopHighlights = () => {
+      if (!replayReel) return;
+      replayReel = null;
       publishReplayUi();
     };
     this.replayCycleCar = (dir) => {
@@ -8087,6 +8305,8 @@ export class DriveSession {
           },
           vel,
           (p, closingMs) => {
+            // A moment of the race's replay (its recording, never while a replay is open)
+            if (mpRace && replayRecordingNow && !replay.active) replay.buffer.pushEvent(replayS, "contact", "player", p.peerId, closingMs);
             if (!mpRace || mpFrame?.phase !== "racing") return;
             if (mpRace.damage && closingMs > 2) mpRace.damage.registerImpact({ localX: 0, localZ: 2.0, speedMs: closingMs, source: "car" });
             if (!contactsJudged || p.race?.id !== mpRace.start.id) return;
@@ -8299,7 +8519,9 @@ export class DriveSession {
       // player's flag; an online race through pauses and on after the flag for the others' finishes: recordsReplayFrame),
       // and reconstruct full vehicle telemetry, wheel spin, velocities, and focused-car targeting during playback
       if (mpRace && coolDown.active && replayFlagClockS === null) replayFlagClockS = replayClockS;
-      const recordReplay = recordsReplayFrame({
+      // A room's practice beside a kept race replay is not recorded: it can't be watched in the room, and would hold a
+      // second recording in memory next to the kept one
+      const recordReplay = !(keptReplay !== null && mpRace === null && online) && recordsReplayFrame({
         driving,
         onTrack: !inMenu && !replaying,
         podium: podium.playing,
@@ -8312,78 +8534,112 @@ export class DriveSession {
             }
           : undefined,
       });
+      replayRecordingNow = recordReplay;
       if (recordReplay) {
         replayClockS += dtSeconds;
+        // The AI field's touch flag lasts a step: latched every frame for the next recorded one
+        for (let i = 0; i < renderPeers.length; i++) if (renderPeers[i].contact) replayMoments.noteTouch(renderPeers[i].peerId);
         if (replayClockS - lastReplayPushS >= 1 / REPLAY_HZ) {
           lastReplayPushS = replayClockS;
-          const standings = aiField ? physics.telemetry.race?.standings : undefined;
-          const playerDistM = standings?.find((st) => st.isPlayer)?.raceDistM;
-          const cars: ReplayCarState[] = [
-            {
-              id: "player",
-              x: physics.worldPosition.x,
-              y: physics.worldPosition.y,
-              z: physics.worldPosition.z,
-              qx: physics.worldQuaternion.x,
-              qy: physics.worldQuaternion.y,
-              qz: physics.worldQuaternion.z,
-              qw: physics.worldQuaternion.w,
-              speedKmh: physics.telemetry.speedKmh,
-              steer: physics.steerAngleNorm,
-              throttle: physics.telemetry.throttle,
-              brake: physics.telemetry.brake,
-              gear: physics.telemetry.gear,
-              rpm: physics.telemetry.rpm,
-              s: physics.sMeters,
-              lap: physics.telemetry.lapCount,
-              ...(physics.telemetry.outLap ? { outLap: true } : {}),
-              ...(playerDistM !== undefined ? { distM: playerDistM } : {}),
-              ...(physics.telemetry.pitLane ? { pit: true } : {}),
-            },
-          ];
-          for (const p of renderPeers) {
+          const rows = aiField ? physics.telemetry.race?.standings : undefined;
+          // The AI race's rows by driver code, the player's apart (looked up once per car below)
+          replayRowByCode.clear();
+          let playerRow: RaceStandingEntry | undefined;
+          if (rows) {
+            for (let i = 0; i < rows.length; i++) {
+              if (rows[i].isPlayer) playerRow = rows[i];
+              // (the first row of a code, as a search of the rows would find)
+              else if (!replayRowByCode.has(rows[i].driverCode)) replayRowByCode.set(rows[i].driverCode, rows[i]);
+            }
+          }
+          const pool = replayFramePool;
+          pool.begin();
+          const t = physics.telemetry;
+          const me = pool.next("player");
+          me.x = physics.worldPosition.x;
+          me.y = physics.worldPosition.y;
+          me.z = physics.worldPosition.z;
+          me.qx = physics.worldQuaternion.x;
+          me.qy = physics.worldQuaternion.y;
+          me.qz = physics.worldQuaternion.z;
+          me.qw = physics.worldQuaternion.w;
+          me.speedKmh = t.speedKmh;
+          me.steer = physics.steerAngleNorm;
+          me.throttle = t.throttle;
+          me.brake = t.brake;
+          me.gear = t.gear;
+          me.rpm = t.rpm;
+          me.s = physics.sMeters;
+          me.lap = t.lapCount;
+          if (t.outLap) me.outLap = true;
+          // The race distance: the AI race's row, or an online race's own lap clock
+          me.distM = mpRace ? mpRace.lapClock.distM : playerRow?.raceDistM;
+          if (t.pitLane) me.pit = true;
+          if (t.offTrack) me.offTrack = true;
+          for (let i = 0; i < renderPeers.length; i++) {
+            const p = renderPeers[i];
             if (p.ghost) continue;
-            replayNames.set(p.peerId, {
-              code: p.driverCode,
-              color: p.teamColorHex,
-              vehicle: p.vehicle,
-              liveryId: p.liveryId,
-              customLivery: p.customLivery,
-              name: p.name,
-              isAiPeer: p.isAiPeer,
-            });
-            const peerRow = standings?.find((st) => !st.isPlayer && st.driverCode === p.driverCode);
-            const peerDistM = peerRow?.raceDistM;
+            let look = replayNames.get(p.peerId);
+            if (!look) {
+              look = { code: p.driverCode, color: p.teamColorHex, isAiPeer: p.isAiPeer };
+              replayNames.set(p.peerId, look);
+            }
+            look.code = p.driverCode;
+            look.color = p.teamColorHex;
+            look.vehicle = p.vehicle;
+            look.liveryId = p.liveryId;
+            look.customLivery = p.customLivery;
+            look.name = p.name;
+            look.isAiPeer = p.isAiPeer;
+            const row = rows ? replayRowByCode.get(p.driverCode) : undefined;
+            // An online race's car: its own reported distance, carried to where it is drawn
+            const race = mpRace && p.race && p.race.id === mpRace.start.id ? p.race : undefined;
+            const c = pool.next(p.peerId);
+            c.x = p.position.x;
+            c.y = p.position.y;
+            c.z = p.position.z;
+            c.qx = p.quaternion.x;
+            c.qy = p.quaternion.y;
+            c.qz = p.quaternion.z;
+            c.qw = p.quaternion.w;
+            c.speedKmh = p.speedKmh;
+            c.steer = steerNormOf(p.steerAngle);
+            c.throttle = p.throttle;
+            c.brake = p.brake;
+            c.s = p.trackS;
             // A remote player's packets carry no gear or rpm: estimated from its speed (the AI field reports its own)
-            let gear = p.gear ?? 0;
-            let rpm = p.rpm ?? 0;
             if (p.rpm === undefined) {
               const est = nominalGearRpm(p.speedKmh / 3.6, limiterRpmOf(p.vehicle), replayEstGear.get(p.peerId) ?? 1);
               replayEstGear.set(p.peerId, est.gear);
-              gear = est.gear;
-              rpm = est.rpm;
+              c.gear = est.gear;
+              c.rpm = est.rpm;
+              c.gearEstimated = true;
+            } else {
+              c.gear = p.gear ?? 0;
+              c.rpm = p.rpm;
             }
-            cars.push({
-              id: p.peerId,
-              x: p.position.x,
-              y: p.position.y,
-              z: p.position.z,
-              qx: p.quaternion.x,
-              qy: p.quaternion.y,
-              qz: p.quaternion.z,
-              qw: p.quaternion.w,
-              speedKmh: p.speedKmh,
-              steer: steerNormOf(p.steerAngle),
-              throttle: p.throttle,
-              brake: p.brake,
-              gear,
-              rpm,
-              s: p.trackS,
-              ...(peerDistM !== undefined ? { distM: peerDistM } : {}),
-              ...(peerRow?.inPit ? { pit: true } : {}),
-            });
+            if (row) {
+              c.distM = row.raceDistM;
+              if (row.inPit) c.pit = true;
+              if (replayMoments.bestLap(p.peerId, row.bestLapMs)) rp.buffer.pushEvent(replayClockS, "best", p.peerId, undefined, row.bestLapMs ?? 0);
+            } else if (race) {
+              c.distM = race.dist + (p.aheadM ?? 0);
+              if (p.inPit) c.pit = true;
+              if (replayMoments.bestLap(p.peerId, race.best)) rp.buffer.pushEvent(replayClockS, "best", p.peerId, undefined, race.best ?? 0);
+            }
+            if (p.offTrack) c.offTrack = true;
           }
-          rp.buffer.push(replayClockS, cars);
+          rp.buffer.push(replayClockS, pool.cars, pool.count);
+          if (mpRace) replayHoldsOnlineRace = true;
+          // The moments since the last frame: the AI field's touches, the player's contacts and wall hits, best laps
+          replayMoments.flushTouches(pool.cars, pool.count, rp.buffer, replayClockS);
+          if (replayMoments.playerContact(t.carContact?.seq)) {
+            rp.buffer.pushEvent(replayClockS, "contact", "player", nearestCarId(pool.cars, pool.count, me), t.carContact?.speedMs ?? 0);
+          }
+          const wall = t.f12026?.wallImpact;
+          if (replayMoments.wallHit(wall?.atMs, wall?.speedMs ?? 0)) rp.buffer.pushEvent(replayClockS, "wall", "player", undefined, wall?.speedMs ?? 0);
+          const ownBest = mpRace ? mpRace.lapClock.bestLapMs : (playerRow?.bestLapMs ?? t.bestLapTimeMs);
+          if (replayMoments.bestLap("player", ownBest)) rp.buffer.pushEvent(replayClockS, "best", "player", undefined, ownBest ?? 0);
           rp.buffer.pushPlayerDamage(replayClockS, physics.telemetry.race?.damage ?? physics.telemetry.practiceDamage);
           if (!this.snapshot.replayAvailable && rp.buffer.durationS >= 1) {
             this.publish({ replayAvailable: true });
@@ -8406,7 +8662,11 @@ export class DriveSession {
           }
         } else if (rp.playing && !frozen) {
           rp.timeS = THREE.MathUtils.clamp(rp.timeS + (clipStepS ?? dtSeconds) * rp.speed, rp.buffer.startS, rp.buffer.endS);
-          if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
+          if (replayReel && rp.timeS >= replayReel.windows[replayReel.index].toS) {
+            // The highlight is over: on to the next, or (the last one) stop there
+            if (!reelGo(replayReel.index + 1)) rp.playing = false;
+            publishReplayUi();
+          } else if ((rp.speed > 0 && rp.timeS >= rp.buffer.endS) || (rp.speed < 0 && rp.timeS <= rp.buffer.startS)) {
             rp.playing = false;
           }
         }
@@ -8414,6 +8674,7 @@ export class DriveSession {
         rp.prevTimeS = rp.timeS;
         const wheelDir = rp.playing && !frozen ? Math.sign(rp.speed) * Math.min(Math.abs(rp.speed), 4) : 0;
         const frame = rp.buffer.frameAt(rp.timeS);
+        replayFrameNow = frame;
         replayFocusCarFrame = null;
         if (frame) {
           const peers: InterpolatedPeerState[] = [];

@@ -343,6 +343,13 @@
       "clear": "Clear",
       "turnPrefix": "The address must start with turn: or turns:",
       "ownRelay": "Using your own relay server"
+    },
+    "lastRace": {
+      "title": "Last race",
+      "kept": "{minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
+      "keptLast": "The last {minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
+      "watch": "Watch replay",
+      "otherCar": "Switch back to the car you raced to watch it."
     }
   },
   "pauseMenu": {
@@ -370,6 +377,7 @@
       "endQualifying": "End qualifying",
       "endingQualifying": "Setting the grid…",
       "watchReplay": "Watch replay",
+      "watchLastRace": "Watch last race",
       "enterVr": "Enter VR",
       "settings": "Settings",
       "mainMenu": "Main menu",
@@ -737,6 +745,17 @@
     "flashbackTitle": "Flashback: resume driving from this moment ({key}, invalidates current lap)",
     "flashback": "Flashback",
     "exit": "Exit",
+    "lastRace": "Last race",
+    "lastMinutes": "Last {minutes} min",
+    "showHud": "Show the replay HUD",
+    "hideHud": "Hide the replay HUD",
+    "highlights": "Highlights",
+    "highlightsTitle": "Play the {count, plural, one {# highlight} other {# highlights}} back to back",
+    "skipHighlight": "Skip",
+    "skipHighlightTitle": "Next highlight ({key})",
+    "stopHighlights": "Stop",
+    "stopHighlightsTitle": "Stop the highlights and keep watching from here",
+    "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Free cam · Drag look · WASD fly · Q/E height · Scroll speed · R reset",
       "playPause": "Play / pause",
@@ -775,7 +794,23 @@
       "failed": "This browser could not record the clip. Nothing was saved.",
       "cancel": "Cancel",
       "close": "Close"
+    },
+    "highlightKind": {
+      "contact": "{car} and {other} touch",
+      "contactAlone": "{car} makes contact",
+      "wall": "{car} hits the wall",
+      "overtake": "{car} passes {other}",
+      "offTrack": "{car} runs off the track",
+      "slide": "{car} slides",
+      "fastestLap": "Fastest lap: {car}"
     }
+  },
+  "replayHud": {
+    "region": "Followed car",
+    "position": "P{position}/{of}",
+    "pit": "Pit",
+    "offTrack": "Off track",
+    "trace": "Throttle, brake and steering over the last {seconds} seconds"
   },
   "timingPanels": {
     "tower": {

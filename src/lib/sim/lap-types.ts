@@ -507,10 +507,17 @@ export interface ReplayCarState {
   lap?: number;
   /** True while on the out-lap before the first timing-line crossing */
   outLap?: boolean;
-  /** Cumulative race distance (m) during an AI race, so flashback rewinds lap clocks cleanly */
+  /**
+   * Cumulative race distance (m) in a race (an AI race's, so flashback rewinds lap clocks cleanly; an online race's, as
+   * the cars were drawn): the replay's positions and overtakes
+   */
   distM?: number;
   /** In the pit lane here: a flashback puts the car back in it (a car beside the lane, off the road, is not) */
   pit?: boolean;
+  /** The gear (and rpm) are guessed from the speed: a remote player's packets carry neither */
+  gearEstimated?: boolean;
+  /** Every wheel off the track here */
+  offTrack?: boolean;
 }
 
 export interface ReplayFrame {
