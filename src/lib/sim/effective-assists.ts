@@ -2,8 +2,8 @@
  * Effective driver-assist rules, preset dial clamping, and lap-tier classification.
  *
  * - On `pro`, a car keeps only the electronics the real car raced with (`factoryProAids`), matching `presetAidLevels`
- *   in `race-aids.ts`: GT3s keep TC and ABS, LMDh / 496R / F1 2007 keep TC only, Liana / R33 JGTC keep ABS only, and
- *   modern F1 / Zonda / classics / Scirocco / kart lock both TC and ABS to 0.
+ *   in `race-aids.ts`: GT3s and the MX-5 GT4 keep TC and ABS, LMDh / 496R / F1 2007 keep TC only, Liana / R33 JGTC
+ *   keep ABS only, and modern F1 / Zonda / classics / Scirocco / kart lock both TC and ABS to 0.
  * - `clampAidsForPreset` enforces those limits on live tuner patches, saved player aids, and applied shared setups.
  * - `effectiveLapAssists` classifies every lap frame by the aids actually in force (including any dial override,
  *   keyboard pedal help, and touch auto-brake / auto-throttle) so recorded laps always land on the true board tier.
@@ -48,6 +48,7 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   "bmw-m6-gt3": { tcLevel: 3, absLevel: 3 },
   "zonda-c12r": { tcLevel: 0, absLevel: 0 },
   ka100: { tcLevel: 0, absLevel: 0 },
+  "mx5-gt4": { tcLevel: 2, absLevel: 2 },
 };
 
 /** The factory TC and ABS availability and starting levels for `vehicle` under `pro` */

@@ -62,8 +62,8 @@ check("factoryProAids matches presetAidLevels(v, 'pro') and sim startup dials fo
 });
 
 check("factory TC and ABS classification matches real-car regulations", () => {
-  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-lmdh", "mtr-496r", "f1-2007"]);
-  const withAbs = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "liana", "nissan-r33-jgtc"]);
+  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "mx5-gt4", "lc-lmdh", "mtr-496r", "f1-2007"]);
+  const withAbs = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "mx5-gt4", "liana", "nissan-r33-jgtc"]);
   for (const id of VEHICLE_MODEL_IDS) {
     const f = factoryProAids(id);
     assert.equal(f.tc, withTc.has(id), `${id}: factory TC should be ${withTc.has(id)}`);
@@ -94,8 +94,8 @@ check("locks non-factory TC and ABS to 0 on pro while keeping factory aids adjus
     assert.equal(c.absLevel, 5, `${id}: pro keeps factory ABS adjustable`);
   }
 
-  // Factory TC + ABS (GT3s): both adjustable
-  for (const id of ["amg-gt3", "bmw-m6-gt3"] as const) {
+  // Factory TC + ABS (GT3s, MX-5 GT4): both adjustable
+  for (const id of ["amg-gt3", "bmw-m6-gt3", "mx5-gt4"] as const) {
     const c = clampAidsForPreset(id, "pro", { tcLevel: 6, absLevel: 5 });
     assert.equal(c.tcLevel, 6, `${id}: pro keeps factory TC adjustable`);
     assert.equal(c.absLevel, 5, `${id}: pro keeps factory ABS adjustable`);
