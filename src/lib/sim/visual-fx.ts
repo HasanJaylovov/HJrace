@@ -709,8 +709,11 @@ export class SimVisualFxManager {
     }
   }
 
-  /** Instanced draws the pool makes and the car parts in them (debugging, perf checks) */
-  public carPoolStats(): { draws: number; instances: number } {
+  /**
+   * Instanced draws the pool makes and the car parts in them, and how many of a frame's renders packed its buffers
+   * against how many kept what the render before them wrote (debugging, perf checks)
+   */
+  public carPoolStats(): { draws: number; instances: number; written: number; kept: number } {
     return this.carPool.stats();
   }
 
