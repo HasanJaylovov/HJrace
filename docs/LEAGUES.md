@@ -19,18 +19,51 @@ Passwords need the game's `https` address and the room server. Rooms paired by t
 
 Turn on **Race control** in the room's rules and the stewards judge contacts, wrong-way driving, blocking, weaving, brake tests and blue flags on their own, as in the open races. In a private room their calls apply: time penalties are added at the flag, and repeat offenders are sent to the pits or removed.
 
-The host is also the **race director**, with or without the stewards. During a race, open **Multiplayer** from the pause menu and press **Race director** beside a driver:
+### Race directors
+
+The host is always a **race director**, with or without the stewards. In the lobby, the host can press **Make race director** beside anyone else in the room to give them the same powers; **Remove race director** takes them back. A race director can drive in the race or watch it (below).
+
+During a race, press **Race director** beside a driver: in the lobby's driver list (open **Multiplayer** from the pause menu), or on the running order while watching.
 
 - **+5 s**, **+10 s**, or a penalty of your own length up to 300 s, added to their race time at the flag.
+- **Drive-through**, or a **10 s**, **20 s** or **30 s stop-go**: served in the pit lane within 3 laps. A stop-go means standing still in the pit lane for its seconds. Not served within 3 laps: disqualified. Still not served when they take the flag: 20 s added, plus a stop-go's seconds.
 - **Warning**: shown to the driver, no penalty.
 - **Back to the pits**: their car is moved to the pit lane.
-- **Disqualify**: their car leaves the road for everyone and they're classified last. The game asks first.
+- **Disqualify**: their car leaves the road for everyone and they're classified last. The game asks first, and it can't be taken back.
+- **Message**: up to 80 characters, shown to that driver.
+- **Rescind**: takes back one penalty from the driver's log, or all of them with **Rescind all**.
 
-Every call reaches the drivers through the race control feed, marked as the race director's decision, and counts in the official result. The dialog lists the calls you've made for each driver.
+Every call reaches the drivers through the race control feed, marked as the race director's decision, and counts in the official result. The dialog lists every call for that driver and what they still have to serve. A race director who isn't the host sends their calls to the host's game, which makes them, so they reach everyone the same way.
+
+### Flags
+
+**Race control** (in the lobby during a race, or at the top of the screen while watching) shows a flag to the whole field:
+
+- **Full-course yellow** at 60, 80 or 100 km/h: every car slows to the limit, no overtaking. The driver's screen shows their speed against it.
+- **Virtual safety car**: every car keeps a positive delta against a slower pace, as in the AI races. A car can't bank more than 4 s of delta by crawling.
+- **Red flag**: the race is stopped; cars slow to 80 km/h and go back to the pit lane.
+- **Green**: ends a yellow, safety car or red flag 10 s after you call it, so nobody is caught out.
+- **Chequered**: ends the race early, at the end of the leader's current lap. The result is classified on that distance.
+
+Each car judges its own speed under a flag, as it judges its own jump start: 10 s to slow down (6 s for the safety car), then a car too fast for long enough takes a 5 s penalty, at most one every 10 s. Flag penalties only apply when the room's rules have penalties on.
+
+**Race control** also sends a message to every driver, and the host can **Restart in running order** or **Restart from the grid**: the race ends for everyone and they line up again. Use it after a red flag or a pile-up at the start.
+
+### Spectators
+
+Up to 4 people can watch a race live without driving:
+
+- To watch from the start, turn on **Join as a spectator** before joining a room.
+- Anyone already in the room can turn on **Watch, don't drive**. They're left off the grid from the next race.
+- The host can turn on **Run the race from outside, don't drive** to direct without a car. The host's browser still runs the room, so it has to stay open.
+
+Spectators don't take a grid slot. They see the TV cameras with the running order, the race control feed, the flag, and the car they're following: its speed, gear and pedals. Click a car on the running order to follow it, or use **Auto** to follow the closest fight. Race directors who are watching get a **Race director** button on each row.
+
+Spectators get the cars from the host's game, not from the room server. Each one adds to the host's upload, which is why there's a limit of 4. Nothing about a race is stored on our servers.
 
 ### If the host finishes first
 
-The host keeps the official result for the room. A host who takes the flag and leaves the results screen while others are still racing steps out of the race, and the result keeps going: the other finishes, race control and the final classification all still arrive. The room's AI cars are driven by the host's game, though, so they stop once the host steps out: with AI cars in the race, stay on the results screen until they're in. A host who leaves the race before their own flag ends it for everyone, so a race director who doesn't want to drive should still start from the grid and park in the pits.
+The host keeps the official result for the room. A host who takes the flag and leaves the results screen while others are still racing steps out of the race, and the result keeps going: the other finishes, race control and the final classification all still arrive. The room's AI cars are driven by the host's game, though, so they stop once the host steps out: with AI cars in the race, stay on the results screen until they're in. A host who leaves the race before their own flag ends it for everyone. A host who doesn't want to drive should watch instead (above).
 
 ## After the race
 
@@ -129,6 +162,12 @@ One entry per car, in finishing order.
 
 ### `calls` and `incidents`
 
-`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `dq`, `pits`, `removed` or `ghost`, with the reason (`collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, or `race_director` for the host's own calls). Drivers are named by code.
+`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `drive_through`, `stop_go`, `served`, `cleared`, `message`, `dq`, `pits`, `removed` or `ghost`. Each has a reason: `collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, `fcy`, `vsc`, `unserved` (a drive-through or stop-go not served in time), or `race_director` for a race director's own calls. Drivers are named by code. Calls can also have these fields:
+
+- A `drive_through` or `stop_go` has `withinLaps`.
+- A `served` or `cleared` call has `clears`, the number of the call it settles. A `cleared` call with no `clears` takes back all of that driver's penalties.
+- A `message` has its `text`, and `all: true` when it went to every driver.
+
+A car's own penalties for speeding under a flag are in its `penaltyS` but not in `calls`.
 
 `incidents` is in the host's file only: everything the stewards looked at, the incident points they gave, what they called, and whether the call applied.
