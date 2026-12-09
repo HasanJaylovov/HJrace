@@ -53,8 +53,11 @@ export class StewardClient {
     this.selfGhost = !this.ghostAllRace.has(localPeerId) ? null : probationPeers.includes(localPeerId) ? 'probation' : 'safety';
   }
 
-  /** Takes a call (a repeat of one already taken changes nothing) at race time `raceTimeS` */
-  apply(call: StewardCall, raceTimeS: number): void {
+  /**
+   * Takes a call (a repeat of one already taken changes nothing) at race time `raceTimeS`. `replay`: one made before
+   * this client came into the race, sent again for the log: a car it sent to the pits is there already
+   */
+  apply(call: StewardCall, raceTimeS: number, replay = false): void {
     if (this.seen.has(call.n)) return;
     this.seen.add(call.n);
     if (call.ghostS) {
@@ -65,7 +68,7 @@ export class StewardClient {
     if (call.peer === this.localPeerId) {
       if (call.kind === 'dq') this.selfOut = 'dq';
       if (call.kind === 'removed') this.selfOut ??= 'removed';
-      if (call.kind === 'pits') this.pitsOrdered = true;
+      if (call.kind === 'pits' && !replay) this.pitsOrdered = true;
     }
     if (this.seeAll || this.mine(call) || call.kind === 'dq' || call.kind === 'removed' || call.all) {
       this.shown.push({ call, atS: raceTimeS });

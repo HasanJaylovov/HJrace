@@ -276,6 +276,12 @@ export class FlagPassJudge {
     return due;
   }
 
+  /** The car was put somewhere else (back in the race after a reload): nothing it moved past counts as a pass */
+  reset(): void {
+    this.ahead.clear();
+    this.owed.clear();
+  }
+
   /** The place owed soonest, for the HUD */
   first(): PassOwed | null {
     let best: PassOwed | null = null;

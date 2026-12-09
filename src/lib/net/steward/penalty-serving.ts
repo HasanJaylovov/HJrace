@@ -3,7 +3,8 @@
  * room's host from what every car's packets say: its laps, its speed, and whether it is in the pit lane.
  *
  *  - A drive-through is served by going through the pit lane: in, then out again. A car already in the pit lane when
- *    it is called has to come round and go in again.
+ *    it is called has to come round and go in again, as has one put in its pit box (sent back to the pits, or back in
+ *    the race after its page was reloaded).
  *  - A stop-go is served by standing still in the pit lane for its seconds (at once, not added up), then leaving it.
  *  - Either is served within DRIVE_THROUGH_LAPS laps of the call, or the car is disqualified.
  *  - One that can't be served any more, because the car took the flag first, turns into time: UNSERVED_DT_S for a
@@ -61,6 +62,18 @@ export type ServingEvent =
 export class PenaltyServing {
   private readonly pending = new Map<string, PendingPenalty[]>();
   private readonly lastIn = new Map<string, boolean>();
+  /** Cars put in their pit box: no visit counts until they have left the pit lane */
+  private readonly placed = new Set<string>();
+
+  /** A car was put in its pit box: it has to leave the pit lane and come in again to serve anything */
+  placeInPit(peer: string): void {
+    this.placed.add(peer);
+    for (const p of this.pending.get(peer) ?? []) {
+      p.entered = false;
+      p.stoodS = 0;
+      p.standingS = 0;
+    }
+  }
 
   /** A car's penalties still to serve */
   of(peer: string): readonly PendingPenalty[] {
@@ -97,6 +110,17 @@ export class PenaltyServing {
     for (const car of cars) {
       const wasIn = this.lastIn.get(car.id) === true;
       this.lastIn.set(car.id, car.inPit);
+      if (this.placed.has(car.id)) {
+        // Out of the pit lane it was put in: from the next frame a visit counts
+        if (wasIn && !car.inPit) this.placed.delete(car.id);
+        // (its laps still run out meanwhile, below)
+        const list = this.pending.get(car.id);
+        if (list && list.length > 0 && !car.out && !car.finished && car.laps >= list[0].issuedLaps + list[0].withinLaps && !car.inPit) {
+          events.push({ kind: 'missed', peer: car.id, n: list[0].n });
+          this.pending.delete(car.id);
+        }
+        continue;
+      }
       const list = this.pending.get(car.id);
       if (!list || list.length === 0) continue;
       if (car.out) {
