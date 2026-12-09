@@ -426,6 +426,22 @@ export function useCareerDrive(d: CareerDriveDeps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.session, commit, calibrateTest]);
 
+  // The round's tally reads every race status the session gives (a few a second): the page's own `race` is republished
+  // only when the race's phase or classification changes, so it would miss the laps between them
+  useEffect(() => {
+    const session = d.session;
+    if (!session) return;
+    let last: RaceStatus | undefined;
+    return session.subscribeTelemetry(() => {
+      const cur = careerDrive;
+      const status = session.getTelemetry().race;
+      if (!cur || cur.mode !== "race" || cur.recorded || !status || status === last || session.race.kind !== "ai") return;
+      last = status;
+      cur.tally.observe(status, d.settingsRef.current.realism, cur.plan?.laps ?? 0);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.session]);
+
   // On the way: laps led, and the result once the classification closes
   const race = d.race;
   const pit = d.pit;
