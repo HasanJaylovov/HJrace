@@ -1013,6 +1013,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     pit: telemetry.pit,
     raceIsAi: raceKind === "ai",
     settingsRef,
+    realism: settings.realism,
     carIdRef,
     changeCar,
     startSession,

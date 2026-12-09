@@ -62,6 +62,7 @@ import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay } from "@/lib/track-
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { accountActions } from "@/lib/account/account-store";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
+import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { PitTelemetry, RaceStatus } from "@/types/f1";
 import type { CareerSummary } from "./career-screen-types";
 import { outcomeOf, recordCareerOutcome, retireCareerRound, retryCareerRound, retryOfferOf, type RetryBase, type RetryOffer } from "./career-record";
@@ -113,6 +114,8 @@ export interface CareerDriveDeps {
   /** The session's race is the career round's AI race (not online, not practice) */
   raceIsAi: boolean;
   settingsRef: React.RefObject<PlayerSettings>;
+  /** The realism level in force (the settings' own): each change is noted on the round under way, a pause's too */
+  realism: SimRealism;
   carIdRef: React.RefObject<CarId>;
   changeCar: (car: CarId, opts?: { remember?: boolean }) => void;
   startSession: (race: SessionRace) => void;
@@ -260,6 +263,8 @@ export function useCareerDrive(d: CareerDriveDeps) {
       }
       session.preRaceShow.arm(plan && conditions ? showContextOf(run, plan, profile, conditions) : (test?.show ?? null), SHOW_CUE_MARKERS);
       careerDrive = { runId, mode, plan, ownCar, tally: new RoundTally(), recorded: false, test };
+      // The round's realism from the start of its qualifying (the grid is won there)
+      if (plan) careerDrive.tally.noteRealism(d.settingsRef.current.realism);
       setDriveRefused(null);
       setDriving(true);
       setRoundRecorded(false);
@@ -287,7 +292,8 @@ export function useCareerDrive(d: CareerDriveDeps) {
           if (!used) return false;
           // Under way again from the lights (the mulligan counted on the round: version 2 takes it off its multiplier)
           commit(withRun(saveRef.current, markRoundStarted(used, plan.roundIndex)));
-          cur.tally = new RoundTally();
+          // The race's numbers start over; qualifying's grid stands, and the realism level noted since it began
+          cur.tally = RoundTally.restartedFrom(cur.tally);
           return true;
         },
       });
@@ -427,20 +433,29 @@ export function useCareerDrive(d: CareerDriveDeps) {
   }, [d.session, commit, calibrateTest]);
 
   // The round's tally reads every race status the session gives (a few a second): the page's own `race` is republished
-  // only when the race's phase or classification changes, so it would miss the laps between them
+  // only when the race's phase or classification changes, so it would miss the laps between them. The realism level is
+  // noted at each update from the start of qualifying (a practice session until the race), not only in the race
   useEffect(() => {
     const session = d.session;
     if (!session) return;
     let last: RaceStatus | undefined;
     return session.subscribeTelemetry(() => {
       const cur = careerDrive;
-      const status = session.getTelemetry().race;
-      if (!cur || cur.mode !== "race" || cur.recorded || !status || status === last || session.race.kind !== "ai") return;
-      last = status;
-      cur.tally.observe(status, d.settingsRef.current.realism, cur.plan?.laps ?? 0);
+      if (!cur || cur.mode !== "race" || cur.recorded) return;
+      const status = session.race.kind === "ai" ? session.getTelemetry().race : undefined;
+      const fresh = status && status !== last ? status : undefined;
+      if (fresh) last = fresh;
+      cur.tally.update(fresh, d.settingsRef.current.realism, cur.plan?.laps ?? 0);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.session]);
+
+  // A change of realism (in the pause menu, where no update may come before it is changed back): noted on the round
+  const realism = d.realism;
+  useEffect(() => {
+    const cur = careerDrive;
+    if (cur?.mode === "race" && !cur.recorded) cur.tally.noteRealism(realism);
+  }, [realism]);
 
   // On the way: laps led, and the result once the classification closes
   const race = d.race;
