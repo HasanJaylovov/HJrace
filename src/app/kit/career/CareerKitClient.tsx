@@ -2,15 +2,18 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { CareerSave } from "@/lib/career/career-state";
+import { driveBlockOf, withRun, type CareerSave, type DriveBlock } from "@/lib/career/career-state";
+import { retryCareerRound, retryOfferOf, type RetryBase } from "@/components/career/career-record";
 import { CareerScreen } from "@/components/career/CareerScreen";
 import type { CareerKeepRacing, CareerSummary } from "@/components/career/career-screen-types";
 import { FULL, KIT_STATES, PLAYER_CODE, PLAYER_NAME } from "./fixtures";
 
 /**
  * The career screen in every state it has (fixtures.ts), one per `?state=` id; without one, the list of states.
- * `?cars=full` opens a state with every upcoming car present. Retry here only sets the round aside (the game waits on
- * the career's rules for it); keep racing names its target instead of leaving the screen.
+ * `?cars=full` opens a state with every upcoming car present. The screen gets the props the game gives it: Retry is the
+ * game's own (career-record.ts), a drive asked for on a season whose car this build lacks is refused as the game
+ * refuses it (`driveBlockOf`); racing and test days stay on the screen, and keep racing names its target instead of
+ * leaving it.
  */
 export const CareerKitClient: React.FC = () => {
   const params = useSearchParams();
@@ -23,8 +26,23 @@ export const CareerKitClient: React.FC = () => {
   const [summaries, setSummaries] = useState<CareerSummary[]>(initial?.summaries ?? []);
   const [unfinished, setUnfinished] = useState(initial?.unfinished ?? null);
   const [kept, setKept] = useState<CareerKeepRacing | null>(null);
+  const [retryBase, setRetryBase] = useState<RetryBase | null>(initial?.retryBase ?? null);
+  const [refused, setRefused] = useState<(DriveBlock & { runId: string }) | null>(() => {
+    const run = initial?.refused ? initial.save.runs.find((r) => r.id === initial.save.activeId) : undefined;
+    const block = run && initial ? driveBlockOf(run, initial.content) : null;
+    return run && block ? { ...block, runId: run.id } : null;
+  });
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  const top = summaries[0];
+  const retryOffer = top?.kind === "race" && save ? retryOfferOf(top, save.runs.find((r) => r.id === top.runId), retryBase) : null;
+  /** A round or test day asked for: refused as the game refuses it, else nothing (the kit drives no race) */
+  const drive = (runId: string) => {
+    const run = save?.runs.find((r) => r.id === runId);
+    const block = run && content ? driveBlockOf(run, content) : null;
+    setRefused(block ? { ...block, runId } : null);
+  };
 
   if (!id || !initial || !save || !content) {
     return (
@@ -54,36 +72,26 @@ export const CareerKitClient: React.FC = () => {
           playerName={PLAYER_NAME}
           onSave={setSave}
           onClose={() => {}}
-          onRaceNext={() => {}}
-          onTestDay={() => {}}
+          onRaceNext={drive}
+          onTestDay={drive}
           summaries={summaries}
-          onCloseSummary={() => setSummaries((s) => s.slice(1))}
-          unfinished={unfinished}
-          onResolveUnfinished={() => setUnfinished(null)}
-          onRetryRound={(runId) => {
-            // Kit only: the round set aside and a mulligan counted (the game needs the career's rules to do this)
-            const top = summaries[0];
-            setSave((cur) => {
-              if (!cur || top?.kind !== "race") return cur;
-              return {
-                ...cur,
-                runs: cur.runs.map((r) =>
-                  r.id !== runId || !r.season
-                    ? r
-                    : {
-                        ...r,
-                        season: {
-                          ...r.season,
-                          rounds: r.season.rounds.map((x, i) => (i === top.roundIndex ? null : x)),
-                          mulligansUsed: r.season.mulligansUsed + 1,
-                          roundRetries: (r.season.roundRetries ?? 0) + 1,
-                        },
-                      },
-                ),
-              };
-            });
+          onCloseSummary={() => {
+            if (summaries[0]?.kind === "race") setRetryBase(null);
             setSummaries((s) => s.slice(1));
           }}
+          unfinished={unfinished}
+          onResolveUnfinished={() => setUnfinished(null)}
+          retryOffer={retryOffer}
+          onRetryRound={(runId) => {
+            const top = summaries[0];
+            const next = retryCareerRound(top, save.runs.find((r) => r.id === runId), retryBase);
+            if (!next) return;
+            setRetryBase(null);
+            setSummaries((s) => s.filter((x) => x.runId !== runId));
+            setSave((cur) => (cur ? withRun(cur, next) : cur));
+          }}
+          driveRefused={refused}
+          onClearDriveRefused={() => setRefused(null)}
           onKeepRacing={setKept}
           initialView={initial.view}
         />

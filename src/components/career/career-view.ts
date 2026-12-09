@@ -29,7 +29,6 @@ import {
   nextRound,
   promotionPlaces,
   raceMultiplierParts,
-  raceScore,
   roundConditions,
   seasonScore,
   seasonStandings,
@@ -42,10 +41,8 @@ import {
   type StandingRow,
 } from "@/lib/career/career-state";
 import {
-  raceScoreV2,
-  retryFactor,
+  roundBreakdown,
   scoringVersionOf,
-  v1Breakdown,
   type MultPart,
   type MultPartId,
   type RaceScoreBreakdown,
@@ -265,52 +262,37 @@ export interface RoundScoreContext {
   /** The season's scoring version (`SeasonState.scoring` / `SeasonRecord.scoring`) */
   scoring?: number;
   gridSize: number;
-  /** The season's race settings as they are now (or as archived): used only where they reconcile with the round */
+  /** The season's race settings as they are now (or as archived): the parts of a round that kept none */
   race: RaceSettings;
   series: Pick<CareerSeries, "skill">;
 }
 
 /**
- * A raced round's itemized score from what the round stored. The lines come from the round's own fields (none of
- * them depends on the race settings: the grid line counts the round's grid place, the back of the grid without
- * qualifying); the multiplier and the score are the stored ones; the multiplier's parts are the season's settings'
- * only where they add up to the stored multiplier, else the parts the round carries itself (its incidents, realism,
- * retries and adaptive skill)
+ * A raced round's itemized score: score-v2.ts `roundBreakdown` (the one breakdown of a stored round: its lines from the
+ * round's own fields, its multiplier and score the stored ones, a version 2 round's parts its own), and what the
+ * screens add to it: whether the parts add up to the stored multiplier. Where they don't (a round that kept no parts,
+ * whose season's settings changed since), only the parts the round carries itself are listed (its incidents and
+ * realism, and the AI part when it was adaptive); a version 1 round lists none then
  */
 export function roundScoreView(round: RoundResult, ctx: RoundScoreContext): RoundScoreView {
   const version = scoringVersionOf({ scoring: ctx.scoring });
-  const own = storedParts(round);
+  const b = roundBreakdown(round, { version, gridSize: ctx.gridSize, series: ctx.series, race: ctx.race });
+  const sum = round2(b.multParts.reduce((a, p) => a + p.value, 0));
   if (version === 1) {
-    const p = raceScore(round, ctx.gridSize, ctx.race);
-    const b = v1Breakdown(p, ctx.race);
-    const fixed = raceMultiplierParts(ctx.race);
-    const known = own ? own.reduce((a, x) => a + x.value, 0) === round.mult : fixed.total === round.mult;
-    return {
-      version,
-      partsKnown: known,
-      breakdown: { ...b, multParts: known ? (own ?? b.multParts) : [], multBase: round.mult, mult: round.mult, score: round.score },
-    };
+    const known = sum === round.mult;
+    return { version, partsKnown: known, breakdown: known ? b : { ...b, multParts: [], multBase: round.mult } };
   }
+  const own = storedParts(round);
+  const known = (own !== null || !round.multParts) && round2(sum * b.retryFactor) === round.mult;
+  if (known) return { version, partsKnown: true, breakdown: b };
   const adaptive = typeof round.aiSkill === "number" && Number.isFinite(round.aiSkill);
-  const b = raceScoreV2(round, {
-    gridSize: ctx.gridSize,
-    // The grid line from the round's own grid place: without qualifying it is the back of the grid, which scores 0
-    race: { ...ctx.race, qualifying: 1, adaptive: adaptive ? true : undefined },
-    series: ctx.series,
-    adaptiveSkill: adaptive ? round.aiSkill : undefined,
-  });
-  if (own) {
-    const base = round2(own.reduce((a, x) => a + x.value, 0));
-    const known = round2(base * b.retryFactor) === round.mult;
-    return { version, partsKnown: known, breakdown: { ...b, multParts: known ? own : [], multBase: known ? base : b.multBase, mult: round.mult, score: round.score } };
-  }
-  const known = b.mult === round.mult;
-  if (known) return { version, partsKnown: true, breakdown: { ...b, score: round.score } };
-  // Only what the round carries itself: its incidents and realism parts, and the AI part when it was adaptive
-  const carried = b.multParts.filter(
-    (p) => (p.id === "incidents" && typeof round.incidents === "number") || (p.id === "realism" && Boolean(round.realism)) || (p.id === "ai" && adaptive)
-  );
-  return { version, partsKnown: false, breakdown: { ...b, multParts: carried, mult: round.mult, score: round.score } };
+  // Parts the round stored that don't add up (malformed): none listed
+  const carried = round.multParts
+    ? []
+    : b.multParts.filter(
+        (p) => (p.id === "incidents" && typeof round.incidents === "number") || (p.id === "realism" && Boolean(round.realism)) || (p.id === "ai" && adaptive)
+      );
+  return { version, partsKnown: false, breakdown: { ...b, multParts: carried } };
 }
 
 // ---- The multiplier a race would score at
@@ -352,33 +334,6 @@ export function multiplierPreview(season: SeasonState, series: CareerSeries): Mu
     expertAi: raceMultiplierParts({ ...season.race, aiLevel: "expert" }).ai,
     adaptiveCap: ADAPTIVE_MULT_CAP,
   };
-}
-
-// ---- Adaptive AI
-
-export interface AdaptiveInfo {
-  on: boolean;
-  /** The field's skill now (0-100) */
-  skill: number;
-  /** The fixed level nearest below it */
-  level: AiLevel;
-  state: CalibrationState;
-  /** Clean laps the calibration has (test days of the season in its car) */
-  cleanLaps: number;
-  racesRun: number;
-}
-
-/** Clean laps of a test day: its count where the build keeps one, else one for a best lap of the player's own */
-const testCleanLaps = (t: { bestMs: number | null }): number => {
-  const n = (t as { cleanLaps?: unknown }).cleanLaps;
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : t.bestMs !== null ? 1 : 0;
-};
-
-export function adaptiveInfo(season: SeasonState, series: CareerSeries): AdaptiveInfo {
-  const skill = fieldSkillOf(series, { ...season.race, adaptive: true }, season.adaptiveSkill ?? startingAdaptiveSkill(series));
-  const cleanLaps = (season.tests ?? []).filter((t) => t.car === season.settings.car).reduce((a, t) => a + testCleanLaps(t), 0);
-  const racesRun = season.rounds.filter(Boolean).length;
-  return { on: Boolean(season.race.adaptive), skill, level: fixedLevelFor(series, skill), state: calibrationState(cleanLaps, racesRun), cleanLaps, racesRun };
 }
 
 // ---- The next race
@@ -431,33 +386,6 @@ export function raceBriefing(season: SeasonState, run: Pick<CareerRun, "seed" | 
     skill: fieldSkillOf(series, season.race, season.adaptiveSkill),
     adaptive: Boolean(season.race.adaptive),
     missedStopS: 30,
-  };
-}
-
-// ---- Cars this build lacks
-
-/** The season's car when this build does not have it (a save from a build with more cars): racing it is blocked */
-export function seasonCarMissing(season: SeasonState | null | undefined, content: CareerContent): CarId | null {
-  if (!season) return null;
-  return content.cars.has(season.settings.car) ? null : season.settings.car;
-}
-
-// ---- Retries
-
-export interface RetryInfo {
-  /** Mulligans the season has left */
-  left: number;
-  version: ScoringVersion;
-  /** Version 2: the round's multiplier share after one more retry (x0.85 a retry, at least 0.55); null on version 1 */
-  factorAfter: number | null;
-}
-
-export function retryInfo(season: Pick<SeasonState, "settings" | "mulligansUsed" | "scoring">, retriesSoFar = 0): RetryInfo {
-  const version = scoringVersionOf(season);
-  return {
-    left: Math.max(0, season.settings.mulligans - season.mulligansUsed),
-    version,
-    factorAfter: version === 2 ? retryFactor(retriesSoFar + 1) : null,
   };
 }
 

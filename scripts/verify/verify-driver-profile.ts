@@ -8,7 +8,9 @@
  *     * Follows CIRCUIT_BOARD_RESETS
  *     * Handles case/whitespace normalization, prototype-key names, empty drivers, validation errors, rate limit,
  *       foreign Origin, ONLINE_BOARD=off, edge cache headers, and privacy (no private fields)
- *     * Bounded to 1 D1 statement per request, and uses covering index laps_board_driver (and laps_board pre-0010)
+ *     * Bounded to 1 D1 statement per request; reads the kept Full-realism order (board_best_realism_driver,
+ *       board_best_realism_order) from migration 0023, and ranks `laps` (laps_board_realism_driver, laps_board pre-0010)
+ *       before migration 0021
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-driver-profile.ts
  */
@@ -20,6 +22,7 @@ import {
   boardPercentile,
   computeDriverRating,
   driverProfileQuery,
+  legacyDriverProfileQuery,
   RATING_PRIOR_CIRCUITS,
   RATING_PRIOR_MEAN,
   type DriverProfileAnswer,
@@ -50,7 +53,8 @@ const PRE_0010 = sql(
   "0008_awards.sql",
   "0009_lap_setup.sql",
 );
-const FULL = `${PRE_0010}\n${sql("0010_driver_profile_index.sql", "0017_board_best.sql", "0021_board_best_realism.sql", "0022_lap_damage.sql")}`;
+const BEFORE_0023 = `${PRE_0010}\n${sql("0010_driver_profile_index.sql", "0017_board_best.sql", "0021_board_best_realism.sql", "0022_lap_damage.sql")}`;
+const FULL = `${BEFORE_0023}\n${sql("0023_board_summary_indexes.sql")}`;
 const NOW = Date.UTC(2026, 10, 23, 12);
 
 let seq = 0;
@@ -404,35 +408,76 @@ async function main(): Promise<void> {
     }
   }
 
-  // 4. SQLite EXPLAIN QUERY PLAN: index use with migration 0010 and pre-0010 fallback --------------------------------
+  // 4. SQLite EXPLAIN QUERY PLAN: the kept order with migration 0023, the `laps` fallback before 0021 ----------------
   {
     const { DatabaseSync } = await import("node:sqlite");
-    const { sql: qSql, binds } = driverProfileQuery("alice");
+    const planOf = (schema: string, q: { sql: string; binds: unknown[] }) => {
+      const db = new DatabaseSync(":memory:");
+      db.exec(schema);
+      return (db.prepare(`EXPLAIN QUERY PLAN ${q.sql}`).all(...(q.binds as (string | number)[])) as { detail: string }[])
+        .map((r) => r.detail)
+        .join(" | ");
+    };
 
-    const with0021 = new DatabaseSync(":memory:");
-    with0021.exec(FULL);
-    const plan0021 = (with0021.prepare(`EXPLAIN QUERY PLAN ${qSql}`).all(...(binds as (string | number)[])) as { detail: string }[])
-      .map((r) => r.detail)
-      .join(" | ");
+    const plan0023 = planOf(FULL, driverProfileQuery("alice"));
     check(
-      "index (0021): seeks laps_driver then covering index laps_board_realism_driver with no full laps scan",
+      "index (0023): seeks board_best_realism_driver, places from board_best_realism_order, laps by id, no laps scan",
+      /SEARCH board_best_realism USING INDEX board_best_realism_driver/.test(plan0023) &&
+        /SEARCH o USING COVERING INDEX board_best_realism_order/.test(plan0023) &&
+        /SEARCH c USING INDEX sqlite_autoindex_board_counts_realism_1/.test(plan0023) &&
+        /SEARCH l USING INDEX sqlite_autoindex_laps_1 \(id=\?\)/.test(plan0023) &&
+        !/SCAN (?:laps|l|board_best_realism)\b/.test(plan0023),
+      plan0023,
+    );
+
+    const plan0021 = planOf(BEFORE_0023, legacyDriverProfileQuery("alice"));
+    check(
+      "index (legacy, 0021): seeks laps_driver then covering index laps_board_realism_driver with no full laps scan",
       /SEARCH laps USING INDEX laps_driver/.test(plan0021) &&
         /SEARCH l USING COVERING INDEX laps_board_realism_driver/.test(plan0021) &&
         !/SCAN (?:laps|l)\b/.test(plan0021),
       plan0021,
     );
 
-    const pre0010 = new DatabaseSync(":memory:");
-    pre0010.exec(PRE_0010);
-    const planPre = (pre0010.prepare(`EXPLAIN QUERY PLAN ${qSql}`).all(...(binds as (string | number)[])) as { detail: string }[])
-      .map((r) => r.detail)
-      .join(" | ");
+    const planPre = planOf(PRE_0010, legacyDriverProfileQuery("alice"));
     check(
-      "index (pre-0010): still seeks laps_driver and laps_board with no full laps scan",
+      "index (legacy, pre-0010): still seeks laps_driver and laps_board with no full laps scan",
       /SEARCH laps USING INDEX laps_driver/.test(planPre) &&
         /SEARCH l USING INDEX laps_board/.test(planPre) &&
         !/SCAN (?:laps|l)\b/.test(planPre),
       planPre,
+    );
+  }
+
+  // 4b. The same answers from the kept order (0023) and from `laps` before migration 0021 ----------------------------
+  {
+    const kept = fakeD1(FULL);
+    const old = fakeD1(PRE_0010);
+    const laps: Parameters<typeof addLap>[1][] = [
+      { name: "Alice", track: "spielberg", vehicle: "lc26", ms: 70_000 },
+      { name: "Alice", track: "spielberg", vehicle: "lc26", ms: 69_000, surface: "wet" },
+      { name: "Bob", track: "spielberg", vehicle: "lc26", ms: 69_000 },
+      { name: "Carol", track: "spielberg", vehicle: "lc26", ms: 68_000 },
+      { name: "Dan", track: "spielberg", vehicle: "lc26", ms: 60_000, realism: "casual" },
+      { name: "Alice", track: "sachsenring", vehicle: "lc26", ms: 80_000 },
+      { name: "Alice", track: "sachsenring", vehicle: "amg-gt3", ms: 95_000, realism: "standard" },
+      { name: "Erin", track: "sachsenring", vehicle: "lc26", ms: 79_000, event: "2026-W49" },
+    ];
+    for (const [i, lap] of laps.entries()) {
+      const same = { ...lap, id: `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`, created: NOW + 1_000 + i };
+      await addLap(kept, same);
+      await addLap(old, same);
+    }
+    const answer = async (db: D1Database) => {
+      const env = { ONLINE_BOARD: "on", BOARD_DB: db, GHOSTS: fakeR2() } as unknown as Env;
+      // recorded_at follows the insert order, which differs between the two databases
+      return JSON.stringify(await (await apiCall(env, "/api/drivers/profile?name=Alice")).json()).replace(/"recordedAt":\d+/g, "");
+    };
+    const [a, b] = [await answer(kept), await answer(old)];
+    check(
+      "fallback: the kept order and the pre-0021 `laps` ranking give the same profile",
+      a === b && a.includes('"circuitsDriven":2') && a.includes('"position":2,"boardSize":3'),
+      a === b ? a : `${a} != ${b}`,
     );
   }
 

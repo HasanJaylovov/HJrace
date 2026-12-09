@@ -158,18 +158,14 @@ const ActiveCareerCard: React.FC<{ run: CareerRun; first: boolean; onOpen: () =>
           <SeriesCarThumb carId={coverCarForRun(run)} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="min-w-0 text-[16px] leading-tight font-semibold break-words text-lc-chalk">{title}</span>
+          {/* The title first; the discipline chip sits with the season line under it (which says pre-season itself) */}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="lc-hint">{line}</span>
             <Badge tone="neutral" size="sm">
               {tx(`discipline.${run.discipline}`)}
             </Badge>
-            {p.phase === "preseason" ? (
-              <Badge tone="warn" size="sm">
-                {tx("preseasonBadge")}
-              </Badge>
-            ) : null}
           </span>
-          <span className="min-w-0 text-[16px] leading-tight font-semibold break-words text-lc-chalk">{title}</span>
-          <span className="lc-hint">{line}</span>
         </div>
       </div>
       {p.phase === "racing" || p.phase === "seasonDone" ? (

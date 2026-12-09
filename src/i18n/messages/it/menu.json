@@ -930,7 +930,6 @@
     "raceLength": "Durata gara",
     "raceLengthHint": "Gare più lunghe alzano il moltiplicatore di punteggio.",
     "raceLengthStopsHint": "{stops, plural, one {# sosta obbligatoria} other {# soste obbligatorie}} con questa durata.",
-    "aiLevel": "Livello IA",
     "aiLevelLow": "Basso",
     "aiLevelMedium": "Medio",
     "aiLevelHigh": "Alto",

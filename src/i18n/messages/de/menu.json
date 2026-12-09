@@ -930,7 +930,6 @@
     "raceLength": "Renndistanz",
     "raceLengthHint": "Längere Rennen erhöhen den Score-Multiplikator.",
     "raceLengthStopsHint": "{stops, plural, one {# Pflichtstopp} other {# Pflichtstopps}} bei dieser Distanz.",
-    "aiLevel": "KI-Stärke",
     "aiLevelLow": "Niedrig",
     "aiLevelMedium": "Mittel",
     "aiLevelHigh": "Hoch",

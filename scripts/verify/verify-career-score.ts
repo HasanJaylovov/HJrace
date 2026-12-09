@@ -171,6 +171,9 @@ console.log("lines");
 console.log("multiplier");
 {
   check("incidents: 0 → 3, 1-2 → 2, 3-4 → 1, more → 0, unknown → 0", [3, 2, 2, 1, 1, 0, 0].every((v, i) => incidentsMult(i) === v) && incidentsMult(undefined) === 0);
+  const noClean = raceMultiplierPartsV2({ race: race(), series: gt3 }, { incidents: 0, cleanLaps: 0 });
+  check("incidents part: 0 for a race without a clean lap (an autopilot race), whatever the count", noClean.incidents === 0 && raceMultiplierPartsV2({ race: race(), series: gt3 }, { incidents: 0, cleanLaps: 1 }).incidents === 3);
+  check("…clean laps not recorded: by the count alone", raceMultiplierPartsV2({ race: race(), series: gt3 }, { incidents: 0 }).incidents === 3);
   const realism = (r: "casual" | "standard" | "full") => raceMultiplierPartsV2({ race: race(), series: gt3 }, { realism: r }).realism;
   check("realism: casual 0, standard 1, full 2", realism("casual") === 0 && realism("standard") === 1 && realism("full") === 2);
   const ai = (l: AiLevel) => raceMultiplierPartsV2({ race: race({ aiLevel: l }), series: gt3 }).ai;

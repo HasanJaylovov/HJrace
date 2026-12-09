@@ -930,7 +930,6 @@
     "raceLength": "Độ dài cuộc đua",
     "raceLengthHint": "Cuộc đua càng dài, hệ số điểm càng cao.",
     "raceLengthStopsHint": "{stops, plural, other {# lần dừng pit bắt buộc}} ở độ dài này.",
-    "aiLevel": "Trình độ AI",
     "aiLevelLow": "Thấp",
     "aiLevelMedium": "Trung bình",
     "aiLevelHigh": "Cao",

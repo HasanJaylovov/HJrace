@@ -148,11 +148,16 @@ export class RoundTally {
     const incidents = marks.strikes.length + calls.filter((c) => !NOT_INCIDENTS.has(c.reason)).length;
     const places = this.endPlaces.slice(0, lapsCompleted);
     const avgPos = places.length ? places.reduce((a, b) => a + b, 0) / places.length : null;
-    // Pace: from lap 2, laps in or out of the pits and under the Virtual Safety Car left out; the player's clean ones only
-    const lapsOf = (car: CarLaps | undefined, keep: (lap: number) => boolean) =>
-      car ? [...car.times].filter(([lap]) => lap >= 2 && !car.spoiled.has(lap) && keep(lap)).map(([, ms]) => ms) : [];
-    const playerLaps = lapsOf(this.cars.get(""), (lap) => !unclean.has(lap));
-    const fieldLaps = [...this.cars].filter(([k, car]) => k !== "" && !car.retired).flatMap(([, car]) => lapsOf(car, () => true));
+    // Pace: from lap 2, laps in or out of the pits and under the Virtual Safety Car left out; the player's clean ones only.
+    // No lap past the laps the classification gives the car: a lapped car's flag can show it on the next lap, whose
+    // time is the last one's again (and the player's carries no mark: the cool-down has the car)
+    const classified = new Map((race?.results ?? []).map((r) => [r.isPlayer ? "" : r.driverCode, r.lapsCompleted]));
+    const lapsOf = (key: string, car: CarLaps | undefined, keep: (lap: number) => boolean) => {
+      const cap = classified.get(key) ?? Infinity;
+      return car ? [...car.times].filter(([lap]) => lap >= 2 && lap <= cap && !car.spoiled.has(lap) && keep(lap)).map(([, ms]) => ms) : [];
+    };
+    const playerLaps = lapsOf("", this.cars.get(""), (lap) => !unclean.has(lap));
+    const fieldLaps = [...this.cars].filter(([k, car]) => k !== "" && !car.retired).flatMap(([k, car]) => lapsOf(k, car, () => true));
     const quali = race?.qualifying;
     const playerQ = quali?.find((q) => q.isPlayer)?.lapMs ?? null;
     const fieldQ = medianOf((quali ?? []).filter((q) => !q.isPlayer && q.lapMs !== null && q.lapMs > 0).map((q) => q.lapMs as number));
@@ -174,15 +179,16 @@ export class RoundTally {
   }
 
   /**
-   * The race so far, for the pause menu: clean laps among the laps completed, laps led, the player's place now (the
-   * lap under way is not judged yet)
+   * The race so far, for the pause menu: clean laps among the laps completed (the lap under way is not judged yet),
+   * incidents so far (as `result` counts them, the lap under way's too), laps led
    */
-  live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; lapsLed: number } {
+  live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; incidents: number; lapsLed: number } {
     const lapsDone = this.endPlaces.length;
     const calls = race.playerCalls ?? [];
     const unclean = uncleanLaps(marks, calls);
     let cleanLaps = 0;
     for (let lap = 1; lap <= lapsDone; lap++) if (!unclean.has(lap)) cleanLaps++;
-    return { lapsDone, cleanLaps, lapsLed: this.lapsLedCount };
+    const incidents = marks.strikes.length + calls.filter((c) => !NOT_INCIDENTS.has(c.reason)).length;
+    return { lapsDone, cleanLaps, incidents, lapsLed: this.lapsLedCount };
   }
 }

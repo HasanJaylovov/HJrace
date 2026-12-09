@@ -25,6 +25,9 @@ export interface LiveRoundInput {
   penaltyS: number;
   stopsRequired: number;
   stopsMade: number;
+  /** Clean laps among `lapsDone`, and incidents so far (round-tally.ts `live`) */
+  cleanLaps: number;
+  incidents: number;
 }
 
 export interface LiveObjective {
@@ -48,6 +51,11 @@ export interface CareerLivePanel {
   promotion: { places: number; standing: number; points: number };
   /** Stops the race requires, and those made; null for a race without */
   stops: { required: number; made: number } | null;
+  /**
+   * Scoring version 2 seasons: the clean laps among the laps completed and the incidents so far, the multiplier's
+   * clean-driving part as it stands; null on version 1 (it scores by penalties, the clean racer objective)
+   */
+  driving: { cleanLaps: number; lapsDone: number; incidents: number } | null;
 }
 
 /** The career panel's numbers for the round under way (`plan`), from the race as it stands */
@@ -108,5 +116,6 @@ export function liveRoundPanel(run: CareerRun, plan: CareerRacePlan, live: LiveR
     objectives: season.objectives.map((o) => ({ kind: o.kind, target: o.target, race: raceValue(o.kind), season: objectiveProgress(o, projected) })),
     promotion: { places: promotionPlaces(series, season.race.gridSize), standing, points: standings[standing - 1]?.points ?? 0 },
     stops: live.stopsRequired > 0 ? { required: live.stopsRequired, made: Math.min(live.stopsMade, live.stopsRequired) } : null,
+    driving: season.scoring === 2 ? { cleanLaps: live.cleanLaps, lapsDone: live.lapsDone, incidents: live.incidents } : null,
   };
 }

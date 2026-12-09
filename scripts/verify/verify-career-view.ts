@@ -12,7 +12,8 @@
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-career-view.ts
  */
 import { readFileSync } from "node:fs";
-import { CAREER_SERIES, seriesById, startingSeries, type CareerContent, type CareerDisciplineId } from "../../src/lib/career/ladder";
+import { CAREER_SERIES, UPCOMING_CAR_NAMES, seriesById, startingSeries, upcomingCarName, type CareerContent, type CareerDisciplineId } from "../../src/lib/career/ladder";
+import { anyCarById, type CarId } from "../../src/lib/cars/car-registry";
 import {
   newCareer,
   parseCareerSave,
@@ -23,16 +24,17 @@ import {
   startSeason,
   updateRaceSettings,
   updateSeasonSettings,
+  seasonCalibration,
+  driveBlockOf,
   type CareerRun,
   type RaceSettings,
   type RoundResult,
   type SeasonState,
 } from "../../src/lib/career/career-state";
-import { raceScoreFor, retryFactor } from "../../src/lib/career/score-v2";
+import { raceScoreFor } from "../../src/lib/career/score-v2";
 import { adaptiveAiMultiplier, startingAdaptiveSkill } from "../../src/lib/career/adaptive-ai";
 import {
   CAREER_HUB_TABS,
-  adaptiveInfo,
   careerHubTabs,
   careerLedger,
   disciplineOutline,
@@ -42,10 +44,8 @@ import {
   playerSeasonStats,
   promotionStatus,
   raceBriefing,
-  retryInfo,
   roundScoreView,
   runProgress,
-  seasonCarMissing,
 } from "../../src/components/career/career-view";
 
 let failures = 0;
@@ -85,6 +85,18 @@ console.log("disciplines: start and top");
   check("steps: formula on this build has 3, with every car 4", disciplineOutline("formula", build)!.steps === 3 && disciplineOutline("formula", full)!.steps === 4);
   check("a build without the 2007 car or later still races formula from Formula 25", startingSeries("formula", { tracks, cars: new Set(["lc25", "lc26"]) })[0].id === "formula25");
   check("no car of a discipline: not offered", disciplineOutline("historic", { tracks, cars: new Set(["liana"]) }) === null);
+}
+
+// ---- Cars still to come: named by the ladder until they land
+console.log("upcoming car names");
+{
+  const names: Record<string, string> = { "mx5-gt4": "Mazda MX-5 GT4", "copa-montana": "Copa Montana", "ligier-jsp4": "Ligier JS P4", cat04: "CAT04 Formula Student", "lc-gt3": "LC-GT3", "audi-r8-hit": "Audi R8 Hypercar" };
+  for (const id of UPCOMING) check(`${id}: "${names[id]}"`, upcomingCarName(id) === names[id], String(upcomingCarName(id)));
+  check("every upcoming id named, nothing else", Object.keys(UPCOMING_CAR_NAMES).sort().join() === [...UPCOMING].sort().join());
+  check("a car of this build is no upcoming one (its own name wins)", upcomingCarName("bmw-m4-gt3") === undefined && upcomingCarName("toString") === undefined);
+  // Every car the ladder lists has a name: its own entry (which wins once an upcoming car lands), else the ladder's
+  const unnamed = CAREER_SERIES.flatMap((s) => s.cars.filter((car) => !anyCarById(car as CarId) && upcomingCarName(car) === undefined).map((car) => `${s.id}:${car}`));
+  check("every car a series lists has a name", unnamed.length === 0, unnamed.join(", "));
 }
 
 // ---- The path ahead
@@ -245,17 +257,23 @@ console.log("adaptive AI, multiplier, retries");
 {
   let run = newCareer("road", "clubCup_europe", build, 5)!;
   const series = seriesById(run.season!.seriesId)!;
-  check("a new career has adaptive AI on", adaptiveInfo(run.season!, series).on === true);
+  // The screens show the lib's own calibration (career-state.ts `seasonCalibration`, the hook's too)
+  const cal = (s: SeasonState) => seasonCalibration(s)!;
+  check("a new career has adaptive AI on", cal(run.season!).adaptive === true);
   const pre: SeasonState = { ...run.season!, race: { ...run.season!.race, adaptive: undefined } };
-  check("a fixed level: info says off", adaptiveInfo(pre, series).on === false);
-  const ad: SeasonState = { ...pre, race: { ...pre.race, adaptive: true } };
-  const a0 = adaptiveInfo(ad, series);
+  check("a fixed level: calibration says off", cal(pre).adaptive === false);
+  const { adaptiveSkill: _skill, ...preNoSkill } = pre;
+  void _skill;
+  const ad: SeasonState = { ...preNoSkill, race: { ...pre.race, adaptive: true, aiLevel: "medium" } };
+  const a0 = cal(ad);
   check("no test day: start, at the series' Medium", a0.state === "start" && a0.skill === startingAdaptiveSkill(series) && a0.level === "medium", JSON.stringify(a0));
   const withBest: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 4, bestMs: 90000, targetMs: 89000 }] };
-  check("a clean best lap (no count kept): almost", adaptiveInfo(withBest, series).state === "almost");
-  const counted: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 } as SeasonState["tests"] extends (infer T)[] | undefined ? T : never] };
-  check("3 clean laps counted: ready", adaptiveInfo(counted, series).state === "ready");
-  check("set skill read back", adaptiveInfo({ ...ad, adaptiveSkill: 84 }, series).skill === 84);
+  check("a clean best lap (no count kept): almost", cal(withBest).state === "almost");
+  const elsewhere: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[1], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 }] };
+  check("clean laps on another circuit than round 1's: not counted (they don't calibrate)", cal(elsewhere).state === "start");
+  const counted: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 }] };
+  check("3 clean laps counted: ready", cal(counted).state === "ready");
+  check("set skill read back", cal({ ...ad, adaptiveSkill: 84 }).skill === 84);
   const mpFixed = multiplierPreview(pre, series);
   check("pre-season, fixed: version 2 preview, ai from the level, up to +5", mpFixed.version === 2 && mpFixed.ai === raceMultiplierParts(pre.race).ai && mpFixed.upTo === 5);
   const mpAd = multiplierPreview({ ...ad, adaptiveSkill: series.skill + 7 }, series);
@@ -266,9 +284,6 @@ console.log("adaptive AI, multiplier, retries");
   const started: SeasonState = { ...run.season!, scoring: undefined };
   const mpV1 = multiplierPreview(started, series);
   check("a started season without a version: version 1, the fixed level scores even with adaptive on", mpV1.version === 1 && !mpV1.adaptive && mpV1.ai === raceMultiplierParts(started.race).ai && mpV1.upTo === 0);
-  check("retry on version 1: no factor", retryInfo(started).factorAfter === null && retryInfo(started).left === started.settings.mulligans);
-  check("retry on version 2: x0.85, then 0.7225", retryInfo({ ...started, scoring: 2 }).factorAfter === retryFactor(1) && retryInfo({ ...started, scoring: 2 }, 1).factorAfter === retryFactor(2));
-  check("retry factor floor 0.55", retryInfo({ ...started, scoring: 2 }, 9).factorAfter === 0.55);
 }
 
 // ---- The next race
@@ -304,8 +319,8 @@ console.log("hub, progress, ledger, keep racing");
   check("mid-season: racing progress with rounds raced", runProgress(mid).phase === "racing" && runProgress(mid).raced > 0);
   const choosing = runs.find((r) => r.status === "active" && !r.season && r.choices.length)!;
   check("between seasons: choosing", runProgress(choosing).phase === "choosing");
-  check("season car in the build: not missing", seasonCarMissing(mid.season, build) === null);
-  check("season car this build lacks: named", seasonCarMissing(mid.season, { tracks, cars: new Set(["bmw-m4-gt3"]) }) === mid.season!.settings.car);
+  check("season car in the build: drivable", driveBlockOf(mid, build) === null);
+  check("season car this build lacks: named", driveBlockOf(mid, { tracks, cars: new Set(["bmw-m4-gt3"]) })?.car === mid.season!.settings.car);
 }
 
 console.log(failures ? `\n${failures} check(s) failed, ${passed} passed` : `\nall ${passed} checks passed`);

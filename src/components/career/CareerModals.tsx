@@ -18,7 +18,7 @@ import {
   promotionPlaces,
   seasonStandings,
   type CareerRun,
-  type RaceSettings,
+  type RaceSettingsPatch,
   type SeasonRecord,
   type SeasonScoreParts,
   type SeasonState,
@@ -891,7 +891,7 @@ export const RaceSettingsModal: React.FC<{
   series: CareerSeries;
   season: SeasonState;
   warnQualifyingOff?: boolean;
-  onChange: (patch: Partial<RaceSettings>) => void;
+  onChange: (patch: RaceSettingsPatch) => void;
   onClose: () => void;
 }> = ({ open, series, season, warnQualifyingOff, onChange, onClose }) => {
   const tx = useTranslations("menu.career");

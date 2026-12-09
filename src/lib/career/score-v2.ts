@@ -8,7 +8,8 @@
  *   (none). Each line is rounded to a whole number, so the lines add up to what is multiplied.
  * - **Bonuses**: a win 50, another podium 25, the fastest lap 20, a clean race (finished without an incident) 30.
  * - **Multiplier**, added up: the AI challenge (fixed levels 8 / 14 / 20 / 26, or adaptive: adaptive-ai.ts), the race
- *   length (0 / 2 / 4 / 6), damage (0 / 1 / 3), incidents (none 3, 1-2: 2, 3-4: 1, more: 0) and realism (casual 0,
+ *   length (0 / 2 / 4 / 6), damage (0 / 1 / 3), incidents (none 3, 1-2: 2, 3-4: 1, more: 0; 0 for a race without a
+ *   clean lap) and realism (casual 0,
  *   standard 1, full 2). A career round runs on the player's own realism level (the round's rules overlay sets only its
  *   weather and time of day: session-rules.ts `careerOverlay`), so realism scores. Each mulligan spent on the round
  *   then takes the multiplier x0.85, down to 0.55 of it at most. The multiplier is kept to two decimals.
@@ -163,13 +164,16 @@ export interface MultiplierPartsV2 {
 /** A version 2 race's multiplier and what makes it up */
 export function raceMultiplierPartsV2(
   ctx: Pick<ScoreContextV2, "race" | "series" | "adaptiveSkill">,
-  round: Partial<Pick<RoundResultV2Fields, "incidents" | "realism" | "retries">> = {}
+  round: Partial<Pick<RoundResultV2Fields, "incidents" | "realism" | "retries" | "cleanLaps">> = {}
 ): MultiplierPartsV2 {
   const adaptive = Boolean(ctx.race.adaptive) && typeof ctx.adaptiveSkill === "number" && Number.isFinite(ctx.adaptiveSkill);
   const fixed = fixedParts(ctx.race);
   const ai = adaptive ? adaptiveAiMultiplier(ctx.series, ctx.adaptiveSkill as number) : fixed.ai;
   const { length, damage } = fixed;
-  const incidents = incidentsMult(round.incidents);
+  // A race without a clean lap earns nothing for clean driving, whatever its incident count (laps the autopilot drove
+  // are not clean: a race on the autopilot alone has no incidents and no clean lap)
+  const noCleanLap = typeof round.cleanLaps === "number" && round.cleanLaps <= 0;
+  const incidents = noCleanLap ? 0 : incidentsMult(round.incidents);
   const realism = round.realism ? (REALISM_MULT[round.realism] ?? 0) : 0;
   const base = round2(ai + length + damage + incidents + realism);
   const retries = Math.max(0, Math.floor(Number.isFinite(round.retries) ? (round.retries as number) : 0));
@@ -302,44 +306,32 @@ export function roundBreakdown(
   round: RoundResult,
   ctx: { version: ScoringVersion | number | undefined; gridSize: number; series: Pick<CareerSeries, "skill">; race: RaceSettings }
 ): RaceScoreBreakdown {
+  if (ctx.version !== 2) {
+    // Version 1's lines read the round alone (none of them depends on the settings); its parts are the settings'
+    const b = raceScoreFor(1, round, { gridSize: ctx.gridSize, race: ctx.race, series: ctx.series });
+    return { ...b, mult: round.mult, score: round.score };
+  }
+  const adaptive = typeof round.aiSkill === "number" && Number.isFinite(round.aiSkill);
+  // The lines from the round's own fields: the grid line counts its grid place (without qualifying the player starts
+  // at the back of the grid, careerRoundSetup's grid "back", which scores 0), so no line reads today's settings
+  const b = raceScoreV2(round, {
+    gridSize: ctx.gridSize,
+    race: { ...ctx.race, qualifying: 1, adaptive: adaptive ? true : undefined },
+    series: ctx.series,
+    adaptiveSkill: adaptive ? round.aiSkill : undefined,
+  });
   const stored = round.multParts;
-  if (ctx.version === 2 && stored) {
-    // The grid line: 0 without qualifying, where the grid is the back of it anyway (careerRoundSetup: grid "back")
-    const qualifying = ctx.race.qualifying > 0 || round.grid < ctx.gridSize ? 1 : 0;
-    const b = raceScoreV2(round, { gridSize: ctx.gridSize, race: { ...ctx.race, qualifying, adaptive: undefined }, series: ctx.series });
+  if (stored && typeof stored === "object" && !Array.isArray(stored)) {
     const ids: MultPartId[] = ["ai", "length", "damage", "incidents", "realism"];
     const multParts = ids.map((id) => ({ id, value: num(stored[id]) }));
     return {
       ...b,
       multParts,
       multBase: round2(multParts.reduce((a, p) => a + p.value, 0)),
-      retryFactor: retryFactor(round.retries),
       mult: round.mult,
       score: round.score,
-      adaptive: typeof round.aiSkill === "number",
     };
   }
-  const b = raceScoreFor(ctx.version === 2 ? 2 : 1, round, { gridSize: ctx.gridSize, race: ctx.race, series: ctx.series });
+  // A round that kept no parts (raced before they were stored): the parts from the season's settings, the best there is
   return { ...b, mult: round.mult, score: round.score };
-}
-
-/**
- * A breakdown in version 1's shape (the race summary's `parts`, for screens that show those lines): version 1's own
- * parts, or version 2's lines folded into them (the finish with the running position, the clean race with the clean
- * laps, the podium with the win and the fastest lap), its total, multiplier and score as they are
- */
-export function partsOfBreakdown(b: RaceScoreBreakdown): RaceScoreParts {
-  if (b.v1) return { ...b.v1, mult: b.mult, score: b.score };
-  const p = (id: ScoreLineId) => linePoints(b, id);
-  return {
-    finish: p("finish") + p("avgPos"),
-    grid: p("grid"),
-    led: p("led"),
-    completed: p("completed"),
-    clean: p("cleanLaps") + p("cleanRace"),
-    podium: p("win") + p("podium") + p("fastestLap"),
-    total: b.total,
-    mult: b.mult,
-    score: b.score,
-  };
 }

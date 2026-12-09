@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useFormatter, useTranslations } from "use-intl/react";
 import {
   chooseSeries,
+  driveBlockOf,
   newCareer,
   nextRound,
   startSeason,
@@ -13,7 +14,7 @@ import {
   withRun,
   withoutRun,
   type CareerRun,
-  type RaceSettings,
+  type RaceSettingsPatch,
   type SeasonSettings,
 } from "@/lib/career/career-state";
 import type { CareerDisciplineId } from "@/lib/career/ladder";
@@ -53,6 +54,9 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   unfinished,
   onResolveUnfinished,
   onRetryRound,
+  retryOffer,
+  driveRefused,
+  onClearDriveRefused,
   onKeepRacing,
   initialView,
 }) => {
@@ -157,8 +161,21 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
       tab === "season" &&
       activeRun.season &&
       activeRun.season.started &&
-      nextRound(activeRun.season) !== null,
+      nextRound(activeRun.season) !== null &&
+      // A season whose car this build lacks is never raced (the race week says so; useCareerDrive.ts refuses it too)
+      !driveBlockOf(activeRun, content),
   );
+
+  // The game's refusal shows for the run it was about, until the player moves to another career or tab (not on
+  // opening: a refusal at the circuit's load brings this screen back to say it)
+  const refused = driveRefused && activeRun && driveRefused.runId === activeRun.id ? driveRefused : null;
+  const refusedAt = useRef(`${activeRun?.id}:${tab}`);
+  useEffect(() => {
+    const at = `${activeRun?.id}:${tab}`;
+    if (at === refusedAt.current) return;
+    refusedAt.current = at;
+    onClearDriveRefused?.();
+  }, [activeRun?.id, tab, onClearDriveRefused]);
 
   useFocusNav(rootRef, {
     enabled: !hasOverlayModal,
@@ -244,7 +261,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   );
 
   const handleUpdateRaceSettings = useCallback(
-    (patch: Partial<RaceSettings>) => {
+    (patch: RaceSettingsPatch) => {
       if (!activeRun) return;
       onSave(withRun(save, updateRaceSettings(activeRun, patch)));
     },
@@ -331,7 +348,8 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 short:gap-1.5">
+          {/* A long language: the tab strip scrolls, Close stays in sight */}
+          <div className="flex max-w-full min-w-0 items-center gap-3 short:gap-1.5">
             {!activeRun ? (
               <Tabs
                 aria-label={tx("hubTabsLabel")}
@@ -379,7 +397,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               />
             ) : null}
 
-            <span className="inline-flex max-sm:hidden short:hidden">
+            <span className="inline-flex shrink-0 max-sm:hidden short:hidden">
               <Button
                 size="sm"
                 variant="ghost"
@@ -390,7 +408,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
                 {tx("close")}
               </Button>
             </span>
-            <span className="hidden max-sm:inline-flex short:inline-flex">
+            <span className="hidden shrink-0 max-sm:inline-flex short:inline-flex">
               <IconButton
                 size="sm"
                 variant="ghost"
@@ -412,6 +430,8 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               raceDone={raceDone}
               onAdvance={onCloseSummary}
               onRetryRound={onRetryRound ? () => onRetryRound(activeRun.id) : undefined}
+              retryOffer={retryOffer}
+              driveRefused={refused}
               onKeepRacing={onKeepRacing}
               content={content}
               playerName={playerName}

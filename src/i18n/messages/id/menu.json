@@ -930,7 +930,6 @@
     "raceLength": "Panjang balapan",
     "raceLengthHint": "Balapan yang lebih panjang menaikkan pengali skor.",
     "raceLengthStopsHint": "{stops, plural, other {# pit stop wajib}} pada panjang ini.",
-    "aiLevel": "Level AI",
     "aiLevelLow": "Rendah",
     "aiLevelMedium": "Sedang",
     "aiLevelHigh": "Tinggi",
