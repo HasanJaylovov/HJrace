@@ -404,9 +404,11 @@ function closestPointOnTriXZ(
 /**
  * Conforms `Track_Collider_Road`, `Track_Surface_Runoff`, `Track_Surface_Gravel`, and `Track_Surface_Grass`
  * vertices near `Track_Surface_Road` so off-road bands and 3-column road colliders meet the smoothed road edge
- * without vertical steps or wall-foot spikes.
+ * without vertical steps or wall-foot spikes. `scanRunoff` (`metadata.mesh.scanRunoff`): the bands already lie on
+ * the mod's own heights from the road's edge, and only the road collider is fitted. Carried on from a road that ends
+ * at an oval's crease, the road's plane runs under the flat apron beside it: a ditch along the foot of the banking.
  */
-export function conformTrackSurfaceColliders(root: THREE.Object3D): void {
+export function conformTrackSurfaceColliders(root: THREE.Object3D, scanRunoff = false): void {
   root.updateMatrixWorld(true);
   const roadMeshes: THREE.Mesh[] = [];
   const offroadMeshes: { mesh: THREE.Mesh; kind: string }[] = [];
@@ -416,9 +418,7 @@ export function conformTrackSurfaceColliders(root: THREE.Object3D): void {
       roadMeshes.push(o);
     } else if (
       o.name === 'Track_Collider_Road' ||
-      o.name === 'Track_Surface_Runoff' ||
-      o.name === 'Track_Surface_Gravel' ||
-      o.name === 'Track_Surface_Grass'
+      (!scanRunoff && (o.name === 'Track_Surface_Runoff' || o.name === 'Track_Surface_Gravel' || o.name === 'Track_Surface_Grass'))
     ) {
       offroadMeshes.push({ mesh: o, kind: o.name });
     }
@@ -955,10 +955,16 @@ export class TrackColliderQuery implements GroundQuery {
   static fromTrackRoot(
     root: THREE.Object3D,
     table: SurfaceTable = DEFAULT_SURFACE_TABLE,
-    options: { conformSurfaces?: boolean; skipConformPass?: boolean; prepare?: (root: THREE.Object3D) => void; splitDenseCells?: boolean } = {}
+    options: {
+      conformSurfaces?: boolean;
+      scanRunoff?: boolean;
+      skipConformPass?: boolean;
+      prepare?: (root: THREE.Object3D) => void;
+      splitDenseCells?: boolean;
+    } = {}
   ): TrackColliderQuery {
     if (options.conformSurfaces && !options.skipConformPass) {
-      conformTrackSurfaceColliders(root);
+      conformTrackSurfaceColliders(root, options.scanRunoff);
       // After the fitting: the pieces kept of a face split here lie in its fitted plane, where the fitting left it
       clearOffroadOverRoad(root);
     }

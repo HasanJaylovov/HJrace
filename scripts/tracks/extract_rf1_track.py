@@ -129,6 +129,9 @@ RF1_TRACKS = {
             # 270 km/h, and its dips and waves over 10-30 m are bumps there; held within 2 cm, the corners where
             # that bound holds it rounded over 3 m (smooth_along_lap)
             'modRoadSmooth': {'facetM': 1.5, 'waveM': 12.0, 'toleranceM': 0.02, 'roundM': 3.0},
+            # the road's edge on the banking is the apron's crease: the run-off is the apron's own heights from it
+            # (the banking's plane carried on past it dug a ditch 0.4 m deep)
+            'scanRunoff': True,
             # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
             # not the road's (build_blender_track.model_sources)
             'sideRoadWidths': True,

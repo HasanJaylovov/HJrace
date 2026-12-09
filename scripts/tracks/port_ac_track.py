@@ -5169,6 +5169,9 @@ MOD_ROAD_CREASE_SMOOTH_M = 3.0
 MOD_ROAD_CREASE_GAP_M = 20.0
 # `modRoadSmooth`: smoothing the passes along the lap are iterated for, to settle within the tolerance
 MOD_ROAD_SMOOTH_ITERS = 40
+# `scanRunoff`: the scan's own run-off, gravel and grass take the smoothing's change at the road's edge fading out
+# over this far from it (m)
+MOD_ROAD_SCAN_FADE_M = 2.0
 
 
 def smooth_along_lap(D, ds, facet_m=0.0, wave_m=0.0, tol_m=0.0, round_m=None):
@@ -5190,7 +5193,7 @@ def smooth_along_lap(D, ds, facet_m=0.0, wave_m=0.0, tol_m=0.0, round_m=None):
     return out
 
 
-def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, smooth=None):
+def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, scan_surfaces=False, smooth=None):
     """`modRoadSurface: 'rows'`: the road keeps its rows (1 m apart with `colliderRowsPerSample`) but takes its
     heights from the mod's road, for a road the 9-point profile cannot follow. An oval's flat apron meeting its 31°
     banking is a crease along the lap that the profile's fixed points (±2.5 m, ±5 m...) cut by up to 26 cm, and
@@ -5207,6 +5210,11 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, smooth
     other surfaces and the collider's edges are moved by how far the road moved at the nearest point of the road, in
     full within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M, as use_mod_road_surface moves
     them.
+    `scan_surfaces` (`scanRunoff`): the run-off, gravel and grass already lie on the mod's own heights from the edge
+    out (collider_meshes' blend_surfaces off) and move only by the smoothing's change at the edge, fading out over
+    MOD_ROAD_SCAN_FADE_M: that change is the bumps taken out of the road's edge, and carried a metre out in full it
+    put them on the apron beside it (a metre past Daytona's edge on its T3-T4 banking, 0.56 g rms at 270 km/h against
+    the mod's 0.18; 0.27 with the fade).
     `xz`, `rgt`, `width`: the rows the colliders were built from (source world)"""
     i_road = next((i for i, e in enumerate(extra) if e[0] == 'Track_Surface_Road'), None)
     n = len(xz)
@@ -5377,18 +5385,19 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, smooth
     # The other surfaces meet it
     cen = G[:, 3, :][:, [0, 2]]
     tree = cKDTree(cen)
+    scan_names = ('Track_Surface_Runoff', 'Track_Surface_Gravel', 'Track_Surface_Grass')
 
-    def shift(pos):
+    def shift(pos, Dx, full_m=MOD_ROAD_FIT_FULL_M, fade_m=MOD_ROAD_FIT_FADE_M):
         _, ii = tree.query(pos[:, [0, 2]])
         lat = np.einsum('ij,ij->i', pos[:, [0, 2]] - cen[ii], rgt[ii])
         out = np.maximum(0.0, np.abs(lat) - hw[ii])
-        w = np.clip(1.0 - (out - MOD_ROAD_FIT_FULL_M) / (MOD_ROAD_FIT_FADE_M - MOD_ROAD_FIT_FULL_M), 0.0, 1.0)
+        w = np.clip(1.0 - (out - full_m) / (fade_m - full_m), 0.0, 1.0)
         lc = np.clip(lat, -hw[ii], hw[ii])
         L = LAT[ii]
         f = np.clip((lc[:, None] - L[:, :-1]) / np.maximum(L[:, 1:] - L[:, :-1], 1e-9), 0.0, 1.0).sum(1)
         c0 = np.minimum(np.floor(f).astype(int), nc - 2)
         t = f - c0
-        return w * (D[ii, c0] * (1 - t) + D[ii, c0 + 1] * t)
+        return w * (Dx[ii, c0] * (1 - t) + Dx[ii, c0 + 1] * t)
 
     moved = {}
     for j, (name, pos, ind, ex) in enumerate(extra):
@@ -5397,7 +5406,8 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, smooth
         if ex.get('_visible') or ex.get('_material') is not None:
             continue
         pos = np.array(pos, np.float64)
-        dy = shift(pos)
+        dy = (shift(pos, D - D_mod, 0.0, MOD_ROAD_SCAN_FADE_M) if (scan_surfaces and name in scan_names)
+              else shift(pos, D))
         pos[:, 1] += dy
         extra[j] = (name, pos, ind, ex)
         moved[name] = float(np.abs(dy).max()) if len(dy) else 0.0
@@ -5895,6 +5905,10 @@ def build_from_sources(tid, cfg, args, src):
     data['metadata']['mesh']['roadMaterials'] = sorted(road_mat_names)
     # The sim fits these surfaces to the road at load and caps the block-modelled kerbs (TrackColliderQuery.ts)
     data['metadata']['mesh']['conformSurfaces'] = True
+    if cfg.get('scanRunoff'):
+        # the run-off, gravel and grass are the mod's own heights from the road's edge (collider_meshes'
+        # blend_surfaces): the sim leaves them as they are rather than fitting them to the road's plane
+        data['metadata']['mesh']['scanRunoff'] = True
     if p2p:
         p2p_track_data(data, cfg, n, ds, L, finS, endS, stS, splitS, dead, pos3)
     surf_table = parse_surface_overrides(data_dir) or {}
@@ -6045,6 +6059,7 @@ def build_from_sources(tid, cfg, args, src):
             scan_kerbs=use_scan_kerbs,
             surface_mats=(paved_mats, grass_mats),
             edge_blend_m=(1.0, 4.0),
+            blend_surfaces=not cfg.get('scanRunoff'),
             wall_open=c_open,
             valid_runoff=cfg.get('validRunoff'),
             closure=c_closure,
@@ -6076,7 +6091,7 @@ def build_from_sources(tid, cfg, args, src):
         if cfg.get('modRoadSurface') == 'rows':
             # the mod's paved run-off too: a road's edge may lie on it (Daytona's apron, below the banking's crease)
             follow_mod_road_rows(extra, phys_tris['road'] + phys_tris['runoff'], off, c_xz, c_rgt, c_width,
-                                 smooth=cfg.get('modRoadSmooth'))
+                                 scan_surfaces=bool(cfg.get('scanRunoff')), smooth=cfg.get('modRoadSmooth'))
         elif cfg.get('modRoadSurface'):
             use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
         if physics_only:
