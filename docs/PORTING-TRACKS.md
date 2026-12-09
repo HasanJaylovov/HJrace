@@ -194,7 +194,7 @@ uv run --python 3.14 --no-project --with-requirements scripts/tracks/requirement
   python -P scripts/tracks/build_blender_track.py <id> --glb path/to/circuit.glb
 ```
 
-This writes `public/tracks/<id>/track_data.json` and `public/tracks/<id>/<id>.glb`, updates `public/tracks/index.json`, optimizes racing lines, and compresses the GLB (supporting the same `--no-line-opt`, `--no-glb`, `--no-compress`, and `--no-register` flags). DRS zones are placed automatically on up to the three longest straights of at least `450 m`, TV cameras are distributed around the lap, and turns are numbered sequentially.
+This writes `public/tracks/<id>/track_data.json` and `public/tracks/<id>/<id>.glb`, updates `public/tracks/index.json`, optimizes racing lines, and compresses the GLB (supporting the same `--no-line-opt`, `--no-glb`, `--no-compress`, `--no-register`, `--physics-only` and `--shipped-samples` flags). DRS zones are placed automatically on up to the three longest straights of at least `450 m`, TV cameras are distributed around the lap, and turns are numbered sequentially.
 
 ## Common issues and fixes
 

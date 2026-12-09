@@ -2,7 +2,7 @@
 A circuit modelled in Blender → LibreCorsa track (public/tracks/<id>/track_data.json + <id>.glb), without Assetto Corsa.
 
     python -P scripts/tracks/build_blender_track.py <id> --glb path/to/circuit.glb [--settings circuit.json]
-        [--no-glb] [--no-line-opt | --light-lines] [--no-compress] [--max-tex 2048]
+        [--no-glb] [--no-line-opt | --light-lines] [--no-compress] [--max-tex 2048] [--physics-only [--shipped-samples]]
 
 The GLB is Blender's glTF export (File > Export > glTF 2.0, format .glb) with Data > Mesh > Loose Edges on and Draco
 and Meshopt compression off. It needs:
@@ -291,7 +291,15 @@ def main():
     ap.add_argument('--max-tex', type=int, default=glbwrite.MAX_TEX, help=f'texture size cap in px (default {glbwrite.MAX_TEX}; 4096 for a desktop 4K build)')
     ap.add_argument('--no-register', action='store_true',
                     help="leave the game's circuit list alone: write public/tracks/<id>/circuit.json for a mod package")
+    ap.add_argument('--physics-only', action='store_true',
+                    help="build just the circuit's physics meshes into public/tracks/<id>/<id>.physics.glb, leaving its "
+                         "track data and model alone (scripts/tracks/swap-track-physics.mjs puts them into the model)")
+    ap.add_argument('--shipped-samples', action='store_true',
+                    help="with --physics-only: build the physics on the shipped track data's rows (centreline, "
+                         "profile, widths, kerbs, run-off, walls), where this build no longer finds the same ones")
     args = ap.parse_args()
+    if args.shipped_samples and not args.physics_only:
+        ap.error('--shipped-samples goes with --physics-only: the track data stays as it is')
     glbwrite.MAX_TEX = args.max_tex
     if not re.fullmatch(r'[a-z0-9_]+', args.id):
         raise SystemExit('the id is lower case letters, digits and _ (it names the folder and the URL)')
@@ -303,6 +311,8 @@ def main():
     log(f"\n=== Building {args.id} ({cfg['name']}) from {args.glb} ===")
     src = model_sources(cfg, args.glb)
     data = pat.build_from_sources(args.id, cfg, args, src)
+    if args.physics_only:
+        return
     if args.no_register:
         pat.write_circuit_entry(args.id, cfg, data)
     else:
