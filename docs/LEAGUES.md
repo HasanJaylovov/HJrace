@@ -58,6 +58,17 @@ The car reports these to the host, which makes them race control's penalties: th
 
 **Race control** also sends a message to every driver, and the host can **Restart in running order** or **Restart from the grid**: the race ends for everyone and they line up again. Use it after a red flag or a pile-up at the start.
 
+### Pit stops
+
+In a private room's race the pit lane works as it does against AI cars: the limiter comes on at the pit entry, the crew changes tyres and fixes damage in the car's own box (one per grid slot), and speeding in the lane is a 5 s penalty when the room's penalties are on. Open races have no pit crew.
+
+Set **Mandatory pit stops** in the room's rules to 1 or 2 and every car has to make that many stops. A stop counts when the car stands still in the pit lane for at least 2 s and then drives out. These don't count:
+
+- a visit that served a drive-through or a stop-go;
+- standing in the pit box after **Back to the pits** or a reload: the car has to leave the pit lane first.
+
+The host's game counts the stops for every car. Each stop not made by the flag adds 30 s to the car's time, as a race control call that a race director can rescind. With the room's penalties off, the driver gets a warning instead. A 3-lap race asks for at most 1 stop, a shorter one for none, and so does a circuit without a pit lane.
+
 ### Spectators
 
 Up to 4 people can watch a race live without driving:
@@ -77,6 +88,7 @@ Spectators get the cars from the host's game, not from the room server. Each one
 A connection that drops and comes back by itself needs nothing: the car carries on where it is. A driver whose browser reloads or crashes can come back into the race too. They open the same invite link in the same browser tab; the room knows them and keeps their place:
 
 - Their car comes back in its pit box, with the laps and lap times it had, its best lap and its own time penalties. It never comes back further round the lap than it had got to: if the pit box is further round, that costs the rest of the lap.
+- The pit stops they made still count.
 - Anything they still have to serve, such as a drive-through, is still theirs to serve, with the same laps left. Driving out of the pit box doesn't serve it: they have to come round and go through the pit lane.
 - A race director stays a race director.
 - While they are away the running order shows them as disconnected. They're classified as retired only if they aren't back before the result is final.
@@ -204,7 +216,7 @@ One entry per car, in finishing order.
 
 ### `calls` and `incidents`
 
-`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `drive_through`, `stop_go`, `served`, `cleared`, `message`, `dq`, `pits`, `removed` or `ghost`. Each has a reason: `collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, `fcy`, `vsc`, `red_flag` (speeding under each flag), `neutral_pass` (a place taken under a yellow or the safety car and not given back), `unserved` (a drive-through or stop-go not served in time), or `race_director` for a race director's own calls. Drivers are named by code. Calls can also have these fields:
+`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `drive_through`, `stop_go`, `served`, `cleared`, `message`, `dq`, `pits`, `removed` or `ghost`. Each has a reason: `collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, `fcy`, `vsc`, `red_flag` (speeding under each flag), `neutral_pass` (a place taken under a yellow or the safety car and not given back), `unserved` (a drive-through or stop-go not served in time), `mandatory_stop` (a mandatory pit stop not made by the flag), or `race_director` for a race director's own calls. Drivers are named by code. Calls can also have these fields:
 
 - A `drive_through` or `stop_go` has `withinLaps`.
 - A `served` or `cleared` call has `clears`, the number of the call it settles. A `cleared` call with no `clears` takes back all of that driver's penalties.
