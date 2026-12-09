@@ -66,7 +66,60 @@ VALENCIA_ROLES = [
     ('paint', r''),                                  # anything else lying on a HATTarget mesh: paint and decals
 ]
 
+DAYTONA_ROLES = [
+    # the caution and start lights' lit lenses, drawn only when they are on
+    ('skip', r'^(RD|GRN|GREEN|YELLOW|YLO|CAUTIONLIGHT)GLOW\d*$'),
+    ('pit', r'^PIT_CONC$|^PITLANE_CONC'),
+    ('kerb', r'^KERB_SAW|^CURB\d|^DAYKERB|^RMBL'),
+    # the oval's banked tarmac and its patches, the infield course's asphalt
+    ('road', r'^ROAD_TARMAC|^ROAD_LIGHT$|^ROAD1$|^ROAD_ROUGH$'),
+    # the paddock's roads and car parks, the bistro's brick and paving
+    ('runoff', r'^ROADINFIELD$|^REDBRICK$|^PAVING$'),
+    ('grass', r'GRASS'),
+    ('gravel', r'SAND|GRAVEL'),
+    ('paint', r''),
+]
+
 RF1_TRACKS = {
+    'daytona': {
+        'folder': 'Daytona',
+        'layout': 'Daytona',
+        'roles': DAYTONA_ROLES,
+        'settings': {
+            'name': 'Daytona International Speedway',
+            'layout': 'Road course',
+            'country': 'United States',
+            'city': 'Daytona Beach',
+            'type': 'circuit',
+            'baseAltitudeM': 3,
+            'pitboxes': 20,
+            'description': "Daytona International Speedway's road course: the infield's hairpins, back onto the "
+                           "banking for the long back straight and its Bus Stop chicane, then round the 31° banking "
+                           "of Turns 3 and 4 and the tri-oval to the line.",
+            'credit': {
+                'title': 'Daytona',
+                'author': 'joaozinfilipin373',
+                'url': 'https://www.overtake.gg/downloads/daytona.81385/',
+                'short': None,
+                'license': 'Not stated',
+                'licenseUrl': 'https://www.overtake.gg/downloads/daytona.81385/',
+            },
+            # the physics surfaces from rows 1 m apart, heights curved through the 5 m samples (build_track.upsample_rows),
+            # the road's own from the mod's road (below)
+            'colliderRowsPerSample': 5,
+            # the oval's turns are banked 31° (the tri-oval 18°): the road's crossfall may rise 0.7 m a metre (35°)
+            # instead of 0.27
+            'maxCrossfall': 0.7,
+            # and the road is two planes there, the flat apron below the banking: the profile keeps up to 1.5 m of
+            # departure from one fitted plane instead of 4 cm
+            'roadResidualM': 1.5,
+            # the outside wall stands square to the banking, leaning in over the road with it (raycast_walls_3d)
+            'bankedWalls': True,
+            # the profile's fixed points cut the crease between the apron and the banking by up to 26 cm: the road's
+            # rows take the mod's own road heights, one point on the crease (follow_mod_road_rows)
+            'modRoadSurface': 'rows',
+        },
+    },
     'valencia': {
         'folder': 'ValenciaF1',
         'layout': '2025',
