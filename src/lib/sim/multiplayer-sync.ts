@@ -61,6 +61,7 @@ import {
   type ControlMessage,
   type DirectorAction,
   type FlagPenaltyWhy,
+  type RejoinRecord,
   type LobbyPlayer,
   type LobbySettings,
   type LobbyState,
@@ -459,6 +460,13 @@ const ROOM_GUEST_PREFIX = 'room_guest_';
 const HOST_TOKEN_KEY = 'lc.roomHostToken';
 /** A guest's room token, per tab (sessionStorage) */
 const GUEST_TOKEN_KEY = 'lc.roomGuestToken';
+/** A guest's peer id, per tab (sessionStorage): a reload is the same driver to the host, its car in a race kept for it */
+const GUEST_PEER_KEY = 'lc.roomGuestPeer';
+const KEPT_PEER_RE = /^peer_[a-z0-9]{1,16}$/;
+/** A guest waiting for its car back in a race (`rejoin`) asks again this often (ms) */
+const REJOIN_RETRY_MS = 3000;
+/** A host answers one guest's `rejoin` at most this often (ms): the answer sends every call of the race */
+const REJOIN_ANSWER_MS = 2000;
 
 const BROKER_UNREACHABLE = () => tx('game.connection.roomServerUnreachable');
 
@@ -541,7 +549,11 @@ const PREDICT_MAX_ACCEL_MS2 = 60;
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 export class MultiplayerSyncManager {
-  public readonly localPeerId: string;
+  /** This client's id in rooms and races; a guest keeps its tab's across reloads (`keepGuestPeerId`) */
+  private peerIdValue: string;
+  public get localPeerId(): string {
+    return this.peerIdValue;
+  }
   private channel: BroadcastChannel | null = null;
   private ws: WebSocket | null = null;
   private signalingWs: WebSocket | null = null;
@@ -649,6 +661,10 @@ export class MultiplayerSyncManager {
   public onFlagRequest?: (peerId: string, msg: Extract<ControlMessage, { type: 'race_flag' }>) => void;
   /** A room's host: a car's own judging found a penalty under the race director's flag (the host makes the call) */
   public onFlagPenalty?: (peerId: string, msg: Extract<ControlMessage, { type: 'flag_penalty' }>) => void;
+  /** A room's host: a member took the race up after its start (a reload), and wants its car back or the calls so far */
+  public onRejoin?: (peerId: string, msg: Extract<ControlMessage, { type: 'rejoin' }>) => void;
+  /** Guest: the host's record of this car, back in the race after a reload (none: it can't come back) */
+  public onRaceResume?: (msg: Extract<ControlMessage, { type: 'resume' }>) => void;
   /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
   public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
   /**
@@ -704,6 +720,10 @@ export class MultiplayerSyncManager {
    * nor a lobby still showing it puts this player back in it
    */
   private doneRaceId: string | null = null;
+  /** Guest: back in race `id` after a reload, waiting for the host's record of its car (asked again until it comes) */
+  private pendingRejoin: { id: string; askedMs: number } | null = null;
+  /** Host: when each guest's `rejoin` was last answered */
+  private rejoinAnsweredMs = new Map<string, number>();
   /** hostClock − localClock (ms); 0 on the host */
   private clockOffsetMs = 0;
   private bestClockRttMs = Infinity;
@@ -756,7 +776,7 @@ export class MultiplayerSyncManager {
 
   constructor(options: { clock?: () => number } = {}) {
     this.clock = options.clock ?? (typeof performance !== 'undefined' ? () => performance.now() : () => Date.now());
-    this.localPeerId = `peer_${Math.random().toString(36).slice(2, 9)}`;
+    this.peerIdValue = `peer_${Math.random().toString(36).slice(2, 9)}`;
     this.initTransports();
   }
 
@@ -1158,6 +1178,7 @@ export class MultiplayerSyncManager {
 
     this.closeSignaling();
     this.becomeGuest();
+    this.keepGuestPeerId();
     this.emitStatus({
       mode: 'room_guest',
       roomCode,
@@ -1167,6 +1188,21 @@ export class MultiplayerSyncManager {
       passwordRoom: undefined,
     });
     this.withRoomKey(roomCode, password, (server) => (server ? this.joinRoomServer(roomCode) : this.joinRoomBroker(roomCode)));
+  }
+
+  /**
+   * Guest, with no connection open (after becomeGuest): this tab's peer id from the rooms it joined before, or this
+   * one kept for next time. A reload is then the same driver to the host, which keeps its car in a race under way for
+   * it (`requestRejoin`), as the room server keeps its seat by the guest token
+   */
+  private keepGuestPeerId(): void {
+    try {
+      const kept = sessionStorage.getItem(GUEST_PEER_KEY);
+      if (kept && KEPT_PEER_RE.test(kept)) this.peerIdValue = kept;
+      else sessionStorage.setItem(GUEST_PEER_KEY, this.peerIdValue);
+    } catch {
+      // No session storage: this page's own id
+    }
   }
 
   /** Guest: makes the connection to the host with both channels and returns the offer to send it */
@@ -1576,7 +1612,9 @@ export class MultiplayerSyncManager {
     } catch {
       // Ignore close error
     }
-    if (entry.gamePeerId) this.dropMember(entry.gamePeerId);
+    // Remembered (a kick has dropped it already): the same driver back, from a reloaded page too, is a race director
+    // and ready again, and finds its car in a race under way
+    if (entry.gamePeerId) this.lapseMember(entry.gamePeerId);
     this.emitPeersStatus(strictNat);
   }
 
@@ -2140,6 +2178,8 @@ export class MultiplayerSyncManager {
     this.members.clear();
     this.memberSeenMs.clear();
     this.lapsedMembers.clear();
+    this.rejoinAnsweredMs.clear();
+    this.pendingRejoin = null;
     this.raceAi = null;
     this.aiLimits.clear();
     this.timedAware.clear();
@@ -2458,9 +2498,24 @@ export class MultiplayerSyncManager {
     else this.sendControl(msg, this.inScheduledRace ? undefined : (this.hostId ?? undefined));
   }
 
-  /** A room's host: a race control call, to everyone */
-  public sendSteward(msg: Extract<ControlMessage, { type: 'steward' }>): void {
-    if (this.isHost) this.sendControl(msg);
+  /** A room's host: a race control call, to everyone (or, sent again to a player who came in late, to `to`) */
+  public sendSteward(msg: Extract<ControlMessage, { type: 'steward' }>, to?: string): void {
+    if (this.isHost) this.sendControl(msg, to);
+  }
+
+  /**
+   * Guest: took up race `id` after its start. `car`: with a car on its grid (the page was reloaded), asked again until
+   * the host's record of it comes (`onRaceResume`); without, once, for race control's calls so far
+   */
+  public requestRejoin(id: string, car: boolean): void {
+    if (this.isHost || this.inScheduledRace || !this.hostId || this.activeRace?.id !== id) return;
+    this.pendingRejoin = car ? { id, askedMs: this.clock() } : null;
+    this.sendControl({ type: 'rejoin', id }, this.hostId);
+  }
+
+  /** Host: a member's car back in race `id`, or none when it can't come back */
+  public sendResume(to: string, id: string, car: RejoinRecord | null): void {
+    if (this.isHost) this.sendControl(car ? { type: 'resume', id, car } : { type: 'resume', id }, to);
   }
 
   /**
@@ -2565,6 +2620,7 @@ export class MultiplayerSyncManager {
     // (and the lobby may by then show the host's next race, which this player has not left)
     if (this.activeRace) this.doneRaceId = this.activeRace.id;
     this.activeRace = null;
+    this.pendingRejoin = null;
   }
 
   /** The host's clock now (ms): the race timeline every client shares */
@@ -2952,6 +3008,21 @@ export class MultiplayerSyncManager {
         // A car's report of its own penalty: only about itself (the sender), for the race in progress
         if (this.isHost && this.members.has(from) && this.activeRace?.id === msg.id) this.onFlagPenalty?.(from, msg);
         break;
+      case 'rejoin':
+        if (this.isHost && this.members.has(from) && this.activeRace?.id === msg.id && !this.inScheduledRace) {
+          const now = this.clock();
+          if (now - (this.rejoinAnsweredMs.get(from) ?? -Infinity) < REJOIN_ANSWER_MS) break;
+          this.rejoinAnsweredMs.set(from, now);
+          this.onRejoin?.(from, msg);
+        }
+        break;
+      case 'resume':
+        // As the start: from the host, over the connection to it
+        if (this.isHost || from !== this.hostId || (!via && this.rtcPeers.size > 0)) break;
+        if (this.pendingRejoin?.id !== msg.id || this.activeRace?.id !== msg.id) break;
+        this.pendingRejoin = null;
+        this.onRaceResume?.(msg);
+        break;
       case 'quali_lap':
         if (this.isHost && this.activeQualifying && msg.id === this.activeQualifying.id) {
           if (this.recordHostQualifyingLap(from, msg.bestLapMs)) {
@@ -3010,6 +3081,12 @@ export class MultiplayerSyncManager {
       this.lastPingMs = nowMs;
       // Stamped at send time on the same clock as the pong's arrival (nowMs is the frame's start, earlier than this)
       if (this.hostId || this.peers.size > 0) this.sendControl({ type: 'ping', t0: this.clock() });
+    }
+    // Back in a race after a reload: asked again until the host's record of the car comes (a hello lost on the way)
+    const rejoin = this.pendingRejoin;
+    if (rejoin && nowMs - rejoin.askedMs > REJOIN_RETRY_MS) {
+      if (this.activeRace?.id !== rejoin.id || this.isHost || !this.hostId) this.pendingRejoin = null;
+      else this.requestRejoin(rejoin.id, true);
     }
     if (this.isHost) {
       // memberSeenMs is kept current by every message and packet (memberHeard), so it alone says who is still here
