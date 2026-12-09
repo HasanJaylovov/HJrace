@@ -20,6 +20,9 @@ import { copiedWhenDrawn } from "./viewport-copy";
  *
  * and the draws read the same buffers: soft puffs (lit by the sun round a sphere's normal, the lamps and the beams,
  * fading against the scene's depth), glowing streaks stretched along their motion, and solid chunks. A group draws only the slots its ring has reached, and nothing once all are long dead.
+ *
+ * The two passes go out as one dispatch a frame, so a frame costs one command encoder and one submit rather than two;
+ * a frame with no spawns, or with nothing alive, leaves out the pass it does not need, as before.
  */
 
 type N = any;
@@ -441,6 +444,16 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
   let spawnedWindow = 0;
   let windowStart = 0;
   let recent = 0;
+  /*
+   * The frame's passes, as one dispatch. `renderer.compute(array)` records them into a single command encoder and a
+   * single compute pass and submits once (three's WebGPUBackend beginCompute/finishCompute), rather than an encoder
+   * and a submit each. A compute pass runs its dispatches in order, so inject still lands its particles before update
+   * moves them. The array is held and refilled, not built each frame: three keys the pass's encoder off it. A frame
+   * with no spawns leaves inject out, as before, and a frame with nothing alive dispatches nothing at all.
+   */
+  const framePasses: N[] = [];
+  /** Both passes, to build their pipelines ahead of the first frame (`warm`) */
+  const warmPasses = [injectPass, updatePass];
 
   const api: GpuParticlesGpu = {
     object: group,
@@ -515,13 +528,14 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
         spawnedWindow = 0;
         windowStart = clock;
       }
+      framePasses.length = 0;
       if (records > 0) {
         recAttr.clearUpdateRanges();
         recAttr.addUpdateRange(0, records * REC * 4);
         recAttr.needsUpdate = true;
         uRecords.value = records;
         uSeed.value = (uSeed.value + 17.13) % 1000;
-        void gpu.compute(injectPass);
+        framePasses.push(injectPass);
         records = 0;
       }
       let live = false;
@@ -541,8 +555,9 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
       if (live || anyLive || clearNext) {
         uDt.value = d;
         uClear.value = clearNext ? 1 : 0;
-        void gpu.compute(updatePass);
+        framePasses.push(updatePass);
       }
+      if (framePasses.length > 0) void gpu.compute(framePasses);
       if (clearNext) {
         clearNext = false;
         for (const g of GROUPS) quietAt[g] = 0;
@@ -556,8 +571,7 @@ export function createGpuParticles(opts: GpuParticlesOptions, reversedDepth: boo
     async warm(r: unknown) {
       // Builds the compute pipelines (no records: the inject pass does nothing; nothing is alive to move)
       const gpu = r as THREE.WebGPURenderer;
-      await gpu.computeAsync(injectPass);
-      await gpu.computeAsync(updatePass);
+      await gpu.computeAsync(warmPasses);
     },
     dispose() {
       group.removeFromParent();
