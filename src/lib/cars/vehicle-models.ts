@@ -43,6 +43,8 @@ import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
+import { FERRARI_488_GTE_SIM_PROFILE, createFerrari488GteSim } from "@/lib/sim/gt3/Ferrari488GteSim";
+import { FERRARI_488_GTE_CONFIG } from "@/lib/sim/gt3/Ferrari488GteConfig";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
@@ -373,6 +375,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: MX5_GT4_SIM_PROFILE,
     simProfile: MX5_GT4_SIM_PROFILE,
     rigConfig: MX5_GT4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's 488 GTE Evo: its only body is its ported GLB, which brings its own cameras
+  "ferrari-488-gte": {
+    id: "ferrari-488-gte",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createFerrari488GteSim(track, trackRoot, bodyPlan),
+    limiterRpm: FERRARI_488_GTE_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: FERRARI_488_GTE_SIM_PROFILE,
+    simProfile: FERRARI_488_GTE_SIM_PROFILE,
+    rigConfig: FERRARI_488_GTE_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

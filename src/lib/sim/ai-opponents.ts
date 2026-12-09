@@ -101,6 +101,7 @@ import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
 import { LC_GT3_CONFIG } from '@/lib/sim/gt3/LcGt3Config';
 import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '@/lib/sim/gt3/Mx5Gt4Config';
+import { FERRARI_488_GTE_CONFIG } from '@/lib/sim/gt3/Ferrari488GteConfig';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '@/lib/sim/proto/ZondaC12rConfig';
@@ -1061,6 +1062,7 @@ function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number
   if (vehicle === 'amg-gt3') return [AMG_GT3_CONFIG.chassis.totalMassKg, AMG_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'bmw-m6-gt3') return [BMW_M6_GT3_CONFIG.chassis.totalMassKg, BMW_M6_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mx5-gt4') return [MX5_GT4_CONFIG.chassis.totalMassKg, MX5_GT4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'ferrari-488-gte') return [FERRARI_488_GTE_CONFIG.chassis.totalMassKg, FERRARI_488_GTE_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'liana') return [SUZUKI_LIANA_CONFIG.chassis.totalMassKg, SUZUKI_LIANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'zonda-c12r') return [ZONDA_C12R_CONFIG.chassis.totalMassKg, ZONDA_C12R_CONFIG.chassis.inertia.yaw];
@@ -1091,6 +1093,7 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   'lc-gt3': LC_GT3_CONFIG,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
   'mx5-gt4': MX5_GT4_CONFIG,
+  'ferrari-488-gte': FERRARI_488_GTE_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,
   'mtr-496r': MTR_496R_CONFIG,
   'zonda-c12r': ZONDA_C12R_CONFIG,

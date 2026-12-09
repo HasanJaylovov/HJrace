@@ -70,6 +70,18 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
     lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
   },
+  // Measured 2026-12-10 on the mod's own tyre tables: it corners as the M6 does to 162 km/h and 2-6 % over it above,
+  // on more downforce. Under 90 km/h the light ABS of the AI's aids holds its rear-biased brakes to 1.07 g (the JS P4's
+  // 1.05 g there on the same code). It tops out at its 6810 rpm limiter in sixth near 276 km/h, so it slows at 75 and
+  // 85 m/s
+  'ferrari-488-gte': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.399, 1.467, 1.531, 1.618, 1.756, 1.917, 2.051, 2.184],
+    brakeG: [1.074, 1.42, 1.734, 1.825, 1.845, 1.891, 1.982, 2.078],
+    accelG: [1.104, 0.752, 0.58, 0.426, 0.316, 0.193, -0.298, -0.48],
+    // 240° of rim lock on its 11.9:1 rack, on a 2.7 m wheelbase
+    lockKappa: Math.tan((240 / 11.9) * (Math.PI / 180)) / 2.7,
+  },
   // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
   // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
   // from 200 km/h, brakes 3 to 5 % softer from 200 (less drag) and pulls 0.08 g more at 306; from 54 km/h it pulls

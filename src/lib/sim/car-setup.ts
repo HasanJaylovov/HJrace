@@ -237,6 +237,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "bmw-m6-gt3": { front: 0, rear: 1 },
   // The rear wing only, in 10° steps of its angle [spec setup.ini WING_2]
   "mx5-gt4": { front: 0, rear: 10 },
+  // The front element at 1° or 5° (one 4° click) and the rear wing in 1° clicks, 1–12° [spec setup.ini WING_1, WING_2]
+  "ferrari-488-gte": { front: 4, rear: 1 },
   // No wings
   liana: { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
@@ -289,6 +291,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "bmw-m6-gt3": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // 20 l of a 100 l tank [spec car.ini FUEL / MAX_FUEL]
   "mx5-gt4": { defaultKg: 15, minKg: 4, maxKg: 74 },
+  // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
+  "ferrari-488-gte": { defaultKg: 22, minKg: 4, maxKg: 67 },
   // 30 l of a 50 l tank of petrol [spec car.ini FUEL / MAX_FUEL]
   liana: { defaultKg: 22, minKg: 4, maxKg: 37 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
@@ -371,6 +375,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "bmw-m6-gt3": 15,
   // [spec car.ini STEER_RATIO]
   "mx5-gt4": 15.3,
+  // [spec car.ini STEER_RATIO]
+  "ferrari-488-gte": 11.9,
   liana: 15,
   "mtr-496r": 14,
   // [spec car.ini STEER_RATIO]

@@ -6,6 +6,7 @@ import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "@/lib/sim/gt3/Mx5Gt4Sim";
+import { FERRARI_488_GTE_SOUND } from "@/lib/sim/gt3/Ferrari488GteSim";
 import { LC_GT3_SOUND } from "@/lib/sim/gt3/LcGt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
@@ -27,7 +28,7 @@ import { NISSAN_R32_SKINS, NISSAN_R33_SKINS } from "./classic-skins";
 import { BMW_M1_PROCAR_SKINS, PORSCHE_934_RSR_SKINS, VW_SCIROCCO_SKINS } from "./pfalzdriver-skins";
 import { CHAPARRAL_2D_67_SKINS, CHAPARRAL_2D_SKINS } from "./chaparral-skins";
 import { F1_2007_SKINS, f12007BodyUrl } from "./f1-2007-skins";
-import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS, BMW_M6_GT3_SKINS } from "./gt3-skins";
+import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS, BMW_M6_GT3_SKINS, FERRARI_488_GTE_SKINS } from "./gt3-skins";
 import { LC_LMDH_SKINS } from "./lmdh-skins";
 import { LIANA_SKINS } from "./liana-skins";
 import { LC_GT3_SKINS } from "./lc-gt3-skins";
@@ -56,6 +57,7 @@ export type BuiltInCarId =
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
   | "mx5-gt4"
+  | "ferrari-488-gte"
   | "lc-gt3"
   | "mtr-496r"
   | "zonda-c12r"
@@ -155,6 +157,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "lc-gt3": "lcGt3",
   "bmw-m6-gt3": "modRelease",
   "mx5-gt4": "modRelease",
+  "ferrari-488-gte": "modRelease",
   lc26: "lc26",
   lc25: "lc25",
   "f12026-car": "f12026",
@@ -705,6 +708,32 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
     skins: MX5_GT4_SKINS,
     sound: MX5_GT4_SOUND,
+  },
+  {
+    id: "ferrari-488-gte",
+    classId: "gt3",
+    title: "Ferrari 488 GTE Evo",
+    // [spec ui_car.json]: the 2018 car on its twin-turbo 3.9 L V8
+    sub: "2018 · 3.9 L twin-turbo V8 · rear-wheel drive",
+    badge: "GTE",
+    quality: "own",
+    // Yezhrod's mod: model and car by Yezhrod, data by Kallig, sound by CorsaMode, liveries by RaevnXIII, used with the
+    // author's permission (issue #436, CREDITS.md)
+    credit: {
+      title: "Ferrari 488 GTE Evo",
+      author: "Yezhrod",
+      url: "https://www.patreon.com/cw/yezhrod",
+      authorUrl: "https://www.patreon.com/cw/yezhrod",
+      note: "Model and car by Yezhrod, data by Kallig, sound by CorsaMode, liveries by RaevnXIII, as the mod credits them.",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.patreon.com/cw/yezhrod",
+    },
+    physics: "ferrari-488-gte",
+    // The mod's year [spec ui_car.json]
+    year: 2018,
+    modelUrl: "/cars/ferrari-488-gte/model/ferrari-488-gte.glb",
+    skins: FERRARI_488_GTE_SKINS,
+    sound: FERRARI_488_GTE_SOUND,
   },
   {
     id: "lc-gt3",

@@ -581,6 +581,23 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From ferrari-488-gte.glb: the main beams (lights.ini LIGHT_1, outboard of the projectors LIGHT_3), the tail lights
+  // (BRAKE_0) and the rain light on the centre line (LIGHT_2)
+  "ferrari-488-gte": {
+    halfWidthM: 0.7,
+    heightM: 0.56,
+    frontZM: 2.14,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.78,
+    rearZM: -1.8,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.777, -1.8, 0.14],
+      [0, 0.556, -1.98, 0.08],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

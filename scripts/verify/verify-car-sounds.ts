@@ -17,6 +17,7 @@ import {
 import { AMG_GT3_SOUND } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { FERRARI_488_GTE_SOUND } from "../../src/lib/sim/gt3/Ferrari488GteSim";
 import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -72,6 +73,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1210 rpm [spec engine.ini MINIMUM]
   "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
+  // Its idle at 2300 rpm [spec engine.ini MINIMUM]
+  "ferrari-488-gte": { sound: FERRARI_488_GTE_SOUND, maxIdleRpm: 2400 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
