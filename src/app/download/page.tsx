@@ -4,7 +4,7 @@ import { LEAD, SiteIntro, SitePage } from "@/components/home/SitePage";
 import { SITE_NAME } from "@/lib/site";
 
 const DESCRIPTION =
-  "Download LibreCorsa for Windows, macOS, Linux and Android. The free, open-source 500 Hz racing simulator as a desktop app that plays offline and takes mods, and a fullscreen Android app.";
+  "Download LibreCorsa for Windows, macOS, Linux, and Android. Play the free, open-source 500 Hz racing simulator offline with mod support on desktop, or full screen on Android.";
 
 const SHARE_IMAGE = {
   url: "/opengraph-image.jpg",
@@ -39,7 +39,7 @@ export default function DownloadPage() {
     <SitePage>
       <SiteIntro title="Download LibreCorsa">
         <p className={LEAD}>
-          The desktop app plays offline and takes mods. The Android app runs the game full screen. Or skip both and play in
+          Get the desktop app for offline play and mod support, install the full-screen Android app, or play straight in
           your browser.
         </p>
       </SiteIntro>
