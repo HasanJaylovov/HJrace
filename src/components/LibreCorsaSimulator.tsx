@@ -4131,14 +4131,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
               setTitleOpenRequest({ panel: "leaderboard", board: { trackId: target.trackId, vehicle: carPhysics(target.car) }, seq });
               return;
             }
-            if (target.car !== carId) handleChangeCar(target.car);
-            if (target.trackId !== trackId && titleSelectTrack) {
-              // Loading the circuit reloads the scene: the menu opens the race setup once it is up
-              resumeTitleOnRace(target.trackId);
-              void titleSelectTrack(target.trackId);
-              return;
-            }
-            setTitleOpenRequest({ panel: "race", seq });
+            // Through the race queue's guard, like the career's own races: leaving a queued race is asked first
+            queueGuard("career", () => {
+              if (target.car !== carId) handleChangeCar(target.car);
+              if (target.trackId !== trackId && titleSelectTrack) {
+                // Loading the circuit reloads the scene: the menu opens the race setup once it is up
+                resumeTitleOnRace(target.trackId);
+                void titleSelectTrack(target.trackId);
+                return;
+              }
+              setTitleOpenRequest({ panel: "race", seq });
+            });
           }}
         />
       ) : null}

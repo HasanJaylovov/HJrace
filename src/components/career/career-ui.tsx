@@ -301,6 +301,8 @@ export const RaceSettingsFields: React.FC<{
       <SettingRow label={tx("damage")}>
         <Segmented
           size="sm"
+          // Short labels ("Off") still make a 44 px touch target
+          className="pointer-coarse:[&>button]:min-w-11"
           options={DAMAGE_LEVELS.map((id) => ({ id, label: damageLevelLabel(id, tx) }))}
           value={race.damage}
           onChange={(damage) => onChange({ damage })}

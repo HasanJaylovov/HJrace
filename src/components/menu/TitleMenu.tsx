@@ -845,14 +845,21 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
     // Mount only: where the menu came back to
   }, []);
 
-  // The career's keep racing links
+  // The career's keep racing links. Each request opens its panel once: a request made before this mount (the menu
+  // remounted while it was still set) is not replayed
   const openRequest = props.openRequest;
+  const seenRequest = useRef(openRequest?.seq ?? 0);
   useEffect(() => {
-    if (!openRequest) return;
+    if (!openRequest || openRequest.seq === seenRequest.current) return;
+    seenRequest.current = openRequest.seq;
     const board = openRequest.board;
     if (board) setLeaderboardJump((prev) => ({ trackId: board.trackId, vehicle: board.vehicle, seq: (prev?.seq ?? 0) + 1 }));
-    openPanel(openRequest.panel);
-    // Each request once, by its seq
+    // Plain state updates (no flushSync inside an effect); the rail's entry takes the focus after the commit
+    returnToRef.current = null;
+    setShowroomOpen(false);
+    setPanel(openRequest.panel);
+    const id = openRequest.panel;
+    requestAnimationFrame(() => keepFocus(id));
   }, [openRequest?.seq]);
 
   /** Remembers where to come back to, just before something unmounts the menu */
