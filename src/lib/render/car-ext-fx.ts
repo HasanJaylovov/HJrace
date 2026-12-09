@@ -34,6 +34,8 @@ export interface CarExtFxControllerOptions {
 /** Runtime state supplied from the driving session (lighting, weather, wipers, turn signals) */
 export interface CarExtFxEnvState {
   headlightsOn?: boolean;
+  /** The lamps lit with no beam (the showroom): the lenses glow with the headlights, no flare shows */
+  lensesLit?: boolean;
   highBeamOn?: boolean;
   sunElevationDeg?: number;
   rainIntensity?: number;
@@ -231,6 +233,7 @@ export class CarExtFxController {
 
   setEnvironment(env: CarExtFxEnvState): void {
     if (env.headlightsOn !== undefined) this.ctx.headlightsOn = env.headlightsOn;
+    if (env.lensesLit !== undefined) this.ctx.lensesLit = env.lensesLit;
     if (env.highBeamOn !== undefined) this.ctx.highBeamOn = env.highBeamOn;
     if (env.sunElevationDeg !== undefined) this.ctx.sunElevationDeg = env.sunElevationDeg;
     if (env.rainIntensity !== undefined) this.ctx.rainIntensity = env.rainIntensity;

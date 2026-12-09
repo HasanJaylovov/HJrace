@@ -97,6 +97,8 @@ const _wetLampSum = new THREE.Vector3();
 /** Lens glow of the headlight materials: low beam, high beam */
 const LENS_GLOW_LOW = 4.5;
 const LENS_GLOW_HIGH = 10;
+/** Lens glow with the lamps lit and no beam (`setLensesLit`) */
+const LENS_GLOW_LIT = 3;
 
 /** Sun elevation below which automatic headlights switch on (deg; covers dawn, dusk, night) */
 export const AUTO_HEADLIGHT_SUN_DEG = 6;
@@ -938,6 +940,11 @@ export class CarHeadlights {
   private readonly hasFront: boolean;
   /** 0 dark, 1 low beam, 2 high beam (a flash): what the front lamps last showed */
   private frontLevel: 0 | 1 | 2 = 0;
+  /** What the lenses last showed: the beam's level, or 3 for the lamps lit with no beam (`setLensesLit`) */
+  private lensLevel: 0 | 1 | 2 | 3 = 0;
+  /** The lamps lit with no beam (the showroom), and whether the rear lenses last glowed */
+  private lensesLit = false;
+  private rearGlow = false;
   /** Where each SpotLight aims on low beam and on high beam (chassis space) */
   private readonly lowAims: THREE.Vector3[] = [];
   private readonly highAims: THREE.Vector3[] = [];
@@ -1485,15 +1492,16 @@ export class CarHeadlights {
         for (const r of this.rearFlares) r.position.z = rearZ - 0.06;
       }
     }
-    if (this.frontLevel > 0) this.applyFrontBoost(this.frontLevel);
-    if (this.rearActive) this.applyRearBoost(true, this.braking);
+    if (this.lensLevel > 0) this.applyFrontBoost(this.lensLevel === 3 ? 1 : this.lensLevel, this.lensLevel === 3);
+    if (this.rearGlow) this.applyRearBoost(true, this.braking);
   }
 
-  private applyFrontBoost(level: 0 | 1 | 2): void {
+  private applyFrontBoost(level: 0 | 1 | 2, lensOnly = false): void {
     for (const b of this.frontBoosted) {
       if (level > 0) {
         b.mat.emissive.setHex(b.hasOwnEmissiveMap ? 0xffffff : this.profile.color);
-        b.mat.emissiveIntensity = Math.max(b.baseIntensity, level === 2 ? LENS_GLOW_HIGH : LENS_GLOW_LOW);
+        const glow = level === 2 ? LENS_GLOW_HIGH : lensOnly ? LENS_GLOW_LIT : LENS_GLOW_LOW;
+        b.mat.emissiveIntensity = Math.max(b.baseIntensity, glow);
       } else {
         b.mat.emissive.copy(b.baseEmissive);
         b.mat.emissiveIntensity = b.baseIntensity;
@@ -1541,20 +1549,27 @@ export class CarHeadlights {
         f.scale.setScalar((this.frontFlareBaseSizes[i] ?? this.profile.flareSizeM) * flareScale);
         f.visible = level > 0 && !hideFrontFlares;
       }
-      this.applyFrontBoost(level);
+    }
+    // (3: lit with no beam)
+    const lensLevel: 0 | 1 | 2 | 3 = level > 0 ? level : this.lensesLit && this.hasFront ? 3 : 0;
+    if (lensLevel !== this.lensLevel) {
+      this.lensLevel = lensLevel;
+      this.applyFrontBoost(lensLevel === 3 ? 1 : lensLevel, lensLevel === 3);
     }
     const lit = level > 0;
     const frontOpacity = level === 2 ? 1 : 0.9;
     const rearActive = on || braking;
+    const rearGlow = rearActive || (this.lensesLit && this.hasFront);
     const baseRearOpacity = braking ? 0.92 : 0.36;
-    if (rearActive !== this.rearActive || braking !== this.braking) {
+    if (rearActive !== this.rearActive || braking !== this.braking || rearGlow !== this.rearGlow) {
       this.rearActive = rearActive;
       this.braking = braking;
+      this.rearGlow = rearGlow;
       const scaleMult = braking ? 1.32 : 1.0;
       for (let i = 0; i < this.rearFlares.length; i++) {
         this.rearFlares[i].scale.setScalar(this.rearFlareBaseSizes[i] * scaleMult);
       }
-      this.applyRearBoost(rearActive, braking);
+      this.applyRearBoost(rearGlow, braking);
     }
     if (!lit) {
       this.frontMat.opacity = 0;
@@ -1665,6 +1680,15 @@ export class CarHeadlights {
     out.range = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
     out.lowBeam = !high;
     return true;
+  }
+
+  /**
+   * The lamps lit with no beam: the front and rear lenses glow as with the lights on, but no light reaches the road and
+   * no flare shows (the showroom's car, standing with its lights on). A car with no headlights (an F1 car) stays dark.
+   * Takes effect at the next `setEnabled`
+   */
+  setLensesLit(on: boolean): void {
+    this.lensesLit = on;
   }
 
   /**
