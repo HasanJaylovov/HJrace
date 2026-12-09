@@ -68,6 +68,17 @@ Set **Spectator delay** in the room's rules to show spectators the race 15 s, 30
 
 Spectators get the cars from the host's game, not from the room server. Each one adds to the host's upload, which is why there's a limit of 4. Nothing about a race is stored on our servers.
 
+### If a driver's game reloads
+
+A connection that drops and comes back by itself needs nothing: the car carries on where it is. A driver whose browser reloads or crashes can come back into the race too. They open the same invite link in the same browser tab; the room knows them and keeps their place:
+
+- Their car comes back in its pit box, with the laps and lap times it had, its best lap and its own time penalties. It never comes back further round the lap than it had got to: if the pit box is further round, that costs the rest of the lap.
+- Anything they still have to serve, such as a drive-through, is still theirs to serve, with the same laps left. Driving out of the pit box doesn't serve it: they have to come round and go through the pit lane.
+- A race director stays a race director.
+- While they are away the running order shows them as disconnected. They're classified as retired only if they aren't back before the result is final.
+
+A car that already took the flag, or was disqualified or removed, can't come back: its driver watches the rest of the race instead. Coming back in a new tab or another browser is a new player, who can only watch. A spectator who comes in late gets race control's log of the race so far.
+
 ### If the host finishes first
 
 The host keeps the official result for the room. A host who takes the flag and leaves the results screen while others are still racing steps out of the race, and the result keeps going: the other finishes, race control and the final classification all still arrive. The room's AI cars are driven by the host's game, though, so they stop once the host steps out: with AI cars in the race, stay on the results screen until they're in. A host who leaves the race before their own flag ends it for everyone. A host who doesn't want to drive should watch instead (above).

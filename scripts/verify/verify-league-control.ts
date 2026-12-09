@@ -1,8 +1,9 @@
 /**
  * Checks a private room's league race control: what goes over the wire (spectators, race directors, flags, the new
  * calls), drive-throughs and stop-gos served or not (penalty-serving.ts), the race director's flags and each car's
- * own judging under them (race-flags.ts), penalties taken back, an early chequered flag in the result book, and a
- * spectator's view of the race (no car of its own in the field).
+ * own judging under them (race-flags.ts), penalties taken back, an early chequered flag in the result book, a
+ * spectator's view of the race (no car of its own in the field), and a car back in the race after its page was
+ * reloaded (the host's record of it, where it goes back on, what it still owes).
  * Run: npx tsx scripts/verify/verify-league-control.ts
  */
 import * as THREE from "three";
@@ -12,6 +13,7 @@ import { sanitizeControl, sanitizeLobby, type ControlMessage, type StewardCall }
 import { PenaltyServing, UNSERVED_DT_S, type ServingCar } from "../../src/lib/net/steward/penalty-serving";
 import { FlagJudge, flagNow, FlagPassJudge, FLAG_GRACE_S, FLAG_PENALTY_S, GIVE_BACK_S, GREEN_DELAY_S, nextFlag, PASS_GRACE_S, type PassCar } from "../../src/lib/net/steward/race-flags";
 import { chequerBook, finishProblem, newResultBook } from "../../src/lib/net/official-result";
+import { StewardClient } from "../../src/lib/net/steward/steward-client";
 
 let passed = 0;
 function check(name: string, cond: boolean, detail = ""): void {
@@ -312,6 +314,138 @@ console.log("A car's own penalties under the flag: race control's calls");
   check("a report for a flag that was never out is refused", host.flagCall("me", "fcy", 99) === null);
   check("a pass kept under the yellow is one; a red-flag report under a yellow is not", host.flagCall("me", "pass", flag?.n ?? 0) !== null && host.flagCall("me", "red", flag?.n ?? 0) === null);
   check("nor for a car not in the race", host.flagCall("fan", "fcy", flag?.n ?? 0) === null);
+}
+
+console.log("Back in the race after a reload");
+{
+  const rj = sanitizeControl({ type: "rejoin", id: "race-3" });
+  check("a rejoin goes on the wire", rj?.type === "rejoin" && rj.id === "race-3");
+  const rec = { dist: 9000.5, laps: [61000, null], best: 59000, pen: 5, serve: [{ n: 100_001, laps: 2 }] };
+  const ok = sanitizeControl({ type: "resume", id: "race-3", car: rec });
+  check("and the host's record of the car", ok?.type === "resume" && ok.car?.dist === 9000.5 && ok.car.laps[1] === null && ok.car.serve[0].laps === 2);
+  const none = sanitizeControl({ type: "resume", id: "race-3" });
+  check("no record: it can't come back", none?.type === "resume" && none.car === undefined);
+  check("a bad record is dropped", sanitizeControl({ type: "resume", id: "race-3", car: { ...rec, laps: ["fast"] } }) === null && sanitizeControl({ type: "resume", id: "race-3", car: { ...rec, serve: [{ n: 1.5, laps: 1 }] } }) === null);
+  const call = { n: 100_002, kind: "pits", reason: "race_director", peer: "me", atS: 30 };
+  const replay = sanitizeControl({ type: "steward", id: "race-3", call, replay: true });
+  check("a call sent again says so", replay?.type === "steward" && replay.replay === true && sanitizeControl({ type: "steward", id: "race-3", call, replay: "yes" })?.type === "steward" && !("replay" in (sanitizeControl({ type: "steward", id: "race-3", call, replay: "yes" }) ?? {})));
+  const sc = new StewardClient("me");
+  sc.apply(call as StewardCall, 30, true);
+  check("a back-to-the-pits sent again doesn't send the car anywhere", !sc.takePitsOrder());
+  const sc2 = new StewardClient("me");
+  sc2.apply(call as StewardCall, 30);
+  check("the call itself does", sc2.takePitsOrder());
+
+  const L = 4000;
+  const start: RaceStartInfo = { id: "race-3", lightsStartHostMs: 10_000, holdMs: 500, laps: 10, collisions: "ghost_lap1", carClass: "any", trackId: "rwanda_official_short", grid: ["host", "me", "other"] };
+  const roster = [
+    { peerId: "host", name: "Host", code: "HST", color: "#f00" },
+    { peerId: "me", name: "Me", code: "MEE", color: "#0f0" },
+    { peerId: "other", name: "Other", code: "OTH", color: "#00f" },
+    { peerId: "fan", name: "Fan", code: "FAN", color: "#fff" },
+  ];
+  const lightsOut = start.lightsStartHostMs + 5000 + start.holdMs;
+  const peer = (id: string, dist: number, o: { last?: number; best?: number; pen?: number; inPit?: boolean; fin?: number; laps?: number } = {}): InterpolatedPeerState =>
+    ({
+      peerId: id,
+      driverCode: id.toUpperCase().slice(0, 3),
+      teamColorHex: "#000",
+      speedKmh: 100,
+      position: new THREE.Vector3(),
+      name: id,
+      inPit: o.inPit,
+      race: { id: "race-3", dist, fin: o.fin ?? null, best: o.best ?? null, last: o.last ?? null, pen: o.pen, laps: o.laps },
+    }) as unknown as InterpolatedPeerState;
+  const host = new MultiplayerRace(start, L, "host", { name: "Host", code: "HST", color: "#f00" }, roster);
+  host.collectResults(() => {});
+  const sent: StewardCall[] = [];
+  host.runDirector((c) => sent.push(c));
+  host.setPresent(["host", "me", "other", "fan"]);
+  let ms = lightsOut + 10_000;
+  host.frame(ms);
+  host.ingestPeers([peer("me", 100), peer("other", 90)], 10);
+  ms = lightsOut + 62_000;
+  host.frame(ms);
+  host.ingestPeers([peer("me", L + 10, { last: 61000, best: 61000 }), peer("other", L + 5, { last: 61500, best: 61500 })], 62);
+  ms = lightsOut + 121_000;
+  host.frame(ms);
+  host.ingestPeers([peer("me", 2 * L + 10, { last: 59000, best: 59000, pen: 5 }), peer("other", 2 * L + 5, { last: 59500, best: 59500 })], 121);
+  const dt = host.directorCall("me", { kind: "drive_through" });
+  ms = lightsOut + 160_000;
+  host.frame(ms);
+  host.ingestPeers([peer("me", 2 * L + 3000, { last: 59000, best: 59000, pen: 5 }), peer("other", 2 * L + 2900, { last: 59500, best: 59500 })], 160);
+  host.directorTick(ms);
+  // Its page reloads: gone from the room for a while, its drive-through still owed
+  host.setPresent(["host", "other", "fan"]);
+  for (let k = 0; k < 10; k++) {
+    ms += 1000;
+    host.frame(ms);
+    host.directorTick(ms);
+  }
+  check("a car gone from the room still owes its drive-through", host.toServe().get("me")?.length === 1 && !sent.some((c) => c.kind === "dq"));
+  host.setPresent(["host", "me", "other", "fan"]);
+  const car = host.rejoinRecord("me");
+  check("the host's record: where it had got to", car !== null && car.dist === 2 * L + 3000, JSON.stringify(car));
+  check("its laps, best lap and own penalties", car?.laps.join() === "61000,59000" && car.best === 59000 && car.pen === 5, JSON.stringify(car));
+  check("and the laps left for its drive-through", car?.serve.length === 1 && car.serve[0].n === dt?.n && car.serve[0].laps === 3, JSON.stringify(car?.serve));
+  check("no record for a car not on the grid, or the host's own", host.rejoinRecord("fan") === null && host.rejoinRecord("host") === null);
+
+  // The reloaded page: the same driver, the race taken up after its start
+  const back = (): MultiplayerRace => {
+    const r = new MultiplayerRace(start, L, "me", { name: "Me", code: "MEE", color: "#0f0" }, roster);
+    r.frame(ms);
+    return r;
+  };
+  const b1 = back();
+  check("the race is under way", b1.underWay(ms) && !b1.underWay(lightsOut - 1));
+  b1.beginRejoin();
+  check("the car waits for the host's record", b1.rejoinWaiting && b1.takeRejoin() === null);
+  for (const c of sent) b1.applyStewardCall(c, true);
+  b1.takeRejoinRecord(car!);
+  check("then has it", b1.takeRejoin()?.dist === car!.dist);
+  // A pit box behind where it had got to on the lap: the same lap, back to the box
+  b1.resumeAt(200, 160, car!);
+  check("back on the same lap at a box behind it", b1.lapClock.distM === 2 * L + 200 && b1.lapClock.lapsDone === 2 && !b1.rejoinWaiting, String(b1.lapClock.distM));
+  check("its laps and best lap kept", b1.lapClock.completed().map((l) => l.ms).join() === "61000,59000" && b1.lapClock.bestLapMs === 59000);
+  check("its own penalties go with it", b1.totalPenaltyS === 5 && b1.progress().pen === 5 && b1.progress().dist === 2 * L + 200);
+  const owed = b1.status(b1.frame(ms + 100), 0).toServe;
+  check("the drive-through still to serve, with the host's laps left", owed?.kind === "drive_through" && owed.lapsLeft === 3, JSON.stringify(owed));
+  check("race control says it's back", b1.status(b1.frame(ms + 200), 0).raceControl?.some((m) => m.kind === "info") === true);
+  // A pit box further round the lap than it had got: never ahead of where it was, so a lap back
+  const b2 = back();
+  b2.beginRejoin();
+  b2.takeRejoinRecord(car!);
+  b2.resumeAt(3500, 160, car!);
+  check("a box further round is a lap back: never ahead of where it was", b2.lapClock.distM === L + 3500 && b2.lapClock.lapsDone === 1 && b2.lapClock.completed().length === 1, String(b2.lapClock.distM));
+  // Gone before the line on the opening lap: from the pit lane
+  const fresh = { dist: 0, laps: [], best: null, pen: 0, serve: [] };
+  const b3 = back();
+  b3.beginRejoin();
+  b3.takeRejoinRecord(fresh);
+  b3.resumeAt(200, 160, fresh);
+  const b4 = back();
+  b4.beginRejoin();
+  b4.takeRejoinRecord(fresh);
+  b4.resumeAt(3900, 160, fresh);
+  check("from the grid: a pit lane start, either side of the line", b3.lapClock.distM === 200 && b3.lapClock.lapsDone === 0 && b4.lapClock.distM === -100, `${b3.lapClock.distM} ${b4.lapClock.distM}`);
+
+  // On the host: driving out of the box it was put in serves nothing; coming round and through the pit lane does
+  const step = (dist: number, inPit: boolean) => {
+    ms += 2000;
+    host.frame(ms);
+    host.ingestPeers([peer("me", dist, { inPit, pen: 5 }), peer("other", dist + 500)], (ms - lightsOut) / 1000);
+    host.directorTick(ms);
+  };
+  step(2 * L + 200, true);
+  step(2 * L + 400, false);
+  check("out of the pit box: not a drive-through", !sent.some((c) => c.kind === "served"));
+  step(3 * L + 100, true);
+  step(3 * L + 300, false);
+  check("in and out of the pit lane: served", sent.some((c) => c.kind === "served" && c.clears === dt?.n));
+
+  // A car that finished can't come back
+  host.ingestPeers([peer("other", 10 * L + 5, { fin: 600, laps: 10 })], 600);
+  check("a car that took the flag can't come back", host.rejoinRecord("other") === null);
 }
 
 console.log(`\n${passed} checks passed`);

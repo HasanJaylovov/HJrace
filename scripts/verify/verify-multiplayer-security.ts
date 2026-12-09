@@ -715,6 +715,91 @@ let manualChecks: Promise<void> = Promise.resolve();
   check('made race director, it gets the rest at once and goes live', fan.dc.sent.length > queued, `${queued} -> ${fan.dc.sent.length}`);
 }
 
+// 11. Back after a reload: the same driver (its tab's id), still race director, asks for its car; only the host answers -
+{
+  // A tab's session storage, as the browser keeps it across a reload
+  const store = new Map<string, string>();
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  type Keeper = { keepGuestPeerId(): void };
+  const first = new MultiplayerSyncManager();
+  (first as unknown as Keeper).keepGuestPeerId();
+  const reloaded = new MultiplayerSyncManager();
+  const otherTab = reloaded.localPeerId;
+  (reloaded as unknown as Keeper).keepGuestPeerId();
+  check("a guest's reloaded page joins under its tab's id", reloaded.localPeerId === first.localPeerId && otherTab !== first.localPeerId);
+  store.set('lc.roomGuestPeer', 'host');
+  const odd = new MultiplayerSyncManager();
+  const own = odd.localPeerId;
+  (odd as unknown as Keeper).keepGuestPeerId();
+  check('an id in storage that is no peer id is not taken', odd.localPeerId === own);
+  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+
+  let now = 7_000_000;
+  const host = new MultiplayerSyncManager({ clock: () => now });
+  host.hostLocal();
+  type HostInternals = { losePeer(e: Entry): void; activeRace: { id: string } | null };
+  const hi = host as unknown as HostInternals;
+  const drv = connect(host, 'remote_d3');
+  const fan = connect(host, 'remote_f3');
+  sendCtl(drv, 'peer_d3', { type: 'hello', name: 'Driver', code: 'DRV', color: '#ff0000', ...VERSIONS });
+  sendCtl(fan, 'peer_f3', { type: 'hello', name: 'Fan', code: 'FAN', color: '#00ff00', ...VERSIONS, watch: true });
+  host.setDirector('peer_d3', true);
+  const start = host.startRace();
+  const id = start?.id ?? '';
+  const inLobby = (pid: string) => host.lobby?.players.find((p) => p.peerId === pid);
+  // Its page reloads: the connection goes
+  hi.losePeer(drv);
+  check('a driver whose connection went leaves the lobby', inLobby('peer_d3') === undefined);
+  const back = connect(host, 'remote_d3b');
+  sendCtl(back, 'peer_d3', { type: 'hello', name: 'Driver', code: 'DRV', color: '#ff0000', ...VERSIONS });
+  check('back under the same id: in the lobby again, still race director', inLobby('peer_d3')?.director === true);
+  const asked: string[] = [];
+  host.onRejoin = (from, msg) => asked.push(`${from}:${msg.id}`);
+  sendCtl(back, 'peer_d3', { type: 'rejoin', id });
+  sendCtl(back, 'peer_d3', { type: 'rejoin', id });
+  check("the host is asked for the car once, not again at once", asked.join() === `peer_d3:${id}`, asked.join());
+  now += 2_100;
+  sendCtl(back, 'peer_d3', { type: 'rejoin', id: 'old-race' });
+  check('nor for another race', asked.length === 1);
+  sendCtl(fan, 'peer_f3', { type: 'rejoin', id });
+  check('a spectator coming in late asks too (for the calls so far)', asked.length === 2 && asked[1] === `peer_f3:${id}`);
+  const typesTo = (e: Entry) => e.ctl.sent.map((m) => (typeof m === 'string' ? (JSON.parse(m) as { ctl: { type: string } }).ctl.type : ''));
+  check("a rejoin isn't passed on to the other guests", !typesTo(fan).includes('rejoin'));
+  host.sendResume('peer_d3', id, { dist: 5000, laps: [60000], best: 60000, pen: 0, serve: [] });
+  const resumeTo = back.ctl.sent.map((m) => (typeof m === 'string' ? (JSON.parse(m) as { ctl: { type: string }; to?: string }) : null)).find((e) => e?.ctl.type === 'resume');
+  check('the answer is addressed to that driver', resumeTo?.to === 'peer_d3');
+  void hi;
+
+  // The guest's side: asks until the host answers, takes the answer from its host alone
+  let gnow = 9_000_000;
+  const guest = new MultiplayerSyncManager({ clock: () => gnow });
+  const gi = guest as unknown as Internals & { activeRace: unknown };
+  gi.becomeGuest();
+  const link = connect(guest, 'remote_host3');
+  gi.hostId = 'peer_host3';
+  gi.activeRace = { ...startOf('spa'), id: 'race-r', grid: ['peer_host3', guest.localPeerId] };
+  const resumes: unknown[] = [];
+  guest.onRaceResume = (msg) => resumes.push(msg);
+  guest.requestRejoin('race-r', true);
+  const rejoins = () => typesTo(link).filter((t) => t === 'rejoin').length;
+  check('a reloaded guest asks its host for its car', rejoins() === 1);
+  gnow += 3_100;
+  guest.update(gnow, null);
+  check('and again while no answer comes', rejoins() === 2, String(rejoins()));
+  sendCtl(link, 'peer_evil', { type: 'resume', id: 'race-r', car: { dist: 99999, laps: [], best: null, pen: 0, serve: [] } });
+  check("an answer from anyone but its host is ignored", resumes.length === 0);
+  sendCtl(link, 'peer_host3', { type: 'resume', id: 'race-r', car: { dist: 5000, laps: [60000], best: 60000, pen: 0, serve: [] } });
+  sendCtl(link, 'peer_host3', { type: 'resume', id: 'race-r', car: { dist: 1, laps: [], best: null, pen: 0, serve: [] } });
+  check("its host's answer is taken, once", resumes.length === 1);
+  gnow += 3_100;
+  guest.update(gnow, null);
+  check('then it stops asking', rejoins() === 2);
+}
+
 void manualChecks.then(() => {
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
