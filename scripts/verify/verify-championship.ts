@@ -30,7 +30,7 @@ function check(name: string, cond: boolean, detail = ""): void {
   console.log(`  ok  ${name}`);
 }
 
-type Row = [name: string, status?: ResultsStatus, o?: { grid?: number; best?: number; ai?: boolean }];
+type Row = [name: string, status?: ResultsStatus, o?: { grid?: number; best?: number; ai?: boolean; number?: string; team?: string }];
 let n = 0;
 /** A results file as the game exports it: the rows in finishing order */
 function race(rows: Row[], o: { id?: string; final?: boolean; official?: boolean; at?: string } = {}): unknown {
@@ -42,7 +42,7 @@ function race(rows: Row[], o: { id?: string; final?: boolean; official?: boolean
     session: { type: "race", kind: "room", raceId: o.id ?? `r${n}`, track: { id: "spa", name: "Spa", lengthM: 7004 }, laps: 10, minutes: null, startType: "standing", carClass: "gt3", collisions: "on", official: o.official ?? true, final: o.final ?? true },
     classification: rows.map(([name, status = "finished", x = {}], i) => ({
       position: i + 1,
-      driver: { code: name.slice(0, 3).toUpperCase(), name, ...(x.ai ? { ai: true } : {}) },
+      driver: { code: name.slice(0, 3).toUpperCase(), name, ...(x.ai ? { ai: true } : {}), ...(x.number ? { number: x.number } : {}), ...(x.team ? { team: x.team } : {}) },
       grid: x.grid ?? i + 1,
       status,
       laps: 10,
@@ -152,6 +152,17 @@ console.log("The same driver, two names; teams");
   const s = standings(rounds, f1, [{ name: "Alp", team: "Red Kite", aliases: ["alpy_99"] }, { name: "Bob", team: "Red Kite" }]);
   check("names merged into one driver", s.drivers.length === 2 && s.drivers.find((d) => d.name === "Alp")?.points === 25 + 25 + 18);
   check("teams add their drivers' points", s.teams.length === 1 && s.teams[0].points === 68 + 18 + 18 + 25 && s.teams[0].drivers.length === 2);
+  // A room's entry list in the results files: the latest number and team, unless the championship names the team
+  const entered = [
+    file(race([["Ann", "finished", { number: "7", team: "Blue" }], ["Bob", "finished", { number: "bad", team: "Green" }]])),
+    file(race([["Ann", "finished", { number: "07", team: "Teal" }], ["Bob"]])),
+  ];
+  const e = standings(entered, f1, [{ name: "Bob", team: "Orange" }]);
+  const ann = e.drivers.find((d) => d.name === "Ann");
+  const bob = e.drivers.find((d) => d.name === "Bob");
+  check("a room's number and team come from its results files, the latest kept", ann?.number === "07" && ann.team === "Teal");
+  check("a bad number is left out; the championship's own team stands", bob?.number === undefined && bob?.team === "Orange");
+  check("the CSV has the car number", standingsCsv(e).split("\r\n")[1].startsWith("1,07,Ann,"));
 }
 
 console.log("A race added twice; the season file");
@@ -176,7 +187,7 @@ console.log("Exports");
   const post = standingsDiscord(standings([big], f1), "GT3 *Cup*");
   check("one Discord message, whatever the field", post.length <= 2000 && post.startsWith("**GT3 Cup standings**"), String(post.length));
   const csv = standingsCsv(standings([big], f1));
-  check("a CSV row a driver", csv.trim().split("\r\n").length === 61 && csv.startsWith("Position,Driver,Code,Team,Points,Wins,R1 Spa,R1 points"));
+  check("a CSV row a driver", csv.trim().split("\r\n").length === 61 && csv.startsWith("Position,Number,Driver,Code,Team,Points,Wins,R1 Spa,R1 points"));
 }
 
 console.log(`\n${passed} checks passed`);

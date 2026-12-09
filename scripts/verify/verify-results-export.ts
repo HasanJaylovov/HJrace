@@ -118,8 +118,8 @@ const input: ResultsInput = {
   final: true,
   results,
   drivers: new Map([
-    ['p1', { code: 'ALP', name: 'Alp', car: 'lc25' }],
-    ['p2', { code: 'BOB', name: 'Bob', car: 'lc25' }],
+    ['p1', { code: 'ALP', name: 'Alp', car: 'lc25', number: '07', team: 'Northlight' }],
+    ['p2', { code: 'BOB', name: 'Bob', car: 'lc25', number: '7x', team: '  ' }],
     ['p3', { code: 'CAR', name: 'Carla', car: 'amg-gt3' }],
     ['ai-1', { code: 'BOT', name: 'Bot', car: 'lc25', ai: true }],
   ]),
@@ -141,6 +141,8 @@ check('session from the start', file.session.raceId === 'r-123' && file.session.
 check('classification in order with cars', file.classification.map((r) => `${r.position}${r.driver.code}:${r.car}`).join(' ') === '1ALP:lc25 2BOB:lc25 3BOT:lc25 4CAR:amg-gt3');
 check('statuses', file.classification.map((r) => r.status).join(',') === 'finished,finished,finished,dnf');
 check('DNF reason kept', file.classification[3].reason === 'collision');
+check('entry list: number and team', file.classification[0].driver.number === '07' && file.classification[0].driver.team === 'Northlight');
+check('entry list: a bad number or an empty team is left out', !('number' in file.classification[1].driver) && !('team' in file.classification[1].driver));
 check('AI driver tagged', file.classification[2].driver.ai === true && file.classification[0].driver.ai === undefined);
 check('lap times by lap', JSON.stringify(file.classification[0].lapTimesMs) === '[92600,89900,90000]');
 check('player lap validity', JSON.stringify(file.classification[0].lapValid) === '[true,true,false]' && file.classification[1].lapValid === undefined);
@@ -161,6 +163,7 @@ const csv = resultsCsv(file);
 const lines = csv.trimEnd().split('\r\n');
 check('CSV: a header and a row a car', lines.length === 5, `${lines.length}`);
 check('CSV: lap columns', lines[0].endsWith('Lap 1,Lap 2,Lap 3'));
+check('CSV: number and team', lines[0].startsWith('Position,Number,Code,Driver,Team,AI,') && lines[1].startsWith('1,07,ALP,') && lines[1].includes(',Northlight,'));
 check('CSV: quotes escaped', lines[1].includes('"Alp, ""the"" driver"'));
 check('CSV: a formula is defused', lines[2].includes(`"'=HYPERLINK(""x"")"`), lines[2]);
 check('CSV: times', lines[1].includes(',4:32.500,272.5,') && lines[2].includes('1:30.500'));

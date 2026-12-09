@@ -16,6 +16,7 @@ import {
   MAX_BUNDLE_BYTES,
   MAX_STATE_PACKETS_PER_S,
   PROTOCOL_VERSION,
+  sanitizeLobby,
   StateInfoMemory,
   stateInfoJson,
   statePacketsOf,
@@ -798,6 +799,56 @@ let manualChecks: Promise<void> = Promise.resolve();
   gnow += 3_100;
   guest.update(gnow, null);
   check('then it stops asking', rejoins() === 2);
+}
+
+// 12. A league's entry list: car numbers and teams only by the host's say, one number a car, kept for the next night ----
+{
+  const kept = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+  };
+  const host = new MultiplayerSyncManager();
+  host.hostLocal();
+  const ann = connect(host, 'remote_ann');
+  const bob = connect(host, 'remote_bob');
+  const fan = connect(host, 'remote_efan');
+  sendCtl(ann, 'peer_ann', { type: 'hello', name: 'Ann Lee', code: 'ANN', color: '#ff0000', ...VERSIONS, number: '1', team: 'Mine' });
+  sendCtl(bob, 'peer_bob', { type: 'hello', name: 'Bob', code: 'BOB', color: '#00ff00', ...VERSIONS });
+  sendCtl(fan, 'peer_efan', { type: 'hello', name: 'Fan', code: 'FAN', color: '#0000ff', ...VERSIONS, watch: true });
+  const row = (id: string) => host.lobby?.players.find((p) => p.peerId === id);
+  check("a guest can't give itself a number or a team", row('peer_ann')?.number === undefined && row('peer_ann')?.team === undefined);
+  check('the host gives a driver a number and a team', host.setEntry('peer_ann', { number: '07', team: 'Blue Kite' }) === 'ok' && row('peer_ann')?.number === '07' && row('peer_ann')?.team === 'Blue Kite');
+  check("another driver can't have the same number", host.setEntry('peer_bob', { number: '07' }) === 'taken' && row('peer_bob')?.number === undefined);
+  check("7 isn't 07", host.setEntry('peer_bob', { number: '7', team: 'Blue Kite' }) === 'ok' && row('peer_bob')?.number === '7');
+  check('a bad number is left out', host.setEntry(host.localPeerId, { number: '1234', team: 'Host Racing' }) === 'ok' && row(host.localPeerId)?.number === undefined && row(host.localPeerId)?.team === 'Host Racing');
+  check("a guest can't set entries", new MultiplayerSyncManager().setEntry('peer_ann', { number: '9' }) === 'none');
+  sendCtl(ann, 'peer_ann', { type: 'hello', name: 'Ann Lee', code: 'ANN', color: '#ff0000', ...VERSIONS });
+  check("a driver's hello again keeps their entry", row('peer_ann')?.number === '07');
+  const lobbyOut = (e: Entry) =>
+    e.ctl.sent
+      .map((m) => (typeof m === 'string' ? (JSON.parse(m) as { ctl: { type: string; lobby?: LobbyState } }).ctl : null))
+      .filter((c) => c?.type === 'lobby')
+      .pop()?.lobby;
+  check('the entry list goes out to everyone in the lobby', lobbyOut(fan)?.players.find((p) => p.peerId === 'peer_ann')?.number === '07');
+  // The next race night: a new room on the same machine, the driver's name typed another way
+  const nextNight = new MultiplayerSyncManager();
+  nextNight.hostLocal();
+  const again = connect(nextNight, 'remote_ann2');
+  sendCtl(again, 'peer_ann2', { type: 'hello', name: '  ann   LEE ', code: 'ANN', color: '#ff0000', ...VERSIONS });
+  const back = nextNight.lobby?.players.find((p) => p.peerId === 'peer_ann2');
+  check("the next night's room knows the driver's number and team", back?.number === '07' && back.team === 'Blue Kite');
+  check('clearing an entry takes it off', nextNight.setEntry('peer_ann2', {}) === 'ok' && nextNight.lobby?.players.find((p) => p.peerId === 'peer_ann2')?.number === undefined);
+  // A guest reading a lobby: a number that isn't one, a team with markup, both dropped or cleaned
+  const read = sanitizeLobby({
+    hostId: 'peer_h',
+    settings: { trackId: 'spielberg', laps: 3, collisions: 'on', carClass: 'any' },
+    players: [{ peerId: 'peer_x', name: 'X', code: 'XXX', color: '#ffffff', ready: true, isHost: true, number: '12a', team: '<b>Red</b>\u0007 Team' }],
+    race: null,
+  });
+  check('a lobby with a bad number or a marked-up team is cleaned', read?.players[0].number === undefined && read?.players[0].team === 'bRed/b Team', JSON.stringify(read?.players[0]));
+  delete (globalThis as { localStorage?: unknown }).localStorage;
 }
 
 void manualChecks.then(() => {
