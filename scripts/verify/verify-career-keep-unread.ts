@@ -327,7 +327,7 @@ console.log("\nThe career shown on a newer career");
 // ---------------------------------------------------------------------------------------------------------------
 console.log("\nThe account sync");
 {
-  const mine = withRun(EMPTY_SAVE, newCareer("road", "touringCup_europe", content, 91)!);
+  const mine = withRun(EMPTY_SAVE, newCareer("road", "coupeCup_asiaPacific", content, 91)!);
   const mineText = careerSaveText(mine);
   for (const f of FIXTURES) {
     for (const [label, text] of [
