@@ -240,6 +240,11 @@
       "racingLineOff": "Off for everyone",
       "racingLineZones": "Braking zones only",
       "racingLineHint": "For everyone in the room while they are in it; each player's own setting comes back when they leave",
+      "watchDelay": "Spectator delay",
+      "watchDelayOff": "Live",
+      "watchDelaySeconds": "{seconds} s",
+      "watchDelayMinutes": "{minutes} min",
+      "watchDelayHint": "Spectators see the race this late, so nobody watching can tell a driver what's coming. Race directors always watch live.",
       "collisions": "Collisions",
       "lockedQualifying": "Locked while qualifying runs",
       "lockedRace": "Locked while the race runs"
@@ -1869,6 +1874,7 @@
   },
   "watch": {
     "live": "Live",
+    "delayed": "{seconds} s delay",
     "watchingLobby": "Watching the room",
     "lap": "Lap {lap}",
     "lapOf": "Lap {lap}/{laps}",

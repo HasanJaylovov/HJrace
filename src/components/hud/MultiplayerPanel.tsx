@@ -32,7 +32,7 @@ import {
   type WeatherPresetId,
 } from "@/lib/sim/weather";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
-import { MP_RACING_LINE_RULES, type MpRacingLineRule } from "@/lib/net/wire";
+import { MP_RACING_LINE_RULES, WATCH_DELAYS_S, type MpRacingLineRule, type WatchDelayS } from "@/lib/net/wire";
 import { RULE_PRESET_HINTS, RULE_PRESET_LABELS, TRACK_LIMITS_CHOICE_LABELS, type TrackLimitsChoice } from "@/lib/sim/race-rules";
 import { safetyGrade } from "@/lib/net/safety-rating";
 import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type RaceStartMode } from "@/lib/sim/race-start";
@@ -366,6 +366,7 @@ function LobbySettingsCards({
   const set = (patch: Partial<LobbySettings>) => onSetLobbySettings?.(patch);
   const rules = settings.rules;
   const updateRules = (patch: Partial<MpRaceRules>) => set({ rules: { ...rules, ...patch } });
+  const watchDelayLabel = (s: number) => (s === 0 ? tx("watchDelayOff") : s >= 60 ? tx("watchDelayMinutes", { minutes: s / 60 }) : tx("watchDelaySeconds", { seconds: s }));
   const racingLineRuleLabel = (rule: MpRacingLineRule) =>
     rule === "off" ? tx("racingLineOff") : rule === "zones" ? tx("racingLineZones") : tx("racingLinePlayer");
   const isPrivate = state.roomKind !== "public";
@@ -675,6 +676,22 @@ function LobbySettingsCards({
             />
           ),
           hint: tx("racingLineHint"),
+        }
+      : null,
+    // Spectators who aren't race directors see the room late: nobody watching can call the race to a driver
+    isPrivate
+      ? {
+          id: "watchDelay",
+          label: tx("watchDelay"),
+          read: watchDelayLabel(settings.watchDelayS ?? 0),
+          edit: (
+            <Segmented<string>
+              value={String(settings.watchDelayS ?? 0)}
+              options={WATCH_DELAYS_S.map((s) => ({ id: String(s), label: watchDelayLabel(s) }))}
+              onChange={(v) => set({ watchDelayS: Number(v) as WatchDelayS })}
+            />
+          ),
+          hint: tx("watchDelayHint"),
         }
       : null,
     !isPrivate || settings.collisions !== "off"

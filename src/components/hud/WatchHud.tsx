@@ -75,14 +75,17 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
         : tx("lap", { lap: leader?.lap ?? 1 })
     : null;
   const watchers = lobby?.players.filter((p) => p.spectator && !p.isHost).length ?? 0;
+  // A spectator who isn't a race director sees the room late when the host says so (the host sends it all late)
+  const me = lobby?.players.find((p) => p.peerId === selfPeerId);
+  const delayS = me?.spectator && !me.director && !me.isHost ? (lobby?.settings.watchDelayS ?? 0) : 0;
 
   return (
     <div dir="ltr" className="lc-safe-frame pointer-events-none fixed z-20 select-none p-3 sm:p-4">
       {/* The session: watching, the lap or time, the flag over the race */}
       <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:top-4">
         <div role="status" className={`inline-flex h-9 items-center gap-2.5 rounded-full ps-3 pe-4 text-lc-chalk ${HUD_GLASS}`}>
-          <span className="size-2 rounded-full bg-lc-loss" aria-hidden />
-          <span className="lc-disp text-[15px]">{race ? tx("live") : tx("watchingLobby")}</span>
+          <span className={`size-2 rounded-full ${delayS > 0 ? "bg-lc-caution" : "bg-lc-loss"}`} aria-hidden />
+          <span className="lc-disp text-[15px]">{delayS > 0 ? tx("delayed", { seconds: delayS }) : race ? tx("live") : tx("watchingLobby")}</span>
           {lapText ? <span className="lc-data text-[14px] text-lc-slate">{lapText}</span> : null}
           {watchers > 0 ? (
             <span className="lc-data inline-flex items-center gap-1 text-[13px] text-lc-slate" title={tx("watchers", { count: watchers })}>
