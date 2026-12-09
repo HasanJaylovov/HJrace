@@ -52,7 +52,19 @@ export function useCallLabel() {
   return (c: StewardCall) => {
     switch (c.kind) {
       case "time_penalty":
-        return c.reason === "unserved" ? tx("logUnservedTime", { seconds: c.seconds ?? 0 }) : tx("logPenalty", { seconds: c.seconds ?? 0 });
+        switch (c.reason) {
+          case "unserved":
+            return tx("logUnservedTime", { seconds: c.seconds ?? 0 });
+          case "fcy":
+          case "red_flag":
+            return tx("logFlagSpeeding", { seconds: c.seconds ?? 0 });
+          case "vsc":
+            return tx("logVscDelta", { seconds: c.seconds ?? 0 });
+          case "neutral_pass":
+            return tx("logNeutralPass", { seconds: c.seconds ?? 0 });
+          default:
+            return tx("logPenalty", { seconds: c.seconds ?? 0 });
+        }
       case "dq":
         return c.reason === "unserved" ? tx("logUnservedDq") : tx("logDq");
       case "pits":
