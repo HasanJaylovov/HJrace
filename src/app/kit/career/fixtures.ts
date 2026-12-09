@@ -134,14 +134,18 @@ function record(run: CareerRun, f: Finish, pace: RacePace | null = null, content
 
 const race = (run: CareerRun, f: Finish, content = BUILD): CareerRun => record(run, f, null, content)?.run ?? run;
 
-/** Races every round left (positions in turn) and files the season */
+/** Races every round left (positions in turn); the last one files the season, as the game files it (career-record.ts) */
 function finish(run: CareerRun, content: CareerContent, positions: readonly number[], v2 = false): SeasonEnd {
   let cur = run;
   let i = 0;
   while (cur.season && nextRound(cur.season) !== null) {
     const pos = positions[i % positions.length];
-    cur = race(cur, { pos, grid: pos, led: pos === 1 ? 6 : 0, fastest: pos === 1, v2: v2 ? { incidents: pos > 3 ? 2 : 0 } : undefined }, content);
+    const done = record(cur, { pos, grid: pos, led: pos === 1 ? 6 : 0, fastest: pos === 1, v2: v2 ? { incidents: pos > 3 ? 2 : 0 } : undefined }, null, content);
+    if (!done) break;
+    cur = done.run;
     i++;
+    const filed = done.summaries.find((x) => x.kind === "season");
+    if (filed?.kind === "season") return { ...filed.end, run: cur };
   }
   return endSeason(cur, content)!;
 }
