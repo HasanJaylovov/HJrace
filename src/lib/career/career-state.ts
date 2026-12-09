@@ -700,13 +700,21 @@ export function updateRaceSettings(saved: CareerRun, patch: RaceSettingsPatch): 
   return touch({ ...run, season: { ...season, race, grid, ...(adaptiveSkill !== undefined ? { adaptiveSkill } : {}) } });
 }
 
-/** Start the season: its settings locked, its rounds and objectives set */
-export function startSeason(run: CareerRun): CareerRun {
+/**
+ * Start the season: its settings locked, its rounds and objectives set. `lapM` is each circuit's lap in metres, so the
+ * objectives' targets fit the laps the season really has; without it each round counts as a mid-length lap
+ */
+export function startSeason(run: CareerRun, lapM?: (trackId: string) => number): CareerRun {
   const season = run.season;
   if (!season || season.started) return run;
   const series = seriesById(season.seriesId)!;
-  // The season's laps, near enough for the objectives' targets: each round at a mid-length lap
-  const seasonLaps = season.settings.circuits.length * lapsFor(series, season.race.raceLength, 4000);
+  // A lap that is not known (or not a length) counts as a mid-length one: a long circuit has far fewer laps than that,
+  // and "lead a fifth of the laps" drawn from mid-length laps asked for a third of a season at Le Mans
+  const lapOf = (id: string): number => {
+    const m = lapM?.(id);
+    return typeof m === "number" && Number.isFinite(m) && m > 0 ? m : 4000;
+  };
+  const seasonLaps = season.settings.circuits.reduce((a, id) => a + lapsFor(series, season.race.raceLength, lapOf(id)), 0);
   const objectives = drawObjectives(
     run.seed ^ (run.history.length * 31) ^ season.attempt,
     season.race.gridSize,

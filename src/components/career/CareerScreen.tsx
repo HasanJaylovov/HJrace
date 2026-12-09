@@ -18,6 +18,7 @@ import {
   type SeasonSettings,
 } from "@/lib/career/career-state";
 import type { CareerDisciplineId } from "@/lib/career/ladder";
+import { getTrackInfo } from "@/lib/track-registry";
 import type { CareerScreenProps } from "./career-screen-types";
 import { adjacentTab, Button, cx, IconButton, Tabs } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
@@ -283,7 +284,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
 
   const handleStartSeason = useCallback(() => {
     if (!activeRun) return;
-    onSave(withRun(save, startSeason(activeRun)));
+    onSave(withRun(save, startSeason(activeRun, (id) => getTrackInfo(id).lengthM)));
     setRevealRunId(activeRun.id);
   }, [activeRun, onSave, save]);
 

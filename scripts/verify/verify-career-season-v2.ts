@@ -26,7 +26,7 @@
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-career-season-v2.ts
  */
 import { existsSync, readFileSync } from "node:fs";
-import { AI_LEVELS, CAREER_SERIES, aiSkillFor, seriesById, type CareerContent } from "../../src/lib/career/ladder";
+import { AI_LEVELS, CAREER_SERIES, aiSkillFor, lapsFor, seriesById, type CareerContent } from "../../src/lib/career/ladder";
 import {
   calibrateAfterRace,
   calibrateFromTestLaps,
@@ -140,6 +140,30 @@ section("scoring version per season");
 }
 
 // ---- Stored rounds are never worked out again
+section("objective targets fit the laps the season has");
+{
+  let found = false;
+  for (let seed = 1; seed < 200 && !found; seed++) {
+    const base = updateSeasonSettings(newCareer("road", "clubCup_europe", allContent, seed)!, { length: "short" }, allContent);
+    const lead = (r: CareerRun) => r.season!.objectives.find((o) => o.kind === "leadTheCharge");
+    const plain = startSeason(base);
+    if (!lead(plain)) continue;
+    found = true;
+    const series = seriesById(base.season!.seriesId)!;
+    const rounds = base.season!.settings.circuits.length;
+    const fifth = (lapM: number) => Math.max(2, Math.round(rounds * lapsFor(series, base.season!.race.raceLength, lapM) * 0.2));
+    const long = startSeason(base, () => 13600);
+    const short = startSeason(base, () => 1400);
+    check("without lap lengths: each round a mid-length lap, as before", lead(plain)!.target === fifth(4000));
+    check("long laps: a fifth of the few laps they give", lead(long)!.target === fifth(13600) && lead(long)!.target <= lead(plain)!.target, `${lead(long)!.target} vs ${lead(plain)!.target}`);
+    check("short laps: a fifth of the many", lead(short)!.target === fifth(1400) && lead(short)!.target >= lead(plain)!.target, `${lead(short)!.target} vs ${lead(plain)!.target}`);
+    check("a lap that is not a length counts as mid-length", lead(startSeason(base, () => NaN))!.target === lead(plain)!.target && lead(startSeason(base, () => 0))!.target === lead(plain)!.target);
+    const rest = (r: CareerRun) => JSON.stringify({ ...r.season, objectives: r.season!.objectives.map((o) => (o.kind === "leadTheCharge" ? o.kind : o)) });
+    check("nothing else of the season moves with the lap lengths", rest(long) === rest(plain) && rest(short) === rest(plain));
+  }
+  check("a season that drew the laps-led objective was found", found);
+}
+
 section("a stored round's breakdown");
 {
   let run = startSeason(updateSeasonSettings(newCareer("road", "touringCup_europe", allContent, 21) ?? newCareer("road", "clubCup_europe", allContent, 21)!, { length: "short" }, allContent));
