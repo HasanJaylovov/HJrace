@@ -2,7 +2,7 @@
   "newTab": "(opens in a new tab)",
   "confirm": {
     "cancel": "Cancel",
-    "busy": "Wait for it to finish"
+    "busy": "Wait for this to finish"
   },
   "toggle": {
     "on": "On",
@@ -17,10 +17,10 @@
     "labelValue": "{label}: {value}"
   },
   "settingRow": {
-    "changed": "Changed from the default",
-    "resetNamed": "Reset {setting} to the default",
-    "resetThis": "Reset this setting to the default",
-    "reset": "Reset to the default"
+    "changed": "Changed from default",
+    "resetNamed": "Reset {setting} to default",
+    "resetThis": "Reset this setting to default",
+    "reset": "Reset to default"
   },
   "mediaTile": {
     "chosen": "Chosen"

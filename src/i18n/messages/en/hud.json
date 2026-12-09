@@ -10,11 +10,11 @@
     "toNextRace": "<big>{time}</big> <small>to next race</small>",
     "entrants": "In this race",
     "entered": "Entered. Starts automatically.",
-    "enteredAlone": "Entered. Starts automatically (with AI if no others join).",
+    "enteredAlone": "Entered. Starts automatically (with AI if nobody else joins).",
     "leave": "Leave race",
     "join": "Join next race",
-    "gridRule": "Fixed car. Grid set by your best lap on this circuit and car.",
-    "unavailable": "This race's circuit or car isn't in this copy of the game.",
+    "gridRule": "Fixed car. Grid set by your best lap in this car at this circuit.",
+    "unavailable": "This race's car or circuit isn't available in this version.",
     "nobodyWaiting": "0 waiting",
     "waiting": "<b>{count, plural, one {# driver} other {# drivers}} waiting</b>",
     "waitingNames": "<b>{count, plural, one {# driver} other {# drivers}} waiting</b>: {names}",
@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · every hour",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Long race",
-    "longRaceTyres": "No pit stops against other players: pick tyres in the garage that last {minutes} minutes.",
+    "longRaceTyres": "No pit stops against other players: pick tyres in the garage to last {minutes} minutes.",
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
@@ -36,8 +36,8 @@
     "joiningRace": "Joining the {time} race…",
     "cancelJoin": "Cancel",
     "practise": "Practise until the start",
-    "practiseHint": "Drive the race's circuit and car while you wait. You're put on the grid 30 s before the lights.",
-    "donations": "Online races run on servers that donations help pay for. <link>Support LibreCorsa</link>"
+    "practiseHint": "Drive the car and circuit while you wait. You'll be moved to the grid 30 s before the lights.",
+    "donations": "Donations help fund the online race servers. <link>Support LibreCorsa</link>"
   },
   "raceRules": {
     "region": "Race rules",
@@ -100,14 +100,14 @@
     "postAria": "Post this lap online",
     "retryTitle": "Retry",
     "postTitle": "Post online",
-    "notPosted": "Not on the online board: {error}",
-    "notPostedYet": "Not on the online board yet",
+    "notPosted": "Not posted online: {error}",
+    "notPostedYet": "Not posted online yet",
     "driverKey": "Driver key",
-    "driverKeyIntro": "Claims your driver name on the leaderboard. Export to use the same name on another device; keep the file private.",
+    "driverKeyIntro": "Claims your name on the leaderboard. Export it to use the same name on another device; keep the file private.",
     "exportKey": "Export key",
     "importKey": "Import key",
     "signIn": "Sign in",
-    "signInHint": "Or sign in to keep your best laps and driver names on every device, with no file to move.",
+    "signInHint": "Or sign in to sync your best laps and driver names across devices, with no key file needed.",
     "importGhost": "Import ghost file",
     "exportBest": "Export my best",
     "undo": "Undo",
@@ -132,7 +132,7 @@
     "viewLabel": "Lap times view",
     "tabTimes": "Lap times",
     "tabAnalysis": "Telemetry",
-    "analysisEmpty": "Complete a lap to inspect lap telemetry."
+    "analysisEmpty": "Complete a lap to inspect telemetry."
   },
   "boardWidget": {
     "modes": {
@@ -143,12 +143,12 @@
     "gear": "When the lap board opens",
     "modeMenu": "When the lap board opens",
     "region": "Lap board",
-    "fold": "Fold the lap board",
-    "foldKey": "Fold the lap board ({key})",
-    "open": "Open the lap board: {circuit}, {place}",
-    "openNoTime": "Open the lap board: {circuit}, no time yet",
-    "openKey": "Open the lap board ({key}): {circuit}, {place}",
-    "openKeyNoTime": "Open the lap board ({key}): {circuit}, no time yet",
+    "fold": "Collapse lap board",
+    "foldKey": "Collapse lap board ({key})",
+    "open": "Open lap board: {circuit}, {place}",
+    "openNoTime": "Open lap board: {circuit}, no time yet",
+    "openKey": "Open lap board ({key}): {circuit}, {place}",
+    "openKeyNoTime": "Open lap board ({key}): {circuit}, no time yet",
     "drivers": "{total, plural, one {{count} driver} other {{count} drivers}}",
     "noTimes": "No times yet.",
     "placesBetween": "Places between",
@@ -164,10 +164,10 @@
       "protected": "Protected"
     },
     "collisionHint": {
-      "on": "Full contact (ghosted on spawn, pitlane, AFK or heavy lag)",
+      "on": "Full contact (ghosted at spawn, in the pit lane, AFK, or during heavy lag)",
       "ghostLap1": "No contact on the opening lap",
       "off": "Cars pass through each other",
-      "protected": "No contact on the opening lap; after it hazards, pitlane and rams pass through"
+      "protected": "No contact on lap 1; afterwards, hazards, pit-lane traffic, and rams pass through"
     },
     "anyCar": "Any car",
     "startType": {
@@ -180,12 +180,12 @@
       "random": "Random"
     },
     "gridOrderHint": {
-      "qualifying": "Quickest lap first; without times, join order",
-      "reverse": "Reverse of qualifying order (or join order)",
+      "qualifying": "Quickest lap first; join order if no times set",
+      "reverse": "Reverse qualifying order (or join order)",
       "random": "Drawn at the start"
     },
     "presetClassic": "Classic",
-    "presetClassicHint": "Track limits by strikes: every third is +3 s, then +5 s",
+    "presetClassicHint": "Track-limit strikes: +3 s on the third, then +5 s",
     "timeScaleFixed": "Fixed",
     "qualifyingOff": "Off",
     "settings": {
@@ -198,14 +198,14 @@
       "circuitHint": "Change it from the main menu",
       "cars": "Cars",
       "oneCar": "One car for everyone",
-      "classesMixed": "Every car, classes mixed",
+      "classesMixed": "All cars, mixed classes",
       "weather": "Weather",
       "timeOfDay": "Time of day",
       "timeSpeed": "Time speed",
       "length": "Race length",
       "lengthLaps": "Laps",
       "lengthTime": "Time",
-      "lengthTimeHint": "When the time is up, the leader finishes the lap they're on, then everyone finishes theirs.",
+      "lengthTimeHint": "When time expires, the leader completes their current lap, then everyone else finishes theirs.",
       "raceTime": "Time",
       "raceMinutes": "{minutes} min",
       "laps": "Laps",
@@ -215,8 +215,8 @@
       "setByQualifying": "Set by qualifying",
       "aiDrivers": "AI drivers",
       "aiDriversNone": "None",
-      "aiDriversHintMax": "In the race only, never in practice or qualifying. They run on your device: {max} at most.",
-      "aiDriversHintPhoneMax": "In the race only, never in practice or qualifying. They run on your device: {max} at most on a phone or tablet.",
+      "aiDriversHintMax": "Race only (not practice or qualifying). Runs on your device: up to {max}.",
+      "aiDriversHintPhoneMax": "Race only (not practice or qualifying). Runs on your device: up to {max} on phones and tablets.",
       "start": "Start",
       "launch": "Launch",
       "rulePreset": "Rules",
@@ -230,22 +230,22 @@
       "ghostModeOn": "On (no contact)",
       "ghostModeOff": "Off (collisions on)",
       "ghostModeOnHint": "Cars pass through each other",
-      "ghostModeOffHint": "Full contact (ghosted on spawn, pitlane, AFK or heavy lag)",
+      "ghostModeOffHint": "Full contact (ghosted at spawn, in the pit lane, AFK, or during heavy lag)",
       "stewards": "Race control",
       "stewardsOn": "On",
       "stewardsOff": "Off",
-      "stewardsHint": "Penalties for causing collisions and for punts; a warning, then the pits, for driving the wrong way or stopping on the track. Judged on the host's game",
+      "stewardsHint": "Penalises collisions and punts; warns then sends drivers to the pits for wrong-way driving or stopping on track. Judged by the host.",
       "racingLine": "Racing line",
       "racingLinePlayer": "Player's choice",
       "racingLineOff": "Off for everyone",
       "racingLineZones": "Braking zones only",
-      "racingLineHint": "For everyone in the room while they are in it; each player's own setting comes back when they leave",
+      "racingLineHint": "Applies to everyone in the room; each player's own setting is restored when they leave.",
       "collisions": "Collisions",
-      "lockedQualifying": "Locked while qualifying runs",
-      "lockedRace": "Locked while the race runs"
+      "lockedQualifying": "Locked during qualifying",
+      "lockedRace": "Locked during the race"
     },
     "net": {
-      "relayedTitle": "Traffic reaches you through the host",
+      "relayedTitle": "Connection relayed through the host",
       "relayed": "Relayed",
       "measuring": "Measuring",
       "pingLoss": "{ping} ms · {loss}% loss"
@@ -260,10 +260,10 @@
       "wrongClass": "Wrong class",
       "ready": "Ready",
       "notReady": "Not ready",
-      "aiTitle": "An AI driver, run on the host's device",
+      "aiTitle": "AI driver running on the host's device",
       "hostOn": "The host is on {circuit}",
-      "modMissing": "The host races on a circuit from the mod {mod}. Install it in Mods to join this race.",
-      "modDifferent": "The host has the mod {mod}, and your copy differs. Install the same version to join this race.",
+      "modMissing": "The host is using a circuit from the {mod} mod. Install it in Mods to join.",
+      "modDifferent": "Your version of the {mod} mod differs from the host's. Install the matching version to join.",
       "switchCircuit": "Switch circuit",
       "wrongCar": "Your car isn't in this room's class ({class}).",
       "wrongCarSwitch": "Your car isn't in this room's class ({class}). Switch car:",
@@ -292,7 +292,7 @@
       "kick": "Kick",
       "kickTitle": "Remove {name} from the room",
       "confirmKick": "Remove {name}?",
-      "confirmKickBody": "They leave the room now and can't come back while it is open.",
+      "confirmKickBody": "They'll be removed immediately and won't be able to rejoin this room.",
       "confirmKickButton": "Remove",
       "keepPlayer": "Keep"
     },
@@ -306,7 +306,7 @@
       "codeHiddenAria": "Room code hidden by streamer mode",
       "codeHiddenCaption": "Room code hidden (streamer mode)",
       "streamerMode": "Streamer mode",
-      "streamerModeHint": "Hides the room code on screen and takes it out of the address bar. Copy invite link still copies the real link.",
+      "streamerModeHint": "Hides the room code on screen and removes it from the address bar. Copy invite link still copies the real link.",
       "linkCopied": "Link copied",
       "copyLink": "Copy invite link",
       "share": "Share",
@@ -352,15 +352,15 @@
       "saved": "Saved",
       "save": "Save",
       "clear": "Clear",
-      "turnPrefix": "The address must start with turn: or turns:",
+      "turnPrefix": "Address must start with turn: or turns:",
       "ownRelay": "Using your own relay server"
     },
     "lastRace": {
       "title": "Last race",
-      "kept": "{minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
-      "keptLast": "The last {minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next one starts.",
+      "kept": "{minutes, plural, one {# minute} other {# minutes}} from your last online race, kept until your next race starts.",
+      "keptLast": "Last {minutes, plural, one {# minute} other {# minutes}} of your last online race, kept until your next race starts.",
       "watch": "Watch replay",
-      "otherCar": "Switch back to the car you raced to watch it."
+      "otherCar": "Switch back to the car you raced to watch this replay."
     }
   },
   "pauseMenu": {
@@ -394,7 +394,7 @@
       "mainMenu": "Main menu",
       "switchToUltra": "Switch to Ultra now",
       "leaveUltra": "Leave Ultra now",
-      "switchRestarts": "The drive restarts",
+      "switchRestarts": "Restarts the session",
       "raceTheAi": "Race the AI",
       "raceSettings": "Race settings"
     },
@@ -435,16 +435,16 @@
       "key": "Key {key}",
       "keyboardMouse": "Keyboard and mouse",
       "recentreTilt": "Recentre tilt",
-      "recentreTiltHint": "Hold the screen as you drive, then tap",
+      "recentreTiltHint": "Hold your device in your driving position, then tap",
       "recentred": "Saved as straight ahead",
-      "noTilt": "No tilt reading. Check motion access",
+      "noTilt": "No tilt reading. Check motion permissions",
       "audioSettings": "Audio settings",
       "nowPlaying": "Now playing",
       "track": "{title}, {composer}",
       "skipTrack": "Skip track",
       "graphicsSettings": "Graphics settings",
       "fullScreen": "Full screen",
-      "fullScreenEsc": "Esc still pauses; hold Esc to leave full screen"
+      "fullScreenEsc": "Esc still pauses; hold Esc to exit full screen"
     },
     "corners": {
       "title": "Corners",
@@ -457,7 +457,7 @@
     },
     "pending": {
       "title": "Restart to apply your changes",
-      "body": "The race settings you changed apply from the next start. Resume keeps the race as it is."
+      "body": "Your updated race settings take effect on restart. Resuming keeps the current race as is."
     },
     "madeBy": {
       "circuit": "Circuit by <name>{author}</name>",
@@ -497,7 +497,7 @@
     "queued": "Queued",
     "close": "Close",
     "saveGhost": "Save ghost file",
-    "signInHint": "Sign in to keep your best laps and driver names on every device.",
+    "signInHint": "Sign in to sync your best laps and driver names across devices.",
     "signIn": "Sign in",
     "driver": "Driver <b>{name}</b>",
     "rename": "Rename",
@@ -506,7 +506,7 @@
     "saving": "Saving…",
     "saveName": "Save name",
     "chart": {
-      "title": "Slowest speed per corner",
+      "title": "Minimum speed per corner",
       "turn": "T{turn}",
       "empty": "No corner data for this lap.",
       "bar": "T{turn} {name}: {speed} {unit}, {state, select, none {no reference yet} same {{delta}, same as best} faster {{delta}, faster than best} other {{delta}, slower than best}}",
@@ -528,7 +528,7 @@
     "provisional": "Provisional",
     "headerRetired": "Out of the race",
     "headerDisqualified": "Disqualified",
-    "raceInProgress": "Race still in progress",
+    "raceInProgress": "Race in progress",
     "table": "Full classification",
     "colPos": "Pos",
     "colGainedTitle": "Places gained or lost from the grid",
@@ -537,7 +537,7 @@
     "colLaps": "Laps",
     "colTime": "Time / gap",
     "colBest": "Best lap",
-    "penaltyTitle": "{seconds} s of time penalties, included in the time",
+    "penaltyTitle": "{seconds} s in time penalties (included in total)",
     "promptSelect": "Select",
     "promptClose": "Close",
     "backToLobby": "Back to lobby",
@@ -574,7 +574,7 @@
     "fastestLap": "Fastest lap",
     "bestLap": "Best lap",
     "lastRaces": {
-      "title": "Your last races",
+      "title": "Your recent races",
       "date": "Date",
       "circuit": "Circuit",
       "finish": "Finish",
@@ -583,7 +583,7 @@
       "dnf": "DNF",
       "position": "P{position}"
     },
-    "joinNext": "Join the next race <time>{countdown}</time>",
+    "joinNext": "Join next race <time>{countdown}</time>",
     "report": {
       "open": "Report a driver",
       "title": "Report a driver",
@@ -591,13 +591,13 @@
       "what": "What happened",
       "when": "When",
       "contactAt": "Contact at {time}",
-      "lastMinute": "The last minute of my race",
+      "lastMinute": "Last minute of my race",
       "details": "Details (optional)",
       "detailsPlaceholder": "Which corner, what they did",
-      "note": "The report sends a one-minute clip of the cars around you, with your name, to the game's owner, who reviews it. Reports are kept for 30 days.",
+      "note": "Sends a one-minute clip of nearby cars and your name to the game's owner for review. Reports are kept for 30 days.",
       "send": "Send report",
       "sending": "Sending…",
-      "sent": "Report sent. Thanks for helping keep the racing clean.",
+      "sent": "Report sent. Thanks for helping keep racing clean.",
       "done": "Done",
       "cancel": "Cancel",
       "reasons": {
@@ -612,7 +612,7 @@
   },
   "supportCard": {
     "title": "Keep LibreCorsa free and support modders",
-    "body": "Donations keep online races and the lap boards running, and the cars and circuits come from modders.",
+    "body": "Donations keep online races and leaderboards running; the cars and circuits are built by modders.",
     "monthly": "Support monthly",
     "donate": "Donate",
     "notNow": "Not now"
@@ -637,7 +637,7 @@
     "championshipPlace": "Championship P{position}",
     "placesUp": "{count, plural, one {Up # place} other {Up # places}}",
     "placesDown": "{count, plural, one {Down # place} other {Down # places}}",
-    "pointsTotal": "{count, plural, one {# pt in total} other {# pts in total}}"
+    "pointsTotal": "{count, plural, one {# pt total} other {# pts total}}"
   },
   "qualifyingHud": {
     "clock": "Qualifying",
@@ -652,7 +652,7 @@
   "perfReportCard": {
     "title": "Performance report",
     "description": "Session frame-time log.",
-    "failed": "Clipboard unavailable. Save file instead.",
+    "failed": "Clipboard unavailable. Save the file instead.",
     "copy": "Copy",
     "copied": "Copied",
     "saveFile": "Save file",
@@ -677,7 +677,7 @@
       "lr": "LR",
       "rr": "RR"
     },
-    "wheelTitle": "{wheel}: slip ratio, travel left to the bump rubber, grip used",
+    "wheelTitle": "{wheel}: slip ratio, remaining bumpstop travel, grip used",
     "slipRatio": "%SR",
     "aeroHeightTitle": "Aero ride height",
     "aeroHeight": "Ride height",
@@ -685,8 +685,8 @@
     "aeroBalance": "Aero balance",
     "lsdTitle": "Differential locking torque",
     "lsd": "Diff lock",
-    "straightModeTitle": "Straight Mode state and openings this session",
-    "drsTitle": "DRS state and openings this session",
+    "straightModeTitle": "Straight Mode state and activations this session",
+    "drsTitle": "DRS state and activations this session",
     "xMode": "X-mode",
     "drsState": {
       "open": "Open",
@@ -701,7 +701,7 @@
     "zoneLocked": "{zone} LOCKED",
     "noDetection": "NO DETECTION",
     "wall": "Wall",
-    "aidIntervening": "{aid}, intervening"
+    "aidIntervening": "{aid} intervening"
   },
   "touchControls": {
     "steering": "Steering",
@@ -758,14 +758,14 @@
     "exit": "Exit",
     "lastRace": "Last race",
     "lastMinutes": "Last {minutes} min",
-    "showHud": "Show the replay HUD",
-    "hideHud": "Hide the replay HUD",
+    "showHud": "Show replay HUD",
+    "hideHud": "Hide replay HUD",
     "highlights": "Highlights",
-    "highlightsTitle": "Play the {count, plural, one {# highlight} other {# highlights}} back to back",
+    "highlightsTitle": "{count, plural, one {Play # highlight} other {Play # highlights back to back}}",
     "skipHighlight": "Skip",
     "skipHighlightTitle": "Next highlight ({key})",
     "stopHighlights": "Stop",
-    "stopHighlightsTitle": "Stop the highlights and keep watching from here",
+    "stopHighlightsTitle": "Stop highlights and keep watching from here",
     "highlightCount": "{index}/{count}",
     "hints": {
       "freeCam": "Free cam · Drag look · WASD fly · Q/E height · Scroll speed · R reset",
@@ -778,31 +778,31 @@
     },
     "clip": {
       "button": "Export clip",
-      "buttonTitle": "Save the replay up to here as a video",
+      "buttonTitle": "Save replay up to this point as a video",
       "title": "Export clip",
-      "intro": "A video of the replay up to where it is paused, from the camera you are watching.",
+      "intro": "Exports video from the current camera angle up to the paused point.",
       "length": "Clip length",
       "sound": "Sound",
-      "soundNote": "The cars as you hear them in the replay, without the music.",
-      "soundUnavailable": "This browser can't add sound to a video.",
+      "soundNote": "Includes replay car audio, without music.",
+      "soundUnavailable": "Audio recording isn't supported in this browser.",
       "seconds": "{seconds} s",
       "minutes": "{minutes} min",
       "whole": "Whole replay ({duration})",
       "quality": "{height}p · {fps} fps · {container}",
       "estimate": "about {size} MB",
       "export": "Export",
-      "recording": "Recording the picture",
-      "recordingSound": "Recording the sound",
-      "finishing": "Finishing the file",
+      "recording": "Recording video",
+      "recordingSound": "Recording audio",
+      "finishing": "Finalising file",
       "remaining": "about {time} left",
-      "recordingNote": "The replay plays frame by frame while it records, so this can take longer than the clip.",
-      "recordingSoundNote": "The replay plays at normal speed while its sound is recorded. The picture is recorded next, frame by frame.",
-      "ready": "The clip is ready ({size} MB).",
+      "recordingNote": "Records frame by frame, so export may take longer than the clip.",
+      "recordingSoundNote": "Audio records at normal speed first, followed by video frame by frame.",
+      "ready": "Clip ready ({size} MB).",
       "share": "Share",
       "shareTitle": "LibreCorsa replay",
       "save": "Save",
-      "stopped": "The recording stopped before the end: the replay closed. Nothing was saved.",
-      "failed": "This browser could not record the clip. Nothing was saved.",
+      "stopped": "Recording stopped because the replay closed. Nothing was saved.",
+      "failed": "Couldn't record the clip in this browser. Nothing was saved.",
       "cancel": "Cancel",
       "close": "Close"
     },
@@ -811,7 +811,7 @@
       "contactAlone": "{car} makes contact",
       "wall": "{car} hits the wall",
       "overtake": "{car} passes {other}",
-      "offTrack": "{car} runs off the track",
+      "offTrack": "{car} runs off track",
       "slide": "{car} slides",
       "fastestLap": "Fastest lap: {car}"
     }
@@ -832,7 +832,7 @@
       "driver": "Driver",
       "gap": "Gap",
       "interval": "Interval",
-      "lastVsYouTitle": "Their last lap against yours; on your line, against your best",
+      "lastVsYouTitle": "Their last lap vs yours (your row shows last lap vs your best)",
       "lastVsYou": "Last<br></br>vs you",
       "fastestLap": "Fastest lap",
       "fastestLapShort": "FL",
@@ -842,8 +842,8 @@
       "out": "Out",
       "leader": "Leader",
       "lead": "Lead",
-      "lastVsBestTitle": "Last lap against your best",
-      "lastVsTheirsTitle": "Their last lap against yours",
+      "lastVsBestTitle": "Last lap vs your best",
+      "lastVsTheirsTitle": "Their last lap vs yours",
       "personalBest": "PB",
       "pit": "PIT",
       "pitClock": "PIT {seconds}"
@@ -870,14 +870,14 @@
       "uploaded": "Uploaded",
       "notEligible": "Not eligible: {reason}",
       "notFaster": "Not faster than your best on the board",
-      "autoOff": "Automatic posting is off",
+      "autoOff": "Auto-posting is off",
       "uploadFailed": "Upload failed: {reason}",
       "uploadFailedPlain": "Upload failed",
       "retry": "Retry",
       "post": "Post",
       "flyingLap": "Flying lap",
-      "flyingLapTitle": "Restart from a flying start",
-      "flyingLapTitleKey": "Restart from a flying start ({key})"
+      "flyingLapTitle": "Restart with a flying lap",
+      "flyingLapTitleKey": "Restart with a flying lap ({key})"
     }
   },
   "raceIncidentFeed": {
@@ -955,7 +955,7 @@
       "driverReasonHitAhead": "{driver} · hit the car ahead",
       "driverReasonMovedAlongside": "{driver} · moved into a car alongside",
       "driverReasonRacingIncident": "{driver} · racing incident",
-      "pitStopMissed": "{count, plural, one {Required pit stop not made} other {# required pit stops not made}}",
+      "pitStopMissed": "{count, plural, one {Missed required pit stop} other {Missed # required pit stops}}",
       "compoundRuleMissed": "Two dry tyre compounds not used",
       "pitSpeeding": "Pit lane speeding (over {limit} km/h)",
       "drsDisabled": "DRS disabled",
@@ -964,11 +964,11 @@
       "wetTrack": "Wet track",
       "trackDrying": "Track drying",
       "jumpStart": "Jump start",
-      "bigJumpStart": "Jump start · well off the grid spot",
+      "bigJumpStart": "Jump start · well out of grid box",
       "carStopped": "Car stopped ahead",
       "slowCar": "Slow car ahead",
-      "wrongWay": "Car going the wrong way",
-      "carOffTrack": "Car off the track ahead",
+      "wrongWay": "Car driving the wrong way",
+      "carOffTrack": "Car off track ahead",
       "incidentAhead": "Incident ahead"
     }
   },
@@ -980,8 +980,8 @@
     "badge": "Race start",
     "manualTip": "Hold clutch and revs, release at lights out",
     "manualTipPenalty": "Hold clutch and revs, release at lights out (+{small} s / +{big} s jump penalty)",
-    "rollingTip": "Hold your speed until the green flag",
-    "rollingTipPenalty": "Hold your speed until the green flag (+{small} s / +{big} s over the limit)"
+    "rollingTip": "Hold speed until the green flag",
+    "rollingTipPenalty": "Hold speed until the green flag (+{small} s / +{big} s speeding penalty)"
   },
   "raceControlBanner": {
     "decisions": {
@@ -996,7 +996,7 @@
     "warningsMeter": "{count} of {total} warnings",
     "pointsMeter": "{points} of {allowed} track-limits points",
     "giveBack": {
-      "toCar": "Give back P to {code}",
+      "toCar": "Give place back to {code}",
       "dropTo": "Drop to P{position}",
       "time": "Give back {seconds} s",
       "slowDown": "Slow down",
@@ -1042,8 +1042,8 @@
     "bothPaddles": "both paddles",
     "bothGears": "Gear up + Gear down",
     "jumpStart": "Jump start · +{seconds} s",
-    "manualStart": "Manual start: {clutch, select, held {clutch held} other {hold the clutch}}, {revs, select, up {revs up} other {bring the revs up}}",
-    "holdNamed": "Hold the {control}",
+    "manualStart": "Manual start: {clutch, select, held {clutch held} other {hold clutch}}, {revs, select, up {revs up} other {raise revs}}",
+    "holdNamed": "Hold {control}",
     "holdClutch": "Hold clutch",
     "revsUp": "Revs up"
   },
@@ -1052,17 +1052,17 @@
     "shiftLights": "Shift lights: {lit} of {total}",
     "gearLabel": "Gear {gear}",
     "aeroToggle": "{label}: toggle",
-    "drsTitle": "DRS ({key}): rear flap, in a DRS zone; in a race only within 1 s of the car ahead at the detection point, from lap 3",
-    "straightModeTitle": "Straight Mode ({key}): both flaps open on the straights; a press just before one opens them as it starts",
-    "overtakeLockedTitle": "Overtake Mode ({keys}): earned within 1 s of the car ahead at the detection point, for the next lap",
+    "drsTitle": "DRS ({key}): opens the rear flap in DRS zones (in races, from lap 3 when within 1 s of the car ahead at the detection point)",
+    "straightModeTitle": "Straight Mode ({key}): opens both flaps on straights; pressing just before a zone queues activation",
+    "overtakeLockedTitle": "Overtake Mode ({keys}): unlocked for the next lap when within 1 s of the car ahead at the detection point",
     "overtakeTitle": "Overtake Mode ({keys})",
     "boostTitle": "Manual override boost ({keys})",
-    "boost2026Title": "Boost ({keys}): keeps the motor's power or raises it; in a race to its power when pressed, or 150 kW",
-    "boostLowGripTitle": "Boost ({keys}): Low Grip Conditions, so it only stops the motor's power dropping",
-    "overtake2026Title": "Overtake ({key}): the motor's full power held to 337 km/h for the rest of the lap",
-    "overtake2026LockedTitle": "Overtake ({key}): earned within 1 s of the car ahead at the detection line, for the lap from the activation line",
-    "overtake2026AutoTitle": "Overtake: the Automatic Overtake is using it; press {key} for all of it",
-    "overtakeLowGripTitle": "Low Grip Conditions: race control has disabled Overtake, and Straight Mode opens the front flaps alone",
+    "boost2026Title": "Boost ({keys}): holds or increases motor output (in races, at least 150 kW or current output when pressed)",
+    "boostLowGripTitle": "Boost ({keys}): under Low Grip Conditions, prevents motor output from dropping",
+    "overtake2026Title": "Overtake ({key}): holds full motor power up to 337 km/h for the rest of the lap",
+    "overtake2026LockedTitle": "Overtake ({key}): unlocked from the activation line when within 1 s of the car ahead at the detection line",
+    "overtake2026AutoTitle": "Overtake: active via Automatic Overtake; press {key} for full deployment",
+    "overtakeLowGripTitle": "Low Grip Conditions: race control has disabled Overtake; Straight Mode opens the front flaps only",
     "overtake": "Overtake",
     "boost": "Boost",
     "overtakeAuto": "Overtake auto",
@@ -1078,7 +1078,7 @@
     "throttleTitle": "Throttle input",
     "forceLetter": "F",
     "clip": "Clip",
-    "forceTitle": "Steering Torque / Force Feedback (Red = Clipping)"
+    "forceTitle": "Steering torque / force feedback (red = clipping)"
   },
   "hudFormat": {
     "session": {
@@ -1145,20 +1145,20 @@
     },
     "condition": {
       "grain": "Grain",
-      "grainTitle": "Graining: the tread surface is tearing (too cold underneath while sliding)",
+      "grainTitle": "Graining: tread surface tearing from sliding while cold underneath",
       "blister": "Blister",
-      "blisterTitle": "Blistering: the core overheated",
+      "blisterTitle": "Blistering: overheated tyre core",
       "flat": "Flat",
-      "flatTitle": "Flat spot from a lock-up: vibration and less grip",
+      "flatTitle": "Flat spot from a lock-up: causes vibration and reduces grip",
       "dirt": "Dirt",
-      "dirtTitle": "Dirt / marbles picked up off line: cleans up over a few corners"
+      "dirtTitle": "Dirt and marbles picked up off-line; clears after a few corners"
     },
     "conditionTitle": "{title} ({level}%)",
     "brakeTitle": "Brake disc {disc}{hasCore, select, yes { · core {core}} other {}}{hasBite, select, yes { · pad bite {bite}%} other {}}",
-    "cardTitle": "{corner} tread {temps} (as seen from behind)",
+    "cardTitle": "{corner} tread {temps} (viewed from behind)",
     "treadLife": "Tread life",
     "pressureTitle": "Pressure ({unit})",
-    "windowTitle": "Working window of the tread",
+    "windowTitle": "Tread working window",
     "window": "Window",
     "miniTitle": "{corner}: tread {temps} · {pressure} · brake {brake}{hasCondition, select, yes { · {condition}} other {}}"
   },
@@ -1204,7 +1204,7 @@
     "punctureFr": "Front-right puncture",
     "punctureRl": "Rear-left puncture",
     "punctureRr": "Rear-right puncture",
-    "punctureDetail": "Big loss of grip",
+    "punctureDetail": "Severe grip loss",
     "steeringPullLeft": "Steering damage: pulling left",
     "steeringPullRight": "Steering damage: pulling right",
     "suspension": "Suspension damage",
@@ -1219,8 +1219,8 @@
     "throttle": "Thr",
     "brake": "Brk",
     "steering": "Str",
-    "steeringTitle": "Road wheels solid, your input dashed",
-    "trace": "Throttle, brake and steering trace: dashed steering is your input, solid the road-wheel angle",
+    "steeringTitle": "Solid: road-wheel angle · Dashed: steering input",
+    "trace": "Throttle, brake, and steering trace (dashed: steering input, solid: road-wheel angle)",
     "region": "Inputs"
   },
   "pedalBars": {
@@ -1252,11 +1252,11 @@
     "setCar": "Set this car to {value}%"
   },
   "proximityRadar": {
-    "carsClose": "{count, plural, one {# car close by} other {# cars close by}}{side, select, left {, one alongside on the left} right {, one alongside on the right} both {, one alongside on the left, one alongside on the right} other {}}",
+    "carsClose": "{count, plural, one {# car nearby} other {# cars nearby}}{side, select, left {, one alongside on the left} right {, one alongside on the right} both {, cars alongside on both sides} other {}}",
     "clear": "Radar clear"
   },
   "cameraToast": {
-    "freeHintTouch": "Drag to look around · Use Pause or Replay camera menu to exit",
+    "freeHintTouch": "Drag to look · Exit via Pause or Replay camera menu",
     "freeHintKeys": "Drag look · WASD fly · Q/E height · Scroll speed · R reset · {key} exit"
   },
   "driveModeToast": {
@@ -1269,18 +1269,18 @@
     "text": "Pair wheel for force feedback",
     "connect": "Connect",
     "dismiss": "Dismiss",
-    "driving": "No force feedback: your wheel isn't paired. Pause and press Connect."
+    "driving": "No force feedback: wheel not paired. Pause and select Connect."
   },
   "dualSensePairPrompt": {
-    "text": "<b>DualSense detected</b> · pair for triggers and haptics",
+    "text": "<b>DualSense detected</b> · Pair for adaptive triggers and haptics",
     "pair": "Pair",
     "dismiss": "Dismiss"
   },
   "ffbBrowserNotice": {
     "label": "Force feedback",
-    "text": "<b>No force feedback in this browser</b> · Your wheel still steers, but forces need Chrome or Edge on a computer.",
-    "textNamed": "<b>No force feedback in {browser}</b> · Your wheel still steers, but forces need Chrome or Edge on a computer.",
-    "textInsecure": "<b>No force feedback on this page</b> · Your wheel still steers, but forces need a secure page (https or localhost) in Chrome or Edge.",
+    "text": "<b>No force feedback in this browser</b> · Steering still works, but force feedback requires Chrome or Edge on desktop.",
+    "textNamed": "<b>No force feedback in {browser}</b> · Steering still works, but force feedback requires Chrome or Edge on desktop.",
+    "textInsecure": "<b>No force feedback on this page</b> · Steering still works, but force feedback requires HTTPS or localhost in Chrome or Edge.",
     "dismiss": "Got it"
   },
   "overheadNameplates": {
@@ -1293,9 +1293,9 @@
   },
   "hudEditor": {
     "title": "Edit HUD layout",
-    "hint": "Drag a panel to move it. Drag its corner, or scroll over it, to resize it.",
+    "hint": "Drag panels to move them. Drag a corner or scroll over a panel to resize.",
     "titleTouch": "Edit HUD and touch controls",
-    "hintTouch": "Drag a panel or control to move it. Pinch it, or drag its corner, to resize it.",
+    "hintTouch": "Drag panels or controls to move them. Pinch or drag a corner to resize.",
     "parts": {
       "top-left": "Top left",
       "top-center": "Top centre",
@@ -1322,7 +1322,7 @@
     "showPart": "Show {part}",
     "hidePart": "Hide {part}",
     "resize": "Drag to resize",
-    "rowHint": "Tap one of these buttons to move or resize it on its own.",
+    "rowHint": "Tap a button to move or resize it individually.",
     "resetAll": "Reset layout",
     "swapSides": "Swap sides",
     "cancel": "Cancel",
@@ -1358,7 +1358,7 @@
     "label": "Pre-race show",
     "next": "Next",
     "skip": "Skip",
-    "skipHint": "Press twice to skip the show",
+    "skipHint": "Press twice to skip",
     "start": "Start",
     "keySpace": "Space",
     "keyEnter": "Enter",
@@ -1388,7 +1388,7 @@
     "place": "P{position}",
     "pole": "Pole",
     "field": "The field",
-    "startRace": "Start the race",
+    "startRace": "Start race",
     "startQualifying": "Start qualifying",
     "testDay": "Test day",
     "targetLap": "Target {time}",
@@ -1457,7 +1457,7 @@
     "sectorSplit": "S{sector} ({distance})",
     "cursorAt": "At {distance}",
     "insights": "Key observations",
-    "noInsights": "Laps are closely matched with no major outliers.",
+    "noInsights": "Laps are closely matched, with no major differences.",
     "insight": {
       "sectorLossTitle": "Sector {sector} time loss",
       "sectorLossDetail": "Lost {seconds} s in Sector {sector}.",
@@ -1465,8 +1465,8 @@
       "sectorGainDetail": "Gained {seconds} s in Sector {sector}.",
       "apexTitle": "Turn {turn} apex speed",
       "apexNamedTitle": "Turn {turn} ({name}) apex speed",
-      "apexFasterDetail": "Carried {speed} {unit} more minimum speed through Turn {turn}.",
-      "apexSlowerDetail": "Carried {speed} {unit} less minimum speed through Turn {turn}.",
+      "apexFasterDetail": "Carried {speed} {unit} higher minimum speed through Turn {turn}.",
+      "apexSlowerDetail": "Carried {speed} {unit} lower minimum speed through Turn {turn}.",
       "brakeTitle": "Turn {turn} braking point",
       "brakeNamedTitle": "Turn {turn} ({name}) braking point",
       "brakeEarlierDetail": "Braked ~{distance} {unit} earlier into Turn {turn}.",
@@ -1475,7 +1475,7 @@
   },
   "tripleScreenPrompt": {
     "label": "Three screens",
-    "text": "<b>Three screens?</b> · give each one its own view",
+    "text": "<b>Three screens?</b> · Give each display its own view",
     "setUp": "Set up",
     "dismiss": "Not now"
   },
@@ -1486,8 +1486,8 @@
   "mfd": {
     "panel": "MFD · {page}",
     "tabsLabel": "MFD tabs",
-    "open": "Open the MFD",
-    "close": "Close the MFD",
+    "open": "Open MFD",
+    "close": "Close MFD",
     "tabs": {
       "car": "Car",
       "pit": "Pit",
@@ -1644,8 +1644,8 @@
       "stops": "{made} of {required} stops",
       "stopsShort": "{made, plural, =0 {No stops} one {# stop} other {# stops}}",
       "twoCompoundsTag": "2 DRY",
-      "twoCompoundsDone": "Two dry tyre compounds satisfied",
-      "twoCompoundsNeeded": "Open-wheel rule: use two different dry compounds (waived in wet)"
+      "twoCompoundsDone": "Two dry compounds used",
+      "twoCompoundsNeeded": "Open-wheel rule: use two dry compounds (waived in wet conditions)"
     },
     "rel": {
       "label": "Relative",
@@ -1660,8 +1660,8 @@
       "behind": "Behind",
       "clear": "Clear",
       "you": "YOU",
-      "catching": "Catching {code} {seconds} s a lap",
-      "caught": "{code} catching you {seconds}",
+      "catching": "Catching {code} by {seconds} s/lap",
+      "caught": "{code} catching you by {seconds} s/lap",
       "aheadGap": "{code} ahead {gap}",
       "behindGap": "{code} behind {gap}"
     },
@@ -1706,20 +1706,20 @@
       "ofLimit": "of {mj}",
       "mode": "Mode",
       "perLap": "Per lap",
-      "setOnCar": "set it on the Car tab",
+      "setOnCar": "set on Car tab",
       "afterLap": "after a full lap",
       "atFlag": "≈{pct}% at the flag",
       "flatAt": "flat ≈ lap {lap}",
       "lasts": "Lasts to the flag",
       "runsFlat": "Runs flat ≈ lap {lap}",
-      "lowerMode": "Pick a lower mode",
+      "lowerMode": "Use a lower mode",
       "lapsOfCharge": "{laps} laps of charge",
       "fuel": "Fuel",
       "lapsOfFuel": "{laps} laps",
       "fuelPerLap": "Fuel / lap",
       "target": "target {kg}",
       "lift": "Lift · save {kg} kg",
-      "fuelOk": "Fuel ok"
+      "fuelOk": "Fuel OK"
     },
     "pill": {
       "position": "P{position}/{fieldSize}",
@@ -1731,12 +1731,12 @@
     "label": "Frame rate"
   },
   "seatPrompt": {
-    "text": "Seat too high, too far, or the view too wide? Hold <b>{key}</b> to move the seat and set the field of view.",
+    "text": "Seat too high, too far, or view too wide? Hold <b>{key}</b> to adjust seat position and FOV.",
     "adjust": "Adjust seat",
     "dismiss": "Not now"
   },
   "stallPrompt": {
-    "text": "Stalling? <b>Auto clutch</b> works the clutch for you, so the engine never stalls.",
+    "text": "Stalling? <b>Auto clutch</b> handles the clutch for you so the engine won't stall.",
     "turnOn": "Turn on Auto clutch",
     "dismiss": "Not now"
   }
