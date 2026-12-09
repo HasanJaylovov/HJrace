@@ -109,6 +109,10 @@ livery replaces (`skin_textures`); every other material comes from its AC shader
   white streaks (the CAT04's black livery) and turns dark rims silver, and a 16 px paint is baked at the map's full size
   (the MX-5's body at 1292x2048). On for iballobar13's four cars, whose txMaps alphas are 0 or 1 and nothing between,
   but for the Copa Montana's grille badge: a graded alpha still marks chrome (the badge's txMaps is its icon).
+- **No chrome in a txMaps** (`maps_alpha_no_metal`, in a car's `AUTO_EXTRAS`): the txMaps textures it names mark no
+  chrome, graded or not. The GT-R GT1's two Sumo Power liveries bring their own `Car_Body_Map.dds`, its alpha in steps
+  of 0.15, 0.5 and 0.76, which baked their black rear pale lilac; the mod's previews show it black. The car's other
+  txMaps (its cockpit's, its small parts') still mark their metal.
 
 A damage shader's normal map (`ksPerPixelMultiMap_damage_dirt` with a `DAMAGE` texture in `txNormal`) is the car's dents,
 which AC fades in with damage: it is left out, so the paint is smooth.
