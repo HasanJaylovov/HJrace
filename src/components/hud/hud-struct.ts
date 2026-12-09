@@ -207,7 +207,8 @@ export function createHudStructGate(getSnapshot: () => CarTelemetry): () => CarT
     const t = getSnapshot();
     if (t === seen && held !== null) return held;
     seen = t;
-    if (held === null || watch.changed(t)) held = t;
+    // Always read the commit: the first one primes the watch, so the second never renders the layer by itself
+    if (watch.changed(t) || held === null) held = t;
     return held;
   };
 }
