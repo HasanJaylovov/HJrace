@@ -7412,9 +7412,10 @@ export class DriveSession {
       const pauseHold = this.snapshot.paused || this.snapshot.seatPanel || gpuLost;
       const frozen = pauseHold || showHold;
       // Watching a room's race or its lobby with no car of its own on the road (a spectator, or a host running its race
-      // from outside it): the car stays where it is, unseen and unsent, and the camera follows the others
+      // from outside it): the car stays where it is, unseen and unsent, and the camera follows the others. So does a
+      // car back in a race after a reload, until the host's record of it puts it in its pit box (below)
       const watchRace = mpRaceOf(raceNow());
-      const watching = watchRace ? watchRace.spectating : multiplayerSync.watching && multiplayerSync.lobby !== null && !multiplayerSync.inScheduledRace;
+      const watching = watchRace ? watchRace.spectating || watchRace.rejoinWaiting : multiplayerSync.watching && multiplayerSync.lobby !== null && !multiplayerSync.inScheduledRace;
       const driving = !inMenu && !frozen && !replaying && !watching && !device.wheelLost;
       hudCuesHeard = driving;
       // Handed back: the driving keys still down hold from this frame, not from the browser's first key repeat
@@ -7820,6 +7821,26 @@ export class DriveSession {
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
+      // Back in a race after a reload, with the host's record of the car: to its pit box, as race control's back to the
+      // pits puts it, with its laps and penalties; sent and driven from the next frame
+      const rejoinCar = mpRace && mpFrame?.phase === "racing" ? mpRace.takeRejoin() : null;
+      if (mpRace && mpFrame && rejoinCar) {
+        const box = pitStop.box;
+        const lane = pitStop.lane;
+        const L = track.totalLengthM;
+        let boxS: number;
+        if (box && lane && physics.restorePose) {
+          boxS = lane.trackSAt(box.laneM);
+          physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: boxS, pitLane: true });
+        } else {
+          // No pit lane here: on the road where it had got to, facing the right way, stopped
+          boxS = ((rejoinCar.dist % L) + L) % L;
+          physics.teleportToDistance(boxS, 0, 0, true);
+        }
+        mpRace.resumeAt(boxS, mpFrame.raceTimeS, rejoinCar);
+        wheelFfb.stop();
+        localContactSafety.armSpawnProtection(nowMs);
+      }
       /** Other players' cars can touch this one: an online race, or a room's practice and qualifying */
       const online = mpRace !== null || isInOnlineRoom(multiplayerSync.status, peersOnTrack);
       /** Whether the car is stepped this frame: one held still (a grid before the lights, an online session's wait) keeps its last telemetry */
@@ -8044,7 +8065,8 @@ export class DriveSession {
         const aheadMs = tailStateAheadMs();
         return aheadMs < 0 || aheadMs > TAIL_STATE_AHEAD_MAX_MS;
       };
-      if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen && !mpRace.spectating) {
+      // (a car back after a reload counts its laps from its pit box: none while it waits for the host's record)
+      if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen && !mpRace.spectating && !mpRace.rejoinWaiting) {
         afterStep(() => {
           // (a car the worker ran on past the frame while the next was late, or one whose state of the frame is not here
           // yet: its lap clock at the time of its state, where a state already counted moves nothing)
@@ -8722,7 +8744,7 @@ export class DriveSession {
           // The race director's flag over the race: the car's own speed under it (race-flags.ts)
           if (!mpRace.spectating && mpFrame.phase === "racing") {
             const ownMs = vehicleOwnSpeedMs(track, physics.vehicleId, physics.sMeters);
-            mpRace.flagTick(dtSeconds, Math.abs(physics.vxMs), (ownMs ?? Math.max(30, Math.abs(physics.vxMs))) * 3.6, true);
+            mpRace.flagTick(dtSeconds, Math.abs(physics.vxMs), (ownMs ?? Math.max(30, Math.abs(physics.vxMs))) * 3.6, !mpRace.rejoinWaiting);
           }
           if (physics.telemetry.race && mpFrame.phase === "racing" && !mpRace.spectating) {
             flagMultiplayerRace(mpRace, physics.telemetry.race, track, tailPeers, dtSeconds, mpFrame.raceTimeS, physics.sMeters, (v, s) => vehicleOwnSpeedMs(track, v, s));

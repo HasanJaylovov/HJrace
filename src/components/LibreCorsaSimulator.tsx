@@ -1483,9 +1483,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** The drivers of the multiplayer race under way and their cars, for its results file */
   const raceDriversRef = useRef<{ raceId: string; drivers: Map<string, { code: string; name: string; car?: string; ai?: boolean }> } | null>(null);
 
-  /** A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights */
+  /**
+   * A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights. Taken
+   * up after its start with a car on its grid (the page was reloaded), the car comes back from its pit box once the
+   * host says where it had got to. `watch`: watched instead (a car that can't come back)
+   */
   const startMpRace = useCallback(
-    (start: RaceStartInfo) => {
+    (start: RaceStartInfo, watch = false) => {
       const mp = getMultiplayerManager();
       // The lobby's players, and a room's AI drivers
       const roster = raceRosterOf(mp.lobby);
@@ -1494,9 +1498,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       session?.keepRaceBook(null);
       setDirectorCalls([]);
       // Not on its grid: watching it (a spectator, a host running it from outside, a member who came in after the start)
-      const spectating = !mp.inScheduledRace && !start.grid.includes(mp.localPeerId);
+      const spectating = watch || (!mp.inScheduledRace && !start.grid.includes(mp.localPeerId));
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster, { spectating });
       race.setRaceFlag(mp.lobby?.raceFlag);
+      // Taken up after the lights (a reload, or a spectator coming in late): race control's calls so far come again,
+      // and a car on the grid waits off the road for the host's record of it (onRaceResume)
+      const late = !mp.isHost && !mp.inScheduledRace && race.underWay(mp.raceNowMs());
+      if (late && !spectating) race.beginRejoin();
+      if (late && !watch) mp.requestRejoin(start.id, !spectating);
+      if (watch) race.announceInfo(tr("game.raceControl.noRejoin"), tr("game.raceControl.noRejoinDetail"));
       // The car's own penalties under the race director's flag go to the host, which calls them
       race.onFlagPenalty = ({ n, why }) => void mp.sendFlagPenalty(n, why);
       // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
@@ -1556,7 +1566,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         }
       }
       const physics = session?.car;
-      if (physics) {
+      if (physics && !race.rejoinWaiting) {
         const rolling = start.startType === "rolling";
         physics.resetToStartGrid(rolling, race.gridSlot, rolling ? start.grid.length : undefined, true);
         race.lapClock.reset(physics.sMeters);
@@ -2706,6 +2716,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
     mp.onLobbyChange = (l) => {
       setLobby(l ? { ...l, players: [...l.players] } : null);
+      // (a guest takes its tab's id from the rooms it joined before)
+      setLocalPeerId(mp.localPeerId);
       // Who is still in the race is the lobby's word, the same on every screen
       if (l && session) {
         const { present, retired } = racePresenceOf(l);
@@ -2801,7 +2813,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onSteward = (msg) => {
       const race = raceFor(msg.id);
       if (!race) return;
-      race.applyStewardCall(msg.call);
+      race.applyStewardCall(msg.call, msg.replay === true);
       setDirectorCalls(race.allCalls());
     };
     // A race director who is not the host: its calls and flags, made here (multiplayer-sync.ts lets only directors in)
@@ -2819,6 +2831,21 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     mp.onFlagPenalty = (from, msg) => {
       const race = raceFor(msg.id);
       if (race?.directorHost && race.flagCall(from, msg.why, msg.n)) setDirectorCalls(race.allCalls());
+    };
+    // A member took the race up after its start (its page reloaded, or a spectator coming in): its car back from the
+    // pits when it is on the grid, and race control's calls so far for its log
+    mp.onRejoin = (from, msg) => {
+      const race = raceFor(msg.id);
+      if (!race?.directorHost) return;
+      if (race.start.grid.includes(from)) mp.sendResume(from, msg.id, race.rejoinRecord(from));
+      for (const call of race.allCalls()) mp.sendSteward({ type: "steward", id: msg.id, call, replay: true }, from);
+    };
+    // Back in the race: the car goes to its pit box (drive-session.ts), or, out of it, the race is watched instead
+    mp.onRaceResume = (msg) => {
+      const race = raceFor(msg.id);
+      if (!race || !race.rejoinWaiting) return;
+      if (msg.car) race.takeRejoinRecord(msg.car);
+      else startMpRaceRef.current(race.start, true);
     };
     mp.onContactReport = (peerId, msg) => {
       const race = raceFor(msg.id);
@@ -2845,6 +2872,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onDirectorCall = undefined;
       mp.onFlagRequest = undefined;
       mp.onFlagPenalty = undefined;
+      mp.onRejoin = undefined;
+      mp.onRaceResume = undefined;
       mp.onContactReport = undefined;
       mp.onPeerState = undefined;
       window.clearInterval(timer);
