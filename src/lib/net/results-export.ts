@@ -7,6 +7,7 @@
 import type { RaceResultEntry } from '@/types/f1';
 import type { MpRaceRules, RaceStartInfo, StewardCall, StewardCallKind, StewardReason } from '@/lib/net/wire';
 import type { LoggedLap } from '@/lib/net/lap-log';
+import { entryFields } from '@/lib/net/entry-list';
 
 export const RESULTS_FORMAT = 'librecorsa-results/1';
 
@@ -17,6 +18,9 @@ export interface ResultsDriver {
   name: string;
   /** A room's AI driver */
   ai?: true;
+  /** The car's number and the driver's team, from a private room's entry list (entry-list.ts) */
+  number?: string;
+  team?: string;
 }
 
 export interface ResultsRow {
@@ -131,8 +135,8 @@ export interface ResultsInput {
   official: boolean;
   final: boolean;
   results: readonly RaceResultEntry[];
-  /** Everyone on the grid, by peer id: code, name, car, AI */
-  drivers: ReadonlyMap<string, { code: string; name: string; car?: string; ai?: boolean }>;
+  /** Everyone on the grid, by peer id: code, name, car, AI, and their entry (number, team) */
+  drivers: ReadonlyMap<string, { code: string; name: string; car?: string; ai?: boolean; number?: string; team?: string }>;
   laps: ReadonlyMap<string, readonly LoggedLap[]>;
   calls: readonly StewardCall[];
   incidents: readonly IncidentRecord[];
@@ -168,7 +172,7 @@ export function buildResultsFile(input: ResultsInput): ResultsFile {
     const status = statusOf(r, input.final);
     return {
       position: r.position,
-      driver: { code: r.driverCode, name: r.name, ...(r.ai || known?.ai ? { ai: true as const } : {}) },
+      driver: { code: r.driverCode, name: r.name, ...(r.ai || known?.ai ? { ai: true as const } : {}), ...entryFields(known) },
       ...(known?.car ? { car: known.car } : {}),
       grid: r.gridPosition ?? null,
       status,
@@ -260,13 +264,15 @@ function csvField(v: string | number | null | undefined): string {
 /** The classification as CSV: one row a car, its lap times at the end */
 export function resultsCsv(file: ResultsFile): string {
   const maxLaps = file.classification.reduce((n, r) => Math.max(n, r.lapTimesMs.length), 0);
-  const head = ['Position', 'Code', 'Driver', 'AI', 'Car', 'Grid', 'Status', 'Reason', 'Laps', 'Time', 'Time (s)', 'Gap (s)', 'Laps down', 'Penalty (s)', 'Best lap', 'Best lap (ms)'];
+  const head = ['Position', 'Number', 'Code', 'Driver', 'Team', 'AI', 'Car', 'Grid', 'Status', 'Reason', 'Laps', 'Time', 'Time (s)', 'Gap (s)', 'Laps down', 'Penalty (s)', 'Best lap', 'Best lap (ms)'];
   for (let i = 1; i <= maxLaps; i++) head.push(`Lap ${i}`);
   const rows = file.classification.map((r) => {
     const cells: (string | number | null)[] = [
       r.position,
+      r.driver.number ?? '',
       r.driver.code,
       r.driver.name,
+      r.driver.team ?? '',
       r.driver.ai ? 'yes' : '',
       r.car ?? '',
       r.grid,
