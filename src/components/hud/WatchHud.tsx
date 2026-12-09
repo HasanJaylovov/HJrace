@@ -11,6 +11,9 @@
  *  - race control's calls as they come, and the flag over the race
  *  - a race director's race control: the flags, a message to everyone, a restart (RaceControlConsole)
  *  - the classification once it is final
+ *
+ * As a league's broadcast feed (broadcast-feed.ts), the same without a control: no buttons, nothing to click, the lap
+ * and the flag up top and no word of a delay.
  */
 import React, { useMemo, useState } from "react";
 import { useTranslations } from "use-intl/react";
@@ -39,15 +42,20 @@ export interface WatchHudProps {
   onCamera: () => void;
   /** The pause menu (the room, settings, leaving) */
   onMenu: () => void;
+  /** A league's broadcast feed: the race and its graphics only, no controls (broadcast-feed.ts) */
+  broadcast?: boolean;
 }
 
 /** Race control's calls shown at once */
 const LOG_ROWS = 6;
 
-export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeerId, calls, director, onFollow, onCycle, onCamera, onMenu }) => {
+export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeerId, calls, director: directorProp, onFollow, onCycle, onCamera, onMenu, broadcast = false }) => {
   const tx = useTranslations("hud.watch");
   const label = useCallLabel();
   const flagWords = useFlagWords();
+  // (a broadcast feed calls nothing, whoever it is)
+  const director = broadcast ? undefined : directorProp;
+  const clickable = broadcast ? "" : "pointer-events-auto";
   const [directing, setDirecting] = useState<{ peerId: string; code: string; name: string } | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const standings = race?.standings ?? [];
@@ -85,17 +93,25 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
     <div dir="ltr" className="lc-safe-frame pointer-events-none fixed z-20 select-none p-3 sm:p-4">
       {/* The session: watching, the lap or time, the flag over the race */}
       <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:top-4">
-        <div role="status" className={`inline-flex h-9 items-center gap-2.5 rounded-full ps-3 pe-4 text-lc-chalk ${HUD_GLASS}`}>
-          <span className={`size-2 rounded-full ${delayS > 0 ? "bg-lc-caution" : "bg-lc-loss"}`} aria-hidden />
-          <span className="lc-disp text-[15px]">{delayS > 0 ? tx("delayed", { seconds: delayS }) : race ? tx("live") : tx("watchingLobby")}</span>
-          {lapText ? <span className="lc-data text-[14px] text-lc-slate">{lapText}</span> : null}
-          {watchers > 0 ? (
-            <span className="lc-data inline-flex items-center gap-1 text-[13px] text-lc-slate" title={tx("watchers", { count: watchers })}>
-              <Icon name="show" size="xs" />
-              {watchers}
-            </span>
-          ) : null}
-        </div>
+        {broadcast ? (
+          lapText ? (
+            <div role="status" className={`inline-flex h-10 items-center rounded-full px-5 text-lc-chalk ${HUD_GLASS}`}>
+              <span className="lc-data text-[17px]">{lapText}</span>
+            </div>
+          ) : null
+        ) : (
+          <div role="status" className={`inline-flex h-9 items-center gap-2.5 rounded-full ps-3 pe-4 text-lc-chalk ${HUD_GLASS}`}>
+            <span className={`size-2 rounded-full ${delayS > 0 ? "bg-lc-caution" : "bg-lc-loss"}`} aria-hidden />
+            <span className="lc-disp text-[15px]">{delayS > 0 ? tx("delayed", { seconds: delayS }) : race ? tx("live") : tx("watchingLobby")}</span>
+            {lapText ? <span className="lc-data text-[14px] text-lc-slate">{lapText}</span> : null}
+            {watchers > 0 ? (
+              <span className="lc-data inline-flex items-center gap-1 text-[13px] text-lc-slate" title={tx("watchers", { count: watchers })}>
+                <Icon name="show" size="xs" />
+                {watchers}
+              </span>
+            ) : null}
+          </div>
+        )}
         {flag ? (
           <FlagBadge flag={FLAG_DRAWN[flag.kind]} size="md" variant="solid">
             {flagWords(
@@ -112,21 +128,23 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
             )}
           </FlagBadge>
         ) : null}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          {director && race ? (
-            <Button size="sm" variant="primary" icon={<Icon name="penalty" />} onClick={() => setConsoleOpen(true)}>
-              {tx("raceControl")}
-            </Button>
-          ) : null}
-          <IconButton size="sm" variant="secondary" icon={<Icon name="menu" />} aria-label={tx("menu")} onClick={onMenu} />
-        </div>
+        {broadcast ? null : (
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {director && race ? (
+              <Button size="sm" variant="primary" icon={<Icon name="penalty" />} onClick={() => setConsoleOpen(true)}>
+                {tx("raceControl")}
+              </Button>
+            ) : null}
+            <IconButton size="sm" variant="secondary" icon={<Icon name="menu" />} aria-label={tx("menu")} onClick={onMenu} />
+          </div>
+        )}
       </div>
 
       {/* The timing tower */}
       {standings.length > 0 ? (
         <ol
           aria-label={tx("tower")}
-          className={`pointer-events-auto absolute top-16 left-3 m-0 flex max-h-[calc(100%-180px)] w-[min(290px,46vw)] list-none flex-col overflow-y-auto rounded-lc-row p-1 sm:left-4 ${HUD_GLASS}`}
+          className={`${clickable} absolute top-16 left-3 m-0 flex max-h-[calc(100%-180px)] w-[min(290px,46vw)] list-none flex-col overflow-y-auto rounded-lc-row p-1 sm:left-4 ${HUD_GLASS}`}
         >
           {standings.map((s, i) => {
             const id = s.peerId;
@@ -137,10 +155,11 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
                 <button
                   type="button"
                   disabled={!id}
+                  tabIndex={broadcast ? -1 : undefined}
                   onClick={() => id && onFollow(id)}
                   aria-current={followed || undefined}
                   title={tx("follow", { name: s.name ?? s.driverCode })}
-                  className={`flex min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 py-1 text-start ${followed ? "bg-white/12" : "hover:bg-white/6"}`}
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 py-1 text-start ${followed ? "bg-white/12" : broadcast ? "" : "hover:bg-white/6"}`}
                 >
                   <span className="lc-data w-5 text-end text-[13px] text-lc-slate">{i + 1}</span>
                   <span className="h-4 w-1 rounded-full" style={{ background: s.teamColorHex }} aria-hidden />
@@ -187,7 +206,7 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
 
       {/* The classification once final */}
       {finalRows ? (
-        <div className={`pointer-events-auto absolute top-1/2 left-1/2 w-[min(520px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-lc-row p-4 ${HUD_GLASS}`}>
+        <div className={`${clickable} absolute top-1/2 left-1/2 w-[min(520px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-lc-row p-4 ${HUD_GLASS}`}>
           <h2 className="lc-disp m-0 mb-3 flex items-center gap-2 text-[20px] text-lc-chalk">
             <Icon name="chequered" />
             {tx("result")}
@@ -243,16 +262,18 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
             {tx("noCars")}
           </div>
         )}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
-          <IconButton size="sm" variant="secondary" icon={<Icon name="previous" />} aria-label={tx("previousCar")} onClick={() => onCycle(-1)} />
-          <Button size="sm" variant={watch.auto ? "primary" : "secondary"} onClick={() => onFollow(null)} aria-pressed={watch.auto}>
-            {tx("auto")}
-          </Button>
-          <IconButton size="sm" variant="secondary" icon={<Icon name="next" />} aria-label={tx("nextCar")} onClick={() => onCycle(1)} />
-          <Button size="sm" variant="secondary" icon={<Icon name="camera" />} onClick={onCamera}>
-            {tx("camera")}
-          </Button>
-        </div>
+        {broadcast ? null : (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+            <IconButton size="sm" variant="secondary" icon={<Icon name="previous" />} aria-label={tx("previousCar")} onClick={() => onCycle(-1)} />
+            <Button size="sm" variant={watch.auto ? "primary" : "secondary"} onClick={() => onFollow(null)} aria-pressed={watch.auto}>
+              {tx("auto")}
+            </Button>
+            <IconButton size="sm" variant="secondary" icon={<Icon name="next" />} aria-label={tx("nextCar")} onClick={() => onCycle(1)} />
+            <Button size="sm" variant="secondary" icon={<Icon name="camera" />} onClick={onCamera}>
+              {tx("camera")}
+            </Button>
+          </div>
+        )}
       </div>
 
       {director ? (

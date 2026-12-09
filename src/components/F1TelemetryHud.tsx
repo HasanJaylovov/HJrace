@@ -1280,7 +1280,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       />
     ) : null}
     {podiumStage === "playing" && !paused && props.raceEnd ? (
-      <PodiumOverlay rows={props.raceEnd.podium.rows} trackName={trackInfo.name} onSkip={props.raceEnd.onSkipPodium} />
+      <PodiumOverlay rows={props.raceEnd.podium.rows} trackName={trackInfo.name} onSkip={props.watch?.broadcast ? undefined : props.raceEnd.onSkipPodium} />
     ) : null}
     {podiumStage === "board" && !paused && props.raceEnd && race ? (
       <PodiumBoard
@@ -1288,7 +1288,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         context={props.raceEnd.podium.context ?? null}
         trackName={trackInfo.name}
         timeS={props.raceEnd.podiumTimeS ?? noPodiumTime}
-        onClose={props.raceEnd.onSkipPodium}
+        onClose={props.watch?.broadcast ? undefined : props.raceEnd.onSkipPodium}
       />
     ) : null}
 
@@ -1303,7 +1303,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       active={!paused && !props.seatPanel && !podiumUp && !showUp && !props.replay}
     />
 
-    {props.watch && !paused && !props.replay ? (
+    {/* (not over the podium, which names the cars itself) */}
+    {props.watch && !paused && !props.replay && !podiumUp ? (
       <div dir={pageDir}>
         {/* The race as it stands this frame (the snapshot's own is only sent again when its shape changes) */}
         <WatchHud {...props.watch} race={props.watch.race ? (telemetry.race ?? props.watch.race) : undefined} />
