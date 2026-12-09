@@ -1,4 +1,5 @@
 import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
+import { TelemetryStructWatch } from "@/lib/sim/telemetry-struct";
 import { StaticShadowCache } from "@/lib/render/static-shadow-cache";
 import { staticShadowFrame, staticShadowRoots } from "@/lib/render/static-shadow-epoch";
 import { setDriverBodyOutsideView, setDriverBodyShown } from "@/lib/render/driver-figure";
@@ -86,6 +87,7 @@ import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
+import { quantizeHudWaterMm } from "@/lib/sim/weather-hud";
 import { F1WheelScreen } from "@/lib/render/simhub-dash/lazy-screen";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
 import {
@@ -654,18 +656,6 @@ const scheduleIdle = (fn: (deadline?: IdleDeadline) => void, fallbackDelayMs = 1
 /** Safari's wait between the spare AI field's build steps (a few frames for the menus between two AI cars) */
 const AI_PREP_GAP_MS = 150;
 
-/** Rare structural telemetry fields read outside the live HUD (root simulator, TitleMenu, race history) */
-function telemetryStructKeyOf(t: CarTelemetry): string {
-  const r = t.race;
-  const results = r?.results;
-  const me = results?.find((row) => row.isPlayer);
-  const resKey =
-    me && results
-      ? `${r?.resultsFinal ? 1 : 0}:${results.length}:${me.position}:${me.finishTimeS ?? ""}:${me.dnf ? 1 : 0}:${me.dq ? 1 : 0}:${me.dnfReason ?? ""}:${me.gridPosition ?? ""}:${me.bestLapMs ?? ""}:${me.penaltyS ?? ""}`
-      : "";
-  return `${t.runId ?? ""}|${r?.phase ?? ""}|${r?.multiplayer ? 1 : 0}|${t.liveTuner?.absAllowed === false ? 0 : 1}|${resKey}`;
-}
-
 /** What the drive shows the UI: one snapshot, replaced whenever any part changes (see DriveSession.subscribe) */
 export interface DriveSnapshot {
   telemetry: CarTelemetry;
@@ -986,7 +976,8 @@ export class DriveSession {
   readonly getSnapshot = (): DriveSnapshot => this.snapshot;
   /** High-frequency driving telemetry channel so the HUD updates without re-rendering the root simulator component */
   private telemetrySnapshot: CarTelemetry;
-  private telemetryStructKey = "";
+  /** The rare structural fields the kept snapshot is published on (telemetry-struct.ts), as they were last commit */
+  private readonly telemetryStruct = new TelemetryStructWatch();
   private readonly telemetryListeners = new Set<() => void>();
   readonly subscribeTelemetry = (listener: () => void): (() => void) => {
     this.telemetryListeners.add(listener);
@@ -1939,7 +1930,7 @@ export class DriveSession {
     this.carNow = () => physics;
     const initialTelemetry: CarTelemetry = { ...physics.telemetry };
     this.telemetrySnapshot = initialTelemetry;
-    this.telemetryStructKey = telemetryStructKeyOf(initialTelemetry);
+    this.telemetryStruct.prime(initialTelemetry);
     this.snapshot = {
       telemetry: initialTelemetry,
       replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
@@ -2728,7 +2719,13 @@ export class DriveSession {
     let crowds: Crowds | null = null;
     // The marshal posts' flag panels (flag-panels.ts): what race control shows, at the posts it shows it at
     let flagPanels: FlagPanels | null = null;
+    /**
+     * The cars race control reads each frame, and the poses they are written into. A frame fills the pool's poses
+     * again instead of building a new one per car: the flag posts read them within the call and keep nothing
+     */
     const flagCarPoses: FlagCarPose[] = [];
+    const flagCarPosePool: FlagCarPose[] = [];
+    const blankFlagCarPose = (): FlagCarPose => ({ id: "", x: 0, z: 0, s: 0, speedMs: 0, vx: 0, vz: 0, racing: false, hazard: false });
     const crowdCars: THREE.Vector3[] = [];
     const crowdTier = (): CrowdTier => {
       const g = settings.graphics;
@@ -5795,7 +5792,17 @@ export class DriveSession {
     const carVelWorldScratch = new THREE.Vector3();
     /** The car's velocity as a frame's tail reads it online (`onlineTail`) */
     const tailVelScratch = new THREE.Vector3();
+    /**
+     * What the HUD is told of the other cars, and the proximity radar's blips, with the pools they are written into.
+     * A frame fills the pooled rows again instead of building one per car; the HUD commit (hud-telemetry.ts) copies
+     * their values into its own rows, so what React is showing is never written into
+     */
     const telemetryPeersScratch: NonNullable<CarTelemetry["peers"]> = [];
+    const telemetryPeerPool: NonNullable<CarTelemetry["peers"]> = [];
+    const blankPeerRow = () => ({ peerId: "", driverCode: "", teamColorHex: "", trackDistanceM: 0, speedKmh: 0, gapSeconds: 0, isAiPeer: false });
+    const radarBlips: RadarBlip[] = [];
+    const radarBlipPool: RadarBlip[] = [];
+    const blankRadarBlip = (): RadarBlip => ({ x: 0, z: 0, yaw: 0, color: "" });
 
     // Loading: once both GLBs have settled (loaded or given up), compile every shader before the
     // first frame is drawn, then let the loading screen offer to continue
@@ -7707,9 +7714,10 @@ export class DriveSession {
         neutral: heldKeys.neutral,
         selectGear,
         clutchBound,
-        ...(clutchPedal > 0 ? { clutch: clutchPedal } : {}),
-        ...(handbrake > 0 ? { handbrake } : {}),
       };
+      // Set, never spread: `...(cond ? { x } : {})` built an empty object every frame for each of them
+      if (clutchPedal > 0) inputs.clutch = clutchPedal;
+      if (handbrake > 0) inputs.handbrake = handbrake;
       heldKeys.toggleX = false;
       heldKeys.overtake = false;
       heldKeys.shiftUp = false;
@@ -8681,32 +8689,35 @@ export class DriveSession {
       if (flagPanels) {
         // The cars as drawn, the player's own with them (a spin of theirs is an incident too)
         const raceStatus = physics.telemetry.race;
-        flagCarPoses.length = 0;
-        flagCarPoses.push({
-          id: "player",
-          x: physics.worldPosition.x,
-          z: physics.worldPosition.z,
-          s: physics.sMeters,
-          speedMs: Math.hypot(carVelocityWorld.x, carVelocityWorld.z),
-          vx: carVelocityWorld.x,
-          vz: carVelocityWorld.z,
-          racing: raceStatus?.phase === "racing",
-          hazard: false,
-        });
+        let poses = 0;
+        const self = (flagCarPosePool[poses] ??= blankFlagCarPose());
+        self.id = "player";
+        self.x = physics.worldPosition.x;
+        self.z = physics.worldPosition.z;
+        self.s = physics.sMeters;
+        self.speedMs = Math.hypot(carVelocityWorld.x, carVelocityWorld.z);
+        self.vx = carVelocityWorld.x;
+        self.vz = carVelocityWorld.z;
+        self.racing = raceStatus?.phase === "racing";
+        self.hazard = false;
+        flagCarPoses[poses] = self;
+        poses++;
         for (const p of renderPeers) {
           if (p.ghost) continue;
-          flagCarPoses.push({
-            id: p.peerId,
-            x: p.position.x,
-            z: p.position.z,
-            s: p.trackS,
-            speedMs: p.speedKmh / 3.6,
-            vx: p.linearVelocity.x,
-            vz: p.linearVelocity.z,
-            racing: !p.race || p.race.fin === null,
-            hazard: p.hazard === true,
-          });
+          const pose = (flagCarPosePool[poses] ??= blankFlagCarPose());
+          pose.id = p.peerId;
+          pose.x = p.position.x;
+          pose.z = p.position.z;
+          pose.s = p.trackS;
+          pose.speedMs = p.speedKmh / 3.6;
+          pose.vx = p.linearVelocity.x;
+          pose.vz = p.linearVelocity.z;
+          pose.racing = !p.race || p.race.fin === null;
+          pose.hazard = p.hazard === true;
+          flagCarPoses[poses] = pose;
+          poses++;
         }
+        flagCarPoses.length = poses;
         flagPanels.update(frozen ? 0 : dtSeconds, performance.now() / 1000, {
           racing: raceStatus?.phase === "racing" && !replaying,
           vsc: raceStatus?.vsc?.phase === "deployed",
@@ -8776,7 +8787,7 @@ export class DriveSession {
 
       // Proximity radar: every car within 30 m in the player's frame (model +X is the car's left)
       {
-        const blips: RadarBlip[] = [];
+        let blips = 0;
         radarInvQ.copy(physics.worldQuaternion).invert();
         for (const p of renderPeers) {
           if (p.ghost) continue;
@@ -8784,9 +8795,16 @@ export class DriveSession {
           if (radarRel.lengthSq() > 900) continue;
           radarRel.applyQuaternion(radarInvQ);
           radarFwd.set(0, 0, 1).applyQuaternion(p.quaternion).applyQuaternion(radarInvQ);
-          blips.push({ x: -radarRel.x, z: radarRel.z, yaw: Math.atan2(-radarFwd.x, radarFwd.z), color: p.teamColorHex });
+          const blip = (radarBlipPool[blips] ??= blankRadarBlip());
+          blip.x = -radarRel.x;
+          blip.z = radarRel.z;
+          blip.yaw = Math.atan2(-radarFwd.x, radarFwd.z);
+          blip.color = p.teamColorHex;
+          radarBlips[blips] = blip;
+          blips++;
         }
-        physics.telemetry.radar = blips;
+        radarBlips.length = blips;
+        physics.telemetry.radar = radarBlips;
       }
 
       // Predict display time (display-lead.ts): how far ahead of the frame's time the cars are drawn (s); 0 while it is
@@ -9013,7 +9031,7 @@ export class DriveSession {
         }
       }
 
-      telemetryPeersScratch.length = 0;
+      let peerRows = 0;
       for (let i = 0; i < renderPeers.length; i++) {
         const p = renderPeers[i];
         if (p.ghost) continue;
@@ -9021,16 +9039,20 @@ export class DriveSession {
         if (deltaS > track.totalLengthM * 0.5) deltaS -= track.totalLengthM;
         if (deltaS < -track.totalLengthM * 0.5) deltaS += track.totalLengthM;
         const refSpeedMs = Math.max(25, physics.vxMs, p.speedKmh / 3.6);
-        telemetryPeersScratch.push({
-          peerId: p.peerId,
-          driverCode: p.driverCode,
-          teamColorHex: p.teamColorHex,
-          trackDistanceM: p.trackS,
-          speedKmh: p.speedKmh,
-          gapSeconds: Number((deltaS / refSpeedMs).toFixed(2)),
-          isAiPeer: p.isAiPeer,
-        });
+        const gap = deltaS / refSpeedMs;
+        const row = (telemetryPeerPool[peerRows] ??= blankPeerRow());
+        row.peerId = p.peerId;
+        row.driverCode = p.driverCode;
+        row.teamColorHex = p.teamColorHex;
+        row.trackDistanceM = p.trackS;
+        row.speedKmh = p.speedKmh;
+        // To a hundredth, away from zero, as the string Number(gap.toFixed(2)) built for every car on every frame
+        row.gapSeconds = gap < 0 ? -(Math.round(-gap * 100) / 100) : Math.round(gap * 100) / 100;
+        row.isAiPeer = p.isAiPeer;
+        telemetryPeersScratch[peerRows] = row;
+        peerRows++;
       }
+      telemetryPeersScratch.length = peerRows;
       physics.telemetry.peers = telemetryPeersScratch;
 
       // While the keys steer, the mouse follows the steering, so it takes over (once the keys' ramp is at centre)
@@ -9779,7 +9801,7 @@ export class DriveSession {
         const next: WeatherHudState = {
           airC: Math.round(wx.ambientC),
           trackC: Math.round(wx.trackTempC),
-          waterMm: Math.round(wx.lineWaterMm * 100) / 100,
+          waterMm: quantizeHudWaterMm(wx.lineWaterMm),
           rain: Math.round(wx.rainIntensity * 20) / 20,
           clockH: Math.round(wx.clockH * 60) / 60,
           timeMoving: wx.conditions.timeScale > 0, humidityPct: Math.round(wx.humidityPct), windSpeedMs: Math.round((wx.windSpeedKmh / 3.6) * 10) / 10, windDirection: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((wx.windDirectionDeg % 360) + 360) % 360) / 45) % 8],
@@ -10560,9 +10582,7 @@ export class DriveSession {
   private publishTelemetry(telemetry: CarTelemetry): void {
     this.telemetrySnapshot = telemetry;
     for (const listener of this.telemetryListeners) listener();
-    const key = telemetryStructKeyOf(telemetry);
-    if (key !== this.telemetryStructKey) {
-      this.telemetryStructKey = key;
+    if (this.telemetryStruct.changed(telemetry)) {
       // Kept past the next commit: its own arrays (the HUD commit's are filled again two commits on)
       this.publish({ telemetry: cloneHudTelemetry(telemetry) });
     }
