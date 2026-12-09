@@ -874,9 +874,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       const extFxHere = parsedExtFx.brakeDiscs && hasBrakeDisc([...corners.map((c) => c.steer), bodyGroup])
         ? { ...parsedExtFx, brakeDiscs: undefined }
         : parsedExtFx;
+      const eye = extras.cameras?.cockpit?.pos;
       extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
         opponent: !!options.opponent,
         bodyOffset,
+        cabinEye: eye ? new THREE.Vector3(eye[0], eye[1], eye[2]) : undefined,
       });
       extFxCtrl.setCompound(compound);
       bodyGroup.userData.extFx = parsedExtFx;
