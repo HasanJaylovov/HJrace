@@ -122,8 +122,8 @@ RF1_TRACKS = {
             'roadResidualM': 1.5,
             # the outside wall stands square to the banking, leaning in over the road with it (raycast_walls_3d)
             'bankedWalls': True,
-            # the profile's fixed points cut the crease between the apron and the banking by up to 26 cm: the road's
-            # rows take the mod's own road heights, one point on the crease (follow_mod_road_rows)
+            # the profile's fixed points cut the creases between the apron, the transition strip and the banking by
+            # up to 26 cm: the road's rows take the mod's own road heights, points on the creases (follow_mod_road_rows)
             'modRoadSurface': 'rows',
             # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
             # not the road's (build_blender_track.model_sources)

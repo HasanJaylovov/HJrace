@@ -5153,26 +5153,37 @@ def use_mod_road_surface(extra, road_tris, off, xz, rgt, width):
         + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()))
 
 
-# `modRoadSurface: 'rows'`: spans across each row of the road; the least change in slope across (over a metre either
-# side) taken for a crease; how far off the built road the mod's road is looked for (m); how smoothly the crease's
-# point drifts along the lap (m)
+# `modRoadSurface: 'rows'`: spans across each row of the road; the creases a row may have a point on, the least
+# change in slope across (over MOD_ROAD_CREASE_HALF_M either side) taken for one, how far apart across two must be
+# and how near the road's edge one may be (m); how far off the built road the mod's road is looked for (m); how
+# smoothly a crease's point drifts along the lap (m)
 MOD_ROAD_ROWS_SPANS = 12
+MOD_ROAD_CREASES = 2
 MOD_ROAD_CREASE_MIN = 0.15
+MOD_ROAD_CREASE_HALF_M = 0.3
+MOD_ROAD_CREASE_SEP_M = 0.5
+MOD_ROAD_CREASE_EDGE_M = 0.15
 MOD_ROAD_ROWS_WINDOW_M = 0.35
 MOD_ROAD_CREASE_SMOOTH_M = 3.0
+# a crease missed in a row is carried along the lap from the rows that found it, this far (m)
+MOD_ROAD_CREASE_GAP_M = 20.0
 
 
 def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
     """`modRoadSurface: 'rows'`: the road keeps its rows (1 m apart with `colliderRowsPerSample`) but takes its
     heights from the mod's road, for a road the 9-point profile cannot follow. An oval's flat apron meeting its 31°
-    banking is a crease along the lap that the profile's fixed points (±2.5 m, ±5 m...) cut by up to 26 cm.
-    Each row is cut into MOD_ROAD_ROWS_SPANS spans across with one of its points on the crease: the largest change in
-    the mod's slope across, at least MOD_ROAD_CREASE_MIN, sought every `step` m. Where a row has none the point keeps
-    its share of the width, so the spans stay even; it drifts along the lap over MOD_ROAD_CREASE_SMOOTH_M. Every
-    point takes the mod's road height under it, within MOD_ROAD_ROWS_WINDOW_M of the built road; one off it moves
-    as its row's nearest points on it. Across the road the road collider takes the road's own points; the other
-    surfaces and the collider's edges are moved by how far the road moved at the nearest point of the road, in full
-    within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M, as use_mod_road_surface moves them.
+    banking is a crease along the lap that the profile's fixed points (±2.5 m, ±5 m...) cut by up to 26 cm, and
+    Daytona's has two a metre apart: apron, a narrow transition strip (16-21°), banking.
+    Each row is cut into MOD_ROAD_ROWS_SPANS spans across with up to MOD_ROAD_CREASES of its points on creases: the
+    largest changes in the mod's slope across, at least MOD_ROAD_CREASE_MIN and MOD_ROAD_CREASE_SEP_M apart, sought
+    every `step` m (on the mod's road just past the edges too, so a crease near an edge is found). Where a row lacks
+    one its point lies where the rows about it found it (within MOD_ROAD_CREASE_GAP_M), else at its share of the
+    width, so the spans stay even; each drifts along the lap over MOD_ROAD_CREASE_SMOOTH_M. Every point takes the
+    height of the mod's road (`road_tris`: its paved run-off too) under it, found by marching across the row from its
+    middle (row_profile); one off it moves as its row's nearest points on it. Across the road the road collider takes
+    the road's own points; the other surfaces and the collider's edges are moved by how far the road moved at the
+    nearest point of the road, in full within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M,
+    as use_mod_road_surface moves them.
     `xz`, `rgt`, `width`: the rows the colliders were built from (source world)"""
     i_road = next((i for i, e in enumerate(extra) if e[0] == 'Track_Surface_Road'), None)
     n = len(xz)
@@ -5194,49 +5205,129 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
     cols7 = np.arange(7)
 
     def at(i, lat):
-        """(x, z) of the point `lat` m across row i, the built road's height there, the mod's (or None)"""
+        """(x, z) of the point `lat` m across row i and the built road's height there"""
         f = (lat + hw[i]) / (2 * hw[i])
-        q = a_xz[i] + (b_xz[i] - a_xz[i]) * f
-        y0 = float(np.interp(f * 6, cols7, G[i, :, 1]))
-        return q, y0, _soup_top(mod, q[0], q[1], y0, MOD_ROAD_ROWS_WINDOW_M)
+        return a_xz[i] + (b_xz[i] - a_xz[i]) * f, float(np.interp(f * 6, cols7, G[i, :, 1]))
 
-    # The crease: the largest change in slope across each row
-    k = max(1, int(round(1.0 / step)))
-    u = np.full(n, np.nan)
-    crease = []
+    def row_profile(i):
+        """The mod's road across row i every `step` m, from MOD_ROAD_CREASE_HALF_M past one edge to as far past the
+        other (NaN off it): marched out from the middle, each point sought near the line through the two before it
+        (the built road's height is off the mod's by more than MOD_ROAD_ROWS_WINDOW_M on a banking's edge)"""
+        lats = np.arange(-hw[i] - MOD_ROAD_CREASE_HALF_M, hw[i] + MOD_ROAD_CREASE_HALF_M + 1e-9, step)
+        h = np.full(len(lats), np.nan)
+        c0 = int(np.argmin(np.abs(lats)))
+        for rng in (range(c0, len(lats)), range(c0, -1, -1)):
+            prev = []
+            for jj in rng:
+                q, y0 = at(i, lats[jj])
+                ref = y0 if not prev else prev[-1] if len(prev) == 1 else 2 * prev[-1] - prev[-2]
+                r = _soup_top(mod, q[0], q[1], ref, MOD_ROAD_ROWS_WINDOW_M)
+                if r is None and prev:
+                    r = _soup_top(mod, q[0], q[1], y0, MOD_ROAD_ROWS_WINDOW_M)
+                    prev = []
+                if r is not None:
+                    h[jj] = r
+                    prev = (prev + [r])[-2:]
+        return lats, h
+
+    # The creases: the largest changes in slope across each row
+    k = max(1, int(round(MOD_ROAD_CREASE_HALF_M / step)))
+    sep = int(round(MOD_ROAD_CREASE_SEP_M / step))
+    found = []      # per row: the creases' fractions across, lowest first
+    sizes = []
+    profiles = []
     for i in range(n):
-        lats = np.arange(-hw[i], hw[i] + 1e-9, step)
-        if len(lats) < 2 * k + 3:
-            continue
-        h = np.array([np.nan if (r := at(i, lat)[2]) is None else r for lat in lats])
-        d = ((h[2 * k:] - h[k:-k]) - (h[k:-k] - h[:-2 * k])) / (k * step)
-        if np.all(np.isnan(d)):
-            continue
-        m = int(np.nanargmax(np.abs(d)))
-        if abs(d[m]) >= MOD_ROAD_CREASE_MIN:
-            u[i] = (lats[m + k] + hw[i]) / (2 * hw[i])
-            crease.append(abs(d[m]))
-    found = ~np.isnan(u)
-    if not found.any():
+        lats, h = row_profile(i)
+        profiles.append((lats, h))
+        d = np.abs(((h[2 * k:] - h[k:-k]) - (h[k:-k] - h[:-2 * k])) / (k * step))
+        lc = lats[k:-k]
+        d[(np.abs(lc) > hw[i] - MOD_ROAD_CREASE_EDGE_M) | np.isnan(d)] = 0.0
+        row = []
+        for _ in range(MOD_ROAD_CREASES):
+            m = int(np.argmax(d))
+            if d[m] < MOD_ROAD_CREASE_MIN:
+                break
+            row.append((lc[m] + hw[i]) / (2 * hw[i]))
+            sizes.append(d[m])
+            d[max(0, m - sep):m + sep + 1] = 0.0
+        found.append(sorted(row))
+    n_two = sum(len(r) == 2 for r in found)
+    n_any = sum(len(r) > 0 for r in found)
+    if not n_any:
         log('  mod road rows: the mod\'s road has no crease across the rows, left as built')
         return
-    k_l = int(np.clip(round(MOD_ROAD_ROWS_SPANS * float(np.median(u[found]))), 1, MOD_ROAD_ROWS_SPANS - 1))
     ds_row = float(np.mean(np.linalg.norm(np.roll(xz, -1, 0) - xz, axis=1)))
-    u = ndimage.gaussian_filter1d(np.where(found, u, k_l / MOD_ROAD_ROWS_SPANS), MOD_ROAD_CREASE_SMOOTH_M / ds_row,
-                                  mode='wrap')
-    u = np.clip(u, 0.3 / (2 * hw), 1 - 0.3 / (2 * hw))
-
-    # The rows cut at their crease, each point at the mod's height
+    # the creases' columns: where they lie across the rows that have two (or the one), the rest keeping their share
+    if n_two:
+        m_lo = float(np.median([r[0] for r in found if len(r) == 2]))
+        m_hi = float(np.median([r[1] for r in found if len(r) == 2]))
+    else:
+        m_lo = float(np.median([r[0] for r in found if r]))
+        m_hi = None
     nc = MOD_ROAD_ROWS_SPANS + 1
+    k_cols = [int(np.clip(round(MOD_ROAD_ROWS_SPANS * m_lo), 1, MOD_ROAD_ROWS_SPANS - 1))]
+    if m_hi is not None:
+        k_cols.append(int(np.clip(round(MOD_ROAD_ROWS_SPANS * m_hi), k_cols[0] + 1, MOD_ROAD_ROWS_SPANS - 1)))
+        k_cols[0] = min(k_cols[0], k_cols[1] - 1)
+    rows_i = np.arange(n)
+    gap = MOD_ROAD_CREASE_GAP_M / ds_row
+
+    def along(idx, vals):
+        """Values at every row, interpolated round the lap from the rows `idx`; NaN further than `gap` from all"""
+        if not len(idx):
+            return np.full(n, np.nan)
+        idx = np.asarray(idx)
+        out = np.interp(rows_i, idx, vals, period=n)
+        nxt = np.searchsorted(idx, rows_i)
+        far = np.minimum((rows_i - idx[(nxt - 1) % len(idx)]) % n, (idx[nxt % len(idx)] - rows_i) % n)
+        out[far > gap] = np.nan
+        return out
+
+    # A row that has every crease says which is which; a row with fewer gives each to the column whose crease lies
+    # nearest in the rows about it (else the lap's median), and a column's crease is carried along the lap from the
+    # rows that found it to those that did not (a crease a few centimetres from the road's edge is found in one row
+    # and not the next): with fixed shares between, a crease's point swapped columns there, a bump across the lap
+    full = [i for i, r in enumerate(found) if len(r) == len(k_cols)]
+    near = [along(full, [found[i][c] for i in full]) for c in range(len(k_cols))]
+    med = [m_lo] if m_hi is None else [m_lo, m_hi]
+    obs = [dict() for _ in k_cols]
+    for i, r in enumerate(found):
+        if len(r) == len(k_cols):
+            for c, u in enumerate(r):
+                obs[c][i] = u
+            continue
+        for u in r:
+            ref = [near[c][i] if np.isfinite(near[c][i]) else med[c] for c in range(len(k_cols))]
+            c = int(np.argmin([abs(u - x) for x in ref]))
+            obs[c].setdefault(i, u)
+    U = np.zeros((n, len(k_cols)))
+    for c, kc in enumerate(k_cols):
+        idx = sorted(obs[c])
+        u = along(idx, [obs[c][i] for i in idx])
+        U[:, c] = ndimage.gaussian_filter1d(np.where(np.isnan(u), kc / MOD_ROAD_ROWS_SPANS, u),
+                                            MOD_ROAD_CREASE_SMOOTH_M / ds_row, mode='wrap')
+    edge_u = MOD_ROAD_CREASE_EDGE_M / (2 * hw)
+    U[:, 0] = np.clip(U[:, 0], edge_u, 1 - edge_u)
+    for c in range(1, len(k_cols)):
+        U[:, c] = np.clip(U[:, c], U[:, c - 1] + edge_u, 1 - edge_u)
+        U[:, c - 1] = np.minimum(U[:, c - 1], U[:, c] - edge_u)
+
+    # The rows cut at their creases, each point at the mod's height
     V = np.zeros((n, nc, 3))
     D = np.full((n, nc), np.nan)
     LAT = np.zeros((n, nc))
+    knots = [0] + k_cols + [nc - 1]
     for i in range(n):
-        b = -hw[i] + 2 * hw[i] * u[i]
-        LAT[i] = np.r_[np.linspace(-hw[i], b, k_l + 1), np.linspace(b, hw[i], nc - k_l)[1:]]
+        at_k = [-hw[i]] + list(-hw[i] + 2 * hw[i] * U[i]) + [hw[i]]
+        LAT[i] = np.concatenate([np.linspace(at_k[j], at_k[j + 1], knots[j + 1] - knots[j] + 1)[(1 if j else 0):]
+                                 for j in range(len(knots) - 1)])
+        lats, h = profiles[i]
+        ok = ~np.isnan(h)
         for c in range(nc):
-            q, y0, ym = at(i, LAT[i, c])
+            q, y0 = at(i, LAT[i, c])
             V[i, c] = (q[0], y0, q[1])
+            ref = float(np.interp(LAT[i, c], lats[ok], h[ok])) if ok.any() else y0
+            ym = _soup_top(mod, q[0], q[1], ref, MOD_ROAD_ROWS_WINDOW_M)
             if ym is not None:
                 D[i, c] = ym - y0
     # a point off the mod's road (its edge falling short of the built road's) moves as its row's nearest points on it
@@ -5262,10 +5353,8 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
         out = np.maximum(0.0, np.abs(lat) - hw[ii])
         w = np.clip(1.0 - (out - MOD_ROAD_FIT_FULL_M) / (MOD_ROAD_FIT_FADE_M - MOD_ROAD_FIT_FULL_M), 0.0, 1.0)
         lc = np.clip(lat, -hw[ii], hw[ii])
-        b = LAT[ii, k_l]
-        f = np.where(lc <= b, (lc + hw[ii]) / np.maximum(b + hw[ii], 1e-9) * k_l,
-                     k_l + (lc - b) / np.maximum(hw[ii] - b, 1e-9) * (nc - 1 - k_l))
-        f = np.clip(f, 0, nc - 1)
+        L = LAT[ii]
+        f = np.clip((lc[:, None] - L[:, :-1]) / np.maximum(L[:, 1:] - L[:, :-1], 1e-9), 0.0, 1.0).sum(1)
         c0 = np.minimum(np.floor(f).astype(int), nc - 2)
         t = f - c0
         return w * (D[ii, c0] * (1 - t) + D[ii, c0 + 1] * t)
@@ -5300,11 +5389,11 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
             extra[i_col] = (name, pos, ind.reshape(-1).astype(np.uint32), cex)
             col_note = f'the road collider {nc} points across the road instead of 3'
     ad = np.abs(D)
-    log(f'  mod road rows: {n} rows of {nc} points, a crease in {100 * found.mean():.0f} % of them (slope change '
-        f'median {np.median(crease):.2f}, point {k_l} of {nc}); the road moved {1000 * np.median(ad):.0f} mm median, '
-        f'p95 {1000 * np.percentile(ad, 95):.0f}, max {1000 * ad.max():.0f} mm onto the mod\'s, '
-        f'{missed} points off it moved with their row; moved to meet it: '
-        + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
+    log(f'  mod road rows: {n} rows of {nc} points, a crease in {100 * n_any / n:.0f} % of them, two in '
+        f'{100 * n_two / n:.0f} % (slope change median {np.median(sizes):.2f}, points {", ".join(map(str, k_cols))} of '
+        f'{nc}); the road moved {1000 * np.median(ad):.0f} mm median, p95 {1000 * np.percentile(ad, 95):.0f}, max '
+        f'{1000 * ad.max():.0f} mm onto the mod\'s, {missed} points off it moved with their row; moved to '
+        'meet it: ' + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
 
 
 def write_physics_glb(extra_meshes, out_path):
@@ -5954,7 +6043,8 @@ def build_from_sources(tid, cfg, args, src):
         elif use_scan_kerbs:
             build_ac_kerb_mesh(phys_tris['kerb'], xz, tan2, rgt2, yc, width, ds, off, extra)
         if cfg.get('modRoadSurface') == 'rows':
-            follow_mod_road_rows(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
+            # the mod's paved run-off too: a road's edge may lie on it (Daytona's apron, below the banking's crease)
+            follow_mod_road_rows(extra, phys_tris['road'] + phys_tris['runoff'], off, c_xz, c_rgt, c_width)
         elif cfg.get('modRoadSurface'):
             use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
         if physics_only:
