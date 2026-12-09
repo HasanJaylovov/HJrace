@@ -174,6 +174,12 @@ export interface SeasonState {
   adaptiveSkill?: number;
   /** Mulligans spent on the round under way, cleared when the round is recorded */
   roundRetries?: number;
+  /**
+   * The round (index) `roundRetries` were counted on. An older build records a round without clearing them, so they
+   * count only on this round: another round's start or record drops them. Absent beside `roundRetries` only in seasons
+   * saved before it was kept (counted on the round under way, as then)
+   */
+  roundRetriesFor?: number;
 }
 
 /** A season's test day on one circuit in one car: its laps, the player's best, the lap aimed at */
@@ -1050,7 +1056,7 @@ export function recordRound(run: CareerRun, plan: CareerRacePlan, outcome: RaceO
     if (typeof outcome.avgPos === "number" && Number.isFinite(outcome.avgPos) && outcome.avgPos >= 1) v2.avgPos = Math.round(outcome.avgPos * 100) / 100;
     if (isCount(outcome.incidents)) v2.incidents = outcome.incidents;
     if (outcome.realism) v2.realism = outcome.realism;
-    v2.retries = isCount(season.roundRetries) ? season.roundRetries : 0;
+    v2.retries = retriesOn(season, plan.roundIndex);
     if (adaptive) v2.aiSkill = plan.aiSkill;
     const b = raceScoreV2(
       { ...base, fastestLap, ...v2 },
@@ -1064,12 +1070,24 @@ export function recordRound(run: CareerRun, plan: CareerRacePlan, outcome: RaceO
   }
   const rounds = season.rounds.slice();
   rounds[plan.roundIndex] = result;
-  const { roundRetries: _spent, ...rest } = season;
-  void _spent;
-  return touch({ ...run, season: { ...rest, rounds, racing: undefined } });
+  return touch({ ...run, season: { ...withoutRetries(season), rounds, racing: undefined } });
 }
 
 const isCount = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
+
+/** Mulligans counted on round `roundIndex`: none when they were counted on another round (an older build recorded it) */
+function retriesOn(season: SeasonState, roundIndex: number): number {
+  if (!isCount(season.roundRetries)) return 0;
+  return season.roundRetriesFor === undefined || season.roundRetriesFor === roundIndex ? season.roundRetries : 0;
+}
+
+/** The season without the mulligans counted on a round */
+function withoutRetries(season: SeasonState): SeasonState {
+  const { roundRetries: _spent, roundRetriesFor: _on, ...rest } = season;
+  void _spent;
+  void _on;
+  return rest;
+}
 
 /**
  * A mulligan: the round raced again (none recorded); null when none are left. On scoring version 2 it is counted on the
@@ -1078,7 +1096,8 @@ const isCount = (x: unknown): x is number => typeof x === "number" && Number.isI
 export function spendMulligan(run: CareerRun): CareerRun | null {
   const season = run.season;
   if (!season || season.mulligansUsed >= season.settings.mulligans) return null;
-  const retries = scoringVersionOf(season) === 2 ? { roundRetries: (isCount(season.roundRetries) ? season.roundRetries : 0) + 1 } : {};
+  const i = nextRound(season);
+  const retries = scoringVersionOf(season) === 2 && i !== null ? { roundRetries: retriesOn(season, i) + 1, roundRetriesFor: i } : {};
   return touch({ ...run, season: { ...season, mulligansUsed: season.mulligansUsed + 1, racing: undefined, ...retries } });
 }
 
@@ -1120,7 +1139,7 @@ export function retryRound(run: CareerRun, after = run.updatedAt): CareerRun | n
       : {};
   return {
     ...run,
-    season: { ...season, rounds, mulligansUsed: season.mulligansUsed + 1, racing: undefined, roundRetries: retries, ...adaptive },
+    season: { ...season, rounds, mulligansUsed: season.mulligansUsed + 1, racing: undefined, roundRetries: retries, roundRetriesFor: last, ...adaptive },
     updatedAt: Math.max(now(), after + 1),
   };
 }
@@ -1129,7 +1148,9 @@ export function retryRound(run: CareerRun, after = run.updatedAt): CareerRun | n
 export function markRoundStarted(run: CareerRun, roundIndex: number): CareerRun {
   const season = run.season;
   if (!season || nextRound(season) !== roundIndex) return run;
-  return touch({ ...run, season: { ...season, racing: roundIndex } });
+  // Mulligans counted on another round (one an older build recorded) are not this round's
+  const own = season.roundRetriesFor === undefined || season.roundRetriesFor === roundIndex ? season : withoutRetries(season);
+  return touch({ ...run, season: { ...own, racing: roundIndex } });
 }
 
 /** A round given up without a mulligan: the player out of it (last, no points), the field as it was not raced */
