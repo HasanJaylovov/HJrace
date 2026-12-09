@@ -3,7 +3,7 @@
  * calls), drive-throughs and stop-gos served or not (penalty-serving.ts), the race director's flags and each car's
  * own judging under them (race-flags.ts), penalties taken back, an early chequered flag in the result book, a
  * spectator's view of the race (no car of its own in the field), and a car back in the race after its page was
- * reloaded (the host's record of it, where it goes back on, what it still owes).
+ * reloaded (the host's record of it, where it goes back on, what it still owes), and the room's mandatory pit stops.
  * Run: npx tsx scripts/verify/verify-league-control.ts
  */
 import * as THREE from "three";
@@ -14,6 +14,7 @@ import { PenaltyServing, UNSERVED_DT_S, type ServingCar } from "../../src/lib/ne
 import { FlagJudge, flagNow, FlagPassJudge, FLAG_GRACE_S, FLAG_PENALTY_S, GIVE_BACK_S, GREEN_DELAY_S, nextFlag, PASS_GRACE_S, type PassCar } from "../../src/lib/net/steward/race-flags";
 import { chequerBook, finishProblem, newResultBook } from "../../src/lib/net/official-result";
 import { StewardClient } from "../../src/lib/net/steward/steward-client";
+import { MandatoryStops, MIN_STOP_S, MISSED_STOP_S, stopsRequiredFor } from "../../src/lib/net/steward/mandatory-stops";
 
 let passed = 0;
 function check(name: string, cond: boolean, detail = ""): void {
@@ -446,6 +447,132 @@ console.log("Back in the race after a reload");
   // A car that finished can't come back
   host.ingestPeers([peer("other", 10 * L + 5, { fin: 600, laps: 10 })], 600);
   check("a car that took the flag can't come back", host.rejoinRecord("other") === null);
+}
+
+console.log("Mandatory pit stops");
+{
+  check("none without a pit lane, none asked, never more than the laps leave room for", stopsRequiredFor(1, 10, false) === 0 && stopsRequiredFor(undefined, 10, true) === 0 && stopsRequiredFor(2, 3, true) === 1 && stopsRequiredFor(9, 30, true) === 2);
+  const wireLobby = (rules: unknown, roomKind = "private") =>
+    sanitizeLobby({ hostId: "h", roomKind, settings: { trackId: "x", laps: 10, collisions: "on", carClass: "any", rules }, players: [], race: null })?.settings.rules?.pitStops;
+  check("the rule goes over the wire: 1 or 2, nothing else", wireLobby({ preset: "classic", pitStops: 2 }) === 2 && wireLobby({ preset: "classic", pitStops: 7 }) === undefined && wireLobby({ preset: "classic", pitStops: 0 }) === undefined);
+  check("an open race has none", wireLobby({ preset: "classic", pitStops: 1 }, "public") === undefined);
+  const rec = sanitizeControl({ type: "resume", id: "r", car: { dist: 10, laps: [], best: null, pen: 0, serve: [], stops: 1 } });
+  check("a car back after a reload keeps its stops", rec?.type === "resume" && rec.car?.stops === 1);
+
+  const m = new MandatoryStops(1);
+  const car = (id: string, o: Partial<ServingCar> = {}): ServingCar => ({ id, laps: 3, speedMs: 30, inPit: false, finished: false, out: false, ...o });
+  const run = (id: string, stillS: number, o: Partial<ServingCar> = {}) => {
+    const ev = [...m.tick([car(id, { inPit: true, ...o })], 0.1)];
+    for (let t = 0; t < stillS; t += 0.1) ev.push(...m.tick([car(id, { inPit: true, speedMs: 0, ...o })], 0.1));
+    ev.push(...m.tick([car(id, { inPit: true, speedMs: 10, ...o })], 0.1));
+    ev.push(...m.tick([car(id, o)], 0.1));
+    return ev;
+  };
+  check(`a standstill of ${MIN_STOP_S} s in the pit lane is a stop`, run("a", MIN_STOP_S + 0.5).some((e) => e.kind === "stop" && e.made === 1) && m.stopsOf("a") === 1);
+  check("a shorter one isn't", run("b", 1).length === 0 && m.stopsOf("b") === 0);
+  m.tick([car("c", { inPit: true })], 0.1);
+  for (let t = 0; t < 5; t += 0.1) m.tick([car("c", { inPit: true, speedMs: 0 })], 0.1);
+  m.servedPenalty("c");
+  m.tick([car("c")], 0.1);
+  check("a visit that served a penalty isn't a stop", m.stopsOf("c") === 0);
+  m.placeInPit("d");
+  check("standing in the box a car was put in isn't a stop", run("d", 5).length === 0 && m.stopsOf("d") === 0);
+  check("the next visit is", run("d", 3).some((e) => e.kind === "stop") && m.stopsOf("d") === 1);
+  const flag = m.tick([car("a", { finished: true }), car("b", { finished: true }), car("e", { out: true })], 0.1);
+  check(`at the flag a stop not made is ${MISSED_STOP_S} s; a car out owes nothing`, flag.length === 1 && flag[0].kind === "missed" && flag[0].peer === "b" && flag[0].seconds === MISSED_STOP_S);
+  check("judged once", m.tick([car("b", { finished: true })], 0.1).length === 0);
+
+  // On the host: one car stops, one doesn't, one serves a drive-through
+  const L = 4000;
+  const start: RaceStartInfo = {
+    id: "race-4",
+    lightsStartHostMs: 10_000,
+    holdMs: 500,
+    laps: 5,
+    collisions: "ghost_lap1",
+    carClass: "any",
+    trackId: "rwanda_official_short",
+    grid: ["me", "other", "dt"],
+    rules: { preset: "classic", trackLimits: "auto", pitStops: 1 },
+  };
+  const roster = [
+    { peerId: "host", name: "Host", code: "HST", color: "#f00" },
+    { peerId: "me", name: "Me", code: "MEE", color: "#0f0" },
+    { peerId: "other", name: "Other", code: "OTH", color: "#00f" },
+    { peerId: "dt", name: "Dee", code: "DEE", color: "#0ff" },
+  ];
+  const lightsOut = start.lightsStartHostMs + 5000 + start.holdMs;
+  const peer = (id: string, dist: number, o: { inPit?: boolean; kmh?: number; fin?: number; laps?: number } = {}): InterpolatedPeerState =>
+    ({
+      peerId: id,
+      driverCode: id.toUpperCase().slice(0, 3),
+      teamColorHex: "#000",
+      speedKmh: o.kmh ?? 100,
+      position: new THREE.Vector3(),
+      name: id,
+      inPit: o.inPit,
+      race: { id: "race-4", dist, fin: o.fin ?? null, best: null, laps: o.laps },
+    }) as unknown as InterpolatedPeerState;
+  check("no pit lane, no stops asked", new MultiplayerRace(start, L, "host", roster[0], roster, { spectating: true }).pitStopsRequired === 0);
+  const host = new MultiplayerRace(start, L, "host", roster[0], roster, { spectating: true, pitLane: true });
+  check("the room's stop, asked of every car", host.pitStopsRequired === 1);
+  const results: Extract<ControlMessage, { type: "result" }>[] = [];
+  host.collectResults((r) => results.push(r));
+  const sent: StewardCall[] = [];
+  const driver = new MultiplayerRace(start, L, "other", roster[2], roster, { pitLane: true });
+  let ms = lightsOut + 60_000;
+  host.runDirector((c) => {
+    sent.push(c);
+    // The driver's own clock runs as the host's
+    driver.frame(ms);
+    driver.applyStewardCall(c);
+  });
+  host.setPresent(["host", "me", "other", "dt"]);
+  host.frame(ms);
+  host.ingestPeers([peer("me", L + 100), peer("other", L + 50), peer("dt", L)], 60);
+  host.directorTick(ms);
+  const dt = host.directorCall("dt", { kind: "drive_through" });
+  // "me" stops for 4 s; "dt" stands still 4 s on its drive-through visit; "other" never comes in
+  const frameAt = (cars: InterpolatedPeerState[]) => {
+    ms += 500;
+    host.frame(ms);
+    host.ingestPeers(cars, (ms - lightsOut) / 1000);
+    host.directorTick(ms);
+  };
+  frameAt([peer("me", 2 * L, { inPit: true, kmh: 60 }), peer("other", 2 * L), peer("dt", 2 * L, { inPit: true, kmh: 60 })]);
+  for (let k = 0; k < 8; k++) frameAt([peer("me", 2 * L + 50, { inPit: true, kmh: 0 }), peer("other", 2 * L + 100 + k * 20), peer("dt", 2 * L + 50, { inPit: true, kmh: 0 })]);
+  frameAt([peer("me", 2 * L + 300, { inPit: false }), peer("other", 2 * L + 400), peer("dt", 2 * L + 300, { inPit: false })]);
+  check("the drive-through was served on that visit", sent.some((c) => c.kind === "served" && c.clears === dt?.n));
+  // The flag for all three
+  ms = lightsOut + 300_000;
+  host.frame(ms);
+  for (const [id, t] of [["me", 290], ["other", 292], ["dt", 294]] as const) host.takeFinish(id, { type: "finish", id: "race-4", timeS: t, penaltyS: 0, laps: 5, bestLapMs: null });
+  host.ingestPeers([peer("me", 5 * L + 10, { fin: 290, laps: 5 }), peer("other", 5 * L + 5, { fin: 292, laps: 5 }), peer("dt", 5 * L + 1, { fin: 294, laps: 5 })], 300);
+  host.directorTick(ms);
+  const missed = sent.filter((c) => c.reason === "mandatory_stop");
+  check("the cars that made no stop get 30 s; the stop that served a penalty isn't one", missed.length === 2 && missed.every((c) => c.kind === "time_penalty" && c.seconds === MISSED_STOP_S) && missed.map((c) => c.peer).sort().join() === "dt,other", JSON.stringify(missed));
+  check("a race director can take it back", host.clearable("other").some((c) => c.reason === "mandatory_stop"));
+  const told = driver.status(driver.frame(ms + 200), 0).raceControl?.find((f) => f.kind === "penalty");
+  check("the driver is told why", told !== undefined && /pit stop/i.test(told.detail ?? ""), JSON.stringify(told));
+  ms += 100_000;
+  host.frame(ms);
+  host.directorTick(ms);
+  const row = results[results.length - 1]?.rows.find((r) => r.peer === "other");
+  check("in the result", row?.penaltyS === MISSED_STOP_S, JSON.stringify(row));
+  const last = results.find((r) => r.final)?.rows.find((r) => r.peer === "dt");
+  check("the last car home is judged before its finish closes the result", last?.penaltyS === MISSED_STOP_S, JSON.stringify(last));
+
+  // Penalties off: a warning, no time
+  const soft = new MultiplayerRace({ ...start, id: "race-5", rules: { ...start.rules!, penalties: false } }, L, "host", roster[0], roster, { spectating: true, pitLane: true });
+  soft.collectResults(() => {});
+  const softSent: StewardCall[] = [];
+  soft.runDirector((c) => softSent.push(c));
+  soft.setPresent(["host", "me", "other", "dt"]);
+  soft.frame(lightsOut + 300_000);
+  soft.takeFinish("other", { type: "finish", id: "race-5", timeS: 292, penaltyS: 0, laps: 5, bestLapMs: null });
+  soft.ingestPeers([{ ...peer("other", 5 * L + 5, { fin: 292, laps: 5 }), race: { id: "race-5", dist: 5 * L + 5, fin: 292, best: null, laps: 5 } } as InterpolatedPeerState], 300);
+  soft.directorTick(lightsOut + 300_000);
+  check("with the room's penalties off, a warning instead", softSent.some((c) => c.kind === "warning" && c.reason === "mandatory_stop") && !softSent.some((c) => c.kind === "time_penalty"), JSON.stringify(softSent));
 }
 
 console.log(`\n${passed} checks passed`);
