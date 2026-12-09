@@ -534,6 +534,8 @@ export type StewardReason =
   | 'race_director'
   | 'fcy'
   | 'vsc'
+  | 'red_flag'
+  | 'neutral_pass'
   | 'unserved';
 export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = [
   'investigation',
@@ -563,6 +565,8 @@ export const STEWARD_REASONS: readonly StewardReason[] = [
   'race_director',
   'fcy',
   'vsc',
+  'red_flag',
+  'neutral_pass',
   'unserved',
 ];
 
@@ -650,7 +654,17 @@ export type ControlMessage =
   /** A race director who is not the room's host calls a car in race `id`: to the host, which makes the call */
   | { type: 'director'; id: string; peer: string; action: DirectorAction }
   /** A race director who is not the room's host asks for a flag over race `id`: to the host, which shows it */
-  | { type: 'race_flag'; id: string; flag: RaceFlagRequest };
+  | { type: 'race_flag'; id: string; flag: RaceFlagRequest }
+  /**
+   * A car's own judging under race `id`'s flag number `n` (race-flags.ts): it went too fast under a full-course yellow,
+   * a virtual safety car or a red flag, or kept a place it took under a yellow or safety car. To the host, which makes
+   * it race control's penalty (one the race director can take back)
+   */
+  | { type: 'flag_penalty'; id: string; n: number; why: FlagPenaltyWhy };
+
+/** What a car's own judging under a race director's flag found */
+export type FlagPenaltyWhy = 'fcy' | 'vsc' | 'red' | 'pass';
+const FLAG_PENALTY_WHYS: readonly FlagPenaltyWhy[] = ['fcy', 'vsc', 'red', 'pass'];
 
 export interface ControlEnvelope {
   ctl: ControlMessage;
@@ -1541,6 +1555,11 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
     case 'race_flag': {
       const flag = sanitizeRaceFlagRequest(m.flag);
       return typeof m.id === 'string' && flag ? { type: 'race_flag', id: m.id.slice(0, 32), flag } : null;
+    }
+    case 'flag_penalty': {
+      const n = finite(m.n, 1, 1e4);
+      if (typeof m.id !== 'string' || n === null || !Number.isInteger(n) || !FLAG_PENALTY_WHYS.includes(m.why as FlagPenaltyWhy)) return null;
+      return { type: 'flag_penalty', id: m.id.slice(0, 32), n, why: m.why as FlagPenaltyWhy };
     }
     default:
       return null;

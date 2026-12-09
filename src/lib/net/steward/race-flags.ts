@@ -197,3 +197,89 @@ export class FlagJudge {
     return this.lastView;
   }
 }
+
+/** Under a full-course yellow or a virtual safety car a car that takes a place on the road gives it back within this (s) */
+export const GIVE_BACK_S = 15;
+/** A place counts as taken this far past the other car (m), and as given back once that car is this far ahead again: no flicker side by side */
+export const PASS_MARGIN_M = 5;
+export const GIVE_BACK_MARGIN_M = 2;
+/** The flag's first seconds count no pass: the field is still slowing, and the flag reached each car at its own time (s) */
+export const PASS_GRACE_S = 3;
+/** A car under this share of the flag's pace is a slow or stricken car: passing it is fine */
+export const SLOW_SHARE = 0.5;
+
+/** Another car on the road, as the player's judging sees it */
+export interface PassCar {
+  id: string;
+  code: string;
+  /** Race distance (m): laps run and the way round, so a lapped car is behind whatever the road says */
+  distM: number;
+  speedMs: number;
+  inPit: boolean;
+  /** Finished, retired, disqualified or not heard from: nobody to pass */
+  out: boolean;
+}
+
+/** A place the player took under the flag and still owes */
+export interface PassOwed {
+  id: string;
+  code: string;
+  /** Race time it must be given back by (s) */
+  dueS: number;
+}
+
+/**
+ * The player's own passes under a full-course yellow or a virtual safety car: a car it gets past on the road (not
+ * one in the pit lane, crawling or out) is owed back within GIVE_BACK_S, or it is a penalty. Places changed in the pit
+ * lane or by a car stopping don't count. Each car judges itself, as it judges its speed under the flag.
+ */
+export class FlagPassJudge {
+  /** Cars the player was not yet past last frame */
+  private ahead = new Set<string>();
+  private owed = new Map<string, PassOwed>();
+
+  /** One frame; the places owed whose time ran out this frame (each a penalty) */
+  tick(inp: {
+    raceTimeS: number;
+    now: FlagNow;
+    /** The flag's pace here (m/s): a yellow's limit, the safety car's reference */
+    paceMs: number;
+    ownDistM: number;
+    ownInPit: boolean;
+    judged: boolean;
+    cars: readonly PassCar[];
+  }): PassOwed[] {
+    const due: PassOwed[] = [];
+    const byId = new Map(inp.cars.map((c) => [c.id, c]));
+    for (const [id, o] of this.owed) {
+      const c = byId.get(id);
+      // Given back, or the car left the road (the pit lane, out of the race): settled
+      if (!c || c.out || c.inPit || c.distM > inp.ownDistM + GIVE_BACK_MARGIN_M || !inp.judged) {
+        this.owed.delete(id);
+        continue;
+      }
+      if (inp.raceTimeS >= o.dueS) {
+        this.owed.delete(id);
+        due.push(o);
+      }
+    }
+    const neutral = (inp.now.kind === 'fcy' || inp.now.kind === 'vsc') && inp.now.sinceS >= PASS_GRACE_S;
+    if (neutral && inp.judged && !inp.ownInPit) {
+      for (const id of this.ahead) {
+        const c = byId.get(id);
+        if (!c || c.out || c.inPit || c.speedMs < inp.paceMs * SLOW_SHARE || this.owed.has(id)) continue;
+        if (inp.ownDistM > c.distM + PASS_MARGIN_M) this.owed.set(id, { id, code: c.code, dueS: inp.raceTimeS + GIVE_BACK_S });
+      }
+    }
+    this.ahead.clear();
+    for (const c of inp.cars) if (!c.out && c.distM + PASS_MARGIN_M >= inp.ownDistM) this.ahead.add(c.id);
+    return due;
+  }
+
+  /** The place owed soonest, for the HUD */
+  first(): PassOwed | null {
+    let best: PassOwed | null = null;
+    for (const o of this.owed.values()) if (!best || o.dueS < best.dueS) best = o;
+    return best;
+  }
+}

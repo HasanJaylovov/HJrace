@@ -144,6 +144,10 @@ export class StewardClient {
           return tx('game.raceControl.reasonFcy');
         case 'vsc':
           return tx('game.raceControl.reasonVsc');
+        case 'red_flag':
+          return tx('game.raceControl.reasonRedFlag');
+        case 'neutral_pass':
+          return tx('game.raceControl.reasonNeutralPass');
         case 'unserved':
           return tx('game.raceControl.reasonUnserved');
         default:
