@@ -373,8 +373,9 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const silentEvents = m.silentEvents ?? [];
   const viewHas = (r: string, v: string) =>
     roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
+  // (and an event its source leaves silent outright: Yezhrod's Vanwall's backfire events play nothing)
   const hasRole = (r: string) =>
-    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
+    roles.has(r) || silentEvents.includes(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),
