@@ -490,7 +490,10 @@ function StandingsTable({ table }: { table: ReturnType<typeof standings> }) {
                 {d.tied ? "=" : ""}
               </td>
               <td className="py-2 pe-4">
-                <span className="block font-medium text-lc-chalk">{d.name}</span>
+                <span className="block font-medium text-lc-chalk">
+                  {d.number ? <span className="lc-data me-1.5 text-lc-slate">#{d.number}</span> : null}
+                  {d.name}
+                </span>
                 {d.team ? <span className="block text-[12px] text-lc-slate">{d.team}</span> : null}
               </td>
               <td className="lc-data py-2 pe-4 text-end text-[16px] text-lc-chalk">{pointsText(d.points)}</td>

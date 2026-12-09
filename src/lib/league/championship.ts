@@ -5,6 +5,7 @@
  * round's results file, so anyone can open it and get the same standings. Nothing is uploaded. No DOM.
  */
 import { RESULTS_FORMAT, type ResultsFile, type ResultsRow, type ResultsStatus } from '@/lib/net/results-export';
+import { entryFields } from '@/lib/net/entry-list';
 
 export const CHAMPIONSHIP_FORMAT = 'librecorsa-championship/1';
 
@@ -86,6 +87,9 @@ export interface DriverStanding {
   key: string;
   name: string;
   code: string;
+  /** The car number they raced under last (a room's entry list) */
+  number?: string;
+  /** Their team: the championship's entry list's, or else the one they raced for last */
   team?: string;
   position: number;
   /** Points counted (dropped rounds left out) */
@@ -159,7 +163,7 @@ export function readResultsFile(raw: unknown): { file: ResultsFile } | { error: 
     if (!name) continue;
     rows.push({
       position: Math.max(1, Math.round(finiteOr(r.position, rows.length + 1) as number)),
-      driver: { code: cleanText(d.code, 8) || name.slice(0, 3).toUpperCase(), name, ...(d.ai === true ? { ai: true as const } : {}) },
+      driver: { code: cleanText(d.code, 8) || name.slice(0, 3).toUpperCase(), name, ...(d.ai === true ? { ai: true as const } : {}), ...entryFields({ number: d.number as string, team: d.team as string }) },
       ...(typeof r.car === 'string' ? { car: cleanText(r.car, 60) } : {}),
       grid: finiteOr(r.grid, null),
       status: STATUSES.includes(r.status as ResultsStatus) ? (r.status as ResultsStatus) : 'finished',
@@ -307,9 +311,18 @@ function nameResolver(entries: readonly ChampionshipEntry[]): (name: string) => 
 }
 
 /** One round scored: each driver's result by key */
-function scoreRound(file: ResultsFile, settings: ChampionshipSettings, resolve: ReturnType<typeof nameResolver>): Map<string, { result: RoundResult; name: string; code: string }> {
+/** A driver's round: their result, and who they were in it (as raced, with the room's entry list) */
+interface ScoredRound {
+  result: RoundResult;
+  name: string;
+  code: string;
+  number?: string;
+  team?: string;
+}
+
+function scoreRound(file: ResultsFile, settings: ChampionshipSettings, resolve: ReturnType<typeof nameResolver>): Map<string, ScoredRound> {
   const pts = settings.points;
-  const out = new Map<string, { result: RoundResult; name: string; code: string }>();
+  const out = new Map<string, ScoredRound>();
   const rows = file.classification.filter((r) => settings.aiScore || !r.driver.ai).sort((a, b) => a.position - b.position);
   // Pole: the best grid place among the cars that score
   let poleKey: string | null = null;
@@ -322,7 +335,12 @@ function scoreRound(file: ResultsFile, settings: ChampionshipSettings, resolve: 
     if (out.has(key)) return; // the same driver twice in one race (two names merged): the better place stands
     const scores = r.status === 'finished' || r.status === 'running' || (r.status === 'dnf' && pts.retiredScore);
     const placePoints = scores ? (pts.places[i] ?? 0) : 0;
-    out.set(key, { result: { place: i + 1, status: r.status, points: placePoints, pole: false, fastestLap: false, dropped: false }, name: r.driver.name, code: r.driver.code });
+    out.set(key, {
+      result: { place: i + 1, status: r.status, points: placePoints, pole: false, fastestLap: false, dropped: false },
+      name: r.driver.name,
+      code: r.driver.code,
+      ...entryFields(r.driver),
+    });
     if (r.grid !== null && r.grid < bestGrid) {
       bestGrid = r.grid;
       poleKey = key;
@@ -371,6 +389,9 @@ export function standings(rounds: readonly ResultsFile[], settings: Championship
         drivers.set(key, d);
       }
       d.results[ri] = s.result;
+      // The latest round's number and team (a room's entry list), unless the championship's entry list names the team
+      if (s.number) d.number = s.number;
+      if (s.team && !resolve(s.name).entry?.team) d.team = s.team;
     }
   });
   for (const d of drivers.values()) {
@@ -449,10 +470,10 @@ const csvField = (v: string | number | null): string => {
 
 /** The standings as CSV: one row a driver, then each round's place and points */
 export function standingsCsv(s: Standings): string {
-  const head = ['Position', 'Driver', 'Code', 'Team', 'Points', 'Wins'];
+  const head = ['Position', 'Number', 'Driver', 'Code', 'Team', 'Points', 'Wins'];
   s.rounds.forEach((r, i) => head.push(`R${i + 1} ${r.track}`, `R${i + 1} points`));
   const rows = s.drivers.map((d) => {
-    const cells: (string | number | null)[] = [d.tied ? `${d.position}=` : d.position, d.name, d.code, d.team ?? '', d.points, d.wins];
+    const cells: (string | number | null)[] = [d.tied ? `${d.position}=` : d.position, d.number ?? '', d.name, d.code, d.team ?? '', d.points, d.wins];
     for (const r of d.results) cells.push(cellText(r) + (r?.dropped ? ' (dropped)' : ''), r ? r.points : null);
     return cells.map(csvField).join(',');
   });
