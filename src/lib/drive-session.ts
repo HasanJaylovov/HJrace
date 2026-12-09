@@ -323,6 +323,7 @@ import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/s
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { carMirrorsOn, clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
+import { isBroadcastFeed } from "@/lib/net/broadcast-feed";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
 import { frameHoldOf, noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
@@ -1441,7 +1442,8 @@ export class DriveSession {
       music.setLevels({
         volume: a.volume,
         muted: a.muted,
-        musicMuted: a.musicMuted,
+        // A league's broadcast feed carries the race's sound, never the game's music
+        musicMuted: a.musicMuted || isBroadcastFeed(),
         menu: a.menuMusic,
         race: a.raceMusicOn ? a.raceMusic : 0,
         results: a.replayMusic,
@@ -2642,7 +2644,9 @@ export class DriveSession {
      * stays on there so the shader warm-up compiles it (three's compile skips hidden meshes). The player's setting is
      * left as it is; each frame sets the line from it and the phase
      */
-    const racingLineShown = (on: boolean) => on && (appPhaseNow === "driving" || appPhaseNow === "loading");
+    /** A league's broadcast feed (broadcast-feed.ts): no driving aids drawn on the road, the race on the TV cameras */
+    const broadcastFeed = isBroadcastFeed();
+    const racingLineShown = (on: boolean) => on && !broadcastFeed && (appPhaseNow === "driving" || appPhaseNow === "loading");
     builtCircuit.racingLineMesh.visible = racingLineShown(settings.racingLine);
     const styleLines = (style: PlayerSettings["racingLineStyle"]) => {
       builtCircuit.racingLine.setStyle(style);
@@ -7420,6 +7424,8 @@ export class DriveSession {
       const watchRace = mpRaceOf(raceNow());
       const watching = watchRace ? watchRace.spectating || watchRace.rejoinWaiting : multiplayerSync.watching && multiplayerSync.lobby !== null && !multiplayerSync.inScheduledRace;
       const driving = !inMenu && !frozen && !replaying && !watching && !device.wheelLost;
+      // The broadcast feed films a race it watches from the trackside TV cameras
+      if (broadcastFeed && watchRace && watching && cameraOverride === null) this.setCameraOverride("tv_side");
       hudCuesHeard = driving;
       // Handed back: the driving keys still down hold from this frame, not from the browser's first key repeat
       if (frozenLastFrame && !frozen && driving && !podium.playing) restoreHeldKeys();
@@ -8526,6 +8532,7 @@ export class DriveSession {
       // The track-edge lines: on their setting while driving; in the pit lane only with the pit guide on
       const edgesShown =
         settingsNow.racingLineStyle.edges &&
+        !broadcastFeed &&
         (appPhaseNow === "driving" || appPhaseNow === "loading") &&
         (!physics.telemetry.pitLane || settingsNow.pitGuide);
       builtCircuit.updateDynamicRacingLine(physics.sMeters, physics.vxMs, shownGuide, edgesShown);
