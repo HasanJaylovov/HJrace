@@ -47,6 +47,7 @@ import {
 } from "@/lib/career/career-state";
 import { seriesById, type CareerContent } from "@/lib/career/ladder";
 import { rivalAsDriver, rivalCode } from "@/lib/career/rivals";
+import { noteLapsLed } from "@/lib/career/laps-led";
 import type { ShowContext, ShowDriver, ShowTestDay } from "@/lib/show/show-context";
 import { ReferenceLap } from "@/lib/sim/reference-lap";
 import { SHOW_CUE_MARKERS } from "@/lib/audio/music-catalog";
@@ -413,23 +414,28 @@ export function useCareerDrive(d: CareerDriveDeps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.session, commit]);
 
-  // On the way: laps led, and the result once the classification closes
+  // Laps led from every race status the session gives (the HUD's channel, each frame drawn): the page's own `race` is
+  // republished only when the race's phase or classification changes (and on a pause), so it misses the laps between.
+  // No React state is set here
+  useEffect(() => {
+    const session = d.session;
+    if (!session) return;
+    return session.subscribeTelemetry(() => {
+      const cur = careerDrive;
+      if (!cur || cur.mode !== "race" || cur.recorded || session.race.kind !== "ai") return;
+      const status = session.getTelemetry().race;
+      if (status) noteLapsLed(cur, status, cur.plan?.laps ?? 0);
+    });
+  }, [d.session]);
+
+  // On the way: laps led (again: each lap counts once), and the result once the classification closes
   const race = d.race;
   const pit = d.pit;
   const raceIsAi = d.raceIsAi;
   useEffect(() => {
     const cur = careerDrive;
     if (!cur || cur.mode !== "race" || cur.recorded || !race || !raceIsAi) return;
-    // A lap is led when the player is in front as it ends: at each new lap, and at the flag for the last one
-    if (race.phase === "racing" && race.lap > cur.lastLap) {
-      if (cur.lastLap > 0 && race.position === 1) cur.lapsLed++;
-      cur.lastLap = race.lap;
-    }
-    const total = race.totalLaps ?? cur.plan?.laps ?? 0;
-    if (race.phase === "finished" && cur.lastLap > 0 && cur.lastLap <= total && race.results?.some((r) => r.isPlayer)) {
-      if (race.position === 1) cur.lapsLed++;
-      cur.lastLap = total + 1;
-    }
+    noteLapsLed(cur, race, cur.plan?.laps ?? 0);
     if (!(race.phase === "finished" && race.resultsFinal)) return;
     const me = race.results?.find((r) => r.isPlayer);
     if (!me || !race.results) return;
