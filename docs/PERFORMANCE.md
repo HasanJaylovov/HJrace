@@ -1,15 +1,15 @@
 # Performance and troubleshooting
 
-Because LibreCorsa runs directly in your browser, frame pacing and visual quality depend on your hardware, browser, and graphics configuration. This page covers requirements, graphics settings, automatic quality scaling, offline caching, and solutions for common problems.
+LibreCorsa runs directly in your browser, so frame pacing and visual quality depend on your hardware, browser, and graphics settings.
 
 ## System requirements
 
-- **WebGL2 with hardware acceleration:** Required by every browser. If disabled, the game displays `"3D graphics are off in your browser"`.
-- **WebAssembly:** Also required: the cars and circuits are compressed and unpack in it. Microsoft Edge's enhanced security mode can turn it off on sites it doesn't know; add `librecorsa.org` to its exceptions. A browser without WebGL2 or WebAssembly gets a screen that names what's missing instead of a failed load.
-- **No installation required:** Play directly at `librecorsa.org`, or use the optional desktop and Android apps (see [Verifying downloads](DOWNLOADS.md)). The desktop app runs the game in Chrome, Edge, Brave or Chromium, so the browser's GPU and background settings apply to it too.
-- **Chrome or Edge for WebHID:** Required for direct browser wheel force feedback, DualSense adaptive triggers/haptics/lightbar, and gyro steering. See [Controls, controllers, and wheels](CONTROLS.md).
-- **Mobile devices and standalone VR headsets:** Touch-primary phones and tablets (and standalone WebXR headsets) default to **Medium** graphics with **Automatic quality** and **Sharpen** enabled, disable MSAA anti-aliasing, and load GPU-compressed KTX2 circuit textures to stay within mobile memory budgets.
-- **Installing on mobile:** Adding the site to your home screen unlocks full-screen play. On iPhone and iPad, tap **Share > Add to Home Screen** (note that iOS isolates Home Screen app storage from Safari, so it maintains separate saves). The Android app requires Android 7 or later and Chrome.
+- **WebGL2 with hardware acceleration:** Required in every browser. If it is off, LibreCorsa shows `"3D graphics are off in your browser"`.
+- **WebAssembly:** Required to unpack compressed car and circuit assets. Microsoft Edge's Enhanced Security mode can disable WebAssembly on unfamiliar sites; add `librecorsa.org` to its exceptions. If either WebGL2 or WebAssembly is missing, LibreCorsa displays a screen naming what is unavailable instead of failing to load.
+- **No installation required:** Play at `librecorsa.org`, or use the optional desktop and Android apps (see [Verifying downloads](DOWNLOADS.md)). The desktop app runs LibreCorsa inside Chrome, Edge, Brave, or Chromium, so that browser's GPU and background settings apply.
+- **Chrome or Edge for WebHID:** Required for direct browser wheel force feedback, DualSense adaptive triggers, haptics, and lightbar, and gyro steering. See [Controls, controllers, and wheels](CONTROLS.md).
+- **Mobile devices and standalone VR headsets:** Touch-primary phones, tablets, and standalone WebXR headsets default to **Medium** graphics with **Automatic quality** and **Sharpen** on, disable MSAA, and load GPU-compressed KTX2 circuit textures to stay within mobile memory budgets.
+- **Installing on mobile:** Adding the site to your home screen unlocks full-screen play. On iPhone and iPad, tap **Share > Add to Home Screen** (iOS isolates Home Screen storage from Safari, so saves are separate). The Android app requires Android 7 or later and Chrome.
 
 ## Graphics settings
 
@@ -28,32 +28,32 @@ On desktop browsers, **Medium** and **High** enable MSAA anti-aliasing; on phone
 - **Render resolution:** Scales internal rendering from `50%` to `150%` in `5%` increments (`100%` default), multiplied on top of the active preset.
 - **Driver body:** Shows drivers' bodies and arms inside cars that have them (`Off` by default; helmets always render).
 - **Sharpen:** Post-scaling edge and tarmac sharpening (`"Crisps edges and tarmac after scaling"`). Enabled by default on phones and tablets.
-- **Frame rate:** `Full` or `30 fps` (`"30 fps lowers heat on mobile"`). Caps rendering only: input polling, 500 Hz vehicle physics, multiplayer networking, and lap timing continue running at full rate.
-- **Automatic quality:** Dynamically trims visual load on sustained slowdowns (`"Steps down on sustained frame drops"`). Enabled by default on mobile; off by default on desktop.
+- **Frame rate:** `Full` or `30 fps` (`"30 fps lowers heat on mobile"`). Caps rendering only: input polling, 500 Hz vehicle physics, multiplayer networking, and lap timing still run at full rate.
+- **Automatic quality:** Trims visual load on sustained slowdowns (`"Steps down on sustained frame drops"`). On by default on mobile; off on desktop.
 - **Lowest resolution (Advanced):** Sets the floor for **Automatic quality** between `60%` and `100%` (`60%` default). Setting it to `100%` limits automatic scaling to visual effects only.
 
-To restore your device's default graphics configuration, use **Reset all settings** under **Settings > Profile and data > Data**.
+To restore your device's default graphics settings, use **Reset all settings** under **Settings > Profile and data > Data**.
 
 ## Automatic quality scaling
 
-Phones and thin laptops often throttle after a few minutes as heat builds up. **Automatic quality** monitors frame times while driving and steps visual features down incrementally to keep frame pacing smooth.
+Phones and thin laptops often throttle after a few minutes as heat builds up. **Automatic quality** monitors frame times while driving and steps visual features down to keep frame pacing smooth.
 
-- **Trigger behavior:** Monitors frame times only while on track. Three consecutive slow seconds trigger one step down. It waits 20 seconds after entering the track for shader warm-up, and pauses briefly after menus, replays, pauses, or tab switches.
+- **Trigger behaviour:** Monitors frame times only while on track. Three consecutive slow seconds trigger one step down. It waits 20 seconds after entering the track for shader warm-up, and pauses briefly after menus, replays, pauses, or tab switches.
 - **Desktop step-down order:** Render resolution to `85%`, then `70%` of your configured scale → live car reflections → anti-aliasing and bloom → lighter shadows → **Sharp Low**.
-- **Mobile step-down order:** Live car reflections → bloom (if on High) → lighter shadows → render resolution to `85%`, then `70%` → **Sharp Low** (prioritizing image crispness for as long as possible).
-- **Hard floors:** Sun shadows are never disabled completely, and resolution never drops below your **Lowest resolution** setting.
-- **HUD feedback:** Each reduction shows a `"Graphics scaled down"` notice (throttled to at most once per minute), and the **Automatic quality** row in Settings lists what has been lowered. If frame rate remains low after all steps while **Frame rate** is set to `Full`, the HUD prompts `"Low FPS · 30 fps cap available in Settings"`.
-- **Session behavior:** Automatic quality never steps back up mid-session and never overwrites your saved settings. Reloading the page restores your configured baseline; switching circuits within 10 minutes starts one step higher than where the previous session ended. Manually changing any graphics setting resets the scaler.
-- **Zero simulation impact:** Physics accuracy, lap validity, and multiplayer behavior remain identical at every quality step.
+- **Mobile step-down order:** Live car reflections → bloom (if on High) → lighter shadows → render resolution to `85%`, then `70%` → **Sharp Low** (prioritising image crispness for as long as possible).
+- **Hard floors:** Sun shadows never turn off completely, and resolution never drops below **Lowest resolution**.
+- **HUD feedback:** Each reduction shows a `"Graphics scaled down"` notice (at most once per minute), and the **Automatic quality** row in Settings lists what has been lowered. If frame rate remains low after all steps while **Frame rate** is set to `Full`, the HUD prompts `"Low FPS · 30 fps cap available in Settings"`.
+- **Session behaviour:** Automatic quality never steps back up mid-session and never overwrites your saved settings. Reloading the page restores your configured baseline; switching circuits within 10 minutes starts one step higher than where the previous session ended. Manually changing any graphics setting resets the scaler.
+- **Zero simulation impact:** Physics accuracy, lap validity, and multiplayer behaviour are unaffected at every quality step.
 
 ## Asset caching and updates
 
-- **On-demand downloads:** Circuits and cars download only when you select them. The loading screen reports each file name and size, followed by `"Preparing the graphics for this graphics card"` with a count of what is ready; once everything is in it goes on to the menu by itself.
-- **Offline cache:** A service worker caches downloaded assets in your browser so repeat visits load instantly without re-downloading.
-- **Background freshness checks:** The first time a session requests a cached file, LibreCorsa asks the server if a newer copy exists, reusing your cached copy if unchanged or updating it in place if modified. When offline, or if the server doesn't respond within 6 seconds, it falls back seamlessly to the cached copy.
-- **Incremental game updates:** New releases keep your cached circuits and cars intact and only download files that actually changed.
-- **Automatic cleanup:** Assets unused for 45 days, or removed from the server, are pruned automatically. Total cache usage is capped at `1 GB` or half of the storage quota your browser grants the site (whichever is smaller), evicting least-recently-used files first.
-- **Clearing downloaded assets:** Wipe site data for `librecorsa.org` in your browser's privacy settings. Note that the in-game **Clear saved data** button leaves cached circuits/cars intact, whereas browser site-data clearing deletes everything including your driver key, so export your **Identity key** first.
+- **On-demand downloads:** Circuits and cars download only when selected. The loading screen shows each file name and size, then `"Preparing the graphics for this graphics card"` with a readiness count, before opening the menu automatically.
+- **Offline cache:** A service worker caches downloaded assets in your browser so repeat visits load without re-downloading.
+- **Background freshness checks:** On a file's first request in a session, LibreCorsa checks the server for a newer copy, reusing the cached file if unchanged or updating it in place. Offline, or if the server does not respond within 6 seconds, it uses the cached copy.
+- **Incremental game updates:** New releases keep cached circuits and cars intact and download only changed files.
+- **Automatic cleanup:** Assets unused for 45 days or removed from the server are pruned automatically. Total cache size is capped at `1 GB` or half of the browser's storage quota for the site (whichever is smaller), evicting least-recently-used files first.
+- **Clearing downloaded assets:** Clear site data for `librecorsa.org` in your browser's privacy settings. The in-game **Clear saved data** button leaves cached circuits and cars intact, whereas clearing browser site data removes everything including your driver key, so export your **Identity key** first.
 - **In-session updates:** When a new build becomes available while the game is open, the title and pause menus display `"Update ready"` with a **Reload** button (prompting for confirmation if reloading would end an active race or room).
 
 ## Saved data
@@ -63,50 +63,50 @@ Phones and thin laptops often throttle after a few minutes as heat builds up. **
 - **Driver identity key:** Signs your online leaderboard laps. Back it up or transfer it via **Settings > Profile and data > Data > Identity key** (**Save** / **Load**).
 - **Reset all settings:** `"Restores default controls, assists, display and audio"` while preserving your driver profile, setups, and lap times.
 - **Clear saved data:** `"Deletes local settings, driver key, laps, ghosts and setups"` and reloads the page.
-- **Blocked storage:** If your browser blocks site storage (common in strict private-browsing modes), the game still runs normally but cannot persist settings or laps between sessions.
+- **Blocked storage:** If your browser blocks site storage (common in strict private-browsing modes), the game runs normally but cannot save settings or laps between sessions.
 
 ## Common problems
 
 ### Black or blank screen
 
-A blank viewport usually indicates a lost WebGL context (the browser disconnected from the GPU). LibreCorsa identifies the cause with one of these messages:
+A blank viewport usually means the browser lost its WebGL context (disconnected from the GPU). LibreCorsa reports the cause with one of these messages:
 
 - **`"Your graphics driver stopped responding"`:** Click **Switch to Low and reload** or **Try again**. If you are already on Low, confirm hardware acceleration is enabled.
 - **`"The graphics were reset"`:** Often occurs after backgrounding a tab or waking from sleep. Click **Try again**.
 - **`"Your browser turned off 3D graphics for this page"`:** Click **Reload page**, or restart your browser if the screen stays blank.
 - **`"3D graphics are off in your browser"`:** Enable hardware acceleration in your browser's system settings and reload.
 
-After a visible GPU driver reset, LibreCorsa enters a gentle-start mode for two weeks: using a simpler sky and compiling only shaders currently in view at startup. Software renderers and older Intel HD / UHD GPUs always use this mode automatically. If you closed the tab on the GPU reset dialog, your next launch drops to **Low** once with the notice `"Graphics set to Low after GPU reset."`
+After a visible GPU driver reset, LibreCorsa enters gentle-start mode for two weeks, using a simpler sky and compiling only visible shaders at startup. Software renderers and older Intel HD / UHD GPUs always use this mode. If you closed the tab on the GPU reset dialog, the next launch drops to **Low** once with the notice `"Graphics set to Low after GPU reset."`
 
-On the first start on an older Intel HD / UHD / Iris chip (or with graphics acceleration off), LibreCorsa sets **Quality** to **Low** with **Automatic quality** on, once per device, unless you already changed the preset. Choosing High or Ultra on such a chip shows a line under **Quality** saying which preset suits it. With graphics acceleration off (the browser draws on the CPU), a card on the title and loading screens says where to turn it on; in Firefox and Safari a one-time card says the game runs and loads best in Chrome or Edge.
+On first launch with an older Intel HD / UHD / Iris chip (or with hardware acceleration off), LibreCorsa sets **Quality** to **Low** and enables **Automatic quality** once per device, unless you have already changed the preset. Choosing High or Ultra on those chips shows a note under **Quality** recommending a suitable preset. When hardware acceleration is off (CPU rendering), a notice on the title and loading screens explains how to turn it on; in Firefox and Safari, a one-time notice recommends Chrome or Edge for best performance and load times.
 
-If you encounter `"The simulator stopped"`, update your browser or GPU driver, ensure hardware acceleration is active, and click **Restart simulator**.
+If you see `"The simulator stopped"`, update your browser or GPU driver, check that hardware acceleration is enabled, and click **Restart simulator**.
 
 ### Low frame rate or stutter
 
 - Drop **Quality** or lower **Render resolution**.
 - Enable the `30 fps` **Frame rate** cap for consistent pacing.
-- On desktop, turn on **Automatic quality** (disabled by default on desktop).
-- Brief hitches during the first few seconds on a newly loaded circuit are caused by shader and texture warm-up; lowering resolution won't eliminate first-load compilation.
+- On desktop, turn on **Automatic quality** (off by default on desktop).
+- Brief hitches during the first few seconds on a new circuit come from shader and texture warm-up; lowering resolution will not remove first-load compilation.
 - If performance issues persist, capture a [Performance report](#performance-report) and attach it to a bug report.
 
 ### Phone overheating
 
-- Keep **Automatic quality** enabled; it is specifically designed to manage thermal throttling.
+- Keep **Automatic quality** on to manage thermal throttling.
 - Switch **Frame rate** to `30 fps` for longer sessions.
 
 ### Loading bar stalls
 
 - The status line beneath the progress bar shows the active file name and megabytes downloaded.
-- `"Preparing the graphics for this graphics card"` is the browser building the game's shaders for your GPU. It takes longest on a first visit (and after a browser or driver update); the browser keeps the result, so later visits are quicker.
-- If a file transfer makes no progress for 25 seconds, LibreCorsa aborts that asset and displays `"Some assets failed to load. Using fallback geometry."` Reload the page to retry. Shader compilation is granted a longer timeout than file downloads.
+- `"Preparing the graphics for this graphics card"` is the browser compiling shaders for your GPU. It takes longest on a first visit (and after a browser or driver update); the browser caches the compiled shaders, so later visits are quicker.
+- If a file transfer stalls for 25 seconds, LibreCorsa aborts that asset and displays `"Some assets failed to load. Using fallback geometry."` Reload the page to retry. Shader compilation has a longer timeout than file downloads.
 - If switching to another circuit fails from the menu, you stay on your current circuit (`"Track load failed. Staying on ..."`).
 
 ### No audio
 
-- Browsers start sound only after a user gesture. The loading screen goes on to the menu by itself; if you have not clicked or pressed anything on the page yet, the menu shows `"Sound starts with your first key press, click, tap or controller button."` and the sound starts with that first input.
-- Verify **Mute** (default `M` key) and **Master volume** under **Settings > Audio**. Your mute state persists across visits.
-- On-track music and the voice spotter are turned off by default; enable either under **Settings > Audio**.
+- Browsers block audio until the first user input. Because the loading screen opens the menu automatically, if you have not clicked, tapped, or pressed a key yet, the menu shows `"Sound starts with your first key press, click, tap or controller button."` and audio starts on that input.
+- Check **Mute** (default `M`) and **Master volume** under **Settings > Audio**. Mute persists across visits.
+- On-track music and the voice spotter are off by default; enable either under **Settings > Audio**.
 
 ### Controller or wheel not detected
 
@@ -117,20 +117,20 @@ See the troubleshooting section in [Controls, controllers, and wheels](CONTROLS.
 To record detailed frame-timing telemetry for a bug report:
 
 1. Open [librecorsa.org/play?perf=1](https://librecorsa.org/play?perf=1) and drive normally.
-2. Open the pause menu's **Session** tab and use **Copy** or **Save file** on the **Performance report** card (works on mobile as well as desktop).
+2. Open the pause menu's **Session** tab and use **Copy** or **Save file** on the **Performance report** card (works on desktop and mobile).
 
-The report logs an entry every 10 seconds throughout your session, recording FPS, frame times, frames exceeding 50 ms, JavaScript/simulation work share, Chrome memory usage, canvas resolution, and the active automatic quality step, plus every quality step-down event and a second-by-second breakdown of the first 30 seconds on track.
+The report logs an entry every 10 seconds (FPS, frame times, frames over 50 ms, JavaScript/simulation work share, Chrome memory usage, canvas resolution, and active automatic quality step), along with every step-down event and a second-by-second breakdown of the first 30 seconds on track.
 
 ## URL parameters
 
-You can append query parameters to `https://librecorsa.org/play` (or `http://localhost:3000/play`) to jump straight to a specific car, circuit, or diagnostic mode. Legacy links to `/` carrying game parameters automatically redirect to `/play` with all parameters intact.
+Append query parameters to `https://librecorsa.org/play` (or `http://localhost:3000/play`) to open a specific car, circuit, or diagnostic mode. Legacy `/` links with game parameters redirect to `/play` with parameters preserved.
 
 | Parameter | Values / example | Effect |
 | :-- | :-- | :-- |
 | `car` | `?car=amg-gt3` | Loads directly into the specified car ID |
 | `track` | `?track=rwanda_official` | Loads directly onto the specified circuit ID (also opens `"unlisted": true` circuits) |
 | `room` | `?room=ABCDEF` | Joins a private multiplayer room code automatically once loaded |
-| `lang` | `?lang=tr`, `?lang=en-XA` | Overrides UI language (`en-XA` enables bracketed pseudo-localization for translation checks) |
+| `lang` | `?lang=tr`, `?lang=en-XA` | Overrides UI language (`en-XA` enables bracketed pseudo-localisation for translation checks) |
 | `perf` | `?perf=1` | Enables the 10-second session **Performance report** recorder in Pause > Session |
 | `mods` | `?mods=off` | Safe mode (desktop app and dev server): lists installed mod packages in the Mods panel without loading their content |
 | `colliders` | `?colliders=1` | Renders physics collider surfaces overlaid on the 3D circuit |
