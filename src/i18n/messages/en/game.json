@@ -977,7 +977,11 @@
     "carPenaltyRescinded": "{car} · penalty rescinded",
     "directorMessage": "Race director",
     "directorMessageTo": "Race director to {car}",
-    "carSentToPits": "{car} sent to the pits"
+    "carSentToPits": "{car} sent to the pits",
+    "rejoined": "Back in the race",
+    "rejoinedDetail": "From your pit box, on lap {lap}",
+    "noRejoin": "Your car is out of this race",
+    "noRejoinDetail": "Watching it instead"
   },
   "raceFlags": {
     "fcy": "Full-course yellow",

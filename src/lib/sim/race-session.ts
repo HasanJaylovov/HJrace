@@ -33,7 +33,7 @@ import {
 import { StewardClient } from "@/lib/net/steward/steward-client";
 import { RaceSteward } from "@/lib/net/steward/race-steward";
 import type { StatePacketLike } from "@/lib/net/steward/car-history";
-import type { DirectorAction, FlagPenaltyWhy, RaceFlagKind, RaceFlagRequest, RaceFlagState, StewardCall } from "@/lib/net/wire";
+import type { DirectorAction, FlagPenaltyWhy, RaceFlagKind, RaceFlagRequest, RaceFlagState, RejoinRecord, StewardCall } from "@/lib/net/wire";
 import { PenaltyServing, DRIVE_THROUGH_LAPS, type ServingCar } from "@/lib/net/steward/penalty-serving";
 import { FLAG_PENALTY_S, FlagJudge, FlagPassJudge, flagNow, GIVE_BACK_S, nextFlag, RED_LIMIT_KMH, type FlagJudgeView, type PassCar } from "@/lib/net/steward/race-flags";
 import { LapLog, type LoggedLap } from "@/lib/net/lap-log";
@@ -336,9 +336,44 @@ export class LapClock {
     this.completedLaps.length = 0;
   }
 
-  /** The laps completed so far, first lap first: number, time (ms), valid for the lap boards */
-  completed(): { lap: number; ms: number; valid: boolean }[] {
-    return this.completedLaps.map((l) => ({ lap: l.lap, ms: Math.round(l.lapMs), valid: l.valid }));
+  /** The laps completed so far, first lap first: number, time (ms; null for one from before a rejoin the host missed), valid for the lap boards */
+  completed(): { lap: number; ms: number | null; valid: boolean }[] {
+    return this.completedLaps.map((l) => ({ lap: l.lap, ms: Number.isFinite(l.lapMs) ? Math.round(l.lapMs) : null, valid: l.valid }));
+  }
+
+  /**
+   * Back in a race after the page was reloaded (`MultiplayerRace.resumeAt`): at track position `sMeters` and race
+   * distance `distM`, at race time `raceTimeS`, with the laps the host has of this car (ms; null where one never
+   * reached it). The lap under way counts from now, and never as a best lap
+   */
+  resume(sMeters: number, distM: number, raceTimeS: number, laps: readonly (number | null)[], bestLapMs: number | null): void {
+    const L = this.lapLengthM;
+    this.prevS = sMeters;
+    this.distM = distM;
+    this.finishTimeS = null;
+    this.finishLaps = null;
+    this.lapsDone = Math.max(0, Math.floor(distM / L));
+    this.completedLaps.length = 0;
+    this.lastLapMs = null;
+    this.lastCrossingLapMs = null;
+    // Where each lap ended, from the times (a lap the host missed counts as the average): a timed race's count at its
+    // time is read off these
+    const known = laps.filter((ms): ms is number => typeof ms === "number" && ms > 0);
+    const avgMs = known.length > 0 ? known.reduce((a, b) => a + b, 0) / known.length : 0;
+    let endS = 0;
+    for (let i = 0; i < this.lapsDone; i++) {
+      const ms = laps[i] ?? null;
+      const startS = endS;
+      endS = Math.min(raceTimeS, endS + (ms ?? avgMs) / 1000);
+      this.completedLaps.push({ lap: i + 1, startS, endS, lapMs: ms ?? NaN, valid: ms !== null });
+      if (ms !== null) {
+        this.lastCrossingLapMs = ms;
+        if (ms > 1000) this.lastLapMs = ms;
+      }
+    }
+    this.bestLapMs = bestLapMs;
+    this.lapStartS = raceTimeS;
+    this.currentLapInvalid = true;
   }
 
   /** Marks the lap under way invalid (e.g. Flashback) so it never counts as this race's best lap */
@@ -562,6 +597,13 @@ export class MultiplayerRace {
   private readonly ownToServe = new Map<number, { kind: "drive_through" | "stop_go"; seconds: number; byLaps: number }>();
   /** The running order as last shown (peer ids) */
   private lastOrder: string[] = [];
+  /**
+   * Back in the race after a reload (`beginRejoin`): waiting for the host's record of the car, holding it to be put in
+   * its pit box (`takeRejoin`), then racing again
+   */
+  private rejoin: { state: "waiting" } | { state: "ready"; car: RejoinRecord } | { state: "done"; serve: RejoinRecord["serve"] } | null = null;
+  /** The player's own time penalties from before a reload (the host's record of them) */
+  private carriedPenaltyS = 0;
   /**
    * Watching, not driving: a spectator, or a room's host running the race from outside it. The field is the other
    * cars only, and race control's calls are shown for every car
@@ -1017,13 +1059,17 @@ export class MultiplayerRace {
   }
 
   /** A race control call from the race server or the room's host (or this host's own steward) */
-  applyStewardCall(call: StewardCall): void {
+  applyStewardCall(call: StewardCall, replay = false): void {
     this.callLog.set(call.n, call);
-    this.stewards.apply(call, this.latestFrame?.raceTimeS ?? 0);
+    // (one sent again to a player who came in late is from when it was made: never news, and never sends a car anywhere)
+    this.stewards.apply(call, replay ? call.atS : (this.latestFrame?.raceTimeS ?? 0), replay);
+    // Sent back to the pits: the host's count of a pit lane visit starts once the car has left the one it is put in
+    if (call.kind === "pits" && !replay && this.book) this.serving.placeInPit(call.peer);
     if (call.peer !== this.localPeerId) return;
     if (call.kind === "drive_through" || call.kind === "stop_go") {
       const laps = Math.max(0, Math.floor(this.lapClock.distM / this.lapLengthM));
       this.ownToServe.set(call.n, { kind: call.kind, seconds: call.seconds ?? 0, byLaps: laps + (call.withinLaps ?? DRIVE_THROUGH_LAPS) });
+      this.fixServeLaps();
     } else if (call.kind === "served" || call.kind === "cleared") {
       if (call.clears === undefined) this.ownToServe.clear();
       else this.ownToServe.delete(call.clears);
@@ -1276,6 +1322,8 @@ export class MultiplayerRace {
       });
     }
     for (const r of this.remote.values()) {
+      // A car gone from the room (its page reloaded, its connection down) keeps what it has to serve until it is back
+      if (!this.present.has(r.id)) continue;
       const f = this.flagState.get(r.id);
       cars.push({
         id: r.id,
@@ -1283,7 +1331,7 @@ export class MultiplayerRace {
         speedMs: r.speedMs,
         inPit: f?.pit === true,
         finished: r.finishTimeS !== null || book.reports[r.id] !== undefined,
-        out: !!r.dnf || this.stewards.isOut(r.id) || !this.present.has(r.id),
+        out: !!r.dnf || this.stewards.isOut(r.id),
       });
     }
     let tally = false;
@@ -1427,7 +1475,87 @@ export class MultiplayerRace {
 
   /** The player's own penalties so far (s), its own judging's (race control's are the host's, in its book) */
   get totalPenaltyS(): number {
-    return this.penaltyS;
+    return this.penaltyS + this.carriedPenaltyS;
+  }
+
+  /** The race is past its lights out (or its rolling start's formation) at host time `hostMs` */
+  underWay(hostMs: number): boolean {
+    return hostMs >= this.lightsOutHostMs;
+  }
+
+  /**
+   * This client took the race up after it started, with a car on its grid (its page was reloaded): the car waits off
+   * the road, unseen, for the host's record of it (`takeRejoinRecord`)
+   */
+  beginRejoin(): void {
+    if (!this.spectating) this.rejoin = { state: "waiting" };
+  }
+
+  /** Waiting to be back in the race: the car is held off the road and sends nothing */
+  get rejoinWaiting(): boolean {
+    return this.rejoin !== null && this.rejoin.state !== "done";
+  }
+
+  /** The host's record of the car, for a rejoin (multiplayer-sync.ts `resume`) */
+  takeRejoinRecord(car: RejoinRecord): void {
+    if (this.rejoin?.state === "waiting") this.rejoin = { state: "ready", car };
+  }
+
+  /** Once, when the host's record is in: the car goes to its pit box (drive-session.ts), then `resumeAt` */
+  takeRejoin(): RejoinRecord | null {
+    return this.rejoin?.state === "ready" ? this.rejoin.car : null;
+  }
+
+  /**
+   * Puts the car back in the race at track position `sMeters` (its pit box) at race time `raceTimeS`, from the host's
+   * record: the race distance there that is no further on than where it had got to (a pit box on the lap still ahead
+   * is a lap back; before the line on the opening lap it starts from the pit lane), its laps, best lap and own time
+   * penalties, and the laps left for its drive-throughs and stop-gos
+   */
+  resumeAt(sMeters: number, raceTimeS: number, car: RejoinRecord): void {
+    const L = this.lapLengthM;
+    const fromLine = sMeters > L / 2 ? sMeters - L : sMeters;
+    const distM = car.dist <= fromLine ? fromLine : car.dist - ((((car.dist - sMeters) % L) + L) % L);
+    this.lapClock.resume(sMeters, distM, raceTimeS, car.laps, car.best);
+    this.passJudge.reset();
+    this.carriedPenaltyS = car.pen;
+    this.rejoin = { state: "done", serve: car.serve };
+    this.fixServeLaps();
+    this.announceLocal("info", tx("game.raceControl.rejoined"), tx("game.raceControl.rejoinedDetail", { lap: this.lapClock.lapsDone + 1 }));
+  }
+
+  /** The player's drive-throughs and stop-gos as the host counts their laps left (after a rejoin) */
+  private fixServeLaps(): void {
+    if (this.rejoin?.state !== "done") return;
+    const laps = Math.max(0, Math.floor(this.lapClock.distM / this.lapLengthM));
+    for (const { n, laps: left } of this.rejoin.serve) {
+      const own = this.ownToServe.get(n);
+      if (own) own.byLaps = laps + left;
+    }
+  }
+
+  /**
+   * The host: its record of a car whose player took the race up again (`rejoin`), or null when it can't come back:
+   * not on the grid, finished, out of the race, or the result final. From then on the car has to leave the pit lane
+   * before a pit lane visit serves anything
+   */
+  rejoinRecord(peer: string): RejoinRecord | null {
+    const book = this.book;
+    if (!book || book.final || peer === this.localPeerId || !this.start.grid.includes(peer)) return null;
+    const r = this.remote.get(peer);
+    if (!r || r.finishTimeS !== null || book.reports[peer] || r.dnf || this.stewards.isOut(peer) || this.directorDq.has(peer)) return null;
+    const lapsDone = this.lapsDoneOf(peer);
+    const logged = this.lapLog.laps(peer);
+    const laps: (number | null)[] = [];
+    for (let n = 1; n <= lapsDone; n++) laps.push(logged.find((l) => l.lap === n)?.ms ?? null);
+    this.serving.placeInPit(peer);
+    return {
+      dist: this.lastSeenS.has(peer) ? Math.round(r.distM * 10) / 10 : 0,
+      laps,
+      best: r.bestLapMs,
+      pen: r.penaltyS ?? 0,
+      serve: this.serving.of(peer).map((p) => ({ n: p.n, laps: Math.max(0, p.issuedLaps + p.withinLaps - lapsDone) })),
+    };
   }
 
   private announceFlag(f: RaceFlagState): void {
@@ -1604,6 +1732,11 @@ export class MultiplayerRace {
   /** Records a local Race Control penalty banner shown immediately in the multiplayer HUD feed */
   announceLocalPenalty(seconds: number, detail: string): void {
     this.announceLocal("penalty", tx("game.raceControl.yourPenalty", { seconds }), detail);
+  }
+
+  /** A note of this client's own on the race control feed */
+  announceInfo(text: string, detail?: string): void {
+    this.announceLocal("info", text, detail);
   }
 
   /** A race control message of this client's own on the feed (a flag, a penalty it judged itself) */
