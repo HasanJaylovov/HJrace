@@ -215,7 +215,14 @@ export interface MpRaceRules {
   stewards?: boolean;
   /** A private room's racing line rule; default (and always in an open race) 'player', each player's own choice */
   racingLine?: MpRacingLineRule;
+  /**
+   * Pit stops each car has to make (MP_PIT_STOPS), a private room's; absent: none. Its host judges them
+   * (mandatory-stops.ts); a stop missed by the flag is time on the car
+   */
+  pitStops?: number;
 }
+/** The mandatory pit stops a private room's host can ask for */
+export const MP_PIT_STOPS = [0, 1, 2] as const;
 /** A private room (a code friends share) or a public one (a scheduled or quick race anyone may enter) */
 export type RoomKind = 'private' | 'public';
 
@@ -523,6 +530,7 @@ export type StewardCallKind =
  * Why race control called. `blue_flag`: holding up a car lapping it (blue-flag-rule.ts). `race_director`: a private
  * room's race director gave the call by hand (race-session.ts `directorCall`). `fcy`, `vsc`: too fast under a
  * full-course yellow or a virtual safety car (race-flags.ts). `unserved`: a drive-through or stop-go not served in time.
+ * `mandatory_stop`: the room's required pit stops not made by the flag (mandatory-stops.ts).
  * A build from before any of them drops such a call (`sanitizeControl`), and its penalty still reaches it in the result
  */
 export type StewardReason =
@@ -540,7 +548,8 @@ export type StewardReason =
   | 'vsc'
   | 'red_flag'
   | 'neutral_pass'
-  | 'unserved';
+  | 'unserved'
+  | 'mandatory_stop';
 export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = [
   'investigation',
   'nfa',
@@ -572,6 +581,7 @@ export const STEWARD_REASONS: readonly StewardReason[] = [
   'red_flag',
   'neutral_pass',
   'unserved',
+  'mandatory_stop',
 ];
 
 /** One race control call, about one car */
@@ -681,8 +691,8 @@ export type FlagPenaltyWhy = 'fcy' | 'vsc' | 'red' | 'pass';
 
 /**
  * A car back in a room's race after its page was reloaded, as the host last had it: race distance (m), each lap's time
- * (ms; null where it never reached the host), its best lap, its own time penalties (s), and the laps it has left to
- * serve each drive-through or stop-go, by call number
+ * (ms; null where it never reached the host), its best lap, its own time penalties (s), the laps it has left to serve
+ * each drive-through or stop-go, by call number, and the pit stops it has made (absent from older hosts: none)
  */
 export interface RejoinRecord {
   dist: number;
@@ -690,6 +700,7 @@ export interface RejoinRecord {
   best: number | null;
   pen: number;
   serve: { n: number; laps: number }[];
+  stops?: number;
 }
 
 /** The most laps a rejoin record carries */
@@ -721,7 +732,8 @@ function sanitizeRejoinRecord(v: unknown): RejoinRecord | null {
     if (n === null || left === null || !Number.isInteger(n) || !Number.isInteger(left)) return null;
     serve.push({ n, laps: left });
   }
-  return { dist, laps, best: best === null ? null : Math.round(best), pen, serve };
+  const stops = finite(r.stops, 0, 10);
+  return { dist, laps, best: best === null ? null : Math.round(best), pen, serve, ...(stops ? { stops: Math.round(stops) } : {}) };
 }
 
 export interface ControlEnvelope {
@@ -980,6 +992,7 @@ export function sanitizeRaceRules(v: unknown): MpRaceRules | undefined {
   const out: MpRaceRules = { preset, trackLimits, penalties, damage, stewards: r.stewards === true };
   // Absent from older hosts, and kept out where it is not valid: each player's own racing line
   if (MP_RACING_LINE_RULES.includes(r.racingLine as MpRacingLineRule)) out.racingLine = r.racingLine as MpRacingLineRule;
+  if (r.pitStops !== 0 && (MP_PIT_STOPS as readonly unknown[]).includes(r.pitStops)) out.pitStops = r.pitStops as number;
   return out;
 }
 
@@ -993,8 +1006,11 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   const manualStart = typeof st.manualStart === 'boolean' ? st.manualStart : undefined;
   const gridOrder = asGridOrder(st.gridOrder);
   const rules = sanitizeRaceRules(st.rules);
-  // An open race leaves the racing line to each player
-  if (rules && roomKind === 'public') delete rules.racingLine;
+  // An open race leaves the racing line to each player, and has no pit crew
+  if (rules && roomKind === 'public') {
+    delete rules.racingLine;
+    delete rules.pitStops;
+  }
   const rawQuali = asQualifyingMinutes(st.qualifyingMinutes);
   const qualifyingMinutes: MpQualifyingMinutes | undefined = roomKind === 'public' ? 0 : rawQuali;
   // AI drivers run on a private room's host only: an open race has none
