@@ -20,6 +20,7 @@ import type { RulePresetId, TrackLimitsChoice } from '../sim/race-rules';
 import type { DamageLevel } from '../sim/car-damage';
 import type { CarClassId } from '../cars/car-registry';
 import { isRaceMinutes, TIMED_RACE_MAX_LAPS } from '../sim/race-length';
+import { entryFields } from './entry-list';
 
 // The car state packet travels in binary (state-codec.ts); everything else is JSON
 export {
@@ -352,6 +353,9 @@ export interface LobbyPlayer {
   spectator?: true;
   /** The host made this member a race director: its calls and flags go through the host (a host always is one) */
   director?: true;
+  /** A private room's entry list (entry-list.ts), as its host gave it: the car's number (1-3 digits) and the team */
+  number?: string;
+  team?: string;
 }
 
 /** Race control's flag over the whole race (race-flags.ts): green, a full-course yellow, a virtual safety car, red, chequered */
@@ -1251,6 +1255,7 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
             ...(finite(q.sr, 0, 100) !== null ? { sr: Math.round((q.sr as number) * 10) / 10 } : {}),
             ...(q.spectator === true ? { spectator: true as const } : {}),
             ...(q.director === true ? { director: true as const } : {}),
+            ...entryFields({ number: q.number as string, team: q.team as string }),
           },
         ];
       });

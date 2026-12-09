@@ -25,6 +25,7 @@ import type { WeatherSyncState } from './weather';
 import type { TyreVisualState } from './simulator-car';
 import type { GroundQuery } from './f12026-car/TrackColliderQuery';
 import { getOnlineConfig, onlineApiBase, onlineSocketUrl, readOnlineConfig } from '@/lib/net/online-config';
+import { EntryList, entryFields, numberHolder, type Entry } from '@/lib/net/entry-list';
 import {
   buildRaceGrid,
   helloRoomAiLimit,
@@ -705,6 +706,8 @@ export class MultiplayerSyncManager {
   private memberSeenMs = new Map<string, number>();
   /** Host: members dropped for silence, kept so their next packet puts them back (a guest only says hello once) */
   private lapsedMembers = new Map<string, LobbyPlayer>();
+  /** Host: its private room's entry list (entry-list.ts), read when first needed */
+  private entryListStore: EntryList | null = null;
   private lobbySettings: LobbySettings = withLobbyDefaults({ trackId: DEFAULT_TRACK_ID, laps: 5, collisions: 'ghost_lap1', carClass: 'any' });
   /** Host: the start was picked by hand in this room, so picking a class no longer sets it (`setLobbySettings`) */
   private startTypePicked = false;
@@ -2551,6 +2554,31 @@ export class MultiplayerSyncManager {
     return true;
   }
 
+  private get entryList(): EntryList {
+    return (this.entryListStore ??= new EntryList());
+  }
+
+  /** Host: a driver's car number and team from its entry list (none in a scheduled race) */
+  private entryOf(name: string): Entry {
+    return this.inScheduledRace ? {} : this.entryList.get(name);
+  }
+
+  /**
+   * Host of a private room: a driver's car number and team (entry-list.ts), kept for their name for the next race
+   * night too; nothing in it clears them. `taken`: another driver in the room has that number
+   */
+  public setEntry(peerId: string, entry: Entry): 'ok' | 'taken' | 'none' {
+    if (!this.isHost || this.inScheduledRace) return 'none';
+    const players = this.lobbyPlayers();
+    const p = players.find((x) => x.peerId === peerId);
+    if (!p) return 'none';
+    const fields = entryFields(entry);
+    if (fields.number && numberHolder(players, peerId, fields.number)) return 'taken';
+    this.entryList.set(p.name, fields);
+    this.broadcastLobby();
+    return 'ok';
+  }
+
   /** This client is a race director of its room: its host, or a member the host made one */
   public get isDirector(): boolean {
     if (this.isHost) return !this.inScheduledRace;
@@ -2683,7 +2711,8 @@ export class MultiplayerSyncManager {
     };
     const raw = [me, ...this.members.values()];
     const codes = dedupeDriverCodes(raw.map((p) => ({ id: p.peerId, code: p.code, name: p.name })));
-    return raw.map((p) => ({ ...p, code: codes.get(p.peerId) ?? p.code }));
+    // Numbers and teams as the entry list has them now (a guest's own hello never carries one)
+    return raw.map(({ number: _n, team: _t, ...p }) => ({ ...p, code: codes.get(p.peerId) ?? p.code, ...this.entryOf(p.name) }));
   }
 
   private broadcastLobby(): void {
