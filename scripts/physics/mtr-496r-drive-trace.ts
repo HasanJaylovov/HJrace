@@ -8,9 +8,11 @@
  *   3 s in 6th, a lift, hard braking with its down-shifts to 50 km/h, braking to a stop and idle.
  * - `limiter`: on the paddles, a pull in 1st, 2.5 s on the limiter in 2nd, a pull to the limiter in 3rd held 1.5 s, a
  *   lift, one down-shift and a coast.
+ * - `preview`: on the paddles, idle, a launch with each up-shift a moment after the revs reach the limiter, to 5th,
+ *   3 s in 5th, a 2 s lift, hard braking with a down-shift each time the lower gear lands under 8500 rpm, a stop and idle.
  * - `pit`: the pit limiter at 60 km/h, the pedal flat for 5 s against it, then off and braking to a stop.
  *
- *   npx tsx scripts/physics/mtr-496r-drive-trace.ts [out.csv] [--scenario drive|limiter|pit] [--idle 2] [--aids semi_pro]
+ *   npx tsx scripts/physics/mtr-496r-drive-trace.ts [out.csv] [--scenario drive|limiter|pit|preview] [--idle 2] [--aids semi_pro]
  */
 import { writeFileSync } from 'node:fs';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
@@ -24,13 +26,13 @@ const opt = (name: string, fallback: string) => {
 };
 const positional = argv.filter((a, i) => !a.startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--')));
 const SCENARIO = opt('scenario', 'drive');
-if (!['drive', 'limiter', 'pit'].includes(SCENARIO)) throw new Error('--scenario: drive, limiter or pit');
+if (!['drive', 'limiter', 'pit', 'preview'].includes(SCENARIO)) throw new Error('--scenario: drive, limiter, pit or preview');
 const IDLE_S = Number(opt('idle', '2'));
 
 const DT = 1 / 500;
 const car = createMtr496rSim(createFlatTestTrack());
 car.assistPreset = opt('aids', 'semi_pro') as typeof car.assistPreset;
-car.autoGearbox = SCENARIO !== 'limiter';
+car.autoGearbox = SCENARIO !== 'limiter' && SCENARIO !== 'preview';
 car.teleportToDistance(500, 0, 0);
 
 const rows: string[] = ['t,rpm,throttle,gear,kmh,shaftRadS,shaftNm,brake,tcActive,tcCut'];
@@ -139,6 +141,49 @@ if (SCENARIO === 'drive') {
       if (phaseT > 1.5) go('coast');
     } else {
       if (phaseT > 1.5) break;
+    }
+    step(input);
+    phaseT += DT;
+    sinceShift += DT;
+  }
+} else if (SCENARIO === 'preview') {
+  // On the paddles: each up-shift 0.25 s after the revs reach the limiter, to 5th; 3 s in 5th, a lift, then hard braking with a
+  // down-shift each time the lower gear lands under 8500 rpm, to a stop
+  const { ratios, gears } = MTR_496R_CONFIG.gearbox;
+  const redline = gears.redline_rpm;
+  let phase: 'idle' | 'pull' | 'lift' | 'brake' | 'stop' | 'idle2' = 'idle';
+  let phaseT = 0;
+  let sinceShift = 1;
+  let atLimiter = 0;
+  const go = (p: typeof phase) => ((phase = p), (phaseT = 0));
+  while (t < 60) {
+    const tel = car.telemetry;
+    const kmh = car.vxMs * 3.6;
+    const gear = tel.gear;
+    const lower = gear > 1 ? (tel.rpm * ratios[gear - 2]) / ratios[gear - 1] : Infinity;
+    const input: Input = { throttle: 0, brake: 0, analogSteer: 0 };
+    if (phase === 'idle') {
+      input.brake = 1;
+      if (gear === 0 && phaseT > 0.2 && sinceShift > 0.3) (input.shiftUp = true), (sinceShift = 0);
+      if (phaseT > IDLE_S) go('pull');
+    } else if (phase === 'pull') {
+      input.throttle = 1;
+      atLimiter = tel.rpm > redline - 150 ? atLimiter + DT : atLimiter;
+      if (gear < 5 && atLimiter > 0.25 && sinceShift > 0.3) (input.shiftUp = true), (sinceShift = 0), (atLimiter = 0);
+      // (5th tops out under the limiter: 3 s in it)
+      if (gear === 5 && sinceShift > 3) go('lift');
+    } else if (phase === 'lift') {
+      if (phaseT > 2) go('brake');
+    } else if (phase === 'brake') {
+      input.brake = phaseT < 0.15 ? phaseT / 0.15 : 1;
+      if (gear > 1 && lower < 8500 && sinceShift > 0.3) (input.shiftDown = true), (sinceShift = 0);
+      if (kmh < 40) go('stop');
+    } else if (phase === 'stop') {
+      input.brake = 0.5;
+      if (kmh < 0.5) go('idle2');
+    } else {
+      input.brake = 1;
+      if (phaseT > 3) break;
     }
     step(input);
     phaseT += DT;
