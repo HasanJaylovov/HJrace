@@ -13,6 +13,7 @@ import type { RaceControlFeedMessage } from '../../../types/f1';
 import type { StewardCall } from '../wire';
 import { RACE_GHOST_S } from './race-steward';
 import { PROBATION_RACES } from '../safety-rating';
+import { MISSED_STOP_S } from './mandatory-stops';
 
 /** A message stays on the feed this long (s); a warning with a countdown, until its time is up */
 const MESSAGE_LIFE_S = 6;
@@ -153,6 +154,8 @@ export class StewardClient {
           return tx('game.raceControl.reasonNeutralPass');
         case 'unserved':
           return tx('game.raceControl.reasonUnserved');
+        case 'mandatory_stop':
+          return tx('game.pit.stopMissed', { count: Math.max(1, Math.round((call.seconds ?? MISSED_STOP_S) / MISSED_STOP_S)) });
         default:
           return '';
       }
@@ -169,6 +172,7 @@ export class StewardClient {
         if (call.reason === 'race_director') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.reasonRaceDirector') };
         if (call.reason === 'blue_flag') return { kind: 'warning', text: tx('game.raceControl.blueFlagWarning'), detail: tx('game.raceControl.letThrough', { car: other }) };
         if (call.reason === 'weaving') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: tx('game.raceControl.reasonWeaving') };
+        if (call.reason === 'mandatory_stop') return { kind: 'warning', text: tx('game.raceControl.warning'), detail: reason() };
         const wrongWay = call.reason === 'wrong_way';
         const advice = tx(wrongWay ? 'game.raceControl.wrongWayDetail' : 'game.raceControl.blockingDetail');
         const detail = call.next && inS > 0 ? tx(call.next === 'pits' ? 'game.raceControl.pitsIn' : 'game.raceControl.removedIn', { detail: advice, seconds: inS }) : advice;

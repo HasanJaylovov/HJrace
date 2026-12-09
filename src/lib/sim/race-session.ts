@@ -35,6 +35,7 @@ import { RaceSteward } from "@/lib/net/steward/race-steward";
 import type { StatePacketLike } from "@/lib/net/steward/car-history";
 import type { DirectorAction, FlagPenaltyWhy, RaceFlagKind, RaceFlagRequest, RaceFlagState, RejoinRecord, StewardCall } from "@/lib/net/wire";
 import { PenaltyServing, DRIVE_THROUGH_LAPS, type ServingCar } from "@/lib/net/steward/penalty-serving";
+import { MandatoryStops, stopsRequiredFor } from "@/lib/net/steward/mandatory-stops";
 import { FLAG_PENALTY_S, FlagJudge, FlagPassJudge, flagNow, GIVE_BACK_S, nextFlag, RED_LIMIT_KMH, type FlagJudgeView, type PassCar } from "@/lib/net/steward/race-flags";
 import { LapLog, type LoggedLap } from "@/lib/net/lap-log";
 import type { IncidentRecord } from "@/lib/net/results-export";
@@ -578,6 +579,8 @@ export class MultiplayerRace {
   /** Drive-throughs and stop-gos still to serve (the room's host judges them, penalty-serving.ts) */
   private readonly serving = new PenaltyServing();
   private servingAtS: number | null = null;
+  /** The room's mandatory pit stops (the host judges them, mandatory-stops.ts) */
+  private readonly stops: MandatoryStops;
   /** The race's flag as the host's lobby has it (race-flags.ts), and this car's own judging under it */
   private readonly flagJudge = new FlagJudge();
   /** The player's places taken under a yellow or safety car, to give back (race-flags.ts) */
@@ -646,9 +649,11 @@ export class MultiplayerRace {
     readonly localPeerId: string,
     private readonly identity: { name: string; code: string; color: string },
     roster: readonly { peerId: string; name: string; code: string; color: string }[],
-    options: { spectating?: boolean } = {}
+    /** `pitLane`: the circuit has one (without, no stop is asked for) */
+    options: { spectating?: boolean; pitLane?: boolean } = {}
   ) {
     this.spectating = options.spectating === true;
+    this.stops = new MandatoryStops(stopsRequiredFor(start.rules?.pitStops, start.laps, options.pitLane === true));
     this.lapClock = new LapClock(lapLengthM);
     this.timeLimitS = raceTimeLimitS(start);
     this.lightsOutHostMs =
@@ -1047,6 +1052,8 @@ export class MultiplayerRace {
     if (finishProblem(book, peerId, finish, { minLapS: this.lapLengthM / 100, raceTimeS, sentState }) !== null) return;
     addFinish(book, peerId, finish, raceTimeS * 1000);
     this.steward?.finished(peerId);
+    // What the car still owes is judged now, before its result: the last car home makes the result final at once
+    if (this.sendDirector) this.directorJudge(raceTimeS, 0);
     this.publishResult(raceTimeS);
   }
 
@@ -1064,7 +1071,10 @@ export class MultiplayerRace {
     // (one sent again to a player who came in late is from when it was made: never news, and never sends a car anywhere)
     this.stewards.apply(call, replay ? call.atS : (this.latestFrame?.raceTimeS ?? 0), replay);
     // Sent back to the pits: the host's count of a pit lane visit starts once the car has left the one it is put in
-    if (call.kind === "pits" && !replay && this.book) this.serving.placeInPit(call.peer);
+    if (call.kind === "pits" && !replay && this.book) {
+      this.serving.placeInPit(call.peer);
+      this.stops.placeInPit(call.peer);
+    }
     if (call.peer !== this.localPeerId) return;
     if (call.kind === "drive_through" || call.kind === "stop_go") {
       const laps = Math.max(0, Math.floor(this.lapClock.distM / this.lapLengthM));
@@ -1309,6 +1319,13 @@ export class MultiplayerRace {
     const t = frame.raceTimeS;
     const dtS = this.servingAtS === null ? 0 : Math.max(0, Math.min(0.25, t - this.servingAtS));
     this.servingAtS = t;
+    this.directorJudge(t, dtS);
+  }
+
+  /** The director's judging of every car at race time `t`, `dtS` on from the last: penalties served, stops made, and at the flag what is still owed */
+  private directorJudge(t: number, dtS: number): void {
+    const book = this.book;
+    if (!book || !this.sendDirector) return;
     const L = this.lapLengthM;
     const cars: ServingCar[] = [];
     if (!this.spectating && book.grid.includes(this.localPeerId)) {
@@ -1338,7 +1355,11 @@ export class MultiplayerRace {
     for (const e of this.serving.tick(cars, dtS)) {
       const base = { reason: "race_director" as const, peer: e.peer, atS: t, clears: e.n };
       let call: StewardCall;
-      if (e.kind === "served") call = { n: this.nextDirectorN(), kind: "served", ...base };
+      if (e.kind === "served") {
+        call = { n: this.nextDirectorN(), kind: "served", ...base };
+        // That visit to the pit lane was the penalty's: no mandatory stop
+        this.stops.servedPenalty(e.peer);
+      }
       else if (e.kind === "missed") {
         call = { n: this.nextDirectorN(), kind: "dq", ...base, reason: "unserved" };
         this.directorDq.add(e.peer);
@@ -1351,7 +1372,26 @@ export class MultiplayerRace {
       this.applyStewardCall(call);
       this.sendDirector(call);
     }
+    // Mandatory pit stops not made by the flag: time on the car (a warning when the room's penalties are off)
+    for (const e of this.stops.tick(cars, dtS)) {
+      if (e.kind !== "missed") continue;
+      const penalties = this.start.rules?.penalties !== false;
+      const call: StewardCall = penalties
+        ? { n: this.nextDirectorN(), kind: "time_penalty", reason: "mandatory_stop", peer: e.peer, atS: t, seconds: e.seconds }
+        : { n: this.nextDirectorN(), kind: "warning", reason: "mandatory_stop", peer: e.peer, atS: t };
+      if (penalties) {
+        this.directorTime.set(call.n, { peer: e.peer, seconds: e.seconds });
+        tally = true;
+      }
+      this.applyStewardCall(call);
+      this.sendDirector(call);
+    }
     if (tally) this.updateTally();
+  }
+
+  /** Pit stops every car has to make in this race (the room's rule, as the circuit and the race's laps allow) */
+  get pitStopsRequired(): number {
+    return this.stops.required;
   }
 
   /**
@@ -1549,12 +1589,15 @@ export class MultiplayerRace {
     const laps: (number | null)[] = [];
     for (let n = 1; n <= lapsDone; n++) laps.push(logged.find((l) => l.lap === n)?.ms ?? null);
     this.serving.placeInPit(peer);
+    this.stops.placeInPit(peer);
+    const stops = this.stops.stopsOf(peer);
     return {
       dist: this.lastSeenS.has(peer) ? Math.round(r.distM * 10) / 10 : 0,
       laps,
       best: r.bestLapMs,
       pen: r.penaltyS ?? 0,
       serve: this.serving.of(peer).map((p) => ({ n: p.n, laps: Math.max(0, p.issuedLaps + p.withinLaps - lapsDone) })),
+      ...(stops > 0 ? { stops } : {}),
     };
   }
 

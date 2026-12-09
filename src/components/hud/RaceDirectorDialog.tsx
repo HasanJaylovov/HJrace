@@ -62,6 +62,8 @@ export function useCallLabel() {
             return tx("logVscDelta", { seconds: c.seconds ?? 0 });
           case "neutral_pass":
             return tx("logNeutralPass", { seconds: c.seconds ?? 0 });
+          case "mandatory_stop":
+            return tx("logMissedStop", { seconds: c.seconds ?? 0 });
           default:
             return tx("logPenalty", { seconds: c.seconds ?? 0 });
         }
