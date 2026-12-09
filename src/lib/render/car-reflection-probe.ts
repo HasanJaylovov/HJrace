@@ -6,6 +6,7 @@ import { ShadowHold } from "./shadow-hold";
 import { ProbeReach } from "./probe-reach";
 import type { NodeSkyKit } from "./golden-hour-environment";
 import { darkenForOffscreen } from "./offscreen-lights";
+import { probeEnvIntensityFor } from "./probe-env-gain";
 
 /**
  * Live reflections for the cars: a cube camera that rides above the player's car and films the world around it (track,
@@ -433,7 +434,7 @@ export class CarReflectionProbe {
             if (tex) this.assigned.add(std);
             else this.assigned.delete(std);
           }
-          if (tex) std.envMapIntensity = intensity;
+          if (tex) std.envMapIntensity = probeEnvIntensityFor(std, intensity);
         }
       });
     }

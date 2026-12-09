@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { toPhysical } from "./to-physical";
 import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT, tagPaintDetail } from "./paint-finish";
 import { isInteriorGlassMaterial, prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
+import { PROBE_ENV_GAIN_KEY } from "./probe-env-gain";
 
 /**
  * Shading clean-up for ported Sketchfab cars (`ported-car-model.ts`).
@@ -155,6 +156,8 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
       const ambBoost = ksAmb > 0.55 ? Math.min(2.0, 1 + (ksAmb - 0.5) * 2.0) : 1;
       const minEnv = Math.max(INTERIOR_ENV_FLOOR, ambBoost);
       if ((std.envMapIntensity ?? 1) < minEnv) std.envMapIntensity = minEnv;
+      // The reflection probe sets envMapIntensity on every car material: the lift reaches the cabin through its gain
+      std.userData[PROBE_ENV_GAIN_KEY] = Math.max(std.envMapIntensity, minEnv);
     }
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
@@ -253,6 +256,7 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
       if (peak > 0.01 && peak < TEXTURED_COLOR_FLOOR) oStd.color.multiplyScalar(TEXTURED_COLOR_FLOOR / peak);
     }
     if ((oStd.envMapIntensity ?? 1) < INTERIOR_ENV_FLOOR) oStd.envMapIntensity = INTERIOR_ENV_FLOOR;
+    oStd.userData[PROBE_ENV_GAIN_KEY] = oStd.envMapIntensity;
   }
   // An AC port's car paint (KN5 shader EXT_CARPAINT) that the name rules above did not take for paint still gets
   // the flake (its own values stay)
