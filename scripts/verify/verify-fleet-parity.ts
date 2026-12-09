@@ -28,6 +28,7 @@ import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
 import { AUDI_R8_HIT_CONFIG } from '../../src/lib/sim/proto/AudiR8HitConfig';
+import { VANWALL_680_CONFIG } from '../../src/lib/sim/proto/Vanwall680Config';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
 import { PORSCHE_934_RSR_CONFIG } from '../../src/lib/sim/classic/Porsche934RsrConfig';
 import { COPA_MONTANA_CONFIG } from '../../src/lib/sim/stock/CopaMontanaConfig';
@@ -70,6 +71,7 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'ligier-jsp4', cfg: LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'audi-r8-hit', cfg: AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'vanwall-680', cfg: VANWALL_680_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },

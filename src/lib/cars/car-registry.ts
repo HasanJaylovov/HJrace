@@ -12,6 +12,7 @@ import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "@/lib/sim/proto/LigierJsp4Sim";
 import { AUDI_R8_HIT_SOUND } from "@/lib/sim/proto/AudiR8HitSim";
+import { VANWALL_680_SOUND } from "@/lib/sim/proto/Vanwall680Sim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
@@ -61,6 +62,7 @@ export type BuiltInCarId =
   | "zonda-c12r"
   | "ligier-jsp4"
   | "audi-r8-hit"
+  | "vanwall-680"
   | "lc-lmdh"
   | "liana"
   | "nissan-r33-jgtc"
@@ -163,6 +165,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "zonda-c12r": "modRelease",
   "ligier-jsp4": "modRelease",
   "audi-r8-hit": "modRelease",
+  "vanwall-680": "modRelease",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "modRelease",
   "nissan-r32-jtcc": "modRelease",
@@ -430,6 +433,18 @@ const AUDI_R8_HIT_SKINS: readonly CarSkin[] = [
   { id: "05", name: "#5", swatch: ["#f8f8f8", "#f80808"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
   { id: "test_black", name: "Black", swatch: ["#101010", "#101010"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
   { id: "test_white", name: "White", swatch: ["#f8f8f8", "#f8f8f8"], files: ["body_paint.jpg", "ext_labels.png", "rim.jpg"] },
+];
+
+/**
+ * The 680's five liveries, its 2023 WEC rounds, from Yezhrod's mod's own skins [scripts/cars/port_ac_car.py --skins-out
+ * skins.json]: the GLB's own Sebring first, which changes nothing
+ */
+const VANWALL_680_SKINS: readonly CarSkin[] = [
+  { id: "wec_4_rd1_sebring", name: "#4 Sebring 1000 Kilometres", swatch: ["#081818", "#88d818"], files: [] },
+  { id: "wec_4_rd2_portimao", name: "#4 Portimao 6 Hours", swatch: ["#081818", "#88d818"], files: ["car_chassis.jpg"] },
+  { id: "wec_4_rd3_spa", name: "#4 Spa-Francorchamps 6 Hours", swatch: ["#081818", "#88d818"], files: ["car_chassis.jpg"] },
+  { id: "wec_4_rd4_lm", name: "#4 Le Mans 24 Hours", swatch: ["#081818", "#88d818"], files: ["car_chassis.jpg", "scg_wheel_diffuse.jpg"] },
+  { id: "wec_4_rd5_monza", name: "#4 Monza 6 Hours", swatch: ["#081818", "#88d818"], files: ["car_chassis.jpg"] },
 ];
 
 /**
@@ -819,6 +834,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/audi-r8-hit/model/audi-r8-hit.glb",
     skins: AUDI_R8_HIT_SKINS,
     sound: AUDI_R8_HIT_SOUND,
+  },
+  {
+    id: "vanwall-680",
+    classId: "proto",
+    title: "Vanwall Vandervell 680",
+    // The data names no engine, only its 680 hp [spec ui_car.json]
+    sub: "2023 · 680 hp · rear-wheel drive",
+    badge: "680",
+    quality: "own",
+    // Yezhrod's car, model, liveries, sound and physics, used with the author's permission (issue #436, CREDITS.md)
+    credit: {
+      title: "Vanwall Vandervell 680",
+      author: "Yezhrod",
+      url: "https://www.patreon.com/cw/yezhrod",
+      authorUrl: "https://www.patreon.com/cw/yezhrod",
+      license: "Used with the author's permission",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
+    },
+    physics: "vanwall-680",
+    year: 2023,
+    modelUrl: "/cars/vanwall-680/model/vanwall-680.glb",
+    skins: VANWALL_680_SKINS,
+    sound: VANWALL_680_SOUND,
   },
   {
     id: "lc-lmdh",

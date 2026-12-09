@@ -69,6 +69,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   "ligier-jsp4": 1.2,
   // No board laps yet: about 30 % over the 1.17 g it pulls at 90 km/h (measure-ggv)
   "audi-r8-hit": 1.5,
+  // No board laps yet: about 30 % over the 1.06 g it pulls at 90 km/h (measure-ggv)
+  "vanwall-680": 1.4,
   "nissan-r33-jgtc": 1.2,
   "nissan-r32-jtcc": 1.0,
   "bmw-m1-procar": 1.2,

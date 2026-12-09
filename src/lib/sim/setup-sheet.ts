@@ -47,6 +47,7 @@ import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
 import { LIGIER_JSP4_CONFIG } from "./proto/LigierJsp4Config";
 import { AUDI_R8_HIT_CONFIG } from "./proto/AudiR8HitConfig";
+import { VANWALL_680_CONFIG } from "./proto/Vanwall680Config";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
 import { NISSAN_R33_CONFIG } from "./classic/NissanR33Config";
 import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
@@ -75,6 +76,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "zonda-c12r": "gt3",
   "ligier-jsp4": "gt3",
   "audi-r8-hit": "gt3",
+  "vanwall-680": "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
   "copa-montana": "gt3",
   // No wings, no ERS: the GT3 sheet
@@ -243,6 +245,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   "ligier-jsp4": LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
   "audi-r8-hit": AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
+  "vanwall-680": VANWALL_680_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r33-jgtc": NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r32-jtcc": NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,
@@ -316,6 +319,16 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
     toeFrontDeg: -0.04,
     toeRearDeg: 0.06,
     rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" },
+  },
+  // Vanwall Vandervell 680: its adjuster, 50–80 % [spec setup.ini FRONT_BIAS]; its static toe (VANWALL_680_SIM_PROFILE);
+  // the splitter 0–6° and the rear wing 1–10° in 1° clicks, both set 4 [spec setup.ini WING_1, WING_2, aero.ini ANGLE]
+  "vanwall-680": {
+    ...rigidBaseline(CONFIGS["vanwall-680"], "vanwall-680"),
+    brakeBiasRangePct: [50, 80],
+    toeFrontDeg: -0.08,
+    toeRearDeg: 0,
+    frontWing: { base: 4, min: 0, max: 6, step: 1, unit: "deg" },
+    rearWing: { base: 4, min: 1, max: 10, step: 1, unit: "deg" },
   },
   // Chevrolet Copa Montana: its adjuster [spec setup.ini FRONT_BIAS]: the setup's 40-80 % is of the line pressure, on
   // the bigger front pistons 61.6-90.6 % of the torque, here on the 0.2 % clicks through the default 79.0; the rear
@@ -403,6 +416,7 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "mtr-496r",
   "ligier-jsp4",
   "audi-r8-hit",
+  "vanwall-680",
   "copa-montana",
   "cat04",
 ]);

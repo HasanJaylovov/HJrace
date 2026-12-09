@@ -43,6 +43,9 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Past its wheel (whose rim reaches 0.48 m ahead of the eye), 9 cm under the roof's front edge, where the windscreen
   // starts 0.72 m ahead of the eye; the dash top is 19 cm below the lens
   "audi-r8-hit": { fromEye: [0, 0.04, 0.56], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.45 m ahead of the eye), under the windscreen, which runs from over the eye to
+  // 1.09 m ahead of it; the wheel's top is 7 cm below the lens
+  "vanwall-680": { fromEye: [0, 0.04, 0.53], pitchDeg: -4, fovDeg: 58 },
   // Framed over the wheel rim with clear sightline under the low prototype windscreen
   "lc-lmdh": { fromEye: [0, -0.02, 0.15], pitchDeg: -5, fovDeg: 58 },
   liana: { fromEye: [0, 0, 0.61], pitchDeg: -6, fovDeg: 58 },

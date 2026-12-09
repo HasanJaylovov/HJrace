@@ -420,6 +420,7 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     'zonda-c12r': 'gt3',
     'ligier-jsp4': 'gt3',
     'audi-r8-hit': 'gt3',
+    'vanwall-680': 'gt3',
     'nissan-r33-jgtc': 'gt3',
     'nissan-r32-jtcc': 'road',
     liana: 'road',
