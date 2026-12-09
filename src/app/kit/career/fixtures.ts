@@ -45,7 +45,7 @@ export const PLAYER_CODE = "YAL";
 export const PLAYER_NAME = "Alex Yalcin";
 
 /** Cars a series lists that the game does not have yet (ladder.ts `UpcomingCarId`) */
-const UPCOMING = new Set(["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "audi-r8-hit"]);
+const UPCOMING = new Set(["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3"]);
 
 /** Every ladder circuit, and the ladder's cars: as this build has them (without the upcoming ones), or all of them */
 function kitContent(full: boolean): CareerContent {

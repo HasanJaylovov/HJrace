@@ -70,9 +70,9 @@ const check = (name: string, ok: boolean, detail = "") => {
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; type?: string; lengthM: number }[];
 const NO_PIT = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "okayama_drift", "speedvegas_kart"]);
 /** Cars the ladders list that are not in this build yet (ladder.ts `UpcomingCarId`) */
-const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "audi-r8-hit"];
+const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3"];
 /** Upcoming cars that are never a series' only car (not ported yet) */
-const EXTRA_ONLY = ["lc-gt3", "audi-r8-hit"];
+const EXTRA_ONLY = ["lc-gt3"];
 /**
  * A build without the upcoming cars (main's, when the new ladders came in): pinned, so these checks keep their meaning
  * as the cars land

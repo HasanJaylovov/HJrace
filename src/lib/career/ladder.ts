@@ -11,7 +11,7 @@
  * - Historic: Procar Series (BMW M1 Procar) → Group 4 Classic (Porsche 934 RSR) → Can-Am Legends (Chaparral 2D).
  * - Formula: Formula Student (ETSEIB CAT04) → Formula Classic (2007 F1) → Formula 25 (LC25) → Formula 26 (LC26).
  * - Sports Car: GT4 Cup (Mazda MX-5 GT4) or Prototype Sprint (Ligier JS P4) → GT Challenge (GT3 cars, by region) →
- *   GT1 Legends (Pagani Zonda C12R) or Prototype Challenge (MTRacing 496R) → Hypercar (LC-LMDH / Audi R8 Hypercar).
+ *   GT1 Legends (Pagani Zonda C12R) or Prototype Challenge (MTRacing 496R) → Hypercar (LC-LMDH).
  *
  * The AI field drives the player's own car (ai-opponents.ts), so a series with two cars is raced in the one the player
  * picks, by the whole grid. Calendars use circuits with a pit lane only (pit/pit-lane.ts); a circuit or car this build
@@ -60,7 +60,7 @@ export type CareerSeriesFamily =
  * ladder can list them without widening `CarId` for the rest of the game. `seriesContent` keeps only the cars a build
  * has, and nothing outside the career ever receives one of these ids
  */
-export type UpcomingCarId = "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "cat04" | "lc-gt3" | "audi-r8-hit";
+export type UpcomingCarId = "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "cat04" | "lc-gt3";
 /**
  * The names of the cars still to come, for the screens of a build without them (a car this build has is named by its
  * own entry, which wins). Car names stay as they are in every language
@@ -71,7 +71,6 @@ export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {
   "ligier-jsp4": "Ligier JS P4",
   cat04: "CAT04 Formula Student",
   "lc-gt3": "LC-GT3",
-  "audi-r8-hit": "Audi R8 Hypercar",
 };
 
 /** The ladder's name for a car still to come; undefined for any other id */
@@ -190,7 +189,8 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "road",
     tier: 1,
     cars: ["copa-montana"],
-    calendar: ["riverside_nascar", "watkins_glen_short", "willow_springs", "sebring", "road_america", "vir", "bridgehampton", "riverside"],
+    // Raced headless to the Coupé Cup's standard (9 Dec 2026); Bridgehampton left out (3 spins in 14)
+    calendar: ["riverside_nascar", "watkins_glen_short", "willow_springs", "sebring", "road_america", "vir", "riverside"],
     raceKm: 70,
     grid: 10,
     skill: 80,
@@ -272,7 +272,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "road",
     tier: 5,
     cars: ["lc26"],
-    calendar: ["rwanda_official", "spielberg", "istanbul_park", "monaco", "chang", "qiddiya", "watkins_glen", "sachsenring", "vir_grand_east", "okayama", "jeddah", "valencia", "las_vegas"],
+    calendar: ["rwanda_official", "spielberg", "istanbul_park", "monaco", "chang", "qiddiya", "watkins_glen", "sachsenring", "vir_grand_east", "okayama"],
     raceKm: 305,
     grid: 12,
     skill: 90,
@@ -315,7 +315,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "historic",
     tier: 2,
     cars: ["chaparral-2d", "chaparral-2d-67"],
-    calendar: ["riverside", "bridgehampton", "watkins_glen", "vir", "willow_springs", "riverside_short", "road_america", "sebring", "riverside_nascar"],
+    calendar: ["riverside", "bridgehampton", "watkins_glen", "vir", "willow_springs", "riverside_short", "road_america", "sebring"],
     raceKm: 150,
     grid: 10,
     skill: 86,
@@ -325,6 +325,12 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     final: true,
   },
   // ---- Formula: single-seaters, from a student car to the 2026 rules
+  // The calendars of the Formula and Sports Car series come from headless AI races (9 Dec 2026, `race-ab.ts` as for the
+  // Coupé Cup, 8 races at Medium and 8 at High). A circuit stays when its car races it within the Coupé Cup's standard
+  // or already races it in a series released before (the LC26's Grand Prix circuits, the LC-LMDh's Endurance ones, the
+  // AMG GT3's). The LC25 races in no released series and is over the standard on most circuits, so Formula 25 keeps its
+  // four least bad (Monaco and Las Vegas a few wall hits over); Jeddah (50 wall hits a race), Qiddiya, Istanbul, Chang
+  // and Spielberg are out. Jeddah, Valencia and Las Vegas are out for the LC26 too
   {
     id: "formulaStudent",
     family: "formulaStudent",
@@ -359,7 +365,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "formula",
     tier: 2,
     cars: ["lc25"],
-    calendar: ["jeddah", "spielberg", "monaco", "istanbul_park", "qiddiya", "chang", "rwanda_official", "valencia", "las_vegas"],
+    calendar: ["monaco", "rwanda_official", "valencia", "las_vegas"],
     raceKm: 260,
     grid: 12,
     skill: 88,
@@ -373,7 +379,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "formula",
     tier: 3,
     cars: ["lc26"],
-    calendar: ["rwanda_official", "jeddah", "monaco", "qiddiya", "spielberg", "istanbul_park", "valencia", "chang", "watkins_glen", "las_vegas"],
+    calendar: ["rwanda_official", "monaco", "qiddiya", "spielberg", "istanbul_park", "chang", "watkins_glen"],
     raceKm: 305,
     grid: 12,
     skill: 90,
@@ -385,8 +391,8 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
   // ---- Sports Car: GT4 or an entry prototype, GT3 by region, then GT1 or a prototype, to the hypercars
   ...(
     [
-      ["gt4Cup", "mx5-gt4", ["okayama", "oschersleben", "watkins_glen_short", "willow_springs", "grobnik", "chang", "vir_north", "barbagallo"]],
-      ["protoSprint", "ligier-jsp4", ["okayama", "grobnik", "vir_north", "watkins_glen_short", "barbagallo", "oschersleben", "rwanda_official_short", "sachsenring"]],
+      ["gt4Cup", "mx5-gt4", ["okayama", "oschersleben", "watkins_glen_short", "grobnik", "chang", "vir_north", "barbagallo"]],
+      ["protoSprint", "ligier-jsp4", ["okayama", "grobnik", "vir_north", "barbagallo", "rwanda_official_short", "sachsenring"]],
     ] as const
   ).map<CareerSeries>(([id, car, calendar]) => ({
     id,
@@ -427,7 +433,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     discipline: "sportsCar",
     tier: 2,
     cars: ["zonda-c12r"],
-    calendar: ["le_mans_82", "sebring", "road_america", "watkins_glen", "spielberg", "istanbul_park", "okayama", "qiddiya"],
+    calendar: ["sebring", "road_america", "spielberg", "istanbul_park", "okayama"],
     raceKm: 160,
     grid: 10,
     skill: 88,
@@ -454,7 +460,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     family: "hypercar",
     discipline: "sportsCar",
     tier: 3,
-    cars: ["lc-lmdh", "audi-r8-hit"],
+    cars: ["lc-lmdh"],
     calendar: ["le_mans_82", "sebring", "road_america", "watkins_glen", "spielberg", "istanbul_park", "qiddiya", "chang", "rwanda_official"],
     raceKm: 300,
     grid: 10,
