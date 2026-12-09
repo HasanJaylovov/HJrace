@@ -247,7 +247,11 @@
       "watchDelayHint": "Khán giả xem cuộc đua trễ chừng này, nên không ai đang xem có thể báo cho tay đua biết điều sắp tới. Giám đốc cuộc đua luôn xem trực tiếp.",
       "collisions": "Va chạm",
       "lockedQualifying": "Bị khóa trong lúc phân hạng",
-      "lockedRace": "Bị khóa trong lúc đua chính"
+      "lockedRace": "Bị khóa trong lúc đua chính",
+      "pitStops": "Dừng pit bắt buộc",
+      "pitStopsNone": "Không",
+      "pitStopsCount": "{count, plural, other {# lần}}",
+      "pitStopsHint": "Mỗi xe dừng tại ô pit của mình số lần này. Mỗi lần dừng còn thiếu khi cờ ca-rô phất sẽ cộng 30 giây vào thời gian. Đường đua không có làn pit thì không yêu cầu."
     },
     "net": {
       "relayedTitle": "Dữ liệu mạng đi qua chủ phòng",
@@ -444,7 +448,8 @@
       "logInvestigation": "Đang điều tra",
       "logNfa": "Không xử phạt",
       "logRemoved": "Đã bị loại khỏi cuộc đua",
-      "logGhost": "Chế độ bóng ma trong {seconds} s"
+      "logGhost": "Chế độ bóng ma trong {seconds} s",
+      "logMissedStop": "+{seconds} giây, không thực hiện dừng pit bắt buộc"
     },
     "entry": {
       "title": "Số xe và đội: {name}",

@@ -247,7 +247,11 @@
       "watchDelayHint": "관전자는 이 시간만큼 늦게 레이스를 보므로, 지켜보는 누구도 드라이버에게 앞으로 일어날 상황을 알려줄 수 없습니다. 레이스 디렉터는 항상 실시간으로 봅니다.",
       "collisions": "충돌",
       "lockedQualifying": "예선 진행 중에는 잠겨 있습니다",
-      "lockedRace": "레이스 진행 중에는 잠겨 있습니다"
+      "lockedRace": "레이스 진행 중에는 잠겨 있습니다",
+      "pitStops": "의무 피트 스톱",
+      "pitStopsNone": "없음",
+      "pitStopsCount": "{count, plural, other {#회}}",
+      "pitStopsHint": "모든 차량이 자기 피트 박스에 이 횟수만큼 정차합니다. 체커기까지 하지 않은 정차마다 기록에 30초가 더해집니다. 피트 레인이 없는 서킷에서는 요구하지 않습니다."
     },
     "net": {
       "relayedTitle": "트래픽이 호스트를 거쳐 전달됩니다",
@@ -444,7 +448,8 @@
       "logInvestigation": "조사 중",
       "logNfa": "추가 조치 없음",
       "logRemoved": "레이스에서 제외됨",
-      "logGhost": "{seconds}초간 고스트 모드"
+      "logGhost": "{seconds}초간 고스트 모드",
+      "logMissedStop": "+{seconds}초, 의무 피트 스톱 미이행"
     },
     "entry": {
       "title": "번호와 팀: {name}",

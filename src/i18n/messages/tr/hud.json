@@ -247,7 +247,11 @@
       "watchDelayHint": "İzleyiciler yarışı bu kadar gecikmeyle görür, böylece izleyen kimse bir pilota önünde ne olduğunu söyleyemez. Yarış direktörleri her zaman canlı izler.",
       "collisions": "Çarpışmalar",
       "lockedQualifying": "Sıralama turları sürerken kilitli",
-      "lockedRace": "Yarış sürerken kilitli"
+      "lockedRace": "Yarış sürerken kilitli",
+      "pitStops": "Zorunlu pit stoplar",
+      "pitStopsNone": "Yok",
+      "pitStopsCount": "{count, plural, one {# duruş} other {# duruş}}",
+      "pitStopsHint": "Her araç kendi pit alanında bu kadar kez durur. Damalı bayrağa kadar yapılmayan her duruş süresine 30 sn ekler. Pit yolu olmayan bir pist zorunlu duruş istemez."
     },
     "net": {
       "relayedTitle": "Trafik sana oda kurucusu üzerinden ulaşıyor",
@@ -444,7 +448,8 @@
       "logInvestigation": "İnceleme altında",
       "logNfa": "Ek işlem yok",
       "logRemoved": "Yarıştan çıkarıldı",
-      "logGhost": "{seconds} s hayalet modunda"
+      "logGhost": "{seconds} s hayalet modunda",
+      "logMissedStop": "+{seconds} s, zorunlu pit stop yapılmadı"
     },
     "entry": {
       "title": "Numara ve takım: {name}",

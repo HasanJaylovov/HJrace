@@ -247,7 +247,11 @@
       "watchDelayHint": "Les spectateurs voient la course avec ce retard, pour que personne ne puisse prévenir un pilote de ce qui l’attend. Les directeurs de course regardent toujours en direct.",
       "collisions": "Collisions",
       "lockedQualifying": "Verrouillé pendant les qualifications",
-      "lockedRace": "Verrouillé pendant la course"
+      "lockedRace": "Verrouillé pendant la course",
+      "pitStops": "Pit stops obligatoires",
+      "pitStopsNone": "Aucun",
+      "pitStopsCount": "{count, plural, one {# arrêt} other {# arrêts}}",
+      "pitStopsHint": "Chaque voiture s’arrête ce nombre de fois à son stand. Chaque arrêt manquant au drapeau à damier coûte 30 s. Un circuit sans voie des stands n’en demande aucun."
     },
     "net": {
       "relayedTitle": "Le trafic vous parvient via l’hôte",
@@ -444,7 +448,8 @@
       "logInvestigation": "Sous enquête",
       "logNfa": "Sans suite",
       "logRemoved": "Exclu de la course",
-      "logGhost": "Mode fantôme pendant {seconds} s"
+      "logGhost": "Mode fantôme pendant {seconds} s",
+      "logMissedStop": "+{seconds} s, pit stop obligatoire non effectué"
     },
     "entry": {
       "title": "Numéro et équipe : {name}",

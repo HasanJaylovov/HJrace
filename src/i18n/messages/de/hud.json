@@ -247,7 +247,11 @@
       "watchDelayHint": "Zuschauer sehen das Rennen so spät, damit keiner von ihnen einem Fahrer sagen kann, was auf ihn zukommt. Rennleiter sehen immer live.",
       "collisions": "Kollisionen",
       "lockedQualifying": "Gesperrt, solange das Qualifying läuft",
-      "lockedRace": "Gesperrt, solange das Rennen läuft"
+      "lockedRace": "Gesperrt, solange das Rennen läuft",
+      "pitStops": "Pflichtboxenstopps",
+      "pitStopsNone": "Keine",
+      "pitStopsCount": "{count, plural, one {# Stopp} other {# Stopps}}",
+      "pitStopsHint": "Jedes Auto hält so oft in seiner Box. Jeder bis zur Zielflagge fehlende Stopp kostet 30 s. Auf einer Strecke ohne Boxengasse gibt es keine."
     },
     "net": {
       "relayedTitle": "Daten erreichen dich über den Host",
@@ -444,7 +448,8 @@
       "logInvestigation": "Wird untersucht",
       "logNfa": "Keine weitere Maßnahme",
       "logRemoved": "Aus dem Rennen genommen",
-      "logGhost": "Für {seconds} s als Ghost"
+      "logGhost": "Für {seconds} s als Ghost",
+      "logMissedStop": "+{seconds} s, Pflichtstopp nicht absolviert"
     },
     "entry": {
       "title": "Nummer und Team: {name}",

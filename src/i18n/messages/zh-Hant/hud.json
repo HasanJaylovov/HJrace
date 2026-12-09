@@ -247,7 +247,11 @@
       "watchDelayHint": "觀眾看到的比賽會晚這麼久，所以沒人能提前告訴車手前方的狀況。賽事總監始終即時觀看。",
       "collisions": "碰撞",
       "lockedQualifying": "排位賽進行中已鎖定",
-      "lockedRace": "正賽進行中已鎖定"
+      "lockedRace": "正賽進行中已鎖定",
+      "pitStops": "強制進站",
+      "pitStopsNone": "無",
+      "pitStopsCount": "{count, plural, other {# 次}}",
+      "pitStopsHint": "每輛車須在自己的維修區停車這麼多次。到方格旗時每少一次，成績加 30 秒。沒有維修通道的賽道不要求進站。"
     },
     "net": {
       "relayedTitle": "你的連線流量正透過房主轉發",
@@ -444,7 +448,8 @@
       "logInvestigation": "調查中",
       "logNfa": "不予處分",
       "logRemoved": "已移出賽事",
-      "logGhost": "進入幽靈模式 {seconds} 秒"
+      "logGhost": "進入幽靈模式 {seconds} 秒",
+      "logMissedStop": "+{seconds} 秒，未完成強制進站"
     },
     "entry": {
       "title": "車號與車隊：{name}",

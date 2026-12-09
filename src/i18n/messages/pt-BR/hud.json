@@ -247,7 +247,11 @@
       "watchDelayHint": "Os espectadores veem a corrida com esse atraso, para que ninguém assistindo possa contar a um piloto o que vem pela frente. Diretores de prova sempre assistem ao vivo.",
       "collisions": "Colisões",
       "lockedQualifying": "Bloqueado durante a classificação",
-      "lockedRace": "Bloqueado durante a corrida"
+      "lockedRace": "Bloqueado durante a corrida",
+      "pitStops": "Pit stops obrigatórios",
+      "pitStopsNone": "Nenhum",
+      "pitStopsCount": "{count, plural, one {# parada} other {# paradas}}",
+      "pitStopsHint": "Cada carro para no seu box esse número de vezes. Cada parada que faltar na bandeirada soma 30 s ao seu tempo. Um circuito sem pit lane não pede nenhuma."
     },
     "net": {
       "relayedTitle": "O tráfego chega a você pelo anfitrião",
@@ -444,7 +448,8 @@
       "logInvestigation": "Sob investigação",
       "logNfa": "Nenhuma ação adicional",
       "logRemoved": "Removido da corrida",
-      "logGhost": "Modo ghost por {seconds} s"
+      "logGhost": "Modo ghost por {seconds} s",
+      "logMissedStop": "+{seconds} s, pit stop obrigatório não realizado"
     },
     "entry": {
       "title": "Número e equipe: {name}",

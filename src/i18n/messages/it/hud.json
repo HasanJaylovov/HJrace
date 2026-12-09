@@ -247,7 +247,11 @@
       "watchDelayHint": "Gli spettatori vedono la gara con questo ritardo, così nessuno che guarda può dire a un pilota cosa lo aspetta. I direttori di gara guardano sempre in diretta.",
       "collisions": "Collisioni",
       "lockedQualifying": "Bloccato durante la qualifica",
-      "lockedRace": "Bloccato durante la gara"
+      "lockedRace": "Bloccato durante la gara",
+      "pitStops": "Soste obbligatorie",
+      "pitStopsNone": "Nessuna",
+      "pitStopsCount": "{count, plural, one {# sosta} other {# soste}}",
+      "pitStopsHint": "Ogni auto si ferma nel suo box questo numero di volte. Ogni sosta mancante alla bandiera costa 30 s. Un circuito senza corsia dei box non ne chiede nessuna."
     },
     "net": {
       "relayedTitle": "Il traffico ti raggiunge tramite l’host",
@@ -444,7 +448,8 @@
       "logInvestigation": "Sotto indagine",
       "logNfa": "Nessun ulteriore provvedimento",
       "logRemoved": "Escluso dalla gara",
-      "logGhost": "Modalità ghost per {seconds} s"
+      "logGhost": "Modalità ghost per {seconds} s",
+      "logMissedStop": "+{seconds} s, sosta obbligatoria non effettuata"
     },
     "entry": {
       "title": "Numero e team: {name}",

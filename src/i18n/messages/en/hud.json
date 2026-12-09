@@ -247,7 +247,11 @@
       "watchDelayHint": "Spectators see the race this late, so nobody watching can tell a driver what's coming. Race directors always watch live.",
       "collisions": "Collisions",
       "lockedQualifying": "Locked while qualifying runs",
-      "lockedRace": "Locked while the race runs"
+      "lockedRace": "Locked while the race runs",
+      "pitStops": "Mandatory pit stops",
+      "pitStopsNone": "None",
+      "pitStopsCount": "{count, plural, one {# stop} other {# stops}}",
+      "pitStopsHint": "Each car stops in its pit box this many times. A stop missed by the flag is 30 s on its time. A circuit without a pit lane asks for none."
     },
     "net": {
       "relayedTitle": "Traffic reaches you through the host",
@@ -444,7 +448,8 @@
       "logInvestigation": "Under investigation",
       "logNfa": "No further action",
       "logRemoved": "Removed from the race",
-      "logGhost": "Ghosted for {seconds} s"
+      "logGhost": "Ghosted for {seconds} s",
+      "logMissedStop": "+{seconds} s, pit stop not made"
     },
     "entry": {
       "title": "Number and team: {name}",

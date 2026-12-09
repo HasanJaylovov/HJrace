@@ -247,7 +247,11 @@
       "watchDelayHint": "观众看到的比赛会晚这么久，所以没人能提前告诉车手前方的情况。赛事总监始终实时观看。",
       "collisions": "碰撞",
       "lockedQualifying": "排位赛进行中已锁定",
-      "lockedRace": "正赛进行中已锁定"
+      "lockedRace": "正赛进行中已锁定",
+      "pitStops": "强制进站",
+      "pitStopsNone": "无",
+      "pitStopsCount": "{count, plural, other {# 次}}",
+      "pitStopsHint": "每辆车须在自己的维修区停车这么多次。到方格旗时每少一次，成绩加 30 秒。没有维修通道的赛道不要求进站。"
     },
     "net": {
       "relayedTitle": "你的连接流量正通过房主转发",
@@ -444,7 +448,8 @@
       "logInvestigation": "调查中",
       "logNfa": "不予处分",
       "logRemoved": "已移出赛事",
-      "logGhost": "进入幽灵模式 {seconds} 秒"
+      "logGhost": "进入幽灵模式 {seconds} 秒",
+      "logMissedStop": "+{seconds} 秒，未完成强制进站"
     },
     "entry": {
       "title": "车号与车队：{name}",

@@ -247,7 +247,11 @@
       "watchDelayHint": "Penonton melihat balapan dengan jeda ini, jadi tidak ada yang menonton yang bisa memberi tahu pembalap apa yang akan datang. Direktur balap selalu menonton secara langsung.",
       "collisions": "Tabrakan",
       "lockedQualifying": "Terkunci selama kualifikasi berlangsung",
-      "lockedRace": "Terkunci selama balapan berlangsung"
+      "lockedRace": "Terkunci selama balapan berlangsung",
+      "pitStops": "Pit stop wajib",
+      "pitStopsNone": "Tidak ada",
+      "pitStopsCount": "{count, plural, other {# kali}}",
+      "pitStopsHint": "Setiap mobil berhenti di boksnya sebanyak ini. Setiap pit stop yang belum dilakukan saat bendera finis menambah 30 dtk ke waktunya. Sirkuit tanpa pit lane tidak mewajibkannya."
     },
     "net": {
       "relayedTitle": "Lalu lintas jaringan melewati host",
@@ -444,7 +448,8 @@
       "logInvestigation": "Dalam investigasi",
       "logNfa": "Tidak ada tindakan lanjutan",
       "logRemoved": "Dikeluarkan dari balapan",
-      "logGhost": "Mode ghost selama {seconds} dtk"
+      "logGhost": "Mode ghost selama {seconds} dtk",
+      "logMissedStop": "+{seconds} dtk, pit stop wajib tidak dilakukan"
     },
     "entry": {
       "title": "Nomor dan tim: {name}",
