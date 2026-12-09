@@ -165,6 +165,7 @@ console.log("lines");
   check("without the new fields: no clean laps, no average place, no clean-race bonus", linePoints(bare, "cleanLaps") === 0 && linePoints(bare, "avgPos") === 0 && linePoints(bare, "cleanRace") === 0);
   check("without the new fields: no incidents or realism part", bare.multParts.find((p) => p.id === "incidents")!.value === 0 && bare.multParts.find((p) => p.id === "realism")!.value === 0);
   check("an incident loses the clean-race bonus", linePoints(at({ incidents: 1 }), "cleanRace") === 0);
+  check("no clean lap (the autopilot drove them all): no clean-race bonus, with one it is paid", linePoints(at({ incidents: 0, cleanLaps: 0 }), "cleanRace") === 0 && linePoints(at({ incidents: 0, cleanLaps: 1 }), "cleanRace") === 30);
 }
 
 // ---- Multiplier

@@ -214,7 +214,8 @@ export function raceScoreV2(r: ScoredRoundV2, ctx: ScoreContextV2): RaceScoreBre
     bonus("win", 50, finished && pos === 1),
     bonus("podium", 25, finished && pos >= 2 && pos <= 3),
     bonus("fastestLap", 20, finished && Boolean(r.fastestLap)),
-    bonus("cleanRace", 30, finished && r.incidents === 0),
+    // Not for a race with no clean lap of the player's own (the autopilot commits no incidents)
+    bonus("cleanRace", 30, finished && r.incidents === 0 && !(typeof r.cleanLaps === "number" && r.cleanLaps <= 0)),
   ];
   const performance = lines.reduce((a, l) => a + (l.kind === "performance" ? l.points : 0), 0);
   const bonuses = lines.reduce((a, l) => a + (l.kind === "bonus" ? l.points : 0), 0);
