@@ -10,7 +10,7 @@ import { DIRECTOR_CALL_BASE, MultiplayerRace } from "../../src/lib/sim/race-sess
 import type { InterpolatedPeerState, RaceStartInfo } from "../../src/lib/sim/multiplayer-sync";
 import { sanitizeControl, sanitizeLobby, type ControlMessage, type StewardCall } from "../../src/lib/net/wire";
 import { PenaltyServing, UNSERVED_DT_S, type ServingCar } from "../../src/lib/net/steward/penalty-serving";
-import { FlagJudge, flagNow, FLAG_GRACE_S, FLAG_PENALTY_S, GREEN_DELAY_S, nextFlag } from "../../src/lib/net/steward/race-flags";
+import { FlagJudge, flagNow, FlagPassJudge, FLAG_GRACE_S, FLAG_PENALTY_S, GIVE_BACK_S, GREEN_DELAY_S, nextFlag, PASS_GRACE_S, type PassCar } from "../../src/lib/net/steward/race-flags";
 import { chequerBook, finishProblem, newResultBook } from "../../src/lib/net/official-result";
 
 let passed = 0;
@@ -53,6 +53,9 @@ console.log("Wire");
   check("a yellow asked without a limit takes 80 km/h", flag?.type === "race_flag" && flag.flag.kind === "fcy" && flag.flag.limitKmh === 80);
   const served = sanitizeControl({ type: "steward", id: "r1", call: { n: 100_003, kind: "served", reason: "race_director", peer: "me", atS: 50, clears: 100_001 } });
   check("a served call names the call it settles", served?.type === "steward" && served.call.clears === 100_001);
+  const fp = sanitizeControl({ type: "flag_penalty", id: "r1", n: 3, why: "pass" });
+  check("a car's own flag penalty goes on the wire", fp?.type === "flag_penalty" && fp.n === 3 && fp.why === "pass");
+  check("one for no flag kind is refused", sanitizeControl({ type: "flag_penalty", id: "r1", n: 3, why: "dq" }) === null && sanitizeControl({ type: "flag_penalty", id: "r1", n: 1.5, why: "fcy" }) === null);
   check("a message call with nothing to say is dropped", sanitizeControl({ type: "steward", id: "r1", call: { n: 100_004, kind: "message", reason: "race_director", peer: "me", atS: 1 } }) === null);
 }
 
@@ -126,6 +129,44 @@ console.log("Flags");
   let fast = 0;
   for (let t = 30; t < 45; t += 0.1) fast += vsc.tick({ dtS: 0.1, raceTimeS: t, speedMs: 70, ownKmh: 250, inPit: false, judged: true });
   check("racing on under it is a penalty", fast >= FLAG_PENALTY_S && (vsc.view().deltaS ?? 0) < 0);
+}
+
+console.log("Places taken under the flag");
+{
+  const fcy = { id: "r1", kind: "fcy" as const, n: 1, atS: 100, limitKmh: 80 };
+  const pace = 80 / 3.6;
+  const car = (id: string, distM: number, o: Partial<PassCar> = {}): PassCar => ({ id, code: id.toUpperCase(), distM, speedMs: 20, inPit: false, out: false, ...o });
+  const run = (j: FlagPassJudge, t: number, own: number, cars: PassCar[], flag: typeof fcy | null = fcy) =>
+    j.tick({ raceTimeS: t, now: flagNow(flag, t), paceMs: pace, ownDistM: own, ownInPit: false, judged: true, cars });
+  let j = new FlagPassJudge();
+  run(j, 110, 1000, [car("a", 1010)]);
+  run(j, 111, 1020, [car("a", 1012)]);
+  check("a car passed under the yellow is owed back", j.first()?.id === "a");
+  run(j, 112, 1030, [car("a", 1040)]);
+  check("given back: nothing owed", j.first() === null);
+  j = new FlagPassJudge();
+  run(j, 110, 1000, [car("a", 1010)]);
+  run(j, 111, 1020, [car("a", 1012)]);
+  let due = run(j, 111 + GIVE_BACK_S - 1, 1200, [car("a", 1100)]);
+  check("not given back: nothing yet before its time", due.length === 0);
+  due = run(j, 111 + GIVE_BACK_S + 0.1, 1220, [car("a", 1120)]);
+  check("then a penalty, once", due.length === 1 && due[0].code === "A" && j.first() === null);
+  j = new FlagPassJudge();
+  run(j, 110, 1000, [car("a", 1010, { speedMs: 3 }), car("b", 1010, { inPit: true })]);
+  run(j, 111, 1020, [car("a", 1012, { speedMs: 3 }), car("b", 1012, { inPit: true })]);
+  check("passing a crawling car or one in the pit lane is fine", j.first() === null);
+  j = new FlagPassJudge();
+  run(j, 100 + PASS_GRACE_S - 1, 1000, [car("a", 1010)]);
+  run(j, 100 + PASS_GRACE_S - 0.5, 1020, [car("a", 1012)]);
+  check("nor in the flag's first seconds", j.first() === null);
+  j = new FlagPassJudge();
+  run(j, 110, 1000, [car("a", 1003)]);
+  run(j, 111, 1004, [car("a", 1002)]);
+  check("side by side is no pass", j.first() === null);
+  j = new FlagPassJudge();
+  run(j, 110, 1000, [car("a", 1010)], null);
+  run(j, 111, 1020, [car("a", 1012)], null);
+  check("on green, racing", j.first() === null);
 }
 
 console.log("Early chequered flag in the result book");
@@ -230,6 +271,47 @@ console.log("Race director: pit penalties, rescinds, messages, flags");
   check("an unserved stop-go turns into 30 s", converted?.seconds === 30, JSON.stringify(converted));
   const row = results[results.length - 1]?.rows.find((r) => r.peer === "other");
   check("in the result: 10 s kept, 5 s taken back, 30 s for the stop-go", row?.penaltyS === 40, JSON.stringify(row));
+}
+
+console.log("A car's own penalties under the flag: race control's calls");
+{
+  const L = 4000;
+  const start: RaceStartInfo = { id: "race-2", lightsStartHostMs: 10_000, holdMs: 500, laps: 10, collisions: "ghost_lap1", carClass: "any", trackId: "rwanda_official_short", grid: ["host", "me"] };
+  const roster = [
+    { peerId: "host", name: "Host", code: "HST", color: "#f00" },
+    { peerId: "me", name: "Me", code: "MEE", color: "#0f0" },
+  ];
+  const lightsOut = start.lightsStartHostMs + 5000 + start.holdMs;
+  const host = new MultiplayerRace(start, L, "host", { name: "Host", code: "HST", color: "#f00" }, roster);
+  const guest = new MultiplayerRace(start, L, "me", { name: "Me", code: "MEE", color: "#0f0" }, roster);
+  host.collectResults(() => {});
+  const sent: StewardCall[] = [];
+  host.runDirector((call) => {
+    sent.push(call);
+    guest.applyStewardCall(call);
+  });
+  const reports: { n: number; why: string }[] = [];
+  guest.onFlagPenalty = (p) => reports.push(p);
+  let ms = lightsOut + 60_000;
+  host.frame(ms);
+  guest.frame(ms);
+  const flag = host.showFlag({ kind: "fcy", limitKmh: 60 });
+  guest.setRaceFlag(flag);
+  // The guest at racing speed long past the grace: its own judging reports it, and adds nothing to its own time
+  for (let k = 0; k < 200; k++) {
+    ms += 100;
+    guest.frame(ms);
+    guest.flagTick(0.1, 60, 250, true);
+  }
+  check("the car reports its own penalty under the flag", reports.length >= 1 && reports[0].why === "fcy" && reports[0].n === flag?.n, JSON.stringify(reports));
+  check("and adds nothing to its own time (the call does)", guest.totalPenaltyS === 0);
+  host.frame(ms);
+  const call = host.flagCall("me", "fcy", reports[0].n);
+  check("the host makes it race control's call", call?.kind === "time_penalty" && call.reason === "fcy" && call.seconds === FLAG_PENALTY_S && sent.includes(call));
+  check("which the race director can take back", host.clearable("me").some((c) => c.n === call?.n));
+  check("a report for a flag that was never out is refused", host.flagCall("me", "fcy", 99) === null);
+  check("a pass kept under the yellow is one; a red-flag report under a yellow is not", host.flagCall("me", "pass", flag?.n ?? 0) !== null && host.flagCall("me", "red", flag?.n ?? 0) === null);
+  check("nor for a car not in the race", host.flagCall("fan", "fcy", flag?.n ?? 0) === null);
 }
 
 console.log(`\n${passed} checks passed`);

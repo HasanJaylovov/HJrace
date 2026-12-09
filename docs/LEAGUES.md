@@ -45,7 +45,12 @@ Every call reaches the drivers through the race control feed, marked as the race
 - **Green**: ends a yellow, safety car or red flag 10 s after you call it, so nobody is caught out.
 - **Chequered**: ends the race early, at the end of the leader's current lap. The result is classified on that distance.
 
-Each car judges its own speed under a flag, as it judges its own jump start: 10 s to slow down (6 s for the safety car), then a car too fast for long enough takes a 5 s penalty, at most one every 10 s. Flag penalties only apply when the room's rules have penalties on.
+Each car judges itself under a flag, as it judges its own jump start:
+
+- **Speed:** 10 s to slow down (6 s for the safety car), then a car too fast for long enough takes a 5 s penalty, at most one every 10 s.
+- **Overtaking:** under a full-course yellow or the safety car, a car that gets past another on the track has 15 s to give the place back. Passing a car in the pit lane or a crawling, damaged car is fine.
+
+The car reports these to the host, which makes them race control's penalties: they show in the race control log, and a race director can rescind them. They only apply when the room's rules have penalties on; otherwise the driver gets a warning.
 
 **Race control** also sends a message to every driver, and the host can **Restart in running order** or **Restart from the grid**: the race ends for everyone and they line up again. Use it after a red flag or a pile-up at the start.
 
@@ -58,6 +63,8 @@ Up to 4 people can watch a race live without driving:
 - The host can turn on **Run the race from outside, don't drive** to direct without a car. The host's browser still runs the room, so it has to stay open.
 
 Spectators don't take a grid slot. They see the TV cameras with the running order, the race control feed, the flag, and the car they're following: its speed, gear and pedals. Click a car on the running order to follow it, or use **Auto** to follow the closest fight. Race directors who are watching get a **Race director** button on each row.
+
+Set **Spectator delay** in the room's rules to show spectators the race 15 s, 30 s or 1 min late, so nobody watching can tell a driver what's coming. Race directors always watch live.
 
 Spectators get the cars from the host's game, not from the room server. Each one adds to the host's upload, which is why there's a limit of 4. Nothing about a race is stored on our servers.
 
@@ -162,12 +169,10 @@ One entry per car, in finishing order.
 
 ### `calls` and `incidents`
 
-`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `drive_through`, `stop_go`, `served`, `cleared`, `message`, `dq`, `pits`, `removed` or `ghost`. Each has a reason: `collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, `fcy`, `vsc`, `unserved` (a drive-through or stop-go not served in time), or `race_director` for a race director's own calls. Drivers are named by code. Calls can also have these fields:
+`calls` lists race control's calls, numbered in race order: `investigation`, `nfa`, `warning`, `time_penalty`, `drive_through`, `stop_go`, `served`, `cleared`, `message`, `dq`, `pits`, `removed` or `ghost`. Each has a reason: `collision`, `punt`, `contact`, `wrong_way`, `blocking`, `weaving`, `brake_test`, `incident_limit`, `blue_flag`, `fcy`, `vsc`, `red_flag` (speeding under each flag), `neutral_pass` (a place taken under a yellow or the safety car and not given back), `unserved` (a drive-through or stop-go not served in time), or `race_director` for a race director's own calls. Drivers are named by code. Calls can also have these fields:
 
 - A `drive_through` or `stop_go` has `withinLaps`.
 - A `served` or `cleared` call has `clears`, the number of the call it settles. A `cleared` call with no `clears` takes back all of that driver's penalties.
 - A `message` has its `text`, and `all: true` when it went to every driver.
-
-A car's own penalties for speeding under a flag are in its `penaltyS` but not in `calls`.
 
 `incidents` is in the host's file only: everything the stewards looked at, the incident points they gave, what they called, and whether the call applied.
