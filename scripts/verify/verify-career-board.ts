@@ -8,6 +8,7 @@
  *   - the names: the name filter, a name another key holds refused, one player one row across a rename and a second
  *     device on the same account, rows another player left under a name dropped when the name is claimed again;
  *   - the ban list honoured (a barred name, key or account), a ban taking the driver's careers off, the admin's delete;
+ *   - a rename: a send the board has already moves its row to the new name and code;
  *   - limits: the rate-limit binding counted apart from lap uploads, the hourly count, the body's size;
  *   - the lap boards untouched; the D1 queries each endpoint makes.
  *
@@ -34,8 +35,9 @@ const section = (name: string) => console.log(`\n${name}`);
 const DIR = join(__dirname, "../../cloudflare/migrations");
 const FILES = readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort();
 const ALL_SQL = FILES.map((f) => readFileSync(join(DIR, f), "utf8")).join("\n");
-const MIGRATION = "0024_career_board.sql";
-check(`the career board is migration ${MIGRATION}, after the others`, FILES[FILES.length - 1] === MIGRATION, FILES.slice(-2).join(", "));
+// Found by its name, not its number: the number is rechecked (and may change) when the branch merges
+const MIGRATION = FILES.filter((f) => f.endsWith("_career_board.sql"));
+check(`one career board migration (${MIGRATION.join(", ")}), with a number of its own`, MIGRATION.length === 1 && FILES.filter((f) => f.slice(0, 4) === MIGRATION[0].slice(0, 4)).length === 1, FILES.slice(-3).join(", "));
 
 /** D1 with a count of the statements it runs (a batch's each), as D1 counts queries */
 function countingD1(db: D1Database): D1Database & { queries: number } {
@@ -91,6 +93,7 @@ async function api(w: World, path: string, init: RequestInit & { ip?: string } =
 const KEY_A = "A".repeat(43);
 const KEY_B = "B".repeat(43);
 const KEY_C = "C".repeat(43);
+const KEY_D = "D".repeat(43);
 const send = (w: World, career: unknown, who: { key?: string; name?: string; code?: string; ip?: string } = {}) =>
   api(w, "/api/careers", {
     method: "POST",
@@ -214,8 +217,24 @@ async function main(): Promise<void> {
     const second = await send(gw, road);
     const b = await scoreOf();
     check("a season more replaces the row", first.status === 200 && second.status === 200 && b!.seasons > a!.seasons, `${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+    let q = gw.db.queries;
     const again = await send(gw, road);
+    const notGrownQueries = gw.db.queries - q;
     check("the same career again: 409 notGrown, kept as it was", again.status === 409 && again.body.code === "notGrown" && JSON.stringify(await scoreOf()) === JSON.stringify(b));
+    console.log(`        (a send the board has already made ${notGrownQueries} queries)`);
+    check(`…in a handful of queries (${notGrownQueries})`, notGrownQueries <= 10);
+    // Renamed since, nothing grown: the row follows the new name and code, scores untouched
+    q = gw.db.queries;
+    const renamed = await send(gw, road, { name: "Ayrton Renamed", code: "ARN" });
+    const renameQueries = gw.db.queries - q;
+    const row = await gw.raw.prepare("SELECT driver_name, driver_code, name_key, seasons, score FROM career_board").first<{ driver_name: string; driver_code: string; name_key: string; seasons: number; score: number }>();
+    check("renamed, not grown: 409 notGrown, the row under the new name and code", renamed.status === 409 && renamed.body.renamed === true && row?.driver_name === "Ayrton Renamed" && row.driver_code === "ARN" && row.name_key === "ayrton renamed", JSON.stringify(row));
+    check("…its score and seasons as they were", row?.seasons === b!.seasons && row.score === b!.score);
+    console.log(`        (a rename without growth made ${renameQueries} queries)`);
+    q = gw.db.queries;
+    const forged = await send(gw, FORGERIES[0].forge(road) ?? road, { name: "Ayrton Renamed", code: "ARN" });
+    const refusedQueries = gw.db.queries - q;
+    check(`a refused career costs ${refusedQueries} queries (the hourly count, and its pruning at an address's first send in an hour)`, forged.status === 422 && refusedQueries <= 2);
     const older = await send(gw, upTo(road, n - 1));
     check("an older copy (fewer seasons) never replaces it", older.status === 409 && older.body.notGrown === true && JSON.stringify(await scoreOf()) === JSON.stringify(b));
     check("one row all along", (await count(gw, "SELECT COUNT(*) AS n FROM career_board")) === 1 && (await count(gw, "SELECT careers AS n FROM career_board_counts WHERE discipline = 'road'")) === 1);
@@ -268,6 +287,11 @@ async function main(): Promise<void> {
     await bw.raw.prepare("INSERT INTO driver_bans (name_key, key_hash, account_id, reason, banned_at) VALUES ('other', ?, NULL, '', 0)").bind(await hash(KEY_C)).run();
     const byKey = await send(bw, formula, { key: KEY_C, name: "Fresh Name" });
     check("a barred key under another name: 403 banned", byKey.status === 403 && byKey.body.code === "banned");
+    // A barred account: any key on it is refused, under any name
+    await bw.raw.prepare("INSERT INTO account_keys (key_hash, account_id, added_at) VALUES (?, 'acct9', 0)").bind(await hash(KEY_D)).run();
+    await bw.raw.prepare("INSERT INTO driver_bans (name_key, key_hash, account_id, reason, banned_at) VALUES ('acct nine', NULL, 'acct9', '', 0)").run();
+    const byAccount = await send(bw, formula, { key: KEY_D, name: "Another Fresh Name" });
+    check("a key on a barred account under another name: 403 banned", byAccount.status === 403 && byAccount.body.code === "banned");
     const admin = (path: string, method: string, key = ADMIN_KEY) => api(bw, path, { method, headers: { Authorization: `Bearer ${key}` } });
     const ban = await admin("/api/admin/bans/Ayrton%20Test", "POST");
     check("a ban takes the driver's careers off the board", ban.status === 200 && (await count(bw, "SELECT COUNT(*) AS n FROM career_board WHERE name_key = 'ayrton test'")) === 0);
@@ -275,12 +299,16 @@ async function main(): Promise<void> {
     check("…the board's size follows", (await count(bw, "SELECT careers AS n FROM career_board_counts WHERE discipline = 'road'")) === 1);
     const wrongKey = await admin(`/api/admin/careers/Bruno%20Test/${roadB.id}`, "DELETE", "nope");
     check("the admin's delete wants the key", wrongKey.status === 404 && (await count(bw, "SELECT COUNT(*) AS n FROM career_board")) === 1);
+    let q = bw.db.queries;
     const del = await admin(`/api/admin/careers/Bruno%20Test/${roadB.id}`, "DELETE");
+    console.log(`        (the admin's delete of one career made ${bw.db.queries - q} queries)`);
     check("the admin deletes one career", del.status === 200 && (await count(bw, "SELECT COUNT(*) AS n FROM career_board")) === 0);
     const gone = await admin(`/api/admin/careers/Bruno%20Test/${roadB.id}`, "DELETE");
     check("…404 once gone", gone.status === 404);
     await send(bw, roadB, { key: KEY_B, name: "Bruno Test" });
+    q = bw.db.queries;
     const all = await admin("/api/admin/careers/Bruno%20Test", "DELETE");
+    console.log(`        (the admin's delete of a driver's careers made ${bw.db.queries - q} queries)`);
     check("…or all of a driver's", all.status === 200 && all.body.deleted === 1 && (await count(bw, "SELECT COUNT(*) AS n FROM career_board")) === 0);
   }
 

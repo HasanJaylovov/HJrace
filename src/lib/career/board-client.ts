@@ -16,8 +16,9 @@
  *   fetchCareerBoard(discipline, opts?) / fetchCareerDetail(careerId, name)
  *     A board page (with the named driver's own row) and a career's drill-down, as CareerBoard.tsx shows them.
  *
- * What the board remembers here: localStorage `librecorsa.careerBoard`, the mark (seasons:score) of each career the
- * board has taken or refused for good, so a career is sent once per change. It reads the career save and never
+ * What the board remembers here: localStorage `librecorsa.careerBoard`, the mark (seasons:score, and the name and code
+ * it went under) of each career the board has taken or refused for good, so a career is sent once per change, and once
+ * more after a rename (the board moves its row to the new name). It reads the career save and never
  * writes it.
  */
 import { CAREER_DISCIPLINES, type CareerDisciplineId } from "./ladder";
@@ -35,7 +36,7 @@ import {
 } from "./board-payload";
 import { getOrCreateDriverKey } from "@/lib/net/driver-key";
 import { markOnlineAnswered, markOnlineUnreachable, onlineApiBase, onlineUrl } from "@/lib/net/online-config";
-import { requestJson } from "@/lib/net/board-client";
+import { driverNameKey, requestJson } from "@/lib/net/board-client";
 
 /** The build flag: "1" builds the board in; anything else (the default) leaves it out */
 const BUILD_FLAG = process.env.NEXT_PUBLIC_CAREER_BOARD === "1";
@@ -123,19 +124,25 @@ function storeMark(careerId: string, mark: string): void {
   }
 }
 
+/** What a sent career is remembered as: its mark, and the name and code it went under (a rename sends it again) */
+export function sentMarkOf(payload: CareerBoardPayload, driver: CareerBoardDriver): string {
+  return `${boardMarkOf(payload)}|${driverNameKey(driver.name.trim())}|${driver.code.trim()}`;
+}
+
 /**
- * The careers to send at a season's end, `run` first, then the others the board is behind on (their mark differs from
- * the one stored), at most MAX_SENDS. Careers with no version 2 season build no payload and are never sent. Pure.
+ * The careers to send at a season's end, `run` first, then the others the board is behind on (their mark, or the name
+ * they went under, differs from the one stored), at most MAX_SENDS. Careers with no version 2 season build no payload
+ * and are never sent. Pure.
  */
-export function careersToSend(run: CareerRun, others: readonly CareerRun[], marks: SentMarks): CareerBoardPayload[] {
+export function careersToSend(run: CareerRun, others: readonly CareerRun[], marks: SentMarks, driver: CareerBoardDriver): CareerBoardPayload[] {
   const out: CareerBoardPayload[] = [];
   const first = careerBoardPayload(run);
-  if (first && marks[first.id] !== boardMarkOf(first)) out.push(first);
+  if (first && marks[first.id] !== sentMarkOf(first, driver)) out.push(first);
   for (const other of others) {
     if (out.length >= MAX_SENDS) break;
     if (other.id === run.id) continue;
     const p = careerBoardPayload(other);
-    if (p && marks[p.id] !== boardMarkOf(p)) out.push(p);
+    if (p && marks[p.id] !== sentMarkOf(p, driver)) out.push(p);
   }
   return out;
 }
@@ -171,7 +178,7 @@ export async function submitCareerSeason(run: CareerRun, driver: CareerBoardDriv
     const code = driver.code.trim();
     if (!url || !name || !code) return { sent: 0, problem: "name" };
     const others = opts.others ?? loadCareerSave().runs;
-    const queue = careersToSend(run, others, readMarks());
+    const queue = careersToSend(run, others, readMarks(), { name, code });
     const result: CareerSubmitResult = { sent: 0 };
     if (!queue.length) return careerBoardPayload(run) ? { sent: 0, upToDate: true } : result;
     const driverKey = getOrCreateDriverKey();
@@ -181,7 +188,7 @@ export async function submitCareerSeason(run: CareerRun, driver: CareerBoardDriv
       const answer = readSubmitAnswer(res);
       if (answer.problem === "offline") markOnlineUnreachable();
       else markOnlineAnswered();
-      if (answer.settled) storeMark(career.id, boardMarkOf(career));
+      if (answer.settled) storeMark(career.id, sentMarkOf(career, { name, code }));
       if (answer.ok) result.sent++;
       if (career.id === run.id) {
         if (answer.rank) result.rank = answer.rank;

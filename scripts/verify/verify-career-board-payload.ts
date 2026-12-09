@@ -90,14 +90,18 @@ async function main(): Promise<void> {
 
   // ---- What goes at a season's end
   section("what is sent");
-  const q0 = client.careersToSend(a, [a, b, c, v1], {});
+  const who = { name: "Reader", code: "RDR" };
+  const q0 = client.careersToSend(a, [a, b, c, v1], {}, who);
   check("the career just raced first, then the others; a version 1 one never", q0.map((p) => p.id).join() === [a.id, b.id, c.id].join());
-  const marks = Object.fromEntries(q0.map((p) => [p.id, boardMarkOf(p)]));
-  check("nothing once the board has them all as they are", client.careersToSend(a, [b, c], marks).length === 0);
-  const behind = { ...marks, [b.id]: "1:0" };
-  check("…only the one the board is behind on", client.careersToSend(a, [b, c], behind).map((p) => p.id).join() === b.id);
+  const marks = Object.fromEntries(q0.map((p) => [p.id, client.sentMarkOf(p, who)]));
+  check("nothing once the board has them all as they are", client.careersToSend(a, [b, c], marks, who).length === 0);
+  check("…all again after a rename (the board moves them to the new name)", client.careersToSend(a, [b, c], marks, { name: "Reader Two", code: "RDR" }).length === 3);
+  check("…and after a new code", client.careersToSend(a, [b, c], marks, { name: "reader", code: "RD2" }).length === 3);
+  check("…but not for the same name in another case", client.careersToSend(a, [b, c], marks, { name: "READER ", code: "RDR" }).length === 0);
+  const behind = { ...marks, [b.id]: "1:0|reader|RDR" };
+  check("…only the one the board is behind on", client.careersToSend(a, [b, c], behind, who).map((p) => p.id).join() === b.id);
   const many = Array.from({ length: 8 }, (_, i) => ({ ...b, id: `other${i}` }));
-  check("at most 4 at one season's end", client.careersToSend(a, many, {}).length === 4);
+  check("at most 4 at one season's end", client.careersToSend(a, many, {}, who).length === 4);
 
   section("answers");
   const r = client.readSubmitAnswer;
@@ -202,13 +206,23 @@ async function main(): Promise<void> {
     const next = await client.submitCareerSeason(a, driver, { others: [b, c] });
     check("the next season end sends it, and the others behind with it", next.sent === 3 && next.rank !== undefined && next.total === 1, JSON.stringify(next));
     const marks = JSON.parse(store.get(client.CAREER_BOARD_STORAGE_KEY) ?? "{}");
-    check("…each marked as sent", [a, b, c].every((r) => marks[r.id] === boardMarkOf(careerBoardPayload(r)!)));
+    check("…each marked as sent", [a, b, c].every((r) => marks[r.id] === client.sentMarkOf(careerBoardPayload(r)!, driver)));
     requests.length = 0;
     const again = await client.submitCareerSeason(a, driver, { others: [b, c] });
     check("nothing changed since: up to date, no POST", again.upToDate === true && again.sent === 0 && !requests.some((x) => x.startsWith("POST")), requests.join());
-    const read = await client.fetchCareerBoard(a.discipline, { name: driver.name });
+    // A rename: the next season end sends the careers again and the board moves them to the new name
+    const renamedDriver = { name: "Flag Renamed", code: "FRN" };
+    const renamed = await client.submitCareerSeason(a, renamedDriver, { others: [b, c] });
+    const moved = await client.fetchCareerBoard(a.discipline, { name: renamedDriver.name });
+    check("a rename: sent again, the board has the career under the new name", renamed.upToDate === true && moved.ok && moved.value.me?.careerId === a.id && moved.value.me.code === "FRN", JSON.stringify(renamed));
+    const afterRename = await client.fetchCareerBoard(a.discipline, { name: driver.name });
+    check("…and none under the old one", afterRename.ok && afterRename.value.me === null);
+    requests.length = 0;
+    const settled = await client.submitCareerSeason(a, renamedDriver, { others: [b, c] });
+    check("…then nothing more to send", settled.upToDate === true && !requests.some((x) => x.startsWith("POST")));
+    const read = await client.fetchCareerBoard(a.discipline, { name: renamedDriver.name });
     check("the board read back with the driver's own row", read.ok && read.value.me?.careerId === a.id);
-    const detail = await client.fetchCareerDetail(a.id, driver.name);
+    const detail = await client.fetchCareerDetail(a.id, renamedDriver.name);
     check("the drill-down read back", detail.ok && detail.value.detail.seasons.length > 0);
     // Switched off later: a read says off and forgets the switch
     env.ONLINE_CAREERS = "off";

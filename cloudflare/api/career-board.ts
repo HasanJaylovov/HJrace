@@ -23,8 +23,10 @@
  * MAX_POSTS_PER_HOUR an hour (career_posts, hashed address), a body of at most MAX_BODY_BYTES, at most MAX_SEASONS
  * seasons. Nothing is stored that the lap boards don't already keep (a name, a code, the key's hash or account id).
  *
- * Queries: a send makes about 10 (the hourly count, the key's account, the ban list, the name's claim, the career's
- * rows, then one batch that writes it and reads its place); a page of a board one batch of 2 to 4; a drill-down one.
+ * Queries (measured, verify-career-board.ts): a send that is taken makes about 14 (the hourly count, the key's account,
+ * the ban list, the name's claim, the career's rows, then one batch that writes it and reads its place); one the board
+ * has already 9 (11 when it renames the row), one the check refuses 1 or 2 (the hourly count); a page of a board one
+ * batch of 3, or 5 with the driver's own row; a drill-down 1; an admin delete 1.
  */
 import { CAREER_DISCIPLINES, type CareerDisciplineId } from "../../src/lib/career/ladder";
 import type { CareerBoardDetail, CareerBoardRow, CareerBoardStatus } from "../../src/lib/career/board-payload";
@@ -131,12 +133,25 @@ async function takeCareer(deps: CareerBoardDeps, request: Request, seen: { id?: 
   const owner = account?.accountId ? `a:${account.accountId}` : byKey;
   const theirs = [...new Set([owner, byKey])];
   const before = await deps.db
-    .prepare(`SELECT owner, seasons, score FROM career_board WHERE career_id = ? AND owner IN (${theirs.map(() => "?").join(", ")})`)
+    .prepare(`SELECT owner, seasons, score, name_key, driver_name, driver_code FROM career_board WHERE career_id = ? AND owner IN (${theirs.map(() => "?").join(", ")})`)
     .bind(career.id, ...theirs)
-    .all<{ owner: string; seasons: number; score: number }>();
+    .all<{ owner: string; seasons: number; score: number; name_key: string; driver_name: string; driver_code: string }>();
   const had = before.results.reduce((a, r) => ({ seasons: Math.max(a.seasons, r.seasons), score: Math.max(a.score, r.score) }), { seasons: 0, score: -1 });
   const grown = career.seasons >= had.seasons && (career.seasons > had.seasons || career.score > had.score);
-  if (!grown) return fail("notGrown", "The board has this career as far as this already", 409, { notGrown: true });
+  if (!grown) {
+    // Not grown, but sent under a new name or code (a rename since): the row follows the name it was just proven under,
+    // so a finished career isn't left under a name its player gave up (and dropped when someone else claims it)
+    const renamed = before.results.some((r) => r.name_key !== nameKey || r.driver_name !== name || r.driver_code !== code);
+    if (renamed) {
+      await deps.db.batch([
+        deps.db.prepare(`DELETE FROM career_board WHERE name_key = ? AND owner NOT IN (${theirs.map(() => "?").join(", ")})`).bind(nameKey, ...theirs),
+        deps.db
+          .prepare(`UPDATE career_board SET name_key = ?, driver_name = ?, driver_code = ? WHERE career_id = ? AND owner IN (${theirs.map(() => "?").join(", ")})`)
+          .bind(nameKey, name, code, career.id, ...theirs),
+      ]);
+    }
+    return fail("notGrown", "The board has this career as far as this already", 409, { notGrown: true, ...(renamed ? { renamed: true } : {}) });
+  }
 
   const others = theirs.filter((o) => o !== owner);
   const statements = [
