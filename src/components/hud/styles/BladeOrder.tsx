@@ -386,12 +386,15 @@ const LOCAL_RADIUS_M = 360;
 /** A leaf with nothing to keep up to date: the same array every render, so nothing re-binds */
 const EMPTY_FIELDS: readonly HotField[] = [];
 
-/** Half a metre of movement shows on the drawn map: the dots are drawn again only when one of them has moved that far */
-function carDotKeys(t: CarTelemetry, lengthM: number): readonly unknown[] {
+/**
+ * Which cars are on the drawn map and how each is drawn. Their places are not in it: each dot carries its own, written
+ * into its group every commit, so the field moving round the lap lays nothing out again.
+ */
+function carDotShape(t: CarTelemetry, lengthM: number): readonly unknown[] {
   const cars = mapCars(t, lengthM);
-  const keys: unknown[] = [cars.length];
-  for (const car of cars) keys.push(car.key, car.color, car.n, car.dim, Math.round(car.p * 4000));
-  return keys;
+  const shape: unknown[] = [cars.length];
+  for (const car of cars) shape.push(car.key, car.color, car.n, car.dim);
+  return shape;
 }
 
 const inkCache = new Map<string, boolean>();
@@ -500,6 +503,24 @@ export const BladeMap: React.FC<{ map: HudMap; t: CarTelemetry; local: boolean; 
     return [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos];
   };
 
+  /** Where the car in place `i` of the drawing sits, as its group's transform */
+  const dotAt = (c: HotCtx, i: number): string => {
+    const car = mapCars(c.t, map.lengthM)[i];
+    if (car === undefined) return "translate(0 0)";
+    const [x, y] = place(c, car.p);
+    return `translate(${x.toFixed(2)} ${y.toFixed(2)})`;
+  };
+  /** On the zoomed map a car outside the circle is not drawn at all */
+  const dotSeen = (c: HotCtx, i: number): boolean => {
+    const car = mapCars(c.t, map.lengthM)[i];
+    if (car === undefined) return false;
+    const [x, y] = place(c, car.p);
+    const n = mapNow(c.t, map, local);
+    return Math.hypot(x - n.cx, y - n.cy) <= r * 0.9;
+  };
+  const dotPlace = (i: number): HotField => ({ to: "attr:transform", read: (c) => dotAt(c, i) });
+  const dotShown = (i: number): HotField => ({ to: "style:display", read: (c) => (dotSeen(c, i) ? null : "none") });
+
   const race = t.race;
   const me = race?.standings.find((e) => e.isPlayer);
   const myPos = race && me ? race.standings.indexOf(me) + 1 : null;
@@ -590,38 +611,36 @@ export const BladeMap: React.FC<{ map: HudMap; t: CarTelemetry; local: boolean; 
           ]}
         />
       ) : null}
-      {/* The field's dots: drawn again when the cars have moved far enough to show, and heading-up every commit, since
-          there they swing round the player as well as along the road */}
-      <HotSlot keys={(c) => (local ? [c.t] : carDotKeys(c.t, map.lengthM))}>
-        {(c) => (
-          <>
-            {mapCars(c.t, map.lengthM).map((car) => {
-              const [x, y] = place(c, car.p);
-              const n = mapNow(c.t, map, local);
-              if (local && Math.hypot(x - n.cx, y - n.cy) > r * 0.9) return null;
-              return (
-                <g key={car.key} opacity={car.dim ? 0.45 : 1}>
-                  <circle cx={x} cy={y} r={(car.n === null ? 7 : 9.5) * u} fill={car.color} stroke="var(--color-lc-void)" strokeWidth={2 * u} />
-                  {car.n !== null ? (
-                    <text
-                      x={x}
-                      y={y}
-                      dy="0.03em"
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      className="lc-mono"
-                      fontWeight={800}
-                      fontSize={(car.n > 9 ? 9.5 : 10.5) * u}
-                      fill={darkInkOn(car.color) ? "var(--color-lc-void)" : "var(--color-lc-chalk)"}
-                    >
-                      {car.n}
-                    </text>
-                  ) : null}
-                </g>
-              );
-            })}
-          </>
-        )}
+      {/* The field's dots: each one is a group that carries its own place, so the cars running round the lap -- and
+          swinging round the player on the zoomed map -- write a transform each and lay nothing out */}
+      <HotSlot keys={(c) => carDotShape(c.t, map.lengthM)}>
+        {(c) =>
+          mapCars(c.t, map.lengthM).map((car, i) => (
+            <HotEl
+              as="g"
+              key={car.key}
+              opacity={car.dim ? 0.45 : 1}
+              transform={dotAt(c, i)}
+              style={local ? { display: dotSeen(c, i) ? undefined : "none" } : undefined}
+              fields={local ? [dotPlace(i), dotShown(i)] : [dotPlace(i)]}
+            >
+              <circle r={(car.n === null ? 7 : 9.5) * u} fill={car.color} stroke="var(--color-lc-void)" strokeWidth={2 * u} />
+              {car.n !== null ? (
+                <text
+                  dy="0.03em"
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="lc-mono"
+                  fontWeight={800}
+                  fontSize={(car.n > 9 ? 9.5 : 10.5) * u}
+                  fill={darkInkOn(car.color) ? "var(--color-lc-void)" : "var(--color-lc-chalk)"}
+                >
+                  {car.n}
+                </text>
+              ) : null}
+            </HotEl>
+          ))
+        }
       </HotSlot>
       <HotEl
         as="circle"
