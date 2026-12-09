@@ -51,6 +51,9 @@
   //   ONLINE_ACCOUNTS  optional player accounts: sign in with Discord, Google, Steam or a passkey, names kept on the
   //                 account, saves synced between devices (off: the driver key on each device, as before). Discord and
   //                 Google show only once their secrets are set (DISCORD_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET)
+  //   ONLINE_CAREERS  the career board: careers' scores per discipline, sent at each season's end under the lap boards'
+  //                 driver names (cloudflare/api/career-board.ts, needs D1 0024 and ONLINE_BOARD on). Off: no board in the
+  //                 career hub, nothing sent
   // ANALYTICS_*: where Cloudflare's own numbers on the /admin page come from (cloudflare/api/analytics.ts), read with
   // the secret CF_ANALYTICS_TOKEN (npx wrangler secret put CF_ANALYTICS_TOKEN). ANALYTICS_ZONE_ID is librecorsa.org's
   // zone, for the site's traffic per day (the zone id on the domain's overview page in the dashboard)
@@ -61,6 +64,7 @@
     "ONLINE_USAGE": "on",
     "ONLINE_LIVE": "on",
     "ONLINE_ACCOUNTS": "on",
+    "ONLINE_CAREERS": "off",
     // Online race control in the open races (cloudflare/api/race.ts): "log" judges and logs incidents for review in
     // /admin and applies nothing; "enforce" applies its penalties, ghosts, pit trips and removals; "off" runs none.
     // SAFETY_GHOSTS "on" (with STEWARD_MODE "enforce") races a driver under the safety rating's ghost line as a ghost
