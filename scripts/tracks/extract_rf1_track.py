@@ -85,6 +85,9 @@ RF1_TRACKS = {
         'folder': 'Daytona',
         'layout': 'Daytona',
         'roles': DAYTONA_ROLES,
+        # the AI's pit path leaves the lap from the outside wall on the tri-oval and crosses the racing surface to the
+        # pit lane: the faces within the lap's own road stay road (on_pit_lane)
+        'pitOffLapRoad': True,
         'settings': {
             'name': 'Daytona International Speedway',
             'layout': 'Road course',
@@ -585,15 +588,24 @@ def build(tid, src, out_dir):
     lap_tree = dense(C, True)
     pit_tree = dense(PP, False) if PP is not None else None
 
+    # the lap's own road, half its waypoints' widths either side of its middle (settings pitOffLapRoad)
+    lap_half = np.array([(wps[i]['width'][0] + wps[i]['width'][1]) / 2.0 for i in lap])
+    lap_wp_tree = cKDTree(C[:, [0, 2]])
+
     def on_pit_lane(T):
         """Faces of the road's own texture that pave the pit lane: clearly nearer its path than the lap's middle
-        (the mod draws most of its pit lane with the racing surface's map)"""
+        (the mod draws most of its pit lane with the racing surface's map). With pitOffLapRoad, not the faces within
+        the lap's own road: a pit path that leaves the lap from the far side of the road crosses it"""
         if pit_tree is None:
             return np.zeros(len(T), bool)
         c = T.mean(1)[:, [0, 2]]
         d_pit, _ = pit_tree.query(c)
         d_lap, _ = lap_tree.query(c)
-        return (d_pit < PIT_HALF_M) & (d_pit < d_lap - PIT_MARGIN_M)
+        pit = (d_pit < PIT_HALF_M) & (d_pit < d_lap - PIT_MARGIN_M)
+        if cfg.get('pitOffLapRoad'):
+            _, k = lap_wp_tree.query(c)
+            pit &= d_lap >= lap_half[k]
+        return pit
 
     # meshes by (role, texture key): faces gathered then written once each
     buckets = {}
