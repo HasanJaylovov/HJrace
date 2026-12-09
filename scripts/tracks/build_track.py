@@ -416,10 +416,11 @@ def road_profile_height(yp, hw, lat):
     return float(u * ease(j + 1) + (1.0 - u) * ease(j + 2))
 
 
-def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0):
+def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0, residual=ROAD_RESIDUAL_M):
     """A race track is a smooth banked plane across its width: scans carry humps and overlapping layers (a 0.5 m,
     10 m long ridge on one half of the road launches a car at 120 km/h). Fit the bank plane
-    through the road points, keep at most a few cm of residual, then smooth that residual along the track:
+    through the road points, keep at most `residual` of departure from it (a few cm; `roadResidualM` for a road that
+    is not one plane, such as an oval's flat apron below its banking), then smooth that residual along the track:
     sigma 1.5 samples (~7.5 m) takes out 10-20 m scan ripple (a washboard at speed) and keeps >80% of crests of 80 m+.
     Then vertical curves along each line: crests no sharper than `crest_r` (R 400 m by default: taken flat at
     230 km/h without going light), compressions no sharper than `dip_r` (R 120 m)."""
@@ -431,7 +432,7 @@ def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0)
         coef, *_ = np.linalg.lstsq(A, yprof[i, on], rcond=None)
         plane = coef[0] + coef[1] * lat_a
         res = yprof[i] - plane
-        res[on] = np.clip(res[on], -ROAD_RESIDUAL_M, ROAD_RESIDUAL_M)
+        res[on] = np.clip(res[on], -residual, residual)
         yprof[i] = plane + res
     yprof = ndimage.gaussian_filter1d(yprof, sigma, axis=0, mode='wrap')
     for k in range(len(LAT)):

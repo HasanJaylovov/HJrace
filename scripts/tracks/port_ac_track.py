@@ -4426,9 +4426,14 @@ def build_modelled_kerb_mesh(phys_kerb_tris, phys_road_tris, xz, tan2, rgt2, wid
     return True
 
 
-def sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai_mapped, ds, fall_max=0.27, crest_r=400.0, sigma=1.5):
+def sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai_mapped, ds, fall_max=0.27, crest_r=400.0, sigma=1.5,
+                            residual=None, banked_start=False):
     """Sample centreline elevation, 9-point lateral profile yprof, and banking on xz. `crest_r`: the sharpest crest
-    the profile keeps, `sigma` its smoothing along the lap in samples (build_track.smooth_road_profile)"""
+    the profile keeps, `sigma` its smoothing along the lap in samples, `residual` its largest departure from the
+    road's fitted plane (build_track.smooth_road_profile). `fall_max` (`maxCrossfall`): the steepest crossfall kept,
+    rise per metre across the road (~15° by default; Daytona's turns are banked 31°). `banked_start`: the first
+    sample has no crossfall before it to predict from, so its window widens by the crossfall allowed (a start on a
+    banked tri-oval is metres off the flat guess)"""
     n = len(xz)
     yc = np.full(n, np.nan)
     y_prev = float(y_ai_mapped[0])
@@ -4455,6 +4460,8 @@ def sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai_mapped, ds, fa
             p = xz[i] + rgt2[i] * lat
             inside = abs(lat) <= (width[i] / 2 + 0.3)
             win = 0.6 if inside else 1.5
+            if i == 0 and banked_start:
+                win += fall_max * abs(lat - bt.LAT[kin])
             h = soup.height_near(p[0], p[1], pred, win, prefer=road_set if inside else None)
             if h is not None:
                 row[k] = h[0]
@@ -4468,11 +4475,14 @@ def sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai_mapped, ds, fa
                 continue
             plane = row[kin] + (row[kin] - row[kin2]) / (bt.LAT[kin] - bt.LAT[kin2]) * (lat - bt.LAT[kin])
             row[k] = plane + 0.8 * (pred - plane)
+    # beside the road the ground may fall away a little steeper than the road itself does
+    out_fall = 0.35 if fall_max <= 0.27 else max(0.35, fall_max + 0.08)
     for k, lat in enumerate(bt.LAT):
         dev = yprof[:, k] - yprof[:, 4]
-        lim = np.where(np.abs(lat) <= width / 2, fall_max * abs(lat) + 0.1, 0.35 * abs(lat) + 0.5)
+        lim = np.where(np.abs(lat) <= width / 2, fall_max * abs(lat) + 0.1, out_fall * abs(lat) + 0.5)
         yprof[:, k] = yprof[:, 4] + np.clip(dev, -lim, lim)
-    yprof = bt.smooth_road_profile(yprof, width, ds, sigma=sigma, crest_r=crest_r)
+    yprof = bt.smooth_road_profile(yprof, width, ds, sigma=sigma, crest_r=crest_r,
+                                   residual=bt.ROAD_RESIDUAL_M if residual is None else float(residual))
     yc = yprof[:, 4].copy()
     bank = bt.bank_from_profile(yprof, fall_max)
     return yc, yprof, bank
@@ -5341,9 +5351,12 @@ def build_from_sources(tid, cfg, args, src):
     grass_mats = {MAT_GRASS}
 
     # 4. Elevation, lateral profile & 2-pass kerb-aligned edge refinement + recentring
+    # `maxCrossfall` / `roadResidualM`: an oval's banking past ~15° and its flat apron (sample_profile_and_bank)
+    profile_kw = {'fall_max': float(cfg.get('maxCrossfall', 0.27)), 'residual': cfg.get('roadResidualM'),
+                  'banked_start': 'maxCrossfall' in cfg}
     yc, yprof, bank = sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai[ia], ds,
                                                 crest_r=float(cfg.get('crestMinRadiusM', 400.0)),
-                                                sigma=float(cfg.get('profileSmoothSamples', 1.5)))
+                                                sigma=float(cfg.get('profileSmoothSamples', 1.5)), **profile_kw)
     wall_cap = float(cfg.get('wallCapM', bt.WALL_CAP_M))
     refine_wall_cap = min(wall_cap, max(11.5, 0.5 * max_w + 0.5))
 
@@ -5376,7 +5389,7 @@ def build_from_sources(tid, cfg, args, src):
                 _, ia = tree_ai.query(xz)
             yc, yprof, bank = sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai[ia], ds,
                                                 crest_r=float(cfg.get('crestMinRadiusM', 400.0)),
-                                                sigma=float(cfg.get('profileSmoothSamples', 1.5)))
+                                                sigma=float(cfg.get('profileSmoothSamples', 1.5)), **profile_kw)
         log(f'  refined width: median={np.median(width):.1f} m ({width.min():.1f}..{width.max():.1f} m)')
     log(f'  elevation: {yc.min():.1f}..{yc.max():.1f} m, closure={yc[-1] - yc[0]:+.2f} m')
     if p2p:
