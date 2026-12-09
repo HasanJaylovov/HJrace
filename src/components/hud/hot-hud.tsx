@@ -158,7 +158,8 @@ export const LIVE_KEYS: HotKeys = () => null;
 
 const noSubscribe = () => () => {};
 
-function keysMoved(prev: readonly unknown[] | null, next: readonly unknown[] | null): boolean {
+/** Whether a panel's own readings moved: the rule behind `LiveSlot` */
+export function keysMoved(prev: readonly unknown[] | null, next: readonly unknown[] | null): boolean {
   if (next === null || prev === null) return true;
   if (prev.length !== next.length) return true;
   for (let i = 0; i < next.length; i++) if (!Object.is(prev[i], next[i])) return true;
