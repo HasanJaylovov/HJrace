@@ -71,6 +71,8 @@ export interface ResultBook {
    * and are classified DNF by distance (absent: none)
    */
   retired?: string[];
+  /** A private room's race director showed the chequered flag early: the race's laps then (race-flags.ts) */
+  flagLaps?: number;
 }
 
 export const newResultBook = (start: Pick<RaceStartInfo, "id" | "grid" | "laps" | "raceMinutes">): ResultBook => {
@@ -102,7 +104,10 @@ export function finishProblem(book: ResultBook, peer: string, f: FinishMessage, 
   if (book.final) return "the result is final";
   if (!check.sentState) return "no state from this car";
   if (f.laps < 1 || f.laps > book.laps) return "laps out of range";
-  if (book.timeS !== undefined) {
+  if (book.flagLaps !== undefined) {
+    // The chequered flag came out early: the first car home ran to it, timed race or not
+    if (book.firstFinishMs === null && f.laps !== book.flagLaps) return "short of the race distance";
+  } else if (book.timeS !== undefined) {
     // A timed race: the flag comes out once the time is up (the leader's first crossing after it), never before
     if (f.timeS < book.timeS - FINISH_CLOCK_SLACK_S) return "before the time was up";
   } else if (book.firstFinishMs === null && f.laps !== book.laps) {
@@ -148,6 +153,13 @@ export function resultDue(book: ResultBook, nowMs: number): boolean {
       (p) => book.reports[p] !== undefined || book.stewards?.[p]?.out === true || book.stewards?.[p]?.dq === true || book.retired?.includes(p) === true,
     )
   );
+}
+
+/** The race director showed the chequered flag early: the race now ends after `laps` laps (the first such flag stands) */
+export function chequerBook(book: ResultBook, laps: number): void {
+  if (book.final || book.flagLaps !== undefined) return;
+  book.flagLaps = Math.max(1, Math.min(book.laps, Math.floor(laps)));
+  book.laps = book.flagLaps;
 }
 
 /** A room's AI car is out of the race (its host's call); true when that changed the book */

@@ -52,6 +52,13 @@ export interface ResultsCall {
   driver: string;
   other?: string;
   seconds?: number;
+  /** A drive-through or stop-go: laps it had to be served in */
+  withinLaps?: number;
+  /** `served` or `cleared`: the call it settles (none on a `cleared`: all of the driver's penalties) */
+  clears?: number;
+  /** `message`: the race director's words, and `all` when it went to every driver */
+  text?: string;
+  all?: true;
 }
 
 export interface ResultsIncident {
@@ -186,6 +193,9 @@ export function buildResultsFile(input: ResultsInput): ResultsFile {
       driver: codeOf(c.peer),
       ...(c.other ? { other: codeOf(c.other) } : {}),
       ...(c.seconds !== undefined ? { seconds: c.seconds } : {}),
+      ...(c.withinLaps !== undefined ? { withinLaps: c.withinLaps } : {}),
+      ...(c.kind === 'served' || c.kind === 'cleared' ? (c.clears !== undefined ? { clears: c.clears } : {}) : {}),
+      ...(c.kind === 'message' && c.text ? { text: c.text, ...(c.all ? { all: true as const } : {}) } : {}),
     }));
   const incidents = input.incidents.map(
     (i): ResultsIncident => ({
