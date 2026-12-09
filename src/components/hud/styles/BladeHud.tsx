@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import type { CarTelemetry, TireCompound } from "@/types/f1";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { Icon } from "@/components/ui/icons/Icon";
@@ -28,13 +28,13 @@ import {
   tyreHeatColor,
 } from "../hud-format";
 import { aeroReadout } from "../aero-label";
-import { InputTrace } from "../InputTrace";
-import { PedalBars, pedalLayers } from "../PedalBars";
+import { InputTrace, type InputSample } from "../InputTrace";
+import { PedalBars, pedalsOf } from "../PedalBars";
 import { ersButtons } from "../ers-buttons";
 import { fuelLapsLeft, idealLapMs, predictedLapMs, sessionBestLapMs } from "../third-party-data";
 import { revLights, useFuelPerLap } from "./third-party-parts";
 import { type ErsState } from "./game-style-parts";
-import { HotEl, HotHudProvider, HotSlot, useHotLayer } from "../hot-hud";
+import { HotEl, HotHudProvider, HotSlot, useHotCtx, useHotLayer } from "../hot-hud";
 import type { HotCtx, HotField } from "../hot-hud-writer";
 import { anchor, gearLabel, type HudDesignProps, type HudStyleOptions } from "./hud-style-parts";
 import { BLADE_W, CORNER_EDGE, DEEP, EDGE, HARD, LBL, LBL_TYPE, NONE, PLATE, scaleOf, useBladeFit, useBladeWords, useOwnWidth, type Words } from "./BladeParts";
@@ -652,31 +652,29 @@ const INPUTS_TRACE_W = 216;
  * The pedal bars are hot leaves and are handed in already drawn, so the trace's canvas — which takes a sample on every
  * commit and can only be fed by a render — is the one part of this layout that still renders while driving.
  */
-const BladeInputs: React.FC<{ pedals: React.ReactNode }> = ({ pedals }) => (
-  <div className={`px-3.5 pt-2.5 pb-3 ${PLATE}`}>
-    <HotSlot keys={(c) => [c.t]}>
-      {(c) => {
-        const p = pedalLayers(c.t);
-        return (
-          <InputTrace
-            frameless
-            width={INPUTS_TRACE_W}
-            sample={{
-              throttle: c.t.throttle,
-              brake: c.t.brake,
-              steering: c.t.steering,
-              steerInput: c.t.steerInput,
-              throttleOut: p.throttleOut,
-              brakeOut: p.brakeOut,
-            }}
-            steerLockDeg={c.t.steerLockDeg}
-            aside={pedals}
-          />
-        );
-      }}
-    </HotSlot>
-  </div>
-);
+/** What the trace draws, from the commit it is given */
+function traceSample(t: CarTelemetry): InputSample {
+  const p = pedalsOf(t);
+  return { throttle: t.throttle, brake: t.brake, steering: t.steering, steerInput: t.steerInput, throttleOut: p.throttleOut, brakeOut: p.brakeOut };
+}
+
+/**
+ * The input trace keeps a buffer of its own and draws from it every frame, so with a writer in front of the layout it
+ * is handed a sample on each commit and never renders; with none it is rendered with its layout, as before.
+ */
+const BladeInputs: React.FC<{ pedals: React.ReactNode }> = ({ pedals }) => {
+  const { ctx, writer } = useHotCtx();
+  const feed = useRef<((sample: InputSample) => void) | null>(null);
+  useEffect(() => {
+    if (!writer) return;
+    return writer.onTick((c) => feed.current?.(traceSample(c.t)));
+  }, [writer]);
+  return (
+    <div className={`px-3.5 pt-2.5 pb-3 ${PLATE}`}>
+      <InputTrace frameless width={INPUTS_TRACE_W} feed={feed} sample={traceSample(ctx.t)} steerLockDeg={ctx.t.steerLockDeg} aside={pedals} />
+    </div>
+  );
+};
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 

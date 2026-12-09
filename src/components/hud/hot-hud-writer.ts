@@ -241,6 +241,7 @@ export class HotHudWriter {
   readonly stats: HotHudStats = { ticks: 0, reads: 0, writes: 0, renders: 0 };
   private bindings: HotBinding[] = [];
   private watchers: HotWatcher[] = [];
+  private onTicks: ((c: HotCtx) => void)[] = [];
   private source: HotTelemetrySource | null = null;
   private off: (() => void) | null = null;
 
@@ -267,6 +268,7 @@ export class HotHudWriter {
     this.source = null;
     this.bindings.length = 0;
     this.watchers.length = 0;
+    this.onTicks.length = 0;
   }
 
   /** A leaf node's fields. The fields come through a ref, so a re-render of the element never re-binds it */
@@ -302,6 +304,18 @@ export class HotHudWriter {
     };
   }
 
+  /**
+   * Something that must see every commit but is not a render: the input trace's canvas, which keeps a buffer of its
+   * own and draws from it each frame. It is called after the leaves are written.
+   */
+  onTick(listener: (c: HotCtx) => void): () => void {
+    this.onTicks.push(listener);
+    return () => {
+      const at = this.onTicks.indexOf(listener);
+      if (at >= 0) this.onTicks.splice(at, 1);
+    };
+  }
+
   /** Takes a commit from the store and writes what moved */
   tick(): void {
     const source = this.source;
@@ -314,6 +328,7 @@ export class HotHudWriter {
     this.ctx.ersState = this.derived.ersState;
     this.stats.ticks++;
     this.flush();
+    for (let i = 0; i < this.onTicks.length; i++) this.onTicks[i](this.ctx);
     this.notifyWatchers();
   }
 

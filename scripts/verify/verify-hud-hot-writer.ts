@@ -368,6 +368,21 @@ check("a leaf that goes lets go of the writer", () => {
   assert.equal(b.textContent, "300", "the leaf between two that went stopped being written");
 });
 
+check("something that keeps a buffer of its own is handed every commit, and never asks for a render", () => {
+  const first = tele();
+  const feed = store(first);
+  const writer = new HotHudWriter(first);
+  const seen: number[] = [];
+  const off = writer.onTick((c) => seen.push(c.t.throttle));
+  writer.attach(feed.source);
+  for (let i = 1; i <= 50; i++) feed.push(later(first, i));
+  assert.equal(seen.length, 51, "the input trace missed a commit");
+  assert.equal(writer.stats.renders, 0, "feeding a buffer asked React for a render");
+  off();
+  feed.push(tele({ throttle: 0 }));
+  assert.equal(seen.length, 51, "it went on being fed after it was taken off");
+});
+
 check("a watched part is told only when its own readings move", () => {
   const first = tele();
   const feed = store(first);
