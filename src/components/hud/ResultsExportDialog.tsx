@@ -2,14 +2,17 @@
 
 /**
  * Exporting an online race's results for a league (results-export.ts): a JSON file with every lap and race control
- * call, a CSV for spreadsheets, or a table to paste into Discord. All made in this browser; nothing is uploaded.
+ * call, a CSV for spreadsheets, or a table to paste into Discord, or posted there through the league's own webhook
+ * (discord-webhook.ts). All made in this browser; nothing goes to LibreCorsa's servers.
  */
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
-import { Button, Modal } from "@/components/ui";
+import { Button, Modal, TextField, Toggle } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
 import { resultsCsv, resultsDiscord, resultsFileName, type DiscordLabels, type ResultsFile } from "@/lib/net/results-export";
+import { webhookHint } from "@/lib/net/discord-webhook";
+import { useDiscordPost, type DiscordPostState } from "@/lib/net/use-discord-post";
 
 /** Makes the results file as it stands now; null when there is nothing to export */
 export type ResultsExporter = () => ResultsFile | null;
@@ -58,6 +61,13 @@ export function ResultsExportDialog({ open, onClose, exporter }: { open: boolean
     setFile(exporter());
   }, [open, exporter]);
 
+  const discord = useDiscordPost();
+  const [attach, setAttach] = useState(true);
+  const resetDiscord = discord.reset;
+  useEffect(() => {
+    if (open) resetDiscord();
+  }, [open, resetDiscord]);
+
   const fresh = () => {
     const next = exporter();
     setFile(next);
@@ -86,6 +96,19 @@ export function ResultsExportDialog({ open, onClose, exporter }: { open: boolean
       () => setStatus({ kind: "failed", what: "copy" })
     );
   };
+
+  const postDiscord = () =>
+    void discord.post(() => {
+      const f = fresh();
+      if (!f) return null;
+      const content = resultsDiscord(f, discordLabels());
+      return {
+        content,
+        // A forum channel's thread: the post's heading without its Markdown
+        threadName: (content.split("\n")[0] ?? tx("discordTitle")).replace(/\*\*/g, ""),
+        ...(attach ? { file: { name: resultsFileName(f, "json"), text: `${JSON.stringify(f, null, 2)}\n`, type: "application/json" } } : {}),
+      };
+    });
 
   return (
     <Modal
@@ -126,7 +149,84 @@ export function ResultsExportDialog({ open, onClose, exporter }: { open: boolean
             {status.what === "copy" ? tx("copyFailed") : tx("downloadFailed")}
           </p>
         ) : null}
+        <section aria-labelledby="results-discord-post" className="flex flex-col gap-3 border-t border-lc-titanium pt-4">
+          <h3 id="results-discord-post" className="lc-lbl m-0">
+            {tx("postHeading")}
+          </h3>
+          {discord.editing ? (
+            <TextField
+              label={tx("webhook")}
+              value={discord.draft}
+              onChange={discord.setDraft}
+              type="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://discord.com/api/webhooks/…"
+              hint={tx("webhookHint")}
+              error={discord.draft.trim() && !discord.url ? tx("badWebhook") : undefined}
+            />
+          ) : (
+            <p className="lc-body m-0 flex flex-wrap items-center gap-x-2 text-lc-fog">
+              <span>{tx("webhookKept", { hint: webhookHint(discord.webhook ?? "") })}</span>
+              <Button size="sm" variant="ghost" onClick={discord.change}>
+                {tx("change")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={discord.forget}>
+                {tx("forget")}
+              </Button>
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button
+              variant="secondary"
+              icon={<Icon name="share" />}
+              disabled={!file || !discord.url || discord.state.kind === "posting"}
+              onClick={postDiscord}
+            >
+              {discord.state.kind === "posting" ? tx("posting") : tx("post")}
+            </Button>
+            <label className="lc-body flex items-center gap-2">
+              <Toggle checked={attach} onChange={setAttach} aria-label={tx("attach")} />
+              {tx("attach")}
+            </label>
+            {discord.editing && discord.webhook ? (
+              <Button size="sm" variant="ghost" onClick={discord.cancelChange}>
+                {tx("cancel")}
+              </Button>
+            ) : null}
+          </div>
+          <PostStatus state={discord.state} />
+          {discord.state.kind === "posted" ? (
+            <p role="status" className="lc-body m-0 flex items-center gap-2 text-lc-gain">
+              <Icon name="success" className="shrink-0" />
+              {tx("posted")}
+            </p>
+          ) : null}
+        </section>
       </div>
     </Modal>
+  );
+}
+
+/** What Discord said to the post, in the player's language */
+function PostStatus({ state }: { state: DiscordPostState }) {
+  const tx = useTranslations("hud.raceResults.export");
+  if (state.kind !== "failed") return null;
+  const r = state.result;
+  const text =
+    r.reason === "bad_url"
+      ? tx("badWebhook")
+      : r.reason === "unknown_webhook"
+        ? tx("unknownWebhook")
+        : r.reason === "rate_limited"
+          ? tx("rateLimited", { seconds: r.retryS })
+          : r.reason === "network"
+            ? tx("unreachable")
+            : tx("refused", { status: "status" in r ? r.status : 0 });
+  return (
+    <p role="alert" className="lc-body m-0 flex items-start gap-2 text-lc-loss">
+      <Icon name="error" className="mt-0.5 shrink-0" />
+      {text}
+    </p>
   );
 }
