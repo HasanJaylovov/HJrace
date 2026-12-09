@@ -1,10 +1,13 @@
 /**
  * Careers this build cannot read are kept (career-state.ts `parseCareerSave`, `careerSaveText`).
  *
- * A later build adds disciplines and series (fixtures/career-newer/: saves its career code wrote, with Formula, Sports
- * Car and Stock Cup careers). This build reads the careers it knows and keeps every other well-formed career (an object
- * with a string id, in a discipline or a season's series it does not know) aside, as it was read, and writes it back
- * after its own in `runs`, byte for byte, through every career action and every account sync merge. Checked:
+ * A later build adds disciplines and series. This build reads the careers it knows and keeps every other well-formed
+ * career (an object with a string id, in a discipline or a season's series it does not know) aside, as it was read, and
+ * writes it back after its own in `runs`, byte for byte, through every career action and every account sync merge. The
+ * saves: fixtures/career-newer/ (written by the career code with the Formula and Sports Car ladders and the Stock Cup:
+ * careers the first released career cannot read, every one of them read by a build that has those ladders), and saves
+ * made here from them with careers in series and a discipline no build has yet (a fourth Formula series, a rally
+ * ladder), which no build reads. Which careers a build cannot read follows its own ladder. Checked:
  *   - each newer save, read and put through every career action this build performs on the careers it reads (start a
  *     season, race settings, a test day, a round started and recorded, a mulligan, an unfinished round settled, a
  *     season ended, a promotion chosen, a new career, a career deleted, another career opened), stored and read back
@@ -24,7 +27,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CarId } from "../../src/lib/cars/car-registry";
-import { CAREER_SERIES, seriesById, type CareerContent } from "../../src/lib/career/ladder";
+import { CAREER_DISCIPLINES, CAREER_SERIES, seriesById, type CareerContent } from "../../src/lib/career/ladder";
 import {
   careerSaveText,
   chooseSeries,
@@ -58,7 +61,9 @@ const check = (name: string, ok: boolean, detail = "") => {
 
 const KEY = "librecorsa.career";
 const DIR = join(__dirname, "fixtures", "career-newer");
-const FIXTURES = ["formula", "sports-car", "stock-cup", "mixed", "active-newer", "removed-newer"] as const;
+const NEWER = ["formula", "sports-car", "stock-cup", "mixed", "active-newer", "removed-newer"] as const;
+/** This build has the Formula and Sports Car ladders: it reads every career of fixtures/career-newer/ */
+const READS_NEWER = (CAREER_DISCIPLINES as readonly string[]).includes("formula") && (CAREER_DISCIPLINES as readonly string[]).includes("sportsCar") && Boolean(seriesById("stockCup"));
 
 const content: CareerContent = {
   tracks: new Set(CAREER_SERIES.flatMap((s) => s.calendar)),
@@ -74,7 +79,7 @@ function unreadableIn(text: string): Map<string, string> {
   const s = JSON.parse(text) as { runs: Raw[]; removed?: string[] };
   const out = new Map<string, string>();
   for (const r of s.runs) {
-    const known = r.discipline === "road" || r.discipline === "historic";
+    const known = (CAREER_DISCIPLINES as readonly unknown[]).includes(r.discipline);
     const season = r.season as { seriesId?: unknown } | null;
     const later = !known || (season !== null && typeof season?.seriesId === "string" && !seriesById(season.seriesId));
     if (later && !(s.removed ?? []).includes(r.id)) out.set(r.id, JSON.stringify(r));
@@ -228,15 +233,37 @@ function workThrough(label: string, text: string): { device: Device; text: strin
 
 // ---------------------------------------------------------------------------------------------------------------
 console.log("Newer saves through every career action");
-const texts = new Map<string, string>(FIXTURES.map((f) => [f, readFileSync(join(DIR, `${f}.json`), "utf8")]));
+const texts = new Map<string, string>(NEWER.map((f) => [f, readFileSync(join(DIR, `${f}.json`), "utf8")]));
+{
+  // Careers no build has yet, made from the newer ones: a Formula career in a fourth series, a Sports Car career on a
+  // rally ladder, a road career in a road series to come (their history and everything else as written)
+  const runsOf = (f: string) => (JSON.parse(texts.get(f)!) as { runs: Raw[] }).runs;
+  const [formula] = runsOf("formula");
+  const [sports] = runsOf("sports-car");
+  const [stock] = runsOf("stock-cup");
+  const mixed = runsOf("mixed");
+  const road = mixed.find((r) => r.discipline === "road" && (r.season as { seriesId: string }).seriesId !== "stockCup")!;
+  const historic = mixed.find((r) => r.discipline === "historic")!;
+  const f4: Raw = { ...formula, id: "cfuturef4", season: { ...(formula.season as object), seriesId: "formula4" } };
+  const rally: Raw = { ...sports, id: "cfuturerally", discipline: "rally" };
+  const roadLater: Raw = { ...stock, id: "cfutureroad", season: { ...(stock.season as object), seriesId: "roadFuture" } };
+  const save = (runs: Raw[], activeId: string, removed?: string[]) => JSON.stringify({ v: 1, runs, activeId, ...(removed ? { removed } : {}) });
+  texts.set("later", save([f4, road, rally, historic, roadLater, formula], road.id));
+  texts.set("later-active", save([road, f4, historic], f4.id));
+  texts.set("later-only", save([f4, rally], rally.id));
+  texts.set("later-removed", save([rally, road, f4], road.id, [f4.id]));
+}
+const FIXTURES = [...NEWER, "later", "later-active", "later-only", "later-removed"] as const;
 const worked = new Map<string, string>();
 for (const f of FIXTURES) {
   const text = texts.get(f)!;
   const raw = unreadableIn(text);
-  check(`${f}: holds careers this build cannot read`, raw.size > 0 || f === "removed-newer");
+  const newer = (NEWER as readonly string[]).includes(f);
+  if (newer && READS_NEWER) check(`${f}: this build reads every career in it`, raw.size === 0);
+  else check(`${f}: holds careers this build cannot read`, raw.size > 0);
   worked.set(f, workThrough(f, text).text);
 }
-{
+if (!READS_NEWER) {
   // What each fixture holds, so the checks above cover what the task names
   const kinds = (f: string) => [...unreadableIn(texts.get(f)!).values()].map((t) => JSON.parse(t) as Raw).map((r) => `${r.discipline}:${(r.season as { seriesId: string } | null)?.seriesId}`);
   check("formula: a Formula career kept aside", kinds("formula").some((k) => k.startsWith("formula:")));
@@ -247,18 +274,36 @@ for (const f of FIXTURES) {
     "mixed: a road and a historic career read, three newer ones kept aside in their order",
     mixed.runs.map((r) => r.discipline).join(",") === "road,historic" && (mixed.unread ?? []).map((r) => r.discipline).join(",") === "formula,road,sportsCar"
   );
-  const removed = reread(texts.get("removed-newer")!);
-  const removedId = (JSON.parse(texts.get("removed-newer")!) as { removed: string[] }).removed[0];
+}
+for (const f of ["removed-newer", "later-removed"]) {
+  // A career deleted on another device while this copy still held it: dropped, read or not, the others kept
+  const text = texts.get(f)!;
+  const removed = reread(text);
+  const removedId = (JSON.parse(text) as { removed: string[] }).removed[0];
+  const all = (JSON.parse(text) as { runs: Raw[] }).runs.length;
   check(
-    "removed-newer: the newer career deleted on another device is dropped, the other kept",
-    !(removed.unread ?? []).some((r) => r.id === removedId) && (removed.unread ?? []).length === 1 && !careerSaveText(removed).includes(`"id":"${removedId}","discipline"`)
+    `${f}: the career deleted on another device is dropped, the others kept`,
+    !removed.runs.some((r) => r.id === removedId) &&
+      !(removed.unread ?? []).some((r) => r.id === removedId) &&
+      removed.runs.length + (removed.unread ?? []).length === all - 1 &&
+      !careerSaveText(removed).includes(`"id":"${removedId}","discipline"`)
+  );
+}
+{
+  const later = reread(texts.get("later")!);
+  check(
+    "later: the careers no build has yet kept aside in their order",
+    (later.unread ?? [])
+      .map((r) => r.id)
+      .filter((id) => id.startsWith("cfuture"))
+      .join(",") === "cfuturef4,cfuturerally,cfutureroad"
   );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 console.log("\nThe career shown on a newer career");
 {
-  const text = texts.get("active-newer")!;
+  const text = texts.get("later-active")!;
   const save = reread(text);
   const active = save.activeId!;
   check("read: the career shown stays the newer one", (save.unread ?? []).some((r) => r.id === active));
@@ -310,10 +355,11 @@ console.log("\nThe account sync");
 
   // A combine whose career shown lands on a newer career (it is the one changed last)
   const older = withRun(EMPTY_SAVE, { ...newCareer("road", "clubCup_americas", content, 92)!, updatedAt: 1 });
-  const combined = combineCareers(texts.get("formula")!, careerSaveText(older));
-  const formulaId = (JSON.parse(texts.get("formula")!) as { runs: Raw[] }).runs[0].id;
+  const only = texts.get("later-only")!;
+  const combined = combineCareers(only, careerSaveText(older));
+  const latest = (JSON.parse(only) as { runs: Raw[] }).runs.reduce((a, b) => ((b.updatedAt as number) > (a.updatedAt as number) ? b : a)).id;
   const back = reread(combined);
-  check("a combine that shows a newer career (changed last): kept shown, the screens on the careers home", (JSON.parse(combined) as CareerSave).activeId === formulaId && back.activeId === formulaId && shown(back).opens === null);
+  check("a combine that shows a newer career (changed last): kept shown, the screens on the careers home", (JSON.parse(combined) as CareerSave).activeId === latest && back.activeId === latest && shown(back).opens === null);
 
   // The three-way merge: only this device changed since the last agreed copy, so the cloud takes its text whole (the
   // path that lost the newer careers before: save-model.ts combineValues `res = l`)
@@ -333,8 +379,8 @@ console.log("\nThe account sync");
 
   // isEmptySave: a save holding only newer careers is the player's work
   for (const [label, text] of [
-    ["as written", texts.get("formula")!],
-    ["read and stored by this build", careerSaveText(reread(texts.get("formula")!))],
+    ["as written", texts.get("later-only")!],
+    ["read and stored by this build", careerSaveText(reread(texts.get("later-only")!))],
   ] as const) {
     const doc = emptySave(1, "d");
     doc.keys[KEY] = { value: text, t: 1 };
