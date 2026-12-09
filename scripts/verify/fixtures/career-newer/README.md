@@ -1,7 +1,7 @@
 # Career saves from the build with the Formula and Sports Car ladders
 
 `librecorsa.career` saves written by the career code with the Formula and Sports Car ladders and the Stock Cup
-(`generate.ts`, on a fixed clock), each file exactly the text the game stores. An older build cannot read some
+(`scripts/verify/fixtures/career-newer/generate.ts` on the career branch, on a fixed clock), each file exactly the text the game stores. An older build cannot read some
 careers in them; its suite checks it keeps those careers unchanged through every career action it can perform.
 
 - `formula`: a Formula career, a test day and two rounds raced
