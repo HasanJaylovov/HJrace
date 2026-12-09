@@ -189,6 +189,7 @@
     "idleRpm": 2100,
     "sourceDescription": "MTRacing 496R v0.9 for Assetto Corsa by munyuturbo - content/cars/mt_mtr_496r/sfx/mt_mtr_496r.bank",
     "intBank": "librecorsa-src/mt_mtr_496r/mt_mtr_496r/sfx/mt_mtr_496r.bank",
+    "rawPcm16": true,
     "engineFromBank": {
       "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
       "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 }, "trackDb": { "5b24254c": 0.7 } },
