@@ -149,6 +149,7 @@ import { backToLobbyAfterKeptReplay } from "@/lib/sim/replay-buffer";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type RunResetReason, type SessionRace } from "@/lib/drive-session";
 import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, webgpuHeldBackInFirefox, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
 import { probeWebGPU } from "@/lib/render/webgpu-support";
+import { noteUsageRecovery } from "@/lib/net/usage-render";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { ToastRegion, useToasts } from "@/components/ui/Toast";
 import { GpuLostNotice } from "@/components/menu/GpuLostNotice";
@@ -2554,6 +2555,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         else if (prepared || rendererOverride()) start(prepared);
         else {
           recordWebGPUFailure(browserStore(), Date.now(), "init");
+          noteUsageRecovery("webgpu_fail");
           setRendererChoice("webgl");
         }
       });

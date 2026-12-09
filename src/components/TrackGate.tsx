@@ -11,6 +11,7 @@ import { registerAssetCache } from "@/lib/service-worker";
 import { loadMods } from "@/lib/mods/mod-loader";
 import { watchForUpdates } from "@/lib/build-update";
 import { useLiveHeartbeat } from "@/lib/net/live-heartbeat";
+import { noteUsageRecovery } from "@/lib/net/usage-render";
 import { Button, Toast } from "@/components/ui";
 import {
   beginTrackLoad,
@@ -148,6 +149,7 @@ function readCrashedTrackLoadOnce(store: Store): TrackLoadGuard | null {
   if (!crashedLoadChecked) {
     crashedLoadChecked = true;
     crashedLoadResult = takeCrashedTrackLoad(store, Date.now());
+    if (crashedLoadResult) noteUsageRecovery("oom");
   }
   return crashedLoadResult;
 }

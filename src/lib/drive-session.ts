@@ -219,7 +219,7 @@ import { loadTyreSetup } from "@/lib/sim/tyre-setup";
 import { assetProgress } from "@/lib/loading/asset-progress";
 import { prefetchSoundBank } from "@/lib/sim/lc26-audio";
 import { CarReflectionProbe } from "@/lib/render/car-reflection-probe";
-import { bareRequested, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
+import { bareRequested, webgpuHeldBackInFirefox, type PreparedRenderer } from "@/lib/render/webgpu-renderer";
 import type { WebGPUPostFx } from "@/lib/render/webgpu/post";
 import { compileBusy, compileIdle, compileProgress, compileRunning, compileWaiting, frameDrawsBeside, precompile, setCompilePaused, targetMrt } from "@/lib/render/compile-queue";
 import { opponentPoolsUnder } from "@/lib/render/opponent-instanced-pool";
@@ -326,7 +326,7 @@ import { carMirrorsOn, clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } 
 import { sharedMusic, type NowPlaying } from "@/lib/audio/bgm-controller";
 import { MusicDirector } from "@/lib/audio/music-director";
 import { noteDrivingFrame, noteDrivingInput, noteFrameGraphics } from "@/lib/render/frame-stats";
-import { frameHoldOf, noteUsageQuality, noteUsageRender } from "@/lib/net/usage-render";
+import { frameHoldOf, noteUsageAutoStep, noteUsagePressure, noteUsageQuality, noteUsageRecovery, noteUsageRender } from "@/lib/net/usage-render";
 import { CLIP_SOUND_PREROLL_S, clipFrameCount, clipSampleCount, type ClipSink } from "@/lib/replay-clip/clip-sink";
 import { ClipSampleWindow, mixTapAvailable, startMixTap, type MixTap } from "@/lib/replay-clip/clip-tap";
 import { PitStopManager } from "@/lib/sim/pit/pit-stop";
@@ -2231,7 +2231,12 @@ export class DriveSession {
     const gpuName = prepared ? prepared.gpuName : rendererName(renderer.getContext());
     noteRenderer(gpuName);
     // The usage counter's coarse picture: the renderer, the preset, the GPU's maker only (net/usage-render.ts)
-    noteUsageRender({ webgpu: prepared?.backend === "webgpu", quality: settings.graphics.quality, wantsWebGPU: settings.graphics.quality === "ultra", gpuName });
+    noteUsageRender({
+      webgpu: prepared?.backend === "webgpu",
+      quality: settings.graphics.quality,
+      wantsWebGPU: settings.graphics.quality === "ultra" && !webgpuHeldBackInFirefox(),
+      gpuName,
+    });
     // `?profile`: the programs it links from here on (a prepared renderer is counted where it was made)
     if (!prepared) countContext(renderer.getContext());
     // Each program's first use reads its info logs and link status back from the GPU process, a wait per program
@@ -2296,8 +2301,13 @@ export class DriveSession {
       const hidden = document.visibilityState === "hidden" || performance.now() - shownAtMs < BACKGROUND_LOSS_GRACE_MS;
       // A lost WebGPU device says nothing of WebGL: it is remembered on its own, and Ultra is not tried again for a
       // while (gpu-health.ts); the WebGL loss memory (gentle start, Low) is left alone
-      if (prepared) recordWebGPUFailure(browserStore(), Date.now(), "lost");
-      else recordContextLoss(browserStore(), Date.now(), hidden);
+      if (prepared) {
+        recordWebGPUFailure(browserStore(), Date.now(), "lost");
+        noteUsageRecovery("webgpu_fail");
+      } else {
+        recordContextLoss(browserStore(), Date.now(), hidden);
+        if (!hidden) noteUsageRecovery("gl_lost");
+      }
       console.warn(`[gpu] ${prepared ? "WebGPU device" : "WebGL context"} lost (${appPhaseNow}${hidden ? ", page hidden" : ""}): the drive is paused`);
       releaseHeldKeys();
       clearTouchInputs();
@@ -10295,6 +10305,10 @@ export class DriveSession {
         const warmFrame = nowMs - firstDrivingFrameMs >= STEP_DOWN.startGraceMs;
         const hold = frameHoldOf(pacer.cap, displayRate.intervalMs, displayRate.measured);
         noteDrivingFrame(drawIntervalMs, nowMs, warmFrame, hold);
+        if (warmFrame) {
+          if (settings.graphics.autoQuality) noteUsageAutoStep(governor.level, governor.floor);
+          noteUsagePressure(cpuPressure());
+        }
         // Held near 30 by the browser or the system, not the player's cap: the menus say once that a battery saver is
         // the likely cause (never over another notice still to be shown)
         if (held30Open && warmFrame && hold === "system30" && this.snapshot.browserAdvice === null) {
