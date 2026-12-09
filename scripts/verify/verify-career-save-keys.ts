@@ -22,7 +22,9 @@ import type { SaveDoc } from "../../src/lib/account/api-types";
 import type { CarId } from "../../src/lib/cars/car-registry";
 import { CAREER_SERIES, aiSkillFor, seriesById, startingSeries, type CareerContent } from "../../src/lib/career/ladder";
 import {
+  chooseSeries,
   markRoundStarted,
+  nextRound,
   newCareer,
   racePlan,
   recordRound,
@@ -310,6 +312,31 @@ const fromReleased = (run: releasedCareer.CareerRun) => run as unknown as Career
   const o2 = outcomeAt(picked, 2);
   const after = recordCareerOutcome(picked, o2.plan, o2.outcome, { playerMedianMs: 88200, fieldMedianMs: 90000 }, content)!;
   check("…a race on it does not move the adaptive skill", after.run.season!.adaptiveSkill === fresh.season!.adaptiveSkill && after.run.season!.rounds[0]!.aiSkill === undefined);
+
+  // The pick made and the season then won on the released build: the pick sits in `lastSeason`, and the new build's
+  // next season (another series) keeps it fixed instead of turning adaptive AI back on
+  let won = picked;
+  while (nextRound(won.season!) !== null) {
+    const o = outcomeAt(won, 1);
+    won = fromReleased(releasedCareer.recordRound(asReleased(won), o.plan as unknown as releasedCareer.CareerRacePlan, o.outcome as unknown as releasedCareer.RaceOutcome));
+  }
+  const end = releasedCareer.endSeason(asReleased(won), content as unknown as releasedLadder.CareerContent)!;
+  const promotedRun = fromReleased(end.run);
+  check("won on the released build: promoted, the pick kept beside adaptive in lastSeason", end.outcome === "promoted" && promotedRun.lastSeason?.race.adaptive === true && promotedRun.lastSeason?.race.aiLevel === pick);
+  const next = chooseSeries(promotedRun, promotedRun.choices[0], content);
+  check("the new build's next season stays at the picked fixed level", next.season !== promotedRun.season && next.season!.race.adaptive === undefined && next.season!.race.aiLevel === pick, JSON.stringify(next.season?.race));
+
+  // What the released build does with the new states: it keeps them and writes them back byte for byte
+  for (const [name, r] of [
+    ["a mulligan counted on a round (roundRetries, roundRetriesFor)", spendMulligan(markRoundStarted(startSeason(newCareer("road", "clubCup_europe", content, 404)!), 0))!],
+    ["a fixed pick settled (adaptive gone, its skill kept)", started],
+    ["an older build's season with adaptive AI started", markRoundStarted(fromReleased(releasedCareer.startSeason({ ...asReleased(first), season: again })), 0)],
+  ] as const) {
+    const text = JSON.stringify({ v: 1, runs: [r], activeId: r.id });
+    const back = releasedCareer.parseCareerSave(JSON.parse(text));
+    check(`the released parse keeps ${name}, byte for byte`, back.runs.length === 1 && JSON.stringify(back) === text);
+  }
+  check("…the mulligan's round is there to keep", spendMulligan(markRoundStarted(startSeason(newCareer("road", "clubCup_europe", content, 404)!), 0))!.season!.roundRetriesFor === 0);
 
   // Nothing to settle: what the new build wrote, and a series the released build never knew
   check("a season the new build wrote: settled as it is (the same object)", settleAdaptive(fresh) === fresh);
