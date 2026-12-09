@@ -945,14 +945,16 @@ export class TrackColliderQuery implements GroundQuery {
     const fitted = options.conformSurfaces === true;
     this.fitted = fitted;
     this.layers = [];
-    const tri: number[] = [];
-    const layerOf: number[] = [];
-    const uvAt: number[] = [];
-    const uvs: number[] = [];
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     const c = new THREE.Vector3();
 
+    // Two passes over the meshes: the layers and their triangle counts, then typed arrays of that size filled. Plain
+    // arrays grown a triangle at a time held several times the collider's own size while a circuit loaded (a mod's
+    // own road surface is half a million triangles)
+    const layerUVScale: number[] = [];
+    let triCount = 0;
+    let uvTriCount = 0;
     for (const src of sources) {
       const ud = src.object.userData ?? {};
       const isRoadCollider = src.isRoadCollider ?? ud.collider === 'road';
@@ -972,7 +974,31 @@ export class TrackColliderQuery implements GroundQuery {
       const override = ud.overrideGround === true || undefined;
       const fallback = ud.fallbackGround === true || undefined;
       this.layers.push({ name: src.object.name, isRoadCollider, surface, grip, props, tagged: isTagged, drivable, uvScaleM, override, fallback });
+      layerUVScale.push(uvScaleM);
 
+      src.object.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const geom = o.geometry as THREE.BufferGeometry;
+        const pos = geom.getAttribute('position');
+        if (!pos) return;
+        const index = geom.getIndex();
+        const n = Math.floor((index ? index.count : pos.count) / 3);
+        triCount += n;
+        if (uvScaleM > 0 && geom.getAttribute('uv')) uvTriCount += n;
+      });
+    }
+
+    // The corners in double precision until the grid is built: the normals, the bounds, the welded vertices and the
+    // grid's boxes are worked out from them, as they were from the plain array
+    const tri = new Float64Array(triCount * 9);
+    this.triLayer = new Uint8Array(triCount);
+    this.triUVAt = new Int32Array(triCount);
+    this.triUV = new Float32Array(uvTriCount * 6);
+    let tFill = 0;
+    let uvFill = 0;
+    for (let li = 0; li < sources.length; li++) {
+      const src = sources[li];
+      const uvScaleM = layerUVScale[li];
       src.object.updateWorldMatrix(true, true);
       src.object.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
@@ -990,28 +1016,41 @@ export class TrackColliderQuery implements GroundQuery {
           a.fromBufferAttribute(pos, i0).applyMatrix4(m);
           b.fromBufferAttribute(pos, i1).applyMatrix4(m);
           c.fromBufferAttribute(pos, i2).applyMatrix4(m);
-          tri.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-          layerOf.push(li);
+          const o9 = tFill * 9;
+          tri[o9] = a.x;
+          tri[o9 + 1] = a.y;
+          tri[o9 + 2] = a.z;
+          tri[o9 + 3] = b.x;
+          tri[o9 + 4] = b.y;
+          tri[o9 + 5] = b.z;
+          tri[o9 + 6] = c.x;
+          tri[o9 + 7] = c.y;
+          tri[o9 + 8] = c.z;
+          this.triLayer[tFill] = li;
           if (uv) {
-            uvAt.push(uvs.length);
-            uvs.push(uv.getX(i0), uv.getY(i0), uv.getX(i1), uv.getY(i1), uv.getX(i2), uv.getY(i2));
+            this.triUVAt[tFill] = uvFill;
+            this.triUV[uvFill] = uv.getX(i0);
+            this.triUV[uvFill + 1] = uv.getY(i0);
+            this.triUV[uvFill + 2] = uv.getX(i1);
+            this.triUV[uvFill + 3] = uv.getY(i1);
+            this.triUV[uvFill + 4] = uv.getX(i2);
+            this.triUV[uvFill + 5] = uv.getY(i2);
+            uvFill += 6;
           } else {
-            uvAt.push(-1);
+            this.triUVAt[tFill] = -1;
           }
+          tFill++;
         }
       });
     }
 
-    this.tris = Float32Array.from(tri);
-    this.triLayer = Uint8Array.from(layerOf);
-    this.triUVAt = Int32Array.from(uvAt);
-    this.triUV = Float32Array.from(uvs);
-    this.triangleCount = layerOf.length;
+    this.tris = new Float32Array(tri);
+    this.triangleCount = triCount;
 
     // Normals (facing up); drop vertical / degenerate triangles from the grid (walls, skirts)
     this.triNormal = new Float32Array(this.triangleCount * 3);
     this.triVertNormal = new Float32Array(this.triangleCount * 9);
-    const keep: boolean[] = new Array(this.triangleCount);
+    const keep = new Uint8Array(this.triangleCount);
     let minX = Infinity;
     let minZ = Infinity;
     let maxX = -Infinity;
@@ -1029,7 +1068,7 @@ export class TrackColliderQuery implements GroundQuery {
       let nz = e1x * e2y - e1y * e2x;
       const len = Math.hypot(nx, ny, nz);
       if (len < 1e-9) {
-        keep[t] = false;
+        keep[t] = 0;
         continue;
       }
       if (ny < 0) {
@@ -1043,7 +1082,7 @@ export class TrackColliderQuery implements GroundQuery {
       this.triNormal[t * 3] = nx;
       this.triNormal[t * 3 + 1] = ny;
       this.triNormal[t * 3 + 2] = nz;
-      keep[t] = ny > 0.2;
+      keep[t] = ny > 0.2 ? 1 : 0;
       if (!keep[t]) continue;
       for (let k = 0; k < 3; k++) {
         minX = Math.min(minX, tri[o + k * 3]);
@@ -1063,16 +1102,12 @@ export class TrackColliderQuery implements GroundQuery {
       // Vertices are welded on a 1 cm grid per layer; the key spans the collider's extent so no two cells share one
       const keyNX = Math.round((maxX - minX) * 100) + 1;
       const keyNZ = Math.round((maxZ - minZ) * 100) + 1;
-      const vNormPool = new Float64Array(this.triangleCount * 9);
       const triVertIdx = new Int32Array(this.triangleCount * 3);
       let poolCount = 0;
       for (let t = 0; t < this.triangleCount; t++) {
         if (!keep[t]) continue;
         const o = t * 9;
         const li = this.triLayer[t];
-        const fnx = this.triNormal[t * 3];
-        const fny = this.triNormal[t * 3 + 1];
-        const fnz = this.triNormal[t * 3 + 2];
         for (let k = 0; k < 3; k++) {
           const vx = Math.round((tri[o + k * 3] - minX) * 100);
           const vz = Math.round((tri[o + k * 3 + 2] - minZ) * 100);
@@ -1083,7 +1118,18 @@ export class TrackColliderQuery implements GroundQuery {
             vertMap.set(key, vi);
           }
           triVertIdx[t * 3 + k] = vi;
-          const po = vi * 3;
+        }
+      }
+      vertMap.clear();
+      // Sized by the welded vertices (about half the triangles), and summed in the same order as before
+      const vNormPool = new Float64Array(poolCount * 3);
+      for (let t = 0; t < this.triangleCount; t++) {
+        if (!keep[t]) continue;
+        const fnx = this.triNormal[t * 3];
+        const fny = this.triNormal[t * 3 + 1];
+        const fnz = this.triNormal[t * 3 + 2];
+        for (let k = 0; k < 3; k++) {
+          const po = triVertIdx[t * 3 + k] * 3;
           vNormPool[po] += fnx;
           vNormPool[po + 1] += fny;
           vNormPool[po + 2] += fnz;
