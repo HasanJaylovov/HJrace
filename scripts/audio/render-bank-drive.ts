@@ -13,7 +13,9 @@
  *     [--fps 60] [--mp3]
  *
  * The trace: `t,rpm,throttle,gear,kmh` every 10 ms (scripts/physics/lc-gt3-drive-trace.ts writes it), with optional
- * `shaftRadS,shaftNm` columns (the driveshafts' mean speed and torque).
+ * `shaftRadS,shaftNm` columns (the driveshafts' mean speed and torque) and `tcActive,tcCut` (the traction control
+ * cutting and its cut, scripts/physics/mtr-496r-drive-trace.ts): as CarAudio hands them over, the cut taken off the
+ * throttle and the cut's sound under the car's `tcSoundMinKmh`.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -26,12 +28,14 @@ import { AMG_GT3_SOUND } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { BMW_M6_GT3_SOUND } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { LC_GT3_SOUND } from '../../src/lib/sim/gt3/LcGt3Sim';
 import { LC26_ENGINE } from '../../src/lib/sim/lc26-data';
+import { MTR_496R_SOUND } from '../../src/lib/sim/proto/Mtr496rSim';
 import { ZONDA_C12R_SOUND } from '../../src/lib/sim/proto/ZondaC12rSim';
 
 const SOUNDS: Record<string, CarSoundSource> = {
   'lc-gt3': LC_GT3_SOUND,
   'amg-gt3': AMG_GT3_SOUND,
   'bmw-m6-gt3': BMW_M6_GT3_SOUND,
+  'mtr-496r': MTR_496R_SOUND,
   // Other banks, so a change to the player can be rendered against them (the trace's revs as they are)
   lc26: { id: 'lc26', assetDir: '', limiterRpm: LC26_ENGINE.limiterRpm },
   'f12026-ford': { id: 'f12026', assetDir: '', limiterRpm: 12500 },
@@ -57,6 +61,8 @@ interface TraceRow {
   kmh: number;
   shaftRadS?: number;
   shaftNm?: number;
+  tcActive?: number;
+  tcCut?: number;
 }
 
 function readTrace(path: string): TraceRow[] {
@@ -73,6 +79,8 @@ function readTrace(path: string): TraceRow[] {
       kmh: at('kmh')!,
       shaftRadS: at('shaftRadS'),
       shaftNm: at('shaftNm'),
+      tcActive: at('tcActive'),
+      tcCut: at('tcCut'),
     };
   });
 }
@@ -184,8 +192,10 @@ async function main(): Promise<void> {
       const lerp = (x: number, y: number) => x + (y - x) * f;
       inputs.push({
         rpm: lerp(a.rpm, b.rpm) * rpmScale,
-        throttle: a.throttle,
+        // (CarAudio's: the pedal less the traction control's cut, whose sound waits for the car's tcSoundMinKmh)
+        throttle: a.throttle * (1 - Math.min(1, Math.max(0, a.tcCut ?? 0))),
         pedal: a.throttle,
+        tcActive: (a.tcActive ?? 0) > 0 && lerp(a.kmh, b.kmh) >= (sound.tcSoundMinKmh ?? 0),
         gear: a.gear,
         speedKmh: lerp(a.kmh, b.kmh),
         boostBarGauge: 0,
