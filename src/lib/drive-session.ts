@@ -8235,7 +8235,8 @@ export class DriveSession {
               lapMarks.offs.push(lap);
               if (tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage") lapMarks.strikes.push(lap);
             }
-            if (physics.aiAutopilot && aiField && raceNow && raceNow.phase === "racing" && lapMarks.autopilot.at(-1) !== raceNow.lap)
+            // (not the cool-down lap's: the car is the autopilot's after the player's flag, while the status may say racing)
+            if (physics.aiAutopilot && !coolDown.active && aiField && raceNow && raceNow.phase === "racing" && lapMarks.autopilot.at(-1) !== raceNow.lap)
               lapMarks.autopilot.push(raceNow.lap);
             // A strike also deletes the lap time (it never counts as a best lap)
             if (tlEvent && tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage" && tlEvent.lap === t.lapCount) {
