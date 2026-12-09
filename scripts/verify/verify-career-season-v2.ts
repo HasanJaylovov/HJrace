@@ -20,7 +20,8 @@
  *   - Retry after a finished round (`retryRound`, version 2 only): the season as a restart in that race would have left
  *     it, the next result x0.85 a retry, adaptive AI back to the round's skill, the season's last round retried from
  *     the run before the season was filed, never on version 1, without a mulligan or for an older round;
- *   - adaptive AI's step from a race's statuses through the game's record path.
+ *   - adaptive AI's step from a race's statuses through the game's record path;
+ *   - the clean-driving (incidents) part is 0 for a race without a clean lap.
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-career-season-v2.ts
  */
@@ -493,6 +494,20 @@ function readsBack(name: string, run: CareerRun, idx: number) {
   const v1v = roundScoreView(r1, { scoring: v1run.season!.scoring, gridSize: v1run.season!.race.gridSize, race: v1run.season!.race, series: seriesById(v1run.season!.seriesId)! });
   check("a version 1 round: version 1's six lines, its stored multiplier and score", v1v.version === 1 && v1v.breakdown.lines.length === 6 && v1v.breakdown.lines.some((l) => l.id === "clean") && v1v.breakdown.mult === r1.mult && v1v.breakdown.score === r1.score);
   check("…parts known while the settings stand, lines x multiplier = score", v1v.partsKnown && v1v.breakdown.lines.reduce((x, l) => x + l.points, 0) * r1.mult === r1.score);
+}
+
+// ---- Clean driving (incidents) part
+section("the clean-driving part");
+{
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", allContent, 95)!, { length: "short" }, allContent));
+  const plain = race(run, 3, { cleanLaps: 3, incidents: 0, realism: "full" }).season!.rounds[0]!;
+  const none = race(run, 3, { cleanLaps: 0, incidents: 0, realism: "full" }).season!.rounds[0]!;
+  check("no incident with clean laps: the part is 3", plain.multParts!.incidents === 3);
+  check("no clean lap (an autopilot race): the part is 0, whatever the incidents", none.multParts!.incidents === 0 && none.mult === r2(plain.mult - 3), `${none.multParts!.incidents}, ${none.mult} vs ${plain.mult}`);
+  const unknown = race(run, 3, { incidents: 0, realism: "full" }).season!.rounds[0]!;
+  check("clean laps not recorded: the part by the incidents (as before)", unknown.multParts!.incidents === 3);
+  run = race(run, 3, { cleanLaps: 0, incidents: 0, realism: "full" });
+  readsBack("a race without a clean lap", run, 0);
 }
 
 // ---- Retry after a finished round

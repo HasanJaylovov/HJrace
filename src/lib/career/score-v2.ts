@@ -8,7 +8,8 @@
  *   (none). Each line is rounded to a whole number, so the lines add up to what is multiplied.
  * - **Bonuses**: a win 50, another podium 25, the fastest lap 20, a clean race (finished without an incident) 30.
  * - **Multiplier**, added up: the AI challenge (fixed levels 8 / 14 / 20 / 26, or adaptive: adaptive-ai.ts), the race
- *   length (0 / 2 / 4 / 6), damage (0 / 1 / 3), incidents (none 3, 1-2: 2, 3-4: 1, more: 0) and realism (casual 0,
+ *   length (0 / 2 / 4 / 6), damage (0 / 1 / 3), incidents (none 3, 1-2: 2, 3-4: 1, more: 0; 0 for a race without a
+ *   clean lap) and realism (casual 0,
  *   standard 1, full 2). A career round runs on the player's own realism level (the round's rules overlay sets only its
  *   weather and time of day: session-rules.ts `careerOverlay`), so realism scores. Each mulligan spent on the round
  *   then takes the multiplier x0.85, down to 0.55 of it at most. The multiplier is kept to two decimals.
@@ -163,13 +164,16 @@ export interface MultiplierPartsV2 {
 /** A version 2 race's multiplier and what makes it up */
 export function raceMultiplierPartsV2(
   ctx: Pick<ScoreContextV2, "race" | "series" | "adaptiveSkill">,
-  round: Partial<Pick<RoundResultV2Fields, "incidents" | "realism" | "retries">> = {}
+  round: Partial<Pick<RoundResultV2Fields, "incidents" | "realism" | "retries" | "cleanLaps">> = {}
 ): MultiplierPartsV2 {
   const adaptive = Boolean(ctx.race.adaptive) && typeof ctx.adaptiveSkill === "number" && Number.isFinite(ctx.adaptiveSkill);
   const fixed = fixedParts(ctx.race);
   const ai = adaptive ? adaptiveAiMultiplier(ctx.series, ctx.adaptiveSkill as number) : fixed.ai;
   const { length, damage } = fixed;
-  const incidents = incidentsMult(round.incidents);
+  // A race without a clean lap earns nothing for clean driving, whatever its incident count (laps the autopilot drove
+  // are not clean: a race on the autopilot alone has no incidents and no clean lap)
+  const noCleanLap = typeof round.cleanLaps === "number" && round.cleanLaps <= 0;
+  const incidents = noCleanLap ? 0 : incidentsMult(round.incidents);
   const realism = round.realism ? (REALISM_MULT[round.realism] ?? 0) : 0;
   const base = round2(ai + length + damage + incidents + realism);
   const retries = Math.max(0, Math.floor(Number.isFinite(round.retries) ? (round.retries as number) : 0));
