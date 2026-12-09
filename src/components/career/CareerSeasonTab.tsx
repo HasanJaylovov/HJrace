@@ -27,6 +27,7 @@ import {
 import { trackDefaultTimeOfDay } from "@/lib/track-registry";
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import type { CareerKeepRacing, CareerSummary } from "./career-screen-types";
+import type { RetryOffer } from "./career-record";
 import { focusOnHover } from "@/components/menu/useFocusNav";
 import {
   Button,
@@ -83,7 +84,6 @@ import {
   playerSeasonStats,
   promotionStatus,
   raceBriefing,
-  retryInfo,
   roundScoreView,
   seasonCarMissing,
   seasonOfRound,
@@ -156,8 +156,9 @@ export const CareerSeasonTab: React.FC<{
   onOpenHistory: () => void;
   onBackToHome: () => void;
   onAdvance: () => void;
-  /** Race the round just run again on a mulligan (absent: the game cannot yet, so Retry is not offered) */
+  /** Race the round just run again on a mulligan, and what it costs (career-record.ts; absent or null: not offered) */
   onRetryRound?: () => void;
+  retryOffer?: RetryOffer | null;
   onKeepRacing?: (target: CareerKeepRacing) => void;
 }> = (props) => {
   const { run, content, view, onView, raceDone } = props;
@@ -226,18 +227,16 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
   playerCode,
   onAdvance,
   onRetryRound,
+  retryOffer,
 }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const series = seriesById(summary.seriesId);
   const season = useMemo(() => seasonOfRound(run, summary.seriesId), [run, summary.seriesId]);
-  // Retry while the round is still the season's last raced one (the season's last round files the season at once)
-  const open =
-    run.season?.seriesId === summary.seriesId &&
-    run.season.rounds[summary.roundIndex] != null &&
-    nextRound(run.season) === (summary.roundIndex + 1 < summary.rounds ? summary.roundIndex + 1 : null);
-  const retry = open && run.season ? retryInfo(run.season, summary.result.retries ?? 0) : null;
+  // Retry (scoring version 2): offered while the round is the season's latest (career-record.ts `retryOfferOf`)
+  const retry = retryOffer && retryOffer.runId === run.id && retryOffer.roundIndex === summary.roundIndex ? retryOffer : null;
   const canRetry = Boolean(onRetryRound && retry && retry.left > 0);
+  const factor = (n: number) => format.number(n, { maximumFractionDigits: 4 });
 
   const actions = (
     <>
@@ -245,16 +244,19 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
         {tx("advance")}
       </Button>
       {onRetryRound && retry ? (
-        <div className="flex flex-col gap-0.5">
-          <Button variant="secondary" size="md" icon={<Icon name="restart" />} disabled={!canRetry} onClick={onRetryRound}>
+        <div className="flex max-w-[22rem] flex-col gap-0.5">
+          <Button
+            variant="secondary"
+            size="md"
+            icon={<Icon name="restart" />}
+            disabled={!canRetry}
+            disabledReason={canRetry ? undefined : tx("retryNone")}
+            onClick={onRetryRound}
+          >
             {tx("retryRound")}
           </Button>
           <span className="lc-hint">
-            {retry.left === 0
-              ? tx("retryNone")
-              : retry.factorAfter !== null
-                ? tx("retryCostV2", { left: retry.left, factor: format.number(retry.factorAfter, { maximumFractionDigits: 2 }) })
-                : tx("retryCostV1", { left: retry.left })}
+            {retry.left === 0 ? tx("retryNone") : tx("retryCost", { left: retry.left, factor: factor(retry.factorAfter), retries: retry.retries + 1 })}
           </span>
         </div>
       ) : null}

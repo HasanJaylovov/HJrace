@@ -13,7 +13,14 @@
  *   - the weather of rounds: unchanged for the series that existed, the new families by the table;
  *   - the round's tally (clean laps, running position, incidents, realism, pace) from race statuses, and from a headless
  *     AI race with a stand-in driver whose contacts race control judges; the pause menu's live panel;
- *   - saves with version 2 fields read back byte for byte.
+ *   - saves with version 2 fields read back byte for byte;
+ *   - rounds recorded on the game's path (components/career/career-record.ts) read back through the screens' view
+ *     (career-view.ts `roundScoreView`, delegating to `roundBreakdown`): parts known, parts x retry factor = the stored
+ *     multiplier, rounded lines x multiplier = the stored score; version 1 rounds keep version 1's lines;
+ *   - Retry after a finished round (`retryRound`, version 2 only): the season as a restart in that race would have left
+ *     it, the next result x0.85 a retry, adaptive AI back to the round's skill, the season's last round retried from
+ *     the run before the season was filed, never on version 1, without a mulligan or for an older round;
+ *   - adaptive AI's step from a race's statuses through the game's record path.
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-career-season-v2.ts
  */
@@ -44,7 +51,13 @@ import {
   type CareerRun,
   type RaceOutcome,
 } from "../../src/lib/career/career-state";
-import { raceScoreV2, roundBreakdown, scoringVersionOf } from "../../src/lib/career/score-v2";
+import { raceScoreV2, retryFactor, roundBreakdown, scoringVersionOf } from "../../src/lib/career/score-v2";
+import { calibrateFromRace, medianOf } from "../../src/lib/career/adaptive-ai";
+import { latestRecordedRound, markRoundStarted, retryRound, seasonStandings, type CareerRacePlan } from "../../src/lib/career/career-state";
+import { outcomeOf, recordCareerOutcome, retryCareerRound, retryOfferOf } from "../../src/components/career/career-record";
+import { roundScoreView } from "../../src/components/career/career-view";
+import { combineCareers } from "../../src/lib/account/save-model";
+import { rivalPace } from "../../src/lib/career/rivals";
 import { ADAPTIVE_DEADBAND, fixedLevelFor, startingAdaptiveSkill } from "../../src/lib/career/adaptive-ai";
 import { RoundTally } from "../../src/lib/career/round-tally";
 import { liveRoundPanel } from "../../src/lib/career/live-round";
@@ -68,8 +81,8 @@ const allContent: CareerContent = {
 const lapLen = () => 4000;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** A round raced: the player at `place`, the field behind and ahead in grid order, with version 2's data */
-function race(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}, grid = place): CareerRun {
+/** A round's outcome: the player at `place`, the field behind and ahead in grid order, with version 2's data */
+function outcomeAt(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}, grid = place): { plan: CareerRacePlan; outcome: RaceOutcome } {
   const plan = racePlan(run, lapLen, "ZZZ")!;
   const results: RaceOutcome["results"] = [];
   let pos = 1;
@@ -78,7 +91,13 @@ function race(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}, grid
     results.push({ code: d.code, isPlayer: false, position: pos++, lapsCompleted: plan.laps, bestLapMs: 91000 + pos });
   }
   if (!results.some((r) => r.isPlayer)) results.push({ code: "ZZZ", isPlayer: true, position: pos, gridPosition: pos, lapsCompleted: plan.laps, bestLapMs: 95000 });
-  return recordRound(run, plan, { results, laps: plan.laps, lapsLed: place === 1 ? plan.laps : 0, ...v2 });
+  return { plan, outcome: { results, laps: plan.laps, lapsLed: place === 1 ? plan.laps : 0, ...v2 } };
+}
+
+/** A round raced and recorded (career-state.ts `recordRound`) */
+function race(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}, grid = place): CareerRun {
+  const { plan, outcome } = outcomeAt(run, place, v2, grid);
+  return recordRound(run, plan, outcome);
 }
 
 // ---- Version pinning
@@ -414,6 +433,196 @@ section("saves");
   for (const name of ["preseason", "midseason", "choosing", "complete", "over", "several"]) {
     const t = readFileSync(`scripts/verify/fixtures/career-v1/${name}.json`, "utf8");
     check(`v1 ${name}: no version 2 field added on load`, JSON.stringify(parseCareerSave(JSON.parse(t))) === t);
+  }
+}
+
+// ---- Rounds recorded on the game's path, read back as the screens read them
+section("a recorded round through the screens' view");
+const r2 = (x: number) => Math.round(x * 100) / 100;
+/** The screens' view of a stored round: parts known, parts x retry factor = the stored multiplier, rounded lines x multiplier = the stored score */
+function readsBack(name: string, run: CareerRun, idx: number) {
+  const season = run.season!;
+  const round = season.rounds[idx]!;
+  const v = roundScoreView(round, { scoring: season.scoring, gridSize: season.race.gridSize, race: season.race, series: seriesById(season.seriesId)! });
+  const b = v.breakdown;
+  const sum = r2(b.multParts.reduce((a, p) => a + p.value, 0));
+  const lines = b.lines.reduce((a, l) => a + l.points, 0);
+  check(`${name}: parts known, all five`, v.partsKnown && b.multParts.length === 5, JSON.stringify(b.multParts));
+  check(`${name}: parts x retry factor = the stored multiplier`, r2(sum * retryFactor(round.retries)) === round.mult && b.mult === round.mult, `${sum} x ${retryFactor(round.retries)} vs ${round.mult}`);
+  check(`${name}: rounded lines x multiplier = the stored score`, Math.round(lines * round.mult) === round.score && b.score === round.score, `${lines} x ${round.mult} vs ${round.score}`);
+  return v;
+}
+{
+  const content = allContent;
+  // Adaptive (a new career's default), its skill stepped after the round, the settings changed after it
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 91)!, { length: "medium", mulligans: 3 }, content));
+  check("the season: version 2, adaptive", run.season!.scoring === 2 && run.season!.race.adaptive === true);
+  let o = outcomeAt(run, 2, { cleanLaps: 3, avgPos: 2.5, incidents: 1, realism: "full" }, 3);
+  const a = recordCareerOutcome(run, o.plan, o.outcome, { playerMedianMs: 90000, fieldMedianMs: 92000 }, content)!;
+  run = a.run;
+  const ra = run.season!.rounds[0]!;
+  check("adaptive round: stores its skill, and adaptive AI stepped after it", typeof ra.aiSkill === "number" && run.season!.adaptiveSkill !== ra.aiSkill, `${ra.aiSkill} -> ${run.season!.adaptiveSkill}`);
+  const summary = a.summaries[0];
+  check("its summary tells the step", summary.kind === "race" && summary.adaptive?.from === ra.aiSkill && summary.adaptive?.to === run.season!.adaptiveSkill);
+  run = updateRaceSettings(run, { aiLevel: "low", damage: "off", raceLength: "full" });
+  const va = readsBack("adaptive round, settings changed after", run, 0);
+  check("…its AI part is its own skill's, flagged adaptive", va.breakdown.adaptive && va.breakdown.multParts[0].value === ra.multParts!.ai);
+  // A round with a retry: a restart during the race, as the game spends one
+  run = updateRaceSettings(run, { adaptive: true, damage: "reduced", raceLength: "short" });
+  run = spendMulligan(markRoundStarted(run, 1))!;
+  o = outcomeAt(run, 4, { cleanLaps: 2, avgPos: 4.2, incidents: 3, realism: "standard" }, 5);
+  run = recordCareerOutcome(run, o.plan, o.outcome, null, content)!.run;
+  check("a round with a retry stores it", run.season!.rounds[1]!.retries === 1);
+  readsBack("a round with a retry", run, 1);
+  // A round without qualifying: the career's grid is the back of it
+  run = updateRaceSettings(run, { qualifying: 0 });
+  const gridSize = run.season!.race.gridSize;
+  o = outcomeAt(run, 3, { cleanLaps: 4, avgPos: 3.1, incidents: 0, realism: "full" }, gridSize);
+  run = recordCareerOutcome(run, o.plan, o.outcome, null, content)!.run;
+  const vq = readsBack("a round without qualifying", run, 2);
+  check("…its grid line scores 0", vq.breakdown.lines.find((l) => l.id === "grid")?.points === 0);
+  run = updateRaceSettings(run, { qualifying: 10 });
+  readsBack("a round without qualifying, qualifying turned on after", run, 2);
+  // Version 1 rounds keep version 1's lines
+  const v1 = parseCareerSave(JSON.parse(readFileSync("scripts/verify/fixtures/career-v1/midseason.json", "utf8"))).runs[0];
+  const used = spendMulligan(v1)!;
+  const o1 = outcomeAt(used, 2, { cleanLaps: 5, incidents: 0, realism: "full" });
+  const v1run = recordCareerOutcome(used, o1.plan, o1.outcome, null, content)!.run;
+  const i1 = o1.plan.roundIndex;
+  const r1 = v1run.season!.rounds[i1]!;
+  const v1v = roundScoreView(r1, { scoring: v1run.season!.scoring, gridSize: v1run.season!.race.gridSize, race: v1run.season!.race, series: seriesById(v1run.season!.seriesId)! });
+  check("a version 1 round: version 1's six lines, its stored multiplier and score", v1v.version === 1 && v1v.breakdown.lines.length === 6 && v1v.breakdown.lines.some((l) => l.id === "clean") && v1v.breakdown.mult === r1.mult && v1v.breakdown.score === r1.score);
+  check("…parts known while the settings stand, lines x multiplier = score", v1v.partsKnown && v1v.breakdown.lines.reduce((x, l) => x + l.points, 0) * r1.mult === r1.score);
+}
+
+// ---- Retry after a finished round
+section("retry after a finished round");
+const canon = (x: unknown): string =>
+  JSON.stringify(x, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([p], [q]) => p.localeCompare(q))) : v));
+{
+  const content = allContent;
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 101)!, { length: "medium", mulligans: 3 }, content));
+  // Round 1 raced, then round 2 under way, raced and recorded with adaptive AI stepping after it
+  run = recordCareerOutcome(run, outcomeAt(run, 2).plan, outcomeAt(run, 2, { cleanLaps: 4, incidents: 0, realism: "full" }).outcome, null, content)!.run;
+  const pre = markRoundStarted(run, 1);
+  const o = outcomeAt(pre, 3, { cleanLaps: 3, avgPos: 3.4, incidents: 1, realism: "full" }, 4);
+  const done = recordCareerOutcome(pre, o.plan, o.outcome, { playerMedianMs: 90000, fieldMedianMs: 93000 }, content)!;
+  const recorded = done.run;
+  const round = recorded.season!.rounds[1]!;
+  check("the round recorded, adaptive AI stepped after it", round.retries === 0 && recorded.season!.adaptiveSkill !== round.aiSkill);
+  const offer = retryOfferOf(done.summaries[0], recorded, done.retryBase);
+  check("offered on the race-done card: 3 mulligans left, x0.85", offer !== null && offer.left === 3 && offer.retries === 0 && offer.factorAfter === 0.85, JSON.stringify(offer));
+  const retried = retryCareerRound(done.summaries[0], recorded, done.retryBase)!;
+  check("retried: the round gone, a mulligan spent, counted on the round", retried.season!.rounds[1] === null && retried.season!.mulligansUsed === 1 && retried.season!.roundRetries === 1);
+  check("…the same season as a restart in that race would have left (a state every build writes)", canon(retried.season) === canon(spendMulligan(pre)!.season), `${canon(retried.season)}\n${canon(spendMulligan(pre)!.season)}`);
+  check("…standings and points as if the round was never raced", same(seasonStandings(retried.season!), seasonStandings(run.season!)) && retried.score === run.score);
+  check("…adaptive AI back to the skill the round was raced at, aiLevel the level below it", retried.season!.adaptiveSkill === round.aiSkill && retried.season!.race.aiLevel === fixedLevelFor(seriesById(retried.season!.seriesId)!, round.aiSkill!));
+  check("…later than the copy it replaces (the cloud merge keeps it)", retried.updatedAt > recorded.updatedAt);
+  const merged = (a: CareerRun, b: CareerRun) => JSON.parse(combineCareers(JSON.stringify(withRun(EMPTY_SAVE, a)), JSON.stringify(withRun(EMPTY_SAVE, b)))).runs[0] as CareerRun;
+  check("…the cloud merge keeps the retried copy, both orders", same(merged(recorded, retried), retried) && same(merged(retried, recorded), retried));
+  const text = JSON.stringify(withRun(EMPTY_SAVE, retried));
+  check("…its save reads back byte for byte", JSON.stringify(parseCareerSave(JSON.parse(text))) === text);
+  // Raced again: the next result stores the retry, its multiplier x0.85
+  const again = recordCareerOutcome(retried, outcomeAt(retried, 3).plan, outcomeAt(retried, 3, { cleanLaps: 3, avgPos: 3.4, incidents: 1, realism: "full" }, 4).outcome, null, content)!;
+  const r1 = again.run.season!.rounds[1]!;
+  const base = r2(Object.values(round.multParts!).reduce((x, y) => x + y, 0));
+  check("the next result stores retries 1 and its multiplier x0.85", r1.retries === 1 && r1.mult === r2(base * 0.85) && same(r1.multParts, round.multParts), `${r1.mult} vs ${base}`);
+  const twice = retryCareerRound(again.summaries[0], again.run, again.retryBase)!;
+  const third = recordCareerOutcome(twice, outcomeAt(twice, 3).plan, outcomeAt(twice, 3, { cleanLaps: 3, avgPos: 3.4, incidents: 1, realism: "full" }, 4).outcome, null, content)!;
+  const r2nd = third.run.season!.rounds[1]!;
+  check("two retries: x0.7225", r2nd.retries === 2 && r2nd.mult === r2(base * 0.7225) && third.run.season!.mulligansUsed === 2, `${r2nd.mult}`);
+  readsBack("a round retried twice", third.run, 1);
+  // Not for an older round
+  const next = recordCareerOutcome(third.run, outcomeAt(third.run, 1).plan, outcomeAt(third.run, 1, { cleanLaps: 4, incidents: 0 }).outcome, null, content)!;
+  check("not for an older round", retryOfferOf(third.summaries[0], next.run, null) === null && retryCareerRound(third.summaries[0], next.run, null) === null);
+  check("…the latest is offered", retryOfferOf(next.summaries[0], next.run, next.retryBase)?.roundIndex === latestRecordedRound(next.run.season!));
+  // No mulligan left
+  const spent = { ...next.run, season: { ...next.run.season!, mulligansUsed: next.run.season!.settings.mulligans } };
+  check("no mulligan left: shown, not allowed", retryOfferOf(next.summaries[0], spent, null)?.left === 0 && retryRound(spent) === null && retryCareerRound(next.summaries[0], spent, null) === null);
+  // A round under way: no retry of the round before it
+  check("a round under way: no retry", retryRound(markRoundStarted(next.run, nextRound(next.run.season!) ?? 0)) === null || nextRound(next.run.season!) === null);
+}
+{
+  // Version 1: never retried after the flag
+  const v1 = parseCareerSave(JSON.parse(readFileSync("scripts/verify/fixtures/career-v1/midseason.json", "utf8"))).runs[0];
+  const used = spendMulligan(v1)!;
+  const o = outcomeAt(used, 2);
+  const done = recordCareerOutcome(used, o.plan, o.outcome, null, allContent)!;
+  check("version 1 season: no retry offered, none done", retryOfferOf(done.summaries[0], done.run, done.retryBase) === null && retryRound(done.run) === null);
+  for (const name of ["preseason", "midseason", "choosing", "complete", "over", "several"]) {
+    const t = readFileSync(`scripts/verify/fixtures/career-v1/${name}.json`, "utf8");
+    const save = parseCareerSave(JSON.parse(t));
+    check(`v1 ${name}: retry refused on every career, the save byte for byte`, save.runs.every((r) => retryRound(r) === null) && JSON.stringify(save) === t);
+  }
+}
+{
+  // The season's last round: the season is filed at once, as before; its retry comes from the run before that
+  const content = allContent;
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 111)!, { length: "short", mulligans: 2 }, content));
+  while (run.season!.rounds.filter((r) => r === null).length > 1) run = race(run, 2, { cleanLaps: 4, incidents: 0, realism: "full" });
+  const pre = markRoundStarted(run, nextRound(run.season!)!);
+  const o = outcomeAt(pre, 1, { cleanLaps: 4, incidents: 0, realism: "full" });
+  const done = recordCareerOutcome(pre, o.plan, o.outcome, { playerMedianMs: 90000, fieldMedianMs: 91000 }, content)!;
+  check("the last round files the season at once (as before)", done.run.season === null || done.run.season.attempt > 1 || done.run.history.length === pre.history.length + 1);
+  check("…race and season summaries, a retry base kept", done.summaries.map((x) => x.kind).join() === "race,season" && done.retryBase !== null);
+  check("…the saved run never holds a season with every round recorded and no end", !done.run.season || nextRound(done.run.season) !== null || !done.run.season.started);
+  const offer = retryOfferOf(done.summaries[0], done.run, done.retryBase);
+  check("offered on its race-done card", offer?.left === 2 && offer.roundIndex === o.plan.roundIndex);
+  const back = retryCareerRound(done.summaries[0], done.run, done.retryBase)!;
+  check("retried: the season under way again, the round not recorded, history and score as before", back.season?.seriesId === pre.season!.seriesId && back.season!.rounds[o.plan.roundIndex] === null && back.history.length === pre.history.length && back.score === pre.score);
+  check("…as a restart in that race would have left it", canon(back.season) === canon(spendMulligan(pre)!.season));
+  check("…later than the filed copy", back.updatedAt > done.run.updatedAt);
+  const merged = JSON.parse(combineCareers(JSON.stringify(withRun(EMPTY_SAVE, done.run)), JSON.stringify(withRun(EMPTY_SAVE, back)))).runs[0];
+  check("…the cloud merge keeps it over the filed copy", same(merged, back));
+  // The saved run moved on (another device, a change): the base no longer stands
+  const moved = { ...done.run, updatedAt: done.run.updatedAt + 5 };
+  check("the saved run changed since: no retry from the base", retryOfferOf(done.summaries[0], moved, done.retryBase) === null && retryCareerRound(done.summaries[0], moved, done.retryBase) === null);
+}
+
+// ---- Adaptive AI's step from a race's statuses, through the game's record path
+section("adaptive AI from a race, through the record path");
+{
+  const content = allContent;
+  const LAPS = 8;
+  /** A race of statuses: the player laps at `playerMs`, the field at its own (a spread around `fieldMs`); P3 throughout */
+  const raceOf = (run: CareerRun, playerMs: number, fieldMs: number) => {
+    const plan = racePlan(run, lapLen, "ZZZ")!;
+    const codes = plan.drivers.map((d) => d.code);
+    const tally = new RoundTally();
+    const rowsAt = (lap: number, finished: boolean) => [
+      ...codes.slice(0, 2).map((c, i) => row(c, false, lap, lap > 1 ? fieldMs + i * 150 : null, finished ? { finished: true } : {})),
+      row("", true, lap, lap > 1 ? playerMs : null, finished ? { finished: true } : {}),
+      ...codes.slice(2).map((c, i) => row(c, false, lap, lap > 1 ? fieldMs + (i + 2) * 150 : null, finished ? { finished: true } : {})),
+    ];
+    const st = (phase: RaceStatus["phase"], lap: number, extra: Partial<RaceStatus> = {}): RaceStatus =>
+      ({ phase, lightsOn: 0, position: 3, fieldSize: codes.length + 1, lap, totalLaps: LAPS, standings: rowsAt(lap, phase === "finished"), ...extra }) as RaceStatus;
+    tally.observe(st("lights", 1), "full", LAPS);
+    for (let lap = 1; lap <= LAPS; lap++) tally.observe(st("racing", lap), "full", LAPS);
+    const order = [codes[0], codes[1], "ZZZ", ...codes.slice(2)];
+    const final = st("finished", LAPS, {
+      resultsFinal: true,
+      results: order.map((c, i) => ({ position: i + 1, driverCode: c, isPlayer: c === "ZZZ", lapsCompleted: LAPS, gridPosition: i + 1, bestLapMs: c === "ZZZ" ? playerMs : fieldMs, dnf: false })) as never,
+    });
+    tally.observe(final, "full", LAPS);
+    const res = tally.result(final, { strikes: [], offs: [] });
+    return { plan, final, res };
+  };
+  const fieldOwn = (run: CareerRun) => medianOf(run.season!.grid.map((id) => rivalPace(run.rivals.find((r) => r.id === id)!)))!;
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 121)!, { length: "medium" }, content));
+  const series = seriesById(run.season!.seriesId)!;
+  for (const [name, playerMs, fieldMs, want] of [
+    ["the player 2 % quicker than the field: +3", 88200, 90000, 3],
+    ["the player 1.5 % slower: -2", 91350, 90000, -2],
+    ["within the deadband (0.2 %): no step", 90180, 90000, 0],
+  ] as const) {
+    const skill = run.season!.adaptiveSkill!;
+    const { plan, final, res } = raceOf(run, playerMs, fieldMs);
+    const done = recordCareerOutcome(run, plan, outcomeOf(plan, final, res, "full"), res.pace, content)!;
+    const expect = calibrateFromRace(series, { skill, fieldOwnPace: fieldOwn(run), ...res.pace }).skill;
+    const now = done.run.season!.adaptiveSkill!;
+    check(`${name} (saved ${skill} -> ${now})`, now - skill === want && now === expect && res.pace.playerMedianMs === playerMs, `${skill} -> ${now}, expected ${expect}, pace ${JSON.stringify(res.pace)}`);
+    check(`…the round stores the skill it was raced at, the summary the step`, done.run.season!.rounds[plan.roundIndex]!.aiSkill === skill && done.summaries[0].kind === "race" && done.summaries[0].adaptive?.to === now);
+    run = done.run;
   }
 }
 

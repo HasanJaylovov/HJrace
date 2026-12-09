@@ -53,6 +53,9 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   unfinished,
   onResolveUnfinished,
   onRetryRound,
+  retryOffer,
+  driveRefused,
+  onClearDriveRefused,
   onKeepRacing,
   initialView,
 }) => {
@@ -412,6 +415,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               raceDone={raceDone}
               onAdvance={onCloseSummary}
               onRetryRound={onRetryRound ? () => onRetryRound(activeRun.id) : undefined}
+              retryOffer={retryOffer}
               onKeepRacing={onKeepRacing}
               content={content}
               playerName={playerName}

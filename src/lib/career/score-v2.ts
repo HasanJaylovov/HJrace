@@ -302,44 +302,32 @@ export function roundBreakdown(
   round: RoundResult,
   ctx: { version: ScoringVersion | number | undefined; gridSize: number; series: Pick<CareerSeries, "skill">; race: RaceSettings }
 ): RaceScoreBreakdown {
+  if (ctx.version !== 2) {
+    // Version 1's lines read the round alone (none of them depends on the settings); its parts are the settings'
+    const b = raceScoreFor(1, round, { gridSize: ctx.gridSize, race: ctx.race, series: ctx.series });
+    return { ...b, mult: round.mult, score: round.score };
+  }
+  const adaptive = typeof round.aiSkill === "number" && Number.isFinite(round.aiSkill);
+  // The lines from the round's own fields: the grid line counts its grid place (without qualifying the player starts
+  // at the back of the grid, careerRoundSetup's grid "back", which scores 0), so no line reads today's settings
+  const b = raceScoreV2(round, {
+    gridSize: ctx.gridSize,
+    race: { ...ctx.race, qualifying: 1, adaptive: adaptive ? true : undefined },
+    series: ctx.series,
+    adaptiveSkill: adaptive ? round.aiSkill : undefined,
+  });
   const stored = round.multParts;
-  if (ctx.version === 2 && stored) {
-    // The grid line: 0 without qualifying, where the grid is the back of it anyway (careerRoundSetup: grid "back")
-    const qualifying = ctx.race.qualifying > 0 || round.grid < ctx.gridSize ? 1 : 0;
-    const b = raceScoreV2(round, { gridSize: ctx.gridSize, race: { ...ctx.race, qualifying, adaptive: undefined }, series: ctx.series });
+  if (stored && typeof stored === "object" && !Array.isArray(stored)) {
     const ids: MultPartId[] = ["ai", "length", "damage", "incidents", "realism"];
     const multParts = ids.map((id) => ({ id, value: num(stored[id]) }));
     return {
       ...b,
       multParts,
       multBase: round2(multParts.reduce((a, p) => a + p.value, 0)),
-      retryFactor: retryFactor(round.retries),
       mult: round.mult,
       score: round.score,
-      adaptive: typeof round.aiSkill === "number",
     };
   }
-  const b = raceScoreFor(ctx.version === 2 ? 2 : 1, round, { gridSize: ctx.gridSize, race: ctx.race, series: ctx.series });
+  // A round that kept no parts (raced before they were stored): the parts from the season's settings, the best there is
   return { ...b, mult: round.mult, score: round.score };
-}
-
-/**
- * A breakdown in version 1's shape (the race summary's `parts`, for screens that show those lines): version 1's own
- * parts, or version 2's lines folded into them (the finish with the running position, the clean race with the clean
- * laps, the podium with the win and the fastest lap), its total, multiplier and score as they are
- */
-export function partsOfBreakdown(b: RaceScoreBreakdown): RaceScoreParts {
-  if (b.v1) return { ...b.v1, mult: b.mult, score: b.score };
-  const p = (id: ScoreLineId) => linePoints(b, id);
-  return {
-    finish: p("finish") + p("avgPos"),
-    grid: p("grid"),
-    led: p("led"),
-    completed: p("completed"),
-    clean: p("cleanLaps") + p("cleanRace"),
-    podium: p("win") + p("podium") + p("fastestLap"),
-    total: b.total,
-    mult: b.mult,
-    score: b.score,
-  };
 }

@@ -6,7 +6,8 @@
  */
 import type { CareerContent } from "@/lib/career/ladder";
 import type { CarId } from "@/lib/cars/car-registry";
-import type { CareerSave, RaceScoreParts, RoundResult, SeasonEnd, StandingRow } from "@/lib/career/career-state";
+import type { CareerSave, DriveBlock, RoundResult, SeasonEnd, StandingRow } from "@/lib/career/career-state";
+import type { RetryOffer } from "./career-record";
 
 /** What the screen shows first, over everything: the race just run, then (after the last round) its season's end */
 export type CareerSummary =
@@ -17,8 +18,10 @@ export type CareerSummary =
       /** The round just raced (0-based) and the season's number of rounds */
       roundIndex: number;
       rounds: number;
+      /** The round as it was stored: its score is shown from it (career-view.ts `roundScoreView`), never worked out again */
       result: RoundResult;
-      parts: RaceScoreParts;
+      /** Adaptive AI's step after the round: the field's skill it was raced at, and the next round's */
+      adaptive?: { from: number; to: number };
       /** The championship before and after this round (for the places gained or lost) */
       before: StandingRow[];
       after: StandingRow[];
@@ -63,11 +66,18 @@ export interface CareerScreenProps {
   unfinished: { runId: string } | null;
   onResolveUnfinished: (useMulligan: boolean) => void;
   /**
-   * Race the round just run again on a mulligan, its result set aside (optional: without it the race-done card offers
-   * Advance only). Wanted from the career's rules: a function that un-records the season's last round and counts the
-   * retry, and the season's end held back until Advance
+   * The round just run can be raced again on a mulligan (career-record.ts `retryOfferOf`; scoring version 2 seasons
+   * only): what it costs. Absent or null: the race-done card offers Advance only
    */
+  retryOffer?: RetryOffer | null;
+  /** Race the round just run again (career-record.ts `retryCareerRound`): its result set aside, a mulligan spent */
   onRetryRound?: (runId: string) => void;
+  /**
+   * The last round or test day asked for could not be driven on this build (`driveBlockOf`): said on the screen until
+   * `onClearDriveRefused` or a drive
+   */
+  driveRefused?: (DriveBlock & { runId: string }) | null;
+  onClearDriveRefused?: () => void;
   /** Keep racing links (optional: without it the links are not shown) */
   onKeepRacing?: (target: CareerKeepRacing) => void;
   /** Opening view (the kit page's fixtures): a career, its tab and its season view */

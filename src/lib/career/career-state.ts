@@ -1082,6 +1082,49 @@ export function spendMulligan(run: CareerRun): CareerRun | null {
   return touch({ ...run, season: { ...season, mulligansUsed: season.mulligansUsed + 1, racing: undefined, ...retries } });
 }
 
+/** The season's latest recorded round (index), when the rounds before it are all recorded and none after; else null */
+export function latestRecordedRound(season: SeasonState): number | null {
+  if (!season.started) return null;
+  const next = nextRound(season);
+  const last = next === null ? season.rounds.length - 1 : next - 1;
+  if (last < 0 || !season.rounds[last] || season.rounds.slice(last + 1).some(Boolean)) return null;
+  return last;
+}
+
+/**
+ * The season's latest recorded round raced again on a mulligan (the race-done card's Retry), scoring version 2 only:
+ * the round comes out (its points, places and objectives with it, all worked out from the rounds), a mulligan is spent,
+ * the mulligans counted on the round go on from the round's own (each takes its multiplier x0.85 again), and adaptive
+ * AI goes back to the skill the round was raced at. What is left is the season as a restart during that race would have
+ * left it: under way, the round not recorded, a state every build since mulligans could write. Null when not allowed:
+ * a version 1 season (its rounds are never raced again after their flag), no mulligan left, a round under way, no
+ * recorded round. `after`: the run's `updatedAt` is made later than it (the saved copy a retry replaces; the cloud save
+ * keeps the later copy of a run)
+ */
+export function retryRound(run: CareerRun, after = run.updatedAt): CareerRun | null {
+  const season = run.season;
+  if (!season || scoringVersionOf(season) !== 2 || season.racing !== undefined) return null;
+  if (season.mulligansUsed >= season.settings.mulligans) return null;
+  const last = latestRecordedRound(season);
+  if (last === null) return null;
+  const round = season.rounds[last]!;
+  const series = seriesById(season.seriesId);
+  const rounds = season.rounds.slice();
+  rounds[last] = null;
+  const retries = (isCount(round.retries) ? round.retries : 0) + 1;
+  // The field as it was for the round (adaptive AI stepped after it): its skill, and the fixed level an older build reads
+  const skill = round.aiSkill;
+  const adaptive =
+    series && season.race.adaptive && typeof skill === "number" && Number.isFinite(skill)
+      ? { adaptiveSkill: skill, race: { ...season.race, aiLevel: fixedLevelFor(series, skill) } }
+      : {};
+  return {
+    ...run,
+    season: { ...season, rounds, mulligansUsed: season.mulligansUsed + 1, racing: undefined, roundRetries: retries, ...adaptive },
+    updatedAt: Math.max(now(), after + 1),
+  };
+}
+
 /** The next round has started: kept in the save until it has a result or a mulligan */
 export function markRoundStarted(run: CareerRun, roundIndex: number): CareerRun {
   const season = run.season;

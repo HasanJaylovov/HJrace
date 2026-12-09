@@ -28,7 +28,7 @@ import {
   type RoundResult,
   type SeasonState,
 } from "../../src/lib/career/career-state";
-import { raceScoreFor, retryFactor } from "../../src/lib/career/score-v2";
+import { raceScoreFor } from "../../src/lib/career/score-v2";
 import { adaptiveAiMultiplier, startingAdaptiveSkill } from "../../src/lib/career/adaptive-ai";
 import {
   CAREER_HUB_TABS,
@@ -42,7 +42,6 @@ import {
   playerSeasonStats,
   promotionStatus,
   raceBriefing,
-  retryInfo,
   roundScoreView,
   runProgress,
   seasonCarMissing,
@@ -266,9 +265,6 @@ console.log("adaptive AI, multiplier, retries");
   const started: SeasonState = { ...run.season!, scoring: undefined };
   const mpV1 = multiplierPreview(started, series);
   check("a started season without a version: version 1, the fixed level scores even with adaptive on", mpV1.version === 1 && !mpV1.adaptive && mpV1.ai === raceMultiplierParts(started.race).ai && mpV1.upTo === 0);
-  check("retry on version 1: no factor", retryInfo(started).factorAfter === null && retryInfo(started).left === started.settings.mulligans);
-  check("retry on version 2: x0.85, then 0.7225", retryInfo({ ...started, scoring: 2 }).factorAfter === retryFactor(1) && retryInfo({ ...started, scoring: 2 }, 1).factorAfter === retryFactor(2));
-  check("retry factor floor 0.55", retryInfo({ ...started, scoring: 2 }, 9).factorAfter === 0.55);
 }
 
 // ---- The next race

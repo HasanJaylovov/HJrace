@@ -25,21 +25,16 @@ import { CARS } from "@/lib/cars/car-registry";
 import { carPhysics } from "@/lib/cars/f1-mod-physics";
 import { vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import {
-  calibrateAfterRace,
   calibrateFromTestLaps,
   careerRoundSetup,
   driveBlockOf,
   EMPTY_SAVE,
-  endSeason,
   loadCareerSave,
   markRoundStarted,
   nextRound,
-  promotionPlaces,
   racePlan,
   roundConditions,
-  recordRound,
   recordTestDay,
-  retireFromRound,
   seasonCalibration,
   seasonStandings,
   seasonTest,
@@ -56,8 +51,7 @@ import {
 } from "@/lib/career/career-state";
 import { liveRoundPanel, type CareerLivePanel } from "@/lib/career/live-round";
 import { RoundTally } from "@/lib/career/round-tally";
-import { partsOfBreakdown, roundBreakdown, scoringVersionOf, type RaceScoreBreakdown } from "@/lib/career/score-v2";
-import { seriesById, type CareerContent } from "@/lib/career/ladder";
+import type { CareerContent } from "@/lib/career/ladder";
 import { rivalAsDriver, rivalCode } from "@/lib/career/rivals";
 import type { ShowContext, ShowDriver, ShowTestDay } from "@/lib/show/show-context";
 import { ReferenceLap } from "@/lib/sim/reference-lap";
@@ -68,19 +62,14 @@ import { getTrackInfo, LISTED_TRACKS, trackDefaultTimeOfDay } from "@/lib/track-
 import type { TimeOfDayId, WeatherPresetId } from "@/lib/sim/weather";
 import { accountActions } from "@/lib/account/account-store";
 import type { PlayerSettings } from "@/lib/settings/player-settings";
-import type { PitTelemetry, RaceResultEntry, RaceStatus } from "@/types/f1";
+import type { PitTelemetry, RaceStatus } from "@/types/f1";
 import type { CareerSummary } from "./career-screen-types";
+import { outcomeOf, recordCareerOutcome, retireCareerRound, retryCareerRound, retryOfferOf, type RetryBase, type RetryOffer } from "./career-record";
 
 type DriveMode = "race" | "test";
 
-/** The race just run, as the screen is told of it: its round's breakdown as stored (score-v2.ts `roundBreakdown`) beside the version 1-shaped `parts` */
-export type CareerRaceSummary = Extract<CareerSummary, { kind: "race" }> & {
-  breakdown: RaceScoreBreakdown;
-  /** Adaptive AI's step after the round: the field's skill raced at, and the next round's */
-  adaptive?: { from: number; to: number };
-};
-/** A summary queued for the screen (a race's carries its breakdown) */
-export type CareerDriveSummary = CareerRaceSummary | Extract<CareerSummary, { kind: "season" }>;
+/** A summary queued for the screen: the race just run (its round as stored, adaptive AI's step), a season's end */
+export type CareerDriveSummary = CareerSummary;
 
 /** A round or test day asked for from another circuit: driven once that circuit (`trackId`) has loaded */
 let pendingCareer: { runId: string; mode: DriveMode; trackId: string } | null = null;
@@ -110,6 +99,8 @@ let careerDrive: {
 const TEST_REF_BUDGET_MS = 2;
 const TEST_REF_SHOW_BUDGET_MS = 6;
 let queuedSummaries: CareerDriveSummary[] = [];
+/** After a season's last round: the run before the season was filed, its Retry's start (career-record.ts), until the player advances or leaves */
+let retryBase: RetryBase | null = null;
 let queuedUnfinished: { runId: string; plan: CareerRacePlan } | null = null;
 
 export interface CareerDriveDeps {
@@ -204,74 +195,21 @@ export function useCareerDrive(d: CareerDriveDeps) {
   /** Record the round being raced from the race's classification (and what the round's tally saw of it) */
   const record = useCallback(
     (race: RaceStatus) => {
-      const results: readonly RaceResultEntry[] = race.results ?? [];
       const drive = careerDrive;
       if (!drive || drive.mode !== "race" || drive.recorded || !drive.plan) return;
       const run = runOf(drive.runId);
       if (!run?.season) return;
-      const plan = drive.plan;
-      const before = seasonStandings(run.season);
       // The race's numbers for version 2 and adaptive AI: the page's track-limits verdicts by lap, the status's calls
       const session = d.session;
       const field = session?.race.kind === "ai" ? session.race.field : null;
       const tally = drive.tally.result(race, session?.raceLapMarks() ?? { strikes: [], offs: [] }, field?.qualifying?.refBase);
-      let next = recordRound(run, plan, {
-        results: results.map((r) => ({
-          code: r.driverCode,
-          isPlayer: r.isPlayer,
-          position: r.position,
-          dnf: r.dnf,
-          dq: r.dq,
-          gridPosition: r.gridPosition,
-          lapsCompleted: r.lapsCompleted,
-          bestLapMs: r.bestLapMs,
-          penaltyS: r.penaltyS,
-        })),
-        laps: plan.laps,
-        lapsLed: tally.lapsLed,
-        cleanLaps: tally.cleanLaps,
-        ...(tally.avgPos !== null ? { avgPos: tally.avgPos } : {}),
-        incidents: tally.incidents,
-        realism: tally.realism ?? d.settingsRef.current.realism,
-      });
+      const done = recordCareerOutcome(run, drive.plan, outcomeOf(drive.plan, race, tally, d.settingsRef.current.realism), tally.pace, content);
       drive.recorded = true;
       setRoundRecorded(true);
-      const season = next.season;
-      const result = season?.rounds[plan.roundIndex];
-      if (!season || !result) return;
-      const series = seriesById(season.seriesId)!;
-      // The breakdown from what the round stored, before adaptive AI moves (its settings are the race's until then)
-      const breakdown = roundBreakdown(result, { version: scoringVersionOf(season), gridSize: season.race.gridSize, series, race: season.race });
-      const after = seasonStandings(season);
-      next = calibrateAfterRace(next, plan, tally.pace);
-      const stepped = next.season?.adaptiveSkill;
-      const more: CareerDriveSummary[] = [
-        {
-          kind: "race",
-          runId: run.id,
-          seriesId: season.seriesId,
-          roundIndex: plan.roundIndex,
-          rounds: season.rounds.length,
-          result,
-          parts: partsOfBreakdown(breakdown),
-          breakdown,
-          ...(plan.adaptive && stepped !== undefined ? { adaptive: { from: plan.aiSkill, to: stepped } } : {}),
-          before,
-          after,
-          promotion: promotionPlaces(series, season.race.gridSize),
-        },
-      ];
-      if (nextRound(season) === null) {
-        const end = endSeason(next, content);
-        if (end) {
-          next = end.run;
-          const { run: _run, ...rest } = end;
-          void _run;
-          more.push({ kind: "season", runId: run.id, end: rest });
-        }
-      }
-      commit(withRun(saveRef.current, next));
-      pushSummaries(more);
+      if (!done) return;
+      commit(withRun(saveRef.current, done.run));
+      retryBase = done.retryBase;
+      pushSummaries(done.summaries);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [commit, content, pushSummaries, d.session]
@@ -552,53 +490,50 @@ export function useCareerDrive(d: CareerDriveDeps) {
         const used = spendMulligan(run);
         if (used) return commit(withRun(saveRef.current, used));
       }
-      const before = run.season ? seasonStandings(run.season) : [];
-      let next = retireFromRound(run, u.plan);
-      const more: CareerDriveSummary[] = [];
-      const season = next.season;
-      const result = season?.rounds[u.plan.roundIndex];
-      if (season && result) {
-        const series = seriesById(season.seriesId)!;
-        const breakdown = roundBreakdown(result, { version: scoringVersionOf(season), gridSize: season.race.gridSize, series, race: season.race });
-        more.push({
-          kind: "race",
-          runId: run.id,
-          seriesId: season.seriesId,
-          roundIndex: u.plan.roundIndex,
-          rounds: season.rounds.length,
-          result,
-          parts: partsOfBreakdown(breakdown),
-          breakdown,
-          before,
-          after: seasonStandings(season),
-          promotion: promotionPlaces(series, season.race.gridSize),
-        });
-        if (nextRound(season) === null) {
-          const end = endSeason(next, content);
-          if (end) {
-            next = end.run;
-            const { run: _run, ...rest } = end;
-            void _run;
-            more.push({ kind: "season", runId: run.id, end: rest });
-          }
-        }
-      }
-      commit(withRun(saveRef.current, next));
-      pushSummaries(more);
+      const done = retireCareerRound(run, u.plan, content);
+      if (!done) return;
+      commit(withRun(saveRef.current, done.run));
+      retryBase = done.retryBase;
+      pushSummaries(done.summaries);
     },
     [commit, content, pushSummaries]
   );
 
   const closeSummary = useCallback(() => {
+    // Advancing past the race just run: its Retry is gone
+    if (queuedSummaries[0]?.kind === "race") retryBase = null;
     queuedSummaries = queuedSummaries.slice(1);
     setSummaries(queuedSummaries);
   }, []);
+
+  /** The race-done card's Retry: the round just run raced again on a mulligan (scoring version 2; career-record.ts) */
+  const retryOffer = useMemo<RetryOffer | null>(() => {
+    const top = summaries[0];
+    return top?.kind === "race" ? retryOfferOf(top, save.runs.find((r) => r.id === top.runId), retryBase) : null;
+  }, [summaries, save]);
+  const retryRoundNow = useCallback(
+    (runId: string) => {
+      const top = queuedSummaries[0];
+      if (top?.kind !== "race" || top.runId !== runId) return;
+      const next = retryCareerRound(top, runOf(runId), retryBase);
+      if (!next) return;
+      retryBase = null;
+      // The round's summaries go (the race's, and the season's end its last round filed)
+      queuedSummaries = queuedSummaries.filter((x) => x.runId !== runId);
+      setSummaries(queuedSummaries);
+      commit(withRun(saveRef.current, next));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commit]
+  );
 
   const openScreen = useCallback(() => {
     careerScreenResume = true;
     setOpen(true);
   }, []);
   const closeScreen = useCallback(() => {
+    // Leaving the screen: a season's last round can no longer be raced again
+    retryBase = null;
     careerScreenResume = false;
     setOpen(false);
   }, []);
@@ -686,6 +621,9 @@ export function useCareerDrive(d: CareerDriveDeps) {
     closeScreen,
     summaries,
     closeSummary,
+    /** The race-done card's Retry (null: not offered) and the retry itself */
+    retryOffer,
+    retryRound: retryRoundNow,
     unfinished: unfinished ? { runId: unfinished.runId } : null,
     resolveUnfinished,
     raceNext,

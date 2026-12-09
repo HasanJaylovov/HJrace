@@ -4128,6 +4128,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onCloseSummary={career.closeSummary}
           unfinished={career.unfinished}
           onResolveUnfinished={career.resolveUnfinished}
+          retryOffer={career.retryOffer}
+          onRetryRound={career.retryRound}
+          driveRefused={career.driveRefused}
+          onClearDriveRefused={career.clearDriveRefused}
           onKeepRacing={(target) => {
             career.closeScreen();
             const seq = (titleOpenRequest?.seq ?? 0) + 1;

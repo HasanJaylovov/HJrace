@@ -1,9 +1,9 @@
 /**
  * The kit page's career states (/kit/career?state=<id>), each built from the career's own functions
  * (src/lib/career/) as the game would build it: no hand-written saves except the version 1 ones, which are the real
- * saves kept in scripts/verify/fixtures/career-v1/. Version 2 rounds are recorded as the game records a round, then
- * given the version 2 fields and scored with `raceScoreFor` (the lib's own scoring), as the game will once it stores
- * them.
+ * saves kept in scripts/verify/fixtures/career-v1/. Rounds are recorded on the game's own path
+ * (components/career/career-record.ts `recordCareerOutcome`: the round, adaptive AI's step, the summaries, the season
+ * filed), mulligans spent on a round as a restart spends them, and the race-done summaries and Retry are the game's.
  */
 import { anyCarById, type CarId } from "@/lib/cars/car-registry";
 import { AI_LEVELS, CAREER_SERIES, startingSeries, seriesById, type AiLevel, type CareerContent, type CareerDisciplineId } from "@/lib/career/ladder";
@@ -11,14 +11,12 @@ import {
   EMPTY_SAVE,
   chooseSeries,
   endSeason,
+  markRoundStarted,
   newCareer,
   nextRound,
   parseCareerSave,
-  promotionPlaces,
   racePlan,
-  raceScore,
-  recordRound,
-  seasonStandings,
+  spendMulligan,
   startSeason,
   updateRaceSettings,
   updateSeasonSettings,
@@ -26,12 +24,13 @@ import {
   type CareerRun,
   type CareerSave,
   type RaceOutcome,
-  type RoundResult,
+  type RacePace,
   type SeasonEnd,
   type TestDayResult,
 } from "@/lib/career/career-state";
-import { raceScoreFor } from "@/lib/career/score-v2";
 import { aiSkillFor } from "@/lib/career/ladder";
+import { fixedLevelFor } from "@/lib/career/adaptive-ai";
+import { recordCareerOutcome, type RecordedRound, type RetryBase } from "@/components/career/career-record";
 import { getTrackInfo } from "@/lib/track-registry";
 import type { CareerScreenProps, CareerSummary } from "@/components/career/career-screen-types";
 import v1Preseason from "../../../../scripts/verify/fixtures/career-v1/preseason.json";
@@ -69,6 +68,8 @@ export interface KitState {
   summaries: CareerSummary[];
   unfinished: { runId: string } | null;
   view: NonNullable<CareerScreenProps["initialView"]>;
+  /** After a season's last round: where its Retry starts from (the game keeps it in memory the same way) */
+  retryBase?: RetryBase | null;
   /** What the state shows, for the kit's index */
   note: string;
 }
@@ -108,32 +109,28 @@ function outcomeFor(plan: NonNullable<ReturnType<typeof racePlan>>, f: Finish): 
   };
 }
 
-/** Records the next round as the game does; with `v2`, adds the version 2 fields and scores it with the lib's scoring */
-function race(run: CareerRun, f: Finish): CareerRun {
+/**
+ * Records the next round as the game does (`recordCareerOutcome`), with the version 2 fields of `v2` in its outcome (a
+ * version 1 season stores none of them). Its `retries` are spent as restarts during the race; `pace`, adaptive AI's step
+ */
+function record(run: CareerRun, f: Finish, pace: RacePace | null = null, content = BUILD): RecordedRound | null {
   const plan = racePlan(run, lapLengthM, PLAYER_CODE);
-  if (!plan) return run;
-  let next = recordRound(run, plan, outcomeFor(plan, f));
-  const season = next.season;
-  if (!f.v2 || !season || season.scoring !== 2) return next;
-  const series = seriesById(season.seriesId)!;
-  const r = season.rounds[plan.roundIndex]!;
-  const adaptive = Boolean(season.race.adaptive);
-  const skill = adaptive ? (season.adaptiveSkill ?? aiSkillFor(series, "medium")) : undefined;
-  const v2: RoundResult = {
-    ...r,
-    cleanLaps: Math.round((f.v2.clean ?? 1) * r.lapsCompleted),
-    avgPos: f.v2.avgPos ?? r.position,
-    incidents: f.v2.incidents ?? 0,
-    realism: f.v2.realism ?? "standard",
-    retries: f.v2.retries || undefined,
-    aiSkill: skill,
-  };
-  const b = raceScoreFor(2, v2, { gridSize: season.race.gridSize, race: season.race, series, adaptiveSkill: skill });
-  const rounds = season.rounds.slice();
-  rounds[plan.roundIndex] = { ...v2, mult: b.mult, score: b.score };
-  next = { ...next, season: { ...season, rounds } };
-  return next;
+  if (!plan) return null;
+  let r = run;
+  for (let i = 0; i < (f.v2?.retries ?? 0); i++) r = spendMulligan(markRoundStarted(r, plan.roundIndex)) ?? r;
+  const outcome = outcomeFor(plan, f);
+  if (f.v2) {
+    const me = outcome.results.find((x) => x.isPlayer);
+    const done = me?.lapsCompleted ?? plan.laps;
+    outcome.cleanLaps = Math.round((f.v2.clean ?? 1) * done);
+    outcome.avgPos = f.v2.avgPos ?? me?.position;
+    outcome.incidents = f.v2.incidents ?? 0;
+    outcome.realism = f.v2.realism ?? "standard";
+  }
+  return recordCareerOutcome(r, plan, outcome, pace, content);
 }
+
+const race = (run: CareerRun, f: Finish, content = BUILD): CareerRun => record(run, f, null, content)?.run ?? run;
 
 /** Races every round left (positions in turn) and files the season */
 function finish(run: CareerRun, content: CareerContent, positions: readonly number[], v2 = false): SeasonEnd {
@@ -141,7 +138,7 @@ function finish(run: CareerRun, content: CareerContent, positions: readonly numb
   let i = 0;
   while (cur.season && nextRound(cur.season) !== null) {
     const pos = positions[i % positions.length];
-    cur = race(cur, { pos, grid: pos, led: pos === 1 ? 6 : 0, fastest: pos === 1, v2: v2 ? { incidents: pos > 3 ? 2 : 0 } : undefined });
+    cur = race(cur, { pos, grid: pos, led: pos === 1 ? 6 : 0, fastest: pos === 1, v2: v2 ? { incidents: pos > 3 ? 2 : 0 } : undefined }, content);
     i++;
   }
   return endSeason(cur, content)!;
@@ -152,29 +149,17 @@ function begin(run: CareerRun, content: CareerContent, o: { mulligans?: number; 
   let r = updateSeasonSettings(run, { length: o.length ?? "short", mulligans: o.mulligans ?? 2 }, content);
   r = updateRaceSettings(r, { aiLevel: o.aiLevel ?? "high", raceLength: "medium", damage: "reduced", qualifying: 10, adaptive: o.adaptive !== undefined && o.adaptive !== false ? true : undefined });
   r = startSeason(r);
-  if (o.v1 || !r.season) return r;
-  return { ...r, season: { ...r.season, scoring: 2, adaptiveSkill: typeof o.adaptive === "number" ? o.adaptive : undefined } };
-}
-
-/** The race-done summary of the season's last raced round, as useCareerDrive builds it */
-function raceSummary(run: CareerRun): CareerSummary {
-  const season = run.season!;
-  const idx = season.rounds.reduce((last, r, i) => (r ? i : last), -1);
-  const series = seriesById(season.seriesId)!;
-  const before = seasonStandings({ ...season, rounds: season.rounds.map((r, i) => (i < idx ? r : null)) });
-  const result = season.rounds[idx]!;
-  return {
-    kind: "race",
-    runId: run.id,
-    seriesId: season.seriesId,
-    roundIndex: idx,
-    rounds: season.rounds.length,
-    result,
-    parts: raceScore(result, season.race.gridSize, season.race),
-    before,
-    after: seasonStandings(season),
-    promotion: promotionPlaces(series, season.race.gridSize),
-  };
+  if (!r.season) return r;
+  // A season started before scoring version 2 (as a version 1 save has it): no `scoring`
+  if (o.v1) {
+    const { scoring: _v2, ...season } = r.season;
+    void _v2;
+    return { ...r, season };
+  }
+  if (typeof o.adaptive !== "number") return r;
+  // Adaptive AI calibrated at this skill (the fixed level below it in `aiLevel`, as the game keeps it)
+  const series = seriesById(r.season.seriesId)!;
+  return { ...r, season: { ...r.season, adaptiveSkill: o.adaptive, race: { ...r.season.race, aiLevel: fixedLevelFor(series, o.adaptive) } } };
 }
 
 const seasonSummary = (end: SeasonEnd): CareerSummary => ({
@@ -300,16 +285,27 @@ function raceWeekFixed(level: AiLevel): KitState {
   return state(saveOf([run], run.id), { runId: run.id }, `race week, fixed AI ${level}, one round raced`);
 }
 
-function raceDone(kind: "v1" | "win" | "messy" | "dnf"): KitState {
+type RaceDoneKind = "v1" | "win" | "messy" | "dnf" | "nomulligan" | "last";
+
+/** A race just run, its race-done card up: recorded and summarised as the game does it (its Retry the game's too) */
+function raceDone(kind: RaceDoneKind): KitState {
   let run = starter("road", BUILD, 720_000 + kind.length);
-  run = begin(run, BUILD, { v1: kind === "v1", adaptive: kind === "v1" ? false : 62, mulligans: 4 });
+  run = begin(run, BUILD, { v1: kind === "v1", adaptive: kind === "v1" ? false : 62, mulligans: kind === "nomulligan" ? 0 : 4 });
   run = race(run, { pos: 5, grid: 7, v2: { clean: 0.8, avgPos: 5.8, incidents: 1 } });
-  if (kind === "v1") run = race(run, { pos: 2, grid: 3, led: 3, fastest: true, penaltyS: 2 });
-  if (kind === "win") run = race(run, { pos: 1, grid: 1, led: 12, fastest: true, v2: { clean: 0.9, avgPos: 1.2, incidents: 0, realism: "full" } });
-  if (kind === "messy") run = race(run, { pos: 7, grid: 3, v2: { clean: 0.35, avgPos: 6.1, incidents: 6, realism: "casual", retries: 2 } });
-  if (kind === "dnf") run = race(run, { pos: 12, grid: 5, dnf: true, v2: { clean: 0.4, avgPos: 6.5, incidents: 3 } });
-  if (kind === "messy") run = { ...run, season: { ...run.season!, mulligansUsed: 2 } };
-  return state(saveOf([run], run.id), { runId: run.id }, `race done, ${kind === "v1" ? "version 1 scoring" : kind}`, { summaries: [raceSummary(run)] });
+  if (kind === "last") while (run.season && run.season.rounds.filter((r) => r === null).length > 1) run = race(run, { pos: 3, grid: 4, v2: { clean: 0.9, incidents: 1 } });
+  // A race lapping 1 % under the field's median: adaptive AI steps up after it
+  const quicker: RacePace = { playerMedianMs: 99_000, fieldMedianMs: 100_000 };
+  const finish: Record<RaceDoneKind, [Finish, RacePace | null]> = {
+    v1: [{ pos: 2, grid: 3, led: 3, fastest: true, penaltyS: 2 }, null],
+    win: [{ pos: 1, grid: 1, led: 12, fastest: true, v2: { clean: 0.9, avgPos: 1.2, incidents: 0, realism: "full" } }, quicker],
+    messy: [{ pos: 7, grid: 3, v2: { clean: 0.35, avgPos: 6.1, incidents: 6, realism: "casual", retries: 2 } }, null],
+    dnf: [{ pos: 12, grid: 5, dnf: true, v2: { clean: 0.4, avgPos: 6.5, incidents: 3 } }, null],
+    nomulligan: [{ pos: 4, grid: 5, v2: { clean: 1, avgPos: 4.2, incidents: 0 } }, null],
+    last: [{ pos: 2, grid: 2, v2: { clean: 1, avgPos: 2.1, incidents: 0, realism: "full" } }, quicker],
+  };
+  const done = record(run, ...finish[kind])!;
+  const note = { v1: "version 1 scoring", win: "a win, adaptive AI steps up", messy: "two restarts, six incidents", dnf: "a retirement", nomulligan: "no mulligan left", last: "the season's last round (Retry before the season's end)" }[kind];
+  return state(saveOf([done.run], done.run.id), { runId: done.run.id }, `race done, ${note}`, { summaries: done.summaries, retryBase: done.retryBase });
 }
 
 function seasonEnd(kind: "promoted" | "retry" | "over" | "complete"): KitState {
@@ -378,6 +374,8 @@ export const KIT_STATES: Record<string, () => KitState> = {
   "racedone-v2-win": () => raceDone("win"),
   "racedone-v2-messy": () => raceDone("messy"),
   "racedone-v2-dnf": () => raceDone("dnf"),
+  "racedone-v2-nomulligan": () => raceDone("nomulligan"),
+  "racedone-v2-last": () => raceDone("last"),
   "seasonend-promoted": () => seasonEnd("promoted"),
   "seasonend-retry": () => seasonEnd("retry"),
   "seasonend-over": () => seasonEnd("over"),
