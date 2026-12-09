@@ -20,6 +20,7 @@ import { Button, Card, IconButton, MediaTile } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/icons";
 import { uiZoomOf } from "@/components/ui/styles";
+import { useBackHandler } from "@/components/menu/useFocusNav";
 import { SeriesCarThumb, carTitle, seriesName } from "./career-ui";
 import { SeasonArchiveModal, SeriesDetailContent, SeriesDetailModal } from "./CareerModals";
 
@@ -258,6 +259,13 @@ export const CareerLadderView: React.FC<{
     const targetLeft = Math.max(0, node.offsetLeft - scroller.clientWidth + node.offsetWidth + 48);
     scroller.scrollLeft = targetLeft;
   }, [run.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A pad's Back closes the docked drawer first too (its Back goes through the focus navigation, not a key)
+  useBackHandler(() => {
+    if (!inspecting || !isLarge || archiveView) return false;
+    setInspecting(null);
+    return true;
+  });
 
   // Escape closes the docked drawer on desktop before CareerScreen handles Back
   useEffect(() => {
