@@ -176,10 +176,11 @@ const PIT_BOX_STRIP_OVERRIDES: Readonly<Record<string, PitBoxStripOverride>> = {
  *   Qiddiya's runs between its two white lines across the lane, 35 m before its PIT gantry and 23 m before its PIT OUT
  *   gantry. Road America's runs between the wide yellow lines across its lane, 260 m before the first box and 29 m
  *   after the last. Sebring's runs between the start of its pit surface / entry chevrons and the end of its pit wall.
- *   Valencia's runs between the mod's own pit-in and pit-out gates, which take in its ten stalls.
+ *   Valencia's runs between the mod's own pit-in and pit-out gates, which take in its ten stalls, and Daytona's
+ *   between its mod's, 64 m before the first of its 44 stalls and 6 m after the last.
  * - `kmh`: the number on the circuit's own pit signs or road markings (Barbagallo, Grobnik, Okayama, Qiddiya,
- *   Sachsenring, the Red Bull Ring), else the mod's own pit limit (Valencia), else the limit its main series races to
- *   there today (F1 80 at Istanbul, Las Vegas and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at
+ *   Sachsenring, the Red Bull Ring), else the mod's own pit limit (Valencia, Daytona), else the limit its main series
+ *   races to there today (F1 80 at Istanbul, Las Vegas and Jeddah, 60 at Monaco; DTM 40 at the Norisring and 50 at
  *   Oschersleben; SRO 50 at Chang; IMSA 60 at VIR, Watkins Glen, Road America and Sebring; WEC 60 at Le Mans; the
  *   clubs' 40 at Willow Springs), and 60 where there is none (a closed or private venue).
  * - `fromEntryRoad`: the limit starts where the lane leaves the road (the generic zone's start), not at `start`, and
@@ -197,6 +198,7 @@ export const PIT_LIMIT_LINES: Readonly<Record<string, PitLimitLines>> = {
   barbagallo: { kmh: 40, start: [-358.9, 101.7], end: [-351.9, -128.1] },
   bridgehampton: { kmh: 60, start: [318, 181.1], end: [134.3, 335.1] },
   chang: { kmh: 50, start: [-615.1, 150], end: [-421.1, -211.9], fromEntryRoad: true },
+  daytona: { kmh: 80, start: [-203.8, -422], end: [-474.2, -47.8] },
   grobnik: { kmh: 80, start: [201.7, -22.6], end: [-134.2, 15.5] },
   istanbul_park: { kmh: 80, start: [-437.4, 598.5], end: [-40.9, 507] },
   jeddah: { kmh: 80, start: [160.7, 833.6], end: [21.1, 423.2] },
