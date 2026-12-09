@@ -1034,6 +1034,40 @@
       "shift": { "style": "sequential", "cutS": 0.04, "throttleCut": true, "blip": { "level": 0.2, "riseS": 0.005, "holdS": 0.02, "endS": 0.065 } }
     }
   },
+  "vanwall-680": {
+    "outDir": "public/cars/vanwall-680/audio",
+    "limiterRpm": 8850,
+    "idleRpm": 2500,
+    "sourceDescription": "Yezhrod's Vanwall Vandervell 680 (its sfx/yzd_vanwall_vandervell_680.bank), used with permission",
+    "intBank": "yezhrod/src/Vanwall_Vandervell_680_by_Yezhrod/content/cars/yzd_vanwall_vandervell_680/sfx/yzd_vanwall_vandervell_680.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0, "Distance": 1.5, "Event Cone Angle": 0.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "silent": { "limiter": { "decay": 0.0, "Event Cone Angle": 0.0 }, "backfire_int": { "throttle": 0.0 }, "backfire_ext": { "throttle": 0.0, "Event Cone Angle": 0.0 }, "turbo": { "boost": 1.0, "bov": 0.0, "bov_decay": 0.0 } }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.9, "riseS": 0.02, "holdS": 0.13, "endS": 0.13 } }
+    }
+  },
   "zonda-c12r": {
     "outDir": "public/cars/zonda-c12r/audio",
     "limiterRpm": 8000,
