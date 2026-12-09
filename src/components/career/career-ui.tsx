@@ -11,15 +11,14 @@ import {
   AI_LEVELS,
   RACE_LENGTHS,
   aiSkillFor,
-  seriesById,
-  seriesOf,
   type AiLevel,
+  type CareerContent,
   type CareerSeries,
   type RaceLength,
 } from "@/lib/career/ladder";
+import type { CalibrationState } from "@/lib/career/adaptive-ai";
 import {
   objectiveProgress,
-  raceMultiplier,
   type BonusObjective,
   type CareerRun,
   type RaceSettings,
@@ -34,6 +33,7 @@ import { Badge } from "@/components/ui/Badge";
 import { PositionBadge, PlayerTag } from "@/components/ui/badges";
 import { Icon, Trend } from "@/components/ui/icons";
 import { CURSOR_TILE, IDLE_TILE, MOTION } from "@/components/ui/styles";
+import { adaptiveInfo, multiplierPreview, pathAhead } from "./career-view";
 
 type CircuitOutlineEntry = { w: number; h: number; d: string };
 const CIRCUIT_OUTLINES = circuitOutlinesJson as Record<string, CircuitOutlineEntry | undefined>;
@@ -96,8 +96,22 @@ export const SeriesCarThumb: React.FC<{ carId: string | undefined; className?: s
 };
 
 /** A car's name; a car this build does not have reads as its id */
+/** Whether this build knows a car's name (a car still to come has only its id) */
+export function hasCarName(carId: string): boolean {
+  return Boolean(knownCar(carId));
+}
+
 export function carTitle(carId: string): string {
-  return knownCar(carId)?.title ?? carId;
+  return knownCar(carId)?.title ?? readableId(carId);
+}
+
+/** A car this build does not have, named from its id ("ligier-jsp4" reads "Ligier JSP4") */
+function readableId(id: string): string {
+  return id
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => (/\d/.test(w) || w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
+    .join(" ");
 }
 
 export function trackLabel(trackId: string): { name: string; layout: string; full: string; lengthM: number; country: string } {
@@ -212,17 +226,39 @@ export const StatTile: React.FC<{
   </Well>
 );
 
-/** Reusable Race Settings controls (pre-season card and mid-season modal). */
+/** Adaptive AI's calibration: no clean lap yet, one or two, or enough (adaptive-ai.ts `calibrationState`) */
+export const CalibrationBadge: React.FC<{ state: CalibrationState; size?: "sm" | "md" }> = ({ state, size = "sm" }) => {
+  const tx = useTranslations("menu.career");
+  const tone = state === "ready" ? "good" : state === "almost" ? "info" : "neutral";
+  return (
+    <Badge tone={tone} size={size} icon={state === "ready" ? "success" : "time"}>
+      {tx(`calibration.${state}`)}
+    </Badge>
+  );
+};
+
+/** Race settings (the pre-season card and the race settings dialog between rounds) */
 export const RaceSettingsFields: React.FC<{
   series: CareerSeries;
-  race: RaceSettings;
+  season: SeasonState;
   started: boolean;
   warnQualifyingOff?: boolean;
   onChange: (patch: Partial<RaceSettings>) => void;
-}> = ({ series, race, started, warnQualifyingOff, onChange }) => {
+}> = ({ series, season, started, warnQualifyingOff, onChange }) => {
   const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const race = season.race;
   const maxGrid = Math.min(12, series.grid);
   const stops = series.stops?.[race.raceLength] ?? 0;
+  const adaptive = Boolean(race.adaptive);
+  const preview = multiplierPreview(season, series);
+  const info = adaptiveInfo(season, series);
+  const mult = (n: number) => format.number(n, { maximumFractionDigits: 1 });
+  const aiHint = !adaptive
+    ? tx("aiFixedHint", { skill: aiSkillFor(series, race.aiLevel), mult: mult(preview.ai) })
+    : preview.version === 1
+      ? tx("aiAdaptiveV1Hint", { level: aiLevelLabel(race.aiLevel, tx) })
+      : tx("aiAdaptiveHint", { skill: info.skill, mult: mult(preview.ai), cap: preview.adaptiveCap, expert: preview.expertAi });
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -237,20 +273,36 @@ export const RaceSettingsFields: React.FC<{
           onChange={(raceLength) => onChange({ raceLength })}
         />
       </SettingRow>
-      <SettingRow
-        label={tx("aiLevel")}
-        hint={tx("aiSkillHint", { skill: aiSkillFor(series, race.aiLevel) })}
-      >
+      <SettingRow label={tx("aiField")} hint={aiHint}>
         <Segmented
           size="sm"
-          options={AI_LEVELS.map((id) => ({ id, label: aiLevelLabel(id, tx) }))}
-          value={race.aiLevel}
-          onChange={(aiLevel) => onChange({ aiLevel })}
+          options={[
+            { id: "adaptive" as const, label: tx("aiAdaptive") },
+            { id: "fixed" as const, label: tx("aiFixed") },
+          ]}
+          value={adaptive ? "adaptive" : "fixed"}
+          onChange={(mode) => onChange(mode === "adaptive" ? { adaptive: true } : { adaptive: undefined })}
         />
       </SettingRow>
+      {adaptive ? (
+        <SettingRow label={tx("aiCalibrationRow")} hint={tx(`calibrationHint.${info.state}`)}>
+          <CalibrationBadge state={info.state} size="md" />
+        </SettingRow>
+      ) : (
+        <SettingRow label={tx("aiLevel")} hint={tx("aiLevelHint")}>
+          <Segmented
+            size="sm"
+            options={AI_LEVELS.map((id) => ({ id, label: aiLevelLabel(id, tx) }))}
+            value={race.aiLevel}
+            onChange={(aiLevel) => onChange({ aiLevel })}
+          />
+        </SettingRow>
+      )}
       <SettingRow label={tx("damage")}>
         <Segmented
           size="sm"
+          // Short labels ("Off") still make a 44 px touch target
+          className="pointer-coarse:[&>button]:min-w-11"
           options={DAMAGE_LEVELS.map((id) => ({ id, label: damageLevelLabel(id, tx) }))}
           value={race.damage}
           onChange={(damage) => onChange({ damage })}
@@ -388,7 +440,9 @@ export const StandingsTable: React.FC<{
   playerCode: string;
   compact?: boolean;
   showWins?: boolean;
-}> = ({ rows, before, roundPoints, promotion, rivals, playerName, playerCode, compact, showWins }) => {
+  /** A podiums column beside the wins (with the wins only) */
+  showPodiums?: boolean;
+}> = ({ rows, before, roundPoints, promotion, rivals, playerName, playerCode, compact, showWins, showPodiums }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const unranked = rows.length > 0 && rows.every((r) => r.starts === 0);
@@ -402,34 +456,29 @@ export const StandingsTable: React.FC<{
   const hasRoundPts = Boolean(roundPoints && roundPoints.size > 0);
   const hasWins = showWins ?? !compact;
 
-  const gridCols = React.useMemo(() => {
-    if (hasMove && hasRoundPts && !hasWins) {
-      return "grid-cols-[2.5rem_2.75rem_minmax(0,1fr)_2.75rem_3rem] phone:grid-cols-[2.25rem_2.5rem_minmax(0,1fr)_2.5rem_2.75rem]";
-    }
-    if (!hasMove && hasRoundPts && !hasWins) {
-      return "grid-cols-[2.5rem_minmax(0,1fr)_2.75rem_3rem] phone:grid-cols-[2.25rem_minmax(0,1fr)_2.5rem_2.75rem]";
-    }
-    if (hasMove && hasWins) {
-      return "grid-cols-[2.75rem_3rem_minmax(0,1fr)_2.75rem_3.25rem] phone:grid-cols-[2.5rem_2.75rem_minmax(0,1fr)_2.25rem_3rem]";
-    }
-    if (!hasMove && hasWins) {
-      return "grid-cols-[2.75rem_minmax(0,1fr)_3.25rem_3.75rem] phone:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_3.25rem]";
-    }
-    if (hasMove) {
-      return "grid-cols-[2.5rem_2.75rem_minmax(0,1fr)_3.25rem] phone:grid-cols-[2.25rem_2.5rem_minmax(0,1fr)_3rem]";
-    }
-    return "grid-cols-[2.5rem_minmax(0,1fr)_3.25rem] phone:grid-cols-[2.25rem_minmax(0,1fr)_3rem]";
-  }, [hasMove, hasRoundPts, hasWins]);
+  const hasPodiums = Boolean(showPodiums) && hasWins;
+  // The columns: place, move, driver, wins, podiums, round points, points (only those shown)
+  const gridStyle = React.useMemo<React.CSSProperties>(() => {
+    const cols = ["2.5rem"];
+    if (hasMove) cols.push("2.75rem");
+    cols.push("minmax(0,1fr)");
+    if (hasWins) cols.push("3rem");
+    if (hasPodiums) cols.push("3.5rem");
+    if (hasRoundPts) cols.push("2.75rem");
+    cols.push("3.25rem");
+    return { gridTemplateColumns: cols.join(" ") };
+  }, [hasMove, hasWins, hasPodiums, hasRoundPts]);
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className={cx("grid items-center gap-2 px-2.5 pb-1 text-lc-slate", gridCols)}>
+      <div className="grid items-center gap-2 px-2.5 pb-1 text-lc-slate" style={gridStyle}>
         {/* The number columns are narrow: a longer heading ("Victoires") sits against the column's end and runs back
             over the driver column's free space, never into the next heading */}
-        <span className="lc-lbl">{tx("colPos")}</span>
+        <span className="lc-lbl whitespace-nowrap">{tx("colPos")}</span>
         {hasMove ? <span className="lc-lbl justify-self-center whitespace-nowrap">{tx("colChange")}</span> : null}
         <span className="lc-lbl">{tx("colDriver")}</span>
         {hasWins ? <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("colWins")}</span> : null}
+        {hasPodiums ? <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("colPodiums")}</span> : null}
         {hasRoundPts ? <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("colRoundPoints")}</span> : null}
         <span className="lc-lbl justify-self-end whitespace-nowrap">{tx("colPoints")}</span>
       </div>
@@ -445,10 +494,10 @@ export const StandingsTable: React.FC<{
         return (
           <React.Fragment key={row.who}>
             <div
+              style={gridStyle}
               className={cx(
                 "grid items-center gap-2 rounded-lc-row px-2.5",
                 compact ? "min-h-9 py-1" : "min-h-10 py-1.5",
-                gridCols,
                 driver.isPlayer
                   ? "bg-lc-volt text-lc-void"
                   : idx % 2 === 0
@@ -557,6 +606,12 @@ export const StandingsTable: React.FC<{
                 </span>
               ) : null}
 
+              {hasPodiums ? (
+                <span className={cx("lc-data text-end text-[13px]", driver.isPlayer ? "text-lc-void" : "text-lc-fog")}>
+                  {row.podiums}
+                </span>
+              ) : null}
+
               {hasRoundPts ? (
                 <span
                   className={cx(
@@ -594,48 +649,20 @@ export const StandingsTable: React.FC<{
   );
 };
 
-/** Compact career progress strip shown on the Season hub; clicking opens the Ladder tab. */
+/**
+ * The career's path on the Season tab: the series won through, the one raced now, what a promotion opens in this build
+ * (the choices, by name), and the top of the ladder. A click opens the Ladder tab
+ */
 export const CareerPathStrip: React.FC<{
   run: CareerRun;
   currentSeries: CareerSeries;
+  content: CareerContent;
   onOpenLadder: () => void;
-}> = ({ run, currentSeries, onOpenLadder }) => {
+}> = ({ run, currentSeries, content, onOpenLadder }) => {
   const tx = useTranslations("menu.career");
-
-  const doneSeries = React.useMemo(() => {
-    const seen = new Set<string>();
-    const list: CareerSeries[] = [];
-    for (const h of run.history) {
-      if (!h.promoted || h.seriesId === currentSeries.id || seen.has(h.seriesId)) continue;
-      const s = seriesById(h.seriesId);
-      if (s) {
-        seen.add(h.seriesId);
-        list.push(s);
-      }
-    }
-    return list;
-  }, [run.history, currentSeries.id]);
-
-  const maxTier = React.useMemo(
-    () => seriesOf(run.discipline).reduce((m, s) => Math.max(m, s.tier), 0),
-    [run.discipline],
-  );
-  const tiersLeft = Math.max(0, maxTier - currentSeries.tier);
-
-  // Follow single-path next series for the remaining tail; if branching, show the remaining tier count
-  const linearNext = React.useMemo(() => {
-    const tail: CareerSeries[] = [];
-    let cur: CareerSeries | undefined = currentSeries;
-    while (cur && cur.next.length === 1) {
-      const next = seriesById(cur.next[0]);
-      if (!next) break;
-      tail.push(next);
-      cur = next;
-    }
-    return tail;
-  }, [currentSeries]);
-
-  const remainingAfterTail = Math.max(0, tiersLeft - linearNext.length);
+  const path = React.useMemo(() => pathAhead(run, currentSeries, content), [run, currentSeries, content]);
+  const names = (list: readonly CareerSeries[]) => list.map((s) => seriesName(s, tx));
+  const arrow = <Icon name="next" size="xs" className="shrink-0 text-lc-dim rtl:-scale-x-100" />;
 
   return (
     <button
@@ -645,66 +672,74 @@ export const CareerPathStrip: React.FC<{
       onPointerEnter={focusOnHover}
       onClick={onOpenLadder}
       className={cx(
-        "group flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lc-row border-[1.5px] px-3.5 py-2 text-start short:hidden",
+        "group flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lc-row border-[1.5px] px-3.5 py-2 text-start short:hidden",
         MOTION,
         IDLE_TILE,
         CURSOR_TILE,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-        {doneSeries.map((s) => (
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        {path.done.map((s) => (
           <React.Fragment key={s.id}>
             <span className="inline-flex items-center gap-1 text-[12px] font-medium text-lc-fog">
               <Icon name="check" size="xs" className="text-lc-gain" />
               <span className="whitespace-nowrap">{seriesName(s, tx)}</span>
             </span>
-            <Icon name="next" size="xs" className="text-lc-dim" />
+            {arrow}
           </React.Fragment>
         ))}
-
         <span className="inline-flex items-center gap-1.5 rounded-lc-nub bg-lc-info/15 px-2 py-0.5 text-[12px] font-semibold text-lc-chalk">
           <span aria-hidden className="size-1.5 rounded-full bg-lc-info" />
           <span className="whitespace-nowrap">{seriesName(currentSeries, tx)}</span>
         </span>
-
-        {currentSeries.final ? (
-          <span className="lc-mono ms-1 text-[11px] font-semibold text-lc-slate">
-            {tx("careerPathFinal")}
-          </span>
-        ) : (
+        {path.next.length ? (
           <>
-            {linearNext.map((s) => (
-              <React.Fragment key={s.id}>
-                <Icon name="next" size="xs" className="text-lc-dim" />
-                <span className="whitespace-nowrap text-[12px] text-lc-slate">{seriesName(s, tx)}</span>
-              </React.Fragment>
-            ))}
-            {remainingAfterTail > 0 ? (
+            {arrow}
+            <span className="text-[12px] text-lc-fog">{format_or(names(path.next), tx)}</span>
+          </>
+        ) : (
+          <span className="lc-mono ms-1 text-[11px] font-semibold text-lc-slate">{tx("careerPathFinal")}</span>
+        )}
+        {path.top.length ? (
+          <>
+            {arrow}
+            {path.between > 0 ? (
               <>
-                <Icon name="next" size="xs" className="text-lc-dim" />
-                <span className="lc-mono whitespace-nowrap text-[11px] font-semibold text-lc-slate">
-                  {tx("careerPathRemaining", { count: remainingAfterTail })}
-                </span>
+                <span className="lc-mono text-[11px] font-semibold whitespace-nowrap text-lc-slate">{tx("careerPathBetween", { count: path.between })}</span>
+                {arrow}
               </>
             ) : null}
+            <span className="inline-flex items-center gap-1 text-[12px] text-lc-slate">
+              <Icon name="challenge" size="xs" />
+              <span>{format_or(names(path.top), tx)}</span>
+            </span>
           </>
-        )}
-      </div>
+        ) : null}
+      </span>
 
       <span className="lc-mono inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-chalk">
         {tx("careerPathOpenLadder")}
-        <Icon name="next" size="xs" />
+        <Icon name="next" size="xs" className="rtl:-scale-x-100" />
       </span>
     </button>
   );
 };
 
-/** Format score multiplier pill for headers and Race Settings cards. */
-export const MultiplierBadge: React.FC<{ race: RaceSettings }> = ({ race }) => {
+/** Names joined as alternatives ("A or B", "A, B or C") in the language's own words */
+export function format_or(names: readonly string[], tx: CareerTx): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return tx("orList", { first: names.slice(0, -1).join(", "), last: names[names.length - 1] });
+}
+
+/** The multiplier a race would score at with the season's settings (version 2: plus what a clean race on full realism adds) */
+export const MultiplierBadge: React.FC<{ season: SeasonState; series: CareerSeries }> = ({ season, series }) => {
   const tx = useTranslations("menu.career");
+  const format = useFormatter();
+  const p = multiplierPreview(season, series);
+  const mult = format.number(p.base, { maximumFractionDigits: 1 });
   return (
     <Badge tone="info" size="md" icon="overtake">
-      {tx("multiplierBadge", { mult: raceMultiplier(race) })}
+      {p.upTo > 0 ? tx("multiplierBadgeUpTo", { mult, upTo: p.upTo }) : tx("multiplierBadge", { mult })}
     </Badge>
   );
 };

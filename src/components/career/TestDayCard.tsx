@@ -7,7 +7,8 @@ import { formatLapTime } from "@/components/hud/hud-format";
 import { Button, Card, Well } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/icons";
-import { CareerCircuitOutline, StatTile, carTitle, trackLabel } from "./career-ui";
+import type { CalibrationState } from "@/lib/career/adaptive-ai";
+import { CalibrationBadge, CareerCircuitOutline, StatTile, carTitle, trackLabel } from "./career-ui";
 
 /**
  * The season's test day on the career screen: where it runs (the next round's circuit, the first before the season
@@ -22,8 +23,10 @@ export const TestDayCard: React.FC<{
   onTestDay: () => void;
   /** Without the circuit's drawing (the season's next race shows it) */
   compact?: boolean;
+  /** Adaptive AI's calibration (while the race settings are adaptive): the test day's laps set it */
+  calibration?: CalibrationState;
   className?: string;
-}> = ({ season, onTestDay, compact, className }) => {
+}> = ({ season, onTestDay, compact, calibration, className }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const at = testCircuit(season);
@@ -49,9 +52,12 @@ export const TestDayCard: React.FC<{
         preseason ? tx("testPreseasonBody", { car, circuit: track.name }) : tx("testSeasonBody", { car, round: at.roundIndex + 1 })
       }
       action={
-        <Badge tone="neutral" size="sm">
-          {tx("testOptional")}
-        </Badge>
+        <span className="flex flex-wrap items-center justify-end gap-1.5">
+          {calibration ? <CalibrationBadge state={calibration} /> : null}
+          <Badge tone="neutral" size="sm">
+            {tx("testOptional")}
+          </Badge>
+        </span>
       }
       bodyClassName="flex flex-col gap-3"
     >
@@ -59,7 +65,6 @@ export const TestDayCard: React.FC<{
         {compact ? null : (
           <Well className="relative flex aspect-video items-center justify-center overflow-hidden p-3 short:hidden">
             <CareerCircuitOutline trackId={at.trackId} className="max-h-full max-w-full" strokeClassName="stroke-lc-chalk" label={track.name} />
-            <span className="lc-mono absolute bottom-1.5 end-2 text-[11px] font-bold text-lc-slate">{track.name}</span>
           </Well>
         )}
         <div className="flex min-w-0 flex-col justify-between gap-3 short:gap-2">
