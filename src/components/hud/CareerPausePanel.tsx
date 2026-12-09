@@ -2,7 +2,8 @@
 
 /**
  * The pause menu's career panel during a career round (career/live-round.ts): where the championship stands were the
- * race to end in this order against the promotion places, the stops the race requires, and the season's three bonus
+ * race to end in this order against the promotion places, the stops the race requires, clean laps and incidents so far
+ * (scoring version 2), and the season's three bonus
  * objectives with this race's number and the season's. Read only: nothing in it takes the cursor, so the rail's
  * gamepad and keyboard order is the actions' alone.
  */
@@ -40,6 +41,18 @@ export const CareerPausePanel: React.FC<{ panel: CareerLivePanel; className?: st
               {tx("stopsMade", { made: panel.stops.made, required: panel.stops.required })}
             </dd>
           </div>
+        ) : null}
+        {panel.driving ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="lc-hint">{tx("cleanLaps")}</dt>
+              <dd className="lc-data m-0 text-[13px] text-lc-chalk">{tx("cleanLapsValue", { clean: panel.driving.cleanLaps, done: panel.driving.lapsDone })}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="lc-hint">{tx("incidents")}</dt>
+              <dd className={cx("lc-data m-0 text-[13px]", panel.driving.incidents > 0 ? "text-lc-caution" : "text-lc-chalk")}>{panel.driving.incidents}</dd>
+            </div>
+          </>
         ) : null}
       </dl>
       {panel.objectives.length ? (

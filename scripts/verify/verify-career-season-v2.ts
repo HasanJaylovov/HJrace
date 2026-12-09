@@ -386,6 +386,8 @@ const row = (code: string, isPlayer: boolean, lap: number, lastLapMs: number | n
   check("the field's pace: laps out of the pits, off the VSC, cars still racing", res.pace.fieldMedianMs === (91000 + 93500) / 2, String(res.pace.fieldMedianMs));
   const auto = tally.result(final, { strikes: [4], offs: [4, 3], autopilot: [5] }, 0.995);
   check("a lap the autopilot drove some of: not clean, not the player's pace, no incident", auto.cleanLaps === 1 && auto.incidents === 3 && auto.pace.playerMedianMs === null, JSON.stringify(auto));
+  const so = tally.live(final, { strikes: [4], offs: [4, 3] });
+  check("the pause menu's count: the same clean laps and incidents as the result", so.cleanLaps === res.cleanLaps && so.incidents === res.incidents && so.lapsDone === 5, JSON.stringify(so));
   check("qualifying's laps and base passed on", res.pace.playerQualifyingMs === 87500 && res.pace.fieldQualifyingMedianMs === 88500 && res.pace.qualifyingRefBase === 0.995);
   // The same race recorded: version 2's fields as the tally gave them
   let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", allContent, 61)!, { length: "short" }, allContent));
@@ -412,13 +414,18 @@ section("the live panel");
   run = race(run, 5);
   const plan = racePlan(run, lapLen, "ZZZ")!;
   const order = [{ code: "ZZZ", isPlayer: true }, ...plan.drivers.map((d) => ({ code: d.code, isPlayer: false }))];
-  const panel = liveRoundPanel(run, plan, { order, grid: 4, position: 1, laps: plan.laps, lapsDone: 2, lapsLed: 2, fastestLap: true, penaltyS: 0, stopsRequired: 1, stopsMade: 0 })!;
+  const live = { order, grid: 4, position: 1, laps: plan.laps, lapsDone: 2, lapsLed: 2, fastestLap: true, penaltyS: 0, stopsRequired: 1, stopsMade: 0, cleanLaps: 1, incidents: 2 };
+  const panel = liveRoundPanel(run, plan, live)!;
   check("its round and the season's rounds", panel.roundIndex === 1 && panel.rounds === run.season!.rounds.length);
   check("three objectives, each with this race's number and the season's", panel.objectives.length === 3 && panel.objectives.every((o) => o.season !== undefined));
   // P5 then leading now: 10 + 25 = 35 points; anyone else at most 25 + 18
   check("the championship as it stands with this race's order", panel.promotion.standing >= 1 && panel.promotion.points === 10 + 25 && panel.promotion.places >= 1, JSON.stringify(panel.promotion));
   check("the stops", panel.stops?.required === 1 && panel.stops.made === 0);
   check("the season itself is untouched", run.season!.rounds[1] === null);
+  check("version 2: clean laps of the laps done and incidents so far", panel.driving?.cleanLaps === 1 && panel.driving.lapsDone === 2 && panel.driving.incidents === 2);
+  const { scoring: _v, ...v1Season } = run.season!;
+  void _v;
+  check("version 1: no clean-driving row (it scores by penalties)", liveRoundPanel({ ...run, season: v1Season }, plan, live)?.driving === null);
 }
 
 // ---- Saves with version 2's fields read back byte for byte

@@ -595,6 +595,8 @@ export function useCareerDrive(d: CareerDriveDeps) {
       penaltyS: me?.penaltyS ?? 0,
       stopsRequired: pit?.stopsRequired ?? cur.plan.pitStops,
       stopsMade: pit?.stopsMade ?? 0,
+      cleanLaps: so.cleanLaps,
+      incidents: so.incidents,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [racingRound, race, pit, raceIsAi, save, d.session]);

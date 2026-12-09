@@ -174,15 +174,16 @@ export class RoundTally {
   }
 
   /**
-   * The race so far, for the pause menu: clean laps among the laps completed, laps led, the player's place now (the
-   * lap under way is not judged yet)
+   * The race so far, for the pause menu: clean laps among the laps completed (the lap under way is not judged yet),
+   * incidents so far (as `result` counts them, the lap under way's too), laps led
    */
-  live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; lapsLed: number } {
+  live(race: RaceStatus, marks: LapMarks): { lapsDone: number; cleanLaps: number; incidents: number; lapsLed: number } {
     const lapsDone = this.endPlaces.length;
     const calls = race.playerCalls ?? [];
     const unclean = uncleanLaps(marks, calls);
     let cleanLaps = 0;
     for (let lap = 1; lap <= lapsDone; lap++) if (!unclean.has(lap)) cleanLaps++;
-    return { lapsDone, cleanLaps, lapsLed: this.lapsLedCount };
+    const incidents = marks.strikes.length + calls.filter((c) => !NOT_INCIDENTS.has(c.reason)).length;
+    return { lapsDone, cleanLaps, incidents, lapsLed: this.lapsLedCount };
   }
 }
