@@ -60,6 +60,8 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
     for (const s of standings) if (s.peerId) m.set(s.peerId, s.driverCode);
     return m;
   }, [lobby, standings]);
+  // A private room's entry list: car numbers on the running order, when the host gave any
+  const numberOf = useMemo(() => new Map((lobby?.players ?? []).flatMap((p) => (p.number && !p.spectator ? [[p.peerId, p.number] as const] : []))), [lobby]);
   const log = useMemo(
     () => calls.filter((c) => c.kind !== "investigation" && c.kind !== "ghost").slice(-LOG_ROWS).reverse(),
     [calls]
@@ -142,6 +144,7 @@ export const WatchHud: React.FC<WatchHudProps> = ({ watch, race, lobby, selfPeer
                 >
                   <span className="lc-data w-5 text-end text-[13px] text-lc-slate">{i + 1}</span>
                   <span className="h-4 w-1 rounded-full" style={{ background: s.teamColorHex }} aria-hidden />
+                  {numberOf.size > 0 ? <span className="lc-data w-7 text-end text-[12px] text-lc-fog">{id ? numberOf.get(id) : ""}</span> : null}
                   <span className="lc-mono w-10 text-[14px] font-bold text-lc-chalk">{s.driverCode}</span>
                   <span className="lc-data min-w-0 flex-1 truncate text-end text-[13px] text-lc-chalk">
                     {s.retired ? (s.dq ? tx("dq") : tx("out")) : s.finished ? tx("flag") : i === 0 ? tx("leader") : `+${formatGap(s.gapToLeaderS)}`}

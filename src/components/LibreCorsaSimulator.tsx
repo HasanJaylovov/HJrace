@@ -50,6 +50,7 @@ import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { buildResultsFile } from "@/lib/net/results-export";
+import { entryFields, type Entry } from "@/lib/net/entry-list";
 import type { ResultsExporter } from "@/components/hud/ResultsExportDialog";
 import type { RaceDirectorProps } from "@/components/hud/RaceDirectorDialog";
 import { pageBuild } from "@/lib/build-id";
@@ -1286,6 +1287,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setWatchingRoom(mp.watching);
   }, []);
   const handleSetDirector = useCallback((peerId: string, on: boolean) => void getMultiplayerManager().setDirector(peerId, on), []);
+  const handleSetEntry = useCallback((peerId: string, entry: Entry) => getMultiplayerManager().setEntry(peerId, entry), []);
 
   /** Esc / pad Menu: open or close the pause menu, releasing every held key */
   const togglePause = useCallback(() => session?.togglePause(), [session]);
@@ -1481,7 +1483,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const [directorCalls, setDirectorCalls] = useState<StewardCall[]>([]);
 
   /** The drivers of the multiplayer race under way and their cars, for its results file */
-  const raceDriversRef = useRef<{ raceId: string; drivers: Map<string, { code: string; name: string; car?: string; ai?: boolean }> } | null>(null);
+  const raceDriversRef = useRef<{ raceId: string; drivers: Map<string, { code: string; name: string; car?: string; ai?: boolean; number?: string; team?: string }> } | null>(null);
 
   /**
    * A multiplayer race was started (by us as host, or by the host): line up in our grid slot behind the lights. Taken
@@ -1509,11 +1511,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (watch) race.announceInfo(tr("game.raceControl.noRejoin"), tr("game.raceControl.noRejoinDetail"));
       // The car's own penalties under the race director's flag go to the host, which calls them
       race.onFlagPenalty = ({ n, why }) => void mp.sendFlagPenalty(n, why);
-      // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
-      const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
+      // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag), with
+      // the room's entry list (number, team)
+      const playerOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p] as const));
       raceDriversRef.current = {
         raceId: start.id,
-        drivers: new Map(roster.map((p) => [p.peerId, { code: p.code, name: p.name, car: carOf.get(p.peerId) ?? start.vehicle, ai: isRoomAiId(p.peerId) }])),
+        drivers: new Map(
+          roster.map((p) => {
+            const lp = playerOf.get(p.peerId);
+            return [p.peerId, { code: p.code, name: p.name, car: lp?.vehicle ?? start.vehicle, ai: isRoomAiId(p.peerId), ...entryFields(lp) }];
+          })
+        ),
       };
       // The official result: the finish goes to the race server or the host; a room's host keeps the book itself
       race.onFinish = (finish) => mp.sendRaceFinish(finish);
@@ -3792,6 +3800,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     watching: watchingRoom,
     onSetWatching: handleSetWatching,
     onSetDirector: handleSetDirector,
+    onSetEntry: handleSetEntry,
     onSwitchTrack: onSelectTrack,
     onSwitchCar: (id: string) => handleChangeCar(id as CarId),
     displayPanel: {

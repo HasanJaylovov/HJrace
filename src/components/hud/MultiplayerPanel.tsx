@@ -52,6 +52,8 @@ import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
 import { RaceDirectorDialog, type RaceDirectorProps } from "./RaceDirectorDialog";
 import { RaceControlConsole } from "./RaceControlConsole";
+import { EntryDialog, type EntryResult } from "./EntryDialog";
+import type { Entry } from "@/lib/net/entry-list";
 import { CUSTOM_ROOM_CODE_RE, normalizeRoomCode, ROOM_PASSWORD_MAX } from "@/lib/net/room-key";
 import { MAX_ROOM_AI, roomAiCapFor } from "@/lib/net/wire";
 import { RACE_MINUTE_OPTIONS } from "@/lib/sim/race-length";
@@ -114,6 +116,8 @@ export interface MultiplayerPanelProps {
   onSetWatching?: (on: boolean) => void;
   /** A private room's host makes a member a race director, or no longer one */
   onSetDirector?: (peerId: string, on: boolean) => void;
+  /** A private room's host gives a driver their car number and team (entry-list.ts) */
+  onSetEntry?: (peerId: string, entry: Entry) => EntryResult;
 }
 
 const MIN_LAPS = 1;
@@ -757,6 +761,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   watching = false,
   onSetWatching,
   onSetDirector,
+  onSetEntry,
 }) => {
   const tx = useTranslations("hud.multiplayerPanel");
   /** The race director's race control over the whole race (RaceControlConsole) */
@@ -775,6 +780,8 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   const [kickTarget, setKickTarget] = useState<{ peerId: string; name: string } | null>(null);
   /** The driver the race director is calling (RaceDirectorDialog) */
   const [directing, setDirecting] = useState<{ peerId: string; code: string; name: string } | null>(null);
+  /** The driver whose car number and team the host is setting (EntryDialog) */
+  const [entryTarget, setEntryTarget] = useState<{ peerId: string; name: string; number?: string; team?: string } | null>(null);
   const joinReady = normalizeRoomCode(roomCodeInput).length >= 3;
   /** The host's own room code and password (room-key.ts), and the password typed to join a room that asks for one */
   const [customCode, setCustomCode] = useState("");
@@ -1049,6 +1056,11 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                 <span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
                 <div className="flex min-w-0 flex-[1_1_120px] flex-col">
                   <span className="flex min-w-0 items-center gap-2">
+                    {p.number && !p.spectator ? (
+                      <span className="lc-data shrink-0 text-[13px] font-bold text-lc-chalk" title={tx("drivers.numberTitle", { number: p.number })}>
+                        #{p.number}
+                      </span>
+                    ) : null}
                     <span className="lc-mono shrink-0 text-[12px] font-bold tracking-[0.08em] text-lc-slate">{p.code}</span>
                     <span className="truncate text-[14px] font-semibold text-lc-chalk" title={p.name}>
                       {p.name}
@@ -1062,8 +1074,9 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     />
                     {isMe ? <PlayerTag size="sm" /> : null}
                   </span>
-                  <span className="lc-hint truncate" title={carName}>
+                  <span className="lc-hint truncate" title={p.team ? `${carName} · ${p.team}` : carName}>
                     {carName}
+                    {p.team ? ` · ${p.team}` : ""}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1107,6 +1120,16 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                       onClick={() => onSetDirector(p.peerId, !p.director)}
                     >
                       {p.director ? tx("drivers.unmakeDirector") : tx("drivers.makeDirector")}
+                    </Button>
+                  ) : null}
+                  {isHost && isPrivate && !raceRunning && onSetEntry ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={tx("drivers.entryTitle", { name: p.name })}
+                      onClick={() => setEntryTarget({ peerId: p.peerId, name: p.name, number: p.number, team: p.team })}
+                    >
+                      {tx("drivers.entry")}
                     </Button>
                   ) : null}
                   {isHost && isPrivate && !isMe && !isHostPlayer(p) && onKickPlayer ? (
@@ -1289,6 +1312,14 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
         >
           {tx("drivers.confirmKickBody")}
         </ConfirmDialog>
+        {onSetEntry ? (
+          <EntryDialog
+            driver={entryTarget}
+            numberHolder={(peerId, n) => state.players.find((o) => o.peerId !== peerId && !o.spectator && o.number === n)?.name}
+            onSave={onSetEntry}
+            onClose={() => setEntryTarget(null)}
+          />
+        ) : null}
         {raceDirector ? <RaceDirectorDialog driver={raceRunning ? directing : null} onClose={() => setDirecting(null)} director={raceDirector} /> : null}
         {raceDirector ? (
           <RaceControlConsole
