@@ -35,6 +35,8 @@ import {
 } from "@/lib/league/championship";
 import type { ResultsFile } from "@/lib/net/results-export";
 import { REPO_URL } from "@/lib/site";
+import { webhookHint, type DiscordPost } from "@/lib/net/discord-webhook";
+import { useDiscordPost } from "@/lib/net/use-discord-post";
 
 /** The season as last left in this browser (a convenience: the championship file is the one to keep) */
 const STORE_KEY = "lc.leagueChampionship";
@@ -230,7 +232,7 @@ export function LeagueStandings() {
       <SiteIntro title="League standings">
         <p className={LEAD}>
           A championship from your league&rsquo;s races. On each race&rsquo;s results screen press <strong>Export</strong>, then{" "}
-          <strong>Download JSON</strong>, and add the files here. The standings are worked out in this browser; nothing is uploaded.
+          <strong>Download JSON</strong>, and add the files here. The standings are worked out in this browser; nothing goes to LibreCorsa&rsquo;s servers.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" icon={<Icon name="add" />} onClick={() => resultsInput.current?.click()}>
@@ -306,6 +308,16 @@ export function LeagueStandings() {
                 {copied ? "Copied" : "Copy for Discord"}
               </Button>
             </div>
+            <DiscordPostPanel
+              make={(attach) => {
+                const content = standingsDiscord(table, name);
+                return {
+                  content,
+                  threadName: content.split("\n")[0].replace(/\*\*/g, ""),
+                  ...(attach ? { file: { name: championshipFileName(name, "json"), text: `${JSON.stringify(championshipFile(name, settings, entries, rounds), null, 2)}\n`, type: "application/json" } } : {}),
+                };
+              }}
+            />
             <StandingsTable table={table} />
             <p className="lc-hint m-0">
               A struck-out result is one of the driver&rsquo;s dropped rounds. <span className="lc-lbl">P</span> pole, <span className="lc-lbl">FL</span> fastest lap. Equal
@@ -521,5 +533,85 @@ function StandingsTable({ table }: { table: ReturnType<typeof standings> }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The standings posted to the league's Discord channel through its webhook, straight from this browser */
+function DiscordPostPanel({ make }: { make: (attach: boolean) => DiscordPost }) {
+  const discord = useDiscordPost();
+  const [attach, setAttach] = useState(true);
+  const failed = discord.state.kind === "failed" ? discord.state.result : null;
+  const failure = !failed
+    ? null
+    : failed.reason === "bad_url"
+      ? "That isn't a Discord webhook link."
+      : failed.reason === "unknown_webhook"
+        ? "Discord doesn't know this webhook. It was deleted, or the link is wrong."
+        : failed.reason === "rate_limited"
+          ? `Discord asks to wait ${failed.retryS} s before the next post.`
+          : failed.reason === "network"
+            ? "Couldn't reach Discord."
+            : `Discord refused the post (error ${"status" in failed ? failed.status : 0}).`;
+  return (
+    <Card>
+      <div className="flex flex-col gap-3">
+        <h3 className="lc-lbl m-0">Post to your league&rsquo;s Discord</h3>
+        {discord.editing ? (
+          <TextField
+            label="Discord webhook link"
+            value={discord.draft}
+            onChange={discord.setDraft}
+            type="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://discord.com/api/webhooks/…"
+            hint="In Discord: Server Settings, Integrations, Webhooks, then Copy Webhook URL. Kept in this browser only; the post goes straight from here to Discord."
+            error={discord.draft.trim() && !discord.url ? "That isn't a Discord webhook link." : undefined}
+          />
+        ) : (
+          <p className="lc-body m-0 flex flex-wrap items-center gap-x-2 text-lc-fog">
+            <span>Posts through the webhook {webhookHint(discord.webhook ?? "")}</span>
+            <Button size="sm" variant="ghost" onClick={discord.change}>
+              Change
+            </Button>
+            <Button size="sm" variant="ghost" onClick={discord.forget}>
+              Forget
+            </Button>
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Icon name="share" />}
+            disabled={!discord.url || discord.state.kind === "posting"}
+            onClick={() => void discord.post(() => make(attach))}
+          >
+            {discord.state.kind === "posting" ? "Posting…" : "Post to Discord"}
+          </Button>
+          <label className="lc-body flex items-center gap-2 text-[14px]">
+            <Toggle checked={attach} onChange={setAttach} aria-label="Attach the championship file" />
+            Attach the championship file
+          </label>
+          {discord.editing && discord.webhook ? (
+            <Button size="sm" variant="ghost" onClick={discord.cancelChange}>
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+        {discord.state.kind === "posted" ? (
+          <p role="status" className="lc-body m-0 flex items-center gap-2 text-lc-gain">
+            <Icon name="success" className="shrink-0" />
+            Posted to Discord.
+          </p>
+        ) : null}
+        {failure ? (
+          <p role="alert" className="lc-body m-0 flex items-start gap-2 text-[14px] text-lc-loss">
+            <Icon name="error" className="mt-0.5 shrink-0" />
+            {failure}
+          </p>
+        ) : null}
+      </div>
+    </Card>
   );
 }

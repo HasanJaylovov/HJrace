@@ -3,7 +3,7 @@ import { SITE_NAME } from "@/lib/site";
 import { LeagueStandings } from "./LeagueStandings";
 
 const DESCRIPTION =
-  "Championship standings for a LibreCorsa league from its races' results files: F1, MotoGP, IndyCar or your own points, pole and fastest lap bonuses, dropped rounds and teams. Made in your browser; nothing is uploaded.";
+  "Championship standings for a LibreCorsa league from its races' results files: F1, MotoGP, IndyCar or your own points, pole and fastest lap bonuses, dropped rounds and teams. Made in your browser; nothing goes to LibreCorsa's servers.";
 
 const SHARE_IMAGE = {
   url: "/opengraph-image.jpg",
