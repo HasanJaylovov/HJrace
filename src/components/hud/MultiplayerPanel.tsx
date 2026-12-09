@@ -63,6 +63,7 @@ import { ROOM_AI_SKILL_DEFAULT, roomAiSkillOf } from "@/lib/sim/room-ai-roster";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { RacesCard, type RacesCardProps } from "./RacesCard";
 import { loadStreamerMode, maskRoomCode, maskRoomCodesInText, saveStreamerMode, subscribeStreamerMode } from "@/lib/net/invite-room";
+import { broadcastLink } from "@/lib/net/broadcast-feed";
 
 export interface MultiplayerPanelProps {
   p2pStatus?: P2PConnectionStatus;
@@ -920,6 +921,15 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
     flashCopiedLink();
   };
 
+  // A league's broadcast feed (broadcast-feed.ts): the invite with its mark, for an OBS browser source
+  const [copiedBroadcast, flashCopiedBroadcast] = useFlash(2000);
+  const copyBroadcastLink = () => {
+    const url = getInviteUrl();
+    if (!url) return;
+    navigator.clipboard?.writeText(broadcastLink(url)).catch(() => undefined);
+    flashCopiedBroadcast();
+  };
+
   const shareInvite = async () => {
     const url = getInviteUrl();
     if (!url || typeof navigator === "undefined" || typeof navigator.share !== "function") return;
@@ -1432,6 +1442,23 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                   </Button>
                 ) : null}
               </div>
+              {lobby && lobby.roomKind !== "public" ? (
+                <div className="flex flex-col gap-1.5">
+                  <Button
+                    variant="secondary"
+                    block
+                    disabled={!activeCode}
+                    icon={<Icon name={copiedBroadcast ? "copied" : "camera"} />}
+                    onClick={copyBroadcastLink}
+                    aria-describedby="lc-broadcast-link-hint"
+                  >
+                    {copiedBroadcast ? tx("room.broadcastLinkCopied") : tx("room.copyBroadcastLink")}
+                  </Button>
+                  <span id="lc-broadcast-link-hint" className="lc-hint">
+                    {tx("room.broadcastLinkHint")}
+                  </span>
+                </div>
+              ) : null}
             </>
           ) : (
             <>
