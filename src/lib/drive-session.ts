@@ -665,9 +665,31 @@ function telemetryStructKeyOf(t: CarTelemetry): string {
 }
 
 /** What the drive shows the UI: one snapshot, replaced whenever any part changes (see DriveSession.subscribe) */
+/** The car a spectator (or a room's host running the race from outside it) follows, for its HUD */
+export interface WatchUi {
+  /** The car followed now (null: none on the road yet) */
+  focusId: string | null;
+  /** The camera picks the car itself: the closest fight, else the leader */
+  auto: boolean;
+  focus: {
+    peerId: string;
+    code: string;
+    name: string;
+    color: string;
+    speedKmh: number;
+    gear: number | null;
+    rpm: number | null;
+    throttle: number;
+    brake: number;
+    inPit: boolean;
+  } | null;
+}
+
 export interface DriveSnapshot {
   telemetry: CarTelemetry;
   replay: ReplayUi;
+  /** Watching a room's race or its lobby without a car of its own; null when driving */
+  watch: WatchUi | null;
   /** The car's steering lock (road-wheel degrees, after the garage's ratio), for the assist menus' countersteer slider */
   steerLockDeg: number | undefined;
   /** The current car's own driver's-eye FOV, for the FOV slider's default */
@@ -768,6 +790,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
   const car = new F1Physics2026(track);
   return {
     telemetry: { ...car.telemetry },
+    watch: null,
     replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
     steerLockDeg: undefined,
     carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
@@ -1118,6 +1141,9 @@ export class DriveSession {
   readonly replayStepFrame: (dir: 1 | -1) => void;
   readonly replayFocusCar: (carId: string) => void;
   readonly replayCycleCar: (dir: 1 | -1) => void;
+  /** Watching: follows this car (null: the camera picks, `WatchUi.auto`), or the next one in the running order */
+  readonly watchFocus: (peerId: string | null) => void;
+  readonly watchCycle: (dir: 1 | -1) => void;
   /** The highlights reel: plays the replay's highlights back to back from the first; skips to the next; stops it */
   readonly replayPlayHighlights: () => void;
   readonly replaySkipHighlight: () => void;
@@ -1942,6 +1968,7 @@ export class DriveSession {
     this.telemetryStructKey = telemetryStructKeyOf(initialTelemetry);
     this.snapshot = {
       telemetry: initialTelemetry,
+      watch: null,
       replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
       steerLockDeg: undefined,
       carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
@@ -4826,6 +4853,53 @@ export class DriveSession {
     let replayPlayerTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusTelemetry: CarTelemetry = { ...physics.telemetry };
     let replayFocusCarFrame: ReplayCarState | null = null;
+    /**
+     * Watching (no car of its own on the road): the car picked to follow (null: the camera picks), the camera's own
+     * pick and when it took it, the car followed now, and the cars in running order (for cycling through them)
+     */
+    let watchPick: string | null = null;
+    let watchAutoId: string | null = null;
+    let watchAutoSinceMs = 0;
+    let watchFollowing: string | null = null;
+    let watchOrder: string[] = [];
+    const watchTelemetry: CarTelemetry = { ...physics.telemetry };
+    /** The camera's own pick holds at least this long before it cuts to another fight (ms) */
+    const WATCH_AUTO_HOLD_MS = 10_000;
+    /** Cars closer than this to the car ahead (s) are a fight worth following */
+    const WATCH_FIGHT_S = 1.2;
+    /**
+     * Watching: the car to follow this frame among the cars drawn (in the race when there is one): the one picked, else
+     * the closest fight, else the leader. Also keeps the running order for cycling
+     */
+    const watchTargetOf = (peers: readonly InterpolatedPeerState[], raceId: string | null, nowMs: number): InterpolatedPeerState | null => {
+      // (in a race its cars, a room's AI cars among them; in the lobby whoever drives there)
+      const cars = raceId ? peers.filter((p) => p.race?.id === raceId) : [...peers];
+      cars.sort((a, b) => (b.race?.dist ?? b.trackS) - (a.race?.dist ?? a.trackS));
+      watchOrder = cars.map((p) => p.peerId);
+      if (cars.length === 0) return null;
+      const picked = watchPick !== null ? cars.find((p) => p.peerId === watchPick) : undefined;
+      if (picked) return picked;
+      const held = watchAutoId !== null ? cars.find((p) => p.peerId === watchAutoId) : undefined;
+      if (held && nowMs - watchAutoSinceMs < WATCH_AUTO_HOLD_MS) return held;
+      let best: InterpolatedPeerState = cars[0];
+      let bestGapS = Infinity;
+      for (let i = 1; i < cars.length; i++) {
+        const a = cars[i - 1];
+        const b = cars[i];
+        if (a.race?.fin != null || b.race?.fin != null || b.inPit) continue;
+        const gapS = ((a.race?.dist ?? 0) - (b.race?.dist ?? 0)) / Math.max(10, b.speedKmh / 3.6);
+        if (gapS < bestGapS) {
+          bestGapS = gapS;
+          best = b;
+        }
+      }
+      const next = bestGapS <= WATCH_FIGHT_S ? best : cars[0];
+      if (next.peerId !== watchAutoId) {
+        watchAutoId = next.peerId;
+        watchAutoSinceMs = nowMs;
+      }
+      return next;
+    };
     /** The frame the replay last drew, and the followed car's last seconds of inputs, for the replay HUD */
     let replayFrameNow: ReplayFrame | null = null;
     const replayTrace = new Float32Array(4 * REPLAY_TRACE_MAX);
@@ -5437,6 +5511,19 @@ export class DriveSession {
       const idx = Math.max(0, replay.cars.findIndex((c) => c.id === replay.focusedCarId));
       const next = replay.cars[(idx + dir + replay.cars.length) % replay.cars.length];
       if (next) this.replayFocusCar(next.id);
+    };
+    this.watchFocus = (peerId) => {
+      if (watchPick === peerId) return;
+      watchPick = peerId;
+      watchAutoId = null;
+      cameraRig.reset();
+    };
+    this.watchCycle = (dir) => {
+      const order = watchOrder;
+      if (order.length === 0) return;
+      const at = order.indexOf(watchFollowing ?? "");
+      const next = order[(at < 0 ? 0 : at + dir + order.length) % order.length];
+      this.watchFocus(next);
     };
 
     // Horizon-Stabilized Sim Camera State
@@ -7324,7 +7411,11 @@ export class DriveSession {
       const showHold = preRaceShow.playing;
       const pauseHold = this.snapshot.paused || this.snapshot.seatPanel || gpuLost;
       const frozen = pauseHold || showHold;
-      const driving = !inMenu && !frozen && !replaying && !device.wheelLost;
+      // Watching a room's race or its lobby with no car of its own on the road (a spectator, or a host running its race
+      // from outside it): the car stays where it is, unseen and unsent, and the camera follows the others
+      const watchRace = mpRaceOf(raceNow());
+      const watching = watchRace ? watchRace.spectating : multiplayerSync.watching && multiplayerSync.lobby !== null && !multiplayerSync.inScheduledRace;
+      const driving = !inMenu && !frozen && !replaying && !watching && !device.wheelLost;
       hudCuesHeard = driving;
       // Handed back: the driving keys still down hold from this frame, not from the browser's first key repeat
       if (frozenLastFrame && !frozen && driving && !podium.playing) restoreHeldKeys();
@@ -7952,7 +8043,7 @@ export class DriveSession {
         const aheadMs = tailStateAheadMs();
         return aheadMs < 0 || aheadMs > TAIL_STATE_AHEAD_MAX_MS;
       };
-      if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen) {
+      if (mpRace && mpFrame && mpFrame.phase === "racing" && !frozen && !mpRace.spectating) {
         afterStep(() => {
           // (a car the worker ran on past the frame while the next was late, or one whose state of the frame is not here
           // yet: its lap clock at the time of its state, where a state already counted moves nothing)
@@ -8449,7 +8540,7 @@ export class DriveSession {
       // With the GPU lost no state goes out: the others see this car go, not parked where it stopped
       const interpolatedPeers = multiplayerSync.update(
         nowMs,
-        gpuLost ? null : {
+        gpuLost || watching ? null : {
           driverCode: settingsNow.profile.code,
           teamColorHex: settingsNow.profile.color,
           liveryId: isModContentId(settingsNow.liveryId) ? null : settingsNow.liveryId,
@@ -8538,7 +8629,7 @@ export class DriveSession {
         const away = tailStateAway();
         // A private room's host running race control: its own car's state, then race control's work for this frame
         if (mpRace?.stewardHost && mpFrame?.phase === "racing") {
-          mpRace.stewardIngest(
+          if (!mpRace.spectating) mpRace.stewardIngest(
             multiplayerSync.localPeerId,
             {
               timestampMs: hostMs,
@@ -8558,6 +8649,8 @@ export class DriveSession {
           );
           mpRace.stewardTick(hostMs);
         }
+        // The room's race director: drive-throughs and stop-gos served or not (penalty-serving.ts)
+        if (mpRace?.directorHost && mpFrame?.phase === "racing") mpRace.directorTick(hostMs);
         latestRemotePeers = tailPeers;
         // The host's AI cars, once the players are drawn for this frame (their wake is the road's own: not in remoteWake)
         if (roomAi && mpRace && mpFrame) {
@@ -8597,7 +8690,7 @@ export class DriveSession {
             dtS: dtSeconds,
             driving,
             collisionMode: activeCollisionMode,
-            localSafetyGhost: localSafety.ghost || away,
+            localSafetyGhost: localSafety.ghost || away || watching,
             race: mpRace,
             frame: mpFrame,
             guard,
@@ -8625,7 +8718,12 @@ export class DriveSession {
           // Multiplayer car damage from walls and car contact when enabled by the room rules
           if (mpRace.damage && driving && mpFrame.phase === "racing") damageFeed.update(mpRace.damage, physics);
           // polish:D yellow flags: a car stopped, off or going the wrong way on the road ahead (mp-flags.ts)
-          if (physics.telemetry.race && mpFrame.phase === "racing") {
+          // The race director's flag over the race: the car's own speed under it (race-flags.ts)
+          if (!mpRace.spectating && mpFrame.phase === "racing") {
+            const ownMs = vehicleOwnSpeedMs(track, physics.vehicleId, physics.sMeters);
+            mpRace.flagTick(dtSeconds, Math.abs(physics.vxMs), (ownMs ?? Math.max(30, Math.abs(physics.vxMs))) * 3.6, true);
+          }
+          if (physics.telemetry.race && mpFrame.phase === "racing" && !mpRace.spectating) {
             flagMultiplayerRace(mpRace, physics.telemetry.race, track, tailPeers, dtSeconds, mpFrame.raceTimeS, physics.sMeters, (v, s) => vehicleOwnSpeedMs(track, v, s));
           }
         }
@@ -9062,6 +9160,8 @@ export class DriveSession {
       // (carried forward to the predicted display time when that is on: copies, display-lead.ts)
       const shownPeers = podium.drawPeers(renderPeers);
       const drawnPeers = leadPeers(shownPeers, displayLead, leadPeerScratch);
+      const watchTarget = watching ? watchTargetOf(drawnPeers, mpRace?.start.id ?? null, nowMs) : null;
+      watchFollowing = watchTarget?.peerId ?? null;
       // ... and of them the ones Max visible cars draws, for what is drawn at a car (set once the cars are posed)
       let fxPeers: readonly InterpolatedPeerState[] = drawnPeers;
 
@@ -9082,6 +9182,8 @@ export class DriveSession {
         }
         carRig.root.position.copy(renderCarPos);
         carRig.root.quaternion.copy(physics.worldQuaternion);
+        // Watching: no car of its own on the road
+        carRig.root.visible = !watching;
         carRig.chassisGroup.position.y = replaying ? 0 : physics.rideHeightOffsetM;
         if (physics.tyreVisuals) {
           playerWheels.tyres = physics.tyreVisuals;
@@ -9342,6 +9444,34 @@ export class DriveSession {
             camCarVel = replayPlayerVel;
           }
         }
+        if (!replaying && watchTarget) {
+          // Watching: the cameras on the car followed, as a replay's on the car it focuses
+          const fp = watchTarget;
+          const oppRig = visualFx.getOpponentRig(fp.peerId);
+          replayCamCar.worldPosition.copy(fp.position);
+          replayCamCar.worldQuaternion.copy(fp.quaternion);
+          replayCamCar.sMeters = fp.trackS;
+          replayCamCar.vxMs = fp.speedKmh / 3.6;
+          replayCamCar.vyMs = 0;
+          replayCamCar.yawRateRadS = fp.yawRateRadS ?? 0;
+          replayCamCar.wheelbaseM = physics.wheelbaseM;
+          replayCamCar.cgHeightM = physics.cgHeightM;
+          watchTelemetry.speedKmh = fp.speedKmh;
+          watchTelemetry.throttle = fp.throttle;
+          watchTelemetry.brake = fp.brake;
+          if (fp.rpm !== undefined) watchTelemetry.rpm = fp.rpm;
+          if (fp.gear !== undefined) watchTelemetry.gear = fp.gear;
+          replayCamCar.telemetry = watchTelemetry;
+          camCar = replayCamCar;
+          camCarPos = replayCamCar.worldPosition;
+          camCarVel = fp.linearVelocity;
+          if (fp.vehicle) camCarId = carForVehicle(fp.vehicle).id;
+          camNudges = {};
+          if (oppRig) {
+            camChassis = oppRig.chassisGroup;
+            camAnchors = oppRig.getCameraAnchors();
+          } else camAnchors = null;
+        }
         rainCockpitCarId = camCarId;
         rainCockpitChassis = camChassis;
         // Looking around with the right stick while driving, when it is on and no pedal (nor the steering) sits on the stick; the camera
@@ -9545,7 +9675,7 @@ export class DriveSession {
       opponentAudio.update({
         context: audio?.context ?? null,
         output: audio?.output ?? null,
-        active: driving || replayAud.active,
+        active: driving || replayAud.active || watching,
         camera,
         cameraMode: mode,
         peers: audioPeers,
@@ -10292,6 +10422,31 @@ export class DriveSession {
         );
         if (replaying) {
           publishReplayUi();
+        }
+        if (watching || this.snapshot.watch) {
+          const fp = watching ? (drawnPeers.find((p) => p.peerId === watchFollowing) ?? null) : null;
+          this.publish({
+            watch: watching
+              ? {
+                  focusId: watchFollowing,
+                  auto: watchPick === null,
+                  focus: fp
+                    ? {
+                        peerId: fp.peerId,
+                        code: fp.driverCode,
+                        name: fp.name ?? fp.driverCode,
+                        color: fp.teamColorHex,
+                        speedKmh: fp.speedKmh,
+                        gear: fp.gear ?? null,
+                        rpm: fp.rpm ?? null,
+                        throttle: fp.throttle,
+                        brake: fp.brake,
+                        inPit: fp.inPit === true,
+                      }
+                    : null,
+                }
+              : null,
+          });
         }
       }
     };
