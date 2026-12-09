@@ -886,7 +886,7 @@ export class CarExtLights {
         dl.mat.opacity = clamp01(dl.baseOpacity * level * boost);
       }
       for (let k = 0; k < dl.sprites.length; k++) {
-        dl.sprites[k].visible = visible;
+        dl.sprites[k].visible = visible && !ctx.lensesLit;
       }
       if (dl.pointLight) {
         dl.pointLight.intensity = visible ? dl.basePointIntensity * level : 0;

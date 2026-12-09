@@ -9825,6 +9825,8 @@ export class DriveSession {
           lightCarByLamps(carRig.root, noLampLight, nowMs);
           visualFx.forEachOpponentRoot(darkOpponentForLamps);
         }
+        // In the garage (the title screen, its showroom, the first-run setup) the car stands with its lamps lit, no beam
+        const garageLensesLit = (appPhase === "title" || appPhase === "wizard") && !renderer.xr.isPresenting;
         const playerExtFx = carRig.getExtFx?.() ?? null;
         if (playerExtFx) {
           if (extFxHeadlightsFor !== playerExtFx) {
@@ -9832,7 +9834,9 @@ export class DriveSession {
             extFxHeadlightsFor = playerExtFx;
           }
           playerExtFx.setEnvironment({
-            headlightsOn: headlights.player,
+            // A car with its own lamp setup (an AC port's lights.ini) lights its lenses through it
+            headlightsOn: headlights.player || garageLensesLit,
+            lensesLit: garageLensesLit && !headlights.player,
             highBeamOn: playerFlashing && !replaying,
             sunElevationDeg: skyConditions.elevationDeg,
             rainIntensity: wx.rainIntensity,
@@ -9853,6 +9857,7 @@ export class DriveSession {
           if (was.available !== available || was.open !== open) this.publish({ carPanels: { available, open } });
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
+        carHeadlights.setLensesLit(garageLensesLit);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));
         // Ultra's shaped headlight draws its shadow only while it shines, and not once the rung took it
         if (carHeadlights.shaped) {
@@ -10056,7 +10061,9 @@ export class DriveSession {
         if ((warmupSettled || !prepared || (garageUp && menuWarmupSettled)) && !cameraRig.aerialUp && (!frozen || showHold || reflectionProbe.texture === null) && !(prepared && compileHoldsPicture())) {
           setPassScope("probe");
           try {
-            reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, scene.environmentIntensity, nowMs);
+            // In the garage the car takes the probe's film of the hall at its own strength, not the hall's
+            const probeEnv = garageUp ? showroomGarage.carEnvIntensity : scene.environmentIntensity;
+            reflectionProbe.update(podium.focus ?? preRaceShow.focus ?? physics.worldPosition, carRig.root, probeEnv, nowMs);
             probeStepped = reflectionProbeActive;
           } finally {
             setPassScope(null);
