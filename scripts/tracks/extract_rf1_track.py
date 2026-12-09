@@ -11,7 +11,7 @@ with Track_Centreline, Track_Start and Track_PitLane and the circuit's scenery, 
 The source folder is the mod's venue folder (GameData/Locations/<venue>/): the layout's own folder in it holds the
 scene (<layout>.scn), the waypoints (<layout>.aiw) and the loose GMT meshes and textures. The venue's .mas archives
 are not read: a mod built for release carries the same files loose (Valencia's are byte for byte the same), and the
-sky they add is the game's own here.
+sky they add is the game's own here. One that ships only its archive is unpacked first (unpack_rf1_mas.py).
 
 What the files hold, as read here (every offset inside a GMT counts from its byte 4):
 - the scene: `Instance=<name> { MeshFile=<gmt> CollTarget=… HATTarget=… Render=… }`. HATTarget meshes are what the
