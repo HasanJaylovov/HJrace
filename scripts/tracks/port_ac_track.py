@@ -5170,9 +5170,10 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
     the mod's slope across, at least MOD_ROAD_CREASE_MIN, sought every `step` m. Where a row has none the point keeps
     its share of the width, so the spans stay even; it drifts along the lap over MOD_ROAD_CREASE_SMOOTH_M. Every
     point takes the mod's road height under it, within MOD_ROAD_ROWS_WINDOW_M of the built road; one off it moves
-    as its row's nearest points on it. The other surfaces and the road collider are moved by how far the road moved at the nearest point of the
-    road, in full within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M, as
-    use_mod_road_surface moves them. `xz`, `rgt`, `width`: the rows the colliders were built from (source world)"""
+    as its row's nearest points on it. Across the road the road collider takes the road's own points; the other
+    surfaces and the collider's edges are moved by how far the road moved at the nearest point of the road, in full
+    within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M, as use_mod_road_surface moves them.
+    `xz`, `rgt`, `width`: the rows the colliders were built from (source world)"""
     i_road = next((i for i, e in enumerate(extra) if e[0] == 'Track_Surface_Road'), None)
     n = len(xz)
     if i_road is None or not road_tris:
@@ -5281,12 +5282,29 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
         extra[j] = (name, pos, ind, ex)
         moved[name] = float(np.abs(dy).max()) if len(dy) else 0.0
     extra[i_road] = ('Track_Surface_Road', V.reshape(-1, 3), np.array(Fn, np.uint32), ex_road)
+    # The road collider's three points across the road are a chord over the crease (up to 0.9 m above it at Daytona,
+    # which the ground query takes for a road under a bridge and drives on): across the road it becomes the road's
+    # own rows. Built jointed at the edges (collider_meshes' edge_blend_m): its 2, 3 and 2 point strips one after another
+    col_note = 'the road collider left as built'
+    i_col = next((j for j, e in enumerate(extra) if e[0] == 'Track_Collider_Road'), None)
+    if i_col is not None:
+        name, cpos, cind, cex = extra[i_col]
+        cpos = np.asarray(cpos, np.float64)
+        cind = np.asarray(cind, np.int64).reshape(-1, 3)
+        if len(cpos) == 7 * n:
+            lo, hi = 2 * n, 5 * n
+            left, right = np.all(cind < lo, axis=1), np.all(cind >= hi, axis=1)
+            mid = np.asarray(Fn, np.int64).reshape(-1, 3) + lo
+            pos = np.concatenate([cpos[:lo], V.reshape(-1, 3), cpos[hi:]])
+            ind = np.concatenate([cind[left], mid, cind[right] + (lo + n * nc - hi)])
+            extra[i_col] = (name, pos, ind.reshape(-1).astype(np.uint32), cex)
+            col_note = f'the road collider {nc} points across the road instead of 3'
     ad = np.abs(D)
     log(f'  mod road rows: {n} rows of {nc} points, a crease in {100 * found.mean():.0f} % of them (slope change '
         f'median {np.median(crease):.2f}, point {k_l} of {nc}); the road moved {1000 * np.median(ad):.0f} mm median, '
         f'p95 {1000 * np.percentile(ad, 95):.0f}, max {1000 * ad.max():.0f} mm onto the mod\'s, '
         f'{missed} points off it moved with their row; moved to meet it: '
-        + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()))
+        + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
 
 
 def write_physics_glb(extra_meshes, out_path):
