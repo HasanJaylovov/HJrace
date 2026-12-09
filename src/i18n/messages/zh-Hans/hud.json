@@ -1739,5 +1739,42 @@
     "text": "老是熄火？<b>自动离合器</b>会替你操作离合器，引擎就不会熄火。",
     "turnOn": "开启自动离合器",
     "dismiss": "稍后再说"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "生涯分站",
+      "round": "第 {round} 站（共 {rounds} 站）",
+      "championship": "锦标赛",
+      "standing": "目前排名 P{standing}",
+      "inPlaces": "前 {places} 名晋级",
+      "outOfPlaces": "前 {places} 名以外",
+      "stops": "强制进站",
+      "stopsMade": "已完成 {made}/{required}",
+      "cleanLaps": "干净单圈",
+      "cleanLapsValue": "{clean}/{done}",
+      "incidents": "事故",
+      "done": "已达成",
+      "missed": "未达成",
+      "onPace": "进度达标",
+      "open": "进行中",
+      "progress": "本场：{race} · 赛季：{season}",
+      "valueNone": "尚无",
+      "valuePlace": "P{value}",
+      "valueBest": "最佳 P{value}",
+      "valueAvg": "平均 P{value}",
+      "valueLed": "{value, plural, other {领跑 # 圈}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value}/{target}",
+      "valueClean": "目前干净",
+      "valuePenalised": "已受罚",
+      "valueFastest": "由你保持",
+      "valueNotFastest": "非你保持"
+    },
+    "calibration": {
+      "label": "自适应 AI",
+      "start": "跑出一圈干净单圈",
+      "almost": "即将校准完成",
+      "ready": "已校准"
+    }
   }
 }

@@ -1739,5 +1739,42 @@
     "text": "يتوقف المحرك؟ يتولى <b>قابض تلقائي</b> القابض عنك، فلا يتوقف المحرك أبدًا.",
     "turnOn": "تفعيل القابض التلقائي",
     "dismiss": "ليس الآن"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "جولة المسيرة",
+      "round": "الجولة {round} من {rounds}",
+      "championship": "البطولة",
+      "standing": "المركز P{standing} حاليًا",
+      "inPlaces": "يصعد أول {places}",
+      "outOfPlaces": "خارج أول {places}",
+      "stops": "التوقفات الإلزامية",
+      "stopsMade": "أُنجز {made} من {required}",
+      "cleanLaps": "اللفات النظيفة",
+      "cleanLapsValue": "{clean} من {done}",
+      "incidents": "الحوادث",
+      "done": "تحقق",
+      "missed": "فات",
+      "onPace": "على المسار",
+      "open": "مفتوح",
+      "progress": "هذا السباق: {race} · الموسم: {season}",
+      "valueNone": "ليس بعد",
+      "valuePlace": "P{value}",
+      "valueBest": "الأفضل P{value}",
+      "valueAvg": "المتوسط P{value}",
+      "valueLed": "{value, plural, zero {# لفات في الصدارة} one {لفة واحدة في الصدارة} two {لفتان في الصدارة} few {# لفات في الصدارة} many {# لفة في الصدارة} other {# لفة في الصدارة}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} من {target}",
+      "valueClean": "نظيف حتى الآن",
+      "valuePenalised": "معاقَب",
+      "valueFastest": "لك",
+      "valueNotFastest": "ليست لك"
+    },
+    "calibration": {
+      "label": "AI التكيّفي",
+      "start": "اقطع لفة نظيفة",
+      "almost": "شبه معايَر",
+      "ready": "تمت المعايرة"
+    }
   }
 }

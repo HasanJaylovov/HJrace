@@ -1739,5 +1739,42 @@
     "text": "Vous calez ? <b>Embrayage auto</b> gère l’embrayage pour vous, et le moteur ne cale plus jamais.",
     "turnOn": "Activer l’embrayage auto",
     "dismiss": "Pas maintenant"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Manche de carrière",
+      "round": "Manche {round} sur {rounds}",
+      "championship": "Championnat",
+      "standing": "P{standing} en l’état",
+      "inPlaces": "Top {places} promus",
+      "outOfPlaces": "Hors top {places}",
+      "stops": "Arrêts obligatoires",
+      "stopsMade": "{made} sur {required} effectués",
+      "cleanLaps": "Tours propres",
+      "cleanLapsValue": "{clean} sur {done}",
+      "incidents": "Incidents",
+      "done": "Réussi",
+      "missed": "Manqué",
+      "onPace": "En bonne voie",
+      "open": "En cours",
+      "progress": "Cette course : {race} · Saison : {season}",
+      "valueNone": "pas encore",
+      "valuePlace": "P{value}",
+      "valueBest": "meilleur P{value}",
+      "valueAvg": "moy. P{value}",
+      "valueLed": "{value, plural, one {# tour en tête} other {# tours en tête}}",
+      "valuePct": "{value} %",
+      "valueCount": "{value} sur {target}",
+      "valueClean": "propre jusque-là",
+      "valuePenalised": "pénalisé",
+      "valueFastest": "à vous",
+      "valueNotFastest": "pas à vous"
+    },
+    "calibration": {
+      "label": "IA adaptative",
+      "start": "Faites un tour propre",
+      "almost": "Presque calibrée",
+      "ready": "Calibrée"
+    }
   }
 }

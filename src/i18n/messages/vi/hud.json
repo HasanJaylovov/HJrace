@@ -1739,5 +1739,42 @@
     "text": "Hay chết máy? <b>Côn tự động</b> xử lý côn thay bạn, nên xe không bao giờ chết máy.",
     "turnOn": "Bật côn tự động",
     "dismiss": "Để sau"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Chặng sự nghiệp",
+      "round": "Chặng {round}/{rounds}",
+      "championship": "Giải đấu",
+      "standing": "Hiện tại P{standing}",
+      "inPlaces": "Top {places} thăng hạng",
+      "outOfPlaces": "Ngoài top {places}",
+      "stops": "Dừng pit bắt buộc",
+      "stopsMade": "Đã dừng {made}/{required}",
+      "cleanLaps": "Vòng sạch",
+      "cleanLapsValue": "{clean}/{done}",
+      "incidents": "Sự cố",
+      "done": "Đạt",
+      "missed": "Trượt",
+      "onPace": "Đúng tiến độ",
+      "open": "Đang mở",
+      "progress": "Cuộc đua này: {race} · Mùa giải: {season}",
+      "valueNone": "chưa có",
+      "valuePlace": "P{value}",
+      "valueBest": "tốt nhất P{value}",
+      "valueAvg": "trung bình P{value}",
+      "valueLed": "{value, plural, other {dẫn đầu # vòng}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value}/{target}",
+      "valueClean": "hiện đang sạch",
+      "valuePenalised": "bị phạt",
+      "valueFastest": "của bạn",
+      "valueNotFastest": "chưa phải của bạn"
+    },
+    "calibration": {
+      "label": "AI thích ứng",
+      "start": "Chạy một vòng sạch",
+      "almost": "Sắp hiệu chỉnh xong",
+      "ready": "Đã hiệu chỉnh"
+    }
   }
 }

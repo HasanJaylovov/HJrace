@@ -1739,5 +1739,42 @@
     "text": "O motor está apagando? <b>Embreagem automática</b> cuida da embreagem para você, e o motor nunca apaga.",
     "turnOn": "Ativar a embreagem automática",
     "dismiss": "Agora não"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Etapa da carreira",
+      "round": "Etapa {round} de {rounds}",
+      "championship": "Campeonato",
+      "standing": "P{standing} no momento",
+      "inPlaces": "Top {places} sobem",
+      "outOfPlaces": "Fora do top {places}",
+      "stops": "Paradas obrigatórias",
+      "stopsMade": "{made} de {required} feitas",
+      "cleanLaps": "Voltas limpas",
+      "cleanLapsValue": "{clean} de {done}",
+      "incidents": "Incidentes",
+      "done": "Cumprido",
+      "missed": "Perdido",
+      "onPace": "No ritmo",
+      "open": "Em aberto",
+      "progress": "Esta corrida: {race} · Temporada: {season}",
+      "valueNone": "ainda não",
+      "valuePlace": "P{value}",
+      "valueBest": "melhor P{value}",
+      "valueAvg": "média P{value}",
+      "valueLed": "{value, plural, one {# volta na liderança} other {# voltas na liderança}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} de {target}",
+      "valueClean": "limpa até agora",
+      "valuePenalised": "punido",
+      "valueFastest": "sua",
+      "valueNotFastest": "não é sua"
+    },
+    "calibration": {
+      "label": "IA adaptativa",
+      "start": "Dê uma volta limpa",
+      "almost": "Quase calibrada",
+      "ready": "Calibrada"
+    }
   }
 }
