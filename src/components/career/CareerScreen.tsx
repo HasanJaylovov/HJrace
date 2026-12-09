@@ -96,16 +96,29 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
   }, [selectedId, activeRun]);
 
   // If a summary or unfinished round arrives for a specific career, bring that career into view behind it
+  // Once per arrival: a later save (another career opened, a setting changed) must not pull the view back to it
   const priorityRunId = unfinished?.runId ?? summaries[0]?.runId ?? null;
+  const priorityShown = useRef<string | null>(null);
   useEffect(() => {
-    if (priorityRunId && save.runs.some((r) => r.id === priorityRunId)) {
-      setSelectedId(priorityRunId);
-      setTab("season");
-      setSeasonView("next");
+    if (!priorityRunId) {
+      priorityShown.current = null;
+      return;
     }
+    if (priorityShown.current === priorityRunId || !save.runs.some((r) => r.id === priorityRunId)) return;
+    priorityShown.current = priorityRunId;
+    setSelectedId(priorityRunId);
+    setTab("season");
+    setSeasonView("next");
   }, [priorityRunId, save.runs]);
 
   const topSummary = summaries[0] ?? null;
+  // One close per summary: a button and a pad press in the same frame must not also close the one behind it
+  const closedSummary = useRef<unknown>(null);
+  const closeTopSummary = useCallback(() => {
+    if (!topSummary || closedSummary.current === topSummary) return;
+    closedSummary.current = topSummary;
+    onCloseSummary();
+  }, [topSummary, onCloseSummary]);
   // The race just run is the Next race card's race-done state (not a dialog); a season's end is a dialog over the screen
   const raceDone = topSummary?.kind === "race" && activeRun && topSummary.runId === activeRun.id ? topSummary : null;
   const seasonEnd = topSummary?.kind === "season" ? topSummary : null;
@@ -182,7 +195,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
     onBack: handleBack,
     onPrevTab: () => switchTab(-1),
     onNextTab: () => switchTab(1),
-    onStart: raceDone && tab === "season" ? onCloseSummary : canRaceNow && activeRun ? () => onRaceNext(activeRun.id) : undefined,
+    onStart: raceDone && tab === "season" ? closeTopSummary : canRaceNow && activeRun ? () => onRaceNext(activeRun.id) : undefined,
     keyboardBack: false,
     autoFocus: false,
   });
@@ -428,7 +441,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               view={seasonView}
               onView={setSeasonView}
               raceDone={raceDone}
-              onAdvance={onCloseSummary}
+              onAdvance={closeTopSummary}
               onRetryRound={onRetryRound ? () => onRetryRound(activeRun.id) : undefined}
               retryOffer={retryOffer}
               driveRefused={refused}
@@ -479,7 +492,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
           content={content}
           playerName={playerName}
           playerCode={playerCode}
-          onContinue={onCloseSummary}
+          onContinue={closeTopSummary}
           onKeepRacing={onKeepRacing}
         />
       ) : null}
