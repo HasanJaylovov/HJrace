@@ -10,6 +10,7 @@ import { QUALIFYING_MINUTES, type QualifyingMinutes } from "@/lib/sim/qualifying
 import {
   AI_LEVELS,
   RACE_LENGTHS,
+  upcomingCarName,
   aiSkillFor,
   type AiLevel,
   type CareerContent,
@@ -96,17 +97,17 @@ export const SeriesCarThumb: React.FC<{ carId: string | undefined; className?: s
   return <CarThumb car={car} className={cx("size-full object-contain", className)} />;
 };
 
-/** A car's name; a car this build does not have reads as its id */
-/** Whether this build knows a car's name (a car still to come has only its id) */
+/** Whether a car has a name to show: one this build has, or one still to come the ladder names */
 export function hasCarName(carId: string): boolean {
-  return Boolean(knownCar(carId));
+  return Boolean(knownCar(carId) ?? upcomingCarName(carId));
 }
 
+/** A car's name: this build's own (it wins), else the ladder's for a car still to come, else read from its id */
 export function carTitle(carId: string): string {
-  return knownCar(carId)?.title ?? readableId(carId);
+  return knownCar(carId)?.title ?? upcomingCarName(carId) ?? readableId(carId);
 }
 
-/** A car this build does not have, named from its id ("ligier-jsp4" reads "Ligier JSP4") */
+/** A car no one names, read from its id ("some-car_2" reads "Some Car 2") */
 function readableId(id: string): string {
   return id
     .split(/[-_]/)

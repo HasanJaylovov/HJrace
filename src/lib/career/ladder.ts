@@ -61,6 +61,24 @@ export type CareerSeriesFamily =
  * has, and nothing outside the career ever receives one of these ids
  */
 export type UpcomingCarId = "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "cat04" | "lc-gt3" | "audi-r8-hit";
+/**
+ * The names of the cars still to come, for the screens of a build without them (a car this build has is named by its
+ * own entry, which wins). Car names stay as they are in every language
+ */
+export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {
+  "mx5-gt4": "Mazda MX-5 GT4",
+  "copa-montana": "Copa Montana",
+  "ligier-jsp4": "Ligier JS P4",
+  cat04: "CAT04 Formula Student",
+  "lc-gt3": "LC-GT3",
+  "audi-r8-hit": "Audi R8 Hypercar",
+};
+
+/** The ladder's name for a car still to come; undefined for any other id */
+export function upcomingCarName(carId: string): string | undefined {
+  return Object.prototype.hasOwnProperty.call(UPCOMING_CAR_NAMES, carId) ? UPCOMING_CAR_NAMES[carId as UpcomingCarId] : undefined;
+}
+
 /** A car a series lists: one this build may have (`CarId`) or one still to come */
 export type CareerSeriesCarId = CarId | UpcomingCarId;
 

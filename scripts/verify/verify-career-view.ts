@@ -12,7 +12,8 @@
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/verify/verify-career-view.ts
  */
 import { readFileSync } from "node:fs";
-import { CAREER_SERIES, seriesById, startingSeries, type CareerContent, type CareerDisciplineId } from "../../src/lib/career/ladder";
+import { CAREER_SERIES, UPCOMING_CAR_NAMES, seriesById, startingSeries, upcomingCarName, type CareerContent, type CareerDisciplineId } from "../../src/lib/career/ladder";
+import { anyCarById, type CarId } from "../../src/lib/cars/car-registry";
 import {
   newCareer,
   parseCareerSave,
@@ -84,6 +85,18 @@ console.log("disciplines: start and top");
   check("steps: formula on this build has 3, with every car 4", disciplineOutline("formula", build)!.steps === 3 && disciplineOutline("formula", full)!.steps === 4);
   check("a build without the 2007 car or later still races formula from Formula 25", startingSeries("formula", { tracks, cars: new Set(["lc25", "lc26"]) })[0].id === "formula25");
   check("no car of a discipline: not offered", disciplineOutline("historic", { tracks, cars: new Set(["liana"]) }) === null);
+}
+
+// ---- Cars still to come: named by the ladder until they land
+console.log("upcoming car names");
+{
+  const names: Record<string, string> = { "mx5-gt4": "Mazda MX-5 GT4", "copa-montana": "Copa Montana", "ligier-jsp4": "Ligier JS P4", cat04: "CAT04 Formula Student", "lc-gt3": "LC-GT3", "audi-r8-hit": "Audi R8 Hypercar" };
+  for (const id of UPCOMING) check(`${id}: "${names[id]}"`, upcomingCarName(id) === names[id], String(upcomingCarName(id)));
+  check("every upcoming id named, nothing else", Object.keys(UPCOMING_CAR_NAMES).sort().join() === [...UPCOMING].sort().join());
+  check("a car of this build is no upcoming one (its own name wins)", upcomingCarName("bmw-m4-gt3") === undefined && upcomingCarName("toString") === undefined);
+  // Every car the ladder lists has a name: its own entry (which wins once an upcoming car lands), else the ladder's
+  const unnamed = CAREER_SERIES.flatMap((s) => s.cars.filter((car) => !anyCarById(car as CarId) && upcomingCarName(car) === undefined).map((car) => `${s.id}:${car}`));
+  check("every car a series lists has a name", unnamed.length === 0, unnamed.join(", "));
 }
 
 // ---- The path ahead
