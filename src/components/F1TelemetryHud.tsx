@@ -64,6 +64,9 @@ import { LapSummary } from "./hud/LapSummary";
 import { FpsCounter } from "./hud/FpsCounter";
 import { RaceResults } from "./hud/RaceResults";
 import { RaceControlBanner } from "./hud/RaceControlBanner";
+import { RaceFlagBanner } from "./hud/RaceFlagBanner";
+import { directorFlagBanner } from "@/lib/net/steward/race-flags";
+import { WatchHud, type WatchHudProps } from "./hud/WatchHud";
 import { FinalLapNotice } from "./hud/FinalLapNotice";
 import { PitStopOverlay } from "./hud/PitStopOverlay";
 import { TyreCallChip } from "./hud/TyreCallChip";
@@ -326,6 +329,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   preRaceShow?: { ui: PreRaceShowUi; timeS: () => number; onNext: () => void; onSkip: () => void; onStart: () => void };
   /** Instant replay in progress: only the transport bar shows */
   replay?: React.ComponentProps<typeof ReplayBar> | null;
+  /** Watching a room's race or lobby with no car of its own: the spectator's HUD in place of the driver's */
+  watch?: WatchHudProps | null;
   /** The followed car in the replay, for the replay HUD (shown while the replay bar's HUD switch is on) */
   replayView?: ReplayCarView | null;
   /** On-screen pedals and steering (touch screens) */
@@ -776,7 +781,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   );
 
   // Inert as well as invisible, except under the layout editor, which shows it
-  const hidden = hudMode === "hidden" && !editMode;
+  // (watching, the spectator's HUD takes the driver's place)
+  const hidden = (hudMode === "hidden" && !editMode) || Boolean(props.watch);
   // The off-track edge glow is drawn into the frame (the last render pass), not as a page layer over the canvas; it
   // hides with the HUD and during the start lights
   const offTrackGlow = telemetry.offTrack && !lightsPhase && !hidden;
@@ -804,7 +810,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     <div
       ref={hudRootRef}
       data-hud-root=""
-      inert={hudMode === "hidden"}
+      inert={hudMode === "hidden" || Boolean(props.watch)}
       dir="ltr"
       className={`lc-safe-frame pointer-events-none fixed z-20 mx-auto max-w-[calc(100vh*2.4)] supports-[height:100dvh]:max-w-[calc(100dvh*2.4)] select-none p-3 sm:p-4 ${hidden ? "invisible" : ""} ${skinRootClass(thirdPartySkin) ?? ""}`}
     >
@@ -937,13 +943,15 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             yellowGiveBack={race?.giveBack}
           />
         ) : null}
+        {/* A room's race director's flag over the race, and a drive-through or stop-go to serve */}
+        {!lightsPhase && race ? <RaceFlagBanner race={race} speedKmh={telemetry.speedKmh} /> : null}
         {!lightsPhase && telemetry.pit && !ownPitStop ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
         {!lightsPhase && race && !ownCalls ? (
           <RaceIncidentFeed
             messages={race.raceControl}
-            yellow={race.yellow}
+            yellow={race.yellow && !directorFlagBanner(race.raceFlag)}
             doubleYellow={race.doubleYellow}
             blueFlag={race.blueFlag}
             blueFlagWarn={race.blueFlagWarn}
@@ -1294,6 +1302,13 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       mode={telemetry.liveTuner?.driveMode}
       active={!paused && !props.seatPanel && !podiumUp && !showUp && !props.replay}
     />
+
+    {props.watch && !paused && !props.replay ? (
+      <div dir={pageDir}>
+        {/* The race as it stands this frame (the snapshot's own is only sent again when its shape changes) */}
+        <WatchHud {...props.watch} race={props.watch.race ? (telemetry.race ?? props.watch.race) : undefined} />
+      </div>
+    ) : null}
 
     {/* Instant replay: only the badge and the transport bar show (under the pause menu, neither) */}
     {props.replay && !paused ? (

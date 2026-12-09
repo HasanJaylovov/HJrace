@@ -354,6 +354,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const {
     telemetry,
     replay: replayUi,
+    watch: watchUi,
     steerLockDeg,
     carCockpitFovDeg: carCockpitFov,
     virtualMirror: virtualMirrorOn,
@@ -1277,6 +1278,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, []);
   const handleAbortMpRace = useCallback(() => getMultiplayerManager().abortRace(), []);
   const handleKickPlayer = useCallback((peerId: string) => void getMultiplayerManager().kickPeer(peerId), []);
+  /** Watching the room's races rather than driving them (a spectator; a host running them from outside) */
+  const [watchingRoom, setWatchingRoom] = useState(() => getMultiplayerManager().watching);
+  const handleSetWatching = useCallback((on: boolean) => {
+    const mp = getMultiplayerManager();
+    mp.setWatching(on);
+    setWatchingRoom(mp.watching);
+  }, []);
+  const handleSetDirector = useCallback((peerId: string, on: boolean) => void getMultiplayerManager().setDirector(peerId, on), []);
 
   /** Esc / pad Menu: open or close the pause menu, releasing every held key */
   const togglePause = useCallback(() => session?.togglePause(), [session]);
@@ -1468,7 +1477,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session, getTrackEnv, trackTimeOfDay]
   );
 
-  /** The race director's calls in the room race under way (RaceDirectorDialog) */
+  /** Race control's calls in the room race under way, its own and the race director's (RaceDirectorDialog, WatchHud) */
   const [directorCalls, setDirectorCalls] = useState<StewardCall[]>([]);
 
   /** The drivers of the multiplayer race under way and their cars, for its results file */
@@ -1484,7 +1493,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // A race this host stepped out of earlier is over for it now
       session?.keepRaceBook(null);
       setDirectorCalls([]);
-      const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster);
+      // Not on its grid: watching it (a spectator, a host running it from outside, a member who came in after the start)
+      const spectating = !mp.inScheduledRace && !start.grid.includes(mp.localPeerId);
+      const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster, { spectating });
+      race.setRaceFlag(mp.lobby?.raceFlag);
       // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
       const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
       raceDriversRef.current = {
@@ -1523,8 +1535,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       }
       // The class may rule out the current car, or the race names one car for everyone (a scheduled race): take it,
       // or the first allowed one (after the session reset, so the swap finds no replay or AI field to carry over)
-      const switchTo = roomCarSwitch(start, vehicleModelRef.current);
-      const modSwap = switchTo ? null : modCarSwap(carIdRef.current, mp.inScheduledRace);
+      const switchTo = spectating ? null : roomCarSwitch(start, vehicleModelRef.current);
+      const modSwap = switchTo || spectating ? null : modCarSwap(carIdRef.current, mp.inScheduledRace);
       if (switchTo) changeCar(raceCarFor(switchTo, mp.inScheduledRace).id);
       else if (modSwap) changeCar(modSwap);
       if (!mp.inScheduledRace && !mp.isHost && !guestWeatherSyncedRef.current && (start.weather || start.timeOfDay || start.timeScale !== undefined)) {
@@ -2697,6 +2709,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const { present, retired } = racePresenceOf(l);
         mpRaceOf(session.race)?.setPresent(present, retired);
         session.keptRaceBook()?.setPresent(present, retired);
+        // The race director's flag over the race (the host's own is set as it shows it)
+        mpRaceOf(session.race)?.setRaceFlag(l.raceFlag);
       }
       if (!l) {
         setRoomConditions(null);
@@ -2783,7 +2797,21 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (session) mpRaceOf(session.race)?.applyResult(result);
     };
     mp.onSteward = (msg) => {
-      raceFor(msg.id)?.applyStewardCall(msg.call);
+      const race = raceFor(msg.id);
+      if (!race) return;
+      race.applyStewardCall(msg.call);
+      setDirectorCalls(race.allCalls());
+    };
+    // A race director who is not the host: its calls and flags, made here (multiplayer-sync.ts lets only directors in)
+    mp.onDirectorCall = (_from, msg) => {
+      const race = raceFor(msg.id);
+      if (!race?.directorHost) return;
+      if (race.directorCall(msg.peer, msg.action)) setDirectorCalls(race.allCalls());
+    };
+    mp.onFlagRequest = (_from, msg) => {
+      const race = raceFor(msg.id);
+      const next = race?.directorHost ? race.showFlag(msg.flag) : null;
+      if (next) mp.setRaceFlag(next);
     };
     mp.onContactReport = (peerId, msg) => {
       const race = raceFor(msg.id);
@@ -2807,6 +2835,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onRaceFinish = undefined;
       mp.onRaceResult = undefined;
       mp.onSteward = undefined;
+      mp.onDirectorCall = undefined;
+      mp.onFlagRequest = undefined;
       mp.onContactReport = undefined;
       mp.onPeerState = undefined;
       window.clearInterval(timer);
@@ -3338,20 +3368,46 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     };
   }, [raceKind, session, trackId, track]);
 
-  /** A private room's host during its race: race control by hand (race-session.ts directorCall) */
+  /**
+   * A private room's race director during its race: its host, or a member the host made one (whose calls and flags go
+   * through the host). Race control by hand (race-session.ts directorCall), its flags (race-flags.ts), a restart
+   */
+  const roomDirector = roomLobby !== null && (isMpHost || roomLobby.players.some((p) => p.peerId === localPeerId && p.director === true));
   const raceDirector = useMemo<RaceDirectorProps | undefined>(() => {
-    if (raceKind !== "mp" || !session || !isMpHost) return undefined;
+    if (raceKind !== "mp" || !session || !roomDirector) return undefined;
+    const mp = getMultiplayerManager();
+    const raceNow = () => mpRaceOf(session.race) ?? session.keptRaceBook();
     return {
       call: (peerId, action) => {
-        const race = mpRaceOf(session.race) ?? session.keptRaceBook();
-        if (!race?.directorHost) return false;
+        const race = raceNow();
+        if (!race) return false;
+        if (!isMpHost) return mp.sendDirectorCall(peerId, action);
+        if (!race.directorHost) return false;
         const made = race.directorCall(peerId, action);
-        if (made) setDirectorCalls(race.directorCalls());
+        if (made) setDirectorCalls(race.allCalls());
         return made !== null;
       },
+      flag: (request) => {
+        if (!isMpHost) return mp.sendFlagRequest(request);
+        const next = raceNow()?.showFlag(request) ?? null;
+        if (next) mp.setRaceFlag(next);
+        return next !== null;
+      },
+      restart: isMpHost
+        ? (fromOrder) => {
+            const race = raceNow();
+            if (!race) return false;
+            // From the order the cars ran in (a red flag), or as the lobby lines them up
+            return mp.restartRace(fromOrder ? race.runningOrder() : undefined) !== null;
+          }
+        : undefined,
+      clearable: (peerId) => raceNow()?.clearable(peerId) ?? [],
+      toServe: () => raceNow()?.toServe() ?? new Map(),
+      raceFlag: () => raceNow()?.raceFlag ?? null,
+      raceTimeS: () => raceNow()?.raceTimeS ?? 0,
       calls: directorCalls,
     };
-  }, [raceKind, session, isMpHost, directorCalls]);
+  }, [raceKind, session, roomDirector, isMpHost, directorCalls]);
 
   const handleJoinNextRace = useCallback(() => {
     handleBackToLobby();
@@ -3696,6 +3752,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onAbortRace: handleAbortMpRace,
     onKickPlayer: handleKickPlayer,
     raceDirector,
+    watching: watchingRoom,
+    onSetWatching: handleSetWatching,
+    onSetDirector: handleSetDirector,
     onSwitchTrack: onSelectTrack,
     onSwitchCar: (id: string) => handleChangeCar(id as CarId),
     displayPanel: {
@@ -3995,6 +4054,22 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           }
           onOpenReplay={raceKind !== "mp" && p2pStatus.state !== "connected" && p2pStatus.roomCode.length === 0 && replayAvailable ? handleOpenPauseReplay : undefined}
           replayView={replayUi.active ? (replayUi.view ?? null) : null}
+          watch={
+            watchUi
+              ? {
+                  watch: watchUi,
+                  race: raceKind === "mp" ? telemetry.race : undefined,
+                  lobby: roomLobby,
+                  selfPeerId: localPeerId,
+                  calls: raceKind === "mp" ? directorCalls : [],
+                  director: raceDirector,
+                  onFollow: (peerId: string | null) => session?.watchFocus(peerId),
+                  onCycle: (dir: 1 | -1) => session?.watchCycle(dir),
+                  onCamera: cycleCamera,
+                  onMenu: togglePause,
+                }
+              : null
+          }
           replay={
             replayUi.active
               ? {

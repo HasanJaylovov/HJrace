@@ -51,6 +51,7 @@ import { driverNameKey } from "@/lib/net/board-client";
 import { isVehicleModelId } from "@/types/f1";
 import { formatLapTime } from "./hud-format";
 import { RaceDirectorDialog, type RaceDirectorProps } from "./RaceDirectorDialog";
+import { RaceControlConsole } from "./RaceControlConsole";
 import { CUSTOM_ROOM_CODE_RE, normalizeRoomCode, ROOM_PASSWORD_MAX } from "@/lib/net/room-key";
 import { MAX_ROOM_AI, roomAiCapFor } from "@/lib/net/wire";
 import { RACE_MINUTE_OPTIONS } from "@/lib/sim/race-length";
@@ -103,8 +104,16 @@ export interface MultiplayerPanelProps {
   races?: RacesCardProps;
   /** The last online race's kept replay and its Watch button (absent: none kept) */
   lastRaceReplay?: (KeptReplayInfo & { onWatch: () => void }) | null;
-  /** A private room's host during its race: race control by hand, one driver at a time (RaceDirectorDialog) */
+  /**
+   * A private room's race director during its race (its host, or a member it made one): race control by hand, one
+   * driver at a time (RaceDirectorDialog), and over the whole race (RaceControlConsole)
+   */
   raceDirector?: RaceDirectorProps;
+  /** This player watches the room's races rather than drives them (a spectator; a host running them from outside) */
+  watching?: boolean;
+  onSetWatching?: (on: boolean) => void;
+  /** A private room's host makes a member a race director, or no longer one */
+  onSetDirector?: (peerId: string, on: boolean) => void;
 }
 
 const MIN_LAPS = 1;
@@ -728,8 +737,13 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
   races,
   lastRaceReplay,
   raceDirector,
+  watching = false,
+  onSetWatching,
+  onSetDirector,
 }) => {
   const tx = useTranslations("hud.multiplayerPanel");
+  /** The race director's race control over the whole race (RaceControlConsole) */
+  const [consoleOpen, setConsoleOpen] = useState(false);
   // Connect box
   // Streamer mode hides the room code wherever this panel shows it (the same choice on every screen)
   const streamer = useSyncExternalStore(subscribeStreamerMode, () => loadStreamerMode(), () => false);
@@ -1010,7 +1024,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
         <ul className="m-0 flex list-none flex-col p-0">
           {orderedPlayers.map((p) => {
             const isMe = p.peerId === localPeerId;
-            const carName = p.vehicle ? (vehicleLabel?.(p.vehicle) ?? p.vehicle) : tx("drivers.noCar");
+            const carName = p.spectator ? tx("drivers.watching") : p.vehicle ? (vehicleLabel?.(p.vehicle) ?? p.vehicle) : tx("drivers.noCar");
             const qLapMs = qualifyingActive ? (qualifyingTimes.get(p.peerId) ?? null) : null;
             return (
               <li key={p.peerId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/5 py-2.5 last:border-b-0">
@@ -1042,6 +1056,16 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     </Badge>
                   ) : null}
                   {isHostPlayer(p) ? <SessionBadge session="host" size="sm" /> : null}
+                  {p.spectator ? (
+                    <Badge size="sm" variant="outline" icon="show">
+                      {tx("drivers.spectator")}
+                    </Badge>
+                  ) : null}
+                  {p.director && !isHostPlayer(p) ? (
+                    <Badge size="sm" tone="info" icon="penalty">
+                      {tx("drivers.director")}
+                    </Badge>
+                  ) : null}
                   {p.sr !== undefined ? (
                     <Badge size="sm" variant="outline" className="lc-mono" title={tx("drivers.safetyRatingTitle", { rating: p.sr.toFixed(1) })}>
                       {tx("drivers.safetyRating", { grade: safetyGrade(p.sr) })}
@@ -1053,9 +1077,19 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                     </Badge>
                   ) : null}
                   {!isMe ? <NetBadge stats={peerStats?.find((s) => s.peerId === p.peerId)} /> : null}
-                  {isHost && isPrivate && raceRunning && raceDirector ? (
+                  {isPrivate && raceRunning && raceDirector && !p.spectator ? (
                     <Button size="sm" variant="ghost" title={tx("raceDirector.openTitle", { name: p.name })} onClick={() => setDirecting({ peerId: p.peerId, code: p.code, name: p.name })}>
                       {tx("raceDirector.open")}
+                    </Button>
+                  ) : null}
+                  {isHost && isPrivate && !isMe && !isHostPlayer(p) && onSetDirector ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={p.director ? tx("drivers.unmakeDirectorTitle", { name: p.name }) : tx("drivers.makeDirectorTitle", { name: p.name })}
+                      onClick={() => onSetDirector(p.peerId, !p.director)}
+                    >
+                      {p.director ? tx("drivers.unmakeDirector") : tx("drivers.makeDirector")}
                     </Button>
                   ) : null}
                   {isHost && isPrivate && !isMe && !isHostPlayer(p) && onKickPlayer ? (
@@ -1063,7 +1097,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
                       {tx("drivers.kick")}
                     </Button>
                   ) : null}
-                  {!qualifyingActive ? (
+                  {!qualifyingActive && !p.spectator ? (
                     p.ready ? (
                       <Badge size="sm" tone="good" icon="success">
                         {tx("drivers.ready")}
@@ -1152,6 +1186,16 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
           </Well>
         ) : null}
 
+        {isPrivate && onSetWatching ? (
+          <SettingRow label={isHost ? tx("drivers.hostWatch") : tx("drivers.watch")} hint={isHost ? tx("drivers.hostWatchHint") : tx("drivers.watchHint")}>
+            <Toggle checked={watching} onChange={onSetWatching} />
+          </SettingRow>
+        ) : null}
+        {isPrivate && raceRunning && raceDirector ? (
+          <Button variant="secondary" block icon={<Icon name="penalty" />} onClick={() => setConsoleOpen(true)}>
+            {tx("raceDirector.console")}
+          </Button>
+        ) : null}
         {isHost ? (
           <div className="flex flex-col gap-2 pt-1">
             <Button
@@ -1189,7 +1233,7 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               aria-pressed={ready}
               icon={ready ? <Icon name="success" /> : undefined}
               // Another version of the room's mod circuit is another road, and a locked room requires an allowed car
-              disabled={!onSetReady || (roomTrack !== "ok" && !ready) || vehicleBlocked}
+              disabled={!onSetReady || (roomTrack !== "ok" && !ready) || vehicleBlocked || watching}
               disabledReason={vehicleBlocked ? tx("drivers.wrongCarReadyBlocked", { class: requiredLabel }) : undefined}
               onClick={toggleReady}
             >
@@ -1229,6 +1273,15 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
           {tx("drivers.confirmKickBody")}
         </ConfirmDialog>
         {raceDirector ? <RaceDirectorDialog driver={raceRunning ? directing : null} onClose={() => setDirecting(null)} director={raceDirector} /> : null}
+        {raceDirector ? (
+          <RaceControlConsole
+            open={raceRunning && consoleOpen}
+            onClose={() => setConsoleOpen(false)}
+            director={raceDirector}
+            raceTimeS={raceDirector.raceTimeS?.() ?? 0}
+            selfPeerId={localPeerId ?? ""}
+          />
+        ) : null}
       </Card>
     );
   };
@@ -1414,6 +1467,11 @@ export const MultiplayerPanel: React.FC<MultiplayerPanelProps> = ({
               {p2pState === "error" ? <Icon name="error" size="xs" className="mt-0.5" /> : null}
               {maskCodes(p2pStatus.statusText)}
             </p>
+          ) : null}
+          {!lobby && onSetWatching ? (
+            <SettingRow label={tx("room.watchOnly")} hint={tx("room.watchOnlyHint")}>
+              <Toggle checked={watching} onChange={onSetWatching} />
+            </SettingRow>
           ) : null}
           <SettingRow label={tx("room.streamerMode")} hint={tx("room.streamerModeHint")}>
             <Toggle checked={streamer} onChange={(on) => saveStreamerMode(on)} />
