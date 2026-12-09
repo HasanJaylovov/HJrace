@@ -93,6 +93,19 @@ On the results screen, press **Export**:
 
 Export again once the result is final if cars were still running when you first pressed it. The host's file is the fullest: it is the only one with race control's incidents.
 
+## Championship standings
+
+[librecorsa.org/leagues](https://librecorsa.org/leagues) turns a season's results files into championship standings. Add each race's JSON file (the host's, once it's final) and pick the points:
+
+- **Points for each place**: F1, F1 2019–2024 (a point for the fastest lap in the top 10), MotoGP, IndyCar (a point for pole, retired cars score their place), the top 10 or top 20 on a straight count down, or the league's own list.
+- **Pole and fastest lap**: points for each. Pole goes to the best grid place among the cars that score, so a room's AI cars never take it from a driver. A disqualified car can't have the fastest lap.
+- **Dropped rounds**: each driver's worst rounds are left out of their total, a missed round first.
+- **AI drivers**: left out by default, and the drivers keep their places among themselves.
+
+Equal points are split on count-back: more wins, then more second places, and so on. The **Entry list** puts drivers in teams (a team scores all its drivers' points, dropped rounds too) and joins a driver who raced under another name. A race added twice is one round, and a file that isn't the host's or isn't final is marked.
+
+The season is kept in your browser. **Save championship file** writes it to one `librecorsa-championship/1` file, with the rounds, points and entry list in it: send it to the league and anyone can open it on the same page for the same table. **Download CSV** and **Copy for Discord** give the standings for a spreadsheet or a Discord message. Nothing is uploaded.
+
 ## The results file
 
 `librecorsa-results/1` is a JSON file made in the browser. Nothing is uploaded. Readers should ignore fields they don't know; a change that breaks a reader gets a new number.
