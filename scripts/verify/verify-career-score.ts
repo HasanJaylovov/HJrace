@@ -46,8 +46,10 @@ import {
 import {
   adaptiveAiMultiplier,
   adaptiveRange,
+  ADAPTIVE_DEADBAND,
   calibrateFromRace,
   calibrateFromTestDay,
+  withinDeadband,
   calibrationState,
   clampAdaptiveSkill,
   fieldPace,
@@ -358,7 +360,14 @@ console.log("adaptive AI");
   check("race on the field's median: skill unchanged", raceCal(90000).skill === mid);
   check("much quicker: +3 at most", raceCal(85000).skill === mid + 3);
   check("much slower: -2 at most", raceCal(96000).skill === mid - 2);
-  check("a little quicker: up, by less than the cap", raceCal(89950).skill > mid && raceCal(89950).skill <= mid + 3);
+  // The deadband: within 0.3 % of the field's median nothing moves (89.8 s against 90.0 s is 0.22 %)
+  check("within the deadband (0.22 % quicker, 0.28 % slower): unchanged", raceCal(89800).skill === mid && raceCal(90250).skill === mid);
+  check("just outside it: up by less than the cap, or down", raceCal(89650).skill > mid && raceCal(89650).skill <= mid + 3 && raceCal(90350).skill < mid);
+  check("withinDeadband: 0.3 % either way, of the reference", withinDeadband(90270, 90000) && withinDeadband(89730, 90000) && !withinDeadband(90280, 90000) && ADAPTIVE_DEADBAND === 0.003);
+  check(
+    "a qualifying lap within the deadband of the field's changes nothing",
+    calibrateFromRace(gt3, { skill: mid, playerMedianMs: null, fieldMedianMs: 90000, fieldOwnPace: own, playerQualifyingMs: 87800, fieldQualifyingMedianMs: 88000 }).skill === mid
+  );
   check("never above Expert's skill, never below Low's", raceCal(80000, undefined, aiSkillFor(gt3, "expert")).skill === aiSkillFor(gt3, "expert") && raceCal(99000, undefined, aiSkillFor(gt3, "low")).skill === aiSkillFor(gt3, "low"));
   check("no clean race lap: unchanged", calibrateFromRace(gt3, { skill: mid, playerMedianMs: null, fieldMedianMs: 90000, fieldOwnPace: own }).skill === mid);
   let qualiNeverLowers = true;
@@ -411,6 +420,8 @@ console.log("adaptive AI");
   check("test day: on the Low target → Low's skill", Math.abs(fromTest(target("low")).skill - aiSkillFor(club, "low")) <= 1, `${fromTest(target("low")).skill} vs ${aiSkillFor(club, "low")}`);
   check("test day: far quicker → Expert's skill (the top), far slower → Low's", fromTest(target("medium") * 0.9).skill === aiSkillFor(club, "expert") && fromTest(target("medium") * 1.1).skill === aiSkillFor(club, "low"));
   check("test day: no clean lap → the start stays", fromTest(null).skill === medium && fromTest(null).target === null);
+  check("test day: within the deadband of the target → the target's own skill", fromTest(target("medium") * 0.998).skill === medium && fromTest(target("medium") * 1.002).skill === medium);
+  check("test day: just outside it → moved", fromTest(target("medium") * 0.995).skill > medium && fromTest(target("medium") * 1.005).skill < medium);
   check("test day: held to a race's step when asked", fromTest(target("medium") * 0.9, { up: 3, down: 2 }).skill === medium + 3);
   let monotonic = true;
   let prev = Infinity;

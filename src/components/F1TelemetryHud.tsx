@@ -292,6 +292,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
    * practising, the "Grid in 30 s" line takes the slot, just above the clock to the lights
    */
   gridRulesBanner?: React.ReactNode;
+  /** A career test day's adaptive AI chip (hud/CalibrationChip.tsx), top centre with the other calls */
+  careerChip?: React.ReactNode;
   /** Wheel force meter (wheel with force feedback only) */
   ffbMeter?: React.ComponentProps<typeof FfbMeter> | null;
   /** Card after a completed lap */
@@ -937,6 +939,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {!lightsPhase && telemetry.pit && !ownPitStop ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
+        {props.careerChip ?? null}
         {!lightsPhase && race && !ownCalls ? (
           <RaceIncidentFeed
             messages={race.raceControl}

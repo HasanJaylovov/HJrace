@@ -43,11 +43,25 @@ import {
   type CareerContent,
   type CareerDisciplineId,
   type CareerSeries,
+  type CareerSeriesFamily,
   type RaceLength,
   type SeasonLength,
   seriesContent,
 } from "./ladder";
 import { careerRng, drawGrid, makeRivals, rivalCode, rivalPace, type CareerRival } from "./rivals";
+import {
+  calibrateFromRace,
+  calibrateFromTestDay,
+  calibrationState,
+  clampAdaptiveSkill,
+  fieldSkillOf,
+  fixedLevelFor,
+  medianOf,
+  promotionRivalPace,
+  startingAdaptiveSkill,
+  type CalibrationState,
+} from "./adaptive-ai";
+import { raceScoreV2, scoringVersionOf, type MultPartId } from "./score-v2";
 
 export const CAREER_STORAGE_KEY = "librecorsa.career";
 export const MAX_ATTEMPTS = 3;
@@ -121,6 +135,12 @@ export interface RoundResult {
   retries?: number;
   /** The field's AI skill the race was run at, while adaptive */
   aiSkill?: number;
+  /**
+   * The multiplier's parts the score was worked out with (version 2): the race settings may change between rounds and
+   * adaptive AI moves after each, so a past round's breakdown is read from here (`roundBreakdown`), never worked out
+   * again from the season's settings of today
+   */
+  multParts?: Record<MultPartId, number>;
 }
 
 export interface SeasonState {
@@ -166,6 +186,8 @@ export interface TestDayResult {
   bestMs: number | null;
   /** The lap aimed at (ms, `testTargetMs`); null where no reference lap could be had */
   targetMs: number | null;
+  /** Clean laps the player drove themselves (absent in test days kept before it was counted) */
+  cleanLaps?: number;
 }
 
 export interface SeasonRecord {
@@ -491,7 +513,20 @@ function raceSettingsFor(series: CareerSeries, prev?: RaceSettings, prevSeries?:
   return { ...DEFAULT_RACE_SETTINGS, ...(prev ?? {}), gridSize: Math.max(4, Math.min(series.grid, grid, 12)) };
 }
 
-/** A new season in a series: pre-season, the calendar's first circuits, the series' first car */
+/**
+ * A season's race settings on adaptive AI in its series: the field's skill (`skill`, else where adaptive AI starts in
+ * the series) and the fixed level an older build reads in `aiLevel`
+ */
+function withAdaptive(season: SeasonState, series: CareerSeries, skill?: number): SeasonState {
+  const adaptiveSkill = clampAdaptiveSkill(series, skill ?? startingAdaptiveSkill(series));
+  return { ...season, race: { ...season.race, adaptive: true, aiLevel: fixedLevelFor(series, adaptiveSkill) }, adaptiveSkill };
+}
+
+/**
+ * A new season in a series: pre-season, the calendar's first circuits, the series' first car. Race settings come from
+ * the season before (adaptive AI too: its skill carried over in the same series, a season raced again; from the start
+ * in another)
+ */
 export function newSeason(run: CareerRun, seriesId: string, content: CareerContent, attempt = 1, prev?: SeasonState): SeasonState | null {
   const series = seriesById(seriesId);
   if (!series) return null;
@@ -505,7 +540,7 @@ export function newSeason(run: CareerRun, seriesId: string, content: CareerConte
   const gridSeed = run.seed ^ (run.history.length * 7919) ^ (attempt * 104729);
   const grid = drawGrid(run.rivals, race.gridSize - 1, carried, used, gridSeed);
   const circuits = prev && prev.seriesId === seriesId ? prev.settings.circuits.filter((c) => calendar.includes(c)) : calendar.slice(0, n);
-  return {
+  const season: SeasonState = {
     seriesId,
     attempt,
     started: false,
@@ -522,6 +557,7 @@ export function newSeason(run: CareerRun, seriesId: string, content: CareerConte
     objectives: [],
     carried,
   };
+  return race.adaptive ? withAdaptive(season, series, prev?.seriesId === seriesId ? prev.adaptiveSkill : undefined) : season;
 }
 
 /**
@@ -545,8 +581,10 @@ export function newCareer(discipline: CareerDisciplineId, seriesId: string, cont
     score: 0,
     raced: [],
   };
-  const season = newSeason(run, seriesId, content);
-  if (!season) return null;
+  const first = newSeason(run, seriesId, content);
+  if (!first) return null;
+  // A new career's field follows the player's pace (adaptive AI) until they pick a fixed level
+  const season = withAdaptive(first, seriesById(seriesId)!);
   run.season = season;
   // The other starting series (regions) stay open until the first season starts
   run.choices = starters.map((s) => s.id);
@@ -573,19 +611,40 @@ export function updateSeasonSettings(run: CareerRun, patch: Partial<SeasonSettin
   return touch({ ...run, season: { ...season, settings: next } });
 }
 
+/**
+ * A change of race settings. Adaptive AI: `adaptive: true` turns it on (the field starts from the season's adaptive
+ * skill if it has one, else from the fixed level's skill; an `aiLevel` beside it is ignored), `adaptive: false` turns it
+ * off at the fixed level the patch names (or the one `aiLevel` holds). A fixed `aiLevel` alone is a fixed level: it
+ * turns adaptive AI off too, as picking a level in place of "Adaptive" does
+ */
+export type RaceSettingsPatch = Partial<Omit<RaceSettings, "adaptive">> & { adaptive?: boolean };
+
 /** Race settings: any time between rounds */
-export function updateRaceSettings(run: CareerRun, patch: Partial<RaceSettings>): CareerRun {
+export function updateRaceSettings(run: CareerRun, patch: RaceSettingsPatch): CareerRun {
   const season = run.season;
   if (!season) return run;
   const series = seriesById(season.seriesId)!;
-  const race = { ...season.race, ...patch };
+  const { adaptive: wantAdaptive, ...rest } = patch;
+  const race: RaceSettings = { ...season.race, ...rest };
+  let adaptiveSkill = season.adaptiveSkill;
+  const on = wantAdaptive === true || (wantAdaptive === undefined && patch.aiLevel === undefined && Boolean(season.race.adaptive));
+  if (on) {
+    // From where the field is now: the season's adaptive skill, or the fixed level's
+    adaptiveSkill = clampAdaptiveSkill(series, adaptiveSkill ?? aiSkillFor(series, season.race.aiLevel));
+    race.adaptive = true;
+    race.aiLevel = fixedLevelFor(series, adaptiveSkill);
+  } else {
+    // A fixed level: the key goes (absent is fixed, an old build's meaning); the season's adaptive skill stays for a
+    // later turn back on
+    delete race.adaptive;
+  }
   // The grid's size is part of the season once it is under way (its drivers are drawn)
   race.gridSize = season.started ? season.race.gridSize : Math.max(4, Math.min(12, series.grid, Math.round(race.gridSize)));
   let grid = season.grid;
   if (!season.started && race.gridSize !== season.race.gridSize) {
     grid = drawGrid(run.rivals, race.gridSize - 1, season.carried, new Set(run.raced ?? []), run.seed ^ (run.history.length * 7919) ^ (season.attempt * 104729));
   }
-  return touch({ ...run, season: { ...season, race, grid } });
+  return touch({ ...run, season: { ...season, race, grid, ...(adaptiveSkill !== undefined ? { adaptiveSkill } : {}) } });
 }
 
 /** Start the season: its settings locked, its rounds and objectives set */
@@ -607,7 +666,8 @@ export function startSeason(run: CareerRun): CareerRun {
     // The choice of series is made now
     choices: [],
     raced: [...new Set([...(run.raced ?? []), ...season.grid])],
-    season: { ...season, started: true, rounds: season.settings.circuits.map(() => null), objectives, mulligansUsed: 0 },
+    // Scored on version 2 from its first round to its last (score-v2.ts): a season started before stays on version 1
+    season: { ...season, started: true, rounds: season.settings.circuits.map(() => null), objectives, mulligansUsed: 0, scoring: 2 },
   });
 }
 
@@ -619,8 +679,10 @@ export function startSeason(run: CareerRun): CareerRun {
 export function chooseSeries(run: CareerRun, seriesId: string, content: CareerContent): CareerRun {
   if (run.season?.started || !run.choices.includes(seriesId) || run.season?.seriesId === seriesId) return run;
   const attempt = 1;
-  const season = newSeason(run, seriesId, content, attempt, run.history.length ? lastSeasonAsPrev(run) : undefined);
+  let season = newSeason(run, seriesId, content, attempt, run.history.length ? lastSeasonAsPrev(run) : undefined);
   if (!season) return run;
+  // The first season's other starting series: adaptive AI as the series it replaces had it (from the start in this one)
+  if (!run.history.length && run.season?.race.adaptive && !season.race.adaptive) season = withAdaptive(season, seriesById(seriesId)!);
   return touch({ ...run, season });
 }
 
@@ -637,8 +699,45 @@ export function nextRound(season: SeasonState): number | null {
 }
 
 /**
+ * The series that race in all weathers: modern racing cars on rain tyres. Road cars on their street tyres and the
+ * historic and classic series race dry. Typed per family so a new series family has to be placed. A family's entry
+ * never changes once shipped: it decides the weather of rounds already in players' saves.
+ *
+ * The new families (career v2) by their nearest existing counterpart: Formula Classic, 25 and 26 as the Grand Prix
+ * (Formula 1 races in the rain); the GT Challenge (the GT3 cars) and the GT4 Cup as the GT3 series; the Hypercar (the
+ * LMDh) and the Prototype Sprint as the Endurance series; the Stock Cup as the Touring Cup (the road ladder's tier 1:
+ * a real racing car on racing tyres). Dry: Formula Student as the Club Cup (the entry tier), GT1 Legends as the classic
+ * GT series (1990s GT cars), the Prototype Challenge as the Prototype Cup (the same car)
+ */
+const ALL_WEATHER: Readonly<Record<CareerSeriesFamily, boolean>> = {
+  clubCup: false,
+  coupeCup: false,
+  touringCup: true,
+  classicGt: false,
+  protoCup: false,
+  gt3: true,
+  endurance: true,
+  grandPrix: true,
+  procar: false,
+  group4: false,
+  canAm: false,
+  stockCup: true,
+  formulaStudent: false,
+  formulaClassic: true,
+  formula25: true,
+  formula26: true,
+  gt4Cup: true,
+  protoSprint: true,
+  gtChallenge: true,
+  gt1Legends: false,
+  protoChallenge: false,
+  hypercar: true,
+};
+
+/**
  * A round's conditions, the same every time it is raced (from the career's seed): mostly dry, by day, with now and then
- * an overcast or a wet round in the series that race in all weathers; a circuit raced under lights keeps its night
+ * an overcast or a wet round in the series that race in all weathers (`ALL_WEATHER`); a circuit raced under lights
+ * keeps its night
  */
 export function roundConditions(
   run: Pick<CareerRun, "seed" | "history">,
@@ -648,7 +747,7 @@ export function roundConditions(
 ): { weather: WeatherPresetId; timeOfDay: TimeOfDayId } {
   const rng = careerRng(run.seed ^ (run.history.length * 7349) ^ ((roundIndex + 1) * 1597) ^ seriesId.length * 31);
   const family = seriesById(seriesId)?.family;
-  const allWeather = family === "gt3" || family === "endurance" || family === "grandPrix" || family === "touringCup";
+  const allWeather = family !== undefined && ALL_WEATHER[family];
   const w = rng();
   const weather: WeatherPresetId = allWeather && w < 0.12 ? "light_rain" : w < (allWeather ? 0.3 : 0.15) ? "overcast" : "clear";
   const days: readonly TimeOfDayId[] = ["morning", "noon", "afternoon", "afternoon", "golden_hour"];
@@ -679,9 +778,118 @@ export function recordTestDay(run: CareerRun, add: TestDayResult): CareerRun {
   const tests = season.tests ?? [];
   const had = seasonTest(season, add.trackId, add.car);
   const merged: TestDayResult = had
-    ? { ...had, laps: had.laps + add.laps, bestMs: better(had.bestMs, add.bestMs), targetMs: add.targetMs ?? had.targetMs }
+    ? {
+        ...had,
+        laps: had.laps + add.laps,
+        bestMs: better(had.bestMs, add.bestMs),
+        targetMs: add.targetMs ?? had.targetMs,
+        // Counted only from the build that counts them: an older test day's laps before it stay uncounted
+        ...(add.cleanLaps !== undefined ? { cleanLaps: (typeof had.cleanLaps === "number" ? had.cleanLaps : 0) + add.cleanLaps } : {}),
+      }
     : { ...add };
   return touch({ ...run, season: { ...season, tests: had ? tests.map((t) => (t === had ? merged : t)) : [...tests, merged] } });
+}
+
+/** The field's adaptive skill set (and `aiLevel` kept at the fixed level below it); the same run when nothing moves */
+function setAdaptiveSkill(run: CareerRun, series: CareerSeries, skill: number): CareerRun {
+  const season = run.season;
+  if (!season) return run;
+  const adaptiveSkill = clampAdaptiveSkill(series, skill);
+  const aiLevel = fixedLevelFor(series, adaptiveSkill);
+  if (season.adaptiveSkill === adaptiveSkill && season.race.aiLevel === aiLevel) return run;
+  return touch({ ...run, season: { ...season, adaptiveSkill, race: { ...season.race, aiLevel } } });
+}
+
+/** The rivals' own paces (`rivalPace`) of the season's grid */
+function gridPaces(run: CareerRun, season: SeasonState): number[] {
+  return season.grid
+    .map((id) => run.rivals.find((r) => r.id === id))
+    .filter((r): r is CareerRival => Boolean(r))
+    .map(rivalPace);
+}
+
+/** A test day's target lap, as `testTarget` gave it in that drive: the lap, the field's skill and the reference's base */
+export interface TestTargetUsed {
+  trackId: string;
+  car: CarId;
+  targetMs: number;
+  targetSkill: number;
+  refBase: number;
+}
+
+/**
+ * Adaptive AI from the pre-season test day (before round 1, on round 1's circuit in the season's car): the season's
+ * best clean lap there against the target, setting the field's skill outright within the series' range (adaptive-ai.ts).
+ * Worked out from the start each time, so another lap only moves it by being quicker. Nothing without a clean lap, off
+ * adaptive AI, or once a round is raced
+ */
+export function calibrateFromTestLaps(run: CareerRun, used: TestTargetUsed): CareerRun {
+  const season = run.season;
+  const series = season ? seriesById(season.seriesId) : undefined;
+  if (!season || !series || !season.race.adaptive || season.rounds.some(Boolean)) return run;
+  if (used.trackId !== season.settings.circuits[0] || used.car !== season.settings.car) return run;
+  const bestMs = seasonTest(season, used.trackId, used.car)?.bestMs ?? null;
+  const targetOwnPace = promotionRivalPace(gridPaces(run, season), promotionPlaces(series, season.race.gridSize));
+  if (bestMs === null || targetOwnPace === null) return run;
+  const cal = calibrateFromTestDay(series, {
+    skill: startingAdaptiveSkill(series),
+    bestMs,
+    targetMs: used.targetMs,
+    targetSkill: used.targetSkill,
+    targetOwnPace,
+    refBase: used.refBase,
+  });
+  return cal.target === null ? run : setAdaptiveSkill(run, series, cal.skill);
+}
+
+/** A race's pace for adaptive AI (round-tally.ts): medians of clean race laps, and qualifying's laps */
+export interface RacePace {
+  playerMedianMs: number | null;
+  fieldMedianMs: number | null;
+  playerQualifyingMs?: number | null;
+  fieldQualifyingMedianMs?: number | null;
+  /** The base of the reference lap the AI's qualifying laps came from (qualifying.ts) */
+  qualifyingRefBase?: number;
+}
+
+/**
+ * Adaptive AI after a round on it: the field's skill stepped from the one raced at toward the player's race pace (at
+ * most +3 / -2, nothing within the deadband; qualifying only raises it), `aiLevel` kept at the fixed level below it
+ */
+export function calibrateAfterRace(run: CareerRun, plan: CareerRacePlan, pace: RacePace): CareerRun {
+  const season = run.season;
+  const series = season ? seriesById(season.seriesId) : undefined;
+  if (!season || !series || !plan.adaptive || !season.race.adaptive) return run;
+  const fieldOwnPace = medianOf(gridPaces(run, season));
+  if (fieldOwnPace === null) return run;
+  const cal = calibrateFromRace(series, { skill: plan.aiSkill, fieldOwnPace, ...pace });
+  return setAdaptiveSkill(run, series, cal.skill);
+}
+
+export interface SeasonCalibration {
+  adaptive: boolean;
+  /** The field's skill (0-100): adaptive AI's, or the fixed level's */
+  skill: number;
+  /** The fixed level the skill reads as (`aiLevel`) */
+  level: AiLevel;
+  /** How far adaptive AI has the player's pace: no clean lap yet, one or two, or enough (or a round raced) */
+  state: CalibrationState;
+}
+
+/** Where a season's adaptive AI stands, for the screens and the test day's chip */
+export function seasonCalibration(season: SeasonState): SeasonCalibration | null {
+  const series = seriesById(season.seriesId);
+  if (!series) return null;
+  const first = season.settings.circuits[0];
+  const test = first ? seasonTest(season, first, season.settings.car) : null;
+  // A test day kept before clean laps were counted: its best is one at least
+  const cleanLaps = Math.max(typeof test?.cleanLaps === "number" ? test.cleanLaps : 0, test?.bestMs ? 1 : 0);
+  return {
+    adaptive: Boolean(season.race.adaptive),
+    skill: fieldSkillOf(series, season.race, season.adaptiveSkill),
+    level: season.race.aiLevel,
+    state: calibrationState(cleanLaps, season.rounds.filter(Boolean).length),
+  };
 }
 
 /**
@@ -691,10 +899,16 @@ export function recordTestDay(run: CareerRun, add: TestDayResult): CareerRun {
  * pace as the race sets it (ai-opponents.ts): each rival's own, spread and scaled by the series' AI level
  */
 export function testTargetMs(run: CareerRun, refLapMs: number, refBase: number): number | null {
+  return testTarget(run, refLapMs, refBase)?.ms ?? null;
+}
+
+/** `testTargetMs` and the field's skill it was worked out at (adaptive AI's, or the fixed level's): a test day's lap against it calibrates adaptive AI */
+export function testTarget(run: CareerRun, refLapMs: number, refBase: number): { ms: number; skill: number } | null {
   const season = run.season;
   const series = season ? seriesById(season.seriesId) : undefined;
   if (!season || !series || !(refLapMs > 0) || !(refBase > 0)) return null;
-  const mods = aiSkillModifiers(aiSkillFor(series, season.race.aiLevel));
+  const skill = fieldSkillOf(series, season.race, season.adaptiveSkill);
+  const mods = aiSkillModifiers(skill);
   const paces = season.grid
     .map((id) => run.rivals.find((r) => r.id === id))
     .filter((r): r is CareerRival => Boolean(r))
@@ -702,7 +916,19 @@ export function testTargetMs(run: CareerRun, refLapMs: number, refBase: number):
     .sort((a, b) => b - a);
   if (!paces.length) return null;
   const places = promotionPlaces(series, season.race.gridSize);
-  return aiQualifyingMs(refLapMs, refBase, paces[Math.min(paces.length - 1, Math.max(0, places - 1))]);
+  return { ms: aiQualifyingMs(refLapMs, refBase, paces[Math.min(paces.length - 1, Math.max(0, places - 1))]), skill };
+}
+
+/** Why a career can't be driven on this build (a round or a test day); null when it can */
+export type DriveBlock = { reason: "carMissing"; car: string };
+
+/**
+ * A season saved by a build with a car this one lacks (a newer build, or one with more cars) is never driven: another car
+ * would stand in for it. The screens say why from this
+ */
+export function driveBlockOf(run: CareerRun, content: CareerContent): DriveBlock | null {
+  const car = run.season?.settings.car;
+  return car && !content.cars.has(car) ? { reason: "carMissing", car } : null;
 }
 
 /** What the race of the next round is: its circuit, laps, stops, the field's skill and drivers */
@@ -711,7 +937,10 @@ export interface CareerRacePlan {
   trackId: string;
   laps: number;
   pitStops: number;
+  /** The field's skill (`fieldSkillOf`: adaptive AI's, or the fixed level's) */
   aiSkill: number;
+  /** The field is on adaptive AI (its skill then stored with the round) */
+  adaptive?: true;
   damage: DamageLevel;
   qualifying: QualifyingMinutes;
   car: CarId;
@@ -732,7 +961,8 @@ export function racePlan(run: CareerRun, lapLengthM: (trackId: string) => number
     trackId,
     laps,
     pitStops: stopsFor(series, season.race.raceLength, laps),
-    aiSkill: aiSkillFor(series, season.race.aiLevel),
+    aiSkill: fieldSkillOf(series, season.race, season.adaptiveSkill),
+    ...(season.race.adaptive && season.adaptiveSkill !== undefined ? { adaptive: true as const } : {}),
     damage: season.race.damage,
     qualifying: season.race.qualifying,
     car: season.settings.car,
@@ -772,9 +1002,19 @@ export interface RaceOutcome {
   results: { code: string; isPlayer: boolean; position: number; dnf?: boolean; dq?: boolean; gridPosition?: number; lapsCompleted?: number; bestLapMs?: number | null; penaltyS?: number }[];
   laps: number;
   lapsLed: number;
+  /** What version 2 scores the player on (round-tally.ts collects it in a race); absent: not recorded, scores nothing */
+  cleanLaps?: number;
+  avgPos?: number;
+  incidents?: number;
+  realism?: SimRealism;
 }
 
-/** Record the next round's result (by the codes of the plan the race was run from) */
+/**
+ * Record the next round's result (by the codes of the plan the race was run from), scored on the season's version: a
+ * season on version 1 stores the round exactly as before; on version 2 the round keeps what its score came from (the
+ * per-lap data, the mulligans spent on it, the field's skill while adaptive, the multiplier's parts). The mulligans
+ * counted on the round start over
+ */
 export function recordRound(run: CareerRun, plan: CareerRacePlan, outcome: RaceOutcome): CareerRun {
   const season = run.season;
   if (!season || nextRound(season) !== plan.roundIndex) return run;
@@ -799,26 +1039,47 @@ export function recordRound(run: CareerRun, plan: CareerRacePlan, outcome: RaceO
     penaltyS: me?.penaltyS ?? 0,
     dnf,
   };
-  const sc = raceScore(base, season.race.gridSize, season.race);
-  const result: RoundResult = {
-    trackId: plan.trackId,
-    ...base,
-    points: lines.find((l) => l.who === "me")?.points ?? 0,
-    fastestLap: fastest?.who === "me",
-    score: sc.score,
-    mult: sc.mult,
-    lines,
-  };
+  const points = lines.find((l) => l.who === "me")?.points ?? 0;
+  const fastestLap = fastest?.who === "me";
+  let result: RoundResult;
+  if (scoringVersionOf(season) === 2) {
+    const series = seriesById(season.seriesId)!;
+    const adaptive = Boolean(plan.adaptive);
+    const v2: Pick<RoundResult, "cleanLaps" | "avgPos" | "incidents" | "realism" | "retries" | "aiSkill"> = {};
+    if (isCount(outcome.cleanLaps)) v2.cleanLaps = Math.min(outcome.cleanLaps, base.lapsCompleted);
+    if (typeof outcome.avgPos === "number" && Number.isFinite(outcome.avgPos) && outcome.avgPos >= 1) v2.avgPos = Math.round(outcome.avgPos * 100) / 100;
+    if (isCount(outcome.incidents)) v2.incidents = outcome.incidents;
+    if (outcome.realism) v2.realism = outcome.realism;
+    v2.retries = isCount(season.roundRetries) ? season.roundRetries : 0;
+    if (adaptive) v2.aiSkill = plan.aiSkill;
+    const b = raceScoreV2(
+      { ...base, fastestLap, ...v2 },
+      { gridSize: season.race.gridSize, race: { ...season.race, qualifying: plan.qualifying, damage: plan.damage, ...(adaptive ? { adaptive: true } : { adaptive: undefined }) }, series, adaptiveSkill: adaptive ? plan.aiSkill : undefined }
+    );
+    const multParts = Object.fromEntries(b.multParts.map((p) => [p.id, p.value])) as Record<MultPartId, number>;
+    result = { trackId: plan.trackId, ...base, points, fastestLap, score: b.score, mult: b.mult, lines, ...v2, multParts };
+  } else {
+    const sc = raceScore(base, season.race.gridSize, season.race);
+    result = { trackId: plan.trackId, ...base, points, fastestLap, score: sc.score, mult: sc.mult, lines };
+  }
   const rounds = season.rounds.slice();
   rounds[plan.roundIndex] = result;
-  return touch({ ...run, season: { ...season, rounds, racing: undefined } });
+  const { roundRetries: _spent, ...rest } = season;
+  void _spent;
+  return touch({ ...run, season: { ...rest, rounds, racing: undefined } });
 }
 
-/** A mulligan: the round raced again (none recorded); null when none are left */
+const isCount = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0;
+
+/**
+ * A mulligan: the round raced again (none recorded); null when none are left. On scoring version 2 it is counted on the
+ * round too (`roundRetries`: each one takes the round's multiplier down)
+ */
 export function spendMulligan(run: CareerRun): CareerRun | null {
   const season = run.season;
   if (!season || season.mulligansUsed >= season.settings.mulligans) return null;
-  return touch({ ...run, season: { ...season, mulligansUsed: season.mulligansUsed + 1, racing: undefined } });
+  const retries = scoringVersionOf(season) === 2 ? { roundRetries: (isCount(season.roundRetries) ? season.roundRetries : 0) + 1 } : {};
+  return touch({ ...run, season: { ...season, mulligansUsed: season.mulligansUsed + 1, racing: undefined, ...retries } });
 }
 
 /** The next round has started: kept in the save until it has a result or a mulligan */
@@ -876,6 +1137,8 @@ export function endSeason(run: CareerRun, content: CareerContent): SeasonEnd | n
     position: place,
     points: me?.points ?? 0,
     promoted,
+    // The race scoring it was on (absent: version 1, as every season before it)
+    ...(scoringVersionOf(season) === 2 ? { scoring: 2 as const } : {}),
     objectivesDone: season.objectives.filter((o) => objectiveProgress(o, season).done).length,
     objectivesTotal: season.objectives.length,
     mulligansUsed: season.mulligansUsed,

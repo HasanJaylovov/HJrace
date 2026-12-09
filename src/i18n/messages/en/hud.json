@@ -1739,5 +1739,39 @@
     "text": "Stalling? <b>Auto clutch</b> works the clutch for you, so the engine never stalls.",
     "turnOn": "Turn on Auto clutch",
     "dismiss": "Not now"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Career round",
+      "round": "Round {round} of {rounds}",
+      "championship": "Championship",
+      "standing": "P{standing} as it stands",
+      "inPlaces": "Top {places} promoted",
+      "outOfPlaces": "Outside top {places}",
+      "stops": "Required stops",
+      "stopsMade": "{made} of {required} made",
+      "done": "Done",
+      "missed": "Missed",
+      "onPace": "On pace",
+      "open": "Open",
+      "progress": "This race: {race} · Season: {season}",
+      "valueNone": "not yet",
+      "valuePlace": "P{value}",
+      "valueBest": "best P{value}",
+      "valueAvg": "avg P{value}",
+      "valueLed": "{value, plural, one {# lap led} other {# laps led}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} of {target}",
+      "valueClean": "clean so far",
+      "valuePenalised": "penalised",
+      "valueFastest": "yours",
+      "valueNotFastest": "not yours"
+    },
+    "calibration": {
+      "label": "Adaptive AI",
+      "start": "Drive a clean lap",
+      "almost": "Almost calibrated",
+      "ready": "Calibrated"
+    }
   }
 }

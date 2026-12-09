@@ -22,6 +22,7 @@ import {
   CAREER_DISCIPLINES,
   CAREER_SERIES,
   RACE_LENGTHS,
+  aiSkillFor,
   careerDisciplines,
   promotionChoices,
   roundsFor,
@@ -144,7 +145,15 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
 
 {
   let run = newCareer("road", "clubCup_europe", allContent, 42)!;
-  check("a new career starts in pre-season at Expert AI level", Boolean(run) && run.season?.started === false && run.season.seriesId === "clubCup_europe" && run.season.race.aiLevel === "expert");
+  check(
+    "a new career starts in pre-season on adaptive AI, at the series' Medium (aiLevel medium for an older build)",
+    Boolean(run) &&
+      run.season?.started === false &&
+      run.season.seriesId === "clubCup_europe" &&
+      run.season.race.adaptive === true &&
+      run.season.adaptiveSkill === aiSkillFor(seriesById("clubCup_europe")!, "medium") &&
+      run.season.race.aiLevel === "medium"
+  );
   run = updateSeasonSettings(run, { length: "short" }, allContent);
   run = updateRaceSettings(run, { gridSize: 6 });
   run = startSeason(run);
@@ -546,10 +555,23 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
     const end = endSeason(run, v1Content)!;
     const got = strip({ rounds, outcome: end.outcome, record: end.record, parts: end.parts, alongside: end.alongside, choices: end.run.choices, status: end.run.status, score: end.run.score }) as typeof racedOn;
     // A season started before this build (midseason, scirocco) keeps version 1 scores whatever the build scores new ones on;
-    // preseason and choosing start theirs here
-    check(`v1 ${name}: its rounds race on to the same results and version 1 scores`, same(got.rounds, racedOn.rounds), JSON.stringify(got.rounds).slice(0, 300));
+    // preseason and choosing start theirs here, so their rounds score on version 2: their places, points, choices and
+    // outcome stay those of the fixtures, only the race scores (and so the season's) move
+    const startedBefore = Boolean(save.runs[0].season?.started);
+    check(`v1 ${name}: its season ${startedBefore ? "stays on version 1" : "starts on version 2"}`, startedBefore ? end.run.history.at(-1)?.scoring === undefined : end.run.history.at(-1)?.scoring === 2);
+    if (startedBefore) {
+      check(`v1 ${name}: its rounds race on to the same results and version 1 scores`, same(got.rounds, racedOn.rounds), JSON.stringify(got.rounds).slice(0, 300));
+      check(`v1 ${name}: the season's record and score are the same`, same(got.record, racedOn.record) && same(got.parts, racedOn.parts) && got.score === racedOn.score);
+    } else {
+      // Version 2's own fields and the scores aside, the rounds and the record are the fixtures'
+      const V2_KEYS = new Set(["score", "mult", "cleanLaps", "avgPos", "incidents", "realism", "retries", "aiSkill", "multParts", "races", "scoring"]);
+      const bare = (v: unknown) => JSON.parse(JSON.stringify(v, (key, x) => (V2_KEYS.has(key) ? undefined : x)));
+      check(`v1 ${name}: its rounds race on to the same places and points (scored on version 2)`, same(bare(got.rounds), bare(racedOn.rounds)), JSON.stringify(bare(got.rounds)).slice(0, 300));
+      const gotRounds = got.rounds as { multParts?: unknown; retries?: number; score: number }[];
+      check(`v1 ${name}: …each with version 2's parts stored and no mulligan counted`, gotRounds.every((r) => r.multParts !== undefined && r.retries === 0 && Number.isInteger(r.score)));
+      check(`v1 ${name}: the season's record is the same but for its score`, same(bare(got.record), bare(racedOn.record)) && same(bare(got.parts), bare(racedOn.parts)));
+    }
     check(`v1 ${name}: the season ends the same (outcome, the series it opens, place)`, got.outcome === racedOn.outcome && same(got.choices, racedOn.choices) && got.status === racedOn.status && same(got.alongside, racedOn.alongside), `${got.outcome} ${got.choices}`);
-    check(`v1 ${name}: the season's record and score are the same`, same(got.record, racedOn.record) && same(got.parts, racedOn.parts) && got.score === racedOn.score);
   }
 }
 
