@@ -581,6 +581,24 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From aston-vantage-gte.glb: the outer headlamps (lights.ini LIGHT_0, the inner pair LIGHT_1 runs 12 cm inboard of
+  // them, the endurance lamps LIGHT_2 low in the grille), the tail lamps, which are also the brake lamps (BRAKE_0 and
+  // BRAKE_1, lit dim while running), and the rain light on the centre line under the diffuser (LIGHT_3)
+  "aston-vantage-gte": {
+    halfWidthM: 0.73,
+    heightM: 0.56,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.59,
+    rearHeightM: 0.77,
+    rearZM: -1.99,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.59, 0.771, -1.99, 0.14],
+      [0, 0.463, -2.23, 0.07],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

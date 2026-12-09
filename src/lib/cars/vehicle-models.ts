@@ -43,6 +43,8 @@ import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
+import { ASTON_VANTAGE_GTE_SIM_PROFILE, createAstonVantageGteSim } from "@/lib/sim/gt3/AstonVantageGteSim";
+import { ASTON_VANTAGE_GTE_CONFIG } from "@/lib/sim/gt3/AstonVantageGteConfig";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
@@ -373,6 +375,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: MX5_GT4_SIM_PROFILE,
     simProfile: MX5_GT4_SIM_PROFILE,
     rigConfig: MX5_GT4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's Vantage GTE: its only body is its ported GLB, which brings its own cameras
+  "aston-vantage-gte": {
+    id: "aston-vantage-gte",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createAstonVantageGteSim(track, trackRoot, bodyPlan),
+    limiterRpm: ASTON_VANTAGE_GTE_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 9000,
+    tyreSetupRanges: ASTON_VANTAGE_GTE_SIM_PROFILE,
+    simProfile: ASTON_VANTAGE_GTE_SIM_PROFILE,
+    rigConfig: ASTON_VANTAGE_GTE_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

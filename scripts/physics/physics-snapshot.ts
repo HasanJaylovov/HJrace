@@ -18,6 +18,7 @@ import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from '../../src/lib/sim/gt3/AstonVantageGteConfig';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
@@ -55,6 +56,7 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'copa-montana': COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   'mx5-gt4': MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
+  'aston-vantage-gte': ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
   'f1-2007': F12007_CONFIG as unknown as CarPhysicsConfig,
   cat04: CAT04_CONFIG as unknown as CarPhysicsConfig,
 };

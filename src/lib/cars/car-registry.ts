@@ -6,6 +6,7 @@ import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "@/lib/sim/gt3/Mx5Gt4Sim";
+import { ASTON_VANTAGE_GTE_SOUND } from "@/lib/sim/gt3/AstonVantageGteSim";
 import { LC_GT3_SOUND } from "@/lib/sim/gt3/LcGt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
@@ -56,6 +57,7 @@ export type BuiltInCarId =
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
   | "mx5-gt4"
+  | "aston-vantage-gte"
   | "lc-gt3"
   | "mtr-496r"
   | "zonda-c12r"
@@ -155,6 +157,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "lc-gt3": "lcGt3",
   "bmw-m6-gt3": "modRelease",
   "mx5-gt4": "modRelease",
+  "aston-vantage-gte": "modRelease",
   lc26: "lc26",
   lc25: "lc25",
   "f12026-car": "f12026",
@@ -367,6 +370,63 @@ const MX5_GT4_SKINS: readonly CarSkin[] = [
   { id: "67_mazdaspeed", name: "#67 Mazdaspeed", swatch: ["#f8f8f8", "#080868"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
   { id: "70_mazdaspeed", name: "#70 Mazdaspeed", swatch: ["#780808", "#f8f8f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
   { id: "77_katayama", name: "#77 Katayama", swatch: ["#f8d808", "#08a858"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+];
+
+/**
+ * The Vantage's 13 liveries, from Yezhrod's mod's own skins [scripts/cars/port_ac_car.py --skins-out skins.json]: the
+ * GLB's own 2017 #97 first, which changes nothing. Its "generated" placeholder, a plain white body, is left out
+ */
+const ASTON_VANTAGE_GTE_SKINS: readonly CarSkin[] = [
+  { id: "97_amr_2017", name: "2017 AMR #97", swatch: ["#283838", "#d8e8e8"], files: [] },
+  { id: "95_amr_2017", name: "2017 AMR #95", swatch: ["#283838", "#d8e8e8"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "98_amr_2017", name: "2017 AMR #98", swatch: ["#283838", "#d8e8e8"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "98_amr_2018", name: "2018 AMR #98", swatch: ["#283838", "#d8e8e8"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "98_amr_2019", name: "2019 AMR #98", swatch: ["#283838", "#d8e8e8"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  {
+    id: "2016_wec_aston_martin_racing_97_nurburgring",
+    name: "2016 WEC Aston Martin Racing #97 (Nürburgring)",
+    swatch: ["#181818", "#98a898"],
+    files: [
+      "2017_astonmartin_gte_sw_ptc.png",
+      "badge.jpg",
+      "ext_alloy_tow.jpg",
+      "int_plate.jpg",
+      "sidelightnumber.png",
+      "tyre_d.jpg",
+      "vehicle_exterior_mm_ext.jpg",
+      "vehicle_interior_mm_sw.jpg",
+    ],
+  },
+  { id: "95_amr", name: "AMR #95", swatch: ["#181818", "#484848"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "97_amr", name: "AMR #97", swatch: ["#181818", "#484848"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "98_amr_am", name: "AMR #98 Am", swatch: ["#181818", "#484848"], files: ["int_plate.jpg", "sidelightnumber.png", "tyre_d.jpg", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "90_cu_am", name: "TF Sport #90", swatch: ["#082868", "#181818"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  {
+    id: "92_autemoracing",
+    name: "Autemo Racing #92",
+    swatch: ["#181818", "#585858"],
+    files: [
+      "alloy_int_misc.jpg",
+      "badge.jpg",
+      "bouton1.jpg",
+      "bouton2.jpg",
+      "bouton3.jpg",
+      "bouton4.jpg",
+      "bouton5.jpg",
+      "ext_alloy.jpg",
+      "ext_alloy_tow.jpg",
+      "ext_misc1.jpg",
+      "int_plate.jpg",
+      "interiorao.jpg",
+      "interiorao_alloy1.jpg",
+      "interiorao_alloy2.jpg",
+      "rims.jpg",
+      "sidelightnumber.png",
+      "vehicle_exterior_mm_ext.jpg",
+    ],
+  },
+  { id: "99_beech_am", name: "Beechdean AMR #99", swatch: ["#181818", "#d8d8d8"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
+  { id: "showcar", name: "Show Car", swatch: ["#182828", "#888888"], files: ["int_plate.jpg", "sidelightnumber.png", "vehicle_exterior_mm_ext.jpg"] },
 ];
 
 /**
@@ -705,6 +765,31 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
     skins: MX5_GT4_SKINS,
     sound: MX5_GT4_SOUND,
+  },
+  {
+    id: "aston-vantage-gte",
+    classId: "gt3",
+    title: "Aston Martin V8 Vantage GTE",
+    // A naturally aspirated V8 in the front driving the rears [spec ui_car.json, engine.ini (no turbo), drivetrain.ini]
+    sub: "2017 · V8 · rear-wheel drive",
+    badge: "GTE",
+    quality: "own",
+    // Yezhrod's car: model and car by Yezhrod, sound and data by Mach77 and Kallig, animations by MrDK; used with the
+    // author's permission (CREDITS.md, issue #436)
+    credit: {
+      title: "Aston Martin V8 Vantage GTE",
+      author: "Yezhrod",
+      url: "https://www.patreon.com/cw/yezhrod",
+      authorUrl: "https://www.patreon.com/cw/yezhrod",
+      license: "Used with the author's permission",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
+    },
+    physics: "aston-vantage-gte",
+    // The mod's year [spec ui_car.json]
+    year: 2017,
+    modelUrl: "/cars/aston-vantage-gte/model/aston-vantage-gte.glb",
+    skins: ASTON_VANTAGE_GTE_SKINS,
+    sound: ASTON_VANTAGE_GTE_SOUND,
   },
   {
     id: "lc-gt3",

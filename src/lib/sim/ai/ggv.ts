@@ -70,6 +70,17 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
     lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
   },
+  // Measured 2026-12-10 on the soft slicks it starts on. Its braking on the AI's own ABS (autopilotAbs 3 on the car's switch
+  // positions): the tool's semi-pro preset brakes on the driver's ladder for a car with no ABS of its own, which stops it
+  // at 1.09 g from 54 km/h
+  'aston-vantage-gte': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.401, 1.46, 1.531, 1.651, 1.786, 1.992, 2.119, 2.192],
+    brakeG: [1.64, 1.69, 1.78, 1.85, 1.9, 1.96, 2.02, 2.1],
+    accelG: [0.757, 0.631, 0.458, 0.411, 0.282, 0.172, 0.051, -0.033],
+    // 240° of rim lock on its 15.5:1 rack, on a 2.72 m wheelbase
+    lockKappa: Math.tan((240 / 15.5) * (Math.PI / 180)) / 2.72,
+  },
   // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
   // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
   // from 200 km/h, brakes 3 to 5 % softer from 200 (less drag) and pulls 0.08 g more at 306; from 54 km/h it pulls
