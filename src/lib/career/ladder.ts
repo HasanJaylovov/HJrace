@@ -332,7 +332,8 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     tier: 0,
     cars: ["cat04"],
     calendar: ["sachsenring_short", "vir_patriot", "speedvegas", "okayama_piper", "spielberg_south", "barbagallo", "vir_south"],
-    raceKm: 22,
+    // A student endurance is 22 km; at that a short race was three or four laps of these circuits, under four minutes
+    raceKm: 32,
     grid: 8,
     skill: 76,
     promoteTop: 3,
