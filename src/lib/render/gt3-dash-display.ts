@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CarTelemetry } from "@/types/f1";
 import { planarUvGeometry } from "./planar-uv";
+import { backlit, backlitColor } from "./cabin-backlight";
 import type { GlassPatch } from "./wing-mirrors";
 import { perLanguage } from "@/lib/per-language";
 import { text as tx, upperText } from "@/lib/text";
@@ -816,6 +817,8 @@ function bmwSurface(root: THREE.Object3D): Surface | null {
 class LiveScreen {
   private readonly texture: THREE.CanvasTexture;
   private readonly material: THREE.MeshStandardMaterial;
+  /** Lets the screen's glow go from the cabin's backlight (cabin-backlight.ts) */
+  private readonly unlit: () => void;
   private readonly painter: Painter;
   private readonly state = new DashState();
   private lastDrawMs = -Infinity;
@@ -855,12 +858,13 @@ class LiveScreen {
     material.color.setRGB(0.02, 0.02, 0.025);
     material.emissive.set(0xffffff);
     material.emissiveMap = texture;
-    material.emissiveIntensity = SCREEN_GLOW;
     material.roughness = 0.18;
     material.metalness = 0;
     material.defines = { ...material.defines, DECODE_VIDEO_TEXTURE_EMISSIVE: "" };
     material.needsUpdate = true;
     this.material = material;
+    // SCREEN_GLOW in daylight, dimmed at night with the cabin's other screens
+    this.unlit = backlit(material, SCREEN_GLOW);
 
     ctx.setTransform(page.canvasW / page.width, 0, 0, page.canvasH / page.height, 0, 0);
     this.painter = new Painter(ctx, revRange);
@@ -877,6 +881,7 @@ class LiveScreen {
 
   dispose(): void {
     this.surface.detach();
+    this.unlit();
     this.surface.geometry.dispose();
     this.material.dispose();
     this.texture.dispose();
@@ -907,6 +912,8 @@ class ShiftLights {
   private readonly originalGeometry: THREE.BufferGeometry;
   private readonly geometry: THREE.BufferGeometry;
   private readonly material: THREE.MeshBasicMaterial;
+  /** Lets the lenses' glow go from the cabin's backlight (cabin-backlight.ts) */
+  private readonly unlit: () => void;
   private readonly colors: THREE.BufferAttribute;
   /** Each vertex's lens, numbered from the driver's left */
   private readonly lensOf: Int16Array;
@@ -947,6 +954,8 @@ class ShiftLights {
     geometry.setAttribute("color", this.colors);
     this.geometry = geometry;
     this.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // The lit lenses at LED_GLOW in daylight, dimmed at night with the cabin's screens
+    this.unlit = backlitColor(this.material, new THREE.Color(1, 1, 1));
     mesh.geometry = geometry;
     mesh.material = this.material;
     this.paint(0, false);
@@ -968,6 +977,7 @@ class ShiftLights {
   dispose(): void {
     this.mesh.geometry = this.originalGeometry;
     this.mesh.material = this.originalMaterial;
+    this.unlit();
     this.geometry.dispose();
     this.material.dispose();
   }
