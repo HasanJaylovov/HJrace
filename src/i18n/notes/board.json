@@ -133,7 +133,6 @@
   "career.seasons": "How many seasons a career has on the board. # is the number.",
   "career.topSeries": "The highest series a career has reached. {series}: a series name, already translated.",
   "career.points": "A career score. {score}: the number, already formatted. pts = points; keep it short.",
-  "career.yourPlace": "The player's place on the career board. {rank}: their place; {total}: careers on the board. P1 = first place.",
   "career.total": "How many careers are on this discipline's board. # is the number.",
   "career.openCareer": "Screen-reader name of a row that opens that career's seasons and rounds. {name}: a driver's name.",
   "career.status.active": "Small status beside a career still being raced.",

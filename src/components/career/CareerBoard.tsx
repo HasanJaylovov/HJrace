@@ -44,9 +44,20 @@ import {
   type CareerSubmitResult,
 } from "@/lib/career/board-client";
 import { driverNameKey } from "@/lib/net/board-client";
+import { TRACKS } from "@/lib/track-registry";
 import { seriesName, trackLabel } from "./career-ui";
 
 const PAGE = 20;
+
+/** A circuit's name; one this build doesn't list (another player's newer build) reads from its id, never as another circuit */
+function circuitName(trackId: string): string {
+  if (TRACKS.some((t) => t.id === trackId)) return trackLabel(trackId).name;
+  return trackId
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
+}
 
 /** Where the board's data comes from: the network by default, fixtures in the kit */
 export interface CareerBoardSource {
@@ -121,6 +132,9 @@ export const CareerBoard: React.FC<CareerBoardProps> = ({ driver, initialDiscipl
   const [open, setOpen] = useState<CareerBoardRow | null>(null);
   const [attempt, setAttempt] = useState(0);
   const asked = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
+  /** After Show more: the first new row takes the focus (Show more itself is gone on the last page) */
+  const [focusRow, setFocusRow] = useState<number | null>(null);
   const name = driver?.name.trim() || undefined;
 
   useEffect(() => {
@@ -147,15 +161,23 @@ export const CareerBoard: React.FC<CareerBoardProps> = ({ driver, initialDiscipl
     return () => window.removeEventListener("online", again);
   }, [view]);
 
+  useEffect(() => {
+    if (focusRow === null) return;
+    list.current?.querySelectorAll<HTMLElement>('[role="listitem"]')[focusRow]?.focus();
+    setFocusRow(null);
+  }, [focusRow]);
+
   const loadMore = async () => {
     if (view.kind !== "ready" || loadingMore) return;
     const id = asked.current;
+    const had = view.page.rows.length;
     setLoadingMore(true);
     const res = await source.page(discipline, { name, offset: view.page.rows.length, limit: PAGE }).catch(() => null);
     setLoadingMore(false);
     if (id !== asked.current || !res?.ok) return;
     const rows = [...view.page.rows, ...res.value.rows.filter((r) => !view.page.rows.some((x) => x.careerId === r.careerId))];
     setView({ kind: "ready", page: { ...view.page, rows, total: res.value.total, me: res.value.me ?? view.page.me }, more: res.value.rows.length >= PAGE && rows.length < res.value.total });
+    if (rows.length > had) setFocusRow(had);
   };
 
   const choose = (d: CareerDisciplineId) => {
@@ -224,7 +246,7 @@ export const CareerBoard: React.FC<CareerBoardProps> = ({ driver, initialDiscipl
           {view.page.rows.length === 0 ? (
             <EmptyState icon={<Icon name="podium" />}>{tx("empty")}</EmptyState>
           ) : (
-            <div role="list" aria-label={tx("listLabel", { discipline: disciplineName(discipline) })} className="flex flex-col gap-1.5">
+            <div ref={list} role="list" aria-label={tx("listLabel", { discipline: disciplineName(discipline) })} className="flex flex-col gap-1.5">
               {view.page.rows.map((r, i) => (
                 <BoardRow key={`${r.careerId}-${r.rank}`} row={r} mine={isMine(r)} navDefault={i === 0} onOpen={() => setOpen(r)} />
               ))}
@@ -238,8 +260,7 @@ export const CareerBoard: React.FC<CareerBoardProps> = ({ driver, initialDiscipl
             </div>
           ) : null}
           {me && !meInList ? (
-            <div className="sticky bottom-0 z-1 flex flex-col gap-1.5 bg-lc-carbon pt-1.5 pb-0.5 shadow-[0_-12px_12px_-6px_var(--color-lc-carbon)]">
-              <span className="lc-hint">{tx("yourPlace", { rank: me.rank, total: view.page.total })}</span>
+            <div className="sticky bottom-0 z-1 bg-lc-carbon pt-1.5 pb-0.5 shadow-[0_-12px_12px_-6px_var(--color-lc-carbon)]">
               <BoardRow row={me} mine onOpen={() => setOpen(me)} />
             </div>
           ) : null}
@@ -408,7 +429,7 @@ const CareerDetail: React.FC<{
                     {s.rounds.map((r, k) => (
                       <tr key={k} className="border-b border-white/5 last:border-b-0">
                         <td className="lc-data py-1.5 pe-2 text-lc-slate">{k + 1}</td>
-                        <td className="max-w-0 truncate py-1.5 pe-2 text-lc-fog">{trackLabel(r.trackId).name}</td>
+                        <td className="max-w-0 truncate py-1.5 pe-2 text-lc-fog">{circuitName(r.trackId)}</td>
                         <td className="py-1.5 pe-2">{r.dnf ? <Badge tone="bad" size="sm">{tx("dnf")}</Badge> : <PositionBadge position={r.position} player={mine} size="sm" />}</td>
                         <td className="lc-data py-1.5 pe-2 text-end text-lc-fog phone:hidden">{tx("mult", { mult: format.number(r.mult, { maximumFractionDigits: 2 }) })}</td>
                         <td className="lc-data py-1.5 text-end text-lc-chalk">{format.number(r.score)}</td>

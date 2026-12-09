@@ -194,7 +194,6 @@
     "seasons": "{count, plural, one {# season} other {# seasons}}",
     "topSeries": "Highest: {series}",
     "points": "{score} pts",
-    "yourPlace": "You are P{rank} of {total}",
     "total": "{count, plural, one {# career} other {# careers}}",
     "openCareer": "Open {name}''s career",
     "status": {
