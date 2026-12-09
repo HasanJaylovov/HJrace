@@ -59,6 +59,7 @@ import {
   type CollisionMode,
   type ControlEnvelope,
   type ControlMessage,
+  type DirectorAction,
   type LobbyPlayer,
   type LobbySettings,
   type LobbyState,
@@ -69,6 +70,8 @@ import {
   type NetworkVehiclePacket,
   type PeerRaceProgress,
   type QualifyingTime,
+  type RaceFlagRequest,
+  type RaceFlagState,
   type RaceStartInfo,
   type RoomAiDriver,
   type RoomKind,
@@ -632,6 +635,10 @@ export class MultiplayerSyncManager {
   public onSteward?: (msg: Extract<ControlMessage, { type: 'steward' }>) => void;
   /** A room's host: a car's contact report, for its race control */
   public onContactReport?: (peerId: string, msg: Extract<ControlMessage, { type: 'contact' }>) => void;
+  /** A room's host: a race director among its members calls a car (the host makes the call) */
+  public onDirectorCall?: (peerId: string, msg: Extract<ControlMessage, { type: 'director' }>) => void;
+  /** A room's host: a race director among its members asks for a flag (the host shows it) */
+  public onFlagRequest?: (peerId: string, msg: Extract<ControlMessage, { type: 'race_flag' }>) => void;
   /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
   public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
   /**
@@ -660,6 +667,12 @@ export class MultiplayerSyncManager {
   private localReady = false;
   /** Host-side lobby members (not including the host) */
   private members = new Map<string, LobbyPlayer>();
+  /** Guest: joins (or is in the room) to watch, not to drive */
+  private localWatch = false;
+  /** Host: runs its room's races from outside them, not driving (a spectator on its own grid) */
+  private hostWatching = false;
+  /** Host: the flag its race director showed over the race in progress (race-flags.ts); null: green */
+  private raceFlag: RaceFlagState | null = null;
   /** Host: when each member was last heard from (any message or state packet; performance.now ms) */
   private memberSeenMs = new Map<string, number>();
   /** Host: members dropped for silence, kept so their next packet puts them back (a guest only says hello once) */
@@ -1188,7 +1201,7 @@ export class MultiplayerSyncManager {
     }
     let ws: WebSocket;
     try {
-      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}&v=${PROTOCOL_VERSION}${this.roomKeyParam()}`);
+      ws = this.openRoomServer(`/rooms/${encodeURIComponent(roomCode)}?role=guest&token=${this.guestToken}&v=${PROTOCOL_VERSION}${this.roomKeyParam()}${this.localWatch ? '&watch=1' : ''}`);
     } catch {
       this.emitStatus({ state: 'error', roomCode: '', statusText: BROKER_UNREACHABLE() });
       return;
@@ -1761,7 +1774,10 @@ export class MultiplayerSyncManager {
 
   /** Host: a guest whose state came over WebRTC lately, in a server-relayed room (its socket is down for now) */
   private isP2pFallback(entry: WebRtcPeerEntry, nowMs: number): boolean {
-    return this.roomRelay === 'server' && entry.p2pStateMs !== undefined && nowMs - entry.p2pStateMs < P2P_FALLBACK_MS;
+    if (this.roomRelay !== 'server') return false;
+    // A spectator: the room server never sends it the cars (it costs nothing there), the host does
+    if (entry.gamePeerId && this.members.get(entry.gamePeerId)?.spectator) return true;
+    return entry.p2pStateMs !== undefined && nowMs - entry.p2pStateMs < P2P_FALLBACK_MS;
   }
 
   /** Host: any guest on the WebRTC fallback just now */
@@ -1829,6 +1845,7 @@ export class MultiplayerSyncManager {
       ai: true,
       aiMax: MAX_ROOM_AI,
       timed: true,
+      ...(this.localWatch ? { watch: true as const } : {}),
     };
   }
 
@@ -2207,7 +2224,7 @@ export class MultiplayerSyncManager {
   /** Host: eligible player ids for qualifying/racing (excludes peers whose car violates the room's class/spec lock) */
   private eligibleLobbyPeerIds(): string[] {
     return this.lobbyPlayers()
-      .filter((p) => isVehicleAllowed(p.vehicle, this.lobbySettings, { allowUnspecified: true }))
+      .filter((p) => !p.spectator && isVehicleAllowed(p.vehicle, this.lobbySettings, { allowUnspecified: true }))
       .map((p) => p.peerId);
   }
 
@@ -2337,6 +2354,7 @@ export class MultiplayerSyncManager {
       qualifying,
     };
     this.activeRace = start;
+    this.raceFlag = null;
     const racingAi = ai.filter((a) => grid.includes(a.id));
     this.raceAi = racingAi.length > 0 ? racingAi.map((a) => ({ ...a })) : null;
     this.sendControl({ type: 'start', start });
@@ -2383,6 +2401,82 @@ export class MultiplayerSyncManager {
   /** A room's host: a race control call, to everyone */
   public sendSteward(msg: Extract<ControlMessage, { type: 'steward' }>): void {
     if (this.isHost) this.sendControl(msg);
+  }
+
+  /**
+   * Watch, don't drive: a guest joins (or stays) as a spectator; a host runs its room's races from outside them. Off
+   * the grid from the next race on
+   */
+  public setWatching(on: boolean): void {
+    if (this.isHost) {
+      if (this.hostWatching === on) return;
+      this.hostWatching = on;
+      this.broadcastLobby();
+      return;
+    }
+    if (this.localWatch === on) return;
+    this.localWatch = on;
+    if (on) this.localReady = false;
+    if (this.hostId) this.sendControl(this.helloMessage());
+  }
+
+  /** This client watches its room's races rather than drives them */
+  public get watching(): boolean {
+    return this.isHost ? this.hostWatching : this.localWatch;
+  }
+
+  /** Host: makes a member a race director (its calls and flags go through the host), or no longer one */
+  public setDirector(peerId: string, on: boolean): boolean {
+    if (!this.isHost) return false;
+    const m = this.members.get(peerId);
+    if (!m || (m.director === true) === on) return false;
+    if (on) m.director = true;
+    else delete m.director;
+    this.broadcastLobby();
+    return true;
+  }
+
+  /** This client is a race director of its room: its host, or a member the host made one */
+  public get isDirector(): boolean {
+    if (this.isHost) return !this.inScheduledRace;
+    return this.lobby?.players.some((p) => p.peerId === this.localPeerId && p.director === true) ?? false;
+  }
+
+  /** A race director who is not the host: a call for a car in the race in progress, to the host */
+  public sendDirectorCall(peer: string, action: DirectorAction): boolean {
+    const race = this.activeRace;
+    if (this.isHost || !race || !this.hostId || !this.isDirector) return false;
+    this.sendControl({ type: 'director', id: race.id, peer, action }, this.hostId);
+    return true;
+  }
+
+  /** A race director who is not the host: a flag over the race in progress, asked of the host */
+  public sendFlagRequest(flag: RaceFlagRequest): boolean {
+    const race = this.activeRace;
+    if (this.isHost || !race || !this.hostId || !this.isDirector) return false;
+    this.sendControl({ type: 'race_flag', id: race.id, flag }, this.hostId);
+    return true;
+  }
+
+  /** Host: the flag over the race in progress, to everyone with the lobby */
+  public setRaceFlag(flag: RaceFlagState | null): void {
+    if (!this.isHost) return;
+    this.raceFlag = flag;
+    this.broadcastLobby();
+  }
+
+  /**
+   * Host: the race in progress stopped and started again: from `grid` (the order at a red flag), or as the lobby lines
+   * it up when absent. Null when no race runs
+   */
+  public restartRace(grid?: string[]): RaceStartInfo | null {
+    if (!this.isHost || !this.activeRace || this.inScheduledRace) return null;
+    const present = new Set([...this.eligibleLobbyPeerIds(), ...this.lobbyAi().map((a) => a.id)]);
+    const forced = grid ? grid.filter((id) => present.has(id)) : undefined;
+    // Anyone who joined since goes on at the back
+    if (forced) for (const id of present) if (!forced.includes(id)) forced.push(id);
+    this.abortRace();
+    return this.launchRaceInternal(undefined, forced, undefined, true);
   }
 
   /**
@@ -2444,6 +2538,8 @@ export class MultiplayerSyncManager {
       trackId: this.localTrackId,
       ready: true,
       isHost: true,
+      ...(this.hostWatching ? { spectator: true as const } : {}),
+      director: true,
     };
     const raw = [me, ...this.members.values()];
     const codes = dedupeDriverCodes(raw.map((p) => ({ id: p.peerId, code: p.code, name: p.name })));
@@ -2464,6 +2560,7 @@ export class MultiplayerSyncManager {
       roomKind: this.inScheduledRace ? 'public' : 'private',
       session: this.activeQualifying ? { ...this.activeQualifying } : undefined,
     };
+    if (this.raceFlag && this.activeRace && this.raceFlag.id === this.activeRace.id) lobby.raceFlag = { ...this.raceFlag };
     const ai = this.lobbyAi();
     if (ai.length > 0) lobby.ai = ai.map((a) => ({ ...a }));
     this.setLobby(lobby);
@@ -2587,7 +2684,9 @@ export class MultiplayerSyncManager {
             this.refuseVersion(from, via);
             break;
           }
-          const vehicleOk = isVehicleAllowed(msg.vehicle, this.lobbySettings, { allowUnspecified: true });
+          // A spectator's car is none of the room's business: it never races it
+          const vehicleOk = msg.watch === true || isVehicleAllowed(msg.vehicle, this.lobbySettings, { allowUnspecified: true });
+          const was = this.members.get(from) ?? this.lapsedMembers.get(from);
           this.lapsedMembers.delete(from);
           this.members.set(from, {
             peerId: from,
@@ -2596,8 +2695,10 @@ export class MultiplayerSyncManager {
             color: msg.color,
             vehicle: msg.vehicle,
             trackId: msg.trackId,
-            ready: vehicleOk ? (this.members.get(from)?.ready ?? false) : false,
+            ready: vehicleOk && !msg.watch ? (was?.ready ?? false) : false,
             isHost: false,
+            ...(msg.watch ? { spectator: true as const } : {}),
+            ...(was?.director ? { director: true as const } : {}),
           });
           this.memberSeenMs.set(from, this.clock());
           if (!vehicleOk) {
@@ -2616,7 +2717,10 @@ export class MultiplayerSyncManager {
         if (this.isHost) {
           const m = this.members.get(from);
           if (m) {
-            if (msg.ready && !isVehicleAllowed(m.vehicle, this.lobbySettings, { allowUnspecified: true })) {
+            if (m.spectator) {
+              // A spectator doesn't race: never ready
+              m.ready = false;
+            } else if (msg.ready && !isVehicleAllowed(m.vehicle, this.lobbySettings, { allowUnspecified: true })) {
               m.ready = false;
               this.sendControl(
                 { type: 'refuse', reason: 'car_class', carClass: this.lobbySettings.carClass, vehicle: this.lobbySettings.vehicle },
@@ -2747,6 +2851,13 @@ export class MultiplayerSyncManager {
         break;
       case 'contact':
         if (this.isHost) this.onContactReport?.(from, msg);
+        break;
+      case 'director':
+        // Only from a member the host made race director, for the race in progress
+        if (this.isHost && this.members.get(from)?.director && this.activeRace?.id === msg.id) this.onDirectorCall?.(from, msg);
+        break;
+      case 'race_flag':
+        if (this.isHost && this.members.get(from)?.director && this.activeRace?.id === msg.id) this.onFlagRequest?.(from, msg);
         break;
       case 'quali_lap':
         if (this.isHost && this.activeQualifying && msg.id === this.activeQualifying.id) {

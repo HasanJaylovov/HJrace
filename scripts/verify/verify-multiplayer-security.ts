@@ -621,6 +621,56 @@ let manualChecks: Promise<void> = Promise.resolve();
   })();
 }
 
+// 9. A league's race control: spectators off the grid, race directors only by the host's say ----------------------------
+{
+  const host = new MultiplayerSyncManager();
+  host.hostLocal();
+  const i = internals(host);
+  const drv = connect(host, 'remote_drv');
+  const fan = connect(host, 'remote_fan');
+  const rd = connect(host, 'remote_rd');
+  sendCtl(drv, 'peer_drv', { type: 'hello', name: 'Driver', code: 'DRV', color: '#ff0000', ...VERSIONS });
+  sendCtl(fan, 'peer_fan', { type: 'hello', name: 'Fan', code: 'FAN', color: '#00ff00', ...VERSIONS, watch: true });
+  // A guest's hello can't make it race director (the field isn't even on the wire)
+  sendCtl(rd, 'peer_rd', { type: 'hello', name: 'Steward', code: 'STW', color: '#0000ff', ...VERSIONS, director: true });
+  const inLobby = (id: string) => host.lobby?.players.find((p) => p.peerId === id);
+  check('a spectator joins the lobby marked as one', inLobby('peer_fan')?.spectator === true && inLobby('peer_drv')?.spectator === undefined);
+  check("a guest can't make itself race director", inLobby('peer_rd')?.director === undefined);
+  check('the host is a race director', inLobby(host.localPeerId)?.director === true && host.isDirector);
+  sendCtl(fan, 'peer_fan', { type: 'ready', ready: true });
+  check("a spectator can't be ready", inLobby('peer_fan')?.ready === false);
+  check('the host makes a member race director', host.setDirector('peer_rd', true) && inLobby('peer_rd')?.director === true);
+  sendCtl(rd, 'peer_rd', { type: 'hello', name: 'Steward', code: 'STW', color: '#0000ff', ...VERSIONS });
+  check("a member's hello again keeps the host's say", inLobby('peer_rd')?.director === true);
+  const calls: string[] = [];
+  const flags: string[] = [];
+  host.onDirectorCall = (from, msg) => calls.push(`${from}:${msg.peer}:${msg.action.kind}`);
+  host.onFlagRequest = (from, msg) => flags.push(`${from}:${msg.flag.kind}`);
+  const start = host.startRace();
+  check('a spectator gets no grid slot', start !== null && !start.grid.includes('peer_fan') && start.grid.includes('peer_drv') && start.grid.includes('peer_rd'), start?.grid.join());
+  const id = start?.id ?? '';
+  sendCtl(rd, 'peer_rd', { type: 'director', id, peer: 'peer_drv', action: { kind: 'drive_through' } });
+  sendCtl(rd, 'peer_rd', { type: 'race_flag', id, flag: { kind: 'fcy', limitKmh: 60 } });
+  sendCtl(drv, 'peer_drv', { type: 'director', id, peer: 'peer_rd', action: { kind: 'dq' } });
+  sendCtl(fan, 'peer_fan', { type: 'race_flag', id, flag: { kind: 'red' } });
+  sendCtl(rd, 'peer_rd', { type: 'director', id: 'old-race', peer: 'peer_drv', action: { kind: 'dq' } });
+  check("a race director's call reaches the host; nobody else's, nor one for another race", calls.join() === 'peer_rd:peer_drv:drive_through', calls.join());
+  check("a race director's flag reaches the host; a spectator's doesn't", flags.join() === 'peer_rd:fcy', flags.join());
+  // Not passed on: a call is the host's to make
+  const typesTo = (e: Entry) => e.ctl.sent.map((m) => (typeof m === 'string' ? (JSON.parse(m) as { ctl: { type: string } }).ctl.type : ''));
+  check("a race director's messages aren't relayed to the other guests", !typesTo(drv).includes('director') && !typesTo(fan).includes('race_flag'));
+  host.setDirector('peer_rd', false);
+  sendCtl(rd, 'peer_rd', { type: 'director', id, peer: 'peer_drv', action: { kind: 'warning' } });
+  check('a race director no more is not heard', calls.length === 1);
+  host.setRaceFlag({ id, kind: 'fcy', n: 1, atS: 30, limitKmh: 60 });
+  check("the race's flag goes out in the lobby", host.lobby?.raceFlag?.kind === 'fcy' && host.lobby.raceFlag.limitKmh === 60);
+  const again = host.restartRace();
+  check('a restart starts a new race without the spectator, the flag gone', again !== null && again.id !== id && !again.grid.includes('peer_fan') && host.lobby?.raceFlag === undefined, again?.grid.join());
+  host.setWatching(true);
+  check("a host watching isn't on the next grid", host.watching && inLobby(host.localPeerId)?.spectator === true && host.startRace()?.grid.includes(host.localPeerId) === false);
+  void i;
+}
+
 void manualChecks.then(() => {
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
