@@ -159,8 +159,9 @@ class Bucket {
   private readonly geometry: THREE.BufferGeometry;
   private data: THREE.InstancedInterleavedBuffer;
   private readonly stride: number;
-  private readonly min = new THREE.Vector3();
-  private readonly max = new THREE.Vector3();
+  /** How far its instances reach (begin empties it; a bucket made part-way through a fill starts empty too, not at the origin) */
+  private readonly min = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private readonly max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
   private readonly radius: number;
 
   constructor(
