@@ -209,7 +209,7 @@ import {
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
 import { playerTyreFit } from "@/lib/sim/player-tyre-call";
-import { CAMERA_MODES, chaseOutsideMirrors, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode } from "@/lib/render/camera-modes";
+import { cabinExposureFor, CAMERA_MODES, chaseOutsideMirrors, DEFAULT_DRIVING_CAMERA, FALLBACK_COCKPIT_FOV_DEG, isChaseCameraMode } from "@/lib/render/camera-modes";
 import type { FreeCameraInput } from "@/lib/render/free-camera";
 import { createGroundHit } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import { OnboardViews } from "@/lib/render/onboard-views";
@@ -10042,6 +10042,8 @@ export class DriveSession {
           light: skyLight,
           has3dWiper: playerExtFx?.has3dWipers ?? false,
         });
+        // A closed cabin is exposed brighter than the world outside it (camera-modes.ts cabinExposureFor)
+        env.setViewExposure(cabinExposureFor(mode, carHasClosedCockpit(rainCockpitCarId)));
         env.update(physics.worldPosition, camera);
         postFx.setSunGlare(env.sunGlare);
         offscreenPosesFresh = false;
