@@ -36,7 +36,7 @@ import { BRIDGE_SHELLS, bridgeCommands, type BridgeShell, defaultBridgeShell, NO
 import { launcherRunsFfb } from "@/lib/mods/launcher-imports";
 import { captureWheelButton, parseRotation, ROTATION_MAX_DEG, ROTATION_MIN_DEG, wheelTypePatch } from "@/lib/input/wheel-setup";
 import { DISCONNECTED_MESSAGE, isFatalHidStatus, NONE_SELECTED_MESSAGE, PAIR_MESSAGE, type WebHidFfbStatus } from "@/lib/input/webhid-ffb";
-import { hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
+import { bridgeDrivesWheel, hidPlatform, isHidOpenRefusal, udevCommands, type HidPlatform } from "@/lib/input/hid-platform";
 import { SUPPORT_LABEL, type SupportLevel, WHEEL_SUPPORT, WHEEL_SUPPORT_SUMMARY } from "@/lib/input/wheel-support";
 import { DEFAULT_PLAYER_SETTINGS } from "@/lib/settings/player-settings";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -363,8 +363,8 @@ function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
   }
-  // The bridge drives a wheel on Windows only (#280): elsewhere, how to start it is no help
-  if (platform !== null && platform !== "windows" && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
+  // The bridge drives a wheel on Windows, and an RS50 / G PRO on macOS (#280): elsewhere, how to start it is no help
+  if (platform !== null && !bridgeDrivesWheel(platform) && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
     return <StatusLine tone="warn" state={tx("off")}>{tx("offLineNotWindows")}</StatusLine>;
   }
   if (status.connection === "unreachable") {
@@ -1219,8 +1219,8 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
   const testOff = !w.ffbEnabled ? "" : canTestDirection(ffb, hidActive) ? null : tx("needsWheel");
   const browserBlock = useFfbBrowserBlock();
   const platform = useHidPlatform();
-  // Blocked off Windows, the bridge can't help either: the line at the top of Forces says all there is
-  const bridgeHelps = !browserBlock || platform === "windows";
+  // Blocked where the bridge drives no wheel, it can't help either: the line at the top of Forces says all there is
+  const bridgeHelps = !browserBlock || (platform !== null && bridgeDrivesWheel(platform));
   return (
     <>
       {/* The retired Electron app only, in Simple and Advanced and with force feedback off: its WebHID doesn't work */}

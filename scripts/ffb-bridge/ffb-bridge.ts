@@ -5,21 +5,26 @@
  * WebSocket and this script pipes it to FfbHelper.exe (scripts/ffb-bridge/FfbHelper.cs), a small DirectInput program
  * that plays a constant-force effect on the wheel, the mechanism native PC sims use. The helper
  * is compiled on first run with the C# compiler that ships with Windows (.NET Framework 4.x): nothing is downloaded.
+ * On macOS the helper is FfbHelperMac (scripts/ffb-bridge/FfbHelperMac.c), which drives a Logitech RS50 or G PRO
+ * (PC mode) through the base's own force stream, the way the Linux driver for these bases does; it is compiled on first
+ * run with clang from the Xcode command line tools (xcode-select --install), and its cap defaults to 35 % there.
  *
  *   npm run ffb                     drive the first force-feedback wheel
  *   npm run ffb -- --list           list game controllers and their force-feedback support
  *   npm run ffb -- --info           each force-feedback device's axes and constant-force support
  *   npm run ffb -- --device "R9"    pick the wheel by (part of) its name
  *   npm run ffb -- --max 0.6        cap the output at 60 % of the strength set in the wheel's own software
+ *                                   (or FFB_MAX=0.6 npm run ffb; on macOS the cap is 0.35 unless one is given)
  *   npm run ffb -- --dry-run        no wheel: log what would be sent (checks the sim → bridge → helper pipeline)
  *   npm run ffb -- --direction 0    if Test direction moves nothing: the other DirectInput direction convention
  *                                   (if it pulls left first, turn on Invert in the game instead: see FfbHelper.cs)
  *   npm run ffb -- --telemetry-only no force feedback: relay telemetry only
  *
- * Force feedback needs Windows. The bridge opens the wheel only while the game sends force through it, and lets it go
- * a few seconds after that stops, so a bridge kept running for telemetry never holds a wheel the page drives over
- * WebHID. Without a usable wheel (none found, or it refused the effect) the bridge keeps running and relays telemetry
- * only; on macOS and Linux it always runs that way.
+ * Force feedback needs Windows, or macOS with a Logitech RS50 / G PRO. The bridge opens the wheel only while the game
+ * sends force through it, and lets it go a few seconds after that stops, so a bridge kept running for telemetry never
+ * holds a wheel the page drives over WebHID. Without a usable wheel (none found, or it refused the effect) the bridge
+ * keeps running and relays telemetry only; on Linux it always runs that way. On macOS the terminal that runs it may
+ * need Input Monitoring (System Settings → Privacy & Security) before it may open the wheel.
  *
  * Then turn on Force feedback in the game's Settings → Force feedback (the bridge takes over whenever Force feedback →
  * Connection → Browser connection is off, or can't drive the wheel). Only pages served from this PC may connect (any
@@ -55,8 +60,12 @@ import {
 } from "./bridge-core";
 
 const PORT = Number(process.env.FFB_PORT ?? BRIDGE_PORT);
-const HELPER_SRC = resolve(process.cwd(), "scripts/ffb-bridge/FfbHelper.cs");
-const HELPER_EXE = resolve(process.cwd(), "scripts/ffb-bridge/bin/FfbHelper.exe");
+const isWindows = process.platform === "win32";
+const isMac = process.platform === "darwin";
+const HELPER_SRC = resolve(process.cwd(), isMac ? "scripts/ffb-bridge/FfbHelperMac.c" : "scripts/ffb-bridge/FfbHelper.cs");
+const HELPER_EXE = resolve(process.cwd(), isMac ? "scripts/ffb-bridge/bin/FfbHelperMac" : "scripts/ffb-bridge/bin/FfbHelper.exe");
+/** The helper's cap on macOS when neither --max nor FFB_MAX gives one: a new driver for direct-drive bases starts gently */
+const MAC_DEFAULT_MAX = "0.35";
 const ALLOW = parseAllowedOrigins(process.env.FFB_ALLOW_ORIGIN);
 for (const bad of ALLOW.rejected) console.warn(`FFB_ALLOW_ORIGIN: "${bad}" is not a web address (such as https://librecorsa.org); left out.`);
 
@@ -80,9 +89,23 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-/** Compiles FfbHelper.exe when it is missing or older than its source */
+/** Compiles FfbHelperMac with clang from the Xcode command line tools */
+function buildMacHelper(): void {
+  mkdirSync(dirname(HELPER_EXE), { recursive: true });
+  console.log("Building FfbHelperMac …");
+  const r = spawnSync(
+    "clang",
+    ["-O2", "-Wall", HELPER_SRC, "-o", HELPER_EXE, "-framework", "IOKit", "-framework", "CoreFoundation"],
+    { encoding: "utf8" }
+  );
+  if (r.error) fail("clang was not found: install the Xcode command line tools (xcode-select --install), then run npm run ffb again.");
+  if (r.status !== 0) fail(`Building the force-feedback helper failed:\n${r.stdout}${r.stderr}`);
+}
+
+/** Compiles the helper (FfbHelper.exe, or FfbHelperMac on macOS) when it is missing or older than its source */
 function ensureHelper(): void {
   if (existsSync(HELPER_EXE) && statSync(HELPER_EXE).mtimeMs >= statSync(HELPER_SRC).mtimeMs) return;
+  if (isMac) return buildMacHelper();
   const windir = process.env.WINDIR ?? "C:\\Windows";
   const csc = [
     join(windir, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"),
@@ -145,17 +168,32 @@ function readFrames(buf: Buffer, onFrame: (opcode: number, payload: Buffer) => v
 // ---- Main
 
 const args = process.argv.slice(2);
-const isWindows = process.platform === "win32";
 
 if (args.includes("--list") || args.includes("--info")) {
-  if (!isWindows) fail("Listing wheels uses DirectInput and runs on Windows only.");
+  if (!isWindows) {
+    fail(
+      isMac
+        ? "Listing wheels uses DirectInput and runs on Windows only. On macOS the bridge drives a Logitech RS50 or G PRO in PC mode."
+        : "Listing wheels uses DirectInput and runs on Windows only."
+    );
+  }
   ensureHelper();
   const r = spawnSync(HELPER_EXE, [args.includes("--info") ? "--info" : "--list"], { stdio: "inherit" });
   process.exit(r.status ?? 0);
 }
 
-const telemetryOnly = args.includes("--telemetry-only") || !isWindows;
-if (!isWindows) console.log("Force feedback through the bridge needs Windows; relaying telemetry only.");
+/** Windows drives any DirectInput wheel; macOS a Logitech RS50 / G PRO (FfbHelperMac.c); elsewhere telemetry only */
+const forceCapable = isWindows || isMac;
+const telemetryOnly = args.includes("--telemetry-only") || !forceCapable;
+if (!forceCapable) console.log("Force feedback through the bridge needs Windows, or macOS with a Logitech RS50 / G PRO; relaying telemetry only.");
+
+/** The helper's options: the bridge's own, with --max from FFB_MAX when not given (on macOS MAC_DEFAULT_MAX when neither is) */
+function helperArgs(): string[] {
+  if (args.includes("--max")) return args;
+  const max = process.env.FFB_MAX?.trim() || (isMac ? MAC_DEFAULT_MAX : "");
+  return max ? [...args, "--max", max] : args;
+}
+
 // Built now, so a build error shows at start rather than at the first force
 if (!telemetryOnly) ensureHelper();
 
@@ -214,7 +252,7 @@ function helperExited(h: ChildProcessWithoutNullStreams, why: string) {
 /** Opens the wheel: the helper starts on the first force (or direction test) the page sends, never before */
 function startHelper(test: boolean) {
   if (helper || telemetryOnly || shuttingDown || !mayStartHelper(Date.now(), helperFailedAtMs, test)) return;
-  const h = spawn(HELPER_EXE, args, { windowsHide: true });
+  const h = spawn(HELPER_EXE, helperArgs(), { windowsHide: true });
   helper = h;
   setStatus({ ok: false, device: null, axes: 0, error: "Opening the wheel" });
   // A force write that lands after the helper died but before its "exit" raises EPIPE here; "exit" handles the rest
