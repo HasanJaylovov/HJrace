@@ -540,21 +540,26 @@ function withAdaptive(season: SeasonState, series: CareerSeries, skill?: number)
  * The same run when there is nothing to settle (every season this build wrote)
  */
 export function settleAdaptive(run: CareerRun): CareerRun {
-  const season = run.season;
-  if (!season?.race?.adaptive) return run;
+  const season = run.season ? settledSeason(run.season) : run.season;
+  return season === run.season ? run : { ...run, season };
+}
+
+/** One season settled as `settleAdaptive` says (the same season when there is nothing to settle) */
+function settledSeason(season: SeasonState): SeasonState {
+  if (!season.race?.adaptive) return season;
   const series = seriesById(season.seriesId);
-  if (!series) return run;
+  if (!series) return season;
   const skill = season.adaptiveSkill;
   if (typeof skill !== "number" || !Number.isFinite(skill)) {
     const start = clampAdaptiveSkill(series, aiSkillFor(series, season.race.aiLevel));
-    return { ...run, season: { ...season, adaptiveSkill: start, race: { ...season.race, aiLevel: fixedLevelFor(series, start) } } };
+    return { ...season, adaptiveSkill: start, race: { ...season.race, aiLevel: fixedLevelFor(series, start) } };
   }
   if (isReleasedSeries(season.seriesId) && season.race.aiLevel !== fixedLevelFor(series, clampAdaptiveSkill(series, skill))) {
     const { adaptive: _on, ...race } = season.race;
     void _on;
-    return { ...run, season: { ...season, race } };
+    return { ...season, race };
   }
-  return run;
+  return season;
 }
 
 /**
@@ -562,7 +567,9 @@ export function settleAdaptive(run: CareerRun): CareerRun {
  * the season before (adaptive AI too: its skill carried over in the same series, a season raced again; from the start
  * in another)
  */
-export function newSeason(run: CareerRun, seriesId: string, content: CareerContent, attempt = 1, prev?: SeasonState): SeasonState | null {
+export function newSeason(run: CareerRun, seriesId: string, content: CareerContent, attempt = 1, before?: SeasonState): SeasonState | null {
+  // The season before as this build reads it (one an older build finished may hold a fixed level it kept `adaptive` beside)
+  const prev = before ? settledSeason(before) : before;
   const series = seriesById(seriesId);
   if (!series) return null;
   const { calendar, cars } = seriesContent(series, content);
