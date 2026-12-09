@@ -310,7 +310,10 @@
       "watch": "Chỉ xem, không lái",
       "watchHint": "Theo dõi bất kỳ xe nào bằng camera TV. Từ cuộc đua sau, bạn sẽ không có mặt trên hàng xuất phát.",
       "hostWatch": "Điều hành cuộc đua từ bên ngoài, không lái",
-      "hostWatchHint": "Bạn xem và điều hành các cuộc đua từ camera TV, ngoài hàng xuất phát. Trình duyệt của bạn vẫn đang vận hành phòng, nên hãy giữ nó mở."
+      "hostWatchHint": "Bạn xem và điều hành các cuộc đua từ camera TV, ngoài hàng xuất phát. Trình duyệt của bạn vẫn đang vận hành phòng, nên hãy giữ nó mở.",
+      "entry": "Số xe và đội",
+      "entryTitle": "Đặt số xe và đội cho {name}",
+      "numberTitle": "Số xe {number}"
     },
     "room": {
       "connected": "{count} đã kết nối",
@@ -442,6 +445,18 @@
       "logNfa": "Không xử phạt",
       "logRemoved": "Đã bị loại khỏi cuộc đua",
       "logGhost": "Chế độ bóng ma trong {seconds} s"
+    },
+    "entry": {
+      "title": "Số xe và đội: {name}",
+      "number": "Số xe",
+      "numberHint": "Tối đa 3 chữ số. 07 và 7 là hai số khác nhau.",
+      "badNumber": "Số xe gồm 1 đến 3 chữ số",
+      "taken": "{name} đã dùng số {number}",
+      "team": "Đội",
+      "teamHint": "Để trống nếu không có đội",
+      "kept": "Được lưu theo tên tay đua này trên thiết bị này, cho cả đêm đua sau. Hiện trong phòng chờ, cho khán giả và trong tệp kết quả.",
+      "save": "Lưu",
+      "cancel": "Hủy"
     }
   },
   "pauseMenu": {

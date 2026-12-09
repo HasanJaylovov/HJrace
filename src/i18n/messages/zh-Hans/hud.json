@@ -310,7 +310,10 @@
       "watch": "只观赛，不驾驶",
       "watchHint": "用转播镜头跟随任意车辆。从下一场比赛起，你不会出现在起跑排位上。",
       "hostWatch": "不驾驶，从场外主持比赛",
-      "hostWatchHint": "你在起跑排位之外，通过转播镜头观看并主持比赛。房间仍由你的浏览器运行，请保持打开。"
+      "hostWatchHint": "你在起跑排位之外，通过转播镜头观看并主持比赛。房间仍由你的浏览器运行，请保持打开。",
+      "entry": "车号与车队",
+      "entryTitle": "设置 {name} 的车号与车队",
+      "numberTitle": "车号 {number}"
     },
     "room": {
       "connected": "已连接 {count} 人",
@@ -442,6 +445,18 @@
       "logNfa": "不予处分",
       "logRemoved": "已移出赛事",
       "logGhost": "进入幽灵模式 {seconds} 秒"
+    },
+    "entry": {
+      "title": "车号与车队：{name}",
+      "number": "车号",
+      "numberHint": "最多 3 位数字。07 和 7 是不同的车号。",
+      "badNumber": "车号为 1 到 3 位数字",
+      "taken": "{name} 已在使用 {number} 号",
+      "team": "车队",
+      "teamHint": "没有车队就留空",
+      "kept": "按此车手的名字保存在本设备上，下次比赛之夜也沿用。显示在大厅、观众画面和成绩文件中。",
+      "save": "保存",
+      "cancel": "取消"
     }
   },
   "pauseMenu": {

@@ -310,7 +310,10 @@
       "watch": "Watch, don't drive",
       "watchHint": "Follow any car with the TV cameras. You're left off the grid from the next race.",
       "hostWatch": "Run the race from outside, don't drive",
-      "hostWatchHint": "You watch and direct the races from the TV cameras, off the grid. Your browser still runs the room, so keep it open."
+      "hostWatchHint": "You watch and direct the races from the TV cameras, off the grid. Your browser still runs the room, so keep it open.",
+      "entry": "Number and team",
+      "entryTitle": "Set {name}'s car number and team",
+      "numberTitle": "Car number {number}"
     },
     "room": {
       "connected": "{count} connected",
@@ -442,6 +445,18 @@
       "logNfa": "No further action",
       "logRemoved": "Removed from the race",
       "logGhost": "Ghosted for {seconds} s"
+    },
+    "entry": {
+      "title": "Number and team: {name}",
+      "number": "Car number",
+      "numberHint": "Up to 3 digits. 07 and 7 are different numbers.",
+      "badNumber": "A car number is 1 to 3 digits",
+      "taken": "{name} already has number {number}",
+      "team": "Team",
+      "teamHint": "Leave it empty for no team",
+      "kept": "Kept for this driver's name on this device, for the next race night too. Shown in the lobby, to spectators and in the results file.",
+      "save": "Save",
+      "cancel": "Cancel"
     }
   },
   "pauseMenu": {

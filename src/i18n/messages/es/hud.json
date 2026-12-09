@@ -310,7 +310,10 @@
       "watch": "Mirar sin conducir",
       "watchHint": "Sigue a cualquier auto con las cámaras de TV. Desde la próxima carrera no estarás en la parrilla.",
       "hostWatch": "Dirigir la carrera desde fuera, sin conducir",
-      "hostWatchHint": "Miras y diriges las carreras desde las cámaras de TV, fuera de la parrilla. Tu navegador sigue manteniendo la sala, así que déjalo abierto."
+      "hostWatchHint": "Miras y diriges las carreras desde las cámaras de TV, fuera de la parrilla. Tu navegador sigue manteniendo la sala, así que déjalo abierto.",
+      "entry": "Número y equipo",
+      "entryTitle": "Asignar número y equipo a {name}",
+      "numberTitle": "Número {number}"
     },
     "room": {
       "connected": "Conectados: {count}",
@@ -442,6 +445,18 @@
       "logNfa": "Sin más acciones",
       "logRemoved": "Retirado de la carrera",
       "logGhost": "En modo fantasma {seconds} s"
+    },
+    "entry": {
+      "title": "Número y equipo: {name}",
+      "number": "Número del auto",
+      "numberHint": "Hasta 3 dígitos. 07 y 7 son números distintos.",
+      "badNumber": "Un número tiene de 1 a 3 dígitos",
+      "taken": "{name} ya tiene el número {number}",
+      "team": "Equipo",
+      "teamHint": "Déjalo vacío para no tener equipo",
+      "kept": "Se guarda con el nombre de este piloto en este dispositivo, también para la próxima noche de carreras. Se ve en la sala, para los espectadores y en el archivo de resultados.",
+      "save": "Guardar",
+      "cancel": "Cancelar"
     }
   },
   "pauseMenu": {

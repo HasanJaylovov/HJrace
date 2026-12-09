@@ -310,7 +310,10 @@
       "watch": "Zuschauen statt fahren",
       "watchHint": "Verfolge jedes Auto mit den TV-Kameras. Ab dem nächsten Rennen stehst du nicht mehr in der Startaufstellung.",
       "hostWatch": "Das Rennen von außen leiten statt fahren",
-      "hostWatchHint": "Du schaust zu und leitest die Rennen über die TV-Kameras, ohne Startplatz. Dein Browser betreibt weiter den Raum, lass ihn also offen."
+      "hostWatchHint": "Du schaust zu und leitest die Rennen über die TV-Kameras, ohne Startplatz. Dein Browser betreibt weiter den Raum, lass ihn also offen.",
+      "entry": "Nummer und Team",
+      "entryTitle": "Startnummer und Team für {name} festlegen",
+      "numberTitle": "Startnummer {number}"
     },
     "room": {
       "connected": "{count} verbunden",
@@ -442,6 +445,18 @@
       "logNfa": "Keine weitere Maßnahme",
       "logRemoved": "Aus dem Rennen genommen",
       "logGhost": "Für {seconds} s als Ghost"
+    },
+    "entry": {
+      "title": "Nummer und Team: {name}",
+      "number": "Startnummer",
+      "numberHint": "Bis zu 3 Ziffern. 07 und 7 sind verschiedene Nummern.",
+      "badNumber": "Eine Startnummer hat 1 bis 3 Ziffern",
+      "taken": "{name} hat schon die Nummer {number}",
+      "team": "Team",
+      "teamHint": "Leer lassen für kein Team",
+      "kept": "Wird für den Namen dieser Person auf diesem Gerät gespeichert, auch für den nächsten Rennabend. Sichtbar in der Lobby, für Zuschauer und in der Ergebnisdatei.",
+      "save": "Speichern",
+      "cancel": "Abbrechen"
     }
   },
   "pauseMenu": {

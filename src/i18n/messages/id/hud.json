@@ -310,7 +310,10 @@
       "watch": "Tonton saja, tanpa mengemudi",
       "watchHint": "Ikuti mobil mana pun dengan kamera TV. Mulai balapan berikutnya, kamu tidak masuk grid.",
       "hostWatch": "Pimpin balapan dari luar, tanpa mengemudi",
-      "hostWatchHint": "Kamu menonton dan memimpin balapan dari kamera TV, di luar grid. Browser-mu tetap menjalankan ruang, jadi biarkan tetap terbuka."
+      "hostWatchHint": "Kamu menonton dan memimpin balapan dari kamera TV, di luar grid. Browser-mu tetap menjalankan ruang, jadi biarkan tetap terbuka.",
+      "entry": "Nomor dan tim",
+      "entryTitle": "Atur nomor mobil dan tim {name}",
+      "numberTitle": "Nomor mobil {number}"
     },
     "room": {
       "connected": "{count} terhubung",
@@ -442,6 +445,18 @@
       "logNfa": "Tidak ada tindakan lanjutan",
       "logRemoved": "Dikeluarkan dari balapan",
       "logGhost": "Mode ghost selama {seconds} dtk"
+    },
+    "entry": {
+      "title": "Nomor dan tim: {name}",
+      "number": "Nomor mobil",
+      "numberHint": "Maksimal 3 digit. 07 dan 7 adalah nomor yang berbeda.",
+      "badNumber": "Nomor mobil terdiri dari 1 sampai 3 digit",
+      "taken": "{name} sudah memakai nomor {number}",
+      "team": "Tim",
+      "teamHint": "Kosongkan jika tanpa tim",
+      "kept": "Disimpan untuk nama pembalap ini di perangkat ini, juga untuk malam balapan berikutnya. Tampil di lobi, bagi penonton, dan di berkas hasil.",
+      "save": "Simpan",
+      "cancel": "Batal"
     }
   },
   "pauseMenu": {

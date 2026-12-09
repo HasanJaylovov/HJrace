@@ -310,7 +310,10 @@
       "watch": "Regarder sans piloter",
       "watchHint": "Suivez n’importe quelle voiture avec les caméras TV. Dès la prochaine course, vous n’êtes plus sur la grille.",
       "hostWatch": "Diriger la course de l’extérieur, sans piloter",
-      "hostWatchHint": "Vous regardez et dirigez les courses depuis les caméras TV, hors de la grille. Votre navigateur fait toujours tourner le salon : gardez-le ouvert."
+      "hostWatchHint": "Vous regardez et dirigez les courses depuis les caméras TV, hors de la grille. Votre navigateur fait toujours tourner le salon : gardez-le ouvert.",
+      "entry": "Numéro et équipe",
+      "entryTitle": "Choisir le numéro et l'équipe de {name}",
+      "numberTitle": "Numéro {number}"
     },
     "room": {
       "connected": "{count} connecté(s)",
@@ -442,6 +445,18 @@
       "logNfa": "Sans suite",
       "logRemoved": "Exclu de la course",
       "logGhost": "Mode fantôme pendant {seconds} s"
+    },
+    "entry": {
+      "title": "Numéro et équipe : {name}",
+      "number": "Numéro de course",
+      "numberHint": "Jusqu'à 3 chiffres. 07 et 7 sont des numéros différents.",
+      "badNumber": "Un numéro de course a 1 à 3 chiffres",
+      "taken": "{name} a déjà le numéro {number}",
+      "team": "Équipe",
+      "teamHint": "Laisser vide pour aucune équipe",
+      "kept": "Gardé pour le nom de ce pilote sur cet appareil, pour la prochaine soirée de course aussi. Visible dans le salon, par les spectateurs et dans le fichier de résultats.",
+      "save": "Enregistrer",
+      "cancel": "Annuler"
     }
   },
   "pauseMenu": {

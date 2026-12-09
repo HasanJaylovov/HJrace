@@ -310,7 +310,10 @@
       "watch": "Guarda senza guidare",
       "watchHint": "Segui qualsiasi auto con le telecamere TV. Dalla prossima gara non sarai in griglia.",
       "hostWatch": "Dirigi la gara da fuori, senza guidare",
-      "hostWatchHint": "Guardi e dirigi le gare dalle telecamere TV, fuori dalla griglia. Il tuo browser continua a gestire la stanza, quindi tienilo aperto."
+      "hostWatchHint": "Guardi e dirigi le gare dalle telecamere TV, fuori dalla griglia. Il tuo browser continua a gestire la stanza, quindi tienilo aperto.",
+      "entry": "Numero e team",
+      "entryTitle": "Imposta numero e team di {name}",
+      "numberTitle": "Numero {number}"
     },
     "room": {
       "connected": "{count} connessi",
@@ -442,6 +445,18 @@
       "logNfa": "Nessun ulteriore provvedimento",
       "logRemoved": "Escluso dalla gara",
       "logGhost": "Modalità ghost per {seconds} s"
+    },
+    "entry": {
+      "title": "Numero e team: {name}",
+      "number": "Numero di gara",
+      "numberHint": "Fino a 3 cifre. 07 e 7 sono numeri diversi.",
+      "badNumber": "Un numero di gara ha da 1 a 3 cifre",
+      "taken": "{name} ha già il numero {number}",
+      "team": "Team",
+      "teamHint": "Lascia vuoto per nessun team",
+      "kept": "Salvato per il nome di questo pilota su questo dispositivo, anche per la prossima serata di gara. Si vede nella lobby, agli spettatori e nel file dei risultati.",
+      "save": "Salva",
+      "cancel": "Annulla"
     }
   },
   "pauseMenu": {

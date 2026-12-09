@@ -310,7 +310,10 @@
       "watch": "Sürme, izle",
       "watchHint": "Herhangi bir aracı TV kameralarıyla takip et. Sonraki yarıştan itibaren gridde yer almazsın.",
       "hostWatch": "Yarışı dışarıdan yönet, sürme",
-      "hostWatchHint": "Yarışları gridin dışında, TV kameralarından izler ve yönetirsin. Odayı hâlâ senin tarayıcın çalıştırıyor, o yüzden açık tut."
+      "hostWatchHint": "Yarışları gridin dışında, TV kameralarından izler ve yönetirsin. Odayı hâlâ senin tarayıcın çalıştırıyor, o yüzden açık tut.",
+      "entry": "Numara ve takım",
+      "entryTitle": "{name} için araç numarası ve takım belirle",
+      "numberTitle": "Araç numarası {number}"
     },
     "room": {
       "connected": "{count} bağlı",
@@ -442,6 +445,18 @@
       "logNfa": "Ek işlem yok",
       "logRemoved": "Yarıştan çıkarıldı",
       "logGhost": "{seconds} s hayalet modunda"
+    },
+    "entry": {
+      "title": "Numara ve takım: {name}",
+      "number": "Araç numarası",
+      "numberHint": "En fazla 3 rakam. 07 ile 7 farklı numaralardır.",
+      "badNumber": "Araç numarası 1 ile 3 rakam arasındadır",
+      "taken": "{number} numarası zaten {name} adlı sürücüde",
+      "team": "Takım",
+      "teamHint": "Takım yoksa boş bırakın",
+      "kept": "Bu cihazda bu sürücünün adıyla saklanır, sonraki yarış gecesi için de. Lobide, izleyicilere ve sonuç dosyasında görünür.",
+      "save": "Kaydet",
+      "cancel": "Vazgeç"
     }
   },
   "pauseMenu": {

@@ -310,7 +310,10 @@
       "watch": "주행하지 않고 관전",
       "watchHint": "TV 카메라로 원하는 차량을 따라갑니다. 다음 레이스부터 그리드에서 제외됩니다.",
       "hostWatch": "주행하지 않고 밖에서 레이스 진행",
-      "hostWatchHint": "그리드에서 빠져 TV 카메라로 레이스를 관전하고 진행합니다. 방은 계속 이 브라우저에서 실행되므로 열어 두십시오."
+      "hostWatchHint": "그리드에서 빠져 TV 카메라로 레이스를 관전하고 진행합니다. 방은 계속 이 브라우저에서 실행되므로 열어 두십시오.",
+      "entry": "번호와 팀",
+      "entryTitle": "{name}의 차량 번호와 팀 설정",
+      "numberTitle": "차량 번호 {number}"
     },
     "room": {
       "connected": "{count}명 연결됨",
@@ -442,6 +445,18 @@
       "logNfa": "추가 조치 없음",
       "logRemoved": "레이스에서 제외됨",
       "logGhost": "{seconds}초간 고스트 모드"
+    },
+    "entry": {
+      "title": "번호와 팀: {name}",
+      "number": "차량 번호",
+      "numberHint": "최대 3자리. 07과 7은 서로 다른 번호입니다.",
+      "badNumber": "차량 번호는 1~3자리입니다",
+      "taken": "{name}이(가) 이미 {number}번을 쓰고 있습니다",
+      "team": "팀",
+      "teamHint": "팀이 없으면 비워 두세요",
+      "kept": "이 기기에 이 드라이버의 이름으로 저장되어 다음 레이스 날에도 쓰입니다. 로비, 관전자 화면, 결과 파일에 표시됩니다.",
+      "save": "저장",
+      "cancel": "취소"
     }
   },
   "pauseMenu": {

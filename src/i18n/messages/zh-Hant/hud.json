@@ -310,7 +310,10 @@
       "watch": "只觀賽，不駕駛",
       "watchHint": "用轉播鏡頭跟隨任意車輛。從下一場比賽起，你不會出現在起跑排位上。",
       "hostWatch": "不駕駛，從場外主持比賽",
-      "hostWatchHint": "你在起跑排位之外，透過轉播鏡頭觀看並主持比賽。房間仍由你的瀏覽器執行，請保持開啟。"
+      "hostWatchHint": "你在起跑排位之外，透過轉播鏡頭觀看並主持比賽。房間仍由你的瀏覽器執行，請保持開啟。",
+      "entry": "車號與車隊",
+      "entryTitle": "設定 {name} 的車號與車隊",
+      "numberTitle": "車號 {number}"
     },
     "room": {
       "connected": "已連線 {count} 人",
@@ -442,6 +445,18 @@
       "logNfa": "不予處分",
       "logRemoved": "已移出賽事",
       "logGhost": "進入幽靈模式 {seconds} 秒"
+    },
+    "entry": {
+      "title": "車號與車隊：{name}",
+      "number": "車號",
+      "numberHint": "最多 3 位數字。07 和 7 是不同的車號。",
+      "badNumber": "車號為 1 到 3 位數字",
+      "taken": "{name} 已在使用 {number} 號",
+      "team": "車隊",
+      "teamHint": "沒有車隊就留空",
+      "kept": "依此車手的名字儲存在本裝置上，下次比賽之夜也沿用。顯示在大廳、觀眾畫面和成績檔案中。",
+      "save": "儲存",
+      "cancel": "取消"
     }
   },
   "pauseMenu": {
