@@ -708,7 +708,7 @@
     "export": {
       "open": "Dışa aktar",
       "title": "Sonuçları dışa aktar",
-      "body": "Sonuçları ligin için kaydet: her turu ve yarış yönetimi kararını içeren bir JSON dosyası, hesap tabloları için bir CSV ya da Discord’a yapıştırılacak bir tablo. Hiçbir veri yüklenmez.",
+      "body": "Sonuçları ligin için kaydet: her turu ve yarış yönetimi kararını içeren bir JSON dosyası, hesap tabloları için bir CSV ya da Discord’a yapıştırılacak bir tablo. Hepsi bu tarayıcıda hazırlanır; LibreCorsa sunucularına hiçbir şey gitmez.",
       "provisional": "Pistte hâlâ yarışan araçlar var. Sonuçlar kesinleşince tekrar dışa aktar.",
       "json": "JSON indir",
       "csv": "CSV indir",
@@ -719,7 +719,23 @@
       "done": "Tamam",
       "discordTitle": "Yarış sonuçları",
       "discordMinutes": "{count} dk",
-      "discordPenalty": "+{seconds} s ceza"
+      "discordPenalty": "+{seconds} s ceza",
+      "postHeading": "Liginin Discord kanalına gönder",
+      "webhook": "Discord webhook bağlantısı",
+      "webhookHint": "Discord’da: Sunucu Ayarları, Entegrasyonlar, Webhook’lar, ardından Webhook URL’sini Kopyala. Yalnızca bu tarayıcıda saklanır; gönderi buradan doğrudan Discord’a gider.",
+      "webhookKept": "{hint} webhook’u üzerinden gönderir",
+      "change": "Değiştir",
+      "forget": "Unut",
+      "cancel": "Vazgeç",
+      "attach": "Sonuç dosyasını ekle",
+      "post": "Discord’a gönder",
+      "posting": "Gönderiliyor…",
+      "posted": "Gönderildi",
+      "badWebhook": "Bu bir Discord webhook bağlantısı değil.",
+      "unknownWebhook": "Discord bu webhook’u tanımıyor. Silinmiş ya da bağlantı yanlış.",
+      "rateLimited": "Discord bir sonraki gönderi için {seconds} sn beklemeni istiyor.",
+      "unreachable": "Discord’a ulaşılamadı.",
+      "refused": "Discord gönderiyi reddetti (hata {status})."
     }
   },
   "supportCard": {

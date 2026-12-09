@@ -708,7 +708,7 @@
     "export": {
       "open": "تصدير",
       "title": "تصدير النتائج",
-      "body": "احفظ النتائج لدوريك: ملف JSON يضم كل لفة وكل قرار لإدارة السباق، أو ملف CSV لجداول البيانات، أو جدول للصق في Discord. لا يُرفع أي شيء.",
+      "body": "احفظ النتائج لدوريك: ملف JSON يضم كل لفة وكل قرار لإدارة السباق، أو ملف CSV لجداول البيانات، أو جدول للصق في Discord. يُعدّ كل شيء في هذا المتصفح، ولا يُرسل أي شيء إلى خوادم LibreCorsa.",
       "provisional": "ما زالت هناك سيارات في السباق. صدّر مجددًا عندما تصبح النتائج نهائية.",
       "json": "تنزيل JSON",
       "csv": "تنزيل CSV",
@@ -719,7 +719,23 @@
       "done": "تم",
       "discordTitle": "نتائج السباق",
       "discordMinutes": "{count} د",
-      "discordPenalty": "عقوبة +{seconds} s"
+      "discordPenalty": "عقوبة +{seconds} s",
+      "postHeading": "انشر في Discord الخاص بدوريك",
+      "webhook": "رابط Webhook في Discord",
+      "webhookHint": "في Discord: إعدادات الخادم، ثم عمليات الدمج، ثم Webhooks، ثم نسخ رابط Webhook. يُحفظ في هذا المتصفح فقط، ويذهب المنشور من هنا مباشرة إلى Discord.",
+      "webhookKept": "ينشر عبر الـ Webhook {hint}",
+      "change": "تغيير",
+      "forget": "نسيان",
+      "cancel": "إلغاء",
+      "attach": "إرفاق ملف النتائج",
+      "post": "النشر في Discord",
+      "posting": "جارٍ النشر…",
+      "posted": "تم النشر",
+      "badWebhook": "هذا ليس رابط Webhook من Discord.",
+      "unknownWebhook": "لا يعرف Discord هذا الـ Webhook. ربما حُذف أو أن الرابط خاطئ.",
+      "rateLimited": "يطلب Discord الانتظار {seconds} ث قبل المنشور التالي.",
+      "unreachable": "تعذّر الوصول إلى Discord.",
+      "refused": "رفض Discord المنشور (خطأ {status})."
     }
   },
   "supportCard": {

@@ -708,7 +708,7 @@
     "export": {
       "open": "导出",
       "title": "导出结果",
-      "body": "为你的联赛保存赛事结果：包含每一圈与每条赛事管制裁定的 JSON 文件、适用于电子表格的 CSV 文件，或可直接粘贴到 Discord 的表格。所有内容均不会上传。",
+      "body": "为你的联赛保存赛事结果：包含每一圈与每条赛事管制裁定的 JSON 文件、适用于电子表格的 CSV 文件，或可直接粘贴到 Discord 的表格。全部在此浏览器中生成，不会发送到 LibreCorsa 的服务器。",
       "provisional": "仍有车辆在赛道上比赛。待最终成绩确定后再重新导出。",
       "json": "下载 JSON",
       "csv": "下载 CSV",
@@ -719,7 +719,23 @@
       "done": "完成",
       "discordTitle": "赛事结果",
       "discordMinutes": "{count} 分钟",
-      "discordPenalty": "+{seconds} 秒处罚"
+      "discordPenalty": "+{seconds} 秒处罚",
+      "postHeading": "发布到联赛的 Discord",
+      "webhook": "Discord Webhook 链接",
+      "webhookHint": "在 Discord 中：服务器设置、整合、Webhook，然后复制 Webhook 网址。只保存在此浏览器中；帖子从这里直接发到 Discord。",
+      "webhookKept": "通过 Webhook {hint} 发布",
+      "change": "更换",
+      "forget": "忘记",
+      "cancel": "取消",
+      "attach": "附上成绩文件",
+      "post": "发布到 Discord",
+      "posting": "正在发布…",
+      "posted": "已发布",
+      "badWebhook": "这不是 Discord Webhook 链接。",
+      "unknownWebhook": "Discord 不认识这个 Webhook。它已被删除，或链接有误。",
+      "rateLimited": "Discord 要求等待 {seconds} 秒后再发布。",
+      "unreachable": "无法连接 Discord。",
+      "refused": "Discord 拒绝了这次发布（错误 {status}）。"
     }
   },
   "supportCard": {

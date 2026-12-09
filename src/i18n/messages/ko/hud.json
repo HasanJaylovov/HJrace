@@ -708,7 +708,7 @@
     "export": {
       "open": "내보내기",
       "title": "결과 내보내기",
-      "body": "리그용 결과를 저장합니다. 모든 랩과 레이스 컨트롤 판정이 담긴 JSON 파일, 스프레드시트용 CSV, 또는 Discord에 붙여넣을 표를 저장할 수 있습니다. 외부로 업로드되지 않습니다.",
+      "body": "리그용 결과를 저장합니다. 모든 랩과 레이스 컨트롤 판정이 담긴 JSON 파일, 스프레드시트용 CSV, 또는 Discord에 붙여넣을 표를 저장할 수 있습니다. 모두 이 브라우저에서 만들어지며 LibreCorsa 서버로는 아무것도 전송되지 않습니다.",
       "provisional": "아직 주행 중인 차량이 있습니다. 결과가 확정되면 다시 내보내십시오.",
       "json": "JSON 다운로드",
       "csv": "CSV 다운로드",
@@ -719,7 +719,23 @@
       "done": "완료",
       "discordTitle": "레이스 결과",
       "discordMinutes": "{count}분",
-      "discordPenalty": "+{seconds}초 페널티"
+      "discordPenalty": "+{seconds}초 페널티",
+      "postHeading": "리그 Discord에 올리기",
+      "webhook": "Discord 웹후크 링크",
+      "webhookHint": "Discord에서: 서버 설정, 연동, 웹후크, 그다음 웹후크 URL 복사. 이 브라우저에만 저장되며, 게시물은 여기서 바로 Discord로 갑니다.",
+      "webhookKept": "웹후크 {hint}(으)로 게시",
+      "change": "변경",
+      "forget": "잊기",
+      "cancel": "취소",
+      "attach": "결과 파일 첨부",
+      "post": "Discord에 올리기",
+      "posting": "올리는 중…",
+      "posted": "올림",
+      "badWebhook": "Discord 웹후크 링크가 아닙니다.",
+      "unknownWebhook": "Discord가 이 웹후크를 모릅니다. 삭제되었거나 링크가 잘못되었습니다.",
+      "rateLimited": "Discord가 다음 게시까지 {seconds}초 기다리라고 합니다.",
+      "unreachable": "Discord에 연결할 수 없습니다.",
+      "refused": "Discord가 게시를 거부했습니다 (오류 {status})."
     }
   },
   "supportCard": {

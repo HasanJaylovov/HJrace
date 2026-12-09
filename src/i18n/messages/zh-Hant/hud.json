@@ -708,7 +708,7 @@
     "export": {
       "open": "匯出",
       "title": "匯出結果",
-      "body": "為你的聯賽儲存賽事結果：包含每一圈與每條賽事管制裁定的 JSON 檔案、適用於試算表的 CSV 檔案，或可直接貼上到 Discord 的表格。所有內容均不會上傳。",
+      "body": "為你的聯賽儲存賽事結果：包含每一圈與每條賽事管制裁定的 JSON 檔案、適用於試算表的 CSV 檔案，或可直接貼上到 Discord 的表格。全部在此瀏覽器中產生，不會傳送到 LibreCorsa 的伺服器。",
       "provisional": "仍有車輛在賽道上比賽。待最終成績確定後再重新匯出。",
       "json": "下載 JSON",
       "csv": "下載 CSV",
@@ -719,7 +719,23 @@
       "done": "完成",
       "discordTitle": "賽事結果",
       "discordMinutes": "{count} 分鐘",
-      "discordPenalty": "+{seconds} 秒處罰"
+      "discordPenalty": "+{seconds} 秒處罰",
+      "postHeading": "發布到聯賽的 Discord",
+      "webhook": "Discord Webhook 連結",
+      "webhookHint": "在 Discord 中：伺服器設定、整合、Webhook，然後複製 Webhook 網址。只儲存在此瀏覽器中；貼文從這裡直接送到 Discord。",
+      "webhookKept": "透過 Webhook {hint} 發布",
+      "change": "更換",
+      "forget": "忘記",
+      "cancel": "取消",
+      "attach": "附上成績檔案",
+      "post": "發布到 Discord",
+      "posting": "正在發布…",
+      "posted": "已發布",
+      "badWebhook": "這不是 Discord Webhook 連結。",
+      "unknownWebhook": "Discord 不認得這個 Webhook。它已被刪除，或連結有誤。",
+      "rateLimited": "Discord 要求等待 {seconds} 秒後再發布。",
+      "unreachable": "無法連線到 Discord。",
+      "refused": "Discord 拒絕了這次發布（錯誤 {status}）。"
     }
   },
   "supportCard": {

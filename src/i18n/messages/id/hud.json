@@ -708,7 +708,7 @@
     "export": {
       "open": "Ekspor",
       "title": "Ekspor hasil",
-      "body": "Simpan hasil untuk ligamu: file JSON berisi setiap lap dan keputusan pengawas balap, CSV untuk spreadsheet, atau tabel untuk ditempel ke Discord. Tidak ada yang diunggah.",
+      "body": "Simpan hasil untuk ligamu: file JSON berisi setiap lap dan keputusan pengawas balap, CSV untuk spreadsheet, atau tabel untuk ditempel ke Discord. Semua dibuat di browser ini; tidak ada yang dikirim ke server LibreCorsa.",
       "provisional": "Masih ada mobil yang balapan. Ekspor lagi setelah hasilnya final.",
       "json": "Unduh JSON",
       "csv": "Unduh CSV",
@@ -719,7 +719,23 @@
       "done": "Selesai",
       "discordTitle": "Hasil balapan",
       "discordMinutes": "{count} mnt",
-      "discordPenalty": "Penalti +{seconds} dtk"
+      "discordPenalty": "Penalti +{seconds} dtk",
+      "postHeading": "Kirim ke Discord ligamu",
+      "webhook": "Tautan webhook Discord",
+      "webhookHint": "Di Discord: Pengaturan Server, Integrasi, Webhook, lalu Salin URL Webhook. Hanya disimpan di browser ini; kiriman langsung dari sini ke Discord.",
+      "webhookKept": "Mengirim lewat webhook {hint}",
+      "change": "Ganti",
+      "forget": "Lupakan",
+      "cancel": "Batal",
+      "attach": "Lampirkan berkas hasil",
+      "post": "Kirim ke Discord",
+      "posting": "Mengirim…",
+      "posted": "Terkirim",
+      "badWebhook": "Itu bukan tautan webhook Discord.",
+      "unknownWebhook": "Discord tidak mengenal webhook ini. Webhook sudah dihapus, atau tautannya salah.",
+      "rateLimited": "Discord meminta menunggu {seconds} dtk sebelum kiriman berikutnya.",
+      "unreachable": "Tidak bisa terhubung ke Discord.",
+      "refused": "Discord menolak kiriman (galat {status})."
     }
   },
   "supportCard": {

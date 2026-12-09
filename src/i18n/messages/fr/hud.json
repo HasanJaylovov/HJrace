@@ -708,7 +708,7 @@
     "export": {
       "open": "Exporter",
       "title": "Exporter les résultats",
-      "body": "Enregistrez les résultats pour votre ligue : un fichier JSON avec chaque tour et chaque décision de la direction de course, un CSV pour tableur ou un tableau à coller dans Discord. Rien n’est envoyé en ligne.",
+      "body": "Enregistrez les résultats pour votre ligue : un fichier JSON avec chaque tour et chaque décision de la direction de course, un CSV pour tableur ou un tableau à coller dans Discord. Tout est fait dans ce navigateur ; rien ne passe par les serveurs de LibreCorsa.",
       "provisional": "Des voitures sont encore en piste. Exportez à nouveau une fois les résultats définitifs.",
       "json": "Télécharger en JSON",
       "csv": "Télécharger en CSV",
@@ -719,7 +719,23 @@
       "done": "Terminé",
       "discordTitle": "Résultats de la course",
       "discordMinutes": "{count} min",
-      "discordPenalty": "+{seconds} s de pénalité"
+      "discordPenalty": "+{seconds} s de pénalité",
+      "postHeading": "Publier sur le Discord de votre ligue",
+      "webhook": "Lien du webhook Discord",
+      "webhookHint": "Dans Discord : Paramètres du serveur, Intégrations, Webhooks, puis Copier l’URL du webhook. Gardé dans ce navigateur uniquement ; la publication part d’ici directement vers Discord.",
+      "webhookKept": "Publie via le webhook {hint}",
+      "change": "Changer",
+      "forget": "Oublier",
+      "cancel": "Annuler",
+      "attach": "Joindre le fichier de résultats",
+      "post": "Publier sur Discord",
+      "posting": "Publication…",
+      "posted": "Publié",
+      "badWebhook": "Ce n’est pas un lien de webhook Discord.",
+      "unknownWebhook": "Discord ne connaît pas ce webhook. Il a été supprimé, ou le lien est faux.",
+      "rateLimited": "Discord demande d’attendre {seconds} s avant la prochaine publication.",
+      "unreachable": "Impossible de joindre Discord.",
+      "refused": "Discord a refusé la publication (erreur {status})."
     }
   },
   "supportCard": {

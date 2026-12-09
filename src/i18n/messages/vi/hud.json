@@ -708,7 +708,7 @@
     "export": {
       "open": "Xuất",
       "title": "Xuất kết quả",
-      "body": "Lưu kết quả cho giải đấu của bạn: tệp JSON gồm mọi vòng đua và quyết định của ban điều hành, tệp CSV cho bảng tính, hoặc bảng văn bản để dán vào Discord. Không có dữ liệu nào được tải lên.",
+      "body": "Lưu kết quả cho giải đấu của bạn: tệp JSON gồm mọi vòng đua và quyết định của ban điều hành, tệp CSV cho bảng tính, hoặc bảng văn bản để dán vào Discord. Mọi thứ được tạo trong trình duyệt này; không có gì được gửi tới máy chủ của LibreCorsa.",
       "provisional": "Vẫn còn xe đang chạy. Hãy xuất lại khi có kết quả chính thức.",
       "json": "Tải xuống JSON",
       "csv": "Tải xuống CSV",
@@ -719,7 +719,23 @@
       "done": "Xong",
       "discordTitle": "Kết quả cuộc đua",
       "discordMinutes": "{count} phút",
-      "discordPenalty": "phạt +{seconds} s"
+      "discordPenalty": "phạt +{seconds} s",
+      "postHeading": "Đăng lên Discord của giải đấu",
+      "webhook": "Liên kết webhook Discord",
+      "webhookHint": "Trong Discord: Cài đặt máy chủ, Tích hợp, Webhook, rồi Sao chép URL webhook. Chỉ lưu trong trình duyệt này; bài đăng đi thẳng từ đây tới Discord.",
+      "webhookKept": "Đăng qua webhook {hint}",
+      "change": "Đổi",
+      "forget": "Quên",
+      "cancel": "Hủy",
+      "attach": "Đính kèm tệp kết quả",
+      "post": "Đăng lên Discord",
+      "posting": "Đang đăng…",
+      "posted": "Đã đăng",
+      "badWebhook": "Đó không phải liên kết webhook Discord.",
+      "unknownWebhook": "Discord không biết webhook này. Nó đã bị xóa, hoặc liên kết sai.",
+      "rateLimited": "Discord yêu cầu chờ {seconds} giây trước lần đăng tiếp theo.",
+      "unreachable": "Không kết nối được tới Discord.",
+      "refused": "Discord đã từ chối bài đăng (lỗi {status})."
     }
   },
   "supportCard": {

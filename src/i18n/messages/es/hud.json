@@ -708,7 +708,7 @@
     "export": {
       "open": "Exportar",
       "title": "Exportar resultados",
-      "body": "Guarda los resultados para tu liga: un archivo JSON con cada vuelta y decisión de dirección de carrera, un CSV para hojas de cálculo o una tabla para pegar en Discord. No se sube nada.",
+      "body": "Guarda los resultados para tu liga: un archivo JSON con cada vuelta y decisión de dirección de carrera, un CSV para hojas de cálculo o una tabla para pegar en Discord. Todo se hace en este navegador; nada pasa por los servidores de LibreCorsa.",
       "provisional": "Todavía hay autos en pista. Exporta de nuevo cuando los resultados sean finales.",
       "json": "Descargar JSON",
       "csv": "Descargar CSV",
@@ -719,7 +719,23 @@
       "done": "Listo",
       "discordTitle": "Resultados de la carrera",
       "discordMinutes": "{count} min",
-      "discordPenalty": "+{seconds} s de sanción"
+      "discordPenalty": "+{seconds} s de sanción",
+      "postHeading": "Publicar en el Discord de tu liga",
+      "webhook": "Enlace del webhook de Discord",
+      "webhookHint": "En Discord: Ajustes del servidor, Integraciones, Webhooks y luego Copiar URL del webhook. Se guarda solo en este navegador; la publicación va directo de aquí a Discord.",
+      "webhookKept": "Publica con el webhook {hint}",
+      "change": "Cambiar",
+      "forget": "Olvidar",
+      "cancel": "Cancelar",
+      "attach": "Adjuntar el archivo de resultados",
+      "post": "Publicar en Discord",
+      "posting": "Publicando…",
+      "posted": "Publicado",
+      "badWebhook": "Ese no es un enlace de webhook de Discord.",
+      "unknownWebhook": "Discord no conoce este webhook. Se borró o el enlace está mal.",
+      "rateLimited": "Discord pide esperar {seconds} s antes de la siguiente publicación.",
+      "unreachable": "No se pudo conectar con Discord.",
+      "refused": "Discord rechazó la publicación (error {status})."
     }
   },
   "supportCard": {

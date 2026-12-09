@@ -708,7 +708,7 @@
     "export": {
       "open": "Esporta",
       "title": "Esporta risultati",
-      "body": "Salva i risultati per la tua lega: un file JSON con tutti i giri e le decisioni della direzione gara, un CSV per i fogli di calcolo o una tabella da incollare su Discord. Non viene caricato nulla.",
+      "body": "Salva i risultati per la tua lega: un file JSON con tutti i giri e le decisioni della direzione gara, un CSV per i fogli di calcolo o una tabella da incollare su Discord. Tutto avviene in questo browser; nulla passa dai server di LibreCorsa.",
       "provisional": "Ci sono ancora auto in pista. Esporta di nuovo quando i risultati saranno finali.",
       "json": "Scarica JSON",
       "csv": "Scarica CSV",
@@ -719,7 +719,23 @@
       "done": "Fatto",
       "discordTitle": "Risultati della gara",
       "discordMinutes": "{count} min",
-      "discordPenalty": "Penalità +{seconds} s"
+      "discordPenalty": "Penalità +{seconds} s",
+      "postHeading": "Pubblica sul Discord della tua lega",
+      "webhook": "Link del webhook Discord",
+      "webhookHint": "In Discord: Impostazioni server, Integrazioni, Webhook, poi Copia URL webhook. Salvato solo in questo browser; il post va da qui direttamente a Discord.",
+      "webhookKept": "Pubblica tramite il webhook {hint}",
+      "change": "Cambia",
+      "forget": "Dimentica",
+      "cancel": "Annulla",
+      "attach": "Allega il file dei risultati",
+      "post": "Pubblica su Discord",
+      "posting": "Pubblicazione…",
+      "posted": "Pubblicato",
+      "badWebhook": "Questo non è un link di webhook Discord.",
+      "unknownWebhook": "Discord non conosce questo webhook. È stato eliminato, o il link è sbagliato.",
+      "rateLimited": "Discord chiede di attendere {seconds} s prima del prossimo post.",
+      "unreachable": "Impossibile raggiungere Discord.",
+      "refused": "Discord ha rifiutato il post (errore {status})."
     }
   },
   "supportCard": {

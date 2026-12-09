@@ -708,7 +708,7 @@
     "export": {
       "open": "Export",
       "title": "Export results",
-      "body": "Save the results for your league: a JSON file with every lap and race control call, a CSV for spreadsheets, or a table to paste into Discord. Nothing is uploaded.",
+      "body": "Save the results for your league: a JSON file with every lap and race control call, a CSV for spreadsheets, or a table to paste into Discord. Made in this browser; nothing goes to LibreCorsa's servers.",
       "provisional": "Cars are still running. Export again once the results are final.",
       "json": "Download JSON",
       "csv": "Download CSV",
@@ -719,7 +719,23 @@
       "done": "Done",
       "discordTitle": "Race results",
       "discordMinutes": "{count} min",
-      "discordPenalty": "+{seconds} s penalty"
+      "discordPenalty": "+{seconds} s penalty",
+      "postHeading": "Post to your league's Discord",
+      "webhook": "Discord webhook link",
+      "webhookHint": "In Discord: Server Settings, Integrations, Webhooks, then Copy Webhook URL. Kept in this browser only; the post goes straight from here to Discord.",
+      "webhookKept": "Posts through the webhook {hint}",
+      "change": "Change",
+      "forget": "Forget",
+      "cancel": "Cancel",
+      "attach": "Attach the results file",
+      "post": "Post to Discord",
+      "posting": "Posting…",
+      "posted": "Posted",
+      "badWebhook": "That isn't a Discord webhook link.",
+      "unknownWebhook": "Discord doesn't know this webhook. It was deleted, or the link is wrong.",
+      "rateLimited": "Discord asks to wait {seconds} s before the next post.",
+      "unreachable": "Couldn't reach Discord.",
+      "refused": "Discord refused the post (error {status})."
     }
   },
   "supportCard": {
