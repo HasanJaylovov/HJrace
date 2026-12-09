@@ -405,6 +405,31 @@ const row = (code: string, isPlayer: boolean, lap: number, lastLapMs: number | n
   dnf.observe(out, "full", laps);
   const dres = dnf.result(out, { strikes: [], offs: [] });
   check("a retirement: places and clean laps of the laps completed only", dres.avgPos === 1 && dres.cleanLaps === 1 && dres.lapsCompleted === 1);
+  // Lapped on the autopilot (3 laps, the player's 2): the flag shows the player on lap 3 with lap 2's time again, then
+  // finished; no lap of the player's own, so no pace (seen in the game: a lapped all-autopilot round moved the skill)
+  const lapped = new RoundTally();
+  const lap3 = 3;
+  const lst = (phase: RaceStatus["phase"], lap: number, rows: RaceStandingEntry[], extra: Partial<RaceStatus> = {}): RaceStatus =>
+    ({ phase, lightsOn: 0, position: 2, fieldSize: 2, lap, totalLaps: lap3, standings: rows, ...extra }) as RaceStatus;
+  lapped.observe(lst("racing", 1, [row("AAA", false, 1, null), row("", true, 1, null)]), "full", lap3);
+  lapped.observe(lst("racing", 1, [row("AAA", false, 2, 90000), row("", true, 1, null)]), "full", lap3);
+  lapped.observe(lst("racing", 2, [row("AAA", false, 3, 90500), row("", true, 2, 110000)]), "full", lap3);
+  const lappedResults = {
+    results: [
+      { position: 1, driverCode: "AAA", isPlayer: false, lapsCompleted: 3, bestLapMs: 90000, dnf: false } as never,
+      { position: 2, driverCode: "ZZZ", isPlayer: true, lapsCompleted: 2, bestLapMs: 110000, dnf: false } as never,
+    ],
+  };
+  lapped.observe(lst("racing", 2, [row("AAA", false, 3, 91000, { finished: true }), row("", true, 2, 110000)]), "full", lap3);
+  lapped.observe(lst("finished", 3, [row("AAA", false, 3, 91000, { finished: true }), row("", true, 3, 111000)], lappedResults), "full", lap3);
+  const lappedEnd = lst("finished", 3, [row("AAA", false, 3, 91000, { finished: true }), row("", true, 3, 111000, { finished: true })], { ...lappedResults, resultsFinal: true });
+  lapped.observe(lappedEnd, "full", lap3);
+  const lres = lapped.result(lappedEnd, { strikes: [], offs: [], autopilot: [1, 2] });
+  check(
+    "lapped on the autopilot: no clean lap, no pace of the player's (the flag's lap past the classified ones left out)",
+    lres.lapsCompleted === 2 && lres.cleanLaps === 0 && lres.pace.playerMedianMs === null && lres.pace.fieldMedianMs !== null,
+    JSON.stringify(lres.pace)
+  );
 }
 
 // ---- The pause menu's panel
