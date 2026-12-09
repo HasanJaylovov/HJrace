@@ -83,6 +83,20 @@ Set **Spectator delay** in the room's rules to show spectators the race 15 s, 30
 
 Spectators get the cars from the host's game, not from the room server. Each one adds to the host's upload, which is why there's a limit of 4. Nothing about a race is stored on our servers.
 
+### Streaming the race
+
+For a league's stream, the host of a private room can copy a **broadcast link** in the room panel: the invite link with `&broadcast=1` added. Opened in a browser, it joins the room as a spectator and shows nothing but the race, with no menus, buttons, cursor, music, notices or driving lines.
+
+To use it in OBS:
+
+1. Add a **Browser** source with the broadcast link as its URL, at 1920 × 1080.
+2. Turn on **Control audio via OBS** to put the cars' sound on the stream.
+3. If the room has a password, right-click the source, choose **Interact** and type it on the card the feed shows.
+
+During a race the feed shows the TV cameras, following the closest fight, with the running order, the flag, race control's calls and the followed car's speed, gear and pedals. Between races it shows a card with the next race (circuit and length) and the room's state. Under that, the entry list with car numbers and teams, or qualifying times while qualifying runs. After a race, the last result and the entry list take turns every 15 s. The room code is never on screen.
+
+The feed is a spectator: it takes one of the room's 4 spectator places and sees the race with the room's spectator delay. Like any spectator it gets the race from the host's game, and nothing about it is stored on our servers.
+
 ### If a driver's game reloads
 
 A connection that drops and comes back by itself needs nothing: the car carries on where it is. A driver whose browser reloads or crashes can come back into the race too. They open the same invite link in the same browser tab; the room knows them and keeps their place:
