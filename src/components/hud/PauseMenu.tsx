@@ -62,6 +62,8 @@ import { SourceChip } from "@/components/SourceChip";
 import { carModelSource, trackModelSource } from "@/lib/model-source";
 import type { SettingsEnv } from "@/components/settings/env";
 import { QuickSettings } from "./QuickSettings";
+import { CareerPausePanel } from "./CareerPausePanel";
+import type { CareerLivePanel } from "@/lib/career/live-round";
 import { notePauseUse } from "@/lib/net/use-usage-counter";
 import type { PauseUse } from "@/lib/net/usage-modes";
 
@@ -172,9 +174,10 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   onSelectTurn: (turnNumber: number) => void;
   /**
    * A career round (career/useCareerDrive.ts): no rolling restart and no jumping round the circuit; the restart is a
-   * mulligan, `restartNote` says so (null: none left, no restart)
+   * mulligan, `restartNote` says so (null: none left, no restart). `live`: the round as it stands for the career panel
+   * under the rail's actions (its objectives, the championship against the promotion places, the stops)
    */
-  careerRound?: { restartNote: string | null };
+  careerRound?: { restartNote: string | null; live?: CareerLivePanel | null };
   /**
    * Driving for the career (a round or a test day): the season's car (the garage can't change it) and no online play
    * from here (a room joined mid-round would leave the round unfinished)
@@ -674,6 +677,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                 className={a.highlight ? "my-1 inset-ring-2 inset-ring-lc-caution/75 not-focus:not-data-cursor:bg-lc-caution/12" : undefined}
               />
             ))}
+            {career?.live ? <CareerPausePanel panel={career.live} className="mt-3 short:mt-2" /> : null}
           </nav>
 
           <div className="flex min-h-0 min-w-0 flex-col gap-3.5 pointer-coarse:short:overflow-y-auto pointer-coarse:short:overscroll-contain pointer-coarse:short:pb-2">

@@ -435,6 +435,11 @@ export interface RaceStatus {
   splits?: RaceSplits;
   /** Race control's live messages, newest first (AI race) */
   raceControl?: RaceControlFeedMessage[];
+  /**
+   * AI race: every call race control made on the player so far, with the player's lap it happened on (a penalty's
+   * reason, or `contact_warning`): career scoring's clean laps and incidents. Absent while there are none
+   */
+  playerCalls?: { lap: number; reason: string }[];
   /** The player is coming up on a yellow flag */
   yellow?: boolean;
   /** … and it is a double yellow (a car stopped on the road, or more than one incident) */
