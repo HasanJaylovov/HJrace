@@ -7815,7 +7815,8 @@ export class DriveSession {
       const mpRace = mpRaceOf(raceNow());
       const mpFrame = mpRace
         ? multiplayerSync.clockSynced
-          ? mpRace.frame(multiplayerSync.hostNowMs(nowMs))
+          ? // (a late spectator's race runs behind the host's clock by its delay, as its cars and messages come)
+            mpRace.frame(multiplayerSync.raceNowMs(nowMs))
           : MP_CLOCK_UNSYNCED_FRAME
         : null;
       const mpFrozen = mpFrame !== null && mpFrame.phase !== "racing";
@@ -8211,7 +8212,7 @@ export class DriveSession {
           ? {
               remainingS:
                 mpQuali.endsAtHostMs !== undefined
-                  ? Math.max(0, (mpQuali.endsAtHostMs - multiplayerSync.hostNowMs(nowMs)) / 1000)
+                  ? Math.max(0, (mpQuali.endsAtHostMs - multiplayerSync.raceNowMs(nowMs)) / 1000)
                   : 0,
               lastLap: false,
               lapCounts: physics.telemetry.lapInvalid !== true && !physics.aiAutopilot,

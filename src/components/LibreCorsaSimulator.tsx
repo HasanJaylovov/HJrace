@@ -1521,7 +1521,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // placement, with practice's rain, tyres and TC/ABS still on the car held on the grid
       if (mp.inScheduledRace) {
         // Said on the grid too, until the lights (the clock not yet measured: the grid's usual half minute)
-        const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.hostNowMs() : RACE_COUNTDOWN_MS;
+        const toLightsMs = mp.clockSynced ? start.lightsStartHostMs - mp.raceNowMs() : RACE_COUNTDOWN_MS;
         setGridRules((prev) => ({
           seq: (prev?.seq ?? 0) + 1,
           rules: withRaceAids(raceRulesOf(mp.scheduledRace), start.vehicle ?? mp.scheduledRace?.vehicle),
