@@ -42,6 +42,12 @@ export interface BrowserSupport {
 /** An Xbox console's browser: its user agent carries "Xbox" ("…; Xbox; Xbox Series X)" on Edge) */
 export const isXboxAgent = (userAgent: string): boolean => /\bXbox\b/i.test(userAgent);
 
+/** Whether this page runs in an Xbox console browser (tight ~1 GB UWP RAM/VRAM container) */
+export function isXboxBrowser(g: typeof globalThis = globalThis): boolean {
+  const ua = (g as { navigator?: { userAgent?: unknown } }).navigator?.userAgent;
+  return typeof ua === "string" && isXboxAgent(ua);
+}
+
 /**
  * Asks the console's browser to hand the page the controller instead of moving its cursor with it: the opt-out from
  * mouse mode Microsoft documents for web pages on Xbox (`navigator.gamepadInputEmulation = "gamepad"`, from the

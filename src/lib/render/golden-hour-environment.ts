@@ -2053,6 +2053,9 @@ export function createPostFx(
   opts?: { multisampling?: number; depthPrepass?: DepthPrepass | null }
 ): PostFx {
   const prepass = opts?.depthPrepass ?? null;
+  // When the caller explicitly disables MSAA (phones, tablets, standalone VR, Xbox Edge), keep MSAA off across preset
+  // switches too so switching to High never allocates a 4x MSAA HalfFloat renderbuffer in tight memory containers.
+  const noMsaa = opts?.multisampling === 0;
   // Shared by every chain: the sharpening and edge glow follow the settings, the contrast the night
   let sharpnessNow = 0;
   let contrastNow = GRADE_CONTRAST;
@@ -2068,7 +2071,7 @@ export function createPostFx(
   let quality: { samples: number; bloom: boolean; aa: boolean } = {
     samples: opts?.multisampling ?? 4,
     bloom: true,
-    aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu()),
+    aa: POST_LOOK.postAntiAlias("high", (opts?.multisampling ?? 4) > 0, mobileClassGpu() || noMsaa),
   };
   /** The bloom's threshold (setSunGlare): BLOOM_THRESHOLD, higher facing a low sun */
   let bloomThresholdNow = BLOOM_THRESHOLD;
@@ -2455,7 +2458,7 @@ export function createPostFx(
     },
 
     setQuality(q: "low" | "medium" | "high", msaa = true, bloom = q === "high" && msaa): void {
-      const touch = mobileClassGpu();
+      const touch = mobileClassGpu() || noMsaa;
       quality = { samples: POST_LOOK.postSamples(q, msaa, touch), bloom: bloom && q === "high", aa: POST_LOOK.postAntiAlias(q, msaa, touch) };
       for (const chain of chains()) {
         applyQuality(chain);

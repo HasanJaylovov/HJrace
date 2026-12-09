@@ -1,3 +1,4 @@
+import { isXboxBrowser } from "@/lib/browser-support";
 import { mobileClassGpu } from "@/lib/vr/headset";
 
 /**
@@ -22,7 +23,7 @@ export function probeWebGPU(): Promise<boolean> {
   if (known !== null) return Promise.resolve(known);
   if (pending) return pending;
   pending = (async () => {
-    if (typeof navigator === "undefined" || mobileClassGpu()) return false;
+    if (typeof navigator === "undefined" || mobileClassGpu() || isXboxBrowser()) return false;
     const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
     if (!gpu || typeof gpu.requestAdapter !== "function") return false;
     let timer: ReturnType<typeof setTimeout> | undefined;

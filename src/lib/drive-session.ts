@@ -336,6 +336,7 @@ import { createPitBoxVisual } from "@/lib/render/pit-box-visual";
 import { createPitGuideVisual } from "@/lib/render/pit-guide-visual";
 import { pitGuideWanted } from "@/lib/sim/pit/pit-guide";
 import { VrPresenter } from "@/lib/vr/vr-presenter";
+import { isXboxBrowser } from "@/lib/browser-support";
 import { isStandaloneHeadset, mobileClassGpu } from "@/lib/vr/headset";
 import { driveModel as driveVrHud, headsetPanel, menuModel as menuVrHud, pausedModel as pausedVrHud } from "@/lib/vr/vr-hud";
 import { headsetTookPress } from "@/lib/vr/xr-pad";
@@ -1501,7 +1502,8 @@ export class DriveSession {
     let runId = 0;
     /** The instant / full-race replay: compact typed-array buffer, 20 min @ 20 Hz (an online race's whole length on a desktop) */
     const REPLAY_HZ = 20;
-    const replayPhoneClass = mobileClassGpu();
+    const xboxBrowser = isXboxBrowser();
+    const replayPhoneClass = mobileClassGpu() || xboxBrowser;
     const replay: ReplayState = {
       buffer: new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ }),
       active: false,
@@ -2242,7 +2244,7 @@ export class DriveSession {
     const gpuClass = classifyRenderer(gpuName);
     // The owner's option `?lever-msaa2=on` (shader-levers.ts): High's MSAA at 2x on an Apple GPU, WebGL only
     setHighSamples(!prepared && leverOptIn("msaa2") && /apple/i.test(gpuName ?? "") ? 2 : 4);
-    const { gentle } = safeStartPlan(readLossMemory(browserStore(), Date.now()), gpuClass);
+    const gentle = safeStartPlan(readLossMemory(browserStore(), Date.now()), gpuClass).gentle || xboxBrowser;
     console.info(`[gpu] ${gpuName ?? "renderer not named"} (${gpuClass})${gentle ? ": gentle start" : ""}`);
     // Drawn on the CPU (graphics acceleration off or blocked): the menus say so once, with where the switch is
     if (gpuClass === "software" && !mobileClassGpu() && adviceOpen(browserStore(), "software")) this.publish({ browserAdvice: { kind: "software" } });
@@ -2266,7 +2268,7 @@ export class DriveSession {
         return true;
       };
       setLiveryTileUploader(liveryTileUploader);
-      const weak = !mobileClassGpu() && (gpuClass === "weak" || gpuClass === "software");
+      const weak = !mobileClassGpu() && (gpuClass === "weak" || gpuClass === "software" || xboxBrowser);
       setLiveryTileCap(weak ? 512 : null);
       setLiveryAtlasCap(weak ? 1024 : null);
     }
@@ -2422,18 +2424,19 @@ export class DriveSession {
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
+    const tightMemory = touchGraphics || xboxBrowser;
     markLoad("session: post chain", programCount());
     // The circuit and the player's car drawn depth-only first into High's multisampled scene buffer on an Apple GPU,
     // where ANGLE's multisampled draws shade every hidden layer (depth-prepass.ts; `?lever-prepass=off|on`,
     // shader-levers.ts). WebGL only
     const depthPrepass =
-      !webgpuKit && !bare && !touchGraphics && (leverOptIn("prepass") || (leverOn("prepass") && /apple/i.test(gpuName ?? ""))) ? createDepthPrepass(compilingDrawn) : null;
+      !webgpuKit && !bare && !tightMemory && (leverOptIn("prepass") || (leverOn("prepass") && /apple/i.test(gpuName ?? ""))) ? createDepthPrepass(compilingDrawn) : null;
     const postFx = webgpuKit
-      ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: touchGraphics ? 0 : undefined })
+      ? webgpuKit.createPostFx(renderer, scene, camera, { look: POST_LOOK, touch: touchGraphics, multisampling: tightMemory ? 0 : undefined })
       : bare
       ? createBarePostFx(renderer, scene, camera)
       : createPostFx(renderer, scene, camera, {
-          multisampling: touchGraphics ? 0 : undefined,
+          multisampling: tightMemory ? 0 : undefined,
           depthPrepass,
         });
     // The colour grade's look for the weather, the time and the circuit (grade-lut.ts), baked as they change
@@ -2451,7 +2454,7 @@ export class DriveSession {
     // Live reflections of the world on the cars (High / Medium); Low keeps the sky's
     markLoad("session: reflection probe, circuit, HUD", programCount());
     // (the owner's look option `?lever-probe4x=on`: High's faces filmed at 4x, as the view draws: shader-levers.ts)
-    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: touchGraphics, gpu: webgpuKit?.nodeSky, msaaFaces: leverOptIn("probe4x") });
+    const reflectionProbe = new CarReflectionProbe(renderer, scene, { mobile: tightMemory, gpu: webgpuKit?.nodeSky, msaaFaces: leverOptIn("probe4x") });
     let reflectionProbeActive = true;
     if (profiling) Object.assign(window, { __lcProbe: reflectionProbe });
     // `?perf=1`: a report of the first 30 s on track (startup-monitor.ts), and a line every 10 s for the whole session

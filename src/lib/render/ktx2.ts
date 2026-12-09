@@ -3,6 +3,7 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { KTX2LoaderWorkerConfig } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { GLTFLoaderPlugin, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { withBasePath } from "@/lib/base-path";
+import { isXboxBrowser } from "@/lib/browser-support";
 import { mobileClassGpu } from "@/lib/vr/headset";
 
 /**
@@ -97,7 +98,9 @@ export function ktx2HiresWanted(): boolean {
   const mode = ktx2Mode();
   if (!renderer || mode === "off" || transcoderFailed || !desktopWay(mode)) return false;
   const res = new URLSearchParams(window.location.search).get("ktx2res");
-  return res === "4k" || (res !== "2k" && hiresPreset);
+  if (res === "4k") return true;
+  if (res === "2k" || isXboxBrowser()) return false;
+  return hiresPreset;
 }
 
 /** KTX2 header fields (KTX 2.0, section 3.1) the desktop loader sorts a texture by */
@@ -131,9 +134,16 @@ type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Tex
 
 /**
  * Worker count per transcoder pool, scaled to the machine's logical cores so a 4-core laptop isn't flooded with up to
- * 8 Basis WASM threads alongside the main thread, GPU process and simulation worker (#381).
+ * 8 Basis WASM threads alongside the main thread, GPU process and simulation worker (#381). On memory-constrained
+ * environments (Xbox Edge's ~1 GB UWP container, whose 8-16 logical cores would otherwise spawn up to 8 Basis WASM
+ * heaps that never shrink until release), cap each pool to 1 worker.
  */
-export function ktx2WorkerLimit(target: DesktopTarget | "phone", cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4): number {
+export function ktx2WorkerLimit(
+  target: DesktopTarget | "phone",
+  cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4,
+  constrained = isXboxBrowser(),
+): number {
+  if (constrained) return 1;
   const n = Number.isFinite(cores) && cores > 0 ? cores : 4;
   if (target === "etc1s" || target === "phone") return n <= 4 ? 2 : n <= 8 ? 3 : 4;
   return n <= 8 ? 1 : 2;
