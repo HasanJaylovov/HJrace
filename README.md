@@ -79,6 +79,8 @@ Play straight in any modern browser at **[librecorsa.org](https://librecorsa.org
 | **Linux (x64)** | `LibreCorsa-*-linux-x64.tar.gz` | Extract and run `librecorsa` inside its folder to launch and register the app menu entry |
 | **Android (7+)** | `LibreCorsa-*-android.apk` | Signed fullscreen TWA (no browser bar, sticky-immersive, Game Mode, launcher shortcuts; requires Chrome) |
 
+See [minimum and recommended system requirements](docs/PERFORMANCE.md#system-requirements) for desktop, mobile, and VR hardware guidance.
+
 ---
 
 ## Features

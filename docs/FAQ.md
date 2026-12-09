@@ -45,6 +45,8 @@ No. LibreCorsa is an independent fan project, unaffiliated with Formula 1, the F
 - **iPhone and iPad** in Safari: tap **Share**, then **Add to Home Screen** for full screen.
 - **VR headsets** via WebXR (standalone headsets such as Quest and Pico, or PCVR in Chrome/Chromium with SteamVR or OpenXR): start from **Settings > Display > Graphics** or **Enter VR** in the pause menu. Includes in-cockpit HUD plates, headset controller support, and an in-headset pause and recenter panel. VR is experimental, so expect rough edges. See [VR headsets](VR.md).
 
+See [System requirements](PERFORMANCE.md#system-requirements) for minimum and recommended desktop, mobile, and VR hardware specs.
+
 ### Can I play offline?
 
 Yes, in the desktop app. It bundles the game and caches every car and circuit you load, so offline sessions play anything you have previously opened. Because most circuits and cars are licensed for hosting on librecorsa.org rather than redistribution inside installers, load each one once while online to cache it. Online multiplayer still requires a connection.

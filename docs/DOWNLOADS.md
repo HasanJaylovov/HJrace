@@ -5,6 +5,8 @@ LibreCorsa runs in your browser with nothing to install, with optional desktop a
 - **Desktop app (Windows, macOS, Linux):** runs a local server on `127.0.0.1` that mirrors `librecorsa.org` and caches every page, car, and circuit you load, giving you the live game online and your cached copy offline. It launches in a dedicated Chromium app window (so WebHID wheels, pedals, and DualSense controllers work out of the box), loads mods from `Documents/LibreCorsa/mods/`, converts circuits and cars from other games in the **Mods** panel, and updates itself from signed releases.
 - **Android app:** opens the live site full screen as a Trusted Web Activity (TWA) without a browser bar (requires Android 7 or later and Chrome).
 
+See [System requirements](PERFORMANCE.md#system-requirements) for minimum and recommended desktop, mobile, and VR hardware specs (64-bit OS, WebGL2 with hardware acceleration, 8 GB RAM minimum / 16 GB recommended on desktop, 4 GB minimum / 6 to 8 GB recommended on mobile, plus disk space for cached circuits and the optional ~770 MB mod converter toolchain).
+
 ## Installing and running
 
 - **Windows:** download `LibreCorsa-<version>-win-x64.zip`, extract the `LibreCorsa/` folder to a writable location (such as your user folder), and run `LibreCorsa.exe`. Each launch creates or updates a `LibreCorsa.lnk` Start menu shortcut so Windows Search finds it.

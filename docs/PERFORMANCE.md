@@ -6,10 +6,49 @@ LibreCorsa runs directly in your browser, so frame pacing and visual quality dep
 
 - **WebGL2 with hardware acceleration:** Required in every browser. If it is off, LibreCorsa shows `"3D graphics are off in your browser"`.
 - **WebAssembly:** Required to unpack compressed car and circuit assets. Microsoft Edge's Enhanced Security mode can disable WebAssembly on unfamiliar sites; add `librecorsa.org` to its exceptions. If either WebGL2 or WebAssembly is missing, LibreCorsa displays a screen naming what is unavailable instead of failing to load.
-- **No installation required:** Play at `librecorsa.org`, or use the optional desktop and Android apps (see [Verifying downloads](DOWNLOADS.md)). The desktop app runs LibreCorsa inside Chrome, Edge, Brave, or Chromium, so that browser's GPU and background settings apply.
-- **Chrome or Edge for WebHID:** Required for direct browser wheel force feedback, DualSense adaptive triggers, haptics, and lightbar, and gyro steering. See [Controls, controllers, and wheels](CONTROLS.md).
-- **Mobile devices and standalone VR headsets:** Touch-primary phones, tablets, and standalone WebXR headsets default to **Medium** graphics with **Automatic quality** and **Sharpen** on, disable MSAA, and load GPU-compressed KTX2 circuit textures to stay within mobile memory budgets.
+- **Recommended browser:** **Chrome, Edge, or Brave** (Chromium) on desktop for parallel shader compilation (faster first loads), **WebHID** (direct browser wheel force feedback, DualSense adaptive triggers, haptics, lightbar, and gyro steering; see [Controls, controllers, and wheels](CONTROLS.md)), and **WebGPU** for the **Ultra** preset.
+- **No installation required:** Play at `librecorsa.org`, or use the optional desktop and Android apps (see [Desktop and Android apps](DOWNLOADS.md)). The desktop app runs LibreCorsa inside Chrome, Edge, Brave, or Chromium, so that browser's GPU and background settings apply.
+- **Mobile devices and standalone VR headsets:** Touch-primary phones, tablets, and standalone WebXR headsets default to **Medium** graphics with **Automatic quality** and **Sharpen** on, disable MSAA, cap car textures at `96 MB` per body, and load GPU-compressed KTX2 circuit textures to stay within mobile memory budgets.
 - **Installing on mobile:** Adding the site to your home screen unlocks full-screen play. On iPhone and iPad, tap **Share > Add to Home Screen** (iOS isolates Home Screen storage from Safari, so saves are separate). The Android app requires Android 7 or later and Chrome.
+
+### Desktop (browser and desktop app)
+
+| Spec | Minimum (Low, 30 to 60 fps) | Recommended (High, 60+ fps at 1080p to 1440p) | Ultra, triple screens, or PCVR |
+| :-- | :-- | :-- | :-- |
+| **OS** | Windows 10/11 (64-bit), macOS 13+ (14.0+ for App Store build), Linux (64-bit) | Windows 10/11 (64-bit), macOS 14+, Linux (64-bit) | Windows 10/11 (64-bit) or macOS 14+ (Linux needs `--webgpu` opt-in in the desktop app for Ultra) |
+| **Browser** | Any current browser with WebGL2 (hardware acceleration on) and WebAssembly | Chrome, Edge, or Brave | Chrome or Edge with core-profile WebGPU (Ultra runs on WebGL in Firefox; PCVR uses Chromium with OpenXR) |
+| **CPU** | 4 logical cores (e.g. Intel Core i5 8th gen, AMD Ryzen 3 3000, Intel Mac); best with 3 to 5 AI cars | 6+ cores / 8+ threads (e.g. Core i5-12400, Ryzen 5 5600, Apple M1+); handles 11 AI, 24-car online grids, and 500 Hz FFB | 6 to 8+ modern cores (e.g. Core i5-13600K, Ryzen 5 7600, Apple M2 Pro+) |
+| **GPU** | Hardware-accelerated WebGL2 GPU: Intel UHD 620 / Iris 5xx to 6xx, AMD Vega iGPU, or Qualcomm Adreno X1/8cx *(auto-starts on Low with gentle start)* | Dedicated GPU with BC1/BC3/BC7 (S3TC + BPTC) support: NVIDIA GTX 1650 / RTX 2060+, AMD RX 5500 XT / RX 6600+, Intel Arc A380+, or Apple M1 Pro / M2+ | Core-profile WebGPU GPU with `texture-compression-bc`: NVIDIA RTX 3060 / 4060+, AMD RX 6700 XT / 7600+, or Apple M2 Pro / M3 Pro / M4 |
+| **VRAM** | 2 GB (shared or dedicated; 2K KTX2 textures, shadows off on Low) | 4 to 6 GB (4K KTX2 textures, 4× MSAA, 4096×2048 shadow atlas, live reflection probe) | 8 GB+ (4K KTX2, 4-cascade shadows, SSR, SSGI, OIT, TRAA/TAAU, GPU particles and rain glass, or three viewports) |
+| **System RAM** | 8 GB | 16 GB | 16 GB+ |
+| **Storage** | Browser: 500 MB to 1 GB cache<br>Desktop app: 500 MB free (~65 MB download + cached circuits) | 2 to 4 GB free (all cached circuits and cars total ~2 to 3 GB; add ~800 MB if using the built-in mod converter toolchain) | 4 GB+ free |
+| **Suggested preset** | **Low** (or **Sharp Low**), Automatic quality **On**, optional `30 fps` cap | **High** at `100%` scale, Automatic quality **On** | **Ultra** (WebGPU) with TRAA/TAAU, or **High** for PCVR / triple screens (side screens at `75%` or `50%` if needed) |
+
+On dual-GPU Windows laptops, Windows often assigns browsers to the integrated GPU by default. If frame rate stays low, assign Chrome or Edge to your dedicated GPU under **Windows Settings > System > Display > Graphics**. Software renderers (SwiftShader, Microsoft Basic Render Driver, llvmpipe) are not supported for normal play.
+
+### Mobile and tablet
+
+| Spec | Minimum (Low / Medium, 30 to 60 fps) | Recommended (Medium, sustained 60 fps) |
+| :-- | :-- | :-- |
+| **OS** | iOS / iPadOS 17.0+ (App Store app; Safari web works earlier with WebGL2 + WebAssembly)<br>Android 7.0+ (API 24) with current Chrome | iOS / iPadOS 17+ (Home Screen install or App Store app)<br>Android 12+ with current Chrome |
+| **SoC / GPU** | WebGL2 with **ETC2 or ASTC** compressed textures: Apple A13 (iPhone 11 / iPad 9th gen) or Snapdragon 7xx / 855 class | Apple A15+ / M-series iPad (iPhone 13+, iPad Air/Pro M1+) or Snapdragon 8 Gen 1 / 8 Gen 2+ / Dimensity 9000+ |
+| **Device RAM** | 4 GB *(iOS closes browser tabs past ~1 to 1.5 GB; close background apps on larger circuits)* | 6 to 8 GB+ |
+| **Storage** | 500 MB to 1 GB free | 1 to 2 GB free |
+| **Suggested settings** | **Low** or **Medium**, Automatic quality **On**, `30 fps` cap for longer races to limit heat | **Medium** (default), Automatic quality **On**, `60 fps` (or `30 fps` for endurance races) |
+
+### VR headsets and console browsers
+
+| Platform | Minimum | Recommended | Notes |
+| :-- | :-- | :-- | :-- |
+| **Standalone VR (WebXR)** | Meta Quest 2 (Meta Quest Browser) or Pico 4 (Pico Browser) | Meta Quest 3 / Quest 3S | Uses mobile-class defaults automatically: 72 Hz, 0.5 fixed foveation, 4× hardware MSAA on eye buffers, 128×128 reflection probe, and KTX2 textures (WebGL2 only). See [VR headsets](VR.md). |
+| **PCVR (WebXR)** | OpenXR runtime + Chromium + GTX 1660 / RTX 2060 class (Low/Medium, reduced render resolution) | RTX 3070 / RX 6800 class or higher | Runs through OpenXR (`XRWebGLLayer`, no OpenVR path). |
+| **Xbox console (Edge)** | Xbox Series S / One (Edge) | Xbox Series X (Edge) | Starts on **Medium** to stay within console Edge tab memory limits. Switch Edge from cursor mode to game controls to drive with the controller. |
+
+### Network and storage
+
+- **Circuit and car downloads:** Most circuits are `18` to `55 MB` (up to `34 MB` sealed / `89 MB` raw for Las Vegas Strip Circuit). A `10+ Mbps` connection is recommended so first loads finish well inside the 25-second transfer stall timeout; assets cache locally after first load.
+- **Online multiplayer:** Binary state packets are roughly `90 bytes` each at `60 Hz` peer-to-peer (up to 8 cars) or `20 Hz` server-relayed (9 to 24 cars), using well under `1 Mbps`. Stable latency and low packet loss matter more than peak bandwidth.
+- **Local cache:** The browser service worker caps cached assets at `1 GB` or half of your site storage quota (whichever is smaller) and prunes assets unused for 45 days. The desktop app keeps cached files in its data folder (movable to another drive in Settings).
 
 ## Graphics settings
 
@@ -17,19 +56,20 @@ Configure visual quality under **Settings > Display > Graphics**.
 
 | Quality preset | Features enabled |
 | :-- | :-- |
-| **Low** | No sun shadows, bloom, anti-aliasing, or live car reflections; simplified sky, reduced foliage density, lighter surface detail, lower internal resolution |
-| **Medium** | Sun shadows, live car reflections, full atmospheric sky with clouds, slightly reduced foliage, no bloom |
-| **High** | All effects enabled, including bloom |
+| **Low** | No sun shadows, bloom, MSAA, or live car reflections; FXAA, simplified sky, reduced foliage density, lighter surface detail, 2K textures, lower internal resolution |
+| **Medium** | Sun shadows, live car reflections, full atmospheric sky with clouds, FXAA, slightly reduced foliage, 2K textures, no bloom |
+| **High** | All WebGL effects enabled, including bloom, 4× MSAA (desktop), soft sun shadows, ambient occlusion, and 4K desktop textures |
+| **Ultra (desktop WebGPU)** | WebGPU renderer with TRAA/TAAU upscaling, 4-cascade shadows, clustered night lights, screen-space wet reflections, volumetric fog, GPU particles, GPU windscreen rain, and order-independent transparency |
 
-On desktop browsers, **Medium** and **High** enable MSAA anti-aliasing; on phones and tablets, MSAA stays off.
+On desktop browsers, **High** enables hardware MSAA anti-aliasing (and **Ultra** uses TRAA); on **Low**, **Medium**, phones, and tablets, FXAA runs instead.
 
-- **Quality:** `Low`, `Medium`, or `High` (defaults to `High` on desktop, `Medium` on mobile).
+- **Quality:** `Low`, `Medium`, `High`, or `Ultra` on WebGPU-capable desktops (defaults to `High` on desktop, `Medium` on mobile and standalone VR, and drops to `Low` once on older Intel HD/UHD/Iris or Windows ARM GPUs).
 - **Sharp Low:** Available when **Quality** is set to `Low`. Renders Low effects at Medium internal resolution (`"Draws Low at Medium resolution"`).
 - **Render resolution:** Scales internal rendering from `50%` to `150%` in `5%` increments (`100%` default), multiplied on top of the active preset.
 - **Driver body:** Shows drivers' bodies and arms inside cars that have them (`Off` by default; helmets always render).
 - **Sharpen:** Post-scaling edge and tarmac sharpening (`"Crisps edges and tarmac after scaling"`). Enabled by default on phones and tablets.
-- **Frame rate:** `Full` or `30 fps` (`"30 fps lowers heat on mobile"`). Caps rendering only: input polling, 500 Hz vehicle physics, multiplayer networking, and lap timing still run at full rate.
-- **Automatic quality:** Trims visual load on sustained slowdowns (`"Steps down on sustained frame drops"`). On by default on mobile; off on desktop.
+- **Frame rate:** `Full`, `120 fps`, `90 fps`, `60 fps`, or `30 fps` (`"30 fps lowers heat on mobile"`). Caps rendering only: input polling, 500 Hz vehicle physics, multiplayer networking, and lap timing still run at full rate.
+- **Automatic quality:** Trims visual load on sustained slowdowns (`"Steps down on sustained frame drops"`). On by default on both desktop and mobile (on desktop, steps back up once sustained headroom returns).
 - **Lowest resolution (Advanced):** Sets the floor for **Automatic quality** between `60%` and `100%` (`60%` default). Setting it to `100%` limits automatic scaling to visual effects only.
 
 To restore your device's default graphics settings, use **Reset all settings** under **Settings > Profile and data > Data**.
