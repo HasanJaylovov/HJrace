@@ -134,6 +134,7 @@
     "chaparralMore": "3D 모델: {model}, LoD: {lods}, 스킨: {skins}, 물리: {physics}, 설정: {config}, 사운드: {sound}",
     "f12007Work": "2007년 포뮬러 1 차량 11대의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
     "m6Work": "{car}의 모델, 리버리, 사운드, 물리, 제작: {author}",
+    "reworkWork": "{car}의 모델 재작업, 리버리, 사운드, 물리, 제작: {author}",
     "madeWith": "{name} 공동 제작",
     "dashBy": "대시 화면 제작: {name}",
     "gearboxBy": "모터사이클 변속기 제작: {name}",

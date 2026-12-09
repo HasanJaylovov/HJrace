@@ -134,6 +134,7 @@
     "chaparralMore": "3D-Modell von {model}, LoDs von {lods}, Skins von {skins}, Physik von {physics}, Konfiguration von {config}, Sound von {sound}",
     "f12007Work": "Modelle, Lackierungen, Sound und Physik der elf Formel-1-Autos von 2007 von <a>{author}</a>",
     "m6Work": "Modell, Lackierungen, Sound und Physik des {car} von {author}",
+    "reworkWork": "Überarbeitetes Modell, Lackierungen, Sound und Physik des {car} von {author}",
     "madeWith": "Entstanden mit {name}",
     "dashBy": "Dash-Display von {name}",
     "gearboxBy": "Motorradgetriebe von {name}",
