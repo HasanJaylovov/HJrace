@@ -94,8 +94,15 @@ On the results screen, press **Export**:
 - **Download JSON**: the whole race in one file (below), for league sites and scripts.
 - **Download CSV**: the classification with every lap time, for spreadsheets.
 - **Copy for Discord**: a results table to paste into a Discord message.
+- **Post to Discord**: the same table posted to your league's channel, with the JSON file attached so anyone can add it to the standings.
 
 Export again once the result is final if cars were still running when you first pressed it. The host's file is the fullest: it is the only one with race control's incidents.
+
+### Posting to Discord
+
+Posting needs the channel's webhook link: in Discord, open **Server Settings**, **Integrations**, **Webhooks**, make one for the results channel and press **Copy Webhook URL**. Paste it into **Discord webhook link** once; after the first post that works, the game keeps it in that browser, and **Change** or **Forget** replace or remove it. The link stays on your machine: it isn't in the room, the results file or the championship file, and the post goes from your browser straight to Discord, not through LibreCorsa. Nobody is pinged by a post, whatever a driver is called. A forum channel gets each post as a new thread.
+
+Anyone with the link can post to that channel, so keep it among the people who run the league, and delete the webhook in Discord if it gets out.
 
 ## Championship standings
 
@@ -108,7 +115,7 @@ Export again once the result is final if cars were still running when you first 
 
 Equal points are split on count-back: more wins, then more second places, and so on. Teams and car numbers come from the room's entry list in the results files; the page's **Entry list** can set a driver's team itself (a team scores all its drivers' points, dropped rounds too) and joins a driver who raced under another name. A race added twice is one round, and a file that isn't the host's or isn't final is marked.
 
-The season is kept in your browser. **Save championship file** writes it to one `librecorsa-championship/1` file, with the rounds, points and entry list in it: send it to the league and anyone can open it on the same page for the same table. **Download CSV** and **Copy for Discord** give the standings for a spreadsheet or a Discord message. Nothing is uploaded.
+The season is kept in your browser. **Save championship file** writes it to one `librecorsa-championship/1` file, with the rounds, points and entry list in it: send it to the league and anyone can open it on the same page for the same table. **Download CSV** and **Copy for Discord** give the standings for a spreadsheet or a Discord message, and **Post to Discord** posts them through the league's webhook (above), with the championship file attached. Nothing goes to LibreCorsa's servers.
 
 ## The results file
 
