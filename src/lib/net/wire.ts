@@ -649,8 +649,11 @@ export type ControlMessage =
    * judges it from both cars' own states. `t`: the host's clock at the touch (ms); `closing`: closing speed (m/s)
    */
   | { type: 'contact'; id: string; other: string; t: number; closing: number }
-  /** A race control call, only ever from the race server or the room's host */
-  | { type: 'steward'; id: string; call: StewardCall }
+  /**
+   * A race control call, only ever from the race server or the room's host. `replay`: one made earlier, sent again to a
+   * player who came into the race after it (a reload, a late spectator): for the log, never shown as news
+   */
+  | { type: 'steward'; id: string; call: StewardCall; replay?: true }
   /** A race director who is not the room's host calls a car in race `id`: to the host, which makes the call */
   | { type: 'director'; id: string; peer: string; action: DirectorAction }
   /** A race director who is not the room's host asks for a flag over race `id`: to the host, which shows it */
@@ -660,11 +663,62 @@ export type ControlMessage =
    * a virtual safety car or a red flag, or kept a place it took under a yellow or safety car. To the host, which makes
    * it race control's penalty (one the race director can take back)
    */
-  | { type: 'flag_penalty'; id: string; n: number; why: FlagPenaltyWhy };
+  | { type: 'flag_penalty'; id: string; n: number; why: FlagPenaltyWhy }
+  /**
+   * A player's game took up room race `id` after its start (its page was reloaded): to the host, which answers a car
+   * on the race's grid with `resume`, and sends race control's calls so far again (`replay`)
+   */
+  | { type: 'rejoin'; id: string }
+  /** The host's answer to `rejoin`: where the car had got to, or no `car` when it can't come back */
+  | { type: 'resume'; id: string; car?: RejoinRecord };
 
 /** What a car's own judging under a race director's flag found */
 export type FlagPenaltyWhy = 'fcy' | 'vsc' | 'red' | 'pass';
+
+/**
+ * A car back in a room's race after its page was reloaded, as the host last had it: race distance (m), each lap's time
+ * (ms; null where it never reached the host), its best lap, its own time penalties (s), and the laps it has left to
+ * serve each drive-through or stop-go, by call number
+ */
+export interface RejoinRecord {
+  dist: number;
+  laps: (number | null)[];
+  best: number | null;
+  pen: number;
+  serve: { n: number; laps: number }[];
+}
+
+/** The most laps a rejoin record carries */
+const REJOIN_MAX_LAPS = 500;
 const FLAG_PENALTY_WHYS: readonly FlagPenaltyWhy[] = ['fcy', 'vsc', 'red', 'pass'];
+
+function sanitizeRejoinRecord(v: unknown): RejoinRecord | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const dist = finite(r.dist, -1e4, 1e7);
+  const pen = finite(r.pen, 0, 1e4);
+  if (dist === null || pen === null || !Array.isArray(r.laps) || r.laps.length > REJOIN_MAX_LAPS || !Array.isArray(r.serve) || r.serve.length > 20) return null;
+  const laps: (number | null)[] = [];
+  for (const l of r.laps) {
+    if (l === null) laps.push(null);
+    else {
+      const ms = finite(l, 0, 1e7);
+      if (ms === null) return null;
+      laps.push(Math.round(ms));
+    }
+  }
+  const best = r.best === null ? null : finite(r.best, 0, 1e7);
+  if (best === null && r.best !== null) return null;
+  const serve: { n: number; laps: number }[] = [];
+  for (const e of r.serve) {
+    const o = e && typeof e === 'object' ? (e as Record<string, unknown>) : {};
+    const n = finite(o.n, 1, 1e7);
+    const left = finite(o.laps, 0, 100);
+    if (n === null || left === null || !Number.isInteger(n) || !Number.isInteger(left)) return null;
+    serve.push({ n, laps: left });
+  }
+  return { dist, laps, best: best === null ? null : Math.round(best), pen, serve };
+}
 
 export interface ControlEnvelope {
   ctl: ControlMessage;
@@ -1545,7 +1599,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
     }
     case 'steward': {
       const call = sanitizeStewardCall(m.call);
-      return typeof m.id === 'string' && call ? { type: 'steward', id: m.id.slice(0, 32), call } : null;
+      return typeof m.id === 'string' && call ? { type: 'steward', id: m.id.slice(0, 32), call, ...(m.replay === true ? { replay: true as const } : {}) } : null;
     }
     case 'director': {
       const action = sanitizeDirectorAction(m.action);
@@ -1560,6 +1614,14 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
       const n = finite(m.n, 1, 1e4);
       if (typeof m.id !== 'string' || n === null || !Number.isInteger(n) || !FLAG_PENALTY_WHYS.includes(m.why as FlagPenaltyWhy)) return null;
       return { type: 'flag_penalty', id: m.id.slice(0, 32), n, why: m.why as FlagPenaltyWhy };
+    }
+    case 'rejoin':
+      return typeof m.id === 'string' ? { type: 'rejoin', id: m.id.slice(0, 32) } : null;
+    case 'resume': {
+      if (typeof m.id !== 'string') return null;
+      if (m.car === undefined) return { type: 'resume', id: m.id.slice(0, 32) };
+      const car = sanitizeRejoinRecord(m.car);
+      return car ? { type: 'resume', id: m.id.slice(0, 32), car } : null;
     }
     default:
       return null;

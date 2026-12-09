@@ -40,7 +40,8 @@
 /**
  * Bumped on every change to what goes over the wire; a room's host and the race server refuse any other.
  * 5: relays send bundles (several cars' packets in one message, below), and a big room's cars go through its server
- * 6: a private room's spectators and race directors, drive-throughs, stop-gos and race flags (wire.ts `raceFlag`)
+ * 6: a private room's spectators and race directors, drive-throughs, stop-gos and race flags (wire.ts `raceFlag`),
+ *    and a player's car back in a race after a reload (`rejoin`)
  */
 export const PROTOCOL_VERSION = 6;
 
