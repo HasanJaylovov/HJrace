@@ -70,10 +70,34 @@ export const HUD_HOT = "var(--color-lc-hot)";
 export const HUD_THROTTLE = "var(--lc-sem-throttle)";
 export const HUD_BRAKE = "var(--lc-sem-brake)";
 
+/**
+ * Where a HUD plate over the live canvas gives up its backdrop blur. The road behind it is a 60 fps canvas, so a blurred
+ * plate makes the compositor re-sample and re-blur that region every single frame even when the plate's own text has not
+ * moved. It goes wherever the player drives by touch:
+ *
+ *  - `pointer-coarse` — a phone or a tablet, which is exactly the test the touch controls themselves use for a touch
+ *    screen (`isTouchDevice`, `(pointer: coarse)`);
+ *  - `data-touch-drive` on <html> (`TOUCH_DRIVE_ATTR`, set by TouchControls) — the touch controls forced on from the
+ *    settings on a mouse-driven screen, where a third-party layout keeps its own look rather than giving way to the
+ *    Phone HUD.
+ *
+ * Desktop driving with a mouse, a pad or a wheel keeps the blur, and so does every menu, the pause menu, the race
+ * results and the modals, none of which use this.
+ *
+ * Legibility: the blur never changed the plate's contrast over an evenly lit backdrop, only softened the bright detail
+ * in it, so the void goes 84 % -> 88 % where it comes off. Over the worst backdrop there is — a white sky or kerb filling
+ * the plate — that puts the HUD's smallest text, the 9 px slate label (`HUD_LBL`), at 5.07:1 where 84 % left it at
+ * 4.43:1, so every HUD token clears WCAG AA (4.5:1) with the blur gone. The Phone HUD is excluded: its plates are
+ * deliberately thinner at 74 % so a notice over the road ahead lets more of it through (#333).
+ */
+export const HUD_GLASS_FLAT =
+  "pointer-coarse:backdrop-blur-none in-data-[touch-drive]:backdrop-blur-none pointer-coarse:not-in-data-[phone-hud]:bg-lc-void/88 in-data-[touch-drive]:not-in-data-[phone-hud]:bg-lc-void/88";
+
 /** HUD telemetry plate: void at 84 %, a crisp white/10 hairline, light blur; each panel adds its radius and padding. Under the
  * phone HUD (data-phone-hud on <html>) the blur goes: it re-blurs the race every frame, and PhoneHud's own panels have none.
- * There the plate is PhoneHud's 74 % too, so a notice over the road ahead lets more of it through (#333) */
-export const HUD_GLASS = "border border-white/10 bg-lc-void/84 shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:bg-lc-void/74 in-data-[phone-hud]:backdrop-blur-none";
+ * There the plate is PhoneHud's 74 % too, so a notice over the road ahead lets more of it through (#333). Touch driving on
+ * any other layout drops the blur the same way, a touch heavier instead (`HUD_GLASS_FLAT`) */
+export const HUD_GLASS = `border border-white/10 bg-lc-void/84 shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:bg-lc-void/74 in-data-[phone-hud]:backdrop-blur-none ${HUD_GLASS_FLAT}`;
 /** Inset well inside a HUD sheet (tyre cards, light pods, elevation box) */
 export const HUD_WELL = "border border-lc-titanium bg-lc-well";
 /** The HUD's field label (`lc-hud-lbl`: mono 700, 9 px, 0.18em, caps, slate) */

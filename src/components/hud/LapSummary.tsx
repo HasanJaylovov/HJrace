@@ -16,6 +16,7 @@ import { Icon } from "@/components/ui/icons";
 import {
   HUD_CAUTION,
   HUD_GAIN,
+  HUD_GLASS_FLAT,
   LAP_MARK_COLOR,
   formatLapTime,
   formatSectorTime,
@@ -488,7 +489,9 @@ const LapToast: React.FC<{ summary: LapSummaryData; onOpen: () => void; onClose:
     );
   }
   return (
-    <div className="ms-auto flex w-fit max-w-full items-center gap-2 rounded-lc-row border border-white/10 bg-lc-void/84 py-1.5 pe-1.5 ps-3.5 text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none pointer-coarse:mx-auto">
+    <div
+      className={`ms-auto flex w-fit max-w-full items-center gap-2 rounded-lc-row border border-white/10 bg-lc-void/84 py-1.5 pe-1.5 ps-3.5 text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none pointer-coarse:mx-auto ${HUD_GLASS_FLAT}`}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -609,7 +612,7 @@ const ToastNote: React.FC<{ text: string; end?: boolean }> = ({ text, end = fals
   return (
     <p
       role="status"
-      className={`mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 rounded-lc-row border border-white/10 bg-lc-void/84 px-3 py-1 text-[12px] leading-snug font-medium text-lc-amber shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${centre}`}
+      className={`mt-1.5 ms-auto flex w-fit max-w-full items-center gap-1.5 rounded-lc-row border border-white/10 bg-lc-void/84 px-3 py-1 text-[12px] leading-snug font-medium text-lc-amber shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${HUD_GLASS_FLAT} ${centre}`}
     >
       <Icon name="offline" size="xs" className="shrink-0" />
       {text}
@@ -664,7 +667,7 @@ const SignInNote: React.FC<{ place: "toast" | "card"; end?: boolean; tappable?: 
   return place === "toast" ? (
     <p
       role="status"
-      className={`mt-1.5 ms-auto w-fit max-w-full rounded-lc-row border border-white/10 bg-lc-void/84 py-1 ps-3 pe-1.5 font-medium text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${centre} ${row}`}
+      className={`mt-1.5 ms-auto w-fit max-w-full rounded-lc-row border border-white/10 bg-lc-void/84 py-1 ps-3 pe-1.5 font-medium text-lc-chalk shadow-lc-pop backdrop-blur-[8px] in-data-[phone-hud]:backdrop-blur-none ${HUD_GLASS_FLAT} ${centre} ${row}`}
     >
       <Icon name="profile" size="xs" className="shrink-0" />
       {text}
