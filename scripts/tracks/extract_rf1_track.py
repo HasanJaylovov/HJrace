@@ -121,6 +121,9 @@ RF1_TRACKS = {
             # the profile's fixed points cut the crease between the apron and the banking by up to 26 cm: the road's
             # rows take the mod's own road heights, one point on the crease (follow_mod_road_rows)
             'modRoadSurface': 'rows',
+            # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
+            # not the road's (build_blender_track.model_sources)
+            'sideRoadWidths': True,
         },
     },
     'valencia': {

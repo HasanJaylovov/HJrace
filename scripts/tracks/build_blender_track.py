@@ -53,6 +53,9 @@ SURFACE_RE = re.compile(r'^(road|kerb|runoff|gravel|grass|wall|pitlane)(?=$|[._\
 SURFACES = {'road': 'road', 'kerb': 'kerb', 'runoff': 'runoff', 'gravel': 'gravel', 'grass': 'grass', 'wall': 'wall',
             'pitlane': 'pit'}
 HELPERS = ('Track_Centreline', 'Track_Start', 'Track_PitLane')
+# `sideRoadWidths`: the centreline's side distances (1 m apart) over this many times their median over this far (m)
+SIDE_ROAD_RATIO = 1.25
+SIDE_ROAD_SPAN_M = 250
 # No mod folder: the data/ parsers find nothing here and fall back to their defaults
 NO_DIR = os.path.join(os.devnull, 'none')
 DEFAULTS = {'layout': 'Circuit', 'country': '', 'city': '', 'baseAltitudeM': 0, 'pitboxes': 20, 'description': ''}
@@ -188,7 +191,16 @@ def model_sources(cfg, path):
             bt.cut_masks(R, trace, road, {}, 1.0, T_wall)
         ed = cl.edge_distances(R, road, xz0, cl.rights(cl.tangents(xz0)))
         w0 = ed.sum(1)
-        w0[(ed >= 19.0).any(1) | (ed <= 0.5).any(1)] = np.nan
+        bad = (ed >= 19.0).any(1) | (ed <= 0.5).any(1)
+        if cfg.get('sideRoadWidths'):
+            # `sideRoadWidths`: a side road joining the course, or another layout's road beside it, is road in the
+            # mesh too, and the width across it (20 m before Daytona's Turn 6 against 11 m of the course) became the
+            # road's, its edge in the grass. A side further out than SIDE_ROAD_RATIO times its median over
+            # SIDE_ROAD_SPAN_M, plus a metre, is left out, as build_from_sources leaves out its own raster's
+            for a in ed.T:
+                typ = ndimage.median_filter(a, int(SIDE_ROAD_SPAN_M) | 1, mode='wrap')
+                bad |= a > SIDE_ROAD_RATIO * typ + 1.0
+        w0[bad] = np.nan
         if np.isnan(w0).all():
             raise SystemExit('Track_Centreline does not run over the Road meshes')
         w0 = ndimage.median_filter(bt.periodic_interp_nan(w0), 9, mode='wrap')
