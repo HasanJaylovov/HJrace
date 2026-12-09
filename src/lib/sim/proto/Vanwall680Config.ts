@@ -943,8 +943,10 @@ export const VANWALL_680_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 7.2° and meets the ground 35 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.035,
-    // As the R8 Hypercar's, a car of its downforce and trail [est]
-    ffbReferenceNm: 550,
+    // Full force at 600 Nm of rack torque: at the R8 Hypercar's 550 a RISE lap's p98 read 0.64, over the class's
+    // 0.57-0.62 (150 km/h corner 0.67, parked 0.79); at 600 it reads 0.58 (0.61, 0.72) [est, verify-fleet-parity
+    // 10 Dec 2026]
+    ffbReferenceNm: 600,
     // Hydraulic assist on the 13:1 rack, as the JS P4's [est]
     powerSteering: { steeringRatio: 13, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from vanwall-680.glb (`scripts/cars/measure-car-plans.ts`): 4.77 m
