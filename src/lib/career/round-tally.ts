@@ -13,10 +13,12 @@
  *   jump start, a formation or overtaking call). Not incidents: an excursion that was no strike (no advantage, or
  *   cleared), a contact judged a racing incident or the other driver's fault, and the stops or tyre rules missed at the
  *   flag (time added for strategy, not driving).
- * - **Realism**: the lowest level in force at any point from the lights out to the flag.
+ * - **Realism**: the lowest level in force at any point from the start of the round's qualifying to the flag (the
+ *   grid is won in qualifying: a restart of the race keeps it, and the level noted since).
  * - **Pace** (adaptive AI): the medians of the player's clean race laps and of the AI field's laps, each left out on
  *   lap 1 (the start), on a lap in or out of the pits, and on a lap under the Virtual Safety Car; a car out of the race
- *   is left out of the field's. Qualifying's laps beside them.
+ *   is left out of the field's. Like with like: the player's laps that were not clean are left out, so are each AI
+ *   car's slow laps (over 107 % of that car's own median: a spin, a moment in traffic). Qualifying's laps beside them.
  *
  * Its sources: the race status the page gets a few times a second (positions, laps, lap times, race control's calls on
  * the player by lap: `RaceStatus.playerCalls`), and the page's own track-limits verdicts by lap
@@ -37,6 +39,15 @@ export interface LapMarks {
 /** The laps that are not clean: a strike, an excursion, the autopilot, or a call race control made that spoils one */
 const uncleanLaps = (marks: LapMarks, calls: readonly { lap: number; reason: string }[]): Set<number> =>
   new Set<number>([...marks.strikes, ...marks.offs, ...(marks.autopilot ?? []), ...calls.filter((c) => UNCLEAN.has(c.reason)).map((c) => c.lap)]);
+
+/** An AI car's lap over this share of its own median lap is a slow one (a spin, traffic): left out of the field's pace */
+export const FIELD_SLOW_LAP = 1.07;
+
+/** A car's laps without its slow ones (over FIELD_SLOW_LAP of its own median) */
+function withoutSlowLaps(laps: readonly number[]): number[] {
+  const median = medianOf(laps);
+  return median === null ? [] : laps.filter((ms) => ms <= median * FIELD_SLOW_LAP);
+}
 
 /** Race control's calls that are not incidents: time added at the flag for stops or tyre rules not met (and track limits, counted by the page) */
 const NOT_INCIDENTS: ReadonlySet<string> = new Set(["pit_stop_missed", "compound_rule_missed", "track_limits"]);
@@ -87,6 +98,30 @@ export class RoundTally {
     return this.endPlaces.length;
   }
 
+  /** The lowest realism level noted so far (null before any) */
+  get realism(): SimRealism | null {
+    return this.lowest;
+  }
+
+  /**
+   * A tally for the round's race started again (a restart, a mulligan): the race's numbers start over, the realism level
+   * noted so far stays (the grid it was won at stands)
+   */
+  static restartedFrom(prev: RoundTally): RoundTally {
+    const next = new RoundTally();
+    if (prev.lowest !== null) next.lowest = prev.lowest;
+    return next;
+  }
+
+  /**
+   * What the page sees of the round's session at each update, from the start of its qualifying: the realism level in
+   * force always, the race status once the round's AI race runs (`status`: a status not seen before, else undefined)
+   */
+  update(status: RaceStatus | undefined, realism: SimRealism, totalLaps: number): void {
+    this.noteRealism(realism);
+    if (status) this.observe(status, realism, totalLaps);
+  }
+
   /** One race status as the page has it, and the realism level in force now */
   observe(race: RaceStatus, realism: SimRealism, totalLaps: number): void {
     if (race.phase === "lights") return;
@@ -111,8 +146,9 @@ export class RoundTally {
     this.observeLaps(race);
   }
 
-  /** The realism level in force now (also from outside a status: a change of settings) */
+  /** The realism level in force now (also from outside a status: qualifying, a change of settings); none after the flag */
   noteRealism(level: SimRealism): void {
+    if (this.flagSeen) return;
     if (this.lowest === null || SIM_REALISM_LEVELS.indexOf(level) < SIM_REALISM_LEVELS.indexOf(this.lowest)) this.lowest = level;
   }
 
@@ -157,7 +193,7 @@ export class RoundTally {
       return car ? [...car.times].filter(([lap]) => lap >= 2 && lap <= cap && !car.spoiled.has(lap) && keep(lap)).map(([, ms]) => ms) : [];
     };
     const playerLaps = lapsOf("", this.cars.get(""), (lap) => !unclean.has(lap));
-    const fieldLaps = [...this.cars].filter(([k, car]) => k !== "" && !car.retired).flatMap(([k, car]) => lapsOf(k, car, () => true));
+    const fieldLaps = [...this.cars].filter(([k, car]) => k !== "" && !car.retired).flatMap(([k, car]) => withoutSlowLaps(lapsOf(k, car, () => true)));
     const quali = race?.qualifying;
     const playerQ = quali?.find((q) => q.isPlayer)?.lapMs ?? null;
     const fieldQ = medianOf((quali ?? []).filter((q) => !q.isPlayer && q.lapMs !== null && q.lapMs > 0).map((q) => q.lapMs as number));

@@ -43,6 +43,7 @@ import {
   racePlan,
   recordRound,
   seasonStandings,
+  settleAdaptive,
   startSeason,
   updateRaceSettings,
   updateSeasonSettings,
@@ -513,6 +514,8 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
     const raw = JSON.parse(text) as CareerSave;
     const save = parseCareerSave(JSON.parse(text));
     const migrates = name === "scirocco-club-cup";
+    // What loading does on top of the parse (loadCareerSave): nothing, for a save from before adaptive AI
+    check(`v1 ${name}: loading settles nothing (every run the same object, the text unchanged)`, save.runs.every((r) => settleAdaptive(r) === r) && JSON.stringify({ ...save, runs: save.runs.map(settleAdaptive) }) === JSON.stringify(save));
     check(`v1 ${name}: loads, every career kept, still version 1`, save.v === 1 && save.runs.length === raw.runs.length && save.activeId === raw.activeId);
     if (!migrates) check(`v1 ${name}: reads back byte for byte`, JSON.stringify(save) === text);
     else check(`v1 ${name}: moves to the Coupé Cup, its season under way untouched`, save.runs[0].history[0].seriesId === "coupeCup_europe" && same(save.runs[0].season, raw.runs[0].season));

@@ -53,14 +53,15 @@ import {
   type RaceOutcome,
 } from "../../src/lib/career/career-state";
 import { raceScoreV2, retryFactor, roundBreakdown, scoringVersionOf } from "../../src/lib/career/score-v2";
-import { calibrateFromRace, medianOf } from "../../src/lib/career/adaptive-ai";
+import { calibrateFromRace, medianOf, withinDeadband } from "../../src/lib/career/adaptive-ai";
 import { latestRecordedRound, markRoundStarted, retryRound, seasonStandings, type CareerRacePlan } from "../../src/lib/career/career-state";
 import { outcomeOf, recordCareerOutcome, retryCareerRound, retryOfferOf } from "../../src/components/career/career-record";
 import { roundScoreView } from "../../src/components/career/career-view";
 import { combineCareers } from "../../src/lib/account/save-model";
 import { rivalPace } from "../../src/lib/career/rivals";
 import { ADAPTIVE_DEADBAND, fixedLevelFor, startingAdaptiveSkill } from "../../src/lib/career/adaptive-ai";
-import { RoundTally } from "../../src/lib/career/round-tally";
+import { FIELD_SLOW_LAP, RoundTally } from "../../src/lib/career/round-tally";
+import type { SimRealism } from "../../src/lib/sim/sim-realism";
 import { liveRoundPanel } from "../../src/lib/career/live-round";
 import { careerRng } from "../../src/lib/career/rivals";
 import type { RaceStatus, RaceStandingEntry } from "../../src/types/f1";
@@ -680,6 +681,105 @@ section("adaptive AI from a race, through the record path");
     const done = recordCareerOutcome(run, plan, outcomeOf(plan, final, res, "full"), { ...res.pace, playerMedianMs: null }, content)!;
     check("a race with no lap of the player's: the skill stays, the race-done card says nothing of it", done.run.season!.adaptiveSkill === skill && done.summaries[0].kind === "race" && done.summaries[0].adaptive === undefined);
   }
+}
+
+// ---- Realism over qualifying and the race (review 1, finding 6)
+section("realism: the lowest from the start of qualifying to the flag");
+{
+  const LAPS = 4;
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", allContent, 141)!, { length: "short" }, allContent));
+  const plan = racePlan(run, lapLen, "ZZZ")!;
+  const codes = plan.drivers.map((d) => d.code);
+  const rowsAt = (lap: number, finished: boolean) => [
+    row("", true, lap, lap > 1 ? 90000 : null, finished ? { finished: true } : {}),
+    ...codes.map((c, i) => row(c, false, lap, lap > 1 ? 91000 + i * 100 : null, finished ? { finished: true } : {})),
+  ];
+  const st = (phase: RaceStatus["phase"], lap: number, extra: Partial<RaceStatus> = {}): RaceStatus =>
+    ({ phase, lightsOn: 0, position: 1, fieldSize: codes.length + 1, lap, totalLaps: LAPS, standings: rowsAt(lap, phase === "finished"), ...extra }) as RaceStatus;
+  const final = st("finished", LAPS, {
+    resultsFinal: true,
+    results: ["ZZZ", ...codes].map((c, i) => ({ position: i + 1, driverCode: c, isPlayer: c === "ZZZ", lapsCompleted: LAPS, gridPosition: i + 1, bestLapMs: 90000, dnf: false })) as never,
+  });
+  /**
+   * The round as the career hook (useCareerDrive.ts) drives its tally: the level at the round's start, each session
+   * update with it (qualifying is a practice session: no race status yet), the race's statuses once it runs
+   */
+  const drive = (qualifying: SimRealism[], racing: SimRealism, tally = new RoundTally()) => {
+    tally.noteRealism(qualifying[0]);
+    for (const level of qualifying) tally.update(undefined, level, LAPS);
+    tally.update(st("lights", 1), racing, LAPS);
+    for (let lap = 1; lap <= LAPS; lap++) tally.update(st("racing", lap), racing, LAPS);
+    tally.update(final, racing, LAPS);
+    return tally;
+  };
+  const casualQuali = drive(["casual", "casual", "full"], "full").result(final, { strikes: [], offs: [] });
+  check("qualified on Casual, raced on Full: the round's realism is Casual", casualQuali.realism === "casual", String(casualQuali.realism));
+  const allFull = drive(["full", "full"], "full").result(final, { strikes: [], offs: [] });
+  check("Full from qualifying to the flag: Full", allFull.realism === "full", String(allFull.realism));
+  const lowered = drive(["full"], "full");
+  lowered.noteRealism("casual");
+  check("lowered after the flag: not counted", lowered.result(final, { strikes: [], offs: [] }).realism === "full");
+  // A restart (a mulligan) keeps qualifying's grid: the level noted since qualifying stays with the new tally
+  const before = new RoundTally();
+  before.noteRealism("casual");
+  before.update(undefined, "full", LAPS);
+  const restarted = RoundTally.restartedFrom(before);
+  check("a restart's tally starts over but keeps the realism noted since qualifying", restarted.lapsLed === 0 && restarted.lapsDone === 0 && restarted.realism === "casual");
+  // The same round through the game's record path: stored Casual, the realism part of the multiplier 0
+  const tally = drive(["casual", "full"], "full");
+  const res = tally.result(final, { strikes: [], offs: [] });
+  const done = recordCareerOutcome(run, plan, outcomeOf(plan, final, res, "full"), res.pace, allContent)!;
+  run = done.run;
+  const r = run.season!.rounds[0]!;
+  check("recorded through the record path: realism Casual, its multiplier part 0", r.realism === "casual" && r.multParts?.realism === 0, JSON.stringify({ realism: r.realism, parts: r.multParts }));
+}
+
+// ---- The field's pace leaves out each car's slow laps (review 1, finding 8)
+section("adaptive AI: the field's pace without its slow laps");
+{
+  const LAPS = 12;
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", allContent, 151)!, { length: "medium" }, allContent));
+  const series = seriesById(run.season!.seriesId)!;
+  const plan = racePlan(run, lapLen, "ZZZ")!;
+  const codes = plan.drivers.map((d) => d.code);
+  // Each AI car: eight laps spread around its pace and three spins (laps 3/6/9, one lap later per car), out of laps 2-12
+  const NORMAL = [89100, 89400, 89700, 90000, 90300, 90600, 90900, 91200];
+  const lapOf = (car: number, lap: number): number => {
+    const spins = [3, 6, 9].map((l) => l + (car % 3));
+    if (spins.includes(lap)) return 110000;
+    const normalLaps = Array.from({ length: LAPS - 1 }, (_, k) => k + 2).filter((l) => !spins.includes(l));
+    return NORMAL[normalLaps.indexOf(lap)];
+  };
+  // The steady player: every lap at the field's median of its own laps
+  const PLAYER = (NORMAL[3] + NORMAL[4]) / 2;
+  const rowsAt = (lap: number, finished: boolean) => [
+    row("", true, lap, lap > 1 ? PLAYER : null, finished ? { finished: true } : {}),
+    ...codes.map((c, i) => row(c, false, lap, lap > 1 ? lapOf(i, lap - 1) : null, finished ? { finished: true } : {})),
+  ];
+  const st = (phase: RaceStatus["phase"], lap: number, rows: RaceStandingEntry[], extra: Partial<RaceStatus> = {}): RaceStatus =>
+    ({ phase, lightsOn: 0, position: 1, fieldSize: codes.length + 1, lap, totalLaps: LAPS, standings: rows, ...extra }) as RaceStatus;
+  const tally = new RoundTally();
+  tally.observe(st("lights", 1, rowsAt(1, false)), "full", LAPS);
+  for (let lap = 1; lap <= LAPS; lap++) tally.observe(st("racing", lap, rowsAt(lap, false)), "full", LAPS);
+  const finishRows = [row("", true, LAPS, PLAYER, { finished: true }), ...codes.map((c, i) => row(c, false, LAPS, lapOf(i, LAPS), { finished: true }))];
+  const final = st("finished", LAPS, finishRows, {
+    resultsFinal: true,
+    results: ["ZZZ", ...codes].map((c, i) => ({ position: i + 1, driverCode: c, isPlayer: c === "ZZZ", lapsCompleted: LAPS, gridPosition: i + 1, bestLapMs: 89100, dnf: false })) as never,
+  });
+  tally.observe(final, "full", LAPS);
+  const res = tally.result(final, { strikes: [], offs: [] });
+  // Every lap the field ran (laps 2-12), spins and all: the median the rule before took
+  const allLaps = codes.flatMap((_, i) => Array.from({ length: LAPS - 1 }, (_, k) => lapOf(i, k + 2)));
+  const withSpins = medianOf(allLaps)!;
+  check("the field's pace leaves the spins out (each car's laps over 107 % of its own median)", res.pace.fieldMedianMs === PLAYER && FIELD_SLOW_LAP === 1.07, `${res.pace.fieldMedianMs} vs ${PLAYER}`);
+  check("…with them in, the field would read slower than the steady player beyond the deadband", !withinDeadband(PLAYER, withSpins) && withSpins > PLAYER, `${withSpins} vs ${PLAYER}`);
+  const skill = run.season!.adaptiveSkill!;
+  const done = recordCareerOutcome(run, plan, outcomeOf(plan, final, res, "full"), res.pace, allContent)!;
+  run = done.run;
+  check("a field with spins no longer raises a steady player's skill", run.season!.adaptiveSkill === skill, `${skill} -> ${run.season!.adaptiveSkill}`);
+  const fieldOwnPace = medianOf(done.run.season!.grid.map((id) => rivalPace(done.run.rivals.find((r) => r.id === id)!)))!;
+  const before = calibrateFromRace(series, { skill, fieldOwnPace, ...res.pace, fieldMedianMs: withSpins }).skill;
+  check("…where the rule before would have raised it", before > skill, `${skill} -> ${before}`);
 }
 
 // ---- A headless AI race: race control's calls on the stand-in by lap, read by the tally
