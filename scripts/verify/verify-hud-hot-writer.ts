@@ -578,10 +578,10 @@ const MOVES: ReadonlyArray<readonly [string, (t: Mut) => void]> = [
   ["a yellow flag", (t) => ((t.race as Mut).yellow = true)],
   ["a blue flag", (t) => ((t.race as Mut).blueFlag = true)],
   ["the virtual safety car", (t) => ((t.race as Mut).vsc = { phase: "running", deltaS: 0.2 })],
-  ["a race-control message", (t) => ((t.race as Mut).raceControl = { text: "Track limits" })],
+  ["a race-control message", (t) => ((t.race as Mut).raceControl = [{ id: 3, kind: "warning", text: "Track limits" }])],
   ["a second of a timed race", (t) => ((t.race as Mut).timeLeftS = 598.9)],
   ["the standings arriving", (t) => ((t.race as Mut).standings = [{ position: 1 }])],
-  ["the results", (t) => ((t.race as Mut).results = [{ isPlayer: true, position: 4 }])],
+  ["the results", (t) => ((t.race as Mut).results = [{ isPlayer: true, position: 4, finishTimeS: 1811 }])],
 ];
 
 check("every structural reading, moved on its own, hands the layer the new commit", () => {
@@ -608,6 +608,48 @@ check("a commit that moved only the driving numbers is silent, deep in a race", 
     }
     assert.equal(watch.changed(next as unknown as CarTelemetry), false, `tick ${i} rendered the whole layer`);
   }
+});
+
+/**
+ * The race's status is built again on every commit: a new race object, a new race-control feed of new messages, a new
+ * classification, a new damage reading, a new drive-mode list (`raceControlFeed`, `classify`, `electricDriveModes`).
+ * A layer that compared any of those by identity would render thirty times a second for the whole race.
+ */
+function freshRace(over: { message?: number; finished?: number; mode?: number } = {}): CarTelemetry {
+  const message = over.message ?? 7;
+  const finished = over.finished ?? 2;
+  const mode = over.mode ?? 1;
+  return tele({
+    liveTuner: { tcLevel: 5, absLevel: 6, brakeBiasPct: 56, engineMap: 1, ersMode: "RAC", driveMode: mode, driveModes: ["Road", "Sport", "Race"] },
+    race: {
+      phase: "racing",
+      lightsOn: 0,
+      lap: 3,
+      totalLaps: 12,
+      position: 4,
+      fieldSize: 20,
+      standings: [{ position: 1, driverCode: "KEA", isPlayer: false }, { position: 4, driverCode: "YOU", isPlayer: true }],
+      raceControl: [
+        { id: message - 1, kind: "yellow", text: "Yellow flag" },
+        { id: message, kind: "investigation", text: "Car 4 under investigation" },
+      ],
+      results: Array.from({ length: finished }, (_, i) => ({ position: i + 1, driverCode: `C${i}`, isPlayer: false, finishTimeS: 1800 + i * 3 })),
+      vsc: { phase: "deployed", deltaS: 0.4, graceS: 2, speedKmh: 120 },
+      damage: { overall: 0.1, front: 0.05, rear: 0, left: 0, right: 0, suspension: [0, 0, 0, 0], punctured: [false, false, false, false], terminal: false, steerPull: 0 },
+    },
+  } as unknown as Partial<CarTelemetry>);
+}
+
+check("the race status being built again every commit never renders the layer by itself", () => {
+  const watch = new HudShellStructWatch();
+  watch.changed(freshRace());
+  for (let i = 1; i <= 300; i++) {
+    assert.equal(watch.changed(freshRace()), false, `tick ${i}: a race the sim rebuilt rendered the whole layer`);
+  }
+  // …and what the rebuilt objects actually say still reaches it
+  assert.equal(watch.changed(freshRace({ message: 8 })), true, "a new race-control message");
+  assert.equal(watch.changed(freshRace({ message: 8, finished: 3 })), true, "a car reaching the flag");
+  assert.equal(watch.changed(freshRace({ message: 8, finished: 3, mode: 2 })), true, "the drive mode the player picked");
 });
 
 check("a second of a timed race moves the layer once a second, not thirty times", () => {

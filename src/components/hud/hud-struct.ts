@@ -12,7 +12,7 @@
  *
  * No React and no DOM: scripts/verify/verify-hud-hot-writer.ts drives it headlessly.
  */
-import type { CarTelemetry, PlayerDamageStatus, RaceResultEntry } from "@/types/f1";
+import type { CarTelemetry, PlayerDamageStatus, RaceControlFeedMessage, RaceResultEntry } from "@/types/f1";
 import { latestAeroEvent } from "./aero-label";
 import { ersButtons } from "./ers-buttons";
 import type { HudPreset } from "@/lib/settings/player-settings";
@@ -49,6 +49,16 @@ function speedBand(speedKmh: number): number {
 
 /** A clock that is read in whole seconds moves the layer once a second, not thirty times */
 const whole = (seconds: number | undefined): number => (seconds === undefined ? -1 : Math.ceil(seconds));
+
+/**
+ * Race control builds its feed again on every frame -- a new array of new messages, even when it says the same thing
+ * (`raceControlFeed` in race-session.ts and ai-opponents.ts) -- so the list itself can never be compared. Its length
+ * and the ids at each end say whether anything came or went, and cost nothing.
+ */
+function feedAt(feed: readonly RaceControlFeedMessage[] | undefined, from: "first" | "last"): number {
+  if (feed === undefined || feed.length === 0) return -1;
+  return (from === "first" ? feed[0] : feed[feed.length - 1]).id;
+}
 
 /**
  * The shared HUD layer's structural fields, kept from the last commit. `changed` is true on the first commit and on
@@ -96,7 +106,10 @@ export class HudShellStructWatch {
     const tuner = t.liveTuner;
     k[n++] = tuner !== undefined;
     k[n++] = tuner?.driveMode;
-    k[n++] = tuner?.driveModes;
+    // The car hands back its drive modes in a new array on every commit, so the list is read, never compared
+    const modes = tuner?.driveModes;
+    k[n++] = modes?.length;
+    k[n++] = modes?.[tuner?.driveMode ?? 0];
     k[n++] = tuner?.absAllowed !== false;
     /* Race control, the start and the pits */
     k[n++] = t.trackLimits !== undefined;
@@ -159,12 +172,18 @@ export class HudShellStructWatch {
     k[n++] = Boolean(r?.blueFlagWarn);
     k[n++] = r?.lappedAhead;
     k[n++] = Boolean(r?.giveBack);
-    k[n++] = r?.raceControl;
+    const feed = r?.raceControl;
+    k[n++] = feed?.length;
+    k[n++] = feedAt(feed, "first");
+    k[n++] = feedAt(feed, "last");
     k[n++] = r?.qualifying;
     k[n++] = Boolean(r?.countdownS);
     k[n++] = Boolean(r?.resultsFinal);
+    // The classification is built again every commit too: its length and the last car home say when it moved
     const results = r?.results;
-    k[n++] = results;
+    k[n++] = results !== undefined;
+    k[n++] = results?.length;
+    k[n++] = results?.[(results.length ?? 1) - 1]?.finishTimeS;
     const me: RaceResultEntry | undefined = results?.find((row) => row.isPlayer);
     k[n++] = me !== undefined;
     k[n++] = me?.position;
