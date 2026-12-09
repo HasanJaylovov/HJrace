@@ -16,6 +16,8 @@
  *   - adaptive AI an older build left half set: a season it started (adaptive copied, no skill) starts adaptive AI the
  *     first time the new code plans a race; a fixed level it picked (it keeps `adaptive` beside it) stays fixed.
  *   - `released.ts`, the series the released build knows, is exactly the frozen ladder's.
+ *   A build without the keep-unread patch (the frozen code, "UNPATCHED"): it drops a Formula career and, after one
+ *   career action, the new build finds it gone. Recorded as the reason the patch ships first, never as acceptable.
  *
  *   npx tsx scripts/verify/verify-career-save-keys.ts
  */
@@ -23,6 +25,7 @@ import type { SaveDoc } from "../../src/lib/account/api-types";
 import type { CarId } from "../../src/lib/cars/car-registry";
 import { CAREER_SERIES, aiSkillFor, seriesById, startingSeries, type CareerContent } from "../../src/lib/career/ladder";
 import {
+  parseCareerSave,
   chooseSeries,
   markRoundStarted,
   nextRound,
@@ -186,8 +189,11 @@ for (const [label, local2, cloud2] of [
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-console.log("\nThe released career code (the review's finding 1, for the record)");
+console.log("\nA build WITHOUT the keep-unread patch (the frozen released code): why the patch ships first");
 {
+  // NOT ACCEPTABLE BEHAVIOUR, RECORDED: the frozen copy is the released build before the patch that keeps careers it
+  // cannot read (verify-career-keep-unread.ts). These checks pass because that build loses the newer careers: the
+  // reason the patch must be released, and cached builds must carry it, before the new ladders ship
   const content: CareerContent = {
     tracks: new Set(CAREER_SERIES.flatMap((s) => s.calendar)),
     cars: new Set(CAREER_SERIES.flatMap((s) => s.cars) as CarId[]),
@@ -197,9 +203,19 @@ console.log("\nThe released career code (the review's finding 1, for the record)
   const save: CareerSave = { v: 1, runs: [formula!, road!], activeId: formula!.id };
   const parsed = releasedCareer.parseCareerSave(JSON.parse(JSON.stringify(save)));
   check(
-    "the released parse drops a Formula career and keeps a road one",
+    "UNPATCHED, why the patch ships first: the released parse drops a Formula career (keeps the road one, shows it)",
     parsed.runs.length === 1 && parsed.runs[0].id === road!.id && parsed.activeId === road!.id,
     `${parsed.runs.map((r) => r.discipline).join(",")} active ${parsed.activeId}`
+  );
+  // The chain: the new build's save, any career action on the unpatched build (it stores what it parsed), the new build
+  // again: the Formula career is gone from the text the account sync then uploads whole
+  const acted = releasedCareer.withRun(parsed, releasedCareer.updateRaceSettings(parsed.runs[0], { damage: "full" }));
+  const text = JSON.stringify(acted);
+  const back = parseCareerSave(JSON.parse(text));
+  check(
+    "UNPATCHED, why the patch ships first: after one career action there, the new build finds the Formula career gone",
+    !text.includes(formula!.id) && back.runs.length === 1 && !back.unread,
+    text.slice(0, 80)
   );
   const missing = releasedLadder.CAREER_SERIES.filter((s) => !seriesById(s.id));
   check("every released series id is still in the ladder", missing.length === 0, missing.map((s) => s.id).join(","));
