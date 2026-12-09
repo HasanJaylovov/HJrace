@@ -34,7 +34,7 @@ export interface RacePair {
    * The AI drives this car here on its own driver: the car has no passed plan check on the circuit (withdrawn after the
    * race-length audit of 26 Nov 2026, or never made), and its own driver's flying lap there was clean, with no barrier
    * hit (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's, JS P4's and
-   * CAT04's 8 Dec)
+   * CAT04's 8 Dec, the Audi R8 Hypercar's 9 Dec)
    */
   ownDriver?: true;
 }
@@ -86,9 +86,10 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (8 Dec 2026: 36 circuits, 20 cars),
- * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day (67 at most: with
- * 68 or more a day of the rotation leaves one out, measured 8 Dec 2026). Only pairs where:
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (9 Dec 2026: 36 circuits, 21 cars),
+ * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day and three times a
+ * week (66 here: with the hourly long race, 67 left one pair two runs short in a week, measured 9 Dec 2026). Only pairs
+ * where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
  *   passed plan check (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track plans their own way, as
@@ -98,7 +99,7 @@ export const RACE_MIN_SEATS = 12;
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
  * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
- * JS P4's and CAT04's, 8 Dec).
+ * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
@@ -114,10 +115,10 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
   { trackId: "oschersleben", vehicle: "bmw-m6-gt3", lapS: 92.8, ownDriver: true },
   { trackId: "chang", vehicle: "mx5-gt4", lapS: 111.9, ownDriver: true },
-  // The prototypes: the LMDh, the MTR 496R and the JS P4
+  // The prototypes: the LMDh, the MTR 496R, the JS P4 and the R8 Hypercar
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
-  { trackId: "sebring", vehicle: "lc-lmdh", lapS: 111.9, ownDriver: true },
+  { trackId: "sebring", vehicle: "audi-r8-hit", lapS: 111.4, ownDriver: true },
   { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
   { trackId: "vir_patriot_reverse", vehicle: "mtr-496r", lapS: 40.1 },
   { trackId: "jeddah", vehicle: "mtr-496r", lapS: 119.6, ownDriver: true },
@@ -136,9 +137,8 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "jeddah", vehicle: "f1-2007", lapS: 106.1, ownDriver: true },
   { trackId: "monaco", vehicle: "f1-2007", lapS: 83.1, ownDriver: true },
   { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
-  // The Formula Student CAT04 on short, tight layouts, as its author recommends
+  // The Formula Student CAT04 on a short, tight layout, as its author recommends
   { trackId: "sachsenring_short", vehicle: "cat04", lapS: 52.5, ownDriver: true },
-  { trackId: "okayama_piper", vehicle: "cat04", lapS: 69.7, ownDriver: true },
   // The cup cars and the road cars: the Coupé Cup's Scirocco, the Liana and the Zonda
   { trackId: "norisring", vehicle: "vw-scirocco-gtx", lapS: 70.6 },
   { trackId: "spielberg_south", vehicle: "vw-scirocco-gtx", lapS: 66.7 },
