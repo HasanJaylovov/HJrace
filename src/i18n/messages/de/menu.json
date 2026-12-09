@@ -136,6 +136,7 @@
     "m6Work": "Modell, Lackierungen, Sound und Physik des {car} von {author}",
     "madeWith": "Entstanden mit {name}",
     "dashBy": "Dash-Display von {name}",
+    "gearboxBy": "Motorradgetriebe von {name}",
     "lianaWork": "Physik aus „<t>{title}</t>“ (<s>{site}</s>) von <a>{author}</a>",
     "sceneryTitle": "Streckenumgebung (RISE Motordrome)",
     "sceneryNote": "Vereinfacht, Texturen neu kodiert, an den Baum-, Busch- und Hubschrauberplätzen der Strecke platziert. Die Tribünen und andere Props stammen vom Projekt selbst.",
@@ -1318,6 +1319,8 @@
     "gotIt": "Verstanden"
   },
   "showroom": {
+    "openPanels": "Türen öffnen",
+    "closePanels": "Türen schließen",
     "back": "Zurück",
     "done": "Fertig",
     "actions": "Showroom-Aktionen",

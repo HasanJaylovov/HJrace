@@ -27,6 +27,7 @@ import { carLimitsFor } from '../../src/lib/sim/ai/ggv';
 import { makeDrivePlan } from '../../src/lib/sim/ai/drive-plan';
 import { stepSteer, steadyRamp } from '../lib/handling-tests';
 import { noteSkip } from '../lib/hosted-files';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 
 let passed = 0;
 let failed = 0;
@@ -203,17 +204,19 @@ console.log('\n3. Rest Stability, Rear-Only DRS, Braking & Cornering Envelope');
     `closed=${closed.kmh.toFixed(1)} km/h (CD·A=${closed.cdA.toFixed(3)}), open=${open.kmh.toFixed(1)} km/h (CD·A=${open.cdA.toFixed(3)}), +${drsGain.toFixed(1)} km/h`
   );
 
-  // Braking 300 -> 80 km/h with threshold ABS on warm carbon discs
+  // Braking 300 -> 80 km/h on threshold ABS (the AI's: the player's driver aid stops longer by design, checked
+  // below) on warm carbon discs
   const brkSim = createLc25Sim(createFlatTestTrack(4000, 100));
   brkSim.assistPreset = 'semi_pro';
   brkSim.autoGearbox = true;
   brkSim.teleportToDistance(500, 300 / 3.6, 0);
   for (const w of brkSim.vehicle.wheels) w.brakeDisc.surfaceTempC = 600;
+  brakeAsTheAi(brkSim);
   let peakDecelG = 0;
   let brkMinFrontRhMm = 999;
   const sStart = brkSim.sMeters;
   for (let t = 0; t < 6; t += 1 / 120) {
-    brkSim.step(1 / 120, { throttle: 0, brake: 1, analogSteer: 0 });
+    brkSim.step(1 / 120, {});
     peakDecelG = Math.max(peakDecelG, -brkSim.vehicle.telemetry.lonG);
     brkMinFrontRhMm = Math.min(brkMinFrontRhMm, brkSim.vehicle.telemetry.aeroHeightFront * 1000);
     if (brkSim.telemetry.speedKmh <= 80) break;
@@ -223,6 +226,14 @@ console.log('\n3. Rest Stability, Rear-Only DRS, Braking & Cornering Envelope');
     'Braking 300 -> 80 km/h hits 5.4–7.0 g within 65–90 m and holds >= 8 mm front RH',
     peakDecelG >= 5.4 && peakDecelG <= 7.0 && stopDistM >= 65 && stopDistM <= 90 && brkMinFrontRhMm >= 8.0,
     `peak=${peakDecelG.toFixed(2)} g, dist=${stopDistM.toFixed(1)} m, minFrontRH=${brkMinFrontRhMm.toFixed(1)} mm`
+  );
+  // The player's ABS on a car without factory ABS is a driver aid: lock-free and straight on a full pedal, and never
+  // shorter than a skilled threshold braker (verify-assist-pace.ts)
+  const aid = absAgainstThreshold(() => createLc25Sim(createFlatTestTrack(4000, 100)), 'semi_pro', 300, 80);
+  check(
+    "Semi-pro ABS 300 -> 80 km/h: lock-free, straight, never shorter than threshold braking",
+    aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `${aid.absM.toFixed(1)} m vs ${aid.thresholdM.toFixed(1)} m threshold (+${((aid.ratio - 1) * 100).toFixed(1)} %), max lock ${aid.absLock.toFixed(2)}, ${aid.absSlipDeg.toFixed(1)}°`
   );
 
   // Season-locked OpenF1 gear shifts land on the 10,500 rpm FIA fuel-flow plateau (G4->G5..G7->G8)

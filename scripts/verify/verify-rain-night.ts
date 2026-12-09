@@ -52,6 +52,9 @@ const CLOSED_CARS: readonly CarId[] = [
   "lc-lmdh",
   "mtr-496r",
   "zonda-c12r",
+  "copa-montana",
+  "ligier-jsp4",
+  "audi-r8-hit",
   "liana",
   "nissan-r33-jgtc",
   "nissan-r32-jtcc",
@@ -61,6 +64,7 @@ const CLOSED_CARS: readonly CarId[] = [
   "chaparral-2d-67",
   "porsche-934-rsr",
   "bmw-m6-gt3",
+  "mx5-gt4",
 ];
 
 function pointStrictlyInsideVolume(p: readonly [number, number, number], vol: CockpitRainVolume, eps = 1e-3): boolean {

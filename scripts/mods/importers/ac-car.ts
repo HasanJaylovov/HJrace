@@ -61,10 +61,14 @@ const BASE_SOUND: Record<VehicleModelId, string> = {
   'f12026-car': 'lc26',
   'f1-2007': 'f1-2007',
   'amg-gt3': 'amg-gt3',
+  'lc-gt3': 'lc-gt3',
   'bmw-m6-gt3': 'bmw-m6-gt3',
+  'mx5-gt4': 'mx5-gt4',
   liana: 'liana',
   'mtr-496r': 'mtr-496r',
   'zonda-c12r': 'zonda-c12r',
+  'ligier-jsp4': 'ligier-jsp4',
+  'audi-r8-hit': 'audi-r8-hit',
   'lc-lmdh': 'lc-lmdh',
   'nissan-r33-jgtc': 'nissan-r33-jgtc',
   'nissan-r32-jtcc': 'nissan-r32-jtcc',
@@ -73,8 +77,10 @@ const BASE_SOUND: Record<VehicleModelId, string> = {
   'chaparral-2d': 'chaparral-2d',
   'chaparral-2d-67': 'chaparral-2d-67',
   'porsche-934-rsr': 'porsche-934-rsr',
+  'copa-montana': 'copa-montana',
   // The bank the kart itself plays until it has its own
   ka100: 'liana',
+  cat04: 'cat04',
 };
 
 export function soundCarFor(base: VehicleModelId, limiterRpm: number, turbo: boolean): string {

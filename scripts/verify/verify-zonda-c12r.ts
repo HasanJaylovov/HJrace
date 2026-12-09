@@ -29,6 +29,7 @@ import { ABS_LEVEL_PEAK_SHARE } from '../../src/lib/sim/abs-levels';
 import { tcLevelsForPeak } from '../../src/lib/sim/tc-levels';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { steadyRamp } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
@@ -171,15 +172,17 @@ console.log('\n== Launch and straight line through the adapter');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'semi_pro', kmh: number) => {
+  /** A full pedal on Pro, or the AI's stop (the autopilot on its own semi-pro ABS) */
+  const stop = (driver: 'pro' | 'ai', kmh: number) => {
     const sim = createZondaC12rSim(pad);
-    sim.assistPreset = preset;
+    sim.assistPreset = driver === 'ai' ? 'semi_pro' : 'pro';
     sim.teleportToDistance(1000, kmh / 3.6);
+    if (driver === 'ai') brakeAsTheAi(sim);
     const s0 = sim.sMeters;
     let lock = 0;
     let slip = 0;
     for (let t = 0; t < 12 && sim.telemetry.speedKmh > 1; t += DT) {
-      sim.step(DT, { brake: 1 });
+      sim.step(DT, driver === 'ai' ? {} : { brake: 1 });
       if (sim.telemetry.speedKmh > 30) {
         lock = Math.max(lock, -Math.min(...sim.telemetry.wheelSlipRatios));
         slip = Math.max(slip, (Math.abs(Math.atan2(sim.vyMs, Math.max(1, Math.abs(sim.vxMs)))) * 180) / Math.PI);
@@ -197,17 +200,22 @@ console.log('\n== Braking through the adapter');
     }
     return d;
   };
-  const abs200 = stop('semi_pro', 200);
-  const abs100 = stop('semi_pro', 100);
+  // The car's ABS stops are the AI's, which the braking line is planned for: the player's semi-pro ABS is a driver aid
+  // on a car without factory ABS and stops longer by design (checked below)
+  const abs200 = stop('ai', 200);
+  const abs100 = stop('ai', 100);
   const raw = stop('pro', 200);
   // On its rear brakes alone, with no ABS in the data, a full pedal from 200 km/h locks the rears and the car turns
-  // round on pro: semi-pro's ABS keeps it straight
-  check('200→0 km/h with the ABS: 70–100 m, straight (body slip under 3°)', abs200.dist > 70 && abs200.dist < 100 && abs200.slip < 3,
+  // round on pro: the ABS keeps it straight
+  check("200→0 km/h with the ABS (the AI's): 70–100 m, straight (body slip under 3°)", abs200.dist > 70 && abs200.dist < 100 && abs200.slip < 3,
     `${fmt(abs200.dist, 1)} m, ${fmt(abs200.slip, 1)}° (pro, no ABS: rears lock to ${fmt(raw.lock)}, ${fmt(raw.slip, 0)}° of slip)`);
   const p200 = planned(200);
   const p100 = planned(100);
   check('the braking line never plans shorter than the car stops (100 and 200 km/h)', p200 >= abs200.dist * 0.97 && p100 >= abs100.dist * 0.97,
     `${fmt(p100, 1)} m planned vs ${fmt(abs100.dist, 1)} m from 100, ${fmt(p200, 1)} vs ${fmt(abs200.dist, 1)} m from 200`);
+  const aid = absAgainstThreshold(() => createZondaC12rSim(pad), 'semi_pro', 240, 60);
+  check("the player's semi-pro ABS: lock-free, straight, never shorter than threshold braking", aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `240→60 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
 }
 
 console.log('\n== Cornering against its g-g-v table (flat, steer ramp at constant speed, warm tyres)');

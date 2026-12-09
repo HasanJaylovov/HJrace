@@ -279,10 +279,14 @@
     "gt3Detail": "Geschlossene Räder · ABS / TC",
     "proto": "Prototypen",
     "protoDetail": "Geschlossene Räder · hoher Abtrieb · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Gitterrohrrahmen · V8 · Slicks",
     "classic": "Klassische GT & Tourenwagen",
     "classicDetail": "Sportprototypen, Group 4, Group A und JGTC · 1966–1998",
     "road": "Straßenautos",
-    "roadDetail": "Straßenzulassung · Straßenreifen"
+    "roadDetail": "Straßenzulassung · Straßenreifen",
+    "fs": "Formula Student",
+    "fsDetail": "Von Studierenden gebaute Monoposti · Motorradmotoren"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",
@@ -356,6 +360,8 @@
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
     "tearOff": "Visier-Abreißfolie",
+    "extraA": "Zusatzschalter A",
+    "extraB": "Zusatzschalter B",
     "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)",
     "mpsPresetCycle": "Nächste MPS-Voreinstellung (Live-Abstimmung)",
     "mpsPreset1": "MPS-Voreinstellung 1 (Quali)",
@@ -390,6 +396,8 @@
     "headlightFlash": "Lichthupe (halten)",
     "pitLimiter": "Boxenlimiter",
     "tearOff": "Visier-Abreißfolie",
+    "extraA": "Zusatzschalter A",
+    "extraB": "Zusatzschalter B",
     "driveMode": "Nächster Fahrmodus (Hybrid / Elektro)",
     "mpsPresetCycle": "Nächste MPS-Voreinstellung (Live-Abstimmung)",
     "mpsPreset1": "MPS-Voreinstellung 1 (Quali)",

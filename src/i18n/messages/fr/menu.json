@@ -136,6 +136,7 @@
     "m6Work": "Modèle, livrées, son et physique de la {car} par {author}",
     "madeWith": "Réalisé avec {name}",
     "dashBy": "Écran de bord par {name}",
+    "gearboxBy": "Boîte de vitesses de moto par {name}",
     "lianaWork": "Physique issue de « <t>{title}</t> » (<s>{site}</s>) par <a>{author}</a>",
     "sceneryTitle": "Décors en bord de piste (RISE Motordrome)",
     "sceneryNote": "Simplifiés, textures ré-encodées, placés aux emplacements des arbres, buissons et hélicoptères du circuit. Les tribunes et les autres éléments sont ceux du projet.",
@@ -1318,6 +1319,8 @@
     "gotIt": "Compris"
   },
   "showroom": {
+    "openPanels": "Ouvrir les portes",
+    "closePanels": "Fermer les portes",
     "back": "Retour",
     "done": "Terminé",
     "actions": "Actions du showroom",

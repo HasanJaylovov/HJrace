@@ -163,6 +163,9 @@ export interface TitleMenuProps extends PauseMenuProps {
   onShowroomCamera?: (state: ShowroomState | null) => void;
   /** The player turned, tilted or zoomed the showroom's camera */
   onShowroomNudge?: (yaw: number, pitch: number, zoom: number) => void;
+  /** The car's doors, bonnet and boot for the showroom's viewer (drive-session `carPanels` / `setCarPanels`) */
+  showroomPanels?: { readonly available: boolean; readonly open: boolean };
+  onShowroomPanels?: (open: boolean) => void;
   /**
    * The car rule of the room or scheduled race the player is in. A scheduled race's lobby is not passed as `lobby`
    * (it shows on the Races card, not as a room), so the car browser takes its rule from here
@@ -628,12 +631,54 @@ const Credits: React.FC = () => {
               {tx("dashBy", { name: "Ignacio Prieto" })}
             </CreditRow>
           ) : null}
+          {carListed("mx5-gt4") ? (
+            <CreditRow title="Mazda MX-5 NE GT4">
+              {tx("m6Work", { car: "Mazda MX-5 NE GT4", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("zonda-c12r") ? (
             <CreditRow title="Pagani Zonda C12R">
               {tx("m6Work", { car: "Pagani Zonda C12R", author: "Exzzeria" })} (
               {out("https://www.overtake.gg/members/e-x-z-z-e-r-i-a.5856289/")("OverTake")})
               {SEP}
               {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("copa-montana") ? (
+            <CreditRow title="Chevrolet Copa Montana">
+              {tx("m6Work", { car: "Chevrolet Copa Montana", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("ligier-jsp4") ? (
+            <CreditRow title="Ligier JS P4">
+              {tx("m6Work", { car: "Ligier JS P4", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("audi-r8-hit") ? (
+            <CreditRow title="Audi R8 Hypercar">
+              {tx("m6Work", { car: "Audi R8 Hypercar", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("cat04") ? (
+            <CreditRow title="ETSEIB Motorsport CAT04">
+              {tx("m6Work", { car: "ETSEIB Motorsport CAT04", author: "iballobar13" })} (
+              {out("https://www.overtake.gg/members/iballobar13.1550202/")("OverTake")})
+              {SEP}
+              {tx("usedWithPermission")}
+              {SEP}
+              {tx("gearboxBy", { name: "iballobar13" })}
             </CreditRow>
           ) : null}
           {carListed("liana") ? (
@@ -1279,6 +1324,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
         onClose={closeShowroom}
         onCamera={props.onShowroomCamera}
         onNudge={props.onShowroomNudge}
+        panels={props.showroomPanels}
+        onPanels={props.onShowroomPanels}
       />
     );
   }

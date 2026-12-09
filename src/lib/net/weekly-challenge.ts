@@ -318,11 +318,18 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   lc25: { compound: "soft", tyres: "soft" },
   "f12026-car": { compound: "soft", tyres: "soft" },
   "amg-gt3": { compound: "soft", tyres: "soft" },
+  "lc-gt3": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "bmw-m6-gt3": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "mx5-gt4": { compound: "soft", tyres: "slicks" },
   "mtr-496r": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "zonda-c12r": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "ligier-jsp4": { compound: "soft", tyres: "slicks" },
+  // Its Qualy compound fills the soft slot
+  "audi-r8-hit": { compound: "soft", tyres: "soft" },
   "lc-lmdh": { compound: "soft", tyres: "soft" },
   liana: { compound: "soft", tyres: "street" },
   "nissan-r33-jgtc": { compound: "soft", tyres: "soft" },
@@ -335,8 +342,12 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "chaparral-2d-67": { compound: "soft", tyres: "slicks" },
   // The slicks, the mod's default set (the Group 4 tyres are its hard)
   "porsche-934-rsr": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "copa-montana": { compound: "soft", tyres: "slicks" },
   // The data's own default, its softest: the super soft
   "f1-2007": { compound: "supersoft", tyres: "superSoft" },
+  // Its one slick fills the soft, medium and hard slots
+  cat04: { compound: "soft", tyres: "slicks" },
   // Its one slick fills every slot; a preview kart runs no challenge (`OFF_BOARD_VEHICLES`), this only completes the map
   ka100: { compound: "soft", tyres: "slicks" },
 };

@@ -17,14 +17,19 @@ import { createLc25Sim } from '../../../src/lib/sim/f12025-car/Lc25Sim';
 import { createSuzukiLianaSim } from '../../../src/lib/sim/road/SuzukiLianaSim';
 import { createMtr496rSim } from '../../../src/lib/sim/proto/Mtr496rSim';
 import { createZondaC12rSim } from '../../../src/lib/sim/proto/ZondaC12rSim';
+import { createLigierJsp4Sim } from '../../../src/lib/sim/proto/LigierJsp4Sim';
+import { createAudiR8HitSim } from '../../../src/lib/sim/proto/AudiR8HitSim';
 import { createLcLmdhSim } from '../../../src/lib/sim/proto/LcLmdhSim';
 import { createNissanR33Sim } from '../../../src/lib/sim/classic/NissanR33Sim';
 import { createNissanR32Sim } from '../../../src/lib/sim/classic/NissanR32Sim';
 import { createBmwM1ProcarSim } from '../../../src/lib/sim/classic/BmwM1ProcarSim';
 import { createChaparral2d67Sim, createChaparral2dSim } from '../../../src/lib/sim/classic/Chaparral2dSim';
 import { createPorsche934RsrSim } from '../../../src/lib/sim/classic/Porsche934RsrSim';
+import { createCopaMontanaSim } from '../../../src/lib/sim/stock/CopaMontanaSim';
 import { createBmwM6Gt3Sim } from '../../../src/lib/sim/gt3/BmwM6Gt3Sim';
+import { createMx5Gt4Sim } from '../../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createF12007Sim } from '../../../src/lib/sim/f1-2007/F12007Sim';
+import { createCat04Sim } from '../../../src/lib/sim/fs/Cat04Sim';
 import { createVwSciroccoSim } from '../../../src/lib/sim/road/VwSciroccoSim';
 import type { RacingLineId, VehicleModelId } from '../../../src/types/f1';
 import { VEHICLE_MODELS } from '../../../src/lib/cars/vehicle-models';
@@ -92,6 +97,10 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createMtr496rSim(track, root);
     case 'zonda-c12r':
       return createZondaC12rSim(track, root);
+    case 'ligier-jsp4':
+      return createLigierJsp4Sim(track, root);
+    case 'audi-r8-hit':
+      return createAudiR8HitSim(track, root);
     case 'lc-lmdh':
       return createLcLmdhSim(track, root);
     case 'nissan-r33-jgtc':
@@ -108,10 +117,16 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createChaparral2d67Sim(track, root);
     case 'porsche-934-rsr':
       return createPorsche934RsrSim(track, root);
+    case 'copa-montana':
+      return createCopaMontanaSim(track, root);
     case 'bmw-m6-gt3':
       return createBmwM6Gt3Sim(track, root);
+    case 'mx5-gt4':
+      return createMx5Gt4Sim(track, root);
     case 'f1-2007':
       return createF12007Sim(track, root);
+    case 'cat04':
+      return createCat04Sim(track, root);
     default:
       return new F12026CarSim(track, root);
   }

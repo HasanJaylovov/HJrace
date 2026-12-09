@@ -2308,10 +2308,14 @@ export class F12026CarSim implements SimulatorCar {
     return id === 'lc26' ||
       id === 'lc25' ||
       id === 'amg-gt3' ||
+      id === 'lc-gt3' ||
       id === 'bmw-m6-gt3' ||
+      id === 'mx5-gt4' ||
       id === 'liana' ||
       id === 'mtr-496r' ||
       id === 'zonda-c12r' ||
+      id === 'ligier-jsp4' ||
+      id === 'audi-r8-hit' ||
       id === 'lc-lmdh' ||
       id === 'nissan-r33-jgtc' ||
       id === 'nissan-r32-jtcc' ||
@@ -2320,7 +2324,9 @@ export class F12026CarSim implements SimulatorCar {
       id === 'chaparral-2d' ||
       id === 'chaparral-2d-67' ||
       id === 'porsche-934-rsr' ||
+      id === 'copa-montana' ||
       id === 'f1-2007' ||
+      id === 'cat04' ||
       id === 'ka100'
       ? id
       : 'f12026-car';

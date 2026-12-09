@@ -34,17 +34,23 @@ import { wetnessFromWater } from "../../src/lib/sim/wet-tyres";
 import { createLc26Sim } from "../../src/lib/sim/f12026-car/Lc26Sim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
 import { createBmwM1ProcarSim } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
+import { createCopaMontanaSim } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
+import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
@@ -54,17 +60,23 @@ const flat = createFlatTestTrack(30_000, 3000);
 /** Every car with traction control, on a track (and its collider, for a lap) */
 export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Object3D) => F12026CarSim> = {
   "amg-gt3": (t, r) => createAmgGt3Sim(t, r),
+  "lc-gt3": (t, r) => createLcGt3Sim(t, r),
   "bmw-m6-gt3": (t, r) => createBmwM6Gt3Sim(t, r),
+  "mx5-gt4": (t, r) => createMx5Gt4Sim(t, r),
   "lc-lmdh": (t, r) => createLcLmdhSim(t, r),
   "mtr-496r": (t, r) => createMtr496rSim(t, r),
   "zonda-c12r": (t, r) => createZondaC12rSim(t, r),
+  "ligier-jsp4": (t, r) => createLigierJsp4Sim(t, r),
+  "audi-r8-hit": (t, r) => createAudiR8HitSim(t, r),
   "f1-2007": (t, r) => createF12007Sim(t, r),
+  cat04: (t, r) => createCat04Sim(t, r),
   "bmw-m1-procar": (t, r) => createBmwM1ProcarSim(t, r),
   "chaparral-2d": (t, r) => createChaparral2dSim(t, r),
   "chaparral-2d-67": (t, r) => createChaparral2d67Sim(t, r),
   "nissan-r32-jtcc": (t, r) => createNissanR32Sim(t, r),
   "nissan-r33-jgtc": (t, r) => createNissanR33Sim(t, r),
   "porsche-934-rsr": (t, r) => createPorsche934RsrSim(t, r),
+  "copa-montana": (t, r) => createCopaMontanaSim(t, r),
   liana: (t, r) => createSuzukiLianaSim(t, r),
   "vw-scirocco-gtx": (t, r) => createVwSciroccoSim(t, r),
   ka100: (t, r) => createKa100KartSim(t, r),

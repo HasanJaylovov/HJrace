@@ -98,17 +98,23 @@ import type { AiGridOrder, PlayerGridSlot } from '@/lib/sim/race-setup';
 import type { AiRace, FieldCarRestorePose, RaceDriverLabel } from '@/lib/sim/ai-race';
 import { F12026_CAR_CONFIG } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
+import { LC_GT3_CONFIG } from '@/lib/sim/gt3/LcGt3Config';
 import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
+import { MX5_GT4_CONFIG } from '@/lib/sim/gt3/Mx5Gt4Config';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '@/lib/sim/proto/ZondaC12rConfig';
+import { LIGIER_JSP4_CONFIG } from '@/lib/sim/proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from '@/lib/sim/proto/AudiR8HitConfig';
 import { LC_LMDH_CONFIG } from '@/lib/sim/proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from '@/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '@/lib/sim/classic/NissanR32Config';
 import { BMW_M1_PROCAR_CONFIG } from '@/lib/sim/classic/BmwM1ProcarConfig';
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from '@/lib/sim/classic/Chaparral2dConfig';
 import { PORSCHE_934_RSR_CONFIG } from '@/lib/sim/classic/Porsche934RsrConfig';
+import { COPA_MONTANA_CONFIG } from '@/lib/sim/stock/CopaMontanaConfig';
 import { F12007_CONFIG } from '@/lib/sim/f1-2007/F12007Config';
+import { CAT04_CONFIG } from '@/lib/sim/fs/Cat04Config';
 import { KA100_KART_CONFIG } from '@/lib/sim/kart/Ka100Config';
 import { VW_SCIROCCO_CONFIG } from '@/lib/sim/road/VwSciroccoConfig';
 import { LC26_TUNED_CONFIG } from '@/lib/sim/f12026-car/Lc26Tune';
@@ -1039,9 +1045,12 @@ const REMOTE_RESTITUTION = 0.1;
 function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number] {
   if (vehicle === 'amg-gt3') return [AMG_GT3_CONFIG.chassis.totalMassKg, AMG_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'bmw-m6-gt3') return [BMW_M6_GT3_CONFIG.chassis.totalMassKg, BMW_M6_GT3_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'mx5-gt4') return [MX5_GT4_CONFIG.chassis.totalMassKg, MX5_GT4_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'liana') return [SUZUKI_LIANA_CONFIG.chassis.totalMassKg, SUZUKI_LIANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'zonda-c12r') return [ZONDA_C12R_CONFIG.chassis.totalMassKg, ZONDA_C12R_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'ligier-jsp4') return [LIGIER_JSP4_CONFIG.chassis.totalMassKg, LIGIER_JSP4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'audi-r8-hit') return [AUDI_R8_HIT_CONFIG.chassis.totalMassKg, AUDI_R8_HIT_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc-lmdh') return [LC_LMDH_CONFIG.chassis.totalMassKg, LC_LMDH_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r33-jgtc') return [NISSAN_R33_CONFIG.chassis.totalMassKg, NISSAN_R33_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r32-jtcc') return [NISSAN_R32_CONFIG.chassis.totalMassKg, NISSAN_R32_CONFIG.chassis.inertia.yaw];
@@ -1050,7 +1059,9 @@ function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number
   if (vehicle === 'chaparral-2d') return [CHAPARRAL_2D_CONFIG.chassis.totalMassKg, CHAPARRAL_2D_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'chaparral-2d-67') return [CHAPARRAL_2D_67_CONFIG.chassis.totalMassKg, CHAPARRAL_2D_67_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'porsche-934-rsr') return [PORSCHE_934_RSR_CONFIG.chassis.totalMassKg, PORSCHE_934_RSR_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'copa-montana') return [COPA_MONTANA_CONFIG.chassis.totalMassKg, COPA_MONTANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'f1-2007') return [F12007_CONFIG.chassis.totalMassKg, F12007_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'cat04') return [CAT04_CONFIG.chassis.totalMassKg, CAT04_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'ka100') return [KA100_KART_CONFIG.chassis.totalMassKg, KA100_KART_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'f12026-car') return [F12026_CAR_CONFIG.chassis.totalMassKg, F12026_CAR_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc25') return [LC25_CAR_CONFIG.chassis.totalMassKg, LC25_CAR_CONFIG.chassis.inertia.yaw];
@@ -1062,10 +1073,14 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   lc26: LC26_TUNED_CONFIG,
   'f12026-car': F12026_CAR_CONFIG,
   'amg-gt3': AMG_GT3_CONFIG,
+  'lc-gt3': LC_GT3_CONFIG,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
+  'mx5-gt4': MX5_GT4_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,
   'mtr-496r': MTR_496R_CONFIG,
   'zonda-c12r': ZONDA_C12R_CONFIG,
+  'ligier-jsp4': LIGIER_JSP4_CONFIG,
+  'audi-r8-hit': AUDI_R8_HIT_CONFIG,
   'lc-lmdh': LC_LMDH_CONFIG,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG,
@@ -1074,8 +1089,10 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   'chaparral-2d': CHAPARRAL_2D_CONFIG,
   'chaparral-2d-67': CHAPARRAL_2D_67_CONFIG,
   'porsche-934-rsr': PORSCHE_934_RSR_CONFIG,
+  'copa-montana': COPA_MONTANA_CONFIG,
   lc25: LC25_CAR_CONFIG,
   'f1-2007': F12007_CONFIG,
+  cat04: CAT04_CONFIG,
   ka100: KA100_KART_CONFIG,
 };
 const _remoteBoxes = new Map<VehicleModelId, ContactBox>();

@@ -179,6 +179,7 @@ import { StormLightning } from "@/lib/render/storm-lightning";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
 import { KEY_BRAKE_FALL_S, KEY_THROTTLE_FALL_S, KeyboardPedalAssist, rampKeyPedal } from "@/lib/input/keyboard-pedals";
 import { MousePedals, mouseOffsetOf } from "@/lib/input/mouse-pedals";
+import { EXTRA_SWITCH_SLOT, panelsOpen, pressExtraSwitch, setPanels, shutPanelsWhenMoving } from "@/lib/input/extra-switches";
 import { MouseButtons, mouseButtonUse } from "@/lib/input/mouse-buttons";
 import { HELD_KEYS, heldActionsOf, isHeldKeyAction, PhysicalKeys, type HeldKeyAction } from "@/lib/input/held-keys";
 import { shapeStick } from "@/lib/input/stick-shape";
@@ -672,6 +673,8 @@ export interface DriveSnapshot {
   steerLockDeg: number | undefined;
   /** The current car's own driver's-eye FOV, for the FOV slider's default */
   carCockpitFovDeg: number;
+  /** The current car has doors, a bonnet or a boot that open (extra-switches.ts), and whether any is open now */
+  carPanels: { readonly available: boolean; readonly open: boolean };
   /** The virtual mirror strip is on screen */
   virtualMirror: boolean;
   /** Air / track temperature and wetness for the HUD badge and the conditions panel (sampled twice a second) */
@@ -771,6 +774,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
     steerLockDeg: undefined,
     carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
+    carPanels: { available: false, open: false },
     virtualMirror: false,
     weather: null,
     assetsReady: false,
@@ -1021,6 +1025,8 @@ export class DriveSession {
   readonly setShowroom: (state: ShowroomState | null) => void;
   /** The player turned (rad), tilted (rad) or zoomed (log scale) the showroom's camera */
   readonly nudgeShowroom: (yaw: number, pitch: number, zoom: number) => void;
+  /** Opens or shuts the car's doors, bonnet and boot for the showroom (a car standing still on the title screen) */
+  readonly setCarPanels: (open: boolean) => void;
   /** Pad rumble on or off */
   readonly setRumble: (on: boolean) => void;
   /** Stops the pad rumble and the wheel's force at once (the pause menu, the menus) */
@@ -1937,6 +1943,7 @@ export class DriveSession {
       replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
       steerLockDeg: undefined,
       carCockpitFovDeg: FALLBACK_COCKPIT_FOV_DEG,
+      carPanels: { available: false, open: false },
       virtualMirror: false,
       weather: null,
       assetsReady: false,
@@ -3047,9 +3054,9 @@ export class DriveSession {
             cameraAnchors: model.gt3Cockpit ? gt3RigCameraAnchors : car === "lc-lmdh" ? lcLmdhCameraAnchors : undefined,
             // F1 cars from 2018 on wear the 2026 Pirelli sidewall (the SF71H on its 13" tyres too; the models' own are poor)
             pirelliSidewall: def.classId === "f1" && def.year >= 2018,
-            // Non-F1 racing cars wear sagatron918's GT sidewall packs (optional `?tyres=<brand>` override for testing)
+            // Closed-wheel racing cars wear sagatron918's GT sidewall packs (optional `?tyres=<brand>` override for testing)
             gtSidewall:
-              def.classId === "f1" || def.classId === "road"
+              def.classId === "f1" || def.classId === "fs" || def.classId === "road"
                 ? null
                 : (resolveGtTyreBrand(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tyres") : null) ??
                   defaultGtTyreBrand(def.id, def.classId)),
@@ -3078,6 +3085,14 @@ export class DriveSession {
     };
     let carRig = createCarRig(carIdNow);
     let carRigCar: CarId = carIdNow;
+    // The showroom opened the car's doors and bonnet: they shut again once the title screen is left
+    let showroomPanels = false;
+    this.setCarPanels = (open) => {
+      const fx = carRig.getExtFx?.();
+      if (!fx || appPhaseNow !== "title") return;
+      setPanels(fx, open);
+      showroomPanels = open;
+    };
     const initialHeadlightConditions = canSessionGetDark(getTrackEnv().weather.conditions)
       ? getTrackEnv().weather.conditions
       : settings.conditions;
@@ -3269,6 +3284,7 @@ export class DriveSession {
       livery = resolveLivery(settings.liveryId, settings.customLivery, car);
       carRig = createCarRig(car);
       carRigCar = car;
+      showroomPanels = false;
       carHeadlights = makeHeadlights(car, desiredHeadlightSpots());
       carHeadlights.attach(carRig.chassisGroup);
       fillDarkSpots(getTrackEnv().weather.conditions);
@@ -4607,6 +4623,13 @@ export class DriveSession {
         case "tearOff":
           windscreenWater.tearOff();
           break;
+        // The car's own extras (extra-switches.ts): the LC-GT3's doors and bonnet, which open only with the car stopped
+        case "extraA":
+        case "extraB": {
+          const fx = carRig.getExtFx?.();
+          if (fx && !replay.active) pressExtraSwitch(fx, EXTRA_SWITCH_SLOT[action], physics.telemetry.speedKmh);
+          break;
+        }
         case "driveMode": {
           // A hybrid's or an electric car's next mode (`ElectricDriveData`), round to the first again
           const tuner = physics.getLiveTunerState?.() ?? physics.telemetry.liveTuner;
@@ -5297,6 +5320,9 @@ export class DriveSession {
       exitReplay();
       clearCameraOverride();
       resetCarSurface(carRig.root);
+      // A new run starts with the doors and bonnet shut
+      const extFxReset = carRig.getExtFx?.();
+      if (extFxReset) setPanels(extFxReset, false);
       // An online race's recording is kept for the lobby (until the next online race); any other run's goes
       if (keepsOnlineReplay({ onlineRace: replayHoldsOnlineRace, recordedS: replay.buffer.durationS })) keepOnlineReplay();
       else {
@@ -9813,6 +9839,18 @@ export class DriveSession {
             wiperPhase: rainFx.windscreenState.wiperPhase,
             wiperActive: rainFx.windscreenState.wiperMode !== "off",
           });
+          // Doors and bonnet (extra-switches.ts) shut once the car moves off, and when the showroom is left
+          if (!replaying) shutPanelsWhenMoving(playerExtFx, physics.telemetry.speedKmh);
+          if (showroomPanels && appPhaseNow !== "title") {
+            setPanels(playerExtFx, false);
+            showroomPanels = false;
+          }
+        }
+        {
+          const available = (playerExtFx?.panelSlots.length ?? 0) > 0;
+          const open = playerExtFx !== null && panelsOpen(playerExtFx);
+          const was = this.snapshot.carPanels;
+          if (was.available !== available || was.open !== open) this.publish({ carPanels: { available, open } });
         }
         carHeadlights.setFlash(playerFlashing && !replaying);
         carHeadlights.setEnabled(headlights.player, playerBrakingNow, camera, view.anchor !== null && (!replaying || rp.focusedCarId === "player"));

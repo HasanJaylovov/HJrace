@@ -279,10 +279,14 @@
     "gt3Detail": "Ruedas cubiertas · ABS / TC",
     "proto": "Prototipos",
     "protoDetail": "Ruedas cubiertas · mucha carga aerodinámica · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Chasis tubular · V8 · slicks",
     "classic": "GT y Turismos clásicos",
     "classicDetail": "Sport prototipos, Group 4, Group A y JGTC · 1966–1998",
     "road": "Autos de calle",
-    "roadDetail": "Homologados para calle · neumáticos de calle"
+    "roadDetail": "Homologados para calle · neumáticos de calle",
+    "fs": "Formula Student",
+    "fsDetail": "Monoplazas de estudiantes · motores de moto"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",
@@ -356,6 +360,8 @@
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
     "tearOff": "Lámina desechable del visor",
+    "extraA": "Interruptor extra A",
+    "extraB": "Interruptor extra B",
     "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)",
     "mpsPresetCycle": "Siguiente preajuste MPS (ajuste en vivo)",
     "mpsPreset1": "Preajuste MPS 1 (Clasificación)",
@@ -390,6 +396,8 @@
     "headlightFlash": "Ráfagas de faros (mantener)",
     "pitLimiter": "Limitador de pit lane",
     "tearOff": "Lámina desechable del visor",
+    "extraA": "Interruptor extra A",
+    "extraB": "Interruptor extra B",
     "driveMode": "Siguiente modo de conducción (híbrido / eléctrico)",
     "mpsPresetCycle": "Siguiente preajuste MPS (ajuste en vivo)",
     "mpsPreset1": "Preajuste MPS 1 (Clasificación)",

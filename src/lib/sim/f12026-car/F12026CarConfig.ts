@@ -267,11 +267,30 @@ export interface TurboData {
    */
   throttleInBoostLaw?: boolean;
   /**
+   * With `throttleInBoostLaw`: the throttle plate as the boost law reads it, [plate, share] (a turbo that makes no
+   * boost under part of its travel, Assetto Corsa's EXT_GAS_CURVE). The torque still follows the plate itself. Unset:
+   * the plate
+   */
+  gasCurve?: LutPoints;
+  /**
    * Anti-lag: with a forward gear in, the engine over `minRpm` and the throttle plate under `belowPlate`, the rotor is held
    * at no less than `boost` (in `maxBoost`'s units), so it has that much made when the throttle opens again. It adds no
    * torque while the throttle stays shut (the torque follows the boost the plate asks for). Unset: no anti-lag
    */
   antiLag?: { boost: number; belowPlate: number; minRpm: number };
+}
+
+/** A table read at `x`, linear between its points and held at its ends */
+function lerpPoints(t: LutPoints, x: number): number {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (x <= t[i][0]) {
+      const [x0, y0] = t[i - 1];
+      const [x1, y1] = t[i];
+      return x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    }
+  }
+  return t[t.length - 1][1];
 }
 
 /** Full-load steady-state boost of `turbo` at `rpm` */
@@ -282,7 +301,8 @@ export function turboSteadyBoost(turbo: TurboData, rpm: number): number {
 /** The steady-state boost `turbo` asks for at `rpm` with the throttle plate at `plate` (0..1) */
 export function turboBoostAsked(turbo: TurboData, rpm: number, plate: number): number {
   if (!turbo.throttleInBoostLaw) return turboSteadyBoost(turbo, rpm) * plate;
-  return turbo.maxBoost * Math.min(1, Math.max(0, (plate * rpm) / turbo.referenceRpm)) ** turbo.gamma;
+  const gas = turbo.gasCurve ? lerpPoints(turbo.gasCurve, plate) : plate;
+  return turbo.maxBoost * Math.min(1, Math.max(0, (gas * rpm) / turbo.referenceRpm)) ** turbo.gamma;
 }
 
 /**
@@ -424,6 +444,12 @@ export interface GearBoxData {
    */
   upshiftNeutralS?: number;
   /**
+   * The control unit works the clutch on an up-shift, as it does on a down-shift (`downshift`): out from the paddle,
+   * starting home at `releaseS` and fully home at `homeS` (s from the paddle), its capacity rising linearly between, so
+   * the engine's excess over the new gear slips away instead of shoving the driven wheels. Unset: the clutch stays home
+   */
+  upshiftClutch?: { releaseS: number; homeS: number };
+  /**
    * The up-shift cut (`upshiftCutS`) is the driver's foot off the pedal, a road car's: the throttle shuts as well as the
    * spark, so the engine slows on its overrun drag through the change. Without it, a race car's ignition cut: the
    * throttle stays open and only the spark goes
@@ -451,6 +477,15 @@ export interface GearBoxData {
     /** A down-shift may land this far above the limiter (rpm); unset, it is refused from 200 rpm under it */
     overRevRpm?: number;
   };
+  /**
+   * The order the driver's paddles step through the gears by hand. Absent: a race car's sequential box, R-N-1-2…, first
+   * out to neutral only near a standstill. 'motorcycle': a motorcycle's drum, neutral between first and second. From
+   * neutral up is second and down first (down with the brake on at a standstill: reverse); from first up is second, or
+   * neutral with the clutch pulled or at walking pace, and down stays in first; from second down is first, or neutral
+   * with the clutch pulled or at walking pace; from reverse up is neutral. The automatic box, the AI and the touch
+   * Drive / Reverse buttons go between first and second directly, as on every other car
+   */
+  pattern?: 'motorcycle';
   efficiency: number;
   gears: {
     redline_rpm: number;
@@ -889,6 +924,12 @@ export interface SuspensionSettingUnits {
   helper_rate: number;
   /** Helper travel before it goes coil-bound (m) */
   helper_range: number;
+  /**
+   * Extra rate per metre of the spring's own compression (N/m², at the wheel), as the heave element's: force =
+   * (wheel_rate + this · x) · x, x its compression from free length (its static preload plus the travel from static
+   * ride). A garage spring change scales `wheel_rate` only. Absent: linear. Not read with a helper spring
+   */
+  progressiveRate?: number;
 }
 
 /** Third (heave) element on the axle */

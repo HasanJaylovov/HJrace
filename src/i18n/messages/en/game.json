@@ -255,6 +255,7 @@
   },
   "physicsCheck": {
     "amgGt3": "Its physics are checked against a real GT3 Evo's telemetry.",
+    "lcGt3": "Its physics follow the FIA GT3 rules and balance of performance, on a GT3 platform checked against a real GT3 Evo's telemetry.",
     "lc26": "Its physics are checked against the reference data they were built from.",
     "lc25": "Its physics follow the 2025 FIA Formula 1 regulations and are checked against 2025 qualifying telemetry.",
     "f12026": "Its physics are checked against the range a 2026 open-wheeler should fall in.",
@@ -279,10 +280,14 @@
     "gt3Detail": "Closed-wheel · ABS / TC",
     "proto": "Prototypes",
     "protoDetail": "Closed-wheel · high downforce · TC",
+    "stock": "Stock Car",
+    "stockDetail": "Tube frame · V8 · slicks",
     "classic": "Classic GT & Touring",
     "classicDetail": "Sports prototypes, Group 4, Group A and JGTC · 1966–1998",
     "road": "Road cars",
-    "roadDetail": "Road-legal · street tyres"
+    "roadDetail": "Road-legal · street tyres",
+    "fs": "Formula Student",
+    "fsDetail": "Student-built single-seaters · bike engines"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",
@@ -356,6 +361,8 @@
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
     "tearOff": "Visor tear-off",
+    "extraA": "Extra switch A",
+    "extraB": "Extra switch B",
     "driveMode": "Next drive mode (hybrid / electric)",
     "mpsPresetCycle": "Next live-tuner MPS preset",
     "mpsPreset1": "MPS preset 1 (Quali)",
@@ -390,6 +397,8 @@
     "headlightFlash": "Flash headlights (hold)",
     "pitLimiter": "Pit speed limiter",
     "tearOff": "Visor tear-off",
+    "extraA": "Extra switch A",
+    "extraB": "Extra switch B",
     "driveMode": "Next drive mode (hybrid / electric)",
     "mpsPresetCycle": "Next live-tuner MPS preset",
     "mpsPreset1": "MPS preset 1 (Quali)",

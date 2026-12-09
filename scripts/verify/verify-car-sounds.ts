@@ -16,17 +16,23 @@ import {
 } from "../../src/lib/sim/CarAudio";
 import { AMG_GT3_SOUND } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
+import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { AUDI_R8_HIT_SOUND } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
 import { BMW_M1_PROCAR_SOUND } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { CHAPARRAL_2D_67_SOUND, CHAPARRAL_2D_SOUND } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { PORSCHE_934_RSR_SOUND } from "../../src/lib/sim/classic/Porsche934RsrSim";
+import { COPA_MONTANA_SOUND } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { F12007_SOUND } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { CAT04_SOUND } from "../../src/lib/sim/fs/Cat04Sim";
 import { VW_SCIROCCO_SOUND } from "../../src/lib/sim/road/VwSciroccoSim";
 import { KA100_KART_SOUND } from "../../src/lib/sim/kart/Ka100Sim";
 import { lerpTable, type Lc26AudioManifest } from "../../src/lib/sim/lc26-audio";
@@ -64,10 +70,16 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "bmw-m4-gt3": { sound: BMW_M4_GT3_SOUND, maxIdleRpm: 1600 },
   // Its idle at 2100 rpm [spec engine.ini MINIMUM]
   "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
+  // Its idle at 1210 rpm [spec engine.ini MINIMUM]
+  "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
+  "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1000 rpm [spec engine.ini MINIMUM]
   "zonda-c12r": { sound: ZONDA_C12R_SOUND, maxIdleRpm: 1100 },
+  // Its idle at 1430 rpm [spec engine.ini MINIMUM]
+  "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
+  "audi-r8-hit": { sound: AUDI_R8_HIT_SOUND, maxIdleRpm: 1500 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -77,8 +89,12 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "chaparral-2d": { sound: CHAPARRAL_2D_SOUND, maxIdleRpm: 1400 },
   "chaparral-2d-67": { sound: CHAPARRAL_2D_67_SOUND, maxIdleRpm: 1400 },
   "porsche-934-rsr": { sound: PORSCHE_934_RSR_SOUND, maxIdleRpm: 1400 },
+  // Its idle at 1730 rpm [spec engine.ini MINIMUM]
+  "copa-montana": { sound: COPA_MONTANA_SOUND, maxIdleRpm: 1900 },
   // A 2007 V8 idles at 4000 rpm [spec engine.ini MINIMUM]
   "f1-2007": { sound: F12007_SOUND, maxIdleRpm: 4500 },
+  // Its idle at 3400 rpm [spec engine.ini MINIMUM]
+  cat04: { sound: CAT04_SOUND, maxIdleRpm: 3600 },
   // Alpadev's Sodi RT10 bank, its stand-in; the engine idles at 1600 rpm [spec THROTTLE_LUA IDLE_RPM]
   ka100: { sound: KA100_KART_SOUND, maxIdleRpm: 1600 },
 };
@@ -266,9 +282,12 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const transOff = (m.transmission ?? []).filter((t) => t.layer === "off");
   // A bank ported from its FMOD events plays its one transmission recording with its event's throttle curve
   const ownTransmission = !!m.transmissionMix && transOn.length >= 1 && transOn.every((t) => (t.gain?.length ?? 0) > 1);
+  // (A bank whose source plays no transmission, its event silent at every speed or not in the bank at all, lists it in
+  // `silentEvents` and has none)
+  const silentTransmission = !!m.silentEvents?.includes("transmission");
   check(
-    `${bankId} transmission: ${ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
-    transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
+    `${bankId} transmission: ${silentTransmission ? "none, as its source plays none" : ownTransmission ? "its event's recording, with gain and throttle curves" : "has on and off layers"}`,
+    silentTransmission ? (m.transmission ?? []).length === 0 && !m.transmissionMix : transOn.length >= 1 && (transOff.length >= 1 || ownTransmission),
     `on=${transOn.length}, off=${transOff.length}`
   );
   for (const t of m.transmission ?? []) {
@@ -314,6 +333,18 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
       `${bankId} tractionControl (${m.tractionControl.file}): valid channels & rms`,
       (m.tractionControl.channels === 1 || m.tractionControl.channels === 2) && m.tractionControl.rms > 0.02
     );
+    // A cut baked through each view's tracks: a loop per view, both views, each with its own gain
+    const tcViews = m.tractionControl.views;
+    if (tcViews) {
+      for (const v of ["int", "ext"] as const) {
+        const e = tcViews[v];
+        if (e) referencedFiles.add(e.file);
+        check(
+          `${bankId} tractionControl.views.${v} (${e?.file}): valid channels & rms, at its own gain`,
+          !!e && (e.channels === 1 || e.channels === 2) && e.rms > 0.02 && (m.tractionControl.gain?.[v] ?? 0) > 0
+        );
+      }
+    }
   }
 
   // Oneshots
@@ -330,11 +361,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const grind = (m.oneshots ?? []).filter((o) => /missgear/i.test(o.fsbName ?? ""));
   check(`${bankId} no one-shot is cut from the missed-gear grind`, grind.length === 0, grind.map((o) => o.role).join(", "));
   // A bank ported from its FMOD events has a gear one-shot per view (`gear_up_int` ...), and nothing for an event
-  // its source leaves silent (`silentEvents`: a muted limiter)
+  // its source leaves silent (`silentEvents`: a muted limiter, an empty outside gear event)
   const requiredRoles = ["gear_up", "gear_down", "backfire_int", "backfire_ext"];
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
-  const hasRole = (r: string) => roles.has(r) || (roles.has(`${r}_int`) && roles.has(`${r}_ext`));
+  // (a view's gear change may be one its source leaves silent, listed in `silentEvents` by itself (`gear_down_ext`) or with
+  // the view's whole gear event (`gear_ext`), as long as the other view has it)
+  const silentEvents = m.silentEvents ?? [];
+  const viewHas = (r: string, v: string) =>
+    roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
+  const hasRole = (r: string) =>
+    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),
@@ -343,6 +380,28 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
 
   // A granular engine's recorded sweeps (the player's car plays its engine from these)
   for (const t of m.granular?.tracks ?? []) referencedFiles.add(t.file);
+
+  // A transaxle's gear pairs (`gearMesh`), and the cockpit's own (`gearMeshInt`): two flanks per pair, a positive
+  // recorded speed, and the cockpit's level and low-pass where it has its own
+  for (const [key, spec] of [["gearMesh", m.gearMesh], ["gearMeshInt", m.gearMeshInt]] as const) {
+    if (!spec) continue;
+    for (const p of spec.gears) referencedFiles.add(p.drive).add(p.coast);
+    check(
+      `${bankId} ${key}: a pair per forward gear with both flanks and a recorded speed`,
+      spec.gears.length > 0 && spec.gears.every((p) => !!p.drive && !!p.coast && p.shaftHz > 0),
+      `${spec.gears.length} pairs`
+    );
+  }
+  if (m.gearMeshInt) {
+    const g = m.gearMeshInt;
+    check(
+      `${bankId} gearMeshInt: as many pairs as gearMesh, a cockpit level in (0, 1] and a low-pass in the audible range`,
+      g.gears.length === (m.gearMesh?.gears.length ?? g.gears.length) &&
+        (g.gain?.int ?? 1) > 0 && (g.gain?.int ?? 1) <= 1 &&
+        (g.lowpassHz === undefined || (g.lowpassHz >= 200 && g.lowpassHz <= 20000)),
+      `gain.int ${g.gain?.int}, lowpass ${g.lowpassHz ?? "none"}`
+    );
+  }
 
   // Verify every referenced file exists and has OggS header
   for (const fn of referencedFiles) {

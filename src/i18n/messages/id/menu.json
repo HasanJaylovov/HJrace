@@ -136,6 +136,7 @@
     "m6Work": "Model, livery, suara, dan fisika {car} oleh {author}",
     "madeWith": "Dibuat bersama {name}",
     "dashBy": "Layar dasbor oleh {name}",
+    "gearboxBy": "Girboks motor oleh {name}",
     "lianaWork": "Fisika dari “<t>{title}</t>” (<s>{site}</s>) oleh <a>{author}</a>",
     "sceneryTitle": "Lanskap sisi trek (RISE Motordrome)",
     "sceneryNote": "Disederhanakan, tekstur dikodekan ulang, ditempatkan di titik pohon, semak, dan helikopter sirkuit. Tribun dan properti lainnya adalah karya proyek ini sendiri.",
@@ -1318,6 +1319,8 @@
     "gotIt": "Mengerti"
   },
   "showroom": {
+    "openPanels": "Buka pintu",
+    "closePanels": "Tutup pintu",
     "back": "Kembali",
     "done": "Selesai",
     "actions": "Aksi showroom",

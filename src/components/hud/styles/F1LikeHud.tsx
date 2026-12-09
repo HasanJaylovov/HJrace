@@ -41,6 +41,7 @@ import { driverLabel, fuelLapsLeft, sessionBestLapMs } from "../third-party-data
 import { revLights, useDisplayLap, useFuelPerLap, useStartFuel } from "./third-party-parts";
 import { AeroBadge, anchor, formatOnce, gearLabel, HUD_GLASS, HUD_LBL, InvalidTag, MiniMap, raceNeighbours, type HudDesignProps } from "./hud-style-parts";
 import { TopDownCar, arcPath, carClassCode, fastestLap, onFinalLap, polar, useErsState, useGearHint, type ErsState } from "./game-style-parts";
+import { isOpenWheelCode } from "@/components/ui/badges/class-colors";
 import { usePitGap } from "../pit-clock";
 
 import { raceClockText } from "@/components/hud/race-clock";
@@ -796,7 +797,7 @@ const TYRE_R = 22;
 const CarStatus: React.FC<{ t: CarTelemetry; compound: TireCompound; w: Words }> = ({ t, compound, w }) => {
   const damage = t.race?.damage ?? t.practiceDamage;
   const overall = damage ? Math.round(damage.overall * 100) : 0;
-  const openWheel = carClassCode(t) === "openWheel";
+  const openWheel = isOpenWheelCode(carClassCode(t));
   const label = t.tireWearPct
     .map((wear, i) => w.tyre(w.corners[i], Math.round(100 - wear), Math.round(t.tireTempsC[i])))
     .join(", ");

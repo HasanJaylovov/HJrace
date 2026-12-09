@@ -108,10 +108,12 @@
   },
   "carClass": {
     "openWheel": "Open-wheel",
-    "gt3": "GT3",
+    "gt3": "GT",
     "proto": "Proto",
+    "stock": "Stock Car",
     "classic": "Klasik",
-    "road": "Jalan raya"
+    "road": "Jalan raya",
+    "formulaStudent": "Formula Student"
   },
   "session": {
     "practice": "Latihan",

@@ -8,17 +8,23 @@ import type { VehicleModelId } from "../../src/types/f1";
 import { F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
+import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
 import { createBmwM1ProcarSim } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
+import { createCopaMontanaSim } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { F1Physics2026 } from "../../src/lib/f1-physics-2026";
@@ -35,10 +41,14 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   lc25: (t) => createLc25Sim(t),
   "f12026-car": (t) => new F12026CarSim(t),
   "amg-gt3": (t) => createAmgGt3Sim(t),
+  "lc-gt3": (t) => createLcGt3Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
+  "mx5-gt4": (t) => createMx5Gt4Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),
+  "ligier-jsp4": (t) => createLigierJsp4Sim(t),
+  "audi-r8-hit": (t) => createAudiR8HitSim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),
@@ -47,7 +57,9 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   "chaparral-2d": (t) => createChaparral2dSim(t),
   "chaparral-2d-67": (t) => createChaparral2d67Sim(t),
   "porsche-934-rsr": (t) => createPorsche934RsrSim(t),
+  "copa-montana": (t) => createCopaMontanaSim(t),
   "f1-2007": (t) => createF12007Sim(t),
+  cat04: (t) => createCat04Sim(t),
   ka100: (t) => createKa100KartSim(t),
 };
 export const vehicles = Object.keys(makers) as VehicleModelId[];

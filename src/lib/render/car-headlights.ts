@@ -287,6 +287,23 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.32,
     rearFlareSizeM: 0.20,
   },
+  // A pickup-bodied stock car: halogen lamps in a road car's grille, a long tail [est; each car's own lamps override]
+  stock: {
+    halfWidthM: 0.66,
+    heightM: 0.62,
+    frontZM: 2.22,
+    rearZM: -2.30,
+    rearHalfWidthM: 0.70,
+    rearHeightM: 0.80,
+    color: 0xfff4dc,
+    intensity: 300,
+    distanceM: 240,
+    angleRad: 0.58,
+    penumbra: 0.64,
+    aimSpreadM: 3.4,
+    flareSizeM: 0.30,
+    rearFlareSizeM: 0.22,
+  },
   classic: {
     halfWidthM: 0.58,
     heightM: 0.54,
@@ -319,6 +336,24 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.28,
     rearFlareSizeM: 0.22,
   },
+  // A Formula Student car has no headlights, only the rain light its rules ask for, low on the rear [est]
+  fs: {
+    frontLamps: false,
+    halfWidthM: 0.14,
+    heightM: 0.45,
+    frontZM: 1.45,
+    rearZM: -1.40,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.35,
+    color: 0xf4f8ff,
+    intensity: 175,
+    distanceM: 175,
+    angleRad: 0.54,
+    penumbra: 0.62,
+    aimSpreadM: 2.8,
+    flareSizeM: 0.14,
+    rearFlareSizeM: 0.14,
+  },
 };
 
 /**
@@ -337,6 +372,14 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearHeightM: 0.3,
     flareSizeM: 0.12,
     rearFlareSizeM: 0.12,
+  },
+  // The CAT04's one rain light (GEO_BrakeLight, 9 cm wide), on the centreline under its rear impact structure
+  cat04: {
+    rearZM: -0.91,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.23,
+    rearFlareSizeM: 0.12,
+    measured: true,
   },
   // No front lamps (an F1 car, see the class); the front values sit on the nose top of the Qvist body all the same
   lc26: {
@@ -415,6 +458,25 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // LC-GT3: the slit headlights at the nose's corners (the middle of each one's two LED bars); at the back the tail
+  // ring's ends and top, and the rain light on the centre line under it (measured from the body
+  // scripts/cars/build_lc_gt3_v2.py builds)
+  "lc-gt3": {
+    halfWidthM: 0.77,
+    heightM: 0.52,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.8,
+    rearHeightM: 0.56,
+    rearZM: -1.91,
+    flareSizeM: 0.16,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.8, 0.56, -1.91, 0.14],
+      [0.45, 0.75, -1.93, 0.12],
+      [0, 0.44, -1.94, 0.1],
+    ]),
+    measured: true,
+  },
   // From zonda-c12r.glb: the headlamps (lights.ini LIGHT_0) and the two stacked tail lamps a side (BRAKE_0, BRAKE_1)
   "zonda-c12r": {
     halfWidthM: 0.72,
@@ -428,6 +490,41 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearLamps: rearPairs([
       [0.687, 0.486, -2.19, 0.14],
       [0.687, 0.411, -2.21, 0.14],
+    ]),
+    measured: true,
+  },
+  // From ligier-jsp4.glb: the headlamps (lights.ini LIGHT_1), the tall brake lamps (BRAKE_0) and the tail-light bars
+  // inboard of them (LIGHT_0)
+  "ligier-jsp4": {
+    halfWidthM: 0.73,
+    heightM: 0.48,
+    frontZM: 1.7,
+    rearHalfWidthM: 0.74,
+    rearHeightM: 0.37,
+    rearZM: -2.26,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.741, 0.37, -2.26, 0.14],
+      [0.57, 0.358, -2.18, 0.1],
+    ]),
+    measured: true,
+  },
+  // From audi-r8-hit.glb: the main beams (lights.ini LIGHT_2, the low-beam strips LIGHT_1 run 11 cm inboard of them),
+  // the tail-light bars, which are also the brake lamps (LIGHT_0, BRAKE_0), and the rain light on the centre line
+  // (LIGHT_3)
+  "audi-r8-hit": {
+    halfWidthM: 0.78,
+    heightM: 0.53,
+    frontZM: 1.71,
+    rearHalfWidthM: 0.6,
+    rearHeightM: 0.68,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.6, 0.677, -1.99, 0.14],
+      [0, 0.568, -2.19, 0.08],
     ]),
     measured: true,
   },
@@ -564,6 +661,18 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.59, 0.46, -1.83, 0.16],
     ]),
     measured: true,
+  },
+  // Its brake and tail lamps measured from the GLB; its headlamps are painted on the livery, so the front keeps the
+  // Stock Car class's placement
+  "copa-montana": {
+    rearHalfWidthM: 0.64,
+    rearHeightM: 0.71,
+    rearZM: -2.19,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.64, 0.71, -2.18, 0.14],
+      [0.64, 0.52, -2.19, 0.12],
+    ]),
   },
 };
 

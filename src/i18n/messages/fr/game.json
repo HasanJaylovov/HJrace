@@ -279,10 +279,14 @@
     "gt3Detail": "Roues carénées · ABS / TC",
     "proto": "Prototypes",
     "protoDetail": "Roues carénées · fort appui · TC",
+    "stock": "Stock-car",
+    "stockDetail": "Châssis tubulaire · V8 · slicks",
     "classic": "GT et tourisme classiques",
     "classicDetail": "Prototypes sport, Groupe 4, Groupe A et JGTC · 1966–1998",
     "road": "Voitures de route",
-    "roadDetail": "Homologuées route · pneus de route"
+    "roadDetail": "Homologuées route · pneus de route",
+    "fs": "Formula Student",
+    "fsDetail": "Monoplaces d'étudiants · moteurs de moto"
   },
   "circuitQuality": {
     "originalBadge": "ORIGINAL",
@@ -356,6 +360,8 @@
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
     "tearOff": "Film détachable de la visière",
+    "extraA": "Commande auxiliaire A",
+    "extraB": "Commande auxiliaire B",
     "driveMode": "Mode de conduite suivant (hybride / électrique)",
     "mpsPresetCycle": "Préréglage MPS suivant (réglages en direct)",
     "mpsPreset1": "Préréglage MPS 1 (Qualif)",
@@ -390,6 +396,8 @@
     "headlightFlash": "Appels de phares (maintenir)",
     "pitLimiter": "Limiteur de vitesse",
     "tearOff": "Film détachable de la visière",
+    "extraA": "Commande auxiliaire A",
+    "extraB": "Commande auxiliaire B",
     "driveMode": "Mode de conduite suivant (hybride / électrique)",
     "mpsPresetCycle": "Préréglage MPS suivant (réglages en direct)",
     "mpsPreset1": "Préréglage MPS 1 (Qualif)",

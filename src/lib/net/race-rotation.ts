@@ -33,7 +33,8 @@ export interface RacePair {
   /**
    * The AI drives this car here on its own driver: the car has no passed plan check on the circuit (withdrawn after the
    * race-length audit of 26 Nov 2026, or never made), and its own driver's flying lap there was clean, with no barrier
-   * hit (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026)
+   * hit (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's, JS P4's and
+   * CAT04's 8 Dec)
    */
   ownDriver?: true;
 }
@@ -85,8 +86,9 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (7 Dec 2026: 36 circuits, 16 cars),
- * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day. Only pairs where:
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (8 Dec 2026: 36 circuits, 20 cars),
+ * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day (67 at most: with
+ * 68 or more a day of the rotation leaves one out, measured 8 Dec 2026). Only pairs where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
  *   passed plan check (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track plans their own way, as
@@ -95,10 +97,11 @@ export const RACE_MIN_SEATS = 12;
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
- * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026).
+ * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
+ * JS P4's and CAT04's, 8 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
-  // GT3: the AMG and the BMW M4 in turn, and the M6
+  // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
   { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
   { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
   { trackId: "oschersleben", vehicle: "amg-gt3", lapS: 86.9 },
@@ -110,13 +113,15 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
   { trackId: "oschersleben", vehicle: "bmw-m6-gt3", lapS: 92.8, ownDriver: true },
-  // The prototypes: the LMDh and the MTR 496R
+  { trackId: "chang", vehicle: "mx5-gt4", lapS: 111.9, ownDriver: true },
+  // The prototypes: the LMDh, the MTR 496R and the JS P4
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
   { trackId: "sebring", vehicle: "lc-lmdh", lapS: 111.9, ownDriver: true },
   { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
   { trackId: "vir_patriot_reverse", vehicle: "mtr-496r", lapS: 40.1 },
   { trackId: "jeddah", vehicle: "mtr-496r", lapS: 119.6, ownDriver: true },
+  { trackId: "road_america", vehicle: "ligier-jsp4", lapS: 135.8, ownDriver: true },
   // Single-seaters: the 2026 prototype, the 2025 car and the 2007 grid
   { trackId: "grobnik", vehicle: "lc26", lapS: 64.9 },
   { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
@@ -131,6 +136,9 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "jeddah", vehicle: "f1-2007", lapS: 106.1, ownDriver: true },
   { trackId: "monaco", vehicle: "f1-2007", lapS: 83.1, ownDriver: true },
   { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+  // The Formula Student CAT04 on short, tight layouts, as its author recommends
+  { trackId: "sachsenring_short", vehicle: "cat04", lapS: 52.5, ownDriver: true },
+  { trackId: "okayama_piper", vehicle: "cat04", lapS: 69.7, ownDriver: true },
   // The cup cars and the road cars: the Coupé Cup's Scirocco, the Liana and the Zonda
   { trackId: "norisring", vehicle: "vw-scirocco-gtx", lapS: 70.6 },
   { trackId: "spielberg_south", vehicle: "vw-scirocco-gtx", lapS: 66.7 },
@@ -143,6 +151,9 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "speedvegas", vehicle: "zonda-c12r", lapS: 46.9, ownDriver: true },
   { trackId: "las_vegas", vehicle: "zonda-c12r", lapS: 121.0, ownDriver: true },
   { trackId: "monaco", vehicle: "zonda-c12r", lapS: 91.9, ownDriver: true },
+  // Stock Car: the Copa Montana
+  { trackId: "vir", vehicle: "copa-montana", lapS: 127.2, ownDriver: true },
+  { trackId: "barbagallo", vehicle: "copa-montana", lapS: 63.9, ownDriver: true },
   // Touring and GT racers of the 80s and 90s
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
   { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 100.8, ownDriver: true },

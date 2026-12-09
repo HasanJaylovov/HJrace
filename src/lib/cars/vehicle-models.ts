@@ -13,12 +13,18 @@ import { LC25_CAR_CONFIG } from "@/lib/sim/f12025-car/Lc25Config";
 import { lc26OnRigidBody } from "./lc26-engine";
 import { AMG_GT3_SIM_PROFILE, createAmgGt3Sim } from "@/lib/sim/gt3/AmgGt3Sim";
 import { AMG_GT3_CONFIG } from "@/lib/sim/gt3/AmgGt3Config";
+import { LC_GT3_SIM_PROFILE, createLcGt3Sim } from "@/lib/sim/gt3/LcGt3Sim";
+import { LC_GT3_CONFIG } from "@/lib/sim/gt3/LcGt3Config";
 import { SUZUKI_LIANA_SIM_PROFILE, createSuzukiLianaSim } from "@/lib/sim/road/SuzukiLianaSim";
 import { SUZUKI_LIANA_CONFIG } from "@/lib/sim/road/SuzukiLianaConfig";
 import { MTR_496R_SIM_PROFILE, createMtr496rSim } from "@/lib/sim/proto/Mtr496rSim";
 import { MTR_496R_CONFIG } from "@/lib/sim/proto/Mtr496rConfig";
 import { ZONDA_C12R_SIM_PROFILE, createZondaC12rSim } from "@/lib/sim/proto/ZondaC12rSim";
 import { ZONDA_C12R_CONFIG } from "@/lib/sim/proto/ZondaC12rConfig";
+import { LIGIER_JSP4_SIM_PROFILE, createLigierJsp4Sim } from "@/lib/sim/proto/LigierJsp4Sim";
+import { LIGIER_JSP4_CONFIG } from "@/lib/sim/proto/LigierJsp4Config";
+import { AUDI_R8_HIT_SIM_PROFILE, createAudiR8HitSim } from "@/lib/sim/proto/AudiR8HitSim";
+import { AUDI_R8_HIT_CONFIG } from "@/lib/sim/proto/AudiR8HitConfig";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -31,10 +37,16 @@ import { CHAPARRAL_2D_67_SIM_PROFILE, CHAPARRAL_2D_SIM_PROFILE, createChaparral2
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from "@/lib/sim/classic/Chaparral2dConfig";
 import { PORSCHE_934_RSR_SIM_PROFILE, createPorsche934RsrSim } from "@/lib/sim/classic/Porsche934RsrSim";
 import { PORSCHE_934_RSR_CONFIG } from "@/lib/sim/classic/Porsche934RsrConfig";
+import { COPA_MONTANA_SIM_PROFILE, createCopaMontanaSim } from "@/lib/sim/stock/CopaMontanaSim";
+import { COPA_MONTANA_CONFIG } from "@/lib/sim/stock/CopaMontanaConfig";
 import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
+import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
+import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
+import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
+import { CAT04_CONFIG } from "@/lib/sim/fs/Cat04Config";
 import { VW_SCIROCCO_SIM_PROFILE, createVwSciroccoSim } from "@/lib/sim/road/VwSciroccoSim";
 import { VW_SCIROCCO_CONFIG } from "@/lib/sim/road/VwSciroccoConfig";
 import { KA100_KART_SIM_PROFILE, createKa100KartSim } from "@/lib/sim/kart/Ka100Sim";
@@ -140,6 +152,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     gt3Cockpit: true,
     floorSparks: false,
   },
+  // LibreCorsa's own GT3: its body is its own GLB, which brings its own cameras
+  "lc-gt3": {
+    id: "lc-gt3",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createLcGt3Sim(track, trackRoot, bodyPlan),
+    limiterRpm: LC_GT3_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8750,
+    tyreSetupRanges: LC_GT3_SIM_PROFILE,
+    simProfile: LC_GT3_SIM_PROFILE,
+    rigConfig: LC_GT3_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
   liana: {
     id: "liana",
     classId: "road",
@@ -179,6 +204,32 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: ZONDA_C12R_SIM_PROFILE,
     simProfile: ZONDA_C12R_SIM_PROFILE,
     rigConfig: ZONDA_C12R_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's JS P4: its only body is its ported GLB, which brings its own cameras
+  "ligier-jsp4": {
+    id: "ligier-jsp4",
+    classId: "proto",
+    createSim: (track, trackRoot) => createLigierJsp4Sim(track, trackRoot),
+    limiterRpm: LIGIER_JSP4_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: LIGIER_JSP4_SIM_PROFILE,
+    simProfile: LIGIER_JSP4_SIM_PROFILE,
+    rigConfig: LIGIER_JSP4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's R8: its only body is its ported GLB, which brings its own cameras
+  "audi-r8-hit": {
+    id: "audi-r8-hit",
+    classId: "proto",
+    createSim: (track, trackRoot) => createAudiR8HitSim(track, trackRoot),
+    limiterRpm: AUDI_R8_HIT_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: AUDI_R8_HIT_SIM_PROFILE,
+    simProfile: AUDI_R8_HIT_SIM_PROFILE,
+    rigConfig: AUDI_R8_HIT_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },
@@ -286,6 +337,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     gt3Cockpit: false,
     floorSparks: false,
   },
+  // iballobar13's Copa Montana: its only body is its ported GLB, which brings its own cameras
+  "copa-montana": {
+    id: "copa-montana",
+    classId: "stock",
+    createSim: (track, trackRoot) => createCopaMontanaSim(track, trackRoot),
+    limiterRpm: COPA_MONTANA_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 7000,
+    tyreSetupRanges: COPA_MONTANA_SIM_PROFILE,
+    simProfile: COPA_MONTANA_SIM_PROFILE,
+    rigConfig: COPA_MONTANA_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
   // vityaz's M6 GT3: its only body is its ported GLB, which brings its own cameras
   "bmw-m6-gt3": {
     id: "bmw-m6-gt3",
@@ -296,6 +360,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: BMW_M6_GT3_SIM_PROFILE,
     simProfile: BMW_M6_GT3_SIM_PROFILE,
     rigConfig: BMW_M6_GT3_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // iballobar13's MX-5 GT4: its only body is its ported GLB, which brings its own cameras
+  "mx5-gt4": {
+    id: "mx5-gt4",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createMx5Gt4Sim(track, trackRoot, bodyPlan),
+    limiterRpm: MX5_GT4_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: MX5_GT4_SIM_PROFILE,
+    simProfile: MX5_GT4_SIM_PROFILE,
+    rigConfig: MX5_GT4_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },
@@ -312,6 +389,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     rigConfig: F12007_CONFIG,
     gt3Cockpit: false,
     floorSparks: true,
+  },
+  // iballobar13's CAT04: its only body is its ported GLB, which brings its own cameras
+  cat04: {
+    id: "cat04",
+    classId: "fs",
+    createSim: (track, trackRoot) => createCat04Sim(track, trackRoot),
+    limiterRpm: CAT04_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 14000,
+    tyreSetupRanges: CAT04_SIM_PROFILE,
+    simProfile: CAT04_SIM_PROFILE,
+    rigConfig: CAT04_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
   },
   // A KA100 Senior sprint kart on ohyeah2389's kart physics: one gear, a centrifugal clutch, rear brakes only. Its only
   // body is its ported GLB, which brings its own cameras

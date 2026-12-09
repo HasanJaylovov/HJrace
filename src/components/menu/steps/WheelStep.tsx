@@ -228,12 +228,15 @@ const AxisCalibrator: React.FC<{
 /** Cars that share a steering lock in the wheel setup: a class in words (`group`, translated) or by its name */
 const STEER_LOCK_CLASSES = [
   { group: "formula", models: ["lc26", "lc25", "f12026-car"] },
-  // The two GT3s turn through different locks
+  // The GT cars turn through different locks
   { name: "GT3", models: ["amg-gt3"] },
   { name: "BMW M6 GT3", models: ["bmw-m6-gt3"] },
+  { name: "Mazda MX-5 NE GT4", models: ["mx5-gt4"] },
   // The prototypes turn through different locks
   { group: "prototypes", models: ["mtr-496r"] },
   { name: "Pagani Zonda C12R", models: ["zonda-c12r"] },
+  { name: "Ligier JS P4", models: ["ligier-jsp4"] },
+  { name: "Audi R8 Hypercar", models: ["audi-r8-hit"] },
   { group: "lmdh", models: ["lc-lmdh"] },
   // The classic class's cars turn through different locks
   { name: "JGTC GT500", models: ["nissan-r33-jgtc"] },
@@ -241,9 +244,11 @@ const STEER_LOCK_CLASSES = [
   { group: "group4", models: ["bmw-m1-procar"] },
   { name: "Chaparral 2D", models: ["chaparral-2d", "chaparral-2d-67"] },
   { name: "Porsche 934", models: ["porsche-934-rsr"] },
+  { name: "Chevrolet Copa Montana", models: ["copa-montana"] },
   // The two road cars turn through different locks
   { name: "Suzuki Liana", models: ["liana"] },
   { name: "VW Scirocco", models: ["vw-scirocco-gtx"] },
+  { name: "CAT04", models: ["cat04"] },
 ] as const;
 
 

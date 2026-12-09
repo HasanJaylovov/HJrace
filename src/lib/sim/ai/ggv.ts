@@ -41,6 +41,15 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.805, 0.718, 0.551, 0.403, 0.272, 0.157, 0.046, -0.397],
     lockKappa: Math.tan((320 / 12.6) * (Math.PI / 180)) / 2.65,
   },
+  // Measured 2026-12-06 on the GT3 platform it shares with the AMG and the same balance of performance: its rearward
+  // weight and longer wheelbase corner ≈ 1-2 % over the AMG's, and it brakes and pulls as the AMG does
+  'lc-gt3': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.63, 1.71, 1.82, 1.96, 2.11, 2.29, 2.45, 2.53],
+    brakeG: [1.68, 1.76, 1.87, 1.99, 2.13, 2.26, 2.33, 2.41],
+    accelG: [0.81, 0.71, 0.55, 0.4, 0.27, 0.16, 0.04, -0.4],
+    lockKappa: Math.tan((320 / 12.6) * (Math.PI / 180)) / 2.7,
+  },
   // Measured 2026-12-02 on the mod's own tyre tables: it corners 15-20 % under the AMG and brakes 8-20 % under it, held
   // by its front axle
   'bmw-m6-gt3': {
@@ -50,6 +59,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.845, 0.767, 0.561, 0.399, 0.263, 0.139, 0.02, -0.085],
     // 283° of rim lock on its 15:1 rack, on a 2.9 m wheelbase
     lockKappa: Math.tan((283 / 15) * (Math.PI / 180)) / 2.9,
+  },
+  // Measured 2026-12-08 on the mod's own tyre tables: a GT4, it corners 10-20 % under the M6 and 25-36 % under the AMG
+  // up to 234 km/h. It tops out at its 7500 rpm limiter near 258 km/h, so it slows at 75 and 85 m/s
+  'mx5-gt4': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.228, 1.24, 1.272, 1.32, 1.381, 1.446, 1.538, 1.798],
+    brakeG: [1.407, 1.538, 1.609, 1.683, 1.768, 1.833, 1.896, 1.98],
+    accelG: [0.677, 0.561, 0.378, 0.281, 0.169, 0.077, -0.297, -0.378],
+    // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
+    lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
   },
   // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
   // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
@@ -101,6 +120,26 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [1.083, 0.934, 0.728, 0.544, 0.438, 0.281, 0.127, 0.05],
     // 270° of rim lock on its 15:1 rack, on a 2.8 m wheelbase
     lockKappa: Math.tan((270 / 15) * (Math.PI / 180)) / 2.8,
+  },
+  // Measured 2026-12-08 on the mod's own tyre tables, at the data's 385 hp: it brakes harder than it corners (its tyres'
+  // 7 % BRAKE_DX_MOD), and power and drag stop it at 252 km/h
+  'ligier-jsp4': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.328, 1.384, 1.44, 1.551, 1.694, 1.936, 2.03, 2.092],
+    brakeG: [1.64, 1.728, 1.828, 1.891, 1.958, 2.021, 2.121, 2.228],
+    accelG: [0.914, 0.604, 0.433, 0.275, 0.148, 0.064, -0.412, -0.521],
+    // 180° of rim lock on its 15:1 rack, on a 2.86 m wheelbase
+    lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 2.86,
+  },
+  // Measured 2026-12-08 on the mod's own tyre tables, on the hybrid's default Medium map: under about 57 km/h its 10° of
+  // road-wheel lock, not the tyres, sets the corner (1.30 g at 54 km/h, where the tyres hold 1.44 g)
+  'audi-r8-hit': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.303, 1.603, 1.811, 2.038, 2.289, 2.573, 2.864, 3.079],
+    brakeG: [1.639, 1.86, 2.071, 2.374, 2.57, 2.706, 2.821, 2.907],
+    accelG: [1.105, 1.171, 0.936, 0.851, 0.637, 0.49, 0.311, 0.056],
+    // 180° of rim lock on its 18:1 rack, on a 2.65 m wheelbase
+    lockKappa: Math.tan((180 / 18) * (Math.PI / 180)) / 2.65,
   },
 
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
@@ -173,6 +212,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.47, 0.45, 0.44, 0.36, 0.28, 0.17, 0.13, -0.02],
     lockKappa: Math.tan((540 / 16.9) * (Math.PI / 180)) / 2.296,
   },
+  // Measured 2026-12-08 on the slicks from their 30 °C start (the data's tyres have no blankets): its grip climbs with
+  // speed as they warm through the faster ramps. Past its ≈ 240 km/h top speed (67 m/s) the traction is the drag it
+  // can't beat
+  'copa-montana': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.08, 1.1, 1.17, 1.24, 1.32, 1.4, 1.47, 1.77],
+    brakeG: [0.99, 1.09, 1.15, 1.19, 1.24, 1.28, 1.34, 1.43],
+    accelG: [0.68, 0.49, 0.33, 0.21, 0.13, 0.02, -0.34, -0.41],
+    lockKappa: Math.tan((230 / 14.4) * (Math.PI / 180)) / 2.669,
+  },
   // Measured 2026-11-27 on warm default supersofts, 35 kg of fuel, wings 45 / 60: past its ≈ 299 km/h top speed (83 m/s) the 85 m/s
   // column is the drag it can't beat
   'f1-2007': {
@@ -191,6 +240,19 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     accelG: [0.26, 0.24, 0.28, 0.32, 0.29, 0.22, 0.16, 0.11],
     // 70° of rim lock on a 2.41:1 steering, 1.05 m between the axles
     lockKappa: Math.tan((70 / 2.41) * (Math.PI / 180)) / 1.05,
+  },
+  // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car cat04` (warm tyres, 3.7 l of fuel, semi-pro aids). It
+  // tops out near 108 km/h on its default sprockets, so its columns stop at 30 m/s. At 22 km/h it turns on full lock.
+  // Braking from a flat-out run-up, the way a braking zone starts (the steady-speed runs at 76 and 86 km/h catch a
+  // shift): in first, under 48 km/h, the engine's inertia through the 24.7:1 gearing holds the rears up and it stops at
+  // under 1 g; with the clutch pulled it pulls 1.3 g there
+  cat04: {
+    speedsMs: [6, 9, 12, 15, 18, 21, 24, 27, 30],
+    latG: [0.69, 1.16, 1.27, 1.27, 1.29, 1.31, 1.32, 1.33, 1.35],
+    brakeG: [0.72, 0.85, 0.97, 1.42, 1.36, 1.49, 1.56, 1.6, 1.61],
+    accelG: [0.66, 0.59, 0.64, 0.54, 0.38, 0.62, 0.43, 0.31, -0.01],
+    // 100° of rim lock on a 5.04:1 rack, 1.525 m between the axles
+    lockKappa: Math.tan((100 / 5.04) * (Math.PI / 180)) / 1.525,
   },
 };
 

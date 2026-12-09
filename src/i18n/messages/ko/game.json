@@ -279,10 +279,14 @@
     "gt3Detail": "클로즈드 휠 · ABS / TC",
     "proto": "프로토타입",
     "protoDetail": "클로즈드 휠 · 고다운포스 · TC",
+    "stock": "스톡카",
+    "stockDetail": "튜브 프레임 · V8 · 슬릭",
     "classic": "클래식 GT 및 투어링",
     "classicDetail": "스포츠 프로토타입, Group 4, Group A 및 JGTC · 1966–1998",
     "road": "로드 카",
-    "roadDetail": "공도 주행 가능 · 스트리트 타이어"
+    "roadDetail": "공도 주행 가능 · 스트리트 타이어",
+    "fs": "포뮬러 스튜던트",
+    "fsDetail": "학생이 만든 싱글시터 · 바이크 엔진"
   },
   "circuitQuality": {
     "originalBadge": "오리지널",
@@ -356,6 +360,8 @@
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
     "tearOff": "바이저 티어오프",
+    "extraA": "추가 스위치 A",
+    "extraB": "추가 스위치 B",
     "driveMode": "다음 주행 모드 (하이브리드 / 전기)",
     "mpsPresetCycle": "다음 실시간 튜닝 MPS 프리셋",
     "mpsPreset1": "MPS 프리셋 1 (예선)",
@@ -390,6 +396,8 @@
     "headlightFlash": "상향등 점멸(누르고 있기)",
     "pitLimiter": "피트 리미터",
     "tearOff": "바이저 티어오프",
+    "extraA": "추가 스위치 A",
+    "extraB": "추가 스위치 B",
     "driveMode": "다음 주행 모드 (하이브리드 / 전기)",
     "mpsPresetCycle": "다음 실시간 튜닝 MPS 프리셋",
     "mpsPreset1": "MPS 프리셋 1 (예선)",
