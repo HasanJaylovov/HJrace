@@ -339,7 +339,57 @@ export interface LobbyPlayer {
   isHost: boolean;
   /** Safety rating (0-100, src/lib/net/safety-rating.ts): the race server's lobby only, for a driver it knows */
   sr?: number;
+  /** Watching, not driving: never on a grid (a private room's spectator, or its host running the race from outside) */
+  spectator?: true;
+  /** The host made this member a race director: its calls and flags go through the host (a host always is one) */
+  director?: true;
 }
+
+/** Race control's flag over the whole race (race-flags.ts): green, a full-course yellow, a virtual safety car, red, chequered */
+export type RaceFlagKind = 'green' | 'fcy' | 'vsc' | 'red' | 'chequered';
+export const RACE_FLAG_KINDS: readonly RaceFlagKind[] = ['green', 'fcy', 'vsc', 'red', 'chequered'];
+/** A full-course yellow's speed limits a race director picks from (km/h) */
+export const FCY_LIMITS_KMH = [60, 80, 100] as const;
+
+/** The flag a private room's race director last showed, as the host's lobby carries it to everyone */
+export interface RaceFlagState {
+  /** The race it is for */
+  id: string;
+  kind: RaceFlagKind;
+  /** Its number in the race, from 1: a later flag has a higher one */
+  n: number;
+  /** Race time it was shown (s) */
+  atS: number;
+  /** A full-course yellow's speed limit (km/h) */
+  limitKmh?: number;
+  /** The chequered flag: the race's laps from now on (the leader finishes the lap it is on) */
+  laps?: number;
+  /** A full-course yellow, a virtual safety car or a red flag ending: green at this race time (s), its rules until then */
+  greenAtS?: number;
+}
+
+/** A flag a race director asks the room's host to show */
+export type RaceFlagRequest = { kind: 'green' } | { kind: 'fcy'; limitKmh: number } | { kind: 'vsc' } | { kind: 'red' } | { kind: 'chequered' };
+
+/** The longest race control message a race director sends (characters) */
+export const DIRECTOR_MESSAGE_MAX = 80;
+/** Stop-go lengths a race director gives (s) */
+export const STOP_GO_SECONDS = [10, 20, 30] as const;
+
+/** What a private room's race director calls by hand (race-session.ts `directorCall`) */
+export type DirectorAction =
+  | { kind: 'warning' }
+  | { kind: 'time_penalty'; seconds: number }
+  /** Through the pit lane at the limiter within DRIVE_THROUGH_LAPS laps */
+  | { kind: 'drive_through' }
+  /** Stopped in the pit lane for `seconds`, within the same laps */
+  | { kind: 'stop_go'; seconds: number }
+  | { kind: 'pits' }
+  | { kind: 'dq' }
+  /** Takes back call `n` (a time penalty, a drive-through or a stop-go), or all of the car's when absent */
+  | { kind: 'clear'; n?: number }
+  /** A message to the driver (to everyone: `peer` is the host's own id with `all`) */
+  | { kind: 'message'; text: string; all?: true };
 
 export interface LobbyState {
   hostId: string;
@@ -362,6 +412,8 @@ export interface LobbyState {
   split?: number;
   /** How many cars a scheduled race's split seats (absent from older servers and from rooms) */
   seats?: number;
+  /** A private room's race: the flag its race director showed last (absent: green, as every race starts) */
+  raceFlag?: RaceFlagState;
 }
 
 /** One AI driver a private room's host runs, as its lobby lists it */
@@ -443,15 +495,67 @@ export type StewardCallKind =
   /** Taken out of the race (auto-moderation's last step) */
   | 'removed'
   /** Raced as a ghost for a while (the car at fault after a collision) */
-  | 'ghost';
+  | 'ghost'
+  /** Through the pit lane within `withinLaps` laps (penalty-serving.ts); not served, a DQ */
+  | 'drive_through'
+  /** Stopped in the pit lane for `seconds`, within `withinLaps` laps */
+  | 'stop_go'
+  /** The drive-through or stop-go numbered `clears` was served */
+  | 'served'
+  /** The race director took back the call numbered `clears` (all of the car's penalties when absent) */
+  | 'cleared'
+  /** The race director's words to the driver (`text`), or to everyone (`all`) */
+  | 'message';
 /**
  * Why race control called. `blue_flag`: holding up a car lapping it (blue-flag-rule.ts). `race_director`: a private
- * room's host gave the call by hand (race-session.ts `directorCall`). A build from before either drops such a call
- * (`sanitizeControl`), and its penalty still reaches it in the result
+ * room's race director gave the call by hand (race-session.ts `directorCall`). `fcy`, `vsc`: too fast under a
+ * full-course yellow or a virtual safety car (race-flags.ts). `unserved`: a drive-through or stop-go not served in time.
+ * A build from before any of them drops such a call (`sanitizeControl`), and its penalty still reaches it in the result
  */
-export type StewardReason = 'collision' | 'punt' | 'contact' | 'wrong_way' | 'blocking' | 'weaving' | 'brake_test' | 'incident_limit' | 'blue_flag' | 'race_director';
-export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = ['investigation', 'nfa', 'warning', 'time_penalty', 'dq', 'pits', 'removed', 'ghost'];
-export const STEWARD_REASONS: readonly StewardReason[] = ['collision', 'punt', 'contact', 'wrong_way', 'blocking', 'weaving', 'brake_test', 'incident_limit', 'blue_flag', 'race_director'];
+export type StewardReason =
+  | 'collision'
+  | 'punt'
+  | 'contact'
+  | 'wrong_way'
+  | 'blocking'
+  | 'weaving'
+  | 'brake_test'
+  | 'incident_limit'
+  | 'blue_flag'
+  | 'race_director'
+  | 'fcy'
+  | 'vsc'
+  | 'unserved';
+export const STEWARD_CALL_KINDS: readonly StewardCallKind[] = [
+  'investigation',
+  'nfa',
+  'warning',
+  'time_penalty',
+  'dq',
+  'pits',
+  'removed',
+  'ghost',
+  'drive_through',
+  'stop_go',
+  'served',
+  'cleared',
+  'message',
+];
+export const STEWARD_REASONS: readonly StewardReason[] = [
+  'collision',
+  'punt',
+  'contact',
+  'wrong_way',
+  'blocking',
+  'weaving',
+  'brake_test',
+  'incident_limit',
+  'blue_flag',
+  'race_director',
+  'fcy',
+  'vsc',
+  'unserved',
+];
 
 /** One race control call, about one car */
 export interface StewardCall {
@@ -473,6 +577,14 @@ export interface StewardCall {
   inS?: number;
   /** Race time of the call (s) */
   atS: number;
+  /** A drive-through or stop-go: the laps the car has to serve it in */
+  withinLaps?: number;
+  /** `served` or `cleared`: the number of the call it settles (absent on `cleared`: all of the car's penalties) */
+  clears?: number;
+  /** `message`: the race director's words */
+  text?: string;
+  /** `message`: to every driver, not only `peer` (then the host's own id) */
+  all?: true;
 }
 
 export type ControlMessage =
@@ -494,6 +606,8 @@ export type ControlMessage =
       ai?: true;
       aiMax?: number;
       timed?: true;
+      /** Joins to watch, not to drive: a spectator, never on a grid */
+      watch?: true;
     }
   /** A room's host to a guest on another version of the game, or in a disallowed car class */
   | { type: 'refuse'; reason: 'version' }
@@ -523,7 +637,11 @@ export type ControlMessage =
    */
   | { type: 'contact'; id: string; other: string; t: number; closing: number }
   /** A race control call, only ever from the race server or the room's host */
-  | { type: 'steward'; id: string; call: StewardCall };
+  | { type: 'steward'; id: string; call: StewardCall }
+  /** A race director who is not the room's host calls a car in race `id`: to the host, which makes the call */
+  | { type: 'director'; id: string; peer: string; action: DirectorAction }
+  /** A race director who is not the room's host asks for a flag over race `id`: to the host, which shows it */
+  | { type: 'race_flag'; id: string; flag: RaceFlagRequest };
 
 export interface ControlEnvelope {
   ctl: ControlMessage;
@@ -1053,6 +1171,8 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
             ready: q.ready === true,
             isHost: q.isHost === true,
             ...(finite(q.sr, 0, 100) !== null ? { sr: Math.round((q.sr as number) * 10) / 10 } : {}),
+            ...(q.spectator === true ? { spectator: true as const } : {}),
+            ...(q.director === true ? { director: true as const } : {}),
           },
         ];
       });
@@ -1067,6 +1187,8 @@ export function sanitizeLobby(v: unknown): LobbyState | null {
   if (split !== null) out.split = Math.round(split);
   const seats = finite(l.seats, 1, 64);
   if (seats !== null) out.seats = Math.round(seats);
+  const raceFlag = roomKind === 'public' ? undefined : sanitizeRaceFlag(l.raceFlag);
+  if (raceFlag) out.raceFlag = raceFlag;
   // AI drivers are a private room's: their codes after the players', none the same as a player's
   const ai = roomKind === 'public' ? undefined : sanitizeRoomAi(l.ai);
   if (ai) {
@@ -1211,7 +1333,89 @@ function sanitizeStewardCall(v: unknown): StewardCall | null {
   if (c.next === 'pits' || c.next === 'removed') out.next = c.next;
   const inS = finite(c.inS, 0, 600);
   if (inS !== null) out.inS = inS;
+  const withinLaps = finite(c.withinLaps, 1, 20);
+  if (withinLaps !== null) out.withinLaps = Math.round(withinLaps);
+  const clears = finite(c.clears, 1, 1e6);
+  if (clears !== null && Number.isInteger(clears)) out.clears = clears;
+  if (typeof c.text === 'string') {
+    const text = cleanMessage(c.text);
+    if (text) out.text = text;
+  }
+  if (c.all === true) out.all = true;
+  // A message with nothing to say is no message
+  if (out.kind === 'message' && !out.text) return null;
   return out;
+}
+
+/** A race director's words: control characters out, spaces collapsed, cut to DIRECTOR_MESSAGE_MAX */
+export function cleanMessage(v: string): string {
+  return v
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, DIRECTOR_MESSAGE_MAX);
+}
+
+function sanitizeRaceFlag(v: unknown): RaceFlagState | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const f = v as Record<string, unknown>;
+  const n = finite(f.n, 1, 1e4);
+  const atS = finite(f.atS, -60, 1e6);
+  if (typeof f.id !== 'string' || !RACE_FLAG_KINDS.includes(f.kind as RaceFlagKind) || n === null || atS === null) return undefined;
+  const out: RaceFlagState = { id: f.id.slice(0, 32), kind: f.kind as RaceFlagKind, n: Math.round(n), atS };
+  if (out.kind === 'fcy') out.limitKmh = Math.round(clampNum(f.limitKmh, 30, 200, FCY_LIMITS_KMH[1]));
+  const laps = finite(f.laps, 1, 999);
+  if (out.kind === 'chequered' && laps !== null) out.laps = Math.round(laps);
+  const greenAtS = finite(f.greenAtS, -60, 1e6);
+  if ((out.kind === 'fcy' || out.kind === 'vsc' || out.kind === 'red') && greenAtS !== null) out.greenAtS = greenAtS;
+  return out;
+}
+
+/** A race director's call from the network; null when it is not one */
+export function sanitizeDirectorAction(v: unknown): DirectorAction | null {
+  if (!v || typeof v !== 'object') return null;
+  const a = v as Record<string, unknown>;
+  switch (a.kind) {
+    case 'warning':
+    case 'drive_through':
+    case 'pits':
+    case 'dq':
+      return { kind: a.kind };
+    case 'time_penalty':
+    case 'stop_go': {
+      // Held to what the race director's dialog offers: 300 s added, a minute stood still
+      if (typeof a.seconds !== 'number' || !Number.isFinite(a.seconds)) return null;
+      return { kind: a.kind, seconds: Math.round(clampNum(a.seconds, 1, a.kind === 'stop_go' ? 60 : 300, 1)) };
+    }
+    case 'clear': {
+      const n = finite(a.n, 1, 1e6);
+      return n !== null && Number.isInteger(n) ? { kind: 'clear', n } : { kind: 'clear' };
+    }
+    case 'message': {
+      const text = typeof a.text === 'string' ? cleanMessage(a.text) : '';
+      return text ? { kind: 'message', text, ...(a.all === true ? { all: true as const } : {}) } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** A flag a race director asks for, from the network; null when it is not one */
+export function sanitizeRaceFlagRequest(v: unknown): RaceFlagRequest | null {
+  if (!v || typeof v !== 'object') return null;
+  const f = v as Record<string, unknown>;
+  switch (f.kind) {
+    case 'green':
+    case 'vsc':
+    case 'red':
+    case 'chequered':
+      return { kind: f.kind };
+    case 'fcy': {
+      return { kind: 'fcy', limitKmh: Math.round(clampNum(f.limitKmh, 30, 200, FCY_LIMITS_KMH[1])) };
+    }
+    default:
+      return null;
+  }
 }
 
 /** Peer ids from the network, deduplicated (null when none is left) */
@@ -1246,6 +1450,7 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
         ...(m.ai === true ? { ai: true as const } : {}),
         ...(typeof m.aiMax === 'number' && Number.isFinite(m.aiMax) ? { aiMax: Math.max(0, Math.min(64, Math.floor(m.aiMax))) } : {}),
         ...(m.timed === true ? { timed: true as const } : {}),
+        ...(m.watch === true ? { watch: true as const } : {}),
       };
     }
     case 'refuse':
@@ -1317,6 +1522,15 @@ export function sanitizeControl(v: unknown): ControlMessage | null {
     case 'steward': {
       const call = sanitizeStewardCall(m.call);
       return typeof m.id === 'string' && call ? { type: 'steward', id: m.id.slice(0, 32), call } : null;
+    }
+    case 'director': {
+      const action = sanitizeDirectorAction(m.action);
+      if (typeof m.id !== 'string' || typeof m.peer !== 'string' || !PEER_ID_RE.test(m.peer) || !action) return null;
+      return { type: 'director', id: m.id.slice(0, 32), peer: m.peer, action };
+    }
+    case 'race_flag': {
+      const flag = sanitizeRaceFlagRequest(m.flag);
+      return typeof m.id === 'string' && flag ? { type: 'race_flag', id: m.id.slice(0, 32), flag } : null;
     }
     default:
       return null;
