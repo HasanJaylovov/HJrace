@@ -962,6 +962,8 @@
     "reasonRaceDirector": "레이스 디렉터 판정",
     "reasonFcy": "풀 코스 옐로 중 과속",
     "reasonVsc": "버추얼 세이프티 카 중 과속",
+    "reasonRedFlag": "적기 중 과속",
+    "reasonNeutralPass": "풀 코스 옐로 또는 세이프티 카 중 추월",
     "reasonUnserved": "기한 내 페널티 미수행",
     "carWarning": "{car} · 경고",
     "yourDriveThrough": "드라이브 스루 페널티",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · 페널티 취소",
     "directorMessage": "레이스 디렉터",
     "directorMessageTo": "레이스 디렉터가 {car}에게",
-    "carSentToPits": "{car} 피트로 이동됨"
+    "carSentToPits": "{car} 피트로 이동됨",
+    "rejoined": "레이스 복귀",
+    "rejoinedDetail": "피트 박스에서, {lap}랩",
+    "noRejoin": "차량이 이번 레이스에서 제외되었습니다",
+    "noRejoinDetail": "대신 관전합니다"
   },
   "raceFlags": {
     "fcy": "풀 코스 옐로",
@@ -993,7 +999,8 @@
     "greenIn": "{seconds}초 후 녹기",
     "fcySpeeding": "풀 코스 옐로 중 과속",
     "vscDelta": "버추얼 세이프티 카 델타",
-    "redSpeeding": "적기 중 과속"
+    "redSpeeding": "적기 중 과속",
+    "passNotGivenBack": "{car}에게 순위를 돌려주지 않음"
   },
   "connection": {
     "raceClosed": "해당 레이스가 곧 시작됩니다. 다음 레이스에 참가할 수 있습니다.",

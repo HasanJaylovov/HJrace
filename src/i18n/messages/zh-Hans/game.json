@@ -962,6 +962,8 @@
     "reasonRaceDirector": "赛事总监裁定",
     "reasonFcy": "全场黄旗期间超速",
     "reasonVsc": "虚拟安全车期间车速过快",
+    "reasonRedFlag": "红旗期间超速",
+    "reasonNeutralPass": "全场黄旗或安全车期间超车",
     "reasonUnserved": "未在时限内执行处罚",
     "carWarning": "{car} · 警告",
     "yourDriveThrough": "通过维修区处罚",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · 处罚已撤销",
     "directorMessage": "赛事总监",
     "directorMessageTo": "赛事总监致 {car}",
-    "carSentToPits": "{car} 已送回维修区"
+    "carSentToPits": "{car} 已送回维修区",
+    "rejoined": "已回到比赛",
+    "rejoinedDetail": "从你的维修区车位，第 {lap} 圈",
+    "noRejoin": "你的赛车已退出本场比赛",
+    "noRejoinDetail": "改为观战"
   },
   "raceFlags": {
     "fcy": "全场黄旗",
@@ -993,7 +999,8 @@
     "greenIn": "{seconds} 秒后绿旗",
     "fcySpeeding": "全场黄旗期间超速",
     "vscDelta": "虚拟安全车时间差",
-    "redSpeeding": "红旗期间超速"
+    "redSpeeding": "红旗期间超速",
+    "passNotGivenBack": "未归还名次给 {car}"
   },
   "connection": {
     "raceClosed": "该场赛事即将开始，你可以参加下一场。",

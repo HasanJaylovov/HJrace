@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Keputusan direktur balap",
     "reasonFcy": "Terlalu kencang saat Full Course Yellow",
     "reasonVsc": "Terlalu cepat saat Virtual Safety Car",
+    "reasonRedFlag": "Terlalu kencang saat bendera merah",
+    "reasonNeutralPass": "Menyalip saat Full Course Yellow atau safety car",
     "reasonUnserved": "Penalti tidak dijalani tepat waktu",
     "carWarning": "{car} · peringatan",
     "yourDriveThrough": "Penalti drive-through",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · penalti dibatalkan",
     "directorMessage": "Direktur balap",
     "directorMessageTo": "Direktur balap untuk {car}",
-    "carSentToPits": "{car} dikirim ke pit"
+    "carSentToPits": "{car} dikirim ke pit",
+    "rejoined": "Kembali ke balapan",
+    "rejoinedDetail": "Dari pit box, di lap {lap}",
+    "noRejoin": "Mobilmu sudah keluar dari balapan ini",
+    "noRejoinDetail": "Kamu menontonnya saja"
   },
   "raceFlags": {
     "fcy": "Full Course Yellow",
@@ -993,7 +999,8 @@
     "greenIn": "Hijau dalam {seconds} dtk",
     "fcySpeeding": "Terlalu kencang saat Full Course Yellow",
     "vscDelta": "Delta Virtual Safety Car",
-    "redSpeeding": "Terlalu kencang saat bendera merah"
+    "redSpeeding": "Terlalu kencang saat bendera merah",
+    "passNotGivenBack": "Posisi tidak dikembalikan ke {car}"
   },
   "connection": {
     "raceClosed": "Balapan itu segera dimulai. Kamu tepat waktu untuk balapan berikutnya.",

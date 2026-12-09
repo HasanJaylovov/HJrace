@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Yarış direktörü kararı",
     "reasonFcy": "Tüm pistte sarı bayrakta hız ihlali",
     "reasonVsc": "Sanal güvenlik aracında fazla hızlı",
+    "reasonRedFlag": "Kırmızı bayrakta hız ihlali",
+    "reasonNeutralPass": "Tüm pistte sarı bayrakta veya güvenlik aracı altında sollama",
     "reasonUnserved": "Ceza zamanında çekilmedi",
     "carWarning": "{car} · uyarı",
     "yourDriveThrough": "Pitten geçme cezası",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · ceza kaldırıldı",
     "directorMessage": "Yarış direktörü",
     "directorMessageTo": "Yarış direktöründen {car} için",
-    "carSentToPits": "{car} pite gönderildi"
+    "carSentToPits": "{car} pite gönderildi",
+    "rejoined": "Yarışa geri döndün",
+    "rejoinedDetail": "Pit kutundan, {lap}. turda",
+    "noRejoin": "Aracın bu yarışın dışında",
+    "noRejoinDetail": "Onun yerine izliyorsun"
   },
   "raceFlags": {
     "fcy": "Tüm pistte sarı bayrak",
@@ -993,7 +999,8 @@
     "greenIn": "{seconds} sn sonra yeşil",
     "fcySpeeding": "Tüm pistte sarı bayrakta hız ihlali",
     "vscDelta": "Sanal güvenlik aracı deltası",
-    "redSpeeding": "Kırmızı bayrakta hız ihlali"
+    "redSpeeding": "Kırmızı bayrakta hız ihlali",
+    "passNotGivenBack": "Sıra {car} pilotuna geri verilmedi"
   },
   "connection": {
     "raceClosed": "Bu yarış başlamak üzere. Bir sonrakine yetişebilirsin.",

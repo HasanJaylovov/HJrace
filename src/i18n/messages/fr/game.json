@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Décision du directeur de course",
     "reasonFcy": "Excès de vitesse sous Full Course Yellow",
     "reasonVsc": "Trop rapide sous voiture de sécurité virtuelle",
+    "reasonRedFlag": "Excès de vitesse sous drapeau rouge",
+    "reasonNeutralPass": "Dépassement sous Full Course Yellow ou voiture de sécurité",
     "reasonUnserved": "Pénalité non purgée à temps",
     "carWarning": "{car} · avertissement",
     "yourDriveThrough": "Pénalité de passage par les stands",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · pénalité annulée",
     "directorMessage": "Directeur de course",
     "directorMessageTo": "Directeur de course à {car}",
-    "carSentToPits": "{car} renvoyé aux stands"
+    "carSentToPits": "{car} renvoyé aux stands",
+    "rejoined": "De retour en course",
+    "rejoinedDetail": "Depuis votre stand, au tour {lap}",
+    "noRejoin": "Votre voiture est hors de cette course",
+    "noRejoinDetail": "Vous la regardez à la place"
   },
   "raceFlags": {
     "fcy": "Full Course Yellow",
@@ -993,7 +999,8 @@
     "greenIn": "Vert dans {seconds} s",
     "fcySpeeding": "Excès de vitesse sous Full Course Yellow",
     "vscDelta": "Delta de la voiture de sécurité virtuelle",
-    "redSpeeding": "Excès de vitesse sous drapeau rouge"
+    "redSpeeding": "Excès de vitesse sous drapeau rouge",
+    "passNotGivenBack": "Place non rendue à {car}"
   },
   "connection": {
     "raceClosed": "Cette course va bientôt démarrer. Vous êtes à temps pour la suivante.",

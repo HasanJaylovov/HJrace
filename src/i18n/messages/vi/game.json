@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Quyết định của giám đốc cuộc đua",
     "reasonFcy": "Chạy quá tốc độ khi có cờ vàng toàn đường đua",
     "reasonVsc": "Chạy quá nhanh khi có xe an toàn ảo",
+    "reasonRedFlag": "Chạy quá tốc độ khi có cờ đỏ",
+    "reasonNeutralPass": "Vượt xe khi có cờ vàng toàn đường đua hoặc xe an toàn",
     "reasonUnserved": "Không chấp hành án phạt kịp thời",
     "carWarning": "{car} · cảnh cáo",
     "yourDriveThrough": "Phạt chạy qua làn pit",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · đã hủy án phạt",
     "directorMessage": "Giám đốc cuộc đua",
     "directorMessageTo": "Giám đốc cuộc đua gửi {car}",
-    "carSentToPits": "{car} bị đưa về làn pit"
+    "carSentToPits": "{car} bị đưa về làn pit",
+    "rejoined": "Đã trở lại cuộc đua",
+    "rejoinedDetail": "Từ ô pit của bạn, ở vòng {lap}",
+    "noRejoin": "Xe của bạn đã rời cuộc đua này",
+    "noRejoinDetail": "Bạn xem cuộc đua thay vào đó"
   },
   "raceFlags": {
     "fcy": "Cờ vàng toàn đường đua",
@@ -993,7 +999,8 @@
     "greenIn": "Cờ xanh sau {seconds} giây",
     "fcySpeeding": "Chạy quá tốc độ khi có cờ vàng toàn đường đua",
     "vscDelta": "Delta xe an toàn ảo",
-    "redSpeeding": "Chạy quá tốc độ khi có cờ đỏ"
+    "redSpeeding": "Chạy quá tốc độ khi có cờ đỏ",
+    "passNotGivenBack": "Chưa trả lại vị trí cho {car}"
   },
   "connection": {
     "raceClosed": "Cuộc đua đó sắp bắt đầu. Bạn vẫn kịp tham gia lượt tiếp theo.",

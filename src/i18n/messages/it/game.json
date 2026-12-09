@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Decisione del direttore di gara",
     "reasonFcy": "Eccesso di velocità in Full Course Yellow",
     "reasonVsc": "Troppo veloce in regime di virtual safety car",
+    "reasonRedFlag": "Eccesso di velocità in bandiera rossa",
+    "reasonNeutralPass": "Sorpasso in Full Course Yellow o con safety car",
     "reasonUnserved": "Penalità non scontata in tempo",
     "carWarning": "{car} · avviso",
     "yourDriveThrough": "Penalità drive-through",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · penalità revocata",
     "directorMessage": "Direttore di gara",
     "directorMessageTo": "Direttore di gara a {car}",
-    "carSentToPits": "{car} rimandato ai box"
+    "carSentToPits": "{car} rimandato ai box",
+    "rejoined": "Di nuovo in gara",
+    "rejoinedDetail": "Dal tuo box, al giro {lap}",
+    "noRejoin": "La tua auto è fuori da questa gara",
+    "noRejoinDetail": "La guardi da spettatore"
   },
   "raceFlags": {
     "fcy": "Full Course Yellow",
@@ -993,7 +999,8 @@
     "greenIn": "Verde tra {seconds} s",
     "fcySpeeding": "Eccesso di velocità in Full Course Yellow",
     "vscDelta": "Delta virtual safety car",
-    "redSpeeding": "Eccesso di velocità in bandiera rossa"
+    "redSpeeding": "Eccesso di velocità in bandiera rossa",
+    "passNotGivenBack": "Posizione non restituita a {car}"
   },
   "connection": {
     "raceClosed": "Quella gara sta per partire. Sei in tempo per la prossima.",

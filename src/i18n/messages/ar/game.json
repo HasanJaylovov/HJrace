@@ -962,6 +962,8 @@
     "reasonRaceDirector": "قرار مدير السباق",
     "reasonFcy": "تجاوز السرعة تحت العلم الأصفر على كامل الحلبة",
     "reasonVsc": "سرعة زائدة تحت سيارة الأمان الافتراضية",
+    "reasonRedFlag": "تجاوز السرعة تحت العلم الأحمر",
+    "reasonNeutralPass": "التجاوز تحت العلم الأصفر على كامل الحلبة أو سيارة الأمان",
     "reasonUnserved": "لم تُنفَّذ العقوبة في الوقت المحدد",
     "carWarning": "{car} · تحذير",
     "yourDriveThrough": "عقوبة المرور بحارة الصيانة",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · أُلغيت العقوبة",
     "directorMessage": "مدير السباق",
     "directorMessageTo": "من مدير السباق إلى {car}",
-    "carSentToPits": "إعادة {car} إلى حارة الصيانة"
+    "carSentToPits": "إعادة {car} إلى حارة الصيانة",
+    "rejoined": "عدتَ إلى السباق",
+    "rejoinedDetail": "من حارة الصيانة، في اللفة {lap}",
+    "noRejoin": "سيارتك خارج هذا السباق",
+    "noRejoinDetail": "تشاهده بدلًا من ذلك"
   },
   "raceFlags": {
     "fcy": "علم أصفر على كامل الحلبة",
@@ -993,7 +999,8 @@
     "greenIn": "العلم الأخضر بعد {seconds} s",
     "fcySpeeding": "تجاوز السرعة تحت العلم الأصفر على كامل الحلبة",
     "vscDelta": "فارق سيارة الأمان الافتراضية",
-    "redSpeeding": "تجاوز السرعة تحت العلم الأحمر"
+    "redSpeeding": "تجاوز السرعة تحت العلم الأحمر",
+    "passNotGivenBack": "لم يُعد المركز إلى {car}"
   },
   "connection": {
     "raceClosed": "هذا السباق على وشك البدء. ما زال بإمكانك اللحاق بالسباق التالي.",

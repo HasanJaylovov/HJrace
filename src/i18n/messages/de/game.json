@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Entscheidung des Rennleiters",
     "reasonFcy": "Zu schnell unter Full Course Yellow",
     "reasonVsc": "Zu schnell unter dem virtuellen Safety Car",
+    "reasonRedFlag": "Zu schnell unter roter Flagge",
+    "reasonNeutralPass": "Überholen unter Full Course Yellow oder Safety Car",
     "reasonUnserved": "Strafe nicht rechtzeitig angetreten",
     "carWarning": "{car} · Verwarnung",
     "yourDriveThrough": "Durchfahrtsstrafe",
@@ -975,7 +977,11 @@
     "carPenaltyRescinded": "{car} · Strafe zurückgenommen",
     "directorMessage": "Rennleiter",
     "directorMessageTo": "Rennleiter an {car}",
-    "carSentToPits": "{car} in die Box geschickt"
+    "carSentToPits": "{car} in die Box geschickt",
+    "rejoined": "Wieder im Rennen",
+    "rejoinedDetail": "Aus der Box, in Runde {lap}",
+    "noRejoin": "Dein Auto ist aus diesem Rennen",
+    "noRejoinDetail": "Du schaust stattdessen zu"
   },
   "raceFlags": {
     "fcy": "Full Course Yellow",
@@ -993,7 +999,8 @@
     "greenIn": "Grün in {seconds} s",
     "fcySpeeding": "Zu schnell unter Full Course Yellow",
     "vscDelta": "Delta des virtuellen Safety Cars",
-    "redSpeeding": "Zu schnell unter roter Flagge"
+    "redSpeeding": "Zu schnell unter roter Flagge",
+    "passNotGivenBack": "Platz nicht an {car} zurückgegeben"
   },
   "connection": {
     "raceClosed": "Das Rennen startet gleich. Du bist rechtzeitig für das nächste.",
