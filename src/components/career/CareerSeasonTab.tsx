@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl/react";
 import {
   SEASON_LENGTHS,
@@ -123,19 +123,6 @@ function useConditionLabels() {
  * Schedule, Standings, Scoring); between seasons the next series' choice; at a career's end its result. The career's
  * rules stay in src/lib/career/: every change goes through the handlers, which call them
  */
-/** Phone width (under Tailwind's `sm`) */
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639.98px)");
-    const update = () => setNarrow(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return narrow;
-}
-
 export const CareerSeasonTab: React.FC<{
   run: CareerRun;
   content: CareerContent;
@@ -166,7 +153,28 @@ export const CareerSeasonTab: React.FC<{
 }> = (props) => {
   const { run, content, view, onView, raceDone } = props;
   const tx = useTranslations("menu.career");
-  const narrow = useNarrow();
+  const viewsRef = useRef<HTMLDivElement>(null);
+  // A strip that scrolls (phone width, a long language) brings the view shown into sight, on opening and on a switch
+  useLayoutEffect(() => {
+    const show = () => {
+      const strip = viewsRef.current?.querySelector<HTMLElement>("[role=tablist]");
+      const tab = strip?.querySelector<HTMLElement>(`[data-tab-id="${view}"]`);
+      if (!strip || !tab || strip.scrollWidth <= strip.clientWidth) return;
+      const s = strip.getBoundingClientRect();
+      const t = tab.getBoundingClientRect();
+      if (t.left < s.left) strip.scrollLeft -= s.left - t.left + 24;
+      else if (t.right > s.right) strip.scrollLeft += t.right - s.right + 24;
+    };
+    show();
+    // Measured before the display font arrived, the widths are the fallback's
+    let live = true;
+    document.fonts?.ready.then(() => {
+      if (live) show();
+    });
+    return () => {
+      live = false;
+    };
+  }, [view, raceDone]);
 
   if (raceDone) {
     return <RaceDoneView {...props} summary={raceDone} />;
@@ -178,14 +186,12 @@ export const CareerSeasonTab: React.FC<{
     return (
       <div className="flex min-w-0 flex-col gap-4 short:gap-2">
         <CareerPathStrip run={run} currentSeries={series} content={content} onOpenLadder={props.onOpenLadder} />
-        {/* Phone width: the four views wrap onto a second row instead of one sitting out of sight */}
-        <div className="w-full sm:w-fit">
+        {/* Phones: the four views on one row in a smaller type (past that the strip scrolls, the view shown kept in sight) */}
+        <div ref={viewsRef} className="w-full sm:w-fit phone:[&_[role=tab]]:px-2.5 phone:[&_[role=tab]]:text-[12px]">
           <Tabs
             aria-label={tx("seasonViewsLabel")}
             navZone="career-season-views"
             size="sm"
-            wrap={narrow}
-            fill={narrow}
             tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
             value={view}
             onChange={onView}

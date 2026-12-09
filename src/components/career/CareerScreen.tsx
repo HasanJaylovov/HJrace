@@ -348,7 +348,8 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 short:gap-1.5">
+          {/* A long language: the tab strip scrolls, Close stays in sight */}
+          <div className="flex max-w-full min-w-0 items-center gap-3 short:gap-1.5">
             {!activeRun ? (
               <Tabs
                 aria-label={tx("hubTabsLabel")}
@@ -396,7 +397,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               />
             ) : null}
 
-            <span className="inline-flex max-sm:hidden short:hidden">
+            <span className="inline-flex shrink-0 max-sm:hidden short:hidden">
               <Button
                 size="sm"
                 variant="ghost"
@@ -407,7 +408,7 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
                 {tx("close")}
               </Button>
             </span>
-            <span className="hidden max-sm:inline-flex short:inline-flex">
+            <span className="hidden shrink-0 max-sm:inline-flex short:inline-flex">
               <IconButton
                 size="sm"
                 variant="ghost"
