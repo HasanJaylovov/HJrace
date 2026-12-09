@@ -131,10 +131,33 @@ function swap(circuitBytes, label) {
   return { glb, report };
 }
 
+/**
+ * The model with its hidden physics nodes alone: no scenery, materials or textures, so a file glTF-Transform cannot read
+ * whole (a venue layout's textures in its shared file, LC_venue_shared) still has its physics read
+ */
+function physicsOnly(bytes) {
+  const { json: j, bin } = parseGlb(bytes, "physics check");
+  const nodes = j.scenes[j.scene ?? 0].nodes.map((i) => j.nodes[i]).filter((n) => isPhysicsNode(n) && n.mesh !== undefined);
+  const known = new Set(ALL_EXTENSIONS.map((e) => e.EXTENSION_NAME));
+  const json = {
+    asset: j.asset,
+    buffers: j.buffers,
+    bufferViews: j.bufferViews,
+    accessors: j.accessors,
+    meshes: nodes.map((n) => ({ ...j.meshes[n.mesh], primitives: j.meshes[n.mesh].primitives.map(({ material, ...p }) => p) })),
+    nodes: nodes.map((n, i) => ({ name: n.name, mesh: i, extras: n.extras })),
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    scene: 0,
+    extensionsUsed: (j.extensionsUsed ?? []).filter((e) => known.has(e)),
+    extensionsRequired: (j.extensionsRequired ?? []).filter((e) => known.has(e)),
+  };
+  return writeGlb(json, bin);
+}
+
 /** World-space positions of each hidden physics node, for the check that the swapped model has the rebuilt ones */
 async function physicsGeometry(bytes) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
-  const doc = await io.readBinary(new Uint8Array(bytes));
+  const doc = await io.readBinary(new Uint8Array(physicsOnly(bytes)));
   const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
   const out = new Map();
   for (const node of scene.listChildren()) {
