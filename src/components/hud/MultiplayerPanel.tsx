@@ -32,7 +32,7 @@ import {
   type WeatherPresetId,
 } from "@/lib/sim/weather";
 import { DAMAGE_LEVEL_LABELS, DAMAGE_LEVELS, type DamageLevel } from "@/lib/sim/car-damage";
-import { MP_RACING_LINE_RULES, WATCH_DELAYS_S, type MpRacingLineRule, type WatchDelayS } from "@/lib/net/wire";
+import { MP_PIT_STOPS, MP_RACING_LINE_RULES, WATCH_DELAYS_S, type MpRacingLineRule, type WatchDelayS } from "@/lib/net/wire";
 import { RULE_PRESET_HINTS, RULE_PRESET_LABELS, TRACK_LIMITS_CHOICE_LABELS, type TrackLimitsChoice } from "@/lib/sim/race-rules";
 import { safetyGrade } from "@/lib/net/safety-rating";
 import { RACE_START_MODE_HINTS, RACE_START_MODE_LABELS, RACE_START_MODES, type RaceStartMode } from "@/lib/sim/race-start";
@@ -371,6 +371,7 @@ function LobbySettingsCards({
   const rules = settings.rules;
   const updateRules = (patch: Partial<MpRaceRules>) => set({ rules: { ...rules, ...patch } });
   const watchDelayLabel = (s: number) => (s === 0 ? tx("watchDelayOff") : s >= 60 ? tx("watchDelayMinutes", { minutes: s / 60 }) : tx("watchDelaySeconds", { seconds: s }));
+  const pitStopsLabel = (n: number) => (n === 0 ? tx("pitStopsNone") : tx("pitStopsCount", { count: n }));
   const racingLineRuleLabel = (rule: MpRacingLineRule) =>
     rule === "off" ? tx("racingLineOff") : rule === "zones" ? tx("racingLineZones") : tx("racingLinePlayer");
   const isPrivate = state.roomKind !== "public";
@@ -680,6 +681,22 @@ function LobbySettingsCards({
             />
           ),
           hint: tx("racingLineHint"),
+        }
+      : null,
+    // Stops every car has to make, its host judging them (mandatory-stops.ts); an open race has no pit crew
+    isPrivate
+      ? {
+          id: "pitStops",
+          label: tx("pitStops"),
+          read: pitStopsLabel(rules.pitStops ?? 0),
+          edit: (
+            <Segmented<string>
+              value={String(rules.pitStops ?? 0)}
+              options={MP_PIT_STOPS.map((n) => ({ id: String(n), label: pitStopsLabel(n) }))}
+              onChange={(v) => updateRules({ pitStops: Number(v) })}
+            />
+          ),
+          hint: tx("pitStopsHint"),
         }
       : null,
     // Spectators who aren't race directors see the room late: nobody watching can call the race to a driver
