@@ -95,8 +95,9 @@ RF1_TRACKS = {
     },
 }
 
-# A wall face: this steep (|normal y| below), its foot at most this high over the driven ground near it, and that
-# ground this close (m); higher or further faces (bridge decks and sides, buildings beyond the walls) are scenery
+# A wall face: this steep (|normal · the ground's normal| below), its foot at most this high over the driven ground
+# near it, and that ground this close (m); higher or further faces (bridge decks and sides, buildings beyond the
+# walls) are scenery
 WALL_MAX_NY = 0.55
 WALL_FOOT_M = 1.0
 WALL_NEAR_M = 40.0
@@ -120,6 +121,7 @@ PIT_SMOOTH_WAYPOINTS = 1.5
 FLAT_MAX_PX = 16
 FLAT_MAX_STD = 3.0
 TEX_EXTS = ('.dds', '.png', '.tga', '.jpg', '.jpeg', '.bmp')
+PRINTABLE = re.compile(r'^[\x20-\x7e]+$')
 
 
 def log(*a):
@@ -457,9 +459,22 @@ def build(tid, src, out_dir):
         log(f'  meshes the folder lacks (left out): {", ".join(sorted(set(missing_mesh)))}')
 
     def diffuse(m):
-        return m['textures'][0] if m['textures'] else ''
+        """The material's diffuse map: its first texture, or the first of its others the folder has when the folder
+        lacks that one (Daytona's fences name the base game's FNCEA first, then their own OVAL_FENCE); '' for none.
+        None for a material misread: the animated materials of lights (flags 0x689…) are longer records than this
+        reader knows, and the materials after them in that GMT come out as noise"""
+        names = m['textures']
+        if not names:
+            return ''
+        if not PRINTABLE.match(names[0]):
+            return None
+        if tex.path(names[0]) is None:
+            for t in names[1:]:
+                if PRINTABLE.match(t) and tex.path(t) is not None:
+                    return t
+        return names[0]
 
-    # the driven ground: drivable faces of HATTarget meshes, their centroids for the walls' ground heights
+    # the driven ground: drivable faces of HATTarget meshes, their centroids and normals for the walls' ground
     drive_tris, road_tris = [], []
     for it, m, g in parts:
         role = role_of(diffuse(m), roles) if diffuse(m) else 'paint'
@@ -474,6 +489,8 @@ def build(tid, src, out_dir):
     road_tris = np.concatenate(road_tris)
     ground = cKDTree(drive_tris.mean(1)[:, [0, 2]])
     ground_y = drive_tris.mean(1)[:, 1]
+    ground_n = np.cross(drive_tris[:, 1] - drive_tris[:, 0], drive_tris[:, 2] - drive_tris[:, 0])
+    ground_n /= np.maximum(np.linalg.norm(ground_n, axis=1, keepdims=True), 1e-12)
     rc = road_tris.mean(1)[:, [0, 2]]
     road_tree = cKDTree(rc)
 
@@ -547,8 +564,12 @@ def build(tid, src, out_dir):
         b['parts'].append((g['pos'][used], g['nrm'][used], g['uv'][used], g['col'][used], remap[idx]))
         stats[role] = stats.get(role, 0) + int(sel.sum())
 
+    misread = 0
     for it, m, g in parts:
         d = diffuse(m)
+        if d is None:
+            misread += len(g['idx'])
+            continue
         role = role_of(d, roles) if d else 'paint'
         if role == 'skip':
             continue
@@ -570,7 +591,10 @@ def build(tid, src, out_dir):
             T = g['pos'][g['idx']]
             foot = T[:, :, 1].min(1)
             dist, k = ground.query(T.mean(1)[:, [0, 2]])
-            wall = rest & (np.abs(n[:, 1]) < WALL_MAX_NY) & (dist < WALL_NEAR_M) & (foot < ground_y[k] + WALL_FOOT_M) \
+            # steep against the ground it stands on: a barrier at the top of a banking leans with it (Daytona's 31°
+            # turns, |normal y| 0.58), and on level ground this is |normal y|
+            steep = np.abs(np.einsum('ij,ij->i', n, ground_n[k])) < WALL_MAX_NY
+            wall = rest & steep & (dist < WALL_NEAR_M) & (foot < ground_y[k] + WALL_FOOT_M) \
                 & (np.ptp(T[:, :, 1], axis=1) > WALL_MIN_HEIGHT_M)
             add('wall', m, g, wall)
             rest &= ~wall
@@ -585,6 +609,8 @@ def build(tid, src, out_dir):
         add('paint' if it['hat'] else 'scenery', m, g, rest)
     if missing_tex:
         log(f'  textures the folder lacks (drawn grey): {missing_tex}')
+    if misread:
+        log(f'  faces of materials misread (left out): {misread}')
     log('  faces: ' + ', '.join(f'{k} {v}' for k, v in sorted(stats.items())))
 
     glb = GlbOut()
@@ -638,7 +664,7 @@ def build(tid, src, out_dir):
     line_tex = cfg.get('startLineTexture')
     if line_tex:
         pts = [g['pos'][np.unique(g['idx'])] for it, m, g in parts
-               if it['hat'] and os.path.splitext(diffuse(m))[0].upper() == line_tex]
+               if it['hat'] and os.path.splitext(diffuse(m) or '')[0].upper() == line_tex]
         if pts:
             start = np.concatenate(pts).mean(0)
     k = int(np.argmin(np.linalg.norm(C[:, [0, 2]] - start[[0, 2]], axis=1)))
