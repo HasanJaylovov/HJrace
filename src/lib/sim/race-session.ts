@@ -856,6 +856,16 @@ export class MultiplayerRace {
     return this.flagLaps !== null ? Math.min(laps, this.flagLaps) : laps;
   }
 
+  /**
+   * The laps the race ends at once that is fixed short of its own: an early chequered flag's, a timed race's count once
+   * its time is up; null while neither (the room's AI cars run to it, room-ai.ts)
+   */
+  get endLaps(): number | null {
+    const flag = this.flagLaps;
+    const timed = this.finalLaps;
+    return flag !== null && timed !== null ? Math.min(flag, timed) : (flag ?? timed);
+  }
+
   /** Someone has taken the chequered flag: every car still running finishes on its next line crossing */
   get flagOut(): boolean {
     if (this.lapClock.finishTimeS !== null) return true;

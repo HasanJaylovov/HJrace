@@ -173,7 +173,7 @@ export class RoomAiDrivers {
     }
     // (a timed race's lap count from the room race once its time is up, race-session.ts `lapsToRun`)
     if (f.frame.phase === 'racing') f.race.lapsToRun(f.frame.raceTimeS);
-    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut, f.race.finalLaps);
+    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut, f.race.endLaps);
     field.setRoomHostOff(f.hostPaused);
     field.setRoomRemotes(this.remotesOf(f.players));
     field.update(dt);
