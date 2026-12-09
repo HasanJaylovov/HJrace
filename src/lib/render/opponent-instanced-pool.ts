@@ -874,8 +874,11 @@ export class OpponentCarPool {
     this.sheet = null;
   }
 
-  /** Live instanced draws and the instances in them (debugging, tests) */
-  stats(): { draws: number; instances: number } {
+  /**
+   * Live instanced draws and the instances in them, and how many renders have packed the buffers against how many
+   * found them already right (debugging, tests, the perf harness)
+   */
+  stats(): { draws: number; instances: number; written: number; kept: number } {
     let draws = 0;
     let instances = 0;
     for (const b of [...this.buckets.values(), ...this.farBuckets.values()]) {
@@ -884,7 +887,7 @@ export class OpponentCarPool {
         instances += b.mesh.count;
       }
     }
-    return { draws, instances };
+    return { draws, instances, written: this.fills.written, kept: this.fills.kept };
   }
 
   private restore(p: Part): void {
