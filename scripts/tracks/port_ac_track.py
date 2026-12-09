@@ -5167,9 +5167,30 @@ MOD_ROAD_ROWS_WINDOW_M = 0.35
 MOD_ROAD_CREASE_SMOOTH_M = 3.0
 # a crease missed in a row is carried along the lap from the rows that found it, this far (m)
 MOD_ROAD_CREASE_GAP_M = 20.0
+# `modRoadSmooth`: smoothing the passes along the lap are iterated for, to settle within the tolerance
+MOD_ROAD_SMOOTH_ITERS = 40
 
 
-def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
+def smooth_along_lap(D, ds, facet_m=0.0, wave_m=0.0, tol_m=0.0, round_m=None):
+    """`modRoadSmooth`: heights (rows x points, closed along the lap, `ds` m apart) smoothed along the lap: a Gaussian
+    of sigma `facet_m` (the mod's facets: a banking's flat triangles turn the slope along it every metre or two), then
+    one of sigma `wave_m` held within `tol_m` of that (dips and waves over 10-30 m), iterated until it settles, and
+    one of sigma `round_m` (default `facet_m`): where the long one meets its bounds it takes their corners (a dip's
+    sharp floor, 2-4 g at 270 km/h), and this rounds them, a centimetre or two past the bounds at most"""
+    out = np.asarray(D, np.float64)
+    if facet_m:
+        out = ndimage.gaussian_filter1d(out, facet_m / ds, axis=0, mode='wrap')
+    if wave_m and tol_m:
+        lo, hi = out - tol_m, out + tol_m
+        w = out.copy()
+        for _ in range(MOD_ROAD_SMOOTH_ITERS):
+            w = np.clip(ndimage.gaussian_filter1d(w, wave_m / ds, axis=0, mode='wrap'), lo, hi)
+        round_m = facet_m if round_m is None else round_m
+        out = ndimage.gaussian_filter1d(w, round_m / ds, axis=0, mode='wrap') if round_m else w
+    return out
+
+
+def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, smooth=None):
     """`modRoadSurface: 'rows'`: the road keeps its rows (1 m apart with `colliderRowsPerSample`) but takes its
     heights from the mod's road, for a road the 9-point profile cannot follow. An oval's flat apron meeting its 31°
     banking is a crease along the lap that the profile's fixed points (±2.5 m, ±5 m...) cut by up to 26 cm, and
@@ -5180,10 +5201,12 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
     one its point lies where the rows about it found it (within MOD_ROAD_CREASE_GAP_M), else at its share of the
     width, so the spans stay even; each drifts along the lap over MOD_ROAD_CREASE_SMOOTH_M. Every point takes the
     height of the mod's road (`road_tris`: its paved run-off too) under it, found by marching across the row from its
-    middle (row_profile); one off it moves as its row's nearest points on it. Across the road the road collider takes
-    the road's own points; the other surfaces and the collider's edges are moved by how far the road moved at the
-    nearest point of the road, in full within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M,
-    as use_mod_road_surface moves them.
+    middle (row_profile); one off it moves as its row's nearest points on it. `smooth` (`modRoadSmooth`: facetM,
+    waveM, toleranceM, roundM): how far the road moved onto the mod's is smoothed along the lap (smooth_along_lap),
+    the built road's own curves along it kept. Across the road the road collider takes the road's own points; the
+    other surfaces and the collider's edges are moved by how far the road moved at the nearest point of the road, in
+    full within MOD_ROAD_FIT_FULL_M of its edge and fading out by MOD_ROAD_FIT_FADE_M, as use_mod_road_surface moves
+    them.
     `xz`, `rgt`, `width`: the rows the colliders were built from (source world)"""
     i_road = next((i for i, e in enumerate(extra) if e[0] == 'Track_Surface_Road'), None)
     n = len(xz)
@@ -5335,6 +5358,14 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
     for i in range(n):
         ok = ~np.isnan(D[i])
         D[i] = np.interp(LAT[i], LAT[i][ok], D[i][ok]) if ok.any() else 0.0
+    D_mod = D.copy()
+    smooth_note = ''
+    if smooth:
+        D = smooth_along_lap(D, ds_row, float(smooth.get('facetM', 0.0)), float(smooth.get('waveM', 0.0)),
+                             float(smooth.get('toleranceM', 0.0)), smooth.get('roundM'))
+        dd = np.abs(D - D_mod)
+        smooth_note = (f'; smoothed along the lap ({smooth}): {1000 * np.median(dd):.1f} mm median from the mod\'s, '
+                       f'p95 {1000 * np.percentile(dd, 95):.0f}, max {1000 * dd.max():.0f} mm')
     V[:, :, 1] += D
     pairs = np.unique(np.stack([F[0::6] // 7, F[1::6] // 7], 1), axis=0)
     Fn = []
@@ -5388,11 +5419,11 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1):
             ind = np.concatenate([cind[left], mid, cind[right] + (lo + n * nc - hi)])
             extra[i_col] = (name, pos, ind.reshape(-1).astype(np.uint32), cex)
             col_note = f'the road collider {nc} points across the road instead of 3'
-    ad = np.abs(D)
+    ad = np.abs(D_mod)
     log(f'  mod road rows: {n} rows of {nc} points, a crease in {100 * n_any / n:.0f} % of them, two in '
         f'{100 * n_two / n:.0f} % (slope change median {np.median(sizes):.2f}, points {", ".join(map(str, k_cols))} of '
         f'{nc}); the road moved {1000 * np.median(ad):.0f} mm median, p95 {1000 * np.percentile(ad, 95):.0f}, max '
-        f'{1000 * ad.max():.0f} mm onto the mod\'s, {missed} points off it moved with their row; moved to '
+        f'{1000 * ad.max():.0f} mm onto the mod\'s, {missed} points off it moved with their row{smooth_note}; moved to '
         'meet it: ' + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
 
 
@@ -6044,7 +6075,8 @@ def build_from_sources(tid, cfg, args, src):
             build_ac_kerb_mesh(phys_tris['kerb'], xz, tan2, rgt2, yc, width, ds, off, extra)
         if cfg.get('modRoadSurface') == 'rows':
             # the mod's paved run-off too: a road's edge may lie on it (Daytona's apron, below the banking's crease)
-            follow_mod_road_rows(extra, phys_tris['road'] + phys_tris['runoff'], off, c_xz, c_rgt, c_width)
+            follow_mod_road_rows(extra, phys_tris['road'] + phys_tris['runoff'], off, c_xz, c_rgt, c_width,
+                                 smooth=cfg.get('modRoadSmooth'))
         elif cfg.get('modRoadSurface'):
             use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
         if physics_only:

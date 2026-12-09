@@ -125,6 +125,10 @@ RF1_TRACKS = {
             # the profile's fixed points cut the creases between the apron, the transition strip and the banking by
             # up to 26 cm: the road's rows take the mod's own road heights, points on the creases (follow_mod_road_rows)
             'modRoadSurface': 'rows',
+            # and smoothed along the lap: the banking's flat triangles turn its slope every metre or two, a buzz at
+            # 270 km/h, and its dips and waves over 10-30 m are bumps there; held within 2 cm, the corners where
+            # that bound holds it rounded over 3 m (smooth_along_lap)
+            'modRoadSmooth': {'facetM': 1.5, 'waveM': 12.0, 'toleranceM': 0.02, 'roundM': 3.0},
             # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
             # not the road's (build_blender_track.model_sources)
             'sideRoadWidths': True,
