@@ -2296,6 +2296,9 @@ def port_events_from_bank(
       player's boost)
     - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
       change its gear event leaves silent, e.g. `gear_down_ext`, and `transmission` when the bank has no such event)
+    - muted: events the car leaves out by choice although the bank sounds them (only `wind` for now): nothing is ported
+      for them, and they are listed in `silentEvents` too, so the game's own layer in their place stays quiet as well
+      (CarAudio's procedural wind)
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
@@ -2887,6 +2890,14 @@ def port_events_from_bank(
     if "transmission" not in spec and "transmission" not in silent \
             and not any(path.rsplit("/", 1)[-1] == "transmission" and g in tables.events for g, path in tables.event_paths.items()):
         silent.append("transmission")
+    # Events left out by choice, so that nothing plays for them at all (iballobar13's Copa Montana's wind, the
+    # user's call on 9 Dec 2026)
+    for name in spec.get("muted", []):
+        if name != "wind":
+            raise ValueError(f"muted: only the wind can be left out, not {name}")
+        if name in spec:
+            raise ValueError(f"{name}: both ported and muted")
+        silent.append(name)
     # (after any view's gear change the source leaves silent, `gear_down_ext`)
     manifest["silentEvents"] = manifest.get("silentEvents", []) + silent
 
