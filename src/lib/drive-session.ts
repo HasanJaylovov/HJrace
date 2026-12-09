@@ -1,4 +1,5 @@
 import { cloneHudTelemetry, createHudTelemetryCommit } from "@/lib/hud-telemetry";
+import { TelemetryStructWatch } from "@/lib/sim/telemetry-struct";
 import { StaticShadowCache } from "@/lib/render/static-shadow-cache";
 import { staticShadowFrame, staticShadowRoots } from "@/lib/render/static-shadow-epoch";
 import { setDriverBodyOutsideView, setDriverBodyShown } from "@/lib/render/driver-figure";
@@ -654,18 +655,6 @@ const scheduleIdle = (fn: (deadline?: IdleDeadline) => void, fallbackDelayMs = 1
 /** Safari's wait between the spare AI field's build steps (a few frames for the menus between two AI cars) */
 const AI_PREP_GAP_MS = 150;
 
-/** Rare structural telemetry fields read outside the live HUD (root simulator, TitleMenu, race history) */
-function telemetryStructKeyOf(t: CarTelemetry): string {
-  const r = t.race;
-  const results = r?.results;
-  const me = results?.find((row) => row.isPlayer);
-  const resKey =
-    me && results
-      ? `${r?.resultsFinal ? 1 : 0}:${results.length}:${me.position}:${me.finishTimeS ?? ""}:${me.dnf ? 1 : 0}:${me.dq ? 1 : 0}:${me.dnfReason ?? ""}:${me.gridPosition ?? ""}:${me.bestLapMs ?? ""}:${me.penaltyS ?? ""}`
-      : "";
-  return `${t.runId ?? ""}|${r?.phase ?? ""}|${r?.multiplayer ? 1 : 0}|${t.liveTuner?.absAllowed === false ? 0 : 1}|${resKey}`;
-}
-
 /** What the drive shows the UI: one snapshot, replaced whenever any part changes (see DriveSession.subscribe) */
 export interface DriveSnapshot {
   telemetry: CarTelemetry;
@@ -986,7 +975,8 @@ export class DriveSession {
   readonly getSnapshot = (): DriveSnapshot => this.snapshot;
   /** High-frequency driving telemetry channel so the HUD updates without re-rendering the root simulator component */
   private telemetrySnapshot: CarTelemetry;
-  private telemetryStructKey = "";
+  /** The rare structural fields the kept snapshot is published on (telemetry-struct.ts), as they were last commit */
+  private readonly telemetryStruct = new TelemetryStructWatch();
   private readonly telemetryListeners = new Set<() => void>();
   readonly subscribeTelemetry = (listener: () => void): (() => void) => {
     this.telemetryListeners.add(listener);
@@ -1938,7 +1928,7 @@ export class DriveSession {
     this.carNow = () => physics;
     const initialTelemetry: CarTelemetry = { ...physics.telemetry };
     this.telemetrySnapshot = initialTelemetry;
-    this.telemetryStructKey = telemetryStructKeyOf(initialTelemetry);
+    this.telemetryStruct.prime(initialTelemetry);
     this.snapshot = {
       telemetry: initialTelemetry,
       replay: { active: false, timeS: 0, startS: 0, endS: 0, playing: true, speed: 1, canFlashback: false, focusedCarId: "player", cars: [], lapMarkers: [], highlights: [] },
@@ -10535,9 +10525,7 @@ export class DriveSession {
   private publishTelemetry(telemetry: CarTelemetry): void {
     this.telemetrySnapshot = telemetry;
     for (const listener of this.telemetryListeners) listener();
-    const key = telemetryStructKeyOf(telemetry);
-    if (key !== this.telemetryStructKey) {
-      this.telemetryStructKey = key;
+    if (this.telemetryStruct.changed(telemetry)) {
       // Kept past the next commit: its own arrays (the HUD commit's are filled again two commits on)
       this.publish({ telemetry: cloneHudTelemetry(telemetry) });
     }

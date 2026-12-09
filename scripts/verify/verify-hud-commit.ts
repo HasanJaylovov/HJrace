@@ -1,13 +1,20 @@
 /**
- * Checks what the drive's twice-a-second weather readout hands the HUD, without a browser: the water depth the
- * weather badge is given moves a tenth of a millimetre at a time and still reads the same to every part of the HUD
- * as the sim's own depth, so no surface word, icon or tyre call moves.
+ * Checks what the drive's 30 Hz telemetry commit and its twice-a-second weather readout hand the HUD, without a
+ * browser:
+ *
+ *  - `quantizeHudWaterMm`: the water depth the weather badge is given moves a tenth of a millimetre at a time and
+ *    still reads the same to every part of the HUD as the sim's own depth, so no surface word, icon or tyre call
+ *    moves;
+ *  - `TelemetryStructWatch`: it fires on exactly the commits the key string the drive used to build and compare
+ *    fired on (the reference below is that string, copied as it stood).
  *
  *   npx tsx scripts/verify/verify-hud-commit.ts
  */
 import assert from 'node:assert/strict';
 import { HUD_WATER_EDGES_MM, HUD_WATER_STEP_MM, hudWaterBand, quantizeHudWaterMm } from '../../src/lib/sim/weather-hud';
+import { TelemetryStructWatch } from '../../src/lib/sim/telemetry-struct';
 import { recommendedCompound } from '../../src/lib/sim/wet-tyres';
+import type { CarTelemetry, RaceResultEntry } from '../../src/types/f1';
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -98,6 +105,98 @@ check('an impossible depth reads dry', () => {
   assert.equal(quantizeHudWaterMm(Number.NaN), 0);
   assert.equal(quantizeHudWaterMm(-5), 0);
   assert.equal(quantizeHudWaterMm(Number.POSITIVE_INFINITY), 0);
+});
+
+/* --------------------------------------------------------------------- the kept snapshot's structural fields */
+
+/** The key the drive built and compared on every commit, as it stood before telemetry-struct.ts */
+function telemetryStructKeyOf(t: CarTelemetry): string {
+  const r = t.race;
+  const results = r?.results;
+  const me = results?.find((row) => row.isPlayer);
+  const resKey =
+    me && results
+      ? `${r?.resultsFinal ? 1 : 0}:${results.length}:${me.position}:${me.finishTimeS ?? ''}:${me.dnf ? 1 : 0}:${me.dq ? 1 : 0}:${me.dnfReason ?? ''}:${me.gridPosition ?? ''}:${me.bestLapMs ?? ''}:${me.penaltyS ?? ''}`
+      : '';
+  return `${t.runId ?? ''}|${r?.phase ?? ''}|${r?.multiplayer ? 1 : 0}|${t.liveTuner?.absAllowed === false ? 0 : 1}|${resKey}`;
+}
+
+const row = (over: Partial<RaceResultEntry> = {}): RaceResultEntry => ({
+  position: 4,
+  driverCode: 'YAL',
+  name: 'Yalay',
+  teamColorHex: '#ffffff',
+  isPlayer: true,
+  finishTimeS: 1234.5,
+  gapS: 12.25,
+  lapsDown: 0,
+  lapsCompleted: 18,
+  bestLapMs: 91_234,
+  dnf: false,
+  ...over,
+});
+const rival = () => row({ isPlayer: false, driverCode: 'RIV', position: 1 });
+
+type Tele = Partial<CarTelemetry> & { race?: Partial<NonNullable<CarTelemetry['race']>> };
+const tele = (t: Tele): CarTelemetry => t as CarTelemetry;
+
+/** Every state a commit can be in, in the order a race walks through them, plus the odd ones */
+function states(): CarTelemetry[] {
+  return [
+    tele({}),
+    tele({ runId: 1 }),
+    tele({ runId: 1, race: { phase: 'lights' } }),
+    tele({ runId: 1, race: { phase: 'racing' } }),
+    tele({ runId: 1, race: { phase: 'racing', multiplayer: true } }),
+    tele({ runId: 1, race: { phase: 'racing' }, liveTuner: { absAllowed: false } }),
+    tele({ runId: 1, race: { phase: 'racing' }, liveTuner: { absAllowed: true } }),
+    // Results with nobody marked as the player: the key held nothing for them
+    tele({ runId: 1, race: { phase: 'finished', results: [rival()] } }),
+    tele({ runId: 1, race: { phase: 'finished', results: [rival(), row()] } }),
+    tele({ runId: 1, race: { phase: 'finished', results: [rival(), row({ position: 3 })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3 })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, penaltyS: 5 })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, dnf: true, dnfReason: 'crash' })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, dq: true, dnfReason: 'crash' })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, finishTimeS: null })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, bestLapMs: null })] } }),
+    tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, gridPosition: 7 })] } }),
+    // The results go as the next run starts, and the row the watch kept must not speak for it
+    tele({ runId: 1, race: { phase: 'racing' } }),
+    tele({ runId: 2, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3, gridPosition: 7 })] } }),
+    tele({ runId: 2 }),
+    tele({ runId: 2 }),
+  ];
+}
+
+check('the watch fires on exactly the commits the key string fired on', () => {
+  const watch = new TelemetryStructWatch();
+  let key = '';
+  const all = states();
+  for (let i = 0; i < all.length; i++) {
+    const next = telemetryStructKeyOf(all[i]);
+    const wasChange = next !== key;
+    key = next;
+    assert.equal(watch.changed(all[i]), wasChange, `commit ${i} (${next})`);
+  }
+});
+
+check('the same telemetry twice in a row is no change, and the same values in a new object are no change either', () => {
+  const watch = new TelemetryStructWatch();
+  const t = states()[10];
+  assert.equal(watch.changed(t), true, 'the first commit of a session always publishes');
+  assert.equal(watch.changed(t), false);
+  const copy = tele({ runId: 1, race: { phase: 'finished', resultsFinal: true, results: [rival(), row({ position: 3 })] } });
+  assert.equal(watch.changed(copy), false, 'a results array built again with the same rows is not a change');
+  assert.equal(telemetryStructKeyOf(copy), telemetryStructKeyOf(t));
+});
+
+check('a primed watch is silent on the telemetry it was primed with', () => {
+  const watch = new TelemetryStructWatch();
+  const t = states()[3];
+  watch.prime(t);
+  assert.equal(watch.changed(t), false);
+  assert.equal(watch.changed(states()[4]), true);
 });
 
 console.log(`\n${passed} checks passed`);
