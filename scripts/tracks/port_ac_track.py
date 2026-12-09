@@ -3830,9 +3830,17 @@ def sync_track_configs(built_tracks):
         f.write('\n')
 
 
-def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8):
+# `bankedWalls`: a barrier standing square to a banking leans in over the road with it, up to this far off the vertical
+# (|n_y|)
+WALL_BANKED_MAX_NY = 0.8
+
+
+def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
     """Raycast horizontal lateral rays from each sample directly against 3D 1WALL* triangles (including subdivided
-    W-beam guardrail and tyre-wall strips with dh in 0.05..0.35 m that 2D wall_raster drops)."""
+    W-beam guardrail and tyre-wall strips with dh in 0.05..0.35 m that 2D wall_raster drops). `banked`
+    (`bankedWalls`): a triangle's steepness is judged against the road's own plane at the sample (its bank) rather
+    than the vertical, and the road's height at the hit from the bank's slope, so an oval's barrier standing square
+    to a 31° banking (|n_y| ~0.58) counts as one"""
     n = len(xz)
     out = np.full((n, 2), max_d)
     if len(T_wall) == 0:
@@ -3842,14 +3850,15 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8):
     ny = np.abs(nrm[:, 1]) / np.maximum(nlen, 1e-12)
     ymin_t = T_wall[:, :, 1].min(1)
     ymax_t = T_wall[:, :, 1].max(1)
-    keep = (nlen > 1e-6) & (ny < 0.55) & ((ymax_t - ymin_t) > 0.05)
+    keep = (nlen > 1e-6) & (ny < (WALL_BANKED_MAX_NY if banked else 0.55)) & ((ymax_t - ymin_t) > 0.05)
     Tw = T_wall[keep]
     ymin_w = ymin_t[keep]
     ymax_w = ymax_t[keep]
+    nrm_w = nrm[keep] / nlen[keep][:, None] if banked else None
     if len(Tw) == 0:
         return out
 
-    segs_p0, segs_p1, segs_ymin, segs_ymax = [], [], [], []
+    segs_p0, segs_p1, segs_ymin, segs_ymax, segs_n = [], [], [], [], []
     for a, b in ((0, 1), (1, 2), (2, 0)):
         p0 = Tw[:, a, [0, 2]]
         p1 = Tw[:, b, [0, 2]]
@@ -3859,10 +3868,13 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8):
         segs_p1.append(p1[ok])
         segs_ymin.append(ymin_w[ok])
         segs_ymax.append(ymax_w[ok])
+        if banked:
+            segs_n.append(nrm_w[ok])
     P0 = np.concatenate(segs_p0, 0)
     P1 = np.concatenate(segs_p1, 0)
     Y0 = np.concatenate(segs_ymin, 0)
     Y1 = np.concatenate(segs_ymax, 0)
+    N_seg = np.concatenate(segs_n, 0) if banked else None
     mid = 0.5 * (P0 + P1)
     seg_tree = cKDTree(mid)
 
@@ -3892,8 +3904,15 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8):
             t_hit = t_ray[hit]
             y0_h = y0[ok][hit]
             y1_h = y1[ok][hit]
-            yb = yc[i] - side * math.sin(bank[i]) * t_hit
-            vert_ok = (y1_h > yb + 0.15) & (y0_h < yb + 1.5)
+            if banked:
+                g = math.tan(bank[i])
+                n_road = np.array([g * rgt[i][0], 1.0, g * rgt[i][1]]) / math.sqrt(1.0 + g * g)
+                yb = yc[i] - side * g * t_hit
+                steep = np.abs(N_seg[idxs][ok][hit] @ n_road) < 0.55
+                vert_ok = steep & (y1_h > yb + 0.15) & (y0_h < yb + 1.5)
+            else:
+                yb = yc[i] - side * math.sin(bank[i]) * t_hit
+                vert_ok = (y1_h > yb + 0.15) & (y0_h < yb + 1.5)
             if np.any(vert_ok):
                 out[i, si] = float(np.min(t_hit[vert_ok]))
     return out
@@ -5366,7 +5385,8 @@ def build_from_sources(tid, cfg, args, src):
         r_sig = float(cfg.get('refineSmoothSamples', 1.8))
         r_sh_sig = float(cfg.get('refineShiftSmoothSamples', 1.5))
         for _ in range(r_passes):
-            w3d_pass = raycast_walls_3d(T_wall, xz, rgt2, yc, bank, refine_wall_cap, min_d=1.8)
+            w3d_pass = raycast_walls_3d(T_wall, xz, rgt2, yc, bank, refine_wall_cap, min_d=1.8,
+                                        banked=bool(cfg.get('bankedWalls')))
             width, eshift = refine_ac_width(
                 soup, road_set, kerb_mats, xz, rgt2, yc, bank, width, min_w, max_w, w3d_pass,
                 med_samples=r_med, smooth_sigma=r_sig, modelled_kerbs=bool(cfg.get('modelledKerbs')),
@@ -5411,7 +5431,7 @@ def build_from_sources(tid, cfg, args, src):
         'ymin': np.full((R.H, R.W), np.inf),
         'ymax': np.full((R.H, R.W), -np.inf),
     }
-    w3d = raycast_walls_3d(T_wall, xz, rgt2, yc, bank, wall_cap, min_d=0.8)
+    w3d = raycast_walls_3d(T_wall, xz, rgt2, yc, bank, wall_cap, min_d=0.8, banked=bool(cfg.get('bankedWalls')))
     kerbL = np.zeros(n, bool)
     kerbR = np.zeros(n, bool)
     run = np.zeros((n, 2))
