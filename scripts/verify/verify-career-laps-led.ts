@@ -9,7 +9,8 @@
  *     career saw before it listened to the per-frame channel: fewer, the check that the per-frame listener is needed;
  *   - both streams together, a status repeated, one status object reused and changed in place frame after frame (the
  *     HUD's commits reuse their buffers): still each lap once;
- *   - a restart (the count put back to nothing) and the lights after it: nothing from the race before.
+ *   - a restart (the count put back to nothing) and the lights after it, also with statuses of the race before it seen
+ *     after the count was put back: nothing from the race before.
  *
  *   npx tsx scripts/verify/verify-career-laps-led.ts
  */
@@ -117,6 +118,18 @@ const statuses = [...hudStream()];
   c.lastLap = 0;
   for (const s of statuses) noteLapsLed(c, s, LAPS);
   check("a restart: the count from the lights again, nothing from the race before", before > 0 && c.lapsLed === LED.size, `${before} then ${c.lapsLed}`);
+}
+{
+  // A restart whose first statuses are still the race before it (lap 9, in front), then the lights: nothing of it kept
+  const c = fresh();
+  const half = statuses.findIndex((s) => s.phase === "racing" && s.lap === 9);
+  for (const s of statuses.slice(0, half)) noteLapsLed(c, s, LAPS);
+  c.lapsLed = 0;
+  c.lastLap = 0;
+  noteLapsLed(c, { phase: "racing", lap: 9, position: 1, totalLaps: LAPS }, LAPS);
+  noteLapsLed(c, { phase: "racing", lap: 10, position: 1, totalLaps: LAPS }, LAPS);
+  for (const s of statuses) noteLapsLed(c, s, LAPS);
+  check("a restart with stale statuses of the race before it: the count from the lights again", c.lapsLed === LED.size, String(c.lapsLed));
 }
 {
   // The player never in front: none; a race the player did not finish (no classified row): the last lap not counted

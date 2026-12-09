@@ -18,6 +18,13 @@ const isPlayer = (r: RaceResultEntry) => r.isPlayer;
 
 /** Count the lap the status ends, if it ends one not counted yet; `plannedLaps`: the round's laps, while the race gives none */
 export function noteLapsLed(count: LapsLedCount, race: Pick<RaceStatus, "phase" | "lap" | "position" | "totalLaps" | "results">, plannedLaps: number): void {
+  // At the lights nothing is led yet: a status of the race before a restart, seen after the count was put back, leaves
+  // nothing behind
+  if (race.phase === "lights") {
+    count.lapsLed = 0;
+    count.lastLap = 0;
+    return;
+  }
   if (race.phase === "racing" && race.lap > count.lastLap) {
     if (count.lastLap > 0 && race.position === 1) count.lapsLed++;
     count.lastLap = race.lap;
