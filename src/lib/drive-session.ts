@@ -86,6 +86,7 @@ import { createDepthPrepass } from "@/lib/render/depth-prepass";
 import { createOpponentBeams, MAX_BEAMS, type OpponentBeams } from "@/lib/render/opponent-beams";
 import type { NightLightsGpu } from "@/lib/render/night-lights-gpu";
 import { sameConditions, type SessionConditions } from "@/lib/sim/weather";
+import { quantizeHudWaterMm } from "@/lib/sim/weather-hud";
 import { F1WheelScreen } from "@/lib/render/simhub-dash/lazy-screen";
 import { PortedWheelDash } from "@/lib/render/ported-wheel-dash";
 import {
@@ -9766,7 +9767,7 @@ export class DriveSession {
         const next: WeatherHudState = {
           airC: Math.round(wx.ambientC),
           trackC: Math.round(wx.trackTempC),
-          waterMm: Math.round(wx.lineWaterMm * 100) / 100,
+          waterMm: quantizeHudWaterMm(wx.lineWaterMm),
           rain: Math.round(wx.rainIntensity * 20) / 20,
           clockH: Math.round(wx.clockH * 60) / 60,
           timeMoving: wx.conditions.timeScale > 0, humidityPct: Math.round(wx.humidityPct), windSpeedMs: Math.round((wx.windSpeedKmh / 3.6) * 10) / 10, windDirection: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((wx.windDirectionDeg % 360) + 360) % 360) / 45) % 8],
