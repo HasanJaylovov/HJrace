@@ -27,7 +27,11 @@ export const CareerKitClient: React.FC = () => {
   const [unfinished, setUnfinished] = useState(initial?.unfinished ?? null);
   const [kept, setKept] = useState<CareerKeepRacing | null>(null);
   const [retryBase, setRetryBase] = useState<RetryBase | null>(initial?.retryBase ?? null);
-  const [refused, setRefused] = useState<(DriveBlock & { runId: string }) | null>(null);
+  const [refused, setRefused] = useState<(DriveBlock & { runId: string }) | null>(() => {
+    const run = initial?.refused ? initial.save.runs.find((r) => r.id === initial.save.activeId) : undefined;
+    const block = run && initial ? driveBlockOf(run, initial.content) : null;
+    return run && block ? { ...block, runId: run.id } : null;
+  });
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 

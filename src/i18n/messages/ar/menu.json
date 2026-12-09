@@ -930,7 +930,6 @@
     "raceLength": "طول السباق",
     "raceLengthHint": "السباقات الأطول ترفع مضاعف الرصيد.",
     "raceLengthStopsHint": "{stops, plural, zero {لا توقفات صيانة إلزامية} one {توقف صيانة إلزامي واحد} two {توقفا صيانة إلزاميان} few {# توقفات صيانة إلزامية} many {# توقفًا إلزاميًا للصيانة} other {# توقف صيانة إلزامي}} بهذا الطول.",
-    "aiLevel": "مستوى AI",
     "aiLevelLow": "منخفض",
     "aiLevelMedium": "متوسط",
     "aiLevelHigh": "عالٍ",

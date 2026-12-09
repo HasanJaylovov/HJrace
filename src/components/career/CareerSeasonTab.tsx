@@ -14,13 +14,16 @@ import {
 import {
   MAX_ATTEMPTS,
   MAX_MULLIGANS,
+  driveBlockOf,
+  seasonCalibration,
   mulliganBonus,
   nextRound,
   objectiveProgress,
   roundConditions,
   seasonStandings,
   type CareerRun,
-  type RaceSettings,
+  type DriveBlock,
+  type RaceSettingsPatch,
   type SeasonSettings,
   type SeasonState,
 } from "@/lib/career/career-state";
@@ -79,13 +82,11 @@ import { TestDayCard } from "./TestDayCard";
 import { RoundDebrief } from "./RoundDebrief";
 import { KeepRacingLinks } from "./KeepRacingLinks";
 import {
-  adaptiveInfo,
   keepRacingTarget,
   playerSeasonStats,
   promotionStatus,
   raceBriefing,
   roundScoreView,
-  seasonCarMissing,
   seasonOfRound,
   seasonScoreSoFar,
   seasonUpTo,
@@ -147,7 +148,7 @@ export const CareerSeasonTab: React.FC<{
   objectivesReveal?: boolean;
   onDismissObjectivesReveal?: () => void;
   onUpdateSeasonSettings: (patch: Partial<SeasonSettings>) => void;
-  onUpdateRaceSettings: (patch: Partial<RaceSettings>) => void;
+  onUpdateRaceSettings: (patch: RaceSettingsPatch) => void;
   onStartSeason: () => void;
   onChooseSeries: (seriesId: string) => void;
   onRaceNext: () => void;
@@ -159,6 +160,8 @@ export const CareerSeasonTab: React.FC<{
   /** Race the round just run again on a mulligan, and what it costs (career-record.ts; absent or null: not offered) */
   onRetryRound?: () => void;
   retryOffer?: RetryOffer | null;
+  /** A round or test day of this run the game just refused to start, and why (useCareerDrive.ts `driveRefused`) */
+  driveRefused?: DriveBlock | null;
   onKeepRacing?: (target: CareerKeepRacing) => void;
 }> = (props) => {
   const { run, content, view, onView, raceDone } = props;
@@ -237,6 +240,7 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
   const retry = retryOffer && retryOffer.runId === run.id && retryOffer.roundIndex === summary.roundIndex ? retryOffer : null;
   const canRetry = Boolean(onRetryRound && retry && retry.left > 0);
   const factor = (n: number) => format.number(n, { maximumFractionDigits: 4 });
+  const step = summary.adaptive;
 
   const actions = (
     <>
@@ -259,6 +263,12 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
             {retry.left === 0 ? tx("retryNone") : tx("retryCost", { left: retry.left, factor: factor(retry.factorAfter), retries: retry.retries + 1 })}
           </span>
         </div>
+      ) : null}
+      {/* Adaptive AI's step after this race (career-record.ts: the field's skill before it and for the next round) */}
+      {step ? (
+        <p className="lc-hint m-0 basis-full">
+          {tx("adaptiveStep", { dir: step.to > step.from ? "up" : step.to < step.from ? "down" : "same", from: step.from, to: step.to })}
+        </p>
       ) : null}
     </>
   );
@@ -295,6 +305,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
   onStartSeason,
   onChooseSeries,
   onTestDay,
+  driveRefused,
 }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
@@ -309,8 +320,8 @@ const PreSeasonView: React.FC<SeasonProps> = ({
   const neededRounds = roundsFor(season.settings.length, avail.calendar.length);
   const liveMulliganBonus = mulliganBonus(season.settings.mulligans);
   const canSwitchSeries = run.choices.filter((id) => id !== season.seriesId).length > 0;
-  const missingCar = seasonCarMissing(season, content);
-  const adaptive = adaptiveInfo(season, series);
+  const missingCar = driveBlockOf(run, content)?.car ?? null;
+  const cal = seasonCalibration(season);
 
   const lengthLabel = (len: SeasonLength) => {
     const label = len === "short" ? tx("lengthShort") : len === "medium" ? tx("lengthMedium") : len === "long" ? tx("lengthLong") : tx("lengthFull");
@@ -337,7 +348,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
                     {tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}
                   </Badge>
                 ) : null}
-                {adaptive.on ? <CalibrationBadge state={adaptive.state} /> : null}
+                {cal?.adaptive ? <CalibrationBadge state={cal.state} /> : null}
               </div>
             </div>
 
@@ -349,7 +360,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
             </div>
 
             {missingCar ? (
-              <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} canPick={avail.cars.length > 0} />
+              <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} canPick={avail.cars.length > 0} refused={Boolean(driveRefused)} />
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1 short:pt-0">
@@ -378,7 +389,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
         </div>
       </section>
 
-      {missingCar ? null : <TestDayCard season={season} onTestDay={onTestDay} calibration={adaptive.on ? adaptive.state : undefined} />}
+      {missingCar ? null : <TestDayCard season={season} onTestDay={onTestDay} calibration={cal?.adaptive ? cal.state : undefined} />}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 short:gap-3">
         <Card title={tx("seasonSettings")}>
@@ -476,14 +487,18 @@ const PreSeasonView: React.FC<SeasonProps> = ({
   );
 };
 
-/** The season's car is not in this build: racing it is blocked (a save from a build with more cars) */
-const CarMissingNote: React.FC<{ car: string; seriesTitle: string; canPick?: boolean }> = ({ car, seriesTitle, canPick }) => {
+/**
+ * The season's car is not in this build: racing it is blocked (a save from a build with more cars). `refused`: a round
+ * or test day was just asked for and not started, said out loud
+ */
+const CarMissingNote: React.FC<{ car: string; seriesTitle: string; canPick?: boolean; refused?: boolean }> = ({ car, seriesTitle, canPick, refused }) => {
   const tx = useTranslations("menu.career");
   return (
-    <Well role="note" className="flex items-start gap-2.5 border-lc-warn/50 px-3.5 py-3">
+    <Well role={refused ? "alert" : "note"} className="flex items-start gap-2.5 border-lc-warn/50 px-3.5 py-3">
       <Icon name="warning" size="sm" className="mt-0.5 shrink-0 text-lc-warn" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-[14px] font-semibold text-lc-chalk">{hasCarName(car) ? tx("carMissingTitle", { car: carTitle(car) }) : tx("carMissingTitleSeries", { series: seriesTitle })}</span>
+        {refused ? <span className="text-[13px] font-medium text-lc-warn">{tx("carMissingRefused")}</span> : null}
         <span className="lc-hint">{canPick ? tx("carMissingPick") : tx("carMissingBody")}</span>
       </div>
     </Well>
@@ -492,7 +507,7 @@ const CarMissingNote: React.FC<{ car: string; seriesTitle: string; canPick?: boo
 
 // ---- Race week
 
-const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onUpdateRaceSettings, onRaceNext, onTestDay }) => {
+const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onUpdateRaceSettings, onRaceNext, onTestDay, driveRefused }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const cond = useConditionLabels();
@@ -501,8 +516,9 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
   const rows = useMemo(() => seasonStandings(season), [season]);
   const status = promotionStatus(season, series, rows);
   const brief = useMemo(() => raceBriefing(season, run, lapLengthM, nightCircuit), [season, run]);
-  const adaptive = adaptiveInfo(season, series);
-  const missingCar = seasonCarMissing(season, content);
+  const cal = seasonCalibration(season);
+  const adaptiveOn = Boolean(cal?.adaptive);
+  const missingCar = driveBlockOf(run, content)?.car ?? null;
   const mulligansLeft = Math.max(0, season.settings.mulligans - season.mulligansUsed);
   const myRow = rows.find((r) => r.who === "me");
   const version = season.scoring === 2 ? 2 : 1;
@@ -546,7 +562,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
           : tx("promotionPointsNeeded", { points: status.gap, place: status.cut });
 
   const actions = missingCar ? (
-    <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} />
+    <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} refused={Boolean(driveRefused)} />
   ) : (
     <div className="flex flex-wrap items-center gap-3 short:gap-2">
       <Button variant="primary" size="lg" icon={<Icon name="race" />} onClick={onRaceNext} data-nav-default="">
@@ -621,8 +637,8 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
             )}
             {briefRow(
               tx("aiField"),
-              adaptive.on && version === 2 ? tx("briefAdaptive", { skill: brief.skill }) : tx("briefFixed", { level: aiLevelLabel(season.race.aiLevel, tx), skill: brief.skill }),
-              adaptive.on && version === 2 ? <CalibrationBadge state={adaptive.state} /> : null,
+              adaptiveOn && version === 2 ? tx("briefAdaptive", { skill: brief.skill }) : tx("briefFixed", { level: aiLevelLabel(season.race.aiLevel, tx), skill: brief.skill }),
+              adaptiveOn && version === 2 && cal ? <CalibrationBadge state={cal.state} /> : null,
             )}
             {briefRow(tx("damage"), damageLevelLabel(brief.damage, tx))}
             {briefRow(tx("briefRules"), version === 2 ? tx("briefRulesV2") : tx("briefRulesV1"))}
@@ -673,7 +689,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
       </div>
 
       {missingCar ? null : (
-        <TestDayCard season={season} onTestDay={onTestDay} compact calibration={adaptive.on && version === 2 ? adaptive.state : undefined} />
+        <TestDayCard season={season} onTestDay={onTestDay} compact calibration={adaptiveOn && version === 2 && cal ? cal.state : undefined} />
       )}
 
       <RaceSettingsModal

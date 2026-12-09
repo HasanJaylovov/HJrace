@@ -930,7 +930,6 @@
     "raceLength": "Yarış uzunluğu",
     "raceLengthHint": "Uzun yarışlar skor çarpanını artırır.",
     "raceLengthStopsHint": "Bu uzunlukta {stops, plural, one {# zorunlu pit stop} other {# zorunlu pit stop}}.",
-    "aiLevel": "Yapay zeka seviyesi",
     "aiLevelLow": "Düşük",
     "aiLevelMedium": "Orta",
     "aiLevelHigh": "Yüksek",

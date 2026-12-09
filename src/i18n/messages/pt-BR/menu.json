@@ -930,7 +930,6 @@
     "raceLength": "Duração da corrida",
     "raceLengthHint": "Corridas mais longas aumentam o multiplicador de pontuação.",
     "raceLengthStopsHint": "{stops, plural, one {# pit stop obrigatório} other {# pit stops obrigatórios}} nesta duração.",
-    "aiLevel": "Nível da IA",
     "aiLevelLow": "Baixo",
     "aiLevelMedium": "Médio",
     "aiLevelHigh": "Alto",

@@ -336,33 +336,6 @@ export function multiplierPreview(season: SeasonState, series: CareerSeries): Mu
   };
 }
 
-// ---- Adaptive AI
-
-export interface AdaptiveInfo {
-  on: boolean;
-  /** The field's skill now (0-100) */
-  skill: number;
-  /** The fixed level nearest below it */
-  level: AiLevel;
-  state: CalibrationState;
-  /** Clean laps the calibration has (test days of the season in its car) */
-  cleanLaps: number;
-  racesRun: number;
-}
-
-/** Clean laps of a test day: its count where the build keeps one, else one for a best lap of the player's own */
-const testCleanLaps = (t: { bestMs: number | null }): number => {
-  const n = (t as { cleanLaps?: unknown }).cleanLaps;
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : t.bestMs !== null ? 1 : 0;
-};
-
-export function adaptiveInfo(season: SeasonState, series: CareerSeries): AdaptiveInfo {
-  const skill = fieldSkillOf(series, { ...season.race, adaptive: true }, season.adaptiveSkill ?? startingAdaptiveSkill(series));
-  const cleanLaps = (season.tests ?? []).filter((t) => t.car === season.settings.car).reduce((a, t) => a + testCleanLaps(t), 0);
-  const racesRun = season.rounds.filter(Boolean).length;
-  return { on: Boolean(season.race.adaptive), skill, level: fixedLevelFor(series, skill), state: calibrationState(cleanLaps, racesRun), cleanLaps, racesRun };
-}
-
 // ---- The next race
 
 export interface RaceBriefing {
@@ -414,14 +387,6 @@ export function raceBriefing(season: SeasonState, run: Pick<CareerRun, "seed" | 
     adaptive: Boolean(season.race.adaptive),
     missedStopS: 30,
   };
-}
-
-// ---- Cars this build lacks
-
-/** The season's car when this build does not have it (a save from a build with more cars): racing it is blocked */
-export function seasonCarMissing(season: SeasonState | null | undefined, content: CareerContent): CarId | null {
-  if (!season) return null;
-  return content.cars.has(season.settings.car) ? null : season.settings.car;
 }
 
 // ---- Season score so far

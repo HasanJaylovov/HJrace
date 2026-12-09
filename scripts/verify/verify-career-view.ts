@@ -23,6 +23,8 @@ import {
   startSeason,
   updateRaceSettings,
   updateSeasonSettings,
+  seasonCalibration,
+  driveBlockOf,
   type CareerRun,
   type RaceSettings,
   type RoundResult,
@@ -32,7 +34,6 @@ import { raceScoreFor } from "../../src/lib/career/score-v2";
 import { adaptiveAiMultiplier, startingAdaptiveSkill } from "../../src/lib/career/adaptive-ai";
 import {
   CAREER_HUB_TABS,
-  adaptiveInfo,
   careerHubTabs,
   careerLedger,
   disciplineOutline,
@@ -44,7 +45,6 @@ import {
   raceBriefing,
   roundScoreView,
   runProgress,
-  seasonCarMissing,
 } from "../../src/components/career/career-view";
 
 let failures = 0;
@@ -244,17 +244,23 @@ console.log("adaptive AI, multiplier, retries");
 {
   let run = newCareer("road", "clubCup_europe", build, 5)!;
   const series = seriesById(run.season!.seriesId)!;
-  check("a new career has adaptive AI on", adaptiveInfo(run.season!, series).on === true);
+  // The screens show the lib's own calibration (career-state.ts `seasonCalibration`, the hook's too)
+  const cal = (s: SeasonState) => seasonCalibration(s)!;
+  check("a new career has adaptive AI on", cal(run.season!).adaptive === true);
   const pre: SeasonState = { ...run.season!, race: { ...run.season!.race, adaptive: undefined } };
-  check("a fixed level: info says off", adaptiveInfo(pre, series).on === false);
-  const ad: SeasonState = { ...pre, race: { ...pre.race, adaptive: true } };
-  const a0 = adaptiveInfo(ad, series);
+  check("a fixed level: calibration says off", cal(pre).adaptive === false);
+  const { adaptiveSkill: _skill, ...preNoSkill } = pre;
+  void _skill;
+  const ad: SeasonState = { ...preNoSkill, race: { ...pre.race, adaptive: true, aiLevel: "medium" } };
+  const a0 = cal(ad);
   check("no test day: start, at the series' Medium", a0.state === "start" && a0.skill === startingAdaptiveSkill(series) && a0.level === "medium", JSON.stringify(a0));
   const withBest: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 4, bestMs: 90000, targetMs: 89000 }] };
-  check("a clean best lap (no count kept): almost", adaptiveInfo(withBest, series).state === "almost");
-  const counted: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 } as SeasonState["tests"] extends (infer T)[] | undefined ? T : never] };
-  check("3 clean laps counted: ready", adaptiveInfo(counted, series).state === "ready");
-  check("set skill read back", adaptiveInfo({ ...ad, adaptiveSkill: 84 }, series).skill === 84);
+  check("a clean best lap (no count kept): almost", cal(withBest).state === "almost");
+  const elsewhere: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[1], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 }] };
+  check("clean laps on another circuit than round 1's: not counted (they don't calibrate)", cal(elsewhere).state === "start");
+  const counted: SeasonState = { ...ad, tests: [{ trackId: ad.settings.circuits[0], car: ad.settings.car, laps: 6, bestMs: 90000, targetMs: 89000, cleanLaps: 3 }] };
+  check("3 clean laps counted: ready", cal(counted).state === "ready");
+  check("set skill read back", cal({ ...ad, adaptiveSkill: 84 }).skill === 84);
   const mpFixed = multiplierPreview(pre, series);
   check("pre-season, fixed: version 2 preview, ai from the level, up to +5", mpFixed.version === 2 && mpFixed.ai === raceMultiplierParts(pre.race).ai && mpFixed.upTo === 5);
   const mpAd = multiplierPreview({ ...ad, adaptiveSkill: series.skill + 7 }, series);
@@ -300,8 +306,8 @@ console.log("hub, progress, ledger, keep racing");
   check("mid-season: racing progress with rounds raced", runProgress(mid).phase === "racing" && runProgress(mid).raced > 0);
   const choosing = runs.find((r) => r.status === "active" && !r.season && r.choices.length)!;
   check("between seasons: choosing", runProgress(choosing).phase === "choosing");
-  check("season car in the build: not missing", seasonCarMissing(mid.season, build) === null);
-  check("season car this build lacks: named", seasonCarMissing(mid.season, { tracks, cars: new Set(["bmw-m4-gt3"]) }) === mid.season!.settings.car);
+  check("season car in the build: drivable", driveBlockOf(mid, build) === null);
+  check("season car this build lacks: named", driveBlockOf(mid, { tracks, cars: new Set(["bmw-m4-gt3"]) })?.car === mid.season!.settings.car);
 }
 
 console.log(failures ? `\n${failures} check(s) failed, ${passed} passed` : `\nall ${passed} checks passed`);

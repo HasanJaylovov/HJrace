@@ -70,6 +70,8 @@ export interface KitState {
   view: NonNullable<CareerScreenProps["initialView"]>;
   /** After a season's last round: where its Retry starts from (the game keeps it in memory the same way) */
   retryBase?: RetryBase | null;
+  /** The game just refused a drive of the open career (its car is not in this build) */
+  refused?: true;
   /** What the state shows, for the kit's index */
   note: string;
 }
@@ -321,13 +323,14 @@ function seasonEnd(kind: "promoted" | "retry" | "over" | "complete"): KitState {
 }
 
 /** A season whose car this build lacks: raced in a build with every car, opened in this one */
-function missingCar(preseason: boolean): KitState {
+function missingCar(preseason: boolean, refused = false): KitState {
   let run = starter("sportsCar", FULL, 900_001);
   if (!preseason) {
     run = begin(run, FULL, { adaptive: 55 });
     run = race(run, { pos: 4, grid: 4, v2: { clean: 0.9 } });
   }
-  return state(saveOf([run], run.id), { runId: run.id }, `the season's car (${run.season?.settings.car}) is not in this build${preseason ? ", pre-season" : ""}`);
+  const note = `the season's car (${run.season?.settings.car}) is not in this build${preseason ? ", pre-season" : ""}${refused ? ", a drive just refused" : ""}`;
+  return { ...state(saveOf([run], run.id), { runId: run.id }, note), ...(refused ? { refused: true as const } : {}) };
 }
 
 function v1Fixture(raw: unknown, note: string, opts: { hub?: boolean } = {}): () => KitState {
@@ -414,6 +417,7 @@ export const KIT_STATES: Record<string, () => KitState> = {
   },
   missingcar: () => missingCar(false),
   "missingcar-preseason": () => missingCar(true),
+  "missingcar-refused": () => missingCar(false, true),
   "v1-preseason": v1Fixture(v1Preseason, "pre-season"),
   "v1-midseason": v1Fixture(v1Midseason, "mid-season, a round left unfinished"),
   "v1-choosing": v1Fixture(v1Choosing, "choosing the next series"),

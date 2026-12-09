@@ -930,7 +930,6 @@
     "raceLength": "레이스 길이",
     "raceLengthHint": "레이스가 길수록 점수 배율이 높아집니다.",
     "raceLengthStopsHint": "이 길이에서는 {stops, plural, other {의무 피트 스톱 #회}}가 필요합니다.",
-    "aiLevel": "AI 난이도",
     "aiLevelLow": "낮음",
     "aiLevelMedium": "보통",
     "aiLevelHigh": "높음",

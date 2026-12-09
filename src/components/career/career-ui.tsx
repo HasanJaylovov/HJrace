@@ -19,9 +19,10 @@ import {
 import type { CalibrationState } from "@/lib/career/adaptive-ai";
 import {
   objectiveProgress,
+  seasonCalibration,
   type BonusObjective,
   type CareerRun,
-  type RaceSettings,
+  type RaceSettingsPatch,
   type SeasonState,
   type StandingRow,
 } from "@/lib/career/career-state";
@@ -33,7 +34,7 @@ import { Badge } from "@/components/ui/Badge";
 import { PositionBadge, PlayerTag } from "@/components/ui/badges";
 import { Icon, Trend } from "@/components/ui/icons";
 import { CURSOR_TILE, IDLE_TILE, MOTION } from "@/components/ui/styles";
-import { adaptiveInfo, multiplierPreview, pathAhead } from "./career-view";
+import { multiplierPreview, pathAhead } from "./career-view";
 
 type CircuitOutlineEntry = { w: number; h: number; d: string };
 const CIRCUIT_OUTLINES = circuitOutlinesJson as Record<string, CircuitOutlineEntry | undefined>;
@@ -237,13 +238,19 @@ export const CalibrationBadge: React.FC<{ state: CalibrationState; size?: "sm" |
   );
 };
 
-/** Race settings (the pre-season card and the race settings dialog between rounds) */
+/** The AI field's choice: adaptive AI or one of the four fixed levels */
+type AiChoice = "adaptive" | AiLevel;
+
+/**
+ * Race settings (the pre-season card and the race settings dialog between rounds). The AI field is one choice: Adaptive
+ * beside the four fixed levels (a fixed level turns adaptive AI off: career-state.ts `updateRaceSettings`)
+ */
 export const RaceSettingsFields: React.FC<{
   series: CareerSeries;
   season: SeasonState;
   started: boolean;
   warnQualifyingOff?: boolean;
-  onChange: (patch: Partial<RaceSettings>) => void;
+  onChange: (patch: RaceSettingsPatch) => void;
 }> = ({ series, season, started, warnQualifyingOff, onChange }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
@@ -252,13 +259,14 @@ export const RaceSettingsFields: React.FC<{
   const stops = series.stops?.[race.raceLength] ?? 0;
   const adaptive = Boolean(race.adaptive);
   const preview = multiplierPreview(season, series);
-  const info = adaptiveInfo(season, series);
+  const cal = seasonCalibration(season);
   const mult = (n: number) => format.number(n, { maximumFractionDigits: 1 });
   const aiHint = !adaptive
     ? tx("aiFixedHint", { skill: aiSkillFor(series, race.aiLevel), mult: mult(preview.ai) })
     : preview.version === 1
       ? tx("aiAdaptiveV1Hint", { level: aiLevelLabel(race.aiLevel, tx) })
-      : tx("aiAdaptiveHint", { skill: info.skill, mult: mult(preview.ai), cap: preview.adaptiveCap, expert: preview.expertAi });
+      : tx("aiAdaptiveHint", { skill: cal?.skill ?? 0, mult: mult(preview.ai), cap: preview.adaptiveCap, expert: preview.expertAi });
+  const choices: AiChoice[] = ["adaptive", ...AI_LEVELS];
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -273,31 +281,22 @@ export const RaceSettingsFields: React.FC<{
           onChange={(raceLength) => onChange({ raceLength })}
         />
       </SettingRow>
-      <SettingRow label={tx("aiField")} hint={aiHint}>
-        <Segmented
+      {/* Five options: a row of their own under the label, so they fit a phone */}
+      <SettingRow label={tx("aiField")} hint={aiHint} stacked>
+        <Segmented<AiChoice>
           size="sm"
-          options={[
-            { id: "adaptive" as const, label: tx("aiAdaptive") },
-            { id: "fixed" as const, label: tx("aiFixed") },
-          ]}
-          value={adaptive ? "adaptive" : "fixed"}
-          onChange={(mode) => onChange(mode === "adaptive" ? { adaptive: true } : { adaptive: undefined })}
+          fill
+          aria-label={tx("aiField")}
+          options={choices.map((id) => ({ id, label: id === "adaptive" ? tx("aiAdaptive") : aiLevelLabel(id, tx) }))}
+          value={adaptive ? "adaptive" : race.aiLevel}
+          onChange={(choice) => onChange(choice === "adaptive" ? { adaptive: true } : { aiLevel: choice })}
         />
       </SettingRow>
-      {adaptive ? (
-        <SettingRow label={tx("aiCalibrationRow")} hint={tx(`calibrationHint.${info.state}`)}>
-          <CalibrationBadge state={info.state} size="md" />
+      {adaptive && cal ? (
+        <SettingRow label={tx("aiCalibrationRow")} hint={tx(`calibrationHint.${cal.state}`)}>
+          <CalibrationBadge state={cal.state} size="md" />
         </SettingRow>
-      ) : (
-        <SettingRow label={tx("aiLevel")} hint={tx("aiLevelHint")}>
-          <Segmented
-            size="sm"
-            options={AI_LEVELS.map((id) => ({ id, label: aiLevelLabel(id, tx) }))}
-            value={race.aiLevel}
-            onChange={(aiLevel) => onChange({ aiLevel })}
-          />
-        </SettingRow>
-      )}
+      ) : null}
       <SettingRow label={tx("damage")}>
         <Segmented
           size="sm"

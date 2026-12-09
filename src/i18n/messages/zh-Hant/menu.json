@@ -930,7 +930,6 @@
     "raceLength": "賽事長度",
     "raceLengthHint": "賽事越長，分數倍率越高。",
     "raceLengthStopsHint": "此長度需 {stops, plural, other {# 次強制進站}}。",
-    "aiLevel": "AI 實力",
     "aiLevelLow": "低",
     "aiLevelMedium": "中",
     "aiLevelHigh": "高",
