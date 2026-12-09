@@ -10,12 +10,35 @@
  *   does NOT hold. The released collect tombstones a key that state lists, and the cloud's copy goes. Those checks
  *   ("FACT") pin the released behaviour so a design can be judged against it.
  *
+ *   An older build on a season the new build started (review 1, findings 3 and 4), with the released functions:
+ *   - a mulligan counted on one round never discounts another (the released `recordRound` leaves the count behind);
+ *   - adaptive AI an older build left half set: a season it started (adaptive copied, no skill) starts adaptive AI the
+ *     first time the new code plans a race; a fixed level it picked (it keeps `adaptive` beside it) stays fixed.
+ *   - `released.ts`, the series the released build knows, is exactly the frozen ladder's.
+ *
  *   npx tsx scripts/verify/verify-career-save-keys.ts
  */
 import type { SaveDoc } from "../../src/lib/account/api-types";
 import type { CarId } from "../../src/lib/cars/car-registry";
-import { CAREER_SERIES, seriesById, startingSeries, type CareerContent } from "../../src/lib/career/ladder";
-import { newCareer, type CareerSave } from "../../src/lib/career/career-state";
+import { CAREER_SERIES, aiSkillFor, seriesById, startingSeries, type CareerContent } from "../../src/lib/career/ladder";
+import {
+  markRoundStarted,
+  newCareer,
+  racePlan,
+  recordRound,
+  settleAdaptive,
+  spendMulligan,
+  startSeason,
+  updateRaceSettings,
+  updateSeasonSettings,
+  type CareerRacePlan,
+  type CareerRun,
+  type CareerSave,
+  type RaceOutcome,
+} from "../../src/lib/career/career-state";
+import { fixedLevelFor } from "../../src/lib/career/adaptive-ai";
+import { RELEASED_DISCIPLINES, RELEASED_SERIES_IDS } from "../../src/lib/career/released";
+import { recordCareerOutcome } from "../../src/components/career/career-record";
 import * as released from "./fixtures/career-released/save-model";
 import * as releasedCareer from "./fixtures/career-released/career-state";
 import * as releasedLadder from "./fixtures/career-released/ladder";
@@ -177,6 +200,122 @@ console.log("\nThe released career code (the review's finding 1, for the record)
   );
   const missing = releasedLadder.CAREER_SERIES.filter((s) => !seriesById(s.id));
   check("every released series id is still in the ladder", missing.length === 0, missing.map((s) => s.id).join(","));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+console.log("\nThe series the released build knows (src/lib/career/released.ts)");
+{
+  const frozen = releasedLadder.CAREER_SERIES.map((s) => s.id);
+  check(
+    "RELEASED_SERIES_IDS is exactly the frozen ladder's, in both directions",
+    frozen.length === RELEASED_SERIES_IDS.length && frozen.every((id) => RELEASED_SERIES_IDS.includes(id)) && RELEASED_SERIES_IDS.every((id) => frozen.includes(id)),
+    `${frozen.join(",")} vs ${RELEASED_SERIES_IDS.join(",")}`
+  );
+  check("RELEASED_DISCIPLINES is exactly the frozen ladder's", JSON.stringify(releasedLadder.CAREER_DISCIPLINES) === JSON.stringify(RELEASED_DISCIPLINES));
+  const skills = RELEASED_SERIES_IDS.every((id) => {
+    const now = seriesById(id)!;
+    const then = releasedLadder.seriesById(id)!;
+    return (["low", "medium", "high", "expert"] as const).every((l) => aiSkillFor(now, l) === releasedLadder.aiSkillFor(then, l));
+  });
+  check("each released series' skill table is the same on both builds", skills);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+console.log("\nAn older build on a season the new build started");
+const content: CareerContent = {
+  tracks: new Set(CAREER_SERIES.flatMap((s) => s.calendar)),
+  cars: new Set(CAREER_SERIES.flatMap((s) => s.cars) as CarId[]),
+};
+const lapLen = () => 4000;
+/** The round's outcome: the player at `place` in a full field, with version 2's data */
+function outcomeAt(run: CareerRun, place: number): { plan: CareerRacePlan; outcome: RaceOutcome } {
+  const plan = racePlan(run, lapLen, "ZZZ")!;
+  const results: RaceOutcome["results"] = [];
+  let pos = 1;
+  for (const d of plan.drivers) {
+    if (pos === place) results.push({ code: "ZZZ", isPlayer: true, position: pos++, gridPosition: place, lapsCompleted: plan.laps, bestLapMs: 90000 });
+    results.push({ code: d.code, isPlayer: false, position: pos++, lapsCompleted: plan.laps, bestLapMs: 91000 + pos });
+  }
+  return { plan, outcome: { results, laps: plan.laps, lapsLed: 0, cleanLaps: plan.laps, avgPos: place, incidents: 0, realism: "full" } };
+}
+const raceNew = (run: CareerRun, place: number) => {
+  const { plan, outcome } = outcomeAt(run, place);
+  return recordRound(markRoundStarted(run, plan.roundIndex), plan, outcome);
+};
+/** The released code's own functions on a run (its types are the released ones: the same shapes) */
+const asReleased = (run: CareerRun) => run as unknown as releasedCareer.CareerRun;
+const fromReleased = (run: releasedCareer.CareerRun) => run as unknown as CareerRun;
+
+{
+  // Finding 3: round 3 restarted once on the new build, recorded by the released recordRound, round 4 on the new build
+  let run = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 301)!, { length: "long", mulligans: 3 }, content));
+  check("a version 2 season with four rounds or more", run.season!.scoring === 2 && run.season!.rounds.length >= 4);
+  run = raceNew(raceNew(run, 3), 2);
+  run = markRoundStarted(run, 2);
+  run = markRoundStarted(spendMulligan(run)!, 2);
+  check("one mulligan on round 3: counted on it", run.season!.roundRetries === 1 && run.season!.roundRetriesFor === 2);
+  const control = raceNew(raceNew(run, 4), 4);
+  const { plan, outcome } = outcomeAt(run, 4);
+  run = fromReleased(releasedCareer.recordRound(asReleased(run), plan as unknown as releasedCareer.CareerRacePlan, outcome as unknown as releasedCareer.RaceOutcome));
+  check("the released recordRound leaves the count behind", run.season!.roundRetries === 1 && run.season!.roundRetriesFor === 2 && run.season!.rounds[2] !== null);
+  const r4 = raceNew(run, 4).season!.rounds[3]!;
+  const parts = Object.values(r4.multParts!).reduce((a, b) => a + b, 0);
+  check("round 4 on the new build: no retries, the full multiplier", r4.retries === 0 && Math.abs(r4.mult - parts) < 1e-9, `retries ${r4.retries}, mult ${r4.mult} of parts ${parts}`);
+  check("…the same multiplier as round 4 after a round 3 the new build recorded", r4.mult === control.season!.rounds[3]!.mult);
+  // Recorded without a start first (a round settled as left early): still not round 3's mulligan
+  const direct = outcomeAt(run, 4);
+  const r4b = recordRound(run, direct.plan, direct.outcome).season!.rounds[3]!;
+  check("…recorded without a start first: no retries either", r4b.retries === 0, String(r4b.retries));
+  check("…round 4's start drops the count", markRoundStarted(run, 3).season!.roundRetries === undefined && markRoundStarted(run, 3).season!.roundRetriesFor === undefined);
+  // A mulligan on round 4 then counts from zero, on round 4
+  const used = spendMulligan(markRoundStarted(run, 3))!;
+  check("a mulligan on round 4: counted from zero on round 4", used.season!.roundRetries === 1 && used.season!.roundRetriesFor === 3);
+  const kept = spendMulligan(run)!;
+  check("a mulligan on round 4 with round 3's count still there: counted from zero", kept.season!.roundRetries === 1 && kept.season!.roundRetriesFor === 3);
+  // Version 1 seasons gain nothing
+  const v1 = { ...run, season: { ...run.season!, scoring: undefined, roundRetries: undefined, roundRetriesFor: undefined } } as CareerRun;
+  const v1used = spendMulligan(markRoundStarted(v1, 3))!;
+  check("version 1: a mulligan writes no count", !("roundRetries" in v1used.season!) || v1used.season!.roundRetries === undefined);
+}
+
+{
+  // Finding 4a: the released build starts a season after an adaptive one (its newSeason copies `adaptive`, not the skill)
+  const first = startSeason(newCareer("road", "clubCup_europe", content, 401)!);
+  const series = seriesById("clubCup_europe")!;
+  check("a new career is on adaptive AI", first.season!.race.adaptive === true && typeof first.season!.adaptiveSkill === "number");
+  const again = releasedCareer.newSeason(asReleased(first), "clubCup_europe", content as unknown as releasedLadder.CareerContent, 2, asReleased(first).season!)!;
+  let run = fromReleased(releasedCareer.startSeason({ ...asReleased(first), season: again }));
+  check("the released build's new season: adaptive, no skill", run.season!.race.adaptive === true && run.season!.adaptiveSkill === undefined);
+  const level = run.season!.race.aiLevel;
+  const plan = racePlan(run, lapLen, "ZZZ")!;
+  check("the new code plans it on adaptive AI, at the series' skill for its fixed level", plan.adaptive === true && plan.aiSkill === aiSkillFor(series, level), JSON.stringify({ adaptive: plan.adaptive, aiSkill: plan.aiSkill, level }));
+  run = markRoundStarted(run, plan.roundIndex);
+  check("…the start stores that skill", run.season!.adaptiveSkill === aiSkillFor(series, level) && run.season!.race.aiLevel === level && run.season!.race.adaptive === true);
+  const o = outcomeAt(run, 3);
+  const done = recordCareerOutcome(run, o.plan, o.outcome, { playerMedianMs: 88200, fieldMedianMs: 90000 }, content)!;
+  check("…and the race steps it toward the player's pace", done.run.season!.adaptiveSkill === aiSkillFor(series, level) + 3, String(done.run.season!.adaptiveSkill));
+
+  // Finding 4b: a fixed level picked on the released build (its updateRaceSettings keeps `adaptive` beside it)
+  const fresh = startSeason(newCareer("road", "clubCup_europe", content, 402)!);
+  const auto = fixedLevelFor(series, fresh.season!.adaptiveSkill!);
+  const pick = auto === "expert" ? "low" : "expert";
+  const picked = fromReleased(releasedCareer.updateRaceSettings(asReleased(fresh), { aiLevel: pick }));
+  check("the released pick keeps adaptive beside the fixed level", picked.season!.race.adaptive === true && picked.season!.race.aiLevel === pick);
+  const p2 = racePlan(picked, lapLen, "ZZZ")!;
+  check("the new code plans it at the picked fixed level", p2.adaptive === undefined && p2.aiSkill === aiSkillFor(series, pick), JSON.stringify({ adaptive: p2.adaptive, aiSkill: p2.aiSkill }));
+  const started = markRoundStarted(picked, p2.roundIndex);
+  check("…the start stores it fixed (the adaptive skill kept for a turn back on)", started.season!.race.adaptive === undefined && started.season!.race.aiLevel === pick && started.season!.adaptiveSkill === fresh.season!.adaptiveSkill);
+  const changed = updateRaceSettings(picked, { damage: "full" });
+  check("…another settings change keeps the picked level", changed.season!.race.adaptive === undefined && changed.season!.race.aiLevel === pick && changed.season!.race.damage === "full");
+  const o2 = outcomeAt(picked, 2);
+  const after = recordCareerOutcome(picked, o2.plan, o2.outcome, { playerMedianMs: 88200, fieldMedianMs: 90000 }, content)!;
+  check("…a race on it does not move the adaptive skill", after.run.season!.adaptiveSkill === fresh.season!.adaptiveSkill && after.run.season!.rounds[0]!.aiSkill === undefined);
+
+  // Nothing to settle: what the new build wrote, and a series the released build never knew
+  check("a season the new build wrote: settled as it is (the same object)", settleAdaptive(fresh) === fresh);
+  const formula = startSeason(newCareer("formula", startingSeries("formula", content)[0].id, content, 403)!);
+  const odd = { ...formula, season: { ...formula.season!, race: { ...formula.season!.race, aiLevel: "low" as const }, adaptiveSkill: aiSkillFor(seriesById(formula.season!.seriesId)!, "expert") } };
+  check("a series the released build never knew: no fixed pick read into it", settleAdaptive(odd) === odd);
 }
 
 if (failures) {
