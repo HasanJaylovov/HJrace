@@ -80,6 +80,8 @@ uv run --python 3.14 --no-project --with-requirements scripts/tracks/requirement
 - `--no-compress`: Writes an uncompressed GLB.
 - `--extras-only`: Grafts only `extraModels` and `driftingObjects` into an existing GLB (`scripts/tracks/graft-track-extras.mjs`) without touching other geometry or `track_data.json`.
 - `--no-register`: Leaves `public/tracks/index.json` and `scripts/tracks/tracks.json` untouched and writes a standalone `circuit.json` next to the build for packaging as a mod (see [Making mods](modding.md)).
+- `--physics-only`: Rebuilds only the circuit's physics meshes, into `public/tracks/<id>/<id>.physics.glb`, and leaves `track_data.json` and the model alone. It also says how far its samples lie from the shipped track data's: the physics must be built on the same samples. `node scripts/tracks/swap-track-physics.mjs <id>.physics.glb <id>.glb <id>.ktx2.<build>.glb` then puts them into the built models (`--keep-others` keeps the model's physics nodes the file doesn't have). A KTX2 conversion's hash changes with it: list the new one in `src/lib/ktx2-models.ts` when the file is renamed for upload.
+- `--shipped-samples` (with `--physics-only`): Builds the physics on the shipped track data's rows (centreline, profile, widths, kerbs, run-off and walls), for a circuit where today's converter no longer finds the same centreline.
 
 Files consumed from the mod directory:
 

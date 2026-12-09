@@ -5002,6 +5002,122 @@ def build_ac_track(tid, cfg, args):
     return build_from_sources(tid, cfg, args, src)
 
 
+def write_physics_glb(extra_meshes, out_path):
+    """`--physics-only`: the circuit's hidden physics meshes alone, laid out as write_ac_glb appends them, for
+    scripts/tracks/swap-track-physics.mjs to put into its built model in place of the ones it has"""
+    from glbwrite import _normals
+    out_buf = bytearray()
+    views, accessors, meshes, nodes = [], [], [], []
+
+    def put_acc(arr, comp, typ, target, minmax=False):
+        while len(out_buf) % 4:
+            out_buf.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(out_buf), 'byteLength': arr.nbytes, 'target': target})
+        out_buf.extend(arr.tobytes())
+        a = {'bufferView': len(views) - 1, 'componentType': comp, 'count': int(arr.shape[0]), 'type': typ}
+        if minmax:
+            a['min'] = arr.min(0).astype(float).tolist()
+            a['max'] = arr.max(0).astype(float).tolist()
+        accessors.append(a)
+        return len(accessors) - 1
+
+    for name, pos, idx, extras in extra_meshes:
+        if len(idx) == 0 or name == 'Track_Kerbs_Visual' or extras.get('_visible') or extras.get('_material') is not None:
+            continue
+        pos = np.asarray(pos, np.float32)
+        idx = np.asarray(idx, np.uint32)
+        nrm = _normals(pos.astype(np.float64), idx).astype(np.float32)
+        attrs = {'POSITION': put_acc(pos, 5126, 'VEC3', 34962, minmax=True), 'NORMAL': put_acc(nrm, 5126, 'VEC3', 34962)}
+        if extras.get('_uv') is not None:
+            attrs['TEXCOORD_0'] = put_acc(np.asarray(extras['_uv'], np.float32), 5126, 'VEC2', 34962)
+        meshes.append({'name': name, 'primitives': [{'attributes': attrs, 'indices': put_acc(idx, 5125, 'SCALAR', 34963)}]})
+        node_extras = {k: v for k, v in extras.items() if not k.startswith('_')}
+        node_extras['hidden'] = True
+        nodes.append({'name': name, 'mesh': len(meshes) - 1, 'extras': node_extras})
+    j = {
+        'asset': {'version': '2.0', 'generator': 'scripts/tracks/port_ac_track.py --physics-only'},
+        'scene': 0,
+        'scenes': [{'nodes': list(range(len(nodes)))}],
+        'nodes': nodes,
+        'meshes': meshes,
+        'accessors': accessors,
+        'bufferViews': views,
+        'buffers': [{'byteLength': len(out_buf)}],
+    }
+    js = json.dumps(j, separators=(',', ':')).encode('utf-8')
+    js += b' ' * ((4 - len(js) % 4) % 4)
+    bn = bytes(out_buf) + b'\0' * ((4 - len(out_buf) % 4) % 4)
+    with open(out_path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bn)))
+        f.write(struct.pack('<II', len(js), 0x4E4F534A))
+        f.write(js)
+        f.write(struct.pack('<II', len(bn), 0x004E4942))
+        f.write(bn)
+    log(f'  wrote {out_path}: {", ".join(n["name"][len("Track_"):] for n in nodes)}')
+
+
+def shipped_sample_rows(json_out, n):
+    """`--shipped-samples`: the rows the shipped track data was built from (its centreline, heights across, widths,
+    banking, kerbs, run-off, gravel and walls) and its model offset, for a physics rebuild that keeps to them where
+    this porter no longer finds the same ones (Grobnik's centreline lies 8 cm from today's, at most 22 cm). The
+    shipped rounding (a millimetre, a centimetre for widths) is all that sets the two apart"""
+    with open(json_out, encoding='utf-8') as f:
+        d = json.load(f)
+    S = d['samples']
+    if len(S) != n:
+        raise SystemExit(f'--shipped-samples: the shipped track data has {len(S)} samples, this build {n}')
+    off = -np.array(d['metadata']['modelOffset'], float)
+    p = np.array([s['p'] for s in S], float) + off
+    L = float(d['metadata']['lengthMeters'])
+    return {
+        'xz': p[:, [0, 2]],
+        'yc': p[:, 1],
+        'yprof': np.array([s['yProf'] for s in S], float) + off[1],
+        'width': np.array([s['w'] for s in S], float),
+        'bank': np.array([s['b'] for s in S], float),
+        'kerbL': np.array([bool(s['kL']) for s in S]),
+        'kerbR': np.array([bool(s['kR']) for s in S]),
+        'run': np.array([[s['rL'], s['rR']] for s in S], float),
+        'grav': np.array([[s['gL'], s['gR']] for s in S], float),
+        'wall': np.array([[s['wL'], s['wR']] for s in S], float),
+        'L': L,
+        'off': off,
+    }
+
+
+def compare_shipped_samples(json_out, data):
+    """`--physics-only` leaves the circuit's track data as it is: its physics must come from the same samples, or the
+    road the cars drive on would no longer be the one the track data describes. Says how far the two lie apart"""
+    if not os.path.exists(json_out):
+        log(f'  physics only: no {json_out} to compare the samples with')
+        return
+    with open(json_out, encoding='utf-8') as f:
+        shipped = json.load(f).get('samples', [])
+    new = data.get('samples', [])
+    if len(shipped) != len(new):
+        log(f'  physics only: WARNING {len(new)} samples against the shipped {len(shipped)}: not the same course')
+        return
+    dp = max((max(abs(a - b) for a, b in zip(s['p'], t['p'])) for s, t in zip(shipped, new)), default=0.0)
+    dy = max((max(abs(a - b) for a, b in zip(s.get('yProf', []), t.get('yProf', []))) for s, t in zip(shipped, new)), default=0.0)
+    dw = max((abs(s.get('w', 0) - t.get('w', 0)) for s, t in zip(shipped, new)), default=0.0)
+    warn = 'WARNING ' if max(dp, dy, dw) > 0.002 else ''
+    log(f'  physics only: {warn}samples against the shipped track data: position {1000 * dp:.1f} mm, profile '
+        f'{1000 * dy:.1f} mm, width {1000 * dw:.1f} mm at most')
+    if warn:
+        # Where they part: the stretches (sample ranges) whose samples differ by more than 2 mm
+        off = [i for i, (s, t) in enumerate(zip(shipped, new))
+               if max(abs(a - b) for a, b in zip(s['p'] + s.get('yProf', []) + [s.get('w', 0)],
+                                                 t['p'] + t.get('yProf', []) + [t.get('w', 0)])) > 0.002]
+        runs = []
+        for i in off:
+            if runs and i == runs[-1][1] + 1:
+                runs[-1][1] = i
+            else:
+                runs.append([i, i])
+        log(f'  physics only: {len(off)} of {len(new)} samples differ, at ' +
+            ', '.join(f'{a}-{b}' if a != b else f'{a}' for a, b in runs[:20]) + (' ...' if len(runs) > 20 else ''))
+
+
 def build_from_sources(tid, cfg, args, src):
     """From the physics triangles by surface and a centreline on: the road's width, profile, kerbs, run-off and walls,
     track_data.json and the GLB. `src`: `kind` ('ac' for a mod, 'glb' for a model built in Blender, see
@@ -5318,12 +5434,29 @@ def build_from_sources(tid, cfg, args, src):
         closure[dead] = False
     log(f'  kerbs L={kerbL.mean():.2f} R={kerbR.mean():.2f} (scan_kerbs={use_scan_kerbs}), runoff med={np.median(run):.1f} m, gravel={np.mean(grav > 1):.2f}, wall med L={np.median(wall[:, 0]):.1f} R={np.median(wall[:, 1]):.1f} m')
 
+    shipped = None
+    if getattr(args, 'shipped_samples', False):
+        # The shipped rows in place of this build's (wall_open and closure, which the track data does not keep, are
+        # this build's)
+        shipped = shipped_sample_rows(os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json'), n)
+        moved = np.linalg.norm(shipped['xz'] - xz, axis=1)
+        xz, yc, yprof, width, bank = shipped['xz'], shipped['yc'], shipped['yprof'], shipped['width'], shipped['bank']
+        kerbL, kerbR, run, grav, wall = shipped['kerbL'], shipped['kerbR'], shipped['run'], shipped['grav'], shipped['wall']
+        L = shipped['L']
+        ds = L / n
+        tan2 = cl.tangents(xz)
+        rgt2 = cl.rights(tan2)
+        log(f'  shipped samples: the physics follow the shipped track data\'s rows (this build\'s centreline lay '
+            f'{1000 * np.median(moved):.0f} mm from them, {1000 * moved.max():.0f} mm at most)')
+
     # 6. Assemble track_data.json
     off = np.array([
         0.5 * (xz[:, 0].min() + xz[:, 0].max()),
         float(yc.min()) - 5.0,
         0.5 * (xz[:, 1].min() + xz[:, 1].max()),
     ])
+    if shipped is not None:
+        off = shipped['off']
     pos3 = np.stack([xz[:, 0], yc, xz[:, 1]], 1) - off
     data = bt.assemble_track_json(tid, cfg, pos3, width, bank, yprof - off[1], kerbL, kerbR, run, grav, wall, L, 1.0)
     data['metadata']['modelOffset'] = [round(float(-v), 4) for v in off]
@@ -5455,13 +5588,17 @@ def build_from_sources(tid, cfg, args, src):
     # The optimiser runs after a full build only: not with --no-line-opt, nor with --no-glb (it checks the GT3's line
     # on the GLB, which this build doesn't write). Without it the previous build's lines stay
     keep_lines = args.no_line_opt or args.no_glb
-    carried = keep_lines and carry_previous_lines(json_out, data)
-    with open(json_out, 'w', encoding='utf-8') as f:
-        json.dump(data, f, separators=(',', ':'), ensure_ascii=False)
-    # Lines carried over already have the street hairpin margin: a second pass would blend and smooth them again
-    if keep_lines and from_mod and not carried:
-        apply_street_hairpin_margin(tid, cfg)
-    log(f'  wrote {json_out} ({os.path.getsize(json_out) / 1e3:.0f} kB, {len(data["turns"])} turns, {len(data["cameras"])} cams, {len(data["pitLane"]["centerline"])} pit pts)')
+    physics_only = getattr(args, 'physics_only', False)
+    if physics_only:
+        compare_shipped_samples(json_out, data)
+    else:
+        carried = keep_lines and carry_previous_lines(json_out, data)
+        with open(json_out, 'w', encoding='utf-8') as f:
+            json.dump(data, f, separators=(',', ':'), ensure_ascii=False)
+        # Lines carried over already have the street hairpin margin: a second pass would blend and smooth them again
+        if keep_lines and from_mod and not carried:
+            apply_street_hairpin_margin(tid, cfg)
+        log(f'  wrote {json_out} ({os.path.getsize(json_out) / 1e3:.0f} kB, {len(data["turns"])} turns, {len(data["cameras"])} cams, {len(data["pitLane"]["centerline"])} pit pts)')
 
     if not args.no_glb:
         rows = (xz, rgt2, yprof, width, bank, kerbL, kerbR, run, grav, wall, wall_open, closure)
@@ -5507,6 +5644,9 @@ def build_from_sources(tid, cfg, args, src):
                 log('  modelled kerbs: none built, the kerb surface keeps its rise cap and ripple')
         elif use_scan_kerbs:
             build_ac_kerb_mesh(phys_tris['kerb'], xz, tan2, rgt2, yc, width, ds, off, extra)
+        if physics_only:
+            write_physics_glb(extra, os.path.join(out_dir, f'{tid}.physics.glb'))
+            return data
         glb_out = os.path.join(out_dir, f'{tid}.glb')
         stage(0.6, 'building its 3D model and textures')
         src['write_glb'](off, extra, glb_out)
@@ -5972,6 +6112,12 @@ def main():
     ap.add_argument('--light-lines', action='store_true',
                     help="one optimiser sweep, no optimal-control start: a mod's import (build_track.py optimise_lines)")
     ap.add_argument('--no-compress', action='store_true')
+    ap.add_argument('--physics-only', action='store_true',
+                    help="build just the circuit's physics meshes into public/tracks/<id>/<id>.physics.glb, leaving its "
+                         "track data and model alone (scripts/tracks/swap-track-physics.mjs puts them into the model)")
+    ap.add_argument('--shipped-samples', action='store_true',
+                    help="with --physics-only: build the physics on the shipped track data's rows (centreline, "
+                         "profile, widths, kerbs, run-off, walls), where this porter no longer finds the same ones")
     ap.add_argument('--extras-only', action='store_true',
                     help="graft just the circuit's extraModels and driftingObjects into its existing GLB")
     ap.add_argument('--no-register', action='store_true',
@@ -5989,6 +6135,8 @@ def main():
     ap.add_argument('--results', metavar='FILE',
                     help='a mod without an AC_TRACKS entry: each layout\'s outcome to FILE as JSON, as each finishes')
     args = ap.parse_args()
+    if args.shipped_samples and not args.physics_only:
+        ap.error('--shipped-samples goes with --physics-only: the track data stays as it is')
     globals()['MAX_TEX'] = args.max_tex
 
     ids = list(AC_TRACKS.keys()) if args.id == 'all' else [x.strip() for x in args.id.split(',')]
@@ -6019,6 +6167,8 @@ def main():
         cfg = entries[tid]
         data = build_ac_track(tid, cfg, args)
         built[tid] = (cfg, data)
+    if args.physics_only:
+        return
 
     if args.no_register:
         for tid, (cfg, data) in built.items():
