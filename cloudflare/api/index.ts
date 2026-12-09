@@ -31,6 +31,8 @@
  *   POST/DELETE /api/admin/supporters[/<name>]          the Supporter badge given by hand (support.ts, admin key)
  *   GET /api/admin/support        the Donate presses per place (support.ts, admin key)
  *   /api/auth/*, /api/account/*   optional player accounts: sign-in, devices, the cloud save (accounts/)
+ *   POST /api/careers, GET /api/careers, GET /api/careers/<id>   the career board, behind ONLINE_CAREERS (career-board.ts)
+ *   DELETE /api/admin/careers/<name>[/<id>]            a driver's careers off the career board (career-board.ts)
  * Every feature is optional: with its binding missing or its switch off (wrangler.jsonc `vars`), the config says
  * so and the game falls back to what works without a server.
  *
@@ -61,6 +63,7 @@ import { recordUsage, rollUpUsage } from "./usage";
 import { adminLinkSupporter, adminSupportReach, handleWebhook, recordSupportPress, setSupporterCredit, supporterCode, supporterCredits, supportProgress } from "./support";
 import { circuitStats, driversToDate, popularRanks, publicStats, siteTotals } from "./stats";
 import { accountProviders, accountsOn, handleAccounts, isAccountsPath, type AccountsDeps } from "./accounts";
+import { adminClearDriverCareers, adminDeleteCareer, careerDetail, listCareers, submitCareer } from "./career-board";
 import type { AccountProvider } from "../../src/lib/account/api-types";
 import type { DurableObjectNamespace, Env, RateLimit } from "./types";
 
@@ -88,6 +91,8 @@ export function onlineConfig(env: Env): {
   /** Player accounts, and the ways in offered (src/lib/account/api-types.ts AccountsConfig) */
   accounts: boolean;
   accountProviders: AccountProvider[];
+  /** The career board (career-board.ts): its own switch, on the lap boards' names and database */
+  careerBoard: boolean;
 } {
   return {
     rooms: on(env.ONLINE_ROOMS) && Boolean(env.ROOMS),
@@ -99,6 +104,7 @@ export function onlineConfig(env: Env): {
     live: on(env.ONLINE_LIVE) && Boolean(env.PRESENCE),
     accounts: accountsOn(env),
     accountProviders: accountProviders(env),
+    careerBoard: on(env.ONLINE_CAREERS) && on(env.ONLINE_BOARD) && Boolean(env.BOARD_DB),
   };
 }
 
@@ -139,7 +145,7 @@ function allowedOrigin(request: Request, url: URL, env: Env): string | null {
  * How long the answers anyone may share are kept, in the browser and in Workers caching at the edge (seconds): the
  * home page and the title screen read them on every view, and none of them is about the one asking
  */
-export const SHARED_ANSWER_S = { board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300, supportCredits: 600 } as const;
+export const SHARED_ANSWER_S = { careers: 30, career: 60, board: 30, circuit: 60, stats: 30, hallOfFame: 60, badges: 60, profile: 60, popular: 21_600, totals: 3600, publicStats: 3600, supportProgress: 300, supportCredits: 600 } as const;
 
 function headersFor(origin: string | null, sharedForS = 0): Record<string, string> {
   const headers: Record<string, string> = {
@@ -252,10 +258,13 @@ const tooMany = (origin: string | null): Response => json({ ok: false, error: "T
  */
 const busy = (origin: string | null): Response => json({ ok: false, error: "Busy" }, 503, origin);
 
-/** True when this address is past `limit` (a Workers rate-limit binding); without the binding nothing is limited */
-async function overLimit(limit: RateLimit | undefined, request: Request): Promise<boolean> {
+/**
+ * True when this address is past `limit` (a Workers rate-limit binding); without the binding nothing is limited.
+ * `prefix` counts the address apart on a shared binding (the career board's sends on BOARD_LIMIT, as reports do)
+ */
+async function overLimit(limit: RateLimit | undefined, request: Request, prefix = ""): Promise<boolean> {
   if (!limit) return false;
-  const { success } = await limit.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
+  const { success } = await limit.limit({ key: `${prefix}${request.headers.get("CF-Connecting-IP") ?? "unknown"}` });
   return !success;
 }
 
@@ -720,6 +729,41 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
     }
   }
 
+  // The career board (career-board.ts): careers sent at a season's end, a discipline's board, one career's seasons.
+  // Off (404) unless ONLINE_CAREERS and the lap boards are on
+  if (path === "/api/careers" || path.startsWith("/api/careers/")) {
+    if (!config.careerBoard || !env.BOARD_DB) return json({ ok: false, code: "off", error: "The career board is off" }, 404, origin);
+    const db = env.BOARD_DB;
+    try {
+      if (path === "/api/careers" && request.method === "POST") {
+        // Counted apart from lap uploads on the same binding, before the hourly count on the database
+        if (await overLimit(env.BOARD_LIMIT, request, "career:")) {
+          console.warn(JSON.stringify({ event: "career_refused", status: 429, code: "limited" }));
+          return json({ ok: false, code: "limited", error: "Too many careers sent, try again later" }, 429, origin);
+        }
+        const answer = await submitCareer({ db, ghosts: env.GHOSTS, now: Date.now }, request);
+        return json(answer.body, answer.status, origin);
+      }
+      if (request.method === "GET") {
+        if (await overLimit(env.PROFILE_LIMIT, request, "career:")) return json({ ok: false, code: "limited", error: "Too many requests, try again shortly" }, 429, origin);
+        if (path === "/api/careers") {
+          const answer = await listCareers(db, url);
+          // A page without a name is the same for everyone; one with a name says where that driver stands now
+          return json(answer.body, answer.status, origin, url.searchParams.has("name") ? 0 : SHARED_ANSWER_S.careers);
+        }
+        const id = /^\/api\/careers\/([^/]+)$/.exec(path);
+        if (id) {
+          const answer = await careerDetail(db, url, id[1]);
+          return json(answer.body, answer.status, origin, SHARED_ANSWER_S.career);
+        }
+      }
+      return json({ ok: false, code: "notFound", error: "Not found" }, 404, origin);
+    } catch (err) {
+      console.error("career board", err instanceof Error ? err.message : "error");
+      return json({ ok: false, code: "busy", error: "The career board had a problem. Try again in a moment" }, 500, origin);
+    }
+  }
+
   // A player's report of another driver in an online race (reports.ts)
   if (path === "/api/reports" && request.method === "POST") {
     if (!(config.races || config.rooms) || !env.BOARD_DB || !env.GHOSTS) return json({ ok: false, error: "Reports are off" }, 404, origin);
@@ -865,6 +909,23 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
         return json(answer.body, answer.status, origin);
       } catch (err) {
         console.error("admin supporter failed:", err instanceof Error ? err.message : "error");
+        return notFound(origin);
+      }
+    }
+    // The career board: one career of a driver's, or all of them (career-board.ts)
+    const careerDelete = /^\/api\/admin\/careers\/([^/]+)(?:\/([A-Za-z0-9_-]{1,48}))?$/.exec(path);
+    if (careerDelete && request.method === "DELETE" && env.BOARD_DB) {
+      let name: string;
+      try {
+        name = decodeURIComponent(careerDelete[1]);
+      } catch {
+        return json({ ok: false, error: "Invalid driver name" }, 400, origin);
+      }
+      try {
+        const answer = careerDelete[2] ? await adminDeleteCareer(env.BOARD_DB, name, careerDelete[2]) : await adminClearDriverCareers(env.BOARD_DB, name);
+        return json(answer.body, answer.status, origin);
+      } catch (err) {
+        console.error("admin career delete failed:", err instanceof Error ? err.message : "error");
         return notFound(origin);
       }
     }

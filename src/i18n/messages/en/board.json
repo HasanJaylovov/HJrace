@@ -186,5 +186,56 @@
     "lapTimes": "Every lap posted on this circuit, in any car with any setup. Your fastest one stays on the board.",
     "timeTrials": "A set circuit and car on the same rules for everyone: a new one each week, plus the Middle Gear board that stays. The week's fastest get medals.",
     "hallOfFame": "Who holds the fastest lap on each busy board, and the medals from every finished week of Time trials."
+  },
+  "career": {
+    "title": "Career board",
+    "disciplineLabel": "Discipline",
+    "listLabel": "Careers on the {discipline} board",
+    "seasons": "{count, plural, one {# season} other {# seasons}}",
+    "topSeries": "Highest: {series}",
+    "points": "{score} pts",
+    "total": "{count, plural, one {# career} other {# careers}}",
+    "openCareer": "Open {name}''s career",
+    "status": {
+      "active": "Racing",
+      "complete": "Complete",
+      "over": "Over"
+    },
+    "notOnBoard": "None of your careers in this discipline is on the board yet. Finish a season and it goes up.",
+    "oldSeasonsLeftOut": "{count, plural, one {# season you raced before the new scoring doesn''t count} other {# seasons you raced before the new scoring don''t count}} here.",
+    "oldCareerOff": "Careers raced only under the old scoring stay off the board.",
+    "empty": "No careers on this board yet. Finish a season to be the first.",
+    "loading": "Loading the career board",
+    "error": "The career board sent an answer I couldn''t read.",
+    "offline": "Couldn''t reach the career board. Check your connection.",
+    "closed": "The career board is closed right now.",
+    "retry": "Try again",
+    "more": "Show more",
+    "detail": {
+      "summary": "{score} pts over {count, plural, one {# season} other {# seasons}}",
+      "season": "Season {n}: {series}",
+      "attempt": "Attempt {attempt}",
+      "place": "P{position} of {grid}",
+      "promoted": "Promoted",
+      "roundsLabel": "Rounds of season {n}",
+      "round": "Round",
+      "circuit": "Circuit",
+      "finish": "Finish",
+      "multiplier": "Multiplier",
+      "score": "Points",
+      "dnf": "DNF",
+      "mult": "×{mult}",
+      "loading": "Loading this career",
+      "error": "Couldn''t load this career.",
+      "gone": "This career is no longer on the board."
+    },
+    "send": {
+      "placed": "Career sent to the board: P{rank} of {total}",
+      "later": "Couldn''t send your career to the board. I''ll try again after your next season.",
+      "taken": "Your driver name is taken on the online boards, so your career wasn''t sent. Change it in your profile and it goes after your next season.",
+      "name": "Your driver name can''t go on the online boards, so your career wasn''t sent.",
+      "banned": "This driver can''t post to the online boards.",
+      "refused": "The career board didn''t take this career."
+    }
   }
 }
