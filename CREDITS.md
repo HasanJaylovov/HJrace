@@ -55,6 +55,7 @@ People whose pull requests are in the game (the list the home page's About secti
   | Suzuki Liana model (`public/cars/liana/model/`) | Forza Motorsport 4's (Turn 10 Studios / Microsoft) via a 2015 Assetto Corsa conversion; **not licensed for redistribution** (see *Suzuki Liana*) |
   | Suzuki Liana sounds (`public/cars/liana/audio/`) | The 2015 conversion's sound bank, built from Assetto Corsa (Kunos Simulazioni) samples; **not licensed for redistribution** |
   | Dunsfold Aerodrome (`public/tracks/dunsfold/`) | AC conversion v1.01 by **ACU** (2015, via AssettoCorsa.club); no licence or permission on record (see *Optional circuits*) |
+  | Daytona International Speedway (`public/tracks/daytona/`) | Daytona by **joaozinfilipin373** (OverTake), an rFactor track whose files are a Simraceway track folder; no licence or permission on record (see *Optional circuits*) |
   | Suzuki Liana physics data (in `src/lib/sim/road/SuzukiLianaConfig.ts`) | By **alekabul** ([https://www.overtake.gg/members/alekabul.294399/](https://www.overtake.gg/members/alekabul.294399/)), used with permission |
   | MTRacing 496R model, sounds and physics data (`public/cars/mtr-496r/`, `src/lib/sim/proto/Mtr496rConfig.ts`) | By **munyuturbo** ([https://www.overtake.gg/members/munyuturbo.1202939/](https://www.overtake.gg/members/munyuturbo.1202939/), [https://www.patreon.com/cw/MTRacing651](https://www.patreon.com/cw/MTRacing651)), used with permission |
   | Nissan Skyline GT-R R33 JGTC and Skyline GT-R R32 JTCC models, liveries, sounds and physics data (`public/cars/nissan-r33-jgtc/`, `public/cars/nissan-r32-jtcc/`, `src/lib/sim/classic/`) | By **gregsediting** ([https://www.patreon.com/cw/gregsediting](https://www.patreon.com/cw/gregsediting)), used with permission |
@@ -309,6 +310,10 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
 #### Dunsfold Aerodrome (`public/tracks/dunsfold/`)
 
 * `"Dunsfold Aerodrome"`: AC Conversion v1.01 by **ACU** (2015, via [AssettoCorsa.club](https://assettocorsa.club/)) (`dunsfold`). No licence or permission on record. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), plus the mod's own surface names mapped to road and run-off, the barriers opened where the lap passes beside and across itself, and run-off over the other leg's tarmac counted as road.
+
+#### Daytona International Speedway (`public/tracks/daytona/`)
+
+* `"Daytona"` ([https://www.overtake.gg/downloads/daytona.81385/](https://www.overtake.gg/downloads/daytona.81385/)) by **[joaozinfilipin373](https://www.overtake.gg/members/joaozinfilipin373.2162858/)** (`daytona`, the road course). No licence or permission on record. Made for rFactor: its archive is a Simraceway track folder (`Simraceway Tracks/Daytona`, its game database carrying that game's track and mod ids and its scene that game's paths), so it likely comes from Simraceway. Read from the mod's own scene, meshes and AI waypoints (`scripts/tracks/extract_rf1_track.py`, after `scripts/tracks/unpack_rf1_mas.py` unpacks its `.mas` archive) and built with `scripts/tracks/build_blender_track.py`. Its banked tarmac, patches and infield asphalt drive as road, its paddock roads and paving as run-off and its rumble strips as kerbs. Its road's rows take the mod's own road heights across the crease between the apron and the 31° banking, and its outside wall, standing square to the banking, is the barrier there.
 
 ### Surface detail textures (`public/surface/`)
 
