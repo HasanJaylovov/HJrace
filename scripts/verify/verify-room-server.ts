@@ -8,7 +8,7 @@
  * The Durable Object's state and sockets are stood in for by plain objects.
  */
 import { handleApi, onlineConfig } from '../../cloudflare/api/index';
-import { MAX_GUESTS, RoomServer } from '../../cloudflare/api/room';
+import { MAX_GUESTS, MAX_WATCHERS, RoomServer } from '../../cloudflare/api/room';
 import { cleanIceServers, generateIceServers } from '../../cloudflare/api/turn';
 import type { Env } from '../../cloudflare/api/types';
 import { readFileSync } from 'node:fs';
@@ -169,6 +169,17 @@ async function main() {
   const extra = new FakeSocket();
   await fullRoom.connect('guest', '', extra);
   check(`guest ${roomSeats} (car ${roomSeats + 1}) is told the room is full`, extra.last()?.t === 'full' && extra.closed !== null && seatedGuests.every((g) => g.closed === null));
+  // Spectators: a seat of their own past a full grid, a few at most
+  const watchers: FakeSocket[] = [];
+  for (let i = 0; i < MAX_WATCHERS; i++) {
+    const w = new FakeSocket();
+    watchers.push(w);
+    await fullRoom.connect('guest', '', w, 'private', PROTOCOL_VERSION, undefined, true);
+  }
+  check('spectators get in when the grid is full', watchers.every((w) => w.last()?.t === 'welcome' && w.closed === null));
+  const fifth = new FakeSocket();
+  await fullRoom.connect('guest', '', fifth, 'private', PROTOCOL_VERSION, undefined, true);
+  check(`spectator ${MAX_WATCHERS + 1} is told the room is full`, fifth.last()?.t === 'full' && fifth.closed !== null);
 
   // The grid seats the servers know against the circuits' own track data, where this checkout has it
   {
@@ -254,6 +265,20 @@ async function main() {
     const pings = (ws: FakeSocket) => ws.sent.filter((m) => m.ctl).map((m) => `${(m.ctl as { type: string }).type}:${m.from}`);
     check('relay: a ping goes to every other player, a pong to the one it answers', pings(bh).join() === 'ping:peer_g1' && pings(players[1].ws).join() === 'pong:peer_g2' && pings(players[3].ws).join() === 'ping:peer_g1', `${pings(bh)} / ${pings(players[1].ws)}`);
     check('relay: nobody pongs as another, and nothing but pings and pongs goes this way', !players.some((p) => pings(p.ws).some((x) => x.includes('peer_g3') || x.startsWith('lobby'))));
+    // A spectator: no car to pass on and none passed to it (the host sends it the cars itself), the clock all the same
+    const fan = new FakeSocket();
+    await big.connect('guest', 'guesttokenfanabcdef', fan, 'private', V, undefined, true);
+    await big.webSocketMessage(fan, JSON.stringify({ t: 'join', peerId: 'peer_fan' }));
+    for (const p of players) p.ws.sent.length = 0;
+    fan.sent.length = 0;
+    await big.webSocketMessage(fan, carState('peer_fan'));
+    for (const p of players) await big.webSocketMessage(p.ws, carState(p.id));
+    while (ticks.length > 0) ticks.shift()!();
+    check('relay: a spectator\'s socket is sent no cars and passes none on', fan.binaryMessages === 0 && !players.some((p) => carsOf(p.ws).includes('peer_fan')), `${fan.binaryMessages}`);
+    await big.webSocketMessage(players[1].ws, JSON.stringify({ ctl: { type: 'ping', t0: 7 }, from: 'peer_g1' }));
+    check('relay: a spectator hears the clock', pings(fan).join() === 'ping:peer_g1', pings(fan).join());
+    check('relay: a spectator doesn\'t count as a car', players.every((p) => told(p.ws).length === 0));
+    await big.webSocketClose(fan, 1000);
     // Kicked: off the road at once, and the room recounts
     for (const p of players) p.ws.sent.length = 0;
     await big.webSocketMessage(players[7].ws, carState('peer_g7'));
