@@ -11,6 +11,10 @@ Private rooms have what a league needs on race night: a room code that stays the
 
 A code is free whenever nobody is hosting it. If someone else has it open, you're told so; pick another or wait.
 
+### Car numbers and teams
+
+In the lobby, the host presses **Number and team** beside a driver to give them a car number (up to 3 digits; `07` and `7` are different numbers) and a team. Two drivers in the room can't have the same number. The entry list is kept on the host's device by driver name, so the same driver gets the same number and team every race night, as long as the same person hosts on the same browser. Numbers show in the lobby and on the spectators' running order, and numbers and teams go into the results file, so the standings page picks up the teams by itself.
+
 Passwords need the game's `https` address and the room server. Rooms paired by the public broker (self-hosted copies without the online backend) can't check a password, so the game refuses to open one rather than open it to anyone.
 
 ## During the race
@@ -102,7 +106,7 @@ Export again once the result is final if cars were still running when you first 
 - **Dropped rounds**: each driver's worst rounds are left out of their total, a missed round first.
 - **AI drivers**: left out by default, and the drivers keep their places among themselves.
 
-Equal points are split on count-back: more wins, then more second places, and so on. The **Entry list** puts drivers in teams (a team scores all its drivers' points, dropped rounds too) and joins a driver who raced under another name. A race added twice is one round, and a file that isn't the host's or isn't final is marked.
+Equal points are split on count-back: more wins, then more second places, and so on. Teams and car numbers come from the room's entry list in the results files; the page's **Entry list** can set a driver's team itself (a team scores all its drivers' points, dropped rounds too) and joins a driver who raced under another name. A race added twice is one round, and a file that isn't the host's or isn't final is marked.
 
 The season is kept in your browser. **Save championship file** writes it to one `librecorsa-championship/1` file, with the rounds, points and entry list in it: send it to the league and anyone can open it on the same page for the same table. **Download CSV** and **Copy for Discord** give the standings for a spreadsheet or a Discord message. Nothing is uploaded.
 
@@ -133,7 +137,7 @@ The season is kept in your browser. **Save championship file** writes it to one 
   "classification": [
     {
       "position": 1,
-      "driver": { "code": "ALP", "name": "Alp" },
+      "driver": { "code": "ALP", "name": "Alp", "number": "07", "team": "Northlight" },
       "car": "amg-gt3",
       "grid": 2,
       "status": "finished",
@@ -180,7 +184,7 @@ One entry per car, in finishing order.
 
 | Field | Meaning |
 |---|---|
-| `driver` | `code` and `name` as raced; `ai: true` for a room's AI driver. |
+| `driver` | `code` and `name` as raced; `ai: true` for a room's AI driver; `number` (1 to 3 digits, a string) and `team` from the room's entry list, when the host gave them. |
 | `car` | The car's model id, when known. |
 | `grid` | Starting place, 1 for pole. |
 | `status` | `finished`, `dnf`, `dq`, or `running` (not final yet). |
