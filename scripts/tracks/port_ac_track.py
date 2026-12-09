@@ -97,6 +97,8 @@ AC_TRACKS = {
         'physicsOverridesFirst': True,
         # Chang's drawn asphalt uses Material #31 and Material #924 (tarmac2.dds); 04ROAD's concrete.dds is paddock
         'roadMaterialsByTexture': True,
+        # Its physical road (296k triangles) models the asphalt's own bumps: driven as it is (use_mod_road_surface)
+        'modRoadSurface': True,
         # Turn 1 exit (~19.5 m) and Turn 3 entry (~25 m) widen to roughly twice the 12.8 m median width
         'maxWidthM': 26.0,
         'maxWidthRatio': 2.2,
@@ -5002,6 +5004,126 @@ def build_ac_track(tid, cfg, args):
     return build_from_sources(tid, cfg, args, src)
 
 
+# `modRoadSurface`: the other surfaces follow the mod's road where they meet it, in full within this far past the road's
+# edge and fading out by this far (m)
+MOD_ROAD_FIT_FULL_M = 1.0
+MOD_ROAD_FIT_FADE_M = 5.0
+
+
+def _soup_top(soup, x, z, y_ref, window):
+    """The highest surface of `soup` under (x, z) within `window` of `y_ref`, or None (what a wheel's ray finds)"""
+    best = None
+    for h, _, _ in soup.hits(x, z):
+        if abs(h - y_ref) <= window and (best is None or h > best):
+            best = h
+    return best
+
+
+def use_mod_road_surface(extra, road_tris, off, xz, rgt, width):
+    """`modRoadSurface`: the cars drive on the mod's own road, as the game it was made for does, rather than on the road
+    built from the samples. A mod with a dense road mesh models the road's own bumps (a dedicated physics road, often
+    subdivided and given a centimetre or two of noise), which the samples' 5 m rows and the profile smoothing leave out
+    while adding kinks of their own at every row. `Track_Surface_Road` becomes the mod's road triangles that lie over
+    the built road (its paddock, service roads and other layouts' stretches stay run-off as they were), and every other
+    surface and the road collider are moved up or down by how far the mod's road lies from the built one at the
+    nearest point of the road: in full within MOD_ROAD_FIT_FULL_M of its edge, fading out by MOD_ROAD_FIT_FADE_M, so
+    kerbs, run-off and grass meet it without a step. `xz`, `rgt`, `width`: the rows the colliders were built from
+    (source world). A mod with a coarse or untidy road is better served by finer rows (`colliderRowsPerSample`)"""
+    i_road = next((i for i, e in enumerate(extra) if e[0] == 'Track_Surface_Road'), None)
+    if i_road is None or not road_tris:
+        log('  mod road surface: no built road or no mod road, left as built')
+        return
+    _, P, F, ex_road = extra[i_road]
+    P = np.asarray(P, np.float64)
+    F = np.asarray(F, np.int64).reshape(-1, 3)
+    ours = srf.TriSoup(P[F], np.zeros(len(F), np.int32), np.zeros((len(F), 3), np.uint8))
+    T = np.concatenate(road_tris, 0).astype(np.float64) - np.asarray(off, np.float64)
+    nrm = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    ln = np.linalg.norm(nrm, axis=1)
+    flat = (ln > 1e-9) & (np.abs(nrm[:, 1]) > 0.35 * np.maximum(ln, 1e-12))
+    cen = T.mean(1)
+    over = np.zeros(len(T), bool)
+    for t in np.nonzero(flat)[0]:
+        h = _soup_top(ours, cen[t, 0], cen[t, 2], cen[t, 1], 0.5)
+        over[t] = h is not None
+    T = T[over]
+    if not len(T):
+        log('  mod road surface: none of the mod road lies over the built road, left as built')
+        return
+    mod = srf.TriSoup(T, np.zeros(len(T), np.int32), np.zeros((len(T), 3), np.uint8))
+    # welded at 0.1 mm, each vertex where the mod has it
+    _, first, inv = np.unique(np.round(T.reshape(-1, 3) * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    V = T.reshape(-1, 3)[first]
+    idx = inv.reshape(-1).astype(np.uint32)
+
+    # Where the mod's road lies from the built one, at points across the rows
+    xz_g = np.asarray(xz, np.float64) - np.asarray(off, np.float64)[[0, 2]]
+    rgt = np.asarray(rgt, np.float64)
+    tan = np.stack([rgt[:, 1], -rgt[:, 0]], 1)
+    hw = np.asarray(width, np.float64) / 2
+    tree = cKDTree(xz_g)
+    cache = {}
+
+    def delta_at(qx, qz, y_ref):
+        key = (round(qx * 4), round(qz * 4))
+        if key not in cache:
+            ho = _soup_top(ours, qx, qz, y_ref, 1.0)
+            hm = _soup_top(mod, qx, qz, ho, 0.3) if ho is not None else None
+            cache[key] = None if hm is None else hm - ho
+        return cache[key]
+
+    def shift(v):
+        _, i = tree.query(v[[0, 2]])
+        d = v[[0, 2]] - xz_g[i]
+        lat = float(d @ rgt[i])
+        along = float(d @ tan[i])
+        out = max(0.0, abs(lat) - hw[i])
+        if out >= MOD_ROAD_FIT_FADE_M:
+            return 0.0
+        w = 1.0 if out <= MOD_ROAD_FIT_FULL_M else 1.0 - (out - MOD_ROAD_FIT_FULL_M) / (MOD_ROAD_FIT_FADE_M - MOD_ROAD_FIT_FULL_M)
+        # the nearest point on the road, stepping in from its edge where the mod's road stops short of the built one
+        for inset in (0.1, 0.6, 1.2, 2.0):
+            lc = float(np.clip(lat, -(hw[i] - inset), hw[i] - inset))
+            q = xz_g[i] + tan[i] * along + rgt[i] * lc
+            dlt = delta_at(q[0], q[1], v[1])
+            if dlt is not None:
+                return w * dlt
+        return 0.0
+
+    moved = {}
+    for k, (name, pos, ind, ex) in enumerate(extra):
+        if k == i_road or not len(ind) or not (name.startswith('Track_Surface_') or name == 'Track_Collider_Road'):
+            continue
+        if ex.get('_visible') or ex.get('_material') is not None:
+            continue
+        pos = np.array(pos, np.float64)
+        dy = np.array([shift(v) for v in pos])
+        pos[:, 1] += dy
+        extra[k] = (name, pos, ind, ex)
+        moved[name] = float(np.abs(dy).max()) if len(dy) else 0.0
+    extra[i_road] = ('Track_Surface_Road', V, idx, ex_road)
+
+    # How much of the built road the mod's covers, and how far apart the two lie, across the rows
+    gaps, diffs, n = 0, [], 0
+    for i in range(0, len(xz_g), 2):
+        for f in np.linspace(-0.9, 0.9, 7):
+            q = xz_g[i] + rgt[i] * f * hw[i]
+            ho = _soup_top(ours, q[0], q[1], 1e9, 2e9)
+            if ho is None:
+                continue
+            n += 1
+            hm = _soup_top(mod, q[0], q[1], ho, 0.3)
+            if hm is None:
+                gaps += 1
+            else:
+                diffs.append(abs(hm - ho))
+    diffs = np.array(diffs) if diffs else np.zeros(1)
+    log(f'  mod road surface: {len(F)} built road triangles -> {len(idx) // 3} of the mod\'s; it covers '
+        f'{100 * (1 - gaps / max(n, 1)):.1f} % of the built road (the road collider fills the rest), lying '
+        f'{1000 * np.median(diffs):.0f} mm from it (p95 {1000 * np.percentile(diffs, 95):.0f} mm); moved to meet it: '
+        + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()))
+
+
 def write_physics_glb(extra_meshes, out_path):
     """`--physics-only`: the circuit's hidden physics meshes alone, laid out as write_ac_glb appends them, for
     scripts/tracks/swap-track-physics.mjs to put into its built model in place of the ones it has"""
@@ -5644,6 +5766,8 @@ def build_from_sources(tid, cfg, args, src):
                 log('  modelled kerbs: none built, the kerb surface keeps its rise cap and ripple')
         elif use_scan_kerbs:
             build_ac_kerb_mesh(phys_tris['kerb'], xz, tan2, rgt2, yc, width, ds, off, extra)
+        if cfg.get('modRoadSurface'):
+            use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
         if physics_only:
             write_physics_glb(extra, os.path.join(out_dir, f'{tid}.physics.glb'))
             return data
