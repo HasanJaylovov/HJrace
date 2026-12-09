@@ -2518,7 +2518,14 @@ def port_events_from_bank(
             values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
             sname, raw = (bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[rec["wav"]]))
             used_samples.add(f"trans:{sname}")
-            loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            # `maxLoopS`: a whole recording longer than that looped seamlessly at that length instead, for a steady one
+            # whose every second sounds alike (the 496R's 172 s whine: within 0.1 dB and 1 dB per octave over each 10 s
+            # of it, and alone over the bank's size budget whole)
+            max_loop_s = float(tr.get("maxLoopS", 0.0))
+            if whole and max_loop_s > 0.0 and len(raw) > max_loop_s * RATE:
+                loop = make_seamless_loop(raw, max_loop_s, XFADE_S, RATE)
+            else:
+                loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
             native = rms(raw)
             stages = chain_effects(tables, rec["chain"], values_ref) if track_fx else []
             # `liveEq`: its three-band EQs left to the player, which runs them after the pitch change as the runtime does
