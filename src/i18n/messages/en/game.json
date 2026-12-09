@@ -962,6 +962,8 @@
     "reasonRaceDirector": "Race director's decision",
     "reasonFcy": "Speeding under the full-course yellow",
     "reasonVsc": "Too fast under the virtual safety car",
+    "reasonRedFlag": "Speeding under the red flag",
+    "reasonNeutralPass": "Overtaking under the full-course yellow or safety car",
     "reasonUnserved": "Penalty not served in time",
     "carWarning": "{car} · warning",
     "yourDriveThrough": "Drive-through penalty",
@@ -993,7 +995,8 @@
     "greenIn": "Green in {seconds} s",
     "fcySpeeding": "Speeding under the full-course yellow",
     "vscDelta": "Virtual safety car delta",
-    "redSpeeding": "Speeding under the red flag"
+    "redSpeeding": "Speeding under the red flag",
+    "passNotGivenBack": "Place not given back to {car}"
   },
   "connection": {
     "raceClosed": "That race is about to start. You are in time for the next one.",

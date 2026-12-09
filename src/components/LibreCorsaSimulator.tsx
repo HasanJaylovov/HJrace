@@ -1497,6 +1497,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const spectating = !mp.inScheduledRace && !start.grid.includes(mp.localPeerId);
       const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster, { spectating });
       race.setRaceFlag(mp.lobby?.raceFlag);
+      // The car's own penalties under the race director's flag go to the host, which calls them
+      race.onFlagPenalty = ({ n, why }) => void mp.sendFlagPenalty(n, why);
       // Who raced what, for the results file: the lobby as the lights came on (players may leave before the flag)
       const carOf = new Map((mp.lobby?.players ?? []).map((p) => [p.peerId, p.vehicle] as const));
       raceDriversRef.current = {
@@ -2813,6 +2815,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const next = race?.directorHost ? race.showFlag(msg.flag) : null;
       if (next) mp.setRaceFlag(next);
     };
+    // A car's own penalty under the flag, made race control's call here (so a race director can take it back)
+    mp.onFlagPenalty = (from, msg) => {
+      const race = raceFor(msg.id);
+      if (race?.directorHost && race.flagCall(from, msg.why, msg.n)) setDirectorCalls(race.allCalls());
+    };
     mp.onContactReport = (peerId, msg) => {
       const race = raceFor(msg.id);
       if (race?.stewardHost) race.stewardContact(peerId, msg.other, msg.t, msg.closing, mp.hostNowMs());
@@ -2837,6 +2844,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       mp.onSteward = undefined;
       mp.onDirectorCall = undefined;
       mp.onFlagRequest = undefined;
+      mp.onFlagPenalty = undefined;
       mp.onContactReport = undefined;
       mp.onPeerState = undefined;
       window.clearInterval(timer);

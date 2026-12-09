@@ -60,6 +60,7 @@ import {
   type ControlEnvelope,
   type ControlMessage,
   type DirectorAction,
+  type FlagPenaltyWhy,
   type LobbyPlayer,
   type LobbySettings,
   type LobbyState,
@@ -646,6 +647,8 @@ export class MultiplayerSyncManager {
   public onDirectorCall?: (peerId: string, msg: Extract<ControlMessage, { type: 'director' }>) => void;
   /** A room's host: a race director among its members asks for a flag (the host shows it) */
   public onFlagRequest?: (peerId: string, msg: Extract<ControlMessage, { type: 'race_flag' }>) => void;
+  /** A room's host: a car's own judging found a penalty under the race director's flag (the host makes the call) */
+  public onFlagPenalty?: (peerId: string, msg: Extract<ControlMessage, { type: 'flag_penalty' }>) => void;
   /** Every other player's state as it arrives, on the host's clock (a room's host feeds its race control with it) */
   public onPeerState?: (pkt: NetworkVehiclePacket, hostMs: number) => void;
   /**
@@ -2507,6 +2510,14 @@ export class MultiplayerSyncManager {
     return true;
   }
 
+  /** A guest's car: its own penalty under the race director's flag, to the host (which makes the call) */
+  public sendFlagPenalty(n: number, why: FlagPenaltyWhy): boolean {
+    const race = this.activeRace;
+    if (this.isHost || !race || !this.hostId) return false;
+    this.sendControl({ type: 'flag_penalty', id: race.id, n, why }, this.hostId);
+    return true;
+  }
+
   /** A race director who is not the host: a flag over the race in progress, asked of the host */
   public sendFlagRequest(flag: RaceFlagRequest): boolean {
     const race = this.activeRace;
@@ -2936,6 +2947,10 @@ export class MultiplayerSyncManager {
         break;
       case 'race_flag':
         if (this.isHost && this.members.get(from)?.director && this.activeRace?.id === msg.id) this.onFlagRequest?.(from, msg);
+        break;
+      case 'flag_penalty':
+        // A car's report of its own penalty: only about itself (the sender), for the race in progress
+        if (this.isHost && this.members.has(from) && this.activeRace?.id === msg.id) this.onFlagPenalty?.(from, msg);
         break;
       case 'quali_lap':
         if (this.isHost && this.activeQualifying && msg.id === this.activeQualifying.id) {

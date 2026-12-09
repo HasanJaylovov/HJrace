@@ -33,9 +33,9 @@ import {
 import { StewardClient } from "@/lib/net/steward/steward-client";
 import { RaceSteward } from "@/lib/net/steward/race-steward";
 import type { StatePacketLike } from "@/lib/net/steward/car-history";
-import type { DirectorAction, RaceFlagRequest, RaceFlagState, StewardCall } from "@/lib/net/wire";
+import type { DirectorAction, FlagPenaltyWhy, RaceFlagKind, RaceFlagRequest, RaceFlagState, StewardCall } from "@/lib/net/wire";
 import { PenaltyServing, DRIVE_THROUGH_LAPS, type ServingCar } from "@/lib/net/steward/penalty-serving";
-import { FlagJudge, flagNow, nextFlag, type FlagJudgeView } from "@/lib/net/steward/race-flags";
+import { FLAG_PENALTY_S, FlagJudge, FlagPassJudge, flagNow, GIVE_BACK_S, nextFlag, RED_LIMIT_KMH, type FlagJudgeView, type PassCar } from "@/lib/net/steward/race-flags";
 import { LapLog, type LoggedLap } from "@/lib/net/lap-log";
 import type { IncidentRecord } from "@/lib/net/results-export";
 import { finalLapsAt, lapsToRun, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedCloseS } from "@/lib/sim/race-length";
@@ -54,6 +54,8 @@ const NO_SHOW_DNF_S = 30;
 export const DIRECTOR_CALL_BASE = 100_000;
 /** The longest time penalty the race director gives in one call (s) */
 export const DIRECTOR_MAX_PENALTY_S = 300;
+/** Flag penalties the room's host makes for one car in a race at most (each car reports its own) */
+const MAX_FLAG_CALLS = 20;
 
 export type { DirectorAction };
 
@@ -543,8 +545,17 @@ export class MultiplayerRace {
   private servingAtS: number | null = null;
   /** The race's flag as the host's lobby has it (race-flags.ts), and this car's own judging under it */
   private readonly flagJudge = new FlagJudge();
-  /** Time penalties this car took for speeding under a flag (s), with its finish */
-  flagPenaltyS = 0;
+  /** The player's places taken under a yellow or safety car, to give back (race-flags.ts) */
+  private readonly passJudge = new FlagPassJudge();
+  /**
+   * The car's own judging found a penalty under the flag numbered `n` (race-flags.ts): it goes to the room's host,
+   * which makes it race control's call (multiplayer-sync.ts `sendFlagPenalty`). The host's own car calls it itself
+   */
+  onFlagPenalty?: (penalty: { n: number; why: FlagPenaltyWhy }) => void;
+  /** The host: every flag this race showed, by number, so a car's report names one that was out */
+  private readonly flagKinds = new Map<number, RaceFlagKind>();
+  /** The host: flag penalties made per car this race */
+  private readonly flagCallsBy = new Map<string, number>();
   /** The chequered flag came out early: the race's laps */
   private flagLaps: number | null = null;
   /** The player's own drive-throughs and stop-gos still to serve: their call, and the laps it has to be done by */
@@ -1314,6 +1325,7 @@ export class MultiplayerRace {
     const f = flag && flag.id === this.start.id ? flag : null;
     const was = this.flagJudge.current;
     this.flagJudge.set(f);
+    if (f) this.flagKinds.set(f.n, f.kind);
     if (f?.kind === "chequered" && f.laps !== undefined && this.flagLaps === null) {
       this.flagLaps = f.laps;
       if (this.book) chequerBook(this.book, f.laps);
@@ -1338,28 +1350,84 @@ export class MultiplayerRace {
   flagTick(dtS: number, speedMs: number, ownKmh: number, judged: boolean): void {
     const frame = this.latestFrame;
     if (!frame || frame.phase !== "racing") return;
-    const penaltiesOn = this.start.rules?.penalties !== false;
-    const added = this.flagJudge.tick({
-      dtS,
-      raceTimeS: frame.raceTimeS,
-      speedMs,
-      ownKmh,
-      inPit: this.playerInPit,
-      judged: judged && !this.spectating && this.lapClock.finishTimeS === null && this.stewards.selfOut === null,
-    });
-    if (added > 0) {
-      const kind = this.flagJudge.view().now.kind;
-      const detail = tx(kind === "vsc" ? "game.raceFlags.vscDelta" : kind === "red" ? "game.raceFlags.redSpeeding" : "game.raceFlags.fcySpeeding");
-      if (penaltiesOn) {
-        this.flagPenaltyS += added;
-        this.announceLocalPenalty(added, detail);
-      } else this.announceLocal("warning", tx("game.raceControl.warning"), detail);
+    const judging = judged && !this.spectating && this.lapClock.finishTimeS === null && this.stewards.selfOut === null;
+    const added = this.flagJudge.tick({ dtS, raceTimeS: frame.raceTimeS, speedMs, ownKmh, inPit: this.playerInPit, judged: judging });
+    const view = this.flagJudge.view();
+    const now = view.now;
+    if (added > 0 && (now.kind === "fcy" || now.kind === "vsc" || now.kind === "red")) {
+      this.flagPenalty(now.kind, tx(now.kind === "vsc" ? "game.raceFlags.vscDelta" : now.kind === "red" ? "game.raceFlags.redSpeeding" : "game.raceFlags.fcySpeeding"));
     }
+    const paceMs = now.kind === "vsc" ? (view.targetKmh ?? 0) / 3.6 : (now.limitKmh ?? RED_LIMIT_KMH) / 3.6;
+    const due = this.passJudge.tick({
+      raceTimeS: frame.raceTimeS,
+      now,
+      paceMs,
+      ownDistM: this.lapClock.distM,
+      ownInPit: this.playerInPit,
+      judged: judging,
+      cars: this.passCars(),
+    });
+    for (const o of due) this.flagPenalty("pass", tx("game.raceFlags.passNotGivenBack", { car: o.code }));
   }
 
-  /** The player's own penalties so far (s): its own judging's and those under a flag */
+  /**
+   * A penalty the car's own judging found under the flag: race control's call, made by the host (this host's own car
+   * makes it here). With the room's penalties off, a warning
+   */
+  private flagPenalty(why: FlagPenaltyWhy, detail: string): void {
+    const n = this.flagJudge.current?.n;
+    if (this.start.rules?.penalties === false || n === undefined) {
+      this.announceLocal("warning", tx("game.raceControl.warning"), detail);
+      return;
+    }
+    if (this.directorHost) this.flagCall(this.localPeerId, why, n);
+    else this.onFlagPenalty?.({ n, why });
+  }
+
+  /** The other cars as the player's pass judging sees them */
+  private passCars(): PassCar[] {
+    const out: PassCar[] = [];
+    for (const r of this.remote.values()) {
+      const f = this.flagState.get(r.id);
+      out.push({
+        id: r.id,
+        code: r.code,
+        distM: r.distM,
+        speedMs: r.speedMs,
+        inPit: f?.pit === true,
+        out: r.finishTimeS !== null || r.dnf === true || f?.stale === true || this.stewards.isOut(r.id),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * The room's host: a car's penalty under flag number `n` from its own judging (or the host's own car's), made race
+   * control's call: a time penalty the race director can take back. Null when the race has no such flag (or not of
+   * that kind), the car isn't racing, penalties are off, or the car has reported too many
+   */
+  flagCall(peer: string, why: FlagPenaltyWhy, n: number): StewardCall | null {
+    const book = this.book;
+    const frame = this.latestFrame;
+    if (!book || book.final || !this.sendDirector || !frame || frame.phase !== "racing") return null;
+    if (this.start.rules?.penalties === false || !book.grid.includes(peer) || book.reports[peer] || this.directorDq.has(peer)) return null;
+    const kind = this.flagKinds.get(n);
+    if (!kind || (why === "pass" ? kind !== "fcy" && kind !== "vsc" : kind !== why)) return null;
+    const count = this.flagCallsBy.get(peer) ?? 0;
+    if (count >= MAX_FLAG_CALLS) return null;
+    this.flagCallsBy.set(peer, count + 1);
+    const reason = why === "vsc" ? "vsc" : why === "red" ? "red_flag" : why === "pass" ? "neutral_pass" : "fcy";
+    const call: StewardCall = { n: this.nextDirectorN(), kind: "time_penalty", reason, peer, atS: frame.raceTimeS, seconds: FLAG_PENALTY_S };
+    this.directorTime.set(call.n, { peer, seconds: FLAG_PENALTY_S });
+    this.applyStewardCall(call);
+    this.sendDirector(call);
+    this.updateTally();
+    return call;
+  }
+
+  /** The player's own penalties so far (s), its own judging's (race control's are the host's, in its book) */
   get totalPenaltyS(): number {
-    return this.penaltyS + this.flagPenaltyS;
+    return this.penaltyS;
   }
 
   private announceFlag(f: RaceFlagState): void {
@@ -1423,6 +1491,12 @@ export class MultiplayerRace {
     if (raceFlag?.kind === "fcy" || raceFlag?.kind === "red") out.yellow = true;
     const toServe = this.spectating ? undefined : this.toServeStatus();
     if (toServe) out.toServe = toServe;
+    // A place taken under the yellow or safety car, to give back
+    const owed = this.spectating ? null : this.passJudge.first();
+    if (owed) {
+      const remainingS = Math.max(0, owed.dueS - raceTimeS);
+      out.giveBack = { code: owed.code, double: false, remainingS, progress: Math.min(1, Math.max(0, 1 - remainingS / GIVE_BACK_S)) };
+    }
     return out;
   }
 
