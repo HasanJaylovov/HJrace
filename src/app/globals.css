@@ -1442,6 +1442,11 @@ body {
   bottom: 18px;
   width: min(420px, calc(100vw - 36px));
 }
+/* A league's broadcast feed (broadcast-feed.ts): no pointer on the picture (the password field keeps its own) */
+html[data-lc-broadcast] body,
+html[data-lc-broadcast] canvas {
+  cursor: none;
+}
 html[data-bmc-code] #bmc-iframe {
   top: auto !important;
   bottom: calc(var(--lc-bmc-code-h, 0px) + 28px) !important;

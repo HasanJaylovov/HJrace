@@ -116,6 +116,8 @@ import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
 import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
+import { isBroadcastFeed } from "@/lib/net/broadcast-feed";
+import { BroadcastCard, type BroadcastResult } from "./hud/BroadcastCard";
 import { hasDriveLink, takeCareerLink, takeDriveLink } from "@/lib/home/drive-link";
 import { CAMERA_MODES, DEFAULT_DRIVING_CAMERA, nextCameraMode } from "@/lib/render/camera-modes";
 import { clampTyreSetup, saveTyreSetup } from "@/lib/sim/tyre-setup";
@@ -150,7 +152,7 @@ import { nameProblem } from "@/lib/net/name-filter";
 import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
 import { signalBoardLap } from "@/components/hud/BoardWidget";
-import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
+import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceResultEntry, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { backToLobbyAfterKeptReplay } from "@/lib/sim/replay-buffer";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type RunResetReason, type SessionRace } from "@/lib/drive-session";
 import { prepareWebGPURenderer, rendererFor, rendererOverride, wantsHdrOutput, webgpuHeldBackInFirefox, type PreparedRenderer, type RendererRequest } from "@/lib/render/webgpu-renderer";
@@ -585,6 +587,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const pendingRaceRef = useRef(false);
   const [launchHint, setLaunchHint] = useState(false);
   const [inviteRoom, setInviteRoom] = useState<string | null>(null);
+  /**
+   * A league's broadcast feed (broadcast-feed.ts): the room it watches, from its link (null: an ordinary page). Only the
+   * race and, between races, its card show
+   */
+  const [broadcastRoom, setBroadcastRoom] = useState<string | null>(null);
+  const broadcast = broadcastRoom !== null;
+  /** The last race the broadcast feed watched to its final result, for its card between races */
+  const [broadcastResult, setBroadcastResult] = useState<BroadcastResult | null>(null);
 
   const [peerStats, setPeerStats] = useState<PeerNetStats[]>([]);
   /** Banner/toast shown when joining a class-locked lobby auto-switches the player's car or blocks a mismatched pick */
@@ -2289,7 +2299,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * title, and an invite's room joined, as the press did
    */
   const handleLoadingStart = useCallback(() => {
-    const now = canUnlockNow(pageActivation());
+    // (a broadcast feed tries at once: OBS's browser source plays sound with no press, and nobody presses one there)
+    const now = canUnlockNow(pageActivation()) || broadcast;
     if (now) session?.unlockAudio();
     setSoundOnInput({ session, hint: !now, done: false });
     // A race taken up from the loading screen has already left it: never send that session to the title
@@ -2306,7 +2317,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // In streamer mode the invite's code leaves the address bar once it is joined
       if (loadStreamerMode()) stripInviteRoomFromUrl();
     }
-  }, [session, setPhase, inviteRoom, driveLink, handleTitleStart]);
+  }, [session, setPhase, inviteRoom, driveLink, handleTitleStart, broadcast]);
   const handleLoadingDone = useCallback(() => {
     setLoadingVisible(false);
     setSwapCover(null);
@@ -2640,6 +2651,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setSettings(loaded);
     setOnboarded(loadOnboarded());
     setInviteRoom(roomFromUrl());
+    // A broadcast feed joins its room as a spectator, and the page shows no cursor
+    if (isBroadcastFeed()) {
+      setBroadcastRoom(roomFromUrl());
+      getMultiplayerManager().setWatching(true);
+      setWatchingRoom(true);
+      document.documentElement.dataset.lcBroadcast = "";
+    }
     // Only ever set here: a second run of this effect finds the mark already taken off the address
     if (takeDriveLink()) setDriveLink(true);
     // The home page's Career tile: the career screen is up when the title menu shows (it renders over the title only)
@@ -3319,6 +3337,31 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const roomLobby = inScheduledRace ? null : lobby;
   const isMpHost = roomLobby !== null && roomLobby.hostId === localPeerId;
   isMpHostRef.current = isMpHost;
+  // The broadcast feed shows the race while it watches one; everything else (menus, loading, the room between races)
+  // goes under its card
+  const broadcastLive = broadcast && phase === "driving" && watchUi !== null && raceKind === "mp" && telemetry.race !== undefined && !loadingVisible;
+  // It keeps the last race it watched to its final result, for the card between races. From the live telemetry: the
+  // snapshot's race status only changes with its shape
+  useEffect(() => {
+    if (!broadcast || !session || raceKind !== "mp") return;
+    let kept: readonly RaceResultEntry[] | null = null;
+    const take = () => {
+      const race = session.getTelemetry().race;
+      const rows = race?.resultsFinal ? race.results : undefined;
+      if (!rows?.length) return;
+      // (the same result again: no render for it)
+      if (
+        kept &&
+        kept.length === rows.length &&
+        kept.every((r, i) => r.driverCode === rows[i].driverCode && r.position === rows[i].position && r.penaltyS === rows[i].penaltyS && r.dnf === rows[i].dnf)
+      )
+        return;
+      kept = rows;
+      setBroadcastResult({ trackId, rows });
+    };
+    take();
+    return session.subscribeTelemetry(take);
+  }, [broadcast, session, raceKind, trackId]);
   // polish:E the anonymous usage counter: what is driven, where, in which mode, for how long (nothing per player)
   useUsageCounter({
     driving: phase === "driving",
@@ -4113,6 +4156,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   onCycle: (dir: 1 | -1) => session?.watchCycle(dir),
                   onCamera: cycleCamera,
                   onMenu: togglePause,
+                  broadcast,
                 }
               : null
           }
@@ -4395,9 +4439,23 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         />
       ) : null}
 
-      <NowPlayingToast nowPlaying={nowPlaying} />
-      <ToastRegion toasts={gpuToasts} />
-      {raceQueue.prompt}
+      {/* A broadcast feed: nothing over the race but its own graphics, the card between races */}
+      {broadcast ? null : (
+        <>
+          <NowPlayingToast nowPlaying={nowPlaying} />
+          <ToastRegion toasts={gpuToasts} />
+          {raceQueue.prompt}
+        </>
+      )}
+      {broadcast && !broadcastLive ? (
+        <BroadcastCard
+          lobby={roomLobby}
+          connection={p2pStatus}
+          roomCode={broadcastRoom}
+          lastResult={broadcastResult}
+          onPassword={(password) => getMultiplayerManager().joinRoom(p2pStatus.passwordRoom ?? broadcastRoom ?? "", password)}
+        />
+      ) : null}
 
       {/* Night or rain picked mid-session: the new lights are compiled before the drive goes on (drive-session.ts) */}
       {/* ...and a car switched to, still compiling once the drive is under way (WebGL), and a graphics preset picked */}
@@ -4409,7 +4467,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         </div>
       ) : null}
 
-      {mpCarNotice ? (
+      {mpCarNotice && !broadcast ? (
         <div
           role="status"
           aria-live="polite"
@@ -4425,7 +4483,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         </div>
       ) : null}
 
-      {adviceShown && !gpuNoticeKind ? <BrowserAdviceNotice advice={adviceShown} onDismiss={closeAdvice} /> : null}
+      {adviceShown && !gpuNoticeKind && !broadcast ? <BrowserAdviceNotice advice={adviceShown} onDismiss={closeAdvice} /> : null}
 
       {gpuNoticeKind ? (
         <GpuLostNotice
