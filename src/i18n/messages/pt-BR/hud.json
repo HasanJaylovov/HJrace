@@ -331,6 +331,9 @@
       "streamerMode": "Modo streamer",
       "streamerModeHint": "Oculta o código da sala na tela e o remove da barra de endereço. Copiar link de convite continua copiando o link real.",
       "linkCopied": "Link copiado",
+      "copyBroadcastLink": "Copiar link de transmissão",
+      "broadcastLinkCopied": "Link de transmissão copiado",
+      "broadcastLinkHint": "Para a transmissão da liga: adicione no OBS como fonte de navegador, só com a corrida na tela. Ocupa uma vaga de espectador.",
       "copyLink": "Copiar link de convite",
       "share": "Compartilhar",
       "host": "Criar sala",
@@ -1941,7 +1944,27 @@
     "previousCar": "Carro à frente",
     "nextCar": "Carro atrás",
     "auto": "Auto",
-    "camera": "Câmera"
+    "camera": "Câmera",
+    "broadcast": {
+      "nextRace": "Próxima corrida",
+      "qualifying": "Classificação",
+      "raceStarting": "A corrida vai começar",
+      "waiting": "Aguardando a próxima corrida",
+      "joining": "Entrando na sala…",
+      "unreachable": "Não foi possível alcançar a sala",
+      "laps": "{count, plural, one {# volta} other {# voltas}}",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "entryList": "Lista de inscritos",
+      "lastRace": "Última corrida · {circuit}",
+      "noTime": "Sem tempo",
+      "noEntries": "Ainda não há pilotos na sala",
+      "ai": "IA",
+      "passwordTitle": "Esta sala tem senha",
+      "passwordWrong": "Essa senha não está certa",
+      "password": "Senha da sala",
+      "passwordHint": "No OBS, clique com o botão direito na fonte e escolha Interagir para digitá-la.",
+      "join": "Entrar"
+    }
   },
   "raceFlag": {
     "fcy": "Full Course Yellow",

@@ -331,6 +331,9 @@
       "streamerMode": "Chế độ streamer",
       "streamerModeHint": "Ẩn mã phòng trên màn hình và xóa nó khỏi thanh địa chỉ. Sao chép liên kết mời vẫn sao chép liên kết thật.",
       "linkCopied": "Đã sao chép liên kết",
+      "copyBroadcastLink": "Sao chép liên kết phát sóng",
+      "broadcastLinkCopied": "Đã sao chép liên kết phát sóng",
+      "broadcastLinkHint": "Cho buổi phát sóng của giải: thêm vào OBS làm nguồn trình duyệt, màn hình chỉ có cuộc đua. Chiếm một chỗ khán giả.",
       "copyLink": "Sao chép liên kết mời",
       "share": "Chia sẻ",
       "host": "Tạo phòng",
@@ -1941,7 +1944,27 @@
     "previousCar": "Xe phía trước",
     "nextCar": "Xe phía sau",
     "auto": "Tự động",
-    "camera": "Camera"
+    "camera": "Camera",
+    "broadcast": {
+      "nextRace": "Cuộc đua tiếp theo",
+      "qualifying": "Phân hạng",
+      "raceStarting": "Cuộc đua sắp bắt đầu",
+      "waiting": "Đang chờ cuộc đua tiếp theo",
+      "joining": "Đang vào phòng…",
+      "unreachable": "Không kết nối được với phòng",
+      "laps": "{count, plural, other {# vòng}}",
+      "minutes": "{count, plural, other {# phút}}",
+      "entryList": "Danh sách tham gia",
+      "lastRace": "Cuộc đua trước · {circuit}",
+      "noTime": "Không có thời gian",
+      "noEntries": "Chưa có tay đua nào trong phòng",
+      "ai": "AI",
+      "passwordTitle": "Phòng này có mật khẩu",
+      "passwordWrong": "Mật khẩu không đúng",
+      "password": "Mật khẩu phòng",
+      "passwordHint": "Trong OBS, nhấp chuột phải vào nguồn và chọn Interact để nhập.",
+      "join": "Tham gia"
+    }
   },
   "raceFlag": {
     "fcy": "Cờ vàng toàn đường đua",

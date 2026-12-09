@@ -331,6 +331,9 @@
       "streamerMode": "Mode streamer",
       "streamerModeHint": "Masque le code du salon à l’écran et le retire de la barre d’adresse. Copier le lien d’invitation copie toujours le vrai lien.",
       "linkCopied": "Lien copié",
+      "copyBroadcastLink": "Copier le lien de diffusion",
+      "broadcastLinkCopied": "Lien de diffusion copié",
+      "broadcastLinkHint": "Pour le stream de la ligue : ajoutez-le dans OBS comme source navigateur, pour la course et rien d’autre à l’écran. Il prend une place de spectateur.",
       "copyLink": "Copier le lien d’invitation",
       "share": "Partager",
       "host": "Créer un salon",
@@ -1941,7 +1944,27 @@
     "previousCar": "Voiture devant",
     "nextCar": "Voiture derrière",
     "auto": "Auto",
-    "camera": "Caméra"
+    "camera": "Caméra",
+    "broadcast": {
+      "nextRace": "Prochaine course",
+      "qualifying": "Qualifications",
+      "raceStarting": "La course va commencer",
+      "waiting": "En attente de la prochaine course",
+      "joining": "Connexion au salon…",
+      "unreachable": "Impossible de joindre le salon",
+      "laps": "{count, plural, one {# tour} other {# tours}}",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "entryList": "Liste des engagés",
+      "lastRace": "Dernière course · {circuit}",
+      "noTime": "Pas de temps",
+      "noEntries": "Aucun pilote dans le salon pour l’instant",
+      "ai": "IA",
+      "passwordTitle": "Ce salon a un mot de passe",
+      "passwordWrong": "Ce mot de passe n’est pas le bon",
+      "password": "Mot de passe du salon",
+      "passwordHint": "Dans OBS, faites un clic droit sur la source et choisissez Interagir pour le saisir.",
+      "join": "Rejoindre"
+    }
   },
   "raceFlag": {
     "fcy": "Full Course Yellow",

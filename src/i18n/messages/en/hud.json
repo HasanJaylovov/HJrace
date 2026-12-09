@@ -331,6 +331,9 @@
       "streamerMode": "Streamer mode",
       "streamerModeHint": "Hides the room code on screen and takes it out of the address bar. Copy invite link still copies the real link.",
       "linkCopied": "Link copied",
+      "copyBroadcastLink": "Copy broadcast link",
+      "broadcastLinkCopied": "Broadcast link copied",
+      "broadcastLinkHint": "For the league's stream: add it to OBS as a browser source for the race with nothing else on screen. It takes a spectator's place.",
       "copyLink": "Copy invite link",
       "share": "Share",
       "host": "Host a room",
@@ -1941,7 +1944,27 @@
     "previousCar": "Car ahead",
     "nextCar": "Car behind",
     "auto": "Auto",
-    "camera": "Camera"
+    "camera": "Camera",
+    "broadcast": {
+      "nextRace": "Next race",
+      "qualifying": "Qualifying",
+      "raceStarting": "The race is about to start",
+      "waiting": "Waiting for the next race",
+      "joining": "Joining the room…",
+      "unreachable": "The room can't be reached",
+      "laps": "{count, plural, one {# lap} other {# laps}}",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "entryList": "Entry list",
+      "lastRace": "Last race · {circuit}",
+      "noTime": "No time",
+      "noEntries": "No drivers in the room yet",
+      "ai": "AI",
+      "passwordTitle": "This room has a password",
+      "passwordWrong": "That password isn't right",
+      "password": "Room password",
+      "passwordHint": "In OBS, right-click the source and choose Interact to type it.",
+      "join": "Join"
+    }
   },
   "raceFlag": {
     "fcy": "Full-course yellow",

@@ -331,6 +331,9 @@
       "streamerMode": "實況模式",
       "streamerModeHint": "在畫面上隱藏房間代碼，並從網址列移除。複製邀請連結仍會複製真實連結。",
       "linkCopied": "已複製連結",
+      "copyBroadcastLink": "複製直播連結",
+      "broadcastLinkCopied": "已複製直播連結",
+      "broadcastLinkHint": "用於聯賽直播：在 OBS 中新增為瀏覽器來源，畫面上只有比賽。會佔用一個觀眾名額。",
       "copyLink": "複製邀請連結",
       "share": "分享",
       "host": "建立房間",
@@ -1941,7 +1944,27 @@
     "previousCar": "前車",
     "nextCar": "後車",
     "auto": "自動",
-    "camera": "視角"
+    "camera": "視角",
+    "broadcast": {
+      "nextRace": "下一場比賽",
+      "qualifying": "排位賽",
+      "raceStarting": "比賽即將開始",
+      "waiting": "正在等待下一場比賽",
+      "joining": "正在加入房間…",
+      "unreachable": "無法連線到房間",
+      "laps": "{count, plural, other {# 圈}}",
+      "minutes": "{count, plural, other {# 分鐘}}",
+      "entryList": "參賽名單",
+      "lastRace": "上一場比賽 · {circuit}",
+      "noTime": "無成績",
+      "noEntries": "房間裡還沒有車手",
+      "ai": "AI",
+      "passwordTitle": "此房間設有密碼",
+      "passwordWrong": "密碼不正確",
+      "password": "房間密碼",
+      "passwordHint": "在 OBS 中對該來源按右鍵，選擇「互動」後輸入。",
+      "join": "加入"
+    }
   },
   "raceFlag": {
     "fcy": "全場黃旗",

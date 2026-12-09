@@ -331,6 +331,9 @@
       "streamerMode": "Modalità streamer",
       "streamerModeHint": "Nasconde il codice stanza sullo schermo e lo toglie dalla barra degli indirizzi. Copia il link d’invito copia comunque il link vero.",
       "linkCopied": "Link copiato",
+      "copyBroadcastLink": "Copia il link di trasmissione",
+      "broadcastLinkCopied": "Link di trasmissione copiato",
+      "broadcastLinkHint": "Per la diretta della lega: aggiungilo in OBS come fonte browser, con la gara e nient’altro sullo schermo. Occupa un posto da spettatore.",
       "copyLink": "Copia il link d’invito",
       "share": "Condividi",
       "host": "Crea una stanza",
@@ -1941,7 +1944,27 @@
     "previousCar": "Auto davanti",
     "nextCar": "Auto dietro",
     "auto": "Auto",
-    "camera": "Camera"
+    "camera": "Camera",
+    "broadcast": {
+      "nextRace": "Prossima gara",
+      "qualifying": "Qualifica",
+      "raceStarting": "La gara sta per iniziare",
+      "waiting": "In attesa della prossima gara",
+      "joining": "Ingresso nella stanza…",
+      "unreachable": "La stanza non è raggiungibile",
+      "laps": "{count, plural, one {# giro} other {# giri}}",
+      "minutes": "{count, plural, one {# minuto} other {# minuti}}",
+      "entryList": "Lista iscritti",
+      "lastRace": "Ultima gara · {circuit}",
+      "noTime": "Nessun tempo",
+      "noEntries": "Ancora nessun pilota nella stanza",
+      "ai": "IA",
+      "passwordTitle": "Questa stanza ha una password",
+      "passwordWrong": "La password non è corretta",
+      "password": "Password della stanza",
+      "passwordHint": "In OBS, fai clic destro sulla fonte e scegli Interagisci per digitarla.",
+      "join": "Unisciti"
+    }
   },
   "raceFlag": {
     "fcy": "Full Course Yellow",

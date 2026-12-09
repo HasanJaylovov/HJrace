@@ -331,6 +331,9 @@
       "streamerMode": "وضع البث",
       "streamerModeHint": "يخفي رمز الغرفة على الشاشة ويزيله من شريط العنوان. يظل نسخ رابط الدعوة ينسخ الرابط الحقيقي.",
       "linkCopied": "تم نسخ الرابط",
+      "copyBroadcastLink": "نسخ رابط البث",
+      "broadcastLinkCopied": "تم نسخ رابط البث",
+      "broadcastLinkHint": "لبث الدوري: أضفه في OBS كمصدر متصفح ليظهر السباق وحده على الشاشة. يشغل مكان مشاهد واحد.",
       "copyLink": "نسخ رابط الدعوة",
       "share": "مشاركة",
       "host": "استضافة غرفة",
@@ -1941,7 +1944,27 @@
     "previousCar": "السيارة الأمامية",
     "nextCar": "السيارة الخلفية",
     "auto": "تلقائي",
-    "camera": "الكاميرا"
+    "camera": "الكاميرا",
+    "broadcast": {
+      "nextRace": "السباق التالي",
+      "qualifying": "تصفيات",
+      "raceStarting": "السباق على وشك البدء",
+      "waiting": "في انتظار السباق التالي",
+      "joining": "جارٍ الانضمام إلى الغرفة…",
+      "unreachable": "تعذّر الوصول إلى الغرفة",
+      "laps": "{count, plural, zero {# لفة} one {لفة واحدة} two {لفتان} few {# لفات} many {# لفة} other {# لفة}}",
+      "minutes": "{count, plural, zero {# دقيقة} one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
+      "entryList": "قائمة المشاركين",
+      "lastRace": "السباق الأخير · {circuit}",
+      "noTime": "لا زمن",
+      "noEntries": "لا يوجد سائقون في الغرفة بعد",
+      "ai": "ذكاء اصطناعي",
+      "passwordTitle": "لهذه الغرفة كلمة مرور",
+      "passwordWrong": "كلمة المرور غير صحيحة",
+      "password": "كلمة مرور الغرفة",
+      "passwordHint": "في OBS، انقر بزر الفأرة الأيمن على المصدر واختر Interact لكتابتها.",
+      "join": "انضمام"
+    }
   },
   "raceFlag": {
     "fcy": "علم أصفر على كامل الحلبة",

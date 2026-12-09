@@ -331,6 +331,9 @@
       "streamerMode": "Yayıncı modu",
       "streamerModeHint": "Oda kodunu ekranda gizler ve adres çubuğundan kaldırır. Davet bağlantısını kopyala yine gerçek bağlantıyı kopyalar.",
       "linkCopied": "Bağlantı kopyalandı",
+      "copyBroadcastLink": "Yayın bağlantısını kopyala",
+      "broadcastLinkCopied": "Yayın bağlantısı kopyalandı",
+      "broadcastLinkHint": "Ligin yayını için: OBS'ye tarayıcı kaynağı olarak ekle, ekranda yarıştan başka bir şey olmaz. Bir izleyici yerini kullanır.",
       "copyLink": "Davet bağlantısını kopyala",
       "share": "Paylaş",
       "host": "Oda kur",
@@ -1941,7 +1944,27 @@
     "previousCar": "Öndeki araç",
     "nextCar": "Arkadaki araç",
     "auto": "Otomatik",
-    "camera": "Kamera"
+    "camera": "Kamera",
+    "broadcast": {
+      "nextRace": "Sıradaki yarış",
+      "qualifying": "Sıralama turları",
+      "raceStarting": "Yarış birazdan başlıyor",
+      "waiting": "Sıradaki yarış bekleniyor",
+      "joining": "Odaya giriliyor…",
+      "unreachable": "Odaya ulaşılamıyor",
+      "laps": "{count, plural, other {# tur}}",
+      "minutes": "{count, plural, other {# dakika}}",
+      "entryList": "Katılımcı listesi",
+      "lastRace": "Son yarış · {circuit}",
+      "noTime": "Süre yok",
+      "noEntries": "Odada henüz sürücü yok",
+      "ai": "YZ",
+      "passwordTitle": "Bu odanın parolası var",
+      "passwordWrong": "Parola yanlış",
+      "password": "Oda parolası",
+      "passwordHint": "OBS'de kaynağa sağ tıklayıp Etkileşim'i seçerek yazabilirsin.",
+      "join": "Katıl"
+    }
   },
   "raceFlag": {
     "fcy": "Tüm pistte sarı bayrak",

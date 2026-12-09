@@ -331,6 +331,9 @@
       "streamerMode": "Streamer-Modus",
       "streamerModeHint": "Verbirgt den Raumcode auf dem Bildschirm und entfernt ihn aus der Adressleiste. Einladungslink kopieren kopiert weiterhin den echten Link.",
       "linkCopied": "Link kopiert",
+      "copyBroadcastLink": "Übertragungslink kopieren",
+      "broadcastLinkCopied": "Übertragungslink kopiert",
+      "broadcastLinkHint": "Für den Stream der Liga: in OBS als Browserquelle hinzufügen, dann zeigt sie nur das Rennen. Belegt einen Zuschauerplatz.",
       "copyLink": "Einladungslink kopieren",
       "share": "Teilen",
       "host": "Raum hosten",
@@ -1941,7 +1944,27 @@
     "previousCar": "Auto davor",
     "nextCar": "Auto dahinter",
     "auto": "Automatisch",
-    "camera": "Kamera"
+    "camera": "Kamera",
+    "broadcast": {
+      "nextRace": "Nächstes Rennen",
+      "qualifying": "Qualifying",
+      "raceStarting": "Das Rennen beginnt gleich",
+      "waiting": "Warten auf das nächste Rennen",
+      "joining": "Raum wird betreten …",
+      "unreachable": "Der Raum ist nicht erreichbar",
+      "laps": "{count, plural, one {# Runde} other {# Runden}}",
+      "minutes": "{count, plural, one {# Minute} other {# Minuten}}",
+      "entryList": "Starterliste",
+      "lastRace": "Letztes Rennen · {circuit}",
+      "noTime": "Keine Zeit",
+      "noEntries": "Noch keine Fahrer im Raum",
+      "ai": "KI",
+      "passwordTitle": "Dieser Raum hat ein Passwort",
+      "passwordWrong": "Das Passwort stimmt nicht",
+      "password": "Raumpasswort",
+      "passwordHint": "In OBS: Rechtsklick auf die Quelle, dann „Interagieren“, um es einzugeben.",
+      "join": "Beitreten"
+    }
   },
   "raceFlag": {
     "fcy": "Full Course Yellow",

@@ -331,6 +331,9 @@
       "streamerMode": "直播模式",
       "streamerModeHint": "在屏幕上隐藏房间代码，并从地址栏移除。「复制邀请链接」仍会复制真实链接。",
       "linkCopied": "已复制链接",
+      "copyBroadcastLink": "复制直播链接",
+      "broadcastLinkCopied": "已复制直播链接",
+      "broadcastLinkHint": "用于联赛直播：在 OBS 中添加为浏览器来源，画面上只有比赛。会占用一个观众名额。",
       "copyLink": "复制邀请链接",
       "share": "分享",
       "host": "建立房间",
@@ -1941,7 +1944,27 @@
     "previousCar": "前车",
     "nextCar": "后车",
     "auto": "自动",
-    "camera": "视角"
+    "camera": "视角",
+    "broadcast": {
+      "nextRace": "下一场比赛",
+      "qualifying": "排位赛",
+      "raceStarting": "比赛即将开始",
+      "waiting": "正在等待下一场比赛",
+      "joining": "正在加入房间…",
+      "unreachable": "无法连接到房间",
+      "laps": "{count, plural, other {# 圈}}",
+      "minutes": "{count, plural, other {# 分钟}}",
+      "entryList": "参赛名单",
+      "lastRace": "上一场比赛 · {circuit}",
+      "noTime": "无成绩",
+      "noEntries": "房间里还没有车手",
+      "ai": "AI",
+      "passwordTitle": "此房间设有密码",
+      "passwordWrong": "密码不正确",
+      "password": "房间密码",
+      "passwordHint": "在 OBS 中右键点击该来源，选择“交互”后输入。",
+      "join": "加入"
+    }
   },
   "raceFlag": {
     "fcy": "全场黄旗",

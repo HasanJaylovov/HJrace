@@ -331,6 +331,9 @@
       "streamerMode": "스트리머 모드",
       "streamerModeHint": "화면에서 방 코드를 숨기고 주소창에서도 지웁니다. 초대 링크 복사는 여전히 실제 링크를 복사합니다.",
       "linkCopied": "링크 복사됨",
+      "copyBroadcastLink": "방송 링크 복사",
+      "broadcastLinkCopied": "방송 링크 복사됨",
+      "broadcastLinkHint": "리그 방송용: OBS에 브라우저 소스로 추가하면 화면에 레이스만 나옵니다. 관전자 한 자리를 차지합니다.",
       "copyLink": "초대 링크 복사",
       "share": "공유",
       "host": "방 호스팅",
@@ -1941,7 +1944,27 @@
     "previousCar": "앞 차량",
     "nextCar": "뒤 차량",
     "auto": "자동",
-    "camera": "카메라"
+    "camera": "카메라",
+    "broadcast": {
+      "nextRace": "다음 레이스",
+      "qualifying": "예선",
+      "raceStarting": "곧 레이스가 시작됩니다",
+      "waiting": "다음 레이스를 기다리는 중",
+      "joining": "방에 참가하는 중…",
+      "unreachable": "방에 연결할 수 없습니다",
+      "laps": "{count, plural, other {#랩}}",
+      "minutes": "{count, plural, other {#분}}",
+      "entryList": "엔트리 리스트",
+      "lastRace": "지난 레이스 · {circuit}",
+      "noTime": "기록 없음",
+      "noEntries": "아직 방에 드라이버가 없습니다",
+      "ai": "AI",
+      "passwordTitle": "이 방에는 비밀번호가 있습니다",
+      "passwordWrong": "비밀번호가 맞지 않습니다",
+      "password": "방 비밀번호",
+      "passwordHint": "OBS에서 소스를 오른쪽 클릭하고 '상호작용'을 골라 입력하세요.",
+      "join": "참가"
+    }
   },
   "raceFlag": {
     "fcy": "풀 코스 옐로",

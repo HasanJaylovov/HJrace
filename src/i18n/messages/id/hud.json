@@ -331,6 +331,9 @@
       "streamerMode": "Mode streamer",
       "streamerModeHint": "Menyembunyikan kode ruang di layar dan menghapusnya dari bilah alamat. Salin tautan undangan tetap menyalin tautan aslinya.",
       "linkCopied": "Tautan disalin",
+      "copyBroadcastLink": "Salin tautan siaran",
+      "broadcastLinkCopied": "Tautan siaran disalin",
+      "broadcastLinkHint": "Untuk siaran liga: tambahkan di OBS sebagai sumber browser, hanya balapan yang tampil di layar. Memakai satu tempat penonton.",
       "copyLink": "Salin tautan undangan",
       "share": "Bagikan",
       "host": "Buat ruang",
@@ -1941,7 +1944,27 @@
     "previousCar": "Mobil di depan",
     "nextCar": "Mobil di belakang",
     "auto": "Otomatis",
-    "camera": "Kamera"
+    "camera": "Kamera",
+    "broadcast": {
+      "nextRace": "Balapan berikutnya",
+      "qualifying": "Kualifikasi",
+      "raceStarting": "Balapan segera dimulai",
+      "waiting": "Menunggu balapan berikutnya",
+      "joining": "Masuk ke ruang…",
+      "unreachable": "Ruang tidak dapat dijangkau",
+      "laps": "{count, plural, other {# lap}}",
+      "minutes": "{count, plural, other {# menit}}",
+      "entryList": "Daftar peserta",
+      "lastRace": "Balapan terakhir · {circuit}",
+      "noTime": "Tanpa waktu",
+      "noEntries": "Belum ada pembalap di ruang",
+      "ai": "AI",
+      "passwordTitle": "Ruang ini memakai kata sandi",
+      "passwordWrong": "Kata sandi itu salah",
+      "password": "Kata sandi ruang",
+      "passwordHint": "Di OBS, klik kanan sumbernya dan pilih Interact untuk mengetiknya.",
+      "join": "Gabung"
+    }
   },
   "raceFlag": {
     "fcy": "Full Course Yellow",
