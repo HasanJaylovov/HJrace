@@ -12,7 +12,7 @@
  *   (+5 s, race control's ledger).
  * - Stopped in the player's own box (`boxIndex`), the crew fits the chosen compound (fresh tyres) and repairs the damage
  *   when asked; the controls are held for the stop and given back when the crew is done.
- * - Stops made count towards the race's required stops (`stopsRequired`, career and long races).
+ * - Stops made count towards the race's required stops (`stopsRequired`, career and long races, a room's rule).
  *
  * Fuel is not part of a stop: fuel use is off at every realism level (sim-realism.ts).
  */
@@ -96,7 +96,7 @@ export class PitStopManager {
   stopsRequired = 0;
   /** Open-wheel mandatory two-dry-compound rule active for this race */
   twoDryCompoundsRequired = false;
-  /** Pit stops are part of this session (an AI race or practice; not online) */
+  /** Pit stops are part of this session (an AI race, practice or a private room's race; not an open race) */
   enabled = true;
 
   constructor(
@@ -145,6 +145,11 @@ export class PitStopManager {
   /** Releases a manually engaged pit limiter (e.g. automatically at rolling-start green flag), leaving an active in-lane auto limiter intact */
   releaseManualLimiter(): void {
     this.manualLimiter = false;
+  }
+
+  /** Back in a room's race after a reload: the stops its host had counted for the car */
+  resumeStops(made: number): void {
+    this.stopsMade = Math.max(this.stopsMade, Math.max(0, Math.floor(made)));
   }
 
   /** A new run (restart, new race): the stops, calls and limiter start again; the crew's plan is kept */

@@ -4850,12 +4850,14 @@ export class AiOpponentField implements AiRace {
       }
       if (finished) {
         if (car.isPlayer && !this.room) this.phase = 'finished';
-        const missed = this.pitLane && car.ai ? this.pitStopsRequired - car.pitStops : 0;
+        // (a private room's host judges every car's stops itself, mandatory-stops.ts)
+        const missed = this.pitLane && car.ai && !this.room ? this.pitStopsRequired - car.pitStops : 0;
         if (missed > 0) {
           this.raceControl.penalise(this.raceTimeS, car.code, 30 * missed, 'pit_stop_missed', tx('game.pit.stopMissed', { count: missed }), false);
         } else if (
           this.pitLane &&
           car.ai &&
+          !this.room &&
           requiresTwoDryCompounds(this.twoDryCompounds, this.pitStopsRequired) &&
           !twoDryCompoundRuleSatisfied(car.compoundsUsed)
         ) {

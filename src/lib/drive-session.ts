@@ -2661,6 +2661,8 @@ export class DriveSession {
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
     /** The race's required stops were not made: called once per run, at the player's flag */
     let pitMissCalled = false;
+    /** A room race: the player's own pit lane speeding calls (s), served at the flag with its other own penalties */
+    let pitSpeedingS = 0;
     /** The player's box painted in the lane; it follows the box the race gives the player */
     let pitBoxVisual = pitStop.box ? createPitBoxVisual(pitStop.box) : null;
     let pitBoxShownIndex = pitStop.box?.index ?? -1;
@@ -5435,6 +5437,7 @@ export class DriveSession {
       if (reason === "session" || reason === "restart" || reason === "race") this.fitRecommendedTyre(false);
       pitStop.reset(physics.tireCompound);
       pitMissCalled = false;
+      pitSpeedingS = 0;
     };
     this.replayTogglePlay = () => {
       if (clipRun) return;
@@ -7838,6 +7841,8 @@ export class DriveSession {
           physics.teleportToDistance(boxS, 0, 0, true);
         }
         mpRace.resumeAt(boxS, mpFrame.raceTimeS, rejoinCar);
+        // The stops the host had counted (its count decides; this one is the HUD's)
+        pitStop.resumeStops(rejoinCar.stops ?? 0);
         wheelFfb.stop();
         localContactSafety.armSpawnProtection(nowMs);
       }
@@ -7928,15 +7933,21 @@ export class DriveSession {
         }
         gridHeldLastFrame = gridHeld;
         startClutchIn = inputs.clutch ?? 0;
-        // The pit lane: limiter, speeding calls and the crew. Not online (no other client knows of stops yet).
+        // The pit lane: limiter, speeding calls and the crew. Online only in a private room's race, whose host judges
+        // its mandatory stops (mandatory-stops.ts); an open race has no crew.
         // The manual pit speed limiter works on track everywhere (including rolling-start formation and pitless tracks).
         if (pitStop.lane) {
-          pitStop.enabled = !mpRace;
-          pitStop.stopsRequired = aiField?.pitStopsRequired ?? 0;
-          pitStop.twoDryCompoundsRequired = aiField ? requiresTwoDryCompounds(twoDryCompoundsRule, aiField.pitStopsRequired) : false;
+          pitStop.enabled = !mpRace || !multiplayerSync.inScheduledRace;
+          pitStop.stopsRequired = mpRace ? mpRace.pitStopsRequired : (aiField?.pitStopsRequired ?? 0);
+          pitStop.twoDryCompoundsRequired = aiField && !mpRace ? requiresTwoDryCompounds(twoDryCompoundsRule, aiField.pitStopsRequired) : false;
           if (physics.telemetry.race?.phase === "racing") pitStop.noteCompound(physics.tireCompound);
-          // The player's box: the one the field leaves the player (ai-pit.ts), or the middle one outside a race
-          pitStop.boxIndex = pitBoxIndex(pitStop.lane, 0, physics.telemetry.race?.fieldSize ?? 1);
+          // The player's box: the one the field leaves the player (ai-pit.ts), or the middle one outside a race; in a
+          // room race each car on the grid has its own, by grid slot
+          const gridSlot = mpRace ? mpRace.start.grid.indexOf(mpRace.localPeerId) : -1;
+          pitStop.boxIndex =
+            gridSlot >= 0 && mpRace
+              ? pitBoxIndex(pitStop.lane, gridSlot, mpRace.start.grid.length)
+              : pitBoxIndex(pitStop.lane, 0, physics.telemetry.race?.fieldSize ?? 1);
           const dmg = physics.telemetry.race?.damage;
           const step = pitStop.update({
             dtS: dtSeconds,
@@ -7948,14 +7959,22 @@ export class DriveSession {
             canService: !coolDown.active && !aiField?.playerFrozen && physics.telemetry.race?.phase !== "finished",
           });
           if (step.speeding) {
-            aiField?.penalisePlayer(5, "pit_speeding", tx("game.pit.speeding", { limit: pitStop.limitKmh }));
+            const detail = tx("game.pit.speeding", { limit: pitStop.limitKmh });
+            if (mpRace) {
+              // Online the car judges its own speeding, as its jump start, and serves it at the flag
+              if (mpRace.start.rules?.penalties !== false) {
+                pitSpeedingS += 5;
+                mpRace.announceLocalPenalty(5, detail);
+              }
+            } else aiField?.penalisePlayer(5, "pit_speeding", detail);
           }
           if (step.serviced) servicePitStop(step.serviced.compound, step.serviced.repair);
           physics.telemetry.pit = pitStop.enabled ? step.telemetry : undefined;
           // At the flag: a required stop not made is time added (30 s each); open-wheel dry races also require two dry compounds
           const status = physics.telemetry.race;
           const missing = pitStop.stopsRequired - step.telemetry.stopsMade;
-          if (aiField && !pitMissCalled && status?.phase === "finished" && status.results?.some((r) => r.isPlayer)) {
+          // (a room race's host judges its stops for every car)
+          if (aiField && !mpRace && !pitMissCalled && status?.phase === "finished" && status.results?.some((r) => r.isPlayer)) {
             if (missing > 0) {
               pitMissCalled = true;
               aiField.penalisePlayer(30 * missing, "pit_stop_missed", tx("game.pit.stopMissed", { count: missing }));
@@ -8354,7 +8373,7 @@ export class DriveSession {
           }
           if (mpRace) {
             const penaltiesOn = mpRace.start.rules?.penalties !== false;
-            mpRace.penaltyS = penaltiesOn ? trackLimits.penaltyTotalS + startPenaltyS : 0;
+            mpRace.penaltyS = penaltiesOn ? trackLimits.penaltyTotalS + startPenaltyS + pitSpeedingS : 0;
             // Its own track-limits judging: a disqualification and the strikes go with its finish (race control's rating)
             mpRace.selfDisqualified = penaltiesOn && trackLimits.disqualified;
             mpRace.trackLimitStrikes = trackLimits.strikes;

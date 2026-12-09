@@ -1501,7 +1501,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       setDirectorCalls([]);
       // Not on its grid: watching it (a spectator, a host running it from outside, a member who came in after the start)
       const spectating = watch || (!mp.inScheduledRace && !start.grid.includes(mp.localPeerId));
-      const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster, { spectating });
+      const race = new MultiplayerRace(start, track.totalLengthM, mp.localPeerId, profile, roster, { spectating, pitLane: track.pitLane != null });
       race.setRaceFlag(mp.lobby?.raceFlag);
       // Taken up after the lights (a reload, or a spectator coming in late): race control's calls so far come again,
       // and a car on the grid waits off the road for the host's record of it (onRaceResume)
