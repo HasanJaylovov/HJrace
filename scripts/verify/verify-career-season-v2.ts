@@ -646,6 +646,15 @@ section("adaptive AI from a race, through the record path");
     check(`…the round stores the skill it was raced at, the summary the step`, done.run.season!.rounds[plan.roundIndex]!.aiSkill === skill && done.summaries[0].kind === "race" && done.summaries[0].adaptive?.to === now);
     run = done.run;
   }
+  // The autopilot drove every lap: no lap of the player's to compare, no step and no step said
+  {
+    const fresh = startSeason(updateSeasonSettings(newCareer("road", "clubCup_europe", content, 131)!, { length: "medium" }, content));
+    const skill = fresh.season!.adaptiveSkill!;
+    run = fresh;
+    const { plan, final, res } = raceOf(run, 88200, 90000);
+    const done = recordCareerOutcome(run, plan, outcomeOf(plan, final, res, "full"), { ...res.pace, playerMedianMs: null }, content)!;
+    check("a race with no lap of the player's: the skill stays, the race-done card says nothing of it", done.run.season!.adaptiveSkill === skill && done.summaries[0].kind === "race" && done.summaries[0].adaptive === undefined);
+  }
 }
 
 // ---- A headless AI race: race control's calls on the stand-in by lap, read by the tally

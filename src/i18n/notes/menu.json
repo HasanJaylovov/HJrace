@@ -815,7 +815,7 @@
   "career.retryRound": "Button after a career race: spend a mulligan and race the round again.",
   "career.retryNone": "Hint under the disabled Retry button.",
   "career.retryCost": "Hint under Retry after a career race: what it costs. {left}: mulligans left this season. {factor}: what the next run's score multiplier is multiplied by (0.85 a retry, never under 0.55). {retries}: retries on this round with this one.",
-  "career.adaptiveStep": "Career race-done card, after a race with adaptive AI (the AI field's skill follows the player's pace). {dir} is up, down or same; {from} and {to} are skill ratings from 0 to 100, the field's skill in this race and for the next round.",
+  "career.adaptiveStep": "Career race-done card, after a race with adaptive AI (the AI field's skill follows the player's pace). {dir} is up, down or same (same: the pace was close enough, or the skill is at its limit); {from} and {to} are skill ratings from 0 to 100, the field's skill in this race and for the next round. Not shown when the race gave no lap to compare (the autopilot drove).",
   "career.promotionBehind": "Badge: the player is outside the promotion places.",
   "career.startSeasonLockHint": "Hint under the Start season button saying what it locks.",
   "career.carMissingTitle": "Warning title: the season's car is missing from this build of the game.",

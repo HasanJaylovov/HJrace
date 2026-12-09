@@ -80,6 +80,12 @@ export function outcomeOf(plan: CareerRacePlan, race: RaceStatus, tally: RoundTa
   };
 }
 
+/** The race gave adaptive AI a pace to step from: a clean lap of the player's against the field's, or a qualifying lap (an autopilot race gives none) */
+function paceMeasured(pace: RacePace | null): boolean {
+  const ok = (x: number | null | undefined) => typeof x === "number" && Number.isFinite(x) && x > 0;
+  return Boolean(pace && ((ok(pace.playerMedianMs) && ok(pace.fieldMedianMs)) || (ok(pace.playerQualifyingMs) && ok(pace.fieldQualifyingMedianMs))));
+}
+
 /** A run whose next round was just recorded (`recorded`, from `run`): adaptive AI's step, the summaries, the season filed after its last round */
 function fileRound(run: CareerRun, recorded: CareerRun, plan: CareerRacePlan, pace: RacePace | null, content: CareerContent): RecordedRound | null {
   const season = recorded.season;
@@ -97,7 +103,7 @@ function fileRound(run: CareerRun, recorded: CareerRun, plan: CareerRacePlan, pa
       roundIndex: plan.roundIndex,
       rounds: season.rounds.length,
       result,
-      ...(pace && plan.adaptive && stepped !== undefined ? { adaptive: { from: plan.aiSkill, to: stepped } } : {}),
+      ...(paceMeasured(pace) && plan.adaptive && stepped !== undefined ? { adaptive: { from: plan.aiSkill, to: stepped } } : {}),
       before: seasonStandings(run.season),
       after: seasonStandings(season),
       promotion: promotionPlaces(series, season.race.gridSize),

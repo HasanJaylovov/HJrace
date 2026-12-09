@@ -1176,7 +1176,7 @@
     "retryRound": "Retry round",
     "retryNone": "No mulligans left",
     "retryCost": "Uses 1 of {left} mulligans left. This result is set aside and the next run's multiplier is taken ×{factor} ({retries, plural, one {# retry} other {# retries}} on this round).",
-    "adaptiveStep": "{dir, select, up {Adaptive AI: you were quicker than the field, so its skill goes up from {from} to {to} for the next round.} down {Adaptive AI: the field was quicker, so its skill comes down from {from} to {to} for the next round.} other {Adaptive AI: the field matched your pace, so its skill stays at {to}.}}",
+    "adaptiveStep": "{dir, select, up {Adaptive AI: you were quicker than the field, so its skill goes up from {from} to {to} for the next round.} down {Adaptive AI: the field was quicker, so its skill comes down from {from} to {to} for the next round.} other {Adaptive AI: the field's skill stays at {to} for the next round.}}",
     "promotionBehind": "Behind",
     "startSeasonLockHint": "Starting locks the car, calendar, grid size and mulligans. Race settings stay open between rounds.",
     "carMissingTitle": "{car} is not in this version",
