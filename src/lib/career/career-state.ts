@@ -62,6 +62,7 @@ import {
   type CalibrationState,
 } from "./adaptive-ai";
 import { raceScoreV2, scoringVersionOf, type MultPartId } from "./score-v2";
+import { isReleasedSeries } from "./released";
 
 export const CAREER_STORAGE_KEY = "librecorsa.career";
 export const MAX_ATTEMPTS = 3;
@@ -529,6 +530,34 @@ function withAdaptive(season: SeasonState, series: CareerSeries, skill?: number)
 }
 
 /**
+ * A season's adaptive AI as an older build can leave it (it keeps `race.adaptive` but knows nothing else of it),
+ * settled before this build plans, starts or changes anything on it:
+ * - adaptive without a skill (an older build started the season, copying the race settings of the one before): adaptive
+ *   AI starts here, at the series' skill for the fixed level the season holds;
+ * - in a series the older build knows, `aiLevel` not the fixed level below the adaptive skill (this build always keeps
+ *   them together, so the player picked a level on the older build, which kept `adaptive` beside it): fixed at that
+ *   level, the adaptive skill kept for a later turn back on, as picking a level here does.
+ * The same run when there is nothing to settle (every season this build wrote)
+ */
+export function settleAdaptive(run: CareerRun): CareerRun {
+  const season = run.season;
+  if (!season?.race?.adaptive) return run;
+  const series = seriesById(season.seriesId);
+  if (!series) return run;
+  const skill = season.adaptiveSkill;
+  if (typeof skill !== "number" || !Number.isFinite(skill)) {
+    const start = clampAdaptiveSkill(series, aiSkillFor(series, season.race.aiLevel));
+    return { ...run, season: { ...season, adaptiveSkill: start, race: { ...season.race, aiLevel: fixedLevelFor(series, start) } } };
+  }
+  if (isReleasedSeries(season.seriesId) && season.race.aiLevel !== fixedLevelFor(series, clampAdaptiveSkill(series, skill))) {
+    const { adaptive: _on, ...race } = season.race;
+    void _on;
+    return { ...run, season: { ...season, race } };
+  }
+  return run;
+}
+
+/**
  * A new season in a series: pre-season, the calendar's first circuits, the series' first car. Race settings come from
  * the season before (adaptive AI too: its skill carried over in the same series, a season raced again; from the start
  * in another)
@@ -626,9 +655,10 @@ export function updateSeasonSettings(run: CareerRun, patch: Partial<SeasonSettin
 export type RaceSettingsPatch = Partial<Omit<RaceSettings, "adaptive">> & { adaptive?: boolean };
 
 /** Race settings: any time between rounds */
-export function updateRaceSettings(run: CareerRun, patch: RaceSettingsPatch): CareerRun {
+export function updateRaceSettings(saved: CareerRun, patch: RaceSettingsPatch): CareerRun {
+  const run = settleAdaptive(saved);
   const season = run.season;
-  if (!season) return run;
+  if (!season) return saved;
   const series = seriesById(season.seriesId)!;
   const { adaptive: wantAdaptive, ...rest } = patch;
   const race: RaceSettings = { ...season.race, ...rest };
@@ -829,14 +859,15 @@ export interface TestTargetUsed {
  * Worked out from the start each time, so another lap only moves it by being quicker. Nothing without a clean lap, off
  * adaptive AI, or once a round is raced
  */
-export function calibrateFromTestLaps(run: CareerRun, used: TestTargetUsed): CareerRun {
+export function calibrateFromTestLaps(saved: CareerRun, used: TestTargetUsed): CareerRun {
+  const run = settleAdaptive(saved);
   const season = run.season;
   const series = season ? seriesById(season.seriesId) : undefined;
-  if (!season || !series || !season.race.adaptive || season.rounds.some(Boolean)) return run;
-  if (used.trackId !== season.settings.circuits[0] || used.car !== season.settings.car) return run;
+  if (!season || !series || !season.race.adaptive || season.rounds.some(Boolean)) return saved;
+  if (used.trackId !== season.settings.circuits[0] || used.car !== season.settings.car) return saved;
   const bestMs = seasonTest(season, used.trackId, used.car)?.bestMs ?? null;
   const targetOwnPace = promotionRivalPace(gridPaces(run, season), promotionPlaces(series, season.race.gridSize));
-  if (bestMs === null || targetOwnPace === null) return run;
+  if (bestMs === null || targetOwnPace === null) return saved;
   const cal = calibrateFromTestDay(series, {
     skill: startingAdaptiveSkill(series),
     bestMs,
@@ -845,7 +876,7 @@ export function calibrateFromTestLaps(run: CareerRun, used: TestTargetUsed): Car
     targetOwnPace,
     refBase: used.refBase,
   });
-  return cal.target === null ? run : setAdaptiveSkill(run, series, cal.skill);
+  return cal.target === null ? saved : setAdaptiveSkill(run, series, cal.skill);
 }
 
 /** A race's pace for adaptive AI (round-tally.ts): medians of clean race laps, and qualifying's laps */
@@ -954,7 +985,9 @@ export interface CareerRacePlan {
   drivers: { id: string; code: string }[];
 }
 
-export function racePlan(run: CareerRun, lapLengthM: (trackId: string) => number, playerCode: string): CareerRacePlan | null {
+export function racePlan(saved: CareerRun, lapLengthM: (trackId: string) => number, playerCode: string): CareerRacePlan | null {
+  // The field's skill as this build reads it (an older build's season settled first: `markRoundStarted` stores that)
+  const run = settleAdaptive(saved);
   const season = run.season;
   if (!season) return null;
   const i = nextRound(season);
@@ -1145,9 +1178,10 @@ export function retryRound(run: CareerRun, after = run.updatedAt): CareerRun | n
 }
 
 /** The next round has started: kept in the save until it has a result or a mulligan */
-export function markRoundStarted(run: CareerRun, roundIndex: number): CareerRun {
+export function markRoundStarted(saved: CareerRun, roundIndex: number): CareerRun {
+  const run = settleAdaptive(saved);
   const season = run.season;
-  if (!season || nextRound(season) !== roundIndex) return run;
+  if (!season || nextRound(season) !== roundIndex) return saved;
   // Mulligans counted on another round (one an older build recorded) are not this round's
   const own = season.roundRetriesFor === undefined || season.roundRetriesFor === roundIndex ? season : withoutRetries(season);
   return touch({ ...run, season: { ...own, racing: roundIndex } });
@@ -1261,7 +1295,12 @@ export function loadCareerSave(): CareerSave {
   if (typeof window === "undefined") return EMPTY_SAVE;
   try {
     const raw = window.localStorage.getItem(CAREER_STORAGE_KEY);
-    return raw ? parseCareerSave(JSON.parse(raw)) : EMPTY_SAVE;
+    if (!raw) return EMPTY_SAVE;
+    // Read as saved (parseCareerSave keeps its text); a season an older build left adaptive AI half set on is settled
+    // in memory, kept with the next change of the save
+    const save = parseCareerSave(JSON.parse(raw));
+    const runs = save.runs.map(settleAdaptive);
+    return runs.some((r, i) => r !== save.runs[i]) ? { ...save, runs } : save;
   } catch {
     return EMPTY_SAVE;
   }
