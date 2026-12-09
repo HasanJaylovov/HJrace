@@ -100,8 +100,12 @@ let careerDrive: {
 const TEST_REF_BUDGET_MS = 2;
 const TEST_REF_SHOW_BUDGET_MS = 6;
 let queuedSummaries: CareerDriveSummary[] = [];
-/** After a season's last round: the run before the season was filed, its Retry's start (career-record.ts), until the player advances or leaves */
-let retryBase: RetryBase | null = null;
+/**
+ * After a season's last round: the run before the season was filed, its Retry's start (career-record.ts), until the
+ * player advances or leaves. By career: a second career can be raced while the first one's race-done card still waits
+ */
+const retryBases = new Map<string, RetryBase>();
+const keepRetryBase = (runId: string, base: RetryBase | null) => void (base ? retryBases.set(runId, base) : retryBases.delete(runId));
 let queuedUnfinished: { runId: string; plan: CareerRacePlan } | null = null;
 
 export interface CareerDriveDeps {
@@ -211,7 +215,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
       setRoundRecorded(true);
       if (!done) return;
       commit(withRun(saveRef.current, done.run));
-      retryBase = done.retryBase;
+      keepRetryBase(run.id, done.retryBase);
       pushSummaries(done.summaries);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -524,7 +528,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
       const done = retireCareerRound(run, u.plan, content);
       if (!done) return;
       commit(withRun(saveRef.current, done.run));
-      retryBase = done.retryBase;
+      keepRetryBase(run.id, done.retryBase);
       pushSummaries(done.summaries);
     },
     [commit, content, pushSummaries]
@@ -532,7 +536,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
 
   const closeSummary = useCallback(() => {
     // Advancing past the race just run: its Retry is gone
-    if (queuedSummaries[0]?.kind === "race") retryBase = null;
+    if (queuedSummaries[0]?.kind === "race") retryBases.delete(queuedSummaries[0].runId);
     queuedSummaries = queuedSummaries.slice(1);
     setSummaries(queuedSummaries);
   }, []);
@@ -540,15 +544,15 @@ export function useCareerDrive(d: CareerDriveDeps) {
   /** The race-done card's Retry: the round just run raced again on a mulligan (scoring version 2; career-record.ts) */
   const retryOffer = useMemo<RetryOffer | null>(() => {
     const top = summaries[0];
-    return top?.kind === "race" ? retryOfferOf(top, save.runs.find((r) => r.id === top.runId), retryBase) : null;
+    return top?.kind === "race" ? retryOfferOf(top, save.runs.find((r) => r.id === top.runId), retryBases.get(top.runId) ?? null) : null;
   }, [summaries, save]);
   const retryRoundNow = useCallback(
     (runId: string) => {
       const top = queuedSummaries[0];
       if (top?.kind !== "race" || top.runId !== runId) return;
-      const next = retryCareerRound(top, runOf(runId), retryBase);
+      const next = retryCareerRound(top, runOf(runId), retryBases.get(runId) ?? null);
       if (!next) return;
-      retryBase = null;
+      retryBases.delete(runId);
       // The round's summaries go (the race's, and the season's end its last round filed)
       queuedSummaries = queuedSummaries.filter((x) => x.runId !== runId);
       setSummaries(queuedSummaries);
@@ -564,7 +568,7 @@ export function useCareerDrive(d: CareerDriveDeps) {
   }, []);
   const closeScreen = useCallback(() => {
     // Leaving the screen: a season's last round can no longer be raced again
-    retryBase = null;
+    retryBases.clear();
     careerScreenResume = false;
     setOpen(false);
   }, []);
