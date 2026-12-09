@@ -256,7 +256,16 @@ export interface LobbySettings {
   aiDrivers?: number;
   /** Their skill (0-100, the AI races' scale); absent: the room's default (src/lib/sim/room-ai.ts) */
   aiSkill?: number;
+  /**
+   * Spectators who are not race directors see the room this many seconds late (WATCH_DELAYS_S), so a stream or a
+   * friend on the phone can't tell a driver what is coming. Private rooms only; absent: live
+   */
+  watchDelayS?: WatchDelayS;
 }
+
+/** The spectator delays a room's host can pick (s); 0 is live */
+export const WATCH_DELAYS_S = [0, 15, 30, 60] as const;
+export type WatchDelayS = (typeof WATCH_DELAYS_S)[number];
 
 /** A mod package as a room names it: enough to tell a guest what to install, and whether theirs is the same */
 export interface RoomModRef {
@@ -938,6 +947,7 @@ export function sanitizeLobbySettings(v: unknown, roomKind?: RoomKind): LobbySet
   if (qualifyingMinutes !== undefined) out.qualifyingMinutes = qualifyingMinutes;
   if (aiDrivers !== undefined) out.aiDrivers = aiDrivers;
   if (aiSkill !== undefined) out.aiSkill = aiSkill;
+  if (roomKind !== 'public' && WATCH_DELAYS_S.includes(st.watchDelayS as WatchDelayS) && st.watchDelayS !== 0) out.watchDelayS = st.watchDelayS as WatchDelayS;
   // A timed race is a private room's choice: an open race's length is its server's (the start says it)
   if (roomKind !== 'public' && isRaceMinutes(st.raceMinutes)) out.raceMinutes = st.raceMinutes;
   // Only the package the circuit comes from: a reference left from the room's last mod circuit (settings are merged

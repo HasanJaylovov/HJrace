@@ -391,6 +391,13 @@ const P2P_FALLBACK_MS = 1000;
 const MAX_CONTROL_MESSAGES_PER_S = 20;
 /** Only these control messages are passed between guests; the lobby, start and abort come from the host alone */
 const RELAYED_CONTROL: ReadonlySet<ControlMessage['type']> = new Set(['hello', 'ready', 'ping', 'pong']);
+/**
+ * What a spectator who sees the room late (LobbySettings.watchDelayS) gets late along with the cars: the race as it
+ * was then. Pings and pongs stay live (they set its clock), and so does a refusal
+ */
+const DELAYED_CONTROL: ReadonlySet<ControlMessage['type']> = new Set(['lobby', 'start', 'abort', 'result', 'steward']);
+/** A spectator's late queue never holds more than this (a minute of 60 Hz bundles and the race's messages) */
+const WATCH_QUEUE_MAX = 6000;
 /** A guest follows a different host only after its own has sent no lobby for this long (ms) */
 const HOST_SILENT_MS = 8000;
 /** How long a WebRTC connection may sit in `disconnected` (often a brief ICE blip) before the peer is dropped */
@@ -673,6 +680,8 @@ export class MultiplayerSyncManager {
   private hostWatching = false;
   /** Host: the flag its race director showed over the race in progress (race-flags.ts); null: green */
   private raceFlag: RaceFlagState | null = null;
+  /** Host: what each late spectator is still to get, in the order it was sent (`atMs`: this clock) */
+  private watchQueues = new Map<WebRtcPeerEntry, { atMs: number; ctl?: string; dc?: ArrayBuffer }[]>();
   /** Host: when each member was last heard from (any message or state packet; performance.now ms) */
   private memberSeenMs = new Map<string, number>();
   /** Host: members dropped for silence, kept so their next packet puts them back (a guest only says hello once) */
@@ -1780,6 +1789,50 @@ export class MultiplayerSyncManager {
     return entry.p2pStateMs !== undefined && nowMs - entry.p2pStateMs < P2P_FALLBACK_MS;
   }
 
+  /** Host: how late a guest sees the room (ms): a spectator who is not a race director, when the room has a delay */
+  private watchDelayOf(entry: WebRtcPeerEntry): number {
+    const delayS = this.lobbySettings.watchDelayS ?? 0;
+    if (delayS <= 0 || this.inScheduledRace || !entry.gamePeerId) return 0;
+    const m = this.members.get(entry.gamePeerId);
+    return m?.spectator && !m.director ? delayS * 1000 : 0;
+  }
+
+  private queueWatch(entry: WebRtcPeerEntry, item: { atMs: number; ctl?: string; dc?: ArrayBuffer }): void {
+    let q = this.watchQueues.get(entry);
+    if (!q) {
+      q = [];
+      this.watchQueues.set(entry, q);
+    }
+    q.push(item);
+    if (q.length > WATCH_QUEUE_MAX) q.splice(0, q.length - WATCH_QUEUE_MAX);
+  }
+
+  /**
+   * Host: sends each late spectator what is now its delay old, in order. The delay is the room's now, so a shorter
+   * one catches up at once, and a spectator made race director (or the delay turned off) gets the rest straight away
+   */
+  private flushWatchQueues(now: number): void {
+    for (const [entry, q] of this.watchQueues) {
+      if (this.rtcPeers.get(entry.remoteId) !== entry || entry.refused) {
+        this.watchQueues.delete(entry);
+        continue;
+      }
+      const delayMs = this.watchDelayOf(entry);
+      let n = 0;
+      while (n < q.length && now - q[n].atMs >= delayMs) {
+        const item = q[n++];
+        try {
+          if (item.ctl !== undefined && entry.ctl?.readyState === 'open') entry.ctl.send(item.ctl);
+          else if (item.dc !== undefined && entry.dc?.readyState === 'open') entry.dc.send(item.dc);
+        } catch {
+          // Ignore send failure
+        }
+      }
+      if (n > 0) q.splice(0, n);
+      if (q.length === 0) this.watchQueues.delete(entry);
+    }
+  }
+
   /** Host: any guest on the WebRTC fallback just now */
   private p2pFallbackGuests(): boolean {
     if (this.roomRelay !== 'server') return false;
@@ -1800,6 +1853,10 @@ export class MultiplayerSyncManager {
     this.p2pRelay.flush<WebRtcPeerEntry>(
       receivers,
       (to, bundle) => {
+        if (this.watchDelayOf(to) > 0) {
+          this.queueWatch(to, { atMs: now, dc: bundle });
+          return;
+        }
         try {
           to.dc?.send(bundle);
         } catch {
@@ -2504,6 +2561,22 @@ export class MultiplayerSyncManager {
     return localNowMs + this.clockOffsetMs;
   }
 
+  /**
+   * A spectator who sees the room late (LobbySettings.watchDelayS, not a race director): the host sends it the cars and
+   * the race's messages this late (ms), so its race runs this far behind the host's clock. 0 for everyone else
+   */
+  public get viewDelayMs(): number {
+    if (this.isHost || !this.localWatch || this.inScheduledRace || !this.lobby) return 0;
+    const me = this.lobby.players.find((p) => p.peerId === this.localPeerId);
+    if (!me?.spectator || me.director) return 0;
+    return (this.lobby.settings.watchDelayS ?? 0) * 1000;
+  }
+
+  /** The host's clock as this client's race runs on it: a late spectator's is behind by its delay */
+  public raceNowMs(localNowMs: number = this.clock()): number {
+    return this.hostNowMs(localNowMs) - this.viewDelayMs;
+  }
+
   /** True once this guest has measured the host's clock (the host always has) */
   public get clockSynced(): boolean {
     return this.isHost || Number.isFinite(this.bestClockRttMs);
@@ -2632,10 +2705,15 @@ export class MultiplayerSyncManager {
       }
     }
     const now = this.clock();
+    const late = this.isHost && DELAYED_CONTROL.has(msg.type);
     for (const entry of this.rtcPeers.values()) {
       // A refused guest hears nothing more (it was told why on its own channel)
       if (entry.refused) continue;
       if (viaServer && !(this.isHost && this.isP2pFallback(entry, now))) continue;
+      if (late && this.watchDelayOf(entry) > 0) {
+        this.queueWatch(entry, { atMs: now, ctl: serialized });
+        continue;
+      }
       if (entry.ctl && entry.ctl.readyState === 'open') {
         try {
           entry.ctl.send(serialized);
@@ -3587,6 +3665,7 @@ export class MultiplayerSyncManager {
     // Host: the tick's bundles to the guests, on the same schedule as its own state (whether or not it has a car). While
     // its AI cars run they go out after them (publishBots comes later in the frame), so they ride in the same bundle
     if (nowMs - this.lastBotPublishMs > 100) this.relayTick(nowMs, intervalMs);
+    if (this.watchQueues.size > 0) this.flushWatchQueues(this.clock());
 
     // A server's cars: the newest packet of each since the last frame, at the time it arrived
     if (this.serverInbox.size > 0) {

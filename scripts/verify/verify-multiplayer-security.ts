@@ -671,6 +671,50 @@ let manualChecks: Promise<void> = Promise.resolve();
   void i;
 }
 
+// 10. A late spectator: the host sends it the race late; a race director watching and the drivers get it live --------
+{
+  let now = 5_000_000;
+  const host = new MultiplayerSyncManager({ clock: () => now });
+  host.hostLocal();
+  const drv = connect(host, 'remote_d2');
+  const fan = connect(host, 'remote_f2');
+  const rd = connect(host, 'remote_r2');
+  sendCtl(drv, 'peer_d2', { type: 'hello', name: 'Driver', code: 'DRV', color: '#ff0000', ...VERSIONS });
+  sendCtl(fan, 'peer_f2', { type: 'hello', name: 'Fan', code: 'FAN', color: '#00ff00', ...VERSIONS, watch: true });
+  sendCtl(rd, 'peer_r2', { type: 'hello', name: 'Steward', code: 'STW', color: '#0000ff', ...VERSIONS, watch: true });
+  host.setDirector('peer_r2', true);
+  host.setLobbySettings({ watchDelayS: 15 });
+  check('the room keeps its spectator delay', host.lobby?.settings.watchDelayS === 15);
+  host.setLobbySettings({ watchDelayS: 7 as 15 });
+  check('a delay the game does not offer is live', host.lobby?.settings.watchDelayS === undefined);
+  host.setLobbySettings({ watchDelayS: 15 });
+  for (const e of [drv, fan, rd]) {
+    e.ctl.sent.length = 0;
+    e.dc.sent.length = 0;
+  }
+  const types = (e: Entry) => e.ctl.sent.map((m) => (typeof m === 'string' ? (JSON.parse(m) as { ctl: { type: string } }).ctl.type : ''));
+  host.startRace();
+  sendState(drv, packet('peer_d2'));
+  hostFrame(host);
+  check('a late spectator gets the start later; a race director watching and the driver at once', !types(fan).includes('start') && types(rd).includes('start') && types(drv).includes('start'), types(fan).join());
+  check("and the cars later; the race director's at once", fan.dc.sent.length === 0 && rd.dc.sent.length > 0, `${fan.dc.sent.length} / ${rd.dc.sent.length}`);
+  sendCtl(fan, 'peer_f2', { type: 'ping', t0: 1 });
+  check('its clock stays live: a pong at once', types(fan).includes('pong'), types(fan).join());
+  now += 14_000;
+  hostFrame(host);
+  check('nothing of the race before its delay is up', !types(fan).includes('start') && fan.dc.sent.length === 0);
+  now += 1_100;
+  hostFrame(host);
+  const fanTypes = types(fan);
+  check('then the race as it was, in order', fanTypes.includes('start') && fan.dc.sent.length > 0 && fanTypes.indexOf('pong') < fanTypes.indexOf('start'), fanTypes.join());
+  sendState(drv, packet('peer_d2'));
+  hostFrame(host);
+  const queued = fan.dc.sent.length;
+  host.setDirector('peer_f2', true);
+  hostFrame(host);
+  check('made race director, it gets the rest at once and goes live', fan.dc.sent.length > queued, `${queued} -> ${fan.dc.sent.length}`);
+}
+
 void manualChecks.then(() => {
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed`);
