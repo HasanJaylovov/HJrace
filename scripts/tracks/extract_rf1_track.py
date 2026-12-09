@@ -88,6 +88,10 @@ RF1_TRACKS = {
         # the AI's pit path leaves the lap from the outside wall on the tri-oval and crosses the racing surface to the
         # pit lane: the faces within the lap's own road stay road (on_pit_lane)
         'pitOffLapRoad': True,
+        # the oval's tarmac runs on past the course (the apron below the banking, the oval's own Turns 1 and 2 and
+        # its straight past the Bus Stop) and the infield's light and orange paving lies beside it: faces of those
+        # maps outside the lap's own road (the waypoints' widths) are paved run-off, not road (off_lap_runoff)
+        'offLapRunoff': r'^ROAD_TARMAC|^ROAD_LIGHT$',
         'settings': {
             'name': 'Daytona International Speedway',
             'layout': 'Road course',
@@ -591,7 +595,7 @@ def build(tid, src, out_dir):
     lap_tree = dense(C, True)
     pit_tree = dense(PP, False) if PP is not None else None
 
-    # the lap's own road, half its waypoints' widths either side of its middle (settings pitOffLapRoad)
+    # the lap's own road, half its waypoints' widths either side of its middle (settings pitOffLapRoad, offLapRunoff)
     lap_half = np.array([(wps[i]['width'][0] + wps[i]['width'][1]) / 2.0 for i in lap])
     lap_wp_tree = cKDTree(C[:, [0, 2]])
 
@@ -606,9 +610,28 @@ def build(tid, src, out_dir):
         d_lap, _ = lap_tree.query(c)
         pit = (d_pit < PIT_HALF_M) & (d_pit < d_lap - PIT_MARGIN_M)
         if cfg.get('pitOffLapRoad'):
-            _, k = lap_wp_tree.query(c)
-            pit &= d_lap >= lap_half[k]
+            pit &= ~on_lap_road(c)
         return pit
+
+    def on_lap_road(c):
+        """Points (x, z) within the lap's own road: half its nearest waypoint's widths from its middle"""
+        d_lap, _ = lap_tree.query(c)
+        _, k = lap_wp_tree.query(c)
+        return d_lap < lap_half[k]
+
+    off_lap_rx = re.compile(cfg['offLapRunoff']) if cfg.get('offLapRunoff') else None
+    off_lap = {}
+
+    def off_lap_runoff(name, T):
+        """settings offLapRunoff (a regex of map names): faces of those maps outside the lap's own road are paved
+        run-off. An oval's tarmac goes on past a road course that uses part of it (the flat apron below the banking
+        is the same map as the banking), and the road built from it took in the apron: the racing line ran there"""
+        if off_lap_rx is None or not off_lap_rx.search(os.path.splitext(name)[0].upper()):
+            return np.zeros(len(T), bool)
+        out = ~on_lap_road(T.mean(1)[:, [0, 2]])
+        if out.any():
+            off_lap[name] = off_lap.get(name, 0) + int(out.sum())
+        return out
 
     # meshes by (role, texture key): faces gathered then written once each
     buckets = {}
@@ -652,6 +675,9 @@ def build(tid, src, out_dir):
                 pit_sel = sel & on_pit_lane(g['pos'][g['idx']])
                 add('pit', m, g, pit_sel)
                 sel &= ~pit_sel
+                run_sel = sel & off_lap_runoff(d, g['pos'][g['idx']])
+                add('runoff', m, g, run_sel)
+                sel &= ~run_sel
             add(role, m, g, sel)
             rest &= ~(sel | (keep & flat & (n[:, 1] > 0)))
         # walls: what the car hits (a drivable mesh's own sides are kerb and paving edges; signs that fall over are not)
@@ -679,6 +705,9 @@ def build(tid, src, out_dir):
         log(f'  textures the folder lacks (drawn grey): {missing_tex}')
     if misread:
         log(f'  faces of materials misread (left out): {misread}')
+    if off_lap:
+        log('  road faces outside the lap\'s own road, made run-off (offLapRunoff): '
+            + ', '.join(f'{k} {v}' for k, v in sorted(off_lap.items())))
     log('  faces: ' + ', '.join(f'{k} {v}' for k, v in sorted(stats.items())))
 
     glb = GlbOut()
