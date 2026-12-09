@@ -220,6 +220,7 @@ console.log("Fuel load");
     "lc-gt3": 30,
     "bmw-m6-gt3": 22,
     "mx5-gt4": 15,
+    "nissan-gtr-gt1": 22,
     liana: 22,
     "mtr-496r": 22,
     "zonda-c12r": 37,

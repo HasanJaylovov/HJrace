@@ -23,6 +23,7 @@ import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
+import { NISSAN_GTR_GT1_CONFIG } from '../../src/lib/sim/gt3/NissanGtrGt1Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
@@ -73,6 +74,7 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'nissan-gtr-gt1', cfg: NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'nissan-r32-jtcc', cfg: NISSAN_R32_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
   { id: 'nissan-r33-jgtc', cfg: NISSAN_R33_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
   { id: 'copa-montana', cfg: COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig, carClass: 'stock', assisted: true },

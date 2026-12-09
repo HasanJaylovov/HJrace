@@ -70,6 +70,19 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
     lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
   },
+  // Measured 2026-12-10 on the mod's data. Its data names no tyre blankets, so the pad reads it as it leaves the garage:
+  // 25 °C and 25 psi, 89 % of its grip (the data's 94 % below 60 °C, 5 % for 10 psi under the ideal); on 80 °C
+  // blankets it corners 7-9 % harder. It corners 13-21 % under the M6 to 234 km/h (less downforce, more load-sensitive
+  // tyres) and brakes bias-limited at low speed (65 % front: the rears lock first) until its rear-heavy downforce loads
+  // them. It tops out at its 7250 rpm limiter near 273 km/h, so it slows at 75 and 85 m/s
+  'nissan-gtr-gt1': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.185, 1.214, 1.242, 1.297, 1.362, 1.43, 1.518, 1.592],
+    brakeG: [1.036, 1.215, 1.315, 1.377, 1.484, 1.637, 1.811, 1.88],
+    accelG: [0.811, 0.807, 0.655, 0.502, 0.399, 0.304, -0.163, -0.252],
+    // 320° of rim lock on its 22.5:1 rack, on a 2.59 m wheelbase
+    lockKappa: Math.tan((320 / 22.5) * (Math.PI / 180)) / 2.59,
+  },
   // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
   // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
   // from 200 km/h, brakes 3 to 5 % softer from 200 (less drag) and pulls 0.08 g more at 306; from 54 km/h it pulls

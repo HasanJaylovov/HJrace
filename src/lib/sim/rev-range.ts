@@ -56,6 +56,9 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "bmw-m6-gt3") return [4900, 6500];
   // The MX-5's data has no shift lights: up to its 7250 rpm up-shift [spec drivetrain.ini AUTO_SHIFTER UP], from 1000 below [est]
   if (carId === "mx5-gt4") return [6250, 7250];
+  // The GT-R's six wheel LEDs: green from 5000 rpm, red from 6500, the last at 7500, past its 7250 rpm limiter, so it
+  // shows full at 7000 [spec digital_instruments.ini LED_0–5]
+  if (carId === "nissan-gtr-gt1") return [5000, 7000];
   // The CAT04 has no shift light: up to its 11 600 rpm shift point [spec drivetrain.ini AUTO_SHIFTER UP]
   if (carId === "cat04") return [10_000, 11_600];
   // A kart has no shift light and one gear: the lights climb to just under its 16 000 rpm limiter [est]

@@ -323,6 +323,7 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "bmw-m6-gt3": { compound: "soft", tyres: "slicks" },
   // Its one dry compound fills the soft, medium and hard slots
   "mx5-gt4": { compound: "soft", tyres: "slicks" },
+  "nissan-gtr-gt1": { compound: "soft", tyres: "slicks" },
   "mtr-496r": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "zonda-c12r": { compound: "soft", tyres: "slicks" },

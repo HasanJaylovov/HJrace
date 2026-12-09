@@ -6,6 +6,7 @@ import { LC25_SOUND } from "@/lib/sim/f12025-car/Lc25Sim";
 import { AMG_GT3_SOUND } from "@/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "@/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "@/lib/sim/gt3/Mx5Gt4Sim";
+import { NISSAN_GTR_GT1_SOUND } from "@/lib/sim/gt3/NissanGtrGt1Sim";
 import { LC_GT3_SOUND } from "@/lib/sim/gt3/LcGt3Sim";
 import { SUZUKI_LIANA_SOUND } from "@/lib/sim/road/SuzukiLianaSim";
 import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
@@ -56,6 +57,7 @@ export type BuiltInCarId =
   | "bmw-m4-gt3"
   | "bmw-m6-gt3"
   | "mx5-gt4"
+  | "nissan-gtr-gt1"
   | "lc-gt3"
   | "mtr-496r"
   | "zonda-c12r"
@@ -155,6 +157,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "lc-gt3": "lcGt3",
   "bmw-m6-gt3": "modRelease",
   "mx5-gt4": "modRelease",
+  "nissan-gtr-gt1": "modRelease",
   lc26: "lc26",
   lc25: "lc25",
   "f12026-car": "f12026",
@@ -367,6 +370,42 @@ const MX5_GT4_SKINS: readonly CarSkin[] = [
   { id: "67_mazdaspeed", name: "#67 Mazdaspeed", swatch: ["#f8f8f8", "#080868"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
   { id: "70_mazdaspeed", name: "#70 Mazdaspeed", swatch: ["#780808", "#f8f8f8"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
   { id: "77_katayama", name: "#77 Katayama", swatch: ["#f8d808", "#08a858"], files: ["body.jpg", "numplate.png", "rw.jpg"] },
+];
+
+/**
+ * The GT-R's eight liveries, from Yezhrod's mod's own skins for the 2010 car [scripts/cars/port_ac_car.py --skins-out
+ * skins.json]: the GLB's own #22 JR Motorsports first, which changes nothing. The pack's endurance 2010 car repeats these
+ * cars; its 2009 and 2011 cars wear other seasons' and are left out
+ */
+const NISSAN_GTR_GT1_SKINS: readonly CarSkin[] = [
+  { id: "22_jr_motorsports", name: "#22 JR Motorsports", swatch: ["#181818", "#f8f8f8"], files: [] },
+  { id: "23_jr_motorsports", name: "#23 JR Motorsports", swatch: ["#181818", "#d82818"], files: ["nis_r35_gt1_paint.jpg"] },
+  {
+    id: "22_sumo_power_gt",
+    name: "#22 Sumo Power GT",
+    swatch: ["#888888", "#383838"],
+    files: ["nis_r35_gt1_banner.png", "nis_r35_gt1_paint.jpg", "tire_michelin_gt3_diffuse_00.jpg", "tread.jpg"],
+  },
+  {
+    id: "23_sumo_power_gt",
+    name: "#23 Sumo Power GT",
+    swatch: ["#888888", "#383838"],
+    files: ["nis_r35_gt1_banner.png", "nis_r35_gt1_paint.jpg", "tire_michelin_gt3_diffuse_00.jpg", "tread.jpg"],
+  },
+  { id: "3_swiss_racing_team", name: "#3 Swiss Racing Team", swatch: ["#181818", "#e8d8d8"], files: ["nis_r35_gt1_paint.jpg", "tire_michelin_gt3_diffuse_00.jpg", "tread.jpg"] },
+  {
+    id: "4_swiss_racing_team",
+    name: "#4 Swiss Racing Team",
+    swatch: ["#181818", "#484848"],
+    files: ["nis_r35_gt1_banner.png", "nis_r35_gt1_paint.jpg", "tire_michelin_gt3_diffuse_00.jpg", "tread.jpg"],
+  },
+  { id: "test_car", name: "Test Car", swatch: ["#f8f8f8", "#686868"], files: ["nis_r35_gt1_banner.png", "nis_r35_gt1_paint.jpg"] },
+  {
+    id: "white_base",
+    name: "White Base",
+    swatch: ["#f8f8f8", "#686868"],
+    files: ["nis_r35_gt1_banner.png", "nis_r35_gt1_paint.jpg", "tire_michelin_gt3_diffuse_00.jpg", "tread.jpg"],
+  },
 ];
 
 /**
@@ -705,6 +744,30 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
     skins: MX5_GT4_SKINS,
     sound: MX5_GT4_SOUND,
+  },
+  {
+    id: "nissan-gtr-gt1",
+    classId: "gt3",
+    title: "Nissan GT-R NISMO GT1",
+    // A 5,552 cc naturally aspirated V8 [spec ui_car.json, engine.ini]
+    sub: "2010 · 5.6 L V8 · rear-wheel drive",
+    badge: "GT1",
+    quality: "own",
+    // Yezhrod's car and model rework, liveries, sound and physics, used with the author's permission (issue #436,
+    // CREDITS.md)
+    credit: {
+      title: "Nissan GT-R NISMO GT1 (R35) 2010",
+      author: "Yezhrod",
+      url: "https://www.patreon.com/cw/yezhrod",
+      license: "Used with the author's permission",
+      licenseUrl: "https://www.patreon.com/cw/yezhrod",
+    },
+    physics: "nissan-gtr-gt1",
+    // The mod's year [spec ui_car.json]
+    year: 2010,
+    modelUrl: "/cars/nissan-gtr-gt1/model/nissan-gtr-gt1.glb",
+    skins: NISSAN_GTR_GT1_SKINS,
+    sound: NISSAN_GTR_GT1_SOUND,
   },
   {
     id: "lc-gt3",

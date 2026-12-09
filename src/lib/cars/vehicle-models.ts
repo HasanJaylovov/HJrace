@@ -43,6 +43,8 @@ import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
+import { NISSAN_GTR_GT1_SIM_PROFILE, createNissanGtrGt1Sim } from "@/lib/sim/gt3/NissanGtrGt1Sim";
+import { NISSAN_GTR_GT1_CONFIG } from "@/lib/sim/gt3/NissanGtrGt1Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
@@ -373,6 +375,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: MX5_GT4_SIM_PROFILE,
     simProfile: MX5_GT4_SIM_PROFILE,
     rigConfig: MX5_GT4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's GT-R NISMO GT1: its only body is its ported GLB, which brings its own cameras
+  "nissan-gtr-gt1": {
+    id: "nissan-gtr-gt1",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createNissanGtrGt1Sim(track, trackRoot, bodyPlan),
+    limiterRpm: NISSAN_GTR_GT1_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: NISSAN_GTR_GT1_SIM_PROFILE,
+    simProfile: NISSAN_GTR_GT1_SIM_PROFILE,
+    rigConfig: NISSAN_GTR_GT1_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },
