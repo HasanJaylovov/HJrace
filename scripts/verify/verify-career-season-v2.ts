@@ -69,12 +69,12 @@ const lapLen = () => 4000;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A round raced: the player at `place`, the field behind and ahead in grid order, with version 2's data */
-function race(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}): CareerRun {
+function race(run: CareerRun, place: number, v2: Partial<RaceOutcome> = {}, grid = place): CareerRun {
   const plan = racePlan(run, lapLen, "ZZZ")!;
   const results: RaceOutcome["results"] = [];
   let pos = 1;
   for (const d of plan.drivers) {
-    if (pos === place) results.push({ code: "ZZZ", isPlayer: true, position: pos++, gridPosition: place, lapsCompleted: plan.laps, bestLapMs: 90000 });
+    if (pos === place) results.push({ code: "ZZZ", isPlayer: true, position: pos++, gridPosition: grid, lapsCompleted: plan.laps, bestLapMs: 90000 });
     results.push({ code: d.code, isPlayer: false, position: pos++, lapsCompleted: plan.laps, bestLapMs: 91000 + pos });
   }
   if (!results.some((r) => r.isPlayer)) results.push({ code: "ZZZ", isPlayer: true, position: pos, gridPosition: pos, lapsCompleted: plan.laps, bestLapMs: 95000 });
@@ -137,16 +137,27 @@ section("a stored round's breakdown");
   check("the stored parts add up to the multiplier (before mulligans)", Math.abs(b0.multBase - b0.multParts.reduce((a, p) => a + p.value, 0)) < 1e-9 && b0.mult === Math.round(b0.multBase * b0.retryFactor * 100) / 100);
   check("the round itself never changed", same(moved.season!.rounds[0], r0));
   check("the lines add up to what was multiplied", b0.total === b0.lines.reduce((a, l) => a + l.points, 0) && b0.score === Math.round(b0.total * b0.mult));
-  // A round raced without qualifying (the back of the grid): the grid line is nothing then and after
-  let noQ = updateRaceSettings(run, { qualifying: 0 });
-  noQ = race(noQ, 2, { cleanLaps: 1, incidents: 0 });
-  const r1 = noQ.season!.rounds[1]!;
-  const gridSize = noQ.season!.race.gridSize;
-  check(
-    "a round without qualifying (grid at the back): read back with the same score lines when qualifying comes back",
-    r1.grid === 2 || same(roundBreakdown(r1, { ...ctx, race: { ...noQ.season!.race, qualifying: 5 } }).lines, roundBreakdown(r1, { ...ctx, race: noQ.season!.race }).lines),
-    `grid ${r1.grid} of ${gridSize}`
-  );
+  // The grid line's qualifying flag is not stored: a round started from the back of the grid reads back the same
+  // whether qualifying was on (qualified last) or off (the career's grid without it), whatever the settings now
+  const gridSize = season.race.gridSize;
+  for (const [was, now] of [[5, 0], [0, 5]] as const) {
+    const before = updateRaceSettings(run, { qualifying: was });
+    const raced = race(before, 3, { cleanLaps: 2, incidents: 0 }, gridSize);
+    const r1 = raced.season!.rounds[1]!;
+    const atRecord = roundBreakdown(r1, { ...ctx, race: before.season!.race });
+    const later = roundBreakdown(r1, { ...ctx, race: { ...before.season!.race, qualifying: now } });
+    check(
+      `a round from the back of the grid, qualifying ${was ? "on" : "off"} then ${now ? "on" : "off"}: the same lines and total`,
+      r1.grid === gridSize && same(later.lines, atRecord.lines) && later.total === atRecord.total && later.score === r1.score,
+      `grid ${r1.grid} of ${gridSize}: ${JSON.stringify(atRecord.lines)} vs ${JSON.stringify(later.lines)}`
+    );
+  }
+  // From further up (only with qualifying): read back with its grid line whatever the settings now
+  const up = race(updateRaceSettings(run, { qualifying: 5 }), 3, { cleanLaps: 2, incidents: 0 }, 2);
+  const r2 = up.season!.rounds[1]!;
+  const upAt = roundBreakdown(r2, { ...ctx, race: { ...season.race, qualifying: 5 } });
+  const upLater = roundBreakdown(r2, { ...ctx, race: { ...season.race, qualifying: 0 } });
+  check("a round qualified P2, qualifying turned off after: the same lines and total", same(upLater.lines, upAt.lines) && upLater.total === upAt.total, `${JSON.stringify(upAt.lines)} vs ${JSON.stringify(upLater.lines)}`);
 }
 
 // ---- Mulligans on the round
