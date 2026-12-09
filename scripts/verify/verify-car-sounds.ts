@@ -381,6 +381,28 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   // A granular engine's recorded sweeps (the player's car plays its engine from these)
   for (const t of m.granular?.tracks ?? []) referencedFiles.add(t.file);
 
+  // A transaxle's gear pairs (`gearMesh`), and the cockpit's own (`gearMeshInt`): two flanks per pair, a positive
+  // recorded speed, and the cockpit's level and low-pass where it has its own
+  for (const [key, spec] of [["gearMesh", m.gearMesh], ["gearMeshInt", m.gearMeshInt]] as const) {
+    if (!spec) continue;
+    for (const p of spec.gears) referencedFiles.add(p.drive).add(p.coast);
+    check(
+      `${bankId} ${key}: a pair per forward gear with both flanks and a recorded speed`,
+      spec.gears.length > 0 && spec.gears.every((p) => !!p.drive && !!p.coast && p.shaftHz > 0),
+      `${spec.gears.length} pairs`
+    );
+  }
+  if (m.gearMeshInt) {
+    const g = m.gearMeshInt;
+    check(
+      `${bankId} gearMeshInt: as many pairs as gearMesh, a cockpit level in (0, 1] and a low-pass in the audible range`,
+      g.gears.length === (m.gearMesh?.gears.length ?? g.gears.length) &&
+        (g.gain?.int ?? 1) > 0 && (g.gain?.int ?? 1) <= 1 &&
+        (g.lowpassHz === undefined || (g.lowpassHz >= 200 && g.lowpassHz <= 20000)),
+      `gain.int ${g.gain?.int}, lowpass ${g.lowpassHz ?? "none"}`
+    );
+  }
+
   // Verify every referenced file exists and has OggS header
   for (const fn of referencedFiles) {
     const fpath = join(relDir, fn);

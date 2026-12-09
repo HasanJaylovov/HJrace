@@ -233,8 +233,10 @@ files the bank is hosted, not committed (`public/cars/` is ignored).
    physics' 70 ms ignition cut on each up-shift. `DriveRecorder --free-idle 14 --idle-throttle 0.0155 --volume
    0.0015` records the idle running free (2057 rpm on average).
 4. `python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks>/lc-gt3 --drive <the take>.wav --idle-take
-   <the idle>.wav --coast-air -6 --transaxle --thud -4 4` (with numpy and scipy) writes the bank to
-   `public/cars/lc-gt3/audio`.
+   <the idle>.wav --coast-air -6 --transaxle --cockpit-transaxle --thud -4 4` (with numpy and scipy) writes the bank
+   to `public/cars/lc-gt3/audio`. On a bank built without `--cockpit-transaxle`,
+   `python3 -P scripts/audio/synth_lc_gt3_bank.py --cockpit-transaxle-into public/cars/lc-gt3/audio` adds the
+   cockpit's transaxle alone (see "Cockpit and transaxle").
 5. The idle's two loops (`engine_ext_off_2047.ogg`, `engine_int_off_2047.ogg`) come from a second take, with each
    cylinder's level wandering (see "Idle"). Apply `runtime-patches/dry-takes.patch` and render the dry takes as its
    README says, then mix them outside the simulator through Engine Simulator's own responses and run the importer on
@@ -389,6 +391,18 @@ The 37:10 spiral-bevel final drive is recorded at five road speeds (60-300 km/h)
 and plays on the driveshafts. The whole transaxle is heard through fixed peaks for the case and the tunnel's panel
 (420 Hz, 1.25 and 2.35 kHz). In the blind tests on 8 Dec 2026 (round 12) this beat the single whine in five of six
 sets in both runs, the cockpit pull and braking included.
+
+From 9 Dec 2026 the cockpit has its own transaxle (`gearMeshInt`), and `gearMesh` plays outside only. After the first
+drive, the whine was too loud and too high, and the cockpit had a "radio interference" sound. Both came from the
+same layer. The cockpit's engine goes through the cabin filter, but the meshes played raw at 0.55 (0.12 outside), so
+above 2 kHz the cockpit was the transaxle alone: 18-40 dB over the engine there, its level pulsing at the input
+shaft's turn (80-125 Hz on the hairpin) with the impacts' gated noise. In the cockpit the same pairs now turn behind a
+15:23 step-down at the box's input, so 1st to 6th mesh at 9.8 to 17.6 times the engine's speed (1300-2350 Hz at 8000
+rpm, against 2000-3600 Hz before). Their teeth errors and runout are 0.3 of the outside's, they have no impact noise,
+and after the case's peaks a fixed two-pole low-pass at 2.5 kHz stands for the path through the tub. They play at
+0.15 and the final drive at 0.2 in the cockpit (0.45 before). `synth_lc_gt3_bank.py --cockpit-transaxle-into <bank>`
+adds this to a bank (12 `mesh_<gear>_<flank>_int.ogg` files and the manifest's `gearMeshInt`), and the outside is
+unchanged, file for file.
 
 ### Overrun
 

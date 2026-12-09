@@ -320,7 +320,8 @@ FINAL_DRIVE_KMH = (60, 120, 180, 240, 300)
 MESH_RESONANCES = [{"hz": 1250.0, "db": 5.0, "q": 3.0}, {"hz": 2350.0, "db": 4.0, "q": 4.0}, {"hz": 420.0, "db": 3.0, "q": 2.0}]
 
 
-def synth_gear_mesh_loop(z_in: int, z_out: int, flank: str, seed: int) -> np.ndarray:
+def synth_gear_mesh_loop(z_in: int, z_out: int, flank: str, seed: int, shaft_hz: float = MESH_SHAFT_HZ,
+                         errors: float = 1.0, impact: float = 1.0) -> np.ndarray:
     """
     One straight-cut pair's mesh, built tooth by tooth: every tooth contact a stiffness pulse (the contact ratio's
     load sharing, a smooth pulse a third of the mesh period wide), each tooth of either gear with its own small spacing
@@ -328,18 +329,20 @@ def synth_gear_mesh_loop(z_in: int, z_out: int, flank: str, seed: int) -> np.nda
     and the output shaft's turn (mesh / z_in and mesh / z_out) and repeats only every lcm(z_in, z_out) teeth (the
     hunting tooth). The drive and the coast flanks are different faces of the same teeth: their errors differ, and
     the lightly loaded coast flank is rougher (more upper harmonics, more rattle). Plus the impacts' broadband noise
-    under the pulses. Recorded with the input shaft at `MESH_SHAFT_HZ`; whole hunting periods, so it loops
+    under the pulses. Recorded with the input shaft at `shaft_hz` (default `MESH_SHAFT_HZ`); whole hunting periods, so
+    it loops. `errors` scales the teeth's spacing and profile errors and the shafts' runout, `impact` the impacts'
+    noise (1 and 1: the round-4 meshes)
     """
     rng = np.random.default_rng(seed)
-    fm = MESH_SHAFT_HZ * z_in
+    fm = shaft_hz * z_in
     hunt = math.lcm(z_in, z_out)
     periods = max(1, round(1.8 * fm / hunt))
     teeth = hunt * periods
     n = int(round(teeth / fm * RATE))
     coast = flank == "coast"
-    amp_in, amp_out = rng.normal(0, 0.12, z_in), rng.normal(0, 0.12, z_out)
-    pitch_in, pitch_out = rng.normal(0, 0.015, z_in), rng.normal(0, 0.015, z_out)
-    run_in, run_out = rng.uniform(0.08, 0.16), rng.uniform(0.06, 0.12)
+    amp_in, amp_out = errors * rng.normal(0, 0.12, z_in), errors * rng.normal(0, 0.12, z_out)
+    pitch_in, pitch_out = errors * rng.normal(0, 0.015, z_in), errors * rng.normal(0, 0.015, z_out)
+    run_in, run_out = errors * rng.uniform(0.08, 0.16), errors * rng.uniform(0.06, 0.12)
     ph_in, ph_out = rng.uniform(0, 2 * math.pi, 2)
     k = np.arange(teeth)
     i, j = k % z_in, k % z_out
@@ -364,7 +367,7 @@ def synth_gear_mesh_loop(z_in: int, z_out: int, flank: str, seed: int) -> np.nda
     noise /= rms(noise) + 1e-12
     # The pair's own tilt: the drive flank's mesh falls off above its 3rd harmonic, the coast flank's less
     tilt = lambda f: 1.0 / (1.0 + (f / ((3.2 if coast else 2.4) * fm)) ** 2)
-    out = circular_filter(y, tilt) + (0.32 if coast else 0.2) * noise
+    out = circular_filter(y, tilt) + impact * (0.32 if coast else 0.2) * noise
     # What the case radiates is the mesh's vibration: nothing of the pulses' mean or the shafts' own turn below it
     out = circular_filter(out, lambda f: (f / (0.5 * fm)) ** 4 / (1 + (f / (0.5 * fm)) ** 4))
     return level_loop(out, 0.07, peak_ceiling=0.6)
@@ -440,6 +443,52 @@ def add_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written:
         "floor": 0.15,
         "gain": {"int": 0.45, "ext": 0.12},
     }
+
+
+# The cockpit's own transaxle (`gearMeshInt`, 9 Dec 2026). Played raw at 0.55, the outside's meshes were the whole of
+# the cockpit above 2 kHz (18-40 dB over the engine there, which the cabin's filter keeps dark), buzzing at the input
+# shaft's turn with the impacts' pulse-gated noise: heard as "radio interference", and the whine as too loud and too
+# high. In the cockpit the same pairs now:
+# - turn slower than the engine: a 15:23 step-down at the box's input, ahead of the pairs [design], so each pair's
+#   mesh is 15/23 of the engine-speed one's pitch (orders 9.8-17.6 in place of 15-27). The final drive's loops are
+#   shared with the outside and stay as they are
+# - have finer teeth errors and runout (0.3 of the outside's) and no pulse-gated impact noise [design]
+# - reach the driver through the tub: the case's resonances, then a fixed two-pole low-pass at 2.5 kHz [design]
+# - play at 0.15, and the final drive at 0.2 [design: on the closed-throttle stretches, where the whine stands out
+#   most, 0.25 left it only 4 dB(A) under round 5's; 0.25/0.3 and 0.09/0.12 were the previews' louder and quieter steps]
+COCKPIT_INPUT_REDUCTION = 15 / 23
+COCKPIT_MESH_ERRORS = 0.3
+COCKPIT_MESH_IMPACT = 0.0
+COCKPIT_MESH_LOWPASS_HZ = 2500.0
+COCKPIT_MESH_GAIN = 0.15
+COCKPIT_DRIVELINE_GAIN = 0.2
+
+
+def add_cockpit_transaxle(out_dir: Path, ffmpeg: str, manifest: dict[str, Any], written: set[str],
+                          gain: float = COCKPIT_MESH_GAIN, driveline_gain: float | None = COCKPIT_DRIVELINE_GAIN,
+                          reduction: float = COCKPIT_INPUT_REDUCTION, errors: float = COCKPIT_MESH_ERRORS,
+                          impact: float = COCKPIT_MESH_IMPACT, lowpass_hz: float | None = COCKPIT_MESH_LOWPASS_HZ,
+                          suffix: str = "int") -> None:
+    """The cockpit's own pairs (`gearMeshInt`, which the player plays in the cockpit in place of `gearMesh`; the outside
+    keeps `gearMesh` as it is): each pair's two flanks as `mesh_<gear>_<flank>_<suffix>.ogg`, recorded with the gear
+    pack's input at `reduction` of the engine's 100 rev/s, so the manifest's `shaftHz` stays the engine's speed. With
+    `driveline_gain`, the final drive's cockpit level too (`driveline.gain.int`)"""
+    gears = []
+    for g, z_in in enumerate(GEAR_TEETH, 1):
+        pair: dict[str, Any] = {"shaftHz": MESH_SHAFT_HZ}
+        for f, flank in enumerate(("drive", "coast")):
+            fn = f"mesh_{g}_{flank}_{suffix}.ogg"
+            wav = synth_gear_mesh_loop(z_in, 52 - z_in, flank, 54400 + 10 * g + f, MESH_SHAFT_HZ * reduction, errors, impact)
+            encode_ogg(ffmpeg, wav, out_dir / fn)
+            written.add(fn)
+            pair[flank] = fn
+        gears.append(pair)
+    spec: dict[str, Any] = {"gears": gears, "floor": 0.2, "gain": {"int": gain}, "resonances": MESH_RESONANCES}
+    if lowpass_hz:
+        spec["lowpassHz"] = lowpass_hz
+    manifest["gearMeshInt"] = spec
+    if driveline_gain is not None and "driveline" in manifest:
+        manifest["driveline"]["gain"]["int"] = driveline_gain
 
 
 def build_bank(out_dir: Path, ffmpeg: str) -> None:
@@ -523,7 +572,16 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Synthesize the LC-GT3's flat-plane V8 sound bank.")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR)
     ap.add_argument("--ffmpeg", default=os.environ.get("FFMPEG", F1.FFMPEG_DEFAULT))
+    ap.add_argument("--cockpit-transaxle-into", type=Path, metavar="BANK",
+                    help="Only add the cockpit's own transaxle (`add_cockpit_transaxle`) to an existing bank's folder and manifest")
     args = ap.parse_args()
+    if args.cockpit_transaxle_into:
+        bank = args.cockpit_transaxle_into
+        manifest = json.loads((bank / "manifest.json").read_text())
+        add_cockpit_transaxle(bank, args.ffmpeg, manifest, set())
+        (bank / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        print(f"Added the cockpit's transaxle to {bank}")
+        return
     build_bank(args.out, args.ffmpeg)
 
 

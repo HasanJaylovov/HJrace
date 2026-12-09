@@ -319,6 +319,12 @@ export interface Lc26AudioManifest {
    */
   gearMesh?: GearMeshSpec;
   /**
+   * The cockpit's own transaxle: its pairs, level, resonances and low-pass are the ones heard in the cockpit, and
+   * `gearMesh` then plays outside only (each at its view's share while the views crossfade; this one's `gain.int` is
+   * its level). Without it `gearMesh` plays in both views at its per-view `gain`
+   */
+  gearMeshInt?: GearMeshSpec;
+  /**
    * Engine low-pass set by load alone, from `coastHz` on the overrun to `loadHz` at full load, the load smoothed
    * over `tauS` (default 0.025 s). Without it the filter follows revs and load as in any other bank
    */
@@ -352,7 +358,8 @@ export interface GearWhineSpec extends RawLoopEntry {
 
 export interface GearMeshSpec {
   /**
-   * Per forward gear, 1st first: the pair's mesh on each flank, recorded with the input shaft at `shaftHz` (rev/s).
+   * Per forward gear, 1st first: the pair's mesh on each flank, recorded with the input shaft at `shaftHz` (rev/s; a
+   * box with a reduction ahead of its pairs gives the engine's speed at which the recording plays as it is).
    * `ratio` (optional): the gearbox input shaft's turns per driveshaft turn in that gear (the pair's ratio times the
    * final drive). With it, the input shaft is never taken faster than the driveshafts allow, with a margin for other
    * gear sets: while the clutch slips on a launch the pair turns with the road speed, not the engine
@@ -369,6 +376,8 @@ export interface GearMeshSpec {
   gain?: Partial<Record<Lc26View, number>>;
   /** Fixed resonances it is heard through (the case, the chassis, the cabin): peaks after the mesh voices */
   resonances?: { hz: number; db: number; q?: number }[];
+  /** Optional: a fixed two-pole low-pass (Hz) after the resonances, the path from the case to the listener */
+  lowpassHz?: number;
 }
 
 /**
@@ -912,6 +921,8 @@ export class Lc26SoundBank {
   private gearWhineVoice: LoopVoice | null = null;
   /** A `gearMesh` bank's pairs, 1st first: each flank's voice */
   private meshVoices: { drive: LoopVoice; coast: LoopVoice }[] = [];
+  /** A `gearMeshInt` bank's cockpit pairs, the same way */
+  private meshVoicesInt: { drive: LoopVoice; coast: LoopVoice }[] = [];
   /** The engine played from its recorded sweeps (a `granular` bank, where the browser can), in place of its loops */
   private granular: GranularEngineNode | null = null;
   private readonly toneNodes: AudioNode[] = [];
@@ -1080,10 +1091,26 @@ export class Lc26SoundBank {
       this.gearWhineVoice = new LoopVoice(ctx, this.bus, 0);
       rawLoops.push({ file: manifest.gearWhine.file, voice: this.gearWhineVoice });
     }
-    if (manifest.gearMesh?.gears?.length) {
-      // The pairs' voices through the case's and the cabin's fixed resonances
+    // The pairs' voices through the case's and the cabin's fixed resonances (and the spec's low-pass, where it has one);
+    // a `gearMeshInt` bank's cockpit pairs through their own
+    const meshSpecs: [GearMeshSpec | undefined, { drive: LoopVoice; coast: LoopVoice }[]][] = [
+      [manifest.gearMesh, this.meshVoices],
+      [manifest.gearMeshInt, this.meshVoicesInt],
+    ];
+    for (const [spec, voices] of meshSpecs) {
+      if (!spec?.gears?.length) continue;
       let into: AudioNode = this.bus;
-      for (const r of [...(manifest.gearMesh.resonances ?? [])].reverse()) {
+      if (spec.lowpassHz !== undefined && spec.lowpassHz > 0) {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = spec.lowpassHz;
+        // (a low-pass's Q is in dB: -3.01 dB is the two-pole Butterworth's 0.707)
+        lp.Q.value = -3.0103;
+        lp.connect(into);
+        this.toneNodes.push(lp);
+        into = lp;
+      }
+      for (const r of [...(spec.resonances ?? [])].reverse()) {
         const peak = ctx.createBiquadFilter();
         peak.type = 'peaking';
         peak.frequency.value = r.hz;
@@ -1093,9 +1120,9 @@ export class Lc26SoundBank {
         this.toneNodes.push(peak);
         into = peak;
       }
-      for (const pair of manifest.gearMesh.gears) {
+      for (const pair of spec.gears) {
         const v = { drive: new LoopVoice(ctx, into, 0), coast: new LoopVoice(ctx, into, 0) };
-        this.meshVoices.push(v);
+        voices.push(v);
         rawLoops.push({ file: pair.drive, voice: v.drive }, { file: pair.coast, voice: v.coast });
       }
     }
@@ -1605,11 +1632,18 @@ export class Lc26SoundBank {
       const whine = gearWhineMix(m.gearWhine, inp.rpm, inp.gear, load * dsFade, this.viewMix);
       this.gearWhineVoice.set(whine.gain, whine.rate, now, dt, 0.03, 0.015);
     }
-    if (this.meshVoices.length && m.gearMesh) {
-      const floor = clamp01(m.gearMesh.floor ?? 0.2);
+    // The transaxle's pairs: `gearMesh` in both views at its per-view gain, or outside only where the bank has the
+    // cockpit's own (`gearMeshInt`), which then plays in the cockpit at its `gain.int`
+    const meshes: [GearMeshSpec | undefined, { drive: LoopVoice; coast: LoopVoice }[], GearMeshSpec['gain']][] = [
+      [m.gearMesh, this.meshVoices, this.meshVoicesInt.length ? { ext: m.gearMesh?.gain?.ext ?? 1, int: 0 } : m.gearMesh?.gain],
+      [m.gearMeshInt, this.meshVoicesInt, { ext: 0, int: m.gearMeshInt?.gain?.int ?? 1 }],
+    ];
+    for (const [spec, voices, gain] of meshes) {
+      if (!spec || !voices.length) continue;
+      const floor = clamp01(spec.floor ?? 0.2);
       const load = drive ? drive.level : floor + (1 - floor) * effThrottle;
       const mesh = gearMeshMix(
-        m.gearMesh,
+        { gears: spec.gears, speedLevel: spec.speedLevel, gain },
         inp.rpm,
         inp.gear,
         load * dsFade,
@@ -1617,10 +1651,10 @@ export class Lc26SoundBank {
         this.viewMix,
         inp.driveshaftRadS
       );
-      for (let i = 0; i < this.meshVoices.length; i++) {
+      for (let i = 0; i < voices.length; i++) {
         const on = i === mesh.pair;
-        this.meshVoices[i].drive.set(on ? mesh.drive : 0, mesh.rate, now, dt, 0.03, 0.015);
-        this.meshVoices[i].coast.set(on ? mesh.coast : 0, mesh.rate, now, dt, 0.03, 0.015);
+        voices[i].drive.set(on ? mesh.drive : 0, mesh.rate, now, dt, 0.03, 0.015);
+        voices[i].coast.set(on ? mesh.coast : 0, mesh.rate, now, dt, 0.03, 0.015);
       }
     }
 
@@ -1797,7 +1831,7 @@ export class Lc26SoundBank {
     this.bodyworkVoice?.stop();
     this.mguVoice?.stop();
     this.gearWhineVoice?.stop();
-    for (const v of this.meshVoices) {
+    for (const v of [...this.meshVoices, ...this.meshVoicesInt]) {
       v.drive.stop();
       v.coast.stop();
     }
