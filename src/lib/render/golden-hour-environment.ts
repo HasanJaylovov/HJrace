@@ -246,6 +246,8 @@ export interface GoldenHourEnvironment {
   update(carWorldPos: THREE.Vector3, camera: THREE.Camera): void;
   /** How much a low sun glares into the camera's view, 0..1, eased (sun-glare.ts): for the post chain's bloom */
   readonly sunGlare: number;
+  /** The view's own exposure on top of the conditions' (a closed cabin's lift, camera-modes.ts cabinExposureFor); 1 outside */
+  setViewExposure(scale: number): void;
   /** Time of day and weather: moves the sun and sets sky, fill, fog and exposure (cheap; re-bakes the environment only on a visible change) */
   setConditions(conditions: SkyConditions): void;
   /** Ultra's long shadows (the plan's `cascades`; WebGPU): four cascades while the sun is low */
@@ -1024,9 +1026,11 @@ export function createGoldenHourEnvironment(
   let sunGlare = 0;
   let sunGlareAtMs: number | null = null;
   let baseExposure = renderer.toneMappingExposure;
+  /** The view's own exposure (setViewExposure) */
+  let viewExposure = 1;
   const viewDir = new THREE.Vector3();
   const applyExposure = () => {
-    renderer.toneMappingExposure = baseExposure * sunGlareExposureScale(sunGlare);
+    renderer.toneMappingExposure = baseExposure * sunGlareExposureScale(sunGlare) * viewExposure;
   };
 
   // --- Sky (visible dome) ---------------------------------------------------
@@ -1353,6 +1357,11 @@ export function createGoldenHourEnvironment(
     },
     get sunGlare(): number {
       return sunGlare;
+    },
+    setViewExposure(scale: number): void {
+      if (disposed || !Number.isFinite(scale) || scale <= 0 || scale === viewExposure) return;
+      viewExposure = scale;
+      applyExposure();
     },
 
     setConditions,
