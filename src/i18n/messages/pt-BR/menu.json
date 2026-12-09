@@ -137,6 +137,7 @@
     "madeWith": "Feito com {name}",
     "dashBy": "Tela do painel por {name}",
     "gearboxBy": "Câmbio de moto por {name}",
+    "workDataSoundLiveries": "O {car} por {author}, seus dados de física por {data}, seu som por {sound} e suas pinturas por {liveries}",
     "lianaWork": "Física de “<t>{title}</t>” (<s>{site}</s>) por <a>{author}</a>",
     "sceneryTitle": "Cenário de pista (RISE Motordrome)",
     "sceneryNote": "Simplificado, texturas recodificadas, colocado nos pontos de árvores, arbustos e helicópteros do circuito. As arquibancadas e outros objetos são do próprio projeto.",

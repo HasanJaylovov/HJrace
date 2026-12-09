@@ -137,6 +137,7 @@
     "madeWith": "Made with {name}",
     "dashBy": "Dash screen by {name}",
     "gearboxBy": "Motorcycle gearbox by {name}",
+    "workDataSoundLiveries": "The {car} by {author}, its physics data by {data}, its sound by {sound} and its liveries by {liveries}",
     "lianaWork": "Physics from “<t>{title}</t>” (<s>{site}</s>) by <a>{author}</a>",
     "sceneryTitle": "Trackside scenery (RISE Motordrome)",
     "sceneryNote": "Simplified with re-encoded textures and placed at the circuit's tree, bush and helicopter spots. Grandstands and other props are original.",

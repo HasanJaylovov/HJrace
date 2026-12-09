@@ -639,6 +639,14 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
+          {carListed("ferrari-488-gte") ? (
+            <CreditRow title="Ferrari 488 GTE Evo">
+              {tx("workDataSoundLiveries", { car: "Ferrari 488 GTE Evo", author: "Yezhrod", data: "Kallig", sound: "CorsaMode", liveries: "RaevnXIII" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("zonda-c12r") ? (
             <CreditRow title="Pagani Zonda C12R">
               {tx("m6Work", { car: "Pagani Zonda C12R", author: "Exzzeria" })} (

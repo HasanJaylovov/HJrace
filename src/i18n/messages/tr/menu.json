@@ -137,6 +137,7 @@
     "madeWith": "{name} ile birlikte yapıldı",
     "dashBy": "Gösterge ekranı: {name}",
     "gearboxBy": "Motosiklet şanzımanı: {name}",
+    "workDataSoundLiveries": "{car}, {author} tarafından; fizik verileri {data}, sesi {sound}, kaplamaları {liveries} tarafından",
     "lianaWork": "Fizik: “<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından",
     "sceneryTitle": "Pist kenarı çevresi (RISE Motordrome)",
     "sceneryNote": "Basitleştirildi, dokular yeniden kodlandı, pistin ağaç, çalı ve helikopter noktalarına yerleştirildi. Tribünler ve diğer nesneler projenin kendisine aittir.",
