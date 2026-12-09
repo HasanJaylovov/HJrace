@@ -48,12 +48,17 @@ engine loops in two channels from `engine_sim_dry_mix.py --stereo` outputs of th
 themselves can come from `engine_sim_dry_mix.py` (Engine Simulator's exhaust mixed outside the simulator from dry
 takes), which writes them in the layout read here.
 
+Round 6 added, and the bank uses: `--cockpit-transaxle` (with `--transaxle`), the cockpit's own gear pairs
+(`synth_lc_gt3_bank.add_cockpit_transaxle`, the manifest's `gearMeshInt`): the gear pack behind a 15:23 step-down at its input,
+finer teeth, no pulse-gated impact noise and a 2.5 kHz low-pass, at a lower cockpit level, with the final drive's
+cockpit level lowered too. The outside's transaxle is unchanged.
+
 Usage:
   uv run --python 3.14 --no-project --with numpy --with scipy \
     python3 -P scripts/audio/import_engine_sim_bank.py <GeneratedBanks/lc-gt3> [--out public/cars/lc-gt3/audio]
     [--ffmpeg ffmpeg] [--limiter-rpm 8000] [--preview <dir>] [--drive <Drives/hold.wav> [--cut-s 0.07]]
     [--loop-seconds 2.6] [--idle-take <Drives/free-idle.wav> [--idle-rpm 2047]] [--granular <on.wav> <off.wav>]
-    [--coast-air -6] [--transaxle [--mesh-speed 6]] [--thud -4 4] [--load-air -6] [--stereo-int <bank> <idle.wav>]
+    [--coast-air -6] [--transaxle [--mesh-speed 6] [--cockpit-transaxle]] [--thud -4 4] [--load-air -6] [--stereo-int <bank> <idle.wav>]
 """
 
 from __future__ import annotations
@@ -878,6 +883,8 @@ def main() -> None:
                     help="The transaxle as layers of its own (synth_lc_gt3_bank.add_transaxle: each pair's mesh, the final drive at five speeds)")
     ap.add_argument("--mesh-speed", type=float, metavar="DB",
                     help="With --transaxle: each pair's mesh follows its input shaft's speed, DB per doubling up to 6000 rpm, and turns with the driveshafts while the clutch slips")
+    ap.add_argument("--cockpit-transaxle", action="store_true",
+                    help="With --transaxle: the cockpit's own gear pairs (synth_lc_gt3_bank.add_cockpit_transaxle, gearMeshInt); the outside's are unchanged")
     ap.add_argument("--thud", type=float, nargs=2, metavar=("EXT", "INT"),
                     help="The dog engagement under every shift, its peak per view over the full-load loops' RMS at the top (dB)")
     ap.add_argument("--cockpit", type=Path, nargs=2, metavar=("INTAKE", "BLOCK"),
@@ -1043,6 +1050,8 @@ def main() -> None:
 
     if args.transaxle:
         LC.add_transaxle(out, args.ffmpeg, manifest, written, args.mesh_speed)
+        if args.cockpit_transaxle:
+            LC.add_cockpit_transaxle(out, args.ffmpeg, manifest, written)
     else:
         LC.add_driveline(out, args.ffmpeg, manifest, written)
 
