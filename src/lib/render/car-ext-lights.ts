@@ -329,6 +329,23 @@ function inCabin(mesh: THREE.Mesh, toRoot: THREE.Matrix4, eye: THREE.Vector3): b
 }
 
 /**
+ * Whether a slot is a mirror's glass: the rear view drawn on the mirrors is the picture a mod lights its camera-monitor
+ * glass for, and a lamp on the glass in front of it only veils it (the Audi R8's at night)
+ */
+function isMirrorGlass(slot: ScannedSlot): boolean {
+  if (slot.mesh.userData?.mirror || slot.mesh.parent?.userData?.mirror) return true;
+  let mirror = false;
+  let glass = slot.matNameLower.includes("glass");
+  for (const n of slot.nodeNamesLower) {
+    // A mirror housing's turn repeater is a lamp, glass or not
+    if (/turn|indic|blink|signal|light|led/.test(n)) return false;
+    if (n.includes("mirror")) mirror = true;
+    if (n.includes("glass")) glass = true;
+  }
+  return mirror && glass;
+}
+
+/**
  * Runtime extension lighting controller mounted on a ported car GLB root.
  * Zero per-frame allocations inside `update()`; all cloned materials and lights are cleanly restored on `dispose()`.
  */
@@ -443,6 +460,8 @@ export class CarExtLights {
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       if (slot.bindings.length === 0) continue;
+      // A mirror's glass keeps its own material: the live rear view is drawn on the mirror
+      if (isMirrorGlass(slot)) continue;
       // A lit dash shows its markings, not its whole mesh: the mod's emissive multiplies its own texture
       const cabin = slot.cabin && !slot.needsPhysicalLens;
 
