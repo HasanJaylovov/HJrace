@@ -54,6 +54,20 @@ export function parseCarExtFx(raw: unknown): CarExtFx | null {
   return obj as CarExtFx;
 }
 
+/**
+ * The extension without its procedural wipers, for a car whose windscreen pass sweeps the model's own wiper
+ * (windscreen-water.ts `carHasOwnWiper`): one owner per wiper. A procedural wiper is the porter's guess where the mod
+ * brought no clip (a turn about the node's own axis, which `[ANIMATED_WIPER_*]` doesn't give: it turned the Oreca's
+ * blade through its screen and swung the Vantage's off the car). A wiper the model's own clip drives is kept
+ */
+export function withoutProceduralWipers(extFx: CarExtFx): CarExtFx {
+  if (!extFx.animations?.some((a) => a.kind === "wiper" && a.procedural)) return extFx;
+  return {
+    ...extFx,
+    animations: extFx.animations.map((a) => (a.kind === "wiper" && a.procedural ? { ...a, procedural: undefined } : a)),
+  };
+}
+
 /** Collects all GLB node names targeted by `extFx` so template static-mesh merging keeps them unmerged */
 export function collectExtFxPreservedNodes(extFx: CarExtFx | null | undefined): Set<string> {
   const out = new Set<string>();

@@ -175,7 +175,7 @@ import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assis
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
 import { restsInNeutral } from "@/lib/sim/neutral-spawn";
 import { carHasClosedCockpit, cockpitRainVolumeFor, createRainFx, dryWindscreen, RAIN_BEAMS, RAIN_STREAK_LAMPS, type CockpitRainVolume, type RainLight } from "@/lib/render/rain-fx";
-import { WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
+import { carHasOwnWiper, WindscreenWaterPass, type WaterMode } from "@/lib/render/windscreen-water";
 import { HeadlightCones } from "@/lib/render/headlight-cones";
 import { StormLightning } from "@/lib/render/storm-lightning";
 import { DETAIL_LAYER, DRIVER_HEAD_LAYER, OVERLAY_LAYER, VR_HUD_LAYER } from "@/lib/render/layers";
@@ -3121,6 +3121,8 @@ export class DriveSession {
             skin: skinFor(car),
             // WebGL: the rigid bodywork casts through one twin per face side (skipped on Low where sun shadows are off)
             shadowTwin: !prepared && settings.graphics.quality !== "low",
+            // Its own wiper is swept by the windscreen pass, not turned by a guess of the extension's
+            ownWiper: carHasOwnWiper(car),
           })
         : model.gt3Cockpit
           ? createGt3CarRig()
