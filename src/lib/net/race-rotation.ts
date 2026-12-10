@@ -236,23 +236,29 @@ export const longRaceLapsFor = (minutes: number, lapS: number): number => timedR
 /**
  * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the
  * prototypes (the LMDh and the MTR), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
- * no kart track, no drift layout). An online race has no pit stops (drive-session.ts: the pit stop is off in one), so
- * a long race runs on one set of tyres, the one each driver picks (it runs on their own setups). Each pair here was run
- * as a 45-minute race of five AI cars with no stops on the car's hardest dry tyre (scripts/ai/lib/stand-in-race.ts with
- * the field's pit lane taken away, 8 Dec 2026): no car out or a lap down, and the most worn tyre of the field at most 0.76 of the way to its grip cliff
- * at 45 minutes. A softer tyre may not last (the LC26's and the LMDh's softs reach the cliff past half distance), so
- * the Races card tells the driver to pick one that does. A lone entrant races the AI instead, as an AI race with pit
- * stops on the default tyres; that race was run too (the timed race, 45 minutes, five AI cars, on the same harness, for
- * all but the VIR and Sachsenring pairs, which were clean with stops on an earlier run): every car finished, on the lap
- * after the time. Left out: a car whose hardest tyre reaches the cliff, or nearly, by 45 minutes (Riverside in the LC26
- * and the R33, Grobnik in the R33, VIR North in the R32, the Porsche 934), and AI races with cars out or laps down, or
- * off the road all race (Monaco, Oschersleben, Istanbul in the F1 2007, Sebring and Road America in the LMDh, VIR and
- * Watkins Glen in the AMG; Okayama and Spielberg in the AMG once the AI pits). Daytona (10 Dec 2026): the LMDh's
- * hardest tyre is 0.79-0.80 of the way to its cliff at 45 minutes over three seeds, and in the AMG's timed race four of
- * five cars ran their tyres past the cliff and retired
+ * no kart track, no drift layout). The long race has free pit stops, as a private room's race has, and none required
+ * (drive-session.ts; the 15-minute races have none): each driver starts on the tyre they pick (it runs on their own
+ * setups) and stops for fresh ones when they like. A lone entrant races the AI instead, an AI race with the same free
+ * stops (session-race-setup.ts `weeklyRaceTerms`). Each pair here was run as that race: 45 minutes, five AI cars on
+ * the default tyres, free stops (scripts/ai/lib/stand-in-race.ts): every car finished, on the lap after the time, and
+ * none out or a lap down. Each was also run 45 minutes with no stop on the car's hardest dry tyre, which says whether a
+ * driver can save the stop. The nine from before the stops (8 Dec 2026): the most worn tyre of the field at most 0.76
+ * of the way to its grip cliff at 45 minutes, no car out or a lap down. The four in the pool for the stops (10 Dec
+ * 2026): the hardest tyre 0.8 of the way at Daytona in the LMDh, 0.89 at Riverside in the LC26, 0.96 there in the R33
+ * and at its cliff by 45 minutes at Grobnik in the R33; with free stops every AI car stopped once, on two seeds each.
+ * (Their places in the list set the deal: Daytona's, second, keeps every list pair at three races a week in the
+ * schedule suite's weeks, and leaves one week of 2027 fewer with a pair at two.) A softer tyre may not last (the LC26's and the LMDh's softs reach the cliff past half
+ * distance), so the Races card says a harder one can save the stop. Left out: VIR North in the R32 (with free stops a
+ * car stayed out on its softs and fell a lap down; with none the hardest tyre is past its cliff), Daytona in the AMG
+ * (with free stops four of five AI cars ran their tyres past the cliff and retired; it raced clean only with a stop
+ * required), the Porsche 934 (a classic, not a long-race car; with free stops it races clean on its softs at
+ * Spielberg, the Glen and Sebring, but on its hardest tyre the AI spun 36 to 129 times in 45 minutes), and AI races with
+ * cars out or laps down, or off the road all race (Monaco, Oschersleben, Istanbul in the F1 2007, Sebring and Road
+ * America in the LMDh, VIR and Watkins Glen in the AMG; Okayama and Spielberg in the AMG once the AI pits)
  */
 export const LONG_RACE_PAIRS: readonly RacePair[] = [
   { trackId: "chang", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 95.8 },
+  { trackId: "daytona", vehicle: "lc-lmdh", lapS: 94.4, ownDriver: true },
   { trackId: "vir_grand_east", vehicle: "amg-gt3", lapS: 152.1 },
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
@@ -261,6 +267,9 @@ export const LONG_RACE_PAIRS: readonly RacePair[] = [
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
   { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
   { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
+  { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
+  { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 100.8, ownDriver: true },
+  { trackId: "grobnik", vehicle: "nissan-r33-jgtc", lapS: 89.9, ownDriver: true },
 ];
 
 /** The hour's first race: the previous slot started in an earlier hour (at :00 with 15-minute slots). The long race */
