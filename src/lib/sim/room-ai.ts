@@ -11,10 +11,10 @@
  *
  * Contact with another player's car is each side's half, as between two players: the host resolves the AI car's half
  * against where the player is drawn (`resolvePlayerVsRemoteCar`), the player's game its own, both by the same rules
- * (mp-contact.ts). Two AI cars touch each other as two players' cars do under the room's opening-lap ghost, else always
- * (`aiPairSolid`). Race control weighs contact with an AI car, so the blame lands on the right player, but never calls
- * an AI car (`RaceSteward.setExempt`). The AI cars finish, retire and are classified in the host's result book as any
- * car is; they never prove a driver key and have no safety rating.
+ * (mp-contact.ts). Two AI cars touch each other as two players' cars do under the room's rule: never in Ghost mode,
+ * not on the opening lap under its ghost, else always (`aiPairSolid`). Race control weighs contact with an AI car, so
+ * the blame lands on the right player, but never calls an AI car (`RaceSteward.setExempt`). The AI cars finish, retire
+ * and are classified in the host's result book as any car is; they never prove a driver key and have no safety rating.
  */
 import type * as THREE from 'three';
 import type { BuiltTrackData } from '@/lib/track-data';
@@ -331,11 +331,13 @@ export class RoomAiDrivers {
   }
 
   /**
-   * Two AI cars touch each other as two players' cars do under the room's opening-lap ghost (`ghost_lap1`,
-   * `protected`): not while either is in it (`MultiplayerRace.openingLapDone`, on each car's own lap clock), then only
-   * once the pair is first seen clear (`ClearHold`). Under any other rule they always touch, as in an AI race
+   * Two AI cars touch each other as two players' cars do under the room's rule: never in Ghost mode (`off`); under the
+   * opening-lap ghost (`ghost_lap1`, `protected`) not while either is in it (`MultiplayerRace.openingLapDone`, on each
+   * car's own lap clock), then only once the pair is first seen clear (`ClearHold`); under full contact (`on`) always,
+   * as in an AI race
    */
   private aiPairSolid(a: SimulatorCar, b: SimulatorCar): boolean {
+    if (this.collisions === 'off') return false;
     const f = this.frameNow;
     if (!f || !f.race.ghostsOpeningLap) return true;
     const ca = this.cars.find((c) => c.state.sim === a);
