@@ -455,6 +455,15 @@ const STATE_INFO_EVERY_MS = 250;
 
 /** The room server answers a literal "ping" without waking up; sent this often to keep the socket alive (ms) */
 const ROOM_SERVER_PING_MS = 30000;
+/**
+ * Edge auto-response "ping" interval on a scheduled-race socket (ms): under RaceServer's GONE_AFTER_MS (12 s) so a
+ * waiting lobby car stays counted alive while the RaceServer Durable Object hibernates between joins
+ */
+const RACE_SERVER_KEEPALIVE_MS = 8000;
+/** Reduced state-send rate (Hz) over Cloudflare DO relays when solo, parked/on-grid, or already finished */
+const SERVER_IDLE_STATE_SEND_HZ = 2;
+/** How long a car must stay stationary before a server-relayed socket throttles its rate to SERVER_IDLE_STATE_SEND_HZ (ms) */
+const SERVER_STATIONARY_IDLE_MS = 2000;
 /** Connection ids of a room server's players: the host as seen by a guest, a guest (with its server id) by the host */
 const ROOM_HOST_ID = 'room_host';
 const ROOM_GUEST_PREFIX = 'room_guest_';
@@ -573,6 +582,10 @@ export class MultiplayerSyncManager {
   private raceRetry: ReturnType<typeof setTimeout> | null = null;
   /** The wait for an opened race socket's welcome (`RACE_WELCOME_TIMEOUT_MS`) */
   private raceWelcomeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Edge auto-response "ping" timer for the scheduled-race WebSocket (keeps liveness without waking RaceServer) */
+  private raceKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  /** Timestamp when the local car became continuously stationary on a server relay (null while moving/inputs active) */
+  private stationarySinceMs: number | null = null;
   /** How long an opened race socket waits for its welcome (ms); a test shortens it */
   public raceWelcomeTimeoutMs = RACE_WELCOME_TIMEOUT_MS;
   /**
@@ -2688,7 +2701,11 @@ export class MultiplayerSyncManager {
         peerId: buf.peerId,
         name: buf.renderedState.name ?? buf.driverCode,
         code: buf.driverCode,
-        rttMs: this.rtts.get(buf.peerId) ?? null,
+        rttMs:
+          this.rtts.get(buf.peerId) ??
+          ((this.inScheduledRace || (this.stateViaServer() && !this.isHost)) && this.hostId
+            ? (this.rtts.get(this.hostId) ?? null)
+            : null),
         lossPct: buf.lossPct,
         jitterMs: buf.jitterMs,
         relayed: this.rtcPeers.size > 0 && !direct.has(buf.peerId) && !this.isHost,
@@ -3106,10 +3123,29 @@ export class MultiplayerSyncManager {
 
   /** Pings, lobby heartbeats and member time-outs; called from update() */
   private tickControl(nowMs: number): void {
-    if (nowMs - this.lastPingMs > (this.clockSynced ? 2000 : 400)) {
+    // Scheduled races and server-relayed big rooms use a star topology through a Cloudflare Durable Object:
+    // ping only the server/host (never broadcast to N-1 peers, avoiding O(N^2) pong storms) and slow lobby clock
+    // pings once synced so the RaceServer DO can hibernate while waiting for lights.
+    const serverStar = this.inScheduledRace || this.stateViaServer();
+    const pingIntervalMs = !this.clockSynced
+      ? 400
+      : this.inScheduledRace
+        ? this.activeRace
+          ? 5000
+          : 30_000
+        : this.stateViaServer()
+          ? 5000
+          : 2000;
+    if (nowMs - this.lastPingMs > pingIntervalMs) {
       this.lastPingMs = nowMs;
       // Stamped at send time on the same clock as the pong's arrival (nowMs is the frame's start, earlier than this)
-      if (this.hostId || this.peers.size > 0) this.sendControl({ type: 'ping', t0: this.clock() });
+      if (this.inScheduledRace && this.hostId) {
+        this.sendControl({ type: 'ping', t0: this.clock() }, this.hostId);
+      } else if (serverStar && !this.isHost && this.hostId) {
+        this.sendControl({ type: 'ping', t0: this.clock() }, this.hostId);
+      } else if (this.hostId || this.peers.size > 0) {
+        this.sendControl({ type: 'ping', t0: this.clock() });
+      }
     }
     // Back in a race after a reload: asked again until the host's record of the car comes (a hello lost on the way)
     const rejoin = this.pendingRejoin;
@@ -3176,6 +3212,9 @@ export class MultiplayerSyncManager {
   private closeRaceServer(): void {
     if (this.raceRetry !== null) clearTimeout(this.raceRetry);
     this.raceRetry = null;
+    if (this.raceKeepaliveTimer !== null) clearInterval(this.raceKeepaliveTimer);
+    this.raceKeepaliveTimer = null;
+    this.stationarySinceMs = null;
     this.clearRaceWelcomeTimer();
     this.serverInbox.clear();
     const ws = this.raceWs;
@@ -3241,6 +3280,16 @@ export class MultiplayerSyncManager {
       }
       this.raceWs = ws;
       ws.binaryType = 'arraybuffer';
+      if (this.raceKeepaliveTimer !== null) clearInterval(this.raceKeepaliveTimer);
+      this.raceKeepaliveTimer = setInterval(() => {
+        if (this.raceWs === ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send('ping');
+          } catch {
+            // Close handler retries
+          }
+        }
+      }, RACE_SERVER_KEEPALIVE_MS);
       let welcomed = false;
       // No welcome in time: this socket is given up, and one more is tried before the entry fails
       this.clearRaceWelcomeTimer();
@@ -3498,9 +3547,12 @@ export class MultiplayerSyncManager {
   /** The fastest round trip to a peer in the last minute (ms), or null before the first */
   private fastestRttMs(peerId: string, now: number): number | null {
     // An AI driver's packets come straight from the host, which nobody pings under the AI's id: the host's round trip
-    // times them
+    // times them. Likewise, in star-relayed server modes we ping only the server/host (not O(N^2) peer pings).
     if (isRoomAiId(peerId) && !this.isHost && this.hostId) peerId = this.hostId;
-    const samples = this.rttSamples.get(peerId);
+    let samples = this.rttSamples.get(peerId);
+    if (!samples && (this.inScheduledRace || (this.stateViaServer() && !this.isHost)) && this.hostId) {
+      samples = this.rttSamples.get(this.hostId);
+    }
     if (!samples) return null;
     let best: number | null = null;
     for (const s of samples) if (s.atMs > now - RTT_WINDOW_MS && (best === null || s.rttMs < best)) best = s.rttMs;
@@ -3676,10 +3728,31 @@ export class MultiplayerSyncManager {
 
   /**
    * Effective outbound car-state send rate (Hz): 20 Hz over a server's WebSocket (scheduled races, rooms past 8 cars),
-   * 60 Hz over WebRTC P2P
+   * throttled to 2 Hz when solo on the grid, finished, or parked/waiting on the grid for >2 s to cut Cloudflare DO
+   * message volume; 60 Hz over direct WebRTC P2P.
    */
-  private activeStateSendHz(): number {
-    return this.inScheduledRace || this.stateViaServer() ? Math.min(this.stateSendHz, this.raceServerStateSendHz) : this.stateSendHz;
+  private activeStateSendHz(localPacket?: Omit<NetworkVehiclePacket, 'peerId' | 'timestampMs'> | null, nowMs?: number): number {
+    const onServer = this.inScheduledRace || this.stateViaServer();
+    if (!onServer) return this.stateSendHz;
+    const base = Math.min(this.stateSendHz, this.raceServerStateSendHz);
+    if (!localPacket) return base;
+    if (this.inScheduledRace && this.activeRace && this.activeRace.grid.length <= 1) return Math.min(base, SERVER_IDLE_STATE_SEND_HZ);
+    const finished = localPacket.race?.fin != null;
+    if (finished) return Math.min(base, SERVER_IDLE_STATE_SEND_HZ);
+    const stationary =
+      localPacket.speedKmh < 0.5 &&
+      localPacket.throttle < 0.05 &&
+      localPacket.brake < 0.05 &&
+      Math.abs(localPacket.steerAngle) < 0.02;
+    if (
+      stationary &&
+      nowMs !== undefined &&
+      this.stationarySinceMs !== null &&
+      nowMs - this.stationarySinceMs >= SERVER_STATIONARY_IDLE_MS
+    ) {
+      return Math.min(base, SERVER_IDLE_STATE_SEND_HZ);
+    }
+    return base;
   }
 
   /**
@@ -3702,7 +3775,21 @@ export class MultiplayerSyncManager {
     // A fixed schedule: the next packet is due one interval after the last was due, not after it went out, so the rate
     // holds at any frame rate. A frame up to a quarter interval early counts (display frames jitter); a frame more
     // than an interval late (a hitch, a tab in the background) starts the schedule again rather than sending a burst
-    const intervalMs = 1000 / this.activeStateSendHz();
+    if (localPacket) {
+      const stationary =
+        localPacket.speedKmh < 0.5 &&
+        localPacket.throttle < 0.05 &&
+        localPacket.brake < 0.05 &&
+        Math.abs(localPacket.steerAngle) < 0.02;
+      if (stationary) {
+        if (this.stationarySinceMs === null) this.stationarySinceMs = nowMs;
+      } else {
+        this.stationarySinceMs = null;
+      }
+    } else {
+      this.stationarySinceMs = null;
+    }
+    const intervalMs = 1000 / this.activeStateSendHz(localPacket, nowMs);
     const activeRule = this.activeVehicleRule();
     const localVehicleBlocked =
       localPacket !== null &&

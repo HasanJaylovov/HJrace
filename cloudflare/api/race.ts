@@ -95,12 +95,10 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_MESSAGE_CHARS = 16 * 1024;
 /** As a room's host: more than this per second from one car is a flood, and the excess is dropped (state: wire.ts) */
 const MAX_CONTROL_PER_S = 40;
-/** An entrant silent this long when the grid is made has gone (the game pings every 2 s) */
+/** An entrant silent this long when the grid is made has gone (the game keeps its socket alive with auto-response pings) */
 const GONE_AFTER_MS = 12_000;
-/** Race control's incidents stay in the log this long (ms) */
-const INCIDENT_LOG_MS = 60 * 86_400_000;
 /** Race control's counts and advisory calls go to storage this often while the race runs, unconfirmed (ms) */
-const STEWARD_SAVE_MS = 2_000;
+export const STEWARD_SAVE_MS = 15_000;
 /** Race control's binding calls are stored, then sent, at most this often (ms): one write for every call of that time */
 const STEWARD_CALL_WRITE_MS = 250;
 /** Race control's incidents go to the log at most this often (ms) */
@@ -270,6 +268,13 @@ export class RaceServer {
   /** The finish reports (also in storage), and the cars that have sent their state in the race (also in storage) */
   private book: ResultBook | null | undefined;
   private seen: Set<string> | undefined;
+  /** Cached DO storage entries to avoid redundant SQLite reads on peek/connect/identify/logIncidents/finalize */
+  private spilled: boolean | undefined;
+  private keys: Record<string, string> | undefined;
+  private names: Record<string, GridName> | undefined;
+  private tokens: Record<string, string> | undefined;
+  /** Last steward snapshot JSON written to storage: skips unchanged advisory writes */
+  private lastStewardJson: string | null = null;
   /** Each car's latest race distance (m), to order the cars still out; in memory only (lost: the grid orders them) */
   private dist = new Map<string, number>();
   /** Race control once the race is on (its calls and counts also in storage; the cars' states in memory only) */
@@ -373,6 +378,29 @@ export class RaceServer {
     return this.seen;
   }
 
+  private async getKeys(): Promise<Record<string, string>> {
+    this.keys ??= (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+    return this.keys;
+  }
+
+  private async getNames(): Promise<Record<string, GridName>> {
+    this.names ??= (await this.state.storage.get<Record<string, GridName>>("names")) ?? {};
+    return this.names;
+  }
+
+  private async getTokens(): Promise<Record<string, string>> {
+    this.tokens ??= (await this.state.storage.get<Record<string, string>>("tokens")) ?? {};
+    return this.tokens;
+  }
+
+  /** Last time this socket was heard from (ms): either an application message or an edge auto-response ping */
+  private lastHeard(ws: ServerSocket): number | undefined {
+    const msgMs = this.heard.get(ws);
+    const autoMs = this.state.getWebSocketAutoResponseTimestamp?.(ws)?.getTime();
+    if (msgMs === undefined && autoMs === undefined) return undefined;
+    return Math.max(msgMs ?? -Infinity, autoMs ?? -Infinity);
+  }
+
   /**
    * The sockets of entrants (not ones being refused), one per car. `gone` is a socket being closed: while its close
    * is handled the runtime still lists it. A car back on a new socket may briefly have its old one listed too: the
@@ -448,7 +476,7 @@ export class RaceServer {
     }
     if (race) {
       // Under way: only a car on the grid gets back in. One this split never had may be in a later one
-      const tokens = (await this.state.storage.get<Record<string, string>>("tokens")) ?? {};
+      const tokens = await this.getTokens();
       if (!race.grid.includes(peer)) return spill && (await this.hasSpilled()) ? "next" : refuse("started");
       if (tokens[peer] !== token) return refuse("started");
     } else if (same.length === 0) {
@@ -465,7 +493,7 @@ export class RaceServer {
     // game says hello only once, and every screen retires a car that is not in the lobby)
     const restored = race !== null && previous?.name === undefined;
     if (restored) {
-      const known = ((await this.state.storage.get<Record<string, GridName>>("names")) ?? {})[peer];
+      const known = (await this.getNames())[peer];
       if (known) previous = { ...(previous ?? {}), name: known.name, code: known.code, color: known.color, vehicle: race.vehicle, trackId: race.trackId };
     }
     for (const old of same) close(old, 4001, "replaced");
@@ -491,11 +519,15 @@ export class RaceServer {
 
   /** This split has sent a car on to the next: a car it doesn't know may be in a later one */
   private async hasSpilled(): Promise<boolean> {
-    return (await this.state.storage.get<boolean>("spilled")) === true;
+    if (this.spilled === undefined) this.spilled = (await this.state.storage.get<boolean>("spilled")) === true;
+    return this.spilled;
   }
 
   private async markSpilled(): Promise<void> {
-    if (!(await this.hasSpilled())) await this.state.storage.put("spilled", true);
+    if (!(await this.hasSpilled())) {
+      this.spilled = true;
+      await this.state.storage.put("spilled", true);
+    }
   }
 
   /** The cars this race seats: its circuit's grid up to its first corner (`raceSeatsOn`), MAX_RACERS at most (a legacy race, with no pair, takes nobody anyway) */
@@ -751,7 +783,7 @@ export class RaceServer {
   private async identify(ws: ServerSocket, who: Entrant, driverKey: string): Promise<void> {
     if (who.identified) return;
     ws.serializeAttachment({ ...who, identified: true } satisfies Entrant);
-    const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+    const keys = await this.getKeys();
     const keyHash = await sha256Hex(driverKey);
     // A driver the owner barred (driver_bans, by key or player account) races no open race
     if (await this.barred(keyHash)) {
@@ -831,12 +863,17 @@ export class RaceServer {
       else this.scheduleFlush(nowMs);
     } else {
       // Advice and the counts (distance driven, close racing, points) change nothing a restart must have to the moment:
-      // the calls go out now, and the state every STEWARD_SAVE_MS without holding the car states back. An eviction loses
-      // at most that much of them, and the restored numbering skips past calls the cars heard meanwhile
+      // the calls go out now, and the state every STEWARD_SAVE_MS (only when changed) without holding the car states back.
+      // An eviction loses at most that much of them, and the restored numbering skips past calls the cars heard meanwhile
       this.sendCalls(steward);
       if (nowMs - this.stewardSavedMs >= STEWARD_SAVE_MS) {
         this.stewardSavedMs = nowMs;
-        await this.state.storage.put("steward", steward.snapshot(), { allowUnconfirmed: true });
+        const snap = steward.snapshot();
+        const encoded = JSON.stringify(snap);
+        if (encoded !== this.lastStewardJson) {
+          this.lastStewardJson = encoded;
+          await this.state.storage.put("steward", snap, { allowUnconfirmed: true });
+        }
       }
     }
     await this.logIncidentsSoon(nowMs, flush);
@@ -852,7 +889,9 @@ export class RaceServer {
       }
     }
     // Puts with no await between them are one write; the calls sent after it are held until it is confirmed
-    const writes = [this.state.storage.put("steward", steward.snapshot())];
+    const snap = steward.snapshot();
+    this.lastStewardJson = JSON.stringify(snap);
+    const writes = [this.state.storage.put("steward", snap)];
     if (book && changed) writes.push(this.state.storage.put("book", book));
     await Promise.all(writes);
     this.stewardStoredMs = this.stewardSavedMs = nowMs;
@@ -891,7 +930,7 @@ export class RaceServer {
     const db: D1Database | undefined = this.env.BOARD_DB;
     const raceId = await this.storedRaceId();
     if (!db || !raceId) return;
-    const names = (await this.state.storage.get<Record<string, GridName>>("names")) ?? {};
+    const names = await this.getNames();
     const label = (peer: string) => (names[peer] ? `${names[peer].code} ${names[peer].name}` : peer);
     const writes = incidents.map((i) => {
       const fault = i.verdict?.atFault === "a" ? i.a : i.verdict?.atFault === "b" ? (i.b ?? null) : null;
@@ -903,8 +942,7 @@ export class RaceServer {
         )
         .bind(raceId, i.n, i.kind, i.atS, label(i.a), i.b ? label(i.b) : null, fault ? label(fault) : null, JSON.stringify(i.calls), i.applied ? 1 : 0, JSON.stringify({ ...i, cars }), nowMs);
     });
-    // The log keeps two months
-    writes.push(db.prepare("DELETE FROM steward_incidents WHERE created_ms < ?").bind(nowMs - INCIDENT_LOG_MS));
+    // Aged incidents (past 60 days) are pruned once per hour by the Worker's cron (index.ts handleScheduled)
     try {
       await db.batch(writes);
     } catch (err) {
@@ -940,7 +978,7 @@ export class RaceServer {
     const db: D1Database | undefined = this.env.BOARD_DB;
     if (!db || !this.stewardConfig()) return null;
     try {
-      const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+      const keys = await this.getKeys();
       const proven = peers.filter((p) => keys[p] !== undefined);
       const ids = await this.safetyIdentities(db, proven.map((p) => keys[p]));
       const standings = await this.standingsOf(db, [...new Set(ids.values())]);
@@ -988,7 +1026,7 @@ export class RaceServer {
     const steward = await this.getSteward();
     const raceId = await this.storedRaceId();
     if (!db || !steward || !raceId) return;
-    const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+    const keys = await this.getKeys();
     const peers = book.grid.filter((p) => keys[p] !== undefined);
     if (peers.length === 0) return;
     try {
@@ -1101,8 +1139,8 @@ export class RaceServer {
     const meta = await this.getMeta();
     const race = await this.getRace();
     if (!db || !meta || !race) return;
-    const names = (await this.state.storage.get<Record<string, GridName>>("names")) ?? {};
-    const keys = (await this.state.storage.get<Record<string, string>>("keys")) ?? {};
+    const names = await this.getNames();
+    const keys = await this.getKeys();
     const entrants: Record<string, RaceEntrant> = {};
     for (const peer of race.grid) entrants[peer] = { name: names[peer]?.name ?? "Driver", code: names[peer]?.code ?? "DRV", keyHash: keys[peer] };
     if (!meta.pair) return;
@@ -1186,7 +1224,12 @@ export class RaceServer {
     this.meta = null;
     this.book = null;
     this.seen = undefined;
+    this.spilled = undefined;
+    this.keys = undefined;
+    this.names = undefined;
+    this.tokens = undefined;
     this.steward = undefined;
+    this.lastStewardJson = null;
     this.heldCalls = [];
     this.stewardSavedMs = this.stewardStoredMs = this.incidentLoggedMs = -Infinity;
     this.dist.clear();
@@ -1200,7 +1243,7 @@ export class RaceServer {
     const rule = ruleForPair(pair);
     const present = this.sockets().filter((ws) => {
       const e = entrantOf(ws);
-      const last = this.heard.get(ws);
+      const last = this.lastHeard(ws);
       return (
         e?.name !== undefined &&
         e.vehicleMismatch !== true &&
@@ -1244,24 +1287,27 @@ export class RaceServer {
     }
     this.race = race;
     this.steward = undefined;
+    this.lastStewardJson = null;
     this.stewardSavedMs = -Infinity;
-    await this.state.storage.put("race", race);
-    await this.state.storage.put("tokens", Object.fromEntries(entrants.map((e) => [e.peer, e.token])));
+    this.tokens = Object.fromEntries(entrants.map((e) => [e.peer, e.token]));
     // The names the grid races under, for the results (a socket opened again later has no attachment of its own).
     // Deduplicate in join order (matching `players()`) so duplicate codes never swap suffixes between lobby and results.
     const byJoin = [...entrants].sort((a, b) => a.joinedMs - b.joinedMs);
     const gridCodes = dedupeDriverCodes(byJoin.map((e) => ({ id: e.peer, code: e.code, name: e.name })));
-    await this.state.storage.put(
-      "names",
-      Object.fromEntries(
-        entrants.map((e): [string, GridName] => [
-          e.peer,
-          { name: e.name ?? "Driver", code: gridCodes.get(e.peer) ?? normalizeDriverCode(e.code, e.name, e.peer), color: e.color },
-        ]),
-      ),
+    this.names = Object.fromEntries(
+      entrants.map((e): [string, GridName] => [
+        e.peer,
+        { name: e.name ?? "Driver", code: gridCodes.get(e.peer) ?? normalizeDriverCode(e.code, e.name, e.peer), color: e.color },
+      ]),
     );
     this.book = newResultBook(race);
-    await this.state.storage.put("book", this.book);
+    // Batch the start-of-race storage writes in parallel (single atomic write burst)
+    await Promise.all([
+      this.state.storage.put("race", race),
+      this.state.storage.put("tokens", this.tokens),
+      this.state.storage.put("names", this.names),
+      this.state.storage.put("book", this.book),
+    ]);
     await this.state.storage.setAlarm(meta.startsMs + roomLifeMs(race));
     const start = JSON.stringify({ ctl: { type: "start", start: race }, from: RACE_SERVER_ID });
     for (const ws of this.sockets()) send(ws, start);
