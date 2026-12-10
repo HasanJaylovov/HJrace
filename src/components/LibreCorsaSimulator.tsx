@@ -1,8 +1,7 @@
 "use client";
 
-import { CareerScreen } from "@/components/career/CareerScreen";
 import { careerStartPending, useCareerDrive } from "@/components/career/useCareerDrive";
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl/react";
 import { t as tr } from "@/i18n/runtime";
 import { sendReport } from "@/lib/net/report-client";
@@ -61,7 +60,6 @@ import { WALL_HIT_OFF_BOARDS } from "@/lib/sim/wall-hit";
 import { exportLapFile, importLapFile, listBestLaps, loadBestLap, loadLatestLap, saveBestLapIfFaster, saveLatestLap } from "@/lib/sim/ghost-store";
 import { recordDrivingTime, recordLapDistance } from "@/lib/sim/driver-stats";
 import { sectorSplitsFromSamples, selectCarBestLap, type SessionLapEntry } from "@/lib/sim/lap-analysis";
-import { LapTelemetryModal } from "@/components/hud/LapTelemetryModal";
 import {
   boardKeyOf,
   boardStatusOf,
@@ -114,7 +112,6 @@ import { isRoomAiId, roomAiCapFor, type StewardCall } from "@/lib/net/wire";
 import { racePresenceOf, raceRosterOf } from "@/lib/sim/room-ai-roster";
 import type { RaceKind } from "@/lib/sim/race-history";
 import { requestShellSync } from "@/lib/service-worker";
-import { F1TelemetryHud } from "@/components/F1TelemetryHud";
 import { loadStreamerMode, roomFromUrl, stripInviteRoomFromUrl } from "@/lib/net/invite-room";
 import { isBroadcastFeed } from "@/lib/net/broadcast-feed";
 import { BroadcastCard, type BroadcastResult } from "./hud/BroadcastCard";
@@ -130,8 +127,8 @@ import { TitleMenu } from "@/components/menu/TitleMenu";
 import type { ShowroomState } from "@/lib/render/showroom-camera";
 import { useUpdateAutoReload } from "@/components/menu/UpdateReady";
 import { carBoardTag } from "@/components/menu/menu-content-ui";
-import { FirstRunWizard, type WizardMode, type WizardStepId } from "@/components/menu/FirstRunWizard";
-import { SettingsScreen, type SettingsCategory } from "@/components/settings/SettingsScreen";
+import type { WizardMode, WizardStepId } from "@/components/menu/FirstRunWizard";
+import type { SettingsCategory } from "@/components/settings/SettingsScreen";
 import type { RendererStatus, SettingsEnv } from "@/components/settings/env";
 import { applyInterfaceSettings } from "@/lib/settings/ui-prefs";
 import { keyLabel, padButtonLabel, pressPedalText } from "@/lib/input/bindings";
@@ -151,7 +148,7 @@ import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { nameProblem } from "@/lib/net/name-filter";
 import { loadCarChoice, saveCarChoice } from "@/lib/settings/car-choice";
 import { clampFov, codeFromName, confirmDriverProfileName, DEFAULT_PLAYER_SETTINGS, loadOnboarded, loadPlayerSettings, loadRumble, needsDriverNamePrompt, parsePlayerSettings, pushLibraryRecent, saveOnboarded, toggleLibraryFavorite, type LibraryKind, sanitizeDriverName, savePlayerSettings, saveRumble, type BoardWidgetMode, type PlayerSettings } from "@/lib/settings/player-settings";
-import { signalBoardLap } from "@/components/hud/BoardWidget";
+import { signalBoardLap } from "@/components/hud/board-data";
 import type { AeroSetupPreset, AssistPreset, CameraMode, LiveTunerPatch, LiveryConfig, PitStrategyState, RaceResultEntry, RaceStatus, TireCompound, TyreSetup, VehicleModelId } from "@/types/f1";
 import { backToLobbyAfterKeptReplay } from "@/lib/sim/replay-buffer";
 import { aiFieldOf, autoCompoundFor, DEFAULT_AERO_PRESET, DriveSession, idleDriveSnapshot, mpRaceOf, WebGLUnavailableError, type AppPhase, type RunResetReason, type SessionRace } from "@/lib/drive-session";
@@ -188,6 +185,16 @@ import { StallPrompt } from "@/components/hud/StallPrompt";
 import { centreFrame, setUiFrame, UI_FRAME_ID, ultrawideFrame, type UiFrame } from "@/lib/display/ui-frame";
 import { physicalVerticalFovDeg, screenRig, tripleFits } from "@/lib/display/screen-layout";
 import { accountActions, getAccountState, useAccountState } from "@/lib/account/account-store";
+
+let telemetryHudModule: Promise<{ default: typeof import("@/components/F1TelemetryHud").F1TelemetryHud }> | null = null;
+/** Loads the driving HUD chunk once; warmed in idle time on the title screen so entering driving has no wait */
+const loadTelemetryHud = () =>
+  (telemetryHudModule ??= import("@/components/F1TelemetryHud").then((m) => ({ default: m.F1TelemetryHud })));
+const F1TelemetryHud = lazy(loadTelemetryHud);
+const CareerScreen = lazy(() => import("@/components/career/CareerScreen").then((m) => ({ default: m.CareerScreen })));
+const SettingsScreen = lazy(() => import("@/components/settings/SettingsScreen").then((m) => ({ default: m.SettingsScreen })));
+const FirstRunWizard = lazy(() => import("@/components/menu/FirstRunWizard").then((m) => ({ default: m.FirstRunWizard })));
+const LapTelemetryModal = lazy(() => import("@/components/hud/LapTelemetryModal").then((m) => ({ default: m.LapTelemetryModal })));
 
 const DEFAULT_ASSIST_PRESET: AssistPreset = DEFAULT_PLAYER_SETTINGS.assistPreset;
 /** A lap record's car: records are per vehicle model, named after its first car */
@@ -2259,9 +2266,28 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setPhase("wizard");
   }, [settingsOpen, setPhase]);
 
+  /** Warm the driving HUD chunk once the initial loading cover clears so clicking Drive shows the HUD immediately */
+  useEffect(() => {
+    if (loadingVisible) return;
+    let idle = 0;
+    let timer = 0;
+    const warm = () => {
+      void loadTelemetryHud();
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const cancelRic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    if (ric) idle = ric(warm, { timeout: 2000 });
+    else timer = window.setTimeout(warm, 200);
+    return () => {
+      if (idle && cancelRic) cancelRic(idle);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [loadingVisible]);
+
   /** Title "Drive" / "Race AI": the first time through, the setup comes first */
   const handleTitleStart = useCallback(
     (race: boolean) => {
+      void loadTelemetryHud();
       if (onboarded) {
         whenCircuitReady(() => startDriving(race));
         return;
@@ -4012,7 +4038,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       ) : null}
 
       {phase === "driving" || hudEditing ? (
-        <F1TelemetryHud
+        <Suspense fallback={null}>
+          <F1TelemetryHud
           {...menuProps}
           settingsEnv={settingsEnv}
           tyreCompounds={carTyreCompounds(menuProps.vehicleModel)}
@@ -4232,7 +4259,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                 }
               : null
           }
-        />
+          />
+        </Suspense>
       ) : null}
 
       {phase === "title" && !hudEditing ? (
@@ -4324,65 +4352,71 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       ) : null}
 
       {phase === "wizard" ? (
-        <FirstRunWizard
-          mode={wizardMode}
-          settings={settings}
-          onChangeSettings={handleChangeSettings}
-          steerLockDeg={steerLockDeg}
-          carId={carId}
-          vehicleModel={vehicleModel}
-          onChangeCar={handleChangeCar}
-          selectedLivery={selectedLivery}
-          onChangeLivery={handleLiveryChange}
-          assistPreset={assistPreset}
-          onChangeAssistPreset={handleAssistPresetChange}
-          showRacingLine={showRacingLine}
-          onSetRacingLine={setRacingLineVisible}
-          gamepadAssist={gamepadAssist}
-          onSetGamepadAssist={setGamepadAssistEnabled}
-          autoGearbox={autoGearbox}
-          onSetAutoGearbox={setAutoGearbox}
-          gamepadRumble={gamepadRumble}
-          onToggleGamepadRumble={handleToggleGamepadRumble}
-          mouseSteerEnabled={mouseSteerEnabled}
-          onSetMouseSteer={setMouseSteer}
-          cameraMode={cameraMode}
-          onChangeCameraMode={setCameraMode}
-          onRenameDriver={renameFromSettings}
-          onConfirmDriverName={confirmDriverName}
-          onFinish={finishWizard}
-          onExit={leaveWizard}
-          onSkip={wizardMode === "first-run" ? finishWizard : undefined}
-          onLoadSave={wizardMode === "first-run" ? (file: File) => void handleImportDriverKey(file) : undefined}
-          loadSaveNotice={driverKeyNotice}
-          onStepChange={handleWizardStep}
-        />
+        <Suspense fallback={null}>
+          <FirstRunWizard
+            mode={wizardMode}
+            settings={settings}
+            onChangeSettings={handleChangeSettings}
+            steerLockDeg={steerLockDeg}
+            carId={carId}
+            vehicleModel={vehicleModel}
+            onChangeCar={handleChangeCar}
+            selectedLivery={selectedLivery}
+            onChangeLivery={handleLiveryChange}
+            assistPreset={assistPreset}
+            onChangeAssistPreset={handleAssistPresetChange}
+            showRacingLine={showRacingLine}
+            onSetRacingLine={setRacingLineVisible}
+            gamepadAssist={gamepadAssist}
+            onSetGamepadAssist={setGamepadAssistEnabled}
+            autoGearbox={autoGearbox}
+            onSetAutoGearbox={setAutoGearbox}
+            gamepadRumble={gamepadRumble}
+            onToggleGamepadRumble={handleToggleGamepadRumble}
+            mouseSteerEnabled={mouseSteerEnabled}
+            onSetMouseSteer={setMouseSteer}
+            cameraMode={cameraMode}
+            onChangeCameraMode={setCameraMode}
+            onRenameDriver={renameFromSettings}
+            onConfirmDriverName={confirmDriverName}
+            onFinish={finishWizard}
+            onExit={leaveWizard}
+            onSkip={wizardMode === "first-run" ? finishWizard : undefined}
+            onLoadSave={wizardMode === "first-run" ? (file: File) => void handleImportDriverKey(file) : undefined}
+            loadSaveNotice={driverKeyNotice}
+            onStepChange={handleWizardStep}
+          />
+        </Suspense>
       ) : null}
 
       {career.open && phase === "title" && !hudEditing ? (
-        <CareerScreen
-          save={career.save}
-          content={career.content}
-          playerCode={settings.profile.code}
-          playerName={settings.profile.name}
-          onSave={career.commit}
-          onClose={career.closeScreen}
-          onRaceNext={(runId: string) => queueGuard("career", () => career.raceNext(runId))}
-          onTestDay={(runId: string) => queueGuard("career", () => career.testDay(runId))}
-          summaries={career.summaries}
-          onCloseSummary={career.closeSummary}
-          unfinished={career.unfinished}
-          onResolveUnfinished={career.resolveUnfinished}
-        />
+        <Suspense fallback={null}>
+          <CareerScreen
+            save={career.save}
+            content={career.content}
+            playerCode={settings.profile.code}
+            playerName={settings.profile.name}
+            onSave={career.commit}
+            onClose={career.closeScreen}
+            onRaceNext={(runId: string) => queueGuard("career", () => career.raceNext(runId))}
+            onTestDay={(runId: string) => queueGuard("career", () => career.testDay(runId))}
+            summaries={career.summaries}
+            onCloseSummary={career.closeSummary}
+            unfinished={career.unfinished}
+            onResolveUnfinished={career.resolveUnfinished}
+          />
+        </Suspense>
       ) : null}
 
       {settingsOpen && !hudEditing ? (
-        <SettingsScreen
-          env={settingsEnv}
-          initialCategory={settingsOpen.category}
-          initialTab={settingsOpen.tab}
-          onClose={closeSettings}
-        />
+        <Suspense fallback={null}>
+          <SettingsScreen
+            env={settingsEnv}
+            initialCategory={settingsOpen.category}
+            initialTab={settingsOpen.tab}
+            onClose={closeSettings}
+          />
+        </Suspense>
       ) : null}
 
       {/* Wheel force feedback over WebHID waits for one pairing click: offered on the title and the pause menu (not over
@@ -4500,16 +4534,20 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onReloadPage={() => window.location.reload()}
         />
       ) : null}
-      <LapTelemetryModal
-        open={analysisOpen && (sessionLaps.length > 0 || Boolean(allTimeBestLap) || Boolean(latestLap))}
-        sessionLaps={sessionLaps}
-        bestLap={allTimeBestLap}
-        latestLap={latestLap}
-        turns={trackTurns}
-        sectorSplitsM={trackSectorSplitsM}
-        trackName={getTrackInfo(trackId).name}
-        onClose={() => setAnalysisOpen(false)}
-      />
+      {analysisOpen && (sessionLaps.length > 0 || Boolean(allTimeBestLap) || Boolean(latestLap)) ? (
+        <Suspense fallback={null}>
+          <LapTelemetryModal
+            open
+            sessionLaps={sessionLaps}
+            bestLap={allTimeBestLap}
+            latestLap={latestLap}
+            turns={trackTurns}
+            sectorSplitsM={trackSectorSplitsM}
+            trackName={getTrackInfo(trackId).name}
+            onClose={() => setAnalysisOpen(false)}
+          />
+        </Suspense>
+      ) : null}
       </div>
     </div>
   );
