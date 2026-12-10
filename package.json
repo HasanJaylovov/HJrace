@@ -23,6 +23,7 @@
     "compress-tracks": "node scripts/tracks/compress-track-glb.mjs --all",
     "upload-hosted": "node scripts/site/upload-hosted.mjs",
     "seal-hosted": "node scripts/site/seal-hosted.mjs",
+    "proxy-guard-waf": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/site/proxy-guard-waf.mjs",
     "fetch-dev-content": "node scripts/site/fetch-dev-content.mjs",
     "car-thumbs": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/cars/render-car-thumbs.ts",
     "venue-heroes": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/tracks/render-venue-heroes.ts",

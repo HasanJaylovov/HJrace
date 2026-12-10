@@ -12,6 +12,11 @@ game's online side (`cloudflare/api`). Every part of it is optional and has its 
 | Live count (`api/presence.ts`) | "LIVE · 23 driving now" on the title screen | One Durable Object that counts the tabs' connections pinged in the last minute | `ONLINE_LIVE` |
 | Player accounts (`api/accounts/`) | Optional sign-in with Discord, Google, Steam or a passkey: names kept on the account (they never lapse), a save the account's devices share, link codes for the desktop app | D1 (`librecorsa-accounts`, plus `drivers.account_id` and `account_keys` on `librecorsa-board`) and R2 (`librecorsa-ghosts`, under `accounts/ghosts/`) | `ONLINE_ACCOUNTS` |
 
+The hosted cars and circuits are for this site's own pages: `cloudflare/proxy-guard.js` refuses them (403) to another
+site's proxy (a `vercel.json` rewrite to librecorsa.org and the like) and to other sites' pages, in the Worker and in a
+WAF custom rule that runs ahead of the Worker's cache (`npm run proxy-guard-waf -- --apply`, with a token that has Zone
+WAF Edit). Details in `docs/HOSTED-CONTENT.md`.
+
 The game asks `GET /api/config` at run time, so a switch set to `"off"` (then `npx wrangler deploy`, or a push to
 main) takes effect without a new build of the game, which falls back by itself: room codes go through the public
 PeerJS broker, lap times stay in the browser, the Races card goes away, the game keeps a driver key per device and
