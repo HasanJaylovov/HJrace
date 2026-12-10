@@ -138,6 +138,7 @@
   "raceVision": {
     "classField": "Semua",
     "classRoad": "Jalan",
+    "classHypercar": "Hypercar",
     "classProto": "Proto",
     "classStock": "Stock",
     "classClassic": "Klasik",

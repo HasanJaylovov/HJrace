@@ -277,6 +277,8 @@
     "f1": "Formula Open-Wheel",
     "f1Detail": "Single-seater · DRS / aero aktif",
     "gt3Detail": "Roda tertutup · ABS / TC",
+    "hypercar": "Hypercar",
+    "hypercarDetail": "Kelas teratas balap ketahanan · downforce tinggi · TC",
     "proto": "Prototipe",
     "protoDetail": "Roda tertutup · downforce tinggi · TC",
     "stock": "Stock Car",

@@ -138,6 +138,7 @@
   "raceVision": {
     "classField": "Feld",
     "classRoad": "Straße",
+    "classHypercar": "Hypercar",
     "classProto": "Proto",
     "classStock": "Stock",
     "classClassic": "Klassik",

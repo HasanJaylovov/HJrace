@@ -109,6 +109,7 @@
   "carClass": {
     "openWheel": "Monopostos",
     "gt3": "GT",
+    "hypercar": "Hypercar",
     "proto": "Protótipo",
     "stock": "Stock Car",
     "classic": "Clássico",

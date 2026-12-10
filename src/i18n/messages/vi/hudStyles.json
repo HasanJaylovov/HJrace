@@ -138,6 +138,7 @@
   "raceVision": {
     "classField": "Đoàn đua",
     "classRoad": "Phố",
+    "classHypercar": "Hypercar",
     "classProto": "Proto",
     "classStock": "Stock",
     "classClassic": "Cổ điển",

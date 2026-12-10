@@ -109,6 +109,7 @@
   "carClass": {
     "openWheel": "Açık tekerlekli",
     "gt3": "GT",
+    "hypercar": "Hypercar",
     "proto": "Prototip",
     "stock": "Stock Car",
     "classic": "Klasik",
