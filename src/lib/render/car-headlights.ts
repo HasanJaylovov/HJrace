@@ -264,6 +264,24 @@ const rearPairs = (pairs: readonly (readonly [number, number, number, number?])[
       : [{ x: 0, y, z, size }],
   );
 
+/** A closed prototype's lamps */
+const PROTOTYPE_LAMPS: HeadlightProfile = {
+  halfWidthM: 0.64,
+  heightM: 0.42,
+  frontZM: 2.25,
+  rearZM: -2.10,
+  rearHalfWidthM: 0.64,
+  rearHeightM: 0.62,
+  color: 0xf4f9ff,
+  intensity: 370,
+  distanceM: 280,
+  angleRad: 0.60,
+  penumbra: 0.60,
+  aimSpreadM: 3.8,
+  flareSizeM: 0.32,
+  rearFlareSizeM: 0.20,
+};
+
 const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
   // F1 cars carry no headlights, only the rear rain light (the front values only place nothing)
   f1: {
@@ -299,22 +317,7 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.32,
     rearFlareSizeM: 0.22,
   },
-  proto: {
-    halfWidthM: 0.64,
-    heightM: 0.42,
-    frontZM: 2.25,
-    rearZM: -2.10,
-    rearHalfWidthM: 0.64,
-    rearHeightM: 0.62,
-    color: 0xf4f9ff,
-    intensity: 370,
-    distanceM: 280,
-    angleRad: 0.60,
-    penumbra: 0.60,
-    aimSpreadM: 3.8,
-    flareSizeM: 0.32,
-    rearFlareSizeM: 0.20,
-  },
+  proto: PROTOTYPE_LAMPS,
   // A pickup-bodied stock car: halogen lamps in a road car's grille, a long tail [est; each car's own lamps override]
   stock: {
     halfWidthM: 0.66,

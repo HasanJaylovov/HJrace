@@ -78,6 +78,17 @@ interface CabinProfile {
   roofFrontAheadOfEyeM: number;
 }
 
+/** A closed prototype's cabin */
+const PROTOTYPE_CABIN: CabinProfile = {
+  defaultEye: [0.22, 0.82, -0.25],
+  halfWidthM: 0.68,
+  floorBelowEyeM: 0.72,
+  roofAboveEyeM: 0.28,
+  rearBehindEyeM: 0.76,
+  frontAheadOfEyeM: 0.88,
+  roofFrontAheadOfEyeM: 0.38,
+};
+
 const CABIN_CLASS_PROFILES: Readonly<Record<Exclude<CarClassId, "f1" | "fs">, CabinProfile>> = {
   gt3: {
     defaultEye: [0.4, 0.95, -0.58],
@@ -88,15 +99,7 @@ const CABIN_CLASS_PROFILES: Readonly<Record<Exclude<CarClassId, "f1" | "fs">, Ca
     frontAheadOfEyeM: 0.96,
     roofFrontAheadOfEyeM: 0.48,
   },
-  proto: {
-    defaultEye: [0.22, 0.82, -0.25],
-    halfWidthM: 0.68,
-    floorBelowEyeM: 0.72,
-    roofAboveEyeM: 0.28,
-    rearBehindEyeM: 0.76,
-    frontAheadOfEyeM: 0.88,
-    roofFrontAheadOfEyeM: 0.38,
-  },
+  proto: PROTOTYPE_CABIN,
   // A stock car's cabin: a road body's glasshouse over a seat set back and low [est]
   stock: {
     defaultEye: [0.36, 0.98, -0.52],
