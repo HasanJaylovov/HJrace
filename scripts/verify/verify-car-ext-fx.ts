@@ -9,7 +9,7 @@
  *   npx tsx scripts/verify/verify-car-ext-fx.ts
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
@@ -35,7 +35,7 @@ import { extNodeNameKeys, sanitizeExtNodeName } from "../../src/lib/render/car-e
 import { mergeStaticMeshesByMaterial } from "../../src/lib/render/merge-static-meshes";
 import { CarHeadlights } from "../../src/lib/render/car-headlights";
 import { blackbodyBrakeColor } from "../../src/lib/render/car-ext-materials";
-import { MAX_EXT_POINT_LIGHTS } from "../../src/lib/render/car-ext-lights";
+import { MAX_EXT_FLARE_M, MAX_EXT_POINT_LIGHTS, extFlareSizeM, isCabinLight } from "../../src/lib/render/car-ext-lights";
 import { resolveMirrorOverride } from "../../src/lib/render/car-ext-displays";
 import { modSimProfile } from "../../src/lib/mods/mod-physics";
 import { VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
@@ -806,6 +806,7 @@ testExtraSwitchControls();
 testPythonExporter();
 testExtendedPhysics();
 testAuditRegressions();
+testCabinLightFlares();
 
 console.log(`\n${failed === 0 ? "ALL PASSED" : `${failed} FAILED`}`);
 process.exit(failed === 0 ? 0 : 1);
@@ -1207,6 +1208,59 @@ function panelRig(extFx: CarExtFx): { ctrl: CarExtFxController; nodes: Record<st
   }
   const ctrl = new CarExtFxController(rigRoot, bodyGroup, [], extFx, { opponent: false, bodyOffset: new THREE.Vector3() });
   return { ctrl, nodes };
+}
+
+/**
+ * A cabin light draws no flare, and no flare is drawn over MAX_EXT_FLARE_M: the porter took a mod's specular multiplier
+ * for the Vantage GTE's, 488 GTE's and Oreca 07's cabin lights' flare size (2.2-4 m), a sheet that turned the cockpit
+ * white with the headlights on
+ */
+function testCabinLightFlares(): void {
+  console.log("\n[cabin light flares]");
+  const cabin = { id: "light_extra_0_gt3_interior_37", kind: "extra" as const, flareSizeM: 2.2 };
+  const roofLamp = { id: "light_extra_1", kind: "extra" as const, flareSizeM: 4 };
+  const tail = { id: "tail", kind: "brake" as const, flareSizeM: 0.2 };
+  check("a cabin light the porter filed as an extra draws no flare", extFlareSizeM(cabin, true) === 0);
+  check("an interior light draws no flare, whatever size it carries", extFlareSizeM({ id: "dome", kind: "interior", flareSizeM: 1 }, false) === 0);
+  check(`another light's flare is held to ${MAX_EXT_FLARE_M} m`, extFlareSizeM(roofLamp, true) === MAX_EXT_FLARE_M, `${extFlareSizeM(roofLamp, true)}`);
+  check("a flare under the cap keeps its size", extFlareSizeM(tail, false) === 0.2 && extFlareSizeM({ id: "x", kind: "extra" }, true) === 0.18);
+  check("the car's own lamps still skip the primary flares", extFlareSizeM(tail, true) === 0);
+
+  // The controller builds its sprites by the same rule
+  const extFx: CarExtFx = {
+    version: 1,
+    lights: [
+      { ...cabin, source: "headlights", position: [0.249, 1.19, -0.22], color: [1, 1, 1], intensity: 50, rangeM: 1.5 },
+      { ...roofLamp, source: "headlights", position: [0, 1.3, 0.5], color: [1, 1, 1], intensity: 5, rangeM: 4 },
+    ],
+  };
+  const rigRoot = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  rigRoot.add(bodyGroup);
+  new CarExtFxController(rigRoot, bodyGroup, [], extFx, { opponent: false, bodyOffset: new THREE.Vector3() });
+  const sprites: THREE.Sprite[] = [];
+  rigRoot.traverse((o) => {
+    if ((o as THREE.Sprite).isSprite) sprites.push(o as THREE.Sprite);
+  });
+  const biggest = sprites.reduce((m, s) => Math.max(m, s.scale.x), 0);
+  check(
+    "a car with such lights carries one flare sprite, none over the cap",
+    sprites.length === 1 && biggest <= MAX_EXT_FLARE_M + 1e-9,
+    `${sprites.length} sprites, biggest ${biggest.toFixed(2)} m`,
+  );
+
+  // The three cars' own models, where this copy has them unsealed
+  for (const id of ["aston-vantage-gte", "ferrari-488-gte", "oreca-07"]) {
+    const dir = join(process.cwd(), "public/cars", id, "model");
+    const file = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith(".glb")) : undefined;
+    const fx = file ? glbExtFx(join(dir, file)) : null;
+    if (!fx) {
+      console.log(`  SKIP  ${id}: no unsealed model in this copy`);
+      continue;
+    }
+    const sizes = (fx.lights ?? []).map((l) => extFlareSizeM(l, true));
+    check(`${id}: no flare over ${MAX_EXT_FLARE_M} m, none on its cabin light`, sizes.every((s) => s <= MAX_EXT_FLARE_M) && (fx.lights ?? []).filter(isCabinLight).every((l) => extFlareSizeM(l, true) === 0), sizes.join(", "));
+  }
 }
 
 /** The CAR node's extension effects in a built GLB (null: none) */
