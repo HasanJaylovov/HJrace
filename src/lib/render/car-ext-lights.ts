@@ -101,6 +101,31 @@ function defaultFlareSizeForKind(kind: ExtLightEntry["kind"]): number {
   }
 }
 
+/**
+ * The largest flare a light is drawn with (m). The porter takes a mod's specular multiplier for a flare size where it
+ * gives none, and three cars' cabin lights came out 2.2-4 m across (the Vantage GTE, the 488 GTE, the Oreca 07): an
+ * additive sheet a few centimetres from the driver's eye that turned the cockpit white with the headlights on
+ */
+export const MAX_EXT_FLARE_M = 0.5;
+
+/**
+ * A light inside the cabin: an interior light, or one the porter filed as an extra whose section names the interior
+ * (`light_extra_0_gt3_interior_37`)
+ */
+export function isCabinLight(entry: Pick<ExtLightEntry, "kind" | "id">): boolean {
+  return entry.kind === "interior" || /interior|cabin|cockpit/i.test(entry.id);
+}
+
+/**
+ * The flare a light is drawn with (m; 0: none): its own size or its kind's, never over `MAX_EXT_FLARE_M`, and none for a
+ * cabin light (an interior light never has one) or, where the car's own lamps draw them, a headlight or brake light
+ */
+export function extFlareSizeM(entry: Pick<ExtLightEntry, "kind" | "id" | "flareSizeM">, skipPrimaryFlares: boolean): number {
+  if (skipPrimaryFlares && (entry.kind === "headlight" || entry.kind === "brake")) return 0;
+  if (isCabinLight(entry)) return 0;
+  return Math.min(MAX_EXT_FLARE_M, Math.max(0, entry.flareSizeM ?? defaultFlareSizeForKind(entry.kind)));
+}
+
 function setNormalizedColor(target: THREE.Color, rgb: RGB3, maxGain = 1): void {
   const r = Math.max(0, rgb[0]);
   const g = Math.max(0, rgb[1]);
@@ -597,9 +622,7 @@ export class CarExtLights {
       const flareTex = getExtFlareTexture();
       for (let i = 0; i < extFx.lights.length; i++) {
         const entry = extFx.lights[i];
-        const isPrimaryFlare = entry.kind === "headlight" || entry.kind === "brake";
-        const flareSize =
-          skipPrimaryFlares && isPrimaryFlare ? 0 : (entry.flareSizeM ?? defaultFlareSizeForKind(entry.kind));
+        const flareSize = extFlareSizeM(entry, skipPrimaryFlares);
         const sprites: THREE.Sprite[] = [];
         let mat: THREE.SpriteMaterial | null = null;
 
