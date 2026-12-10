@@ -954,19 +954,25 @@ export const ASTON_VANTAGE_GTE_CONFIG = {
   gearSets: GEAR_SETS,
   // 760 Nm clutch; the auto clutch bites at 2300 rpm and closes by 3400 [spec CLUTCH, AUTOCLUTCH]
   clutch: { maxTorqueNm: 760, biteRpm: 2300, lockRpm: 3400, antiStall: true },
-  // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL]
+  // Locking torque = preload + POWER / COAST × input torque [spec DIFFERENTIAL], the coast lock at 60 % [setup]. The
+  // data's 20 % with its 8 Nm of preload (the setup has no preload item) left the diff nearly open off the throttle: part
+  // braking near the limit let the light inside rear run past its peak and the car spun (20° of body slip at 160 km/h
+  // on the flat pad, and at Daytona). 60 % sits in the setup's 15-85 % [spec setup.ini DIFF_COAST], where the GT3s run
   differential: {
     type: 'LSD_Ramp',
-    settings: { power: 0.35, coast: 0.2, preload: 8, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
+    settings: { power: 0.35, coast: 0.6, preload: 8, friction_faces: 1, power_ramp_deg: 45, coast_ramp_deg: 45 },
     // Solid steel transaxle halfshafts with CV joints, as the GT3s' [est]
     halfshaft: { stiffnessNmPerRad: 11_500, dampingNmsPerRad: 31 },
   },
-  // 3750 Nm at full pedal, 60 % of it on the fronts [spec brakes.ini MAX_TORQUE, FRONT_SHARE]; the bias moves in 0.5 %
-  // steps in the cockpit [spec ADJUST_STEP], no handbrake. The data gives the pads no temperature curve: full friction
-  // at any temperature. Iron discs [est]; 35 °C out of the garage, as the GT3s'
+  // 3750 Nm at full pedal [spec brakes.ini MAX_TORQUE], 64 % of it on the fronts [setup]: the data's 60 % [spec
+  // FRONT_SHARE] put too much on the rears for a car with no ABS braking into a corner (with the coast lock above, the
+  // worst slide on part braking near the limit drops from a spin to under 5°); 64 % sits in the setup's 52-80 % [spec
+  // setup.ini FRONT_BIAS]. The bias moves in 0.5 % steps in the cockpit [spec ADJUST_STEP], no handbrake. The data
+  // gives the pads no temperature curve: full friction at any temperature. Iron discs [est]; 35 °C out of the garage,
+  // as the GT3s'
   brakes: {
     maxTorqueNm: 3750,
-    front_bias: 0.6,
+    front_bias: 0.64,
     handbrakeTorqueNm: 0,
     ebbStep: 0.005,
     brakeByWire: false,

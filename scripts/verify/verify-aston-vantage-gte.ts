@@ -34,7 +34,7 @@ import { tcLevelsForPeak, tcOneShare } from '../../src/lib/sim/tc-levels';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
-import { stepSteer, steadyRamp, steerFor } from '../lib/handling-tests';
+import { midCorner, stepSteer, steadyRamp, steerFor } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { evaluateBrakePadMuFactor } from '../../src/lib/sim/brake-physics';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
@@ -223,7 +223,7 @@ console.log('\n== Braking through the adapter (no ABS of its own)');
   const abs200 = stop('ai', 200);
   const abs100 = stop('ai', 100);
   const raw = stop('pro', 200);
-  // 3750 Nm, 60 % of it on the front (brakes.ini MAX_TORQUE, FRONT_SHARE): with no ABS a full pedal locks the fronts first
+  // 3750 Nm, 64 % of it on the front (brakes.ini MAX_TORQUE, the setup's bias): with no ABS a full pedal locks the fronts first
   // and the car goes straight on
   check("200→0 km/h with the ABS (the AI's): 75–95 m, straight (body slip under 3°)", abs200.dist > 75 && abs200.dist < 95 && abs200.slip < 3,
     `${fmt(abs200.dist, 1)} m, ${fmt(abs200.slip, 1)}° (pro, no ABS: ${fmt(raw.dist, 1)} m, wheels locked to ${fmt(raw.lock)}, ${fmt(raw.slip, 1)}° of slip)`);
@@ -298,12 +298,24 @@ console.log('\n== Power and brakes in a corner');
   const powerOff = inCorner('pro', 90, 'throttle', true);
   check('floored out of a 90 km/h corner on its TC: no spin (body slip under 8°)', power < 8, `${fmt(power, 1)}° (TC off: ${fmt(powerOff, 1)}°)`);
   // A full pedal in a 150 km/h corner. On Pro, with no ABS, the fronts lock and it runs wide. On semi-pro the driver's ABS
-  // keeps the fronts turning, but it can only let the brakes off: the data's engine braking (110 Nm at 7000 rpm) through
-  // its nearly open coast diff (20 %, 8 Nm of preload) holds the light inside rear past its peak, and the tail steps out
-  // ≈ 13° and stays there as the car slows (the GT3s, with factory ABS and 55-70 % coast lock, stay under 2°)
+  // keeps the fronts turning and lets the brakes off; the 60 % coast lock holds the inside rear with its partner
   const brakePro = inCorner('pro', 150, 'brake');
   const brakeSemi = inCorner('semi_pro', 150, 'brake');
-  check('a full pedal in a 150 km/h corner: no spin (body slip under 10° on Pro, 20° on the ABS)', brakePro < 10 && brakeSemi < 20, `pro ${fmt(brakePro, 1)}°, semi-pro ${fmt(brakeSemi, 1)}°`);
+  check('a full pedal in a 150 km/h corner: no spin (body slip under 10° on Pro and on the ABS)', brakePro < 10 && brakeSemi < 10, `pro ${fmt(brakePro, 1)}°, semi-pro ${fmt(brakeSemi, 1)}°`);
+  // Part braking near the limit, aids off: a steady corner at 60-90 % of the grip, then 30 % or 60 % of the pedal with the
+  // wheel held (handling-tests.ts midCorner). With the data's nearly open coast diff (20 %) and 60 % bias it spun from
+  // 60 % of the grip at 160 km/h; the AMG stays under 4°
+  let worstPart = 0;
+  const partCells: string[] = [];
+  for (const kmh of [220, 160]) {
+    const ramp = steadyRamp(() => createAstonVantageGteSim(pad), kmh / 3.6);
+    for (const [frac, brake] of [[0.6, 0.6], [0.75, 0.3], [0.75, 0.6], [0.9, 0.3]] as const) {
+      const r = midCorner(() => createAstonVantageGteSim(pad), kmh / 3.6, steerFor(ramp, frac), { throttle: 0, brake });
+      worstPart = Math.max(worstPart, r.peakSlipDeg);
+      partCells.push(`${kmh}/${frac * 100}%/${brake}: ${fmt(r.peakSlipDeg, 1)}°`);
+    }
+  }
+  check('part braking near the limit (60-90 % of the grip, 30-60 % pedal, aids off): body slip under 8°', worstPart < 8, partCells.join(', '));
 }
 
 console.log("\n== Brakes, fuel and aids from the car's data");
