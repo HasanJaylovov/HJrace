@@ -681,6 +681,14 @@ const Credits: React.FC = () => {
               {tx("gearboxBy", { name: "iballobar13" })}
             </CreditRow>
           ) : null}
+          {carListed("porsche-911-rsr") ? (
+            <CreditRow title="Porsche 911 RSR">
+              {tx("m6Work", { car: "Porsche 911 RSR", author: "Yezhrod" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("liana") ? (
             <CreditRow title="Suzuki Liana">
               {tx.rich("lianaWork", {
