@@ -139,7 +139,7 @@ A mod car pairs a custom 3D body and audio bank with one of LibreCorsa's built-i
 - **`model`:** Path to a GLB matching LibreCorsa's car rig. `scripts/cars/port_ac_car.py` generates compatible models (see [Porting cars](PORTING-CARS.md)).
 - **`bodyPlan`:** Optional barrier-height outline polygon so wall collisions match your custom bodywork instead of the base car's shape. Generate one with `scripts/cars/measure-car-plans.ts`.
 - **`sound`:** Either a package-local audio bank with its recorded rev limiter (`{ "dir": "cars/gt-x/audio", "limiterRpm": 7500 }`) or a reference to any built-in car's audio, including `lc26` (`{ "car": "amg-gt3" }`). In either case, the sound bank scales automatically to the car's active rev limiter.
-- **`skins`:** The first entry describes the default paint baked into the GLB; subsequent entries are file-based liveries stored in `<model folder>/skins/<id>/` by default.
+- **`skins`:** Up to 128 per car. The first entry describes the default paint baked into the GLB; subsequent entries are file-based liveries stored in `<model folder>/skins/<id>/` by default. The Assetto Corsa importer converts up to 128 of a car's skin folders and lists the rest as left out.
 - **`classId`:** One of the game's car classes: `f1` (open-wheel), `gt3` (GT), `proto` (Prototypes), `stock` (Stock Car), `classic`, `road`, or `fs` (Formula Student), plus any class the game adds later (such as `hypercar`). The list follows the game's own, so `npm run mod -- check` always names the current classes. Together with `year`, this controls menu placement and, for `f1` cars, determines whether DRS or 2026 Overtake Mode rules apply.
   - Online rooms judge a car's class by its base vehicle model, not by `classId`, because other players see the base car. A car whose class differs from its base's is listed under its own class in the room's car list, but it races as its base. A room for its own class then turns it away. Pick a base of the car's own class to keep the two together:
 
@@ -389,6 +389,8 @@ For converting content from other games in the launcher or via `npm run mod -- i
 - **It also warns** when a car's class differs from its base's (see `classId` above).
 
 It changes nothing in the package. A car that doesn't drive sanely, or a circuit no AI car laps cleanly, fails the command; a sound level well off the game's is a warning.
+
+In the desktop app, each package in your mods folder has a **Test** button in the **Mods** panel. It runs the same test with the launcher's converter tools and shows what it found below, under **Convert from another game**. A package imported into the browser's own storage isn't a folder the tools can read: put it in the mods folder to test it. In a clone's dev server, run the command above.
 
 ## Testing locally in a git clone
 

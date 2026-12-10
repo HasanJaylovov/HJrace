@@ -1208,7 +1208,10 @@
     "folderNote": "Os pacotes da pasta de mods ao lado do jogo também aparecem aqui. Para remover um, apague a pasta dele.",
     "launcherFolderNote": "Os pacotes da sua pasta de mods também aparecem aqui. Coloque a pasta de um pacote lá para adicioná-lo e apague-a para removê-lo.",
     "openFolder": "Abrir pasta",
-    "openFailed": "Não foi possível abrir a pasta:"
+    "openFailed": "Não foi possível abrir a pasta:",
+    "test": "Testar",
+    "testNamed": "Testar {name}",
+    "testCommand": "Para testar um pacote desta pasta, rode <code>{command}</code> no repositório."
   },
   "modConvert": {
     "title": "Converter de outro jogo",
@@ -1305,7 +1308,12 @@
     "errorGone": "Essa pasta não está mais na pasta de importação.",
     "errorNoItem": "Esse circuito ou carro não está mais lá: atualize a lista.",
     "errorScanning": "O launcher ainda está verificando o conteúdo: tente novamente em instantes.",
-    "noSession": "A conversão só funciona na janela do jogo que o launcher abriu. Abra o jogo pelo launcher: inicie-o de novo ou use o endereço que ele mostrou ao iniciar."
+    "noSession": "A conversão só funciona na janela do jogo que o launcher abriu. Abra o jogo pelo launcher: inicie-o de novo ou use o endereço que ele mostrou ao iniciar.",
+    "testing": "Testando {name}…",
+    "testingHint": "Seus carros são pilotados e seus circuitos percorridos pela IA, como os do próprio jogo são verificados: cerca de um minuto cada.",
+    "tested": "{name} passa nas verificações.",
+    "testFailed": "{name} não passa nas verificações:",
+    "testFound": "O que o teste encontrou:"
   },
   "browserAdvice": {
     "softwareTitle": "O jogo está sendo desenhado pela CPU",

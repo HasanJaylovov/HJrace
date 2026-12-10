@@ -1208,7 +1208,10 @@
     "folderNote": "遊戲旁模組資料夾內的套件也會顯示於此。若要移除，請直接刪除該套件資料夾。",
     "launcherFolderNote": "你的模組資料夾內的套件也會顯示於此。將套件資料夾放入即可新增，刪除資料夾即可移除。",
     "openFolder": "開啟資料夾",
-    "openFailed": "無法開啟資料夾："
+    "openFailed": "無法開啟資料夾：",
+    "test": "測試",
+    "testNamed": "測試 {name}",
+    "testCommand": "若要測試此資料夾中的套件，請在儲存庫中執行 <code>{command}</code>。"
   },
   "modConvert": {
     "title": "從其他遊戲轉換",
@@ -1305,7 +1308,12 @@
     "errorGone": "匯入資料夾中已找不到該資料夾。",
     "errorNoItem": "該賽道或車輛已不在該處：請重新整理清單。",
     "errorScanning": "啟動器仍在檢查內容：請稍後再試。",
-    "noSession": "轉換功能僅能在啟動器開啟的遊戲視窗中使用。請從啟動器開啟遊戲：重新啟動它，或使用啟動時顯示的網址。"
+    "noSession": "轉換功能僅能在啟動器開啟的遊戲視窗中使用。請從啟動器開啟遊戲：重新啟動它，或使用啟動時顯示的網址。",
+    "testing": "正在測試 {name}……",
+    "testingHint": "比照檢查遊戲內建內容的方式：駕駛其中的賽車，並由 AI 跑完其中的賽道，每項約需一分鐘。",
+    "tested": "{name} 通過了檢查。",
+    "testFailed": "{name} 未通過檢查：",
+    "testFound": "測試結果："
   },
   "browserAdvice": {
     "softwareTitle": "遊戲正由 CPU 繪製",

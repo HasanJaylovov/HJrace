@@ -36,6 +36,8 @@ import { soundLevelWords } from "./lib/sound-level";
 const step = (what: string) => console.log(`==> ${what}`);
 const say = (what: string) => console.log(`      ${what}`);
 const warn = (what: string) => console.log(`warning: ${what}`);
+/** A finding, in a sentence the launcher's Mods panel lists (its `result:` line) */
+const result = (what: string) => console.log(`result: ${what}`);
 
 const lapTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -64,7 +66,7 @@ async function testCar(folder: string, m: ModManifest, c: ModCar, hash: string):
     warn(`${c.title} is in the ${classLabel(c.classId)} class on a ${classLabel(baseClass)} car's base: in an online room it races as its base, so a ${classLabel(c.classId)} room turns it away. A base of its own class keeps the two together`);
   }
   if (typeof c.physics === "string") {
-    say(`it drives exactly as the game's ${VEHICLE_DISPLAY_NAME[base] ?? base}, with no physics of its own: nothing of its own to drive`);
+    result(`${c.title} drives exactly as the game's ${VEHICLE_DISPLAY_NAME[base] ?? base}, with no physics of its own: nothing of its own to drive.`);
   } else {
     let file: unknown;
     try {
@@ -81,14 +83,14 @@ async function testCar(folder: string, m: ModManifest, c: ModCar, hash: string):
     // The lap is RISE Motordrome's: the default circuit, active whatever circuit was driven before
     if (existsSync(DEFAULT_TRACK_FILE)) setActiveTrack(DEFAULT_TRACK_ID, JSON.parse(readFileSync(DEFAULT_TRACK_FILE, "utf8")) as RawTrackJson);
     const drive = await driveCheck(profile.profile, { lap: true });
-    if (drive.ok) say(`it drives sanely: ${driveWords(drive)}`);
+    if (drive.ok) result(`${c.title} drives sanely: ${driveWords(drive)}.`);
     else problems.push(`${c.title} doesn't drive sanely: ${drive.problems.join("; ")}`);
     if (!drive.lap) say("(RISE Motordrome isn't in this copy, so it didn't lap there: npm run fetch-dev-content fetches it)");
   }
 
   // Its sound: its own bank's level against the game's cars', or the game car it borrows
   if ("car" in c.sound) {
-    say(`sound: the ${anyCarById(c.sound.car as BuiltInCarId)?.title ?? c.sound.car}'s, from the game, played on its own limiter`);
+    result(`${c.title} plays the ${anyCarById(c.sound.car as BuiltInCarId)?.title ?? c.sound.car}'s sound from the game, on its own limiter.`);
   } else {
     const dir = join(folder, c.sound.dir);
     const manifestPath = join(dir, "manifest.json");
@@ -106,7 +108,7 @@ async function testCar(folder: string, m: ModManifest, c: ModCar, hash: string):
     const missing = (["int", "ext"] as const).flatMap((v) => (bank.engine?.[v] ?? []).map((e) => e.file)).filter((f) => !existsSync(join(dir, f)));
     if (missing.length) problems.push(`${c.title}: its sound bank names ${missing.length} engine loop(s) it doesn't have, the first ${missing[0]}`);
     const level = soundLevelWords(bank, c.sound.limiterRpm);
-    if (level.ok) say(`sound: ${level.words}`);
+    if (level.ok) result(`${c.title}: ${level.words}.`);
     else warn(`${c.title}: ${level.words}`);
   }
   return problems;
@@ -122,7 +124,7 @@ function testCircuit(folder: string, m: ModManifest, t: NonNullable<ModManifest[
     return [`${t.name}: its track data ${t.data} can't be read (${(err as Error).message})`];
   }
   if (t.type === "hillclimb" || raw.metadata.pointToPoint) {
-    say("a point-to-point run: the AI's flying-lap check is for closed circuits");
+    result(`${t.name} is a point-to-point run: the AI's flying-lap check is for closed circuits.`);
     return [];
   }
   const mesh = raw.metadata.mesh?.url;
@@ -135,10 +137,10 @@ function testCircuit(folder: string, m: ModManifest, t: NonNullable<ModManifest[
   } catch (err) {
     return [`${t.name}: the AI couldn't be put on it (${(err as Error).message.split("\n")[0]})`];
   }
-  for (const line of aiCheckWords(laps)) console.log(line);
+  for (const line of aiCheckWords(laps)) result(`${t.name}: ${line.trim()}`);
   for (const l of laps.filter((x) => x.own)) {
     const name = VEHICLE_DISPLAY_NAME[l.car] ?? l.car;
-    say(l.own!.ok ? `On its own driver the ${name} AI laps it cleanly in ${lapTime(l.own!.lapS)}.` : `On its own driver the ${name} AI doesn't lap it cleanly either (${l.own!.wallHits} barrier hits, ${l.own!.offTrackFrames} frames off the road).`);
+    result(`${t.name}: ` + (l.own!.ok ? `on its own driver the ${name} AI laps it cleanly in ${lapTime(l.own!.lapS)}.` : `on its own driver the ${name} AI doesn't lap it cleanly either (${l.own!.wallHits} barrier hits, ${l.own!.offTrackFrames} frames off the road).`));
   }
   const clean = laps.filter((l) => l.ok || l.own?.ok);
   if (!clean.length) return [`${t.name}: no AI car laps it cleanly, on its plan or its own driver: its racing lines or its road edges need a look`];

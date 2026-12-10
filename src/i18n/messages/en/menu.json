@@ -1208,7 +1208,10 @@
     "folderNote": "Packages in the local mods folder also appear here. Delete a package's folder to remove it.",
     "launcherFolderNote": "Packages in your mods folder also appear here. Add a package by placing its folder there, or delete the folder to remove it.",
     "openFolder": "Open folder",
-    "openFailed": "Couldn't open folder:"
+    "openFailed": "Couldn't open folder:",
+    "test": "Test",
+    "testNamed": "Test {name}",
+    "testCommand": "To test a package from this folder, run <code>{command}</code> in the repository."
   },
   "modConvert": {
     "title": "Convert from another game",
@@ -1305,7 +1308,12 @@
     "errorGone": "That folder is no longer in the import folder.",
     "errorNoItem": "That circuit or car is no longer there. Refresh the list.",
     "errorScanning": "Still scanning that item. Try again in a moment.",
-    "noSession": "Conversion only works in a window opened by the launcher. Launch the game from the launcher, or open the address it printed on startup."
+    "noSession": "Conversion only works in a window opened by the launcher. Launch the game from the launcher, or open the address it printed on startup.",
+    "testing": "Testing {name}…",
+    "testingHint": "Its cars are driven and its circuits lapped by the AI, as the game's own are checked: about a minute each.",
+    "tested": "{name} passes the checks.",
+    "testFailed": "{name} doesn't pass the checks:",
+    "testFound": "What the test found:"
   },
   "browserAdvice": {
     "softwareTitle": "Running on CPU rendering",

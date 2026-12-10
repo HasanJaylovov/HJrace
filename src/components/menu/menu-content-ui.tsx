@@ -393,8 +393,10 @@ export const CarSkinPicker: React.FC<{
   const shown = skins.find((s) => s.id === (hover ?? value));
   return (
     <div className="flex min-w-0 flex-col gap-2">
+      {/* A car with many liveries (a mod's up to 128) scrolls its swatches after about five rows; the padding keeps the
+          focus ring inside the scrolled box */}
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="-m-2 flex max-h-[15rem] flex-wrap items-center gap-2 overflow-y-auto p-2"
         role="radiogroup"
         aria-label={tx("skinGroup")}
         onMouseLeave={() => updateHover(null)}

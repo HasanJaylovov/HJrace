@@ -1208,7 +1208,10 @@
     "folderNote": "Pakete im Mods-Ordner neben dem Spiel stehen hier ebenfalls. Um eines zu entfernen, lösche seinen Ordner.",
     "launcherFolderNote": "Pakete in deinem Mods-Ordner stehen hier ebenfalls. Lege den Ordner eines Pakets dort ab, um es hinzuzufügen, und lösche ihn, um das Paket zu entfernen.",
     "openFolder": "Ordner öffnen",
-    "openFailed": "Der Ordner konnte nicht geöffnet werden:"
+    "openFailed": "Der Ordner konnte nicht geöffnet werden:",
+    "test": "Testen",
+    "testNamed": "{name} testen",
+    "testCommand": "Um ein Paket aus diesem Ordner zu testen, führe im Repository <code>{command}</code> aus."
   },
   "modConvert": {
     "title": "Aus einem anderen Spiel konvertieren",
@@ -1305,7 +1308,12 @@
     "errorGone": "Dieser Ordner ist nicht mehr im Importordner.",
     "errorNoItem": "Diese Strecke oder dieses Auto ist nicht mehr da: Aktualisiere die Liste.",
     "errorScanning": "Der Launcher schaut noch hinein: Versuche es gleich noch einmal.",
-    "noSession": "Konvertieren geht nur im Spielfenster, das der Launcher geöffnet hat. Öffne das Spiel über den Launcher: Starte ihn erneut oder nutze die Adresse, die er beim Start ausgegeben hat."
+    "noSession": "Konvertieren geht nur im Spielfenster, das der Launcher geöffnet hat. Öffne das Spiel über den Launcher: Starte ihn erneut oder nutze die Adresse, die er beim Start ausgegeben hat.",
+    "testing": "{name} wird getestet…",
+    "testingHint": "Seine Autos werden gefahren und seine Strecken von der KI umrundet, so wie die des Spiels geprüft werden: etwa eine Minute pro Stück.",
+    "tested": "{name} besteht die Prüfungen.",
+    "testFailed": "{name} besteht die Prüfungen nicht:",
+    "testFound": "Was der Test ergeben hat:"
   },
   "browserAdvice": {
     "softwareTitle": "Das Spiel wird auf der CPU gezeichnet",

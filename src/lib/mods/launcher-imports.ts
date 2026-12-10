@@ -98,7 +98,7 @@ export interface JobStep {
 
 export interface LauncherJob {
   id: number;
-  type: "toolchain" | "convert";
+  type: "toolchain" | "convert" | "test";
   state: "running" | "done" | "failed" | "cancelled";
   folder?: string;
   kind?: ImportKind;
@@ -130,6 +130,9 @@ export interface LauncherJob {
   /** The converter's last word: what it wrote, or (`reason`) why it failed, in plain words */
   summary?: string;
   reason?: string;
+  /** A test's package (its id in the mods folder), and what the test found, a sentence each */
+  package?: string;
+  results?: string[];
 }
 
 export interface LauncherImports {
@@ -241,7 +244,7 @@ export const readImports = (): Promise<LauncherImports> => call("GET", "/__launc
 export const readJob = (): Promise<{ job: LauncherJob | null; toolchain: LauncherToolchain }> => call("GET", "/__launcher/convert");
 
 /** Whether the launcher does what a feature names (a launcher released before it was named refuses what it needs) */
-export const launcherHas = (state: Pick<LauncherImports, "features"> | null | undefined, feature: "items" | "upload" | "lines"): boolean =>
+export const launcherHas = (state: Pick<LauncherImports, "features"> | null | undefined, feature: "items" | "upload" | "lines" | "test"): boolean =>
   Array.isArray(state?.features) && state.features.includes(feature);
 
 /**
@@ -283,6 +286,14 @@ export async function putInImportFolder(file: File): Promise<string> {
   if (!res.ok || typeof data?.name !== "string") throw new LauncherError(data?.code ?? String(res.status), data?.error ?? res.statusText);
   return data.name;
 }
+
+/**
+ * Tests a package in the launcher's mods folder (a launcher with "test"): the mod tool's checks (`npm run mod -- test`:
+ * its cars driven, their sound's level, an AI lap of each circuit), run as a job like a conversion, the result in
+ * plain words. It changes nothing in the package
+ */
+export const startTest = async (packageId: string): Promise<LauncherJob> =>
+  (await call<{ job: LauncherJob }>("POST", "/__launcher/test", { package: packageId })).job;
 
 export const startToolchain = async (): Promise<LauncherJob> => (await call<{ job: LauncherJob }>("POST", "/__launcher/toolchain")).job;
 

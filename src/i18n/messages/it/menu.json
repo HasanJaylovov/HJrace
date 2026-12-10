@@ -1208,7 +1208,10 @@
     "folderNote": "Qui sono elencati anche i pacchetti nella cartella mods accanto al gioco. Per rimuoverne uno, elimina la sua cartella.",
     "launcherFolderNote": "Qui sono elencati anche i pacchetti nella tua cartella mods. Metti lì la cartella di un pacchetto per aggiungerlo ed eliminala per rimuoverlo.",
     "openFolder": "Apri cartella",
-    "openFailed": "Impossibile aprire la cartella:"
+    "openFailed": "Impossibile aprire la cartella:",
+    "test": "Prova",
+    "testNamed": "Prova {name}",
+    "testCommand": "Per provare un pacchetto di questa cartella, esegui <code>{command}</code> nel repository."
   },
   "modConvert": {
     "title": "Converti da un altro gioco",
@@ -1305,7 +1308,12 @@
     "errorGone": "Quella cartella non è più nella cartella di importazione.",
     "errorNoItem": "Quel circuito o quell’auto non c’è più: aggiorna l’elenco.",
     "errorScanning": "Il launcher sta ancora controllando il contenuto: riprova tra un momento.",
-    "noSession": "La conversione funziona solo nella finestra di gioco aperta dal launcher. Apri il gioco dal launcher: avvialo di nuovo, oppure usa l’indirizzo che ha mostrato all’avvio."
+    "noSession": "La conversione funziona solo nella finestra di gioco aperta dal launcher. Apri il gioco dal launcher: avvialo di nuovo, oppure usa l’indirizzo che ha mostrato all’avvio.",
+    "testing": "Prova di {name}…",
+    "testingHint": "Le sue auto vengono guidate e i suoi circuiti girati dall’IA, come si verificano quelli del gioco: circa un minuto ciascuno.",
+    "tested": "{name} supera i controlli.",
+    "testFailed": "{name} non supera i controlli:",
+    "testFound": "Cosa ha trovato la prova:"
   },
   "browserAdvice": {
     "softwareTitle": "Il gioco viene disegnato dalla CPU",
