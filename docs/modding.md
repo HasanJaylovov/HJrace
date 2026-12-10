@@ -390,6 +390,8 @@ For converting content from other games in the launcher or via `npm run mod -- i
 
 It changes nothing in the package. A car that doesn't drive sanely, or a circuit no AI car laps cleanly, fails the command; a sound level well off the game's is a warning.
 
+In the desktop app, each package in your mods folder has a **Test** button in the **Mods** panel. It runs the same test with the launcher's converter tools and shows what it found below, under **Convert from another game**. A package imported into the browser's own storage isn't a folder the tools can read: put it in the mods folder to test it. In a clone's dev server, run the command above.
+
 ## Testing locally in a git clone
 
 Because `npm run dev` does not run the production service worker, packages imported via the **Mods** panel cannot serve their files during local dev. Instead, place your unpacked package folder in `public/mods/` (gitignored) and generate the local index:

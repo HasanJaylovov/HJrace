@@ -1203,7 +1203,10 @@
     "folderNote": "Các gói trong thư mục mod đặt cạnh trò chơi cũng hiển thị tại đây. Để gỡ một gói, hãy xóa thư mục của nó.",
     "launcherFolderNote": "Các gói trong thư mục mod của bạn cũng hiển thị tại đây. Đặt thư mục của gói vào đó để thêm, và xóa đi để gỡ gói.",
     "openFolder": "Mở thư mục",
-    "openFailed": "Không thể mở thư mục:"
+    "openFailed": "Không thể mở thư mục:",
+    "test": "Kiểm thử",
+    "testNamed": "Kiểm thử {name}",
+    "testCommand": "Để kiểm thử một gói trong thư mục này, hãy chạy <code>{command}</code> trong kho mã."
   },
   "modConvert": {
     "title": "Chuyển đổi từ trò chơi khác",
@@ -1300,7 +1303,12 @@
     "errorGone": "Thư mục đó không còn nằm trong thư mục nhập nữa.",
     "errorNoItem": "Đường đua hoặc xe đó không còn ở đó nữa: hãy làm mới danh sách.",
     "errorScanning": "Trình khởi chạy vẫn đang kiểm tra bên trong: hãy thử lại sau ít phút.",
-    "noSession": "Tính năng chuyển đổi chỉ hoạt động trong cửa sổ trò chơi do trình khởi chạy mở. Hãy mở trò chơi từ trình khởi chạy: khởi động lại trình khởi chạy hoặc dùng địa chỉ nó hiển thị khi khởi chạy."
+    "noSession": "Tính năng chuyển đổi chỉ hoạt động trong cửa sổ trò chơi do trình khởi chạy mở. Hãy mở trò chơi từ trình khởi chạy: khởi động lại trình khởi chạy hoặc dùng địa chỉ nó hiển thị khi khởi chạy.",
+    "testing": "Đang kiểm thử {name}…",
+    "testingHint": "Xe của gói được lái thử và AI chạy một vòng các đường đua của gói, giống cách nội dung của trò chơi được kiểm tra: mỗi thứ khoảng một phút.",
+    "tested": "{name} đạt các bài kiểm tra.",
+    "testFailed": "{name} không đạt các bài kiểm tra:",
+    "testFound": "Kết quả kiểm thử:"
   },
   "browserAdvice": {
     "softwareTitle": "Trò chơi đang được vẽ bằng CPU",

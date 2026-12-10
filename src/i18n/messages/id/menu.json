@@ -1203,7 +1203,10 @@
     "folderNote": "Paket di folder mod di samping game juga ditampilkan di sini. Untuk menghapusnya, hapus foldernya.",
     "launcherFolderNote": "Paket di folder mod milikmu juga ditampilkan di sini. Taruh folder paket di sana untuk menambahkannya, dan hapus foldernya untuk menghapus paket.",
     "openFolder": "Buka folder",
-    "openFailed": "Folder gagal dibuka:"
+    "openFailed": "Folder gagal dibuka:",
+    "test": "Uji",
+    "testNamed": "Uji {name}",
+    "testCommand": "Untuk menguji paket dari folder ini, jalankan <code>{command}</code> di repositori."
   },
   "modConvert": {
     "title": "Konversi dari game lain",
@@ -1300,7 +1303,12 @@
     "errorGone": "Folder tersebut sudah tidak ada di folder impor.",
     "errorNoItem": "Sirkuit atau mobil itu sudah tidak ada di sana: segarkan daftarnya.",
     "errorScanning": "Peluncur masih memeriksa isinya: coba lagi sebentar lagi.",
-    "noSession": "Konversi hanya berfungsi di jendela game yang dibuka oleh peluncur. Buka game dari peluncur: jalankan ulang peluncur, atau gunakan alamat yang ditampilkan saat peluncur dimulai."
+    "noSession": "Konversi hanya berfungsi di jendela game yang dibuka oleh peluncur. Buka game dari peluncur: jalankan ulang peluncur, atau gunakan alamat yang ditampilkan saat peluncur dimulai.",
+    "testing": "Menguji {name}…",
+    "testingHint": "Mobilnya dikemudikan dan sirkuitnya dilintasi AI, seperti milik game sendiri diperiksa: sekitar satu menit masing-masing.",
+    "tested": "{name} lolos pemeriksaan.",
+    "testFailed": "{name} tidak lolos pemeriksaan:",
+    "testFound": "Temuan pengujian:"
   },
   "browserAdvice": {
     "softwareTitle": "Game digambar oleh CPU",

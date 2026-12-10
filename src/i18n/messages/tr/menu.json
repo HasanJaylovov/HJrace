@@ -1203,7 +1203,10 @@
     "folderNote": "Oyunun yanındaki mod klasöründe bulunan paketler de burada listelenir. Birini kaldırmak için klasörünü sil.",
     "launcherFolderNote": "Mod klasöründeki paketler de burada listelenir. Bir paketi eklemek için klasörünü oraya koy, kaldırmak için klasörü sil.",
     "openFolder": "Klasörü aç",
-    "openFailed": "Klasör açılamadı:"
+    "openFailed": "Klasör açılamadı:",
+    "test": "Test et",
+    "testNamed": "Test et: {name}",
+    "testCommand": "Bu klasördeki bir paketi test etmek için depoda <code>{command}</code> komutunu çalıştır."
   },
   "modConvert": {
     "title": "Başka bir oyundan dönüştür",
@@ -1300,7 +1303,12 @@
     "errorGone": "O klasör artık içe aktarma klasöründe değil.",
     "errorNoItem": "O pist veya araç artık orada değil: listeyi yenile.",
     "errorScanning": "Başlatıcı hâlâ içine bakıyor: birazdan tekrar dene.",
-    "noSession": "Dönüştürme yalnızca başlatıcının açtığı oyun penceresinde çalışır. Oyunu başlatıcıdan aç: onu yeniden başlat ya da açılırken yazdırdığı adresi kullan."
+    "noSession": "Dönüştürme yalnızca başlatıcının açtığı oyun penceresinde çalışır. Oyunu başlatıcıdan aç: onu yeniden başlat ya da açılırken yazdırdığı adresi kullan.",
+    "testing": "{name} test ediliyor…",
+    "testingHint": "Oyunun kendi içeriği nasıl denetleniyorsa öyle: arabaları sürülür, pistlerinde yapay zekâ tur atar. Her biri yaklaşık bir dakika sürer.",
+    "tested": "{name} denetimleri geçti.",
+    "testFailed": "{name} denetimleri geçemedi:",
+    "testFound": "Testin bulguları:"
   },
   "browserAdvice": {
     "softwareTitle": "Oyun CPU ile çiziliyor",
