@@ -51,6 +51,8 @@ export type ModCarClass = VehicleClassId;
 export type ModLiveryFinish = "gloss" | "satin" | "matte" | "metallic" | "chrome";
 const DIRECTIONS: readonly ModDirection[] = ["clockwise", "anticlockwise"];
 const CIRCUIT_TYPES: readonly ModCircuitType[] = ["permanent", "street", "oval", "hillclimb"];
+/** The liveries a mod car may have: the paint its model is made in and 127 more (a GTE pack's 80 fit) */
+export const MAX_CAR_LIVERIES = 128;
 /** The classes a mod car may name: the game's */
 export const MOD_CAR_CLASSES: readonly ModCarClass[] = VEHICLE_CLASS_IDS;
 const LIVERY_FINISHES: readonly ModLiveryFinish[] = ["gloss", "satin", "matte", "metallic", "chrome"];
@@ -453,7 +455,7 @@ export function validateModManifest(
       physics,
       model: path(p, `${where}.model`, v.model, /\.glb$/i) ?? "",
       bodyPlan,
-      skins: list(p, `${where}.skins`, v.skins, 64, (s, w) => {
+      skins: list(p, `${where}.skins`, v.skins, MAX_CAR_LIVERIES, (s, w) => {
         const parsed = skin(p, w, s, carSkinIds);
         if (parsed?.atlas) p.add(`${w}.atlas`, "atlas liveries are only supported for built-in cars");
         return parsed;

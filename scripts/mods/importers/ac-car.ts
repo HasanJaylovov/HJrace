@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { anyCarById, BUILT_IN_CAR_IDS, type BuiltInCarId } from '../../../src/lib/cars/car-registry';
 import { VEHICLE_MODELS } from '../../../src/lib/cars/vehicle-models';
-import { MOD_CAR_CLASSES, type ModSkin } from '../../../src/lib/mods/mod-manifest';
+import { MAX_CAR_LIVERIES, MOD_CAR_CLASSES, type ModSkin } from '../../../src/lib/mods/mod-manifest';
 import { VEHICLE_CLASS_OF } from '../../../src/lib/cars/vehicle-class';
 import type { VehicleModelId } from '../../../src/types/f1';
 import { carModelPath, findKn5, kn5IsPlain, kunosContent, kunosSound, readLicence, readUiCar } from '../../cars/ac-car-info';
@@ -37,7 +37,7 @@ interface PortReport {
   skin: string | null;
   extras: { wheelbaseM: number; tyreRadius: Record<string, number> };
   skins: { id: string; name: string; number: string; swatch: string[]; files?: string[]; folder?: string; variant?: string }[] | null;
-  /** Skin folders past the game's 64 liveries a car, not baked */
+  /** Skin folders past the liveries the game takes a car (MAX_LIVERIES), not baked */
   skinsLeftOut?: string[];
   /** Textures the model names that couldn't be read (drawn flat grey) */
   unreadableTextures?: string[];
@@ -45,8 +45,8 @@ interface PortReport {
   reducedTextures?: boolean;
 }
 
-/** A car takes 64 liveries in the game (mod-manifest.ts): the paint it is made in and 63 more */
-export const MAX_LIVERIES = 64;
+/** The liveries a car takes in the game (mod-manifest.ts): the paint it is made in and the rest */
+export const MAX_LIVERIES = MAX_CAR_LIVERIES;
 
 const DRIVE: Record<string, string> = { RWD: 'rear-wheel drive', FWD: 'front-wheel drive', AWD: 'four-wheel drive', AWD2: 'four-wheel drive' };
 

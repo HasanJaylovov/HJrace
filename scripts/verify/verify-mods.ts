@@ -12,6 +12,7 @@ import {
   isModContentId,
   isSafeModPath,
   manifestFiles,
+  MAX_CAR_LIVERIES,
   MOD_CAR_CLASSES,
   modContentId,
   modFileUrl,
@@ -115,6 +116,19 @@ const baseManifest = (): Record<string, unknown> => ({
     return { classId, r: validateModManifest(m, known) };
   });
   check("a mod car may name every one of the game's classes", everyClass.every((x) => x.r.ok), everyClass.filter((x) => !x.r.ok).map((x) => x.classId).join(", "));
+  // Liveries: a mod car takes up to MAX_CAR_LIVERIES (128), the paint its model is made in first
+  const liveried = (n: number) => {
+    const m = baseManifest();
+    (m.cars as Record<string, unknown>[])[0].skins = Array.from({ length: n }, (_, i) => ({ id: `l${i}`, name: `Livery ${i}`, swatch: ["#111111", "#eeeeee"] }));
+    return validateModManifest(m, known);
+  };
+  const atMost = liveried(MAX_CAR_LIVERIES);
+  const past = liveried(MAX_CAR_LIVERIES + 1);
+  check(
+    `a mod car takes ${MAX_CAR_LIVERIES} liveries, and not one more`,
+    MAX_CAR_LIVERIES === 128 && atMost.ok && atMost.manifest.cars?.[0].skins?.length === 128 && !past.ok && past.errors.some((e) => /skins: may hold at most 128/.test(e)),
+    past.ok ? "129 passed" : past.errors[0],
+  );
   bad((m) => ((m.cars as Record<string, unknown>[])[0].sound = { dir: "x" }), /limiterRpm/, "a sound bank without its limiter is refused");
   bad((m) => (m.credit = { author: "x", license: "y", url: "javascript:alert(1)" }), /credit\.url/, "a credit link that isn't https is refused");
   bad((m) => (m.credit = { author: "x", license: "y", url: "https://:443/x" }), /credit\.url/, "a link with no host is refused");
