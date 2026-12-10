@@ -4,6 +4,7 @@ import type { KTX2LoaderWorkerConfig } from "three/examples/jsm/loaders/KTX2Load
 import type { GLTFLoaderPlugin, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { withBasePath } from "@/lib/base-path";
 import { isXboxBrowser } from "@/lib/browser-support";
+import { deviceGpuClass } from "@/lib/render/gpu-health";
 import { mobileClassGpu } from "@/lib/vr/headset";
 
 /**
@@ -90,6 +91,9 @@ function desktopWay(mode: Ktx2Mode): boolean {
   return mode === "bc" || mode === "bc7" || mode === "bc-only" || (mode === "auto" && !mobileClassGpu());
 }
 
+/** Tight memory container or CPU software rasteriser (Xbox Edge UWP, Microsoft Basic Render Driver / SwiftShader) */
+const isConstrainedKtx2Device = (): boolean => isXboxBrowser() || deviceGpuClass() === "software";
+
 /**
  * Whether a circuit load should try its 4K desktop textures first (ktx2-models.ts `hires`): the desktops' way on
  * High or Ultra, or `?ktx2res=4k`; `?ktx2res=2k` keeps the standard set
@@ -99,7 +103,7 @@ export function ktx2HiresWanted(): boolean {
   if (!renderer || mode === "off" || transcoderFailed || !desktopWay(mode)) return false;
   const res = new URLSearchParams(window.location.search).get("ktx2res");
   if (res === "4k") return true;
-  if (res === "2k" || isXboxBrowser()) return false;
+  if (res === "2k" || isConstrainedKtx2Device()) return false;
   return hiresPreset;
 }
 
@@ -141,7 +145,7 @@ type CreateTexture = (buffer: ArrayBuffer, config?: object) => Promise<THREE.Tex
 export function ktx2WorkerLimit(
   target: DesktopTarget | "phone",
   cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4,
-  constrained = isXboxBrowser(),
+  constrained = isConstrainedKtx2Device(),
 ): number {
   if (constrained) return 1;
   const n = Number.isFinite(cores) && cores > 0 ? cores : 4;

@@ -236,6 +236,7 @@ import { PassMeter, setPassScope } from "@/lib/render/pass-meter";
 import {
   browserStore,
   classifyRenderer,
+  deviceGpuClass,
   noteRenderer,
   readLossMemory,
   recordContextLoss,
@@ -1530,7 +1531,7 @@ export class DriveSession {
     /** The instant / full-race replay: compact typed-array buffer, 20 min @ 20 Hz (an online race's whole length on a desktop) */
     const REPLAY_HZ = 20;
     const xboxBrowser = isXboxBrowser();
-    const replayPhoneClass = mobileClassGpu() || xboxBrowser;
+    const replayPhoneClass = mobileClassGpu() || xboxBrowser || deviceGpuClass() === "software";
     const replay: ReplayState = {
       buffer: new ReplayBuffer({ maxSeconds: replayWindowS({ online: false, phoneClass: replayPhoneClass }), hz: REPLAY_HZ }),
       active: false,
@@ -2468,7 +2469,7 @@ export class DriveSession {
     // Read the phone profile once per session so MSAA, the reflection probe, the step-down order and the
     // HUD rate always agree (and phones never allocate a 4x MSAA renderbuffer at startup).
     const touchGraphics = mobileClassGpu();
-    const tightMemory = touchGraphics || xboxBrowser;
+    const tightMemory = touchGraphics || xboxBrowser || gpuClass === "software";
     markLoad("session: post chain", programCount());
     // The circuit and the player's car drawn depth-only first into High's multisampled scene buffer on an Apple GPU,
     // where ANGLE's multisampled draws shade every hidden layer (depth-prepass.ts; `?lever-prepass=off|on`,
