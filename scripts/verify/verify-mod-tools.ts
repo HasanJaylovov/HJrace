@@ -21,7 +21,7 @@ import { importTarget } from "../mods/lib/importer";
 import { readZip } from "../../src/lib/mods/zip-reader";
 import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
 import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
-import { withCircuitDefaults } from "../mods/lib/circuit-build";
+import { aiCheckWords, withCircuitDefaults } from "../mods/lib/circuit-build";
 import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
 import { BUILT_IN_CAR_IDS } from "../../src/lib/cars/car-registry";
 
@@ -212,7 +212,7 @@ asCheck("a livery folder holding a symbolic link is refused", refuses(() => pack
   check("--class takes the game's classes and refuses another in plain words", classOption("stock") === "stock" && refuses(() => classOption("kart"), /the game's classes are/) === true);
 }
 
-// --- What every mod circuit is built with (lib/circuit-build.ts) ---
+// --- What every mod circuit is built with, and the AI's check in words (lib/circuit-build.ts) ---
 {
   const plain = withCircuitDefaults({ name: "Ring", minWidthM: 9 });
   check("a circuit is built with the road's physics in 1 m rows, its own settings kept", plain.colliderRowsPerSample === 5 && plain.minWidthM === 9 && plain.maxCrossfall === undefined);
@@ -220,6 +220,15 @@ asCheck("a livery folder holding a symbolic link is refused", refuses(() => pack
   const oval = withCircuitDefaults({ type: "oval" });
   check("an oval also gets its banking, apron and banked walls", oval.maxCrossfall === 0.7 && oval.roadResidualM === 1.5 && oval.bankedWalls === true);
   check("... and its own crossfall wins", withCircuitDefaults({ maxCrossfall: 0.5 }, { oval: true }).maxCrossfall === 0.5);
+  const words = aiCheckWords([
+    { car: "lc26", line: "f1", ok: true, physicsLapS: 93.7, planLapS: 92.1, wallHits: 0, offTrackFrames: 0, maxErrM: 0.9 },
+    { car: "amg-gt3", line: "gt3", ok: false, physicsLapS: 111.1, planLapS: 110.9, wallHits: 2, offTrackFrames: 30, maxErrM: 1.2 },
+  ]);
+  check(
+    "the AI's check in plain words: who laps cleanly, who drives its own way and why",
+    words.length === 2 && /laps it cleanly.*Proto 26 1:33\.7/.test(words[0]) && /GT3 AI hit a barrier 2 times, ran off the road .*own careful way/.test(words[1]),
+    words.join(" / "),
+  );
 }
 
 // --- pack: the zip the game's importer reads ---

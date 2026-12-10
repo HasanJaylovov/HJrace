@@ -12,8 +12,17 @@
  *   Daytona's 31° banking needed all three.
  *
  * A key in the modder's settings wins over the default (`"colliderRowsPerSample": 1` builds the old 5 m rows).
+ *
+ * Once built, the AI's drive plans are checked on it with a flying lap per car (`checkAiLines`), as the game's own
+ * circuits' are, so a car drives its plan where the lap on it was clean: without a check, every car on a mod circuit
+ * drove its own careful way round.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { VEHICLE_DISPLAY_NAME } from "../../../src/lib/cars/vehicle-class";
+import type { VehicleModelId } from "../../../src/types/f1";
+import { runTsx } from "./toolchain";
 
 /** The defaults every mod circuit is built with */
 export const CIRCUIT_DEFAULTS: Readonly<Record<string, unknown>> = { colliderRowsPerSample: 5 };
@@ -31,6 +40,62 @@ export function withCircuitDefaults(own: Readonly<Record<string, unknown>> | und
 export function writeCircuitSettings(file: string, own: Readonly<Record<string, unknown>> | undefined, opts: { oval?: boolean } = {}): string {
   writeFileSync(file, `${JSON.stringify(withCircuitDefaults(own, opts), null, 2)}\n`);
   return file;
+}
+
+/** The cars the AI's plans are checked with on a built circuit: the F1 line's two and the GT3 line's (check-lines.ts) */
+export const AI_CHECK_CARS: readonly VehicleModelId[] = ["lc26", "f12026-car", "amg-gt3"];
+
+/** One car's check: a flying AI lap on its plan, on the full physics (scripts/ai/check-lines.ts) */
+export interface AiLineCheck {
+  car: VehicleModelId;
+  line: string;
+  ok: boolean;
+  physicsLapS: number;
+  planLapS: number;
+  wallHits: number;
+  offTrackFrames: number;
+  maxErrM: number;
+}
+
+/**
+ * The AI's plans checked on a circuit built in public/tracks/<builtId>/, and the checks written into its track data
+ * (`metadata.aiPlans`), as the game's own circuits get them: a car drives its plan here where its flying lap on it
+ * was clean (finished, no barrier hit, at most 12 frames off the road, never 3 m off the line), and its own, careful
+ * driver elsewhere. Null when the check couldn't run, with the reason logged: the circuit is packaged all the same,
+ * every car on its own driver
+ */
+export function checkAiLines(builtId: string, work: string = tmpdir()): AiLineCheck[] | null {
+  console.log("==> Checking the AI's laps");
+  const json = join(work, `${builtId}.ai-check.json`);
+  try {
+    runTsx("scripts/ai/check-lines.ts", ["--track", builtId, "--cars", AI_CHECK_CARS.join(","), "--write", "--json", json]);
+    const out = JSON.parse(readFileSync(json, "utf8")) as { checks: Record<string, Omit<AiLineCheck, "car">> };
+    return AI_CHECK_CARS.filter((car) => out.checks[car]).map((car) => ({ car, ...out.checks[car] }));
+  } catch (err) {
+    console.log(`warning: The AI's laps of the circuit couldn't be checked (${(err as Error).message.split("\n")[0]}), so every car drives its own careful way round it.`);
+    return null;
+  } finally {
+    rmSync(json, { force: true });
+  }
+}
+
+const lapTime = (s: number) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : "no lap");
+
+/** What the AI's check found, in plain words for the import's log */
+export function aiCheckWords(checks: readonly AiLineCheck[]): string[] {
+  const name = (c: AiLineCheck) => VEHICLE_DISPLAY_NAME[c.car] ?? c.car;
+  const clean = checks.filter((c) => c.ok);
+  const lines: string[] = [];
+  if (clean.length) lines.push(`      The AI laps it cleanly on its plan: ${clean.map((c) => `${name(c)} ${lapTime(c.physicsLapS)}`).join(", ")}.`);
+  for (const c of checks.filter((x) => !x.ok)) {
+    const what = !(c.physicsLapS > 0)
+      ? "didn't finish its lap"
+      : [c.wallHits ? `hit a barrier ${c.wallHits === 1 ? "once" : `${c.wallHits} times`}` : "", c.offTrackFrames > 12 ? "ran off the road" : "", c.maxErrM >= 3 ? `strayed ${c.maxErrM.toFixed(1)} m off its line` : ""]
+          .filter(Boolean)
+          .join(", ") || "didn't lap cleanly";
+    lines.push(`      The ${name(c)} AI ${what} on its plan here, so it drives its own careful way round instead.`);
+  }
+  return lines;
 }
 
 /** What the defaults did, a line for the import's log */

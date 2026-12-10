@@ -22,7 +22,7 @@ import { localIdFrom, packageCredit, type SourceCredit } from "../lib/manifest-f
 import { importTarget, LINE_OPTIONS, LINE_USAGE, lineArgs, PACKAGE_USAGE, parseImportArgs, type Importer } from "../lib/importer";
 import { report } from "../lib/package-check";
 import { BUILT_TRACKS_DIR, runPython } from "../lib/toolchain";
-import { circuitDefaultsNote, withCircuitDefaults, writeCircuitSettings } from "../lib/circuit-build";
+import { aiCheckWords, checkAiLines, circuitDefaultsNote, withCircuitDefaults, writeCircuitSettings } from "../lib/circuit-build";
 
 const PORTER = "scripts/tracks/port_ac_track.py";
 
@@ -338,6 +338,11 @@ ${PACKAGE_USAGE}`,
       }
       try {
         const built = readCircuitEntry(join(BUILT_TRACKS_DIR, c.builtId), c.builtId);
+        // The AI's plans checked on it, as the game's own circuits' are (a point-to-point run has no flying lap)
+        if (!values["no-ai-check"] && built.type !== "hillclimb") {
+          const checks = checkAiLines(c.builtId);
+          if (checks) for (const line of aiCheckWords(checks)) console.log(line);
+        }
         const extraFiles = [
           ...lic.statements.filter((s) => s.readable).map((s) => ({ from: s.path, to: `${c.localId}/${carriedName("assetto-corsa", s.file)}` })),
           ...(lic.kunos ? [] : licenceTextFiles(lic.reading)).map((f) => ({ from: f.from, to: `${c.localId}/${f.name}` })),

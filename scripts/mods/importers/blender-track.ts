@@ -7,7 +7,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { circuitDefaultsNote, writeCircuitSettings } from "../lib/circuit-build";
+import { aiCheckWords, checkAiLines, circuitDefaultsNote, writeCircuitSettings } from "../lib/circuit-build";
 import { packageCircuit } from "../lib/circuit-package";
 import { localIdFrom, packageCredit, type SourceCredit } from "../lib/manifest-file";
 import { importTarget, LINE_OPTIONS, LINE_USAGE, lineArgs, PACKAGE_USAGE, parseImportArgs, workingTrackId, type Importer } from "../lib/importer";
@@ -44,6 +44,8 @@ ${PACKAGE_USAGE}`,
       const built = writeCircuitSettings(join(work, `${localId}.json`), settings);
       console.log(circuitDefaultsNote(JSON.parse(readFileSync(built, "utf8")) as Record<string, unknown>));
       runPython("scripts/tracks/build_blender_track.py", [builtId, "--glb", glb, "--settings", built, "--no-register", ...lineArgs(values)]);
+      const checks = values["no-ai-check"] ? null : checkAiLines(builtId, work);
+      if (checks) for (const line of aiCheckWords(checks)) console.log(line);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -41,7 +41,7 @@ import { localIdFrom, packageCredit, packageIdFrom, type SourceCredit } from "..
 import { report } from "../lib/package-check";
 import { circuitCatalogue, fetchSdCircuit, fetchSdTextures, readSdSource, sdBaseData, type CatalogueEntry, type CircuitSource } from "../lib/sd-fetch";
 import { runPython } from "../lib/toolchain";
-import { circuitDefaultsNote, withCircuitDefaults, writeCircuitSettings } from "../lib/circuit-build";
+import { aiCheckWords, checkAiLines, circuitDefaultsNote, withCircuitDefaults, writeCircuitSettings } from "../lib/circuit-build";
 
 export type { CircuitSource } from "../lib/sd-fetch";
 
@@ -234,6 +234,8 @@ ${PACKAGE_USAGE}
 
       const builtId = workingTrackId(info.id, localId);
       runPython("scripts/tracks/build_blender_track.py", [builtId, "--glb", glb, "--settings", settingsPath, "--no-register", ...lineArgs(values)]);
+      const checks = values["no-ai-check"] ? null : checkAiLines(builtId, work);
+      if (checks) for (const line of aiCheckWords(checks)) console.log(line);
       const out = packageCircuit({
         builtId,
         packageDir,
