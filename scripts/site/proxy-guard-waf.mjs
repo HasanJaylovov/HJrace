@@ -6,8 +6,9 @@
  *   npm run proxy-guard-waf                  print the rule's expression, to paste in the dashboard
  *   npm run proxy-guard-waf -- --check       compare it with the rule on the zone
  *   npm run proxy-guard-waf -- --apply       add the rule to the zone, or bring it up to date
+ *   npm run proxy-guard-waf -- --remove      take it off the zone (the Worker's half stays until a deploy without it)
  *
- * --check and --apply read CLOUDFLARE_API_TOKEN: an API token with Zone > Zone WAF > Edit (Read is enough for --check)
+ * --check, --apply and --remove read CLOUDFLARE_API_TOKEN: an API token with Zone > Zone WAF > Edit (Read is enough for --check)
  * on librecorsa.org. wrangler's own login can't do it, as its scopes leave out the WAF. CLOUDFLARE_ZONE_ID overrides
  * the zone (librecorsa.org's, as ANALYTICS_ZONE_ID in wrangler.jsonc).
  *
@@ -29,8 +30,8 @@ const RULE = {
 };
 
 const mode = process.argv[2] ?? "";
-if (!["", "--check", "--apply"].includes(mode)) {
-  console.error("usage: npm run proxy-guard-waf [-- --check | --apply]");
+if (!["", "--check", "--apply", "--remove"].includes(mode)) {
+  console.error("usage: npm run proxy-guard-waf [-- --check | --apply | --remove]");
   process.exit(2);
 }
 
@@ -80,7 +81,13 @@ try {
     process.exit(live && sameRule(live) ? 0 : 1);
   }
 
-  if (live && sameRule(live)) {
+  if (mode === "--remove") {
+    if (!live) console.log("Not on the zone: nothing to remove.");
+    else {
+      await api("DELETE", `/zones/${ZONE_ID}/rulesets/${ruleset.id}/rules/${live.id}`);
+      console.log(`Removed rule ${live.id}.`);
+    }
+  } else if (live && sameRule(live)) {
     console.log(`Already up to date (rule ${live.id}).`);
   } else if (live) {
     await api("PATCH", `/zones/${ZONE_ID}/rulesets/${ruleset.id}/rules/${live.id}`, RULE);
