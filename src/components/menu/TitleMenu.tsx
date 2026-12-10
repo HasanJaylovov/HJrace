@@ -702,7 +702,7 @@ const Credits: React.FC = () => {
               {tx("m6Work", { car: "Vanwall Vandervell 680", author: "Yezhrod" })}
               {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
               {SEP}
-              {tx("usedWithPermission")}
+              {tx("withPermissionThen", { more: tx("engineDataBy", { name: "MrBeam" }) })}
             </CreditRow>
           ) : null}
           {carListed("aston-vantage-gte") ? (
