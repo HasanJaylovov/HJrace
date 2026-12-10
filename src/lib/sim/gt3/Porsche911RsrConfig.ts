@@ -923,13 +923,16 @@ export const PORSCHE_911_RSR_CONFIG = {
     // Solid steel halfshafts with CV joints, as the GT3s' [est]
     halfshaft: { stiffnessNmPerRad: 11_500, dampingNmsPerRad: 31 },
   },
-  // 3900 Nm at full pedal, 64 % of it on the fronts [spec brakes.ini MAX_TORQUE, FRONT_SHARE]; the bias moves in 0.5 %
-  // steps in the cockpit [spec COCKPIT_ADJUSTABLE, ADJUST_STEP], the setup's 55–70 % [spec setup.ini FRONT_BIAS]. The
-  // data has no pad temperature curve: the pads grip the same at any heat. Iron discs [est]; 35 °C out of the garage,
-  // as the GT3s'. The handbrake's 200 Nm [spec HANDBRAKE_TORQUE]
+  // 3900 Nm at full pedal [spec brakes.ini MAX_TORQUE], 67 % of it on the fronts [setup]: the data's 64 % [spec
+  // FRONT_SHARE] left too much on the rears of a car with no ABS braking into a corner (part braking near the limit slid
+  // it 9-13°, the AMG under 4°; at 67 % it holds under 6°). Its full braking stays the data's (1.85 g from 162 km/h
+  // against 1.86; at 68 % it fell to 1.66 there, the fronts locking first). The bias moves in 0.5 % steps in the
+  // cockpit [spec COCKPIT_ADJUSTABLE, ADJUST_STEP], the setup's 55–70 % [spec setup.ini FRONT_BIAS]. The data has no
+  // pad temperature curve: the pads grip the same at any heat. Iron discs [est]; 35 °C out of the garage, as the GT3s'.
+  // The handbrake's 200 Nm [spec HANDBRAKE_TORQUE]
   brakes: {
     maxTorqueNm: 3900,
-    front_bias: 0.64,
+    front_bias: 0.67,
     handbrakeTorqueNm: 200,
     ebbStep: 0.005,
     brakeByWire: false,

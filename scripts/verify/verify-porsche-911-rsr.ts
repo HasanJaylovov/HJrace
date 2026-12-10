@@ -152,7 +152,9 @@ console.log("\n== Against the mod's data");
     eq('ARB REAR', C.suspensions.rear.arb, num('suspensions.ini', 'ARB', 'REAR'));
     // Brakes
     eq('MAX_TORQUE', C.brakes.maxTorqueNm, num('brakes.ini', 'DATA', 'MAX_TORQUE'));
-    eq('FRONT_SHARE', C.brakes.front_bias, num('brakes.ini', 'DATA', 'FRONT_SHARE'));
+    // The bias is a setup item: the car runs 67 %, the data's 64 % plus three, inside the setup's range (the config says why)
+    eq('FRONT_SHARE + 0.03', C.brakes.front_bias, num('brakes.ini', 'DATA', 'FRONT_SHARE') + 0.03);
+    eq('bias inside setup FRONT_BIAS', C.brakes.front_bias * 100 >= num('setup.ini', 'FRONT_BIAS', 'MIN') && C.brakes.front_bias * 100 <= num('setup.ini', 'FRONT_BIAS', 'MAX') ? 1 : 0, 1);
     eq('HANDBRAKE_TORQUE', C.brakes.handbrakeTorqueNm ?? NaN, num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE'));
     // The three slicks in their slots: the data's Soft, Medium and Hard (FRONT_1-3 / REAR_1-3), the Medium its default
     eq('COMPOUND_DEFAULT is the Medium', num('tyres.ini', 'COMPOUND_DEFAULT', 'INDEX'), 2);
@@ -409,6 +411,19 @@ console.log('\n== Handling (flat, no aids unless named)');
   const brake = midCorner(make, 120 / 3.6, steerFor(r120, 0.7), { throttle: 0, brake: 0.5 });
   check('lift at 200 km/h and half a pedal at 120 km/h mid-corner: no spin, under 6° of body slip', !lift.spun && !brake.spun && lift.peakSlipDeg < 6 && brake.peakSlipDeg < 6,
     `lift ${fmt(lift.peakSlipDeg, 1)}°, brake ${fmt(brake.peakSlipDeg, 1)}°`);
+  // Part braking near the limit, aids off: a steady corner at 60-90 % of the grip, then 30 % or 60 % of the pedal with the
+  // wheel held. At the data's 64 % bias light braking at 90 % of the grip slid it 9-13°; the AMG stays under 4°
+  let worstPart = 0;
+  const partCells: string[] = [];
+  for (const kmh of [220, 160]) {
+    const ramp = steadyRamp(make, kmh / 3.6);
+    for (const [frac, b] of [[0.6, 0.6], [0.75, 0.3], [0.75, 0.6], [0.9, 0.3]] as const) {
+      const r = midCorner(make, kmh / 3.6, steerFor(ramp, frac), { throttle: 0, brake: b });
+      worstPart = Math.max(worstPart, r.peakSlipDeg);
+      partCells.push(`${kmh}/${frac * 100}%/${b}: ${fmt(r.peakSlipDeg, 1)}°`);
+    }
+  }
+  check('part braking near the limit (60-90 % of the grip, 30-60 % pedal, aids off): body slip under 8°', worstPart < 8, partCells.join(', '));
   // Floored out of an 80 km/h corner on its own traction control (pro keeps it): the rear steps out and the TC catches
   // it; with it off the rear-engined car spins, as a GT3 does
   const powerOn = (tcOff: boolean) => {
