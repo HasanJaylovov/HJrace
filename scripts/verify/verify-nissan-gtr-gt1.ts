@@ -300,8 +300,8 @@ console.log('\n== Launch and straight line through the adapter');
     if (Number.isNaN(t100) && v >= 100) t100 = t;
     if (Number.isNaN(t200) && v >= 200) t200 = t;
   }
-  // 1325 kg on ≈ 393 kW at the wheels, 0.8 g of traction at 54 km/h on cold tyres (measure-ggv): a GT car's 3–4 s
-  check('0-100 km/h 3.0–4.0 s flat out with the TC (cold tyres)', t100 > 3.0 && t100 < 4.0, `${fmt(t100)} s, 0-200 ${fmt(t200)} s`);
+  // 1325 kg on ≈ 393 kW at the wheels, 0.9 g of traction at 54 km/h (measure-ggv): a GT car's 3–4 s
+  check('0-100 km/h 3.0–4.0 s flat out with the TC', t100 > 3.0 && t100 < 4.0, `${fmt(t100)} s, 0-200 ${fmt(t200)} s`);
   // Top speed: the 7250 rpm limiter in sixth, unless power and drag stop it first
   const cdA = NISSAN_GTR_GT1_PROFILE_CAR.dragCoef / (0.5 * 1.06);
   const clA = NISSAN_GTR_GT1_PROFILE_CAR.downforceCoef / (0.5 * 1.06);
@@ -528,9 +528,9 @@ console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
     const m6 = lap(createBmwM6Gt3Sim(track, root));
     const amg = lap(createAmgGt3Sim(track, root));
     const zonda = lap(createZondaC12rSim(track, root));
-    // Its data gives it a third less downforce than the M6's (CL·A 2.09 m² against ≈ 3.2) on tyres that start at the
-    // garage's 25 °C and warm slowly (no blankets in the data): it corners 13–21 % under the M6, for under half its drag
-    // (CD·A 0.54 m² against ≈ 1.25), so it loses in the corners what it gains on the straights
+    // Its data gives it a third less downforce than the M6's (CL·A 2.09 m² against ≈ 3.2) and less tyre grip: it
+    // corners well under the M6, for under half its drag (CD·A 0.54 m² against ≈ 1.25), so it loses in the corners what
+    // it gains on the straights
     check("a flying lap completes 2–8 % behind the M6's and 6–14 % behind the AMG's, CG within 0.5 m of the edge and its kerb room",
       g.done && g.lapS > m6.lapS * 1.02 && g.lapS < m6.lapS * 1.08 && g.lapS > amg.lapS * 1.06 && g.lapS < amg.lapS * 1.14 &&
       Math.max(g.beyond[1], g.beyond[2]) <= 0.5 && g.beyond[0] <= 1 && g.maxSlip < 10,

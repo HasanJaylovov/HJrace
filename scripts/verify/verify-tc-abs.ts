@@ -202,7 +202,9 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "aston-vantage-gte": { t100: 4.074999999999992 },
   "porsche-911-rsr": { t100: 4.250000000000001 },
   "ferrari-488-gte": { t100: 3.033333333333325 },
-  "nissan-gtr-gt1": { t100: 3.883333333333322 },
+  // Recorded on the tyres it leaves the pits on, mid-window as the other ports' with no blankets in their data (3.88 s
+  // on the garage's 25 °C it had before)
+  "nissan-gtr-gt1": { t100: 3.658333333333323 },
   // The kart tops out at 99 km/h: no 0–100
   ka100: { t100: NaN },
   cat04: { t100: NaN },

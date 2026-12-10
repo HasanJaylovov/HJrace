@@ -32,7 +32,7 @@ import type {
   TyresCompoundData,
   WingData,
 } from '../f12026-car/F12026CarConfig';
-import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
+import { deriveRainCompound, TYRE_BLANKET_MAX_C } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
@@ -709,8 +709,12 @@ const dryCompound = (c: {
     pressureGripSensitivity: 1.0,
     // 0.5 % of grip per psi off the ideal [spec PRESSURE_D_GAIN]
     pressureGripLossPerPsi: 0.005,
-    // Set in the garage's 25 °C [est]: the data names no blankets
+    // Set in the garage's 25 °C [est]. The data names no blankets: mid-window, at most a blanket's 80 °C, after a
+    // formation lap or where the realism level warms them anyway, as the AMG's and the other ports' with none in their
+    // data (the 911 RSR's, the Vantage's) [est]. Without it the tyres left the pits at 25 °C at every level, 47-62 °C
+    // through the first three laps on the 90-100 °C soft
     coldRefC: 25,
+    blanketC: Math.min(TYRE_BLANKET_MAX_C, 0.5 * (c.optimalTempC[0] + c.optimalTempC[1])),
   },
   camberData: {
     // [spec CAMBER_GAIN, DCAMBER_0, DCAMBER_1]; no DCAMBER_LUT

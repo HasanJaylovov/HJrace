@@ -105,16 +105,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 240° of rim lock on its 11.9:1 rack, on a 2.7 m wheelbase
     lockKappa: Math.tan((240 / 11.9) * (Math.PI / 180)) / 2.7,
   },
-  // Measured 2026-12-10 on the mod's data. Its data names no tyre blankets, so the pad reads it as it leaves the garage:
-  // 25 °C and 25 psi, 89 % of its grip (the data's 94 % below 60 °C, 5 % for 10 psi under the ideal); on 80 °C
-  // blankets it corners 7-9 % harder. It corners 13-21 % under the M6 to 234 km/h (less downforce, more load-sensitive
-  // tyres) and brakes bias-limited at low speed (65 % front: the rears lock first) until its rear-heavy downforce loads
-  // them. It tops out at its 7250 rpm limiter near 273 km/h, so it slows at 75 and 85 m/s
+  // Measured 2026-12-11 on the mod's data, on the tyres it leaves the pits on: mid-window warmth (80 °C) as the other
+  // ports' with no blankets in their data (2026-12-10's table was on the garage's 25 °C, 7-9 % softer). It corners 7-15 %
+  // under the M6 to 306 km/h (less downforce, more load-sensitive tyres) and brakes bias-limited at low speed (65 %
+  // front: the rears lock first) until its rear-heavy downforce loads them. It tops out at its 7250 rpm limiter near
+  // 273 km/h, so it slows at 75 and 85 m/s
   'nissan-gtr-gt1': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.185, 1.214, 1.242, 1.297, 1.362, 1.43, 1.518, 1.592],
-    brakeG: [1.036, 1.215, 1.315, 1.377, 1.484, 1.637, 1.811, 1.88],
-    accelG: [0.811, 0.807, 0.655, 0.502, 0.399, 0.304, -0.163, -0.252],
+    latG: [1.274, 1.309, 1.342, 1.394, 1.466, 1.543, 1.653, 1.727],
+    brakeG: [1.074, 1.278, 1.391, 1.522, 1.649, 1.773, 1.82, 1.87],
+    accelG: [0.898, 0.844, 0.659, 0.505, 0.402, 0.306, -0.164, -0.25],
     // 320° of rim lock on its 22.5:1 rack, on a 2.59 m wheelbase
     lockKappa: Math.tan((320 / 22.5) * (Math.PI / 180)) / 2.59,
   },
