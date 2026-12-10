@@ -54,6 +54,7 @@ import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
+import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
@@ -67,6 +68,7 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
   "bmw-m6-gt3": (t, r) => createBmwM6Gt3Sim(t, r),
   "mx5-gt4": (t, r) => createMx5Gt4Sim(t, r),
   "aston-vantage-gte": (t, r) => createAstonVantageGteSim(t, r),
+  "porsche-911-rsr": (t, r) => createPorsche911RsrSim(t, r),
   "lc-lmdh": (t, r) => createLcLmdhSim(t, r),
   "mtr-496r": (t, r) => createMtr496rSim(t, r),
   "zonda-c12r": (t, r) => createZondaC12rSim(t, r),

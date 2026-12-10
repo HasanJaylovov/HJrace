@@ -18,6 +18,7 @@ import { AMG_GT3_SOUND } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { ASTON_VANTAGE_GTE_SOUND } from "../../src/lib/sim/gt3/AstonVantageGteSim";
+import { PORSCHE_911_RSR_SOUND } from "../../src/lib/sim/gt3/Porsche911RsrSim";
 import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -76,6 +77,7 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   // Its idle at 1210 rpm [spec engine.ini MINIMUM]
   "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
   "aston-vantage-gte": { sound: ASTON_VANTAGE_GTE_SOUND, maxIdleRpm: 1300 },
+  "porsche-911-rsr": { sound: PORSCHE_911_RSR_SOUND, maxIdleRpm: 1000 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
@@ -379,11 +381,12 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
   // (a view's gear change may be one its source leaves silent, listed in `silentEvents` by itself (`gear_down_ext`) or with
-  // the view's whole gear event (`gear_ext`), as long as the other view has it)
+  // the view's whole gear event (`gear_ext`), as long as the other view has it; and a role may be one its source leaves
+  // silent outright, listed there by itself: the Porsche 911 RSR's cockpit backfire, `backfire_int`, and both of
+  // Yezhrod's Vanwall's)
   const silentEvents = m.silentEvents ?? [];
   const viewHas = (r: string, v: string) =>
     roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
-  // (and an event its source leaves silent outright: Yezhrod's Vanwall's backfire events play nothing)
   const hasRole = (r: string) =>
     roles.has(r) || silentEvents.includes(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(

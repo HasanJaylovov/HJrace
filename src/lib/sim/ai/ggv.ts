@@ -81,6 +81,18 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 240° of rim lock on its 15.5:1 rack, on a 2.72 m wheelbase
     lockKappa: Math.tan((240 / 15.5) * (Math.PI / 180)) / 2.72,
   },
+  // Measured 2026-12-10 on the mod's own tyre tables: it corners with the M6 at 54 km/h and 7-10 % over it from 200
+  // km/h, on the splitter and the diffuser. Without ABS it brakes on the stand-in ABS, held by its rear wheels at low
+  // speed on the data's 64 % front bias: 30 % under the M6 at 54 km/h, level with it from 160. It tops out near 285
+  // km/h, so it slows at 85 m/s
+  'porsche-911-rsr': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.37, 1.433, 1.5, 1.621, 1.759, 1.928, 2.116, 2.176],
+    brakeG: [1.069, 1.427, 1.585, 1.863, 1.925, 1.97, 2.023, 2.097],
+    accelG: [0.881, 0.624, 0.472, 0.354, 0.238, 0.131, 0.051, -0.417],
+    // 240° of rim lock on its 11.5:1 rack, on a 2.52 m wheelbase
+    lockKappa: Math.tan((240 / 11.5) * (Math.PI / 180)) / 2.523,
+  },
   // Measured 2026-12-08 with `scripts/ai/measure-ggv.ts --car lc26` on the tuned car with its 2026 drag and its lift
   // square to the airflow (before: 2026-11-12, traction 2026-11-23). Against the old table it corners 1 to 10 % harder
   // from 200 km/h, brakes 3 to 5 % softer from 200 (less drag) and pulls 0.08 g more at 306; from 54 km/h it pulls

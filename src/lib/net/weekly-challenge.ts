@@ -325,6 +325,7 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "mx5-gt4": { compound: "soft", tyres: "slicks" },
   // Its soft slick, the softest of the three dry compounds it carries
   "aston-vantage-gte": { compound: "soft", tyres: "soft" },
+  "porsche-911-rsr": { compound: "soft", tyres: "slicks" },
   "mtr-496r": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "zonda-c12r": { compound: "soft", tyres: "slicks" },

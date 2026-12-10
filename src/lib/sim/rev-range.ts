@@ -62,6 +62,8 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "mx5-gt4") return [6250, 7250];
   // The Vantage GTE's wheel LEDs, the first at 6700 rpm, all eight lit at 7450, flashing from 7500 [spec digital_instruments.ini]
   if (carId === "aston-vantage-gte") return [6700, 7450];
+  // The RSR's shift lights run from 6500 rpm to its limiter light at 8600 [spec digital_instruments.ini]
+  if (carId === "porsche-911-rsr") return [6500, 8600];
   // The CAT04 has no shift light: up to its 11 600 rpm shift point [spec drivetrain.ini AUTO_SHIFTER UP]
   if (carId === "cat04") return [10_000, 11_600];
   // A kart has no shift light and one gear: the lights climb to just under its 16 000 rpm limiter [est]

@@ -221,6 +221,7 @@ console.log("Fuel load");
     "bmw-m6-gt3": 22,
     "mx5-gt4": 15,
     "aston-vantage-gte": 22,
+    "porsche-911-rsr": 22,
     liana: 22,
     "mtr-496r": 22,
     "zonda-c12r": 37,

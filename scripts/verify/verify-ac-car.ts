@@ -1321,6 +1321,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       ['yzd_oreca_07_2022', 'oreca-07', []],
       ['yzd_vanwall_vandervell_680', 'vanwall-680', []],
       ['Yzd_Aston_Martin_V8_Vantage_GTE', 'aston-vantage-gte', []],
+      ['yzd_porsche_911_rsr_gte_2018', 'porsche-911-rsr', []],
       // Its yaw inertia from the outer box (the data's box gave a dynamic index of 0.48), and the static ride from its
       // progressive springs, which the patch reads as a rocker's rising leverage: the CG 6 mm higher, the front droop
       // 9 mm shorter

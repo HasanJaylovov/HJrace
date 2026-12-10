@@ -239,6 +239,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "mx5-gt4": { front: 0, rear: 10 },
   // The splitter and the rear wing in their 1° setup clicks [spec setup.ini WING_1, WING_2]
   "aston-vantage-gte": { front: 1, rear: 1 },
+  // The splitter and the rear wing in their 1° setup clicks [spec setup.ini WING_1, WING_2]
+  "porsche-911-rsr": { front: 1, rear: 1 },
   // No wings
   liana: { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
@@ -297,6 +299,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "mx5-gt4": { defaultKg: 15, minKg: 4, maxKg: 74 },
   // 30 l of a 110 l tank [spec car.ini FUEL / MAX_FUEL]
   "aston-vantage-gte": { defaultKg: 22, minKg: 4, maxKg: 81 },
+  // 30 l of a 120 l tank [spec car.ini FUEL / MAX_FUEL]
+  "porsche-911-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // 30 l of a 50 l tank of petrol [spec car.ini FUEL / MAX_FUEL]
   liana: { defaultKg: 22, minKg: 4, maxKg: 37 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
@@ -385,6 +389,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "mx5-gt4": 15.3,
   // [spec car.ini STEER_RATIO]
   "aston-vantage-gte": 15.5,
+  // [spec car.ini STEER_RATIO]
+  "porsche-911-rsr": 11.5,
   liana: 15,
   "mtr-496r": 14,
   // [spec car.ini STEER_RATIO]

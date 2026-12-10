@@ -1861,6 +1861,10 @@ def port_engine_from_bank(
     # `wholeLoops`: each recording looped whole, as the bank loops it, instead of a LOOP_S window cut from it and
     # crossfaded (a recording shorter than the window, a limiter's bounce, was tiled with crossfades that smear its beat)
     whole = bool(spec.get("wholeLoops"))
+    # `maxLoopS` (with `wholeLoops`): a recording longer than that looped seamlessly at that length (its steadiest
+    # window) instead of whole, as the transmission's `maxLoopS`: the Porsche 911 RSR's engine plays recordings of 37 to
+    # 155 s, which the runtime restarts from their top each time the revs enter their range
+    max_loop_s = float(spec.get("maxLoopS", 0.0))
     manifest["throttleGain"] = {}
     manifest["throttleCurve"] = {}
     manifest["flatEngine"] = True
@@ -1883,7 +1887,8 @@ def port_engine_from_bank(
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
-                                                          in_step=bool(spec.get("voicesInStep"))))
+                                                          in_step=bool(spec.get("voicesInStep")),
+                                                          multi_loops=bool(spec.get("multiLoops"))))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg)), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -1902,7 +1907,9 @@ def port_engine_from_bank(
                 elif spec.get("foldStereo"):
                     raw_x = fold_stereo(raw_x)
                 used_samples.add(f"{view}:{sname}")
-                if whole:
+                if whole and max_loop_s > 0.0 and len(raw_x) > max_loop_s * RATE:
+                    loop = make_seamless_loop(ensure_2d(raw_x), max_loop_s, XFADE_S, RATE)
+                elif whole:
                     # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade
                     loop = ensure_2d(raw_x).copy()
                 else:
@@ -2749,6 +2756,13 @@ def port_events_from_bank(
             "throttleGain": {}, "chance": {}, "pitchJitterSt": {},
         }
         for view in ("int", "ext"):
+            if view not in bf:
+                # A view whose backfire event plays nothing (the Porsche 911 RSR's cockpit one; list it under `silent`):
+                # no one-shots, and the player never plays one there
+                section["throttleGain"][view] = [[0.0, 0.0], [1.0, 0.0]]
+                section["chance"][view] = 0.0
+                section["pitchJitterSt"][view] = 0.0
+                continue
             insts = [i for i in event_instruments(tables, bf[view]) if i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{bf[view]}: not one multi instrument")
@@ -4009,7 +4023,7 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
                      effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None,
-                     pitch_st: float = 0.0, in_step: bool = False) -> dict[str, Any]:
+                     pitch_st: float = 0.0, in_step: bool = False, multi_loops: bool = False) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
@@ -4020,7 +4034,12 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
     level, which this port does not read, measured against the runtime. `pitch_st`: the event instance's own pitch
     (semitones, a view's `pitch`), which transposes every recording on it. `in_step` (`voicesInStep`): each voice carries
-    its `startKey`, so merge_one_pitch_voices adds the copies of a recording that start together as amplitudes"""
+    its `startKey`, so merge_one_pitch_voices adds the copies of a recording that start together as amplitudes.
+    `multi_loops` (`multiLoops`): a non-looping multi instrument pitched by the revs plays as a loop of its first entry
+    (its volume and pitch added to the multi's), as a bank that lays long recordings on the rpm sheet as one-shots
+    sounds while the revs stay in their range: the Porsche 911 RSR's outside engine from 2700 to 8000 rpm (37-155 s
+    recordings) and its cockpit's from 6000 to 8300. The runtime starts the entry from its top each time the revs enter
+    and picks one of a multi's entries each time; the loop plays on through the range"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:
@@ -4045,6 +4064,12 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     ts = np.array(sorted(t_marks))
     items: list[dict[str, Any]] = []
     for rec in recs:
+        if multi_loops and rec["wav"] is None and rec["loop"] == 0 and rec["playlist"] and rec["root"] > 0 \
+                and re.search(r"rpm", tables.param_name(rec["autopitchParam"]), re.I):
+            sub = tables.insts[rec["playlist"][0]]
+            rec = {**rec, "wav": sub["wav"], "loop": -1, "volumeDb": rec["volumeDb"] + sub["volumeDb"],
+                   "pitch": rec["pitch"] + sub["pitch"]}
+            notes["multi"].append(f"{tables.wav_index.get(rec['wav'], '?')} (looped, first of {len(rec['playlist'])})")
         tag = f"{tables.wav_index.get(rec['wav'], '?')}" if rec["wav"] is not None else "multi"
         if rec["wav"] is None:
             notes["multi"].append(tag)

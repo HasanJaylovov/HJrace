@@ -32,6 +32,8 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Past its wheel (whose rim reaches 0.58 m ahead of the eye), 13 cm under the roof's front edge; the dash top 14 cm
   // below the lens takes about a third of the picture
   "aston-vantage-gte": { fromEye: [0, 0.02, 0.62], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel, as the M6's [est]
+  "porsche-911-rsr": { fromEye: [0, 0, 0.62], pitchDeg: -5, fovDeg: 58 },
   // Past its wheel (whose paddles reach 0.42 m ahead of the eye) and over the dash cowl, which stays just under the
   // view, the windscreen 7 cm above the lens: its dash runs 0.35 m out to the screen's foot, a third of the picture
   "lc-gt3": { fromEye: [0, -0.03, 0.56], pitchDeg: -5, fovDeg: 58 },

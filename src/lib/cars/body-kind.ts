@@ -16,6 +16,7 @@ export const BODY_KIND: Readonly<Record<VehicleModelId, BodyKind>> = {
   "bmw-m6-gt3": "gt3",
   "mx5-gt4": "gt3",
   "aston-vantage-gte": "gt3",
+  "porsche-911-rsr": "gt3",
   liana: "road",
   "vw-scirocco-gtx": "road",
   "mtr-496r": "proto",
