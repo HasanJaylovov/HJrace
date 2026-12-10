@@ -64,8 +64,8 @@ export interface AiLineCheck {
  * driver elsewhere. Null when the check couldn't run, with the reason logged: the circuit is packaged all the same,
  * every car on its own driver
  */
-export function checkAiLines(builtId: string, work: string = tmpdir()): AiLineCheck[] | null {
-  console.log("==> Checking the AI's laps");
+export function checkAiLines(builtId: string, work: string = tmpdir(), layout?: string): AiLineCheck[] | null {
+  console.log(`==> Checking the AI's laps${layout ? ` (${layout})` : ""}`);
   const json = join(work, `${builtId}.ai-check.json`);
   try {
     runTsx("scripts/ai/check-lines.ts", ["--track", builtId, "--cars", AI_CHECK_CARS.join(","), "--write", "--json", json]);

@@ -325,7 +325,22 @@ ${PACKAGE_USAGE}`,
       rmSync(tmp, { recursive: true, force: true });
     }
 
-    // 3. Packaged: each circuit built, with the mod's statements always and the licence's text when it may be shared
+    // 3. The AI's plans checked on each circuit built, as the game's own circuits' are (a point-to-point run has no
+    // flying lap), its own step before the packaging
+    if (!values["no-ai-check"]) {
+      for (const c of circuits) {
+        if (!results.find((r) => r.id === c.builtId)?.ok) continue;
+        try {
+          if (readCircuitEntry(join(BUILT_TRACKS_DIR, c.builtId), c.builtId).type === "hillclimb") continue;
+        } catch {
+          continue;
+        }
+        const checks = checkAiLines(c.builtId, undefined, circuits.length > 1 ? c.key : undefined);
+        if (checks) for (const line of aiCheckWords(checks)) console.log(line);
+      }
+    }
+
+    // 4. Packaged: each circuit built, with the mod's statements always and the licence's text when it may be shared
     console.log("==> Packaging");
     const packaged: { c: (typeof circuits)[number]; built: CircuitEntry; contentId: string }[] = [];
     const failed: { key: string; why: string }[] = unread.map((r) => ({ key: keyOf(r.layout), why: r.error ?? "" }));
@@ -338,11 +353,6 @@ ${PACKAGE_USAGE}`,
       }
       try {
         const built = readCircuitEntry(join(BUILT_TRACKS_DIR, c.builtId), c.builtId);
-        // The AI's plans checked on it, as the game's own circuits' are (a point-to-point run has no flying lap)
-        if (!values["no-ai-check"] && built.type !== "hillclimb") {
-          const checks = checkAiLines(c.builtId);
-          if (checks) for (const line of aiCheckWords(checks)) console.log(line);
-        }
         const extraFiles = [
           ...lic.statements.filter((s) => s.readable).map((s) => ({ from: s.path, to: `${c.localId}/${carriedName("assetto-corsa", s.file)}` })),
           ...(lic.kunos ? [] : licenceTextFiles(lic.reading)).map((f) => ({ from: f.from, to: `${c.localId}/${f.name}` })),
