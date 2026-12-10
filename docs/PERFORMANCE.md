@@ -42,7 +42,7 @@ On dual-GPU Windows laptops, Windows often assigns browsers to the integrated GP
 | :-- | :-- | :-- | :-- |
 | **Standalone VR (WebXR)** | Meta Quest 2 (Meta Quest Browser) or Pico 4 (Pico Browser) | Meta Quest 3 / Quest 3S | Uses mobile-class defaults automatically: 72 Hz, 0.5 fixed foveation, 4× hardware MSAA on eye buffers, 128×128 reflection probe, and KTX2 textures (WebGL2 only). See [VR headsets](VR.md). |
 | **PCVR (WebXR)** | OpenXR runtime + Chromium + GTX 1660 / RTX 2060 class (Low/Medium, reduced render resolution) | RTX 3070 / RX 6800 class or higher | Runs through OpenXR (`XRWebGLLayer`, no OpenVR path). |
-| **Xbox console (Edge)** | Xbox Series S / One (Edge) | Xbox Series X (Edge) | Starts on **Medium** to stay within console Edge tab memory limits. Switch Edge from cursor mode to game controls to drive with the controller. |
+| **Xbox console (Edge)** | Not currently supported | — | Xbox Edge currently exposes WebGL2 only through Microsoft's CPU software renderer (`Microsoft Basic Render Driver` / WARP) rather than the console's GPU, which is too slow for real-time 3D play. |
 
 ### Network and storage
 

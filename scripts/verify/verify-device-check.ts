@@ -222,7 +222,7 @@ check(
   `${quest.platform} / ${quest.tier}`,
 );
 
-// 11. Xbox Edge -> xbox platform, Medium
+// 11. Xbox Edge with hardware WebGL2 -> xbox platform, Medium
 const xbox = evaluateDevice(
   baseProbe({
     browser: {
@@ -236,6 +236,29 @@ check(
   "Xbox Series X Edge classifies as xbox console (Medium)",
   xbox.platform === "xbox" && xbox.suggestedPreset === "Medium",
   `${xbox.platform} / ${xbox.tier}`,
+);
+
+// 12. Xbox Series S Edge 150 (reduced UA + Microsoft Basic Render Driver / WARP) -> unsupported with Xbox tip
+const xboxWarp = evaluateDevice(
+  baseProbe({
+    browser: {
+      ...baseProbe().browser,
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
+      xbox: true,
+    },
+    gpuName: "Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11",
+    gpuClass: "software",
+    webgpu: false,
+  }),
+);
+check(
+  "Xbox Series S Edge on WARP classifies as unsupported with Xbox software-renderer note",
+  xboxWarp.platform === "xbox" &&
+    xboxWarp.tier === "unsupported" &&
+    xboxWarp.suggestedPreset === null &&
+    /Xbox Edge/i.test(xboxWarp.headline) &&
+    xboxWarp.tips.some((t) => /WARP/i.test(t)),
+  `${xboxWarp.platform} / ${xboxWarp.tier} / ${xboxWarp.headline}`,
 );
 
 if (failed > 0) {

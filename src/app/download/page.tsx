@@ -111,7 +111,7 @@ export default function DownloadPage() {
           <a href={`${DOCS_URL}/playing/performance/#system-requirements`} className={TEXT_LINK}>
             full requirements guide
           </a>{" "}
-          for VR headsets, Xbox Edge, triple screens, and network details.
+          for VR headsets, console browsers, triple screens, and network details.
         </p>
 
         <DeviceCheck />

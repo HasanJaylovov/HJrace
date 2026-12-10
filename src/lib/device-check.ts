@@ -139,6 +139,10 @@ export function evaluateDevice(p: DeviceProbe): DeviceCheckResult {
     if (blockingMissing.includes("wasm") && !blockingMissing.includes("webgl2")) {
       headline = "WebAssembly is turned off in this browser";
       summary = "LibreCorsa needs WebAssembly to unpack circuits and cars. Turn it back on for librecorsa.org to play.";
+    } else if (software && xbox) {
+      headline = "Xbox Edge has no hardware 3D acceleration";
+      summary =
+        "Microsoft Edge on Xbox is exposing WebGL2 only through Microsoft's CPU software renderer (Microsoft Basic Render Driver / WARP) instead of the console's GPU, which is too slow for real-time 3D play.";
     } else if (software) {
       headline = "Hardware 3D acceleration is off";
       summary =
@@ -300,7 +304,9 @@ export function evaluateDevice(p: DeviceProbe): DeviceCheckResult {
   if (blockingMissing.includes("wasm")) {
     tips.push("In Microsoft Edge, add librecorsa.org to Enhanced Security exceptions so WebAssembly can run.");
   }
-  if (software || !webglUsable) {
+  if (software && xbox) {
+    tips.push("Xbox Edge currently restricts WebGL2 to CPU software rendering (WARP) inside the console sandbox, which a website cannot override. Use a PC, Mac, phone, or supported VR headset instead.");
+  } else if (software || !webglUsable) {
     tips.push("Enable graphics acceleration in your browser's System settings (Chrome/Edge: Settings > System > Use graphics acceleration when available) and reload.");
   }
   if (platform === "desktop" && p.windows && p.integrated && !software) {
