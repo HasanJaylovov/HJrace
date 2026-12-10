@@ -899,6 +899,9 @@ export const NISSAN_GTR_GT1_CONFIG = {
     ffbMechanicalTrailM: 0.047,
     // Speed-sensitive power steering on the 22.5:1 rack, as the GT3s' [est]
     powerSteering: { steeringRatio: 22.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
+    // Full force at 600 Nm of rack torque, the GT3s': a RISE lap's p98 reads 0.61, with the class's other cars
+    // (0.57-0.62, the M6 0.62), a 150 km/h corner 0.81 and parked at 30 % lock 0.54, unclipped (verify-fleet-parity) [est]
+    ffbReferenceNm: 600,
     // The body's plan at barrier height, measured from nissan-gtr-gt1.glb (`scripts/cars/measure-car-plans.ts`): 4.38 m
     // long, from 2.08 m ahead of the CG to 2.30 m behind
     bodyPlan: [[0.0, 2.18], [0.39, 2.17], [0.91, 1.84], [0.96, 0.96], [0.95, -1.68], [0.8, -2.02], [0.5, -2.14], [0.0, -2.2]],
