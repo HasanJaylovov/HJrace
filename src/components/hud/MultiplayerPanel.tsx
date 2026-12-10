@@ -656,7 +656,13 @@ function LobbySettingsCards({
               onChange={(ghost) => set({ collisions: ghost ? "off" : "ghost_lap1" })}
             />
           ),
-          hint: settings.collisions === "off" ? tx("ghostModeOnHint") : tx("ghostModeOffHint"),
+          // (switched off, the room goes back to the default, a ghosted lap 1; one set to full contact says so)
+          hint:
+            settings.collisions === "off"
+              ? tx("ghostModeOnHint")
+              : settings.collisions === "on"
+                ? collisionHint("on")
+                : tx("ghostModeOffHint"),
         }
       : null,
     isPrivate

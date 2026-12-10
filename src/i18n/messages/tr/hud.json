@@ -230,7 +230,7 @@
       "ghostModeOn": "Açık (temas yok)",
       "ghostModeOff": "Kapalı (çarpışma açık)",
       "ghostModeOnHint": "Araçlar birbirinin içinden geçer",
-      "ghostModeOffHint": "Tam temas (doğuşta, pit yolunda, AFK’da veya ağır gecikmede hayalet)",
+      "ghostModeOffHint": "2. turdan itibaren temas (1. turda, doğuşta, pit yolunda, AFK’da veya ağır gecikmede hayalet)",
       "stewards": "Yarış yönetimi",
       "stewardsOn": "Açık",
       "stewardsOff": "Kapalı",

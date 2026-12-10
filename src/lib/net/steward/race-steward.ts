@@ -12,6 +12,7 @@
  *      anything else: a racing incident;
  *      none while either car is in the opening lap's ghost (`ghostOpeningLap`: a room's `ghost_lap1`, an open race's
  *        `protected`): the cars pass through each other then, so a report is no contact;
+ *      none at all in Ghost mode (`ghostAll`: a room's `off`), where no car touches another;
  *  - auto-moderation (auto-moderation.ts, after AssettoServer): the wrong way, parked on the road;
  *  - driving standards (driving-standards.ts): a car that runs into the back of a car that just brake-tested it is
  *    not at fault (the car ahead is not penalised for it); weaving in front of a close car on a straight is a warning,
@@ -53,6 +54,11 @@ export interface StewardConfig {
    * either is in it, so a contact report then is no contact (a modified game's) and is dropped
    */
   ghostOpeningLap?: boolean;
+  /**
+   * The race's rule is Ghost mode (a room's `off`): no car ever touches another, a room's AI cars included, so every
+   * contact report is no contact (a modified game's) and is dropped
+   */
+  ghostAll?: boolean;
 }
 
 /** A contact's consequences are looked at for this long after it (ms), and a report may come this late (ms) */
@@ -261,7 +267,8 @@ export class RaceSteward {
 
   /** A car's contact report: `from` touched `other` at `t` (race clock), closing at `closingMs` */
   report(from: string, other: string, t: number, closingMs: number, nowMs: number): void {
-    if (!this.config.judgeContact || from === other) return;
+    // (Ghost mode: no car touches another, so there was no contact)
+    if (!this.config.judgeContact || this.config.ghostAll || from === other) return;
     // Two exempt cars: nothing to judge. A report from one is taken as the other car's, so any call is on that one
     if (this.exempt.has(from) && this.exempt.has(other)) return;
     if (this.exempt.has(from)) [from, other] = [other, from];

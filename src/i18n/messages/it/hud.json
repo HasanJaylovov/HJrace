@@ -230,7 +230,7 @@
       "ghostModeOn": "On (nessun contatto)",
       "ghostModeOff": "Off (collisioni attive)",
       "ghostModeOnHint": "Le auto si attraversano",
-      "ghostModeOffHint": "Contatto pieno (ghost allo spawn, ai box, se AFK o con lag forte)",
+      "ghostModeOffHint": "Contatto dal giro 2 (ghost al giro 1, allo spawn, ai box, se AFK o con lag forte)",
       "stewards": "Direzione gara",
       "stewardsOn": "On",
       "stewardsOff": "Off",

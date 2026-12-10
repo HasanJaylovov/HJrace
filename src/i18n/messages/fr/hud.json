@@ -230,7 +230,7 @@
       "ghostModeOn": "Activé (sans contact)",
       "ghostModeOff": "Désactivé (collisions actives)",
       "ghostModeOnHint": "Les voitures se traversent",
-      "ghostModeOffHint": "Contact intégral (fantôme au départ, dans les stands, si inactif ou fort lag)",
+      "ghostModeOffHint": "Contact dès le tour 2 (fantôme au tour 1, au départ, dans les stands, si inactif ou fort lag)",
       "stewards": "Direction de course",
       "stewardsOn": "Activée",
       "stewardsOff": "Désactivée",

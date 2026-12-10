@@ -14,7 +14,9 @@
  *     and the two clients agree on when contact is on (to within the packets' delay).
  *  4. A room race headless (scripts/lib/room-race-harness.ts): host, guest and two AI cars; nothing touches on lap 1,
  *     the host draws its AI cars see-through as the guest does, and two AI cars forced into each other pass through on
- *     lap 1 and touch on lap 2 (and on lap 1 under `on`).
+ *     lap 1 and touch on lap 2 (and on lap 1 under `on`). Under Ghost mode (`off`) nothing ever touches: two AI cars
+ *     forced together on lap 1 or lap 2, an AI car forced onto the host's car or the guest's; race control hears of no
+ *     contact and drops a forged report (under `on` the same forcing touches and the same report is looked at).
  */
 import '../lib/needs-rise';
 import * as THREE from 'three';
@@ -154,6 +156,15 @@ section('2. Race control drops contact reports from the opening lap');
   // A car still behind the line on the grid, the other over it: still the opening lap (dist −L ≡ trackS)
   const gridServer = punt(server, -20);
   check('a contact behind the line (a rolling start\'s formation, the grid) is dropped too', gridServer.length === 0, `${gridServer.length}`);
+  // Ghost mode (a room's `off`): no car touches another, so race control drops every report, lap 2's punt too
+  const ghostMode: StewardConfig = { enforce: true, judgeContact: true, autoModeration: false, ghostAll: true };
+  const ghostAllHost = [punt({ ...ghostMode, lapLengthM: LAP }, 1500), punt({ ...ghostMode, lapLengthM: LAP }, LAP + 1500)];
+  const ghostAllServer = [punt(ghostMode, 1500), punt(ghostMode, LAP + 1500)];
+  check(
+    'Ghost mode (off): race control drops the punt on lap 1 and on lap 2, on a room host and on the race server',
+    [...ghostAllHost, ...ghostAllServer].every((l) => l.length === 0),
+    `host ${ghostAllHost.map((l) => l.length)} server ${ghostAllServer.map((l) => l.length)}`,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -357,10 +368,21 @@ section('4. A room race with AI cars (host, guest, two AI drivers)');
     const contactsOf = (h: RoomRaceHarness) => fieldCars(h).reduce((n, c) => n + c.stats.contacts, 0);
     const hitsOf = (h: RoomRaceHarness) => h.sides().reduce((n, s) => n + [...s.hits.values()].reduce((a, b) => a + b, 0), 0);
     const playerContactsOf = (h: RoomRaceHarness) => [...(h.roomAi.current?.playerContacts.values() ?? [])].reduce((a, b) => a + b, 0);
-    const setUp = (collisions: CollisionMode) => {
-      const h = new RoomRaceHarness(circuit.track, circuit.root, { trackId: 'rwanda_official_short', vehicle: 'lc-lmdh', aiDrivers: 2, laps: 3, collisions, guest: true, oneWayMs: 40 });
+    const setUp = (collisions: CollisionMode, stewards = false) => {
+      const h = new RoomRaceHarness(circuit.track, circuit.root, { trackId: 'rwanda_official_short', vehicle: 'lc-lmdh', aiDrivers: 2, laps: 3, collisions, stewards, guest: true, oneWayMs: 40 });
       h.startRace(1000);
       return h;
+    };
+    /** Counts the contact reports the host's race control hears from here on (the AI cars', the host's, the guest's) */
+    const countReports = (h: RoomRaceHarness) => {
+      const race = h.host.race!;
+      const hear = race.stewardContact.bind(race);
+      let n = 0;
+      race.stewardContact = (...args) => {
+        n++;
+        hear(...args);
+      };
+      return () => n;
     };
     const L = circuit.track.totalLengthM;
     /** How far into lap 1 the AI cars race before they are forced together (m) */
@@ -388,6 +410,55 @@ section('4. A room race with AI cars (host, guest, two AI drivers)');
         h.step();
       }
       return contactsOf(h) - before;
+    };
+    /** AI car x driven onto another car (`at`: where it is now), half a car to its side at its speed, for 20 frames */
+    const forceOnto = (h: RoomRaceHarness, at: () => { s: number; lat: number; vMs: number } | null) => {
+      const [x] = aiCars(h);
+      const before = contactsNow(h);
+      for (let i = 0; i < 20; i++) {
+        const t = at();
+        if (t) x.sim.teleportToDistance(t.s, Math.max(20, t.vMs), t.lat + 0.8);
+        h.step();
+      }
+      const after = contactsNow(h);
+      return { hits: after.hits - before.hits, aiPlayer: after.aiPlayer - before.aiPlayer, field: after.field - before.field };
+    };
+    /** The host's car, and the guest's as the host draws it */
+    const hostCarAt = (h: RoomRaceHarness) => () => ({ s: h.host.car.sMeters, lat: h.host.car.lateralOffsetM, vMs: h.host.car.vxMs });
+    const guestCarAt = (h: RoomRaceHarness) => () => {
+      const p = h.host.peers.find((q) => q.peerId === h.guest!.mp.localPeerId);
+      if (!p) return null;
+      const on = circuit.track.projectWorldToTrack(p.position.x, p.position.z, p.trackS);
+      return { s: on.s, lat: on.lateralOffset, vMs: p.speedKmh / 3.6 };
+    };
+    /**
+     * The two AI cars taken on to lap 2 (moved along their road a third of a lap a frame, so their lap clocks count the
+     * line), a car length apart and then clear of each other: the lap each is on
+     */
+    const toLap2 = (h: RoomRaceHarness) => {
+      const [x, y] = aiCars(h);
+      let at = clockOf(h, x);
+      while (Math.min(clockOf(h, x), clockOf(h, y)) < L + 300) {
+        at += L / 3;
+        x.sim.teleportToDistance(((at % L) + L) % L, 40, 0);
+        y.sim.teleportToDistance((((at + 30) % L) + L) % L, 40, 0);
+        h.step();
+      }
+      for (let i = 0; i < 10; i++) h.step();
+      return aiCars(h).map((c) => Math.floor(clockOf(h, c) / L) + 1);
+    };
+    /**
+     * A contact report the host's race control hears from the guest's game (a modified one, in a race where the cars
+     * can't touch) against the host's car, closing at 12 m/s: race control's calls on the guest for it, a second on
+     */
+    const forgedReportCalls = (h: RoomRaceHarness) => {
+      const guestId = h.guest!.mp.localPeerId;
+      const hostId = h.host.mp.localPeerId;
+      const t = h.host.mp.hostNowMs(h.nowMs);
+      const callsBefore = h.host.calls.length;
+      h.host.race!.stewardContact(guestId, hostId, t, 12, t);
+      for (let i = 0; i < 60; i++) h.step();
+      return h.host.calls.slice(callsBefore).filter((c) => c.peer === guestId && c.reason === 'contact');
     };
 
     // One race under ghost_lap1, as it runs: the first corners, two AI cars forced into each other, the rest of lap 1
@@ -424,27 +495,67 @@ section('4. A room race with AI cars (host, guest, two AI drivers)');
       check('ghost_lap1 room: two AI cars driven into each other on lap 1 pass through', forcedLap1 === 0 && afterForced.hits === 0 && afterForced.aiPlayer === 0, `field contacts ${forcedLap1}`);
       check('ghost_lap1 room: the host draws its AI cars see-through on lap 1', seeThrough > 0 && solidLook === 0, `${seeThrough} of ${seeThrough + solidLook} car-frames`);
       check('ghost_lap1 room: host and guest agree contact is off between them on lap 1', compared > 600 && disagree === 0, `${disagree} of ${compared} frames apart`);
-      // The two AI cars taken on to lap 2 (moved along their road a third of a lap a frame, so their lap clocks count
-      // the line), a car length apart and then clear of each other, before they are forced together again
-      const [x, y] = aiCars(h);
-      let at = clockOf(h, x);
-      while (Math.min(clockOf(h, x), clockOf(h, y)) < L + 300) {
-        at += L / 3;
-        x.sim.teleportToDistance(((at % L) + L) % L, 40, 0);
-        y.sim.teleportToDistance((((at + 30) % L) + L) % L, 40, 0);
-        h.step();
-      }
-      for (let i = 0; i < 10; i++) h.step();
-      const laps = aiCars(h).map((c) => Math.floor(clockOf(h, c) / L) + 1);
+      // The two AI cars taken on to lap 2 and clear of each other, before they are forced together again
+      const laps = toLap2(h);
       const forcedLap2 = forceOverlap(h);
       check('ghost_lap1 room: on lap 2 (both past the line, first seen clear) the same two AI cars touch', forcedLap2 > 0 && laps.every((l) => l === 2), `field contacts ${forcedLap2} (laps ${laps})`);
     }
-    // Full contact as the control: the same forced overlap touches on lap 1
+    // Full contact as the control, race control on: the same forced overlap touches on lap 1, an AI car forced onto the
+    // host's car or the guest's touches it, race control hears of it, and it looks at the forged report
     {
-      const h = setUp('on');
+      const h = setUp('on', true);
+      const reports = countReports(h);
       const intoLap1 = runUntil(h, () => Math.min(...aiCars(h).map((c) => clockOf(h, c))) >= FIRST_CORNERS_M, 60);
       const forced = forceOverlap(h);
       check('control: under full contact (on) the two AI cars touch on lap 1', intoLap1 && forced > 0, `field contacts ${forced}`);
+      const ontoHost = forceOnto(h, hostCarAt(h));
+      const ontoGuest = forceOnto(h, guestCarAt(h));
+      check(
+        'control: under full contact (on) an AI car forced onto the host\'s car or the guest\'s touches it',
+        ontoHost.field > 0 && ontoGuest.aiPlayer + ontoGuest.hits > 0,
+        `host: field ${ontoHost.field} · guest: AI half ${ontoGuest.aiPlayer}, players' halves ${ontoGuest.hits}`,
+      );
+      const heard = reports();
+      const forged = forgedReportCalls(h);
+      check('control: under full contact (on) race control hears of those contacts and looks at a report', heard > 0 && forged.some((c) => c.kind === 'investigation'), `reports ${heard}, calls on the forged one ${forged.map((c) => c.kind)}`);
+    }
+    // Ghost mode (off), race control on: no two cars ever touch (two AI cars forced together on lap 1 and on lap 2, an
+    // AI car forced onto the host's car or the guest's), race control hears of no contact and drops a forged report
+    {
+      const h = setUp('off', true);
+      const reports = countReports(h);
+      const intoLap1 = runUntil(h, () => Math.min(...aiCars(h).map((c) => clockOf(h, c))) >= FIRST_CORNERS_M, 60);
+      const firstCorners = contactsNow(h);
+      const forcedLap1 = forceOverlap(h);
+      check('off room: a race with two AI cars gets going', intoLap1 && Math.max(...dists(h)) < L, `every car on lap 1`);
+      check(
+        `off room: nothing touches in the first ${FIRST_CORNERS_M} m (players, AI against players, AI against AI)`,
+        firstCorners.hits === 0 && firstCorners.aiPlayer === 0 && firstCorners.field === 0,
+        JSON.stringify(firstCorners),
+      );
+      check('off room: two AI cars driven into each other on lap 1 pass through', forcedLap1 === 0, `field contacts ${forcedLap1}`);
+      const ontoHost = forceOnto(h, hostCarAt(h));
+      const ontoGuest = forceOnto(h, guestCarAt(h));
+      check(
+        'off room: an AI car driven onto the host\'s car or the guest\'s passes through',
+        [ontoHost, ontoGuest].every((c) => c.field === 0 && c.aiPlayer === 0 && c.hits === 0),
+        `host ${JSON.stringify(ontoHost)} · guest ${JSON.stringify(ontoGuest)}`,
+      );
+      const laps = toLap2(h);
+      // (more than a second since any touch on lap 1, so one now would count as a new contact: `noteContact`)
+      for (let i = 0; i < 90; i++) h.step();
+      const forcedLap2 = forceOverlap(h);
+      check('off room: on lap 2 the same two AI cars still pass through', forcedLap2 === 0 && laps.every((l) => l === 2), `field contacts ${forcedLap2} (laps ${laps})`);
+      const heard = reports();
+      const forged = forgedReportCalls(h);
+      // (and nothing race control looked at, once any contact's consequences would have been weighed)
+      for (let i = 0; i < 60 * 8; i++) h.step();
+      const looked = h.host.race!.exportLog().incidents.filter((i) => i.kind === 'contact');
+      check(
+        'off room: race control hears of no contact, drops a forged report, logs no contact incident',
+        heard === 0 && forged.length === 0 && looked.length === 0,
+        `reports ${heard}, calls on the forged one ${forged.length}, contact incidents ${looked.length}`,
+      );
     }
   }
 }

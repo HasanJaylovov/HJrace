@@ -230,7 +230,7 @@
       "ghostModeOn": "Ativado (sem contato)",
       "ghostModeOff": "Desativado (com colisões)",
       "ghostModeOnHint": "Os carros atravessam uns aos outros",
-      "ghostModeOffHint": "Contato total (ghost ao entrar na pista, no pit lane, AFK ou com muito lag)",
+      "ghostModeOffHint": "Contato a partir da volta 2 (ghost na volta 1, ao entrar na pista, no pit lane, AFK ou com muito lag)",
       "stewards": "Direção de prova",
       "stewardsOn": "Ligada",
       "stewardsOff": "Desligada",

@@ -4806,8 +4806,8 @@ export class AiOpponentField implements AiRace {
         if (this.offRoad(this.cars[b]) || this.cars[b].remote) continue;
         const A = this.cars[a].sim;
         const B = this.cars[b].sim;
-        // A room's AI car and its host's car touch as the room's rules say for the pair, and two AI cars as its opening
-        // lap's ghost says (room-ai.ts)
+        // A room's AI car and its host's car touch as the room's rules say for the pair, and two AI cars as its rule
+        // says for two players' cars (room-ai.ts)
         if (this.room) {
           if (this.cars[a].isPlayer || this.cars[b].isPlayer) {
             if (!this.room.pairSolid(this.cars[a].isPlayer ? B : A)) continue;

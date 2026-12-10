@@ -230,7 +230,7 @@
       "ghostModeOn": "開啟（無碰撞）",
       "ghostModeOff": "關閉（開啟碰撞）",
       "ghostModeOnHint": "車輛之間會互相穿透",
-      "ghostModeOffHint": "完整碰撞（重生、維修區、暫離或嚴重延遲時會自動幽靈化）",
+      "ghostModeOffHint": "第 2 圈起有碰撞（第 1 圈、重生、維修區、暫離或嚴重延遲時會自動幽靈化）",
       "stewards": "賽事管制",
       "stewardsOn": "開啟",
       "stewardsOff": "關閉",

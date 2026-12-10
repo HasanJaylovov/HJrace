@@ -230,7 +230,7 @@
       "ghostModeOn": "Activado (sin contacto)",
       "ghostModeOff": "Desactivado (con colisiones)",
       "ghostModeOnHint": "Los autos se atraviesan entre sí",
-      "ghostModeOffHint": "Contacto total (fantasma al aparecer, en el pit lane, AFK o con mucho lag)",
+      "ghostModeOffHint": "Contacto desde la vuelta 2 (fantasma en la vuelta 1, al aparecer, en el pit lane, AFK o con mucho lag)",
       "stewards": "Dirección de carrera",
       "stewardsOn": "Sí",
       "stewardsOff": "No",
