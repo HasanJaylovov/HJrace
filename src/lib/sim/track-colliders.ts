@@ -1407,7 +1407,7 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
       if (edges) root.add(edges);
       const lane = pitLaneWallExcluder(track.pitLane);
       const exclude = unseen && lane ? (ax: number, az: number, bx: number, bz: number) => lane(ax, az, bx, bz) || unseen(ax, az, bx, bz) : lane;
-      const built = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, exclude);
+      const built = TrackWallQuery.fromTrackRoot(root, mesh?.barrierMeshes, roadFacing, exclude, mesh?.barrierAreas);
       if (edges) root.remove(edges);
       return built;
     };
