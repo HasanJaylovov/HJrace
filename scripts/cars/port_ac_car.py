@@ -790,6 +790,13 @@ AUTO_EXTRAS = {
                     'GEO_DUCTS_B_FL', 'GEO_DUCTS_B_RF', 'GEO_DUCTS_B_LR', 'GEO_DUCTS_B_RR'),
         maps_alpha_coverage=True,
     ),
+    # Yezhrod's Aston Martin V8 Vantage GTE in its 2017 #97 livery. The extension's inner windscreen layer
+    # (window_int.kn5, inserted as LOD_A_GLASS_INTERIOR) is only a scratched film on the inside of the glass the main kn5
+    # already draws, so it is left out with the low-detail cockpit and the belts-on node
+    'Yzd_Aston_Martin_V8_Vantage_GTE': dict(
+        default_skin='97_AMR_2017',
+        skip_nodes=('COCKPIT_LR', 'CINTURE_ON', 'LOD_A_GLASS_INTERIOR'),
+    ),
     # iballobar13's CAT04: the CAT01 livery recolours the flat-coloured hubs (Orange_Metal.dds) and rims
     # (Rim_Detail.dds) as well as the bodywork. Its Skin_MAP's alpha is 1 on the UV islands and 0 off them, which
     # marks no chrome

@@ -1108,6 +1108,51 @@
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.9, "riseS": 0.02, "holdS": 0.13, "endS": 0.13 } }
     }
   },
+  "aston-vantage-gte": {
+    "outDir": "public/cars/aston-vantage-gte/audio",
+    "limiterRpm": 7900,
+    "idleRpm": 998,
+    "limiterRetriggerS": 1.3,
+    "sourceDescription": "Yezhrod's Aston Martin V8 Vantage GTE mod for Assetto Corsa, its sound by Mach77 and Kallig (content/cars/Yzd_Aston_Martin_V8_Vantage_GTE/sfx/Yzd_Aston_Martin_V8_Vantage_GTE.bank), used with permission",
+    "intBank": "yezhrod/src/Aston_Martin_V8_Vantage_GTE_by_Yezhrod/content/cars/Yzd_Aston_Martin_V8_Vantage_GTE/sfx/Yzd_Aston_Martin_V8_Vantage_GTE.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 }, "trackDb": { "42150dce": -2.0 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "limiter": { "int": "limiter", "ext": "limiter" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "trackEffects": true,
+      "silent": { "turbo": { "boost": 0.0 } },
+      "spatialDb": {
+        "transmission": 0.19, "gear_int": -6.63, "gear_ext": -0.57, "backfire_int": 1.02, "backfire_ext": 0.18, "limiter": -1.03,
+        "skid_int": -4.06, "skid_ext": -2.44, "tractioncontrol_int": -2.22, "tractioncontrol_ext": 0.23, "wind": -2.55,
+        "wheel": -7.85, "bodywork": -0.41
+      },
+      "outsideDb": { "transmission": 2.59, "limiter": 3.27, "wind": 3.24, "wheel": -1.84, "bodywork": 2.22 }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.65,
+      "backfire": { "maxGas": 0.5, "minRpm": 4250, "maxRpm": 15000, "triggerGas": 0.7, "volumeIn": 1.0, "volumeOut": 1.0 },
+      "wind": { "speedGain0": 0.0, "speedGain1": 0.00008, "volumeGain": 0.9 },
+      "tyreRolling": { "speedGain0": 0.0008, "speedGain1": 0.0001, "volumeGain": 0.9 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.1, "throttleCut": true, "blip": { "level": 0.8, "riseS": 0.01, "holdS": 0.07, "endS": 0.14 } }
+    }
+  },
   "zonda-c12r": {
     "outDir": "public/cars/zonda-c12r/audio",
     "limiterRpm": 8000,

@@ -62,7 +62,7 @@ check("factoryProAids matches presetAidLevels(v, 'pro') and sim startup dials fo
 });
 
 check("factory TC and ABS classification matches real-car regulations", () => {
-  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-gt3", "mx5-gt4", "lc-lmdh", "mtr-496r", "ligier-jsp4", "audi-r8-hit", "oreca-07", "vanwall-680", "f1-2007"]);
+  const withTc = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-gt3", "mx5-gt4", "aston-vantage-gte", "lc-lmdh", "mtr-496r", "ligier-jsp4", "audi-r8-hit", "oreca-07", "vanwall-680", "f1-2007"]);
   const withAbs = new Set<VehicleModelId>(["amg-gt3", "bmw-m6-gt3", "lc-gt3", "mx5-gt4", "audi-r8-hit", "liana", "nissan-r33-jgtc"]);
   for (const id of VEHICLE_MODEL_IDS) {
     const f = factoryProAids(id);

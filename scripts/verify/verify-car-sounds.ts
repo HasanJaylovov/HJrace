@@ -17,6 +17,7 @@ import {
 import { AMG_GT3_SOUND } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { ASTON_VANTAGE_GTE_SOUND } from "../../src/lib/sim/gt3/AstonVantageGteSim";
 import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -74,6 +75,7 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1210 rpm [spec engine.ini MINIMUM]
   "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
+  "aston-vantage-gte": { sound: ASTON_VANTAGE_GTE_SOUND, maxIdleRpm: 1300 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
@@ -297,9 +299,11 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   );
   for (const t of m.transmission ?? []) {
     referencedFiles.add(t.file);
+    // (A recording with its own playback rate over speed is keyed by the speed it is loudest at, which can be a standing
+    // start: the player never divides by that key. One without plays at speed / its key, so its key is its root speed)
     check(
       `${bankId} transmission (${t.file}): valid drivetrainSpeed, channels & rms`,
-      t.drivetrainSpeed > 0 && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
+      (t.rate?.length ? t.drivetrainSpeed >= 0 : t.drivetrainSpeed > 0) && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
     );
     // (A recording whose track EQ the player runs after the pitch change: three band levels over two crossovers)
     if (t.eq) {

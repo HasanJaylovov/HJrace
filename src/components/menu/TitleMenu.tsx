@@ -689,6 +689,20 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
+          {carListed("aston-vantage-gte") ? (
+            <CreditRow title="Aston Martin V8 Vantage GTE">
+              {tx("workSoundDataAnimations", {
+                car: "Aston Martin V8 Vantage GTE",
+                author: "Yezhrod",
+                by1: "Mach77",
+                by2: "Kallig",
+                animations: "MrDK",
+              })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("cat04") ? (
             <CreditRow title="ETSEIB Motorsport CAT04">
               {tx("m6Work", { car: "ETSEIB Motorsport CAT04", author: "iballobar13" })} (

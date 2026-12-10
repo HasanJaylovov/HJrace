@@ -42,6 +42,7 @@ import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
 import { LC_GT3_CONFIG } from "./gt3/LcGt3Config";
 import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
 import { MX5_GT4_CONFIG } from "./gt3/Mx5Gt4Config";
+import { ASTON_VANTAGE_GTE_CONFIG } from "./gt3/AstonVantageGteConfig";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
@@ -72,6 +73,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "lc-gt3": "gt3",
   "bmw-m6-gt3": "gt3",
   "mx5-gt4": "gt3",
+  "aston-vantage-gte": "gt3",
   "lc-lmdh": "gt3",
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
@@ -242,6 +244,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "lc-gt3": LC_GT3_CONFIG as unknown as CarPhysicsConfig,
   "bmw-m6-gt3": BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   "mx5-gt4": MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
+  "aston-vantage-gte": ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
@@ -296,6 +299,14 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   },
   // Mazda MX-5 NE GT4: bias 40–80 % [spec setup.ini FRONT_BIAS]; the rear wing in 0–10 clicks (base 5)
   "mx5-gt4": { ...rigidBaseline(CONFIGS["mx5-gt4"], "mx5-gt4"), brakeBiasRangePct: [40, 80], rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" } },
+  // Aston Martin V8 Vantage GTE: bias 52–80 % [spec setup.ini FRONT_BIAS]; front splitter 0–4° (base 2°), rear wing 0–10°
+  // (base 6°) [spec setup.ini WING_1, WING_2]
+  "aston-vantage-gte": {
+    ...rigidBaseline(CONFIGS["aston-vantage-gte"], "aston-vantage-gte"),
+    brakeBiasRangePct: [52, 80],
+    frontWing: { label: "frontSplitter", base: 2, min: 0, max: 4, step: 1, unit: "deg" },
+    rearWing: { base: 6, min: 0, max: 10, step: 1, unit: "deg" },
+  },
   // LC-LMDH: rear wing 1.0–9.0° in 0.5° clicks (base 5.5°), BBW bias 48–68% (0.2% steps)
   "lc-lmdh": {
     ...rigidBaseline(CONFIGS["lc-lmdh"], "lc-lmdh"),
@@ -425,6 +436,7 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "lc-gt3",
   "bmw-m6-gt3",
   "mx5-gt4",
+  "aston-vantage-gte",
   "lc-lmdh",
   "mtr-496r",
   "ligier-jsp4",
