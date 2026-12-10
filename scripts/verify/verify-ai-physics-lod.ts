@@ -326,17 +326,40 @@ function buildPlanFor(sim: F12026CarSim) {
   const fuel0T3 = carT3.telemetry.fuelKg;
   let lapT1Ms = 0;
   let lapT3Ms = 0;
+  // The yaw rate each car reports through the corners, as the field's spin judge reads it (`controlState`: against
+  // the road's own, speed × curvature, + right; a gap past 1.6 rad/s is a spin)
+  const yawSeen = { t1: { corner: 0, agree: 0, maxErr: 0 }, t3: { corner: 0, agree: 0, maxErr: 0 } };
+  const noteYaw = (c: F12026CarSim, seen: { corner: number; agree: number; maxErr: number }) => {
+    const k = track.getSampleAtDistance(c.sMeters).curvature;
+    if (Math.abs(k) < 0.008 || c.vxMs < 15) return;
+    seen.corner++;
+    if (Math.sign(c.yawRateRadS) === Math.sign(k)) seen.agree++;
+    seen.maxErr = Math.max(seen.maxErr, Math.abs(c.yawRateRadS - c.vxMs * k));
+  };
   const maxSteps = Math.ceil(160 / 0.008);
   for (let i = 0; i < maxSteps && (lapT1Ms === 0 || lapT3Ms === 0); i++) {
     if (lapT1Ms === 0) {
       carT1.step(0.008, {});
+      noteYaw(carT1, yawSeen.t1);
       if (carT1.telemetry.lapCount >= 1 && carT1.telemetry.lastLapTimeMs) lapT1Ms = carT1.telemetry.lastLapTimeMs;
     }
     if (lapT3Ms === 0) {
       carT3.step(0.008, {});
+      noteYaw(carT3, yawSeen.t3);
       if (carT3.telemetry.lapCount >= 1 && carT3.telemetry.lastLapTimeMs) lapT3Ms = carT3.telemetry.lastLapTimeMs;
     }
   }
+  const agreeShare = (s: { corner: number; agree: number }) => (s.corner > 0 ? s.agree / s.corner : 0);
+  check(
+    'Tier 3 reports its yaw rate turning with the road, as Tier 1 does (+ right)',
+    yawSeen.t3.corner > 100 && agreeShare(yawSeen.t3) > 0.95,
+    `T1 ${(100 * agreeShare(yawSeen.t1)).toFixed(0)}% T3 ${(100 * agreeShare(yawSeen.t3)).toFixed(0)}% of ${yawSeen.t3.corner} corner frames`
+  );
+  check(
+    "Tier 3's yaw rate stays inside the spin judge's 1.6 rad/s of the road's through a lap",
+    yawSeen.t3.maxErr < 1.6,
+    `T1 max ${yawSeen.t1.maxErr.toFixed(2)} rad/s, T3 max ${yawSeen.t3.maxErr.toFixed(2)} rad/s`
+  );
   const fuelBurnT1 = fuel0T1 - carT1.telemetry.fuelKg;
   const fuelBurnT3 = fuel0T3 - carT3.telemetry.fuelKg;
   const meanWear = (c: F12026CarSim) => c.vehicle.wheels.reduce((s, w) => s + w.wear, 0) / 4;

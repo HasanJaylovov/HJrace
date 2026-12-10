@@ -4641,7 +4641,12 @@ export class F12026CarSim implements SimulatorCar {
     this.worldQuaternion.copy(v.quaternion);
     this.worldVelocity.copy(v.velocity);
     this.vyMs = 0;
-    this.yawRateRadS = yawRateRadS;
+    // The rail's yaw rate is the body's angular velocity about world up (+ turning left); the car reports it + turning
+    // right (`bodyYawRate`), as the field's spin judge (`ai-car-control.ts`) and contacts read it. Passed on as it came,
+    // a car on the rail read as yawing against the road through every corner, ~2·v·κ off it: at Istanbul's last
+    // chicane or Monaco's tunnel chicane past the judge's 1.6 rad/s, so a leader on the rail "spun" there and was handed
+    // back to the full physics mid-corner, braking as a spinning car does
+    this.yawRateRadS = -yawRateRadS;
     this.steerAngleNorm = clamp(-steerRad / Math.max(1e-3, v.maxSteerRad), -1, 1);
     this.steerCmd = this.steerAngleNorm;
     const cgH = this.config.chassis.cgHeight;
