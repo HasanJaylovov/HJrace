@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · toutes les heures",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Course longue",
-    "longRaceTyres": "Pas de pit stop contre d’autres joueurs : choisissez au garage des pneus qui tiennent {minutes} minutes.",
+    "longRaceTyres": "Arrêts au stand autorisés : votre équipe monte des pneus neufs à votre stand. Un pneu plus dur dure plus longtemps et peut vous éviter l’arrêt.",
     "weekly": "Défi hebdo",
     "seatsTaken": "<b>{count} / {seats}</b> places prises",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places prises",

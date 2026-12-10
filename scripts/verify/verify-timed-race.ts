@@ -59,8 +59,9 @@ section("the setup a race runs on, with Time picked for AI races");
   check("…and over laps when Laps is picked (the saved minutes ignored)", raceMinutesOf({ ...timed, length: "laps" }) === undefined);
   const lapsRace = raceSetupFor(timed, { kind: "ai", setup: weeklyRaceTerms({ laps: 7, vehicle: "amg-gt3" }) });
   check("a scheduled race over laps against the AI (nobody else entered) runs its laps, not the saved time", lapsRace.length === "laps" && lapsRace.laps === 7 && raceMinutesOf(lapsRace) === undefined, JSON.stringify({ length: lapsRace.length, laps: lapsRace.laps }));
-  const longRace = raceSetupFor({ ...DEFAULT_RACE_SETUP }, { kind: "ai", setup: weeklyRaceTerms({ laps: 27, raceMinutes: 45, vehicle: "lc25" }) });
+  const longRace = raceSetupFor({ ...DEFAULT_RACE_SETUP, pitStops: 2 }, { kind: "ai", setup: weeklyRaceTerms({ laps: 27, raceMinutes: 45, vehicle: "lc25" }) });
   check("the long race against the AI runs its own time, whatever the player saved", raceMinutesOf(longRace) === 45 && longRace.laps === 27);
+  check("…and asks for no stop, as the long race online (its stops are free), whatever stops the player saved", longRace.pitStops === 0 && lapsRace.pitStops === 0);
 }
 
 section("a car's lap clock");

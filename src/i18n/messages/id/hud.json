@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} mnt · setiap jam",
     "raceCarTimed": "{car} · {minutes} mnt",
     "long": "Balapan panjang",
-    "longRaceTyres": "Tanpa pit stop melawan pemain lain: pilih ban di garasi yang tahan {minutes} menit.",
+    "longRaceTyres": "Pit stop diperbolehkan: kru Anda memasang ban baru di boks Anda. Ban yang lebih keras lebih awet dan bisa membuat Anda tak perlu berhenti.",
     "weekly": "Mingguan",
     "seatsTaken": "<b>{count} / {seats}</b> tempat terisi",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} tempat terisi",

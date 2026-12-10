@@ -7987,11 +7987,12 @@ export class DriveSession {
         }
         gridHeldLastFrame = gridHeld;
         startClutchIn = inputs.clutch ?? 0;
-        // The pit lane: limiter, speeding calls and the crew. Online only in a private room's race, whose host judges
-        // its mandatory stops (mandatory-stops.ts); an open race has no crew.
+        // The pit lane: limiter, speeding calls and the crew. Online in a private room's race, whose host judges its
+        // mandatory stops (mandatory-stops.ts), and in the hourly long race (a timed one), whose stops are free; the
+        // other open races, 15 minutes long, have no crew.
         // The manual pit speed limiter works on track everywhere (including rolling-start formation and pitless tracks).
         if (pitStop.lane) {
-          pitStop.enabled = !mpRace || !multiplayerSync.inScheduledRace;
+          pitStop.enabled = !mpRace || !multiplayerSync.inScheduledRace || mpRace.start.raceMinutes !== undefined;
           pitStop.stopsRequired = mpRace ? mpRace.pitStopsRequired : (aiField?.pitStopsRequired ?? 0);
           pitStop.twoDryCompoundsRequired = aiField && !mpRace ? requiresTwoDryCompounds(twoDryCompoundsRule, aiField.pitStopsRequired) : false;
           if (physics.telemetry.race?.phase === "racing") pitStop.noteCompound(physics.tireCompound);

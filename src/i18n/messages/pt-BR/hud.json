@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · a cada hora",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Corrida longa",
-    "longRaceTyres": "Sem pit stops contra outros jogadores: escolha na garagem pneus que durem {minutes} minutos.",
+    "longRaceTyres": "Pit stops liberados: sua equipe coloca pneus novos no seu box. Um pneu mais duro dura mais e pode poupar a parada.",
     "weekly": "Semanal",
     "seatsTaken": "<b>{count} / {seats}</b> vagas preenchidas",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} vagas preenchidas",

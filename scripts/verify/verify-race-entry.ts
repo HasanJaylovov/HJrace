@@ -96,8 +96,8 @@ function main(): void {
     check('dry practice into a dry race: the car keeps its own slick', put === null && car.tireCompound === 'medium' && changes.length === 0);
   }
 
-  // ---- The hourly long race (#413): no pit stops against other players, so the Races card tells the driver to pick a
-  // tyre in the garage that lasts. That tyre reaches the grid: the race's dry entry leaves a slick on, and the switch
+  // ---- The hourly long race (#413): its stops are free, and a harder tyre may save one, so the Races card tells the
+  // driver so. The tyre picked in the garage reaches the grid: the race's dry entry leaves a slick on, and the switch
   // into the race's car (LibreCorsaSimulator's startMpRace, after the entry) carries it over. Only a car left on its own
   // softest starts the next on that one's softest
   {

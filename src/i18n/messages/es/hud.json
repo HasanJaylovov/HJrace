@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · cada hora",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Carrera larga",
-    "longRaceTyres": "Sin pit stops contra otros jugadores: elige en el garaje neumáticos que duren {minutes} minutos.",
+    "longRaceTyres": "Hay pit stops: tu equipo te pone neumáticos nuevos en tu box. Un neumático más duro dura más y puede ahorrarte la parada.",
     "weekly": "Semanal",
     "seatsTaken": "<b>{count} / {seats}</b> plazas ocupadas",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} plazas ocupadas",

@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · every hour",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Long race",
-    "longRaceTyres": "No pit stops against other players: pick tyres in the garage to last {minutes} minutes.",
+    "longRaceTyres": "Pit stops are open: your crew fits fresh tyres in your pit box. A harder tyre lasts longer and can save you the stop.",
     "weekly": "Weekly",
     "seatsTaken": "<b>{count} / {seats}</b> places taken",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} places taken",
