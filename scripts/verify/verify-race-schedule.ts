@@ -420,6 +420,8 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     'zonda-c12r': 'gt3',
     'ligier-jsp4': 'gt3',
     'audi-r8-hit': 'gt3',
+    'oreca-07': 'gt3',
+    'vanwall-680': 'gt3',
     'nissan-r33-jgtc': 'gt3',
     'nissan-r32-jtcc': 'road',
     liana: 'road',
@@ -428,6 +430,10 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     'copa-montana': 'gt3',
     'bmw-m6-gt3': 'gt3',
     'mx5-gt4': 'gt3',
+    'aston-vantage-gte': 'gt3',
+    'porsche-911-rsr': 'gt3',
+    'ferrari-488-gte': 'gt3',
+    'nissan-gtr-gt1': 'gt3',
   };
   /** The car's plan check here, as `racingLineFor` and `planCheckFor` (track-data.ts) read it */
   const planOf = (data: TrackFile, vehicle: string): Check | undefined => {

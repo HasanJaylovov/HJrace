@@ -19,6 +19,8 @@ import { createMtr496rSim } from '../../../src/lib/sim/proto/Mtr496rSim';
 import { createZondaC12rSim } from '../../../src/lib/sim/proto/ZondaC12rSim';
 import { createLigierJsp4Sim } from '../../../src/lib/sim/proto/LigierJsp4Sim';
 import { createAudiR8HitSim } from '../../../src/lib/sim/proto/AudiR8HitSim';
+import { createOreca07Sim } from '../../../src/lib/sim/proto/Oreca07Sim';
+import { createVanwall680Sim } from '../../../src/lib/sim/proto/Vanwall680Sim';
 import { createLcLmdhSim } from '../../../src/lib/sim/proto/LcLmdhSim';
 import { createNissanR33Sim } from '../../../src/lib/sim/classic/NissanR33Sim';
 import { createNissanR32Sim } from '../../../src/lib/sim/classic/NissanR32Sim';
@@ -28,6 +30,10 @@ import { createPorsche934RsrSim } from '../../../src/lib/sim/classic/Porsche934R
 import { createCopaMontanaSim } from '../../../src/lib/sim/stock/CopaMontanaSim';
 import { createBmwM6Gt3Sim } from '../../../src/lib/sim/gt3/BmwM6Gt3Sim';
 import { createMx5Gt4Sim } from '../../../src/lib/sim/gt3/Mx5Gt4Sim';
+import { createAstonVantageGteSim } from '../../../src/lib/sim/gt3/AstonVantageGteSim';
+import { createPorsche911RsrSim } from '../../../src/lib/sim/gt3/Porsche911RsrSim';
+import { createFerrari488GteSim } from '../../../src/lib/sim/gt3/Ferrari488GteSim';
+import { createNissanGtrGt1Sim } from '../../../src/lib/sim/gt3/NissanGtrGt1Sim';
 import { createF12007Sim } from '../../../src/lib/sim/f1-2007/F12007Sim';
 import { createCat04Sim } from '../../../src/lib/sim/fs/Cat04Sim';
 import { createVwSciroccoSim } from '../../../src/lib/sim/road/VwSciroccoSim';
@@ -101,6 +107,10 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createLigierJsp4Sim(track, root);
     case 'audi-r8-hit':
       return createAudiR8HitSim(track, root);
+    case 'oreca-07':
+      return createOreca07Sim(track, root);
+    case 'vanwall-680':
+      return createVanwall680Sim(track, root);
     case 'lc-lmdh':
       return createLcLmdhSim(track, root);
     case 'nissan-r33-jgtc':
@@ -123,6 +133,14 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createBmwM6Gt3Sim(track, root);
     case 'mx5-gt4':
       return createMx5Gt4Sim(track, root);
+    case 'aston-vantage-gte':
+      return createAstonVantageGteSim(track, root);
+    case 'porsche-911-rsr':
+      return createPorsche911RsrSim(track, root);
+    case 'ferrari-488-gte':
+      return createFerrari488GteSim(track, root);
+    case 'nissan-gtr-gt1':
+      return createNissanGtrGt1Sim(track, root);
     case 'f1-2007':
       return createF12007Sim(track, root);
     case 'cat04':

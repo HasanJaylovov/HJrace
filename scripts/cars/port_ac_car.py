@@ -790,10 +790,24 @@ AUTO_EXTRAS = {
                     'GEO_DUCTS_B_FL', 'GEO_DUCTS_B_RF', 'GEO_DUCTS_B_LR', 'GEO_DUCTS_B_RR'),
         maps_alpha_coverage=True,
     ),
+    # Yezhrod's Aston Martin V8 Vantage GTE in its 2017 #97 livery. The extension's inner windscreen layer
+    # (window_int.kn5, inserted as LOD_A_GLASS_INTERIOR) is only a scratched film on the inside of the glass the main kn5
+    # already draws, so it is left out with the low-detail cockpit and the belts-on node
+    'Yzd_Aston_Martin_V8_Vantage_GTE': dict(
+        default_skin='97_AMR_2017',
+        skip_nodes=('COCKPIT_LR', 'CINTURE_ON', 'LOD_A_GLASS_INTERIOR'),
+    ),
+    # Yezhrod's Nissan GT-R NISMO GT1: the two Sumo Power liveries bring a txMaps of their own (Car_Body_Map.dds, 512
+    # px) whose alpha comes in three steps, 0.15, 0.5 and 0.76, lowest over the black rear. It marks no chrome: the
+    # mod's previews show that rear black. Read as chrome it baked the rear pale lilac, the reflection mask in the
+    # black's hue. The kn5's own specular maps (the cockpit's, the small parts') still mark their metal
+    'Yzd_Nissan_GTR_R35_GT1': dict(maps_alpha_no_metal=('Car_Body_Map.dds',)),
     # iballobar13's CAT04: the CAT01 livery recolours the flat-coloured hubs (Orange_Metal.dds) and rims
     # (Rim_Detail.dds) as well as the bodywork. Its Skin_MAP's alpha is 1 on the UV islands and 0 off them, which
     # marks no chrome
     'etseibmotorsport_cat04': dict(skin_flats=True, maps_alpha_coverage=True),
+    # Yezhrod's Oreca 07 (2022): the one livery folder whose name is not ASCII keeps its umlaut in its id
+    'yzd_oreca_07_2022': dict(skin_ids={'2022 #21 M\u00fchlner Motorsport ELMS': '2022_21_muehlner_motorsport_elms'}),
 }
 # The car folders the presets were written for
 PRESET_BY_FOLDER = {'suzuki_liana': 'liana', 'mt_mtr_496r': 'mtr-496r',
@@ -1110,9 +1124,9 @@ def metal_mask(m, src, size=None):
     1, or a 0 the exporter never wrote, marks nothing. Nor does one a car's `maps_alpha_coverage` names a coverage mask
     (mark_maps_alpha_coverage): 1 on the UV islands and 0 between them, which a small bake would smear onto the body. A
     graded alpha on such a car is still read as chrome (the Copa Montana's grille badge, whose txMaps is its icon at
-    0.55: its gold)"""
+    0.55: its gold). Nor does the alpha of a txMaps a car's `maps_alpha_no_metal` names, graded or not"""
     t = m['maps'].get('txMaps')
-    if 'MultiMap' not in m['shader'] or t not in src:
+    if 'MultiMap' not in m['shader'] or t not in src or m.get('maps_alpha_no_metal'):
         return None
     a = decode(src[t]).getchannel('A')
     if m.get('maps_alpha_coverage'):
@@ -1129,10 +1143,14 @@ def metal_mask(m, src, size=None):
 
 def mark_maps_alpha_coverage(materials, preset):
     """With `maps_alpha_coverage` (a car's AUTO_EXTRAS), every material's txMaps alpha that is 0 or 1 is read as where
-    the exporter drew the UV islands, not as chrome (metal_mask)"""
-    if preset.get('maps_alpha_coverage'):
-        for m in materials:
+    the exporter drew the UV islands, not as chrome (metal_mask); the materials on a txMaps `maps_alpha_no_metal` names
+    (any case) read none from its alpha"""
+    no_metal = {t.lower() for t in preset.get('maps_alpha_no_metal', ())}
+    for m in materials:
+        if preset.get('maps_alpha_coverage'):
             m['maps_alpha_coverage'] = True
+        if (m['maps'].get('txMaps') or '').lower() in no_metal:
+            m['maps_alpha_no_metal'] = True
 
 
 def baked_image(key, src, mats, limit):

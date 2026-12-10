@@ -32,6 +32,8 @@ import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { createOreca07Sim } from "../../src/lib/sim/proto/Oreca07Sim";
+import { createVanwall680Sim } from "../../src/lib/sim/proto/Vanwall680Sim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -43,6 +45,10 @@ import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
 import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
+import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
+import { createFerrari488GteSim } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { createNissanGtrGt1Sim } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
@@ -67,6 +73,8 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "zonda-c12r": (t) => createZondaC12rSim(t),
   "ligier-jsp4": (t) => createLigierJsp4Sim(t),
   "audi-r8-hit": (t) => createAudiR8HitSim(t),
+  "oreca-07": (t) => createOreca07Sim(t),
+  "vanwall-680": (t) => createVanwall680Sim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),
@@ -80,6 +88,10 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   cat04: (t) => createCat04Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
   "mx5-gt4": (t) => createMx5Gt4Sim(t),
+  "aston-vantage-gte": (t) => createAstonVantageGteSim(t),
+  "porsche-911-rsr": (t) => createPorsche911RsrSim(t),
+  "ferrari-488-gte": (t) => createFerrari488GteSim(t),
+  "nissan-gtr-gt1": (t) => createNissanGtrGt1Sim(t),
   ka100: (t) => createKa100KartSim(t),
 };
 const MODELS = Object.keys(MAKERS) as VehicleModelId[];
@@ -173,6 +185,8 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "zonda-c12r": { t100: 3.1833333333333247 },
   "ligier-jsp4": { t100: 3.7583333333333226 },
   "audi-r8-hit": { t100: 3.11 },
+  "oreca-07": { t100: 3.32 },
+  "vanwall-680": { t100: 2.9833333333333254 },
   "lc-lmdh": { t100: 3.1749999999999914 },
   "nissan-r33-jgtc": { t100: 3.5666666666666567 },
   "nissan-r32-jtcc": { t100: 5.116666666666711 },
@@ -185,6 +199,10 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "f1-2007": { t100: 2.774999999999993 },
   "bmw-m6-gt3": { t100: 3.4999999999999902 },
   "mx5-gt4": { t100: 4.516666666666681 },
+  "aston-vantage-gte": { t100: 4.074999999999992 },
+  "porsche-911-rsr": { t100: 4.250000000000001 },
+  "ferrari-488-gte": { t100: 3.033333333333325 },
+  "nissan-gtr-gt1": { t100: 3.883333333333322 },
   // The kart tops out at 99 km/h: no 0–100
   ka100: { t100: NaN },
   cat04: { t100: NaN },

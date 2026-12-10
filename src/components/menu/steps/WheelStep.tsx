@@ -232,11 +232,17 @@ const STEER_LOCK_CLASSES = [
   { name: "GT3", models: ["amg-gt3"] },
   { name: "BMW M6 GT3", models: ["bmw-m6-gt3"] },
   { name: "Mazda MX-5 NE GT4", models: ["mx5-gt4"] },
+  { name: "Aston Martin V8 Vantage GTE", models: ["aston-vantage-gte"] },
+  { name: "Porsche 911 RSR", models: ["porsche-911-rsr"] },
+  { name: "Ferrari 488 GTE Evo", models: ["ferrari-488-gte"] },
+  { name: "Nissan GT-R NISMO GT1", models: ["nissan-gtr-gt1"] },
   // The prototypes turn through different locks
   { group: "prototypes", models: ["mtr-496r"] },
   { name: "Pagani Zonda C12R", models: ["zonda-c12r"] },
   { name: "Ligier JS P4", models: ["ligier-jsp4"] },
   { name: "Audi R8 Hypercar", models: ["audi-r8-hit"] },
+  { name: "Oreca 07", models: ["oreca-07"] },
+  { name: "Vanwall Vandervell 680", models: ["vanwall-680"] },
   { group: "lmdh", models: ["lc-lmdh"] },
   // The classic class's cars turn through different locks
   { name: "JGTC GT500", models: ["nissan-r33-jgtc"] },

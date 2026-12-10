@@ -101,11 +101,17 @@ import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
 import { LC_GT3_CONFIG } from '@/lib/sim/gt3/LcGt3Config';
 import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '@/lib/sim/gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from '@/lib/sim/gt3/AstonVantageGteConfig';
+import { PORSCHE_911_RSR_CONFIG } from '@/lib/sim/gt3/Porsche911RsrConfig';
+import { FERRARI_488_GTE_CONFIG } from '@/lib/sim/gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from '@/lib/sim/gt3/NissanGtrGt1Config';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '@/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '@/lib/sim/proto/LigierJsp4Config';
 import { AUDI_R8_HIT_CONFIG } from '@/lib/sim/proto/AudiR8HitConfig';
+import { ORECA_07_CONFIG } from '@/lib/sim/proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from '@/lib/sim/proto/Vanwall680Config';
 import { LC_LMDH_CONFIG } from '@/lib/sim/proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from '@/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '@/lib/sim/classic/NissanR32Config';
@@ -1061,11 +1067,17 @@ function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number
   if (vehicle === 'amg-gt3') return [AMG_GT3_CONFIG.chassis.totalMassKg, AMG_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'bmw-m6-gt3') return [BMW_M6_GT3_CONFIG.chassis.totalMassKg, BMW_M6_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mx5-gt4') return [MX5_GT4_CONFIG.chassis.totalMassKg, MX5_GT4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'aston-vantage-gte') return [ASTON_VANTAGE_GTE_CONFIG.chassis.totalMassKg, ASTON_VANTAGE_GTE_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'porsche-911-rsr') return [PORSCHE_911_RSR_CONFIG.chassis.totalMassKg, PORSCHE_911_RSR_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'ferrari-488-gte') return [FERRARI_488_GTE_CONFIG.chassis.totalMassKg, FERRARI_488_GTE_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'nissan-gtr-gt1') return [NISSAN_GTR_GT1_CONFIG.chassis.totalMassKg, NISSAN_GTR_GT1_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'liana') return [SUZUKI_LIANA_CONFIG.chassis.totalMassKg, SUZUKI_LIANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'zonda-c12r') return [ZONDA_C12R_CONFIG.chassis.totalMassKg, ZONDA_C12R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'ligier-jsp4') return [LIGIER_JSP4_CONFIG.chassis.totalMassKg, LIGIER_JSP4_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'audi-r8-hit') return [AUDI_R8_HIT_CONFIG.chassis.totalMassKg, AUDI_R8_HIT_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'oreca-07') return [ORECA_07_CONFIG.chassis.totalMassKg, ORECA_07_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'vanwall-680') return [VANWALL_680_CONFIG.chassis.totalMassKg, VANWALL_680_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc-lmdh') return [LC_LMDH_CONFIG.chassis.totalMassKg, LC_LMDH_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r33-jgtc') return [NISSAN_R33_CONFIG.chassis.totalMassKg, NISSAN_R33_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r32-jtcc') return [NISSAN_R32_CONFIG.chassis.totalMassKg, NISSAN_R32_CONFIG.chassis.inertia.yaw];
@@ -1091,11 +1103,17 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   'lc-gt3': LC_GT3_CONFIG,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
   'mx5-gt4': MX5_GT4_CONFIG,
+  'aston-vantage-gte': ASTON_VANTAGE_GTE_CONFIG,
+  'porsche-911-rsr': PORSCHE_911_RSR_CONFIG,
+  'ferrari-488-gte': FERRARI_488_GTE_CONFIG,
+  'nissan-gtr-gt1': NISSAN_GTR_GT1_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,
   'mtr-496r': MTR_496R_CONFIG,
   'zonda-c12r': ZONDA_C12R_CONFIG,
   'ligier-jsp4': LIGIER_JSP4_CONFIG,
   'audi-r8-hit': AUDI_R8_HIT_CONFIG,
+  'oreca-07': ORECA_07_CONFIG,
+  'vanwall-680': VANWALL_680_CONFIG,
   'lc-lmdh': LC_LMDH_CONFIG,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG,

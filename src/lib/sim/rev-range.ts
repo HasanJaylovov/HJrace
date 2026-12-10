@@ -29,6 +29,10 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "ligier-jsp4") return [6300, 6830];
   // The R8's wheel and dash LEDs, the first at 8100 rpm, all lit at 9300 [spec digital_instruments.ini]
   if (carId === "audi-r8-hit") return [8100, 9300];
+  // The Oreca's wheel LEDs, the first at 5900 rpm, all lit at 8700 [spec digital_instruments.ini]
+  if (carId === "oreca-07") return [5900, 8700];
+  // The 680's wheel LEDs, the first at 3100 rpm, all lit at 7600 [spec digital_instruments.ini]
+  if (carId === "vanwall-680") return [3100, 7600];
   // The LC-LMDH's lights come on late, as the 963's do, the first at 89 % of the limiter [963], up to the engine speed
   // its regulated power curve is set on (the lights' last stage) [claim]
   if (carId === "lc-lmdh") return [7350, 8100];
@@ -56,6 +60,16 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "bmw-m6-gt3") return [4900, 6500];
   // The MX-5's data has no shift lights: up to its 7250 rpm up-shift [spec drivetrain.ini AUTO_SHIFTER UP], from 1000 below [est]
   if (carId === "mx5-gt4") return [6250, 7250];
+  // The Vantage GTE's wheel LEDs, the first at 6700 rpm, all eight lit at 7450, flashing from 7500 [spec digital_instruments.ini]
+  if (carId === "aston-vantage-gte") return [6700, 7450];
+  // The RSR's shift lights run from 6500 rpm to its limiter light at 8600 [spec digital_instruments.ini]
+  if (carId === "porsche-911-rsr") return [6500, 8600];
+  // The 488's six wheel LEDs, the first at 5250 rpm, all lit at its 6500 rpm up-shift [spec digital_instruments.ini
+  // LED_0–5, drivetrain.ini AUTO_SHIFTER UP]
+  if (carId === "ferrari-488-gte") return [5250, 6500];
+  // The GT-R's six wheel LEDs: green from 5000 rpm, red from 6500, the last at 7500, past its 7250 rpm limiter, so it
+  // shows full at 7000 [spec digital_instruments.ini LED_0–5]
+  if (carId === "nissan-gtr-gt1") return [5000, 7000];
   // The CAT04 has no shift light: up to its 11 600 rpm shift point [spec drivetrain.ini AUTO_SHIFTER UP]
   if (carId === "cat04") return [10_000, 11_600];
   // A kart has no shift light and one gear: the lights climb to just under its 16 000 rpm limiter [est]

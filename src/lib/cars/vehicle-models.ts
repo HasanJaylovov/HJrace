@@ -25,6 +25,10 @@ import { LIGIER_JSP4_SIM_PROFILE, createLigierJsp4Sim } from "@/lib/sim/proto/Li
 import { LIGIER_JSP4_CONFIG } from "@/lib/sim/proto/LigierJsp4Config";
 import { AUDI_R8_HIT_SIM_PROFILE, createAudiR8HitSim } from "@/lib/sim/proto/AudiR8HitSim";
 import { AUDI_R8_HIT_CONFIG } from "@/lib/sim/proto/AudiR8HitConfig";
+import { ORECA_07_SIM_PROFILE, createOreca07Sim } from "@/lib/sim/proto/Oreca07Sim";
+import { ORECA_07_CONFIG } from "@/lib/sim/proto/Oreca07Config";
+import { VANWALL_680_SIM_PROFILE, createVanwall680Sim } from "@/lib/sim/proto/Vanwall680Sim";
+import { VANWALL_680_CONFIG } from "@/lib/sim/proto/Vanwall680Config";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -43,6 +47,14 @@ import { BMW_M6_GT3_SIM_PROFILE, createBmwM6Gt3Sim } from "@/lib/sim/gt3/BmwM6Gt
 import { BMW_M6_GT3_CONFIG } from "@/lib/sim/gt3/BmwM6Gt3Config";
 import { MX5_GT4_SIM_PROFILE, createMx5Gt4Sim } from "@/lib/sim/gt3/Mx5Gt4Sim";
 import { MX5_GT4_CONFIG } from "@/lib/sim/gt3/Mx5Gt4Config";
+import { ASTON_VANTAGE_GTE_SIM_PROFILE, createAstonVantageGteSim } from "@/lib/sim/gt3/AstonVantageGteSim";
+import { ASTON_VANTAGE_GTE_CONFIG } from "@/lib/sim/gt3/AstonVantageGteConfig";
+import { PORSCHE_911_RSR_SIM_PROFILE, createPorsche911RsrSim } from "@/lib/sim/gt3/Porsche911RsrSim";
+import { PORSCHE_911_RSR_CONFIG } from "@/lib/sim/gt3/Porsche911RsrConfig";
+import { FERRARI_488_GTE_SIM_PROFILE, createFerrari488GteSim } from "@/lib/sim/gt3/Ferrari488GteSim";
+import { FERRARI_488_GTE_CONFIG } from "@/lib/sim/gt3/Ferrari488GteConfig";
+import { NISSAN_GTR_GT1_SIM_PROFILE, createNissanGtrGt1Sim } from "@/lib/sim/gt3/NissanGtrGt1Sim";
+import { NISSAN_GTR_GT1_CONFIG } from "@/lib/sim/gt3/NissanGtrGt1Config";
 import { F12007_SIM_PROFILE, createF12007Sim } from "@/lib/sim/f1-2007/F12007Sim";
 import { F12007_CONFIG } from "@/lib/sim/f1-2007/F12007Config";
 import { CAT04_SIM_PROFILE, createCat04Sim } from "@/lib/sim/fs/Cat04Sim";
@@ -233,6 +245,32 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     gt3Cockpit: false,
     floorSparks: false,
   },
+  // Yezhrod's Oreca 07: its only body is its ported GLB, which brings its own cameras
+  "oreca-07": {
+    id: "oreca-07",
+    classId: "proto",
+    createSim: (track, trackRoot) => createOreca07Sim(track, trackRoot),
+    limiterRpm: ORECA_07_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: ORECA_07_SIM_PROFILE,
+    simProfile: ORECA_07_SIM_PROFILE,
+    rigConfig: ORECA_07_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's 680: its only body is its ported GLB, which brings its own cameras
+  "vanwall-680": {
+    id: "vanwall-680",
+    classId: "proto",
+    createSim: (track, trackRoot) => createVanwall680Sim(track, trackRoot),
+    limiterRpm: VANWALL_680_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: VANWALL_680_SIM_PROFILE,
+    simProfile: VANWALL_680_SIM_PROFILE,
+    rigConfig: VANWALL_680_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
   "lc-lmdh": {
     id: "lc-lmdh",
     classId: "proto",
@@ -373,6 +411,58 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: MX5_GT4_SIM_PROFILE,
     simProfile: MX5_GT4_SIM_PROFILE,
     rigConfig: MX5_GT4_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's Vantage GTE: its only body is its ported GLB, which brings its own cameras
+  "aston-vantage-gte": {
+    id: "aston-vantage-gte",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createAstonVantageGteSim(track, trackRoot, bodyPlan),
+    limiterRpm: ASTON_VANTAGE_GTE_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 9000,
+    tyreSetupRanges: ASTON_VANTAGE_GTE_SIM_PROFILE,
+    simProfile: ASTON_VANTAGE_GTE_SIM_PROFILE,
+    rigConfig: ASTON_VANTAGE_GTE_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's 911 RSR: its only body is its ported GLB, which brings its own cameras
+  "porsche-911-rsr": {
+    id: "porsche-911-rsr",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createPorsche911RsrSim(track, trackRoot, bodyPlan),
+    limiterRpm: PORSCHE_911_RSR_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: PORSCHE_911_RSR_SIM_PROFILE,
+    simProfile: PORSCHE_911_RSR_SIM_PROFILE,
+    rigConfig: PORSCHE_911_RSR_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's 488 GTE Evo: its only body is its ported GLB, which brings its own cameras
+  "ferrari-488-gte": {
+    id: "ferrari-488-gte",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createFerrari488GteSim(track, trackRoot, bodyPlan),
+    limiterRpm: FERRARI_488_GTE_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: FERRARI_488_GTE_SIM_PROFILE,
+    simProfile: FERRARI_488_GTE_SIM_PROFILE,
+    rigConfig: FERRARI_488_GTE_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's GT-R NISMO GT1: its only body is its ported GLB, which brings its own cameras
+  "nissan-gtr-gt1": {
+    id: "nissan-gtr-gt1",
+    classId: "gt3",
+    createSim: (track, trackRoot, bodyPlan) => createNissanGtrGt1Sim(track, trackRoot, bodyPlan),
+    limiterRpm: NISSAN_GTR_GT1_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 8000,
+    tyreSetupRanges: NISSAN_GTR_GT1_SIM_PROFILE,
+    simProfile: NISSAN_GTR_GT1_SIM_PROFILE,
+    rigConfig: NISSAN_GTR_GT1_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

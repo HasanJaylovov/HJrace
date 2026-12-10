@@ -211,6 +211,14 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "bmw-m6-gt3": 566,
   // 450° each way [spec car.ini STEER_LOCK]
   "mx5-gt4": 900,
+  // 240° of rim lock each way [spec car.ini STEER_LOCK]
+  "aston-vantage-gte": 480,
+  // 240° each way [spec car.ini STEER_LOCK]
+  "porsche-911-rsr": 480,
+  // 240° each way [spec car.ini STEER_LOCK]
+  "ferrari-488-gte": 480,
+  // 320° each way [spec car.ini STEER_LOCK]
+  "nissan-gtr-gt1": 640,
   liana: 1080,
   "mtr-496r": 480,
   // 270° each way [spec car.ini STEER_LOCK]
@@ -219,6 +227,10 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "ligier-jsp4": 360,
   // 180° each way [spec car.ini STEER_LOCK]
   "audi-r8-hit": 360,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "oreca-07": 360,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "vanwall-680": 360,
   // 195° each way (390° lock-to-lock, prototype-authentic 360-420° range matching 10.5:1 rack × 18.5° road wheel)
   "lc-lmdh": 390,
   // Twice each car's STEER_LOCK [spec car.ini]

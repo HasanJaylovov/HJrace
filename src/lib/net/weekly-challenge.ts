@@ -372,6 +372,12 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "bmw-m6-gt3": { compound: "soft", tyres: "slicks" },
   // Its one dry compound fills the soft, medium and hard slots
   "mx5-gt4": { compound: "soft", tyres: "slicks" },
+  // Its soft slick, the softest of the three dry compounds it carries
+  "aston-vantage-gte": { compound: "soft", tyres: "soft" },
+  "porsche-911-rsr": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "ferrari-488-gte": { compound: "soft", tyres: "slicks" },
+  "nissan-gtr-gt1": { compound: "soft", tyres: "slicks" },
   "mtr-496r": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "zonda-c12r": { compound: "soft", tyres: "slicks" },
@@ -379,6 +385,10 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "ligier-jsp4": { compound: "soft", tyres: "slicks" },
   // Its Qualy compound fills the soft slot
   "audi-r8-hit": { compound: "soft", tyres: "soft" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "oreca-07": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "vanwall-680": { compound: "soft", tyres: "slicks" },
   "lc-lmdh": { compound: "soft", tyres: "soft" },
   liana: { compound: "soft", tyres: "street" },
   "nissan-r33-jgtc": { compound: "soft", tyres: "soft" },

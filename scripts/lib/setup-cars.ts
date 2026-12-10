@@ -11,11 +11,17 @@ import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
+import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
+import { createFerrari488GteSim } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { createNissanGtrGt1Sim } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { createOreca07Sim } from "../../src/lib/sim/proto/Oreca07Sim";
+import { createVanwall680Sim } from "../../src/lib/sim/proto/Vanwall680Sim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -44,11 +50,17 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   "lc-gt3": (t) => createLcGt3Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
   "mx5-gt4": (t) => createMx5Gt4Sim(t),
+  "aston-vantage-gte": (t) => createAstonVantageGteSim(t),
+  "porsche-911-rsr": (t) => createPorsche911RsrSim(t),
+  "ferrari-488-gte": (t) => createFerrari488GteSim(t),
+  "nissan-gtr-gt1": (t) => createNissanGtrGt1Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),
   "ligier-jsp4": (t) => createLigierJsp4Sim(t),
   "audi-r8-hit": (t) => createAudiR8HitSim(t),
+  "oreca-07": (t) => createOreca07Sim(t),
+  "vanwall-680": (t) => createVanwall680Sim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),

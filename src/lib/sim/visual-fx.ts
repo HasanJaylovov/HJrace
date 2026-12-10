@@ -27,6 +27,8 @@ import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from './proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from './proto/LigierJsp4Config';
 import { AUDI_R8_HIT_CONFIG } from './proto/AudiR8HitConfig';
+import { ORECA_07_CONFIG } from './proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from './proto/Vanwall680Config';
 import { LC_LMDH_CONFIG } from './proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from './classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
@@ -42,6 +44,10 @@ import { VW_SCIROCCO_CONFIG } from './road/VwSciroccoConfig';
 import { AMG_GT3_CONFIG } from './gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from './gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from './gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from './gt3/AstonVantageGteConfig';
+import { PORSCHE_911_RSR_CONFIG } from './gt3/Porsche911RsrConfig';
+import { FERRARI_488_GTE_CONFIG } from './gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from './gt3/NissanGtrGt1Config';
 import { LC25_MODEL_URL, LC26_MODEL_URL, loadLc26Template } from '@/lib/lc26-car-model';
 import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { assetProgress } from '@/lib/loading/asset-progress';
@@ -1990,11 +1996,17 @@ const PORTED_ONLY = {
   'amg-gt3': { url: '/cars/amg-gt3-evo/model/amg-gt3-evo.glb', config: AMG_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['amg-gt3'] },
   'bmw-m6-gt3': { url: '/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb', config: BMW_M6_GT3_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['bmw-m6-gt3'] },
   'mx5-gt4': { url: '/cars/mx5-gt4/model/mx5-gt4.glb', config: MX5_GT4_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mx5-gt4'] },
+  'aston-vantage-gte': { url: '/cars/aston-vantage-gte/model/aston-vantage-gte.glb', config: ASTON_VANTAGE_GTE_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['aston-vantage-gte'] },
+  'porsche-911-rsr': { url: '/cars/porsche-911-rsr/model/porsche-911-rsr.glb', config: PORSCHE_911_RSR_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['porsche-911-rsr'] },
+  'ferrari-488-gte': { url: '/cars/ferrari-488-gte/model/ferrari-488-gte.glb', config: FERRARI_488_GTE_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['ferrari-488-gte'] },
+  'nissan-gtr-gt1': { url: '/cars/nissan-gtr-gt1/model/nissan-gtr-gt1.glb', config: NISSAN_GTR_GT1_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['nissan-gtr-gt1'] },
   liana: { url: '/cars/liana/model/liana.glb', config: SUZUKI_LIANA_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG.liana },
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
   'zonda-c12r': { url: '/cars/zonda-c12r/model/zonda-c12r.glb', config: ZONDA_C12R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['zonda-c12r'] },
   'ligier-jsp4': { url: '/cars/ligier-jsp4/model/ligier-jsp4.glb', config: LIGIER_JSP4_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['ligier-jsp4'] },
   'audi-r8-hit': { url: '/cars/audi-r8-hit/model/audi-r8-hit.glb', config: AUDI_R8_HIT_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['audi-r8-hit'] },
+  'oreca-07': { url: '/cars/oreca-07/model/oreca-07.glb', config: ORECA_07_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['oreca-07'] },
+  'vanwall-680': { url: '/cars/vanwall-680/model/vanwall-680.glb', config: VANWALL_680_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['vanwall-680'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },
   'nissan-r33-jgtc': {
     url: '/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb',

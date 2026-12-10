@@ -1052,10 +1052,16 @@ export type VehicleModelId =
   | "cat04"
   | "bmw-m6-gt3"
   | "mx5-gt4"
+  | "aston-vantage-gte"
+  | "porsche-911-rsr"
+  | "ferrari-488-gte"
+  | "nissan-gtr-gt1"
   | "lc-gt3"
   | "zonda-c12r"
   | "ligier-jsp4"
   | "audi-r8-hit"
+  | "oreca-07"
+  | "vanwall-680"
   | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
@@ -1079,10 +1085,16 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   cat04: true,
   "bmw-m6-gt3": true,
   "mx5-gt4": true,
+  "aston-vantage-gte": true,
+  "porsche-911-rsr": true,
+  "ferrari-488-gte": true,
+  "nissan-gtr-gt1": true,
   "lc-gt3": true,
   "zonda-c12r": true,
   "ligier-jsp4": true,
   "audi-r8-hit": true,
+  "oreca-07": true,
+  "vanwall-680": true,
   ka100: true,
 };
 

@@ -237,6 +237,14 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "bmw-m6-gt3": { front: 0, rear: 1 },
   // The rear wing only, in 10° steps of its angle [spec setup.ini WING_2]
   "mx5-gt4": { front: 0, rear: 10 },
+  // The splitter and the rear wing in their 1° setup clicks [spec setup.ini WING_1, WING_2]
+  "aston-vantage-gte": { front: 1, rear: 1 },
+  // The splitter and the rear wing in their 1° setup clicks [spec setup.ini WING_1, WING_2]
+  "porsche-911-rsr": { front: 1, rear: 1 },
+  // The front element at 1° or 5° (one 4° click) and the rear wing in 1° clicks, 1–12° [spec setup.ini WING_1, WING_2]
+  "ferrari-488-gte": { front: 4, rear: 1 },
+  // No wing adjusters in its setup [spec setup.ini]
+  "nissan-gtr-gt1": { front: 0, rear: 0 },
   // No wings
   liana: { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
@@ -249,6 +257,10 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   // The rear element in its 2° setup clicks, 20–50° [spec setup.ini WING_5]. The front element's 4° clicks [spec setup.ini
   // WING_2] are left out: a front step would turn the fixed element and the diveplanes with it
   "audi-r8-hit": { front: 0, rear: 2 },
+  // The rear wing in its 20-step setup clicks, 0–100 [spec setup.ini WING_2]; the front elements are fixed
+  "oreca-07": { front: 0, rear: 20 },
+  // The splitter and the rear wing in their 1° setup clicks, 0–6° and 1–10° [spec setup.ini WING_1, WING_2]
+  "vanwall-680": { front: 1, rear: 1 },
   // A fixed splitter; the rear wing in half-degree steps over its 1–9° [est]
   "lc-lmdh": { front: 0, rear: 0.5 },
   // Splitter and rear wing in 1° clicks [spec setup.ini WING_0, WING_1]
@@ -289,6 +301,14 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "bmw-m6-gt3": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // 20 l of a 100 l tank [spec car.ini FUEL / MAX_FUEL]
   "mx5-gt4": { defaultKg: 15, minKg: 4, maxKg: 74 },
+  // 30 l of a 110 l tank [spec car.ini FUEL / MAX_FUEL]
+  "aston-vantage-gte": { defaultKg: 22, minKg: 4, maxKg: 81 },
+  // 30 l of a 120 l tank [spec car.ini FUEL / MAX_FUEL]
+  "porsche-911-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
+  // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
+  "ferrari-488-gte": { defaultKg: 22, minKg: 4, maxKg: 67 },
+  // 30 l of a 110 l tank [spec car.ini FUEL / MAX_FUEL]
+  "nissan-gtr-gt1": { defaultKg: 22, minKg: 4, maxKg: 81 },
   // 30 l of a 50 l tank of petrol [spec car.ini FUEL / MAX_FUEL]
   liana: { defaultKg: 22, minKg: 4, maxKg: 37 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
@@ -299,6 +319,10 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "ligier-jsp4": { defaultKg: 15, minKg: 4, maxKg: 74 },
   // 20 l of a 54 l tank [spec car.ini FUEL / MAX_FUEL]
   "audi-r8-hit": { defaultKg: 15, minKg: 4, maxKg: 40 },
+  // 30 l of a 75 l tank [spec car.ini FUEL / MAX_FUEL]
+  "oreca-07": { defaultKg: 22, minKg: 4, maxKg: 55 },
+  // 25 l of a 62.5 l tank [spec car.ini FUEL / MAX_FUEL]
+  "vanwall-680": { defaultKg: 19, minKg: 4, maxKg: 47 },
   // A sprint's fixed 28 kg (≈ 38 l) [est]: the regulations ask for a cell of at least 110 l (Art. 13.14) [spec], 81.4 kg
   // of race fuel, and hold the class to an energy per stint
   "lc-lmdh": { defaultKg: 28, minKg: 5, maxKg: 82 },
@@ -371,6 +395,14 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "bmw-m6-gt3": 15,
   // [spec car.ini STEER_RATIO]
   "mx5-gt4": 15.3,
+  // [spec car.ini STEER_RATIO]
+  "aston-vantage-gte": 15.5,
+  // [spec car.ini STEER_RATIO]
+  "porsche-911-rsr": 11.5,
+  // [spec car.ini STEER_RATIO]
+  "ferrari-488-gte": 11.9,
+  // [spec car.ini STEER_RATIO]
+  "nissan-gtr-gt1": 22.5,
   liana: 15,
   "mtr-496r": 14,
   // [spec car.ini STEER_RATIO]
@@ -379,6 +411,10 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "ligier-jsp4": 15,
   // [spec car.ini STEER_RATIO]
   "audi-r8-hit": 18,
+  // [spec car.ini STEER_RATIO]
+  "oreca-07": 15,
+  // [spec car.ini STEER_RATIO]
+  "vanwall-680": 13,
   // 388.5° (~390°) of rim lock for 18.5° at the road wheels (prototype butterfly wheel)
   "lc-lmdh": 10.5,
   // [spec car.ini STEER_RATIO]

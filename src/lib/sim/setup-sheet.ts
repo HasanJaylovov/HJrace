@@ -42,11 +42,17 @@ import { AMG_GT3_CONFIG } from "./gt3/AmgGt3Config";
 import { LC_GT3_CONFIG } from "./gt3/LcGt3Config";
 import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
 import { MX5_GT4_CONFIG } from "./gt3/Mx5Gt4Config";
+import { ASTON_VANTAGE_GTE_CONFIG } from "./gt3/AstonVantageGteConfig";
+import { PORSCHE_911_RSR_CONFIG } from "./gt3/Porsche911RsrConfig";
+import { FERRARI_488_GTE_CONFIG } from "./gt3/Ferrari488GteConfig";
+import { NISSAN_GTR_GT1_CONFIG } from "./gt3/NissanGtrGt1Config";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
 import { LIGIER_JSP4_CONFIG } from "./proto/LigierJsp4Config";
 import { AUDI_R8_HIT_CONFIG } from "./proto/AudiR8HitConfig";
+import { ORECA_07_CONFIG } from "./proto/Oreca07Config";
+import { VANWALL_680_CONFIG } from "./proto/Vanwall680Config";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
 import { NISSAN_R33_CONFIG } from "./classic/NissanR33Config";
 import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
@@ -70,11 +76,17 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "lc-gt3": "gt3",
   "bmw-m6-gt3": "gt3",
   "mx5-gt4": "gt3",
+  "aston-vantage-gte": "gt3",
+  "porsche-911-rsr": "gt3",
+  "ferrari-488-gte": "gt3",
+  "nissan-gtr-gt1": "gt3",
   "lc-lmdh": "gt3",
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
   "ligier-jsp4": "gt3",
   "audi-r8-hit": "gt3",
+  "oreca-07": "gt3",
+  "vanwall-680": "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
   "copa-montana": "gt3",
   // No wings, no ERS: the GT3 sheet
@@ -238,11 +250,17 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "lc-gt3": LC_GT3_CONFIG as unknown as CarPhysicsConfig,
   "bmw-m6-gt3": BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   "mx5-gt4": MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
+  "aston-vantage-gte": ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
+  "porsche-911-rsr": PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig,
+  "ferrari-488-gte": FERRARI_488_GTE_CONFIG as unknown as CarPhysicsConfig,
+  "nissan-gtr-gt1": NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   "ligier-jsp4": LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
   "audi-r8-hit": AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
+  "oreca-07": ORECA_07_CONFIG as unknown as CarPhysicsConfig,
+  "vanwall-680": VANWALL_680_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r33-jgtc": NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r32-jtcc": NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,
@@ -290,6 +308,33 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
   },
   // Mazda MX-5 NE GT4: bias 40–80 % [spec setup.ini FRONT_BIAS]; the rear wing in 0–10 clicks (base 5)
   "mx5-gt4": { ...rigidBaseline(CONFIGS["mx5-gt4"], "mx5-gt4"), brakeBiasRangePct: [40, 80], rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" } },
+  // Aston Martin V8 Vantage GTE: bias 52–80 % [spec setup.ini FRONT_BIAS]; front splitter 0–4° (base 2°), rear wing 0–10°
+  // (base 6°) [spec setup.ini WING_1, WING_2]
+  "aston-vantage-gte": {
+    ...rigidBaseline(CONFIGS["aston-vantage-gte"], "aston-vantage-gte"),
+    brakeBiasRangePct: [52, 80],
+    frontWing: { label: "frontSplitter", base: 2, min: 0, max: 4, step: 1, unit: "deg" },
+    rearWing: { base: 6, min: 0, max: 10, step: 1, unit: "deg" },
+  },
+  // Porsche 911 RSR: bias 55–70 % [spec setup.ini FRONT_BIAS]; front splitter 0–5° (base 4°), rear wing 0–20° (base
+  // 7°) [spec setup.ini WING_1, WING_2]
+  "porsche-911-rsr": {
+    ...rigidBaseline(CONFIGS["porsche-911-rsr"], "porsche-911-rsr"),
+    brakeBiasRangePct: [55, 70],
+    frontWing: { label: "frontSplitter", base: 4, min: 0, max: 5, step: 1, unit: "deg" },
+    rearWing: { base: 7, min: 0, max: 20, step: 1, unit: "deg" },
+  },
+  // Ferrari 488 GTE Evo: bias 50–80 % [spec setup.ini FRONT_BIAS]; the front element at 1° or 5° (base 5°), the rear
+  // wing 1–12° (base 8°) [spec setup.ini WING_1, WING_2]
+  "ferrari-488-gte": {
+    ...rigidBaseline(CONFIGS["ferrari-488-gte"], "ferrari-488-gte"),
+    brakeBiasRangePct: [50, 80],
+    frontWing: { base: 5, min: 1, max: 5, step: 4, unit: "deg" },
+    rearWing: { base: 8, min: 1, max: 12, step: 1, unit: "deg" },
+  },
+  // Nissan GT-R NISMO GT1: its bias set in the cockpit in 0.5 % steps [spec brakes.ini ADJUST_STEP], over the class's
+  // range (the data names none); no wing adjusters [spec setup.ini]
+  "nissan-gtr-gt1": rigidBaseline(CONFIGS["nissan-gtr-gt1"], "nissan-gtr-gt1"),
   // LC-LMDH: rear wing 1.0–9.0° in 0.5° clicks (base 5.5°), BBW bias 48–68% (0.2% steps)
   "lc-lmdh": {
     ...rigidBaseline(CONFIGS["lc-lmdh"], "lc-lmdh"),
@@ -316,6 +361,25 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
     toeFrontDeg: -0.04,
     toeRearDeg: 0.06,
     rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" },
+  },
+  // Oreca 07: its adjuster, 52–80 % [spec setup.ini FRONT_BIAS]; its static toe (ORECA_07_SIM_PROFILE); the rear wing
+  // 0–100 in steps of 20 (base 80) [spec setup.ini WING_2, aero.ini WING_2 ANGLE]
+  "oreca-07": {
+    ...rigidBaseline(CONFIGS["oreca-07"], "oreca-07"),
+    brakeBiasRangePct: [52, 80],
+    toeFrontDeg: 0,
+    toeRearDeg: 0.2,
+    rearWing: { base: 80, min: 0, max: 100, step: 20, perClick: 20, unit: "click" },
+  },
+  // Vanwall Vandervell 680: its adjuster, 50–80 % [spec setup.ini FRONT_BIAS]; its static toe (VANWALL_680_SIM_PROFILE);
+  // the splitter 0–6° and the rear wing 1–10° in 1° clicks, both set 4 [spec setup.ini WING_1, WING_2, aero.ini ANGLE]
+  "vanwall-680": {
+    ...rigidBaseline(CONFIGS["vanwall-680"], "vanwall-680"),
+    brakeBiasRangePct: [50, 80],
+    toeFrontDeg: -0.08,
+    toeRearDeg: 0,
+    frontWing: { base: 4, min: 0, max: 6, step: 1, unit: "deg" },
+    rearWing: { base: 4, min: 1, max: 10, step: 1, unit: "deg" },
   },
   // Chevrolet Copa Montana: its adjuster [spec setup.ini FRONT_BIAS]: the setup's 40-80 % is of the line pressure, on
   // the bigger front pistons 61.6-90.6 % of the torque, here on the 0.2 % clicks through the default 79.0; the rear
@@ -381,8 +445,11 @@ const ENGINE_MAP_CARS: ReadonlySet<VehicleModelId> = new Set([
   "lc-gt3",
   "bmw-m6-gt3",
   "mx5-gt4",
+  "ferrari-488-gte",
+  "nissan-gtr-gt1",
   "lc-lmdh",
   "audi-r8-hit",
+  "oreca-07",
   "mtr-496r",
   "ligier-jsp4",
   "copa-montana",
@@ -399,10 +466,16 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "lc-gt3",
   "bmw-m6-gt3",
   "mx5-gt4",
+  "aston-vantage-gte",
+  "porsche-911-rsr",
+  "ferrari-488-gte",
+  "nissan-gtr-gt1",
   "lc-lmdh",
   "mtr-496r",
   "ligier-jsp4",
   "audi-r8-hit",
+  "oreca-07",
+  "vanwall-680",
   "copa-montana",
   "cat04",
 ]);
@@ -692,6 +765,15 @@ const dampers = (): SetupParam[] => {
   ];
 };
 
+/**
+ * A third element's packer: its gap from static ride, 1 to 80 mm, or up to the car's own gap where that sits higher (the
+ * Oreca 07's rear packer, 82 mm up)
+ */
+function packerParam(key: "heavePackerFrontMm" | "heavePackerRearMm", label: SetupLabel, gapM: number): SetupParam {
+  const base = Math.round(1000 * gapM);
+  return chassisParam(key, { label, base, min: 1, max: Math.max(80, base), step: 1, format: mm, fx: FX.heavePacker });
+}
+
 const pctOf = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
   chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: signedPct, fx });
 
@@ -920,8 +1002,8 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
           ? [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
               pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
-              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
-              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              packerParam("heavePackerFrontMm", "frontThirdPacker", susp.front.heave.packerGap),
+              packerParam("heavePackerRearMm", "rearThirdPacker", susp.rear.heave.packerGap),
             ]
           : []),
       ],
@@ -1053,8 +1135,8 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
             params: [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
               pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
-              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
-              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              packerParam("heavePackerFrontMm", "frontThirdPacker", susp.front.heave.packerGap),
+              packerParam("heavePackerRearMm", "rearThirdPacker", susp.rear.heave.packerGap),
               pctOf("heaveBumpFrontPct", "frontThirdBump", FX.bump),
               pctOf("heaveBumpRearPct", "rearThirdBump", FX.bump),
               pctOf("heaveFastBumpFrontPct", "frontThirdFastBump", FX.fastBump),

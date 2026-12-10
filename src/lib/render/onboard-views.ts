@@ -29,6 +29,17 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   "bmw-m6-gt3": { fromEye: [0, 0, 0.62], pitchDeg: -5, fovDeg: 58 },
   // Past its wheel, under the windscreen's top edge [est, checked in the car]
   "mx5-gt4": { fromEye: [0, 0.02, 0.7], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.58 m ahead of the eye), 13 cm under the roof's front edge; the dash top 14 cm
+  // below the lens takes about a third of the picture
+  "aston-vantage-gte": { fromEye: [0, 0.02, 0.62], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel, as the M6's [est]
+  "porsche-911-rsr": { fromEye: [0, 0, 0.62], pitchDeg: -5, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.67 m ahead of the eye), 10 cm under the windscreen; the dash's LED bar, 9 cm
+  // further on and 13 cm down, stays under the view
+  "ferrari-488-gte": { fromEye: [0, 0, 0.7], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.46 m ahead of the eye), 5 cm under the windscreen, the dash top 12 cm below the
+  // lens [measured on nissan-gtr-gt1.glb]
+  "nissan-gtr-gt1": { fromEye: [0, 0.02, 0.52], pitchDeg: -4, fovDeg: 58 },
   // Past its wheel (whose paddles reach 0.42 m ahead of the eye) and over the dash cowl, which stays just under the
   // view, the windscreen 7 cm above the lens: its dash runs 0.35 m out to the screen's foot, a third of the picture
   "lc-gt3": { fromEye: [0, -0.03, 0.56], pitchDeg: -5, fovDeg: 58 },
@@ -43,6 +54,12 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Past its wheel (whose rim reaches 0.48 m ahead of the eye), 9 cm under the roof's front edge, where the windscreen
   // starts 0.72 m ahead of the eye; the dash top is 19 cm below the lens
   "audi-r8-hit": { fromEye: [0, 0.04, 0.56], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.46 m ahead of the eye), 6 cm under the windscreen, which slopes down from 0.38 m
+  // ahead of the eye; the dash top is 14 cm below the lens
+  "oreca-07": { fromEye: [0, 0, 0.55], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.45 m ahead of the eye), under the windscreen, which runs from over the eye to
+  // 1.09 m ahead of it; the wheel's top is 7 cm below the lens
+  "vanwall-680": { fromEye: [0, 0.04, 0.53], pitchDeg: -4, fovDeg: 58 },
   // Framed over the wheel rim with clear sightline under the low prototype windscreen
   "lc-lmdh": { fromEye: [0, -0.02, 0.15], pitchDeg: -5, fovDeg: 58 },
   liana: { fromEye: [0, 0, 0.61], pitchDeg: -6, fovDeg: 58 },

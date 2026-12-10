@@ -18,11 +18,17 @@ import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
 import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from '../../src/lib/sim/gt3/AstonVantageGteConfig';
+import { PORSCHE_911_RSR_CONFIG } from '../../src/lib/sim/gt3/Porsche911RsrConfig';
+import { FERRARI_488_GTE_CONFIG } from '../../src/lib/sim/gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from '../../src/lib/sim/gt3/NissanGtrGt1Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
 import { AUDI_R8_HIT_CONFIG } from '../../src/lib/sim/proto/AudiR8HitConfig';
+import { ORECA_07_CONFIG } from '../../src/lib/sim/proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from '../../src/lib/sim/proto/Vanwall680Config';
 import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '../../src/lib/sim/classic/NissanR32Config';
@@ -44,6 +50,8 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'zonda-c12r': ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   'ligier-jsp4': LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
   'audi-r8-hit': AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
+  'oreca-07': ORECA_07_CONFIG as unknown as CarPhysicsConfig,
+  'vanwall-680': VANWALL_680_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,
@@ -55,6 +63,10 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'copa-montana': COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig,
   'mx5-gt4': MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
+  'aston-vantage-gte': ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
+  'porsche-911-rsr': PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig,
+  'ferrari-488-gte': FERRARI_488_GTE_CONFIG as unknown as CarPhysicsConfig,
+  'nissan-gtr-gt1': NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig,
   'f1-2007': F12007_CONFIG as unknown as CarPhysicsConfig,
   cat04: CAT04_CONFIG as unknown as CarPhysicsConfig,
 };

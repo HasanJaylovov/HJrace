@@ -581,6 +581,90 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From oreca-07.glb: the twin projectors each side (lights.ini LIGHT_0), the brake lamps up the wing's endplates and
+  // low beside the diffuser (BRAKE_0), and the tail-light strips outboard of the diffuser (LIGHT_1)
+  "oreca-07": {
+    halfWidthM: 0.69,
+    heightM: 0.49,
+    frontZM: 2.0,
+    rearHalfWidthM: 0.89,
+    rearHeightM: 0.78,
+    rearZM: -2.24,
+    flareSizeM: 0.22,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.89, 0.775, -2.24, 0.14],
+      [0.77, 0.15, -2.24, 0.1],
+      [0.65, 0.14, -2.23, 0.06],
+    ]),
+    measured: true,
+  },
+  // From vanwall-680.glb: the headlamps' main beams (lights.ini LIGHT_0, its light strip 0.2 m above them), the tail-light
+  // strips down the rear bodywork (LIGHT_1), and the lamps on the rear wing's endplates, brake lamps with the rain light
+  // above them (BRAKE_0, LIGHT_10)
+  "vanwall-680": {
+    halfWidthM: 0.78,
+    heightM: 0.3,
+    frontZM: 2.15,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.5,
+    rearZM: -2.14,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.5, -2.14, 0.14],
+      [0.956, 0.93, -2.155, 0.1],
+    ]),
+    measured: true,
+  },
+  // From aston-vantage-gte.glb: the outer headlamps (lights.ini LIGHT_0, the inner pair LIGHT_1 runs 12 cm inboard of
+  // them, the endurance lamps LIGHT_2 low in the grille), the tail lamps, which are also the brake lamps (BRAKE_0 and
+  // BRAKE_1, lit dim while running), and the rain light on the centre line under the diffuser (LIGHT_3)
+  "aston-vantage-gte": {
+    halfWidthM: 0.73,
+    heightM: 0.56,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.59,
+    rearHeightM: 0.77,
+    rearZM: -1.99,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.59, 0.771, -1.99, 0.14],
+      [0, 0.463, -2.23, 0.07],
+    ]),
+    measured: true,
+  },
+  // From ferrari-488-gte.glb: the main beams (lights.ini LIGHT_1, outboard of the projectors LIGHT_3), the tail lights
+  // (BRAKE_0) and the rain light on the centre line (LIGHT_2)
+  "ferrari-488-gte": {
+    halfWidthM: 0.7,
+    heightM: 0.56,
+    frontZM: 2.14,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.78,
+    rearZM: -1.8,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.777, -1.8, 0.14],
+      [0, 0.556, -1.98, 0.08],
+    ]),
+    measured: true,
+  },
+  // From nissan-gtr-gt1.glb: the outer headlamps (lights.ini LIGHT_0; the inner pair, LIGHT_1, sit 8 cm inboard of them)
+  // and the tail-light clusters, which are also the brake lamps (LIGHT_2, BRAKE_0)
+  "nissan-gtr-gt1": {
+    halfWidthM: 0.69,
+    heightM: 0.59,
+    frontZM: 1.75,
+    rearHalfWidthM: 0.55,
+    rearHeightM: 0.75,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,
@@ -703,6 +787,25 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearZM: -2.31,
     flareSizeM: 0.26,
     rearFlareSizeM: 0.18,
+    measured: true,
+  },
+  // From porsche-911-rsr.glb: the headlamps on the front wings (lights.ini LIGHT_5, the flashing main beam, in the
+  // housings of LIGHT_2 and LIGHT_3), the tail-light strips (LIGHT_0), the brake lamps behind them (BRAKE_0) and the
+  // rain light on the centre line (LIGHT_1)
+  "porsche-911-rsr": {
+    halfWidthM: 0.7,
+    heightM: 0.63,
+    frontZM: 1.63,
+    rearHalfWidthM: 0.63,
+    rearHeightM: 0.68,
+    rearZM: -1.95,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.629, 0.679, -1.951, 0.14],
+      [0.594, 0.66, -2.048, 0.12],
+      [0, 0.747, -2.182, 0.08],
+    ]),
     measured: true,
   },
   "porsche-934-rsr": {
