@@ -62,6 +62,11 @@ interface ExpectedSound {
   sound: CarSoundSource;
   maxIdleRpm: number;
   authorLevels?: true;
+  /**
+   * A bank whose cockpit plays next to nothing on a shut throttle up to these revs, as its source does: the cockpit's
+   * overrun layer is checked from there to the limiter
+   */
+  quietShutIntToRpm?: number;
 }
 
 const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
@@ -73,8 +78,10 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "bmw-m6-gt3": { sound: BMW_M6_GT3_SOUND, maxIdleRpm: 2200 },
   // Its idle at 1210 rpm [spec engine.ini MINIMUM]
   "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
-  // Its idle at 2300 rpm [spec engine.ini MINIMUM]
-  "ferrari-488-gte": { sound: FERRARI_488_GTE_SOUND, maxIdleRpm: 2400 },
+  // Its idle at 2300 rpm [spec engine.ini MINIMUM]. On a shut throttle its cockpit idle fades out as its first overrun
+  // loop fades in at 2400 rpm: 30 dB under its full-throttle level at 2000-2400 rpm in the FMOD runtime (29-31 dB as
+  // ported), 13-16 dB from 2800 rpm
+  "ferrari-488-gte": { sound: FERRARI_488_GTE_SOUND, maxIdleRpm: 2400, quietShutIntToRpm: 2500 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
@@ -142,7 +149,7 @@ const repoBanks = new Set(
   [...REPO_CAR_IDS].flatMap((id) => [carById(id as CarId).sound.id, ...(carById(id as CarId).skins ?? []).flatMap((s) => (s.sound ? [s.sound.id] : []))])
 );
 const gitIgnored = (path: string): boolean => spawnSync("git", ["check-ignore", "-q", path]).status === 0;
-for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
+for (const [bankId, { sound, maxIdleRpm, authorLevels, quietShutIntToRpm }] of seenBanks) {
   const relDir = join("public", sound.assetDir.replace(/^\/+|\/+$/g, ""));
   const manifestPath = join(relDir, "manifest.json");
   if (!existsSync(manifestPath) && (!repoBanks.has(bankId) || gitIgnored(manifestPath))) {
@@ -188,7 +195,8 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         const own = (entries as Own[]).every((e) => e.throttle && e.gain);
         const pedal = layer === "on" ? 1 : 0;
         const holes: number[] = [];
-        for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
+        const from = view === "int" && layer === "off" ? Math.max(maxIdleRpm, quietShutIntToRpm ?? 0) : maxIdleRpm;
+        for (let r = from; r <= sound.limiterRpm; r += 50) {
           const layerSum = tables.reduce((sum, t) => sum + lerpTable(t, r), 0);
           const viewSum = own ? (entries as Own[]).reduce((sum, e) => sum + lerpTable(e.gain!, r) * lerpTable(e.throttle!, pedal), 0) : 0;
           if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
@@ -369,12 +377,15 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
   // (a view's gear change may be one its source leaves silent, listed in `silentEvents` by itself (`gear_down_ext`) or with
-  // the view's whole gear event (`gear_ext`), as long as the other view has it)
+  // the view's whole gear event (`gear_ext`), as long as the other view has it; so may a view's backfire (the Porsche 911
+  // RSR's cockpit one, `backfire_int`), as long as the other view has one)
   const silentEvents = m.silentEvents ?? [];
   const viewHas = (r: string, v: string) =>
     roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
+  const silentBackfire = (r: string) =>
+    /^backfire_(int|ext)$/.test(r) && silentEvents.includes(r) && (roles.has("backfire_int") || roles.has("backfire_ext"));
   const hasRole = (r: string) =>
-    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
+    roles.has(r) || silentBackfire(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),

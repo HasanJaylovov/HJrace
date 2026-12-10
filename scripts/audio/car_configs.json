@@ -902,6 +902,48 @@
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
     }
   },
+  "ferrari-488-gte": {
+    "outDir": "public/cars/ferrari-488-gte/audio",
+    "limiterRpm": 6810,
+    "idleRpm": 2300,
+    "sourceDescription": "Yezhrod's Ferrari 488 GTE Evo (its sfx/yzd_ferrari_488_gte_evo.bank, sound by CorsaMode), used with permission",
+    "intBank": "yezhrod/src/Ferrari_488_GTE_Evo_Pack_by_Yezhrod_1.1/content/cars/yzd_ferrari_488_gte_evo/sfx/yzd_ferrari_488_gte_evo.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 }, "trackDb": {"6dc80217": -4, "0ca5f9af": -1} },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true,
+      "wrappedLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0, "Event Cone Angle": 0.0, "Distance": 1.5 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "turbo": { "event": "turbo", "fixed": { "bov": 1.0 }, "bovDb": { "int": 2.05, "ext": 4.24 } },
+      "spatialDb": { "transmission": -6.55, "gear_int": -5.48, "gear_ext": -2.75, "backfire_ext": 2.14, "skid_int": -2.17, "skid_ext": -1.01, "tractioncontrol_int": -11.38, "tractioncontrol_ext": -0.61, "wind": -2.34, "wheel": -1.46, "bodywork": -1.61, "turbo": -3.33 },
+      "outsideDb": { "transmission": 1.15, "wind": 1.1, "wheel": -1.98, "bodywork": 0.85, "turbo": 1.14 },
+      "trackEffects": true,
+      "deriveLimiter": true,
+      "silent": { "limiter": { "decay": 0.0, "Event Cone Angle": 0.0 }, "backfire_int": { "throttle": 0.0 } }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.65,
+      "backfire": { "maxGas": 0.4, "minRpm": 6500, "maxRpm": 12000, "triggerGas": 0.8, "volumeIn": 1.0, "volumeOut": 0.8 },
+      "wind": { "speedGain0": 0.0, "speedGain1": 0.00008, "volumeGain": 0.7 },
+      "tyreRolling": { "speedGain0": 0.0008, "speedGain1": 0.0001, "volumeGain": 0.8 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.5, "riseS": 0.01, "holdS": 0.05, "endS": 0.11 } }
+    }
+  },
   "ka100": {
     "outDir": "public/cars/ka100/audio",
     "limiterRpm": 16000,

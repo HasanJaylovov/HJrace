@@ -1844,7 +1844,8 @@ def port_engine_from_bank(
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
-                                                          in_step=bool(spec.get("voicesInStep"))))
+                                                          in_step=bool(spec.get("voicesInStep")),
+                                                          wrapped_loops=bool(spec.get("wrappedLoops"))))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
@@ -2377,6 +2378,38 @@ def port_events_from_bank(
             "peak": round(float(np.abs(clip).max()), 3), "gain": round(gain_at_raw / c, 6), "rate": round(rate, 5),
         }
 
+    def layered_oneshot(role: str, view: str, event: str, insts: list[dict[str, Any]], values: dict[str, float]) -> dict[str, Any]:
+        """One one-shot of the recordings an event starts together on one trigger (not a multi, which picks one): each
+        at its level against the view's engine, its pitch and its tracks' effects, summed as the runtime sums them"""
+        parts: list[np.ndarray] = []
+        names: list[str] = []
+        for inst in insts:
+            sname, raw = bank.get(wav_of(inst))
+            used_samples.add(f"oneshot:{sname}")
+            names.append(sname)
+            x = ensure_2d(raw)
+            stages = fx_of(inst, values)
+            if stages:
+                x = apply_track_effects(np.concatenate([x, np.zeros((RATE, x.shape[1]), np.float32)]), [(1.0, [(1.0, stages)])], 1.0)
+            rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
+            if abs(rate - 1.0) > 1e-6:
+                t = np.arange(int(len(x) / rate)) * rate
+                x = np.stack([np.interp(t, np.arange(len(x)), x[:, k]) for k in range(x.shape[1])], axis=1).astype(np.float32)
+            parts.append(at_view(view, event, instrument_level_db(tables, inst, values)) * x)
+        ch = max(p.shape[1] for p in parts)
+        mix = np.zeros((max(len(p) for p in parts), ch), np.float32)
+        for p in parts:
+            mix[: len(p)] += p if p.shape[1] == ch else np.repeat(p, ch, axis=1)
+        clip = prepare_oneshot(mix)
+        # (the levels are in the mix: playing the clip at `gain` is the mix as it is)
+        c = float(np.abs(clip).max()) / max(1e-9, float(np.abs(mix).max()))
+        fn = f"oneshot_{role}.ogg"
+        out_ch = encode_ogg(ffmpeg, clip, out_dir / fn, quality=4)
+        return {
+            "file": fn, "fsbName": " + ".join(names), "role": role, "channels": out_ch, "seconds": round(len(clip) / RATE, 3),
+            "peak": round(float(np.abs(clip).max()), 3), "gain": round(1.0 / c, 6), "rate": 1.0,
+        }
+
     def port_transmission_recordings(tr: dict[str, Any], insts: list[dict[str, Any]]) -> None:
         """The transmission as an event that picks its recording by speed: a loop per recording, each silent off its
         range of the speed sheet, at its gain over speed there and its playback rate (speed / its root, its pitch
@@ -2594,6 +2627,11 @@ def port_events_from_bank(
                     print(f"[port_ac_bank] {gear[view]}: nothing sounds at state {state}, no {role}_{view}")
                     manifest.setdefault("silentEvents", []).append(f"{role}_{view}")
                     continue
+                if not multis and len(active) > 1:
+                    # (recordings layered on the change, started together: the Ferrari 488 GTE Evo's cockpit up-shift,
+                    # two shift sounds and the paddle's click; one one-shot of their mix)
+                    manifest["oneshots"].append(layered_oneshot(f"{role}_{view}", view, gear[view], active, values))
+                    continue
                 if len(active) + len(multis) != 1:
                     raise ValueError(f"{gear[view]}: {len(active)} recordings and {len(multis)} multi instruments at state {state}")
                 if multis:
@@ -2638,6 +2676,13 @@ def port_events_from_bank(
             "throttleGain": {}, "chance": {}, "pitchJitterSt": {},
         }
         for view in ("int", "ext"):
+            if view not in bf:
+                # A view whose backfire event plays nothing (the Porsche 911 RSR's cockpit one; list it under `silent`):
+                # no one-shots, and the player never plays one there
+                section["throttleGain"][view] = [[0.0, 0.0], [1.0, 0.0]]
+                section["chance"][view] = 0.0
+                section["pitchJitterSt"][view] = 0.0
+                continue
             insts = [i for i in event_instruments(tables, bf[view]) if i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{bf[view]}: not one multi instrument")
@@ -2789,9 +2834,16 @@ def port_events_from_bank(
         if bovs:
             mu = bovs[0]
             # `bovDb`: the blow-off's own offset from the loop, measured against the runtime (the event's spatialDb and
-            # outsideDb are fitted to its loop)
-            bov_db = float(tb.get("bovDb", 0.0))
-            values = {**held, boost: max(0.0, mu["sheet"][1]), "throttle": 0.0}
+            # outsideDb are fitted to its loop); one number, or one per view (the Ferrari 488 GTE Evo's blow-off is 2.2 dB
+            # louder against its loop outside than in the cockpit)
+            bov_spec = tb.get("bovDb", 0.0)
+            bov_db = lambda view: float(bov_spec[view] if isinstance(bov_spec, dict) else bov_spec)
+            # (at its range's start, or where it is loudest in the range when it fades in there: the Ferrari 488 GTE
+            # Evo's comes in over the first 0.07 bar of its range and goes out over the last 0.13)
+            start = max(0.0, mu["sheet"][1])
+            at_boost = lambda b: instrument_level_db(tables, mu, {**held, boost: float(b), "throttle": 0.0})
+            loudest = max(np.linspace(start, min(mu["sheet"][2], bmax), 41)[:-1], key=at_boost)
+            values = {**held, boost: start if at_boost(start) >= at_boost(loudest) - 0.01 else float(loudest), "throttle": 0.0}
             db0 = instrument_level_db(tables, mu, values)
             ts = _curve_grid(0.0, 1.0, _curve_points(tables, mu, "throttle") or [(0.0, 0, 0), (1.0, 0, 0)])
             mix["bovBelow"] = round(min(mu["sheet"][2], bmax), 4)
@@ -2801,7 +2853,7 @@ def port_events_from_bank(
                     sub = tables.insts[g]
                     rate = 2.0 ** ((instrument_pitch_st(tables, mu, values) + sub["pitch"]) / 12.0)
                     manifest["oneshots"].append(oneshot(f"blowoff_{view}", int(tables.wav_index[sub["wav"]]),
-                                                        at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"] + bov_db), rate, n,
+                                                        at_view(view, tb["event"], db0 + FMOD_INST_VOLUME_TIMES * sub["volumeDb"] + bov_db(view)), rate, n,
                                                         stages=fx_of(mu, values)))
         bov_from = tb.get("bovFrom")
         if bov_from:
@@ -3756,6 +3808,20 @@ def _bus_chain(tables: FmodEventTables, bus: bytes, master: bytes) -> list[dict[
     return None
 
 
+def multi_as_loop(tables: FmodEventTables, rec: dict[str, Any]) -> dict[str, Any] | None:
+    """A multi instrument whose playlist is one looping recording, as that recording would play on its own on the
+    multi's sheet (`engineFromBank.wrappedLoops`): the multi's ranges, curves, autopitch, fades and tracks, the entry's
+    volume and pitch added to the multi's (as on a backfire multi's recordings). None for any other instrument"""
+    playlist = rec.get("playlist") or []
+    if rec["wav"] is not None or len(playlist) != 1:
+        return None
+    sub = tables.insts.get(playlist[0])
+    if not sub or sub.get("wav") is None or sub["wav"] not in tables.wav_index or sub.get("loop", 0) == 0:
+        return None
+    return {**rec, "wav": sub["wav"], "loop": sub["loop"], "playlist": [],
+            "volumeDb": float(rec["volumeDb"]) + float(sub["volumeDb"]), "pitch": float(rec["pitch"]) + float(sub["pitch"])}
+
+
 def event_sheet_instruments(tables: FmodEventTables, ev_guid: bytes, gates: dict[str, list[tuple[float, float]]] | None = None,
                             depth: int = 0) -> list[dict[str, Any]]:
     """Every instrument an event plays from its parameter sheets, and those of the events it nests (event instruments,
@@ -3864,7 +3930,7 @@ def _points_on(tables: FmodEventTables, rec: dict[str, Any], param: str) -> list
 
 def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, float] | None = None,
                      effects: bool = False, bus_pitch: bool = False, track_db: dict[str, float] | None = None,
-                     pitch_st: float = 0.0, in_step: bool = False) -> dict[str, Any]:
+                     pitch_st: float = 0.0, in_step: bool = False, wrapped_loops: bool = False) -> dict[str, Any]:
     """One view's engine as its event mixes it (see the section above), in bank_engine_view's shape: per layer its
     throttle gain and its recordings (sample, root, gain over rpm, start offset; `rate` for one that does not follow the
     revs), with `notes` on what was left out or approximated. Raises ValueError when nothing on the event loops with rpm.
@@ -3875,7 +3941,9 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     through a bus whose guid (hex, as the tables print it) starts with the key: what a track's own panner does to its
     level, which this port does not read, measured against the runtime. `pitch_st`: the event instance's own pitch
     (semitones, a view's `pitch`), which transposes every recording on it. `in_step` (`voicesInStep`): each voice carries
-    its `startKey`, so merge_one_pitch_voices adds the copies of a recording that start together as amplitudes"""
+    its `startKey`, so merge_one_pitch_voices adds the copies of a recording that start together as amplitudes.
+    `wrapped_loops` (`wrappedLoops`): a multi instrument holding one looping recording is that recording's loop
+    (multi_as_loop); other multis are left out"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:
@@ -3891,6 +3959,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     rpm_hi = float(pinfo[rpm]["max"]) if rpm in pinfo else 20000.0
     notes: dict[str, list[str]] = {"oneShot": [], "multi": [], "silent": [], "fixedRate": [], "pitchCurve": [], "throttleFit": []}
     recs = event_sheet_instruments(tables, ev_guid)
+    if wrapped_loops:
+        recs = [multi_as_loop(tables, r) or r for r in recs]
     # The throttle axis: every curve point and range edge on it, and steps between
     t_marks = {round(float(t), 4) for t in np.linspace(0.0, 1.0, 41)}
     for rec in recs:
