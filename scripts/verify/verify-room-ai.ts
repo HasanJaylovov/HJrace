@@ -596,6 +596,46 @@ if (!circuit) {
     Math.random = realRandom;
   }
 
+  section('an early chequered flag with only AI cars racing: they take it at the leader\'s lap, not the race\'s own');
+  {
+    const realRandom = Math.random;
+    Math.random = seededRng(3);
+    const h = new RoomRaceHarness(track, root, { trackId: TRACK, vehicle: 'lc26', aiDrivers: 2, laps: 4 });
+    for (let i = 0; i < 30; i++) h.step();
+    h.startRace(1000);
+    // The players' cars crawl round (as with a host running the race from outside): no player takes the flag first, and
+    // the AI cars get past them
+    for (const side of h.sides()) side.car.aiSpeedCapMs = 8;
+    let flaggedAtLaps: number | null = null;
+    for (let i = 0; i < 60 * 400; i++) {
+      h.step();
+      const race = h.host.race;
+      const f = h.host.frame;
+      if (!race || !f || f.phase !== 'racing') continue;
+      // Twenty seconds in, the race director calls it
+      if (flaggedAtLaps === null && f.raceTimeS > 20) {
+        race.runDirector(() => {});
+        const flag = race.showFlag({ kind: 'chequered' });
+        race.setRaceFlag(flag ?? undefined);
+        flaggedAtLaps = flag?.laps ?? null;
+      }
+      if (h.host.result?.final) break;
+    }
+    const botClocks = (h.roomAi.current?.field as unknown as { cars: { code: string; ai: unknown; clock: { lapsDone: number } }[] } | undefined)?.cars.filter((c) => c.ai).map((c) => c.clock.lapsDone) ?? [];
+    const rows = h.host.result?.rows ?? [];
+    const bots = rows.filter((r) => r.peer.startsWith('bot_'));
+    check('the chequered flag is out after the leader\'s lap', flaggedAtLaps === 1, String(flaggedAtLaps));
+    check(
+      'the AI cars take it there and the result goes final',
+      h.host.result?.final === true && bots.length === 2 && bots.every((r) => r.timeS !== null && !r.dnf && r.laps === flaggedAtLaps),
+      JSON.stringify(rows),
+    );
+    check('and stop racing there (no lap on after it)', botClocks.length === 2 && botClocks.every((n) => n === flaggedAtLaps), JSON.stringify(botClocks));
+    h.host.mp.abortRace();
+    for (let i = 0; i < 10; i++) h.step();
+    Math.random = realRandom;
+  }
+
   section('a room race with six AI cars (#328): host and guest, RISE short, direct links (the harness has no room server)');
   {
     /** Racing frames' wall time per step (host and guest both stepped), ms: median */

@@ -1843,8 +1843,9 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
-   * The room race's clock before each update: its race time (s), whether anyone took the flag, and a timed race's lap
-   * count once its time is up (the room race's own, race-session.ts `lapsToRun`; null before and in a race over laps)
+   * The room race's clock before each update: its race time (s), whether anyone took the flag, and the laps the race
+   * ends at once that is fixed short of its own: a timed race's count once its time is up, an early chequered flag's
+   * (race-session.ts `endLaps`; null while neither)
    */
   public setRoomClock(raceTimeS: number, flagOut: boolean, finalLaps: number | null = null): void {
     if (!this.room) return;
@@ -1867,7 +1868,8 @@ export class AiOpponentField implements AiRace {
    */
   private lapsToRunNow(): number {
     const limitS = this.timeLimitS;
-    if (limitS === null) return this.raceLaps;
+    // (a room's race over laps ends sooner under an early chequered flag)
+    if (limitS === null) return Math.min(this.raceLaps, this.room?.finalLaps ?? Infinity);
     if (this.room) return this.room.finalLaps ?? TIMED_RACE_MAX_LAPS;
     if (this.phase === 'lights' || this.raceTimeS < limitS) {
       this.finalLaps = null;
@@ -5181,12 +5183,14 @@ export class AiOpponentField implements AiRace {
       }
       if (finished) {
         if (car.isPlayer && !this.room) this.phase = 'finished';
-        const missed = this.pitLane && car.ai ? this.pitStopsRequired - car.pitStops : 0;
+        // (a private room's host judges every car's stops itself, mandatory-stops.ts)
+        const missed = this.pitLane && car.ai && !this.room ? this.pitStopsRequired - car.pitStops : 0;
         if (missed > 0) {
           this.raceControl.penalise(this.raceTimeS, car.code, 30 * missed, 'pit_stop_missed', tx('game.pit.stopMissed', { count: missed }), false);
         } else if (
           this.pitLane &&
           car.ai &&
+          !this.room &&
           requiresTwoDryCompounds(this.twoDryCompounds, this.pitStopsRequired) &&
           !twoDryCompoundRuleSatisfied(car.compoundsUsed)
         ) {

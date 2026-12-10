@@ -3,13 +3,17 @@
  * coordinates room-level settings and private-room qualifying (server-enforced private only), while the race itself
  * runs directly between their browsers (src/lib/sim/multiplayer-sync.ts).
  *
- * Sockets (GET /api/rooms/<CODE>?role=host&token=<secret>[&kind=private|public] or ?role=guest), JSON text messages:
+ * Sockets (GET /api/rooms/<CODE>?role=host&token=<secret>[&kind=private|public] or ?role=guest), JSON text messages. Either
+ * may add `&key=<64 hex>`, a room password's key (src/lib/net/room-key.ts): the host's sets the room's password (none
+ * without), and a guest gets in only with the same key.
  *   server -> host   { t: "welcome", iceServers }            the room is open under this code
+ *                                                             (`locked: true` when it took the host's password key)
  *                    { t: "taken" }                           another device already hosts this code (then closed)
  *                    { t: "signal", from: <guest>, data }     a guest's offer or candidate
  *                    { t: "left", id: <guest> }               a guest's socket closed
  *   server -> guest  { t: "welcome", id, iceServers }         the host is here: send the offer
  *                    { t: "nohost" } | { t: "full" }          nobody hosts this code / the room is full (then closed)
+ *                    { t: "password", wrong }                 the room has a password: none given, or `wrong` (then closed)
  *                    { t: "kicked", reason }                  the host took this guest out of the room (then closed); a
  *                                                             guest whose token was kicked is told so if it comes back
  *                    { t: "signal", data }                    the host's answer or candidate
@@ -78,6 +82,11 @@ export const MAX_GUESTS = MAX_CARS - 1;
  * goes back to direct at DIRECT_BACK_CARS, not at once, so a player coming and going doesn't flip it to and fro
  */
 export const DIRECT_MAX_CARS = 8;
+/**
+ * Spectators a room takes besides its cars (`watch=1`). They take no grid seat and never go through this object's
+ * relay: the room's host passes the cars on to them over WebRTC, from its own upload, so it is kept to a few
+ */
+export const MAX_WATCHERS = 4;
 export const DIRECT_BACK_CARS = 6;
 /** Pings and pongs one socket may send per second in a server-relayed room (each car pings every 2 s, all answer) */
 const MAX_CLOCK_PER_S = 40;
@@ -95,7 +104,7 @@ const MAX_LAP_MS = 10_000_000;
 /** `proto`: the game's PROTOCOL_VERSION, from the socket's address (an older game says none) */
 type Attachment =
   | { role: "host"; peerId?: string; vehicle?: VehicleModelId; proto?: number }
-  | { role: "guest"; id: string; peerId?: string; token?: string; vehicle?: VehicleModelId; proto?: number }
+  | { role: "guest"; id: string; peerId?: string; token?: string; vehicle?: VehicleModelId; proto?: number; watch?: true }
   | { role: "refused" };
 
 function asRoomVehicle(raw: unknown): VehicleModelId | undefined {
@@ -135,6 +144,9 @@ const GUEST_TOKENS_KEY = "guestTokens";
 const MAX_GUEST_TOKENS = 128;
 const guestTag = (id: string) => `g:${id}`;
 const STATE_KEY = "roomState";
+/** The room password's key as its host sent it (absent: no password) */
+const ROOM_KEY = "roomKey";
+const ROOM_KEY_RE = /^[0-9a-f]{64}$/;
 
 function defaultRoomState(kind: RoomKind): RoomSessionState {
   return {
@@ -158,6 +170,9 @@ function defaultRoomState(kind: RoomKind): RoomSessionState {
     participants: [],
   };
 }
+
+/** A spectator's mark, kept when a guest's attachment is written again */
+const watchOf = (who: Exclude<Attachment, { role: "refused" }>): { watch?: true } => (who.role === "guest" && who.watch ? { watch: true } : {});
 
 function attachmentOf(ws: ServerSocket): Attachment | null {
   const a = ws.deserializeAttachment() as Attachment | null;
@@ -246,8 +261,10 @@ export class RoomServer {
     if (role !== "host" && role !== "guest") return new Response("Bad role", { status: 400 });
     if (role === "host" && !TOKEN_RE.test(token)) return new Response("Bad token", { status: 400 });
     const v = Number(url.searchParams.get("v"));
+    const key = url.searchParams.get("key") ?? "";
+    const watch = role === "guest" && kind === "private" && url.searchParams.get("watch") === "1";
     const pair = new workers.WebSocketPair();
-    await this.connect(role, token, pair[1], kind, Number.isInteger(v) && v > 0 && v < 256 ? v : undefined);
+    await this.connect(role, token, pair[1], kind, Number.isInteger(v) && v > 0 && v < 256 ? v : undefined, ROOM_KEY_RE.test(key) ? key : undefined, watch);
     return new Response(null, { status: 101, webSocket: pair[0] } as ResponseInit);
   }
 
@@ -337,7 +354,15 @@ export class RoomServer {
   }
 
   /** Takes a new socket into the room as its host or a guest, or tells it why not and closes it */
-  async connect(role: "host" | "guest", token: string, server: ServerSocket, kind: RoomKind = "private", proto?: number): Promise<void> {
+  async connect(
+    role: "host" | "guest",
+    token: string,
+    server: ServerSocket,
+    kind: RoomKind = "private",
+    proto?: number,
+    key?: string,
+    watch = false,
+  ): Promise<void> {
     const refuse = (message: unknown) => {
       this.state.acceptWebSocket(server, ["refused"]);
       server.serializeAttachment({ role: "refused" } satisfies Attachment);
@@ -371,20 +396,29 @@ export class RoomServer {
         fresh.participants = ["host"];
         await this.saveRoomState(fresh);
       }
+      // The host's password for the room, as it opens it (again): none without a key
+      if (key) await this.state.storage.put(ROOM_KEY, key);
+      else await this.state.storage.delete(ROOM_KEY);
       this.state.acceptWebSocket(server, [HOST_TAG]);
       server.serializeAttachment({ role: "host", ...(proto !== undefined ? { proto } : {}) } satisfies Attachment);
       if (freshHost) await this.setRelayMode("direct", false);
       const relay = await this.updateRelayMode();
-      send(server, { t: "welcome", iceServers: await this.iceServers(this.env), relay });
+      send(server, { t: "welcome", iceServers: await this.iceServers(this.env), relay, ...(key ? { locked: true } : {}) });
       return;
     }
 
     const activeHostCount = this.state.getWebSockets(HOST_TAG).filter((ws) => attachmentOf(ws)?.role === "host").length;
     if (activeHostCount === 0) return refuse({ t: "nohost" });
+    const roomKey = await this.state.storage.get<string>(ROOM_KEY);
+    if (roomKey && key !== roomKey) return refuse({ t: "password", wrong: key !== undefined });
     const guestToken = TOKEN_RE.test(token) ? token : undefined;
     // A guest the host kicked stays out while the room lasts
     if (guestToken && ((await this.state.storage.get<string[]>(BARRED_KEY)) ?? []).includes(guestToken)) return refuse({ t: "kicked", reason: "host_kicked" });
-    const activeGuests = this.state.getWebSockets().filter((ws) => attachmentOf(ws)?.role === "guest");
+    // A spectator counts against the spectators, a driver against the grid's seats
+    const activeGuests = this.state.getWebSockets().filter((ws) => {
+      const a = attachmentOf(ws);
+      return a?.role === "guest" && (a.watch === true) === watch;
+    });
     const replacedGuests = guestToken
       ? activeGuests.filter((ws) => {
           const oa = attachmentOf(ws);
@@ -393,7 +427,8 @@ export class RoomServer {
       : [];
     // The host and its guests: as many as the circuit's grid seats, MAX_CARS at most
     const seats = roomSeatsOn((await this.loadRoomState()).settings.trackId);
-    if (activeGuests.length - replacedGuests.length >= Math.min(MAX_GUESTS, seats - 1)) return refuse({ t: "full" });
+    const room = watch ? MAX_WATCHERS : Math.min(MAX_GUESTS, seats - 1);
+    if (activeGuests.length - replacedGuests.length >= room) return refuse({ t: "full" });
     const replacedIds: string[] = [];
     const replacedKeys = new Set<string>();
     // The same guest back on a new socket: demote before closing so a half-open socket never triggers full or
@@ -409,7 +444,13 @@ export class RoomServer {
     }
     const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
     this.state.acceptWebSocket(server, [guestTag(id)]);
-    server.serializeAttachment({ role: "guest", id, ...(guestToken ? { token: guestToken } : {}), ...(proto !== undefined ? { proto } : {}) } satisfies Attachment);
+    server.serializeAttachment({
+      role: "guest",
+      id,
+      ...(guestToken ? { token: guestToken } : {}),
+      ...(proto !== undefined ? { proto } : {}),
+      ...(watch ? { watch: true as const } : {}),
+    } satisfies Attachment);
     if (guestToken) await this.rememberGuestToken([id], guestToken);
     const roomState = await this.loadRoomState();
     let participantsChanged = false;
@@ -441,12 +482,16 @@ export class RoomServer {
     send(server, { t: "welcome", id, iceServers: await this.iceServers(this.env), settings: roomState.settings, relay });
   }
 
-  /** The players in the room now (its host and guests), leaving out a socket being closed */
-  private playerSockets(gone?: ServerSocket): ServerSocket[] {
+  /**
+   * The players in the room now (its host and guests), leaving out a socket being closed. Its spectators only with
+   * `watchers` (the clock messages): they have no car, and the relay never sends them the cars
+   */
+  private playerSockets(gone?: ServerSocket, watchers = false): ServerSocket[] {
     return this.state.getWebSockets().filter((ws) => {
       if (ws === gone) return false;
-      const role = attachmentOf(ws)?.role;
-      return role === "host" || role === "guest";
+      const a = attachmentOf(ws);
+      if (a?.role === "guest" && a.watch && !watchers) return false;
+      return a?.role === "host" || a?.role === "guest";
     });
   }
 
@@ -496,8 +541,8 @@ export class RoomServer {
    * and kept for the tick's bundles. A socket sends for the peer id it joined with; the host also for its AI cars
    */
   private async takeState(ws: ServerSocket, who: Exclude<Attachment, { role: "refused" }>, data: ArrayBuffer): Promise<void> {
-    // A player sends its own car, one packet at a time (a bundle is a relay's)
-    if (who.peerId === undefined || isBundle(data)) return;
+    // A player sends its own car, one packet at a time (a bundle is a relay's); a spectator has none
+    if (who.peerId === undefined || isBundle(data) || (who.role === "guest" && who.watch)) return;
     let memory = this.stateInfo.get(ws);
     if (!memory) {
       memory = new StateInfoMemory();
@@ -551,7 +596,7 @@ export class RoomServer {
     if (!msg || (msg.type !== "ping" && msg.type !== "pong")) return;
     const to = typeof data.to === "string" && PEER_ID_RE.test(data.to) ? data.to : undefined;
     const text = JSON.stringify(to ? { ctl: msg, from: who.peerId, to } : { ctl: msg, from: who.peerId });
-    for (const other of this.playerSockets()) {
+    for (const other of this.playerSockets(undefined, true)) {
       if (other === ws) continue;
       const a = attachmentOf(other);
       if (!a || a.role === "refused" || a.peerId === undefined || (to !== undefined && a.peerId !== to)) continue;
@@ -717,7 +762,7 @@ export class RoomServer {
             const updated: Attachment =
               who.role === "host"
                 ? { role: "host", peerId: who.peerId, ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who) }
-                : { role: "guest", id: who.id, peerId: who.peerId, ...(who.token ? { token: who.token } : {}), ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who) };
+                : { role: "guest", id: who.id, peerId: who.peerId, ...(who.token ? { token: who.token } : {}), ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who), ...watchOf(who) };
             ws.serializeAttachment(updated);
             const roomState = await this.loadRoomState();
             const allowed = isVehicleAllowed(reportedVehicle, roomState.settings, { allowUnspecified: true });
@@ -763,7 +808,7 @@ export class RoomServer {
         const updated: Attachment =
           who.role === "host"
             ? { role: "host", peerId: nextPeerId, ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who) }
-            : { role: "guest", id: who.id, peerId: nextPeerId, ...(who.token ? { token: who.token } : {}), ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who) };
+            : { role: "guest", id: who.id, peerId: nextPeerId, ...(who.token ? { token: who.token } : {}), ...(reportedVehicle ? { vehicle: reportedVehicle } : {}), ...protoOf(who), ...watchOf(who) };
         ws.serializeAttachment(updated);
         if (who.role === "guest" && who.token) await this.rememberGuestToken([who.id, nextPeerId], who.token);
         const roomState = await this.loadRoomState();

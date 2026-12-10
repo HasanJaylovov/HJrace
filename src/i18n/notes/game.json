@@ -658,5 +658,10 @@
   "setupSheet.awdCentreLock": "Garage setting (AWD cars): centre coupling torque split to the front axle.",
   "setupSheet.frontTorsionBar": "Garage setting (sprint kart): front chassis torsion bar stiffness.",
   "setupSheet.frontTrackWidth": "Garage setting (sprint kart): front axle width set with hub spacers.",
-  "setupSheet.rearTrackWidth": "Garage setting (sprint kart): rear axle width set by hub position."
+  "setupSheet.rearTrackWidth": "Garage setting (sprint kart): rear axle width set by hub position.",
+  "raceControl.reasonRaceDirector": "Why race control called, under a penalty or warning in the race control feed: the room's host, acting as race director, gave this call by hand (not the automatic stewards).",
+  "connection.passwordUnsupported": "Error when hosting or joining a private room with a password on a page this browser can't hash passwords on (an insecure http address).",
+  "connection.passwordNeedsServer": "Error when hosting or joining a private room with a password while the room server (which checks passwords) can't be used.",
+  "connection.roomPasswordNeeded": "Shown when joining a private room that has a password without giving one. {code}: the room code.",
+  "connection.roomPasswordWrong": "Shown when the password typed for a private room is wrong. {code}: the room code."
 }

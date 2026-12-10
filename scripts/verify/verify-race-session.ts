@@ -5,12 +5,13 @@
  */
 import "../lib/needs-rise";
 import * as THREE from "three";
-import { GapTimer, LapClock, MultiplayerRace, classificationClosed, classify, raceOrder, type RacerProgress } from "../../src/lib/sim/race-session";
+import { DIRECTOR_CALL_BASE, GapTimer, LapClock, MultiplayerRace, classificationClosed, classify, raceOrder, type RacerProgress } from "../../src/lib/sim/race-session";
 import type { InterpolatedPeerState, RaceStartInfo } from "../../src/lib/sim/multiplayer-sync";
 import {
   buildRaceGrid,
   dedupeDriverCodes,
   normalizeDriverCode,
+  sanitizeControl,
   sanitizePacket,
   sortQualifyingTimes,
   type ControlMessage,
@@ -473,6 +474,85 @@ console.log("Multiplayer: the official result");
   const last = out[out.length - 1];
   check("final 90 s after the first finish, the car still out DNF", last.final && last.rows[2].peer === "other" && last.rows[2].dnf && last.rows[2].laps === 1, JSON.stringify({ n: out.length, final: last.final, rows: last.rows }));
   check("the host shows it too, and the guest has it", closed.resultsOfficial === true && closed.resultsFinal === true && guest.status(guest.frame(lightsOut + 241_000), 50).resultsFinal === true);
+}
+
+console.log("Multiplayer: a host who steps out after its flag still makes the result");
+{
+  type Result = Extract<ControlMessage, { type: "result" }>;
+  const lightsOut = start.lightsStartHostMs + 5000 + start.holdMs;
+  const peer = (id: string, dist: number, last: number | null = null): InterpolatedPeerState =>
+    ({ peerId: id, driverCode: id.toUpperCase().slice(0, 3), teamColorHex: "#000", speedKmh: 100, position: new THREE.Vector3(), name: id, race: { id: "race-1", dist, fin: null, best: null, last } }) as unknown as InterpolatedPeerState;
+  const host = new MultiplayerRace(start, L, "host", { name: "Host", code: "HST", color: "#f00" }, roster);
+  const out: Result[] = [];
+  host.collectResults((r) => out.push(r));
+  host.frame(lightsOut + 10_000);
+  host.ingestPeers([peer("me", 100), peer("other", 90)], 10);
+  host.lapClock.reset(L - 10);
+  host.lapClock.distM = 2 * L + 5;
+  host.lapClock.finishTimeS = 145;
+  host.lapClock.finishLaps = 2;
+  host.status(host.frame(lightsOut + 146_000), 50);
+  check("the host's own flag is in its book", out.length === 1 && !out[0].final);
+  // The host leaves its results screen: the race leaves its session, the frame loop keeps the book (keepBook)
+  check("still needed while the others race", host.keepBook(lightsOut + 150_000, [peer("me", 2 * L - 30, 72_000), peer("other", L + 500, 75_000)]));
+  host.takeFinish("me", { type: "finish", id: "race-1", timeS: 152, penaltyS: 0, laps: 2, bestLapMs: 71_000 });
+  check("a guest's finish after the host left goes in the result", out[out.length - 1].rows.some((r) => r.peer === "me" && r.timeS === 152));
+  check("not final while a car is still out", host.keepBook(lightsOut + 200_000, [peer("other", 2 * L - 300, 75_000)]) && !out[out.length - 1].final);
+  check("final 90 s after the first finish, with no frame from the host's race", !host.keepBook(lightsOut + 236_000, [peer("other", 2 * L - 100, 75_000)]) && out[out.length - 1].final === true);
+  const last = out[out.length - 1];
+  check("the car still out is classified DNF on its laps", last.rows[2]?.peer === "other" && last.rows[2].dnf && last.rows[2].laps === 1, JSON.stringify(last.rows));
+  check("nothing left to keep once final", !host.keepBook(lightsOut + 300_000, []));
+  const log = host.exportLog();
+  check("the laps the others ran while the host was out are logged", (log.laps.get("other") ?? []).some((l) => l.lap === 1 && l.ms === 75_000), JSON.stringify(log.laps.get("other")));
+  const guest = new MultiplayerRace(start, L, "me", { name: "Me", code: "MEE", color: "#0f0" }, roster);
+  check("a guest keeps no book", !guest.keepBook(lightsOut + 150_000, []));
+}
+
+console.log("Multiplayer: the room's host as race director");
+{
+  type Result = Extract<ControlMessage, { type: "result" }>;
+  const lightsOut = start.lightsStartHostMs + 5000 + start.holdMs;
+  const peer = (id: string, dist: number): InterpolatedPeerState =>
+    ({ peerId: id, driverCode: id.toUpperCase().slice(0, 3), teamColorHex: "#000", speedKmh: 100, position: new THREE.Vector3(), name: id, race: { id: "race-1", dist, fin: null, best: null } }) as unknown as InterpolatedPeerState;
+  const host = new MultiplayerRace(start, L, "host", { name: "Host", code: "HST", color: "#f00" }, roster);
+  const guest = new MultiplayerRace(start, L, "me", { name: "Me", code: "MEE", color: "#0f0" }, roster);
+  const out: Result[] = [];
+  const sent: ControlMessage[] = [];
+  host.collectResults((r) => out.push(r));
+  check("no race director before the host says so", !host.directorHost && host.directorCall("me", { kind: "warning" }) === null);
+  host.runDirector((call) => {
+    // As a guest gets it: through the sanitizer
+    const msg = sanitizeControl({ type: "steward", id: "race-1", call });
+    if (msg) sent.push(msg);
+    if (msg?.type === "steward") guest.applyStewardCall(msg.call);
+  });
+  host.frame(lightsOut + 30_000);
+  guest.frame(lightsOut + 30_000);
+  host.ingestPeers([peer("me", 100), peer("other", 90)], 30);
+  const warn = host.directorCall("me", { kind: "warning" });
+  check("a warning by hand, numbered clear of race control's own", warn?.n === DIRECTOR_CALL_BASE + 1 && warn.reason === "race_director" && warn.atS === 30);
+  check("it reaches a guest through the sanitizer", sent.length === 1);
+  check("the warned guest is told", guest.status(guest.frame(lightsOut + 30_500), 50).raceControl?.some((m) => m.kind === "warning") === true);
+  check("a penalty for a car not on the grid is refused", host.directorCall("nobody", { kind: "time_penalty", seconds: 5 }) === null);
+  check("a zero penalty is refused", host.directorCall("me", { kind: "time_penalty", seconds: 0 }) === null);
+  host.directorCall("me", { kind: "time_penalty", seconds: 5 });
+  host.directorCall("me", { kind: "time_penalty", seconds: 10 });
+  check("an overlong penalty is capped", host.directorCall("other", { kind: "time_penalty", seconds: 9999 })?.seconds === 300);
+  // Everyone home: the host first, then the guest 2 s behind on the road, then the other car
+  host.lapClock.reset(L - 10);
+  host.lapClock.distM = 2 * L + 5;
+  host.lapClock.finishTimeS = 145;
+  host.lapClock.finishLaps = 2;
+  host.status(host.frame(lightsOut + 146_000), 50);
+  host.takeFinish("me", { type: "finish", id: "race-1", timeS: 147, penaltyS: 0, laps: 2, bestLapMs: null });
+  const row = out[out.length - 1].rows.find((r) => r.peer === "me");
+  check("the director's penalties are in the official result", row?.penaltyS === 15 && row.timeS === 162, JSON.stringify(row));
+  host.directorCall("other", { kind: "dq" });
+  const dq = out[out.length - 1].rows.find((r) => r.peer === "other");
+  check("a disqualification by hand is in the result", dq?.dq === true, JSON.stringify(dq));
+  check("the director's calls listed", host.directorCalls().map((c) => c.kind).join() === "warning,time_penalty,time_penalty,time_penalty,dq");
+  const exported = host.exportLog().calls.filter((c) => c.reason === "race_director").length;
+  check("and kept for the results file", exported === 5);
 }
 
 const gaps = new GapTimer();

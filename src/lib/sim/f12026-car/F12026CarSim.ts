@@ -4953,6 +4953,8 @@ export class F12026CarSim implements SimulatorCar {
     tr.place(laneM, offsetM);
     this.vehicle.driveKinematic(x, z, yawRad, speedMs);
     this.syncPose();
+    // Its speed as driven (no step runs the telemetry meanwhile): standing in the box reads 0, as a room's host judges stops by it
+    this.telemetry.speedKmh = Math.max(0, speedMs) * 3.6;
   }
 
   /** Out of the pit lane and back on the road at `x`/`z`, rolling at `speedMs`: the physics drive the car again */
