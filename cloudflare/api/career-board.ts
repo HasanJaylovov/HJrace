@@ -1,5 +1,5 @@
 /**
- * The career board (SPEC 7), on the lap boards' database (migration 0024), behind the ONLINE_CAREERS switch:
+ * The career board (SPEC 7), on the lap boards' database (migration 0025), behind the ONLINE_CAREERS switch:
  *   POST /api/careers            { driverKey, name, code, career: CareerBoardPayload }
  *                                -> { ok: true, rank, total, score, seasons } | { ok: false, code, error, taken?, notGrown? }
  *   GET  /api/careers?discipline=&limit=&offset=&name=
@@ -313,7 +313,7 @@ export async function adminClearDriverCareers(db: D1Database, rawName: string): 
 
 /**
  * A barred driver's careers off the board (admin.ts `adminBanDriver`): under the name, and every one their key or
- * account sent under another. Nothing on a database without migration 0024
+ * account sent under another. Nothing on a database without migration 0025
  */
 export async function deleteBannedCareers(db: D1Database, nameKey: string, keyHash: string | null, accountId: string | null): Promise<number> {
   const owners = [...(keyHash ? [`k:${keyHash}`] : []), ...(accountId ? [`a:${accountId}`] : [])];
