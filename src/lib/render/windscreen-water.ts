@@ -70,6 +70,8 @@ const STEP_HZ = 60;
 const LOW_STEP_HZ = 30;
 /** Steps one frame may take at most (a long frame's remainder is let go: the water does not race to catch up) */
 const MAX_STEPS_PER_FRAME = 4;
+/** Drops running faster than this (m/s) have the water map drawn again every frame, between the steps */
+const RUN_DRAWN_MS = 0.02;
 /**
  * The car's acceleration as the drops feel it: the real one (world-frame derivative of the smoothed velocity, so
  * cornering counts as well as braking). Before this the estimate's gain grew with the frame rate (about 3.5x the real
@@ -987,6 +989,13 @@ export class DropletField {
     this.cellOf = new Int32Array(capacity);
     this.dead = new Uint8Array(capacity);
     this.resize(width, height);
+  }
+
+  /** Whether any drop runs faster than `minSpeed` (m/s) */
+  anyRunning(minSpeed: number): boolean {
+    const s2 = minSpeed * minSpeed;
+    for (let i = 0; i < this.count; i++) if (this.vx[i] * this.vx[i] + this.vy[i] * this.vy[i] > s2) return true;
+    return false;
   }
 
   /** A deterministic random number in [0, 1) (the field reproduces a run from the same inputs) */
@@ -2559,9 +2568,13 @@ export class WindscreenWaterPass extends Pass {
         0
       );
     }
-    const due = steps > 0 || sweeps.length > 0;
-    this.mapDirty = due;
-    if (due) {
+    const stepped = steps > 0 || sweeps.length > 0;
+    // A running drop is drawn where it has run to by this frame, every frame it runs: drawn only where the last step
+    // left it, it stands still between steps and jumps on (by a frame's 0, 1 or 2 steps, unevenly, at a frame rate the
+    // steps don't divide), which at speed, with the air driving drops up the glass, reads as a flicker
+    const running = !gpuDrops && field.anyRunning(RUN_DRAWN_MS);
+    this.mapDirty = stepped || running;
+    if (stepped) {
       const stepDt = prime ? 0.1 : stepS;
       if (prime && gpuDrops) gpuDrops.clear();
       for (let s = 0; s < steps; s++) {
@@ -2572,13 +2585,16 @@ export class WindscreenWaterPass extends Pass {
       // one each way), each sweep is a step of no time
       if (!(steps > 0 && sweeps.length === 1)) for (const sweep of sweeps) this.stepWindscreen(0, f, gpuDrops, sweep);
       if (gpuDrops) this.dropGeometry.instanceCount = 0;
-      else this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE);
       if (mode === "windscreen" && !gpuDrops) {
         this.wetGrid.upload();
         const mu = this.u(this.microMaterial);
         mu.uWet.value = this.wetGrid.texture;
         (mu.uWetSize.value as THREE.Vector2).set(this.wetGrid.cols, this.wetGrid.rows);
       }
+    }
+    if (this.mapDirty && !gpuDrops) {
+      const ahead = Math.min(this.pendingDt, stepS);
+      this.uploadDrops(field, mode === "visor" ? VISOR_R_MAX : R_MAX_DRAWN, mode === "visor" ? 1 : DRAW_SCALE, ahead);
     }
     this.microMesh.visible = mode === "windscreen" && !gpuDrops;
     for (const m of this.rainGlass?.meshes ?? []) m.visible = gpuDrops !== null;
@@ -2794,17 +2810,18 @@ export class WindscreenWaterPass extends Pass {
     field.step(dt, rate * dt, 1, { ax: 0, ay: -0.6, airMs: fwd * 0.33 }, null);
   }
 
-  private uploadDrops(field: DropletField, rMax: number, scale: number): void {
+  /** The drops for the water map, each where it has run to `ahead` seconds past the field's last step */
+  private uploadDrops(field: DropletField, rMax: number, scale: number, ahead = 0): void {
     const n = Math.min(field.count, this.dropAttr.count);
     const d = this.dropAttr.array as Float32Array;
     const s = this.stretchAttr.array as Float32Array;
     for (let i = 0; i < n; i++) {
-      d[i * 4] = field.x[i];
-      d[i * 4 + 1] = field.y[i];
-      d[i * 4 + 2] = Math.min(field.r[i] * scale, rMax);
-      d[i * 4 + 3] = field.pin[i];
       const vx = field.vx[i];
       const vy = field.vy[i];
+      d[i * 4] = field.x[i] + vx * ahead;
+      d[i * 4 + 1] = field.y[i] + vy * ahead;
+      d[i * 4 + 2] = Math.min(field.r[i] * scale, rMax);
+      d[i * 4 + 3] = field.pin[i];
       const sp = Math.sqrt(vx * vx + vy * vy);
       const k = Math.min(2.5, sp * 5);
       s[i * 2] = sp > 1e-4 ? (vx / sp) * k : 0;

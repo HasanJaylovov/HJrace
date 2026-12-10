@@ -468,6 +468,15 @@ console.log("\n== A model's own wiper, swept");
   }
 }
 
+{
+  const f = new DropletField(10, 1, 1);
+  f.add(0.5, 0.5, 0.0015);
+  f.step(1 / 60, 0, 1, { ax: 0, ay: -0.5, airMs: 0 }, null);
+  const resting = !f.anyRunning(0.02);
+  for (let i = 0; i < 5; i++) f.step(1 / 60, 0, 1, { ax: 0, ay: 0, airMs: 40 }, null);
+  check("a bead held by the glass is not running; blown by the air at speed it is", resting && f.anyRunning(0.02));
+}
+
 console.log("\n== Wiper timing");
 {
   const st: WindscreenWetState = { dropletDensity: 0, wiperPhase: 0, wiperMode: "intermittent" };
