@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { focusOnHover } from "@/components/menu/useFocusNav";
+import { focusOnHover } from "@/components/menu/focus-hover";
 import { cx, MOTION } from "./styles";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
