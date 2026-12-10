@@ -70,7 +70,7 @@ const check = (name: string, ok: boolean, detail = "") => {
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; type?: string; lengthM: number }[];
 const NO_PIT = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "okayama_drift", "speedvegas_kart"]);
 /** Cars the ladders list that are not in this build yet (ladder.ts `UpcomingCarId`) */
-const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3"];
+const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "oreca-07", "vanwall-680", "porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "nissan-gtr-gt1"];
 /** Upcoming cars that are never a series' only car (not ported yet) */
 const EXTRA_ONLY = ["lc-gt3"];
 /**
@@ -394,7 +394,7 @@ function raceRound(run: CareerRun, playerPlace: number, playerCode = "ZZZ"): Car
   check("without the Touring Cup's car but with the Copa Montana: the Stock Cup", ids(promotionChoices(club, without(fullContent, "nissan-r32-jtcc"))) === "stockCup");
   check("without either tier-1 car: on to tier 2", ids(promotionChoices(club, without(allContent, "nissan-r32-jtcc"))) === "classicGt,protoCup");
   check("a GT4 Cup graduate goes to the GT Challenge", ids(promotionChoices(seriesById("gt4Cup")!, fullContent)) === "gtChallenge_americas,gtChallenge_europe,gtChallenge_asiaPacific");
-  check("...and past it when no GT3 car is there", ids(promotionChoices(seriesById("gt4Cup")!, without(fullContent, "amg-gt3", "bmw-m4-gt3", "bmw-m6-gt3", "lc-gt3"))) === "gt1Legends,protoChallenge");
+  check("...and past it when no GT3 car is there", ids(promotionChoices(seriesById("gt4Cup")!, without(fullContent, "amg-gt3", "bmw-m4-gt3", "bmw-m6-gt3", "lc-gt3"))) === "gte,lmp2,gt1Legends");
   check("Formula Student without the 2007 car: on to Formula 25", ids(promotionChoices(seriesById("formulaStudent")!, without(fullContent, "f1-2007"))) === "formula25");
   check("a walk takes the lowest tier it finds", ids(promotionChoices(seriesById("protoCup")!, without(allContent, "lc-lmdh", "bmw-m4-gt3", "amg-gt3", "bmw-m6-gt3"))) === "grandPrix");
   check("the Prototype Cup still offers both its steps", ids(promotionChoices(seriesById("protoCup")!, allContent)) === "endurance,gt3_americas,gt3_europe,gt3_asiaPacific");

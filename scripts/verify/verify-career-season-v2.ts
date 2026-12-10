@@ -358,8 +358,8 @@ section("round conditions");
       }
   }
   check("the series that existed: the same weather in every round as before", unchanged);
-  const WET = ["formulaClassic", "formula25", "formula26", "gtChallenge", "gt4Cup", "hypercar", "protoSprint", "stockCup"];
-  const DRY = ["formulaStudent", "gt1Legends", "protoChallenge"];
+  const WET = ["formulaClassic", "formula25", "formula26", "gtChallenge", "gt4Cup", "gte", "hypercar", "lmp2", "protoSprint", "stockCup"];
+  const DRY = ["formulaStudent", "gt1Legends"];
   check("new all-weather families get wet rounds", WET.every((f) => wetSeen.get(f)), WET.filter((f) => !wetSeen.get(f)).join(", "));
   check("new dry families never do", DRY.every((f) => !wetSeen.get(f)), DRY.filter((f) => wetSeen.get(f)).join(", "));
 }

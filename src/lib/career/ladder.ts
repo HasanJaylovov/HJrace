@@ -7,11 +7,12 @@
  * Four ladders:
  * - Road: Club Cup (Suzuki Liana) or Coupé Cup (VW Scirocco GTX) → Touring Cup (Nissan R32) or Stock Cup (Chevrolet Copa
  *   Montana) → Classic GT (Nissan R33) or Prototype Cup (MTRacing 496R) → GT3 (BMW M4 / Mercedes-AMG / BMW M6) →
- *   Endurance Prototypes (LC-LMDH) → Grand Prix (2026 Prototype).
+ *   Endurance Prototypes (LC-LMDH / Vanwall 680) → Grand Prix (2026 Prototype).
  * - Historic: Procar Series (BMW M1 Procar) → Group 4 Classic (Porsche 934 RSR) → Can-Am Legends (Chaparral 2D).
  * - Formula: Formula Student (ETSEIB CAT04) → Formula Classic (2007 F1) → Formula 25 (LC25) → Formula 26 (LC26).
  * - Sports Car: GT4 Cup (Mazda MX-5 GT4) or Prototype Sprint (Ligier JS P4) → GT Challenge (GT3 cars, by region) →
- *   GT1 Legends (Pagani Zonda C12R) or Prototype Challenge (MTRacing 496R) → Hypercar (LC-LMDH).
+ *   GTE (Porsche 911 RSR / Ferrari 488 GTE / Aston Martin Vantage GTE), LMP2 (Oreca 07) or GT1 Legends (Pagani Zonda
+ *   C12R / Nissan GT-R GT1) → Hypercar (LC-LMDH / Vanwall 680).
  *
  * The AI field drives the player's own car (ai-opponents.ts), so a series with two cars is raced in the one the player
  * picks, by the whole grid. Calendars use circuits with a pit lane only (pit/pit-lane.ts); a circuit or car this build
@@ -51,8 +52,9 @@ export type CareerSeriesFamily =
   | "gt4Cup"
   | "protoSprint"
   | "gtChallenge"
+  | "gte"
+  | "lmp2"
   | "gt1Legends"
-  | "protoChallenge"
   | "hypercar";
 
 /**
@@ -60,7 +62,18 @@ export type CareerSeriesFamily =
  * ladder can list them without widening `CarId` for the rest of the game. `seriesContent` keeps only the cars a build
  * has, and nothing outside the career ever receives one of these ids
  */
-export type UpcomingCarId = "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "cat04" | "lc-gt3";
+export type UpcomingCarId =
+  | "mx5-gt4"
+  | "copa-montana"
+  | "ligier-jsp4"
+  | "cat04"
+  | "lc-gt3"
+  | "oreca-07"
+  | "vanwall-680"
+  | "porsche-911-rsr"
+  | "ferrari-488-gte"
+  | "aston-vantage-gte"
+  | "nissan-gtr-gt1";
 /**
  * The names of the cars still to come, for the screens of a build without them (a car this build has is named by its
  * own entry, which wins). Car names stay as they are in every language
@@ -71,6 +84,12 @@ export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {
   "ligier-jsp4": "Ligier JS P4",
   cat04: "CAT04 Formula Student",
   "lc-gt3": "LC-GT3",
+  "oreca-07": "Oreca 07",
+  "vanwall-680": "Vanwall Vandervell 680",
+  "porsche-911-rsr": "Porsche 911 RSR",
+  "ferrari-488-gte": "Ferrari 488 GTE Evo",
+  "aston-vantage-gte": "Aston Martin V8 Vantage GTE",
+  "nissan-gtr-gt1": "Nissan GT-R NISMO GT1",
 };
 
 /** The ladder's name for a car still to come; undefined for any other id */
@@ -254,7 +273,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     family: "endurance",
     discipline: "road",
     tier: 4,
-    cars: ["lc-lmdh"],
+    cars: ["lc-lmdh", "vanwall-680"],
     calendar: ["le_mans_82", "spielberg", "watkins_glen", "chang", "istanbul_park", "vir_grand_west", "rwanda_official", "qiddiya", "sebring", "road_america"],
     raceKm: 240,
     grid: 10,
@@ -388,7 +407,9 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     next: [],
     final: true,
   },
-  // ---- Sports Car: GT4 or an entry prototype, GT3 by region, then GT1 or a prototype, to the hypercars
+  // ---- Sports Car: GT4 or an entry prototype, GT3 by region, then GTE, LMP2 or GT1, to the hypercars
+  // The cars added on 10 Dec 2026 (the GTEs, the Oreca, the Vanwall, the GT-R GT1) are listed ahead of their headless
+  // AI races: a pair of theirs stays only if it passes them, as above
   ...(
     [
       ["gt4Cup", "mx5-gt4", ["okayama", "oschersleben", "watkins_glen_short", "grobnik", "chang", "vir_north", "barbagallo"]],
@@ -425,15 +446,16 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     skill: 88,
     promoteTop: 4,
     stops: { long: 1, full: 1 },
-    next: ["gt1Legends", "protoChallenge"],
+    next: ["gte", "lmp2", "gt1Legends"],
   })),
   {
-    id: "gt1Legends",
-    family: "gt1Legends",
+    // The GT cars of Le Mans and IMSA's GTLM before the GT3 rules took over
+    id: "gte",
+    family: "gte",
     discipline: "sportsCar",
     tier: 2,
-    cars: ["zonda-c12r"],
-    calendar: ["sebring", "road_america", "spielberg", "istanbul_park", "okayama"],
+    cars: ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte"],
+    calendar: ["sebring", "le_mans_82", "watkins_glen", "road_america", "vir", "spielberg", "istanbul_park", "chang", "okayama"],
     raceKm: 160,
     grid: 10,
     skill: 88,
@@ -442,13 +464,29 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     next: ["hypercar"],
   },
   {
-    id: "protoChallenge",
-    family: "protoChallenge",
+    // The prototype a step under the hypercars (the Prototype Challenge in the MTRacing 496R before the Oreca came; the
+    // 496R stays in the Road ladder's Prototype Cup)
+    id: "lmp2",
+    family: "lmp2",
     discipline: "sportsCar",
     tier: 2,
-    cars: ["mtr-496r"],
-    calendar: ["sebring", "road_america", "vir_grand_west", "spielberg", "istanbul_park", "chang", "rwanda_official", "watkins_glen"],
+    cars: ["oreca-07"],
+    calendar: ["le_mans_82", "sebring", "spielberg", "watkins_glen", "road_america", "istanbul_park", "chang", "rwanda_official", "vir_grand_west"],
     raceKm: 150,
+    grid: 10,
+    skill: 88,
+    promoteTop: 4,
+    stops: { medium: 1, long: 1, full: 1 },
+    next: ["hypercar"],
+  },
+  {
+    id: "gt1Legends",
+    family: "gt1Legends",
+    discipline: "sportsCar",
+    tier: 2,
+    cars: ["zonda-c12r", "nissan-gtr-gt1"],
+    calendar: ["sebring", "road_america", "spielberg", "istanbul_park", "okayama"],
+    raceKm: 160,
     grid: 10,
     skill: 88,
     promoteTop: 4,
@@ -460,7 +498,7 @@ export const CAREER_SERIES: readonly CareerSeries[] = [
     family: "hypercar",
     discipline: "sportsCar",
     tier: 3,
-    cars: ["lc-lmdh"],
+    cars: ["lc-lmdh", "vanwall-680"],
     calendar: ["le_mans_82", "sebring", "road_america", "watkins_glen", "spielberg", "istanbul_park", "qiddiya", "chang", "rwanda_official"],
     raceKm: 300,
     grid: 10,

@@ -767,8 +767,9 @@ export function nextRound(season: SeasonState): number | null {
  * The new families (career v2) by their nearest existing counterpart: Formula Classic, 25 and 26 as the Grand Prix
  * (Formula 1 races in the rain); the GT Challenge (the GT3 cars) and the GT4 Cup as the GT3 series; the Hypercar (the
  * LMDh) and the Prototype Sprint as the Endurance series; the Stock Cup as the Touring Cup (the road ladder's tier 1:
- * a real racing car on racing tyres). Dry: Formula Student as the Club Cup (the entry tier), GT1 Legends as the classic
- * GT series (1990s GT cars), the Prototype Challenge as the Prototype Cup (the same car)
+ * a real racing car on racing tyres); the GTE series as the GT3 series and the LMP2 as the Endurance series (both raced
+ * at Le Mans on rain tyres). Dry: Formula Student as the Club Cup (the entry tier), GT1 Legends as the classic GT series
+ * (GT cars of the 2000s)
  */
 const ALL_WEATHER: Readonly<Record<CareerSeriesFamily, boolean>> = {
   clubCup: false,
@@ -790,8 +791,9 @@ const ALL_WEATHER: Readonly<Record<CareerSeriesFamily, boolean>> = {
   gt4Cup: true,
   protoSprint: true,
   gtChallenge: true,
+  gte: true,
+  lmp2: true,
   gt1Legends: false,
-  protoChallenge: false,
   hypercar: true,
 };
 

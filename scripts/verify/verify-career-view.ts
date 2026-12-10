@@ -57,7 +57,7 @@ const check = (name: string, ok: boolean, detail = "") => {
 };
 
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; lengthM: number }[];
-const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3"];
+const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "oreca-07", "vanwall-680", "porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "nissan-gtr-gt1"];
 const tracks = new Set(index.map((t) => t.id));
 const ladderCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))];
 /** This build without the upcoming cars (pinned, so the checks keep their meaning as the cars land) */
@@ -90,7 +90,7 @@ console.log("disciplines: start and top");
 // ---- Cars still to come: named by the ladder until they land
 console.log("upcoming car names");
 {
-  const names: Record<string, string> = { "mx5-gt4": "Mazda MX-5 GT4", "copa-montana": "Copa Montana", "ligier-jsp4": "Ligier JS P4", cat04: "CAT04 Formula Student", "lc-gt3": "LC-GT3" };
+  const names: Record<string, string> = { "mx5-gt4": "Mazda MX-5 GT4", "copa-montana": "Copa Montana", "ligier-jsp4": "Ligier JS P4", cat04: "CAT04 Formula Student", "lc-gt3": "LC-GT3", "oreca-07": "Oreca 07", "vanwall-680": "Vanwall Vandervell 680", "porsche-911-rsr": "Porsche 911 RSR", "ferrari-488-gte": "Ferrari 488 GTE Evo", "aston-vantage-gte": "Aston Martin V8 Vantage GTE", "nissan-gtr-gt1": "Nissan GT-R NISMO GT1" };
   for (const id of UPCOMING) check(`${id}: "${names[id]}"`, upcomingCarName(id) === names[id], String(upcomingCarName(id)));
   check("every upcoming id named, nothing else", Object.keys(UPCOMING_CAR_NAMES).sort().join() === [...UPCOMING].sort().join());
   check("a car of this build is no upcoming one (its own name wins)", upcomingCarName("bmw-m4-gt3") === undefined && upcomingCarName("toString") === undefined);
@@ -114,7 +114,9 @@ console.log("the path ahead");
   check("one step before the top: the top is the next, not repeated", end.next.map((s) => s.id).join() === "grandPrix" && end.top.length === 0);
   const sc = newCareer("sportsCar", startingSeries("sportsCar", build)[0].id, build, 9)!;
   const ps = pathAhead(sc, seriesById(sc.season!.seriesId)!, build);
-  check("GT Challenge: GT1 Legends or Prototype Challenge, then Hypercar", ps.next.map((s) => s.id).join() === "gt1Legends,protoChallenge" && ps.top.map((s) => s.id).join() === "hypercar" && ps.between === 0);
+  check("GT Challenge on this build: GT1 Legends (the GTEs and the Oreca still to come), then Hypercar", ps.next.map((s) => s.id).join() === "gt1Legends" && ps.top.map((s) => s.id).join() === "hypercar" && ps.between === 0, ps.next.map((s) => s.id).join());
+  const psf = pathAhead(sc, seriesById(sc.season!.seriesId)!, full);
+  check("GT Challenge with every car: GTE, LMP2 or GT1 Legends, then Hypercar", psf.next.map((s) => s.id).join() === "gte,lmp2,gt1Legends" && psf.top.map((s) => s.id).join() === "hypercar" && psf.between === 0, psf.next.map((s) => s.id).join());
 }
 
 // ---- Fixtures: the stored round scores

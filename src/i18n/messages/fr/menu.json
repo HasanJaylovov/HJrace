@@ -853,8 +853,9 @@
       "gt4Cup": "GT4 Cup",
       "protoSprint": "Prototype Sprint",
       "gtChallenge": "GT Challenge",
+      "gte": "GTE",
+      "lmp2": "LMP2",
       "gt1Legends": "GT1 Legends",
-      "protoChallenge": "Prototype Challenge",
       "hypercar": "Hypercar"
     },
     "region": {
