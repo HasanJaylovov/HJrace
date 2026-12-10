@@ -391,6 +391,14 @@ export interface RacecraftParams {
    * leader's lap within 0.13 s. Too few races to ship on: off until a bigger A/B
    */
   planAids: number;
+  /**
+   * Under the VSC every car holds station behind the nearest car up the road, wherever that car is across it, at least
+   * `VSC_HOLD_GAP_S` back, until the green flag (vsc.ts: no overtaking). A hazard (stopped, spun, crawling, retired), a
+   * car in the pit lane or past the flag holds no place, nor does the player's car against a car it owes a place back
+   * to. 0: off, only a car in its path is followed: one at its own, quicker VSC pace drove past the player's car off
+   * the AI's line, the player keeping a positive delta (#443)
+   */
+  vscHold: number;
 }
 
 export const DEFAULT_RACECRAFT: RacecraftParams = {
@@ -439,6 +447,7 @@ export const DEFAULT_RACECRAFT: RacecraftParams = {
   planPlayerMarginM: 1,
   planDefendReachM: 0.5,
   planAids: 0,
+  vscHold: 1,
 };
 /** The path check's step (s) */
 const PATH_STEP_S = 0.1;
@@ -918,6 +927,8 @@ export const QUALIFYING_GRID_SHOW_S = 8;
 /** AI pace through a yellow zone and a double-yellow one (share of the car's own) */
 export const YELLOW_PACE = 0.93;
 export const DOUBLE_YELLOW_PACE = 0.72;
+/** Under the VSC a car holds station at least this far behind the car ahead (s at its own speed; `vscHold`) */
+const VSC_HOLD_GAP_S = 0.5;
 /**
  * Double yellow: a hazard stopped on the road (under this speed, m/s), going the wrong way, or two hazards within this
  * distance of each other (m); up once its cause has lasted `DOUBLE_ON_S`, down once it has been gone `DOUBLE_OFF_S`
@@ -3095,6 +3106,11 @@ export class AiOpponentField implements AiRace {
       let hazardGap = Infinity;
       let lapper: FieldCar | null = null;
       let lapperGap = Infinity;
+      // Under the VSC nobody passes: the nearest car up the road holding its place, wherever it is across it, is the one
+      // to hold station behind (`vscHold`)
+      const vscHold = vscActive && this.rc.vscHold > 0 && !me.telemetry.pitLane;
+      let stationOn: FieldCar | null = null;
+      let stationGap = Infinity;
       // The car beside us the room below is made for, and where that room puts us
       let roomFor: FieldCar | null = null;
       let roomLat = 0;
@@ -3125,6 +3141,11 @@ export class AiOpponentField implements AiRace {
             hazardGap = ds;
           }
           continue;
+        }
+        // (beside us with its nose ahead of ours counts: we drop back behind it)
+        if (vscHold && ds > 0 && ds < stationGap && this.holdsPlaceUnderVsc(car, other)) {
+          stationOn = other;
+          stationGap = ds;
         }
         // Alongside: keep a car's width of room
         // (the player keeps no racecraft rules: a little more room beside it)
@@ -3438,6 +3459,12 @@ export class AiOpponentField implements AiRace {
       }
       // The pass is done (the other car is behind) or off (it is far ahead again)
       if (craft.passTargetId !== null && (!ahead || ahead.id !== craft.passTargetId)) craft.passTargetId = null;
+      // Under the VSC: station behind the car ahead, wherever it is across the road, half a second back at least. Held to
+      // a car in its path only, a car at its own (quicker) VSC pace drove past the player's car off its line (#443)
+      if (stationOn) {
+        const keepM = Math.max(followGap, CAR_LEN_M + VSC_HOLD_GAP_S * me.vxMs);
+        speedCap = Math.min(speedCap, Math.max(0, stationOn.sim.vxMs + Math.max(-4, (stationGap - keepM) * 0.5)));
+      }
       // Backing off a pass called off: stay out beside the other car's line and drop back behind it before moving back
       // across. Moving back at once, with the run's speed and the corner's braking under way, put the nose into its
       // gearbox. Done once a few metres behind it and no quicker, or once it is gone, alongside or a hazard
@@ -3563,9 +3590,10 @@ export class AiOpponentField implements AiRace {
         }
         biasRate = Math.max(biasRate, 3.2 * wetBiasScale);
       }
-      // Blue flag: pull decisively off the racing line (outside of next corner, or clear side on a straight) and lift
+      // Blue flag: pull decisively off the racing line (outside of next corner, or clear side on a straight) and lift.
+      // (not under the VSC's hold: the car a lap up holds station behind, and the lift slowed the pair to a crawl)
       let blueLift = 1;
-      if (lapper && targetLat === null) {
+      if (lapper && targetLat === null && !vscHold) {
         const y = blueFlagYieldTarget({
           lineLatM: line,
           halfRoadM: half,
@@ -4372,6 +4400,15 @@ export class AiOpponentField implements AiRace {
     }
     return car.hazardMemo;
   }
+  /**
+   * Under the VSC `other` holds its place against `car` (`vscHold`): it races on the road (the caller leaves hazards out),
+   * not in the pit lane or past the flag, and it is not the player's car owing `car` a place it took under the VSC
+   */
+  private holdsPlaceUnderVsc(car: FieldCar, other: FieldCar): boolean {
+    if (other.retired || other.finishTimeS !== null || other.sim.telemetry.pitLane) return false;
+    return !(other.isPlayer && this.yellowPasses.owes(car.code));
+  }
+
   /** The planning pass under way (0: none) and the passes so far */
   private hazardMemoPass = 0;
   private hazardPasses = 0;
