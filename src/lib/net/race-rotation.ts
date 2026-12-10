@@ -8,9 +8,10 @@
  * LONG_RACE_PAIRS, its pair and its time worked out from its slot alone (`longRaceOf`). The race at half past (:30) is
  * the weekly challenge's race pair (weekly-challenge.ts `race`), unless its car has no passed AI plan check on its
  * circuit (WEEKLY_PAIRS_WITHOUT_PLAN): then that week it is dealt from the list like the others. The other races take
- * the pairs of RACE_PAIRS in a shuffled order, a new order every UTC day, with no circuit (venue) and no car twice in a
- * row, around the long and weekly races too. A day's order depends on that day alone (its first race is a long one), so
- * the server works out any race without looking back further.
+ * the pairs of RACE_PAIRS in a shuffled order, a new order every challenge week (Monday 00:00 UTC; every UTC day before
+ * RACE_PAIRS_FROM_MS, `raceListAt`), with no circuit (venue) and no car twice in a row, around the long and weekly races
+ * too. A week's order depends on that week alone (its first race is a long one), so the server works out any race
+ * without looking back further.
  *
  * No three.js, no DOM: the Worker imports this file.
  */
@@ -86,13 +87,12 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (10 Dec 2026: 37 circuits, 21 cars),
- * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day and three times a
- * week (66 here: with the hourly long race, 67 left one pair two runs short in a week, measured 9 Dec 2026; Daytona's two
- * came in on 10 Dec for the Glen's M4 and Oschersleben's M6, a second GT3 there). That is checked over five weeks of
- * races; the shuffle is a fresh one each day, so over a year a few weeks still leave one pair at two runs (six weeks in
- * 2027; the list before Daytona left five, one of them a pair at a single run). Only pairs
- * where:
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (10 Dec 2026: 37 circuits, 21 cars,
+ * 66 pairs), at most three pairs a circuit and the cars in fair shares. From RACE_PAIRS_FROM_MS a week deals 336 races
+ * from it (48 a day between the long and the weekly races) in week-long decks, so every pair runs three times a week or
+ * more: checked for every week of the challenge's rotation. The day-long decks before it held 66 at most (a 67th left a
+ * pair two runs short in a week, and the shuffle being a fresh one each day, seven weeks of 2027 left one at two runs
+ * even so; the week-long decks leave none, measured to 2030 on 10 Dec 2026). Only pairs where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
  *   passed plan check (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track plans their own way, as
@@ -101,9 +101,10 @@ export const RACE_MIN_SEATS = 12;
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec; the
- * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
- * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec; the LMDh's and the AMG's at Daytona and the
- * Copa Montana's at the Glen's short course, for NASCAR's week there, 10 Dec).
+ * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the
+ * hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's, JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at
+ * Sebring, 9 Dec; the LMDh's and the AMG's at Daytona and the Copa Montana's at the Glen's short course, for NASCAR's
+ * week there, 10 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
@@ -227,6 +228,33 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
 /** The key of a pair in WEEKLY_PAIRS_WITHOUT_PLAN */
 export const planKeyOf = (p: Pick<RacePair, "trackId" | "vehicle">): string => `${p.trackId}|${p.vehicle}`;
 
+/**
+ * The Monday the races go to RACE_PAIRS as it stands, dealt in week-long decks: 14 December 2026 00:00 UTC (2026-W51).
+ * The races before it are dealt as they were, from RACE_PAIRS_BEFORE_2026_W51 in day-long decks, because a change to
+ * the list (a pair in or out, even its order) reshuffles every race the list deals: the races players already see on
+ * the Races card, and any they planned for, would change under them mid-day. verify-race-schedule.ts holds the races
+ * before it to a frozen copy. A deploy after this Monday starts the week's new deal at the deploy instead: move it to
+ * the Monday after the deploy then
+ */
+export const RACE_PAIRS_FROM_MS = Date.UTC(2026, 11, 14);
+/** The pairs RACE_PAIRS gained on RACE_PAIRS_FROM_MS (`planKeyOf`) */
+const ADDED_FROM_2026_W51: ReadonlySet<string> = new Set<string>([]);
+/** The list the races were dealt from before RACE_PAIRS_FROM_MS, a day-long deck at a time: RACE_PAIRS, in its order, but the pairs added then */
+export const RACE_PAIRS_BEFORE_2026_W51: readonly RacePair[] = RACE_PAIRS.filter((p) => !ADDED_FROM_2026_W51.has(planKeyOf(p)));
+
+/** A list of the races' pairs and how long its decks deal: a UTC day, or a challenge week (Monday to Monday) */
+export interface RaceList {
+  readonly pairs: readonly RacePair[];
+  readonly deal: "day" | "week";
+}
+const LIST_BEFORE_2026_W51: RaceList = { pairs: RACE_PAIRS_BEFORE_2026_W51, deal: "day" };
+const LIST_FROM_2026_W51: RaceList = { pairs: RACE_PAIRS, deal: "week" };
+
+/** The list the race starting at `startsMs` is dealt from, and its deal (RACE_PAIRS_FROM_MS) */
+export function raceListAt(startsMs: number): RaceList {
+  return startsMs >= RACE_PAIRS_FROM_MS ? LIST_FROM_2026_W51 : LIST_BEFORE_2026_W51;
+}
+
 /** The long races' times (min): one per hour, drawn from its slot (`longRaceOf`) */
 export const LONG_RACE_MINUTES = [30, 35, 40, 45] as const;
 
@@ -322,21 +350,15 @@ function rng(seed: number): () => number {
   };
 }
 
-/** The pairs in the order of deck `deck` of day `day` (a Fisher-Yates shuffle) */
-function deckOf(pairs: readonly RacePair[], day: number, deck: number): RacePair[] {
-  const next = rng(Math.imul(day, 0x9e3779b1) ^ Math.imul(deck + 1, 0x85ebca6b));
+/** The pairs in the order of deck `deck` of the deal seeded `seed` (a Fisher-Yates shuffle) */
+function deckOf(pairs: readonly RacePair[], seed: number, deck: number): RacePair[] {
+  const next = rng(seed ^ Math.imul(deck + 1, 0x85ebca6b));
   const out = [...pairs];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(next() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
-}
-
-/** The pairs a day's shuffle deals: the list but the week's own pair, which runs every hour (a day is in one week) */
-function dealtPairs(day: number, pairs: readonly RacePair[]): RacePair[] {
-  const week = weeklyPair(day * DAY_MS);
-  return pairs.filter((p) => !(p.trackId === week.trackId && p.vehicle === week.vehicle));
 }
 
 /** The long races' deck `deck`: the pool shuffled (a Fisher-Yates shuffle on the deck's own seed) */
@@ -404,33 +426,45 @@ function fixedPairOf(index: number, slotS: number, weekly: boolean): RacePair | 
   return weekly && isWeeklySlot(index, slotS) ? weeklyPair(index * slotS * 1000) : null;
 }
 
-/** The pairs of a day's races, by slot index; the last few days are kept, per list of pairs */
-const dayCaches = new WeakMap<readonly RacePair[], Map<string, Map<number, RacePair>>>();
-const DAY_CACHE_SIZE = 6;
+/** The pairs of a deal's races, by slot index; the last few deals are kept, per list of pairs */
+const dealCaches = new WeakMap<readonly RacePair[], Map<string, Map<number, RacePair>>>();
+const DEAL_CACHE_SIZE = 6;
 /** A dealt pair is not dealt again within this many races, where another fits */
 const RECENT_RACES = 6;
+/** Mixed into a week-long deal's seed, so a week's decks are not the decks of the day it starts on */
+const WEEK_DEAL_SEED = 0x632be5ab;
 
 /**
- * The pairs of every race starting on UTC day `day`, in order. The first is a long race (the previous slot started in
- * the day before, so in an earlier hour), so nothing here depends on another day but for the first race of the next
- * one, which is a long race too. The long races and the weekly races are fixed by their slots (`fixedPairOf`). The other
- * races deal from shuffled decks of the pairs: each takes the first pair left in the deck that clashes with neither the
- * race before nor, before a long or a weekly race, the race after; a deck that runs out of such pairs is topped up with
- * the next.
+ * The pairs of every race of one deal, in order: a UTC day's (`deal` "day") or a challenge week's, Monday to Monday
+ * (`deal` "week"), the deal that `startsMs` is in. Its first race is a long race (the slot before it started in an
+ * earlier hour), so nothing here depends on another deal but for the first race of the next one, which is a long race
+ * too. The long races and the weekly races are fixed by their slots (`fixedPairOf`). The other races deal from shuffled
+ * decks of the pairs: each takes the first pair left in the deck that clashes with neither the race before nor, before
+ * a long or a weekly race, the race after; a deck that runs out of such pairs is topped up with the next.
+ *
+ * A day's deal leaves out the week's own pair, which runs every hour. A week's deal, in a week whose race runs, leaves
+ * out every pair of its car or circuit too: every dealt race is next to a weekly race (with 15-minute slots), so none of
+ * them would fit, and a deck that dealt them in its turn would only pile them up in the hand
  */
-function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<number, RacePair> {
-  let dayCache = dayCaches.get(pairs);
-  if (!dayCache) dayCaches.set(pairs, (dayCache = new Map()));
-  const key = `${slotS}:${day}`;
-  const cached = dayCache.get(key);
+function dealPairs(startsMs: number, slotS: number, pairs: readonly RacePair[], deal: "day" | "week"): Map<number, RacePair> {
+  const fromMs = deal === "week" ? challengeAt(startsMs).startsMs : Math.floor(startsMs / DAY_MS) * DAY_MS;
+  const day = Math.floor(fromMs / DAY_MS);
+  let cache = dealCaches.get(pairs);
+  if (!cache) dealCaches.set(pairs, (cache = new Map()));
+  const key = `${deal}:${slotS}:${day}`;
+  const cached = cache.get(key);
   if (cached) return cached;
+  const seed = deal === "week" ? Math.imul(day, 0x9e3779b1) ^ WEEK_DEAL_SEED : Math.imul(day, 0x9e3779b1);
   const slotMs = slotS * 1000;
-  const first = Math.ceil((day * DAY_MS) / slotMs);
-  const end = Math.ceil(((day + 1) * DAY_MS) / slotMs);
+  const first = Math.ceil(fromMs / slotMs);
+  const end = Math.ceil((fromMs + (deal === "week" ? 7 : 1) * DAY_MS) / slotMs);
   const out = new Map<number, RacePair>();
-  // The week's own pair runs every hour: the shuffle leaves it out (a day is in one challenge week)
-  const dealt = dealtPairs(day, pairs);
-  const weekly = weeklyRaceRuns(day * DAY_MS);
+  // A deal is in one challenge week
+  const weekly = weeklyRaceRuns(fromMs);
+  const week = weeklyPair(fromMs);
+  const dealt = pairs.filter((p) =>
+    deal === "week" && weekly ? !pairsClash(p, week) : !(p.trackId === week.trackId && p.vehicle === week.vehicle),
+  );
   let deck = 0;
   let hand: RacePair[] = [];
   let prev: RacePair | null = null;
@@ -443,8 +477,8 @@ function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<n
       out.set(index, prev);
       continue;
     }
-    // The race after, where it is fixed: a long race (the next day's first among them) or a weekly race. (The next
-    // day's week may differ, but its first race is always a long one)
+    // The race after, where it is fixed: a long race (the next deal's first among them) or a weekly race. (The next
+    // deal's week may differ, but its first race is always a long one)
     const after = fixedPairOf(index + 1, slotS, weekly && index + 1 < end);
     // A pair dealt in the last few races is taken again only when nothing else fits (a fresh deck's first pairs may
     // be the last deck's last)
@@ -456,7 +490,7 @@ function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<n
       // Topped up with the next deck when no pair left in this one fits; the race after is left out only when no pair
       // fits both (never, with these pairs: checked)
       if (pick < 0 && hand.length < dealt.length * 2) {
-        hand = [...hand, ...deckOf(dealt, day, deck++)];
+        hand = [...hand, ...deckOf(dealt, seed, deck++)];
         pick = hand.findIndex((p) => fits(p, ahead, fresh));
       }
       if (pick >= 0) break;
@@ -468,17 +502,20 @@ function dayPairs(day: number, slotS: number, pairs: readonly RacePair[]): Map<n
     if (recent.length > RECENT_RACES) recent.shift();
     out.set(index, prev);
   }
-  dayCache.set(key, out);
-  if (dayCache.size > DAY_CACHE_SIZE) dayCache.delete(dayCache.keys().next().value as string);
+  cache.set(key, out);
+  if (cache.size > DEAL_CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return out;
 }
 
-/** The race of slot `index` (slots of `slotS` seconds): its circuit, car, laps and week */
-export function scheduledRace(index: number, slotS: number = DEFAULT_RACE_SLOT_S, pairs: readonly RacePair[] = RACE_PAIRS): ScheduledRace {
+/**
+ * The race of slot `index` (slots of `slotS` seconds): its circuit, car, laps and week. `pairs`: a list to deal from
+ * instead of the one in force then (`raceListAt`), in that time's deal (for the checks)
+ */
+export function scheduledRace(index: number, slotS: number = DEFAULT_RACE_SLOT_S, pairs?: readonly RacePair[]): ScheduledRace {
   const slot = raceSlot(index, slotS);
-  const day = Math.floor(slot.startsMs / DAY_MS);
+  const list = raceListAt(slot.startsMs);
   const long = isLongRaceSlot(index, slotS) ? longRaceOf(index, slotS) : null;
-  const pair = long?.pair ?? dayPairs(day, slotS, pairs).get(index) ?? weeklyPair(slot.startsMs);
+  const pair = long?.pair ?? dealPairs(slot.startsMs, slotS, pairs ?? list.pairs, list.deal).get(index) ?? weeklyPair(slot.startsMs);
   const week = challengeAt(slot.startsMs).id;
   return {
     index,
