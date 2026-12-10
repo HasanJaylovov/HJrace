@@ -407,11 +407,11 @@ ${PACKAGE_USAGE}
     }
     // Its full force at the wheel, fitted on a lap of RISE as the game's own ports' are (lib/ffb-fit.ts)
     const ffb = await fitFfbReference(profile);
-    if (ffb) {
+    if (!("why" in ffb)) {
       patch = withFfbReference(patch, ffb.referenceNm);
       profile = profileOf(patch);
-      console.log(ffbWords(ffb));
     }
+    console.log(ffbWords(ffb));
 
     // ---- 4. Model, liveries, picture; sound
     const paramsJson = join(work, "params.json");

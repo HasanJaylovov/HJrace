@@ -372,10 +372,8 @@ ${PACKAGE_USAGE}`,
       // Its full force at the wheel, fitted on its lap of RISE as the game's own ports' are (lib/ffb-fit.ts)
       if (physics) {
         const ffb = await fitFfbReference(physics.profile);
-        if (ffb) {
-          physics = { ...physics, file: { ...physics.file, profile: withFfbReference(physics.file.profile as Record<string, unknown>, ffb.referenceNm) } };
-          console.log(ffbWords(ffb));
-        }
+        if (!('why' in ffb)) physics = { ...physics, file: { ...physics.file, profile: withFfbReference(physics.file.profile as Record<string, unknown>, ffb.referenceNm) } };
+        console.log(ffbWords(ffb));
       }
       progress(15, 'physics tested');
     } else console.log(`physics: none of its own${locked ? ' (locked by its author)' : ''}: it drives as ${base}${values.base ? '' : ` (${chooseBaseModel(facts).why})`}`);

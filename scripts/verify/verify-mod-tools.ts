@@ -23,7 +23,9 @@ import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-
 import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
 import { aiCheckWords, withCircuitDefaults } from "../mods/lib/circuit-build";
 import { engineLevelDb, soundLevelWords } from "../mods/lib/sound-level";
-import { fitFfbReference, withFfbReference } from "../mods/lib/ffb-fit";
+import { ffbWords, fitFfbReference, RISE_TRACK_PATH, riseTrackData, withFfbReference } from "../mods/lib/ffb-fit";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
 import { DEFAULT_TRACK_FILE } from "../../src/lib/track-data";
 import type { Lc26AudioManifest } from "../../src/lib/sim/lc26-audio";
@@ -349,8 +351,28 @@ void (async () => {
     );
     check(
       "the wheel's full force fitted on a RISE lap gives the game's fitted cars their own within 30 Nm",
-      fits.every(({ own, fit }) => fit !== null && Math.abs(fit.referenceNm - own) <= 30),
-      fits.map(({ id, own, fit }) => `${id} ${fit?.referenceNm} (own ${own})`).join(", "),
+      fits.every(({ own, fit }) => !("why" in fit) && Math.abs(fit.referenceNm - own) <= 30),
+      fits.map(({ id, own, fit }) => `${id} ${"why" in fit ? fit.why : fit.referenceNm} (own ${own})`).join(", "),
+    );
+    // Without this copy's file: fetched from the launcher's own server (its site mirror), held in memory only
+    const riseJson = readFileSync(DEFAULT_TRACK_FILE, "utf8");
+    const mirror = createServer((req, res) => {
+      if (req.url === RISE_TRACK_PATH) res.writeHead(200, { "content-type": "application/json" }).end(riseJson);
+      else res.writeHead(404).end();
+    });
+    await new Promise<void>((ok) => mirror.listen(0, "127.0.0.1", ok));
+    const site = `http://127.0.0.1:${(mirror.address() as AddressInfo).port}`;
+    const fetched = await riseTrackData({ localFile: null, sites: [{ url: site, name: "the launcher's copy of the site" }] });
+    check("RISE's data comes from the launcher's copy of the site when this copy has none", "raw" in fetched && fetched.from === "RISE Motordrome from the launcher's copy of the site" && fetched.raw.samples.length > 10, "why" in fetched ? fetched.why : fetched.from);
+    const fromMirror = "raw" in fetched ? await fitFfbReference(VEHICLE_MODELS["ligier-jsp4"].simProfile!, fetched) : fetched;
+    check("... and the fit on it is the same as on this copy's", !("why" in fromMirror) && fits.some((f) => f.id === "ligier-jsp4" && !("why" in f.fit) && f.fit.referenceNm === fromMirror.referenceNm), "why" in fromMirror ? fromMirror.why : String(fromMirror.referenceNm));
+    const missing = await riseTrackData({ localFile: null, sites: [{ url: `${site}/nowhere`, name: "the launcher's copy of the site" }, { url: "http://127.0.0.1:9", name: "librecorsa.org" }] });
+    mirror.close();
+    const unfitted = await fitFfbReference(VEHICLE_MODELS["ligier-jsp4"].simProfile!, missing);
+    check(
+      "without it, the fit says why in plain words, and the import's line says the car keeps its base's force",
+      "why" in unfitted && /couldn't be had: the launcher's copy of the site answered 404; librecorsa\.org couldn't be reached/.test(unfitted.why) && /^warning: Its wheel force isn't fitted, so it keeps its base's/.test(ffbWords(unfitted)),
+      "why" in unfitted ? unfitted.why : "fitted",
     );
     const patched = withFfbReference({ config: { chassis: { totalMassKg: 900 } } }, 480) as { config: { chassis: Record<string, number> } };
     check("... and goes into the physics patch beside what it holds", patched.config.chassis.ffbReferenceNm === 480 && patched.config.chassis.totalMassKg === 900);
