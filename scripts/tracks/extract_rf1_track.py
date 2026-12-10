@@ -135,6 +135,9 @@ RF1_TRACKS = {
             # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
             # not the road's (build_blender_track.model_sources)
             'sideRoadWidths': True,
+            # the infield's side roads and the loops the road course doesn't use are the course's road map off the
+            # lap: paved run-off, not the grass the bands called them (ground_kinds)
+            'pavedOffLap': True,
         },
     },
     'valencia': {

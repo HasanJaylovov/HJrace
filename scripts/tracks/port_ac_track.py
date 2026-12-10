@@ -5437,6 +5437,115 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, scan_s
         'meet it: ' + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
 
 
+# `pavedOffLap`: a run-off, gravel or grass face over two kinds of the mod's ground is cut down to pieces this long (m)
+GROUND_KIND_PIECE_M = 1.0
+# a point with none of the mod's ground under it (a painted line lies in a gap in the tarmac, Daytona's yellow line
+# round the oval) takes the kind most of the ground this far round it has (m)
+GROUND_KIND_GAP_M = 0.6
+
+
+def indexed_tris(V):
+    """Triangles laid out one after the other (V, (3m, 3)) as shared points and indices: (points, uint32 indices)"""
+    _, first, inv = np.unique(np.round(V * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    return V[first], inv.reshape(-1).astype(np.uint32)
+
+
+def ground_kinds(extra, soup, off, paved_extra=()):
+    """`pavedOffLap`: the run-off, gravel and grass faces take the kind of the mod's ground under them, piece by
+    piece: run-off over its paved run-off and, with `paved_extra` (its road and kerbs), over those, which off the
+    lap's road are a side road or a loop the layout doesn't use and drove as grass there (collider_meshes keeps a
+    band's kind over them, judged by a face's middle, a face up to 5 m across); grass over its grass, gravel over its
+    gravel (a point in a gap in it the kind round it, GROUND_KIND_GAP_M), the band's kind over nothing. A face over two
+    kinds is cut (its longest edge halved, the heights straight between its corners, so the surface stays as it was)
+    down to GROUND_KIND_PIECE_M, each piece the kind under its middle. The faces are in final space (`off`), `soup`
+    in source space"""
+    band_of = {'Track_Surface_Runoff': 1, 'Track_Surface_Grass': 2, 'Track_Surface_Gravel': 3}
+    out_of = {1: ('Track_Surface_Runoff', {'surface': 'runoff'}), 2: ('Track_Surface_Grass', {'surface': 'grass'}),
+              3: ('Track_Surface_Gravel', {'surface': 'gravel'})}
+    paved = {MAT_RUNOFF} | set(paved_extra)
+    cache = {}
+
+    def kinds(V):
+        """the kind of the mod's ground under each point (source space): 0 none (the band's), 1 run-off, 2 grass,
+        3 gravel"""
+        keys = np.round(V * 1000).astype(np.int64)
+        out = np.zeros(len(V), np.int8)
+        todo = []
+        for j, kk in enumerate(map(tuple, keys)):
+            got = cache.get(kk)
+            if got is None:
+                todo.append(j)
+            else:
+                out[j] = got
+        if todo:
+            todo = np.array(todo)
+            mats = np.full(len(todo), -1)
+            ring = GROUND_KIND_GAP_M * np.array([(math.cos(a), math.sin(a)) for a in np.arange(8) * math.pi / 4])
+            for a, j in enumerate(todo):
+                h = soup.height_near(V[j, 0], V[j, 2], V[j, 1], 1.0)
+                if h is not None:
+                    mats[a] = h[1]
+                    continue
+                round_ = [g[1] for g in (soup.height_near(V[j, 0] + dx, V[j, 2] + dz, V[j, 1], 1.0) for dx, dz in ring)
+                          if g is not None]
+                if round_:
+                    mats[a] = max(set(round_), key=round_.count)
+            got = np.zeros(len(todo), np.int8)
+            got[np.isin(mats, list(paved))] = 1
+            got[mats == MAT_GRASS] = 2
+            got[mats == MAT_GRAVEL] = 3
+            out[todo] = got
+            for j, g in zip(todo, got):
+                cache[tuple(keys[j])] = g
+        return out
+
+    rest, tris, band = [], [], []
+    for name, P, F, extras in extra:
+        if name in band_of:
+            T = np.asarray(P, float)[np.asarray(F, np.int64).reshape(-1, 3)] + off
+            tris.append(T)
+            band.append(np.full(len(T), band_of[name], np.int8))
+        else:
+            rest.append((name, P, F, extras))
+    T = np.concatenate(tris)
+    B = np.concatenate(band)
+    n_in = len(T)
+    pools = {kk: [] for kk in out_of}
+    moved = {}
+    cut = 0
+    while len(T):
+        Kv = kinds(T.reshape(-1, 3)).reshape(-1, 3)
+        Kc = kinds(T.mean(1))
+        Kv = np.where(Kv == 0, B[:, None], Kv)
+        Kc = np.where(Kc == 0, B, Kc)
+        e = np.stack([np.linalg.norm(T[:, a, [0, 2]] - T[:, b, [0, 2]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], 1)
+        done = (Kv == Kc[:, None]).all(1) | (e.max(1) <= GROUND_KIND_PIECE_M)
+        for kk in out_of:
+            sel = done & (Kc == kk)
+            if sel.any():
+                pools[kk].append(T[sel])
+                for b0 in np.unique(B[sel]):
+                    if b0 != kk:
+                        moved[(int(b0), kk)] = moved.get((int(b0), kk), 0) + int((sel & (B == b0)).sum())
+        T, B, e = T[~done], B[~done], e[~done]
+        if not len(T):
+            break
+        cut += len(T)
+        lk = e.argmax(1)
+        a_, b_, c_ = [T[np.arange(len(T)), (lk + j) % 3] for j in range(3)]
+        m_ = (a_ + b_) / 2
+        T = np.concatenate([np.stack([a_, m_, c_], 1), np.stack([m_, b_, c_], 1)])
+        B = np.concatenate([B, B])
+    names = {1: 'run-off', 2: 'grass', 3: 'gravel'}
+    for kk, (name, extras) in out_of.items():
+        if pools[kk]:
+            rest.append((name, *indexed_tris(np.concatenate(pools[kk]).reshape(-1, 3) - off), dict(extras)))
+    log(f'  ground kinds: {n_in} run-off/gravel/grass faces, {cut} cut where the mod\'s ground under them changes, '
+        f'{sum(len(np.concatenate(v)) if v else 0 for v in pools.values())} pieces; moved: '
+        + ', '.join(f'{names[a]} to {names[b]} {v}' for (a, b), v in sorted(moved.items())))
+    return rest
+
+
 def write_physics_glb(extra_meshes, out_path):
     """`--physics-only`: the circuit's hidden physics meshes alone, laid out as write_ac_glb appends them, for
     scripts/tracks/swap-track-physics.mjs to put into its built model in place of the ones it has"""
@@ -6094,6 +6203,9 @@ def build_from_sources(tid, cfg, args, src):
                                  scan_surfaces=bool(cfg.get('scanRunoff')), smooth=cfg.get('modRoadSmooth'))
         elif cfg.get('modRoadSurface'):
             use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
+        if cfg.get('pavedOffLap'):
+            # after the heights are final: the faces are only renamed and cut, their surface kept
+            extra = ground_kinds(extra, soup, off, (MAT_ROAD, MAT_KERB))
         if physics_only:
             write_physics_glb(extra, os.path.join(out_dir, f'{tid}.physics.glb'))
             return data
