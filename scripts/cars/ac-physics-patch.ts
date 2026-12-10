@@ -2972,6 +2972,24 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
       m.set('tcMinSpeedMs', el('TRACTION_CONTROL', 'MIN_SPEED_KMH') / 3.6, 'electronics.ini [TRACTION_CONTROL] MIN_SPEED_KMH');
     }
   }
+  // The aids the real car races with, at Pro (the preset that keeps a car's own): a car whose data has no ABS or no
+  // traction control (electronics.ini PRESENT=0, or no section) races without it there, as the game's own ports of
+  // such cars do (the 488 GTE's, the 911 RSR's ABS), and a player who turns it on in the TC + ABS or Full preset gets
+  // the game's driver-aid calibration for a car without it (F12026CarSim NON_FACTORY_TC / NON_FACTORY_ABS), not the
+  // base's factory system. A car with an aid its base races without at Pro keeps the base's (the level would need its
+  // tyres' peak slip), and the log says so
+  const pro = base.assistDials.pro;
+  const aidPresent = (sec: string) => el(sec, 'PRESENT') > 0;
+  if (!aidPresent(abs) && pro.absLevel > 0) {
+    m.quiet('assistDials.pro.absLevel', 0, `electronics.ini [${abs}] PRESENT: the real car has no ABS, so it races at Pro without the base's`);
+  } else if (aidPresent(abs) && pro.absLevel === 0) {
+    m.skip(`electronics.ini [${abs}] PRESENT`, 'the car has ABS, and its base races without it at Pro: at Pro it has none, in the other presets the game\'s');
+  }
+  if (!aidPresent('TRACTION_CONTROL') && pro.tcLevel > 0) {
+    m.quiet('assistDials.pro.tcLevel', 0, 'electronics.ini [TRACTION_CONTROL] PRESENT: the real car has no traction control, so it races at Pro without the base\'s');
+  } else if (aidPresent('TRACTION_CONTROL') && pro.tcLevel === 0) {
+    m.skip('electronics.ini [TRACTION_CONTROL] PRESENT', 'the car has traction control, and its base races without it at Pro: at Pro it has none, in the other presets the game\'s');
+  }
   const setupRange = (sec: string): [number, number] | null => {
     const lo = mod.num('setup.ini', sec, 'MIN');
     const hi = mod.num('setup.ini', sec, 'MAX');

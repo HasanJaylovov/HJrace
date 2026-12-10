@@ -64,6 +64,22 @@ async function main(): Promise<void> {
   const nv = (path: string) => valueAt(negative.file.profile, path);
   check('a negative steer ratio: its size, the lock the same as a positive one', nv('steerRatio') === 15 && near(nv('config.chassis.maxRoadWheelDeg'), 18), `${nv('steerRatio')} ${nv('config.chassis.maxRoadWheelDeg')}`);
 
+  // The aids the real car races with at Pro, from electronics.ini PRESENT (the AMG GT3 base has both)
+  const amgPro = VEHICLE_MODELS['amg-gt3'].simProfile!.assistDials.pro;
+  const aids = (name: string, ini: string) => acPhysicsPatch(variant(name, { 'electronics.ini': () => ini }), { base: 'amg-gt3' }).profile.assistDials;
+  const noAids = aids('noaids', '[ABS]\nPRESENT=0\n[TRACTION_CONTROL]\nPRESENT=0\n');
+  const both = aids('bothaids', '[ABS]\nPRESENT=1\nSLIP_RATIO_LIMIT=0.12\n[TRACTION_CONTROL]\nPRESENT=1\nSLIP_RATIO_LIMIT=0.1\n');
+  const tcOnly = aids('tconly', '[TRACTION_CONTROL]\nPRESENT=1\n');
+  check(
+    "a car without ABS or TC in its data races without them at Pro, on a base that has both",
+    amgPro.absLevel > 0 && amgPro.tcLevel > 0 && noAids.pro.absLevel === 0 && noAids.pro.tcLevel === 0,
+    JSON.stringify(noAids.pro),
+  );
+  check("... one with both keeps the base's Pro levels, and the other presets stay the base's", both.pro.absLevel === amgPro.absLevel && both.pro.tcLevel === amgPro.tcLevel && JSON.stringify(noAids.semi_pro) === JSON.stringify(VEHICLE_MODELS['amg-gt3'].simProfile!.assistDials.semi_pro));
+  check("... one with TC and no [ABS] section: TC kept, no ABS at Pro (a GTE's)", tcOnly.pro.tcLevel === amgPro.tcLevel && tcOnly.pro.absLevel === 0, JSON.stringify(tcOnly.pro));
+  const m1Aids = acPhysicsPatch(variant('m1abs', { 'electronics.ini': () => '[ABS]\nPRESENT=1\n' }), { base: 'bmw-m1-procar' });
+  check("... one with ABS on a base without it at Pro: none there, said why", m1Aids.profile.assistDials.pro.absLevel === 0 && m1Aids.unmapped.some((u) => /\[ABS\] PRESENT/.test(u.from)));
+
   const heave = acPhysicsPatch(
     variant('heave', { 'suspensions.ini': (t) => `${t.replace('SPRING_RATE=120000', 'SPRING_RATE=0')}\n[HEAVE_FRONT]\nSPRING_RATE=900000\n` }),
     { base: 'bmw-m1-procar' },
