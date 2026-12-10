@@ -398,6 +398,13 @@ function physicsChecks(): void {
   refused({ config: { chassis: { frontWeightFraction: 1.5 } } }, /between 0 and 1/, "the weight split stays between the axles");
   refused({ config: { chassis: { unsprungMassFront: 500, unsprungMassRear: 500 } } }, /unsprung/, "the wheels can't outweigh the car");
   refused({ fuelLPerS1000Rpm: -1 }, /above 0/, "an optional rate the base leaves out must be above zero");
+  // The wheel's full force: the AMG GT3 has none of its own (the game's 600 Nm), a fitted car brings its own
+  const ffb = modSimProfile(base, { format: 1, profile: { config: { chassis: { ffbReferenceNm: 720 } } } }, "x");
+  check("a car's own full force at the wheel is taken on a base without one", base.config.chassis.ffbReferenceNm === undefined && ffb.ok && ffb.profile.config.chassis.ffbReferenceNm === 720);
+  refused({ config: { chassis: { ffbReferenceNm: 0 } } }, /ffbReferenceNm: must be a torque above 0/, "... never 0 (the wheel's force divides by it)");
+  const m1 = VEHICLE_MODELS["bmw-m1-procar"].simProfile!;
+  const m1Zero = modSimProfile(m1, { format: 1, profile: { config: { chassis: { ffbReferenceNm: 0 } } } }, "x");
+  check("... nor on a base that has its own", (m1.config.chassis.ffbReferenceNm ?? 0) > 0 && !m1Zero.ok && m1Zero.errors.some((e) => /ffbReferenceNm: must stay above 0/.test(e)), m1Zero.ok ? "accepted" : m1Zero.errors.join("; "));
   // The AI's plan of the car, on the base that plans without one (the 2026 F1 car drives the circuit's own guide)
   const f26Base = VEHICLE_MODELS["f12026-car"].simProfile!;
   const f26Plan = { massKg: 650, downforceCoef: 0.29, dragCoef: 0.43, rearDownforceShare: 0.64, rearWeightFraction: 0.62, muLat: 1.39, muLong: 1.41, maxBrakeForceN: 10900, maxDrivePowerW: 285000, vMaxMs: 87.5 };
