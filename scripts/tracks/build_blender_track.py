@@ -221,6 +221,25 @@ def model_sources(cfg, path):
             pit = pit[::-1]
         pit_points = pit
 
+    # `edgeLines`: the painted lines that are the lap's edge, by their material (port_ac_track.edge_lines)
+    edge_lines = []
+    if cfg.get('edgeLines'):
+        W = glbio.world_mats(j)
+        for z in cfg['edgeLines']:
+            rx = re.compile(z['material'])
+            pts = []
+            for ni, node in enumerate(j['nodes']):
+                if 'mesh' not in node or ni not in W:
+                    continue
+                for pr in j['meshes'][node['mesh']]['primitives']:
+                    if pr.get('mode', 4) == 4 and 'material' in pr and rx.search(j['materials'][pr['material']].get('name', '')):
+                        v = glbio.acc(j, b, pr['attributes']['POSITION']).astype(float)
+                        pts.append(v @ W[ni][:3, :3].T + W[ni][:3, 3])
+            if not pts:
+                raise SystemExit(f"edgeLines: no mesh with a material matching {z['material']!r}")
+            edge_lines.append({'side': z['side'], 'points': np.concatenate(pts), 'reachM': z.get('reachM')})
+            log(f"  edge line {z['side']}: {sum(len(p) for p in pts)} points of {z['material']!r}")
+
     def write_glb(off, extra, out):
         jj = json.loads(json.dumps(j))
         for n in jj['nodes']:
@@ -247,6 +266,7 @@ def model_sources(cfg, path):
         'layout_path': NO_DIR,
         'data_dir': NO_DIR,
         'pit_points': pit_points,
+        'edge_lines': edge_lines,
         'write_glb': write_glb,
     }
 
