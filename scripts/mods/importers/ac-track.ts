@@ -22,6 +22,7 @@ import { localIdFrom, packageCredit, type SourceCredit } from "../lib/manifest-f
 import { importTarget, LINE_OPTIONS, LINE_USAGE, lineArgs, PACKAGE_USAGE, parseImportArgs, type Importer } from "../lib/importer";
 import { report } from "../lib/package-check";
 import { BUILT_TRACKS_DIR, runPython } from "../lib/toolchain";
+import { circuitDefaultsNote, withCircuitDefaults, writeCircuitSettings } from "../lib/circuit-build";
 
 const PORTER = "scripts/tracks/port_ac_track.py";
 
@@ -32,6 +33,8 @@ export interface AutoEntry {
   name: string;
   layout: string;
   description?: string;
+  /** "street", "hillclimb" or "oval" from the mod's tags; absent for a permanent circuit */
+  type?: string;
   credit: SourceCredit;
   _auto: {
     layouts: string[];
@@ -295,13 +298,20 @@ ${PACKAGE_USAGE}`,
     const resultsFile = join(tmp, "results.json");
     let results: LayoutResult[] = [];
     try {
+      // The modder's settings over the defaults every mod circuit is built with (lib/circuit-build.ts): an oval's when
+      // the mod's tags make any layout one
+      const ownSettings = values.settings ? (JSON.parse(readFileSync(resolve(values.settings), "utf8")) as Record<string, unknown>) : undefined;
+      const oval = circuits.some((c) => c.entry.type === "oval");
+      const buildSettings = writeCircuitSettings(join(tmp, "settings.json"), ownSettings, { oval });
+      console.log(circuitDefaultsNote(withCircuitDefaults(ownSettings, { oval })));
       try {
         runPython(PORTER, [
           circuits.map((c) => c.builtId).join(","),
           "--src",
           read.src,
           ...circuits.map((c) => `--layout=${c.layout}`),
-          ...(values.settings ? ["--settings", resolve(values.settings)] : []),
+          "--settings",
+          buildSettings,
           "--no-register",
           "--results",
           resultsFile,

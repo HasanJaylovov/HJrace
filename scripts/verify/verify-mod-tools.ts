@@ -21,6 +21,7 @@ import { importTarget } from "../mods/lib/importer";
 import { readZip } from "../../src/lib/mods/zip-reader";
 import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
 import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
+import { withCircuitDefaults } from "../mods/lib/circuit-build";
 import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
 import { BUILT_IN_CAR_IDS } from "../../src/lib/cars/car-registry";
 
@@ -209,6 +210,16 @@ asCheck("a livery folder holding a symbolic link is refused", refuses(() => pack
   const sounds = MOD_CAR_CLASSES.map((c) => ({ c, car: classSoundCar(c) }));
   check("every class has a game car whose sound a car without its own borrows", sounds.every(({ car }) => BUILT_IN_CAR_IDS.has(car)), sounds.map(({ c, car }) => `${c}=${car}`).join(", "));
   check("--class takes the game's classes and refuses another in plain words", classOption("stock") === "stock" && refuses(() => classOption("kart"), /the game's classes are/) === true);
+}
+
+// --- What every mod circuit is built with (lib/circuit-build.ts) ---
+{
+  const plain = withCircuitDefaults({ name: "Ring", minWidthM: 9 });
+  check("a circuit is built with the road's physics in 1 m rows, its own settings kept", plain.colliderRowsPerSample === 5 && plain.minWidthM === 9 && plain.maxCrossfall === undefined);
+  check("the modder's own rows win over the default", withCircuitDefaults({ colliderRowsPerSample: 1 }).colliderRowsPerSample === 1);
+  const oval = withCircuitDefaults({ type: "oval" });
+  check("an oval also gets its banking, apron and banked walls", oval.maxCrossfall === 0.7 && oval.roadResidualM === 1.5 && oval.bankedWalls === true);
+  check("... and its own crossfall wins", withCircuitDefaults({ maxCrossfall: 0.5 }, { oval: true }).maxCrossfall === 0.5);
 }
 
 // --- pack: the zip the game's importer reads ---
