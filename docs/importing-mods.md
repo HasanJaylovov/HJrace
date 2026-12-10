@@ -54,6 +54,8 @@ The converter's output serves both human readers and the launcher UI. Alongside 
 | `warning: <sentence>`    | A workaround applied during conversion. Listed with the result.                              |
 | `done: <summary>`        | Final line on success, summarising what was written (for example, `wrote … with 2 circuits: …`). |
 | `failed: <reason>`       | Final line on failure, giving the reason in plain words. Shown first in the panel.           |
+| `result: <sentence>`     | A finding of `npm run mod -- test` (a car drives sanely, the AI laps a circuit cleanly). Listed in the panel's test result. |
+| `problem: <sentence>`    | What fails `npm run mod -- test`. Listed in red with the result.                           |
 
 `npm run mod` ends every command with a `done:` or `failed:` line. If a converter fails without emitting `failed:`, the panel reports its error message (such as a Python exception's final line) rather than a raw traceback.
 
