@@ -11,7 +11,8 @@
  *
  * Contact with another player's car is each side's half, as between two players: the host resolves the AI car's half
  * against where the player is drawn (`resolvePlayerVsRemoteCar`), the player's game its own, both by the same rules
- * (mp-contact.ts). Race control weighs contact with an AI car, so the blame lands on the right player, but never calls
+ * (mp-contact.ts). Two AI cars touch each other as two players' cars do under the room's opening-lap ghost, else always
+ * (`aiPairSolid`). Race control weighs contact with an AI car, so the blame lands on the right player, but never calls
  * an AI car (`RaceSteward.setExempt`). The AI cars finish, retire and are classified in the host's result book as any
  * car is; they never prove a driver key and have no safety rating.
  */
@@ -24,7 +25,7 @@ import type { SimulatorCar } from './simulator-car';
 import type { TrackEnvironment } from './track-environment';
 import { AiOpponentField, resolvePlayerVsRemoteCar, type RoomCarState, type RoomRemoteInput } from './ai-opponents';
 import { aiDriversFor } from './ai-drivers';
-import { evaluatePeerContact } from './mp-contact';
+import { evaluatePeerContact, type PeerContactVerdict } from './mp-contact';
 import { steerAngleOf, wheelRpmOf } from './car-pose';
 import { isRoomAiId } from '@/lib/net/wire';
 import { roomAiSkillOf } from './room-ai-roster';
@@ -125,6 +126,7 @@ export class RoomAiDrivers {
       aiSlots: roster.map((a) => Math.max(0, start.grid.indexOf(a.id))),
       hostSlot: Math.max(0, start.grid.indexOf(setup.localPeerId)),
       pairSolid: (ai) => this.hostPairSolid(ai),
+      aiPairSolid: (a, b) => this.aiPairSolid(a, b),
       onHostContact: (impactMs, localX, localZ) => this.hostHit(impactMs, localX, localZ),
     });
     const states = this.field.roomCars();
@@ -189,6 +191,9 @@ export class RoomAiDrivers {
       const peer = car.state.peer;
       peer.race = this.progressOf(car);
       peer.hazard = car.ghost;
+      // Drawn see-through to the host while it and the host's car pass through each other (the opening lap's ghost, a
+      // hazard), as each guest draws it by the same rules
+      peer.passThrough = this.hostPairVerdict(car)?.passThrough ?? false;
       peer.yawRateRadS = car.state.sim.yawRateRadS;
       out.push(peer);
     }
@@ -321,9 +326,30 @@ export class RoomAiDrivers {
 
   /** The AI car `ai` and the host's car touch this frame: the room's rules, as a player's game judges a pair */
   private hostPairSolid(ai: SimulatorCar): boolean {
-    const f = this.frameNow;
     const car = this.cars.find((c) => c.state.sim === ai);
-    if (!f || !car) return false;
+    return car ? (this.hostPairVerdict(car)?.solid ?? false) : false;
+  }
+
+  /**
+   * Two AI cars touch each other as two players' cars do under the room's opening-lap ghost (`ghost_lap1`,
+   * `protected`): not while either is in it (`MultiplayerRace.openingLapDone`, on each car's own lap clock), then only
+   * once the pair is first seen clear (`ClearHold`). Under any other rule they always touch, as in an AI race
+   */
+  private aiPairSolid(a: SimulatorCar, b: SimulatorCar): boolean {
+    const f = this.frameNow;
+    if (!f || !f.race.ghostsOpeningLap) return true;
+    const ca = this.cars.find((c) => c.state.sim === a);
+    const cb = this.cars.find((c) => c.state.sim === b);
+    if (!ca || !cb) return true;
+    if (!f.race.openingLapDone(ca.state.clock.distM) || !f.race.openingLapDone(cb.state.clock.distM)) return false;
+    return !(f.race.clearHold?.blocks(`${ca.id}>${cb.id}`, a.worldPosition.x, a.worldPosition.z, b.worldPosition.x, b.worldPosition.z) ?? false);
+  }
+
+  /** The room's rules for the AI car and the host's car this frame, as a player's game judges a pair (null: no frame) */
+  private hostPairVerdict(car: BotCar): PeerContactVerdict | null {
+    const f = this.frameNow;
+    if (!f) return null;
+    const ai = car.state.sim;
     const active = f.race.collisionsActiveWith(f.frame, car.id);
     const host = this.setup.hostCar.worldPosition;
     return evaluatePeerContact({
@@ -338,7 +364,7 @@ export class RoomAiDrivers {
         guardBlocked: active && (f.race.clearHold?.blocks(`host>${car.id}`, host.x, host.z, ai.worldPosition.x, ai.worldPosition.z) ?? false),
         guardRammed: false,
       },
-    }).solid;
+    });
   }
 
   /** The host's car's side of a contact with an AI car: its damage, as from a player's car */

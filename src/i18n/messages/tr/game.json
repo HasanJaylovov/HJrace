@@ -949,6 +949,9 @@
     "ghostedRace": "Bu yarışta hayalet modundasın",
     "probationDetail": "Yeni bir sürücünün ilk {races} çevrim içi yarışı hayalet modunda geçer",
     "safetyGhostDetail": "Güvenlik puanı çok düşük: temiz yarışlar onu geri getirir",
+    "openingLapGhost": "1. tur: temas yok",
+    "openingLapGhostDetail": "Araçlar 2. tura kadar birbirinin içinden geçer",
+    "openingLapGhostDetailKm": "Araçlar ilk {km} km boyunca birbirinin içinden geçer",
     "disqualified": "Diskalifiye",
     "carDisqualified": "{car} diskalifiye",
     "reasonIncidentLimit": "Çok fazla çarpışma",
@@ -1105,6 +1108,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Formula takım araçları",
+    "unnamedModCar": "{car} (mod araç)",
     "lapNoLongerSaved": "Bu tur artık burada kayıtlı değil",
     "nameNotChanged": "İsim değiştirilemedi",
     "madeUpNameTaken": "{taken} başka bir pilota ait, bu yüzden turların artık {name} adıyla gönderiliyor. İstediğin zaman Ayarlar'dan değiştirebilirsin.",

@@ -949,6 +949,9 @@
     "ghostedRace": "Mode fantôme pour cette course",
     "probationDetail": "Les {races} premières courses en ligne d’un nouveau pilote se font en mode fantôme",
     "safetyGhostDetail": "Note de sécurité trop basse : des courses propres la font remonter",
+    "openingLapGhost": "Tour 1 : pas de contact",
+    "openingLapGhostDetail": "Les voitures se traversent jusqu’au tour 2",
+    "openingLapGhostDetailKm": "Les voitures se traversent sur les {km} premiers km",
     "disqualified": "Disqualifié",
     "carDisqualified": "{car} disqualifié",
     "reasonIncidentLimit": "Trop de collisions",
@@ -1105,6 +1108,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Voitures d’écuries de Formule",
+    "unnamedModCar": "{car} (voiture mod)",
     "lapNoLongerSaved": "Ce tour n’est plus enregistré ici",
     "nameNotChanged": "Le nom n’a pas pu être modifié",
     "madeUpNameTaken": "{taken} appartient déjà à un autre pilote : vos tours sont désormais envoyés sous le nom {name}. Vous pouvez le changer à tout moment dans les Paramètres.",

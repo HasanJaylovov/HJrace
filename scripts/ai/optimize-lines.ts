@@ -190,7 +190,8 @@ const run: RunSpec | undefined = p2p ? { finishI: Math.min(t.n - 1, Math.round(p
 if (p2p) for (let i = 0; i < t.n; i++) if (inDeadZone(p2p, i * t.ds)) bounds.lo[i] = bounds.hi[i] = 0;
 const param = new LineParam(t, 6);
 // The barriers each side, found by stepping out from the centreline, and the car's own barrier probes
-const wallQ = root ? TrackWallQuery.fromTrackRoot(root, getActiveTrackMetadata().mesh?.barrierMeshes, roadFacing) : null;
+const meshMeta = getActiveTrackMetadata().mesh;
+const wallQ = root ? TrackWallQuery.fromTrackRoot(root, meshMeta?.barrierMeshes, roadFacing, undefined, meshMeta?.barrierAreas) : null;
 const walls: WallClearance | undefined = wallQ && wallQ.segmentCount > 0 ? (() => {
   const ids = new Int32Array(8);
   const scan = (i: number, side: number) => {

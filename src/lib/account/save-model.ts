@@ -132,6 +132,8 @@ export const KEY_CLASSES: Readonly<Record<string, KeyClass>> = {
   [SYNC_STATE_KEY]: "device",
   [RELOAD_MARK_KEY]: "device",
   // Rebuilt from IndexedDB, or fetched from the boards
+  "librecorsa.bestLapSummaries.v2": "rebuilt",
+  // The index before it named mod cars: removed when v2 is written
   "librecorsa.bestLapSummaries.v1": "rebuilt",
   "librecorsa.bestLapsUpdatedAt": "rebuilt",
   "lc.boardBest": "rebuilt",

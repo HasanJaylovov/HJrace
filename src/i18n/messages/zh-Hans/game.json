@@ -949,6 +949,9 @@
     "ghostedRace": "本场比赛为幽灵模式",
     "probationDetail": "新车手的前 {races} 场在线比赛为幽灵模式",
     "safetyGhostDetail": "安全评分过低：干净的比赛能让它回升",
+    "openingLapGhost": "第 1 圈：无碰撞",
+    "openingLapGhostDetail": "第 2 圈开始前车辆会互相穿透",
+    "openingLapGhostDetailKm": "前 {km} 公里车辆会互相穿透",
     "disqualified": "已取消资格",
     "carDisqualified": "{car} 已取消资格",
     "reasonIncidentLimit": "碰撞次数过多",
@@ -1105,6 +1108,7 @@
   },
   "simulator": {
     "formulaTeamCars": "方程序车队赛车",
+    "unnamedModCar": "{car}（模组车辆）",
     "lapNoLongerSaved": "此单圈已不再储存于本机",
     "nameNotChanged": "无法变更名称",
     "madeUpNameTaken": "{taken} 已属于另一位车手，因此你的圈速现在会以 {name} 上传。你可以随时在设置中更改。",

@@ -12,7 +12,7 @@ import { listBestLaps } from "@/lib/sim/ghost-store";
 import { lapPlausibilityProblem } from "@/lib/sim/lap-plausibility";
 import { isPointToPointTrack } from "@/lib/track-kinds";
 import { validateLapRecording } from "@/lib/sim/lap-recorder";
-import { isCurrentLapPhysics, lapBoardClass, lapGoesOnBoards, lapHasModContent, lapPhysicsVersion, type LapConditions, type LapRecording, type LeaderboardEntry } from "@/lib/sim/lap-types";
+import { isCurrentLapPhysics, lapBoardClass, lapGoesOnBoards, lapHasModContent, lapModCar, lapPhysicsVersion, type LapConditions, type LapRecording, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { WALL_HIT_OFF_BOARDS } from "@/lib/sim/wall-hit";
 import { getOrCreateDriverKey, loadDriverKey, type ImportedDriverIdentity } from "./driver-key";
 import { getOnlineConfig, markOnlineAnswered, markOnlineUnreachable, onlineUrl, readOnlineConfig } from "./online-config";
@@ -305,15 +305,15 @@ export function clearBoardMiss(key: string, lapTimeMs: number): void {
 /**
  * Whether a saved best is on its online board, as far as this browser knows: `posted` once the board took it (or has a
  * faster lap of the driver's), else not, with the reason its last upload failed when it was this lap's. Null for a lap
- * that can't go on a current board (no conditions, an older physics revision, or a mod circuit's)
+ * that can't go on a current board (no conditions, an older physics revision, or one with a mod circuit or car)
  */
 export function boardStatusOf(
-  lap: Pick<LeaderboardEntry, "trackId" | "vehicle" | "conditions" | "lapTimeMs" | "recordedAt" | "wallHit">,
+  lap: Pick<LeaderboardEntry, "trackId" | "vehicle" | "conditions" | "lapTimeMs" | "recordedAt" | "wallHit" | "mod">,
 ): { posted: true } | { posted: false; error: string | null; offBoards?: true } | null {
   if (!lap.conditions || lap.conditions.physicsVersion !== lapPhysicsVersion(lap.vehicle, lap.trackId)) return null;
   // A best with a hard barrier hit never goes up: the list says why, with nothing to press
   if (lap.wallHit && !lapHasModContent(lap)) return { posted: false, error: WALL_HIT_OFF_BOARDS, offBoards: true };
-  // A mod circuit's best is the player's own: no board to be on
+  // A mod circuit's or mod car's best is the player's own: no board to be on
   if (!lapGoesOnBoards(lap)) return null;
   const key = boardKeyOf(lap);
   if (!key) return null;
@@ -352,15 +352,21 @@ export function lapToEntry(rec: LapRecording, source: "local" | "remote", id?: s
     entry.setup = rec.setup;
   }
   if (rec.wallHit) entry.wallHit = true;
+  // A local best with mod content stays off the boards, and a mod car's is listed as that car
+  if (rec.mod) entry.mod = true;
+  if (rec.modCar) entry.modCar = rec.modCar;
   return entry;
 }
 
 
-/** Local personal bests for this circuit (all cars, or one car), every class, fastest first */
-export async function localLeaderboard(trackId: string, vehicle?: VehicleModelId): Promise<LeaderboardEntry[]> {
+/**
+ * Local personal bests for this circuit (all cars, or one car: `vehicle`'s own, or the mod car `modCar` on it, never
+ * another car's lap), every class, fastest first
+ */
+export async function localLeaderboard(trackId: string, vehicle?: VehicleModelId, modCar: string | null = null): Promise<LeaderboardEntry[]> {
   const laps = await listBestLaps();
   return laps
-    .filter((lap) => lap.trackId === trackId && (vehicle === undefined || lap.vehicle === vehicle))
+    .filter((lap) => lap.trackId === trackId && (vehicle === undefined || (lap.vehicle === vehicle && lapModCar(lap) === modCar)))
     .map((lap) => lapToEntry(lap, "local"))
     .sort((a, b) => a.lapTimeMs - b.lapTimeMs);
 }

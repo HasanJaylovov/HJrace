@@ -950,6 +950,9 @@
     "ghostedRace": "Ghosted for this race",
     "probationDetail": "A new driver's first {races} online races are ghosted",
     "safetyGhostDetail": "Safety rating too low: clean races will restore it",
+    "openingLapGhost": "Lap 1: no contact",
+    "openingLapGhostDetail": "Cars pass through each other until lap 2",
+    "openingLapGhostDetailKm": "Cars pass through each other for the first {km} km",
     "disqualified": "Disqualified",
     "carDisqualified": "{car} disqualified",
     "reasonIncidentLimit": "Too many collisions",
@@ -1106,6 +1109,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Formula team cars",
+    "unnamedModCar": "{car} (mod car)",
     "lapNoLongerSaved": "This lap is no longer saved locally",
     "nameNotChanged": "Couldn't change your name",
     "madeUpNameTaken": "{taken} belongs to another driver, so your laps will be posted as {name}. You can change it any time in Settings.",

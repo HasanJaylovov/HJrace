@@ -55,6 +55,7 @@
  */
 import { RACE_COUNTDOWN_MS, RACE_JOIN_CUTOFF_MS, RACE_SCHEDULE_VERSION, raceSlot } from "../../src/lib/net/race-schedule";
 import { isRaceMinutes } from "../../src/lib/sim/race-length";
+import { ghostsOpeningLap } from "../../src/lib/sim/mp-contact";
 import { DRIVER_PACE, scheduledRace, type ScheduledRace } from "../../src/lib/net/race-rotation";
 import { lapPhysicsVersion } from "../../src/lib/sim/lap-types";
 import { addFinish, finishProblem, newResultBook, resultCloseMs, resultDue, resultMessage, setStewardTally, type FinishMessage, type ResultBook } from "../../src/lib/net/official-result";
@@ -842,7 +843,8 @@ export class RaceServer {
     const config = this.stewardConfig();
     if (!race) return null;
     if (!config) return (this.steward = null);
-    const steward = new RaceSteward(race.id, race.grid, config, lightsOutMs(race));
+    // (an open race's `protected` rule ghosts the opening lap: race control drops contact reports from it)
+    const steward = new RaceSteward(race.id, race.grid, { ...config, ghostOpeningLap: ghostsOpeningLap(race.collisions) }, lightsOutMs(race));
     const saved = await this.state.storage.get<StewardSnapshot>("steward");
     if (saved) steward.restore(saved);
     this.steward = steward;

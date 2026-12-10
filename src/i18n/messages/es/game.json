@@ -949,6 +949,9 @@
     "ghostedRace": "En modo fantasma en esta carrera",
     "probationDetail": "Las primeras {races} carreras online de un piloto nuevo son en modo fantasma",
     "safetyGhostDetail": "Valoración de seguridad demasiado baja: las carreras limpias la recuperan",
+    "openingLapGhost": "Vuelta 1: sin contacto",
+    "openingLapGhostDetail": "Los autos se atraviesan hasta la vuelta 2",
+    "openingLapGhostDetailKm": "Los autos se atraviesan durante los primeros {km} km",
     "disqualified": "Descalificado",
     "carDisqualified": "{car} descalificado",
     "reasonIncidentLimit": "Demasiadas colisiones",
@@ -1105,6 +1108,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Autos de equipos de Fórmula",
+    "unnamedModCar": "{car} (auto mod)",
     "lapNoLongerSaved": "Esta vuelta ya no está guardada aquí",
     "nameNotChanged": "No se pudo cambiar el nombre",
     "madeUpNameTaken": "{taken} ya es de otro piloto, así que tus vueltas ahora se suben como {name}. Puedes cambiarlo cuando quieras en Ajustes.",

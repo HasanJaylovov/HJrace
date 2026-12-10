@@ -99,6 +99,12 @@ export class YellowPassJudge {
     this.seeded = false;
   }
 
+  /** Whether a place is owed back to the car `code` */
+  owes(code: string): boolean {
+    for (let i = 0; i < this.orders.length; i++) if (this.orders[i].code === code) return true;
+    return false;
+  }
+
   /** The place owed first, if any */
   get owed(): YellowGiveBack | null {
     const o = this.orders[0];

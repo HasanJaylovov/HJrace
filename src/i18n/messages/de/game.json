@@ -949,6 +949,9 @@
     "ghostedRace": "In diesem Rennen als Ghost",
     "probationDetail": "Die ersten {races} Online-Rennen eines neuen Fahrers laufen als Ghost",
     "safetyGhostDetail": "Sicherheitswertung zu niedrig: saubere Rennen bringen sie zurück",
+    "openingLapGhost": "Runde 1: kein Kontakt",
+    "openingLapGhostDetail": "Bis Runde 2 fahren die Autos durcheinander hindurch",
+    "openingLapGhostDetailKm": "Auf den ersten {km} km fahren die Autos durcheinander hindurch",
     "disqualified": "Disqualifiziert",
     "carDisqualified": "{car} disqualifiziert",
     "reasonIncidentLimit": "Zu viele Kollisionen",
@@ -1105,6 +1108,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Formel-Teamautos",
+    "unnamedModCar": "{car} (Mod-Auto)",
     "lapNoLongerSaved": "Diese Runde ist hier nicht mehr gespeichert",
     "nameNotChanged": "Der Name konnte nicht geändert werden",
     "madeUpNameTaken": "{taken} gehört schon einem anderen Fahrer, deshalb gehen deine Runden jetzt als {name} hoch. Du kannst den Namen jederzeit in den Einstellungen ändern.",
