@@ -2588,8 +2588,9 @@ def _collect_light_section(sec: ExtSection, sec_i: int, shift: np.ndarray, out: 
         entry['spotDeg'] = round(_float(sec.get('SPOT'), 60.0), 2)
     if sec.get('SPOT_SHARPNESS'):
         entry['spotSharpness'] = round(_float(sec.get('SPOT_SHARPNESS'), 0.5), 3)
-    if sec.get('FLARE_SIZE') or sec.get('SPECULAR_MULT'):
-        entry['flareSizeM'] = round(_float(sec.get('FLARE_SIZE') or sec.get('SPECULAR_MULT'), 0.08), 4)
+    # (a specular multiplier is no flare size: taken for one, three cars' cabin lights came out 2.2-4 m across)
+    if sec.get('FLARE_SIZE'):
+        entry['flareSizeM'] = round(_float(sec.get('FLARE_SIZE'), 0.08), 4)
     bhz = _float(sec.get('BLINK_FREQUENCY_HZ') or sec.get('BLINKING_FREQUENCY'),
                  1.5 if kind in ('turn_left', 'turn_right') else 0.0)
     if bhz > 0:
