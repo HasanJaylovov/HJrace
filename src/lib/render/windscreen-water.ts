@@ -20,8 +20,8 @@ import type { RainGlassGpu, RainGlassOptions } from "@/lib/render/rain-glass-gpu
  *
  * The side windows beside the driver get drops of their own, drawn straight from a pattern in the glass (no
  * simulation): beads that gather in the rain, slide back along the glass at speed and draw out into streaks, refracted
- * as the windscreen's are. A model that carries its own parked wiper (the LMDh's) has it hidden in these views while
- * the drawn one is on the glass.
+ * as the windscreen's are. A model that carries a wiper of its own (the LMDh's, the 496R's) has that one swept, in
+ * every view, and no blade is drawn on its glass (ModelWiperRig).
  *
  * Open cars: the same drops on the driver's visor, in screen space, soft and out of focus, blown off by the air.
  *
@@ -171,8 +171,9 @@ export interface WiperSpec {
   parkDeg: number;
   sweepDeg: number;
   /**
-   * The car's model has a wiper of its own parked where this one parks: hidden on the driven car while this one is
-   * drawn on the glass (the two would otherwise lie side by side, or cross as this one sweeps)
+   * The car's model has a wiper of its own parked where this one parks: on the driven car that one is swept as this
+   * one would be (ModelWiperRig) and no blade is drawn on the glass. A wiper a clip of the car's own drives
+   * (CarExtAnimations) is left to it
    */
   modelWiper?: boolean;
 }
@@ -189,8 +190,12 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
   // One blade from the foot of the screen's outer edge on the driver's side, parked standing by the pillar and sweeping
   // down across the driver's view, as the model's own (its wiper animation); written for a driver on the right
   "copa-montana": { pivots: [[0.02, 0.1]], inner: 0.15, outer: 0.58, parkDeg: 65, sweepDeg: -75, modelWiper: true },
-  // The model's own blade lies along the foot of the screen where this one parks
-  "lc-lmdh": { ...SINGLE_WIPER, modelWiper: true },
+  // The model's own blade, parked low across the passenger's side (parkLcLmdhWiper), sweeping up over the driver's view;
+  // measured on the model, written for a driver on the right
+  "lc-lmdh": { pivots: [[0.5, -0.04]], inner: 0.2, outer: 0.83, parkDeg: 25, sweepDeg: 125, modelWiper: true },
+  // The model's own blade stands up the middle of the screen from the foot of it, sweeping over to the driver's side as
+  // far as its reach stays on the glass; measured on the model, written for a driver on the right
+  "mtr-496r": { pivots: [[0.5, -0.015]], inner: 0.17, outer: 0.895, parkDeg: 90, sweepDeg: 62, modelWiper: true },
 };
 
 /** The car's wipers (null: none, as an open car has none) */
@@ -198,6 +203,11 @@ export function wiperSpecFor(carId: CarId): WiperSpec | null {
   const def = anyCarById(carId);
   if (!def || OPEN_WHEEL_CLASSES.has(def.classId) || OPEN_CAR_IDS.has(carId)) return null;
   return WIPER_OVERRIDES[carId] ?? (def.classId === "road" ? TWIN_WIPERS : SINGLE_WIPER);
+}
+
+/** Whether the car's model carries a wiper of its own that the wipers' phase sweeps (WiperSpec.modelWiper) */
+export function carHasOwnWiper(carId: CarId): boolean {
+  return WIPER_OVERRIDES[carId]?.modelWiper === true;
 }
 
 /** The same wipers seen in a mirror: for a car whose driver sits on the other side */
@@ -422,9 +432,15 @@ export interface ModelWiper {
  * Finds the wiper a car model carries on its windscreen, parked about where `spec` parks its blade (already mirrored
  * for the driver's side): rod-like pieces (long and thin, at any angle) lying just over the glass within 16 cm of the
  * parked blade and reaching onto the glass. Glass, pieces standing off it (an aerial) and trim below its foot (vents)
- * are left alone. Empty when the model has none.
+ * are left alone. "Over the glass" is over its surface where it curves away from its fitted plane (`heights`; its
+ * plane when not given). Empty when the model has none.
  */
-export function findModelWiper(chassis: THREE.Object3D, glass: WindscreenGlass, spec: WiperSpec): ModelWiper[] {
+export function findModelWiper(
+  chassis: THREE.Object3D,
+  glass: WindscreenGlass,
+  spec: WiperSpec,
+  heights?: GlassHeights
+): ModelWiper[] {
   chassis.updateWorldMatrix(true, true);
   const toChassis = new THREE.Matrix4().copy(chassis.matrixWorld).invert();
   const w = glass.uMax - glass.uMin;
@@ -459,8 +475,8 @@ export function findModelWiper(chassis: THREE.Object3D, glass: WindscreenGlass, 
         const dv = p.dot(glass.axisV) - pv;
         const t = du * dirU + dv * dirV;
         const s = du * -dirV + dv * dirU;
-        const nn = p.dot(glass.axisN);
-        if (!near[i] && t > -0.08 && t < reach + 0.06 && Math.abs(s) < 0.16 && nn > -0.03 && nn < 0.12) {
+        const nn = p.dot(glass.axisN) - (heights ? heights.at(du + pu, dv + pv) : 0);
+        if (!near[i] && t > -0.08 && t < reach + 0.06 && Math.abs(s) < 0.16 && nn > -0.05 && nn < 0.12) {
           near[i] = 1;
           along[i] = t;
           across[i] = s;
@@ -541,9 +557,9 @@ export function findModelWiper(chassis: THREE.Object3D, glass: WindscreenGlass, 
       if (long > 0.05 && short < 0.015 && piece.vMax > glass.vMin + 0.05) {
         for (const t of piece.tris) triangles.add(t);
         rodVerts.push(...piece.verts);
-      } else if (long < 0.02) small.push({ tris: piece.tris, t: mt, s: ms });
+      } else if (long < 0.05) small.push({ tris: piece.tris, t: mt, s: ms });
     }
-    // Small parts at the rod (a cap over its end, a clip) go with it
+    // Small parts at the rod (a cap over its end, a clip, a sliver of it split off at a hard edge) go with it
     for (const part of small) {
       if (rodVerts.some((i) => Math.hypot(along[i] - part.t, across[i] - part.s) < 0.03)) for (const t of part.tris) triangles.add(t);
     }
@@ -552,7 +568,349 @@ export function findModelWiper(chassis: THREE.Object3D, glass: WindscreenGlass, 
   return found;
 }
 
-/** The mesh's geometry without the given triangles (sharing its vertex data), to swap in while the wiper is hidden */
+/**
+ * The windscreen's outer surface as a height over its fitted plane (m, along `axisN`), on a grid across and up the glass:
+ * what a blade sweeping over a curved windscreen rides on. Read between the cells and held at the edges beyond them
+ */
+export class GlassHeights {
+  readonly cols: number;
+  readonly rows: number;
+  readonly heights: Float32Array;
+
+  constructor(
+    private readonly glass: WindscreenGlass,
+    chassis: THREE.Object3D,
+    cols = 48,
+    rows = 24
+  ) {
+    this.cols = cols;
+    this.rows = rows;
+    const h = new Float32Array(cols * rows).fill(-Infinity);
+    chassis.updateWorldMatrix(true, true);
+    const toChassis = new THREE.Matrix4().copy(chassis.matrixWorld).invert();
+    const m = new THREE.Matrix4();
+    const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const uvn = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const nrm = new THREE.Vector3();
+    const cw = (glass.uMax - glass.uMin) / cols;
+    const ch = (glass.vMax - glass.vMin) / rows;
+    const put = (i: number, j: number, n: number) => {
+      if (i < 0 || j < 0 || i >= cols || j >= rows) return;
+      const k = j * cols + i;
+      if (n > h[k]) h[k] = n;
+    };
+    for (const mesh of glass.meshes) {
+      const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      if (!pos) continue;
+      m.multiplyMatrices(toChassis, mesh.matrixWorld);
+      const index = mesh.geometry.index;
+      const count = index ? index.count : pos.count;
+      for (let t = 0; t + 2 < count; t += 3) {
+        for (let k = 0; k < 3; k++) {
+          p[k].fromBufferAttribute(pos, index ? index.getX(t + k) : t + k).applyMatrix4(m);
+          const d = p[k].sub(glass.origin);
+          uvn[k].set(d.dot(glass.axisU), d.dot(glass.axisV), d.dot(glass.axisN));
+        }
+        // The windscreen's own faces (as the glass shader takes them), not the side windows of a mesh glazing the cabin
+        nrm.crossVectors(ab.subVectors(p[1], p[0]), ac.subVectors(p[2], p[0]));
+        const len = nrm.length();
+        if (len < 1e-12 || Math.abs(nrm.dot(glass.axisN)) / len < 0.5) continue;
+        if (uvn.some((q) => Math.abs(q.z) > 0.16)) continue;
+        // Its corners, and the cell middles inside it
+        for (const q of uvn) put(Math.floor((q.x - glass.uMin) / cw), Math.floor((q.y - glass.vMin) / ch), q.z);
+        const [a, b, c] = uvn;
+        const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - glass.uMin) / cw));
+        const i1 = Math.min(cols - 1, Math.floor((Math.max(a.x, b.x, c.x) - glass.uMin) / cw));
+        const j0 = Math.max(0, Math.floor((Math.min(a.y, b.y, c.y) - glass.vMin) / ch));
+        const j1 = Math.min(rows - 1, Math.floor((Math.max(a.y, b.y, c.y) - glass.vMin) / ch));
+        const det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if (Math.abs(det) < 1e-12) continue;
+        for (let j = j0; j <= j1; j++) {
+          const y = glass.vMin + (j + 0.5) * ch;
+          for (let i = i0; i <= i1; i++) {
+            const x = glass.uMin + (i + 0.5) * cw;
+            const wb = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / det;
+            const wc = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / det;
+            if (wb < 0 || wc < 0 || wb + wc > 1) continue;
+            put(i, j, a.z + wb * (b.z - a.z) + wc * (c.z - a.z));
+          }
+        }
+      }
+    }
+    // Cells no glass face reached (past a curved edge, a gap) take their neighbours' height
+    for (let pass = 0; pass < cols + rows; pass++) {
+      let empty = 0;
+      const prev = h.slice();
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          if (prev[j * cols + i] !== -Infinity) continue;
+          let sum = 0;
+          let n = 0;
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            const ii = i + di;
+            const jj = j + dj;
+            if (ii < 0 || jj < 0 || ii >= cols || jj >= rows) continue;
+            const v = prev[jj * cols + ii];
+            if (v !== -Infinity) {
+              sum += v;
+              n++;
+            }
+          }
+          if (n > 0) h[j * cols + i] = sum / n;
+          else empty++;
+        }
+      }
+      if (empty === 0) break;
+    }
+    for (let k = 0; k < h.length; k++) if (h[k] === -Infinity) h[k] = 0;
+    this.heights = h;
+  }
+
+  /** The glass's height over its plane at (u, v) in its frame (m) */
+  at(u: number, v: number): number {
+    const g = this.glass;
+    const x = THREE.MathUtils.clamp(((u - g.uMin) / (g.uMax - g.uMin)) * this.cols - 0.5, 0, this.cols - 1);
+    const y = THREE.MathUtils.clamp(((v - g.vMin) / (g.vMax - g.vMin)) * this.rows - 0.5, 0, this.rows - 1);
+    const i = Math.min(this.cols - 2, Math.floor(x));
+    const j = Math.min(this.rows - 2, Math.floor(y));
+    const fx = this.cols > 1 ? x - i : 0;
+    const fy = this.rows > 1 ? y - j : 0;
+    const h = this.heights;
+    const c = this.cols;
+    const at = (ii: number, jj: number) => h[Math.max(0, Math.min(this.rows - 1, jj)) * c + Math.max(0, Math.min(c - 1, ii))];
+    const top = at(i, j) + (at(i + 1, j) - at(i, j)) * fx;
+    const bottom = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * fx;
+    return top + (bottom - top) * fy;
+  }
+}
+
+/** Reads one component of a vertex attribute (de-normalised), whichever kind of attribute it is */
+function attrComponent(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, c: number): number {
+  return c === 0 ? attr.getX(i) : c === 1 ? attr.getY(i) : c === 2 ? attr.getZ(i) : attr.getW(i);
+}
+
+/**
+ * A car's own wiper, swept by the wipers' phase. The arm and blade the model carries parked on its windscreen (found
+ * by findModelWiper) leave the meshes they are part of for meshes of their own beside them (same material, layers and
+ * shadows), and each frame their vertices turn about the wiper's pivot in the glass's plane, each kept as high over the
+ * glass as it was parked: the blade rides the curve of the windscreen as it sweeps instead of lifting off it or
+ * sinking through it. Nothing else is drawn for it: the blade the glass shader draws is for cars that carry no wiper.
+ */
+export class ModelWiperRig {
+  /** The pieces' meshes, beside the meshes they were cut from */
+  readonly blades: THREE.Mesh[] = [];
+  private readonly parts: {
+    source: THREE.Mesh;
+    original: THREE.BufferGeometry;
+    without: THREE.BufferGeometry;
+    blade: THREE.Mesh;
+    /** Per vertex: across and up the glass from the pivot (m), height over the glass (m), and its normal (glass frame) */
+    du: Float32Array;
+    dv: Float32Array;
+    lift: Float32Array;
+    normal: Float32Array;
+    tangent: Float32Array | null;
+    /** Chassis space to the blade mesh's own */
+    toMesh: THREE.Matrix4;
+    toMeshNormal: THREE.Matrix3;
+  }[] = [];
+  private readonly heights: GlassHeights;
+  private readonly pivotU: number;
+  private readonly pivotV: number;
+  private angleShown = 0;
+
+  constructor(
+    chassis: THREE.Object3D,
+    private readonly glass: WindscreenGlass,
+    private readonly spec: WiperSpec,
+    found: readonly ModelWiper[],
+    heights?: GlassHeights
+  ) {
+    this.heights = heights ?? new GlassHeights(glass, chassis);
+    const w = glass.uMax - glass.uMin;
+    const h = glass.vMax - glass.vMin;
+    this.pivotU = glass.uMin + spec.pivots[0][0] * w;
+    this.pivotV = glass.vMin + spec.pivots[0][1] * h;
+    chassis.updateWorldMatrix(true, true);
+    const toChassis = new THREE.Matrix4().copy(chassis.matrixWorld).invert();
+    const p = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    for (const { mesh, triangles } of found) {
+      const parent = mesh.parent;
+      const geometry = mesh.geometry;
+      if (!parent || triangles.size === 0) continue;
+      // The pieces' vertices, numbered afresh
+      const index = geometry.index;
+      const remap = new Map<number, number>();
+      const tris: number[] = [];
+      for (const t of [...triangles].sort((a, b) => a - b)) {
+        for (let k = 0; k < 3; k++) {
+          const vi = index ? index.getX(3 * t + k) : 3 * t + k;
+          let j = remap.get(vi);
+          if (j === undefined) remap.set(vi, (j = remap.size));
+          tris.push(j);
+        }
+      }
+      const bladeGeometry = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(geometry.attributes)) {
+        const size = attr.itemSize;
+        const out = new Float32Array(remap.size * size);
+        for (const [vi, j] of remap) for (let c = 0; c < size; c++) out[j * size + c] = attrComponent(attr, vi, c);
+        bladeGeometry.setAttribute(name, new THREE.BufferAttribute(out, size));
+      }
+      bladeGeometry.setIndex(tris);
+      const blade = new THREE.Mesh(bladeGeometry, mesh.material);
+      blade.name = `${mesh.name}-own-wiper`;
+      blade.position.copy(mesh.position);
+      blade.quaternion.copy(mesh.quaternion);
+      blade.scale.copy(mesh.scale);
+      blade.matrixAutoUpdate = mesh.matrixAutoUpdate;
+      blade.matrix.copy(mesh.matrix);
+      blade.layers.mask = mesh.layers.mask;
+      blade.castShadow = mesh.castShadow;
+      blade.receiveShadow = mesh.receiveShadow;
+      blade.renderOrder = mesh.renderOrder;
+      blade.visible = mesh.visible;
+      // In the glass's frame, from the parked pose
+      const meshToChassis = new THREE.Matrix4().multiplyMatrices(toChassis, mesh.matrixWorld);
+      const normalToChassis = new THREE.Matrix3().getNormalMatrix(meshToChassis);
+      const toMesh = meshToChassis.clone().invert();
+      const pos = bladeGeometry.getAttribute("position") as THREE.BufferAttribute;
+      const nor = bladeGeometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+      const tan = bladeGeometry.getAttribute("tangent") as THREE.BufferAttribute | undefined;
+      const count = pos.count;
+      const du = new Float32Array(count);
+      const dv = new Float32Array(count);
+      const lift = new Float32Array(count);
+      const normal = new Float32Array(count * 3);
+      const tangent = tan ? new Float32Array(count * 3) : null;
+      for (let i = 0; i < count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(meshToChassis).sub(glass.origin);
+        const u = p.dot(glass.axisU);
+        const v = p.dot(glass.axisV);
+        du[i] = u - this.pivotU;
+        dv[i] = v - this.pivotV;
+        lift[i] = p.dot(glass.axisN) - this.heights.at(u, v);
+        if (nor) {
+          n.fromBufferAttribute(nor, i).applyMatrix3(normalToChassis).normalize();
+          normal[i * 3] = n.dot(glass.axisU);
+          normal[i * 3 + 1] = n.dot(glass.axisV);
+          normal[i * 3 + 2] = n.dot(glass.axisN);
+        }
+        if (tan && tangent) {
+          n.set(tan.getX(i), tan.getY(i), tan.getZ(i)).transformDirection(meshToChassis);
+          tangent[i * 3] = n.dot(glass.axisU);
+          tangent[i * 3 + 1] = n.dot(glass.axisV);
+          tangent[i * 3 + 2] = n.dot(glass.axisN);
+        }
+      }
+      // Bounds that hold the whole sweep (the reach from the pivot every way)
+      let reach = 0;
+      for (let i = 0; i < count; i++) reach = Math.max(reach, Math.hypot(du[i], dv[i]));
+      const pivotChassis = glass.origin.clone().addScaledVector(glass.axisU, this.pivotU).addScaledVector(glass.axisV, this.pivotV);
+      const scale = new THREE.Vector3().setFromMatrixScale(toMesh);
+      bladeGeometry.boundingSphere = new THREE.Sphere(pivotChassis.applyMatrix4(toMesh), (reach + 0.2) * Math.max(scale.x, scale.y, scale.z));
+      const without = geometryWithout(geometry, triangles);
+      mesh.geometry = without;
+      parent.add(blade);
+      this.blades.push(blade);
+      this.parts.push({
+        source: mesh,
+        original: geometry,
+        without,
+        blade,
+        du,
+        dv,
+        lift,
+        normal,
+        tangent,
+        toMesh,
+        toMeshNormal: new THREE.Matrix3().getNormalMatrix(toMesh),
+      });
+    }
+  }
+
+  /**
+   * Whether it holds a wiper and the meshes it was cut from still draw as it left them (a model, a livery or a shadow
+   * swapped them since)
+   */
+  get intact(): boolean {
+    return this.parts.length > 0 && this.parts.every((p) => p.source.geometry === p.without && p.blade.parent !== null);
+  }
+
+  /** The blade at `deg` (the spec's frame: `parkDeg` is where the model parked it) */
+  setAngle(deg: number): void {
+    // Drawn as its mesh is: in the same views, shadows and material (a livery or the shadow twin may change them)
+    for (const { blade, source } of this.parts) {
+      blade.visible = source.visible;
+      blade.layers.mask = source.layers.mask;
+      blade.castShadow = source.castShadow;
+      blade.material = source.material;
+    }
+    if (Math.abs(deg - this.angleShown) < 1e-4) return;
+    this.angleShown = deg;
+    const g = this.glass;
+    const turn = THREE.MathUtils.degToRad(deg - this.spec.parkDeg);
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    const p = _rigP;
+    const n = _rigN;
+    for (const part of this.parts) {
+      const pos = part.blade.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const nor = part.blade.geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+      const tan = part.blade.geometry.getAttribute("tangent") as THREE.BufferAttribute | undefined;
+      for (let i = 0; i < pos.count; i++) {
+        const u = this.pivotU + part.du[i] * c - part.dv[i] * s;
+        const v = this.pivotV + part.du[i] * s + part.dv[i] * c;
+        const h = this.heights.at(u, v) + part.lift[i];
+        p.copy(g.origin).addScaledVector(g.axisU, u).addScaledVector(g.axisV, v).addScaledVector(g.axisN, h).applyMatrix4(part.toMesh);
+        pos.setXYZ(i, p.x, p.y, p.z);
+        if (nor) {
+          const nu = part.normal[i * 3];
+          const nv = part.normal[i * 3 + 1];
+          n.set(0, 0, 0)
+            .addScaledVector(g.axisU, nu * c - nv * s)
+            .addScaledVector(g.axisV, nu * s + nv * c)
+            .addScaledVector(g.axisN, part.normal[i * 3 + 2])
+            .applyMatrix3(part.toMeshNormal)
+            .normalize();
+          nor.setXYZ(i, n.x, n.y, n.z);
+        }
+        if (tan && part.tangent) {
+          const tu = part.tangent[i * 3];
+          const tv = part.tangent[i * 3 + 1];
+          n.set(0, 0, 0)
+            .addScaledVector(g.axisU, tu * c - tv * s)
+            .addScaledVector(g.axisV, tu * s + tv * c)
+            .addScaledVector(g.axisN, part.tangent[i * 3 + 2])
+            .transformDirection(part.toMesh);
+          tan.setXYZ(i, n.x, n.y, n.z);
+        }
+      }
+      pos.needsUpdate = true;
+      if (nor) nor.needsUpdate = true;
+      if (tan) tan.needsUpdate = true;
+    }
+  }
+
+  /** Puts the model back as it was: the pieces back in their meshes, their own meshes gone */
+  release(): void {
+    for (const part of this.parts) {
+      if (part.source.geometry === part.without) part.source.geometry = part.original;
+      part.without.dispose();
+      part.blade.removeFromParent();
+      part.blade.geometry.dispose();
+    }
+    this.parts.length = 0;
+    this.blades.length = 0;
+  }
+}
+const _rigP = new THREE.Vector3();
+const _rigN = new THREE.Vector3();
+
+/** The mesh's geometry without the given triangles (sharing its vertex data), to swap in while its wiper is swept */
 function geometryWithout(geometry: THREE.BufferGeometry, triangles: Set<number>): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   for (const [name, attr] of Object.entries(geometry.attributes)) out.setAttribute(name, attr);
@@ -1563,7 +1921,7 @@ export interface WindscreenWaterFrame {
   wiperPhase: number;
   /** Sky brightness 0..1 */
   light: number;
-  /** True when the car carries its own 3D animated wiper clip (suppresses the duplicate 2D drawn blade) */
+  /** True when the car carries its own 3D animated wiper clip (no blade is drawn on the glass for it) */
   has3dWiper?: boolean;
 }
 
@@ -1623,8 +1981,8 @@ export class WindscreenWaterPass extends Pass {
   private sideWet = 0;
   private sideSlide = 0;
   private sideStretch = 0;
-  /** The model's own wiper on the driven car, and its body without it (swapped in while the drawn blade shows) */
-  private modelWipers: { mesh: THREE.Mesh; original: THREE.BufferGeometry; hidden: THREE.BufferGeometry }[] = [];
+  /** The driven car's own wiper, swept by the phase in every view (null: none, the glass shader draws a blade) */
+  private modelWiper: ModelWiperRig | null = null;
   private modeNow: WaterMode = "off";
   private wiper: WiperSpec | null = null;
   /** The blade angle and phase the water was last swept to (null: not yet: the next frame starts from there) */
@@ -1911,22 +2269,24 @@ export class WindscreenWaterPass extends Pass {
     }
     this.proxies = [];
     this.sideProxies = [];
-    this.releaseModelWipers();
+    this.releaseModelWiper();
   }
 
-  /** Shows the model's own wiper (or hides it, with the drawn blade on the glass) */
-  private showModelWipers(show: boolean): void {
-    for (const w of this.modelWipers) {
-      const want = show ? w.original : w.hidden;
-      // Only swap what is still ours to swap (something else may have given the mesh new geometry since)
-      if (w.mesh.geometry === w.original || w.mesh.geometry === w.hidden) w.mesh.geometry = want;
-    }
+  /** Takes the car's own wiper over from its model (spec.modelWiper), when the model carries one where the spec says */
+  private rigModelWiper(chassis: THREE.Object3D): void {
+    this.releaseModelWiper();
+    if (!this.glass || !this.wiper?.modelWiper) return;
+    const heights = new GlassHeights(this.glass, chassis);
+    const found = findModelWiper(chassis, this.glass, this.wiper, heights);
+    if (found.length === 0) return;
+    const rig = new ModelWiperRig(chassis, this.glass, this.wiper, found, heights);
+    if (rig.intact) this.modelWiper = rig;
+    else rig.release();
   }
 
-  private releaseModelWipers(): void {
-    this.showModelWipers(true);
-    for (const w of this.modelWipers) w.hidden.dispose();
-    this.modelWipers = [];
+  private releaseModelWiper(): void {
+    this.modelWiper?.release();
+    this.modelWiper = null;
   }
 
   private syncGlassUniforms(u: FxUniforms): void {
@@ -2065,13 +2425,7 @@ export class WindscreenWaterPass extends Pass {
     // Specs park the blade towards the car's left; a driver sitting on the left has it park towards the passenger
     if (this.wiper && f.eye && f.eye.x > 0.05) this.wiper = mirrorWiper(this.wiper);
     this.buildProxies();
-    if (this.glass && this.wiper?.modelWiper) {
-      this.modelWipers = findModelWiper(f.chassis, this.glass, this.wiper).map(({ mesh, triangles }) => ({
-        mesh,
-        original: mesh.geometry,
-        hidden: geometryWithout(mesh.geometry, triangles),
-      }));
-    }
+    if (!f.has3dWiper) this.rigModelWiper(f.chassis);
     if (this.glass) {
       const w = this.glass.uMax - this.glass.uMin;
       const h = this.glass.vMax - this.glass.vMin;
@@ -2105,7 +2459,17 @@ export class WindscreenWaterPass extends Pass {
     this.trackChassis(f.chassis, dt);
     const wet = f.rain > 0.01 || f.spray > 0.02;
     let mode = f.mode;
-    if (mode === "windscreen" && !this.ensureGlass(f, nowMs)) mode = "off";
+    // A car whose model's own wiper is swept here (not by a clip of its own) has its glass found in every view once
+    // the wipers first move: the wiper is seen from outside too
+    const sweepsOwn = carHasOwnWiper(f.carId) && !f.has3dWiper && (this.modelWiper !== null || f.wiperPhase > 0);
+    const glassFound = mode === "windscreen" || sweepsOwn ? this.ensureGlass(f, nowMs) : false;
+    if (mode === "windscreen" && !glassFound) mode = "off";
+    if (this.modelWiper && f.has3dWiper) this.releaseModelWiper();
+    if (glassFound && this.modelWiper && this.wiper) {
+      // Something gave its meshes new geometry since (a shadow's lighter copy): taken over again
+      if (!this.modelWiper.intact) this.rigModelWiper(f.chassis);
+      this.modelWiper?.setAngle(wiperBladeDeg(this.wiper, f.wiperPhase));
+    }
     const field = mode === "visor" ? this.visorField : this.field;
     // Ultra: the GPU's drops on the windscreen, and the glass's and visor's extras
     const extras = this.rainGlassFactory !== null;
@@ -2153,7 +2517,6 @@ export class WindscreenWaterPass extends Pass {
       this.visorMesh.visible = false;
       for (const p of this.proxies) p.mesh.visible = false;
       for (const p of this.sideProxies) p.mesh.visible = false;
-      this.showModelWipers(true);
       return;
     }
     // A floor for the drops' gathered light where the view above them is dark (the cabin roof)
@@ -2223,17 +2586,15 @@ export class WindscreenWaterPass extends Pass {
       this.visorMesh.visible = true;
       for (const p of this.proxies) p.mesh.visible = false;
       for (const p of this.sideProxies) p.mesh.visible = false;
-      this.showModelWipers(true);
     } else {
       this.visorMesh.visible = false;
       for (const p of this.proxies) p.mesh.visible = p.source.visible !== false;
       for (const p of this.sideProxies) p.mesh.visible = p.source.visible !== false && this.sideWet > 0.01;
-      // The drawn blade is on the glass: the model's own wiper makes way for it unless the car drives a 3D wiper clip
-      this.showModelWipers(Boolean(f.has3dWiper));
     }
     this.chassis = f.chassis;
     this.viewCamera = f.camera;
-    if (mode === "windscreen" && this.glass) this.syncProxies(f.camera, f.chassis, Boolean(f.has3dWiper));
+    // A blade is drawn on the glass only for a car with no wiper of its own (a 3D clip's, or its model's taken over)
+    if (mode === "windscreen" && this.glass) this.syncProxies(f.camera, f.chassis, Boolean(f.has3dWiper) || this.modelWiper !== null);
     if (this.mapDirty) this.renderMap();
     this.enabled = true;
   }
@@ -2465,7 +2826,7 @@ export class WindscreenWaterPass extends Pass {
    * The proxies' poses and the view-dependent uniforms. Runs in render(), after the scene pass has brought the world
    * matrices up to this frame: in update() they are last frame's, a car's length behind at racing speed
    */
-  private syncProxies(camera: THREE.Camera, chassis: THREE.Object3D, has3dWiper = false): void {
+  private syncProxies(camera: THREE.Camera, chassis: THREE.Object3D, ownWiper = false): void {
     const g = this.glass!;
     const chassisInv = _m1.copy(chassis.matrixWorld).invert();
     // Screen directions of the glass's own axes (for the refraction's offset)
@@ -2510,7 +2871,7 @@ export class WindscreenWaterPass extends Pass {
       }
       const spec = this.wiper;
       const setBlade = (v: THREE.Vector4, i: number) => {
-        if (has3dWiper || !spec || i >= blades.length) return v.set(0, 0, 0, 0);
+        if (ownWiper || !spec || i >= blades.length) return v.set(0, 0, 0, 0);
         return v.set(blades[i][0] * field.width, blades[i][1] * field.height, rad, 1);
       };
       setBlade(u.uBladeA.value as THREE.Vector4, 0);
