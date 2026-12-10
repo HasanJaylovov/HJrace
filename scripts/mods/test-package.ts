@@ -105,7 +105,7 @@ async function testCar(folder: string, m: ModManifest, c: ModCar, hash: string):
     }
     const missing = (["int", "ext"] as const).flatMap((v) => (bank.engine?.[v] ?? []).map((e) => e.file)).filter((f) => !existsSync(join(dir, f)));
     if (missing.length) problems.push(`${c.title}: its sound bank names ${missing.length} engine loop(s) it doesn't have, the first ${missing[0]}`);
-    const level = soundLevelWords(bank);
+    const level = soundLevelWords(bank, c.sound.limiterRpm);
     if (level.ok) say(`sound: ${level.words}`);
     else warn(`${c.title}: ${level.words}`);
   }
