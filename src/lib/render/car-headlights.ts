@@ -581,6 +581,24 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From oreca-07.glb: the twin projectors each side (lights.ini LIGHT_0), the brake lamps up the wing's endplates and
+  // low beside the diffuser (BRAKE_0), and the tail-light strips outboard of the diffuser (LIGHT_1)
+  "oreca-07": {
+    halfWidthM: 0.69,
+    heightM: 0.49,
+    frontZM: 2.0,
+    rearHalfWidthM: 0.89,
+    rearHeightM: 0.78,
+    rearZM: -2.24,
+    flareSizeM: 0.22,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.89, 0.775, -2.24, 0.14],
+      [0.77, 0.15, -2.24, 0.1],
+      [0.65, 0.14, -2.23, 0.06],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

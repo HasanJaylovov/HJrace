@@ -25,6 +25,8 @@ import { LIGIER_JSP4_SIM_PROFILE, createLigierJsp4Sim } from "@/lib/sim/proto/Li
 import { LIGIER_JSP4_CONFIG } from "@/lib/sim/proto/LigierJsp4Config";
 import { AUDI_R8_HIT_SIM_PROFILE, createAudiR8HitSim } from "@/lib/sim/proto/AudiR8HitSim";
 import { AUDI_R8_HIT_CONFIG } from "@/lib/sim/proto/AudiR8HitConfig";
+import { ORECA_07_SIM_PROFILE, createOreca07Sim } from "@/lib/sim/proto/Oreca07Sim";
+import { ORECA_07_CONFIG } from "@/lib/sim/proto/Oreca07Config";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -230,6 +232,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: AUDI_R8_HIT_SIM_PROFILE,
     simProfile: AUDI_R8_HIT_SIM_PROFILE,
     rigConfig: AUDI_R8_HIT_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's Oreca 07: its only body is its ported GLB, which brings its own cameras
+  "oreca-07": {
+    id: "oreca-07",
+    classId: "proto",
+    createSim: (track, trackRoot) => createOreca07Sim(track, trackRoot),
+    limiterRpm: ORECA_07_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: ORECA_07_SIM_PROFILE,
+    simProfile: ORECA_07_SIM_PROFILE,
+    rigConfig: ORECA_07_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

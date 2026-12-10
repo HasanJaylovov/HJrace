@@ -55,6 +55,7 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   "copa-montana": { tcLevel: 0, absLevel: 0 },
   "ligier-jsp4": { tcLevel: 2, absLevel: 0 },
   "audi-r8-hit": { tcLevel: 2, absLevel: 1 },
+  "oreca-07": { tcLevel: 4, absLevel: 0 },
   cat04: { tcLevel: 0, absLevel: 0 },
 };
 

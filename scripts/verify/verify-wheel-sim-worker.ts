@@ -175,6 +175,7 @@ const MODELS: [string, VehicleModelId, boolean][] = [
   ['Pagani Zonda C12R', 'zonda-c12r', false],
   ['Ligier JS P4', 'ligier-jsp4', false],
   ['Audi R8 Hypercar', 'audi-r8-hit', false],
+  ['Oreca 07', 'oreca-07', false],
   ['LC-LMDH', 'lc-lmdh', false],
   ['Nissan R33 JGTC', 'nissan-r33-jgtc', false],
   ['Nissan R32 JTCC', 'nissan-r32-jtcc', false],

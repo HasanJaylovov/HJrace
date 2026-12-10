@@ -24,6 +24,7 @@ import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { AUDI_R8_HIT_SOUND } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { ORECA_07_SOUND } from "../../src/lib/sim/proto/Oreca07Sim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -80,6 +81,7 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   // Its idle at 1430 rpm [spec engine.ini MINIMUM]
   "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
   "audi-r8-hit": { sound: AUDI_R8_HIT_SOUND, maxIdleRpm: 1500 },
+  "oreca-07": { sound: ORECA_07_SOUND, maxIdleRpm: 2600 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },

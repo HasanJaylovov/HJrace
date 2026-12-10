@@ -1024,6 +1024,7 @@ export type VehicleModelId =
   | "zonda-c12r"
   | "ligier-jsp4"
   | "audi-r8-hit"
+  | "oreca-07"
   | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
@@ -1051,6 +1052,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "zonda-c12r": true,
   "ligier-jsp4": true,
   "audi-r8-hit": true,
+  "oreca-07": true,
   ka100: true,
 };
 

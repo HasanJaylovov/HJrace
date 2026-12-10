@@ -16,6 +16,7 @@ import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { createOreca07Sim } from "../../src/lib/sim/proto/Oreca07Sim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -49,6 +50,7 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   "zonda-c12r": (t) => createZondaC12rSim(t),
   "ligier-jsp4": (t) => createLigierJsp4Sim(t),
   "audi-r8-hit": (t) => createAudiR8HitSim(t),
+  "oreca-07": (t) => createOreca07Sim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),

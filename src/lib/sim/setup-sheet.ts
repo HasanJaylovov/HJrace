@@ -47,6 +47,7 @@ import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
 import { LIGIER_JSP4_CONFIG } from "./proto/LigierJsp4Config";
 import { AUDI_R8_HIT_CONFIG } from "./proto/AudiR8HitConfig";
+import { ORECA_07_CONFIG } from "./proto/Oreca07Config";
 import { LC_LMDH_CONFIG } from "./proto/LcLmdhConfig";
 import { NISSAN_R33_CONFIG } from "./classic/NissanR33Config";
 import { NISSAN_R32_CONFIG } from "./classic/NissanR32Config";
@@ -75,6 +76,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "zonda-c12r": "gt3",
   "ligier-jsp4": "gt3",
   "audi-r8-hit": "gt3",
+  "oreca-07": "gt3",
   // A closed-wheel car on a rear wing: the GT3 sheet
   "copa-montana": "gt3",
   // No wings, no ERS: the GT3 sheet
@@ -243,6 +245,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
   "ligier-jsp4": LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
   "audi-r8-hit": AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
+  "oreca-07": ORECA_07_CONFIG as unknown as CarPhysicsConfig,
   "lc-lmdh": LC_LMDH_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r33-jgtc": NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   "nissan-r32-jtcc": NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,
@@ -317,6 +320,15 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
     toeRearDeg: 0.06,
     rearWing: { base: 5, min: 0, max: 10, step: 1, unit: "click" },
   },
+  // Oreca 07: its adjuster, 52–80 % [spec setup.ini FRONT_BIAS]; its static toe (ORECA_07_SIM_PROFILE); the rear wing
+  // 0–100 in steps of 20 (base 80) [spec setup.ini WING_2, aero.ini WING_2 ANGLE]
+  "oreca-07": {
+    ...rigidBaseline(CONFIGS["oreca-07"], "oreca-07"),
+    brakeBiasRangePct: [52, 80],
+    toeFrontDeg: 0,
+    toeRearDeg: 0.2,
+    rearWing: { base: 80, min: 0, max: 100, step: 20, perClick: 20, unit: "click" },
+  },
   // Chevrolet Copa Montana: its adjuster [spec setup.ini FRONT_BIAS]: the setup's 40-80 % is of the line pressure, on
   // the bigger front pistons 61.6-90.6 % of the torque, here on the 0.2 % clicks through the default 79.0; the rear
   // wing in 0–10 clicks (base 5)
@@ -383,6 +395,7 @@ const ENGINE_MAP_CARS: ReadonlySet<VehicleModelId> = new Set([
   "mx5-gt4",
   "lc-lmdh",
   "audi-r8-hit",
+  "oreca-07",
   "mtr-496r",
   "ligier-jsp4",
   "copa-montana",
@@ -403,6 +416,7 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "mtr-496r",
   "ligier-jsp4",
   "audi-r8-hit",
+  "oreca-07",
   "copa-montana",
   "cat04",
 ]);
@@ -692,6 +706,15 @@ const dampers = (): SetupParam[] => {
   ];
 };
 
+/**
+ * A third element's packer: its gap from static ride, 1 to 80 mm, or up to the car's own gap where that sits higher (the
+ * Oreca 07's rear packer, 82 mm up)
+ */
+function packerParam(key: "heavePackerFrontMm" | "heavePackerRearMm", label: SetupLabel, gapM: number): SetupParam {
+  const base = Math.round(1000 * gapM);
+  return chassisParam(key, { label, base, min: 1, max: Math.max(80, base), step: 1, format: mm, fx: FX.heavePacker });
+}
+
 const pctOf = (key: keyof ChassisSetup, label: SetupLabel, fx: SetupEffect) =>
   chassisParam(key, { label, base: 0, min: -100, max: 100, step: CHASSIS_LIMITS[key].step, format: signedPct, fx });
 
@@ -920,8 +943,8 @@ function f1Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyre
           ? [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
               pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
-              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
-              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              packerParam("heavePackerFrontMm", "frontThirdPacker", susp.front.heave.packerGap),
+              packerParam("heavePackerRearMm", "rearThirdPacker", susp.rear.heave.packerGap),
             ]
           : []),
       ],
@@ -1053,8 +1076,8 @@ function gt3Sheet(vehicle: VehicleModelId, b: CarBaseline, r: TyreRanges, d: Tyr
             params: [
               pctOf("heaveSpringFrontPct", "frontThirdSpring", FX.heaveSpring),
               pctOf("heaveSpringRearPct", "rearThirdSpring", FX.heaveSpring),
-              chassisParam("heavePackerFrontMm", { label: "frontThirdPacker", base: Math.round(1000 * susp.front.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
-              chassisParam("heavePackerRearMm", { label: "rearThirdPacker", base: Math.round(1000 * susp.rear.heave.packerGap), min: 1, max: 80, step: 1, format: mm, fx: FX.heavePacker }),
+              packerParam("heavePackerFrontMm", "frontThirdPacker", susp.front.heave.packerGap),
+              packerParam("heavePackerRearMm", "rearThirdPacker", susp.rear.heave.packerGap),
               pctOf("heaveBumpFrontPct", "frontThirdBump", FX.bump),
               pctOf("heaveBumpRearPct", "rearThirdBump", FX.bump),
               pctOf("heaveFastBumpFrontPct", "frontThirdFastBump", FX.fastBump),
