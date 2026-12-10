@@ -471,7 +471,6 @@ export const CareerScreen: React.FC<CareerScreenProps> = ({
               onOpenRun={handleOpenRun}
               onStartCareer={handleStartCareer}
               onDeleteRun={handleDeleteRun}
-              onShowPast={() => setHubTab("past")}
               onKeepRacing={onKeepRacing}
             />
           )}

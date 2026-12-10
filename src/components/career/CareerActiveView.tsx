@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { PositionBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icons";
 import { CURSOR_TILE, IDLE_TILE, MOTION } from "@/components/ui/styles";
-import { StatTile, carTitle, driverDisplay, seriesName } from "./career-ui";
+import { SeriesCarThumb, StatTile, carTitle, driverDisplay, seriesName } from "./career-ui";
 import { SeasonArchiveModal } from "./CareerModals";
 import { CareerLadderView } from "./CareerLadderView";
 import { CareerSeasonTab } from "./CareerSeasonTab";
@@ -82,7 +82,7 @@ const CareerHistoryTab: React.FC<{
         <StatTile label={tx("statPodiums")} value={totalPodiums} />
       </div>
 
-      <Card title={tx("historyLedgerTitle")} description={ledger.length ? tx("historyLedgerDesc") : undefined} bodyClassName="flex flex-col gap-2">
+      <Card title={tx("historyLedgerTitle")} bodyClassName="flex flex-col gap-2">
         {ledger.length === 0 ? (
           <EmptyState icon={<Icon name="challenge" />}>{tx("historyEmpty")}</EmptyState>
         ) : (
@@ -90,7 +90,6 @@ const CareerHistoryTab: React.FC<{
             const series = seriesById(record.seriesId);
             const title = series ? seriesName(series, tx) : record.seriesId;
             const outcome = recordOutcome(record);
-            const parts = record.archive?.parts;
             const alongside = record.promoted ? (record.archive?.alongside ?? []) : [];
             return (
               <button
@@ -111,6 +110,9 @@ const CareerHistoryTab: React.FC<{
                 <span className="flex w-full flex-wrap items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-3">
                     <PositionBadge position={record.position} size="md" />
+                    <span className="relative block aspect-video w-20 shrink-0 overflow-hidden rounded-lc-nub border border-lc-line bg-lc-well p-1 phone:hidden">
+                      <SeriesCarThumb carId={record.car} />
+                    </span>
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="lc-row-label truncate">{title}</span>
@@ -119,7 +121,8 @@ const CareerHistoryTab: React.FC<{
                         </Badge>
                       </span>
                       <span className="lc-hint">
-                        {tx("seasonNumber", { season: seasonNum })} · {tx("attemptBadge", { attempt: record.attempt, max: MAX_ATTEMPTS })} ·{" "}
+                        {tx("seasonNumber", { season: seasonNum })} ·{" "}
+                        {record.attempt > 1 ? `${tx("attemptBadge", { attempt: record.attempt, max: MAX_ATTEMPTS })} · ` : null}
                         {carTitle(record.car)} · {tx("historyWinsPodiums", { wins: record.wins, podiums: record.podiums })}
                       </span>
                     </span>
@@ -133,18 +136,6 @@ const CareerHistoryTab: React.FC<{
                     </span>
                     <Icon name="next" size="sm" className="text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-chalk rtl:-scale-x-100" />
                   </span>
-                </span>
-                <span className="lc-hint w-full">
-                  <bdi>
-                    {parts
-                      ? tx("historyParts", {
-                          races: num(parts.races),
-                          championship: num(parts.championship + parts.points),
-                          bonus: num(parts.objectives + parts.firstClear + parts.mulligans),
-                          mult: parts.mult,
-                        })
-                      : tx("historyPartsUnknown")}
-                  </bdi>
                 </span>
                 {alongside.length ? (
                   <span className="flex w-full flex-wrap items-center gap-1.5">

@@ -37,7 +37,6 @@ export const CareerHub: React.FC<{
   onOpenRun: (run: CareerRun) => void;
   onStartCareer: (discipline: CareerDisciplineId, seriesId: string) => void;
   onDeleteRun: (id: string) => void;
-  onShowPast: () => void;
   onKeepRacing?: (target: CareerKeepRacing) => void;
 }> = (props) => {
   const tx = useTranslations("menu.career");
@@ -78,10 +77,9 @@ function runTitle(run: CareerRun, tx: Tx): string {
 
 // ---- Careers: the active ones, then a start card per discipline
 
-const CareersPanel: React.FC<PanelProps> = ({ runs, content, onOpenRun, onStartCareer, onDelete, onShowPast }) => {
+const CareersPanel: React.FC<PanelProps> = ({ runs, content, onOpenRun, onStartCareer, onDelete }) => {
   const tx = useTranslations("menu.career");
   const active = runs.filter((r) => r.status === "active");
-  const pastCount = runs.length - active.length;
   const [picking, setPicking] = useState<DisciplineOutline | null>(null);
   const outlines = useMemo(() => CAREER_DISCIPLINES.map((d) => ({ d, o: disciplineOutline(d, content) })), [content]);
 
@@ -103,26 +101,15 @@ const CareersPanel: React.FC<PanelProps> = ({ runs, content, onOpenRun, onStartC
       )}
 
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby="career-hub-start">
-        <div className="flex flex-col gap-1">
-          <h2 id="career-hub-start" className="lc-h3 m-0">
-            {tx("startCareer")}
-          </h2>
-          <p className="lc-hint m-0">{tx("startCareerDesc")}</p>
-        </div>
+        <h2 id="career-hub-start" className="lc-h3 m-0">
+          {tx("startCareer")}
+        </h2>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           {outlines.map(({ d, o }, i) => (
-            <DisciplineCard key={d} discipline={d} outline={o} navDefault={active.length === 0 && i === 0} onPick={() => o && setPicking(o)} />
+            <DisciplineCard key={d} discipline={d} outline={o} content={content} navDefault={active.length === 0 && i === 0} onPick={() => o && setPicking(o)} />
           ))}
         </div>
       </section>
-
-      {pastCount > 0 ? (
-        <div>
-          <Button variant="ghost" size="md" icon={<Icon name="challenge" />} onClick={onShowPast}>
-            {tx("hubPastLink", { count: pastCount })}
-          </Button>
-        </div>
-      ) : null}
 
       {picking ? (
         <StarterModal
@@ -171,7 +158,7 @@ const ActiveCareerCard: React.FC<{ run: CareerRun; first: boolean; onOpen: () =>
       {p.phase === "racing" || p.phase === "seasonDone" ? (
         <Meter stacked label={tx("promotionProgress", { raced: p.raced, total: p.rounds })} value={p.rounds ? p.raced / p.rounds : 0} detail="" tone="info" />
       ) : null}
-      <div className="flex items-center justify-between gap-2">
+      <div className="mt-auto flex items-center justify-between gap-2">
         <span className="flex flex-col">
           <span className="lc-hint">{tx("careerScore")}</span>
           <span className="lc-data text-[18px] text-lc-chalk">{format.number(run.score)}</span>
@@ -194,13 +181,14 @@ const ActiveCareerCard: React.FC<{ run: CareerRun; first: boolean; onOpen: () =>
   );
 };
 
-/** A discipline's start card: where a career starts with this build, where it tops out, what is still to come */
+/** A discipline's start card: the car a career starts in with this build and the one at its top */
 const DisciplineCard: React.FC<{
   discipline: CareerDisciplineId;
   outline: DisciplineOutline | null;
+  content: CareerContent;
   navDefault?: boolean;
   onPick: () => void;
-}> = ({ discipline, outline, navDefault, onPick }) => {
+}> = ({ discipline, outline, content, navDefault, onPick }) => {
   const tx = useTranslations("menu.career");
   const names = (list: readonly CareerSeries[]) => format_or(list.map((s) => seriesName(s, tx)), tx);
   // Several regions of the same series read as the series once, with how many regions it runs in
@@ -211,6 +199,17 @@ const DisciplineCard: React.FC<{
     return regions > 1 ? tx("disciplineRegions", { series: text, count: regions }) : names(list);
   };
   const disabled = !outline;
+  const thumb = (list: readonly CareerSeries[]) => (
+    <span className="relative block aspect-video w-full overflow-hidden rounded-lc-nub border border-lc-line bg-lc-well p-1.5">
+      <SeriesCarThumb carId={list[0] ? seriesContent(list[0], content).cars[0] : undefined} />
+    </span>
+  );
+  const caption = (label: string, text: string) => (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="lc-lbl text-lc-slate">{label}</span>
+      <span className="min-w-0 text-[13px] leading-snug font-semibold text-lc-chalk">{text}</span>
+    </span>
+  );
   return (
     <button
       type="button"
@@ -222,7 +221,7 @@ const DisciplineCard: React.FC<{
         if (!disabled) onPick();
       }}
       className={cx(
-        "group flex min-h-11 min-w-0 flex-col gap-2.5 rounded-lc-card border-[1.5px] p-4 text-start",
+        "group flex min-h-11 min-w-0 flex-col gap-3 rounded-lc-card border-[1.5px] p-4 text-start",
         MOTION,
         IDLE_TILE,
         disabled ? "cursor-not-allowed opacity-60" : cx("cursor-pointer", CURSOR_TILE),
@@ -238,20 +237,18 @@ const DisciplineCard: React.FC<{
           <Icon name="next" size="sm" className="shrink-0 text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-chalk rtl:-scale-x-100" />
         )}
       </span>
-      <span className="lc-hint">{tx(`disciplineDesc.${discipline}`)}</span>
       {outline ? (
-        <span className="mt-auto flex flex-col gap-1.5 border-t border-lc-line pt-2.5">
-          <span className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 text-[13px]">
-            <span className="text-lc-slate">{tx("disciplineStarts")}</span>
-            <span className="min-w-0 font-medium text-lc-chalk">{familyNames(outline.starters)}</span>
-            <span className="text-lc-slate">{tx("disciplineTops")}</span>
-            <span className="min-w-0 font-medium text-lc-chalk">{names(outline.top)}</span>
+        <>
+          <span className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
+            {thumb(outline.starters)}
+            <Icon name="next" size="sm" className="shrink-0 text-lc-dim rtl:-scale-x-100" />
+            {thumb(outline.top)}
+            <span className="self-start">{caption(tx("disciplineStarts"), familyNames(outline.starters))}</span>
+            <span aria-hidden />
+            <span className="self-start">{caption(tx("disciplineTops"), names(outline.top))}</span>
           </span>
-          <span className="lc-hint">{tx("disciplineSteps", { count: outline.steps })}</span>
-          {outline.lowerMissing.length ? (
-            <span className="lc-hint">{tx("disciplineLowerMissing", { series: familyNames(outline.lowerMissing) })}</span>
-          ) : null}
-        </span>
+          <span className="lc-hint mt-auto">{tx("disciplineSteps", { count: outline.steps })}</span>
+        </>
       ) : (
         <span className="lc-hint mt-auto">{tx("disciplineUnavailable")}</span>
       )}
@@ -273,7 +270,6 @@ const StarterModal: React.FC<{
       onClose={onClose}
       size="lg"
       title={tx("starterTitle", { discipline: tx(`discipline.${outline.discipline}`) })}
-      subtitle={tx("startCareerDesc")}
     >
       <div role="group" aria-label={tx("chooseStartingSeries")} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {outline.starters.map((series, i) => {
