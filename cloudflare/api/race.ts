@@ -843,8 +843,14 @@ export class RaceServer {
     const config = this.stewardConfig();
     if (!race) return null;
     if (!config) return (this.steward = null);
-    // (an open race's `protected` rule ghosts the opening lap: race control drops contact reports from it)
-    const steward = new RaceSteward(race.id, race.grid, { ...config, ghostOpeningLap: ghostsOpeningLap(race.collisions) }, lightsOutMs(race));
+    // (an open race's `protected` rule ghosts the opening lap: race control drops contact reports from it, and all of
+    // them under Ghost mode, which no open race runs today)
+    const steward = new RaceSteward(
+      race.id,
+      race.grid,
+      { ...config, ghostOpeningLap: ghostsOpeningLap(race.collisions), ghostAll: race.collisions === "off" },
+      lightsOutMs(race),
+    );
     const saved = await this.state.storage.get<StewardSnapshot>("steward");
     if (saved) steward.restore(saved);
     this.steward = steward;
