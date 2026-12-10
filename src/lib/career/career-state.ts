@@ -18,6 +18,7 @@
  *   score is the seasons' sum.
  *
  * Saved as one localStorage key (`librecorsa.career`), synced in the account's cloud save (account/save-model.ts).
+ * A career a later build wrote that this one cannot read is kept as it was and written back with the rest (`unread`).
  * Pure: no React, no DOM besides the save.
  */
 import type { CarId } from "@/lib/cars/car-registry";
@@ -193,7 +194,16 @@ export interface CareerSave {
   activeId: string | null;
   /** Careers deleted (their ids): another device's copy does not bring them back when the saves combine */
   removed?: string[];
+  /**
+   * Careers this build cannot read (a discipline or a season's series a later build added), as they were read: never
+   * shown, chosen, changed or counted, written back unchanged after `runs` (`careerSaveText`). In memory only: absent
+   * when there are none
+   */
+  unread?: UnreadCareer[];
 }
+
+/** A career a later build wrote that this one cannot read: kept as it was read, byte for byte */
+export type UnreadCareer = { readonly id: string } & { readonly [key: string]: unknown };
 
 export const EMPTY_SAVE: CareerSave = { v: 1, runs: [], activeId: null };
 
@@ -908,36 +918,65 @@ export function loadCareerSave(): CareerSave {
 export function storeCareerSave(save: CareerSave): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(save));
+    window.localStorage.setItem(CAREER_STORAGE_KEY, careerSaveText(save));
   } catch {
     // Storage full or blocked: progress lasts for this session only
   }
 }
 
-/** A save read back: anything that is not a career this build understands is dropped */
+/**
+ * The save's stored text: the careers this build cannot read go back into `runs`, after its own, as they were read (the
+ * account sync combines saves by `runs`, and a later build reads them there). Without any, the text is the save's own
+ */
+export function careerSaveText(save: CareerSave): string {
+  const { unread, ...rest } = save;
+  return JSON.stringify(unread?.length ? { ...rest, runs: [...rest.runs, ...unread] } : rest);
+}
+
+/**
+ * A stored career as this build sees it: one it reads; one a later build wrote that it cannot read (a discipline, or a
+ * season's series, it does not know), kept unread; or anything else, dropped
+ */
+function careerKind(c: unknown): "read" | "unread" | null {
+  if (!c || typeof c !== "object") return null;
+  const x = c as Record<string, unknown>;
+  if (typeof x.id !== "string") return null;
+  if (x.discipline !== "road" && x.discipline !== "historic") return typeof x.discipline === "string" ? "unread" : null;
+  if (!Array.isArray(x.rivals) || !Array.isArray(x.history)) return null;
+  const season = x.season as SeasonState | null;
+  if (season === null) return "read";
+  if (!season || typeof season !== "object") return null;
+  if (seriesById(movedSeriesId(season))) return "read";
+  return typeof season.seriesId === "string" ? "unread" : null;
+}
+
+/**
+ * A save read back: the careers this build understands; those a later build wrote that it cannot read kept aside as
+ * they were (`unread`); anything else dropped
+ */
 export function parseCareerSave(raw: unknown): CareerSave {
   if (!raw || typeof raw !== "object") return EMPTY_SAVE;
   const r = raw as Partial<CareerSave>;
   if (r.v !== 1 || !Array.isArray(r.runs)) return EMPTY_SAVE;
-  const runs = r.runs
-    .filter(
-      (c): c is CareerRun =>
-        Boolean(c) &&
-        typeof c === "object" &&
-        typeof c.id === "string" &&
-        (c.discipline === "road" || c.discipline === "historic") &&
-        Array.isArray(c.rivals) &&
-        Array.isArray(c.history) &&
-        (c.season === null || (typeof c.season === "object" && Boolean(seriesById(movedSeriesId(c.season)))))
-    )
-    .map(cleanTestDays)
-    .map(moveToOwnSeries);
+  const read: CareerRun[] = [];
+  const later: UnreadCareer[] = [];
+  for (const c of r.runs as unknown[]) {
+    const kind = careerKind(c);
+    if (kind === "read") read.push(c as CareerRun);
+    else if (kind === "unread") later.push(c as UnreadCareer);
+  }
+  const runs = read.map(cleanTestDays).map(moveToOwnSeries);
   const removed = Array.isArray(r.removed) ? r.removed.filter((id): id is string => typeof id === "string") : [];
+  const unread = later.filter((c) => !removed.includes(c.id));
   return {
     v: 1,
     runs: runs.filter((c) => !removed.includes(c.id)),
-    activeId: typeof r.activeId === "string" && runs.some((c) => c.id === r.activeId) ? r.activeId : (runs[0]?.id ?? null),
+    // The career shown may be one this build cannot read (a later build showed it last): kept, the screens open on the
+    // careers home, until the player opens another
+    activeId:
+      typeof r.activeId === "string" && (runs.some((c) => c.id === r.activeId) || unread.some((c) => c.id === r.activeId)) ? r.activeId : (runs[0]?.id ?? null),
     ...(removed.length ? { removed } : {}),
+    ...(unread.length ? { unread } : {}),
   };
 }
 
@@ -1025,8 +1064,10 @@ export function withRun(save: CareerSave, run: CareerRun): CareerSave {
   return { ...save, runs, activeId: run.id };
 }
 
+/** Delete a career: the careers kept unread keep their place (the career shown stays one, unless it was this one) */
 export function withoutRun(save: CareerSave, id: string): CareerSave {
   const runs = save.runs.filter((c) => c.id !== id);
   const removed = [...new Set([...(save.removed ?? []), id])];
-  return { ...save, runs, removed, activeId: save.activeId === id ? (runs[0]?.id ?? null) : save.activeId };
+  const unread = save.unread?.filter((c) => c.id !== id);
+  return { ...save, runs, removed, activeId: save.activeId === id ? (runs[0]?.id ?? null) : save.activeId, ...(save.unread ? { unread } : {}) };
 }
