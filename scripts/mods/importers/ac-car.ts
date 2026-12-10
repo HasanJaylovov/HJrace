@@ -20,6 +20,7 @@ import type { VehicleModelId } from '../../../src/types/f1';
 import { carModelPath, findKn5, kn5IsPlain, kunosContent, kunosSound, readLicence, readUiCar } from '../../cars/ac-car-info';
 import { acCarFacts, BASE_MODELS, chooseBaseModel, chooseCarClass, drivablePhysics, notCarriedLines, uiCarFacts, type AcPhysicsPatch } from '../../cars/ac-physics-patch';
 import { classBase, classLabel, classOption } from '../lib/car-classes';
+import { ffbWords, fitFfbReference, withFfbReference } from '../lib/ffb-fit';
 import { ModData } from '../../lib/mod-data';
 import { packageCar, type CarSkinSource } from '../lib/car-package';
 import { importTarget, PACKAGE_USAGE, parseImportArgs, type Importer } from '../lib/importer';
@@ -367,6 +368,14 @@ ${PACKAGE_USAGE}`,
         );
         ownPhysicsFailed = true;
         physics = null;
+      }
+      // Its full force at the wheel, fitted on its lap of RISE as the game's own ports' are (lib/ffb-fit.ts)
+      if (physics) {
+        const ffb = await fitFfbReference(physics.profile);
+        if (ffb) {
+          physics = { ...physics, file: { ...physics.file, profile: withFfbReference(physics.file.profile as Record<string, unknown>, ffb.referenceNm) } };
+          console.log(ffbWords(ffb));
+        }
       }
       progress(15, 'physics tested');
     } else console.log(`physics: none of its own${locked ? ' (locked by its author)' : ''}: it drives as ${base}${values.base ? '' : ` (${chooseBaseModel(facts).why})`}`);

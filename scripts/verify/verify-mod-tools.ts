@@ -23,6 +23,9 @@ import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-
 import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
 import { aiCheckWords, withCircuitDefaults } from "../mods/lib/circuit-build";
 import { engineLevelDb, soundLevelWords } from "../mods/lib/sound-level";
+import { fitFfbReference, withFfbReference } from "../mods/lib/ffb-fit";
+import { VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
+import { DEFAULT_TRACK_FILE } from "../../src/lib/track-data";
 import type { Lc26AudioManifest } from "../../src/lib/sim/lc26-audio";
 import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
 import { BUILT_IN_CAR_IDS } from "../../src/lib/cars/car-registry";
@@ -338,6 +341,20 @@ void (async () => {
     check("inspect, an add-on for a circuit installed separately: it won't convert, in the porter's words", add.code === 1 && /won't convert: "test_addon" is not a whole circuit/.test(add.last), add.last);
   }
   check("inspect writes no circuit into public/tracks", ours() === tracksBefore, ours());
+
+  // The full force at the wheel, fitted on a RISE lap (lib/ffb-fit.ts): the game's fitted cars get their own back
+  if (existsSync(DEFAULT_TRACK_FILE)) {
+    const fits = await Promise.all(
+      (["bmw-m1-procar", "ligier-jsp4"] as const).map(async (id) => ({ id, own: VEHICLE_MODELS[id].simProfile!.config.chassis.ffbReferenceNm ?? 600, fit: await fitFfbReference(VEHICLE_MODELS[id].simProfile!) })),
+    );
+    check(
+      "the wheel's full force fitted on a RISE lap gives the game's fitted cars their own within 30 Nm",
+      fits.every(({ own, fit }) => fit !== null && Math.abs(fit.referenceNm - own) <= 30),
+      fits.map(({ id, own, fit }) => `${id} ${fit?.referenceNm} (own ${own})`).join(", "),
+    );
+    const patched = withFfbReference({ config: { chassis: { totalMassKg: 900 } } }, 480) as { config: { chassis: Record<string, number> } };
+    check("... and goes into the physics patch beside what it holds", patched.config.chassis.ffbReferenceNm === 480 && patched.config.chassis.totalMassKg === 900);
+  } else console.log(`SKIP  the wheel's full-force fit (RISE Motordrome isn't here: ${DEFAULT_TRACK_FILE})`);
 
   rmSync(tmp, { recursive: true, force: true });
   if (failed) {

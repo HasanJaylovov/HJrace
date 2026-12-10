@@ -56,6 +56,7 @@ import type { CarSimProfile } from "../../../src/lib/sim/f12026-car/F12026CarSim
 import type { VehicleModelId } from "../../../src/types/f1";
 import { MOD_CAR_CLASSES, type ModCredit } from "../../../src/lib/mods/mod-manifest";
 import { classOption, classSoundCar } from "../lib/car-classes";
+import { ffbWords, fitFfbReference, withFfbReference } from "../lib/ffb-fit";
 import { getActiveTrackData } from "../../../src/lib/track-data";
 import { loadGlbGeometry } from "../../lib/glb-geometry";
 
@@ -388,8 +389,8 @@ ${PACKAGE_USAGE}
     profileOf(phys.patch);
     const targets = sdAeroTargets(phys.car);
     const fit = fitAero(baseProfile, phys.patch, targets, profileOf);
-    const patch = withAero(phys.patch, fit.aero);
-    const profile = profileOf(patch);
+    let patch = withAero(phys.patch, fit.aero);
+    let profile = profileOf(patch);
     console.log(`      physics: ${phys.base} (${phys.reason}); ${phys.rows.length} values from the XML, ${phys.leftOut.length} left at the base's`);
 
     const expected = expectedTopSpeed(phys.car, targets.drag);
@@ -403,6 +404,13 @@ ${PACKAGE_USAGE}
       const msg = `${car}: the converted car fails the headless drive: ${sanity.problems.join("; ")}`;
       if (!values["skip-drive-check"]) throw new Error(`${msg} (--skip-drive-check packages it anyway)`);
       console.log(`      ${msg}`);
+    }
+    // Its full force at the wheel, fitted on a lap of RISE as the game's own ports' are (lib/ffb-fit.ts)
+    const ffb = await fitFfbReference(profile);
+    if (ffb) {
+      patch = withFfbReference(patch, ffb.referenceNm);
+      profile = profileOf(patch);
+      console.log(ffbWords(ffb));
     }
 
     // ---- 4. Model, liveries, picture; sound
