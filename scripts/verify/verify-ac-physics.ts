@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import type { VehicleModelId } from '../../src/types/f1';
 import { modSimProfile } from '../../src/lib/mods/mod-physics';
-import { acPhysicsPatch, chooseBaseModel, drivablePhysics, driveCheck, fallbackBases, launchRpmFor, notCarriedLines, valueAt, type AcCarFacts, type DriveCheck } from '../cars/ac-physics-patch';
+import { acPhysicsPatch, chooseBaseModel, chooseCarClass, drivablePhysics, driveCheck, fallbackBases, launchRpmFor, notCarriedLines, valueAt, type AcCarFacts, type DriveCheck } from '../cars/ac-physics-patch';
+import { isVehicleClassId } from '../../src/lib/cars/vehicle-class';
 import { lutAt, parseInlineLut, parseLut, readNumber } from '../lib/mod-data';
 
 let failed = 0;
@@ -244,6 +245,23 @@ async function main(): Promise<void> {
   for (const [label, f, want] of cases) {
     const got = chooseBaseModel(facts(f));
     check(`${label} → ${want.join(' or ')}`, want.includes(got.base), `${got.base}: ${got.why}`);
+  }
+  // The class it joins: its own kind, not its base's (a GT on the M1 is still a GT)
+  const hypercarClass = isVehicleClassId('hypercar') ? 'hypercar' : 'proto';
+  const classCases: [string, Partial<AcCarFacts>, VehicleModelId, string][] = [
+    ['a modern GT3 on the AMG: GT', { name: 'Audi R8 LMS', tags: ['gt3', 'rwd'], year: 2019 }, 'amg-gt3', 'gt3'],
+    ['a modern GT whose physics fell back to the M1: still GT', { name: 'Ferrari 488 GTE', tags: ['gte'], year: 2018 }, 'bmw-m1-procar', 'gt3'],
+    ['an LMP2 on the LC-LMDH base: a prototype', { name: 'Oreca 07', tags: ['lmp2', 'prototype'], year: 2022 }, 'lc-lmdh', 'proto'],
+    [`an LMDh on the 496R base: ${hypercarClass}`, { name: 'Cadillac V-Series.R', tags: ['lmdh', 'prototype'], year: 2023 }, 'mtr-496r', hypercarClass],
+    ['a four-wheel-drive street car on the R32: road', { name: 'Nissan GT-R', className: 'street', tags: ['awd'], traction: 'AWD' }, 'nissan-r32-jtcc', 'road'],
+    ['a 1990s GT on the R33: classic', { name: 'Nissan 300ZX JGTC', tags: ['jgtc', 'gt500'], year: 1995 }, 'nissan-r33-jgtc', 'classic'],
+    ['an FSAE car: Formula Student', { name: 'TU Racing FS', tags: ['formula student', 'singleseater'], year: 2022 }, 'cat04', 'fs'],
+    ['an open-wheeler that fell back to the M1: still open-wheel', { name: 'Lotus 49', tags: ['formula', 'vintage'], year: 1967 }, 'bmw-m1-procar', 'f1'],
+    ['a race car its words name no kind for: its base\'s class', { name: 'Track Special', tags: ['race'] }, 'mtr-496r', 'proto'],
+  ];
+  for (const [label, f, base, want] of classCases) {
+    const got = chooseCarClass(facts(f), base);
+    check(`${label} → ${want}`, got.classId === want, `${got.classId}: ${got.why}`);
   }
   // When the chosen base doesn't drive the car: bases driving the same wheels
   check('a rear-driven car off the 2026 car: the 2007 car, then the M1', JSON.stringify(fallbackBases('f12026-car', 'RWD')) === '["f1-2007","bmw-m1-procar"]');
