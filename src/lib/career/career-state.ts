@@ -735,6 +735,8 @@ export function careerRoundSetup(base: RaceSetup, plan: Pick<CareerRacePlan, "la
     trackLimits: "auto",
     qualifying: plan.qualifying,
     pitStops: plan.pitStops,
+    // A round's rules are the career's: its cars on their fixed fuel loads (race-fuel.ts)
+    fuelUse: false,
   };
 }
 

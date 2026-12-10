@@ -275,6 +275,17 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
           onChange={(damage) => onChange({ damage })}
         />
       </SettingRow>
+      {/* The race alone burns fuel (race-fuel.ts): practice and qualifying keep their fixed load, so the hint says so */}
+      <SettingRow label={tx("fuelUse")} hint={setup.fuelUse ? tx("fuelUseHint") : tx("fuelUseOffHint")}>
+        <Segmented<"off" | "on">
+          options={[
+            { id: "off", label: tx("fuelUseOff") },
+            { id: "on", label: tx("fuelUseOn") },
+          ]}
+          value={setup.fuelUse ? "on" : "off"}
+          onChange={(v) => onChange({ fuelUse: v === "on" })}
+        />
+      </SettingRow>
     </>
   );
 
