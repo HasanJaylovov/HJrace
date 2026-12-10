@@ -102,7 +102,8 @@ export const RACE_MIN_SEATS = 12;
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec; the
  * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
- * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec; the LMDh's and the AMG's at Daytona, 10 Dec).
+ * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec; the LMDh's and the AMG's at Daytona and the
+ * Copa Montana's at the Glen's short course, for NASCAR's week there, 10 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
@@ -155,7 +156,7 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "las_vegas", vehicle: "zonda-c12r", lapS: 121.0, ownDriver: true },
   { trackId: "monaco", vehicle: "zonda-c12r", lapS: 91.9, ownDriver: true },
   // Stock Car: the Copa Montana
-  { trackId: "vir", vehicle: "copa-montana", lapS: 127.2, ownDriver: true },
+  { trackId: "watkins_glen_short", vehicle: "copa-montana", lapS: 88.4, ownDriver: true },
   { trackId: "barbagallo", vehicle: "copa-montana", lapS: 63.9, ownDriver: true },
   // Touring and GT racers of the 80s and 90s
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
@@ -221,7 +222,6 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "spielberg_south|nissan-r32-jtcc",
   "vir|lc-lmdh",
   "vir|mtr-496r",
-  "watkins_glen_short|nissan-r33-jgtc",
 ]);
 
 /** The key of a pair in WEEKLY_PAIRS_WITHOUT_PLAN */

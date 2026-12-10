@@ -148,9 +148,9 @@ type Circuit = keyof typeof LAP_S;
 /** Dunsfold is for time trials only: that week's races are here, in the 2026 prototype */
 const HOME: Circuit = "rwanda_official";
 /**
- * The cars, with their lap time as a multiple of the prototype's. The Audi R8 Hypercar's, the JS P4's and the LC25's:
- * the median of their laps over the LC26's plan lap on six circuits each (the plan's lap, or the own driver's where the
- * car races on it; check-lines.ts on the hosted track files, 10 Dec 2026)
+ * The cars, with their lap time as a multiple of the prototype's. The Audi R8 Hypercar's, the JS P4's, the LC25's and the
+ * Copa Montana's: the median of their laps over the LC26's plan lap on six circuits each (the plan's lap, or the own
+ * driver's where the car races on it; check-lines.ts on the hosted track files, 10 Dec 2026)
  */
 const PACE = {
   lc26: 1,
@@ -162,6 +162,7 @@ const PACE = {
   "nissan-r33-jgtc": 1.3,
   "nissan-r32-jtcc": 1.4,
   "ligier-jsp4": 1.41,
+  "copa-montana": 1.56,
   liana: 1.9,
 } as const satisfies Partial<Record<VehicleModelId, number>>;
 type Car = keyof typeof PACE;
@@ -245,7 +246,7 @@ const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, ca
   ["spielberg_south", "nissan-r32-jtcc"], // 23 Aug
   ["oschersleben", "mtr-496r"], // 30 Aug
   ["rwanda_official_short", "amg-gt3"], // 6 Sep
-  ["watkins_glen_short", "nissan-r33-jgtc"], // 13 Sep: NASCAR's Cup race on the short course, 17-19 Sep
+  ["watkins_glen_short", "copa-montana"], // 13 Sep: NASCAR's Cup race on the short course, 17-19 Sep, in the stock car
   ["sachsenring", "amg-gt3"], // 20 Sep: GT3 race weekend, 24-26 Sep
   ["istanbul_park", "lc26"], // 27 Sep: the grand prix, 1-3 Oct
   ["le_mans_82", "mtr-496r"], // 4 Oct
