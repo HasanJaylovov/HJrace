@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/ai/measure-ggv.ts [--car f12026-car|amg-gt3|lc26|liana|mtr-496r|zonda-c12r|ligier-jsp4|audi-r8-hit|oreca-07|vanwall-680|lc-lmdh|
  *     nissan-r33-jgtc|nissan-r32-jtcc|bmw-m1-procar|vw-scirocco-gtx|chaparral-2d|chaparral-2d-67|porsche-934-rsr|
- *     copa-montana|bmw-m6-gt3|lc-gt3|mx5-gt4|aston-vantage-gte|porsche-911-rsr|ferrari-488-gte|f1-2007|ka100|cat04|all] [--out public/ai/ggv.json]
+ *     copa-montana|bmw-m6-gt3|lc-gt3|mx5-gt4|aston-vantage-gte|porsche-911-rsr|ferrari-488-gte|nissan-gtr-gt1|f1-2007|ka100|cat04|all] [--out public/ai/ggv.json]
  *
  * Cornering: an ISO 4138-style slow steer ramp at each held speed, the best 1 s mean lateral g (scripts/lib/handling-
  * tests.ts). Braking: full pedal with the AI's ABS from each speed, the mean deceleration from 0.15 s to 0.5 s.
@@ -34,6 +34,7 @@ import { createMx5Gt4Sim } from '../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createAstonVantageGteSim } from '../../src/lib/sim/gt3/AstonVantageGteSim';
 import { createPorsche911RsrSim } from '../../src/lib/sim/gt3/Porsche911RsrSim';
 import { createFerrari488GteSim } from '../../src/lib/sim/gt3/Ferrari488GteSim';
+import { createNissanGtrGt1Sim } from '../../src/lib/sim/gt3/NissanGtrGt1Sim';
 import { createF12007Sim } from '../../src/lib/sim/f1-2007/F12007Sim';
 import { createVwSciroccoSim } from '../../src/lib/sim/road/VwSciroccoSim';
 import { createKa100KartSim } from '../../src/lib/sim/kart/Ka100Sim';
@@ -72,6 +73,7 @@ type CarId =
   | 'aston-vantage-gte'
   | 'porsche-911-rsr'
   | 'ferrari-488-gte'
+  | 'nissan-gtr-gt1'
   | 'ka100'
   | 'cat04';
 const argv = process.argv.slice(2);
@@ -112,6 +114,7 @@ const makers: Record<CarId, () => SimulatorCar> = {
   'aston-vantage-gte': () => createAstonVantageGteSim(pad),
   'porsche-911-rsr': () => createPorsche911RsrSim(pad),
   'ferrari-488-gte': () => createFerrari488GteSim(pad),
+  'nissan-gtr-gt1': () => createNissanGtrGt1Sim(pad),
   'f1-2007': () => createF12007Sim(pad),
   ka100: () => createKa100KartSim(pad),
   cat04: () => createCat04Sim(pad),

@@ -25,6 +25,7 @@ export const FUEL_LAP_GROUP: Record<VehicleModelId, FuelLapGroup> = {
   "aston-vantage-gte": "modern",
   "porsche-911-rsr": "modern",
   "ferrari-488-gte": "modern",
+  "nissan-gtr-gt1": "modern",
   "mtr-496r": "modern",
   "zonda-c12r": "modern",
   "ligier-jsp4": "modern",

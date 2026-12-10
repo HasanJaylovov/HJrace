@@ -243,6 +243,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "porsche-911-rsr": { front: 1, rear: 1 },
   // The front element at 1° or 5° (one 4° click) and the rear wing in 1° clicks, 1–12° [spec setup.ini WING_1, WING_2]
   "ferrari-488-gte": { front: 4, rear: 1 },
+  // No wing adjusters in its setup [spec setup.ini]
+  "nissan-gtr-gt1": { front: 0, rear: 0 },
   // No wings
   liana: { front: 0, rear: 0 },
   // A fixed splitter; the rear wing in its 1° setup clicks [spec setup.ini WING_2]
@@ -305,6 +307,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "porsche-911-rsr": { defaultKg: 22, minKg: 4, maxKg: 89 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
   "ferrari-488-gte": { defaultKg: 22, minKg: 4, maxKg: 67 },
+  // 30 l of a 110 l tank [spec car.ini FUEL / MAX_FUEL]
+  "nissan-gtr-gt1": { defaultKg: 22, minKg: 4, maxKg: 81 },
   // 30 l of a 50 l tank of petrol [spec car.ini FUEL / MAX_FUEL]
   liana: { defaultKg: 22, minKg: 4, maxKg: 37 },
   // 30 l of a 90 l tank [spec car.ini FUEL / MAX_FUEL]
@@ -397,6 +401,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "porsche-911-rsr": 11.5,
   // [spec car.ini STEER_RATIO]
   "ferrari-488-gte": 11.9,
+  // [spec car.ini STEER_RATIO]
+  "nissan-gtr-gt1": 22.5,
   liana: 15,
   "mtr-496r": 14,
   // [spec car.ini STEER_RATIO]

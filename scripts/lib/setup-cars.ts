@@ -14,6 +14,7 @@ import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
 import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
 import { createFerrari488GteSim } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { createNissanGtrGt1Sim } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
@@ -52,6 +53,7 @@ export const makers: Record<VehicleModelId, (t: TestTrack) => SimulatorCar> = {
   "aston-vantage-gte": (t) => createAstonVantageGteSim(t),
   "porsche-911-rsr": (t) => createPorsche911RsrSim(t),
   "ferrari-488-gte": (t) => createFerrari488GteSim(t),
+  "nissan-gtr-gt1": (t) => createNissanGtrGt1Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),

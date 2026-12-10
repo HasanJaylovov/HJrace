@@ -33,6 +33,7 @@ import { createMx5Gt4Sim } from '../../../src/lib/sim/gt3/Mx5Gt4Sim';
 import { createAstonVantageGteSim } from '../../../src/lib/sim/gt3/AstonVantageGteSim';
 import { createPorsche911RsrSim } from '../../../src/lib/sim/gt3/Porsche911RsrSim';
 import { createFerrari488GteSim } from '../../../src/lib/sim/gt3/Ferrari488GteSim';
+import { createNissanGtrGt1Sim } from '../../../src/lib/sim/gt3/NissanGtrGt1Sim';
 import { createF12007Sim } from '../../../src/lib/sim/f1-2007/F12007Sim';
 import { createCat04Sim } from '../../../src/lib/sim/fs/Cat04Sim';
 import { createVwSciroccoSim } from '../../../src/lib/sim/road/VwSciroccoSim';
@@ -138,6 +139,8 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createPorsche911RsrSim(track, root);
     case 'ferrari-488-gte':
       return createFerrari488GteSim(track, root);
+    case 'nissan-gtr-gt1':
+      return createNissanGtrGt1Sim(track, root);
     case 'f1-2007':
       return createF12007Sim(track, root);
     case 'cat04':

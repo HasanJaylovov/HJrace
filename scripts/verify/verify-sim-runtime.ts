@@ -129,6 +129,7 @@ const MODELS: [string, VehicleModelId, boolean][] = [
   ['Aston Martin V8 Vantage GTE', 'aston-vantage-gte', false],
   ['Porsche 911 RSR', 'porsche-911-rsr', false],
   ['Ferrari 488 GTE Evo', 'ferrari-488-gte', false],
+  ['Nissan GT-R NISMO GT1', 'nissan-gtr-gt1', false],
   ['KA100 Kart', 'ka100', false],
   ['Liana', 'liana', false],
 ];

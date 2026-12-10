@@ -56,6 +56,7 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   "porsche-911-rsr": { tcLevel: 3, absLevel: 0 },
   // Traction control and no ABS [spec electronics.ini ABS PRESENT=0]
   "ferrari-488-gte": { tcLevel: 3, absLevel: 0 },
+  "nissan-gtr-gt1": { tcLevel: 2, absLevel: 0 },
   "copa-montana": { tcLevel: 0, absLevel: 0 },
   "ligier-jsp4": { tcLevel: 2, absLevel: 0 },
   "audi-r8-hit": { tcLevel: 2, absLevel: 1 },

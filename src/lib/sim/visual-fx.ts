@@ -47,6 +47,7 @@ import { MX5_GT4_CONFIG } from './gt3/Mx5Gt4Config';
 import { ASTON_VANTAGE_GTE_CONFIG } from './gt3/AstonVantageGteConfig';
 import { PORSCHE_911_RSR_CONFIG } from './gt3/Porsche911RsrConfig';
 import { FERRARI_488_GTE_CONFIG } from './gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from './gt3/NissanGtrGt1Config';
 import { LC25_MODEL_URL, LC26_MODEL_URL, loadLc26Template } from '@/lib/lc26-car-model';
 import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { assetProgress } from '@/lib/loading/asset-progress';
@@ -1998,6 +1999,7 @@ const PORTED_ONLY = {
   'aston-vantage-gte': { url: '/cars/aston-vantage-gte/model/aston-vantage-gte.glb', config: ASTON_VANTAGE_GTE_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['aston-vantage-gte'] },
   'porsche-911-rsr': { url: '/cars/porsche-911-rsr/model/porsche-911-rsr.glb', config: PORSCHE_911_RSR_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['porsche-911-rsr'] },
   'ferrari-488-gte': { url: '/cars/ferrari-488-gte/model/ferrari-488-gte.glb', config: FERRARI_488_GTE_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['ferrari-488-gte'] },
+  'nissan-gtr-gt1': { url: '/cars/nissan-gtr-gt1/model/nissan-gtr-gt1.glb', config: NISSAN_GTR_GT1_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['nissan-gtr-gt1'] },
   liana: { url: '/cars/liana/model/liana.glb', config: SUZUKI_LIANA_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG.liana },
   'mtr-496r': { url: '/cars/mtr-496r/model/mtr-496r.glb', config: MTR_496R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['mtr-496r'] },
   'zonda-c12r': { url: '/cars/zonda-c12r/model/zonda-c12r.glb', config: ZONDA_C12R_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['zonda-c12r'] },

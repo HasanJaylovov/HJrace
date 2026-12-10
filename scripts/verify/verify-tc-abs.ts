@@ -48,6 +48,7 @@ import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
 import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
 import { createFerrari488GteSim } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { createNissanGtrGt1Sim } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
@@ -90,6 +91,7 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "aston-vantage-gte": (t) => createAstonVantageGteSim(t),
   "porsche-911-rsr": (t) => createPorsche911RsrSim(t),
   "ferrari-488-gte": (t) => createFerrari488GteSim(t),
+  "nissan-gtr-gt1": (t) => createNissanGtrGt1Sim(t),
   ka100: (t) => createKa100KartSim(t),
 };
 const MODELS = Object.keys(MAKERS) as VehicleModelId[];
@@ -200,6 +202,7 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "aston-vantage-gte": { t100: 4.074999999999992 },
   "porsche-911-rsr": { t100: 4.250000000000001 },
   "ferrari-488-gte": { t100: 3.033333333333325 },
+  "nissan-gtr-gt1": { t100: 3.883333333333322 },
   // The kart tops out at 99 km/h: no 0–100
   ka100: { t100: NaN },
   cat04: { t100: NaN },

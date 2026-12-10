@@ -647,6 +647,14 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
+          {carListed("nissan-gtr-gt1") ? (
+            <CreditRow title="Nissan GT-R NISMO GT1">
+              {tx("reworkWork", { car: "Nissan GT-R NISMO GT1", author: "Yezhrod" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("zonda-c12r") ? (
             <CreditRow title="Pagani Zonda C12R">
               {tx("m6Work", { car: "Pagani Zonda C12R", author: "Exzzeria" })} (

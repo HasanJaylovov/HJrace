@@ -135,6 +135,7 @@
     "f12007Work": "2007 年十一辆一级方程式赛车的模型、涂装、声音与物理，作者 <a>{author}</a>",
     "m6Work": "{car} 的模型、涂装、声音与物理，作者 {author}",
     "orecaMore": "基础 3D 模型：{model}，3D 部件：{parts}，重制：{rework}，空气动力学与数据：{data}，轮胎数据：{tyres}",
+    "reworkWork": "{car} 的模型重制、涂装、声音与物理，作者 {author}",
     "madeWith": "与 {name} 合作制作",
     "dashBy": "仪表屏幕作者 {name}",
     "gearboxBy": "摩托车变速箱作者 {name}",

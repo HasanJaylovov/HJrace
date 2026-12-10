@@ -20,6 +20,7 @@ import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { ASTON_VANTAGE_GTE_SOUND } from "../../src/lib/sim/gt3/AstonVantageGteSim";
 import { PORSCHE_911_RSR_SOUND } from "../../src/lib/sim/gt3/Porsche911RsrSim";
 import { FERRARI_488_GTE_SOUND } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { NISSAN_GTR_GT1_SOUND } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -88,6 +89,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   // loop fades in at 2400 rpm: 30 dB under its full-throttle level at 2000-2400 rpm in the FMOD runtime (29-31 dB as
   // ported), 13-16 dB from 2800 rpm
   "ferrari-488-gte": { sound: FERRARI_488_GTE_SOUND, maxIdleRpm: 2400, quietShutIntToRpm: 2500 },
+  // Its idle at 2200 rpm [spec engine.ini MINIMUM]
+  "nissan-gtr-gt1": { sound: NISSAN_GTR_GT1_SOUND, maxIdleRpm: 2300 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
@@ -211,12 +214,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels, quietShutIntToRpm }] of s
           if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
         }
         // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
-        // the copies comb-filter
+        // the copies comb-filter, unless one is 30 dB or more under the other there (a ripple under ±0.3 dB: the Nissan
+        // GT-R NISMO GT1's outside bank holds a copy of its 5500 rpm recording ≈ 50 dB under the one it plays)
         type Entry = (typeof layerEntries)[number] & { fsbName?: string; rate?: [number, number][] };
         const rateAt = (e: Entry, x: number) => (e.rate ? lerpTable(e.rate, x) : x / e.rpm);
+        const bothHeard = (a: Entry, b: Entry, x: number) => {
+          const [ga, gb] = [lerpTable(a.gain as [number, number][], x), lerpTable(b.gain as [number, number][], x)];
+          return Math.min(ga, gb) > 10 ** (-30 / 20) * Math.max(ga, gb);
+        };
         const unison = (layerEntries as Entry[]).some((a, i) =>
           (layerEntries as Entry[]).some((b, j) => j > i && a.fsbName && a.fsbName === b.fsbName &&
-            [maxIdleRpm, 0.5 * (maxIdleRpm + sound.limiterRpm), sound.limiterRpm].some((x) => Math.abs(rateAt(a, x) / rateAt(b, x) - 1) < 0.01))
+            [maxIdleRpm, 0.5 * (maxIdleRpm + sound.limiterRpm), sound.limiterRpm].some((x) => Math.abs(rateAt(a, x) / rateAt(b, x) - 1) < 0.01 && bothHeard(a, b, x)))
         );
         check(
           `${bankId} engine.${view}.${layer}: loops with their own gains sound from idle (${maxIdleRpm}) to the limiter (${sound.limiterRpm}), no recording twice at one pitch`,

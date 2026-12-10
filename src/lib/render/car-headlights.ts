@@ -652,6 +652,19 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From nissan-gtr-gt1.glb: the outer headlamps (lights.ini LIGHT_0; the inner pair, LIGHT_1, sit 8 cm inboard of them)
+  // and the tail-light clusters, which are also the brake lamps (LIGHT_2, BRAKE_0)
+  "nissan-gtr-gt1": {
+    halfWidthM: 0.69,
+    heightM: 0.59,
+    frontZM: 1.75,
+    rearHalfWidthM: 0.55,
+    rearHeightM: 0.75,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

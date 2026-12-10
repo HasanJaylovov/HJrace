@@ -45,6 +45,7 @@ import { MX5_GT4_CONFIG } from "./gt3/Mx5Gt4Config";
 import { ASTON_VANTAGE_GTE_CONFIG } from "./gt3/AstonVantageGteConfig";
 import { PORSCHE_911_RSR_CONFIG } from "./gt3/Porsche911RsrConfig";
 import { FERRARI_488_GTE_CONFIG } from "./gt3/Ferrari488GteConfig";
+import { NISSAN_GTR_GT1_CONFIG } from "./gt3/NissanGtrGt1Config";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
@@ -78,6 +79,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "aston-vantage-gte": "gt3",
   "porsche-911-rsr": "gt3",
   "ferrari-488-gte": "gt3",
+  "nissan-gtr-gt1": "gt3",
   "lc-lmdh": "gt3",
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
@@ -251,6 +253,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "aston-vantage-gte": ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
   "porsche-911-rsr": PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig,
   "ferrari-488-gte": FERRARI_488_GTE_CONFIG as unknown as CarPhysicsConfig,
+  "nissan-gtr-gt1": NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
@@ -329,6 +332,9 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
     frontWing: { base: 5, min: 1, max: 5, step: 4, unit: "deg" },
     rearWing: { base: 8, min: 1, max: 12, step: 1, unit: "deg" },
   },
+  // Nissan GT-R NISMO GT1: its bias set in the cockpit in 0.5 % steps [spec brakes.ini ADJUST_STEP], over the class's
+  // range (the data names none); no wing adjusters [spec setup.ini]
+  "nissan-gtr-gt1": rigidBaseline(CONFIGS["nissan-gtr-gt1"], "nissan-gtr-gt1"),
   // LC-LMDH: rear wing 1.0–9.0° in 0.5° clicks (base 5.5°), BBW bias 48–68% (0.2% steps)
   "lc-lmdh": {
     ...rigidBaseline(CONFIGS["lc-lmdh"], "lc-lmdh"),
@@ -440,6 +446,7 @@ const ENGINE_MAP_CARS: ReadonlySet<VehicleModelId> = new Set([
   "bmw-m6-gt3",
   "mx5-gt4",
   "ferrari-488-gte",
+  "nissan-gtr-gt1",
   "lc-lmdh",
   "audi-r8-hit",
   "oreca-07",
@@ -462,6 +469,7 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "aston-vantage-gte",
   "porsche-911-rsr",
   "ferrari-488-gte",
+  "nissan-gtr-gt1",
   "lc-lmdh",
   "mtr-496r",
   "ligier-jsp4",

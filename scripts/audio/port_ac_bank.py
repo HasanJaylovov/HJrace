@@ -3934,15 +3934,18 @@ def _bus_chain(tables: FmodEventTables, bus: bytes, master: bytes) -> list[dict[
 
 
 def multi_as_loop(tables: FmodEventTables, rec: dict[str, Any]) -> dict[str, Any] | None:
-    """A multi instrument whose playlist is one looping recording, as that recording would play on its own on the
-    multi's sheet (`engineFromBank.wrappedLoops`): the multi's ranges, curves, autopitch, fades and tracks, the entry's
-    volume and pitch added to the multi's (as on a backfire multi's recordings). None for any other instrument"""
+    """A multi instrument whose playlist is looping recordings, as its first would play on its own on the multi's sheet
+    (`engineFromBank.wrappedLoops`): the multi's ranges, curves, autopitch, fades and tracks, the entry's volume and
+    pitch added to the multi's (as on a backfire multi's recordings). The runtime picks one entry each time the multi
+    starts and loops it: the Ferrari 488 GTE Evo's engine multis hold one recording each, the Nissan GT-R NISMO GT1's
+    four takes of one overrun within 0.8 dB of each other, so the first stands for them. None for any other instrument"""
     playlist = rec.get("playlist") or []
-    if rec["wav"] is not None or len(playlist) != 1:
+    if rec["wav"] is not None or not playlist:
         return None
-    sub = tables.insts.get(playlist[0])
-    if not sub or sub.get("wav") is None or sub["wav"] not in tables.wav_index or sub.get("loop", 0) == 0:
+    subs = [tables.insts.get(g) for g in playlist]
+    if any(not sub or sub.get("wav") is None or sub["wav"] not in tables.wav_index or sub.get("loop", 0) == 0 for sub in subs):
         return None
+    sub = subs[0]
     return {**rec, "wav": sub["wav"], "loop": sub["loop"], "playlist": [],
             "volumeDb": float(rec["volumeDb"]) + float(sub["volumeDb"]), "pitch": float(rec["pitch"]) + float(sub["pitch"])}
 
@@ -4073,8 +4076,8 @@ def auto_engine_view(tables: FmodEventTables, ev_guid: bytes, held: dict[str, fl
     sounds while the revs stay in their range: the Porsche 911 RSR's outside engine from 2700 to 8000 rpm (37-155 s
     recordings) and its cockpit's from 6000 to 8300. The runtime starts the entry from its top each time the revs enter
     and picks one of a multi's entries each time; the loop plays on through the range.
-    `wrapped_loops` (`wrappedLoops`): a multi instrument holding one looping recording is that recording's loop
-    (multi_as_loop); other multis are left out"""
+    `wrapped_loops` (`wrappedLoops`): a multi instrument whose playlist is looping recordings is its first recording's
+    loop (multi_as_loop); other multis are left out"""
     guid_of = {id(b): g.hex() for g, b in tables.buses.items()}
 
     def track_gain_db(rec: dict[str, Any]) -> float:

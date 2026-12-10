@@ -18,6 +18,7 @@ const GT_MODELS: ReadonlySet<string> = new Set<VehicleModelId>([
   'aston-vantage-gte',
   'porsche-911-rsr',
   'ferrari-488-gte',
+  'nissan-gtr-gt1',
   'liana',
   'mtr-496r',
   'zonda-c12r',

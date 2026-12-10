@@ -68,6 +68,8 @@ export const MAX_SUSTAINED_ACCEL_G: Readonly<Record<VehicleModelId, number>> = {
   "porsche-911-rsr": 1.15,
   // No board laps yet: about 30 % over the 1.1 g it pulls at 54 km/h (measure-ggv)
   "ferrari-488-gte": 1.4,
+  // No board laps yet: about 30 % over the 0.83 g it pulls at 90 km/h (measure-ggv)
+  "nissan-gtr-gt1": 1.1,
   "mtr-496r": 1.3,
   // No board laps yet: about 30 % over the 1.1 g it pulls at 54 km/h (measure-ggv), as the 496R's over its 1.0
   "zonda-c12r": 1.4,

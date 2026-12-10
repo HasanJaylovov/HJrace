@@ -135,6 +135,7 @@
     "f12007Work": "2007년 포뮬러 1 차량 11대의 모델, 리버리, 사운드, 물리, 제작: <a>{author}</a>",
     "m6Work": "{car}의 모델, 리버리, 사운드, 물리, 제작: {author}",
     "orecaMore": "기본 3D 모델: {model}, 3D 부품: {parts}, 리워크: {rework}, 공기역학 및 데이터: {data}, 타이어 데이터: {tyres}",
+    "reworkWork": "{car}의 모델 재작업, 리버리, 사운드, 물리, 제작: {author}",
     "madeWith": "{name} 공동 제작",
     "dashBy": "대시 화면 제작: {name}",
     "gearboxBy": "모터사이클 변속기 제작: {name}",

@@ -37,6 +37,9 @@ const OVER_WHEEL: Readonly<Record<CarId, OverWheelView>> = {
   // Past its wheel (whose rim reaches 0.67 m ahead of the eye), 10 cm under the windscreen; the dash's LED bar, 9 cm
   // further on and 13 cm down, stays under the view
   "ferrari-488-gte": { fromEye: [0, 0, 0.7], pitchDeg: -4, fovDeg: 58 },
+  // Past its wheel (whose rim reaches 0.46 m ahead of the eye), 5 cm under the windscreen, the dash top 12 cm below the
+  // lens [measured on nissan-gtr-gt1.glb]
+  "nissan-gtr-gt1": { fromEye: [0, 0.02, 0.52], pitchDeg: -4, fovDeg: 58 },
   // Past its wheel (whose paddles reach 0.42 m ahead of the eye) and over the dash cowl, which stays just under the
   // view, the windscreen 7 cm above the lens: its dash runs 0.35 m out to the screen's foot, a third of the picture
   "lc-gt3": { fromEye: [0, -0.03, 0.56], pitchDeg: -5, fovDeg: 58 },
