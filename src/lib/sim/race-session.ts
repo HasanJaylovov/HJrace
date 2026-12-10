@@ -13,7 +13,7 @@ import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
 import { CarDamage } from "@/lib/sim/car-damage";
 import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib/sim/player-damage";
 import { ClearHold, ContactGuard } from "@/lib/sim/contact-guard";
-import { OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
+import { ghostsOpeningLap, inOpeningLapGhost, OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
 import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
 import { LappedGhosts } from "@/lib/sim/lapped-ghost";
 import { classifiedTimeS, raceOrder, type RacerProgress } from "@/lib/sim/race-order";
@@ -57,6 +57,9 @@ export const DIRECTOR_CALL_BASE = 100_000;
 export const DIRECTOR_MAX_PENALTY_S = 300;
 /** Flag penalties the room's host makes for one car in a race at most (each car reports its own) */
 const MAX_FLAG_CALLS = 20;
+/** "Lap 1: no contact" is on the race control feed this long from the start (s), under this id (steward-client.ts's own notice is 99_999) */
+export const OPENING_LAP_NOTICE_S = 8;
+const OPENING_LAP_NOTICE_ID = 99_998;
 
 export type { DirectorAction };
 
@@ -661,7 +664,7 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
-    this.clearHold = start.collisions === "ghost_lap1" || start.collisions === "protected" ? new ClearHold() : null;
+    this.clearHold = ghostsOpeningLap(start.collisions) ? new ClearHold() : null;
     this.stewards = new StewardClient(localPeerId, start.ghostedPeers, start.probationPeers, this.spectating);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
@@ -919,10 +922,15 @@ export class MultiplayerRace {
 
   /**
    * A car at race distance `distM` is past the opening lap's ghost: over the line once, or OPENING_LAP_GHOST_MAX_M into
-   * a lap longer than that (Le Mans), where a whole ghosted lap would be most of a short race
+   * a lap longer than that (Le Mans), where a whole ghosted lap would be most of a short race (`inOpeningLapGhost`)
    */
-  private openingLapDone(distM: number): boolean {
-    return distM >= Math.min(this.lapLengthM, OPENING_LAP_GHOST_MAX_M);
+  openingLapDone(distM: number): boolean {
+    return !inOpeningLapGhost(distM, this.lapLengthM);
+  }
+
+  /** The race's rule ghosts the opening lap (`ghost_lap1`, `protected`): no car touches another until both are past it */
+  get ghostsOpeningLap(): boolean {
+    return ghostsOpeningLap(this.start.collisions);
   }
 
   /** The fair-play rule of an open race (collision rule 'protected'), applied on top of `collisionsActiveWith` */
@@ -1108,7 +1116,7 @@ export class MultiplayerRace {
     this.steward = new RaceSteward(
       this.start.id,
       this.start.grid,
-      { enforce: true, judgeContact: true, autoModeration: true, blueFlags: true, lapLengthM: this.lapLengthM },
+      { enforce: true, judgeContact: true, autoModeration: true, blueFlags: true, lapLengthM: this.lapLengthM, ghostOpeningLap: this.ghostsOpeningLap },
       this.lightsOutHostMs,
     );
     // A room's AI cars: judged, so the blame for a contact lands right, but never called
@@ -1807,8 +1815,28 @@ export class MultiplayerRace {
   private raceControlFeed(raceTimeS: number, field: readonly RacerProgress[]): RaceStatus["raceControl"] {
     const codes = new Map(field.map((r) => [r.id, r.code]));
     const local = this.localFeed.filter((e) => raceTimeS <= e.expiresAtS).map((e) => e.msg);
-    const feed = [...local, ...this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer))];
+    const lap1 = this.openingLapNotice(raceTimeS);
+    const feed = [...local, ...(lap1 ? [lap1] : []), ...this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer))];
     return feed.length > 0 ? feed.slice(0, 2) : undefined;
+  }
+
+  /**
+   * "Lap 1: no contact", for the first OPENING_LAP_NOTICE_S of a race whose rule ghosts the opening lap (from lights
+   * out, or from the start of a rolling start's formation, which the ghost covers too). Not for a spectator, and not
+   * for a player race control ghosts anyway (its own notice says so)
+   */
+  private openingLapNotice(raceTimeS: number): RaceControlFeedMessage | null {
+    if (!this.ghostsOpeningLap || this.spectating || raceTimeS > OPENING_LAP_NOTICE_S) return null;
+    if (this.stewards.ghosted(this.localPeerId, raceTimeS)) return null;
+    const capped = this.lapLengthM > OPENING_LAP_GHOST_MAX_M;
+    return {
+      id: OPENING_LAP_NOTICE_ID,
+      kind: "info",
+      text: tx("game.raceControl.openingLapGhost"),
+      detail: capped
+        ? tx("game.raceControl.openingLapGhostDetailKm", { km: OPENING_LAP_GHOST_MAX_M / 1000 })
+        : tx("game.raceControl.openingLapGhostDetail"),
+    };
   }
 
   /** What this client reports with its state packets */

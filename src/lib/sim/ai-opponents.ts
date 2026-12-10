@@ -861,6 +861,8 @@ export interface RoomFieldOptions {
   hostSlot: number;
   /** Contact between an AI car and the host's car this frame: the room's rules (mp-contact.ts) for the pair */
   pairSolid: (ai: SimulatorCar) => boolean;
+  /** Contact between two AI cars this frame (absent: always, as in an AI race) */
+  aiPairSolid?: (a: SimulatorCar, b: SimulatorCar) => boolean;
   /** The host's car's side of a contact with an AI car (its damage is the room race's, not the field's) */
   onHostContact?: (impactMs: number, localX: number, localZ: number) => void;
 }
@@ -4804,8 +4806,13 @@ export class AiOpponentField implements AiRace {
         if (this.offRoad(this.cars[b]) || this.cars[b].remote) continue;
         const A = this.cars[a].sim;
         const B = this.cars[b].sim;
-        // A room's AI car and its host's car touch as the room's rules say for the pair (AI cars always touch each other)
-        if (this.room && (this.cars[a].isPlayer || this.cars[b].isPlayer) && !this.room.pairSolid(this.cars[a].isPlayer ? B : A)) continue;
+        // A room's AI car and its host's car touch as the room's rules say for the pair, and two AI cars as its opening
+        // lap's ghost says (room-ai.ts)
+        if (this.room) {
+          if (this.cars[a].isPlayer || this.cars[b].isPlayer) {
+            if (!this.room.pairSolid(this.cars[a].isPlayer ? B : A)) continue;
+          } else if (this.room.aiPairSolid && !this.room.aiPairSolid(A, B)) continue;
+        }
         const ds = wrapHalf(B.sMeters - A.sMeters, L);
         const dLat = B.lateralOffsetM - A.lateralOffsetM;
 
