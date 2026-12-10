@@ -1001,8 +1001,9 @@ export const ORECA_07_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 7.7° and meets the ground 39 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.039,
-    // As the R8 Hypercar's [est]
-    ffbReferenceNm: 550,
+    // Full force at 600 Nm of rack torque puts a RISE lap's p98 at 0.60, with the class's other cars (0.57-0.62), a
+    // 150 km/h corner at 0.68 and parked at 30 % lock at 0.75 (at the R8 Hypercar's 550 Nm the lap read 0.66) [est]
+    ffbReferenceNm: 600,
     // Hydraulic assist on the 15:1 rack, as the JS P4's [est]
     powerSteering: { steeringRatio: 15, deadbandNm: 24, rampNm: 12, maxRatio: 0.75 },
     // The body's plan at barrier height, measured from oreca-07.glb (`scripts/cars/measure-car-plans.ts`): 4.73 m long
