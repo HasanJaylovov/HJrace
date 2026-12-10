@@ -117,7 +117,7 @@ The active circuit is stored as a module-level global (`src/lib/track-data.ts`),
 - **`src/lib/sim/multiplayer-sync.ts`** supports three transports: room codes over WebRTC (paired via the site's room server, or the public PeerJS broker without it), manual offer/answer copy-paste, or `BroadcastChannel` between local tabs.
 - **Car states** broadcast at 60 Hz as binary packets (`src/lib/net/state-codec.ts`). Byte 0 is `PROTOCOL_VERSION`; hosts and the race server reject any mismatch.
 - **Messages** (lobby, start, results) and their sanitisers live in `net/wire.ts`, which the Cloudflare Worker imports too.
-- **Open races** follow a clock-derived schedule (`net/race-schedule.ts`) with circuit and car pairings from `net/race-rotation.ts`: an hourly timed long race (`sim/race-length.ts`) on the hour, the weekly challenge (`net/weekly-challenge.ts`) at half past, and a daily shuffle of pairings in between.
+- **Open races** follow a clock-derived schedule (`net/race-schedule.ts`) with circuit and car pairings from `net/race-rotation.ts`: an hourly timed long race (`sim/race-length.ts`) on the hour, the weekly challenge (`net/weekly-challenge.ts`) at half past, and a weekly shuffle of pairings in between (a daily one before 14 December 2026, `raceListAt`).
 
 ## The online side
 
