@@ -97,8 +97,8 @@ export const RACE_MIN_SEATS = 12;
  * - the grid seats RACE_MIN_SEATS or more before it runs into a corner (`raceSeatsOn`: Chang and VIR Patriot backwards
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
- * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec), or the
- * own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
+ * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec; the
+ * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
  * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
@@ -170,7 +170,7 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "spielberg", vehicle: "porsche-934-rsr", lapS: 108.4, ownDriver: true },
   { trackId: "watkins_glen", vehicle: "porsche-934-rsr", lapS: 139.1, ownDriver: true },
   { trackId: "sebring", vehicle: "porsche-934-rsr", lapS: 156.7, ownDriver: true },
-  { trackId: "riverside_nascar", vehicle: "chaparral-2d", lapS: 91.5, ownDriver: true },
+  { trackId: "riverside_nascar", vehicle: "chaparral-2d", lapS: 91.7 },
   { trackId: "bridgehampton", vehicle: "chaparral-2d", lapS: 109.6, ownDriver: true },
   { trackId: "sachsenring", vehicle: "chaparral-2d", lapS: 105.4, ownDriver: true },
   { trackId: "road_america", vehicle: "chaparral-2d-67", lapS: 153.8, ownDriver: true },
@@ -193,7 +193,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * The weeks' race pairs (`trackId|vehicle`, weekly-challenge.ts `race`) whose car has no passed AI plan check on the
- * circuit, as `planCheckFor` reads the hosted track files (1 Dec 2026), and is not on the list on its own driver there
+ * circuit, as `planCheckFor` reads the hosted track files (1 Dec 2026; the LMDh's checks at Le Mans 82, the Red Bull
+ * Ring and Watkins Glen passed 9 Dec), and is not on the list on its own driver there
  * (an `ownDriver` pair, whose own driver was seen to drive it cleanly): a lone entrant's race against the AI would be
  * against cars nobody has seen drive there. In those weeks the race at half past
  * is dealt from RACE_PAIRS like the others, and is not the weekly race. verify-race-schedule.ts checks this list against
@@ -204,7 +205,6 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "chang|mtr-496r",
   "chang|nissan-r33-jgtc",
   "grobnik|mtr-496r",
-  "le_mans_82|lc-lmdh",
   "le_mans_82|mtr-496r",
   "monaco|liana",
   "norisring|nissan-r33-jgtc",
@@ -214,12 +214,10 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "rwanda_official|mtr-496r",
   "sachsenring|mtr-496r",
   "sachsenring|nissan-r32-jtcc",
-  "spielberg|lc-lmdh",
   "spielberg_south|liana",
   "spielberg_south|nissan-r32-jtcc",
   "vir|lc-lmdh",
   "vir|mtr-496r",
-  "watkins_glen|lc-lmdh",
   "watkins_glen_short|nissan-r33-jgtc",
 ]);
 
