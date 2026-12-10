@@ -383,6 +383,10 @@ interface WebRtcPeerEntry {
    * guest's socket to the server is down for now: it gets every car over WebRTC until it is back
    */
   p2pStateMs?: number;
+  /** True when ICE selected a TURN relay candidate pair (throttled from 60 Hz to 20 Hz to cut TURN egress 3x) */
+  viaTurn?: boolean;
+  /** Host: last clock ms a state bundle was sent over this TURN-relayed peer */
+  lastTurnSendMs?: number;
 }
 
 /** Who a car state the host passes on came from: a guest's connection, the host itself (its car, its AI cars), or the room server */
@@ -1595,8 +1599,11 @@ export class MultiplayerSyncManager {
     };
     pc.onconnectionstatechange = () => {
       const state = pc.connectionState;
-      if (state === 'connected') clearGrace();
-      else if (state === 'failed' || state === 'closed') lose();
+      if (state === 'connected') {
+        clearGrace();
+        const entry = this.rtcPeers.get(remoteId);
+        if (entry && entry.pc === pc) void this.probeTurnRelay(entry);
+      } else if (state === 'failed' || state === 'closed') lose();
       else if (state === 'disconnected' && graceTimer === null) {
         graceTimer = setTimeout(() => {
           graceTimer = null;
@@ -1606,6 +1613,38 @@ export class MultiplayerSyncManager {
     };
 
     return pc;
+  }
+
+  /** Detects whether a connected WebRTC peer uses a TURN relay candidate pair so state traffic throttles from 60 Hz to 20 Hz */
+  private async probeTurnRelay(entry: WebRtcPeerEntry): Promise<void> {
+    if (typeof entry.pc.getStats !== 'function') return;
+    try {
+      const stats = await entry.pc.getStats();
+      if (this.rtcPeers.get(entry.remoteId) !== entry) return;
+      const candidates = new Map<string, string>();
+      let selected: { localId?: string; remoteId?: string } | null = null;
+      stats.forEach((report: Record<string, unknown>) => {
+        if (report.type === 'local-candidate' || report.type === 'remote-candidate') {
+          if (typeof report.id === 'string' && typeof report.candidateType === 'string') {
+            candidates.set(report.id, report.candidateType);
+          }
+        } else if (report.type === 'candidate-pair' && (report.nominated === true || report.selected === true || report.state === 'succeeded')) {
+          if (!selected || report.nominated === true || report.selected === true) {
+            selected = {
+              localId: typeof report.localCandidateId === 'string' ? report.localCandidateId : undefined,
+              remoteId: typeof report.remoteCandidateId === 'string' ? report.remoteCandidateId : undefined,
+            };
+          }
+        }
+      });
+      if (!selected) return;
+      const pair = selected as { localId?: string; remoteId?: string };
+      const localType = pair.localId ? candidates.get(pair.localId) : undefined;
+      const remoteType = pair.remoteId ? candidates.get(pair.remoteId) : undefined;
+      entry.viaTurn = localType === 'relay' || remoteType === 'relay';
+    } catch {
+      // Ignore stats failure on restricted browsers
+    }
   }
 
   /**
@@ -1906,10 +1945,17 @@ export class MultiplayerSyncManager {
   private flushP2pRelay(): void {
     const now = this.clock();
     const server = this.roomRelay === 'server';
-    const receivers = [...this.rtcPeers.values()].filter((e) => !e.refused && e.dc?.readyState === 'open');
+    const turnIntervalMs = 1000 / Math.max(1, Math.min(this.stateSendHz, this.raceServerStateSendHz));
+    const receivers = [...this.rtcPeers.values()].filter((e) => {
+      if (e.refused || e.dc?.readyState !== 'open') return false;
+      if (e.viaTurn === true && now - (e.lastTurnSendMs ?? -Infinity) < turnIntervalMs - 4) return false;
+      return true;
+    });
+    const sentTurn = new Set<WebRtcPeerEntry>();
     this.p2pRelay.flush<WebRtcPeerEntry>(
       receivers,
       (to, bundle) => {
+        if (to.viaTurn === true) sentTurn.add(to);
         if (this.watchDelayOf(to) > 0) {
           this.queueWatch(to, { atMs: now, dc: bundle });
           return;
@@ -1922,6 +1968,7 @@ export class MultiplayerSyncManager {
       },
       (to, from) => to !== from && (!server || this.isP2pFallback(to, now) || typeof from !== 'string'),
     );
+    for (const peer of sentTurn) peer.lastTurnSendMs = now;
   }
 
   /** Host: forwards a guest's control message to every other guest (only to `toPeerId` when it is addressed) */
@@ -3733,7 +3780,23 @@ export class MultiplayerSyncManager {
    */
   private activeStateSendHz(localPacket?: Omit<NetworkVehiclePacket, 'peerId' | 'timestampMs'> | null, nowMs?: number): number {
     const onServer = this.inScheduledRace || this.stateViaServer();
-    if (!onServer) return this.stateSendHz;
+    if (!onServer) {
+      // Guest connected to host via TURN relay: throttle outbound state from 60 Hz to 20 Hz (3x less TURN bandwidth)
+      if (!this.isHost && this.rtcPeers.size > 0) {
+        let anyOpen = false;
+        let allTurn = true;
+        for (const e of this.rtcPeers.values()) {
+          if (e.refused || e.dc?.readyState !== 'open') continue;
+          anyOpen = true;
+          if (e.viaTurn !== true) {
+            allTurn = false;
+            break;
+          }
+        }
+        if (anyOpen && allTurn) return Math.min(this.stateSendHz, this.raceServerStateSendHz);
+      }
+      return this.stateSendHz;
+    }
     const base = Math.min(this.stateSendHz, this.raceServerStateSendHz);
     if (!localPacket) return base;
     if (this.inScheduledRace && this.activeRace && this.activeRace.grid.length <= 1) return Math.min(base, SERVER_IDLE_STATE_SEND_HZ);
