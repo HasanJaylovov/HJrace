@@ -368,12 +368,15 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   if (!m.silentEvents?.includes("limiter")) requiredRoles.push("limiter");
   if ((m.turbo ?? []).length > 0) requiredRoles.push("blowoff");
   // (a view's gear change may be one its source leaves silent, listed in `silentEvents` by itself (`gear_down_ext`) or with
-  // the view's whole gear event (`gear_ext`), as long as the other view has it)
+  // the view's whole gear event (`gear_ext`), as long as the other view has it; so may a view's backfire (the Porsche 911
+  // RSR's cockpit one, `backfire_int`), as long as the other view has one)
   const silentEvents = m.silentEvents ?? [];
   const viewHas = (r: string, v: string) =>
     roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
+  const silentBackfire = (r: string) =>
+    /^backfire_(int|ext)$/.test(r) && silentEvents.includes(r) && (roles.has("backfire_int") || roles.has("backfire_ext"));
   const hasRole = (r: string) =>
-    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
+    roles.has(r) || silentBackfire(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),
