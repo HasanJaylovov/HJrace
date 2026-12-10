@@ -527,8 +527,9 @@ async function main() {
   }
 
   // The hourly long race (#413): the hour's first race, a timed race of 30-45 minutes. A build from before timed races
-  // (its socket without `timed=1`) is told to update for it, and only for it; the timed start, the result's close a lap
-  // and a half after the winner, the room's life from its time; the races after it open on their own servers meanwhile
+  // (its socket without `timed=1`), or from before their pit stops (without `pits=1`), is told to update for it, and
+  // only for it; the timed start, the result's close a lap and a half after the winner, the room's life from its time;
+  // the races after it open on their own servers meanwhile
   {
     const longSlot = raceSlot(slot.index - 2, SLOT_S);
     const longRace = scheduledRace(longSlot.index, SLOT_S);
@@ -545,27 +546,32 @@ async function main() {
     const old = new FakeSocket();
     await srv.connect(old, 'peer_o', token('o'), longSlot, V, null, String(RACE_SCHEDULE_VERSION), {}, false);
     check('long race: a build without timed races is told to update and let go', old.last()?.t === 'update' && old.closed !== null && !st.sockets.some((s) => s === old && s.tags.includes('car')), JSON.stringify(old.sent));
+    const noCrew = new FakeSocket();
+    await srv.connect(noCrew, 'peer_n', token('n'), longSlot, V, null, String(RACE_SCHEDULE_VERSION), {}, true, false);
+    check('long race: so is one with timed races but no pit crew in them', noCrew.last()?.t === 'update' && noCrew.closed !== null, JSON.stringify(noCrew.sent));
     const after = new FakeSocket();
     await new RaceServer(fakeState(), {} as Env, () => t, 'inline').connect(after, 'peer_o', token('o'), raceSlot(longSlot.index + 1, SLOT_S), V, null, String(RACE_SCHEDULE_VERSION), {}, false);
     const afterWelcome = after.sent.find((m) => m.t === 'welcome') as { race?: { raceMinutes?: number } } | undefined;
     check('long race: the same build still races the race over laps after it', afterWelcome !== undefined && afterWelcome.race?.raceMinutes === undefined && after.closed === null);
-    // Through the socket's own request: `timed=1` or not
+    // Through the socket's own request: `timed=1&pits=1`, `timed=1` alone, or neither
     {
       let accepted: FakeSocket | null = null;
       const saved = (globalThis as { WebSocketPair?: unknown }).WebSocketPair;
       Object.assign(globalThis, { WebSocketPair: class { 0 = new FakeSocket(); 1 = new FakeSocket(); constructor() { accepted = this[1]; } } });
-      const url = (timed: boolean, peer: string) =>
-        `https://librecorsa.test/api/races/${longSlot.index}?peer=${peer}&token=${token(peer.slice(-1))}&v=${V}&sched=${RACE_SCHEDULE_VERSION}&slot=${longSlot.index}&slotS=${SLOT_S}${timed ? '&timed=1' : ''}`;
+      const url = (flags: string, peer: string) =>
+        `https://librecorsa.test/api/races/${longSlot.index}?peer=${peer}&token=${token(peer.slice(-1))}&v=${V}&sched=${RACE_SCHEDULE_VERSION}&slot=${longSlot.index}&slotS=${SLOT_S}${flags}`;
       const probe = new RaceServer(fakeState(), {} as Env, () => t, 'inline');
-      await probe.fetch(new Request(url(false, 'peer_p'), { headers: { Upgrade: 'websocket' } })).catch(() => null);
+      await probe.fetch(new Request(url('', 'peer_p'), { headers: { Upgrade: 'websocket' } })).catch(() => null);
       const without = accepted as FakeSocket | null;
-      await probe.fetch(new Request(url(true, 'peer_q'), { headers: { Upgrade: 'websocket' } })).catch(() => null);
+      await probe.fetch(new Request(url('&timed=1', 'peer_r'), { headers: { Upgrade: 'websocket' } })).catch(() => null);
+      const timedOnly = accepted as FakeSocket | null;
+      await probe.fetch(new Request(url('&timed=1&pits=1', 'peer_q'), { headers: { Upgrade: 'websocket' } })).catch(() => null);
       const withTimed = accepted as FakeSocket | null;
       Object.assign(globalThis, { WebSocketPair: saved });
       check(
-        'long race: a socket without timed=1 hears "update", one with it the welcome',
-        without?.last()?.t === 'update' && withTimed?.sent.some((m) => m.t === 'welcome') === true,
-        `${JSON.stringify(without?.sent)} | ${JSON.stringify(withTimed?.sent.map((m) => m.t))}`,
+        'long race: a socket without timed=1 and pits=1 hears "update", one with both the welcome',
+        without?.last()?.t === 'update' && timedOnly?.last()?.t === 'update' && withTimed?.sent.some((m) => m.t === 'welcome') === true,
+        `${JSON.stringify(without?.sent)} | ${JSON.stringify(timedOnly?.sent)} | ${JSON.stringify(withTimed?.sent.map((m) => m.t))}`,
       );
     }
     const a = new FakeSocket();
