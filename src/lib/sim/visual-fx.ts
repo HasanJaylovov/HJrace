@@ -21,7 +21,7 @@ import { defaultGtTyreBrand, type GtTyreBrand } from '@/lib/render/gt-tyre-sidew
 import { staticFloorOf } from '@/lib/render/body-floor';
 import { skipMatrixWalk } from '@/lib/render/static-scene';
 import { selectVisibleCars, type VisibleCarSlot } from '@/lib/render/visible-cars';
-import { CAR_WHEEL_LOCKS_DEG } from '@/lib/input/device-input';
+import { CAR_WHEEL_LOCKS_DEG, carWheelLockDeg } from '@/lib/input/device-input';
 import { SUZUKI_LIANA_CONFIG } from './road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from './proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from './proto/ZondaC12rConfig';
@@ -30,6 +30,7 @@ import { AUDI_R8_HIT_CONFIG } from './proto/AudiR8HitConfig';
 import { ORECA_07_CONFIG } from './proto/Oreca07Config';
 import { VANWALL_680_CONFIG } from './proto/Vanwall680Config';
 import { LC_LMDH_CONFIG } from './proto/LcLmdhConfig';
+import { LC_GT3_CONFIG } from './gt3/LcGt3Config';
 import { NISSAN_R33_CONFIG } from './classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from './classic/NissanR32Config';
 import { BMW_M1_PROCAR_CONFIG } from './classic/BmwM1ProcarConfig';
@@ -2008,6 +2009,8 @@ const PORTED_ONLY = {
   'oreca-07': { url: '/cars/oreca-07/model/oreca-07.glb', config: ORECA_07_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['oreca-07'] },
   'vanwall-680': { url: '/cars/vanwall-680/model/vanwall-680.glb', config: VANWALL_680_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['vanwall-680'] },
   'lc-lmdh': { url: '/cars/lc-lmdh/model/lc-lmdh.glb', config: LC_LMDH_CONFIG, lockDeg: CAR_WHEEL_LOCKS_DEG['lc-lmdh'] },
+  // No lock of its own in CAR_WHEEL_LOCKS_DEG yet: the default, as the player's own LC-GT3 turns its wheel
+  'lc-gt3': { url: '/cars/lc-gt3/model/lc-gt3.glb', config: LC_GT3_CONFIG, lockDeg: carWheelLockDeg('lc-gt3') },
   'nissan-r33-jgtc': {
     url: '/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb',
     config: NISSAN_R33_CONFIG,
