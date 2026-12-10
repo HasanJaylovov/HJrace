@@ -22,6 +22,8 @@ import { readZip } from "../../src/lib/mods/zip-reader";
 import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
 import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
 import { aiCheckWords, withCircuitDefaults } from "../mods/lib/circuit-build";
+import { engineLevelDb, soundLevelWords } from "../mods/lib/sound-level";
+import type { Lc26AudioManifest } from "../../src/lib/sim/lc26-audio";
 import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
 import { BUILT_IN_CAR_IDS } from "../../src/lib/cars/car-registry";
 
@@ -231,6 +233,19 @@ asCheck("a livery folder holding a symbolic link is refused", refuses(() => pack
   );
 }
 
+// --- `test`: a bank's level against the game's cars (lib/sound-level.ts) ---
+{
+  const loop = (rpm: number, rms: number) => ({ file: `e_${rpm}.ogg`, layer: "on" as const, rpm, channels: 1, rms });
+  const bank = (rms: number) => ({ engine: { int: [loop(3000, rms), loop(6000, rms), loop(9000, rms)], ext: [loop(3000, rms), loop(6000, rms), loop(9000, rms)] } }) as unknown as Lc26AudioManifest;
+  const level = engineLevelDb(bank(0.21), "ext");
+  check("an anchored bank's level is its loops' rms near the top of its range", level !== null && Math.abs(level - 20 * Math.log10(0.21)) < 0.05, `${level?.toFixed(2)} dB`);
+  check("a bank at the game's level passes, in words", soundLevelWords(bank(0.21)).ok && /as loud as the game's cars/.test(soundLevelWords(bank(0.21)).words));
+  check("one far louder is said to drown the field", !soundLevelWords(bank(0.9)).ok && /louder than the game's cars/.test(soundLevelWords(bank(0.9)).words));
+  check("one far quieter is said to be hard to hear", !soundLevelWords(bank(0.03)).ok && /quieter than the game's cars/.test(soundLevelWords(bank(0.03)).words));
+  const flat = { engine: { int: [{ ...loop(8000, 0.5), gain: [[0, 0.2], [10000, 0.2]] }], ext: [{ ...loop(8000, 0.5), gain: [[0, 0.2], [10000, 0.2]], throttle: [[0, 0], [1, 2]] }] } } as unknown as Lc26AudioManifest;
+  check("a bank from FMOD's mix: its loops' gains over the revs and the throttle count", Math.abs((engineLevelDb(flat, "int") ?? 0) - 20 * Math.log10(0.1)) < 0.05 && Math.abs((engineLevelDb(flat, "ext") ?? 0) - 20 * Math.log10(0.2)) < 0.05);
+}
+
 // --- pack: the zip the game's importer reads ---
 void (async () => {
   const c = checkPackage(pkgDir);
@@ -246,6 +261,10 @@ void (async () => {
   tool("index", "--help");
   check("`index --help` writes no index in a folder named --help", !existsSync(join(repo, "--help")));
   check("an unknown command: the usage, exit 1", tool("no-such-command").status === 1);
+  const notPackage = join(tmp, "not-a-package");
+  mkdirSync(notPackage, { recursive: true });
+  const tested = tool("test", notPackage);
+  check("`test` on a folder that isn't a package: it says so, exit 1", tested.status === 1 && /failed: not-a-package isn't a package the game loads/.test(tested.stderr), tested.stderr.trim().split("\n").at(-1) ?? "");
   // from-car: every path in the spec is the spec's, extra files too
   const specDir = join(tmp, "spec");
   write(join(specDir, "LICENSE-CC-BY-4.0.txt"), "CC BY 4.0");
