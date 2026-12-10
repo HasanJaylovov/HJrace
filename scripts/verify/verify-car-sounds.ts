@@ -194,12 +194,17 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
           if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);
         }
         // One recording at two pitches is the source's own layering (a detune it beats with); within 1 % of one pitch
-        // the copies comb-filter
+        // the copies comb-filter, unless one is 30 dB or more under the other there (a ripple under ±0.3 dB: the Nissan
+        // GT-R NISMO GT1's outside bank holds a copy of its 5500 rpm recording ≈ 50 dB under the one it plays)
         type Entry = (typeof layerEntries)[number] & { fsbName?: string; rate?: [number, number][] };
         const rateAt = (e: Entry, x: number) => (e.rate ? lerpTable(e.rate, x) : x / e.rpm);
+        const bothHeard = (a: Entry, b: Entry, x: number) => {
+          const [ga, gb] = [lerpTable(a.gain as [number, number][], x), lerpTable(b.gain as [number, number][], x)];
+          return Math.min(ga, gb) > 10 ** (-30 / 20) * Math.max(ga, gb);
+        };
         const unison = (layerEntries as Entry[]).some((a, i) =>
           (layerEntries as Entry[]).some((b, j) => j > i && a.fsbName && a.fsbName === b.fsbName &&
-            [maxIdleRpm, 0.5 * (maxIdleRpm + sound.limiterRpm), sound.limiterRpm].some((x) => Math.abs(rateAt(a, x) / rateAt(b, x) - 1) < 0.01))
+            [maxIdleRpm, 0.5 * (maxIdleRpm + sound.limiterRpm), sound.limiterRpm].some((x) => Math.abs(rateAt(a, x) / rateAt(b, x) - 1) < 0.01 && bothHeard(a, b, x)))
         );
         check(
           `${bankId} engine.${view}.${layer}: loops with their own gains sound from idle (${maxIdleRpm}) to the limiter (${sound.limiterRpm}), no recording twice at one pitch`,

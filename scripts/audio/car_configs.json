@@ -902,6 +902,46 @@
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }
     }
   },
+  "nissan-gtr-gt1": {
+    "outDir": "public/cars/nissan-gtr-gt1/audio",
+    "limiterRpm": 7250,
+    "idleRpm": 2200,
+    "sourceDescription": "Yezhrod's Nissan GT-R NISMO GT1 (its sfx/Yzd_Nissan_GTR_R35_GT1.bank), used with permission",
+    "intBank": "yezhrod/src/Nissan_R35_GT1_Pack_by_Yezhrod/content/cars/Yzd_Nissan_GTR_R35_GT1/sfx/Yzd_Nissan_GTR_R35_GT1.bank",
+    "rawPcm16": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true,
+      "multiLoops": true
+    },
+    "eventsFromBank": {
+      "gear": { "int": "gear_int", "ext": "gear_ext" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": "tractioncontrol_int", "ext": "tractioncontrol_ext", "trackEffects": true },
+      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "limiter": { "int": "limiter", "ext": "limiter" },
+      "spatialDb": { "gear_ext": -2.92, "backfire_int": 3.1, "backfire_ext": 3.15, "limiter": -19.75, "skid_int": -2.32, "skid_ext": -4.1, "tractioncontrol_int": -0.48, "tractioncontrol_ext": -1.39, "wind": -0.12, "wheel": -6.12, "bodywork": 0.33 },
+      "outsideDb": { "limiter": -0.07, "wind": -0.1, "wheel": -5.22, "bodywork": -0.91 },
+      "trackEffects": true,
+      "silent": { "transmission": { "drivetrain_speed": 120.0, "throttle": 1.0, "transmission_load": 0.0 }, "turbo": { "boost": 0.0 } }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7,
+      "backfire": { "maxGas": 0.4, "minRpm": 5500, "maxRpm": 15000, "triggerGas": 0.8, "volumeIn": 1.0, "volumeOut": 0.6 },
+      "wind": { "speedGain0": 0.0, "speedGain1": 0.0002, "volumeGain": 0.7 },
+      "tyreRolling": { "speedGain0": 0.0015, "speedGain1": 0.0001, "volumeGain": 0.8 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.13, "throttleCut": true, "blip": { "level": 0.8, "riseS": 0.01, "holdS": 0.03, "endS": 0.07 } }
+    }
+  },
   "ka100": {
     "outDir": "public/cars/ka100/audio",
     "limiterRpm": 16000,
