@@ -22,6 +22,7 @@ import {
   CAREER_DISCIPLINES,
   CAREER_SERIES,
   RACE_LENGTHS,
+  UPCOMING_CIRCUITS,
   aiSkillFor,
   careerDisciplines,
   promotionChoices,
@@ -89,7 +90,7 @@ const ids = (list: { id: string }[]) => list.map((s) => s.id).join();
 // ---- Ladders
 for (const s of CAREER_SERIES) {
   const badCars = s.cars.filter((c) => !anyCarById(c as CarId) && !UPCOMING.includes(c));
-  const badTracks = s.calendar.filter((t) => !allContent.tracks.has(t) || NO_PIT.has(t) || index.find((x) => x.id === t)?.type === "hillclimb");
+  const badTracks = s.calendar.filter((t) => (!allContent.tracks.has(t) && !UPCOMING_CIRCUITS.includes(t)) || NO_PIT.has(t) || index.find((x) => x.id === t)?.type === "hillclimb");
   const badNext = s.next.filter((n) => !seriesById(n) || seriesById(n)!.discipline !== s.discipline || seriesById(n)!.tier <= s.tier);
   check(`${s.id}: cars, circuits with a pit lane, next series up the ladder`, !badCars.length && !badTracks.length && !badNext.length, [...badCars, ...badTracks, ...badNext].join(","));
   check(`${s.id}: ends the ladder or leads on`, Boolean(s.final) !== s.next.length > 0);
