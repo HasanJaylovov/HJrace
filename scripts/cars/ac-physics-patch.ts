@@ -16,6 +16,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { isVehicleClassId, VEHICLE_CLASS_OF, type VehicleClassId } from '../../src/lib/cars/vehicle-class';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import { MOD_PHYSICS_FORMAT, modSimProfile } from '../../src/lib/mods/mod-physics';
 import {
@@ -2230,6 +2231,46 @@ export function chooseBaseModel(f: AcCarFacts): { base: VehicleModelId; why: str
   return { base: 'amg-gt3', why: 'a modern race car' };
 }
 
+/** A top-class prototype's words: a Le Mans Hypercar, an LMDh, a GTP, or a "hypercar" racing as one */
+const HYPERCAR = /hypercar|\blmh\b|\blmdh\b|\bgtp\b/;
+/**
+ * The Hypercar class's id, when the game has the class (vehicle-class.ts): until then a hypercar joins the prototypes.
+ * A string, not a `VehicleClassId`, so this reads the same before and after the class comes
+ */
+const HYPERCAR_CLASS: string = 'hypercar';
+/** Formula Student / FSAE single-seaters, which the game races as a class of their own */
+const FORMULA_STUDENT = /\bfsae\b|formula ?student|\bfs ?(?:car|team)\b/;
+
+/**
+ * The class a car joins in the game's menus: its own kind, read from its class, tags and name as `chooseBaseModel`
+ * reads them, not its base's. A GT is a GT whichever base its physics drives on (the M1, where a GT's own physics
+ * didn't drive on the AMG), a street car is a road car though its four driven wheels put it on the R32, an LMP2 stays a
+ * prototype on the LC-LMDH's base, and a Le Mans Hypercar or an LMDh joins the Hypercar class once the game has one.
+ * A car whose kind its words don't say takes its base's class. In an online room a mod car with physics of its own
+ * races as its base, so this is the class the menus and the lobby's list show it under
+ */
+export function chooseCarClass(f: AcCarFacts, base: VehicleModelId): { classId: VehicleClassId; why: string } {
+  const classTags = [f.className, ...f.tags].join(' ').toLowerCase();
+  const words = [f.className, ...f.tags, f.name].join(' ').toLowerCase();
+  const baseClass = VEHICLE_CLASS_OF[base];
+  if ((f.className === 'street' && !RACER_TAG.test(f.tags.join(' ').toLowerCase())) || /\btraffic\b/.test(classTags)) {
+    return { classId: 'road', why: 'a street car (its class or tags)' };
+  }
+  const prototypeTag = PROTOTYPE.test(classTags);
+  if (!prototypeTag && (OPEN_WHEEL.test(classTags) || (OPEN_WHEEL.test(words) && !MODERN_GT.test(classTags) && !GT_WORD.test(words)))) {
+    return FORMULA_STUDENT.test(words) ? { classId: 'fs', why: 'a Formula Student car (its class, tags or name)' } : { classId: 'f1', why: 'an open-wheeler (its class, tags or name)' };
+  }
+  if (PROTOTYPE.test(words)) {
+    if (HYPERCAR.test(words) && isVehicleClassId(HYPERCAR_CLASS)) return { classId: HYPERCAR_CLASS, why: 'a Hypercar, LMDh or GTP (its class, tags or name)' };
+    return { classId: 'proto', why: 'a prototype (its class, tags or name)' };
+  }
+  if (MODERN_GT.test(words)) {
+    const classic = (f.year !== undefined && f.year < 2000) || /\bjgtc\b|vintage|classic|historic/.test(words);
+    return classic ? { classId: 'classic', why: 'a GT racer from before 2000' } : { classId: 'gt3', why: 'a modern GT racer (GT3, GTE, GT2, GT4, GT500, DTM)' };
+  }
+  return { classId: baseClass, why: `its base's class (${base})` };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The values
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2930,6 +2971,24 @@ export function acPhysicsValues(mod: ModData, base: CarSimProfile): Mapper {
       m.set('electronics.tcMinSpeedKmh', el('TRACTION_CONTROL', 'MIN_SPEED_KMH'), 'electronics.ini [TRACTION_CONTROL] MIN_SPEED_KMH');
       m.set('tcMinSpeedMs', el('TRACTION_CONTROL', 'MIN_SPEED_KMH') / 3.6, 'electronics.ini [TRACTION_CONTROL] MIN_SPEED_KMH');
     }
+  }
+  // The aids the real car races with, at Pro (the preset that keeps a car's own): a car whose data has no ABS or no
+  // traction control (electronics.ini PRESENT=0, or no section) races without it there, as the game's own ports of
+  // such cars do (the 488 GTE's, the 911 RSR's ABS), and a player who turns it on in the TC + ABS or Full preset gets
+  // the game's driver-aid calibration for a car without it (F12026CarSim NON_FACTORY_TC / NON_FACTORY_ABS), not the
+  // base's factory system. A car with an aid its base races without at Pro keeps the base's (the level would need its
+  // tyres' peak slip), and the log says so
+  const pro = base.assistDials.pro;
+  const aidPresent = (sec: string) => el(sec, 'PRESENT') > 0;
+  if (!aidPresent(abs) && pro.absLevel > 0) {
+    m.quiet('assistDials.pro.absLevel', 0, `electronics.ini [${abs}] PRESENT: the real car has no ABS, so it races at Pro without the base's`);
+  } else if (aidPresent(abs) && pro.absLevel === 0) {
+    m.skip(`electronics.ini [${abs}] PRESENT`, 'the car has ABS, and its base races without it at Pro: at Pro it has none, in the other presets the game\'s');
+  }
+  if (!aidPresent('TRACTION_CONTROL') && pro.tcLevel > 0) {
+    m.quiet('assistDials.pro.tcLevel', 0, 'electronics.ini [TRACTION_CONTROL] PRESENT: the real car has no traction control, so it races at Pro without the base\'s');
+  } else if (aidPresent('TRACTION_CONTROL') && pro.tcLevel === 0) {
+    m.skip('electronics.ini [TRACTION_CONTROL] PRESENT', 'the car has traction control, and its base races without it at Pro: at Pro it has none, in the other presets the game\'s');
   }
   const setupRange = (sec: string): [number, number] | null => {
     const lo = mod.num('setup.ini', sec, 'MIN');
@@ -3893,7 +3952,7 @@ export function driveWarnings(drive: DriveCheck, ui: UiCar, facts: Pick<AcCarFac
 
 export async function drivablePhysics(
   dir: string,
-  opts: { base?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
+  opts: { base?: VehicleModelId; prefer?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
 ): Promise<DrivablePhysics> {
   const found = await drivableOn(dir, opts);
   if (!found.drive.ok) return found;
@@ -3904,7 +3963,7 @@ export async function drivablePhysics(
 
 async function drivableOn(
   dir: string,
-  opts: { base?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
+  opts: { base?: VehicleModelId; prefer?: VehicleModelId; ui?: UiCar; lap?: boolean; check?: (profile: CarSimProfile, o: { lap?: boolean }) => Promise<DriveCheck> } = {},
 ): Promise<DrivablePhysics> {
   const check = opts.check ?? driveCheck;
   const ui = opts.ui ?? readUiCar(dir);
@@ -3917,7 +3976,11 @@ async function drivableOn(
     if (opts.lap && drive.problems.length === 1 && LAP_SLIDE.test(drive.problems[0])) return (await balancedForLap(dir, patch, drive, ui, check)) ?? { patch, drive };
     return { patch, drive };
   };
-  const { patch: first, drive } = await attempt(opts.base);
+  // A base named is kept whatever its drive; one preferred (the base of the class the player asked for) is tried first,
+  // then the bases it falls back to
+  const tried0 = await attempt(opts.base ?? opts.prefer);
+  const first = opts.prefer && !opts.base ? { ...tried0.patch, why: "the base of the class asked for" } : tried0.patch;
+  const drive = tried0.drive;
   if (drive.ok || opts.base) return { patch: first, drive, tried: [] };
   const tried = [{ base: first.base, problems: drive.problems }];
   for (const base of fallbackBases(first.base, acCarFacts(new ModData(dir), ui).traction)) {

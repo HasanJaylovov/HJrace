@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { VEHICLE_MODELS } from '../../src/lib/cars/vehicle-models';
 import type { VehicleModelId } from '../../src/types/f1';
 import { modSimProfile } from '../../src/lib/mods/mod-physics';
-import { acPhysicsPatch, chooseBaseModel, drivablePhysics, driveCheck, fallbackBases, launchRpmFor, notCarriedLines, valueAt, type AcCarFacts, type DriveCheck } from '../cars/ac-physics-patch';
+import { acPhysicsPatch, chooseBaseModel, chooseCarClass, drivablePhysics, driveCheck, fallbackBases, launchRpmFor, notCarriedLines, valueAt, type AcCarFacts, type DriveCheck } from '../cars/ac-physics-patch';
+import { isVehicleClassId } from '../../src/lib/cars/vehicle-class';
 import { lutAt, parseInlineLut, parseLut, readNumber } from '../lib/mod-data';
 
 let failed = 0;
@@ -62,6 +63,22 @@ async function main(): Promise<void> {
   const negative = acPhysicsPatch(variant('negsteer', { 'car.ini': (t) => t.replace('STEER_RATIO=15', 'STEER_RATIO=-15') }), { base: 'bmw-m1-procar' });
   const nv = (path: string) => valueAt(negative.file.profile, path);
   check('a negative steer ratio: its size, the lock the same as a positive one', nv('steerRatio') === 15 && near(nv('config.chassis.maxRoadWheelDeg'), 18), `${nv('steerRatio')} ${nv('config.chassis.maxRoadWheelDeg')}`);
+
+  // The aids the real car races with at Pro, from electronics.ini PRESENT (the AMG GT3 base has both)
+  const amgPro = VEHICLE_MODELS['amg-gt3'].simProfile!.assistDials.pro;
+  const aids = (name: string, ini: string) => acPhysicsPatch(variant(name, { 'electronics.ini': () => ini }), { base: 'amg-gt3' }).profile.assistDials;
+  const noAids = aids('noaids', '[ABS]\nPRESENT=0\n[TRACTION_CONTROL]\nPRESENT=0\n');
+  const both = aids('bothaids', '[ABS]\nPRESENT=1\nSLIP_RATIO_LIMIT=0.12\n[TRACTION_CONTROL]\nPRESENT=1\nSLIP_RATIO_LIMIT=0.1\n');
+  const tcOnly = aids('tconly', '[TRACTION_CONTROL]\nPRESENT=1\n');
+  check(
+    "a car without ABS or TC in its data races without them at Pro, on a base that has both",
+    amgPro.absLevel > 0 && amgPro.tcLevel > 0 && noAids.pro.absLevel === 0 && noAids.pro.tcLevel === 0,
+    JSON.stringify(noAids.pro),
+  );
+  check("... one with both keeps the base's Pro levels, and the other presets stay the base's", both.pro.absLevel === amgPro.absLevel && both.pro.tcLevel === amgPro.tcLevel && JSON.stringify(noAids.semi_pro) === JSON.stringify(VEHICLE_MODELS['amg-gt3'].simProfile!.assistDials.semi_pro));
+  check("... one with TC and no [ABS] section: TC kept, no ABS at Pro (a GTE's)", tcOnly.pro.tcLevel === amgPro.tcLevel && tcOnly.pro.absLevel === 0, JSON.stringify(tcOnly.pro));
+  const m1Aids = acPhysicsPatch(variant('m1abs', { 'electronics.ini': () => '[ABS]\nPRESENT=1\n' }), { base: 'bmw-m1-procar' });
+  check("... one with ABS on a base without it at Pro: none there, said why", m1Aids.profile.assistDials.pro.absLevel === 0 && m1Aids.unmapped.some((u) => /\[ABS\] PRESENT/.test(u.from)));
 
   const heave = acPhysicsPatch(
     variant('heave', { 'suspensions.ini': (t) => `${t.replace('SPRING_RATE=120000', 'SPRING_RATE=0')}\n[HEAVE_FRONT]\nSPRING_RATE=900000\n` }),
@@ -244,6 +261,23 @@ async function main(): Promise<void> {
   for (const [label, f, want] of cases) {
     const got = chooseBaseModel(facts(f));
     check(`${label} → ${want.join(' or ')}`, want.includes(got.base), `${got.base}: ${got.why}`);
+  }
+  // The class it joins: its own kind, not its base's (a GT on the M1 is still a GT)
+  const hypercarClass = isVehicleClassId('hypercar') ? 'hypercar' : 'proto';
+  const classCases: [string, Partial<AcCarFacts>, VehicleModelId, string][] = [
+    ['a modern GT3 on the AMG: GT', { name: 'Audi R8 LMS', tags: ['gt3', 'rwd'], year: 2019 }, 'amg-gt3', 'gt3'],
+    ['a modern GT whose physics fell back to the M1: still GT', { name: 'Ferrari 488 GTE', tags: ['gte'], year: 2018 }, 'bmw-m1-procar', 'gt3'],
+    ['an LMP2 on the LC-LMDH base: a prototype', { name: 'Oreca 07', tags: ['lmp2', 'prototype'], year: 2022 }, 'lc-lmdh', 'proto'],
+    [`an LMDh on the 496R base: ${hypercarClass}`, { name: 'Cadillac V-Series.R', tags: ['lmdh', 'prototype'], year: 2023 }, 'mtr-496r', hypercarClass],
+    ['a four-wheel-drive street car on the R32: road', { name: 'Nissan GT-R', className: 'street', tags: ['awd'], traction: 'AWD' }, 'nissan-r32-jtcc', 'road'],
+    ['a 1990s GT on the R33: classic', { name: 'Nissan 300ZX JGTC', tags: ['jgtc', 'gt500'], year: 1995 }, 'nissan-r33-jgtc', 'classic'],
+    ['an FSAE car: Formula Student', { name: 'TU Racing FS', tags: ['formula student', 'singleseater'], year: 2022 }, 'cat04', 'fs'],
+    ['an open-wheeler that fell back to the M1: still open-wheel', { name: 'Lotus 49', tags: ['formula', 'vintage'], year: 1967 }, 'bmw-m1-procar', 'f1'],
+    ['a race car its words name no kind for: its base\'s class', { name: 'Track Special', tags: ['race'] }, 'mtr-496r', 'proto'],
+  ];
+  for (const [label, f, base, want] of classCases) {
+    const got = chooseCarClass(facts(f), base);
+    check(`${label} → ${want}`, got.classId === want, `${got.classId}: ${got.why}`);
   }
   // When the chosen base doesn't drive the car: bases driving the same wheels
   check('a rear-driven car off the 2026 car: the 2007 car, then the M1', JSON.stringify(fallbackBases('f12026-car', 'RWD')) === '["f1-2007","bmw-m1-procar"]');

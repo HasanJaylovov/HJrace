@@ -14,10 +14,13 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { anyCarById, BUILT_IN_CAR_IDS, type BuiltInCarId } from '../../../src/lib/cars/car-registry';
 import { VEHICLE_MODELS } from '../../../src/lib/cars/vehicle-models';
-import type { ModCarClass, ModSkin } from '../../../src/lib/mods/mod-manifest';
+import { MOD_CAR_CLASSES, type ModSkin } from '../../../src/lib/mods/mod-manifest';
+import { VEHICLE_CLASS_OF } from '../../../src/lib/cars/vehicle-class';
 import type { VehicleModelId } from '../../../src/types/f1';
 import { carModelPath, findKn5, kn5IsPlain, kunosContent, kunosSound, readLicence, readUiCar } from '../../cars/ac-car-info';
-import { acCarFacts, BASE_MODELS, chooseBaseModel, drivablePhysics, notCarriedLines, uiCarFacts, type AcPhysicsPatch } from '../../cars/ac-physics-patch';
+import { acCarFacts, BASE_MODELS, chooseBaseModel, chooseCarClass, drivablePhysics, notCarriedLines, uiCarFacts, type AcPhysicsPatch } from '../../cars/ac-physics-patch';
+import { classBase, classLabel, classOption } from '../lib/car-classes';
+import { ffbWords, fitFfbReference, withFfbReference } from '../lib/ffb-fit';
 import { ModData } from '../../lib/mod-data';
 import { packageCar, type CarSkinSource } from '../lib/car-package';
 import { importTarget, PACKAGE_USAGE, parseImportArgs, type Importer } from '../lib/importer';
@@ -265,7 +268,9 @@ const swatchOf = (s: string[]): ModSkin['swatch'] => (s.length >= 2 ? [s[0], s[1
 
 const importer: Importer = {
   summary: 'an Assetto Corsa car mod (its content/cars/<car> folder): body, liveries, sound and physics',
-  usage: `<car folder> [--base <model>] [--no-physics] [--skins all|<skin,skin,…>] [--id <car id>]
+  usage: `<car folder> [--class <class>] [--base <model>] [--no-physics] [--skins all|<skin,skin,…>] [--id <car id>]
+  --class <class>          the game's class it joins in the menus: ${MOD_CAR_CLASSES.join(', ')} (default: its kind,
+                           from its class, tags and name); without --base its physics start on that class's base
   --base <model>           the vehicle model it drives on (default: chosen by its class, drivetrain, mass and power):
                            ${BASE_MODELS.join(', ')}
   --no-physics             drive exactly as the base model, with none of the car's own physics
@@ -275,6 +280,7 @@ const importer: Importer = {
 ${PACKAGE_USAGE}`,
   async run(argv) {
     const { values, positionals } = parseImportArgs(argv, {
+      class: { type: 'string' },
       base: { type: 'string' },
       'no-physics': { type: 'boolean' },
       skins: { type: 'string' },
@@ -302,6 +308,7 @@ ${PACKAGE_USAGE}`,
     if (model.note) console.log(`  ${model.note}`);
     if (model.warning) warn(model.warning);
     if (values.base && !BASE_MODELS.includes(values.base as VehicleModelId)) throw new Error(`--base ${values.base}: the bases are ${BASE_MODELS.join(', ')}`);
+    const askedClass = classOption(values.class);
 
     // The package: named for the author and the car, its credit with what the author allows
     const folder = basename(carDir);
@@ -319,12 +326,16 @@ ${PACKAGE_USAGE}`,
     const facts = locked ? uiCarFacts(ui) : acCarFacts(mod, ui);
     let physics: AcPhysicsPatch | null = null;
     let ownPhysicsFailed = false;
-    let base = (values.base as VehicleModelId | undefined) ?? chooseBaseModel(facts).base;
+    // A class asked for (--class) with no base named starts on that class's base, when the car drives the same wheels
+    // as it (a front- or four-wheel-drive car keeps the bases that can drive them)
+    const chosen = chooseBaseModel(facts).base;
+    const classStart = askedClass && !values.base && facts.traction === 'RWD' && VEHICLE_CLASS_OF[chosen] !== askedClass ? (classBase(askedClass) ?? undefined) : undefined;
+    let base = (values.base as VehicleModelId | undefined) ?? classStart ?? chosen;
     if (!values['no-physics'] && !locked) {
       step('Testing the physics');
       // The base chosen for it, and when its physics don't drive there, the next bases that suit it (none past one named
       // with --base)
-      const fitted = await drivablePhysics(carDir, { base: values.base as VehicleModelId | undefined, ui, lap: true });
+      const fitted = await drivablePhysics(carDir, { base: values.base as VehicleModelId | undefined, prefer: classStart, ui, lap: true });
       physics = fitted.patch;
       const drive = fitted.drive;
       base = physics.base;
@@ -357,6 +368,14 @@ ${PACKAGE_USAGE}`,
         );
         ownPhysicsFailed = true;
         physics = null;
+      }
+      // Its full force at the wheel, fitted on its lap of RISE as the game's own ports' are (lib/ffb-fit.ts)
+      if (physics) {
+        const ffb = await fitFfbReference(physics.profile);
+        if (ffb) {
+          physics = { ...physics, file: { ...physics.file, profile: withFfbReference(physics.file.profile as Record<string, unknown>, ffb.referenceNm) } };
+          console.log(ffbWords(ffb));
+        }
       }
       progress(15, 'physics tested');
     } else console.log(`physics: none of its own${locked ? ' (locked by its author)' : ''}: it drives as ${base}${values.base ? '' : ` (${chooseBaseModel(facts).why})`}`);
@@ -493,6 +512,11 @@ ${PACKAGE_USAGE}`,
       // An electric front axle (ers.ini [FRONT_MOTORS], carried as the simulation's) drives the wheels the engine doesn't
       const traction = physics?.profile.config.eAxle && facts.traction === 'RWD' ? 'hybrid all-wheel drive' : (DRIVE[facts.traction] ?? 'rear-wheel drive');
       const bhp = ui.specs.bhp ?? `${Math.round(facts.peakKw * 1.341)} bhp`;
+      // Its class in the menus: the one asked for, else its own kind's (`chooseCarClass`), not its base's
+      const kind = chooseCarClass(facts, base);
+      const classId = askedClass ?? kind.classId;
+      console.log(`class: ${classLabel(classId)} (${askedClass ? 'asked for' : kind.why})`);
+      if (VEHICLE_CLASS_OF[base] !== classId) console.log(`  its base, ${base}, is a ${classLabel(VEHICLE_CLASS_OF[base])} car: in an online room it races as that car`);
       const out = packageCar({
         packageDir,
         info,
@@ -501,7 +525,7 @@ ${PACKAGE_USAGE}`,
           title: name.slice(0, 80),
           sub: [ui.year, bhp, traction].filter(Boolean).join(' · ').slice(0, 120),
           badge: (ui.brand ?? name).slice(0, 16),
-          classId: VEHICLE_MODELS[base].classId as ModCarClass,
+          classId,
           year: ui.year && ui.year >= 1890 && ui.year <= 2100 ? ui.year : new Date().getFullYear(),
           base,
           ...(physics ? { physicsPatch: physics.file.profile } : {}),

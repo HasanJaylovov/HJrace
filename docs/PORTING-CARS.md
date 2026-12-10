@@ -163,7 +163,7 @@ To port another closed-wheel Sketchfab car, add a new `port_<model>` function mo
 Once the model (and optional audio) are in `public/cars/<id>/`:
 
 1. **`src/lib/cars/car-registry.ts`:** Add your ID to the `CarId` union and append an entry to `ALL_CARS`:
-   - Metadata: `id`, `classId` (`"f1"`, `"gt3"`, `"proto"`, `"classic"`, or `"road"`), `title`, `sub`, `badge`, `year`.
+   - Metadata: `id`, `classId` (one of `CarClassId`: `"f1"`, `"gt3"`, `"proto"`, `"stock"`, `"classic"`, `"road"`, or `"fs"`), `title`, `sub`, `badge`, `year`.
    - Physics: `quality` (`"own"`, `"shared"`, or `"era"`) and `physics` (a `VehicleModelId` from `src/types/f1.ts`, such as `"lc26"`, `"f12026-car"`, `"amg-gt3"`, or `"liana"`).
    - Assets and attribution: `modelUrl: "/cars/<id>/model/<id>.glb"`, `sound` (a `CarSoundSource`), and `credit: { title, author, url, license, licenseUrl }`.
 2. **`src/lib/hosted-content.ts`:** While testing locally, add your ID to `REPO_CAR_IDS` so it appears in the car selector, and leave that edit out of pull requests (the repository lists no cars of its own). Setting `NEXT_PUBLIC_HOSTED_CONTENT=1` instead exposes all hosted cars, including ones without local files.

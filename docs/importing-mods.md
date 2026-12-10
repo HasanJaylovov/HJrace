@@ -101,7 +101,28 @@ In the launcher, the **Mods** panel's **Racing lines for the AI** setting choose
 
 The optimiser (`scripts/ai/optimize-lines.ts`) distributes searches and test laps across worker threads (one per core minus one; `--jobs N` sets the count, with `0` running single-threaded, producing identical output). Light mode allocates 300 s per line (`--time-limit 300`): searches stop at 60% of the limit and test laps stop at twice the limit from the line's start (always reserving at least half the limit after search), emitting a warning if cut short. On hill climbs, any test car that fails to move 10 m within a minute of driving is aborted immediately. On a 20-core machine, a 21 km circuit takes about a minute per line, so only slower hardware or much longer circuits hit the limit.
 
-Imports never modify built-in circuits or cars. To share a package, pack it with `npm run mod -- pack public/mods/<package>` and optionally host it via [a catalogue](modding.md#sharing-packages-through-a-catalogue).
+Once a circuit is built, its AI drive plans are checked as the game's own circuits' are:
+
+- The LC26, the F1 Teams car and the AMG GT3 each drive a flying lap on their plan, on the full physics (`scripts/ai/check-lines.ts`). This takes about a minute per layout.
+- The checks go into the circuit's data. In the game a car drives its plan where its lap was clean (finished, no barrier hit, at most 12 frames off the road, never 3 m off its line), and its own, more careful driver elsewhere.
+- The step `==> Checking the AI's laps` shows the result in plain words, for example `The AI laps it cleanly on its plan: Proto 26 1:17.2, F1 Teams 1:15.4, GT3 1:35.5.`
+- Point-to-point runs aren't checked. `--no-ai-check` skips the check, and every car then drives its own way round.
+
+Imports never modify built-in circuits or cars. To check a package as players will drive it, run `npm run mod -- test public/mods/<package>` ([Making mods](modding.md#checking-packing-and-importing-with-the-cli)). To share a package, pack it with `npm run mod -- pack public/mods/<package>` and optionally host it via [a catalogue](modding.md#sharing-packages-through-a-catalogue).
+
+### How circuits are built
+
+Every circuit importer builds with these settings, unless the circuit's own settings (`--settings`) set them otherwise:
+
+- **The road's physics in rows 1 m apart** (`"colliderRowsPerSample": 5` on the builder's 5 m samples), with heights curved through the samples. Built from 5 m rows, every drivable surface was a run of flat 5 m pieces, and the fold at each row is a bump felt through every corner. The game's own circuits were rebuilt the same way: on Okayama, vertical bumps along the racing line at 150 km/h went from 0.19 to 0.10 g rms. It adds about a fifth to the circuit's model (Bridgehampton: 19.8 to 24.2 MB). Point-to-point runs keep 5 m rows; `"colliderRowsPerSample": 1` builds the old 5 m rows on any circuit.
+- **An oval's banking as steep as it is.** For a circuit tagged as an oval (Assetto Corsa's tags, Speed Dreams' speedways) the builder also gets:
+  - `"maxCrossfall": 0.7` (about 35°, where other roads are held to 15°);
+  - `"roadResidualM": 1.5` (the flat apron below the banking);
+  - `"bankedWalls": true` (the outside wall judged against the banking's plane).
+
+  Daytona's 31° banking needed all three.
+
+The log's `built with …` line says which were used. [Porting circuits](PORTING-TRACKS.md#common-issues-and-fixes) lists the settings for other cases, such as a mod's own road surface or paved run-off off the lap.
 
 For how the importers work internally and how to add a new one, see [scripts/mods/README.md](../scripts/mods/README.md).
 
@@ -142,7 +163,7 @@ The `sd.<car>` package contains:
 
 Before packaging, the importer tests the car in the simulator: a flat-out straight run, full braking, and a lap of RISE Motordrome. Cars that spin, cannot reach a sensible top speed, or fail to stop are rejected.
 
-Options: `--base <model>` sets the base physics model, `--class` and `--year` control menu placement, `--id` sets the internal car ID, and `--category <file>` locates the category file if it is not beside the car in `cars/categories/`.
+Options: `--base <model>` sets the base physics model, `--class` (any of the game's classes) and `--year` control menu placement, `--id` sets the internal car ID, and `--category <file>` locates the category file if it is not beside the car in `cars/categories/`. Its wheel force is fitted as an Assetto Corsa car's is (below).
 
 ### Licences
 
@@ -186,7 +207,7 @@ The package ID is generated from the author and circuit name (override with `--p
 ### Cars
 
 ```bash
-npm run mod -- import ac-car <car folder> [--base <model>] [--no-physics] [--skins all|<skin,skin,…>]
+npm run mod -- import ac-car <car folder> [--class <class>] [--base <model>] [--no-physics] [--skins all|<skin,skin,…>]
 ```
 
 Pass the car's folder (`content/cars/<car>`) containing `data/` or `data.acd`. Preserve the original folder name, as packed `data.acd` archives are keyed by it. When both exist, `data.acd` is read first (matching Assetto Corsa), falling back to `data/` only if `data.acd` cannot be read.
@@ -197,6 +218,16 @@ One command builds the complete package:
 - **Liveries:** Converts every skin, or only those listed in `--skins` (the first becomes the model's baked default paint). Each skin's `preview.jpg` serves as its thumbnail, and the first skin's preview (or the car badge) serves as the car thumbnail.
 - **Sound:** Converts the FMOD bank in `sfx/` by matching sample names. Without a bank or `ffmpeg`, the car uses its base model's sound.
 - **Physics:** Converts the car's data into a physics patch on a built-in base model (see [Custom physics patches](modding.md#custom-physics-patches)). The base model is selected from drivetrain, class, tags, year, mass, and power: four-wheel-drive cars always use `nissan-r32-jtcc` and front-wheel-drive cars use `liana` or `vw-scirocco-gtx`; street cars with no race-class tags (such as a McLaren F1 or 911 GT3 RS) map to road cars; remaining cars map by class (open-wheelers to `f12026-car`, prototypes to `lc-lmdh` or `mtr-496r`, modern GTs to `amg-gt3`, 1990s GTs to `nissan-r33-jgtc`, classic racers to `porsche-934-rsr` or `bmw-m1-procar`, and road cars to `liana` or `vw-scirocco-gtx`). Use `--base` to override. The importer logs any unsupported values, then runs a headless test drive (top speed, full braking, and an autopilot lap of RISE) to verify stability. If the car's brake bias causes a spin under heavy braking or mid-lap, the importer shifts bias forward (up to 75% front) to the first stable value and logs the adjustment. If it still fails, the importer tries other base models with the same driven wheels and reports which one succeeded. A car that fails on every base still imports using the first base model's unmodified physics, with a warning. When `--base` is specified explicitly, the importer keeps that base and stops if the test fails; try another `--base` or pass `--no-physics` to use the base model's physics directly.
+- **Class:** The class the car joins in the menus comes from what kind of car it is: its class, tags and name in `ui_car.json`, not its base model.
+  - A street car is a road car.
+  - An open-wheeler is open-wheel (a Formula Student car is Formula Student).
+  - A prototype is a prototype, and a Le Mans Hypercar, LMDh or GTP joins the Hypercar class once the game has one.
+  - A modern GT is a GT, and a GT from before 2000 is a classic.
+  - Any other car takes its base's class.
+
+  `--class <class>` sets the class yourself. Without `--base`, a rear-driven car's physics then start on that class's base model (see [`classId`](modding.md#cars-cars)). Online rooms judge a car by its base, so the log says when the two differ.
+- **Driver aids:** The car races at Pro with the aids its data gives it. Where `electronics.ini` has no ABS or no traction control (`PRESENT=0`, or no section), it has none at Pro, even if its base model does. A player who turns one on in another preset gets the game's driver aid for cars without their own, which stops a little longer than a factory ABS. An aid the car has but its base lacks at Pro is listed as not carried.
+- **Wheel force:** The wheel's full force is fitted to the car as the game's own cars are fitted. On its autopilot lap of RISE, the lap's 98th-percentile steering force is set at 0.6 of full force (`config.chassis.ffbReferenceNm`). Without it, a heavy car with downforce clipped the wheel through fast corners and a light one barely moved it. This runs where RISE Motordrome's files are (a clone with `npm run fetch-dev-content`); the launcher's converter carries no circuit, so its imports keep the base model's force.
 - **Locked physics:** Cars with locked data (Content Manager or extension data protection, or a `data.acd` keyed differently) still import with their own body, liveries, and sound. They run on the unmodified physics of the base model matched from `ui_car.json` (class, tags, power, weight), and the importer logs a warning.
 - **Name and ID:** Read from `ui/ui_car.json` (name, brand, year, power). The package ID is built from the author and car name, or the folder name if another car already claims that ID (as with circuits). Override with `--package`, `--name`, and `--id`.
 
