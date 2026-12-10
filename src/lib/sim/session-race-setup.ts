@@ -12,12 +12,13 @@ import type { RaceSetup } from './race-setup';
 import { isRaceMinutes } from './race-length';
 
 /** The rows a scheduled race fixes, whatever the player's own race setup says */
-export type WeeklyRaceTerms = Pick<RaceSetup, 'laps' | 'length' | 'startMode' | 'damage'> & Partial<Pick<RaceSetup, 'minutes'>>;
+export type WeeklyRaceTerms = Pick<RaceSetup, 'laps' | 'length' | 'startMode' | 'damage' | 'pitStops'> & Partial<Pick<RaceSetup, 'minutes'>>;
 
 /**
  * A scheduled race against the AI (the weekly challenge's race, or any scheduled race nobody else entered): its
  * distance (its laps, or a long race's time, race-length.ts), the start its car's class has online (rolling for a GT3
- * or a prototype, standing for the rest), and no damage, as in an open race with other drivers (their cars take none)
+ * or a prototype, standing for the rest), no damage, as in an open race with other drivers (their cars take none),
+ * and no stop required: an open race asks for none (the long race's stops are free, drive-session.ts)
  */
 export function weeklyRaceTerms(race: { laps: number; raceMinutes?: number; vehicle: VehicleModelId }): WeeklyRaceTerms {
   const timed = isRaceMinutes(race.raceMinutes);
@@ -27,6 +28,7 @@ export function weeklyRaceTerms(race: { laps: number; raceMinutes?: number; vehi
     ...(timed ? { minutes: race.raceMinutes } : {}),
     startMode: startTypeForClass(vehicleClassOf(race.vehicle)),
     damage: 'off',
+    pitStops: 0,
   };
 }
 
