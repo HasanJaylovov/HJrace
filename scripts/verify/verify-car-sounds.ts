@@ -294,9 +294,11 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   );
   for (const t of m.transmission ?? []) {
     referencedFiles.add(t.file);
+    // (A recording with its own playback rate over speed is keyed by the speed it is loudest at, which can be a standing
+    // start: the player never divides by that key. One without plays at speed / its key, so its key is its root speed)
     check(
       `${bankId} transmission (${t.file}): valid drivetrainSpeed, channels & rms`,
-      t.drivetrainSpeed > 0 && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
+      (t.rate?.length ? t.drivetrainSpeed >= 0 : t.drivetrainSpeed > 0) && (t.channels === 1 || t.channels === 2) && t.rms > 0.01
     );
     // (A recording whose track EQ the player runs after the pitch change: three band levels over two crossovers)
     if (t.eq) {
