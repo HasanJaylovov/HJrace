@@ -870,7 +870,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       url: "https://www.patreon.com/cw/yezhrod",
       authorUrl: "https://www.patreon.com/cw/yezhrod",
       license: "Used with the author's permission",
-      licenseUrl: "https://www.patreon.com/cw/yezhrod",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
     physics: "porsche-911-rsr",
     year: 2018,
@@ -895,7 +895,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       authorUrl: "https://www.patreon.com/cw/yezhrod",
       note: "Model and car by Yezhrod, data by Kallig, sound by CorsaMode, liveries by RaevnXIII, as the mod credits them.",
       license: "Used with the author's permission",
-      licenseUrl: "https://www.patreon.com/cw/yezhrod",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
     physics: "ferrari-488-gte",
     // The mod's year [spec ui_car.json]
@@ -919,7 +919,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       author: "Yezhrod",
       url: "https://www.patreon.com/cw/yezhrod",
       license: "Used with the author's permission",
-      licenseUrl: "https://www.patreon.com/cw/yezhrod",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
     physics: "nissan-gtr-gt1",
     // The mod's year [spec ui_car.json]
