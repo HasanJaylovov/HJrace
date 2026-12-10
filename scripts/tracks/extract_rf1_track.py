@@ -97,7 +97,7 @@ RF1_TRACKS = {
             'layout': 'Road course',
             'country': 'United States',
             'city': 'Daytona Beach',
-            'type': 'circuit',
+            'type': 'permanent',
             'baseAltitudeM': 3,
             'pitboxes': 20,
             'description': "Daytona International Speedway's road course: the infield's hairpins, back onto the "
