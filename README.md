@@ -147,7 +147,7 @@ Twenty-four circuits (40 layouts) and two hill climbs. **RISE Motordrome** (defa
 | Valencia Street Circuit | Spain | 5.41 km |
 | Road America (Full circuit / Motorcycle course) | United States | 6.44 / 6.49 km |
 | Sebring International Raceway | United States | 5.84 km |
-| Daytona International Speedway (Road course) | United States | 5.75 km |
+| Daytona International Speedway (Road course / Oval) | United States | 5.75 / 4.00 km |
 
 | Hill climb | Country | Run | Climb |
 | :-- | :-- | --: | --: |
