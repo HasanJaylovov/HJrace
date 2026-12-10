@@ -21,6 +21,7 @@ import {
   collectExtFxPreservedNodes,
   extraSlotsInUse,
   parseCarExtFx,
+  withoutProceduralWipers,
 } from "../../src/lib/render/car-ext-fx";
 import {
   PANEL_OPEN_MAX_KMH,
@@ -909,6 +910,20 @@ function testAuditRegressions(): void {
     ctrl.update(makeTelemetry(), 0.016);
     const angleLate = wiperMesh.quaternion.angleTo(new THREE.Quaternion());
     check("Medium 15: procedural wiper uses triangle wave (returns smoothly after 0.5)", angleMid > angleLate && angleLate > 0.01, `mid=${angleMid.toFixed(3)} late=${angleLate.toFixed(3)}`);
+
+    // A car whose windscreen pass sweeps the model's own wiper: the extension's guessed turn of it is left out (one
+    // owner per wiper); its other procedural animations and a wiper its own clip drives stay
+    const ownWiper = withoutProceduralWipers(extFx);
+    const byId = (id: string) => ownWiper.animations?.find((a) => a.id === id);
+    const clipWiper: CarExtFx = { ...extFx, animations: [{ id: "w2", kind: "wiper", source: "always", durationS: 0.5, clipName: "WIPER_ANIM" }] };
+    check(
+      "an own-wiper car drops the extension's procedural wiper, keeps its popups and clip wipers",
+      byId("w1") !== undefined &&
+        byId("w1")!.procedural === undefined &&
+        byId("p1")?.procedural?.node === "Mesh.001" &&
+        extFx.animations!.find((a) => a.id === "w1")!.procedural !== undefined &&
+        withoutProceduralWipers(clipWiper) === clipWiper
+    );
 
     // High 3: animatedNodes preserved unmerged by mergeStaticMeshesByMaterial
     const preserved = collectExtFxPreservedNodes(extFx);
