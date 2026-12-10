@@ -11,7 +11,8 @@
  * the delta stays positive, and mid-pack the cars behind come up on it. Every change of order between two cars running
  * at the deployment is counted; passing the wrecked car, a car in the pits, a spun or crawling car (a hazard) is
  * allowed. The same races with the rule off show the AI cars going by. A race that stays green is the same to the last
- * bit with the rule on or off.
+ * bit with the rule on or off, the yellow's hold and the pass on a car slowed with an obvious problem with it
+ * (`yellowHold`, `problemPass`; verify-race-rules-flags has their own races).
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -104,7 +105,8 @@ type Grid = 'front' | 'middle';
 
 /**
  * One seeded race, the player's car on `grid`. `share`: its pace under the VSC, a share of its VSC reference (null:
- * nobody is wrecked, no VSC, the race stays green for GREEN_RACE_S); `hold`: `RacecraftParams.vscHold`
+ * nobody is wrecked, no VSC, the race stays green for GREEN_RACE_S); `hold`: `RacecraftParams.vscHold`, and with it
+ * `yellowHold` and `problemPass` (0: the rules before any of them)
  */
 function race(grid: Grid, share: number | null, hold: number): Run {
   const player = vehicleModelSpec(vehicle).createSim(track, root) as SimulatorCar;
@@ -114,7 +116,7 @@ function race(grid: Grid, share: number | null, hold: number): Run {
   player.tireCompound = 'medium';
   player.resetToStartGrid(false);
   const env = new TrackEnvironment(track, DEFAULT_SESSION_CONDITIONS);
-  const racecraft = { vscHold: hold } as Partial<RacecraftParams>;
+  const racecraft = { vscHold: hold, yellowHold: hold, problemPass: hold } as Partial<RacecraftParams>;
   const field = new AiOpponentField(track, player, aiDriversFor(OPPONENTS), env, { skill: 80, seed: SEED, damage: 'full', racecraft });
   const f = field as unknown as Record<string, unknown>;
   f.raceLaps = 10;

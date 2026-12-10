@@ -81,7 +81,7 @@ import {
 import { RaceIncidents } from '@/lib/sim/race-incidents';
 import { YellowPassJudge, type PassCar, type YellowLevel } from '@/lib/sim/yellow-passes';
 import { BlueFlagJudge, blueFlagYieldTarget, type BlueFlagCar } from '@/lib/sim/blue-flags';
-import { VSC_PACE_SHARE, VscController, vscReferenceSpeedMs } from '@/lib/sim/vsc';
+import { VSC_MAX_SPEED_MS, VSC_PACE_SHARE, VscController, vscReferenceSpeedMs } from '@/lib/sim/vsc';
 import { ownPaceFor, ownSpeedAt, type OwnPace } from '@/lib/sim/own-pace';
 import { finalLapsAt, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedRaceLapEstimate } from '@/lib/sim/race-length';
 import type { PenaltyReason } from '@/lib/sim/penalty-ledger';
@@ -400,6 +400,23 @@ export interface RacecraftParams {
    * past the player's car off their line, the player keeping a positive delta (#443)
    */
   vscHold: number;
+  /**
+   * From a yellow zone to its end (the green flag past the incident) every car holds station behind the nearest car up
+   * the road holding its place, wherever that car is across it, as under the VSC (`vscHold`) but at the yellow's own
+   * lifted pace (no VSC reference): no overtaking from the first yellow flag to the green (FIA Appendix H). The car the
+   * flag is out for (a hazard), a car slowed with an obvious problem (`problemPass`), a car in the pit lane or past the
+   * flag holds no place, nor does the player's car against a car it owes a place back to. 0: off, only a car in its path
+   * is followed, and the AI drove past a car off its line inside the zone
+   */
+  yellowHold: number;
+  /**
+   * A car slowed with an obvious problem may be passed under the VSC (FIA 2026 F1 Sporting Regulations B5.12.2.c iv) and
+   * in a yellow: a hazard (stopped, spun, crawling), or a car well under its own reference pace for a while without
+   * being held up by another (`slowProblem`). The same test lets the player by without an order to give the place back
+   * (`judgeYellowPasses`). 0: only a hazard may be passed, and a damaged car limping round at 60 % of its VSC pace held
+   * the whole field behind it until the green flag
+   */
+  problemPass: number;
 }
 
 export const DEFAULT_RACECRAFT: RacecraftParams = {
@@ -449,6 +466,8 @@ export const DEFAULT_RACECRAFT: RacecraftParams = {
   planDefendReachM: 0.5,
   planAids: 0,
   vscHold: 1,
+  yellowHold: 1,
+  problemPass: 1,
 };
 /** The path check's step (s) */
 const PATH_STEP_S = 0.1;
@@ -813,6 +832,13 @@ interface FieldCar {
   hazardMemo: boolean;
   /** Off the start the car has got going (`hasLaunched`): until then being slow is no hazard */
   launched: boolean;
+  /**
+   * Time it has run slowed by a problem, under the VSC or with a yellow out (up while slowed, down while not, capped at
+   * `SLOW_PROBLEM_S`), and whether that makes it a car slowed with an obvious problem (`slowProblem`): from the full
+   * time until it is back to none
+   */
+  slowS: number;
+  slowFlag: boolean;
   stuckS: number;
   peer: InterpolatedPeerState;
   /** Race time at the chequered flag (s); null while running */
@@ -932,6 +958,29 @@ export const YELLOW_PACE = 0.93;
 export const DOUBLE_YELLOW_PACE = 0.72;
 /** Under the VSC a car holds station at least this far behind the car ahead (s at its own speed; `vscHold`) */
 const VSC_HOLD_GAP_S = 0.5;
+/** The AI pace inside a yellow zone of `level` (share of the car's own) */
+const yellowPaceShare = (level: YellowLevel): number => (level === 2 ? DOUBLE_YELLOW_PACE : level > 0 ? YELLOW_PACE : 1);
+/**
+ * Slowed with an obvious problem (`slowProblem`, FIA 2026 F1 Sporting Regulations B5.12.2.c iv): under this share of its
+ * own reference pace where it is (its VSC pace, a yellow's lifted pace, braking zones eased: `ownSpeedMs(car, true)`),
+ * not held up, for `SLOW_PROBLEM_S` (the time counts up while it is, back down while not); a car whose damage costs it
+ * grip (`damagedGrip` under `SLOW_PROBLEM_DAMAGED_GRIP`: a puncture, a bent corner, a broken wing) under the higher
+ * share. GT3 races with a VSC (RISE short, Grobnik, Spielberg, 12-20 cars): healthy cars' count peaked at 1.1 s under
+ * 70 % and under 80 %; a car with a puncture that kept its pace at 1.05 s under 80 % (2.3 s under 85 %), one with two
+ * front punctures at 4.7 s. Yellow zones staged at five circuits (16-20 cars, ~100 s of yellow each): healthy AI cars
+ * at 0.8 s under 70 %, the player's car on its autopilot (slower through a yellow) at 0.6 s, but 7 s under 80 %. A car
+ * limping at 60 % of its VSC pace counts 4.7 s after it slows (verify-race-rules-flags)
+ */
+const SLOW_PROBLEM_SHARE = 0.7;
+const SLOW_PROBLEM_DAMAGED_SHARE = 0.8;
+const SLOW_PROBLEM_DAMAGED_GRIP = 0.9;
+const SLOW_PROBLEM_S = 3;
+/**
+ * Held up, not slowed for itself: a car no faster up the road within `QUEUE_GAP_M` + this long at the quicker of its
+ * speed and its reference (s; the VSC's station gap is 0.5 s), or a hazard within the reach a car slows for one at
+ * (`hazardLook`). A car held up never counts, or a queue behind one slow car would be passed car by car
+ */
+const SLOW_HELD_S = 1.5;
 /**
  * Double yellow: a hazard stopped on the road (under this speed, m/s), going the wrong way, or two hazards within this
  * distance of each other (m); up once its cause has lasted `DOUBLE_ON_S`, down once it has been gone `DOUBLE_OFF_S`
@@ -1807,6 +1856,8 @@ export class AiOpponentField implements AiRace {
       sim.aiLineBiasM = car.biasM;
       car.stuckS = 0;
       car.launched = !opts.standing;
+      car.slowS = 0;
+      car.slowFlag = false;
       car.prevS = sim.sMeters;
       car.clock.reset(sim.sMeters);
     }
@@ -2117,6 +2168,8 @@ export class AiOpponentField implements AiRace {
       hazardPass: 0,
       hazardMemo: false,
       launched: false,
+      slowS: 0,
+      slowFlag: false,
       stuckS: 0,
       peer: {
         peerId: id,
@@ -2266,6 +2319,8 @@ export class AiOpponentField implements AiRace {
       if (car.ai) car.ai.aiLineBiasM = car.biasM;
       car.stuckS = 0;
       car.launched = !standing;
+      car.slowS = 0;
+      car.slowFlag = false;
       car.prevS = car.sim.sMeters;
       car.clock.reset(car.sim.sMeters);
     });
@@ -2424,6 +2479,7 @@ export class AiOpponentField implements AiRace {
     this.updateYellows(dt);
     if (!this.room) this.updateVsc(dt);
     if (!this.room) this.updateWetDrs();
+    this.updateSlowCars(dt);
     this.sessionCalm.update(dt);
     // Every car asks about every other whether it is a hazard: in the planning pass, where no car moves, the answer is
     // worked out once per car (`isHazard`)
@@ -3109,9 +3165,11 @@ export class AiOpponentField implements AiRace {
       let hazardGap = Infinity;
       let lapper: FieldCar | null = null;
       let lapperGap = Infinity;
-      // Under the VSC nobody passes: the nearest car up the road holding its place, wherever it is across it, is the one
-      // to hold station behind (`vscHold`)
-      const vscHold = vscActive && this.rc.vscHold > 0 && !me.telemetry.pitLane;
+      // Under the VSC, and from a yellow flag to the green past its incident (someone else's: `except`), nobody passes:
+      // the nearest car up the road holding its place, wherever it is across it, is the one to hold station behind
+      // (`vscHold`, `yellowHold`)
+      const yellowHold = yellowFlag > 0 && this.rc.yellowHold > 0 && this.yellowLevelAt(me.sMeters, car) > 0;
+      const stationHold = ((vscActive && this.rc.vscHold > 0) || yellowHold) && !me.telemetry.pitLane;
       let stationOn: FieldCar | null = null;
       let stationGap = Infinity;
       // The car beside us the room below is made for, and where that room puts us
@@ -3146,7 +3204,7 @@ export class AiOpponentField implements AiRace {
           continue;
         }
         // (beside us with its nose ahead of ours counts: we drop back behind it)
-        if (vscHold && ds > 0 && ds < stationGap && this.holdsPlaceUnderVsc(car, other)) {
+        if (stationHold && ds > 0 && ds < stationGap && this.holdsPlace(car, other)) {
           stationOn = other;
           stationGap = ds;
         }
@@ -3278,11 +3336,14 @@ export class AiOpponentField implements AiRace {
       craft.wasInCorner = inCorner;
       if (craft.commitSide !== 0 && wrapHalf(me.sMeters - craft.commitUntilS, L) > 0) craft.commitSide = 0;
 
+      // Under the VSC or in a yellow no pass is started, but on a car slowed with an obvious problem (B5.12.2.c iv: a
+      // hazard is passed as one, never `ahead`)
+      const noPass = yellow && !(ahead !== null && this.rc.problemPass > 0 && this.slowProblem(ahead));
       let switchbackPaceMult = 1;
       if (
         craft.switchbackTargetId !== null &&
         (pilot ||
-          yellow ||
+          noPass ||
           corridorNoPass ||
           anyAlongside ||
           roomFor !== null ||
@@ -3323,7 +3384,7 @@ export class AiOpponentField implements AiRace {
           const outsideRoom = insideSign > 0 ? roomLeft : insideSign < 0 ? roomRight : Math.min(roomLeft, roomRight);
           if (
             !pilot &&
-            !yellow &&
+            !noPass &&
             !corridorNoPass &&
             !anyAlongside &&
             !lapping &&
@@ -3415,7 +3476,7 @@ export class AiOpponentField implements AiRace {
             });
           const coolingDown = this.rc.passCooldownS > 0 && craft.passRetryId === ahead.id && this.raceTimeS < craft.passRetryAtS;
           // (the autopilot follows: it makes no pass of its own; tight single-lane corridors hold position)
-          if (!pilot && !yellow && !corridorNoPass && !coolingDown && room >= passSpacing && (closing > minClosing || (holding && closing > minClosing - 2.5)) && feasible) {
+          if (!pilot && !noPass && !corridorNoPass && !coolingDown && room >= passSpacing && (closing > minClosing || (holding && closing > minClosing - 2.5)) && feasible) {
             // Use the tow first: stay in the car's wake until close, then pull out with the speed it gave. Out of
             // the wake too early, the passing car lost the tow and never had the speed to get by. Already out (or
             // alongside), the move is held
@@ -3462,8 +3523,9 @@ export class AiOpponentField implements AiRace {
       }
       // The pass is done (the other car is behind) or off (it is far ahead again)
       if (craft.passTargetId !== null && (!ahead || ahead.id !== craft.passTargetId)) craft.passTargetId = null;
-      // Under the VSC: station behind the car ahead, wherever it is across the road, half a second back at least. Held to
-      // a car in its path only, a car at its own (quicker) VSC pace drove past the player's car off its line (#443)
+      // Under the VSC or in a yellow: station behind the car ahead, wherever it is across the road, half a second back at
+      // least. Held to a car in its path only, a car at its own (quicker) VSC pace drove past the player's car off its line
+      // (#443), and a car in a yellow past any car off its line
       if (stationOn) {
         const keepM = Math.max(followGap, CAR_LEN_M + VSC_HOLD_GAP_S * me.vxMs);
         speedCap = Math.min(speedCap, Math.max(0, stationOn.sim.vxMs + Math.max(-4, (stationGap - keepM) * 0.5)));
@@ -3594,9 +3656,10 @@ export class AiOpponentField implements AiRace {
         biasRate = Math.max(biasRate, 3.2 * wetBiasScale);
       }
       // Blue flag: pull decisively off the racing line (outside of next corner, or clear side on a straight) and lift.
-      // (not under the VSC's hold: the car a lap up holds station behind, and the lift slowed the pair to a crawl)
+      // (not under the VSC's or a yellow's hold: the car a lap up holds station behind, and the lift slowed the pair to a
+      // crawl)
       let blueLift = 1;
-      if (lapper && targetLat === null && !vscHold) {
+      if (lapper && targetLat === null && !stationHold) {
         const y = blueFlagYieldTarget({
           lineLatM: line,
           halfRoadM: half,
@@ -4007,7 +4070,7 @@ export class AiOpponentField implements AiRace {
     const corridor = CAR_WID_M + 0.55;
     // Under the VSC or a yellow the autopilot holds its place as the player must: it follows the car ahead wherever it
     // is on the road (race control doesn't judge the autopilot, so it must not pass). A stopped or crashed car (the
-    // incident itself) may still be passed
+    // incident itself), a car slowed with an obvious problem or one in the pit lane may still be passed
     const noPassing = this.vsc.active || this.playerYellowLevel() > 0;
     for (const other of this.cars) {
       if (other === me || this.offRoad(other)) continue;
@@ -4019,7 +4082,7 @@ export class AiOpponentField implements AiRace {
       const crossingPath =
         (otherLat - sim.lateralOffsetM) * (otherLat - targetLat) <= 0 &&
         Math.abs(targetLat - sim.lateralOffsetM) > 0.25;
-      const holdBehind = noPassing && !other.retired && other.finishTimeS === null && !this.isHazard(other);
+      const holdBehind = noPassing && !other.retired && other.finishTimeS === null && !other.sim.telemetry.pitLane && !this.slowProblem(other);
       if (inCurrentLane || inTargetLane || crossingPath || holdBehind) {
         const gapM = ds - CAR_LEN_M;
         const follow = gapM <= 2.0 ? Math.max(0, other.sim.vxMs - 1) : followCapMs(other.sim, gapM, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2);
@@ -4409,12 +4472,92 @@ export class AiOpponentField implements AiRace {
     return car.hazardMemo;
   }
   /**
-   * Under the VSC `other` holds its place against `car` (`vscHold`): it races on the road (the caller leaves hazards out),
-   * not in the pit lane or past the flag, and it is not the player's car owing `car` a place it took under the VSC
+   * Under the VSC or in a yellow `other` holds its place against `car` (`vscHold`, `yellowHold`): it races on the road
+   * (the caller leaves hazards out), not slowed with an obvious problem, not in the pit lane or past the flag, and it is
+   * not the player's car owing `car` a place it took under the flag
    */
-  private holdsPlaceUnderVsc(car: FieldCar, other: FieldCar): boolean {
-    if (other.retired || other.finishTimeS !== null || other.sim.telemetry.pitLane) return false;
+  private holdsPlace(car: FieldCar, other: FieldCar): boolean {
+    if (other.retired || other.finishTimeS !== null || other.sim.telemetry.pitLane || other.slowFlag) return false;
     return !(other.isPlayer && this.yellowPasses.owes(car.code));
+  }
+
+  /**
+   * A car slowed with an obvious problem (FIA 2026 F1 Sporting Regulations B5.12.2.c iv): passing it under the VSC or a
+   * yellow is no overtake. A hazard (stopped, spun, crawling, retired), or a car well under its own reference pace for a
+   * while without being held up (`updateSlowCars`)
+   */
+  private slowProblem(car: FieldCar): boolean {
+    return car.slowFlag || this.isHazard(car);
+  }
+
+  /**
+   * Each car's time slowed by a problem (`slowS`, `slowFlag`), worked out once a frame before the plans: the same answer
+   * for every car that asks. Only under the VSC or with a yellow out somewhere: under a green flag nobody asks, and the
+   * marks are cleared
+   */
+  private updateSlowCars(dt: number): void {
+    const judge = this.rc.problemPass > 0 && !this.rollingFormation && (this.vsc.active || this.yellowS.length > 0);
+    if (!judge) {
+      for (let i = 0; i < this.cars.length; i++) {
+        this.cars[i].slowS = 0;
+        this.cars[i].slowFlag = false;
+      }
+      return;
+    }
+    // Every car judged against the others' marks from the frame before, then all marked: in any order the same
+    const now = this.slowNowBuf;
+    now.length = this.cars.length;
+    for (let i = 0; i < this.cars.length; i++) now[i] = this.slowedNow(this.cars[i]);
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      c.slowS = now[i] ? Math.min(SLOW_PROBLEM_S, c.slowS + dt) : Math.max(0, c.slowS - dt);
+      c.slowFlag = c.slowFlag ? c.slowS > 0 : c.slowS >= SLOW_PROBLEM_S;
+    }
+  }
+  private readonly slowNowBuf: boolean[] = [];
+
+  /**
+   * Running slowed by a problem right now: on the road, got going off the start, under its share of its own reference
+   * pace where it is (`SLOW_PROBLEM_SHARE`, the higher `SLOW_PROBLEM_DAMAGED_SHARE` with damage that costs it grip) and
+   * not held up by a car or a hazard ahead (`SLOW_HELD_S`). Crawling (at a hazard's speed), only a car racing on ahead
+   * holds it up: one crawling along behind a hazard or a car slowed with an obvious problem, not passing it, is slowed
+   * too (the yellow zone of a car crawling round moves with it, and the cars behind the pair never got by). Never on a
+   * point-to-point road (no pace of its own there)
+   */
+  private slowedNow(car: FieldCar): boolean {
+    if (this.offRoad(car) || car.sim.telemetry.pitLane || car.retired || car.finishTimeS !== null) return false;
+    // Off the start, and right after a rolling start's green, everyone is slow (as for `hazardNow`)
+    if (this.rollingGreenAtS > 0 && this.raceTimeS - this.rollingGreenAtS < 8) return false;
+    const fromStartM = car.distM - car.clock.startDistM;
+    if (this.rc.earlyHazard > 0 ? fromStartM < 50 : this.raceTimeS < 10 || fromStartM < 150 || !car.launched) return false;
+    if (!this.ownPace(car.sim)) return false;
+    // Its reference here: its VSC pace, the share of its own the field runs at (the VSC reference's floor is over what
+    // any car takes a hairpin at under the VSC), or a yellow's lift
+    const own = this.ownSpeedMs(car, true);
+    const refMs = this.vsc.active ? Math.min(VSC_MAX_SPEED_MS, VSC_PACE_SHARE * own) : own * yellowPaceShare(this.yellowLevelAt(car.sim.sMeters, car));
+    const v = Math.max(0, car.sim.vxMs);
+    const share = damagedGrip(car.damage) < SLOW_PROBLEM_DAMAGED_GRIP ? SLOW_PROBLEM_DAMAGED_SHARE : SLOW_PROBLEM_SHARE;
+    if (v >= share * refMs) return false;
+    // Held up: a car no faster close up the road, wherever it is across it (a queue, holding station), or a hazard near
+    // enough ahead to slow for
+    const L = this.track.totalLengthM;
+    const fast = Math.max(v, refMs);
+    const reachM = QUEUE_GAP_M + SLOW_HELD_S * fast;
+    const crawling = isHazardSpeed(v, own * (this.vsc.active ? VSC_PACE_SHARE : 1));
+    for (const o of this.cars) {
+      if (o === car || this.offRoad(o) || o.sim.telemetry.pitLane) continue;
+      if (crawling && (o.slowFlag || this.yellowCar.includes(o))) continue;
+      const ds = wrapHalf(o.sim.sMeters - car.sim.sMeters, L);
+      if (ds > -CAR_LEN_M / 2 && ds < reachM && o.sim.vxMs < v + QUEUE_DV_MS) return false;
+    }
+    if (crawling) return true;
+    const hazardReachM = 40 + 3 * fast;
+    for (const h of this.yellowCar) {
+      if (h === car) continue;
+      const ds = wrapHalf(h.sim.sMeters - car.sim.sMeters, L);
+      if (ds > -CAR_LEN_M / 2 && ds < hazardReachM) return false;
+    }
+    return true;
   }
 
   /** The planning pass under way (0: none) and the passes so far */
@@ -4648,6 +4791,9 @@ export class AiOpponentField implements AiRace {
     // road, pointing the wrong way or a hazard decides nothing, so it is not worked out (and the circuit is not
     // sampled for it, every tick of a race that is almost all green)
     const quiet = flagLevel === 0 && !this.yellowPasses.hasOrders;
+    // In the pit entry road, the pit lane or the pit exit road the player may pass any car, as any car may pass one in
+    // there (B5.12.2.c i-iii): a car there was never racing the other on the track
+    const mePits = !quiet && !!me.sim.telemetry.pitLane;
     const all = this.cars;
     const cars = this.passCarsBuf;
     const pool = this.passCarPool;
@@ -4670,7 +4816,8 @@ export class AiOpponentField implements AiRace {
         const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
         const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
         const wrongWay = Math.abs(this.headingErr(c.sim)) > Math.PI / 2;
-        slot.exempt = gone || off || wrongWay || this.isHazard(c);
+        // (a car slowed with an obvious problem may be passed: B5.12.2.c iv)
+        slot.exempt = gone || off || wrongWay || this.isHazard(c) || c.slowFlag || mePits || !!c.sim.telemetry.pitLane;
         slot.gone = gone;
       }
       cars.push(slot);
@@ -5471,6 +5618,8 @@ export class AiOpponentField implements AiRace {
       }
       car.lodTier = 1;
       car.lodDwellS = 0;
+      car.slowS = 0;
+      car.slowFlag = false;
       car.ai?.aiPhysicsLod?.(1);
       if (car.ai && !car.removed && p) {
         const target = { x: p.x, z: p.z, yawRad: p.yawRad, speedMs: Math.max(0, p.speedMs), s: p.s, pitLane: p.pitLane === true };
