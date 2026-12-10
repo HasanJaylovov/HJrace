@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { CompoundGlyph } from "@/components/ui/badges/CompoundBadge";
 import { FlagIcon, type FlagKind } from "@/components/ui/badges/FlagIcon";
 import { Icon } from "@/components/ui/icons/Icon";
-import { DeltaBadge } from "@/components/ui/badges/DeltaBadge";
+import { DeltaBadge, formatDelta } from "@/components/ui/badges/DeltaBadge";
 import { useUnits } from "@/lib/settings/ui-prefs";
 import {
   atShiftPoint,
@@ -26,6 +26,8 @@ import {
   tyreHeatColor,
 } from "../hud-format";
 import { anchor, formatOnce, gearLabel, HUD_LBL, hudPartDrawn, InvalidTag, type HudDesignProps } from "./hud-style-parts";
+import { HotEl, HotHudProvider, HotSlot, useHotLayer } from "../hot-hud";
+import type { HotCtx, HotField } from "../hot-hud-writer";
 import { useDisplayLap } from "./third-party-parts";
 import { aeroReadout } from "../aero-label";
 
@@ -98,6 +100,8 @@ interface PhoneFlag {
   text: string;
   /** The VSC delta, or who is lapping */
   note?: string;
+  /** A note that moves with the car (the VSC delta): written into its leaf, not rendered */
+  noteRead?: (c: HotCtx) => string;
   /** Background and ink (Tailwind classes) */
   tone: string;
 }
@@ -139,6 +143,10 @@ function phoneFlag(t: CarTelemetry, w: PhoneWords): PhoneFlag | null {
       flag: "doubleYellow",
       text: race.vsc.phase === "ending" ? w.flags.vscEnding : w.flags.vsc,
       note: formatDeltaFit(race.vsc.deltaS, 1),
+      noteRead: (c) => {
+        const vsc = c.t.race?.vsc;
+        return vsc ? formatDeltaFit(vsc.deltaS, 1) : "";
+      },
       tone: race.vsc.deltaS < -0.5 ? "bg-lc-loss text-lc-chalk" : CAUTION,
     };
   }
@@ -176,7 +184,11 @@ const FlagPill: React.FC<{ flag: PhoneFlag }> = ({ flag }) => (
       <FlagIcon flag={flag.flag} size={13} />
       <span className="truncate">{flag.text}</span>
     </span>
-    {flag.note ? <span className="lc-data shrink-0 tracking-normal">{flag.note}</span> : null}
+    {flag.noteRead ? (
+      <HotEl className="lc-data shrink-0 tracking-normal" fields={[{ to: "text", read: flag.noteRead }]} />
+    ) : flag.note ? (
+      <span className="lc-data shrink-0 tracking-normal">{flag.note}</span>
+    ) : null}
   </div>
 );
 
@@ -224,34 +236,45 @@ const CORNERS = [0, 1, 2, 3] as const;
  * The tyres (#288): each temperature in the colour of its heat (a flat one red, with the
  * puncture mark), then the compound and the most worn tyre's tread
  */
+/** The tread left on the most worn tyre (%), as the chip under the compound shows it */
+const treadOf = (t: CarTelemetry, i: number): number => Math.max(0, Math.min(100, Math.round(100 - (t.tireWearPct[i] ?? 0))));
+const leastTread = (t: CarTelemetry): number => Math.min(treadOf(t, 0), treadOf(t, 1), treadOf(t, 2), treadOf(t, 3));
+const tyreRange = (t: CarTelemetry): readonly [number, number] => t.tireOptimalTempC ?? ([85, 105] as const);
+
 const PhoneTyres: React.FC<{ t: CarTelemetry; compound: TireCompound; w: PhoneWords; s: PhoneStatus }> = ({ t, compound, w, s }) => {
   const units = useUnits();
-  const range = t.tireOptimalTempC ?? ([85, 105] as const);
-  const treads = CORNERS.map((i) => Math.max(0, Math.min(100, Math.round(100 - (t.tireWearPct[i] ?? 0)))));
-  const least = Math.min(...treads);
+  const corner = (i: number): readonly HotField[] => [
+    { to: "text", read: (c: HotCtx) => formatTemp(c.t.tireTempsC[i] ?? 0, units) },
+    { to: "style:color", read: (c: HotCtx) => tyreHeatColor(c.t.tireTempsC[i] ?? 0, tyreRange(c.t)) },
+    { to: "attr:aria-label", read: (c: HotCtx) => w.tyre(w.corners[i], formatTemp(c.t.tireTempsC[i] ?? 0, units), treadOf(c.t, i)) },
+  ];
+  const tread: readonly HotField[] = [
+    { to: "class", read: (c: HotCtx) => `lc-data text-[10px] leading-none ${leastTread(c.t) < 25 ? "text-lc-loss" : leastTread(c.t) < 50 ? "text-lc-caution" : "text-lc-fog"}` },
+    { to: "text", read: (c: HotCtx) => `${leastTread(c.t)}%` },
+  ];
   return (
     <section role="group" aria-label={w.tyres} className={`flex items-center gap-2 rounded-lc-row px-2 py-1.5 ${PHONE_GLASS}`}>
       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
         {CORNERS.map((i) => {
           // The damage lists its corners FR, FL, RR, RL; the temperatures go FL, FR, RL, RR
           const flat = Boolean(s.damage?.punctured?.[i ^ 1]);
-          const temp = t.tireTempsC[i] ?? 0;
-          const text = formatTemp(temp, units);
-          return (
+          return flat ? (
             <span
               key={i}
-              aria-label={flat ? `${w.corners[i]}: ${w.punctured}` : w.tyre(w.corners[i], text, treads[i])}
+              aria-label={`${w.corners[i]}: ${w.punctured}`}
               className="lc-data w-[28px] text-[11px] leading-none"
-              style={{ color: flat ? HUD_LOSS : tyreHeatColor(temp, range) }}
+              style={{ color: HUD_LOSS }}
             >
-              {flat ? <Icon name="puncture" size="xs" className="size-3" /> : text}
+              <Icon name="puncture" size="xs" className="size-3" />
             </span>
+          ) : (
+            <HotEl key={i} className="lc-data w-[28px] text-[11px] leading-none" fields={corner(i)} />
           );
         })}
       </div>
       <span className="flex flex-col items-center gap-0.5">
         <CompoundGlyph compound={compound} size={13} />
-        <span className={`lc-data text-[10px] leading-none ${least < 25 ? "text-lc-loss" : least < 50 ? "text-lc-caution" : "text-lc-fog"}`}>{least}%</span>
+        <HotEl fields={tread} />
       </span>
     </section>
   );
@@ -277,10 +300,13 @@ const DELTA_BOX = "w-17 justify-center phone:w-15";
  * stood up), clear of the touch controls at any size and height; a player can hide them in the layout editor.
  */
 export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale, touch, lapInvalid, compound = "medium" }) => {
+  // The driving numbers below are written straight into their leaves at the telemetry's rate (hot-hud.tsx); everything
+  // else on this layout moves rarely enough to render
+  const layer = useHotLayer({ t, deltaS, lapInvalid });
   const race = t.race;
   const [revStart, revFull] = revRange;
-  const lit = Math.round(Math.min(1, Math.max(0, (t.rpm - revStart) / (revFull - revStart))) * LEDS);
-  const shift = atShiftPoint(t.rpm, revFull);
+  const litOf = (rpm: number) => Math.round(Math.min(1, Math.max(0, (rpm - revStart) / (revFull - revStart))) * LEDS);
+  const shiftOf = (rpm: number) => atShiftPoint(rpm, revFull);
   const hasErs = t.f12026?.hasErs ?? true;
   // DRS or X-mode open: the touch Aero button rings it too, but a controller hides the touch controls
   const aero = aeroReadout(t);
@@ -289,6 +315,17 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
   const lap = useDisplayLap(t);
   const flag = phoneFlag(t, w);
   const status = phoneStatus(t);
+  const gearFields: readonly HotField[] = [
+    { to: "class", read: (c) => `lc-disp text-[58px] leading-[0.8] transition-colors duration-75 phone:text-[44px] ${shiftOf(c.t.rpm) ? "text-lc-cyan" : "text-lc-volt"}` },
+    { to: "text", read: (c) => gearLabel(c.t.gear) },
+  ];
+  const ledFields = (i: number): readonly HotField[] => [
+    { to: "style:background-color", read: (c) => (shiftOf(c.t.rpm) ? HUD_SHIFT : i < litOf(c.t.rpm) ? ledColor(i) : "var(--color-lc-titanium)") },
+  ];
+  const clockFields: readonly HotField[] = [
+    { to: "class", read: (c) => `lc-data text-[24px] leading-none phone:text-[19px] ${PHONE_INK} ${c.lapInvalid ? "text-lc-loss" : "text-lc-chalk"}` },
+    { to: "text", read: (c) => formatLapClock(c.t) },
+  ];
   // On the grid the race's length, as Blade gives it
   const gridLaps = race && race.phase === "lights" && race.totalLaps ? race.totalLaps : 0;
   // A timed race: its time left instead, on the grid too
@@ -302,6 +339,7 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
       : w.lapOrRun(getActivePointToPoint() ? "run" : "lap", lap);
 
   return (
+    <HotHudProvider value={layer}>
     <div className="pointer-events-none absolute inset-0 select-none">
       {/* Top-left, under the touch pause / camera buttons: the position, then the lap (the lap alone outside a race).
           The race's laps read in their language's direction ("5 لفات"), the lap of the race left to right */}
@@ -340,26 +378,25 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
             <Badge tone="info" variant="solid" size="hud" icon="drsOpen" aria-label={aero.label} className="absolute top-1 left-full ms-1.5 [text-shadow:none]" />
           ) : null}
           <div className="flex items-end justify-center gap-2.5">
-            <span className={`lc-disp text-[58px] leading-[0.8] transition-colors duration-75 phone:text-[44px] ${shift ? "text-lc-cyan" : "text-lc-volt"}`}>{gearLabel(t.gear)}</span>
+            <HotEl fields={gearFields} />
             <span className="flex items-baseline gap-1">
-              <span className="lc-data text-[32px] leading-[0.85] tracking-[-0.02em] text-lc-chalk phone:text-[26px]">{formatSpeed(t.speedKmh, units)}</span>
+              <HotEl className="lc-data text-[32px] leading-[0.85] tracking-[-0.02em] text-lc-chalk phone:text-[26px]" fields={[{ to: "text", read: (c) => formatSpeed(c.t.speedKmh, units) }]} />
               <span className={`${HUD_LBL} text-lc-fog`}>{speedUnit(units)}</span>
             </span>
           </div>
           <div className="flex gap-0.75" aria-hidden>
             {Array.from({ length: LEDS }, (_, i) => (
-              <span
-                key={i}
-                className="h-1.5 flex-1 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.45)] phone:h-1"
-                style={{ backgroundColor: shift ? HUD_SHIFT : i < lit ? ledColor(i) : "var(--color-lc-titanium)" }}
-              />
+              <HotEl key={i} className="h-1.5 flex-1 rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.45)] phone:h-1" fields={ledFields(i)} />
             ))}
           </div>
           {hasErs ? (
             <div className="flex items-center gap-1" aria-hidden>
-              <Icon name="ers" size="xs" className={`size-3 shrink-0 ${t.mgukPowerKw > 0 ? "text-lc-info" : "text-lc-slate"}`} />
+              {/* The motor's lamp lights when it deploys: a drawing, so this one small part renders on that change */}
+              <HotSlot keys={(c) => [c.t.mgukPowerKw > 0]}>
+                {(c) => <Icon name="ers" size="xs" className={`size-3 shrink-0 ${c.t.mgukPowerKw > 0 ? "text-lc-info" : "text-lc-slate"}`} />}
+              </HotSlot>
               <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-white/15">
-                <span className="absolute inset-y-0 left-0 rounded-full bg-lc-info" style={{ width: `${t.ersBatteryPercent}%` }} />
+                <HotEl className="absolute inset-y-0 left-0 rounded-full bg-lc-info" fields={[{ to: "style:width", read: (c) => `${c.t.ersBatteryPercent}%` }]} />
               </span>
             </div>
           ) : null}
@@ -374,24 +411,31 @@ export const PhoneHud: React.FC<HudDesignProps> = ({ t, deltaS, revRange, scale,
         className="absolute flex w-[176px] flex-col items-end gap-1.5 landscape:w-[196px] phone:w-[160px] phone:gap-1"
         style={{ top: 12, right: 12, ...anchor(scale, "top right") }}
       >
-        <span className={`lc-data text-[24px] leading-none phone:text-[19px] ${PHONE_INK} ${lapInvalid ? "text-lc-loss" : "text-lc-chalk"}`}>{formatLapClock(t)}</span>
+        <HotEl fields={clockFields} />
         <span className="flex items-center gap-1.5">
-          {lapInvalid ? <InvalidTag /> : null}
-          {deltaS === null ? (
-            // The other layouts' blank time, in a level delta's neutral badge; nothing to say aloud yet
-            <span aria-hidden className="inline-flex">
-              <Badge tone="neutral" variant="solid" size="sm" className={`lc-mono tabular-nums ${DELTA_BOX}`}>
-                {NO_TIME}
-              </Badge>
-            </span>
-          ) : (
-            // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
-            <DeltaBadge seconds={Math.max(-999.9, Math.min(999.9, deltaS))} digits={deltaDigits(deltaS)} size="sm" variant="solid" className={DELTA_BOX} />
-          )}
+          {layer.ctx.lapInvalid ? <InvalidTag /> : null}
+          {/* The delta badge is a drawing (its arrow and its tone turn with the gap): it renders when the time it shows
+              moves, and not on a commit that leaves it where it was */}
+          <HotSlot keys={(c) => [c.deltaS === null ? "" : formatDelta(Math.max(-999.9, Math.min(999.9, c.deltaS)), deltaDigits(c.deltaS))]}>
+            {(c) =>
+              c.deltaS === null ? (
+                // The other layouts' blank time, in a level delta's neutral badge; nothing to say aloud yet
+                <span aria-hidden className="inline-flex">
+                  <Badge tone="neutral" variant="solid" size="sm" className={`lc-mono tabular-nums ${DELTA_BOX}`}>
+                    {NO_TIME}
+                  </Badge>
+                </span>
+              ) : (
+                // As wide as an ordinary delta however far off the lap is ("+41.84", "+123.4"): fewer decimals, never a held 9.999
+                <DeltaBadge seconds={Math.max(-999.9, Math.min(999.9, c.deltaS))} digits={deltaDigits(c.deltaS)} size="sm" variant="solid" className={DELTA_BOX} />
+              )
+            }
+          </HotSlot>
         </span>
         {flag ? <FlagPill flag={flag} /> : null}
         <StatusChips s={status} w={w} />
       </section>
     </div>
+    </HotHudProvider>
   );
 };
