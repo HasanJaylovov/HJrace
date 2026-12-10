@@ -19,6 +19,7 @@ import { BMW_M6_GT3_SOUND } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
 import { MX5_GT4_SOUND } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
 import { ASTON_VANTAGE_GTE_SOUND } from "../../src/lib/sim/gt3/AstonVantageGteSim";
 import { PORSCHE_911_RSR_SOUND } from "../../src/lib/sim/gt3/Porsche911RsrSim";
+import { FERRARI_488_GTE_SOUND } from "../../src/lib/sim/gt3/Ferrari488GteSim";
 import { LC_GT3_SOUND } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { LC25_SOUND } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { SUZUKI_LIANA_SOUND } from "../../src/lib/sim/road/SuzukiLianaSim";
@@ -65,6 +66,11 @@ interface ExpectedSound {
   sound: CarSoundSource;
   maxIdleRpm: number;
   authorLevels?: true;
+  /**
+   * A bank whose cockpit plays next to nothing on a shut throttle up to these revs, as its source does: the cockpit's
+   * overrun layer is checked from there to the limiter
+   */
+  quietShutIntToRpm?: number;
 }
 
 const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
@@ -78,6 +84,10 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "mx5-gt4": { sound: MX5_GT4_SOUND, maxIdleRpm: 1300 },
   "aston-vantage-gte": { sound: ASTON_VANTAGE_GTE_SOUND, maxIdleRpm: 1300 },
   "porsche-911-rsr": { sound: PORSCHE_911_RSR_SOUND, maxIdleRpm: 1000 },
+  // Its idle at 2300 rpm [spec engine.ini MINIMUM]. On a shut throttle its cockpit idle fades out as its first overrun
+  // loop fades in at 2400 rpm: 30 dB under its full-throttle level at 2000-2400 rpm in the FMOD runtime (29-31 dB as
+  // ported), 13-16 dB from 2800 rpm
+  "ferrari-488-gte": { sound: FERRARI_488_GTE_SOUND, maxIdleRpm: 2400, quietShutIntToRpm: 2500 },
   "lc-gt3": { sound: LC_GT3_SOUND, maxIdleRpm: 1900 },
   liana: { sound: SUZUKI_LIANA_SOUND, maxIdleRpm: 1000 },
   "mtr-496r": { sound: MTR_496R_SOUND, maxIdleRpm: 2200 },
@@ -148,7 +158,7 @@ const repoBanks = new Set(
   [...REPO_CAR_IDS].flatMap((id) => [carById(id as CarId).sound.id, ...(carById(id as CarId).skins ?? []).flatMap((s) => (s.sound ? [s.sound.id] : []))])
 );
 const gitIgnored = (path: string): boolean => spawnSync("git", ["check-ignore", "-q", path]).status === 0;
-for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
+for (const [bankId, { sound, maxIdleRpm, authorLevels, quietShutIntToRpm }] of seenBanks) {
   const relDir = join("public", sound.assetDir.replace(/^\/+|\/+$/g, ""));
   const manifestPath = join(relDir, "manifest.json");
   if (!existsSync(manifestPath) && (!repoBanks.has(bankId) || gitIgnored(manifestPath))) {
@@ -194,7 +204,8 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
         const own = (entries as Own[]).every((e) => e.throttle && e.gain);
         const pedal = layer === "on" ? 1 : 0;
         const holes: number[] = [];
-        for (let r = maxIdleRpm; r <= sound.limiterRpm; r += 50) {
+        const from = view === "int" && layer === "off" ? Math.max(maxIdleRpm, quietShutIntToRpm ?? 0) : maxIdleRpm;
+        for (let r = from; r <= sound.limiterRpm; r += 50) {
           const layerSum = tables.reduce((sum, t) => sum + lerpTable(t, r), 0);
           const viewSum = own ? (entries as Own[]).reduce((sum, e) => sum + lerpTable(e.gain!, r) * lerpTable(e.throttle!, pedal), 0) : 0;
           if (Math.max(layerSum, viewSum) < 0.05) holes.push(r);

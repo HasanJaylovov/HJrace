@@ -234,6 +234,7 @@ const STEER_LOCK_CLASSES = [
   { name: "Mazda MX-5 NE GT4", models: ["mx5-gt4"] },
   { name: "Aston Martin V8 Vantage GTE", models: ["aston-vantage-gte"] },
   { name: "Porsche 911 RSR", models: ["porsche-911-rsr"] },
+  { name: "Ferrari 488 GTE Evo", models: ["ferrari-488-gte"] },
   // The prototypes turn through different locks
   { group: "prototypes", models: ["mtr-496r"] },
   { name: "Pagani Zonda C12R", models: ["zonda-c12r"] },

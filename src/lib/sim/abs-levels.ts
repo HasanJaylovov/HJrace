@@ -67,6 +67,7 @@ export const OLD_ABS_LEVEL_ON_SCALE: Readonly<Record<VehicleModelId, readonly nu
   "mx5-gt4": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "aston-vantage-gte": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "porsche-911-rsr": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  "ferrari-488-gte": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "audi-r8-hit": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "oreca-07": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   "vanwall-680": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],

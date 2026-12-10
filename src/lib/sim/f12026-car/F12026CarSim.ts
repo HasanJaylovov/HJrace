@@ -2313,6 +2313,7 @@ export class F12026CarSim implements SimulatorCar {
       id === 'mx5-gt4' ||
       id === 'aston-vantage-gte' ||
       id === 'porsche-911-rsr' ||
+      id === 'ferrari-488-gte' ||
       id === 'liana' ||
       id === 'mtr-496r' ||
       id === 'zonda-c12r' ||

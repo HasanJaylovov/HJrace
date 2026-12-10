@@ -66,6 +66,7 @@ const BASE_SOUND: Record<VehicleModelId, string> = {
   'mx5-gt4': 'mx5-gt4',
   'aston-vantage-gte': 'aston-vantage-gte',
   'porsche-911-rsr': 'porsche-911-rsr',
+  'ferrari-488-gte': 'ferrari-488-gte',
   liana: 'liana',
   'mtr-496r': 'mtr-496r',
   'zonda-c12r': 'zonda-c12r',

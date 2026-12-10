@@ -44,6 +44,7 @@ import { BMW_M6_GT3_CONFIG } from "./gt3/BmwM6Gt3Config";
 import { MX5_GT4_CONFIG } from "./gt3/Mx5Gt4Config";
 import { ASTON_VANTAGE_GTE_CONFIG } from "./gt3/AstonVantageGteConfig";
 import { PORSCHE_911_RSR_CONFIG } from "./gt3/Porsche911RsrConfig";
+import { FERRARI_488_GTE_CONFIG } from "./gt3/Ferrari488GteConfig";
 import { SUZUKI_LIANA_CONFIG } from "./road/SuzukiLianaConfig";
 import { MTR_496R_CONFIG } from "./proto/Mtr496rConfig";
 import { ZONDA_C12R_CONFIG } from "./proto/ZondaC12rConfig";
@@ -76,6 +77,7 @@ export const SETUP_CLASS: Record<VehicleModelId, SetupClassId> = {
   "mx5-gt4": "gt3",
   "aston-vantage-gte": "gt3",
   "porsche-911-rsr": "gt3",
+  "ferrari-488-gte": "gt3",
   "lc-lmdh": "gt3",
   "mtr-496r": "gt3",
   "zonda-c12r": "gt3",
@@ -248,6 +250,7 @@ const CONFIGS: Record<VehicleModelId, CarPhysicsConfig> = {
   "mx5-gt4": MX5_GT4_CONFIG as unknown as CarPhysicsConfig,
   "aston-vantage-gte": ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig,
   "porsche-911-rsr": PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig,
+  "ferrari-488-gte": FERRARI_488_GTE_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   "mtr-496r": MTR_496R_CONFIG as unknown as CarPhysicsConfig,
   "zonda-c12r": ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig,
@@ -317,6 +320,14 @@ const BASELINES: Record<VehicleModelId, CarBaseline> = {
     brakeBiasRangePct: [55, 70],
     frontWing: { label: "frontSplitter", base: 4, min: 0, max: 5, step: 1, unit: "deg" },
     rearWing: { base: 7, min: 0, max: 20, step: 1, unit: "deg" },
+  },
+  // Ferrari 488 GTE Evo: bias 50–80 % [spec setup.ini FRONT_BIAS]; the front element at 1° or 5° (base 5°), the rear
+  // wing 1–12° (base 8°) [spec setup.ini WING_1, WING_2]
+  "ferrari-488-gte": {
+    ...rigidBaseline(CONFIGS["ferrari-488-gte"], "ferrari-488-gte"),
+    brakeBiasRangePct: [50, 80],
+    frontWing: { base: 5, min: 1, max: 5, step: 4, unit: "deg" },
+    rearWing: { base: 8, min: 1, max: 12, step: 1, unit: "deg" },
   },
   // LC-LMDH: rear wing 1.0–9.0° in 0.5° clicks (base 5.5°), BBW bias 48–68% (0.2% steps)
   "lc-lmdh": {
@@ -428,6 +439,7 @@ const ENGINE_MAP_CARS: ReadonlySet<VehicleModelId> = new Set([
   "lc-gt3",
   "bmw-m6-gt3",
   "mx5-gt4",
+  "ferrari-488-gte",
   "lc-lmdh",
   "audi-r8-hit",
   "oreca-07",
@@ -449,6 +461,7 @@ const CORNER_PACKER_CARS: ReadonlySet<VehicleModelId> = new Set([
   "mx5-gt4",
   "aston-vantage-gte",
   "porsche-911-rsr",
+  "ferrari-488-gte",
   "lc-lmdh",
   "mtr-496r",
   "ligier-jsp4",

@@ -1022,6 +1022,7 @@ export type VehicleModelId =
   | "mx5-gt4"
   | "aston-vantage-gte"
   | "porsche-911-rsr"
+  | "ferrari-488-gte"
   | "lc-gt3"
   | "zonda-c12r"
   | "ligier-jsp4"
@@ -1053,6 +1054,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "mx5-gt4": true,
   "aston-vantage-gte": true,
   "porsche-911-rsr": true,
+  "ferrari-488-gte": true,
   "lc-gt3": true,
   "zonda-c12r": true,
   "ligier-jsp4": true,
