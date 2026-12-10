@@ -5459,6 +5459,37 @@ def indexed_tris(V):
     return V[first], inv.reshape(-1).astype(np.uint32)
 
 
+def lap_spline_dense(P, k):
+    """Points on the closed spline through a lap's samples `P` (n, 2) as the game draws it (bt.lap_spline_derivatives),
+    `k` per sample: point j at sample parameter j / k"""
+    n = len(P)
+    D = bt.lap_spline_derivatives(P)
+    f = np.arange(n * k) / k
+    i0 = np.floor(f).astype(int)
+    i1 = (i0 + 1) % n
+    t = (f - i0)[:, None]
+    t2, t3 = t * t, t * t * t
+    return (2 * t3 - 3 * t2 + 1) * P[i0] + (t3 - 2 * t2 + t) * D[i0] + (-2 * t3 + 3 * t2) * P[i1] + (t3 - t2) * D[i1]
+
+
+def ray_meets_polyline(o, d, E, j, span):
+    """Where the line o + t d meets the closed polyline E within `span` points of its point j: the t nearest 0, or
+    None"""
+    ids = np.arange(j - span, j + span) % len(E)
+    qa, qb = E[ids], E[(ids + 1) % len(E)]
+    e = qb - qa
+    den = d[0] * e[:, 1] - d[1] * e[:, 0]
+    ok = np.abs(den) > 1e-9
+    den = np.where(ok, den, 1.0)
+    w = qa - o
+    tt = (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / den
+    v = (w[:, 0] * d[1] - w[:, 1] * d[0]) / den
+    ok &= (v >= -1e-9) & (v <= 1 + 1e-9)
+    if not ok.any():
+        return None
+    return float(tt[ok][np.argmin(np.abs(tt[ok]))])
+
+
 def ground_kinds(extra, soup, off, paved_extra=()):
     """`pavedOffLap`: the run-off, gravel and grass faces take the kind of the mod's ground under them, piece by
     piece: run-off over its paved run-off and, with `paved_extra` (its road and kerbs), over those, which off the
@@ -6423,13 +6454,51 @@ def carry_previous_lines(json_out, data):
         log(f'  racing lines: the centreline has {len(data["samples"])} samples, the previous build {len(old_samples)}: '
             'the minimum-curvature line')
         return False
-    for p_new, p_old in zip(data['samples'], old_samples):
-        for k_opt in ('ro', 'roGt3', 'r', 'v', 'bL', 't'):
+    # where the centre line moved (`pavingEdges` widened the road, the lap grew and every sample after it slid along
+    # the lap, Daytona's by up to 1.3 m): each line where it lay, read across the new sample's normal off the spline
+    # through the old line's points. By its offsets alone the line moved with the centre, up to 5 m out; projected
+    # from the old sample at the same index it wobbled by the line's drift across the road times the slide, 4 cm
+    # at Daytona, and the GT3's plan lost 0.3 s to the kinks
+    K = 16
+
+    def rights(S):
+        T = np.array([[q['t'][0], q['t'][2]] for q in S], float)
+        T /= np.linalg.norm(T, axis=1, keepdims=True)
+        return np.stack([-T[:, 1], T[:, 0]], 1)
+
+    c_old = np.array([[q['p'][0], q['p'][2]] for q in old_samples], float)
+    r_old = rights(old_samples)
+    c_new = np.array([[q['p'][0], q['p'][2]] for q in data['samples']], float)
+    r_new = rights(data['samples'])
+    old_lines = {k_opt: lap_spline_dense(c_old + r_old * np.array([q[k_opt] for q in old_samples], float)[:, None], K)
+                 for k_opt in ('ro', 'roGt3', 'roRoad') if all(k_opt in q for q in old_samples)}
+    moved = 0
+    for i, (p_new, p_old) in enumerate(zip(data['samples'], old_samples)):
+        if (max(abs(a - b) for a, b in zip(p_new['p'], p_old['p'])) < 1e-3 and abs(p_new['w'] - p_old['w']) < 1e-3):
+            for k_opt in ('ro', 'roGt3', 'r', 'v', 'bL', 't'):
+                if k_opt in p_old:
+                    p_new[k_opt] = p_old[k_opt]
+            continue
+        moved += 1
+        for k_opt in ('v', 'bL'):
             if k_opt in p_old:
                 p_new[k_opt] = p_old[k_opt]
+        for k_opt in ('ro', 'roGt3', 'roRoad'):
+            if k_opt not in p_old:
+                continue
+            e = None
+            if k_opt in old_lines:
+                e = ray_meets_polyline(c_new[i], r_new[i], old_lines[k_opt], i * K, 4 * K)
+            if e is None:
+                e = float(np.dot(c_old[i] + r_old[i] * p_old[k_opt] - c_new[i], r_new[i]))
+            p_new[k_opt] = round(e, 3)
+            if k_opt == 'ro':
+                q = np.array(p_new['p']) + np.array([r_new[i, 0] * e, -math.tan(p_new['b']) * e, r_new[i, 1] * e])
+                p_new['r'] = [round(float(v), 3) for v in q]
     if 'lapTime' in old_data.get('metadata', {}):
         data['metadata']['lapTime'] = old_data['metadata']['lapTime']
-    log("  racing lines: kept the previous build's")
+    log("  racing lines: kept the previous build's" + (f', {moved} samples whose centre moved carried where the lines '
+                                                       'lay' if moved else ''))
     return True
 
 
