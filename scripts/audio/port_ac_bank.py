@@ -1783,6 +1783,21 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
             else:
                 groups.append([rec])
                 paces.append(rec)
+        # A group's pace can change after a voice was turned away from it (Yezhrod's Vanwall's cockpit overrun: four
+        # voices of one recording, each over its own range on a segment of one rate line; the one past 8200 rpm came
+        # before the voice without a table that became the pace), so groups whose voices keep another's pace join it
+        joined = True
+        while joined:
+            joined = False
+            for a in range(len(groups)):
+                for b in range(len(groups)):
+                    if a != b and groups[a][0]["sample"] == groups[b][0]["sample"] and all(keeps_pace(r, paces[a]) for r in groups[b]):
+                        groups[a].extend(groups[b])
+                        del groups[b], paces[b]
+                        joined = True
+                        break
+                if joined:
+                    break
         recordings = []
         for group, pace in zip(groups, paces):
             if len(group) == 1:
@@ -2297,7 +2312,8 @@ def port_events_from_bank(
       speed (each on its own range of the speed sheet), or one ported with `trackEffects`: a loop per recording, each
       with its `gain` table over speed (silent off its range) and its playback `rate` over speed (speed / root)
     - gear: per view an up-shift and a down-shift one-shot (the event's `state` parameter: 1 up, 0 down) at their own
-      pitch (`rate`) and level (`gain`); a multi instrument's recordings each a one-shot of the role. A view the section
+      pitch (`rate`) and level (`gain`); a multi instrument's recordings each a one-shot of the role; recordings the
+      change starts together, over at most one multi instrument, mixed into one one-shot per pick (`layered_oneshot`). A view the section
       leaves out has none (a bank whose outside gear event is empty: list it under `silent`)
     - trackEffects: the transmission's, gears' and backfires' recordings through their tracks' effect chains (EQ, reverb;
       apply_track_effects) as the recordings are, unpitched: the runtime's level through a transmission's chains does not
@@ -2310,7 +2326,8 @@ def port_events_from_bank(
       on the event, the chance it plays, the random pitch)
     - skid, tractionControl: loops per view at their pitch and level (sounds.ini MIX_VOLUME on the skid), the cut's
       release from the event's `decay` curve; a skid or a cut with its own `trackEffects` through its tracks' chains
-      (the cut then a loop per view, `views`)
+      (the cut then a loop per view, `views`); a skid whose timeline loops several recordings together, one loop of
+      their mix
     - wind, tyreRolling, bodywork: one loop each, with `gain` and `rate` tables over road speed (the suspension's travel
       speed for the bodywork)
     - turbo: its looping recording(s) with `gain`, `rate` (and `throttle`) tables over the event's boost parameter and
@@ -2409,6 +2426,38 @@ def port_events_from_bank(
         return {
             "file": fn, "fsbName": sname, "role": role, "channels": ch, "seconds": round(len(clip) / RATE, 3),
             "peak": round(float(np.abs(clip).max()), 3), "gain": round(gain_at_raw / c, 6), "rate": round(rate, 5),
+        }
+
+    def layered_oneshot(role: str, parts: list[tuple[int, float, float, list[dict[str, Any]] | None, float]],
+                        gain_at_raw: float, n: int | None = None) -> dict[str, Any]:
+        """A one-shot of recordings an event starts together (Yezhrod's Vanwall's cockpit gear change: a pick of a multi
+        instrument over two recordings of its own), mixed as the runtime plays them: each part (recording, level dB,
+        playback rate, its tracks' effects, start offset %) from its start offset, through its effects, at its rate and
+        level. Played at rate 1, its `gain` what plays the mix at `gain_at_raw`"""
+        mixed = np.zeros((0, 1), np.float32)
+        names = []
+        for idx, db, rate, stages, start_pct in parts:
+            sname, raw = bank.get(idx)
+            used_samples.add(f"oneshot:{sname}")
+            names.append(sname)
+            x = ensure_2d(raw)
+            if start_pct > 0.0:
+                x = x[int(len(x) * start_pct / 100.0):]
+            if stages:
+                x = apply_track_effects(np.concatenate([x, np.zeros((RATE, x.shape[1]), np.float32)]), [(1.0, [(1.0, stages)])], 1.0)
+            x = ensure_2d(pitch_resample(ensure_2d(x), rate, 1.0, (0.25, 4.0))) * np.float32(_db_to_gain(db))
+            width = max(mixed.shape[1], x.shape[1])
+            out = np.zeros((max(len(mixed), len(x)), width), np.float32)
+            out[: len(mixed)] += np.repeat(mixed, width // mixed.shape[1], axis=1)
+            out[: len(x)] += np.repeat(x, width // x.shape[1], axis=1)
+            mixed = out
+        clip = prepare_oneshot(mixed)
+        c = float(np.abs(clip).max()) / max(1e-9, float(np.abs(mixed).max()))
+        fn = f"oneshot_{role}{'' if n is None else f'_{n}'}.ogg"
+        ch = encode_ogg(ffmpeg, clip, out_dir / fn, quality=4)
+        return {
+            "file": fn, "fsbName": "+".join(names), "role": role, "channels": ch, "seconds": round(len(clip) / RATE, 3),
+            "peak": round(float(np.abs(clip).max()), 3), "gain": round(gain_at_raw / c, 6), "rate": 1.0,
         }
 
     def port_transmission_recordings(tr: dict[str, Any], insts: list[dict[str, Any]]) -> None:
@@ -2628,8 +2677,24 @@ def port_events_from_bank(
                     print(f"[port_ac_bank] {gear[view]}: nothing sounds at state {state}, no {role}_{view}")
                     manifest.setdefault("silentEvents", []).append(f"{role}_{view}")
                     continue
-                if len(active) + len(multis) != 1:
+                if len(multis) > 1:
                     raise ValueError(f"{gear[view]}: {len(active)} recordings and {len(multis)} multi instruments at state {state}")
+                if len(active) + len(multis) > 1:
+                    # Layers started together: one one-shot per pick of the multi instrument with the recordings over
+                    # it (or one of the recordings alone), each layer at its level, pitch and through its tracks' effects
+                    layers = [(wav_of(i), instrument_level_db(tables, i, values), 2.0 ** (instrument_pitch_st(tables, i, values) / 12.0),
+                               fx_of(i, values), float(i["startOffsetPct"])) for i in active]
+                    picks: list[list[tuple[int, float, float, list[dict[str, Any]] | None, float]]] = [[]]
+                    if multis:
+                        mu = multis[0]
+                        picks = [[(int(tables.wav_index[tables.insts[g]["wav"]]),
+                                   instrument_level_db(tables, mu, values) + FMOD_INST_VOLUME_TIMES * tables.insts[g]["volumeDb"],
+                                   2.0 ** ((instrument_pitch_st(tables, mu, values) + tables.insts[g]["pitch"]) / 12.0),
+                                   fx_of(mu, values), 0.0)] for g in mu["playlist"]]
+                    for n, pick in enumerate(picks, start=1):
+                        manifest["oneshots"].append(layered_oneshot(f"{role}_{view}", pick + layers, at_view(view, gear[view], 0.0),
+                                                                    n if multis else None))
+                    continue
                 if multis:
                     mu = multis[0]
                     db = instrument_level_db(tables, mu, values)
@@ -2715,6 +2780,32 @@ def port_events_from_bank(
         manifest["skid"] = {}
         for view in ("int", "ext"):
             insts = [i for i in event_instruments(tables, sk[view]) if i["wav"] is not None or i["playlist"]]
+            distance = {"Distance": float((sk.get("distanceM") or {}).get(view, 1.0))}
+            if len(insts) > 1 and all(i["wav"] is not None for i in insts):
+                # Recordings the timeline loops together (Yezhrod's Vanwall's cockpit skid: two, at their own pitches
+                # and levels): each through its tracks' chains, at its pitch and level, the shorter repeated over the
+                # longer, one loop of the mix played at rate 1
+                parts = []
+                for i in insts:
+                    _n, x = (bank.get_whole_loop if whole else bank.get)(wav_of(i))
+                    rate = 2.0 ** (instrument_pitch_st(tables, i, {}) / 12.0)
+                    if sk.get("trackEffects"):
+                        stages = chain_effects(tables, i["chain"], distance)
+                        x = apply_track_effects(x, [(1.0, [(1.0, stages)])], rate) if stages else x
+                    parts.append(ensure_2d(pitch_resample(ensure_2d(x), rate, 1.0, (0.25, 4.0))) * np.float32(lin(instrument_level_db(tables, i, distance))))
+                length = max(len(x) for x in parts)
+                ch = max(x.shape[1] for x in parts)
+                raw = sum(np.repeat(np.resize(x, (length, x.shape[1])) if len(x) < length else x, ch // x.shape[1], axis=1) for x in parts).astype(np.float32)
+                sname = " + ".join(bank.get(wav_of(i))[0] for i in insts)
+                used_samples.add(f"skid:{sname}")
+                fn = f"skid_{view}.ogg"
+                loop, ch = loop_file(fn, raw)
+                manifest["skid"][view] = {
+                    "file": fn, "fsbName": sname, "channels": ch, "rms": round(rms(loop), 4),
+                    "gain": round(at_view(view, sk[view], 0.0) * float(ini.get("skidMixVolume", 1.0)) * rms(raw) / rms(loop), 6),
+                    "rate": 1.0,
+                }
+                continue
             if len(insts) != 1:
                 raise ValueError(f"{sk[view]}: not one recording")
             inst = insts[0]

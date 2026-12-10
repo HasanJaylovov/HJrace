@@ -21,6 +21,7 @@ const GT_MODELS: ReadonlySet<string> = new Set<VehicleModelId>([
   'ligier-jsp4',
   'audi-r8-hit',
   'oreca-07',
+  'vanwall-680',
   'lc-lmdh',
   'nissan-r33-jgtc',
   'nissan-r32-jtcc',

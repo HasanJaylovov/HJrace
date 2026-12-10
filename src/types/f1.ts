@@ -1025,6 +1025,7 @@ export type VehicleModelId =
   | "ligier-jsp4"
   | "audi-r8-hit"
   | "oreca-07"
+  | "vanwall-680"
   | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
@@ -1053,6 +1054,7 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "ligier-jsp4": true,
   "audi-r8-hit": true,
   "oreca-07": true,
+  "vanwall-680": true,
   ka100: true,
 };
 

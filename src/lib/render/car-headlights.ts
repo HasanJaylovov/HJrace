@@ -599,6 +599,24 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     ]),
     measured: true,
   },
+  // From vanwall-680.glb: the headlamps' main beams (lights.ini LIGHT_0, its light strip 0.2 m above them), the tail-light
+  // strips down the rear bodywork (LIGHT_1), and the lamps on the rear wing's endplates, brake lamps with the rain light
+  // above them (BRAKE_0, LIGHT_10)
+  "vanwall-680": {
+    halfWidthM: 0.78,
+    heightM: 0.3,
+    frontZM: 2.15,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.5,
+    rearZM: -2.14,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.5, -2.14, 0.14],
+      [0.956, 0.93, -2.155, 0.1],
+    ]),
+    measured: true,
+  },
   "lc-lmdh": {
     halfWidthM: 0.65,
     heightM: 0.365,

@@ -238,6 +238,7 @@ const STEER_LOCK_CLASSES = [
   { name: "Ligier JS P4", models: ["ligier-jsp4"] },
   { name: "Audi R8 Hypercar", models: ["audi-r8-hit"] },
   { name: "Oreca 07", models: ["oreca-07"] },
+  { name: "Vanwall Vandervell 680", models: ["vanwall-680"] },
   { group: "lmdh", models: ["lc-lmdh"] },
   // The classic class's cars turn through different locks
   { name: "JGTC GT500", models: ["nissan-r33-jgtc"] },

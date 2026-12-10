@@ -152,6 +152,17 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 180° of rim lock on its 15:1 rack, on a 3.005 m wheelbase
     lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 3.005,
   },
+  // Measured 2026-12-10 on the mod's own tyre tables. It has no ABS: its braking is the semi-pro ABS aid's full-pedal
+  // stop, which at low speed holds less than the tyres corner on (1.23 g at 54 km/h, where 80 % of the pedal without the
+  // aid pulls 1.5 g and a full one locks all four wheels)
+  'vanwall-680': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.577, 1.708, 1.833, 1.986, 2.176, 2.385, 2.524, 2.585],
+    brakeG: [1.227, 1.59, 1.723, 2.065, 2.198, 2.248, 2.309, 2.378],
+    accelG: [0.998, 1.058, 0.752, 0.598, 0.481, 0.344, 0.228, 0.1],
+    // 180° of rim lock on its 13:1 rack, on a 2.922 m wheelbase
+    lockKappa: Math.tan((180 / 13) * (Math.PI / 180)) / 2.922,
+  },
 
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
   // rim each way on a 10.5 : 1 rack)

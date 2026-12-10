@@ -2317,6 +2317,7 @@ export class F12026CarSim implements SimulatorCar {
       id === 'ligier-jsp4' ||
       id === 'audi-r8-hit' ||
       id === 'oreca-07' ||
+      id === 'vanwall-680' ||
       id === 'lc-lmdh' ||
       id === 'nissan-r33-jgtc' ||
       id === 'nissan-r32-jtcc' ||

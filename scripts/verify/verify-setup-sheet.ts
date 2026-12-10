@@ -226,6 +226,7 @@ console.log("Fuel load");
     "ligier-jsp4": 15,
     "audi-r8-hit": 15,
     "oreca-07": 22,
+    "vanwall-680": 19,
     "lc-lmdh": 28,
     "nissan-r33-jgtc": 30,
     "nissan-r32-jtcc": 22,

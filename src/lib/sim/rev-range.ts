@@ -31,6 +31,8 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "audi-r8-hit") return [8100, 9300];
   // The Oreca's wheel LEDs, the first at 5900 rpm, all lit at 8700 [spec digital_instruments.ini]
   if (carId === "oreca-07") return [5900, 8700];
+  // The 680's wheel LEDs, the first at 3100 rpm, all lit at 7600 [spec digital_instruments.ini]
+  if (carId === "vanwall-680") return [3100, 7600];
   // The LC-LMDH's lights come on late, as the 963's do, the first at 89 % of the limiter [963], up to the engine speed
   // its regulated power curve is set on (the lights' last stage) [claim]
   if (carId === "lc-lmdh") return [7350, 8100];

@@ -27,6 +27,8 @@ import { AUDI_R8_HIT_SIM_PROFILE, createAudiR8HitSim } from "@/lib/sim/proto/Aud
 import { AUDI_R8_HIT_CONFIG } from "@/lib/sim/proto/AudiR8HitConfig";
 import { ORECA_07_SIM_PROFILE, createOreca07Sim } from "@/lib/sim/proto/Oreca07Sim";
 import { ORECA_07_CONFIG } from "@/lib/sim/proto/Oreca07Config";
+import { VANWALL_680_SIM_PROFILE, createVanwall680Sim } from "@/lib/sim/proto/Vanwall680Sim";
+import { VANWALL_680_CONFIG } from "@/lib/sim/proto/Vanwall680Config";
 import { LC_LMDH_SIM_PROFILE, createLcLmdhSim } from "@/lib/sim/proto/LcLmdhSim";
 import { LC_LMDH_CONFIG } from "@/lib/sim/proto/LcLmdhConfig";
 import { NISSAN_R33_SIM_PROFILE, createNissanR33Sim } from "@/lib/sim/classic/NissanR33Sim";
@@ -245,6 +247,19 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
     tyreSetupRanges: ORECA_07_SIM_PROFILE,
     simProfile: ORECA_07_SIM_PROFILE,
     rigConfig: ORECA_07_CONFIG,
+    gt3Cockpit: false,
+    floorSparks: false,
+  },
+  // Yezhrod's 680: its only body is its ported GLB, which brings its own cameras
+  "vanwall-680": {
+    id: "vanwall-680",
+    classId: "proto",
+    createSim: (track, trackRoot) => createVanwall680Sim(track, trackRoot),
+    limiterRpm: VANWALL_680_CONFIG.gearbox.gears.redline_rpm,
+    telemetryMaxRpm: 10000,
+    tyreSetupRanges: VANWALL_680_SIM_PROFILE,
+    simProfile: VANWALL_680_SIM_PROFILE,
+    rigConfig: VANWALL_680_CONFIG,
     gt3Cockpit: false,
     floorSparks: false,
   },

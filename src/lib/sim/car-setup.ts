@@ -251,6 +251,8 @@ export const WING_CLICK_DEG: Record<VehicleModelId, { front: number; rear: numbe
   "audi-r8-hit": { front: 0, rear: 2 },
   // The rear wing in its 20-step setup clicks, 0–100 [spec setup.ini WING_2]; the front elements are fixed
   "oreca-07": { front: 0, rear: 20 },
+  // The splitter and the rear wing in their 1° setup clicks, 0–6° and 1–10° [spec setup.ini WING_1, WING_2]
+  "vanwall-680": { front: 1, rear: 1 },
   // A fixed splitter; the rear wing in half-degree steps over its 1–9° [est]
   "lc-lmdh": { front: 0, rear: 0.5 },
   // Splitter and rear wing in 1° clicks [spec setup.ini WING_0, WING_1]
@@ -303,6 +305,8 @@ export const FUEL_LOAD: Record<VehicleModelId, { defaultKg: number; minKg: numbe
   "audi-r8-hit": { defaultKg: 15, minKg: 4, maxKg: 40 },
   // 30 l of a 75 l tank [spec car.ini FUEL / MAX_FUEL]
   "oreca-07": { defaultKg: 22, minKg: 4, maxKg: 55 },
+  // 25 l of a 62.5 l tank [spec car.ini FUEL / MAX_FUEL]
+  "vanwall-680": { defaultKg: 19, minKg: 4, maxKg: 47 },
   // A sprint's fixed 28 kg (≈ 38 l) [est]: the regulations ask for a cell of at least 110 l (Art. 13.14) [spec], 81.4 kg
   // of race fuel, and hold the class to an energy per stint
   "lc-lmdh": { defaultKg: 28, minKg: 5, maxKg: 82 },
@@ -385,6 +389,8 @@ export const STEER_RATIO_BASE: Record<VehicleModelId, number> = {
   "audi-r8-hit": 18,
   // [spec car.ini STEER_RATIO]
   "oreca-07": 15,
+  // [spec car.ini STEER_RATIO]
+  "vanwall-680": 13,
   // 388.5° (~390°) of rim lock for 18.5° at the road wheels (prototype butterfly wheel)
   "lc-lmdh": 10.5,
   // [spec car.ini STEER_RATIO]

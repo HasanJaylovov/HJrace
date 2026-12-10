@@ -1319,6 +1319,7 @@ print(json.dumps({'byNames': by_names, 'engine': {f'{v} {l}': [[a['rpm'], a['sam
       ['ib13_ligier_jsp4', 'ligier-jsp4', ['config.chassis.inertia.yaw']],
       ['audi_r8_hit', 'audi-r8-hit', []],
       ['yzd_oreca_07_2022', 'oreca-07', []],
+      ['yzd_vanwall_vandervell_680', 'vanwall-680', []],
       // Its yaw inertia from the outer box (the data's box gave a dynamic index of 0.48), and the static ride from its
       // progressive springs, which the patch reads as a rocker's rising leverage: the CG 6 mm higher, the front droop
       // 9 mm shorter

@@ -24,6 +24,7 @@ import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
 import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
 import { AUDI_R8_HIT_CONFIG } from '../../src/lib/sim/proto/AudiR8HitConfig';
 import { ORECA_07_CONFIG } from '../../src/lib/sim/proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from '../../src/lib/sim/proto/Vanwall680Config';
 import { SUZUKI_LIANA_CONFIG } from '../../src/lib/sim/road/SuzukiLianaConfig';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '../../src/lib/sim/classic/NissanR32Config';
@@ -46,6 +47,7 @@ const CARS: Record<string, CarPhysicsConfig> = {
   'ligier-jsp4': LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig,
   'audi-r8-hit': AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig,
   'oreca-07': ORECA_07_CONFIG as unknown as CarPhysicsConfig,
+  'vanwall-680': VANWALL_680_CONFIG as unknown as CarPhysicsConfig,
   liana: SUZUKI_LIANA_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG as unknown as CarPhysicsConfig,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG as unknown as CarPhysicsConfig,

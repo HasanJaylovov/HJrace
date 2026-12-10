@@ -332,6 +332,8 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "audi-r8-hit": { compound: "soft", tyres: "soft" },
   // Its one dry compound fills the soft, medium and hard slots
   "oreca-07": { compound: "soft", tyres: "slicks" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "vanwall-680": { compound: "soft", tyres: "slicks" },
   "lc-lmdh": { compound: "soft", tyres: "soft" },
   liana: { compound: "soft", tyres: "street" },
   "nissan-r33-jgtc": { compound: "soft", tyres: "soft" },

@@ -70,6 +70,7 @@ const BASE_SOUND: Record<VehicleModelId, string> = {
   'ligier-jsp4': 'ligier-jsp4',
   'audi-r8-hit': 'audi-r8-hit',
   'oreca-07': 'oreca-07',
+  'vanwall-680': 'vanwall-680',
   'lc-lmdh': 'lc-lmdh',
   'nissan-r33-jgtc': 'nissan-r33-jgtc',
   'nissan-r32-jtcc': 'nissan-r32-jtcc',

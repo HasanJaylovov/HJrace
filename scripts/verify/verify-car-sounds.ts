@@ -25,6 +25,7 @@ import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { AUDI_R8_HIT_SOUND } from "../../src/lib/sim/proto/AudiR8HitSim";
 import { ORECA_07_SOUND } from "../../src/lib/sim/proto/Oreca07Sim";
+import { VANWALL_680_SOUND } from "../../src/lib/sim/proto/Vanwall680Sim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -82,6 +83,8 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
   "audi-r8-hit": { sound: AUDI_R8_HIT_SOUND, maxIdleRpm: 1500 },
   "oreca-07": { sound: ORECA_07_SOUND, maxIdleRpm: 2600 },
+  // Its idle at 2500 rpm [spec engine.ini MINIMUM]
+  "vanwall-680": { sound: VANWALL_680_SOUND, maxIdleRpm: 2600 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -376,8 +379,9 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
   const silentEvents = m.silentEvents ?? [];
   const viewHas = (r: string, v: string) =>
     roles.has(`${r}_${v}`) || silentEvents.includes(`${r}_${v}`) || (r.startsWith("gear_") && silentEvents.includes(`gear_${v}`));
+  // (and an event its source leaves silent outright: Yezhrod's Vanwall's backfire events play nothing)
   const hasRole = (r: string) =>
-    roles.has(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
+    roles.has(r) || silentEvents.includes(r) || ((roles.has(`${r}_int`) || roles.has(`${r}_ext`)) && viewHas(r, "int") && viewHas(r, "ext"));
   check(
     `${bankId} oneshots cover required roles (${requiredRoles.join(", ")})`,
     requiredRoles.every(hasRole),

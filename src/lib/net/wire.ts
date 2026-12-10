@@ -680,6 +680,7 @@ export const VEHICLE_CLASS_BY_MODEL: Readonly<Record<VehicleModelId, CarClassId>
   'ligier-jsp4': 'proto',
   'audi-r8-hit': 'proto',
   'oreca-07': 'proto',
+  'vanwall-680': 'proto',
   'lc-lmdh': 'proto',
   'nissan-r33-jgtc': 'classic',
   'nissan-r32-jtcc': 'classic',
