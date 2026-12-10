@@ -453,6 +453,9 @@ export interface SideGlass {
 /** A side window faces this far sideways (|normal x|) at least; the shader draws drops only on such faces */
 const SIDE_FACING = 0.7;
 
+/** A wiper's rod runs within this angle (rad) of the line its blade parks along; a strip lying across it is no wiper */
+const MAX_ROD_SKEW = THREE.MathUtils.degToRad(30);
+
 /** A model's own wiper: the mesh it is part of and the triangles that make it */
 export interface ModelWiper {
   mesh: THREE.Mesh;
@@ -462,10 +465,10 @@ export interface ModelWiper {
 
 /**
  * Finds the wiper a car model carries on its windscreen, parked about where `spec` parks its blade (already mirrored
- * for the driver's side): rod-like pieces (long and thin, at any angle) lying just over the glass within 16 cm of the
- * parked blade and reaching onto the glass. Glass, pieces standing off it (an aerial) and trim below its foot (vents)
- * are left alone. "Over the glass" is over its surface where it curves away from its fitted plane (`heights`; its
- * plane when not given). Empty when the model has none.
+ * for the driver's side): rod-like pieces (long and thin, running along the parked blade) lying just over the glass
+ * within 16 cm of it and reaching onto the glass. Glass, pieces standing off it (an aerial), trim below its foot (vents)
+ * and strips lying across the screen are left alone. "Over the glass" is over its surface where it curves away from its
+ * fitted plane (`heights`; its plane when not given). Empty when the model has none.
  */
 export function findModelWiper(
   chassis: THREE.Object3D,
@@ -557,7 +560,9 @@ export function findModelWiper(
     }
     const triangles = new Set<number>();
     const rodVerts: number[] = [];
-    const small: { tris: number[]; t: number; s: number }[] = [];
+    // Each rod's middle line: its centre, its long axis and how far along it either way it reaches
+    const rodLines: { t: number; s: number; dirT: number; dirS: number; reach: number }[] = [];
+    const small: { tris: number[]; verts: Set<number>; t: number; s: number }[] = [];
     for (const piece of pieces.values()) {
       let mt = 0;
       let ms = 0;
@@ -585,15 +590,31 @@ export function findModelWiper(
       const half = Math.sqrt(Math.max(0, ((ctt - css) / 2) ** 2 + cts * cts));
       const long = Math.sqrt(mid + half);
       const short = Math.sqrt(Math.max(0, mid - half));
-      // A rod (an arm and its blade) lying on the glass, not trim along its foot
-      if (long > 0.05 && short < 0.015 && piece.vMax > glass.vMin + 0.05) {
+      // Its long axis against the parked blade (0: along it)
+      const axis = 0.5 * Math.atan2(2 * cts, ctt - css);
+      // A rod (an arm and its blade) lying on the glass along where the blade parks, not trim along its foot or a strip
+      // across the screen that the parked blade passes over
+      if (long > 0.05 && short < 0.015 && Math.abs(axis) < MAX_ROD_SKEW && piece.vMax > glass.vMin + 0.05) {
         for (const t of piece.tris) triangles.add(t);
         rodVerts.push(...piece.verts);
-      } else if (long < 0.05) small.push({ tris: piece.tris, t: mt, s: ms });
+        const dirT = Math.cos(axis);
+        const dirS = Math.sin(axis);
+        let reachAlong = 0;
+        for (const i of piece.verts) reachAlong = Math.max(reachAlong, Math.abs((along[i] - mt) * dirT + (across[i] - ms) * dirS));
+        rodLines.push({ t: mt, s: ms, dirT, dirS, reach: reachAlong });
+      } else if (long < 0.05) small.push({ tris: piece.tris, verts: piece.verts, t: mt, s: ms });
     }
-    // Small parts at the rod (a cap over its end, a clip, a sliver of it split off at a hard edge) go with it
+    // Small parts at the rod go with it: by one of its vertices (a cap over its end, a clip, a sliver of it split off at
+    // a hard edge), or lying wholly along it (a cover over the arm in short sections between the rod's few vertices; not
+    // a sticker on the glass that it passes over)
+    const onRodLine = (i: number): boolean =>
+      rodLines.some((r) => {
+        const k = THREE.MathUtils.clamp((along[i] - r.t) * r.dirT + (across[i] - r.s) * r.dirS, -r.reach, r.reach);
+        return Math.hypot(along[i] - r.t - k * r.dirT, across[i] - r.s - k * r.dirS) < 0.02;
+      });
     for (const part of small) {
-      if (rodVerts.some((i) => Math.hypot(along[i] - part.t, across[i] - part.s) < 0.03)) for (const t of part.tris) triangles.add(t);
+      const byVertex = rodVerts.some((i) => Math.hypot(along[i] - part.t, across[i] - part.s) < 0.03);
+      if (byVertex || [...part.verts].every(onRodLine)) for (const t of part.tris) triangles.add(t);
     }
     if (triangles.size > 0) found.push({ mesh, triangles });
   });
