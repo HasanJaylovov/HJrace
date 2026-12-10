@@ -176,6 +176,24 @@ const WHEELS = WHEEL_NODES;
 const SIDE = WHEEL_SIDES;
 const CAMERA_KEYS = ["cockpit", "tcam", "dash", "bumper", "nearChase", "farChase"] as const;
 
+/**
+ * The T-cam (model space, m) of ports whose GLB put it over a roof aerial, by the GLB's file name: the porter took the
+ * aerial's tip (a rod 6-20 mm across) for the roof over the driver and set the camera 22 cm over that, 23-35 cm higher
+ * than over the roof itself. Lowered where it was, the aerial would stand in the middle of the view, so each goes 22 cm
+ * over the roof (as on every other port) just far enough forward that its aerials are behind it, out of any frame.
+ * The GLBs keep the porter's until they are ported again.
+ */
+export const TCAM_CLEAR_OF_AERIALS: Readonly<Record<string, readonly [number, number, number]>> = {
+  // a 31 cm aerial over the driver and a 15 cm post at the roof's front edge: ahead of both, over the roof's 1.20 m
+  // (the GLB's was 1.765 m, 0.80 m over the eyes against 0.44-0.57 on the GT ports)
+  "porsche-911-rsr.glb": [0, 1.42, 0.1],
+  // a 33 cm aerial over the driver: just ahead of it, over the roof's 1.13 m (the GLB's 1.70 m)
+  "vanwall-680.glb": [0, 1.35, 0.27],
+  // a 22 cm aerial 20 cm left of the centre line, ahead of the driver: ahead of it, over the roof's front edge at
+  // 1.07 m (the GLB's 1.584 m)
+  "mtr-496r.glb": [0, 1.29, -0.03],
+};
+
 const templates = new Map<string, Promise<THREE.Group | null>>();
 /** Templates loaded before a WebGPU session started: made again for it (whenNodePatchesStart) */
 const settledTemplates = new Set<string>();
@@ -1086,7 +1104,9 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       bodyGroup.removeFromParent();
     };
 
-    const cams = extras.cameras ?? {};
+    const cams = { ...extras.cameras };
+    const tcamPos = TCAM_CLEAR_OF_AERIALS[url.slice(url.lastIndexOf("/") + 1)];
+    if (tcamPos && cams.tcam) cams.tcam = { ...cams.tcam, pos: [...tcamPos] };
     const anchors = {} as Lc26ModelInstance["cameraAnchors"];
     for (const key of CAMERA_KEYS) {
       const c = cams[key] ?? { pos: [0, 0.9, 0] as [number, number, number], pitchDeg: -5, fov: 58 };

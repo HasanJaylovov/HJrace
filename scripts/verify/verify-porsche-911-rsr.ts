@@ -31,6 +31,7 @@ import { ABS_LEVEL_PEAK_SHARE } from '../../src/lib/sim/abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../../src/lib/sim/tc-levels';
 import { anyCarById } from '../../src/lib/cars/car-registry';
 import { loadGlbGeometry } from '../lib/glb-geometry';
+import { TCAM_CLEAR_OF_AERIALS } from '../../src/lib/ported-car-model';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { midCorner, stepSteer, steadyRamp, steerFor } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
@@ -521,6 +522,36 @@ console.log('\n== Ported body and liveries');
     const hidden = parts.filter(([, shownOn]) => !shownOn.includes('lm24')).map(([part]) => part);
     check('52 liveries, every file present, the Le Mans cars without the parts they leave out', skins.length === 52 && missing.length === 0 && lm24 > 0 && hidden.length > 0,
       missing.length ? `missing ${missing.join(', ')}` : `${lm24} Le Mans cars, without ${hidden.join(', ')}`);
+
+    // The T-cam the game uses (the GLB's sits 22 cm over the tip of a roof aerial, ported-car-model.ts says why): over
+    // the roof under it as the other ports' (22 cm), and nothing standing over the roof (the aerials, a post) in its
+    // frame (pitch and FOV the GLB's, 16:9)
+    const cams = (extras as { cameras?: Record<string, { pos: number[]; pitchDeg: number; fov: number }> } | undefined)?.cameras;
+    const tcamPos = TCAM_CLEAR_OF_AERIALS['porsche-911-rsr.glb'];
+    if (cams?.tcam && cams.cockpit) {
+      const [cx, cy, cz] = tcamPos;
+      const body: THREE.Vector3[] = [];
+      const model = loadGlbGeometry(glb);
+      model.updateMatrixWorld(true);
+      model.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.name.startsWith('BODY')) return;
+        const pos = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) body.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+      });
+      const roof = Math.max(...body.filter((v) => Math.abs(v.x - cx) < 0.2 && Math.abs(v.z - cz) < 0.05).map((v) => v.y));
+      const pitch = (cams.tcam.pitchDeg * Math.PI) / 180;
+      const tanV = Math.tan(((cams.tcam.fov / 2) * Math.PI) / 180);
+      const inView = body.filter((v) => {
+        if (v.y < roof + 0.05 || Math.abs(v.z - cz) > 1) return false;
+        const fwd = (v.y - cy) * Math.sin(pitch) + (v.z - cz) * Math.cos(pitch);
+        const up = (v.y - cy) * Math.cos(pitch) - (v.z - cz) * Math.sin(pitch);
+        return fwd > 0.01 && Math.abs(up / fwd) < tanV && Math.abs((v.x - cx) / fwd) < (tanV * 16) / 9;
+      });
+      check("T-cam 15-30 cm over the roof under it, nothing standing over the roof in its view (the GLB's over an aerial's tip)",
+        cy - roof >= 0.15 && cy - roof <= 0.3 && inView.length === 0,
+        `${fmt(cy - roof, 3)} m over the roof at ${fmt(roof, 3)} m, ${inView.length} vertices in view; the GLB's at ${fmt(cams.tcam.pos[1], 3)} m`);
+    }
   }
 }
 
