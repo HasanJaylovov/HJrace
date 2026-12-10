@@ -86,9 +86,12 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (9 Dec 2026: 36 circuits, 21 cars),
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (10 Dec 2026: 37 circuits, 21 cars),
  * at most three pairs a circuit and the cars in fair shares, few enough that every pair runs every day and three times a
- * week (66 here: with the hourly long race, 67 left one pair two runs short in a week, measured 9 Dec 2026). Only pairs
+ * week (66 here: with the hourly long race, 67 left one pair two runs short in a week, measured 9 Dec 2026; Daytona's two
+ * came in on 10 Dec for the Glen's M4 and Oschersleben's M6, a second GT3 there). That is checked over five weeks of
+ * races; the shuffle is a fresh one each day, so over a year a few weeks still leave one pair at two runs (six weeks in
+ * 2027; the list before Daytona left five, one of them a pair at a single run). Only pairs
  * where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
@@ -99,12 +102,12 @@ export const RACE_MIN_SEATS = 12;
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec; the
  * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's,
- * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec).
+ * JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec; the LMDh's and the AMG's at Daytona, 10 Dec).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
   { trackId: "spielberg", vehicle: "amg-gt3", lapS: 89.4 },
-  { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 109.0 },
+  { trackId: "daytona", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 105.4, ownDriver: true },
   { trackId: "oschersleben", vehicle: "amg-gt3", lapS: 86.9 },
   { trackId: "bridgehampton", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 82.6 },
   { trackId: "vir", vehicle: "amg-gt3", lapS: 104.6 },
@@ -113,11 +116,11 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "vir_grand_east", vehicle: "amg-gt3", lapS: 152.1 },
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
-  { trackId: "oschersleben", vehicle: "bmw-m6-gt3", lapS: 92.8, ownDriver: true },
   { trackId: "chang", vehicle: "mx5-gt4", lapS: 111.9, ownDriver: true },
   // The prototypes: the LMDh, the MTR 496R, the JS P4 and the R8 Hypercar
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
+  { trackId: "daytona", vehicle: "lc-lmdh", lapS: 94.4, ownDriver: true },
   { trackId: "sebring", vehicle: "audi-r8-hit", lapS: 111.4, ownDriver: true },
   { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
   { trackId: "vir_patriot_reverse", vehicle: "mtr-496r", lapS: 40.1 },
@@ -244,7 +247,9 @@ export const longRaceLapsFor = (minutes: number, lapS: number): number => timedR
  * after the time. Left out: a car whose hardest tyre reaches the cliff, or nearly, by 45 minutes (Riverside in the LC26
  * and the R33, Grobnik in the R33, VIR North in the R32, the Porsche 934), and AI races with cars out or laps down, or
  * off the road all race (Monaco, Oschersleben, Istanbul in the F1 2007, Sebring and Road America in the LMDh, VIR and
- * Watkins Glen in the AMG; Okayama and Spielberg in the AMG once the AI pits)
+ * Watkins Glen in the AMG; Okayama and Spielberg in the AMG once the AI pits). Daytona (10 Dec 2026): the LMDh's
+ * hardest tyre is 0.79-0.80 of the way to its cliff at 45 minutes over three seeds, and in the AMG's timed race four of
+ * five cars ran their tyres past the cliff and retired
  */
 export const LONG_RACE_PAIRS: readonly RacePair[] = [
   { trackId: "chang", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 95.8 },
