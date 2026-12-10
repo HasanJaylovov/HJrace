@@ -26,6 +26,7 @@ import {
   wheelLockDeg,
 } from "@/lib/input/touch-wheel";
 import { DEFAULT_TOUCH_SETTINGS, type TouchLayout } from "@/lib/settings/player-settings";
+import { TOUCH_DRIVE_ATTR } from "@/lib/settings/hud-layouts";
 import {
   TOUCH_CHROME,
   clampTouchPart,
@@ -1714,6 +1715,14 @@ const TouchControlsView: React.FC<TouchControlsProps & { car: TouchCarState }> =
   // A long press opens no browser menu over a held control while driving (#324); under the pause menu and Settings,
   // where the controls stay mounted, a long press selects and copies as usual
   useEffect(() => (suspended ? undefined : blockLongPressMenu(window)), [suspended]);
+  // The HUD's glass reads this off <html> and drops its backdrop blur while the controls are up, so no plate makes the
+  // compositor re-blur the live road behind it every frame (`HUD_GLASS_FLAT`). A touch screen is a coarse pointer and
+  // gets that from CSS alone; this is for the controls forced on where the pointer is not
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute(TOUCH_DRIVE_ATTR, "");
+    return () => root.removeAttribute(TOUCH_DRIVE_ATTR);
+  }, []);
   const screen = useTouchFrame(rootRef);
   const m = useMemo(() => touchMetrics(screen.width, screen.height), [screen.width, screen.height]);
   const hasErs = car.hasErs;
