@@ -254,27 +254,19 @@ export const RaceSettingsFields: React.FC<{
   onChange: (patch: RaceSettingsPatch) => void;
 }> = ({ series, season, started, warnQualifyingOff, onChange }) => {
   const tx = useTranslations("menu.career");
-  const format = useFormatter();
   const race = season.race;
   const maxGrid = Math.min(12, series.grid);
   const stops = series.stops?.[race.raceLength] ?? 0;
   const adaptive = Boolean(race.adaptive);
   const preview = multiplierPreview(season, series);
   const cal = seasonCalibration(season);
-  const mult = (n: number) => format.number(n, { maximumFractionDigits: 1 });
-  const aiHint = !adaptive
-    ? tx("aiFixedHint", { skill: aiSkillFor(series, race.aiLevel), mult: mult(preview.ai) })
-    : preview.version === 1
-      ? tx("aiAdaptiveV1Hint", { level: aiLevelLabel(race.aiLevel, tx) })
-      : tx("aiAdaptiveHint", { skill: cal?.skill ?? 0, mult: mult(preview.ai), cap: preview.adaptiveCap, expert: preview.expertAi });
+  // The field's skill, as a number beside the label (adaptive AI's for now, else the fixed level's)
+  const skill = !adaptive ? aiSkillFor(series, race.aiLevel) : preview.version === 1 ? null : (cal?.skill ?? null);
   const choices: AiChoice[] = ["adaptive", ...AI_LEVELS];
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <SettingRow
-        label={tx("raceLength")}
-        hint={stops > 0 ? tx("raceLengthStopsHint", { stops }) : tx("raceLengthHint")}
-      >
+      <SettingRow label={tx("raceLength")} hint={stops > 0 ? tx("raceLengthStopsHint", { stops }) : undefined}>
         <Segmented
           size="sm"
           options={RACE_LENGTHS.map((id) => ({ id, label: raceLengthLabel(id, tx) }))}
@@ -282,22 +274,16 @@ export const RaceSettingsFields: React.FC<{
           onChange={(raceLength) => onChange({ raceLength })}
         />
       </SettingRow>
-      {/* Five options: a row of their own under the label, so they fit a phone */}
-      <SettingRow label={tx("aiField")} hint={aiHint} stacked>
+      {/* Five options: beside the label where they fit, else on a row of their own under it */}
+      <SettingRow label={skill !== null ? `${tx("aiField")} · ${tx("aiSkillDetail", { skill })}` : tx("aiField")} className="flex-wrap">
         <Segmented<AiChoice>
           size="sm"
-          fill
           aria-label={tx("aiField")}
           options={choices.map((id) => ({ id, label: id === "adaptive" ? tx("aiAdaptive") : aiLevelLabel(id, tx) }))}
           value={adaptive ? "adaptive" : race.aiLevel}
           onChange={(choice) => onChange(choice === "adaptive" ? { adaptive: true } : { aiLevel: choice })}
         />
       </SettingRow>
-      {adaptive && cal ? (
-        <SettingRow label={tx("aiCalibrationRow")} hint={tx(`calibrationHint.${cal.state}`)}>
-          <CalibrationBadge state={cal.state} size="md" />
-        </SettingRow>
-      ) : null}
       <SettingRow label={tx("damage")}>
         <Segmented
           size="sm"
@@ -310,7 +296,6 @@ export const RaceSettingsFields: React.FC<{
       </SettingRow>
       <SettingRow
         label={tx("gridSize")}
-        hint={tx("gridSizeHint")}
         disabled={started}
         disabledReason={started ? tx("gridSizeLocked") : undefined}
       >
@@ -321,10 +306,7 @@ export const RaceSettingsFields: React.FC<{
           onChange={(gridSize) => onChange({ gridSize })}
         />
       </SettingRow>
-      <SettingRow
-        label={tx("qualifying")}
-        hint={warnQualifyingOff ? tx("qualifyingOffObjectiveWarn") : tx("qualifyingHint")}
-      >
+      <SettingRow label={tx("qualifying")} hint={warnQualifyingOff ? tx("qualifyingOffObjectiveWarn") : undefined}>
         <Segmented
           size="sm"
           options={QUALIFYING_MINUTES.map((m) => ({
@@ -367,7 +349,7 @@ export const ObjectiveRow: React.FC<{
     </Badge>
   );
 
-  let detail = tx("objectiveNotStarted");
+  let detail = "";
   let ratio: number | null = null;
   if (prog.value !== null) {
     switch (objective.kind) {
@@ -399,7 +381,7 @@ export const ObjectiveRow: React.FC<{
   return (
     <Well
       className={cx(
-        "flex min-w-0 flex-col gap-2 px-3.5 py-2.5",
+        "flex min-w-0 flex-col gap-1.5 px-3 py-2",
         delta === "done"
           ? "border-lc-gain/60 bg-lc-gain/8"
           : delta === "failed"
@@ -409,7 +391,7 @@ export const ObjectiveRow: React.FC<{
     >
       {/* The badge keeps its words on one line and goes under a title it would squeeze below 10 rem */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className={cx("min-w-0 flex-[1_1_10rem] text-[14px] leading-snug font-medium", prog.done ? "text-lc-chalk" : "text-lc-fog")}>
+        <span className={cx("min-w-0 flex-[1_1_10rem] text-[13px] leading-snug font-medium", prog.done ? "text-lc-chalk" : "text-lc-fog")}>
           {title}
         </span>
         <span className="inline-flex shrink-0 whitespace-nowrap">{statusBadge}</span>
@@ -422,9 +404,7 @@ export const ObjectiveRow: React.FC<{
           detail=""
           tone={prog.done ? "good" : prog.failed ? "bad" : prog.onPace ? "info" : "neutral"}
         />
-      ) : (
-        <span className="lc-hint">{detail}</span>
-      )}
+      ) : null}
     </Well>
   );
 };
@@ -579,16 +559,28 @@ export const StandingsTable: React.FC<{
                 <span
                   className={cx(
                     "min-w-0 text-[14px] leading-tight font-semibold",
-                    compact ? "break-words" : "truncate",
+                    compact ? "break-words phone:hidden" : "truncate",
                     driver.isPlayer ? "text-lc-void" : "text-lc-chalk",
                   )}
                 >
                   {driver.name}
                 </span>
+                {compact ? (
+                  // A phone's narrow compact table reads the three-letter code, as a timing tower does
+                  <span
+                    title={driver.name}
+                    className={cx(
+                      "lc-mono hidden text-[13px] font-bold tracking-[0.04em] phone:inline",
+                      driver.isPlayer ? "text-lc-void" : "text-lc-chalk",
+                    )}
+                  >
+                    {driver.code}
+                  </span>
+                ) : null}
                 {driver.number !== null ? (
                   <span
                     className={cx(
-                      "lc-mono shrink-0 text-[11px] font-semibold",
+                      "lc-mono shrink-0 text-[11px] font-semibold phone:hidden",
                       driver.isPlayer ? "text-lc-void/80" : "text-lc-slate",
                     )}
                   >
@@ -658,7 +650,8 @@ export const CareerPathStrip: React.FC<{
   currentSeries: CareerSeries;
   content: CareerContent;
   onOpenLadder: () => void;
-}> = ({ run, currentSeries, content, onOpenLadder }) => {
+  className?: string;
+}> = ({ run, currentSeries, content, onOpenLadder, className }) => {
   const tx = useTranslations("menu.career");
   const path = React.useMemo(() => pathAhead(run, currentSeries, content), [run, currentSeries, content]);
   const names = (list: readonly CareerSeries[]) => list.map((s) => seriesName(s, tx));
@@ -672,10 +665,11 @@ export const CareerPathStrip: React.FC<{
       onPointerEnter={focusOnHover}
       onClick={onOpenLadder}
       className={cx(
-        "group flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-lc-row border-[1.5px] px-3.5 py-2 text-start short:hidden",
+        "group flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-lc-row border-[1.5px] px-3.5 py-2 text-start short:hidden",
         MOTION,
         IDLE_TILE,
         CURSOR_TILE,
+        className,
       )}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -715,11 +709,6 @@ export const CareerPathStrip: React.FC<{
             </span>
           </>
         ) : null}
-      </span>
-
-      <span className="lc-mono inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-chalk">
-        {tx("careerPathOpenLadder")}
-        <Icon name="next" size="xs" className="rtl:-scale-x-100" />
       </span>
     </button>
   );

@@ -50,10 +50,9 @@ import {
 } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { PositionBadge } from "@/components/ui/badges";
-import { Icon, type IconName } from "@/components/ui/icons";
+import { Icon, Trend, type IconName } from "@/components/ui/icons";
 import { CURSOR_TILE, IDLE_TILE, MOTION } from "@/components/ui/styles";
 import {
-  CalibrationBadge,
   CareerCircuitOutline,
   CareerPathStrip,
   MultiplierBadge,
@@ -78,7 +77,7 @@ import {
   StartSeasonConfirmModal,
   SwitchSeriesModal,
 } from "./CareerModals";
-import { TestDayCard } from "./TestDayCard";
+import { TestDayStrip } from "./TestDayStrip";
 import { RoundDebrief } from "./RoundDebrief";
 import { KeepRacingLinks } from "./KeepRacingLinks";
 import {
@@ -184,18 +183,20 @@ export const CareerSeasonTab: React.FC<{
   const series = season ? seriesById(season.seriesId) : undefined;
   if (season && series) {
     return (
-      <div className="flex min-w-0 flex-col gap-4 short:gap-2">
-        <CareerPathStrip run={run} currentSeries={series} content={content} onOpenLadder={props.onOpenLadder} />
-        {/* Phones: the four views on one row in a smaller type (past that the strip scrolls, the view shown kept in sight) */}
-        <div ref={viewsRef} className="w-full sm:w-fit phone:[&_[role=tab]]:px-2.5 phone:[&_[role=tab]]:text-[12px]">
-          <Tabs
-            aria-label={tx("seasonViewsLabel")}
-            navZone="career-season-views"
-            size="sm"
-            tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
-            value={view}
-            onChange={onView}
-          />
+      <div className="flex min-w-0 flex-col gap-3 short:gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          {/* Phones: the four views on one row in a smaller type (past that the strip scrolls, the view shown kept in sight) */}
+          <div ref={viewsRef} className="w-full sm:w-fit phone:[&_[role=tab]]:px-2.5 phone:[&_[role=tab]]:text-[12px]">
+            <Tabs
+              aria-label={tx("seasonViewsLabel")}
+              navZone="career-season-views"
+              size="sm"
+              tabs={SEASON_VIEWS.map((id) => ({ id, label: tx(`seasonView.${id}`) }))}
+              value={view}
+              onChange={onView}
+            />
+          </div>
+          <CareerPathStrip run={run} currentSeries={series} content={content} onOpenLadder={props.onOpenLadder} className="min-w-[16rem] flex-1" />
         </div>
         {view === "next" ? (
           season.started ? (
@@ -248,13 +249,24 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
   const factor = (n: number) => format.number(n, { maximumFractionDigits: 4 });
   const step = summary.adaptive;
 
+  // Adaptive AI's step after this race (career-record.ts: the field's skill before it and for the next round)
+  const stepTag = step ? (
+    <Badge
+      tone="neutral"
+      size="sm"
+      title={tx("adaptiveStep", { dir: step.to > step.from ? "up" : step.to < step.from ? "down" : "same", from: step.from, to: step.to })}
+    >
+      <span className="inline-flex items-center gap-1">
+        {tx("briefAdaptive", { skill: step.to })}
+        <Trend direction={step.to > step.from ? "up" : step.to < step.from ? "down" : "level"} colored />
+      </span>
+    </Badge>
+  ) : null;
+  const retryCost = retry && retry.left > 0 ? tx("retryCost", { left: retry.left, factor: factor(retry.factorAfter), retries: retry.retries + 1 }) : undefined;
   const actions = (
     <>
-      <Button variant="primary" size="lg" icon={<Icon name="next" className="rtl:-scale-x-100" />} onClick={onAdvance} data-nav-default="">
-        {tx("advance")}
-      </Button>
       {onRetryRound && retry ? (
-        <div className="flex max-w-[22rem] flex-col gap-0.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           <Button
             variant="secondary"
             size="md"
@@ -262,25 +274,30 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
             disabled={!canRetry}
             disabledReason={canRetry ? undefined : tx("retryNone")}
             onClick={onRetryRound}
+            title={retryCost}
           >
             {tx("retryRound")}
           </Button>
-          <span className="lc-hint">
-            {retry.left === 0 ? tx("retryNone") : tx("retryCost", { left: retry.left, factor: factor(retry.factorAfter), retries: retry.retries + 1 })}
-          </span>
-        </div>
+          {canRetry ? (
+            <>
+              <Badge tone="neutral" size="sm" title={retryCost}>
+                {tx("mulligansLeft", { left: retry.left, total: Math.max(retry.left, season?.settings.mulligans ?? 0) })}
+              </Badge>
+              <Badge tone="warn" size="sm" title={retryCost}>
+                <bdi>×{factor(retry.factorAfter)}</bdi>
+              </Badge>
+            </>
+          ) : null}
+        </span>
       ) : null}
-      {/* Adaptive AI's step after this race (career-record.ts: the field's skill before it and for the next round) */}
-      {step ? (
-        <p className="lc-hint m-0 basis-full">
-          {tx("adaptiveStep", { dir: step.to > step.from ? "up" : step.to < step.from ? "down" : "same", from: step.from, to: step.to })}
-        </p>
-      ) : null}
+      <Button variant="primary" size="lg" icon={<Icon name="next" className="rtl:-scale-x-100" />} onClick={onAdvance} data-nav-default="">
+        {tx("advance")}
+      </Button>
     </>
   );
 
   return (
-    <section className="lc-glass rounded-lc-card p-5 phone:p-4 short:p-3">
+    <section className="lc-glass rounded-lc-card p-4 phone:p-3.5 short:p-3">
       <RoundDebrief
         run={run}
         series={series}
@@ -293,6 +310,7 @@ const RaceDoneView: React.FC<TabProps & { summary: RaceSummary }> = ({
         season={season}
         playerName={playerName}
         playerCode={playerCode}
+        tags={stepTag}
         actions={actions}
       />
     </section>
@@ -335,10 +353,10 @@ const PreSeasonView: React.FC<SeasonProps> = ({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
-      <section className="lc-glass relative overflow-hidden rounded-lc-card p-5 phone:p-4 short:p-3">
-        <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.95fr)] short:gap-3">
-          <div className="flex min-w-0 flex-col gap-3.5 short:gap-2">
+    <div className="flex min-w-0 flex-col gap-3 short:gap-2">
+      <section className="lc-glass relative flex flex-col gap-3 overflow-hidden rounded-lc-card p-4 phone:p-3.5 short:gap-2 short:p-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(240px,0.75fr)] short:gap-3">
+          <div className="flex min-w-0 flex-col gap-3 short:gap-2">
             <div className="flex flex-col gap-1.5 short:gap-1">
               <h2 className="lc-h2 m-0 text-lc-chalk short:text-[22px]">{seriesName(series, tx)}</h2>
               <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +372,6 @@ const PreSeasonView: React.FC<SeasonProps> = ({
                     {tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}
                   </Badge>
                 ) : null}
-                {cal?.adaptive ? <CalibrationBadge state={cal.state} /> : null}
               </div>
             </div>
 
@@ -369,7 +386,7 @@ const PreSeasonView: React.FC<SeasonProps> = ({
               <CarMissingNote car={missingCar} seriesTitle={seriesName(series, tx)} canPick={avail.cars.length > 0} refused={Boolean(driveRefused)} />
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-1 short:pt-0">
+            <div className="mt-auto flex flex-wrap items-center gap-2.5">
               <Button
                 variant="primary"
                 size="lg"
@@ -386,21 +403,22 @@ const PreSeasonView: React.FC<SeasonProps> = ({
                 </Button>
               ) : null}
             </div>
-            <p className="lc-hint m-0">{tx("startSeasonLockHint")}</p>
           </div>
 
-          <div className="relative aspect-video w-full overflow-hidden rounded-lc-tile border border-lc-line bg-lc-well p-3 short:hidden">
-            <SeriesCarThumb carId={season.settings.car} />
+          <div className="relative min-h-40 w-full overflow-hidden rounded-lc-tile border border-lc-line bg-lc-well max-lg:aspect-video short:hidden">
+            <div className="absolute inset-3">
+              <SeriesCarThumb carId={season.settings.car} />
+            </div>
           </div>
         </div>
+
+        {missingCar ? null : <TestDayStrip season={season} onTestDay={onTestDay} calibration={cal?.adaptive ? cal.state : undefined} />}
       </section>
 
-      {missingCar ? null : <TestDayCard season={season} onTestDay={onTestDay} calibration={cal?.adaptive ? cal.state : undefined} />}
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 short:gap-3">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <Card title={tx("seasonSettings")}>
           {avail.cars.length > 1 || (missingCar && avail.cars.length > 0) ? (
-            <SettingRow label={tx("car")} hint={tx("carHint")} stacked>
+            <SettingRow label={tx("car")} stacked>
               <OptionTileGroup columns={2} aria-label={tx("car")} className="w-full">
                 {avail.cars.map((carId) => (
                   <OptionTile
@@ -419,34 +437,29 @@ const PreSeasonView: React.FC<SeasonProps> = ({
             </SettingRow>
           ) : null}
 
-          <SettingRow label={tx("seasonLength")} hint={tx("seasonLengthHint")} stacked>
+          <SettingRow label={tx("seasonLength")} className="flex-wrap">
             <Segmented
               size="sm"
-              fill
               options={SEASON_LENGTHS.map((id) => ({ id, label: lengthLabel(id) }))}
               value={season.settings.length}
               onChange={(length) => onUpdateSeasonSettings({ length })}
             />
           </SettingRow>
 
-          <SettingRow label={tx("circuits")} hint={tx("circuitsHint", { count: season.settings.circuits.length })} stacked>
-            <div className="flex w-full flex-col gap-2.5">
-              <div className="flex flex-wrap gap-1.5">
-                {season.settings.circuits.map((trackId, idx) => (
-                  <Badge key={trackId} tone="neutral" size="md">
-                    {tx("roundTag", { round: idx + 1 })} · {trackLabel(trackId).name}
-                  </Badge>
-                ))}
-              </div>
-              <div>
-                <Button variant="secondary" size="sm" icon={<Icon name="circuit" />} onClick={() => setPickerOpen(true)}>
-                  {tx("pickCircuits")}
-                </Button>
-              </div>
+          <SettingRow label={tx("circuits")} stacked>
+            <div className="flex w-full flex-wrap items-center gap-1.5">
+              {season.settings.circuits.map((trackId, idx) => (
+                <Badge key={trackId} tone="neutral" size="md">
+                  {tx("roundTag", { round: idx + 1 })} · {trackLabel(trackId).name}
+                </Badge>
+              ))}
+              <Button variant="secondary" size="sm" icon={<Icon name="circuit" />} onClick={() => setPickerOpen(true)}>
+                {tx("pickCircuits")}
+              </Button>
             </div>
           </SettingRow>
 
-          <SettingRow label={tx("mulligans")} hint={tx("mulligansHint")}>
+          <SettingRow label={tx("mulligans")}>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Badge tone={liveMulliganBonus > 0 ? "good" : "neutral"} size="sm">
                 {liveMulliganBonus > 0 ? tx("mulliganBonusBadge", { bonus: format.number(liveMulliganBonus) }) : tx("mulliganBonusNone")}
@@ -546,21 +559,22 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
 
   const statusBadge =
     status.state === "notStarted" ? (
-      <Badge tone="info" size="md">
+      <Badge tone="info" size="sm">
         {tx("promotionBeforeStart")}
       </Badge>
     ) : status.state === "onPace" ? (
-      <Badge tone="good" size="md" icon="success">
+      <Badge tone="good" size="sm" icon="success">
         {tx("promotionOnPace")}
       </Badge>
     ) : (
-      <Badge tone="warn" size="md" icon="warning">
+      <Badge tone="warn" size="sm" icon="warning">
         {tx("promotionBehind")}
       </Badge>
     );
+  // Before a round is raced there is no gap to the cut: the meter under it says how far the season is
   const gapNote =
     status.gap === null
-      ? tx("promotionProgress", { raced: status.raced, total: status.rounds })
+      ? null
       : status.gap === 0
         ? tx("promotionTied", { place: status.cut })
         : status.state === "onPace"
@@ -581,20 +595,18 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
     </div>
   );
 
-  const briefRow = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
-    <div className="grid grid-cols-[minmax(7rem,0.6fr)_minmax(0,1fr)] items-baseline gap-3 py-1 phone:grid-cols-1 phone:gap-0.5">
-      <dt className="text-[13px] text-lc-slate">{label}</dt>
-      <dd className="m-0 flex min-w-0 flex-wrap items-center gap-2 text-[14px] text-lc-chalk">
-        {value}
-        {extra}
-      </dd>
+  // The briefing: six cells, three a row, on one well
+  const briefCell = (label: string, value: React.ReactNode) => (
+    <div className="flex min-w-0 flex-col gap-0.5 bg-lc-well px-3 py-2">
+      <dt className="lc-hint truncate">{label}</dt>
+      <dd className="m-0 min-w-0 text-[14px] leading-snug text-lc-chalk">{value}</dd>
     </div>
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.9fr)] short:gap-2.5">
-        <section className="lc-glass relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-lc-card p-5 phone:p-4 short:gap-2 short:p-3">
+    <>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.9fr)] short:gap-2">
+        <section className="lc-glass relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-lc-card p-4 phone:p-3.5 short:gap-2 short:p-3">
           <div className="flex flex-col gap-1.5 short:gap-1">
             <h2 className="lc-h2 m-0 text-lc-chalk short:text-[22px]">{track.name}</h2>
             <div className="flex flex-wrap items-center gap-2 short:gap-1.5">
@@ -616,7 +628,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
             </div>
           </div>
 
-          <div className="grid h-36 grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] phone:h-28 short:hidden">
+          <div className="grid h-32 grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] phone:h-28 short:hidden">
             <Well className="relative flex items-center justify-center overflow-hidden p-3">
               <CareerCircuitOutline trackId={brief.trackId} className="max-h-full max-w-full" strokeClassName="stroke-lc-chalk" label={track.name} />
               <span className="lc-mono absolute bottom-2 end-2.5 text-[11px] font-bold text-lc-slate">
@@ -628,32 +640,28 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
             </Well>
           </div>
 
-          {actions}
-
-          <dl className="m-0 flex flex-col divide-y divide-lc-line/60" aria-label={tx("briefingLabel")}>
-            {briefRow(tx("briefStart"), tx("briefStandingStart"))}
-            {briefRow(tx("briefRace"), tx("briefRaceValue", { laps: brief.laps, km, length: raceLengthLabel(brief.raceLength, tx) }))}
-            {briefRow(
-              tx("statQualifying"),
-              brief.qualifying === 0 ? tx("briefQualifyingOff") : tx("qualifyingMinutes", { minutes: brief.qualifying }),
-            )}
-            {briefRow(
-              tx("statPitStops"),
-              brief.stops > 0 ? tx("briefStops", { count: brief.stops, seconds: brief.missedStopS }) : tx("briefNoStops"),
-            )}
-            {briefRow(
+          <dl
+            className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-lc-row border border-lc-line bg-lc-line/60 sm:grid-cols-3"
+            aria-label={tx("briefingLabel")}
+          >
+            {briefCell(tx("briefStart"), tx("briefStandingStart"))}
+            {briefCell(tx("briefRace"), tx("briefRaceValue", { laps: brief.laps, km, length: raceLengthLabel(brief.raceLength, tx) }))}
+            {briefCell(tx("statQualifying"), brief.qualifying === 0 ? tx("briefQualifyingOff") : tx("qualifyingMinutes", { minutes: brief.qualifying }))}
+            {briefCell(tx("statPitStops"), brief.stops > 0 ? tx("briefStops", { count: brief.stops, seconds: brief.missedStopS }) : tx("briefNoStops"))}
+            {briefCell(
               tx("aiField"),
               adaptiveOn && version === 2 ? tx("briefAdaptive", { skill: brief.skill }) : tx("briefFixed", { level: aiLevelLabel(season.race.aiLevel, tx), skill: brief.skill }),
-              adaptiveOn && version === 2 && cal ? <CalibrationBadge state={cal.state} /> : null,
             )}
-            {briefRow(tx("damage"), damageLevelLabel(brief.damage, tx))}
-            {briefRow(tx("briefRules"), version === 2 ? tx("briefRulesV2") : tx("briefRulesV1"))}
+            {briefCell(tx("damage"), damageLevelLabel(brief.damage, tx))}
           </dl>
 
+          {actions}
+
+          {missingCar ? null : <TestDayStrip season={season} onTestDay={onTestDay} calibration={adaptiveOn && version === 2 && cal ? cal.state : undefined} />}
         </section>
 
-        <div className="flex min-w-0 flex-col gap-5 short:gap-2.5">
-          <Card title={tx("promotionTitle")} action={statusBadge} bodyClassName="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3 short:gap-2">
+          <Card title={tx("promotionTitle")} action={statusBadge} bodyClassName="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 {status.place !== null ? (
@@ -665,7 +673,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
                 )}
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="lc-row-label">{tx("promotionTarget", { place: status.cut })}</span>
-                  <span className="lc-hint">{gapNote}</span>
+                  {gapNote ? <span className="lc-hint">{gapNote}</span> : null}
                 </div>
               </div>
               <div className="text-end">
@@ -680,23 +688,19 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
               detail=""
               tone={status.state === "notStarted" ? "info" : status.state === "onPace" ? "good" : "warn"}
             />
-            <div className="flex items-center justify-between gap-2 border-t border-lc-line pt-2.5">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] text-lc-fog">{tx("attemptBadge", { attempt: season.attempt, max: MAX_ATTEMPTS })}</span>
               <AttemptPips attempt={season.attempt} />
             </div>
           </Card>
 
-          <Card title={tx("objectivesTitle")} bodyClassName="flex flex-col gap-2">
+          <Card title={tx("objectivesTitle")} bodyClassName="flex flex-col gap-1.5">
             {season.objectives.map((o) => (
               <ObjectiveRow key={o.kind} objective={o} season={season} />
             ))}
           </Card>
         </div>
       </div>
-
-      {missingCar ? null : (
-        <TestDayCard season={season} onTestDay={onTestDay} compact calibration={adaptiveOn && version === 2 && cal ? cal.state : undefined} />
-      )}
 
       <RaceSettingsModal
         open={settingsOpen}
@@ -706,7 +710,7 @@ const RaceWeekView: React.FC<SeasonProps> = ({ run, season, series, content, onU
         onChange={onUpdateRaceSettings}
         onClose={() => setSettingsOpen(false)}
       />
-    </div>
+    </>
   );
 };
 
@@ -781,7 +785,7 @@ const ScheduleView: React.FC<SeasonProps> = ({ run, season, series, playerName, 
   const next = season.started ? nextRound(season) : 0;
 
   return (
-    <Card title={tx("scheduleTitle")} bodyClassName="flex flex-col gap-1.5">
+    <Card bodyClassName="flex flex-col gap-1.5">
       {season.settings.circuits.map((trackId, idx) => {
         const res = season.started ? season.rounds[idx] : null;
         const info = trackLabel(trackId);
@@ -864,8 +868,8 @@ const StandingsView: React.FC<SeasonProps> = ({ run, season, series, playerName,
   const tenth = (n: number | null) => (n === null ? dash : format.number(n, { maximumFractionDigits: 1 }));
 
   return (
-    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] short:gap-3">
-      <Card title={tx("standingsTitle")}>
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <Card>
         <StandingsTable rows={rows} promotion={status.cut} rivals={run.rivals} playerName={playerName} playerCode={playerCode} showPodiums />
       </Card>
       <Card title={tx("yourSeasonTitle")} bodyClassName="grid grid-cols-2 gap-2.5">
@@ -901,7 +905,7 @@ const ScoringView: React.FC<SeasonProps> = ({ run, season, series, playerName, p
   ];
 
   return (
-    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] short:gap-3">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <Card title={tx("scoringRoundsTitle")} bodyClassName="flex flex-col gap-1">
         {raced === 0 ? (
           <EmptyState icon={<Icon name="chequered" />}>{tx("scoringEmpty")}</EmptyState>
@@ -955,7 +959,7 @@ const ScoringView: React.FC<SeasonProps> = ({ run, season, series, playerName, p
         )}
       </Card>
 
-      <Card title={tx("scoringSeasonTitle")} description={tx("scoringSeasonDesc")} bodyClassName="flex flex-col">
+      <Card title={tx("scoringSeasonTitle")} bodyClassName="flex flex-col">
         {partRows.map((r) => (
           <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-b border-lc-line/60 py-1.5">
             <span className={cx("text-[14px]", r.value > 0 ? "text-lc-fog" : "text-lc-slate")}>{r.label}</span>
@@ -988,8 +992,8 @@ const ChooseNextSeriesView: React.FC<TabProps> = ({ run, content, onChooseSeries
   const target = useMemo(() => keepRacingTarget(run, content, last), [run, content, last]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 short:gap-3">
-      <Card title={tx("chooseNextTitle")} description={tx("chooseNextDesc")} bodyClassName="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="flex min-w-0 flex-col gap-3">
+      <Card title={tx("chooseNextTitle")} bodyClassName="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {choices.map((series, idx) => {
           const sc = seriesContent(series, content);
           const available = sc.cars.length > 0 && sc.calendar.length > 0;
@@ -1033,7 +1037,7 @@ const CareerEndView: React.FC<TabProps> = ({ run, content, onOpenHistory, onOpen
   const target = useMemo(() => keepRacingTarget(run, content), [run, content]);
 
   return (
-    <section className="lc-glass flex flex-col gap-5 rounded-lc-card p-6 phone:p-4 short:gap-3 short:p-3">
+    <section className="lc-glass flex flex-col gap-4 rounded-lc-card p-5 phone:p-4 short:gap-3 short:p-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h2 className="lc-h2 m-0 text-lc-chalk">{complete ? tx("careerCompleteTitle") : tx("careerOverTitle")}</h2>
@@ -1045,9 +1049,6 @@ const CareerEndView: React.FC<TabProps> = ({ run, content, onOpenHistory, onOpen
               {tx(`discipline.${run.discipline}`)}
             </Badge>
           </div>
-          <p className="lc-body m-0 max-w-[58ch]">
-            {complete ? tx("careerCompleteBody", { discipline: tx(`discipline.${run.discipline}`) }) : tx("careerOverBody", { max: MAX_ATTEMPTS })}
-          </p>
         </div>
         <Well className="flex flex-col items-end gap-0.5 px-5 py-3">
           <span className="lc-hint">{tx("careerScore")}</span>

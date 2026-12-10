@@ -29,9 +29,9 @@ export const ScoreBreakdown: React.FC<{
   const partLabel = (id: MultPartId) => tx(`multPart.${id}`);
 
   const row = (l: ScoreLine) => (
-    <div key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-1">
-      <span className={cx("min-w-0 text-[14px]", l.points > 0 ? "text-lc-fog" : "text-lc-slate")}>{tx(`scoreLine.${l.id}`)}</span>
-      <span className="lc-data text-end text-[14px] whitespace-nowrap">
+    <div key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-0.5">
+      <span className={cx("min-w-0 text-[13px]", l.points > 0 ? "text-lc-fog" : "text-lc-slate")}>{tx(`scoreLine.${l.id}`)}</span>
+      <span className="lc-data text-end text-[13px] whitespace-nowrap">
         <bdi>
           <span className={l.points > 0 ? "text-lc-chalk" : "text-lc-slate"}>{num(l.points)}</span>
           {l.max !== null ? <span className="text-lc-dim"> / {num(l.max)}</span> : null}
@@ -42,7 +42,7 @@ export const ScoreBreakdown: React.FC<{
 
   /** A group's own row: its name and what it adds up to (a row of the table, not a label over it) */
   const group = (label: string, value: React.ReactNode) => (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 pt-2.5 pb-1">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 pt-2 pb-0.5">
       <span className="text-[14px] font-semibold text-lc-chalk">{label}</span>
       <span className="lc-data text-end text-[15px] text-lc-chalk">
         <bdi>{value}</bdi>
@@ -86,7 +86,7 @@ export const ScoreBreakdown: React.FC<{
         ) : null}
       </div>
 
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-t border-lc-line pt-2.5">
+      <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-t border-lc-line pt-2">
         <span className="lc-row-label">{tx("scoreTotal")}</span>
         <span className="lc-data text-end text-[22px] leading-none text-lc-chalk">{num(b.score)}</span>
       </div>

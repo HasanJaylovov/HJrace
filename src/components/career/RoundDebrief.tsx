@@ -10,10 +10,9 @@ import {
   type SeasonState,
   type StandingRow,
 } from "@/lib/career/career-state";
-import { Card, Well, cx } from "@/components/ui";
+import { Card, cx } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
-import { PositionBadge } from "@/components/ui/badges";
-import { ObjectiveRow, StandingsTable, StatTile, aiLevelLabel, driverDisplay, seriesName, trackLabel } from "./career-ui";
+import { ObjectiveRow, StandingsTable, StatTile, aiLevelLabel, seriesName, trackLabel } from "./career-ui";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 import { roundAiOf, roundScoreView, seasonUpTo } from "./career-view";
 
@@ -37,9 +36,11 @@ export const RoundDebrief: React.FC<{
   playerCode: string;
   /** Advance and Retry on the race-done card */
   actions?: React.ReactNode;
+  /** More of the round's tags beside its own (the race-done card: adaptive AI's step) */
+  tags?: React.ReactNode;
   /** A dialog's title already names the circuit */
   hideTitle?: boolean;
-}> = ({ run, series, roundIndex, rounds, result, before, after, promotion, season, playerName, playerCode, actions, hideTitle }) => {
+}> = ({ run, series, roundIndex, rounds, result, before, after, promotion, season, playerName, playerCode, actions, tags, hideTitle }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const track = trackLabel(result.trackId);
@@ -86,47 +87,10 @@ export const RoundDebrief: React.FC<{
   }
 
   const roundPoints = useMemo(() => new Map(result.lines.map((l) => [l.who, l.points])), [result.lines]);
-  const sorted = useMemo(() => [...result.lines].sort((a, b) => a.position - b.position), [result.lines]);
-  const podium = sorted.slice(0, 3);
-  const mine = podium.some((l) => l.who === "me") ? undefined : sorted.find((l) => l.who === "me");
-
-  const podiumCell = (line: (typeof sorted)[number]) => {
-    const d = driverDisplay(rivals, line.who, playerName, playerCode);
-    return (
-      <div
-        key={line.who}
-        className={cx(
-          "flex min-w-0 items-center justify-between gap-2 rounded-lc-nub border px-2.5 py-1.5",
-          d.isPlayer ? "border-lc-volt/60 bg-lc-volt text-lc-void" : "border-lc-line bg-lc-carbon/90 text-lc-chalk",
-        )}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          {line.dnf ? (
-            <Badge tone="bad" variant="solid" size="sm">
-              {tx("raceSummaryDnf")}
-            </Badge>
-          ) : (
-            <PositionBadge
-              position={line.position}
-              player={d.isPlayer}
-              size="sm"
-              variant={d.isPlayer ? "solid" : undefined}
-              className={d.isPlayer ? "bg-lc-void! text-lc-volt!" : undefined}
-            />
-          )}
-          <span className="min-w-0 truncate text-[13px] font-semibold">{d.name}</span>
-        </div>
-        <span className={cx("lc-mono shrink-0 text-[12px] font-bold", d.isPlayer ? "text-lc-void" : "text-lc-fog")}>
-          <bdi>+{line.points}</bdi>
-        </span>
-      </div>
-    );
-  };
-
   return (
-    <div className="flex min-w-0 flex-col gap-4 short:gap-2.5">
+    <div className="flex min-w-0 flex-col gap-3 short:gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-[1_1_22rem] flex-col gap-1.5">
           {!hideTitle ? <h2 className="lc-h2 m-0 text-lc-chalk short:text-[22px]">{track.name}</h2> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="info" size="sm">
@@ -144,9 +108,10 @@ export const RoundDebrief: React.FC<{
                 {tx("raceSummaryLapsLed", { count: result.lapsLed })}
               </Badge>
             ) : null}
+            {tags}
           </div>
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap items-center justify-end gap-2.5">{actions}</div> : null}
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 short:gap-2">
@@ -181,22 +146,13 @@ export const RoundDebrief: React.FC<{
         />
       </div>
 
-      {podium.length ? (
-        <Well className="flex flex-col gap-2 px-3.5 py-2.5">
-          <span className="text-[13px] font-semibold text-lc-fog">{tx("raceSummaryPodiumTitle")}</span>
-          <div className={cx("grid grid-cols-1 gap-2", mine ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
-            {podium.map(podiumCell)}
-            {mine ? podiumCell(mine) : null}
-          </div>
-        </Well>
-      ) : null}
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] short:gap-2.5">
+      {/* The race-done page: the score, the standings and the objectives side by side; a dialog: two columns */}
+      <div className={cx("grid grid-cols-1 items-start gap-3 lg:grid-cols-2 short:gap-2.5", actions ? "xl:grid-cols-3" : undefined)}>
         <Card title={tx("raceScoreTitle")}>
           <ScoreBreakdown breakdown={view.breakdown} partsKnown={view.partsKnown} aiDetail={aiDetail} />
         </Card>
 
-        <div className="flex min-w-0 flex-col gap-4 short:gap-2.5">
+        <div className={cx("flex min-w-0 flex-col gap-3 short:gap-2.5", actions ? "xl:contents" : undefined)}>
           <Card title={tx("standingsAfterTitle")}>
             <StandingsTable
               rows={after}
@@ -211,7 +167,7 @@ export const RoundDebrief: React.FC<{
             />
           </Card>
           {curr && curr.objectives.length ? (
-            <Card title={tx("objectivesTitle")} bodyClassName="flex flex-col gap-2">
+            <Card title={tx("objectivesTitle")} bodyClassName="flex flex-col gap-1.5">
               {curr.objectives.map((o) => {
                 const now = objectiveProgress(o, curr);
                 const was = prev ? objectiveProgress(o, prev) : null;
