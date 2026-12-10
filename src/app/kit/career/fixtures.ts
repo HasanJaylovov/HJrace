@@ -44,10 +44,10 @@ import v1Several from "../../../../scripts/verify/fixtures/career-v1/several.jso
 export const PLAYER_CODE = "YAL";
 export const PLAYER_NAME = "Alex Yalcin";
 
-/** Cars a series lists that the game does not have yet (ladder.ts `UpcomingCarId`) */
+/** The cars the ladders listed before the game had them (once ladder.ts `UpcomingCarId`): the kit still shows a build without them */
 const UPCOMING = new Set(["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "oreca-07", "vanwall-680", "porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "nissan-gtr-gt1"]);
 
-/** Every ladder circuit, and the ladder's cars: as this build has them (without the upcoming ones), or all of them */
+/** Every ladder circuit, and the ladder's cars: as a build before those cars had them, or all of them */
 function kitContent(full: boolean): CareerContent {
   const tracks = new Set<string>();
   const cars = new Set<string>();

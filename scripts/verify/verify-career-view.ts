@@ -57,6 +57,7 @@ const check = (name: string, ok: boolean, detail = "") => {
 };
 
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; lengthM: number }[];
+/** The cars the ladders listed before the registry had them (pinned: the checks of a build without them keep their meaning) */
 const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "oreca-07", "vanwall-680", "porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "nissan-gtr-gt1"];
 const tracks = new Set(index.map((t) => t.id));
 const ladderCars = [...new Set(CAREER_SERIES.flatMap((s) => s.cars))];
@@ -87,12 +88,12 @@ console.log("disciplines: start and top");
   check("no car of a discipline: not offered", disciplineOutline("historic", { tracks, cars: new Set(["liana"]) }) === null);
 }
 
-// ---- Cars still to come: named by the ladder until they land
+// ---- Cars still to come: named by the ladder until they land (every car the ladders list has landed now)
 console.log("upcoming car names");
 {
-  const names: Record<string, string> = { "mx5-gt4": "Mazda MX-5 GT4", "copa-montana": "Copa Montana", "ligier-jsp4": "Ligier JS P4", cat04: "CAT04 Formula Student", "lc-gt3": "LC-GT3", "oreca-07": "Oreca 07", "vanwall-680": "Vanwall Vandervell 680", "porsche-911-rsr": "Porsche 911 RSR", "ferrari-488-gte": "Ferrari 488 GTE Evo", "aston-vantage-gte": "Aston Martin V8 Vantage GTE", "nissan-gtr-gt1": "Nissan GT-R NISMO GT1" };
-  for (const id of UPCOMING) check(`${id}: "${names[id]}"`, upcomingCarName(id) === names[id], String(upcomingCarName(id)));
-  check("every upcoming id named, nothing else", Object.keys(UPCOMING_CAR_NAMES).sort().join() === [...UPCOMING].sort().join());
+  const landed = UPCOMING.filter((id) => !anyCarById(id as CarId) || upcomingCarName(id) !== undefined);
+  check("the cars the ladders listed before they landed are named by their own entries", landed.length === 0, landed.join(", "));
+  check("no car still to come", Object.keys(UPCOMING_CAR_NAMES).length === 0);
   check("a car of this build is no upcoming one (its own name wins)", upcomingCarName("bmw-m4-gt3") === undefined && upcomingCarName("toString") === undefined);
   // Every car the ladder lists has a name: its own entry (which wins once an upcoming car lands), else the ladder's
   const unnamed = CAREER_SERIES.flatMap((s) => s.cars.filter((car) => !anyCarById(car as CarId) && upcomingCarName(car) === undefined).map((car) => `${s.id}:${car}`));

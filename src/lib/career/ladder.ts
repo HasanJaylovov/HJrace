@@ -60,43 +60,21 @@ export type CareerSeriesFamily =
 /**
  * Cars a series is raced in that are not in every build yet (each on its own branch, or not ported): typed here so the
  * ladder can list them without widening `CarId` for the rest of the game. `seriesContent` keeps only the cars a build
- * has, and nothing outside the career ever receives one of these ids
+ * has, and nothing outside the career ever receives one of these ids. None at the moment: every car the ladders list
+ * is in the registry
  */
-export type UpcomingCarId =
-  | "mx5-gt4"
-  | "copa-montana"
-  | "ligier-jsp4"
-  | "cat04"
-  | "lc-gt3"
-  | "oreca-07"
-  | "vanwall-680"
-  | "porsche-911-rsr"
-  | "ferrari-488-gte"
-  | "aston-vantage-gte"
-  | "nissan-gtr-gt1";
+export type UpcomingCarId = never;
 /**
  * The names of the cars still to come, for the screens of a build without them (a car this build has is named by its
  * own entry, which wins). Car names stay as they are in every language
  */
-export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {
-  "mx5-gt4": "Mazda MX-5 GT4",
-  "copa-montana": "Copa Montana",
-  "ligier-jsp4": "Ligier JS P4",
-  cat04: "CAT04 Formula Student",
-  "lc-gt3": "LC-GT3",
-  "oreca-07": "Oreca 07",
-  "vanwall-680": "Vanwall Vandervell 680",
-  "porsche-911-rsr": "Porsche 911 RSR",
-  "ferrari-488-gte": "Ferrari 488 GTE Evo",
-  "aston-vantage-gte": "Aston Martin V8 Vantage GTE",
-  "nissan-gtr-gt1": "Nissan GT-R NISMO GT1",
-};
+export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {};
 
 /**
- * Circuits a calendar lists before every build has them (Daytona's road course on its own branch, its oval not ported
- * yet): left out of a build without them like a missing car (`seriesContent`)
+ * Circuits a calendar lists before every build has them (Daytona's oval, not ported yet): left out of a build without
+ * them like a missing car (`seriesContent`)
  */
-export const UPCOMING_CIRCUITS: readonly string[] = ["daytona", "daytona_oval"];
+export const UPCOMING_CIRCUITS: readonly string[] = ["daytona_oval"];
 
 /** The ladder's name for a car still to come; undefined for any other id */
 export function upcomingCarName(carId: string): string | undefined {

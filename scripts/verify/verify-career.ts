@@ -70,7 +70,7 @@ const check = (name: string, ok: boolean, detail = "") => {
 
 const index = JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string; type?: string; lengthM: number }[];
 const NO_PIT = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "okayama_drift", "speedvegas_kart"]);
-/** Cars the ladders list that are not in this build yet (ladder.ts `UpcomingCarId`) */
+/** The cars the ladders listed before the registry had them (once ladder.ts `UpcomingCarId`), pinned */
 const UPCOMING = ["mx5-gt4", "copa-montana", "ligier-jsp4", "cat04", "lc-gt3", "oreca-07", "vanwall-680", "porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "nissan-gtr-gt1"];
 /** Upcoming cars that are never a series' only car (not ported yet) */
 const EXTRA_ONLY = ["lc-gt3"];
