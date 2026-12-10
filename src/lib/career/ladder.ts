@@ -71,10 +71,10 @@ export type UpcomingCarId = never;
 export const UPCOMING_CAR_NAMES: Readonly<Record<UpcomingCarId, string>> = {};
 
 /**
- * Circuits a calendar lists before every build has them (Daytona's oval, not ported yet): left out of a build without
- * them like a missing car (`seriesContent`)
+ * Circuits a calendar lists before every build has them: left out of a build without them like a missing car
+ * (`seriesContent`). None at the moment
  */
-export const UPCOMING_CIRCUITS: readonly string[] = ["daytona_oval"];
+export const UPCOMING_CIRCUITS: readonly string[] = [];
 
 /** The ladder's name for a car still to come; undefined for any other id */
 export function upcomingCarName(carId: string): string | undefined {
