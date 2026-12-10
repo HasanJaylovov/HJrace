@@ -19,7 +19,10 @@ import { checkPackage, hashFolder } from "../mods/lib/package-check";
 import { zipPackage } from "../mods/lib/zip-writer";
 import { importTarget } from "../mods/lib/importer";
 import { readZip } from "../../src/lib/mods/zip-reader";
-import { packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
+import { MOD_CAR_CLASSES, packageHash, sha256Hex } from "../../src/lib/mods/mod-manifest";
+import { classBase, classOption, classSoundCar, PHYSICS_BASES } from "../mods/lib/car-classes";
+import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
+import { BUILT_IN_CAR_IDS } from "../../src/lib/cars/car-registry";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -183,6 +186,30 @@ asCheck("an extra file going outside the package is refused", refuses(() => pack
 write(join(carSrc, "skins", "blue", "paint.png"), "png");
 symlinkSync(join(tmp, "outside.glb"), join(carSrc, "skins", "blue", "linked.png"));
 asCheck("a livery folder holding a symbolic link is refused", refuses(() => packageCar({ ...carOpts, skins: [{ id: "blue", name: "Blue", swatch: ["#0000cc", "#111111"], dir: join(carSrc, "skins", "blue") }] }), /symbolic link/), carIntact());
+
+// --- The game's classes: each has a base model and a sound to borrow (lib/car-classes.ts) ---
+{
+  const bases = MOD_CAR_CLASSES.map((c) => ({ c, base: classBase(c) }));
+  check(
+    "every class a mod car may join has a base model of its own class that takes a physics file",
+    bases.every(({ c, base }) => base !== null && VEHICLE_CLASS_OF[base] === c && PHYSICS_BASES.includes(base)),
+    bases.map(({ c, base }) => `${c}=${base}`).join(", "),
+  );
+  check(
+    "the reference bases stay where they are: GT on the AMG GT3, open-wheelers on the 2026 car, road cars on the Scirocco",
+    classBase("gt3") === "amg-gt3" && classBase("f1") === "f12026-car" && classBase("road") === "vw-scirocco-gtx",
+  );
+  // The prototypes keep the 496R whichever class the LC-LMDH is in; a class of its own (Hypercar) takes the LC-LMDH
+  const lmdhClass = VEHICLE_CLASS_OF["lc-lmdh"];
+  check(
+    "the prototypes' base is the 496R, and a class the LC-LMDH has apart from them takes it",
+    classBase("proto") === "mtr-496r" && (lmdhClass === "proto" || classBase(lmdhClass) === "lc-lmdh"),
+    `LC-LMDH: ${lmdhClass}`,
+  );
+  const sounds = MOD_CAR_CLASSES.map((c) => ({ c, car: classSoundCar(c) }));
+  check("every class has a game car whose sound a car without its own borrows", sounds.every(({ car }) => BUILT_IN_CAR_IDS.has(car)), sounds.map(({ c, car }) => `${c}=${car}`).join(", "));
+  check("--class takes the game's classes and refuses another in plain words", classOption("stock") === "stock" && refuses(() => classOption("kart"), /the game's classes are/) === true);
+}
 
 // --- pack: the zip the game's importer reads ---
 void (async () => {
