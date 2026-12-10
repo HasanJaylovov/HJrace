@@ -900,7 +900,10 @@ export const PORSCHE_911_RSR_CONFIG = {
     ffbMechanicalTrailM: 0.042,
     // Speed-sensitive power steering on the 11.5:1 rack, as the GT3s' [est]
     powerSteering: { steeringRatio: 11.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
-    ffbReferenceNm: 600,
+    // Its downforce and 42 mm trail load the rack a little past the M6's: at the GT3s' 600 Nm a RISE lap's p98 reads
+    // 0.63, over the class's other cars (0.57-0.62). Full force at 620 Nm puts it at 0.61, a 150 km/h corner at 0.78 and
+    // parked at 30 % lock at 0.52 [est]
+    ffbReferenceNm: 620,
     // The body's plan at barrier height, measured from porsche-911-rsr.glb (`scripts/cars/measure-car-plans.ts`): 4.59 m
     // long, 2.04 m wide
     bodyPlan: [[0.0, 2.26], [0.28, 2.26], [0.86, 2.01], [1.0, 1.82], [1.02, -1.62], [0.67, -2.26], [0.0, -2.33]],
