@@ -1745,7 +1745,7 @@ def bake_rate(rec: dict[str, Any], lo: float, hi: float) -> float:
     return float(np.exp(np.sum(w * np.log([max(1e-3, _rate_at(rec, x)) for x in xs])) / w.sum()))
 
 
-def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
+def merge_one_pitch_voices(mix: dict[str, Any], join_paces: bool = False) -> dict[str, Any]:
     """An automatic view (`auto_engine_view`) with the voices of one recording at one pitch made one loop. The event
     starts them as voices of their own where their sheet ranges differ, so in FMOD their phases fall where they may and
     their powers add; here every loop plays from the start together, and copies of one recording at one pitch would add
@@ -1756,7 +1756,8 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
     copies on [0, 2400): 3.6 to 5.3 dB over their power sum, 0.2 to 0.5 dB under their amplitude sum, from the event's
     start and on re-entry from above). The loudest voice keeps its offset; the group's pace (one voice whose rate every
     other voice keeps wherever it sounds, the loudest when it does) gives the loop its root and rate. A voice's rate is
-    only its own over its instrument's range: past it, held at its end, where it no longer sounds"""
+    only its own over its instrument's range: past it, held at its end, where it no longer sounds. `join_paces`
+    (`joinPaces`): groups of one recording that keep one pace once every voice has found its group join (below)"""
 
     def heard_at(rec: dict[str, Any]) -> list[float]:
         return [x for x, g in rec["gain"] if g > 1e-6 and x >= 100.0]
@@ -1785,8 +1786,10 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
                 paces.append(rec)
         # A group's pace can change after a voice was turned away from it (Yezhrod's Vanwall's cockpit overrun: four
         # voices of one recording, each over its own range on a segment of one rate line; the one past 8200 rpm came
-        # before the voice without a table that became the pace), so groups whose voices keep another's pace join it
-        joined = True
+        # before the voice without a table that became the pace), so with `join_paces` groups whose voices keep
+        # another's pace join it. Off by default: it would also join the Nissan GT-R NISMO GT1's outside copy of its
+        # 5500 rpm recording, about 50 dB under the voice it plays, into that voice, which its port keeps apart
+        joined = join_paces
         while joined:
             joined = False
             for a in range(len(groups)):
@@ -1889,7 +1892,8 @@ def port_engine_from_bank(
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
                                                           in_step=bool(spec.get("voicesInStep")),
                                                           multi_loops=bool(spec.get("multiLoops")),
-                                                          wrapped_loops=bool(spec.get("wrappedLoops"))))
+                                                          wrapped_loops=bool(spec.get("wrappedLoops"))),
+                                         join_paces=bool(spec.get("joinPaces")))
         else:
             mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg)), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
