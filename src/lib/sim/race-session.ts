@@ -57,6 +57,9 @@ export const DIRECTOR_CALL_BASE = 100_000;
 export const DIRECTOR_MAX_PENALTY_S = 300;
 /** Flag penalties the room's host makes for one car in a race at most (each car reports its own) */
 const MAX_FLAG_CALLS = 20;
+/** "Lap 1: no contact" is on the race control feed this long from the start (s), under this id (steward-client.ts's own notice is 99_999) */
+export const OPENING_LAP_NOTICE_S = 8;
+const OPENING_LAP_NOTICE_ID = 99_998;
 
 export type { DirectorAction };
 
@@ -1812,8 +1815,28 @@ export class MultiplayerRace {
   private raceControlFeed(raceTimeS: number, field: readonly RacerProgress[]): RaceStatus["raceControl"] {
     const codes = new Map(field.map((r) => [r.id, r.code]));
     const local = this.localFeed.filter((e) => raceTimeS <= e.expiresAtS).map((e) => e.msg);
-    const feed = [...local, ...this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer))];
+    const lap1 = this.openingLapNotice(raceTimeS);
+    const feed = [...local, ...(lap1 ? [lap1] : []), ...this.stewards.feed(raceTimeS, (peer) => codes.get(peer) ?? normalizeDriverCode(undefined, undefined, peer))];
     return feed.length > 0 ? feed.slice(0, 2) : undefined;
+  }
+
+  /**
+   * "Lap 1: no contact", for the first OPENING_LAP_NOTICE_S of a race whose rule ghosts the opening lap (from lights
+   * out, or from the start of a rolling start's formation, which the ghost covers too). Not for a spectator, and not
+   * for a player race control ghosts anyway (its own notice says so)
+   */
+  private openingLapNotice(raceTimeS: number): RaceControlFeedMessage | null {
+    if (!this.ghostsOpeningLap || this.spectating || raceTimeS > OPENING_LAP_NOTICE_S) return null;
+    if (this.stewards.ghosted(this.localPeerId, raceTimeS)) return null;
+    const capped = this.lapLengthM > OPENING_LAP_GHOST_MAX_M;
+    return {
+      id: OPENING_LAP_NOTICE_ID,
+      kind: "info",
+      text: tx("game.raceControl.openingLapGhost"),
+      detail: capped
+        ? tx("game.raceControl.openingLapGhostDetailKm", { km: OPENING_LAP_GHOST_MAX_M / 1000 })
+        : tx("game.raceControl.openingLapGhostDetail"),
+    };
   }
 
   /** What this client reports with its state packets */
