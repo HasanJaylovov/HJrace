@@ -935,6 +935,9 @@ export const ASTON_VANTAGE_GTE_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 7.1° and meets the ground 35 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.035,
+    // At the default 600 Nm a RISE lap's p98 reads 0.56, under the class's other cars (0.58-0.69). Full force at 560 Nm
+    // puts it at 0.60, the 150 km/h corner at 0.78 and parked at 30 % lock at 0.58, none of it clipped [est]
+    ffbReferenceNm: 560,
     // Speed-sensitive power steering on the 15.5:1 rack, as the GT3s' [est]
     powerSteering: { steeringRatio: 15.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from aston-vantage-gte.glb (`scripts/cars/measure-car-plans.ts`): 4.66 m
