@@ -5437,8 +5437,20 @@ def follow_mod_road_rows(extra, road_tris, off, xz, rgt, width, step=0.1, scan_s
         'meet it: ' + ', '.join(f'{k[len("Track_"):]} ≤{1000 * v:.0f} mm' for k, v in moved.items()) + f'; {col_note}')
 
 
-# `pavedOffLap`: a run-off, gravel or grass face over two kinds of the mod's ground is cut down to pieces this long (m)
+# `pavingEdges`: the paving beside the lap is measured out to this far past its edge (m), carried across gaps in it
+# up to PAVING_EDGE_GAP_M (a seam, a strip of paint between two pieces of it)
+PAVING_EDGE_MAX_M = 25.0
+PAVING_EDGE_GAP_M = 0.75
+# `pavingEdges`: the road widens under the paving's far edge only as far as its centre line, moved by half the
+# widening, bends by at most PAVING_EDGE_BEND (1/m, a 50 m radius) and leans off its course by at most
+# PAVING_EDGE_LEAN (m a metre): a centre line kinked round the paving's corner folds the collider's rows across a road
+# 25-30 m wide
+PAVING_EDGE_BEND = 0.02
+PAVING_EDGE_LEAN = 0.25
+# `pavedOffLap` / `pavingEdges`: a run-off, gravel or grass face over two kinds of the mod's ground is cut down to
+# pieces this long (m), this long where one of them is the apron (the track's limit)
 GROUND_KIND_PIECE_M = 1.0
+GROUND_KIND_APRON_PIECE_M = 0.5
 # a point with none of the mod's ground under it (a painted line lies in a gap in the tarmac, Daytona's yellow line
 # round the oval) takes the kind most of the ground this far round it has (m)
 GROUND_KIND_GAP_M = 0.6
@@ -5457,6 +5469,67 @@ def indexed_tris(V):
     """Triangles laid out one after the other (V, (3m, 3)) as shared points and indices: (points, uint32 indices)"""
     _, first, inv = np.unique(np.round(V * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     return V[first], inv.reshape(-1).astype(np.uint32)
+
+
+def paving_edges(zones, soup, paving, xz, rgt, width, yc, bank, ds):
+    """`pavingEdges`: [{"from": s0, "to": s1, "side": "left" | "right"}] (m along the lap): stretches where the paving
+    beside the lap is track out to its far edge, a side road merging into the course that drivers run out onto (past
+    Daytona's International Horseshoe, over the yellow kerb of the gore between them). Per sample and side (n, 2):
+    how far past the lap's edge that paving reaches along the side's normal, over the mod's road, kerbs and paved
+    run-off (`paving`), gaps up to PAVING_EDGE_GAP_M carried across; 0 outside the stretches"""
+    n = len(xz)
+    far = np.zeros((n, 2))
+    s = np.arange(n) * ds
+    for z in zones:
+        si = 0 if z['side'] == 'left' else 1
+        side = 2.0 * si - 1.0
+        reach = float(z.get('maxM', PAVING_EDGE_MAX_M))
+        for i in np.where((s >= z['from']) & (s <= z['to']))[0]:
+            edge = width[i] / 2
+            y = yc[i] - side * math.sin(bank[i]) * edge
+            last = 0.0
+            for d in np.arange(0.25, reach + 1e-6, 0.25):
+                if d - last > PAVING_EDGE_GAP_M:
+                    break
+                p = xz[i] + rgt[i] * side * (edge + d)
+                h = soup.height_near(p[0], p[1], y, 1.5)
+                if h is not None:
+                    y = h[0]
+                    if h[1] in paving:
+                        last = d
+            far[i, si] = max(far[i, si], last)
+    return far
+
+
+def paving_widen(far, ds):
+    """How far the road widens (n, 2) under the paving's far edge (paving_edges): as far as it can while its centre
+    line, moved by half of it, bends by under PAVING_EDGE_BEND and leans under PAVING_EDGE_LEAN (a linear programme
+    over each run of samples with paving beside them, nothing at either end); the paving past that stays track as
+    the apron (ground_kinds)"""
+    from scipy.optimize import linprog
+    n = len(far)
+    out = np.zeros_like(far)
+    b2 = 2.0 * PAVING_EDGE_BEND * ds * ds
+    b1 = 2.0 * PAVING_EDGE_LEAN * ds
+    for si in range(2):
+        for run in bt.circ_runs(far[:, si] > 0):
+            idx = np.r_[(run[0] - 1) % n, run, (run[-1] + 1) % n]
+            m = len(idx)
+            ub = far[idx, si].copy()
+            ub[0] = ub[-1] = 0.0
+            D2 = np.zeros((m - 2, m))
+            for r in range(m - 2):
+                D2[r, r:r + 3] = (1.0, -2.0, 1.0)
+            D1 = np.zeros((m - 1, m))
+            for r in range(m - 1):
+                D1[r, r:r + 2] = (-1.0, 1.0)
+            res = linprog(-np.ones(m), A_ub=np.vstack([D2, -D2, D1, -D1]),
+                          b_ub=np.r_[np.full(2 * (m - 2), b2), np.full(2 * (m - 1), b1)],
+                          bounds=list(zip(np.zeros(m), ub)), method='highs')
+            if not res.success:
+                raise RuntimeError(f'pavingEdges: no widening found for samples {idx[0]}..{idx[-1]}: {res.message}')
+            out[idx, si] = np.clip(res.x, 0.0, ub)
+    return out
 
 
 def lap_spline_dense(P, k):
@@ -5490,24 +5563,96 @@ def ray_meets_polyline(o, d, E, j, span):
     return float(tt[ok][np.argmin(np.abs(tt[ok]))])
 
 
-def ground_kinds(extra, soup, off, paved_extra=()):
-    """`pavedOffLap`: the run-off, gravel and grass faces take the kind of the mod's ground under them, piece by
-    piece: run-off over its paved run-off and, with `paved_extra` (its road and kerbs), over those, which off the
-    lap's road are a side road or a loop the layout doesn't use and drove as grass there (collider_meshes keeps a
-    band's kind over them, judged by a face's middle, a face up to 5 m across); grass over its grass, gravel over its
-    gravel (a point in a gap in it the kind round it, GROUND_KIND_GAP_M), the band's kind over nothing. A face over two
-    kinds is cut (its longest edge halved, the heights straight between its corners, so the surface stays as it was)
-    down to GROUND_KIND_PIECE_M, each piece the kind under its middle. The faces are in final space (`off`), `soup`
-    in source space"""
+def widen_lap_edges(xz, width, widen, carry, iters=4, k=8):
+    """The lap with its edges moved out by `widen` (n, 2: left, right; m) along its samples' normals and its edges
+    elsewhere where they were: each sample's centre the middle of the two edges across its own normal, the edges as
+    the game draws them (across the spline through the samples, bt.lap_spline_derivatives), and the samples spaced
+    evenly again. The centre moved by half the widening alone turns, and the far edge across its turned normal swings
+    by up to half the width times the turn (40 cm across Daytona's 30 m). Returns xz, width, the lap's length and
+    `carry` (n, ...) at the new samples"""
+    n = len(xz)
+
+    def spline(P):
+        D = bt.lap_spline_derivatives(P)
+        T = D / np.linalg.norm(D, axis=1, keepdims=True)
+        return np.stack([-T[:, 1], T[:, 0]], 1)
+
+    D = bt.lap_spline_derivatives(xz)
+    f = np.arange(n * k) / k
+    i0 = np.floor(f).astype(int)
+    i1 = (i0 + 1) % n
+    t = (f - i0)[:, None]
+    t2, t3 = t * t, t * t * t
+    c = (2 * t3 - 3 * t2 + 1) * xz[i0] + (t3 - 2 * t2 + t) * D[i0] + (-2 * t3 + 3 * t2) * xz[i1] + (t3 - t2) * D[i1]
+    tan = (6 * t2 - 6 * t) * xz[i0] + (3 * t2 - 4 * t + 1) * D[i0] + (-6 * t2 + 6 * t) * xz[i1] + (3 * t2 - 2 * t) * D[i1]
+    tan /= np.linalg.norm(tan, axis=1, keepdims=True)
+    r = np.stack([-tan[:, 1], tan[:, 0]], 1)
+
+    def lin(a):
+        return a[i0] * (1 - t[:, 0]) + a[i1] * t[:, 0]
+
+    edges = (c - r * (lin(width / 2) + lin(widen[:, 0]))[:, None], c + r * (lin(width / 2) + lin(widen[:, 1]))[:, None])
+    near = ndimage.maximum_filter1d(widen.sum(1), 7, mode='wrap') > 0
+    P = xz + spline(xz) * ((widen[:, 1] - widen[:, 0]) / 2)[:, None]
+    W = width + widen.sum(1)
+    u = np.arange(n, dtype=float)
+    C = np.asarray(carry, float).reshape(n, -1)
+
+    for _ in range(iters):
+        R = spline(P)
+        for i in np.where(near)[0]:
+            j = int(round(u[i] * k)) % (n * k)
+            tl = ray_meets_polyline(P[i], R[i], edges[0], j, 6 * k)
+            tr = ray_meets_polyline(P[i], R[i], edges[1], j, 6 * k)
+            if tl is None or tr is None:
+                continue
+            P[i] = P[i] + R[i] * (tl + tr) / 2
+            W[i] = tr - tl
+        # evenly spaced again along the spline through them, from the first sample on (the start line, never
+        # widened): spaced along straight lines between them instead, every pass drew the samples in onto the chords,
+        # the whole lap 6-12 cm into its bends
+        Dp = bt.lap_spline_derivatives(P)
+        c = (2 * t3 - 3 * t2 + 1) * P[i0] + (t3 - 2 * t2 + t) * Dp[i0] + (-2 * t3 + 3 * t2) * P[i1] + (t3 - t2) * Dp[i1]
+        Q = np.vstack([c, c[:1]])
+        s_cum = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))])
+        f_new = np.interp(np.linspace(0.0, s_cum[-1], n, endpoint=False), s_cum, np.r_[f, n])
+        a0 = np.floor(f_new).astype(int) % n
+        a1 = (a0 + 1) % n
+        ta = f_new - np.floor(f_new)
+        P = np.column_stack([np.interp(f_new, np.r_[f, n], Q[:, m]) for m in range(2)])
+        W = W[a0] * (1 - ta) + W[a1] * ta
+        u = u[a0] * (1 - ta) + np.where(a1 == 0, u[0] + n, u[a1]) * ta
+        C = C[a0] * (1 - ta)[:, None] + C[a1] * ta[:, None]
+        near = ndimage.maximum_filter1d(np.interp(u, np.arange(n), widen.sum(1), period=n), 7, mode='wrap') > 0
+    # the lap's length as the converter measures it, along straight lines between the samples
+    L = float(np.linalg.norm(np.roll(P, -1, 0) - P, axis=1).sum())
+    return P, W, L, C.reshape((n,) + np.asarray(carry).shape[1:])
+
+
+def ground_kinds(extra, soup, off, xz, rgt, width, paved_extra=(), apron=None):
+    """`pavedOffLap` / `pavingEdges`: the run-off, gravel and grass faces take the kind of the mod's ground under
+    them, piece by piece: run-off over its paved run-off and, with `paved_extra` (pavedOffLap: its road and kerbs),
+    over those, which off the lap's road are a side road or a loop the layout doesn't use and drove as grass there
+    (collider_meshes keeps a band's kind over them, judged by a face's middle, a face up to 5 m across); grass over its
+    grass, gravel over its gravel (a point in a gap in it the kind round it, GROUND_KIND_GAP_M), the band's kind
+    over nothing. With `apron` ((rows, 2), pavingEdges: how far past the lap's edge the paving beside it is track),
+    pieces over the mod's road, kerbs or paving within it are Track_Surface_Apron, road. A face over two kinds is cut
+    (its longest edge halved, the heights straight between its corners, so the surface stays as it was) down to
+    GROUND_KIND_PIECE_M (GROUND_KIND_APRON_PIECE_M at the apron's edge), each piece the kind under its middle.
+    `xz`, `rgt`, `width`: the collider's rows (source space, as `soup`); the faces are in final space (`off`)"""
     band_of = {'Track_Surface_Runoff': 1, 'Track_Surface_Grass': 2, 'Track_Surface_Gravel': 3}
     out_of = {1: ('Track_Surface_Runoff', {'surface': 'runoff'}), 2: ('Track_Surface_Grass', {'surface': 'grass'}),
-              3: ('Track_Surface_Gravel', {'surface': 'gravel'})}
+              3: ('Track_Surface_Gravel', {'surface': 'gravel'}),
+              4: ('Track_Surface_Apron', {'surface': 'road', 'grip': 1.0})}
+    paving = {MAT_ROAD, MAT_KERB, MAT_RUNOFF}
     paved = {MAT_RUNOFF} | set(paved_extra)
+    tree = cKDTree(xz)
+    hw = width / 2
     cache = {}
 
     def kinds(V):
         """the kind of the mod's ground under each point (source space): 0 none (the band's), 1 run-off, 2 grass,
-        3 gravel"""
+        3 gravel, 4 apron"""
         keys = np.round(V * 1000).astype(np.int64)
         out = np.zeros(len(V), np.int8)
         todo = []
@@ -5534,6 +5679,13 @@ def ground_kinds(extra, soup, off, paved_extra=()):
             got[np.isin(mats, list(paved))] = 1
             got[mats == MAT_GRASS] = 2
             got[mats == MAT_GRAVEL] = 3
+            if apron is not None:
+                _, ii = tree.query(V[todo][:, [0, 2]])
+                lat = np.einsum('ij,ij->i', V[todo][:, [0, 2]] - xz[ii], rgt[ii])
+                si = (lat > 0).astype(int)
+                beyond = np.abs(lat) - hw[ii]
+                lim = apron[ii, si]
+                got[np.isin(mats, list(paving)) & (lim > 0) & (beyond > -0.25) & (beyond <= lim + 0.25)] = 4
             out[todo] = got
             for j, g in zip(todo, got):
                 cache[tuple(keys[j])] = g
@@ -5559,7 +5711,8 @@ def ground_kinds(extra, soup, off, paved_extra=()):
         Kv = np.where(Kv == 0, B[:, None], Kv)
         Kc = np.where(Kc == 0, B, Kc)
         e = np.stack([np.linalg.norm(T[:, a, [0, 2]] - T[:, b, [0, 2]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], 1)
-        done = (Kv == Kc[:, None]).all(1) | (e.max(1) <= GROUND_KIND_PIECE_M)
+        piece = np.where((Kv == 4).any(1) | (Kc == 4), GROUND_KIND_APRON_PIECE_M, GROUND_KIND_PIECE_M)
+        done = (Kv == Kc[:, None]).all(1) | (e.max(1) <= piece)
         for kk in out_of:
             sel = done & (Kc == kk)
             if sel.any():
@@ -5576,7 +5729,7 @@ def ground_kinds(extra, soup, off, paved_extra=()):
         m_ = (a_ + b_) / 2
         T = np.concatenate([np.stack([a_, m_, c_], 1), np.stack([m_, b_, c_], 1)])
         B = np.concatenate([B, B])
-    names = {1: 'run-off', 2: 'grass', 3: 'gravel'}
+    names = {1: 'run-off', 2: 'grass', 3: 'gravel', 4: 'apron'}
     for kk, (name, extras) in out_of.items():
         if pools[kk]:
             rest.append((name, *indexed_tris(np.concatenate(pools[kk]).reshape(-1, 3) - off), dict(extras)))
@@ -5968,6 +6121,29 @@ def build_from_sources(tid, cfg, args, src):
         log(f'  point to point: finish {finS:.0f} m, road to {endS:.0f} m and from {stS:.0f} m of {L:.0f} m, '
             f'splits {", ".join(f"{v:.0f}" for v in splitS) or "none"}')
 
+    paving_apron = None
+    if cfg.get('pavingEdges') and not p2p:
+        # stretches where the paving beside the lap is track to its far edge: the road widens under it as far as its
+        # centre line can follow, the rest is apron (paving_edges, ground_kinds)
+        far = paving_edges(cfg['pavingEdges'], soup, road_set | kerb_mats | paved_mats, xz, rgt2, width, yc, bank, ds)
+        widen = paving_widen(far, ds)
+        xz, width, L, paving_apron = widen_lap_edges(xz, width, widen, far - widen)
+        ds = L / n
+        tan2 = cl.tangents(xz)
+        rgt2 = cl.rights(tan2)
+        _, ia = tree_ai.query(xz)
+        yc, yprof, bank = sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai[ia], ds,
+                                                    crest_r=float(cfg.get('crestMinRadiusM', 400.0)),
+                                                    sigma=float(cfg.get('profileSmoothSamples', 1.5)), **profile_kw)
+        for si, side in enumerate(('left', 'right')):
+            on = far[:, si] > 0
+            if on.any():
+                k_on = np.where(on)[0]
+                log(f'  paving edges, {side}: paving to {far[on, si].max():.1f} m past the edge over samples '
+                    f'{k_on[0]}..{k_on[-1]} (median {np.median(far[on, si]):.1f} m), the road widened by up to '
+                    f'{widen[:, si].max():.1f} m (median {np.median(widen[on, si]):.1f}), apron past it up to '
+                    f'{paving_apron[:, si].max():.1f} m; width now to {width.max():.1f} m')
+
     # 5. Kerbs, runoff, gravel, grass, walls
     walls = bt.wall_raster(R, T_wall, np.zeros(len(T_wall), np.int32), 0.35) if len(T_wall) else {
         'mask': np.zeros((R.H, R.W), bool),
@@ -6310,6 +6486,12 @@ def build_from_sources(tid, cfg, args, src):
             rows = bt.upsample_rows(k_rows, *rows)
             log(f'  collider rows: {len(xz)} -> {len(rows[0])}, heights curved between the samples')
         c_xz, c_rgt, c_yprof, c_width, c_bank, c_kL, c_kR, c_run, c_grav, c_wall, c_open, c_closure = rows
+        c_apron = None
+        if paving_apron is not None:
+            f_r = np.arange(len(c_xz)) * (n / len(c_xz))
+            i_r = np.floor(f_r).astype(int)
+            t_r = (f_r - i_r)[:, None]
+            c_apron = paving_apron[i_r] * (1 - t_r) + paving_apron[(i_r + 1) % n] * t_r
         pit_cl = data.get('pitLane', {}).get('centerline') or []
         pit_lane_xz = (np.array([[p[0] + off[0], p[2] + off[2]] for p in pit_cl], dtype=float) if len(pit_cl) >= 2 else None)
         extra = bt.collider_meshes(
@@ -6353,9 +6535,10 @@ def build_from_sources(tid, cfg, args, src):
                                  scan_surfaces=bool(cfg.get('scanRunoff')), smooth=cfg.get('modRoadSmooth'))
         elif cfg.get('modRoadSurface'):
             use_mod_road_surface(extra, phys_tris['road'], off, c_xz, c_rgt, c_width)
-        if cfg.get('pavedOffLap'):
+        if cfg.get('pavedOffLap') or c_apron is not None:
             # after the heights are final: the faces are only renamed and cut, their surface kept
-            extra = ground_kinds(extra, soup, off, (MAT_ROAD, MAT_KERB))
+            extra = ground_kinds(extra, soup, off, c_xz, c_rgt, c_width,
+                                 (MAT_ROAD, MAT_KERB) if cfg.get('pavedOffLap') else (), c_apron)
         if cfg.get('fillGround'):
             extra = fill_ground(extra, soup, off, c_xz, c_width, float(cfg['fillGround']))
         if physics_only:

@@ -135,6 +135,10 @@ RF1_TRACKS = {
             # the infield's other roads join the course before Turn 6 (and beside it): the width across them is
             # not the road's (build_blender_track.model_sources)
             'sideRoadWidths': True,
+            # past the International Horseshoe a side road merges into the course from the left, a yellow kerb
+            # (the gore) between them: drivers run out over the gore onto it, so the lap's left edge there is the
+            # side road's far edge (paving_edges); the side road further off stays run-off
+            'pavingEdges': [{'from': 1020, 'to': 1100, 'side': 'left'}],
             # the infield's side roads and the loops the road course doesn't use are the course's road map off the
             # lap: paved run-off, not the grass the bands called them (ground_kinds)
             'pavedOffLap': True,
