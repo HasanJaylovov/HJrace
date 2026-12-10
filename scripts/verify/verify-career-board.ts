@@ -16,7 +16,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { handleApi, onlineConfig } from "../../cloudflare/api/index";
+import { handleApi, onlineConfig, type SharedEdgeCache } from "../../cloudflare/api/index";
 import { MAX_POSTS_PER_HOUR } from "../../cloudflare/api/career-board";
 import { careerBoardPayload, type CareerBoardPayload, type CareerBoardRow } from "../../src/lib/career/board-payload";
 import type { D1Database, D1PreparedStatement, Env, RateLimit } from "../../cloudflare/api/types";
@@ -82,11 +82,11 @@ function makeWorld(vars: Record<string, string> = { ONLINE_BOARD: "on", ONLINE_C
 
 const SITE = "https://librecorsa.org";
 let ipSeq = 1;
-async function api(w: World, path: string, init: RequestInit & { ip?: string } = {}): Promise<{ status: number; body: Record<string, unknown>; headers: Headers }> {
+async function api(w: World, path: string, init: RequestInit & { ip?: string; edge?: SharedEdgeCache } = {}): Promise<{ status: number; body: Record<string, unknown>; headers: Headers }> {
   const url = new URL(`${SITE}${path}`);
   const headers = new Headers(init.headers);
   headers.set("CF-Connecting-IP", init.ip ?? `10.0.0.${ipSeq++ % 250}`);
-  const res = await handleApi(new Request(url, { ...init, headers }), w.env, url);
+  const res = await handleApi(new Request(url, { ...init, headers }), w.env, url, { statsCache: init.edge });
   return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown>, headers: res.headers };
 }
 
@@ -185,6 +185,37 @@ async function main(): Promise<void> {
     check("the drill-down: its seasons and rounds", d.status === 200 && detail?.seasons.length === v2.length && detail.seasons.every((s, i) => s.rounds.length === (v2[i] as { rounds: unknown[] }).rounds.length));
     check(`…one query (${detailQueries}), shared for a minute`, detailQueries === 1 && (d.headers.get("Cache-Control") ?? "").includes("max-age=60"));
     check("…404 for a career not on the board", (await api(w, `/api/careers/${road.id}?name=Someone%20Else`)).status === 404);
+
+    // Through the Worker's shared answer cache (index.ts `cachedSharedAnswer`), as the lap board's pages are
+    const store = new Map<string, string>();
+    const edge: SharedEdgeCache = {
+      match: async (req) => {
+        const hit = store.get(req.url);
+        return hit === undefined ? undefined : new Response(hit, { status: 200 });
+      },
+      put: async (req, res) => void store.set(req.url, await res.text()),
+    };
+    const reads = async (path: string) => {
+      const before = w.db.queries;
+      const r = await api(w, path, { edge });
+      return { r, queries: w.db.queries - before };
+    };
+    const page = "/api/careers?discipline=road&limit=20&junk=1";
+    const first = await reads(page);
+    const again = await reads("/api/careers?discipline=road&limit=20&junk=2");
+    check("the edge cache: a board page read once, then kept (junk in the query ignored)", first.queries > 0 && again.queries === 0 && JSON.stringify(again.r.body) === JSON.stringify(first.r.body));
+    const otherPage = await reads("/api/careers?discipline=road&limit=20&offset=1");
+    check("…another page is its own", otherPage.queries > 0);
+    const mine = await reads("/api/careers?discipline=road&limit=20&name=Ayrton%20Test");
+    const mineAgain = await reads("/api/careers?discipline=road&limit=20&name=Ayrton%20Test");
+    check("…a page with a name is never kept", mine.queries > 0 && mineAgain.queries > 0 && mineAgain.r.headers.get("Cache-Control") === "no-store");
+    const det = `/api/careers/${road.id}?name=Ayrton%20Test`;
+    const d1 = await reads(det);
+    const d2 = await reads(det);
+    check("…a career's seasons read once, then kept", d1.queries === 1 && d2.queries === 0 && d2.r.status === 200 && JSON.stringify(d2.r.body) === JSON.stringify(d1.r.body));
+    const gone1 = await reads(`/api/careers/${road.id}?name=Someone%20Else`);
+    const gone2 = await reads(`/api/careers/${road.id}?name=Someone%20Else`);
+    check("…a 404 is never kept", gone1.r.status === 404 && gone2.r.status === 404 && gone2.queries === 1);
   }
 
   // ---- Forgeries over HTTP

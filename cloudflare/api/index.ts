@@ -889,14 +889,20 @@ export async function handleApi(request: Request, env: Env, url: URL, inject: Ap
       if (request.method === "GET") {
         if (await overLimit(env.PROFILE_LIMIT, request, "career:")) return json({ ok: false, code: "limited", error: "Too many requests, try again shortly" }, 429, origin);
         if (path === "/api/careers") {
+          // A page without a name is the same for everyone: served through the Cache API like the lap board's. One
+          // with a name says where that driver stands now
+          if (!url.searchParams.has("name")) {
+            const cacheKey = canonicalKey("/api/careers", url.searchParams, ["discipline", "limit", "offset"]);
+            return await cachedSharedAnswer(cacheKey, SHARED_ANSWER_S.careers, origin, () => listCareers(db, url), inject.statsCache);
+          }
           const answer = await listCareers(db, url);
-          // A page without a name is the same for everyone; one with a name says where that driver stands now
-          return json(answer.body, answer.status, origin, url.searchParams.has("name") ? 0 : SHARED_ANSWER_S.careers);
+          return json(answer.body, answer.status, origin, 0);
         }
         const id = /^\/api\/careers\/([^/]+)$/.exec(path);
         if (id) {
-          const answer = await careerDetail(db, url, id[1]);
-          return json(answer.body, answer.status, origin, SHARED_ANSWER_S.career);
+          // One career's seasons, the same for everyone who opens it
+          const cacheKey = canonicalKey(`/api/careers/${encodeURIComponent(id[1])}`, url.searchParams, ["name"]);
+          return await cachedSharedAnswer(cacheKey, SHARED_ANSWER_S.career, origin, () => careerDetail(db, url, id[1]), inject.statsCache);
         }
       }
       return json({ ok: false, code: "notFound", error: "Not found" }, 404, origin);
