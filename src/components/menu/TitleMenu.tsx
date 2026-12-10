@@ -639,22 +639,6 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
-          {carListed("ferrari-488-gte") ? (
-            <CreditRow title="Ferrari 488 GTE Evo">
-              {tx("workDataSoundLiveries", { car: "Ferrari 488 GTE Evo", author: "Yezhrod", data: "Kallig", sound: "CorsaMode", liveries: "RaevnXIII" })}
-              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
-              {SEP}
-              {tx("usedWithPermission")}
-            </CreditRow>
-          ) : null}
-          {carListed("nissan-gtr-gt1") ? (
-            <CreditRow title="Nissan GT-R NISMO GT1">
-              {tx("reworkWork", { car: "Nissan GT-R NISMO GT1", author: "Yezhrod" })}
-              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
-              {SEP}
-              {tx("usedWithPermission")}
-            </CreditRow>
-          ) : null}
           {carListed("zonda-c12r") ? (
             <CreditRow title="Pagani Zonda C12R">
               {tx("m6Work", { car: "Pagani Zonda C12R", author: "Exzzeria" })} (
@@ -719,6 +703,30 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
+          {carListed("porsche-911-rsr") ? (
+            <CreditRow title="Porsche 911 RSR">
+              {tx("m6Work", { car: "Porsche 911 RSR", author: "Yezhrod" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("ferrari-488-gte") ? (
+            <CreditRow title="Ferrari 488 GTE Evo">
+              {tx("workDataSoundLiveries", { car: "Ferrari 488 GTE Evo", author: "Yezhrod", data: "Kallig", sound: "CorsaMode", liveries: "RaevnXIII" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
+          {carListed("nissan-gtr-gt1") ? (
+            <CreditRow title="Nissan GT-R NISMO GT1">
+              {tx("reworkWork", { car: "Nissan GT-R NISMO GT1", author: "Yezhrod" })}
+              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
+              {SEP}
+              {tx("usedWithPermission")}
+            </CreditRow>
+          ) : null}
           {carListed("cat04") ? (
             <CreditRow title="ETSEIB Motorsport CAT04">
               {tx("m6Work", { car: "ETSEIB Motorsport CAT04", author: "iballobar13" })} (
@@ -727,14 +735,6 @@ const Credits: React.FC = () => {
               {tx("usedWithPermission")}
               {SEP}
               {tx("gearboxBy", { name: "iballobar13" })}
-            </CreditRow>
-          ) : null}
-          {carListed("porsche-911-rsr") ? (
-            <CreditRow title="Porsche 911 RSR">
-              {tx("m6Work", { car: "Porsche 911 RSR", author: "Yezhrod" })}
-              {store ? null : <> ({out("https://www.patreon.com/cw/yezhrod")("Patreon")})</>}
-              {SEP}
-              {tx("usedWithPermission")}
             </CreditRow>
           ) : null}
           {carListed("liana") ? (
