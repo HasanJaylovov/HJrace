@@ -147,6 +147,56 @@ RF1_TRACKS = {
             'fillGround': 35.0,
         },
     },
+    'daytona_oval': {
+        'folder': 'Daytona',
+        'layout': 'DaytonaOval',
+        'roles': DAYTONA_ROLES,
+        # the AI's pit path leaves the lap in Turn 4 and crosses the banking to the apron (on_pit_lane)
+        'pitOffLapRoad': True,
+        # the lap is the banking, the tri-oval and the back straight: every road map off it is paved run-off (the
+        # apron below the banking, the road course's infield roads, the Horseshoe and the Bus Stop) (off_lap_runoff)
+        'offLapRunoff': r'^ROAD_TARMAC|^ROAD_LIGHT$|^ROAD1$|^ROAD_ROUGH$',
+        'settings': {
+            'name': 'Daytona International Speedway',
+            'layout': 'Oval',
+            'country': 'United States',
+            'city': 'Daytona Beach',
+            'type': 'oval',
+            'baseAltitudeM': 3,
+            'pitboxes': 20,
+            'description': "Daytona International Speedway's tri-oval: the 31° banking of Turns 1 and 2, the long back "
+                           "straight, the banking of Turns 3 and 4 and the 18° tri-oval past the pits to the line.",
+            'credit': {
+                'title': 'Daytona',
+                'author': 'joaozinfilipin373',
+                'url': 'https://www.overtake.gg/downloads/daytona.81385/',
+                'short': None,
+                'license': 'Used with permission',
+                'licenseUrl': 'https://www.overtake.gg/downloads/daytona.81385/',
+            },
+            # the lap's inside edge is the double yellow line round the oval (drawn, not driven: YELLOWLINE), the line
+            # itself track: a car with all four wheels below it, on the apron, is off. The AIW's widths put the edge
+            # from 0.4 m below the line to 1.5 m above it (port_ac_track.edge_lines)
+            'edgeLines': [{'material': '^YELLOWLINE$', 'side': 'left'}],
+            # Turns 1 and 2 are one banked bend, as are Turns 3 and 4: each split where it has turned half its angle
+            # (the tri-oval's dogleg, R 500-900 m, is no turn)
+            'turnSplitAtM': [1080.0, 2930.0],
+            # the road course's switches, for the same banking (see 'daytona')
+            'colliderRowsPerSample': 5,
+            'maxCrossfall': 0.7,
+            'roadResidualM': 1.5,
+            'bankedWalls': True,
+            'modRoadSurface': 'rows',
+            'modRoadSmooth': {'facetM': 1.5, 'waveM': 12.0, 'toleranceM': 0.02, 'roundM': 3.0},
+            'scanRunoff': True,
+            'pavedOffLap': True,
+            'fillGround': 35.0,
+            # the Bus Stop's rumble strips beside the back straight are the road course's: off the oval's lap they are
+            # paved run-off, not kerb (build_ac_kerb_mesh), and the oval has no kerbs of its own (corner kerbs)
+            'scanKerbs': False,
+            'cornerKerbs': False,
+        },
+    },
     'valencia': {
         'folder': 'ValenciaF1',
         'layout': '2025',
