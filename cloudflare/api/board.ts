@@ -673,7 +673,7 @@ async function keptAllCarsBoard(
   if (nameKey) {
     const meSub = `(SELECT lap_time_ms AS t, created_at AS c, lap_id AS i FROM ${bestTable} WHERE ${where} AND name_key = ? ORDER BY ${order} LIMIT 1)`;
     statements.push(
-      db.prepare(`SELECT l.* FROM ${bestTable} b JOIN laps l ON l.id = b.lap_id WHERE ${where} AND b.name_key = ? ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT 1`).bind(...binds, nameKey),
+      db.prepare(`SELECT l.* FROM (SELECT lap_id FROM ${bestTable} WHERE ${where} AND name_key = ? ORDER BY ${order} LIMIT 1) b JOIN laps l ON l.id = b.lap_id`).bind(...binds, nameKey),
       db
         .prepare(
           `WITH me AS ${meSub}, b AS (${best}) SELECT COALESCE(SUM(b.lap_time_ms < me.t), 0) AS ahead, MAX(CASE WHEN b.lap_time_ms < me.t THEN b.lap_time_ms END) AS above, COALESCE(SUM((b.lap_time_ms, b.created_at, b.lap_id) < (me.t, me.c, me.i)), 0) AS before FROM me JOIN b ON b.rn = 1`,
