@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Carros de equipes de Fórmula",
+    "unnamedModCar": "{car} (carro mod)",
     "lapNoLongerSaved": "Esta volta não está mais salva aqui",
     "nameNotChanged": "Não foi possível alterar o nome",
     "madeUpNameTaken": "{taken} já pertence a outro piloto, então suas voltas agora são enviadas como {name}. Você pode mudar isso a qualquer momento em Configurações.",

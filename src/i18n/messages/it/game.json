@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Auto dei team di Formula",
+    "unnamedModCar": "{car} (auto mod)",
     "lapNoLongerSaved": "Questo giro non è più salvato qui",
     "nameNotChanged": "Impossibile cambiare il nome",
     "madeUpNameTaken": "{taken} appartiene già a un altro pilota, quindi ora i tuoi giri vengono caricati come {name}. Puoi cambiarlo quando vuoi nelle Impostazioni.",
