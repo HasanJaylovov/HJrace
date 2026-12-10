@@ -178,6 +178,12 @@ export interface WiperSpec {
    * (CarExtAnimations) is left to it
    */
   modelWiper?: boolean;
+  /**
+   * The blade parks in the middle of its sweep and turns `sweepDeg` to each side: a stroke goes out to one side, back
+   * through park and out to the other (a blade parked standing up the middle of the screen, as on many prototypes and
+   * GT racers). Otherwise it parks at one end and turns `sweepDeg` to the other
+   */
+  centred?: boolean;
 }
 
 /** One blade from the bottom middle, parked towards the passenger, sweeping across the driver's view */
@@ -222,11 +228,35 @@ export function mirrorWiper(spec: WiperSpec): WiperSpec {
   };
 }
 
-/** Blade angle (degrees, windscreen frame) at a wiper phase 0..1 (0 parked, 0.5 the far end), eased at both ends */
+/**
+ * Blade angle (degrees, windscreen frame) at a wiper phase 0..1 (0 parked, 0.5 the far end), eased at both ends. A
+ * centred blade reaches one end at 0.25, passes back through park at 0.5 and reaches the other end at 0.75: the same
+ * crank's swing between its two ends, a quarter of a turn on
+ */
 export function wiperBladeDeg(spec: WiperSpec, phase: number): number {
+  if (spec.centred) return spec.parkDeg + spec.sweepDeg * Math.sin(2 * Math.PI * phase);
   const tri = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
   const eased = 0.5 - 0.5 * Math.cos(Math.PI * THREE.MathUtils.clamp(tri, 0, 1));
   return spec.parkDeg + spec.sweepDeg * eased;
+}
+
+const ONE_SIDED_TURNS = [0.5] as const;
+const CENTRED_TURNS = [0.25, 0.75] as const;
+
+/** The phases at which a stroke turns round: the far end for a blade parked at one end, each end for a centred one */
+export function wiperTurns(spec: WiperSpec): readonly number[] {
+  return spec.centred ? CENTRED_TURNS : ONE_SIDED_TURNS;
+}
+
+/** Where the stroke under way at `phase` started (degrees): park, or the end the blade last turned round at */
+export function wiperStrokeStartDeg(spec: WiperSpec, phase: number): number {
+  if (!spec.centred) return phase < 0.5 ? spec.parkDeg : spec.parkDeg + spec.sweepDeg;
+  return phase < 0.25 ? spec.parkDeg : phase < 0.75 ? spec.parkDeg + spec.sweepDeg : spec.parkDeg - spec.sweepDeg;
+}
+
+/** The arc the blades sweep over (degrees): its start and its signed span */
+export function wiperArcDeg(spec: WiperSpec): readonly [number, number] {
+  return spec.centred ? [spec.parkDeg - spec.sweepDeg, 2 * spec.sweepDeg] : [spec.parkDeg, spec.sweepDeg];
 }
 
 // ---------------------------------------------------------------------------
@@ -2559,12 +2589,11 @@ export class WindscreenWaterPass extends Pass {
       }
       this.wiperPhaseShown = f.wiperPhase;
       this.wiperDegNow = wiperBladeDeg(spec, f.wiperPhase);
-      const outStroke = f.wiperPhase < 0.5;
-      const from = outStroke ? spec.parkDeg : spec.parkDeg + spec.sweepDeg;
       this.wipe.set(
-        THREE.MathUtils.degToRad(from),
+        THREE.MathUtils.degToRad(wiperStrokeStartDeg(spec, f.wiperPhase)),
         THREE.MathUtils.degToRad(this.wiperDegNow),
-        THREE.MathUtils.degToRad(Math.abs(spec.sweepDeg) * 2 * this.wiperPhaseRate),
+        // The blade's mean angular speed: twice its sweep a turn (out and back), four times for a centred one
+        THREE.MathUtils.degToRad(Math.abs(spec.sweepDeg) * 2 * wiperTurns(spec).length * this.wiperPhaseRate),
         0
       );
     }
@@ -2682,7 +2711,7 @@ export class WindscreenWaterPass extends Pass {
   }
 
   /**
-   * The blades' sweeps from the phase last swept to `phase`, split where the stroke turns round (at the far end, and at
+   * The blades' sweeps from the phase last swept to `phase`, split where the stroke turns round (wiperTurns, and at
    * park), so a blade turning between two frames still wipes to the end of its stroke and leaves the water it pushed
    * there. Empty when the blades did not move (or there are none)
    */
@@ -2701,11 +2730,16 @@ export class WindscreenWaterPass extends Pass {
       out.push({ pivots: spec.pivots.map(([px, py]) => [px * field.width, py * h] as const), inner: spec.inner * h, outer: spec.outer * h, fromDeg, toDeg });
       this.wiperDeg = toDeg;
     };
+    const turns = wiperTurns(spec);
     const span = (a: number, b: number) => {
-      if (a < 0.5 && b > 0.5) {
-        add(a, 0.5);
-        add(0.5, b);
-      } else add(a, b);
+      let from = a;
+      for (const t of turns) {
+        if (from < t && b > t) {
+          add(from, t);
+          from = t;
+        }
+      }
+      add(from, b);
     };
     // The phase runs up and wraps to 0 at park at the end of a stroke
     if (phase > prev) span(prev, phase);
@@ -2794,7 +2828,10 @@ export class WindscreenWaterPass extends Pass {
     // Mist creeps in from the glass's edges in the rain, more standing still (less air through the cabin)
     u.uMist.value = THREE.MathUtils.clamp(f.rain * 1.2 + f.spray * 0.5, 0, 1) * (0.55 + 0.45 * (1 - THREE.MathUtils.smoothstep(fwd, 5, 40)));
     const spec = this.wiper;
-    if (spec) u.uWipeArc.value.set(THREE.MathUtils.degToRad(spec.parkDeg), THREE.MathUtils.degToRad(spec.sweepDeg));
+    if (spec) {
+      const [arcFrom, arcSpan] = wiperArcDeg(spec);
+      u.uWipeArc.value.set(THREE.MathUtils.degToRad(arcFrom), THREE.MathUtils.degToRad(arcSpan));
+    }
   }
 
   private stepVisor(dt: number, f: WindscreenWaterFrame): void {
