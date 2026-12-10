@@ -5442,6 +5442,15 @@ GROUND_KIND_PIECE_M = 1.0
 # a point with none of the mod's ground under it (a painted line lies in a gap in the tarmac, Daytona's yellow line
 # round the oval) takes the kind most of the ground this far round it has (m)
 GROUND_KIND_GAP_M = 0.6
+# `fillGround`: the mod's ground is cut where a surface covers part of a triangle, down to pieces this long (m); the
+# pieces lie this far under the mod's height, so where one and a surface overlap at their edges the surface is the
+# ground; the surfaces' cover is measured on a grid this fine (m)
+FILL_GROUND_PIECE_M = 1.0
+FILL_GROUND_SINK_M = 0.02
+FILL_GROUND_CELL_M = 0.25
+# `fillGround`: a face of the mod's ground standing this far or more over another (m) is the top of a wall or a post
+# the mod's drivable meshes have (Daytona's SAFER barrier 0.9 m up, its posts 4.7 m), not ground
+FILL_GROUND_OVER_M = 0.3
 
 
 def indexed_tris(V):
@@ -5544,6 +5553,116 @@ def ground_kinds(extra, soup, off, paved_extra=()):
         f'{sum(len(np.concatenate(v)) if v else 0 for v in pools.values())} pieces; moved: '
         + ', '.join(f'{names[a]} to {names[b]} {v}' for (a, b), v in sorted(moved.items())))
     return rest
+
+
+def fill_ground(extra, soup, off, xz, width, reach_m):
+    """`fillGround`: the mod's ground within `reach_m` of the lap's edge that no physics surface covers, physics ground
+    of its own kind: run-off over its road, kerbs and paving (off the lap's road, as pavedOffLap has it), grass,
+    gravel. The bands reach only so far: inside a bend they stop short of its turning radius (a loop inside a hairpin
+    had none, with a hole 4 m across in it), elsewhere 12 m behind a barrier or 23-40 m out where there is none. The
+    mod's triangles as they are, cut where a surface covers part of one (its longest edge halved) down to
+    FILL_GROUND_PIECE_M, a piece at a surface's edge kept (FILL_GROUND_SINK_M under the mod's height: the surface over
+    it is the ground) so no gap opens between them; not the tops of walls and posts (FILL_GROUND_OVER_M). `xz`,
+    `width`: the collider's rows (source space)"""
+    cell = FILL_GROUND_CELL_M
+    kind_of = {1: 'Track_Surface_Runoff', 2: 'Track_Surface_Grass', 3: 'Track_Surface_Gravel'}
+    surf = [np.asarray(P, float)[np.asarray(F, np.int64).reshape(-1, 3)] + off for name, P, F, _ in extra
+            if (name.startswith('Track_Surface_') or name == 'Track_Collider_Road') and len(F)]
+    Ts = np.concatenate(surf)[:, :, [0, 2]]
+    # the mod's ground near the lap: a triangle with a corner or its middle within reach of the lap's edge
+    T = soup.t.astype(float)
+    mats = soup.mat
+    tree = cKDTree(xz)
+    near = np.zeros(len(T), bool)
+    for pts in (T[:, 0], T[:, 1], T[:, 2], T.mean(1)):
+        d, ii = tree.query(pts[:, [0, 2]])
+        near |= d - width[ii] / 2 <= reach_m
+    T, mats = T[near], mats[near]
+    lo = np.minimum(Ts.reshape(-1, 2).min(0), T[:, :, [0, 2]].reshape(-1, 2).min(0)) - 2.0
+    hi = np.maximum(Ts.reshape(-1, 2).max(0), T[:, :, [0, 2]].reshape(-1, 2).max(0)) + 2.0
+    W, H = int((hi[0] - lo[0]) / cell) + 1, int((hi[1] - lo[1]) / cell) + 1
+    cov = np.zeros((H, W), np.uint8)
+    for q in np.round((Ts - lo) / cell).astype(np.int32):
+        cv2.fillConvexPoly(cov, q, 1)
+    # a cell at a surface's edge counts as open: the pieces there are kept, under the surface, rather than left out
+    cov = cv2.erode(cov, np.ones((3, 3), np.uint8))
+
+    def open_cells(tri):
+        """cells inside the triangle (x, z), and of them not covered"""
+        q = (tri - lo) / cell
+        x0, z0 = np.floor(q.min(0)).astype(int)
+        x1, z1 = np.ceil(q.max(0)).astype(int)
+        x0, z0, x1, z1 = max(x0, 0), max(z0, 0), min(x1, W - 1), min(z1, H - 1)
+        loc = np.zeros((z1 - z0 + 1, x1 - x0 + 1), np.uint8)
+        cv2.fillConvexPoly(loc, np.round(q - (x0, z0)).astype(np.int32), 1)
+        inside = loc.astype(bool)
+        n_in = int(inside.sum())
+        if n_in == 0:
+            c = np.round(q.mean(0)).astype(int)
+            return 1, int(not cov[min(max(c[1], 0), H - 1), min(max(c[0], 0), W - 1)])
+        return n_in, int((inside & (cov[z0:z1 + 1, x0:x1 + 1] == 0)).sum())
+
+    kinds = np.zeros(len(T), np.int8)
+    kinds[np.isin(mats, [MAT_RUNOFF, MAT_ROAD, MAT_KERB])] = 1
+    kinds[mats == MAT_GRASS] = 2
+    kinds[mats == MAT_GRAVEL] = 3
+    pools = {kk: [] for kk in kind_of}
+    whole = cut = 0
+    tops = 0
+    for tri, kk in zip(T, kinds):
+        if not kk:
+            continue
+        mid = tri.mean(0)
+        if any(h[0] < mid[1] - FILL_GROUND_OVER_M for h in soup.hits(mid[0], mid[2])):
+            tops += 1
+            continue
+        stack = [tri]
+        while stack:
+            t3 = stack.pop()
+            n_in, n_open = open_cells(t3[:, [0, 2]])
+            if n_open == 0:
+                continue
+            e = np.linalg.norm(t3[[1, 2, 0]][:, [0, 2]] - t3[:, [0, 2]], axis=1)
+            if n_open == n_in or e.max() <= FILL_GROUND_PIECE_M:
+                pools[kk].append(t3)
+                whole += n_open == n_in and t3 is tri
+                continue
+            cut += 1
+            j = int(e.argmax())
+            a_, b_, c_ = t3[j], t3[(j + 1) % 3], t3[(j + 2) % 3]
+            m_ = (a_ + b_) / 2
+            stack += [np.stack([a_, m_, c_]), np.stack([m_, b_, c_])]
+    added = {}
+    out = []
+    for name, P, F, extras in extra:
+        kk = next((k for k, v in kind_of.items() if v == name), None)
+        if kk and pools[kk]:
+            V = np.concatenate(pools[kk]).reshape(-1, 3) - off
+            V[:, 1] -= FILL_GROUND_SINK_M
+            # faces up
+            Tv = V.reshape(-1, 3, 3)
+            fn = np.cross(Tv[:, 1] - Tv[:, 0], Tv[:, 2] - Tv[:, 0])
+            Tv[fn[:, 1] < 0] = Tv[fn[:, 1] < 0][:, ::-1]
+            Vi, Fi = indexed_tris(Tv.reshape(-1, 3))
+            P2 = np.concatenate([np.asarray(P, float), Vi])
+            F2 = np.concatenate([np.asarray(F, np.uint32), Fi + len(P)])
+            out.append((name, P2, F2, extras))
+            ab, ac = Tv[:, 1] - Tv[:, 0], Tv[:, 2] - Tv[:, 0]
+            a = 0.5 * np.abs(ab[:, 0] * ac[:, 2] - ab[:, 2] * ac[:, 0]).sum()
+            added[name] = (len(Tv), a)
+            pools[kk] = []
+        else:
+            out.append((name, P, F, extras))
+    for kk, v in pools.items():
+        if v:
+            V = np.concatenate(v).reshape(-1, 3) - off
+            V[:, 1] -= FILL_GROUND_SINK_M
+            out.append((kind_of[kk], *indexed_tris(V), {'surface': kind_of[kk].split('_')[-1].lower()}))
+            added[kind_of[kk]] = (len(V) // 3, 0.0)
+    log(f'  ground filled within {reach_m:.0f} m of the lap\'s edge: {whole} of the mod\'s triangles whole, {cut} cut, '
+        f'{tops} tops of walls and posts left out; '
+        + ', '.join(f'{k[len("Track_Surface_"):]} {n} faces {a / 1000:.1f}k m²' for k, (n, a) in added.items()))
+    return out
 
 
 def write_physics_glb(extra_meshes, out_path):
@@ -6206,6 +6325,8 @@ def build_from_sources(tid, cfg, args, src):
         if cfg.get('pavedOffLap'):
             # after the heights are final: the faces are only renamed and cut, their surface kept
             extra = ground_kinds(extra, soup, off, (MAT_ROAD, MAT_KERB))
+        if cfg.get('fillGround'):
+            extra = fill_ground(extra, soup, off, c_xz, c_width, float(cfg['fillGround']))
         if physics_only:
             write_physics_glb(extra, os.path.join(out_dir, f'{tid}.physics.glb'))
             return data

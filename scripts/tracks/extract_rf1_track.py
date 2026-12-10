@@ -138,6 +138,9 @@ RF1_TRACKS = {
             # the infield's side roads and the loops the road course doesn't use are the course's road map off the
             # lap: paved run-off, not the grass the bands called them (ground_kinds)
             'pavedOffLap': True,
+            # and the ground the bands don't reach (inside the Horseshoe's inner loop, 23-40 m out) is the mod's own
+            # (fill_ground)
+            'fillGround': 35.0,
         },
     },
     'valencia': {
