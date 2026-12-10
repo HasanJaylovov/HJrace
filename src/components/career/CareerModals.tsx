@@ -162,6 +162,9 @@ const SeasonDebriefModal: React.FC<{
 
   const promoCut = series && archive ? promotionPlaces(series, archive.race.gridSize) : (series?.promoteTop ?? 3);
 
+  const keepRacing =
+    run && content && onKeepRacing ? keepRacingTarget(run, content, record) : null;
+
   return (
     <Modal
       open
@@ -178,12 +181,19 @@ const SeasonDebriefModal: React.FC<{
               {tx("seasonNumber", { season: seasonNumber })}
             </Badge>
           ) : null}
-          <span className="lc-hint">{tx("attemptBadge", { attempt: record.attempt, max: MAX_ATTEMPTS })}</span>
           <span className="lc-hint">{carTitle(record.car)}</span>
         </div>
       }
       footer={
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {keepRacing ? (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="lc-hint">{tx("keepRacingTitle")}</span>
+              <KeepRacingLinks target={keepRacing} onKeepRacing={onKeepRacing} bare />
+            </span>
+          ) : (
+            <span />
+          )}
           <Button variant="primary" size="md" onClick={onContinue} data-nav-default="">
             {isArchive ? tx("close") : tx("continue")}
           </Button>
@@ -196,11 +206,28 @@ const SeasonDebriefModal: React.FC<{
           <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lc-nub border border-lc-line bg-lc-carbon p-1.5 sm:w-40">
             <SeriesCarThumb carId={record.car} />
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-2">
             <p className="lc-body m-0 text-lc-chalk">{heroLine}</p>
-            <span className="lc-hint">
-              {tx("roundsCount", { count: record.rounds })} · {tx("historyMulligans", { count: record.mulligansUsed })}
-            </span>
+            {promotedDrivers.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="lc-hint me-1">{tx("promotedAlongsideTitle")}</span>
+                {promotedDrivers.map((d) => (
+                  <span
+                    key={d.who}
+                    title={d.number !== null ? `#${d.number} ${d.code}` : d.code}
+                    className="inline-flex items-center gap-1.5 rounded-lc-row border border-lc-line bg-lc-carbon px-2 py-0.5 text-[12px] font-semibold text-lc-fog"
+                  >
+                    <span
+                      aria-hidden
+                      className="h-3 w-1 shrink-0 rounded-full bg-lc-slate"
+                      style={d.color ? { backgroundColor: d.color } : undefined}
+                    />
+                    {d.rank !== null ? <span className="lc-mono text-[11px] text-lc-slate">P{d.rank}</span> : null}
+                    {d.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-0.5 sm:items-end">
@@ -209,12 +236,8 @@ const SeasonDebriefModal: React.FC<{
         </div>
       </Well>
 
-      {run && content && onKeepRacing ? (
-        <KeepRacingLinks target={keepRacingTarget(run, content, record)} onKeepRacing={onKeepRacing} />
-      ) : null}
-
       {/* Compact KPI row */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2.5 lg:grid-cols-6">
         <StatTile label={tx("colPos")} value={`P${record.position}`} />
         <StatTile label={tx("colPoints")} value={format.number(record.points)} />
         <StatTile label={tx("statWins")} value={record.wins} />
@@ -279,12 +302,26 @@ const SeasonDebriefModal: React.FC<{
         </Card>
       ) : null}
 
-      {/* Objectives + Score breakdown */}
+      {/* Final standings | objectives + score breakdown */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        {archive && archive.standings.length > 0 ? (
+          <Card title={tx("seasonFinalStandingsTitle")}>
+            <StandingsTable
+              rows={archive.standings}
+              promotion={promoCut}
+              rivals={rivals}
+              playerName={playerName}
+              playerCode={playerCode}
+              compact
+              showWins
+            />
+          </Card>
+        ) : null}
+
         <div className="flex min-w-0 flex-col gap-4">
           <Card title={tx("seasonObjectivesTitle")}>
             {archive && archive.objectives.length > 0 ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1.5">
                 {archive.objectives.map((obj) => (
                   <Well key={obj.kind} className="flex items-center justify-between gap-2 px-3 py-2">
                     <span className={cx("min-w-0 text-[13px] font-medium", obj.done ? "text-lc-chalk" : "text-lc-slate")}>
@@ -313,45 +350,16 @@ const SeasonDebriefModal: React.FC<{
             )}
           </Card>
 
-          {promotedDrivers.length > 0 ? (
-            <Card title={tx("promotedAlongsideTitle")} description={tx("promotedAlongsideDesc")}>
-              <div className="flex flex-col gap-1.5">
-                {promotedDrivers.map((d) => (
-                  <Well key={d.who} className="flex items-center justify-between gap-2.5 px-3 py-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden
-                        className="h-4 w-1 shrink-0 rounded-full bg-lc-slate"
-                        style={d.color ? { backgroundColor: d.color } : undefined}
-                      />
-                      {d.rank !== null ? <PositionBadge position={d.rank} size="sm" /> : null}
-                      <span className="min-w-0 truncate text-[14px] font-semibold text-lc-chalk">{d.name}</span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {d.number !== null ? (
-                        <span className="lc-mono text-[12px] text-lc-slate">#{d.number}</span>
-                      ) : null}
-                      <span className="lc-mono text-[12px] font-bold text-lc-fog">{d.code}</span>
-                    </div>
-                  </Well>
-                ))}
-              </div>
-            </Card>
-          ) : null}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
           {parts ? (
             <Card title={tx("seasonScoreTitle")}>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1">
                 {scoreLines.map((line) => (
-                  <div key={line.label} className="flex items-center justify-between gap-2 py-0.5 text-[14px]">
+                  <div key={line.label} className="flex items-center justify-between gap-2 py-0.5 text-[13px]">
                     <span className="text-lc-fog">{line.label}</span>
                     <span className="lc-data text-lc-chalk">{format.number(line.value)}</span>
                   </div>
                 ))}
-                <div className="my-1 border-t border-lc-line" />
-                <div className="flex items-center justify-between gap-2 text-[14px]">
+                <div className="flex items-center justify-between gap-2 border-t border-lc-line pt-1.5 text-[13px]">
                   <span className="text-lc-slate">{tx("seasonScoreMult")}</span>
                   <span className="lc-data text-lc-fog">
                     <bdi>× {parts.mult}</bdi>
@@ -363,31 +371,9 @@ const SeasonDebriefModal: React.FC<{
                 </div>
               </div>
             </Card>
-          ) : (
-            <Card title={tx("seasonScoreTitle")}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="lc-row-label">{tx("seasonScoreTotal")}</span>
-                <span className="lc-data text-[20px] text-lc-chalk">{format.number(record.score)}</span>
-              </div>
-            </Card>
-          )}
+          ) : null}
         </div>
       </div>
-
-      {/* Final standings (when archived) */}
-      {archive && archive.standings.length > 0 ? (
-        <Card title={tx("seasonFinalStandingsTitle")}>
-          <StandingsTable
-            rows={archive.standings}
-            promotion={promoCut}
-            rivals={rivals}
-            playerName={playerName}
-            playerCode={playerCode}
-            compact
-            showWins
-          />
-        </Card>
-      ) : null}
     </Modal>
   );
 };
