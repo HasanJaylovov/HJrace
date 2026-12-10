@@ -643,11 +643,14 @@ async function main(): Promise<void> {
       type Kind = { id: string; type?: string };
       const climbs = CHALLENGE_ROTATION.filter((c) => (listed as Kind[]).find((x) => x.id === c.race.trackId)?.type === 'hillclimb');
       check('challenge: no week is on a hill climb', climbs.length === 0, climbs.map((c) => c.trackId).join(', '));
-      check('challenge: every fourth week has no assists, also when the list starts again', CHALLENGE_ROTATION.length % 4 === 0 && CHALLENGE_ROTATION.every((c, i) => (c.assists === 'pro') === (i % 4 === 3)), String(CHALLENGE_ROTATION.length));
+      // The weeks as they come, through the list and twice round again (from 2027-W01, weekly-challenge.ts REPEAT_FROM)
+      const run = Array.from({ length: CHALLENGE_ROTATION.length * 3 }, (_, i) => challengeAt(monday + i * 7 * 86_400_000));
+      const notPro = run.filter((c, i) => (c.assists === 'pro') !== (i % 4 === 3)).map((c) => c.id);
+      check('challenge: every fourth week has no assists, also when the list goes round again', notPro.length === 0, notPro.slice(0, 3).join(', '));
       // A venue's layouts share the start of their id ("okayama", "okayama_piper")
       const venue = (id: string) => id.split('_')[0];
-      const twice = CHALLENGE_ROTATION.filter((c, i) => venue(c.trackId) === venue(CHALLENGE_ROTATION[(i + 1) % CHALLENGE_ROTATION.length].trackId));
-      check('challenge: no venue two weeks running', twice.length === 0, twice.map((c) => c.trackId).join(', '));
+      const twice = run.slice(1).filter((c, i) => venue(c.trackId) === venue(run[i].trackId)).map((c) => `${c.id} ${c.trackId}`);
+      check('challenge: no venue two weeks running, also when the list goes round again', twice.length === 0, twice.slice(0, 3).join(', '));
       const dunsfold = CHALLENGE_ROTATION.filter((c) => c.trackId === 'dunsfold');
       check('challenge: a Dunsfold week\'s races name no car', dunsfold.every((c) => c.race.car === undefined));
       const cars = new Set(CHALLENGE_ROTATION.map((c) => c.vehicle));

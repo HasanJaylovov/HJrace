@@ -1,8 +1,8 @@
 /**
  * Checks of the weekly challenge's list of weeks (src/lib/net/weekly-challenge.ts): the weeks that ran or were announced
  * before the 2027 list came in stay exactly as they were (a frozen copy, written 10 December 2026), the list changes
- * from 2027-W04 on, the real race weekends it was written for fall in their circuits' weeks, and the list ends with
- * 2027 and starts again after it.
+ * from 2027-W04 on, the real race weekends it was written for fall in their circuits' weeks, the list ends with 2027 and
+ * goes round again from 2027-W01 after it, and no week from the 2027 list on is at Dunsfold (the Middle Gear trial's).
  *
  *   npx tsx scripts/verify/verify-weekly-challenge.ts
  */
@@ -54,7 +54,18 @@ const FROZEN = [
   const last = challengeAt(FIRST_MONDAY + (CHALLENGE_ROTATION.length - 1) * WEEK_MS);
   const again = challengeAt(FIRST_MONDAY + CHALLENGE_ROTATION.length * WEEK_MS);
   check('end: the list ends with 2027-W52 (27 December 2027)', last.id === '2027-W52' && last.startsMs === Date.UTC(2027, 11, 27), last.id);
-  check('end: and starts again on 3 January 2028 (2028-W01), at Dunsfold', again.id === '2028-W01' && again.trackId === 'dunsfold' && again.trackId === FROZEN[0].trackId, `${again.id} ${again.trackId}`);
+  // Round again from its 2027-W01 entry, a year of 52 weeks: 2028's weeks are 2027's, a year on
+  const year2027 = Array.from({ length: 52 }, (_, i) => challengeAt(Date.UTC(2027, 0, 4) + i * WEEK_MS));
+  const year2028 = Array.from({ length: 52 }, (_, i) => challengeAt(Date.UTC(2028, 0, 3) + i * WEEK_MS));
+  const shifted = year2028.filter((w, i) => w.trackId !== year2027[i].trackId || w.vehicle !== year2027[i].vehicle || w.assists !== year2027[i].assists || w.id.slice(5) !== year2027[i].id.slice(5));
+  check('end: and goes round again on 3 January 2028 from 2027-W01, week for week', again.id === '2028-W01' && again.trackId === year2027[0].trackId && shifted.length === 0, `${again.id} ${again.trackId}; ${shifted.map((w) => w.id).join()}`);
+  check('end: so the Rolex 24\'s week is Daytona again in 2028 (2028-W04)', challengeById('2028-W04')?.trackId === 'daytona');
+}
+
+// Dunsfold is the permanent Middle Gear trial's alone: no weekly week there from the 2027 list on, nor when it goes round
+{
+  const dunsfold = Array.from({ length: 52 * 4 }, (_, i) => challengeAt(Date.UTC(2027, 0, 25) + i * WEEK_MS)).filter((w) => w.trackId === 'dunsfold' || w.race.trackId === 'dunsfold');
+  check('dunsfold: no week from 2027-W04 to 2030 is at Dunsfold', dunsfold.length === 0, dunsfold.map((w) => w.id).join());
 }
 
 /**

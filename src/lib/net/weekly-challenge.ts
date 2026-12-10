@@ -185,10 +185,10 @@ const weekRules = (week: number): Pick<ChallengeRules, "assists" | "realism"> =>
   week % 4 === 3 ? { assists: "pro", realism: "full" } : { assists: "semi_pro", realism: "standard" };
 
 /**
- * The weeks, in order, then round again: the first entry is the week of 9 November 2026, the last the week of
- * 27 December 2027. Written out by hand, a circuit with a car that belongs there, and where a real race weekend at a
- * circuit falls in one of these weeks, that week is on it in the nearest car. The dates only hold for this first time
- * round: write the next list before this one starts again (Monday 3 January 2028).
+ * The weeks, in order, then round again from 2027-W01 (`REPEAT_FROM`): the first entry is the week of 9 November 2026,
+ * the last the week of 27 December 2027. Written out by hand, a circuit with a car that belongs there, and where a real
+ * race weekend at a circuit falls in one of these weeks, that week is on it in the nearest car. The dates hold for 2027:
+ * write the next list before this one goes round again (Monday 3 January 2028).
  *
  * The weeks up to 18 January 2027 (2027-W03) stay as first written, so no running or announced board changes under its
  * drivers (scripts/verify/verify-weekly-challenge.ts holds them to a frozen copy). From 25 January 2027 (2027-W04) the
@@ -199,7 +199,8 @@ const weekRules = (week: number): Pick<ChallengeRules, "assists" | "realism"> =>
  * week takes one: F1's Saudi round (19-21 Mar) shares Sebring's week, so Jeddah's is Formula E's in April; Okayama's
  * Japan Cup and Wanneroo's Supercars (both 6-8 Aug) share Road America's.
  *
- * Dunsfold is not raced on, so in its weeks the races are at RISE Motordrome's Grand Prix layout in the prototype.
+ * Dunsfold is not raced on, so in its week (the first, 2026-W46) the races are at RISE Motordrome's Grand Prix layout in
+ * the prototype. From 2027 the weeks have no Dunsfold week: only the permanent Middle Gear trial is driven there.
  */
 const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, car?: string])[] = [
   ["dunsfold", "liana"], // 9 Nov 2026
@@ -250,7 +251,7 @@ const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, ca
   ["sachsenring", "amg-gt3"], // 20 Sep: GT3 race weekend, 24-26 Sep
   ["istanbul_park", "lc26"], // 27 Sep: the grand prix, 1-3 Oct
   ["le_mans_82", "mtr-496r"], // 4 Oct
-  ["dunsfold", "liana"], // 11 Oct
+  ["jeddah", "lc25"], // 11 Oct
   ["okayama", "amg-gt3", "bmw-m4-gt3"], // 18 Oct
   ["sachsenring", "mtr-496r"], // 25 Oct
   ["daytona", "amg-gt3", "bmw-m4-gt3"], // 1 Nov
@@ -278,6 +279,19 @@ const FIRST_MONDAY_MS = -3 * DAY_MS;
 const weekIndex = (nowMs: number): number => Math.floor((nowMs - FIRST_MONDAY_MS) / WEEK_MS);
 /** The week the rotation's first entry ran: Monday 9 November 2026 */
 const ROTATION_FIRST_WEEK = weekIndex(Date.UTC(2026, 10, 9));
+/**
+ * Once the list has run out it goes round again from its entry for 2027-W01 (Monday 4 January 2027): the 52 weeks from
+ * there are a year, so their race weekends fall within a day or two of the real ones again, and the weeks of 2026
+ * (Dunsfold's among them) never come back. A multiple of four weeks, so every fourth week stays the one without assists
+ */
+const REPEAT_FROM = 8;
+
+/** The list's entry for week `index` (weeks since the Monday before the epoch) */
+function entryAt(index: number): number {
+  const n = CHALLENGE_ROTATION.length;
+  const i = index - ROTATION_FIRST_WEEK;
+  return i < n ? ((i % n) + n) % n : REPEAT_FROM + ((i - REPEAT_FROM) % (n - REPEAT_FROM));
+}
 
 /** ISO 8601 week of the week starting on `mondayMs`, "2026-W46" (a week belongs to the year of its Thursday) */
 export function isoWeekId(mondayMs: number): string {
@@ -291,8 +305,7 @@ export function isoWeekId(mondayMs: number): string {
 export function challengeAt(nowMs: number): WeeklyChallenge {
   const index = weekIndex(nowMs);
   const startsMs = FIRST_MONDAY_MS + index * WEEK_MS;
-  const n = CHALLENGE_ROTATION.length;
-  const rules = CHALLENGE_ROTATION[(((index - ROTATION_FIRST_WEEK) % n) + n) % n];
+  const rules = CHALLENGE_ROTATION[entryAt(index)];
   const fixed = startsMs >= WEEKLY_FIXED_SETUP_FROM_MS ? { fixedSetup: true as const, timeOfDay: weekTimeOfDayAt(startsMs) } : {};
   return { ...rules, id: isoWeekId(startsMs), startsMs, endsMs: startsMs + WEEK_MS, ...fixed };
 }
