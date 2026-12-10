@@ -13,7 +13,7 @@ import { carAheadOnRoad, earnedAtDetection } from "@/lib/sim/overtaking-rules";
 import { CarDamage } from "@/lib/sim/car-damage";
 import { damageStatusOf, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M } from "@/lib/sim/player-damage";
 import { ClearHold, ContactGuard } from "@/lib/sim/contact-guard";
-import { OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
+import { ghostsOpeningLap, inOpeningLapGhost, OPENING_LAP_GHOST_MAX_M } from "@/lib/sim/mp-contact";
 import { OnlineBlueFlags, type BlueFlagRival } from "@/lib/sim/mp-blue-flags";
 import { LappedGhosts } from "@/lib/sim/lapped-ghost";
 import { classifiedTimeS, raceOrder, type RacerProgress } from "@/lib/sim/race-order";
@@ -661,7 +661,7 @@ export class MultiplayerRace {
         ? start.lightsStartHostMs
         : start.lightsStartHostMs + 5 * LIGHT_INTERVAL_MS + start.holdMs;
     this.guard = start.collisions === "protected" ? new ContactGuard() : null;
-    this.clearHold = start.collisions === "ghost_lap1" || start.collisions === "protected" ? new ClearHold() : null;
+    this.clearHold = ghostsOpeningLap(start.collisions) ? new ClearHold() : null;
     this.stewards = new StewardClient(localPeerId, start.ghostedPeers, start.probationPeers, this.spectating);
     const damageLevel = start.rules?.damage ?? "off";
     this.damage = damageLevel !== "off" ? new CarDamage(damageLevel, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M) : null;
@@ -919,10 +919,15 @@ export class MultiplayerRace {
 
   /**
    * A car at race distance `distM` is past the opening lap's ghost: over the line once, or OPENING_LAP_GHOST_MAX_M into
-   * a lap longer than that (Le Mans), where a whole ghosted lap would be most of a short race
+   * a lap longer than that (Le Mans), where a whole ghosted lap would be most of a short race (`inOpeningLapGhost`)
    */
-  private openingLapDone(distM: number): boolean {
-    return distM >= Math.min(this.lapLengthM, OPENING_LAP_GHOST_MAX_M);
+  openingLapDone(distM: number): boolean {
+    return !inOpeningLapGhost(distM, this.lapLengthM);
+  }
+
+  /** The race's rule ghosts the opening lap (`ghost_lap1`, `protected`): no car touches another until both are past it */
+  get ghostsOpeningLap(): boolean {
+    return ghostsOpeningLap(this.start.collisions);
   }
 
   /** The fair-play rule of an open race (collision rule 'protected'), applied on top of `collisionsActiveWith` */
