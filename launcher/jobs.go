@@ -142,6 +142,10 @@ type jobs struct {
 	tc        *toolchain
 	// scanner reads the archives in the import folder
 	scanner *archiveScanner
+	// site is the launcher's own address (http://127.0.0.1:<port>), which serves the site's mirror: the converter reads
+	// hosted files it needs from it (RISE Motordrome's track data for a car's wheel-force fit), never from a copy of its
+	// own. Empty: none passed on
+	site string
 
 	mu       sync.Mutex
 	last     *job
@@ -1041,6 +1045,10 @@ func (js *jobs) programEnv() []string {
 	}
 	env = append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
 	env = append(env, js.tc.uvEnv()...)
+	if js.site != "" {
+		// Where the converter asks for a hosted file first (scripts/mods/lib/ffb-fit.ts): the mirror, kept for offline
+		env = append(env, "LIBRECORSA_SITE="+js.site)
+	}
 	env = append(env,
 		// The bundle stays as shipped (no __pycache__ beside the scripts)
 		"PYTHONDONTWRITEBYTECODE=1",

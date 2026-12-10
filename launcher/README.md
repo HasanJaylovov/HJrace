@@ -380,7 +380,10 @@ whole first use takes under a minute. The folder, the downloads and the programs
   run: it is only the importer's input.
 - The environment is the launcher's own, not the player's: `PATH` starts with the toolchain's Node and uv, and only
   what a program needs to start (home, temporary folder, language, Windows' system folders) is kept from the player's;
-  `NODE_OPTIONS`, `PYTHONPATH`, uv settings and the like are not passed on.
+  `NODE_OPTIONS`, `PYTHONPATH`, uv settings and the like are not passed on. The launcher adds its own address as
+  `LIBRECORSA_SITE`. A car's wheel-force fit reads RISE Motordrome's track data from there (the site mirror, which
+  keeps it for offline play), else from librecorsa.org, holding it in memory only. Hosted circuits are never shipped in
+  the converter.
 - Its output goes to the job's log only (the last 2000 lines), which the panel shows under "Details".
 - Stopping it stops its whole process tree. On macOS and Linux the group is asked to end, and killed 5 s later if
   it hasn't; the kill is called off once the program has ended, since a group with nothing left frees its id for

@@ -935,6 +935,14 @@ func TestProgramEnvIsItsOwn(t *testing.T) {
 			t.Errorf("no %s", want)
 		}
 	}
+	if strings.Contains(env, "LIBRECORSA_SITE=") {
+		t.Error("a site passed on before the launcher has one")
+	}
+	// The launcher's own address, for the hosted files a conversion reads through the site's mirror
+	js.site = "http://127.0.0.1:4321"
+	if env := strings.Join(js.programEnv(), "\n"); !strings.Contains(env, "LIBRECORSA_SITE=http://127.0.0.1:4321") {
+		t.Error("the launcher's address isn't passed on")
+	}
 }
 
 // A circuit's conversion runs the racing-line mode asked for ("good" without one); a car's takes no line options

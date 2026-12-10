@@ -264,7 +264,10 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "can't create the import folder %s: %v\n", importDir, err)
 	}
 	// The API answers even without the folder (the panel lists it empty): the app's calls (appapi.go) go through it
-	s.enableImports(importDir, newJobs(importDir, modsDir, conv, newToolchain(toolchainDir, runtime.GOOS, runtime.GOARCH)))
+	js := newJobs(importDir, modsDir, conv, newToolchain(toolchainDir, runtime.GOOS, runtime.GOARCH))
+	// The converter reads hosted files through the launcher's own server, so through the site's mirror
+	js.site = "http://" + ln.Addr().String()
+	s.enableImports(importDir, js)
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
