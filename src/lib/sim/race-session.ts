@@ -1113,7 +1113,7 @@ export class MultiplayerRace {
     this.steward = new RaceSteward(
       this.start.id,
       this.start.grid,
-      { enforce: true, judgeContact: true, autoModeration: true, blueFlags: true, lapLengthM: this.lapLengthM },
+      { enforce: true, judgeContact: true, autoModeration: true, blueFlags: true, lapLengthM: this.lapLengthM, ghostOpeningLap: this.ghostsOpeningLap },
       this.lightsOutHostMs,
     );
     // A room's AI cars: judged, so the blame for a contact lands right, but never called
