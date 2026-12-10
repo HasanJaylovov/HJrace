@@ -907,7 +907,28 @@
       "license": "Used with permission",
       "licenseUrl": "https://www.overtake.gg/downloads/daytona.81385/"
     },
-    "type": "circuit",
+    "type": "permanent",
+    "quality": "sim"
+  },
+  {
+    "id": "daytona_oval",
+    "name": "Daytona International Speedway",
+    "layout": "Oval",
+    "country": "United States",
+    "city": "Daytona Beach",
+    "lengthM": 4001.29,
+    "turns": 4,
+    "direction": "anticlockwise",
+    "dataUrl": "/tracks/daytona_oval/track_data.json",
+    "credit": {
+      "title": "Daytona",
+      "author": "joaozinfilipin373",
+      "url": "https://www.overtake.gg/downloads/daytona.81385/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/daytona.81385/"
+    },
+    "type": "oval",
     "quality": "sim"
   }
 ]

@@ -365,8 +365,14 @@ async function overPostLimit(deps: BoardDeps, request: Request, nowMs: number): 
     .prepare("INSERT INTO lap_posts (client_hash, hour, count) VALUES (?, ?, 1) ON CONFLICT (client_hash, hour) DO UPDATE SET count = count + 1 RETURNING count")
     .bind(client, hour)
     .first<{ count: number }>();
-  if (used && used.count === 1) await deps.db.prepare("DELETE FROM lap_posts WHERE hour < ?").bind(hour - 1).run();
   return (used?.count ?? 1) > MAX_POSTS_PER_HOUR;
+}
+
+/** Removes expired hourly upload counters (run on the Worker's hourly cron instead of scanning `lap_posts` on every upload) */
+export async function pruneLapPosts(db: D1Database, nowMs = Date.now()): Promise<number> {
+  const hour = Math.floor(nowMs / 3_600_000);
+  const done = await db.prepare("DELETE FROM lap_posts WHERE hour < ?").bind(hour - 1).run();
+  return Number(done.meta?.changes ?? 0);
 }
 
 /**
@@ -639,6 +645,66 @@ async function keptBoard(
   return body;
 }
 
+/**
+ * All-cars board (no assists/surface/damage narrowing) from the kept per-driver board order (`board_best_realism` when
+ * `realism` is set, else `board_best`): reads one best row per (car, driver) instead of every assists/surface row in
+ * `laps`, and joins full `laps` rows only for the final page, `me`, and `near` rows.
+ */
+async function keptAllCarsBoard(
+  db: D1Database,
+  track: string,
+  event: string,
+  version: number,
+  opts: { limit: number; offset: number; near: number; nameKey: string; realism?: SimRealism },
+): Promise<Record<string, unknown>> {
+  const { realism, nameKey, near } = opts;
+  const bestTable = realism ? "board_best_realism" : "board_best";
+  const current = currentPhysicsWhere(version);
+  const where = `track_id = ? AND event = ?${realism ? " AND realism = ?" : ""} AND ${current.sql}`;
+  const binds: unknown[] = [track, event, ...(realism ? [realism] : []), ...current.binds];
+  const order = "lap_time_ms, created_at, lap_id";
+  const best = `SELECT lap_id, name_key, lap_time_ms, created_at, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY ${order}) AS rn FROM ${bestTable} WHERE ${where}`;
+  const statements = [
+    db
+      .prepare(`SELECT l.* FROM (${best}) b JOIN laps l ON l.id = b.lap_id WHERE b.rn = 1 ORDER BY b.lap_time_ms, b.created_at, b.lap_id LIMIT ? OFFSET ?`)
+      .bind(...binds, opts.limit, opts.offset),
+    db.prepare(`SELECT COUNT(DISTINCT name_key) AS total FROM ${bestTable} WHERE ${where}`).bind(...binds),
+  ];
+  if (nameKey) {
+    const meSub = `(SELECT lap_time_ms AS t, created_at AS c, lap_id AS i FROM ${bestTable} WHERE ${where} AND name_key = ? ORDER BY ${order} LIMIT 1)`;
+    statements.push(
+      db.prepare(`SELECT l.* FROM (SELECT lap_id FROM ${bestTable} WHERE ${where} AND name_key = ? ORDER BY ${order} LIMIT 1) b JOIN laps l ON l.id = b.lap_id`).bind(...binds, nameKey),
+      db
+        .prepare(
+          `WITH me AS ${meSub}, b AS (${best}) SELECT COALESCE(SUM(b.lap_time_ms < me.t), 0) AS ahead, MAX(CASE WHEN b.lap_time_ms < me.t THEN b.lap_time_ms END) AS above, COALESCE(SUM((b.lap_time_ms, b.created_at, b.lap_id) < (me.t, me.c, me.i)), 0) AS before FROM me JOIN b ON b.rn = 1`,
+        )
+        .bind(...binds, nameKey, ...binds),
+    );
+    if (near > 0) {
+      const ordered = `SELECT lap_id, name_key, ROW_NUMBER() OVER (ORDER BY ${order}) AS pos FROM (${best}) WHERE rn = 1`;
+      statements.push(
+        db
+          .prepare(`WITH o AS (${ordered}), me AS (SELECT pos FROM o WHERE name_key = ?) SELECT l.*, o.pos FROM o JOIN laps l ON l.id = o.lap_id JOIN me ON o.pos BETWEEN me.pos - ? AND me.pos + ? ORDER BY o.pos`)
+          .bind(...binds, nameKey, near, near),
+      );
+    }
+  }
+  const results = await db.batch(statements);
+  const mine = nameKey ? (results[2].results[0] as unknown as LapRow | undefined) : undefined;
+  const place = nameKey ? (results[3].results[0] as { ahead: number; above: number | null; before: number } | undefined) : undefined;
+  const around = nameKey && near > 0 ? (results[4].results as unknown as (LapRow & { pos: number })[]) : [];
+  const body: Record<string, unknown> = {
+    laps: (results[0].results as unknown as LapRow[]).map(entryOf),
+    offset: opts.offset,
+    total: (results[1].results[0] as { total: number } | undefined)?.total ?? 0,
+    physics: [],
+    me: mine ? { rank: 1 + (place?.ahead ?? 0), pos: 1 + (place?.before ?? 0), lap: entryOf(mine), aboveMs: place?.above ?? null } : null,
+    current: currentPhysicsByCar(version),
+  };
+  if (near > 0 && mine && around.length > 0) body.near = { pos: around[0].pos, laps: around.map(entryOf) };
+  return body;
+}
+
 export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
   const q = url.searchParams;
   const track = q.get("track") ?? "";
@@ -723,6 +789,15 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
       if (!missingKeptOrder(err)) console.error("board from the kept order", err instanceof Error ? err.message : "error");
     }
   }
+  // All-cars board without assists/surface/damage narrowing: read from board_best(_realism) instead of raw laps
+  if (allCars && !narrowedOther) {
+    try {
+      const body = await keptAllCarsBoard(deps.db, track, event, version, { limit, offset, near, nameKey, realism: realismFilter });
+      return { status: 200, body };
+    } catch (err) {
+      if (!missingKeptOrder(err)) console.error("all-cars board from the kept order", err instanceof Error ? err.message : "error");
+    }
+  }
 
   // Each driver's fastest row; `pos` is their place in the board's order (a tie on time goes to the earlier lap)
   const best = `SELECT *, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY ${BOARD_ORDER}) AS rn FROM laps WHERE ${where}`;
@@ -736,17 +811,27 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
       : deps.db.prepare("SELECT DISTINCT physics FROM laps WHERE track_id = ? AND vehicle = ? AND event = ? ORDER BY physics DESC").bind(track, vehicle, event),
   ];
   if (nameKey) {
+    const meSub = `(SELECT lap_time_ms AS t, created_at AS c, id AS i FROM laps WHERE ${where} AND name_key = ? ORDER BY ${BOARD_ORDER} LIMIT 1)`;
     statements.push(
-      deps.db.prepare(`SELECT * FROM (${best}) WHERE rn = 1 AND name_key = ?`).bind(...binds, nameKey),
+      // Direct seek to this driver's fastest lap instead of partitioning the whole board
+      deps.db.prepare(`SELECT * FROM laps WHERE ${where} AND name_key = ? ORDER BY ${BOARD_ORDER} LIMIT 1`).bind(...binds, nameKey),
       deps.db
-        // The drivers ahead, and the slowest of them: the place just above (the board lists only the top places)
-        .prepare(`SELECT COUNT(*) AS ahead, MAX(b) AS above FROM (SELECT MIN(lap_time_ms) AS b FROM laps WHERE ${where} GROUP BY name_key) WHERE b < (SELECT MIN(lap_time_ms) FROM laps WHERE ${where} AND name_key = ?)`)
-        .bind(...binds, ...binds, nameKey),
-      // The driver's position in the board's order, and the places either side of it
-      deps.db
-        .prepare(`WITH o AS (${ordered}), me AS (SELECT pos FROM o WHERE name_key = ?) SELECT o.* FROM o, me WHERE o.pos BETWEEN me.pos - ? AND me.pos + ? ORDER BY o.pos`)
-        .bind(...binds, nameKey, near, near),
+        // The drivers ahead, the slowest of them (place just above), and exact order position (skipping `ordered` scan when near=0)
+        .prepare(
+          `WITH me AS ${meSub}, b AS (SELECT lap_time_ms, created_at, id, ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY ${BOARD_ORDER}) AS rn FROM laps WHERE ${where}) ` +
+            `SELECT COALESCE(SUM(b.lap_time_ms < me.t), 0) AS ahead, MAX(CASE WHEN b.lap_time_ms < me.t THEN b.lap_time_ms END) AS above, ` +
+            `COALESCE(SUM((b.lap_time_ms, b.created_at, b.id) < (me.t, me.c, me.i)), 0) AS before FROM me JOIN b ON b.rn = 1`,
+        )
+        .bind(...binds, nameKey, ...binds),
     );
+    if (near > 0) {
+      // The driver's position in the board's order, and the places either side of it
+      statements.push(
+        deps.db
+          .prepare(`WITH o AS (${ordered}), me AS (SELECT pos FROM o WHERE name_key = ?) SELECT o.* FROM o, me WHERE o.pos BETWEEN me.pos - ? AND me.pos + ? ORDER BY o.pos`)
+          .bind(...binds, nameKey, near, near),
+      );
+    }
   }
   let results: D1Result[];
   try {
@@ -757,9 +842,9 @@ export async function listLaps(deps: BoardDeps, url: URL): Promise<Answer> {
     throw err;
   }
   const mine = nameKey ? (results[3].results[0] as unknown as LapRow | undefined) : undefined;
-  const ahead = nameKey ? (results[4].results[0] as { ahead: number; above: number | null } | undefined) : undefined;
-  const around = nameKey ? (results[5].results as unknown as (LapRow & { pos: number })[]) : [];
-  const myPos = around.find((r) => r.name_key === nameKey)?.pos;
+  const ahead = nameKey ? (results[4].results[0] as { ahead: number; above: number | null; before: number } | undefined) : undefined;
+  const around = nameKey && near > 0 ? (results[5].results as unknown as (LapRow & { pos: number })[]) : [];
+  const myPos = around.find((r) => r.name_key === nameKey)?.pos ?? (ahead !== undefined ? 1 + ahead.before : undefined);
   const body: Record<string, unknown> = {
     laps: (results[0].results as unknown as LapRow[]).map(entryOf),
     offset,

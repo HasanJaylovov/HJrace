@@ -64,7 +64,7 @@ async function getJson(path: string, query: Record<string, string>): Promise<unk
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${base}?${new URLSearchParams(query).toString()}`, { signal: controller.signal, credentials: "omit", cache: "no-store" });
+    const res = await fetch(`${base}?${new URLSearchParams(query).toString()}`, { signal: controller.signal, credentials: "omit" });
     return res.ok ? await res.json().catch(() => null) : null;
   } catch {
     return null;

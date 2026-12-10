@@ -5447,6 +5447,12 @@ PAVING_EDGE_GAP_M = 0.75
 # 25-30 m wide
 PAVING_EDGE_BEND = 0.02
 PAVING_EDGE_LEAN = 0.25
+# `edgeLines`: the painted line's far edge is looked for this far either side of the lap's built edge (m, `reachM`),
+# among the line's points within EDGE_LINE_ALONG_M of a sample along the lap; a sample with none there takes the
+# edge from its neighbours across a gap up to EDGE_LINE_GAP_M long, and keeps its own edge in a longer one
+EDGE_LINE_REACH_M = 2.0
+EDGE_LINE_ALONG_M = 1.0
+EDGE_LINE_GAP_M = 60.0
 # `pavedOffLap` / `pavingEdges`: a run-off, gravel or grass face over two kinds of the mod's ground is cut down to
 # pieces this long (m), this long where one of them is the apron (the track's limit)
 GROUND_KIND_PIECE_M = 1.0
@@ -5499,6 +5505,52 @@ def paving_edges(zones, soup, paving, xz, rgt, width, yc, bank, ds):
                         last = d
             far[i, si] = max(far[i, si], last)
     return far
+
+
+def edge_lines(lines, xz, rgt, width, ds):
+    """`edgeLines`: [{"material": regex, "side": "left" | "right", "reachM"?}]: a painted line that is the lap's edge
+    on its side, the line itself track (an oval's double yellow line: a car with all four wheels below it, on the
+    apron, is off). `lines`: [{side, points (m, 3), reachM}] (build_blender_track.model_sources: the points of the
+    model's meshes of that material). Per sample and side (n, 2): how far the edge moves out (in, negative) to the
+    line's far edge, smoothed over a sample; and where the line was found (n, 2)"""
+    n = len(xz)
+    move = np.zeros((n, 2))
+    found = np.zeros((n, 2), bool)
+    tan = np.stack([rgt[:, 1], -rgt[:, 0]], 1)
+    gap = max(1, int(round(EDGE_LINE_GAP_M / ds)))
+    for z in lines:
+        si = 0 if z['side'] == 'left' else 1
+        side = 2.0 * si - 1.0
+        reach = float(z.get('reachM') or EDGE_LINE_REACH_M)
+        P = np.asarray(z['points'], float)[:, [0, 2]]
+        tree = cKDTree(P)
+        far = np.full(n, np.nan)
+        for i in range(n):
+            hw = width[i] / 2
+            k = tree.query_ball_point(xz[i], hw + reach + EDGE_LINE_ALONG_M)
+            if not k:
+                continue
+            q = P[k] - xz[i]
+            lat = side * (q @ rgt[i])
+            sel = (np.abs(q @ tan[i]) <= EDGE_LINE_ALONG_M) & (lat >= hw - reach) & (lat <= hw + reach)
+            if sel.any():
+                far[i] = lat[sel].max() - hw
+        ok = np.isfinite(far)
+        found[:, si] = ok
+        if not ok.any():
+            continue
+        # gaps in the line (a crossing, the pit lane's mouth): its neighbours' edge across a short one, the built
+        # edge (no move) in a long one
+        m = far.copy()
+        for run in bt.circ_runs(~ok):
+            if len(run) <= gap:
+                a0, a1 = (run[0] - 1) % n, (run[-1] + 1) % n
+                f = np.arange(1, len(run) + 1) / (len(run) + 1)
+                m[run] = far[a0] * (1 - f) + far[a1] * f
+            else:
+                m[run] = 0.0
+        move[:, si] = ndimage.gaussian_filter1d(m, 1.0, mode='wrap')
+    return move, found
 
 
 def paving_widen(far, ds):
@@ -5592,7 +5644,8 @@ def widen_lap_edges(xz, width, widen, carry, iters=4, k=8):
         return a[i0] * (1 - t[:, 0]) + a[i1] * t[:, 0]
 
     edges = (c - r * (lin(width / 2) + lin(widen[:, 0]))[:, None], c + r * (lin(width / 2) + lin(widen[:, 1]))[:, None])
-    near = ndimage.maximum_filter1d(widen.sum(1), 7, mode='wrap') > 0
+    # an edge moved in (edgeLines) moves its samples too
+    near = ndimage.maximum_filter1d(np.abs(widen).sum(1), 7, mode='wrap') > 0
     P = xz + spline(xz) * ((widen[:, 1] - widen[:, 0]) / 2)[:, None]
     W = width + widen.sum(1)
     u = np.arange(n, dtype=float)
@@ -5623,7 +5676,7 @@ def widen_lap_edges(xz, width, widen, carry, iters=4, k=8):
         W = W[a0] * (1 - ta) + W[a1] * ta
         u = u[a0] * (1 - ta) + np.where(a1 == 0, u[0] + n, u[a1]) * ta
         C = C[a0] * (1 - ta)[:, None] + C[a1] * ta[:, None]
-        near = ndimage.maximum_filter1d(np.interp(u, np.arange(n), widen.sum(1), period=n), 7, mode='wrap') > 0
+        near = ndimage.maximum_filter1d(np.interp(u, np.arange(n), np.abs(widen).sum(1), period=n), 7, mode='wrap') > 0
     # the lap's length as the converter measures it, along straight lines between the samples
     L = float(np.linalg.norm(np.roll(P, -1, 0) - P, axis=1).sum())
     return P, W, L, C.reshape((n,) + np.asarray(carry).shape[1:])
@@ -6120,6 +6173,24 @@ def build_from_sources(tid, cfg, args, src):
         width[k_dead] = float(np.median(width[~dead]))
         log(f'  point to point: finish {finS:.0f} m, road to {endS:.0f} m and from {stS:.0f} m of {L:.0f} m, '
             f'splits {", ".join(f"{v:.0f}" for v in splitS) or "none"}')
+
+    if cfg.get('edgeLines') and src.get('edge_lines') and not p2p:
+        # a painted line beside the lap is its edge (an oval's double yellow line): the edge moves onto its far edge
+        # and the centre line to the middle of the two edges (edge_lines, widen_lap_edges)
+        move, found = edge_lines(src['edge_lines'], xz, rgt2, width, ds)
+        xz, width, L, _ = widen_lap_edges(xz, width, move, np.zeros(n))
+        ds = L / n
+        tan2 = cl.tangents(xz)
+        rgt2 = cl.rights(tan2)
+        _, ia = tree_ai.query(xz)
+        yc, yprof, bank = sample_profile_and_bank(soup, road_set, xz, rgt2, width, y_ai[ia], ds,
+                                                    crest_r=float(cfg.get('crestMinRadiusM', 400.0)),
+                                                    sigma=float(cfg.get('profileSmoothSamples', 1.5)), **profile_kw)
+        for si, side in enumerate(('left', 'right')):
+            if found[:, si].any():
+                log(f'  edge lines, {side}: the line at {int(found[:, si].sum())} of {n} samples, the edge moved '
+                    f'{move[:, si].min():+.2f}..{move[:, si].max():+.2f} m (median {np.median(move[:, si]):+.2f}); '
+                    f'width now {width.min():.1f}..{width.max():.1f} m')
 
     paving_apron = None
     if cfg.get('pavingEdges') and not p2p:
