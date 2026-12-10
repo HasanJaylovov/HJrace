@@ -1817,6 +1817,9 @@ export class DriveSession {
         prev.field.dispose?.();
         physics.aiSpeedCapMs = Infinity;
         physics.aiLineBiasM = 0;
+        // The race's fuel goes with it (race-fuel.ts): the garage's load back in, burning none, before any lap of the
+        // practice that may follow can be timed
+        physics.setRaceFuel?.(null);
       }
       this.currentRace = next;
       // A race on the car's own setup: on before its grid, the player's own back once the session leaves it

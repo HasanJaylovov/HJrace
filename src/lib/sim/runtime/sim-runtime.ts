@@ -357,6 +357,7 @@ export class SimRuntime {
         field.raceLaps = setup.laps;
         field.raceMinutes = setup.raceMinutes;
         field.pitStopsRequired = setup.pitStops ?? 0;
+        field.fuelUse = setup.fuelUse === true;
         field.gridOrder = setup.gridOrder;
         field.playerGrid = setup.playerGrid;
         field.damageLevel = setup.damage;
@@ -461,6 +462,8 @@ export class SimRuntime {
       this.car.raceControl = race.ownRaceControl;
       this.car.gridHold = false;
       this.car.inRace = false;
+      // The race's fuel goes with it: the garage's load back in, burning none
+      this.car.setRaceFuel?.(null);
       this.car.speedLimiterMs = undefined;
       this.car.aiSpeedCapMs = Infinity;
       this.car.aiLineBiasM = 0;

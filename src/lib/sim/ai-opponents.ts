@@ -84,6 +84,7 @@ import { BlueFlagJudge, blueFlagYieldTarget, type BlueFlagCar } from '@/lib/sim/
 import { VSC_PACE_SHARE, VscController, vscReferenceSpeedMs } from '@/lib/sim/vsc';
 import { ownPaceFor, ownSpeedAt, type OwnPace } from '@/lib/sim/own-pace';
 import { finalLapsAt, raceTimeLimitS, TIMED_RACE_MAX_LAPS, timedRaceLapEstimate } from '@/lib/sim/race-length';
+import { leadInLaps, raceFuelLaps, raceFuelNeedKg, type RaceFuelLap, type RaceFuelLoad } from '@/lib/sim/race-fuel';
 import type { PenaltyReason } from '@/lib/sim/penalty-ledger';
 import { aiQualifyingMs, qualifyingOrder, type QualifyingGridInput, type QualifyingResult } from '@/lib/sim/qualifying';
 import { aiTrackFor, gridIndex, sampleGrid, type AiTrack } from '@/lib/sim/ai/ai-track';
@@ -560,6 +561,16 @@ export function damagedGrip(damage: CarDamage): number {
 const PLAN_GRIP = 0.97;
 /** Below a circuit's checked grip ceiling, what the fastest level plans to (see refreshPlan) */
 const RACE_GRIP_MARGIN = 0.04;
+
+/**
+ * The grip of the fastest plan an AI car builds here in the dry (`refreshPlan`'s ceiling: the circuit's line check one
+ * step under its clean grip, else a little over the plan grip), which a car's lap of fuel is measured on (race-fuel.ts)
+ */
+export function raceFuelPlanGrip(vehicle: string | undefined, lineId: RacingLineId): number {
+  const checked = planCheckFor(vehicle ?? '', lineId)?.maxGrip;
+  return Math.max(PLAN_GRIP, checked !== undefined ? checked - RACE_GRIP_MARGIN : PLAN_GRIP + 0.03);
+}
+
 /** Drive plans a field keeps by car, line and grip (a plan is ~60 kB on a 4 km lap) */
 const PLAN_MEMO_MAX = 48;
 /**
@@ -1258,6 +1269,13 @@ export class AiOpponentField implements AiRace {
   public pitStopsRequired = 0;
   /** Open-wheel mandatory two-dry-compound rule (race-rules.ts); active when `pitStopsRequired >= 1` */
   public twoDryCompounds = false;
+  /**
+   * The race rule Fuel use (race-fuel.ts), read at the next `startRace`: every car on the fuel its own lap needs for
+   * the distance and a reserve, burnt as it races. Off: each on its garage's fixed load, burning none
+   */
+  public fuelUse = false;
+  /** Each car's measured lap of fuel (`raceFuelLapOf`), by car, line and grip: a restart measures nothing again */
+  private readonly fuelLaps = new Map<string, RaceFuelLap | null>();
   /** Wet-to-dry 2-lap DRS re-enable lockout for rear-flap DRS races (2011–2025) */
   private readonly wetDrsLockout = new WetDrsLockout();
   /** The circuit's pit lane (null: none, and no stops) */
@@ -1645,6 +1663,43 @@ export class AiOpponentField implements AiRace {
     if (car.planJob) return;
     car.planJob = { grip, job: drivePlanJob(t, line, carLimitsFor(sim.vehicleId, grip), Math.ceil(this.planSliceWork(t) / 4)) };
     this.planQueue.push(car);
+  }
+
+  /**
+   * The race rule Fuel use at the grid (race-fuel.ts): every car takes the fuel its own measured lap needs for the
+   * race's laps (a timed race's, at that lap's pace), the run to the line from its grid spot and the reserve; the
+   * player's moved by their garage's starting fuel. A car that cannot be measured, or one whose need is more than its
+   * tank holds (no fuel goes in during a race), leaves every car on its garage's fixed load
+   */
+  private fillRaceFuel(): void {
+    const L = this.track.totalLengthM;
+    const minutes = this.timeLimitS === null ? undefined : this.raceMinutes;
+    const loads: [SimulatorCar, RaceFuelLoad][] = [];
+    for (const car of this.cars) {
+      const lap = this.raceFuelLapOf(car.sim);
+      if (!lap) return;
+      const needKg = raceFuelNeedKg(lap, raceFuelLaps(this.raceLaps, minutes, lap.lapS), leadInLaps(car.sim.sMeters, L));
+      if (needKg > lap.tankKg) return;
+      loads.push([car.sim, { needKg, ownOffset: car.isPlayer }]);
+    }
+    for (const [sim, load] of loads) sim.setRaceFuel?.(load);
+  }
+
+  /**
+   * A car's lap of fuel at race pace (race-fuel.ts): its copy driven a lap of its class's line on the fastest plan an AI
+   * car builds here in the dry (`refreshPlan`'s grip ceiling). Null for a car that cannot measure one
+   */
+  private raceFuelLapOf(sim: SimulatorCar): RaceFuelLap | null {
+    if (!sim.raceFuelLap || !sim.setRaceFuel) return null;
+    const lineId = sim.racingLineId ?? 'f1';
+    const grip = raceFuelPlanGrip(sim.vehicleId, lineId);
+    const key = `${sim.vehicleId ?? ''}|${lineId}|${grip}`;
+    if (!this.fuelLaps.has(key)) {
+      const line = this.driveLineFor(lineId);
+      const plan = makeDrivePlan(this.aiTrack as AiTrack, line, carLimitsFor(sim.vehicleId, grip));
+      this.fuelLaps.set(key, sim.raceFuelLap(plan));
+    }
+    return this.fuelLaps.get(key) ?? null;
   }
 
   /**
@@ -2269,6 +2324,8 @@ export class AiOpponentField implements AiRace {
       car.prevS = car.sim.sMeters;
       car.clock.reset(car.sim.sMeters);
     });
+    // Fuel use: each car's load goes in on its grid spot (the placement above put the garage's back)
+    if (this.fuelUse) this.fillRaceFuel();
     // Push the starting weather sample to every car and fit AI rain tyres BEFORE building Lap 1 drive plans,
     // so wet starts never build their initial plan on dry slicks or launch with stale waterMm = 0
     this.environment.update(0, this.allSims);

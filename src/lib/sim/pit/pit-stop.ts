@@ -14,7 +14,8 @@
  *   when asked; the controls are held for the stop and given back when the crew is done.
  * - Stops made count towards the race's required stops (`stopsRequired`, career and long races, a room's rule).
  *
- * Fuel is not part of a stop: fuel use is off at every realism level (sim-realism.ts).
+ * Fuel is not part of a stop: no fuel goes in during a race. With the race rule Fuel use on, every car starts with
+ * the whole distance's fuel (race-fuel.ts); off, every car carries a fixed load and burns none (sim-realism.ts).
  */
 import { TIRE_COMPOUNDS, type ControlInputs, type PitPhase, type PitStrategyState, type PitTelemetry, type TireCompound } from "@/types/f1";
 import { PIT_LIMIT_KMH_DEFAULT, type PitLaneModel } from "./pit-lane";
