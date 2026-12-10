@@ -894,6 +894,9 @@ export const FERRARI_488_GTE_CONFIG = {
     // The kingpin (WBTYRE_BOTTOM → WBTYRE_TOP) leans back 9.0° and meets the ground 42 mm ahead of the contact patch
     // [derived]
     ffbMechanicalTrailM: 0.042,
+    // At the default 600 Nm a RISE lap's p98 read 0.67 and a 150 km/h corner 0.87. Full force at 670 Nm puts the lap's
+    // p98 at 0.60, with the GT class's other cars (0.58-0.69), that corner at 0.78 and parked at 30 % lock at 0.50 [est]
+    ffbReferenceNm: 670,
     // Speed-sensitive power steering on the 11.9:1 rack, as the GT3s' [est]
     powerSteering: { steeringRatio: 11.9, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // The body's plan at barrier height, measured from ferrari-488-gte.glb (`scripts/cars/measure-car-plans.ts`, its
