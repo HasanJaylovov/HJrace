@@ -140,7 +140,21 @@ A mod car pairs a custom 3D body and audio bank with one of LibreCorsa's built-i
 - **`bodyPlan`:** Optional barrier-height outline polygon so wall collisions match your custom bodywork instead of the base car's shape. Generate one with `scripts/cars/measure-car-plans.ts`.
 - **`sound`:** Either a package-local audio bank with its recorded rev limiter (`{ "dir": "cars/gt-x/audio", "limiterRpm": 7500 }`) or a reference to any built-in car's audio, including `lc26` (`{ "car": "amg-gt3" }`). In either case, the sound bank scales automatically to the car's active rev limiter.
 - **`skins`:** The first entry describes the default paint baked into the GLB; subsequent entries are file-based liveries stored in `<model folder>/skins/<id>/` by default.
-- **`classId`:** One of `f1`, `gt3`, `proto`, `classic`, or `road`. Together with `year`, this controls menu placement and, for `f1` cars, determines whether DRS or 2026 Overtake Mode rules apply.
+- **`classId`:** One of the game's car classes: `f1` (open-wheel), `gt3` (GT), `proto` (Prototypes), `stock` (Stock Car), `classic`, `road`, or `fs` (Formula Student), plus any class the game adds later (such as `hypercar`). The list follows the game's own, so `npm run mod -- check` always names the current classes. Together with `year`, this controls menu placement and, for `f1` cars, determines whether DRS or 2026 Overtake Mode rules apply.
+  - Online rooms judge a car's class by its base vehicle model, not by `classId`, because other players see the base car. A car whose class differs from its base's is listed under its own class in the room's car list, but it races as its base. A room for its own class then turns it away. Pick a base of the car's own class to keep the two together:
+
+    | Class | Base |
+    | --- | --- |
+    | Open-wheel | `f12026-car` |
+    | GT | `amg-gt3` |
+    | Prototypes | `mtr-496r` |
+    | Stock Car | `copa-montana` |
+    | Classic | `bmw-m1-procar` |
+    | Road | `vw-scirocco-gtx` |
+    | Formula Student | `cat04` |
+    | Hypercar, once the game has the class | `lc-lmdh` |
+
+    `npm run mod -- test` warns when the two differ.
 
 #### Custom sound bank format
 
@@ -260,7 +274,7 @@ The patch file contains only the fields you want to override from the base model
 The patched profile runs in the exact same 500 Hz simulation worker as built-in cars, matching the structure of `*_SIM_PROFILE` and `*Config.ts` under `src/lib/sim/*/`. Patches are validated against strict safety invariants (`src/lib/mods/mod-physics.ts`):
 
 - **Existing keys and types only:** Every patched key must already exist in the base profile and keep the same value type (numbers stay numbers, arrays stay arrays, objects merge recursively).
-- **Positive divisor guardrails:** Any parameter the simulation divides by must remain strictly greater than `0` when the base value is positive, including masses, inertias (the engine's too), wheelbase, track widths, centre-of-gravity height, wheel radius and width, gear ratios, redline, shift points, steering lock, a tyre's peak slip ratio (`slip_ratio_limit`), a turbo's spool times and reference rpm, and fuel work constants (`brakeThermalEfficiency`, `lowerHeatingValueMJPerKg`). Other fields may be `0` (to disable a component) or negative (such as positions or camber angles).
+- **Positive divisor guardrails:** Any parameter the simulation divides by must remain strictly greater than `0` when the base value is positive, including masses, inertias (the engine's too), wheelbase, track widths, centre-of-gravity height, wheel radius and width, gear ratios, redline, shift points, steering lock, a tyre's peak slip ratio (`slip_ratio_limit`), a turbo's spool times and reference rpm, fuel work constants (`brakeThermalEfficiency`, `lowerHeatingValueMJPerKg`), and the wheel's full force (`ffbReferenceNm`). Other fields may be `0` (to disable a component) or negative (such as positions or camber angles).
 - **Structured tables and arrays:** Curve tables must keep `[x, y]` pairs with strictly increasing `x`; suspension coordinates stay `[x, y, z]`; two-value ranges stay length 2. You may change the number of gear ratios (`ratios`), hybrid dial steps (`deployStepsKw`, `regenStepsKw`), or ride-height map breakpoints (`frontRh`, `rearRh`, strictly increasing), provided the map's `cl`, `cd`, and `balance` grids resize to match (`rearRh.length` rows × `frontRh.length` columns).
 - **Element-wise list validation:** List items are checked position-by-position against the base list (for example, rear wing against rear wing). A list that is empty on the base car (such as aero wings on a road car) cannot be populated by a patch.
 - **Physical sanity checks:** `frontWeightFraction` must stay between `0` and `1`, and `totalMassKg` must exceed the combined unsprung mass of all four wheels (`2 × unsprungMassFront + 2 × unsprungMassRear`).
@@ -310,7 +324,7 @@ Every patch overrides fields on `CarSimProfile` (`profile.*`, defined in `src/li
 | Section | Commonly tuned fields | Units / notes |
 | :--- | :--- | :--- |
 | `profile` (top level) | `hasErs`, `hasDrs`, `turbo`, `coldPsiRange`, `frontCamberRange`, `rearCamberRange`, `tcMinSpeedMs`, `aeroPackagesDeg`, `braking` (`lowG`, `aeroG`, `refMs`), `padLateralMu`, `electronics` (`absLevels`, `tcLevels`, `absDefault`, `tcDefault`, `absRateHz`, `tcRateHz`, `tcMinSpeedKmh`), plus optional `steerRatio`, `fuelFlowKgS`, `fuelLPerS1000Rpm`, `setupPressureRefC`, `understeerRadPerMs2`, `aiMaxKerbRiseM` | Ranges are `[min, max]` (psi or deg); `aeroPackagesDeg` holds `[front, rear]` deg offsets per preset (`low_downforce`, `balanced`, `high_downforce`); `turbo: true` enables boost telemetry on the HUD |
-| `profile.config.chassis` | `totalMassKg`, `frontWeightFraction`, `wheelbase`, `trackWidthFront`, `trackWidthRear`, `cgHeight`, `inertia` (`pitch`, `roll`, `yaw`), `unsprungMassFront`, `unsprungMassRear`, `wheelInertiaFront`, `wheelInertiaRear`, `maxRoadWheelDeg` | Mass in kg (dry car + driver), distances in m, inertias in kg·m², lock in deg; `totalMassKg` must exceed `2 × (unsprungMassFront + unsprungMassRear)` |
+| `profile.config.chassis` | `totalMassKg`, `frontWeightFraction`, `wheelbase`, `trackWidthFront`, `trackWidthRear`, `cgHeight`, `inertia` (`pitch`, `roll`, `yaw`), `unsprungMassFront`, `unsprungMassRear`, `wheelInertiaFront`, `wheelInertiaRear`, `maxRoadWheelDeg`, `ffbReferenceNm` | Mass in kg (dry car + driver), distances in m, inertias in kg·m², lock in deg; `totalMassKg` must exceed `2 × (unsprungMassFront + unsprungMassRear)`. `ffbReferenceNm` is the rack torque (Nm) a wheel's full force stands for: it may be set on any base (most have none and take 600 Nm) and must stay above 0. It changes only the wheel's force, which the game's cars are fitted to so that a lap of RISE Motordrome's 98th-percentile force sits at 0.6 of full; the car importers fit it that way |
 | `profile.config.engine` | `powerCurve`, `coastCurve`, `throttleResponseCurve`, `idleRpm`, `inertia`, `limiterCutS`, optional `torqueResponseS` (`rise`, `fall`), `outputPowerCap.curve`, `ramAirGainPerKPa`, `airDensitySensitivity` | `powerCurve`: `[[rpm, kW], …]` steady-state crank power (strictly rising RPM); `coastCurve`: `[[rpm, Nm], …]` overrun braking magnitude; `throttleResponseCurve`: `[[pedal, plate], …]` on `0..1`; `inertia` in kg·m²; times in s |
 | `profile.config.engine.turbo` | `maxBoost`, `referenceRpm`, `gamma`, `spoolUpS`, `spoolRefRpm`, `spoolDownS`, `displayMaxBoostBar`, `throttleInBoostLaw` | On bases that define `engine.turbo` (e.g. `porsche-934-rsr`, `nissan-r33-jgtc`, `nissan-r32-jtcc`, `lc-lmdh`, `f12026-car`), overrides merge field by field (including `throttleInBoostLaw` even if the base omits it). On other bases, provide a full turbo object (all fields except optional `throttleInBoostLaw`). Torque scales with `1 + boost`; `spoolUpS`, `spoolDownS` (s), `referenceRpm`, and `spoolRefRpm` (rpm) must stay `> 0` |
 | `profile.config.gearbox` | `ratios`, `reverse`, `finalDrive`, `efficiency`, `shiftTimeS`, `downshiftTimeS`, `shiftTorqueFraction`, `upshiftCutS`, `upshiftNeutralS`, `gears` (`redline_rpm`, `upshift_rpm`, `downshift_rpm`, `brake_downshift_rpm`) | `ratios` is the forward gear list (variable length, all `> 0`); `efficiency` is `0..1`; shift durations in s; RPM values `> 0` |
@@ -332,6 +346,9 @@ The repository includes a CLI tool (`scripts/mods/mod-tool.ts`) that runs the ex
 ```bash
 # Validate a package folder and print its multiplayer content hash
 npm run mod -- check path/to/jdoe.monza-66
+
+# Drive what it holds, with the checks the game's own cars and circuits get (reads only)
+npm run mod -- test path/to/jdoe.monza-66
 
 # Validate and write a compatible .zip archive (deflate, non-zip64)
 npm run mod -- pack path/to/jdoe.monza-66 [out.zip]
@@ -358,6 +375,20 @@ Every command ends with a `done: <what it did>` or `failed: <why>` line and exit
 For converting content from other games in the launcher or via `npm run mod -- import`, see [Importing mods from other games](importing-mods.md).
 
 `check` verifies `mod.json`, confirms every referenced file exists (models, track data, physics patches, livery textures), ensures `track_data.json` contains no external paths, validates physics patches, and rejects forbidden paths, symlinks, casing clashes, or disallowed file types. Any standard zip utility also works for packing as long as `mod.json` sits at the archive root (or inside a single top-level directory) with no duplicate filenames.
+
+`test` runs `check`, then drives what the package holds with the checks the game's own cars and circuits get, and reports each result in plain words:
+
+- **Each car with its own physics file** is driven as the importers drive a converted car:
+  - from rest to its top speed on a flat test pad, with the wheel held straight;
+  - braked to a stop;
+  - two laps of RISE Motordrome on the autopilot (in a clone with the circuit's files, `npm run fetch-dev-content`).
+
+  A car on a base's physics as they are has nothing of its own to drive.
+- **Each car's own sound bank** has its engine's level at full throttle near its limiter compared with the game's cars, which sit at about −13.5 dB rms (−16.5 to −10.5). Game banks are played at the levels baked into their files, so a bank more than a few dB off is heard that much louder or quieter than the rest of the field.
+- **Each circuit** gets a flying AI lap in the LC26, the F1 Teams car and the AMG GT3, on the plan the game drives them on. A car whose lap isn't clean is driven again on its own driver, the careful way the game's AI takes a circuit where it has no checked plan.
+- **It also warns** when a car's class differs from its base's (see `classId` above).
+
+It changes nothing in the package. A car that doesn't drive sanely, or a circuit no AI car laps cleanly, fails the command; a sound level well off the game's is a warning.
 
 ## Testing locally in a git clone
 
