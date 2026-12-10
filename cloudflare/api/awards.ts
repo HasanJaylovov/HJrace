@@ -564,6 +564,25 @@ async function creatorNames(db: D1Database, keys: readonly string[], creatorKeyH
   }
 }
 
+/** The OG drivers among `keys`: PK lookup on `driver_og` (migration 0024), falling back to `laps` on older schemas */
+export const OG_DRIVERS_SUMMARY_SQL = (marks: string) => `SELECT name_key FROM driver_og WHERE name_key IN (${marks})`;
+
+function missingDriverOg(err: unknown): boolean {
+  return /no such table: driver_og/i.test(err instanceof Error ? err.message : String(err));
+}
+
+async function ogDriverNames(db: D1Database, keys: readonly string[], marks: string): Promise<{ results: { name_key: string }[] }> {
+  try {
+    return await db.prepare(OG_DRIVERS_SUMMARY_SQL(marks)).bind(...keys).all<{ name_key: string }>();
+  } catch (err) {
+    if (!missingDriverOg(err)) throw err;
+    return db
+      .prepare(`SELECT DISTINCT name_key FROM laps WHERE name_key IN (${marks}) AND (physics % ${CIRCUIT_REVISION_STEP}) IN (${OG_REVISIONS.join(", ")})`)
+      .bind(...keys)
+      .all<{ name_key: string }>();
+  }
+}
+
 /**
  * The badges of these drivers (name keys): what their podiums, records and V1 laps say, the GOAT for the top of the
  * Most decorated list, what was given by hand, and the Creator for a name held by one of `creatorKeyHashes`. `events`
@@ -584,10 +603,7 @@ export async function badgesOf(
     events ? Promise.resolve(events) : hallOfFameEvents(db, nowMs),
     // Every contested board's P1, shared; the names asked for are picked out below
     contestedRecords(db, nowMs),
-    db
-      .prepare(`SELECT DISTINCT name_key FROM laps WHERE name_key IN (${marks}) AND (physics % ${CIRCUIT_REVISION_STEP}) IN (${OG_REVISIONS.join(", ")})`)
-      .bind(...keys)
-      .all<{ name_key: string }>(),
+    ogDriverNames(db, keys, marks),
     orNull(async () =>
       (await db.prepare(`SELECT * FROM driver_awards WHERE awarded_by != 'auto' AND name_key IN (${marks}) ORDER BY awarded_at DESC, id DESC`).bind(...keys).all<AwardRow>()).results,
     ),

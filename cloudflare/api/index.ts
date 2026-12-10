@@ -47,7 +47,7 @@ import { MAX_RACE_SPLITS, PAIR_HEADER, raceObjectName, SPILL_HEADER, SPILL_STATU
 import { PROTOCOL_VERSION } from "../../src/lib/net/wire";
 import { publicPair } from "./race";
 import { challengeProblem } from "../../src/lib/net/weekly-challenge";
-import { boardDeps, driverNameKey, ghostOf, listLaps, lookupDriver, renameDriver, submitLap } from "./board";
+import { boardDeps, driverNameKey, ghostOf, listLaps, lookupDriver, pruneLapPosts, renameDriver, submitLap } from "./board";
 import { driverRecord, listRaceResults } from "./results";
 import { driverProfile } from "./profile";
 import { ROOM_CODE_RE } from "./room";
@@ -348,15 +348,27 @@ export async function routeRaceSocket(races: DurableObjectNamespace, request: Re
 }
 
 /**
- * The Worker's cron (wrangler.jsonc `triggers`, every ten minutes): the usage reports waiting are added into the
- * totals (usage.ts `rollUpUsage`). Nothing to do without the database
+ * The Worker's hourly cron (wrangler.jsonc `triggers`): rolls up waiting usage reports into `usage_extra` (usage.ts)
+ * and prunes expired `lap_posts` and aged `steward_incidents` off the request hot paths. Nothing to do without D1.
  */
-export async function handleScheduled(env: Env): Promise<void> {
+const INCIDENT_RETENTION_MS = 60 * 86_400_000;
+
+export async function handleScheduled(env: Env, nowMs = Date.now()): Promise<void> {
   if (!env.BOARD_DB) return;
   try {
     await rollUpUsage(env.BOARD_DB);
   } catch (err) {
     console.error("usage roll-up", err);
+  }
+  try {
+    await pruneLapPosts(env.BOARD_DB, nowMs);
+  } catch (err) {
+    if (!/no such table/i.test(String(err))) console.error("lap_posts prune", err);
+  }
+  try {
+    await env.BOARD_DB.prepare("DELETE FROM steward_incidents WHERE created_ms < ?").bind(nowMs - INCIDENT_RETENTION_MS).run();
+  } catch (err) {
+    if (!/no such table/i.test(String(err))) console.error("steward_incidents prune", err);
   }
 }
 

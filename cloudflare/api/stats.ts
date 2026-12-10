@@ -59,6 +59,11 @@ function missingBoardLaps(err: unknown): boolean {
   return missingKeptOrder(err) || /no such column: (?:[a-z_]+\.)?laps\b/i.test(err instanceof Error ? err.message : String(err));
 }
 
+/** `usage_track_totals` (migration 0024) not there yet */
+function missingTrackTotals(err: unknown): boolean {
+  return /no such table: usage_track_totals/i.test(err instanceof Error ? err.message : String(err));
+}
+
 /** `primary` read from the kept summaries, else (before their migration) `fallback` read from `laps`; 0 on any other failure */
 async function countWithFallback(
   db: D1Database,
@@ -163,7 +168,17 @@ export async function circuitTotals(
   const q = circuitTotalsQueries(track, vehicle, physics, realism);
   const [stored, counted, drivers] = await Promise.all([
     countWithFallback(db, q.stored, q.stored.fallback, missingBoardLaps),
-    countOr0(db, `SELECT SUM(laps) AS n FROM usage_daily WHERE track_id = ?${car}`, [track, ...carBind]),
+    countWithFallback(
+      db,
+      {
+        sql: allCars
+          ? "SELECT SUM(laps) AS n FROM usage_track_totals WHERE track_id = ?"
+          : "SELECT laps AS n FROM usage_track_totals WHERE track_id = ? AND vehicle = ?",
+        binds: [track, ...carBind],
+      },
+      { sql: `SELECT SUM(laps) AS n FROM usage_daily WHERE track_id = ?${car}`, binds: [track, ...carBind] },
+      missingTrackTotals,
+    ),
     countWithFallback(db, q.drivers, q.drivers.fallback, missingKeptOrder),
   ]);
   return { laps: Math.max(stored, counted), drivers };
@@ -171,9 +186,9 @@ export async function circuitTotals(
 
 /**
  * How long the drivers to date are kept for everyone (shared-answers.ts): the count reads every name on the boards and
- * in the races, a hundred thousand rows, and the title screen asks for it tens of thousands of times a day
+ * in the races, and the title screen asks for it tens of thousands of times a day
  */
-export const DRIVERS_TO_DATE_MS = 10 * 60_000;
+export const DRIVERS_TO_DATE_MS = 30 * 60_000;
 
 /** Drivers to date: every name with a lap on a board or a lap in an open race it was proven for */
 export async function driversToDate(db: D1Database, nowMs = Date.now()): Promise<number> {
@@ -182,13 +197,21 @@ export async function driversToDate(db: D1Database, nowMs = Date.now()): Promise
 }
 
 async function countDriversToDate(db: D1Database): Promise<number> {
-  const withRaces = await countOr0(
+  // Prefer `board_best` (1 row per board+driver, ~3-5x smaller than `laps`), falling back to `laps` on pre-0017 schemas
+  const fromKept = await countWithFallback(
     db,
-    "SELECT COUNT(*) AS n FROM (SELECT name_key FROM laps UNION SELECT name_key FROM race_cars WHERE name_key IS NOT NULL AND laps >= 1)",
-    [],
+    {
+      sql: "SELECT COUNT(*) AS n FROM (SELECT name_key FROM board_best UNION SELECT name_key FROM race_cars WHERE name_key IS NOT NULL AND laps >= 1)",
+      binds: [],
+    },
+    {
+      sql: "SELECT COUNT(*) AS n FROM (SELECT name_key FROM laps UNION SELECT name_key FROM race_cars WHERE name_key IS NOT NULL AND laps >= 1)",
+      binds: [],
+    },
+    missingKeptOrder,
   );
   // Before the race results' table (migration 0002), the boards alone
-  return withRaces || countOr0(db, "SELECT COUNT(DISTINCT name_key) AS n FROM laps", []);
+  return fromKept || countOr0(db, "SELECT COUNT(DISTINCT name_key) AS n FROM laps", []);
 }
 
 export async function circuitStats(db: D1Database, url: URL): Promise<Answer> {
@@ -263,7 +286,12 @@ export async function siteTotals(db: D1Database, withDrivers: boolean): Promise<
   const row = await usage("SUM(laps)").catch(() => usage("0"));
   const whole = (v: unknown) => Math.max(0, Math.floor(Number(v ?? 0)) || 0);
   const [stored, drivers] = await Promise.all([
-    countOr0(db, "SELECT COUNT(*) AS n FROM laps WHERE event = ''", []),
+    countWithFallback(
+      db,
+      { sql: "SELECT SUM(laps) AS n FROM board_counts WHERE event = ''", binds: [] },
+      { sql: "SELECT COUNT(*) AS n FROM laps WHERE event = ''", binds: [] },
+      missingBoardLaps,
+    ),
     withDrivers ? driversToDate(db) : Promise.resolve(null),
   ]);
   return {
@@ -426,7 +454,15 @@ export async function publicStats(
   const boardReads = opts.withBoards
     ? orNull(() =>
         Promise.all([
-          first<{ total: number; inRange: number }>("SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS inRange FROM laps", sinceMs),
+          Promise.all([
+            countWithFallback(
+              db,
+              { sql: "SELECT SUM(laps) AS n FROM board_counts", binds: [] },
+              { sql: "SELECT COUNT(*) AS n FROM laps", binds: [] },
+              missingBoardLaps,
+            ),
+            countOr0(db, "SELECT COUNT(*) AS n FROM laps WHERE created_at >= ?", [sinceMs]),
+          ]).then(([total, inRange]) => ({ total, inRange })),
           all<{ dim: string; id: string; n: number }>(
             ["assists", "realism", "surface", "compound"]
               .map((c) => `SELECT '${c}' AS dim, ${c} AS id, COUNT(*) AS n FROM laps WHERE created_at >= ? GROUP BY ${c}`)
@@ -437,8 +473,13 @@ export async function publicStats(
             sinceMs,
           ),
           all<{ event: string; laps: number; drivers: number }>(
-            "SELECT event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps WHERE event != '' GROUP BY event ORDER BY event DESC LIMIT 8",
-          ),
+            "SELECT event, SUM(laps) AS laps, SUM(drivers) AS drivers FROM board_counts WHERE event > '' GROUP BY event ORDER BY event DESC LIMIT 8",
+          ).catch((err) => {
+            if (!missingBoardLaps(err)) throw err;
+            return all<{ event: string; laps: number; drivers: number }>(
+              "SELECT event, COUNT(*) AS laps, COUNT(DISTINCT name_key) AS drivers FROM laps WHERE event != '' GROUP BY event ORDER BY event DESC LIMIT 8",
+            );
+          }),
         ]),
       )
     : Promise.resolve(null);
