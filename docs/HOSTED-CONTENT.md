@@ -104,3 +104,23 @@ The key ships inside every build that can open sealed files, masked rather than 
 - run their own copy of the game with the key to extract assets.
 
 Sealing keeps casual copies out of 3D tools and file-based asset rippers: cache folders and site URLs no longer yield usable models. It is a deterrent, and the licences governing the hosted content still apply.
+
+## Copies that load the files from librecorsa.org
+
+A copy of the site elsewhere can skip hosting anything by sending `/cars/*` and `/tracks/*` back to librecorsa.org: a two-line `vercel.json` rewrite does it, and so does a Next.js or nginx rewrite or another Cloudflare Worker. The hosted files (`/cars/`, `/tracks/`, `/lc26/`, `/gt3/`, `/music/`) are therefore refused with a 403 when a request:
+
+- carries a header its host adds when it proxies: `x-vercel-id`, an `x-forwarded-host` that isn't librecorsa.org, localhost or a LAN address, or Cloudflare's `cf-worker` for another zone;
+- or comes from a page on another site, judged by its `Referer` or `Origin` (a browser opening a file from a link elsewhere is a visit, not a copy, and passes).
+
+Requests with no `Referer` and no `Origin` are served: the desktop app and the App Store app fetch these files from their own code without either, and some browsers strip the `Referer`. `npm run dev` keeps working, because its rewrite says localhost or a LAN address.
+
+The rule lives in `cloudflare/proxy-guard.js` and runs in two places:
+
+| Where | What it covers |
+| :-- | :-- |
+| WAF custom rule on the zone (`npm run proxy-guard-waf -- --apply`, or paste what `npm run proxy-guard-waf` prints under Security > WAF > Custom rules, action Block) | Every request, before the Worker and its cache |
+| `cloudflare/worker.js` | The requests that reach the Worker. Workers caching answers a cached file without running it, so the bucket's responses carry `Vary: X-Forwarded-Host, X-Vercel-Id, CF-Worker`: a player's request has none of those headers and shares one cached copy, while a proxied one never matches it and always reaches the check |
+
+`--apply` and `--check` need `CLOUDFLARE_API_TOKEN` with Zone WAF Edit (or Read) on librecorsa.org; wrangler's login has no WAF scope. Rerun `--apply` after changing `proxy-guard.js`. `scripts/verify/verify-proxy-guard.ts` runs both versions of the rule against the same requests, the headers a Vercel rewrite sent among them.
+
+Like sealing, this stops casual copies only: a proxy of someone's own that drops those headers looks like a player.
