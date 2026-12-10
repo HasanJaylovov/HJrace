@@ -4056,7 +4056,7 @@ export class AiOpponentField implements AiRace {
     const corridor = CAR_WID_M + 0.55;
     // Under the VSC or a yellow the autopilot holds its place as the player must: it follows the car ahead wherever it
     // is on the road (race control doesn't judge the autopilot, so it must not pass). A stopped or crashed car (the
-    // incident itself) or a car slowed with an obvious problem may still be passed
+    // incident itself), a car slowed with an obvious problem or one in the pit lane may still be passed
     const noPassing = this.vsc.active || this.playerYellowLevel() > 0;
     for (const other of this.cars) {
       if (other === me || this.offRoad(other)) continue;
@@ -4068,7 +4068,7 @@ export class AiOpponentField implements AiRace {
       const crossingPath =
         (otherLat - sim.lateralOffsetM) * (otherLat - targetLat) <= 0 &&
         Math.abs(targetLat - sim.lateralOffsetM) > 0.25;
-      const holdBehind = noPassing && !other.retired && other.finishTimeS === null && !this.slowProblem(other);
+      const holdBehind = noPassing && !other.retired && other.finishTimeS === null && !other.sim.telemetry.pitLane && !this.slowProblem(other);
       if (inCurrentLane || inTargetLane || crossingPath || holdBehind) {
         const gapM = ds - CAR_LEN_M;
         const follow = gapM <= 2.0 ? Math.max(0, other.sim.vxMs - 1) : followCapMs(other.sim, gapM, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2);
@@ -4777,6 +4777,9 @@ export class AiOpponentField implements AiRace {
     // road, pointing the wrong way or a hazard decides nothing, so it is not worked out (and the circuit is not
     // sampled for it, every tick of a race that is almost all green)
     const quiet = flagLevel === 0 && !this.yellowPasses.hasOrders;
+    // In the pit entry road, the pit lane or the pit exit road the player may pass any car, as any car may pass one in
+    // there (B5.12.2.c i-iii): a car there was never racing the other on the track
+    const mePits = !quiet && !!me.sim.telemetry.pitLane;
     const all = this.cars;
     const cars = this.passCarsBuf;
     const pool = this.passCarPool;
@@ -4800,7 +4803,7 @@ export class AiOpponentField implements AiRace {
         const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
         const wrongWay = Math.abs(this.headingErr(c.sim)) > Math.PI / 2;
         // (a car slowed with an obvious problem may be passed: B5.12.2.c iv)
-        slot.exempt = gone || off || wrongWay || this.isHazard(c) || c.slowFlag;
+        slot.exempt = gone || off || wrongWay || this.isHazard(c) || c.slowFlag || mePits || !!c.sim.telemetry.pitLane;
         slot.gone = gone;
       }
       cars.push(slot);

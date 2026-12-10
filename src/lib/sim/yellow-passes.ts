@@ -4,7 +4,8 @@
  * A pass is the player going from behind a car to ahead of it (race distance, laps included) while the player is
  * inside a yellow zone. Passing the car the flag is out for is no offence, nor is passing a car that has finished,
  * retired, is going the wrong way, is off the track, is crawling or slowed with an obvious problem (FIA 2026 F1 Sporting
- * Regulations B5.12.2.c iv) (`PassCar.exempt`): the field says which.
+ * Regulations B5.12.2.c iv), or a pass in the pit lane and its entry and exit roads (B5.12.2.c i-iii)
+ * (`PassCar.exempt`): the field says which.
  *
  * Each offence is watched for `PASS_MONITOR_S` (a driver who lifts at once and lets the car back by is never
  * called), then the place has to be handed back within `GIVE_BACK_S`: the player back behind that car by
@@ -31,7 +32,7 @@ export interface PassCar {
   /** Race distance (m, laps included) */
   distM: number;
   /** Passing it is no offence (the incident itself, finished, retired, wrong way, off, crawling, slowed with an obvious
-   * problem) */
+   * problem, either car in the pit lane) */
   exempt: boolean;
   /** Out of the race or finished: a place can no longer be handed back to it */
   gone: boolean;
